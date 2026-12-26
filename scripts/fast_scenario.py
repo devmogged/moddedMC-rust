@@ -8,6 +8,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 import dataclasses
 import hashlib
 import json
+import math
 import os
 from pathlib import Path
 import re
@@ -31,29 +32,42 @@ VALID_CRASH_BOUNDARIES = frozenset({
 })
 READY_RE = re.compile(r"Started server; took|Done \(")
 WAIT_ARG_RE = re.compile(r"^([0-9]+(?:\.[0-9]+)?)\s+(.+)$")
-PROBE_COUNT_RE = re.compile(r"Test passed[.,]\s*count:\s*(\d+)")
-PROBE_PASS_RE = re.compile(r"Test passed")
-PROBE_FAIL_RE = re.compile(r"Test failed")
+PROBE_COUNT_RE = re.compile(r"Test passed[.,]\s*count:\s*(\d+)", re.IGNORECASE)
+PROBE_PASS_RE = re.compile(r"Test passed", re.IGNORECASE)
+PROBE_FAIL_RE = re.compile(r"Test failed", re.IGNORECASE)
 BOT_EXPECT_RE = re.compile(r"^expect(?:\s|$)")
+BOOT_PACKAGE_RE = re.compile(r"moddedmc: loaded \S+ \S+ from (.+)$", re.IGNORECASE)
+BOOT_COUNT_RE = re.compile(r"moddedmc: loaded (\d+) mods in ", re.IGNORECASE)
+REGISTRATION_FAILURE_RE = re.compile(r"moddedmc: \S+(?:: registration failed| failed to register)", re.IGNORECASE)
+STRICT_VERBS = frozenset({
+    "mods", "start", "cmd", "botstart", "botselect", "bot", "wait", "probe",
+    "expect", "expect-all", "await", "await-all", "await-cmd", "reject", "reject-log", "stop",
+    "config-file", "config-update",
+})
+STRICT_HELPER_VERBS = STRICT_VERBS - {"mods", "start", "stop", "config-file", "config-update", "probe"}
+STRICT_PROOF_MARKER = "strict fast proof v3 self-test passed"
 
 
 _PORT_LOCK = threading.Lock()
 _CLAIMED_PORTS: set[int] = set()
 _DIGEST_LOCK = threading.Lock()
-_DIGEST_CACHE: dict[tuple[str, int, int], str] = {}
+_DIGEST_CACHE: dict[tuple[str, int, int, int, int, int], str] = {}
 PLUGINS_UNLOADED_RE = re.compile(r"All plugins unloaded successfully|The server has stopped\.")
 
 
 def _file_sha256(path: Path) -> str:
     resolved = path.resolve()
     st = resolved.stat()
-    key = (str(resolved), st.st_size, st.st_mtime_ns)
+    key = (str(resolved), st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns, st.st_ctime_ns)
     with _DIGEST_LOCK:
         hit = _DIGEST_CACHE.get(key)
     if hit is not None:
         return hit
     with resolved.open("rb") as f:
         digest = hashlib.file_digest(f, "sha256").hexdigest()
+    after = resolved.stat()
+    if key != (str(resolved), after.st_dev, after.st_ino, after.st_size, after.st_mtime_ns, after.st_ctime_ns):
+        raise ValueError(f"exploratory cache input changed during hashing: {path}")
     with _DIGEST_LOCK:
         _DIGEST_CACHE[key] = digest
     return digest
@@ -83,7 +97,10 @@ def _compute_scenario_cache_key(
     required_mmc_count: int | None,
 ) -> str:
     h = hashlib.sha256()
-    h.update(b"fast-scenario-cache-v1\0")
+    # Legacy cache entries are exploratory only, and old weaker runner results must not survive.
+    h.update(b"fast-scenario-exploratory-v2\0")
+    h.update(_file_sha256(Path(__file__)).encode())
+    h.update(b"\0")
     h.update(_file_sha256(server_exe).encode())
     h.update(b"\0")
     if bot_exe.is_file():
@@ -164,10 +181,400 @@ def find_free_port_pair() -> int:
     raise RuntimeError("Could not allocate free (port, port+1) pair")
 
 
+def claim_explicit_port_pair(port: int) -> int:
+    if type(port) is not int or not 1024 <= port <= 65534:
+        raise ValueError("expected a valid server/resource-pack port pair")
+    with _PORT_LOCK:
+        if {port, port + 1} & _CLAIMED_PORTS:
+            raise ValueError(f"port pair already claimed: {port}")
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as first, socket.socket(socket.AF_INET, socket.SOCK_STREAM) as second:
+            first.bind(("127.0.0.1", port))
+            second.bind(("127.0.0.1", port + 1))
+        _CLAIMED_PORTS.update((port, port + 1))
+    return port
+
+
 def release_port_pair(port: int) -> None:
     with _PORT_LOCK:
         _CLAIMED_PORTS.discard(port)
         _CLAIMED_PORTS.discard(port + 1)
+
+
+def authored_settings(path: Path) -> dict[str, str | int]:
+    authored = {}
+    in_header = True
+    for raw in path.read_text(encoding="utf-8-sig").splitlines():
+        line = raw.strip()
+        if not line:
+            continue
+        if not line.startswith("#"):
+            in_header = False
+            continue
+        match = re.search(r"\s-Seed\s+(-?\d+)\b", raw, re.IGNORECASE)
+        if match and "seed" not in authored:
+            authored["seed"] = match[1]
+        if in_header:
+            for flag, key in (("ViewDistance", "view_distance"), ("SimulationDistance", "simulation_distance")):
+                match = re.search(rf"\s-{flag}\s+(\d+)\b", raw, re.IGNORECASE)
+                if match:
+                    authored[key] = int(match[1])
+    return authored
+
+
+def strict_config_fixture(scenario_path: Path, arg: str) -> tuple[Path, str]:
+    parts = arg.split(None, 1)
+    if len(parts) != 2:
+        raise ValueError("config requires source and destination")
+    source, dest = parts
+    relative = Path(source.replace("\\", "/"))
+    if relative.is_absolute() or ":" in source or not re.fullmatch(
+            r"[A-Za-z0-9_-][A-Za-z0-9_.-]*(?:/[A-Za-z0-9_-][A-Za-z0-9_.-]*)*", dest):
+        raise ValueError("unsafe strict config fixture")
+    source_path = no_symlink_path(scenario_path.parent / relative)
+    if (not source_path.is_relative_to(ROOT / "tests" / "fixtures") or not source_path.is_file()
+            or source_path.stat().st_size > 64 << 20):
+        raise ValueError("reviewed config fixture must exist under tests/fixtures and fit 64 MiB")
+    return source_path, dest
+
+
+def read_strict_scenario(path: Path) -> tuple[list[str], dict[str, str | int]]:
+    """Admit the same closed-world normal gameplay and bounded fixtures as the frozen importer."""
+    expanded = []
+    for raw in path.read_text(encoding="utf-8-sig").splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
+        parts = line.split(None, 1)
+        if parts[0] != "steps":
+            expanded.append(line)
+            continue
+        if len(parts) != 2 or not re.fullmatch(r"[a-z][a-z0-9_-]{0,79}", parts[1]):
+            raise ValueError("invalid strict steps directive")
+        helper = no_symlink_path(ROOT / "tests" / "fixtures" / "scenario-steps" / (parts[1] + ".txt"))
+        for raw_step in helper.read_text(encoding="utf-8-sig").splitlines():
+            step = raw_step.strip()
+            if not step or step.startswith("#"):
+                continue
+            if step.split(None, 1)[0] not in STRICT_HELPER_VERBS:
+                raise ValueError("unsupported strict helper operation; use scenario.ps1")
+            expanded.append(step)
+    booted, first_boot = False, False
+    configs = set()
+    for line in expanded:
+        parts = line.split(None, 1)
+        verb, arg = parts[0], parts[1] if len(parts) == 2 else ""
+        if verb not in STRICT_VERBS:
+            raise ValueError(f"unsupported strict fast verb: {verb}; use scenario.ps1")
+        if verb == "mods":
+            if first_boot or not arg or any(Path(x.replace("\\", "/")).suffix.lower() != ".mmc" for x in arg.split()):
+                raise ValueError("strict fast scenarios require ordinary .mmc declarations before boot")
+        elif verb in ("config-file", "config-update"):
+            _, dest = strict_config_fixture(path, arg)
+            key = os.path.normcase(dest)
+            if (verb == "config-file" and (first_boot or key in configs or len(configs) >= 16)
+                    or verb == "config-update" and (not booted or key not in configs)):
+                raise ValueError("invalid strict config staging")
+            configs.add(key)
+        elif verb == "start":
+            if booted or arg not in ("", "frozen"):
+                raise ValueError("unsupported strict fast boot sequence; use scenario.ps1")
+            booted, first_boot = True, True
+        elif verb == "stop":
+            if not booted or arg:
+                raise ValueError("unsupported strict fast stop sequence; use scenario.ps1")
+            booted = False
+        elif not booted and verb not in {"expect", "expect-all", "reject", "reject-log"}:
+            raise ValueError("strict fast operation outside a running server; use scenario.ps1")
+        if verb in {"expect", "expect-all", "await", "await-all", "await-cmd", "reject", "reject-log"}:
+            parse_assertion(verb, arg)
+        elif verb == "probe":
+            items = arg.split(None, 1)
+            if len(items) != 2 or not re.fullmatch(r"[\w-]+", items[0]):
+                raise ValueError("probe requires a name and read-only query")
+        elif verb == "wait":
+            seconds = float(arg)
+            if not math.isfinite(seconds) or seconds < 0:
+                raise ValueError("invalid scenario wait")
+        elif verb in {"cmd", "bot", "botstart", "botselect"} and not arg:
+            raise ValueError(f"{verb} needs an argument")
+    if not first_boot or booted:
+        raise ValueError("strict fast scenarios require at least one explicit normal start and stop")
+    return expanded, authored_settings(path)
+
+
+def parse_assertion(verb: str, arg: str):
+    waiting = verb in ("await", "await-all", "await-cmd")
+    seconds, probe_cmd, pattern = 5.0, None, arg
+    if waiting:
+        match = WAIT_ARG_RE.match(pattern)
+        if match:
+            seconds, pattern = float(match[1]), match[2]
+        if not math.isfinite(seconds) or seconds <= 0:
+            raise ValueError("invalid assertion deadline")
+        if verb == "await-cmd":
+            parts = pattern.split(" && ", 1)
+            if len(parts) != 2 or not all(part.strip() for part in parts):
+                raise ValueError("await-cmd requires pattern && query")
+            pattern, probe_cmd = parts
+    patterns = pattern.split(" && ") if verb in ("expect-all", "await-all") else [pattern]
+    if not all(item.strip() for item in patterns):
+        raise ValueError("empty console assertion")
+    try:
+        compiled = [_compile_rx(item) for item in patterns]
+    except re.error as exc:
+        raise ValueError("unsupported Python assertion; use scenario.ps1") from exc
+    return waiting, seconds, probe_cmd, patterns, compiled
+
+
+def explicit_asset_mode(env) -> bool:
+    # The ordinary runner uses implicit main-checkout JAR discovery for empty values.
+    value = env.get("MODDEDMC_ASSET_JARS", "")
+    mode = env.get("MODDEDMC_PACKAGED_ASSETS_ONLY", "")
+    if mode == "1":
+        return value == os.pathsep
+    if mode not in ("", "0") or not value:
+        return False
+    paths = [Path(name) for name in value.split(os.pathsep) if name]
+    return bool(paths) and len(paths) == len(value.split(os.pathsep)) and all(
+        p.is_absolute() and p.suffix.lower() == ".jar" and p.is_file() for p in paths)
+
+
+def no_symlink_path(path: Path) -> Path:
+    path = Path(os.path.abspath(path))
+    if any(p.is_symlink() for p in (path, *path.parents)) or path.resolve() != path:
+        raise ValueError(f"aliased path is not admitted: {path}")
+    return path
+
+
+@dataclasses.dataclass(frozen=True)
+class RunClaim:
+    path: Path
+    marker: Path
+    token: str
+
+    def verify(self) -> None:
+        if (no_symlink_path(self.path) != self.path or self.marker.is_symlink()
+                or self.marker.read_text(encoding="ascii") != self.token):
+            raise ValueError("scenario run directory ownership changed")
+
+    def release(self, *, remove: bool = False) -> None:
+        self.verify()
+        if remove:
+            # Move the claimed directory before deleting it; another caller can
+            # never acquire this same path while its previous world is being removed.
+            disposal = self.path.with_name(self.path.name + ".fast-dispose-" + self.token)
+            if disposal.exists() or disposal.is_symlink():
+                raise ValueError("scenario disposal path is already in use")
+            self.path.rename(disposal)
+            shutil.rmtree(disposal)
+        else:
+            self.marker.unlink()
+
+
+def claim_run_directory(override: Path | None, stem: str) -> RunClaim:
+    if override is None:
+        path = no_symlink_path(Path(tempfile.gettempdir()).resolve(strict=True))
+        path = Path(tempfile.mkdtemp(prefix=f"mmc-fast-{stem}-", dir=path))
+    else:
+        path = no_symlink_path(override)
+        path.mkdir(parents=True, exist_ok=True)
+    path = no_symlink_path(path)
+    if not path.is_dir():
+        raise ValueError("scenario run directory must be a regular directory")
+    marker = path / ".fast-scenario-owner"
+    token = os.urandom(16).hex()
+    # An existing empty TemporaryDirectory is permitted, but concurrent ownership is not.
+    with marker.open("x", encoding="ascii") as f:
+        f.write(token)
+    claim = RunClaim(path, marker, token)
+    if any(p.name != marker.name for p in path.iterdir()):
+        claim.release()
+        raise ValueError("fast scenario run directory must be fresh and empty")
+    return claim
+
+
+def selected_packages(lines: list[str], mods_dir: Path | None, mods: list[Path] | None = None) -> list[Path]:
+    """Select the entire explicit kit, even if the fixture never declares mods."""
+    selected: dict[str, Path] = {}
+    if mods_dir is not None:
+        root = no_symlink_path(mods_dir)
+        if not root.is_dir():
+            raise ValueError(f"selected kit directory is missing: {root}")
+        for member in sorted(root.iterdir()):
+            if _ordinary_bulk_archive(member):
+                member = no_symlink_path(member)
+                if not member.is_file():
+                    raise ValueError(f"invalid .mmc package: {member}")
+                key = _mod_archive_key(member.name)
+                if key in selected:
+                    raise ValueError(f"ambiguous archive name: {member.name}")
+                selected[key] = member
+        if not selected:
+            raise ValueError(f"No .mmc archives in {root}")
+    for source in mods or []:
+        source = no_symlink_path(source)
+        if source.suffix.lower() != ".mmc" or not source.is_file():
+            raise ValueError("fast scenario accepts only existing .mmc package files")
+        if mods_dir is not None:
+            if _mod_archive_key(source.name) not in selected:
+                raise ValueError(f"additional package is outside selected kit: {source}")
+        elif _mod_archive_key(source.name) in selected and selected[_mod_archive_key(source.name)] != source:
+            raise ValueError(f"duplicate package name: {source.name}")
+        else:
+            selected[_mod_archive_key(source.name)] = source
+    for line in lines:
+        parts = line.split(None, 1)
+        if parts[0] != "mods":
+            continue
+        for name in parts[1].split():
+            rel = Path(name.replace("\\", "/"))
+            if mods_dir is not None:
+                if _mod_archive_key(rel.name) not in selected:
+                    raise ValueError(f"scenario package not in selected kit: {name}; use scenario.ps1")
+                continue
+            source = no_symlink_path(rel if rel.is_absolute() else ROOT / rel)
+            if source.suffix.lower() != ".mmc" or not source.is_file():
+                raise ValueError(f"scenario package not found: {name}")
+            if _mod_archive_key(source.name) in selected and selected[_mod_archive_key(source.name)] != source:
+                raise ValueError(f"duplicate package name: {source.name}")
+            selected[_mod_archive_key(source.name)] = source
+    return [selected[name] for name in sorted(selected)]
+
+
+def staged_packages(directory: Path) -> list[Path]:
+    if directory.is_symlink():
+        raise RuntimeError("staged package directory is a symlink")
+    if not directory.is_dir():
+        return []
+    result = []
+    for p in sorted(directory.iterdir()):
+        if p.suffix.lower() == ".mmc":
+            if p.is_symlink() or not p.is_file():
+                raise RuntimeError(f"invalid staged package: {p}")
+            result.append(p)
+        elif p.is_file() or p.is_symlink():
+            raise RuntimeError(f"unexpected staged package input: {p}")
+    return result
+
+
+def package_digests(archives: list[Path]) -> dict[str, str]:
+    result = {}
+    for path in archives:
+        with path.open("rb") as f:
+            result[path.name] = hashlib.file_digest(f, "sha256").hexdigest().upper()
+    return result
+
+
+def resolve_settings(authored, seed, default_seed, view_distance, simulation_distance, default_simulation_distance, max_players):
+    # scenario.ps1 precedence: explicit flags, authored header/seed, then trial defaults.
+    seed = seed if seed is not None else authored.get("seed", default_seed)
+    if seed is not None:
+        seed = str(seed)
+        if not re.fullmatch(r"-?\d+", seed) or not -(1 << 63) <= int(seed) < (1 << 63):
+            raise ValueError("seed must be a signed 64-bit integer")
+    view_distance = view_distance if view_distance is not None else authored.get("view_distance", 4)
+    simulation_distance = simulation_distance if simulation_distance is not None else authored.get("simulation_distance", default_simulation_distance)
+    if type(view_distance) is not int or not 3 <= view_distance <= 32:
+        raise ValueError("invalid view distance")
+    if simulation_distance is not None and (type(simulation_distance) is not int or not 3 <= simulation_distance <= 32):
+        raise ValueError("invalid simulation distance")
+    if max_players is not None and (type(max_players) is not int or not 1 <= max_players <= 1024):
+        raise ValueError("invalid max players")
+    return seed, view_distance, simulation_distance
+
+
+def missing_bot_expects(expected: list[str], lines: list[str]) -> list[str]:
+    pending = expected.copy()
+    prefix = "[bot] did: "
+    for line in lines:
+        if line.startswith(prefix):
+            command = line[len(prefix):]
+            if command in pending:
+                pending.remove(command)
+    return pending
+
+
+def assert_loaded_packages(archives: list[Path], lines: list[str], required: int) -> str:
+    pending = {archive.name for archive in archives if archive.suffix.lower() == ".mmc"}
+    if len(pending) != required:
+        raise RuntimeError(f"Expected {required} staged .mmc packages, found {len(pending)}")
+    summary = None
+    for line in lines:
+        match = BOOT_PACKAGE_RE.search(line)
+        if match:
+            name = match[1].replace("\\", "/").rsplit("/", 1)[-1]
+            if name not in pending:
+                raise RuntimeError(f"Unexpected or repeated package: {name}")
+            pending.remove(name)
+        elif match := BOOT_COUNT_RE.search(line):
+            if summary is not None or int(match[1]) != required:
+                raise RuntimeError(f"Expected {required} loaded mods this boot; observed: {line}")
+            summary = line
+    if summary is None:
+        raise RuntimeError("No package load summary this boot")
+    if pending:
+        raise RuntimeError("Missing packages: " + ", ".join(sorted(pending)))
+    return summary
+
+
+def stop_process(proc: subprocess.Popen[str], timeout_s: float, *, normal: bool) -> int:
+    """Cleanup cannot substitute for an explicit successful normal-stop receipt."""
+    was_live = proc.poll() is None
+    sent = False
+    if was_live:
+        try:
+            if proc.stdin:
+                proc.stdin.write("stop\n")
+                proc.stdin.flush()
+                sent = True
+        except (OSError, ValueError):
+            pass
+    timed_out = False
+    try:
+        rc = proc.wait(timeout=timeout_s)
+    except subprocess.TimeoutExpired:
+        timed_out = True
+        proc.kill()
+        rc = proc.wait(timeout=5)
+    if normal and (not was_live or not sent or timed_out or rc != 0):
+        if timed_out:
+            raise RuntimeError("server did not stop normally before timeout")
+        raise RuntimeError(f"server did not stop normally (exit {rc})")
+    return rc
+
+
+def stop_disposable_process(proc: subprocess.Popen[str], stream, timeout_s: float) -> tuple[int, bool]:
+    """An explicit exploratory shortcut, never a successful normal-stop proof."""
+    start = time.monotonic()
+    if proc.poll() is not None or proc.stdin is None:
+        raise RuntimeError("server was not live for disposable stop")
+    cursor = stream.count()
+    proc.stdin.write("stop\n")
+    proc.stdin.flush()
+    deadline = start + min(2.0, timeout_s)
+    while time.monotonic() < deadline and proc.poll() is None:
+        lines = stream.slice_from(cursor)
+        if any(PLUGINS_UNLOADED_RE.search(line) for line in lines):
+            if proc.poll() is None:
+                proc.terminate()
+                try:
+                    return proc.wait(timeout=2), True
+                except subprocess.TimeoutExpired:
+                    proc.kill()
+                    return proc.wait(timeout=5), True
+            break
+        cursor += len(lines)
+        stream.wait_for_update(cursor, min(0.1, max(0.0, deadline - time.monotonic())))
+    # No actual unload receipt: keep the full ordinary wait, not a forced pass.
+    try:
+        rc = proc.wait(timeout=max(0.0, start + timeout_s - time.monotonic()))
+    except subprocess.TimeoutExpired:
+        proc.kill()
+        proc.wait(timeout=5)
+        raise RuntimeError("server did not stop normally before timeout")
+    if rc != 0:
+        raise RuntimeError(f"server did not stop normally (exit {rc})")
+    return rc, False
 
 
 def resolve_binary(name: str, explicit: str | None = None) -> Path:
@@ -267,6 +674,8 @@ class ScenarioResult:
     elapsed_s: float
     failures: list[str]
     log_path: str | None = None
+    cached: bool = False
+    disposable: bool = False
 
 
 def _compile_rx(pattern: str) -> re.Pattern[str]:
@@ -354,24 +763,40 @@ def _stage_mod_directory(run_dir: Path, source: Path | None) -> set[str]:
 def run_scenario(
     scenario_path: Path, *, server_exe: Path, bot_exe: Path,
     mods: list[Path] | None = None, mods_dir: Path | None = None, port: int | None = None, run_dir_override: Path | None = None,
-    seed: str | None = None, view_distance: int = 4,
+    seed: str | None = None, view_distance: int | None = None,
     simulation_distance: int | None = None, max_players: int | None = None,
-    compression: bool = False, keep_run_dir: bool = False,
-    fail_fast: bool = False, quiet: bool = False, probe_interval_s: float = 0.10,
-    required_mmc_count: int | None = None,
-    no_cache: bool = False,
+    default_seed: str | None = None, default_simulation_distance: int | None = None,
+    required_mmc_count: int | None = None, compression: bool = False,
+    keep_run_dir: bool = False, fail_fast: bool = False, quiet: bool = False,
+    probe_interval_s: float = 0.25, strict_proof: bool = False, no_cache: bool = False,
 ) -> ScenarioResult:
     t0 = time.monotonic()
-    allocated_port = port is None
-    actual_port = find_free_port_pair() if allocated_port else port
-    starts_empty = True
-    if run_dir_override is not None:
-        if run_dir_override.exists() and any(run_dir_override.iterdir()):
-            starts_empty = False
-        run_dir_override.mkdir(parents=True, exist_ok=True)
-        run_dir = run_dir_override
-    else:
-        run_dir = Path(tempfile.mkdtemp(prefix=f"mmc-fast-{scenario_path.stem}-"))
+    actual_port = None
+    try:
+        strict_lines = None
+        sources = []
+        package_hashes = {}
+        if strict_proof:
+            strict_lines, authored = read_strict_scenario(scenario_path)
+            sources = selected_packages(strict_lines, mods_dir, mods)
+            if sources and not explicit_asset_mode(os.environ):
+                raise ValueError("explicit local asset mode required; use scenario.ps1 for implicit asset discovery")
+            package_hashes = package_digests(sources)
+        else:
+            authored = authored_settings(scenario_path)
+        seed, view_distance, simulation_distance = resolve_settings(
+            authored, seed, default_seed, view_distance, simulation_distance, default_simulation_distance, max_players)
+        if required_mmc_count is not None and (type(required_mmc_count) is not int or not 1 <= required_mmc_count <= 65535):
+            raise ValueError("invalid required .mmc count")
+        if strict_proof and required_mmc_count is not None and len(sources) != required_mmc_count:
+            raise ValueError(f"Expected {required_mmc_count} selected .mmc packages, found {len(sources)}")
+        actual_port = find_free_port_pair() if port is None else claim_explicit_port_pair(port)
+        claim = claim_run_directory(run_dir_override, scenario_path.stem)
+        run_dir = claim.path
+    except (OSError, ValueError, RuntimeError) as exc:
+        if actual_port is not None:
+            release_port_pair(actual_port)
+        return ScenarioResult(str(scenario_path), False, time.monotonic() - t0, [str(exc)])
     stream = LineStream()
     cursor = 0
     failures: list[str] = []
@@ -379,12 +804,17 @@ def run_scenario(
     bots: dict[str, subprocess.Popen[str]] = {}
     current_bot: subprocess.Popen[str] | None = None
     bot_expects: list[str] = []
-    reader_threads: list[threading.Thread] = []
-
+    reader_threads: dict[subprocess.Popen[str], list[threading.Thread]] = {}
+    cache_dir = (_scenario_cache_dir() if not strict_proof and required_mmc_count is None
+                 and not no_cache and not keep_run_dir else None)
+    cache_entry = None
+    cache_key = None
     emitted_lines: list[str] = []
+    disposable = False
 
     def emit(msg: str) -> None:
-        emitted_lines.append(msg)
+        if cache_dir is not None:
+            emitted_lines.append(msg)
         if not quiet:
             print(msg, flush=True)
 
@@ -393,23 +823,33 @@ def run_scenario(
             if pipe is not None:
                 th = threading.Thread(target=_pump_stream, args=(pipe, stream), daemon=True)
                 th.start()
-                reader_threads.append(th)
+                reader_threads.setdefault(proc, []).append(th)
+
+    def drain_process(proc: subprocess.Popen[str]) -> None:
+        for th in reader_threads.pop(proc, []):
+            th.join(timeout=5)
+            if th.is_alive():
+                failures.append("process output did not drain after exit")
 
     def start_server(crash_boundary: str = "", during_recovery: bool = False, frozen: bool = False) -> None:
         nonlocal server_proc, cursor
-        mods_dir = run_dir / "mods"
-        mmc_count = 0
-        if mods_dir.is_dir():
-            for m in sorted(mods_dir.glob("*")):
-                if m.is_file():
-                    if m.suffix.lower() == ".mmc":
-                        mmc_count += 1
-                    digest = hashlib.sha256(m.read_bytes()).hexdigest().upper()
-                    line = f"[mods] SHA256 {digest} {m.name}"
-                    stream.append(line)
-                    emit(line)
-        if required_mmc_count is not None and mmc_count != required_mmc_count:
-            raise RuntimeError(f"expected {required_mmc_count} .mmc packages in {mods_dir}, found {mmc_count}")
+        staged_dir = run_dir / "mods"
+        if strict_proof:
+            archives = staged_packages(staged_dir)
+            current = package_digests(archives)
+            if current != package_hashes:
+                raise RuntimeError("staged package set or bytes differ from selected kit")
+            expected = len(package_hashes)
+        else:
+            archives = sorted(p for p in staged_dir.glob("*") if p.is_file()) if staged_dir.is_dir() else []
+            current = package_digests(archives)
+            expected = required_mmc_count
+        for name, digest in current.items():
+            line = f"[mods] SHA256 {digest} {name}"
+            stream.append(line)
+            emit(line)
+        if required_mmc_count is not None and sum(p.suffix.lower() == ".mmc" for p in archives) != required_mmc_count:
+            raise RuntimeError(f"expected {required_mmc_count} .mmc packages in {staged_dir}")
         env = os.environ.copy()
         if frozen:
             env["MODDEDMC_HARNESS_START_FROZEN"] = "1"
@@ -436,70 +876,59 @@ def run_scenario(
             if lines:
                 for line in lines:
                     if READY_RE.search(line):
-                        if required_mmc_count is not None:
-                            boot_rx = re.compile(rf"moddedmc: loaded {required_mmc_count} mods in ")
-                            boot_line = next((l for l in stream.slice_from(first) if boot_rx.search(l)), None)
-                            if boot_line is None:
-                                raise RuntimeError(f"server did not load required {required_mmc_count} mods")
-                            emit(f"  ok: {boot_line}")
+                        if strict_proof and server_proc.poll() is not None:
+                            raise RuntimeError("server exited during boot")
+                        if strict_proof or expected:
+                            summary = assert_loaded_packages(archives, stream.slice_from(first), expected)
+                            emit(f"  ok: {summary}")
+                        if strict_proof:
+                            # Only the validated boot emits this receipt, never an authored assertion.
+                            emit(f"[scenario] strict-boot loaded-mmc-count={expected}")
                         cursor = first
                         return
                 scanned += len(lines)
             if server_proc.poll() is not None:
-                for line in stream.slice_from(scanned):
-                    if READY_RE.search(line):
-                        if required_mmc_count is not None:
-                            boot_rx = re.compile(rf"moddedmc: loaded {required_mmc_count} mods in ")
-                            boot_line = next((l for l in stream.slice_from(first) if boot_rx.search(l)), None)
-                            if boot_line is None:
-                                raise RuntimeError(f"server did not load required {required_mmc_count} mods")
-                            emit(f"  ok: {boot_line}")
-                        cursor = first
-                        return
+                if not strict_proof:
+                    for line in stream.slice_from(scanned):
+                        if READY_RE.search(line):
+                            if expected:
+                                summary = assert_loaded_packages(archives, stream.slice_from(first), expected)
+                                emit(f"  ok: {summary}")
+                            cursor = first
+                            return
                 break
             stream.wait_for_update(scanned, min(0.25, max(0.0, deadline - time.monotonic())))
         raise RuntimeError("server did not start")
 
-    def stop_server(timeout_s: float = 30.0, *, fast_disposable: bool = False) -> None:
-        nonlocal server_proc
+    def stop_server(timeout_s: float = 60.0, *, normal: bool = False, fast_disposable: bool = False) -> None:
+        nonlocal server_proc, disposable
         if server_proc is None:
+            if normal:
+                raise RuntimeError("no scenario server to stop")
             return
-        if server_proc.poll() is None:
-            stop_cursor = stream.count()
-            try:
-                if server_proc.stdin:
-                    server_proc.stdin.write("stop\n")
-                    server_proc.stdin.flush()
-            except OSError:
-                pass
+        proc = server_proc
+        try:
             if fast_disposable:
-                deadline = time.monotonic() + min(2.0, timeout_s)
-                scanned = stop_cursor
-                while time.monotonic() < deadline and server_proc.poll() is None:
-                    lines = stream.slice_from(scanned)
-                    if any(PLUGINS_UNLOADED_RE.search(l) for l in lines):
-                        break
-                    scanned += len(lines)
-                    stream.wait_for_update(scanned, min(0.1, max(0.0, deadline - time.monotonic())))
-                if server_proc.poll() is None:
-                    server_proc.terminate()
-                    try:
-                        server_proc.wait(timeout=2.0)
-                    except subprocess.TimeoutExpired:
-                        server_proc.kill()
-                        server_proc.wait(timeout=5)
+                rc, disposable = stop_disposable_process(proc, stream, timeout_s)
             else:
-                try:
-                    server_proc.wait(timeout=timeout_s)
-                except subprocess.TimeoutExpired:
-                    server_proc.kill()
-                    server_proc.wait(timeout=5)
-        if server_proc.stdin:
-            try:
-                server_proc.stdin.close()
-            except OSError:
-                pass
-        server_proc = None
+                rc = stop_process(proc, timeout_s, normal=normal)
+        finally:
+            if proc.poll() is not None:
+                if proc.stdin:
+                    try:
+                        proc.stdin.close()
+                    except OSError:
+                        pass
+                drain_process(proc)
+                server_proc = None
+            # If sending stop failed while the child remains live, the outer
+            # cleanup must still own it and can retry or terminate it.
+        if normal and not disposable:
+            receipt = f"[scenario] normal-stop exit-code={rc}"
+            stream.append(receipt)
+            emit(receipt)
+        elif fast_disposable and disposable:
+            emit(f"[scenario] exploratory disposable-stop exit-code={rc}")
 
     def cleanup_all() -> None:
         for b in bots.values():
@@ -522,14 +951,20 @@ def run_scenario(
                     b.stdin.close()
                 except OSError:
                     pass
+            drain_process(b)
         stop_server(timeout_s=10.0)
-        for th in reader_threads:
-            th.join(timeout=0.5)
+        for proc in list(reader_threads):
+            if proc.poll() is not None:
+                drain_process(proc)
 
     try:
-        explicit_archives = _stage_mod_directory(run_dir, mods_dir)
-        if mods:
-            _stage_mods(run_dir, [path for path in mods if _mod_archive_key(path.name) not in explicit_archives])
+        if strict_proof:
+            _stage_mods(run_dir, sources, copy=True)
+            explicit_archives = {_mod_archive_key(path.name) for path in sources}
+        else:
+            explicit_archives = _stage_mod_directory(run_dir, mods_dir)
+            if mods:
+                _stage_mods(run_dir, [path for path in mods if _mod_archive_key(path.name) not in explicit_archives])
         write_pumpkin_toml(
             run_dir, actual_port, seed=seed, view_distance=view_distance,
             simulation_distance=simulation_distance, max_players=max_players, compression=compression,
@@ -548,10 +983,9 @@ def run_scenario(
                     out.append(s)
             return out
 
-        expanded = expand_lines(scenario_path)
-        cache_dir = _scenario_cache_dir() if (starts_empty and not no_cache and not keep_run_dir) else None
-        cache_entry: Path | None = None
+        expanded = strict_lines if strict_proof else expand_lines(scenario_path)
         if cache_dir is not None:
+            cached = False
             try:
                 cache_key = _compute_scenario_cache_key(
                     server_exe=server_exe, bot_exe=bot_exe, scenario_path=scenario_path,
@@ -562,21 +996,19 @@ def run_scenario(
                 )
                 cache_entry = cache_dir / f"{cache_key}.json"
                 if cache_entry.is_file():
-                    cached = json.loads(cache_entry.read_text(encoding="utf-8"))
-                    if isinstance(cached, dict) and isinstance(cached.get("lines"), list):
-                        for cached_line in cached["lines"]:
-                            emit(str(cached_line))
-                        shutil.rmtree(run_dir, ignore_errors=True)
-                        if allocated_port:
-                            release_port_pair(actual_port)
-                        return ScenarioResult(str(scenario_path), True, time.monotonic() - t0, [], None)
-            except (OSError, ValueError, json.JSONDecodeError):
+                    record = json.loads(cache_entry.read_text(encoding="utf-8"))
+                    cached = (isinstance(record, dict) and record.get("version") == 2
+                              and record.get("key") == cache_key and isinstance(record.get("lines"), list))
+            except (OSError, ValueError):
                 cache_entry = None
-        fast_shutdown_enabled = (
-            not keep_run_dir
-            and required_mmc_count is None
-            and os.environ.get("MMC_FAST_SHUTDOWN", "1") != "0"
-        )
+            if cached:
+                # A prior exploratory run is not new game, package or stop evidence.
+                emit(f"[scenario] exploratory cache-hit {cache_key}; no server launched")
+                claim.release(remove=True)
+                release_port_pair(actual_port)
+                return ScenarioResult(str(scenario_path), True, time.monotonic() - t0, [], cached=True)
+        fast_shutdown_enabled = (not strict_proof and not keep_run_dir and required_mmc_count is None
+                                 and os.environ.get("MMC_FAST_SHUTDOWN") == "1")
         for step_idx, line in enumerate(expanded):
             # expanded
             parts = line.split(None, 1)
@@ -595,8 +1027,10 @@ def run_scenario(
                 server_proc.stdin.write(arg + "\n")
                 server_proc.stdin.flush()
             elif verb == "botstart":
-                if arg in bots and bots[arg].poll() is None:
-                    raise RuntimeError(f"bot {arg} is already running")
+                if arg in bots:
+                    if bots[arg].poll() is None:
+                        raise RuntimeError(f"bot {arg} is already running")
+                    drain_process(bots[arg])
                 b_env = os.environ.copy()
                 if view_distance != 4:
                     b_env["MODDEDMC_BOT_VIEW_DISTANCE"] = str(view_distance)
@@ -625,7 +1059,8 @@ def run_scenario(
                 if len(p_parts) != 2 or not re.match(r"^[\w-]+$", p_parts[0]):
                     raise RuntimeError("probe requires a name and query")
                 p_name, p_query = p_parts
-                time.sleep(0.05)
+                # Drain replies already in flight from earlier retried console queries.
+                time.sleep(0.30)
                 cursor = stream.count()
                 assert server_proc is not None and server_proc.stdin is not None
                 server_proc.stdin.write(p_query + "\n")
@@ -655,19 +1090,7 @@ def run_scenario(
                     stream.append(f"[probe] {p_name}={value}")
                     emit(f"  probe {p_name}={value}")
             elif verb in ("expect", "expect-all", "await", "await-all", "await-cmd"):
-                waiting = verb in ("await", "await-all", "await-cmd")
-                seconds, probe_cmd, pat_arg = 5.0, None, arg
-                if waiting:
-                    m = WAIT_ARG_RE.match(pat_arg)
-                    if m:
-                        seconds, pat_arg = float(m.group(1)), m.group(2)
-                    if verb == "await-cmd":
-                        cmd_parts = pat_arg.split(" && ", 1)
-                        if len(cmd_parts) != 2:
-                            raise RuntimeError("await-cmd requires pattern && query")
-                        pat_arg, probe_cmd = cmd_parts
-                raw_patterns = pat_arg.split(" && ") if verb in ("expect-all", "await-all") else [pat_arg]
-                compiled = [_compile_rx(p) for p in raw_patterns]
+                waiting, seconds, probe_cmd, raw_patterns, compiled = parse_assertion(verb, arg)
                 if waiting:
                     deadline = time.monotonic() + seconds
                     next_probe = time.monotonic()
@@ -715,7 +1138,7 @@ def run_scenario(
                         break
             elif verb == "stop":
                 is_terminal = step_idx == len(expanded) - 1
-                stop_server(timeout_s=30.0, fast_disposable=(fast_shutdown_enabled and is_terminal))
+                stop_server(normal=True, fast_disposable=fast_shutdown_enabled and is_terminal)
             elif verb == "expect-exit":
                 assert server_proc is not None
                 want = int(arg) if arg else 0
@@ -726,6 +1149,8 @@ def run_scenario(
                         break
                 server_proc = None
             elif verb == "mods":
+                if strict_proof:
+                    continue  # Full strict kit was selected and copied before boot.
                 for tok in arg.split():
                     rel = Path(tok.replace("\\", "/"))
                     # The bulk archive was already copied; a same-name
@@ -772,46 +1197,80 @@ def run_scenario(
                         break
                 server_proc = None
             elif verb in ("config", "config-file", "config-update"):
-                c_parts = arg.split(None, 1)
-                if len(c_parts) != 2:
-                    raise RuntimeError(f"{verb} requires source and destination")
-                src_p = Path(c_parts[0].replace("\\", "/"))
-                if not src_p.is_absolute():
-                    rel_to_scenario = (scenario_path.parent / src_p).resolve()
-                    src_p = rel_to_scenario if rel_to_scenario.is_file() else (ROOT / src_p)
-                dst_p = run_dir / "config" / c_parts[1].lstrip("/\\")
-                dst_p.parent.mkdir(parents=True, exist_ok=True)
-                shutil.copy2(src_p, dst_p)
+                if strict_proof:
+                    src_p, dest = strict_config_fixture(scenario_path, arg)
+                    dst_p = no_symlink_path(run_dir / "config" / dest)
+                    if verb == "config-update" and (server_proc is None or server_proc.poll() is not None or not dst_p.is_file()):
+                        raise RuntimeError("config-update requires the live server and its staged regular target")
+                    dst_p.parent.mkdir(parents=True, exist_ok=True)
+                    fd, tmp = tempfile.mkstemp(prefix=".config-", dir=dst_p.parent)
+                    os.close(fd)
+                    try:
+                        shutil.copy2(src_p, tmp)
+                        os.replace(tmp, dst_p)
+                    finally:
+                        Path(tmp).unlink(missing_ok=True)
+                else:
+                    c_parts = arg.split(None, 1)
+                    if len(c_parts) != 2:
+                        raise RuntimeError(f"{verb} requires source and destination")
+                    src_p = Path(c_parts[0].replace("\\", "/"))
+                    if not src_p.is_absolute():
+                        rel_to_scenario = (scenario_path.parent / src_p).resolve()
+                        src_p = rel_to_scenario if rel_to_scenario.is_file() else (ROOT / src_p)
+                    dst_p = run_dir / "config" / c_parts[1].lstrip("/\\")
+                    dst_p.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copy2(src_p, dst_p)
             else:
                 raise RuntimeError(f"unsupported scenario verb: {verb}")
+        if server_proc is not None and not failures:
+            failures.append("server had no explicit normal stop or expected exit")
         cleanup_all()
-        if bot_expects:
-            all_lines = stream.slice_from(0)
-            for be in bot_expects:
-                if not any("ok:" in l or "PASS" in l or "expect" in l for l in all_lines):
-                    failures.append(f"bot expect unacknowledged: {be}")
+        all_lines = stream.slice_from(0)
+        for be in missing_bot_expects(bot_expects, all_lines):
+            failures.append(f"bot expect unacknowledged: {be}")
+        if strict_proof or required_mmc_count is not None:
+            failures.extend(line for line in all_lines if REGISTRATION_FAILURE_RE.search(line))
+        if strict_proof:
+            if package_digests(staged_packages(run_dir / "mods")) != package_hashes:
+                failures.append("staged package set or bytes changed during gameplay")
+            if package_digests(selected_packages(strict_lines, mods_dir, mods)) != package_hashes:
+                failures.append("selected package set or bytes changed during gameplay")
     except Exception as exc:
-        cleanup_all()
         failures.append(str(exc))
+        try:
+            cleanup_all()
+        except Exception as cleanup:
+            failures.append(f"cleanup failed: {cleanup}")
 
     log_path_str: str | None = None
-    if keep_run_dir or failures:
-        lp = run_dir / "scenario.log"
-        lp.write_text("\n".join(stream.slice_from(0)) + "\n", encoding="utf-8")
-        log_path_str = str(lp)
-    else:
-        shutil.rmtree(run_dir, ignore_errors=True)
-    if not failures and cache_entry is not None:
+    try:
+        if keep_run_dir or failures:
+            claim.verify()
+            lp = run_dir / "scenario.log"
+            lp.write_text("\n".join(stream.slice_from(0)) + "\n", encoding="utf-8")
+            log_path_str = str(lp)
+            claim.release()
+        else:
+            claim.release(remove=True)
+    except (OSError, ValueError) as exc:
+        failures.append(f"run directory cleanup failed: {exc}")
+    finally:
+        release_port_pair(actual_port)
+    if not failures and not disposable and cache_entry is not None:
         try:
             cache_entry.parent.mkdir(parents=True, exist_ok=True)
             tmp_cache = cache_entry.with_suffix(f".{os.getpid()}.{threading.get_ident()}.tmp")
-            tmp_cache.write_text(json.dumps({"lines": emitted_lines}), encoding="utf-8")
-            os.replace(tmp_cache, cache_entry)
+            try:
+                tmp_cache.write_text(json.dumps({"version": 2, "key": cache_key, "lines": emitted_lines}),
+                                     encoding="utf-8")
+                os.replace(tmp_cache, cache_entry)
+            finally:
+                tmp_cache.unlink(missing_ok=True)
         except OSError:
             pass
-    if allocated_port:
-        release_port_pair(actual_port)
-    return ScenarioResult(str(scenario_path), not failures, time.monotonic() - t0, failures, log_path_str)
+    return ScenarioResult(str(scenario_path), not failures, time.monotonic() - t0, failures, log_path_str,
+                          disposable=disposable)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -824,24 +1283,50 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--port", type=int, default=None)
     parser.add_argument("--run-dir", default=None)
     parser.add_argument("--seed", default=None)
-    parser.add_argument("--view-distance", type=int, default=4)
+    parser.add_argument("--default-seed", default=None)
+    parser.add_argument("--view-distance", type=int, default=None)
     parser.add_argument("--simulation-distance", type=int, default=None)
+    parser.add_argument("--default-simulation-distance", type=int, default=None)
     parser.add_argument("--max-players", type=int, default=None)
     parser.add_argument("--required-mmc-count", type=int, default=None)
     parser.add_argument("--compression", action="store_true")
     parser.add_argument("--fail-fast", action="store_true")
     parser.add_argument("--keep-run-dir", action="store_true")
-    parser.add_argument("--no-cache", action="store_true")
+    parser.add_argument("--no-cache", action="store_true", help="disable exploratory legacy result cache")
     parser.add_argument("--self-test", action="store_true")
+    parser.add_argument("--strict-proof", action="store_true")
+    parser.add_argument("--validate-only", action="store_true")
     parser.add_argument("-j", "--jobs", type=int, default=1)
     parser.add_argument("-q", "--quiet", action="store_true")
     args = parser.parse_args(argv)
     if args.self_test:
-        assert BOT_EXPECT_RE.match("expect ok") and not BOT_EXPECT_RE.match("expected")
+        a, b = "expect slot 0 minecraft:air 0", "expect riding ravager"
+        lines = ["ok: unrelated", "PASS", "[bot] expect inventory", "[bot] did: " + a]
+        if (not BOT_EXPECT_RE.match(a) or BOT_EXPECT_RE.match("expected")
+                or missing_bot_expects([a, a, b], lines) != [a, b]
+                or missing_bot_expects([a, b], lines + ["[bot] did: " + b])):
+            raise RuntimeError("strict bot expect self-test failed")
         print("bot expect self-test passed")
+        print(STRICT_PROOF_MARKER)
         return 0
     if not args.scenarios:
         parser.error("the following arguments are required: scenarios")
+    if args.validate_only:
+        try:
+            for item in args.scenarios:
+                path = Path(item)
+                read_strict_scenario(path if path.is_absolute() else ROOT / path)
+        except (OSError, ValueError) as exc:
+            parser.error(str(exc))
+        print("strict fast scenario preflight passed")
+        return 0
+    if args.jobs < 1:
+        parser.error("--jobs must be positive")
+    if len(args.scenarios) > 1 and (args.port is not None or args.run_dir is not None):
+        parser.error("multiple scenarios require separate automatic port pairs and run directories")
+    if args.strict_proof and (args.quiet or len(args.scenarios) > 1) and not args.keep_run_dir:
+        parser.error("strict quiet or multi-scenario runs must retain per-case logs with --keep-run-dir; "
+                     "use native_batch v3 for isolated parallel proof without retaining worlds")
 
     server_exe = resolve_binary("pack-dev", args.exe)
     bot_exe = resolve_binary("moddedmc-bot", args.bot_exe)
@@ -855,9 +1340,10 @@ def main(argv: list[str] | None = None) -> int:
     kwargs = dict(
         server_exe=server_exe, bot_exe=bot_exe, mods=mods, mods_dir=mods_dir, port=args.port, run_dir_override=run_dir_override, seed=args.seed,
         view_distance=args.view_distance, simulation_distance=args.simulation_distance,
+        default_seed=args.default_seed, default_simulation_distance=args.default_simulation_distance,
         max_players=args.max_players, compression=args.compression,
         keep_run_dir=args.keep_run_dir, fail_fast=args.fail_fast, quiet=quiet,
-        required_mmc_count=args.required_mmc_count, no_cache=args.no_cache,
+        required_mmc_count=args.required_mmc_count, strict_proof=args.strict_proof, no_cache=args.no_cache,
     )
     if jobs == 1:
         results = [run_scenario(sp, **kwargs) for sp in scenario_paths]
@@ -868,12 +1354,15 @@ def main(argv: list[str] | None = None) -> int:
     total_s = time.monotonic() - t_start
     failed = [r for r in results if not r.passed]
     for r in sorted(results, key=lambda x: x.scenario):
-        print(f"[{'PASS' if r.passed else 'FAIL'}] {Path(r.scenario).name} ({r.elapsed_s:.2f}s)")
+        state = ("FAIL" if not r.passed else "CACHED" if r.cached else "DISPOSABLE" if r.disposable else "PASS")
+        print(f"[{state}] {Path(r.scenario).name} ({r.elapsed_s:.2f}s)")
         for fmsg in r.failures:
             print(f"  - {fmsg}")
-        if r.log_path and not r.passed:
+        if r.log_path:
             print(f"  log: {r.log_path}")
-    print(f"Summary: {len(results) - len(failed)}/{len(results)} passed in {total_s:.2f}s (jobs={jobs})")
+    cached, disposable = sum(r.cached for r in results), sum(r.disposable for r in results)
+    exploration = f"; exploratory cache={cached}, disposable={disposable} (not fresh normal proof)" if cached or disposable else ""
+    print(f"Summary: {len(results) - len(failed)}/{len(results)} passed in {total_s:.2f}s (jobs={jobs}){exploration}")
     return 1 if failed else 0
 
 
