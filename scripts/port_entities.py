@@ -181,10 +181,16 @@ def attribute_events(methods):
 class SourceAttributes(ValueError):
     """The whole literal table is proven, but not every operand is suitable for native bindings."""
 
-    def __init__(self, values, blocked):
-        super().__init__("source-only attribute: " + ", ".join(sorted(blocked)))
+    def __init__(self, values, blocked, registry_defaults=()):
+        reasons = []
+        if blocked:
+            reasons.append("source-only attribute: " + ", ".join(sorted(blocked)))
+        if registry_defaults:
+            reasons.append("release registry defaults need review: " + ", ".join(sorted(registry_defaults)))
+        super().__init__("; ".join(reasons))
         self.values = values
         self.blocked = blocked
+        self.registry_defaults = sorted(registry_defaults)
 
 
 # Keep these exact Java 1.21+ operands separate from the native attribute allowlist.
@@ -199,7 +205,7 @@ def attributes(code):
             or code[0][2] not in {"createLivingAttributes", "createMobAttributes", "createMonsterAttributes",
                                   "m_33035_", "m_21552_"} or code[-1] != ("ARETURN",)):
         raise ValueError("review inherited, conditional or custom attribute builder")
-    values, blocked = {}, {}
+    values, blocked, registry_defaults = {}, {}, set()
     index = 1
     while index < len(code) - 1:
         field = code[index]
@@ -211,8 +217,20 @@ def attributes(code):
                 f"L{ATTR}Attribute;", "Lnet/minecraft/core/Holder;"}:
             raise ValueError("custom or computed attribute")
         key = SRG.get(field[2], field[2])
-        if (key not in ATTRIBUTES and key not in SOURCE_ONLY) or key in values or index + 3 >= len(code):
+        name = "minecraft:" + key.lower()
+        if ((key not in ATTRIBUTES and key not in SOURCE_ONLY) or key in values
+                or name in registry_defaults or index + 2 >= len(code)):
             raise ValueError("unknown or repeated attribute")
+        if key in SOURCE_ONLY and field[3] != "Lnet/minecraft/core/Holder;":
+            raise ValueError(f"unexpected source attribute descriptor {key}")
+        # A one-operand add declares that the source registry supplies the base.
+        # Never substitute the target registry's number or the carrier's base.
+        if code[index+1] == ("INVOKEVIRTUAL", ATTR_BUILDER, "add", f"({field[3]})L{ATTR_BUILDER};"):
+            registry_defaults.add(name)
+            index += 2
+            continue
+        if index + 3 >= len(code):
+            raise ValueError(f"nonliteral or custom attribute {key}")
         number, call = code[index+1:index+3]
         if (number[0] != "DOUBLE" or not math.isfinite(float(number[1]))
                 or call[:2] != ("INVOKEVIRTUAL", ATTR_BUILDER) or call[2] not in {"add", "m_22268_"}
@@ -220,15 +238,13 @@ def attributes(code):
             raise ValueError(f"nonliteral or custom attribute {key}")
         values[key] = float(number[1])
         if key in SOURCE_ONLY:
-            if field[3] != "Lnet/minecraft/core/Holder;":
-                raise ValueError(f"unexpected source attribute descriptor {key}")
-            blocked["minecraft:" + key.lower()] = values[key]
+            blocked[name] = values[key]
         index += 3
-    if not values:
+    if not values and not registry_defaults:
         raise ValueError("no literal attribute overrides")
     source = {"minecraft:" + k.lower(): v for k, v in values.items()}
-    if blocked:
-        raise SourceAttributes(source, blocked)
+    if blocked or registry_defaults:
+        raise SourceAttributes(source, blocked, registry_defaults)
     return source
 
 
@@ -375,6 +391,8 @@ def catalog(methods):
         except SourceAttributes as error:
             factory_review[key] = dict(row, supplier=supplier[1:], source_attributes=error.values,
                                        blocked_attributes=error.blocked)
+            if error.registry_defaults:
+                factory_review[key]["source_registry_defaults"] = error.registry_defaults
             review[key] = str(error)
         except ValueError as error:
             review[key] = str(error)
