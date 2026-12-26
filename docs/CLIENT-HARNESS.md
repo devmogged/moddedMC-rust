@@ -34,6 +34,17 @@ uses Gradle's `--offline` for both tasks. It does not provision missing files.
 Do not point this mode at a personal Gradle home or assume the game profile
 alone prevents dependency resolution.
 
+For the provisioned 26.3 x86_64 Linux code-only native mirror, explicitly set
+`MMC_CLIENT_LINUX_NATIVES_REPO` to its canonical local directory and
+`MMC_CLIENT_LINUX_NATIVES_SHA256` to the reviewed 34-file manifest digest.
+The offline settings verify every file and expose only 11 exact versions;
+ambient Gradle init scripts remain forbidden. In `importer_cohort.py`, supply
+the same explicit `rig.linux_natives` object (`path` and `sha256`); do not
+rely on inherited environment values. Use the existing pinned wrapper
+with `--offline -p client-testkit verifyStockRuntimeArtifacts` to resolve and
+verify real selected files without launching the game. This is dependency
+readiness, not graphical or gameplay qualification.
+
 ### Separately prepared prebuilt stock client (#3115)
 
 A prebuilt bundle is an opt-in binary input for the same isolated harness, not a
@@ -122,8 +133,19 @@ MMC_CLIENT_OFFLINE=1 GRADLE_USER_HOME="$APPROVED_GRADLE_HOME" \
     --bot "$BOT" --run-root cache/linux-client --port 25612
 ```
 
-On a test machine without an audio device, the pinned OpenAL Soft native can
-mix to a real PCM file. Use the process-only `ALSOFT_DRIVERS=wave` and point
+On provisioned headless Linux, explicitly select `MMC_CLIENT_HEADLESS_AUDIO=pulse`
+(or `rig.headless_audio: "pulse"` in an importer cohort). The offline launcher
+owns a private foreground PulseAudio socket, cookie and virtual playback sink;
+no ambient audio override, shared Gradle daemon, network listener or recording.
+OpenAL uses its real Pulse backend, not its null driver, and must open an unmuted,
+uncorked stream belonging to the authenticated game JVM. Retain normal sound
+and render assertions. This is software mixer readiness, not a physical audio
+or captured-sound claim. Use independent fresh stock cases for these explicit
+Linux runtime options until the separately qualified warm origin checker is in use.
+Provision the local `pulseaudio` and `pactl` code tools.
+
+For a separately authorized nonmusical playback diagnostic, the pinned OpenAL Soft
+native can mix to a real PCM file. Use the process-only `ALSOFT_DRIVERS=wave` and point
 `ALSOFT_CONF` to an isolated configuration such as:
 
 ```ini

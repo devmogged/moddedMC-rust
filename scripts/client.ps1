@@ -36,6 +36,30 @@ if ($prebuiltBundle) {
         throw 'Prebuilt stock client v1 rejects extra client mods, daemon or source rebuild options.'
     }
 }
+# Optional exact code-only Linux runtime repository; settings.gradle verifies
+# every pinned local file before exposing these 11 versions to the resolver.
+$nativeMirrorVars = @('MMC_CLIENT_LINUX_NATIVES_REPO','MMC_CLIENT_LINUX_NATIVES_SHA256')
+if (@($nativeMirrorVars | Where-Object { $null -ne [Environment]::GetEnvironmentVariable($_) }).Count -gt 0) {
+    if (-not $IsLinux -or $env:MMC_CLIENT_OFFLINE -ne '1' -or
+            $env:MMC_CLIENT_LINUX_NATIVES_SHA256 -cne '755d781765e4b2ac5530494373f619fa64fef7c5e68e40f206dff2b1e8e9dc8e' -or
+            -not $env:MMC_CLIENT_LINUX_NATIVES_REPO -or
+            -not [IO.Path]::IsPathFullyQualified($env:MMC_CLIENT_LINUX_NATIVES_REPO) -or
+            [IO.Path]::GetFullPath($env:MMC_CLIENT_LINUX_NATIVES_REPO) -cne $env:MMC_CLIENT_LINUX_NATIVES_REPO -or
+            -not (Test-Path -LiteralPath $env:MMC_CLIENT_LINUX_NATIVES_REPO -PathType Container)) {
+        throw 'Use the exact provisioned Linux native mirror and its SHA-256 with offline stock.'
+    }
+}
+# Optional private software mixer; normal desktop/physical audio is unchanged.
+$headlessAudio = $null -ne [Environment]::GetEnvironmentVariable('MMC_CLIENT_HEADLESS_AUDIO')
+$pulseChildVariables = @('PULSE_SERVER','PULSE_COOKIE','PULSE_SINK','PULSE_CLIENTCONFIG','ALSOFT_DRIVERS')
+if ($headlessAudio) {
+    if (-not $IsLinux -or $env:MMC_CLIENT_HEADLESS_AUDIO -cne 'pulse' -or
+            $env:MMC_CLIENT_OFFLINE -ne '1' -or $env:MMC_CLIENT_GRADLE_DAEMON -eq '1' -or
+            @($pulseChildVariables + @('ALSOFT_CONF','ALSOFT_LOCAL_PATH','PULSE_RUNTIME_PATH','PULSE_STATE_PATH') |
+                Where-Object { $null -ne [Environment]::GetEnvironmentVariable($_) }).Count -ne 0) {
+        throw 'Owned Linux Pulse audio requires an explicit offline launch without ambient audio or shared daemon overrides.'
+    }
+}
 $offlineGradleArgs = @()
 if ($env:MMC_CLIENT_OFFLINE -eq '1') {
     $gradleHome = $env:GRADLE_USER_HOME
@@ -282,7 +306,8 @@ function Start-StockWindowManager {
             (Join-Path $tools "lib/$machineLib")
         $wmEnv.XDG_DATA_DIRS = (Join-Path $tools 'usr/share') + ':/usr/share'
     } else {
-        $openbox = (Get-Command openbox -CommandType Application -ErrorAction SilentlyContinue).Source
+        $openbox = Get-Command openbox -CommandType Application -ErrorAction SilentlyContinue |
+            Select-Object -First 1 -ExpandProperty Source
         $config = '/etc/xdg'
     }
     $rc = Join-Path $config 'openbox/rc.xml'
@@ -306,15 +331,142 @@ function Start-StockWindowManager {
         throw
     }
 }
+# Use only provisioned local code tools and the launcher's private socket.
+function Get-StockPulseList($Audio, [ValidateSet('sinks','sink-inputs')][string]$Kind) {
+    $info = New-StockProcessInfo $Audio.Pactl @("--server=$($Audio.Server)", '--format=json', 'list', $Kind) @{}
+    $info.Environment.Clear()
+    foreach ($key in $Audio.Environment.Keys) { $info.Environment[$key] = $Audio.Environment[$key] }
+    $info.WorkingDirectory = $Audio.Directory
+    $info.RedirectStandardOutput = $true
+    $info.RedirectStandardError = $true
+    $process = [Diagnostics.Process]::Start($info)
+    try {
+        $outTask = $process.StandardOutput.ReadToEndAsync()
+        $errTask = $process.StandardError.ReadToEndAsync()
+        if (-not $process.WaitForExit(1500)) { throw 'Owned Pulse control timed out.' }
+        $raw = $outTask.GetAwaiter().GetResult()
+        $null = $errTask.GetAwaiter().GetResult()
+        if ($process.ExitCode -ne 0 -or $raw.Length -gt 65536) {
+            throw 'Owned Pulse control failed.'
+        }
+        return ($raw | ConvertFrom-Json -AsHashtable)
+    } finally { Close-StockProcess $process }
+}
+function Test-StockPulseInput($Stream, [int]$SinkIndex, [int]$GameProcessId) {
+    if ($null -eq $Stream.index -or $Stream.index -lt 0 -or $Stream.sink -ne $SinkIndex -or $Stream.driver -cne 'protocol-native.c' -or
+            $Stream.mute -isnot [bool] -or $Stream.mute -or
+            $Stream.corked -isnot [bool] -or $Stream.corked -or
+            $Stream.properties -isnot [Collections.IDictionary] -or
+            $Stream.properties['application.process.binary'] -cne 'java' -or
+            $Stream.properties['application.process.id'] -cne [string]$GameProcessId -or
+            $Stream.volume -isnot [Collections.IDictionary] -or $Stream.volume.Count -ne 2) {
+        return $false
+    }
+    return @($Stream.volume.Values | Where-Object { $_.value -gt 0 }).Count -eq 2
+}
+function Close-StockPulseAudio($Audio) {
+    if ($null -eq $Audio) { return }
+    try { Close-StockProcess $Audio.Process } finally {
+        foreach ($name in $pulseChildVariables) { Remove-Item -LiteralPath "Env:$name" -ErrorAction SilentlyContinue }
+        [IO.Directory]::Delete($Audio.Directory, $true)
+    }
+}
+function Start-StockPulseAudio {
+    $pulse = Get-Command pulseaudio -CommandType Application -ErrorAction SilentlyContinue |
+        Select-Object -First 1 -ExpandProperty Source
+    $pactl = Get-Command pactl -CommandType Application -ErrorAction SilentlyContinue |
+        Select-Object -First 1 -ExpandProperty Source
+    if (-not $pulse -or -not $pactl) {
+        throw 'Owned Linux Pulse audio needs provisioned pulseaudio and pactl programs.'
+    }
+    $private = [IO.Directory]::CreateTempSubdirectory('mmc-stock-audio-').FullName
+    $audio = [pscustomobject]@{ Directory = $private; Pactl = $pactl; Process = $null; Sink = -1
+        Server = "unix:$private/native"; Environment = $null }
+    try {
+        if ($private -cnotmatch '^/[^\s]+$' -or [Text.Encoding]::UTF8.GetByteCount("$private/native") -gt 100 -or
+                ([IO.File]::GetUnixFileMode($private) -band 63) -ne 0) {
+            throw 'Owned Pulse requires a short private local socket directory.'
+        }
+        $cookie = Join-Path $private 'cookie'
+        $clientConfig = Join-Path $private 'client.conf'
+        [IO.File]::WriteAllBytes($cookie, [Security.Cryptography.RandomNumberGenerator]::GetBytes(256))
+        [IO.File]::SetUnixFileMode($cookie, [IO.UnixFileMode]::UserRead -bor [IO.UnixFileMode]::UserWrite)
+        [IO.File]::WriteAllText($clientConfig, "autospawn = no`n", [Text.UTF8Encoding]::new($false))
+        $audio.Environment = @{
+            HOME = $private; XDG_RUNTIME_DIR = $private; XDG_CONFIG_HOME = $private; LANG = 'C'
+            PULSE_RUNTIME_PATH = $private; PULSE_STATE_PATH = $private
+            PULSE_SERVER = $audio.Server; PULSE_COOKIE = $cookie; PULSE_CLIENTCONFIG = $clientConfig
+        }
+        $info = New-StockProcessInfo $pulse @('-n', '--daemonize=no', '--exit-idle-time=-1', '--use-pid-file=no',
+            '--log-target=stderr', '--disallow-exit=yes', '--disallow-module-loading=yes',
+            "--load=module-native-protocol-unix socket=$private/native auth-cookie=$cookie auth-cookie-enabled=true",
+            '--load=module-null-sink sink_name=mmc_stock sink_properties=device.description=MMCTest rate=48000 channels=2') @{}
+        # Do not pass the testkit token or unrelated environment into the audio service.
+        $info.Environment.Clear()
+        foreach ($key in $audio.Environment.Keys) { $info.Environment[$key] = $audio.Environment[$key] }
+        $info.WorkingDirectory = $private
+        $audio.Process = [Diagnostics.Process]::Start($info)
+        $until = [Diagnostics.Stopwatch]::StartNew()
+        while (-not $audio.Process.HasExited -and $until.Elapsed.TotalSeconds -lt 6) {
+            $sinks = @()
+            try { $sinks = @(Get-StockPulseList $audio 'sinks') } catch { }
+            if ($sinks.Count -eq 1 -and $sinks[0].name -ceq 'mmc_stock' -and
+                    $sinks[0].driver -ceq 'module-null-sink.c' -and
+                    $null -ne $sinks[0].index -and $sinks[0].index -ge 0 -and
+                    $sinks[0].mute -is [bool] -and -not $sinks[0].mute) {
+                $audio.Sink = [int]$sinks[0].index
+                $env:PULSE_SERVER = $audio.Server
+                $env:PULSE_COOKIE = $cookie
+                $env:PULSE_SINK = 'mmc_stock'
+                $env:PULSE_CLIENTCONFIG = $clientConfig
+                $env:ALSOFT_DRIVERS = 'pulse'
+                return $audio
+            }
+            Start-Sleep -Milliseconds 80
+        }
+        throw 'Owned Pulse did not establish its private software playback device.'
+    } catch {
+        Close-StockPulseAudio $audio
+        throw
+    }
+}
+function Test-StockPulseGameStream($Audio) {
+    $readyPath = Join-Path $RunDir 'ready.json'
+    if (-not (Test-Path -LiteralPath $readyPath -PathType Leaf)) { return $false }
+    if ((Get-Item -LiteralPath $readyPath).Length -gt 4096) { throw 'Oversized actual client audio readiness.' }
+    $ready = [IO.File]::ReadAllText($readyPath) | ConvertFrom-Json -AsHashtable
+    if ($ready.protocol -ne 1 -or $ready.host -cne '127.0.0.1' -or
+            $ready.username -cne $Username -or $ready.pid -le 0) { throw 'Invalid actual client audio readiness.' }
+    foreach ($stream in @(Get-StockPulseList $Audio 'sink-inputs')) {
+        if (Test-StockPulseInput $stream $Audio.Sink ([int]$ready.pid)) {
+            Write-Host "[stock-audio] backend=pulse sink=mmc_stock stream=$($stream.index) game-pid=$($ready.pid) mixer=unmuted-uncorked capture=none"
+            return $true
+        }
+    }
+    return $false
+}
 function Invoke-StockJava([string[]]$Arguments) {
     if ($windows) {
         return [ModdedMc.ClientOwnedJob]::Run($java, $Arguments, $root)
     }
     if ($windowManager.HasExited) { throw 'The private window manager exited before Java.' }
+    if ($null -ne $pulseAudio -and $pulseAudio.Process.HasExited) { throw 'The owned Pulse device exited before Java.' }
     $process = [Diagnostics.Process]::Start((New-StockProcessInfo $java $Arguments @{}))
+    $audioObserved = $null -eq $pulseAudio
+    $audioPoll = [Diagnostics.Stopwatch]::StartNew()
     try {
         while (-not $process.WaitForExit(200)) {
             if ($windowManager.HasExited) { throw 'The private window manager exited during Java.' }
+            if ($null -ne $pulseAudio -and $pulseAudio.Process.HasExited) {
+                throw 'The owned Pulse device exited during Java.'
+            }
+            if (-not $audioObserved -and $audioPoll.ElapsedMilliseconds -ge 750) {
+                $audioObserved = Test-StockPulseGameStream $pulseAudio
+                $audioPoll.Restart()
+            }
+        }
+        if ($process.ExitCode -eq 0 -and -not $audioObserved) {
+            throw 'Successful stock client did not establish an actual unmuted software mixer stream.'
         }
         return $process.ExitCode
     } finally { Close-StockProcess $process }
@@ -381,6 +533,7 @@ function Get-StockCompanionJar {
 $daemonFlag = if ($env:MMC_CLIENT_GRADLE_DAEMON -eq '1') { @('--daemon') } else { @('--no-daemon') }
 $base = @('-classpath', $wrapper, 'org.gradle.wrapper.GradleWrapperMain') + $daemonFlag + @('--console=plain') + $offlineGradleArgs
 $windowManager = $null
+$pulseAudio = $null
 try {
     $launchProject = Join-Path $root 'client-testkit'
     if ($prebuiltBundle) {
@@ -409,8 +562,11 @@ try {
     }
     if ($IsLinux) { $windowManager = Start-StockWindowManager }
     if (-not $prebuiltBundle) { $env:MODDEDMC_TESTKIT_COMPANION_JAR = Get-StockCompanionJar }
+    if ($headlessAudio) { $pulseAudio = Start-StockPulseAudio }
     exit (Invoke-StockJava ($base + @('-p', $launchProject, 'runClientGameTest')))
 } finally {
     Remove-Item Env:MODDEDMC_TESTKIT_TOKEN,Env:MODDEDMC_TESTKIT_COMPANION_JAR,Env:MODDEDMC_TESTKIT_PREBUILT_JAR -ErrorAction SilentlyContinue
-    if ($IsLinux) { Close-StockProcess $windowManager }
+    if ($IsLinux) {
+        try { Close-StockPulseAudio $pulseAudio } finally { Close-StockProcess $windowManager }
+    }
 }
