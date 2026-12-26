@@ -645,7 +645,7 @@ def native_pool_registry():
     source, native = source_raw.decode("utf-8"), loader_raw.decode("utf-8")
 
     def compact(text):
-        return re.sub(r"\s+", "", re.sub(r"(?m)^\s*//[^\r\n]*$", "", text))
+        return re.sub(r"\s+", "", re.sub(r"(?m)^[ \t]*//[^\r\n]*\r?$", "", text))
 
     discovery = re.search(r"^    pub fn discover\(id: &str\) -> Option<Arc<Self>> \{(.*?)^    \}\s*$",
                           native, re.M | re.S)
