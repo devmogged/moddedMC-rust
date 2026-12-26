@@ -365,6 +365,63 @@ jobs:
         # Do not run runClientGameTest or launch a graphical client in this job.
         run: java -cp companion/gradle/wrapper/gradle-wrapper.jar org.gradle.wrapper.GradleWrapperMain --no-daemon --console=plain -p client-testkit test
 
+      - name: Qualify exact prebuilt client binaries and offline launch runtime
+        if: github.event_name == 'pull_request' && github.event.pull_request.number == 5010 && github.event.pull_request.draft == true && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'dot/prebuilt-client-bundle'
+        timeout-minutes: 14
+        shell: bash
+        env:
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          PRODUCT: 74bc9afb78d3bb1d6b4132259f6eddb7bb86175c
+        run: |
+          set -euo pipefail
+          [[ "$PR_HEAD" =~ ^[0-9a-f]{40}$ ]]
+          test "$(git cat-file -p HEAD | awk '/^parent / { if (++n == 2) { print $2; exit } }')" = "$PR_HEAD"
+          git fetch --no-tags --no-recurse-submodules --depth=2 origin "$PR_HEAD"
+          test "$(git rev-parse FETCH_HEAD)" = "$PR_HEAD"
+          test "$(git rev-parse "$PR_HEAD^")" = "$PRODUCT"
+          test "$(git diff --name-only "$PRODUCT" "$PR_HEAD")" = ".github/workflows/ci.yml"
+          # Existing ordinary client_java builds already provisioned the
+          # pinned wrapper/runtime dependencies. No game/assets task or
+          # graphical launcher is invoked in this proof.
+          work="$RUNNER_TEMP/prebuilt-client-$PRODUCT"
+          test ! -e "$work"
+          mkdir "$work"
+          git worktree add --detach "$work/source" "$PRODUCT"
+          test "$(git -C "$work/source" rev-parse HEAD)" = "$PRODUCT"
+          mkdir "$work/run"
+          export BUNDLE_SOURCE="$work/source" BUNDLE_OUTPUT="$work/stock-client.zip" BUNDLE_RUN="$work/run"
+          export BUNDLE_GRADLE_HOME="$HOME/.gradle"
+          pwsh -NoProfile -NonInteractive -Command '
+            $ErrorActionPreference = "Stop"
+            $source = $env:BUNDLE_SOURCE
+            $bundle = $env:BUNDLE_OUTPUT
+            $run = $env:BUNDLE_RUN
+            $gradleHome = $env:BUNDLE_GRADLE_HOME
+            $product = $env:PRODUCT
+            $result = @(& (Join-Path $source "scripts/prepare-client-bundle.ps1") -SourceRoot $source -Commit $product -OutputZip $bundle -JavaHome $env:JAVA_HOME -GradleUserHome $gradleHome)
+            $receipts = @($result | Where-Object { $_ -is [pscustomobject] -and $_.PSObject.Properties["bundle_sha256"] })
+            $result | ForEach-Object { Write-Host $_ }
+            $hash = (Get-FileHash -LiteralPath $bundle -Algorithm SHA256).Hash.ToLowerInvariant()
+            if ($receipts.Count -ne 1 -or $receipts[0].bundle_sha256 -cne $hash -or $receipts[0].companion_commit -cne $product -or $receipts[0].testkit_commit -cne $product) { throw "Producer receipt mismatch" }
+            . (Join-Path $source "scripts/client-bundle.ps1")
+            $runtime = Get-ClientBundleRuntime (Join-Path $source "companion") (Join-Path $source "client-testkit")
+            $staged = Import-ClientBundle $bundle $hash $product $product $run $runtime
+            $project = New-ClientBundleLaunchProject $source $run
+            if ($staged.Receipt.bundle_sha256 -cne $hash -or $staged.Receipt.companion_commit -cne $product -or $staged.Receipt.testkit_commit -cne $product) { throw "Staged receipt mismatch" }
+            Write-Host "Exact prepared archive SHA-256 $hash and both source commits $product"
+            Write-Host "Companion SHA-256 $($staged.Receipt.companion_sha256); testkit SHA-256 $($staged.Receipt.testkit_sha256)"
+            $env:GRADLE_USER_HOME = $gradleHome
+            $env:MODDEDMC_TESTKIT_RUN_DIR = $run
+            $env:MODDEDMC_TESTKIT_USERNAME = "TestClient"
+            $env:MODDEDMC_TESTKIT_COMPANION_JAR = $staged.CompanionJar
+            $env:MODDEDMC_TESTKIT_PREBUILT_JAR = $staged.TestkitJar
+            $java = Join-Path $env:JAVA_HOME "bin/java"
+            $wrapper = Join-Path $source "companion/gradle/wrapper/gradle-wrapper.jar"
+            & $java -classpath $wrapper org.gradle.wrapper.GradleWrapperMain --no-daemon --console=plain --offline --gradle-user-home $gradleHome "-Dorg.gradle.java.installations.auto-download=false" --no-build-cache --no-configuration-cache -p $project classes verifyPrebuiltClient
+            if ($LASTEXITCODE -ne 0) { throw "Offline source-free Loom runtime qualification failed" }
+            Write-Host "PASS exact prebuilt client producer and actual source-free Loom classpath; no game launched."
+          '
+
   # The automation scripts' own tests (.github/scripts, scripts). Cheap, so it always runs.
   scripts:
     name: Scripts
