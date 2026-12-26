@@ -72,6 +72,8 @@ def verify(archive, assignments):
             props = dict(pair.split("=", 1) for pair in variant.split(","))
             distance, wet = int(props["distance"]), props["waterlogged"]
             declared = model["model"]
+            if declared != stock and declared not in found:
+                raise ValueError(f"unexpected third leaf model: {name} {variant}")
             if distance == 7 or wet == "true":
                 if declared != stock:
                     raise ValueError(f"ordinary/wet leaf model was changed: {name} {variant}")
@@ -145,12 +147,15 @@ def self_test():
     assert result["opaque"]["wire_id"] == 42 and result["conflict"]["wire_id"] == 43
     wet = dict(variants)
     wet["distance=1,persistent=false,waterlogged=true"] = {"model": DIRT}
+    third = dict(variants)
+    third["distance=3,persistent=false,waterlogged=false"] = {"model": "minecraft:block/sand"}
     for catalog, rows, ids in [
         ([42, 43], variants, assignments),
         ([42, 42], variants, assignments),
         ([], variants, assignments),
         ([True], variants, assignments),
         ([42], wet, assignments),
+        ([42], third, assignments),
         ([42], variants, {STONE + "|0|0": 42, DIRT + "|0|0": 42}),
     ]:
         try:
@@ -158,7 +163,7 @@ def self_test():
         except ValueError:
             continue
         raise AssertionError("invalid fixture receipt was admitted")
-    print("opaque leaf catalog verifier: one valid and six refusal cases")
+    print("opaque leaf catalog verifier: one valid and seven refusal cases")
 
 
 def main():
