@@ -307,7 +307,7 @@ impl Mod for Recruits {
             if class != model::Class::Noble
                 && let Some(rest) = noble::ORDERED_REST.get()
             {
-                rest.register(reg, profile.id, noble::permit_ordered_rest)?;
+                rest.register::<noble::RecruitOrderedRest>(reg, profile.id)?;
             }
             ai.replace_goals(reg, profile.id)?;
             ai::register(ai, reg, profile.id)?;

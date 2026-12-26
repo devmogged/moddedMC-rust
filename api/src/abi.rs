@@ -12107,10 +12107,14 @@ pub const PACK_ANIMAL: &str = "moddedmc:pack_animal";
 pub const ORDERED_BED_REST: &str = "moddedmc:ordered_bed_rest";
 pub type OrderedBedPermit = unsafe extern "C" fn(WorldRef, EntityRef) -> bool;
 
+/// Optional table for registering daytime bed permission and asking a mob to rest.
 #[repr(C)]
 pub struct OrderedBedRestV1 {
+    /// Size of this named ABI table in bytes.
     pub size: usize,
+    /// Register a read-only permit while staging the named mob in its owning package.
     pub register: unsafe extern "C" fn(Reg, Str, OrderedBedPermit) -> i32,
+    /// Request a nearby free bed for a live mob, subject to its registered permit.
     pub start: unsafe extern "C" fn(EntityRef, Pos) -> bool,
 }
 

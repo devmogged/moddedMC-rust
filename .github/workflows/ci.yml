@@ -388,8 +388,8 @@ jobs:
       contents: read
     env:
       PAIR_HEAD: ${{ github.event.pull_request.head.sha }}
-      HOST_HEAD: '3202bc2d1b7546c454279e258ad909fbaba57a67'
-      HOST_TREE: '867dd2ba77d7892fde382a6be55dd70f7035a1af'
+      HOST_HEAD: 'c1fda5bfbfc5fbf76feaa6601da2d22670fc83cc'
+      HOST_TREE: 'a7e25fea8c41f0a6782a23c23124a5f6e8e36416'
       CONSUMER_GITLINK: 'e680293227c8947d5982c937e45f0176b8b6abc6'
       PAIR_ENGINE: '05a2557ee925c31bfa640f702ab6aa1a3f79948f'
       CARGO_INCREMENTAL: '0'
@@ -441,8 +441,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          cargo test --locked -p recruits
-          cargo clippy --locked -p recruits --all-targets -- -D warnings
+          cargo test --locked -p moddedmc-api -p recruits
+          cargo clippy --locked -p moddedmc-api -p recruits --all-targets -- -D warnings
           (cd paired-host/engine && cargo build --locked -p pack-dev -p moddedmc-bot)
           mods="$RUNNER_TEMP/recruits-ordered-bed-mods"
           pwsh -NoProfile -File scripts/pack-mod.ps1 -Crate recruits -OutDir "$mods"

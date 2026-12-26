@@ -575,17 +575,22 @@ fn ordered_rest_eligible(state: &Recruit, targeted: bool, injured: bool) -> bool
         && can_rest(state, false, || injured)
 }
 
-pub(crate) fn permit_ordered_rest(world: World<'_>, mob: Entity<'_>) -> bool {
-    let (Some(state), Some(ai), Some(mobs)) = (units::read_state(mob), MOB_AI.get(), MOBS.get())
-    else {
-        return false;
-    };
-    world.day_time().is_some_and(|time| !time.fixed_time)
-        && ordered_rest_eligible(
-            &state,
-            ai.target(mob).is_some(),
-            mobs.health(mob).is_some_and(|(hp, max)| hp < max),
-        )
+pub(crate) struct RecruitOrderedRest;
+
+impl moddedmc_api::mob_ai::OrderedBedPolicy for RecruitOrderedRest {
+    fn permits(world: World<'_>, mob: Entity<'_>) -> bool {
+        let (Some(state), Some(ai), Some(mobs)) =
+            (units::read_state(mob), MOB_AI.get(), MOBS.get())
+        else {
+            return false;
+        };
+        world.day_time().is_some_and(|time| !time.fixed_time)
+            && ordered_rest_eligible(
+                &state,
+                ai.target(mob).is_some(),
+                mobs.health(mob).is_some_and(|(hp, max)| hp < max),
+            )
+    }
 }
 
 fn finish_request(mob: Entity<'_>, state: &Recruit) {
