@@ -1358,6 +1358,84 @@ class TestStructures(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "unresolved"):
                     structures.stage(self.root / "nested-feature.zip", release, report, files)
 
+    def test_structure_archive_stays_private_until_receipt_iteration_finishes(self):
+        release = self.jar("atomic-stage.jar", data())
+        report, files = structures.inspect(release)
+        output = self.root / "atomic-stage.zip"
+        templates = structures._template_members
+
+        def partial(*args):
+            for entry in templates(*args):
+                self.assertFalse(output.exists())
+                yield entry
+                self.assertFalse(output.exists())
+                raise ValueError("later template verification failed")
+
+        with patch.object(structures, "_template_members", partial):
+            with self.assertRaisesRegex(ValueError, "later template"):
+                structures.stage(output, release, report, files)
+        self.assertFalse(output.exists())
+        self.assertFalse(list(self.root.glob(".structure-stage-*")))
+        structures.stage(output, release, report, files)
+        with zipfile.ZipFile(output) as archive:
+            self.assertEqual(set(archive.namelist()),
+                             {"data/" + path for path in set(files) | set(report["templates"])})
+
+    def test_structure_archive_publication_never_overwrites_a_destination_race(self):
+        release = self.jar("atomic-race.jar", data())
+        report, files = structures.inspect(release)
+        output = self.root / "raced.zip"
+        link = structures.os.link
+
+        def appear(source, target):
+            self.assertEqual(target, output)
+            self.assertFalse(output.exists())
+            with zipfile.ZipFile(source) as archive:
+                self.assertIsNone(archive.testzip())
+            output.write_bytes(b"concurrent owner")
+            return link(source, target)
+
+        with patch.object(structures.os, "link", appear):
+            with self.assertRaises(FileExistsError):
+                structures.stage(output, release, report, files)
+        self.assertEqual(output.read_bytes(), b"concurrent owner")
+        self.assertFalse(list(self.root.glob(".structure-stage-*")))
+        with self.assertRaisesRegex(ValueError, "choose a new"):
+            structures.stage(output, release, report, files)
+        self.assertEqual(output.read_bytes(), b"concurrent owner")
+
+    def test_reopened_template_names_remain_exact_and_unambiguous(self):
+        # The original Release is verified once. Reopening a changed archive
+        # may encounter duplicate or NUL-truncated names that getinfo hides.
+        for malformed in (False, True):
+            with self.subTest(malformed=malformed):
+                rows = data()
+                release = self.jar("reopen-template.jar", rows)
+                report, files = structures.inspect(release)
+                source_name = "data/demo/structure/inn.nbt"
+                if malformed:
+                    # Manufacture a ZIP name with a suffix NUL in both local
+                    # and central directory headers; normal ZipInfo writing
+                    # would already truncate it.
+                    rows["structure/inn.nbtX"] = rows.pop("structure/inn.nbt")
+                    self.jar("reopen-template.jar", rows)
+                    raw = release.source_path.read_bytes()
+                    old = (source_name + "X").encode()
+                    self.assertEqual(raw.count(old), 2)
+                    release.source_path.write_bytes(raw.replace(old, source_name.encode() + b"\x00"))
+                else:
+                    with self.assertWarns(UserWarning):
+                        with zipfile.ZipFile(release.source_path, "a") as archive:
+                            archive.writestr(source_name, rows["structure/inn.nbt"])
+                for operation in (
+                        lambda: structures.inspect(release),
+                        lambda: list(structures.templates(release, report)),
+                        lambda: structures.stage(self.root / "ambiguous-member.zip", release, report, files)):
+                    with self.assertRaisesRegex(ValueError, "ambiguous selected template member"):
+                        operation()
+                self.assertFalse((self.root / "ambiguous-member.zip").exists())
+                self.assertFalse(list(self.root.glob(".structure-stage-*")))
+
     def test_stage_refuses_missing_extra_or_changed_raw_json_and_closure_receipts(self):
         release = self.jar("receipts.jar", data())
         report, files = structures.inspect(release)

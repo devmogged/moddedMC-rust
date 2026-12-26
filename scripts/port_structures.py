@@ -5,8 +5,10 @@ import argparse
 import fnmatch
 import hashlib
 import json
+import os
 import struct
 import sys
+import tempfile
 import zipfile
 from collections import defaultdict
 from pathlib import Path
@@ -99,14 +101,31 @@ def read_batch(names, frames):
     return dict(zip(names, rows, strict=True))
 
 
-def read_templates(release, archive, source, targets):
+def template_entries(archive, names):
+    """Selected source names must remain exact and unambiguous on reopening."""
+    names = set(names)
+    result = {}
+    for entry in archive.infolist():
+        # ZipInfo.filename may truncate an embedded NUL; Release admitted
+        # orig_filename. Do not let a changed member alias the frozen name.
+        if entry.filename not in names:
+            continue
+        if entry.orig_filename != entry.filename or entry.filename in result:
+            raise ValueError(f"ambiguous selected template member {entry.filename}")
+        result[entry.filename] = entry
+    return result
+
+
+def read_templates(release, archive, source, targets, members):
     names, frames = [], bytearray()
     result = {}
     for path in sorted(targets):
         if path not in source:
             result[path] = {"review": ["missing template"]}
             continue
-        info = archive.getinfo(source[path])
+        info = members.get(source[path])
+        if info is None:
+            raise ValueError(f"template changed while reading {path}")
         if not 0 < info.file_size <= MAX_TEMPLATE:
             result[path] = {"review": ["empty template or above the 8 MiB host limit"]}
             continue
@@ -878,11 +897,12 @@ def inspect(release, *, port=None, patterns=(), package=None):
     contextual_nodes = 0
     pending = {(root, 0): SET for root in roots}
     with zipfile.ZipFile(release.source_path) as archive:
+        members = template_entries(archive, source.values())
         while pending:
             # One NBT read per distinct template, even across alias contexts.
             targets = {p for (p, _), kind in pending.items() if kind == TEMPLATE and p not in metadata}
             if targets:
-                metadata.update(read_templates(release, archive, source, targets))
+                metadata.update(read_templates(release, archive, source, targets, members))
             batch, pending = pending, {}
             for node, kind in sorted(batch.items()):
                 path, context_id = node
@@ -1057,13 +1077,11 @@ def verify_engine_receipts(report, engine_paths):
 def _template_members(release, report, template_paths):
     source = indexed(release)
     with zipfile.ZipFile(release.source_path) as archive:
+        members = template_entries(archive, (source[path] for path in template_paths if path in source))
         for path in sorted(template_paths):
-            if path not in source:
+            member = members.get(source.get(path))
+            if member is None:
                 raise ValueError(f"missing selected template {path}")
-            try:
-                member = archive.getinfo(source[path])
-            except KeyError as error:
-                raise ValueError(f"missing selected template {path}") from error
             if not 0 < member.file_size <= MAX_TEMPLATE:
                 raise ValueError(f"oversized structure {path}")
             raw = archive.read(member)
@@ -1114,18 +1132,17 @@ def stage(target, release, report, files):
             if source is None or source[1] != raw:
                 raise ValueError(f"structure JSON differs from release {path}")
     target.parent.mkdir(parents=True, exist_ok=True)
-    with target.open("xb") as stream:
-        try:
-            with zipfile.ZipFile(stream, "w", compression=zipfile.ZIP_DEFLATED) as out:
-                if files:
-                    for path, raw in sorted(files.items()):
-                        out.writestr("data/" + path, raw)
-                for name, raw in _template_members(release, report, template_paths):
-                    out.writestr(name, raw)
-        except BaseException:
-            stream.close()
-            target.unlink(missing_ok=True)
-            raise
+    # Build privately on the same filesystem. Publish only a closed ZIP;
+    # an existing destination or one created during validation must survive.
+    with tempfile.TemporaryDirectory(prefix=".structure-stage-", dir=target.parent) as directory:
+        temporary = Path(directory) / "pack.zip"
+        with zipfile.ZipFile(temporary, "w", compression=zipfile.ZIP_DEFLATED) as out:
+            for path, raw in sorted(files.items()):
+                out.writestr("data/" + path, raw)
+            for name, raw in _template_members(release, report, template_paths):
+                out.writestr(name, raw)
+        safe_path(target)
+        os.link(temporary, target)
 
 
 def snapshot(path):
