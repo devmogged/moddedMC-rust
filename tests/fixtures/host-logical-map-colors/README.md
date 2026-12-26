@@ -41,6 +41,17 @@ actual pinned vanilla selector/ID observations. Only map data/metadata is
 read, not textures or audio. The packet traffic receipt establishes receipt
 of native map traffic, **not** decoded wire pixel equality.
 
+## Initial setup failure (retained)
+
+The initial exact draft proof ([run 51949218860, job 160617118791](https://github.com/devmogged/moddedMC-rust/actions/runs/51949218860/job/160617118791))
+loaded the fixture, force-loaded the gallery, and joined the real Survival bot,
+but stopped before any map was minted because the before-probe command did not
+produce a successful phase receipt. `Player::with_entity_context` requires the
+entities table to be initialized and otherwise returns `None`; the first fixture
+required only the content table. This fixture explicitly initializes both and
+requires the Player extension, and reports missing context. The initial failure
+is setup-only evidence, not a measured map pixel result.
+
 ## Future actual Xaero verification
 
 This native stock raster is not Xaero's minimap or world-map pixel authority.

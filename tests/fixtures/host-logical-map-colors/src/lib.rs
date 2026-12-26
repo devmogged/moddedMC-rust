@@ -3,6 +3,7 @@ use moddedmc_api::{
     Command, InterfaceUnavailable, Mod, RegistrationError, Registry,
     abi::heightmap,
     content::{self, Block, Content, State, World, WorldExtension},
+    entities::{self, EntitiesExtension},
 };
 
 const TILE: &str = "abi_map_colors:tile";
@@ -54,6 +55,7 @@ const fn state(properties: &'static str) -> State<'static> {
 impl Mod for Fixture {
     fn start(&self) -> Result<(), InterfaceUnavailable> {
         let content = content::require()?;
+        entities::require()?.require_extension(EntitiesExtension::Player)?;
         content.require_state_map_color()?;
         content.require_extension(WorldExtension::Surface)?;
         content.require_extension(WorldExtension::DescribeState)
@@ -87,11 +89,15 @@ impl Mod for Fixture {
     }
 
     fn command(&self, tag: u64, command: Command<'_>) -> i32 {
-        let passed = command
+        let result = command
             .player
-            .and_then(|player| player.with_entity_context(|world, _| check(world, tag)))
-            .unwrap_or(false);
-        i32::from(passed)
+            .and_then(|player| player.with_entity_context(|world, _| check(world, tag)));
+        if let Some(passed) = result {
+            i32::from(passed)
+        } else {
+            moddedmc_api::info(&format!("abi map colors phase={tag} context unavailable"));
+            0
+        }
     }
 }
 
