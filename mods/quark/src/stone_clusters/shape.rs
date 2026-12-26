@@ -45,6 +45,27 @@ const REMAINING_MAX: [f64; OCTAVE_COUNT] = [
     255.0 / 511.0,
 ];
 const BOUND_EPS: f64 = 1e-11;
+// Tight analytical upper bound on |d/dy Simplex2d(x, y)| is 6.4505 (all 3 corners
+// of the 2D simplex triangle combined). Using 6.5 gives a strict safety margin.
+const SIMPLEX2D_DY_BOUND: f64 = 6.5;
+// Every octave i in 0..9 has FREQ[i] * WEIGHT[i] = 16 / 511.
+const OCTAVE_DTHETA_BOUND: f64 = SIMPLEX2D_DY_BOUND * (16.0 / 511.0);
+// Abramowitz & Stegun 4-term minimax acos approximation has max error < 7.0e-5 rad
+// on [-1, 1]; across all 9 octaves, max noise drift is 9 * OCTAVE_DTHETA_BOUND * 7e-5 < 1.3e-4.
+const ACOS_FAST_NOISE_MARGIN: f64 = 2.0e-4;
+// For 4 quarter-pi theta bands (half-width PI/8), octaves 8 and 7 combined vary by
+// at most 2 * OCTAVE_DTHETA_BOUND * (PI/8), plus REMAINING_MAX[7] = 127/511.
+const QUARTER_BAND_MARGIN: f64 =
+    (127.0 / 511.0) + 2.0 * OCTAVE_DTHETA_BOUND * (PI / 8.0) + BOUND_EPS;
+const QUARTER_MIDS: [f64; 4] = [PI * 0.125, PI * 0.375, PI * 0.625, PI * 0.875];
+
+#[inline(always)]
+fn acos_fast(u: f64) -> f64 {
+    let a = u.abs();
+    let r = (1.0 - a).max(0.0).sqrt()
+        * (((-0.018_729_3 * a + 0.074_261_0) * a - 0.212_114_4) * a + 1.570_728_8);
+    if u < 0.0 { PI - r } else { r }
+}
 
 const GRAD2: [(f64, f64); 12] = [
     (1.0, 1.0),
@@ -286,7 +307,38 @@ impl OctaveSimplex {
 
     #[inline]
     #[allow(clippy::suboptimal_flops)]
-    fn exceeds_single_scaled(&self, x_scaled: &[f64; OCTAVE_COUNT], y: f64, distance: f64) -> bool {
+    fn coarse_pair_single(&self, x_scaled: &[f64; OCTAVE_COUNT], y: f64) -> f64 {
+        self.octaves[8].sample_2d(x_scaled[8], y * FREQ[8]) * WEIGHT[8]
+            + self.octaves[7].sample_2d(x_scaled[7], y * FREQ[7]) * WEIGHT[7]
+    }
+
+    #[inline]
+    #[allow(clippy::suboptimal_flops)]
+    fn coarse_pair_blended(
+        &self,
+        x_scaled: &[f64; OCTAVE_COUNT],
+        edge_x_scaled: &[f64; OCTAVE_COUNT],
+        y: f64,
+        blend: f64,
+    ) -> f64 {
+        let y8 = y * FREQ[8];
+        let y7 = y * FREQ[7];
+        let a = self.octaves[8].sample_2d(x_scaled[8], y8) * WEIGHT[8]
+            + self.octaves[7].sample_2d(x_scaled[7], y7) * WEIGHT[7];
+        let b = self.octaves[8].sample_2d(edge_x_scaled[8], y8) * WEIGHT[8]
+            + self.octaves[7].sample_2d(edge_x_scaled[7], y7) * WEIGHT[7];
+        a + blend * (b - a)
+    }
+
+    #[inline]
+    #[allow(clippy::suboptimal_flops)]
+    fn try_exceeds_single_scaled(
+        &self,
+        x_scaled: &[f64; OCTAVE_COUNT],
+        y: f64,
+        distance: f64,
+        extra_margin: f64,
+    ) -> Option<bool> {
         let threshold = distance - 0.5;
         let mut partial = 0.0;
         let mut terms = [0.0_f64; OCTAVE_COUNT];
@@ -294,31 +346,35 @@ impl OctaveSimplex {
             let term = self.octaves[i].sample_2d(x_scaled[i], y * FREQ[i]) * WEIGHT[i];
             terms[i] = term;
             partial += term;
-            let margin = REMAINING_MAX[i] + BOUND_EPS;
+            let margin = REMAINING_MAX[i] + BOUND_EPS + extra_margin;
             if partial + margin <= threshold {
-                return false;
+                return Some(false);
             }
             if partial - margin > threshold {
-                return true;
+                return Some(true);
             }
+        }
+        if extra_margin > 0.0 {
+            return None;
         }
         let mut exact = 0.0;
         for term in terms {
             exact += term;
         }
-        exact + 0.5 > distance
+        Some(exact + 0.5 > distance)
     }
 
     #[inline]
     #[allow(clippy::suboptimal_flops)]
-    fn exceeds_blended_scaled(
+    fn try_exceeds_blended_scaled(
         &self,
         x_scaled: &[f64; OCTAVE_COUNT],
         edge_x_scaled: &[f64; OCTAVE_COUNT],
         y: f64,
         blend: f64,
         distance: f64,
-    ) -> bool {
+        extra_margin: f64,
+    ) -> Option<bool> {
         let threshold = distance - 0.5;
         let mut partial_a = 0.0;
         let mut partial_b = 0.0;
@@ -334,13 +390,16 @@ impl OctaveSimplex {
             partial_a += ta;
             partial_b += tb;
             let blended = partial_a + blend * (partial_b - partial_a);
-            let margin = REMAINING_MAX[i] + BOUND_EPS;
+            let margin = REMAINING_MAX[i] + BOUND_EPS + extra_margin;
             if blended + margin <= threshold {
-                return false;
+                return Some(false);
             }
             if blended - margin > threshold {
-                return true;
+                return Some(true);
             }
+        }
+        if extra_margin > 0.0 {
+            return None;
         }
         let mut exact_a = 0.0;
         let mut exact_b = 0.0;
@@ -349,7 +408,7 @@ impl OctaveSimplex {
             exact_b += terms_b[i];
         }
         let noise = exact_a + blend * (exact_b - exact_a);
-        noise + 0.5 > distance
+        Some(noise + 0.5 > distance)
     }
 }
 
@@ -357,6 +416,10 @@ impl OctaveSimplex {
 pub(super) struct Column {
     x_scaled: [f64; OCTAVE_COUNT],
     blend: f64,
+    // Squared radial accept/reject bounds per quarter-pi theta band:
+    // distance_sq < r_lo_sq[b] => guaranteed inside; distance_sq >= r_hi_sq[b] => guaranteed outside.
+    r_lo_sq: [f64; 4],
+    r_hi_sq: [f64; 4],
 }
 
 impl Default for Column {
@@ -364,6 +427,8 @@ impl Default for Column {
         Self {
             x_scaled: [0.0; OCTAVE_COUNT],
             blend: -1.0,
+            r_lo_sq: [0.0; 4],
+            r_hi_sq: [f64::INFINITY; 4],
         }
     }
 }
@@ -411,28 +476,87 @@ impl<'a> Shape<'a> {
         } else {
             -1.0
         };
-        Column { x_scaled, blend }
+        let mut r_lo_sq = [0.0_f64; 4];
+        let mut r_hi_sq = [f64::INFINITY; 4];
+        for b in 0..4 {
+            let y_mid = QUARTER_MIDS[b] + self.center_z;
+            let coarse = if blend >= 0.0 {
+                self.noise
+                    .coarse_pair_blended(&x_scaled, &self.edge_x_scaled, y_mid, blend)
+            } else {
+                self.noise.coarse_pair_single(&x_scaled, y_mid)
+            };
+            let lo = 0.5 + coarse - QUARTER_BAND_MARGIN;
+            let hi = 0.5 + coarse + QUARTER_BAND_MARGIN;
+            r_lo_sq[b] = if lo > 0.0 { lo * lo } else { 0.0 };
+            r_hi_sq[b] = if hi > 0.0 { hi * hi } else { 0.0 };
+        }
+        Column {
+            x_scaled,
+            blend,
+            r_lo_sq,
+            r_hi_sq,
+        }
     }
 
     #[inline]
     pub fn contains_unit_col(&self, col: &Column, dy: f64, distance_sq: f64) -> bool {
-        let distance = distance_sq.sqrt();
-        let theta = if distance == 0.0 {
-            0.0
+        // Select quarter-pi theta band without sqrt or acos:
+        // cos(PI/4)^2 = 0.5, so 2*dy^2 >= distance_sq iff |cos(theta)| >= sqrt(0.5).
+        let polar = 2.0 * dy * dy >= distance_sq;
+        let band = if dy >= 0.0 {
+            usize::from(!polar)
         } else {
-            (dy / distance).acos()
+            2 + usize::from(polar)
         };
-        let y = theta + self.center_z;
-        if col.blend >= 0.0 {
-            self.noise.exceeds_blended_scaled(
+        if distance_sq >= col.r_hi_sq[band] {
+            return false;
+        }
+        if distance_sq < col.r_lo_sq[band] {
+            return true;
+        }
+
+        let distance = distance_sq.sqrt();
+        let u = if distance == 0.0 { 1.0 } else { dy / distance };
+        let y_fast = acos_fast(u) + self.center_z;
+        let fast = if col.blend >= 0.0 {
+            self.noise.try_exceeds_blended_scaled(
                 &col.x_scaled,
                 &self.edge_x_scaled,
-                y,
+                y_fast,
                 col.blend,
                 distance,
+                ACOS_FAST_NOISE_MARGIN,
             )
         } else {
-            self.noise.exceeds_single_scaled(&col.x_scaled, y, distance)
+            self.noise.try_exceeds_single_scaled(
+                &col.x_scaled,
+                y_fast,
+                distance,
+                ACOS_FAST_NOISE_MARGIN,
+            )
+        };
+        if let Some(decision) = fast {
+            return decision;
+        }
+
+        let theta = if distance == 0.0 { 0.0 } else { u.acos() };
+        let y = theta + self.center_z;
+        if col.blend >= 0.0 {
+            self.noise
+                .try_exceeds_blended_scaled(
+                    &col.x_scaled,
+                    &self.edge_x_scaled,
+                    y,
+                    col.blend,
+                    distance,
+                    0.0,
+                )
+                .unwrap_or(false)
+        } else {
+            self.noise
+                .try_exceeds_single_scaled(&col.x_scaled, y, distance, 0.0)
+                .unwrap_or(false)
         }
     }
 
