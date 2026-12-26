@@ -779,7 +779,10 @@ fn client_preflight_uses_actual_parser_and_fixtures() -> Result<(), Box<dyn std:
     validate(&path)?;
     for (invalid, diagnostic) in [
         ("start\nexpect (?=ready)\nstop\n", "look-around"),
-        ("start\nfreeze\nexpect ready\nstop\n", "invalid step 'freeze'"),
+        (
+            "start\nfreeze\nexpect ready\nstop\n",
+            "invalid step 'freeze'",
+        ),
         (
             "start\nlive 120000\nclient-step 10 wait_ticks\nexpect ready\nstop\n",
             "freeze the live visual window",
@@ -796,7 +799,10 @@ fn client_preflight_uses_actual_parser_and_fixtures() -> Result<(), Box<dyn std:
                 .is_some_and(|error| error.contains(diagnostic))
         );
     }
-    fs::write(&path, format!("{setup}config-file fixture.toml demo.toml\n{valid}"))?;
+    fs::write(
+        &path,
+        format!("{setup}config-file fixture.toml demo.toml\n{valid}"),
+    )?;
     assert!(validate(&path).is_err());
     fs::write(dir.join("fixture.toml"), "value = 1\n")?;
     validate(&path)?;
