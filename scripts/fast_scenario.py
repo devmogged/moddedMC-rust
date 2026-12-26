@@ -167,17 +167,67 @@ def _compile_rx(pattern: str) -> re.Pattern[str]:
     return re.compile(pattern, re.IGNORECASE)
 
 
-def _stage_mods(run_dir: Path, mods: list[Path]) -> None:
+def _stage_mods(run_dir: Path, mods: list[Path], *, copy: bool = False) -> None:
     mods_dir = run_dir / "mods"
+    # Refuse a pre-existing symlink or junction that would redirect staging
+    # outside this cleanup-owned run. Resolve before any package copy/unlink.
+    if mods_dir.is_symlink() or (mods_dir.exists() and mods_dir.resolve() != run_dir.resolve() / "mods"):
+        raise ValueError("staged mods directory aliases another location")
     mods_dir.mkdir(parents=True, exist_ok=True)
     for mod_path in mods:
+        if not mod_path.is_file():
+            raise FileNotFoundError(f"scenario mod not found: {mod_path}")
         dst = mods_dir / mod_path.name
+        if dst.exists() and dst.samefile(mod_path):
+            # Repeated directives or a path already in the staging folder
+            # must never unlink the only source. A bulk directory copy
+            # still separates a distinct destination hard link.
+            if not copy or dst.absolute() == mod_path.absolute():
+                continue
         if dst.exists() or dst.is_symlink():
             dst.unlink()
-        try:
-            os.link(mod_path, dst)
-        except OSError:
+        if copy:
             shutil.copy2(mod_path, dst)
+        else:
+            try:
+                os.link(mod_path, dst)
+            except OSError:
+                shutil.copy2(mod_path, dst)
+
+
+def _mod_archive_key(name: str) -> str:
+    # PowerShell's explicit archive comparison is ordinal-ignore-case on
+    # Windows and ordinal on Linux.
+    return os.path.normcase(name)
+
+
+def _stage_mod_directory(run_dir: Path, source: Path | None) -> set[str]:
+    """Match scenario.ps1 -ModsDirectory: copy every direct .mmc before boot."""
+    if source is None:
+        return set()
+    if not source.is_dir():
+        raise FileNotFoundError(f"ModsDirectory not found: {source}")
+    run_root = run_dir.resolve()
+    if source.resolve().is_relative_to(run_root):
+        raise ValueError("ModsDirectory must be outside the cleanup-owned run directory")
+    # The reverse overlap is safe: a new nested run under the source
+    # directory cannot consume its direct-child package files.
+    archives = sorted((path for path in source.iterdir()
+                       if path.is_file() and path.suffix.lower() == ".mmc"), key=lambda path: path.name)
+    if not archives:
+        raise ValueError(f"No .mmc archives in {source}")
+    names = set()
+    for archive in archives:
+        if archive.resolve().is_relative_to(run_root):
+            raise ValueError("module source must be outside the cleanup-owned run directory")
+        key = _mod_archive_key(archive.name)
+        if key in names:
+            raise ValueError(f"ambiguous archive name in ModsDirectory: {archive.name}")
+        names.add(key)
+    # Ordinary PowerShell copies the packages. Do the same for bulk staging
+    # rather than linking the source archives to a mutable run directory.
+    _stage_mods(run_dir, archives, copy=True)
+    return names
 
 
 def run_scenario(
@@ -311,8 +361,9 @@ def run_scenario(
             th.join(timeout=0.5)
 
     try:
+        explicit_archives = _stage_mod_directory(run_dir, mods_dir)
         if mods:
-            _stage_mods(run_dir, mods)
+            _stage_mods(run_dir, [path for path in mods if _mod_archive_key(path.name) not in explicit_archives])
         write_pumpkin_toml(
             run_dir, actual_port, seed=seed, view_distance=view_distance,
             simulation_distance=simulation_distance, max_players=max_players, compression=compression,
@@ -481,7 +532,11 @@ def run_scenario(
             elif verb == "mods":
                 for tok in arg.split():
                     rel = Path(tok.replace("\\", "/"))
-                    cand = (mods_dir / rel.name) if (mods_dir and (mods_dir / rel.name).is_file()) else (rel if rel.is_absolute() else (ROOT / rel))
+                    # The bulk archive was already copied; a same-name
+                    # fixture file (even an absent one) must not replace it.
+                    if _mod_archive_key(rel.name) in explicit_archives:
+                        continue
+                    cand = rel if rel.is_absolute() else ROOT / rel
                     if cand.is_file():
                         _stage_mods(run_dir, [cand])
                     elif not (run_dir / "mods" / rel.name).is_file():

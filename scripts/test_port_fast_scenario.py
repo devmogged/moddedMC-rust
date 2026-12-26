@@ -1,4 +1,8 @@
+import hashlib
 import os
+import re
+import shutil
+import subprocess
 from pathlib import Path
 import sys
 import tempfile
@@ -54,6 +58,198 @@ class TestFastScenario(unittest.TestCase):
             self.assertTrue(res.passed, f"Unexpected failures: {res.failures}")
 
 
+    def test_mod_directory_copies_direct_archives_and_rejects_empty_or_owned_source(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            run = root / "run"
+            source = root / "archives"
+            source.mkdir()
+            (source / "sample.mmc").write_bytes(b"source archive")
+            (source / "ignored.jar").write_bytes(b"not a bulk archive")
+            self.assertEqual(fast_scenario._stage_mod_directory(run, source), {"sample.mmc"})
+            staged = run / "mods" / "sample.mmc"
+            self.assertEqual(staged.read_bytes(), b"source archive")
+            self.assertFalse((run / "mods" / "ignored.jar").exists())
+            # A bulk copy works independently of subsequent run changes.
+            staged.write_bytes(b"run-only mutation")
+            self.assertEqual((source / "sample.mmc").read_bytes(), b"source archive")
+            # A repeated explicit path that already is the destination must
+            # not unlink the only source; bulk cleanup-owned directories fail.
+            fast_scenario._stage_mods(run, [staged])
+            self.assertEqual(staged.read_bytes(), b"run-only mutation")
+            with self.assertRaisesRegex(ValueError, "outside the cleanup-owned run"):
+                fast_scenario._stage_mod_directory(run, staged.parent)
+            self.assertEqual(staged.read_bytes(), b"run-only mutation")
+            empty = root / "empty"
+            empty.mkdir()
+            (empty / "ignored.jar").write_bytes(b"not a bulk archive")
+            with self.assertRaisesRegex(ValueError, r"No \.mmc archives"):
+                fast_scenario._stage_mod_directory(root / "empty-run", empty)
+            self.assertFalse((root / "empty-run" / "mods").exists())
+            # Ordinary PS preserves existing destination-only packages and
+            # accesses direct children, even with a private run nested inside
+            # the supplied source directory.
+            nested = source / "nested-run"
+            (nested / "mods").mkdir(parents=True)
+            (nested / "mods/retained.mmc").write_bytes(b"existing destination package")
+            fast_scenario._stage_mod_directory(nested, source)
+            self.assertEqual((nested / "mods/retained.mmc").read_bytes(), b"existing destination package")
+            self.assertEqual((nested / "mods/sample.mmc").read_bytes(), b"source archive")
+            shutil.rmtree(nested)
+            self.assertEqual((source / "sample.mmc").read_bytes(), b"source archive")
+
+    @unittest.skipUnless(os.name == "posix", "symlink creation requires a supported POSIX test")
+    def test_mod_directory_source_and_destination_aliases_are_refused(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            source = root / "source"
+            source.mkdir()
+            (source / "sample.mmc").write_bytes(b"source only")
+            own = root / "own-run" / "mods"
+            own.mkdir(parents=True)
+            (own / "saved.mmc").write_bytes(b"run only")
+            alias = root / "alias"
+            alias.symlink_to(own, target_is_directory=True)
+            with self.assertRaisesRegex(ValueError, "outside the cleanup-owned run"):
+                fast_scenario._stage_mod_directory(own.parent, alias)
+            self.assertEqual((own / "saved.mmc").read_bytes(), b"run only")
+            mixed = root / "mixed-source"
+            mixed.mkdir()
+            (mixed / "nested.mmc").symlink_to(own / "saved.mmc")
+            with self.assertRaisesRegex(ValueError, "module source must be outside"):
+                fast_scenario._stage_mod_directory(own.parent, mixed)
+            self.assertEqual((own / "saved.mmc").read_bytes(), b"run only")
+
+            target = root / "alias-run"
+            target.mkdir()
+            (target / "mods").symlink_to(source, target_is_directory=True)
+            with self.assertRaisesRegex(ValueError, "staged mods directory aliases"):
+                fast_scenario._stage_mod_directory(target, source)
+            self.assertEqual((source / "sample.mmc").read_bytes(), b"source only")
+
+    def test_mod_directory_names_follow_platform_case_comparison(self):
+        if os.path.normcase("sample.mmc") == os.path.normcase("SAMPLE.mmc"):
+            self.assertEqual(fast_scenario._mod_archive_key("sample.mmc"),
+                             fast_scenario._mod_archive_key("SAMPLE.mmc"))
+            return
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            source = root / "source"
+            source.mkdir()
+            for name, mark in (("sample.mmc", b"lower"), ("SAMPLE.mmc", b"upper")):
+                (source / name).write_bytes(mark)
+            if len(list(source.iterdir())) != 2:
+                self.skipTest("filesystem does not distinguish the two names")
+            keys = fast_scenario._stage_mod_directory(root / "run", source)
+            self.assertEqual(keys, {"sample.mmc", "SAMPLE.mmc"})
+            self.assertEqual((root / "run/mods/sample.mmc").read_bytes(), b"lower")
+            self.assertEqual((root / "run/mods/SAMPLE.mmc").read_bytes(), b"upper")
+
+    @unittest.skipUnless(os.name == "posix" and shutil.which("pwsh"), "ordinary PowerShell mock needs POSIX and pwsh")
+    def test_ordinary_and_fast_mod_directory_staging_match_with_or_without_directives(self):
+        repo = fast_scenario.ROOT
+        (repo / "run").mkdir(exist_ok=True)
+        with tempfile.TemporaryDirectory(prefix="fast-staging-parity-", dir=repo / "run") as td:
+            root = Path(td)
+            explicit = root / "explicit"
+            defaults = root / "defaults"
+            explicit.mkdir()
+            defaults.mkdir()
+            (explicit / "sample.mmc").write_bytes(b"explicit replacement")
+            (explicit / "unmentioned.mmc").write_bytes(b"also stages without directive")
+            (explicit / "ignored.jar").write_bytes(b"not a bulk mmc")
+            (defaults / "sample.mmc").write_bytes(b"old fixture package")
+            (defaults / "extra.mmc").write_bytes(b"explicit fixture addition")
+            (defaults / "legacy.jar").write_bytes(b"explicit non-mmc fixture")
+            stub = root / "mock_server.py"
+            stub.write_text(
+                "#!/usr/bin/env python3\n"
+                "from pathlib import Path\n"
+                "import sys\n"
+                "files = sorted(p.name for p in Path('mods').iterdir() if p.is_file())\n"
+                "mmc = [f for f in files if f.endswith('.mmc')]\n"
+                "for name in mmc:\n"
+                "    print(f'moddedmc: loaded {Path(name).stem} 1.0 from mods/{name}', flush=True)\n"
+                "print(f'moddedmc: loaded {len(mmc)} mods in 1ms', flush=True)\n"
+                "print('STAGED:' + ','.join(files), flush=True)\n"
+                "print('Started server; took 0ms', flush=True)\n"
+                "for line in sys.stdin:\n"
+                "    if line.strip() == 'stop': break\n",
+                encoding="utf-8",
+            )
+            os.chmod(stub, 0o755)
+            inputs = {"sample.mmc": b"explicit replacement", "unmentioned.mmc": b"also stages without directive"}
+            def relative(path):
+                return path.relative_to(repo).as_posix()
+
+            for mode in ("no-directives", "same-name"):
+                with self.subTest(mode=mode):
+                    expected = dict(inputs)
+                    header = ""
+                    if mode == "same-name":
+                        expected.update({"extra.mmc": b"explicit fixture addition", "legacy.jar": b"explicit non-mmc fixture"})
+                        # Existing and even absent same-name fixture paths
+                        # cannot replace a ModDirectory package.
+                        named = [relative(defaults / name) for name in ("sample.mmc", "extra.mmc", "legacy.jar")]
+                        named.append(relative(root / "missing" / "sample.mmc"))
+                        header = "mods " + " ".join(named) + "\n"
+                    scenario = root / (mode + ".txt")
+                    marker = re.escape("STAGED:" + ",".join(sorted(expected)))
+                    scenario.write_text(header + f"start\nawait 5 ^{marker}$\nstop\n", encoding="utf-8")
+                    fast_run = root / (mode + "-fast")
+                    result = fast_scenario.run_scenario(
+                        scenario, server_exe=stub, bot_exe=stub, mods_dir=explicit,
+                        mods=[defaults / "sample.mmc"] if mode == "same-name" else None,
+                        run_dir_override=fast_run, keep_run_dir=True, quiet=True,
+                    )
+                    self.assertTrue(result.passed, result.failures)
+                    ordinary = root / (mode + "-ordinary")
+                    env = dict(os.environ, MODDEDMC_ASSET_JARS=os.pathsep, MMC_SCENARIO_CACHE="off")
+                    ps = subprocess.run(
+                        ["pwsh", "-NoProfile", "-File", str(repo / "scripts/scenario.ps1"),
+                         "-Scenario", str(scenario), "-RunDir", relative(ordinary), "-Exe", str(stub),
+                         "-BotExe", str(stub), "-ModsDirectory", str(explicit), "-RequiredMmcCount",
+                         str(sum(name.endswith(".mmc") for name in expected)),
+                         "-Port", "31981", "-Keep", "-NoCache", "-FailFast"],
+                        cwd=repo, env=env, capture_output=True, text=True, timeout=45,
+                    )
+                    self.assertEqual(ps.returncode, 0, ps.stdout + ps.stderr)
+                    for run_dir in (fast_run, ordinary):
+                        actual = {path.name: path.read_bytes() for path in (run_dir / "mods").iterdir() if path.is_file()}
+                        self.assertEqual(actual, expected)
+                        log = (run_dir / "scenario.log").read_text(encoding="utf-8-sig")
+                        for name, data in expected.items():
+                            digest = hashlib.sha256(data).hexdigest().upper()
+                            self.assertIn(f"[mods] SHA256 {digest} {name}", log)
+            self.assertEqual((explicit / "sample.mmc").read_bytes(), b"explicit replacement")
+            self.assertEqual((defaults / "sample.mmc").read_bytes(), b"old fixture package")
+
+    def test_explicit_only_mod_args_and_directives_keep_their_existing_mode(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            source = root / "sample.mmc"
+            legacy = root / "legacy.jar"
+            source.write_bytes(b"direct module")
+            legacy.write_bytes(b"direct legacy")
+            stub = root / "mock_server.py"
+            stub.write_text(
+                "#!/usr/bin/env python3\nfrom pathlib import Path\nimport sys\n"
+                "print('STAGED:' + ','.join(sorted(p.name for p in Path('mods').iterdir())), flush=True)\n"
+                "print('Started server; took 0ms', flush=True)\n"
+                "for line in sys.stdin:\n    if line.strip() == 'stop': break\n",
+                encoding="utf-8",
+            )
+            os.chmod(stub, 0o755)
+            recipe = root / "explicit.txt"
+            recipe.write_text(f"mods {legacy}\nstart\nawait 5 ^STAGED:legacy\\.jar,sample\\.mmc$\nstop\n", encoding="utf-8")
+            run = root / "run"
+            result = fast_scenario.run_scenario(
+                recipe, server_exe=stub, bot_exe=stub, mods=[source], run_dir_override=run,
+                keep_run_dir=True, quiet=True)
+            self.assertTrue(result.passed, result.failures)
+            self.assertEqual((run / "mods" / source.name).read_bytes(), b"direct module")
+            self.assertEqual((run / "mods" / legacy.name).read_bytes(), b"direct legacy")
+
     def test_port_trial_fast_translation(self):
         cmd = port_trial._translate_fast_cmd(
             "pack-mod.ps1", ["-Crate", "refinedstorage", "-OutDir", "/tmp/out", "-NoBuild"], {}
@@ -63,11 +259,12 @@ class TestFastScenario(unittest.TestCase):
         self.assertIn("--no-build", cmd)
         self.assertIsNone(port_trial._translate_fast_cmd("pack-mod.ps1", ["-Crate", "x"], {"MMC_PORT_USE_PWSH": "1"}))
         scmd = port_trial._translate_fast_cmd(
-            "scenario.ps1", ["-Scenario", "a.txt", "-Port", "25565", "-RunDir", "run/x", "-NoCache", "-FailFast"], {}
+            "scenario.ps1", ["-Scenario", "a.txt", "-Port", "25565", "-RunDir", "run/x", "-ModsDirectory", "/tmp/probe-mods", "-NoCache", "-FailFast"], {}
         )
         self.assertIsNotNone(scmd)
         self.assertIn("--port", scmd)
         self.assertIn("--run-dir", scmd)
+        self.assertEqual(scmd[scmd.index("--mods-dir") + 1], "/tmp/probe-mods")
         self.assertEqual(scmd[-1], "a.txt")
 
 
