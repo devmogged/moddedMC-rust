@@ -16,6 +16,23 @@ import native_batch
 
 
 class CapacityTests(unittest.TestCase):
+    def test_inherited_width_shares_slots_but_manual_width_still_overrides(self):
+        from argparse import Namespace
+        from contextlib import nullcontext
+        limits = dict(cpus=8, ram_mib=49523, disk_mib=198099)
+        with (patch.dict(os.environ, MMC_PORT_JOBS="8", MMC_CLIENT_SLOTS="1"),
+              patch.object(capacity, "snapshot", return_value=limits),
+              patch.object(capacity, "_slots", side_effect=lambda wanted, total: nullcontext(wanted))):
+            with capacity.batch_workers(Namespace(), 12, "native") as count:
+                self.assertEqual(count, 4)
+            with capacity.batch_workers(Namespace(), 12, "client") as count:
+                self.assertEqual(count, 1)
+            os.environ["MMC_PORT_JOBS"] = "2"
+            with capacity.batch_workers(Namespace(), 12, "scan") as count:
+                self.assertEqual(count, 2)
+            with capacity.batch_workers(Namespace(jobs=6), 12, "native") as count:
+                self.assertEqual(count, 6)
+
     def test_reclaim_parallelism_after_other_work_finishes(self):
         low = dict(cpus=8, ram_mib=512, disk_mib=100)
         high = dict(cpus=8, ram_mib=49523, disk_mib=198099)
@@ -77,6 +94,30 @@ class CapacityTests(unittest.TestCase):
         self.assertEqual(run.call_args.args[0]["jobs"], 1)
         self.assertEqual(run.call_args.args[1][0]["cases"], cases)
         self.assertEqual(cohort.status(plan, repo)["tasks"]["native"]["jobs"], 1)
+
+    def test_running_status_shows_only_failures_from_the_claimed_batch(self):
+        root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        plan = dict(version=1, revision="a"*40, tasks=[dict(id="native", kind="native", after=[],
+                    manifest={}, python=sys.executable, jobs=2)])
+        node = root / "run/importer-cohorts" / cohort.digest_obj(plan) / "native"
+        node.mkdir(parents=True)
+        manifest = dict(version=3, revision=plan["revision"], profile="importer", python_sha256="b"*64,
+                        server={}, bot={}, packages={}, mods_directory="", asset_jars=[],
+                        cases=[dict(name="bad", seed=0, port=32000), dict(name="slow", seed=0, port=32002)])
+        batch = root / "run/native-batches" / cohort.digest_obj(manifest)
+        batch.mkdir(parents=True)
+        native_batch.put(node / "native.json", manifest)
+        native_batch.put(node / "state.json", dict(status="running", dispatched=1))
+        native_batch.put(node / "process.json", dict(pid=123, start=2))
+        native_batch.put(batch / "bad.result.json", dict(status="failed", first=dict(step="> await", error="mismatch")))
+        log = node / "stdout.log"
+        log.write_text("")
+        self.assertNotIn("first", cohort.status(plan, root)["tasks"]["native"])
+        log.write_text(f"Batch: {batch}\n")
+        progress = cohort.status(plan, root)
+        self.assertEqual(progress["status"], "unconfirmed")
+        self.assertEqual(progress["tasks"]["native"]["unresolved"], ["bad"])
+        self.assertEqual(progress["tasks"]["native"]["first"]["reason"], "mismatch")
 
     def test_nested_container_and_reclaimable_page_cache(self):
         root = Path(self.enterContext(tempfile.TemporaryDirectory()))

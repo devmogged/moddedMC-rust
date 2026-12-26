@@ -11,7 +11,9 @@ Use the [guide](../../../docs/PORT-IMPORT.md) from repo root with a verified JAR
 
 - **Batch 3-5 mechanics per build/cohort:** Group mechanics in one crate into one warm `--profile pack` build, one `.mmc`, and one [cohort](../../../docs/PORT-IMPORT.md#dispatch-an-admitted-cohort).
 - **One-shot adaptive runs:** Use `--prepare-native --run` or `--prepare-stock --run` (auto ports, `--native-slots auto`, `--stock-slots auto`). Never hand-write `cohort.json`.
-- **Clean state & storage:** Clean `git status`, drafts in `cache/`, check `--capacity` and run `--prune` if disk is tight. Use Python v3; `--pwsh` only for `start-crash`, `datapack`, or non-`.mmc` edits.
+- **Before a build:** Run `python -B scripts/fast_scenario.py --validate-only tests/scenarios/NAME.txt ...` on edited v3 fixtures, including uncommitted ones. Use `--pwsh` for supported crash cases. Datapack directories need ordinary `scenario.ps1`. Keep drafts in `cache/` and prepare from clean, committed inputs. Check the local CLI help on older pins.
+- **On failure:** Use `--run-cohort PLAN --sha256 DIGEST --status` to read the original claim. Native failures appear as cases finish. Check `first`, `other_failures`, `unresolved` and the observed replies before rerunning. Change the faulty input or add a discriminating observation. Isolate a stock failure with `--batch-size 1`. Keep the full qualification and report newly discovered mechanics.
+- **Shared hosts:** Check `--capacity`. Leave job sizing automatic. An inherited `MMC_PORT_JOBS` is a ceiling, explicit numeric `-j` bypasses sharing. Inspect `--prune --dry-run` before reclaiming space.
 
 ## Start with the smallest relevant input
 

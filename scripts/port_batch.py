@@ -4,7 +4,6 @@
 import argparse
 from concurrent.futures import ProcessPoolExecutor
 import json
-import os
 import subprocess
 import sys
 import zipfile
@@ -286,7 +285,6 @@ def parse_args(argv):
     parser.add_argument("--art-baseline", type=Path, help="retain verified displays from a prior art trial's results.json")
     parser.add_argument("--port-number", type=int, default=25565, help="trial server port")
     parser.add_argument("-j", "--jobs", type=port_capacity.jobs,
-                        default=os.environ.get("MMC_PORT_JOBS", "").strip() or None,
                         help="worker count or auto (default auto for scans, modules and initial batches, 1 for live checks)")
     args = parser.parse_args(argv)
     if args.limit < 1:
@@ -428,7 +426,7 @@ def main(argv=None):
                 entries, _ = decode(args.manifest.read_bytes(), args.manifest)
                 if not isinstance(entries, list) or not entries:
                     raise ValueError("expected a nonempty array of pinned initial releases")
-                with port_capacity.workers(args.jobs or "auto", len(entries), "modules") as jobs:
+                with port_capacity.batch_workers(args, len(entries), "modules") as jobs:
                     rows = port_modules.initial_batch(entries, args.initial_modules,
                                                       write=args.write, jobs=jobs)
             if args.json:
@@ -464,7 +462,7 @@ def main(argv=None):
                 import port_modules
                 extension = ({"extend_block_defaults": args.extend_block_defaults}
                              if args.extend_block_defaults is not None else {})
-                with port_capacity.workers(args.jobs or "auto", len(entries), "modules") as jobs:
+                with port_capacity.batch_workers(args, len(entries), "modules") as jobs:
                     rows = port_modules.refresh(entries, args.adopt or (), regenerate=args.regenerate or (),
                                                 bind_factory=args.bind_factory or (), factory_group=args.factory_group or (),
                                                 write=args.write, explicit=bool(args.port_dir), jobs=jobs, **extension)
@@ -560,7 +558,7 @@ def main(argv=None):
         if not isinstance(entries, list) or not entries:
             raise ValueError("expected a nonempty JSON array of releases")
         paired = args.methods and any(isinstance(e, dict) and "against" in e for e in entries)
-        with port_capacity.workers(args.jobs or "auto", 1 if paired else len(entries), "scan") as jobs:
+        with port_capacity.batch_workers(args, 1 if paired else len(entries), "scan") as jobs:
             report = scan(entries, set(args.recipe_type), methods=args.methods, jobs=jobs)
     except (OSError, ValueError, zipfile.BadZipFile, RuntimeError, subprocess.SubprocessError) as error:
         parser.error(str(error))

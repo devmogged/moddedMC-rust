@@ -243,7 +243,8 @@ class NativeBatchFastRunnerTest(unittest.TestCase):
                         "config-update ../fixtures/batch-next.conf game.conf\n"
                         "cmd read-config\nawait 5 ^CONFIG:changed$\nstop\n")
             write("tests/scenarios/good.txt", scenario)
-            write("tests/scenarios/bad.txt", scenario.replace("steps check", "expect NEVER-SEEN"))
+            write("tests/scenarios/bad.txt", scenario.replace("steps check", "steps wrong"))
+            write("tests/fixtures/scenario-steps/wrong.txt", "cmd mismatch\nawait 0.3 NEVER-SEEN\n")
             write("tests/fixtures/batch.conf", "original\n")
             write("tests/fixtures/batch-next.conf", "changed\n")
             write("tests/fixtures/scenario-steps/check.txt", "expect moddedmc: loaded sample\n")
@@ -263,6 +264,10 @@ for line in sys.stdin:
         break
     if line.strip() == 'read-config':
         print('CONFIG:' + Path('config/game.conf').read_text().strip(), flush=True)
+    if line.strip() == 'mismatch':
+        print('[bot] error: expected paper 1, got gold_ingot 5')
+        for i in range(8):
+            print('[bot] sound:', i, flush=True)
 """, encoding="utf-8")
             stub.chmod(0o755)
             mods = Path(tmp) / "mods"
@@ -286,6 +291,14 @@ for line in sys.stdin:
             out, = (root / "run/native-batches").iterdir()
             self.assertEqual(json.loads((out / "good.result.json").read_text())["status"], "passed")
             self.assertEqual(json.loads((out / "bad.result.json").read_text())["status"], "failed")
+            from importer_cohort import native_failures
+            cases = [*plan["cases"], {"name": "lost"}]
+            failed, lost = native_failures(out, cases)
+            self.assertEqual((failed["case"], failed["source"], failed["line"]),
+                             ("bad", "tests/fixtures/scenario-steps/wrong.txt", 2))
+            self.assertIn("[bot] error: expected paper 1, got gold_ingot 5", failed["replies"])
+            self.assertLessEqual(len(failed["replies"]), 3)
+            self.assertEqual((lost["case"], lost["status"]), ("lost", "unconfirmed"))
             res = json.loads((out / "result.json").read_text())
             self.assertEqual((res["status"], res["passed"]), ("not_passed", 1))
             log = (out / "good.log").read_text(encoding="utf-8")
