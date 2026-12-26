@@ -1,0 +1,306 @@
+# Existing Create/CEI/CDP package set; actual registered black dye on each sided printer port.
+# Every source is loaded through the real registered bucket, never an injected tank NBT.
+# The motor/pump layouts rotate the historical east-face control; the vertical control uses
+# the historical open-top and refused-bottom geometry. Each accepted port drains back out.
+mods target/mods/create.mmc target/mods/create-dragons-plus.mmc target/mods/create-enchantment-industry.mmc
+start
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+botstart tester
+await 30 \[bot\] joined as tester
+bot physics manual
+cmd gamemode creative tester
+
+# east face: a real black bucket -> source -> pump -> printer -> same source.
+cmd forceload add 2033 2033 2047 2047
+await-cmd 45 ^Test passed && execute if loaded 2033 100 2033 if loaded 2047 100 2033 if loaded 2033 100 2047 if loaded 2047 100 2047
+cmd fill 2033 99 2033 2047 110 2047 minecraft:air
+cmd fill 2033 98 2033 2047 98 2047 minecraft:stone
+cmd setblock 2039 102 2037 create:creative_motor[facing=east]
+cmd setblock 2040 102 2037 create:shaft[axis=x,waterlogged=false]
+cmd setblock 2041 102 2037 create:large_cogwheel[axis=x,waterlogged=false]
+cmd setblock 2041 103 2038 create:cogwheel[axis=x,waterlogged=false]
+cmd setblock 2041 104 2038 create:cogwheel[axis=x,waterlogged=false]
+cmd setblock 2041 104 2039 create:cogwheel[axis=x,waterlogged=false]
+cmd setblock 2040 104 2040 create_enchantment_industry:printer[facing=west]
+cmd setblock 2041 104 2040 create:mechanical_pump[facing=west,waterlogged=false]
+cmd setblock 2042 104 2040 create:fluid_pipe[down=false,up=false,north=false,south=false,west=true,east=true,waterlogged=false]
+cmd setblock 2043 104 2040 create:fluid_tank
+await-cmd 20 Speed=16\b && kinetics 2039 102 2037
+cmd kinetics 2039 102 2037 0
+await-cmd 10 Speed=0\b && kinetics 2039 102 2037
+cmd setblock 2045 102 2040 minecraft:stone
+cmd tp tester 2045.5 103 2040.5 90 5
+await 20 \[bot\] teleported to .*2045\.5.*103.*2040\.5
+await-cmd 45 Tank\(empty 0/8000 mB\) && fluidpipe 2043 104 2040
+await-cmd 45 Tank\(empty 0/4000 mB\) && fluidpipe 2040 104 2040
+cmd clear tester
+cmd item replace entity tester hotbar.0 with create_dragons_plus:black_dye_bucket
+bot hotbar 0
+await 10 \[bot\] did: hotbar
+await-cmd 5 ^Found 1 matching item && clear tester create_dragons_plus:black_dye_bucket 0
+bot use 2043 104 2040 east
+await 10 \[bot\] did: use
+await-cmd 45 Tank\(create_dragons_plus:black_dye 1000/8000 mB\) && fluidpipe 2043 104 2040
+cmd kinetics 2039 102 2037 64
+await-cmd 20 ^create:mechanical_pump.* at 2041 104 2040 Speed=-?[1-9][0-9]*\b && kinetics 2041 104 2040
+await-cmd 45 Tank\(empty 0/8000 mB\) && fluidpipe 2043 104 2040
+await-cmd 45 Tank\(create_dragons_plus:black_dye 1000/4000 mB\) && fluidpipe 2040 104 2040
+await-cmd 10 \bcdp_east_received$ && execute if block 2043 104 2040 create:fluid_tank if block 2040 104 2040 create_enchantment_industry:printer if data block 2040 104 2040 Tanks[0].TankContent.Fluid{id:"create_dragons_plus:black_dye",amount:1000} unless data block 2043 104 2040 TankContent.Fluid run say cdp_east_received
+cmd setblock 2041 104 2040 create:mechanical_pump[facing=east,waterlogged=false]
+await-cmd 45 Tank\(create_dragons_plus:black_dye 1000/8000 mB\) && fluidpipe 2043 104 2040
+await-cmd 45 Tank\(empty 0/4000 mB\) && fluidpipe 2040 104 2040
+await-cmd 10 \bcdp_east_drained$ && execute if block 2043 104 2040 create:fluid_tank if block 2040 104 2040 create_enchantment_industry:printer if data block 2043 104 2040 TankContent.Fluid{id:"create_dragons_plus:black_dye",amount:1000} unless data block 2040 104 2040 Tanks[0].TankContent.Fluid run say cdp_east_drained
+cmd kinetics 2039 102 2037 0
+await-cmd 10 Speed=0\b && kinetics 2039 102 2037
+
+# south face: a real black bucket -> source -> pump -> printer -> same source.
+cmd forceload add 2065 2033 2079 2047
+await-cmd 45 ^Test passed && execute if loaded 2065 100 2033 if loaded 2079 100 2033 if loaded 2065 100 2047 if loaded 2079 100 2047
+cmd fill 2065 99 2033 2079 110 2047 minecraft:air
+cmd fill 2065 98 2033 2079 98 2047 minecraft:stone
+cmd setblock 2075 102 2039 create:creative_motor[facing=south]
+cmd setblock 2075 102 2040 create:shaft[axis=z,waterlogged=false]
+cmd setblock 2075 102 2041 create:large_cogwheel[axis=z,waterlogged=false]
+cmd setblock 2074 103 2041 create:cogwheel[axis=z,waterlogged=false]
+cmd setblock 2074 104 2041 create:cogwheel[axis=z,waterlogged=false]
+cmd setblock 2073 104 2041 create:cogwheel[axis=z,waterlogged=false]
+cmd setblock 2072 104 2040 create_enchantment_industry:printer[facing=north]
+cmd setblock 2072 104 2041 create:mechanical_pump[facing=north,waterlogged=false]
+cmd setblock 2072 104 2042 create:fluid_pipe[down=false,up=false,north=true,south=true,west=false,east=false,waterlogged=false]
+cmd setblock 2072 104 2043 create:fluid_tank
+await-cmd 20 Speed=16\b && kinetics 2075 102 2039
+cmd kinetics 2075 102 2039 0
+await-cmd 10 Speed=0\b && kinetics 2075 102 2039
+cmd setblock 2072 102 2045 minecraft:stone
+cmd tp tester 2072.5 103 2045.5 180 5
+await 20 \[bot\] teleported to .*2072\.5.*103.*2045\.5
+await-cmd 45 Tank\(empty 0/8000 mB\) && fluidpipe 2072 104 2043
+await-cmd 45 Tank\(empty 0/4000 mB\) && fluidpipe 2072 104 2040
+cmd clear tester
+cmd item replace entity tester hotbar.0 with create_dragons_plus:black_dye_bucket
+bot hotbar 0
+await 10 \[bot\] did: hotbar
+await-cmd 5 ^Found 1 matching item && clear tester create_dragons_plus:black_dye_bucket 0
+bot use 2072 104 2043 south
+await 10 \[bot\] did: use
+await-cmd 45 Tank\(create_dragons_plus:black_dye 1000/8000 mB\) && fluidpipe 2072 104 2043
+cmd kinetics 2075 102 2039 64
+await-cmd 20 ^create:mechanical_pump.* at 2072 104 2041 Speed=-?[1-9][0-9]*\b && kinetics 2072 104 2041
+await-cmd 45 Tank\(empty 0/8000 mB\) && fluidpipe 2072 104 2043
+await-cmd 45 Tank\(create_dragons_plus:black_dye 1000/4000 mB\) && fluidpipe 2072 104 2040
+await-cmd 10 \bcdp_south_received$ && execute if block 2072 104 2043 create:fluid_tank if block 2072 104 2040 create_enchantment_industry:printer if data block 2072 104 2040 Tanks[0].TankContent.Fluid{id:"create_dragons_plus:black_dye",amount:1000} unless data block 2072 104 2043 TankContent.Fluid run say cdp_south_received
+cmd setblock 2072 104 2041 create:mechanical_pump[facing=south,waterlogged=false]
+await-cmd 45 Tank\(create_dragons_plus:black_dye 1000/8000 mB\) && fluidpipe 2072 104 2043
+await-cmd 45 Tank\(empty 0/4000 mB\) && fluidpipe 2072 104 2040
+await-cmd 10 \bcdp_south_drained$ && execute if block 2072 104 2043 create:fluid_tank if block 2072 104 2040 create_enchantment_industry:printer if data block 2072 104 2043 TankContent.Fluid{id:"create_dragons_plus:black_dye",amount:1000} unless data block 2072 104 2040 Tanks[0].TankContent.Fluid run say cdp_south_drained
+cmd kinetics 2075 102 2039 0
+await-cmd 10 Speed=0\b && kinetics 2075 102 2039
+
+# west face: a real black bucket -> source -> pump -> printer -> same source.
+cmd forceload add 2033 2065 2047 2079
+await-cmd 45 ^Test passed && execute if loaded 2033 100 2065 if loaded 2047 100 2065 if loaded 2033 100 2079 if loaded 2047 100 2079
+cmd fill 2033 99 2065 2047 110 2079 minecraft:air
+cmd fill 2033 98 2065 2047 98 2079 minecraft:stone
+cmd setblock 2041 102 2075 create:creative_motor[facing=west]
+cmd setblock 2040 102 2075 create:shaft[axis=x,waterlogged=false]
+cmd setblock 2039 102 2075 create:large_cogwheel[axis=x,waterlogged=false]
+cmd setblock 2039 103 2074 create:cogwheel[axis=x,waterlogged=false]
+cmd setblock 2039 104 2074 create:cogwheel[axis=x,waterlogged=false]
+cmd setblock 2039 104 2073 create:cogwheel[axis=x,waterlogged=false]
+cmd setblock 2040 104 2072 create_enchantment_industry:printer[facing=east]
+cmd setblock 2039 104 2072 create:mechanical_pump[facing=east,waterlogged=false]
+cmd setblock 2038 104 2072 create:fluid_pipe[down=false,up=false,north=false,south=false,west=true,east=true,waterlogged=false]
+cmd setblock 2037 104 2072 create:fluid_tank
+await-cmd 20 Speed=16\b && kinetics 2041 102 2075
+cmd kinetics 2041 102 2075 0
+await-cmd 10 Speed=0\b && kinetics 2041 102 2075
+cmd setblock 2035 102 2072 minecraft:stone
+cmd tp tester 2035.5 103 2072.5 -90 5
+await 20 \[bot\] teleported to .*2035\.5.*103.*2072\.5
+await-cmd 45 Tank\(empty 0/8000 mB\) && fluidpipe 2037 104 2072
+await-cmd 45 Tank\(empty 0/4000 mB\) && fluidpipe 2040 104 2072
+cmd clear tester
+cmd item replace entity tester hotbar.0 with create_dragons_plus:black_dye_bucket
+bot hotbar 0
+await 10 \[bot\] did: hotbar
+await-cmd 5 ^Found 1 matching item && clear tester create_dragons_plus:black_dye_bucket 0
+bot use 2037 104 2072 west
+await 10 \[bot\] did: use
+await-cmd 45 Tank\(create_dragons_plus:black_dye 1000/8000 mB\) && fluidpipe 2037 104 2072
+cmd kinetics 2041 102 2075 64
+await-cmd 20 ^create:mechanical_pump.* at 2039 104 2072 Speed=-?[1-9][0-9]*\b && kinetics 2039 104 2072
+await-cmd 45 Tank\(empty 0/8000 mB\) && fluidpipe 2037 104 2072
+await-cmd 45 Tank\(create_dragons_plus:black_dye 1000/4000 mB\) && fluidpipe 2040 104 2072
+await-cmd 10 \bcdp_west_received$ && execute if block 2037 104 2072 create:fluid_tank if block 2040 104 2072 create_enchantment_industry:printer if data block 2040 104 2072 Tanks[0].TankContent.Fluid{id:"create_dragons_plus:black_dye",amount:1000} unless data block 2037 104 2072 TankContent.Fluid run say cdp_west_received
+cmd setblock 2039 104 2072 create:mechanical_pump[facing=west,waterlogged=false]
+await-cmd 45 Tank\(create_dragons_plus:black_dye 1000/8000 mB\) && fluidpipe 2037 104 2072
+await-cmd 45 Tank\(empty 0/4000 mB\) && fluidpipe 2040 104 2072
+await-cmd 10 \bcdp_west_drained$ && execute if block 2037 104 2072 create:fluid_tank if block 2040 104 2072 create_enchantment_industry:printer if data block 2037 104 2072 TankContent.Fluid{id:"create_dragons_plus:black_dye",amount:1000} unless data block 2040 104 2072 Tanks[0].TankContent.Fluid run say cdp_west_drained
+cmd kinetics 2041 102 2075 0
+await-cmd 10 Speed=0\b && kinetics 2041 102 2075
+
+# north face: a real black bucket -> source -> pump -> printer -> same source.
+cmd forceload add 2065 2065 2079 2079
+await-cmd 45 ^Test passed && execute if loaded 2065 100 2065 if loaded 2079 100 2065 if loaded 2065 100 2079 if loaded 2079 100 2079
+cmd fill 2065 99 2065 2079 110 2079 minecraft:air
+cmd fill 2065 98 2065 2079 98 2079 minecraft:stone
+cmd setblock 2069 102 2073 create:creative_motor[facing=north]
+cmd setblock 2069 102 2072 create:shaft[axis=z,waterlogged=false]
+cmd setblock 2069 102 2071 create:large_cogwheel[axis=z,waterlogged=false]
+cmd setblock 2070 103 2071 create:cogwheel[axis=z,waterlogged=false]
+cmd setblock 2070 104 2071 create:cogwheel[axis=z,waterlogged=false]
+cmd setblock 2071 104 2071 create:cogwheel[axis=z,waterlogged=false]
+cmd setblock 2072 104 2072 create_enchantment_industry:printer[facing=south]
+cmd setblock 2072 104 2071 create:mechanical_pump[facing=south,waterlogged=false]
+cmd setblock 2072 104 2070 create:fluid_pipe[down=false,up=false,north=true,south=true,west=false,east=false,waterlogged=false]
+cmd setblock 2072 104 2069 create:fluid_tank
+await-cmd 20 Speed=16\b && kinetics 2069 102 2073
+cmd kinetics 2069 102 2073 0
+await-cmd 10 Speed=0\b && kinetics 2069 102 2073
+cmd setblock 2072 102 2067 minecraft:stone
+cmd tp tester 2072.5 103 2067.5 0 5
+await 20 \[bot\] teleported to .*2072\.5.*103.*2067\.5
+await-cmd 45 Tank\(empty 0/8000 mB\) && fluidpipe 2072 104 2069
+await-cmd 45 Tank\(empty 0/4000 mB\) && fluidpipe 2072 104 2072
+cmd clear tester
+cmd item replace entity tester hotbar.0 with create_dragons_plus:black_dye_bucket
+bot hotbar 0
+await 10 \[bot\] did: hotbar
+await-cmd 5 ^Found 1 matching item && clear tester create_dragons_plus:black_dye_bucket 0
+bot use 2072 104 2069 north
+await 10 \[bot\] did: use
+await-cmd 45 Tank\(create_dragons_plus:black_dye 1000/8000 mB\) && fluidpipe 2072 104 2069
+cmd kinetics 2069 102 2073 64
+await-cmd 20 ^create:mechanical_pump.* at 2072 104 2071 Speed=-?[1-9][0-9]*\b && kinetics 2072 104 2071
+await-cmd 45 Tank\(empty 0/8000 mB\) && fluidpipe 2072 104 2069
+await-cmd 45 Tank\(create_dragons_plus:black_dye 1000/4000 mB\) && fluidpipe 2072 104 2072
+await-cmd 10 \bcdp_north_received$ && execute if block 2072 104 2069 create:fluid_tank if block 2072 104 2072 create_enchantment_industry:printer if data block 2072 104 2072 Tanks[0].TankContent.Fluid{id:"create_dragons_plus:black_dye",amount:1000} unless data block 2072 104 2069 TankContent.Fluid run say cdp_north_received
+cmd setblock 2072 104 2071 create:mechanical_pump[facing=north,waterlogged=false]
+await-cmd 45 Tank\(create_dragons_plus:black_dye 1000/8000 mB\) && fluidpipe 2072 104 2069
+await-cmd 45 Tank\(empty 0/4000 mB\) && fluidpipe 2072 104 2072
+await-cmd 10 \bcdp_north_drained$ && execute if block 2072 104 2069 create:fluid_tank if block 2072 104 2072 create_enchantment_industry:printer if data block 2072 104 2069 TankContent.Fluid{id:"create_dragons_plus:black_dye",amount:1000} unless data block 2072 104 2072 Tanks[0].TankContent.Fluid run say cdp_north_drained
+cmd kinetics 2069 102 2073 0
+await-cmd 10 Speed=0\b && kinetics 2069 102 2073
+
+# Open top face: same vertical network.
+cmd forceload add 2033 2097 2047 2111
+await-cmd 45 ^Test passed && execute if loaded 2033 100 2097 if loaded 2047 100 2097 if loaded 2033 100 2111 if loaded 2047 100 2111
+cmd fill 2033 99 2097 2047 110 2111 minecraft:air
+cmd fill 2033 98 2097 2047 98 2111 minecraft:stone
+cmd setblock 2038 100 2103 create:creative_motor[facing=up]
+cmd setblock 2038 101 2103 create:shaft[axis=y,waterlogged=false]
+cmd setblock 2038 102 2103 create:large_cogwheel[axis=y,waterlogged=false]
+cmd setblock 2039 102 2104 create:cogwheel[axis=y,waterlogged=false]
+cmd setblock 2040 101 2104 create:fluid_pipe
+cmd setblock 2040 103 2104 create:fluid_pipe
+cmd setblock 2040 102 2104 create:mechanical_pump[facing=down,waterlogged=false]
+cmd setblock 2040 100 2104 create_enchantment_industry:printer[facing=north]
+cmd setblock 2040 104 2104 create:fluid_tank
+await-cmd 20 Speed=16\b && kinetics 2038 100 2103
+cmd kinetics 2038 100 2103 0
+await-cmd 10 Speed=0\b && kinetics 2038 100 2103
+cmd setblock 2042 102 2104 minecraft:stone
+cmd tp tester 2042.5 103 2104.5 90 5
+await 20 \[bot\] teleported to .*2042\.5.*103.*2104\.5
+await-cmd 45 Tank\(empty 0/8000 mB\) && fluidpipe 2040 104 2104
+await-cmd 45 Tank\(empty 0/4000 mB\) && fluidpipe 2040 100 2104
+cmd clear tester
+cmd item replace entity tester hotbar.0 with create_dragons_plus:black_dye_bucket
+bot hotbar 0
+await 10 \[bot\] did: hotbar
+await-cmd 5 ^Found 1 matching item && clear tester create_dragons_plus:black_dye_bucket 0
+bot use 2040 104 2104 east
+await 10 \[bot\] did: use
+await-cmd 45 Tank\(create_dragons_plus:black_dye 1000/8000 mB\) && fluidpipe 2040 104 2104
+cmd kinetics 2038 100 2103 64
+await-cmd 20 ^create:mechanical_pump.* at 2040 102 2104 Speed=-?[1-9][0-9]*\b && kinetics 2040 102 2104
+await-cmd 45 Tank\(empty 0/8000 mB\) && fluidpipe 2040 104 2104
+await-cmd 45 Tank\(create_dragons_plus:black_dye 1000/4000 mB\) && fluidpipe 2040 100 2104
+await-cmd 10 \bcdp_up_received$ && execute if block 2040 104 2104 create:fluid_tank if block 2040 100 2104 create_enchantment_industry:printer if data block 2040 100 2104 Tanks[0].TankContent.Fluid{id:"create_dragons_plus:black_dye",amount:1000} unless data block 2040 104 2104 TankContent.Fluid run say cdp_up_received
+cmd setblock 2040 102 2104 create:mechanical_pump[facing=up,waterlogged=false]
+await-cmd 45 Tank\(create_dragons_plus:black_dye 1000/8000 mB\) && fluidpipe 2040 104 2104
+await-cmd 45 Tank\(empty 0/4000 mB\) && fluidpipe 2040 100 2104
+await-cmd 10 \bcdp_up_drained$ && execute if block 2040 104 2104 create:fluid_tank if block 2040 100 2104 create_enchantment_industry:printer if data block 2040 104 2104 TankContent.Fluid{id:"create_dragons_plus:black_dye",amount:1000} unless data block 2040 100 2104 Tanks[0].TankContent.Fluid run say cdp_up_drained
+cmd kinetics 2038 100 2103 0
+await-cmd 10 Speed=0\b && kinetics 2038 100 2103
+
+# Refused bottom face: same vertical network.
+cmd forceload add 2065 2097 2079 2111
+await-cmd 45 ^Test passed && execute if loaded 2065 100 2097 if loaded 2079 100 2097 if loaded 2065 100 2111 if loaded 2079 100 2111
+cmd fill 2065 99 2097 2079 110 2111 minecraft:air
+cmd fill 2065 98 2097 2079 98 2111 minecraft:stone
+cmd setblock 2070 100 2103 create:creative_motor[facing=up]
+cmd setblock 2070 101 2103 create:shaft[axis=y,waterlogged=false]
+cmd setblock 2070 102 2103 create:large_cogwheel[axis=y,waterlogged=false]
+cmd setblock 2071 102 2104 create:cogwheel[axis=y,waterlogged=false]
+cmd setblock 2072 101 2104 create:fluid_pipe
+cmd setblock 2072 103 2104 create:fluid_pipe
+cmd setblock 2072 102 2104 create:mechanical_pump[facing=up,waterlogged=false]
+cmd setblock 2072 104 2104 create_enchantment_industry:printer[facing=north]
+cmd setblock 2072 100 2104 create:fluid_tank
+await-cmd 20 Speed=16\b && kinetics 2070 100 2103
+cmd kinetics 2070 100 2103 0
+await-cmd 10 Speed=0\b && kinetics 2070 100 2103
+cmd setblock 2074 98 2104 minecraft:stone
+cmd tp tester 2074.5 99 2104.5 90 5
+await 20 \[bot\] teleported to .*2074\.5.*99.*2104\.5
+await-cmd 45 Tank\(empty 0/8000 mB\) && fluidpipe 2072 100 2104
+await-cmd 45 Tank\(empty 0/4000 mB\) && fluidpipe 2072 104 2104
+cmd clear tester
+cmd item replace entity tester hotbar.0 with create_dragons_plus:black_dye_bucket
+bot hotbar 0
+await 10 \[bot\] did: hotbar
+await-cmd 5 ^Found 1 matching item && clear tester create_dragons_plus:black_dye_bucket 0
+bot use 2072 100 2104 east
+await 10 \[bot\] did: use
+await-cmd 45 Tank\(create_dragons_plus:black_dye 1000/8000 mB\) && fluidpipe 2072 100 2104
+cmd kinetics 2070 100 2103 64
+await-cmd 20 ^create:mechanical_pump.* at 2072 102 2104 Speed=-?[1-9][0-9]*\b && kinetics 2072 102 2104
+cmd tick sprint 120t
+await 90 commands\.tick\.sprint\.report
+await-cmd 45 Tank\(create_dragons_plus:black_dye 1000/8000 mB\) && fluidpipe 2072 100 2104
+await-cmd 45 Tank\(empty 0/4000 mB\) && fluidpipe 2072 104 2104
+await-cmd 10 \bcdp_down_refused$ && execute if block 2072 100 2104 create:fluid_tank if block 2072 104 2104 create_enchantment_industry:printer if data block 2072 100 2104 TankContent.Fluid{id:"create_dragons_plus:black_dye",amount:1000} unless data block 2072 104 2104 Tanks[0].TankContent.Fluid run say cdp_down_refused
+cmd kinetics 2070 100 2103 0
+await-cmd 10 Speed=0\b && kinetics 2070 100 2103
+bot quit
+stop
+
+start
+botstart tester
+await 30 \[bot\] joined as tester
+bot physics manual
+# Cold exact east source and destination.
+await-cmd 45 ^Test passed && execute if loaded 2043 104 2040 if loaded 2040 104 2040
+await-cmd 45 Tank\(create_dragons_plus:black_dye 1000/8000 mB\) && fluidpipe 2043 104 2040
+await-cmd 45 Tank\(empty 0/4000 mB\) && fluidpipe 2040 104 2040
+await-cmd 10 \bcdp_east_cold$ && execute if block 2043 104 2040 create:fluid_tank if block 2040 104 2040 create_enchantment_industry:printer if data block 2043 104 2040 TankContent.Fluid{id:"create_dragons_plus:black_dye",amount:1000} unless data block 2040 104 2040 Tanks[0].TankContent.Fluid run say cdp_east_cold
+# Cold exact south source and destination.
+await-cmd 45 ^Test passed && execute if loaded 2072 104 2043 if loaded 2072 104 2040
+await-cmd 45 Tank\(create_dragons_plus:black_dye 1000/8000 mB\) && fluidpipe 2072 104 2043
+await-cmd 45 Tank\(empty 0/4000 mB\) && fluidpipe 2072 104 2040
+await-cmd 10 \bcdp_south_cold$ && execute if block 2072 104 2043 create:fluid_tank if block 2072 104 2040 create_enchantment_industry:printer if data block 2072 104 2043 TankContent.Fluid{id:"create_dragons_plus:black_dye",amount:1000} unless data block 2072 104 2040 Tanks[0].TankContent.Fluid run say cdp_south_cold
+# Cold exact west source and destination.
+await-cmd 45 ^Test passed && execute if loaded 2037 104 2072 if loaded 2040 104 2072
+await-cmd 45 Tank\(create_dragons_plus:black_dye 1000/8000 mB\) && fluidpipe 2037 104 2072
+await-cmd 45 Tank\(empty 0/4000 mB\) && fluidpipe 2040 104 2072
+await-cmd 10 \bcdp_west_cold$ && execute if block 2037 104 2072 create:fluid_tank if block 2040 104 2072 create_enchantment_industry:printer if data block 2037 104 2072 TankContent.Fluid{id:"create_dragons_plus:black_dye",amount:1000} unless data block 2040 104 2072 Tanks[0].TankContent.Fluid run say cdp_west_cold
+# Cold exact north source and destination.
+await-cmd 45 ^Test passed && execute if loaded 2072 104 2069 if loaded 2072 104 2072
+await-cmd 45 Tank\(create_dragons_plus:black_dye 1000/8000 mB\) && fluidpipe 2072 104 2069
+await-cmd 45 Tank\(empty 0/4000 mB\) && fluidpipe 2072 104 2072
+await-cmd 10 \bcdp_north_cold$ && execute if block 2072 104 2069 create:fluid_tank if block 2072 104 2072 create_enchantment_industry:printer if data block 2072 104 2069 TankContent.Fluid{id:"create_dragons_plus:black_dye",amount:1000} unless data block 2072 104 2072 Tanks[0].TankContent.Fluid run say cdp_north_cold
+# Cold exact up source and destination.
+await-cmd 45 ^Test passed && execute if loaded 2040 104 2104 if loaded 2040 100 2104
+await-cmd 45 Tank\(create_dragons_plus:black_dye 1000/8000 mB\) && fluidpipe 2040 104 2104
+await-cmd 45 Tank\(empty 0/4000 mB\) && fluidpipe 2040 100 2104
+await-cmd 10 \bcdp_up_cold$ && execute if block 2040 104 2104 create:fluid_tank if block 2040 100 2104 create_enchantment_industry:printer if data block 2040 104 2104 TankContent.Fluid{id:"create_dragons_plus:black_dye",amount:1000} unless data block 2040 100 2104 Tanks[0].TankContent.Fluid run say cdp_up_cold
+# Cold exact down source and destination.
+await-cmd 45 ^Test passed && execute if loaded 2072 100 2104 if loaded 2072 104 2104
+await-cmd 45 Tank\(create_dragons_plus:black_dye 1000/8000 mB\) && fluidpipe 2072 100 2104
+await-cmd 45 Tank\(empty 0/4000 mB\) && fluidpipe 2072 104 2104
+await-cmd 10 \bcdp_down_cold$ && execute if block 2072 100 2104 create:fluid_tank if block 2072 104 2104 create_enchantment_industry:printer if data block 2072 100 2104 TankContent.Fluid{id:"create_dragons_plus:black_dye",amount:1000} unless data block 2072 104 2104 Tanks[0].TankContent.Fluid run say cdp_down_cold
+bot quit
+stop
+reject-log (?i)\bpanic(?:ked)?\b|\btrapped\b|failed to register|registration failed|dependencies missing|\[bot\] error:
