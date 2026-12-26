@@ -258,6 +258,12 @@ class HookTest(JavaFixture):
                 public void clearFire() {}
                 public void causeFoodExhaustion(float amount) {}
             }""",
+            "net/minecraftforge/eventbus/api/IEventBus": """
+                public interface IEventBus {
+                    <T> void addListener(java.util.function.Consumer<T> callback);
+                    <T> void addListener(java.util.function.Consumer<T> callback, String note);
+                    void register(Object listener);
+                }""",
             "demo/EffectLeaf": """public class EffectLeaf {
                 static void clear(net.minecraft.server.level.ServerPlayer player) {
                     player.clearFire();
@@ -279,6 +285,17 @@ class HookTest(JavaFixture):
                     static void listener(String text) { EffectLeaf.clear(new ServerPlayer()); }
                     void setup() {
                         net.fabricmc.fabric.api.event.player.UseBlockCallback.EVENT.register(EffectHook::listener);
+                    }
+                    static void commands(net.minecraftforge.event.RegisterCommandsEvent event) {
+                        EffectLeaf.clear(new ServerPlayer());
+                    }
+                    void trailing(net.minecraftforge.eventbus.api.IEventBus bus, String note) {
+                        bus.addListener(EffectHook::commands, note);
+                    }
+                    void captured(String note) {
+                        net.fabricmc.fabric.api.event.player.UseBlockCallback.EVENT.register(text -> {
+                            if (note.equals(text)) EffectLeaf.clear(new ServerPlayer());
+                        });
                     }
                 }""",
         })
@@ -305,6 +322,13 @@ class HookTest(JavaFixture):
             "demo/EffectLeaf.clear(Lnet/minecraft/server/level/ServerPlayer;)V",
         ])
         self.assertNotIn("effect_candidates", row["triage"][setup])
+        # The legacy registration hints stay visible; neither an intervening
+        # load/non-final callback nor a captured receiver is a stronger proof.
+        trailing = "demo/EffectHook.trailing(Lnet/minecraftforge/eventbus/api/IEventBus;Ljava/lang/String;)V"
+        captured = "demo/EffectHook.captured(Ljava/lang/String;)V"
+        for uncertain in (trailing, captured):
+            self.assertIn(uncertain, row["triage"])
+            self.assertNotIn("listener_effects", row["triage"][uncertain])
         # Filtering by a body-effect hint must not create a new hook declaration.
         port_hooks.select([row], ["moddedmc:mobs.set_on_fire"])
         self.assertEqual(set(port_actions.key(hook) for hook in row["hooks"]), {site, setup})

@@ -175,8 +175,24 @@ class ReadPortHooks {
                 && (method.flags().has(AccessFlag.STATIC) || method.flags().has(AccessFlag.PRIVATE)));
         if (method.code().isPresent()) {
             String event = "", handle = "", parameter = "", fieldArg = "";
+            String adjacentEvent = "", callbackEvent = "";
             boolean staticHandle = false;
             for (var op : method.code().get()) {
+                // Keep the stronger callback proof separate from the historical
+                // listener hint. A load, store, instanceof, label or other real
+                // instruction can change the actual operand association.
+                if (op instanceof java.lang.classfile.instruction.LabelTarget
+                        || op instanceof java.lang.classfile.Instruction
+                            && !(op instanceof InvokeInstruction)
+                            && !(op instanceof InvokeDynamicInstruction)
+                            && !(op instanceof FieldInstruction field
+                                && field.opcode().name().equals("GETSTATIC"))
+                            && !(op instanceof java.lang.classfile.instruction.TypeCheckInstruction check
+                                && check.opcode().name().equals("CHECKCAST"))) {
+                    staticHandle = false;
+                    adjacentEvent = "";
+                    callbackEvent = "";
+                }
                 // A bounded slice for configuration triage, independent of --methods.
                 if ((module || hooked) && reads.size() <= 64 && op instanceof FieldInstruction field
                         && field.opcode().name().startsWith("GET")) {
@@ -191,18 +207,27 @@ class ReadPortHooks {
                                 + field.type().stringValue();
                     event = field.type().equalsString("Lnet/fabricmc/fabric/api/event/Event;")
                             ? field.owner().asInternalName() + "." + field.name().stringValue() : "";
+                    adjacentEvent = event;
+                    callbackEvent = "";
+                    staticHandle = false;
                     handle = "";
                     parameter = "";
                 } else if (op instanceof InvokeDynamicInstruction lambda) {
                     handle = "";
                     parameter = "";
                     staticHandle = false;
+                    // Only the noncapturing adjacent Fabric call has a proven
+                    // exact static event receiver, not just a remembered field.
+                    callbackEvent = lambda.type().stringValue().startsWith("()") ? adjacentEvent : "";
+                    adjacentEvent = "";
                     if (lambda.bootstrapMethod().owner().descriptorString().equals("Ljava/lang/invoke/LambdaMetafactory;")
                             && lambda.bootstrapArgs().size() >= 3
                             && lambda.bootstrapArgs().get(1) instanceof DirectMethodHandleDesc impl
                             && lambda.bootstrapArgs().get(2) instanceof MethodTypeDesc callback) {
                         handle = impl.owner().descriptorString() + impl.methodName() + impl.lookupDescriptor();
-                        staticHandle = impl.refKind() == java.lang.invoke.MethodHandleInfo.REF_invokeStatic;
+                        staticHandle = impl.refKind() == java.lang.invoke.MethodHandleInfo.REF_invokeStatic
+                                && lambda.bootstrapMethod().methodName().equals("metafactory")
+                                && lambda.bootstrapArgs().size() == 3;
                         // The instantiated SAM type excludes the receiver and captured arguments.
                         if (callback.parameterCount() == 1 && callback.parameterType(0).isClassOrInterface())
                             parameter = callback.parameterType(0).descriptorString();
@@ -243,7 +268,12 @@ class ReadPortHooks {
                         listeners.add(List.of(ref, target, handle));
                         // An adjacent LambdaMetafactory static method handle is
                         // callback evidence, not execution at registration time.
-                        if (contracts.contains("helper-effects") && staticHandle
+                        String descriptor = call.type().stringValue();
+                        boolean exactRegistration = fabric
+                                ? descriptor.equals("(Ljava/lang/Object;)V") && target.equals(callbackEvent)
+                                : (name.equals("addListener") || name.equals("addGenericListener"))
+                                    && descriptor.endsWith("Ljava/util/function/Consumer;)V");
+                        if (contracts.contains("helper-effects") && staticHandle && exactRegistration
                                 && !target.isEmpty() && !handle.isEmpty()) {
                             int cost = 6 * (ref.length() + target.length() + handle.length()) + 24;
                             if (effectBudget[0] >= cost && listenerEffects.size() < 128) {
@@ -258,6 +288,9 @@ class ReadPortHooks {
                     event = "";
                     handle = "";
                     parameter = "";
+                    staticHandle = false;
+                    adjacentEvent = "";
+                    callbackEvent = "";
                 } else if (op instanceof java.lang.classfile.Instruction
                         && !(op instanceof java.lang.classfile.instruction.LoadInstruction)
                         && !(op instanceof java.lang.classfile.instruction.TypeCheckInstruction)
