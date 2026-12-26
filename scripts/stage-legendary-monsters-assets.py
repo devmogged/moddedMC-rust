@@ -6,8 +6,10 @@ Neither this zip nor a package built with it may be redistributed.
 
 import argparse
 import hashlib
+import os
 import re
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from zipfile import ZIP_DEFLATED, ZipFile
 
 from legacy_spawn_eggs import egg_assets, release_colors
@@ -39,16 +41,26 @@ def stage(release, client, output):
             raise ValueError(f"Spawn egg catalog mismatch: {egg_models ^ colors.keys()}")
         eggs = egg_assets("legendary_monsters", colors, client, "1.21.1")
         output.parent.mkdir(parents=True, exist_ok=True)
-        with ZipFile(output, "x", compression=ZIP_DEFLATED) as pack:
-            for entry in reference.infolist():
-                name = entry.filename
-                # The release also includes unused editor files with invalid resource names.
-                if name.startswith(PREFIX) and re.fullmatch(r"[a-z0-9_./-]+\.(json|mcmeta|ogg|png)", name):
-                    pack.writestr(name, reference.read(entry))
-            for name, data in sorted(eggs.items()):
-                pack.writestr(name, data)
-            for name, data in port_structures.templates(source, report):
-                pack.writestr(name, data)
+        if os.path.lexists(output):
+            raise FileExistsError(output)
+        # A late template receipt failure must not publish a partial asset ZIP.
+        # Use a private same-filesystem temporary archive and the same exclusive
+        # hardlink publication used by port_jar.write_files(missing_only=True).
+        # If this filesystem cannot publish a hardlink, fail closed.
+        with TemporaryDirectory(prefix=".legendary-stage-", dir=output.parent) as directory:
+            temporary = Path(directory) / "pack.zip"
+            with ZipFile(temporary, "x", compression=ZIP_DEFLATED) as pack:
+                for entry in reference.infolist():
+                    name = entry.filename
+                    # The release also includes unused editor files with invalid resource names.
+                    if name.startswith(PREFIX) and re.fullmatch(r"[a-z0-9_./-]+\.(json|mcmeta|ogg|png)", name):
+                        pack.writestr(name, reference.read(entry))
+                for name, data in sorted(eggs.items()):
+                    pack.writestr(name, data)
+                for name, data in port_structures.templates(source, report):
+                    pack.writestr(name, data)
+            # Fail, rather than replace an existing or concurrently created file.
+            os.link(temporary, output)
 
 
 if __name__ == "__main__":
