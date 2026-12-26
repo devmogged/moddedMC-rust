@@ -15,6 +15,10 @@ pub(super) struct ProcessingOutput {
     components: Option<Json>,
 }
 
+fn custom_data_key(key: &str) -> bool {
+    matches!(key, "minecraft:custom_data" | "custom_data")
+}
+
 fn max_stack_size_key(key: &str) -> bool {
     matches!(key, "minecraft:max_stack_size" | "max_stack_size")
 }
@@ -44,10 +48,33 @@ fn valid_stack_limit(patch: &Json, count: u64) -> bool {
     true
 }
 
+/// Both accepted names resolve to one native component. A duplicate patch
+/// can have a different effective value from the later saved value.
+fn valid_custom_data(patch: &Json) -> bool {
+    let Some(fields) = patch.as_object() else {
+        return false;
+    };
+    let mut seen = false;
+    for (key, value) in fields {
+        if !custom_data_key(key) {
+            continue;
+        }
+        if seen
+            || fields.contains_key("!minecraft:custom_data")
+            || fields.contains_key("!custom_data")
+            || !value.is_object()
+        {
+            return false;
+        }
+        seen = true;
+    }
+    true
+}
+
 fn component_preserved(key: &str, expected: &Value, readback: &[u8]) -> bool {
     // Keep the existing policy for other component codecs. These literal
     // values have an exact, known saved-NBT representation.
-    if key != "minecraft:custom_data" && !max_stack_size_key(key) {
+    if !custom_data_key(key) && !max_stack_size_key(key) {
         return true;
     }
     fastnbt::from_bytes::<HashMap<String, Value>>(readback)
@@ -89,7 +116,7 @@ impl ProcessingOutput {
             || !(0.0..=1.0).contains(&chance)
             || components
                 .as_ref()
-                .is_some_and(|c| !valid_stack_limit(c, count))
+                .is_some_and(|c| !valid_stack_limit(c, count) || !valid_custom_data(c))
         {
             return None;
         }
@@ -183,6 +210,52 @@ mod tests {
                     .is_none(),
                 "{raw}"
             );
+        }
+    }
+
+    #[test]
+    fn custom_data_aliases_preserve_one_literal_compound() {
+        let marker = json!({"Mark":2688, "Wide":4294967297u64});
+        let actual = |value| fastnbt::to_bytes(&HashMap::from([("value", value)])).unwrap();
+        for key in ["minecraft:custom_data", "custom_data"] {
+            let raw = json!({"item":"paper","components":{(key):marker}});
+            let fields = ProcessingOutput::parse(&raw).unwrap().fields().unwrap();
+            let Value::Compound(parts) = &fields["components"] else {
+                panic!("expected the authored component patch");
+            };
+            let expected = fastnbt::nbt!({"Mark":2688i32, "Wide":4294967297i64});
+            assert_eq!(parts[key], expected);
+            assert!(component_preserved(
+                key,
+                &expected,
+                &actual(expected.clone())
+            ));
+            let wrong = actual(fastnbt::nbt!({"Mark":9i32}));
+            assert!(!component_preserved(key, &expected, &wrong));
+            assert!(!component_preserved(key, &expected, b"bad NBT"));
+            let raw = json!({"item":"paper","components":{(key):1}});
+            assert!(ProcessingOutput::parse(&raw).is_none());
+        }
+
+        for patch in [
+            json!({"minecraft:custom_data":{"Mark":1},"custom_data":{"Mark":2}}),
+            json!({"minecraft:custom_data":{"Mark":1},"custom_data":{"Mark":1}}),
+            json!({"minecraft:custom_data":{"Mark":1},"!custom_data":{}}),
+            json!({"custom_data":{"Mark":1},"!minecraft:custom_data":{}}),
+            json!({"custom_data":{"Mark":1},"!custom_data":{}}),
+            json!({"minecraft:custom_data":{"Mark":1},"!minecraft:custom_data":{}}),
+        ] {
+            let raw = json!({"item":"paper","components":patch});
+            assert!(ProcessingOutput::parse(&raw).is_none(), "{raw}");
+        }
+        // Do not change the existing removal-only or unrelated codec policy.
+        for patch in [
+            json!({"!custom_data":{}}),
+            json!({"!minecraft:custom_data":{}}),
+            json!({"minecraft:custom_name":{"text":"Test"}}),
+        ] {
+            let raw = json!({"item":"paper","components":patch});
+            assert!(ProcessingOutput::parse(&raw).is_some());
         }
     }
 
