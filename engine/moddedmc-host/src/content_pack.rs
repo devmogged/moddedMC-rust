@@ -2526,7 +2526,9 @@ fn creative_visibility_preserves_visible_variants_and_refuses_listed_hidden_item
         assert!(entry.is_empty());
         assert_eq!(stack.item.id, Item::STICK.id);
         assert_eq!(
-            stack.custom_data_compound().and_then(|c| c.get_int("probe")),
+            stack
+                .custom_data_compound()
+                .and_then(|c| c.get_int("probe")),
             marker
         );
         input = rest;
