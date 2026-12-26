@@ -232,8 +232,13 @@ if ($PackagedAssetsOnly -and $Port -ne 35004) {
             $env:MODDEDMC_ASSET_JARS -cne (Join-Path $fixture 'not-a-real-release.jar')) {
             throw 'Packaged-only benchmark did not retain an exact independent raw-log receipt'
         }
+        # Failed opt-in receipts preserve the owned scratch data even without
+        # -Keep. A future operator may inspect their real raw failure.
+        $stock.Keep = $false
+        $runFolder = Join-Path $fixture 'run/perf'
         foreach ($port in 35004, 35006, 35008, 35010, 35012, 35014, 35016, 35018) {
             $stock.Port = $port
+            $priorRuns = @(Get-ChildItem -LiteralPath $runFolder -Directory | ForEach-Object FullName)
             $failure = $null
             try { & "$dir/perf.ps1" @stock | Out-Null }
             catch { $failure = $_.Exception.Message }
@@ -246,6 +251,20 @@ if ($PackagedAssetsOnly -and $Port -ne 35004) {
                 default { 'Missing, repeated or invalid packaged-only scenario receipt' }
             }
             if ($failure -notmatch [regex]::Escape($expected)) { throw "Expected $port receipt refusal, got $failure" }
+            $newRuns = @(Get-ChildItem -LiteralPath $runFolder -Directory | Where-Object FullName -notin $priorRuns)
+            if ($newRuns.Count -ne 1 -or
+                -not (Test-Path -LiteralPath (Join-Path $newRuns[0].FullName 'world/level.dat') -PathType Leaf) -or
+                -not (Test-Path -LiteralPath (Join-Path $newRuns[0].FullName 'mods/create.mmc') -PathType Leaf)) {
+                throw "Unqualified packaged-only run $port lost its staged evidence"
+            }
+        }
+        $stock.Port = 35020
+        $summaryPath = & "$dir/perf.ps1" @stock | Select-Object -Last 1
+        $qualified = Split-Path $summaryPath -Parent
+        if (-not (Test-Path -LiteralPath (Join-Path $qualified 'scenario.log') -PathType Leaf) -or
+            (Test-Path -LiteralPath (Join-Path $qualified 'world')) -or
+            (Test-Path -LiteralPath (Join-Path $qualified 'mods'))) {
+            throw 'Qualified packaged-only run did not keep just its intended evidence'
         }
         [void]$stock.Remove('RequiredMmcCount')
         $failure = $null
