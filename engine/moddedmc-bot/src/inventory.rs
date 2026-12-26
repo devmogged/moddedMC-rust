@@ -351,7 +351,11 @@ impl Inventory {
         if let ["slot", slot, item, count, "use-animation", pose, ticks] = args.as_slice() {
             return self.check_use_animation(slot, item, count, pose, ticks, window);
         }
-        if let ["tracker", slot, expected @ ..] = args.as_slice() {
+        self.check_inventory_args(&args, window)
+    }
+
+    fn check_inventory_args(&self, args: &[&str], window: i32) -> Result<String, String> {
+        if let ["tracker", slot, expected @ ..] = args {
             let slot = slot.parse::<i16>().map_err(|_| "invalid tracker slot")?;
             let stack = self
                 .player
@@ -403,7 +407,7 @@ impl Inventory {
                 stack.tracker
             ));
         }
-        let (args, rarity) = match args.as_slice() {
+        let (args, rarity) = match args {
             [args @ .., "rarity", value] => (
                 args,
                 Some(Rarity::from_name(value).ok_or("invalid rarity")?),
