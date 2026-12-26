@@ -206,10 +206,23 @@ jobs:
           # builds the exact PR tree even when unrelated commits have landed on main.
           git diff --quiet --ignore-submodules=all
           test "$(git rev-parse FETCH_HEAD)" = "$PR_HEAD"
-          trap 'git checkout --quiet --detach "$merged_checkout"' EXIT
+          engine_dir=engine/pumpkin
+          merged_engine=$(git -C "$engine_dir" rev-parse HEAD)
+          git -C "$engine_dir" diff --quiet
+          trap 'git checkout --quiet --detach "$merged_checkout" && git -C "$engine_dir" checkout --quiet --detach "$merged_engine"' EXIT
           git checkout --quiet --detach "$PR_HEAD"
           test "$(git rev-parse HEAD)" = "$PR_HEAD"
-          test "$(git rev-parse 'HEAD:engine/pumpkin')" = "$(git -C engine/pumpkin rev-parse HEAD)"
+          test "$(git config -f .gitmodules --get submodule.engine/pumpkin.url)" = "https://github.com/devmogged/mmc-engine.git"
+          candidate_engine=$(git rev-parse HEAD:engine/pumpkin)
+          # This is the broad draft's existing stock engine, not the new
+          # production ordered-bed host (qualified by its distinct paired job).
+          test "$candidate_engine" = e680293227c8947d5982c937e45f0176b8b6abc6
+          if [[ "$candidate_engine" != "$merged_engine" ]]; then
+            git -C "$engine_dir" fetch --no-tags --depth=1 https://github.com/devmogged/mmc-engine.git "$candidate_engine"
+            test "$(git -C "$engine_dir" rev-parse FETCH_HEAD)" = "$candidate_engine"
+            git -C "$engine_dir" checkout --quiet --detach "$candidate_engine"
+          fi
+          test "$(git rev-parse 'HEAD:engine/pumpkin')" = "$(git -C "$engine_dir" rev-parse HEAD)"
           echo "Recruits head=$PR_HEAD tree=$(git rev-parse 'HEAD^{tree}') engine=$(git -C engine/pumpkin rev-parse HEAD)"
           (cd engine && cargo build --locked -p pack-dev -p moddedmc-bot)
           export CARGO_TARGET_DIR="$RUNNER_TEMP/recruits-candidate-target"
