@@ -896,6 +896,86 @@ mod tests {
     }
 
     #[test]
+    fn ordinary_creative_clone_excludes_foreign_linked_child_not_ordinary_child() {
+        let mut store = Store::default();
+        let linked = store.reserve(1).unwrap();
+        let alias = store.reserve(0).unwrap();
+        let parent = store.reserve(2).unwrap();
+        let ordinary = store.reserve(1).unwrap();
+        let key = store.enroll(linked, [0; 16], &blank(1), None).unwrap().unwrap();
+        assert!(store.enroll(alias, [0; 16], &key, None).unwrap().is_none());
+
+        let copper = marker("sophisticatedbackpacks:copper_backpack").unwrap();
+        let linked_stack = with_new_identity(&copper, linked).unwrap();
+        let ordinary_stack = with_new_identity(&copper, ordinary).unwrap();
+        let gold = transfers::counted(&marker("minecraft:gold_ingot").unwrap(), 7).unwrap();
+        let diamonds = transfers::counted(&marker("minecraft:diamond").unwrap(), 2).unwrap();
+        let emeralds = transfers::counted(&marker("minecraft:emerald").unwrap(), 5).unwrap();
+        store.bags.get_mut(&linked).unwrap().items[0] = Some(gold.clone());
+        store.bags.get_mut(&ordinary).unwrap().items[0] = Some(diamonds.clone());
+        {
+            let bag = store.bags.get_mut(&parent).unwrap();
+            bag.upgrades[0] = marker(INCEPTION);
+            bag.items[0] = Some(linked_stack.clone());
+            bag.items[1] = Some(ordinary_stack.clone());
+            bag.items[2] = Some(emeralds.clone());
+        }
+
+        // The original is an admitted ordinary Inception parent with a valid
+        // foreign linked leaf; the copy must not mistake any endpoint for an
+        // independent bank or remove the original reference.
+        let mut store = Store::decode(&store.encode().unwrap()).unwrap();
+        let linked_view = store.group_view(linked, 1).unwrap();
+        let alias_view = store.group_view(alias, 0).unwrap();
+        assert_eq!(linked_view.group, alias_view.group);
+        assert_eq!(store.canonical(alias), linked);
+        assert!(store.group_view(parent, 2).is_none());
+        let source = Parent {
+            bag: parent,
+            tier: 2,
+            slot: 0,
+            link: None,
+        };
+        assert!(store.child_lockout(linked, 1, source).is_none());
+        let before_count = store.bags.len();
+
+        // Invalid source custody still refuses the whole proposal and changes
+        // neither records nor identities. Exclusion is not a stale-data bypass.
+        let mut duplicate = store.clone();
+        duplicate.bags.get_mut(&parent).unwrap().items[3] = Some(linked_stack.clone());
+        let before = duplicate.encode().unwrap();
+        assert!(duplicate.clone_placement_storage(parent, 2).is_none());
+        assert_eq!(duplicate.encode().unwrap(), before);
+
+        let copy = store.clone_placement_storage(parent, 2).unwrap();
+        let copied_raw = store.bags[&copy].items[1].as_deref().unwrap();
+        let (copied_child, copied_tier) = single_bag(copied_raw).unwrap();
+        assert_eq!(copied_tier, 1);
+        assert_ne!(copy, parent);
+        assert_ne!(copied_child, ordinary);
+        assert_eq!(store.bags.len(), before_count + 2);
+        assert!(store.bags[&copy].items[0].is_none());
+        assert_eq!(store.bags[&copy].items[2].as_ref(), Some(&emeralds));
+        assert_eq!(store.bags[&copied_child].items[0].as_ref(), Some(&diamonds));
+        assert!(store.group_view(copied_child, 1).is_none());
+        assert_eq!(store.bags[&parent].items[0].as_ref(), Some(&linked_stack));
+        assert_eq!(store.bags[&parent].items[1].as_ref(), Some(&ordinary_stack));
+        assert_eq!(store.bags[&parent].items[2].as_ref(), Some(&emeralds));
+        assert_eq!(store.bags[&ordinary].items[0].as_ref(), Some(&diamonds));
+        assert_eq!(store.bags[&linked].items[0].as_ref(), Some(&gold));
+        assert_eq!(store.group_view(linked, 1), Some(linked_view));
+        assert_eq!(store.group_view(alias, 0), Some(alias_view));
+
+        let reopened = Store::decode(&store.encode().unwrap()).unwrap();
+        assert!(reopened.bags[&copy].items[0].is_none());
+        assert_eq!(reopened.bags[&copy].items[2].as_ref(), Some(&emeralds));
+        assert_eq!(reopened.bags[&copied_child].items[0].as_ref(), Some(&diamonds));
+        assert_eq!(reopened.bags[&parent].items[0].as_ref(), Some(&linked_stack));
+        assert_eq!(reopened.bags[&linked].items[0].as_ref(), Some(&gold));
+        assert_eq!(reopened.group_view(alias, 0), Some(alias_view));
+    }
+
+    #[test]
     fn placed_linker_pays_one_unit_per_binding_or_join() {
         let mut store = Store {
             next: 2,
