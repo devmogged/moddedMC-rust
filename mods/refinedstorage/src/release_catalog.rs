@@ -228,6 +228,9 @@ const BLOCKS: &[Definition] = &[
     },
 ];
 
+#[cfg(test)]
+const _: () = assert!(crate::release_block_strengths::STONE_HARDNESS.to_bits() == 2.0_f32.to_bits());
+
 const FACES: [&str; 6] = ["down", "up", "north", "south", "west", "east"];
 const HORIZONTAL: [&str; 4] = ["north", "east", "south", "west"];
 const UP: [&str; 4] = ["up_north", "up_east", "up_south", "up_west"];
@@ -455,7 +458,7 @@ pub(crate) fn register(
             def.id,
             &BlockMaterial {
                 template: "minecraft:infested_stone",
-                hardness: Some(2.0),
+                hardness: Some(crate::release_block_strengths::STONE_HARDNESS),
                 map_color: None,
             },
         )?;

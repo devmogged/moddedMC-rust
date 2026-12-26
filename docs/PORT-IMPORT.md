@@ -270,9 +270,11 @@ Families that require different explicitly pinned archives are staged
 separately. For the same new family in several independent ports, a JSON
 manifest of exact `{port, jar, sha256}` entries can use the same initial
 writer. The currently reviewed batch input closures are
-`block_defaults` and `machine`; other families still use one explicit port.
+`block_defaults`, `block_strengths` and `machine`; other families still use one explicit port.
 SHA-256 is mandatory for each archive, even when a port has a receipt;
 batch writes remain directly under `mods/`.
+
+The optional `block_strengths-rules.json` and generated `src/release_block_strengths.rs` select exact release-primary class hashes and literal `Properties.strength(F/FF)` arguments in fresh constructor properties or direct static Identifier-to-properties helpers. Reviewed helper consumers and forwarding constructors keep the native adopter's owner relationship explicit. The output contains only selected f32 strength bits; it does not infer inherited material, resistance when unselected, map color, sound, tool tags or external superclass behavior. The existing review-only material probe and ordinary block generation are unchanged.
 
 ```sh
 python scripts/port_batch.py cache/initial.json --initial-modules block_defaults --json -j 1

@@ -119,6 +119,7 @@ mod raycat;
 mod raygun;
 mod release_block_defaults;
 mod release_block_landings;
+mod release_block_strengths;
 mod release_book;
 mod release_damage_keys;
 mod release_diets;

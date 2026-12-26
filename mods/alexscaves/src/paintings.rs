@@ -20,8 +20,8 @@ use fastnbt::Value;
 const STONE: &str = "minecraft:stone";
 const MATERIAL: Material = Material {
     template: "minecraft:cake",
-    hardness: 1.2,
-    blast_resistance: 4.5,
+    hardness: crate::release_block_strengths::PAINTING_HARDNESS,
+    blast_resistance: crate::release_block_strengths::PAINTING_RESISTANCE,
     map_color: Some("terracotta_yellow"),
     sound_from: "minecraft:dripstone_block",
     tool_required: true,
@@ -304,6 +304,13 @@ impl Face {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn released_painting_strength_keeps_the_existing_native_material() {
+        assert_eq!(MATERIAL.hardness.to_bits(), 1.2_f32.to_bits());
+        assert_eq!(MATERIAL.blast_resistance.to_bits(), 4.5_f32.to_bits());
+        assert_eq!(PAINTINGS.len(), 29);
+    }
 
     #[test]
     fn every_released_click_face_lays_out_the_numbered_plane() {

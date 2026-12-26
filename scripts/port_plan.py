@@ -182,6 +182,11 @@ def generated(entry, goals, *, products=None, peers=None, settings_bindings=None
                 row.update(scalar_components=chosen)
                 if products is not None:
                     products["scalar_components_source"] = chosen
+            elif name == "block_strengths":
+                from port_factory_strength import released_strength_module
+                policy, _ = decode(rules.read_bytes(), rules)
+                expected, chosen = released_strength_module(entry["jar"], policy, entry["sha256"])
+                row.update(block_strengths=chosen)
             elif name == "material":
                 from port_registrate import material_module
                 policy, _ = decode(rules.read_bytes(), rules)

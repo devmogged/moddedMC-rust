@@ -15,6 +15,7 @@ import port_entities
 import port_factories
 import port_factory_block_entities
 import port_factory_components
+import port_factory_strength
 from port_factory_receivers import reuse_class_tables
 import port_fluids
 import port_goal_bindings
@@ -57,6 +58,7 @@ RUST = dict(goal="src/release_goals.rs", spawn="src/release_spawns.rs", sound="s
             fluids=port_fluids.OUTPUT, catalog=port_native.ITEM_CATALOG,
             machine=port_recipes.MACHINE_MODULE, finish=port_recipe_shapes.FINISH_MODULE,
             persisted=port_blocks.SAVED_FIELDS, stress="src/release_stress.rs", material="src/release_materials.rs",
+            block_strengths=port_factory_strength.OUTPUT,
             comparator=port_blocks.COMPARATORS,
             full_outline_materials="resources/assets/{namespace}/moddedmc/full_outline_materials.txt",
             entity="src/release_entities.rs", entity_traits=port_entities.TRAITS_OUTPUT, egg="src/release_eggs.rs", diet="src/release_diets.rs")
@@ -711,7 +713,7 @@ def _initial_prepared(tasks, workers):
 # closure in the batch planner. Other generators may consult implicit
 # color, screen, sound or related port resources; use the ordinary
 # single-port writer until their exact input closure is separately added.
-_INITIAL_BATCH_FAMILIES = {"block_defaults", "machine"}
+_INITIAL_BATCH_FAMILIES = {"block_defaults", "block_strengths", "machine"}
 
 
 def initial_batch(entries, families, *, write=False, jobs=1):
