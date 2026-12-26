@@ -506,3 +506,34 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         _ => false,
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::family_count;
+
+    // The upstream group stays eligible after a failed roll, until a member claims the family.
+    #[test]
+    fn pinned_family_rules_cover_every_roll_reason_and_group_claim() {
+        use moddedmc_api::abi::natural_spawn_reason::{CHUNK_GENERATION, NATURAL};
+        for roll in 0..100 {
+            for reason in [NATURAL, CHUNK_GENERATION] {
+                for (extra, litter) in [(0, 2), (1, 3)] {
+                    for claimed in [false, true] {
+                        let chosen = roll < 5 && !claimed;
+                        assert_eq!(
+                            family_count("cindervane", reason, claimed, roll, extra),
+                            i32::from(chosen)
+                        );
+                        let raevyx = if chosen && reason == CHUNK_GENERATION {
+                            litter
+                        } else {
+                            0
+                        };
+                        assert_eq!(family_count("raevyx", reason, claimed, roll, extra), raevyx);
+                        assert_eq!(family_count("stegonaut", reason, claimed, roll, extra), 0);
+                    }
+                }
+            }
+        }
+    }
+}
