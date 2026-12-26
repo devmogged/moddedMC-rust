@@ -282,6 +282,24 @@
     ]
   },
   {
+    "kind": "override",
+    "candidate": "moddedmc:effects.register_custom_effect",
+    "review": "Review the registered effect's per-instance action separately from its timing predicate. Compare each affected actor, amplifier and source; an override alone does not prove registration, execution or native parity.",
+    "targets": [
+      "net/minecraft/world/effect/MobEffect.applyEffectTick(Lnet/minecraft/world/entity/LivingEntity;I)V",
+      "net/minecraft/world/effect/MobEffect.m_6742_(Lnet/minecraft/world/entity/LivingEntity;I)V"
+    ]
+  },
+  {
+    "kind": "override",
+    "candidate": "moddedmc:effects.register_custom_effect",
+    "review": "The original duration predicate selects when the action runs; its false result does not remove the effect. The native callback returns false to end the effect. Test the last active tick, unaffected ticks, early removal and distinct amplifiers.",
+    "targets": [
+      "net/minecraft/world/effect/MobEffect.isDurationEffectTick(II)Z",
+      "net/minecraft/world/effect/MobEffect.m_6584_(II)Z"
+    ]
+  },
+  {
     "candidate": "moddedmc:effects.on_effect",
     "review": "Check application timing, removal and species scope.",
     "targets": [
