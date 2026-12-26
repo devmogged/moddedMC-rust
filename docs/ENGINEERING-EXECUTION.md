@@ -39,7 +39,7 @@ Record first failing boundary, error, logs and state. Check actual binary, mod h
 
 ## 6. Deliver and hand off
 
-- Stage only owned paths; inspect complete staged diff. Scoped conventional commit under human maintainer's name. Rebase on current target, resolve conflicts without overwriting others and rerun affected checks.
+- Stage only owned paths; inspect complete staged diff. Use a scoped conventional commit with the configured Git identity. Rebase on current target, resolve conflicts without overwriting others and rerun affected checks.
 - Use [PR template](../.github/pull_request_template.md): issue, approvals, reproduction, cause, change, evidence and gaps. Blocked builds stay draft with failing dependency and owner. Never bypass **Check**, engine checks or requested changes.
 - Use merge queue or merge-commit auto-merge for eligible work after local checks pass. Coordinator handles engine, API, host, protocol, saves, CI, release and outside-contributor PRs.
 - At milestones/before switching update issue and acceptance record: changed paths, release, commit/PR, engine revision, exact artifact, scenario, client type, logs, observed result. Identify unverified behavior, blocker, owner and next step. Close only on acceptance.
