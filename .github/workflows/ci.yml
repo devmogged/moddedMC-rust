@@ -260,6 +260,119 @@ jobs:
           else
             echo "No engine unit/integration tests present; skipping cargo test."
           fi
+      - name: Qualify Railways 1.7.4 paint splash samples with native paid controls
+        if: github.event_name == 'pull_request' && github.event.pull_request.number == 5025 && github.event.pull_request.draft == true && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'dot/railways-174-paint-sampling-2702'
+        timeout-minutes: 30
+        shell: bash
+        env:
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          APP_PRODUCT: d82a8281d08cd98c1998866fe461c49f743a1ed3
+          APP_BASE: 63add380cd21a2ebb1460a55a2cf22621a2684d5
+          APP_PIN: 876ed03cefe10107e595fd8aafaf137ba7d39b6f
+        run: |
+          set -euo pipefail
+          [[ "$PR_HEAD" =~ ^[0-9a-f]{40}$ ]]
+          merge_head=$(git rev-parse HEAD)
+          test "$(git cat-file -p "$merge_head" | awk '/^parent / { if (++n == 2) { print $2; exit } }')" = "$PR_HEAD"
+          old_engine=$(git -C engine/pumpkin rev-parse HEAD)
+          git fetch --no-tags --no-recurse-submodules --depth=6 origin "$PR_HEAD"
+          test "$(git rev-parse FETCH_HEAD)" = "$PR_HEAD"
+          test "$(git rev-parse "$PR_HEAD^")" = "$APP_PRODUCT"
+          test "$(git diff --name-only "$APP_PRODUCT" "$PR_HEAD")" = ".github/workflows/ci.yml"
+          git fetch --no-tags --no-recurse-submodules --depth=1 origin "$APP_BASE"
+          test "$(git rev-parse FETCH_HEAD)" = "$APP_BASE"
+          git merge-base --is-ancestor "$APP_BASE" "$APP_PRODUCT"
+          test "$(git diff --name-only "$APP_BASE" "$APP_PRODUCT")" = "mods/railways/src/paint_projectile.rs"
+          test "$(git rev-parse "$APP_BASE:mods/create")" = "$(git rev-parse "$APP_PRODUCT:mods/create")"
+          test "$(git rev-parse "$APP_BASE:engine/pumpkin")" = "$APP_PIN"
+          test "$(git rev-parse "$APP_PRODUCT:engine/pumpkin")" = "$APP_PIN"
+          repo="$PWD"
+          mkdir -p "$repo/target"
+          proof=$(mktemp -d "$repo/target/railways-paint-samples.XXXXXX")
+          trap 'git -C engine/pumpkin checkout --detach "$old_engine"; git checkout --detach "$merge_head"' EXIT
+          git -C engine/pumpkin fetch --no-tags --no-recurse-submodules --depth=1 https://github.com/devmogged/mmc-engine.git "$APP_PIN"
+          test "$(git -C engine/pumpkin rev-parse FETCH_HEAD)" = "$APP_PIN"
+          git -C engine/pumpkin checkout --detach "$APP_PIN"
+          git checkout --detach "$APP_PRODUCT"
+          test "$(git rev-parse HEAD)" = "$APP_PRODUCT"
+          test "$(git -C engine/pumpkin rev-parse HEAD)" = "$APP_PIN"
+          cargo test --locked -p railways --lib
+          (cd engine && cargo build --locked -p pack-dev -p moddedmc-bot)
+          cp engine/target/debug/pack-dev "$proof/host"
+          cp engine/target/debug/moddedmc-bot "$proof/bot"
+          sha256sum "$proof/host" "$proof/bot"
+          export MODDEDMC_ASSET_JARS="$PUMPKIN_MINECRAFT_SERVER_JAR"
+          cargo build --locked --profile pack -p create
+          pwsh -NoProfile -File scripts/pack-mod.ps1 -Crate create -OutDir "$proof/shared"
+          sha256sum "$proof/shared/create.mmc"
+          for which in old new; do
+            if [[ "$which" == old ]]; then exact="$APP_BASE"; else exact="$APP_PRODUCT"; fi
+            git checkout --detach "$exact"
+            test "$(git rev-parse HEAD)" = "$exact"
+            test "$(git -C engine/pumpkin rev-parse HEAD)" = "$APP_PIN"
+            mkdir "$proof/$which"
+            cargo build --locked --profile pack -p railways
+            pwsh -NoProfile -File scripts/pack-mod.ps1 -Crate railways -OutDir "$proof/$which/mods"
+            cp "$proof/shared/create.mmc" "$proof/$which/mods/create.mmc"
+            git diff --exit-code -- Cargo.lock engine/Cargo.lock
+            sha256sum "$proof/$which/mods/"*.mmc
+          done
+          test "$(git rev-parse HEAD)" = "$APP_PRODUCT"
+          python3 - "$proof" <<'PY'
+          import hashlib
+          import json
+          import sys
+          import zipfile
+          from pathlib import Path
+          proof = Path(sys.argv[1])
+          library = "linux-x86_64.so"
+          old_path, new_path = [proof / side / "mods/railways.mmc" for side in ("old", "new")]
+          with zipfile.ZipFile(old_path) as old, zipfile.ZipFile(new_path) as new:
+              names = old.namelist()
+              if len(names) != len(set(names)) or len(new.namelist()) != len(set(new.namelist())) or set(names) != set(new.namelist()) or library not in names:
+                  raise SystemExit("package file set changed or is ambiguous")
+              for name in names:
+                  if name == library:
+                      continue
+                  if name == "mod.json":
+                      if json.loads(old.read(name)) != json.loads(new.read(name)):
+                          raise SystemExit("package manifest changed")
+                  elif old.read(name) != new.read(name):
+                      raise SystemExit(f"non-library package member changed: {name}")
+              a = hashlib.sha256(old.read(library)).hexdigest()
+              b = hashlib.sha256(new.read(library)).hexdigest()
+              if a == b:
+                  raise SystemExit("old and new Railways libraries identical")
+              print(f"Exact Railways libraries: old SHA256={a}; new SHA256={b}")
+          PY
+          scenario="$repo/tests/scenarios/railways-potato-cannon-paint.txt"
+          sha256sum "$scenario"
+          echo "Exact old=$APP_BASE new=$APP_PRODUCT workflow=$PR_HEAD engine=$APP_PIN"
+          failed=0
+          port=31065
+          for which in old new; do
+            run="run/ci-railways-paint-samples-$which"
+            test ! -e "$repo/$run"
+            (
+              cd "$proof/$which"
+              pwsh -NoProfile -File "$repo/scripts/scenario.ps1" -Scenario "$scenario" -RunDir "$run" -Port "$port" -Seed 2779 -ViewDistance 4 -DefaultSimulationDistance 4 -Compression -RequiredMmcCount 2 -NoCache -FailFast -Keep -Exe "$proof/host" -BotExe "$proof/bot" -ModsDirectory "$proof/$which/mods"
+            ) > "$proof/$which/stdout.log" 2>&1 && echo "Actual $which Railways paint custody passed" || failed=1
+            cat "$proof/$which/stdout.log"
+            if [[ -f "$repo/$run/scenario.log" ]]; then
+              sha256sum "$repo/$run/scenario.log" "$proof/$which/stdout.log"
+              for package in create railways; do
+                cmp "$proof/$which/mods/$package.mmc" "$repo/$run/mods/$package.mmc" || failed=1
+              done
+              if grep -Ei '\bpanic(ked)?\b|\btrapped\b|failed to register|\[bot\] error|Timed out waiting for threads|unreleased nodes' "$repo/$run/scenario.log"; then
+                failed=1
+              fi
+            else
+              failed=1
+            fi
+            port=$((port+4))
+          done
+          exit "$failed"
+
       - name: Verify Alex's Mobs combat against the matching server
         if: github.event_name == 'pull_request' && github.head_ref == 'dot/alex-combat-carrier-parity' && github.event.pull_request.head.repo.full_name == github.repository
         timeout-minutes: 20
