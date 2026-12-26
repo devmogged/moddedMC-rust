@@ -203,6 +203,16 @@ fn configured_main_hand(setting: Option<&std::ffi::OsStr>) -> Result<i32, &'stat
     }
 }
 
+fn configured_locale(setting: Option<&std::ffi::OsStr>) -> Result<&str, &'static str> {
+    let Some(setting) = setting else {
+        return Ok("en_us");
+    };
+    setting
+        .to_str()
+        .filter(|s| !s.is_empty() && s.len() <= 16 && s.is_ascii())
+        .ok_or("MODDEDMC_BOT_LOCALE must fit the 16-byte client setting")
+}
+
 impl HeadlessBot {
     pub async fn send_packet<P: ClientPacket + MultiVersionJavaPacket>(
         &mut self,
@@ -359,8 +369,9 @@ impl HeadlessBot {
             Err(std::env::VarError::NotPresent) => 4,
             Err(error) => return Err(error.to_string()),
         };
+        let setting = std::env::var_os("MODDEDMC_BOT_LOCALE");
         self.send_packet(&SClientInformationConfig {
-            locale: "en_us",
+            locale: configured_locale(setting.as_deref())?,
             view_distance,
             chat_mode: VarInt(0),
             chat_colors: true,
@@ -606,8 +617,18 @@ async fn download_pack(mut payload: &[u8], host: &str) -> Result<(Uuid, u64), St
 
 #[cfg(test)]
 mod handedness_tests {
-    use super::configured_main_hand;
+    use super::{configured_locale, configured_main_hand};
     use std::ffi::OsStr;
+
+    #[test]
+    fn locale_defaults_only_when_absent_and_rejects_invalid_client_text() {
+        assert_eq!(configured_locale(None), Ok("en_us"));
+        assert_eq!(configured_locale(Some(OsStr::new("es_es"))), Ok("es_es"));
+        assert_eq!(configured_locale(Some(OsStr::new("fr_CA"))), Ok("fr_CA"));
+        for invalid in ["", "abcdefghijklmnopq", "fr_é"] {
+            assert!(configured_locale(Some(OsStr::new(invalid))).is_err());
+        }
+    }
 
     #[test]
     fn uses_the_standard_right_hand_unless_left_is_selected_explicitly() {

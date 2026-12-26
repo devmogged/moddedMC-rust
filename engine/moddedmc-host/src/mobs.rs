@@ -1,7 +1,10 @@
 //! `moddedmc:mobs`: mod mob types carried by vanilla mobs. A spawned mob's custom data
 //! (`data.moddedmc`) names its type and holds the mod's state, so both are saved with it.
 
+mod vanilla_target_melee;
 mod village_lifecycle;
+
+pub use vanilla_target_melee::vanilla_target_melee_table;
 
 use std::sync::atomic::{AtomicBool, AtomicU32};
 use std::{
@@ -2419,13 +2422,14 @@ pub fn restore_from_container(
     kind: &str,
     saved: &[u8],
     at: [f64; 3],
+    copy_in_creative: bool,
 ) -> bool {
     let (Ok(_lock), Some(carrier)) = (TRANSFER.try_lock(), snapshot_carrier(kind)) else {
         return false;
     };
     let world = player.world();
     let mode = RestoreMode::Container {
-        creative: player.is_creative(),
+        creative: copy_in_creative,
     };
     let Some((mob, _)) = prepare_mob_restore(&world, kind, carrier, saved, at, mode) else {
         return false;
@@ -3305,6 +3309,7 @@ pub struct Registration {
     attributes: Vec<(&'static Attributes, f64)>,
     structure_init: Option<abi::StructureMobInitFn>,
     effect_veto: Option<abi::EffectCallback>,
+    vanilla_melee: Option<abi::MeleeDamageFn>,
     spawns: Vec<NaturalSpawn>,
     spawned: Option<abi::MobSpawnedFn>,
     spawn_context: Option<abi::VanillaSpawnFn>,
@@ -3909,6 +3914,7 @@ unsafe extern "C" fn add_mob(reg: Reg, def: *const abi::MobDefinition) -> i32 {
         attributes,
         structure_init: None,
         effect_veto: None,
+        vanilla_melee: None,
         spawns: Vec::new(),
         spawned: None,
         spawn_context: None,
@@ -3979,6 +3985,9 @@ pub fn register(owner: &'static str, mobs: Vec<Registration>) {
             });
             FAST_META_LEN.store(idx + 1, Ordering::Release);
             mob.fast_idx = idx;
+        }
+        if mob.vanilla_melee.is_some() {
+            vanilla_target_melee::subscriber_registered();
         }
         types.insert(mob.id, mob);
     }

@@ -25,6 +25,10 @@ Optional `apply(emitter, expansion, names, count, duration, amplifier, ambient, 
 
 The native query snapshots the area in the emitter’s original world at admission; each actor is considered once, in ascending native ID order. The emitter must not be removed at admission, but its later motion does not redirect the admitted pulse. Removed actors or actors moved to another world before an effect executes are skipped. `true` reports an admitted pulse, not the number receiving effects; native immunity and individual effects' replacement semantics remain authoritative. This is not a guarantee of positive target health. Older hosts do not provide this table.
 
+## Vanilla target melee (`moddedmc:vanilla_target_melee` v1)
+
+The optional `moddedmc:vanilla_target_melee` v1 table stages one pre-defense damage modifier for a mob owned by the registering package. Only direct primary attacks with a nonempty vanilla main-hand item enter this callback. The item ID, target kind and computed damage are passed synchronously. Missing subscribers and invalid results leave damage unchanged; intentional zero is permitted. Registered mod items still use their own exclusive item-owner path. Projectiles, spin and secondary sweep damage are not forwarded; a zeroed primary can prevent the ordinary subsequent sweep when the engine rejects that primary hit.
+
 ## For server owners
 
 Put compatible `.mmc` files in your server folder's `mods/` and start the server.
@@ -351,6 +355,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:player_food` | v1, v2, v3, v4, v5 | `describe_consumable`, `finish_consumable_archive` |
 | [moddedmc:player_hand_wear](#player-hand-wear-moddedmcplayer_hand_wear-v1) | v1 | `damage` |
 | `moddedmc:player_item_transaction` | v1 | `compare`, `compare_equipped`, `compare_archive`, `compare_item_use`, `compare_block_drop` |
+| [moddedmc:player_locale](#active-reader-language-moddedmcplayer_locale-v1) | v1 | `read` |
 | [moddedmc:player_pair_slots](#paired-player-slots-moddedmcplayer_pair_slots-v1) | v1 | `compare` |
 | [moddedmc:player_slot_outputs](#physical-player-slot-outputs-moddedmcplayer_slot_outputs-v1) | v1 | `replace` |
 | `moddedmc:player_stack_data` | v1, v2 | `compare_lodestone_debit` |
@@ -388,6 +393,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:text_localization](#text-localization-moddedmctext_localization-v1) | v1 | `resolve` |
 | `moddedmc:vanilla_item_overrides` | v1 | `compost`, `fuel`, `remainder` |
 | [moddedmc:vanilla_mob_advancements](#native-mob-advancement-membership-moddedmcvanilla_mob_advancements-v1) | v1 | `set_membership` |
+| [moddedmc:vanilla_target_melee](#vanilla-target-melee-moddedmcvanilla_target_melee-v1) | v1 | `on_hit` |
 | [moddedmc:vertical_catalyst_hatch](#vertical-catalyst-mob-hatch-moddedmcvertical_catalyst_hatch-v1) | v1 | `settle` |
 | `moddedmc:villager_reputation` | v1 | `reputation` |
 | `moddedmc:villager_trades` | v1 | `register` |
@@ -2292,6 +2298,10 @@ the same-world interface, with empty bytes representing an empty slot. A
 stale preimage, unavailable player, incompatible save, or active staged hand
 use rejects the operation without publishing either inventory replacement.
 The SDK entry point is `player_transactions::require_cross_world_player_pair_slots`.
+
+## Active reader language (`moddedmc:player_locale` v1)
+
+A mod displaying a book can call `Player::locale()` during that player's item use, use on a mob, or menu click. The host returns at most 16 canonical ASCII bytes from the current client's language setting. This optional table cannot enumerate players, look up another player's language, or recover an earlier request. Older hosts return no value; callers can keep their existing default language.
 
 ## Menu layout (`moddedmc:menu_layout` v1)
 
@@ -10508,6 +10518,16 @@ Request `interaction::require_mob_containers()` during initialization.
   collisions, passengers and duplicate identities before publication.
   The SDK returns the physical hand for follow-up effects on success.
   The ABI result is 1 for main hand, 0 for offhand and -1 on failure.
+
+A unique filled pet container can opt into `interaction::require_single_use_mob_containers()`.
+It size-checks the optional appended `release_single_use` field; the old table and renewable
+Creative bucket route remain intact. The opted-in release requires nonempty saved root bytes,
+restores the original saved identity and transforms the same single held container in all supported
+game modes, including Creative. A canonically unchanged held replacement is refused; the caller
+must supply the genuinely cleared container. Both policies also support the actual borrowed air-use hand
+through `release_in_air`; callers still choose permitted destination and species. Older hosts
+without the tail report this optional capability unavailable. The container capture encoder
+may carry click-local context in a synchronous `FnOnce`; do not call the host inside it.
 
 Both operations require player saves. On success return `UseResult::Consume`
 and leave the hand alone. On failure neither participant changes. The mod
