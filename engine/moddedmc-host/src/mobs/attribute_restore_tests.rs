@@ -10,7 +10,7 @@ const CASE: &str = "MODDEDMC_TEST_ATTRIBUTE_RESTORE_REGISTRATION";
 const TEST: &str = "mobs::attribute_restore_tests::install_only_after_a_declared_attribute";
 
 #[test]
-fn install_only_after_a_declared_attribute() {
+fn install_only_after_a_declared_attribute() -> Result<(), Box<dyn std::error::Error>> {
     if let Ok(case) = env::var(CASE) {
         assert!(matches!(
             case.as_str(),
@@ -23,7 +23,8 @@ fn install_only_after_a_declared_attribute() {
             assert!(target_carrier("probe:plain").is_some());
         }
         if case == "later-declared" {
-            let attack = attribute_from_name("minecraft:attack_damage").expect("stock attribute");
+            let attack =
+                attribute_from_name("minecraft:attack_damage").ok_or("stock attribute missing")?;
             let declared =
                 Registration::new("probe:declared", &EntityType::VILLAGER, vec![(attack, 6.5)]);
             register("probe", vec![declared]);
@@ -35,22 +36,23 @@ fn install_only_after_a_declared_attribute() {
             install_attribute_restore(|_, _| {}),
             case != "later-declared"
         );
-        println!("verified admission: {case}");
-        return;
+        return Ok(());
     }
 
-    let executable = env::current_exe().expect("test binary");
+    let executable = env::current_exe()?;
     for case in ["empty", "plain", "later-declared"] {
         let output = Command::new(&executable)
             .args(["--exact", TEST, "--nocapture"])
             .env(CASE, case)
-            .output()
-            .expect("start an isolated registration probe");
+            .output()?;
         let stdout = String::from_utf8_lossy(&output.stdout);
         assert!(
-            output.status.success() && stdout.contains(&format!("verified admission: {case}")),
+            output.status.success()
+                && stdout.contains(TEST)
+                && stdout.contains("1 passed; 0 failed;"),
             "registration case {case}: {stdout} {}",
             String::from_utf8_lossy(&output.stderr)
         );
     }
+    Ok(())
 }
