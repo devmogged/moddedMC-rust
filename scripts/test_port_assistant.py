@@ -13,6 +13,7 @@ import importer_cohort
 import mmc_port
 import port_actions
 import port_context
+import port_failure
 from port_test_fixture import JavaFixture
 
 
@@ -187,6 +188,63 @@ impl Items {
         self.assertEqual(miss["group"], "entity")
         self.assertEqual(miss["cell"]["cell_delta"], [0, -1, 0])
         self.assertIn("adjacent", miss["cell"]["finding"])
+        with patch.object(mmc_port, "prior_stock", return_value={}) as lookup:
+            page = self.run_cli("diagnose", key, "--limit", "1", "--offset", "1")
+            self.assertEqual((page["findings"], page["details"]), (2, [miss]))
+            self.assertEqual(lookup.call_count, 1)
+            self.assertEqual(lookup.call_args.args[3], "oven")
+
+    def test_recovers_only_the_admitted_source_of_a_truncated_native_condition(self):
+        revision = "f" * 40
+        manifest = dict(version=3, profile="importer", revision=revision, python_sha256="a" * 64,
+                        server={}, bot={}, mods_directory="/unused", packages={}, asset_jars=[],
+                        cases=[dict(name="hopper", seed=12345, port=30300)])
+        encoded = json.dumps(manifest).encode()
+        spec = dict(kind="native", id="native", after=[], jobs=1, python="/unused",
+                    manifest=dict(sha256=hashlib.sha256(encoded).hexdigest()))
+        plan = dict(version=1, revision=revision, tasks=[spec])
+        key = importer_cohort.digest_obj(plan)
+        base = Path("run/importer-cohorts") / key
+        self.write(base / "plan.json", json.dumps(plan))
+        self.write(base / "native/native.json", encoded.decode())
+        batch = Path("run/native-batches") / importer_cohort.digest_obj(manifest)
+        source = "tests/fixtures/scenario-steps/hopper_setup.txt"
+        clause = "unless data entity miner Inventory[{Slot:7b}]"
+        step = "await-cmd 10 PAID$ && execute " + "".join(
+            f"if block {i} 63 4 minecraft:hopper " for i in range(8)) + clause + " run say PAID"
+        admission = dict(revision=revision, blobs={})
+        for name, text in [("tests/scenarios/hopper.txt", "start\nsteps hopper_setup\nstop\n"),
+                           (source, f"await-cmd 4 BEFORE$ && execute {clause} run say BEFORE\n{step}\n")]:
+            fixture = self.write(batch / "snapshot" / name, text)
+            raw = fixture.read_bytes()
+            admission["blobs"][name] = hashlib.sha1(f"blob {len(raw)}\0".encode() + raw).hexdigest()
+        self.write(batch / "admitted.json", json.dumps(admission))
+        first = dict(case="hopper", source=source, line=2, step=step[:240], reason="FAIL: await-cmd did not match")
+        state = self.write(base / "native/state.json", json.dumps(dict(status="failed", first=first)))
+        before = state.read_bytes()
+        self.write(source, "different local revision\n")
+        item, = self.run_cli("diagnose", key)["details"]
+        self.assertEqual((item["marker"], len(item["conditions"]), item["omitted"]), ("PAID", 9, 0))
+        self.assertEqual(item["conditions"][-1], dict(condition=clause, also_at=1))
+        self.assertEqual(state.read_bytes(), before)
+        for bad in (dict(source="../secret"), dict(line=1), dict(step=step[1:241])):
+            info = port_failure.explain(self.root, key, spec, revision, {**first, **bad})
+            self.assertNotIn("conditions", info)
+        fixture.write_bytes(raw.replace(b"Slot:7b", b"Slot:8b"))
+        item, = self.run_cli("diagnose", key)["details"]
+        self.assertIn("snapshot_issue", item)
+        self.assertNotIn("conditions", item)
+        self.assertIsNone(port_failure.conditions(step.replace("say PAID", "kill @e")))
+        self.assertIsNone(port_failure.conditions(step.replace("Slot:7b", 'Name:"if entity @e"')))
+
+    def test_namespaced_output_hint_needs_an_exact_matching_vanilla_observation(self):
+        step = r"await 15 ^\[bot\] expect inventory ok slot 36 minecraft:cobblestone 1$"
+        reply = "[bot] expect inventory ok slot 36 cobblestone 1"
+        def info(step, reply):
+            return port_failure.explain(self.root, "", {}, "", dict(step=step, replies=[reply]))
+        self.assertIn("registry key", info(step, reply)["advice"])
+        self.assertFalse(info(step, reply.replace("36", "35")))
+        self.assertFalse(info(step.replace("minecraft:", "demo:"), reply))
 
     def test_cell_evidence_uses_floor_and_refuses_incomplete_or_nonfinite_samples(self):
         def inspect(**changes):

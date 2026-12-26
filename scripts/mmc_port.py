@@ -151,8 +151,8 @@ def cell_observation(reason):
         return None
 
 
-def prior_launcher(root, digest, spec, case):
-    """Older claims lack the exception category. Look only within this task's own trial."""
+def prior_stock(root, digest, spec, case, first):
+    """Look for missing observations only in the matching run of an older stock claim."""
     import importer_cohort as cohort
     import port_clients
     task = spec["id"]
@@ -160,11 +160,15 @@ def prior_launcher(root, digest, spec, case):
     if "scenarios" in spec:
         reports = state.get("reports", [])
         if case not in spec["scenarios"] or len(reports) != len(spec["scenarios"]):
-            return None
+            return {}
         report = reports[spec["scenarios"].index(case)]
     else:
+        if case != spec["scenario"]:
+            return {}
         report = state.get("report", {})
-    return port_clients.launcher_signal(root / "cache/importer-cohorts" / digest / task, report.get("run"))
+    trial = root / "cache/importer-cohorts" / digest / task
+    scene = root / "tests/client" / (case + ".txt")
+    return port_clients.prior_context(trial, report.get("run"), scene, first)
 
 
 def diagnose(args):
@@ -180,7 +184,7 @@ def diagnose(args):
     status = cohort.status(plan, root)
     if args.task and args.task not in status["tasks"]:
         raise ValueError("unknown task in this cohort")
-    findings = []
+    findings, count = [], 0
     specs = {task["id"]: task for task in plan["tasks"]}
     for name, task in status["tasks"].items():
         if args.task and name != args.task:
@@ -189,6 +193,9 @@ def diagnose(args):
             continue
         details = [task.get("first") or {}, *task.get("other_failures", [])]
         for first in details:
+            count += 1
+            if count <= args.offset or len(findings) >= args.limit:
+                continue
             entry = dict(task=name, kind=task["kind"], status=task["status"])
             for key in ("run_s", "queue_s", "after", "exit"):
                 if key in task:
@@ -197,10 +204,10 @@ def diagnose(args):
             reason = first.get("reason") or task.get("reason")
             case = first.get("case") or specs[name].get("scenario")
             if reason or first:
+                if task["kind"] == "stock" and first and "console" not in first and "launcher_signal" not in first:
+                    first = {**prior_stock(root, digest, specs[name], case, first), **first}
                 group = port_audit.failure_group(first or reason, task["status"])
                 signal = first.get("launcher_signal")
-                if (not signal and task["kind"] == "stock" and group in ("disconnect", "reply-timeout")):
-                    signal = prior_launcher(root, digest, specs[name], case)
                 if signal in port_audit.LAUNCH_ERRORS:
                     entry["launcher_signal"] = signal
                     group = port_audit.failure_group(signal, task["status"])
@@ -217,11 +224,17 @@ def diagnose(args):
                     entry[key] = str(first[key])[:300]
             if first.get("replies"):
                 entry["observed"] = [str(line)[:240] for line in first["replies"][-3:]]
+            if task["kind"] == "native" and first:
+                import port_failure
+                entry.update(port_failure.explain(root, digest, specs[name], plan["revision"], first))
+            if isinstance(first.get("console"), dict):
+                entry["console"] = {k: v for k, v in first["console"].items()
+                                    if k in ("line", "output_lines", "boot") and type(v) is int}
             if task.get("unresolved"):
                 entry["unresolved_cases"] = len(task["unresolved"])
             findings.append(entry)
     return dict(plan=digest, revision=plan["revision"], status=status["status"],
-                findings=len(findings), details=findings[args.offset:args.offset + args.limit],
+                findings=count, details=findings,
                 scope="Recorded evidence only. Check the original claim and revision before any retry.")
 
 
