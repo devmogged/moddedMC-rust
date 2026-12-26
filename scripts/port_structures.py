@@ -11,6 +11,7 @@ import struct
 import sys
 import tempfile
 import zipfile
+import zlib
 from collections import defaultdict
 from itertools import chain
 from pathlib import Path
@@ -153,6 +154,473 @@ def engine_template_digest(path, registry):
         raise ValueError(f"unavailable engine resource {path}")
     # Opaque static leaf: the source digest binds the packed blocks,
     # palette, and embedded NBT data as well as the actual name table.
+    return digest
+
+
+def native_biome_registry():
+    """Actual static membership for the engine's literal Biome::from_name fallback."""
+    asset = safe_path(ASSETS.parent / "crates/pumpkin-data/src/generated/biome.rs")
+    if not asset.is_file() or not 0 < asset.stat().st_size <= MAX_TEMPLATE:
+        raise ValueError("unavailable pinned engine static biome registry")
+    with asset.open("rb") as source:
+        raw = source.read(MAX_TEMPLATE + 1)
+    if not 0 < len(raw) <= MAX_TEMPLATE:
+        raise ValueError("unavailable pinned engine static biome registry")
+    source = raw.decode("utf-8")
+    loader = safe_path(ASSETS.parent / "crates/pumpkin-world/src/generation/worldgen_overrides.rs")
+    if not loader.is_file() or not 0 < loader.stat().st_size <= MAX_TEMPLATE:
+        raise ValueError("unavailable pinned engine static biome fallback")
+    with loader.open("rb") as handle:
+        loader_raw = handle.read(MAX_TEMPLATE + 1)
+    if not 0 < len(loader_raw) <= MAX_TEMPLATE:
+        raise ValueError("unavailable pinned engine static biome fallback")
+    # Actual structure admission resolves staged tag members first,
+    # falling back to generated numeric tag IDs, or literal Biome lookup.
+    native_holder = """use pumpkin_data::structures::{Structure, StructureKeys};
+        use pumpkin_worldgen_model::structure::{StructureSetStruct, StructureStruct};
+        let mut registry = pumpkin_data::structure_registry::StructureRegistry::vanilla();
+        let biome_ids = |biomes: &HolderSetJson| -> Result<Vec<u16>, String> {
+        let mut ids = Vec::new();
+        for entry in biomes.entries() {
+            if let Some(tag) = entry.strip_prefix('#') {
+                let tag = pumpkin_data::structure_registry::full_id(tag);
+                match self.biome_tags.get(&tag) {
+                    Some(members) => ids.extend_from_slice(members),
+                    None => ids.extend_from_slice(
+                        pumpkin_data::tag::get_tag_ids(
+                            pumpkin_data::tag::RegistryKey::WorldgenBiome, &tag,
+                        )
+                        .ok_or_else(|| format!("unknown biome tag {tag}"))?,
+                    ),
+                }
+            } else {
+                let biome = Biome::from_name(entry).ok_or_else(|| format!("unknown biome {entry}"))?;
+                ids.push(u16::from(biome.id));
+            }
+        }
+        ids.sort_unstable();
+        ids.dedup();
+        Ok(ids)
+        };"""
+    loader_source = loader_raw.decode("utf-8")
+    install = re.search(r"^    pub fn install_structures\(&self\) -> Result<\(\), String> \{(.*?)^    \}\s*$",
+                        loader_source, re.M | re.S)
+    # Verify the closure at the start of the actual function and its
+    # live structure-registration use, not just a stale snippet elsewhere.
+    # Unrecognized future admission paths require review.
+    used = (r'^\s*registry\.set_biomes\(\s*key,\s*biome_ids\(&structure\.biomes\)'
+            r'\.map_err\(\|error\| format!\("structure \{id\}: \{error\}"\)\)\?,\s*\);')
+    if (install is None or loader_source.count("pub fn install_structures(") != 1
+            or not re.sub(r"\s+", "", install[1]).startswith(re.sub(r"\s+", "", native_holder))
+            or len(re.findall(used, install[1], re.M)) != 1):
+        raise ValueError("invalid pinned engine static biome fallback")
+    names = re.search(r"^\s*pub const ALL: &'static \[&'static Self\] = &\[(.*?)^\s*\];\s*$",
+                      source, re.M | re.S)
+    if (names is None or "let name = name.strip_prefix(\"minecraft:\").unwrap_or(name);" not in source
+            or re.search(r"Self::ALL\s*\.binary_search_by_key\(&name, \|biome\| biome\.registry_id\)"
+                         r"\s*\.ok\(\)\s*\.map\(\|idx\| Self::ALL\[idx\]\)", source) is None):
+        raise ValueError("invalid pinned engine static biome registry")
+    declarations = {}
+    for row in re.finditer(r"^\s*pub const ([A-Z0-9_]+): Biome = Biome \{\s*id: ([0-9]+),"
+                           r'\s*registry_id: "([a-z0-9_./-]+)",', source, re.M):
+        const, slot, name = row.groups()
+        if const in declarations or not 0 <= int(slot) < 256:
+            raise ValueError("invalid pinned engine static biome registry")
+        declarations[const] = ("minecraft:" + name, int(slot))
+    ordered = []
+    for line in names[1].splitlines():
+        if not line.strip():
+            continue
+        row = re.fullmatch(r"\s*&Self::([A-Z0-9_]+),\s*", line)
+        if row is None or row[1] not in declarations:
+            raise ValueError("invalid pinned engine static biome registry")
+        ordered.append(declarations[row[1]])
+    if (not ordered or len(ordered) != len(declarations)
+            or len({index for _, index in ordered}) != len(ordered)
+            or [name for name, _ in ordered] != sorted({name for name, _ in ordered})):
+        raise ValueError("invalid pinned engine static biome registry")
+    provenance = hashlib.sha256(raw).digest() + hashlib.sha256(loader_raw).digest()
+    return dict(ordered), hashlib.sha256(provenance).hexdigest()
+
+
+def native_biome_tag_registry(biomes):
+    """Validate complete WorldgenBiome tag mappings and actual numeric member IDs."""
+    asset = safe_path(ASSETS.parent / "crates/pumpkin-data/src/generated/tag.rs")
+    if not asset.is_file() or not 0 < asset.stat().st_size <= MAX_TEMPLATE:
+        raise ValueError("unavailable pinned engine static biome tag registry")
+    with asset.open("rb") as source:
+        raw = source.read(MAX_TEMPLATE + 1)
+    if not 0 < len(raw) <= MAX_TEMPLATE:
+        raise ValueError("unavailable pinned engine static biome tag registry")
+    source = raw.decode("utf-8")
+    module = re.search(r"^pub mod WorldgenBiome \{\s*use super::\{PackedStrSlice, Tag\};(.*?)^\}\s*$",
+                       source, re.M | re.S)
+    table = re.search(r"^static WORLDGENBIOME_TAGS: TagMap<'static> = TagMap\(&\[(.*?)^\]\);\s*$",
+                      source, re.M | re.S)
+    if (module is None or table is None
+            or re.search(r"RegistryKey::WorldgenBiome\s*=>\s*&WORLDGENBIOME_TAGS,", source) is None
+            or re.search(r"get_latest_map\(tag_category\)\.get\(tag\)\.map\(\|t\| t\.1\)", source) is None
+            or re.search(r"self\.0\s*\.binary_search_by_key\(&key, \|&\(k, _\)\| k\)"
+                         r"\s*\.ok\(\)\s*\.map\(\|i\| &self\.0\[i\]\.1\)", source) is None):
+        raise ValueError("invalid pinned engine static biome tag registry")
+    values, biome_digest = biomes
+    record = re.compile(r'\s*pub const ([A-Z0-9_]+): Tag =\s*\(\s*PackedStrSlice\(\s*'
+                        r'"([a-z0-9_./:\\-]*)"\s*,?\s*\),\s*&\[([0-9u,\s]*)\],\s*'
+                        r'"([a-z0-9_.-]+:[a-z0-9_./-]+)"\s*,?\s*\);')
+    # Generated string/ID arrays are distinct representations. Native
+    # install_structures uses IDs, so require both describe the same
+    # selected members, without claiming dynamic overlay behavior.
+    offset, definitions = 0, {}
+    body = module[1]
+    while offset < len(body):
+        row = record.match(body, offset)
+        if row is None:
+            if body[offset:].strip():
+                raise ValueError("invalid pinned engine static biome tag registry")
+            break
+        const, names, numeric, tag = row.groups()
+        members = ["minecraft:" + name for name in names.split(r"\0")] if names else []
+        id_fields = [value.strip() for value in numeric.split(",") if value.strip()]
+        if (const in definitions or key(tag) != tag
+                or any(member not in values for member in members)
+                or re.fullmatch(r"\s*(?:[0-9]+u16(?:\s*,\s*[0-9]+u16)*\s*,?\s*)?", numeric) is None):
+            raise ValueError("invalid pinned engine static biome tag registry")
+        ids = [int(field[:-3]) for field in id_fields]
+        if ids != sorted({values[member] for member in members}) or len(ids) != len(members):
+            raise ValueError("invalid pinned engine static biome tag registry")
+        definitions[const] = tag
+        offset = row.end()
+    lookup = re.compile(r'\s*\(\s*"([a-z0-9_.-]+:[a-z0-9_./-]+)",\s*&WorldgenBiome::'
+                        r"([A-Z0-9_]+),?\s*\),")
+    offset, tags = 0, []
+    body = table[1]
+    while offset < len(body):
+        row = lookup.match(body, offset)
+        if row is None:
+            if body[offset:].strip():
+                raise ValueError("invalid pinned engine static biome tag registry")
+            break
+        tag, const = row.groups()
+        if definitions.get(const) != tag:
+            raise ValueError("invalid pinned engine static biome tag registry")
+        tags.append(tag)
+        offset = row.end()
+    if not tags or len(tags) != len(definitions) or tags != sorted(set(tags)):
+        raise ValueError("invalid pinned engine static biome tag registry")
+    # Both generated files define the ID-based leaf. Bind the exact
+    # binary digest of the biome registry and the full tag source bytes.
+    return set(tags), hashlib.sha256(bytes.fromhex(biome_digest) + raw).hexdigest()
+
+
+def native_biome_path(path):
+    namespace, remainder = path.split("/", 1)
+    if not path.endswith(".json"):
+        return None
+    for kind, namespaces in ((BIOME, ("minecraft",)), (BIOME_TAG, ("minecraft", "c"))):
+        prefix = kind + "/"
+        if namespace in namespaces and remainder.startswith(prefix):
+            return kind, key(namespace + ":" + remainder[len(prefix):-len(".json")])
+    return None
+
+
+def native_loot_registry():
+    """Exact compiled loot archive membership and static named predicate keys."""
+    directory = ASSETS.parent / "crates/pumpkin-data/src/generated"
+    source_file = safe_path(directory / "loot_table.rs")
+    bundle_file = safe_path(directory / "loot_table_bundle.bin.gz")
+    loader_file = safe_path(ASSETS.parent / "crates/pumpkin-core/src/data/datapack/loot_modifier_loader.rs")
+
+    def read(path):
+        if not path.is_file() or not 0 < path.stat().st_size <= MAX_TEMPLATE:
+            raise ValueError("unavailable pinned engine static loot registry")
+        with path.open("rb") as handle:
+            data = handle.read(MAX_TEMPLATE + 1)
+        if not 0 < len(data) <= MAX_TEMPLATE:
+            raise ValueError("unavailable pinned engine static loot registry")
+        return data
+
+    source_bytes, compressed, loader_bytes = read(source_file), read(bundle_file), read(loader_file)
+    source = source_bytes.decode("utf-8")
+    loader = loader_bytes.decode("utf-8")
+    # Actual native lazy lookup uses this static fallback after its
+    # dynamic table or shared named predicate map. Anchor each live
+    # method path instead of accepting unrelated old snippet text.
+    native_paths = (
+        """fn raw(&self, key: &str) -> Option<LootTableHandle> {
+            self.tables.get(key).and_then(LootTableEntry::resolve)
+                .map(LootTableHandle::Dynamic)
+                .or_else(|| pumpkin_data::loot_table::get_loot_table(key).map(LootTableHandle::Dynamic))
+        }""",
+        """let full_key = if key.contains(':') { key.to_owned() } else { format!("minecraft:{key}") };""",
+        """predicates.as_ref().and_then(|map| map.get(&(p_ns.to_owned(), p_path.to_owned())))
+                .and_then(|json| serde_json::from_str(json).ok())
+                .or_else(|| { pumpkin_data::loot_table::get_loot_predicate(&format!("{p_ns}:{p_path}"))
+                    .cloned() })""",
+    )
+    raw_lookup = re.search(r"^    fn raw\(&self, key: &str\) -> Option<LootTableHandle> \{(.*?)^    \}\s*$",
+                           loader, re.M | re.S)
+    outer_lookup = re.search(r"^    pub fn get\(&self, key: &str\) -> Option<LootTableHandle> \{(.*?)^    \}\s*$",
+                             loader, re.M | re.S)
+    lazy_lookup = re.search(r"^    fn resolve\(&self\) -> Option<Arc<DynamicLootTable>> \{(.*?)^    \}\s*$",
+                            loader, re.M | re.S)
+    if (raw_lookup is None or outer_lookup is None or lazy_lookup is None
+            or loader.count("fn raw(&self, key: &str)") != 1
+            or loader.count("pub fn get(&self, key: &str)") != 1
+            or loader.count("fn resolve(&self)") != 1
+            or re.sub(r"\s+", "", raw_lookup[0]) != re.sub(r"\s+", "", native_paths[0])
+            or not re.sub(r"\s+", "", outer_lookup[1]).startswith(re.sub(r"\s+", "", native_paths[1]))
+            or re.sub(r"\s+", "", native_paths[2]) not in re.sub(r"\s+", "", lazy_lookup[1])
+            or re.search(r"let table = pumpkin_util::loot_table::parser::parse_loot_table_with_predicates"
+                         r"\(\s*&content,\s*&\|name\| \{", lazy_lookup[1]) is None
+            or re.search(r"let base = self\s*\.raw\(&full_key\)\s*\.or_else\(\|\| self\.raw\(key\)\)\?",
+                         outer_lookup[1]) is None):
+        raise ValueError("invalid pinned engine static loot fallback path")
+    expected_layout = """let count = u32::from_le_bytes(data[0..4].try_into().unwrap()) as usize;
+        let mut entries = Vec::with_capacity(count);
+        let mut cursor = 4usize;
+        for _ in 0..count {
+            let key_len = u16::from_le_bytes(data[cursor..cursor + 2].try_into().unwrap()) as usize;
+            let json_len = u32::from_le_bytes(data[cursor + 2..cursor + 6].try_into().unwrap()) as usize;
+            cursor += 6;
+            let key_start = cursor as u32;
+            let key_end = (cursor + key_len) as u32;
+            cursor += key_len;
+            let json_start = cursor as u32;
+            let json_end = (cursor + json_len) as u32;
+            cursor += json_len;
+            entries.push((key_start, key_end, json_start, json_end));
+        }"""
+    archive_load = re.search(r"^    fn load\(\) -> Self \{(.*?)^    \}\s*$", source, re.M | re.S)
+    get_table = re.search(r"^pub fn get_loot_table\(key: &str\) -> Option<Arc<DynamicLootTable>> \{"
+                          r"(.*?)^\}\s*$", source, re.M | re.S)
+    lookup_prefix = """let key = key.strip_prefix("minecraft:").unwrap_or(key);
+        let archive = ARCHIVE.get_or_init(LootTableArchive::load);
+        let index = archive.entries"""
+    if (archive_load is None or get_table is None
+            or source.count("fn load() -> Self") != 1
+            or source.count("pub fn get_loot_table(") != 1
+            or not re.sub(r"\s+", "", archive_load[1]).startswith(re.sub(r"\s+", "", """
+                let mut decoder = flate2::read::GzDecoder::new(LOOT_TABLE_BUNDLE_GZ);
+                let mut data = Vec::new();
+                decoder.read_to_end(&mut data).expect("bundled vanilla loot table archive is valid gzip");
+                """ + expected_layout))
+            or re.sub(r"\s+", "", """
+                Self { data: data.into_boxed_slice(), entries: entries.into_boxed_slice(), }
+                """) not in re.sub(r"\s+", "", archive_load[1])
+            or re.search(r'^static LOOT_TABLE_BUNDLE_GZ: &\[u8\] = include_bytes!\("loot_table_bundle\.bin\.gz"\);\s*$',
+                         source, re.M) is None
+            or not re.sub(r"\s+", "", get_table[1]).startswith(re.sub(r"\s+", "", lookup_prefix))
+            or re.search(r"\.binary_search_by\(\|\&\(start, end, _, _\)\|\s*\{\s*"
+                         r"let entry_key = std::str::from_utf8\(&archive\.data\[start as usize\.\.end as usize\]\)"
+                         r"\s*\.expect\(\"bundled loot table key is valid UTF-8\"\);\s*"
+                         r"entry_key\.cmp\(key\)\s*\}\)\s*\.ok\(\)\?", get_table[1]) is None
+            or not re.sub(r"\s+", "", get_table[1]).endswith(re.sub(r"\s+", "", """
+                let parsed = Arc::new(
+                    pumpkin_util::loot_table::parser::parse_loot_table_with_predicates(
+                        archive.json_at(index), &|name| get_loot_predicate(name).cloned(),
+                    ).expect("bundled vanilla loot table parses cleanly"),
+                );
+                let mut guard = cache.write().unwrap_or_else(std::sync::PoisonError::into_inner);
+                Some(Arc::clone(guard.entry(index).or_insert(parsed)))
+                """))):
+        raise ValueError("invalid pinned engine static loot registry")
+    # Rust's GzDecoder reads one member. Reject concatenated streams,
+    # trailing bytes, incomplete CRC or decompression above the bound,
+    # rather than admitting names from bytes native will not read.
+    try:
+        decoder = zlib.decompressobj(16 + zlib.MAX_WBITS)
+        data = decoder.decompress(compressed, MAX_BATCH + 1)
+    except zlib.error as error:
+        raise ValueError("invalid pinned engine static loot archive") from error
+    if (not decoder.eof or decoder.unused_data or decoder.unconsumed_tail
+            or not 4 <= len(data) <= MAX_BATCH):
+        raise ValueError("invalid pinned engine static loot archive")
+    count, = struct.unpack_from("<I", data)
+    if not 0 < count <= 65536:
+        raise ValueError("invalid pinned engine static loot archive")
+    offset, names = 4, []
+    for _ in range(count):
+        if offset + 6 > len(data):
+            raise ValueError("invalid pinned engine static loot archive")
+        name_size, json_size = struct.unpack_from("<HI", data, offset)
+        offset += 6
+        end_name, end_json = offset + name_size, offset + name_size + json_size
+        if not 0 < name_size <= 246 or not 0 < json_size <= MAX_TEMPLATE or end_json > len(data):
+            raise ValueError("invalid pinned engine static loot archive")
+        bare = data[offset:end_name].decode("utf-8")
+        name = "minecraft:" + bare
+        if ":" in bare or key(name) != name:
+            raise ValueError("invalid pinned engine static loot archive")
+        # Bound and decode the actual complete payload, not inferred names.
+        payload = data[end_name:end_json]
+        if payload.startswith(b"\xef\xbb\xbf"):
+            raise ValueError("invalid pinned engine static loot archive")
+        value, _ = decode(payload, name)
+        if not isinstance(value, dict):
+            raise ValueError("invalid pinned engine static loot archive")
+        names.append(name)
+        offset = end_json
+    if offset != len(data) or names != sorted(set(names)):
+        raise ValueError("invalid pinned engine static loot archive")
+
+    predicates = re.search(r"^pub fn get_loot_predicate\(key: &str\) -> Option<&'static LootPredicateValue> \{"
+                           r"\s*match key \{(.*?)\s*_\s*=>\s*None\s*\}\s*\}\s*$", source, re.M | re.S)
+    if predicates is None:
+        raise ValueError("invalid pinned engine static loot predicate registry")
+    entry = re.compile(r'\s*"([a-z0-9_.-]+:[a-z0-9_./-]+)"\s*=>\s*Some\s*\(\s*StaticLootPredicate'
+                       r'\s*\(\s*"((?:\\.|[^"\\])*)"\s*\)\s*\.\s*get\s*\(\s*\)\s*\)\s*,')
+    offset, keys = 0, set()
+    body = predicates[1]
+    while offset < len(body):
+        row = entry.match(body, offset)
+        if row is None:
+            if body[offset:].strip():
+                raise ValueError("invalid pinned engine static loot predicate registry")
+            break
+        name, raw_json = row.groups()
+        if key(name) != name or name in keys:
+            raise ValueError("invalid pinned engine static loot predicate registry")
+        # Current generated Rust strings use ordinary JSON-compatible
+        # escaping. A new Rust-only expression requires review.
+        predicate_json = json.loads('"' + raw_json + '"')
+        value, _ = decode(predicate_json.encode("utf-8"), name)
+        if not isinstance(value, dict):
+            raise ValueError("invalid pinned engine static loot predicate registry")
+        keys.add(name)
+        offset = row.end()
+    if not keys:
+        raise ValueError("invalid pinned engine static loot predicate registry")
+    source_digest = hashlib.sha256(source_bytes)
+    # The archive is included externally by its generated lookup. Bind
+    # both exact source files and compressed bytes on loot leaves; named
+    # predicates need both source files but not the unrelated table bytes.
+    provenance = source_digest.digest() + hashlib.sha256(loader_bytes).digest()
+    return (set(names), keys, hashlib.sha256(provenance + compressed).hexdigest(),
+            hashlib.sha256(provenance).hexdigest())
+
+
+
+
+def native_loot_path(path):
+    if path.startswith("minecraft/") and path.endswith(".json"):
+        for kind in (LOOT, PREDICATE):
+            prefix = f"minecraft/{kind}/"
+            if path.startswith(prefix):
+                name = key("minecraft:" + path[len(prefix):-len(".json")])
+                if resource(kind, name) == path:
+                    return kind, name
+    return None
+
+
+def engine_loot_digest(path, registry):
+    candidate = native_loot_path(path)
+    if candidate is None:
+        raise ValueError(f"unsupported engine loot path {path}")
+    kind, name = candidate
+    names, predicates, loot_digest, predicate_digest = registry
+    if kind == LOOT and name in names:
+        return loot_digest
+    if kind == PREDICATE and name in predicates:
+        return predicate_digest
+    raise ValueError(f"unavailable engine resource {path}")
+
+
+def native_processor_registry():
+    """Read the generated processor names from the actual native fallback."""
+    generated = safe_path(ASSETS.parent / "crates/pumpkin-data/src/generated/processor_list.rs")
+    loader = safe_path(ASSETS.parent / "crates/pumpkin-world/src/generation/structure/template/processor.rs")
+
+    def read(path):
+        if not path.is_file() or not 0 < path.stat().st_size <= MAX_TEMPLATE:
+            raise ValueError("unavailable pinned engine processor registry")
+        with path.open("rb") as handle:
+            raw = handle.read(MAX_TEMPLATE + 1)
+        if not 0 < len(raw) <= MAX_TEMPLATE:
+            raise ValueError("unavailable pinned engine processor registry")
+        return raw
+
+    raw, loader_raw = read(generated), read(loader)
+    source, native = raw.decode("utf-8"), loader_raw.decode("utf-8")
+    expected = '''
+        let name_key = name.strip_prefix("minecraft:").unwrap_or(name);
+        if let Some(processors) = DYNAMIC_PROCESSORS.get(name_key) {
+            return Arc::clone(&processors);
+        }
+        if let Some(processors) = PROCESSOR_LIST_CACHE.get(name_key) {
+            return Arc::clone(&processors);
+        }
+        if let Some(static_list) = StaticProcessorList::get(name_key) {
+            let processors: Arc<[StructureProcessor]> = static_list
+                .iter().map(StructureProcessor::from_static).collect();
+            PROCESSOR_LIST_CACHE.insert(name_key.to_string(), Arc::clone(&processors));
+            return processors;
+        }
+        tracing::warn!("Unknown structure processor list: {name}");
+        Arc::from([])
+    '''
+    lookup = re.search(r"^pub fn load_processor_list\(name: &str\) -> Arc<\[StructureProcessor\]> \{"
+                       r"(.*?)^\}\s*$", native, re.M | re.S)
+    if (lookup is None or native.count("pub fn load_processor_list(") != 1
+            or re.sub(r"\s+", "", lookup[1]) != re.sub(r"\s+", "", expected)):
+        raise ValueError("invalid pinned engine processor fallback")
+
+    # Generated source has the data and complete public lookup/list tables
+    # in one implementation. Require each exposed name to map to its own
+    # declared constant; never infer a name merely from a constant.
+    method = re.search(r"^    pub fn get\(id: &str\) -> Option<&'static \[StaticProcessor\]> \{"
+                       r'\s*let trimmed = id.strip_prefix\("minecraft:"\).unwrap_or\(id\);'
+                       r"\s*match trimmed \{(.*?)\s*_\s*=>\s*None,\s*\}\s*\}\s*$",
+                       source, re.M | re.S)
+    names = re.search(r"^    pub const fn all_names\(\) -> &'static \[&'static str\] \{"
+                      r"\s*&\[(.*?)\]\s*\}\s*$", source, re.M | re.S)
+    declarations = re.findall(r"^    pub const ([A-Z0-9_]+): &'static \[StaticProcessor\]\s*=\s*&\[",
+                              source, re.M)
+    if (method is None or names is None or not declarations
+            or len(set(declarations)) != len(declarations)
+            or source.count("pub fn get(id: &str)") != 1
+            or source.count("pub const fn all_names()") != 1
+            or re.search(r"\binclude(?:_bytes|_str)?!\s*\(", source)):
+        raise ValueError("invalid pinned engine processor registry")
+    arm = re.compile(
+        r'\s*"([a-z0-9_]+)"\s*\|\s*"(minecraft:[a-z0-9_]+)"\s*=>\s*'
+        r'(?:\{\s*Some\(Self::([A-Z0-9_]+)\)\s*\}\s*,?|Some\(Self::([A-Z0-9_]+)\)\s*,)')
+    body, offset, known = method[1], 0, {}
+    while offset < len(body):
+        row = arm.match(body, offset)
+        if row is None:
+            if body[offset:].strip():
+                raise ValueError("invalid pinned engine processor registry")
+            break
+        bare, qualified, grouped, simple = row.groups()
+        constant = grouped or simple
+        if (qualified != "minecraft:" + bare or key(qualified) != qualified
+                or qualified in known or constant != bare.upper() or constant not in declarations):
+            raise ValueError("invalid pinned engine processor registry")
+        known[qualified] = constant
+        offset = row.end()
+    listed = re.findall(r'"(minecraft:[a-z0-9_]+)"\s*,', names[1])
+    if (re.sub(r'"minecraft:[a-z0-9_]+"\s*,', "", names[1]).strip()
+            or listed != sorted(set(listed)) or set(listed) != set(known)
+            or set(known.values()) != set(declarations)):
+        raise ValueError("invalid pinned engine processor registry")
+    digest = hashlib.sha256(hashlib.sha256(raw).digest() + hashlib.sha256(loader_raw).digest()).hexdigest()
+    return set(known), digest
+
+
+def native_processor_path(path):
+    prefix = "minecraft/worldgen/processor_list/"
+    if path.startswith(prefix) and path.endswith(".json"):
+        name = key("minecraft:" + path[len(prefix):-len(".json")])
+        if resource(PROCESSOR, name) == path:
+            return name
+    return None
+
+
+def engine_processor_digest(path, registry):
+    name = native_processor_path(path)
+    names, digest = registry
+    if name is None or name not in names:
+        raise ValueError(f"unavailable engine resource {path}")
     return digest
 
 
@@ -1275,10 +1743,27 @@ def inspect(release, *, port=None, patterns=(), package=None):
         # override must not quietly fall through to an engine resource.
         return ("data", path) in release.hashes
 
+    static_biomes = None
+    static_biome_tags = None
+
+    def static_biome_digest(path):
+        nonlocal static_biomes, static_biome_tags
+        candidate = native_biome_path(path)
+        if candidate is None:
+            return None
+        kind, name = candidate
+        if static_biomes is None:
+            static_biomes = native_biome_registry()
+        if kind == BIOME_TAG and static_biome_tags is None:
+            static_biome_tags = native_biome_tag_registry(static_biomes)
+        members, digest = static_biomes if kind == BIOME else static_biome_tags
+        return digest if name in members else None
+
     def known_optional(kind, name):
         path = resource(kind, name)
         return (path in data or release_defines(path)
-                or (path.startswith("minecraft/") and (VANILLA / path).is_file()))
+                or (path.startswith("minecraft/") and (VANILLA / path).is_file())
+                or (kind in (BIOME, BIOME_TAG) and static_biome_digest(path) is not None))
 
     roots = sorted(p for p in data if p.split("/", 1)[1].startswith(SET + "/"))
     for pattern in patterns:
@@ -1293,6 +1778,8 @@ def inspect(release, *, port=None, patterns=(), package=None):
     native_trial = None
     native_trial_fallback = None
     static_templates = None
+    static_loot = None
+    static_processors = None
     # Only pool and template traversal depends on the owning structure's
     # selected terminal alias map. Share raw parsing/hash receipts across all contexts.
     contexts, context_ids = [{}], {(): 0}
@@ -1421,8 +1908,29 @@ def inspect(release, *, port=None, patterns=(), package=None):
                                         if static_templates is None:
                                             static_templates = native_template_registry()
                                         builtins[target] = engine_template_digest(target, static_templates)
+                                    elif child in (BIOME, BIOME_TAG):
+                                        digest = static_biome_digest(target)
+                                        if digest is None:
+                                            raise ValueError(f"unavailable engine resource {target}")
+                                        builtins[target] = digest
+                                    elif child in (LOOT, PREDICATE):
+                                        if static_loot is None:
+                                            static_loot = native_loot_registry()
+                                        builtins[target] = engine_loot_digest(target, static_loot)
+                                    elif child == PROCESSOR:
+                                        if static_processors is None:
+                                            static_processors = native_processor_registry()
+                                        builtins[target] = engine_processor_digest(target, static_processors)
                                     else:
                                         raise ValueError(f"unavailable engine resource {target}")
+                                engine_edges[node].add(target)
+                                continue
+                            if (child == BIOME_TAG and target.startswith("c/")
+                                    and target not in data and not release_defines(target)
+                                    and (digest := static_biome_digest(target)) is not None):
+                                # Generated conventional tags are real native
+                                # members even without raw Minecraft assets.
+                                builtins[target] = digest
                                 engine_edges[node].add(target)
                                 continue
                             target_context = context_id if child in (POOL, TEMPLATE) else 0
@@ -1539,6 +2047,10 @@ def resolved_paths(release, report):
 
 def verify_engine_receipts(report, engine_paths):
     static_templates = None
+    static_loot = None
+    static_processors = None
+    static_biomes = None
+    static_biome_tags = None
     for path in sorted(engine_paths):
         if path == NATIVE_ENTITY_REGISTRY:
             try:
@@ -1557,13 +2069,39 @@ def verify_engine_receipts(report, engine_paths):
                 raise ValueError(f"engine dependency changed before staging {path}") from error
         else:
             asset = safe_path(VANILLA / path)
-            if asset.is_file():
+            if path.startswith("minecraft/") and asset.is_file():
                 digest = hashlib.sha256(asset.read_bytes()).hexdigest()
             elif path.startswith("minecraft/structure/") and path.endswith(".nbt"):
                 try:
                     if static_templates is None:
                         static_templates = native_template_registry()
                     digest = engine_template_digest(path, static_templates)
+                except (OSError, ValueError) as error:
+                    raise ValueError(f"engine dependency changed before staging {path}") from error
+            elif (candidate := native_biome_path(path)) is not None:
+                try:
+                    kind, name = candidate
+                    if static_biomes is None:
+                        static_biomes = native_biome_registry()
+                    if kind == BIOME_TAG and static_biome_tags is None:
+                        static_biome_tags = native_biome_tag_registry(static_biomes)
+                    members, digest = static_biomes if kind == BIOME else static_biome_tags
+                    if name not in members:
+                        raise ValueError("missing pinned engine biome member")
+                except (OSError, ValueError) as error:
+                    raise ValueError(f"engine dependency changed before staging {path}") from error
+            elif native_loot_path(path) is not None:
+                try:
+                    if static_loot is None:
+                        static_loot = native_loot_registry()
+                    digest = engine_loot_digest(path, static_loot)
+                except (OSError, ValueError) as error:
+                    raise ValueError(f"engine dependency changed before staging {path}") from error
+            elif native_processor_path(path) is not None:
+                try:
+                    if static_processors is None:
+                        static_processors = native_processor_registry()
+                    digest = engine_processor_digest(path, static_processors)
                 except (OSError, ValueError) as error:
                     raise ValueError(f"engine dependency changed before staging {path}") from error
             else:
