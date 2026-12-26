@@ -53,7 +53,7 @@ tick 12
 cmd execute if entity @e[type=alexscaves:nucleeper,tag=siren_traveller]
 expect ^Test passed\. Count: 1$
 cmd execute if entity @e[type=alexscaves:nucleeper,tag=siren_traveller,x=1024.5,y=150,z=1030.5,distance=..0.3,nbt={Health:3f},limit=1]
-expect ^Test passed$
+expect ^Test passed\. Count: 1$
 cmd data get entity @e[type=alexscaves:nucleeper,tag=siren_traveller,limit=1] Pos
 expect following entity data: \[.*d\]$
 cmd data get entity @e[type=alexscaves:nucleeper,tag=siren_traveller,limit=1] UUID
@@ -84,7 +84,7 @@ client-step 18 assert_sound {"id":"alexscaves:nuclear_siren","since_tick":0,"tim
 client screenshot {"name":"original-siren-active-before-live-source-moves"}
 cmd tp @e[type=alexscaves:nucleeper,tag=siren_traveller,limit=1] 1008.5 150 1030.5
 cmd execute if entity @e[type=alexscaves:nucleeper,tag=siren_traveller,x=1008.5,y=150,z=1030.5,distance=..0.3,nbt={Health:3f},limit=1]
-expect ^Test passed$
+expect ^Test passed\. Count: 1$
 cmd data get entity @e[type=alexscaves:nucleeper,tag=siren_traveller,limit=1] Pos
 expect following entity data: \[.*d\]$
 cmd data get entity @e[type=alexscaves:nucleeper,tag=siren_traveller,limit=1] UUID
@@ -95,7 +95,7 @@ tick 42
 cmd time query gametime
 expect The game time is \d+ tick\(s\)$
 cmd execute if entity @e[type=alexscaves:nucleeper,tag=siren_traveller,x=1008.5,y=150,z=1030.5,distance=..0.3,nbt={Health:3f},limit=1]
-expect ^Test passed$
+expect ^Test passed\. Count: 1$
 cmd data get entity @e[type=alexscaves:nucleeper,tag=siren_traveller,limit=1] Pos
 expect following entity data: \[.*d\]$
 cmd data get entity @e[type=alexscaves:nucleeper,tag=siren_traveller,limit=1] UUID
