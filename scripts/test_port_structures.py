@@ -2683,6 +2683,52 @@ class TestStructures(unittest.TestCase):
             structures.stage(output, release, report, files)
         self.assertFalse(output.exists())
 
+    def test_connector_labels_and_deferred_unrelated_state_storage_keep_scope(self):
+        rows = data()
+        long_labels = (string("name", "a" * 300) + string("target", "demo:" + "b" * 600)
+                       + string("joint", "aligned"))
+        # Ordinary UTF-8 supplementary characters are unrelated block data,
+        # not a Java modified-UTF decoding requirement for connector labels.
+        unrelated_utf8 = b"\x08" + name("name") + struct.pack(">H", 4) + b"\xf0\x9f\x98\x80"
+        bad_label = string("name", "INVALID")
+        large_states = 8193  # beyond the Java reader's 8,192 reference limit
+        for index, (palette, fields) in enumerate((
+                (["minecraft:jigsaw"], [(0, long_labels)]),
+                (["minecraft:stone"], [(0, unrelated_utf8)]),
+                (["minecraft:stone"] * large_states, [(i, bad_label) for i in range(large_states)]))):
+            for palette_last in (False, True):
+                with self.subTest(index=index, palette_last=palette_last):
+                    raw = template_block_data([palette], fields, palette_last=palette_last, nbt_first=True)
+                    rows["structures/square.nbt"] = raw
+                    release = self.jar(f"connector-scope-{index}-{palette_last}.jar", rows)
+                    report, files = structures.inspect(release)
+                    self.assertNotIn("review", report["sets"][0])
+                    output = self.root / f"connector-scope-{index}-{palette_last}.zip"
+                    structures.stage(output, release, report, files)
+                    with zipfile.ZipFile(output) as archive:
+                        self.assertEqual(archive.read("data/demo/structure/square.nbt"), raw)
+
+        # The large deferred mask must still reject a later actual alternate
+        # Jigsaw state; malformed raw UTF-8 is never accepted as its label.
+        large = ["minecraft:stone"] * large_states
+        cases = (
+            ([large, large[:-1] + ["minecraft:jigsaw"]],
+             [(i, bad_label) for i in range(large_states)], "malformed or duplicate jigsaw connector metadata"),
+            ([["minecraft:jigsaw"]], [(0, unrelated_utf8)], "malformed or duplicate jigsaw connector metadata"),
+            ([["minecraft:stone"]], [((1 << 31) - 1, bad_label)], "invalid or oversized structure NBT"),
+        )
+        for index, (palettes, fields, reason) in enumerate(cases):
+            with self.subTest(index=index):
+                rows["structures/square.nbt"] = template_block_data(
+                    palettes, fields, palette_last=True, nbt_first=True)
+                release = self.jar(f"connector-scope-blocked-{index}.jar", rows)
+                report, files = structures.inspect(release)
+                self.assertIn(reason, report["sets"][0]["review"]["demo/structure/square.nbt"])
+                output = self.root / f"connector-scope-blocked-{index}.zip"
+                with self.assertRaisesRegex(ValueError, "unresolved"):
+                    structures.stage(output, release, report, files)
+                self.assertFalse(output.exists())
+
     def test_jigsaw_authored_connector_metadata_keeps_exact_priorities_and_defaults(self):
         def integer(field, value):
             return b"\x03" + name(field) + struct.pack(">i", value)

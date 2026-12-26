@@ -1,5 +1,6 @@
 // Bounded, read-only NBT inspection for port_structures.py. No mod classes on the classpath.
 import java.io.*;
+import java.nio.charset.StandardCharsets;
 import java.util.BitSet;
 import java.util.HashSet;
 import java.util.Set;
@@ -139,7 +140,7 @@ class ReadStructureRefs {
         deferredHives = new HashSet<>(), deferredFinalStates = new HashSet<>();
     final HashSet<DeferredTrialRef> deferredTrials = new HashSet<>();
     final HashSet<DeferredSpawner> deferredSpawners = new HashSet<>();
-    final HashSet<Integer> deferredConnectorReviews = new HashSet<>();
+    final BitSet deferredConnectorReviews = new BitSet();
     final DataInputStream in;
     boolean palette, blocks, size, entities;
     int paletteLimit = Integer.MAX_VALUE, maxState = -1, paletteIndex;
@@ -229,8 +230,7 @@ class ReadStructureRefs {
 
     int deferredCount() {
         return deferredPools.size() + deferredVaults.size() + deferredTrials.size()
-            + deferredSpawners.size() + deferredHives.size() + deferredFinalStates.size()
-            + deferredConnectorReviews.size();
+            + deferredSpawners.size() + deferredHives.size() + deferredFinalStates.size();
     }
 
     void poolRef(int state, TextField field) throws IOException {
@@ -259,13 +259,19 @@ class ReadStructureRefs {
         // Native attachment uses the authored string exactly. Missing fields
         // keep their native path-specific defaults, and an empty authored
         // name/target does not imply a named resource to resolve.
-        return name.isEmpty() || (validRef(name) && name.matches("(?:[a-z0-9_.-]+:)?[a-z0-9_./-]+"));
+        // This is an opaque connector label, not a dependency reference;
+        // the native string has no 256-character reference cap.
+        return name.isEmpty() || name.matches("(?:[a-z0-9_.-]+:)?[a-z0-9_./-]+");
     }
 
     void connectorReview(int state) throws IOException {
         if (!palette) {
-            deferredConnectorReviews.add(state);
-            if (deferredCount() > MAX_REFS) throw new IOException();
+            // Only one bit per state is needed, unlike deferred dependency
+            // objects. A later palette needs at least state+1 encoded
+            // bytes, so even a forged huge index cannot make BitSet
+            // allocate above the bounded NBT input (at most MAX_NBT/8 bytes).
+            if (state >= in.available()) throw new IOException();
+            deferredConnectorReviews.set(state);
         } else if (jigsawStates.get(state)) {
             throw new AdmissionReview("malformed or duplicate jigsaw connector metadata");
         }
@@ -881,7 +887,8 @@ class ReadStructureRefs {
                 deferredPools.clear();
                 for (var observation : deferredFinalStates) finalStateRef(observation.state(), observation.field());
                 deferredFinalStates.clear();
-                for (int observation : deferredConnectorReviews) connectorReview(observation);
+                if (deferredConnectorReviews.intersects(jigsawStates))
+                    throw new AdmissionReview("malformed or duplicate jigsaw connector metadata");
                 deferredConnectorReviews.clear();
                 for (var observation : deferredVaults) fallbackVaultLoot(observation.state(), observation.field());
                 deferredVaults.clear();
@@ -956,7 +963,14 @@ class ReadStructureRefs {
                         value(type, depth + 1, Part.OTHER);
                     }
                 } else if (type == 8) {
-                    String field = in.readUTF();
+                    // All admitted connector labels/joints are ASCII. Read
+                    // the bounded raw bytes without a modified-UTF decoder
+                    // that can throw on unrelated ordinary UTF-8 fields.
+                    // Non-ASCII is only a review on an actual Jigsaw state.
+                    int length = in.readUnsignedShort();
+                    byte[] raw = in.readNBytes(length);
+                    if (raw.length != length) throw new IOException();
+                    String field = new String(raw, StandardCharsets.ISO_8859_1);
                     if (key.equals("joint")) {
                         if (!field.equals("aligned") && !field.equals("rollable")) connectorInvalid = true;
                     } else if (!connectorName(field)) connectorInvalid = true;
