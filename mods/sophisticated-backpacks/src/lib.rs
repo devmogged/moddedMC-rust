@@ -605,7 +605,7 @@ impl Store {
         }
         mob_catcher::clone_captured(&mut bag, &mut captured)?;
         let mut children = Vec::new();
-        for (slot, stack) in bag.items.iter().enumerate() {
+        for (slot, stack) in bag.items.iter_mut().enumerate() {
             let Some(raw) = stack.as_deref() else {
                 continue;
             };
@@ -623,6 +623,13 @@ impl Store {
                 };
                 if self.child_lockout(child, child_tier, parent).is_some() {
                     return None;
+                }
+                // The released ordinary Creative clone excludes a foreign linked
+                // child from the new physical inventory. The source reference and
+                // its group remain intact; never clone a canonical linked bank.
+                if self.group_view(child, child_tier).is_some() {
+                    *stack = None;
+                    continue;
                 }
                 let mut contents = self.bags.get(&child)?.clone();
                 if contents.has_children() || !contents.grow(child_tier) {
