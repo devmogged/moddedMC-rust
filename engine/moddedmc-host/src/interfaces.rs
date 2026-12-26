@@ -550,6 +550,7 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
             ptr::from_ref(&crate::interaction::ARMOR_STAND_CHEST_SWAP).cast()
         }
         (abi::ARROW_RECOVERY, 1) => ptr::from_ref(&crate::entities::ARROW_RECOVERY).cast(),
+        (abi::PLAYER_LOCALE, 1) => ptr::from_ref(&native::PLAYER_LOCALE).cast(),
         (abi::MENU_LAYOUT, 1) => ptr::from_ref(&native::MENU_LAYOUT).cast(),
         (abi::MERCHANT_SCREEN, 1) => {
             native::request_pre_world();
