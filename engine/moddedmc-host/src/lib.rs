@@ -1157,6 +1157,9 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
     if let Some(callback) = on_first_strike {
         effects::register_first_strike(callback);
     }
+    if let Some(registered) = content_hooks.vanilla_lightning_victim {
+        effects::register_vanilla_lightning_victim(registered);
+    }
     projectile_world::commit_resume(module.id, content_hooks.projectile_resume);
     content::register(mod_idx, definitions, content_items, &content_hooks);
     mobs::register(module.id, mobs);

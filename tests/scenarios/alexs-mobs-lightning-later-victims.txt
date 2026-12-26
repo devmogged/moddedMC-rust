@@ -1,0 +1,40 @@
+# Species enter range only after both active ticks of the initial flash. A later flash of this single bolt must convert the ordinary squid, even when it would have accepted no damage.
+mods target/mods/alexs-mobs.mmc
+start
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024 1055 1039
+await-cmd 30 ^Test passed && execute if loaded 1028 290 1028 if loaded 1046 290 1028
+cmd tp tester 1037.5 304 1028.5
+cmd fill 1024 285 1024 1055 300 1039 minecraft:water
+cmd tick freeze
+cmd summon minecraft:lightning_bolt 1028.5 290 1028.5 {Tags:["OnlyBolt"]}
+cmd tick sprint 2t
+await 18 \[bot\].*commands.tick.sprint.report
+await-cmd 8 ^Test passed && execute if entity @e[type=minecraft:lightning_bolt,tag=OnlyBolt] unless entity @e[type=alexsmobs:giant_squid]
+cmd summon minecraft:squid 1028.5 290 1028.5 {NoAI:1b,PersistenceRequired:1b,Tags:["LateSquid"]}
+cmd summon minecraft:squid 1028.5 291 1028.5 {NoAI:1b,Invulnerable:1b,PersistenceRequired:1b,Tags:["LateImmune"]}
+cmd summon minecraft:glow_squid 1029.5 290 1028.5 {NoAI:1b,PersistenceRequired:1b,Tags:["LateGlow"]}
+cmd summon minecraft:squid 1046.5 290 1028.5 {NoAI:1b,PersistenceRequired:1b,Tags:["Outside"]}
+await-cmd 8 following entity data: 10(?:\.0)?f$ && data get entity @e[tag=LateSquid,limit=1] Health
+await-cmd 8 following entity data: 10(?:\.0)?f$ && data get entity @e[tag=LateGlow,limit=1] Health
+await-cmd 8 following entity data: 10(?:\.0)?f$ && data get entity @e[tag=Outside,limit=1] Health
+await-cmd 8 ^Test passed && execute if entity @e[type=minecraft:squid,tag=LateImmune,nbt={Invulnerable:1b,Health:10f}]
+cmd summon minecraft:creeper 1029.5 290 1029.5 {NoAI:1b,PersistenceRequired:1b,Tags:["NearbyCreeper"]}
+cmd summon minecraft:creeper 1046.5 290 1029.5 {NoAI:1b,PersistenceRequired:1b,Tags:["FarCreeper"]}
+cmd summon alexsmobs:giant_squid 1028.5 289.5 1028.5 {NoAI:1b,PersistenceRequired:1b,Tags:["CustomCarrier"]}
+await-cmd 8 ^Test passed && execute if entity @e[type=minecraft:creeper,tag=NearbyCreeper] unless entity @e[tag=NearbyCreeper,nbt={powered:1b}] unless entity @e[tag=FarCreeper,nbt={powered:1b}]
+await-cmd 8 ^Test passed && execute if entity @e[type=alexsmobs:giant_squid,tag=CustomCarrier]
+cmd tick sprint 15t
+await 18 \[bot\].*commands.tick.sprint.report
+await-cmd 8 following entity data: 5(?:\.0)?f$ && data get entity @e[tag=LateGlow,limit=1] Health
+await-cmd 8 following entity data: 10(?:\.0)?f$ && data get entity @e[tag=Outside,limit=1] Health
+await-cmd 8 ^Test passed && execute unless entity @e[tag=LateSquid] unless entity @e[tag=LateImmune] if entity @e[type=minecraft:glow_squid,tag=LateGlow] if entity @e[type=minecraft:squid,tag=Outside]
+await-cmd 8 ^Test passed\. Count: 2$ && execute if entity @e[type=alexsmobs:giant_squid,tag=!CustomCarrier,x=1028.5,y=290,z=1028.5,distance=..5,nbt={PersistenceRequired:1b,data:{"alexsmobs:giant_squid":{Blue:1b}}}]
+await-cmd 8 ^Test passed && execute if entity @e[type=minecraft:creeper,tag=NearbyCreeper,nbt={powered:1b}] if entity @e[type=minecraft:creeper,tag=FarCreeper] unless entity @e[tag=FarCreeper,nbt={powered:1b}]
+await-cmd 8 ^Test passed && execute if entity @e[type=alexsmobs:giant_squid,tag=CustomCarrier]
+bot quit
+reject (?i)panicked|failed to register|\[bot\] error
+stop

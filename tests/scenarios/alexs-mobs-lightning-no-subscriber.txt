@@ -1,0 +1,40 @@
+# No squid is present during the first two active ticks. The same bolt must still strike a new arrival during a later flash.
+start
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024 1055 1039
+await-cmd 30 ^Test passed && execute if loaded 1028 90 1028 if loaded 1046 90 1028
+cmd tp tester 1037.5 104 1028.5
+cmd fill 1024 85 1024 1055 100 1039 minecraft:water
+cmd tick freeze
+cmd summon minecraft:lightning_bolt 1028.5 90 1028.5 {Tags:["OnlyBolt"]}
+cmd tick sprint 2t
+await 18 \[bot\].*commands.tick.sprint.report
+await-cmd 8 ^Test passed && execute if entity @e[type=minecraft:lightning_bolt,tag=OnlyBolt]
+cmd summon minecraft:squid 1028.5 90 1028.5 {NoAI:1b,PersistenceRequired:1b,Tags:["LateSquid"]}
+cmd summon minecraft:squid 1028.5 91 1028.5 {NoAI:1b,Invulnerable:1b,PersistenceRequired:1b,Tags:["LateImmune"]}
+cmd summon minecraft:glow_squid 1029.5 90 1028.5 {NoAI:1b,PersistenceRequired:1b,Tags:["LateGlow"]}
+cmd summon minecraft:squid 1046.5 90 1028.5 {NoAI:1b,PersistenceRequired:1b,Tags:["Outside"]}
+await-cmd 8 following entity data: 10(?:\.0)?f$ && data get entity @e[tag=LateSquid,limit=1] Health
+await-cmd 8 following entity data: 10(?:\.0)?f$ && data get entity @e[tag=LateGlow,limit=1] Health
+await-cmd 8 following entity data: 10(?:\.0)?f$ && data get entity @e[tag=Outside,limit=1] Health
+await-cmd 8 ^Test passed && execute if entity @e[type=minecraft:squid,tag=LateImmune,nbt={Invulnerable:1b,Health:10f}]
+cmd summon minecraft:creeper 1029.5 90 1029.5 {NoAI:1b,PersistenceRequired:1b,Tags:["NearbyCreeper"]}
+cmd summon minecraft:creeper 1046.5 90 1029.5 {NoAI:1b,PersistenceRequired:1b,Tags:["FarCreeper"]}
+await-cmd 8 ^Test passed && execute if entity @e[type=minecraft:creeper,tag=NearbyCreeper] unless entity @e[tag=NearbyCreeper,nbt={powered:1b}] unless entity @e[tag=FarCreeper,nbt={powered:1b}]
+cmd execute in minecraft:the_nether run forceload add 1024 1024
+await-cmd 30 ^Test passed && execute in minecraft:the_nether if loaded 1029 90 1029
+cmd execute in minecraft:the_nether run summon minecraft:creeper 1029.5 90 1029.5 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Tags:["OtherWorld"]}
+cmd tick sprint 15t
+await 18 \[bot\].*commands.tick.sprint.report
+await-cmd 8 following entity data: 5(?:\.0)?f$ && data get entity @e[tag=LateGlow,limit=1] Health
+await-cmd 8 following entity data: 10(?:\.0)?f$ && data get entity @e[tag=Outside,limit=1] Health
+await-cmd 8 following entity data: 5(?:\.0)?f$ && data get entity @e[tag=LateSquid,limit=1] Health
+await-cmd 8 ^Test passed && execute if entity @e[type=minecraft:squid,tag=LateImmune,nbt={Invulnerable:1b,Health:10f}]
+await-cmd 8 ^Test passed && execute if entity @e[type=minecraft:creeper,tag=NearbyCreeper,nbt={powered:1b}] if entity @e[type=minecraft:creeper,tag=FarCreeper] unless entity @e[tag=FarCreeper,nbt={powered:1b}]
+await-cmd 8 ^Test passed && execute in minecraft:the_nether if entity @e[tag=OtherWorld,type=minecraft:creeper] unless entity @e[tag=OtherWorld,nbt={powered:1b}]
+bot quit
+reject (?i)panicked|failed to register|\[bot\] error
+stop

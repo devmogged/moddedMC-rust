@@ -42,8 +42,8 @@ impl State {
         self.hold = 0;
     }
 }
-// ServerEvents.onStruckByLightning. The first-strike hook runs before the
-// host queries victims. Reuse its exact asymmetric AABB for real bolts only.
+// ServerEvents.onStruckByLightning. Prefer each actual victim. Older hosts only
+// expose the first strike before the host takes its asymmetric AABB snapshot.
 #[derive(Serialize, Deserialize)]
 struct BlueSquid {
     #[serde(rename = "Blue")]
@@ -63,8 +63,7 @@ impl BlueSquid {
 }
 
 fn lightning_strike(world: World<'_>, [x, y, z]: [f64; 3], _: Option<u64>) {
-    let (Ok(es), Ok(mobs), Some(now)) = (entities::require(), mobs::require(), world.game_time())
-    else {
+    let Ok(es) = entities::require() else {
         return;
     };
     let ids = es.entities_in(
@@ -75,60 +74,85 @@ fn lightning_strike(world: World<'_>, [x, y, z]: [f64; 3], _: Option<u64>) {
     );
     for id in ids {
         es.with_entity(world, id, |source| {
-            // Check the logical type too: giant squid use the very same carrier.
-            if source.registry_id() != "minecraft:squid"
-                || mobs.kind(source).is_some()
-                || source.flags() & entities::ENTITY_ALIVE == 0
-            {
-                return;
-            }
-            let Some(view) = source.view() else {
-                return;
-            };
-            let (new_id, legacy_name) = if let Ok(named) = mobs::require_named_conversions() {
-                // An explicit refusal must not be retried through the older, less exact path.
-                let Some(id) = named.spawn_with_source_name(world, KIND, source) else {
-                    return;
-                };
-                (id, None)
-            } else {
-                // Older hosts offered only plain display text. Preserve the former behavior,
-                // including not naming an ordinary squid after its vanilla carrier.
-                let name = source.display_name().filter(|name| {
-                    !matches!(name.as_str(), "" | "Squid" | "entity.minecraft.squid")
-                });
-                let Some(id) = mobs.spawn_conversion(world, KIND, view.position) else {
-                    return;
-                };
-                (id, name)
-            };
-            es.with_entity(world, new_id, |giant| {
-                let blue = BlueSquid {
-                    blue: true,
-                    conversion_tick: Some(now),
-                };
-                let rotation = EntityChange {
-                    mask: entities::SET_YAW | entities::SET_HEAD_YAW | entities::SET_BODY_YAW,
-                    yaw: view.yaw,
-                    head_yaw: view.yaw,
-                    body_yaw: view.yaw,
-                    ..Default::default()
-                };
-                if !blue.write(giant)
-                    || !mobs.make_persistent(giant)
-                    || !giant.change(&rotation)
-                    || !giant.set_pitch(view.pitch)
-                    || legacy_name.as_ref().is_some_and(|name| {
-                        giant.set_custom_name(&serde_json::json!({"text":name}).to_string())
-                            != Some(true)
-                    })
-                    || !source.discard()
-                {
-                    giant.discard();
-                }
-            });
+            convert_squid(world, source, true);
         });
     }
+}
+
+fn hit_vanilla_squid(world: World<'_>, source: Entity<'_>, _: Entity<'_>) -> bool {
+    convert_squid(world, source, false)
+}
+
+fn convert_squid(world: World<'_>, source: Entity<'_>, legacy_first_scan: bool) -> bool {
+    let (Ok(es), Ok(mobs)) = (entities::require(), mobs::require()) else {
+        return false;
+    };
+    // The legacy position callback runs before the engine scans for victims, so
+    // the newly published Giant needs its one-tick guard. The actual-victim
+    // callback runs after that snapshot and must not suppress an unrelated bolt.
+    let conversion_tick = if legacy_first_scan {
+        let Some(now) = world.game_time() else {
+            return false;
+        };
+        Some(now)
+    } else {
+        None
+    };
+    // Check the logical type too: giant squid use the very same carrier.
+    if source.registry_id() != "minecraft:squid"
+        || mobs.kind(source).is_some()
+        || source.flags() & entities::ENTITY_ALIVE == 0
+    {
+        return false;
+    }
+    let Some(view) = source.view() else {
+        return false;
+    };
+    let (new_id, legacy_name) = if let Ok(named) = mobs::require_named_conversions() {
+        // An explicit refusal must not be retried through the older, less exact path.
+        let Some(id) = named.spawn_with_source_name(world, KIND, source) else {
+            return false;
+        };
+        (id, None)
+    } else {
+        // Older hosts offered only plain display text. Preserve the former behavior,
+        // including not naming an ordinary squid after its vanilla carrier.
+        let name = source
+            .display_name()
+            .filter(|name| !matches!(name.as_str(), "" | "Squid" | "entity.minecraft.squid"));
+        let Some(id) = mobs.spawn_conversion(world, KIND, view.position) else {
+            return false;
+        };
+        (id, name)
+    };
+    es.with_entity(world, new_id, |giant| {
+        let blue = BlueSquid {
+            blue: true,
+            conversion_tick,
+        };
+        let rotation = EntityChange {
+            mask: entities::SET_YAW | entities::SET_HEAD_YAW | entities::SET_BODY_YAW,
+            yaw: view.yaw,
+            head_yaw: view.yaw,
+            body_yaw: view.yaw,
+            ..Default::default()
+        };
+        if !blue.write(giant)
+            || !mobs.make_persistent(giant)
+            || !giant.change(&rotation)
+            || !giant.set_pitch(view.pitch)
+            || legacy_name.as_ref().is_some_and(|name| {
+                giant.set_custom_name(&serde_json::json!({"text":name}).to_string()) != Some(true)
+            })
+            || !source.discard()
+        {
+            giant.discard();
+            false
+        } else {
+            true
+        }
+    })
+    .unwrap_or(false)
 }
 
 pub(super) fn hurt_allowed(world: World<'_>, mob: Entity<'_>, damage: &str) -> bool {
@@ -257,9 +281,13 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     )?;
     m.on_spawned(reg, KIND, spawned)?;
     m.on_death(reg, KIND, death)?;
-    lightning::require()
-        .map_err(missing)?
-        .on_first_strike(reg, lightning_strike)?;
+    if let Ok(victims) = lightning::require_vanilla_victims() {
+        victims.on_hit(reg, "minecraft:squid", hit_vanilla_squid)?;
+    } else {
+        lightning::require()
+            .map_err(missing)?
+            .on_first_strike(reg, lightning_strike)?;
+    }
     let ai = mob_ai::require().map_err(missing)?;
     ai.on_hurt(reg, KIND, super::hurt_veto)?;
     for (key, priority, controls) in [

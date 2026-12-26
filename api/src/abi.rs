@@ -4554,6 +4554,20 @@ pub struct EffectBreathingV1 {
 }
 pub const WORLD_EXPLOSION: &str = "moddedmc:world_explosion";
 pub const LIGHTNING: &str = "moddedmc:lightning";
+/// Observe an actual pending lightning response for one registered vanilla species.
+pub const VANILLA_LIGHTNING_VICTIM: &str = "moddedmc:vanilla_lightning_victim";
+
+/// Synchronous world, actual struck entity, and bolt; true consumes its ordinary response.
+pub type VanillaLightningVictimFn = unsafe extern "C" fn(WorldRef, EntityRef, EntityRef) -> bool;
+
+/// Separate opt-in table for default-preserving, per-victim lightning.
+#[repr(C)]
+pub struct VanillaLightningVictimV1 {
+    /// Byte length of this table.
+    pub size: usize,
+    /// Before an actual victim's vanilla response. A true result consumes only that response.
+    pub register: unsafe extern "C" fn(Reg, Str, VanillaLightningVictimFn) -> i32,
+}
 pub const PRIVATE_MESH: &str = "moddedmc:private_mesh";
 pub const WORLD_MESH: &str = "moddedmc:world_mesh";
 pub const PLACEMENT_PRESENTATION: &str = "moddedmc:placement_presentation";

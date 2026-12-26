@@ -386,6 +386,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:temporary_beds](#temporary-beds-moddedmctemporary_beds-v1) | v1 | `safe`, `start`, `occupied`, `wake` |
 | [moddedmc:text_localization](#text-localization-moddedmctext_localization-v1) | v1 | `resolve` |
 | `moddedmc:vanilla_item_overrides` | v1 | `compost`, `fuel`, `remainder` |
+| [moddedmc:vanilla_lightning_victim](#actual-vanilla-lightning-victim-moddedmcvanilla_lightning_victim-v1) | v1 | `register` |
 | [moddedmc:vanilla_mob_advancements](#native-mob-advancement-membership-moddedmcvanilla_mob_advancements-v1) | v1 | `set_membership` |
 | `moddedmc:villager_reputation` | v1 | `reputation` |
 | `moddedmc:villager_trades` | v1 | `register` |
@@ -11274,3 +11275,14 @@ Host dispatches the record only after the corresponding physical menu change has
 committed. Automated extraction does not attribute an award to a player. The
 ID-only crafting event cannot satisfy criteria requiring unobserved ingredients
 or a player predicate; it is not general recipe-discovery persistence.
+
+
+### Actual vanilla lightning victim (`moddedmc:vanilla_lightning_victim` v1)
+
+Register one vanilla species during module registration (for example, `minecraft:squid`).
+Only its actual unregistered vanilla individuals receive this callback; a custom species using
+the same carrier is excluded. The world, actual struck entity, and bolt are borrowed only
+while the callback runs. A true response replaces that victim's ordinary lightning response;
+the engine preserves the original cause's credit. False allows normal handling if the same
+victim still exists. The old first-strike callback and unrelated victims remain independent.
+Older engines may not provide this separate table.

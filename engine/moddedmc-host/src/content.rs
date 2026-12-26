@@ -2865,6 +2865,7 @@ struct ConversionHook {
 /// Callbacks one mod stages during registration.
 #[derive(Clone, Copy, Default)]
 pub struct Hooks {
+    pub vanilla_lightning_victim: Option<(&'static str, abi::VanillaLightningVictimFn)>,
     pub tick: Option<abi::ContentTick>,
     pub projectile_resume: Option<abi::ProjectileResumeFn>,
     pub external_nbt_tick: bool,

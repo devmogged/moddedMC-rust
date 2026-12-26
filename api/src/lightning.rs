@@ -39,6 +39,56 @@ unsafe extern "C" fn first_strike(raw: abi::WorldRef, pos: abi::Vec3, marked: bo
     });
 }
 
+/// Observe one explicitly named vanilla species per mod; modded mobs with the same carrier are excluded.
+#[derive(Clone, Copy)]
+pub struct VanillaVictims(&'static abi::VanillaLightningVictimV1);
+pub type VanillaVictim =
+    fn(World<'_>, crate::entities::Entity<'_>, crate::entities::Entity<'_>) -> bool;
+static VICTIM: OnceLock<VanillaVictim> = OnceLock::new();
+
+pub fn require_vanilla_victims() -> Result<VanillaVictims, InterfaceUnavailable> {
+    // SAFETY: the stable name and version identify this separate size-checked table.
+    unsafe { require_interface(abi::VANILLA_LIGHTNING_VICTIM, 1) }.map(VanillaVictims)
+}
+
+impl VanillaVictims {
+    /// An ordinary native victim is passed after radius/deduplication and before its hit.
+    /// Return true only after completing the replacement. False preserves the native response
+    /// while the same victim remains present in this world.
+    pub fn on_hit(
+        self,
+        registry: &mut Registry<'_>,
+        kind: &str,
+        callback: VanillaVictim,
+    ) -> Result<(), RegistrationError> {
+        VICTIM
+            .set(callback)
+            .map_err(|_| RegistrationError::DuplicateId)?;
+        // SAFETY: identifier and registry are borrowed only for registration.
+        RegistrationError::from_code(unsafe {
+            (self.0.register)(registry.reg, abi::Str::new(kind.as_bytes()), before_victim)
+        })
+    }
+}
+
+unsafe extern "C" fn before_victim(
+    w: abi::WorldRef,
+    victim: abi::EntityRef,
+    bolt: abi::EntityRef,
+) -> bool {
+    guard("vanilla lightning victim", false, || {
+        let (Some(w), Some(victim), Some(bolt), Some(callback)) = (
+            World::borrowed(w),
+            crate::entities::Entity::borrowed(victim),
+            crate::entities::Entity::borrowed(bolt),
+            VICTIM.get(),
+        ) else {
+            return false;
+        };
+        callback(w, victim, bolt)
+    })
+}
+
 impl Lightning {
     /// Effective dimension lighting and ceiling settings.
     pub fn dimension_flags(self, world: World<'_>) -> DimensionFlags {

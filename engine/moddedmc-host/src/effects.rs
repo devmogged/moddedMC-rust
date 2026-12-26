@@ -2961,6 +2961,78 @@ pub static EFFECTS: abi::EffectsV1 = abi::EffectsV1 {
     spawn_registered_cloud_group,
 };
 
+type RegisteredVictim = (&'static str, abi::VanillaLightningVictimFn);
+static VICTIM_CALLBACKS: crate::native::HookList<RegisteredVictim> = crate::native::HookList::new();
+static VICTIM_ENABLED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+
+pub fn victim_hook_available() -> bool {
+    // Eager mods may register before attach(). Install only when this named
+    // capability is actually queried, and do not displace another host's hook.
+    *VICTIM_ENABLED
+        .get_or_init(|| pumpkin_core::entity::lightning::install_victim_strike_hook(before_victim))
+}
+pub fn register_vanilla_lightning_victim(registered: RegisteredVictim) {
+    VICTIM_CALLBACKS.push(registered);
+}
+
+pub static VANILLA_LIGHTNING_VICTIM: abi::VanillaLightningVictimV1 =
+    abi::VanillaLightningVictimV1 {
+        size: size_of::<abi::VanillaLightningVictimV1>(),
+        register: on_vanilla_lightning_victim,
+    };
+
+unsafe extern "C" fn on_vanilla_lightning_victim(
+    reg: abi::Reg,
+    kind: abi::Str,
+    callback: abi::VanillaLightningVictimFn,
+) -> i32 {
+    if !victim_hook_available() || !(1..=128).contains(&kind.len) {
+        return abi::code::INVALID_DEFINITION;
+    }
+    // SAFETY: the SDK lends the identifier and current live staging registry.
+    let name = unsafe { kind.str() };
+    let Some(entity_type) = name
+        .strip_prefix("minecraft:")
+        .and_then(pumpkin_data::entity::EntityType::from_name)
+    else {
+        return abi::code::INVALID_DEFINITION;
+    };
+    let member = &mut unsafe { crate::native::staging(reg) }
+        .content_hooks
+        .vanilla_lightning_victim;
+    if member.is_some() {
+        return abi::code::DUPLICATE_ID;
+    }
+    *member = Some((entity_type.resource_name, callback));
+    abi::code::OK
+}
+
+fn before_victim(
+    world: &World,
+    victim: &dyn EntityBase,
+    bolt: &pumpkin_core::entity::lightning::LightningBoltEntity,
+) -> bool {
+    let Some(callbacks) = VICTIM_CALLBACKS.snapshot() else {
+        return false;
+    };
+    let kind = victim.get_entity().entity_type.resource_name;
+    if crate::mobs::registered_kind(victim).is_some() {
+        return false;
+    }
+    let bolt: &dyn EntityBase = bolt;
+    callbacks.iter().any(|&(registered, callback)| {
+        // SAFETY: only this entity's registered species subscribers get live synchronous borrows.
+        registered == kind
+            && unsafe {
+                callback(
+                    ptr::from_ref(world).cast(),
+                    ptr::from_ref(&victim).cast(),
+                    ptr::from_ref(&bolt).cast(),
+                )
+            }
+    })
+}
+
 pub static LIGHTNING: abi::LightningV1 = abi::LightningV1 {
     size: size_of::<abi::LightningV1>(),
     dimension_flags,
