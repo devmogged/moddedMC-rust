@@ -260,6 +260,145 @@ jobs:
           else
             echo "No engine unit/integration tests present; skipping cargo test."
           fi
+      - name: Qualify sleeping backpack source-slot return
+        if: github.event_name == 'pull_request' && github.event.pull_request.number == 5020 && github.event.pull_request.draft == true && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'dot/backpacks-sleeping-pickup-return-2700'
+        timeout-minutes: 35
+        shell: bash
+        env:
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          APP_PRODUCT: 41de89c57facc2cc0d08cfd21cddbbc0e34cccc8
+          APP_BASE: bea1c2184e1fa17b2e5ab88fa1151399b674ce63
+          APP_PIN: 876ed03cefe10107e595fd8aafaf137ba7d39b6f
+        run: |
+          set -euo pipefail
+          [[ "$PR_HEAD" =~ ^[0-9a-f]{40}$ ]]
+          merge_head=$(git rev-parse HEAD)
+          test "$(git cat-file -p "$merge_head" | awk '/^parent / { if (++n == 2) { print $2; exit } }')" = "$PR_HEAD"
+          old_engine=$(git -C engine/pumpkin rev-parse HEAD)
+          git fetch --no-tags --no-recurse-submodules --depth=6 origin "$PR_HEAD"
+          test "$(git rev-parse FETCH_HEAD)" = "$PR_HEAD"
+          test "$(git rev-parse "$PR_HEAD^")" = "$APP_PRODUCT"
+          test "$(git diff --name-only "$APP_PRODUCT" "$PR_HEAD")" = ".github/workflows/ci.yml"
+          git fetch --no-tags --no-recurse-submodules --depth=1 origin "$APP_BASE"
+          test "$(git rev-parse FETCH_HEAD)" = "$APP_BASE"
+          git merge-base --is-ancestor "$APP_BASE" "$APP_PRODUCT"
+          test "$(git diff --name-only "$APP_BASE" "$APP_PRODUCT" | LC_ALL=C sort)" = "$(printf '%s\n' mods/sophisticated-backpacks/src/lib.rs mods/sophisticated-backpacks/src/placed_transfer.rs mods/sophisticated-backpacks/src/sleeping.rs tests/scenarios/sophisticated-backpacks-sleeping-return-fallback.txt tests/scenarios/sophisticated-backpacks-sleeping-return-slot.txt)"
+          test "$(git rev-parse "$APP_BASE:engine/pumpkin")" = "$APP_PIN"
+          test "$(git rev-parse "$APP_PRODUCT:engine/pumpkin")" = "$APP_PIN"
+          repo="$PWD"
+          mkdir -p "$repo/target"
+          proof=$(mktemp -d "$repo/target/backpacks-pickup-return.XXXXXX")
+          trap 'git -C engine/pumpkin checkout --detach "$old_engine"; git checkout --detach "$merge_head"' EXIT
+          git -C engine/pumpkin fetch --no-tags --no-recurse-submodules --depth=1 https://github.com/devmogged/mmc-engine.git "$APP_PIN"
+          test "$(git -C engine/pumpkin rev-parse FETCH_HEAD)" = "$APP_PIN"
+          git -C engine/pumpkin checkout --detach "$APP_PIN"
+          git checkout --detach "$APP_PRODUCT"
+          test "$(git rev-parse HEAD)" = "$APP_PRODUCT"
+          test "$(git -C engine/pumpkin rev-parse HEAD)" = "$APP_PIN"
+          cargo test --locked -p sophisticated-backpacks --lib
+          (cd engine && cargo build --locked -p pack-dev -p moddedmc-bot)
+          cp engine/target/debug/pack-dev "$proof/host"
+          cp engine/target/debug/moddedmc-bot "$proof/bot"
+          sha256sum "$proof/host" "$proof/bot"
+          export MODDEDMC_ASSET_JARS="$PUMPKIN_MINECRAFT_SERVER_JAR"
+          for which in old new; do
+            if [[ "$which" == old ]]; then exact="$APP_BASE"; else exact="$APP_PRODUCT"; fi
+            git checkout --detach "$exact"
+            test "$(git rev-parse HEAD)" = "$exact"
+            test "$(git -C engine/pumpkin rev-parse HEAD)" = "$APP_PIN"
+            mkdir "$proof/$which"
+            cargo build --locked --profile pack -p sophisticated-backpacks
+            pwsh -NoProfile -File scripts/pack-mod.ps1 -Crate sophisticated-backpacks -OutDir "$proof/$which/mods"
+            git diff --exit-code -- Cargo.lock engine/Cargo.lock
+            sha256sum "$proof/$which/mods/sophisticated-backpacks.mmc"
+          done
+          test "$(git rev-parse HEAD)" = "$APP_PRODUCT"
+          scenario="$repo/tests/scenarios/sophisticated-backpacks-sleeping-return-slot.txt"
+          fallback="$repo/tests/scenarios/sophisticated-backpacks-sleeping-return-fallback.txt"
+          python3 - "$proof" "$scenario" <<'PY'
+          import hashlib
+          import json
+          import sys
+          import zipfile
+          from pathlib import Path
+          proof, scenario = map(Path, sys.argv[1:])
+          library = "linux-x86_64.so"
+          packages = [proof / side / "mods/sophisticated-backpacks.mmc" for side in ("old", "new")]
+          with zipfile.ZipFile(packages[0]) as old, zipfile.ZipFile(packages[1]) as new:
+              names = old.namelist()
+              if len(names) != len(set(names)) or len(new.namelist()) != len(set(new.namelist())) or set(names) != set(new.namelist()) or library not in names:
+                  raise SystemExit("package file set changed or is ambiguous")
+              for name in names:
+                  if name == library:
+                      continue
+                  if name == "mod.json":
+                      if json.loads(old.read(name)) != json.loads(new.read(name)):
+                          raise SystemExit("package manifest changed")
+                  elif old.read(name) != new.read(name):
+                      raise SystemExit(f"non-library package member changed: {name}")
+              old_lib = hashlib.sha256(old.read(library)).hexdigest()
+              new_lib = hashlib.sha256(new.read(library)).hexdigest()
+              if old_lib == new_lib:
+                  raise SystemExit("old and new native mod libraries are identical")
+              print(f"Exact native libraries: old SHA256={old_lib}; new SHA256={new_lib}")
+          text = scenario.read_text(encoding="utf-8")
+          hand_new = 'await-cmd 12 ^Test passed$ && execute if data entity tester Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack"}] unless data entity tester Inventory[{Slot:3b}]\nbot hotbar 0\n'
+          hand_old = 'await-cmd 12 ^Test passed$ && execute if data entity tester Inventory[{Slot:3b,id:"sophisticatedbackpacks:netherite_backpack"}] unless data entity tester Inventory[{Slot:0b}]\nbot hotbar 3\n'
+          chest_new = 'await-cmd 12 ^Test passed$ && execute if data entity tester Inventory[{Slot:102b,id:"sophisticatedbackpacks:netherite_backpack"}] unless data entity tester Inventory[{Slot:5b}]\n'
+          chest_old = 'await-cmd 12 ^Test passed$ && execute if data entity tester Inventory[{Slot:5b,id:"sophisticatedbackpacks:netherite_backpack"}] unless data entity tester Inventory[{Slot:102b}]\n'
+          pairs = [
+              ("RETURN_SLOT_DISCRIMINATOR", hand_new, hand_old),
+              ("RETURN_SLOT_DISCRIMINATOR_RESTART", hand_new, hand_old),
+              ("CHEST_RETURN_SOURCE_MOVE", "bot inventory-click 36 left\n", "bot inventory-click 39 left\n"),
+              ("CHEST_RETURN_DISCRIMINATOR", chest_new, chest_old),
+              ("CHEST_RETURN_RECEIPT_MOVE", "bot inventory-click 6 left\n", "bot inventory-click 41 left\n"),
+          ]
+          old_text = text
+          markers = []
+          for marker, expected, baseline in pairs:
+              candidate = f"# {marker}_START\n{expected}# {marker}_END\n"
+              control = f"# {marker}_START\n{baseline}# {marker}_END\n"
+              if old_text.count(candidate) != 1 or control in old_text:
+                  raise SystemExit(f"missing exact discriminator: {marker}")
+              old_text = old_text.replace(candidate, control)
+              markers.append((candidate, control))
+          restored = old_text
+          for candidate, control in markers:
+              if restored.count(control) != 1:
+                  raise SystemExit("ambiguous baseline discriminator")
+              restored = restored.replace(control, candidate)
+          if restored != text:
+              raise SystemExit("baseline scope changed")
+          (proof / "baseline.txt").write_text(old_text, encoding="utf-8")
+          PY
+          sha256sum "$proof/baseline.txt" "$scenario" "$fallback"
+          echo "Exact old=$APP_BASE new=$APP_PRODUCT workflow=$PR_HEAD engine=$APP_PIN"
+          failed=0
+          port=30935
+          for which in old new; do
+            for case in slot fallback; do
+              run="run/ci-backpacks-return-$case-$which"
+              test ! -e "$repo/$run"
+              if [[ "$case" == fallback ]]; then selected="$fallback"
+              elif [[ "$which" == old ]]; then selected="$proof/baseline.txt"
+              else selected="$scenario"; fi
+              mkdir "$proof/$which/$case"
+              (
+                cd "$proof/$which/$case"
+                pwsh -NoProfile -File "$repo/scripts/scenario.ps1" -Scenario "$selected" -RunDir "$run" -Port "$port" -Seed 20261210 -ViewDistance 4 -DefaultSimulationDistance 4 -Compression -RequiredMmcCount 1 -NoCache -FailFast -Keep -Exe "$proof/host" -BotExe "$proof/bot" -ModsDirectory "$proof/$which/mods"
+              ) > "$proof/$which/$case/stdout.log" 2>&1 && echo "Actual $which sleeping return $case passed" || failed=1
+              cat "$proof/$which/$case/stdout.log"
+              if [[ -f "$repo/$run/scenario.log" ]]; then
+                sha256sum "$repo/$run/scenario.log" "$proof/$which/$case/stdout.log"
+                cmp "$proof/$which/mods/sophisticated-backpacks.mmc" "$repo/$run/mods/sophisticated-backpacks.mmc" || failed=1
+              else
+                failed=1
+              fi
+              port=$((port+4))
+            done
+          done
+          exit "$failed"
+
       - name: Verify Alex's Mobs combat against the matching server
         if: github.event_name == 'pull_request' && github.head_ref == 'dot/alex-combat-carrier-parity' && github.event.pull_request.head.repo.full_name == github.repository
         timeout-minutes: 20
