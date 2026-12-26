@@ -54,7 +54,10 @@ require exactly six blocks above **each** surface before stepping; independent
 server Health queries surround all three drops, with ordinary and crouched
 damage required to agree and be nonlethal. Standing net must preserve 20 HP.
 Normal damage is the measured same-height ordinary control, not a fixed value
-assumed from arm motion or a local input packet.
+assumed from arm motion or a local input packet. The engine's current execute
+command does not provide the older draft's score-store subcommand; the receipt
+checker therefore compares the actual unscaled raw Health values exactly,
+rather than potentially uninitialized scoreboard scores.
 
 Each #5050 observer starts on a distinct grounded preceding pad. The frozen
 scenario advances the server through an explicit 72-tick window while the

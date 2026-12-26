@@ -21,7 +21,6 @@ cmd setblock 5 151 0 farmersdelight:safety_net[waterlogged=false]
 cmd setblock 10 151 0 farmersdelight:safety_net[waterlogged=false]
 cmd execute if block 0 151 0 minecraft:stone_slab[type=bottom] if block 5 151 0 farmersdelight:safety_net[waterlogged=false] if block 10 151 0 farmersdelight:safety_net[waterlogged=false] if block 0 157 0 minecraft:air if block 5 157 0 minecraft:air if block 10 157 0 minecraft:air run say FD_NET_GEOMETRY
 expect FD_NET_GEOMETRY$
-cmd scoreboard objectives add fd_net_hp dummy
 live 120000
 client join {"timeout_ms":120000}
 freeze
@@ -48,9 +47,8 @@ client assert_result {"pointer":"/error","equals":null}
 client assert_result {"pointer":"/ticks_after_contact","equals":28}
 client assert_landing {"min_rise":0,"max_rise":0.04}
 cmd data get entity TestClient Health
-expect ^TestClient has the following entity data: (?:[0-9]|1[0-9])(?:\.[0-9]+)?f$
-cmd execute store result score slab fd_net_hp run data get entity TestClient Health 10
-cmd execute if score slab fd_net_hp matches 1..199 run say FD_NET_SLAB_DAMAGED
+expect ^TestClient has the following entity data: (?:[1-9]|1[0-9])(?:\.[0-9]+)?f$
+cmd execute if entity @a[name=TestClient,gamemode=survival] unless data entity TestClient {Health:20.0f} run say FD_NET_SLAB_DAMAGED
 expect FD_NET_SLAB_DAMAGED$
 # Separate grounded prep pad and full health for standing net.
 cmd tp TestClient 2.5 151 0.5
@@ -96,10 +94,9 @@ client assert_result {"pointer":"/error","equals":null}
 client assert_result {"pointer":"/ticks_after_contact","equals":28}
 client assert_landing {"min_rise":0,"max_rise":0.04}
 cmd data get entity TestClient Health
-expect ^TestClient has the following entity data: (?:[0-9]|1[0-9])(?:\.[0-9]+)?f$
-cmd execute store result score crouched fd_net_hp run data get entity TestClient Health 10
-cmd execute if score crouched fd_net_hp = slab fd_net_hp run say FD_NET_CROUCH_MATCHED_SLAB
-expect FD_NET_CROUCH_MATCHED_SLAB$
+expect ^TestClient has the following entity data: (?:[1-9]|1[0-9])(?:\.[0-9]+)?f$
+cmd execute if entity @a[name=TestClient,gamemode=survival] unless data entity TestClient {Health:20.0f} run say FD_NET_CROUCHED_DAMAGED
+expect FD_NET_CROUCHED_DAMAGED$
 client key_press {"mapping":"key.sneak","phase":"release"}
 client assert_no_render_errors
 stop

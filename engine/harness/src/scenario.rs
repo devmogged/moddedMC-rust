@@ -944,6 +944,7 @@ mod safety_net_scenario_tests {
             include_str!("../../../tests/fixtures/farmersdelight-safety-net-landing/scenario.txt");
         let parsed = parse_client(source)?;
         assert!(parse(source).is_err());
+        assert!(!source.contains("execute store"));
         assert_eq!(
             parsed.properties.get("gamemode").map(String::as_str),
             Some("survival")
