@@ -867,8 +867,13 @@ def run_scenario(
         env = os.environ.copy()
         # Bound per-server worker pools when unset so concurrent lanes do not
         # oversubscribe shared hosts (callers can still override explicitly).
-        env.setdefault("RAYON_NUM_THREADS", "2")
-        env.setdefault("TOKIO_WORKER_THREADS", "2")
+        try:
+            import port_capacity as _pc
+            _budget = str(_pc.server_thread_budget())
+        except Exception:
+            _budget = "2"
+        env.setdefault("RAYON_NUM_THREADS", _budget)
+        env.setdefault("TOKIO_WORKER_THREADS", _budget)
         if frozen:
             env["MODDEDMC_HARNESS_START_FROZEN"] = "1"
         else:

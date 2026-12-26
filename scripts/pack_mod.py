@@ -132,10 +132,16 @@ def collect_resource_files(crate_root: Path) -> list[tuple[Path, str]]:
 
 
 def _fast_linker_env(base_env: dict[str, str] | None = None) -> dict[str, str] | None:
-    """Optionally select mold or lld on Linux when MMC_PORT_FAST_LINKER=1."""
-    if os.name == "nt" or os.environ.get("MMC_PORT_FAST_LINKER", "").strip().lower() not in {"1", "true", "yes"}:
-        return base_env
+    """Bound CARGO_BUILD_JOBS to host RAM and optionally select mold/lld when MMC_PORT_FAST_LINKER=1."""
     env = dict(os.environ if base_env is None else base_env)
+    if "CARGO_BUILD_JOBS" not in env:
+        try:
+            import port_capacity as _pc
+            env["CARGO_BUILD_JOBS"] = str(_pc.cargo_jobs())
+        except Exception:
+            pass
+    if os.name == "nt" or env.get("MMC_PORT_FAST_LINKER", "").strip().lower() not in {"1", "true", "yes"}:
+        return env
     existing = env.get("RUSTFLAGS", "")
     if "-fuse-ld=" in existing:
         return env

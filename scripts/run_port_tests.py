@@ -15,7 +15,9 @@ ROOT_DIR = SCRIPTS_DIR.parent
 
 
 def discover_modules(scripts_dir: Path = SCRIPTS_DIR, pattern: str = "test_port_*.py") -> list[str]:
-    return sorted(p.stem for p in scripts_dir.glob(pattern) if p.is_file())
+    files = [p for p in scripts_dir.glob(pattern) if p.is_file()]
+    files.sort(key=lambda p: (-p.stat().st_size, p.stem))
+    return [p.stem for p in files]
 
 
 def run_one_module(module: str, scripts_dir: Path, root_dir: Path) -> tuple[str, int, float, str]:

@@ -254,3 +254,31 @@ class CapacityTests(unittest.TestCase):
                     cohort.prepare_stock([str(rejected), *flags, "--linux-natives", str(invalid)])
                 self.assertEqual(error.exception.code, 1)
                 self.assertFalse(rejected.exists())
+
+    def test_adaptive_profile_scales_for_small_medium_and_large_hosts(self):
+        small = dict(cpus=2, ram_mib=3072, disk_mib=1024)
+        self.assertEqual(capacity.server_thread_budget(small), 1)
+        self.assertEqual(capacity.cargo_jobs(small), 2)
+        self.assertEqual(capacity.stock_batch_size(small), 4)
+        with patch.object(capacity, "snapshot", return_value=small):
+            prof = capacity.profile()
+        self.assertTrue(prof["low_disk"])
+        self.assertEqual(prof["auto"]["client"], 1)
+
+        tight_ram = dict(cpus=16, ram_mib=4096, disk_mib=50000)
+        self.assertEqual(capacity.cargo_jobs(tight_ram), 4)
+        self.assertEqual(capacity.server_thread_budget(tight_ram), 2)
+        self.assertEqual(capacity.stock_batch_size(tight_ram), 6)
+
+    def test_run_port_tests_discovers_largest_modules_first(self):
+        import run_port_tests
+        with tempfile.TemporaryDirectory() as tmp:
+            d = Path(tmp)
+            (d / "test_port_a_small.py").write_text("x = 1\n", encoding="utf-8")
+            (d / "test_port_z_large.py").write_text("x = 1\n" * 500, encoding="utf-8")
+            (d / "test_port_m_mid.py").write_text("x = 1\n" * 50, encoding="utf-8")
+            self.assertEqual(
+                run_port_tests.discover_modules(d),
+                ["test_port_z_large", "test_port_m_mid", "test_port_a_small"],
+            )
+
