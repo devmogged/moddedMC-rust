@@ -388,8 +388,8 @@ jobs:
       contents: read
     env:
       PAIR_HEAD: ${{ github.event.pull_request.head.sha }}
-      HOST_HEAD: '976e20d9382103b2bc241bed8a0c27362da6ec08'
-      HOST_TREE: '0fb376a9eeca25fe9b98fd1dc89aa3bf63e80b06'
+      HOST_HEAD: '3202bc2d1b7546c454279e258ad909fbaba57a67'
+      HOST_TREE: '867dd2ba77d7892fde382a6be55dd70f7035a1af'
       CONSUMER_GITLINK: 'e680293227c8947d5982c937e45f0176b8b6abc6'
       PAIR_ENGINE: '05a2557ee925c31bfa640f702ab6aa1a3f79948f'
       CARGO_INCREMENTAL: '0'
@@ -460,7 +460,7 @@ jobs:
           set -euo pipefail
           status=0
           port=30420
-          for trial in bed-neighbor-witness vanilla-rest-control ordered-rest-night ordered-rest-day ordered-rest-handoff ordered-rest-replacement ordered-rest-unload ordered-rest-boundary ordered-rest-occupied-crash:pump ordinary-bed-cold-snapshot:pump ordered-rest-occupied-crash:anvil ordinary-bed-cold-snapshot:anvil; do
+          for trial in bed-neighbor-witness vanilla-rest-control rest ordered-rest-night ordered-rest-day ordered-rest-handoff ordered-rest-replacement ordered-rest-unload ordered-rest-boundary ordered-rest-occupied-crash:pump ordinary-bed-cold-snapshot:pump ordered-rest-occupied-crash:anvil ordinary-bed-cold-snapshot:anvil; do
             scenario="${trial%%:*}"
             format="${trial#*:}"
             root="run/paired-recruits-${trial//:/-}"
@@ -490,7 +490,7 @@ jobs:
                 fi
               fi
               case "$scenario" in
-                ordered-rest-night|ordered-rest-day|ordered-rest-handoff|ordered-rest-replacement|ordered-rest-unload|ordered-rest-occupied-crash)
+                rest|ordered-rest-night|ordered-rest-day|ordered-rest-handoff|ordered-rest-replacement|ordered-rest-unload|ordered-rest-occupied-crash)
                   if ! python3 scripts/check_recruits_rest_subject.py "$RUNNER_TEMP/${trial//:/-}.log"; then
                     printf '%s: health gate failed\n' "$trial" >> "$GITHUB_STEP_SUMMARY"
                     status=1

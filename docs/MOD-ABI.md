@@ -325,6 +325,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:native_screen_text](#managed-view-text-input-moddedmcnative_screen_text-v1) | v1, v2 | `preview_available`, `attach_preview` |
 | [moddedmc:nested_wearer_observers](#nested-wearer-observers-moddedmcnested_wearer_observers-v1) | v1 | `register_observer`, `register_container` |
 | [moddedmc:non_player_break_split](#non-player-secondary-split-moddedmcnon_player_break_split-v1) | v1 | `split` |
+| `moddedmc:ordered_bed_rest` | v1 | `register`, `start` |
 | [moddedmc:pack_animal](#pack-animal-chest-state-moddedmcpack_animal-v1) | v1 | `chest_state` |
 | [moddedmc:pack_recipe_reload](#reloadable-package-recipes-moddedmcpack_recipe_reload-v1) | v1 | `register` |
 | [moddedmc:pig_litters](#pig-litters-moddedmcpig_litters-v1) | v1 | `set_litter` |
