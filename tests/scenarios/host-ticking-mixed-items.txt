@@ -1,0 +1,134 @@
+# Issue #2088: real sided native transfers, active furnace timer preservation and ticking hopper custody.
+# Sole synthetic mod, native containers and the existing generic v2 journal, no reference media.
+mods target/fixtures/host-ticking-mixed-items/mods/ticking_mixed_probe.mmc
+start
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024
+await-cmd 30 ^Test passed(?:\. Count: 1)?$ && execute if loaded 1025 300 1025 if loaded 1030 300 1025
+cmd fill 1024 299 1024 1033 299 1029 minecraft:stone
+cmd fill 1024 300 1024 1033 304 1029 minecraft:air
+await-cmd 10 ^Test passed(?:\. Count: 1)?$ && execute if block 1025 299 1025 minecraft:stone if block 1027 300 1025 minecraft:air
+cmd setblock 1025 300 1025 ticking_mixed_probe:ledger
+cmd data merge block 1025 300 1025 {Ore:4,Coal:2,Ingots:0,Diamonds:4}
+cmd setblock 1025 300 1026 ticking_mixed_probe:ledger
+cmd data merge block 1025 300 1026 {Transfers:0}
+cmd setblock 1027 300 1025 minecraft:furnace[facing=east]
+cmd setblock 1030 300 1025 minecraft:chest[facing=north,type=single]
+cmd setblock 1029 300 1025 minecraft:hopper[facing=east,enabled=true]
+await-cmd 10 ^Test passed(?:\. Count: 1)?$ && execute if block 1027 300 1025 minecraft:furnace[facing=east,lit=false] if block 1029 300 1025 minecraft:hopper[facing=east,enabled=true]
+cmd tick freeze
+await-cmd 10 block data: \[\]$ && data get block 1027 300 1025 Items
+await-cmd 10 block data: \[\]$ && data get block 1029 300 1025 Items
+await-cmd 10 block data: \[\]$ && data get block 1030 300 1025 Items
+await-cmd 10 block data: 4$ && data get block 1025 300 1025 Ore
+await-cmd 10 block data: 2$ && data get block 1025 300 1025 Coal
+await-cmd 10 block data: 0$ && data get block 1025 300 1026 Transfers
+
+# All operations first attempt stale participant and exact native mismatches. The fixture refuses
+# to report its positive result unless each invalid attempt leaves both participants and slot intact.
+cmd tm_ore
+cmd tick step 1
+await 15 ticking mixed probe tag=1 passed=true
+await-cmd 10 block data: 3$ && data get block 1025 300 1025 Ore
+await-cmd 10 block data: 1$ && data get block 1025 300 1026 Transfers
+await-cmd 10 block data: 1$ && data get block 1027 300 1025 Items[{Slot:0b}].count
+await-cmd 10 block data: "minecraft:iron_ore"$ && data get block 1027 300 1025 Items[{Slot:0b}].id
+
+cmd tm_fuel
+cmd tick step 1
+await 15 ticking mixed probe tag=2 passed=true
+await-cmd 10 block data: 1$ && data get block 1025 300 1025 Coal
+await-cmd 10 block data: 2$ && data get block 1025 300 1026 Transfers
+
+cmd tick step 20
+wait 2
+await-cmd 10 block data: (?:[1-9]|[1-9][0-9])s$ && data get block 1027 300 1025 cooking_time_spent
+await-cmd 10 block data: [1-9][0-9]{2,3}s$ && data get block 1027 300 1025 lit_time_remaining
+cmd scoreboard objectives add tm dummy
+cmd execute store result score cook_before tm run data get block 1027 300 1025 cooking_time_spent
+cmd execute store result score lit_before tm run data get block 1027 300 1025 lit_time_remaining
+cmd scoreboard players add cook_before tm 1
+cmd scoreboard players remove lit_before tm 1
+# One real world tick, another exact ore in the top while native fuel/cook clocks are live.
+cmd tm_live_ore
+cmd tick step 1
+await 15 ticking mixed probe tag=3 passed=true
+await-cmd 10 block data: 2$ && data get block 1025 300 1025 Ore
+await-cmd 10 block data: 3$ && data get block 1025 300 1026 Transfers
+await-cmd 10 block data: 2$ && data get block 1027 300 1025 Items[{Slot:0b}].count
+
+cmd execute store result score cook_after tm run data get block 1027 300 1025 cooking_time_spent
+cmd execute store result score lit_after tm run data get block 1027 300 1025 lit_time_remaining
+await-cmd 10 \bTM_COOK_TIMER_KEPT$ && execute if score cook_before tm = cook_after tm run say TM_COOK_TIMER_KEPT
+await-cmd 10 \bTM_FUEL_TIMER_KEPT$ && execute if score lit_before tm = lit_after tm run say TM_FUEL_TIMER_KEPT
+cmd tick step 200
+wait 12
+await-cmd 10 block data: 1$ && data get block 1027 300 1025 Items[{Slot:2b}].count
+await-cmd 10 block data: "minecraft:iron_ingot"$ && data get block 1027 300 1025 Items[{Slot:2b}].id
+
+cmd tm_output
+cmd tick step 1
+await 15 ticking mixed probe tag=4 passed=true
+await-cmd 10 block data: 1$ && data get block 1025 300 1025 Ingots
+await-cmd 10 block data: 4$ && data get block 1025 300 1026 Transfers
+
+await-cmd 10 \bTM_OUTPUT_EMPTY$ && execute unless data block 1027 300 1025 Items[{Slot:2b}] run say TM_OUTPUT_EMPTY
+# A real running vanilla hopper accepts a marked exact stack, then physically transfers it to chest.
+cmd tm_hopper_insert
+cmd tick step 1
+await 15 ticking mixed probe tag=5 passed=true
+await-cmd 10 block data: 3$ && data get block 1025 300 1025 Diamonds
+await-cmd 10 block data: 5$ && data get block 1025 300 1026 Transfers
+await-cmd 10 block data: 1$ && data get block 1029 300 1025 Items[{Slot:0b}].count
+await-cmd 10 block data: 832$ && data get block 1029 300 1025 Items[{Slot:0b}].components."minecraft:custom_data".Marker
+
+cmd tick step 12
+wait 2
+await-cmd 10 block data: \[\]$ && data get block 1029 300 1025 Items
+await-cmd 10 block data: 1$ && data get block 1030 300 1025 Items[{Slot:0b}].count
+await-cmd 10 block data: 832$ && data get block 1030 300 1025 Items[{Slot:0b}].components."minecraft:custom_data".Marker
+
+# Disabled hopper is a separate stable extraction witness; the connected chest remains unchanged.
+cmd setblock 1029 301 1025 minecraft:redstone_block
+cmd tick step 2
+wait 1
+await-cmd 10 ^Test passed(?:\. Count: 1)?$ && execute if block 1029 300 1025 minecraft:hopper[facing=east,enabled=false]
+cmd item replace block 1029 300 1025 container.0 with minecraft:diamond[minecraft:custom_data={Marker:832}] 1
+await-cmd 10 block data: 1$ && data get block 1029 300 1025 Items[{Slot:0b}].count
+await-cmd 10 block data: 832$ && data get block 1029 300 1025 Items[{Slot:0b}].components."minecraft:custom_data".Marker
+
+cmd tm_hopper_extract
+cmd tick step 1
+await 15 ticking mixed probe tag=6 passed=true
+await-cmd 10 block data: 4$ && data get block 1025 300 1025 Diamonds
+await-cmd 10 block data: 6$ && data get block 1025 300 1026 Transfers
+await-cmd 10 block data: \[\]$ && data get block 1029 300 1025 Items
+await-cmd 10 block data: 1$ && data get block 1030 300 1025 Items[{Slot:0b}].count
+await-cmd 10 block data: 832$ && data get block 1030 300 1025 Items[{Slot:0b}].components."minecraft:custom_data".Marker
+
+# Complete exactly the second iron ore, leave one genuine output for the restart witness.
+cmd tick step 200
+wait 12
+await-cmd 10 block data: 1$ && data get block 1027 300 1025 Items[{Slot:2b}].count
+await-cmd 10 block data: "minecraft:iron_ingot"$ && data get block 1027 300 1025 Items[{Slot:2b}].id
+
+await-cmd 10 \bTM_INPUT_EMPTY$ && execute unless data block 1027 300 1025 Items[{Slot:0b}] run say TM_INPUT_EMPTY
+stop
+start
+cmd forceload add 1024 1024
+await-cmd 30 ^Test passed(?:\. Count: 1)?$ && execute if loaded 1025 300 1025
+cmd tick freeze
+await-cmd 10 block data: 2$ && data get block 1025 300 1025 Ore
+await-cmd 10 block data: 1$ && data get block 1025 300 1025 Coal
+await-cmd 10 block data: 1$ && data get block 1025 300 1025 Ingots
+await-cmd 10 block data: 4$ && data get block 1025 300 1025 Diamonds
+await-cmd 10 block data: 6$ && data get block 1025 300 1026 Transfers
+
+await-cmd 10 block data: 1$ && data get block 1027 300 1025 Items[{Slot:2b}].count
+await-cmd 10 block data: "minecraft:iron_ingot"$ && data get block 1027 300 1025 Items[{Slot:2b}].id
+await-cmd 10 block data: \[\]$ && data get block 1029 300 1025 Items
+await-cmd 10 block data: 1$ && data get block 1030 300 1025 Items[{Slot:0b}].count
+await-cmd 10 block data: 832$ && data get block 1030 300 1025 Items[{Slot:0b}].components."minecraft:custom_data".Marker
+
+stop
+reject-log (?i)panicked|failed to register|\[bot\] error
