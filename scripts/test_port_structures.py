@@ -1637,6 +1637,11 @@ class TestStructures(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "engine dependency changed before staging"):
             structures.stage(self.root / "changed-engine.zip", release, report, files)
         self.assertFalse((self.root / "changed-engine.zip").exists())
+        asset.unlink()
+        bad = json.loads(json.dumps(report))
+        bad["engine_resources"]["minecraft/worldgen/biome/plains.json"] = None
+        with self.assertRaisesRegex(ValueError, "engine dependency changed before staging"):
+            list(structures.templates(release, bad))
         asset.write_bytes(prior)
         output = self.root / "valid-receipts.zip"
         structures.stage(output, release, report, files)

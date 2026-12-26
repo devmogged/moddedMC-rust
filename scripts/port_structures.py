@@ -1250,7 +1250,9 @@ def verify_engine_receipts(report, engine_paths):
                 raise ValueError(f"engine dependency changed before staging {path}") from error
         else:
             asset = safe_path(VANILLA / path)
-            digest = hashlib.sha256(asset.read_bytes()).hexdigest() if asset.is_file() else None
+            if not asset.is_file():
+                raise ValueError(f"engine dependency changed before staging {path}")
+            digest = hashlib.sha256(asset.read_bytes()).hexdigest()
         if digest != report["engine_resources"][path]:
             raise ValueError(f"engine dependency changed before staging {path}")
 
