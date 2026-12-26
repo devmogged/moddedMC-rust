@@ -1809,6 +1809,209 @@ class DemandAwareModuleRefresh(unittest.TestCase):
             self.assertTrue(all(row["modules"] == ["machine"] and not row["changes"] for row in result))
             self.assertCountEqual(reads, [row["jar"] for row in entries])
 
+    def test_independent_parallel_refresh_generates_the_same_three_real_port_outputs(self):
+        # These are independent miniature release archives, not cached mock
+        # prepare/render calls or claims about a third-party release.
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            entries, outputs = [], {}
+            families = (("pond_sample", "spawn"), ("factory_sample", "maps"), ("network_sample", "machine"))
+            for name, family in families:
+                port = root / "mods" / name
+                (port / "src").mkdir(parents=True)
+                (port / "Cargo.toml").write_text(f'[package]\nname="{name}"\n')
+                (port / "src/lib.rs").write_text("// handwritten port\n")
+                if family == "spawn":
+                    rule = {name + ":eel": {"location": "in_water", "carrier_rules": False}}
+                elif family == "maps":
+                    rule = dict(namespace=name, tags=[name + ":woods"])
+                else:
+                    rule = dict(rust_module="charging", book="Book", loader="items",
+                                return_generation=True, types=[name + ":charging"])
+                (port / f"{family}-rules.json").write_bytes((json.dumps(rule) + "\n").encode())
+                archives = []
+                for version, value in (("old", 2), ("new", 7)):
+                    jar = root / f"{name}-{version}.jar"
+                    with zipfile.ZipFile(jar, "w") as archive:
+                        archive.writestr("fabric.mod.json", json.dumps(dict(id=name, version=version)))
+                        if family == "spawn":
+                            archive.writestr(f"data/{name}/worldgen/biome/lake.json", json.dumps(dict(
+                                spawners=dict(water_ambient=[dict(type=name + ":eel", weight=value,
+                                                                  minCount=1, maxCount=2)]))))
+                        elif family == "maps":
+                            archive.writestr(f"data/{name}/tags/item/woods.json",
+                                             json.dumps({"values": [name + ":oak"]}))
+                            archive.writestr("data/" + port_item_maps.FUEL, json.dumps({
+                                "values": {"#" + name + ":woods": {"burn_time": value * 100}}, "remove": []}))
+                            archive.writestr(f"assets/{name}/blockstates/oak.json", "{}")
+                        else:
+                            archive.writestr(f"data/{name}/recipe/charging/single.json",
+                                             json.dumps(dict(type=name + ":charging", energy=value)))
+                    archives.append(jar)
+                old, new = archives
+                port_modules.initial_modules(port, old, [family],
+                                             expected=hashlib.sha256(old.read_bytes()).hexdigest(), write=True)
+                port_modules.refresh([dict(port=str(port), jar=str(old))], [family], explicit=True, write=True)
+                entries.append(dict(port=str(port), jar=str(new), against=str(old)))
+                outputs[family] = port / port_modules.OUTPUTS[family]
+
+            def tree():
+                return {path: path.read_bytes() for path in (root / "mods").rglob("*") if path.is_file()}
+
+            baseline = tree()
+            manifest = root / "releases.json"
+            manifest.write_text(json.dumps(entries))
+            real_pool = port_modules.ProcessPoolExecutor
+            with patch.object(port_modules, "ROOT", root):
+                results = []
+                for jobs in (1, 3):
+                    with (patch.object(port_modules, "ProcessPoolExecutor", wraps=real_pool) as pool,
+                          redirect_stdout(io.StringIO()) as report):
+                        self.assertEqual(port_batch.main(
+                            [str(manifest), "--modules", "--json", "-j", str(jobs)]), 1)
+                        self.assertEqual(pool.call_count, int(jobs == 3))
+                        if jobs == 3:
+                            self.assertEqual(pool.call_args.kwargs["max_workers"], 3)
+                        results.append(json.loads(report.getvalue()))
+                self.assertEqual(*results)
+                self.assertEqual(tree(), baseline)
+                self.assertEqual(port_modules.refresh(entries, write=True), results[0])
+                serial = tree()
+                self.assertIn(b"weight: 7,", serial[outputs["spawn"]])
+                self.assertIn(b'"factory_sample:oak", 700', serial[outputs["maps"]])
+                self.assertEqual(serial[outputs["machine"]], baseline[outputs["machine"]])
+                self.assertTrue(all(serial[Path(row["port"]) / port_modules.LOCK] !=
+                                    baseline[Path(row["port"]) / port_modules.LOCK] for row in entries))
+                for path, raw in baseline.items():
+                    path.write_bytes(raw)
+
+                # A failure in the last worker cannot publish the first two ports.
+                last = outputs["machine"]
+                last.write_bytes(b"// unreviewed local edit\n")
+                held = tree()
+                with (patch.object(port_modules, "write_files") as publish,
+                      self.assertRaisesRegex(ValueError, "locally edited")):
+                    port_modules.refresh(entries, jobs=3, write=True)
+                publish.assert_not_called()
+                self.assertEqual(tree(), held)
+                last.write_bytes(baseline[last])
+
+                # The dependency admission observes exact policy bytes. A
+                # line-ending-only edit still has the same normalized lock
+                # digest, but must not reuse the earlier admission snapshot.
+                policy_path = outputs["spawn"].parent.parent / "spawn-rules.json"
+                admitted = port_modules._parallel_sources
+                changed_rule = baseline[policy_path].replace(b"\n", b"\r\n")
+                self.assertNotEqual(changed_rule, baseline[policy_path])
+                self.assertEqual(port_modules.port_sync.digest(changed_rule),
+                                 port_modules.port_sync.digest(baseline[policy_path]))
+                def changed_policy(*args):
+                    plan = admitted(*args)
+                    policy_path.write_bytes(changed_rule)
+                    return plan
+                with (patch.object(port_modules, "_parallel_sources", side_effect=changed_policy),
+                      patch.object(port_modules, "write_files") as publish,
+                      self.assertRaisesRegex(ValueError, "policies changed during parallel evidence planning")):
+                    port_modules.refresh(entries, jobs=3, write=True)
+                publish.assert_not_called()
+                self.assertEqual(tree(), {**baseline, policy_path: changed_rule})
+                policy_path.write_bytes(baseline[policy_path])
+
+                # Even a successfully rendered batch may not publish after a
+                # local source changes, because the parent owns the final fence.
+                prepare = port_modules._prepared_entries
+                manual = outputs["spawn"]
+                def changed(*args):
+                    yield from prepare(*args)
+                    manual.write_bytes(b"// concurrent manual edit\n")
+                with (patch.object(port_modules, "_prepared_entries", side_effect=changed),
+                      patch.object(port_modules, "write_files") as publish,
+                      self.assertRaisesRegex(ValueError, "inputs changed")):
+                    port_modules.refresh(entries, jobs=3, write=True)
+                publish.assert_not_called()
+                self.assertEqual(tree(), {**baseline, manual: b"// concurrent manual edit\n"})
+                manual.write_bytes(baseline[manual])
+
+                with patch.object(port_modules, "write_files", wraps=port_modules.write_files) as publish:
+                    self.assertEqual(port_modules.refresh(entries, jobs=3, write=True), results[0])
+                publish.assert_called_once()
+                self.assertEqual(tree(), serial)
+                self.assertTrue(all(not row["changes"] for row in
+                                    port_modules.refresh([dict(port=row["port"], jar=row["jar"]) for row in entries],
+                                                         jobs=3)))
+
+    def test_parallel_admission_keeps_shared_archive_and_alternate_dependencies_serial(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            ports = [root / name for name in ("first", "second", "third")]
+            entries = []
+            for i, port in enumerate(ports):
+                self.lock(port, "machine_owners")
+                jar = root / f"source{i}.jar"
+                with zipfile.ZipFile(jar, "w") as archive:
+                    archive.writestr("fabric.mod.json", json.dumps(dict(id="fixture" + str(i))))
+                entries.append(dict(port=str(port), jar=str(jar)))
+            locks = {port: port_modules.read_lock(port) for port in ports}
+            self.assertEqual(port_modules._parallel_sources(entries, locks)[0], {})
+            shared = Path(entries[0]["jar"])
+            repeated = [entries[0], {**entries[1], "jar": str(shared)}, entries[2]]
+            self.assertIsNone(port_modules._parallel_sources(repeated, locks))
+            rule = ports[1] / "machine_owners-rules.json"
+            source = root / "alternate.jar"
+            source.write_bytes(shared.read_bytes())
+            pin = hashlib.sha256(source.read_bytes()).hexdigest()
+            rule.write_text(json.dumps(dict(archive=dict(file=source.name, sha256=pin))))
+            planned, observed, _ = port_modules._parallel_sources(entries, locks)
+            self.assertEqual(planned, {source: pin})
+            self.assertEqual(observed[ports[1]][rule], rule.read_bytes())
+            rule.write_text(json.dumps(dict(archive=dict(file=shared.name, sha256=pin))))
+            self.assertIsNone(port_modules._parallel_sources(entries, locks))
+            rule.unlink()
+            if os.name == "posix":
+                alias = root / "physical-alias.jar"
+                os.link(shared, alias)
+                self.assertIsNone(port_modules._parallel_sources(
+                    [entries[0], {**entries[1], "against": str(alias)}, entries[2]], locks))
+
+            # Every real sibling consumer is part of the same admission:
+            # partials, nested bucket provider, value-box, material and stress.
+            def sibling_rules(file):
+                dep = dict(jar=file, sha256=pin, classes=["library/Block"])
+                return {
+                    "parts": dict(namespace="fixture1", groups={"part": {"dependency": dict(
+                        file=file, sha256=pin, namespace="fixture0", owner="library/Parts",
+                        consumer="fixture/Renderer", methods=[["render", "()V"]])}}),
+                    "fluids": dict(bucket_items=dict(member="META-INF/jarjar/library.jar", sha256=pin,
+                                                    provider=file, provider_sha256=pin)),
+                    "layouts": dict(value_box_library=dict(jar=file, sha256=pin), value_box_targets={"BOX": {}}),
+                    "material": dict(dependency=dep),
+                    "stress": dict(dependency=dep),
+                }
+
+            for family, policy in sibling_rules(source.name).items():
+                with self.subTest(family=family):
+                    locks[ports[1]] = {**locks[ports[1]], "modules": {family: {}}}
+                    rule = ports[1] / f"{family}-rules.json"
+                    rule.write_text(json.dumps(policy))
+                    planned, observed, actual = port_modules._parallel_sources(entries, locks)
+                    self.assertEqual(planned, {source: pin})
+                    self.assertEqual(observed[ports[1]][rule], rule.read_bytes())
+                    rule.write_text(json.dumps(sibling_rules(shared.name)[family]))
+                    self.assertIsNone(port_modules._parallel_sources(entries, locks))
+                    rule.unlink()
+
+            # A primary matching the value-box pin is the actual provider even
+            # if its declared sibling name does not exist (or differs).
+            primary = Path(entries[1]["jar"])
+            primary_pin = hashlib.sha256(primary.read_bytes()).hexdigest()
+            locks[ports[1]] = {**locks[ports[1]], "modules": {"layouts": {}}}
+            rule = ports[1] / "layouts-rules.json"
+            rule.write_text(json.dumps(dict(value_box_targets={"BOX": {}},
+                                           value_box_library=dict(jar="missing-sibling.jar", sha256=primary_pin))))
+            planned, _, actual = port_modules._parallel_sources(entries, locks)
+            self.assertEqual(planned, {primary: primary_pin})
+            self.assertEqual(actual, {primary: primary_pin})
+
     def test_changed_lock_cannot_reuse_earlier_demand_evidence(self):
         with tempfile.TemporaryDirectory() as tmp:
             port = Path(tmp) / "port"
