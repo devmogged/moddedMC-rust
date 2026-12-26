@@ -19,7 +19,15 @@ With a clean, fixed checkout and an exact immutable kit, draft a native batch. R
 python -B scripts/port_batch.py --prepare-native cache/geothermal --jar cache/alexscaves-2.0.2.jar --port-dir mods/alexscaves --select 'mechanic:*Geothermal*' --server /kit/pack-dev --bot /kit/moddedmc-bot --mods-directory /kit/mods --port-number 31000
 ```
 
-Alternatively replace the JAR, port and selector with repeated `--scenario NAME` arguments for trusted local fixtures. Group cases by exact package set. Each case must explicitly declare the whole kit before boot. Seeds come from tracked fixtures and default to 12345. Repeat `--asset-jar PATH` only for approved original assets. Python v3 checks strict runner compatibility during preparation. Supply `--pwsh /absolute/path/to/pwsh` for a reviewed v2 batch when needed. Unsupported inputs still require the ordinary runner.
+Omit `--port-number` to auto-select a free disjoint port block across active lanes. Alternatively replace the JAR, port and selector with repeated `--scenario NAME` arguments for trusted local fixtures.
+
+For stock-client qualification, use `--prepare-stock` instead of hand-writing `cohort.json` pins and digests. It validates the clean checkout, tracked client fixtures, kit `.mmc` digests, JDK, Companion, and optional `--linux-natives` / `--headless-audio pulse` flags before writing `cohort.json` and printing the reviewed digest and `--run-cohort` command:
+
+```sh
+python -B scripts/port_batch.py --prepare-stock cache/geothermal-stock --scenario caves-geothermal --server /kit/pack-dev --bot /kit/moddedmc-bot --mods-directory /kit/mods --harness /kit/moddedmc-harness --gradle-home /kit/gradle --java /repo/cache/jdk-25.0.5+8/bin/java --pwsh /usr/bin/pwsh --companion /repo/companion/build/libs/moddedmc-companion-0.1.0.jar --headless-audio pulse
+```
+
+On shared multi-agent hosts, `--native-slots auto` reserves two cooperative CPU slots per native `pack-dev` + bot worker (e.g. up to 4 concurrent native servers on an 8-CPU host) so concurrent lanes do not starve timing assertions. Batch 3-5 related mechanics in the same crate into one build, pack, and cohort whenever practical. Group cases by exact package set. Each case must explicitly declare the whole kit before boot. Seeds come from tracked fixtures and default to 12345. Repeat `--asset-jar PATH` only for approved original assets. Python v3 checks strict runner compatibility during preparation. Supply `--pwsh /absolute/path/to/pwsh` for a reviewed v2 batch when needed. Unsupported inputs still require the ordinary runner.
 
 Independently review `native.json`, `cohort.json`, the intended cases, revision, ports and pins. The printed file digest identifies the draft. Use the approved digest to run it once. On reconnect use the second command alone.
 
