@@ -64,9 +64,39 @@ class LegendaryStairMapColorTests(unittest.TestCase):
         self.assertEqual(len(carrier["states"]), 80)
         self.assertEqual(source["instrument"], "basedrum")
         self.assertEqual({state["instrument"] for state in carrier["states"]}, {"basedrum"})
-        self.assertEqual(
-            sum(bool(state["state_flags"] & (1 << 13)) for state in carrier["states"]), 40
-        )
+        # The native codegen sets IS_WATERLOGGED; the raw extractor does
+        # not store this bit. Bind the actual property hashes and mixed-radix
+        # slot order, just as the pinned block codegen derives the wet bit.
+        properties = json.loads((ASSETS / "properties.json").read_text(encoding="utf-8"))
+        by_hash = {prop["hash_key"]: prop for prop in properties}
+        self.assertEqual(len(by_hash), len(properties))
+        slots = [by_hash[key] for key in carrier["properties"]]
+        names = [prop["serialized_name"] for prop in slots]
+        expected = {
+            "facing": ["north", "south", "west", "east"],
+            "half": ["top", "bottom"],
+            "shape": ["straight", "inner_left", "inner_right", "outer_left", "outer_right"],
+        }
+        self.assertEqual(len(names), 4)
+        self.assertEqual(set(names), {*expected, "waterlogged"})
+        sizes = []
+        for prop in slots:
+            name = prop["serialized_name"]
+            if name == "waterlogged":
+                self.assertEqual(prop["type"], "boolean")
+                sizes.append(2)
+            else:
+                self.assertEqual(prop["type"], "enum")
+                self.assertEqual(prop["values"], expected[name])
+                sizes.append(len(expected[name]))
+        self.assertEqual(math.prod(sizes), len(carrier["states"]))
+        stride = math.prod(sizes[names.index("waterlogged") + 1 :])
+        wet = [(index // stride) % 2 == 0 for index in range(len(carrier["states"]))]
+        self.assertEqual(sum(wet), 40)
+        self.assertEqual(len(wet) - sum(wet), 40)
+        state_ids = [state["id"] for state in carrier["states"]]
+        self.assertEqual(state_ids, list(range(state_ids[0], state_ids[0] + len(state_ids))))
+        self.assertFalse(wet[state_ids.index(carrier["default_state_id"])])
         self.assertTrue(
             all(state.get("block_entity_type") in (None, 65535) for state in carrier["states"])
         )
