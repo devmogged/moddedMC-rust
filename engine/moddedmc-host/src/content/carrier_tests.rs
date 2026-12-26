@@ -196,8 +196,8 @@ fn carrier_pools_are_disjoint_and_never_reserve_replacements() -> io::Result<()>
 }
 
 #[test]
-fn terrain_cubes_beat_earlier_multi_state_blocks_and_overflow_uses_logical_models()
--> io::Result<()> {
+fn terrain_cubes_beat_earlier_multi_state_blocks_and_overflow_uses_logical_models() -> io::Result<()>
+{
     let mut blocks = Vec::new();
     // Alphabetically early mod with 200 multi-state blocks (2,000 looks -> exceeds stock pool).
     for i in 0..200 {
@@ -439,8 +439,7 @@ fn lazy_entity_with_custom_data_survives_save_reload_and_pruner()
     );
     drop(pending);
 
-    let reloaded =
-        ChunkData::internal_from_bytes(&chunk.internal_to_bytes(), Vector2::new(0, 0))?;
+    let reloaded = ChunkData::internal_from_bytes(&chunk.internal_to_bytes(), Vector2::new(0, 0))?;
     reloaded.mark_dirty(false);
     assert_eq!(super::prune_stale_pending_block_entities(&reloaded), 2);
     assert!(reloaded.is_dirty());
@@ -464,9 +463,7 @@ fn lazy_entity_with_custom_data_survives_save_reload_and_pruner()
         Some(42)
     );
     assert!(pending.contains_key(&pos_eager_empty) && pending.contains_key(&pos_vanilla));
-    assert!(
-        !pending.contains_key(&pos_lazy_empty) && !pending.contains_key(&pos_entityless_stale)
-    );
+    assert!(!pending.contains_key(&pos_lazy_empty) && !pending.contains_key(&pos_entityless_stale));
     drop(pending);
 
     let reloaded_again =
