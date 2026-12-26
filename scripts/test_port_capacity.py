@@ -208,10 +208,17 @@ class CapacityTests(unittest.TestCase):
             rc = cohort.prepare_stock([str(out), *flags])
         self.assertEqual(rc, 0)
         plan = cohort.read_json(out / "cohort.json")
-        self.assertEqual(len(plan["tasks"]), 2)
-        self.assertEqual([t["scenario"] for t in plan["tasks"]], ["a", "b"])
-        self.assertEqual(plan["tasks"][1]["port"] - plan["tasks"][0]["port"], 2)
+        self.assertEqual(len(plan["tasks"]), 1)
+        self.assertEqual(plan["tasks"][0]["scenarios"], ["a", "b"])
         self.assertTrue(all("linux_natives" not in t["rig"] for t in plan["tasks"]))
+
+        cold = root / "draft-cold"
+        with patch.object(native_batch, "ROOT", repo):
+            self.assertEqual(cohort.prepare_stock([str(cold), *flags, "--batch-size", "1"]), 0)
+        cold_plan = cohort.read_json(cold / "cohort.json")
+        self.assertEqual(len(cold_plan["tasks"]), 2)
+        self.assertEqual([t["scenario"] for t in cold_plan["tasks"]], ["a", "b"])
+        self.assertEqual(cold_plan["tasks"][1]["port"] - cold_plan["tasks"][0]["port"], 2)
 
         mirror = root / "mirror"
         mirror.mkdir()
@@ -222,11 +229,11 @@ class CapacityTests(unittest.TestCase):
             self.assertEqual(cohort.prepare_stock(
                 [str(selected), *flags, "--linux-natives", str(mirror)]), 0)
             pinned = cohort.read_json(selected / "cohort.json")
+            self.assertEqual(len(pinned["tasks"]), 1)
             for task in pinned["tasks"]:
                 self.assertEqual(task["rig"]["linux_natives"], dict(
                     path=str(mirror), sha256=cohort.LINUX_NATIVE_MIRROR_SHA256))
-                self.assertIn("scenario", task)
-                self.assertNotIn("scenarios", task)
+                self.assertEqual(task["scenarios"], ["a", "b"])
             for i, invalid in enumerate((root / "missing", wrong)):
                 rejected = root / f"rejected-{i}"
                 with self.assertRaises(SystemExit) as error:

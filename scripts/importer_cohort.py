@@ -937,6 +937,8 @@ def prepare_stock(argv):
     parser.add_argument("--headless-audio", choices=("pulse",), default=None,
                         help="optional explicit Linux headless software audio mode")
     parser.add_argument("--asset-jar", action="append", type=Path, default=[])
+    parser.add_argument("--batch-size", type=int, default=6,
+                        help="max scenarios per warm client-batch task (default: 6; pass 1 for cold per-scenario)")
     args = parser.parse_args(argv)
 
     def file_pin(path, *, executable=False):
@@ -978,16 +980,20 @@ def prepare_stock(argv):
         if args.headless_audio is not None:
             rig["headless_audio"] = args.headless_audio
         harness = file_pin(args.harness, executable=True)
-        base_port = args.port_number if args.port_number is not None else pick_free_port_base(len(args.scenario))
+        require(args.batch_size >= 1, "batch-size must be >= 1")
+        chunks = [args.scenario[i:i + args.batch_size] for i in range(0, len(args.scenario), args.batch_size)]
+        base_port = args.port_number if args.port_number is not None else pick_free_port_base(len(chunks))
         tasks = []
         used_ids = set()
-        for i, name in enumerate(args.scenario):
-            slug = re.sub(r"[^a-zA-Z0-9._-]+", "-", name).strip("-")[:52] or f"case-{i + 1}"
-            tid = f"stock-{slug}"
+        for i, batch in enumerate(chunks):
+            first = batch[0]
+            slug = re.sub(r"[^a-zA-Z0-9._-]+", "-", first).strip("-")[:52] or f"case-{i + 1}"
+            tid = f"stock-{slug}" if len(batch) == 1 else f"stock-batch-{i + 1}-{slug[:40]}"
             if tid in used_ids:
                 tid = f"stock-{i + 1}-{slug[:46]}"
             used_ids.add(tid)
-            tasks.append(dict(id=tid, kind="stock", after=[], scenario=name,
+            scene_kv = dict(scenario=first) if len(batch) == 1 else dict(scenarios=batch)
+            tasks.append(dict(id=tid, kind="stock", after=[], **scene_kv,
                               port=base_port + 2 * i, kit=kit, harness=harness,
                               rigs=bool(args.rigs), rig=rig))
         plan = dict(version=1, revision=revision, tasks=tasks)
@@ -1003,7 +1009,10 @@ def prepare_stock(argv):
             plan=str(plan_path),
             sha256=plan_sha,
             revision=revision,
-            tasks=[dict(id=t["id"], scenario=t["scenario"], port=t["port"]) for t in tasks],
+            tasks=[
+                dict(id=t["id"], port=t["port"], **({"scenarios": t["scenarios"]} if "scenarios" in t else {"scenario": t["scenario"]}))
+                for t in tasks
+            ],
             packages=sorted(kit["packages"]),
             run_command=f"python -B scripts/port_batch.py --run-cohort {plan_path} --sha256 {plan_sha}"
                         + (f" --stock-slots {slots}" if slots > 1 else ""),
