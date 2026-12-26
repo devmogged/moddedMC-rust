@@ -1,0 +1,173 @@
+# Draft-only qualification of a roster snapshot using isolated local worlds.
+# The normal CI and production workflows are unchanged.
+name: Recruits faction roster proof (draft only)
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  faction-embargo:
+    name: Check four players and two dated faction memberships
+    if: github.event.pull_request.number == 4964 && github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'dot/recruits-faction-roster-embargo'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      CARGO_INCREMENTAL: '0'
+      CARGO_BUILD_JOBS: '2'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Compare old and new faction actions on the identical stock host
+        if: github.event_name == 'pull_request' && github.event.pull_request.number == 4964 && github.event.pull_request.head.repo.full_name == github.repository
+        timeout-minutes: 14
+        shell: bash
+        run: |
+          set -euo pipefail
+          product=eac2b13e0049b95df9d3e50a7eb1c1a8da7636e1
+          control=1a81436f1f0d24de602895513b7bfd95cae295d7
+          git fetch --no-tags --depth=1 origin "$product" "$control"
+          merged=$(git rev-parse HEAD)
+          trap 'git -c submodule.recurse=false checkout --quiet --detach "$merged"' EXIT
+          git -c submodule.recurse=false checkout --quiet --detach "$product"
+          test "$(git rev-parse HEAD)" = "$product"
+          test "$(git rev-parse HEAD^{tree})" = 10756d3fd7f56ac65fe8009f802092e7eb3eaa69
+          test "$(git rev-parse HEAD:engine/pumpkin)" = 876ed03cefe10107e595fd8aafaf137ba7d39b6f
+          git diff --quiet "$control" "$product" -- engine api .cargo shared Cargo.toml Cargo.lock rust-toolchain.toml scripts/pack-mod.ps1 scripts/scenario.ps1
+          root="$RUNNER_TEMP/recruits-faction-roster"
+          mkdir -p "$root/before" "$root/after" cache/mc-26.3
+          jar="$PWD/cache/mc-26.3/server.jar"
+          stock=33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c
+          if [[ ! -f "$jar" ]]; then curl --fail --silent --show-error --location "https://piston-data.mojang.com/v1/objects/$stock/server.jar" -o "$jar"; fi
+          printf '%s  %s\n' "$stock" "$jar" | sha1sum --check
+          export PUMPKIN_MINECRAFT_SERVER_JAR="$jar" MODDEDMC_ASSET_JARS="$jar"
+          binary=00c6c1582b8c2b6848055cc9aae0796dc2486e2a
+          git fetch --no-tags --depth=1 origin "$binary"
+          git diff --quiet "$binary" "$product" -- engine api shared .cargo Cargo.toml Cargo.lock rust-toolchain.toml .github/workflows/perf-gate.yml scripts/pack-mod.ps1 scripts/scenario.ps1
+          mkdir -p "$root/official"
+          curl --fail --silent --show-error --location "https://github.com/devmogged/moddedMC-rust/releases/download/linux-binaries/linux-x86_64-$binary.tar.gz" -o "$root/host.tgz"
+          printf '%s  %s\n' 097f3ae98465eae576d2ed286d5159fe76f3b5b5fb18b60c993225e43b4eda42 "$root/host.tgz" | sha256sum --check
+          tar -xzf "$root/host.tgz" -C "$root/official" pack-dev moddedmc-bot commit.txt
+          test "$(cat "$root/official/commit.txt")" = "$binary"
+          host="$root/official/pack-dev"
+          bot="$root/official/moddedmc-bot"
+          git -c submodule.recurse=false checkout --quiet --detach "$control"
+          CARGO_TARGET_DIR="$root/before-build" pwsh -NoProfile -File scripts/pack-mod.ps1 -Crate recruits -OutDir "$root/before"
+          git -c submodule.recurse=false checkout --quiet --detach "$product"
+          test "$(git rev-parse HEAD^{tree})" = 10756d3fd7f56ac65fe8009f802092e7eb3eaa69
+          CARGO_TARGET_DIR="$root/after-build" pwsh -NoProfile -File scripts/pack-mod.ps1 -Crate recruits -OutDir "$root/after"
+          oldlib=$(unzip -p "$root/before/recruits.mmc" linux-x86_64.so | sha256sum | cut -d' ' -f1)
+          newlib=$(unzip -p "$root/after/recruits.mmc" linux-x86_64.so | sha256sum | cut -d' ' -f1)
+          test "$oldlib" != "$newlib"
+          sha256sum "$host" "$bot" "$root/before/recruits.mmc" "$root/after/recruits.mmc"
+          echo "Faction roster snapshot: unchanged=$oldlib candidate=$newlib engine=$(git rev-parse HEAD:engine/pumpkin)"
+          cat >"$root/before.txt" <<'SCENARIO'
+          mods target\mods\recruits.mmc
+          start
+          expect moddedmc: loaded recruits
+          cmd forceload add 1020 1020 1054 1035
+          await-cmd 60 ^Test passed$ && execute if loaded 1020 101 1020 if loaded 1020 101 1024 if loaded 1024 101 1020 if loaded 1024 101 1024 if loaded 1040 101 1020 if loaded 1040 101 1024
+          cmd difficulty peaceful
+          cmd gamerule minecraft:spawn_mobs false
+          cmd gamerule minecraft:advance_time false
+          cmd time set noon
+          cmd fill 1020 101 1020 1054 108 1035 minecraft:air
+          cmd fill 1020 100 1020 1054 100 1035 minecraft:stone
+          botstart alice
+          await 30 \[bot\] joined as alice
+          bot physics manual
+          await 10 \[bot\] did: physics manual
+          cmd op alice
+          cmd gamemode survival alice
+          cmd tp alice 1024.5 101 1024.5
+          cmd item replace entity alice hotbar.0 with recruits:villager_noble_spawn_egg
+          await 15 Replaced a slot on alice
+          bot hotbar 0
+          bot use 1025 100 1025
+          await-cmd 10 Test passed && execute positioned 1025.5 101 1025.5 if entity @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:villager_noble"}}},distance=..5]
+          cmd tag @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:villager_noble"}}},limit=1] add merchant
+          await 15 Added tag 'merchant'
+          bot cmd recruits admin nobleVillagerManager addNobleTrade messenger 2 @e[tag=merchant,limit=1]
+          await 20 Noble trades updated
+          bot cmd recruits noble @e[tag=merchant,limit=1]
+          await 15 recruits:messenger: 32 minecraft:emerald \(2/2 available\)
+          cmd item replace entity alice hotbar.0 with minecraft:emerald 32
+          bot expect inventory-within 10 slot 36 minecraft:emerald 32
+          await 15 \[bot\] did: expect inventory-within 10 slot 36 minecraft:emerald 32
+          bot cmd recruits-faction create red
+          await 15 Faction created
+          bot expect inventory-within 10 slot 36 minecraft:emerald 22
+          await 15 \[bot\] did: expect inventory-within 10 slot 36 minecraft:emerald 22
+          cmd team join red @e[tag=merchant,limit=1]
+          await 10 Added .* to team red$
+          botstart bob
+          await 20 \[bot\] joined as bob
+          botselect bob
+          bot physics manual
+          await 10 \[bot\] did: physics manual
+          cmd op bob
+          cmd gamemode survival bob
+          cmd tp bob 1026.5 101 1025.5
+          cmd item replace entity bob hotbar.0 with minecraft:emerald 42
+          bot expect inventory-within 10 slot 36 minecraft:emerald 42
+          await 15 \[bot\] did: expect inventory-within 10 slot 36 minecraft:emerald 42
+          bot cmd recruits-faction create blue
+          await 15 Faction created
+          bot expect inventory-within 10 slot 36 minecraft:emerald 32
+          await 15 \[bot\] did: expect inventory-within 10 slot 36 minecraft:emerald 32
+          bot cmd recruits noble @e[tag=merchant,limit=1]
+          await 15 recruits:messenger: 32 minecraft:emerald \(2/2 available\)
+          botstart carol
+          await 20 \[bot\] joined as carol
+          cmd op carol
+          botselect bob
+          bot cmd recruits-faction invite carol
+          await 15 Invitation sent
+          botselect carol
+          bot cmd recruits-faction join blue
+          await 15 Joined faction
+          bot quit
+          await-cmd 15 ^Test passed && execute unless entity @a[name=carol]
+          botselect alice
+          cmd summon minecraft:villager 1030.5 101 1027.5 {NoAI:1b,Age:0,Xp:40,Tags:["candidate"]}
+          cmd summon minecraft:villager 1031.5 101 1027.5 {NoAI:1b,Age:0,Xp:40,Tags:["candidate"]}
+          cmd summon minecraft:villager 1032.5 101 1027.5 {NoAI:1b,Age:0,Xp:40,Tags:["candidate"]}
+          # Each successful hire requires at least three eligible villagers before its debit.
+          cmd summon minecraft:villager 1033.5 101 1027.5 {NoAI:1b,Age:0,Xp:40,Tags:["candidate"]}
+          await-cmd 30 ^Test passed\. Count: 4$ && execute if entity @e[tag=candidate]
+          botselect bob
+          bot hotbar 0
+          bot cmd recruits noble @e[tag=merchant,limit=1] select messenger blue
+          await 15 Offer selected
+          botselect alice
+          bot cmd recruits-faction embargo-faction blue
+          # The old module has no bulk action. The status reply is a command-order barrier,
+          # not evidence that the preceding command succeeded.
+          bot cmd recruits-faction status
+          await 15 red: members \[alice\]
+          botselect bob
+          cmd tp @e[tag=merchant,limit=1] 1025.5 101 1025.5
+          await-cmd 20 ^Test passed\. Count: 1$ && execute positioned 1025.5 101 1025.5 if entity @e[tag=merchant,distance=..0.5]
+          bot use-entity villager 1025.5 101 1025.5 main
+          await 20 Noble hired recruits:messenger for 32 minecraft:emerald
+          bot expect inventory-within 10 slot 36 air 0
+          await 15 \[bot\] did: expect inventory-within 10 slot 36 air 0
+          await-cmd 20 ^Test passed\. Count: 3$ && execute if entity @e[tag=candidate]
+          await-cmd 20 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:messenger"}}}]
+          bot quit
+          botselect alice
+          bot quit
+          stop
+          reject-log (?i)panic|panicked|\[bot\] error
+          SCENARIO
+          CARGO_TARGET_DIR="$root/after-build" cargo test --locked -p recruits --lib factions::tests::embargo_snapshots_the_roster_not_the_faction_id -- --exact | tee "$root/unit.log"
+          grep -F "1 passed; 0 failed;" "$root/unit.log"
+          common=(-Seed 1799152104185914547 -DefaultSimulationDistance 6 -Compression -RequiredMmcCount 1 -NoCache -FailFast -Exe "$host" -BotExe "$bot")
+          result=0
+          pwsh -NoProfile -File scripts/scenario.ps1 -Scenario "$root/before.txt" -RunDir run/ci-recruits-embargo-before -Port 30727 "${common[@]}" -ModsDirectory "$root/before" | tee "$root/before.log" || result=1
+          pwsh -NoProfile -File scripts/scenario.ps1 -Scenario tests/scenarios/recruits-faction-embargo.txt -RunDir run/ci-recruits-embargo-after -Port 30729 "${common[@]}" -ModsDirectory "$root/after" | tee "$root/after.log" || result=1
+          exit "$result"
