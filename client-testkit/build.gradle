@@ -1,3 +1,19 @@
+import java.nio.ByteBuffer
+import java.nio.channels.FileChannel
+import java.nio.channels.FileLock
+import java.nio.channels.OverlappingFileLockException
+import java.nio.charset.StandardCharsets
+import java.nio.file.*
+import java.nio.file.attribute.BasicFileAttributes
+import java.security.MessageDigest
+import java.util.regex.Pattern
+import java.util.zip.ZipEntry
+import java.util.zip.ZipFile
+import java.util.zip.ZipOutputStream
+import org.gradle.api.file.FileCollection
+import org.gradle.api.tasks.Delete
+import org.gradle.api.tasks.compile.JavaCompile
+
 plugins {
     id 'net.fabricmc.fabric-loom' version "${loom_version}"
 }
@@ -125,62 +141,674 @@ if (prebuiltKit.present) {
     tasks.named('runClientGameTest') {
         doFirst { verifyRuntime() }
     }
-} else {
-    // Restored worktrees can have different bytes with identical file sizes and
-    // timestamps. A mixed testkit can link at startup and crash much later.
-    def sources = sourceSets.main.java
-    def classes = tasks.named('compileJava', JavaCompile).flatMap { it.destinationDirectory }
-    def receipt = layout.buildDirectory.file('testkit-classes.sha256').get().asFile
-    def fingerprint = { files ->
-        def digest = java.security.MessageDigest.getInstance('SHA-256')
-        files.files.sort { it.path }.each { entry ->
-            digest.update(relativePath(entry).getBytes('UTF-8'))
-            digest.update((byte) 0)
-            def content = java.security.MessageDigest.getInstance('SHA-256')
-            entry.eachByte(65536) { bytes, size -> content.update(bytes, 0, size) }
-            digest.update(content.digest())
-        }
-        digest.digest().encodeHex().toString()
-    }
-    def compiled = { classes.get().asFileTree.matching { include '**/*.class' } }
-    def current = {
-        receipt.isFile() && receipt.length() == 129 &&
-            receipt.getText('US-ASCII') == fingerprint(sources) + ':' + fingerprint(compiled())
-    }
-    tasks.named('compileJava', JavaCompile) {
-        // Reuse the complete verified set, or compile the small testkit together.
-        options.incremental = false
-        outputs.file(receipt)
-        outputs.upToDateWhen { current() }
-        def before
-        doFirst {
-            before = fingerprint(sources)
-            // Gradle only removes its recorded outputs. A restored nested class
-            // can otherwise survive even a non-incremental compile.
-            def destination = new File(projectDir, 'build/classes/java/main').toPath()
-            compiled().each { output ->
-                def path = output.toPath()
-                if (!path.startsWith(destination) || path.toRealPath() != path) {
-                    throw new GradleException('Unexpected testkit class output path')
-                }
-                java.nio.file.Files.delete(path)
-            }
-        }
-        doLast {
-            if (before != fingerprint(sources)) {
-                throw new GradleException('Testkit sources changed during compilation')
-            }
-            receipt.setText(before + ':' + fingerprint(compiled()), 'US-ASCII')
-        }
-    }
-    tasks.named('runClientGameTest') {
-        doFirst {
-            if (!current()) throw new GradleException('Testkit sources or classes changed before client launch')
-        }
-    }
 }
 tasks.withType(JavaCompile).configureEach { options.release = 25 }
 test { useJUnitPlatform() }
+
+// This is a content attestation for the ordinary source-bound Testkit, not
+// for the independently verified source-free bundle. A stamp is not a proof
+// of gameplay. The only trusted class output is the actual JavaCompile tree.
+class StockTestkitContent {
+    static final LinkOption NO_LINKS = LinkOption.NOFOLLOW_LINKS
+    static final String PREFIX = 'dev/moddedmc/testkit/'
+    static final long MAX_FILE = 1024L * 1024 * 1024
+    static MessageDigest digest() { MessageDigest.getInstance('SHA-256') }
+    static String hex(MessageDigest d) { d.digest().encodeHex().toString() }
+
+    static void part(MessageDigest d, Object value) {
+        d.update((byte) (value == null ? 0 : 1))
+        if (value == null) return
+        byte[] bytes = String.valueOf(value).getBytes(StandardCharsets.UTF_8)
+        d.update(ByteBuffer.allocate(4).putInt(bytes.length).array())
+        d.update(bytes)
+    }
+
+    static BasicFileAttributes attrs(Path path) {
+        Files.readAttributes(path, BasicFileAttributes, NO_LINKS)
+    }
+
+    static Path plain(Path path, boolean directory) {
+        Path p = path.toAbsolutePath().normalize()
+        if (p.toRealPath() != p || (directory ? !attrs(p).directory : !attrs(p).regularFile)) {
+            throw new GradleException('Linked or unexpected Testkit input/output path')
+        }
+        p
+    }
+
+    static String fileHash(Path path) {
+        Path p = plain(path, false)
+        def before = attrs(p)
+        if (before.size() > MAX_FILE) throw new GradleException('Oversized Testkit build input')
+        def d = digest()
+        long size = 0
+        Files.newInputStream(p, NO_LINKS).withCloseable { stream ->
+            byte[] buffer = new byte[65536]
+            int n
+            while ((n = stream.read(buffer)) != -1) {
+                size += n
+                if (size > before.size()) throw new GradleException('Changing Testkit build input')
+                d.update(buffer, 0, n)
+            }
+        }
+        def after = attrs(p)
+        if (size != before.size() || size != after.size() || before.fileKey() != after.fileKey() ||
+                before.lastModifiedTime() != after.lastModifiedTime() || !after.regularFile ||
+                p.toRealPath() != p) throw new GradleException('Changing Testkit build input')
+        hex(d)
+    }
+
+    static List<Path> entries(Path root) {
+        root = plain(root, true)
+        Files.walk(root).withCloseable { stream ->
+            // Bounded even for an accidentally redirected project/classpath.
+            def paths = stream.limit(20001).toList()
+            if (paths.size() > 20000) throw new GradleException('Too many Testkit build entries')
+            paths.sort(false) { root.relativize(it).toString() }
+        }
+    }
+
+    static Map tree(Path root) {
+        root = plain(root, true)
+        def d = digest()
+        def classes = [] as Set
+        int count = 0
+        long total = 0
+        entries(root).each { path ->
+            def name = root.relativize(path).toString().replace(File.separatorChar, '/' as char)
+            if (attrs(path).directory) {
+                plain(path, true)
+                part(d, 'directory'); part(d, name)
+            } else {
+                total += attrs(path).size()
+                if (total > 2L * MAX_FILE) throw new GradleException('Oversized Testkit build tree')
+                part(d, 'file'); part(d, name); part(d, fileHash(path))
+                if (name.endsWith('.class')) classes.add(name)
+                count++
+            }
+        }
+        [sha: hex(d), classes: classes, count: count]
+    }
+
+    static List<Path> ordered(FileCollection files) {
+        if (files == null || files.asPath.empty) return []
+        files.asPath.split(Pattern.quote(File.pathSeparator), -1).collect {
+            if (it.empty) throw new GradleException('Empty Testkit build classpath entry')
+            Path.of(it).toAbsolutePath().normalize()
+        }
+    }
+
+    static void inputPath(MessageDigest d, Path path, Map seen) {
+        def real = path.toRealPath()
+        part(d, path); part(d, real)
+        if (!seen.containsKey(real)) {
+            seen[real] = attrs(real).directory ? tree(real).sha : fileHash(real)
+        }
+        part(d, seen[real])
+    }
+
+    static String input(JavaCompile task, Path projectRoot, String context, File wrapper, String gradleVersion) {
+        if (Files.exists(projectRoot.resolve('buildSrc'), NO_LINKS)) {
+            throw new GradleException('Unreviewed additional Testkit build logic')
+        }
+        def compiler = task.javaCompiler.get()
+        def metadata = compiler.metadata
+        def home = metadata.installationPath.asFile.toPath().toRealPath()
+        def customHome = task.options.forkOptions.javaHome
+        def customExecutable = task.options.forkOptions.executable
+        if ((customHome != null && customHome.toPath().toRealPath() != home) ||
+                (customExecutable != null && Path.of(customExecutable).toRealPath() != compiler.executablePath.asFile.toPath().toRealPath()) ||
+                !task.options.failOnError) {
+            throw new GradleException('Stock Testkit requires the selected Java compiler and a successful full compilation')
+        }
+        def args = task.options.allCompilerArgs
+        // Managed paths must come from the actual task file collections below,
+        // not a second response file or a raw classpath override.
+        if (args.any { arg -> arg.startsWith('@') || arg.startsWith('-J') || arg.startsWith('-Xbootclasspath') ||
+                ['-cp', '-classpath', '--class-path', '-sourcepath', '--source-path',
+                 '-processorpath', '--processor-path', '--processor-module-path',
+                 '-bootclasspath', '--module-path', '-p', '--patch-module', '--module-source-path',
+                 '--upgrade-module-path', '--system', '-extdirs', '-endorseddirs', '-s', '-d', '-h']
+                    .any { arg == it || arg.startsWith(it + '=') } }) {
+            throw new GradleException('Unsupported raw path/response override in the stock Testkit compiler')
+        }
+        def d = digest()
+        def seen = [:]
+        part(d, 'testkit-java-compile-input-v1')
+        part(d, context); part(d, gradleVersion)
+        ['build.gradle', 'settings.gradle', 'gradle.properties'].each {
+            part(d, it); part(d, fileHash(projectRoot.resolve(it)))
+        }
+        part(d, fileHash(wrapper.toPath()))
+        part(d, fileHash(wrapper.toPath().resolveSibling('gradle-wrapper.properties')))
+        [metadata.languageVersion, metadata.vendor, metadata.javaRuntimeVersion, metadata.jvmVersion,
+            task.sourceCompatibility, task.targetCompatibility, task.options.release.orNull,
+            task.options.encoding, task.options.javaModuleVersion.orNull, task.options.javaModuleMainClass.orNull,
+            task.options.debug, task.options.debugOptions.debugLevel,
+            task.options.deprecation, task.options.warnings, task.options.verbose, task.options.fork,
+            task.modularity.inferModulePath.get(), java.nio.charset.Charset.defaultCharset().name(),
+            Locale.getDefault().toLanguageTag(), args.size()].each { part(d, it) }
+        args.each { part(d, it) }
+        if (task.options.fork) {
+            def forkArgs = task.options.forkOptions.allJvmArgs
+            part(d, forkArgs.size())
+            forkArgs.each { part(d, it) }
+        }
+        [compiler.executablePath.asFile.toPath(), home.resolve('release'), home.resolve('lib/modules'),
+            home.resolve('lib/ct.sym')].each { inputPath(d, it, seen) }
+        def sources = task.source.files.collect { it.toPath().toAbsolutePath().normalize() }
+        if (sources.empty) throw new GradleException('Source-bound stock Testkit has no Java sources')
+        part(d, 'ordered source'); part(d, sources.size())
+        sources.each {
+            if (!it.startsWith(projectRoot)) throw new GradleException('External Testkit Java source')
+            plain(it, false)
+            inputPath(d, it, seen)
+        }
+        [['compile classpath', task.classpath], ['annotation processor path', task.options.annotationProcessorPath],
+            ['sourcepath', task.options.sourcepath], ['bootstrap classpath', task.options.bootstrapClasspath]].each { row ->
+            def paths = ordered(row[1])
+            part(d, row[0]); part(d, paths.size())
+            paths.each { inputPath(d, it, seen) }
+        }
+        // Include additional declared file inputs from Loom/argument providers,
+        // not only the public JavaCompile source and classpath properties.
+        def extra = task.inputs.files.files.collect { it.toPath().toAbsolutePath().normalize() }.sort()
+        part(d, 'declared task inputs'); part(d, extra.size())
+        extra.each {
+            if (Files.notExists(it, NO_LINKS)) {
+                part(d, it); part(d, 'absent')
+            } else inputPath(d, it, seen)
+        }
+        hex(d)
+    }
+
+    static void admitContext(String context, String cacheable, boolean strict) {
+        if (context == null || !(context ==~ /[0-9a-f]{64}/) || !(cacheable in ['0', '1'])) {
+            throw new GradleException('Missing or invalid owning Testkit compile context')
+        }
+        if (strict && cacheable != '1') {
+            throw new GradleException('Strict stock Testkit rejects unsupported ambient compiler/JVM context')
+        }
+    }
+
+    static String record(String input, String output) { "testkit-java-compile-v1\n${input}\n${output}\n" }
+
+    // Retain the protected source:class byte contract, including relative
+    // filenames, ordering, the zero separator and binary per-file SHA-256.
+    static String ownerFingerprint(Collection<File> files, Closure relative) {
+        def d = digest()
+        files.toList().sort { it.path }.each { entry ->
+            d.update(String.valueOf(relative(entry)).getBytes(StandardCharsets.UTF_8))
+            d.update((byte) 0)
+            d.update(fileHash(entry.toPath()).decodeHex())
+        }
+        hex(d)
+    }
+
+    static String readReceipt(Path path) {
+        if (Files.notExists(path, NO_LINKS)) return null
+        plain(path, false)
+        def before = attrs(path)
+        if (before.size() > 160) return null
+        byte[] bytes = Files.newInputStream(path, NO_LINKS).withCloseable { it.readNBytes(161) }
+        def after = attrs(path)
+        if (bytes.length != before.size() || before.size() != after.size() ||
+                before.fileKey() != after.fileKey() || before.lastModifiedTime() != after.lastModifiedTime() ||
+                !after.regularFile || path.toRealPath() != path) {
+            throw new GradleException('Changing Testkit compile receipt')
+        }
+        new String(bytes, StandardCharsets.US_ASCII)
+    }
+
+    static String receipt(Path path) {
+        def s = readReceipt(path)
+        (s != null && s ==~ /testkit-java-compile-v1\n[0-9a-f]{64}\n[0-9a-f]{64}\n/) ? s : null
+    }
+
+    static String ownerReceipt(Path path) {
+        def s = readReceipt(path)
+        (s != null && s ==~ /[0-9a-f]{64}:[0-9a-f]{64}/) ? s : null
+    }
+
+    static void removeReceipt(Path path) {
+        if (Files.exists(path, NO_LINKS)) {
+            plain(path, false)
+            Files.delete(path)
+        }
+    }
+
+    static void publish(Path path, String record) {
+        plain(path.parent, true)
+        if (Files.exists(path, NO_LINKS)) plain(path, false)
+        Path tmp = Files.createTempFile(path.parent, 'testkit-', '.tmp')
+        try {
+            Files.writeString(tmp, record, StandardCharsets.UTF_8, StandardOpenOption.WRITE)
+            Files.move(tmp, path, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+        } finally { Files.deleteIfExists(tmp) }
+    }
+
+    static Map output(Path root) {
+        if (Files.notExists(root, NO_LINKS)) return null
+        def result = tree(root)
+        if (!result.classes.any { it.startsWith(PREFIX) }) return null
+        result
+    }
+
+    static void validateOutputRoot(Path root) {
+        // Even when the destination does not exist, do not allow a linked
+        // existing parent to redirect an ordinary or stock compiler write.
+        Path p = root
+        while (Files.notExists(p, NO_LINKS)) p = p.parent
+        plain(p, true)
+    }
+
+    static void clearOwnerClasses(Path root, Collection<File> files) {
+        validateOutputRoot(root)
+        def selected = files.collect { it.toPath().toAbsolutePath().normalize() }
+        selected.each { path ->
+            if (!path.startsWith(root) || !path.fileName.toString().endsWith('.class')) {
+                throw new GradleException('Unexpected testkit class output path')
+            }
+            plain(path, false)
+        }
+        // Preserve the ordinary owner's existing class-only cleanup.
+        selected.each { Files.delete(it) }
+    }
+
+    static void clearClasses(Path root) {
+        validateOutputRoot(root)
+        if (Files.notExists(root, NO_LINKS)) return
+        def paths = entries(root)
+        // Validate the entire old tree before removing any class output.
+        paths.each { path -> plain(path, attrs(path).directory) }
+        paths.reverseEach { if (it != root) Files.delete(it) }
+    }
+
+    static String runtime(FileCollection classpath, Path classes, Set classNames) {
+        def paths = ordered(classpath)
+        def d = digest()
+        part(d, 'testkit-loom-runtime-classpath-v1'); part(d, paths.size())
+        int selected = 0
+        paths.each { p ->
+            def real = p.toRealPath()
+            part(d, p); part(d, real)
+            if (real == classes) {
+                selected++
+            } else if (attrs(real).directory) {
+                if (Files.exists(real.resolve(PREFIX), NO_LINKS) ||
+                        classNames.any { Files.exists(real.resolve(it), NO_LINKS) }) {
+                    throw new GradleException('Unexpected second Testkit classpath directory')
+                }
+            } else {
+                plain(real, false)
+                new ZipFile(real.toFile()).withCloseable { zip ->
+                    if (zip.size() > 200000) throw new GradleException('Oversized Testkit runtime archive index')
+                    if (zip.stream().anyMatch { entry ->
+                        def name = entry.name.replaceFirst(/^META-INF\/versions\/[0-9]+\//, '')
+                        name.endsWith('.class') && (name.startsWith(PREFIX) || classNames.contains(name))
+                    }) throw new GradleException('Unexpected second Testkit classpath archive')
+                }
+            }
+        }
+        if (selected != 1) throw new GradleException('Actual Loom runtime must contain the verified Testkit class directory once')
+        hex(d)
+    }
+}
+
+// Two separate stable lock files: admission is held only across the compile
+// and verified exclusive-to-shared transition. Shared output readers remain
+// held by the Gradle launch invocation until its actual JVM exits.
+class StockTestkitLease implements AutoCloseable {
+    FileChannel admissionChannel
+    FileChannel outputChannel
+    FileLock admission
+    FileLock output
+    final Path directory
+
+    StockTestkitLease(Path directory) {
+        this.directory = directory
+        StockTestkitContent.plain(directory.parent.parent, true)
+        if (Files.notExists(directory.parent, LinkOption.NOFOLLOW_LINKS)) {
+            try { Files.createDirectory(directory.parent) } catch (FileAlreadyExistsException ignored) { }
+        }
+        StockTestkitContent.plain(directory.parent, true)
+        Files.createDirectories(directory)
+        StockTestkitContent.plain(directory, true)
+        try {
+            admissionChannel = open(directory.resolve('admission.lock'))
+            outputChannel = open(directory.resolve('classes.lock'))
+            long until = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(120)
+            while (admission == null) {
+                admission = admissionChannel.tryLock()
+                if (admission != null) break
+                if (System.nanoTime() >= until) throw new GradleException('Timed out waiting for Testkit compile admission')
+                Thread.sleep(50)
+            }
+        } catch (Throwable failure) {
+            close()
+            throw failure
+        }
+    }
+
+    static FileChannel open(Path path) {
+        FileChannel.open(path, StandardOpenOption.CREATE, StandardOpenOption.READ,
+                StandardOpenOption.WRITE, LinkOption.NOFOLLOW_LINKS)
+    }
+    boolean writer() {
+        output = outputChannel.tryLock()
+        output != null
+    }
+    void reader() {
+        if (output != null) output.release()
+        output = outputChannel.tryLock(0L, Long.MAX_VALUE, true)
+        if (output == null || !output.shared) throw new GradleException('Cannot acquire a shared Testkit class lease')
+    }
+    void releaseAdmission() {
+        if (admission != null) { admission.release(); admission = null }
+        if (admissionChannel != null) { admissionChannel.close(); admissionChannel = null }
+    }
+    @Override void close() {
+        try {
+            if (output != null) { output.release(); output = null }
+        } finally {
+            try {
+                if (outputChannel != null) { outputChannel.close(); outputChannel = null }
+            } finally { releaseAdmission() }
+        }
+    }
+}
+
+// Run the same prelaunch check without a graphical client or a server. The
+// explicit preflight uses the launcher's context key, not an arbitrary cached
+// Gradle outcome; the normal authenticated launcher uses this very same check.
+if (!prebuiltKit.present) {
+    def compileTask = tasks.named('compileJava', JavaCompile)
+    def gameTask = tasks.named('runClientGameTest')
+    def context = providers.environmentVariable('MODDEDMC_TESTKIT_COMPILE_CONTEXT').orNull
+    def cacheableFlag = providers.environmentVariable('MODDEDMC_TESTKIT_COMPILE_CACHEABLE').orNull
+    boolean strictContext = providers.environmentVariable('MODDEDMC_PACKAGED_ASSETS_ONLY').orNull == '1' ||
+            providers.environmentVariable('MMC_CLIENT_LINUX_NATIVES_REPO').present ||
+            providers.environmentVariable('MMC_CLIENT_LINUX_NATIVES_SHA256').present ||
+            providers.environmentVariable('MMC_CLIENT_HEADLESS_AUDIO').present
+    def root = projectDir.toPath().toAbsolutePath().normalize()
+    def guardDir = root.resolve('.gradle/moddedmc-stock-java-v1')
+    def wrapper = file('../companion/gradle/wrapper/gradle-wrapper.jar')
+    def stamp = guardDir.resolve('compile.receipt')
+    def ownerStamp = layout.buildDirectory.file('testkit-classes.sha256').get().asFile.toPath().toAbsolutePath().normalize()
+    def ownerSources = sourceSets.main.java
+    def ownerClasses = { compileTask.get().destinationDirectory.get().asFileTree.matching { include '**/*.class' } }
+    def ownerSource = { StockTestkitContent.ownerFingerprint(ownerSources.files, { entry -> relativePath(entry) }) }
+    def ownerClass = { StockTestkitContent.ownerFingerprint(ownerClasses().files, { entry -> relativePath(entry) }) }
+    def ownerCurrent = {
+        def old = StockTestkitContent.ownerReceipt(ownerStamp)
+        old != null && old == (ownerSource() + ':' + ownerClass())
+    }
+    def ownerPublish = { String before ->
+        if (before != ownerSource()) throw new GradleException('Testkit sources changed during compilation')
+        String record = before + ':' + ownerClass()
+        if (before != ownerSource()) throw new GradleException('Testkit sources changed during compilation')
+        StockTestkitContent.publish(ownerStamp, record)
+    }
+    def verifyTask = tasks.register('verifyStockTestkitCompile') {
+        dependsOn tasks.named('classes')
+    }
+    def state = [lease: null, input: null, record: null, shared: false, compiled: false, classes: null, ownerBefore: null]
+
+    def fingerprint = {
+        StockTestkitContent.input(compileTask.get(), root, context, wrapper, gradle.gradleVersion)
+    }
+    def verify = {
+        if (state.lease == null || state.classes == null) throw new GradleException('Stock Testkit compile was not admitted')
+        def input = fingerprint()
+        def output = StockTestkitContent.output(state.classes)
+        if (input != state.input || output == null ||
+                StockTestkitContent.record(input, output.sha) != state.record) {
+            throw new GradleException('Testkit source, compiler inputs or compiled output changed before Loom launch')
+        }
+        if (cacheableFlag == '1' && StockTestkitContent.receipt(stamp) != state.record) {
+            throw new GradleException('Testkit compile receipt changed before Loom launch')
+        }
+        if (!ownerCurrent()) throw new GradleException('Testkit sources or classes changed before client launch')
+        def runtime = StockTestkitContent.runtime(gameTask.get().classpath, state.classes, output.classes)
+        def origin = state.compiled ? 'compiled' : (state.shared ? 'verified-shared' : 'verified-gradle')
+        if (!state.shared) state.lease.reader()
+        state.lease.releaseAdmission()
+        if (cacheableFlag == '1') {
+            logger.lifecycle("[stock-testkit] origin=${origin} cacheable=1 input-sha256=${input} classes-sha256=${output.sha} runtime-classpath-order-sha256=${runtime}")
+        } else {
+            if (!state.compiled || state.shared) throw new GradleException('Unattested local Testkit must compile freshly')
+            logger.lifecycle('[stock-testkit-local] origin=fresh-unattested cacheable=0; no reusable attestation')
+        }
+    }
+    verifyTask.configure {
+        notCompatibleWithConfigurationCache('The Testkit output lease lives through actual task execution')
+        doLast { verify() }
+    }
+    gameTask.configure {
+        notCompatibleWithConfigurationCache('The Testkit output lease lives through the actual client')
+        doFirst { verify() }
+    }
+    compileTask.configure {
+        // The protected source:class receipt remains a declared Gradle output
+        // and an up-to-date gate even for ordinary direct compilation.
+        options.incremental = false
+        outputs.file(ownerStamp.toFile())
+        outputs.upToDateWhen { ownerCurrent() }
+        notCompatibleWithConfigurationCache('The shared Testkit class writer needs its actual output lease')
+    }
+    tasks.withType(Delete).configureEach {
+        notCompatibleWithConfigurationCache('A Testkit class deletion must not bypass live readers')
+    }
+
+    // Gradle 9 discards configuration-cache entries when these incompatible
+    // tasks are scheduled. Reject those actual writer/reader graphs rather
+    // than allowing a replay to skip the process-local lease callback.
+    // Unrelated task graphs and normal Gradle build caching are unchanged;
+    // the protected main Java compiler already requires nonincremental writes.
+    // The owning stock launcher supplies --no-configuration-cache.
+    gradle.taskGraph.whenReady { graph ->
+        def compile = compileTask.get()
+        boolean stock = graph.hasTask(gameTask.get()) || graph.hasTask(verifyTask.get())
+        def classes = compile.destinationDirectory.get().asFile.toPath().toAbsolutePath().normalize()
+        def writers = graph.allTasks.findAll { task ->
+            task instanceof Delete || task.outputs.files.files.any {
+                def p = it.toPath().toAbsolutePath().normalize()
+                p.startsWith(classes) || classes.startsWith(p)
+            }
+        }
+        if (!stock && writers.empty && !graph.hasTask(compile)) return
+        if (gradle.startParameter.configurationCacheRequested) {
+            throw new GradleException('Testkit class writers/readers require --no-configuration-cache')
+        }
+        // Do not let a custom output directory escape this checkout's lock.
+        if ((stock || graph.hasTask(compile)) && classes != root.resolve('build/classes/java/main')) {
+            throw new GradleException('Unexpected shared Testkit class output directory')
+        }
+        StockTestkitContent.plain(root, true)
+        state.lease = new StockTestkitLease(guardDir)
+        try {
+            gradle.buildFinished { if (state.lease != null) state.lease.close() }
+            if (!stock) {
+                if (!state.lease.writer()) {
+                    throw new GradleException('Testkit class writer conflicts with a live stock client')
+                }
+                if (graph.hasTask(compile)) {
+                    // Same protected source/class guard, now under the actual
+                    // writer lease. No stock attestation or shared reuse here.
+                    compile.doFirst {
+                        state.ownerBefore = ownerSource()
+                        StockTestkitContent.removeReceipt(ownerStamp)
+                        StockTestkitContent.clearOwnerClasses(classes, ownerClasses().files)
+                    }
+                    compile.doLast { ownerPublish(state.ownerBefore) }
+                }
+                return
+            }
+
+            StockTestkitContent.admitContext(context, cacheableFlag, strictContext)
+            if (!graph.hasTask(compile) || writers.any { it != compile } ||
+                    (graph.hasTask(gameTask.get()) && graph.hasTask(verifyTask.get()))) {
+                throw new GradleException('Stock Testkit requires the owning compile context and only its main Java compiler')
+            }
+            state.classes = classes
+            state.input = fingerprint()
+            boolean ownWriter = state.lease.writer()
+            if (!ownWriter) state.lease.reader()
+            def output = StockTestkitContent.output(classes)
+            def expected = output == null ? null : StockTestkitContent.record(state.input, output.sha)
+            boolean valid = cacheableFlag == '1' && expected != null && StockTestkitContent.receipt(stamp) == expected && ownerCurrent()
+            if (!ownWriter) {
+                if (!valid) throw new GradleException('Unverified Testkit classes cannot be rebuilt while stock clients are reading them')
+                state.shared = true
+                state.record = expected
+                // A Gradle cache miss is not permitted to write under a read
+                // lease. This is explicitly content-verified reuse, not a
+                // fabricated UP-TO-DATE outcome.
+                compile.onlyIf('verified shared Testkit class output is read-only') { false }
+                return
+            }
+            if (!valid) {
+                // The stale prior task history is not evidence: force just the
+                // actual main compiler to execute fully on this local miss.
+                compile.outputs.upToDateWhen { false }
+                compile.outputs.doNotCacheIf('unverified stock Testkit class output') { true }
+            } else state.record = expected
+
+            compile.doFirst {
+                if (fingerprint() != state.input) throw new GradleException('Testkit compiler input changed before compilation')
+                state.ownerBefore = ownerSource()
+                StockTestkitContent.removeReceipt(stamp)
+                StockTestkitContent.removeReceipt(ownerStamp)
+                state.record = null
+                // Actual compilation, even a legitimate Gradle miss, keeps
+                // the protected full class refresh. The held writer excludes
+                // live readers while this verified output tree is replaced.
+                StockTestkitContent.clearClasses(classes)
+            }
+            compile.doLast {
+                if (fingerprint() != state.input) throw new GradleException('Testkit compiler input changed during compilation')
+                def actual = StockTestkitContent.output(classes)
+                if (actual == null) throw new GradleException('Stock Testkit compiler produced no ordinary Testkit classes')
+                ownerPublish(state.ownerBefore)
+                if (fingerprint() != state.input || StockTestkitContent.output(classes)?.sha != actual.sha || !ownerCurrent()) {
+                    throw new GradleException('Testkit compiler content changed before receipt publication')
+                }
+                state.record = StockTestkitContent.record(state.input, actual.sha)
+                if (cacheableFlag == '1') StockTestkitContent.publish(stamp, state.record)
+                state.compiled = true
+            }
+        } catch (Throwable failure) {
+            state.lease.close()
+            state.lease = null
+            throw failure
+        }
+    }
+}
+
+// Small deterministic content/receipt controls run with the existing test task.
+// The actual stock verifier/launcher qualification exercises real javac and
+// cross-process leases; these local fake bytes do not attest a client.
+def testStockTestkitContent = tasks.register('testStockTestkitContent') {
+    doLast {
+        Path temp = Files.createTempDirectory('stock-testkit-content-').toRealPath()
+        def deny = { Closure action ->
+            boolean rejected = false
+            try { action() } catch (GradleException expected) { rejected = true }
+            assert rejected
+        }
+        try {
+            Path classes = Files.createDirectories(temp.resolve('classes'))
+            Path other = Files.createDirectories(temp.resolve('other'))
+            Path entry = classes.resolve('dev/moddedmc/testkit/Fake.class')
+            Files.createDirectories(entry.parent)
+            Files.writeString(entry, 'one')
+            def original = StockTestkitContent.output(classes)
+            String input = 'a' * 64
+            StockTestkitContent.admitContext(input, '1', true)
+            StockTestkitContent.admitContext(input, '0', false)
+            deny { StockTestkitContent.admitContext(input, '0', true) }
+            deny { StockTestkitContent.admitContext(input, '2', false) }
+            deny { StockTestkitContent.admitContext('unverified', '1', true) }
+            Path stamp = temp.resolve('compile.receipt')
+            assert StockTestkitContent.receipt(stamp) == null
+            String record = StockTestkitContent.record(input, original.sha)
+            StockTestkitContent.publish(stamp, record)
+            assert StockTestkitContent.receipt(stamp) == record
+            Files.writeString(entry, 'two') // same length, changed actual content
+            assert StockTestkitContent.output(classes).sha != original.sha
+            Files.writeString(entry, 'one')
+            assert StockTestkitContent.output(classes).sha == original.sha
+            // The original protected 129-byte source:class receipt stays
+            // distinct from the stricter effective-input/tree receipt.
+            Path owner = temp.resolve('testkit-classes.sha256')
+            assert StockTestkitContent.ownerReceipt(owner) == null
+            def relative = { File file -> classes.relativize(file.toPath()).toString() }
+            def oldD = MessageDigest.getInstance('SHA-256')
+            oldD.update(relative(entry.toFile()).getBytes('UTF-8'))
+            oldD.update((byte) 0)
+            oldD.update(MessageDigest.getInstance('SHA-256').digest('one'.getBytes('UTF-8')))
+            String oldHash = oldD.digest().encodeHex().toString()
+            assert StockTestkitContent.ownerFingerprint([entry.toFile()], relative) == oldHash
+            String ownerRecord = input + ':' + oldHash
+            StockTestkitContent.publish(owner, ownerRecord)
+            assert Files.size(owner) == 129 && StockTestkitContent.ownerReceipt(owner) == ownerRecord
+            assert StockTestkitContent.receipt(owner) == null && StockTestkitContent.ownerReceipt(stamp) == null
+            Files.writeString(entry, 'two')
+            assert StockTestkitContent.ownerFingerprint([entry.toFile()], relative) != oldHash
+            Files.writeString(entry, 'one')
+            Files.writeString(owner, ownerRecord + '\n')
+            assert StockTestkitContent.ownerReceipt(owner) == null
+            StockTestkitContent.removeReceipt(owner)
+            assert StockTestkitContent.ownerReceipt(owner) == null
+            Files.writeString(stamp, record + 'extra')
+            assert StockTestkitContent.receipt(stamp) == null
+            StockTestkitContent.publish(stamp, record)
+            assert StockTestkitContent.receipt(stamp) == record
+            assert StockTestkitContent.runtime(files(classes.toFile(), other.toFile()), classes, original.classes) !=
+                    StockTestkitContent.runtime(files(other.toFile(), classes.toFile()), classes, original.classes)
+            deny { StockTestkitContent.runtime(files(other.toFile()), classes, original.classes) }
+            Path duplicate = other.resolve('dev/moddedmc/testkit/Fake.class')
+            Files.createDirectories(duplicate.parent)
+            Files.writeString(duplicate, 'fake')
+            deny { StockTestkitContent.runtime(files(classes.toFile(), other.toFile()), classes, original.classes) }
+            Path archive = temp.resolve('foreign.jar')
+            new ZipOutputStream(Files.newOutputStream(archive)).withCloseable { zip ->
+                zip.putNextEntry(new ZipEntry('META-INF/versions/25/dev/moddedmc/testkit/Fake.class'))
+                zip.write([1, 2, 3] as byte[])
+                zip.closeEntry()
+            }
+            deny { StockTestkitContent.runtime(files(classes.toFile(), archive.toFile()), classes, original.classes) }
+            Path nonClass = classes.resolve('unrelated.txt')
+            Files.writeString(nonClass, 'ordinary output')
+            StockTestkitContent.clearOwnerClasses(classes, [entry.toFile()])
+            assert !Files.exists(entry) && Files.isRegularFile(nonClass)
+            Files.writeString(entry, 'one')
+            StockTestkitContent.clearClasses(classes)
+            assert StockTestkitContent.output(classes) == null && Files.isRegularFile(duplicate)
+
+            def lease = new StockTestkitLease(temp.resolve('lease'))
+            try {
+                assert lease.writer()
+                lease.reader()
+                lease.releaseAdmission()
+                def blocked = StockTestkitLease.open(temp.resolve('lease/classes.lock'))
+                try {
+                    boolean unavailable = false
+                    try {
+                        def lock = blocked.tryLock()
+                        unavailable = lock == null
+                        lock?.release()
+                    } catch (OverlappingFileLockException expected) { unavailable = true }
+                    assert unavailable
+                } finally { blocked.close() }
+            } finally { lease.close() }
+            new StockTestkitLease(temp.resolve('lease')).withCloseable { next ->
+                assert next.writer()
+            }
+        } finally { project.delete(temp.toFile()) }
+    }
+}
+test.dependsOn testStockTestkitContent
+
 
 // Resolve real offline artifacts, not a metadata-only dependencies report.
 // This task has no dependency on the game, source compilation or assets tasks.
