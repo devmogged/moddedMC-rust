@@ -383,7 +383,11 @@ pub(crate) fn change(mut event: ManagedChange<'_>) {
     let xp_on_take = matches!(editor.kind, Kind::Cooking(_))
         .then(|| manual_experience(upgrade))
         .flatten();
-    let points = match editor.kind {
+    let manual_output = matches!(editor.kind, Kind::Cooking(_)) && !cooking::automatic(upgrade);
+    let record_award = manual_output
+        && inventory_menu::require_return_slot()
+            .is_ok_and(|return_slot| return_slot.slot(&event).is_none());
+    let settlement = match editor.kind {
         Kind::Cooking(kind) => replace_cooking(
             world,
             kind,
@@ -392,13 +396,14 @@ pub(crate) fn change(mut event: ManagedChange<'_>) {
             &before,
             &after,
             xp_on_take.is_some(),
+            manual_output,
         ),
         Kind::Jukebox(tier) => editor
             .anchor(tier)
             .replace(upgrade, &before, &after)
-            .map(|()| 0),
+            .map(|()| (0, None)),
     };
-    let Some(points) = points else {
+    let Some((points, used_ids)) = settlement else {
         return;
     };
     stack_upgrades::write_slots(inventory.entity_data_mut(), upgrades);
@@ -416,6 +421,17 @@ pub(crate) fn change(mut event: ManagedChange<'_>) {
         event.commit_external(|| container.commit(world, inventory))
     };
     if committed {
+        if let Some(mut ids) = used_ids.filter(|_| record_award) {
+            if let Ok(craft) = crafting::require()
+                && craft.require_cooking_experience_by_id().is_ok()
+            {
+                ids.retain(|id| craft.cooking_experience_by_id(world, id).is_some());
+            } else {
+                ids.clear();
+            }
+            let ids: Vec<_> = ids.iter().map(String::as_str).collect();
+            event.record_cooking_result(&[OUTPUT as u8], &ids);
+        }
         if matches!(editor.kind, Kind::Cooking(_)) {
             cooking::changed(world, container.position);
         }
@@ -434,7 +450,8 @@ fn replace_cooking(
     before: &[Option<&[u8]>],
     after: &[Option<&[u8]>],
     xp_on_take: bool,
-) -> Option<u32> {
+    manual_output: bool,
+) -> Option<(u32, Option<Vec<String>>)> {
     if before.len() != SLOTS || after.len() != SLOTS {
         return None;
     }
@@ -444,6 +461,7 @@ fn replace_cooking(
         None => Some(None),
     };
     let mut points = 0;
+    let mut used = None;
     for (index, slot) in REAL.into_iter().enumerate() {
         let (Some(old), Some(next)) = (decode(before[slot]), decode(after[slot])) else {
             return None;
@@ -466,15 +484,19 @@ fn replace_cooking(
             state.reset_input();
         }
         if index == 2
-            && xp_on_take
             && old.as_ref().and_then(cooking::count) > next.as_ref().and_then(cooking::count)
         {
-            points = crafting::take_cooking_experience(&mut state.xp);
+            if xp_on_take {
+                points = crafting::take_cooking_experience(&mut state.xp);
+            }
+            if manual_output {
+                used = Some(state.take_used_recipe_ids());
+            }
         }
         state.slots[index] = next;
     }
     state.write(upgrade)?;
-    Some(points)
+    Some((points, used))
 }
 
 pub(crate) fn action(world: World<'_>, player: &Player<'_>, tag: u64, id: u64) -> Option<()> {

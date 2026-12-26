@@ -823,6 +823,14 @@ impl Store {
         self.canonical(ctx.root().0) == bank || ctx.link.is_some_and(|link| link.canonical == bank)
     }
 
+    fn any_view_uses_bank(
+        &self,
+        bank: u64,
+        contexts: impl IntoIterator<Item = Context>,
+    ) -> bool {
+        contexts.into_iter().any(|ctx| self.view_uses_bank(ctx, bank))
+    }
+
     fn idle_upgrade_root(&self, id: u64) -> bool {
         self.canonical(id) == id
             && ACTIVE.try_lock().is_ok_and(|views| {
@@ -1698,14 +1706,30 @@ fn resource_page(page: u8) -> bool {
     tank::index(page).is_some() || battery::index(page).is_some() || xp::index(page).is_some()
 }
 
-// AnotherPlayer and AnotherPlayerSubBackpack expose the selected physical wrapper.
-// It is either the wearer's root (possibly an Ender member) or one real child,
-// never a placed session or a linked child. Store::live_context checks the
-// original group generation or exact parent slot before a resource is spent.
+// The released AnotherPlayerSubBackpack resolves an actual linked endpoint
+// in the consenting wearer's parent slot. Keep the new guest scope to one
+// linked child of an ordinary worn parent; no placed or linked parent expansion.
+fn guest_linked_child(ctx: Context) -> bool {
+    ctx.guest_holder.is_some()
+        && ctx.placed.is_none()
+        && ctx.parent.is_some_and(|parent| parent.link.is_none())
+        && ctx.link.is_some()
+}
+
+// The existing Tank/Battery paths still admit only the wearer's root or
+// one ordinary child. Their mutable wrapper projection needs separate proof
+// before a linked-child resource view is allowed.
 fn guest_resources(ctx: Context) -> bool {
     ctx.guest_holder.is_some()
         && ctx.placed.is_none()
         && (ctx.parent.is_none() || ctx.link.is_none())
+}
+
+// Manual XP already compares the exact displayed wrapper and the current
+// canonical Archive/physical payer. Do not authorize Tank or Battery pages.
+fn guest_resource_page(ctx: Context, page: u8) -> bool {
+    (guest_resources(ctx) && resource_page(page))
+        || (guest_linked_child(ctx) && xp::index(page).is_some())
 }
 
 // Compare physical identities only: carrying a different real Ender member
@@ -1750,11 +1774,11 @@ fn guest_tank_exchange(ctx: Context, tag: u64) -> bool {
 
 fn guest_medicine(ctx: Context) -> bool {
     // Linked and ordinary child screens edit the admitted wrapper, not the
-    // wearer's private settings. Its existing physical owner check still runs
-    // for every write. Only the real linked primary ticks installed medicine.
+    // wearer's private settings. The actual held parent and canonical wrapper
+    // are still checked for each change; passive primary selection is unchanged.
     ctx.guest_holder.is_some()
         && ctx.placed.is_none()
-        && (ctx.parent.is_none() || ctx.link.is_none())
+        && (ctx.parent.is_none() || ctx.link.is_none() || guest_linked_child(ctx))
 }
 
 fn guest_filter_page(ctx: Context, page: u8) -> bool {
@@ -1777,9 +1801,9 @@ fn guest_destination_supported(ctx: Context, destination: Destination) -> bool {
             ctx.page <= UPGRADES
                 || guest_filter_page(ctx, ctx.page)
                 || workstation_page(ctx.page)
-                || guest_resources(ctx) && resource_page(ctx.page)
+                || guest_resource_page(ctx, ctx.page)
         }
-        Destination::Page(page) if guest_resources(ctx) && resource_page(page) => {
+        Destination::Page(page) if guest_resource_page(ctx, page) => {
             ctx.page == UPGRADES || ctx.page == page
         }
         Destination::Page(page) if workstation_page(page) => {
@@ -1864,7 +1888,9 @@ fn auto_cooking_control(tag: u64) -> bool {
 }
 
 fn guest_cooking_edit(ctx: Context, tag: u64) -> bool {
-    (ctx.parent.is_none() || (ctx.link.is_none() && ctx.placed.is_none()))
+    (ctx.parent.is_none()
+        || (ctx.link.is_none() && ctx.placed.is_none())
+        || guest_linked_child(ctx))
         && processing::cooking_page_kind(ctx.page).is_some()
         && auto_cooking_control(tag)
 }
@@ -2667,7 +2693,7 @@ fn authorized_context(world: World<'_>, entity: Entity<'_>, ctx: Context) -> boo
             || ctx.settings_page().is_some()
             || guest_filter_page(ctx, ctx.page)
             || workstation_page(ctx.page)
-            || guest_resources(ctx) && resource_page(ctx.page);
+            || guest_resource_page(ctx, ctx.page);
         return (cargo || guest_can_select_child(ctx) || public_menu)
             && worn::guest_can_view(world, entity, holder, ctx.root().0, ctx.root().1)
             && ((cargo && ctx.parent.is_none())
@@ -2946,6 +2972,17 @@ fn route(context: &[u8], stack: &[u8]) -> u64 {
 fn guest_write_allowed(world: World<'_>, viewer: Entity<'_>, ctx: Context, holder: Owner) -> bool {
     worn::guest_allowed(world, viewer, holder, ctx.root().0, ctx.root().1)
         && (ctx.parent.is_none() || no_foreign_carrier(world, None, ctx.bag))
+}
+
+// The action callback already validates the physical wearer, viewer, reach
+// and duplicate custody. For the newly admitted linked child, recheck that
+// the same ordinary parent's saved sharing flag is still true inside STORE_LOCK.
+fn guest_linked_child_consent(store: &Store, ctx: Context) -> bool {
+    !guest_linked_child(ctx)
+        || store
+            .bags
+            .get(&ctx.root().0)
+            .is_some_and(|bag| bag.settings.another_player_can_open)
 }
 
 fn displayed_cooking_wrapper(ctx: Context, index: usize, stack: &Stack) -> bool {
@@ -3508,7 +3545,7 @@ fn action(event: Action<'_>) {
     }
     if let Some(holder) = ctx.guest_holder {
         if let Some(slot) = xp::index(ctx.page)
-            && guest_resources(ctx)
+            && guest_resource_page(ctx, ctx.page)
             && xp::manual_action(event.tag)
         {
             if host
@@ -4195,6 +4232,7 @@ fn edit_auto_cooking(event: &Action<'_>, ctx: Context, kind: crafting::CookingKi
     };
     if !active(ctx)
         || !store.valid_context(ctx)
+        || !guest_linked_child_consent(&store, ctx)
         || ctx.placed.is_some_and(|cell| {
             !placed_transfer::live_session(event.world, &store, ctx.root().0, ctx.root().1, cell)
         })
@@ -4313,6 +4351,7 @@ fn edit_filter(event: &Action<'_>, ctx: Context, slot: usize) {
         return;
     };
     if !store.valid_context(ctx)
+        || !guest_linked_child_consent(&store, ctx)
         || ctx.placed.is_some_and(|cell| {
             !placed_transfer::live_session(event.world, &store, ctx.root().0, ctx.root().1, cell)
         })
@@ -5326,12 +5365,10 @@ fn tick_closed_containers(
     let members = if let Some(view) = linked {
         // A different endpoint may have an open menu over the same archive.
         // Do not change its slot preimages through a closed endpoint.
-        if ACTIVE
-            .lock()
-            .ok()?
-            .values()
-            .any(|active| store.canonical(active.context.root().0) == view.canonical)
-        {
+        if store.any_view_uses_bank(
+            view.canonical,
+            ACTIVE.lock().ok()?.values().map(|active| active.context),
+        ) {
             return None;
         }
         let mut processed = LINKED_PROCESSING.lock().ok()?;
@@ -5890,6 +5927,72 @@ mod upgrade_redraw_tests {
             ),
         ]))
         .unwrap()
+    }
+
+    #[test]
+    fn opened_linked_child_protects_the_canonical_bank_from_closed_ticks() -> Result<(), &'static str> {
+        let mut store = Store::default();
+        let group: linked::Group = serde_json::from_value(serde_json::json!({
+            "owner": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
+            "primary": 1,
+            "endpoints": [1, 3],
+            "generation": 1,
+        }))
+        .map_err(|_| "linked group")?;
+        store.groups.insert(7, group);
+        let wearer = Owner {
+            entity: 10,
+            uuid: [1; 16],
+        };
+        let guest = Owner {
+            entity: 20,
+            uuid: [2; 16],
+        };
+        let child = Context {
+            bag: 3,
+            owner: guest,
+            tier: 4,
+            page: processing::cooking_tab(crafting::CookingKind::Smoking).0,
+            menu: 8,
+            slots: 3,
+            inception: false,
+            infinity: 0,
+            admin: false,
+            parent: Some(Parent {
+                bag: 4,
+                tier: 2,
+                slot: 0,
+                link: None,
+            }),
+            link: Some(store.group_view(3, 0).ok_or("linked child")?),
+            placed: None,
+            guest_holder: Some(wearer),
+        };
+        assert_eq!(child.root().0, 4);
+        assert_eq!(store.canonical(child.root().0), 4);
+        assert_eq!(store.canonical(child.bag), 1);
+        assert!(store.any_view_uses_bank(1, [child]));
+        assert!(store.any_view_uses_bank(4, [child]));
+        assert!(!store.any_view_uses_bank(9, [child]));
+        let ordinary = Context {
+            bag: 9,
+            parent: None,
+            link: None,
+            guest_holder: None,
+            ..child
+        };
+        assert!(!store.any_view_uses_bank(1, [ordinary]));
+        let primary = Context {
+            bag: 1,
+            parent: None,
+            link: store.group_view(1, 4),
+            guest_holder: None,
+            owner: wearer,
+            ..child
+        };
+        assert!(store.any_view_uses_bank(1, [primary]));
+        assert!(!store.any_view_uses_bank(1, []));
+        Ok(())
     }
 
     #[test]

@@ -1,5 +1,5 @@
 use std::{
-    cell::Cell,
+    cell::{Cell, RefCell},
     collections::HashMap,
     ptr,
     sync::{
@@ -96,6 +96,7 @@ enum ControlPress<'a> {
         quick_move: bool,
         result: Option<&'a AtomicU64>,
         cursor_offer: Option<ItemStack>,
+        primary_result_cursor: Option<ItemStack>,
         paid_view: Option<Arc<AtomicU64>>,
     },
     Hotbar(u8),
@@ -149,10 +150,16 @@ thread_local! {
     static IN_CALLBACK: Cell<bool> = const { Cell::new(false) };
     static CATALOGUE_DISPATCH: Cell<Option<CatalogueDispatch>> = const { Cell::new(None) };
     static BUCKET_RESULT: Cell<Option<(CatalogueDispatch, bool)>> = const { Cell::new(None) };
+    // An actual primary result control owns the exact cursor at its click,
+    // including an empty cursor. None still denotes a legacy/deferred call.
+    static PRIMARY_RESULT_CURSOR: RefCell<Option<ItemStack>> = const { RefCell::new(None) };
 }
 
 // Keep normal result callbacks separate from the typed catalogue's V7/V8 token.
-struct BucketResultGuard(Option<(CatalogueDispatch, bool)>);
+struct BucketResultGuard {
+    previous: Option<(CatalogueDispatch, bool)>,
+    previous_cursor: Option<ItemStack>,
+}
 
 impl BucketResultGuard {
     fn enter(
@@ -162,8 +169,10 @@ impl BucketResultGuard {
         slot: usize,
         quick: bool,
         view_marker: Option<&AtomicU64>,
+        primary_cursor: Option<ItemStack>,
     ) -> Self {
         let previous = BUCKET_RESULT.take();
+        let previous_cursor = PRIMARY_RESULT_CURSOR.with(|scope| scope.replace(primary_cursor));
         if previous.is_none()
             && let Some(marker) = view_marker
             && let Ok(current) = player.current_screen_handler.try_lock()
@@ -189,13 +198,16 @@ impl BucketResultGuard {
                 quick,
             )));
         }
-        Self(previous)
+        Self { previous, previous_cursor }
     }
 }
 
 impl Drop for BucketResultGuard {
     fn drop(&mut self) {
-        BUCKET_RESULT.set(self.0);
+        BUCKET_RESULT.set(self.previous);
+        PRIMARY_RESULT_CURSOR.with(|scope| {
+            let _ = scope.replace(self.previous_cursor.take());
+        });
     }
 }
 
@@ -958,6 +970,7 @@ fn open_menu(
                         quick_move: false,
                         result: None,
                         cursor_offer: None,
+                        primary_result_cursor: None,
                         paid_view: None,
                     },
                 );
@@ -1053,14 +1066,15 @@ fn menu_actions(
                 if world.uuid != id.0 {
                     return;
                 }
-                let (quick_move, hotbar, result, cursor_offer, paid_view) = match press {
+                let (quick_move, hotbar, result, cursor_offer, primary_cursor, paid_view) = match press {
                     ControlPress::Click {
                         quick_move,
                         result,
                         cursor_offer,
+                        primary_result_cursor,
                         paid_view,
-                    } => (quick_move, u8::MAX, result, cursor_offer, paid_view),
-                    ControlPress::Hotbar(slot) => (false, slot, None, None, None),
+                    } => (quick_move, u8::MAX, result, cursor_offer, primary_result_cursor, paid_view),
+                    ControlPress::Hotbar(slot) => (false, slot, None, None, None, None),
                 };
                 let cursor_debit_ticket = cursor_offer
                     .and_then(|offer| hotbar_debit::capture(player, id, index, None, offer, result))
@@ -1101,7 +1115,7 @@ fn menu_actions(
                     cursor_debit_ticket,
                 };
                 let _scope = (hotbar == u8::MAX).then(|| {
-                    BucketResultGuard::enter(player, id, kind.mod_idx, index, quick_move, result)
+                    BucketResultGuard::enter(player, id, kind.mod_idx, index, quick_move, result, primary_cursor)
                 });
                 let _paid = paid_control::Guard::enter(
                     player,
@@ -1307,6 +1321,28 @@ pub fn withdrawal_view(
         }
     }
     Some(screen)
+}
+
+/// A synchronous physical primary result must still be in its original
+/// managed handler with the exact cursor captured on that click. If that
+/// result marker could not be admitted, never fall back to a same-ID screen.
+/// Older deferred and non-primary callers keep the existing view path.
+pub fn legacy_menu_result_view(
+    player: &Player,
+    menu: (u64, u64),
+    expected: &ItemStack,
+) -> Option<ScreenView> {
+    match primary_result_cursor_matches(expected) {
+        Some(true) => bucket_result_view(player, menu, false, |_| true),
+        Some(false) => None,
+        None => withdrawal_view(player, menu, true),
+    }
+}
+
+fn primary_result_cursor_matches(expected: &ItemStack) -> Option<bool> {
+    PRIMARY_RESULT_CURSOR.with(|scope| {
+        scope.borrow().as_ref().map(|captured| crate::player_transactions::same(captured, expected))
+    })
 }
 
 /// A player-only menu result may also be owned by one current managed
@@ -1866,4 +1902,32 @@ fn persist_player_only(
         player.menu_checkpoint.store(metadata);
     }
     true
+}
+
+#[cfg(test)]
+mod physical_result_tests {
+    use super::{ItemStack, PRIMARY_RESULT_CURSOR, primary_result_cursor_matches};
+    use pumpkin_data::item::Item;
+
+    #[test]
+    fn an_actual_empty_cursor_is_not_an_absent_primary_result_scope() {
+        let offer = ItemStack::new(2, &Item::HONEYCOMB);
+        let restored = ItemStack::new(64, &Item::HONEYCOMB);
+        let previous = PRIMARY_RESULT_CURSOR.with(|scope| scope.replace(None));
+        let absent = primary_result_cursor_matches(&ItemStack::EMPTY);
+        let _ = PRIMARY_RESULT_CURSOR.with(|scope| scope.replace(Some(offer.clone())));
+        let exact = primary_result_cursor_matches(&offer);
+        let wrong_empty = primary_result_cursor_matches(&ItemStack::EMPTY);
+        let wrong_count = primary_result_cursor_matches(&restored);
+        let _ = PRIMARY_RESULT_CURSOR.with(|scope| scope.replace(Some(ItemStack::EMPTY.clone())));
+        let empty = primary_result_cursor_matches(&ItemStack::EMPTY);
+        let wrong_offer = primary_result_cursor_matches(&offer);
+        let _ = PRIMARY_RESULT_CURSOR.with(|scope| scope.replace(previous));
+        assert_eq!(absent, None);
+        assert_eq!(exact, Some(true));
+        assert_eq!(wrong_empty, Some(false));
+        assert_eq!(wrong_count, Some(false));
+        assert_eq!(empty, Some(true));
+        assert_eq!(wrong_offer, Some(false));
+    }
 }

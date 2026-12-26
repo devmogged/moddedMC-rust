@@ -1,0 +1,287 @@
+# Manual Storage Blasting result awards only paid, still-live used recipe IDs and exact stored XP.
+# Existing released-source-inspired Caves datapacks reused verbatim: two distinct same-output Blasting recipes, one retired and one live XP revision, exact award/no-unobserved-ingredient criteria.
+# Builder pays a physical placed barrel and marked Blasting wrapper; actual Visitor takes partial and remaining real results after cold. No synthetic XP or advancement.
+datapack tests/fixtures/alexscaves-nuclear-furnace-result-awards furnace-awards
+datapack tests/fixtures/alexscaves-nuclear-furnace-xp/early furnace-early
+datapack tests/fixtures/alexscaves-nuclear-furnace-xp/late furnace-late
+mods target/mods/sophisticated-storage.mmc
+start
+await 25 moddedmc: loaded sophisticated-storage
+cmd datapack disable "file/furnace-late"
+cmd datapack enable "file/furnace-early" last
+stop
+start
+await 25 moddedmc: loaded sophisticated-storage
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024 1039 1039
+await-cmd 30 \bCOOK_AWARD_ARENA_LOADED$ && execute if loaded 1024 100 1024 if loaded 1039 100 1024 if loaded 1024 100 1039 if loaded 1039 100 1039 run say COOK_AWARD_ARENA_LOADED
+cmd fill 1024 99 1024 1039 99 1039 minecraft:smooth_stone
+cmd fill 1024 100 1024 1039 105 1039 minecraft:air
+cmd setworldspawn 1028 100 1025
+botstart Builder
+await 25 \[bot\] joined as Builder
+cmd gamemode survival Builder
+cmd tp Builder 1028.5 100 1025.5 0 25
+await 15 \[bot\] teleported to .*1028\.5.*100\.0.*1025\.5
+await-cmd 20 \bCOOK_AWARD_REAL_FLOOR$ && execute if entity @a[name=Builder,x=1028.5,y=100,z=1025.5,distance=..0.5] if block 1028 99 1025 minecraft:smooth_stone if block 1028 100 1025 minecraft:air if block 1028 101 1025 minecraft:air if block 1028 99 1028 minecraft:smooth_stone if block 1028 100 1028 minecraft:air run say COOK_AWARD_REAL_FLOOR
+cmd item replace entity Builder hotbar.6 with sophisticatedstorage:barrel[minecraft:custom_data={CookAwardShell:1700}] 1
+cmd item replace entity Builder hotbar.0 with sophisticatedstorage:blasting_upgrade[minecraft:custom_data={CookAwardUpgrade:1701}] 1
+cmd item replace entity Builder hotbar.1 with minecraft:potato[minecraft:custom_data={CookAwardInput:1702}] 2
+cmd item replace entity Builder hotbar.2 with minecraft:carrot[minecraft:custom_data={CookAwardInput:1703}] 1
+cmd item replace entity Builder hotbar.3 with minecraft:oak_planks[minecraft:custom_data={CookAwardFuel:1704}] 1
+bot hotbar 6
+await 12 ^\[bot\] did: hotbar 6$
+await-cmd 20 \bCOOK_AWARD_SHELL_PAYER$ && execute if data entity Builder {SelectedItemSlot:6} if data entity Builder Inventory[{Slot:6b,id:"sophisticatedstorage:barrel",count:1,components:{"minecraft:custom_data":{CookAwardShell:1700}}}] if data entity Builder Inventory[{Slot:0b,id:"sophisticatedstorage:blasting_upgrade",count:1,components:{"minecraft:custom_data":{CookAwardUpgrade:1701}}}] if data entity Builder Inventory[{Slot:1b,id:"minecraft:potato",count:2,components:{"minecraft:custom_data":{CookAwardInput:1702}}}] if data entity Builder Inventory[{Slot:2b,id:"minecraft:carrot",count:1,components:{"minecraft:custom_data":{CookAwardInput:1703}}}] if data entity Builder Inventory[{Slot:3b,id:"minecraft:oak_planks",count:1,components:{"minecraft:custom_data":{CookAwardFuel:1704}}}] run say COOK_AWARD_SHELL_PAYER
+bot look 0 25
+await 12 ^\[bot\] did: look 0 25$
+bot place 1028 99 1028 up
+await 12 ^\[bot\] did: place 1028 99 1028 up$
+await-cmd 20 \bCOOK_AWARD_SHELL_PAID$ && execute if block 1028 100 1028 sophisticatedstorage:barrel[facing=north] unless data entity Builder Inventory[{Slot:6b}] unless entity @e[type=minecraft:item,x=1028,y=100,z=1028,distance=..16,nbt={Item:{id:"sophisticatedstorage:barrel"}}] unless data block 1028 100 1028 UpgradeItems[0] run say COOK_AWARD_SHELL_PAID
+bot hotbar 0
+await 12 ^\[bot\] did: hotbar 0$
+await-cmd 20 \bCOOK_AWARD_UPGRADE_PAYER$ && execute if data entity Builder {SelectedItemSlot:0} if data entity Builder Inventory[{Slot:0b,id:"sophisticatedstorage:blasting_upgrade",count:1,components:{"minecraft:custom_data":{CookAwardUpgrade:1701}}}] unless data block 1028 100 1028 UpgradeItems[0] run say COOK_AWARD_UPGRADE_PAYER
+bot use 1028 100 1028 north
+await 12 ^\[bot\] did: use 1028 100 1028 north$
+await-cmd 20 \bCOOK_AWARD_UPGRADE_PAID$ && execute if data block 1028 100 1028 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:blasting_upgrade",count:1,components:{"minecraft:custom_data":{CookAwardUpgrade:1701}}}] unless data entity Builder Inventory[{Slot:0b}] unless entity @e[type=minecraft:item,x=1028,y=100,z=1028,distance=..16,nbt={Item:{id:"sophisticatedstorage:blasting_upgrade"}}] run say COOK_AWARD_UPGRADE_PAID
+bot hotbar 8
+await 12 ^\[bot\] did: hotbar 8$
+await-cmd 20 \bCOOK_AWARD_BUILDER_EMPTY$ && execute if data entity Builder {SelectedItemSlot:8} unless data entity Builder Inventory[{Slot:8b}] if data block 1028 100 1028 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:blasting_upgrade",count:1,components:{"minecraft:custom_data":{CookAwardUpgrade:1701}}}] if data entity Builder {XpTotal:0} if entity @a[name=Builder,advancements={xp_fixture:awards_paid_potato=false,xp_fixture:awards_retired_carrot=false,xp_fixture:awards_blocked_ingredient=false,xp_fixture:awards_unrelated_recipe=false}] run say COOK_AWARD_BUILDER_EMPTY
+bot use 1028 100 1028 north
+await 12 ^\[bot\] did: use 1028 100 1028 north$
+bot expect inventory-within 10 menu 72
+await 12 ^\[bot\] did: expect inventory-within 10 menu 72$
+bot expect inventory-within 10 slot 33 minecraft:redstone 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 33 minecraft:redstone 1$
+bot inventory-click 33 left
+await 12 ^\[bot\] did: inventory-click 33 left$
+bot expect inventory-within 10 menu 63
+await 12 ^\[bot\] did: expect inventory-within 10 menu 63$
+bot expect inventory-within 10 slot 1 minecraft:raw_iron 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 1 minecraft:raw_iron 1$
+bot expect inventory-within 10 slot 5 minecraft:iron_ingot 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 5 minecraft:iron_ingot 1$
+bot expect inventory-within 10 slot 18 minecraft:lime_dye 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 18 minecraft:lime_dye 1$
+bot expect inventory-within 10 slot 10 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 slot 10 minecraft:air 0$
+bot expect inventory-within 10 slot 19 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 slot 19 minecraft:air 0$
+bot expect inventory-within 10 slot 14 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 slot 14 minecraft:air 0$
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:air 0$
+bot expect inventory-within 10 slot 55 minecraft:potato 2
+await 12 ^\[bot\] did: expect inventory-within 10 slot 55 minecraft:potato 2$
+await-cmd 20 \bCOOK_AWARD_POTATO_PAYER$ && execute if data entity Builder Inventory[{Slot:1b,id:"minecraft:potato",count:2,components:{"minecraft:custom_data":{CookAwardInput:1702}}}] if data block 1028 100 1028 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:blasting_upgrade",count:1,components:{"minecraft:custom_data":{CookAwardUpgrade:1701}}}] unless data block 1028 100 1028 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".Items[{Slot:0b}] unless data block 1028 100 1028 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".Items[{Slot:2b}] run say COOK_AWARD_POTATO_PAYER
+bot inventory-click 55 shift-left
+await 12 ^\[bot\] did: inventory-click 55 shift-left$
+bot expect inventory-within 10 slot 10 minecraft:potato 2
+await 12 ^\[bot\] did: expect inventory-within 10 slot 10 minecraft:potato 2$
+bot expect inventory-within 10 slot 55 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 slot 55 minecraft:air 0$
+await-cmd 20 \bCOOK_AWARD_POTATO_PAID$ && execute unless data entity Builder Inventory[{Slot:1b}] if data block 1028 100 1028 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".Items[{Slot:0b,id:"minecraft:potato",count:2,components:{"minecraft:custom_data":{CookAwardInput:1702}}}] unless data block 1028 100 1028 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".Items[{Slot:1b}] unless data block 1028 100 1028 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".Items[{Slot:2b}] run say COOK_AWARD_POTATO_PAID
+bot expect inventory-within 10 slot 57 minecraft:oak_planks 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 57 minecraft:oak_planks 1$
+await-cmd 20 \bCOOK_AWARD_FUEL_PAYER$ && execute if data entity Builder Inventory[{Slot:3b,id:"minecraft:oak_planks",count:1,components:{"minecraft:custom_data":{CookAwardFuel:1704}}}] unless data block 1028 100 1028 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".Items[{Slot:1b}] if data block 1028 100 1028 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:blasting_upgrade",count:1,components:{"minecraft:custom_data":{CookAwardUpgrade:1701}}}] run say COOK_AWARD_FUEL_PAYER
+bot inventory-click 57 shift-left
+await 12 ^\[bot\] did: inventory-click 57 shift-left$
+bot expect inventory-within 10 slot 14 minecraft:gold_ingot 2
+await 12 ^\[bot\] did: expect inventory-within 10 slot 14 minecraft:gold_ingot 2$
+await-cmd 20 \bCOOK_AWARD_POTATO_COOKED$ && execute if data block 1028 100 1028 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".Items[{Slot:2b,id:"minecraft:gold_ingot",count:2}] if data block 1028 100 1028 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".xp if data block 1028 100 1028 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:blasting_upgrade",count:1,components:{"minecraft:custom_data":{CookAwardUpgrade:1701,"sophisticatedstorage:cooking":{xp:2.0f,used_recipes:{"xp_fixture:paid_potato":2}}}}}] unless data block 1028 100 1028 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".Items[{Slot:0b}] unless data entity Builder Inventory[{Slot:3b}] if entity @a[name=Builder,advancements={xp_fixture:awards_paid_potato=false,xp_fixture:awards_retired_carrot=false,xp_fixture:awards_blocked_ingredient=false,xp_fixture:awards_unrelated_recipe=false}] if data entity Builder {XpTotal:0} unless entity @e[type=minecraft:experience_orb,x=1028,y=100,z=1028,distance=..16] run say COOK_AWARD_POTATO_COOKED
+bot expect inventory-within 10 slot 56 minecraft:carrot 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 56 minecraft:carrot 1$
+await-cmd 20 \bCOOK_AWARD_CARROT_PAYER$ && execute if data entity Builder Inventory[{Slot:2b,id:"minecraft:carrot",count:1,components:{"minecraft:custom_data":{CookAwardInput:1703}}}] if data block 1028 100 1028 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".Items[{Slot:2b,id:"minecraft:gold_ingot",count:2}] if data block 1028 100 1028 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".xp if data block 1028 100 1028 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:blasting_upgrade",count:1,components:{"minecraft:custom_data":{CookAwardUpgrade:1701,"sophisticatedstorage:cooking":{xp:2.0f}}}}] unless data block 1028 100 1028 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".Items[{Slot:0b}] run say COOK_AWARD_CARROT_PAYER
+bot inventory-click 56 shift-left
+await 12 ^\[bot\] did: inventory-click 56 shift-left$
+bot expect inventory-within 10 slot 14 minecraft:gold_ingot 3
+await 12 ^\[bot\] did: expect inventory-within 10 slot 14 minecraft:gold_ingot 3$
+bot expect inventory-within 10 slot 56 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 slot 56 minecraft:air 0$
+await-cmd 20 \bCOOK_AWARD_BOTH_WARM$ && execute if data block 1028 100 1028 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".Items[{Slot:2b,id:"minecraft:gold_ingot",count:3}] if data block 1028 100 1028 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".xp if data block 1028 100 1028 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:blasting_upgrade",count:1,components:{"minecraft:custom_data":{CookAwardUpgrade:1701,"sophisticatedstorage:cooking":{xp:130.0f,used_recipes:{"xp_fixture:paid_potato":2,"xp_fixture:retired_carrot":1}}}}}] unless data block 1028 100 1028 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".Items[{Slot:0b}] unless data entity Builder Inventory[{Slot:1b}] unless data entity Builder Inventory[{Slot:2b}] unless data entity Builder Inventory[{Slot:3b}] if entity @a[name=Builder,advancements={xp_fixture:awards_paid_potato=false,xp_fixture:awards_retired_carrot=false,xp_fixture:awards_blocked_ingredient=false,xp_fixture:awards_unrelated_recipe=false}] if data entity Builder {XpTotal:0} unless data entity Builder Inventory[{id:"minecraft:gold_ingot"}] unless data entity Builder Inventory[{id:"minecraft:paper"}] unless entity @e[type=minecraft:item,x=1028,y=100,z=1028,distance=..16,nbt={Item:{id:"minecraft:gold_ingot"}}] unless entity @e[type=minecraft:experience_orb,x=1028,y=100,z=1028,distance=..16] run say COOK_AWARD_BOTH_WARM
+bot inventory-close
+await 12 ^\[bot\] did: inventory-close$
+cmd datapack disable "file/furnace-early"
+cmd datapack enable "file/furnace-late" last
+bot quit
+stop
+start
+await 25 moddedmc: loaded sophisticated-storage
+cmd forceload add 1024 1024 1039 1039
+botstart Visitor
+await 25 \[bot\] joined as Visitor
+cmd gamemode survival Visitor
+cmd tp Visitor 1028.5 100 1025.5 0 25
+await 15 \[bot\] teleported to .*1028\.5.*100\.0.*1025\.5
+await-cmd 30 \bCOOK_AWARD_COLD_BOTH$ && execute if loaded 1024 100 1024 if loaded 1039 100 1024 if loaded 1024 100 1039 if loaded 1039 100 1039 if block 1028 100 1028 sophisticatedstorage:barrel[facing=north] if data block 1028 100 1028 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".Items[{Slot:2b,id:"minecraft:gold_ingot",count:3}] if data block 1028 100 1028 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".xp if data block 1028 100 1028 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:blasting_upgrade",count:1,components:{"minecraft:custom_data":{CookAwardUpgrade:1701,"sophisticatedstorage:cooking":{xp:130.0f,used_recipes:{"xp_fixture:paid_potato":2,"xp_fixture:retired_carrot":1}}}}}] unless data block 1028 100 1028 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".Items[{Slot:0b}] if entity @a[name=Visitor,advancements={xp_fixture:awards_paid_potato=false,xp_fixture:awards_retired_carrot=false,xp_fixture:awards_blocked_ingredient=false,xp_fixture:awards_unrelated_recipe=false}] if data entity Visitor {XpTotal:0} unless data entity Visitor Inventory[{id:"minecraft:gold_ingot"}] unless data entity Visitor Inventory[{id:"minecraft:paper"}] unless entity @e[type=minecraft:item,x=1028,y=100,z=1028,distance=..16,nbt={Item:{id:"minecraft:gold_ingot"}}] unless entity @e[type=minecraft:experience_orb,x=1028,y=100,z=1028,distance=..16] run say COOK_AWARD_COLD_BOTH
+cmd item replace entity Visitor hotbar.5 with minecraft:diamond[minecraft:custom_data={CookAwardDecoy:1705}] 1
+cmd item replace entity Visitor hotbar.2 with minecraft:carrot[minecraft:custom_data={CookAwardRetired:1706}] 1
+cmd item replace entity Visitor hotbar.1 with minecraft:potato[minecraft:custom_data={CookAwardLate:1707}] 1
+cmd item replace entity Visitor hotbar.3 with minecraft:oak_planks[minecraft:custom_data={CookAwardFuel:1708}] 1
+bot hotbar 8
+await 12 ^\[bot\] did: hotbar 8$
+await-cmd 20 \bCOOK_AWARD_VISITOR_EMPTY$ && execute if data entity Visitor {SelectedItemSlot:8} unless data entity Visitor Inventory[{Slot:8b}] if data entity Visitor Inventory[{Slot:5b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{CookAwardDecoy:1705}}}] if data entity Visitor Inventory[{Slot:2b,id:"minecraft:carrot",count:1,components:{"minecraft:custom_data":{CookAwardRetired:1706}}}] if data entity Visitor Inventory[{Slot:1b,id:"minecraft:potato",count:1,components:{"minecraft:custom_data":{CookAwardLate:1707}}}] if data entity Visitor Inventory[{Slot:3b,id:"minecraft:oak_planks",count:1,components:{"minecraft:custom_data":{CookAwardFuel:1708}}}] unless data entity Visitor Inventory[{Slot:6b}] if data block 1028 100 1028 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".Items[{Slot:2b,id:"minecraft:gold_ingot",count:3}] if data block 1028 100 1028 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".xp if data block 1028 100 1028 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:blasting_upgrade",count:1,components:{"minecraft:custom_data":{CookAwardUpgrade:1701,"sophisticatedstorage:cooking":{xp:130.0f}}}}] run say COOK_AWARD_VISITOR_EMPTY
+bot use 1028 100 1028 north
+await 12 ^\[bot\] did: use 1028 100 1028 north$
+bot expect inventory-within 10 menu 72
+await 12 ^\[bot\] did: expect inventory-within 10 menu 72$
+bot expect inventory-within 10 slot 33 minecraft:redstone 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 33 minecraft:redstone 1$
+bot inventory-click 33 left
+await 12 ^\[bot\] did: inventory-click 33 left$
+bot expect inventory-within 10 menu 63
+await 12 ^\[bot\] did: expect inventory-within 10 menu 63$
+bot expect inventory-within 10 slot 1 minecraft:raw_iron 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 1 minecraft:raw_iron 1$
+bot expect inventory-within 10 slot 5 minecraft:iron_ingot 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 5 minecraft:iron_ingot 1$
+bot expect inventory-within 10 slot 14 minecraft:gold_ingot 3
+await 12 ^\[bot\] did: expect inventory-within 10 slot 14 minecraft:gold_ingot 3$
+bot expect inventory-within 10 slot 59 minecraft:diamond 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 59 minecraft:diamond 1$
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:air 0$
+bot inventory-click 59 left
+await 12 ^\[bot\] did: inventory-click 59 left$
+bot expect inventory-within 10 cursor minecraft:diamond 1
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:diamond 1$
+bot inventory-click 14 left
+await 12 ^\[bot\] did: inventory-click 14 left$
+bot expect inventory-within 10 cursor minecraft:diamond 1
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:diamond 1$
+bot expect inventory-within 10 slot 14 minecraft:gold_ingot 3
+await 12 ^\[bot\] did: expect inventory-within 10 slot 14 minecraft:gold_ingot 3$
+await-cmd 20 \bCOOK_AWARD_WRONG_CURSOR_REFUSED$ && execute if data block 1028 100 1028 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".Items[{Slot:2b,id:"minecraft:gold_ingot",count:3}] if data block 1028 100 1028 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".xp if data block 1028 100 1028 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:blasting_upgrade",count:1,components:{"minecraft:custom_data":{CookAwardUpgrade:1701,"sophisticatedstorage:cooking":{xp:130.0f,used_recipes:{"xp_fixture:paid_potato":2,"xp_fixture:retired_carrot":1}}}}}] if data entity Visitor {XpTotal:0} if entity @a[name=Visitor,advancements={xp_fixture:awards_paid_potato=false,xp_fixture:awards_retired_carrot=false,xp_fixture:awards_blocked_ingredient=false,xp_fixture:awards_unrelated_recipe=false}] unless data entity Visitor Inventory[{id:"minecraft:paper"}] unless entity @e[type=minecraft:experience_orb,x=1028,y=100,z=1028,distance=..16] run say COOK_AWARD_WRONG_CURSOR_REFUSED
+bot inventory-click 59 left
+await 12 ^\[bot\] did: inventory-click 59 left$
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:air 0$
+bot expect inventory-within 10 slot 59 minecraft:diamond 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 59 minecraft:diamond 1$
+await-cmd 20 \bCOOK_AWARD_REAL_TAKE_READY$ && execute if data entity Visitor Inventory[{Slot:5b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{CookAwardDecoy:1705}}}] unless data entity Visitor Inventory[{Slot:6b}] if data block 1028 100 1028 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".Items[{Slot:2b,id:"minecraft:gold_ingot",count:3}] if data block 1028 100 1028 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".xp if data block 1028 100 1028 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:blasting_upgrade",count:1,components:{"minecraft:custom_data":{CookAwardUpgrade:1701,"sophisticatedstorage:cooking":{xp:130.0f,used_recipes:{"xp_fixture:paid_potato":2,"xp_fixture:retired_carrot":1}}}}}] if data entity Visitor {XpTotal:0} run say COOK_AWARD_REAL_TAKE_READY
+bot inventory-click 14 right
+await 12 ^\[bot\] did: inventory-click 14 right$
+bot expect inventory-within 10 cursor minecraft:gold_ingot 2
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:gold_ingot 2$
+bot expect inventory-within 10 slot 14 minecraft:gold_ingot 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 14 minecraft:gold_ingot 1$
+await-cmd 30 \bCOOK_AWARD_PARTIAL_XP$ && execute if data block 1028 100 1028 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".Items[{Slot:2b,id:"minecraft:gold_ingot",count:1}] if data block 1028 100 1028 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".xp if data block 1028 100 1028 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:blasting_upgrade",count:1,components:{"minecraft:custom_data":{CookAwardUpgrade:1701,"sophisticatedstorage:cooking":{xp:0.0f}}}}] if data entity Visitor {XpTotal:130} if entity @a[name=Visitor,advancements={xp_fixture:awards_paid_potato=true,xp_fixture:awards_retired_carrot=false,xp_fixture:awards_blocked_ingredient=false,xp_fixture:awards_unrelated_recipe=false}] if data entity Visitor Inventory[{id:"minecraft:paper",count:1}] unless data block 1028 100 1028 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".used_recipes run say COOK_AWARD_PARTIAL_XP
+bot expect inventory-within 10 slot 60 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 slot 60 minecraft:air 0$
+bot inventory-click 60 left
+await 12 ^\[bot\] did: inventory-click 60 left$
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:air 0$
+bot expect inventory-within 10 slot 60 minecraft:gold_ingot 2
+await 12 ^\[bot\] did: expect inventory-within 10 slot 60 minecraft:gold_ingot 2$
+await-cmd 20 \bCOOK_AWARD_FIRST_PHYSICAL$ && execute if data entity Visitor Inventory[{Slot:6b,id:"minecraft:gold_ingot",count:2}] if data block 1028 100 1028 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".Items[{Slot:2b,id:"minecraft:gold_ingot",count:1}] if data block 1028 100 1028 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".xp if data block 1028 100 1028 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:blasting_upgrade",count:1,components:{"minecraft:custom_data":{CookAwardUpgrade:1701,"sophisticatedstorage:cooking":{xp:0.0f}}}}] if entity @a[name=Visitor,advancements={xp_fixture:awards_paid_potato=true,xp_fixture:awards_retired_carrot=false,xp_fixture:awards_blocked_ingredient=false,xp_fixture:awards_unrelated_recipe=false}] if data entity Visitor {XpTotal:130} unless entity @e[type=minecraft:item,x=1028,y=100,z=1028,distance=..16,nbt={Item:{id:"minecraft:gold_ingot"}}] if data entity Visitor Inventory[{id:"minecraft:paper",count:1}] unless data block 1028 100 1028 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".used_recipes run say COOK_AWARD_FIRST_PHYSICAL
+bot inventory-click 14 left
+await 12 ^\[bot\] did: inventory-click 14 left$
+bot expect inventory-within 10 cursor minecraft:gold_ingot 1
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:gold_ingot 1$
+bot expect inventory-within 10 slot 14 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 slot 14 minecraft:air 0$
+bot inventory-click 60 left
+await 12 ^\[bot\] did: inventory-click 60 left$
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:air 0$
+bot expect inventory-within 10 slot 60 minecraft:gold_ingot 3
+await 12 ^\[bot\] did: expect inventory-within 10 slot 60 minecraft:gold_ingot 3$
+await-cmd 20 \bCOOK_AWARD_SECOND_NO_REPAY$ && execute if data entity Visitor Inventory[{Slot:6b,id:"minecraft:gold_ingot",count:3}] unless data block 1028 100 1028 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".Items[{Slot:2b}] if data entity Visitor {XpTotal:130} if entity @a[name=Visitor,advancements={xp_fixture:awards_paid_potato=true,xp_fixture:awards_retired_carrot=false,xp_fixture:awards_blocked_ingredient=false,xp_fixture:awards_unrelated_recipe=false}] if data entity Visitor Inventory[{id:"minecraft:paper",count:1}] unless entity @e[type=minecraft:experience_orb,x=1028,y=100,z=1028,distance=..16] unless data block 1028 100 1028 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".used_recipes run say COOK_AWARD_SECOND_NO_REPAY
+bot inventory-click 14 left
+await 12 ^\[bot\] did: inventory-click 14 left$
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:air 0$
+await-cmd 20 \bCOOK_AWARD_EMPTY_NO_REPAY$ && execute if data entity Visitor Inventory[{Slot:6b,id:"minecraft:gold_ingot",count:3}] unless data block 1028 100 1028 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".Items[{Slot:2b}] if data entity Visitor {XpTotal:130} if entity @a[name=Visitor,advancements={xp_fixture:awards_paid_potato=true,xp_fixture:awards_retired_carrot=false,xp_fixture:awards_blocked_ingredient=false,xp_fixture:awards_unrelated_recipe=false}] unless entity @e[type=minecraft:experience_orb,x=1028,y=100,z=1028,distance=..16] if data entity Visitor Inventory[{id:"minecraft:paper",count:1}] unless data block 1028 100 1028 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".used_recipes run say COOK_AWARD_EMPTY_NO_REPAY
+bot expect inventory-within 10 slot 56 minecraft:carrot 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 56 minecraft:carrot 1$
+bot inventory-click 56 shift-left
+await 12 ^\[bot\] did: inventory-click 56 shift-left$
+bot expect inventory-within 10 slot 56 minecraft:carrot 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 56 minecraft:carrot 1$
+bot expect inventory-within 10 slot 10 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 slot 10 minecraft:air 0$
+bot expect inventory-within 10 slot 14 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 slot 14 minecraft:air 0$
+await-cmd 20 \bCOOK_AWARD_RETIRED_REFUSED$ && execute if data entity Visitor Inventory[{Slot:2b,id:"minecraft:carrot",count:1,components:{"minecraft:custom_data":{CookAwardRetired:1706}}}] unless data block 1028 100 1028 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".Items[{Slot:0b}] unless data block 1028 100 1028 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".Items[{Slot:2b}] if data entity Visitor {XpTotal:130} run say COOK_AWARD_RETIRED_REFUSED
+await-cmd 35 \bCOOK_AWARD_LATE_FUEL_READY$ && execute if data block 1028 100 1028 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:blasting_upgrade",components:{"minecraft:custom_data":{CookAwardUpgrade:1701,"sophisticatedstorage:cooking":{burn:0,xp:0.0f}}}}] unless data block 1028 100 1028 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".Items[{Slot:0b}] unless data block 1028 100 1028 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".Items[{Slot:1b}] unless data block 1028 100 1028 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".Items[{Slot:2b}] if data entity Visitor Inventory[{Slot:1b,id:"minecraft:potato",count:1,components:{"minecraft:custom_data":{CookAwardLate:1707}}}] if data entity Visitor Inventory[{Slot:3b,id:"minecraft:oak_planks",count:1,components:{"minecraft:custom_data":{CookAwardFuel:1708}}}] run say COOK_AWARD_LATE_FUEL_READY
+bot inventory-click 55 shift-left
+await 12 ^\[bot\] did: inventory-click 55 shift-left$
+bot expect inventory-within 10 slot 10 minecraft:potato 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 10 minecraft:potato 1$
+bot expect inventory-within 10 slot 55 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 slot 55 minecraft:air 0$
+bot inventory-click 57 shift-left
+await 12 ^\[bot\] did: inventory-click 57 shift-left$
+bot expect inventory-within 10 slot 14 minecraft:gold_ingot 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 14 minecraft:gold_ingot 1$
+await-cmd 20 \bCOOK_AWARD_LATE_LIVE_COOKED$ && execute unless data entity Visitor Inventory[{Slot:1b}] unless data entity Visitor Inventory[{Slot:3b}] if data block 1028 100 1028 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".Items[{Slot:2b,id:"minecraft:gold_ingot",count:1}] if data block 1028 100 1028 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".xp if data block 1028 100 1028 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:blasting_upgrade",count:1,components:{"minecraft:custom_data":{CookAwardUpgrade:1701,"sophisticatedstorage:cooking":{xp:7.0f,used_recipes:{"xp_fixture:paid_potato":1}}}}}] unless data block 1028 100 1028 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".Items[{Slot:0b}] if entity @a[name=Visitor,advancements={xp_fixture:awards_paid_potato=true,xp_fixture:awards_retired_carrot=false,xp_fixture:awards_blocked_ingredient=false,xp_fixture:awards_unrelated_recipe=false}] if data entity Visitor {XpTotal:130} if data entity Visitor Inventory[{id:"minecraft:paper",count:1}] run say COOK_AWARD_LATE_LIVE_COOKED
+bot inventory-click 14 left
+await 12 ^\[bot\] did: inventory-click 14 left$
+bot expect inventory-within 10 cursor minecraft:gold_ingot 1
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:gold_ingot 1$
+bot expect inventory-within 10 slot 14 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 slot 14 minecraft:air 0$
+bot inventory-click 60 left
+await 12 ^\[bot\] did: inventory-click 60 left$
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:air 0$
+bot expect inventory-within 10 slot 60 minecraft:gold_ingot 4
+await 12 ^\[bot\] did: expect inventory-within 10 slot 60 minecraft:gold_ingot 4$
+await-cmd 30 \bCOOK_AWARD_LATE_PHYSICAL$ && execute if data entity Visitor Inventory[{Slot:6b,id:"minecraft:gold_ingot",count:4}] unless data block 1028 100 1028 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".Items[{Slot:2b}] if data entity Visitor {XpTotal:137} if entity @a[name=Visitor,advancements={xp_fixture:awards_paid_potato=true,xp_fixture:awards_retired_carrot=false,xp_fixture:awards_blocked_ingredient=false,xp_fixture:awards_unrelated_recipe=false}] if data entity Visitor Inventory[{id:"minecraft:paper",count:1}] unless entity @e[type=minecraft:experience_orb,x=1028,y=100,z=1028,distance=..16] unless data block 1028 100 1028 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".used_recipes run say COOK_AWARD_LATE_PHYSICAL
+bot inventory-close
+await 12 ^\[bot\] did: inventory-close$
+botstart Builder
+await 25 \[bot\] joined as Builder
+cmd tp Builder 1038.5 100 1038.5
+await 15 \[bot\] teleported to .*1038\.5.*100\.0.*1038\.5
+await-cmd 20 \bCOOK_AWARD_BUILDER_NO_CREDIT$ && execute if entity @a[name=Builder,x=1038.5,y=100,z=1038.5,distance=..0.5] if data entity Builder {XpTotal:0} if entity @a[name=Builder,advancements={xp_fixture:awards_paid_potato=false,xp_fixture:awards_retired_carrot=false,xp_fixture:awards_blocked_ingredient=false,xp_fixture:awards_unrelated_recipe=false}] unless data entity Builder Inventory[{id:"minecraft:paper"}] unless data entity Builder Inventory[{id:"minecraft:gold_ingot"}] unless data entity Builder Inventory[{Slot:0b}] unless data entity Builder Inventory[{Slot:1b}] unless data entity Builder Inventory[{Slot:2b}] unless data entity Builder Inventory[{Slot:3b}] unless data entity Builder Inventory[{Slot:6b}] run say COOK_AWARD_BUILDER_NO_CREDIT
+await-cmd 20 \bCOOK_AWARD_FINAL_NO_COPY$ && execute if data block 1028 100 1028 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:blasting_upgrade",count:1,components:{"minecraft:custom_data":{CookAwardUpgrade:1701}}}] unless data block 1028 100 1028 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".Items[{Slot:0b}] unless data block 1028 100 1028 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".Items[{Slot:1b}] unless data block 1028 100 1028 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".Items[{Slot:2b}] if data entity Visitor Inventory[{Slot:6b,id:"minecraft:gold_ingot",count:4}] if data entity Visitor Inventory[{Slot:2b,id:"minecraft:carrot",count:1,components:{"minecraft:custom_data":{CookAwardRetired:1706}}}] if data entity Visitor Inventory[{Slot:5b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{CookAwardDecoy:1705}}}] unless data entity Visitor Inventory[{Slot:1b}] unless data entity Visitor Inventory[{Slot:3b}] if data entity Visitor {XpTotal:137} if entity @a[name=Visitor,advancements={xp_fixture:awards_paid_potato=true,xp_fixture:awards_retired_carrot=false,xp_fixture:awards_blocked_ingredient=false,xp_fixture:awards_unrelated_recipe=false}] if entity @a[name=Builder,advancements={xp_fixture:awards_paid_potato=false,xp_fixture:awards_retired_carrot=false,xp_fixture:awards_blocked_ingredient=false,xp_fixture:awards_unrelated_recipe=false}] if data entity Visitor Inventory[{id:"minecraft:paper",count:1}] unless data entity Builder Inventory[{id:"minecraft:paper"}] unless entity @e[type=minecraft:item,x=1028,y=100,z=1028,distance=..16,nbt={Item:{id:"minecraft:gold_ingot"}}] unless entity @e[type=minecraft:item,x=1028,y=100,z=1028,distance=..16,nbt={Item:{id:"minecraft:paper"}}] unless entity @e[type=minecraft:item,x=1028,y=100,z=1028,distance=..16,nbt={Item:{id:"sophisticatedstorage:blasting_upgrade"}}] unless entity @e[type=minecraft:experience_orb,x=1028,y=100,z=1028,distance=..16] unless entity @e[type=minecraft:item,x=1028,y=100,z=1028,distance=..16,nbt={Item:{id:"minecraft:potato"}}] unless entity @e[type=minecraft:item,x=1028,y=100,z=1028,distance=..16,nbt={Item:{id:"minecraft:carrot"}}] unless entity @e[type=minecraft:item,x=1028,y=100,z=1028,distance=..16,nbt={Item:{id:"minecraft:oak_planks"}}] unless entity @e[type=minecraft:item,x=1028,y=100,z=1028,distance=..16,nbt={Item:{id:"sophisticatedstorage:barrel"}}] unless data entity Visitor Inventory[{id:"sophisticatedstorage:blasting_upgrade"}] unless data entity Builder Inventory[{id:"sophisticatedstorage:blasting_upgrade"}] unless data entity Visitor Inventory[{id:"sophisticatedstorage:barrel"}] unless data entity Builder Inventory[{id:"sophisticatedstorage:barrel"}] unless data block 1028 100 1028 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".used_recipes run say COOK_AWARD_FINAL_NO_COPY
+await-cmd 10 Found 4 matching item\(s\) && clear Visitor minecraft:gold_ingot 0
+await-cmd 10 Found 1 matching item\(s\) && clear Visitor minecraft:carrot 0
+await-cmd 10 Found 1 matching item\(s\) && clear Visitor minecraft:diamond 0
+await-cmd 10 No items were found on player Visitor && clear Visitor minecraft:potato 0
+await-cmd 10 No items were found on player Visitor && clear Visitor minecraft:oak_planks 0
+await-cmd 10 Found 1 matching item\(s\) on player Visitor && clear Visitor minecraft:paper 0
+await-cmd 10 No items were found on player Builder && clear Builder minecraft:gold_ingot 0
+await-cmd 10 No items were found on player Builder && clear Builder minecraft:paper 0
+bot quit
+botselect Visitor
+bot quit
+stop
+
+# A final real cold empty output is not a recipe or XP payout.
+start
+await 25 moddedmc: loaded sophisticated-storage
+cmd forceload add 1024 1024 1039 1039
+botstart Visitor
+await 25 \[bot\] joined as Visitor
+cmd tp Visitor 1028.5 100 1025.5 0 25
+await 15 \[bot\] teleported to .*1028\.5.*100\.0.*1025\.5
+bot hotbar 8
+await 12 ^\[bot\] did: hotbar 8$
+await-cmd 30 \bCOOK_AWARD_FINAL_COLD$ && execute if loaded 1024 100 1024 if loaded 1039 100 1024 if loaded 1024 100 1039 if loaded 1039 100 1039 if block 1028 100 1028 sophisticatedstorage:barrel[facing=north] if data block 1028 100 1028 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:blasting_upgrade",count:1,components:{"minecraft:custom_data":{CookAwardUpgrade:1701}}}] unless data block 1028 100 1028 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".Items[{Slot:2b}] if data entity Visitor {SelectedItemSlot:8,XpTotal:137} unless data entity Visitor Inventory[{Slot:8b}] if data entity Visitor Inventory[{Slot:6b,id:"minecraft:gold_ingot",count:4}] if data entity Visitor Inventory[{Slot:2b,id:"minecraft:carrot",count:1,components:{"minecraft:custom_data":{CookAwardRetired:1706}}}] if data entity Visitor Inventory[{Slot:5b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{CookAwardDecoy:1705}}}] if entity @a[name=Visitor,advancements={xp_fixture:awards_paid_potato=true,xp_fixture:awards_retired_carrot=false,xp_fixture:awards_blocked_ingredient=false,xp_fixture:awards_unrelated_recipe=false}] if data entity Visitor Inventory[{id:"minecraft:paper",count:1}] unless data block 1028 100 1028 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".used_recipes run say COOK_AWARD_FINAL_COLD
+bot use 1028 100 1028 north
+await 12 ^\[bot\] did: use 1028 100 1028 north$
+bot expect inventory-within 10 menu 72
+await 12 ^\[bot\] did: expect inventory-within 10 menu 72$
+bot expect inventory-within 10 slot 33 minecraft:redstone 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 33 minecraft:redstone 1$
+bot inventory-click 33 left
+await 12 ^\[bot\] did: inventory-click 33 left$
+bot expect inventory-within 10 menu 63
+await 12 ^\[bot\] did: expect inventory-within 10 menu 63$
+bot expect inventory-within 10 slot 14 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 slot 14 minecraft:air 0$
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:air 0$
+bot inventory-click 14 left
+await 12 ^\[bot\] did: inventory-click 14 left$
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:air 0$
+await-cmd 20 \bCOOK_AWARD_FINAL_COLD_NO_REPAY$ && execute if data entity Visitor {XpTotal:137} if data entity Visitor Inventory[{Slot:6b,id:"minecraft:gold_ingot",count:4}] if entity @a[name=Visitor,advancements={xp_fixture:awards_paid_potato=true,xp_fixture:awards_retired_carrot=false,xp_fixture:awards_blocked_ingredient=false,xp_fixture:awards_unrelated_recipe=false}] if data entity Visitor Inventory[{id:"minecraft:paper",count:1}] unless data block 1028 100 1028 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".Items[{Slot:2b}] unless entity @e[type=minecraft:experience_orb,x=1028,y=100,z=1028,distance=..16] unless entity @e[type=minecraft:item,x=1028,y=100,z=1028,distance=..16,nbt={Item:{id:"minecraft:gold_ingot"}}] unless data block 1028 100 1028 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".used_recipes run say COOK_AWARD_FINAL_COLD_NO_REPAY
+bot inventory-close
+await 12 ^\[bot\] did: inventory-close$
+bot quit
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error:
+stop

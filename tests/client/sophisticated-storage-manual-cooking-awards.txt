@@ -1,0 +1,347 @@
+# Stock Java 26.3: physically paid manual Storage Blasting result settles exact used recipe IDs and stored XP, once and only after payment.
+# Same paid two-recipe/reload, wrong cursor, partial/late/empty and cold controls as Native; Native separately proves distinct Builder/Visitor.
+seed 12345
+area 1024 95 1024 1039 108 1039
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+world-file ../fixtures/alexscaves-nuclear-furnace-xp/early/pack.mcmeta datapacks/furnace-early/pack.mcmeta
+world-file ../fixtures/alexscaves-nuclear-furnace-xp/early/data/xp_fixture/recipe/paid_potato.json datapacks/furnace-early/data/xp_fixture/recipe/paid_potato.json
+world-file ../fixtures/alexscaves-nuclear-furnace-xp/early/data/xp_fixture/recipe/retired_carrot.json datapacks/furnace-early/data/xp_fixture/recipe/retired_carrot.json
+world-file ../fixtures/alexscaves-nuclear-furnace-xp/late/pack.mcmeta datapacks/furnace-late/pack.mcmeta
+world-file ../fixtures/alexscaves-nuclear-furnace-xp/late/data/xp_fixture/recipe/paid_potato.json datapacks/furnace-late/data/xp_fixture/recipe/paid_potato.json
+world-file ../fixtures/alexscaves-nuclear-furnace-result-awards/pack.mcmeta datapacks/furnace-awards/pack.mcmeta
+world-file ../fixtures/alexscaves-nuclear-furnace-result-awards/data/xp_fixture/advancement/awards_paid_potato.json datapacks/furnace-awards/data/xp_fixture/advancement/awards_paid_potato.json
+world-file ../fixtures/alexscaves-nuclear-furnace-result-awards/data/xp_fixture/advancement/awards_retired_carrot.json datapacks/furnace-awards/data/xp_fixture/advancement/awards_retired_carrot.json
+world-file ../fixtures/alexscaves-nuclear-furnace-result-awards/data/xp_fixture/advancement/awards_blocked_ingredient.json datapacks/furnace-awards/data/xp_fixture/advancement/awards_blocked_ingredient.json
+world-file ../fixtures/alexscaves-nuclear-furnace-result-awards/data/xp_fixture/advancement/awards_unrelated_recipe.json datapacks/furnace-awards/data/xp_fixture/advancement/awards_unrelated_recipe.json
+world-file ../fixtures/alexscaves-nuclear-furnace-result-awards/data/xp_fixture/loot_table/paid_furnace_result.json datapacks/furnace-awards/data/xp_fixture/loot_table/paid_furnace_result.json
+
+start
+cmd datapack disable "file/furnace-late"
+cmd datapack enable "file/furnace-early" last
+restart
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024 1039 1039
+tick 20
+cmd execute if loaded 1024 100 1024 if loaded 1039 100 1024 if loaded 1024 100 1039 if loaded 1039 100 1039 run say COOK_AWARD_ARENA_LOADED
+expect \bCOOK_AWARD_ARENA_LOADED$
+cmd fill 1024 99 1024 1039 99 1039 minecraft:smooth_stone
+cmd fill 1024 100 1024 1039 105 1039 minecraft:air
+cmd setworldspawn 1028 100 1025
+client join {"timeout_ms":120000}
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd gamemode survival TestClient
+cmd tp TestClient 1028.5 100 1025.5 0 25
+client wait_position {"pos":[1028.5,100,1025.5],"tolerance":0.15}
+client camera {"pos":[1028.5,100,1025.5],"yaw":0,"pitch":25}
+cmd execute if entity @a[name=TestClient,x=1028.5,y=100,z=1025.5,distance=..0.5] if block 1028 99 1025 minecraft:smooth_stone if block 1028 100 1025 minecraft:air if block 1028 101 1025 minecraft:air if block 1028 99 1028 minecraft:smooth_stone if block 1028 100 1028 minecraft:air run say COOK_AWARD_REAL_FLOOR
+expect \bCOOK_AWARD_REAL_FLOOR$
+cmd item replace entity TestClient hotbar.6 with sophisticatedstorage:barrel[minecraft:custom_data={CookAwardShell:1700}] 1
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:blasting_upgrade[minecraft:custom_data={CookAwardUpgrade:1701}] 1
+cmd item replace entity TestClient hotbar.1 with minecraft:potato[minecraft:custom_data={CookAwardInput:1702}] 2
+cmd item replace entity TestClient hotbar.2 with minecraft:carrot[minecraft:custom_data={CookAwardInput:1703}] 1
+cmd item replace entity TestClient hotbar.3 with minecraft:oak_planks[minecraft:custom_data={CookAwardFuel:1704}] 1
+client hotbar_select {"slot":6}
+tick 4
+cmd execute if data entity TestClient {SelectedItemSlot:6} if data entity TestClient Inventory[{Slot:6b,id:"sophisticatedstorage:barrel",count:1,components:{"minecraft:custom_data":{CookAwardShell:1700}}}] if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedstorage:blasting_upgrade",count:1,components:{"minecraft:custom_data":{CookAwardUpgrade:1701}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:potato",count:2,components:{"minecraft:custom_data":{CookAwardInput:1702}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:carrot",count:1,components:{"minecraft:custom_data":{CookAwardInput:1703}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:oak_planks",count:1,components:{"minecraft:custom_data":{CookAwardFuel:1704}}}] run say COOK_AWARD_SHELL_PAYER
+expect \bCOOK_AWARD_SHELL_PAYER$
+client camera {"pos":[1028.5,100,1025.5],"yaw":0,"pitch":25}
+client look_at {"pos":[1028.5,99.99,1028.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1028,99,1028]}
+client-step 18 use {"ticks":1}
+cmd execute if block 1028 100 1028 sophisticatedstorage:barrel[facing=north] unless data entity TestClient Inventory[{Slot:6b}] unless entity @e[type=minecraft:item,x=1028,y=100,z=1028,distance=..16,nbt={Item:{id:"sophisticatedstorage:barrel"}}] unless data block 1028 100 1028 UpgradeItems[0] run say COOK_AWARD_SHELL_PAID
+expect \bCOOK_AWARD_SHELL_PAID$
+client hotbar_select {"slot":0}
+tick 4
+cmd execute if data entity TestClient {SelectedItemSlot:0} if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedstorage:blasting_upgrade",count:1,components:{"minecraft:custom_data":{CookAwardUpgrade:1701}}}] unless data block 1028 100 1028 UpgradeItems[0] run say COOK_AWARD_UPGRADE_PAYER
+expect \bCOOK_AWARD_UPGRADE_PAYER$
+client look_at {"pos":[1028.5,100.5,1028.01]}
+client assert_result {"pointer":"/target/block_pos","equals":[1028,100,1028]}
+client-step 18 use {"ticks":1}
+cmd execute if data block 1028 100 1028 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:blasting_upgrade",count:1,components:{"minecraft:custom_data":{CookAwardUpgrade:1701}}}] unless data entity TestClient Inventory[{Slot:0b}] unless entity @e[type=minecraft:item,x=1028,y=100,z=1028,distance=..16,nbt={Item:{id:"sophisticatedstorage:blasting_upgrade"}}] run say COOK_AWARD_UPGRADE_PAID
+expect \bCOOK_AWARD_UPGRADE_PAID$
+client hotbar_select {"slot":8}
+tick 4
+cmd execute if data entity TestClient {SelectedItemSlot:8} unless data entity TestClient Inventory[{Slot:8b}] if data block 1028 100 1028 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:blasting_upgrade",count:1,components:{"minecraft:custom_data":{CookAwardUpgrade:1701}}}] if data entity TestClient {XpTotal:0} if entity @a[name=TestClient,advancements={xp_fixture:awards_paid_potato=false,xp_fixture:awards_retired_carrot=false,xp_fixture:awards_blocked_ingredient=false,xp_fixture:awards_unrelated_recipe=false}] run say COOK_AWARD_BUILDER_EMPTY
+expect \bCOOK_AWARD_BUILDER_EMPTY$
+client look_at {"pos":[1028.5,100.5,1028.01]}
+client assert_result {"pointer":"/target/block_pos","equals":[1028,100,1028]}
+client-step 18 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/71/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/33/item","equals":"minecraft:redstone"}
+client assert_result {"pointer":"/slots/33/count","equals":1}
+client-step 18 slot_click {"slot":33,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Blasting Upgrade"}
+client assert_result {"pointer":"/slots/62/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:raw_iron"}
+client assert_result {"pointer":"/slots/1/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/5/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/slots/5/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/18/item","equals":"minecraft:lime_dye"}
+client assert_result {"pointer":"/slots/18/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/10/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/19/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/14/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/55/item","equals":"minecraft:potato"}
+client assert_result {"pointer":"/slots/55/count","equals":2}
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"minecraft:potato",count:2,components:{"minecraft:custom_data":{CookAwardInput:1702}}}] if data block 1028 100 1028 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:blasting_upgrade",count:1,components:{"minecraft:custom_data":{CookAwardUpgrade:1701}}}] unless data block 1028 100 1028 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".Items[{Slot:0b}] unless data block 1028 100 1028 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".Items[{Slot:2b}] run say COOK_AWARD_POTATO_PAYER
+expect \bCOOK_AWARD_POTATO_PAYER$
+client-step 18 slot_click {"slot":55,"button":0,"mode":"quick_move"}
+client read_screen
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:potato"}
+client assert_result {"pointer":"/slots/10/count","equals":2}
+client read_screen
+client assert_result {"pointer":"/slots/55/count","equals":0}
+cmd execute unless data entity TestClient Inventory[{Slot:1b}] if data block 1028 100 1028 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".Items[{Slot:0b,id:"minecraft:potato",count:2,components:{"minecraft:custom_data":{CookAwardInput:1702}}}] unless data block 1028 100 1028 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".Items[{Slot:1b}] unless data block 1028 100 1028 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".Items[{Slot:2b}] run say COOK_AWARD_POTATO_PAID
+expect \bCOOK_AWARD_POTATO_PAID$
+client read_screen
+client assert_result {"pointer":"/slots/57/item","equals":"minecraft:oak_planks"}
+client assert_result {"pointer":"/slots/57/count","equals":1}
+cmd execute if data entity TestClient Inventory[{Slot:3b,id:"minecraft:oak_planks",count:1,components:{"minecraft:custom_data":{CookAwardFuel:1704}}}] unless data block 1028 100 1028 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".Items[{Slot:1b}] if data block 1028 100 1028 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:blasting_upgrade",count:1,components:{"minecraft:custom_data":{CookAwardUpgrade:1701}}}] run say COOK_AWARD_FUEL_PAYER
+expect \bCOOK_AWARD_FUEL_PAYER$
+client-step 18 slot_click {"slot":57,"button":0,"mode":"quick_move"}
+tick 15
+client read_screen
+client assert_result {"pointer":"/slots/14/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/slots/14/count","equals":2}
+cmd execute if data block 1028 100 1028 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".Items[{Slot:2b,id:"minecraft:gold_ingot",count:2}] if data block 1028 100 1028 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".xp if data block 1028 100 1028 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:blasting_upgrade",count:1,components:{"minecraft:custom_data":{CookAwardUpgrade:1701,"sophisticatedstorage:cooking":{xp:2.0f,used_recipes:{"xp_fixture:paid_potato":2}}}}}] unless data block 1028 100 1028 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".Items[{Slot:0b}] unless data entity TestClient Inventory[{Slot:3b}] if entity @a[name=TestClient,advancements={xp_fixture:awards_paid_potato=false,xp_fixture:awards_retired_carrot=false,xp_fixture:awards_blocked_ingredient=false,xp_fixture:awards_unrelated_recipe=false}] if data entity TestClient {XpTotal:0} unless entity @e[type=minecraft:experience_orb,x=1028,y=100,z=1028,distance=..16] run say COOK_AWARD_POTATO_COOKED
+expect \bCOOK_AWARD_POTATO_COOKED$
+client read_screen
+client assert_result {"pointer":"/slots/56/item","equals":"minecraft:carrot"}
+client assert_result {"pointer":"/slots/56/count","equals":1}
+cmd execute if data entity TestClient Inventory[{Slot:2b,id:"minecraft:carrot",count:1,components:{"minecraft:custom_data":{CookAwardInput:1703}}}] if data block 1028 100 1028 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".Items[{Slot:2b,id:"minecraft:gold_ingot",count:2}] if data block 1028 100 1028 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".xp if data block 1028 100 1028 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:blasting_upgrade",count:1,components:{"minecraft:custom_data":{CookAwardUpgrade:1701,"sophisticatedstorage:cooking":{xp:2.0f}}}}] unless data block 1028 100 1028 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".Items[{Slot:0b}] run say COOK_AWARD_CARROT_PAYER
+expect \bCOOK_AWARD_CARROT_PAYER$
+client-step 18 slot_click {"slot":56,"button":0,"mode":"quick_move"}
+tick 10
+client read_screen
+client assert_result {"pointer":"/slots/14/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/slots/14/count","equals":3}
+client read_screen
+client assert_result {"pointer":"/slots/56/count","equals":0}
+cmd execute if data block 1028 100 1028 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".Items[{Slot:2b,id:"minecraft:gold_ingot",count:3}] if data block 1028 100 1028 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".xp if data block 1028 100 1028 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:blasting_upgrade",count:1,components:{"minecraft:custom_data":{CookAwardUpgrade:1701,"sophisticatedstorage:cooking":{xp:130.0f,used_recipes:{"xp_fixture:paid_potato":2,"xp_fixture:retired_carrot":1}}}}}] unless data block 1028 100 1028 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".Items[{Slot:0b}] unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:2b}] unless data entity TestClient Inventory[{Slot:3b}] if entity @a[name=TestClient,advancements={xp_fixture:awards_paid_potato=false,xp_fixture:awards_retired_carrot=false,xp_fixture:awards_blocked_ingredient=false,xp_fixture:awards_unrelated_recipe=false}] if data entity TestClient {XpTotal:0} unless data entity TestClient Inventory[{id:"minecraft:gold_ingot"}] unless data entity TestClient Inventory[{id:"minecraft:paper"}] unless entity @e[type=minecraft:item,x=1028,y=100,z=1028,distance=..16,nbt={Item:{id:"minecraft:gold_ingot"}}] unless entity @e[type=minecraft:experience_orb,x=1028,y=100,z=1028,distance=..16] run say COOK_AWARD_BOTH_WARM
+expect \bCOOK_AWARD_BOTH_WARM$
+client close_screen
+cmd datapack disable "file/furnace-early"
+cmd datapack enable "file/furnace-late" last
+client assert_no_render_errors
+client disconnect
+restart
+cmd forceload add 1024 1024 1039 1039
+client reconnect {"timeout_ms":120000}
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd gamemode survival TestClient
+cmd tp TestClient 1028.5 100 1025.5 0 25
+client wait_position {"pos":[1028.5,100,1025.5],"tolerance":0.15}
+client camera {"pos":[1028.5,100,1025.5],"yaw":0,"pitch":25}
+tick 20
+cmd execute if loaded 1024 100 1024 if loaded 1039 100 1024 if loaded 1024 100 1039 if loaded 1039 100 1039 if block 1028 100 1028 sophisticatedstorage:barrel[facing=north] if data block 1028 100 1028 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".Items[{Slot:2b,id:"minecraft:gold_ingot",count:3}] if data block 1028 100 1028 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".xp if data block 1028 100 1028 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:blasting_upgrade",count:1,components:{"minecraft:custom_data":{CookAwardUpgrade:1701,"sophisticatedstorage:cooking":{xp:130.0f,used_recipes:{"xp_fixture:paid_potato":2,"xp_fixture:retired_carrot":1}}}}}] unless data block 1028 100 1028 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".Items[{Slot:0b}] if entity @a[name=TestClient,advancements={xp_fixture:awards_paid_potato=false,xp_fixture:awards_retired_carrot=false,xp_fixture:awards_blocked_ingredient=false,xp_fixture:awards_unrelated_recipe=false}] if data entity TestClient {XpTotal:0} unless data entity TestClient Inventory[{id:"minecraft:gold_ingot"}] unless data entity TestClient Inventory[{id:"minecraft:paper"}] unless entity @e[type=minecraft:item,x=1028,y=100,z=1028,distance=..16,nbt={Item:{id:"minecraft:gold_ingot"}}] unless entity @e[type=minecraft:experience_orb,x=1028,y=100,z=1028,distance=..16] run say COOK_AWARD_COLD_BOTH
+expect \bCOOK_AWARD_COLD_BOTH$
+cmd item replace entity TestClient hotbar.5 with minecraft:diamond[minecraft:custom_data={CookAwardDecoy:1705}] 1
+cmd item replace entity TestClient hotbar.2 with minecraft:carrot[minecraft:custom_data={CookAwardRetired:1706}] 1
+cmd item replace entity TestClient hotbar.1 with minecraft:potato[minecraft:custom_data={CookAwardLate:1707}] 1
+cmd item replace entity TestClient hotbar.3 with minecraft:oak_planks[minecraft:custom_data={CookAwardFuel:1708}] 1
+client hotbar_select {"slot":8}
+tick 4
+cmd execute if data entity TestClient {SelectedItemSlot:8} unless data entity TestClient Inventory[{Slot:8b}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{CookAwardDecoy:1705}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:carrot",count:1,components:{"minecraft:custom_data":{CookAwardRetired:1706}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:potato",count:1,components:{"minecraft:custom_data":{CookAwardLate:1707}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:oak_planks",count:1,components:{"minecraft:custom_data":{CookAwardFuel:1708}}}] unless data entity TestClient Inventory[{Slot:6b}] if data block 1028 100 1028 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".Items[{Slot:2b,id:"minecraft:gold_ingot",count:3}] if data block 1028 100 1028 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".xp if data block 1028 100 1028 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:blasting_upgrade",count:1,components:{"minecraft:custom_data":{CookAwardUpgrade:1701,"sophisticatedstorage:cooking":{xp:130.0f}}}}] run say COOK_AWARD_VISITOR_EMPTY
+expect \bCOOK_AWARD_VISITOR_EMPTY$
+client look_at {"pos":[1028.5,100.5,1028.01]}
+client assert_result {"pointer":"/target/block_pos","equals":[1028,100,1028]}
+client-step 18 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/71/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/33/item","equals":"minecraft:redstone"}
+client assert_result {"pointer":"/slots/33/count","equals":1}
+client-step 18 slot_click {"slot":33,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Blasting Upgrade"}
+client assert_result {"pointer":"/slots/62/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:raw_iron"}
+client assert_result {"pointer":"/slots/1/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/5/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/slots/5/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/14/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/slots/14/count","equals":3}
+client read_screen
+client assert_result {"pointer":"/slots/59/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/59/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 18 slot_click {"slot":59,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 18 slot_click {"slot":14,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/14/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/slots/14/count","equals":3}
+cmd execute if data block 1028 100 1028 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".Items[{Slot:2b,id:"minecraft:gold_ingot",count:3}] if data block 1028 100 1028 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".xp if data block 1028 100 1028 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:blasting_upgrade",count:1,components:{"minecraft:custom_data":{CookAwardUpgrade:1701,"sophisticatedstorage:cooking":{xp:130.0f,used_recipes:{"xp_fixture:paid_potato":2,"xp_fixture:retired_carrot":1}}}}}] if data entity TestClient {XpTotal:0} if entity @a[name=TestClient,advancements={xp_fixture:awards_paid_potato=false,xp_fixture:awards_retired_carrot=false,xp_fixture:awards_blocked_ingredient=false,xp_fixture:awards_unrelated_recipe=false}] unless data entity TestClient Inventory[{id:"minecraft:paper"}] unless entity @e[type=minecraft:experience_orb,x=1028,y=100,z=1028,distance=..16] run say COOK_AWARD_WRONG_CURSOR_REFUSED
+expect \bCOOK_AWARD_WRONG_CURSOR_REFUSED$
+client-step 18 slot_click {"slot":59,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/59/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/59/count","equals":1}
+cmd execute if data entity TestClient Inventory[{Slot:5b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{CookAwardDecoy:1705}}}] unless data entity TestClient Inventory[{Slot:6b}] if data block 1028 100 1028 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".Items[{Slot:2b,id:"minecraft:gold_ingot",count:3}] if data block 1028 100 1028 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".xp if data block 1028 100 1028 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:blasting_upgrade",count:1,components:{"minecraft:custom_data":{CookAwardUpgrade:1701,"sophisticatedstorage:cooking":{xp:130.0f,used_recipes:{"xp_fixture:paid_potato":2,"xp_fixture:retired_carrot":1}}}}}] if data entity TestClient {XpTotal:0} run say COOK_AWARD_REAL_TAKE_READY
+expect \bCOOK_AWARD_REAL_TAKE_READY$
+client-step 18 slot_click {"slot":14,"button":1,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/cursor/count","equals":2}
+client read_screen
+client assert_result {"pointer":"/slots/14/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/slots/14/count","equals":1}
+tick 80
+cmd execute if data block 1028 100 1028 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".Items[{Slot:2b,id:"minecraft:gold_ingot",count:1}] if data block 1028 100 1028 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".xp if data block 1028 100 1028 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:blasting_upgrade",count:1,components:{"minecraft:custom_data":{CookAwardUpgrade:1701,"sophisticatedstorage:cooking":{xp:0.0f}}}}] if data entity TestClient {XpTotal:130} if entity @a[name=TestClient,advancements={xp_fixture:awards_paid_potato=true,xp_fixture:awards_retired_carrot=false,xp_fixture:awards_blocked_ingredient=false,xp_fixture:awards_unrelated_recipe=false}] if data entity TestClient Inventory[{id:"minecraft:paper",count:1}] unless data block 1028 100 1028 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".used_recipes run say COOK_AWARD_PARTIAL_XP
+expect \bCOOK_AWARD_PARTIAL_XP$
+client read_screen
+client assert_result {"pointer":"/slots/60/count","equals":0}
+client-step 18 slot_click {"slot":60,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/60/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/slots/60/count","equals":2}
+cmd execute if data entity TestClient Inventory[{Slot:6b,id:"minecraft:gold_ingot",count:2}] if data block 1028 100 1028 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".Items[{Slot:2b,id:"minecraft:gold_ingot",count:1}] if data block 1028 100 1028 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".xp if data block 1028 100 1028 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:blasting_upgrade",count:1,components:{"minecraft:custom_data":{CookAwardUpgrade:1701,"sophisticatedstorage:cooking":{xp:0.0f}}}}] if entity @a[name=TestClient,advancements={xp_fixture:awards_paid_potato=true,xp_fixture:awards_retired_carrot=false,xp_fixture:awards_blocked_ingredient=false,xp_fixture:awards_unrelated_recipe=false}] if data entity TestClient {XpTotal:130} unless entity @e[type=minecraft:item,x=1028,y=100,z=1028,distance=..16,nbt={Item:{id:"minecraft:gold_ingot"}}] if data entity TestClient Inventory[{id:"minecraft:paper",count:1}] unless data block 1028 100 1028 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".used_recipes run say COOK_AWARD_FIRST_PHYSICAL
+expect \bCOOK_AWARD_FIRST_PHYSICAL$
+client-step 18 slot_click {"slot":14,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/14/count","equals":0}
+client-step 18 slot_click {"slot":60,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/60/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/slots/60/count","equals":3}
+cmd execute if data entity TestClient Inventory[{Slot:6b,id:"minecraft:gold_ingot",count:3}] unless data block 1028 100 1028 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".Items[{Slot:2b}] if data entity TestClient {XpTotal:130} if entity @a[name=TestClient,advancements={xp_fixture:awards_paid_potato=true,xp_fixture:awards_retired_carrot=false,xp_fixture:awards_blocked_ingredient=false,xp_fixture:awards_unrelated_recipe=false}] if data entity TestClient Inventory[{id:"minecraft:paper",count:1}] unless entity @e[type=minecraft:experience_orb,x=1028,y=100,z=1028,distance=..16] unless data block 1028 100 1028 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".used_recipes run say COOK_AWARD_SECOND_NO_REPAY
+expect \bCOOK_AWARD_SECOND_NO_REPAY$
+client-step 18 slot_click {"slot":14,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+cmd execute if data entity TestClient Inventory[{Slot:6b,id:"minecraft:gold_ingot",count:3}] unless data block 1028 100 1028 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".Items[{Slot:2b}] if data entity TestClient {XpTotal:130} if entity @a[name=TestClient,advancements={xp_fixture:awards_paid_potato=true,xp_fixture:awards_retired_carrot=false,xp_fixture:awards_blocked_ingredient=false,xp_fixture:awards_unrelated_recipe=false}] unless entity @e[type=minecraft:experience_orb,x=1028,y=100,z=1028,distance=..16] if data entity TestClient Inventory[{id:"minecraft:paper",count:1}] unless data block 1028 100 1028 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".used_recipes run say COOK_AWARD_EMPTY_NO_REPAY
+expect \bCOOK_AWARD_EMPTY_NO_REPAY$
+client read_screen
+client assert_result {"pointer":"/slots/56/item","equals":"minecraft:carrot"}
+client assert_result {"pointer":"/slots/56/count","equals":1}
+client-step 18 slot_click {"slot":56,"button":0,"mode":"quick_move"}
+client read_screen
+client assert_result {"pointer":"/slots/56/item","equals":"minecraft:carrot"}
+client assert_result {"pointer":"/slots/56/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/10/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/14/count","equals":0}
+cmd execute if data entity TestClient Inventory[{Slot:2b,id:"minecraft:carrot",count:1,components:{"minecraft:custom_data":{CookAwardRetired:1706}}}] unless data block 1028 100 1028 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".Items[{Slot:0b}] unless data block 1028 100 1028 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".Items[{Slot:2b}] if data entity TestClient {XpTotal:130} run say COOK_AWARD_RETIRED_REFUSED
+expect \bCOOK_AWARD_RETIRED_REFUSED$
+tick 330
+cmd execute if data block 1028 100 1028 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:blasting_upgrade",components:{"minecraft:custom_data":{CookAwardUpgrade:1701,"sophisticatedstorage:cooking":{burn:0,xp:0.0f}}}}] unless data block 1028 100 1028 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".Items[{Slot:0b}] unless data block 1028 100 1028 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".Items[{Slot:1b}] unless data block 1028 100 1028 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".Items[{Slot:2b}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:potato",count:1,components:{"minecraft:custom_data":{CookAwardLate:1707}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:oak_planks",count:1,components:{"minecraft:custom_data":{CookAwardFuel:1708}}}] run say COOK_AWARD_LATE_FUEL_READY
+expect \bCOOK_AWARD_LATE_FUEL_READY$
+client-step 18 slot_click {"slot":55,"button":0,"mode":"quick_move"}
+client read_screen
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:potato"}
+client assert_result {"pointer":"/slots/10/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/55/count","equals":0}
+client-step 18 slot_click {"slot":57,"button":0,"mode":"quick_move"}
+tick 15
+client read_screen
+client assert_result {"pointer":"/slots/14/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/slots/14/count","equals":1}
+cmd execute unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:3b}] if data block 1028 100 1028 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".Items[{Slot:2b,id:"minecraft:gold_ingot",count:1}] if data block 1028 100 1028 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".xp if data block 1028 100 1028 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:blasting_upgrade",count:1,components:{"minecraft:custom_data":{CookAwardUpgrade:1701,"sophisticatedstorage:cooking":{xp:7.0f,used_recipes:{"xp_fixture:paid_potato":1}}}}}] unless data block 1028 100 1028 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".Items[{Slot:0b}] if entity @a[name=TestClient,advancements={xp_fixture:awards_paid_potato=true,xp_fixture:awards_retired_carrot=false,xp_fixture:awards_blocked_ingredient=false,xp_fixture:awards_unrelated_recipe=false}] if data entity TestClient {XpTotal:130} if data entity TestClient Inventory[{id:"minecraft:paper",count:1}] run say COOK_AWARD_LATE_LIVE_COOKED
+expect \bCOOK_AWARD_LATE_LIVE_COOKED$
+client-step 18 slot_click {"slot":14,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/14/count","equals":0}
+client-step 18 slot_click {"slot":60,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/60/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/slots/60/count","equals":4}
+tick 80
+cmd execute if data entity TestClient Inventory[{Slot:6b,id:"minecraft:gold_ingot",count:4}] unless data block 1028 100 1028 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".Items[{Slot:2b}] if data entity TestClient {XpTotal:137} if entity @a[name=TestClient,advancements={xp_fixture:awards_paid_potato=true,xp_fixture:awards_retired_carrot=false,xp_fixture:awards_blocked_ingredient=false,xp_fixture:awards_unrelated_recipe=false}] if data entity TestClient Inventory[{id:"minecraft:paper",count:1}] unless entity @e[type=minecraft:experience_orb,x=1028,y=100,z=1028,distance=..16] unless data block 1028 100 1028 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".used_recipes run say COOK_AWARD_LATE_PHYSICAL
+expect \bCOOK_AWARD_LATE_PHYSICAL$
+client close_screen
+cmd execute if data block 1028 100 1028 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:blasting_upgrade",count:1,components:{"minecraft:custom_data":{CookAwardUpgrade:1701}}}] unless data block 1028 100 1028 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".Items[{Slot:0b}] unless data block 1028 100 1028 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".Items[{Slot:1b}] unless data block 1028 100 1028 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".Items[{Slot:2b}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:gold_ingot",count:4}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:carrot",count:1,components:{"minecraft:custom_data":{CookAwardRetired:1706}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{CookAwardDecoy:1705}}}] unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:3b}] if data entity TestClient {XpTotal:137} if entity @a[name=TestClient,advancements={xp_fixture:awards_paid_potato=true,xp_fixture:awards_retired_carrot=false,xp_fixture:awards_blocked_ingredient=false,xp_fixture:awards_unrelated_recipe=false}] if data entity TestClient Inventory[{id:"minecraft:paper",count:1}] unless entity @e[type=minecraft:item,x=1028,y=100,z=1028,distance=..16,nbt={Item:{id:"minecraft:gold_ingot"}}] unless entity @e[type=minecraft:item,x=1028,y=100,z=1028,distance=..16,nbt={Item:{id:"minecraft:paper"}}] unless entity @e[type=minecraft:item,x=1028,y=100,z=1028,distance=..16,nbt={Item:{id:"sophisticatedstorage:blasting_upgrade"}}] unless entity @e[type=minecraft:experience_orb,x=1028,y=100,z=1028,distance=..16] unless entity @e[type=minecraft:item,x=1028,y=100,z=1028,distance=..16,nbt={Item:{id:"minecraft:potato"}}] unless entity @e[type=minecraft:item,x=1028,y=100,z=1028,distance=..16,nbt={Item:{id:"minecraft:carrot"}}] unless entity @e[type=minecraft:item,x=1028,y=100,z=1028,distance=..16,nbt={Item:{id:"minecraft:oak_planks"}}] unless entity @e[type=minecraft:item,x=1028,y=100,z=1028,distance=..16,nbt={Item:{id:"sophisticatedstorage:barrel"}}] unless data entity TestClient Inventory[{id:"sophisticatedstorage:blasting_upgrade"}] unless data entity TestClient Inventory[{id:"sophisticatedstorage:barrel"}] unless data block 1028 100 1028 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".used_recipes run say COOK_AWARD_FINAL_NO_COPY
+expect \bCOOK_AWARD_FINAL_NO_COPY$
+cmd clear TestClient minecraft:gold_ingot 0
+expect Found 4 matching item\(s\)
+cmd clear TestClient minecraft:carrot 0
+expect Found 1 matching item\(s\)
+cmd clear TestClient minecraft:diamond 0
+expect Found 1 matching item\(s\)
+cmd clear TestClient minecraft:potato 0
+expect No items were found on player TestClient
+cmd clear TestClient minecraft:oak_planks 0
+expect No items were found on player TestClient
+cmd clear TestClient minecraft:paper 0
+expect Found 1 matching item\(s\) on player TestClient
+client assert_no_render_errors
+client disconnect
+restart
+cmd forceload add 1024 1024 1039 1039
+client reconnect {"timeout_ms":120000}
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd tp TestClient 1028.5 100 1025.5 0 25
+client wait_position {"pos":[1028.5,100,1025.5],"tolerance":0.15}
+client camera {"pos":[1028.5,100,1025.5],"yaw":0,"pitch":25}
+client hotbar_select {"slot":8}
+tick 4
+tick 20
+cmd execute if loaded 1024 100 1024 if loaded 1039 100 1024 if loaded 1024 100 1039 if loaded 1039 100 1039 if block 1028 100 1028 sophisticatedstorage:barrel[facing=north] if data block 1028 100 1028 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:blasting_upgrade",count:1,components:{"minecraft:custom_data":{CookAwardUpgrade:1701}}}] unless data block 1028 100 1028 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".Items[{Slot:2b}] if data entity TestClient {SelectedItemSlot:8,XpTotal:137} unless data entity TestClient Inventory[{Slot:8b}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:gold_ingot",count:4}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:carrot",count:1,components:{"minecraft:custom_data":{CookAwardRetired:1706}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{CookAwardDecoy:1705}}}] if entity @a[name=TestClient,advancements={xp_fixture:awards_paid_potato=true,xp_fixture:awards_retired_carrot=false,xp_fixture:awards_blocked_ingredient=false,xp_fixture:awards_unrelated_recipe=false}] if data entity TestClient Inventory[{id:"minecraft:paper",count:1}] unless data block 1028 100 1028 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".used_recipes run say COOK_AWARD_FINAL_COLD
+expect \bCOOK_AWARD_FINAL_COLD$
+client look_at {"pos":[1028.5,100.5,1028.01]}
+client assert_result {"pointer":"/target/block_pos","equals":[1028,100,1028]}
+client-step 18 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/71/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/33/item","equals":"minecraft:redstone"}
+client assert_result {"pointer":"/slots/33/count","equals":1}
+client-step 18 slot_click {"slot":33,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Blasting Upgrade"}
+client assert_result {"pointer":"/slots/62/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/14/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 18 slot_click {"slot":14,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+cmd execute if data entity TestClient {XpTotal:137} if data entity TestClient Inventory[{Slot:6b,id:"minecraft:gold_ingot",count:4}] if entity @a[name=TestClient,advancements={xp_fixture:awards_paid_potato=true,xp_fixture:awards_retired_carrot=false,xp_fixture:awards_blocked_ingredient=false,xp_fixture:awards_unrelated_recipe=false}] if data entity TestClient Inventory[{id:"minecraft:paper",count:1}] unless data block 1028 100 1028 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".Items[{Slot:2b}] unless entity @e[type=minecraft:experience_orb,x=1028,y=100,z=1028,distance=..16] unless entity @e[type=minecraft:item,x=1028,y=100,z=1028,distance=..16,nbt={Item:{id:"minecraft:gold_ingot"}}] unless data block 1028 100 1028 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".used_recipes run say COOK_AWARD_FINAL_COLD_NO_REPAY
+expect \bCOOK_AWARD_FINAL_COLD_NO_REPAY$
+client close_screen
+client assert_no_render_errors
+client disconnect
+stop
