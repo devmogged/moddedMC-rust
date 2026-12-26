@@ -602,15 +602,7 @@ pub fn goal(phase: u32, key: u64, w: World<'_>, e: Entity<'_>) -> bool {
     result
 }
 pub fn spawn_rule(w: World<'_>, check: &SpawnCheck<'_>) -> bool {
-    super::semi_aquatic::surface_spawn_height(check.position.y, w.sea_level())
-        && water(w, check.position)
-        && water(
-            w,
-            Pos {
-                y: check.position.y - 1,
-                ..check.position
-            },
-        )
+    super::semi_aquatic::surface_spawn(w, check.position)
 }
 fn death(_: World<'_>, e: Entity<'_>) {
     if let Ok(l) = mobs::require_loot() {
