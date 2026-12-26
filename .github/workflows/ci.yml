@@ -581,7 +581,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git -C diagnostic rev-parse HEAD)" = "$DIAG_BRANCH"
-          test "$(git hash-object diagnostic/scripts/diagnose_recruits_bed_wire.py)" = 0a52822cc3e4525de0064bfc15c8870b370a96a4
+          test "$(git hash-object diagnostic/scripts/diagnose_recruits_bed_wire.py)" = c72d2b1f343c5b7585ff7dab4b76d9ccdbeb65ee
           cd subject
           test "$(git rev-parse HEAD)" = "$MERGE_HEAD"
           test "$(git rev-parse 'HEAD^{tree}')" = c0c4791c3453d03abb2c5d32d5d84451008d0370
