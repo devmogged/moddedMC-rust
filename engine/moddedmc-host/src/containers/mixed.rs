@@ -2261,14 +2261,8 @@ struct NativeCell {
 
 impl NativeCell {
     fn capture(world: &World, position: BlockPos, version: u8) -> Option<Self> {
-        let Some(state) = world.get_block_state_id_if_loaded(&position) else {
-            tracing::info!("tm-diag cell capture missing loaded state");
-            return None;
-        };
-        let Some(entity) = world.get_block_entity(&position) else {
-            tracing::info!("tm-diag cell capture missing live entity");
-            return None;
-        };
+        let state = world.get_block_state_id_if_loaded(&position)?;
+        let entity = world.get_block_entity(&position)?;
         let kind = entity.resource_location();
         let ticks = ticking_inventory(kind) || (version >= 3 && kind == "minecraft:crafter");
         // Do not unpack deferred loot or invoke a native placement/output hook.
@@ -2276,22 +2270,15 @@ impl NativeCell {
             let mut image = NbtCompound::new();
             entity.write_internal(&mut image);
             if !supported(&image) {
-                tracing::info!("tm-diag cell capture unsupported save image");
                 return None;
             }
         }
         if entity.has_loot_table() {
-            tracing::info!("tm-diag cell capture deferred loot");
             return None;
         }
-        let Some(chunk) = world
+        let chunk = world
             .level
-            .read_chunk_sync(&position.chunk_position(), Arc::clone)
-        else {
-            tracing::info!("tm-diag cell capture chunk pin refused");
-            return None;
-        };
-        tracing::info!(ticks, "tm-diag cell capture passed");
+            .read_chunk_sync(&position.chunk_position(), Arc::clone)?;
         Some(Self {
             position,
             state,
@@ -2633,7 +2620,6 @@ unsafe extern "C" fn compare<const VERSION: u8, const GUARDED_DEBIT: bool>(
     entities: *const abi::ContentEntityEdit,
     count: usize,
 ) -> bool {
-    tracing::info!("tm-diag compare admitted invocation");
     if (GUARDED_DEBIT && insert)
         || raw.is_null()
         || entities.is_null()
@@ -2642,7 +2628,6 @@ unsafe extern "C" fn compare<const VERSION: u8, const GUARDED_DEBIT: bool>(
         return false;
     }
     let Some((expected, moved)) = transfer_stacks(expected, moved) else {
-        tracing::info!("tm-diag compare stack decode refused");
         return false;
     };
     // SAFETY: the ABI caller borrows the world and initialized edit array for this call.
@@ -2658,7 +2643,6 @@ unsafe extern "C" fn compare<const VERSION: u8, const GUARDED_DEBIT: bool>(
     else {
         return false;
     };
-    tracing::info!("tm-diag compare decoded participants");
     settle_native::<VERSION>(
         world,
         block_pos(position),
@@ -2769,10 +2753,8 @@ impl ResolvedSlot {
         commit: impl FnOnce(Edit, &mut dyn Storage) -> bool,
     ) -> bool {
         if !self.cells.iter().all(|cell| cell.still_live(world)) {
-            tracing::info!("tm-diag native still-live refusal");
             return false;
         }
-        tracing::info!("tm-diag native still-live passed");
         let cell = self.cell();
         let checkpoint = &checkpoints[self.index];
         let target = Target::Block {
@@ -2780,19 +2762,15 @@ impl ResolvedSlot {
             pos: [cell.position.0.x, cell.position.0.y, cell.position.0.z],
         };
         let mut commit = Some(commit);
-        let applied = self.trial(expected, delta, &mut |before, after| {
-            tracing::info!("tm-diag native trial called persistence");
+        self.trial(expected, delta, &mut |before, after| {
             let Ok(mut records) = cell.chunk.pending_block_entities.lock() else {
-                tracing::info!("tm-diag native image lock refused");
                 return false;
             };
             records.insert(cell.position, before.clone());
             drop(records);
             if wait(server, checkpoint.flush()).is_err() {
-                tracing::info!("tm-diag native before-image flush refused");
                 return false;
             }
-            tracing::info!("tm-diag native before-image flush passed");
             let edit = Edit {
                 target: target.clone(),
                 before: Some(Nbt::from(before.clone()).write_canonical().to_vec()),
@@ -2809,9 +2787,7 @@ impl ResolvedSlot {
             commit
                 .take()
                 .is_some_and(|commit| commit(edit, &mut storage))
-        });
-        tracing::info!(applied, "tm-diag native trial result");
-        applied
+        })
     }
 
     fn trial(
@@ -2826,7 +2802,7 @@ impl ResolvedSlot {
         if cell.ticks {
             return cell.entity.try_inventory_checkpoint(
                 &mut |current, trial| {
-                    let admitted = match delta {
+                    match delta {
                         // The face and logical slot were resolved before locking.
                         NativeDelta::Insert(moved) => archive_insert::insert_delta(
                             handler, physical, expected, moved, current, trial, false,
@@ -2843,9 +2819,7 @@ impl ResolvedSlot {
                                 )
                         }
                         NativeDelta::Replace(_) | NativeDelta::Batch(..) => false,
-                    };
-                    tracing::info!(admitted, "tm-diag ticking native slot edit");
-                    admitted
+                    }
                 },
                 persist,
             );
@@ -2918,10 +2892,8 @@ fn settle_native_with_archive<const VERSION: u8>(
     archive: NativeArchive<'_>,
 ) -> bool {
     let Some(port) = resolve(world, position, expected_state, face, slot, VERSION) else {
-        tracing::info!("tm-diag native resolve refused");
         return false;
     };
-    tracing::info!("tm-diag native resolve passed");
     let cell = port.cell();
     if matches!(delta, NativeDelta::Batch(..)) && !batch::admitted(&port) {
         return false;
@@ -2931,10 +2903,8 @@ fn settle_native_with_archive<const VERSION: u8>(
     }
     let _tick_gate = if cell.ticks {
         let Some(gate) = world.try_block_entity_tick_checkpoint() else {
-            tracing::info!("tm-diag block entity tick fence refused");
             return false;
         };
-        tracing::info!("tm-diag block entity tick fence passed");
         Some(gate)
     } else {
         None
@@ -2944,7 +2914,6 @@ fn settle_native_with_archive<const VERSION: u8>(
         &port.positions(),
         destination,
         |server, dimension, _, checkpoints, mut edits, other| {
-            tracing::info!("tm-diag mixed destination callback entered");
             let witness = match archive {
                 NativeArchive::None => None,
                 NativeArchive::Edit(archive) => {
@@ -2971,7 +2940,6 @@ fn settle_native_with_archive<const VERSION: u8>(
     if applied {
         port.handler.container.mark_dirty();
     }
-    tracing::info!(applied, "tm-diag mixed destination result");
     applied
 }
 
@@ -2996,14 +2964,8 @@ fn commit_native_edits(
         saved_data::commit_transfer(&path, &decision, &mut storage)
     };
     match outcome {
-        TransferOutcome::Rejected(error) => {
-            tracing::info!(reason = ?std::mem::discriminant(&error), "tm-diag decision rejected");
-            false
-        }
-        TransferOutcome::Applied => {
-            tracing::info!("tm-diag decision applied");
-            true
-        }
+        TransferOutcome::Rejected(_) => false,
+        TransferOutcome::Applied => true,
         TransferOutcome::CommittedPending(_) => {
             saved_data::fail_stop("mixed native item transfer requires recovery")
         }

@@ -2,12 +2,15 @@ use fastnbt::Value;
 use moddedmc_api::{
     Command, InterfaceUnavailable, Mod, Pos, RegistrationError, Registry, abi,
     containers::{self, NO_FACE},
-    content::{self, Block, State, World, WorldExtension},
+    content::{self, Block, EntitySnapshot, State, World, WorldExtension},
     multi_entity_cas::Participant,
 };
 use std::{
     collections::HashMap,
-    sync::atomic::{AtomicU64, Ordering},
+    sync::{
+        Mutex, PoisonError,
+        atomic::{AtomicU64, Ordering},
+    },
 };
 
 struct Fixture;
@@ -23,6 +26,8 @@ const DOWN: u8 = 0;
 const UP: u8 = 1;
 const SIDE: u8 = 2;
 static PENDING: AtomicU64 = AtomicU64::new(0);
+static RETRY: Mutex<Option<Retry>> = Mutex::new(None);
+const RETRY_TICKS: u8 = 100;
 type Tag = HashMap<String, Value>;
 
 fn read(world: World<'_>, at: Pos) -> Option<u32> {
@@ -92,7 +97,100 @@ fn operation(tag: u64) -> Option<Operation> {
     })
 }
 
-fn run(world: World<'_>, tag: u64) -> Option<bool> {
+// A successful page proves slot zero was actually readable. Its empty stack is not
+// inferred from an unavailable inventory read.
+fn observed_slot(container: &containers::Container<'_>) -> Option<Vec<u8>> {
+    let page = container.page(0, 1)?;
+    if page.next != 1 {
+        return None;
+    }
+    match page.stacks.as_slice() {
+        [] => Some(Vec::new()),
+        [(0, stack)] => Some(stack.clone()),
+        _ => None,
+    }
+}
+
+fn same_entity(world: World<'_>, position: Pos, expected: &EntitySnapshot) -> bool {
+    world.entity_snapshot(position).is_some_and(|now| {
+        now.state == expected.state
+            && now.incarnation == expected.incarnation
+            && now.nbt == expected.nbt
+    })
+}
+
+/// One already witnessed rejected attempt. Keep its actual preimages, not
+/// a newly authorized debit. Only the isolated crash commands opt into this.
+struct Retry {
+    world_id: usize,
+    remaining: u8,
+    op: Operation,
+    state: u32,
+    expected: Vec<u8>,
+    moved: Vec<u8>,
+    ledger: EntitySnapshot,
+    audit: EntitySnapshot,
+    ledger_after: Vec<u8>,
+    audit_after: Vec<u8>,
+}
+
+impl Retry {
+    fn unchanged(&self, world: World<'_>) -> bool {
+        world.id() == self.world_id
+            && read(world, self.op.at) == Some(self.state)
+            && same_entity(world, LEDGER, &self.ledger)
+            && same_entity(world, AUDIT, &self.audit)
+            && containers::require()
+                .ok()
+                .and_then(|api| api.at(world, self.op.at, self.op.face))
+                .as_ref()
+                .and_then(observed_slot)
+                .as_ref()
+                == Some(&self.expected)
+    }
+
+    fn attempt(self, world: World<'_>) -> bool {
+        if !self.unchanged(world) {
+            moddedmc_api::info(
+                "ticking mixed later attempt refused: original preimage changed or unavailable",
+            );
+            return false;
+        }
+        let Ok(transfer) = containers::require_ticking_mixed_item_transfer() else {
+            return false;
+        };
+        let edits = [
+            Participant {
+                position: LEDGER,
+                expected: &self.ledger,
+                replacement: &self.ledger_after,
+            },
+            Participant {
+                position: AUDIT,
+                expected: &self.audit,
+                replacement: &self.audit_after,
+            },
+        ];
+        moddedmc_api::info(
+            "ticking mixed one later attempt: original state, native slot and complete cell preimages unchanged",
+        );
+        transfer.compare_at(
+            world,
+            self.op.at,
+            self.op.face,
+            0,
+            self.state,
+            &self.expected,
+            &self.moved,
+            self.op.insert,
+            &edits,
+        )
+    }
+}
+
+fn run(world: World<'_>, request: u64) -> Option<bool> {
+    let allow_retry = matches!(request, 11 | 15);
+    let tag = if allow_retry { request - 10 } else { request };
     let op = operation(tag)?;
     let ledger = world.entity_snapshot(LEDGER)?;
     let audit = world.entity_snapshot(AUDIT)?;
@@ -137,7 +235,11 @@ fn run(world: World<'_>, tag: u64) -> Option<bool> {
     let state = read(world, op.at)?;
     let api = containers::require().ok()?;
     let container = api.at(world, op.at, op.face)?;
-    let expected = container.stack(0).unwrap_or_default();
+    let expected = if allow_retry {
+        observed_slot(&container)?
+    } else {
+        container.stack(0).unwrap_or_default()
+    };
     let moved = item(op.id, 1, op.marked)?;
     if tag == 3 {
         let prior: Tag = fastnbt::from_bytes(&expected).ok()?;
@@ -197,11 +299,36 @@ fn run(world: World<'_>, tag: u64) -> Option<bool> {
         moddedmc_api::info("ticking mixed probe refused: a failed control changed a participant");
         return Some(false);
     }
-    moddedmc_api::info(&format!("tm-diag VALID BEGIN tag={tag}"));
     let applied = transfer.compare(&container, 0, state, &expected, &moved, op.insert, &edits);
     moddedmc_api::info(&format!(
         "ticking mixed probe valid tag={tag} committed={applied}"
     ));
+    if !applied && allow_retry {
+        let original = Retry {
+            world_id: world.id(),
+            remaining: RETRY_TICKS,
+            op,
+            state,
+            expected,
+            moved,
+            ledger,
+            audit,
+            ledger_after,
+            audit_after,
+        };
+        if !original.unchanged(world) {
+            moddedmc_api::info("ticking mixed first refusal failed exact unchanged witness");
+            return Some(false);
+        }
+        let mut next = RETRY.lock().unwrap_or_else(PoisonError::into_inner);
+        if next.is_some() {
+            return Some(false);
+        }
+        *next = Some(original);
+        moddedmc_api::info(
+            "ticking mixed first compare refused: exact unchanged original preimages; one later attempt armed",
+        );
+    }
     Some(applied)
 }
 
@@ -209,10 +336,38 @@ fn tick(world: World<'_>, _: u64, _: &[content::ContentEvent]) {
     if world.dimension_id() != Some("minecraft:overworld") {
         return;
     }
+    let due = {
+        let mut next = RETRY.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(retry) = next.as_mut() {
+            if retry.world_id != world.id() {
+                next.take()
+            } else if retry.remaining > 1 {
+                retry.remaining -= 1;
+                return;
+            } else {
+                next.take()
+            }
+        } else {
+            None
+        }
+    };
+    if let Some(retry) = due {
+        let applied = retry.attempt(world);
+        moddedmc_api::info(&format!(
+            "ticking mixed one later attempt committed={applied}"
+        ));
+        return;
+    }
     let tag = PENDING.swap(0, Ordering::SeqCst);
     if tag != 0 {
         let passed = run(world, tag) == Some(true);
-        moddedmc_api::info(&format!("ticking mixed probe tag={tag} passed={passed}"));
+        if RETRY
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .is_none()
+        {
+            moddedmc_api::info(&format!("ticking mixed probe tag={tag} passed={passed}"));
+        }
     }
 }
 
@@ -252,6 +407,8 @@ impl Mod for Fixture {
             ("tm_output", 4),
             ("tm_hopper_insert", 5),
             ("tm_hopper_extract", 6),
+            ("tm_crash_ore", 11),
+            ("tm_crash_hopper", 15),
         ] {
             reg.add_command(name, "Synthetic durable ticking native transfer", tag)?;
         }
@@ -259,6 +416,13 @@ impl Mod for Fixture {
     }
 
     fn command(&self, tag: u64, command: Command<'_>) -> i32 {
+        if RETRY
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .is_some()
+        {
+            return 0;
+        }
         if PENDING
             .compare_exchange(0, tag, Ordering::SeqCst, Ordering::SeqCst)
             .is_err()
