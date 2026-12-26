@@ -85,6 +85,57 @@ fn inspect_region(
     }
 }
 
+/// The region visitor supplies a completed decoded record or a genuine absence.
+/// Its order is not specified, and no callback for a requested slot means unreadable.
+struct ExactRegionScan {
+    seen: [bool; CHUNK_COUNT],
+    first_error: Option<(usize, String)>,
+    duplicate: Option<usize>,
+    out_of_range: Option<usize>,
+}
+
+impl ExactRegionScan {
+    const fn new() -> Self {
+        Self {
+            seen: [false; CHUNK_COUNT],
+            first_error: None,
+            duplicate: None,
+            out_of_range: None,
+        }
+    }
+
+    fn observe(&mut self, index: usize, inspect: impl FnOnce() -> Result<(), String>) {
+        let Some(seen) = self.seen.get_mut(index) else {
+            self.out_of_range = Some(self.out_of_range.map_or(index, |old| old.min(index)));
+            return;
+        };
+        if std::mem::replace(seen, true) {
+            self.duplicate = Some(self.duplicate.map_or(index, |old| old.min(index)));
+            return;
+        }
+        if let Err(error) = inspect()
+            && self.first_error.as_ref().is_none_or(|(old, _)| index < *old)
+        {
+            self.first_error = Some((index, error));
+        }
+    }
+
+    fn finish(self, diagnose: impl FnOnce(usize) -> String) -> Result<(), String> {
+        if let Some(index) = self.out_of_range {
+            return Err(format!("out-of-range exact region slot {index}"));
+        }
+        if let Some(index) = self.duplicate {
+            return Err(format!("exact region slot {index} visited twice"));
+        }
+        if let Some(index) = self.seen.iter().position(|&seen| !seen)
+            && self.first_error.as_ref().is_none_or(|(old, _)| index < *old)
+        {
+            return Err(diagnose(index));
+        }
+        self.first_error.map_or(Ok(()), |(_, error)| Err(error))
+    }
+}
+
 fn inspect_records<R: RegionFile>(
     region: Result<R, ChunkReadingError>,
     region_pos: Vector2<i32>,
@@ -92,37 +143,64 @@ fn inspect_records<R: RegionFile>(
     metrics: &mut WorldMetrics,
 ) -> Result<(), String> {
     let region = region.map_err(|error| error.to_string())?;
-    for index in 0..CHUNK_COUNT {
-        let Some(record) = region
-            .read_chunk_exact(index)
-            .map_err(|error| error.to_string())?
-        else {
-            continue;
-        };
-        *metrics.region_records.entry(kind).or_default() += 1;
-        let bytes = R::decode_chunk(record).map_err(|error| error.to_string())?;
-        if kind == "chunks" {
-            let bytes = if bytes.starts_with(&PUMP_CHUNK_MAGIC) {
-                let pos = Vector2::new(
-                    region_pos.x * REGION_SIZE as i32 + (index % REGION_SIZE) as i32,
-                    region_pos.y * REGION_SIZE as i32 + (index / REGION_SIZE) as i32,
-                );
-                ChunkData::internal_from_pump_bytes(&bytes, pos)
-                    .map_err(|error| error.to_string())?
-                    .internal_to_bytes()
-            } else {
-                bytes
-            };
-            let mut reader = Cursor::new(bytes.as_ref());
-            let nbt = Nbt::read(&mut NbtReadHelperJava::new(&mut reader))
-                .map_err(|error| error.to_string())?;
-            if reader.position() != bytes.len() as u64 {
-                return Err(format!("chunk slot {index} has trailing data"));
+    let indices: Vec<_> = (0..CHUNK_COUNT).collect();
+    let mut scan = ExactRegionScan::new();
+    // Pump's exact visitor decodes each requested v3 group once instead of
+    // performing random-access group reads in row-major order. The other
+    // formats retain their exact decoded reads. No decoded records are kept.
+    region.visit_decoded_chunks_exact(&indices, |index, record| {
+        scan.observe(index, || {
+            if let Some(bytes) = record {
+                inspect_decoded_record(index, region_pos, kind, bytes.as_ref(), metrics)?;
             }
-            inspect_terrain(nbt.root_tag, metrics)?;
-        } else {
-            *metrics.nbt_bytes_by_kind.entry(kind).or_default() += bytes.len() as u64;
+            Ok(())
+        });
+    });
+    // The interface omits the callback on a failed read or decode. Recover
+    // the old diagnostic for the first unreadable slot with one exact read,
+    // never treat that missing callback as a genuine absence.
+    scan.finish(|index| {
+        match region
+            .read_chunk_exact(index)
+            .and_then(|record| record.map(R::decode_chunk).transpose())
+        {
+            Err(error) => error.to_string(),
+            Ok(_) => format!("chunk slot {index} lacks an exact decoded callback"),
         }
+    })
+}
+
+fn inspect_decoded_record(
+    index: usize,
+    region_pos: Vector2<i32>,
+    kind: &'static str,
+    bytes: &[u8],
+    metrics: &mut WorldMetrics,
+) -> Result<(), String> {
+    *metrics.region_records.entry(kind).or_default() += 1;
+    if kind == "chunks" {
+        let converted;
+        let bytes = if bytes.starts_with(&PUMP_CHUNK_MAGIC) {
+            let pos = Vector2::new(
+                region_pos.x * REGION_SIZE as i32 + (index % REGION_SIZE) as i32,
+                region_pos.y * REGION_SIZE as i32 + (index / REGION_SIZE) as i32,
+            );
+            converted = ChunkData::internal_from_pump_bytes(bytes, pos)
+                .map_err(|error| error.to_string())?
+                .internal_to_bytes();
+            converted.as_ref()
+        } else {
+            bytes
+        };
+        let mut reader = Cursor::new(bytes);
+        let nbt = Nbt::read(&mut NbtReadHelperJava::new(&mut reader))
+            .map_err(|error| error.to_string())?;
+        if reader.position() != bytes.len() as u64 {
+            return Err(format!("chunk slot {index} has trailing data"));
+        }
+        inspect_terrain(nbt.root_tag, metrics)?;
+    } else {
+        *metrics.nbt_bytes_by_kind.entry(kind).or_default() += bytes.len() as u64;
     }
     Ok(())
 }
@@ -837,6 +915,273 @@ mod pump_copy_tests {
         bytes.extend_from_slice(&u32::try_from(entity.len())?.to_be_bytes());
         bytes.extend_from_slice(&entity);
         Ok((bytes, entity.to_vec()))
+    }
+
+    /// Old row-major exact-reader semantics retained only as a regression oracle.
+    fn reference_metrics<R: RegionFile>(
+        region: &R,
+        region_pos: Vector2<i32>,
+        kind: &'static str,
+    ) -> Result<WorldMetrics, String> {
+        let mut metrics = WorldMetrics::default();
+        for index in 0..CHUNK_COUNT {
+            if let Some(raw) = region
+                .read_chunk_exact(index)
+                .map_err(|error| error.to_string())?
+            {
+                let bytes = R::decode_chunk(raw).map_err(|error| error.to_string())?;
+                inspect_decoded_record(index, region_pos, kind, bytes.as_ref(), &mut metrics)?;
+            }
+        }
+        Ok(metrics)
+    }
+
+    fn metrics_chunk_position(region: Vector2<i32>, index: usize) -> Vector2<i32> {
+        Vector2::new(
+            region.x * REGION_SIZE as i32 + (index % REGION_SIZE) as i32,
+            region.y * REGION_SIZE as i32 + (index / REGION_SIZE) as i32,
+        )
+    }
+
+    fn metrics_pchk(region: Vector2<i32>, index: usize) -> TestResult<Vec<u8>> {
+        let pos = metrics_chunk_position(region, index);
+        let mut bytes = Vec::new();
+        bytes.extend_from_slice(&PUMP_CHUNK_MAGIC);
+        bytes.push(1);
+        for value in [WORLD_DATA_VERSION, pos.x, pos.y, 96i32] {
+            bytes.extend_from_slice(&value.to_be_bytes());
+        }
+        bytes.extend_from_slice(&[9, 0]);
+        bytes.extend_from_slice(&0u64.to_be_bytes());
+        bytes.extend_from_slice(&1u16.to_be_bytes());
+        // Dense wide mode deliberately forces the real group fallback codec.
+        // Unlike the independent copy-observer fixture, use only known states.
+        bytes.extend_from_slice(&palette(
+            5,
+            Block::GRASS_BLOCK.default_state.id.as_u32(),
+            Block::STONE.default_state.id.as_u32(),
+            (4 * 16 + 1) * 16 + 1,
+        )?);
+        bytes.extend_from_slice(&[0, 0, 0]);
+        // No block ticks, fluid ticks or block entities.
+        bytes.extend_from_slice(&[0; 12]);
+        Ok(bytes)
+    }
+
+    #[test]
+    fn world_metrics_streamed_exact_region_matches_previous_reader() -> TestResult<()> {
+        let dir = tempfile::tempdir()?;
+        let path = dir.path().join("r.2.2.pump");
+        let region = Vector2::new(2, 2);
+        let slots = [0, 1, 8, 1023];
+        let mut pump = PumpFile::open_v2(&path, region)?;
+        for index in slots {
+            let bytes = metrics_pchk(region, index)?;
+            let bytes = if index == 8 {
+                ChunkData::internal_from_pump_bytes(
+                    &bytes,
+                    metrics_chunk_position(region, index),
+                )?
+                .internal_to_bytes()
+            } else {
+                bytes.into()
+            };
+            pump.stage_chunk(index, PumpFile::encode_chunk(bytes, &())?);
+        }
+        pump.flush(true)?;
+        drop(pump);
+        let original = fs::read(&path)?;
+        let mut file = fs::File::open(&path)?;
+        let length = file.metadata()?.len();
+        let index = read_pump_v3_index(&mut file, length, region)?;
+        for slot in slots {
+            assert_eq!(
+                index.groups[pump_v2::v3_group_id(slot, index.group_shift)].codec,
+                3
+            );
+        }
+        drop(file);
+        for kind in ["chunks", "entities", "poi"] {
+            let expected = reference_metrics(&PumpFile::open(&path, region)?, region, kind)?;
+            let mut actual = WorldMetrics::default();
+            inspect_records(PumpFile::open(&path, region), region, kind, &mut actual)?;
+            assert_eq!(actual.region_records, expected.region_records);
+            assert_eq!(actual.nbt_bytes_by_kind, expected.nbt_bytes_by_kind);
+            assert_eq!(actual.region_records.get(kind), Some(&4));
+            assert!(!actual.nbt_bytes_by_kind.is_empty());
+        }
+        assert_eq!(fs::read(&path)?, original);
+
+        // Corrupt one real, populated group. Omitted callbacks must be an
+        // error, not four fewer records or an incomplete successful summary.
+        let mut damaged = original;
+        let first_group = pump_v2::v3_group_id(0, index.group_shift);
+        let offset = usize::try_from(index.groups[first_group].offset)?;
+        damaged[offset] ^= 1;
+        fs::write(&path, &damaged)?;
+        let expected = reference_metrics(&PumpFile::open(&path, region)?, region, "chunks")
+            .err()
+            .ok_or("old reader accepted corrupted group")?;
+        let mut actual = WorldMetrics::default();
+        assert_eq!(
+            inspect_records(PumpFile::open(&path, region), region, "chunks", &mut actual),
+            Err(expected)
+        );
+        assert_eq!(fs::read(&path)?, damaged);
+        Ok(())
+    }
+
+    #[test]
+    fn world_metrics_streamed_optimized_group_matches_exact_bytes() -> TestResult<()> {
+        let dir = tempfile::tempdir()?;
+        let path = dir.path().join("r.2.2.pump");
+        let region = Vector2::new(2, 2);
+        let original = captured_optimized_region(region)?;
+        fs::write(&path, &original)?;
+        // The captured codec-4 vector has a raw custom state deliberately
+        // unknown to this unit process. Non-terrain records count decoded bytes
+        // without normalizing them, exactly as the existing metric does.
+        let expected = reference_metrics(&PumpFile::open(&path, region)?, region, "entities")?;
+        let mut actual = WorldMetrics::default();
+        inspect_records(
+            PumpFile::open(&path, region),
+            region,
+            "entities",
+            &mut actual,
+        )?;
+        assert_eq!(actual.region_records, expected.region_records);
+        assert_eq!(actual.nbt_bytes_by_kind, expected.nbt_bytes_by_kind);
+        assert_eq!(actual.region_records.get("entities"), Some(&1));
+        assert!(actual.nbt_bytes_by_kind.get("entities").is_some_and(|count| *count > 0));
+        assert_eq!(fs::read(&path)?, original);
+        Ok(())
+    }
+
+    fn check_default_region_visitor<R: RegionFile>(
+        path: &Path,
+        region: Vector2<i32>,
+        config: &R::Config,
+    ) -> TestResult<()> {
+        let mut file = R::open(path, region)?;
+        for index in [2, 1000] {
+            let mut root = NbtCompound::new();
+            root.put_int("DataVersion", WORLD_DATA_VERSION);
+            root.put_int("xPos", metrics_chunk_position(region, index).x);
+            root.put_int("zPos", metrics_chunk_position(region, index).y);
+            let bytes = Nbt::new(String::new(), root).write();
+            file.stage_chunk(index, R::encode_chunk(bytes, config)?);
+        }
+        file.flush(true)?;
+        drop(file);
+        let original = fs::read(path)?;
+        for kind in ["chunks", "entities", "poi"] {
+            let expected = reference_metrics(&R::open(path, region)?, region, kind)?;
+            let mut actual = WorldMetrics::default();
+            inspect_records(R::open(path, region), region, kind, &mut actual)?;
+            assert_eq!(actual.region_records, expected.region_records);
+            assert_eq!(actual.nbt_bytes_by_kind, expected.nbt_bytes_by_kind);
+            assert_eq!(actual.region_records.get(kind), Some(&2));
+        }
+        assert_eq!(fs::read(path)?, original);
+        Ok(())
+    }
+
+    #[test]
+    fn world_metrics_default_visitors_preserve_anvil_and_linear() -> TestResult<()> {
+        let dir = tempfile::tempdir()?;
+        let region = Vector2::new(2, 2);
+        check_default_region_visitor::<AnvilRegion>(
+            &dir.path().join(AnvilRegion::file_name(region)),
+            region,
+            &<AnvilRegion as RegionFile>::Config::default(),
+        )?;
+        check_default_region_visitor::<LinearV2File>(
+            &dir.path().join(LinearV2File::file_name(region)),
+            region,
+            &(),
+        )?;
+        Ok(())
+    }
+
+    #[test]
+    fn world_metrics_visit_refuses_missing_duplicate_invalid_and_trailing() {
+        let mut scan = ExactRegionScan::new();
+        for index in (0..CHUNK_COUNT).rev() {
+            if index != 3 {
+                scan.observe(index, || {
+                    if index == 7 {
+                        Err("later parse error".into())
+                    } else {
+                        Ok(())
+                    }
+                });
+            }
+        }
+        let mut diagnosed = None;
+        assert_eq!(
+            scan.finish(|index| {
+                diagnosed = Some(index);
+                format!("missing {index}")
+            }),
+            Err("missing 3".into())
+        );
+        assert_eq!(diagnosed, Some(3));
+
+        let mut scan = ExactRegionScan::new();
+        for index in (0..CHUNK_COUNT).rev() {
+            if index != 8 {
+                scan.observe(index, || {
+                    if index == 2 {
+                        Err("earliest parse error".into())
+                    } else {
+                        Ok(())
+                    }
+                });
+            }
+        }
+        assert_eq!(
+            scan.finish(|_| "unexpected diagnosis".into()),
+            Err("earliest parse error".into())
+        );
+
+        let mut scan = ExactRegionScan::new();
+        scan.observe(0, || Ok(()));
+        let mut reprocessed = false;
+        scan.observe(0, || {
+            reprocessed = true;
+            Ok(())
+        });
+        assert!(!reprocessed);
+        assert_eq!(
+            scan.finish(|_| "unexpected diagnosis".into()),
+            Err("exact region slot 0 visited twice".into())
+        );
+        let mut scan = ExactRegionScan::new();
+        let mut invalid_processed = false;
+        scan.observe(CHUNK_COUNT, || {
+            invalid_processed = true;
+            Ok(())
+        });
+        assert!(!invalid_processed);
+        assert_eq!(
+            scan.finish(|_| "unexpected diagnosis".into()),
+            Err(format!("out-of-range exact region slot {CHUNK_COUNT}"))
+        );
+
+        let mut root = NbtCompound::new();
+        root.put_int("DataVersion", WORLD_DATA_VERSION);
+        let mut trailing = Nbt::new(String::new(), root).write().to_vec();
+        trailing.push(0);
+        assert_eq!(
+            inspect_decoded_record(
+                3,
+                Vector2::new(2, 2),
+                "chunks",
+                &trailing,
+                &mut WorldMetrics::default(),
+            ),
+            Err("chunk slot 3 has trailing data".into())
+        );
     }
 
     #[test]
