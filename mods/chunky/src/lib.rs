@@ -146,6 +146,11 @@ impl Selection {
         (self.radius_z() / 16.0).ceil() as i32
     }
 
+    /// New tasks count Z only when the selected shape actually uses it.
+    fn exceeds_radius_limit(self, limit: f64) -> bool {
+        self.radius > limit || (self.shape.uses_both_radii() && self.radius_z() > limit)
+    }
+
     fn center_chunk(self) -> (i32, i32) {
         (self.center_x as i32 >> 4, self.center_z as i32 >> 4)
     }
@@ -663,6 +668,48 @@ fn selecting_the_vanilla_border_replaces_shape_and_second_radius() {
     assert!(!selection.contains(ChunkPos(2, 4)));
     assert!(!selection.contains(ChunkPos(1, 5)));
     assert_eq!(selection.total(), 25);
+}
+
+#[cfg(test)]
+#[test]
+fn host_radius_limit_checks_both_active_axes_only() {
+    for (_, shape) in Shape::NAMES {
+        let selection = Selection {
+            radius: 16.,
+            radius_z: Some(33.),
+            shape,
+            ..Selection::default()
+        };
+        assert_eq!(
+            selection.exceeds_radius_limit(32.),
+            matches!(shape, Shape::Rectangle | Shape::Ellipse),
+            "{shape:?}"
+        );
+        assert!(
+            !Selection {
+                radius: 32.,
+                radius_z: Some(32.),
+                ..selection
+            }
+            .exceeds_radius_limit(32.)
+        );
+        assert!(
+            Selection {
+                radius: 33.,
+                radius_z: Some(16.),
+                ..selection
+            }
+            .exceeds_radius_limit(32.)
+        );
+        assert!(
+            !Selection {
+                radius: 32.,
+                radius_z: None,
+                ..selection
+            }
+            .exceeds_radius_limit(32.)
+        );
+    }
 }
 
 fn task_file_name(world: &str) -> String {
@@ -2163,7 +2210,7 @@ impl Mod for Chunky {
                 }
                 if let Some(limit) = api
                     .radius_limit
-                    .filter(|limit| selection.selection.radius > *limit)
+                    .filter(|limit| selection.selection.exceeds_radius_limit(*limit))
                 {
                     (
                         format!(
