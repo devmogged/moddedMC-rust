@@ -3,7 +3,8 @@ use std::{collections::HashSet, ffi::OsStr, path::Path};
 
 use pumpkin_data::packet::{CURRENT_MC_VERSION, clientbound::config as c};
 use pumpkin_protocol::{
-    ClientPacket, RawPacket, ServerPacket, java::server::config::SKnownPacks,
+    ClientPacket, RawPacket, ServerPacket,
+    java::server::config::SKnownPacks,
     ser::{NetworkReadExt, NetworkReadSliceExt as _},
 };
 use tokio::io::AsyncWriteExt as _;
@@ -422,7 +423,9 @@ mod tests {
         let result = async {
             write_new_capture(&path, b"first").await?;
             assert!(write_new_capture(&path, b"second").await.is_err());
-            let saved = tokio::fs::read(&path).await.map_err(|err| err.to_string())?;
+            let saved = tokio::fs::read(&path)
+                .await
+                .map_err(|err| err.to_string())?;
             assert_eq!(saved, b"first");
             Ok(())
         }
