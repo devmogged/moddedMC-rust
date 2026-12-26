@@ -1,7 +1,7 @@
 //! An isolated registry and a real ticketed source exercise the public archive-drop call.
 use super::*;
 use pumpkin_config::{AdvancedConfiguration, BasicConfiguration, TelemetryConfig};
-use pumpkin_core::{data::VanillaData, world::BlockFlags};
+use pumpkin_core::{data::VanillaData, server::Server, world::BlockFlags};
 use pumpkin_data::{
     Block,
     content::{BlockDefinition, Registry, StateDefinition, StatePredicates},
@@ -36,7 +36,9 @@ fn guarded_archive_drops_require_the_live_source_and_exact_archive() -> std::io:
         .output()?;
     let stdout = String::from_utf8_lossy(&child.stdout);
     assert!(
-        child.status.success() && stdout.contains("1 passed"),
+        child.status.success()
+            && stdout.contains(&format!("test {child_name} ... ok"))
+            && stdout.contains("test result: ok. 1 passed; 0 failed;"),
         "{stdout}\n{}",
         String::from_utf8_lossy(&child.stderr)
     );
