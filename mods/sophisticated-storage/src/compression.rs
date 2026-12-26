@@ -950,12 +950,26 @@ fn undefined_hotbar_overflow(
     // Never use a clipped projected display or a partial ordinary reserve
     // as proof of fullness. The existing cumulative typed quote is exact.
     let limit = stack_limit(base, source, info.max_count);
-    crate::voiding::undefined_hotbar_slot_overflow(
+    empty_hotbar_overflow_match(world, inventory, storage, base, limit, source, &resource)
+}
+
+/// Share Core's one-wrapper empty-target tracker for undefined and defined
+/// rungs, using the true native physical/projected capacity for strict flags.
+fn empty_hotbar_overflow_match(
+    world: World<'_>,
+    inventory: &Inventory,
+    storage: &crate::blocks::Storage,
+    base: u32,
+    limit: u32,
+    source: &[u8],
+    resource: &Compound,
+) -> bool {
+    crate::voiding::empty_hotbar_slot_overflow(
         inventory,
         storage,
-        &resource,
-        || full_variant(world, inventory, base, limit, source, &resource).unwrap_or(false),
-        |settings, id| projected_overflow_match(world, inventory, base, &resource, settings, id),
+        resource,
+        || full_variant(world, inventory, base, limit, source, resource).unwrap_or(false),
+        |settings, id| projected_overflow_match(world, inventory, base, resource, settings, id),
     )
 }
 
@@ -964,10 +978,11 @@ fn offer_projected_hotbar(
     inventory: &mut Inventory,
     storage: &crate::blocks::Storage,
     base: u32,
-    part: partitions::Part,
-    slot: usize,
+    target: (partitions::Part, usize),
     source: &[u8],
+    ordinary_number_key: bool,
 ) -> Option<Vec<u8>> {
+    let (part, slot) = target;
     let (item, amount) = plain(source)?;
     let bank = inventory.page_stacks(part.range())?;
     let anchor = bank_anchor(inventory, part.start, &bank)?;
@@ -990,7 +1005,19 @@ fn offer_projected_hotbar(
     let (counts, rungs) = projected(&chain, &bank, base)?;
     let count = *counts.get(slot)?;
     if count == 0 {
-        if slot_overflow_match(world, inventory, storage, base, &item, true) {
+        let discard = if ordinary_number_key {
+            let resource = decode_stack(source)?;
+            let info = crate::API.get()?.stacks.info(source)?;
+            if info.count != amount || info.count == 0 || info.count > info.max_count {
+                return None;
+            }
+            let limit = stack_limit(base, source, info.max_count);
+            empty_hotbar_overflow_match(world, inventory, storage, base, limit, source, &resource)
+        } else {
+            // Offhand, paired and linked routes retain their existing tracker.
+            slot_overflow_match(world, inventory, storage, base, &item, true)
+        };
+        if discard {
             return Some(Vec::new());
         }
         let inserted = apply_chain(
@@ -1146,9 +1173,10 @@ pub(crate) fn exchange(
             Direction::Extract,
         )?
     } else if let Some((press, _)) = hotbar {
-        if press.slot < 9
+        let ordinary_number_key = press.slot < 9
             && container.other.is_none()
-            && container.shared_bank().is_none()
+            && container.shared_bank().is_none();
+        if ordinary_number_key
             && undefined_hotbar_overflow(
                 world,
                 &inventory,
@@ -1168,9 +1196,9 @@ pub(crate) fn exchange(
                 &mut inventory,
                 container.storage,
                 view.base_limit,
-                part,
-                slot,
+                (part, slot),
                 source,
+                ordinary_number_key,
             )?
         }
     } else {

@@ -208,10 +208,11 @@ pub(crate) fn slot_overflow_match_with(
     )
 }
 
-/// Only the newly admitted unformed hotbar target uses this released
-/// distinction. The very same installed Void wrapper must pass the filter,
-/// GUI flag and overflow tracker; another wrapper cannot lend its settings.
-pub(crate) fn undefined_hotbar_slot_overflow(
+/// Ordinary number-key offers to empty projected rungs use Core's released
+/// distinction, whether the compression range has already formed or not.
+/// The same installed Void wrapper must pass the filter, GUI flag and tracker;
+/// another wrapper cannot lend its settings.
+pub(crate) fn empty_hotbar_slot_overflow(
     inventory: &Inventory,
     storage: &Storage,
     stack: &Compound,
@@ -228,7 +229,7 @@ pub(crate) fn undefined_hotbar_slot_overflow(
         VoidMode::SlotOverflow,
         true,
         |settings| {
-            undefined_tracker_match(settings, &exact_full, || {
+            empty_hotbar_tracker_match(settings, &exact_full, || {
                 additional(settings, id)
                     || inventory.any_stack(|sample| {
                         filters::item_id(sample) == Some(id)
@@ -239,7 +240,7 @@ pub(crate) fn undefined_hotbar_slot_overflow(
     )
 }
 
-fn undefined_tracker_match(
+fn empty_hotbar_tracker_match(
     settings: &Compound,
     exact_full: impl FnOnce() -> bool,
     partial_or_full: impl FnOnce() -> bool,
@@ -386,13 +387,13 @@ mod tests {
     use super::*;
 
     #[test]
-    fn undefined_hotbar_never_counts_partial_when_both_flags_are_strict() {
+    fn empty_hotbar_never_counts_partial_when_both_flags_are_strict() {
         let mut settings = Compound::from([
             ("match_durability".into(), Value::Byte(1)),
             ("match_components".into(), Value::Byte(1)),
         ]);
         let partial_called = std::cell::Cell::new(false);
-        assert!(!undefined_tracker_match(
+        assert!(!empty_hotbar_tracker_match(
             &settings,
             || false,
             || {
@@ -400,7 +401,7 @@ mod tests {
                 true
             }
         ));
-        assert!(undefined_tracker_match(
+        assert!(empty_hotbar_tracker_match(
             &settings,
             || true,
             || {
@@ -410,11 +411,11 @@ mod tests {
         ));
         assert!(!partial_called.get());
         settings.insert("match_durability".into(), Value::Byte(0));
-        assert!(undefined_tracker_match(&settings, || false, || true));
-        assert!(!undefined_tracker_match(&settings, || true, || false));
+        assert!(empty_hotbar_tracker_match(&settings, || false, || true));
+        assert!(!empty_hotbar_tracker_match(&settings, || true, || false));
         settings.insert("match_durability".into(), Value::Byte(1));
         settings.insert("match_components".into(), Value::Byte(0));
-        assert!(undefined_tracker_match(&settings, || false, || true));
+        assert!(empty_hotbar_tracker_match(&settings, || false, || true));
     }
 
     #[test]
