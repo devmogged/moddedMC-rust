@@ -243,6 +243,54 @@ def stock_fixture_inputs(root, revision, scene):
         require(dep.stat().st_size <= 64 << 20, "stock fixture exceeds harness limit")
 
 
+LINUX_NATIVE_MIRROR_SHA256 = "755d781765e4b2ac5530494373f619fa64fef7c5e68e40f206dff2b1e8e9dc8e"
+LINUX_NATIVE_MIRROR_VARS = ("MMC_CLIENT_LINUX_NATIVES_REPO", "MMC_CLIENT_LINUX_NATIVES_SHA256")
+
+
+def stock_native_mirror(rig):
+    # Opt-in only through an explicit hashed plan. Gradle settings independently
+    # verifies all 34 actual local files before registering the 11 exact versions.
+    ambient = {name: os.environ[name] for name in LINUX_NATIVE_MIRROR_VARS if name in os.environ}
+    if "linux_natives" not in rig:
+        require(not ambient, "stock native mirror requires an explicit rig pin")
+        return {}
+    spec = rig["linux_natives"]
+    nb.exact_keys(spec, "path sha256")
+    require(isinstance(spec["path"], str) and spec["sha256"] == LINUX_NATIVE_MIRROR_SHA256,
+            "unreviewed Linux native mirror pin")
+    path = Path(spec["path"])
+    require(path.is_absolute() and str(path) == spec["path"] and path.resolve(strict=True) == path
+            and safe_path(path, directory=True).is_dir(), "Linux native mirror must be a canonical directory")
+    selected = dict(zip(LINUX_NATIVE_MIRROR_VARS, (str(path), spec["sha256"]), strict=True))
+    require(all(selected[name] == value for name, value in ambient.items()),
+            "ambient Linux native mirror differs from the explicit rig pin")
+    return selected
+
+
+def stock_native_mirror_receipt(log, spec):
+    if spec is None:
+        return
+    marker = ("[stock-runtime] native-mirror-sha256=" + spec["sha256"] + " files=34").encode("ascii")
+    with safe_path(log).open("rb") as stream:
+        marks = [line.strip() for line in stream if line.strip().startswith(b"[stock-runtime] native-mirror-sha256=")]
+    require(marks and all(line == marker for line in marks), "stock launcher did not verify the planned Linux native mirror")
+
+
+def stock_headless_audio(rig):
+    name = "MMC_CLIENT_HEADLESS_AUDIO"
+    if "headless_audio" not in rig:
+        require(name not in os.environ, "stock software audio requires an explicit rig mode")
+        return {}
+    require(rig["headless_audio"] == "pulse" and os.environ.get(name, "pulse") == "pulse"
+            and os.environ.get("MMC_CLIENT_GRADLE_DAEMON") != "1"
+            and not any(key in os.environ for key in (
+                "PULSE_SERVER", "PULSE_COOKIE", "PULSE_SINK", "PULSE_CLIENTCONFIG",
+                "ALSOFT_DRIVERS", "ALSOFT_CONF", "ALSOFT_LOCAL_PATH",
+                "PULSE_RUNTIME_PATH", "PULSE_STATE_PATH",
+            )), "invalid or ambient override for owned stock Pulse audio")
+    return {name: "pulse"}
+
+
 def prep(row, root, revision):
     kind = row["kind"]
     if kind == "native":
@@ -265,7 +313,17 @@ def prep(row, root, revision):
         require(not jars, "stock v1 needs packaged-only art; use the ordinary launcher for other asset modes")
         harness = nb.verify_file(row["harness"], executable=True)
         rig = row["rig"]
-        nb.exact_keys(rig, "gradle_home java pwsh companion")
+        nb.exact_keys(rig, "gradle_home java pwsh companion"
+                      + (" linux_natives" if "linux_natives" in rig else "")
+                      + (" headless_audio" if "headless_audio" in rig else ""))
+        audio = stock_headless_audio(rig)
+        mirror = stock_native_mirror(rig)
+        # The legacy protected multi-case checker has no per-launch origin receipt.
+        require(not (audio or mirror) or "scenario" in row,
+                "explicit Linux runtime mode needs an independent fresh stock case")
+        if mirror:
+            tracked(root, revision, "client-testkit/settings.gradle")
+            tracked(root, revision, "client-testkit/build.gradle")
         home = Path(rig["gradle_home"])
         require(home.is_absolute() and (home / "caches").is_dir(), "approved offline Gradle cache is missing")
         java = nb.verify_file(rig["java"], executable=True)
@@ -284,6 +342,9 @@ def prep(row, root, revision):
             stock_fixture_inputs(root, revision, path)
             scenes.append(path)
         verified_path = stock_path(pwsh)
+        if audio:
+            require(all(shutil.which(tool, path=verified_path) for tool in ("pulseaudio", "pactl")),
+                    "owned stock Pulse tools must be provisioned")
         tracked(root, revision, "scripts/client.ps1")
         tracked(root, revision, "companion/gradle/wrapper/gradle-wrapper.properties")
         return harness, scenes, server, bot, mods, home, pwsh, verified_path
@@ -291,14 +352,74 @@ def prep(row, root, revision):
     return pin(row["release"]) if kind == "modules" else None
 
 
-def stock_boots(report, trial, kit, scene):
+def stock_headless_audio_receipt(origin, mode, expected_pid=None):
+    if mode is None:
+        return
+    require(mode == "pulse", "unreviewed software audio mode")
+    # The reviewed launcher checks the live, fresh readiness protocol and
+    # exact JVM PID before emitting this marker. The testkit removes that
+    # transient readiness file on normal exit; do not require it afterwards.
+    # Batch callers additionally have the authenticated retained launch PID.
+    with safe_path(origin / "launcher.log").open("rb") as stream:
+        marks = [line.strip() for line in stream if line.strip().startswith(b"[stock-audio]")]
+    match = re.fullmatch(
+        rb"\[stock-audio\] backend=pulse sink=mmc_stock stream=[0-9]+ game-pid=([0-9]+) "
+        rb"mixer=unmuted-uncorked capture=none", marks[0],
+    ) if len(marks) == 1 else None
+    require(match is not None and int(match[1]) > 0
+                   and (expected_pid is None or (type(expected_pid) is int and int(match[1]) == expected_pid)),
+                   "stock launcher did not verify the actual JVM software audio stream")
+
+
+_STOCK_LIFECYCLE = re.compile(r"^(start|restart|stop)(?:\s+#(?:\s.*)?|\s*)$")
+
+
+def stock_explicit_lifecycle(report, scene):
+    """Match every authored boot/stop line to the real complete report."""
+    authored = [(n, line.strip(), match[1]) for n, line in enumerate(
+        safe_path(scene).read_text(encoding="utf-8-sig").splitlines(), 1)
+        if (match := _STOCK_LIFECYCLE.fullmatch(line.strip()))]
+    steps = report.get("steps", [])
+    actual = [(step.get("line"), step.get("step"), match[1])
+              for step in steps if isinstance(step, dict) and isinstance(step.get("step"), str)
+              and (match := _STOCK_LIFECYCLE.fullmatch(step["step"])) and step.get("status") == "PASS"]
+    require(authored and authored[0][2] == "start" and authored[-1][2] == "stop"
+                   and sum(verb == "start" for _, _, verb in authored) == 1
+                   and sum(verb == "stop" for _, _, verb in authored) == 1
+                   and actual == authored, "stock report did not prove every authored boot/stop")
+    return len(authored) - 1
+
+
+def stock_explicit_companion_receipt(report, run, expected):
+    receipt_path = safe_path(run / "client" / "companion-build.json")
+    artifacts = {str(p).replace(chr(92), "/") for p in report["artifacts"]}
+    require("client/companion-build.json" in artifacts and receipt_path.is_file()
+                   and receipt_path.stat().st_size <= 16384, "stock case missing actual Companion receipt")
+    receipt = receipt_path.read_bytes()
+    require(len(receipt) <= 16384, "oversized Companion receipt")
+    proof = json.loads(receipt)
+    require(isinstance(proof, dict) and re.fullmatch(r"[a-f0-9]{64}", str(proof.get("jar_sha256", "")))
+                   and isinstance(expected, str) and proof["jar_sha256"] == expected,
+                   "stock case selected a different Companion")
+    return receipt
+
+
+def stock_boots(report, trial, kit, scene, linux_natives=None, headless_audio=None, companion_sha256=None):
+    # Explicit new runtime modes use the same fresh authority as the actual
+    # qualification, without enabling the separately held warm batch path.
+    strict = linux_natives is not None or headless_audio is not None
     # ClientReport::save retains each boot's own raw server console beside the staged package set.
-    run = Path(report["directory"]).resolve(strict=True)
+    directory = Path(report["directory"])
+    run = (safe_path(directory, directory=True) if strict else directory).resolve(strict=True)
     require(run != trial.resolve(strict=True) and run.is_relative_to(trial.resolve(strict=True)), "client report outside this fresh run")
     require(Path(report["scenario"]).resolve(strict=True) == scene and "launcher.log" in report["artifacts"]
             and safe_path(run / "launcher.log").is_file(), "stock fixture or actual launcher log mismatch")
+    stock_native_mirror_receipt(run / "launcher.log", linux_natives)
+    stock_headless_audio_receipt(run, headless_audio)
     with safe_path(run / "report.json").open("rb") as f:
         require(json.load(f) == report, "stock stdout does not match the retained harness report")
+    if strict:
+        stock_explicit_companion_receipt(report, run, companion_sha256)
     server = safe_path(run / "server", directory=True)
     mods = safe_path(server / "mods", directory=True)
     origin = Path(kit["mods_directory"]).resolve(strict=True)
@@ -312,18 +433,24 @@ def stock_boots(report, trial, kit, scene):
     logs = {p.name for p in server.iterdir() if re.fullmatch(r"console(?:-[1-9][0-9]*)?\.log", p.name)}
     reported = {Path(p).name for p in report.get("artifacts", ())
                 if re.fullmatch(r"server/console(?:-[1-9][0-9]*)?\.log", str(p).replace(chr(92), "/"))}
-    require(logs == reported == {"console.log", *(f"console-{i}.log" for i in range(1, len(logs)))},
+    boots = stock_explicit_lifecycle(report, scene) if strict else len(logs)
+    require(logs == reported == {"console.log", *(f"console-{i}.log" for i in range(1, boots))},
             "incomplete retained per-boot console reports")
     expected = sorted(kit["packages"])
-    for name in logs:
-        files, totals, ready = [], [], False
+    for name in (sorted(logs) if strict else logs):
+        files, totals, ready, saved = [], [], False, False
         with safe_path(server / name).open(encoding="utf-8-sig", errors="replace") as f:
             for line in f:
                 require(not re.search(r"moddedmc: \S+(: registration failed| failed to register)", line),
                         "stock: late mod registration failure")
+                if strict:
+                    require(not any(error in line for error in ("Failed to save", "Failed to flush",
+                                "Failed to write chunk", "Failed to write region")), "stock: save/flush failure")
                 if "Started server; took" in line:
                     ready = True
                 if ready:
+                    if strict and line.rstrip().endswith("Completed save!"):
+                        saved = True
                     continue
                 hit = re.search(r"\bINFO\s+moddedmc: loaded \S+ \S+ from (.+?)\s*$", line)
                 if hit:
@@ -332,7 +459,9 @@ def stock_boots(report, trial, kit, scene):
                 if total:
                     totals.append(int(total[1]))
         require(ready and sorted(files) == expected and totals == [len(expected)], "stock boot kit mismatch: " + name)
-    return len(logs)
+        if strict:
+            require(saved, "stock normal save completion missing: " + name)
+    return boots
 
 
 def execute(row, admitted, out, root, revision, stock_slots=1):
@@ -372,6 +501,8 @@ def execute(row, admitted, out, root, revision, stock_slots=1):
                        GRADLE_USER_HOME=str(home), MMC_CLIENT_WAIT="block",
                        MODDEDMC_TESTKIT_RIGS="1" if row["rigs"] else "0",
                        PATH=verified_path)
+            env.update(stock_native_mirror(row["rig"]))
+            env.update(stock_headless_audio(row["rig"]))
             if stock_slots > 1:
                 env["MMC_CLIENT_SLOTS"] = str(stock_slots)
         elif kind == "modules":
@@ -410,7 +541,9 @@ def execute(row, admitted, out, root, revision, stock_slots=1):
                 for item, scene in zip(raw, scenes):
                     data = outcome(item, 0 if item.get("passed") else (code or 1))
                     if data["status"] == "passed":
-                        data["verified_package_boots"] = stock_boots(item, trial, row["kit"], scene)
+                        data["verified_package_boots"] = stock_boots(item, trial, row["kit"], scene, row["rig"].get("linux_natives"))
+                        if "linux_natives" in row["rig"]:
+                            data["verified_linux_native_mirror"] = row["rig"]["linux_natives"]["sha256"]
                     else:
                         all_passed = False
                     reports.append(data)
@@ -418,7 +551,14 @@ def execute(row, admitted, out, root, revision, stock_slots=1):
             else:
                 data = outcome(raw, code)
                 if data["status"] == "passed":
-                    data["verified_package_boots"] = stock_boots(raw, trial, row["kit"], scenes[0])
+                    data["verified_package_boots"] = stock_boots(raw, trial, row["kit"], scenes[0],
+                                                                 row["rig"].get("linux_natives"),
+                                                                 row["rig"].get("headless_audio"),
+                                                                 row["rig"]["companion"]["sha256"])
+                    if "linux_natives" in row["rig"]:
+                        data["verified_linux_native_mirror"] = row["rig"]["linux_natives"]["sha256"]
+                    if "headless_audio" in row["rig"]:
+                        data["verified_headless_audio"] = row["rig"]["headless_audio"]
                 result.update(ok=data["status"] == "passed", report=data)
         elif kind == "modules":
             pin(row["release"])
