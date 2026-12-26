@@ -42,6 +42,9 @@ LOOT = "loot_table"
 PREDICATE = "predicate"
 MAX_LOOT_CONDITION_DEPTH = 128  # native Parser::condition recursion guard
 TEMPLATE = "structure"
+# Engine-only receipt: the generated EntityType::from_name table is built
+# from assets/entities.json, not a dynamically staged datapack definition.
+NATIVE_ENTITY_REGISTRY = "minecraft/engine_registry/entities.json"
 
 
 def key(value):
@@ -53,6 +56,21 @@ def key(value):
 def resource(kind, name):
     ns, path = key(name).split(":")
     return canonical(f"{ns}/{kind}/{path}" + (".nbt" if kind == TEMPLATE else ".json"))
+
+
+def native_entity_registry():
+    asset = safe_path(ASSETS / "entities.json")
+    if not asset.is_file() or not 0 < asset.stat().st_size <= MAX_TEMPLATE:
+        raise ValueError("unavailable pinned engine entity registry")
+    with asset.open("rb") as source:
+        raw = source.read(MAX_TEMPLATE + 1)
+    if not 0 < len(raw) <= MAX_TEMPLATE:
+        raise ValueError("unavailable pinned engine entity registry")
+    value, _ = decode(raw, asset)
+    if (not isinstance(value, dict) or not value
+            or any(not isinstance(entry, dict) for entry in value.values())):
+        raise ValueError("invalid pinned engine entity registry")
+    return set(value), hashlib.sha256(raw).hexdigest()
 
 
 def indexed(release):
@@ -1027,6 +1045,7 @@ def inspect(release, *, port=None, patterns=(), package=None):
     files, json_raw_hashes, builtins, engine_edges = {}, {}, {}, defaultdict(set)
     start_owners = defaultdict(set)
     values, predicate_receipts = {}, {}
+    native_entities = None
     # Only pool and template traversal depends on the owning structure's
     # selected terminal alias map. Share raw parsing/hash receipts across all contexts.
     contexts, context_ids = [{}], {(): 0}
@@ -1049,6 +1068,15 @@ def inspect(release, *, port=None, patterns=(), package=None):
                         if "review" in value:
                             raise ValueError(value["review"][0])
                         digests[path] = release.hashes["other", source[path]]
+                        if spawner_types := value.get("spawner_entity"):
+                            if native_entities is None:
+                                native_entities, registry_hash = native_entity_registry()
+                            for name in spawner_types:
+                                namespace, entity = key(name).split(":")
+                                if namespace != "minecraft" or entity not in native_entities:
+                                    raise ValueError(f"ordinary spawner physical entity not in pinned engine registry: {name}")
+                            builtins[NATIVE_ENTITY_REGISTRY] = registry_hash
+                            engine_edges[node].add(NATIVE_ENTITY_REGISTRY)
                     elif path in values:
                         value = values[path]
                     else:
@@ -1215,8 +1243,17 @@ def resolved_paths(release, report):
 
 def verify_engine_receipts(report, engine_paths):
     for path in sorted(engine_paths):
-        asset = safe_path(VANILLA / path)
-        if not asset.is_file() or hashlib.sha256(asset.read_bytes()).hexdigest() != report["engine_resources"][path]:
+        if path == NATIVE_ENTITY_REGISTRY:
+            try:
+                _, digest = native_entity_registry()
+            except (OSError, ValueError) as error:
+                raise ValueError(f"engine dependency changed before staging {path}") from error
+        else:
+            asset = safe_path(VANILLA / path)
+            if not asset.is_file():
+                raise ValueError(f"engine dependency changed before staging {path}")
+            digest = hashlib.sha256(asset.read_bytes()).hexdigest()
+        if digest != report["engine_resources"][path]:
             raise ValueError(f"engine dependency changed before staging {path}")
 
 

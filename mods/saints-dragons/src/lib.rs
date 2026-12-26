@@ -303,8 +303,10 @@ impl Mod for SaintsDragons {
         resources.require_structure_switch()?;
         let _ = RESOURCES.set(resources);
         moddedmc_api::container_loot::require()?.require_pools()?;
+        taming::grooming::require()?;
         let stacks = stacks::require()?;
         stacks.require_extension(stacks::StacksExtension::Component)?;
+        stacks.require_extension(stacks::StacksExtension::Match)?;
         stacks.require_extension(stacks::StacksExtension::CraftingRemainder)?;
         stacks.require_damage()?;
         let _ = STACKS.set(stacks);
@@ -516,6 +518,7 @@ impl Mod for SaintsDragons {
             &nodes,
         )?;
         roster::register(registry)?;
+        worldroot::register_vanilla_hits(registry)?;
         roster::register_native_eggs(registry)?;
         hitboxes::register(registry)?;
         for kind in ["saintsdragons:volitans", mossback::KIND] {
