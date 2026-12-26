@@ -1,0 +1,37 @@
+# Original incoming damage from wolves and Orcas is tripled after adding one. A Capuchin
+# is a TamableAnimal, not a Wolf, despite the port's wolf carrier. Four separate genuine Moose.
+mods target/mods/alexs-mobs.mmc
+start frozen
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamerule minecraft:spawn_mobs false
+cmd gamemode creative tester
+cmd forceload add 1024 1024 1055 1039
+await-cmd 30 ^Test passed && execute if loaded 1028 150 1028 if loaded 1046 150 1028
+cmd tp tester 1030 153 1027
+cmd fill 1024 149 1024 1055 149 1039 minecraft:stone
+cmd fill 1024 150 1024 1055 156 1039 minecraft:air
+cmd summon minecraft:wolf 1026 150 1028 {Tags:["AttackWolf"],NoAI:1b,PersistenceRequired:1b}
+cmd summon alexsmobs:moose 1026 150 1032 {Tags:["MooseControl","FromWolf"],NoAI:1b,PersistenceRequired:1b}
+await-cmd 10 ^Test passed && execute if entity @e[type=minecraft:wolf,tag=AttackWolf]
+cmd summon alexsmobs:orca 1033 150 1028 {Tags:["AttackOrca"],NoAI:1b,PersistenceRequired:1b}
+cmd summon alexsmobs:moose 1033 150 1032 {Tags:["MooseControl","FromOrca"],NoAI:1b,PersistenceRequired:1b}
+await-cmd 10 ^Test passed && execute if entity @e[type=alexsmobs:orca,tag=AttackOrca]
+cmd summon minecraft:cow 1040 150 1028 {Tags:["AttackCow"],NoAI:1b,PersistenceRequired:1b}
+cmd summon alexsmobs:moose 1040 150 1032 {Tags:["MooseControl","FromCow"],NoAI:1b,PersistenceRequired:1b}
+await-cmd 10 ^Test passed && execute if entity @e[type=minecraft:cow,tag=AttackCow]
+cmd summon alexsmobs:capuchin_monkey 1047 150 1028 {Tags:["AttackMonkey"],NoAI:1b,PersistenceRequired:1b}
+cmd summon alexsmobs:moose 1047 150 1032 {Tags:["MooseControl","FromMonkey"],NoAI:1b,PersistenceRequired:1b}
+await-cmd 10 ^Test passed && execute if entity @e[type=alexsmobs:capuchin_monkey,tag=AttackMonkey]
+await-cmd 10 ^Test passed\. Count: 4$ && execute if entity @e[type=alexsmobs:moose,tag=MooseControl,nbt={Health:55f}]
+cmd damage @e[tag=FromWolf,limit=1] 2 minecraft:mob_attack by @e[tag=AttackWolf,limit=1]
+await-cmd 6 following entity data: 46f$ && data get entity @e[tag=FromWolf,limit=1] Health
+cmd damage @e[tag=FromOrca,limit=1] 2 minecraft:mob_attack by @e[tag=AttackOrca,limit=1]
+await-cmd 6 following entity data: 46f$ && data get entity @e[tag=FromOrca,limit=1] Health
+cmd damage @e[tag=FromCow,limit=1] 2 minecraft:mob_attack by @e[tag=AttackCow,limit=1]
+await-cmd 6 following entity data: 53f$ && data get entity @e[tag=FromCow,limit=1] Health
+cmd damage @e[tag=FromMonkey,limit=1] 2 minecraft:mob_attack by @e[tag=AttackMonkey,limit=1]
+await-cmd 6 following entity data: 53f$ && data get entity @e[tag=FromMonkey,limit=1] Health
+bot quit
+reject-log (?i)panicked|failed to register|\[bot\] error
+stop
