@@ -928,10 +928,15 @@ mod pollination_tests {
             Some((sibling, 4))
         );
         assert_eq!(
-            select_fungus_growth(hill, bottom, |p| (p == highest).then_some(2), |n| {
-                assert_eq!(n, 1);
-                0
-            }),
+            select_fungus_growth(
+                hill,
+                bottom,
+                |p| (p == highest).then_some(2),
+                |n| {
+                    assert_eq!(n, 1);
+                    0
+                }
+            ),
             Some((highest, 2))
         );
         assert_eq!(
