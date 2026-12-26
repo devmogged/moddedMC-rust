@@ -17,11 +17,12 @@ client wait_resource_pack {"required":true,"timeout_ms":60000}
 cmd gamemode spectator TestClient
 cmd tp TestClient 1031.5 150 1032.5 -90 0
 client wait_position {"pos":[1031.5,150,1032.5],"tolerance":0.25}
-client wait_chunks
 cmd execute if loaded 1024 150 1024 if loaded 1040 150 1024 if loaded 1056 150 1024 if loaded 1072 150 1024 run say dazing-break-real-arena-chunks-loaded
 expect dazing-break-real-arena-chunks-loaded$
 cmd fill 1028 149 1028 1086 149 1036 minecraft:smooth_stone
 cmd fill 1028 150 1028 1086 158 1036 minecraft:air
+client look_at {"pos":[1033.5,149.99,1032.5]}
+client wait_chunks
 cmd gamemode survival TestClient
 cmd team add dazing_herd
 cmd team join dazing_herd TestClient

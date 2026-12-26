@@ -51,7 +51,6 @@ client assert_result {"pointer":"/target/block_pos","equals":[0,188,0]}
 client-step 15 use {"ticks":1}
 cmd execute if block 0 188 0 alexscaves:rock_candy_red if block 0 189 0 alexscaves:confection_oven unless data entity TestClient Inventory[{id:"alexscaves:confection_oven"}]
 expect ^Test passed$
-freeze
 client hotbar_select {"slot":8}
 client look_at {"pos":[1.5,189.18,0.5]}
 client assert_result {"pointer":"/target/block_pos","equals":[1,189,0]}
@@ -323,7 +322,6 @@ expect ^The game time is [0-9]+ tick\(s\)$
 client assert_no_render_errors
 client disconnect
 restart
-freeze
 cmd forceload add -6 -6 6 6
 cmd forceload add 28 -4 36 4
 cmd forceload add 76 -4 84 4
@@ -425,7 +423,6 @@ expect ^The game time is [0-9]+ tick\(s\)$
 client assert_no_render_errors
 client disconnect
 restart
-freeze
 cmd forceload add -6 -6 6 6
 cmd forceload add 28 -4 36 4
 cmd forceload add 76 -4 84 4
