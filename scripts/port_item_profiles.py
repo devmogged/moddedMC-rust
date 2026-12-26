@@ -1948,3 +1948,446 @@ def released_tool_module(jar, rules):
             output.extend(released_armor_piece_lines(release_methods(release, archive, "--typed-tables"),
                                                      rules, rules["armor_pieces"]))
     return ("\n".join(output) + "\n").encode()
+
+
+
+ITEM_STACK_LIMITS_MODULE = "src/release_item_stack_limits.rs"
+ITEM_STACK_LIMITS_RULES = "item_stack_limits-rules.json"
+_STACK_SETTERS = {"stacksTo", "m_41487_"}
+
+
+def literal_stack_operand(code):
+    """A literal update on the same received/fresh Item.Properties builder."""
+    import port_items
+
+    setters = [op for op in code if len(op) == 4 and op[:2] == ("INVOKEVIRTUAL", PROPS)
+               and op[2] in _STACK_SETTERS]
+    if len(setters) != 1:
+        raise ValueError("expected one explicit released stack operand")
+    components, meat, remainder = port_items.property_updates(code, {}, {})
+    value = components.get("minecraft:max_stack_size")
+    if (meat or remainder is not None or components.keys() - {"minecraft:max_stack_size", "minecraft:rarity"}
+            or type(value) is not int or not 1 <= value <= 99):
+        raise ValueError("unreviewed released stack operand chain")
+    return value
+
+
+def _stack_registration(methods, rule):
+    """Reuse the exact named registration and establish single final holder writes."""
+    owner, path = rule["owner"], rule["path"]
+    from port_classfile import straight_line
+
+    holder, chain, target = registered_tool_chain(methods, owner, path)
+    if target[2] != rule["field"]:
+        raise ValueError("released stack registration field differs from the reviewed item")
+    code = methods.get((owner, "<clinit>", "()V"), [])
+    start, end = code.index(("STRING", path)) - 1, code.index(target)
+    # The typed reader's jump indices count real instructions, not its
+    # leading STATIC marker. Recheck the selected registration on that view.
+    if (code[:1] != [("STATIC",)] or code[-1:] != [("RETURN",)]
+            or not straight_line(code[1:end])
+            or any(op[0].endswith("RETURN") for op in code[1:-1])
+            or conditional_registration(code[1:], start - 1, end - 1)
+            or (holder[1] == owner and code.index(("PUTSTATIC", *holder[1:])) >= start)):
+        raise ValueError("conditional or not-yet-initialized item stack registration")
+    for field, operation in ((holder, "GETSTATIC"), (target, "PUTSTATIC")):
+        write = ("PUTSTATIC", *field[1:])
+        if (("STATIC", *field[2:]) not in methods.get((field[1], "<fields>", "-"), [])
+                or field[0] != operation
+                or sum(body.count(write) for _, body in owner_method_items(methods, field[1])) != 1):
+            raise ValueError("unsealed released stack registration field")
+    return holder, chain, target
+
+
+def _forge_stack_operand(methods, rule, namespace):
+    from port_classfile import constructor
+
+    holder, chain, target = _stack_registration(methods, rule)
+    if target[-1] != "Lnet/minecraftforge/registries/RegistryObject;":
+        raise ValueError("expected a direct Forge item registry object")
+    factory = deferred_item_factory(methods, holder, chain, namespace, rule["path"])
+    if factory[-1] != f"()L{ITEM};":
+        raise ValueError("review the released plain Item supplier")
+    code = methods.get(factory[-3:], [])
+    if (len(code) < 10 or code[:6] != [("STATIC",), ("NEW", ITEM), ("DUP",), *constructor(PROPS)]
+            or code[-2:] != [("INVOKESPECIAL", ITEM, "<init>", f"(L{PROPS};)V"), ("ARETURN",)]):
+        raise ValueError("expected directly registered fresh vanilla Item properties")
+    return literal_stack_operand(code[6:-2])
+
+
+def _registrate_stack_tail(methods, rule, tail):
+    import port_registrate as reg
+
+    # The only selected tail is the released Create client model callback and
+    # literal language label. Neither is used as stack or rendering evidence.
+    supplier = "Ljava/util/function/Supplier;"
+    fn = f"L{reg.API}/util/nullness/NonNullFunction;"
+    consumer = f"L{reg.API}/util/nullness/NonNullConsumer;"
+    model_desc = "(Lnet/minecraft/client/resources/model/BakedModel;)V"
+    if (len(tail) != 6 or len(tail[0]) != 7 or tail[0][:5] != (
+            "LAMBDA", "get", "()" + supplier, "STATIC", rule["owner"])
+            or tail[0][-1] != "()" + fn
+            or tail[1:4] != [
+                ("INVOKESTATIC", reg.REGISTRATE, "itemModel", f"({supplier}){consumer}"),
+                ("INVOKEVIRTUAL", reg.BUILDER, "onRegister", f"({consumer})L{reg.API}/builders/Builder;"),
+                ("CHECKCAST", reg.BUILDER)]
+            or not (tail[4] == ("TEXT",) or (len(tail[4]) == 2 and tail[4][0] == "STRING"
+                                            and 1 <= len(tail[4][1]) <= 200))
+            or tail[5] != ("INVOKEVIRTUAL", reg.BUILDER, "lang", f"(Ljava/lang/String;)L{reg.BUILDER};")):
+        raise ValueError("unreviewed Registrate model callback or language tail")
+    factory = methods.get(tail[0][4:], [])
+    if factory != [("STATIC",),
+                   ("LAMBDA", "apply", "()" + fn, "CONSTRUCTOR", rule["model_class"], "<init>", model_desc),
+                   ("ARETURN",)]:
+        raise ValueError("unreviewed Registrate client model supplier")
+
+
+def _registrate_stack_operand(methods, rule, namespace):
+    import port_registrate as reg
+
+    holder, chain, target = _stack_registration(methods, rule)
+    # The existing namespace recognizer follows the named Create alias.
+    # Require the exact final returned root field, either directly or guarded
+    # by Create's reviewed caller-package check before it is returned.
+    root = (reg.CREATE, "REGISTRATE", f"L{reg.REGISTRATE};")
+    root_get = ("GETSTATIC", *root)
+    root_body = methods.get((reg.CREATE, "registrate", f"()L{reg.REGISTRATE};"), [])
+    caller_guard = [
+        ("GETSTATIC", reg.CREATE, "STACK_WALKER", "Ljava/lang/StackWalker;"),
+        ("INVOKEVIRTUAL", "java/lang/StackWalker", "getCallerClass", "()Ljava/lang/Class;"),
+        ("INVOKEVIRTUAL", "java/lang/Class", "getPackageName", "()Ljava/lang/String;"),
+        ("STRING", "com.simibubi.create"),
+        ("INVOKEVIRTUAL", "java/lang/String", "startsWith", "(Ljava/lang/String;)Z"),
+        ("IFNE", "11"), ("NEW", "java/lang/UnsupportedOperationException"), ("DUP",), ("TEXT",),
+        ("INVOKESPECIAL", "java/lang/UnsupportedOperationException", "<init>", "(Ljava/lang/String;)V"),
+        ("ATHROW",),
+    ]
+    if (root_body not in [[("STATIC",), root_get, ("ARETURN",)],
+                          [("STATIC",), *caller_guard, root_get, ("ARETURN",)]]
+            or ("STATIC", *root[1:]) not in methods.get((reg.CREATE, "<fields>", "-"), [])
+            or sum(body.count(("PUTSTATIC", *root)) for _, body in owner_method_items(methods, reg.CREATE)) != 1):
+        raise ValueError("unproved released Registrate root field")
+    item_class = rule["item_class"]
+    desc = f"(L{PROPS};)V"
+    if (reg.registered_namespace(methods, holder) != namespace or target[-1] != f"L{reg.ENTRY};"
+            or len(chain) < 5 or chain[:2] != [
+                ("LAMBDA", "apply", f"()L{reg.API}/util/nullness/NonNullFunction;",
+                 "CONSTRUCTOR", item_class, "<init>", desc), reg.ITEM]
+            or chain[-1] != reg.REGISTER or chain.count(reg.PROPERTIES) != 1):
+        raise ValueError("unproved named Registrate stack operand")
+    index = chain.index(reg.PROPERTIES)
+    if index != 3:
+        raise ValueError("expected the direct item property transformer before other callbacks")
+    fn = chain[2]
+    if (len(fn) != 7 or fn[:5] != ("LAMBDA", "apply", f"()L{reg.API}/util/nullness/NonNullUnaryOperator;",
+                                   "STATIC", rule["owner"])
+            or fn[-1] != f"(L{PROPS};)L{PROPS};"):
+        raise ValueError("expected the same returned Registrate property instance")
+    body = methods.get(fn[-3:], [])
+    if body[:2] != [("STATIC",), load(0)] or body[-1:] != [("ARETURN",)]:
+        raise ValueError("unproved returned item stack properties")
+    _registrate_stack_tail(methods, rule, chain[4:-1])
+    ctor = methods.get((item_class, "<init>", desc), [])
+    from port_classfile import straight_line
+    if ((item_class, "<type>", ITEM) not in methods or ctor[:4] != [
+            ("INSTANCE",), load(0), load(1), ("INVOKESPECIAL", ITEM, "<init>", desc)]
+            or ctor[-1:] != [("RETURN",)] or not straight_line(ctor[4:]) or any(
+                op == load(1) or PROPS in op for op in ctor[4:])):
+        raise ValueError("registered stack properties are not passed unchanged into Item")
+    return literal_stack_operand(body[2:-1])
+
+
+
+_RS_IDENT = "net/minecraft/resources/Identifier"
+_RS_KEY = "net/minecraft/resources/ResourceKey"
+_RS_REGISTRY = "net/minecraft/core/Registry"
+_RS_BUILTIN = "net/minecraft/core/registries/BuiltInRegistries"
+_RS_SUP = "Ljava/util/function/Supplier;"
+
+
+def _fabric_stack_ids(methods, rule, namespace):
+    from port_factory_components import scalar_body, scalar_field
+
+    owner, ident = rule["ids"], rule["identifier"]
+    code = scalar_body(methods, ident, "createIdentifier", f"(Ljava/lang/String;)L{_RS_IDENT};", "STATIC")
+    if code != [("STRING", namespace), load(0),
+                ("INVOKESTATIC", _RS_IDENT, "fromNamespaceAndPath",
+                 f"(Ljava/lang/String;Ljava/lang/String;)L{_RS_IDENT};"), ("ARETURN",)]:
+        raise ValueError("unproved released item ID namespace")
+    init = scalar_body(methods, owner, "<clinit>", "()V", "STATIC")
+    result = {}
+    for binding in rule["bindings"]:
+        field, path = binding["id_field"], binding["path"]
+        at = scalar_field(methods, owner, field, f"L{_RS_IDENT};", init)
+        if (at < 2 or init[at-2:at] != [
+                ("STRING", path), ("INVOKESTATIC", ident, "createIdentifier",
+                                  f"(Ljava/lang/String;)L{_RS_IDENT};")]):
+            raise ValueError("unproved released literal registered item identifier")
+        result[binding["creative"]] = ("GETSTATIC", owner, field, f"L{_RS_IDENT};")
+    return result
+
+
+def _fabric_stack_registration(methods, rule, namespace, metadata, ids):
+    from port_factory_components import direct_registry_callback, scalar_body
+
+    owner, entry, callback, direct, holder = (
+        rule[key] for key in ("owner", "entry", "callback", "direct", "holder"))
+    callback_desc, call_desc = direct_registry_callback(methods, owner, entry, callback, direct, namespace, metadata)
+    content = scalar_body(methods, entry, "registerContent", "()V", "INSTANCE")
+    init = scalar_body(methods, entry, "onInitialize", "()V", "INSTANCE")
+    starts = [i for i, op in enumerate(init) if op in {
+        (call, entry, "registerContent", "()V") for call in ("INVOKESPECIAL", "INVOKEVIRTUAL")}]
+    if (len(starts) != 1 or starts[0] == 0 or init[starts[0]-1] != load(0)
+            or _reassigned_reference(init[:starts[0]], {"0"})):
+        raise ValueError("unproved actual Fabric main item registration")
+    _fabric_stack_callback_site(content, rule, call_desc)
+    code = scalar_body(methods, entry, "registerCustomItems", call_desc, "INSTANCE")
+    instance = ("PUTSTATIC", holder, "INSTANCE", f"L{holder};")
+    holder_init = scalar_body(methods, holder, "<clinit>", "()V", "STATIC")
+    if (("STATIC", "INSTANCE", f"L{holder};") not in methods.get((holder, "<fields>", "-"), [])
+            or holder_init != [("NEW", holder), ("DUP",),
+                               ("INVOKESPECIAL", holder, "<init>", "()V"), instance, ("RETURN",)]
+            or sum(body.count(instance) for _, body in owner_method_items(methods, holder)) != 1):
+        raise ValueError("unproved item registry binding holder")
+    for binding in rule["bindings"]:
+        setter, field = binding["setter"], binding["holder_field"]
+        bind = scalar_body(methods, holder, setter, f"({_RS_SUP})V", "INSTANCE")
+        write = ("PUTFIELD", holder, field, _RS_SUP)
+        if (bind != [load(0), load(1), write, ("RETURN",)]
+                or sum(body.count(write) for _, body in owner_method_items(methods, holder)) != 1):
+            raise ValueError("unproved direct released registered item setter")
+        site = ("INVOKEVIRTUAL", holder, setter, f"({_RS_SUP})V")
+        if code.count(site) != 1 or code.count(ids[binding["creative"]]) != 1:
+            raise ValueError("missing or repeated selected released item registration")
+        _fabric_stack_registered_factory(methods, rule, binding, ids[binding["creative"]],
+                                         code, code.index(site), callback_desc)
+
+
+def _fabric_stack_operand(methods, rule, namespace, metadata):
+    ids = _fabric_stack_ids(methods, rule, namespace)
+    _fabric_stack_registration(methods, rule, namespace, metadata, ids)
+    return _fabric_stack_constructor(methods, rule, ids)
+
+
+
+def _reassigned_reference(code, slots):
+    return any(len(op) >= 2 and op[0] in {"STORE", "INC"} and op[1] in slots for op in code)
+
+
+def _fabric_stack_callback_site(content, rule, call_desc):
+    entry, owner, direct = (rule[key] for key in ("entry", "owner", "direct"))
+    calls = {("INVOKEVIRTUAL", entry, "registerCustomItems", call_desc),
+             ("INVOKESPECIAL", entry, "registerCustomItems", call_desc)}
+    matches = [i for i, op in enumerate(content) if op in calls]
+    if (len(matches) != 1 or matches[0] < 10
+            or _reassigned_reference(content[:matches[0]], {"0"})):
+        raise ValueError("missing actual main Fabric item callback")
+    end = matches[0]
+    window = content[end-10:end+1]
+    store = window[4]
+    if (len(store) != 2 or store[0] != "STORE" or not store[1].isdigit() or int(store[1]) < 1
+            or window[:4] != [
+                ("NEW", direct), ("DUP",), ("GETSTATIC", _RS_BUILTIN, "ITEM", "Lnet/minecraft/core/DefaultedRegistry;"),
+                ("INVOKESPECIAL", direct, "<init>", f"(L{_RS_REGISTRY};)V")]
+            or window[5:7] != [load(0), ("LOAD", store[1])]
+            or window[7] not in {("INVOKEVIRTUAL", declared, "registerItems", call_desc)
+                                  for declared in {owner, entry}}
+            or window[8:10] != [load(0), ("LOAD", store[1])]):
+        raise ValueError("unproved direct Fabric ITEM registry callback and same local receiver")
+
+
+def _fabric_stack_registered_factory(methods, rule, binding, id_ref, code, end, callback_desc):
+    entry, holder, callback, item = (rule[key] for key in ("entry", "holder", "callback", "item_class"))
+    anonymous = binding["anonymous"]
+    # The selected callback captures the actual receiver. The anonymous
+    # constructor discards only the enclosing reference null check.
+    if end < 6 or _reassigned_reference(code[:end], {"0", "1"}):
+        raise ValueError("incomplete or reassigned Fabric selected item registration")
+    window = code[end-6:end]
+    handle = window[4]
+    if (window[:4] != [("GETSTATIC", holder, "INSTANCE", f"L{holder};"), load(1), id_ref, load(0)]
+            or len(handle) != 7 or handle[:3] != ("LAMBDA", "get", f"(L{entry};){_RS_SUP}")
+            or handle[3:5] != ("VIRTUAL", entry)
+            or handle[-1] != f"()L{item};"
+            or window[5] != ("INVOKEINTERFACE", callback, "register", callback_desc)):
+        raise ValueError("unproved selected Fabric captured item supplier")
+    body = methods.get(handle[4:], [])
+    desc = f"(L{entry};Z)V"
+    if body != [("INSTANCE",), ("NEW", anonymous), ("DUP",), load(0), ("INT", str(int(binding["creative"]))),
+                ("INVOKESPECIAL", anonymous, "<init>", desc), ("ARETURN",)]:
+        raise ValueError("unproved actual ordinary/creative item factory constructor")
+    ctor = methods.get((anonymous, "<init>", desc), [])
+    if ((anonymous, "<type>", item) not in methods or ctor != [
+            ("INSTANCE",), load(1), ("DUP",),
+            ("INVOKESTATIC", "java/util/Objects", "requireNonNull", "(Ljava/lang/Object;)Ljava/lang/Object;"),
+            ("POP",), ("POP",), load(0), load(2), ("INVOKESPECIAL", item, "<init>", "(Z)V"),
+            ("RETURN",)]):
+        raise ValueError("anonymous item does not directly forward the selected ordinary/creative constructor operand")
+
+
+def _fabric_stack_constructor(methods, rule, ids):
+    from port_classfile import constructor
+
+    item, parent, base = (rule[key] for key in ("item_class", "parent", "base"))
+    api = "com/refinedmods/refinedstorage/common/api/RefinedStorageApi"
+    energy = "com/refinedmods/refinedstorage/common/api/support/energy/EnergyItemHelper"
+    network = "com/refinedmods/refinedstorage/common/api/support/network/item/NetworkItemHelper"
+    props_desc = f"L{PROPS};"
+    base_desc = f"({props_desc}L{energy};)V"
+    parent_desc = f"({props_desc}L{energy};L{network};)V"
+    api_ref = ("GETSTATIC", api, "INSTANCE", f"L{api};")
+    code = methods.get((item, "<init>", "(Z)V"), [])
+    if (len(code) != 24 or code[:5] != [("INSTANCE",), load(0), *constructor(PROPS)]
+            or code[7:] != [
+                ("GETSTATIC", "net/minecraft/core/registries/Registries", "ITEM", f"L{_RS_KEY};"),
+                load(1), ("IFEQ", "11"), ids[True], ("GOTO", "12"), ids[False],
+                ("INVOKESTATIC", _RS_KEY, "create", f"(L{_RS_KEY};L{_RS_IDENT};)L{_RS_KEY};"),
+                ("INVOKEVIRTUAL", PROPS, "setId", f"(L{_RS_KEY};){props_desc}"),
+                api_ref, ("INVOKEINTERFACE", api, "getEnergyItemHelper", f"()L{energy};"),
+                api_ref, ("INVOKEINTERFACE", api, "getNetworkItemHelper", f"()L{network};"),
+                ("INVOKESPECIAL", parent, "<init>", parent_desc),
+                load(0), load(1), ("PUTFIELD", item, "creative", "Z"), ("RETURN",)]):
+        raise ValueError("unproved fresh shared item Properties or selected ordinary/creative ID branches")
+    if ((item, "<type>", parent) not in methods or (parent, "<type>", base) not in methods
+            or (base, "<type>", ITEM) not in methods
+            or methods.get((parent, "<init>", parent_desc)) != [
+                ("INSTANCE",), load(0), load(1), load(2), ("INVOKESPECIAL", base, "<init>", base_desc),
+                load(0), load(3), ("PUTFIELD", parent, "helper", f"L{network};"), ("RETURN",)]
+            or methods.get((base, "<init>", base_desc)) != [
+                ("INSTANCE",), load(0), load(1), ("INVOKESPECIAL", ITEM, "<init>", f"({props_desc})V"),
+                load(0), load(2), ("PUTFIELD", base, "helper", f"L{energy};"), ("RETURN",)]):
+        raise ValueError("item properties are not directly forwarded by the reviewed superclass chain")
+    return literal_stack_operand(code[5:7])
+
+
+
+def released_stack_limits_module(jar, policy, expected=None):
+    """Generate only named released literal stack operands; physical registration stays Rust-owned."""
+    import hashlib
+    import re
+    import zipfile
+
+    from port_factory_receivers import ClassIndex, OWNER
+    from port_jar import MAX_MEMBER, Release, decode
+    import port_items
+    import port_registrate as reg
+
+    if (not isinstance(policy, dict) or policy.keys() != {"sha256", "namespace", "profiles"}
+            or not isinstance(policy["sha256"], str) or not re.fullmatch(r"[0-9a-f]{64}", policy["sha256"])
+            or expected is not None and expected != policy["sha256"]
+            or not isinstance(policy["namespace"], str) or not re.fullmatch(r"[a-z][a-z0-9_]*", policy["namespace"])
+            or policy["namespace"] == "minecraft" or not isinstance(policy["profiles"], dict)
+            or not 1 <= len(policy["profiles"]) <= 32):
+        raise ValueError("expected pinned primary literal item stack profiles")
+    namespace = policy["namespace"]
+    common = {"dialect", "owner"}
+    item_roles = {"owner", "item_class"}
+    fabric_roles = {"owner", "entry", "callback", "direct", "holder", "identifier", "ids",
+                    "item_class", "parent", "base"}
+    owners, identities, referenced = set(), set(), set()
+
+    def path_name(value):
+        return isinstance(value, str) and re.fullmatch(r"[a-z][a-z0-9_]{0,63}", value)
+
+    def field_name(value):
+        return isinstance(value, str) and re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]{0,127}", value)
+
+    def class_name(value):
+        return isinstance(value, str) and OWNER.fullmatch(value)
+
+    for name, row in policy["profiles"].items():
+        if not isinstance(name, str) or not re.fullmatch(r"[A-Z][A-Z0-9_]{0,63}", name) or not isinstance(row, dict):
+            raise ValueError("invalid released item stack symbol")
+        if not isinstance(row.get("dialect"), str):
+            raise ValueError("invalid released stack dialect")
+        if row["dialect"] in {"forge_plain", "registrate"}:
+            form = row["dialect"]
+            if (row.keys() != common | {"path", "field"} | ({"item_class", "model_class"} if form == "registrate" else set())
+                    or not path_name(row["path"]) or row["path"].upper() != name
+                    or not field_name(row["field"]) or name != row["field"]
+                    or not all(class_name(row[key]) for key in (item_roles | {"model_class"}) & row.keys())):
+                raise ValueError("invalid reviewed direct stack registration")
+            owners.update(row[key] for key in item_roles & row.keys())
+            if form == "registrate":
+                owners.add(reg.CREATE)
+                referenced.add(row["model_class"])
+            paths = [row["path"]]
+        elif row.get("dialect") == "fabric_boolean_pair":
+            if (row.keys() != {"dialect", "bindings"} | fabric_roles
+                    or not all(class_name(row[key]) for key in fabric_roles)
+                    or not isinstance(row["bindings"], list) or len(row["bindings"]) != 2):
+                raise ValueError("invalid reviewed Fabric item stack pair")
+            owners.update(row[k] for k in fabric_roles)
+            flags, paths = {}, []
+            for binding in row["bindings"]:
+                if (not isinstance(binding, dict)
+                        or binding.keys() != {"path", "id_field", "holder_field", "setter", "creative", "anonymous"}
+                        or not path_name(binding["path"]) or binding["id_field"] != binding["path"].upper()
+                        or not all(field_name(binding[key]) for key in {"id_field", "holder_field", "setter"})
+                        or type(binding["creative"]) is not bool or binding["creative"] in flags
+                        or not class_name(binding["anonymous"]) or binding["anonymous"] in owners):
+                    raise ValueError("invalid reviewed Fabric registered item binding")
+                flags[binding["creative"]] = binding["path"]
+                paths.append(binding["path"])
+                owners.add(binding["anonymous"])
+            if (flags.get(False, "").upper() != name
+                    or flags.get(True) != "creative_" + flags.get(False, "")):
+                raise ValueError("expected the paired ordinary and creative item registration names")
+        else:
+            raise ValueError("unsupported released item stack registration dialect")
+        if identities.intersection(paths) or len(set(paths)) != len(paths):
+            raise ValueError("duplicate released item stack registration")
+        identities.update(paths)
+
+    release = Release.members(jar)
+    if release.sha256 != policy["sha256"]:
+        raise ValueError("source release differs from exact item stack pin")
+    with zipfile.ZipFile(jar) as archive:
+        index = ClassIndex(archive, release.hashes, {"--typed-tables": "<type>"},
+                           max_classes=64, max_member=MAX_MEMBER)
+        external = {ITEM, PROPS, "net/minecraft/world/item/Rarity", port_items.FORGE,
+                    "net/minecraftforge/registries/RegistryObject", "net/minecraftforge/registries/ForgeRegistries",
+                    "net/minecraftforge/registries/IForgeRegistry",
+                    reg.BUILDER, reg.ENTRY, reg.API + "/builders/Builder", reg.API + "/AbstractRegistrate",
+                    *(reg.API + "/util/nullness/" + name for name in
+                      ("NonNullFunction", "NonNullConsumer", "NonNullUnaryOperator", "NonNullSupplier")),
+                    _RS_IDENT, _RS_KEY, _RS_REGISTRY, _RS_BUILTIN, "net/minecraft/core/DefaultedRegistry",
+                    "net/minecraft/core/registries/Registries", "net/fabricmc/api/ModInitializer",
+                    "net/minecraft/client/resources/model/BakedModel", "net/minecraft/world/item/ArmorItem",
+                    "net/minecraft/world/level/block/DispenserBlock", "net/minecraft/core/dispenser/DispenseItemBehavior",
+                    "net/minecraft/world/level/ItemLike", "java/util/Objects",
+                    "java/lang/Record", "java/lang/Object", "java/util/function/Supplier"}
+        if owners & external or any(("class", cls + ".class") in release.hashes or cls in index.versioned
+                                    for cls in external):
+            raise ValueError("release shadows the reviewed item stack API")
+        if any(("class", cls + ".class") not in release.hashes or cls in index.versioned for cls in referenced):
+            raise ValueError("missing exact primary client callback class")
+        index.require(owners)
+        methods = index.tables["--typed-tables"]
+        metadata = {}
+        if any(row["dialect"] == "fabric_boolean_pair" for row in policy["profiles"].values()):
+            if ("other", "fabric.mod.json") not in release.hashes:
+                raise ValueError("missing actual Fabric item manifest")
+            member = archive.getinfo("fabric.mod.json")
+            if member.file_size > 64 << 10:
+                raise ValueError("oversized Fabric item manifest")
+            raw = archive.read(member)
+            if hashlib.sha256(raw).hexdigest() != release.hashes[("other", "fabric.mod.json")]:
+                raise ValueError("changed Fabric item manifest")
+            metadata, _ = decode(raw, member.filename)
+            if not isinstance(metadata, dict) or not isinstance(metadata.get("entrypoints"), dict):
+                raise ValueError("invalid actual Fabric item manifest")
+        lines = ["//! Generated from released literal Item.Properties stack operands.",
+                 "//! This is a requested input, not independent native admission or gameplay proof.", ""]
+        for name, row in sorted(policy["profiles"].items()):
+            form = row["dialect"]
+            if form == "forge_plain":
+                value = _forge_stack_operand(methods, row, namespace)
+            elif form == "registrate":
+                value = _registrate_stack_operand(methods, row, namespace)
+            else:
+                value = _fabric_stack_operand(methods, row, namespace, metadata)
+            if type(value) is not int or not 1 <= value <= 99:
+                raise ValueError("unrepresentable released item stack operand")
+            lines.append(f"pub(crate) const {name}_STACK_LIMIT: i32 = {value};")
+    return ("\n".join(lines) + "\n").encode()

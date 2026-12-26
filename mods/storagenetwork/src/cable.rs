@@ -16,6 +16,9 @@ use crate::{Runtime, blocks, topology};
 
 pub const ID: &str = "storagenetwork:kabel";
 
+#[cfg(test)]
+const _: () = assert!(crate::release_block_strengths::CABLE_HARDNESS.to_bits() == 0.2_f32.to_bits());
+
 pub fn texture_kind(id: &str) -> Option<&'static str> {
     Some(match id {
         ID => "item",
@@ -160,7 +163,7 @@ pub fn register(
         def.id,
         &BlockMaterial {
             template: "minecraft:iron_chain",
-            hardness: Some(0.2),
+            hardness: Some(crate::release_block_strengths::CABLE_HARDNESS),
             map_color: None,
         },
     )

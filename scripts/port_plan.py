@@ -111,6 +111,10 @@ def generated(entry, goals, *, products=None, peers=None, settings_bindings=None
                 policy, _ = decode(rules.read_bytes(), rules)
                 expected = port_item_profiles.released_drink_module(entry["jar"], policy, entry["sha256"])
                 row.update(profiles=len(policy["profiles"]))
+            elif name == "item_stack_limits":
+                policy, _ = decode(rules.read_bytes(), rules)
+                expected = port_item_profiles.released_stack_limits_module(entry["jar"], policy, entry["sha256"])
+                row.update(stack_profiles=len(policy["profiles"]))
             elif name == "item_cooldowns":
                 policy, _ = decode(rules.read_bytes(), rules)
                 expected = port_item_profiles.released_cooldown_module(entry["jar"], policy, entry["sha256"])
@@ -176,12 +180,23 @@ def generated(entry, goals, *, products=None, peers=None, settings_bindings=None
                 row.update(block_defaults=chosen)
                 if products is not None:
                     products["block_defaults_source"] = chosen
+            elif name == "block_shapes":
+                policy, _ = decode(rules.read_bytes(), rules)
+                expected, chosen = port_blocks.block_shapes_module(entry["jar"], policy, entry["sha256"])
+                row.update(block_shapes=chosen)
+                if products is not None:
+                    products["block_shapes_source"] = chosen
             elif name == "scalar_components":
                 policy, _ = decode(rules.read_bytes(), rules)
                 expected, chosen = port_factory_components.released_scalar_components_module(entry["jar"], policy, entry["sha256"])
                 row.update(scalar_components=chosen)
                 if products is not None:
                     products["scalar_components_source"] = chosen
+            elif name == "block_strengths":
+                from port_factory_strength import released_strength_module
+                policy, _ = decode(rules.read_bytes(), rules)
+                expected, chosen = released_strength_module(entry["jar"], policy, entry["sha256"])
+                row.update(block_strengths=chosen)
             elif name == "material":
                 from port_registrate import material_module
                 policy, _ = decode(rules.read_bytes(), rules)

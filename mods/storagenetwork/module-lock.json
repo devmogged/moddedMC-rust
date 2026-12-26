@@ -11,6 +11,13 @@
       },
       "sha256": "b6a280160bb7b5d9b46a1685a404e09f131106f46a0031b97ccaaca4434567fa"
     },
+    "block_strengths": {
+      "path": "src/release_block_strengths.rs",
+      "rules": {
+        "block_strengths-rules.json": "6a50791a7565182e1ab5dbd847c179116636f0cb01561a9527817adc456c2026"
+      },
+      "sha256": "aa043536bc9d17153e0d1d79c2967f8ade37ff7e29d4827533924d1e103434fb"
+    },
     "layouts": {
       "path": "src/release_layouts.rs",
       "rules": {

@@ -11,6 +11,20 @@
       },
       "sha256": "5a3b73a2ecf8175253f6fa4c9e1248b0813c7ce8207ae8d474317c7fd4e3c68c"
     },
+    "block_shapes": {
+      "path": "src/release_block_shapes.rs",
+      "rules": {
+        "block_shapes-rules.json": "31b5e1a8ee95d3794e7bbf37bfe5dfd64478821c73207b40ef559ae458d093c5"
+      },
+      "sha256": "37288cf946440e4388251d9bbd8855bdf5e0154ea958dad04ba36e8bd3b1770d"
+    },
+    "block_strengths": {
+      "path": "src/release_block_strengths.rs",
+      "rules": {
+        "block_strengths-rules.json": "3f226df769fddbd6b7644db350f43567d7c467989e87feb05ec6e8b23632756e"
+      },
+      "sha256": "2ff5cf458726afe7d4018a849079621c132137dd0b79149a2c5f6e1c7833e365"
+    },
     "book": {
       "path": "src/release_book.rs",
       "rules": {
@@ -91,6 +105,13 @@
       },
       "sha256": "d3de9ccf811e0cd6df2b3f6aa4d7637402086fc3573fc2964376188ed1bfeddb"
     },
+    "item_stack_limits": {
+      "path": "src/release_item_stack_limits.rs",
+      "rules": {
+        "item_stack_limits-rules.json": "9dcd398a72071fd15debaa045f428595a91ad283a847bfb2fc1656826ef75c2e"
+      },
+      "sha256": "0b9bc1e680ecca10b776db00169fccfa2bbb139d12c605434c5a0895b43ec13e"
+    },
     "layouts": {
       "path": "src/release_layouts.rs",
       "rules": {
@@ -129,9 +150,9 @@
     "settings": {
       "path": "src/release_settings.rs",
       "rules": {
-        "settings-rules.json": "afdc936f2715b6f94641bb181db7547c0691a8c66d0788b3654553dd9d6e25c8"
+        "settings-rules.json": "b642d8d76e433db4791602af43b2a8660243eb4b9d3cf3b2237662400034ee10"
       },
-      "sha256": "be0aecbf6b8146e7714c2a34b88d0296b4d4b046217ab1bd9dd59112b3857135"
+      "sha256": "2fa30bd967a6655d20a0053fa8a9df7f4262629214966361e281932157ba1d09"
     },
     "sound": {
       "path": "src/release_sounds.rs",

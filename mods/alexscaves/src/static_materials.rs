@@ -1,3 +1,4 @@
+use crate::release_item_stack_limits::{DINOSAUR_TRAIN_STACK_LIMIT, HEAVY_BONE_STACK_LIMIT};
 use fastnbt::{Value, nbt};
 use moddedmc_api::{
     RegistrationError, Registry,
@@ -192,12 +193,12 @@ pub(crate) fn register(items: Items, registry: &mut Registry<'_>) -> Result<(), 
         (
             "heavy_bone",
             "Heavy Bone",
-            nbt!({"minecraft:max_stack_size": 16i32}),
+            nbt!({"minecraft:max_stack_size": HEAVY_BONE_STACK_LIMIT}),
         ),
         (
             "dinosaur_train",
             "Dinosaur Train",
-            nbt!({"minecraft:max_stack_size": 1i32, "minecraft:rarity": "uncommon"}),
+            nbt!({"minecraft:max_stack_size": DINOSAUR_TRAIN_STACK_LIMIT, "minecraft:rarity": "uncommon"}),
         ),
         (
             "game_controller",
@@ -281,4 +282,21 @@ pub(crate) fn register_item(
         .inspect_err(|err| {
             moddedmc_api::error(&format!("Alex's Caves could not register {path}: {err:?}"))
         })
+}
+
+#[cfg(test)]
+mod stack_limit_tests {
+    use super::*;
+
+    #[test]
+    fn released_literal_stack_components_keep_the_existing_values() {
+        assert_eq!(
+            nbt!({"minecraft:max_stack_size": HEAVY_BONE_STACK_LIMIT}),
+            nbt!({"minecraft:max_stack_size": 16i32})
+        );
+        assert_eq!(
+            nbt!({"minecraft:max_stack_size": DINOSAUR_TRAIN_STACK_LIMIT, "minecraft:rarity": "uncommon"}),
+            nbt!({"minecraft:max_stack_size": 1i32, "minecraft:rarity": "uncommon"})
+        );
+    }
 }
