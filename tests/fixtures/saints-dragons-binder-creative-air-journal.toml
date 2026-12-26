@@ -19,3 +19,6 @@ health = 63
 tame_item = "saintsdragons:creative_dragon_tame_meal"
 tame_ack = "Dragon tamed"
 air_release = true
+# Explicit source-backed obstruction acknowledgement and durable launch marker.
+air_obstruction_ack = "Could not release Ember here"
+air_recovery_key = "saintsdragons:binder_air_release"

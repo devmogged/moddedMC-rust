@@ -16,7 +16,8 @@ from port_recovery import TRANSFER, player_item_checks
 def validate(row):
     required = {"name", "mod", "carrier", "empty", "full", "component", "hand", "tag",
                 "uuid", "identity", "health"}
-    optional = {"payload", "bound", "marker", "kind", "size", "tame_item", "tame_ack", "creative_single_use", "air_release", "older_host_ack"}
+    optional = {"payload", "bound", "marker", "kind", "size", "tame_item", "tame_ack", "creative_single_use", "air_release", "older_host_ack",
+                "air_obstruction_ack", "air_recovery_key"}
     if not isinstance(row, dict) or not required <= row.keys() <= required | optional:
         raise ValueError("expected one complete mob container fixture")
 
@@ -30,7 +31,8 @@ def validate(row):
     check(("carrier", "empty", "full", "component", "kind", "tame_item"), r"[a-z0-9_.-]+:[a-z0-9_./-]+")
     check(("payload", "bound"), r"[A-Za-z_][a-zA-Z_0-9]*")
     check(("identity", "tame_ack"), r"[A-Za-z0-9][A-Za-z0-9 _-]{0,47}")
-    check(("older_host_ack",), r"[A-Za-z0-9][A-Za-z0-9 _-]{0,119}")
+    check(("older_host_ack", "air_obstruction_ack"), r"[A-Za-z0-9][A-Za-z0-9 _-]{0,119}")
+    check(("air_recovery_key",), r"[a-z0-9_.-]+:[a-z0-9_./-]+")
     if "older_host_ack" in row and (not row.get("creative_single_use", False) or row.get("air_release", False)):
         raise ValueError("older host refusal is a unique ground release control")
     if row["hand"] not in ("main", "off") or not row["carrier"].startswith("minecraft:"):
@@ -41,6 +43,8 @@ def validate(row):
         raise ValueError("air_release must be an explicit boolean")
     if row.get("air_release", False) and not (row.get("creative_single_use", False) and row.get("kind")):
         raise ValueError("air release needs an explicitly reviewed unique registered mob")
+    if {"air_obstruction_ack", "air_recovery_key"} & row.keys() and not row.get("air_release", False):
+        raise ValueError("air evidence requires an explicit air release")
     if ("tame_item" in row) != ("tame_ack" in row):
         raise ValueError("taming must specify an item and its acknowledgement together")
     if (not isinstance(row["uuid"], list) or len(row["uuid"]) != 4
@@ -113,7 +117,21 @@ await 30 \[bot\] joined as tester"""
                 rf"await 20 \[bot\] expect entity ok {re.escape(carrier)}")
     interact = f"bot use-entity {carrier.split(':')[1]} 1027.5 200 1027.5"
     capture = f"{approach}\n{interact} {hand}"
-    release = (f"bot use-item {hand}" if row.get("air_release", False)
+    # The air-use item places five blocks along the horizontal view ray,
+    # starting at the real player position, not the eye. A reconnect can leave
+    # the player's feet fractionally below the floor top. Fly in a bounded
+    # cleared volume, then witness the exact origin, ray and destination.
+    air_origin = "\n".join([
+        "bot fly on",
+        "cmd tp tester 1027.5 204 1026.5 0 0",
+        "await 10 Teleported tester",
+        "bot look 0 0",
+        "await-cmd 10 ^Test passed && execute positioned 1027.5 204 1026.5 if entity @a[name=tester,distance=..0.25] if loaded 1027 204 1031",
+        r"await-cmd 10 following entity data: \[-?0(?:\.0+)?f, -?0(?:\.0+)?f\]$ && data get entity tester Rotation",
+    ])
+    clear_air = ("await-cmd 10 ^Test passed$ && execute if block 1027 204 1031 minecraft:air"
+                 " if block 1026 204 1030 minecraft:air if block 1028 206 1032 minecraft:air")
+    release = (f"{air_origin}\n{clear_air}\nbot use-item {hand}" if row.get("air_release", False)
                else f"bot use 1027 199 1027 up {hand} 0.5 1 0.5")
     nbt = [f'UUID:{uid}', f'Tags:["{tag}"]', f'CustomName:"{name}"', f'Health:{health}f',
            "PersistenceRequired:1b", "NoAI:1b"]
@@ -159,7 +177,17 @@ await 30 \[bot\] joined as tester"""
                  "# -Seed 7526"]
         steps.extend([capture, observe(True), "cmd gamemode creative tester", mode, *settle,
                       "", "# Before the decision must leave the filled hand and absent target untouched.",
-                      f"start-crash {prior}", boot, observe(True), release, "await-crash 45",
+                      f"start-crash {prior}", boot, observe(True)])
+        if "air_obstruction_ack" in row:
+            # Same real item-use path and held stack; prove a physically
+            # obstructed release refuses without consuming or publishing.
+            steps.extend([air_origin, "cmd fill 1026 203 1030 1029 207 1033 minecraft:stone",
+                          "await 15 Successfully filled|No blocks were filled",
+                          "await-cmd 10 ^Test passed$ && execute if block 1027 204 1031 minecraft:stone",
+                          f"bot use-item {hand}", "await 10 " + re.escape(row["air_obstruction_ack"]),
+                          observe(True), "cmd fill 1026 203 1030 1029 207 1033 minecraft:air",
+                          "await 15 Successfully filled|No blocks were filled"])
+        steps.extend([release, "await-crash 45",
                       f"expect injected process termination at {prior}", "",
                       "# After the decision, recovery publishes the original actor and clears just the binder data.",
                       f"start-crash {committed}", boot, observe(True), release, "await-crash 45",
@@ -167,9 +195,16 @@ await 30 \[bot\] joined as tester"""
         for _ in range(2):
             steps.extend([f"recover-crash {retirement}", "await-crash 45",
                           f"expect injected process termination at {retirement}"])
-        steps.extend(["start", boot, observe(False),
+        # A recoverable air release may have persisted a one-shot launch
+        # marker. Require its actual consumption on the restored actor,
+        # not just a matching inventory. Do not promise crash-atomic motion.
+        recovered = observe(False)
+        if "air_recovery_key" in row:
+            recovered += (f'\nawait-cmd 10 ^Test passed$ && execute if entity {subject}'
+                          f' unless data entity {subject} data."{row["air_recovery_key"]}"')
+        steps.extend(["start", boot, recovered,
                       "# Retrying an ordinary use of the recovered empty binder must not publish an extra actor.",
-                      "wait 1", release, "wait 1", observe(False), *settle, "start", boot, observe(False),
+                      "wait 1", release, "wait 1", recovered, *settle, "start", boot, recovered,
                       r"reject-log (?i)panicked|failed to commit|failed.*recovery|That position is not loaded|\[bot\] error",
                       "bot quit", "stop"])
         return ("\n".join(intro + steps) + "\n").encode()

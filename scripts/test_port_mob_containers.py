@@ -31,7 +31,14 @@ class MobContainersTest(unittest.TestCase):
         self.assertEqual(containers.generate(fixture, TESTS / "scenarios", False), [])
         row = tomllib.loads(fixture.read_text(encoding="utf-8"))
         body = containers.render(row).decode()
-        self.assertEqual(body.count("bot use-item off"), 3)
+        self.assertEqual(body.count("bot use-item off"), 4)
+        self.assertEqual(body.count("bot fly on"), 4)
+        self.assertEqual(body.count("cmd tp tester 1027.5 204 1026.5 0 0"), 4)
+        self.assertEqual(body.count("execute positioned 1027.5 204 1026.5 if entity"), 4)
+        self.assertEqual(body.count("if block 1027 204 1031 minecraft:air"), 3)
+        self.assertIn("if block 1027 204 1031 minecraft:stone", body)
+        self.assertIn(r"Could\ not\ release\ Ember\ here", body)
+        self.assertEqual(body.count('unless data entity @e[tag=binder_recovery,limit=1] data."saintsdragons:binder_air_release"'), 3)
         self.assertNotIn("bot use 1027 199 1027 up off", body)
         self.assertIn("CindervaneData.UUID", body)
         self.assertIn('execute if entity @a[name=tester,gamemode=creative]', body)
@@ -40,6 +47,9 @@ class MobContainersTest(unittest.TestCase):
             containers.render(binder() | {"air_release": True})
         with self.assertRaises(ValueError):
             containers.render(row | {"air_release": "yes"})
+        for change in ({"air_obstruction_ack": ".*"}, {"air_recovery_key": 'qa:bad"key'}, {"air_release": False}):
+            with self.subTest(change), self.assertRaises(ValueError):
+                containers.render(row | change)
 
     def test_older_host_control_refuses_creative_but_releases_same_pet_in_survival(self):
         fixture = TESTS / "fixtures/saints-dragons-binder-older-host.toml"

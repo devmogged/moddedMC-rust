@@ -284,6 +284,7 @@ impl RunArtifacts {
     pub fn collect_client_from(&self, client_directory: &Path) -> Result<Vec<PathBuf>, String> {
         let mut artifacts = Vec::new();
         for relative in [
+            "companion-build.json",
             "game/logs/latest.log",
             "game/logs/debug.log",
             "game/crash-reports",
@@ -295,6 +296,12 @@ impl RunArtifacts {
                 continue;
             }
             let source = client_directory.join(relative);
+            if relative == "companion-build.json" {
+                let metadata = fs::symlink_metadata(&source).map_err(|error| error.to_string())?;
+                if !metadata.is_file() || is_link(&metadata) || metadata.len() > 16 * 1024 {
+                    return Err("invalid Companion build receipt in the client run".into());
+                }
+            }
             let destination = self.directory.join("client").join(relative);
             copy_artifacts(&source, &destination, &self.directory, &mut artifacts)
                 .map_err(|error| format!("collecting {}: {error}", source.display()))?;
@@ -658,6 +665,56 @@ mod tests {
         report.status = Status::Pass;
         assert!(prepare_warm_client_reuse(&report, &cache, &old).is_err());
         assert!(outside.join("evidence.png").is_file());
+        Ok(())
+    }
+
+    #[test]
+    fn collect_companion_receipt_from_warm_client_without_copying_jar()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let root = tempfile::tempdir()?;
+        let active = root.path().join("warm-client");
+        let report = root.path().join("next-report");
+        fs::create_dir(&active)?;
+        fs::create_dir(&report)?;
+        let receipt = br#"{"schema":1,"jar_sha256":"1111111111111111111111111111111111111111111111111111111111111111"}"#;
+        fs::write(active.join("companion-build.json"), receipt)?;
+        fs::write(active.join("moddedmc-companion-0.1.0.jar"), b"fixture")?;
+        let artifacts = RunArtifacts {
+            directory: report.clone(),
+            client_directory: root.path().join("unused-cold-client"),
+            scenario_root: root.path().join("scenario"),
+        };
+        let collected = artifacts.collect_client_from(&active)?;
+        assert_eq!(
+            collected,
+            vec![PathBuf::from("client/companion-build.json")]
+        );
+        assert_eq!(
+            fs::read(report.join("client/companion-build.json"))?,
+            receipt
+        );
+        assert!(!report.join("client/moddedmc-companion-0.1.0.jar").exists());
+        assert!(active.join("companion-build.json").is_file());
+        Ok(())
+    }
+    #[test]
+    fn oversized_companion_receipt_is_not_collected() -> Result<(), Box<dyn std::error::Error>> {
+        let root = tempfile::tempdir()?;
+        let active = root.path().join("active-client");
+        let report = root.path().join("report");
+        fs::create_dir(&active)?;
+        fs::create_dir(&report)?;
+        fs::write(
+            active.join("companion-build.json"),
+            vec![b'x'; 16 * 1024 + 1],
+        )?;
+        let artifacts = RunArtifacts {
+            directory: report.clone(),
+            client_directory: active.clone(),
+            scenario_root: root.path().join("scenario"),
+        };
+        assert!(artifacts.collect_client_from(&active).is_err());
+        assert!(!report.join("client/companion-build.json").exists());
         Ok(())
     }
 }
