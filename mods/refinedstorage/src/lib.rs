@@ -825,6 +825,7 @@ impl Mod for RefinedStorage {
                 early.items.add_item(reg, &item)?;
             }
         }
+        wireless_energy::register_gauges(reg, early.items)?;
         inventory_menu::require_catalogue()
             .map_err(|_| RegistrationError::InvalidDefinition)?
             .bind(matrix_menu::valid, grid_search::click)?;
