@@ -1,0 +1,105 @@
+# One accepted stock hit, 257 real non-player subjects plus a real nearby player, on a frozen tick.
+mods target/mods/saints-dragons.mmc
+start
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024 1040 1040
+await-cmd 45 ^Test passed && execute if loaded 1025 120 1027
+cmd fill 1024 119 1024 1040 119 1039 minecraft:stone
+await 30 Successfully filled|No blocks were filled
+cmd fill 1024 120 1024 1040 130 1039 minecraft:air
+await 30 Successfully filled|No blocks were filled
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 1028.5 120 1029.5
+await 10 Teleported tester
+cmd saintsdragons spawn mossback 1025 120 1027
+await 20 saintsdragons:mossback: spawned
+cmd tag @e[type=minecraft:wolf,nbt={data:{moddedmc:{mob:"saintsdragons:mossback"}}},x=1025,y=120,z=1027,distance=..1,limit=1] add sd_pulse_source
+await 10 Added tag
+cmd data merge entity @e[tag=sd_pulse_source,limit=1] {NoAI:1b,PersistenceRequired:1b}
+await 10 Modified entity data|Nothing changed
+cmd tp @e[tag=sd_pulse_source,limit=1] 1025.5 120 1027.5
+await 10 Teleported Wolf
+cmd tick freeze
+await 10 The game is frozen
+await-cmd 8 ^Test passed && execute if entity @a[name=tester,x=1028.5,y=120,z=1029.5,distance=..1]
+cmd summon minecraft:villager 1026.5 120 1027.5 {NoAI:1b,PersistenceRequired:1b,Tags:["sd_pulse_crowd"]}
+await-cmd 20 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:villager,tag=sd_pulse_crowd]
+cmd execute as @e[type=minecraft:villager,tag=sd_pulse_crowd] run summon minecraft:villager 1026.5 120 1027.5 {NoAI:1b,PersistenceRequired:1b,Tags:["sd_pulse_crowd"]}
+await-cmd 20 ^Test passed\. Count: 2$ && execute if entity @e[type=minecraft:villager,tag=sd_pulse_crowd]
+cmd execute as @e[type=minecraft:villager,tag=sd_pulse_crowd] run summon minecraft:villager 1026.5 120 1027.5 {NoAI:1b,PersistenceRequired:1b,Tags:["sd_pulse_crowd"]}
+await-cmd 20 ^Test passed\. Count: 4$ && execute if entity @e[type=minecraft:villager,tag=sd_pulse_crowd]
+cmd execute as @e[type=minecraft:villager,tag=sd_pulse_crowd] run summon minecraft:villager 1026.5 120 1027.5 {NoAI:1b,PersistenceRequired:1b,Tags:["sd_pulse_crowd"]}
+await-cmd 20 ^Test passed\. Count: 8$ && execute if entity @e[type=minecraft:villager,tag=sd_pulse_crowd]
+cmd execute as @e[type=minecraft:villager,tag=sd_pulse_crowd] run summon minecraft:villager 1026.5 120 1027.5 {NoAI:1b,PersistenceRequired:1b,Tags:["sd_pulse_crowd"]}
+await-cmd 20 ^Test passed\. Count: 16$ && execute if entity @e[type=minecraft:villager,tag=sd_pulse_crowd]
+cmd execute as @e[type=minecraft:villager,tag=sd_pulse_crowd] run summon minecraft:villager 1026.5 120 1027.5 {NoAI:1b,PersistenceRequired:1b,Tags:["sd_pulse_crowd"]}
+await-cmd 20 ^Test passed\. Count: 32$ && execute if entity @e[type=minecraft:villager,tag=sd_pulse_crowd]
+cmd execute as @e[type=minecraft:villager,tag=sd_pulse_crowd] run summon minecraft:villager 1026.5 120 1027.5 {NoAI:1b,PersistenceRequired:1b,Tags:["sd_pulse_crowd"]}
+await-cmd 20 ^Test passed\. Count: 64$ && execute if entity @e[type=minecraft:villager,tag=sd_pulse_crowd]
+cmd execute as @e[type=minecraft:villager,tag=sd_pulse_crowd] run summon minecraft:villager 1026.5 120 1027.5 {NoAI:1b,PersistenceRequired:1b,Tags:["sd_pulse_crowd"]}
+await-cmd 20 ^Test passed\. Count: 128$ && execute if entity @e[type=minecraft:villager,tag=sd_pulse_crowd]
+cmd execute as @e[type=minecraft:villager,tag=sd_pulse_crowd] run summon minecraft:villager 1026.5 120 1027.5 {NoAI:1b,PersistenceRequired:1b,Tags:["sd_pulse_crowd"]}
+await-cmd 20 ^Test passed\. Count: 256$ && execute if entity @e[type=minecraft:villager,tag=sd_pulse_crowd]
+cmd summon minecraft:villager 1026.5 120 1027.5 {NoAI:1b,PersistenceRequired:1b,Tags:["sd_pulse_crowd"]}
+await-cmd 20 ^Test passed\. Count: 257$ && execute if entity @e[type=minecraft:villager,tag=sd_pulse_crowd]
+cmd summon minecraft:villager 1036.5 120 1027.5 {NoAI:1b,Tags:["sd_pulse_outside"]}
+await 10 Summoned new Villager
+cmd summon minecraft:villager 1025.5 126 1027.5 {NoAI:1b,Tags:["sd_pulse_above"]}
+await 10 Summoned new Villager
+await-cmd 10 ^Test passed && execute if entity @e[type=minecraft:villager,tag=sd_pulse_outside,limit=1]
+await-cmd 10 ^Test passed && execute if entity @e[type=minecraft:villager,tag=sd_pulse_above,limit=1]
+await-cmd 10 ^Test passed && execute if entity @e[type=minecraft:wolf,tag=sd_pulse_source,limit=1]
+await-cmd 10 ^Test passed && execute unless entity @e[tag=sd_pulse_crowd,nbt={active_effects:[{id:"minecraft:poison"}]}]
+cmd summon minecraft:item_display 1026.5 120 1027.5 {Tags:["sd_pulse_visual"]}
+await 10 Summoned
+await-cmd 8 ^Test passed && execute if entity @e[type=minecraft:item_display,tag=sd_pulse_visual,limit=1]
+cmd damage @e[tag=sd_pulse_source,limit=1] 1 minecraft:generic
+await 10 Applied 1 damage to Wolf
+await-cmd 20 ^Test passed\. Count: 257$ && execute if entity @e[type=minecraft:villager,tag=sd_pulse_crowd,nbt={active_effects:[{id:"minecraft:poison",duration:200},{id:"minecraft:nausea",duration:200},{id:"minecraft:blindness",duration:200}]}]
+# Players still tick during /tick freeze. Establish the three exact effect IDs
+# and require a near-full duration for each; nearby frozen mobs stay at exactly 200.
+await-cmd 8 ^Test passed(?:\. Count: 1)?$ && execute if entity @a[name=tester,nbt={active_effects:[{id:"minecraft:poison"},{id:"minecraft:nausea"},{id:"minecraft:blindness"}]}]
+await-cmd 5 following entity data: (?:19\d|200)$ && data get entity tester active_effects[{id:"minecraft:poison"}].duration
+await-cmd 5 following entity data: (?:19\d|200)$ && data get entity tester active_effects[{id:"minecraft:nausea"}].duration
+await-cmd 5 following entity data: (?:19\d|200)$ && data get entity tester active_effects[{id:"minecraft:blindness"}].duration
+await-cmd 10 ^Test passed && execute unless entity @e[tag=sd_pulse_source,nbt={active_effects:[{id:"minecraft:poison"}]}] unless entity @e[tag=sd_pulse_source,nbt={active_effects:[{id:"minecraft:nausea"}]}] unless entity @e[tag=sd_pulse_source,nbt={active_effects:[{id:"minecraft:blindness"}]}]
+await-cmd 10 ^Test passed && execute unless entity @e[tag=sd_pulse_outside,nbt={active_effects:[{id:"minecraft:poison"}]}] unless entity @e[tag=sd_pulse_outside,nbt={active_effects:[{id:"minecraft:nausea"}]}] unless entity @e[tag=sd_pulse_outside,nbt={active_effects:[{id:"minecraft:blindness"}]}]
+await-cmd 10 ^Test passed && execute unless entity @e[tag=sd_pulse_above,nbt={active_effects:[{id:"minecraft:poison"}]}] unless entity @e[tag=sd_pulse_above,nbt={active_effects:[{id:"minecraft:nausea"}]}] unless entity @e[tag=sd_pulse_above,nbt={active_effects:[{id:"minecraft:blindness"}]}]
+await-cmd 10 ^Test passed && execute if entity @e[type=minecraft:wolf,tag=sd_pulse_source,limit=1]
+await-cmd 10 ^Test passed && execute if entity @e[type=minecraft:villager,tag=sd_pulse_outside,limit=1]
+await-cmd 10 ^Test passed && execute if entity @e[type=minecraft:villager,tag=sd_pulse_above,limit=1]
+cmd damage @e[tag=sd_pulse_source,limit=1] 1 minecraft:generic
+await 10 Target is invulnerable to the given damage type
+await-cmd 8 ^Test passed && execute if entity @e[type=minecraft:item_display,tag=sd_pulse_visual,limit=1] unless data entity @e[tag=sd_pulse_visual,limit=1] active_effects
+# Independent low-density control: a new source and two nearby living subjects
+# still get the same pulse, rather than making the behavior crowd-specific.
+cmd effect clear tester
+await-cmd 8 ^Test passed && execute unless data entity tester active_effects[{id:"minecraft:poison"}] unless data entity tester active_effects[{id:"minecraft:nausea"}] unless data entity tester active_effects[{id:"minecraft:blindness"}]
+cmd tp tester 1036.5 120 1035.5
+await 10 Teleported tester
+await-cmd 8 ^Test passed && execute if entity @a[name=tester,x=1036.5,y=120,z=1035.5,distance=..1]
+cmd saintsdragons spawn mossback 1036 120 1036
+await 20 saintsdragons:mossback: spawned
+cmd tag @e[type=minecraft:wolf,nbt={data:{moddedmc:{mob:"saintsdragons:mossback"}}},x=1036,y=120,z=1036,distance=..1,limit=1] add sd_pulse_sparse_source
+await 10 Added tag
+cmd tp @e[tag=sd_pulse_sparse_source,limit=1] 1036.5 120 1036.5
+await 10 Teleported Wolf
+cmd summon minecraft:villager 1035.5 120 1036.5 {NoAI:1b,Tags:["sd_pulse_sparse"]}
+cmd summon minecraft:villager 1037.5 120 1036.5 {NoAI:1b,Tags:["sd_pulse_sparse"]}
+await-cmd 10 ^Test passed\. Count: 2$ && execute if entity @e[type=minecraft:villager,tag=sd_pulse_sparse]
+await-cmd 8 ^Test passed && execute unless entity @e[tag=sd_pulse_sparse,nbt={active_effects:[{id:"minecraft:poison"}]}]
+cmd damage @e[tag=sd_pulse_sparse_source,limit=1] 1 minecraft:generic
+await 10 Applied 1 damage to Wolf
+await-cmd 10 ^Test passed\. Count: 2$ && execute if entity @e[type=minecraft:villager,tag=sd_pulse_sparse,nbt={active_effects:[{id:"minecraft:poison",duration:200},{id:"minecraft:nausea",duration:200},{id:"minecraft:blindness",duration:200}]}]
+# Players still tick during /tick freeze. Establish the three exact effect IDs
+# and require a near-full duration for each; nearby frozen mobs stay at exactly 200.
+await-cmd 8 ^Test passed(?:\. Count: 1)?$ && execute if entity @a[name=tester,nbt={active_effects:[{id:"minecraft:poison"},{id:"minecraft:nausea"},{id:"minecraft:blindness"}]}]
+await-cmd 5 following entity data: (?:19\d|200)$ && data get entity tester active_effects[{id:"minecraft:poison"}].duration
+await-cmd 5 following entity data: (?:19\d|200)$ && data get entity tester active_effects[{id:"minecraft:nausea"}].duration
+await-cmd 5 following entity data: (?:19\d|200)$ && data get entity tester active_effects[{id:"minecraft:blindness"}].duration
+await-cmd 8 ^Test passed && execute unless entity @e[tag=sd_pulse_sparse_source,nbt={active_effects:[{id:"minecraft:poison"}]}]
+bot quit
+stop
+reject-log (?i)panicked|failed to register|\[bot\] error
