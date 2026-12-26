@@ -25,11 +25,22 @@ use serde::Serialize;
 use crate::{diff::Report, process::ServerProgram, runner::Options};
 
 const USAGE: &str = "moddedmc-harness run <scenario> | run-all <directory> | self-test \
---reference <vanilla:jar|oracle:descriptor.json> [--subject <exe|vanilla:jar>] [--subject-mods <directory>] [--bot <exe>] [--run-root <dir>] [--jobs <n>] [--keep] [--json]\nmoddedmc-harness client <scenario> [--subject <exe>] [--subject-mods <directory>] [--client-launcher <path>] [--bot <exe>] [--run-root <dir>] [--port <n>] [--uncapped] [--json]\nmoddedmc-harness compare-biomes <reference-run-dir> <subject-run-dir> <x0> <y0> <z0> <x1> <y1> <z1>\nmoddedmc-harness compare-blocks <reference-region-dir> <subject-region-dir> <x0> <y0> <z0> <x1> <y1> <z1>";
+--reference <vanilla:jar|oracle:descriptor.json> [--subject <exe|vanilla:jar>] [--subject-mods <directory>] [--bot <exe>] [--run-root <dir>] [--jobs <n>] [--keep] [--json]\nmoddedmc-harness client <scenario> [--subject <exe>] [--subject-mods <directory>] [--client-launcher <path>] [--bot <exe>] [--run-root <dir>] [--port <n>] [--uncapped] [--json]\nmoddedmc-harness compare-biomes <reference-run-dir> <subject-run-dir> <x0> <y0> <z0> <x1> <y1> <z1>\nmoddedmc-harness compare-blocks <reference-region-dir> <subject-region-dir> <x0> <y0> <z0> <x1> <y1> <z1>\nmoddedmc-harness compare-portal-materials <reference-region-dir> <subject-region-dir> <x0> <y0> <z0> <x1> <y1> <z1>\nmoddedmc-harness compare-lights <reference-region-dir> <subject-region-dir> <x0> <y0> <z0> <x1> <y1> <z1>";
 const WORLD_METRICS_USAGE: &str = "moddedmc-harness world-metrics <world-directory>";
 
 #[expect(clippy::print_stderr, reason = "CLI diagnostics")]
 fn main() -> ExitCode {
+    #[cfg(target_os = "linux")]
+    if let Some(result) = moddedmc_harness::linux_client::child() {
+        return match result {
+            Ok(code) => ExitCode::from(code),
+            Err(error) => {
+                eprintln!("owned client launcher: {error}");
+                ExitCode::from(2)
+            }
+        };
+    }
+
     match cli(&std::env::args().skip(1).collect::<Vec<_>>()) {
         Ok(result) => ExitCode::from(result),
         Err(error) => {
@@ -49,8 +60,11 @@ fn cli(args: &[String]) -> Result<u8, String> {
         }
         "compare-biomes" => return compare_biomes(args),
         "compare-blocks" => return compare_blocks(args),
+        "compare-lights" => return compare_lights(args),
+        "compare-portal-materials" => return compare_portal_materials(args),
         "world-metrics" => return world_metrics_cli(args),
         "client" => return client_cli(args),
+        "client-batch" => return client_batch_cli(args),
         "run" | "run-all" => Some(PathBuf::from(
             args.next().ok_or("missing scenario or directory")?,
         )),
@@ -249,6 +263,115 @@ fn client_cli<'a>(mut args: impl Iterator<Item = &'a str>) -> Result<u8, String>
     Ok(report.status.exit_code())
 }
 
+fn build_client_options(flags: &BTreeMap<&str, &str>) -> Result<client_runner::Options, String> {
+    let exe = std::env::current_exe().map_err(|error| error.to_string())?;
+    let sibling = exe.with_file_name(format!("pack-dev{}", std::env::consts::EXE_SUFFIX));
+    let subject = flags.get("--subject").map_or_else(
+        || ServerProgram::parse(&sibling.to_string_lossy()),
+        |value| ServerProgram::parse(value),
+    )?;
+    let mods = subject_mods_for(flags.get("--subject-mods").copied(), &subject)?;
+    let sibling_bot = exe.with_file_name(format!("moddedmc-bot{}", std::env::consts::EXE_SUFFIX));
+    let bot = std::path::absolute(flags.get("--bot").map_or(sibling_bot, PathBuf::from))
+        .map_err(|error| error.to_string())?;
+    let launcher = process::file(
+        flags
+            .get("--client-launcher")
+            .copied()
+            .unwrap_or("scripts/client.ps1"),
+    )?;
+    let port = flags.get("--port").map_or(Ok(25660), |value| {
+        value
+            .parse::<u16>()
+            .ok()
+            .filter(|port| (1024..65535).contains(port))
+            .ok_or("invalid client server port")
+    })?;
+    let timeout = flags
+        .get("--startup-timeout-ms")
+        .map_or(Ok(180_000), |value| {
+            value
+                .parse::<u64>()
+                .ok()
+                .filter(|v| (1..=1_800_000).contains(v))
+                .ok_or("invalid startup timeout")
+        })?;
+    subject.prepare_bundler()?;
+    Ok(client_runner::Options {
+        subject,
+        mods,
+        launcher,
+        bot,
+        port,
+        target: PathBuf::from(
+            flags
+                .get("--run-root")
+                .copied()
+                .unwrap_or("target/client-runs"),
+        ),
+        cache: PathBuf::from("cache/client-runs"),
+        startup_timeout: std::time::Duration::from_millis(timeout),
+        uncapped: flags.contains_key("--uncapped"),
+    })
+}
+
+#[expect(clippy::print_stdout, reason = "CLI client-batch report")]
+fn client_batch_cli<'a>(mut args: impl Iterator<Item = &'a str>) -> Result<u8, String> {
+    let mut scenarios = Vec::new();
+    let mut flags = BTreeMap::new();
+    while let Some(arg) = args.next() {
+        if !arg.starts_with("--") {
+            scenarios.push(PathBuf::from(arg));
+            continue;
+        }
+        let value = match arg {
+            "--json" | "--uncapped" => "",
+            "--subject"
+            | "--subject-mods"
+            | "--client-launcher"
+            | "--bot"
+            | "--run-root"
+            | "--port"
+            | "--startup-timeout-ms" => args
+                .next()
+                .filter(|value| !value.starts_with("--"))
+                .ok_or_else(|| format!("missing value for {arg}"))?,
+            _ => return Err(format!("unknown client-batch flag {arg}")),
+        };
+        if flags.insert(arg, value).is_some() {
+            return Err(format!("repeated flag {arg}"));
+        }
+    }
+    if scenarios.is_empty() {
+        return Err("missing client-batch scenario(s)".into());
+    }
+    let options = build_client_options(&flags)?;
+    let reports = client_runner::run_batch(&scenarios, &options)?;
+    if flags.contains_key("--json") {
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&reports).map_err(|e| e.to_string())?
+        );
+    } else {
+        for report in &reports {
+            println!(
+                "{:?}: {} ({})",
+                report.status,
+                report.scenario.display(),
+                report.directory.display()
+            );
+            if let Some(error) = &report.error {
+                println!("  error: {error}");
+            }
+        }
+    }
+    Ok(reports
+        .iter()
+        .map(|r| r.status.exit_code())
+        .max()
+        .unwrap_or(0))
+}
+
 #[expect(clippy::print_stdout, reason = "CLI biome parity report")]
 fn compare_biomes<'a>(mut args: impl Iterator<Item = &'a str>) -> Result<u8, String> {
     let reference = args.next().ok_or("missing reference run directory")?;
@@ -310,6 +433,82 @@ fn compare_blocks<'a>(mut args: impl Iterator<Item = &'a str>) -> Result<u8, Str
     let count: i32 = (0..3).map(|i| area.max[i] - area.min[i] + 1).product();
     println!("{differences} differences across {count} blocks");
     Ok(u8::from(differences != 0))
+}
+
+#[expect(clippy::print_stdout, reason = "CLI observed portal material report")]
+fn compare_portal_materials<'a>(mut args: impl Iterator<Item = &'a str>) -> Result<u8, String> {
+    let reference = args.next().ok_or("missing reference region directory")?;
+    let subject = args.next().ok_or("missing subject region directory")?;
+    let area = scenario::parse_area(&args.collect::<Vec<_>>().join(" "))?;
+    let reference = snapshot::portal_materials(Path::new(reference), area)
+        .map_err(|error| format!("reference portal materials: {error}"))?;
+    let subject = snapshot::portal_materials(Path::new(subject), area)
+        .map_err(|error| format!("subject portal materials: {error}"))?;
+    for (side, witness) in [("reference", &reference), ("subject", &subject)] {
+        println!(
+            "{side}: {} observed frame blocks, {} observed unconverted masonry blocks",
+            witness.frame_count,
+            witness.blocks.len() - witness.frame_count
+        );
+    }
+    let positions = reference
+        .blocks
+        .keys()
+        .chain(subject.blocks.keys())
+        .collect::<std::collections::BTreeSet<_>>();
+    let mut differences = 0;
+    for &&pos in &positions {
+        let expected = reference.blocks.get(&pos);
+        let actual = subject.blocks.get(&pos);
+        if expected != actual {
+            if differences < 20 {
+                let [x, y, z] = pos;
+                println!(
+                    "observed portal material @ {x} {y} {z}: {} vs {}",
+                    expected.map_or("not observed", String::as_str),
+                    actual.map_or("not observed", String::as_str)
+                );
+            }
+            differences += 1;
+        }
+    }
+    println!(
+        "{differences} differences across {} observed portal material positions",
+        positions.len()
+    );
+    Ok(u8::from(differences != 0))
+}
+
+#[expect(clippy::print_stdout, reason = "CLI saved light parity report")]
+fn compare_lights<'a>(mut args: impl Iterator<Item = &'a str>) -> Result<u8, String> {
+    let reference = args.next().ok_or("missing reference region directory")?;
+    let subject = args.next().ok_or("missing subject region directory")?;
+    let area = scenario::parse_area(&args.collect::<Vec<_>>().join(" "))?;
+    let report = snapshot::compare_lights(Path::new(reference), Path::new(subject), area)?;
+    for sample in &report.examples {
+        let [x, y, z] = sample.position;
+        println!(
+            "light @ {x} {y} {z}: sky {} vs {}, block {} vs {}",
+            sample.reference[0], sample.subject[0], sample.reference[1], sample.subject[1]
+        );
+    }
+    println!(
+        "{} explicitly sampled voxels with matching saved geometry",
+        report.samples
+    );
+    for (name, channel) in [("sky", &report.sky), ("block", &report.block)] {
+        println!(
+            "{name} light: {} differences; reference {}..{}, subject {}..{}",
+            channel.differences,
+            channel.reference_range[0],
+            channel.reference_range[1],
+            channel.subject_range[0],
+            channel.subject_range[1]
+        );
+    }
+    Ok(u8::from(
+        report.sky.differences != 0 || report.block.differences != 0,
+    ))
 }
 
 fn subject_mods_for(

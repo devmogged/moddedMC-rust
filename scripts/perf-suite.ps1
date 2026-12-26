@@ -152,7 +152,13 @@ function Get-Metrics($summaryPath, $directory) {
     $carrierOverflow = @($log | Where-Object {
         $_ -cmatch '\A(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?[ \t]+)?WARN[ \t]+moddedmc: [1-9][0-9]* custom block states exceed the stock carrier pool and are drawn with display entities\z'
     }).Count
-    [ordered]@{ metrics = $m; log_notes = $notes; carrier_overflow_warnings = $carrierOverflow }
+    $displayCarrierExhaustion = @($log | Where-Object {
+        $_ -cmatch '\A(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?[ \t]+)?WARN[ \t]+moddedmc: stock block display carriers exhausted\z'
+    }).Count
+    [ordered]@{
+        metrics = $m; log_notes = $notes; carrier_overflow_warnings = $carrierOverflow
+        display_carrier_exhaustion_warnings = $displayCarrierExhaustion
+    }
 }
 
 function Get-FileDigest($path) {
@@ -275,10 +281,19 @@ foreach ($entry in $matrix) {
                 }
                 $summary = & (Join-Path $PSScriptRoot 'perf.ps1') @perf | Select-Object -Last 1
                 $measured = Get-Metrics $summary (Split-Path $summary -Parent)
-                if ($set -eq 'full' -and $scenario -eq 'perf-boot' -and
-                    $subject -ne 'java' -and $measured.carrier_overflow_warnings -gt 0) {
-                    $result.carrier_overflow_warnings = $measured.carrier_overflow_warnings
-                    throw 'Full pack exceeded the stock carrier pool'
+                if ($set -eq 'full' -and $scenario -eq 'perf-boot' -and $subject -ne 'java') {
+                    if ($measured.carrier_overflow_warnings -gt 0) {
+                        $result.carrier_overflow_warnings = $measured.carrier_overflow_warnings
+                    }
+                    if ($measured.display_carrier_exhaustion_warnings -gt 0) {
+                        $result.display_carrier_exhaustion_warnings = $measured.display_carrier_exhaustion_warnings
+                    }
+                    if ($measured.carrier_overflow_warnings -gt 0) {
+                        throw 'Full pack exceeded the stock carrier pool'
+                    }
+                    if ($measured.display_carrier_exhaustion_warnings -gt 0) {
+                        throw 'Full pack exhausted the stock block display carriers'
+                    }
                 }
                 if ($scenario -eq 'perf-boot' -and ($null -eq $measured.metrics.boot_fresh_s -or
                         $null -eq $measured.metrics.boot_restart_s)) { throw 'Missing fresh or restart timing' }

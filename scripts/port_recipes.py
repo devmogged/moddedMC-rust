@@ -25,7 +25,7 @@ from port_mechanical import TYPE as MECHANICAL
 from port_pot import TYPE as POT
 from port_board import TYPE as BOARD
 from port_jar import (CONDITIONS, Release, condition_fields, decode, native_manifest, plan, scaffold,
-                      target_recipe, write_files)
+                      resource_items, target_recipe, write_files)
 from port_trial import build_and_run, new_workspace
 
 FAMILIES = {
@@ -208,6 +208,10 @@ def machine_recipe_policy(release, rules):
 
 
 def machine_family_policy(release, rules, *, allow_profiles=False):
+    return _machine_family_policy(release, rules, allow_profiles=allow_profiles, evidence=None)
+
+
+def _machine_family_policy(release, rules, *, allow_profiles=False, evidence):
     keys = {"codec", "ingredient", "result", "rust_module", "book", "loader", "return_generation",
             "types", "file_policy", "registration"}
     if allow_profiles:
@@ -232,16 +236,21 @@ def machine_family_policy(release, rules, *, allow_profiles=False):
     if "file_policy" in rules and (not codec or rules["file_policy"] != (
             "exclude_manual_only" if codec[0] == "create_processing" else "all")):
         raise ValueError("resource policy does not match the reviewed machine codec")
-    found = {value.get("type") for name, (value, _) in release.data.items()
-             if name.split("/")[1] == "recipe" and isinstance(value, dict)
-             and isinstance(value.get("type"), str) and name not in release.issues}
+    # All named profiles use the same immutable selection of actual recipe
+    # rows for this analysis. Keep original order for the first refused
+    # condition, including rows with canonical alias/other source issues.
+    if evidence is None:
+        rows = tuple((name, value) for name, (value, _) in resource_items(release.data, "recipe")
+                     if isinstance(value, dict) and isinstance(value.get("type"), str))
+        evidence = rows, frozenset(value["type"] for name, value in rows if name not in release.issues)
+    rows, observed = evidence
+    found = set(observed)  # serializer registration can add only to this profile
     if codec:
         # These codecs consume the actual merged resource again at every generation. Do not
         # emit a working-looking next-release adapter for a rule its native reader cannot model.
         # Per-world tag contents are purposely not evaluated by the offline importer.
-        for name, (value, _) in release.data.items():
-            if (name.split("/")[1] == "recipe" and isinstance(value, dict)
-                    and value.get("type") in kinds and condition_fields(value)):
+        for name, value in rows:
+            if value["type"] in kinds and condition_fields(value):
                 try:
                     bind(predicate(value, live_tags=True), {})
                 except ValueError as error:
@@ -263,7 +272,7 @@ def machine_family_policy(release, rules, *, allow_profiles=False):
                 or any(not isinstance(name, str) or not re.fullmatch(r"[a-z][a-z0-9_]{0,63}", name, re.ASCII)
                        or name in ("crate", "self", "super", "mod", "type", "use") for name in profiles)):
             raise ValueError("expected bounded named machine book profiles")
-        annotated["profiles"] = {name: machine_family_policy(release, policy)
+        annotated["profiles"] = {name: _machine_family_policy(release, policy, evidence=evidence)
                                  for name, policy in sorted(profiles.items())}
     return annotated
 
@@ -286,8 +295,8 @@ def machine_fluid_resources(release, rules):
         raise ValueError("expected an exact namespace, supported fluid consumers and loader condition policy")
     resources, represented = {}, set()
     namespace, kinds = policy["namespace"], set(policy["serializers"])
-    for name, (value, source) in sorted(release.data.items()):
-        if not name.startswith(namespace + "/recipe/") or not isinstance(value, dict):
+    for name, (value, source) in resource_items(release.data, "recipe", namespace=namespace, ordered=True):
+        if not isinstance(value, dict):
             continue
         kind = value.get("type")
         if not isinstance(kind, str) or kind not in kinds:

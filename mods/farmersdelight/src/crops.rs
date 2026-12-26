@@ -94,6 +94,7 @@ struct States {
     farmland: [Option<u32>; 8],
     rope: [Option<u32>; 64],
     air: u32,
+    panicle_air: [Option<u32>; 3],
 }
 
 fn states() -> Option<&'static States> {
@@ -144,11 +145,14 @@ fn states() -> Option<&'static States> {
             }),
             rope: std::array::from_fn(|bits| content.state(&ropes::selector(bits))),
             air: content.state("minecraft:air").unwrap_or_default(),
+            panicle_air: ["minecraft:air", "minecraft:cave_air", "minecraft:void_air"]
+                .map(|name| content.state(name)),
         }
     }))
 }
 
 pub fn start(content: Content) -> Result<(), InterfaceUnavailable> {
+    moddedmc_api::items::require_block_defaults()?;
     content.require_state_shapes()?;
     content.require_block_entityless()?;
     content.require_block_itemless()?;
@@ -222,6 +226,19 @@ pub fn register(content: Content, registry: &mut Registry<'_>) -> Result<(), Reg
             },
             None,
         )?;
+        if kind == RICE {
+            // Rice is the owned block item and supplies two villager food points.
+            // Rice panicles can be picked up, but provide no food component.
+            let defaults = fastnbt::nbt!({
+                "id": "minecraft:paper", "count": 1i32,
+                "components": {"minecraft:villager_food": {"nutrition": 2i32}}
+            });
+            let bytes =
+                fastnbt::to_bytes(&defaults).map_err(|_| RegistrationError::InvalidDefinition)?;
+            moddedmc_api::items::require_block_defaults()
+                .map_err(|_| RegistrationError::InvalidDefinition)?
+                .set(registry, NAMES[RICE], &bytes)?;
+        }
         // Age, rope and support are block state properties. No crop stores a block entity.
         content.set_block_entityless(registry, NAMES[kind])?;
         // Rice already has the same block and item ID.
@@ -470,6 +487,12 @@ fn random_tick(world: World<'_>, pos: Pos, state: u32) {
     }
 }
 
+// RiceBlock.performBonemeal uses Level.isEmptyBlock for the loaded upper cell.
+// Only the three vanilla air states satisfy that rule, not transparent blocks.
+fn panicle_growth_space(state: u32, air: &[Option<u32>; 3]) -> bool {
+    state != moddedmc_api::abi::UNLOADED_STATE && air.contains(&Some(state))
+}
+
 fn grow(world: World<'_>, pos: Pos, crop: Crop, amount: u8, ids: &States) -> bool {
     let age = crop.age + amount;
     if crop.kind == TOMATO && crop.alternate {
@@ -485,7 +508,7 @@ fn grow(world: World<'_>, pos: Pos, crop: Crop, amount: u8, ids: &States) -> boo
         let upper = offset(pos, 0, 1, 0);
         match at(world, upper) {
             Some(state)
-                if state == ids.air
+                if panicle_growth_space(state, &ids.panicle_air)
                     && world
                         .raw_brightness(upper, 0)
                         .is_some_and(|light| light >= 8) =>
@@ -639,7 +662,6 @@ fn check_support(world: World<'_>, tick: u64, events: &[ContentEvent]) {
     crate::rope_fence::tick(world, events);
     crate::soil::tick(world, events);
     crate::pies::tick(world, events);
-    crate::tatami::tick(world, events);
     crate::decor::update_signal_smoke(world, events);
     crate::wild::tick(world, events);
     crate::board::tick(world, events);
@@ -692,5 +714,24 @@ fn check_support(world: World<'_>, tick: u64, events: &[ContentEvent]) {
                 fluids.schedule_default_tick(world, event.position, "minecraft:water");
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::panicle_growth_space;
+
+    #[test]
+    fn panicle_growth_accepts_only_resolved_loaded_air_states() {
+        let states = [Some(0), Some(7), Some(9)];
+        for air in [0, 7, 9] {
+            assert!(panicle_growth_space(air, &states));
+        }
+        assert!(!panicle_growth_space(8, &states));
+        assert!(!panicle_growth_space(9, &[Some(0), Some(7), None]));
+        assert!(!panicle_growth_space(
+            moddedmc_api::abi::UNLOADED_STATE,
+            &[Some(moddedmc_api::abi::UNLOADED_STATE), None, None]
+        ));
     }
 }

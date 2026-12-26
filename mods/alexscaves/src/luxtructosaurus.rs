@@ -1,4 +1,5 @@
 //! Released Luxtructosaurus encounter phases and attacks (2.0.2).
+mod jump;
 mod terrain;
 
 use std::{
@@ -21,6 +22,7 @@ use moddedmc_api::{
 
 pub(crate) const ID: &str = "alexscaves:luxtructosaurus";
 const WINDUP: &str = "alexscaves:luxtructosaurus_attack_stomp";
+const JUMP: &str = "alexscaves:luxtructosaurus_jump";
 const KICK: &str = "alexscaves:luxtructosaurus_kick";
 const STOMP: &str = "alexscaves:luxtructosaurus_stomp";
 const SUMMON: &str = "alexscaves:luxtructosaurus_summon";
@@ -33,6 +35,7 @@ const SHIELD_COOLDOWN: u32 = 100;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Action {
     Summon,
+    Jump,
     Stomp,
     Kick { left: bool },
     Tail { left: bool },
@@ -44,6 +47,7 @@ impl Action {
     const fn duration(self) -> i64 {
         match self {
             Self::Summon => 120,
+            Self::Jump => jump::DURATION,
             Self::Stomp => 50,
             Self::Kick { .. } => 20,
             Self::Tail { .. } => 40,
@@ -56,7 +60,7 @@ impl Action {
         match self {
             Self::Stomp => Some((30, [0.; 3], 10., 1.2)),
             Self::Kick { left } => Some((8, [if left { 2. } else { -2. }, 0., 2.5], 5., 0.8)),
-            Self::Tail { .. } | Self::Roar | Self::Breath | Self::Summon => None,
+            Self::Tail { .. } | Self::Roar | Self::Breath | Self::Summon | Self::Jump => None,
         }
     }
 }
@@ -90,6 +94,7 @@ struct Beat {
     tail: Joint,
     neck: Joint,
     enraged_until: i64,
+    jump: Option<jump::Landing>,
 }
 
 #[derive(Clone, Copy, Default)]
@@ -120,6 +125,7 @@ impl Beat {
                 |beat| beat.neck,
             ),
             enraged_until,
+            jump: None,
         }
     }
 }
@@ -160,6 +166,8 @@ pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
     for feature in [
         MobAiExtension::Combat,
         MobAiExtension::VanillaGoals,
+        MobAiExtension::NavigationQueries,
+        MobAiExtension::BoundedRoutes,
         MobAiExtension::DamageSource,
     ] {
         ai.require_extension(feature)?;
@@ -169,6 +177,7 @@ pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
     mob_ai::require_goal_control()?;
     mob_ai::require_timed_goals()?;
     mob_ai::require_stateful_goals()?;
+    mobs::require_living_falls()?;
     mobs::require_lifecycle()?;
     mobs::require()?.require_extension(mobs::MobsExtension::Taming)?;
     mobs::require_health()?.require_death_animation()?;
@@ -179,6 +188,9 @@ pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
 pub(crate) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let missing = |_| RegistrationError::InvalidDefinition;
     let ai = mob_ai::require().map_err(missing)?;
+    mobs::require_living_falls()
+        .map_err(missing)?
+        .register(reg, jump::living_fall)?;
     ai.replace_goals(reg, ID)?;
     ai.on_hurt(reg, ID, crate::mob_catalog::before_hurt)?;
     entities::require().map_err(missing)?.on_damage_accepted(
@@ -348,6 +360,8 @@ struct Pursue {
     flame_ready: i64,
     roar_ready: i64,
     enraged_until: i64,
+    navigation_check: i64,
+    jump_ready: i64,
 }
 
 fn target(mob: Entity<'_>) -> Option<i32> {
@@ -365,9 +379,11 @@ impl StatefulGoal for Pursue {
         self.can_start(world, mob)
     }
 
-    fn start(&mut self, _: World<'_>, _: Entity<'_>) {
+    fn start(&mut self, world: World<'_>, _: Entity<'_>) {
         self.flame_ready = 0;
         self.roar_ready = 0;
+        // A released counter at zero is post-decremented before the first probe.
+        self.navigation_check = world.game_time().map_or(0, |now| now + 1);
     }
 
     fn tick(&mut self, world: World<'_>, mob: Entity<'_>) {
@@ -386,7 +402,7 @@ impl StatefulGoal for Pursue {
         let current = previous
             .filter(|beat| now - beat.began < beat.action.duration())
             .map(|beat| beat.action);
-        if current == Some(Action::Summon) {
+        if matches!(current, Some(Action::Summon | Action::Jump)) {
             ai.stop(mob);
             return;
         }
@@ -419,6 +435,7 @@ impl StatefulGoal for Pursue {
                 ai.look_at(mob, view.position);
             }
             if current.is_some() {
+                self.observe_route_probe(mob, own, now);
                 return;
             }
             let enraged = now < self.enraged_until;
@@ -461,13 +478,44 @@ impl StatefulGoal for Pursue {
                 self.enraged_until = now + random_between(mob, 500, 200);
                 action = Some(Action::Roar);
             }
+            let probe = self.observe_route_probe(mob, own, now);
+            let blocked = probe
+                && action.is_none()
+                && (distance > 50.
+                    || jump::route_failed(
+                        ai,
+                        mob,
+                        view.position,
+                        (bbox.max[0] - bbox.min[0]) as f32,
+                    ));
+            let landing = blocked.then(|| {
+                self.jump_ready = now + random_between(mob, 100, 200);
+                play(world, mob, JUMP, 5., voice_pitch(mob));
+                action = Some(Action::Jump);
+                jump::Landing::new(view.position, own.on_ground)
+            });
             let Some(action) = action else { return };
+            let mut beat = Beat::new(action, now, self.enraged_until, previous);
+            beat.jump = landing;
             BEATS
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner)
                 .get_or_insert_with(HashMap::new)
-                .insert(key, Beat::new(action, now, self.enraged_until, previous));
+                .insert(key, beat);
         });
+    }
+}
+
+impl Pursue {
+    fn observe_route_probe(&mut self, mob: Entity<'_>, own: EntityView, now: i64) -> bool {
+        if now < self.navigation_check || now < self.jump_ready {
+            return false;
+        }
+        if !own.on_ground && !mob.water_contact().is_some_and(|wet| wet.2) {
+            return false;
+        }
+        self.navigation_check = now + 1 + random_between(mob, 20, 40);
+        true
     }
 }
 
@@ -482,13 +530,23 @@ fn voice_pitch(mob: Entity<'_>) -> f32 {
 }
 
 pub(crate) fn tick(world: World<'_>, mob: Entity<'_>) {
-    if mob.flags() & ENTITY_ALIVE != 0 {
+    let clock = key(world, mob).zip(world.game_time());
+    let grounded_late_jump = clock.is_some_and(|(key, now)| {
+        active(key, now).is_some_and(|beat| {
+            beat.action == Action::Jump
+                && jump::suppress_body_contact(
+                    now - beat.began,
+                    mob.view().is_some_and(|view| view.on_ground),
+                )
+        })
+    });
+    if mob.flags() & ENTITY_ALIVE != 0 && !grounded_late_jump {
         terrain::body_contact(world, mob);
     }
-    let (Some(key), Some(now)) = (key(world, mob), world.game_time()) else {
+    let Some((key, now)) = clock else {
         return;
     };
-    let (beat, elapsed) = {
+    let (beat, elapsed, touched_down) = {
         let mut map = BEATS.lock().unwrap_or_else(PoisonError::into_inner);
         let Some(beats) = map.as_mut() else { return };
         let Some(beat) = beats.get_mut(&key) else {
@@ -526,10 +584,24 @@ pub(crate) fn tick(world: World<'_>, mob: Entity<'_>) {
             }
             _ => beat.neck.rotate_toward(-30., 0., 10.),
         }
-        (*beat, elapsed)
+        let touched_down = beat.jump.as_mut().is_some_and(|jump| {
+            mob.view()
+                .is_some_and(|view| jump.observe_ground(view.on_ground))
+        });
+        (*beat, elapsed, touched_down)
     };
     if elapsed >= beat.action.duration() {
         return;
+    }
+    if let (Some(jump), Some(view)) = (beat.jump, mob.view()) {
+        if touched_down && !jump::powered(elapsed) {
+            hit(world, mob, [0.; 3], 10., 0.5);
+        }
+        mob.change(&EntityChange {
+            mask: SET_MOTION,
+            motion: jump.velocity(view.position, view.motion, elapsed),
+            ..Default::default()
+        });
     }
     if beat.action == Action::Summon {
         if elapsed == 6 {

@@ -1,0 +1,77 @@
+# Native in-game client-only pose; no item/food/projectile behavior is added.
+mods target/mods/abi-timed-use-animation.mmc
+start
+await 20 timed paper registration refused duplicate, zero and foreign item
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024 1039 1039
+await-cmd 40 ^Test passed$ && execute if loaded 1032 221 1032
+cmd fill 1028 220 1028 1036 220 1036 minecraft:stone
+cmd fill 1028 221 1028 1036 227 1036 minecraft:air
+await-cmd 15 ^Test passed$ && execute if block 1032 220 1032 minecraft:stone if block 1032 221 1032 minecraft:air
+botstart tester
+await 30 \[bot\] joined as tester
+bot physics manual
+await 10 \[bot\] did: physics manual
+cmd gamemode survival tester
+cmd tp tester 1032.5 221 1032.5 0 0
+await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute if entity @a[name=tester,x=1032.5,y=221,z=1032.5,distance=..0.3,gamemode=survival]
+cmd clear tester
+cmd item replace entity tester hotbar.0 with abi_timed_use_animation:legacy 2
+cmd item replace entity tester weapon.offhand with abi_timed_use_animation:bow_pose 2
+cmd item replace entity tester hotbar.2 with abi_timed_use_animation:eat_pose 2
+cmd item replace entity tester hotbar.3 with abi_timed_use_animation:plain 2
+cmd item replace entity tester hotbar.4 with minecraft:paper 2
+# These are decoded stock stack components, bound to the exact item and count.
+bot expect inventory-within 10 slot 36 abi_timed_use_animation:legacy 2 use-animation eat 100
+await 12 expect inventory ok slot 36 abi_timed_use_animation:legacy 2 use-animation eat 100
+bot expect inventory-within 10 slot 45 abi_timed_use_animation:bow_pose 2 use-animation bow 100
+await 12 expect inventory ok slot 45 abi_timed_use_animation:bow_pose 2 use-animation bow 100
+bot expect inventory-within 10 slot 38 abi_timed_use_animation:eat_pose 2 use-animation eat 100
+await 12 expect inventory ok slot 38 abi_timed_use_animation:eat_pose 2 use-animation eat 100
+bot expect inventory-within 10 slot 39 abi_timed_use_animation:plain 2 use-animation absent 0
+await 12 expect inventory ok slot 39 abi_timed_use_animation:plain 2 use-animation absent 0
+bot expect inventory-within 10 slot 40 minecraft:paper 2 use-animation absent 0
+await 12 expect inventory ok slot 40 paper 2 use-animation absent 0
+# Legacy still starts and releases the real main hand without a server consumable.
+bot hotbar 0
+await-cmd 10 ^Test passed$ && execute if data entity tester {SelectedItemSlot:0}
+bot use-item main
+await 10 timed paper legacy Start main=true creative=false elapsed=0 count=2 server_consumable=false
+wait 0.7
+bot release-item
+await 10 timed paper legacy Release main=true creative=false elapsed=[1-9][0-9]? count=2 server_consumable=false
+bot use-item main
+await 10 timed paper legacy Start main=true creative=false elapsed=0 count=2 server_consumable=false
+await 15 timed paper legacy Finish main=true creative=false elapsed=100 count=2 server_consumable=false
+# The new pose changes only the transmitted animation, not the real offhand timer.
+bot hotbar 8
+await-cmd 10 ^Test passed$ && execute if data entity tester {SelectedItemSlot:8} unless data entity tester Inventory[{Slot:8b}]
+bot use-item off
+await 10 timed paper bow Start main=false creative=false elapsed=0 count=2 server_consumable=false
+wait 0.7
+bot release-item
+await 10 timed paper bow Release main=false creative=false elapsed=[1-9][0-9]? count=2 server_consumable=false
+bot use-item off
+await 10 timed paper bow Start main=false creative=false elapsed=0 count=2 server_consumable=false
+await 15 timed paper bow Finish main=false creative=false elapsed=100 count=2 server_consumable=false
+await-cmd 10 ^Test passed$ && execute if data entity tester Inventory[{Slot:0b,id:"abi_timed_use_animation:legacy",count:2}] if data entity tester Inventory[{Slot:-106b,id:"abi_timed_use_animation:bow_pose",count:2}] if data entity tester Inventory[{Slot:2b,id:"abi_timed_use_animation:eat_pose",count:2}] if data entity tester Inventory[{Slot:3b,id:"abi_timed_use_animation:plain",count:2}] if data entity tester Inventory[{Slot:4b,id:"minecraft:paper",count:2}]
+bot quit
+stop
+start
+await 20 timed paper registration refused duplicate, zero and foreign item
+botstart tester
+await 30 \[bot\] joined as tester
+bot expect inventory-within 10 slot 36 abi_timed_use_animation:legacy 2 use-animation eat 100
+await 12 expect inventory ok slot 36 abi_timed_use_animation:legacy 2 use-animation eat 100
+bot expect inventory-within 10 slot 45 abi_timed_use_animation:bow_pose 2 use-animation bow 100
+await 12 expect inventory ok slot 45 abi_timed_use_animation:bow_pose 2 use-animation bow 100
+bot expect inventory-within 10 slot 38 abi_timed_use_animation:eat_pose 2 use-animation eat 100
+await 12 expect inventory ok slot 38 abi_timed_use_animation:eat_pose 2 use-animation eat 100
+bot expect inventory-within 10 slot 39 abi_timed_use_animation:plain 2 use-animation absent 0
+await 12 expect inventory ok slot 39 abi_timed_use_animation:plain 2 use-animation absent 0
+bot expect inventory-within 10 slot 40 minecraft:paper 2 use-animation absent 0
+await 12 expect inventory ok slot 40 paper 2 use-animation absent 0
+bot quit
+stop
+reject-log (?i)panicked|failed to register|timed paper missing|\[bot\] error

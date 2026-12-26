@@ -43,6 +43,66 @@ class ImportTest(unittest.TestCase):
         self.invoke(path, "--port", self.crate, "--select", "demo/recipe/*", "--write", "--init")
         return self.crate / "resources" / RECIPE
 
+    def test_member_receipt_reuses_complete_archive_without_decoded_data_or_shared_mutation(self):
+        files = {
+            "fabric.mod.json": '{"id":"demo"}',
+            "data/demo/recipes/widget.json": dict(SHAPED, result={"item": "demo:widget"}),
+            RECIPE: SHAPED,
+            "data/demo/worldgen/biome/broken.json": '{"bad":',
+            "assets/demo/models/block/widget.json": '{"parent":"minecraft:block/block"}',
+            "demo/Owner.class": b"class witness",
+        }
+        source = self.jar(files)
+        cold = port_jar.Release(source, normalize=False)
+        expected = list(cold.hashes.items())
+
+        def image(receipt):
+            self.assertFalse(hasattr(receipt, "data"))
+            return list(receipt.hashes.items())
+
+        self.assertEqual(image(port_jar.Release.members(source)), expected)
+        with port_jar.reuse_release_metadata():
+            # A real recipe/plan reader starts with the normalized variant.
+            # Its verified raw tier can answer a later selected-owner query
+            # before an unnormalized decoded snapshot has even been made.
+            port_jar.Release(source)
+            cache = port_jar._RELEASE_REUSE.get()
+            raw_key = (cold.sha256,)
+            variant_key = (cold.sha256, None, False, False)
+            self.assertIn(raw_key, cache)
+            self.assertNotIn(variant_key, cache)
+            with (patch.object(port_jar, "deepcopy", side_effect=AssertionError("decoded clone")),
+                  patch.object(port_jar, "_restore_raw_release", side_effect=AssertionError("data replay")),
+                  patch.object(zipfile.ZipFile, "read", side_effect=AssertionError("member inflation")),
+                  patch.object(port_jar.hashlib, "file_digest", wraps=port_jar.hashlib.file_digest) as digest):
+                selected = port_jar.Release.members(source)
+                self.assertEqual(selected.source_path, Path(source))
+                self.assertEqual(selected.sha256, cold.sha256)
+                self.assertEqual(image(selected), expected)
+                selected.hashes.clear()
+                again = port_jar.Release.members(source)
+                self.assertEqual(image(again), expected)
+                self.assertEqual(digest.call_count, 2)
+            self.assertNotIn(variant_key, cache)
+            full = port_jar.Release(source, normalize=False)
+            self.assertEqual(list(full.hashes.items()), expected)
+            self.assertEqual(full.data, cold.data)
+            self.assertEqual(full.issues, cold.issues)
+            self.assertIn(variant_key, cache)
+            # The retained exact variant alone is also complete authority.
+            cache.pop(raw_key)
+            with (patch.object(port_jar, "deepcopy", side_effect=AssertionError("decoded clone")),
+                  patch.object(port_jar, "_restore_raw_release", side_effect=AssertionError("data replay")),
+                  patch.object(zipfile.ZipFile, "read", side_effect=AssertionError("member inflation"))):
+                self.assertEqual(image(port_jar.Release.members(source)), expected)
+            # A changed source path cannot borrow either old receipt.
+            changed = self.jar({**files, "demo/Owner.class": b"new class witness"})
+            fresh = port_jar.Release.members(changed)
+            self.assertNotEqual(fresh.sha256, cold.sha256)
+            self.assertNotEqual(fresh.hashes["class", "demo/Owner.class"],
+                                cold.hashes["class", "demo/Owner.class"])
+            self.assertEqual(image(fresh), list(port_jar.Release(changed, normalize=False).hashes.items()))
+
     def test_imports_legacy_and_modern_random_loot_without_widening_choices(self):
         legacy = {"pools": [{"entries": [
             {"type": "minecraft:item", "name": "minecraft:leather_boots",
@@ -324,6 +384,93 @@ class ImportTest(unittest.TestCase):
             self.invoke(self.jar(files), "--port", self.crate, "--select", "*", "--write", status=1)
             self.assertFalse(scenario.exists())
             self.assertFalse((self.crate / "resources/data/demo/curios/slots/charm.json").exists())
+
+    def test_comment_only_entity_tag_alias_is_explicit_and_keeps_singular_bytes(self):
+        path = "demo/tags/entity_type/dragons.json"
+        current, legacy = "data/" + path, "data/" + path.replace("entity_type/", "entity_types/")
+        tag = {"replace": False, "values": ["demo:bird", {"id": "#demo:eggs", "required": False}]}
+        source = json.dumps(tag, indent=2)
+        for reverse in (True, False):
+            entries = [(current, source), (legacy, dict(tag, __comment="Legacy documentation"))]
+            archive = self.jar(dict(reversed(entries) if reverse else entries))
+            release = port_jar.Release(archive)
+            self.assertIn(path, release.issues)
+            release.resolve_entity_tag_comments(["demo/tags/entity_type/*"])
+            self.assertIn(path, release.issues)
+            release.resolve_entity_tag_comments([path])
+            self.assertNotIn(path, release.issues)
+            self.assertEqual(release.data[path][1], source.encode())
+            self.assertEqual(release.hashes["data", path], port_jar.decode(source.encode(), path)[1])
+        self.init(self.jar({RECIPE: SHAPED}, "seed.jar"))
+        args = ["--port", self.crate, "--select", path, "--write"]
+        row, = self.invoke(archive, *args, status=1)["data"]
+        self.assertIn("conflicting", row["status"])
+        self.assertFalse((self.crate / "resources" / current).exists())
+        self.invoke(archive, *args, "--resolve-entity-tag-comments")
+        self.assertEqual((self.crate / "resources" / current).read_bytes(), source.encode())
+        self.invoke(archive, "--port", self.crate, "--select", path, "--resolve-entity-tag-comments", "--check")
+        self.invoke(archive, "--select", "demo/tags/entity_type/*", "--resolve-entity-tag-comments", status=2)
+
+    def test_entity_alias_review_does_not_change_cold_raw_or_warm_receipts(self):
+        path = "demo/tags/entity_type/dragons.json"
+        singular = "data/" + path
+        plural = "data/" + path.replace("/entity_type/", "/entity_types/")
+        tag = {"values": [{"id": "#demo:eggs", "required": False}]}
+        original = json.dumps(tag, indent=2)
+        for reverse in (False, True):
+            members = [(singular, original), (plural, dict(tag, __comment="old spelling"))]
+            archive = self.jar(dict(reversed(members) if reverse else members),
+                               f"comment-cache-{int(reverse)}.jar")
+            with port_jar.reuse_release_metadata():
+                cold = port_jar.Release(archive)
+                expected_receipt = cold.hashes["data", path]
+                raw_replay = port_jar.Release(archive, inventory_progression=True)
+                warm = port_jar.Release(archive)
+                for release in (cold, raw_replay, warm):
+                    self.assertIn(path, release.issues)
+                    release.resolve_entity_tag_comments([path])
+                    self.assertNotIn(path, release.issues)
+                    self.assertEqual(release.data[path][1], original.encode())
+                untouched = port_jar.Release(archive)
+                self.assertIn(path, untouched.issues)
+                self.assertEqual(untouched.hashes["data", path], expected_receipt)
+                self.assertEqual(port_jar.Release.members(archive).hashes["data", path],
+                                 expected_receipt)
+
+    def test_changed_archive_cannot_supply_an_entity_alias_for_an_old_receipt(self):
+        path = "demo/tags/entity_type/dragons.json"
+        current = "data/" + path
+        legacy = current.replace("/entity_type/", "/entity_types/")
+        original = {"values": ["demo:bird"]}
+        replaced = {"values": ["demo:fish"]}
+        archive = self.jar({current: original, legacy: dict(original, __comment="first")})
+        release = port_jar.Release(archive)
+        receipt = release.hashes["data", path]
+        self.jar({current: replaced, legacy: dict(replaced, __comment="new")})
+        with self.assertRaisesRegex(ValueError, "release changed before entity tag review"):
+            release.resolve_entity_tag_comments([path])
+        self.assertIn(path, release.issues)
+        self.assertEqual(release.hashes["data", path], receipt)
+
+    def test_comment_alias_cannot_mask_changes_or_unsupported_data(self):
+        path = "demo/tags/entity_type/prey.json"
+        current, legacy = "data/" + path, "data/" + path.replace("entity_type/", "entity_types/")
+        tag = {"replace": False, "values": ["demo:bird", "demo:fish"]}
+        for change in (dict(values=list(reversed(tag["values"]))), dict(values=["demo:bird"]),
+                       dict(values=[{"id": "demo:bird", "required": False}, "demo:fish"]),
+                       dict(replace=True), dict(replace=0), dict(__comment={}),
+                       dict(extra=1), dict(conditions=[]), dict(values=["invalid id"])):
+            with self.subTest(change=change):
+                archive = self.jar({current: tag, legacy: dict(tag, __comment="notes") | change})
+                release = port_jar.Release(archive)
+                release.resolve_entity_tag_comments([path])
+                self.assertIn(path, release.issues)
+        for registry in ("item", "block"):
+            name = path.replace("entity_type", registry)
+            self.assertFalse(port_jar.comment_only_entity_alias(name, tag, dict(tag, __comment="x")))
+        for invalid in ({"values": [], "replace": True}, {"values": [], "extra": True},
+                        {"values": ["bad id"]}, {"values": [], "conditions": []}):
+            self.assertFalse(port_jar.comment_only_entity_alias(path, invalid, dict(invalid, __comment="x")))
 
     def test_extend_tags_preserves_local_members_and_stops_before_destructive_changes(self):
         path = "data/demo/tags/items/components.json"

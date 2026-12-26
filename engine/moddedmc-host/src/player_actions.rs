@@ -298,6 +298,34 @@ pub struct Registration {
     key: String,
     phases: u8,
     callback: Callback,
+    worn: Option<Arc<crate::inventory_menu::worn_cargo_session::Definition>>,
+}
+
+/// The exact current staged pressed semantic action owns its wearer menu.
+/// No existing global action, unrelated port or later runtime can bind it.
+pub fn bind_worn_action(
+    staged: &mut [Registration],
+    action: &str,
+    definition: crate::inventory_menu::worn_cargo_session::Definition,
+) -> i32 {
+    let Some(entry) = staged.iter_mut().find(|entry| entry.id == action) else {
+        return code::INVALID_DEFINITION;
+    };
+    let logical = entry
+        .key
+        .strip_prefix("moddedmc:worn_inventory/")
+        .or_else(|| entry.key.strip_prefix("moddedmc:worn_inventory_unlocked/"));
+    if logical != Some(definition.logical.as_str())
+        || entry.phases != abi::ACTION_PRESSED
+        || !matches!(entry.callback, Callback::Plain(_))
+    {
+        return code::INVALID_DEFINITION;
+    }
+    if entry.worn.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    entry.worn = Some(Arc::new(definition));
+    code::OK
 }
 
 #[derive(Clone, Copy)]
@@ -504,6 +532,7 @@ fn register(reg: Reg, id: Str, translation: Str, key: Str, phases: u8, callback:
         key: key.to_owned(),
         phases,
         callback,
+        worn: None,
     });
     code::OK
 }
@@ -537,6 +566,7 @@ unsafe extern "C" fn subscribe(
         key: BUILTIN_KEY.to_owned(),
         phases,
         callback: Callback::Plain(callback),
+        worn: None,
     });
     code::OK
 }
@@ -925,6 +955,7 @@ fn dispatch_plain(player: &Player, id: &str, phase: u8) {
                     Some((
                         callback,
                         a.key.strip_prefix(MOUNT_ATTACK_KIND).map(str::to_owned),
+                        a.worn.clone(),
                     ))
                 }
                 _ => None,
@@ -939,13 +970,17 @@ fn dispatch_plain(player: &Player, id: &str, phase: u8) {
         return;
     }
     let world = player.world();
-    for (callback, mount_kind) in callbacks {
+    for (callback, mount_kind, worn) in callbacks {
         if mount_kind
             .as_deref()
             .is_some_and(|kind| !scoped_mount_attack_allowed(entity, kind))
         {
             continue;
         }
+        // Only this exact synchronous, declared action can request its
+        // already registered physical worn item. Nested callbacks restore
+        // their prior scope and cannot claim another live player.
+        let _worn_scope = crate::inventory_menu::worn_cargo_session::scope(player, phase, worn);
         // SAFETY: world, entity and action id are borrowed for this synchronous callback.
         unsafe {
             callback(

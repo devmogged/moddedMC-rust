@@ -1,5 +1,7 @@
 //! The Nuclear Furnace's two-by-two-by-two footprint from 2.0.2.
 
+mod criticality;
+mod failure;
 pub(crate) mod processing;
 mod recipes;
 
@@ -35,6 +37,7 @@ pub(crate) fn require(content: moddedmc_api::content::Content) -> Result<(), Int
     interaction::require()?.require_extension(InteractionExtension::PlayerPlaced)?;
     loaded_volume::require_cell_replace()?;
     content.require_extension(WorldExtension::Signal)?;
+    failure::require(content)?;
     processing::require(content)
 }
 
@@ -73,7 +76,6 @@ pub(super) fn is_core(state: u32) -> bool {
 }
 
 pub(super) fn is_critical(world: World<'_>, pos: Pos) -> bool {
-    const MAX_WASTE: i32 = 1_000;
     #[derive(serde::Deserialize)]
     struct Waste {
         #[serde(rename = "Waste", default)]
@@ -82,7 +84,7 @@ pub(super) fn is_critical(world: World<'_>, pos: Pos) -> bool {
     world.entity_snapshot(pos).is_some_and(|snapshot| {
         is_core(snapshot.state)
             && fastnbt::from_bytes::<Waste>(&snapshot.nbt)
-                .is_ok_and(|waste| waste.amount as f32 / MAX_WASTE as f32 >= 0.6)
+                .is_ok_and(|waste| criticality::level(waste.amount) >= 2)
     })
 }
 
@@ -136,6 +138,15 @@ fn find_unbuilt_corner(world: World<'_>, mut pos: Pos, inactive: u32) -> Pos {
 }
 
 pub(crate) fn survives(world: World<'_>, pos: Pos, state: u32) -> Option<bool> {
+    let intact = structurally_survives(world, pos, state)?;
+    // The host checks survival before dispatching the shape callback. Keep only
+    // the actual critical preimage until its scheduled failure can settle the
+    // whole machine and its contents. A hypothetical active placement must
+    // still satisfy the ordinary structural predicate.
+    Some(intact || existing_critical_core(world, pos, state).is_some())
+}
+
+fn structurally_survives(world: World<'_>, pos: Pos, state: u32) -> Option<bool> {
     let states = states()?;
     if states.cores.contains(&state) {
         return Some(complete(world, pos, states));
@@ -168,12 +179,24 @@ fn core_at(world: World<'_>, pos: Pos, state: u32) -> Option<Pos> {
     }
 }
 
-pub(crate) fn update_shape(update: &NeighborShape<'_>) -> Option<u32> {
-    if survives(update.world, update.position, update.state)? {
-        None
-    } else {
-        Some(states()?.air)
+fn existing_critical_core(world: World<'_>, pos: Pos, state: u32) -> Option<Pos> {
+    if read(world, &[pos])[0] != state {
+        return None;
     }
+    core_at(world, pos, state).filter(|core| is_critical(world, *core))
+}
+
+pub(crate) fn update_shape(update: &NeighborShape<'_>) -> Option<u32> {
+    if structurally_survives(update.world, update.position, update.state)? {
+        return None;
+    }
+    if let Some(core) = existing_critical_core(update.world, update.position, update.state) {
+        // The native shape callback is not a mutation checkpoint. Explicitly
+        // retain the current preimage and let its scheduled tick settle the loss.
+        processing::schedule(update.world, core);
+        return Some(update.state);
+    }
+    Some(states()?.air)
 }
 
 fn complete(world: World<'_>, corner: Pos, states: &States) -> bool {

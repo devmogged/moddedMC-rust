@@ -56,7 +56,7 @@ import java.util.*;
 /** One long-lived Fabric gametest; its own thread drives only Fabric's in-client input. */
 public final class Testkit implements FabricClientGameTest {
     private static final List<String> CAPABILITIES = List.of("hello", "ping", "join",
-        "disconnect", "reconnect", "wait_ticks", "wait_position", "look_at", "camera", "wait_chunks", "move",
+        "disconnect", "reconnect", "wait_ticks", "wait_position", "arm_landing", "landing_trace", "assert_landing", "look_at", "camera", "wait_chunks", "move",
         "jump", "sneak", "use", "attack", "hotbar_select", "key_press", "bind_key", "set_control_key", "open_screen",
         "close_screen", "read_screen", "screen_key", "screen_click", "screen_move", "type_text", "slot_click", "slot_drag", "scroll", "screenshot", "assert_screenshot_pixels", "assert_model", "assert_item_tint",
         "assert_display_cycle", "assert_block_part", "assert_map_waypoint",
@@ -161,6 +161,7 @@ public final class Testkit implements FabricClientGameTest {
     private void disconnect() {
         ctx.runOnClient(mc -> {
             ControlKey.clear();
+            Observations.clearLanding();
             MovingAudioObservation.clear();
             // Clearing the level alone leaves the play connection alive until keepalive timeout.
             if (mc.level != null) mc.level.disconnect(ClientLevel.DEFAULT_QUIT_MESSAGE);
@@ -598,6 +599,7 @@ public final class Testkit implements FabricClientGameTest {
                 JsonArray slots = new JsonArray();
                 int tooltipSlot = integer(a, "tooltip_slot", 0, Math.max(0, menu.slots.size() - 1), -1);
                 int barSlot = integer(a, "bar_slot", 0, Math.max(0, menu.slots.size() - 1), -1);
+                int renderedModelSlot = integer(a, "rendered_model_slot", 0, Math.max(0, menu.slots.size() - 1), -1);
                 boolean properties = a.has("include_item_properties") && a.get("include_item_properties").getAsBoolean();
                 boolean layout = bool(a, "include_layout", false);
                 if (layout && screen instanceof Observations.MenuText rendered) {
@@ -609,6 +611,8 @@ public final class Testkit implements FabricClientGameTest {
                     ItemStack value = slot.getItem();
                     JsonObject item = stack(value);
                     if (properties && !value.isEmpty()) item.add("properties", itemProperties(value));
+                    if (renderedModelSlot == slot.index && !value.isEmpty())
+                        item.add("rendered_model", itemContextGeometry(mc, value, net.minecraft.world.item.ItemDisplayContext.GUI));
                     if (a.has("include_damage") && a.get("include_damage").getAsBoolean())
                         item.addProperty("damage", value.getDamageValue());
                     if (barSlot == slot.index) {
@@ -626,7 +630,10 @@ public final class Testkit implements FabricClientGameTest {
                 }
                 info.addProperty("container_id", menu.containerId);
                 info.add("slots", slots);
-                info.add("cursor", stack(menu.getCarried()));
+                ItemStack carried = menu.getCarried();
+                JsonObject cursor = stack(carried);
+                if (properties && !carried.isEmpty()) cursor.add("properties", itemProperties(carried));
+                info.add("cursor", cursor);
                 if (menu instanceof EnchantmentMenu enchanting) {
                     var registry = mc.player.registryAccess().lookupOrThrow(Registries.ENCHANTMENT);
                     var offers = new JsonArray();
@@ -1981,6 +1988,45 @@ public final class Testkit implements FabricClientGameTest {
             case "wait_ticks" -> {
                 int n = Wire.integer(a, "ticks", 0, 100000); waitTicks(r, n);
                 yield Wire.object("elapsed_ticks", n);
+            }
+            case "arm_landing" -> {
+                requireConnected();
+                if (!a.has("pos") || !a.get("pos").isJsonArray() || !a.has("crouching"))
+                    throw new IllegalArgumentException("Expected landing pad and crouching");
+                Vec3 pad = position(a);
+                var landing = new LandingObservation(pad.x, pad.y, pad.z, bool(a, "crouching", false));
+                ctx.runOnClient(mc -> Observations.armLanding(mc, landing));
+                yield Wire.object("armed", true);
+            }
+            case "landing_trace" -> {
+                var trace = Observations.landingSnapshot();
+                if (trace == null) throw new IllegalStateException("No landing observation armed");
+                yield trace.evidence();
+            }
+            case "assert_landing" -> {
+                requireConnected();
+                double min = number(a.get("min_rise")), max = number(a.get("max_rise"));
+                if (min < 0 || max < min || max > 16) throw new IllegalArgumentException("Invalid rebound range");
+                if (Observations.landingSnapshot() == null)
+                    throw new IllegalStateException("No landing observation armed");
+                try {
+                    LandingObservation.Snapshot trace;
+                    while ((trace = Observations.finishedLanding()) == null) {
+                        checkActive(r);
+                        if (System.nanoTime() >= r.deadline())
+                            throw fail("ASSERTION", "Landing observation did not finish");
+                        tick();
+                    }
+                    if (trace.error() != null) throw fail("ASSERTION", trace.error());
+                    double rise = trace.peakRise();
+                    if (rise < min || rise > max)
+                        throw fail("ASSERTION", "Measured rebound " + rise + " outside [" + min + ", " + max + "]");
+                    if (min > 0 && trace.peakUpwardVelocity() <= 0)
+                        throw fail("ASSERTION", "No positive observed vertical velocity during rebound");
+                    yield trace.evidence();
+                } finally {
+                    Observations.clearLanding();
+                }
             }
             case "wait_position" -> {
                 requireConnected();

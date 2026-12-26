@@ -157,7 +157,7 @@ def cutting_steps(cases):
 
 
 def tag_examples(port, registry="item", *, alternatives=False, dependencies=()):
-    from port_jar import reason, tag_member
+    from port_jar import reason, resource_items, tag_member
     # The first concrete member supplies one test input, not an assertion that
     # every variant of that tag works. Explicit examples override the defaults.
     assets = Path(__file__).resolve().parents[1] / "engine/pumpkin/assets"
@@ -179,8 +179,8 @@ def tag_examples(port, registry="item", *, alternatives=False, dependencies=()):
     # Consult the exact staged dependency archives for missing examples. Never
     # copy dependency tags into the add-on or assume an optional member exists.
     for dep in dependencies:
-        for name, (value, _) in dep.data.items():
-            if name.split("/")[1:3] != ["tags", registry] or name in dep.issues:
+        for name, (value, _) in resource_items(dep.data, "tags", section=registry):
+            if name in dep.issues:
                 continue
             if reason(name, value, set()):
                 continue

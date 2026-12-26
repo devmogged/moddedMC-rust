@@ -3,6 +3,10 @@
 import struct
 from typing import NamedTuple
 
+from port_classfile import (control_edges, control_predecessors, control_reachable, dense_array_rows,
+                            linear_predecessors, method_parameters as java_parameters, owner_method_items,
+                            parameter_slots)
+
 ITEM = "net/minecraft/world/item/Item"
 PROPS = ITEM + "$Properties"
 CONSUMABLE = "vectorwing/farmersdelight/common/item/ConsumableItem"
@@ -123,13 +127,13 @@ def release_drink_timing(methods, item_class, getter_class):
     names = {name for name, _ in signatures}
     if item_class != getter_class and (
         methods.get((item_class, "<type>", getter_class)) != []
-        or any(owner == item_class and name in names for owner, name, _ in methods)
+        or any(key[1] in names for key, _ in owner_method_items(methods, item_class))
     ):
         raise ValueError("drink timeline has an unreviewed effective override or parent")
-    if not any(owner == getter_class and name == "<type>" for owner, name, _ in methods):
+    if not any(True for _ in owner_method_items(methods, getter_class, "<type>")):
         raise ValueError("missing released drink clock owner")
-    owned = {(name, desc): body for (owner, name, desc), body in methods.items()
-             if owner == getter_class and name in names}
+    owned = {key[1:]: body for key, body in owner_method_items(methods, getter_class)
+             if key[1] in names}
     animations = owned.keys() & DRINK_ANIMATIONS
     durations = owned.keys() & DRINK_DURATIONS
     if len(owned) != 2 or len(animations) != 1 or len(durations) != 1:
@@ -162,7 +166,7 @@ def released_drink_module(jar, policy, expected=None):
         jar, expected = reviewed_gameplay_archive(jar, policy["archive"])
     if not expected:
         raise ValueError("drink timeline requires an exact release pin")
-    release = Release(jar, normalize=False)
+    release = Release.members(jar)
     if release.sha256 != expected:
         raise ValueError("source release does not match the drink timeline pin")
 
@@ -182,6 +186,696 @@ def released_drink_module(jar, policy, expected=None):
         ticks = release_drink_timing(methods, row["item_class"], row["getter_class"])
         lines.append(f'pub(crate) const {name}: (u16, &str) = ({ticks}, "drink");')
     return ("\n".join(lines) + "\n").encode()
+
+
+
+ITEM_COOLDOWN_MODULE = "src/release_item_cooldowns.rs"
+ITEM_COOLDOWN_RULES = "item_cooldowns-rules.json"
+_COOLDOWNS = "net/minecraft/world/item/ItemCooldowns"
+_USE_CONTEXT = "Lnet/minecraft/world/item/context/UseOnContext;"
+_COOLDOWN_ADD = f"(L{ITEM};I)V"
+_FORGE_ENCHANTMENT = "Lnet/minecraft/world/item/enchantment/Enchantment;"
+_FORGE_HOLDER = "Lnet/minecraftforge/registries/RegistryObject;"
+_FORGE_REG = "net/minecraftforge/registries/DeferredRegister"
+_COOLDOWN_NAMES = {"addCooldown", "m_41524_"}
+_COOLDOWN_GETTERS = {"getCooldowns", "m_36335_"}
+
+
+def _cooldown_parameters(desc):
+    if not isinstance(desc, str) or len(desc) > 512:
+        raise ValueError("invalid item cooldown method signature")
+    types = java_parameters(desc)
+    if types is None or len(types) > 16:
+        raise ValueError("unproved item cooldown parameters")
+    return [(typ, load(slot)) for typ, slot in zip(types, parameter_slots(types, 1), strict=True)]
+
+
+def _cooldown_arg(params, kind):
+    found = [slot for typ, slot in params if typ == kind]
+    if len(found) != 1:
+        raise ValueError("missing unique original cooldown recipient or item argument")
+    return found[0]
+
+
+def _cooldown_edges(body):
+    return control_edges(body, value_returns=True)
+
+
+def _cooldown_reach(edges, start, *, omit=None, forward=False):
+    return control_reachable(edges, start, omit, forward=forward)
+
+
+def _cooldown_straight(body, start, stop):
+    if start < 0 or stop > len(body):
+        raise ValueError("truncated item cooldown operands")
+    edges = _cooldown_edges(body)
+    incoming = control_predecessors(edges)
+    if start not in _cooldown_reach(edges, 0) or not linear_predecessors(incoming, start, stop):
+        raise ValueError("unreachable or branched item cooldown operands")
+
+
+def _cooldown_store(body, value):
+    if len(value) != 2 or value[0] != "LOAD" or body.count(("STORE", value[1])) != 1:
+        raise ValueError("item cooldown recipient or value is reassigned")
+    return body.index(("STORE", value[1]))
+
+
+def _cooldown_guard(body, branch, event, positive):
+    """Require a specific actual branch to dominate its selected call or store.
+
+    For an assignment within the original loop, compare a single forward
+    traversal rather than confusing a later iteration with this branch.
+    """
+    edges = _cooldown_edges(body)
+    op = body[branch]
+    if len(op) != 2 or not op[1].isdigit():
+        raise ValueError("invalid item cooldown branch")
+    jump = int(op[1])
+    if not branch < jump:
+        raise ValueError("unproved backward cooldown branch")
+    yes, no = (jump, branch + 1) if positive == "jump" else (branch + 1, jump)
+    if (event not in _cooldown_reach(edges, yes, forward=True)
+            or event in _cooldown_reach(edges, no, forward=True)
+            or event in _cooldown_reach(edges, 0, omit=branch, forward=True)):
+        raise ValueError("cooldown operation is not owned by the reviewed branch")
+
+
+def _cooldown_player(body, params, recipient, call, local):
+    if recipient == "player":
+        if local != _cooldown_arg(params, f"L{PLAYER};") or ("STORE", local[1]) in body:
+            raise ValueError("cooldown is not on the original Player argument")
+        return
+    if recipient == "context":
+        context = _cooldown_arg(params, _USE_CONTEXT)
+        p = _cooldown_store(body, local)
+        if (p < 2 or p >= call or body[p - 2] != context or body[p - 1] not in {
+                ("INVOKEVIRTUAL", _USE_CONTEXT[1:-1], name, f"()L{PLAYER};")
+                for name in ("getPlayer", "m_43723_")}
+                or ("STORE", context[1]) in body):
+            raise ValueError("cooldown is not on the original item-use context Player")
+        _cooldown_straight(body, p - 2, p + 1)
+        if call in _cooldown_reach(_cooldown_edges(body), 0, omit=p):
+            raise ValueError("original cooldown recipient acquisition does not dominate this call")
+        return
+    if recipient == "player_cast":
+        living = _cooldown_arg(params, LIVING)
+        p = _cooldown_store(body, local)
+        if (p < 5 or p >= call or body[p - 2:p] != [living, ("CHECKCAST", PLAYER)]
+                or body[p - 5:p - 3] != [living, ("INSTANCEOF", PLAYER)]
+                or body[p - 3][0] != "IFEQ" or ("STORE", living[1]) in body):
+            raise ValueError("cooldown recipient is not a Player cast from the releasing actor")
+        _cooldown_guard(body, p - 3, call, "fallthrough")
+        _cooldown_straight(body, p - 2, p + 1)
+        if call in _cooldown_reach(_cooldown_edges(body), 0, omit=p):
+            raise ValueError("original cooldown recipient acquisition does not dominate this call")
+        return
+    raise ValueError("unknown item cooldown recipient route")
+
+
+def _cooldown_sites(methods, row):
+    import re
+
+    owner, names, desc = (row[key] for key in ("owner", "methods", "desc"))
+    if (not isinstance(names, list) or not 1 <= len(names) <= 2
+            or any(not isinstance(name, str) or not re.fullmatch(r"[A-Za-z_$][A-Za-z0-9_$]*", name) for name in names)):
+        raise ValueError("invalid reviewed cooldown method")
+    methods_here = [methods[(owner, name, desc)] for name in names if (owner, name, desc) in methods]
+    if len(methods_here) != 1 or methods_here[0][:1] != [("INSTANCE",)] or len(methods_here[0]) > 4096:
+        raise ValueError("missing or ambiguous released item cooldown callback")
+    body = methods_here[0][1:]
+    params = _cooldown_parameters(desc)
+    calls = [i for i, op in enumerate(body) if len(op) == 4 and
+             op[:2] == ("INVOKEVIRTUAL", _COOLDOWNS) and op[2] in _COOLDOWN_NAMES]
+    if type(row["sites"]) is not int or not 1 <= row["sites"] <= 8 or len(calls) != row["sites"]:
+        raise ValueError("review changed actual item cooldown call sites")
+    result = []
+    if ("STORE", "0") in body:
+        raise ValueError("item cooldown self receiver is reassigned")
+    for call in calls:
+        if (call < 4 or body[call][3] != _COOLDOWN_ADD or body[call - 2] != load(0)
+                or body[call - 3] not in {
+                    ("INVOKEVIRTUAL", PLAYER, name, f"()L{_COOLDOWNS};") for name in _COOLDOWN_GETTERS}
+                or len(body[call - 4]) != 2 or body[call - 4][0] != "LOAD"):
+            raise ValueError("cooldown does not target the original own item on its Player")
+        _cooldown_player(body, params, row["recipient"], call, body[call - 4])
+        _cooldown_straight(body, call - 4, call + 1)
+        result.append((call, body[call - 1], body[call - 4]))
+    return body, params, result
+
+
+def _cooldown_literal(op):
+    if len(op) != 2 or op[0] != "INT" or not op[1].isdigit() or not 1 <= int(op[1]) <= 120000:
+        raise ValueError("expected bounded released literal cooldown")
+    return int(op[1])
+
+
+def _cooldown_enchantment(methods, rule, stack):
+    import re
+
+    if (not isinstance(rule, dict) or set(rule) != {"registry", "namespace", "field", "path"}
+            or any(not isinstance(v, str) for v in rule.values())
+            or not re.fullmatch(r"[a-z][a-z0-9_]*", rule["namespace"])
+            or not re.fullmatch(r"[A-Z][A-Z0-9_]*", rule["field"])
+            or not re.fullmatch(r"[a-z][a-z0-9_]*", rule["path"])):
+        raise ValueError("invalid cooldown enchantment registration")
+    registry = rule["registry"]
+    code = methods.get((registry, "<clinit>", "()V"), [])
+    field = ("PUTSTATIC", registry, rule["field"], _FORGE_HOLDER)
+    register = ("PUTSTATIC", registry, "DEF_REG", f"L{_FORGE_REG};")
+    if code.count(field) != 1 or code.count(register) != 1:
+        raise ValueError("unproved exact cooldown enchantment registration")
+    n, r = code.index(field), code.index(register)
+    if (not 4 <= n or not 3 <= r < n
+            or code[r - 3:r] != [
+                ("GETSTATIC", "net/minecraftforge/registries/ForgeRegistries", "ENCHANTMENTS",
+                 "Lnet/minecraftforge/registries/IForgeRegistry;"), ("STRING", rule["namespace"]),
+                ("INVOKESTATIC", _FORGE_REG, "create",
+                 f"(Lnet/minecraftforge/registries/IForgeRegistry;Ljava/lang/String;)L{_FORGE_REG};")]
+            or code[n - 4:n - 2] != [
+                ("GETSTATIC", registry, "DEF_REG", f"L{_FORGE_REG};"), ("STRING", rule["path"])]
+            or len(code[n - 2]) != 7 or code[n - 2][:5] != (
+                "LAMBDA", "get", "()Ljava/util/function/Supplier;", "STATIC", registry)
+            or code[n - 1] != ("INVOKEVIRTUAL", _FORGE_REG, "register",
+                               f"(Ljava/lang/String;Ljava/util/function/Supplier;){_FORGE_HOLDER}")):
+        raise ValueError("cooldown enchantment is not the reviewed registered field")
+    return [
+        stack, ("GETSTATIC", registry, rule["field"], _FORGE_HOLDER),
+        ("INVOKEVIRTUAL", _FORGE_HOLDER[1:-1], "get", "()Ljava/lang/Object;"),
+        ("CHECKCAST", _FORGE_ENCHANTMENT[1:-1]),
+        ("INVOKEVIRTUAL", STACK[1:-1], "getEnchantmentLevel", f"({_FORGE_ENCHANTMENT})I"),
+    ]
+
+
+def _cooldown_affine(methods, row, body, params, sites):
+    if len(sites) != 1:
+        raise ValueError("affine cooldown requires one actual call")
+    (call, value, _), = sites
+    n = _cooldown_store(body, value)
+    stack = _cooldown_arg(params, STACK)
+    enchantment = _cooldown_enchantment(methods, row["enchantment"], stack)
+    # Actual local expression: base + same stack's exact enchantment level * step.
+    if (n < 9 or n >= call or body[n - 8:n - 3] != enchantment
+            or body[n - 2:n] != [("IMUL",), ("IADD",)] or ("STORE", stack[1]) in body):
+        raise ValueError("unproved affine cooldown expression")
+    base, step = _cooldown_literal(body[n - 9]), _cooldown_literal(body[n - 3])
+    if base + 65535 * step > (1 << 32) - 1:
+        raise ValueError("affine cooldown exceeds native representation")
+    _cooldown_straight(body, n - 9, n + 1)
+    # The same saved local must be used for all actual typed summon durations.
+    # The port may reuse this release duration for the originating operation.
+    peers = row["shared_duration"]
+    if not isinstance(peers, dict) or set(peers) != {"method", "descriptor", "calls"}:
+        raise ValueError("invalid shared cooldown duration binding")
+    invocations = [i for i, op in enumerate(body) if len(op) == 4 and
+                   op[0] in {"INVOKEVIRTUAL", "INVOKESPECIAL", "INVOKESTATIC"}
+                   and op[1:] == (row["owner"], peers["method"], peers["descriptor"])]
+    if (type(peers["calls"]) is not int or not 1 <= peers["calls"] <= 8
+            or len(invocations) != peers["calls"]
+            or any(i <= n or body[i - 1] != value for i in invocations)):
+        raise ValueError("shared originating duration differs from actual cooldown")
+    return base, step
+
+
+def _cooldown_hand_stack(body, params, player):
+    hand = _cooldown_arg(params, HAND)
+    fetch = [i for i, op in enumerate(body) if len(op) == 4 and
+             op[0] == "INVOKEVIRTUAL" and op[1] in {PLAYER, LIVING[1:-1]}
+             and op[2] in {"getItemInHand", "m_21120_"} and op[3] == f"({HAND}){STACK}"
+             and i >= 2 and body[i - 2:i] == [player, hand]]
+    if len(fetch) != 1:
+        raise ValueError("unproved selected-hand item for cooldown expression")
+    n, = fetch
+    if body[n + 1][0] != "STORE":
+        raise ValueError("selected-hand item is not retained")
+    value = load(body[n + 1][1])
+    if _cooldown_store(body, value) != n + 1:
+        raise ValueError("selected-hand item is reassigned")
+    return value
+
+
+def _cooldown_predicate(body, expression, event):
+    found = [i + len(expression) for i in range(len(body) - len(expression))
+             if body[i:i + len(expression)] == expression]
+    if len(found) != 1 or body[found[0]][0] != "IFLE":
+        raise ValueError("unproved positive enchantment cooldown assignment")
+    branch, = found
+    _cooldown_straight(body, branch - len(expression), branch + 1)
+    _cooldown_guard(body, branch, event, "fallthrough")
+    return branch
+
+
+def _cooldown_ordered(methods, row, body, params, sites):
+    """Select the real sneak hex vs separate ordered peppermint assignments.
+
+    The underlying action and its paid/canceled execution stay with the port.
+    """
+    literal = [(pc, value, player) for pc, value, player in sites if value[0] == "INT"]
+    local = [(pc, value, player) for pc, value, player in sites if value[0] == "LOAD"]
+    if len(literal) != 1 or len(local) != 1:
+        raise ValueError("expected distinct literal and assigned-local spell cooldown paths")
+    (hex_pc, hex_value, player), = literal
+    (mint_pc, mint_value, player2), = local
+    if player != player2:
+        raise ValueError("spell cooldown actor changed between cast paths")
+    hex_value = _cooldown_literal(hex_value)
+    hex_tests = [i for i, op in enumerate(body) if len(op) == 4 and op[:2] == ("INVOKEVIRTUAL", PLAYER)
+                 and op[2] in {"isShiftKeyDown", "m_6047_"} and op[3] == "()Z"
+                 and i > 0 and body[i - 1] == player and body[i + 1][0] == "STORE"]
+    if len(hex_tests) != 1:
+        raise ValueError("unproved sneak cast selection")
+    h, = hex_tests
+    hex_local = load(body[h + 1][1])
+    if _cooldown_store(body, hex_local) != h + 1:
+        raise ValueError("sneak cast selection is reassigned")
+    branches = [i for i, op in enumerate(body) if op[0] == "IFEQ" and i > h and body[i - 1] == hex_local]
+    if len(branches) != 1:
+        raise ValueError("unproved two native spell branches")
+    branch, = branches
+    _cooldown_guard(body, branch, hex_pc, "fallthrough")
+    _cooldown_guard(body, branch, mint_pc, "jump")
+    mint_start = int(body[branch][1])
+    stores = [i for i in range(mint_start, mint_pc) if body[i] == ("STORE", mint_value[1])]
+    if not (len(stores) == 3 and branch < hex_pc < mint_start <= stores[0] < stores[1] < stores[2] < mint_pc):
+        raise ValueError("review changed cast cooldown assignment count or precedence")
+    base, straight, seek = (_cooldown_literal(body[i - 1]) for i in stores)
+    for s in stores:
+        _cooldown_straight(body, s - 1, s + 1)
+    stack = _cooldown_hand_stack(body, params, player)
+    straight_check = _cooldown_enchantment(methods, row["straight"], stack)
+    seek_check = _cooldown_enchantment(methods, row["seek"], stack)
+    straight_branch = _cooldown_predicate(body, straight_check, stores[1])
+    seek_branch = _cooldown_predicate(body, seek_check, stores[2])
+    if not stores[0] < straight_branch < stores[1] < seek_branch < stores[2]:
+        raise ValueError("actual peppermint priorities no longer occur in the same order")
+    target = row["target"]
+    if (not isinstance(target, dict) or set(target) != {"owner", "method", "desc", "distance"}
+            or not isinstance(target["distance"], str)):
+        raise ValueError("invalid target-dependent cooldown policy")
+    world = _cooldown_arg(params, LEVEL)
+    target_call = ("INVOKESTATIC", target["owner"], target["method"], target["desc"])
+    query = [i for i, op in enumerate(body) if op == target_call
+             and body[i - 3:i] == [world, player, ("DOUBLE", target["distance"])]
+             and i + 1 < len(body) and body[i + 1][0] == "STORE"]
+    if len(query) != 1:
+        raise ValueError("seek duration does not use the actual looked-at target")
+    q, = query
+    held_target = load(body[q + 1][1])
+    if _cooldown_store(body, held_target) != q + 1:
+        raise ValueError("seek target local is reassigned")
+    # Non-null target must gate the exact seek-enchantment comparison.
+    nonnull = seek_branch - len(seek_check) - 1
+    if (nonnull < 1 or body[nonnull - 1] != held_target or body[nonnull][0] != "IFNULL"
+            or body[nonnull][1] != body[seek_branch][1]):
+        raise ValueError("seek cooldown is not gated by the original non-null target")
+    _cooldown_guard(body, nonnull, stores[2], "fallthrough")
+    # The released peppermint loop actually executes at least once for a
+    # nonnegative registered enchantment level. Neither predicate changes
+    # within its iterations, so the later seek assignment overrides straight.
+    count_read = _cooldown_enchantment(methods, row["count"], stack)
+    counts = [i for i in range(mint_start + 1, stores[0] - len(count_read))
+              if body[i:i + len(count_read)] == count_read
+              and body[i + len(count_read)][0] == "IADD"
+              and body[i + len(count_read) + 1][0] == "STORE"]
+    if len(counts) != 1:
+        raise ValueError("unproved peppermint iteration count")
+    count_pc, = counts
+    _cooldown_literal(body[count_pc - 1])
+    count_store = count_pc + len(count_read) + 1
+    count = load(body[count_store][1])
+    if ("STORE", count[1]) in body[count_store + 1:mint_pc]:
+        raise ValueError("peppermint count is reassigned")
+    loops = [i for i in range(stores[0] + 1, straight_branch - len(straight_check))
+             if body[i:i + 1] == [("INT", "0")] and i + 4 < len(body)
+             and body[i + 1][0] == "STORE" and body[i + 2] == load(body[i + 1][1])
+             and body[i + 3] == count and body[i + 4][0] == "IF_ICMPGE"]
+    if len(loops) != 1:
+        raise ValueError("unproved positive peppermint iteration")
+    loop, = loops
+    end = int(body[loop + 4][1])
+    iterator = body[loop + 1][1]
+    if (not stores[2] < end <= mint_pc
+            or body[end - 2:end] != [("INC", iterator, "1"), ("GOTO", str(loop + 2))]
+            or body[loop + 5:end].count(stack) != 2
+            or ("STORE", held_target[1]) in body[loop + 5:end]):
+        raise ValueError("peppermint cooldown predicates or iteration custody changed")
+    # Both conditions must independently permit reaching the seek branch. This
+    # prevents treating a later exclusive alternative as an overriding rule.
+    edges = _cooldown_edges(body)
+    if not all(nonnull in _cooldown_reach(edges, start, forward=True)
+               for start in (stores[1], int(body[straight_branch][1]))):
+        raise ValueError("seek cooldown is not independent of the straight cast")
+    return hex_value, base, straight, seek
+
+
+_WEAR_STACK = ITEM + "Stack"
+_WEAR_SLOT = "net/minecraft/world/entity/EquipmentSlot"
+_WEAR_CONSUMER = "Ljava/util/function/Consumer;"
+_WEAR_GET_HAND = f"(){HAND}"
+_WEAR_SLOT_FOR_HAND = f"({HAND})L{_WEAR_SLOT};"
+_WEAR_DIRECT = {"hurtAndBreak", "m_41622_"}
+_WEAR_SELECTED_GET = {
+    ("INVOKEVIRTUAL", owner, name, f"({HAND}){STACK}")
+    for owner in (PLAYER, LIVING[1:-1]) for name in ("getItemInHand", "m_21120_")
+}
+
+
+def _wear_method(methods, row):
+    signatures = [(row["owner"], name, row["desc"]) for name in row["methods"]]
+    found = [key for key in signatures if key in methods]
+    marker = "STATIC" if row["registration"]["kind"] == "module_event" else "INSTANCE"
+    if len(found) != 1 or methods[found[0]][:1] != [(marker,)]:
+        raise ValueError("missing or ambiguous actual item wear callback")
+    body = methods[found[0]][1:]
+    if not body or len(body) > 4096:
+        raise ValueError("unbounded item wear callback")
+    params = _cooldown_parameters(row["desc"])
+    if marker == "STATIC":
+        params = [(typ, load(int(slot[1]) - 1)) for typ, slot in params]
+    return found[0], body, params
+
+
+def _wear_registrations(methods, row, chosen):
+    """Bind the cost to the actual published factory or forwarded module action."""
+    import port_registrate as registrate
+
+    registration = row["registration"]
+    kind = registration["kind"]
+    owner = row["owner"]
+    if kind == "module_event":
+        event = registration["event"]
+        event_owner = "org/violetmoon/zeta/event/play/entity/player/ZRightClickBlock"
+        signature = f"(L{event_owner};)V"
+        callback = methods.get((owner, event, signature), [])
+        call = ("INVOKESTATIC", *chosen)
+        if callback[:1] != [("INSTANCE",)] or callback.count(call) != 1:
+            raise ValueError("unproved active released harvesting event forwarder")
+        body = callback[1:]
+        end = body.index(call)
+        getters = [
+            ("getPlayer", f"()L{PLAYER};"),
+            ("getHand", _WEAR_GET_HAND),
+            ("getPos", "()Lnet/minecraft/core/BlockPos;"),
+            ("getHitVec", "()Lnet/minecraft/world/phys/BlockHitResult;"),
+        ]
+        if end < 8:
+            raise ValueError("truncated event-owned action arguments")
+        for index, (name, desc) in enumerate(getters):
+            source = body[end - 8 + 2 * index:end - 6 + 2 * index]
+            valid_owners = {event_owner}
+            if name == "getPlayer":
+                valid_owners.add("org/violetmoon/zeta/event/bus/helpers/PlayerGetter")
+            if (len(source) != 2 or source[0] != load(1)
+                    or source[1] not in {("INVOKEINTERFACE", cls, name, desc)
+                                         for cls in valid_owners}):
+                raise ValueError("harvesting event did not forward its original arguments")
+        _cooldown_straight(body, end - 8, end + 1)
+        return
+
+    registry, namespace = registration["registry"], registration["namespace"]
+    for path in registration["items"]:
+        holder, chain, result = registered_tool_chain(methods, registry, path)
+        if kind == "registrate":
+            if (registrate.registered_namespace(methods, holder) != namespace
+                    or result[-1] != f"L{registrate.ENTRY};"
+                    or len(chain) < 3 or len(chain[0]) != 7
+                    or chain[0][4] != owner):
+                raise ValueError("item wear source is not the registered item constructor")
+            # Reuse the complete existing constructor/ordered builder parser,
+            # including the released red sandpaper's tooltip alias.
+            registrate.tool_builder(methods, registry, chain)
+        else:
+            factory = deferred_item_factory(methods, holder, chain, namespace, path)
+            body = methods.get(factory[4:], [])
+            if (result[-1] != "Lnet/minecraftforge/registries/RegistryObject;"
+                    or body[:3] != [("STATIC",), ("NEW", owner), ("DUP",)]
+                    or body[-1:] != [("ARETURN",)] or len(body) < 5
+                    or body[-2][:3] != ("INVOKESPECIAL", owner, "<init>")
+                    or sum(op[0] == "ARETURN" for op in body) != 1
+                    or any(op[0].startswith(("IF", "GOTO", "RETURN")) for op in body[:-1])):
+                raise ValueError("item wear source is not the registered Forge allocation")
+
+
+def _wear_choice(body, start, hand):
+    """The opposite-stack source is the real selected hand's other arm."""
+    main = ("GETSTATIC", HAND[1:-1], "MAIN_HAND", HAND)
+    off = ("GETSTATIC", HAND[1:-1], "OFF_HAND", HAND)
+    # MCPConfig 1.20.1 retains the two original enum member names.
+    if start < 0 or start + 6 >= len(body):
+        raise ValueError("truncated opposite hand source")
+    selected, field, branch, yes, jump, no = body[start:start + 6]
+    if (selected != hand or field != main or len(branch) != 2
+            or branch[1] != str(start + 5) or jump != ("GOTO", str(start + 6))):
+        raise ValueError("opposite hand is not selected from the original hand")
+    if ((branch[0] == "IF_ACMPNE" and not (yes == off and no == main))
+            or (branch[0] == "IF_ACMPEQ" and not (yes == main and no == off))
+            or branch[0] not in {"IF_ACMPNE", "IF_ACMPEQ"}):
+        raise ValueError("changed released opposite-hand choice")
+    edges = _cooldown_edges(body)
+    predecessors = control_predecessors(edges)
+    incoming = [predecessors[i] for i in range(start + 1, start + 7)]
+    expected = [{start}, {start + 1}, {start + 2}, {start + 3},
+                {start + 2}, {start + 4, start + 5}]
+    if incoming != expected or start not in _cooldown_reach(edges, 0):
+        raise ValueError("opposite hand operand can be bypassed or replaced")
+
+
+def _wear_operand_source(body, params, stack, actor, call, expected):
+    if stack[0] != "LOAD" or len(stack) != 2 or actor[0] != "LOAD":
+        raise ValueError("wear is not on a retained original stack/actor")
+    actor_args = [arg for typ, arg in params if typ in {f"L{PLAYER};", LIVING}]
+    if actor_args != [actor] or ("STORE", actor[1]) in body:
+        raise ValueError("wear targets an unrelated acting entity")
+    if "argument" in expected:
+        if stack != _cooldown_arg(params, STACK) or ("STORE", stack[1]) in body:
+            raise ValueError("wear targets a substituted stack argument")
+        return "argument"
+    if "selected" not in expected and "opposite" not in expected:
+        raise ValueError("unknown actual wear receiver")
+    hand = _cooldown_arg(params, HAND)
+    if ("STORE", hand[1]) in body:
+        raise ValueError("the original action hand was reassigned")
+    selected = _cooldown_hand_stack(body, params, actor)
+    store = _cooldown_store(body, stack)
+    edges = _cooldown_edges(body)
+    if store >= call or call in _cooldown_reach(edges, 0, omit=store):
+        raise ValueError("actual stack acquisition does not dominate this wear")
+    if stack == selected and "selected" in expected:
+        _cooldown_straight(body, store - 3, store + 1)
+        return "selected"
+    if ("opposite" not in expected or store < 8 or body[store - 1] not in _WEAR_SELECTED_GET
+            or body[store - 8] != actor):
+        raise ValueError("wear targets an unrelated local stack")
+    _wear_choice(body, store - 7, hand)
+    return "opposite"
+
+
+def _wear_literal(op):
+    if len(op) != 2 or op[0] != "INT" or not op[1].isdigit() or not 1 <= int(op[1]) <= 32767:
+        raise ValueError("expected a bounded literal item-action durability amount")
+    return int(op[1])
+
+
+def _wear_profile(methods, row):
+    from collections import Counter
+
+    chosen, body, params = _wear_method(methods, row)
+    _wear_registrations(methods, row, chosen)
+    form, expected = row["form"], row["receivers"]
+    calls = [i for i, op in enumerate(body) if len(op) == 4
+             and op[:2] == ("INVOKEVIRTUAL", _WEAR_STACK) and op[2] in _WEAR_DIRECT]
+    if len(calls) != sum(expected.values()):
+        raise ValueError("changed released item wear call-site count")
+    receivers, amounts = Counter(), []
+    for call in calls:
+        signature = body[call][3]
+        if form == "consumer":
+            if call < 4 or signature != f"(I{LIVING}{_WEAR_CONSUMER})V":
+                raise ValueError("changed Forge item wear signature")
+            callback = body[call - 1]
+            if (len(callback) != 7 or callback[:2] != ("LAMBDA", "accept")
+                    or callback[3] != "STATIC" or callback[4] != row["owner"]):
+                raise ValueError("invalid original wear feedback callback")
+            if callback[2] == f"(){_WEAR_CONSUMER}":
+                capture, capture_type = [], ""
+            elif callback[2] == f"({HAND}){_WEAR_CONSUMER}":
+                capture, capture_type = [_cooldown_arg(params, HAND)], HAND
+            else:
+                raise ValueError("unknown wear callback captured operands")
+            if callback[6] not in {f"({capture_type}{LIVING})V", f"({capture_type}L{PLAYER};)V"}:
+                raise ValueError("changed original break callback signature")
+            start = call - 4 - len(capture)
+            if start < 0 or body[start + 3:call - 1] != capture:
+                raise ValueError("changed actual break callback capture")
+        elif form == "actor_slot":
+            start = call - 6
+            if (start < 0 or signature != f"(I{LIVING}L{_WEAR_SLOT};)V"
+                    or body[start + 3] != body[start + 2]
+                    or body[start + 4] != ("INVOKEVIRTUAL", LIVING[1:-1], "getUsedItemHand", _WEAR_GET_HAND)
+                    or body[start + 5] != ("INVOKESTATIC", LIVING[1:-1], "getSlotForHand", _WEAR_SLOT_FOR_HAND)):
+                raise ValueError("wear slot is not derived from the original using actor")
+        elif form == "main_slot":
+            start = call - 5
+            if (start < 0 or signature != f"(I{LIVING}L{_WEAR_SLOT};)V"
+                    or body[start + 3] != ("GETSTATIC", HAND[1:-1], "MAIN_HAND", HAND)
+                    or body[start + 4] not in {("INVOKESTATIC", cls, "getSlotForHand", _WEAR_SLOT_FOR_HAND)
+                                               for cls in (PLAYER, LIVING[1:-1])}):
+                raise ValueError("wear is not followed by the released main-hand slot operand")
+        else:
+            raise ValueError("unsupported released item wear expression")
+        _cooldown_straight(body, start, call + 1)
+        route = _wear_operand_source(body, params, body[start], body[start + 2], call, expected)
+        receivers[route] += 1
+        amounts.append(_wear_literal(body[start + 1]))
+    if receivers != expected or len(set(amounts)) != 1:
+        raise ValueError("released wear receiver or literal changed; review native action owners")
+    return amounts[0]
+
+
+def _wear_policies(raw, owners):
+    import re
+    from port_factory_receivers import OWNER
+
+    if not isinstance(raw, dict) or len(raw) > 32:
+        raise ValueError("invalid reviewed item action wear profiles")
+    for name, row in raw.items():
+        required = {"owner", "methods", "desc", "registration", "form", "receivers"}
+        if (not isinstance(name, str) or not re.fullmatch(r"[A-Z][A-Z0-9_]{0,63}", name)
+                or not isinstance(row, dict) or not required <= row.keys()
+                or row.keys() - required - {"duration", "native_unsigned"}
+                or not isinstance(row["owner"], str) or not OWNER.fullmatch(row["owner"])
+                or not isinstance(row["methods"], list) or not 1 <= len(row["methods"]) <= 2
+                or any(not isinstance(v, str) or not re.fullmatch(r"[A-Za-z_$][A-Za-z0-9_$]*", v)
+                       for v in row["methods"]) or len(set(row["methods"])) != len(row["methods"])
+                or any(flag in row and type(row[flag]) is not bool
+                       for flag in ("duration", "native_unsigned"))):
+            raise ValueError("invalid released item wear class/method")
+        _cooldown_parameters(row["desc"])
+        forms = {"consumer": {"selected", "opposite", "argument"},
+                 "actor_slot": {"argument"}, "main_slot": {"selected"}}
+        if (not isinstance(row["form"], str) or row["form"] not in forms
+                or not isinstance(row["receivers"], dict) or not row["receivers"]
+                or not set(row["receivers"]) <= forms[row["form"]]
+                or any(type(v) is not int or not 1 <= v <= 4 for v in row["receivers"].values())
+                or sum(row["receivers"].values()) > 8
+                or ("argument" in row["receivers"] and len(row["receivers"]) != 1)):
+            raise ValueError("invalid reviewed wear operands")
+        registration = row["registration"]
+        if not isinstance(registration, dict):
+            raise ValueError("expected actual wear registration proof")
+        kind = registration.get("kind")
+        if kind == "module_event":
+            if (set(registration) != {"kind", "event"} or row["form"] != "main_slot"
+                    or not isinstance(registration["event"], str)
+                    or not re.fullmatch(r"[A-Za-z_$][A-Za-z0-9_$]*", registration["event"])):
+                raise ValueError("invalid module-owned wear action")
+        else:
+            if (kind not in {"forge", "registrate"} or set(registration) != {
+                    "kind", "registry", "namespace", "items"}
+                    or not isinstance(registration["registry"], str) or not OWNER.fullmatch(registration["registry"])
+                    or not isinstance(registration["namespace"], str)
+                    or not re.fullmatch(r"[a-z][a-z0-9_]*", registration["namespace"])
+                    or not isinstance(registration["items"], list) or not 1 <= len(registration["items"]) <= 8
+                    or any(not isinstance(v, str) or not re.fullmatch(r"[a-z][a-z0-9_]*", v)
+                           for v in registration["items"])
+                    or len(set(registration["items"])) != len(registration["items"])
+                    or (kind == "forge" and row["form"] != "consumer")
+                    or (kind == "registrate" and row["form"] != "actor_slot")):
+                raise ValueError("invalid actual registered item wear source")
+            owners.add(registration["registry"])
+            if kind == "registrate":
+                owners.add("com/simibubi/create/Create")
+        owners.add(row["owner"])
+
+
+def _wear_duration(methods, owner):
+    code = methods.get((owner, *DURATION), [])
+    if len(code) != 3 or code[:1] != [("INSTANCE",)] or code[-1:] != [("IRETURN",)]:
+        raise ValueError("unproved literal timed item action duration")
+    return _wear_literal(code[1])
+
+
+def released_cooldown_module(jar, policy, expected=None):
+    """Generate reviewed original item cooldowns and literal action wear operands."""
+    import re
+    import zipfile
+
+    from port_factory_receivers import ClassIndex, OWNER
+    from port_jar import Release
+
+    if (not isinstance(policy, dict) or not {"sha256", "profiles"} <= policy.keys()
+            or policy.keys() - {"sha256", "profiles", "wear_profiles"}
+            or not isinstance(policy["sha256"], str) or not re.fullmatch("[0-9a-f]{64}", policy["sha256"])
+            or expected is not None and expected != policy["sha256"]
+            or not isinstance(policy["profiles"], dict) or len(policy["profiles"]) > 64):
+        raise ValueError("invalid pinned item action profiles")
+    wear = policy.get("wear_profiles", {})
+    if not policy["profiles"] and not wear:
+        raise ValueError("empty item action profiles")
+    release = Release.members(jar)
+    if release.sha256 != policy["sha256"]:
+        raise ValueError("source release differs from exact cooldown pin")
+    owners = set()
+    for name, row in policy["profiles"].items():
+        required = {"owner", "methods", "desc", "recipient", "sites", "form"}
+        if (not re.fullmatch(r"[A-Z][A-Z0-9_]{0,63}", name) or not isinstance(row, dict)
+                or not required.issubset(row) or not isinstance(row["owner"], str)
+                or not OWNER.fullmatch(row["owner"])):
+            raise ValueError("invalid cooldown owner")
+        form = row["form"]
+        if not isinstance(form, str):
+            raise ValueError("invalid cooldown expression form")
+        extra = {"literal": set(), "affine": {"enchantment", "shared_duration"},
+                 "ordered": {"straight", "seek", "count", "target"}}.get(form)
+        if extra is None or set(row) != required | extra:
+            raise ValueError("invalid cooldown expression policy")
+        owners.add(row["owner"])
+        for key in ("enchantment", "straight", "seek", "count"):
+            if key in row:
+                if not isinstance(row[key], dict) or not isinstance(row[key].get("registry"), str):
+                    raise ValueError("invalid cooldown enchantment owner")
+                owners.add(row[key]["registry"])
+    _wear_policies(wear, owners)
+    if any(not OWNER.fullmatch(owner) for owner in owners):
+        raise ValueError("invalid selected item action class")
+    with zipfile.ZipFile(jar) as archive:
+        index = ClassIndex(archive, release.hashes, {"--typed-tables": "<type>"})
+        index.require(owners)
+        methods = index.tables["--typed-tables"]
+    if any(not any(key[:2] == (owner, "<type>") for key in methods) for owner in owners):
+        raise ValueError("missing exact original cooldown class")
+    lines = ["//! Generated from actual released item cooldown operations; admission stays with the port.", ""]
+    for name, row in sorted(policy["profiles"].items()):
+        body, params, sites = _cooldown_sites(methods, row)
+        if row["form"] == "literal":
+            values = [_cooldown_literal(value) for _, value, _ in sites]
+            if len(set(values)) != 1:
+                raise ValueError(f"{name}: reviewed item cooldown sites no longer agree")
+            lines += [f"pub(crate) const {name}: u32 = {values[0]};", ""]
+        elif row["form"] == "affine":
+            base, step = _cooldown_affine(methods, row, body, params, sites)
+            lines += [f"pub(crate) fn {name.lower()}(level: u16) -> u32 {{",
+                      f"    {base} + {step} * u32::from(level)", "}", ""]
+        else:
+            hex_value, base, straight, seek = _cooldown_ordered(methods, row, body, params, sites)
+            lines += [f"pub(crate) const {name}_HEX: u32 = {hex_value};", "",
+                      f"pub(crate) const fn {name.lower()}_mint_cooldown(straight: bool, seeking: bool) -> u32 {{",
+                      "    if seeking {", f"        {seek}", "    } else if straight {", f"        {straight}",
+                      "    } else {", f"        {base}", "    }", "}", ""]
+    if wear:
+        lines += ["// Released wear is a requested amount, not a new action or damage authority.", ""]
+    for name, row in sorted(wear.items()):
+        value = _wear_profile(methods, row)
+        symbols = [f"{name}_WEAR"]
+        if row.get("duration", False):
+            symbols.append(f"{name}_USE_TICKS")
+        if any(any(line.startswith(f"pub(crate) const {symbol}:") for line in lines) for symbol in symbols):
+            raise ValueError("duplicate generated item action symbol")
+        native_amount = "u32" if row.get("native_unsigned", False) else "i32"
+        lines += [f"pub(crate) const {name}_WEAR: {native_amount} = {value};"]
+        if row.get("duration", False):
+            lines += [f"pub(crate) const {name}_USE_TICKS: u16 = {_wear_duration(methods, row['owner'])};"]
+        lines.append("")
+    return ("\n".join(lines).rstrip() + "\n").encode()
 
 
 def component_properties(code, current):
@@ -332,7 +1026,7 @@ def enchantment_additions(methods, owner):
     code = methods.get((owner, getter, desc), [])
     if not 6 <= len(code) <= 42 or code[0] != ("INSTANCE",):
         return
-    parent = [name for cls, kind, name in methods if cls == owner and kind == "<type>"]
+    parent = [key[2] for key, _ in owner_method_items(methods, owner, "<type>")]
     if (len(parent) != 1 or code[-5:] != [load(0), load(1), load(2),
                                         ("INVOKESPECIAL", parent[0], getter, desc), ("IRETURN",)]):
         return
@@ -482,23 +1176,6 @@ def configured_enchantability_donor(methods, owner, event, path):
     return "minecraft:" + operand[2].lower(), additions
 
 
-def java_parameters(descriptor):
-    from re import findall
-    args, sep, _ = descriptor[1:].partition(")")
-    if not descriptor.startswith("(") or not sep:
-        return
-    fields = findall(r"\[*L[^;()]+;|\[*[ZBCSIJFD]", args)
-    return fields if "".join(fields) == args else None
-
-
-def parameter_slots(params, first):
-    slots = []
-    for param in params:
-        slots.append(first)
-        first += 2 if param in ("J", "D") else 1
-    return slots
-
-
 def literal_armor_array(code):
     """Read a dense, bounded JVM armor-slot array and leave later operands alone."""
     if len(code) < 2 or code[0] not in (("INT", "4"), ("INT", "5")):
@@ -508,18 +1185,17 @@ def literal_armor_array(code):
         raise ValueError("review literal armor array type")
     store = ([("INVOKESTATIC", "java/lang/Integer", "valueOf", "(I)Ljava/lang/Integer;"), ("AASTORE",)]
              if boxed else [("IASTORE",)])
-    stride = 3 + len(store)
     count = int(code[0][1])
+    selected = dense_array_rows(code, 2, count, 1, store)
+    if selected is None:
+        raise ValueError("review literal armor array operand")
+    rows, end = selected
     values = []
-    for slot in range(count):
-        start = 2 + slot * stride
-        row = code[start:start + stride]
-        if (len(row) != stride or row[:2] != [("DUP",), ("INT", str(slot))]
-                or row[2][0] != "INT" or not 0 <= int(row[2][1]) <= 65535
-                or row[3:] != store):
+    for (value,) in rows:
+        if value[0] != "INT" or not 0 <= int(value[1]) <= 65535:
             raise ValueError("review literal armor array operand")
-        values.append(int(row[2][1]))
-    return tuple(values), code[2 + count * stride:]
+        values.append(int(value[1]))
+    return tuple(values), code[end:]
 
 
 class ArmorDefaults(NamedTuple):

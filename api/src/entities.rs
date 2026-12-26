@@ -19,6 +19,73 @@ pub use abi::{
     SET_YAW,
 };
 
+/// Exact native fire state of a living actor, independent of its registered kind.
+#[derive(Clone, Copy)]
+pub struct LivingFireState(&'static abi::LivingFireStateV1);
+
+pub fn require_living_fire_state() -> Result<LivingFireState, InterfaceUnavailable> {
+    // SAFETY: this standalone name/version describes the full-sized table.
+    unsafe { crate::require_interface(abi::LIVING_FIRE_STATE, 1) }.map(LivingFireState)
+}
+
+impl LivingFireState {
+    /// Includes positive remaining fire ticks even for a fire-immune actor.
+    pub fn burning(self, entity: Entity<'_>) -> Option<bool> {
+        // SAFETY: the entity is borrowed for this synchronous read.
+        match unsafe { (self.0.burning)(entity.raw()) } {
+            0 => Some(false),
+            1 => Some(true),
+            _ => None,
+        }
+    }
+}
+
+/// A finite-radius pulse attached to a current actor, not an unbounded world query.
+#[derive(Clone, Copy)]
+pub struct LivingAreaEffects(&'static abi::LivingAreaEffectsV1);
+
+pub fn require_living_area_effects() -> Result<LivingAreaEffects, InterfaceUnavailable> {
+    // SAFETY: this name and version describe the entire table.
+    unsafe { crate::require_interface(abi::LIVING_AREA_EFFECTS, 1) }.map(LivingAreaEffects)
+}
+
+impl LivingAreaEffects {
+    /// Returns false before any effect is sent for a rejected request. Normal
+    /// individual effect immunity and vanilla replacement policies still apply.
+    #[allow(clippy::too_many_arguments)]
+    pub fn apply(
+        self,
+        emitter: Entity<'_>,
+        expansion: [f64; 3],
+        names: &[&str],
+        duration: i32,
+        amplifier: u8,
+        ambient: bool,
+        visible: bool,
+    ) -> bool {
+        if !(1..=abi::MAX_LIVING_AREA_EFFECTS).contains(&names.len()) {
+            return false;
+        }
+        let mut raw = [abi::Str::EMPTY; abi::MAX_LIVING_AREA_EFFECTS];
+        for (slot, name) in raw.iter_mut().zip(names) {
+            *slot = abi::Str::from(*name);
+        }
+        // SAFETY: the emitter, ID bytes and descriptor array stay live for this call.
+        unsafe {
+            (self.0.apply)(
+                emitter.raw(),
+                abi::Vec3(expansion),
+                raw.as_ptr(),
+                names.len(),
+                duration,
+                amplifier,
+                ambient,
+                visible,
+            )
+        }
+    }
+}
+
 /// Native transient movement multiplier, normally used from entity-inside callbacks.
 #[derive(Clone, Copy)]
 pub struct StuckMovement(&'static abi::StuckMovementV1);

@@ -206,6 +206,7 @@ pub struct Action<'a> {
     pub tag: u64,
     pub quick_move: bool,
     hotbar: Option<HotbarPress<'a>>,
+    offhand: Option<HotbarPress<'a>>,
     hotbar_debit_ticket: Option<HotbarDebitTicket>,
     cursor_debit_ticket: Option<CursorDebitTicket>,
 }
@@ -240,6 +241,7 @@ impl<'a> Action<'a> {
             tag,
             quick_move,
             hotbar: None,
+            offhand: None,
             hotbar_debit_ticket: None,
             cursor_debit_ticket: None,
         }
@@ -258,6 +260,11 @@ impl<'a> Action<'a> {
     /// Exact physical hotbar offer at the opted-in native number-key action, not a client guess.
     pub const fn hotbar(&self) -> Option<HotbarPress<'_>> {
         self.hotbar
+    }
+
+    /// The real opted-in offhand SWAP, including an empty physical offhand.
+    pub const fn offhand(&self) -> Option<HotbarPress<'_>> {
+        self.offhand
     }
 }
 
@@ -432,6 +439,57 @@ pub struct ManagedChange<'a> {
 }
 
 #[derive(Clone, Copy)]
+pub struct WornCargoMenu(&'static abi::WornCargoMenuV1);
+
+pub fn require_worn_cargo_menu() -> Result<WornCargoMenu, InterfaceUnavailable> {
+    // SAFETY: the full independent named v1 table is required.
+    unsafe { require_interface(abi::WORN_CARGO_MENU, 1) }.map(WornCargoMenu)
+}
+
+impl WornCargoMenu {
+    /// Bind the real player's worn cargo view to an item and pressed action
+    /// both already registered by this same mod. The tag is the real native
+    /// item insertion exclusion; no arbitrary saved-stack mutation callback.
+    pub fn register(
+        self,
+        reg: &mut Registry<'_>,
+        item: &str,
+        action: &str,
+        blocked_tag: &str,
+    ) -> Result<(), RegistrationError> {
+        // SAFETY: all registration strings are borrowed for this call.
+        RegistrationError::from_code(unsafe {
+            (self.0.register)(reg.reg, item.into(), action.into(), blocked_tag.into())
+        })
+    }
+
+    /// Request the negotiated real 73-slot native player inventory only from
+    /// the registered actual pressed action. The full count-one worn chest
+    /// image is compared again on acknowledgement. True means OFFER queued,
+    /// not a paid edit or an open screen. Old clients are left untouched.
+    pub fn request(
+        self,
+        world: World<'_>,
+        player: crate::entities::Entity<'_>,
+        item: &str,
+        complete_worn_image: &[u8],
+    ) -> bool {
+        if complete_worn_image.is_empty() {
+            return false;
+        }
+        // SAFETY: the real callback context and complete bytes are borrowed.
+        unsafe {
+            (self.0.request)(
+                world.raw(),
+                player.raw(),
+                item.into(),
+                abi::Str::new(complete_worn_image),
+            )
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
 pub struct ManagedMobTransactions(&'static abi::ManagedMobTransactionsV1);
 
 pub struct MobStateEdit<'a> {
@@ -539,6 +597,32 @@ impl ReturnSlot {
 }
 
 impl ManagedChange<'_> {
+    /// Credit a committed manual cooking result. The host derives actual
+    /// removed counts from this change. Recipe IDs must still resolve in the
+    /// machine's live recipe book; do not include automated or retired awards.
+    pub fn record_cooking_result(&mut self, slots: &[u8], recipes: &[&str]) -> bool {
+        // SAFETY: the interface is optional and contains this one synchronous call.
+        let Ok(table) = (unsafe {
+            require_interface::<abi::ManagedCookingAwardsV1>(abi::MANAGED_COOKING_AWARDS, 1)
+        }) else {
+            return false;
+        };
+        if slots.is_empty() || slots.len() > 8 || recipes.len() > 4096 {
+            return false;
+        }
+        let recipes: Vec<_> = recipes.iter().map(|id| abi::Str::from(*id)).collect();
+        // SAFETY: the active managed change and both slices remain borrowed during record.
+        unsafe {
+            (table.record)(
+                self.raw,
+                slots.as_ptr(),
+                slots.len(),
+                recipes.as_ptr(),
+                recipes.len(),
+            )
+        }
+    }
+
     /// Commit block entity data under the menu transaction lock. The snapshot must
     /// belong to this view's original incarnation, and its decoded slots must
     /// match the click's preimage. A concurrent write or replacement rejects the click.
@@ -2213,12 +2297,22 @@ fn dispatch_action_with(raw: *const abi::InventoryMenuAction, callback: Option<&
                     stack: unsafe { press.stack.bytes() },
                 })
             }),
+            // SAFETY: raw is the live host action for both optional physical offers.
+            offhand: unsafe { require_offhand_press(raw) },
             // SAFETY: the optional suffix borrows the live callback context.
             hotbar_debit_ticket: unsafe { crate::multi_entity_cas::hotbar_debit_ticket(raw) },
             // SAFETY: synthetic contexts never carry this optional raw receipt.
             cursor_debit_ticket: unsafe { crate::multi_entity_cas::cursor_debit_ticket(raw) },
         });
     });
+}
+
+unsafe fn require_offhand_press<'a>(
+    raw: *const abi::InventoryMenuAction,
+) -> Option<HotbarPress<'a>> {
+    let api = crate::multi_entity_cas::require_menu_offhand_debit().ok()?;
+    // SAFETY: invoked only from dispatch_action_with on a live Host callback.
+    unsafe { api.press(raw) }
 }
 
 unsafe extern "C" fn dispatch_validity(raw: *const abi::InventoryMenuValidity) -> bool {

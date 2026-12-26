@@ -1,7 +1,9 @@
-"""Review-only codec field inputs for literal Java data-component builders."""
+"""Review literal component codec inputs and generate proven scalar bindings."""
 
 import zipfile
 from collections import Counter
+
+from port_classfile import owner_method_items
 
 from port_factory_component_readers import attach as attach_literal_reads
 from port_factory_named_sources import literal_registration_sites, registrations
@@ -119,3 +121,330 @@ def resolve(release, methods, rows):
             witnesses.append(witness)
         attach_literal_reads(archive, release, witnesses)
     return sorted(witnesses, key=lambda x: x["id"])
+
+
+# Released scalar item components. Verify real registration and original
+# scalar codec together; native stack custody/legacy defaults remain callers.
+SCALAR_COMPONENT_MODULE = "src/release_scalar_components.rs"
+_DC = TYPE
+_DCB = BUILDER
+_CODEC = "com/mojang/serialization/Codec"
+_STREAM = "net/minecraft/network/codec/StreamCodec"
+_BYTE_CODECS = "net/minecraft/network/codec/ByteBufCodecs"
+_SUP = "java/util/function/Supplier"
+_DEFERRED = "net/neoforged/neoforge/registries/DeferredRegister"
+_DEFERRED_DC = _DEFERRED + "$DataComponents"
+_DEFERRED_HOLDER = "net/neoforged/neoforge/registries/DeferredHolder"
+_BUS = "net/neoforged/bus/api/IEventBus"
+_REGISTRY = "net/minecraft/core/Registry"
+_BUILTIN = "net/minecraft/core/registries/BuiltInRegistries"
+_REGISTRIES = "net/minecraft/core/registries/Registries"
+_RKEY = "net/minecraft/resources/ResourceKey"
+_IDENT = "net/minecraft/resources/Identifier"
+
+
+def scalar_load(slot):
+    return "LOAD", str(slot)
+
+
+def scalar_codecs(kind, code, style):
+    # Reuse the existing production component builder operand reader. Its
+    # DFU PrimitiveCodec descriptor support is essential for INT/LONG.
+    if style == "operator":
+        if code[:2] != [("STATIC",), scalar_load(0)] or code[-1:] != [("ARETURN",)]:
+            raise ValueError("unproved scalar builder operator receiver")
+        code = [*START, *code[2:-1], *END]
+    elif code[:len(NEW) if style == "new" else len(START)] != (NEW if style == "new" else START):
+        raise ValueError("unproved scalar fresh builder")
+    parsed = operands(code)
+    codec, field, network = {
+        "int": (_CODEC, "INT", "INT"),
+        "bool": (_CODEC, "BOOL", "BOOL"),
+        "non_negative_int": ("net/minecraft/util/ExtraCodecs", "NON_NEGATIVE_INT", "VAR_INT"),
+        "long": (_CODEC, "LONG", "VAR_LONG"),
+    }[kind]
+    persisted = {(codec, field, f"L{_CODEC};")}
+    if codec == _CODEC:
+        persisted.add((codec, field, PRIMITIVE))
+    if (parsed is None or parsed[1] or parsed[0].keys() != {"persistent", "network"}
+            or not isinstance(parsed[0]["persistent"], tuple) or parsed[0]["persistent"] not in persisted
+            or parsed[0]["network"] != (_BYTE_CODECS, network, f"L{_STREAM};")):
+        raise ValueError("unproved scalar component factory or codec")
+
+
+def scalar_body(methods, owner, name, desc, mode):
+    from port_classfile import straight_line
+    body = methods.get((owner, name, desc), ())
+    if (body[:1] != [(mode,)] or len(body) > 4096 or not straight_line(body[1:])
+            or body[-1:] not in [[("RETURN",)], [("ARETURN",)]]):
+        raise ValueError("unproved linear scalar component registration")
+    return body[1:]
+
+
+def scalar_lambda_code(methods, owner, op, argument, desc):
+    if (len(op) != 7 or op[:5] != ("LAMBDA", argument[0], argument[1], "STATIC", owner)
+            or op[6] != desc):
+        raise ValueError("unproved scalar component factory or codec")
+    return methods.get((owner, op[5], op[6]), [])
+
+
+def scalar_lambda(methods, owner, op, argument, desc, body):
+    if scalar_lambda_code(methods, owner, op, argument, desc) != [("STATIC",), *body]:
+        raise ValueError("unproved scalar component factory or codec")
+
+
+def scalar_field(methods, owner, field, desc, body):
+    site = ("PUTSTATIC", owner, field, desc)
+    if (("STATIC", field, desc) not in methods.get((owner, "<fields>", "-"), [])
+            or body.count(site) != 1
+            or sum(code.count(site) for _, code in owner_method_items(methods, owner)) != 1):
+        raise ValueError("missing, mutable or repeated scalar registration field")
+    return body.index(site)
+
+
+def scalar_path(op, namespace):
+    import re
+    if (len(op) != 2 or op[0] != "STRING" or not re.fullmatch(r"[a-z0-9_]+", op[1])):
+        raise ValueError("expected released literal component path")
+    return namespace + ":" + op[1]
+
+
+def deferred_scalar(methods, rule, namespace):
+    owner, field, kind = rule["owner"], rule["field"], rule["kind"]
+    wrapped = rule["dialect"] == "builder_operator"
+    holder_class = _DEFERRED_DC if wrapped else _DEFERRED
+    holder = ("GETSTATIC", owner, rule["registry"], f"L{holder_class};")
+    body = scalar_body(methods, owner, "<clinit>", "()V", "STATIC")
+    end = scalar_field(methods, owner, rule["registry"], holder[3], body)
+    if wrapped:
+        initializer = [("GETSTATIC", _REGISTRIES, "DATA_COMPONENT_TYPE", f"L{_RKEY};"),
+                       ("STRING", namespace),
+                       ("INVOKESTATIC", _DEFERRED, "createDataComponents",
+                        f"(L{_RKEY};Ljava/lang/String;)L{holder_class};")]
+    else:
+        initializer = [("GETSTATIC", _BUILTIN, "DATA_COMPONENT_TYPE", f"L{_REGISTRY};"),
+                       ("STRING", namespace),
+                       ("INVOKESTATIC", _DEFERRED, "create", f"(L{_REGISTRY};Ljava/lang/String;)L{holder_class};")]
+    if end < 3 or body[end - 3:end] != initializer:
+        raise ValueError("scalar holder is not the released data-component registry")
+    attachment = scalar_body(methods, owner, "register", f"(L{_BUS};)V", "STATIC")
+    if (len(attachment) != 4 or attachment[:2] != [holder, scalar_load(0)]
+            or attachment[2] not in {("INVOKEVIRTUAL", declared, "register", f"(L{_BUS};)V")
+                                     for declared in {_DEFERRED, holder_class}}
+            or attachment[-1] != ("RETURN",)):
+        raise ValueError("unproved released data-component registry attachment")
+    if wrapped:
+        # Create-style wrapper registers exactly the built/captured result.
+        wrapper_desc = f"(Ljava/lang/String;Ljava/util/function/UnaryOperator;)L{_DC};"
+        wrapper = scalar_body(methods, owner, "register", wrapper_desc, "STATIC")
+        head = [scalar_load(1), ("INVOKESTATIC", _DC, "builder", f"()L{_DCB};")]
+        build = [("CHECKCAST", _DCB), ("INVOKEVIRTUAL", _DCB, "build", f"()L{_DC};"),
+                 ("STORE", "2"), holder, scalar_load(0), scalar_load(2)]
+        register = {("INVOKEVIRTUAL", declared, "register",
+                     f"(Ljava/lang/String;L{_SUP};)L{_DEFERRED_HOLDER};")
+                    for declared in {_DEFERRED, holder_class}}
+        if (len(wrapper) != 14 or wrapper[:2] != head
+                or wrapper[2] not in {("INVOKEINTERFACE", facade, "apply", "(Ljava/lang/Object;)Ljava/lang/Object;")
+                                      for facade in {"java/util/function/UnaryOperator", "java/util/function/Function"}}
+                or wrapper[3:9] != build or wrapper[10] not in register
+                or wrapper[11:] != [("POP",), scalar_load(2), ("ARETURN",)]):
+            raise ValueError("unproved scalar registry forwarding wrapper")
+        result = wrapper[9]
+        if (len(result) != 7 or result[6] not in {f"(L{_DC};)L{_DC};", f"(L{_DC};)Ljava/lang/Object;"}):
+            raise ValueError("unproved captured scalar registration result")
+        scalar_lambda(methods, owner, result, ("get", f"(L{_DC};)L{_SUP};"),
+                      result[6], [scalar_load(0), ("ARETURN",)])
+        site = scalar_field(methods, owner, field, f"L{_DC};", body)
+        if (site < 3 or site <= end or
+                body[site - 1] != ("INVOKESTATIC", owner, "register", wrapper_desc)):
+            raise ValueError("missing actual scalar wrapper registration")
+        path = scalar_path(body[site - 3], namespace)
+        factory = scalar_lambda_code(methods, owner, body[site - 2],
+                                     ("apply", "()Ljava/util/function/UnaryOperator;"),
+                                     f"(L{_DCB};)L{_DCB};")
+        scalar_codecs(kind, factory, "operator")
+    else:
+        site = scalar_field(methods, owner, field, f"L{_SUP};", body)
+        if (site < 4 or site <= end or body[site - 4] != holder
+                or body[site - 1] != ("INVOKEVIRTUAL", _DEFERRED, "register",
+                                      f"(Ljava/lang/String;L{_SUP};)L{_DEFERRED_HOLDER};")):
+            raise ValueError("missing actual deferred scalar registration")
+        path = scalar_path(body[site - 3], namespace)
+        factory = scalar_lambda_code(methods, owner, body[site - 2], ("get", f"()L{_SUP};"), f"()L{_DC};")
+        scalar_codecs(kind, factory, "new")
+    if body.count(("STRING", path.split(":", 1)[1])) != 1:
+        raise ValueError("ambiguous released scalar component path")
+    return path
+
+
+def direct_scalar(methods, rule, namespace, metadata):
+    # Fabric callback proof includes the real main entry and registry kind.
+    (owner, entry, callback, direct, holder, ident, field, setter, kind) = (
+        rule[key] for key in ("owner", "entry", "callback", "direct", "holder", "identifier",
+                             "field", "setter", "kind"))
+    if (metadata.get("id") != namespace or metadata.get("entrypoints", {}).get("main") != [entry.replace("/", ".")]
+            or ("IMPLEMENTS", "net/fabricmc/api/ModInitializer") not in methods.get((entry, "<type>", owner), [])
+            or ("IMPLEMENTS", callback) not in methods.get((direct, "<type>", "java/lang/Record"), [])):
+        raise ValueError("missing actual Fabric scalar component entrypoint")
+    callback_desc = f"(L{_IDENT};L{_SUP};)L{_SUP};"
+    call_desc = f"(L{callback};)V"
+    if methods.get((callback, "register", callback_desc)) != [("?",)]:
+        raise ValueError("unproved released component registry callback signature")
+    callback_ctor = scalar_body(methods, direct, "<init>", f"(L{_REGISTRY};)V", "INSTANCE")
+    registry_ref = ("GETFIELD", direct, "registry", f"L{_REGISTRY};")
+    if (("INSTANCE", "registry", registry_ref[3]) not in methods.get((direct, "<fields>", "-"), [])
+            or callback_ctor != [scalar_load(0), ("INVOKESPECIAL", "java/lang/Record", "<init>", "()V"),
+                                 scalar_load(0), scalar_load(1), ("PUTFIELD", *registry_ref[1:]), ("RETURN",)]):
+        raise ValueError("unproved direct registry callback constructor")
+    forwarding = scalar_body(methods, direct, "register", callback_desc, "INSTANCE")
+    if (len(forwarding) != 10 or forwarding[:8] != [
+            scalar_load(0), registry_ref, scalar_load(1), scalar_load(2),
+            ("INVOKEINTERFACE", _SUP, "get", "()Ljava/lang/Object;"),
+            ("INVOKESTATIC", _REGISTRY, "register", f"(L{_REGISTRY};L{_IDENT};Ljava/lang/Object;)Ljava/lang/Object;"),
+            ("STORE", "3"), scalar_load(3)] or forwarding[-1] != ("ARETURN",)):
+        raise ValueError("unproved direct scalar registry callback")
+    scalar_lambda(methods, direct, forwarding[8], ("get", f"(Ljava/lang/Object;)L{_SUP};"),
+                  "(Ljava/lang/Object;)Ljava/lang/Object;", [scalar_load(0), ("ARETURN",)])
+    content = scalar_body(methods, entry, "registerContent", "()V", "INSTANCE")
+    selected = [i for i, op in enumerate(content) if len(op) == 4 and
+                op[0] == "INVOKEVIRTUAL" and op[1] in {entry, owner} and op[2:] == ("registerDataComponents", call_desc)]
+    prefix = [scalar_load(0), ("NEW", direct), ("DUP",),
+              ("GETSTATIC", _BUILTIN, "DATA_COMPONENT_TYPE", f"L{_REGISTRY};"),
+              ("INVOKESPECIAL", direct, "<init>", f"(L{_REGISTRY};)V")]
+    if len(selected) != 1 or selected[0] < 5 or content[selected[0]-5:selected[0]] != prefix:
+        raise ValueError("unproved actual Fabric data-component callback admission")
+    initialize = scalar_body(methods, entry, "onInitialize", "()V", "INSTANCE")
+    sites = [i for i, op in enumerate(initialize) if op in {
+        (call, entry, "registerContent", "()V") for call in ("INVOKESPECIAL", "INVOKEVIRTUAL")}]
+    if len(sites) != 1 or sites[0] == 0 or initialize[sites[0]-1] != scalar_load(0):
+        raise ValueError("unproved main initializer component registration")
+    identifier = scalar_body(methods, ident, "createIdentifier", f"(Ljava/lang/String;)L{_IDENT};", "STATIC")
+    if identifier != [("STRING", namespace), scalar_load(0),
+                      ("INVOKESTATIC", _IDENT, "fromNamespaceAndPath",
+                       f"(Ljava/lang/String;Ljava/lang/String;)L{_IDENT};"), ("ARETURN",)]:
+        raise ValueError("unproved scalar component namespace")
+    binding = scalar_body(methods, holder, setter, f"(L{_SUP};)V", "INSTANCE")
+    if (("STATIC", "INSTANCE", f"L{holder};") not in methods.get((holder, "<fields>", "-"), [])
+            or binding != [scalar_load(0), scalar_load(1), ("PUTFIELD", holder, field, f"L{_SUP};"), ("RETURN",)]):
+        raise ValueError("unproved scalar component setter")
+    body = scalar_body(methods, owner, "registerDataComponents", call_desc, "INSTANCE")
+    set_call = ("INVOKEVIRTUAL", holder, setter, f"(L{_SUP};)V")
+    if body.count(set_call) != 1:
+        raise ValueError("missing or repeated scalar component callback")
+    end = body.index(set_call)
+    if (end < 6 or body[end-6:end-4] != [("GETSTATIC", holder, "INSTANCE", f"L{holder};"), scalar_load(1)]
+            or body[end-3] != ("INVOKESTATIC", ident, "createIdentifier", f"(Ljava/lang/String;)L{_IDENT};")
+            or body[end-1] != ("INVOKEINTERFACE", callback, "register", callback_desc)):
+        raise ValueError("unproved scalar call-site receiver")
+    path = scalar_path(body[end-4], namespace)
+    factory = scalar_lambda_code(methods, owner, body[end-2], ("get", f"()L{_SUP};"), f"()L{_DC};")
+    scalar_codecs(kind, factory, "static")
+    if body.count(("STRING", path.split(":", 1)[1])) != 1:
+        raise ValueError("ambiguous released scalar component path")
+    return path
+
+
+def released_scalar_components_module(jar, policy, expected=None):
+    import hashlib
+    import re
+    import zipfile
+
+    from port_factory_receivers import ClassIndex, OWNER
+    from port_hooks import reviewed_gameplay_archive
+    from port_jar import MAX_MEMBER, Release, decode
+
+    if (not isinstance(policy, dict) or policy.keys() - {"archive", "sha256", "namespace", "bindings"}
+            or ("archive" in policy and "sha256" in policy)
+            or not isinstance(policy.get("namespace"), str)
+            or not re.fullmatch(r"[a-z][a-z0-9_]*", policy["namespace"])
+            or policy["namespace"] == "minecraft" or not isinstance(policy.get("bindings"), dict)
+            or not 1 <= len(policy["bindings"]) <= 64):
+        raise ValueError("expected bounded released scalar component bindings")
+    namespace = policy["namespace"]
+    if "archive" in policy:
+        jar, pin = reviewed_gameplay_archive(jar, policy["archive"])
+    else:
+        # The existing module receipt supplies a primary source pin for
+        # normal --against reproduction. A new standalone caller without a
+        # receipt can instead explicitly pin its first reviewed source.
+        pin = policy.get("sha256", expected)
+        if (not isinstance(pin, str) or not re.fullmatch(r"[0-9a-f]{64}", pin)
+                or expected is not None and expected != pin):
+            raise ValueError("review exact scalar component release")
+    release = Release(jar, normalize=False)
+    if release.sha256 != pin:
+        raise ValueError("changed scalar component release")
+    selected = {}
+    owner_keys = {"owner", "entry", "callback", "direct", "holder", "identifier"}
+    base = {"owner", "field", "kind", "dialect"}
+    for name, rule in policy["bindings"].items():
+        if (not isinstance(name, str) or not re.fullmatch(r"[a-z][a-z0-9_]*", name)
+                or not isinstance(rule, dict) or not all(isinstance(value, str) for value in rule.values())
+                or rule.get("kind") not in {"int", "non_negative_int", "long", "bool"}
+                or rule.get("dialect") not in {"builder_operator", "deferred_supplier", "direct_callback"}
+                or rule.keys() != (base | (owner_keys | {"setter"} if rule["dialect"] == "direct_callback" else {"registry"}))
+                or any(not OWNER.fullmatch(rule[key]) for key in owner_keys & rule.keys())
+                or any(not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", rule[key])
+                       for key in {"field", "registry", "setter"} & rule.keys())):
+            raise ValueError("invalid reviewed scalar component rule")
+    with zipfile.ZipFile(jar) as archive:
+        proof = ClassIndex(archive, release.hashes, {"--typed-tables": "<type>"},
+                           max_classes=64, max_member=MAX_MEMBER)
+        owners = {rule[key] for rule in policy["bindings"].values() for key in owner_keys & rule.keys()}
+        external = {_DC, _DCB, _CODEC, _STREAM, _BYTE_CODECS, _SUP, _DEFERRED, _DEFERRED_DC,
+                    _DEFERRED_HOLDER, _BUS, _REGISTRY, _BUILTIN, _REGISTRIES, _RKEY, _IDENT,
+                    "net/minecraft/util/ExtraCodecs", "net/fabricmc/api/ModInitializer",
+                    "com/mojang/serialization/codecs/PrimitiveCodec",
+                    "java/util/function/Function", "java/util/function/UnaryOperator",
+                    "java/lang/Object", "java/lang/Record"}
+        if owners & external or any(("class", name + ".class") in release.hashes or name in proof.versioned
+                                    for name in external):
+            raise ValueError("release shadows the reviewed scalar component API")
+        proof.require(owners)
+        methods = proof.tables["--typed-tables"]
+        metadata = {}
+        if any(rule["dialect"] == "direct_callback" for rule in policy["bindings"].values()):
+            if ("other", "fabric.mod.json") not in release.hashes:
+                raise ValueError("missing actual Fabric scalar component manifest")
+            manifest = archive.getinfo("fabric.mod.json")
+            if manifest.file_size > 64 << 10:
+                raise ValueError("oversized scalar component loader manifest")
+            raw = archive.read(manifest)
+            if hashlib.sha256(raw).hexdigest() != release.hashes.get(("other", "fabric.mod.json")):
+                raise ValueError("changed scalar component loader manifest")
+            metadata, _ = decode(raw, manifest.filename)
+            if not isinstance(metadata, dict) or not isinstance(metadata.get("entrypoints"), dict):
+                raise ValueError("invalid scalar component loader manifest")
+        for name, rule in sorted(policy["bindings"].items()):
+            if rule["dialect"] == "direct_callback":
+                path = direct_scalar(methods, rule, namespace, metadata)
+            else:
+                path = deferred_scalar(methods, rule, namespace)
+            if any(row["id"] == path for row in selected.values()):
+                raise ValueError("duplicate released scalar component binding")
+            selected[name] = dict(id=path, kind=rule["kind"], owner=rule["owner"],
+                                  field=rule["field"], dialect=rule["dialect"])
+    lines = ["// Generated from original typed scalar component registrations.",
+             "// Accessors operate on the caller's existing native custom-data compound.",
+             "// Physical stack ownership, defaults and malformed/legacy policy remain caller-owned.",
+             "use fastnbt::Value;", "use std::collections::HashMap;", ""]
+    for name, row in selected.items():
+        kind = row["kind"]
+        rust, variant = ("i64", "Long") if kind == "long" else ("i32", "Int")
+        read = [f"        Some(Value::{variant}(value)) => Some(Some(*value)),"]
+        write = f"Value::{variant}(value)"
+        if kind == "bool":
+            rust = "bool"
+            read = ["        Some(Value::Byte(0)) => Some(Some(false)),",
+                    "        Some(Value::Byte(1)) => Some(Some(true)),"]
+            write = "Value::Byte(if value { 1 } else { 0 })"
+        lines.extend([f"/// Release codec profile: {kind}. Distinguish absent from malformed native values.",
+                      f'pub(crate) const {name.upper()}: &str = "{row["id"]}";',
+                      f"pub(crate) fn read_{name}(data: &HashMap<String, Value>) -> Option<Option<{rust}>> {{",
+                      f"    match data.get({name.upper()}) {{",
+                      "        None => Some(None),", *read,
+                      "        _ => None,", "    }", "}",
+                      f"pub(crate) fn write_{name}(data: &mut HashMap<String, Value>, value: {rust}) {{",
+                      f"    data.insert({name.upper()}.into(), {write});",
+                      "}", ""])
+    return ("\n".join(lines).rstrip() + "\n").encode(), selected

@@ -26,6 +26,7 @@ use moddedmc_api::{
 
 use crate::abyssal_waves::{read_uuid, uuid_words};
 use crate::dreadbow::nearest_projectile_target;
+use crate::weapon_enchantments::Levels;
 
 pub(crate) const ID: &str = "alexscaves:galena_gauntlet";
 pub(crate) const WEAPON: &str = "alexscaves:magnetic_weapon";
@@ -451,15 +452,40 @@ fn strike(
     let Some(base) = controller.attribute_value("minecraft:attack_damage") else {
         return Step::Keep;
     };
-    let damage = base as f32 + attack_modifiers(&stack);
-    if damage <= 0.
-        || mobs.hurt_from(
-            victim,
-            controller,
-            controller,
-            "minecraft:player_attack",
-            damage,
-        ) != Some(true)
+    let mut damage = base as f32 + attack_modifiers(&stack);
+    let mut fire_ticks = 0;
+    if mobs.health(victim).is_some_and(|(health, _)| health > 0.)
+        && let Some(decoded) = compound(&stack)
+    {
+        let levels = Levels::from_stack(&decoded);
+        let sharpness = levels.level("minecraft:sharpness", u8::MAX);
+        if sharpness > 0 {
+            damage += 0.5 * (f32::from(sharpness) + 1.);
+        }
+        fire_ticks = u32::from(levels.level("minecraft:fire_aspect", u8::MAX)) * 80;
+    }
+    if !damage.is_finite() || damage <= 0. {
+        return Step::Keep;
+    }
+    // The native tick setter does not consult equipped fire-immunity hooks or
+    // protection-based duration. Use the proven unarmored living-target path
+    // only; absent queries or an intrinsically immune target do not ignite.
+    if fire_ticks > 0
+        && victim.fire_immune() == Some(false)
+        && equipment::require()
+            .ok()
+            .and_then(|api| api.living_armor(victim))
+            .is_some_and(|armor| armor.iter().all(|id| id == "minecraft:air"))
+    {
+        let _ = mobs.set_on_fire(victim, fire_ticks);
+    }
+    if mobs.hurt_from(
+        victim,
+        controller,
+        controller,
+        "minecraft:player_attack",
+        damage,
+    ) != Some(true)
     {
         return Step::Keep;
     }

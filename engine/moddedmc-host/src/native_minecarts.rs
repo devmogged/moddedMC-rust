@@ -61,6 +61,8 @@ pub static TABLE: abi::NativeMinecartsV1 = abi::NativeMinecartsV1 {
     register_portable_family: portable::stage_family,
     enable_portable_dispenser: portable::stage_dispenser,
     configure_portable_survival: portable::stage_survival,
+    register_coupling_removal: cargo::coupling_removal::stage,
+    settle_coupling_removal: cargo::coupling_removal::settle,
 };
 
 pub fn install() {

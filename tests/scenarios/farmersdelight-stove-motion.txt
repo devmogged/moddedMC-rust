@@ -1,0 +1,73 @@
+# -Seed 12345
+# Frozen boundary probe. Old vertical-only builds should fail the first horizontal check.
+# No pickup assertions here; the covered raw-item control is separate from cooked motion.
+mods target\mods\farmersdelight.mmc
+start
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamerule minecraft:spawn_mobs false
+cmd gamemode survival tester
+cmd forceload add 1024 1024
+await-cmd 30 ^Test passed$ && execute if loaded 1024 104 1024 if loaded 1039 104 1039
+cmd fill 1024 105 1024 1039 109 1039 minecraft:air
+cmd fill 1024 104 1024 1039 104 1039 minecraft:stone
+await-cmd 15 ^Test passed$ && execute if block 1025 104 1027 minecraft:stone if block 1025 106 1027 minecraft:air
+cmd tp tester 1025.5 105 1025.5
+await 15 \[bot\] teleported to .*1025\.5.*1025\.5
+cmd setblock 1025 105 1027 farmersdelight:stove[facing=north,lit=false]
+await-cmd 15 ^Test passed$ && execute if block 1025 105 1027 farmersdelight:stove[lit=false]
+cmd item replace entity tester hotbar.0 with minecraft:beef
+await-cmd 8 ^Found 1 matching item\(s\) on player tester$ && clear tester minecraft:beef 0
+bot hotbar 0
+bot use 1025 105 1027 north
+await 8 ^\[bot\] did: use 1025 105 1027 north$
+await-cmd 10 following block data: "minecraft:beef"$ && data get block 1025 105 1027 Inventory.Items[0].id
+await-cmd 10 ^No items were found on player tester$ && clear tester minecraft:beef 0
+await-cmd 10 following block data: 600$ && data get block 1025 105 1027 CookingTotalTimes[0]
+cmd tick freeze
+await 15 The game is frozen
+cmd item replace entity tester hotbar.1 with minecraft:flint_and_steel
+await-cmd 8 following entity data: "minecraft:flint_and_steel"$ && data get entity tester Inventory[{Slot:1b}].id
+bot hotbar 1
+bot use 1025 105 1027 north
+await 8 ^\[bot\] did: use 1025 105 1027 north$
+await-cmd 8 ^Test passed$ && execute if block 1025 105 1027 farmersdelight:stove[lit=true]
+await-cmd 10 following block data: 0$ && data get block 1025 105 1027 CookingTimes[0]
+cmd tp tester 1032.5 105 1025.5
+await 15 \[bot\] teleported to .*1032\.5.*1025\.5
+cmd tick sprint 599t
+await 60 ^\[bot\] chat: .*commands\.tick\.sprint\.report
+await-cmd 10 following block data: 599$ && data get block 1025 105 1027 CookingTimes[0]
+await-cmd 10 ^Test passed$ && execute unless entity @e[type=minecraft:item,x=1025.5,y=106,z=1027.5,distance=..2,nbt={Item:{id:"minecraft:cooked_beef"}}]
+cmd summon minecraft:item 1034.5 108 1031.5 {Tags:["fd_motion_still"],NoGravity:1b,PickupDelay:32767s,Motion:[0.0d,0.0d,0.0d],Item:{id:"minecraft:stone",count:1}}
+cmd tick sprint 1t
+await 30 ^\[bot\] chat: .*commands\.tick\.sprint\.report
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=1025.5,y=106,z=1027.5,distance=..2,nbt={OnGround:0b,Item:{id:"minecraft:cooked_beef",count:1}}]
+await-cmd 10 Found no elements matching && data get block 1025 105 1027 Inventory.Items[0]
+await-cmd 10 following entity data: \[0(?:\.0+)?d, -?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d, 0(?:\.0+)?d\]$ && data get entity @e[type=minecraft:item,tag=fd_motion_still,limit=1] Motion
+await-cmd 10 following entity data: \[-?(?:[1-9][0-9]*(?:\.[0-9]+)?|0\.[0-9]*[1-9][0-9]*)(?:[eE][+-]?[0-9]+)?d, -?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d, -?(?:[1-9][0-9]*(?:\.[0-9]+)?|0\.[0-9]*[1-9][0-9]*)(?:[eE][+-]?[0-9]+)?d\]$ && data get entity @e[type=minecraft:item,x=1025.5,y=106,z=1027.5,distance=..2,limit=1,nbt={OnGround:0b,Item:{id:"minecraft:cooked_beef",count:1}}] Motion
+# Covered raw ejection is not a cooked result: debit one porkchop, then cover before cooking.
+cmd setblock 1031 105 1028 farmersdelight:stove[facing=north,lit=true]
+await-cmd 10 ^Test passed$ && execute if block 1031 105 1028 farmersdelight:stove[lit=true]
+cmd tp tester 1031.5 105 1026.5 0 29
+await 15 \[bot\] teleported to .*1031\.5.*1026\.5
+cmd item replace entity tester hotbar.2 with minecraft:porkchop
+await-cmd 8 ^Found 1 matching item\(s\) on player tester$ && clear tester minecraft:porkchop 0
+bot hotbar 2
+bot look 0 29
+bot use 1031 105 1028 north
+await 8 ^\[bot\] did: use 1031 105 1028 north$
+await-cmd 10 following block data: "minecraft:porkchop"$ && data get block 1031 105 1028 Inventory.Items[0].id
+await-cmd 10 ^No items were found on player tester$ && clear tester minecraft:porkchop 0
+await-cmd 10 following block data: 0$ && data get block 1031 105 1028 CookingTimes[0]
+cmd tp tester 1038.5 105 1025.5
+await 15 \[bot\] teleported to .*1038\.5.*1025\.5
+cmd setblock 1031 106 1028 minecraft:stone
+cmd tick sprint 1t
+await 30 ^\[bot\] chat: .*commands\.tick\.sprint\.report
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=1031.5,y=106,z=1028.5,distance=..3,nbt={Item:{id:"minecraft:porkchop",count:1}}]
+await-cmd 10 Found no elements matching && data get block 1031 105 1028 Inventory.Items[0]
+await-cmd 10 ^Test passed$ && execute unless entity @e[type=minecraft:item,x=1031.5,y=106,z=1028.5,distance=..3,nbt={Item:{id:"minecraft:cooked_porkchop"}}]
+bot quit
+stop
+reject-log (?i)panicked|\btrapped\b|invalid definition|\[bot\] error

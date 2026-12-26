@@ -34,7 +34,10 @@ pub fn run(path: &Path, options: &Options) -> Report {
     let result = fs::read_to_string(path)
         .map_err(|error| error.to_string())
         .and_then(|source| scenario::parse(&source))
-        .and_then(|scenario| execute(&scenario, options, &mut report, false));
+        .and_then(|mut scenario| {
+            scenario.resolve_datapacks(path)?;
+            execute(&scenario, options, &mut report, false)
+        });
     report.error = result.err();
     let remove = !options.keep && report.error.is_none() && report.differences.is_empty();
     finalize(&mut report, remove);
@@ -131,6 +134,13 @@ fn execute(
     report: &mut Report,
     perturb: bool,
 ) -> Result<(), String> {
+    if scenario.has_datapacks()
+        && (matches!(options.reference, ServerProgram::Oracle(_))
+            || matches!(options.subject, ServerProgram::Oracle(_))
+            || options.subject_mods.is_some())
+    {
+        return Err("datapack-file requires a stock real-server pair without subject mods".into());
+    }
     if matches!(options.reference, ServerProgram::Oracle(_)) {
         for step in &scenario.steps {
             if matches!(
@@ -278,6 +288,7 @@ impl Pair {
             Action::Bot { name, input } => self.bot(name, input),
             Action::Snapshot { packets, .. } => self.capture(check, last, perturb, *packets),
             Action::Client(_)
+            | Action::ExpectStartup(_)
             | Action::Live(_)
             | Action::Freeze
             | Action::Restart

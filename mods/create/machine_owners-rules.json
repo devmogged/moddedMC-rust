@@ -6,7 +6,8 @@
     "MILLSTONE",
     "CRUSHING_WHEEL_CONTROLLER",
     "MECHANICAL_PRESS",
-    "MECHANICAL_MIXER"
+    "MECHANICAL_MIXER",
+    "CUCKOO_CLOCK"
   ],
   "capabilities": {
     "BASIN": {

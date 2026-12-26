@@ -75,9 +75,10 @@
           <details id="host">
             <summary><img src="assets/server.png" alt="">Hosting on Windows</summary>
             <ol>
-              <li>Run the <a href="https://github.com/devmogged/moddedMC-rust/releases/latest">setup .exe</a> on Windows x86-64. The app downloads the server on first launch.</li>
+              <li>Run the <a href="https://github.com/devmogged/moddedMC-rust/releases">setup .exe</a> on Windows x86-64 if a matching release is available. The app downloads the server on first launch. Older published builds may not include the current source features; <a href="https://github.com/devmogged/moddedMC-rust#build-from-source">build from source</a> if needed.</li>
               <li>Choose <strong>New server</strong>. With it stopped, use <strong>Mods → Add mod</strong> for each trusted Windows x86-64 <code>.mmc</code> file.</li>
               <li>Start the server and check the console. Join on <strong>This PC</strong>, share <strong>LAN</strong> locally or invite remote friends via <a href="assets/windfall.mp4#t=25.6">playit.gg</a> or <a href="assets/windfall.mp4#t=32.8">Tailscale</a>.</li>
+              <li>With current compatible builds, matching the Companion to the running server lets friends accept and receive mod assets over the same Playit connection. No separate public pack port is required in that case. Older builds and oversized packs can still require reachable HTTP. <a href="https://github.com/devmogged/moddedMC-rust/blob/main/docs/COMPANION.md#resource-packs-through-a-single-game-tunnel">One-tunnel setup and limits</a></li>
             </ol>
             <p>Mods run as native code. Check the <a href="https://github.com/devmogged/moddedMC-rust/blob/main/docs/MOD-ABI.md#for-server-owners">world safety guide</a> before changing a pack. <a href="https://github.com/devmogged/moddedMC-rust#build-from-source">Build from source</a></p>
           </details>

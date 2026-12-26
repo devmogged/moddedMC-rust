@@ -56,6 +56,7 @@ public final class Companion implements ClientModInitializer {
     private static final class Session {
         private final Protocol.Offer offer;
         private final GamePackFetch gamePack;
+        private final PackCache.ArchiveOffer archive;
         private volatile boolean fallbackZip;
         private volatile byte[] creativeCatalog;
         private volatile Map<BlockState, ScaffoldingCatalog.Entry> scaffolding = Map.of();
@@ -80,17 +81,20 @@ public final class Companion implements ClientModInitializer {
         private volatile Map<BlockState, List<BlockTintSource>> modelTints = Map.of();
         private volatile Map<Identifier, Map<Integer, ModelTints.Tint>> itemModelTints = Map.of();
         private volatile Map<Identifier, ItemGauges.Gauge> itemGauges = Map.of();
+        private volatile Map<Identifier, ItemEnergyGauges.Gauge> itemEnergyGauges = Map.of();
         private volatile Map<Identifier, MeasurementTools.Tool> measurementTools = Map.of();
 
-        private Session(Protocol.Offer offer, GamePackFetch gamePack) {
+        private Session(Protocol.Offer offer, GamePackFetch gamePack, int archiveBytes) {
             this.offer = offer;
             this.gamePack = gamePack;
+            this.archive = archiveBytes == 0 ? null : new PackCache.ArchiveOffer(archiveBytes, offer.zipSha1());
         }
     }
 
     @Override
     public void onInitializeClient() {
         PlayerActions.register();
+        WornCargoScreens.register();
         BlockDisplayUse.register();
         PackScreens.register();
         ManagedRecipeBook.register();
@@ -177,7 +181,7 @@ public final class Companion implements ClientModInitializer {
                         : new GamePackFetch(listener, bytes -> listener.send(
                                 new ServerboundCustomPayloadPacket(new PackPayload(bytes))));
                 var previous = session;
-                session = answer.offer() == null ? null : new Session(answer.offer(), fetch);
+                session = answer.offer() == null ? null : new Session(answer.offer(), fetch, answer.archiveBytes());
                 if (previous != null && previous.gamePack != null) previous.gamePack.close();
                 PlayerActions.negotiated((answer.flags() & Protocol.PLAYER_ACTIONS) != 0);
                 LOGGER.info("moddedMC companion protocol {}, active capabilities {}", Protocol.VERSION, answer.flags());
@@ -309,6 +313,11 @@ public final class Companion implements ClientModInitializer {
         return current != null && current.carrierShapes.nonOccluding(state);
     }
 
+    public static boolean opaqueLeafCarrier(BlockState state) {
+        var current = session;
+        return current != null && current.carrierShapes.opaqueLeaf(state);
+    }
+
     public static boolean darkCarrier(BlockState state) {
         var current = session;
         return current != null && current.carrierShapes.darkCarriers().contains(state);
@@ -391,6 +400,12 @@ public final class Companion implements ClientModInitializer {
         return current == null || id == null ? null : current.itemGauges.get(id);
     }
 
+    public static ItemEnergyGauges.Gauge itemEnergyGauge(ItemStack stack) {
+        var current = session;
+        var id = stack.get(DataComponents.ITEM_MODEL);
+        return current == null || id == null ? null : current.itemEnergyGauges.get(id);
+    }
+
     static MeasurementTools.Tool measurementTool(Identifier id) {
         var current = session;
         return current == null || id == null ? null : current.measurementTools.get(id);
@@ -442,7 +457,7 @@ public final class Companion implements ClientModInitializer {
         if (current.gamePack != null) {
             long deadline = System.nanoTime() + GamePackFetch.SESSION_NANOS;
             Path local = PackCache.materialize(cache, downloads, current.offer.manifest(),
-                    current.gamePack.window(deadline, GamePackFetch.NO_PROGRESS_NANOS));
+                    current.gamePack.window(deadline, GamePackFetch.NO_PROGRESS_NANOS, current.archive));
             loadCatalogs(current, local);
             LOGGER.info("Loaded verified moddedMC assets over the game connection {}", current.offer.manifest());
             return local;
@@ -519,6 +534,7 @@ public final class Companion implements ClientModInitializer {
         current.modelTints = ModelTints.load(local);
         current.itemModelTints = ModelTints.loadItems(local);
         current.itemGauges = ItemGauges.load(local);
+        current.itemEnergyGauges = ItemEnergyGauges.load(local);
         current.measurementTools = MeasurementTools.load(local);
     }
 

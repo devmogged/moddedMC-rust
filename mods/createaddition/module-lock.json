@@ -18,6 +18,13 @@
       },
       "sha256": "920b9d36b1e613897bff202f9ee263fb8ca5ae03f509a2d1a4c0749815520144"
     },
+    "damage_keys": {
+      "path": "src/release_damage_keys.rs",
+      "rules": {
+        "damage_keys-rules.json": "91817fa0bc5de5c6aaa064b53822503215f9538f5c4e5466cf8885741e677e1b"
+      },
+      "sha256": "e2632ca0d0db3945acdf88b9301c6a44731f7b1024b0cd4146cdccfa24ad7745"
+    },
     "fluids": {
       "path": "src/release_fluids.rs",
       "resources": {
@@ -69,9 +76,9 @@
     "machine_owners": {
       "path": "src/release_machine_owners.rs",
       "rules": {
-        "machine_owners-rules.json": "de8ac3eee9b34b1fc8a78037de9d10e4f43f8d1c6778b91d4f97aacb63d423b5"
+        "machine_owners-rules.json": "69fbf70ed9a1c7df7527e3c69cbd2dde34c139ea1c6183ed7337d3858e567c17"
       },
-      "sha256": "92be72b274f8824002c5a261961287083d2d38a5139d21458b83ae95d9d7aee4"
+      "sha256": "84f849e0576dcaafcc0f384d663584e7c1cc3da5fe3f2c61a64f5bedbc04a48f"
     },
     "maps": {
       "path": "src/release_item_maps.rs",

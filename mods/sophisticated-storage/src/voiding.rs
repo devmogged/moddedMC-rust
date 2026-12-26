@@ -1,6 +1,7 @@
 use std::sync::{LazyLock, OnceLock};
 
 use fastnbt::Value;
+use moddedmc_api::content::World;
 
 use crate::{
     blocks::Storage,
@@ -162,6 +163,23 @@ pub(crate) fn installed(inventory: &Inventory) -> bool {
         })
 }
 
+fn slot_overflow_enabled(inventory: &Inventory, storage: &Storage) -> bool {
+    stack_upgrades::installed(inventory.entity_data())
+        .iter()
+        .any(|entry| {
+            let Value::Compound(upgrade) = entry else {
+                return false;
+            };
+            let Some(id) = filters::item_id(upgrade).filter(|id| label(id).is_some()) else {
+                return false;
+            };
+            let settings = filters::settings(upgrade).unwrap_or(&DEFAULT_SETTINGS);
+            settings.get("enabled") != Some(&Value::Byte(0))
+                && kind(id, storage.is_limited()).resolve(settings).void_mode
+                    == Some(VoidMode::SlotOverflow)
+        })
+}
+
 pub(crate) fn slot_overflow_match_with(
     inventory: &Inventory,
     storage: &Storage,
@@ -188,6 +206,50 @@ pub(crate) fn slot_overflow_match_with(
                 })
         },
     )
+}
+
+/// Ordinary number-key offers to empty projected rungs use Core's released
+/// distinction, whether the compression range has already formed or not.
+/// The same installed Void wrapper must pass the filter, GUI flag and tracker;
+/// another wrapper cannot lend its settings.
+pub(crate) fn empty_hotbar_slot_overflow(
+    inventory: &Inventory,
+    storage: &Storage,
+    stack: &Compound,
+    exact_full: impl Fn() -> bool,
+    additional: impl Fn(&Compound, &str) -> bool,
+) -> bool {
+    let Some(id) = filters::item_id(stack) else {
+        return false;
+    };
+    matches_where(
+        inventory,
+        storage,
+        stack,
+        VoidMode::SlotOverflow,
+        true,
+        |settings| {
+            empty_hotbar_tracker_match(settings, &exact_full, || {
+                additional(settings, id)
+                    || inventory.any_stack(|sample| {
+                        filters::item_id(sample) == Some(id)
+                            && filters::matches_sample(settings, stack, id, sample)
+                    })
+            })
+        },
+    )
+}
+
+fn empty_hotbar_tracker_match(
+    settings: &Compound,
+    exact_full: impl FnOnce() -> bool,
+    partial_or_full: impl FnOnce() -> bool,
+) -> bool {
+    if filters::flag(settings, "match_durability") && filters::flag(settings, "match_components") {
+        exact_full()
+    } else {
+        partial_or_full()
+    }
 }
 
 pub(crate) fn gui(inventory: &Inventory, storage: &Storage, bytes: &[u8]) -> bool {
@@ -254,6 +316,56 @@ pub(crate) fn offer(
     bytes: &[u8],
     limit: u32,
 ) -> Option<(Option<usize>, i32)> {
+    quote_offer(inventory, storage, bytes, limit, |inventory, stack| {
+        let void_empty = slot_overflow_match(inventory, storage, stack);
+        inventory.insert_with_void(bytes, limit, void_empty)
+    })
+}
+
+/// The ordinary stash offer and canonical carried stash pay the same trial.
+/// Slot Overflow must observe the contents left by each paid compactor callback,
+/// not the matching partial stack that existed at the beginning of the offer.
+pub(crate) fn offer_stash(
+    world: Option<World<'_>>,
+    inventory: &mut Inventory,
+    storage: &Storage,
+    bytes: &[u8],
+    limit: u32,
+) -> Option<(Option<usize>, i32)> {
+    if let Some(world) = world
+        && slot_overflow_enabled(inventory, storage)
+        && crate::compacting::active(inventory)
+    {
+        return quote_offer(inventory, storage, bytes, limit, |inventory, _| {
+            inventory.insert_ordered(
+                bytes,
+                limit,
+                |inventory, stack, empty| {
+                    matches(inventory, storage, stack, VoidMode::Always, false)
+                        || (empty && slot_overflow_match(inventory, storage, stack))
+                },
+                |inventory| {
+                    crate::compacting::on_insert(world, storage, inventory, bytes, false);
+                },
+            )
+        });
+    }
+    let result = offer(inventory, storage, bytes, limit)?;
+    if result.0.is_some()
+        && let Some(world) = world
+    {
+        crate::compacting::on_insert(world, storage, inventory, bytes, false);
+    }
+    Some(result)
+}
+
+fn quote_offer(
+    inventory: &mut Inventory,
+    storage: &Storage,
+    bytes: &[u8],
+    limit: u32,
+    insert: impl FnOnce(&mut Inventory, &Compound) -> Option<(Option<usize>, i32)>,
+) -> Option<(Option<usize>, i32)> {
     let stack = decode_stack(bytes)?;
     if matches(inventory, storage, &stack, VoidMode::Always, false)
         || (inventory.contains_full(&stack, limit)
@@ -261,8 +373,7 @@ pub(crate) fn offer(
     {
         return Some((None, 0));
     }
-    let void_empty = slot_overflow_match(inventory, storage, &stack);
-    let (last, remaining) = inventory.insert_with_void(bytes, limit, void_empty)?;
+    let (last, remaining) = insert(inventory, &stack)?;
     let void_rest = remaining != 0
         && inventory.contains_full(&stack, limit)
         && (matches(inventory, storage, &stack, VoidMode::SlotOverflow, false)
@@ -274,6 +385,38 @@ pub(crate) fn offer(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn empty_hotbar_never_counts_partial_when_both_flags_are_strict() {
+        let mut settings = Compound::from([
+            ("match_durability".into(), Value::Byte(1)),
+            ("match_components".into(), Value::Byte(1)),
+        ]);
+        let partial_called = std::cell::Cell::new(false);
+        assert!(!empty_hotbar_tracker_match(
+            &settings,
+            || false,
+            || {
+                partial_called.set(true);
+                true
+            }
+        ));
+        assert!(empty_hotbar_tracker_match(
+            &settings,
+            || true,
+            || {
+                partial_called.set(true);
+                false
+            }
+        ));
+        assert!(!partial_called.get());
+        settings.insert("match_durability".into(), Value::Byte(0));
+        assert!(empty_hotbar_tracker_match(&settings, || false, || true));
+        assert!(!empty_hotbar_tracker_match(&settings, || true, || false));
+        settings.insert("match_durability".into(), Value::Byte(1));
+        settings.insert("match_components".into(), Value::Byte(0));
+        assert!(empty_hotbar_tracker_match(&settings, || false, || true));
+    }
 
     #[test]
     fn omitted_void_flags_follow_their_own_release_profile() {

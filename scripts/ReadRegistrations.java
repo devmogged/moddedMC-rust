@@ -1,7 +1,11 @@
 // Print straight-line declarations for the native importer. The mod is
 // input to ClassFile.parse, never part of the class path or a ClassLoader.
 import java.io.DataInputStream;
+import java.io.DataOutputStream;
+import java.io.EOFException;
 import java.io.IOException;
+import java.io.OutputStream;
+import java.io.PrintStream;
 import java.lang.classfile.ClassFile;
 import java.lang.classfile.CodeModel;
 import java.lang.classfile.Instruction;
@@ -508,8 +512,17 @@ class ReadRegistrations {
         if (sites.length() != header) emitGoal(sites);
     }
 
+    // The independent table views are pure inspection of the same parsed
+    // class. Share that model only for an explicitly bounded multi-view request.
+    static final Set<String> INDEX_VIEWS = Set.of("--tables", "--typed-tables",
+            "--factory-services", "--factory-receivers", "--settings-facades");
+
     static void read(byte[] bytes, String mode, boolean privateMembers, MessageDigest sourceDigests) throws IOException {
-        var model = ClassFile.of().parse(bytes);
+        readModel(ClassFile.of().parse(bytes), bytes, mode, privateMembers, sourceDigests);
+    }
+
+    static void readModel(java.lang.classfile.ClassModel model, byte[] bytes, String mode,
+                          boolean privateMembers, MessageDigest sourceDigests) throws IOException {
         String owner = symbol(model.thisClass().asInternalName());
         if (owner.equals("?")) {
             if (mode.equals("--settings") || mode.startsWith("--config-"))
@@ -616,6 +629,21 @@ class ReadRegistrations {
             }
             return;
         }
+        if (mode.equals("--final-field-tables")) {
+            tables(model, owner, false, false, false, false);
+            // Registration identity must be an actual final field, not merely
+            // a unique observed write in a potentially opaque initializer.
+            for (var field : model.fields()) {
+                if (!field.flags().has(java.lang.reflect.AccessFlag.STATIC)
+                        || !field.flags().has(java.lang.reflect.AccessFlag.FINAL)) continue;
+                String fieldName = symbol(field.fieldName().stringValue());
+                String descriptor = symbol(field.fieldType().stringValue());
+                if (!fieldName.equals("?") && !descriptor.equals("?"))
+                    emitGoal(new StringBuilder(owner).append("\t<static-final>\t").append(fieldName)
+                            .append("\tFIELD ").append(descriptor));
+            }
+            return;
+        }
         if (mode.equals("--tables") || mode.equals("--typed-tables") || mode.equals("--device-slots") || mode.equals("--settings")) {
             tables(model, owner, mode.equals("--settings"), privateMembers, mode.equals("--device-slots"), mode.equals("--typed-tables"));
             return;
@@ -714,7 +742,9 @@ class ReadRegistrations {
             if (!method.flags().has(java.lang.reflect.AccessFlag.STATIC)) continue;
             boolean blockItem = type.startsWith("(" + DEFERRED_BLOCK + ")")
                     && (type.endsWith("/BlockItem;") || type.endsWith("/Item;"));
-            if (!name.equals("<clinit>") && !type.endsWith("/Item;") && !type.endsWith("/Item$Properties;")
+            boolean propertiesHelper = mode.equals("--factory-strength") && type.equals(
+                    "()Lnet/minecraft/world/level/block/state/BlockBehaviour$Properties;");
+            if (!propertiesHelper && !name.equals("<clinit>") && !type.endsWith("/Item;") && !type.endsWith("/Item$Properties;")
                     && !type.endsWith("/FoodProperties;") && !type.endsWith("/MobEffectInstance;")
                     && !type.endsWith("/Block;")
                     && !type.endsWith("/RotatedPillarBlock;") && !type.endsWith("/WallBlock;")
@@ -1172,6 +1202,95 @@ class ReadRegistrations {
 
     public static void main(String[] args) throws IOException {
         var input = new DataInputStream(System.in);
+        if (args.length == 1 && args[0].equals("--request-stream")) {
+            serve(input);
+        } else {
+            readRequest(input, args);
+        }
+    }
+
+    // One trusted local parser process, not a class loader or a network service.
+    // Each request still has the old options, exact class frames, separate
+    // emission budget, source digests and complete response/error boundary.
+    static void serve(DataInputStream input) throws IOException {
+        PrintStream original = System.out;
+        var wire = new DataOutputStream(original);
+        while (true) {
+            int count;
+            try {
+                count = input.readInt();
+            } catch (EOFException end) {
+                return;
+            }
+            if (count < 0 || count > 8) throw new IOException("Invalid reader options");
+            String[] options = new String[count];
+            for (int i = 0; i < count; i++) {
+                options[i] = input.readUTF();
+                if (options[i].length() > 128) throw new IOException("Invalid reader option length");
+            }
+            var output = new FramedOutput(wire);
+            // Retain the standalone reader's actual encoding and line endings.
+            // The fixed-size frame buffer avoids a second full Java output copy.
+            var response = new PrintStream(output, false, original.charset());
+            System.setOut(response);
+            try {
+                readRequest(input, options);
+                if (response.checkError()) throw new IOException("Registration response failed");
+                output.finish();
+            } finally {
+                System.setOut(original);
+            }
+        }
+    }
+
+    static final class FramedOutput extends OutputStream {
+        private final DataOutputStream wire;
+        private final byte[] buffer = new byte[65536];
+        private int used;
+
+        FramedOutput(DataOutputStream wire) { this.wire = wire; }
+
+        @Override
+        public void write(int value) throws IOException {
+            if (used == buffer.length) flush();
+            buffer[used++] = (byte) value;
+        }
+
+        @Override
+        public void write(byte[] value, int start, int count) throws IOException {
+            while (count > 0) {
+                if (used == buffer.length) flush();
+                int amount = Math.min(count, buffer.length - used);
+                System.arraycopy(value, start, buffer, used, amount);
+                start += amount;
+                count -= amount;
+                used += amount;
+            }
+        }
+
+        @Override
+        public void flush() throws IOException {
+            if (used == 0) return;
+            wire.writeInt(used);
+            wire.write(buffer, 0, used);
+            wire.flush();
+            used = 0;
+        }
+
+        void finish() throws IOException {
+            flush();
+            wire.writeInt(0);
+            wire.flush();
+        }
+    }
+
+    static void readRequest(DataInputStream input, String[] args) throws IOException {
+        emitted = 0;
+        boolean multipleViews = args.length > 0 && args[0].equals("--index-views");
+        List<String> views = multipleViews ? List.of(args).subList(1, args.length) : List.of();
+        if (multipleViews && (views.size() < 2 || views.size() > INDEX_VIEWS.size()
+                || !INDEX_VIEWS.containsAll(views) || new HashSet<>(views).size() != views.size()))
+            throw new IOException("Invalid registration index views");
         boolean privateMembers = args.length == 2 && Set.of("--tables", "--typed-tables").contains(args[0])
                 && args[1].equals("--private-members");
         boolean pinnedSources = args.length == 2 && args[1].equals("--source-digest")
@@ -1193,7 +1312,15 @@ class ReadRegistrations {
             if (size < 0 || size > 32 * 1024 * 1024) throw new IOException("Invalid class length");
             var bytes = new byte[size];
             input.readFully(bytes);
-            read(bytes, args.length == 1 || privateMembers || pinnedSources ? args[0] : "", privateMembers, sourceDigests);
+            if (multipleViews) {
+                var model = ClassFile.of().parse(bytes);
+                for (int view = 0; view < views.size(); ++view) {
+                    System.out.println("@view:" + view);
+                    readModel(model, bytes, views.get(view), false, null);
+                }
+            } else {
+                read(bytes, args.length == 1 || privateMembers || pinnedSources ? args[0] : "", privateMembers, sourceDigests);
+            }
         }
     }
 }

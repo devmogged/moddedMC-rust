@@ -31,6 +31,8 @@ use crate::{
     saved_data::{self, TransferOutcome},
 };
 
+pub(super) mod coupling_removal;
+
 #[derive(Clone)]
 pub struct Registration {
     owner: usize,
@@ -47,6 +49,7 @@ struct Click {
     tools: [String; 2],
     archive: u64,
     callback: abi::NativeCartClickFn,
+    removal: Option<abi::NativeCartPreDestroyFn>,
 }
 
 pub(super) static OWNERS: native::HookList<Registration> = native::HookList::new();
@@ -122,6 +125,7 @@ pub unsafe extern "C" fn stage_click(
         tools: [primary.to_owned(), wrench.to_owned()],
         archive,
         callback,
+        removal: None,
     });
     code::OK
 }
@@ -318,7 +322,8 @@ fn before_destroy(cart: &AbstractMinecart) -> bool {
         .iter()
         .filter(|owner| marker.child_tags.contains_key(owner.marker.as_str()));
     let Some(owner) = found.next() else {
-        return true;
+        drop(marker);
+        return coupling_removal::before_destroy(cart, &world, &owners);
     };
     if found.next().is_some()
         || !marker

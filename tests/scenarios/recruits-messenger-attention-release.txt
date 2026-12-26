@@ -1,0 +1,38 @@
+# Observe a live glance on the paid courier at the exact tick when an owner dispatches it.
+mods target\mods\recruits.mmc
+start
+steps recruits-specialist-noble
+steps recruits-specialist-cargo
+cmd tp @e[tag=courier,limit=1] 1038.5 101 1025.5
+bot cmd recruits group blue hold
+await 15 Order hold: updated 1/1
+cmd fill 1031 96 1020 1046 99 1033 minecraft:air
+cmd fill 1031 95 1020 1046 95 1033 minecraft:stone
+cmd setblock 1042 104 1025 minecraft:stone
+cmd tp alice 1042.5 105 1025.5
+await-cmd 15 ^Test passed && execute positioned 1042.5 105 1025.5 if entity @a[name=alice,distance=..1]
+await-cmd 90 The game is frozen && execute if entity @e[tag=courier,x_rotation=-90..-22] run tick freeze
+cmd data get entity @e[tag=courier,limit=1] Rotation
+await 10 Villager has the following entity data: \[
+bot cmd recruits messenger @e[tag=courier,limit=1] send bob watch-release
+await 15 Companion mission updated
+cmd fill 1040 100 1024 1044 100 1027 minecraft:air
+cmd execute at @e[tag=courier,limit=1] run tp alice ~3 ~-5 ~
+await-cmd 15 ^Test passed && execute at @e[tag=courier,limit=1] positioned ~3 ~-5 ~ if entity @a[name=alice,distance=..0.5]
+await-cmd 15 ^Test passed && execute at @e[tag=courier,limit=1] if entity @a[name=alice,distance=..7]
+cmd summon minecraft:item 1044.5 101.2 1032.5 {Item:{id:"minecraft:stone",count:1},Age:0s,PickupDelay:2000s,Tags:["clock"]}
+await-cmd 10 has the following entity data: 0s$ && data get entity @e[tag=clock,limit=1] Age
+cmd tick step 12
+await-cmd 15 has the following entity data: 12s$ && data get entity @e[tag=clock,limit=1] Age
+cmd data get entity @e[tag=courier,limit=1] Rotation
+await 10 Villager has the following entity data: \[
+await-cmd 15 ^Test passed && execute if entity @e[tag=courier,x_rotation=-90..5]
+await-cmd 20 ^Test passed && execute positioned 1038.5 101 1025.5 if entity @e[tag=courier,distance=..3]
+cmd tick unfreeze
+cmd tick sprint 300t
+await 90 Messenger from alice: watch-release
+await-cmd 90 ^Target tick rate: [0-9.]+ per second\.$ && tick query
+cmd clear bob minecraft:diamond 0
+await 15 No items were found on player bob
+reject-log (?i)panicked|duplicate.*uuid|\[bot\] error
+stop

@@ -217,7 +217,8 @@ tick 25
 cmd execute if block 1025 100 1022 minecraft:redstone_lamp[lit=true] in minecraft:the_nether if block 1029 100 1023 minecraft:redstone_lamp[lit=true] run say RF_FUZZY_TOTAL
 expect RF_FUZZY_TOTAL$
 
-# An upper alias that initially denies the actual blue fluid cannot contribute or hide the admitted lower face.
+# Both connected faces expose one canonical blue bank. The upper input filter
+# must not hide retained fluid, even after the other physical contact is removed.
 cmd execute in minecraft:the_nether run setblock 1025 101 1028 refinedstorage:cable
 cmd execute in minecraft:the_nether run setblock 1026 101 1028 refinedstorage:external_storage[facing=east]
 cmd execute in minecraft:the_nether run data merge block 1026 101 1028 {refinedstorage_external:{priority:80,allow:1b,insert:1b,extract:1b,signal:0b,filters:[],fluid_filters:[{id:"railways:paint",components:{Color:"red"},amount:1000L},{},{},{},{},{},{},{},{}]}}
@@ -226,8 +227,21 @@ cmd execute if block 1025 100 1022 minecraft:redstone_lamp[lit=true] in minecraf
 expect RF_FUZZY_ALIASES_FILTERED$
 cmd execute in minecraft:the_nether run setblock 1026 100 1028 minecraft:air
 tick 25
-cmd execute if block 1025 100 1022 minecraft:redstone_lamp[lit=false] in minecraft:the_nether if block 1029 100 1023 minecraft:redstone_lamp[lit=false] run say RF_FUZZY_REJECTED_FACE
-expect RF_FUZZY_REJECTED_FACE$
+cmd execute if block 1025 100 1022 minecraft:redstone_lamp[lit=true] in minecraft:the_nether if block 1029 100 1023 minecraft:redstone_lamp[lit=true] run say RF_FUZZY_WRONG_INPUT_VISIBLE
+expect RF_FUZZY_WRONG_INPUT_VISIBLE$
+cmd execute in minecraft:the_nether run data modify block 1026 101 1028 refinedstorage_external.extract set value 0b
+tick 25
+cmd execute if block 1025 100 1022 minecraft:redstone_lamp[lit=true] in minecraft:the_nether if block 1029 100 1023 minecraft:redstone_lamp[lit=true] run say RF_FUZZY_INSERT_ONLY_VISIBLE
+expect RF_FUZZY_INSERT_ONLY_VISIBLE$
+cmd execute in minecraft:the_nether run data modify block 1026 101 1028 refinedstorage_external.signal set value 1b
+tick 25
+cmd execute if block 1025 100 1022 minecraft:redstone_lamp[lit=false] in minecraft:the_nether if block 1029 100 1023 minecraft:redstone_lamp[lit=false] if data block 1027 100 1028 tankFluid{amount:500,components:{Color:"blue"}} run say RF_FUZZY_DISABLED_FACE
+expect RF_FUZZY_DISABLED_FACE$
+cmd execute in minecraft:the_nether run data modify block 1026 101 1028 refinedstorage_external.signal set value 0b
+cmd execute in minecraft:the_nether run data modify block 1026 101 1028 refinedstorage_external.extract set value 1b
+tick 25
+cmd execute if block 1025 100 1022 minecraft:redstone_lamp[lit=true] in minecraft:the_nether if block 1029 100 1023 minecraft:redstone_lamp[lit=true] run say RF_FUZZY_REENABLED_FACE
+expect RF_FUZZY_REENABLED_FACE$
 cmd execute in minecraft:the_nether run data modify block 1026 101 1028 refinedstorage_external.fluid_filters[0].components.Color set value "blue"
 tick 25
 cmd execute if block 1025 100 1022 minecraft:redstone_lamp[lit=true] in minecraft:the_nether if block 1029 100 1023 minecraft:redstone_lamp[lit=true] run say RF_FUZZY_UPPER_PAID

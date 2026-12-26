@@ -34,6 +34,7 @@ dependencies = [
  "fastnbt",
  "flate2",
  "moddedmc-api",
+ "moddedmc-block-components",
  "moddedmc-processing-ingredients",
  "moddedmc-processing-results",
  "moddedmc-startup-settings",
@@ -929,6 +930,7 @@ version = "0.1.0"
 dependencies = [
  "fastnbt",
  "moddedmc-api",
+ "serde_json",
 ]
 
 [[package]]
@@ -1082,6 +1084,7 @@ dependencies = [
  "libc",
  "serde",
  "serde_json",
+ "sha1",
  "sha2",
  "toml",
  "zip",

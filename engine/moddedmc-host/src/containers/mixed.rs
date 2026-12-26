@@ -2972,6 +2972,220 @@ fn commit_native_edits(
     }
 }
 
+/// One exact native-sided source pays the placement chosen by the ordinary
+/// block registry for its real colocated machine, all under one journal.
+pub static MACHINE_NATIVE_ITEM_PLACEMENT: abi::MachineNativeItemPlacementV1 =
+    abi::MachineNativeItemPlacementV1 {
+        size: size_of::<abi::MachineNativeItemPlacementV1>(),
+        place: place_machine_native_item,
+    };
+
+const MACHINE_FACES: [&str; 6] = ["down", "up", "north", "south", "west", "east"];
+
+fn machine_step(pos: BlockPos, face: u8) -> Option<BlockPos> {
+    let (x, y, z) = match face {
+        0 => (0, -1, 0),
+        1 => (0, 1, 0),
+        2 => (0, 0, -1),
+        3 => (0, 0, 1),
+        4 => (-1, 0, 0),
+        5 => (1, 0, 0),
+        _ => return None,
+    };
+    Some(BlockPos::new(
+        pos.0.x.checked_add(x)?,
+        pos.0.y.checked_add(y)?,
+        pos.0.z.checked_add(z)?,
+    ))
+}
+
+fn machine_neighbors(a: BlockPos, b: BlockPos) -> bool {
+    (0..6).any(|face| machine_step(a, face) == Some(b))
+}
+
+fn machine_guard_facing(cell: &ContentEntitySettlement, facing: u8) -> bool {
+    let Some(state) = pumpkin_data::content::state(cell.expected.state.as_u32()) else {
+        return false;
+    };
+    MACHINE_FACES
+        .get(usize::from(facing))
+        .is_some_and(|name| state.properties.get("facing") == Some(*name))
+}
+
+fn machine_placement_route(
+    raw: WorldRef,
+    cells: &[ContentEntitySettlement; 3],
+    source: BlockPos,
+    source_face: u8,
+    dest: BlockPos,
+    dest_face: u8,
+) -> bool {
+    let [machine, controller, external] = cells;
+    let locations = [
+        machine.position,
+        controller.position,
+        external.position,
+        source,
+        dest,
+    ];
+    if locations
+        .iter()
+        .enumerate()
+        .any(|(i, pt)| locations[..i].contains(pt))
+    {
+        return false;
+    }
+    cells.iter().all(|guard| {
+        guard.expected.entity.as_ref() == Some(&guard.replacement)
+            && crate::content::owns_block_in_tick(raw, guard.expected.state)
+    }) && machine_guard_facing(machine, dest_face ^ 1)
+        && machine_guard_facing(external, source_face ^ 1)
+        && machine_neighbors(controller.position, machine.position)
+        && machine_neighbors(controller.position, external.position)
+        && machine_step(dest, dest_face) == Some(machine.position)
+        && machine_step(source, source_face) == Some(external.position)
+}
+
+unsafe extern "C" fn place_machine_native_item(
+    raw: WorldRef,
+    debit: *const abi::NativeContainerDebit,
+    guards: *const abi::ContentEntityEdit,
+    guard_count: usize,
+    position: Pos,
+    face: u8,
+    hit: abi::Vec3,
+    yaw: f32,
+    pitch: f32,
+) -> bool {
+    use pumpkin_protocol::{codec::var_int::VarInt, java::server::play::SUseItemOn};
+    use pumpkin_util::math::vector3::Vector3;
+
+    if guard_count != 3
+        || guards.is_null()
+        || face >= 6
+        || !yaw.is_finite()
+        || !(-90.0..=90.0).contains(&pitch)
+        || hit.0.iter().any(|value| !(0.0..=1.0).contains(value))
+    {
+        return false;
+    }
+    // SAFETY: the caller supplies three initialized guards and a borrowed
+    // native slot and live world for this synchronous callback.
+    let (Some(world), Some(debit), guards) = (unsafe {
+        (
+            world(raw).and_then(crate::content::shared),
+            debit.as_ref(),
+            std::slice::from_raw_parts(guards, guard_count),
+        )
+    }) else {
+        return false;
+    };
+    if debit.count != 1
+        || debit.face >= 6
+        || BlockStateId::from_runtime_id(debit.state)
+            .is_none_or(|state| state.to_block().id != Block::BARREL.id)
+    {
+        return false;
+    }
+    let [machine, controller, external] = guards else {
+        return false;
+    };
+    let (Some(machine), Some(controller), Some(external)) = (
+        decode_participant(machine),
+        decode_participant(controller),
+        decode_participant(external),
+    ) else {
+        return false;
+    };
+    let cells = [machine, controller, external];
+    let (source, dest) = (block_pos(debit.position), block_pos(position));
+    if !machine_placement_route(raw, &cells, source, debit.face, dest, face)
+        || !world
+            .get_block_state_id_if_loaded(&dest)
+            .is_some_and(|state| state.to_state().is_air())
+    {
+        return false;
+    }
+    let Some(expected) = read_exact_stack(debit.expected).filter(|stack| !stack.is_empty()) else {
+        return false;
+    };
+    let moved = expected.copy_with_count(1);
+    // The separate stand-in post-placement hook is not covered by this
+    // native-selected block-cell plan and cannot represent the paid result.
+    if moved
+        .get_custom_data(crate::NAMESPACE, crate::ITEM_BLOCK_KEY)
+        .is_some()
+    {
+        return false;
+    }
+    let Some(direction) = BlockDirection::all().get(usize::from(face)).copied() else {
+        return false;
+    };
+    let packet = SUseItemOn {
+        hand: VarInt(0),
+        position: dest,
+        face: VarInt(i32::from(direction.to_index())),
+        cursor_pos: Vector3::new(hit.0[0] as f32, hit.0[1] as f32, hit.0[2] as f32),
+        inside_block: false,
+        is_against_world_border: false,
+        sequence: VarInt(0),
+    };
+    world.block_registry.place_block_at_plan_journaled(
+        &world,
+        &moved,
+        &packet,
+        direction,
+        yaw,
+        pitch,
+        &mut |plan| {
+            let [target] = plan else {
+                return false;
+            };
+            if target.position != dest || !target.before.to_state().is_air() {
+                return false;
+            }
+            settle_native::<1>(
+                &world,
+                source,
+                debit.state,
+                debit.face,
+                debit.slot,
+                &expected,
+                NativeDelta::Extract(&moved),
+                MixedDestination::GuardedPlacement {
+                    participants: &cells,
+                    plan,
+                },
+                None,
+            )
+        },
+    )
+}
+
+/// Reject impossible or inverted geometry at the same boundary used by the
+/// actual signed network destination; no unpinned vertical fallback.
+#[cfg(test)]
+mod machine_placement_geometry_tests {
+    use super::{BlockPos, machine_neighbors, machine_step};
+
+    #[test]
+    fn six_physical_faces_are_reciprocal_and_adjacent_only() -> Result<(), &'static str> {
+        let center = BlockPos::new(0, 101, 0);
+        for face in 0..6 {
+            let adjacent = machine_step(center, face).ok_or("valid face")?;
+            assert!(machine_neighbors(center, adjacent));
+            assert_eq!(machine_step(adjacent, face ^ 1), Some(center));
+            assert_ne!(machine_step(adjacent, face), Some(center));
+        }
+        assert!(!machine_neighbors(center, center));
+        assert!(!machine_neighbors(center, BlockPos::new(0, 101, 2)));
+        assert!(!machine_neighbors(center, BlockPos::new(1, 101, 1)));
+        assert_eq!(machine_step(center, 6), None);
+        assert_eq!(machine_step(BlockPos::new(i32::MAX, 101, 0), 5), None);
+        Ok(())
+    }
+}
+
 #[cfg(test)]
 mod linked_plain_buckets {
     use super::{ItemStack, NbtCompound, Str, abi, plain_fluid_bucket_after};

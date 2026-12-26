@@ -1,0 +1,77 @@
+# -Seed 7526. Seeded quart = (256,20,257); raw quart = (257,20,257).
+# Native appearance selection uses the same loaded-biome API as custom spawn eligibility.
+# All four trials use real /fillbiome, a new adult, mutually exclusive variants and one fixed block.
+# Does not test natural spawn odds.
+mods target/mods/saints-dragons.mmc
+datapack tests/fixtures/steghatch-border two_cells
+start
+botstart edgeqa
+await 90 \[bot\] joined as edgeqa
+cmd gamemode creative edgeqa
+cmd gamerule minecraft:spawn_mobs false
+cmd tp edgeqa 1036 85 1036
+await 20 Teleported edgeqa
+cmd forceload add 1024 1024 1039 1039
+await-cmd 90 ^Test passed && execute if loaded 1024 76 1024 if loaded 1039 90 1039
+cmd fill 1024 79 1024 1039 79 1039 minecraft:stone
+await 15 Successfully filled|No blocks were filled
+cmd fill 1024 80 1024 1039 88 1039 minecraft:air
+await 15 Successfully filled|No blocks were filled
+# same_cave
+cmd fillbiome 1024 76 1024 1039 87 1039 minecraft:lush_caves
+await 30 biome entry/entries set|biomes set|biome entries set
+await-cmd 10 ^Test passed && execute unless entity @e[type=minecraft:ravager,tag=!sd_edge_spent,x=1028,y=80,z=1028,distance=..5]
+cmd saintsdragons spawn stegonaut 1028 80 1028
+await 15 saintsdragons:stegonaut: spawned
+await-cmd 20 ^Test passed\. Count: 1$ && execute unless entity @e[type=minecraft:ravager,tag=!sd_edge_spent,nbt={data:{"saintsdragons:appearance":{custom_variant:"zzzbiometest:plain"}}},x=1028,y=80,z=1028,distance=..3] if entity @e[type=minecraft:ravager,tag=!sd_edge_spent,nbt={data:{moddedmc:{mob:"saintsdragons:stegonaut"},"saintsdragons:appearance":{custom_variant:"zzzbiometest:cave"}}},x=1028,y=80,z=1028,distance=..3]
+cmd data get entity @e[type=minecraft:ravager,tag=!sd_edge_spent,x=1028,y=80,z=1028,distance=..3,limit=1] Pos
+await 15 has the following entity data
+cmd tag @e[type=minecraft:ravager,tag=!sd_edge_spent,x=1028,y=80,z=1028,distance=..5] add sd_edge_spent
+await 15 Added tag
+cmd kill @e[type=minecraft:ravager,tag=sd_edge_spent,x=1028,y=80,z=1028,distance=..5]
+await 15 Killed
+# same_plain
+cmd fillbiome 1024 76 1024 1039 87 1039 minecraft:plains
+await 30 biome entry/entries set|biomes set|biome entries set
+await-cmd 10 ^Test passed && execute unless entity @e[type=minecraft:ravager,tag=!sd_edge_spent,x=1028,y=80,z=1028,distance=..5]
+cmd saintsdragons spawn stegonaut 1028 80 1028
+await 15 saintsdragons:stegonaut: spawned
+await-cmd 20 ^Test passed\. Count: 1$ && execute unless entity @e[type=minecraft:ravager,tag=!sd_edge_spent,nbt={data:{"saintsdragons:appearance":{custom_variant:"zzzbiometest:cave"}}},x=1028,y=80,z=1028,distance=..3] if entity @e[type=minecraft:ravager,tag=!sd_edge_spent,nbt={data:{moddedmc:{mob:"saintsdragons:stegonaut"},"saintsdragons:appearance":{custom_variant:"zzzbiometest:plain"}}},x=1028,y=80,z=1028,distance=..3]
+cmd data get entity @e[type=minecraft:ravager,tag=!sd_edge_spent,x=1028,y=80,z=1028,distance=..3,limit=1] Pos
+await 15 has the following entity data
+cmd tag @e[type=minecraft:ravager,tag=!sd_edge_spent,x=1028,y=80,z=1028,distance=..5] add sd_edge_spent
+await 15 Added tag
+cmd kill @e[type=minecraft:ravager,tag=sd_edge_spent,x=1028,y=80,z=1028,distance=..5]
+await 15 Killed
+# flip_cave
+cmd fillbiome 1024 76 1024 1039 87 1039 minecraft:plains
+await 30 biome entry/entries set|biomes set|biome entries set
+cmd fillbiome 1024 80 1028 1027 83 1031 minecraft:lush_caves
+await 30 biome entry/entries set|biomes set|biome entries set
+await-cmd 10 ^Test passed && execute unless entity @e[type=minecraft:ravager,tag=!sd_edge_spent,x=1028,y=80,z=1028,distance=..5]
+cmd saintsdragons spawn stegonaut 1028 80 1028
+await 15 saintsdragons:stegonaut: spawned
+await-cmd 20 ^Test passed\. Count: 1$ && execute unless entity @e[type=minecraft:ravager,tag=!sd_edge_spent,nbt={data:{"saintsdragons:appearance":{custom_variant:"zzzbiometest:plain"}}},x=1028,y=80,z=1028,distance=..3] if entity @e[type=minecraft:ravager,tag=!sd_edge_spent,nbt={data:{moddedmc:{mob:"saintsdragons:stegonaut"},"saintsdragons:appearance":{custom_variant:"zzzbiometest:cave"}}},x=1028,y=80,z=1028,distance=..3]
+cmd data get entity @e[type=minecraft:ravager,tag=!sd_edge_spent,x=1028,y=80,z=1028,distance=..3,limit=1] Pos
+await 15 has the following entity data
+cmd tag @e[type=minecraft:ravager,tag=!sd_edge_spent,x=1028,y=80,z=1028,distance=..5] add sd_edge_spent
+await 15 Added tag
+cmd kill @e[type=minecraft:ravager,tag=sd_edge_spent,x=1028,y=80,z=1028,distance=..5]
+await 15 Killed
+# flip_plain
+cmd fillbiome 1024 76 1024 1039 87 1039 minecraft:lush_caves
+await 30 biome entry/entries set|biomes set|biome entries set
+cmd fillbiome 1024 80 1028 1027 83 1031 minecraft:plains
+await 30 biome entry/entries set|biomes set|biome entries set
+await-cmd 10 ^Test passed && execute unless entity @e[type=minecraft:ravager,tag=!sd_edge_spent,x=1028,y=80,z=1028,distance=..5]
+cmd saintsdragons spawn stegonaut 1028 80 1028
+await 15 saintsdragons:stegonaut: spawned
+await-cmd 20 ^Test passed\. Count: 1$ && execute unless entity @e[type=minecraft:ravager,tag=!sd_edge_spent,nbt={data:{"saintsdragons:appearance":{custom_variant:"zzzbiometest:cave"}}},x=1028,y=80,z=1028,distance=..3] if entity @e[type=minecraft:ravager,tag=!sd_edge_spent,nbt={data:{moddedmc:{mob:"saintsdragons:stegonaut"},"saintsdragons:appearance":{custom_variant:"zzzbiometest:plain"}}},x=1028,y=80,z=1028,distance=..3]
+cmd data get entity @e[type=minecraft:ravager,tag=!sd_edge_spent,x=1028,y=80,z=1028,distance=..3,limit=1] Pos
+await 15 has the following entity data
+cmd tag @e[type=minecraft:ravager,tag=!sd_edge_spent,x=1028,y=80,z=1028,distance=..5] add sd_edge_spent
+await 15 Added tag
+cmd kill @e[type=minecraft:ravager,tag=sd_edge_spent,x=1028,y=80,z=1028,distance=..5]
+await 15 Killed
+bot quit
+stop

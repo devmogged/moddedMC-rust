@@ -25,6 +25,12 @@ pub const ESCAPE: u64 = 640;
 pub const SWIM_IDLE: u64 = 641;
 pub const ENTER_WATER: u64 = 646;
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct SwimParent {
+    id: i32,
+    uuid: [u8; 16],
+}
+
 #[derive(Default)]
 struct Course {
     entry: crate::combat_volitans::water::Entry,
@@ -38,6 +44,7 @@ struct Course {
     started: u64,
     roam: Option<Point>,
     following: bool,
+    parent_follow: Option<SwimParent>,
     breach: Option<(Point, u64)>,
     preference_failed: bool,
 }
@@ -68,6 +75,26 @@ impl Course {
         };
         self.following = distance.is_some_and(|d| d > threshold * threshold);
         self.following
+    }
+
+    /// DragonSwimFollowBehaviour: wild juveniles retain the selected adult
+    /// only while actively following, with distinct start and stop distances.
+    fn update_parent_follow(
+        &mut self,
+        at: Point,
+        find: impl FnOnce() -> Option<SwimParent>,
+        live_target: impl FnOnce(SwimParent) -> Option<Point>,
+    ) -> Option<Point> {
+        let previous = self.parent_follow.take();
+        let parent = previous.or_else(find)?;
+        let target = live_target(parent)?;
+        let distance = length_squared(offset(target, at));
+        let threshold = if previous.is_some() { 6.0 } else { 8.0 };
+        if !distance.is_finite() || distance <= threshold * threshold {
+            return None;
+        }
+        self.parent_follow = Some(parent);
+        Some(target)
     }
 
     // A completed wander ends before another one can start. Failed initial
@@ -238,6 +265,33 @@ fn find_shore(world: World<'_>, mob: Entity<'_>, v: EntityView, c: &mut Course, 
     }
 }
 
+/// Java submits the smoothed velocity to ordinary entity collision. Our
+/// whole-box preflight must not cancel the tangent when the leading edge of
+/// a wide swimmer touches a wall. Keep only components that still fit in
+/// water, in vanilla collision order: Y, then the larger horizontal axis.
+fn swim_step(wanted: Point, mut clear: impl FnMut(Point) -> bool) -> Point {
+    if clear(wanted) {
+        return wanted;
+    }
+    let axes = if wanted[0].abs() < wanted[2].abs() {
+        [1, 2, 0]
+    } else {
+        [1, 0, 2]
+    };
+    let mut result = [0.0; 3];
+    for axis in axes {
+        if wanted[axis] == 0.0 {
+            continue;
+        }
+        let mut candidate = result;
+        candidate[axis] = wanted[axis];
+        if clear(candidate) {
+            result = candidate;
+        }
+    }
+    result
+}
+
 /// GenericSwimSteeringController: 8 degree yaw, 0.45 pitch factor, 0.28/0.22 lerps.
 fn steer(
     world: World<'_>,
@@ -275,14 +329,9 @@ fn steer(
     let old = c.velocity.unwrap_or(v.motion);
     let step =
         std::array::from_fn(|i| old[i] + (desired[i] - old[i]) * if i == 1 { 0.22 } else { 0.28 });
-    let step = if mob.can_move_by(step) && wet(world, add(v.position, step)) {
-        step
-    } else {
-        if yaw_delta.abs() < 45.0 {
-            crate::flight_route::blocked(mob.id());
-        }
-        [0.0; 3]
-    };
+    let step = swim_step(step, |delta| {
+        mob.can_move_by(delta) && wet(world, add(v.position, delta))
+    });
     c.velocity = Some(step);
     mob.change(&EntityChange {
         mask: SET_MOTION | SET_YAW | SET_BODY_YAW | SET_HEAD_YAW,
@@ -325,6 +374,15 @@ fn swim(
 fn follow_swim_speed(volitans: bool, base_speed: f64, distance_squared: f64) -> f64 {
     let modifier = if volitans { 0.24 } else { 0.25 };
     base_speed * modifier * if distance_squared > 225.0 { 1.5 } else { 1.0 }
+}
+
+/// VolitansUnderwaterBreedBehaviour uses an ordinary water waypoint, not
+/// the combat chase's distance boost or its handoff to shore.
+pub(crate) fn volitans_courtship(world: World<'_>, mob: Entity<'_>, target: Point) {
+    let Some(view) = mob.view() else { return };
+    let mut course = take(mob);
+    swim(world, mob, view, &mut course, target, 1.42 * 0.20, 8.0);
+    put(mob, course);
 }
 
 /// Follow a submerged sleep-depth target with the same routed steering as swimming AI.
@@ -536,20 +594,138 @@ fn chase_inner(
     handled
 }
 
-fn owner_position(world: World<'_>, mob: Entity<'_>) -> Option<(Point, bool)> {
+#[derive(Clone, Copy)]
+struct OwnerPosition {
+    position: Point,
+    mounted: bool,
+    follow_target: Point,
+}
+
+/// DragonOwnerFollowTarget.swimTarget: a submerged unmounted owner is
+/// followed at the lower part of its actual body rather than its feet.
+/// Keep the existing target when the required observation is unavailable.
+fn submerged_owner_target(
+    mut position: Point,
+    mounted: bool,
+    submerged: bool,
+    height: Option<f64>,
+) -> Point {
+    if !mounted
+        && submerged
+        && let Some(height) = height
+        && height.is_finite()
+        && height > 0.0
+    {
+        let y = position[1] + height * 0.35;
+        if y.is_finite() {
+            position[1] = y;
+        }
+    }
+    position
+}
+
+fn owner_position(
+    world: World<'_>,
+    mob: Entity<'_>,
+    sample_swim_target: bool,
+) -> Option<OwnerPosition> {
     let uuid = crate::taming::owner(mob)?;
     let dimension = world.dimension_id()?;
     ENTITIES
         .get()?
         .with_entity_uuid(world, uuid, |level, owner| {
-            (level.dimension_id() == Some(dimension)
-                && owner.flags() & moddedmc_api::abi::ENTITY_ALIVE != 0)
-                .then(|| {
-                    owner
-                        .view()
-                        .map(|v| (v.position, owner.vehicle().is_some()))
+            if level.dimension_id() != Some(dimension)
+                || owner.flags() & moddedmc_api::abi::ENTITY_ALIVE == 0
+            {
+                return None;
+            }
+            let position = owner.view()?.position;
+            let mounted = owner.vehicle().is_some();
+            // Preserve dry/shore and mounted follow paths. Only the active
+            // submerged, unmounted swim owner needs a body-height observation.
+            let submerged = sample_swim_target
+                && !mounted
+                && owner
+                    .water_contact()
+                    .is_some_and(|(water, under, _)| water && under);
+            let height = if submerged {
+                owner.body().map(|body| body.max[1] - body.min[1])
+            } else {
+                None
+            };
+            Some(OwnerPosition {
+                position,
+                mounted,
+                follow_target: submerged_owner_target(position, mounted, submerged, height),
+            })
+        })
+        .flatten()
+}
+
+/// DragonSwimFollowBehaviour.followPosition for a same-species adult.
+fn wild_parent_destination(mut position: Point, eye_height: f64) -> Option<Point> {
+    if !position.iter().all(|p| p.is_finite()) || !eye_height.is_finite() || eye_height < 0.0 {
+        return None;
+    }
+    position[1] += eye_height * 0.5;
+    position[1].is_finite().then_some(position)
+}
+
+/// Match the original nearest adult search within the juvenile body's
+/// 12×6×12 inflation, without creating or modifying a saved family link.
+fn find_swim_parent(world: World<'_>, baby: Entity<'_>) -> Option<SwimParent> {
+    let (entities, mobs, body, view) = (ENTITIES.get()?, MOBS.get()?, baby.body()?, baby.view()?);
+    let kind = mobs.kind(baby)?;
+    let extent = [12.0, 6.0, 12.0];
+    entities
+        .entities_in(
+            world,
+            std::array::from_fn(|i| body.min[i] - extent[i]),
+            std::array::from_fn(|i| body.max[i] + extent[i]),
+            baby.id(),
+        )
+        .into_iter()
+        .filter_map(|id| {
+            entities
+                .with_entity(world, id, |adult| {
+                    if adult.id() == baby.id()
+                        || mobs.kind(adult) != Some(kind)
+                        || crate::eggs::is_juvenile(adult)
+                        || adult.flags() & moddedmc_api::abi::ENTITY_ALIVE == 0
+                    {
+                        return None;
+                    }
+                    let distance = length_squared(offset(adult.view()?.position, view.position));
+                    distance.is_finite().then_some((
+                        distance,
+                        SwimParent {
+                            id: adult.id(),
+                            uuid: mobs.uuid(adult)?,
+                        },
+                    ))
                 })
                 .flatten()
+        })
+        .min_by(|a, b| a.0.total_cmp(&b.0))
+        .map(|(_, parent)| parent)
+}
+
+/// Re-resolve the selected actual adult each tick, never reuse a stale ID
+/// or credit an unavailable/changed actor.
+fn swim_parent_target(world: World<'_>, baby: Entity<'_>, parent: SwimParent) -> Option<Point> {
+    let (entities, mobs) = (ENTITIES.get()?, MOBS.get()?);
+    let kind = mobs.kind(baby)?;
+    entities
+        .with_entity(world, parent.id, |adult| {
+            if adult.id() == baby.id()
+                || mobs.uuid(adult) != Some(parent.uuid)
+                || mobs.kind(adult) != Some(kind)
+                || crate::eggs::is_juvenile(adult)
+                || adult.flags() & moddedmc_api::abi::ENTITY_ALIVE == 0
+            {
+                return None;
+            }
+            wild_parent_destination(adult.view()?.position, adult.eye_height()?)
         })
         .flatten()
 }
@@ -740,8 +916,15 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
         && crate::taming::order_name(mob) != "stay"
         && !crate::flight::active(mob.id());
     let fighting = ai.target(mob).is_some();
-    let owner_data = owner_position(world, mob);
-    let owner = owner_data.map(|(position, _)| position);
+    let owner_data = owner_position(
+        world,
+        mob,
+        key == SWIM_IDLE
+            && phase == goal_phase::TICK
+            && water
+            && crate::taming::order_name(mob) == "follow",
+    );
+    let owner = owner_data.map(|owner| owner.position);
     let volitans = name == "volitans";
     if key == ENTER_WATER {
         let dry_owner =
@@ -959,21 +1142,48 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
                     }
                 }
             } else {
-                let target = owner.filter(|&p| wet(world, p));
-                let was_following = c.following;
-                let following = c.update_follow(
-                    target.map(|p| length_squared(offset(p, v.position))),
-                    volitans,
-                    crate::eggs::is_juvenile(mob),
-                    owner_data.is_some_and(|(_, mounted)| mounted),
-                );
-                let follow = target.filter(|_| following);
-                if was_following != c.following {
+                let baby = crate::eggs::is_juvenile(mob);
+                let wild_parent = key == SWIM_IDLE
+                    && (volitans || name == "varasuchus")
+                    && eligible
+                    && water
+                    && !fighting
+                    && baby
+                    && !crate::breed::in_love(mob)
+                    && !crate::taming::is_tamed(mob)
+                    && crate::taming::owner(mob).is_none();
+                let was_parent = c.parent_follow.is_some();
+                let was_following = c.following || was_parent;
+                let follow = if wild_parent {
+                    c.following = false;
+                    c.update_parent_follow(
+                        v.position,
+                        || find_swim_parent(world, mob),
+                        |parent| swim_parent_target(world, mob, parent),
+                    )
+                } else {
+                    if c.parent_follow.take().is_some() {
+                        c.following = false;
+                    }
+                    let target = owner_data
+                        .filter(|owner| wet(world, owner.position))
+                        .map(|owner| owner.follow_target);
+                    let following = c.update_follow(
+                        target.map(|p| length_squared(offset(p, v.position))),
+                        volitans,
+                        baby,
+                        owner_data.is_some_and(|owner| owner.mounted),
+                    );
+                    target.filter(|_| following)
+                };
+                let has_parent = c.parent_follow.is_some();
+                let following = c.following || has_parent;
+                if was_following != following || was_parent != has_parent {
                     crate::flight_route::forget(mob.id());
                     c.roam = None;
                     c.velocity = None;
                     c.pitch = None;
-                    if !c.following {
+                    if !following {
                         ai.stop(mob);
                         mob.change(&EntityChange {
                             mask: SET_MOTION,
@@ -1024,5 +1234,114 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
             false
         }
         _ => false,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Course, SwimParent, submerged_owner_target, swim_step, wild_parent_destination};
+
+    #[test]
+    fn wild_swim_parent_uses_half_eye_height_and_distinct_active_thresholds() {
+        let feet = [10.0, 3.0, 5.0];
+        assert_eq!(wild_parent_destination(feet, 2.5), Some([10.0, 4.25, 5.0]));
+        assert_eq!(wild_parent_destination(feet, f64::NAN), None);
+
+        let adult = SwimParent {
+            id: 8,
+            uuid: [8; 16],
+        };
+        let other = SwimParent {
+            id: 9,
+            uuid: [9; 16],
+        };
+        let mut course = Course::default();
+        let at = [0.0; 3];
+        assert_eq!(
+            course.update_parent_follow(at, || Some(adult), |_| Some([8.0, 0.0, 0.0])),
+            None
+        );
+        assert_eq!(
+            course.update_parent_follow(at, || Some(adult), |_| Some([8.1, 0.0, 0.0])),
+            Some([8.1, 0.0, 0.0])
+        );
+        assert_eq!(course.parent_follow, Some(adult));
+        // An active parent is retained; a different candidate cannot replace it.
+        assert_eq!(
+            course.update_parent_follow(
+                at,
+                || Some(other),
+                |p| { (p == adult).then_some([6.1, 0.0, 0.0]) }
+            ),
+            Some([6.1, 0.0, 0.0])
+        );
+        assert_eq!(course.parent_follow, Some(adult));
+        assert_eq!(
+            course.update_parent_follow(at, || Some(other), |_| Some([6.0, 0.0, 0.0])),
+            None
+        );
+        assert_eq!(course.parent_follow, None);
+        // Stop is not a new start. The start threshold applies again.
+        assert_eq!(
+            course.update_parent_follow(at, || Some(adult), |_| Some([7.0, 0.0, 0.0])),
+            None
+        );
+        assert!(
+            course
+                .update_parent_follow(at, || Some(adult), |_| Some([9.0, 0.0, 0.0]))
+                .is_some()
+        );
+        // Identity loss retires old follow before considering another adult.
+        assert_eq!(
+            course.update_parent_follow(
+                at,
+                || Some(other),
+                |p| { (p == other).then_some([10.0, 0.0, 0.0]) }
+            ),
+            None
+        );
+        assert_eq!(course.parent_follow, None);
+        assert!(
+            course
+                .update_parent_follow(at, || Some(other), |_| Some([10.0, 0.0, 0.0]))
+                .is_some()
+        );
+        assert_eq!(course.parent_follow, Some(other));
+    }
+
+    #[test]
+    fn owner_swim_destination_uses_actual_submerged_body_height_only() {
+        let feet = [1033.5, 202.0, 1024.5];
+        for (height, offset) in [(1.8, 0.63), (0.6, 0.21), (1.5, 0.525)] {
+            let target = submerged_owner_target(feet, false, true, Some(height));
+            assert_eq!([target[0], target[2]], [feet[0], feet[2]]);
+            assert!((target[1] - feet[1] - offset).abs() < 1e-9);
+        }
+        assert_eq!(submerged_owner_target(feet, true, true, Some(1.8)), feet);
+        assert_eq!(submerged_owner_target(feet, false, false, Some(1.8)), feet);
+        for height in [
+            None,
+            Some(0.0),
+            Some(-0.1),
+            Some(f64::NAN),
+            Some(f64::INFINITY),
+        ] {
+            assert_eq!(submerged_owner_target(feet, false, true, height), feet);
+        }
+    }
+
+    #[test]
+    fn swim_step_slides_along_walls_but_never_leaves_a_checked_cell() {
+        let wanted = [0.18, -0.05, 0.11];
+        assert_eq!(swim_step(wanted, |_| true), wanted);
+        assert_eq!(swim_step(wanted, |d| d[0] <= 0.0), [0.0, -0.05, 0.11]);
+        assert_eq!(swim_step(wanted, |d| d[2] <= 0.0), [0.18, -0.05, 0.0]);
+        assert_eq!(swim_step(wanted, |d| d[1] >= 0.0), [0.18, 0.0, 0.11]);
+        assert_eq!(swim_step(wanted, |_| false), [0.0; 3]);
+        // Either horizontal direction fits by itself, but the diagonal
+        // cuts a corner. The larger component wins, with no speed boost.
+        let corner = |d: [f64; 3]| d[0] == 0.0 || d[2] == 0.0;
+        assert_eq!(swim_step(wanted, corner), [0.18, -0.05, 0.0]);
+        assert_eq!(swim_step([0.10, 0.0, -0.18], corner), [0.0, 0.0, -0.18]);
     }
 }

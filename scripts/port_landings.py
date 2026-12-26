@@ -9,6 +9,7 @@ from collections import Counter
 from pathlib import Path
 
 import port_actions
+from port_classfile import class_members
 from port_items import Registrations, method_groups
 from port_jar import Release, decode, safe_path
 
@@ -236,24 +237,28 @@ def profile_fall(owner, parent, body, methods):
     return dict(distance=row["distance"], damage=row["damage"], sneak_fallback=False)
 
 
-def rebound_profile(jar, owner):
-    reader = Registrations()
-    reader.markers = (REBOUND.encode(),)
-    shadowed = False
+class ReboundOwner(Registrations):
+    markers = (REBOUND.encode(),)
 
-    def visit(kind, name, raw):
-        nonlocal shadowed
-        if kind != "class":
-            return
-        if name == owner + ".class":
-            if reader.classes:
+    def __init__(self, owner):
+        super().__init__()
+        self.owner = owner
+
+    def wants_release_member(self, kind, name):
+        return kind == "class" and name == self.owner + ".class"
+
+    def __call__(self, kind, name, raw):
+        if self.wants_release_member(kind, name):
+            if self.classes:
                 raise ValueError("duplicate rebound owner")
-            reader(kind, name, raw)
-        elif re.fullmatch(r"META-INF/versions/[0-9]+/" + re.escape(owner) + r"\.class", name):
-            shadowed = True
+            super().__call__(kind, name, raw)
 
-    release = Release(jar, visit, normalize=False)
-    if not reader.classes or shadowed:
+
+def rebound_profile(jar, owner):
+    # A concrete reviewed visitor can skip all other verified warm members.
+    reader = ReboundOwner(owner)
+    release = Release(jar, reader, normalize=False)
+    if not reader.classes or owner in class_members(release.hashes).numeric_shadows:
         raise ValueError("missing or version-dependent rebound owner")
     methods = next(method_groups([reader], "--typed-tables", "--private-members"))
     parents = [parent for found, method, parent in methods if found == owner and method == "<type>"]
@@ -317,14 +322,8 @@ def inspect(methods, versioned=()):
 def scan(jar, expected=None):
     reader = Registrations()
     reader.markers = tuple(desc.encode() for desc in OVERRIDES.values())
-    versioned = set()
-
-    def visit(kind, name, raw):
-        if kind == "class" and (match := re.fullmatch(r"META-INF/versions/[0-9]+/(.+)\.class", name)):
-            versioned.add(match[1])
-        reader(kind, name, raw)
-
-    release = Release(jar, visit, normalize=False)
+    release = Release(jar, reader, normalize=False)
+    versioned = class_members(release.hashes).numeric_shadows
     if expected is not None and release.sha256 != expected:
         raise ValueError("release changed during landing analysis")
     methods = next(method_groups([reader], "--tables"))

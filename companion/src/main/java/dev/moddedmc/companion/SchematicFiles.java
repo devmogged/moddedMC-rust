@@ -30,7 +30,9 @@ final class SchematicFiles {
     private static final int MAX_SIDE = 151;
     static final int MAX_FILE = 256 * 1024;
 
-    static String saveQuill(Minecraft client, JsonArray bounds, String name) {
+    record SavedQuill(String name, int bytes) {}
+
+    static SavedQuill saveQuill(Minecraft client, JsonArray bounds, String name) {
         var level = client.level;
         var player = client.player;
         if (level == null || player == null || !Companion.negotiated() || bounds == null || bounds.size() != 6
@@ -63,7 +65,8 @@ final class SchematicFiles {
             }
             var bytes = new ByteArrayOutputStream();
             NbtIo.writeCompressed(exported, bytes);
-            return writeNewFile(client.gameDirectory.toPath().resolve("schematics"), name, bytes.toByteArray());
+            String file = writeNewFile(client.gameDirectory.toPath().resolve("schematics"), name, bytes.toByteArray());
+            return file == null ? null : new SavedQuill(file, bytes.size());
         } catch (IOException | RuntimeException ignored) {
             return null;
         }

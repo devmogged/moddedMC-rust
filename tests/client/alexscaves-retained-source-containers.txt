@@ -46,6 +46,40 @@ client assert_result {"pointer":"/target/block_pos","equals":[1033,105,1033]}
 client-step 6 use
 cmd execute if block 1033 105 1033 alexscaves:sulfur_cluster[facing=up,liquid_logged=2] if block 1033 106 1033 minecraft:air if data entity TestClient Inventory[{Slot:2b,id:"minecraft:bucket",count:1}] run say STOCK_CLUSTER_KEEPS_ACID
 expect STOCK_CLUSTER_KEEPS_ACID$
+# A genuinely paid retained cluster is not AcidBlock's damage callback.
+# The same native living carrier in an actual free Acid block is hurt.
+# Place the actual small living body in the clear side of the cluster, outside its centered 5/16–11/16 shape.
+cmd summon minecraft:chicken 1033.07 105.3 1033.5 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Health:4f,Tags:["retained_acid_contact"]}
+cmd fill 1035 105 1032 1037 106 1034 minecraft:smooth_stone hollow
+cmd fill 1036 105 1033 1036 106 1033 minecraft:air
+cmd setblock 1036 105 1033 alexscaves:acid
+cmd summon minecraft:chicken 1036.5 105.3 1033.5 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Health:4f,Tags:["free_acid_contact"]}
+tick 12
+cmd execute if block 1033 105 1033 alexscaves:sulfur_cluster[facing=up,liquid_logged=2] if entity @e[tag=retained_acid_contact,x=1033,y=105,z=1033,dx=0,dy=1,dz=0,nbt={Health:4f}] run say STOCK_RETAINED_ACID_NO_LIQUID_BLOCK_HURT
+expect STOCK_RETAINED_ACID_NO_LIQUID_BLOCK_HURT$
+cmd data get entity @e[tag=free_acid_contact,limit=1] Health
+expect following entity data: (?:[1-3](?:\.0+)?)f$
+cmd kill @e[tag=retained_acid_contact]
+cmd kill @e[tag=free_acid_contact]
+cmd fill 1035 105 1032 1037 106 1034 minecraft:air
+# The same two actual paid source-bearing solids do not inherit the
+# standalone LiquidBlock's explicit fall reset. NoAI/NoGravity fixture
+# keeps these held living fall accumulators from ordinary travel/landing.
+cmd fill 1029 105 1034 1031 106 1036 minecraft:smooth_stone hollow
+cmd fill 1030 105 1035 1030 106 1035 minecraft:air
+cmd setblock 1030 105 1035 alexscaves:purple_soda
+cmd summon minecraft:pig 1028.5 105.3 1033.5 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,fall_distance:20.0d,Tags:["retained_soda_contact"]}
+cmd summon minecraft:pig 1030.5 105.3 1035.5 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,fall_distance:20.0d,Tags:["free_soda_contact"]}
+tick 8
+cmd execute if block 1028 105 1033 alexscaves:gummy_ring_red[facing=up,floating=false,liquid_logged=2] if entity @e[tag=retained_soda_contact,x=1028,y=105,z=1033,dx=0,dy=1,dz=0] run say STOCK_RETAINED_SODA_ACTUAL_CONTACT
+expect STOCK_RETAINED_SODA_ACTUAL_CONTACT$
+cmd data get entity @e[tag=retained_soda_contact,limit=1] fall_distance
+expect following entity data: (?:[1-9]\d*(?:\.\d+)?|0\.\d*[1-9]\d*)[df]$
+cmd data get entity @e[tag=free_soda_contact,limit=1] fall_distance
+expect following entity data: 0(?:\.0+)?[df]$
+cmd kill @e[tag=retained_soda_contact]
+cmd kill @e[tag=free_soda_contact]
+cmd fill 1029 105 1034 1031 106 1036 minecraft:air
 client assert_no_render_errors
 client disconnect
 restart

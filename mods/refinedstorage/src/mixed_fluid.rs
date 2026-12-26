@@ -267,7 +267,7 @@ impl<'w> Sided<'w> {
             if !key.valid()
                 || offered.contains(&key)
                 || live.contains(key)
-                || !policy.allows_fluid(key)
+                || !policy.permits_fluid(key, false)
             {
                 continue;
             }
@@ -665,13 +665,9 @@ impl<'w> Sided<'w> {
         {
             return None;
         }
-        let external = transfer::external_connections(banks.world, banks.network);
+        let external = transfer::external_connections(banks.world, banks.network, into_provider);
         let mut matches = external.iter().filter(|(at, policy)| {
-            (if into_provider {
-                policy.can_insert
-            } else {
-                policy.can_extract
-            }) && policy.allows_fluid(resource)
+            policy.permits_fluid(resource, into_provider)
                 && quote.supports(banks.world, at.pos, at.face)
         });
         let (endpoint, policy) = matches.next()?;

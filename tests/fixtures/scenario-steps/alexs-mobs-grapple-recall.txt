@@ -1,0 +1,11 @@
+cmd tick sprint 5t
+await 20 commands\.tick\.sprint\.report
+await-cmd 5 ^Test passed && execute if entity @e[type=alexsmobs:squid_grapple,x=1025.5,y=106.5,z=1032.95,distance=..0.05]
+# Breaking the support should also recall a grapple without sneaking.
+cmd fill 1024 105 1033 1028 108 1033 minecraft:air
+cmd tick sprint 25t
+await 20 commands\.tick\.sprint\.report
+await-cmd 5 ^Test passed && execute unless entity @e[type=alexsmobs:squid_grapple]
+cmd tick unfreeze
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit

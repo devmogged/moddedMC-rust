@@ -9,7 +9,8 @@ use moddedmc_api::{
     entities::{self, Entity},
     interaction::{BlockItemPlaced, BlockUseResult, UseBlock},
     item_input::HopperTransfer,
-    mobs, multi_entity_cas,
+    mobs,
+    multi_entity_cas::{self, Participant},
     player_transactions::{self, ArchiveEdit, CellEdit, SlotEdit},
     saved_data::{self, Key, SavedData},
 };
@@ -1044,6 +1045,31 @@ impl SharedBank {
         container: &Container,
         native: NativeMove<'_>,
     ) -> bool {
+        self.commit_guarded_native_debit(world, native, &container.unchanged_participants())
+    }
+
+    pub(crate) fn commit_routed_native_debit(
+        &self,
+        world: World<'_>,
+        container: &Container,
+        controller: (Pos, &EntitySnapshot),
+        native: NativeMove<'_>,
+    ) -> bool {
+        let mut guards = container.unchanged_participants();
+        guards.push(Participant {
+            position: controller.0,
+            expected: controller.1,
+            replacement: &controller.1.nbt,
+        });
+        self.commit_guarded_native_debit(world, native, &guards)
+    }
+
+    fn commit_guarded_native_debit(
+        &self,
+        world: World<'_>,
+        native: NativeMove<'_>,
+        guards: &[Participant<'_>],
+    ) -> bool {
         let (Some(&key), Ok(debit)) = (KEY.get(), containers::require_guarded_archive_debit())
         else {
             return false;
@@ -1057,7 +1083,7 @@ impl SharedBank {
                 native.state,
                 native.expected,
                 native.moved,
-                &container.unchanged_participants(),
+                guards,
                 containers::ArchiveWitness {
                     key,
                     expected: &self.before,
@@ -1149,10 +1175,9 @@ impl SharedBank {
                         ticket,
                         payer,
                         selected_stack,
-                    }) => multi_entity_cas::require_menu_hotbar_debit().ok()?.compare(
-                        world,
-                        actor,
-                        multi_entity_cas::MenuHotbarDebitRequest {
+                    }) => {
+                        let offhand = payer.slot == u32::from(moddedmc_api::abi::MENU_SWAP_OFFHAND);
+                        let request = multi_entity_cas::MenuHotbarDebitRequest {
                             menu: edit.menu,
                             ticket,
                             payer,
@@ -1160,8 +1185,17 @@ impl SharedBank {
                             selected_stack,
                             members: &cells,
                             archive,
-                        },
-                    ),
+                        };
+                        if offhand {
+                            multi_entity_cas::require_menu_offhand_debit()
+                                .ok()?
+                                .compare(world, actor, request)
+                        } else {
+                            multi_entity_cas::require_menu_hotbar_debit()
+                                .ok()?
+                                .compare(world, actor, request)
+                        }
+                    }
                     Some(MenuDebitOffer::Cursor {
                         ticket,
                         selected_stack,

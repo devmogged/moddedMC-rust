@@ -392,12 +392,24 @@ pub static MULTI_ENTITY_CAS_V10: abi::MultiEntityCasV10 =
 
 pub static MULTI_ENTITY_CAS_V11: abi::MultiEntityCasV11 =
     multi_entity_cas_v11(size_of::<abi::MultiEntityCasV11>());
-pub static MULTI_ENTITY_CAS_V12: abi::MultiEntityCasV12 = abi::MultiEntityCasV12 {
-    base: multi_entity_cas_v11(size_of::<abi::MultiEntityCasV12>()),
-    allow_menu_cursor_debit: crate::inventory_menu::allow_menu_cursor_debit,
-    action_cursor_debit_ticket: crate::inventory_menu::action_cursor_debit_ticket,
-    compare_menu_cursor_debit: crate::player_transactions::menu_cells::compare_menu_cursor_debit,
+pub static MULTI_ENTITY_CAS_V12: abi::MultiEntityCasV12 =
+    multi_entity_cas_v12(size_of::<abi::MultiEntityCasV12>());
+pub static MULTI_ENTITY_CAS_V13: abi::MultiEntityCasV13 = abi::MultiEntityCasV13 {
+    base: multi_entity_cas_v12(size_of::<abi::MultiEntityCasV13>()),
+    allow_menu_offhand: crate::inventory_menu::allow_menu_offhand,
+    action_menu_offhand: crate::inventory_menu::action_menu_offhand,
+    compare_menu_offhand_debit: crate::player_transactions::menu_cells::compare_menu_offhand_debit,
 };
+
+const fn multi_entity_cas_v12(size: usize) -> abi::MultiEntityCasV12 {
+    abi::MultiEntityCasV12 {
+        base: multi_entity_cas_v11(size),
+        allow_menu_cursor_debit: crate::inventory_menu::allow_menu_cursor_debit,
+        action_cursor_debit_ticket: crate::inventory_menu::action_cursor_debit_ticket,
+        compare_menu_cursor_debit:
+            crate::player_transactions::menu_cells::compare_menu_cursor_debit,
+    }
+}
 
 const fn multi_entity_cas_v11(size: usize) -> abi::MultiEntityCasV11 {
     abi::MultiEntityCasV11 {
@@ -1730,12 +1742,37 @@ pub enum MixedDestination<'a> {
     GuardedEntities(&'a [ContentEntitySettlement]),
     Entities(&'a [ContentEntitySettlement]),
     Placement(&'a pumpkin_core::block::registry::JournaledPlacementCell),
+    /// The native placement plan has one separately owned sided item payer.
+    GuardedPlacement {
+        participants: &'a [ContentEntitySettlement],
+        plan: &'a [pumpkin_core::block::registry::JournaledPlacementCell],
+    },
     /// A native source with the adjacent machine, route witnesses and any owned banks.
     GuardedFluidSource {
         participants: &'a [ContentEntitySettlement],
         source: &'a pumpkin_core::block::registry::JournaledPlacementCell,
         schedule_fill: bool,
     },
+}
+
+impl<'a> MixedDestination<'a> {
+    const fn entities_and_plan(
+        self,
+    ) -> (
+        &'a [ContentEntitySettlement],
+        &'a [pumpkin_core::block::registry::JournaledPlacementCell],
+    ) {
+        match self {
+            Self::Entities(cells) | Self::GuardedEntities(cells) => (cells, &[]),
+            Self::Placement(cell) => (&[], std::slice::from_ref(cell)),
+            Self::GuardedPlacement { participants, plan } => (participants, plan),
+            Self::GuardedFluidSource {
+                participants,
+                source,
+                ..
+            } => (participants, std::slice::from_ref(source)),
+        }
+    }
 }
 
 pub fn with_mixed_destination(
@@ -1757,7 +1794,10 @@ pub fn with_mixed_destination(
     let result = with_fenced_destination(world, &gate, native_positions, destination, operation);
     drop(gate);
     result.is_some_and(|(applied, changes)| {
-        if !matches!(destination, MixedDestination::Placement(_)) {
+        if !matches!(
+            destination,
+            MixedDestination::Placement(_) | MixedDestination::GuardedPlacement { .. }
+        ) {
             debug_assert!(changes.is_empty());
         }
         for change in changes {
@@ -1918,17 +1958,7 @@ pub fn with_fenced_destination(
         return None;
     }
     let dimension = crate::menu_checkpoint::dimension_key(world)?;
-    let (entities, plan) = match destination {
-        MixedDestination::Entities(cells) | MixedDestination::GuardedEntities(cells) => {
-            (cells, &[][..])
-        }
-        MixedDestination::Placement(cell) => (&[][..], std::slice::from_ref(cell)),
-        MixedDestination::GuardedFluidSource {
-            participants,
-            source,
-            ..
-        } => (participants, std::slice::from_ref(source)),
-    };
+    let (entities, plan) = destination.entities_and_plan();
     let mut edits = if entities.is_empty() {
         Vec::new()
     } else {

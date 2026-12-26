@@ -1,0 +1,127 @@
+# Issue #2101: live native food admission, interruption, exact bowl custody,
+# exhaustion protection and the three-condition natural-regeneration exception.
+mods target\mods\farmersdelight.mmc
+start
+await 30 registered content item farmersdelight:cooked_rice
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd forceload add 1024 1024
+await-cmd 30 ^Test passed$ && execute if loaded 1025 199 1025
+cmd fill 1024 200 1024 1030 206 1030 minecraft:air
+cmd fill 1024 199 1024 1030 199 1030 minecraft:stone
+await-cmd 8 ^Test passed$ && execute if block 1025 199 1025 minecraft:stone
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 1025.5 200 1025.5
+await 15 \[bot\] teleported to .*1025\.5.*1025\.5
+await-cmd 8 following entity data: 20$ && data get entity tester foodLevel
+await-cmd 8 following entity data: 5f$ && data get entity tester foodSaturationLevel
+await-cmd 8 following entity data: 20f$ && data get entity tester Health
+# Neither ordinary mod food nor vanilla soup is always edible. Full hunger
+# without the registered effect must refuse both physical hand packets.
+cmd item replace entity tester hotbar.0 with farmersdelight:cooked_rice
+cmd item replace entity tester weapon.offhand with minecraft:mushroom_stew
+bot hotbar 0
+bot use-item main
+wait 2
+bot use-item off
+wait 2
+await-cmd 8 ^Test passed$ && execute if data entity tester Inventory[{Slot:0b,id:"farmersdelight:cooked_rice",count:1}] if data entity tester Inventory[{Slot:-106b,id:"minecraft:mushroom_stew",count:1}]
+await-cmd 8 No items were found && clear tester minecraft:bowl 0
+await-cmd 8 Found no elements matching active_effects && data get entity tester active_effects[{id:"farmersdelight:nourishment"}]
+# Positive saturation, natural regeneration enabled, but FULL health does
+# not enter the exception. Hunger 255 would otherwise rapidly spend food.
+cmd effect give tester farmersdelight:nourishment 240
+await-cmd 8 farmersdelight:nourishment && data get entity tester active_effects[{id:"farmersdelight:nourishment"}]
+cmd gamerule minecraft:natural_health_regeneration true
+cmd effect give tester minecraft:hunger 60 255 true
+await-cmd 8 minecraft:hunger && data get entity tester active_effects[{id:"minecraft:hunger"}]
+wait 2
+await-cmd 8 following entity data: 5f$ && data get entity tester foodSaturationLevel
+await-cmd 8 following entity data: 20$ && data get entity tester foodLevel
+await-cmd 8 following entity data: (?:0|1\.28)f$ && data get entity tester foodExhaustionLevel
+await-cmd 8 following entity data: 20f$ && data get entity tester Health
+# Hurt and positive saturation, but natural regeneration disabled:
+# still clear exhaustion before the food tick can spend saturation.
+cmd gamerule minecraft:natural_health_regeneration false
+cmd damage tester 4 minecraft:generic
+await-cmd 8 following entity data: 16f$ && data get entity tester Health
+wait 2
+await-cmd 8 following entity data: 5f$ && data get entity tester foodSaturationLevel
+await-cmd 8 following entity data: 20$ && data get entity tester foodLevel
+await-cmd 8 following entity data: (?:0|1\.28)f$ && data get entity tester foodExhaustionLevel
+await-cmd 8 following entity data: 16f$ && data get entity tester Health
+cmd effect clear tester minecraft:hunger
+await-cmd 8 following entity data: 0f$ && data get entity tester foodExhaustionLevel
+# Interrupt offhand stew before finish. It must not produce a bowl or debit
+# either hand; the same actual stew then completes at full hunger.
+bot use-item off
+await 5 \[bot\] did: use-item off
+wait 0.3
+bot release-item
+await 5 \[bot\] did: release-item
+wait 2
+await-cmd 8 ^Test passed$ && execute if data entity tester Inventory[{Slot:0b,id:"farmersdelight:cooked_rice",count:1}] if data entity tester Inventory[{Slot:-106b,id:"minecraft:mushroom_stew",count:1}]
+await-cmd 8 No items were found && clear tester minecraft:bowl 0
+bot use-item off
+await-cmd 12 ^Test passed$ && execute if data entity tester Inventory[{Slot:-106b,id:"minecraft:bowl",count:1}] if data entity tester Inventory[{Slot:0b,id:"farmersdelight:cooked_rice",count:1}]
+await-cmd 8 Found 1 matching item && clear tester minecraft:bowl 0
+await-cmd 8 following entity data: 20$ && data get entity tester foodLevel
+# Now the same ordinary mod meal finishes in main hand; keep the offhand bowl.
+bot use-item main
+await-cmd 12 ^Test passed$ && execute if data entity tester Inventory[{Slot:0b,id:"minecraft:bowl",count:1}] if data entity tester Inventory[{Slot:-106b,id:"minecraft:bowl",count:1}]
+await-cmd 8 Found 2 matching item && clear tester minecraft:bowl 0
+await-cmd 8 No items were found && clear tester farmersdelight:cooked_rice 0
+await-cmd 8 No items were found && clear tester minecraft:mushroom_stew 0
+await-cmd 8 following entity data: 20$ && data get entity tester foodLevel
+bot quit
+stop
+start
+cmd forceload add 1024 1024
+botstart tester
+await 30 \[bot\] joined as tester
+await-cmd 8 farmersdelight:nourishment && data get entity tester active_effects[{id:"farmersdelight:nourishment"}]
+await-cmd 8 ^Test passed$ && execute if data entity tester Inventory[{Slot:0b,id:"minecraft:bowl",count:1}] if data entity tester Inventory[{Slot:-106b,id:"minecraft:bowl",count:1}]
+await-cmd 8 Found 2 matching item && clear tester minecraft:bowl 0
+# Remove the custom effect to show the admission is not sticky/global.
+cmd effect clear tester farmersdelight:nourishment
+await-cmd 8 Found no elements matching active_effects && data get entity tester active_effects[{id:"farmersdelight:nourishment"}]
+cmd clear tester
+cmd item replace entity tester hotbar.0 with farmersdelight:cooked_rice
+cmd item replace entity tester weapon.offhand with minecraft:mushroom_stew
+bot hotbar 0
+bot use-item main
+wait 2
+bot use-item off
+wait 2
+await-cmd 8 ^Test passed$ && execute if data entity tester Inventory[{Slot:0b,id:"farmersdelight:cooked_rice",count:1}] if data entity tester Inventory[{Slot:-106b,id:"minecraft:mushroom_stew",count:1}]
+await-cmd 8 No items were found && clear tester minecraft:bowl 0
+# Reach 18 hunger and zero saturation by normal Hunger drain, not player NBT edits.
+# Amplifier 63 spends exhaustion slowly enough to positively witness the exact level.
+cmd clear tester
+cmd gamerule minecraft:natural_health_regeneration false
+cmd effect give tester minecraft:hunger 60 63 true
+await-cmd 45 following entity data: 18$ && data get entity tester foodLevel
+cmd effect clear tester minecraft:hunger
+await-cmd 8 following entity data: 18$ && data get entity tester foodLevel
+await-cmd 8 following entity data: 0f$ && data get entity tester foodSaturationLevel
+await-cmd 8 following entity data: 16f$ && data get entity tester Health
+cmd effect give tester farmersdelight:nourishment 240
+await-cmd 8 following entity data: 0f$ && data get entity tester foodExhaustionLevel
+# Hurt + natural regeneration enabled, but ZERO saturation:
+# the slow Hunger pulse must stay bounded without paying more food.
+cmd gamerule minecraft:natural_health_regeneration true
+cmd effect give tester minecraft:hunger 60 63 true
+await-cmd 8 minecraft:hunger && data get entity tester active_effects[{id:"minecraft:hunger"}]
+wait 1.5
+await-cmd 8 following entity data: 18$ && data get entity tester foodLevel
+await-cmd 8 following entity data: 0f$ && data get entity tester foodSaturationLevel
+await-cmd 8 following entity data: (?:0|0\.32)f$ && data get entity tester foodExhaustionLevel
+await-cmd 8 following entity data: 16f$ && data get entity tester Health
+cmd effect clear tester minecraft:hunger
+cmd gamerule minecraft:natural_health_regeneration false
+await-cmd 8 following entity data: 0f$ && data get entity tester foodExhaustionLevel
+bot quit
+stop
+reject-log (?i)panicked|\btrapped\b|failed to register|\[bot\] error

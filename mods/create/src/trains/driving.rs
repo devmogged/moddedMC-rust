@@ -1396,6 +1396,7 @@ impl TrainRuntime {
         }
         let mut occupancy_changed = reload;
         let mut changed_blocks = Vec::new();
+        let mut schedule_pulses = Vec::new();
         let mut crash_effects = Vec::new();
         let mut crash_players = Vec::new();
         let mut cab_uses = Vec::new();
@@ -1695,6 +1696,7 @@ impl TrainRuntime {
                         station,
                         &traffic,
                     );
+                    schedule_pulses.extend(runner.take_signal());
                     changed |= runner.checkpoint_motion(train);
                     // Apply a due cross-signal instruction on this tick rather
                     // than losing it if the server stops before the next one.
@@ -1894,6 +1896,13 @@ impl TrainRuntime {
             self.drivers.clear();
             self.schedules.clear();
             return false;
+        }
+        // The transient instruction's effect follows the saved cursor, never
+        // a failed archive update. The live position continues to follow the
+        // first carriage until the release's eight ticks expire.
+        super::schedule_signal::commit(world, schedule_pulses);
+        if let Some((_, network)) = &self.network {
+            super::schedule_signal::move_anchors(world, trains, network);
         }
         // An actor may offer material only after the actual arriving train is
         // saved. Every paid receiver/ejection commits with that archive, not with

@@ -1,0 +1,107 @@
+# 2.2.4 LivingIncomingDamageEvent. Keep combatants frozen: they cannot
+# walk, melee or take a fresh hit after their hurt cooldown expires. Each
+# group gets 24 independent 50% rolls (< 1 in 16M all miss). A source can
+# lose at most one reflection in a frozen tick. Separate direct and causing
+# entities so this also catches a redirect to the projectile. A vanilla
+# spider with a third source is the no-reflection control. The denied
+# named projectile hits are first, on still-uninjured Ambushers and a
+# distinct causing source. These commands test the damage-type policy,
+# not projectile flight or distribution of the release's random rolls.
+mods target/mods/legendary-monsters.mmc
+start
+expect moddedmc: loaded legendary-monsters
+cmd gamerule minecraft:spawn_mobs false
+botstart observer
+await 20 \[bot\] joined as observer
+cmd gamemode creative observer
+cmd tp observer 1025.5 160 1025.5
+await 20 \[bot\] teleported to .*1025\.5.*1025\.5
+await-cmd 30 ^Test passed$ && execute if loaded 1021 159 1019 if loaded 1047 159 1019 if loaded 1021 159 1031 if loaded 1047 159 1031
+cmd fill 1021 159 1019 1047 159 1031 minecraft:stone
+cmd fill 1021 160 1019 1047 166 1031 minecraft:air
+cmd item replace entity observer hotbar.0 with legendary_monsters:ancient_guardian_spawn_egg
+bot hotbar 0
+bot expect inventory-within 8 slot 36 minecraft:iron_golem_spawn_egg 1
+await 12 \[bot\] expect inventory ok slot 36 iron_golem_spawn_egg 1
+cmd tick freeze
+await 10 The game is frozen
+cmd summon minecraft:pig 1043.5 160 1029.5 {NoAI:1b,NoGravity:1b,Invulnerable:1b,Tags:["reflection_clock"]}
+cmd effect give @e[tag=reflection_clock,limit=1] minecraft:glowing 20 0 true
+await-cmd 8 following entity data: 400$ && data get entity @e[tag=reflection_clock,limit=1] active_effects[0].duration
+cmd summon minecraft:cow 1045.5 160 1022.5 {NoAI:1b,Health:10f,Tags:["guard_source"]}
+cmd summon minecraft:cow 1045.5 160 1024.5 {NoAI:1b,Health:10f,Tags:["ambusher_source"]}
+cmd summon minecraft:cow 1045.5 160 1026.5 {NoAI:1b,Health:10f,Tags:["ordinary_source"]}
+cmd summon minecraft:cow 1043.5 160 1026.5 {NoAI:1b,Health:10f,Tags:["immune_source"]}
+cmd summon minecraft:cow 1045.5 160 1030.5 {NoAI:1b,Health:10f,Tags:["direct"]}
+cmd summon minecraft:spider 1045.5 160 1028.5 {NoAI:1b,Tags:["ordinary"]}
+cmd damage @e[tag=ordinary,limit=1] 1 minecraft:magic by @e[tag=ordinary_source,limit=1]
+await-cmd 8 following entity data: 15f$ && data get entity @e[tag=ordinary,limit=1] Health
+bot use 1023 159 1023 up
+bot use 1023 159 1024 up
+bot use 1023 159 1025 up
+bot use 1023 159 1026 up
+bot use 1023 159 1027 up
+bot use 1024 159 1023 up
+bot use 1024 159 1024 up
+bot use 1024 159 1025 up
+bot use 1024 159 1026 up
+bot use 1024 159 1027 up
+bot use 1025 159 1023 up
+bot use 1025 159 1024 up
+bot use 1025 159 1026 up
+bot use 1025 159 1027 up
+bot use 1026 159 1023 up
+bot use 1026 159 1024 up
+bot use 1026 159 1025 up
+bot use 1026 159 1026 up
+bot use 1026 159 1027 up
+bot use 1027 159 1023 up
+bot use 1027 159 1024 up
+bot use 1027 159 1025 up
+bot use 1027 159 1026 up
+bot use 1027 159 1027 up
+await-cmd 20 ^Test passed[.] Count: 24$ && execute if entity @e[type=minecraft:iron_golem,nbt={data:{moddedmc:{mob:"legendary_monsters:ancient_guardian"}}}]
+cmd execute as @e[type=minecraft:iron_golem,nbt={data:{moddedmc:{mob:"legendary_monsters:ancient_guardian"}}}] run damage @s 1 minecraft:magic by @e[tag=direct,limit=1] from @e[tag=guard_source,limit=1]
+await-cmd 8 ^Test passed[.] Count: 24$ && execute if entity @e[type=minecraft:iron_golem,nbt={Health:169f}]
+await-cmd 8 following entity data: 4f$ && data get entity @e[tag=guard_source,limit=1] Health
+cmd legendary ambusher spawn 1030 160 1021
+cmd legendary ambusher spawn 1030 160 1023
+cmd legendary ambusher spawn 1030 160 1025
+cmd legendary ambusher spawn 1030 160 1027
+cmd legendary ambusher spawn 1032 160 1021
+cmd legendary ambusher spawn 1032 160 1023
+cmd legendary ambusher spawn 1032 160 1025
+cmd legendary ambusher spawn 1032 160 1027
+cmd legendary ambusher spawn 1034 160 1021
+cmd legendary ambusher spawn 1034 160 1023
+cmd legendary ambusher spawn 1034 160 1025
+cmd legendary ambusher spawn 1034 160 1027
+cmd legendary ambusher spawn 1036 160 1021
+cmd legendary ambusher spawn 1036 160 1023
+cmd legendary ambusher spawn 1036 160 1025
+cmd legendary ambusher spawn 1036 160 1027
+cmd legendary ambusher spawn 1038 160 1021
+cmd legendary ambusher spawn 1038 160 1023
+cmd legendary ambusher spawn 1038 160 1025
+cmd legendary ambusher spawn 1038 160 1027
+cmd legendary ambusher spawn 1040 160 1021
+cmd legendary ambusher spawn 1040 160 1023
+cmd legendary ambusher spawn 1040 160 1025
+cmd legendary ambusher spawn 1040 160 1027
+await-cmd 20 ^Test passed[.] Count: 24$ && execute if entity @e[type=minecraft:spider,nbt={data:{moddedmc:{mob:"legendary_monsters:ambusher"}}}]
+await-cmd 8 ^Test passed[.] Count: 24$ && execute if entity @e[type=minecraft:spider,nbt={Health:50f,data:{moddedmc:{mob:"legendary_monsters:ambusher"}}}]
+cmd execute as @e[type=minecraft:spider,nbt={data:{moddedmc:{mob:"legendary_monsters:ambusher"}}}] run damage @s 1 minecraft:arrow by @e[tag=direct,limit=1] from @e[tag=immune_source,limit=1]
+await-cmd 8 ^Test passed[.] Count: 24$ && execute if entity @e[type=minecraft:spider,nbt={Health:50f,data:{moddedmc:{mob:"legendary_monsters:ambusher"}}}]
+await-cmd 8 following entity data: 10f$ && data get entity @e[tag=immune_source,limit=1] Health
+cmd execute as @e[type=minecraft:spider,nbt={data:{moddedmc:{mob:"legendary_monsters:ambusher"}}}] run damage @s 1 minecraft:trident by @e[tag=direct,limit=1] from @e[tag=immune_source,limit=1]
+await-cmd 8 ^Test passed[.] Count: 24$ && execute if entity @e[type=minecraft:spider,nbt={Health:50f,data:{moddedmc:{mob:"legendary_monsters:ambusher"}}}]
+await-cmd 8 following entity data: 10f$ && data get entity @e[tag=immune_source,limit=1] Health
+cmd execute as @e[type=minecraft:spider,nbt={data:{moddedmc:{mob:"legendary_monsters:ambusher"}}}] run damage @s 1 minecraft:magic by @e[tag=direct,limit=1] from @e[tag=ambusher_source,limit=1]
+await-cmd 8 ^Test passed[.] Count: 24$ && execute if entity @e[type=minecraft:spider,nbt={Health:49f,data:{moddedmc:{mob:"legendary_monsters:ambusher"}}}]
+await-cmd 8 following entity data: 6f$ && data get entity @e[tag=ambusher_source,limit=1] Health
+await-cmd 8 following entity data: 10f$ && data get entity @e[tag=ordinary_source,limit=1] Health
+await-cmd 8 following entity data: 10f$ && data get entity @e[tag=direct,limit=1] Health
+await-cmd 8 following entity data: 400$ && data get entity @e[tag=reflection_clock,limit=1] active_effects[0].duration
+bot quit
+stop
+reject-log (?i)panicked|failed to register|\[bot\] error:|Unknown item|BlockOutOfReach

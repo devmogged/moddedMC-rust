@@ -11,6 +11,9 @@ await-cmd 30 ^Test passed && execute if loaded 1025 300 1025
 cmd fill 1024 300 1024 1033 300 1027 minecraft:stone
 await 15 Successfully filled
 cmd summon minecraft:oak_boat 1025.5 301 1025.5 {Tags:["tp_boat"]}
+# A loaded server chunk can still be in the client's send queue.
+bot expect entity-within 10 minecraft:oak_boat near 1025.5 301 1025.5 within 1 count 1
+await 15 \[bot\] did: expect entity-within 10 minecraft:oak_boat
 cmd ride rider mount @e[tag=tp_boat,limit=1]
 await-cmd 15 ^Test passed && execute as rider on vehicle if entity @s[tag=tp_boat]
 bot expect riding minecraft:oak_boat

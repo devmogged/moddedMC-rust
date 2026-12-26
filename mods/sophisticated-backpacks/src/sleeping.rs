@@ -1,6 +1,9 @@
 //! Sleeping upgrade crafting and the temporary bed owned by a physical backpack.
 use super::*;
 use crate::release_factories::{BLOCK_SLEEPING_BAG, SLEEPING_UPGRADE};
+#[cfg(test)]
+use crate::release_scalar_components::SLEEPING_BAG_COLOR as COLOR;
+use crate::release_scalar_components::{read_sleeping_bag_color, write_sleeping_bag_color};
 
 pub(super) const RECIPES: [&str; 2] = [
     "sophisticated-backpacks:sleeping_upgrade",
@@ -10,7 +13,6 @@ const PREVIEW: (&str, &str) = (
     "sophisticatedbackpacks:sleeping_bag_preview",
     "Sleeping Bag Preview",
 );
-const COLOR: &str = "sophisticatedbackpacks:sleeping_bag_color";
 const DEPLOYMENT: &str = "sophisticatedbackpacks:sleeping_bag_deployment";
 
 pub(super) fn finish(finish: &Finish<'_>) -> Option<Finished> {
@@ -60,11 +62,7 @@ fn finish_with_dye_component(
         if data.contains_key(DEPLOYMENT) {
             return None;
         }
-        let base = match data.get(COLOR) {
-            None => u32::MAX,
-            Some(Value::Int(color)) => *color as u32,
-            _ => return None,
-        };
+        let base = read_sleeping_bag_color(&data)?.map_or(u32::MAX, |color| color as u32);
         colored(raw, dye::blend(base, u32::MAX, &dyes))?
     } else if let Some(rgb) = matching_color(&wool) {
         colored(finish.result, rgb)?
@@ -129,7 +127,7 @@ fn colored(raw: &[u8], rgb: u32) -> Option<Vec<u8>> {
     else {
         return None;
     };
-    data.insert(COLOR.into(), Value::Int((rgb & 0xffffff) as i32));
+    write_sleeping_bag_color(data, (rgb & 0xffffff) as i32);
     fastnbt::to_bytes(&fields).ok()
 }
 
@@ -237,10 +235,9 @@ pub(super) fn unchanged(before: &[Stack], after: &[Stack]) -> bool {
 
 fn color(bag: &Bag) -> Option<i32> {
     let raw = bag.upgrades.iter().find(|s| upgrade(s))?.as_deref()?;
-    match custom_data(raw).unwrap_or_default().get(COLOR) {
-        Some(Value::Int(rgb)) => Some(rgb & 0xffffff),
+    match read_sleeping_bag_color(&custom_data(raw).unwrap_or_default())? {
+        Some(rgb) => Some(rgb & 0xffffff),
         None => Some(DEFAULT_COLOR),
-        _ => None,
     }
 }
 

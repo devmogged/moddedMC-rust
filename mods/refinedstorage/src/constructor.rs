@@ -30,6 +30,8 @@ use std::{
     sync::{LazyLock, Mutex},
 };
 
+pub(crate) mod drop_output;
+
 const KEY: &str = "refinedstorage_constructor";
 const SCHEDULE: u64 = 1870;
 const DROP: u64 = 1871;
@@ -742,6 +744,203 @@ fn dispense(
     }
 }
 
+/// The first physical placement cohort has at most one ordinary Exterior
+/// contact with a loaded, static policy and direct Controller adjacency.
+struct PlacementContact {
+    site: Pos,
+    endpoint: transfer::Endpoint,
+    before: EntitySnapshot,
+    policy: transfer::External,
+}
+
+type PlacementRoute = [(Pos, EntitySnapshot); 2];
+
+fn placement_contacts(
+    api: Runtime,
+    world: World<'_>,
+    net: &Network,
+) -> Option<Vec<PlacementContact>> {
+    let mut ordinary = Vec::new();
+    for &(site, face) in &net.external {
+        let endpoint = transfer::endpoint(site, face)?;
+        let mut state = [UNLOADED_STATE];
+        if !world.read(&[endpoint.pos], &mut state) || state[0] == UNLOADED_STATE {
+            return None;
+        }
+        if crate::blocks::is_interface(state[0]) {
+            continue;
+        }
+        if !ordinary.is_empty()
+            || !(0..6).any(|side| network::neighbor(net.controller, side) == Some(site))
+        {
+            // Do not infer support for independent or aliased extra providers.
+            return None;
+        }
+        let before = world.entity_snapshot(site)?;
+        let node = crate::blocks::node(api.content, before.state)?;
+        if node.role != network::Role::External || node.face != face {
+            return None;
+        }
+        let policy = transfer::External::decode(&fastnbt::from_bytes(&before.nbt).ok()?)?;
+        if policy.redstone != Redstone::Ignore {
+            // No unpinned dynamic redstone provider in this paid cohort.
+            return None;
+        }
+        ordinary.push(PlacementContact {
+            site,
+            endpoint,
+            before,
+            policy,
+        });
+    }
+    Some(ordinary)
+}
+
+fn item_placement_route(
+    api: Runtime,
+    world: World<'_>,
+    net: &Network,
+    (target, face): (Pos, u8),
+    filter: &Stack,
+) -> Option<PlacementRoute> {
+    let machine = network::neighbor(target, face ^ 1)?;
+    if !(0..6).any(|side| network::neighbor(net.controller, side) == Some(machine)) {
+        return None;
+    }
+    let route = bridge::route_witnesses(world, [machine, net.controller])?;
+    let node = crate::blocks::node(api.content, route[0].1.state)?;
+    let (controller, _) = crate::blocks::kind(api.content, route[1].1.state)?;
+    let configured = Constructor::decode(&fastnbt::from_bytes(&route[0].1.nbt).ok()?)?;
+    (node.role == network::Role::Constructor
+        && node.face == face
+        && controller.base() == "refinedstorage:controller"
+        && !configured.drop_items
+        && configured
+            .redstone
+            .active(world.has_neighbor_signal(machine))
+        && configured
+            .resources()
+            .flatten()
+            .any(|resource| matches!(resource, Filter::Item(item) if item.same_item(filter))))
+    .then_some(route)
+}
+
+fn placement_guards<'a>(
+    route: &'a PlacementRoute,
+    contact: &'a PlacementContact,
+) -> [Participant<'a>; 3] {
+    let [machine, controller] = bridge::route_participants(route);
+    [
+        machine,
+        controller,
+        Participant {
+            position: contact.site,
+            expected: &contact.before,
+            replacement: &contact.before.nbt,
+        },
+    ]
+}
+
+fn placement_result(success: bool) -> DropResult {
+    if success {
+        DropResult::Success
+    } else {
+        DropResult::Skipped
+    }
+}
+
+fn place_physical(
+    api: Runtime,
+    world: World<'_>,
+    route: &PlacementRoute,
+    contact: &PlacementContact,
+    (target, face): (Pos, u8),
+    filter: &Stack,
+) -> Option<DropResult> {
+    use crate::item_exchange::{Change, ExternalSlots};
+    use moddedmc_api::containers::{NativeSlotDebit, require_machine_native_item_placement};
+
+    let refusal = Some(DropResult::Skipped);
+    if !contact.policy.permits_item(filter, false) {
+        // Statically disallowed is a genuine skip, not a stale admitted quote.
+        return None;
+    }
+    let Some(slots) = ExternalSlots::open_readonly(api, world, contact.endpoint) else {
+        return refusal;
+    };
+    let Some(quote) = slots.first_exact_debit(&contact.policy, filter) else {
+        return refusal;
+    };
+    let (item, change) = quote?;
+    let guards = placement_guards(route, contact);
+    Some(placement_result(match change {
+        Change::Entity {
+            site,
+            before,
+            replacement,
+        } => {
+            if site != contact.endpoint.pos {
+                return refusal;
+            }
+            let Some(raw) = crate::mixed_export::native_stack(&item, 1) else {
+                return refusal;
+            };
+            let mut participants = Vec::from(guards);
+            participants.push(Participant {
+                position: site,
+                expected: &before,
+                replacement: &replacement,
+            });
+            // The registered owner's own exact quote and the native-selected
+            // placement use the same existing loaded Content journal.
+            world.place_block_item_plan_journaled(
+                target,
+                face ^ 1,
+                [0.5; 3],
+                0.,
+                0.,
+                &raw,
+                &participants,
+            )
+        }
+        Change::Slot {
+            endpoint,
+            slot,
+            state,
+            expected,
+            raw,
+            insert,
+            ..
+        } => {
+            if insert
+                || endpoint != contact.endpoint
+                || !Stack::parse(&raw).is_some_and(|paid| paid.count == 1 && paid.same_item(&item))
+            {
+                return refusal;
+            }
+            let Ok(placement) = require_machine_native_item_placement() else {
+                return refusal;
+            };
+            placement.place(
+                world,
+                NativeSlotDebit {
+                    position: endpoint.pos,
+                    state,
+                    slot,
+                    face: endpoint.face,
+                    count: 1,
+                    expected: &expected,
+                },
+                &guards,
+                (target, face ^ 1),
+                [0.5; 3],
+                0.,
+                0.,
+            )
+        }
+    }))
+}
+
 /// Block placement consumes exactly one item, even with the stack upgrade.
 /// Never debit the source separately from the host's durable placement plan.
 fn place(
@@ -752,6 +951,8 @@ fn place(
     face: u8,
     filter: &Stack,
 ) -> DropResult {
+    use crate::transfer::Provider;
+
     let mut states = [UNLOADED_STATE];
     if !world.read(&[target], &mut states) || states[0] == UNLOADED_STATE {
         return DropResult::Skipped;
@@ -766,37 +967,76 @@ fn place(
     ) {
         return DropResult::Success;
     }
-    let Some(sources) = storage_policy::targets(api, world, net, false) else {
+    let (Some(sources), Some(contacts), Some(raw)) = (
+        storage_policy::targets(api, world, net, false),
+        placement_contacts(api, world, net),
+        filter.with_count(1),
+    ) else {
         return DropResult::Skipped;
     };
-    let Some(raw) = filter.with_count(1) else {
-        return DropResult::Skipped;
-    };
-    for source in sources {
-        let Some((before, replacement, moved)) = source.prepare_move(world, filter, 1, false)
-        else {
-            continue;
-        };
-        if moved.accepted != 1 {
+    let contact = contacts.first();
+    let route = if contact.is_some() {
+        if sources.iter().any(storage_policy::Target::is_interface) {
             return DropResult::Skipped;
         }
-        return if world.place_block_item_plan_journaled(
-            target,
-            face ^ 1,
-            [0.5; 3],
-            0.,
-            0.,
-            &raw,
-            &[Participant {
-                position: source.site,
-                expected: &before,
-                replacement: &replacement,
-            }],
-        ) {
-            DropResult::Success
-        } else {
-            DropResult::Skipped
+        let Some(route) = item_placement_route(api, world, net, (target, face), filter) else {
+            return DropResult::Skipped;
         };
+        Some(route)
+    } else {
+        None
+    };
+    let external = contacts
+        .iter()
+        .map(|contact| (contact.endpoint, contact.policy.clone()))
+        .collect::<Vec<_>>();
+    for provider in transfer::providers(&external, &sources, false) {
+        match provider {
+            Provider::Digital(source) => {
+                let Some((before, replacement, moved)) =
+                    source.prepare_move(world, filter, 1, false)
+                else {
+                    continue;
+                };
+                if moved.accepted != 1 || moved.stored != 1 {
+                    return DropResult::Skipped;
+                }
+                // If a higher-priority physical policy was examined, pin its
+                // actual Exterior together with the existing owned roots.
+                let mut participants = match (route.as_ref(), contact) {
+                    (Some(route), Some(contact)) => Vec::from(placement_guards(route, contact)),
+                    (None, None) => Vec::new(),
+                    _ => return DropResult::Skipped,
+                };
+                participants.push(Participant {
+                    position: source.site,
+                    expected: &before,
+                    replacement: &replacement,
+                });
+                return placement_result(world.place_block_item_plan_journaled(
+                    target,
+                    face ^ 1,
+                    [0.5; 3],
+                    0.,
+                    0.,
+                    &raw,
+                    &participants,
+                ));
+            }
+            Provider::Physical(endpoint, _) => {
+                let (Some(route), Some(contact)) = (route.as_ref(), contact) else {
+                    return DropResult::Skipped;
+                };
+                if endpoint != contact.endpoint {
+                    return DropResult::Skipped;
+                }
+                if let Some(result) =
+                    place_physical(api, world, route, contact, (target, face), filter)
+                {
+                    return result;
+                }
+            }
+        }
     }
     DropResult::Missing
 }
@@ -976,13 +1216,18 @@ pub fn work(
     now: u64,
 ) {
     let unplanned_items = transfer::has_unplanned_external(world, net);
-    if unplanned_items && state.fluid_filters.iter().all(Option::is_none) {
+    let quota = state.quota();
+    let mixed_drop = state.drop_items && drop_output::supported(net, (site, face), quota);
+    if unplanned_items
+        && state.fluid_filters.iter().all(Option::is_none)
+        && ((state.drop_items && !mixed_drop)
+            || state.filters.iter().flatten().all(|item| item.id == ROCKET))
+    {
         return;
     }
     let Some(destination @ (target, _)) = placement_target(world, site, face) else {
         return;
     };
-    let quota = state.quota();
     let drop_items = state.drop_items;
     let autocraft = state.upgrades.iter().any(|u| u.id == AUTOCRAFTING_UPGRADE);
     let seed = work_seed(site, now);
@@ -990,7 +1235,12 @@ pub fn work(
     run_schedule(world, site, state, seed, |filter| {
         let result = match filter {
             Filter::Fluid(fluid) => place_fluid(api, world, net, destination, fluid),
-            Filter::Item(_) if unplanned_items => DropResult::Skipped,
+            Filter::Item(filter) if unplanned_items && mixed_drop => {
+                drop_output::dispense(api, world, net, (site, face), &mut motion, filter, quota)
+            }
+            Filter::Item(filter) if unplanned_items && (drop_items || filter.id == ROCKET) => {
+                DropResult::Skipped
+            }
             Filter::Item(filter) => {
                 if drop_items {
                     dispense(api, world, net, &mut motion, filter, quota)
@@ -1039,7 +1289,7 @@ pub fn work_linked(
         |remote, net, link| {
             let targets = storage_policy::targets(api, remote, net, false)?;
             if targets.iter().any(storage_policy::Target::is_interface)
-                || transfer::external_connections(remote, net)
+                || transfer::external_connections(remote, net, false)
                     .iter()
                     .any(|(_, policy)| policy.can_extract)
             {

@@ -1,43 +1,45 @@
 # Engineering execution and delivery
 
-Use this with [Contributing](../CONTRIBUTING.md) when coordinating changes, running builds and handing off work.
+Use with [Contributing](../CONTRIBUTING.md).
 
 ## 1. Check the worktree
 
-Check the repository root, worktree path, branch, HEAD, upstream divergence, status (including untracked files) and diff summary. Fetch the target branch. Check relevant issues, PRs, active workers, build and server processes, existing evidence and the latest handoff. Confirm who owns each affected path before editing.
+Check repo/worktree paths, branch, HEAD, upstream divergence, status (incl. untracked) and diff summary. Fetch target; check issues, PRs, active workers, build/server processes, evidence, latest handoff and path ownership before editing.
 
-Preserve shared and dirty checkouts. Never clean, reset, switch branches, stash, restore over changes, delete files or stage in bulk there. Start independent work in a clean worktree from current `origin/main`. Clean only a verified, unused, ignored artifact path. Stop only your own processes by recorded PID.
+Never clean, reset, switch, stash, restore over changes, delete or bulk-stage in a shared or dirty checkout. Start independent work in a clean worktree from current `origin/main`. Clean only verified unused ignored artifacts; stop only your own recorded PIDs.
 
 ## 2. Coordinate changes
 
-Give each worker one feature or fixture set with explicit paths. One integration owner coordinates shared API, host, Pumpkin, workspace, packer and runner changes, dependency order and acceptance records. Request shared changes on the issue. Check capacity and reuse available workers before starting more. Confirm a worker actually started before assigning dependent work.
+Assign one feature/fixture set with explicit paths per worker. One integration owner coordinates shared API, host, Pumpkin, workspace, packer, runner, dependencies and acceptance records. Request shared changes on issue. Check capacity/reuse workers; confirm actual start before dependent work.
 
-Prioritize reproducible correctness, data-loss and security defects, then shared blockers and complete gameplay features. Optimize measured workloads with matching behavior. If blocked, document the dependency, coordinate a fix and continue independent work.
+Prioritize reproducible correctness, data-loss and security defects, then shared blockers and complete gameplay. Optimize measured workloads with matching behavior. Document blockers, coordinate fixes, continue independent work.
 
 ## 3. Define acceptance
 
-Compare with the exact upstream release. Identify the behavior to reproduce, affected scenarios and evidence needed. Keep source inspection, implementation, unit tests, builds, gameplay, persistence, real-client checks and delivery distinct. Record results per capability. A graceful restart cannot demonstrate crash recovery.
+Compare exact upstream release; define behavior, scenarios and evidence. Separate inspection, implementation, unit tests, builds, gameplay, persistence, real-client checks and delivery. Record per capability. Graceful restart is not crash recovery.
 
-For inventories, menus, storage, recovery and drops, identify the owner of every item at each boundary. Check the exact prior state and reject stale or ambiguous identities. Record durable intent before irreversible effects. Verify conservation by item ID, components and count across source, destination, cursor, overflow, entities and journal. Exercise competing writers, two players, unload, restart and real termination where relevant. Repeat recovery to prove idempotence.
+For inventories, menus, storage, recovery and drops, identify each item owner per boundary; check exact prior state, reject stale/ambiguous identities. Record durable intent before irreversible effects. Verify conservation by ID, components and count across source, destination, cursor, overflow, entities and journal. Exercise competing writers, two players, unload, restart and real termination as relevant. Repeat recovery to prove idempotence.
 
 ## 4. One validation gate per worktree
 
-Run `scripts\preflight.ps1 -Build` (`-Client` for client work). Use one Cargo target and profile per worktree. On the shared build machine use `CARGO_TARGET_DIR=N:\mmc-target\<worktree-name>` and `CARGO_BUILD_JOBS=8`. Reserve `N:\mmc-target\shared` for the main Create worker. Reuse your target across jobs.
+Run `scripts\preflight.ps1 -Build` (`-Client` for client work). Reuse one Cargo target/profile per worktree. Shared build machine: `CARGO_TARGET_DIR=N:\mmc-target\<worktree-name>`, `CARGO_BUILD_JOBS=8`; reserve `N:\mmc-target\shared` for main Create worker.
 
-1. Freeze inputs. Record HEAD, diff hash and engine gitlink. Run focused tests first, then the [required checks](../CONTRIBUTING.md#verify-your-change). Test each affected crate with `cargo test -p <crate>` on the current base before opening a PR.
-2. Package once. Record build command, artifact path, size and SHA-256. For a prebuilt server from `scripts\shared-server.ps1`, identify its `manifest.json`. Verify the DLL in each `.mmc` matches the build if a target was shared.
-3. Run affected [scenarios](HARNESS.md) against that build with explicit `-Exe` and `-BotExe`, separate run directories and unique server and resource-pack ports. Record the start time, PID, run ID, scenario and logs. Retain failed logs.
-4. For client behavior use the [isolated client](CLIENT-HARNESS.md). Fix world, weather, lighting and camera for visual comparisons. Wait for terrain, hide unrelated HUD and inspect assertions and screenshots. Record the report path and observations.
+1. Freeze inputs: HEAD, diff hash, engine gitlink. Focused tests first, then [required checks](../CONTRIBUTING.md#verify-your-change). Test each affected crate with `cargo test -p <crate>` on current base before PR.
+2. Package once; record command, artifact path, size and SHA-256. For a prebuilt server from `scripts\shared-server.ps1` identify its `manifest.json`. Verify each `.mmc` DLL matches the build when sharing targets.
+3. Run affected [scenarios](HARNESS.md) on that build with explicit `-Exe` and `-BotExe`, separate run dirs and unique server/resource-pack ports. Record start, PID, run ID, scenario and logs; retain failed logs.
+4. [Isolated client](CLIENT-HARNESS.md) for client behavior. Fix world, weather, lighting, camera for visuals; wait for terrain, hide unrelated HUD, inspect assertions/screenshots, record report path and observations.
 
-In PowerShell 5.1 pass child options through the build wrapper’s `-Rest` array, for example `& ..\build.ps1 -Command cargo -Rest @('build', '-p', 'counter', '--locked')`. Avoid redirecting native stderr under `$ErrorActionPreference = 'Stop'`. Use `$PSScriptRoot` after the parameter block.
+For PowerShell 5.1 pass child options via wrapper `-Rest`: `& ..\build.ps1 -Command cargo -Rest @('build', '-p', 'counter', '--locked')`. Avoid redirecting native stderr under `$ErrorActionPreference = 'Stop'`; use `$PSScriptRoot` after parameters.
+
+Finite [importer cohorts](PORT-IMPORT.md#dispatch-an-admitted-cohort): one operator, no extra VM, laptop build or keepalive. Review exact release/refs, local package/tool pins, authored settings and disjoint port pairs. Use [native_batch.py](../scripts/native_batch.py) for frozen Native cases; after admission the source checkout can serve independent work. Keep ordinary checkout fixed during stock/build/codegen. Prefer original survival gaps; owners send ready packets directly to the operator, prepare the next same-scope fix, and react to terminal evidence without another coordinator approval. Preserve stock, paid, cold, review and CI gates; never relaunch unknown/unchanged runs.
 
 ## 5. Diagnose failures
 
-Find the first failing boundary and record its error, relevant log lines and observed state. Check the launched binary, mod hashes, fixture prerequisites and world before changing code. Write down one hypothesis, the smallest test that distinguishes it, what changed since the last attempt and the result. Rerun after a changed input or to verify reproducibility. Fix the cause and rerun the regression and affected checks. Never relax an assertion to make a failure disappear.
+Record first failing boundary, error, logs and state. Check actual binary, mod hashes, fixture prerequisites and world before editing. Record hypothesis, smallest distinguishing test, changed input and result. Rerun after changed input or to verify reproducibility. Fix cause, rerun regression/affected checks; never relax assertions to hide failure.
 
 ## 6. Deliver and hand off
 
-- Stage only owned paths and inspect the complete staged diff. Use a scoped conventional commit under the human maintainer’s name. Rebase on the current target, resolve conflicts without overwriting others and rerun affected checks.
-- Use the [PR template](../.github/pull_request_template.md). Include the issue, approvals, reproduction, cause, change, evidence and gaps. Keep blocked builds in draft with the failing dependency and owner. Never bypass **Check**, engine checks or requested changes.
-- Use the merge queue or merge-commit auto-merge for eligible work after local checks pass. The coordinator handles engine, API, host, protocol, saves, CI, release and outside-contributor PRs.
-- At milestones and before switching jobs, update the issue and acceptance record with changed paths, source release, commit or PR, engine revision, exact artifact, scenario, client type, logs and observed result. Identify unverified behavior, blocker, owner and next step. Close only when acceptance is met.
+- Stage only owned paths; inspect complete staged diff. Scoped conventional commit under human maintainer's name. Rebase on current target, resolve conflicts without overwriting others and rerun affected checks.
+- Use [PR template](../.github/pull_request_template.md): issue, approvals, reproduction, cause, change, evidence and gaps. Blocked builds stay draft with failing dependency and owner. Never bypass **Check**, engine checks or requested changes.
+- Use merge queue or merge-commit auto-merge for eligible work after local checks pass. Coordinator handles engine, API, host, protocol, saves, CI, release and outside-contributor PRs.
+- At milestones/before switching update issue and acceptance record: changed paths, release, commit/PR, engine revision, exact artifact, scenario, client type, logs, observed result. Identify unverified behavior, blocker, owner and next step. Close only on acceptance.

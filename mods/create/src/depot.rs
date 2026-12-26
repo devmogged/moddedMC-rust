@@ -33,8 +33,19 @@ const DOWN: u8 = 0;
 const SURFACE: f64 = 13.0 / 16.0;
 const OUTPUT_SLOTS: u8 = 8;
 
+fn depot_state_properties() -> [&'static str; 2] {
+    let initial = crate::release_block_defaults::DEPOT_WATERLOGGED;
+    [initial, !initial].map(|wet| {
+        if wet {
+            "waterlogged=true"
+        } else {
+            "waterlogged=false"
+        }
+    })
+}
+
 pub fn register(content: Content, registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
-    let states = ["waterlogged=false", "waterlogged=true"].map(|properties| State {
+    let states = depot_state_properties().map(|properties| State {
         properties,
         model: "create:block/depot/block",
         physical: STONE,
@@ -1107,6 +1118,14 @@ fn weighted_arrival_image(expected: &[u8], held: &TransportedItemStack) -> Optio
 #[cfg(test)]
 mod weighted_arrival_tests {
     use super::*;
+
+    #[test]
+    fn released_default_keeps_existing_state_order() {
+        assert_eq!(
+            depot_state_properties(),
+            ["waterlogged=false", "waterlogged=true"]
+        );
+    }
 
     #[test]
     fn journal_arrival_changes_only_held_slot_and_keeps_complete_identity() {

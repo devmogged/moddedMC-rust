@@ -1,6 +1,6 @@
 //! Released Fabric Controller's receive-only external FE storage. The network
 //! consumption policy is separate from the external capability.
-use crate::release_saved_fields::{CHARGE_KEY, SavedFields as Charge};
+use crate::release_saved_fields::SavedFields as Charge;
 use crate::{
     RUNTIME, Runtime, autocrafting, blocks, destructor, disk,
     network::{Network, Role},
@@ -301,7 +301,11 @@ impl Usage {
                     .saturating_add(if fallback { c[30] } else { 0 })
             }
             Role::Wireless => {
-                c[18].saturating_add(self.upgrade_cost(&wireless::load(world, pos)?.upgrades))
+                let transmitter = wireless::load(world, pos)?;
+                if !transmitter.enabled(world, pos) {
+                    return None;
+                }
+                c[18].saturating_add(self.upgrade_cost(&transmitter.upgrades))
             }
         })
     }
@@ -568,21 +572,31 @@ impl Buffer {
     }
 }
 
+// The released ItemBlockEnergyStorage codec is shared by the Controller
+// and Portable Grid, both on disk and in their carried block-item data.
+pub(super) fn stored_energy(root: &Compound, capacity: i64) -> Option<i64> {
+    match Charge::read_optional(root)? {
+        None => Some(0),
+        Some(charge) if charge.charge >= 0 => Some(charge.charge.min(capacity)),
+        Some(_) => None,
+    }
+}
+
+pub(super) fn write_stored_energy(root: &mut Compound, stored: i64) {
+    Charge { charge: stored }.write_to(root);
+}
+
 impl Settings for Buffer {
     fn decode(root: &Compound) -> Option<Self> {
         let capacity = capacity();
-        let stored = match root.get("stored") {
-            None => 0,
-            Some(Value::Long(value)) if *value >= 0 => (*value).min(capacity),
-            _ => return None,
-        };
+        let stored = stored_energy(root, capacity)?;
         Some(Self { stored, capacity })
     }
     fn encode(&self, root: &mut Compound) -> Option<()> {
         if self.capacity <= 0 || !(0..=self.capacity).contains(&self.stored) {
             return None;
         }
-        root.insert("stored".into(), Value::Long(self.stored));
+        write_stored_energy(root, self.stored);
         root.insert("capacity".into(), Value::Long(self.capacity));
         Some(())
     }
@@ -615,13 +629,10 @@ pub(super) fn block_item_data<'a>(item: &'a Compound, id: &str) -> Option<Option
 }
 
 pub(super) fn block_item_charge(root: &Compound, block_type: &str, limit: i64) -> Option<i64> {
-    let Some(data) =
-        block_item_data(root, block_type)?.filter(|data| data.contains_key(CHARGE_KEY))
-    else {
+    let Some(data) = block_item_data(root, block_type)? else {
         return Some(0);
     };
-    let charge = Charge::read(data)?.charge;
-    (charge >= 0).then_some(charge.min(limit))
+    stored_energy(data, limit)
 }
 
 fn item_charge(stack: &Stack, limit: i64) -> Option<i64> {
@@ -657,7 +668,7 @@ pub(super) fn set_block_item_charge(
     };
     // Energy-only adapters never reserialize the contained disk or rewrite
     // unrelated portable flags. The existing item payload owns its contents.
-    Charge { charge: stored }.write_to(data);
+    write_stored_energy(data, stored);
     Some(())
 }
 
@@ -673,10 +684,9 @@ fn charged_drop(stack: &Stack, stored: i64) -> Option<Vec<u8>> {
     else {
         return None;
     };
-    parts.insert(
-        BLOCK_ENTITY_DATA.into(),
-        fastnbt::nbt!({"id": CONTROLLER, "stored": stored}),
-    );
+    let mut data = Compound::from([("id".into(), Value::String(CONTROLLER.into()))]);
+    write_stored_energy(&mut data, stored);
+    parts.insert(BLOCK_ENTITY_DATA.into(), Value::Compound(data));
     fastnbt::to_bytes(&root).ok()
 }
 
@@ -931,4 +941,42 @@ pub fn register() -> Result<(), RegistrationError> {
         moddedmc_api::info("refinedstorage: stationary controller FE endpoint registered");
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn released_charge_keeps_absent_invalid_and_clamped_native_states() {
+        let mut root = Compound::from([("marker".into(), Value::Int(59))]);
+        assert_eq!(stored_energy(&root, 10), Some(0));
+        assert_eq!(stored_energy(&root, -1), Some(0));
+        for invalid in [Value::Int(7), Value::Long(-1), Value::String("7".into())] {
+            root.insert("stored".into(), invalid);
+            assert_eq!(stored_energy(&root, 10), None);
+            assert_eq!(Buffer::decode(&root), None);
+        }
+        write_stored_energy(&mut root, 17);
+        assert_eq!(stored_energy(&root, 10), Some(10));
+        assert_eq!(stored_energy(&root, 20), Some(17));
+        assert_eq!(root.get("stored"), Some(&Value::Long(17)));
+        assert_eq!(root.get("marker"), Some(&Value::Int(59)));
+
+        let buffer = Buffer {
+            stored: 7,
+            capacity: 100,
+        };
+        assert_eq!(buffer.encode(&mut root), Some(()));
+        assert_eq!(root.get("stored"), Some(&Value::Long(7)));
+        assert_eq!(root.get("capacity"), Some(&Value::Long(100)));
+        assert_eq!(root.get("marker"), Some(&Value::Int(59)));
+        assert_eq!(
+            Buffer::decode(&root),
+            Some(Buffer {
+                stored: 7.min(capacity()),
+                capacity: capacity(),
+            })
+        );
+    }
 }

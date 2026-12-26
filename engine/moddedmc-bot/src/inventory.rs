@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 
 use pumpkin_data::{
-    data_component_impl::{ItemModelImpl, LodestoneTrackerImpl, Rarity},
+    data_component_impl::{ConsumableImpl, ItemModelImpl, LodestoneTrackerImpl, Rarity},
     item::Item,
     packet::{CURRENT_MC_VERSION, PacketId, clientbound::play as p},
 };
@@ -17,6 +17,7 @@ struct Stack {
     count: u8,
     rarity: Rarity,
     tracker: Option<LodestoneTrackerImpl>,
+    use_animation: Option<(&'static str, i32)>,
 }
 
 impl Stack {
@@ -45,6 +46,8 @@ pub struct Inventory {
     player: HashMap<i16, Stack>,
     menu: HashMap<i16, Stack>,
     menu_slots: i16,
+    worn_window: Option<i32>,
+    closed_worn: Option<i32>,
     cursor: Option<Stack>,
     selected: i16,
 }
@@ -57,8 +60,14 @@ impl Inventory {
         window: i32,
     ) -> Result<(), ReadingError> {
         match PacketId(packet) {
-            p::OPEN_SCREEN | p::MOUNT_SCREEN_OPEN | p::CONTAINER_CLOSE => {
-                self.close_menu();
+            p::OPEN_SCREEN | p::MOUNT_SCREEN_OPEN => self.close_menu(),
+            p::CONTAINER_CLOSE => {
+                let id = bytes.get_var_int()?.0;
+                if self.closed_worn == Some(id) {
+                    self.closed_worn = None;
+                } else if !self.close_worn(id) && self.worn_window.is_none() {
+                    self.close_menu();
+                }
             }
             p::CONTAINER_SET_CONTENT => {
                 let id = bytes.get_container_id(&CURRENT_MC_VERSION)?.0;
@@ -68,6 +77,31 @@ impl Inventory {
                     return Err(ReadingError::Message("invalid inventory slot count".into()));
                 }
                 if id == 0 || id == window {
+                    if self.worn_window == Some(id) {
+                        if count != 73 {
+                            return Err(ReadingError::Message(
+                                "worn player inventory must contain 73 native slots".into(),
+                            ));
+                        }
+                        // Decode the complete real view before exposing any
+                        // slots or cursor to scenario commands.
+                        let received: Vec<_> = (0..count)
+                            .map(|_| stack(&mut bytes))
+                            .collect::<Result<_, _>>()?;
+                        let cursor = stack(&mut bytes)?;
+                        if !bytes.is_empty() {
+                            return Err(ReadingError::Message(
+                                "trailing worn inventory frame bytes".into(),
+                            ));
+                        }
+                        self.menu.clear();
+                        self.menu_slots = 73;
+                        for (slot, item) in (0i16..73).zip(received) {
+                            self.insert(id, slot, item);
+                        }
+                        self.cursor = Some(cursor);
+                        return Ok(());
+                    }
                     self.slots(id).clear();
                     if id != 0 {
                         self.menu_slots = count as i16;
@@ -85,6 +119,11 @@ impl Inventory {
                 let id = bytes.get_container_id(&CURRENT_MC_VERSION)?.0;
                 bytes.get_var_int()?;
                 let slot = bytes.get_i16_be()?;
+                if self.worn_window == Some(id) && !(0..73).contains(&slot) {
+                    return Err(ReadingError::Message(
+                        "invalid native worn inventory slot".into(),
+                    ));
+                }
                 if (id == 0 || id == window) && (0..4096).contains(&slot) {
                     self.insert(id, slot, stack(&mut bytes)?);
                 }
@@ -98,7 +137,11 @@ impl Inventory {
                     40 => 45,
                     _ => return Ok(()),
                 };
-                self.player.insert(slot as i16, stack(&mut bytes)?);
+                let stack = stack(&mut bytes)?;
+                self.player.insert(slot as i16, stack.clone());
+                if self.worn_window.is_some() && self.menu_slots == 73 {
+                    self.menu.insert(slot as i16, stack);
+                }
             }
             p::SET_CURSOR_ITEM => self.cursor = Some(stack(&mut bytes)?),
             p::SET_HELD_SLOT => {
@@ -130,6 +173,12 @@ impl Inventory {
             .ok_or_else(|| format!("expected a slot number or vanilla item ID, got {id}"))?;
         let (slots, first) = if window == 0 {
             (&self.player, 9)
+        } else if self.worn_window == Some(window) && self.menu_slots == 73 {
+            // Real player layout: slots 9..45, not the end of the 73-slot
+            // window. Cargo is 46..73 and is not a player-held payer.
+            (&self.menu, 9)
+        } else if self.worn_window == Some(window) {
+            return Err("waiting for the native worn inventory image".into());
         } else if self.menu_slots >= 36 {
             (&self.menu, self.menu_slots - 36)
         } else {
@@ -146,9 +195,47 @@ impl Inventory {
             .ok_or_else(|| format!("no {id} in the player's inventory"))
     }
 
+    pub fn worn_matches(&self, item: &str) -> bool {
+        self.player.get(&6).is_some_and(|stack| {
+            stack.count == 1 && stack.model.as_deref().unwrap_or(stack.item) == item
+        })
+    }
+
+    pub fn open_worn(&mut self, window: i32) {
+        self.menu.clear();
+        self.menu_slots = 0;
+        self.worn_window = Some(window);
+        self.closed_worn = None;
+        // No fake empty cursor: the real base cursor is carried until
+        // the actual accepted 73-slot frame replaces it.
+    }
+
+    pub fn worn_ready(&self, window: i32) -> bool {
+        !self.is_worn(window) || self.menu_slots == 73
+    }
+
+    pub fn is_worn(&self, window: i32) -> bool {
+        self.worn_window == Some(window)
+    }
+
+    pub fn close_worn(&mut self, window: i32) -> bool {
+        if self.worn_window != Some(window) {
+            return false;
+        }
+        self.menu.clear();
+        self.menu_slots = 0;
+        self.worn_window = None;
+        self.closed_worn = Some(window);
+        // Actual owner-exit / native close retains the cursor until the
+        // authoritative base frame; never infer payment from local close.
+        true
+    }
+
     pub fn close_menu(&mut self) {
         self.menu.clear();
         self.menu_slots = 0;
+        self.worn_window = None;
+        self.closed_worn = None;
         self.cursor = None;
     }
 
@@ -168,11 +255,20 @@ impl Inventory {
             count: 0,
             rarity: Rarity::Common,
             tracker: None,
+            use_animation: None,
         });
     }
 
     fn insert(&mut self, id: i32, slot: i16, stack: Stack) {
         self.slots(id).insert(slot, stack.clone());
+        if self.worn_window == Some(id) {
+            // The exact genuine native player slots are unchanged at the
+            // start of the view; cargo must never be mirrored as payment.
+            if (0..46).contains(&slot) {
+                self.player.insert(slot, stack);
+            }
+            return;
+        }
         // Standard container menus end with the same 27 inventory and nine hotbar slots.
         let player_start = self.menu_slots - 36;
         if id != 0 && player_start >= 0 && (player_start..self.menu_slots).contains(&slot) {
@@ -205,9 +301,61 @@ impl Inventory {
         Ok(format!("menu {count}"))
     }
 
+    fn check_use_animation(
+        &self,
+        slot: &str,
+        item: &str,
+        count: &str,
+        pose: &str,
+        ticks: &str,
+        window: i32,
+    ) -> Result<String, String> {
+        let slot = slot
+            .parse::<i16>()
+            .ok()
+            .filter(|&slot| (0..4096).contains(&slot))
+            .ok_or("invalid inventory slot")?;
+        let slots = if window == 0 {
+            &self.player
+        } else {
+            &self.menu
+        };
+        let actual = slots
+            .get(&slot)
+            .ok_or("server did not send animation slot")?;
+        let count = count
+            .parse::<u8>()
+            .map_err(|_| "invalid expected item count")?;
+        let ticks = ticks
+            .parse::<i32>()
+            .map_err(|_| "invalid animation duration")?;
+        let item = actual.check(&format!("slot {slot}"), item, count)?;
+        let expected = if pose == "absent" && ticks == 0 {
+            None
+        } else if pose != "absent" && ticks > 0 {
+            Some((pose, ticks))
+        } else {
+            return Err("invalid animation expectation".into());
+        };
+        if actual.use_animation != expected {
+            return Err(format!(
+                "expected {item} use-animation {pose} {ticks}, got {:?}",
+                actual.use_animation
+            ));
+        }
+        Ok(format!("{item} use-animation {pose} {ticks}"))
+    }
+
     pub fn check(&self, args: &str, window: i32) -> Result<String, String> {
         let args = args.split_whitespace().collect::<Vec<_>>();
-        if let ["tracker", slot, expected @ ..] = args.as_slice() {
+        if let ["slot", slot, item, count, "use-animation", pose, ticks] = args.as_slice() {
+            return self.check_use_animation(slot, item, count, pose, ticks, window);
+        }
+        self.check_inventory_args(&args, window)
+    }
+
+    fn check_inventory_args(&self, args: &[&str], window: i32) -> Result<String, String> {
+        if let ["tracker", slot, expected @ ..] = args {
             let slot = slot.parse::<i16>().map_err(|_| "invalid tracker slot")?;
             let stack = self
                 .player
@@ -259,7 +407,7 @@ impl Inventory {
                 stack.tracker
             ));
         }
-        let (args, rarity) = match args.as_slice() {
+        let (args, rarity) = match args {
             [args @ .., "rarity", value] => (
                 args,
                 Some(Rarity::from_name(value).ok_or("invalid rarity")?),
@@ -319,5 +467,74 @@ fn stack(bytes: &mut &[u8]) -> Result<Stack, ReadingError> {
         count: stack.item_count,
         rarity: stack.get_rarity(),
         tracker: stack.get_data_component::<LodestoneTrackerImpl>().cloned(),
+        use_animation: stack
+            .get_data_component::<ConsumableImpl>()
+            .map(|value| (value.animation.to_str(), value.consume_ticks())),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn observed(item: &'static Item, model: Option<&str>, count: u8) -> Stack {
+        Stack {
+            item: item.registry_key,
+            model: model.map(Box::from),
+            count,
+            rarity: Rarity::Common,
+            tracker: None,
+            use_animation: None,
+        }
+    }
+
+    #[test]
+    fn use_animation_requires_received_slot_identity_count_and_pose() {
+        let mut inventory = Inventory::default();
+        let bow = "slot 36 minecraft:paper 2 use-animation bow 100";
+        assert!(inventory.check(bow, 0).is_err());
+        let mut item = observed(&Item::PAPER, None, 2);
+        item.use_animation = Some(("bow", 100));
+        inventory.player.insert(36, item);
+        assert!(inventory.check(bow, 0).is_ok());
+        for wrong in [
+            "slot 36 minecraft:paper 1 use-animation bow 100",
+            "slot 36 minecraft:stick 2 use-animation bow 100",
+            "slot 36 minecraft:paper 2 use-animation eat 100",
+            "slot 36 minecraft:paper 2 use-animation bow 99",
+            "slot 36 minecraft:paper 2 use-animation absent 0",
+        ] {
+            assert!(inventory.check(wrong, 0).is_err());
+        }
+        let plain = observed(&Item::PAPER, None, 2);
+        inventory.player.insert(36, plain);
+        assert!(
+            inventory
+                .check("slot 36 minecraft:paper 2 use-animation absent 0", 0)
+                .is_ok()
+        );
+        assert!(inventory.check(bow, 0).is_err());
+    }
+
+    #[test]
+    fn extended_player_slots_never_mirror_cargo_as_player_payment() {
+        let mut inventory = Inventory::default();
+        inventory
+            .player
+            .insert(6, observed(&Item::PAPER, Some("quark:backpack"), 1));
+        assert!(inventory.worn_matches("quark:backpack"));
+        inventory.open_worn(7);
+        assert!(!inventory.worn_ready(7));
+        inventory.menu_slots = 73;
+        inventory.insert(7, 9, observed(&Item::DIAMOND, None, 3));
+        inventory.insert(7, 46, observed(&Item::EMERALD, None, 8));
+        assert_eq!(inventory.find_player_item("minecraft:diamond", 7), Ok(9));
+        assert!(inventory.find_player_item("minecraft:emerald", 7).is_err());
+        assert!(!inventory.player.contains_key(&18)); // ordinary last-36 mapping would credit this
+        assert_eq!(inventory.menu.get(&46).map(|stack| stack.count), Some(8));
+        inventory.cursor = Some(observed(&Item::DIAMOND, None, 1));
+        assert!(inventory.close_worn(7));
+        assert_eq!(inventory.cursor.as_ref().map(|stack| stack.count), Some(1));
+        assert!(inventory.menu.is_empty());
+    }
 }

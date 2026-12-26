@@ -1,0 +1,33 @@
+# A Bison only writes its speed when it transitions into/out of a real charge.
+mods target/mods/alexs-mobs.mmc
+start frozen
+steps alexs-mobs-bison-charge-arena
+steps alexs-mobs-bison-begin-adjusted-charge
+bot quit
+stop
+start frozen
+botstart tester
+await 30 \[bot\] joined as tester
+cmd tp tester 1033 154 1028
+await-cmd 15 ^Test passed && execute if entity @e[type=alexsmobs:bison,tag=ChargeBison] if entity @e[type=minecraft:cow,tag=ChargeCow]
+await-cmd 5 value of attribute .* is 0\.31$ && attribute @e[tag=ChargeBison,limit=1] minecraft:movement_speed base get
+cmd tick step 6
+wait 1
+await-cmd 5 value of attribute .* is 0\.31$ && attribute @e[tag=ChargeBison,limit=1] minecraft:movement_speed base get
+cmd kill @e[tag=ChargeCow,limit=1]
+cmd tick step 15
+wait 1
+await-cmd 5 value of attribute .* is 0\.31$ && attribute @e[tag=ChargeBison,limit=1] minecraft:movement_speed base get
+cmd execute at @e[tag=ChargeBison,limit=1] run summon minecraft:cow ~12 ~ ~ {Tags:["NewChargeTarget"],NoAI:1b,PersistenceRequired:1b}
+await-cmd 5 ^Test passed && execute if entity @e[type=minecraft:cow,tag=NewChargeTarget]
+cmd damage @e[tag=ChargeBison,limit=1] 2 minecraft:mob_attack by @e[tag=NewChargeTarget,limit=1]
+cmd tick unfreeze
+await-cmd 12 value of attribute .* is 0\.6499[0-9]+$|value of attribute .* is 0\.65$ && attribute @e[tag=ChargeBison,limit=1] minecraft:movement_speed base get
+cmd tick freeze
+cmd kill @e[tag=NewChargeTarget,limit=1]
+cmd tick step 12
+wait 1
+await-cmd 6 value of attribute .* is 0\.25$ && attribute @e[tag=ChargeBison,limit=1] minecraft:movement_speed base get
+reject-log (?i)panicked|failed to register|\[bot\] error
+bot quit
+stop

@@ -1,0 +1,46 @@
+# Cold Nether arrival at the negative-coordinate frame used by
+# survival-natural-portal-interaction. Run with -Seed 12345 and no forced chunks.
+start
+botstart survivor
+await 90 \[bot\] joined as survivor
+bot physics manual
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd gamemode creative survivor
+cmd tp survivor -3.5 72 -284.5 90 0
+await-cmd 45 Test passed && execute if loaded -5 72 -285
+cmd fill -7 71 -287 -1 79 -282 minecraft:air
+cmd fill -7 71 -287 -1 71 -282 minecraft:stone
+cmd fill -5 71 -285 -5 71 -284 minecraft:obsidian
+cmd fill -5 72 -286 -5 74 -286 minecraft:obsidian
+cmd fill -5 72 -283 -5 74 -283 minecraft:obsidian
+cmd fill -5 75 -285 -5 75 -284 minecraft:obsidian
+cmd setblock -5 72 -285 minecraft:fire
+await-cmd 10 Test passed && execute if block -5 72 -285 minecraft:nether_portal[axis=z]
+cmd gamemode survival survivor
+wait 4
+cmd damage survivor 6 minecraft:generic
+cmd data get entity survivor Health
+await 10 following entity data: 14(?:[.]0)?f$
+cmd tp survivor -4.5 72 -284.5 90 0
+await-cmd 90 Test passed && execute in minecraft:the_nether if entity @a[name=survivor,distance=0..]
+# A dimension change alone can succeed even if no exit was written.
+wait 2
+await-cmd 10 Test passed && execute at survivor if block ~ ~-1 ~ minecraft:obsidian if block ~ ~ ~ minecraft:nether_portal if block ~ ~1 ~ minecraft:nether_portal
+cmd data get entity survivor Health
+await 10 following entity data: 14(?:[.]0)?f$
+bot quit
+await 15 survivor left the game
+stop
+
+start
+botstart survivor
+await 90 \[bot\] joined as survivor
+bot physics manual
+await-cmd 30 Test passed && execute in minecraft:the_nether if entity @a[name=survivor,distance=0..]
+await-cmd 30 Test passed && execute at survivor if block ~ ~-1 ~ minecraft:obsidian if block ~ ~ ~ minecraft:nether_portal if block ~ ~1 ~ minecraft:nether_portal
+cmd data get entity survivor Health
+await 10 following entity data: 14(?:[.]0)?f$
+bot quit
+stop

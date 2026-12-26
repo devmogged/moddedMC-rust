@@ -2,6 +2,7 @@ package dev.moddedmc.companion.mixin;
 
 import com.mojang.serialization.MapCodec;
 import dev.moddedmc.companion.MusketModelProperty;
+import dev.moddedmc.companion.WornCargoModelProperty;
 import net.minecraft.client.renderer.item.properties.conditional.ConditionalItemModelProperties;
 import net.minecraft.client.renderer.item.properties.conditional.ConditionalItemModelProperty;
 import net.minecraft.core.Registry;
@@ -19,5 +20,6 @@ abstract class MusketModelPropertiesMixin {
         Registry.register(registry, Identifier.fromNamespaceAndPath("musketmod", "loaded"), MusketModelProperty.LOADED.type());
         Registry.register(registry, Identifier.fromNamespaceAndPath("musketmod", "loading"), MusketModelProperty.LOADING.type());
         Registry.register(registry, Identifier.fromNamespaceAndPath("musketmod", "aiming"), MusketModelProperty.AIMING.type());
+        Registry.register(registry, Identifier.fromNamespaceAndPath("quark", "has_items"), WornCargoModelProperty.HAS_ITEMS.type());
     }
 }

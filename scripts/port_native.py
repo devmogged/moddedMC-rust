@@ -19,7 +19,7 @@ import port_items
 import port_registrate
 import port_spawns
 from port_items import ITEM, MAX_REGISTRATION_BYTES, PROPS, Registrations, analyze, item_label, method_groups
-from port_jar import MAX_ENTRIES, Release, changed_files, identifier, local_data, scaffold, write_files
+from port_jar import MAX_ENTRIES, Release, changed_files, decode, identifier, local_data, safe_path, scaffold, write_files
 
 MAX_BATCH = 32
 ITEM_CATALOG = "src/release_item_catalog.rs"
@@ -569,11 +569,19 @@ def registration_batches(paths, blocks, factory=Registrations, *, basin_bucket=N
 
 def analyze_many(paths, kinds, *, basin_bucket=None, providers=None):
     """Share the registration index across checks. Only opaque registry loops need a second pass."""
+    if "factory_strength" in kinds and "blocks" not in kinds:
+        raise ValueError("factory strength checks require block declarations")
     if "crops" in kinds and not {"items", "blocks"}.issubset(kinds):
         raise ValueError("crop generation needs both item and block declarations")
     for batch in registration_batches(paths, "blocks" in kinds, basin_bucket=basin_bucket):
-        groups = method_groups([reg for _, reg in batch])
-        for (release, reg), methods in zip(batch, groups, strict=True):
+        registries = [reg for _, reg in batch]
+        groups = method_groups(registries)
+        if "factory_strength" in kinds:
+            strength_groups = method_groups(registries, "--factory-strength")
+            indexed = zip(batch, groups, strength_groups, strict=True)
+        else:
+            indexed = ((entry, methods, None) for entry, methods in zip(batch, groups, strict=True))
+        for (release, reg), methods, strength_methods in indexed:
             result = {}
             holders = None
             if "items" in kinds:
@@ -583,6 +591,16 @@ def analyze_many(paths, kinds, *, basin_bucket=None, providers=None):
             if "blocks" in kinds:
                 result["blocks"] = port_blocks.analyze(
                     reg, methods, release, provider_properties=port_effects.plain_property_bindings(providers, release))
+            if strength_methods is not None:
+                # A separate, narrowly versioned Fabric declaration reader is
+                # used only when ordinary block analysis has no known rows.
+                if not any(result["blocks"]) and ("other", "fabric.mod.json") in release.hashes:
+                    import port_fabric_strength
+                    result["factory_strength"] = port_fabric_strength.analyze(release)
+                else:
+                    import port_factory_strength
+                    result["factory_strength"] = port_factory_strength.analyze(
+                        strength_methods, result["blocks"][1])
             if "crops" in kinds:
                 port_crops.attach(reg, methods, release, result, holders)
             yield release, result
@@ -881,6 +899,14 @@ def main(argv=None):
                     help="generate plain inputs of reviewed ordinary recipes; jar points to the pinned releases directory")
     ai.add_argument("--nesting-policy", type=Path, metavar="POLICY",
                     help="generate a native non-nestable item tag from exact released declarations")
+    ai.add_argument("--effect-applications", type=Path, metavar="POLICY",
+                    help="generate actual literal LivingEntity effect application bindings (JDK 25+)")
+    ai.add_argument("--effect-definitions", type=Path, metavar="POLICY",
+                    help="generate registered MobEffect constructor and static modifier bindings (JDK 25+)")
+    ai.add_argument("--tag-bindings", type=Path, metavar="POLICY",
+                    help="generate runtime registry-qualified released tag identities (JDK 25+)")
+    ai.add_argument("--world-tick-gates", type=Path, metavar="POLICY",
+                    help="generate exact periodic game-clock gates from released methods (JDK 25+)")
     parser.add_argument("--against-spawns", type=Path, metavar="OLD_POLICY",
                         help="previous spawn selection when changing the policy")
     parser.add_argument("--against-motion", type=Path, metavar="OLD_POLICY",
@@ -944,6 +970,62 @@ def main(argv=None):
     if args.against_spawns and not (args.against and args.spawns and args.spawns is not True):
         parser.error("--against-spawns requires --spawns POLICY, --against and --write")
     try:
+        if effect_rules := args.effect_applications or args.effect_definitions:
+            if (not args.port or not (args.write or args.check) or args.init or args.against
+                    or args.scenario or args.client_scenario or args.blocks or args.select or args.partial):
+                parser.error("effect bindings need --port and --write or --check")
+            import port_modules
+            if not (lock := port_modules.read_lock(args.port)):
+                raise ValueError("effect bindings require an existing reviewed module lock")
+            policy = decode(safe_path(effect_rules).read_bytes(), effect_rules)[0]
+            if args.effect_applications:
+                selected = port_effects.released_effect_applications(args.jar, policy, expected=lock["sha256"])
+                output = args.port / port_effects.EFFECT_APPLICATIONS
+                generated = port_effects.effect_applications_module(selected)
+            else:
+                selected = port_effects.released_effect_definitions(args.jar, policy, expected=lock["sha256"])
+                output = args.port / port_effects.EFFECT_DEFINITIONS
+                generated = port_effects.effect_definitions_module(selected)
+            changed = changed_files({output: generated}, {}, False)
+            if args.check and changed:
+                raise ValueError(f"effect bindings require regeneration: {output}")
+            if args.write:
+                write_files(changed)
+            return 0
+        if args.tag_bindings:
+            if (not args.port or not (args.write or args.check) or args.init or args.against
+                    or args.scenario or args.client_scenario or args.blocks or args.select or args.partial):
+                parser.error("tag bindings need --port and --write or --check")
+            import port_modules
+            import port_tags
+            if not (lock := port_modules.read_lock(args.port)):
+                raise ValueError("tag bindings require an existing reviewed module lock")
+            policy = decode(safe_path(args.tag_bindings).read_bytes(), args.tag_bindings)[0]
+            selected = port_tags.released_tag_bindings(args.jar, policy, expected=lock["sha256"])
+            output = args.port / port_tags.BINDINGS_MODULE
+            changed = changed_files({output: port_tags.tag_bindings_module(selected)}, {}, False)
+            if args.check and changed:
+                raise ValueError(f"tag bindings require regeneration: {output}")
+            if args.write:
+                write_files(changed)
+            return 0
+        if args.world_tick_gates:
+            if (not args.port or not (args.write or args.check) or args.init or args.against
+                    or args.scenario or args.client_scenario or args.blocks or args.select or args.partial):
+                parser.error("world tick gates need --port and --write or --check")
+            import port_hooks
+            import port_modules
+            if not (lock := port_modules.read_lock(args.port)):
+                raise ValueError("world tick gates require an existing reviewed module lock")
+            policy = decode(safe_path(args.world_tick_gates).read_bytes(), args.world_tick_gates)[0]
+            selected = port_hooks.released_world_tick_gates(args.jar, policy, expected=lock["sha256"])
+            output = args.port / port_hooks.WORLD_TICK_GATES
+            changed = changed_files({output: port_hooks.world_tick_gates_module(selected)}, {}, False)
+            if args.check and changed:
+                raise ValueError(f"world tick gates require regeneration: {output}")
+            if args.write:
+                write_files(changed)
+            return 0
         if args.nesting_policy:
             if (not args.port or not (args.write or args.check) or args.init or args.against
                     or args.scenario or args.client_scenario or args.blocks or args.select or args.partial):

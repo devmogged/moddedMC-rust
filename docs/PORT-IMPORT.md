@@ -2,6 +2,47 @@
 
 Use Python 3.11 or newer. Point the importer at a local release you have verified. It never loads Java classes, copies art or writes to the port by default. Check redistribution rights before committing any data. Keep the JAR and reports under ignored `cache/`.
 
+## Dispatch an admitted cohort
+
+For handwritten behavior, find the affected tests before building. Use a verified JAR and the local Rust bindings. For an update, replace the selector with `--against cache/old.jar` to select handlers affected by the release diff.
+
+```sh
+python -B scripts/port_batch.py --capacity
+python -B scripts/port_batch.py cache/alexscaves-2.0.2.jar --port-dir mods/alexscaves --verify-actions --select 'mechanic:*Geothermal*' --list-scenarios --json
+```
+
+Listing checks package dependencies without building. Check `unlinked` and `client` separately. Missing links and blocked scenarios need attention even if all runnable tests pass. A selector such as `rust:alexscaves/src/formations.rs` works for a changed Rust file.
+
+With a clean, fixed checkout and an exact immutable kit, draft a native batch. Reserve a disjoint range with two ports per case across all worktrees. Use a fresh ignored directory. The command below only prepares files.
+
+```sh
+python -B scripts/port_batch.py --prepare-native cache/geothermal --jar cache/alexscaves-2.0.2.jar --port-dir mods/alexscaves --select 'mechanic:*Geothermal*' --server /kit/pack-dev --bot /kit/moddedmc-bot --mods-directory /kit/mods --port-number 31000
+```
+
+Alternatively replace the JAR, port and selector with repeated `--scenario NAME` arguments for trusted local fixtures. Group cases by exact package set. Each case must explicitly declare the whole kit before boot. Seeds come from tracked fixtures and default to 12345. Repeat `--asset-jar PATH` only for approved original assets. Python v3 checks strict runner compatibility during preparation. Supply `--pwsh /absolute/path/to/pwsh` for a reviewed v2 batch when needed. Unsupported inputs still require the ordinary runner.
+
+Independently review `native.json`, `cohort.json`, the intended cases, revision, ports and pins. The printed file digest identifies the draft. Use the approved digest to run it once. On reconnect use the second command alone.
+
+```sh
+python -B scripts/port_batch.py --run-cohort cache/geothermal/cohort.json --sha256 REVIEWED_PLAN_SHA
+python -B scripts/port_batch.py --run-cohort cache/geothermal/cohort.json --sha256 REVIEWED_PLAN_SHA --status
+```
+
+Status shows the recorded PID, queue time after eligibility, elapsed run time including setup, worker counts, receipts and first failure where available. A recorded PID alone cannot establish liveness. An unconfirmed result needs reconciliation before any retry. Check the original log and change the failing input or environment before preparing another attempt. Work on independent cases while blocked. Record new mechanics as discovered.
+
+The v1 cohort JSON contains `version: 1`, the full reviewed current checkout `revision`, and a finite ordered `tasks` list. Every task has a unique `id`, `kind` and `after` list of prerequisite IDs. Order gives owner priority among eligible work. A blocked branch leaves independent work available.
+
+| kind | Additional fields and effect |
+| --- | --- |
+| `check` | `package`: mod directory; resolves its actual Cargo package and runs only `cargo check --locked -p`. Never a whole-workspace build. |
+| `modules` | `package, release`: check locked importer-generated modules without writing. A file pin is `{"path":"/absolute/file","sha256":"<64 hex>"}`. |
+| `native` | `manifest` file pin, absolute `pwsh` for v1/v2 or `python` for v3, and positive `jobs`. v2 and v3 use `"profile":"importer"`, Java compression, default simulation distance 4 and the authored seed. v3 requires strict boot and normal stop evidence. |
+| `stock` | `scenario` (fixture name relative to tests/client without .txt), `port, rigs` (bool), `harness` file pin, `rig` with approved absolute `gradle_home` and exact `java, pwsh, companion` file pins for the actual offline client, `kit` with the same `server, bot, mods_directory, packages, asset_jars` fields as the Native plan. The Linux stock cohort needs an exact packaged-only kit (empty asset_jars); use the approved offline client/audio environment; the harness owns its X display. The ordinary client harness runs; every reported step and a real client action must pass. Retained package digests and each true pre-ready boot log must match; if the qualified rig pins are unavailable, use the established offline launcher rather than guessing. |
+
+Use disjoint server/adjacent port pairs. Native tasks reclaim successful worlds by default; use optional `keep: true` only for bounded physical diagnosis. Each stock run or scoped offline Cargo job occupies the game budget alone; independent small Native jobs can backfill the measured width. No concurrent codegen by default; `--overlap-modules` allows one light read-only generation check beside Native (never stock or Cargo) **only after measurement**. Once eligible, an earlier stock/check reserves the next full budget; later Native cases cannot starve it. No duplicate semantic case with different port/label/manifest filename in the same cohort. Keep the source checkout fixed until each Native child has written admitted.json, and while any source-dependent stock/check/modules is pending or active. Act autonomously within the owner-approved project scope; no new access or publication is implied. Existing per-case, raw client and per-process logs remain authoritative. Node pass is not a protected ledger closure. Inspect `run/importer-cohorts/<plan identity>/<task>/state.json` for eligible/dispatch/finish times, first failure, and original evidence paths. process.json records the actual child PID/start. No full-workspace checks, mutable live kits, automatic authoring, publication, unconditional retries, credential handling or game jobs while owner storage is mounted. On interruption stop new admissions and finish existing work; on reconnection reconcile actual PIDs and missing terminal receipts before any different plan.
+
+For a new VM, restore only missing exact inputs from an authorized project file source before admitting dependent jobs. A private archive is not a redistributable asset. Reuse source and results via normal authorized checkpoints; Colab disk does not survive replacement. A standard read-only Drive mount can expose the full Drive to notebook code: explicit owner approval, trusted quiet VM, named project files only, SHA/size verified local copies, immediate unmount before any other jobs. A fresh runtime may require Google consent again. Do not mount if all required inputs are already verified.
+
 ## Porting held fluid handlers
 
 Use the SDK's `item_fluid::ItemFluid::first_drain` when the original requests a fluid
@@ -178,6 +219,45 @@ python scripts/port_batch.py cache/new.jar --modules --port-dir mods/demo --agai
 python scripts/port_batch.py cache/changed.json --modules --write
 python scripts/port_batch.py cache/changed.json --plan
 ```
+
+When a **new Rust module family** has a reviewed policy but no generated file
+yet, use the common initial writer before adoption. Pass one explicit
+existing handwritten port and its exact primary receipt JAR, or the
+family's reviewed alternate archive as the actual input. For a new port
+without a receipt, provide its separately reviewed `--source-sha256`.
+
+```sh
+python scripts/port_batch.py cache/old.jar --port-dir mods/demo --initial-modules block_defaults scalar_components
+python scripts/port_batch.py cache/old.jar --port-dir mods/demo --initial-modules block_defaults scalar_components --write
+python scripts/port_batch.py cache/old.jar --port-dir mods/demo --modules --adopt block_defaults scalar_components --write
+```
+
+The first command previews missing files (exit 1). Initial generation runs
+the existing selected-family evidence and renderer, checks exact source
+and policy inputs, creates only missing outputs, refuses any local edit or
+already adopted family, and does **not** write `module-lock.json`. Review the
+initial files/native adopters before the separate matching adoption.
+Families that require different explicitly pinned archives are staged
+separately. For the same new family in several independent ports, a JSON
+manifest of exact `{port, jar, sha256}` entries can use the same initial
+writer. The currently reviewed batch input closures are
+`block_defaults` and `machine`; other families still use one explicit port.
+SHA-256 is mandatory for each archive, even when a port has a receipt;
+batch writes remain directly under `mods/`.
+
+```sh
+python scripts/port_batch.py cache/initial.json --initial-modules block_defaults --json -j 1
+python scripts/port_batch.py cache/initial.json --initial-modules block_defaults --json -j 3 --write
+```
+
+The batch reports each exact generated file SHA-256 in input order. Compare
+the required preview and write reports to confirm identical generated bytes.
+Workers only prepare independent inputs; physical shared archives run
+serially. One parent rechecks all pinned sources and observed inputs and
+creates only missing files after every analysis has passed. No receipt is
+written. Adopt each reviewed port separately using the existing command.
+Existing locked generators still use the normal update, `--against` and
+`--regenerate` paths below.
 
 On updates, supply a single pair or the pack manifest with `against` for every changed release. A preview exits 1 for pending changes. The updater reproduces the recorded release with the checked-in rules, checks for removed spawns and changed egg bindings, then checks every local output before writing. Batch writes require existing ports directly under `mods/`. Run the same update again after an interruption. Each file is replaced separately and the lock is written last for each port.
 
@@ -2854,6 +2934,10 @@ A released serializer can use an ordinary crafting grid but still need native co
 
 Run `python scripts/port_recipe_shapes.py PATH_TO_EXACT_GAMEPLAY_JAR --port mods/PORT` to compare, or add `--write` to update only `src/release_finishers.rs`. A port's `finish-rules.json` records the gameplay source separately when its ordinary `module-lock.json` deliberately tracks a different release's configuration. For a shared release the standard `port_batch.py --modules --adopt finish` and `--regenerate finish` flow also works. Ambiguous inputs and unknown conditions are not generalized. The native port still owns duplicate-input protection, disabled recipes, contents transfer and slot remainders.
 
+### Released scalar item component registrations
+
+A reviewed `scalar_components-rules.json` selects actual registered Java item components and their supported persisted scalar codec widths. The selected registry field, literal path, builder/callback, codec and released network codec must agree. It recognizes the original fresh builder supplier, the registered builder operator/captured result, and the Fabric direct native registry callback. An unrelated or shadowed type, different registry, computed name, changed scalar codec or missing actual callback is outside this binding. The generated module `src/release_scalar_components.rs` supplies the source ID and exact typed native compound accessors, distinguishing absent from malformed values. It does not replace native custom-data custody, class loading, the original Java network protocol, or caller-owned legacy/default policy. Generate the initial file with `python scripts/port_factories.py <jar> --port mods/<port> --scalar-components --write` (without `--write` checks the exact existing output; the initial writer refuses local edits). Adopt only the exact hashed source and reviewed generated bytes through `--modules --adopt scalar_components`; changed IDs or codec profiles require review before migrating saved stacks. The initial actual adopters are Create Backtank air, Refined wireless item energy, Sophisticated Backpacks Sleeping Upgrade color and Sophisticated Storage flat-top barrel selection. Check real paid charge/FE, dye and flat-top interactions and cold persistence.
+
 ### Released block item components
 
 A committed `block-components-rules.json` identifies one exact gameplay JAR, reviewed block
@@ -2920,3 +3004,18 @@ Run `python scripts/port_factories.py GAMEPLAY.jar --port mods/PORT --repair` to
 Run `python scripts/port_blocks.py <local-gameplay-jar> --placement mods/<port>/placement-rules.json --check mods/<port>/src/release_placement.rs`. Without `--check` it prints the generated Rust. These selectors belong to the gameplay release, not to an unrelated configuration-source lock.
 
 A selected property must receive the original look direction and inversion, directly or through the selected placement argument. Limited Barrel has both a horizontal property and a separately derived vertical enum. Backpack retains its own actual hand, placement authorization and inventory. Refined Storage's selected Manager must declare the actual orientation implementation; its pitch cutoffs, named directions and Wrench successors come from that implementation and its original switch tables. Unrecognized delegates, ambiguous fields and other switch handlers fail rather than becoming guessed placements. This does not generate physical models, payments or the remainder of a block's placement method.
+
+
+## Fast multi-worker inner loop (Linux / WSL)
+
+`--capacity` reports available CPU, memory and disk and the estimated widths before contention. Independent release scans, eligible module work, read-only suite generation, native batches and importer tests default to automatic sizing. A paired method comparison keeps its shared reader. Live action and client checks and suite writes default to one worker. Use `-j auto` to opt in on the batch and suite commands. An explicit positive count overrides sizing. `MMC_PORT_JOBS` supplies the batch and suite default.
+
+Automatic sizing respects CPU affinity and Linux cgroup v2 limits. Working sets in `scripts/port_capacity.py` are estimates. A foreground worker can always proceed. Linux processes sharing a user and temporary directory borrow spare CPU slots with nonblocking file locks. Native batches and test modules reassess capacity after completions. Other programs and manually sized runs may still compete for resources. Automatic cohort dispatch keeps the reviewed job count as a ceiling. An explicit `--native-slots N` must fit every task's requested width.
+
+Automatic client parallelism uses existing `MMC_CLIENT_SLOTS` on Linux, defaulting to one. For reviewed cohorts, `--stock-slots N` opts into multiple displays and measured overlap with Native tasks. Each qualified case needs its own complete gameplay, retained report and package boot logs; an earlier case's launcher log does not prove a reused client. Warm reuse needs separately qualified per-case launch authority and fresh equivalence. Direct `--warm-client` / `MMC_PORT_WARM_CLIENT=1` multi-case runs retain diagnostics only and return nonzero rather than report a qualified warm pass; singular fresh cases keep their existing authority. For Linux without audio hardware, use the explicit owned [PulseAudio software playback mode](CLIENT-HARNESS.md) on independent fresh stock cases. It checks the live JVM stream without recording. The pinned Linux native mirror is likewise explicit.
+
+- Set `MMC_PORT_CARGO_PROFILE=dev-pack` for fast incremental mod builds (`opt-level = 1`, `debug = false`, `codegen-units = 256`).
+- `port_trial` automatically dispatches `pack-mod.ps1` and `scenario.ps1` to `scripts/pack_mod.py` and `scripts/fast_scenario.py` (set `MMC_PORT_USE_PWSH=1` to opt out) and batches multi-crate workspace mod builds into a single parallel `cargo build`.
+- Run server scenarios directly with `python3 scripts/fast_scenario.py -j 4 <scenarios...>` and importer unit tests with `python3 scripts/run_port_tests.py -j 8`.
+- Pass `-j 4` / `--jobs 4` (or set `MMC_PORT_JOBS=4`) to `scripts/port_suite.py` and `scripts/port_batch.py --verify-actions` / `--verify-client` to execute disjoint-port workers in parallel.
+- For real-client runs on Linux, set `MMC_CLIENT_SLOTS=4` and `MMC_CLIENT_GRADLE_DAEMON=1`, and use `moddedmc-harness client-batch <s1> <s2> ...` to reuse one warm Minecraft 26.3 client JVM across compatible scenarios.

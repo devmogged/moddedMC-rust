@@ -1,0 +1,101 @@
+# Genuine released wash of an actually converted colored Shulker in the real offhand, plus a paid simple material holder.
+mods target/mods/sophisticated-storage.mmc target/mods/sophisticated-backpacks.mmc
+start
+cmd difficulty peaceful
+cmd forceload add 0 0 15 15
+await-cmd 25 ^Test passed$ && execute if loaded 5 150 5
+cmd fill 1 149 1 14 149 14 minecraft:smooth_stone
+cmd fill 1 150 1 14 155 14 minecraft:air
+cmd setblock 5 150 5 minecraft:crafting_table
+cmd setblock 8 150 5 minecraft:water_cauldron[level=1]
+cmd setblock 12 150 5 minecraft:water_cauldron[level=2]
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 5.5 150 2.5 0 25
+await 10 \[bot\] teleported to .*5\.5.*2\.5
+cmd item replace entity tester hotbar.0 with minecraft:red_shulker_box[minecraft:custom_data={WashVanilla:721}] 1
+cmd item replace entity tester hotbar.1 with minecraft:lever[minecraft:custom_data={WashLever:721}] 1
+bot hotbar 8
+bot use 5 150 5 north
+bot expect inventory-within 10 slot 37 minecraft:red_shulker_box 1
+bot inventory-click 1 swap-0
+bot inventory-click 2 swap-1
+bot expect inventory-within 10 slot 0 sophisticatedstorage:shulker_box 1
+bot inventory-click 0 left
+bot inventory-click 37 left
+bot expect inventory-within 10 slot 37 sophisticatedstorage:shulker_box 1
+bot inventory-close
+await-cmd 15 \bWASH_EXTRA_SHULKER_CRAFT_PAID$ && execute if data entity tester Inventory[{Slot:0b,id:"sophisticatedstorage:shulker_box",count:1,components:{"minecraft:item_model":"sophisticatedstorage:red_shulker_box","minecraft:custom_data":{"pumpkin:portable_block_entity":{color:"red"}}}}] unless data entity tester Inventory[{components:{"minecraft:custom_data":{WashVanilla:721}}}] unless data entity tester Inventory[{components:{"minecraft:custom_data":{WashLever:721}}}] run say WASH_EXTRA_SHULKER_CRAFT_PAID
+cmd item replace entity tester hotbar.2 with minecraft:gold_ingot[minecraft:custom_data={WashExtraCargo:721}] 4
+bot inventory-click 38 left
+bot expect inventory-within 10 cursor minecraft:gold_ingot 4
+bot inventory-click 36 right
+bot expect inventory-within 10 cursor minecraft:air 0
+await-cmd 15 \bWASH_EXTRA_SHULKER_CARGO_PAID$ && execute if data entity tester Inventory[{Slot:0b,id:"sophisticatedstorage:shulker_box",count:1,components:{"minecraft:custom_data":{"pumpkin:portable_block_entity":{Items:[{Slot:0b,id:"minecraft:gold_ingot",count:4,components:{"minecraft:custom_data":{WashExtraCargo:721}}}]}}}}] unless data entity tester Inventory[{components:{"minecraft:custom_data":{WashExtraCargo:721}}}] run say WASH_EXTRA_SHULKER_CARGO_PAID
+bot hotbar 0
+bot swap-hands
+await-cmd 15 \bWASH_EXTRA_REAL_OFFHAND$ && execute if data entity tester Inventory[{Slot:-106b,id:"sophisticatedstorage:shulker_box",count:1,components:{"minecraft:custom_data":{"pumpkin:portable_block_entity":{Items:[{Slot:0b,id:"minecraft:gold_ingot",count:4,components:{"minecraft:custom_data":{WashExtraCargo:721}}}]}}}}] if data entity tester Inventory[{Slot:-106b}].components."minecraft:custom_data"."pumpkin:portable_block_entity".color unless data entity tester Inventory[{Slot:0b}] run say WASH_EXTRA_REAL_OFFHAND
+cmd tp tester 8.5 150 2.5 0 25
+await 10 \[bot\] teleported to .*8\.5.*2\.5
+cmd setblock 7 150 6 minecraft:sculk_sensor[sculk_sensor_phase=inactive,power=0,waterlogged=false]
+await-cmd 8 following block data: 0$ && data get block 7 150 6 last_vibration_frequency
+bot use 8 150 5 north off
+await-cmd 15 \bWASH_EXTRA_SHULKER_OFFHAND_CLEAN$ && execute if block 8 150 5 minecraft:cauldron if data entity tester Inventory[{Slot:-106b,id:"sophisticatedstorage:shulker_box",count:1,components:{"minecraft:custom_data":{"pumpkin:portable_block_entity":{Items:[{Slot:0b,id:"minecraft:gold_ingot",count:4,components:{"minecraft:custom_data":{WashExtraCargo:721}}}]}}}}] unless data entity tester Inventory[{Slot:-106b}].components."minecraft:custom_data"."pumpkin:portable_block_entity".color unless data entity tester Inventory[{Slot:-106b,components:{"minecraft:item_model":"sophisticatedstorage:red_shulker_box"}}] unless data entity tester Inventory[{Slot:0b}] run say WASH_EXTRA_SHULKER_OFFHAND_CLEAN
+await-cmd 8 following block data: 11$ && data get block 7 150 6 last_vibration_frequency
+cmd setblock 7 150 6 minecraft:air
+# The actual simple holder material is paid from the marked donor, then its mined physical item is washed.
+cmd item replace entity tester hotbar.0 with sophisticatedstorage:paintbrush[minecraft:custom_data={WashBrush:722,"sophisticatedstorage:barrel_materials":{top_inner_trim:"minecraft:bricks"}}] 1
+cmd item replace entity tester hotbar.1 with minecraft:bricks[minecraft:custom_data={WashDonor:722}] 1
+cmd item replace entity tester hotbar.2 with sophisticatedstorage:storage_io 1
+cmd item replace entity tester hotbar.3 with minecraft:iron_pickaxe 1
+cmd tp tester 10.5 150 7.5 0 25
+await 10 \[bot\] teleported to .*10\.5.*7\.5
+bot hotbar 2
+bot place 10 149 10 up
+await-cmd 15 \bWASH_EXTRA_HOLDER_PLACED$ && execute if block 10 150 10 sophisticatedstorage:storage_io unless data entity tester Inventory[{id:"sophisticatedstorage:storage_io"}] run say WASH_EXTRA_HOLDER_PLACED
+bot hotbar 0
+bot use 10 150 10 north main
+await-cmd 15 \bWASH_EXTRA_HOLDER_PAINT_PAID$ && execute if data block 10 150 10 {"sophisticatedstorage:simple_material":"minecraft:bricks"} unless data entity tester Inventory[{components:{"minecraft:custom_data":{WashDonor:722}}}] run say WASH_EXTRA_HOLDER_PAINT_PAID
+bot hotbar 3
+bot dig start 10 150 10 north
+wait 3
+bot dig finish
+await-cmd 15 ^Test passed$ && execute if block 10 150 10 minecraft:air
+cmd tp tester 10.5 150 10.5 0 25
+await 10 \[bot\] teleported to .*10\.5.*10\.5
+await-cmd 15 \bWASH_EXTRA_HOLDER_PICKUP$ && execute if data entity tester Inventory[{Slot:1b,id:"sophisticatedstorage:storage_io",count:1,components:{"minecraft:custom_data":{"sophisticatedstorage:simple_material":"minecraft:bricks"}}}] run say WASH_EXTRA_HOLDER_PICKUP
+cmd tp tester 12.5 150 2.5 0 25
+await 10 \[bot\] teleported to .*12\.5.*2\.5
+bot hotbar 1
+bot use 12 150 5 north main
+await-cmd 15 \bWASH_EXTRA_HOLDER_CLEAN$ && execute if block 12 150 5 minecraft:water_cauldron[level=1] if data entity tester Inventory[{Slot:1b,id:"sophisticatedstorage:storage_io",count:1}] unless data entity tester Inventory[{Slot:1b}].components."minecraft:custom_data"."sophisticatedstorage:simple_material" if data entity tester Inventory[{Slot:-106b,id:"sophisticatedstorage:shulker_box",count:1,components:{"minecraft:custom_data":{"pumpkin:portable_block_entity":{Items:[{Slot:0b,id:"minecraft:gold_ingot",count:4,components:{"minecraft:custom_data":{WashExtraCargo:721}}}]}}}}] run say WASH_EXTRA_HOLDER_CLEAN
+bot quit
+stop
+
+start
+cmd forceload add 0 0 15 15
+await-cmd 25 ^Test passed$ && execute if loaded 5 150 5
+botstart tester
+await 30 \[bot\] joined as tester
+await-cmd 15 \bWASH_EXTRA_COLD_PHYSICAL$ && execute if block 8 150 5 minecraft:cauldron if block 12 150 5 minecraft:water_cauldron[level=1] if data entity tester Inventory[{Slot:-106b,id:"sophisticatedstorage:shulker_box",count:1,components:{"minecraft:custom_data":{"pumpkin:portable_block_entity":{Items:[{Slot:0b,id:"minecraft:gold_ingot",count:4,components:{"minecraft:custom_data":{WashExtraCargo:721}}}]}}}}] unless data entity tester Inventory[{Slot:-106b}].components."minecraft:custom_data"."pumpkin:portable_block_entity".color if data entity tester Inventory[{Slot:1b,id:"sophisticatedstorage:storage_io",count:1}] unless data entity tester Inventory[{Slot:1b}].components."minecraft:custom_data"."sophisticatedstorage:simple_material" run say WASH_EXTRA_COLD_PHYSICAL
+cmd tp tester 6.5 150 7.5 0 25
+await 10 \[bot\] teleported to .*6\.5.*7\.5
+bot hotbar 8
+bot swap-hands
+bot place 6 149 10 up
+await-cmd 15 \bWASH_EXTRA_SHULKER_REPLACED$ && execute if block 6 150 10 sophisticatedstorage:shulker_box if data block 6 150 10 Items[{Slot:0b,id:"minecraft:gold_ingot",count:4,components:{"minecraft:custom_data":{WashExtraCargo:721}}}] unless data block 6 150 10 color unless data entity tester Inventory[{id:"sophisticatedstorage:shulker_box"}] run say WASH_EXTRA_SHULKER_REPLACED
+bot use 6 150 10 north
+bot expect inventory-within 10 slot 0 minecraft:gold_ingot 4
+bot inventory-click 0 shift-left
+bot expect inventory-within 10 slot 0 minecraft:air 0
+bot inventory-close
+cmd tp tester 10.5 150 7.5 0 25
+await 10 \[bot\] teleported to .*10\.5.*7\.5
+bot hotbar 1
+bot place 10 149 10 up
+await-cmd 15 \bWASH_EXTRA_COLD_NO_COPY$ && execute if block 10 150 10 sophisticatedstorage:storage_io unless data block 10 150 10 "sophisticatedstorage:simple_material" unless data entity tester Inventory[{id:"sophisticatedstorage:storage_io"}] unless data block 6 150 10 Items[0] if data entity tester Inventory[{id:"minecraft:gold_ingot",count:4,components:{"minecraft:custom_data":{WashExtraCargo:721}}}] run say WASH_EXTRA_COLD_NO_COPY
+await-cmd 15 ^Found 4 matching item && clear tester minecraft:gold_ingot 0
+reject-log (?i)panicked|failed to commit|\[bot\] error:|unknown step
+bot quit
+stop

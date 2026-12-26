@@ -54,7 +54,30 @@ public final class MobModels {
         void moddedmc$projectileFrame(ProjectileFrame frame);
     }
 
-    public record ProjectileFrame(Frame model, float yaw, float pitch) {}
+    public enum ActorPass { CUTOUT, TRANSLUCENT, OUTLINE }
+
+    public record ProjectileFrame(Frame model, float yaw, float pitch, MobPresentation.ActorStyle style) {
+        public ProjectileFrame(Frame model, float yaw, float pitch) {
+            this(model, yaw, pitch, MobPresentation.ActorStyle.LEGACY);
+        }
+
+        public ProjectileFrame {
+            if (style.orientation() == MobPresentation.ActorOrientation.UPRIGHT) {
+                yaw = 0;
+                pitch = 0;
+            }
+        }
+
+        public ActorPass pass(boolean outline) {
+            if (outline) return ActorPass.OUTLINE;
+            return style.material() == MobPresentation.ActorMaterial.TRANSLUCENT
+                    ? ActorPass.TRANSLUCENT : ActorPass.CUTOUT;
+        }
+
+        public int color(boolean outline) {
+            return outline ? -1 : style.argb();
+        }
+    }
 
     public record Frame(Definition definition, Identifier texture, Identifier overlay, String pose, float age,
                         float walk, float speed, float headYaw, float headPitch, boolean baby,
@@ -105,17 +128,35 @@ public final class MobModels {
                              Map<String, Identifier> overlays,
                              float scale, List<String> hidden, Map<String, List<String>> variantHidden,
                              Set<String> baseParts, Map<String, Material> materials, ScatterModel scatter,
-                             Map<String, List<Attachment>> overlayAttachments, Float shadowRadius, MobAmbientEmitter ambientParticles) {}
+                             Map<String, List<Attachment>> overlayAttachments, Float shadowRadius, MobAmbientEmitter ambientParticles,
+                             MaterialMode overlayMode) {
+        /** Existing model definitions use blended overlays. */
+        public Definition(NativeModel model, Identifier texture, Map<String, Identifier> variants,
+                          Map<String, Identifier> overlays, float scale, List<String> hidden,
+                          Map<String, List<String>> variantHidden, Set<String> baseParts,
+                          Map<String, Material> materials, ScatterModel scatter,
+                          Map<String, List<Attachment>> overlayAttachments, Float shadowRadius,
+                          MobAmbientEmitter ambientParticles) {
+            this(model, texture, variants, overlays, scale, hidden, variantHidden, baseParts, materials,
+                    scatter, overlayAttachments, shadowRadius, ambientParticles, MaterialMode.TRANSLUCENT);
+        }
+    }
     public record ScatterModel(String part, String prefix, long first, int limit, float[] frequency, float[] phase) {}
-    public enum MaterialMode { TRANSLUCENT, EMISSIVE, CUTOUT }
-    public record Material(Identifier texture, MaterialMode mode, Set<String> parts, String uvScalePart,
-                           MobVertexWave vertexWave) {
-        public net.minecraft.client.renderer.rendertype.RenderType renderType() {
-            return switch (mode) {
+    public enum MaterialMode {
+        TRANSLUCENT, EMISSIVE, CUTOUT;
+
+        public net.minecraft.client.renderer.rendertype.RenderType renderType(Identifier texture) {
+            return switch (this) {
                 case TRANSLUCENT -> RenderTypes.entityTranslucent(texture);
                 case EMISSIVE -> RenderTypes.eyes(texture);
                 case CUTOUT -> RenderTypes.entityCutout(texture);
             };
+        }
+    }
+    public record Material(Identifier texture, MaterialMode mode, Set<String> parts, String uvScalePart,
+                           MobVertexWave vertexWave) {
+        public net.minecraft.client.renderer.rendertype.RenderType renderType() {
+            return mode.renderType(texture);
         }
         public net.minecraft.client.renderer.texture.UvMapping uvMapping(Frame frame) {
             var part = frame.parts().get(uvScalePart);
@@ -511,10 +552,22 @@ public final class MobModels {
         }
         var ambient = json.has("ambient_particles")
                 ? MobAmbientEmitter.parse(json.getAsJsonObject("ambient_particles"), parts.keySet()) : null;
+        var overlays = textureKeys(json, textures, "overlay_textures");
+        var overlayMode = MaterialMode.TRANSLUCENT;
+        if (json.has("overlay_mode")) {
+            var value = json.get("overlay_mode");
+            if (overlays.isEmpty() || !value.isJsonPrimitive() || !value.getAsJsonPrimitive().isString())
+                throw new IllegalArgumentException("overlay mode requires named textures and a string");
+            overlayMode = switch (value.getAsString()) {
+                case "translucent" -> MaterialMode.TRANSLUCENT;
+                case "cutout" -> MaterialMode.CUTOUT;
+                default -> throw new IllegalArgumentException("overlay mode");
+            };
+        }
         return new Definition(new NativeModel(root, models, animations, holdFinal, parents), base,
-                textureKeys(json, textures, "variant_textures"), textureKeys(json, textures, "overlay_textures"),
+                textureKeys(json, textures, "variant_textures"), overlays,
                 scale, hidden, Map.copyOf(variantHidden), baseParts,
-                java.util.Collections.unmodifiableMap(materials), scatter, Map.copyOf(overlayAttachments), shadowRadius, ambient);
+                java.util.Collections.unmodifiableMap(materials), scatter, Map.copyOf(overlayAttachments), shadowRadius, ambient, overlayMode);
     }
 
     /** A triangle is emitted as a quad with one degenerate edge in the native model pipeline. */

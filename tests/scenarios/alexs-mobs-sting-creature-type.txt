@@ -1,0 +1,56 @@
+# Tarantula Hawk sting consults the release creature type, not its vanilla carrier.
+# Apply the real registered effect; normal health before expiry distinguishes its two damage paths.
+mods target/mods/alexs-mobs.mmc
+start
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:advance_time false
+cmd time set midnight
+botstart watcher
+await 35 \[bot\] joined as watcher
+bot physics manual
+cmd gamemode spectator watcher
+cmd tp watcher 1033.5 186 1031.5
+cmd forceload add 1024 1024 1039 1039
+await-cmd 25 ^Test passed && execute if loaded 1030 185 1030
+cmd fill 1025 184 1025 1038 184 1038 minecraft:stone
+cmd fill 1025 185 1025 1038 191 1038 minecraft:air
+cmd fill 1026 185 1028 1036 186 1032 minecraft:water
+cmd tick freeze
+await 10 The game is frozen
+cmd summon alexsmobs:lobster 1027.5 185 1030.5 {NoAI:1b,PersistenceRequired:1b,Tags:["Crustacean"]}
+cmd summon minecraft:cod 1031.5 185 1030.5 {NoAI:1b,PersistenceRequired:1b,Tags:["Fish"]}
+cmd summon minecraft:spider 1036.5 185 1034.5 {NoAI:1b,PersistenceRequired:1b,Tags:["Spider"]}
+cmd summon alexsmobs:banana_slug 1034.5 185 1035.5 {NoAI:1b,PersistenceRequired:1b,Tags:["Mollusc"]}
+cmd summon alexsmobs:lobster 1034.5 185 1030.5 {NoAI:1b,PersistenceRequired:1b,Tags:["Clean"]}
+await-cmd 10 ^Test passed && execute if entity @e[type=alexsmobs:lobster,tag=Crustacean] if entity @e[type=alexsmobs:banana_slug,tag=Mollusc] if entity @e[type=minecraft:cod,tag=Fish] if entity @e[type=minecraft:spider,tag=Spider]
+cmd attribute @e[tag=Crustacean,limit=1] minecraft:max_health base set 20
+cmd attribute @e[tag=Mollusc,limit=1] minecraft:max_health base set 20
+cmd attribute @e[tag=Fish,limit=1] minecraft:max_health base set 20
+cmd attribute @e[tag=Spider,limit=1] minecraft:max_health base set 20
+cmd attribute @e[tag=Clean,limit=1] minecraft:max_health base set 20
+cmd data merge entity @e[tag=Crustacean,limit=1] {Health:20f}
+cmd data merge entity @e[tag=Mollusc,limit=1] {Health:20f}
+cmd data merge entity @e[tag=Fish,limit=1] {Health:20f}
+cmd data merge entity @e[tag=Spider,limit=1] {Health:20f}
+cmd data merge entity @e[tag=Clean,limit=1] {Health:20f}
+await-cmd 10 ^Test passed && execute if entity @e[tag=Crustacean,nbt={Health:20f}] if entity @e[tag=Mollusc,nbt={Health:20f}] if entity @e[tag=Fish,nbt={Health:20f}] if entity @e[tag=Spider,nbt={Health:20f}] if entity @e[tag=Clean,nbt={Health:20f}]
+cmd effect give @e[tag=Crustacean,limit=1] alexsmobs:debilitating_sting 3 0 true
+cmd effect give @e[tag=Mollusc,limit=1] alexsmobs:debilitating_sting 3 0 true
+cmd effect give @e[tag=Fish,limit=1] alexsmobs:debilitating_sting 3 0 true
+cmd effect give @e[tag=Spider,limit=1] alexsmobs:debilitating_sting 3 0 true
+await-cmd 10 alexsmobs:debilitating_sting && data get entity @e[tag=Crustacean,limit=1] active_effects
+cmd tick sprint 24t
+await 40 commands\.tick\.sprint\.report
+await-cmd 8 following entity data: 20f$ && data get entity @e[tag=Spider,limit=1] Health
+await-cmd 8 following entity data: 20f$ && data get entity @e[tag=Clean,limit=1] Health
+await-cmd 8 following entity data: 1[0-9]f$ && data get entity @e[tag=Fish,limit=1] Health
+await-cmd 8 following entity data: 1[0-9]f$ && data get entity @e[tag=Mollusc,limit=1] Health
+await-cmd 8 following entity data: 20f$ && data get entity @e[tag=Crustacean,limit=1] Health
+cmd tick sprint 65t
+await 40 commands\.tick\.sprint\.report
+await-cmd 8 ^Test passed && execute unless entity @e[tag=Spider] if entity @e[tag=Fish] if entity @e[tag=Mollusc] if entity @e[tag=Clean,nbt={Health:20f}]
+await-cmd 8 ^Test passed && execute unless entity @e[tag=Crustacean]
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error
+cmd tick unfreeze
+bot quit
+stop

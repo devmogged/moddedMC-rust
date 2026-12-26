@@ -42,6 +42,29 @@ if (companionJar.present) {
     dependencies { runtimeOnly files(companionJar.get()) }
 }
 
+// The prebuilt option runs this same reviewed Loom runtime configuration in a
+// fresh source-free copy of this project. It never points Gradle at the bundle's
+// build scripts or compiles the source of a different client checkout.
+def prebuiltKit = providers.environmentVariable('MODDEDMC_TESTKIT_PREBUILT_JAR')
+if (prebuiltKit.present) {
+    def runRoot = providers.environmentVariable('MODDEDMC_TESTKIT_RUN_DIR').orNull
+    if (runRoot == null || projectDir.canonicalFile != new File(runRoot, 'prebuilt-client').canonicalFile ||
+            file('src').exists() || !companionJar.present ||
+            file(prebuiltKit.get()).canonicalFile != new File(runRoot, 'client-bundle/testkit.jar').canonicalFile ||
+            file(companionJar.get()).canonicalFile != new File(runRoot, 'client-bundle/companion.jar').canonicalFile) {
+        throw new GradleException('Prebuilt client requires the isolated source-free harness launch project and staged jars')
+    }
+    if (providers.environmentVariable('MODDEDMC_TESTKIT_RIGS').orNull == '1' ||
+            providers.environmentVariable('MODDEDMC_TESTKIT_EXTRA_MODS').present) {
+        throw new GradleException('Prebuilt stock client v1 does not support additional client mods')
+    }
+    sourceSets.main {
+        java.setSrcDirs([])
+        resources.setSrcDirs([])
+    }
+    dependencies { runtimeOnly files(prebuiltKit.get()) }
+}
+
 // Supply optional client dependencies only for scenarios that exercise them.
 if (providers.environmentVariable('MODDEDMC_TESTKIT_RIGS').orNull == '1') {
     def companion = new Properties()
@@ -70,6 +93,10 @@ loom.runs.named('clientGameTest') {
         runDir(new File(root.get(), 'game').absolutePath)
     }
     programArgs '--width', '1280', '--height', '720'
+    // 26.4 skips CPU Vulkan devices. Select the software backend before renderer startup.
+    if (System.getProperty('os.name') == 'Linux' && providers.environmentVariable('LIBGL_ALWAYS_SOFTWARE').orNull == '1') {
+        programArgs '--graphicsBackend', 'opengl'
+    }
     vmArg '-Dfabric.client.gametest.modid=moddedmc_testkit'
 }
 
@@ -81,5 +108,65 @@ tasks.named('runClientGameTest') {
         }
     }
 }
+if (prebuiltKit.present) {
+    def verifyRuntime = {
+        if (!sourceSets.main.allSource.files.empty ||
+                sourceSets.main.output.files.any { it.isFile() || (it.isDirectory() && !fileTree(it).files.empty) }) {
+            throw new GradleException('Prebuilt client launch project has source or compiled project output')
+        }
+        def runtimeClasspath = tasks.named('runClientGameTest').get().classpath.files.collect { it.canonicalFile }
+        if (!runtimeClasspath.contains(file(prebuiltKit.get()).canonicalFile) ||
+                !runtimeClasspath.contains(file(companionJar.get()).canonicalFile)) {
+            throw new GradleException('Prebuilt jars are missing from the actual Loom client runtime classpath')
+        }
+        logger.lifecycle('Verified source-free Loom client runtime contains both staged prebuilt jars.')
+    }
+    // Resolve the actual runtime classpath without starting a graphical client.
+    tasks.register('verifyPrebuiltClient') {
+        doLast { verifyRuntime() }
+    }
+    tasks.named('runClientGameTest') {
+        doFirst { verifyRuntime() }
+    }
+}
 tasks.withType(JavaCompile).configureEach { options.release = 25 }
 test { useJUnitPlatform() }
+
+// Resolve real offline artifacts, not a metadata-only dependencies report.
+// This task has no dependency on the game, source compilation or assets tasks.
+tasks.register('verifyStockRuntimeArtifacts') {
+    doLast {
+        if (!gradle.startParameter.offline) {
+            throw new GradleException('Stock runtime artifact verification requires --offline')
+        }
+        def pins = gradle.ext.has('mmcLinuxNativePins') ? gradle.ext.mmcLinuxNativePins : [:]
+        def seen = [] as Set
+        def artifacts = configurations.runtimeClasspath.incoming.artifactView {
+            lenient(false)
+        }.artifacts.artifacts
+        if (artifacts.empty) throw new GradleException('Empty stock runtime classpath')
+        artifacts.each { artifact ->
+            def source = artifact.file
+            if (!source.isFile()) throw new GradleException('Missing actual stock runtime artifact: ' + source.name)
+            def digest = java.security.MessageDigest.getInstance('SHA-256')
+            long size = 0
+            source.withInputStream { stream ->
+                byte[] buffer = new byte[65536]
+                int count
+                while ((count = stream.read(buffer)) != -1) {
+                    size += count
+                    digest.update(buffer, 0, count)
+                }
+            }
+            def sha = digest.digest().encodeHex().toString()
+            def pin = pins[source.name]
+            if (pin != null && (size != pin.size || sha != pin.sha256 || !seen.add(source.name))) {
+                throw new GradleException('Changed or duplicate selected Linux runtime classifier: ' + source.name)
+            }
+            logger.lifecycle('stock-runtime-artifact ' + sha + ' ' + size + ' ' + source.name)
+        }
+        if (seen != pins.keySet()) throw new GradleException('Missing selected Linux runtime classifier')
+        logger.lifecycle('Verified offline stock runtime artifacts: ' + artifacts.size() +
+                '; exact Linux native classifiers: ' + seen.size())
+    }
+}

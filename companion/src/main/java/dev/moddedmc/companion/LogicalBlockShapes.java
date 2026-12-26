@@ -310,17 +310,9 @@ public final class LogicalBlockShapes {
             }
             var mining = miningIds(catalog, "chest_mining", entries.size());
             var woolMining = miningIds(catalog, "wool_mining", entries.size());
-            var woodMining = new HashMap<Integer, Integer>();
-            if (catalog.has("dual_tool_wood_mining")) {
-                var issued = catalog.getAsJsonObject("dual_tool_wood_mining");
-                if (issued.size() > entries.size()) throw new IOException("Too many logical wood mining states");
-                for (var row : issued.entrySet()) {
-                    int id = Integer.parseInt(row.getKey());
-                    int wire = row.getValue().getAsBigDecimal().intValueExact();
-                    if (id <= 0 || wire < 0 || woodMining.putIfAbsent(id, wire) != null)
-                        throw new IOException("Invalid wood mining reservation");
-                }
-            }
+            var woodMining = miningWires(catalog, "dual_tool_wood_mining", entries.size());
+            var dispenserMining = miningWires(catalog, "dispenser_mining", entries.size());
+            var brewingMining = miningWires(catalog, "brewing_stand_mining", entries.size());
             var result = new HashMap<Integer, Shape>();
             var miningCarriers = new HashSet<BlockState>();
             for (var indexed : entries.entrySet()) {
@@ -335,21 +327,23 @@ public final class LogicalBlockShapes {
                     throw new IOException("Invalid logical shape identity");
                 }
                 var shape = pairs[shapeIndex];
-                boolean minesAsChest = mining.remove(id);
-                if (minesAsChest && !chestCarrier(carrier)) throw new IOException("Invalid mining carrier");
-                boolean minesAsWool = woolMining.remove(id);
-                if (minesAsWool && (minesAsChest || !carrier.is(Blocks.TRIPWIRE)))
-                    throw new IOException("Invalid wool mining carrier");
-                Integer woodWire = woodMining.remove(id);
-                if (woodWire != null && (minesAsChest || minesAsWool || woodWire != carrierId))
-                    throw new IOException("Mismatched logical mining reservation");
-                Block material = minesAsChest ? Blocks.CHEST : minesAsWool ? Blocks.WOOL.white()
-                        : woodWire != null ? Blocks.STRIPPED_SPRUCE_WOOD : null;
+                var reservation = MiningReservation.select(carrierId, mining.remove(id), woolMining.remove(id),
+                        chestCarrier(carrier), carrier.is(Blocks.DISPENSER), carrier.is(Blocks.TRIPWIRE),
+                        woodMining.remove(id), dispenserMining.remove(id), brewingMining.remove(id));
+                Block material = switch (reservation) {
+                    case CHEST -> Blocks.CHEST;
+                    case WOOL -> Blocks.WOOL.white();
+                    case WOOD -> Blocks.STRIPPED_SPRUCE_WOOD;
+                    case DISPENSER -> Blocks.DISPENSER;
+                    case BREWING_STAND -> Blocks.BREWING_STAND;
+                    case NONE -> null;
+                };
                 if (material != null) miningCarriers.add(carrier);
                 result.put(id, new Shape(carrier, shape.outline, shape.collision, shape.playerCollision,
                         material, shape.playerRestitution));
             }
-            if (!mining.isEmpty() || !woolMining.isEmpty() || !woodMining.isEmpty())
+            if (!mining.isEmpty() || !woolMining.isEmpty() || !woodMining.isEmpty()
+                    || !dispenserMining.isEmpty() || !brewingMining.isEmpty())
                 throw new IOException("Unknown logical mining state");
             var hidden = new HashMap<Integer, BlockState>();
             if (catalog.has("hidden_carriers")) {
@@ -388,6 +382,20 @@ public final class LogicalBlockShapes {
             LoggerFactory.getLogger("moddedmc-companion").warn("Could not read logical block shapes", error);
             return Catalog.EMPTY;
         }
+    }
+
+    private static Map<Integer, Integer> miningWires(com.google.gson.JsonObject catalog, String key, int limit) throws IOException {
+        var result = new HashMap<Integer, Integer>();
+        if (!catalog.has(key)) return result;
+        var issued = catalog.getAsJsonObject(key);
+        if (issued.size() > limit) throw new IOException("Too many logical mining wire reservations");
+        for (var row : issued.entrySet()) {
+            int id = Integer.parseInt(row.getKey());
+            int wire = row.getValue().getAsBigDecimal().intValueExact();
+            if (id <= 0 || wire < 0 || result.putIfAbsent(id, wire) != null)
+                throw new IOException("Invalid logical mining wire reservation");
+        }
+        return result;
     }
 
     private static Set<Integer> miningIds(com.google.gson.JsonObject catalog, String key, int limit) throws IOException {

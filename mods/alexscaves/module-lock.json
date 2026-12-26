@@ -4,6 +4,13 @@
     "alexscaves"
   ],
   "modules": {
+    "block_defaults": {
+      "path": "src/release_block_defaults.rs",
+      "rules": {
+        "block_defaults-rules.json": "45c79d0b53301c01cf0a78fa8c89eb5cda13ceb1483386f493f957bc2beb503f"
+      },
+      "sha256": "3b216dee89ec8576875eca43ec9f6c999d38dc997ff82be3d6ab7fb19f72799d"
+    },
     "book": {
       "path": "src/release_book.rs",
       "rules": {
@@ -22,6 +29,13 @@
       "path": "release-egg-colors.json",
       "rules": {},
       "sha256": "bd44db177cfea9a72bb30a5478384c1e58c871c2ebdb646df9966d0c5a6e02f0"
+    },
+    "damage_keys": {
+      "path": "src/release_damage_keys.rs",
+      "rules": {
+        "damage_keys-rules.json": "c0f80dc69d90b3639f194fc074a257d8235640c84309426fc4d929ae94aba35b"
+      },
+      "sha256": "2318d2821bc5431049bb07d18749d8b7e37ce3048a76b9c851025f33de9a5ff0"
     },
     "diet": {
       "path": "src/release_diets.rs",
@@ -80,9 +94,9 @@
     "layouts": {
       "path": "src/release_layouts.rs",
       "rules": {
-        "layouts-rules.json": "3388022d20f549f8825fc2f03fcb21b5a86b6ce09ff64655ee99e179ad1add6d"
+        "layouts-rules.json": "ac06769b48704a75f5c66ecb1b8fba0e669f945338f5706166231517c49f9ea1"
       },
-      "sha256": "cb72c70a9bd17cbbf5577f1cfb48771c623b6d61c08158c2a263f0184596957c"
+      "sha256": "c428bf0482152c4cd62e8a76fedbd85f97f8405fc2f5a4ca9aa3e729408191e2"
     },
     "machine": {
       "path": "src/release_machine_recipes.rs",
@@ -94,9 +108,9 @@
     "machine_owners": {
       "path": "src/release_machine_owners.rs",
       "rules": {
-        "machine_owners-rules.json": "36e0588c683f4028d7785ec2eca6acbb265562b761d50df232260c4a3f69a849"
+        "machine_owners-rules.json": "425c8a8a789f078338b799448dc4ae627548a786d5858458b805e79a5d467a4d"
       },
-      "sha256": "265e682ddd98cc31dc9ce99ca4ed547f5d0ca7bcddc6dba08199951f57d14744"
+      "sha256": "b6ead85fcb9a081bc909f6bde8f1642cbb3d411606fa98246d4860f56745d173"
     },
     "maps": {
       "path": "src/release_item_maps.rs",
@@ -108,9 +122,9 @@
     "persisted": {
       "path": "src/release_saved_fields.rs",
       "rules": {
-        "persisted-rules.json": "dc2c65188757d0d20514b1fe09cf2c151f7cca387df1d3190403e5d1e7f83eef"
+        "persisted-rules.json": "bde05b8ef79b8c94878cb42ee901d0616d8f7a546315f5424d265922f99bbe50"
       },
-      "sha256": "b5e95b16816150583e8d1873b00fc58ca300ab86a3d508471c6796e5c5d68dd8"
+      "sha256": "ca0beee31a2a4580440e78a51f0e812674622cea056e8e0bc085076b848a1eac"
     },
     "settings": {
       "path": "src/release_settings.rs",

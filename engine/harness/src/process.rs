@@ -308,6 +308,8 @@ pub struct Server {
     fence: u64,
     pub history: Vec<String>,
     pub expect_cursor: usize,
+    startup_end: usize,
+    startup_expect_cursor: usize,
 }
 
 impl Server {
@@ -378,6 +380,7 @@ impl Server {
                     )
                 })?;
         }
+        scenario.stage_datapacks(&dir)?;
         let pack_fixture = if scenario.one_tunnel_pack {
             PackFixture::RefusedLoopback
         } else {
@@ -492,6 +495,8 @@ impl Server {
             fence: 0,
             history: Vec::new(),
             expect_cursor: 0,
+            startup_end: 0,
+            startup_expect_cursor: 0,
         };
         server.history = wait_for_server_ready(
             &server.process.events,
@@ -500,6 +505,8 @@ impl Server {
             server.vanilla,
             cfg!(windows) && isolated_client,
         )?;
+        // Only the current process's pre-ready console belongs to startup receipts.
+        server.startup_end = server.history.len();
         let version_line =
             advertised_java.map(|version| format!("Starting minecraft server version {version}"));
         if !server.history.iter().any(|line| {
@@ -577,6 +584,16 @@ impl Server {
         self.verify_clock(0)?;
         self.expect_cursor = self.history.len();
         Ok(())
+    }
+
+    /// Consume a receipt from this boot, independently of the scenario console cursor.
+    pub fn expect_startup(&mut self, regex: &regex::Regex) -> Option<String> {
+        consume_startup(
+            &self.history,
+            self.startup_end,
+            &mut self.startup_expect_cursor,
+            regex,
+        )
     }
 
     pub fn command(&mut self, command: &str) -> Result<Vec<String>, String> {
@@ -745,6 +762,25 @@ impl Server {
     }
 }
 
+fn consume_startup(
+    history: &[String],
+    startup_end: usize,
+    cursor: &mut usize,
+    regex: &regex::Regex,
+) -> Option<String> {
+    let startup = history.get(..startup_end)?;
+    let result = startup
+        .iter()
+        .enumerate()
+        .skip(*cursor)
+        .find(|(_, line)| regex.is_match(line))
+        .map(|(index, line)| (index, line.clone()));
+    *cursor = result
+        .as_ref()
+        .map_or(startup.len(), |(index, _)| index + 1);
+    result.map(|(_, line)| line)
+}
+
 // 26.1 uses modern command names but still prints command replies directly
 // through MinecraftServer, without the newer "System chat: " prefix.
 fn uses_legacy_console(version: &str) -> bool {
@@ -879,8 +915,61 @@ fn upper_first(text: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{feedback, uses_legacy_console, wait_for_server_ready};
+    use super::{consume_startup, feedback, uses_legacy_console, wait_for_server_ready};
     use std::{path::Path, sync::mpsc, time::Duration};
+
+    #[test]
+    fn startup_receipts_are_pre_ready_current_boot_and_consumed_once() -> Result<(), String> {
+        let loaded =
+            "18:30:11 INFO moddedmc: loaded refinedstorage 0.1.0 from mods/refinedstorage.mmc";
+        let regex = regex::Regex::new(
+            r"\bmoddedmc: loaded refinedstorage 0\.1\.0 from mods/refinedstorage\.mmc$",
+        )
+        .map_err(|error| error.to_string())?;
+        let collect = |lines: &[&str]| {
+            let (send, events) = mpsc::channel();
+            for line in lines {
+                assert!(send.send((*line).into()).is_ok());
+            }
+            drop(send);
+            wait_for_server_ready(
+                &events,
+                Path::new("console.log"),
+                Duration::ZERO,
+                false,
+                false,
+            )
+        };
+        let mut history = collect(&[loaded, "Started server; took 1s"])?;
+        let startup_end = history.len();
+        history.push("gamerule was prepared".into());
+        history.push(loaded.into());
+        let mut cursor = 0;
+        assert_eq!(
+            consume_startup(&history, startup_end, &mut cursor, &regex).as_deref(),
+            Some(loaded)
+        );
+        assert_eq!(cursor, startup_end);
+        assert!(consume_startup(&history, startup_end, &mut cursor, &regex).is_none());
+
+        // A fresh process that did not load the mod cannot reuse the prior receipt
+        // or a matching line appended after the ready boundary.
+        let mut restarted = collect(&["other startup", "Started server; took 1s"])?;
+        let restarted_end = restarted.len();
+        restarted.push(loaded.into());
+        let mut restarted_cursor = 0;
+        assert!(
+            consume_startup(&restarted, restarted_end, &mut restarted_cursor, &regex).is_none()
+        );
+        assert_eq!(restarted_cursor, restarted_end);
+        let fresh = collect(&[loaded, "Started server; took 1s"])?;
+        let mut fresh_cursor = 0;
+        assert_eq!(
+            consume_startup(&fresh, fresh.len(), &mut fresh_cursor, &regex).as_deref(),
+            Some(loaded)
+        );
+        Ok(())
+    }
 
     #[test]
     fn world_open_hint_requires_windows_client_failure() -> Result<(), &'static str> {
@@ -927,6 +1016,62 @@ mod tests {
             generic
         );
         assert!(run(&[world_open, "Started server; took 1s"], false, true).is_ok());
+        Ok(())
+    }
+
+    #[test]
+    fn deep_client_run_has_world_open_hint() -> Result<(), Box<dyn std::error::Error>> {
+        let root = tempfile::tempdir()?;
+        let scenario = root.path().join("scenario.txt");
+        std::fs::write(&scenario, "# synthetic startup diagnostic\n")?;
+        let path_length = |path: &Path| path.to_string_lossy().chars().count();
+        let mut target = root.path().join("nested-checkout");
+        while path_length(&target) < 120 {
+            target.push("owned-worktree");
+        }
+        let artifacts = moddedmc_harness::client_run::RunArtifacts::new(
+            &scenario,
+            &target,
+            &root.path().join("client-cache"),
+        )?;
+        let server = artifacts.directory.join("server");
+        let world = server.join("world");
+        std::fs::create_dir(&server)?;
+        std::fs::create_dir(&world)?;
+        // The reported original world directory was 215 characters. Exercise
+        // the real generated paths, but do not start a game or load any save.
+        assert!(world.starts_with(root.path()));
+        assert!(path_length(&world) >= 215);
+        let log = server.join("console.log");
+        let failure = concat!(
+            "registering content\n",
+            "07:42:03 ERROR Could not open world content: ",
+            "The system cannot find the path specified. (os error 3)\n"
+        );
+        let receive = |windows_client| {
+            let text = std::fs::read_to_string(&log).map_err(|error| error.to_string())?;
+            let (send, events) = mpsc::channel();
+            for line in text.lines() {
+                send.send(line.to_owned())
+                    .map_err(|error| error.to_string())?;
+            }
+            drop(send);
+            wait_for_server_ready(&events, &log, Duration::ZERO, false, windows_client)
+        };
+
+        std::fs::write(&log, failure)?;
+        let diagnostic = receive(true).err().ok_or("unexpected readiness")?;
+        let prefix = format!("waiting for server ready in {}:", log.display());
+        assert!(diagnostic.starts_with(&prefix));
+        assert!(diagnostic.ends_with("retry with a shorter isolated --run-root."));
+        let ordinary = receive(false).err().ok_or("unexpected readiness")?;
+        assert!(ordinary.starts_with(&prefix));
+        assert!(!ordinary.contains("--run-root"));
+
+        std::fs::write(&log, format!("{failure}Started server; took 1s\n"))?;
+        let history = receive(true)?;
+        let expected = failure.lines().map(str::to_owned).collect::<Vec<_>>();
+        assert_eq!(history, expected);
         Ok(())
     }
 

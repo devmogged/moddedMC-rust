@@ -24,10 +24,49 @@ const CHOOSE: usize = 2;
 const PAYLOAD: &str = "SchematicTable";
 const PICKER: &str = "create:schematic_table_files";
 const TRANSFER: &str = "create:schematic_table/";
+// Absolute ceilings of the existing authenticated PackScreen channel.
 const MAX_FILE_BYTES: usize = 256 * 1024;
+const MAX_PART_BYTES: usize = 32_000;
 // The resulting carried blueprint must also fit the table's live cell.
 const CELL_TEMPLATE_BYTES: usize = 56 * 1024;
 const UPLOAD_TICKS: u64 = 600;
+
+#[derive(Clone, Copy)]
+struct UploadSettings {
+    max_bytes: usize,
+    part_bytes: usize,
+}
+
+impl UploadSettings {
+    fn from_source(source: &str) -> Self {
+        let parsed = toml::from_str::<toml::Value>(source).ok();
+        let schematics = parsed.as_ref().and_then(|value| value.get("schematics"));
+        let knob = |key: &str, fallback| {
+            schematics
+                .and_then(|value| value.get(key))
+                .and_then(toml::Value::as_integer)
+                .unwrap_or(fallback)
+        };
+        // Create uses decimal kilobytes. Keep the authenticated host and
+        // carried-cell ceilings independent of the release's config range.
+        let file = knob("maxTotalSchematicSize", 256)
+            .max(16)
+            .saturating_mul(1000);
+        let part = knob("maxSchematicPacketSize", 1024).clamp(256, MAX_PART_BYTES as i64);
+        Self {
+            max_bytes: file.min(MAX_FILE_BYTES as i64) as usize,
+            part_bytes: part as usize,
+        }
+    }
+}
+
+static UPLOAD_SETTINGS: LazyLock<UploadSettings> =
+    LazyLock::new(|| UploadSettings::from_source(crate::server_settings::source()));
+
+pub(super) fn max_upload_bytes() -> usize {
+    UPLOAD_SETTINGS.max_bytes
+}
+
 const ALLOW: Access = Access {
     take: true,
     insert: true,
@@ -345,8 +384,8 @@ pub(crate) fn action(event: Action<'_>) {
                     "actions": {},
                     "upload": {
                         "action": format!("{TRANSFER}{nonce}/load"),
-                        "max_bytes": MAX_FILE_BYTES,
-                        "part_bytes": 1024
+                        "max_bytes": UPLOAD_SETTINGS.max_bytes,
+                        "part_bytes": UPLOAD_SETTINGS.part_bytes
                     }
                 })
                 .to_string(),
@@ -363,7 +402,7 @@ fn compressed(hex: &str) -> Option<Vec<u8>> {
             _ => None,
         }
     }
-    if hex.len() > MAX_FILE_BYTES * 2 || !hex.len().is_multiple_of(2) {
+    if hex.len() > UPLOAD_SETTINGS.max_bytes * 2 || !hex.len().is_multiple_of(2) {
         return None;
     }
     hex.as_bytes()
@@ -388,6 +427,9 @@ fn install(
         || slots.blueprint.is_some()
     {
         return Err(CHANGED);
+    }
+    if hex.len() > UPLOAD_SETTINGS.max_bytes * 2 {
+        return Err("The selected schematic exceeds the configured upload size.");
     }
     let source = compressed(hex).ok_or(FORMAT)?;
     let mut data = Vec::new();
@@ -539,4 +581,26 @@ pub(crate) fn non_player_break(event: &NonPlayerBreak<'_>) -> Option<BreakDecisi
         };
         action().unwrap_or(BreakDecision::Denied)
     })
+}
+
+#[cfg(test)]
+mod upload_tests {
+    use super::{MAX_FILE_BYTES, MAX_PART_BYTES, UploadSettings};
+
+    #[test]
+    fn table_upload_uses_decimal_kb_and_retains_authenticated_transport_bounds() {
+        let defaults = UploadSettings::from_source("");
+        assert_eq!(defaults.max_bytes, 256_000);
+        assert_eq!(defaults.part_bytes, 1024);
+        let valid = UploadSettings::from_source(
+            "[schematics]\nmaxTotalSchematicSize = 16\nmaxSchematicPacketSize = 512",
+        );
+        assert_eq!(valid.max_bytes, 16_000);
+        assert_eq!(valid.part_bytes, 512);
+        let limited = UploadSettings::from_source(
+            "[schematics]\nmaxTotalSchematicSize = 90000000000\nmaxSchematicPacketSize = 32767",
+        );
+        assert_eq!(limited.max_bytes, MAX_FILE_BYTES);
+        assert_eq!(limited.part_bytes, MAX_PART_BYTES);
+    }
 }

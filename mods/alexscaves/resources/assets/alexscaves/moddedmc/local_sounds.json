@@ -51,7 +51,9 @@
   "conversion_crucible_add",
   "conversion_crucible_activate",
   "conversion_crucible_convert",
+  "corrodent_attack",
   "corrodent_death",
+  "corrodent_dig_stop",
   "corrodent_hurt",
   "corrodent_idle",
   "deep_one_attack",
@@ -124,6 +126,7 @@
   "luxtructosaurus_roar",
   "luxtructosaurus_stomp",
   "luxtructosaurus_summon",
+  "luxtructosaurus_jump",
   "luxtructosaurus_tail",
   "magnetron_death",
   "magnetron_hurt",
@@ -189,6 +192,7 @@
   "trilocaris_death",
   "trilocaris_hurt",
   "tripodfish_hurt",
+  "underzealot_attack",
   "underzealot_chant",
   "underzealot_death",
   "underzealot_hurt",
@@ -213,5 +217,10 @@
   "drain_start",
   "drain_stop",
   "magnetron_assemble",
-  "magnetron_attack"
+  "magnetron_attack",
+  "acid_burn",
+  "desolate_dagger_hit",
+  "desolate_dagger_summon",
+  "dreadbow_rain",
+  "dreadbow_release"
 ]

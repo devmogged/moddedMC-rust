@@ -1,0 +1,267 @@
+# -Seed 20261210
+# Released established Compression item filters rank before installed Input Filters for real Controller hand and native Hopper offers.
+# Every ingredient moves through the real Survival inventory, Controller hand or vanilla Hopper menu. No authored storage contents or memory rank.
+# Same previously paid old contrast: zero projected Packed Ice, distinct matching Input Filter and unrestricted third member. Two true cold saves, physical returns.
+mods target/mods/sophisticated-storage.mmc
+start
+await 25 moddedmc: loaded sophisticated-storage
+cmd difficulty peaceful
+cmd forceload add 0 0 15 15
+await-cmd 30 \bRF_INTRINSIC_LOADED$ && execute if loaded 1 149 1 if loaded 13 149 1 if loaded 1 149 13 if loaded 13 149 13 run say RF_INTRINSIC_LOADED
+cmd fill 1 149 1 13 149 13 minecraft:smooth_stone
+cmd fill 1 150 1 13 155 13 minecraft:air
+cmd setworldspawn 5 150 2
+await-cmd 15 \bRF_INTRINSIC_ARENA$ && execute if loaded 1 149 1 if loaded 13 149 1 if loaded 1 149 13 if loaded 13 149 13 if block 5 149 2 minecraft:smooth_stone if block 5 150 2 minecraft:air if block 5 151 2 minecraft:air run say RF_INTRINSIC_ARENA
+cmd setblock 4 150 5 sophisticatedstorage:copper_barrel[facing=north]
+cmd setblock 6 150 5 sophisticatedstorage:copper_barrel[facing=north]
+cmd setblock 5 150 6 sophisticatedstorage:copper_barrel[facing=south]
+botstart Hauler
+await 30 \[bot\] joined as Hauler
+cmd gamemode survival Hauler
+cmd tp Hauler 5.5 150 2.5 0 25
+await 10 \[bot\] teleported to
+wait 0.3
+cmd item replace entity Hauler hotbar.0 with sophisticatedstorage:controller[minecraft:custom_data={IntrinsicController:2710}] 1
+await 10 Replaced a slot on Hauler
+bot hotbar 0
+await 12 ^\[bot\] did: hotbar 0$
+bot place 5 149 5 up
+await 12 ^\[bot\] did: place 5 149 5 up$
+await-cmd 15 \bRF_INTRINSIC_CONTROLLER_PAID$ && execute if block 5 150 5 sophisticatedstorage:controller if data block 4 150 5 "sophisticatedstorage:adjacent_controller" if data block 6 150 5 "sophisticatedstorage:adjacent_controller" if data block 5 150 6 "sophisticatedstorage:adjacent_controller" unless data block 5 150 6 Items[0] unless data entity Hauler Inventory[{Slot:0b}] unless data block 4 150 5 Items[0] unless data block 6 150 5 Items[0] run say RF_INTRINSIC_CONTROLLER_PAID
+cmd item replace entity Hauler hotbar.1 with sophisticatedstorage:compression_upgrade[minecraft:custom_data={IntrinsicController:2711}] 1
+await 10 Replaced a slot on Hauler
+cmd tp Hauler 4.5 150 2.5 0 25
+await 10 \[bot\] teleported to
+wait 0.3
+bot hotbar 1
+await 12 ^\[bot\] did: hotbar 1$
+bot use 4 150 5 north
+await 12 ^\[bot\] did: use 4 150 5 north$
+await-cmd 15 \bRF_INTRINSIC_COMPRESSION_PAID$ && execute if data block 4 150 5 UpgradeItems[{id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{IntrinsicController:2711}}}] if data block 4 150 5 {"sophisticatedstorage:compression_bank_size":5b} unless data entity Hauler Inventory[{Slot:1b}] unless data block 4 150 5 Items[0] run say RF_INTRINSIC_COMPRESSION_PAID
+cmd item replace entity Hauler hotbar.2 with sophisticatedstorage:advanced_filter_upgrade[minecraft:custom_data={IntrinsicController:2712,"sophisticatedstorage:filter_settings":{direction:"input",is_allow_list:1b,match_components:1b,filter_items:{"0":{id:"minecraft:packed_ice",count:1}}}}] 1
+await 10 Replaced a slot on Hauler
+cmd tp Hauler 6.5 150 2.5 0 25
+await 10 \[bot\] teleported to
+wait 0.3
+bot hotbar 2
+await 12 ^\[bot\] did: hotbar 2$
+bot use 6 150 5 north
+await 12 ^\[bot\] did: use 6 150 5 north$
+await-cmd 15 \bRF_INTRINSIC_FILTER_PAID$ && execute if data block 6 150 5 UpgradeItems[{id:"sophisticatedstorage:advanced_filter_upgrade",count:1,components:{"minecraft:custom_data":{IntrinsicController:2712,"sophisticatedstorage:filter_settings":{direction:"input",is_allow_list:1b,match_components:1b,filter_items:{"0":{id:"minecraft:packed_ice",count:1}}}}}}] unless data block 6 150 5 Items[0] unless data entity Hauler Inventory[{Slot:2b}] if block 5 150 5 sophisticatedstorage:controller if data block 4 150 5 "sophisticatedstorage:adjacent_controller" if data block 6 150 5 "sophisticatedstorage:adjacent_controller" if data block 5 150 6 "sophisticatedstorage:adjacent_controller" unless data block 5 150 6 Items[0] run say RF_INTRINSIC_FILTER_PAID
+cmd item replace entity Hauler hotbar.3 with minecraft:ice 1
+await 10 Replaced a slot on Hauler
+cmd item replace entity Hauler hotbar.4 with minecraft:packed_ice 1
+await 10 Replaced a slot on Hauler
+cmd item replace entity Hauler hotbar.5 with minecraft:diamond[minecraft:custom_data={IntrinsicController:2715}] 3
+await 10 Replaced a slot on Hauler
+cmd item replace entity Hauler hotbar.6 with minecraft:packed_ice 1
+await 10 Replaced a slot on Hauler
+cmd item replace entity Hauler hotbar.7 with minecraft:packed_ice[minecraft:custom_data={IntrinsicController:2717}] 1
+await 10 Replaced a slot on Hauler
+bot hotbar 8
+await 12 ^\[bot\] did: hotbar 8$
+await-cmd 15 \bRF_INTRINSIC_REAL_FUNDS$ && execute if data entity Hauler Inventory[{Slot:3b,id:"minecraft:ice",count:1}] if data entity Hauler Inventory[{Slot:4b,id:"minecraft:packed_ice",count:1}] if data entity Hauler Inventory[{Slot:5b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{IntrinsicController:2715}}}] if data entity Hauler Inventory[{Slot:6b,id:"minecraft:packed_ice",count:1}] if data entity Hauler Inventory[{Slot:7b,id:"minecraft:packed_ice",count:1,components:{"minecraft:custom_data":{IntrinsicController:2717}}}] unless data entity Hauler Inventory[{Slot:8b}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:ice"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:packed_ice"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:compression_upgrade"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:advanced_filter_upgrade"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:controller"}}] run say RF_INTRINSIC_REAL_FUNDS
+cmd tp Hauler 4.5 150 2.5 0 25
+await 10 \[bot\] teleported to
+wait 0.3
+bot use 4 150 5 north
+await 12 ^\[bot\] did: use 4 150 5 north$
+bot expect inventory-within 10 menu 90
+await 12 ^\[bot\] did: expect inventory-within 10 menu 90$
+bot expect inventory-within 8 slot 84 minecraft:ice 1
+await 12 ^\[bot\] did: expect inventory-within 8 slot 84 minecraft:ice 1$
+bot inventory-click 84 left
+await 12 ^\[bot\] did: inventory-click 84 left$
+bot expect inventory-within 8 cursor minecraft:ice 1
+await 12 ^\[bot\] did: expect inventory-within 8 cursor minecraft:ice 1$
+bot inventory-click 0 left
+await 12 ^\[bot\] did: inventory-click 0 left$
+bot expect inventory-within 8 cursor minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 8 cursor minecraft:air 0$
+bot expect inventory-within 8 slot 0 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 8 slot 0 minecraft:air 0$
+bot expect inventory-within 8 slot 1 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 8 slot 1 minecraft:air 0$
+bot expect inventory-within 8 slot 2 minecraft:ice 1
+await 12 ^\[bot\] did: expect inventory-within 8 slot 2 minecraft:ice 1$
+await-cmd 15 \bRF_INTRINSIC_ZERO_COARSE$ && execute if data block 4 150 5 UpgradeItems[{id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{IntrinsicController:2711}}}] if data block 4 150 5 {"sophisticatedstorage:compression_bank_size":5b} if data block 4 150 5 Items[{Slot:2b,id:"minecraft:ice",count:1}] unless data block 4 150 5 Items[{Slot:0b}] unless data block 4 150 5 Items[{Slot:1b}] unless data entity Hauler Inventory[{Slot:3b}] unless data block 4 150 5 "sophisticatedstorage:memorySlots"."1" if data entity Hauler Inventory[{Slot:4b,id:"minecraft:packed_ice",count:1}] if data entity Hauler Inventory[{Slot:6b,id:"minecraft:packed_ice",count:1}] if data entity Hauler Inventory[{Slot:7b,id:"minecraft:packed_ice",count:1,components:{"minecraft:custom_data":{IntrinsicController:2717}}}] run say RF_INTRINSIC_ZERO_COARSE
+bot expect inventory-within 8 slot 86 minecraft:diamond 3
+await 12 ^\[bot\] did: expect inventory-within 8 slot 86 minecraft:diamond 3$
+bot inventory-click 86 left
+await 12 ^\[bot\] did: inventory-click 86 left$
+bot expect inventory-within 8 cursor minecraft:diamond 3
+await 12 ^\[bot\] did: expect inventory-within 8 cursor minecraft:diamond 3$
+bot inventory-click 6 left
+await 12 ^\[bot\] did: inventory-click 6 left$
+bot expect inventory-within 8 cursor minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 8 cursor minecraft:air 0$
+bot inventory-close
+await 12 ^\[bot\] did: inventory-close$
+await-cmd 15 \bRF_INTRINSIC_WARM_PREIMAGE$ && execute if block 5 150 5 sophisticatedstorage:controller if data block 4 150 5 "sophisticatedstorage:adjacent_controller" if data block 6 150 5 "sophisticatedstorage:adjacent_controller" if data block 5 150 6 "sophisticatedstorage:adjacent_controller" unless data block 5 150 6 Items[0] if data block 4 150 5 UpgradeItems[{id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{IntrinsicController:2711}}}] if data block 4 150 5 {"sophisticatedstorage:compression_bank_size":5b} if data block 4 150 5 Items[{Slot:2b,id:"minecraft:ice",count:1}] unless data block 4 150 5 Items[{Slot:0b}] unless data block 4 150 5 Items[{Slot:1b}] if data block 4 150 5 Items[{Slot:6b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{IntrinsicController:2715}}}] unless data block 4 150 5 Items[2] unless data block 4 150 5 "sophisticatedstorage:memorySlots"."0" unless data block 4 150 5 "sophisticatedstorage:memorySlots"."1" unless data block 4 150 5 "sophisticatedstorage:memorySlots"."2" unless data block 4 150 5 "sophisticatedstorage:memorySlots"."3" unless data block 4 150 5 "sophisticatedstorage:memorySlots"."4" if data block 6 150 5 UpgradeItems[{id:"sophisticatedstorage:advanced_filter_upgrade",count:1,components:{"minecraft:custom_data":{IntrinsicController:2712,"sophisticatedstorage:filter_settings":{direction:"input",is_allow_list:1b,match_components:1b,filter_items:{"0":{id:"minecraft:packed_ice",count:1}}}}}}] unless data block 6 150 5 Items[0] unless data entity Hauler Inventory[{Slot:3b}] unless data entity Hauler Inventory[{Slot:5b}] if data entity Hauler Inventory[{Slot:4b,id:"minecraft:packed_ice",count:1}] if data entity Hauler Inventory[{Slot:6b,id:"minecraft:packed_ice",count:1}] if data entity Hauler Inventory[{Slot:7b,id:"minecraft:packed_ice",count:1,components:{"minecraft:custom_data":{IntrinsicController:2717}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:ice"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:packed_ice"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:compression_upgrade"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:advanced_filter_upgrade"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:controller"}}] run say RF_INTRINSIC_WARM_PREIMAGE
+cmd tp Hauler 5.5 150 2.5 0 25
+await 10 \[bot\] teleported to
+wait 0.3
+bot hotbar 7
+await 12 ^\[bot\] did: hotbar 7$
+bot use 5 150 5 north
+await 12 ^\[bot\] did: use 5 150 5 north$
+await-cmd 15 \bRF_INTRINSIC_WRONG_COMPONENT_UNPAID$ && execute if data block 4 150 5 UpgradeItems[{id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{IntrinsicController:2711}}}] if data block 4 150 5 {"sophisticatedstorage:compression_bank_size":5b} if data block 4 150 5 Items[{Slot:2b,id:"minecraft:ice",count:1}] unless data block 4 150 5 Items[{Slot:0b}] unless data block 4 150 5 Items[{Slot:1b}] if data block 4 150 5 Items[{Slot:6b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{IntrinsicController:2715}}}] unless data block 4 150 5 Items[2] unless data block 4 150 5 "sophisticatedstorage:memorySlots"."0" unless data block 4 150 5 "sophisticatedstorage:memorySlots"."1" unless data block 4 150 5 "sophisticatedstorage:memorySlots"."2" unless data block 4 150 5 "sophisticatedstorage:memorySlots"."3" unless data block 4 150 5 "sophisticatedstorage:memorySlots"."4" if data block 6 150 5 UpgradeItems[{id:"sophisticatedstorage:advanced_filter_upgrade",count:1,components:{"minecraft:custom_data":{IntrinsicController:2712,"sophisticatedstorage:filter_settings":{direction:"input",is_allow_list:1b,match_components:1b,filter_items:{"0":{id:"minecraft:packed_ice",count:1}}}}}}] unless data block 6 150 5 Items[0] if block 5 150 5 sophisticatedstorage:controller if data block 4 150 5 "sophisticatedstorage:adjacent_controller" if data block 6 150 5 "sophisticatedstorage:adjacent_controller" if data block 5 150 6 "sophisticatedstorage:adjacent_controller" unless data block 5 150 6 Items[0] if data entity Hauler Inventory[{Slot:7b,id:"minecraft:packed_ice",count:1,components:{"minecraft:custom_data":{IntrinsicController:2717}}}] if data entity Hauler Inventory[{Slot:4b,id:"minecraft:packed_ice",count:1}] if data entity Hauler Inventory[{Slot:6b,id:"minecraft:packed_ice",count:1}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:ice"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:packed_ice"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:compression_upgrade"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:advanced_filter_upgrade"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:controller"}}] run say RF_INTRINSIC_WRONG_COMPONENT_UNPAID
+# Separate the two actual Controller gestures by more than its ten-tick double-click window.
+cmd tick freeze
+await 10 The game is frozen
+await-cmd 10 ^(?:The game time is [0-9]+ tick\(s\)|The time is [0-9]+)$ && time query gametime
+cmd tick sprint 20t
+await 20 commands\.tick\.sprint\.report
+await-cmd 10 ^(?:The game time is [0-9]+ tick\(s\)|The time is [0-9]+)$ && time query gametime
+cmd tick unfreeze
+await 10 The game is running normally
+bot hotbar 4
+await 12 ^\[bot\] did: hotbar 4$
+bot use 5 150 5 north
+await 12 ^\[bot\] did: use 5 150 5 north$
+await-cmd 15 \bRF_INTRINSIC_HAND_RANK_PAID$ && execute if block 5 150 5 sophisticatedstorage:controller if data block 4 150 5 "sophisticatedstorage:adjacent_controller" if data block 6 150 5 "sophisticatedstorage:adjacent_controller" if data block 5 150 6 "sophisticatedstorage:adjacent_controller" unless data block 5 150 6 Items[0] if data block 4 150 5 UpgradeItems[{id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{IntrinsicController:2711}}}] if data block 4 150 5 {"sophisticatedstorage:compression_bank_size":5b} if data block 4 150 5 Items[{Slot:2b,id:"minecraft:ice",count:1}] unless data block 4 150 5 Items[{Slot:0b}] if data block 4 150 5 Items[{Slot:1b,id:"minecraft:packed_ice",count:1}] if data block 4 150 5 Items[{Slot:6b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{IntrinsicController:2715}}}] unless data block 4 150 5 Items[3] unless data block 4 150 5 "sophisticatedstorage:memorySlots"."0" unless data block 4 150 5 "sophisticatedstorage:memorySlots"."1" unless data block 4 150 5 "sophisticatedstorage:memorySlots"."2" unless data block 4 150 5 "sophisticatedstorage:memorySlots"."3" unless data block 4 150 5 "sophisticatedstorage:memorySlots"."4" if data block 6 150 5 UpgradeItems[{id:"sophisticatedstorage:advanced_filter_upgrade",count:1,components:{"minecraft:custom_data":{IntrinsicController:2712,"sophisticatedstorage:filter_settings":{direction:"input",is_allow_list:1b,match_components:1b,filter_items:{"0":{id:"minecraft:packed_ice",count:1}}}}}}] unless data block 6 150 5 Items[0] unless data entity Hauler Inventory[{Slot:4b}] if data entity Hauler Inventory[{Slot:6b,id:"minecraft:packed_ice",count:1}] if data entity Hauler Inventory[{Slot:7b,id:"minecraft:packed_ice",count:1,components:{"minecraft:custom_data":{IntrinsicController:2717}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:ice"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:packed_ice"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:compression_upgrade"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:advanced_filter_upgrade"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:controller"}}] run say RF_INTRINSIC_HAND_RANK_PAID
+bot quit
+await 12 Hauler left the game
+stop
+start
+await 25 moddedmc: loaded sophisticated-storage
+await-cmd 30 \bRF_INTRINSIC_HAND_COLD_ARENA$ && execute if loaded 1 149 1 if loaded 13 149 1 if loaded 1 149 13 if loaded 13 149 13 if block 5 149 2 minecraft:smooth_stone if block 5 150 2 minecraft:air if block 5 151 2 minecraft:air run say RF_INTRINSIC_HAND_COLD_ARENA
+botstart Hauler
+await 30 \[bot\] joined as Hauler
+await-cmd 15 \bRF_INTRINSIC_HAND_COLD_PAID$ && execute if block 5 150 5 sophisticatedstorage:controller if data block 4 150 5 "sophisticatedstorage:adjacent_controller" if data block 6 150 5 "sophisticatedstorage:adjacent_controller" if data block 5 150 6 "sophisticatedstorage:adjacent_controller" unless data block 5 150 6 Items[0] if data block 4 150 5 UpgradeItems[{id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{IntrinsicController:2711}}}] if data block 4 150 5 {"sophisticatedstorage:compression_bank_size":5b} if data block 4 150 5 Items[{Slot:2b,id:"minecraft:ice",count:1}] unless data block 4 150 5 Items[{Slot:0b}] if data block 4 150 5 Items[{Slot:1b,id:"minecraft:packed_ice",count:1}] if data block 4 150 5 Items[{Slot:6b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{IntrinsicController:2715}}}] unless data block 4 150 5 Items[3] unless data block 4 150 5 "sophisticatedstorage:memorySlots"."0" unless data block 4 150 5 "sophisticatedstorage:memorySlots"."1" unless data block 4 150 5 "sophisticatedstorage:memorySlots"."2" unless data block 4 150 5 "sophisticatedstorage:memorySlots"."3" unless data block 4 150 5 "sophisticatedstorage:memorySlots"."4" if data block 6 150 5 UpgradeItems[{id:"sophisticatedstorage:advanced_filter_upgrade",count:1,components:{"minecraft:custom_data":{IntrinsicController:2712,"sophisticatedstorage:filter_settings":{direction:"input",is_allow_list:1b,match_components:1b,filter_items:{"0":{id:"minecraft:packed_ice",count:1}}}}}}] unless data block 6 150 5 Items[0] unless data entity Hauler Inventory[{Slot:4b}] if data entity Hauler Inventory[{Slot:6b,id:"minecraft:packed_ice",count:1}] if data entity Hauler Inventory[{Slot:7b,id:"minecraft:packed_ice",count:1,components:{"minecraft:custom_data":{IntrinsicController:2717}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:ice"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:packed_ice"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:compression_upgrade"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:advanced_filter_upgrade"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:controller"}}] run say RF_INTRINSIC_HAND_COLD_PAID
+cmd tp Hauler 4.5 150 2.5 0 25
+await 10 \[bot\] teleported to
+wait 0.3
+bot hotbar 8
+await 12 ^\[bot\] did: hotbar 8$
+bot use 4 150 5 north
+await 12 ^\[bot\] did: use 4 150 5 north$
+bot expect inventory-within 10 menu 90
+await 12 ^\[bot\] did: expect inventory-within 10 menu 90$
+bot expect inventory-within 8 slot 1 minecraft:packed_ice 1
+await 12 ^\[bot\] did: expect inventory-within 8 slot 1 minecraft:packed_ice 1$
+bot expect inventory-within 8 slot 2 minecraft:ice 10
+await 12 ^\[bot\] did: expect inventory-within 8 slot 2 minecraft:ice 10$
+bot inventory-click 1 left
+await 12 ^\[bot\] did: inventory-click 1 left$
+bot expect inventory-within 8 cursor minecraft:packed_ice 1
+await 12 ^\[bot\] did: expect inventory-within 8 cursor minecraft:packed_ice 1$
+bot inventory-click 85 left
+await 12 ^\[bot\] did: inventory-click 85 left$
+bot expect inventory-within 8 cursor minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 8 cursor minecraft:air 0$
+bot expect inventory-within 8 slot 1 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 8 slot 1 minecraft:air 0$
+bot expect inventory-within 8 slot 2 minecraft:ice 1
+await 12 ^\[bot\] did: expect inventory-within 8 slot 2 minecraft:ice 1$
+bot inventory-close
+await 12 ^\[bot\] did: inventory-close$
+await-cmd 15 \bRF_INTRINSIC_RESTORED_ZERO_RUNG$ && execute if block 5 150 5 sophisticatedstorage:controller if data block 4 150 5 "sophisticatedstorage:adjacent_controller" if data block 6 150 5 "sophisticatedstorage:adjacent_controller" if data block 5 150 6 "sophisticatedstorage:adjacent_controller" unless data block 5 150 6 Items[0] if data block 4 150 5 UpgradeItems[{id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{IntrinsicController:2711}}}] if data block 4 150 5 {"sophisticatedstorage:compression_bank_size":5b} if data block 4 150 5 Items[{Slot:2b,id:"minecraft:ice",count:1}] unless data block 4 150 5 Items[{Slot:0b}] unless data block 4 150 5 Items[{Slot:1b}] if data block 4 150 5 Items[{Slot:6b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{IntrinsicController:2715}}}] unless data block 4 150 5 Items[2] unless data block 4 150 5 "sophisticatedstorage:memorySlots"."0" unless data block 4 150 5 "sophisticatedstorage:memorySlots"."1" unless data block 4 150 5 "sophisticatedstorage:memorySlots"."2" unless data block 4 150 5 "sophisticatedstorage:memorySlots"."3" unless data block 4 150 5 "sophisticatedstorage:memorySlots"."4" if data block 6 150 5 UpgradeItems[{id:"sophisticatedstorage:advanced_filter_upgrade",count:1,components:{"minecraft:custom_data":{IntrinsicController:2712,"sophisticatedstorage:filter_settings":{direction:"input",is_allow_list:1b,match_components:1b,filter_items:{"0":{id:"minecraft:packed_ice",count:1}}}}}}] unless data block 6 150 5 Items[0] if data entity Hauler Inventory[{Slot:4b,id:"minecraft:packed_ice",count:1}] if data entity Hauler Inventory[{Slot:6b,id:"minecraft:packed_ice",count:1}] if data entity Hauler Inventory[{Slot:7b,id:"minecraft:packed_ice",count:1,components:{"minecraft:custom_data":{IntrinsicController:2717}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:ice"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:packed_ice"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:compression_upgrade"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:advanced_filter_upgrade"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:controller"}}] run say RF_INTRINSIC_RESTORED_ZERO_RUNG
+cmd tp Hauler 5.5 150 2.5 0 25
+await 10 \[bot\] teleported to
+wait 0.3
+cmd setblock 5 151 5 minecraft:hopper[facing=down]
+cmd setblock 6 151 5 minecraft:redstone_block
+await-cmd 15 \bRF_INTRINSIC_HOPPER_DISABLED$ && execute if block 5 151 5 minecraft:hopper[facing=down,enabled=false] unless data block 5 151 5 Items[0] if data block 4 150 5 UpgradeItems[{id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{IntrinsicController:2711}}}] if data block 4 150 5 {"sophisticatedstorage:compression_bank_size":5b} if data block 4 150 5 Items[{Slot:2b,id:"minecraft:ice",count:1}] unless data block 4 150 5 Items[{Slot:0b}] unless data block 4 150 5 Items[{Slot:1b}] if data block 4 150 5 Items[{Slot:6b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{IntrinsicController:2715}}}] unless data block 4 150 5 Items[2] unless data block 4 150 5 "sophisticatedstorage:memorySlots"."0" unless data block 4 150 5 "sophisticatedstorage:memorySlots"."1" unless data block 4 150 5 "sophisticatedstorage:memorySlots"."2" unless data block 4 150 5 "sophisticatedstorage:memorySlots"."3" unless data block 4 150 5 "sophisticatedstorage:memorySlots"."4" if data block 6 150 5 UpgradeItems[{id:"sophisticatedstorage:advanced_filter_upgrade",count:1,components:{"minecraft:custom_data":{IntrinsicController:2712,"sophisticatedstorage:filter_settings":{direction:"input",is_allow_list:1b,match_components:1b,filter_items:{"0":{id:"minecraft:packed_ice",count:1}}}}}}] unless data block 6 150 5 Items[0] if data entity Hauler Inventory[{Slot:6b,id:"minecraft:packed_ice",count:1}] run say RF_INTRINSIC_HOPPER_DISABLED
+bot use 5 151 5 north
+await 12 ^\[bot\] did: use 5 151 5 north$
+bot expect inventory-within 10 menu 41
+await 12 ^\[bot\] did: expect inventory-within 10 menu 41$
+bot expect inventory-within 8 slot 38 minecraft:packed_ice 1
+await 12 ^\[bot\] did: expect inventory-within 8 slot 38 minecraft:packed_ice 1$
+bot inventory-click 38 left
+await 12 ^\[bot\] did: inventory-click 38 left$
+bot expect inventory-within 8 cursor minecraft:packed_ice 1
+await 12 ^\[bot\] did: expect inventory-within 8 cursor minecraft:packed_ice 1$
+bot inventory-click 0 left
+await 12 ^\[bot\] did: inventory-click 0 left$
+bot expect inventory-within 8 cursor minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 8 cursor minecraft:air 0$
+bot inventory-close
+await 12 ^\[bot\] did: inventory-close$
+await-cmd 15 \bRF_INTRINSIC_HOPPER_PAID_PREIMAGE$ && execute if block 5 151 5 minecraft:hopper[facing=down,enabled=false] if data block 5 151 5 Items[{Slot:0b,id:"minecraft:packed_ice",count:1}] unless data block 5 151 5 Items[1] if block 5 150 5 sophisticatedstorage:controller if data block 4 150 5 "sophisticatedstorage:adjacent_controller" if data block 6 150 5 "sophisticatedstorage:adjacent_controller" if data block 5 150 6 "sophisticatedstorage:adjacent_controller" unless data block 5 150 6 Items[0] if data block 4 150 5 UpgradeItems[{id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{IntrinsicController:2711}}}] if data block 4 150 5 {"sophisticatedstorage:compression_bank_size":5b} if data block 4 150 5 Items[{Slot:2b,id:"minecraft:ice",count:1}] unless data block 4 150 5 Items[{Slot:0b}] unless data block 4 150 5 Items[{Slot:1b}] if data block 4 150 5 Items[{Slot:6b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{IntrinsicController:2715}}}] unless data block 4 150 5 Items[2] unless data block 4 150 5 "sophisticatedstorage:memorySlots"."0" unless data block 4 150 5 "sophisticatedstorage:memorySlots"."1" unless data block 4 150 5 "sophisticatedstorage:memorySlots"."2" unless data block 4 150 5 "sophisticatedstorage:memorySlots"."3" unless data block 4 150 5 "sophisticatedstorage:memorySlots"."4" if data block 6 150 5 UpgradeItems[{id:"sophisticatedstorage:advanced_filter_upgrade",count:1,components:{"minecraft:custom_data":{IntrinsicController:2712,"sophisticatedstorage:filter_settings":{direction:"input",is_allow_list:1b,match_components:1b,filter_items:{"0":{id:"minecraft:packed_ice",count:1}}}}}}] unless data block 6 150 5 Items[0] unless data entity Hauler Inventory[{Slot:6b}] if data entity Hauler Inventory[{Slot:4b,id:"minecraft:packed_ice",count:1}] if data entity Hauler Inventory[{Slot:7b,id:"minecraft:packed_ice",count:1,components:{"minecraft:custom_data":{IntrinsicController:2717}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:ice"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:packed_ice"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:compression_upgrade"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:advanced_filter_upgrade"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:controller"}}] run say RF_INTRINSIC_HOPPER_PAID_PREIMAGE
+cmd tick freeze
+await 10 The game is frozen
+cmd setblock 6 151 5 minecraft:air
+await-cmd 10 ^(?:The game time is [0-9]+ tick\(s\)|The time is [0-9]+)$ && time query gametime
+cmd tick sprint 40t
+await 20 commands\.tick\.sprint\.report
+await-cmd 10 ^(?:The game time is [0-9]+ tick\(s\)|The time is [0-9]+)$ && time query gametime
+await-cmd 15 \bRF_INTRINSIC_HOPPER_RANK_PAID$ && execute if block 5 151 5 minecraft:hopper[facing=down,enabled=true] unless data block 5 151 5 Items[0] if block 5 150 5 sophisticatedstorage:controller if data block 4 150 5 "sophisticatedstorage:adjacent_controller" if data block 6 150 5 "sophisticatedstorage:adjacent_controller" if data block 5 150 6 "sophisticatedstorage:adjacent_controller" unless data block 5 150 6 Items[0] if data block 4 150 5 UpgradeItems[{id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{IntrinsicController:2711}}}] if data block 4 150 5 {"sophisticatedstorage:compression_bank_size":5b} if data block 4 150 5 Items[{Slot:2b,id:"minecraft:ice",count:1}] unless data block 4 150 5 Items[{Slot:0b}] if data block 4 150 5 Items[{Slot:1b,id:"minecraft:packed_ice",count:1}] if data block 4 150 5 Items[{Slot:6b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{IntrinsicController:2715}}}] unless data block 4 150 5 Items[3] unless data block 4 150 5 "sophisticatedstorage:memorySlots"."0" unless data block 4 150 5 "sophisticatedstorage:memorySlots"."1" unless data block 4 150 5 "sophisticatedstorage:memorySlots"."2" unless data block 4 150 5 "sophisticatedstorage:memorySlots"."3" unless data block 4 150 5 "sophisticatedstorage:memorySlots"."4" if data block 6 150 5 UpgradeItems[{id:"sophisticatedstorage:advanced_filter_upgrade",count:1,components:{"minecraft:custom_data":{IntrinsicController:2712,"sophisticatedstorage:filter_settings":{direction:"input",is_allow_list:1b,match_components:1b,filter_items:{"0":{id:"minecraft:packed_ice",count:1}}}}}}] unless data block 6 150 5 Items[0] if data entity Hauler Inventory[{Slot:4b,id:"minecraft:packed_ice",count:1}] unless data entity Hauler Inventory[{Slot:6b}] if data entity Hauler Inventory[{Slot:7b,id:"minecraft:packed_ice",count:1,components:{"minecraft:custom_data":{IntrinsicController:2717}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:ice"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:packed_ice"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:compression_upgrade"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:advanced_filter_upgrade"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:controller"}}] run say RF_INTRINSIC_HOPPER_RANK_PAID
+cmd tick unfreeze
+await 10 The game is running normally
+bot quit
+await 12 Hauler left the game
+stop
+start
+await 25 moddedmc: loaded sophisticated-storage
+await-cmd 30 \bRF_INTRINSIC_HOPPER_COLD_ARENA$ && execute if loaded 1 149 1 if loaded 13 149 1 if loaded 1 149 13 if loaded 13 149 13 if block 5 149 2 minecraft:smooth_stone if block 5 150 2 minecraft:air if block 5 151 2 minecraft:air run say RF_INTRINSIC_HOPPER_COLD_ARENA
+botstart Hauler
+await 30 \[bot\] joined as Hauler
+await-cmd 15 \bRF_INTRINSIC_HOPPER_COLD_PAID$ && execute if block 5 151 5 minecraft:hopper[facing=down,enabled=true] unless data block 5 151 5 Items[0] if block 5 150 5 sophisticatedstorage:controller if data block 4 150 5 "sophisticatedstorage:adjacent_controller" if data block 6 150 5 "sophisticatedstorage:adjacent_controller" if data block 5 150 6 "sophisticatedstorage:adjacent_controller" unless data block 5 150 6 Items[0] if data block 4 150 5 UpgradeItems[{id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{IntrinsicController:2711}}}] if data block 4 150 5 {"sophisticatedstorage:compression_bank_size":5b} if data block 4 150 5 Items[{Slot:2b,id:"minecraft:ice",count:1}] unless data block 4 150 5 Items[{Slot:0b}] if data block 4 150 5 Items[{Slot:1b,id:"minecraft:packed_ice",count:1}] if data block 4 150 5 Items[{Slot:6b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{IntrinsicController:2715}}}] unless data block 4 150 5 Items[3] unless data block 4 150 5 "sophisticatedstorage:memorySlots"."0" unless data block 4 150 5 "sophisticatedstorage:memorySlots"."1" unless data block 4 150 5 "sophisticatedstorage:memorySlots"."2" unless data block 4 150 5 "sophisticatedstorage:memorySlots"."3" unless data block 4 150 5 "sophisticatedstorage:memorySlots"."4" if data block 6 150 5 UpgradeItems[{id:"sophisticatedstorage:advanced_filter_upgrade",count:1,components:{"minecraft:custom_data":{IntrinsicController:2712,"sophisticatedstorage:filter_settings":{direction:"input",is_allow_list:1b,match_components:1b,filter_items:{"0":{id:"minecraft:packed_ice",count:1}}}}}}] unless data block 6 150 5 Items[0] if data entity Hauler Inventory[{Slot:4b,id:"minecraft:packed_ice",count:1}] unless data entity Hauler Inventory[{Slot:6b}] if data entity Hauler Inventory[{Slot:7b,id:"minecraft:packed_ice",count:1,components:{"minecraft:custom_data":{IntrinsicController:2717}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:ice"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:packed_ice"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:compression_upgrade"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:advanced_filter_upgrade"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:controller"}}] run say RF_INTRINSIC_HOPPER_COLD_PAID
+cmd tp Hauler 4.5 150 2.5 0 25
+await 10 \[bot\] teleported to
+wait 0.3
+bot hotbar 8
+await 12 ^\[bot\] did: hotbar 8$
+bot use 4 150 5 north
+await 12 ^\[bot\] did: use 4 150 5 north$
+bot expect inventory-within 10 menu 90
+await 12 ^\[bot\] did: expect inventory-within 10 menu 90$
+bot expect inventory-within 8 slot 1 minecraft:packed_ice 1
+await 12 ^\[bot\] did: expect inventory-within 8 slot 1 minecraft:packed_ice 1$
+bot expect inventory-within 8 slot 2 minecraft:ice 10
+await 12 ^\[bot\] did: expect inventory-within 8 slot 2 minecraft:ice 10$
+bot inventory-click 1 left
+await 12 ^\[bot\] did: inventory-click 1 left$
+bot expect inventory-within 8 cursor minecraft:packed_ice 1
+await 12 ^\[bot\] did: expect inventory-within 8 cursor minecraft:packed_ice 1$
+bot inventory-click 87 left
+await 12 ^\[bot\] did: inventory-click 87 left$
+bot expect inventory-within 8 cursor minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 8 cursor minecraft:air 0$
+bot expect inventory-within 8 slot 1 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 8 slot 1 minecraft:air 0$
+bot expect inventory-within 8 slot 2 minecraft:ice 1
+await 12 ^\[bot\] did: expect inventory-within 8 slot 2 minecraft:ice 1$
+bot inventory-close
+await 12 ^\[bot\] did: inventory-close$
+cmd tp Hauler 4.5 150 2.5 0 25
+await 10 \[bot\] teleported to
+wait 0.3
+bot use 4 150 5 north
+await 12 ^\[bot\] did: use 4 150 5 north$
+bot expect inventory-within 10 menu 90
+await 12 ^\[bot\] did: expect inventory-within 10 menu 90$
+bot expect inventory-within 8 slot 1 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 8 slot 1 minecraft:air 0$
+bot expect inventory-within 8 slot 2 minecraft:ice 1
+await 12 ^\[bot\] did: expect inventory-within 8 slot 2 minecraft:ice 1$
+bot inventory-click 2 left
+await 12 ^\[bot\] did: inventory-click 2 left$
+bot expect inventory-within 8 cursor minecraft:ice 1
+await 12 ^\[bot\] did: expect inventory-within 8 cursor minecraft:ice 1$
+bot inventory-click 84 left
+await 12 ^\[bot\] did: inventory-click 84 left$
+bot expect inventory-within 8 cursor minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 8 cursor minecraft:air 0$
+bot expect inventory-within 8 slot 6 minecraft:diamond 3
+await 12 ^\[bot\] did: expect inventory-within 8 slot 6 minecraft:diamond 3$
+bot inventory-click 6 left
+await 12 ^\[bot\] did: inventory-click 6 left$
+bot expect inventory-within 8 cursor minecraft:diamond 3
+await 12 ^\[bot\] did: expect inventory-within 8 cursor minecraft:diamond 3$
+bot inventory-click 86 left
+await 12 ^\[bot\] did: inventory-click 86 left$
+bot expect inventory-within 8 cursor minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 8 cursor minecraft:air 0$
+bot inventory-close
+await 12 ^\[bot\] did: inventory-close$
+await-cmd 15 \bRF_INTRINSIC_FINAL_PHYSICAL$ && execute if block 5 150 5 sophisticatedstorage:controller if data block 4 150 5 "sophisticatedstorage:adjacent_controller" if data block 6 150 5 "sophisticatedstorage:adjacent_controller" if data block 5 150 6 "sophisticatedstorage:adjacent_controller" unless data block 5 150 6 Items[0] if data block 4 150 5 UpgradeItems[{id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{IntrinsicController:2711}}}] if data block 6 150 5 UpgradeItems[{id:"sophisticatedstorage:advanced_filter_upgrade",count:1,components:{"minecraft:custom_data":{IntrinsicController:2712,"sophisticatedstorage:filter_settings":{direction:"input",is_allow_list:1b,match_components:1b,filter_items:{"0":{id:"minecraft:packed_ice",count:1}}}}}}] unless data block 4 150 5 Items[0] unless data block 6 150 5 Items[0] unless data block 5 151 5 Items[0] if data entity Hauler Inventory[{Slot:3b,id:"minecraft:ice",count:1}] if data entity Hauler Inventory[{Slot:4b,id:"minecraft:packed_ice",count:1}] if data entity Hauler Inventory[{Slot:6b,id:"minecraft:packed_ice",count:1}] if data entity Hauler Inventory[{Slot:5b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{IntrinsicController:2715}}}] if data entity Hauler Inventory[{Slot:7b,id:"minecraft:packed_ice",count:1,components:{"minecraft:custom_data":{IntrinsicController:2717}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:ice"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:packed_ice"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:compression_upgrade"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:advanced_filter_upgrade"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:controller"}}] run say RF_INTRINSIC_FINAL_PHYSICAL
+await-cmd 10 ^Found 3 matching item\(s\) on player Hauler$ && clear Hauler minecraft:packed_ice 0
+await-cmd 10 ^Found 1 matching item\(s\) on player Hauler$ && clear Hauler minecraft:ice 0
+await-cmd 10 ^Found 3 matching item\(s\) on player Hauler$ && clear Hauler minecraft:diamond 0
+reject-log (?i)panicked|failed to commit|failed.*recovery|\[bot\] error:
+bot quit
+await 12 Hauler left the game
+stop

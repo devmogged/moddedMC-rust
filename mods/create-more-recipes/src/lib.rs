@@ -1062,7 +1062,11 @@ fn capture_living(context: &mut UseMob<'_>) -> UseResult {
     if !matches!(stack.get("id"), Some(Value::String(id)) if id == EMPTY_COOLER) {
         return UseResult::Pass;
     }
-    let kind = target.type_id();
+    // The released tag tests EntityType, not the visual carrier of another mod.
+    let kind = MOBS
+        .get()
+        .and_then(|mobs| mobs.kind(target))
+        .unwrap_or_else(|| target.registry_id());
     let id = if kind.contains(':') {
         kind.to_owned()
     } else {
