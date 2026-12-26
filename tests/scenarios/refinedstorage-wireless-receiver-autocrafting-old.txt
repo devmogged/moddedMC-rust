@@ -192,6 +192,8 @@ bot expect inventory-within 8 slot 48 minecraft:water_bucket 1
 await 12 \[bot\] did: expect inventory-within 8 slot 48 minecraft:water_bucket 1$
 bot inventory-click 48 left
 await 10 \[bot\] did: inventory-click 48 left$
+bot expect inventory-within 8 slot 49 minecraft:chest 1
+await 12 \[bot\] did: expect inventory-within 8 slot 49 minecraft:chest 1$
 bot expect inventory-within 8 menu 90
 await 12 \[bot\] did: expect inventory-within 8 menu 90$
 bot expect inventory-within 8 slot 85 minecraft:lava_bucket 1
@@ -235,6 +237,8 @@ bot expect inventory-within 8 slot 48 minecraft:water_bucket 1
 await 12 \[bot\] did: expect inventory-within 8 slot 48 minecraft:water_bucket 1$
 bot inventory-click 48 left
 await 10 \[bot\] did: inventory-click 48 left$
+bot expect inventory-within 8 slot 49 minecraft:chest 1
+await 12 \[bot\] did: expect inventory-within 8 slot 49 minecraft:chest 1$
 bot expect inventory-within 8 slot 0 minecraft:lava_bucket 1
 await 12 \[bot\] did: expect inventory-within 8 slot 0 minecraft:lava_bucket 1$
 bot expect inventory-within 8 slot 1 minecraft:air 0
@@ -302,6 +306,8 @@ bot expect inventory-within 8 slot 48 minecraft:water_bucket 1
 await 12 \[bot\] did: expect inventory-within 8 slot 48 minecraft:water_bucket 1$
 bot inventory-click 48 left
 await 10 \[bot\] did: inventory-click 48 left$
+bot expect inventory-within 8 slot 49 minecraft:chest 1
+await 12 \[bot\] did: expect inventory-within 8 slot 49 minecraft:chest 1$
 bot expect inventory-within 8 slot 0 minecraft:water_bucket 1
 await 12 \[bot\] did: expect inventory-within 8 slot 0 minecraft:water_bucket 1$
 bot expect inventory-within 8 slot 1 minecraft:lava_bucket 1
@@ -359,6 +365,8 @@ await 12 \[bot\] did: expect inventory-within 8 slot 2 minecraft:air 0$
 await-cmd 15 \bRF_WAO_COLD_OLD_ITEM_HIDDEN$ && execute if data entity tester Inventory[{Slot:-106b,id:"refinedstorage:wireless_grid",count:1,components:{"minecraft:custom_data":{"refinedstorage:energy":10L,WirelessOrderRemote:3904}}}] if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:oak_log"},amount:1L}] unless data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:oak_planks"}}] if data block 1024 100 1024 refinedstorage_autocrafting.tasks[0].patterns[0].progress.expected[{amount:1000L,item:{fluid:"minecraft:water"}}] run say RF_WAO_COLD_OLD_ITEM_HIDDEN
 bot inventory-click 48 left
 await 10 \[bot\] did: inventory-click 48 left$
+bot expect inventory-within 8 slot 49 minecraft:chest 1
+await 12 \[bot\] did: expect inventory-within 8 slot 49 minecraft:chest 1$
 bot expect inventory-within 8 slot 0 minecraft:lava_bucket 1
 await 12 \[bot\] did: expect inventory-within 8 slot 0 minecraft:lava_bucket 1$
 bot expect inventory-within 8 slot 1 minecraft:air 0
@@ -384,6 +392,8 @@ bot expect inventory-within 8 slot 48 minecraft:water_bucket 1
 await 12 \[bot\] did: expect inventory-within 8 slot 48 minecraft:water_bucket 1$
 bot inventory-click 48 left
 await 10 \[bot\] did: inventory-click 48 left$
+bot expect inventory-within 8 slot 49 minecraft:chest 1
+await 12 \[bot\] did: expect inventory-within 8 slot 49 minecraft:chest 1$
 bot expect inventory-within 8 slot 86 minecraft:water_bucket 1
 await 12 \[bot\] did: expect inventory-within 8 slot 86 minecraft:water_bucket 1$
 bot inventory-click 86 shift-left
