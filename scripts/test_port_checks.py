@@ -96,6 +96,77 @@ class CohortChecks(unittest.TestCase):
         with self.assertRaises(ValueError):
             q.reserve({30001}, 30000)
 
+
+    def test_cohort_native_v3_python_runner_precheck_and_prep(self):
+        import hashlib
+        import importer_cohort as q
+        import native_batch as nb
+
+        runner = self.repo / "python_runner.sh"
+        runner.write_bytes(b"#!/bin/sh\nexit 0\n")
+        runner.chmod(0o755)
+        runner_sha = hashlib.sha256(runner.read_bytes()).hexdigest()
+
+        manifest_obj = {
+            "version": 3,
+            "revision": self.rev,
+            "profile": "importer",
+            "python_sha256": runner_sha,
+            "server": {"path": "/tmp/server", "sha256": "1" * 64},
+            "bot": {"path": "/tmp/bot", "sha256": "2" * 64},
+            "mods_directory": "/tmp/mods",
+            "packages": ["sample"],
+            "asset_jars": [],
+            "cases": [{"name": "sample", "port": 30010, "seed": 1}],
+        }
+        manifest_path = self.repo / "native_v3.json"
+        nb.put(manifest_path, manifest_obj)
+        manifest_sha = hashlib.sha256(manifest_path.read_bytes()).hexdigest()
+
+        plan = {
+            "version": 1,
+            "revision": self.rev,
+            "tasks": [{
+                "id": "fast-native",
+                "kind": "native",
+                "after": [],
+                "manifest": {"path": str(manifest_path), "sha256": manifest_sha},
+                "python": str(runner),
+                "jobs": 1,
+            }],
+        }
+        q.precheck(plan, 2)
+        admitted_manifest, admitted_runner = q.prep(plan["tasks"][0], self.repo, self.rev)
+        self.assertEqual(admitted_manifest["version"], 3)
+        self.assertEqual(admitted_runner, runner.resolve())
+
+        bad_both = {
+            "version": 1,
+            "revision": self.rev,
+            "tasks": [{
+                "id": "bad-both",
+                "kind": "native",
+                "after": [],
+                "manifest": {"path": str(manifest_path), "sha256": manifest_sha},
+                "python": str(runner),
+                "pwsh": str(runner),
+                "jobs": 1,
+            }],
+        }
+        with self.assertRaisesRegex(ValueError, "exactly one of pwsh or python"):
+            q.precheck(bad_both, 2)
+
+        bad_mismatch = {
+            "id": "bad-mismatch",
+            "kind": "native",
+            "after": [],
+            "manifest": {"path": str(manifest_path), "sha256": manifest_sha},
+            "pwsh": str(runner),
+            "jobs": 1,
+        }
+        with self.assertRaisesRegex(ValueError, "v3 manifest requires python runner"):
+            q.prep(bad_mismatch, self.repo, self.rev)
+
     def test_cohort_duplicate_cannot_relaunch_after_unknown_result(self):
         import importer_cohort as q
         plan = dict(version=1, revision=self.rev, tasks=[dict(id="one", kind="check", package="absent", after=[])])
