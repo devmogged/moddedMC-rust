@@ -1072,6 +1072,26 @@ To build ports with their original art in one step, run
 `python scripts/pack_original_art.py [crate ...]`. It reads the releases from
 `cache/port-jars`. Run it only with the rights holders' permission.
 
+For a native package that has already passed its build, the same script can
+publish a **new local immutable static-visual copy** without relinking Rust.
+Supply a reviewed JSON plan in an ignored directory and its SHA-256 to exactly
+one of `--visual-seed-plan PLAN --plan-sha256 SHA` or
+`--visual-stage-plan PLAN --plan-sha256 SHA`. The common fields are
+`package` (existing .mmc pin), `output` (new absolute .mmc path),
+`sources` (approved original .jar pins) and `vanilla` (zero or one
+existing client .jar pin, names only). Every pin is `{"path":"/absolute/file","sha256":"..."}`.
+
+Seed mode accepts explicit archive-member `seeds` for static blockstates,
+models and textures and follows their selected references. Stage mode instead
+requires the actual `port_art.py` output as `stage` (.zip pin), its unchanged
+JSON stdout as `receipt` (.json pin), the exact clean producer `port` path,
+its full Git `revision`, the same `models` list and `screens` boolean.
+It reproduces that typed stage, including reviewed GUI composition, and
+checks every member against the actual original inputs before copying.
+Neither mode changes an existing package, selects audio, or proves gameplay.
+Use the fresh result's whole hash for the next packaged-only cohort; keep
+the plans, original archives and resulting packages private.
+
 Build the native library before packaging. Run the [isolated client](CLIENT-HARNESS.md) with that package and any required dependencies before the last command. Supply the exact ZIP from the run. For [the totem check](../tests/client/quark-totem-curios.txt), include Curios. Keep both staged art and the resulting packages local. Always review asset permissions separately.
 
 The reader starts from local model JSON, display parts and explicit item definitions. It follows selectors, conditionals, range dispatch, composites, parents, named textures and animation metadata. Add `--model namespace:path` for a registration supplied by code. Local files win. Pass additional release JARs as positional arguments for missing assets. A missing file, conflicting providers, a parent cycle or an unsupported loader stops staging before writing the ZIP. For `minecraft:display_context`, the reader also rejects repeated or invalid contexts and missing fallbacks before the host can substitute the default icon.
