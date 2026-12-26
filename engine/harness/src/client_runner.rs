@@ -167,6 +167,9 @@ struct Run<'a> {
 
 impl Run<'_> {
     fn disconnect_before_reuse(&mut self) -> Result<(), String> {
+        if self.client_teardown_failed {
+            return Err("earlier client teardown failed; refusing warm reuse".into());
+        }
         if self.connected {
             self.client_teardown_failed = true;
             let client = self.client.as_mut().ok_or("connected client is missing")?;
@@ -473,6 +476,9 @@ impl Run<'_> {
             "MANUAL_REVIEW" => Status::ManualReview,
             _ => return Err("unrecognized client status".into()),
         };
+        if command == "disconnect" && status == Status::ManualReview {
+            return Err("client did not acknowledge a disconnected state".into());
+        }
         if status == Status::Pass {
             match command {
                 "join" | "reconnect" => self.connected = true,

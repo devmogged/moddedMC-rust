@@ -102,11 +102,13 @@ mod tests {
 
     #[test]
     fn refusal_or_transport_loss_does_not_allow_reuse() -> TestResult<()> {
-        let refused = exercise(Some(json!({
-            "status":"FAIL","result":{"connected":false},
-            "error":{"code":"TEST","message":"synthetic refusal"}
-        })))?;
-        assert!(refused.is_err_and(|error| error.contains("disconnected state")));
+        for status in ["FAIL", "BLOCKED", "MANUAL_REVIEW"] {
+            let refused = exercise(Some(json!({
+                "status":status,"result":{"connected":false},
+                "error":{"code":"TEST","message":"synthetic refusal"}
+            })))?;
+            assert!(refused.is_err_and(|error| error.contains("disconnected state")));
+        }
         let dropped = exercise(None)?;
         assert!(dropped.is_err_and(|error| error.contains("disconnect request failed")));
         Ok(())
