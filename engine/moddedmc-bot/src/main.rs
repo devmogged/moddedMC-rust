@@ -2,6 +2,8 @@
 //! connection alive, prints chat it receives, and runs steps read from stdin:
 //!   cmd <command without slash>
 //!   menu-cmd <command>    replace {menu} with the currently open container ID
+//!   menu-mark             locally mark the actual open ordinary menu and full contents
+//!   expect inventory-within <seconds> menu-after <slots>  await a newer actual complete menu
 //!   stonecut <output> <count>  select a visible stonecutter result for the current input
 //!   use <x> <y> <z>        right-click the top face of a block with the main hand
 //!   break <x> <y> <z>      start digging the block (instant in Creative)
@@ -164,6 +166,11 @@ async fn main() -> Result<(), String> {
                     Err(error) => Err(error),
                 }
             }
+            "menu-mark" if rest.is_empty() => actions
+                .lock()
+                .await
+                .mark_menu()
+                .map(|mark| println!("[bot] menu mark ok {mark}")),
             "action" => companion_action(&writer, rest).await,
             "worn-cargo-open" => worn_cargo_open(&writer, &actions, rest).await,
             "worn-cargo-stale-base-close" if harness && rest.is_empty() => {
