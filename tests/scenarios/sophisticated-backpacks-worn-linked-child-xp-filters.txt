@@ -666,62 +666,122 @@ bot expect inventory-within 12 slot 0 minecraft:paper 1
 await 14 \[bot\] did: expect inventory-within 12 slot 0 minecraft:paper 1$
 bot expect inventory-within 12 slot 82 minecraft:air 0
 await 14 \[bot\] did: expect inventory-within 12 slot 82 minecraft:air 0$
+bot menu-mark
+await 10 ^\[bot\] did: menu-mark$
 bot inventory-click 0 left
 await 10 \[bot\] did: inventory-click 0 left$
+bot expect inventory-within 12 menu-after 90
+await 14 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 45 minecraft:arrow 1
+await 14 \[bot\] did: expect inventory-within 12 slot 45 minecraft:arrow 1$
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 14 \[bot\] did: expect inventory-within 12 slot 0 minecraft:air 0$
+bot expect inventory-within 12 slot 82 minecraft:air 0
+await 14 \[bot\] did: expect inventory-within 12 slot 82 minecraft:air 0$
 bot expect inventory-within 12 cursor minecraft:paper 1
 await 14 \[bot\] did: expect inventory-within 12 cursor minecraft:paper 1$
 bot inventory-click 82 left
 await 10 \[bot\] did: inventory-click 82 left$
 bot expect inventory-within 12 cursor minecraft:air 0
 await 14 \[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 82 minecraft:paper 1
+await 14 \[bot\] did: expect inventory-within 12 slot 82 minecraft:paper 1$
 bot expect inventory-within 12 slot 1 minecraft:paper 1
 await 14 \[bot\] did: expect inventory-within 12 slot 1 minecraft:paper 1$
 bot expect inventory-within 12 slot 86 minecraft:air 0
 await 14 \[bot\] did: expect inventory-within 12 slot 86 minecraft:air 0$
+bot menu-mark
+await 10 ^\[bot\] did: menu-mark$
 bot inventory-click 1 left
 await 10 \[bot\] did: inventory-click 1 left$
+bot expect inventory-within 12 menu-after 90
+await 14 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 45 minecraft:arrow 1
+await 14 \[bot\] did: expect inventory-within 12 slot 45 minecraft:arrow 1$
+bot expect inventory-within 12 slot 1 minecraft:air 0
+await 14 \[bot\] did: expect inventory-within 12 slot 1 minecraft:air 0$
+bot expect inventory-within 12 slot 86 minecraft:air 0
+await 14 \[bot\] did: expect inventory-within 12 slot 86 minecraft:air 0$
 bot expect inventory-within 12 cursor minecraft:paper 1
 await 14 \[bot\] did: expect inventory-within 12 cursor minecraft:paper 1$
 bot inventory-click 86 left
 await 10 \[bot\] did: inventory-click 86 left$
 bot expect inventory-within 12 cursor minecraft:air 0
 await 14 \[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 86 minecraft:paper 1
+await 14 \[bot\] did: expect inventory-within 12 slot 86 minecraft:paper 1$
 bot expect inventory-within 12 slot 2 minecraft:paper 1
 await 14 \[bot\] did: expect inventory-within 12 slot 2 minecraft:paper 1$
 bot expect inventory-within 12 slot 87 minecraft:air 0
 await 14 \[bot\] did: expect inventory-within 12 slot 87 minecraft:air 0$
+bot menu-mark
+await 10 ^\[bot\] did: menu-mark$
 bot inventory-click 2 left
 await 10 \[bot\] did: inventory-click 2 left$
+bot expect inventory-within 12 menu-after 90
+await 14 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 45 minecraft:arrow 1
+await 14 \[bot\] did: expect inventory-within 12 slot 45 minecraft:arrow 1$
+bot expect inventory-within 12 slot 2 minecraft:air 0
+await 14 \[bot\] did: expect inventory-within 12 slot 2 minecraft:air 0$
+bot expect inventory-within 12 slot 87 minecraft:air 0
+await 14 \[bot\] did: expect inventory-within 12 slot 87 minecraft:air 0$
 bot expect inventory-within 12 cursor minecraft:paper 1
 await 14 \[bot\] did: expect inventory-within 12 cursor minecraft:paper 1$
 bot inventory-click 87 left
 await 10 \[bot\] did: inventory-click 87 left$
 bot expect inventory-within 12 cursor minecraft:air 0
 await 14 \[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 87 minecraft:paper 1
+await 14 \[bot\] did: expect inventory-within 12 slot 87 minecraft:paper 1$
 bot expect inventory-within 12 slot 3 minecraft:paper 1
 await 14 \[bot\] did: expect inventory-within 12 slot 3 minecraft:paper 1$
 bot expect inventory-within 12 slot 88 minecraft:air 0
 await 14 \[bot\] did: expect inventory-within 12 slot 88 minecraft:air 0$
+bot menu-mark
+await 10 ^\[bot\] did: menu-mark$
 bot inventory-click 3 left
 await 10 \[bot\] did: inventory-click 3 left$
+bot expect inventory-within 12 menu-after 90
+await 14 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 45 minecraft:arrow 1
+await 14 \[bot\] did: expect inventory-within 12 slot 45 minecraft:arrow 1$
+bot expect inventory-within 12 slot 3 minecraft:air 0
+await 14 \[bot\] did: expect inventory-within 12 slot 3 minecraft:air 0$
+bot expect inventory-within 12 slot 88 minecraft:air 0
+await 14 \[bot\] did: expect inventory-within 12 slot 88 minecraft:air 0$
 bot expect inventory-within 12 cursor minecraft:paper 1
 await 14 \[bot\] did: expect inventory-within 12 cursor minecraft:paper 1$
 bot inventory-click 88 left
 await 10 \[bot\] did: inventory-click 88 left$
 bot expect inventory-within 12 cursor minecraft:air 0
 await 14 \[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 88 minecraft:paper 1
+await 14 \[bot\] did: expect inventory-within 12 slot 88 minecraft:paper 1$
 bot expect inventory-within 12 slot 4 minecraft:paper 1
 await 14 \[bot\] did: expect inventory-within 12 slot 4 minecraft:paper 1$
 bot expect inventory-within 12 slot 89 minecraft:air 0
 await 14 \[bot\] did: expect inventory-within 12 slot 89 minecraft:air 0$
+bot menu-mark
+await 10 ^\[bot\] did: menu-mark$
 bot inventory-click 4 left
 await 10 \[bot\] did: inventory-click 4 left$
+bot expect inventory-within 12 menu-after 90
+await 14 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 45 minecraft:arrow 1
+await 14 \[bot\] did: expect inventory-within 12 slot 45 minecraft:arrow 1$
+bot expect inventory-within 12 slot 4 minecraft:air 0
+await 14 \[bot\] did: expect inventory-within 12 slot 4 minecraft:air 0$
+bot expect inventory-within 12 slot 89 minecraft:air 0
+await 14 \[bot\] did: expect inventory-within 12 slot 89 minecraft:air 0$
 bot expect inventory-within 12 cursor minecraft:paper 1
 await 14 \[bot\] did: expect inventory-within 12 cursor minecraft:paper 1$
 bot inventory-click 89 left
 await 10 \[bot\] did: inventory-click 89 left$
 bot expect inventory-within 12 cursor minecraft:air 0
 await 14 \[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 89 minecraft:paper 1
+await 14 \[bot\] did: expect inventory-within 12 slot 89 minecraft:paper 1$
 await-cmd 12 \bGUEST_LINK_WRAPPERS_RETURNED$ && execute if data entity Wearer Inventory[{Slot:1b,id:"sophisticatedbackpacks:tank_upgrade",count:1,components:{"minecraft:custom_data":{GuestLinkUpgrade:1910}}}] if data entity Wearer Inventory[{Slot:5b,id:"sophisticatedbackpacks:xp_pump_upgrade",count:1,components:{"minecraft:custom_data":{GuestLinkUpgrade:1911}}}] if data entity Wearer Inventory[{Slot:6b,id:"sophisticatedbackpacks:advanced_alchemy_upgrade",count:1,components:{"minecraft:custom_data":{GuestLinkUpgrade:1912}}}] if data entity Wearer Inventory[{Slot:7b,id:"sophisticatedbackpacks:auto_smoking_upgrade",count:1,components:{"minecraft:custom_data":{GuestLinkUpgrade:1913}}}] if data entity Wearer Inventory[{Slot:8b,id:"sophisticatedbackpacks:battery_upgrade",count:1,components:{"minecraft:custom_data":{GuestLinkUpgrade:1914}}}] if data entity Wearer Inventory[{Slot:3b,id:"minecraft:gold_ingot",count:5,components:{"minecraft:custom_data":{GuestLinkCargo:1903}}}] if data entity Wearer Inventory[{Slot:4b,id:"minecraft:glass_bottle",count:1}] run say GUEST_LINK_WRAPPERS_RETURNED
 await-cmd 12 following entity data: \[B;.*\]$ && data get entity Wearer Inventory[{Slot:6b}].components."minecraft:custom_data"."moddedmc:backpack_filter"
 await-cmd 12 following entity data: \[B;.*\]$ && data get entity Wearer Inventory[{Slot:7b}].components."minecraft:custom_data"."sophisticatedbackpacks:smelting"
