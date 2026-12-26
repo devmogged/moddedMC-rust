@@ -34,6 +34,25 @@ class NativeBiomeMatrixTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     matrix.validate_receipt(log, seed, with_mod, require)
 
+    def test_launcher_uses_repo_relative_run_and_exact_mod_scope(self):
+        repo = Path("/repo")
+        run = repo / "run/matrix/east-first"
+        server = repo / "engine/target/debug/pack-dev"
+        scenario = repo / "tests/scenarios/host-native-biomes-matrix-east-first.txt"
+        mods = repo / "run/matrix/selected-mod"
+        command = matrix.scenario_command(repo, server, scenario, run, 12345, 31400, mods)
+        self.assertEqual(Path(command[command.index("-RunDir") + 1]), Path("run/matrix/east-first"))
+        self.assertEqual(command[command.index("-Exe") + 1], str(server))
+        self.assertIn("-NoCache", command)
+        self.assertIn("-Keep", command)
+        self.assertEqual(command[command.index("-ModsDirectory") + 1], str(mods))
+        self.assertEqual(command[command.index("-RequiredMmcCount") + 1], "1")
+        bare = matrix.scenario_command(repo, server, scenario, run, 12345, 31400, None)
+        self.assertNotIn("-ModsDirectory", bare)
+        self.assertNotIn("-RequiredMmcCount", bare)
+        with self.assertRaises(ValueError):
+            matrix.scenario_command(repo, server, scenario, repo / "target/world", 12345, 31400, None)
+
     def test_selected_archive_and_actual_run_receipt(self):
         with tempfile.TemporaryDirectory() as name:
             root = Path(name)

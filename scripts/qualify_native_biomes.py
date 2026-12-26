@@ -117,6 +117,26 @@ def verify_case(
     return digest(log)
 
 
+def scenario_command(
+    repo: Path, server: Path, scenario: Path, run: Path, seed: int, port: int,
+    mods: Path | None,
+) -> list[str]:
+    # scenario.ps1 always joins RunDir against its repository root. Pass a
+    # repository-relative run path even when the server and scenario are absolute.
+    relative = run.relative_to(repo)
+    if len(relative.parts) < 2 or relative.parts[0] != "run":
+        raise ValueError("Scenario run must be below the repository run/ directory")
+    command = [
+        "pwsh", "-NoProfile", "-File", str(repo / "scripts/scenario.ps1"),
+        "-Scenario", str(scenario), "-RunDir", str(relative),
+        "-Seed", str(seed), "-Port", str(port),
+        "-NoCache", "-FailFast", "-Keep", "-Exe", str(server),
+    ]
+    if mods is not None:
+        command += ["-ModsDirectory", str(mods), "-RequiredMmcCount", "1"]
+    return command
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--server", required=True, type=Path, help="Exact already-built pack-dev")
@@ -157,14 +177,9 @@ def main() -> int:
         if run.exists() or run.is_symlink():
             raise ValueError("Case run already exists")
         scenario = repo / f"tests/scenarios/host-native-biomes-matrix-{case}.txt"
-        command = [
-            "pwsh", "-NoProfile", "-File", str(repo / "scripts/scenario.ps1"),
-            "-Scenario", str(scenario), "-RunDir", str(run),
-            "-Seed", str(seed), "-Port", str(args.port + 3 * index),
-            "-NoCache", "-FailFast", "-Keep", "-Exe", str(server),
-        ]
-        if with_mod:
-            command += ["-ModsDirectory", str(mods), "-RequiredMmcCount", "1"]
+        command = scenario_command(
+            repo, server, scenario, run, seed, args.port + 3 * index, mods if with_mod else None
+        )
         result = subprocess.run(command, cwd=repo, check=False)
         try:
             if result.returncode != 0:
