@@ -20,9 +20,12 @@ run_case() {
     local world="$work/world-$name"
     [[ ! -e "$world" ]]
     printf 'Starting %s; host=%s\n' "$name" "$host"
-    pwsh -NoProfile -File scripts/scenario.ps1 -Scenario "$(realpath "$scenario")" \
+    if ! pwsh -NoProfile -File scripts/scenario.ps1 -Scenario "$(realpath "$scenario")" \
         -RunDir "$world" -Port "$port" -Keep -NoCache -FailFast -Seed 1799152104185914547 \
-        -Exe "$host" -BotExe "$bot" -ModsDirectory "$packages" -RequiredMmcCount "$count" | tee "$work/$name.transcript"
+        -Exe "$host" -BotExe "$bot" -ModsDirectory "$packages" -RequiredMmcCount "$count" | tee "$work/$name.transcript"; then
+        if [[ -s "$world/scenario.log" ]]; then tail -n 125 "$world/scenario.log" | cut -c1-600; fi
+        return 1
+    fi
     case "$name" in
         old-refusal) pairs=3 ;;
         railways-mounted-job-reverse-normal) pairs=7 ;;
