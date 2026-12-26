@@ -1,0 +1,38 @@
+# A lateral impact must activate the native climb physics, not just adjust visible velocity.
+# The two registered slugs start with identical motion; only one meets a high wall.
+mods target/mods/alexs-mobs.mmc
+start frozen
+botstart watcher
+await 25 \[bot\] joined as watcher
+cmd gamerule minecraft:spawn_mobs false
+cmd gamemode creative watcher
+cmd tp watcher 1034.5 156 1025.5
+cmd forceload add 1024 1024 1055 1039
+await-cmd 25 ^Test passed && execute if loaded 1027 160 1028 if loaded 1040 160 1028
+cmd fill 1024 150 1024 1048 174 1034 minecraft:air
+cmd fill 1028 150 1026 1028 173 1031 minecraft:stone
+cmd summon alexsmobs:banana_slug 1027.55 168 1028.5 {Tags:["WallSlug"],PersistenceRequired:1b,Motion:[0.8d,-0.7d,0.0d]}
+cmd summon alexsmobs:banana_slug 1040.55 168 1028.5 {Tags:["AirSlug"],PersistenceRequired:1b,Motion:[0.8d,-0.7d,0.0d]}
+await-cmd 8 ^Test passed && execute if entity @e[type=alexsmobs:banana_slug,tag=WallSlug] if entity @e[type=alexsmobs:banana_slug,tag=AirSlug]
+cmd tick step 1
+wait 0.35
+await-cmd 5 ^Test passed && execute positioned 1027.6 167.3 1028.5 if entity @e[tag=WallSlug,distance=..0.05]
+await-cmd 5 ^Test passed && execute positioned 1041.35 167.3 1028.5 if entity @e[tag=AirSlug,distance=..0.05]
+cmd tick step 1
+wait 0.35
+await-cmd 5 following entity data: 0\.[012][0-9]*d$ && data get entity @e[tag=WallSlug,limit=1] fall_distance
+await-cmd 5 following entity data: 1\.4[0-9]*d$ && data get entity @e[tag=AirSlug,limit=1] fall_distance
+cmd tick step 2
+wait 0.4
+await-cmd 5 following entity data: 0\.0[0-9]+d$ && data get entity @e[tag=WallSlug,limit=1] fall_distance
+await-cmd 5 following entity data: 3\.1[0-9]*d$ && data get entity @e[tag=AirSlug,limit=1] fall_distance
+# Removing the wall releases native climbing. The same individual must accumulate fall distance again.
+cmd fill 1028 150 1026 1028 173 1031 minecraft:air
+await 8 Successfully filled
+cmd tick step 10
+wait 0.8
+await-cmd 5 following entity data: (?:1\.[2-9][0-9]*|[2-9][0-9]*(?:\.[0-9]+)?)d$ && data get entity @e[tag=WallSlug,limit=1] fall_distance
+await-cmd 5 ^Test passed && execute if entity @e[tag=WallSlug] unless entity @e[tag=WallSlug,nbt={OnGround:1b}]
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop
