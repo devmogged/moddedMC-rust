@@ -1804,7 +1804,7 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [x] Cables treat blocks named in NotallowedBlocks as non-inventory. The [stock Survival case](../tests/client/storagenetwork-link-admission.txt) places both links, hides the excluded stock from the Request Table and leaves it untouched after restart.
 - [x] Receiver registration and routine cable and Receiver ticket refresh use chunkLoaderRefreshTicks. The [native cross-dimension case](../tests/scenarios/storagenetwork-link-admission.txt) observes an 80-tick interval and retrieves only the admitted remote stock.
 - [x] The Network Crafting Table applies the released per-ingredient alternative cap. The [stock managed selection](../tests/client/storagenetwork-recipe-limit.txt) configures a limit of five, refuses the sixth choice without touching its three stored spruce planks, then spends one fifth-choice oak plank and pays the actual Recovery Compass. The optional JEI viewer was not needed.
-- [ ] Managed recipe transfer admits ingredients from a custom datapack item tag, not only the host's compiled vanilla tags.
+- [x] Managed recipe transfer admits ingredients from a custom datapack item tag, not only the host's compiled vanilla tags.
 
 ## Small Ships
 - [x] Helm and zoom
