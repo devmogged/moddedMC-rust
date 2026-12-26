@@ -209,3 +209,30 @@ class WarmClientBatchTests(unittest.TestCase):
             self.assertEqual(batched, [(["c-a", "c-b"], 28100)])
             self.assertEqual(solos, [("c-cfg", 28104), ("c-rig", 28106)])
             self.assertEqual(fake_report["status"], "client checks passed")
+
+
+class TestPortBatchParallelScan(unittest.TestCase):
+    def test_scan_parallel_matches_serial_and_preserves_order(self):
+        import json
+        import zipfile
+        import port_batch
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            entries = []
+            for i in range(4):
+                mod_id = f"mod_{i}"
+                jar = root / f"{mod_id}.jar"
+                with zipfile.ZipFile(jar, "w") as zf:
+                    zf.writestr(
+                        f"data/{mod_id}/recipe/item_{i}.json",
+                        json.dumps({
+                            "type": "minecraft:crafting_shapeless",
+                            "ingredients": ["minecraft:stick"],
+                            "result": {"id": "minecraft:torch", "count": 1},
+                        }),
+                    )
+                entries.append({"port": str(root / f"port_{i}"), "jar": str(jar)})
+            serial = port_batch.scan(entries, set(), allow_new=True, jobs=1)
+            parallel = port_batch.scan(entries, set(), allow_new=True, jobs=4)
+            self.assertEqual(serial, parallel)
+            self.assertEqual([r["port"] for r in parallel["releases"]], [e["port"] for e in entries])
