@@ -124,6 +124,59 @@ class OreImportTest(unittest.TestCase):
         self.assertFalse(self.output.exists())
         self.assertEqual(self.run_import("--write", "--placement-filter", "demo:enabled")["pending"], 4)
 
+    def test_absolute_trapezoid_ore_height_stages_exact_provider_and_updates(self):
+        interval = self.steps[2]["height"]
+        interval["type"] = "minecraft:trapezoid"
+        old = self.jar("trapezoid-default.jar")
+
+        def assert_staged_placement():
+            expected = (json.dumps(self.data[PLACED], indent=2, ensure_ascii=False) + "\n").encode()
+            self.assertEqual((self.output / PLACED).read_bytes(), expected)
+
+        report = self.run_import("--write")
+        self.assertEqual(report["ores"][0]["heights"], [-40, 30])
+        self.assertEqual(report["pending"], 3)
+        assert_staged_placement()
+
+        interval["plateau"] = 12
+        report = self.run_import("--check", "--against", old, status=1)
+        self.assertEqual(report["ores"][0]["status"][PLACED], "update")
+        self.assertNotIn("plateau", json.loads((self.output / PLACED).read_bytes())["placement"][2]["height"])
+        report = self.run_import("--write", "--against", old)
+        self.assertEqual(report["pending"], 1)
+        self.assertEqual(report["ores"][0]["heights"], [-40, 30])
+        assert_staged_placement()
+
+        # The full signed i16 anchor range has width 65535, safely within the
+        # actual native sampler's i32 width. A plateau >= width means uniform.
+        old = self.jar("trapezoid-with-plateau.jar")
+        interval.update(min_inclusive=dict(absolute=-32768), max_inclusive=dict(absolute=32767),
+                        plateau=2**31 - 1)
+        report = self.run_import("--write", "--against", old)
+        self.assertEqual(report["pending"], 1)
+        self.assertEqual(report["ores"][0]["heights"], [-32768, 32767])
+        assert_staged_placement()
+        self.assertEqual(self.run_import("--check")["pending"], 0)
+
+    def test_invalid_trapezoid_and_existing_unadmitted_height_shapes_refuse_all_writes(self):
+        valid = dict(type="minecraft:trapezoid", min_inclusive=dict(absolute=-40),
+                     max_inclusive=dict(absolute=30))
+        for changed in [
+            dict(plateau=True), dict(plateau=-1), dict(plateau=1.5), dict(plateau=2**31),
+            dict(plateau=None), dict(extra=1),
+            dict(min_inclusive=dict(above_bottom=0)), dict(max_inclusive=dict(below_top=0)),
+            dict(min_inclusive=dict(absolute=-32769)), dict(max_inclusive=dict(absolute=32768)),
+            dict(min_inclusive=dict(absolute=True)), dict(max_inclusive=dict(absolute=-41)),
+            dict(min_inclusive=dict(absolute=0, above_bottom=0)),
+            dict(type="minecraft:uniform", plateau=1), dict(type="minecraft:biased_to_bottom"),
+            dict(type="demo:trapezoid"),
+        ]:
+            with self.subTest(changed=changed):
+                self.steps[2]["height"] = dict(valid, **changed)
+                report = self.run_import("--write", status=1)
+                self.assertIn("review", report["ores"][0])
+                self.assertFalse(self.output.exists())
+
     def test_unsafe_shapes_have_no_partial_writes(self):
         for mapping, key, value in [
             (self.data, SOURCE, None),
