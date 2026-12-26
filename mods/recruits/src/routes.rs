@@ -888,6 +888,38 @@ pub(crate) fn retreat_if_needed(world: World<'_>, mob: Entity<'_>) -> bool {
     true
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+struct LandWaypointStep {
+    walk: bool,
+    settle: bool,
+}
+
+// AbstractLeaderEntity's WAITING state advances its timer after arrival even
+// if the leader drifts, and only corrects a displacement above squared 25.
+// Restrict this to an ordinary land patrol with no observed contact. The
+// existing captain, retreat and contact paths retain their prior admission.
+fn land_waypoint_step(
+    route: &ActiveRoute,
+    class: Class,
+    contact: bool,
+    squared: f64,
+    ticking: bool,
+) -> LandWaypointStep {
+    if class == Class::PatrolLeader && !route.retreating && !contact && route.remaining != 0 {
+        return LandWaypointStep {
+            // On the last wait update, do not request an old waypoint when
+            // the saved route is about to advance. Its next normal update steers.
+            walk: squared > 25.0 && !(ticking && route.remaining == 1),
+            settle: ticking,
+        };
+    }
+    let walk = squared > 5.0;
+    LandWaypointStep {
+        walk,
+        settle: !walk && ticking,
+    }
+}
+
 pub(crate) fn goal(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool {
     let (Some(route), Some(ai)) = (&state.route, MOB_AI.get()) else {
         return false;
@@ -910,9 +942,12 @@ pub(crate) fn goal(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recrui
     {
         return false;
     }
-    if !route.retreating
-        && let Some(order) = tactics::leader_order(world, mob, state).filter(|order| !order.patrol)
-    {
+    let tactic = if route.retreating {
+        None
+    } else {
+        tactics::leader_order(world, mob, state)
+    };
+    if let Some(order) = tactic.filter(|order| !order.patrol) {
         if let Some(post) = order.post {
             let _ = ai.walk_to(mob, post, 1.);
         } else {
@@ -934,13 +969,27 @@ pub(crate) fn goal(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recrui
         .zip(target)
         .map(|(a, b)| (a - b).powi(2))
         .sum();
-    if squared > 5.0 {
+    // A tactic marked Keep Patrolling can exist even without a threat scan;
+    // it is not evidence of an absent enemy. Leave that plan's old path alone.
+    let contact = tactic.is_some()
+        || (state.class == Class::PatrolLeader
+            && !route.retreating
+            && route.remaining != 0
+            && ai.target(mob).is_some());
+    let step = land_waypoint_step(
+        route,
+        state.class,
+        contact,
+        squared,
+        phase == goal_phase::TICK,
+    );
+    if step.walk {
         let _ = ai.walk_to(mob, target, route.patrol.speed());
     } else {
         ai.stop(mob);
-        if phase == goal_phase::TICK {
-            arrive(world, mob, state, position);
-        }
+    }
+    if step.settle {
+        arrive(world, mob, state, position);
     }
     false
 }
@@ -2395,6 +2444,111 @@ mod tests {
         assert_eq!(loaded.order, Order::Hold);
         assert_eq!(loaded.anchor, [2.; 3]);
         assert!(loaded.target_order.is_none());
+    }
+
+    fn waiting_route() -> ActiveRoute {
+        ActiveRoute::new(
+            vec![
+                Waypoint {
+                    position: [0, 64, 0],
+                    wait: 3,
+                },
+                Waypoint {
+                    position: [12, 64, 0],
+                    wait: 0,
+                },
+            ],
+            [0.0, 64.0, 0.0],
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn ordinary_land_wait_keeps_its_countdown_when_displaced_and_then_advances() {
+        let leader = Class::PatrolLeader;
+        let mut route = waiting_route();
+        let arrive_step = LandWaypointStep {
+            walk: false,
+            settle: true,
+        };
+        let approach = LandWaypointStep {
+            walk: true,
+            settle: false,
+        };
+        assert_eq!(
+            land_waypoint_step(&route, leader, false, 5.0, true),
+            arrive_step
+        );
+        assert_eq!(
+            land_waypoint_step(&route, leader, false, 5.01, true),
+            approach
+        );
+        route.arrive();
+        assert_eq!((route.index, route.remaining), (0, 3));
+        assert_eq!(
+            land_waypoint_step(&route, leader, false, 25.0, true),
+            arrive_step
+        );
+        assert_eq!(
+            land_waypoint_step(&route, leader, false, 25.01, false),
+            approach
+        );
+        assert_eq!(
+            land_waypoint_step(&route, leader, false, 25.01, true),
+            LandWaypointStep {
+                walk: true,
+                settle: true
+            }
+        );
+        route.arrive();
+        assert_eq!((route.index, route.remaining), (0, 2));
+        let mut bytes = Vec::new();
+        route.encode(&mut bytes);
+        let mut restored = ActiveRoute::decode(&bytes).unwrap();
+        assert_eq!(restored, route);
+        let step = land_waypoint_step(&restored, leader, false, 100.0, true);
+        assert!(step.walk && step.settle);
+        restored.arrive();
+        assert_eq!((restored.index, restored.remaining), (0, 1));
+        // Expiry advances rather than walking toward the previous stop.
+        assert_eq!(
+            land_waypoint_step(&restored, leader, false, 100.0, true),
+            arrive_step
+        );
+        restored.arrive();
+        assert_eq!((restored.index, restored.remaining), (1, 0));
+        assert_eq!(
+            land_waypoint_step(&restored, leader, false, 5.01, true),
+            approach
+        );
+    }
+
+    #[test]
+    fn ordinary_land_wait_does_not_change_captain_retreat_or_contact_routes() {
+        let mut route = waiting_route();
+        route.arrive();
+        let approach = LandWaypointStep {
+            walk: true,
+            settle: false,
+        };
+        for (class, contact, retreating) in [
+            (Class::Captain, false, false),
+            (Class::PatrolLeader, true, false),
+            (Class::PatrolLeader, false, true),
+        ] {
+            route.retreating = retreating;
+            assert_eq!(
+                land_waypoint_step(&route, class, contact, 6.0, true),
+                approach
+            );
+            assert_eq!(
+                land_waypoint_step(&route, class, contact, 5.0, true),
+                LandWaypointStep {
+                    walk: false,
+                    settle: true
+                }
+            );
+        }
     }
 
     #[test]
