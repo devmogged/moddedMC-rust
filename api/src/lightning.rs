@@ -47,6 +47,9 @@ pub type VanillaVictim =
 static VICTIM: OnceLock<VanillaVictim> = OnceLock::new();
 
 pub fn require_vanilla_victims() -> Result<VanillaVictims, InterfaceUnavailable> {
+    // The callback borrows both a World and two Entities from this module’s SDK tables.
+    content::require()?;
+    crate::entities::require()?;
     // SAFETY: the stable name and version identify this separate size-checked table.
     unsafe { require_interface(abi::VANILLA_LIGHTNING_VICTIM, 1) }.map(VanillaVictims)
 }
