@@ -91,7 +91,7 @@ struct ActorStyle {
     argb: u32,
 }
 
-fn decode_actor_style(orientation: u8, material: u8, argb: u32) -> Option<ActorStyle> {
+const fn decode_actor_style(orientation: u8, material: u8, argb: u32) -> Option<ActorStyle> {
     let orientation = match orientation {
         0 => "motion",
         1 => "upright",
@@ -656,9 +656,11 @@ mod tests {
     use uuid::Uuid;
 
     #[test]
-    fn named_actor_style_is_bounded_and_does_not_restart_unchanged_pose() {
-        let opaque = decode_actor_style(1, 0, 0xffff_cc88).expect("opaque");
-        let transparent = decode_actor_style(0, 1, 0x4080_4020).expect("translucent");
+    fn named_actor_style_is_bounded_and_does_not_restart_unchanged_pose()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let opaque = decode_actor_style(1, 0, 0xffff_cc88).ok_or("opaque style missing")?;
+        let transparent =
+            decode_actor_style(0, 1, 0x4080_4020).ok_or("translucent style missing")?;
         assert!(decode_actor_style(2, 0, u32::MAX).is_none());
         assert!(decode_actor_style(0, 2, u32::MAX).is_none());
         assert!(decode_actor_style(1, 0, 0x00ff_ffff).is_none());
@@ -676,7 +678,7 @@ mod tests {
         assert!(entry.viewers.is_empty());
         assert_eq!(entry.since, Some(12));
         let payload: serde_json::Value =
-            serde_json::from_slice(&entry.payload(uuid, 9).expect("payload")).expect("json");
+            serde_json::from_slice(&entry.payload(uuid, 9).ok_or("actor payload missing")?)?;
         assert_eq!(payload["age"], 9);
         assert_eq!(payload["actor"]["version"], 1);
         assert_eq!(payload["actor"]["orientation"], "motion");
@@ -686,8 +688,9 @@ mod tests {
         assert_eq!(entry.since, None);
         entry.actor_style(None);
         let legacy: serde_json::Value =
-            serde_json::from_slice(&entry.payload(uuid, 0).expect("payload")).expect("json");
+            serde_json::from_slice(&entry.payload(uuid, 0).ok_or("legacy payload missing")?)?;
         assert!(legacy.get("actor").is_none());
+        Ok(())
     }
 
     #[test]

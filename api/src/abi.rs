@@ -10021,6 +10021,7 @@ pub struct NamedActorVisual {
     pub argb: u32,
 }
 
+/// Independently named optional visual-only presentation table.
 #[repr(C)]
 pub struct NamedActorPresentationV1 {
     pub size: usize,

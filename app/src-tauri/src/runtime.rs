@@ -273,18 +273,7 @@ fn status_for_runtime_target(
     target: &str,
 ) -> Status {
     let latest = latest.and_then(|manifest| {
-        if target == "unsupported" {
-            return Err("This platform has no supported server runtime.".into());
-        }
-        for role in ["server", "agent"] {
-            if !manifest
-                .files
-                .iter()
-                .any(|file| file.role == role && file.target == target)
-            {
-                return Err(format!("This release has no {role} for {target}."));
-            }
-        }
+        runtime_pair(&manifest, target)?;
         Ok(manifest.version)
     });
     match latest {
@@ -301,25 +290,43 @@ fn status_for_runtime_target(
     }
 }
 
+/// Resolve the entire local runtime before any staging or download. A release
+/// may contain distinct targets, but each selected role must be unambiguous.
+fn runtime_pair<'a>(manifest: &'a Manifest, target: &str) -> Result<[&'a RuntimeFile; 2], String> {
+    if !matches!(target, "windows-x86_64" | "linux-x86_64" | "linux-aarch64") {
+        return Err("This platform has no supported server runtime.".into());
+    }
+    let select = |role: &str| {
+        let mut matching = manifest
+            .files
+            .iter()
+            .filter(|file| file.role == role && file.target == target);
+        let file = matching
+            .next()
+            .ok_or_else(|| format!("This release has no {role} for {target}."))?;
+        if matching.next().is_some() {
+            return Err(format!("This release has multiple {role} files for {target}."));
+        }
+        Ok(file)
+    };
+    Ok([select("server")?, select("agent")?])
+}
+
 /// Download this PC's server and agent from the latest release, verify them and put them in
 /// place. Restart an idle agent after publication; running servers keep their current binaries.
 #[tauri::command]
 pub async fn runtime_install(app: AppHandle) -> Result<String, String> {
     let _guard = try_install_lock()?;
     let dir = dir(&app)?;
+    let manifest = manifest().await?;
+    let files = runtime_pair(&manifest, target())?;
     tokio::fs::create_dir_all(&dir)
         .await
         .map_err(|e| e.to_string())?;
-    let manifest = manifest().await?;
     let mut staging = Staging::new(&dir).map_err(|e| e.to_string())?;
     let mut dests = Vec::new();
-    for role in ["server", "agent"] {
-        let file = manifest
-            .files
-            .iter()
-            .find(|f| f.role == role && f.target == target())
-            .ok_or_else(|| format!("This release has no {role} for {}.", target()))?;
-        let dest = exe(&dir, role);
+    for file in files {
+        let dest = exe(&dir, &file.role);
         let installed_hash = sha256_of(&dest).await;
         if installed_hash.as_deref() != Some(&*file.sha256.to_ascii_lowercase()) {
             download_update(
@@ -791,6 +798,71 @@ mod tests {
             assert_eq!(status.latest.as_deref(), Some("v0.2.1"));
             assert!(status.error.is_none());
         }
+    }
+
+    #[test]
+    fn runtime_pair_selects_exact_roles_in_order() -> Result<(), String> {
+        let manifest = release(&[
+            ("agent", LINUX_ARM64),
+            ("server", WINDOWS),
+            ("agent", LINUX_X64),
+            ("server", LINUX_ARM64),
+            ("server", LINUX_X64),
+            ("agent", WINDOWS),
+            ("agent", "linux-AARCH64"),
+        ]);
+        for (target, server, agent) in [
+            (WINDOWS, 1, 5),
+            (LINUX_X64, 4, 2),
+            (LINUX_ARM64, 3, 0),
+        ] {
+            let [actual_server, actual_agent] = runtime_pair(&manifest, target)?;
+            assert!(std::ptr::eq(actual_server, &manifest.files[server]));
+            assert!(std::ptr::eq(actual_agent, &manifest.files[agent]));
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn ambiguous_target_does_not_offer_or_resolve_a_runtime() {
+        for role in ["server", "agent"] {
+            let manifest = release(&[
+                ("server", LINUX_ARM64),
+                ("agent", LINUX_ARM64),
+                (role, LINUX_ARM64),
+                ("server", WINDOWS),
+                ("agent", WINDOWS),
+            ]);
+            let message = format!("This release has multiple {role} files for {LINUX_ARM64}.");
+            assert_eq!(
+                runtime_pair(&manifest, LINUX_ARM64).err().as_deref(),
+                Some(message.as_str())
+            );
+            assert!(runtime_pair(&manifest, WINDOWS).is_ok());
+            let installed = Some("v0.2.0".into());
+            let status = status_for_runtime_target(installed, Ok(manifest), LINUX_ARM64);
+            assert_eq!(status.installed.as_deref(), Some("v0.2.0"));
+            assert!(status.latest.is_none());
+            assert_eq!(status.error.as_deref(), Some(message.as_str()));
+        }
+    }
+
+    #[test]
+    fn incomplete_or_unsupported_target_cannot_resolve_a_runtime() {
+        let manifest = release(&[
+            ("server", LINUX_ARM64),
+            ("agent", LINUX_X64),
+            ("server", "experimental"),
+            ("agent", "experimental"),
+        ]);
+        assert_eq!(
+            runtime_pair(&manifest, LINUX_ARM64).err().as_deref(),
+            Some("This release has no agent for linux-aarch64.")
+        );
+        assert_eq!(
+            runtime_pair(&manifest, "experimental").err().as_deref(),
+            Some("This platform has no supported server runtime.")
+        );
     }
 
     #[test]

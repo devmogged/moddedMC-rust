@@ -173,3 +173,55 @@ pub fn register(
     interaction.on_pre_use_on_block(registry, guard_egg)?;
     interaction.on_use_on_block(registry, use_summoner)
 }
+
+#[cfg(test)]
+mod tests {
+    use std::collections::{BTreeMap, BTreeSet};
+
+    use super::*;
+    use crate::release_entities;
+
+    #[test]
+    fn active_egg_rules_match_compiled_bindings() -> Result<(), serde_json::Error> {
+        let raw = include_str!("../egg-rules.json");
+        let rules: BTreeMap<&str, &str> = serde_json::from_str(raw)?;
+        let eggs: BTreeMap<_, _> = release_eggs::EGGS
+            .iter()
+            .map(|egg| (egg.kind, egg.item.carrier))
+            .collect();
+        assert_eq!(eggs.len(), release_eggs::EGGS.len(), "duplicate egg kind");
+        assert_eq!(rules, eggs);
+        for egg in release_eggs::EGGS {
+            assert!(
+                release_entities::SPECIES
+                    .iter()
+                    .any(|row| row.mob.id == egg.kind),
+                "no registered species for {}",
+                egg.kind
+            );
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn active_and_pending_cover_palette() -> Result<(), Box<dyn std::error::Error>> {
+        let raw = include_str!("../release-egg-colors.json");
+        let palette: serde_json::Value = serde_json::from_str(raw)?;
+        let colors = palette["colors"].as_object().ok_or("missing egg colors")?;
+        let paletted: BTreeSet<_> = colors.keys().cloned().collect();
+        let mut items = BTreeSet::new();
+        for egg in release_eggs::EGGS {
+            assert!(
+                items.insert(egg.item.id.to_owned()),
+                "duplicate active egg {}",
+                egg.item.id
+            );
+        }
+        for (id, _) in PENDING {
+            let id = format!("legendary_monsters:{id}");
+            assert!(items.insert(id.clone()), "duplicate/pending egg {id}");
+        }
+        assert_eq!(items, paletted);
+        Ok(())
+    }
+}
