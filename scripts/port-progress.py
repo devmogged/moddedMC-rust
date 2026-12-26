@@ -1,20 +1,25 @@
 """Measures how much of each original mod the Rust port has, for the progress site and its SVG chart.
 
-For each port it downloads the original release from Modrinth (cached in cache/port-jars/), lists the
-blocks, items and mobs the original adds (from its en_us lang file), and counts how many of them the
-crate in mods/ registers. Add-ons that only add recipes are counted by recipe files instead. Status
+For ports with a verified release-pinned registry catalog, compare those declaration IDs with the
+Rust source without opening an original archive. Other ports retain a language-label estimate from a
+cached release JAR, not a registry inventory; recipe-only add-ons use recipe files. The source-name
+match is not live native registration. Status
 (done / in progress / not started) comes from docs/BACKLOG.md, and the mechanics bar from the checklists
-in docs/MECHANICS.md; a port with a full content bar and every mechanic ticked counts as done.
+in docs/MECHANICS.md; only a full registry-catalog or recipe-file match with every mechanic ticked
+can automatically mark a port done.
 
 This measures content, not behaviour: a port can register every block and still lack mechanics.
 Run from the repo root:
-  python scripts/port-progress.py [out.svg] [--js site/coverage.js]   (default target/progress.svg)
+  python scripts/port-progress.py [out.svg] [--js site/coverage.js] [--cached-only]
+    --cached-only: never acquire original archives; use only a preexisting exact-digest cache.
+    An unavailable release/cache is unmeasured rather than zero or complete.
   python scripts/port-progress.py --private   refreshes docs/private-coverage.json from the private
                                               branches (needs the `private` remote); CI reads that file.
   python scripts/port-progress.py --check-releases [crate or slug ...] [--json]   metadata only
-The Pages workflow runs it hourly for the progress site.
+The Pages workflow always uses --cached-only. Release metadata lookup is separate from archive acquisition.
 """
 import datetime
+import hashlib
 import io
 import json
 import re
@@ -22,6 +27,7 @@ import subprocess
 import sys
 import tarfile
 import zipfile
+from contextlib import contextmanager
 from html import escape
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -70,6 +76,10 @@ JARS = Path("cache/port-jars")
 PRIVATE = {"Waystones": ("waystones", "private/sol/wcc-waystones-release-26303"),
            "L_Ender's Cataclysm": ("cataclysm", "private/main")}
 PRIVATE_FILE = Path("docs/private-coverage.json")
+REGISTRY_INDEX = Path("scripts/port-registry-catalogs.json")
+REGISTRY_KINDS = {"block", "item", "entity"}
+MAX_CATALOG_BYTES = 4 * 1024 * 1024
+MAX_CATALOG_IDS = 100_000
 
 # The pinned releases retain translations that do not name their own registry entries.
 NON_REGISTRY_TRANSLATIONS = {
@@ -192,7 +202,7 @@ def check_releases(args):
         parser.error("unknown crate or slug: " + ", ".join(sorted(unknown)))
 
     rows = []
-    for name, slug, pin, _, crate in PORTS:
+    for name, slug, pin, ns, crate in PORTS:
         if wanted and slug not in wanted and crate not in wanted:
             continue
         row = {"name": name, "slug": slug, "crate": crate, "pin": pin}
@@ -200,7 +210,8 @@ def check_releases(args):
             row["status"] = "manual"
         else:
             try:
-                row.update(release_status(slug, pin, project_versions(slug)))
+                spec = catalog_spec(slug, pin, ns)
+                row.update(release_status(slug, spec["release_id"] if spec else pin, project_versions(slug)))
             except (OSError, subprocess.CalledProcessError, ValueError, TypeError, KeyError, IndexError) as error:
                 row.update(status="error", error=str(error))
         rows.append(row)
@@ -218,24 +229,185 @@ def check_releases(args):
     return int(any(row["status"] == "error" for row in rows))
 
 
-def jar_for(slug, version):
-    versions = project_versions(slug)
-    v = next((v for v in versions if version in (v["id"], v["version_number"])), versions[0])
-    f = primary_file(v)
-    path = JARS / f["filename"]
+class ReleaseUnavailable(Exception):
+    """No source measurement can be attributed to the requested release."""
+
+
+def pinned_release(pin, versions):
+    # Exact build IDs outrank display versions; duplicated numbers are not unique builds.
+    matches = [v for v in versions if pin == v["id"]]
+    if not matches:
+        matches = [v for v in versions if pin == v["version_number"]]
+    if pin is None or len(matches) != 1:
+        raise ReleaseUnavailable("missing or ambiguous release pin")
+    return matches[0]
+
+
+@contextmanager
+def jar_for(slug, version, *, cached_only=False):
+    if JARS.resolve() != JARS.absolute():
+        raise ReleaseUnavailable("release archive cache is not a regular directory")
+    if cached_only and not any(p.is_file() and not p.is_symlink() for p in JARS.glob("*.jar")):
+        raise ReleaseUnavailable("no preexisting release archive cache")
+    try:
+        v = pinned_release(version, project_versions(slug))
+        f = primary_file(v)
+        name, digest = f["filename"], f["hashes"]["sha512"]
+        if (not isinstance(name, str) or not name.endswith(".jar") or Path(name).name != name
+                or "\\" in name or not _hex_digest(digest, 128)):
+            raise ReleaseUnavailable("invalid pinned release file metadata")
+    except (OSError, subprocess.CalledProcessError, ValueError, TypeError, KeyError, IndexError) as error:
+        raise ReleaseUnavailable("release metadata unavailable") from error
+    path = JARS / name
+    if path.is_symlink():
+        raise ReleaseUnavailable("release archive is not a regular cached file")
     if not path.exists():
+        if cached_only:
+            raise ReleaseUnavailable("pinned release archive not cached")
+        # Preserve the explicit local measurement path, never reached by Pages.
+        raw = get(f["url"])
+        if hashlib.sha512(raw).hexdigest() != digest:
+            raise ReleaseUnavailable("pinned release archive digest mismatch")
         JARS.mkdir(parents=True, exist_ok=True)
-        path.write_bytes(get(f["url"]))
+        path.write_bytes(raw)
+    if not path.is_file():
+        raise ReleaseUnavailable("release archive is not a regular cached file")
+    # Read the exact verified stream rather than reopening the pathname after hashing.
+    try:
+        with path.open("rb") as stream:
+            if hashlib.file_digest(stream, "sha512").hexdigest() != digest:
+                raise ReleaseUnavailable("pinned release archive digest mismatch")
+            stream.seek(0)
+            yield stream, v["id"], digest
+    except OSError as error:
+        raise ReleaseUnavailable("cached release archive unreadable") from error
+
+
+def _unique_object(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("duplicate JSON catalog key: " + key)
+        result[key] = value
+    return result
+
+
+def _catalog_path(root, relative):
+    root = root.resolve()
+    candidate = root / relative
+    path = candidate.resolve()
+    if path != candidate or not path.is_relative_to(root) or not path.is_file():
+        raise ValueError("registry catalog is not a regular repository file")
     return path
 
 
+def _reject_constant(value):
+    raise ValueError("nonfinite JSON catalog value: " + value)
+
+
+def _read_catalog_json(path, expected_sha=None):
+    with path.open("rb") as stream:
+        raw = stream.read(MAX_CATALOG_BYTES + 1)
+    if len(raw) > MAX_CATALOG_BYTES:
+        raise ValueError("registry catalog exceeds size bound")
+    if expected_sha is not None and hashlib.sha256(raw).hexdigest() != expected_sha:
+        raise ValueError("registry catalog digest mismatch")
+    return json.loads(raw.decode("utf-8"), object_pairs_hook=_unique_object, parse_constant=_reject_constant)
+
+
+def _hex_digest(value, length):
+    return isinstance(value, str) and re.fullmatch(r"[0-9a-f]{" + str(length) + "}", value) is not None
+
+
+def _valid_provenance(source):
+    if not isinstance(source, dict):
+        return False
+    if not isinstance(source.get("repository"), str) or not re.fullmatch(
+            r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", source["repository"]):
+        return False
+    if not _hex_digest(source.get("revision"), 40):
+        return False
+    if source.get("kind") == "public-literal-registry-source":
+        blobs = source.get("registry_blobs")
+        return (set(source) == {"kind", "repository", "revision", "version_blob", "registry_blobs"}
+                and _hex_digest(source.get("version_blob"), 40)
+                and isinstance(blobs, dict) and set(blobs) == REGISTRY_KINDS
+                and all(_hex_digest(value, 40) for value in blobs.values()))
+    if source.get("kind") == "existing-release-catalog":
+        return (set(source) == {"kind", "repository", "revision", "catalog_blob"}
+                and _hex_digest(source.get("catalog_blob"), 40))
+    return False
+
+
+def catalog_spec(slug, pin, ns, *, root=Path(".")):
+    """Select a catalog only for its reviewed namespace, project and release/build pin."""
+    index = _read_catalog_json(_catalog_path(root, REGISTRY_INDEX))
+    if (not isinstance(index, dict) or set(index) != {"version", "catalogs"}
+            or type(index["version"]) is not int or index["version"] != 1
+            or not isinstance(index["catalogs"], dict)):
+        raise ValueError("invalid registry catalog index")
+    if ns not in index["catalogs"]:
+        return None
+    spec = index["catalogs"][ns]
+    if (not isinstance(spec, dict)
+            or set(spec) != {"namespace", "slug", "release", "release_id", "file", "sha256", "source"}
+            or spec["namespace"] != ns or not re.fullmatch(r"[a-z0-9_.-]+", ns)
+            or not isinstance(spec["slug"], str) or not re.fullmatch(r"[a-z0-9][a-z0-9_-]*", spec["slug"])
+            or not isinstance(spec["release"], str) or not 1 <= len(spec["release"]) <= 128
+            or not isinstance(spec["release_id"], str) or not re.fullmatch(r"[A-Za-z0-9]{8}", spec["release_id"])
+            or not isinstance(spec["file"], str) or not re.fullmatch(
+                r"(?:scripts/registry-catalogs|mods/[a-z0-9_-]+/catalog)/[a-z0-9_.-]+\.json", spec["file"])
+            or not _hex_digest(spec["sha256"], 64) or not _valid_provenance(spec["source"])):
+        raise ValueError("invalid registry catalog specification: " + ns)
+    if spec["slug"] != slug:
+        raise ValueError("registry catalog project mismatch: " + ns)
+    if pin not in (spec["release"], spec["release_id"]):
+        return None  # Never use a previous release's exact catalog for a new pin.
+    return spec
+
+
+def catalog_keys(spec, *, root=Path(".")):
+    """Read a bounded factual ID map, verifying the declared digest before using it."""
+    registrations = _read_catalog_json(_catalog_path(root, spec["file"]), spec["sha256"])
+    if not isinstance(registrations, dict) or set(registrations) != REGISTRY_KINDS:
+        raise ValueError("invalid registry catalog categories")
+    keys = set()
+    for kind, names in registrations.items():
+        if not isinstance(names, list) or len(names) > MAX_CATALOG_IDS:
+            raise ValueError("invalid registry catalog entries")
+        for name in names:
+            if (not isinstance(name, str) or not 1 <= len(name) <= 256
+                    or not re.fullmatch(r"[a-z0-9_./-]+", name) or (kind, name) in keys):
+                raise ValueError("invalid or repeated registry identifier")
+            keys.add((kind, name))
+    if not 1 <= len(keys) <= MAX_CATALOG_IDS:
+        raise ValueError("empty or excessive registry catalog")
+    return keys
+
+
+def release_content(slug, pin, ns, *, root=Path("."), cached_only=False):
+    """Return IDs and their measurement basis; catalog ports never need an original JAR."""
+    spec = catalog_spec(slug, pin, ns, root=root)
+    if spec is not None:
+        return catalog_keys(spec, root=root), {
+            "content_basis": "registry-catalog", "release_pin": pin, "release_id": spec["release_id"],
+            "catalog_sha256": spec["sha256"], "catalog_source": spec["source"],
+        }
+    try:
+        with jar_for(slug, pin, cached_only=cached_only) as (archive, release_id, digest):
+            keys = original(archive, ns)
+    except ReleaseUnavailable as error:
+        return None, {"content_basis": "unavailable", "release_pin": pin, "content_reason": str(error)}
+    except (OSError, ValueError, zipfile.BadZipFile):
+        return None, {"content_basis": "unavailable", "release_pin": pin,
+                      "content_reason": "pinned release metadata could not be read"}
+    basis = "recipe-files" if keys and all(kind == "recipe" for kind, _ in keys) else "language-label-estimate"
+    return keys, {"content_basis": basis, "release_pin": pin, "release_id": release_id,
+                  "release_sha512": digest}
+
+
 def original(jar, ns):
-    """The original's content as {(kind, name)}: blocks, items and mobs, else its recipe files."""
-    if ns == "legendary_monsters":
-        # ModBlocks, ModItems and ModEntities in 2.2.4 define the registry.
-        # en_us also contains tooltip aliases and omits unlocalized effects.
-        catalog = Path("mods/legendary-monsters/catalog/registries-2.2.4.json")
-        return {(kind, name) for kind, names in json.loads(catalog.read_text(encoding="utf-8")).items() for name in names}
+    """Legacy local-JAR label/recipe estimate, not a registry declaration inventory."""
     z = zipfile.ZipFile(jar)
     keys = set()
     for n in z.namelist():
@@ -364,7 +536,7 @@ def coverage(keys, has):
     return {"done": sum(k[0] for k in kinds.values()), "total": len(keys), "kinds": kinds, "missing": missing}
 
 
-def measure_private():
+def measure_private(*, cached_only=False):
     """Measures the private ports from their branches and writes PRIVATE_FILE."""
     by_name = {p[0]: p for p in PORTS}
     result = {}
@@ -375,7 +547,10 @@ def measure_private():
         with TemporaryDirectory() as directory:
             with tarfile.open(fileobj=io.BytesIO(archive)) as tar:
                 tar.extractall(directory, filter="data")
-            measured = coverage(original(jar_for(slug, version), ns), port_has(crate, Path(directory, "mods")))
+            keys, basis = release_content(slug, version, ns, cached_only=cached_only)
+            if keys is None:
+                raise ReleaseUnavailable(f"{name}: {basis['content_reason']}")
+            measured = coverage(keys, port_has(crate, Path(directory, "mods"))) | basis
         result[name] = {"branch": branch, "commit": commit, "measured": datetime.date.today().isoformat(), **measured}
     PRIVATE_FILE.write_text(json.dumps(result, indent=1) + "\n", encoding="utf-8")
     for name, c in result.items():
@@ -404,7 +579,42 @@ def scenario_counts():
     return counts
 
 
-def measure():
+def private_measurement(record, slug, pin, ns):
+    """A historical private count cannot become exact just because a new catalog appeared."""
+    measured = dict(record)
+    measured.pop("registry_catalog_available", None)
+    done, total = measured.get("done"), measured.get("total")
+    if (done is not None or total is not None) and (
+            type(done) is not int or type(total) is not int or not 0 <= done <= total):
+        raise ValueError("invalid private content counts")
+    spec = catalog_spec(slug, pin, ns)
+    keys = catalog_keys(spec) if spec is not None else None  # Validate the available/current receipt.
+    basis = measured.get("content_basis")
+    if basis == "registry-catalog":
+        if (spec is None or measured.get("release_id") != spec["release_id"]
+                or measured.get("catalog_sha256") != spec["sha256"]
+                or measured.get("catalog_source") != spec["source"] or total != len(keys)):
+            measured["content_basis"] = "historical-registry-catalog"
+    elif basis == "recipe-files" and (measured.get("release_pin") != pin
+            or not _hex_digest(measured.get("release_sha512"), 128)
+            or not isinstance(measured.get("release_id"), str)):
+        measured["content_basis"] = "historical-recipe-files"
+    elif basis not in ("recipe-files", "historical-recipe-files", "historical-registry-catalog"):
+        if basis != "language-label-estimate" or measured.get("release_pin") != pin:
+            measured["content_basis"] = "historical-label-estimate"
+    if spec is not None and measured["content_basis"] != "registry-catalog":
+        measured["registry_catalog_available"] = True
+    return measured
+
+
+def measured_complete(port):
+    """Do not automatically mark a port done from a language-label estimate."""
+    done, total = port.get("done"), port.get("total")
+    return (port.get("content_basis") in {"registry-catalog", "recipe-files"}
+            and type(done) is int and type(total) is int and total > 0 and done == total)
+
+
+def measure(*, cached_only=False):
     status = statuses()
     private = json.loads(PRIVATE_FILE.read_text(encoding="utf-8")) if PRIVATE_FILE.exists() else {}
     scenarios = scenario_counts()
@@ -416,12 +626,15 @@ def measure():
         port = {"name": name, "state": st, "slug": slug, "version": version, "crate": crate,
                 "scenarios": scenarios.get(name, {"bot": 0, "client": 0})}
         if name in private:
-            port |= {"private": True, **private[name]}
+            port |= {"private": True, **private_measurement(private[name], slug, version, ns)}
         elif slug:
-            port |= coverage(original(jar_for(slug, version), ns), port_has(crate) if crate else (lambda *_: False))
+            keys, basis = release_content(slug, version, ns, cached_only=cached_only)
+            port |= basis
+            if keys is not None:
+                port |= coverage(keys, port_has(crate) if crate else (lambda *_: False))
         port["mechanics"] = checklist[name]  # KeyError: add the port to docs/MECHANICS.md
         m = port["mechanics"]
-        if m["total"] and m["done"] == m["total"] and port.get("done") == port.get("total"):
+        if m["total"] and m["done"] == m["total"] and measured_complete(port):
             port["state"] = "done"
         out.append(port)
     missing = {p.name for p in Path("mods").iterdir() if p.is_dir()} - {p[4] for p in PORTS} - {"counter", "wayshrine", "create-dragons-plus"}
@@ -434,7 +647,7 @@ ROW, NAME_W, BAR_W, GAP, W = 26, 230, 200, 20, 1060
 
 
 def pct(p):
-    return p["done"] / p["total"] if p.get("total") else float(p["state"] == "done")  # nothing to count: full bar only when done
+    return p["done"] / p["total"] if p.get("total") else 0.0  # unmeasured is never a full content bar
 
 
 def mpct(p):
@@ -450,17 +663,20 @@ def svg(ports):
            "<style>text{fill:#1f2328}.dim{fill:#59636e}.track{fill:#eaeef2}"
            "@media (prefers-color-scheme: dark){text{fill:#e6edf3}.dim{fill:#9198a1}.track{fill:#262c36}}</style>",
            f'<text x="0" y="20" font-size="15" font-weight="600">How much of each original mod its port has</text>'
-           f'<text class="dim" x="{NAME_W}" y="48" font-size="12">Blocks, items and mobs</text>'
+           f'<text class="dim" x="{NAME_W}" y="48" font-size="12">Content matches (see basis)</text>'
            f'<text class="dim" x="{mx}" y="48" font-size="12">Mechanics (docs/MECHANICS.md)</text>'
            f'<text class="dim" x="{W}" y="20" font-size="12" text-anchor="end">updated {datetime.datetime.now(datetime.UTC):%Y-%m-%d %H:%M} UTC</text>']
     for i, p in enumerate(ports):
         name, st, done, total = p["name"], p["state"], p.get("done"), p.get("total")
-        unit = " recipes" if set(p.get("kinds", {})) == {"recipe"} else ""
+        unit = {"registry-catalog": " registry IDs", "recipe-files": " recipes",
+                "language-label-estimate": " est. labels", "historical-label-estimate": " historical labels",
+                "historical-registry-catalog": " historical IDs",
+                "historical-recipe-files": " historical recipes"}.get(p.get("content_basis"), " estimated")
         y = 60 + i * ROW
         f, mf, m = pct(p), mpct(p), p["mechanics"]
         label = {"done": "done", "doing": "in progress", "todo": "not started"}[st]
         if done is None:
-            note = "content not measured"
+            note = "content unavailable" if p.get("content_basis") == "unavailable" else "content not measured"
         elif total == 0:
             note = "no content to count"
         else:
@@ -488,19 +704,23 @@ if __name__ == "__main__":
     if "--check-releases" in args:
         args.remove("--check-releases")
         sys.exit(check_releases(args))
+    cached_only = "--cached-only" in args
+    if cached_only:
+        args.remove("--cached-only")
     if "--private" in args:
-        measure_private()
+        measure_private(cached_only=cached_only)
         sys.exit()
     js = None
     if "--js" in args:
         i = args.index("--js")
         js = Path(args[i + 1])
         del args[i:i + 2]
-    ports = measure()
+    ports = measure(cached_only=cached_only)
     out = Path(args[0] if args else "target/progress.svg")
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(svg(ports), encoding="utf-8")
     if js:
         js.write_text(f"window.COVERAGE = {json.dumps({'generated': datetime.datetime.now(datetime.UTC).isoformat(timespec='seconds'), 'ports': ports}, separators=(',', ':'))};\n", encoding="utf-8")
     for p in sorted(ports, key=lambda p: -pct(p)):
-        print(f"{p['name']:30} {p['state']:6} {p.get('done')}/{p.get('total')}  mechanics {p['mechanics']['done']}/{p['mechanics']['total']}")
+        print(f"{p['name']:30} {p['state']:6} {p.get('done')}/{p.get('total')} "
+              f"({p.get('content_basis', 'unmeasured')})  mechanics {p['mechanics']['done']}/{p['mechanics']['total']}")

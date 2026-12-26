@@ -80,19 +80,40 @@
   const total = (key) => {
     const items = mods.map((m) => key === "content" ? m.c : m.c?.mechanics).filter((c) => c?.total);
     const sum = (k) => items.reduce((n, c) => n + c[k], 0);
-    return items.length ? `${num(sum("done"))} / ${num(sum("total"))}` : "Unavailable";
+    return items.length ? `${num(sum("done"))} / ${num(sum("total"))}${key === "content" ? ` (${items.length}/${mods.length} ports measured)` : ""}` : "Unavailable";
   };
   const done = mods.filter((m) => m.state === "done").length;
   $("readings").innerHTML = [
     ["Ports marked done", `${done} / ${mods.length}`],
-    ["Content registered", total("content")],
+    ["Content matches (mixed basis)", total("content")],
     ["Mechanics checked", total("mechanics")],
     ["Bot + client scenarios", `${num(t.scenarios.bot)} + ${num(t.scenarios.client)}`],
   ].map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join("");
-  const meter = (c) => c?.total
-    ? `<span class="bar-value"><strong>${pctText(pctOf(c))}</strong> ${num(c.done)} / ${num(c.total)}</span>
+  const basisName = (c) => ({
+    "registry-catalog": "registry IDs", "recipe-files": "recipe IDs",
+    "language-label-estimate": "label estimate", "historical-label-estimate": "historical label estimate",
+    "historical-registry-catalog": "historical registry IDs", "historical-recipe-files": "historical recipe IDs",
+    "unavailable": "unavailable",
+  })[c?.content_basis] ?? "legacy estimate";
+  const basisNote = (c) => {
+    if (c?.content_basis === "unavailable") return `<p class="note">Content unavailable: ${esc(c.content_reason ?? "no matching cached release")}. No absence or completion is inferred.</p>`;
+    if (!c || c.total == null) return "";
+    const exact = c.content_basis === "registry-catalog";
+    const recipes = c.content_basis === "recipe-files";
+    const historicalExact = c.content_basis === "historical-registry-catalog";
+    const historicalRecipes = c.content_basis === "historical-recipe-files";
+    const explanation = exact ? "Release-pinned registry catalog matched against native source names, not live native registration."
+      : recipes ? "Recipe-file IDs matched against the port's recipe files."
+      : historicalExact ? "Historical registry-catalog count without a matching current catalog receipt; not current registration."
+      : historicalRecipes ? "Historical recipe-file count; not current coverage."
+      : "Language labels and resource metadata are an estimate, not a complete registry inventory; unmatched labels may be aliases or nonregistered text.";
+    return `<p class="note">Content basis: ${esc(basisName(c))}. ${explanation}${c.registry_catalog_available
+      ? " A release catalog is available for the next authorized private measurement; this historical count has not been refreshed." : ""}</p>`;
+  };
+  const meter = (c, basis = "") => c?.total
+    ? `<span class="bar-value"><strong>${pctText(pctOf(c))}</strong> ${num(c.done)} / ${num(c.total)}${basis ? ` <small>${esc(basis)}</small>` : ""}</span>
        <span class="meter"><i style="width:${pctOf(c) * 100}%"></i></span>`
-    : "Not measured";
+    : c?.content_basis === "unavailable" ? "Unavailable" : "Not measured";
   const detail = (m, q) => {
     const c = m.c;
     const groups = Object.entries(c?.kinds ?? {});
@@ -112,9 +133,11 @@
     return `<div class="detail">
       <p>${esc(m.owner)} · ${c ? `${num(c.scenarios.bot)} bot and ${num(c.scenarios.client)} client scenarios` : "No scenario data"}
       · ${num(m.open)} open PRs · ${num(m.week)} merged in 7 days</p>
+      ${basisNote(c)}
       ${groups.length ? `<dl class="kinds">${groups.map(([kind, [d, n]]) => `<div><dt>${KIND[kind] ?? esc(kind)}</dt><dd>${num(d)} / ${num(n)}</dd></div>`).join("")}</dl>` : ""}
       ${m.remaining ? `<h4>Backlog notes</h4><p>${md(m.remaining)}</p>` : ""}
-      ${missing.map(([kind, names]) => `<h4>Missing ${(KIND[kind] ?? esc(kind)).toLowerCase()} (${num(names.length)})</h4>
+      ${missing.map(([kind, names]) => `<h4>${["registry-catalog", "historical-registry-catalog", "recipe-files", "historical-recipe-files"].includes(c?.content_basis)
+        ? "Unmatched IDs" : "Unmatched labels"} · ${(KIND[kind] ?? esc(kind)).toLowerCase()} (${num(names.length)})</h4>
           <p>${chips(names.slice(0, SHOW))}</p>
           ${names.length > SHOW ? `<details><summary>Show ${num(names.length - SHOW)} more</summary><p>${chips(names.slice(SHOW))}</p></details>` : ""}`).join("")}
       ${source}<p class="links">${links}</p>
@@ -126,7 +149,7 @@
       <summary>
         <strong>${esc(m.name)}${m.c?.private ? " (private)" : ""}</strong>
         <span class="state" data-state="${m.state}">${STATE[m.state]}</span>
-        <span class="content"><span class="col-name">Content </span>${meter(m.c)}</span>
+        <span class="content"><span class="col-name">Content </span>${meter(m.c, basisName(m.c))}</span>
         <span class="mechanics"><span class="col-name">Mechanics </span>${meter(m.c?.mechanics)}</span>
       </summary>
       ${open ? detail(m, q) : ""}

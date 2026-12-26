@@ -6,6 +6,23 @@ Every port ships as a `.mmc` in the server's `mods/` folder. Follow the [world s
 
 Check the **latest release** across loaders and Minecraft versions with `python scripts/port-progress.py --check-releases <crate>` on Modrinth or check CurseForge directly. Verify ambiguous pins by release ID. Use only that release’s behavior, data and permitted assets. Record its version in the crate’s `description`.
 
+The progress chart uses a release-pinned, SHA-256 checked registry ID catalog
+when one is configured in `scripts/port-registry-catalogs.json`. The catalog's
+public source/previous catalog provenance and exact Modrinth build ID travel
+with the measurement; no original JAR is needed for that catalog. For other
+ports, English labels/resource metadata are explicitly an estimate (or
+recipe-file IDs for recipe-only ports), not an authoritative registry list.
+The scheduled Pages build is cache-only: it never acquires an original archive.
+A preexisting cached JAR is used only when its build pin resolves uniquely and
+its SHA-512 matches the published file metadata. Missing/ambiguous pins,
+unavailable metadata or absent/mismatched cache bytes are reported as
+unmeasured, never as zero content or a completed bar. The aggregate shows the
+measured-port subset. Local measurement also refuses missing/ambiguous pins.
+Native source-name matches are not evidence of live registration or behavior.
+Do not add fake IDs to satisfy stale translation labels. Historical private
+counts retain their historical measurement basis until an authorized
+`--private` refresh; an available catalog does not silently recalculate them.
+
 [Plan and test a port](PORT-IMPORT.md) or use `scripts/new-mod.ps1 -Id <id>`. Run `tests/scenarios/<id>.txt` on a fresh server. See [Create](../mods/create), [Chunky](../mods/chunky), the [SDK](../api) and [ABI](MOD-ABI.md).
 
 1. Require the named interface versions the port uses in `Mod::start`. A server that lacks a required version logs its name and skips the mod before worlds load.
