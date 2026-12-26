@@ -41,6 +41,9 @@ fn item(id: &str, count: i32, marked: bool) -> Option<Vec<u8>> {
     let mut nbt = Tag::from([
         ("id".into(), Value::String(id.into())),
         ("count".into(), Value::Int(count)),
+        // Native exact stack admission requires the same canonical components compound,
+        // including an empty one on an ordinary unmarked stack.
+        ("components".into(), Value::Compound(Tag::new())),
     ]);
     if marked {
         nbt.insert(
@@ -145,20 +148,26 @@ fn run(world: World<'_>, tag: u64) -> Option<bool> {
     let transfer = containers::require_ticking_mixed_item_transfer().ok()?;
     let impossible = item("minecraft:bedrock", 64, false)?;
     // A correct native face and exact live slot still must not commit stale content or native preimages.
-    if transfer.compare(&container, 0, state, &expected, &moved, op.insert, &stale)
-        || transfer.compare(&container, 0, state, &impossible, &moved, op.insert, &edits)
-        || transfer.compare_at(
-            world,
-            op.at,
-            NO_FACE + 1,
-            0,
-            state,
-            &expected,
-            &moved,
-            op.insert,
-            &edits,
-        )
-    {
+    if transfer.compare(&container, 0, state, &expected, &moved, op.insert, &stale) {
+        moddedmc_api::info("ticking mixed probe refused: accepted stale audit participant");
+        return Some(false);
+    }
+    if transfer.compare(&container, 0, state, &impossible, &moved, op.insert, &edits) {
+        moddedmc_api::info("ticking mixed probe refused: accepted wrong native preimage");
+        return Some(false);
+    }
+    if transfer.compare_at(
+        world,
+        op.at,
+        NO_FACE + 1,
+        0,
+        state,
+        &expected,
+        &moved,
+        op.insert,
+        &edits,
+    ) {
+        moddedmc_api::info("ticking mixed probe refused: accepted invalid native face");
         return Some(false);
     }
     // The actual native sided contract, not just an invalid slot number: ore cannot enter
@@ -173,9 +182,11 @@ fn run(world: World<'_>, tag: u64) -> Option<bool> {
         let wrong = api.at(world, op.at, face)?;
         let wrong_before = wrong.stack(0).unwrap_or_default();
         if transfer.compare(&wrong, 0, state, &wrong_before, &moved, op.insert, &edits) {
+            moddedmc_api::info("ticking mixed probe refused: accepted wrong furnace side");
             return Some(false);
         }
         if wrong.stack(0).unwrap_or_default() != wrong_before {
+            moddedmc_api::info("ticking mixed probe refused: wrong side changed slot");
             return Some(false);
         }
     }
@@ -183,9 +194,14 @@ fn run(world: World<'_>, tag: u64) -> Option<bool> {
         || world.entity_snapshot(LEDGER)?.nbt != ledger.nbt
         || world.entity_snapshot(AUDIT)?.nbt != audit.nbt
     {
+        moddedmc_api::info("ticking mixed probe refused: a failed control changed a participant");
         return Some(false);
     }
-    Some(transfer.compare(&container, 0, state, &expected, &moved, op.insert, &edits))
+    let applied = transfer.compare(&container, 0, state, &expected, &moved, op.insert, &edits);
+    moddedmc_api::info(&format!(
+        "ticking mixed probe valid tag={tag} committed={applied}"
+    ));
+    Some(applied)
 }
 
 fn tick(world: World<'_>, _: u64, _: &[content::ContentEvent]) {
