@@ -163,6 +163,20 @@ class CapacityTests(unittest.TestCase):
             self.assertEqual(cohort.verify_pwsh7(Path("/usr/bin/pwsh"), "abc"), "7.4.6")
         self.assertEqual(run.call_count, 1)
 
+    def test_stock_parser_preflight_uses_only_the_selected_harness(self):
+        root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        harness = root / "moddedmc-harness"
+        scenes = [root / "a.txt", root / "b.txt"]
+        command = [str(harness), "validate-client", *map(str, scenes)]
+        with patch.object(cohort.subprocess, "run", return_value=subprocess.CompletedProcess(
+                command, 0, stdout="", stderr="")) as call:
+            cohort.stock_syntax(harness, scenes, root)
+            call.assert_called_once_with(command, cwd=root, capture_output=True, text=True, timeout=30)
+        with patch.object(cohort.subprocess, "run", return_value=subprocess.CompletedProcess(
+                command, 2, stdout="", stderr="line 51: regex look-around unsupported")):
+            with self.assertRaisesRegex(ValueError, "stock parser preflight failed: line 51"):
+                cohort.stock_syntax(harness, scenes, root)
+
     def test_prepare_stock_drafts_and_validates_multi_scenario_cohort(self):
         root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
         repo = root / "repo"
@@ -206,8 +220,9 @@ class CapacityTests(unittest.TestCase):
             "--gradle-home", str(gradle), "--java", str(java),
             "--pwsh", str(pwsh), "--companion", str(comp),
         ]
-        with patch.object(native_batch, "ROOT", repo):
+        with patch.object(native_batch, "ROOT", repo), patch.object(cohort, "stock_syntax") as syntax:
             rc = cohort.prepare_stock([str(out), *flags])
+            self.assertEqual(syntax.call_count, 1)
         self.assertEqual(rc, 0)
         plan = cohort.read_json(out / "cohort.json")
         self.assertEqual(len(plan["tasks"]), 1)
@@ -215,7 +230,7 @@ class CapacityTests(unittest.TestCase):
         self.assertTrue(all("linux_natives" not in t["rig"] for t in plan["tasks"]))
 
         cold = root / "draft-cold"
-        with patch.object(native_batch, "ROOT", repo):
+        with patch.object(native_batch, "ROOT", repo), patch.object(cohort, "stock_syntax"):
             self.assertEqual(cohort.prepare_stock([str(cold), *flags, "--batch-size", "1"]), 0)
         cold_plan = cohort.read_json(cold / "cohort.json")
         self.assertEqual(len(cold_plan["tasks"]), 2)
@@ -224,7 +239,8 @@ class CapacityTests(unittest.TestCase):
 
         mixed = root / "draft-mixed"
         more = [arg for name in "cdefg" for arg in ("--scenario", name)]
-        with patch.object(native_batch, "ROOT", repo), patch.object(cohort, "pick_free_port_base", return_value=40000) as choose:
+        with (patch.object(native_batch, "ROOT", repo), patch.object(cohort, "stock_syntax"),
+              patch.object(cohort, "pick_free_port_base", return_value=40000) as choose):
             self.assertEqual(cohort.prepare_stock([str(mixed), *flags, *more]), 0)
         choose.assert_called_once_with(7)
         mixed_plan = cohort.read_json(mixed / "cohort.json")
@@ -238,8 +254,16 @@ class CapacityTests(unittest.TestCase):
         mirror.mkdir()
         wrong = root / "mirror.zip"
         wrong.write_bytes(b"not a mirror directory")
+        rejected_parser = root / "rejected-parser"
+        with patch.object(native_batch, "ROOT", repo), patch.object(
+                cohort, "stock_syntax", side_effect=ValueError("stock parser preflight failed: invalid step 'freeze'")):
+            with self.assertRaises(SystemExit) as error:
+                cohort.prepare_stock([str(rejected_parser), *flags])
+            self.assertEqual(error.exception.code, 1)
+            self.assertFalse(rejected_parser.exists())
+
         selected = root / "draft-mirror"
-        with patch.object(native_batch, "ROOT", repo):
+        with patch.object(native_batch, "ROOT", repo), patch.object(cohort, "stock_syntax"):
             self.assertEqual(cohort.prepare_stock(
                 [str(selected), *flags, "--linux-natives", str(mirror)]), 0)
             pinned = cohort.read_json(selected / "cohort.json")

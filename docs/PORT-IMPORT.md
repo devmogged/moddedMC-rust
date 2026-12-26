@@ -21,7 +21,7 @@ python -B scripts/port_batch.py --prepare-native cache/geothermal --jar cache/al
 
 Omit `--port-number` to auto-select a free disjoint port block across active lanes. Alternatively replace the JAR, port and selector with repeated `--scenario NAME` arguments for trusted local fixtures.
 
-For stock-client qualification, use `--prepare-stock` instead of hand-writing `cohort.json` pins and digests. It validates the clean checkout, tracked client fixtures, kit `.mmc` digests, JDK, Companion, and optional `--linux-natives` / `--headless-audio pulse` flags before writing `cohort.json` and printing the reviewed digest and `--run-cohort` command:
+For stock-client qualification, use `--prepare-stock` instead of hand-writing `cohort.json` pins and digests. It validates the clean checkout, tracked client fixtures, kit `.mmc` digests, JDK, Companion, and optional `--linux-natives` / `--headless-audio pulse` flags before writing `cohort.json` and printing the reviewed digest and `--run-cohort` command. The selected current harness must support `validate-client <scenario> [<scenario> ...]`: preparation and execution admission invoke its actual Rust scenario parser and fixture resolver without creating game artifacts, starting a server, acquiring a client slot, or launching a JVM. A parser rejection prevents qualification; parser-only success does not count as gameplay:
 
 ```sh
 python -B scripts/port_batch.py --prepare-stock cache/geothermal-stock --scenario caves-geothermal --server /kit/pack-dev --bot /kit/moddedmc-bot --mods-directory /kit/mods --harness /kit/moddedmc-harness --gradle-home /kit/gradle --java /repo/cache/jdk-25.0.5+8/bin/java --pwsh /usr/bin/pwsh --companion /repo/companion/build/libs/moddedmc-companion-0.1.0.jar --headless-audio pulse

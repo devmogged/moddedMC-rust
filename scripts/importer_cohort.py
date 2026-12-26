@@ -343,6 +343,15 @@ def stock_headless_audio(rig):
     return {name: "pulse"}
 
 
+def stock_syntax(harness, scenes, root):
+    """Use the exact pinned executable's parser and fixture resolver, without launching a game."""
+    command = [str(harness), "validate-client", *map(str, scenes)]
+    result = subprocess.run(command, cwd=root, capture_output=True, text=True, timeout=30)
+    require(result.returncode == 0,
+            "stock parser preflight failed: " + (result.stderr.strip() or result.stdout.strip()
+                                                or f"exit {result.returncode}"))
+
+
 def prep(row, root, revision):
     kind = row["kind"]
     if kind == "native":
@@ -391,6 +400,7 @@ def prep(row, root, revision):
             path = tracked(root, revision, "tests/client/" + name + ".txt")
             stock_fixture_inputs(root, revision, path)
             scenes.append(path)
+        stock_syntax(harness, scenes, root)
         verified_path = stock_path(pwsh)
         if audio:
             require(all(shutil.which(tool, path=verified_path) for tool in ("pulseaudio", "pactl")),
