@@ -487,7 +487,7 @@ world. Neither server can change the other's staging inputs.
 
 The [synthetic Nether portal override](../tests/fixtures/ruined-portal-override/probe.txt)
 keeps the stock setup's values except `replace_with_blackstone: false`.
-It uses seed 20261120, requests the portal nearest (80, 48), checks that the
+It uses seed 20261120, requests the portal nearest (80, 48), checks the actual seed and that the
 authored pack is enabled and force-loads a bounded Nether region.
 It is deliberately outside `tests/harness/` run-all discovery: the source,
 parser and byte-staging tests do not constitute a successful generation
@@ -500,6 +500,10 @@ native host, the manual procedure is:
 moddedmc-harness run tests/fixtures/ruined-portal-override/probe.txt \
   --reference vanilla:/approved/26.3/server.jar --subject /built/pack-dev \
   --bot /built/moddedmc-bot --keep --json
+moddedmc-harness compare-portal-materials \
+  <report-directory>/checkpoint-1/reference/world/dimensions/minecraft/the_nether/region \
+  <report-directory>/checkpoint-1/subject/world/dimensions/minecraft/the_nether/region \
+  48 0 16 111 127 79
 moddedmc-harness compare-blocks \
   <report-directory>/checkpoint-1/reference/world/dimensions/minecraft/the_nether/region \
   <report-directory>/checkpoint-1/subject/world/dimensions/minecraft/the_nether/region \
@@ -509,7 +513,19 @@ moddedmc-harness compare-blocks \
 Require successful console acknowledgements, identical actual locate
 coordinates inside the force-loaded box, the expected portal/processor
 geometry and saved-region coverage before interpreting the block receipt.
-The block comparison includes surrounding Nether terrain; a difference
-outside the portal is not by itself a setup or processor defect. An enabled
-datapack alone does not prove that its override was applied. No actual
-custom portal placement or block-match claim follows from source staging.
+The separate material witness uses the actual saved non-air block map,
+limited to 16 Nether chunks and Y=0..127. It requires at least four
+observed obsidian/crying-obsidian frame cells within 12 blocks on each
+axis of an observed unconverted stone-brick-family cell. The stock Nether
+BlackstoneReplace processor converts these masonry types to blackstone
+variants; unrelated terrain or an enabled pack alone is not evidence.
+Both saves must have positive frame/masonry evidence. Missing evidence
+or unverified data returns 2, differing observed positions or states
+(including properties) returns 1, and equality of the observed projection
+returns 0. A missing projection entry is *not observed*, not assumed air.
+This conservative diagnostic can refuse an actual portal without the
+selected masonry, and is not a complete structure geometry or placement
+proof. The broader block comparison includes surrounding Nether terrain
+and uses the existing sparse air convention; a difference outside the
+portal is not by itself a setup or processor defect. No actual custom
+portal placement or block-match claim follows from source staging.

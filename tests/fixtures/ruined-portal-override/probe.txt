@@ -6,6 +6,8 @@ gamerules deterministic
 datapack-file pack.mcmeta portal-probe/pack.mcmeta
 datapack-file ruined_portal_nether.json portal-probe/data/minecraft/worldgen/structure/ruined_portal_nether.json
 start
+cmd execute in minecraft:the_nether run seed
+expect Seed: \[20261120\]$
 cmd datapack list enabled
 expect \bfile/portal-probe\b
 cmd execute in minecraft:the_nether positioned 80 64 48 run locate structure minecraft:ruined_portal_nether

@@ -161,7 +161,7 @@ impl Scenario {
             return Ok(());
         }
         let (parent, root) = source_directory(scenario)?;
-        let mut total = 0_u64;
+        let mut total = 0u64;
         // Resolve once, before either server starts, and keep the same bytes
         // for every checkpoint and both sides of the comparison.
         let mut resolved = Vec::with_capacity(self.datapack_fixtures.len());
