@@ -170,6 +170,18 @@ fn variants(kind: usize) -> impl Iterator<Item = Feast> {
     })
 }
 
+// All six released feasts share a wood map color, even when their native
+// geometry or light emission uses a cake or candle donor.
+fn register_map_colors(
+    kind: usize,
+    mut set: impl FnMut(&str, &str) -> Result<(), RegistrationError>,
+) -> Result<(), RegistrationError> {
+    for feast in variants(kind) {
+        set(&format!("{}[{}]", IDS[kind], feast.properties()), "wood")?;
+    }
+    Ok(())
+}
+
 fn variant(state: u32) -> Option<Feast> {
     static STATES: OnceLock<HashMap<u32, Feast>> = OnceLock::new();
     let content = *crate::CONTENT.get()?;
@@ -186,6 +198,7 @@ fn variant(state: u32) -> Option<Feast> {
 
 pub(super) fn start() -> Result<(), InterfaceUnavailable> {
     block_physics::require()?.require_state_predicates()?;
+    moddedmc_api::content::require()?.require_state_map_color()?;
     let effects = effects::require()?;
     effects.require_particle_options()?;
     let _ = HOST.set(Host {
@@ -256,6 +269,9 @@ pub(super) fn register(content: Content, reg: &mut Registry<'_>) -> Result<(), R
             Some(crate::place_block),
         )?;
         physics.set(reg, id, 0.5, 0.5, false, "minecraft:oak_planks")?;
+        register_map_colors(kind, |selector, color| {
+            content.set_state_map_color(reg, selector, color)
+        })?;
         for feast in variants(kind) {
             physics.set_state_predicates(
                 reg,
@@ -385,4 +401,62 @@ pub(super) fn use_block(args: &mut UseBlock<'_>) -> Option<BlockUseResult> {
         );
     }
     Some(BlockUseResult::Success)
+}
+
+#[cfg(test)]
+mod map_color_tests {
+    use super::register_map_colors;
+    use moddedmc_api::RegistrationError;
+    use std::collections::BTreeSet;
+
+    #[test]
+    fn all_six_feast_state_selectors_use_wood() {
+        let expected = [
+            ("farmersdelight:roast_chicken_block", 4),
+            ("farmersdelight:stuffed_pumpkin_block", 4),
+            ("farmersdelight:honey_glazed_ham_block", 4),
+            ("farmersdelight:shepherds_pie_block", 4),
+            ("farmersdelight:gleaming_salad_block", 4),
+            ("farmersdelight:rice_roll_medley_block", 8),
+        ];
+        let mut total = 0;
+        for (kind, (id, max_servings)) in expected.into_iter().enumerate() {
+            let mut seen = BTreeSet::new();
+            assert_eq!(
+                register_map_colors(kind, |selector, color| {
+                    assert_eq!(color, "wood");
+                    assert!(seen.insert(selector.to_owned()));
+                    Ok(())
+                }),
+                Ok(())
+            );
+            let selectors: BTreeSet<_> = ["north", "south", "east", "west"]
+                .into_iter()
+                .flat_map(|facing| {
+                    (0..=max_servings)
+                        .map(move |servings| format!("{id}[facing={facing},servings={servings}]"))
+                })
+                .collect();
+            assert_eq!(seen, selectors);
+            total += seen.len();
+        }
+        assert_eq!(total, 136);
+    }
+
+    #[test]
+    fn map_color_registration_stops_on_refusal() {
+        let mut calls = 0;
+        assert_eq!(
+            register_map_colors(0, |_, _| {
+                calls += 1;
+                if calls == 2 {
+                    Err(RegistrationError::DuplicateId)
+                } else {
+                    Ok(())
+                }
+            }),
+            Err(RegistrationError::DuplicateId)
+        );
+        assert_eq!(calls, 2);
+    }
 }

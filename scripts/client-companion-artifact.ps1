@@ -326,3 +326,96 @@ function Copy-CompanionArtifactForRun([string]$JarPath, [string]$RunDir, $Record
     }
     return $destination
 }
+
+function Get-StockOfflineGradleArgs([string]$Root, [bool]$Windows) {
+    $gradleHome = $env:GRADLE_USER_HOME
+    if (-not $gradleHome -or
+            ($windows -and [IO.Path]::GetPathRoot($gradleHome) -notlike '[A-Za-z]:?') -or
+            ($IsLinux -and -not [IO.Path]::IsPathFullyQualified($gradleHome)) -or
+            -not (Test-Path -LiteralPath (Join-Path $gradleHome 'caches') -PathType Container)) {
+        throw 'Offline client requires an approved, provisioned GRADLE_USER_HOME.'
+    }
+    $gradleHome = [IO.Path]::GetFullPath($gradleHome)
+    foreach ($init in @('init.gradle', 'init.gradle.kts', 'init.d')) {
+        if (Test-Path -LiteralPath (Join-Path $gradleHome $init)) {
+            throw 'Offline client rejects Gradle initialization overrides.'
+        }
+    }
+    # The wrapper resolves its distribution before processing --offline.
+    # This is the wrapper's exact URL-derived install directory, not a mirror.
+    $wrapperProperties = Join-Path $root 'companion/gradle/wrapper/gradle-wrapper.properties'
+    $expected = @(
+        'distributionBase=GRADLE_USER_HOME',
+        'distributionPath=wrapper/dists',
+        'distributionUrl=https\://downloads.gradle.org/distributions/gradle-9.9.1-bin.zip',
+        'zipStoreBase=GRADLE_USER_HOME',
+        'zipStorePath=wrapper/dists',
+        'distributionSha256Sum=d8a18a7a841dd5df825d35a685fad6f2d7f12ac0c280e57b67c27b4a520ba228'
+    )
+    $settings = @(Get-Content -LiteralPath $wrapperProperties)
+    foreach ($setting in $expected) {
+        $name = $setting.Split('=')[0]
+        $entriesForKey = @($settings | Where-Object { $_.StartsWith($name + '=', [StringComparison]::Ordinal) })
+        if ($entriesForKey.Count -ne 1 -or $entriesForKey[0] -cne $setting) {
+            throw "Offline client wrapper pin changed: $name."
+        }
+    }
+    $dist = Join-Path $gradleHome 'wrapper/dists/gradle-9.9.1-bin/3ls9ph24bttoftw55f7whsyo0'
+    $marker = Join-Path $dist 'gradle-9.9.1-bin.zip.ok'
+    $dirs = @(Get-ChildItem -LiteralPath $dist -Directory -Force -ErrorAction SilentlyContinue)
+    if (-not (Test-Path -LiteralPath $marker -PathType Leaf) -or $dirs.Count -ne 1 -or
+            $dirs[0].Name -cne 'gradle-9.9.1' -or
+            -not (Test-Path -LiteralPath (Join-Path $dirs[0].FullName 'lib/gradle-launcher-9.9.1.jar') -PathType Leaf)) {
+        throw 'Offline client requires the verified installed Gradle 9.9.1 wrapper distribution.'
+    }
+    return @('--gradle-user-home', $gradleHome, '--offline', '-Dorg.gradle.java.installations.auto-download=false')
+}
+
+function Get-StockJavaVersion([string]$Java) {
+    $previousPreference = $ErrorActionPreference
+    try {
+        $ErrorActionPreference = 'Continue'
+        $version = (& $java -version 2>&1 | Out-String)
+        $code = $LASTEXITCODE
+    } finally { $ErrorActionPreference = $previousPreference }
+    if ($code -ne 0 -or $version -notmatch 'version "25(?:\.|")') { throw 'Java 25 required.' }
+    return $version
+}
+
+function Get-StockGradleArgs([string]$Wrapper, [string[]]$OfflineGradleArgs) {
+    $daemonFlag = if ($env:MMC_CLIENT_GRADLE_DAEMON -eq '1') { @('--daemon') } else { @('--no-daemon') }
+    # PowerShell unwraps a single pipeline result to a scalar string. Keep this
+    # operand an array even with zero or one flag so '+' cannot concatenate argv.
+    $jitFlag = @(if ($env:MMC_CLIENT_GRADLE_DAEMON -eq '1' -or $env:MMC_CLIENT_FULL_JIT -eq '1') { @() } else { @('-XX:TieredStopAtLevel=1') })
+    return $jitFlag + @('-classpath', $wrapper, 'org.gradle.wrapper.GradleWrapperMain') + $daemonFlag + @(if ($jitFlag.Count -gt 0) { @('-Dorg.gradle.jvmargs=-Xmx2G -XX:TieredStopAtLevel=1', '-Dorg.gradle.vfs.watch=false') } else { @() }) + @('--console=plain') + $offlineGradleArgs
+}
+
+# The caller holds the checkout's artifact lock through pinning or staging.
+function Get-StockCompanionBuild([string]$Companion, [string]$Jdk, [string]$Version, [bool]$Offline,
+        [scriptblock]$Build, [string]$ExpectedSha) {
+    $context = Get-CompanionBuildContext $companion $jdk $version $offline
+    $inputSha = Get-CompanionInputFingerprint $companion $context.Key
+    $expected = Get-CompanionExpectedMetadata $companion
+    $paths = Get-CompanionArtifactPaths $companion $expected
+    $record = Get-VerifiedCompanionReceipt $paths $inputSha $expected $context.Cacheable -ForceRebuild:($env:MMC_CLIENT_REBUILD_COMPANION -eq '1')
+    $origin = 'local-cache'
+    if ($null -eq $record) {
+        $origin = 'gradle-build'
+        # A missing/stale/unverifiable receipt requests a genuine rebuild,
+        # not a Gradle up-to-date result for an unknown prior artifact.
+        $paths = Get-CompanionArtifactPaths $companion $expected
+        $code = & $Build @('--rerun-tasks', '--no-build-cache', '-p', $companion, 'jar')
+        if ($code -ne 0) { throw "Companion Gradle jar build failed with exit code $code." }
+        $afterContext = Get-CompanionBuildContext $companion $jdk $version $offline
+        if ((Get-CompanionInputFingerprint $companion $afterContext.Key) -cne $inputSha) {
+            throw 'Companion source or build context changed during the jar build.'
+        }
+        $paths = Get-CompanionArtifactPaths $companion $expected
+        $record = Get-CompanionArtifactRecord $paths.Jar $inputSha $expected
+        if ($context.Cacheable) { Write-CompanionReceipt $paths.Receipt $record }
+    }
+    if ($ExpectedSha -and ($ExpectedSha -cnotmatch '^[a-f0-9]{64}$' -or $ExpectedSha -cne $record.jar_sha256)) {
+        throw 'Companion pin changed before client launch. Prepare a new stock cohort from the verified build.'
+    }
+    return [pscustomobject]@{ Jar = $paths.Jar; Record = $record; Origin = $origin; Cacheable = $context.Cacheable }
+}

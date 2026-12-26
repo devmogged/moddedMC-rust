@@ -621,7 +621,10 @@ impl Machines<'_, '_> {
         if !fluid.components.is_empty()
             || !matches!(
                 id.as_str(),
-                "minecraft:cauldron" | "minecraft:water_cauldron" | "minecraft:lava_cauldron"
+                "minecraft:cauldron"
+                    | "minecraft:water_cauldron"
+                    | "minecraft:water_cauldron[level=3]"
+                    | "minecraft:lava_cauldron"
             )
             || fluid_handlers::require()
                 .ok()?

@@ -94,13 +94,13 @@ public final class BlockEntityPresentation {
     record State(BlockPos pos, Identifier kind, Identifier itemModel, Integer cropAge,
                  List<Resident> residents, SignStyle sign, boolean shown, Direction stationFacing, boolean golem,
                  Marker marker, Brush brush, Boolean potBreak, JsonObject nativeData,
-                 HeldRangeOutlines.Spec rangeOutline) {
+                 HeldRangeOutlines.Spec rangeOutline, PositionalBlockAudio.Spec positionalLoop) {
         String station() {
             return shown && kind.getNamespace().equals("easy_villagers") ? kind.getPath() : "";
         }
         State displayState() {
-            return rangeOutline == null ? this : new State(pos, kind, itemModel, cropAge, residents, sign,
-                    shown, stationFacing, golem, marker, brush, potBreak, nativeData, null);
+            return rangeOutline == null && positionalLoop == null ? this : new State(pos, kind, itemModel,
+                    cropAge, residents, sign, shown, stationFacing, golem, marker, brush, potBreak, nativeData, null, null);
         }
     }
     private record View(State state, List<Entity> displays) {}
@@ -154,6 +154,7 @@ public final class BlockEntityPresentation {
                         state.marker() != null && state.marker().claimed());
             }
             GroupedBlockAudio.update(pos, loaded ? state.nativeData() : null);
+            PositionalBlockAudio.update(level, pos, state.kind(), loaded ? state.positionalLoop() : null);
             TimedBlockModels.update(level, pos, loaded ? state.nativeData() : null);
             HeldRangeOutlines.update(level, pos, state.kind(), loaded ? state.rangeOutline() : null);
             if (loaded && state.marker() != null) {
@@ -218,6 +219,7 @@ public final class BlockEntityPresentation {
             SIGNS.keySet().removeIf(pos -> pos.getX() >> 4 == chunk.getPos().x() && pos.getZ() >> 4 == chunk.getPos().z());
             NativeContainerPresentation.unload(chunk.getPos().x(), chunk.getPos().z());
             GroupedBlockAudio.unload(chunk.getPos().x(), chunk.getPos().z());
+            PositionalBlockAudio.unload(chunk.getPos().x(), chunk.getPos().z());
             TimedBlockModels.unload(chunk.getPos().x(), chunk.getPos().z());
             HeldRangeOutlines.unload(chunk.getPos().x(), chunk.getPos().z());
             MARKERS.keySet().removeIf(pos -> inChunk(pos, chunk.getPos().x(), chunk.getPos().z()));
@@ -242,6 +244,7 @@ public final class BlockEntityPresentation {
                 TimedBlockModels.tick(client);
             }
             HeldRangeOutlines.tick(client);
+            PositionalBlockAudio.tick(client);
         });
         ClientPlayConnectionEvents.DISCONNECT.register((listener, client) -> clear());
     }
@@ -268,6 +271,7 @@ public final class BlockEntityPresentation {
         SIGNS.clear();
         NativeContainerPresentation.clear();
         GroupedBlockAudio.clear(Minecraft.getInstance());
+        PositionalBlockAudio.clear();
         TimedBlockModels.clear();
         HeldRangeOutlines.clear();
         MARKERS.clear();
@@ -596,13 +600,13 @@ public final class BlockEntityPresentation {
             if (kind == null) return null;
             var snapshot = data.get("snapshot");
             if (snapshot.isJsonNull()) {
-                return new State(pos, kind, null, null, List.of(), null, false, null, false, null, null, null, null, null);
+                return new State(pos, kind, null, null, List.of(), null, false, null, false, null, null, null, null, null, null);
             }
             var fields = snapshot.getAsJsonObject();
             if (data.has("transient") && bool(data.get("transient"))) {
                 if (kind.getNamespace().equals("lootr") && kind.getPath().equals("decorated_pot")) {
                     return new State(pos, kind, null, null, List.of(), null, false, null, false,
-                            null, null, bool(fields.get("pot_break")), null, null);
+                            null, null, bool(fields.get("pot_break")), null, null, null);
                 }
                 if (!brushable(kind)) {
                     return null;
@@ -613,7 +617,7 @@ public final class BlockEntityPresentation {
                 if (face < 0 || face > 5) return null;
                 String item = hits == 0 ? "" : fields.get("brush_item").getAsString();
                 return new State(pos, kind, null, null, List.of(), null, false, null, false, null,
-                        new Brush(hits, Direction.from3DDataValue(face), item), null, null, null);
+                        new Brush(hits, Direction.from3DDataValue(face), item), null, null, null, null);
             }
             Marker marker = null;
             if (fields.has("claim_marker")) {
@@ -661,15 +665,16 @@ public final class BlockEntityPresentation {
             }
             JsonObject nativeData = (stationFacing == null && fields.has("facing"))
                     || fields.has("ambient_loop") || fields.has("timed_model") ? fields : null;
-            // Existing display, audio and container comparisons must not see outline-only updates.
-            if (nativeData != null && fields.has("range_outline")) {
+            // Existing display, grouped audio and container comparisons must not see these lease-only updates.
+            if (nativeData != null && (fields.has("range_outline") || fields.has("positional_loop"))) {
                 nativeData = fields.deepCopy();
                 nativeData.remove("range_outline");
+                nativeData.remove("positional_loop");
             }
             return new State(pos, kind, model == null || model.isJsonNull() ? null : identifier(model),
                     age, List.copyOf(residents), sign, true,
                     stationFacing, optionalBool(fields.get("golem")), marker, null, null,
-                    nativeData, HeldRangeOutlines.decode(fields));
+                    nativeData, HeldRangeOutlines.decode(fields), PositionalBlockAudio.decode(fields));
         } catch (RuntimeException ignored) {
             return null;
         }

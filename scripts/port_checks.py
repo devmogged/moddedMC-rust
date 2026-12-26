@@ -589,7 +589,7 @@ def first_failure(log, error, species=None, *, steps=None):
     context = {}
     position = 0
     if log.exists():
-        with log.open(encoding="utf-8", errors="replace") as lines:
+        with log.open(encoding="utf-8-sig", errors="replace") as lines:
             for line in lines:
                 if line.startswith("> "):
                     previous, step = step, line[2:].strip()[:240]
@@ -607,8 +607,12 @@ def first_failure(log, error, species=None, *, steps=None):
                     replies.clear()
                 elif line.startswith("  observed: "):
                     replies.append(line[12:].strip()[:240])
-                elif line.startswith("  FAIL:"):
+                elif line.lstrip().startswith("FAIL:"):
                     return dict(previous=previous, step=step, reason=line.strip()[:300], replies=list(replies), **context)
+                elif line.startswith("  - ") and message.startswith("[FAIL] "):
+                    return dict(previous=previous, step=step, reason=line[4:].strip()[:300], replies=list(replies), **context)
+                elif line.startswith("[FAIL] "):
+                    message = line
                 elif line.startswith("At ") and ".ps1:" in line and message and not exception:
                     # A terminating PowerShell exception prints its message immediately before the source location.
                     exception = message
@@ -858,7 +862,7 @@ def verify(entries, args):
     pending = sum(not (action or {}).get("scenarios") for release in report["releases"]
                   for action in release.get("actions", {}).values())
     runnable = [row for row in report["cases"] if row["status"] != "blocked"]
-    with port_capacity.workers(getattr(args, "jobs", None) or 1, len(runnable), "native", root) as jobs:
+    with port_capacity.batch_workers(args, len(runnable), "native", root, default=1) as jobs:
         _run_cases(root, report, args, runnable, jobs, save)
     if pending:
         print(f"{pending} selected handlers have no linked server check. Review results.json.")

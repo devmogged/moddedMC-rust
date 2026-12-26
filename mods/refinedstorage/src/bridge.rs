@@ -249,6 +249,186 @@ fn only_sender(api: Runtime, source: &Location, target: &Location) -> bool {
     })
 }
 
+// Initial Receiver-side requests use a direct, wholly active owned root.
+// They must not discover an additional provider or forwarded controller as
+// part of an otherwise authenticated handheld's request.
+fn ordinary_order_role(role: Role, position: Pos, sender: Pos) -> bool {
+    match role {
+        Role::Controller
+        | Role::Cable
+        | Role::Drive
+        | Role::Storage
+        | Role::Grid
+        | Role::CraftingGrid
+        | Role::PatternGrid
+        | Role::Autocrafter
+        | Role::AutocrafterManager
+        | Role::Wireless
+        | Role::Monitor => true,
+        Role::NetworkTransmitter => position == sender,
+        _ => false,
+    }
+}
+
+fn ordinary_bucket_sample(samples: &[Option<crate::processing::Sample>]) -> bool {
+    use crate::processing::{DROPLETS_PER_MB, Sample};
+    let mut occupied = samples.iter().flatten();
+    matches!(
+        occupied.next(),
+        Some(Sample::Fluid { resource, droplets })
+            if *droplets == crate::fluid_storage::BUCKET * DROPLETS_PER_MB
+                && resource.components.is_empty()
+                && matches!(resource.id.as_str(), "minecraft:water" | "minecraft:lava")
+    ) && occupied.next().is_none()
+}
+
+fn same_order_snapshot(first: &EntitySnapshot, second: &EntitySnapshot) -> bool {
+    first.state == second.state
+        && first.incarnation == second.incarnation
+        && first.nbt == second.nbt
+}
+
+struct OrderCrafter {
+    site: Pos,
+    saved: EntitySnapshot,
+    signal: bool,
+    machine: Option<(Pos, u32)>,
+}
+
+fn ordinary_order_crafter(
+    api: Runtime,
+    world: World<'_>,
+    net: &crate::Network,
+    site: Pos,
+) -> Option<OrderCrafter> {
+    use crate::autocrafting::Installed;
+    let saved = world.entity_snapshot(site)?;
+    if blocks::node(api.content, saved.state).as_ref() != net.nodes.get(&site) {
+        return None;
+    }
+    let state = crate::autocrafting::from_nbt(&saved.nbt)?;
+    let mut processing = false;
+    for card in &state.patterns {
+        if let Installed::Processing(pattern) = &card.recipe {
+            if !ordinary_bucket_sample(&pattern.inputs) || !ordinary_bucket_sample(&pattern.outputs)
+            {
+                return None;
+            }
+            processing = true;
+        }
+    }
+    let machine = if processing {
+        // Resolve the chain in the same admitted graph, not a replacement
+        // provider. Only the ordinary full cauldron states are in scope.
+        let root = crate::network::chaining_root(|at| Ok(net.nodes.get(&at).copied()), site)?;
+        if crate::chaining_root(api, world, site)? != root {
+            return None;
+        }
+        let node = net.nodes.get(&root)?;
+        (node.role == Role::Autocrafter).then_some(())?;
+        let target = crate::network::neighbor(root, node.face)?;
+        let mut states = [content::UNLOADED_STATE];
+        if !world.read(&[target], &mut states)
+            || states[0] == content::UNLOADED_STATE
+            || !matches!(
+                api.content.describe_state(states[0])?.as_str(),
+                "minecraft:cauldron"
+                    | "minecraft:water_cauldron[level=3]"
+                    | "minecraft:lava_cauldron"
+            )
+        {
+            return None;
+        }
+        Some((target, states[0]))
+    } else {
+        None
+    };
+    Some(OrderCrafter {
+        site,
+        saved,
+        signal: world.has_neighbor_signal(site),
+        machine,
+    })
+}
+
+/// Each wireless order uses the same owned graph and canonical cards for
+/// visibility, planning and the eventual selected task publication.
+pub(super) struct WirelessOrders {
+    pub(super) net: crate::Network,
+    link: WiredGrid,
+    source_guards: [(Pos, EntitySnapshot); 2],
+    providers: Vec<OrderCrafter>,
+}
+
+impl WirelessOrders {
+    pub(super) fn snapshots(
+        &self,
+    ) -> impl Iterator<Item = (Pos, EntitySnapshot, Option<bool>)> + '_ {
+        self.providers
+            .iter()
+            .map(|card| (card.site, card.saved.clone(), Some(card.signal)))
+    }
+
+    pub(super) fn still_current(&self, api: Runtime, local: World<'_>, source: World<'_>) -> bool {
+        let Some(guards) = self
+            .link
+            .ordinary_order_route(api, local, source, &self.net)
+        else {
+            return false;
+        };
+        guards
+            .iter()
+            .zip(&self.source_guards)
+            .all(|(now, before)| now.0 == before.0 && same_order_snapshot(&now.1, &before.1))
+            && self.providers.iter().all(|card| {
+                ordinary_order_crafter(api, source, &self.net, card.site).is_some_and(|now| {
+                    same_order_snapshot(&now.saved, &card.saved)
+                        && now.signal == card.signal
+                        && now.machine == card.machine
+                })
+            })
+    }
+
+    pub(super) fn publish(
+        &self,
+        world: World<'_>,
+        provider: Pos,
+        created: crate::task::Task<crate::autocrafting::Resource>,
+        verify: impl FnOnce() -> bool,
+    ) -> Option<()> {
+        let selected = self.providers.iter().find(|card| card.site == provider)?;
+        let (snapshot, bytes, ()) =
+            crate::autocrafting::prepare_update(world, provider, |state| {
+                state.add_task(created).then_some(())
+            })?;
+        if !same_order_snapshot(&selected.saved, &snapshot) {
+            return None;
+        }
+        let guards = self
+            .source_guards
+            .iter()
+            .map(|(position, saved)| Participant {
+                position: *position,
+                expected: saved,
+                replacement: &saved.nbt,
+            });
+        let cards = self.providers.iter().map(|card| Participant {
+            position: card.site,
+            expected: &card.saved,
+            replacement: if card.site == provider {
+                &bytes
+            } else {
+                &card.saved.nbt
+            },
+        });
+        let participants: Vec<_> = guards.chain(cards).collect();
+        // The existing same-world compare admits only the selected edit;
+        // all other exact source block entities are read-only witnesses.
+        let compare = moddedmc_api::multi_entity_cas::require().ok()?;
+        (verify() && compare.compare(world, &participants)).then_some(())
+    }
+}
+
 /// A wired view is bound to the actual transmitter/receiver pair, not just
 /// two coordinates that happen to exist in the same or another dimension.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -381,6 +561,96 @@ impl WiredGrid {
                 .values()
                 .any(|node| matches!(node.role, Role::Drive | Role::Storage | Role::External)),
         )
+    }
+
+    /// A direct ordinary request reuses the source Controller's existing
+    /// planner. No leaf bank, foreign provider, protected or forwarded
+    /// topology may be included in this first handheld ordering path.
+    pub(super) fn ordinary_wireless_orders(
+        self,
+        api: Runtime,
+        local: World<'_>,
+        source: World<'_>,
+        net: &crate::Network,
+    ) -> Option<WirelessOrders> {
+        let source_guards = self.ordinary_order_route(api, local, source, net)?;
+        let providers = crate::autocrafters(net)
+            .into_iter()
+            .map(|site| ordinary_order_crafter(api, source, net, site))
+            .collect::<Option<Vec<_>>>()?;
+        // Existing bounded same-world exact publication, not an unguarded
+        // fallback that can admit extra cards after the preview.
+        if providers.len() + source_guards.len()
+            > moddedmc_api::abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS
+        {
+            return None;
+        }
+        moddedmc_api::multi_entity_cas::require().ok()?;
+        Some(WirelessOrders {
+            net: net.clone(),
+            link: self,
+            source_guards,
+            providers,
+        })
+    }
+
+    fn ordinary_order_route(
+        self,
+        api: Runtime,
+        local: World<'_>,
+        source: World<'_>,
+        net: &crate::Network,
+    ) -> Option<[(Pos, EntitySnapshot); 2]> {
+        if !self.wireless()
+            || self.secured()
+            || self.receiver_has_storage(api, local) != Some(false)
+            || !source
+                .dimension_id()
+                .is_some_and(|dim| self.source.matches(dim))
+            || net.controller != self.controller
+            || !net.bridges.is_empty()
+            || !net.external.is_empty()
+        {
+            return None;
+        }
+        let controller = source.entity_snapshot(self.controller)?;
+        let sender = source.entity_snapshot(self.sender)?;
+        if controller.incarnation != self.controller_incarnation
+            || blocks::node(api.content, controller.state).as_ref()
+                != net.nodes.get(&self.controller)
+            || blocks::node(api.content, sender.state).as_ref() != net.nodes.get(&self.sender)
+            || !blocks::kind(api.content, controller.state)
+                .is_some_and(|(definition, _)| definition.base() == "refinedstorage:controller")
+            || sender.incarnation != self.sender_incarnation
+            || !live_target(api, source, self.sender).is_some_and(|target| {
+                target.position == self.receiver && self.receiver_world.matches(&target.dimension)
+            })
+        {
+            return None;
+        }
+        let raw = crate::raw_graph(api, source, net.controller).ok()?;
+        if raw.controller != net.controller
+            || raw.nodes != net.nodes
+            || !raw.bridges.is_empty()
+            || !raw.external.is_empty()
+            || !raw
+                .nodes
+                .iter()
+                .all(|(&position, node)| ordinary_order_role(node.role, position, self.sender))
+        {
+            return None;
+        }
+        // The current raw topology alone cannot detect a bank or provider
+        // made inactive by its live redstone policy or controller budget.
+        let active = crate::energy::usable(api, source, raw, self.sender).ok()?;
+        (active.controller == net.controller
+            && active.nodes == net.nodes
+            && active.drives == net.drives
+            && active.storage_blocks == net.storage_blocks
+            && active.external == net.external
+            && active.transmitters == net.transmitters
+            && active.bridges == net.bridges)
+            .then_some([(self.sender, sender), (self.controller, controller)])
     }
 
     /// Physical providers on the player's own side keep their exact local
@@ -1863,5 +2133,56 @@ pub fn drop_card(api: Runtime, ctx: &PlayerWillDestroy<'_>) {
             state.card = Some(card);
             true
         });
+    }
+}
+
+#[cfg(test)]
+mod ordinary_wireless_order_tests {
+    use super::*;
+    use crate::processing::{DROPLETS_PER_MB, Sample};
+
+    #[test]
+    fn only_direct_owned_source_roles_are_admitted() {
+        let sender = Pos { x: 1, y: 2, z: 3 };
+        let other = Pos { x: 2, ..sender };
+        assert!(ordinary_order_role(Role::Controller, other, sender));
+        assert!(ordinary_order_role(Role::Storage, other, sender));
+        assert!(ordinary_order_role(Role::Autocrafter, other, sender));
+        assert!(ordinary_order_role(
+            Role::NetworkTransmitter,
+            sender,
+            sender
+        ));
+        assert!(!ordinary_order_role(
+            Role::NetworkTransmitter,
+            other,
+            sender
+        ));
+        for denied in [
+            Role::NetworkReceiver,
+            Role::Relay,
+            Role::SecurityManager,
+            Role::External,
+            Role::Interface,
+        ] {
+            assert!(!ordinary_order_role(denied, other, sender));
+        }
+    }
+
+    #[test]
+    fn ordinary_wireless_processing_requires_one_plain_whole_bucket_sample() {
+        let sample = |id, amount| {
+            Some(Sample::Fluid {
+                resource: crate::fluid_storage::Resource::vanilla(id),
+                droplets: amount * DROPLETS_PER_MB,
+            })
+        };
+        let water = sample("minecraft:water", 1000);
+        assert!(ordinary_bucket_sample(&[None, water.clone(), None]));
+        assert!(ordinary_bucket_sample(&[sample("minecraft:lava", 1000)]));
+        assert!(!ordinary_bucket_sample(&[water.clone(), water]));
+        assert!(!ordinary_bucket_sample(&[sample("minecraft:water", 999)]));
+        assert!(!ordinary_bucket_sample(&[sample("create:honey", 1000)]));
+        assert!(!ordinary_bucket_sample(&[None]));
     }
 }

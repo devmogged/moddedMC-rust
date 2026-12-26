@@ -8,7 +8,8 @@ use moddedmc_api::{
 };
 
 use super::{
-    API, Compound, Inventory, State, amount, bytes, count, decode_stack, player_insert, same_item,
+    API, Compound, Inventory, State, amount, bytes, count, decode_stack, player_insert,
+    refill_storage, same_item,
 };
 
 #[derive(Clone, Default)]
@@ -75,12 +76,13 @@ impl Recipes {
     pub(super) fn consume(
         &self,
         world: World<'_>,
+        storage: &crate::blocks::Storage,
         state: &mut State,
         inventory: &mut Inventory,
-        player: &mut [Vec<u8>],
-        selected_slot: u8,
+        payer: (&mut [Vec<u8>], u8),
         drops: &mut Vec<Compound>,
     ) -> Option<()> {
+        let (player, selected_slot) = payer;
         let selected = self.selected()?;
         let grid = images(state)?;
         let api = crafting::require().ok()?;
@@ -98,7 +100,7 @@ impl Recipes {
             let Some(input) = cell.as_ref() else { continue };
             if state.refill
                 && placed.remainder.is_none()
-                && refill(inventory, &mut player[..36], input)?
+                && refill(world, storage, inventory, &mut player[..36], input)?
             {
                 continue;
             }
@@ -130,7 +132,7 @@ impl Recipes {
     }
 }
 
-fn overflow(
+pub(super) fn overflow(
     drops: &mut Vec<Compound>,
     returned: &Compound,
     mut left: u32,
@@ -162,9 +164,15 @@ fn overflow(
     Some(())
 }
 
-fn refill(inventory: &mut Inventory, player: &mut [Vec<u8>], input: &Compound) -> Option<bool> {
-    if inventory.count_matching(input) > 0 {
-        return inventory.debit_matching(input, 1).then_some(true);
+fn refill(
+    world: World<'_>,
+    storage: &crate::blocks::Storage,
+    inventory: &mut Inventory,
+    player: &mut [Vec<u8>],
+    input: &Compound,
+) -> Option<bool> {
+    if refill_storage(world, storage, inventory, input)? {
+        return Some(true);
     }
     for raw in player.iter_mut().filter(|stack| !stack.is_empty()) {
         let item = decode_stack(raw)?;

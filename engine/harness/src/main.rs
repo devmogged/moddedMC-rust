@@ -25,7 +25,7 @@ use serde::Serialize;
 use crate::{diff::Report, process::ServerProgram, runner::Options};
 
 const USAGE: &str = "moddedmc-harness run <scenario> | run-all <directory> | self-test \
---reference <vanilla:jar|oracle:descriptor.json> [--subject <exe|vanilla:jar>] [--subject-mods <directory>] [--bot <exe>] [--run-root <dir>] [--jobs <n>] [--keep] [--json]\nmoddedmc-harness client <scenario> [--subject <exe>] [--subject-mods <directory>] [--client-launcher <path>] [--bot <exe>] [--run-root <dir>] [--port <n>] [--uncapped] [--json]\nmoddedmc-harness compare-biomes <reference-run-dir> <subject-run-dir> <x0> <y0> <z0> <x1> <y1> <z1>\nmoddedmc-harness compare-blocks <reference-region-dir> <subject-region-dir> <x0> <y0> <z0> <x1> <y1> <z1>\nmoddedmc-harness compare-portal-materials <reference-region-dir> <subject-region-dir> <x0> <y0> <z0> <x1> <y1> <z1>\nmoddedmc-harness compare-lights <reference-region-dir> <subject-region-dir> <x0> <y0> <z0> <x1> <y1> <z1>";
+--reference <vanilla:jar|oracle:descriptor.json> [--subject <exe|vanilla:jar>] [--subject-mods <directory>] [--bot <exe>] [--run-root <dir>] [--jobs <n>] [--keep] [--json]\nmoddedmc-harness client <scenario> [--subject <exe>] [--subject-mods <directory>] [--client-launcher <path>] [--bot <exe>] [--run-root <dir>] [--port <n>] [--uncapped] [--json]\nmoddedmc-harness validate-client <scenario> [<scenario> ...]\nmoddedmc-harness compare-biomes <reference-run-dir> <subject-run-dir> <x0> <y0> <z0> <x1> <y1> <z1>\nmoddedmc-harness compare-blocks <reference-region-dir> <subject-region-dir> <x0> <y0> <z0> <x1> <y1> <z1>\nmoddedmc-harness compare-portal-materials <reference-region-dir> <subject-region-dir> <x0> <y0> <z0> <x1> <y1> <z1>\nmoddedmc-harness compare-lights <reference-region-dir> <subject-region-dir> <x0> <y0> <z0> <x1> <y1> <z1>";
 const WORLD_METRICS_USAGE: &str = "moddedmc-harness world-metrics <world-directory>";
 const PUMP_COPY_USAGE: &str =
     "moddedmc-harness inspect-pump-copy <copied-region-file> <sha256> <x> <y> <z> [x y z ...]";
@@ -63,11 +63,13 @@ fn cli(args: &[String]) -> Result<u8, String> {
         "compare-biomes" => return compare_biomes(args),
         "compare-blocks" => return compare_blocks(args),
         "compare-lights" => return compare_lights(args),
+        "canonical-terrain" => return snapshot::canonical_cli(args),
         "compare-portal-materials" => return compare_portal_materials(args),
         "world-metrics" => return world_metrics_cli(args),
         "inspect-pump-copy" => return pump_copy_cli(args),
         "client" => return client_cli(args),
         "client-batch" => return client_batch_cli(args),
+        "validate-client" => return validate_client_cli(args),
         "run" | "run-all" => Some(PathBuf::from(
             args.next().ok_or("missing scenario or directory")?,
         )),
@@ -145,13 +147,17 @@ fn cli(args: &[String]) -> Result<u8, String> {
         parallel(&paths, jobs, &options)
     };
     print_reports(&reports, json, None)?;
-    Ok(if reports.iter().any(|r| !r.differences.is_empty()) {
+    Ok(report_exit_code(&reports))
+}
+
+fn report_exit_code(reports: &[Report]) -> u8 {
+    if reports.iter().any(|r| !r.differences.is_empty()) {
         1
     } else if reports.iter().any(|r| r.error.is_some()) {
         2
     } else {
         0
-    })
+    }
 }
 
 #[expect(clippy::print_stdout, reason = "CLI world metrics as JSON")]
@@ -190,6 +196,21 @@ fn pump_copy_cli<'a>(mut args: impl Iterator<Item = &'a str>) -> Result<u8, Stri
         "{}",
         serde_json::to_string(&observation).map_err(|error| error.to_string())?
     );
+    Ok(0)
+}
+
+fn validate_client_cli<'a>(args: impl Iterator<Item = &'a str>) -> Result<u8, String> {
+    let mut args = args.peekable();
+    if args.peek().is_none() {
+        return Err("missing client scenario(s)".into());
+    }
+    for value in args {
+        if value.is_empty() || value.starts_with("--") {
+            return Err("validate-client accepts only scenario paths".into());
+        }
+        let path = Path::new(value);
+        client_runner::validate(path).map_err(|error| format!("{}: {error}", path.display()))?;
+    }
     Ok(0)
 }
 
@@ -627,7 +648,10 @@ struct Output<'a> {
 
 #[expect(clippy::print_stdout, reason = "CLI usage text")]
 fn print_help() {
-    println!("{USAGE}\n{WORLD_METRICS_USAGE}\n{PUMP_COPY_USAGE}");
+    println!(
+        "{USAGE}\n{WORLD_METRICS_USAGE}\n{PUMP_COPY_USAGE}\n{}",
+        snapshot::CANONICAL_TERRAIN_USAGE
+    );
 }
 
 #[expect(clippy::print_stdout, reason = "CLI diff and summaries")]

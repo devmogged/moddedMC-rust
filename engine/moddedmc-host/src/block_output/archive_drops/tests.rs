@@ -206,6 +206,8 @@ async fn guarded_archive_drops_child() -> Result<(), Box<dyn std::error::Error>>
     let state = register(&root, "fixture:drop_source")?;
     let mut advanced = AdvancedConfiguration::default();
     advanced.networking.bedrock.online_mode = false;
+    advanced.update_checker.enabled = false;
+    advanced.update_checker.notify_ops_on_join = false;
     let server = Server::new(
         BasicConfiguration {
             default_level_name: root.join("world").to_string_lossy().into_owned(),
@@ -216,11 +218,17 @@ async fn guarded_archive_drops_child() -> Result<(), Box<dyn std::error::Error>>
             ..BasicConfiguration::default()
         },
         advanced,
-        TelemetryConfig::default(),
+        TelemetryConfig {
+            enabled: false,
+            ..TelemetryConfig::default()
+        },
         VanillaData::default(),
         vec![],
     )
     .await?;
+    assert!(!server.telemetry_config.enabled);
+    assert!(!server.advanced_config.update_checker.enabled);
+    assert!(!server.advanced_config.update_checker.notify_ops_on_join);
     assert!(crate::native::SERVER.set(Arc::clone(&server)).is_ok());
     let world = server.worlds.load().first().cloned().unwrap();
     let pos = BlockPos::new(1, 64, 2);
@@ -229,14 +237,22 @@ async fn guarded_archive_drops_child() -> Result<(), Box<dyn std::error::Error>>
     // injecting a live map entry that no ticket owns.
     let terrain = pumpkin_world::chunk::ChunkData::empty_sync(chunk.x, chunk.y);
     world.level.write_chunk_durable(chunk, terrain).await?;
+    assert!(!world.level.is_chunk_loaded(&chunk));
+    // Subscribe before activation; a vanished listener is a test failure,
+    // never an empty-chunk fallback injected into the public map.
+    let listener = world.level.chunk_listener.add_single_chunk_listener(chunk);
     world.level.ensure_chunk_system_started();
     let ticket = world.chunk_load_ticket(chunk, false);
-    // Wait for a real loaded chunk before setting the actual custom block.
-    tokio::time::timeout(
-        std::time::Duration::from_secs(90),
-        world.level.get_or_fetch_chunk(chunk, |_| ()),
-    )
-    .await?;
+    let loaded = tokio::time::timeout(std::time::Duration::from_secs(90), listener).await??;
+    let assert_loaded = || {
+        assert_eq!(
+            world
+                .level
+                .read_chunk_sync(&chunk, |actual| Arc::ptr_eq(actual, &loaded)),
+            Some(true)
+        );
+    };
+    assert_loaded();
     world.set_block_state(&pos, state, BlockFlags::empty());
     let mut data = NbtCompound::new();
     data.put_int("seed", 42);
@@ -245,6 +261,19 @@ async fn guarded_archive_drops_child() -> Result<(), Box<dyn std::error::Error>>
     assert_eq!(actual, state);
     assert_eq!(nbt.get_int("seed"), Some(42));
     saved_data::register("fixture", vec![(1, "drop_claim".into())]);
+    // The real ticket and loaded source stay live. Drain any admitted periodic
+    // entity flush, then keep later ones outside the nonblocking archive calls.
+    // This guard does not own the actual entity checkpoint; the exercise's
+    // intentional busy refusal still takes that gate itself.
+    let periodic_flush = tokio::time::timeout(
+        std::time::Duration::from_secs(90),
+        world.level.pause_periodic_entity_flush_for_test(),
+    )
+    .await?;
+    assert!(
+        world.try_entity_checkpoint().is_some(),
+        "unrelated entity checkpoint occupied after periodic admission paused"
+    );
     exercise(
         &Source {
             world: &world,
@@ -254,6 +283,7 @@ async fn guarded_archive_drops_child() -> Result<(), Box<dyn std::error::Error>>
         incarnation,
         &nbt,
     );
+    drop(periodic_flush);
     for _ in 0..2 {
         saved_data::publish_drops(&server).await;
     }
@@ -265,6 +295,10 @@ async fn guarded_archive_drops_child() -> Result<(), Box<dyn std::error::Error>>
         records[0].get_compound("Item"),
         ItemStack::new(3, &Item::DIAMOND).to_nbt().as_ref()
     );
+    // Retain the actual scheduler-owned chunk and its real ticket through both
+    // sweeps; a stale Arc that is no longer published must not count as live.
+    assert_loaded();
+    drop(loaded);
     drop(ticket);
     server.shutdown().await;
     Ok(())

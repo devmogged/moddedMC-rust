@@ -1,3 +1,4 @@
+# packages: create.mmc createaddition.mmc refinedstorage.mmc
 # A real Survival player takes the same marked Portable Grid after a Create Depot
 # and Tesla Coil charge it. Cold reconnect and paid extraction preserve the disk.
 seed 46

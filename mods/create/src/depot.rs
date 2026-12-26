@@ -31,7 +31,11 @@ pub const ID: &str = "create:depot";
 const UP: u8 = 1;
 const DOWN: u8 = 0;
 const SURFACE: f64 = 13.0 / 16.0;
-const OUTPUT_SLOTS: u8 = 8;
+const OUTPUT_SLOTS: u8 = {
+    let width = crate::release_layouts::DEPOT_OUTPUT_SLOTS;
+    assert!(width <= u8::MAX as usize);
+    width.to_le_bytes()[0]
+};
 
 fn depot_state_properties() -> [&'static str; 2] {
     let initial = crate::release_block_defaults::DEPOT_WATERLOGGED;
