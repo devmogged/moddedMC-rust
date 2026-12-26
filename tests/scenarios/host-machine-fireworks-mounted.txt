@@ -33,10 +33,10 @@ cmd tick rate 5
 cmd abi_rocket_mounted_fire
 await 20 abi rocket action=6 passed=true
 await 12 \[bot\] sound: entity.firework_rocket.launch
-await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:firework_rocket,nbt={ShotAtAngle:1b,FireworksItem:{id:"minecraft:firework_rocket",count:1}},x=3020.8,y=159.5,z=3003.5,dx=2,dy=3,dz=2]
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:firework_rocket,nbt={ShotAtAngle:1b,FireworksItem:{id:"minecraft:firework_rocket",count:1,components:{}}},x=3020.8,y=159.5,z=3003.5,dx=2,dy=3,dz=2]
 cmd abi_rocket_inspect_archive
 await 10 abi rocket archive count=1 marked=false
-await-cmd 12 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:firework_rocket,nbt={ShotAtAngle:1b,FireworksItem:{id:"minecraft:firework_rocket",count:1}},x=3023,y=158,z=3002,dx=20,dy=7,dz=5]
+await-cmd 12 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:firework_rocket,nbt={ShotAtAngle:1b,FireworksItem:{id:"minecraft:firework_rocket",count:1,components:{}}},x=3023,y=158,z=3002,dx=20,dy=7,dz=5]
 cmd tick rate 20
 await-cmd 12 ^Test passed$ && execute unless entity @e[type=minecraft:firework_rocket]
 cmd abi_rocket_inspect_archive

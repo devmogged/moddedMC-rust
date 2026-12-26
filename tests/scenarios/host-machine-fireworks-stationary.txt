@@ -13,12 +13,12 @@ cmd fill 2998 160 2998 3056 170 3009 minecraft:air
 cmd setblock 3004 160 3004 abi_machine_fireworks:site[facing=east]
 cmd setblock 3003 160 3004 abi_machine_fireworks:ledger
 cmd data merge block 3004 160 3004 {Witness:41}
-cmd data merge block 3003 160 3004 {Stock:{id:"minecraft:firework_rocket",count:2}}
-await-cmd 10 ^Test passed$ && execute if block 3004 160 3004 abi_machine_fireworks:site[facing=east] if data block 3004 160 3004 {Witness:41} if data block 3003 160 3004 {Stock:{id:"minecraft:firework_rocket",count:2}}
+cmd data merge block 3003 160 3004 {Stock:{id:"minecraft:firework_rocket",count:2,components:{}}}
+await-cmd 10 ^Test passed$ && execute if block 3004 160 3004 abi_machine_fireworks:site[facing=east] if data block 3004 160 3004 {Witness:41} if data block 3003 160 3004 {Stock:{id:"minecraft:firework_rocket",count:2,components:{}}}
 await-cmd 10 ^Test passed$ && execute unless entity @e[type=minecraft:firework_rocket] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:firework_rocket"}}]
 cmd abi_rocket_stationary_refuse
 await 20 abi rocket action=3 passed=true
-await-cmd 10 ^Test passed$ && execute if block 3004 160 3004 abi_machine_fireworks:site[facing=east] if data block 3004 160 3004 {Witness:41} if data block 3003 160 3004 {Stock:{id:"minecraft:firework_rocket",count:2}}
+await-cmd 10 ^Test passed$ && execute if block 3004 160 3004 abi_machine_fireworks:site[facing=east] if data block 3004 160 3004 {Witness:41} if data block 3003 160 3004 {Stock:{id:"minecraft:firework_rocket",count:2,components:{}}}
 await-cmd 10 ^Test passed$ && execute unless entity @e[type=minecraft:firework_rocket] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:firework_rocket"}}]
 
 # Actual default rocket from a paid owned-cell decision, not a player-use control.
@@ -31,12 +31,12 @@ cmd tick rate 5
 cmd abi_rocket_stationary_fire
 await 20 abi rocket action=4 passed=true
 await 12 \[bot\] sound: entity.firework_rocket.launch
-await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:firework_rocket,nbt={ShotAtAngle:0b,FireworksItem:{id:"minecraft:firework_rocket",count:1}},x=3005.1,y=160.4,z=3004.1,dx=0.8,dy=1.7,dz=0.8]
-await-cmd 10 ^Test passed$ && execute if block 3004 160 3004 abi_machine_fireworks:site[facing=east] if data block 3004 160 3004 {Witness:41} if data block 3003 160 3004 {Stock:{id:"minecraft:firework_rocket",count:1}}
-await-cmd 12 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:firework_rocket,nbt={ShotAtAngle:0b,FireworksItem:{id:"minecraft:firework_rocket",count:1}},x=3003.5,y=162,z=3002.5,dx=4,dy=30,dz=4]
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:firework_rocket,nbt={ShotAtAngle:0b,FireworksItem:{id:"minecraft:firework_rocket",count:1,components:{}}},x=3005.1,y=160.4,z=3004.1,dx=0.8,dy=1.7,dz=0.8]
+await-cmd 10 ^Test passed$ && execute if block 3004 160 3004 abi_machine_fireworks:site[facing=east] if data block 3004 160 3004 {Witness:41} if data block 3003 160 3004 {Stock:{id:"minecraft:firework_rocket",count:1,components:{}}}
+await-cmd 12 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:firework_rocket,nbt={ShotAtAngle:0b,FireworksItem:{id:"minecraft:firework_rocket",count:1,components:{}}},x=3003.5,y=162,z=3002.5,dx=4,dy=30,dz=4]
 cmd tick rate 20
 await-cmd 12 ^Test passed$ && execute unless entity @e[type=minecraft:firework_rocket]
-await-cmd 10 ^Test passed$ && execute if block 3004 160 3004 abi_machine_fireworks:site[facing=east] if data block 3004 160 3004 {Witness:41} if data block 3003 160 3004 {Stock:{id:"minecraft:firework_rocket",count:1}}
+await-cmd 10 ^Test passed$ && execute if block 3004 160 3004 abi_machine_fireworks:site[facing=east] if data block 3004 160 3004 {Witness:41} if data block 3003 160 3004 {Stock:{id:"minecraft:firework_rocket",count:1,components:{}}}
 await-cmd 10 ^Test passed$ && execute unless entity @e[type=minecraft:firework_rocket] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:firework_rocket"}}]
 bot quit
 

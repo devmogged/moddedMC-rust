@@ -76,6 +76,7 @@ fn synthetic_stock(marked: bool) -> Compound {
     let mut stack = Compound::from([
         ("id".into(), Value::String(ROCKET.into())),
         ("count".into(), Value::Int(2)),
+        ("components".into(), Value::Compound(Compound::new())),
     ]);
     if marked {
         let explosion = Value::Compound(Compound::from([

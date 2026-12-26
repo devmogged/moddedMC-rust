@@ -16,12 +16,25 @@ LIFETIME = re.compile(PREFIX + r"(\d+)\s*")
 def verify(transcript: str) -> tuple[tuple[int, ...], int]:
     identities = []
     lifetimes = []
+    pending = None
     for raw in transcript.splitlines():
         line = ANSI.sub("", raw)
+        if line.startswith("> "):
+            pending = None
+            if line.startswith("> await-cmd ") and " && data get entity " in line:
+                field = line.rsplit(" ", 1)[-1]
+                pending = field if field in {"UUID", "LifeTime"} else None
+            continue
         if match := UUID.fullmatch(line):
+            if pending != "UUID":
+                raise ValueError("UUID observation was not the named scenario query")
             identities.append(tuple(map(int, match.groups())))
+            pending = None
         elif match := LIFETIME.fullmatch(line):
+            if pending != "LifeTime":
+                raise ValueError("lifetime observation was not the named scenario query")
             lifetimes.append(int(match.group(1)))
+            pending = None
     if (
         len(identities) != 2
         or identities[0] != identities[1]
@@ -37,7 +50,9 @@ def verify(transcript: str) -> tuple[tuple[int, ...], int]:
 def self_test() -> None:
     uuid = "  ok: Firework Rocket has the following entity data: [I; -1, 2, -3, 4]"
     life = "  ok: Firework Rocket has the following entity data: 46"
-    control = "\n".join(["> await-cmd 10 a fabricated UUID", uuid, life, uuid, life])
+    uuid_query = "> await-cmd 10 UUID && data get entity @e[type=minecraft:firework_rocket,limit=1] UUID"
+    life_query = "> await-cmd 10 lifetime && data get entity @e[type=minecraft:firework_rocket,limit=1] LifeTime"
+    control = "\n".join([uuid_query, uuid, life_query, life, uuid_query, uuid, life_query, life])
     if verify(control) != ((-1, 2, -3, 4), 46):
         raise RuntimeError("valid two-boot receipt not recognized")
     for malformed in (
