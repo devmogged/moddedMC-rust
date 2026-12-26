@@ -1,4 +1,5 @@
-//! Mounted living mob hand edits are journaled against the physical vehicle root.
+//! One direct mounted living mob can be journaled against its physical vehicle root.
+//! The current engine checkpoint only accepts a single leaf passenger's data edit.
 //! Only the hand bound to the current interaction may select this path.
 use super::{Entity, EntityBase, NbtCompound, NbtTag, World};
 use std::sync::Arc;
@@ -72,7 +73,7 @@ impl Witness {
             };
             object = parent;
         }
-        (path.len() >= 2).then_some(Self { path, kind })
+        direct_leaf(&path).then_some(Self { path, kind })
     }
 
     pub(super) fn root(&self) -> &Entity {
@@ -98,6 +99,9 @@ impl Witness {
     /// A player is serialized separately, not under this root: it must not be
     /// silently omitted from a tree claimed to be complete.
     pub(super) fn leaf_path(&self, world: &World, record: &NbtCompound) -> Option<Vec<usize>> {
+        // The pinned engine admits a payload change only to one direct leaf passenger.
+        // Refuse unsupported saved shapes before preparing any journal decision.
+        supported_record_leaf(record)?;
         let mut seen = Vec::new();
         let mut found = None;
         let root = self.path.last()?.object.as_ref();
@@ -111,7 +115,33 @@ impl Witness {
             self.path.first()?.object.get_entity(),
             &mut found,
         )?;
-        found
+        found.filter(|path| path.as_slice() == [0])
+    }
+}
+
+fn direct_leaf(path: &[Link]) -> bool {
+    let [rider, root] = path else {
+        return false;
+    };
+    {
+        let children = crate::lock(root.object.get_entity().passengers());
+        if !matches!(children.as_slice(), [child] if Arc::ptr_eq(child, &rider.object)) {
+            return false;
+        }
+    }
+    crate::lock(rider.object.get_entity().passengers()).is_empty()
+}
+
+// Match the actual live and dormant engine checkpoint contract, not just the
+// host encoder. An unsupported shape must not reach a durable commit.
+fn supported_record_leaf(record: &NbtCompound) -> Option<&NbtCompound> {
+    let [NbtTag::Compound(leaf)] = record.get_list("Passengers")? else {
+        return None;
+    };
+    match leaf.get("Passengers") {
+        None => Some(leaf),
+        Some(NbtTag::List(children)) if children.is_empty() => Some(leaf),
+        _ => None,
     }
 }
 
@@ -227,23 +257,22 @@ pub(super) fn edit_record(
     current: &NbtCompound,
     replacement: &NbtCompound,
 ) -> Option<NbtCompound> {
-    if path.is_empty() || path.len() >= NODE_LIMIT {
+    if path != [0] {
+        return None;
+    }
+    let saved_leaf = supported_record_leaf(record)?;
+    if saved_leaf.get_uuid("UUID") != Some(subject)
+        || saved_leaf.get_compound("data") != Some(current)
+    {
         return None;
     }
     let mut after = record.clone();
-    let mut leaf = &mut after;
-    for &index in path {
-        let NbtTag::List(children) = leaf.child_tags.get_mut("Passengers")? else {
-            return None;
-        };
-        let NbtTag::Compound(child) = children.get_mut(index)? else {
-            return None;
-        };
-        leaf = child;
-    }
-    if leaf.get_uuid("UUID") != Some(subject) || leaf.get_compound("data") != Some(current) {
+    let NbtTag::List(children) = after.child_tags.get_mut("Passengers")? else {
         return None;
-    }
+    };
+    let [NbtTag::Compound(leaf)] = children.as_mut_slice() else {
+        return None;
+    };
     leaf.put_compound("data", replacement.clone());
     Some(after)
 }
@@ -301,36 +330,62 @@ mod tests {
     }
 
     #[test]
-    fn change_only_nested_subject_including_its_children_and_siblings() {
-        let nested = |state| {
+    fn edit_only_the_single_direct_leaf_and_preserve_its_seat() {
+        let record = |state| {
             let mut target = leaf(3, state);
             target.put_int("moddedmc_seat", 2);
-            target.put_list("Passengers", vec![NbtTag::Compound(leaf(5, "child"))]);
-            let mut parent = leaf(2, "parent");
-            parent.put_list(
-                "Passengers",
-                vec![
-                    NbtTag::Compound(leaf(4, "sibling")),
-                    NbtTag::Compound(target),
-                ],
-            );
             let mut root = leaf(1, "root");
-            root.put_list("Passengers", vec![NbtTag::Compound(parent)]);
+            root.put_list("Passengers", vec![NbtTag::Compound(target)]);
             root
         };
-        let before = nested("original");
+        let before = record("original");
         let current = payload("original");
         let next = payload("changed");
         let subject = Uuid::from_u128(3);
         assert_eq!(
-            edit_record(&before, &[0, 1], subject, &current, &next),
-            Some(nested("changed"))
+            edit_record(&before, &[0], subject, &current, &next),
+            Some(record("changed"))
         );
-        assert_eq!(before, nested("original"));
-        for path in [&[][..], &[1][..], &[0, 0][..], &[0, 1, 0][..]] {
+        assert_eq!(before, record("original"));
+        for path in [&[][..], &[1][..], &[0, 0][..], &[0, 1][..]] {
             assert!(edit_record(&before, path, subject, &current, &next).is_none());
         }
-        assert!(edit_record(&before, &[0, 1], Uuid::from_u128(4), &current, &next).is_none());
-        assert!(edit_record(&before, &[0, 1], subject, &next, &current).is_none());
+        assert!(edit_record(&before, &[0], Uuid::from_u128(4), &current, &next).is_none());
+        assert!(edit_record(&before, &[0], subject, &next, &current).is_none());
+    }
+
+    #[test]
+    fn reject_nested_or_sibling_payload_edits_before_encoding() {
+        let current = payload("original");
+        let next = payload("changed");
+        let subject = Uuid::from_u128(3);
+        let target = leaf(3, "original");
+        let mut root = leaf(1, "root");
+        root.put_list(
+            "Passengers",
+            vec![
+                NbtTag::Compound(target.clone()),
+                NbtTag::Compound(leaf(4, "sibling")),
+            ],
+        );
+        assert!(edit_record(&root, &[0], subject, &current, &next).is_none());
+
+        let mut nested = target;
+        nested.put_list("Passengers", vec![NbtTag::Compound(leaf(5, "child"))]);
+        root.put_list("Passengers", vec![NbtTag::Compound(nested.clone())]);
+        assert!(edit_record(&root, &[0], subject, &current, &next).is_none());
+        assert!(edit_record(
+            &root,
+            &[0, 0],
+            Uuid::from_u128(5),
+            &payload("child"),
+            &next
+        )
+        .is_none());
+
+        // An explicit empty child list is the same admissible leaf shape.
+        nested.put_list("Passengers", Vec::new());
+        root.put_list("Passengers", vec![NbtTag::Compound(nested)]);
+        assert!(edit_record(&root, &[0], subject, &current, &next).is_some());
     }
 }

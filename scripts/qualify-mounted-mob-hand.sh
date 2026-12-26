@@ -28,6 +28,7 @@ run_case() {
     fi
     case "$name" in
         old-refusal) pairs=3 ;;
+        unsupported-nested) pairs=5 ;;
         railways-mounted-job-reverse-normal) pairs=7 ;;
         railways-mounted-job-reverse-*) pairs=6 ;;
         railways-mounted-job-normal) pairs=5 ;;
@@ -43,6 +44,7 @@ run_case() {
     port=$((port+3))
 }
 run_case "$base" tests/fixtures/railways-mounted-job-before.txt old-refusal "$inputs" 2
+run_case "$candidate" tests/fixtures/railways-mounted-job-unsupported-nested.txt unsupported-nested "$inputs" 2
 for mode in "" "-reverse"; do
     for boundary in normal before-transfer-commit after-transfer-commit before-transfer-retirement; do
         name="railways-mounted-job$mode-$boundary"
