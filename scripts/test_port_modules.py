@@ -1205,6 +1205,9 @@ public class VirtualHolder {
     public void setInterface(Supplier<?> value) { this.value = value; }
 }""",
             "trial/VirtualRoute": """public class VirtualRoute {
+    public void onInitialize() { bootstrap(VirtualBlock.class); registerContent(); }
+    private static void bootstrap(Class<?> type) {}
+    public void registerContent() {}
     public void registerBlocks(VirtualRegistrar callback) {
         VirtualHolder.INSTANCE.setInterface(callback.register(VirtualKeys.INTERFACE, VirtualBlock::new));
     }
@@ -1434,6 +1437,10 @@ import net.minecraft.world.level.block.state.properties.*;
             index = port_factory_receivers.ClassIndex(archive, digest.hashes, {"--tables": "<type>"})
             route = "trial/VirtualRoute"
             index.require({route})
+            invoke = ("INVOKEVIRTUAL", route, "registerContent", "()V")
+            plain_boot = index.tables["--tables"][(route, "onInitialize", "()V")]
+            self.assertEqual(plain_boot[1], ("?",))
+            self.assertFalse(factories.before_route(plain_boot, plain_boot.index(invoke) - 1, "0", converges=True))
             body = index.tables["--tables"][(route, "registerBlocks", "(Ltrial/VirtualRegistrar;)V")]
             rows = factories.supplier_rows(index, body, "trial/VirtualRegistrar")
             selected = ("INTERFACE", "interface", "trial/VirtualBlock")
@@ -1471,6 +1478,15 @@ import net.minecraft.world.level.block.state.properties.*;
         self.assertNotIn(b"fn properties(", output)
         registration.assert_called_once()
         self.assertEqual(registration.call_args.kwargs["selected_block"], selected)
+        # The production module now supplies exactly the typed table used by
+        # real Fabric machine-owner routing, not a second untyped table.
+        routed_index = registration.call_args.args[0]
+        self.assertEqual(routed_index.readers, {"--typed-tables": "<type>"})
+        self.assertIs(routed_index.tables["--tables"], routed_index.tables["--typed-tables"])
+        routed_index.require({route})
+        typed_boot = routed_index.tables["--tables"][(route, "onInitialize", "()V")]
+        self.assertEqual(typed_boot[1], ("CLASS", "Ltrial/VirtualBlock;"))
+        self.assertTrue(factories.before_route(typed_boot, typed_boot.index(invoke) - 1, "0", converges=True))
 
     def test_boolean_output_is_opt_in_and_refuses_nonboolean_or_colliding_names(self):
         jar = self.fixture()

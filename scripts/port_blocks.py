@@ -2274,12 +2274,15 @@ def block_defaults_module(jar, policy, expected):
         raise ValueError("changed block-default release")
     selected = {}
     with zipfile.ZipFile(jar) as archive:
-        mode = "--typed-tables" if enums else "--tables"
-        readers = {mode: "<type>"}
-        if any(isinstance(rule, dict) and "virtual" in rule for rule in bindings.values()):
-            readers["--tables"] = "<type>"
-        proof = ReleasedBlockDefaults(ClassIndex(archive, release.hashes, readers,
-                                                max_classes=64, max_member=MAX_MEMBER), mode)
+        virtual_factory = any(isinstance(rule, dict) and "virtual" in rule for rule in bindings.values())
+        # Fabric startup may contain class literals before registration, as in
+        # the existing machine-owner pass. Preserve the same typed route proof.
+        mode = "--typed-tables" if enums or virtual_factory else "--tables"
+        index = ClassIndex(archive, release.hashes, {mode: "<type>"},
+                           max_classes=64, max_member=MAX_MEMBER)
+        if virtual_factory:
+            index.tables["--tables"] = index.tables[mode]
+        proof = ReleasedBlockDefaults(index, mode)
         for key, rule in sorted(bindings.items()):
             required = {"owner", "super", "constructor", "properties"}
             if (not re.fullmatch(r"[a-z][a-z0-9_]*", key) or not isinstance(rule, dict)
