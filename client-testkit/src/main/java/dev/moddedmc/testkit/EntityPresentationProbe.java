@@ -257,7 +257,15 @@ public final class EntityPresentationProbe {
     /** Called after the actual queued model has been posed and rendered. */
     @SuppressWarnings("unchecked")
     public static void prepared(ModelFeatureRenderer.Submit<?> submit) {
-        if (submit.renderType().toString().contains("moddedmc_effect_glow")) {
+        if (actorSubmission != null) {
+            var match = actorSubmission.observe(pending, submit.state(), submit.model(),
+                    submit.renderType(), submit.tintedColor());
+            if (match == ActorSubmission.Match.UNRELATED) return;
+            if (match == ActorSubmission.Match.MISMATCH) {
+                error = "Prepared named actor model, render type or tint differs from extracted frame";
+                return;
+            }
+        } else if (submit.renderType().toString().contains("moddedmc_effect_glow")) {
             if (pending == null) return;
             Object state = submit.state();
             boolean matches = state == extracted;
@@ -285,14 +293,6 @@ public final class EntityPresentationProbe {
         }
         if (targetFrame == null || pending == null) return;
         var frame = submit.state();
-        if (actorSubmission != null) {
-            var match = actorSubmission.observe(pending, frame, submit.model(), submit.renderType(), submit.tintedColor());
-            if (match == ActorSubmission.Match.UNRELATED) return;
-            if (match == ActorSubmission.Match.MISMATCH) {
-                error = "Prepared named actor model, render type or tint differs from extracted frame";
-                return;
-            }
-        }
         if (frame == null || frame.getClass() != targetFrame.getClass()) return;
         try {
             String material = (String) value(frame, "material");
