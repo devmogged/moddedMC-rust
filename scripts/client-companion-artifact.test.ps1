@@ -120,6 +120,25 @@ try {
     ) -join [char]10)
     $context = Get-CompanionBuildContext $project $directory 'synthetic-java-version' $true
     Assert-That $context.Cacheable 'known test context must be cacheable'
+    $warningMemory = "[0.001s][warning][os,container] Cgroup memory controller path at '/sys/fs/cgroup' seems to have moved to '/synthetic-test', detected limits won't be accurate"
+    $warningCpu = $warningMemory.Replace('memory controller', 'cpu controller')
+    $versionText = @($warningMemory, $warningCpu, 'openjdk version "25.0.5" LTS',
+        'OpenJDK Runtime Environment Temurin-25.0.5+8', 'OpenJDK 64-Bit Server VM mixed mode') -join [char]10
+    $timed = Get-CompanionBuildContext $project $directory $versionText $true
+    $shifted = Get-CompanionBuildContext $project $directory ($versionText.Replace('[0.001s]', '[0.017s]')) $true
+    Assert-That ($timed.Cacheable -and $timed.Key -ceq $shifted.Key) 'volatile container timing alone must preserve identity'
+    foreach ($different in @(
+            $versionText.Replace('/synthetic-test', '/different'),
+            $versionText.Replace('memory controller', 'other controller'),
+            $versionText.Replace('25.0.5', '25.0.6'),
+            $versionText.Replace('Temurin', 'DifferentVM'),
+            $versionText.Replace('mixed mode', 'interpreted mode'),
+            $versionText.Replace("won't be accurate", 'changed diagnostic'),
+            ($versionText + [char]10 + '[0.001s][warning][different] other warning')
+    )) {
+        Assert-That ((Get-CompanionBuildContext $project $directory $different $true).Key -cne $timed.Key) 'changed JVM identity or diagnostic must invalidate reuse'
+    }
+    Assert-That ($context.Key -cne $timed.Key) 'missing warning must remain a different context'
     Write-TestText (Join-Path $gradle 'gradle.properties') 'synthetic override'
     $overridden = Get-CompanionBuildContext $project $directory 'synthetic-java-version' $true
     Assert-That (-not $overridden.Cacheable) 'external Gradle properties must disable reuse'
