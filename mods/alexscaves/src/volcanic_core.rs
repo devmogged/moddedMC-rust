@@ -28,7 +28,7 @@ use moddedmc_api::{
 
 use crate::{CONTENT, abyssal_altar::Nbt};
 
-pub(crate) const CORE: &str = "alexscaves:volcanic_core";
+pub(crate) const CORE: &str = crate::release_machine_owners::VOLCANIC_CORE[0];
 const COOLED: &str = "alexscaves:flood_basalt";
 const CATALYST: &str = crate::release_ground_routes::OMINOUS_CATALYST_DROP_ITEMS[0];
 const BOSS: &str = "alexscaves:luxtructosaurus";
