@@ -15,6 +15,55 @@ pub use abi::{SmoothSwimming, target_reason};
 pub use abi::{goal_control, goal_phase, native_goal_kind, native_target_predicate};
 
 #[derive(Clone, Copy)]
+pub struct OrderedBedRest(&'static abi::OrderedBedRestV1);
+
+pub fn ordered_bed_rest() -> Result<OrderedBedRest, InterfaceUnavailable> {
+    // SAFETY: the separately named v1 table includes both operations.
+    unsafe { crate::require_interface(abi::ORDERED_BED_REST, 1) }.map(OrderedBedRest)
+}
+
+pub type OrderedBedPolicy = fn(World<'_>, Entity<'_>) -> bool;
+static ORDERED_BED_POLICY: OnceLock<OrderedBedPolicy> = OnceLock::new();
+
+unsafe extern "C" fn ordered_bed_permit(world: abi::WorldRef, mob: abi::EntityRef) -> bool {
+    guard("ordered bed rest", false, || {
+        let (Some(policy), Some(world), Some(mob)) = (
+            ORDERED_BED_POLICY.get(),
+            World::borrowed(world),
+            Entity::borrowed(mob),
+        ) else {
+            return false;
+        };
+        policy(world, mob)
+    })
+}
+
+impl OrderedBedRest {
+    /// Register a read-only policy for a kind defined during this package's registration.
+    /// One policy function can dispatch across all of the package's opted-in kinds.
+    pub fn register(
+        self,
+        reg: &mut Registry<'_>,
+        kind: &str,
+        policy: OrderedBedPolicy,
+    ) -> Result<(), RegistrationError> {
+        if !std::ptr::fn_addr_eq(*ORDERED_BED_POLICY.get_or_init(|| policy), policy) {
+            return Err(RegistrationError::InvalidDefinition);
+        }
+        // SAFETY: registration and kind are live; the callback remains in this module.
+        RegistrationError::from_code(unsafe {
+            (self.0.register)(reg.reg, s(kind), ordered_bed_permit)
+        })
+    }
+
+    /// The registered owner revalidates this specific mob both now and throughout rest.
+    pub fn start(self, mob: Entity<'_>, bed: abi::Pos) -> bool {
+        // SAFETY: the entity handle is borrowed for this call.
+        unsafe { (self.0.start)(mob.raw(), bed) }
+    }
+}
+
+#[derive(Clone, Copy)]
 pub struct GroundSteering(&'static abi::MobSteeringV3);
 
 pub fn require_ground_steering() -> Result<GroundSteering, InterfaceUnavailable> {

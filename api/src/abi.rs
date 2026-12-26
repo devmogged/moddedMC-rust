@@ -12115,6 +12115,17 @@ pub const PLAYER_INPUT_SPRINT: i32 = 64;
 
 pub const MOB_AI: &str = "moddedmc:mob_ai";
 
+/// Daytime bed rest is an opt-in registered by a mob's own package. No existing table grows.
+pub const ORDERED_BED_REST: &str = "moddedmc:ordered_bed_rest";
+pub type OrderedBedPermit = unsafe extern "C" fn(WorldRef, EntityRef) -> bool;
+
+#[repr(C)]
+pub struct OrderedBedRestV1 {
+    pub size: usize,
+    pub register: unsafe extern "C" fn(Reg, Str, OrderedBedPermit) -> i32,
+    pub start: unsafe extern "C" fn(EntityRef, Pos) -> bool,
+}
+
 /// What a goal callback is asked: vanilla `Goal.canUse`, `canContinueToUse`, `start`, `stop`
 /// and `tick`. Only the answer to `CAN_START` and `CONTINUE` is read.
 pub mod goal_phase {
