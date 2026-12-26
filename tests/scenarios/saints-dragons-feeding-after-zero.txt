@@ -124,8 +124,12 @@ cmd data merge entity @e[tag=feedagain_ignivorus,limit=1] {NoAI:0b}
 await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute unless data entity @e[tag=feedagain_ignivorus,limit=1] NoAI
 cmd data merge entity @e[tag=feedagain_atroxiia,limit=1] {NoAI:0b}
 await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute unless data entity @e[tag=feedagain_atroxiia,limit=1] NoAI
+await-cmd 15 has the following entity data: 23$ && data get entity @e[tag=feedagain_ignivorus,limit=1] data."saintsdragons:ignivorus_feeding".remaining
+await-cmd 15 has the following entity data: 40$ && data get entity @e[tag=feedagain_atroxiia,limit=1] data."saintsdragons:atroxiia_feeding".remaining
 cmd tick sprint 41t
 await 90 commands\.tick\.sprint\.report
+await-cmd 15 has the following entity data: 0$ && data get entity @e[tag=feedagain_ignivorus,limit=1] data."saintsdragons:ignivorus_feeding".remaining
+await-cmd 15 has the following entity data: 0$ && data get entity @e[tag=feedagain_atroxiia,limit=1] data."saintsdragons:atroxiia_feeding".remaining
 cmd data merge entity @e[tag=feedagain_ignivorus,limit=1] {NoAI:1b,Motion:[0.0d,0.0d,0.0d]}
 await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute if data entity @e[tag=feedagain_ignivorus,limit=1] {UUID:[I;11701,11702,11703,11704],NoAI:1b,data:{moddedmc:{mob:"saintsdragons:ignivorus"}}}
 await-cmd 15 has the following entity data: 0$ && data get entity @e[tag=feedagain_ignivorus,limit=1] data."saintsdragons:ignivorus_feeding".remaining
