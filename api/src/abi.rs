@@ -5184,8 +5184,10 @@ pub const ITEM_STACKS: &str = "moddedmc:item_stacks";
 /// Optional finite pickup delay on a newly published item. The ordinary item table is unchanged.
 pub const DELAYED_ITEM_DROP: &str = "moddedmc:delayed_item_drop";
 
+/// Optional spawn operation for one saved ground stack with a finite pickup delay.
 #[repr(C)]
 pub struct DelayedItemDropV1 {
+    /// Byte length of this table.
     pub size: usize,
     /// Publish a single saved stack with the supplied motion and a 0–255 tick delay.
     /// Returns the new item entity ID, or zero if validation or publication fails.

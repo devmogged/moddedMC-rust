@@ -219,7 +219,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:cross_world_player_pair_slots](#cross-world-paired-player-slots-moddedmccross_world_player_pair_slots-v1) | v1 | `compare` |
 | [moddedmc:custom_breeding](#custom-breeding-moddedmccustom_breeding-v1) | v1 | `enable`, `finish_pair` |
 | [moddedmc:death_inventories](#death-inventories-moddedmcdeath_inventories-v1) | v1 | `provide`, `on_drops` |
-| `moddedmc:delayed_item_drop` | v1 | `spawn` |
+| [moddedmc:delayed_item_drop](#ground-item-with-a-finite-pickup-delay-moddedmcdelayed_item_drop-v1) | v1 | `spawn` |
 | [moddedmc:dimension_destinations](#dimension-destinations-moddedmcdimension_destinations-v1) | v1 | `destination`, `personal_respawn` |
 | `moddedmc:dimension_travel` | v1, v2, v3, v4, v5, v6, v7, v8, v9, v10 | `journaled_dimension_followers` |
 | [moddedmc:dispense_mobs](#dispenser-mob-publication-moddedmcdispense_mobs-v1) | v1 | `register` |
@@ -1790,6 +1790,15 @@ Stable seat occupants are at byte 776 and the native controlling passenger is at
 and Enemy uses the native targeting class. Crouching reads the live pose,
 which can differ from the sneak input flag. These methods return None on
 older hosts. A logical species may have a different class from its carrier.
+
+### Ground item with a finite pickup delay (`moddedmc:delayed_item_drop` v1)
+
+Call `stacks::spawn_with_pickup_delay` with the saved stack, its world position and motion,
+and a delay from 0 to 255 ticks. This creates one ground item; it does not debit its source.
+The SDK returns `Ok(Some(id))` if published, `Ok(None)` if the host refuses it, or
+`Err(InterfaceUnavailable)` if an older host lacks the optional table. Only the last case
+permits a caller to choose its old behavior; do not retry a refused spawn through another
+route. Ordinary ground drops keep their existing delay.
 
 ### Ground item pickup across cells (`moddedmc:ground_item_cells` v1)
 
