@@ -1,0 +1,250 @@
+# Draft-only qualification of twelve class profiles using isolated local worlds.
+# The normal CI and production workflows are unchanged.
+name: Recruits class attribute proof (draft only)
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  class-profiles:
+    name: Check the twelve fresh class profiles and the same paid guard after a crash
+    if: github.event.pull_request.number == 4971 && github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'dot/recruits-declared-class-attributes'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      CARGO_INCREMENTAL: '0'
+      CARGO_BUILD_JOBS: '2'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Measure declared and saved class attributes on the matched stock host
+        if: github.event_name == 'pull_request' && github.event.pull_request.number == 4971 && github.event.pull_request.head.repo.full_name == github.repository
+        timeout-minutes: 14
+        shell: bash
+        run: |
+          set -euo pipefail
+          product=d9f1655ef00ca53f881b8e66cfcf877688a9ec97
+          control=ee048cd9ca9507aa58e47788e6642e7458aee59c
+          git fetch --no-tags --depth=1 origin "$product" "$control"
+          merged=$(git rev-parse HEAD)
+          trap 'git -c submodule.recurse=false checkout --quiet --detach "$merged"' EXIT
+          git -c submodule.recurse=false checkout --quiet --detach "$product"
+          test "$(git rev-parse HEAD)" = "$product"
+          test "$(git rev-parse HEAD^{tree})" = 238ebf9601975291a7d8fd22aba38b5515177fe9
+          test "$(git rev-parse HEAD:engine/pumpkin)" = 876ed03cefe10107e595fd8aafaf137ba7d39b6f
+          git diff --quiet "$control" "$product" -- engine api .cargo shared Cargo.toml Cargo.lock rust-toolchain.toml scripts/pack-mod.ps1 scripts/scenario.ps1
+          root="$RUNNER_TEMP/recruits-class-attributes"
+          mkdir -p "$root/before" "$root/after" cache/mc-26.3
+          jar="$PWD/cache/mc-26.3/server.jar"
+          stock=33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c
+          if [[ ! -f "$jar" ]]; then curl --fail --silent --show-error --location "https://piston-data.mojang.com/v1/objects/$stock/server.jar" -o "$jar"; fi
+          printf '%s  %s\n' "$stock" "$jar" | sha1sum --check
+          export PUMPKIN_MINECRAFT_SERVER_JAR="$jar" MODDEDMC_ASSET_JARS="$jar"
+          binary=00c6c1582b8c2b6848055cc9aae0796dc2486e2a
+          git fetch --no-tags --depth=1 origin "$binary"
+          git diff --quiet "$binary" "$product" -- engine api shared .cargo Cargo.toml Cargo.lock rust-toolchain.toml .github/workflows/perf-gate.yml scripts/pack-mod.ps1 scripts/scenario.ps1
+          mkdir -p "$root/official"
+          curl --fail --silent --show-error --location "https://github.com/devmogged/moddedMC-rust/releases/download/linux-binaries/linux-x86_64-$binary.tar.gz" -o "$root/host.tgz"
+          printf '%s  %s\n' 097f3ae98465eae576d2ed286d5159fe76f3b5b5fb18b60c993225e43b4eda42 "$root/host.tgz" | sha256sum --check
+          tar -xzf "$root/host.tgz" -C "$root/official" pack-dev moddedmc-bot commit.txt
+          test "$(cat "$root/official/commit.txt")" = "$binary"
+          host="$root/official/pack-dev"
+          bot="$root/official/moddedmc-bot"
+          git -c submodule.recurse=false checkout --quiet --detach "$control"
+          CARGO_TARGET_DIR="$root/before-build" pwsh -NoProfile -File scripts/pack-mod.ps1 -Crate recruits -OutDir "$root/before"
+          git -c submodule.recurse=false checkout --quiet --detach "$product"
+          test "$(git rev-parse HEAD^{tree})" = 238ebf9601975291a7d8fd22aba38b5515177fe9
+          CARGO_TARGET_DIR="$root/after-build" pwsh -NoProfile -File scripts/pack-mod.ps1 -Crate recruits -OutDir "$root/after"
+          oldlib=$(unzip -p "$root/before/recruits.mmc" linux-x86_64.so | sha256sum | cut -d' ' -f1)
+          newlib=$(unzip -p "$root/after/recruits.mmc" linux-x86_64.so | sha256sum | cut -d' ' -f1)
+          test "$oldlib" != "$newlib"
+          sha256sum "$host" "$bot" "$root/before/recruits.mmc" "$root/after/recruits.mmc"
+          echo "Recruits class profiles: unchanged=$oldlib candidate=$newlib engine=$(git rev-parse HEAD:engine/pumpkin)"
+          cat >"$root/before-fresh.txt" <<'SCENARIO'
+          # Recruits 1.15.2 (d9df864d), class attribute suppliers: add attack speed at its base of 4 and entity interaction range at 0.
+          # This covers fresh registered summons only. It is not a stock-client reach, attack-rate, hiring, or cold-restart test.
+          mods target\mods\recruits.mmc
+          start frozen
+          cmd forceload add 0 0 15 15
+          await-cmd 30 ^Test passed && execute if loaded 4 152 4
+          cmd summon minecraft:villager 14.5 152 14.5 {NoAI:1b,Tags:["ordinary_profile_control"]}
+          await 15 Summoned new Villager
+          cmd attribute @e[type=minecraft:villager,tag=ordinary_profile_control,limit=1] minecraft:attack_speed base get
+          await 10 Entity Villager has no attribute Attack Speed
+          cmd attribute @e[type=minecraft:villager,tag=ordinary_profile_control,limit=1] minecraft:entity_interaction_range base get
+          await 10 The base value of attribute Entity Interaction Range.*is 3(?:\.0+)?\b
+          cmd summon recruits:recruit 2.5 152 2.5 {PersistenceRequired:1b,Tags:["profile_recruit"]}
+          await 15 Summoned new recruits:recruit$
+          cmd attribute @e[type=recruits:recruit,tag=profile_recruit,limit=1] minecraft:attack_speed base get
+          await 10 has no attribute Attack Speed
+          cmd attribute @e[type=recruits:recruit,tag=profile_recruit,limit=1] minecraft:entity_interaction_range base get
+          await 10 The base value of attribute Entity Interaction Range.*is 3(?:\.0+)?\b
+          cmd summon recruits:recruit_shieldman 5.5 152 2.5 {PersistenceRequired:1b,Tags:["profile_recruit_shieldman"]}
+          await 15 Summoned new recruits:recruit_shieldman$
+          cmd attribute @e[type=recruits:recruit_shieldman,tag=profile_recruit_shieldman,limit=1] minecraft:attack_speed base get
+          await 10 has no attribute Attack Speed
+          cmd attribute @e[type=recruits:recruit_shieldman,tag=profile_recruit_shieldman,limit=1] minecraft:entity_interaction_range base get
+          await 10 The base value of attribute Entity Interaction Range.*is 3(?:\.0+)?\b
+          cmd summon recruits:bowman 8.5 152 2.5 {PersistenceRequired:1b,Tags:["profile_bowman"]}
+          await 15 Summoned new recruits:bowman$
+          cmd attribute @e[type=recruits:bowman,tag=profile_bowman,limit=1] minecraft:attack_speed base get
+          await 10 has no attribute Attack Speed
+          cmd attribute @e[type=recruits:bowman,tag=profile_bowman,limit=1] minecraft:entity_interaction_range base get
+          await 10 The base value of attribute Entity Interaction Range.*is 3(?:\.0+)?\b
+          cmd summon recruits:crossbowman 11.5 152 2.5 {PersistenceRequired:1b,Tags:["profile_crossbowman"]}
+          await 15 Summoned new recruits:crossbowman$
+          cmd attribute @e[type=recruits:crossbowman,tag=profile_crossbowman,limit=1] minecraft:attack_speed base get
+          await 10 has no attribute Attack Speed
+          cmd attribute @e[type=recruits:crossbowman,tag=profile_crossbowman,limit=1] minecraft:entity_interaction_range base get
+          await 10 The base value of attribute Entity Interaction Range.*is 3(?:\.0+)?\b
+          cmd summon recruits:horseman 2.5 152 5.5 {PersistenceRequired:1b,Tags:["profile_horseman"]}
+          await 15 Summoned new recruits:horseman$
+          cmd attribute @e[type=recruits:horseman,tag=profile_horseman,limit=1] minecraft:attack_speed base get
+          await 10 has no attribute Attack Speed
+          cmd attribute @e[type=recruits:horseman,tag=profile_horseman,limit=1] minecraft:entity_interaction_range base get
+          await 10 The base value of attribute Entity Interaction Range.*is 3(?:\.0+)?\b
+          cmd summon recruits:nomad 5.5 152 5.5 {PersistenceRequired:1b,Tags:["profile_nomad"]}
+          await 15 Summoned new recruits:nomad$
+          cmd attribute @e[type=recruits:nomad,tag=profile_nomad,limit=1] minecraft:attack_speed base get
+          await 10 has no attribute Attack Speed
+          cmd attribute @e[type=recruits:nomad,tag=profile_nomad,limit=1] minecraft:entity_interaction_range base get
+          await 10 The base value of attribute Entity Interaction Range.*is 3(?:\.0+)?\b
+          cmd summon recruits:messenger 8.5 152 5.5 {PersistenceRequired:1b,Tags:["profile_messenger"]}
+          await 15 Summoned new recruits:messenger$
+          cmd attribute @e[type=recruits:messenger,tag=profile_messenger,limit=1] minecraft:attack_speed base get
+          await 10 has no attribute Attack Speed
+          cmd attribute @e[type=recruits:messenger,tag=profile_messenger,limit=1] minecraft:entity_interaction_range base get
+          await 10 The base value of attribute Entity Interaction Range.*is 3(?:\.0+)?\b
+          cmd summon recruits:scout 11.5 152 5.5 {PersistenceRequired:1b,Tags:["profile_scout"]}
+          await 15 Summoned new recruits:scout$
+          cmd attribute @e[type=recruits:scout,tag=profile_scout,limit=1] minecraft:attack_speed base get
+          await 10 has no attribute Attack Speed
+          cmd attribute @e[type=recruits:scout,tag=profile_scout,limit=1] minecraft:entity_interaction_range base get
+          await 10 The base value of attribute Entity Interaction Range.*is 3(?:\.0+)?\b
+          cmd summon recruits:patrol_leader 2.5 152 8.5 {PersistenceRequired:1b,Tags:["profile_patrol_leader"]}
+          await 15 Summoned new recruits:patrol_leader$
+          cmd attribute @e[type=recruits:patrol_leader,tag=profile_patrol_leader,limit=1] minecraft:attack_speed base get
+          await 10 has no attribute Attack Speed
+          cmd attribute @e[type=recruits:patrol_leader,tag=profile_patrol_leader,limit=1] minecraft:entity_interaction_range base get
+          await 10 The base value of attribute Entity Interaction Range.*is 3(?:\.0+)?\b
+          cmd summon recruits:captain 5.5 152 8.5 {PersistenceRequired:1b,Tags:["profile_captain"]}
+          await 15 Summoned new recruits:captain$
+          cmd attribute @e[type=recruits:captain,tag=profile_captain,limit=1] minecraft:attack_speed base get
+          await 10 has no attribute Attack Speed
+          cmd attribute @e[type=recruits:captain,tag=profile_captain,limit=1] minecraft:entity_interaction_range base get
+          await 10 The base value of attribute Entity Interaction Range.*is 3(?:\.0+)?\b
+          cmd summon recruits:villager_noble 8.5 152 8.5 {PersistenceRequired:1b,Tags:["profile_villager_noble"]}
+          await 15 Summoned new recruits:villager_noble$
+          cmd attribute @e[type=recruits:villager_noble,tag=profile_villager_noble,limit=1] minecraft:attack_speed base get
+          await 10 has no attribute Attack Speed
+          cmd attribute @e[type=recruits:villager_noble,tag=profile_villager_noble,limit=1] minecraft:entity_interaction_range base get
+          await 10 The base value of attribute Entity Interaction Range.*is 3(?:\.0+)?\b
+          cmd summon recruits:siege_engineer 11.5 152 8.5 {PersistenceRequired:1b,Tags:["profile_siege_engineer"]}
+          await 15 Summoned new recruits:siege_engineer$
+          cmd attribute @e[type=recruits:siege_engineer,tag=profile_siege_engineer,limit=1] minecraft:attack_speed base get
+          await 10 has no attribute Attack Speed
+          cmd attribute @e[type=recruits:siege_engineer,tag=profile_siege_engineer,limit=1] minecraft:entity_interaction_range base get
+          await 10 The base value of attribute Entity Interaction Range.*is 3(?:\.0+)?\b
+          reject-log (?i)panicked|duplicate.*uuid
+          stop
+          SCENARIO
+          cat >"$root/before-paid.txt" <<'SCENARIO'
+          # -Seed 1799152104185914547
+          # A real Survival player hires one villager through the Shieldman work block, at frozen game time.
+          mods target\mods\recruits.mmc
+          start
+          expect moddedmc: loaded recruits
+          cmd forceload add 1020 1020 1035 1035
+          await-cmd 45 ^Test passed$ && execute if loaded 1020 101 1020 if loaded 1020 101 1035 if loaded 1035 101 1020 if loaded 1035 101 1035
+          cmd difficulty normal
+          cmd gamerule minecraft:spawn_mobs false
+          cmd gamerule minecraft:advance_time false
+          cmd fill 1020 101 1020 1035 108 1035 minecraft:air
+          await 30 Successfully filled|No blocks were filled
+          cmd fill 1020 100 1020 1035 100 1035 minecraft:stone
+          await-cmd 45 ^Test passed$ && execute if block 1025 100 1025 minecraft:stone
+          cmd setblock 1027 101 1025 recruits:recruit_shield_block
+          await 20 Changed the block
+          botstart alice
+          await 20 \[bot\] joined as alice
+          bot physics manual
+          await 5 \[bot\] did: physics manual
+          cmd op alice
+          cmd gamemode survival alice
+          cmd tp alice 1025.5 101 1024.5
+          await-cmd 30 ^Test passed && execute if entity @a[name=alice,x=1025.5,y=101,z=1024.5,distance=..1]
+          cmd summon minecraft:villager 1025.5 101 1025.5 {NoAI:1b,Age:0,VillagerData:{type:"minecraft:plains",profession:"minecraft:armorer",level:1}}
+          wait 1
+          cmd item replace entity alice hotbar.0 with minecraft:emerald 10
+          wait 1
+          bot hotbar 0
+          cmd tick freeze
+          await 15 The game is frozen
+          bot use 1027 101 1025
+          await 20 Recruited a recruits:recruit_shieldman for 10 (minecraft:emerald|emeralds)
+          await-cmd 30 ^Test passed && execute if entity @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:recruit_shieldman"}}},limit=1]
+          cmd tag @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:recruit_shieldman"}}},limit=1] add cold_hired
+          await 12 Added tag
+          await-cmd 20 ^Test passed && execute if entity @e[type=recruits:recruit_shieldman,tag=cold_hired]
+          cmd clear alice minecraft:emerald 0
+          await 12 No items were found|No matching items
+          cmd data get entity @e[tag=cold_hired,limit=1] UUID
+          await 15 entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]
+          cmd attribute @e[type=recruits:recruit_shieldman,tag=cold_hired,limit=1] minecraft:attack_damage base get
+          await 12 Attack Damage.*is 1(?:\.0+)?\b
+          cmd summon minecraft:villager 1030.5 101 1025.5 {NoAI:1b,PersistenceRequired:1b,UUID:[I;625,1991,972,82],Tags:["unmodified_profile"]}
+          await 12 Summoned
+          await-cmd 15 ^Test passed && execute if entity @e[type=minecraft:villager,tag=unmodified_profile,nbt={UUID:[I;625,1991,972,82]}]
+          cmd attribute @e[type=minecraft:villager,tag=unmodified_profile,limit=1] minecraft:attack_speed base get
+          await 12 has no attribute Attack Speed
+          cmd attribute @e[type=minecraft:villager,tag=unmodified_profile,limit=1] minecraft:entity_interaction_range base get
+          await 12 Entity Interaction Range.*is 3(?:\.0+)?\b
+          cmd attribute @e[type=recruits:recruit_shieldman,tag=cold_hired,limit=1] minecraft:attack_speed base get
+          await 12 has no attribute Attack Speed
+          cmd attribute @e[type=recruits:recruit_shieldman,tag=cold_hired,limit=1] minecraft:entity_interaction_range base get
+          await 12 Entity Interaction Range.*is 3(?:\.0+)?\b
+          cmd save-all flush
+          await 60 Saved the game
+          crash
+          start frozen
+          cmd forceload add 1025 1025
+          await-cmd 45 ^Test passed && execute if entity @e[type=recruits:recruit_shieldman,tag=cold_hired] unless entity @a
+          cmd data get entity @e[tag=cold_hired,limit=1] UUID
+          await 15 entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]
+          cmd attribute @e[type=recruits:recruit_shieldman,tag=cold_hired,limit=1] minecraft:attack_damage base get
+          await 12 Attack Damage.*is 1(?:\.0+)?\b
+          await-cmd 15 ^Test passed && execute if entity @e[type=minecraft:villager,tag=unmodified_profile,nbt={UUID:[I;625,1991,972,82]}]
+          cmd attribute @e[type=minecraft:villager,tag=unmodified_profile,limit=1] minecraft:attack_speed base get
+          await 12 has no attribute Attack Speed
+          cmd attribute @e[type=minecraft:villager,tag=unmodified_profile,limit=1] minecraft:entity_interaction_range base get
+          await 12 Entity Interaction Range.*is 3(?:\.0+)?\b
+          cmd attribute @e[type=recruits:recruit_shieldman,tag=cold_hired,limit=1] minecraft:attack_speed base get
+          await 12 has no attribute Attack Speed
+          cmd attribute @e[type=recruits:recruit_shieldman,tag=cold_hired,limit=1] minecraft:entity_interaction_range base get
+          await 12 Entity Interaction Range.*is 3(?:\.0+)?\b
+          reject-log (?i)panicked|duplicate.*uuid|\[bot\] error
+          stop
+          SCENARIO
+          common=(-Seed 1799152104185914547 -DefaultSimulationDistance 6 -Compression -RequiredMmcCount 1 -NoCache -FailFast -Exe "$host" -BotExe "$bot")
+          result=0
+          pwsh -NoProfile -File scripts/scenario.ps1 -Scenario "$root/before-fresh.txt" -RunDir run/ci-recruits-class-old-fresh -Port 30733 "${common[@]}" -ModsDirectory "$root/before" | tee "$root/old-fresh.log" || result=1
+          pwsh -NoProfile -File scripts/scenario.ps1 -Scenario "$root/before-paid.txt" -RunDir run/ci-recruits-class-old-paid -Port 30735 "${common[@]}" -ModsDirectory "$root/before" | tee "$root/old-paid.log" || result=1
+          pwsh -NoProfile -File scripts/scenario.ps1 -Scenario tests/scenarios/recruits-class-attributes.txt -RunDir run/ci-recruits-class-fixed-fresh -Port 30737 "${common[@]}" -ModsDirectory "$root/after" | tee "$root/fixed-fresh.log" || result=1
+          pwsh -NoProfile -File scripts/scenario.ps1 -Scenario tests/scenarios/recruits-durable-attributes-restore.txt -RunDir run/ci-recruits-class-fixed-paid -Port 30739 "${common[@]}" -ModsDirectory "$root/after" | tee "$root/fixed-paid.log" || result=1
+          python3 - "$root/old-paid.log" "$root/fixed-paid.log" <<'PY'
+          from pathlib import Path
+          import re
+          import sys
+          pattern = re.compile(r"^  ok: .*entity data: \[I;\s*((?:-?\d+,\s*){3}-?\d+)\]")
+          for path in sys.argv[1:]:
+              witnesses = [tuple(int(v) for v in m[1].split(",")) for line in Path(path).read_text().splitlines() if (m := pattern.match(line))]
+              if len(witnesses) != 2 or witnesses[0] != witnesses[1] or not any(witnesses[0]):
+                  raise SystemExit(f"Paid guard identity not preserved in {path}: {witnesses}")
+              print(f"{Path(path).name}: paid recruit {witnesses[0]} survived before owner rejoined")
+          PY
+          exit "$result"
