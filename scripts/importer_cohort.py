@@ -598,6 +598,42 @@ def stock_batch(raw, code, scenes, trial, kit, rig=None):
     return reports
 
 
+
+STOCK_BULKY_DIRS = ("world", "mods", "game", "x11")
+
+
+def prune_stock_trial(trial, *, keep=False):
+    """Remove bulky disposable world/mods/game/x11/jar payloads after receipt verification."""
+    if keep or not trial.is_dir() or trial.is_symlink():
+        return 0
+    reclaimed = 0
+    for current, dirs, files in os.walk(trial, topdown=False, followlinks=False):
+        cur = Path(current)
+        for name in dirs:
+            if name in STOCK_BULKY_DIRS:
+                target = cur / name
+                if target.is_dir() and not target.is_symlink():
+                    for sub_root, _, sub_files in os.walk(target, followlinks=False):
+                        for fn in sub_files:
+                            p = Path(sub_root) / fn
+                            try:
+                                if not p.is_symlink():
+                                    reclaimed += p.stat().st_size
+                            except OSError:
+                                pass
+                    shutil.rmtree(target, ignore_errors=True)
+        for name in files:
+            if name.lower().endswith(".jar"):
+                target = cur / name
+                if target.is_file() and not target.is_symlink():
+                    try:
+                        reclaimed += target.stat().st_size
+                        target.unlink()
+                    except OSError:
+                        pass
+    return reclaimed
+
+
 def execute(row, admitted, out, root, revision, stock_slots=1, *, automatic=False):
     kind = row["kind"]
     privacy_gate()
@@ -691,22 +727,34 @@ def execute(row, admitted, out, root, revision, stock_slots=1, *, automatic=Fals
         clean(root, revision)
         if kind == "stock":
             prep(row, root, revision)  # Re-pin actual binaries, assets, package set and fixture.
-            raw = json.loads(log.read_bytes())
-            if "scenarios" in row:
-                reports = stock_batch(raw, code, scenes, trial, row["kit"], row["rig"])
-                result.update(ok=code == 0 and all(r["status"] == "passed" for r in reports), reports=reports)
+            try:
+                raw = json.loads(log.read_bytes())
+            except ValueError:
+                if code == 0:
+                    raise
+                tail = [line.strip() for line in err.read_text(encoding="utf-8", errors="replace").splitlines() if line.strip()][-8:]
+                msg = " | ".join(tail) or "empty or non-JSON harness stdout"
+                result.update(ok=False, reason=f"stock harness exited {code}: {msg[:400]}")
             else:
-                data = outcome(raw, code)
-                if data["status"] == "passed":
-                    data["verified_package_boots"] = stock_boots(raw, trial, row["kit"], scenes[0],
-                                                                 row["rig"].get("linux_natives"),
-                                                                 row["rig"].get("headless_audio"),
-                                                                 row["rig"]["companion"]["sha256"])
-                    if "linux_natives" in row["rig"]:
-                        data["verified_linux_native_mirror"] = row["rig"]["linux_natives"]["sha256"]
-                    if "headless_audio" in row["rig"]:
-                        data["verified_headless_audio"] = row["rig"]["headless_audio"]
-                result.update(ok=data["status"] == "passed", report=data)
+                if "scenarios" in row:
+                    reports = stock_batch(raw, code, scenes, trial, row["kit"], row["rig"])
+                    result.update(ok=code == 0 and all(r["status"] == "passed" for r in reports), reports=reports)
+                else:
+                    data = outcome(raw, code)
+                    if data["status"] == "passed":
+                        data["verified_package_boots"] = stock_boots(raw, trial, row["kit"], scenes[0],
+                                                                     row["rig"].get("linux_natives"),
+                                                                     row["rig"].get("headless_audio"),
+                                                                     row["rig"]["companion"]["sha256"])
+                        if "linux_natives" in row["rig"]:
+                            data["verified_linux_native_mirror"] = row["rig"]["linux_natives"]["sha256"]
+                        if "headless_audio" in row["rig"]:
+                            data["verified_headless_audio"] = row["rig"]["headless_audio"]
+                    result.update(ok=data["status"] == "passed", report=data)
+            finally:
+                reclaimed = prune_stock_trial(trial, keep=bool(row.get("keep", False)))
+                if reclaimed:
+                    result["pruned_bytes"] = reclaimed
         elif kind == "modules":
             pin(row["release"])
             if code == 0:

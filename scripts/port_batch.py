@@ -398,6 +398,9 @@ def main(argv=None):
     if argv == ["--capacity"]:
         port_capacity.describe()
         return 0
+    if argv[:1] == ["--prune"]:
+        import port_prune
+        return port_prune.main(argv[1:])
     if argv[:1] == ["--prepare-native"]:
         from importer_cohort import prepare_native
         return prepare_native(argv[1:])
