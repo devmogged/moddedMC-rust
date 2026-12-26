@@ -204,7 +204,7 @@ async fn exercise(source: &Source<'_>, incarnation: u64, nbt: &NbtCompound) {
     assert!(!duplicate);
     assert!(
         last_phase().starts_with("durable archive decision:"),
-        "duplicate claim stopped at {}",
+        "repeated archive claim stopped at {}",
         last_phase()
     );
     // An occupied nonblocking checkpoint is a legitimate refusal, not a reason
