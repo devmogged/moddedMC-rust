@@ -546,6 +546,52 @@ class LayoutTest(JavaFixture):
         with self.assertRaisesRegex(ValueError, "shadows a selected inventory dependency"):
             select("Capture", "Plain", shadow=True)
 
+    def test_discarded_enclosing_guard_is_exact_and_pre_super(self):
+        # Actual JDK 25 Capture$1 lowering: final captured Context, unused
+        # outer instance null-checked and discarded, then original int sent
+        # unchanged to the external superclass.
+        l = port_layouts
+        owner, delegate, ctx = "trial/Capture", "trial/Capture$1", "trial/Context"
+        desc = f"(L{owner};IL{ctx};)V"
+        bank = ("PUTFIELD", owner, "inventory", f"L{l.HANDLER};")
+        capture = ("PUTFIELD", delegate, "val$ctx", f"L{ctx};")
+        owner_body = [
+            ("INSTANCE",), ("LOAD", "0"), ("INVOKESPECIAL", "java/lang/Object", "<init>", "()V"),
+            ("LOAD", "0"), ("NEW", delegate), ("DUP",), ("LOAD", "0"), ("INT", "8"),
+            ("LOAD", "1"), ("INVOKESPECIAL", delegate, "<init>", desc), bank, ("RETURN",),
+        ]
+        guard = [
+            ("LOAD", "1"), ("DUP",), ("INVOKESTATIC", "java/util/Objects", "requireNonNull",
+                                     "(Ljava/lang/Object;)Ljava/lang/Object;"), ("POP",), ("POP",),
+        ]
+        prefix = [("INSTANCE",), ("LOAD", "0"), ("LOAD", "3"), capture]
+        parent = [("LOAD", "0"), ("LOAD", "2"), ("INVOKESPECIAL", l.HANDLER, "<init>", "(I)V")]
+        key = (delegate, "<init>", desc)
+        methods = {
+            (owner, "<init>", f"(L{ctx};)V"): owner_body,
+            (owner, "<fields>", "-"): [("MUTABLE", bank[2], bank[3])],
+            (owner, "<writes>", "-"): [bank],
+            (delegate, "<type>", l.HANDLER): [],
+            (delegate, "<fields>", "-"): [("INSTANCE", capture[2], capture[3])],
+            (delegate, "<writes>", "-"): [capture],
+            key: prefix + guard + parent + [("RETURN",)],
+        }
+        rule = dict(kind="anonymous_item_handler", field=[owner, "inventory"], delegate=delegate)
+        self.assertEqual(l.constructor_width(methods, rule), 8)
+        for invalid in (
+                prefix + [("LOAD", "3"), *guard[1:]] + parent,
+                prefix + guard + guard + parent,
+                prefix + parent + guard,
+                prefix + guard[:-1] + parent,
+                prefix + [*guard[:2], ("INVOKESTATIC", "trial/Other", "requireNonNull",
+                                       "(Ljava/lang/Object;)Ljava/lang/Object;"), *guard[3:]] + parent):
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                l.constructor_width({**methods, key: invalid + [("RETURN",)]}, rule)
+        with self.assertRaises(ValueError):
+            l.constructor_width({**methods, (delegate, "<fields>", "-"):
+                                 [*methods[(delegate, "<fields>", "-")],
+                                  ("INSTANCE", "this$0", f"L{owner};")]}, rule)
+
     def test_physical_device_coordinates_follow_real_backings_and_constructor(self):
         # View order is not storage identity: this range starts at native slot 4,
         # its middle member is intentionally off screen, and player data is separate.

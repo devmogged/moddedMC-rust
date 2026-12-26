@@ -587,8 +587,19 @@ def anonymous_item_handler_width(methods, rule):
     seen = set()
     null_check = [("DUP",), ("INVOKESTATIC", "java/util/Objects", "requireNonNull",
                             "(Ljava/lang/Object;)Ljava/lang/Object;"), ("POP",)]
+    # javac may null-check and discard an otherwise unused enclosing object.
+    # It leaves the operand stack exactly as it found it and the caller passed
+    # the real non-null owner (LOAD 0), not another captured reference.
+    discard_enclosing = [("LOAD", slots[0]), *null_check, ("POP",)]
     pc, calls = 1, 0
     while pc < len(forward) - 1:
+        if forward[pc:pc+len(discard_enclosing)] == discard_enclosing:
+            if (calls or slots[0] not in captures
+                    or any(op[1] == "this$0" for op in declared)):
+                raise ValueError("anonymous inventory enclosing guard is not an unused original reference")
+            del captures[slots[0]]
+            pc += len(discard_enclosing)
+            continue
         if forward[pc:pc+3] == super_call:
             calls += 1
             pc += 3
