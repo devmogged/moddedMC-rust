@@ -237,6 +237,115 @@ jobs:
           export MODDEDMC_ASSET_JARS="$PUMPKIN_MINECRAFT_SERVER_JAR"
           export CARGO_TARGET_DIR="$RUNNER_TEMP/alex-combat-target"
           bash scripts/qualify-alex-combat.sh "$PWD/engine/target/debug/pack-dev" "$PWD/engine/target/debug/moddedmc-bot"
+      - name: Verify Frostbitten death facing on old and corrected stock packages
+        if: github.event_name == 'pull_request' && github.event.pull_request.number == 4940 && github.event.pull_request.head.repo.full_name == github.repository
+        timeout-minutes: 20
+        shell: bash
+        env:
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          APP_CANDIDATE: 6fc2ad1b1b3e864e4614bdba89d4c97278d66125
+          APP_BASE: 63e04c5415e35d0ac75dca7027bab6f30d95e52d
+          APP_PIN: 876ed03cefe10107e595fd8aafaf137ba7d39b6f
+        run: |
+          set -euo pipefail
+          [[ "$PR_HEAD" =~ ^[0-9a-f]{40}$ ]]
+          merge_head=$(git rev-parse HEAD)
+          old_engine=$(git -C engine/pumpkin rev-parse HEAD)
+          git fetch --no-tags --no-recurse-submodules --depth=2 origin "$PR_HEAD"
+          test "$(git rev-parse FETCH_HEAD)" = "$PR_HEAD"
+          test "$(git rev-parse "$PR_HEAD^")" = "$APP_CANDIDATE"
+          test "$(git diff --name-only "$APP_CANDIDATE" "$PR_HEAD")" = ".github/workflows/ci.yml"
+          git fetch --no-tags --no-recurse-submodules --depth=1 origin "$APP_BASE"
+          test "$(git rev-parse FETCH_HEAD)" = "$APP_BASE"
+          test "$(git diff --name-only "$APP_BASE" "$APP_CANDIDATE" | LC_ALL=C sort)" = "$(printf '%s\n' mods/legendary-monsters/src/frostbitten_golem.rs tests/scenarios/legendary-monsters-frostbitten-death-facing.txt)"
+          test "$(git rev-parse "$APP_BASE:engine/pumpkin")" = "$APP_PIN"
+          test "$(git rev-parse "$APP_CANDIDATE:engine/pumpkin")" = "$APP_PIN"
+          git checkout --detach "$APP_CANDIDATE"
+          trap 'git -C engine/pumpkin checkout --detach "$old_engine"; git checkout --detach "$merge_head"' EXIT
+          test "$(git rev-parse HEAD)" = "$APP_CANDIDATE"
+          git -C engine/pumpkin fetch --no-tags --no-recurse-submodules --depth=1 https://github.com/devmogged/mmc-engine.git "$APP_PIN"
+          test "$(git -C engine/pumpkin rev-parse FETCH_HEAD)" = "$APP_PIN"
+          git -C engine/pumpkin checkout --detach "$APP_PIN"
+          test "$(git -C engine/pumpkin rev-parse HEAD)" = "$APP_PIN"
+          echo "Exact old app=$APP_BASE candidate=$APP_CANDIDATE workflow_head=$PR_HEAD engine=$APP_PIN"
+          (cd engine && cargo build --locked -p pack-dev -p moddedmc-bot)
+          host="$PWD/engine/target/debug/pack-dev"
+          bot="$PWD/engine/target/debug/moddedmc-bot"
+          sha256sum "$host" "$bot"
+          # Both normal packages use only their tracked source; no original assets or overlay.
+          mkdir -p "$PWD/target"
+          proof=$(mktemp -d "$PWD/target/frostbitten-facing.XXXXXX")
+          mkdir "$proof/old" "$proof/new"
+          git checkout --detach "$APP_BASE"
+          test "$(git rev-parse HEAD)" = "$APP_BASE"
+          cargo build --locked --profile pack -p legendary-monsters
+          pwsh -NoProfile -File scripts/pack-mod.ps1 -Crate legendary-monsters -OutDir "$proof/old"
+          git diff --exit-code -- Cargo.lock engine/Cargo.lock
+          git checkout --detach "$APP_CANDIDATE"
+          test "$(git rev-parse HEAD)" = "$APP_CANDIDATE"
+          cargo build --locked --profile pack -p legendary-monsters
+          pwsh -NoProfile -File scripts/pack-mod.ps1 -Crate legendary-monsters -OutDir "$proof/new"
+          git diff --exit-code -- Cargo.lock engine/Cargo.lock
+          sha256sum "$proof/old/legendary-monsters.mmc" "$proof/new/legendary-monsters.mmc"
+          if cmp -s "$proof/old/legendary-monsters.mmc" "$proof/new/legendary-monsters.mmc"; then
+            echo "Old and candidate archives unexpectedly identical" >&2
+            exit 1
+          fi
+          candidate=tests/scenarios/legendary-monsters-frostbitten-death-facing.txt
+          # Exactly the six post-death expected frost orientations differ. Keep setup,
+          # actual eggs, health, tick-clock and independent Ancient Guardian identical.
+          python3 - "$candidate" "$proof/old-case.txt" <<'PY'
+          import sys
+          from pathlib import Path
+          candidate, old = map(Path, sys.argv[1:])
+          content = source = candidate.read_text(encoding="utf-8")
+          for tag, before in [
+              ("frost180", r"\[-?180(?:[.]0)?f, -?0(?:[.]0)?f\]"),
+              ("frost90", r"\[90(?:[.]0)?f, 15(?:[.]0)?f\]"),
+          ]:
+              prefix = "await-cmd 8 following entity data: "
+              suffix = f"$ && data get entity @e[tag={tag},limit=1] Rotation"
+              expected = prefix + r"\[-?0(?:[.]0)?f, -?0(?:[.]0)?f\]" + suffix
+              if content.count(expected) != 3:
+                  raise SystemExit(f"Unexpected native fixture expectations for {tag}")
+              content = content.replace(expected, prefix + before + suffix)
+          if len(source.splitlines()) != len(content.splitlines()) or sum(a != b for a, b in zip(source.splitlines(), content.splitlines())) != 6:
+              raise SystemExit("Old fixture must differ only in the six expected post-death frost orientations")
+          old.write_text(content, encoding="utf-8")
+          PY
+          failed=0
+          for which in old new; do
+            if [[ "$which" == old ]]; then
+              scenario="$proof/old-case.txt"
+              port=30361
+            else
+              scenario="$candidate"
+              port=30365
+            fi
+            run="run/ci-frostbitten-facing-$which"
+            test ! -e "$run"
+            if pwsh -NoProfile -File scripts/scenario.ps1 -Scenario "$scenario" -RunDir "$run" -Port "$port" -Seed 42 -ModsDirectory "$proof/$which" -RequiredMmcCount 1 -NoCache -FailFast -Keep -Exe "$host" -BotExe "$bot"; then
+              echo "Frostbitten $which case passed"
+            else
+              code=$?
+              failed=1
+              echo "Frostbitten $which case failed (exit $code)" >&2
+            fi
+            if cmp -s "$proof/$which/legendary-monsters.mmc" "$run/mods/legendary-monsters.mmc"; then
+              sha256sum "$run/mods/legendary-monsters.mmc"
+            else
+              failed=1
+              echo "Frostbitten $which staged archive differs or is absent" >&2
+            fi
+            if test -f "$run/scenario.log"; then
+              sha256sum "$run/scenario.log"
+            else
+              failed=1
+              echo "Frostbitten $which raw receipt missing" >&2
+            fi
+          done
+          exit "$failed"
+
       - name: Prune engine workspace crates before caching
         if: steps.cargo_cache.outputs.cache-hit != 'true'
         working-directory: engine
