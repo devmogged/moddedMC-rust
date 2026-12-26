@@ -18,12 +18,12 @@ cmd fill 8 302 4 24 302 12 minecraft:stone
 cmd setblock 15 299 8 minecraft:glowstone
 cmd setblock 28 299 8 minecraft:glowstone
 probe execute if block 15 299 8 minecraft:glowstone if block 28 299 8 minecraft:glowstone if block 16 302 8 minecraft:stone if block 16 301 8 minecraft:air if block 1 301 1 minecraft:air if block 16 295 8 minecraft:stone
-expect ^Test passed$
+expect ^(?:\[[^\r\n]+\]: System chat: )?Test passed$
 tick 80
 cmd setblock 28 299 8 minecraft:air
 tick 120
 probe execute if block 15 299 8 minecraft:glowstone if block 16 299 8 minecraft:air if block 28 299 8 minecraft:air if block 16 302 8 minecraft:stone if block 16 301 8 minecraft:air if block 1 301 1 minecraft:air
-expect ^Test passed$
+expect ^(?:\[[^\r\n]+\]: System chat: )?Test passed$
 # One stopped checkpoint pair only. compare-lights separately reads the
 # two explicitly saved light arrays from the sampled inner sections.
 snapshot settled

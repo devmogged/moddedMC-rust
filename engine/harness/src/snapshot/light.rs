@@ -276,6 +276,45 @@ mod tests {
     }
 
     #[test]
+    fn actual_fixture_requires_exact_native_or_java_system_chat_receipts() -> Result<(), String> {
+        let fixture = crate::scenario::parse(include_str!(
+            "../../../../tests/harness/saved-light-propagation.txt"
+        ))?;
+        let receipts: Vec<_> = fixture
+            .steps
+            .iter()
+            .filter_map(|step| match &step.action {
+                crate::scenario::Action::Expect(regex) => Some(regex),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(receipts.len(), 2);
+        for receipt in receipts {
+            for line in [
+                "Test passed",
+                "[Server thread/INFO]: System chat: Test passed",
+                "[17:23:59] [Server thread/INFO]: System chat: Test passed",
+                "[17:23:59] [Server thread/INFO] [minecraft/MinecraftServer]: System chat: Test passed",
+            ] {
+                assert!(receipt.is_match(line), "{line}");
+            }
+            for line in [
+                "Test failed",
+                "System chat: Test passed",
+                "unrelated]: System chat: Test passed",
+                "[Server thread/INFO]: Test passed",
+                "[Server thread/INFO]: System chat: Test passed. Count: 1",
+                "Test passed unexpectedly",
+                "before Test passed",
+                "Test passed\nextra",
+            ] {
+                assert!(!receipt.is_match(line), "{line}");
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
     fn signed_coordinates_air_and_nibble_axes_are_explicit() -> Result<(), String> {
         let samples = read(&chunk(vec![NbtTag::Compound(section(-1))]))?;
         assert_eq!(samples.len(), 8);

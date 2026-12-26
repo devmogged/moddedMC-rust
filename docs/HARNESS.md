@@ -427,6 +427,15 @@ differs, and 2 means data/geometry could not be verified. A match does not
 prove all light propagation, unsampled terrain, runtime packet delivery,
 cold-neighbor convergence, or client rendering.
 
+The first [matched-stock attempt](https://github.com/devmogged/moddedMC-rust/actions/runs/51929892181/job/160556673991)
+on source `eade4293` and engine `876ed03c` stopped before comparing the saved
+light arrays: the Java raw-console expectation was not matched at two points.
+There were no reported block-field differences or allowances. The strict
+fixture receipt now accepts native plain feedback and the established Java
+`System chat:` format, with synthetic controls for both parsed expectations.
+That source-only receipt correction has not had a new paired gameplay run.
+The fixture and the broader #2678 lighting comparison remain unqualified.
+
 The no-mod [saved-light fixture](../tests/harness/saved-light-propagation.txt)
 clears a padded, fully loaded high-altitude arena up to the build ceiling on both servers, constructs
 a roof and two emitters, removes one emitter after measured ticks, and keeps
