@@ -244,6 +244,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:equine_swimming](#equine-swimming-moddedmcequine_swimming-v1) | v1 | `set_lift` |
 | [moddedmc:equipment](#worn-and-held-equipment-moddedmcequipment-v1) | v1 | `on_worn_hurt`, `on_weapon_hit`, `worn_armor`, `on_successful_weapon_hit`, `living_armor`, `stack_slot`, `stack_prevents_armor_change`, `living_held_item`, `living_held_stack`, `set_living_equipment`, `start_living_use`, `stop_living_use`, `swing_living_arm`, `living_use_state`, `on_spawn_equipment`, `roll_spawn_equipment`, `on_vanilla_spawn`, `living_use_details`, `on_blocking_hit`, `attack_strength`, `damage_after_absorb`, `on_blocking_hurt`, `on_causing_weapon_hurt`, `blocking_use_duration`, `player_attack_aimed`, `player_stack_cooldown`, `damage_active_shield`, `on_death_drop`, `regional_difficulty`, `on_blocking_hit_with_damage`, `on_equipment_drop`, `on_equipment_conversion`, `inherit_max_health`, `disable_active_shield`, `record_held_item_use`, `powder_snow_boot_marker`, `on_player_equipment_admission`, `living_slot_stack`, `wear_armor_slot` |
 | `moddedmc:equipped_archive_transaction` | v1 | `compare`, `compare_item_use` |
+| [moddedmc:explosion_start](#whole-explosion-permission-moddedmcexplosion_start-v1) | v1 | `on_start` |
 | [moddedmc:fish_buckets](#fish-buckets-moddedmcfish_buckets-v1) | v1, v2 | `bind_native`, `air_supply` |
 | [moddedmc:fluid_reactions](#resident-fluid-reactions-moddedmcfluid_reactions-v1) | v1, v2 | `register_by_state` |
 | [moddedmc:fluid_stock_view](#exact-loaded-fluid-stock-moddedmcfluid_stock_view-v1) | v1, v2 | `variants` |
@@ -1798,6 +1799,21 @@ Stable seat occupants are at byte 776 and the native controlling passenger is at
 and Enemy uses the native targeting class. Crouching reads the live pose,
 which can differ from the sneak input flag. These methods return None on
 older hosts. A logical species may have a different class from its carrier.
+
+### Whole explosion permission (`moddedmc:explosion_start` v1)
+
+Use `interaction::require_explosion_start` to register one read-only policy per mod.
+After the ordinary plugin event allows the operation, the host asks each active
+policy for permission. Policies see the borrowed world, exact center and whether
+the direct source is a creative operator. An indirect owner is not the direct
+source. A missing direct source is not privileged. Do not modify the world or
+reenter the explosion queue from a policy.
+
+An immediate explosion needs permission before native effects or presentation.
+A queued explosion checks on its first processing step, not when it is added to
+the queue; saved work that already started is not re-authorized. A refusal stops
+that operation. This does not change the separate per-block filtering API, the
+behavior of other world edits, or the behavior of hosts without a policy.
 
 ### Ground item with a finite pickup delay (`moddedmc:delayed_item_drop` v1)
 

@@ -42,7 +42,43 @@ pub(crate) fn register(
     interaction.on_pre_use_ray(reg, use_ray)?;
     interaction.on_global_block_permission(reg, global_permission)?;
     interaction.on_entity_block_placement(reg, entity_placement)?;
-    interaction.on_explosion_blocks(reg, explosion_blocks)
+    interaction.on_explosion_blocks(reg, explosion_blocks)?;
+    if let Ok(start) = moddedmc_api::interaction::require_explosion_start() {
+        start.register::<TerritoryExplosion>(reg)?;
+    }
+    Ok(())
+}
+
+struct TerritoryExplosion;
+
+impl moddedmc_api::interaction::ExplosionStartPolicy for TerritoryExplosion {
+    fn permits(world: World<'_>, center: [f64; 3], creative_operator: bool) -> bool {
+        let cfg = crate::config::claims();
+        if !cfg.enabled || !cfg.protect_explosions || creative_operator {
+            return true;
+        }
+        admit_center(world.dimension_id(), center, |chunk| {
+            claim_commands::load_claims(world).map(|claims| claims.at(chunk).is_some())
+        })
+    }
+}
+
+fn admit_center(
+    dimension: Option<&str>,
+    center: [f64; 3],
+    occupied: impl FnOnce(Chunk) -> Option<bool>,
+) -> bool {
+    match dimension {
+        Some("minecraft:overworld") => {}
+        Some(_) => return true,
+        None => return false,
+    }
+    if !center.into_iter().all(f64::is_finite) {
+        return false;
+    }
+    // Recruits 1.15.2 uses Java's integer cast before converting to a chunk.
+    let chunk = Chunk::from_block(center[0] as i32, center[2] as i32);
+    occupied(chunk) == Some(false)
 }
 
 #[derive(Clone, Copy)]
@@ -282,4 +318,35 @@ fn protected_block(id: &str) -> bool {
             | "minecraft:chiseled_bookshelf"
             | "minecraft:decorated_pot"
     )
+}
+
+#[cfg(test)]
+mod start_tests {
+    use super::{Chunk, admit_center};
+
+    #[test]
+    fn territory_uses_precise_center_and_refuses_unreadable_claims() {
+        let overworld = Some("minecraft:overworld");
+        let center = [-16.9, 65.0, 31.99];
+        for (state, admitted) in [(Some(true), false), (Some(false), true), (None, false)] {
+            assert_eq!(
+                admit_center(overworld, center, |chunk| {
+                    assert_eq!(chunk, Chunk(-1, 1));
+                    state
+                }),
+                admitted
+            );
+        }
+        assert!(admit_center(
+            Some("minecraft:the_nether"),
+            center,
+            |_| unreachable!()
+        ));
+        assert!(!admit_center(None, center, |_| unreachable!()));
+        assert!(!admit_center(
+            overworld,
+            [0.0, f64::NAN, 0.0],
+            |_| unreachable!()
+        ));
+    }
 }

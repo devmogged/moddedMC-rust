@@ -186,6 +186,7 @@ pub struct PreActions {
     global_block_permission: Option<abi::GlobalBlockPermissionFn>,
     entity_block_placement: Option<abi::EntityBlockPlacementFn>,
     explosion_blocks: Option<abi::ExplosionBlocksFn>,
+    explosion_start: Option<abi::ExplosionStartFn>,
     recipe_taken: Option<abi::RecipeTakenFn>,
     explosion_resistance: Option<abi::ExplosionResistanceFn>,
     recipe_permission: Option<abi::RecipePermissionFn>,
@@ -197,6 +198,8 @@ static MINED_LOOT: RwLock<BTreeMap<String, abi::PlayerMinedLootFn>> = RwLock::ne
 static ENTITY_BLOCK_PLACEMENTS: crate::native::HookList<abi::EntityBlockPlacementFn> =
     crate::native::HookList::new();
 static GLOBAL_BLOCK_PERMISSIONS: crate::native::HookList<abi::GlobalBlockPermissionFn> =
+    crate::native::HookList::new();
+static EXPLOSION_START_CHECKS: crate::native::HookList<abi::ExplosionStartFn> =
     crate::native::HookList::new();
 static EXPLOSION_BLOCK_FILTERS: crate::native::HookList<abi::ExplosionBlocksFn> =
     crate::native::HookList::new();
@@ -527,6 +530,48 @@ unsafe extern "C" fn on_global_block_permission(
     }
     *slot = Some(callback);
     abi::code::OK
+}
+
+static EXPLOSION_START_INSTALLED: OnceLock<bool> = OnceLock::new();
+
+pub static EXPLOSION_START: abi::ExplosionStartV1 = abi::ExplosionStartV1 {
+    size: size_of::<abi::ExplosionStartV1>(),
+    on_start: register_explosion_start,
+};
+
+unsafe extern "C" fn register_explosion_start(reg: abi::Reg, cb: abi::ExplosionStartFn) -> i32 {
+    // SAFETY: the registrar belongs to the active mod.
+    let slot = &mut unsafe { crate::native::staging(reg) }
+        .pre_actions
+        .explosion_start;
+    if slot.is_some() {
+        return abi::code::DUPLICATE_ID;
+    }
+    if !*EXPLOSION_START_INSTALLED.get_or_init(|| {
+        pumpkin_core::world::explosion::install_explosion_start_permission(dispatch_explosion_start)
+    }) {
+        return abi::code::INVALID_DEFINITION;
+    }
+    *slot = Some(cb);
+    abi::code::OK
+}
+
+fn dispatch_explosion_start(
+    world: &World,
+    center: Vector3<f64>,
+    direct: Option<&dyn EntityBase>,
+) -> bool {
+    let Some(checks) = EXPLOSION_START_CHECKS.snapshot() else {
+        return true;
+    };
+    let privileged = direct
+        .and_then(EntityBase::get_player)
+        .is_some_and(Player::can_use_game_master_blocks);
+    let center = abi::Vec3([center.x, center.y, center.z]);
+    checks.iter().all(|check| {
+        // SAFETY: world is borrowed for the synchronous call; no registry guard is held.
+        unsafe { check(ptr::from_ref(world).cast(), center, privileged) }
+    })
 }
 
 unsafe extern "C" fn on_explosion_blocks(reg: abi::Reg, callback: abi::ExplosionBlocksFn) -> i32 {
@@ -1014,6 +1059,10 @@ pub fn register_pre_actions(actions: &PreActions) {
         })
     {
         tracing::error!("moddedmc: global block permission hook is already installed");
+    }
+    if let Some(callback) = actions.explosion_start {
+        // The native decision point was reserved successfully during staging.
+        EXPLOSION_START_CHECKS.push(callback);
     }
     if let Some(callback) = actions.explosion_blocks
         && !EXPLOSION_BLOCK_FILTERS.push_if_installed(callback, || {

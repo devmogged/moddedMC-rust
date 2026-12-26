@@ -622,6 +622,7 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         (abi::BORROWED_CAMERA, 1) => ptr::from_ref(&crate::remote_view::BORROWED_CAMERA).cast(),
         (abi::ENTITIES, 1) => ptr::from_ref(&crate::content::ENTITIES).cast(),
         (abi::DELAYED_ITEM_DROP, 1) => ptr::from_ref(&crate::stacks::DELAYED_ITEM_DROP).cast(),
+        (abi::EXPLOSION_START, 1) => ptr::from_ref(&crate::interaction::EXPLOSION_START).cast(),
         (abi::ITEM_STACKS, 1) => ptr::from_ref(&crate::stacks::ITEM_STACKS).cast(),
         (abi::GROUND_ENTITIES, 1) => ptr::from_ref(&crate::stacks::GROUND_ENTITIES).cast(),
         (abi::CARRIED_ITEM_TICKS, 1) => {
