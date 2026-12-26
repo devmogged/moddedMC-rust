@@ -2,7 +2,9 @@
 """Rank shared work, test generated ports and refresh reviewed modules. See --run-cohort --help for dispatch."""
 
 import argparse
+from concurrent.futures import ProcessPoolExecutor
 import json
+import os
 import subprocess
 import sys
 import zipfile
@@ -83,13 +85,38 @@ def inspect(entry, allowed, methods=None, *, allow_new=False):
     return report
 
 
-def scan(entries, allowed, *, methods=False, allow_new=False):
+def _resolve_jobs(value):
+    if value is not None:
+        return max(1, int(value))
+    env = os.environ.get("MMC_PORT_JOBS", "").strip()
+    if env:
+        try:
+            return max(1, int(env))
+        except ValueError:
+            return 1
+    return 1
+
+
+def _inspect_worker(args):
+    entry, allowed, allow_new = args
+    return inspect(entry, allowed, None, allow_new=allow_new)
+
+
+def scan(entries, allowed, *, methods=False, allow_new=False, jobs=1):
     if not isinstance(entries, list) or not entries:
         raise ValueError("expected a nonempty JSON array of releases")
     reports, groups, seen = [], defaultdict(Counter), set()
-    batch = port_classfile.MethodDiff() if methods else None
-    for entry in entries:
-        report = inspect(entry, allowed, batch, allow_new=allow_new)
+    needs_method_batch = bool(methods and any(isinstance(entry, dict) and "against" in entry for entry in entries))
+    workers = max(1, int(jobs or 1))
+    if not needs_method_batch and workers > 1 and len(entries) > 1:
+        tasks = [(entry, allowed, allow_new) for entry in entries]
+        with ProcessPoolExecutor(max_workers=min(workers, len(entries))) as pool:
+            raw_reports = list(pool.map(_inspect_worker, tasks))
+        batch = None
+    else:
+        batch = port_classfile.MethodDiff() if methods else None
+        raw_reports = [inspect(entry, allowed, batch, allow_new=allow_new) for entry in entries]
+    for entry, report in zip(entries, raw_reports):
         key = (Path(report["port"]).resolve(), report["sha256"])
         if key in seen:
             raise ValueError(f"duplicate release for {entry['port']}: {entry['jar']}")
@@ -268,7 +295,7 @@ def parse_args(argv):
     parser.add_argument("--art-baseline", type=Path, help="retain verified displays from a prior art trial's results.json")
     parser.add_argument("--port-number", type=int, default=25565, help="trial server port")
     parser.add_argument("-j", "--jobs", type=int, default=None,
-                        help="parallel worker count for --verify-actions and --verify-client (default: MMC_PORT_JOBS or 1)")
+                        help="parallel worker count for release scans, independent --modules refresh, --verify-actions and --verify-client (default: MMC_PORT_JOBS or 1)")
     args = parser.parse_args(argv)
     if args.limit < 1:
         parser.error("--limit must be positive")
@@ -422,7 +449,7 @@ def main(argv=None):
                 rows = port_modules.refresh(entries, args.adopt or (), regenerate=args.regenerate or (),
                                             bind_factory=args.bind_factory or (), factory_group=args.factory_group or (),
                                             write=args.write,
-                                            explicit=bool(args.port_dir))
+                                            explicit=bool(args.port_dir), jobs=_resolve_jobs(args.jobs))
                 if args.json:
                     print(json.dumps(rows, sort_keys=True, indent=2))
                 else:
@@ -512,7 +539,7 @@ def main(argv=None):
                 return verify(entries, args)
             from port_trial import trial
             return trial(entries, args)
-        report = scan(entries, set(args.recipe_type), methods=args.methods)
+        report = scan(entries, set(args.recipe_type), methods=args.methods, jobs=_resolve_jobs(args.jobs))
     except (OSError, ValueError, zipfile.BadZipFile, RuntimeError, subprocess.SubprocessError) as error:
         parser.error(str(error))
     if args.json:

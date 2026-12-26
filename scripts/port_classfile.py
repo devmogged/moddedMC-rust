@@ -4,6 +4,7 @@ import atexit
 import hashlib
 import os
 import re
+import shutil
 import struct
 import subprocess
 import tempfile
@@ -460,26 +461,107 @@ def builder_call(op, owner, names, argument=""):
             and op[2] in names and op[3] == f"({argument})L{owner};")
 
 
-@cache
-def _compiled_reader(reader, source):
-    """Compile the local reader once per process. Never put a release on either class path."""
-    directory = tempfile.TemporaryDirectory()
-    atexit.register(directory.cleanup)
-    root = Path(directory.name)
+def _reader_cache_root():
+    if os.environ.get("MMC_PORT_NO_READER_CACHE") == "1":
+        return None
+    override = os.environ.get("MMC_PORT_READER_CACHE_DIR")
+    if override:
+        return Path(override)
+    return Path(__file__).resolve().parent.parent / "cache" / "port-classfile-readers"
+
+
+def _resolve_jdk_tool(name, *, repo_root=None):
+    """Locate javac/java on PATH, JAVA_HOME, or the repo's cached JDK 25+."""
+    if shutil.which(name):
+        return name
+    suffix = ".exe" if os.name == "nt" else ""
+    leaf = name + suffix
+    java_home = os.environ.get("JAVA_HOME")
+    if java_home:
+        candidate = Path(java_home) / "bin" / leaf
+        if candidate.is_file():
+            return str(candidate)
+    root = Path(__file__).resolve().parent.parent if repo_root is None else Path(repo_root)
+    cache_dir = root / "cache"
+    if cache_dir.is_dir():
+        for jdk in sorted(cache_dir.glob("jdk-*"), reverse=True):
+            candidate = jdk / "bin" / leaf
+            if candidate.is_file():
+                return str(candidate)
+    return name
+
+
+def _javac_fingerprint():
+    javac = shutil.which("javac")
+    if not javac:
+        resolved = _resolve_jdk_tool("javac")
+        if resolved == "javac":
+            return "javac:missing"
+        javac = resolved
+    try:
+        resolved = Path(javac).resolve()
+        st = resolved.stat()
+        return f"{resolved}:{st.st_size}:{st.st_mtime_ns}"
+    except OSError:
+        return str(javac)
+
+
+def _compile_reader_into(root, reader, source):
     path = root / (reader + ".java")
     path.write_bytes(source)
-    cmd = ["javac", "-J-Xmx256m", "--release", "25", "-proc:none", "-encoding", "UTF-8",
+    cmd = [_resolve_jdk_tool("javac"), "-J-Xmx256m", "--release", "25", "-proc:none", "-encoding", "UTF-8",
            "--class-path", str(root), "-d", str(root), str(path)]
     process = subprocess.run(cmd, capture_output=True, timeout=90)
     if process.returncode:
         raise ValueError(f"JDK 25+ {reader} failed: " + process.stderr.decode(errors="replace")[:400])
+
+
+@cache
+def _compiled_reader(reader, source):
+    """Compile the local reader once per source/JDK fingerprint. Never put a release on either class path."""
+    cache_root = _reader_cache_root()
+    if cache_root is not None:
+        digest = hashlib.sha256(
+            f"v1\0{reader}\0{_javac_fingerprint()}\0".encode("utf-8") + source
+        ).hexdigest()[:24]
+        entry = cache_root / f"{reader}-{digest}"
+        ready = entry / ".ready"
+        primary = entry / f"{reader}.class"
+        if ready.is_file() and primary.is_file():
+            return str(entry)
+        stage = None
+        try:
+            cache_root.mkdir(parents=True, exist_ok=True)
+            stage = Path(tempfile.mkdtemp(prefix=f".tmp-{reader}-", dir=cache_root))
+            _compile_reader_into(stage, reader, source)
+            (stage / ".ready").write_text("ok\n", encoding="utf-8")
+            try:
+                os.replace(stage, entry)
+                stage = None
+                return str(entry)
+            except OSError:
+                if ready.is_file() and primary.is_file():
+                    return str(entry)
+                raise
+        except ValueError:
+            raise
+        except OSError:
+            pass
+        finally:
+            if stage is not None:
+                shutil.rmtree(stage, ignore_errors=True)
+
+    directory = tempfile.TemporaryDirectory()
+    atexit.register(directory.cleanup)
+    root = Path(directory.name)
+    _compile_reader_into(root, reader, source)
     return str(root)
 
 
 def _reader_command(reader, source, *options):
     # HotSpot container diagnostics are useful on stderr, not in the reader's
     # strict TSV or framed stdout protocol. Do not disable other logging.
-    return ["java", "-Xmx256m", "-Xlog:os+container=off:stdout",
+    return [_resolve_jdk_tool("java"), "-Xmx256m", "-Xlog:os+container=off:stdout",
             "-Xlog:os+container=warning:stderr",
             "--class-path", _compiled_reader(reader, source), reader, *options]
 

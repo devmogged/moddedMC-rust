@@ -417,11 +417,27 @@ pub struct BlockAssets {
     pub states: Vec<StateAssets>,
 }
 
-#[derive(Debug, Hash)]
+#[derive(Debug)]
 pub struct ItemAssets {
     pub id: String,
     pub model: String,
     pub gauge: Option<ItemGauge>,
+    pub energy_gauge: Option<ItemEnergyGauge>,
+    pub hide_from_creative: bool,
+}
+
+impl std::hash::Hash for ItemAssets {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        // Keep the previous cache-key sequence for all legacy items.
+        self.id.hash(state);
+        self.model.hash(state);
+        self.gauge.hash(state);
+        self.hide_from_creative.hash(state);
+        if let Some(gauge) = &self.energy_gauge {
+            "item_energy_gauge_v1".hash(state);
+            gauge.hash(state);
+        }
+    }
 }
 
 /// A pack declaration, never an authoritative item component.
@@ -462,6 +478,82 @@ impl ItemGauge {
                     && usize::from(wear.offset) + 2 <= moddedmc_api::abi::MAX_STACK_DATA
             })
     }
+}
+
+/// Separate catalog so older clients can keep using the legacy compact/wear gauge catalog.
+#[derive(Debug, Hash, serde::Serialize)]
+pub struct ItemEnergyGauge {
+    pub data_key: String,
+    pub capacity: i64,
+    pub tooltip_key: String,
+}
+
+impl ItemEnergyGauge {
+    pub fn valid(&self) -> bool {
+        let valid_key = |key: &str| {
+            key.len() <= 128
+                && key
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-' | b'.' | b':'))
+        };
+        !self.data_key.is_empty()
+            && valid_key(&self.data_key)
+            && valid_key(&self.tooltip_key)
+            && self.capacity > 0
+    }
+}
+
+#[test]
+fn absent_energy_profile_keeps_the_previous_item_hash_sequence() {
+    use std::hash::{DefaultHasher, Hash, Hasher};
+    let mut item = ItemAssets {
+        id: "example:old".into(),
+        model: "minecraft:item/paper".into(),
+        gauge: None,
+        energy_gauge: None,
+        hide_from_creative: false,
+    };
+    let mut old = DefaultHasher::new();
+    item.id.hash(&mut old);
+    item.model.hash(&mut old);
+    item.gauge.hash(&mut old);
+    item.hide_from_creative.hash(&mut old);
+    let before = old.finish();
+    let hash = |item: &ItemAssets| {
+        let mut hasher = DefaultHasher::new();
+        item.hash(&mut hasher);
+        hasher.finish()
+    };
+    assert_eq!(hash(&item), before);
+    item.energy_gauge = Some(ItemEnergyGauge {
+        data_key: "example:charge".into(),
+        capacity: 6_000_000_000,
+        tooltip_key: String::new(),
+    });
+    assert_ne!(hash(&item), before);
+}
+
+#[test]
+fn energy_gauge_metadata_retains_long_capacity_and_validates_keys()
+-> Result<(), Box<dyn std::error::Error>> {
+    let mut gauge = ItemEnergyGauge {
+        data_key: "example:energy".into(),
+        capacity: i64::MAX,
+        tooltip_key: "example.energy.stored".into(),
+    };
+    assert!(gauge.valid());
+    let encoded = serde_json::to_value(&gauge)?;
+    assert_eq!(encoded["capacity"].as_i64(), Some(i64::MAX));
+    gauge.capacity = 0;
+    assert!(!gauge.valid());
+    gauge.capacity = 5_000_000_000;
+    gauge.tooltip_key.clear();
+    assert!(gauge.valid());
+    gauge.data_key.push(' ');
+    assert!(!gauge.valid());
+    gauge.data_key.clear();
+    assert!(!gauge.valid());
+    Ok(())
 }
 
 /// Opt-in client presentation of an item carrying a block-position anchor.
@@ -2326,7 +2418,20 @@ fn creative_data_valid(value: &Value, depth: usize) -> bool {
     }
 }
 
-fn creative_stack(namespace: &str, entry: &Value, registered: &HashSet<&str>) -> Option<ItemStack> {
+fn hidden_creative_ids(items: &[ItemAssets]) -> HashSet<&str> {
+    items
+        .iter()
+        .filter(|item| item.hide_from_creative)
+        .map(|item| item.id.as_str())
+        .collect()
+}
+
+fn creative_stack(
+    namespace: &str,
+    entry: &Value,
+    registered: &HashSet<&str>,
+    hidden: &HashSet<&str>,
+) -> Option<ItemStack> {
     use pumpkin_core::data::datapack::context_provider_loader::json_value_to_nbt;
     use pumpkin_data::data_component_impl::{CustomDataImpl, CustomModelDataImpl};
 
@@ -2339,7 +2444,7 @@ fn creative_stack(namespace: &str, entry: &Value, registered: &HashSet<&str>) ->
         _ => return None,
     };
     let id = format!("{namespace}:{path}");
-    if !registered.contains(id.as_str()) {
+    if !registered.contains(id.as_str()) || hidden.contains(id.as_str()) {
         return None;
     }
     let mut stack = ItemStack::new(1, Item::from_registry_key(&id)?);
@@ -2421,7 +2526,8 @@ fn creative_variants_preserve_custom_data_and_model_flags_on_the_wire()
     use pumpkin_protocol::ser::NetworkReadExt;
 
     let registered = HashSet::from(["minecraft:paper"]);
-    let parse = |value: &Value| creative_stack("minecraft", value, &registered);
+    let hidden = HashSet::new();
+    let parse = |value: &Value| creative_stack("minecraft", value, &registered, &hidden);
     let plain = parse(&json!("paper")).ok_or("missing plain stack")?;
     let variant = parse(&json!({"item":"paper","components":{
         "minecraft:custom_data":{"age":-24000},
@@ -2459,6 +2565,69 @@ fn creative_variants_preserve_custom_data_and_model_flags_on_the_wire()
     ] {
         assert!(parse(&json!({"item":"paper","components":invalid})).is_none());
     }
+    Ok(())
+}
+
+#[test]
+fn creative_visibility_preserves_visible_variants_and_refuses_listed_hidden_items()
+-> Result<(), Box<dyn std::error::Error>> {
+    use pumpkin_protocol::ser::NetworkReadExt;
+
+    let items = [
+        ItemAssets {
+            id: "minecraft:paper".into(),
+            model: "minecraft:item/paper".into(),
+            gauge: None,
+            energy_gauge: None,
+            hide_from_creative: true,
+        },
+        ItemAssets {
+            id: "minecraft:stick".into(),
+            model: "minecraft:item/stick".into(),
+            gauge: None,
+            energy_gauge: None,
+            hide_from_creative: false,
+        },
+    ];
+    let registered = items.iter().map(|item| item.id.as_str()).collect();
+    let hidden = hidden_creative_ids(&items);
+    let variant = |item| json!({"item":item,"components":{"minecraft:custom_data":{"probe":17}}});
+    let entries = [
+        json!("stick"),
+        json!("paper"),
+        variant("paper"),
+        variant("stick"),
+    ];
+    let none_hidden = HashSet::new();
+    assert!(
+        entries
+            .iter()
+            .all(|entry| creative_stack("minecraft", entry, &registered, &none_hidden).is_some())
+    );
+    let catalog = entries
+        .iter()
+        .filter_map(|entry| creative_stack("minecraft", entry, &registered, &hidden))
+        .collect::<Vec<_>>();
+    let bytes = encode_creative_catalog(&catalog)?.ok_or("missing catalog")?;
+    let mut input = bytes.as_slice();
+    assert_eq!(input.get_var_int()?.0, 2);
+    for marker in [None, Some(17)] {
+        let size = usize::try_from(input.get_var_int()?.0)?;
+        let (mut entry, rest) = input.split_at_checked(size).ok_or("truncated catalog")?;
+        let stack =
+            ItemStackSerializer::read_untrusted_with_version(&mut entry, &CURRENT_MC_VERSION)?.0;
+        assert!(entry.is_empty());
+        assert_eq!(stack.item.id, Item::STICK.id);
+        assert_eq!(
+            stack
+                .custom_data_compound()
+                .and_then(|c| c.get_int("probe")),
+            marker
+        );
+        input = rest;
+    }
+    assert!(input.is_empty());
+    assert!(registered.contains("minecraft:paper"));
     Ok(())
 }
 
@@ -4063,6 +4232,7 @@ impl Pack {
             .map(|block| block.id.as_str())
             .chain(items.iter().map(|item| item.id.as_str()))
             .collect();
+        let hidden = hidden_creative_ids(items);
         let mobs = crate::mobs::registered_kinds();
         let namespaces: BTreeSet<_> = registered
             .iter()
@@ -4111,7 +4281,7 @@ impl Pack {
                 continue;
             };
             for entry in paths {
-                if let Some(stack) = creative_stack(namespace, &entry, &registered)
+                if let Some(stack) = creative_stack(namespace, &entry, &registered, &hidden)
                     && let Some(nbt) = stack.to_nbt()
                     && seen.insert(pumpkin_nbt::Nbt::from(nbt).write_canonical())
                 {
@@ -4911,6 +5081,7 @@ impl Pack {
 
     fn standalone_items(&mut self, items: &[ItemAssets]) -> io::Result<()> {
         let mut gauges = BTreeMap::new();
+        let mut energy_gauges = BTreeMap::new();
         for item in items {
             if let Some((namespace, path)) = item.id.split_once(':') {
                 let item_path = format!("assets/{namespace}/items/{path}.json");
@@ -4923,12 +5094,21 @@ impl Pack {
                 if let Some(gauge) = &item.gauge {
                     gauges.insert(&item.id, gauge);
                 }
+                if let Some(gauge) = &item.energy_gauge {
+                    energy_gauges.insert(&item.id, gauge);
+                }
             }
         }
         if !gauges.is_empty() {
             self.json(
                 "assets/moddedmc/moddedmc/item_gauges.json",
                 &serde_json::to_value(gauges)?,
+            )?;
+        }
+        if !energy_gauges.is_empty() {
+            self.json(
+                "assets/moddedmc/moddedmc/item_energy_gauges.json",
+                &serde_json::to_value(energy_gauges)?,
             )?;
         }
         Ok(())

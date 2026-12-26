@@ -3861,6 +3861,140 @@ class TestStructures(unittest.TestCase):
             self.assertIn("unavailable engine resource minecraft/worldgen/processor_list/fixture_missing.json",
                           str(report["sets"][0]["review"]))
 
+    def test_generated_static_pool_membership_and_start_guard(self):
+        relative = Path("crates/pumpkin-data/src/generated")
+        loader_relative = Path("crates/pumpkin-world/src/generation/structure/structures/jigsaw.rs")
+        generated_raw = (structures.ASSETS.parent / relative / "template_pool.rs").read_bytes()
+        loader_raw = (structures.ASSETS.parent / loader_relative).read_bytes()
+        # The actual tracked native bundle is read by ordinary tests only;
+        # expose no bundle data, just known membership and digest shape.
+        actual, digest = structures.native_pool_registry()
+        self.assertGreater(actual["minecraft:village/plains/town_centers"], 0)
+        self.assertRegex(digest, r"^[0-9a-f]{64}$")
+
+        fake = self.root / "pool-engine"
+        assets = fake / "assets"
+        vanilla = assets / "datapack/data"
+        plains = vanilla / "minecraft/worldgen/biome/plains.json"
+        plains.parent.mkdir(parents=True)
+        plains.write_text("{}", encoding="utf-8")
+        generated = fake / relative
+        generated.mkdir(parents=True)
+        source, bundle = generated / "template_pool.rs", generated / "template_pools.bin.gz"
+        loader = fake / loader_relative
+        loader.parent.mkdir(parents=True)
+        source.write_bytes(generated_raw)
+        loader.write_bytes(loader_raw)
+
+        strings = ["minecraft:empty", "minecraft:fixture_empty", "minecraft:fixture_fallback",
+                   "minecraft:fixture_house", "minecraft:fixture_list", "minecraft:fixture_feature"]
+        encoded = [name.encode("utf-8") for name in strings]
+        header = (struct.pack("<II", len(strings), sum(map(len, encoded)))
+                  + b"".join(struct.pack("<H", len(value)) for value in encoded)
+                  + b"".join(encoded))
+
+        def frame(records, suffix=b""):
+            return gzip.compress(header + struct.pack("<I", len(records))
+                                 + b"".join(records) + suffix, mtime=0)
+
+        empty = struct.pack("<HHH", 1, 0, 0)
+        # One weighted rigid single element, indexed names and legacy byte.
+        single = struct.pack("<HHHIBBHHB", 2, 0, 1, 3, 0, 1, 3, 0, 0)
+        # The generated frame also admits list/feature encoding as opaque
+        # membership; this does not assert native nested placement behavior.
+        listed = struct.pack("<HHHIBBHB", 4, 0, 1, 1, 1, 2, 2, 0) + struct.pack("<BH", 3, 5)
+        original = frame([empty, single, listed])
+        bundle.write_bytes(original)
+        rows = data()
+        rows["worldgen/template_pool/square.json"]["fallback"] = "minecraft:fixture_fallback"
+        release = self.jar("compiled-pool.jar", rows)
+        path = "minecraft/worldgen/template_pool/fixture_fallback.json"
+
+        with (patch.object(structures, "ASSETS", assets),
+              patch.object(structures, "VANILLA", vanilla)):
+            known, receipt = structures.native_pool_registry()
+            self.assertEqual(known, {"minecraft:fixture_empty": 0, "minecraft:fixture_fallback": 1,
+                                     "minecraft:fixture_list": 1})
+            report, files = structures.inspect(release)
+            self.assertNotIn("review", report["sets"][0])
+            self.assertIn(path, report["sets"][0]["engine"])
+            self.assertEqual(report["engine_resources"][path], receipt)
+            output = self.root / "compiled-pool.zip"
+            structures.stage(output, release, report, files)
+            with zipfile.ZipFile(output) as archive:
+                self.assertNotIn("data/" + path, archive.namelist())
+
+            # Same valid member and different bytes cannot satisfy the old receipt.
+            changed_single = single[:6] + struct.pack("<I", 4) + single[10:]
+            bundle.write_bytes(frame([empty, changed_single, listed]))
+            refused = self.root / "pool-drift.zip"
+            with self.assertRaisesRegex(ValueError, "engine dependency changed"):
+                structures.stage(refused, release, report, files)
+            self.assertFalse(refused.exists())
+            for malformed in (original + original, original[:-1], frame([single, empty]),
+                              frame([empty, empty]), frame([empty, single, listed], b"trailing"),
+                              frame([empty, single[:10] + b"\xff" + single[11:]]),
+                              frame([empty, single[:11] + b"\xff" + single[12:]]),
+                              frame([empty, single[:12] + b"\xff\xff" + single[14:]])):
+                bundle.write_bytes(malformed)
+                with self.assertRaises(ValueError):
+                    structures.native_pool_registry()
+            bundle.write_bytes(original)
+            source.write_bytes(generated_raw.replace(b"\n", b"\r\n"))
+            loader.write_bytes(loader_raw.replace(b"\n", b"\r\n"))
+            names, changed = structures.native_pool_registry()
+            self.assertEqual(names, known)
+            self.assertNotEqual(changed, receipt)
+            with self.assertRaisesRegex(ValueError, "engine dependency changed"):
+                structures.stage(refused, release, report, files)
+            self.assertFalse(refused.exists())
+            source.write_bytes(generated_raw)
+            loader.write_bytes(loader_raw)
+            bad_source = generated_raw.replace(b"map(|idx| &pools[idx])",
+                                               b"map(|_| &pools[0])", 1)
+            self.assertNotEqual(bad_source, generated_raw)
+            source.write_bytes(bad_source)
+            with self.assertRaisesRegex(ValueError, "invalid pinned engine template pool get path"):
+                structures.native_pool_registry()
+            source.write_bytes(generated_raw)
+
+            # A present named override wins over generated membership,
+            # even if malformed. An empty local fallback is legal.
+            selected = self.root / "compiled-pool-override.jar"
+            exact = json.dumps(dict(fallback="minecraft:empty", elements=[])).encode()
+            for raw, valid in ((exact, True), (b"not JSON", False)):
+                with zipfile.ZipFile(selected, "w") as archive:
+                    for member, value in rows.items():
+                        archive.writestr("data/demo/" + member,
+                                         value if isinstance(value, bytes) else json.dumps(value))
+                    archive.writestr("data/" + path, raw)
+                local = Release(selected, normalize=False)
+                override, staged_files = structures.inspect(local)
+                row, = override["sets"]
+                self.assertNotIn(path, row["engine"])
+                if valid:
+                    self.assertNotIn("review", row)
+                    target = self.root / "compiled-pool-override.zip"
+                    structures.stage(target, local, override, staged_files)
+                    with zipfile.ZipFile(target) as archive:
+                        self.assertEqual(archive.read("data/" + path), raw)
+                else:
+                    self.assertIn(path, row["review"])
+
+            rows["worldgen/structure/empty_start.json"] = dict(
+                rows["worldgen/structure/town.json"], start_pool="minecraft:fixture_empty")
+            rows["worldgen/structure_set/town.json"]["structures"].append(
+                dict(weight=1, structure="demo:empty_start"))
+            bad, _ = structures.inspect(self.jar("compiled-pool-empty-start.jar", rows))
+            self.assertIn("empty start pool minecraft/worldgen/template_pool/fixture_empty.json",
+                          bad["sets"][0]["review"]["demo/worldgen/structure/empty_start.json"])
+            # The same zero-element pool remains a legal opaque fallback.
+            rows.pop("worldgen/structure/empty_start.json")
+            rows["worldgen/structure_set/town.json"]["structures"].pop()
+            rows["worldgen/template_pool/square.json"]["fallback"] = "minecraft:fixture_empty"
+            healthy, _ = structures.inspect(self.jar("compiled-pool-empty-fallback.jar", rows))
+            self.assertNotIn("review", healthy["sets"][0])
+
     def test_missing_invalid_or_conflicting_inputs_cannot_emit_an_archive(self):
         rows = data()
         rows["structure/inn.nbt"] = gzip.compress(b"\x0a\0\0\x09" + name("blocks") + b"\x0a\xff\xff\xff\xff")

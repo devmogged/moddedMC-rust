@@ -215,6 +215,16 @@ component or additional packet. Unregistered items retain their normal bars;
 existing armor air bars retain precedence. The gauge is visual only and
 does not authorize any item transfer or change server-side storage.
 
+A separate optional `item_energy_gauge` profile writes `assets/moddedmc/moddedmc/item_energy_gauges.json`.
+It retains signed long capacities without changing the legacy catalog. Missing charge is zero,
+malformed non-long data suppresses the bar and tooltip, and valid charge is clamped to the declared
+capacity for display only. Zero charge has a visible empty red bar; the width is rounded from
+13 times the fraction and color follows the red–yellow–green hue. The gray tooltip groups long
+stored/capacity in white, uses an infinity mark for the maximum long, and truncates the floating-point percentage. As in the source profile, a value extremely close to
+an enormous capacity may round to 100% in that calculation; the stored/capacity text remains exact.
+A caller that does not require energy omits the declaration; disabled and unrelated items retain
+normal presentation. Older companions ignore the independent catalog.
+
 ## Alternate item-display poses
 
 Fixed transient item displays may also carry `moddedmc:item_display_alternative`
@@ -1139,7 +1149,7 @@ nonlocal item model remains unchanged.
 
 A Creative player using the companion sees **Server Mods** when the connected server supplies a catalog. Entries carry the item names, models, and components sent by the server during normal play. Taking a stack uses the normal Creative inventory action. The server checks the player's game mode.
 
-A pack can include `assets/<namespace>/moddedmc/creative.json` with a JSON array of item paths in display order. For example, `["bucket_of_moop", "dragonlord_sword"]` lists those two registered items within that namespace. The host includes registered block items too, skips missing and repeated entries, and orders namespaces alphabetically. Display models and other internal items stay out of the tab unless listed.
+A pack can include `assets/<namespace>/moddedmc/creative.json` with a JSON array of item paths in display order. For example, `["bucket_of_moop", "dragonlord_sword"]` lists those two registered items within that namespace. The host includes registered block items too, skips missing and repeated entries, and orders namespaces alphabetically. Display models and other internal items stay out of the tab unless listed. An owned standalone item marked with the optional `moddedmc:items.hide_from_creative` operation is always omitted from this catalog, including listed component variants; its model, registration and command access are unaffected.
 
 The host puts a versioned, bounded stack catalog in the verified resource pack. The companion uses it for the current connection and clears it on disconnect. Players can also obtain items through normal gameplay and commands.
 

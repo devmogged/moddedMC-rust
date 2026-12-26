@@ -288,6 +288,8 @@ def verify(entries, args):
     jobs = int(jobs_raw)
     if jobs < 1:
         raise ValueError("jobs must be positive")
+    if jobs > 1 and sys.platform.startswith("linux") and not env.get("MMC_CLIENT_SLOTS"):
+        env["MMC_CLIENT_SLOTS"] = str(min(jobs, 16))
     warm_client = bool(getattr(args, "warm_client", False) or os.environ.get("MMC_PORT_WARM_CLIENT", "").strip() == "1")
     runnable = [row for row in report["cases"] if row["status"] != "blocked"]
     if warm_client and len(runnable) > 1:

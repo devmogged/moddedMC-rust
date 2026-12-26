@@ -1,0 +1,16 @@
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:advance_time false
+cmd time set midnight
+botstart watcher
+await 30 \[bot\] joined as watcher
+bot physics manual
+cmd gamemode spectator watcher
+cmd tp watcher 1031.5 187 1028.5
+cmd forceload add 1024 1024 1039 1039
+await-cmd 20 ^Test passed && execute if loaded 1030 185 1030
+cmd fill 1025 184 1025 1038 184 1038 minecraft:stone
+cmd fill 1025 185 1025 1038 191 1038 minecraft:air
+cmd fill 1027 185 1027 1032 189 1032 minecraft:glass hollow
+cmd setblock 1030 186 1030 minecraft:water
+cmd tick freeze
+await 10 The game is frozen

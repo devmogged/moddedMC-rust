@@ -242,6 +242,21 @@ pub fn require_environment() -> Result<MobEnvironment, InterfaceUnavailable> {
 }
 
 impl MobEnvironment {
+    /// Let a registered species stand on the stable source surface of a fluid family.
+    /// Call once per family; flowing variants share its identity. This does not create
+    /// a collision shape underwater or supply automatic buoyancy.
+    pub fn add_standing_fluid(
+        self,
+        reg: &mut Registry<'_>,
+        kind: &str,
+        fluid: &str,
+    ) -> Result<(), RegistrationError> {
+        // SAFETY: the registration and identifiers are borrowed for this call.
+        RegistrationError::from_code(unsafe {
+            (self.0.add_standing_fluid)(reg.reg, s(kind), s(fluid))
+        })
+    }
+
     /// Set whether fluid currents push a registered species (`Entity.isPushedByFluid`).
     pub fn set_pushed_by_fluids(
         self,
@@ -2089,6 +2104,8 @@ pub enum MobsExtension {
     /// Native stateless falling blocks, including lazy presentation-only content.
     FallingBlockPreflight,
     BiomeSpawner,
+    /// Reversible native persistence (the saved PersistenceRequired flag).
+    Persistence,
 }
 
 /// A native villager's remembered point of interest.
@@ -2881,6 +2898,10 @@ impl Mobs {
             MobsExtension::BiomeSpawner => (
                 std::mem::offset_of!(abi::MobsV1, biome_spawner_position),
                 "moddedmc:mobs.biome_spawner",
+            ),
+            MobsExtension::Persistence => (
+                std::mem::offset_of!(abi::MobsV1, set_persistent),
+                "moddedmc:mobs.persistence",
             ),
         };
         if self.0.size >= end + size_of::<usize>() {
@@ -4931,6 +4952,22 @@ impl Mobs {
         unsafe { ((&raw const (*api).make_persistent).read())(mob.raw()) }
     }
 
+    /// Set or clear the native, saved `PersistenceRequired` flag.
+    ///
+    /// Clearing it does not immediately remove the mob or override other vanilla
+    /// persistence reasons (for example a custom name, vehicle or leash).
+    /// Returns false for non-mobs or hosts without `MobsExtension::Persistence`.
+    pub fn set_persistent(self, mob: Entity<'_>, persistent: bool) -> bool {
+        let Some(api) = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobsV1, set_persistent))
+        else {
+            return false;
+        };
+        // SAFETY: the field is size checked and the mob is live for the callback.
+        unsafe { ((&raw const (*api).set_persistent).read())(mob.raw(), persistent) }
+    }
+
     pub fn add_mob(self, reg: &mut Registry<'_>, mob: &Mob<'_>) -> Result<(), RegistrationError> {
         let attributes: Vec<abi::MobAttribute> = mob
             .attributes
@@ -5071,5 +5108,47 @@ impl Mobs {
                 abi::Str::new(archive_replacement),
             )
         }
+    }
+}
+
+#[cfg(test)]
+mod persistence_tests {
+    use super::*;
+
+    #[test]
+    fn persistent_extension_preserves_the_previous_prefix() {
+        let offset = std::mem::offset_of!(abi::MobsV1, set_persistent);
+        assert_eq!(
+            offset,
+            std::mem::offset_of!(abi::MobsV1, biome_spawner_position) + size_of::<usize>()
+        );
+        assert_eq!(size_of::<abi::MobsV1>(), offset + size_of::<usize>());
+
+        // Only require_extension is called; it checks the advertised size and
+        // does not dereference the table. Simulate the previous and new prefixes.
+        let previous = Mobs(InterfacePrefix {
+            ptr: std::ptr::null(),
+            size: offset,
+        });
+        assert!(previous.require_extension(MobsExtension::Taming).is_ok());
+        assert!(
+            previous
+                .require_extension(MobsExtension::BiomeSpawner)
+                .is_ok()
+        );
+        let missing = previous
+            .require_extension(MobsExtension::Persistence)
+            .unwrap_err();
+        assert_eq!(missing.name, "moddedmc:mobs.persistence");
+        assert_eq!(missing.version, 1);
+        let current = Mobs(InterfacePrefix {
+            ptr: std::ptr::null(),
+            size: size_of::<abi::MobsV1>(),
+        });
+        assert!(
+            current
+                .require_extension(MobsExtension::Persistence)
+                .is_ok()
+        );
     }
 }

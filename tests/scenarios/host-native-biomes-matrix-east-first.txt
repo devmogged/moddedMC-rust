@@ -1,0 +1,32 @@
+# Run with seed 12345 and exactly the built abi_biomes.mmc fixture.
+# East before west; also encounter concurrent callbacks in a fresh batch.
+mods target/fixtures/abi_biomes.mmc
+datapack tests/fixtures/host-native-biomes/datapack native-biomes
+start
+cmd datapack enable "file/native-biomes" last
+await 20 Loaded datapack 'native-biomes'
+stop
+start
+await-cmd 10 Seed: \[12345\]$ && execute in abi_biomes:target run seed
+# Two far-separated fresh regions (64 chunks apart) remove adjacent
+# preparation ambiguity: observe the first loaded marker while the other is unloaded.
+await-cmd 15 Test passed && execute in abi_biomes:target unless loaded 24 -59 1032 unless loaded 24 -59 2056
+cmd execute in abi_biomes:target run forceload add 16 1024 31 1039
+await-cmd 45 Test passed && execute in abi_biomes:target if loaded 24 -59 1032 if biome 24 -59 1032 abi_biomes:marker unless loaded 24 -59 2056
+cmd execute in abi_biomes:target run forceload add 16 2048 31 2063
+await-cmd 45 Test passed && execute in abi_biomes:target if loaded 24 -59 1032 if loaded 24 -59 2056 if biome 24 -59 1032 abi_biomes:marker if biome 24 -59 2056 abi_biomes:marker
+cmd execute in abi_biomes:target run forceload add 48 0 63 15
+await-cmd 45 Test passed && execute in abi_biomes:target if biome 56 -59 8 abi_biomes:marker
+cmd execute in abi_biomes:target run forceload add 0 0 47 15
+await-cmd 45 Test passed && execute in abi_biomes:target if biome 24 -59 8 abi_biomes:marker if biome 40 -59 8 abi_biomes:marker
+cmd execute in abi_biomes:target run forceload add 16 256 63 319
+await 60 ^native biome fixture: concurrent selector callbacks observed$
+await-cmd 60 Test passed && execute in abi_biomes:target if loaded 24 -59 264 if loaded 40 -59 312 if biome 24 -59 264 abi_biomes:marker if biome 40 -59 312 abi_biomes:marker
+steps host-native-biomes-matrix-positive
+stop
+start
+await-cmd 10 Seed: \[12345\]$ && execute in abi_biomes:target run seed
+await-cmd 45 Test passed && execute in abi_biomes:target if biome 24 -59 8 abi_biomes:marker if biome 40 -59 8 abi_biomes:marker if biome 56 -59 8 abi_biomes:marker if block 24 -59 8 minecraft:glass if block 24 -64 8 minecraft:bedrock
+await-cmd 60 Test passed && execute in abi_biomes:target if biome 24 -59 1032 abi_biomes:marker if biome 24 -59 2056 abi_biomes:marker
+stop
+reject-log (?i)panicked|failed to register|could not install native
