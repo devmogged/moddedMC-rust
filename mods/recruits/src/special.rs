@@ -725,13 +725,14 @@ fn report(world: World<'_>, mob: Entity<'_>, state: &Recruit, owner: [u8; 16]) {
             if !is_player && other.is_none() {
                 return;
             }
-            let target_owner = if is_player {
+            let team = if is_player {
                 mobs.uuid(e)
+                    .and_then(|uuid| factions.get()?.as_ref()?.team_of(uuid).map(str::to_owned))
             } else {
-                other.as_ref().and_then(|r| r.owner)
+                // ScoutEntity groups remaining visible recruits by the troop's
+                // own team, even after that troop was released from its owner.
+                mobs.team(e)
             };
-            let team = target_owner
-                .and_then(|uuid| factions.get()?.as_ref()?.team_of(uuid).map(str::to_owned));
             if other.as_ref().is_some_and(|r| {
                 r.owner == Some(owner) || (state.group.is_some() && state.group == r.group)
             }) {
