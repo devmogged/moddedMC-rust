@@ -12,11 +12,18 @@ use moddedmc_api::{
 };
 use serde::{Deserialize, Serialize};
 
+use crate::release_layouts::{GINGERBARREL_SLOTS, METAL_BARREL_SLOTS};
+
 type Nbt = BTreeMap<String, Value>;
-const ACCESS: [Access; 27] = [Access {
+const METAL_SLOTS: u8 = METAL_BARREL_SLOTS as u8;
+const GINGER_SLOTS: u8 = GINGERBARREL_SLOTS as u8;
+// The shared access array and route mask must fit both released logical banks.
+const _: () =
+    assert!(GINGERBARREL_SLOTS <= METAL_BARREL_SLOTS && METAL_BARREL_SLOTS < u64::BITS as usize);
+const ACCESS: [Access; METAL_BARREL_SLOTS] = [Access {
     take: true,
     insert: true,
-}; 27];
+}; METAL_BARREL_SLOTS];
 
 #[derive(Clone, Copy)]
 struct Barrel {
@@ -29,9 +36,9 @@ fn barrel(state: u32) -> Option<Barrel> {
     let state = crate::CONTENT.get()?.describe_state(state)?;
     let (id, _) = state.split_once('[')?;
     let (id, title, slots) = match id {
-        "alexscaves:metal_barrel" => ("alexscaves:metal_barrel", "Metal Barrel", 27),
-        "alexscaves:rusty_barrel" => ("alexscaves:rusty_barrel", "Rusty Barrel", 27),
-        "alexscaves:gingerbarrel" => ("alexscaves:gingerbarrel", "Gingerbarrel", 9),
+        "alexscaves:metal_barrel" => ("alexscaves:metal_barrel", "Metal Barrel", METAL_SLOTS),
+        "alexscaves:rusty_barrel" => ("alexscaves:rusty_barrel", "Rusty Barrel", METAL_SLOTS),
+        "alexscaves:gingerbarrel" => ("alexscaves:gingerbarrel", "Gingerbarrel", GINGER_SLOTS),
         _ => return None,
     };
     Some(Barrel { id, title, slots })
@@ -56,7 +63,7 @@ impl View {
 
     fn read(context: &[u8]) -> Option<Self> {
         let view: Self = fastnbt::from_bytes(context).ok()?;
-        matches!(view.slots, 9 | 27).then_some(view)
+        matches!(view.slots, GINGER_SLOTS | METAL_SLOTS).then_some(view)
     }
 
     fn snapshot(&self, world: World<'_>, incarnation: u64) -> Option<EntitySnapshot> {

@@ -307,10 +307,11 @@ pub(crate) fn grid_display_state(
 /// Each state's properties, face and powered or active flag.
 fn variants(def: &Definition) -> Vec<(String, u8, bool)> {
     if def.role == Role::Interface {
-        return vec![
-            ("active=false".into(), 0, false),
-            ("active=true".into(), 0, true),
-        ];
+        let initial = crate::release_block_defaults::INTERFACE_ACTIVE;
+        return [initial, !initial]
+            .into_iter()
+            .map(|active| (format!("active={active}"), 0, active))
+            .collect();
     }
     let detector = def.role == Role::Detector;
     let powered: &[bool] = if detector { &[false, true] } else { &[false] };
@@ -678,6 +679,20 @@ pub fn node(content: Content, state: u32) -> Option<Node> {
 #[cfg(test)]
 mod grid_rotation_tests {
     use super::*;
+
+    #[test]
+    fn released_interface_default_keeps_existing_state_order() {
+        let interface = definitions()
+            .find(|def| def.role == Role::Interface)
+            .unwrap();
+        assert_eq!(
+            variants(&interface),
+            vec![
+                ("active=false".into(), 0, false),
+                ("active=true".into(), 0, true),
+            ]
+        );
+    }
 
     #[test]
     fn three_screen_families_keep_the_old_states_and_the_whole_released_roll_cycle() {

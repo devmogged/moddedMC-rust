@@ -37,10 +37,10 @@ use std::{
 
 type Compound = HashMap<String, Value>;
 const IDS: [&str; 4] = [
-    "createaddition:connector",
-    "createaddition:small_light_connector",
-    "createaddition:large_connector",
-    "createaddition:redstone_relay",
+    crate::release_machine_owners::SMALL_CONNECTOR[0],
+    crate::release_machine_owners::SMALL_LIGHT_CONNECTOR[0],
+    crate::release_machine_owners::LARGE_CONNECTOR[0],
+    crate::release_machine_owners::REDSTONE_RELAY[0],
 ];
 pub(crate) const CONNECTOR_IDS: [&str; 3] = [IDS[0], IDS[1], IDS[2]];
 const NAMES: [&str; 4] = [

@@ -1220,7 +1220,7 @@ _RUST_WORDS = set(("as break const continue crate else enum extern false fn for 
                    "mod move mut pub ref return self static struct super trait true type unsafe use where while "
                    "async await dyn abstract become box do final gen macro override priv try typeof unsized "
                    "virtual yield").split())
-_SAVED_KEYS = {"access", "missing", "name", "setter", "expose_key"}
+_SAVED_KEYS = {"access", "missing", "name", "setter", "expose_key", "optional_read"}
 
 
 def _saved_method(code):
@@ -1268,6 +1268,7 @@ def _saved_pairs(code, owner, fields, guard, *, write):
 def scalar_codec(methods, owner, policy):
     """One unconditionally loaded and stored native scalar; not an inferred capacity or payment."""
     kind = policy["scalar_codec"]
+    rule, = policy["fields"].values()
     wire = "Int" if kind == "I" else "Long"
     match_pair = []
     for direction in ("read", "write"):
@@ -1298,6 +1299,8 @@ def scalar_codec(methods, owner, policy):
         operation = ("put" if write else "get") + wire
         opcode = "INVOKEVIRTUAL" if tag == _COMPOUND else "INVOKEINTERFACE"
         result = kind if tag == _COMPOUND else "Ljava/util/Optional;"
+        if not write and rule.get("optional_read") and tag == _COMPOUND:
+            raise ValueError("optional saved scalar requires the released optional input")
         target = (opcode, tag, operation, f"(Ljava/lang/String;{kind})V" if write else f"(Ljava/lang/String;){result}")
         if ops.count(target) != 1:
             raise ValueError("missing or ambiguous typed scalar operation")
@@ -1378,9 +1381,9 @@ def scalar_codec(methods, owner, policy):
         match_pair.append(key)
     if match_pair[0] != match_pair[1]:
         raise ValueError("stored and loaded scalar keys disagree")
-    rule, = policy["fields"].values()
     return {rule["name"]: dict(key=match_pair[0], kind=kind, missing=rule["missing"], take=False,
-                               setter=rule.get("setter", False), **({"expose_key": True} if rule.get("expose_key") else {}))}
+                               setter=rule.get("setter", False), **({"expose_key": True} if rule.get("expose_key") else {}),
+                               **({"optional_read": True} if rule.get("optional_read") else {}))}
 
 
 def _saved_policy(policy):
@@ -1392,10 +1395,13 @@ def _saved_policy(policy):
     guard = policy.get("guard")
     if (not isinstance(owner, str) or not re.fullmatch(rf"{_JAVA_NAME}(/{_JAVA_NAME})+", owner)
             or guard is not None and (not isinstance(guard, str) or not re.fullmatch(_JAVA_NAME, guard))
-            or policy["map"] not in ("HashMap", "BTreeMap")
+            or policy["map"] not in ("HashMap", "BTreeMap", "serde")
             or not isinstance(fields, dict) or not 1 <= len(fields) <= 32):
         raise ValueError("invalid saved-field owner, scope or container")
     scalar = "scalar_codec" in policy
+    serde = policy["map"] == "serde"
+    if serde and (scalar or guard is not None or "read_via" in policy):
+        raise ValueError("serde saved fields require direct unguarded assignments")
     if "scalar_action" in policy:
         action = policy["scalar_action"]
         if (not scalar or not isinstance(action, list) or len(action) != 2
@@ -1429,9 +1435,15 @@ def _saved_policy(policy):
                 or rule.get("access", "borrow") not in ("borrow", "take")
                 or type(rule.get("setter", False)) is not bool
                 or type(rule.get("expose_key", False)) is not bool
+                or type(rule.get("optional_read", False)) is not bool
                 or not isinstance(rule["name"], str) or not re.fullmatch(_NATIVE_FIELD, rule["name"])
                 or rule["name"] in names | _RUST_WORDS):
             raise ValueError(f"invalid saved-field binding: {java}")
+        if rule.get("optional_read") and (not scalar or rule["missing"] != "required"):
+            raise ValueError("optional read requires one required scalar field")
+        if serde and (rule["missing"] != "zero" or rule.get("access", "borrow") != "borrow"
+                      or rule.get("setter", False) or rule.get("expose_key", False)):
+            raise ValueError("serde saved fields require plain zero-default borrowed fields")
         names.add(rule["name"])
     if any(rule.get("access") == "take" for rule in fields.values()) and any(
             rule["missing"] == "required" for rule in fields.values()):
@@ -1471,6 +1483,8 @@ def saved_fields(methods, policy):
         raise ValueError("unpaired or changed saved-field key, type or receiver")
     if len({key for key, _ in read.values()}) != len(fields):
         raise ValueError("duplicate persisted key")
+    if policy["map"] == "serde" and any(kind not in ("I", "J") for _, kind in read.values()):
+        raise ValueError("serde saved fields require signed integer wire types")
     return {rule["name"]: dict(key=read[java][0], kind=read[java][1], missing=rule["missing"],
                                take=rule.get("access") == "take", setter=rule.get("setter", False),
                                **({"expose_key": True} if rule.get("expose_key") else {}))
@@ -1518,6 +1532,21 @@ def saved_module(fields, policy):
             output.extend(f"    {line}\n" if line else "\n" for line in body)
             output.append("}\n")
         return "".join(output).encode()
+    if policy["map"] == "serde":
+        # Preserve the existing native direct-serde record contract: a missing
+        # field defaults individually, a malformed field rejects the record.
+        # This is not a change to the Java numeric conversion policy.
+        if any(field["kind"] not in ("I", "J") or field["missing"] != "zero"
+               or field["take"] or field["setter"] or field.get("expose_key") for field in fields.values()):
+            raise ValueError("invalid serde saved-field representation")
+        rows = ["//! Generated by the release importer's saved-field renderer. Do not edit.",
+                "", "use serde::{Deserialize, Serialize};", "",
+                "#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]",
+                "#[serde(default)]", "pub(crate) struct SavedFields {"]
+        for name, field in fields.items():
+            rows += [f"    #[serde(rename = {json.dumps(field['key'])})]",
+                     f"    pub(crate) {name}: {_SAVED[field['kind']][0]},"]
+        return "\n".join([*rows, "}", ""]).encode()
     fallible = any(v["missing"] == "required" for v in fields.values())
     mutable = "mut " if any(v["take"] for v in fields.values()) else ""
     container = policy["map"]
@@ -1546,8 +1575,17 @@ def saved_module(fields, policy):
                  f"                Some(Value::{variant}(value)) => {value}{' == 1' if field['kind'] == 'Z' else ''},",
                  f"                _ => {fallback},",
                  "            },"]
-    rows += ["        })" if fallible else "        }", "    }", "",
-             f"    pub(crate) fn write_to(self, nbt: &mut {container}<String, Value>) {{"]
+    rows += ["        })" if fallible else "        }", "    }"]
+    optional = [(name, field) for name, field in fields.items() if field.get("optional_read")]
+    if optional:
+        if len(fields) != 1 or not fallible or mutable or len(optional) != 1:
+            raise ValueError("invalid optional saved-field representation")
+        name, field = optional[0]
+        key = f"{name.upper()}_KEY" if field.get("expose_key") else json.dumps(field["key"])
+        rows += ["", f"    pub(crate) fn read_optional(nbt: &{container}<String, Value>) -> Option<Option<Self>> {{",
+                 f"        if nbt.contains_key({key}) {{", "            Self::read(nbt).map(Some)",
+                 "        } else {", "            Some(None)", "        }", "    }"]
+    rows += ["", f"    pub(crate) fn write_to(self, nbt: &mut {container}<String, Value>) {{"]
     for name, field in fields.items():
         if field["setter"]:
             rows.append(f"        Self::set_{name}(nbt, self.{name});")
@@ -2016,6 +2054,13 @@ class ReleasedBlockDefaults:
         if len(candidates) != 1:
             raise ValueError("missing or ambiguous this-state default producer")
         start, pos = candidates[0]
+        chosen = self.literal_assignments(body, pos, end)
+        if not chosen or not _default_unconditional(body, edges, predecessors, start, end):
+            raise ValueError("conditional or unreachable default registration")
+        return self.complete_values(owner, chosen)
+
+    def literal_assignments(self, body, pos, end):
+        """Decode only a complete chain of literal writes to the current state."""
         chosen = {}
         while pos < end:
             name, kind, identity = self.field(body[pos])
@@ -2047,13 +2092,66 @@ class ReleasedBlockDefaults:
                 raise ValueError("unproved fluent default state assignment")
             chosen[name] = identity, value
             pos += 2
-        if not chosen or not _default_unconditional(body, edges, predecessors, start, end):
-            raise ValueError("conditional or unreachable default registration")
+        return chosen
+
+    def complete_values(self, owner, chosen):
         declared = self.declarations(owner)
         if (len(declared) != len(chosen) or len(set(declared)) != len(declared)
                 or {(name, identity) for name, _, identity in declared} != {(name, identity) for name, (identity, _) in chosen.items()}):
             raise ValueError("default assignment does not cover the complete declared state")
         return {name: value for name, (_, value) in sorted(chosen.items())}
+
+    def virtual_constructor(self, owner, parent, descriptor, key):
+        """A selected concrete supplier uses one parent-registered virtual default."""
+        props = f"L{BASE}state/BlockBehaviour$Properties;"
+        parent_desc = f"({props})V"
+        block = BASE + "Block"
+        getter = ("getDefaultState", f"()L{STATE};")
+        definition = ("getStateDefinition", f"()L{_DEFAULT_STATE_DEFINITION};")
+        if (descriptor != "()V" or self.type_row(owner)[0] != parent
+                or self.type_row(parent)[0] != block
+                or any(("class", name + ".class") in self.index.hashes or name in self.index.versioned
+                       for name in (block, STATE, _DEFAULT_HOLDER, _DEFAULT_STATE_DEFINITION))):
+            raise ValueError("unproved concrete virtual-default ancestry")
+        if any(len(list(owner_method_items(self.methods, name, "<init>"))) != 1 for name in (owner, parent)):
+            raise ValueError("review virtual-default constructor overloads")
+        if any((name, *definition) in self.methods
+               or (name, "registerDefaultState", f"(L{STATE};)V") in self.methods
+               for name in (owner, parent)):
+            raise ValueError("virtual default shadows native state definition or registration")
+        child = self.methods.get((owner, "<init>", descriptor), [])
+        # The only argument producer is a static properties factory on the
+        # exact selected registry identifier; it never receives this instance.
+        if (len(child) != 6 or child[:3] != [("INSTANCE",), ("LOAD", "0"), ("GETSTATIC", *key)]
+                or len(child[3]) != 4 or child[3][0] != "INVOKESTATIC"
+                or child[3][3] != f"({key[2]}){props}"
+                or child[4:] != [("INVOKESPECIAL", parent, "<init>", parent_desc), ("RETURN",)]):
+            raise ValueError("unproved concrete virtual-default constructor")
+        parent_init = self.methods.get((parent, "<init>", parent_desc), [])
+        if (len(parent_init) != 9 or parent_init[:7] != [
+                ("INSTANCE",), ("LOAD", "0"), ("LOAD", "1"),
+                ("INVOKESPECIAL", block, "<init>", parent_desc),
+                ("LOAD", "0"), ("LOAD", "0"), ("INVOKEVIRTUAL", parent, *getter)]
+                or parent_init[7] not in {("INVOKEVIRTUAL", name, "registerDefaultState", f"(L{STATE};)V")
+                                          for name in (parent, block)}
+                or parent_init[8] != ("RETURN",)):
+            raise ValueError("unproved parent virtual default registration")
+        base_getter = self.methods.get((parent, *getter), [])
+        if (len(base_getter) != 6 or base_getter[:2] != [("INSTANCE",), ("LOAD", "0")]
+                or base_getter[2] not in {("INVOKEVIRTUAL", name, *definition) for name in (parent, block)}
+                or base_getter[3:] != [
+                    ("INVOKEVIRTUAL", _DEFAULT_STATE_DEFINITION, "any", f"()L{_DEFAULT_HOLDER};"),
+                    ("CHECKCAST", STATE), ("ARETURN",)]):
+            raise ValueError("unproved parent virtual default factory")
+        concrete = self.methods.get((owner, *getter), [])
+        if (not 4 < len(concrete) <= 160
+                or concrete[:3] != [("INSTANCE",), ("LOAD", "0"), ("INVOKESPECIAL", parent, *getter)]
+                or concrete[-1] != ("ARETURN",)):
+            raise ValueError("unproved concrete virtual default factory")
+        chosen = self.literal_assignments(concrete, 3, len(concrete) - 1)
+        if not chosen:
+            raise ValueError("empty concrete virtual default factory")
+        return self.complete_values(owner, chosen)
 
     def integer_domain(self, rule):
         owner, field = rule["owner"], rule["field"]
@@ -2160,6 +2258,7 @@ class ReleasedBlockDefaults:
 def block_defaults_module(jar, policy, expected):
     """Emit exact complete source defaults. Native state transitions remain caller-owned."""
     from port_factory_receivers import ClassIndex, OWNER
+    from port_factory_block_entities import fabric_callback
     from port_hooks import reviewed_gameplay_archive
     if (not isinstance(policy, dict) or policy.keys() - {"bindings", "domains", "enums", "archive"}
             or any(not isinstance(policy.get(key, {}), dict) for key in ("bindings", "domains", "enums"))):
@@ -2175,12 +2274,20 @@ def block_defaults_module(jar, policy, expected):
         raise ValueError("changed block-default release")
     selected = {}
     with zipfile.ZipFile(jar) as archive:
-        mode = "--typed-tables" if enums else "--tables"
-        proof = ReleasedBlockDefaults(ClassIndex(archive, release.hashes, {mode: "<type>"},
-                                                max_classes=64, max_member=MAX_MEMBER), mode)
+        virtual_factory = any(isinstance(rule, dict) and "virtual" in rule for rule in bindings.values())
+        # Fabric startup may contain class literals before registration, as in
+        # the existing machine-owner pass. Preserve the same typed route proof.
+        mode = "--typed-tables" if enums or virtual_factory else "--tables"
+        index = ClassIndex(archive, release.hashes, {mode: "<type>"},
+                           max_classes=64, max_member=MAX_MEMBER)
+        if virtual_factory:
+            index.tables["--tables"] = index.tables[mode]
+        proof = ReleasedBlockDefaults(index, mode)
         for key, rule in sorted(bindings.items()):
+            required = {"owner", "super", "constructor", "properties"}
             if (not re.fullmatch(r"[a-z][a-z0-9_]*", key) or not isinstance(rule, dict)
-                    or set(rule) != {"owner", "super", "constructor", "properties"}
+                    or not required <= rule.keys() or rule.keys() - required - {"boolean_constants", "virtual"}
+                    or ("boolean_constants" in rule and rule["boolean_constants"] is not True)
                     or not all(isinstance(rule[k], str) and OWNER.fullmatch(rule[k]) for k in ("owner", "super"))
                     or not isinstance(rule["constructor"], str) or method_parameters(rule["constructor"]) is None
                     or not rule["constructor"].endswith(")V")
@@ -2188,10 +2295,30 @@ def block_defaults_module(jar, policy, expected):
                     or not all(isinstance(k, str) and re.fullmatch(r"[a-z][a-z0-9_]*", k) for k in rule["properties"])
                     or len(set(rule["properties"])) != len(rule["properties"])):
                 raise ValueError("invalid reviewed block-default binding")
-            values = proof.constructor(rule["owner"], rule["super"], rule["constructor"])
+            if "virtual" in rule:
+                virtual = rule["virtual"]
+                names = {"namespace", "common", "field", "load", "blocks", "entities"}
+                if (not isinstance(virtual, dict) or virtual.keys() != names
+                        or not isinstance(virtual["namespace"], str) or not re.fullmatch(r"[a-z0-9_]+", virtual["namespace"])
+                        or not isinstance(virtual["common"], str) or not OWNER.fullmatch(virtual["common"])
+                        or any(not isinstance(virtual[name], str) or not re.fullmatch(_JAVA_NAME, virtual[name])
+                               for name in ("field", "load", "blocks", "entities"))):
+                    raise ValueError("invalid reviewed virtual-default registration")
+                registry_key = fabric_callback(
+                    proof.index, virtual["namespace"], virtual["common"],
+                    {name: virtual[name] for name in ("load", "blocks", "entities")},
+                    selected_block=(virtual["field"], key, rule["owner"]),
+                )
+                values = proof.virtual_constructor(rule["owner"], rule["super"], rule["constructor"], registry_key)
+            else:
+                values = proof.constructor(rule["owner"], rule["super"], rule["constructor"])
             if set(values) != set(rule["properties"]):
                 raise ValueError(f"{key}: review changed block-default property domain")
             selected[key] = dict(owner=rule["owner"], properties=values)
+            if rule.get("boolean_constants"):
+                if any(value not in {"true", "false"} for value in values.values()):
+                    raise ValueError(f"{key}: expected complete boolean block defaults")
+                selected[key]["boolean_constants"] = True
         for key, rule in sorted(domains.items()):
             if (not re.fullmatch(r"[a-z][a-z0-9_]*", key) or not isinstance(rule, dict)
                     or set(rule) != {"owner", "field", "property", "origin", "count"}
@@ -2222,13 +2349,23 @@ def block_defaults_module(jar, policy, expected):
                 raise ValueError("invalid reviewed block enum-domain binding")
             selected[key] = proof.enum_domain(rule, jar, release)
     lines = ["//! Generated from released block state registration by scripts/port_blocks.py. Do not edit."]
-    if bindings:
+    selectors = [key for key in sorted(bindings) if not selected[key].get("boolean_constants")]
+    if selectors:
         lines += ["", "pub(crate) fn properties(block: &str) -> Option<&'static str> {", "    Some(match block {"]
-        for key in sorted(bindings):
+        for key in selectors:
             row = selected[key]
             selector = ",".join(f"{name}={value}" for name, value in row["properties"].items())
             lines.append(f"        {json.dumps(key)} => {json.dumps(selector)},")
         lines += ["        _ => return None,", "    })", "}"]
+    boolean_rows = [(f"{key}_{name}".upper(), value)
+                    for key in sorted(bindings) if selected[key].get("boolean_constants")
+                    for name, value in selected[key]["properties"].items()]
+    emitted = [key for key, _ in boolean_rows] + [key.upper() for key in domains.keys() | enums.keys()]
+    if len(emitted) != len(set(emitted)):
+        raise ValueError("overlapping generated block-default constant names")
+    if boolean_rows:
+        lines.append("")
+        lines.extend(f"pub(crate) const {key}: bool = {value};" for key, value in boolean_rows)
     if domains:
         lines.append("")
         for key in sorted(domains):
@@ -2511,12 +2648,14 @@ def placement_main():
     import argparse
     import sys
     from port_jar import safe_path
-    parser=argparse.ArgumentParser(description="Generate released placement, analogue outputs, or simple terrain tags")
+    parser=argparse.ArgumentParser(description="Generate released placement, analogue, saved-field or simple terrain outputs")
     parser.add_argument("jar", type=Path)
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--placement", type=Path)
     mode.add_argument("--comparator", type=Path)
     mode.add_argument("--full-outline-materials", type=Path, help="emit exact item-backed default outline donors")
+    mode.add_argument("--saved-fields", type=Path, help="emit an exact reviewed existing saved-field profile set")
+    parser.add_argument("--source-sha256", metavar="SHA256", help="required primary release pin for --saved-fields")
     mode.add_argument("--simple-terrain", metavar="SHA256", help="emit a tag from exact registered plain constructors")
     parser.add_argument("--entityless-rust", action="store_true",
                         help="emit explicit native entityless registration IDs instead of a terrain tag")
@@ -2525,6 +2664,10 @@ def placement_main():
     parser.add_argument("--check", type=Path, help="compare existing generated output instead of printing it")
     args=parser.parse_args()
     try:
+        if args.saved_fields and (not args.source_sha256 or not re.fullmatch("[a-f0-9]{64}", args.source_sha256)):
+            raise ValueError("saved-field generation requires an exact primary release SHA-256")
+        if not args.saved_fields and args.source_sha256 is not None:
+            raise ValueError("--source-sha256 requires --saved-fields")
         if args.entityless_rust and not args.simple_terrain:
             raise ValueError("entityless Rust output requires --simple-terrain")
         if args.registrate_provider and (not args.simple_terrain
@@ -2536,9 +2679,12 @@ def placement_main():
             ids = simple_terrain_ids(args.jar, args.simple_terrain, args.registrate_provider)
             body = simple_terrain_output(ids, args.simple_terrain, entityless_rust=args.entityless_rust)
         else:
-            path = args.placement or args.comparator or args.full_outline_materials
+            path = args.placement or args.comparator or args.full_outline_materials or args.saved_fields
             policy, _ = decode(safe_path(path).read_bytes(), path)
-            if args.full_outline_materials:
+            if args.saved_fields:
+                fields = select_saved_fields(args.jar, policy, expected=args.source_sha256)
+                body = saved_module(fields, policy)
+            elif args.full_outline_materials:
                 body = full_outline_materials(args.jar, policy)
             elif args.comparator:
                 if not isinstance(policy, dict) or not re.fullmatch("[0-9a-f]{64}", str(policy.get("source_sha256"))):
@@ -2549,7 +2695,10 @@ def placement_main():
                 if not isinstance(policy,dict) or set(policy)!={"source_sha256","bindings"}:raise ValueError("invalid placement policy")
                 body=placement_module(args.jar,policy["bindings"],policy["source_sha256"])
         if args.check:
-            if safe_path(args.check).read_text(encoding="utf8")!=body.decode():raise ValueError("native output differs from release")
+            target = safe_path(args.check)
+            matches = target.read_bytes() == body if args.saved_fields else target.read_text(encoding="utf8") == body.decode()
+            if not matches:
+                raise ValueError("native output differs from release")
         else:
             sys.stdout.buffer.write(body)
     except (OSError,ValueError,KeyError,zipfile.BadZipFile) as exc:

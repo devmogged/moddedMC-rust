@@ -53,6 +53,15 @@
         "outputInv"
       ],
       "kind": "item_handler"
+    },
+    "BASIN_SLOTS": {
+      "kind": "smart_inventory_pair",
+      "owner": "com/simibubi/create/content/processing/basin/BasinBlockEntity",
+      "delegate": "com/simibubi/create/content/processing/basin/BasinInventory",
+      "fields": [
+        "inputInventory",
+        "outputInventory"
+      ]
     }
   },
   "device_slots": {

@@ -202,20 +202,29 @@ def pinned_gameplay_adoption(port, current, old, inputs, adopt):
     return True
 
 
-def initial_modules(port, jar, families, *, expected=None, write=False):
-    """Create only missing new reviewed outputs; a later --adopt owns the receipt."""
-    port, jar = Path(port), Path(jar)
+_UNPLANNED_LOCK = object()
+
+
+def _initial_families(families):
     if (not isinstance(families, (list, tuple, set, frozenset)) or not families
             or not all(isinstance(name, str) and name in RUST for name in families)
             or len(set(families)) != len(families)):
         raise ValueError("choose distinct reviewed initial module families")
-    names = set(families)
+    return set(families)
+
+
+def _prepare_initial(port, jar, families, expected, planned_lock=_UNPLANNED_LOCK):
+    """Read/render one port without publishing any file, even in a worker."""
+    port, jar = Path(port), Path(jar)
+    names = _initial_families(families)
     if expected is not None and (not isinstance(expected, str) or not re.fullmatch(r"[0-9a-f]{64}", expected)):
         raise ValueError("expected an exact initial release SHA-256")
     record = port / LOCK
     if safe_path(port / port_sync.LOCK).exists():
         raise ValueError(f"{port}: refresh generated projects with --projects")
     old = read_lock(port)
+    if planned_lock is not _UNPLANNED_LOCK and old != planned_lock:
+        raise ValueError(f"{record} changed during initial module evidence planning")
     if old and names & old["modules"].keys():
         raise ValueError(f"{port}: already adopted modules must use normal --modules")
     if old is None and expected is None:
@@ -284,22 +293,35 @@ def initial_modules(port, jar, families, *, expected=None, write=False):
             pending[path] = raw
         elif port_sync.digest(inputs[path]) != port_sync.digest(raw):
             raise ValueError(f"{path}: initial generation refuses local edits")
-    # Check the actual reviewed source and all observed input files before
-    # publishing any output. The existing receipt is never part of writes;
-    # interrupted runs may resume from the already-matching output bytes.
-    with open(jar, "rb") as source:
-        if hashlib.file_digest(source, "sha256").hexdigest() != digest:
-            raise ValueError("initial module release changed during analysis")
-    if read_inputs(inputs) != inputs:
-        raise ValueError("initial module inputs changed during analysis")
+    row = dict(port=str(port), sha256=digest, modules=sorted(names),
+               changes=[path.relative_to(port).as_posix() for path in sorted(pending)],
+               receipt_written=False)
+    generated = {path.relative_to(port).as_posix(): hashlib.sha256(raw).hexdigest()
+                 for path, raw in sorted(outputs.items())}
+    return row, inputs, pending, generated
+
+
+def _verify_initial(sources, baselines, *, detailed=False):
+    # The existing receipt is never part of writes. All observed inputs and
+    # exact release pins must still match before any missing-only publication.
+    for jar, digest in dict.fromkeys(sources):
+        with open(jar, "rb") as source:
+            if hashlib.file_digest(source, "sha256").hexdigest() != digest:
+                prefix = f"{jar}: " if detailed else ""
+                raise ValueError(prefix + "initial module release changed during analysis")
+    for port, inputs in baselines:
+        if read_inputs(inputs) != inputs:
+            prefix = f"{port}: " if detailed else ""
+            raise ValueError(prefix + "initial module inputs changed during analysis")
+
+
+def initial_modules(port, jar, families, *, expected=None, write=False):
+    """Create only missing new reviewed outputs; a later --adopt owns the receipt."""
+    row, inputs, pending, _ = _prepare_initial(port, jar, families, expected)
+    _verify_initial([(Path(jar), row["sha256"])], [(Path(port), inputs)])
     if write:
         write_files(pending, missing_only=True)
-    return dict(port=str(port), sha256=digest, modules=sorted(names),
-                changes=[path.relative_to(port).as_posix() for path in sorted(pending)],
-                receipt_written=False)
-
-
-_UNPLANNED_LOCK = object()
+    return row
 
 
 def prepare(port, current, previous, adopt, regenerate=(), bind_factory=(), factory_group=(),
@@ -516,54 +538,155 @@ def _policy_archives(jar, name, policy, digests):
         yield sibling_release_path(jar, dep["jar"], dep["sha256"]), dep["sha256"]
 
 
-def _parallel_sources(entries, planned_locks):
-    """Return pinned archives and observed policies only for isolated port tasks."""
+def _source_plan(entries, planned_locks, *, initial=None):
+    """Find exact typed source dependencies and physical archive independence."""
     roots, shared = [], set()
     alternates, observed, digests = {}, {}, {}
+    isolated = True
+    for entry in entries:
+        port = Path(entry["port"])
+        root = port.resolve(strict=True)
+        if any(root == other or root in other.parents or other in root.parents for other in roots):
+            raise ValueError("overlapping module destinations")
+        roots.append(root)
+        old = planned_locks[port]
+        if initial is None and old is None:
+            raise ValueError("missing module receipt")
+        names = old["modules"] if initial is None else initial
+        jars = [Path(entry[key]) for key in ("jar", "against") if key in entry]
+        paths = set(jars)
+        rules = sorted({rule for name in names for rule in policies(port, name)})
+        observed[port] = read_inputs(rules)
+        for name in sorted(names):
+            # Only the main family policy declares typed sibling readers.
+            # Other exact local policy/receipt bytes are still observed.
+            rule = port / f"{name}-rules.json"
+            if (raw := observed[port].get(rule)) is None:
+                continue
+            policy, _ = decode(raw, rule)
+            for jar in jars:
+                for source, digest in _policy_archives(jar, name, policy, digests):
+                    if source in alternates and alternates[source] != digest:
+                        raise ValueError("conflicting module dependency pins")
+                    alternates[source] = digest
+                    paths.add(source)
+        assets = set()
+        for path in paths:
+            actual = path.resolve(strict=True)
+            if not actual.is_file():
+                raise ValueError("missing module input archive")
+            stat = actual.stat()
+            assets.add(("path", actual))
+            if stat.st_ino:
+                assets.add(("inode", stat.st_dev, stat.st_ino))
+        if assets & shared:
+            isolated = False  # One physical archive keeps the shared serial reader/cache.
+            if initial is None:
+                break  # Retain the existing refresh admission's early serial fallback.
+        shared.update(assets)
+    return alternates, observed, digests, isolated
+
+
+def _parallel_sources(entries, planned_locks):
+    """Return pinned archives and observed policies only for isolated port tasks."""
     try:
-        for entry in entries:
-            port = Path(entry["port"])
-            root = port.resolve(strict=True)
-            if any(root == other or root in other.parents or other in root.parents for other in roots):
-                return None
-            roots.append(root)
-            old = planned_locks[port]
-            if old is None:
-                return None  # Preserve the ordinary missing-receipt diagnostic.
-            jars = [Path(entry[key]) for key in ("jar", "against") if key in entry]
-            paths = set(jars)
-            rules = sorted({rule for name in old["modules"] for rule in policies(port, name)})
-            observed[port] = read_inputs(rules)
-            for name in sorted(old["modules"]):
-                # Only the main family policy declares typed sibling readers.
-                # Other exact local policy/receipt bytes are still observed.
-                rule = port / f"{name}-rules.json"
-                if (raw := observed[port].get(rule)) is None:
-                    continue
-                policy, _ = decode(raw, rule)
-                for jar in jars:
-                    for source, digest in _policy_archives(jar, name, policy, digests):
-                        if source in alternates and alternates[source] != digest:
-                            return None
-                        alternates[source] = digest
-                        paths.add(source)
-            assets = set()
-            for path in paths:
-                actual = path.resolve(strict=True)
-                if not actual.is_file():
-                    return None
-                stat = actual.stat()
-                assets.add(("path", actual))
-                if stat.st_ino:
-                    assets.add(("inode", stat.st_dev, stat.st_ino))
-            if assets & shared:
-                return None  # One physical archive keeps the shared serial reader/cache.
-            shared.update(assets)
+        alternates, observed, digests, isolated = _source_plan(entries, planned_locks)
+        if isolated:
+            return alternates, observed, digests
     except (OSError, ValueError, RuntimeError):
         # The original ordered analysis owns malformed/missing input diagnostics.
-        return None
-    return alternates, observed, digests
+        pass
+    return None
 
+
+def _initial_worker(task):
+    entry, names, planned_lock = task
+    # Existing bounded release/class scopes are created inside _prepare_initial.
+    return _prepare_initial(entry["port"], entry["jar"], names, entry["sha256"], planned_lock)
+
+
+def _initial_prepared(tasks, workers):
+    if workers > 1:
+        with ProcessPoolExecutor(max_workers=min(workers, len(tasks)), mp_context=get_context("spawn")) as pool:
+            yield from pool.map(_initial_worker, tasks)
+    else:
+        with reuse_release_metadata(), reuse_class_tables():
+            for task in tasks:
+                yield _initial_worker(task)
+
+
+# Only these initial families have a complete, reviewed local input
+# closure in the batch planner. Other generators may consult implicit
+# color, screen, sound or related port resources; use the ordinary
+# single-port writer until their exact input closure is separately added.
+_INITIAL_BATCH_FAMILIES = {"block_defaults", "machine"}
+
+
+def initial_batch(entries, families, *, write=False, jobs=1):
+    """Generate new selected families for exact pinned ports, with one parent write."""
+    names = _initial_families(families)
+    if unsupported := names - _INITIAL_BATCH_FAMILIES:
+        raise ValueError("initial batch needs complete reviewed input closure for "
+                         + ", ".join(sorted(unsupported)) + "; use one explicit port")
+    if not isinstance(entries, list) or not entries:
+        raise ValueError("expected a nonempty JSON list of pinned initial releases")
+    locks, initial_inputs, roots = {}, {}, set()
+    for entry in entries:
+        if (not isinstance(entry, dict) or entry.keys() != {"port", "jar", "sha256"}
+                or any(not isinstance(entry[k], str) or not entry[k] for k in ("port", "jar"))
+                or not isinstance(entry["sha256"], str) or not re.fullmatch(r"[0-9a-f]{64}", entry["sha256"])
+                or Path(entry["jar"]).suffix.lower() != ".jar"):
+            raise ValueError("initial batch entries require exact port, jar and SHA-256")
+        port = safe_path(Path(entry["port"]), directory=True)
+        root = port.resolve(strict=True)
+        if write and (port.absolute() != ROOT / "mods" / port.name or not port.name):
+            raise ValueError("an initial batch may only write directly under mods/")
+        if any(root == other or root in other.parents or other in root.parents for other in roots):
+            raise ValueError(f"duplicate or overlapping initial destination {port}")
+        roots.add(root)
+        locks[port] = read_lock(port)
+        # Observe local input bytes before task admission (including a missing
+        # receipt/output), not merely when each worker happens to start.
+        initial_inputs[port] = snapshot(port, names)
+        project = port / port_sync.LOCK
+        initial_inputs[port].update(read_inputs([project]))
+    alternates, observed, digests, isolated = _source_plan(entries, locks, initial=names)
+    tasks = [(entry, tuple(sorted(names)), locks[Path(entry["port"])]) for entry in entries]
+    workers = max(1, int(jobs or 1)) if isolated else 1
+    if len(tasks) < 2:
+        workers = 1
+    rows, baselines, pending, sources = [], [], {}, []
+    for entry, (row, inputs, files, generated) in zip(entries, _initial_prepared(tasks, workers), strict=True):
+        port, jar = Path(entry["port"]), Path(entry["jar"])
+        if row["port"] != str(port) or row["sha256"] != entry["sha256"]:
+            raise ValueError("initial batch worker returned a different source")
+        if any(inputs.get(path) != raw or path not in inputs
+               for path, raw in initial_inputs[port].items()) or any(
+               inputs.get(path) != raw or path not in inputs for path, raw in observed[port].items()):
+            raise ValueError(f"{port}: initial module inputs changed during admission")
+        if jar in digests and digests[jar] != row["sha256"]:
+            raise ValueError(f"{jar}: initial module release changed during dependency planning")
+        if any(path in pending for path in files):
+            raise ValueError("overlapping initial generated outputs")
+        # Report exact generated bytes, not just filenames. An existing local
+        # CRLF/normalized match remains available to the ordinary single-port
+        # mode, but cannot masquerade as byte-identical batch output.
+        for relative, digest in generated.items():
+            path = port / relative
+            raw = files.get(path, inputs.get(path))
+            if raw is None or hashlib.sha256(raw).hexdigest() != digest:
+                raise ValueError(f"{path}: initial batch requires byte-identical generated output")
+        row["generated_sha256"] = generated
+        rows.append(row)
+        baselines.append((port, inputs))
+        pending.update(files)
+        sources.append((jar, row["sha256"]))
+    # Both serial and parallel modes complete every ordered analysis and
+    # recheck every reviewed sibling and local input before the sole writer.
+    _verify_initial([*sources, *alternates.items()], baselines, detailed=True)
+    if write:
+        write_files(pending, missing_only=True)
+    return rows
 
 def _prepare_entry(entry, releases, planned_lock, adopt, regenerate, bind_factory, factory_group):
     port = Path(entry["port"])
