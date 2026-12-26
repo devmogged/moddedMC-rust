@@ -33,7 +33,7 @@ cmd gamemode survival delver
 cmd summon alexscaves:corrodent 4103.5 200 4103.5 {PersistenceRequired:1b,Tags:["soil_hunter"]}
 await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:corrodent,tag=soil_hunter]
 await-cmd 8 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[tag=soil_hunter,limit=1] UUID
-await-cmd 8 \[Bb\]ase value of attribute .* is 16(?:\.0)?$ && attribute @e[tag=soil_hunter,limit=1] minecraft:follow_range base get
+await-cmd 8 The base value of attribute Mob Follow Range for entity Silverfish is 16$ && attribute @e[tag=soil_hunter,limit=1] minecraft:follow_range base get
 await-cmd 8 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity delver UUID
 cmd tick unfreeze
 await-cmd 8 actual-native-target-within-released-range$ && execute if entity @a[name=delver,gamemode=survival,x=4118,y=199,z=4103,dx=0,dy=2,dz=0,nbt={Health:100f},limit=1] run say actual-native-target-within-released-range
