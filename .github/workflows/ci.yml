@@ -272,12 +272,14 @@ jobs:
           [[ "$PR_HEAD" =~ ^[0-9a-f]{40}$ ]]
           product=f5c803397fcf97d396c9d27aa34a12298407b55b
           base=2d886b362348ca86ad7d76abe49f47e18b00906b
-          git fetch --no-tags --depth=3 origin "$PR_HEAD"
+          git fetch --no-tags --depth=6 origin "$PR_HEAD"
           merged=$(git rev-parse HEAD)
           trap 'git checkout --quiet --detach "$merged"' EXIT
-          previous_proof=fdc1b72ab88f7650b285a9f6dcbfd8dec4da3e61
-          test "$(git show -s --format=%P "$PR_HEAD")" = "$previous_proof"
-          test "$(git show -s --format=%P "$previous_proof")" = "$product"
+          first_proof=fdc1b72ab88f7650b285a9f6dcbfd8dec4da3e61
+          path_proof=da96efe738a76651bce5c815fb987d126ed774f6
+          test "$(git show -s --format=%P "$PR_HEAD")" = "$path_proof"
+          test "$(git show -s --format=%P "$path_proof")" = "$first_proof"
+          test "$(git show -s --format=%P "$first_proof")" = "$product"
           test "$(git show -s --format=%P "$product")" = "$base"
           test "$(git rev-parse "$product^{tree}")" = 8cb07ce558f52342a39976d354bfff53edf48403
           test "$(git diff --name-only "$product" "$PR_HEAD")" = ".github/workflows/ci.yml"
