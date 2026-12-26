@@ -1,0 +1,255 @@
+# -Seed 26075
+# OLD ONLY. Exact-stock Controller hand route must finish the first eligible physical member, while the current one-unit native Hopper route is a separate positive comparator.
+mods target/mods/sophisticated-storage.mmc target/mods/sophisticated-backpacks.mmc
+start
+await 25 moddedmc: loaded sophisticated-storage
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024 1055 1039
+await-cmd 15 \bCONTROLLER_MEMBER_ARENA_READY$ && execute if loaded 1028 100 1028 if loaded 1040 100 1028 run say CONTROLLER_MEMBER_ARENA_READY
+cmd fill 1024 99 1024 1055 99 1039 minecraft:smooth_stone
+cmd fill 1024 100 1024 1055 104 1039 minecraft:air
+botstart RankKeeper
+await 25 \[bot\] joined as RankKeeper
+cmd gamemode survival RankKeeper
+cmd item replace entity RankKeeper hotbar.0 with sophisticatedstorage:controller[minecraft:custom_data={MemberRankShell:3310}]
+await-cmd 15 \bCONTROLLER_MEMBER_SHELL_3310_READY$ && execute if data entity RankKeeper Inventory[{Slot:0b,id:"sophisticatedstorage:controller",count:1,components:{"minecraft:custom_data":{MemberRankShell:3310}}}] run say CONTROLLER_MEMBER_SHELL_3310_READY
+cmd tp RankKeeper 1028.5 100 1025.5 0 25
+await 12 \[bot\] teleported to .*1028\.5.*100\.0.*1025\.5
+bot hotbar 0
+await 12 ^\[bot\] did: hotbar 0$
+bot place 1028 99 1028 up
+await 12 ^\[bot\] did: place 1028 99 1028 up$
+await-cmd 15 \bCONTROLLER_MEMBER_SHELL_3310_PLACED$ && execute if block 1028 100 1028 sophisticatedstorage:controller unless data entity RankKeeper Inventory[{Slot:0b}] run say CONTROLLER_MEMBER_SHELL_3310_PLACED
+cmd item replace entity RankKeeper hotbar.0 with sophisticatedstorage:barrel[minecraft:custom_data={MemberRankShell:3311}]
+await-cmd 15 \bCONTROLLER_MEMBER_SHELL_3311_READY$ && execute if data entity RankKeeper Inventory[{Slot:0b,id:"sophisticatedstorage:barrel",count:1,components:{"minecraft:custom_data":{MemberRankShell:3311}}}] run say CONTROLLER_MEMBER_SHELL_3311_READY
+cmd tp RankKeeper 1027.5 100 1025.5 0 25
+await 12 \[bot\] teleported to .*1027\.5.*100\.0.*1025\.5
+bot hotbar 0
+await 12 ^\[bot\] did: hotbar 0$
+bot place 1027 99 1028 up
+await 12 ^\[bot\] did: place 1027 99 1028 up$
+await-cmd 15 \bCONTROLLER_MEMBER_SHELL_3311_PLACED$ && execute if block 1027 100 1028 sophisticatedstorage:barrel unless data entity RankKeeper Inventory[{Slot:0b}] run say CONTROLLER_MEMBER_SHELL_3311_PLACED
+cmd item replace entity RankKeeper hotbar.0 with sophisticatedstorage:barrel[minecraft:custom_data={MemberRankShell:3312}]
+await-cmd 15 \bCONTROLLER_MEMBER_SHELL_3312_READY$ && execute if data entity RankKeeper Inventory[{Slot:0b,id:"sophisticatedstorage:barrel",count:1,components:{"minecraft:custom_data":{MemberRankShell:3312}}}] run say CONTROLLER_MEMBER_SHELL_3312_READY
+cmd tp RankKeeper 1029.5 100 1025.5 0 25
+await 12 \[bot\] teleported to .*1029\.5.*100\.0.*1025\.5
+bot hotbar 0
+await 12 ^\[bot\] did: hotbar 0$
+bot place 1029 99 1028 up
+await 12 ^\[bot\] did: place 1029 99 1028 up$
+await-cmd 15 \bCONTROLLER_MEMBER_SHELL_3312_PLACED$ && execute if block 1029 100 1028 sophisticatedstorage:barrel unless data entity RankKeeper Inventory[{Slot:0b}] run say CONTROLLER_MEMBER_SHELL_3312_PLACED
+cmd item replace entity RankKeeper hotbar.0 with sophisticatedstorage:controller[minecraft:custom_data={MemberRankShell:3313}]
+await-cmd 15 \bCONTROLLER_MEMBER_SHELL_3313_READY$ && execute if data entity RankKeeper Inventory[{Slot:0b,id:"sophisticatedstorage:controller",count:1,components:{"minecraft:custom_data":{MemberRankShell:3313}}}] run say CONTROLLER_MEMBER_SHELL_3313_READY
+cmd tp RankKeeper 1040.5 100 1025.5 0 25
+await 12 \[bot\] teleported to .*1040\.5.*100\.0.*1025\.5
+bot hotbar 0
+await 12 ^\[bot\] did: hotbar 0$
+bot place 1040 99 1028 up
+await 12 ^\[bot\] did: place 1040 99 1028 up$
+await-cmd 15 \bCONTROLLER_MEMBER_SHELL_3313_PLACED$ && execute if block 1040 100 1028 sophisticatedstorage:controller unless data entity RankKeeper Inventory[{Slot:0b}] run say CONTROLLER_MEMBER_SHELL_3313_PLACED
+cmd item replace entity RankKeeper hotbar.0 with sophisticatedstorage:barrel[minecraft:custom_data={MemberRankShell:3314}]
+await-cmd 15 \bCONTROLLER_MEMBER_SHELL_3314_READY$ && execute if data entity RankKeeper Inventory[{Slot:0b,id:"sophisticatedstorage:barrel",count:1,components:{"minecraft:custom_data":{MemberRankShell:3314}}}] run say CONTROLLER_MEMBER_SHELL_3314_READY
+cmd tp RankKeeper 1039.5 100 1025.5 0 25
+await 12 \[bot\] teleported to .*1039\.5.*100\.0.*1025\.5
+bot hotbar 0
+await 12 ^\[bot\] did: hotbar 0$
+bot place 1039 99 1028 up
+await 12 ^\[bot\] did: place 1039 99 1028 up$
+await-cmd 15 \bCONTROLLER_MEMBER_SHELL_3314_PLACED$ && execute if block 1039 100 1028 sophisticatedstorage:barrel unless data entity RankKeeper Inventory[{Slot:0b}] run say CONTROLLER_MEMBER_SHELL_3314_PLACED
+cmd item replace entity RankKeeper hotbar.0 with sophisticatedstorage:barrel[minecraft:custom_data={MemberRankShell:3315}]
+await-cmd 15 \bCONTROLLER_MEMBER_SHELL_3315_READY$ && execute if data entity RankKeeper Inventory[{Slot:0b,id:"sophisticatedstorage:barrel",count:1,components:{"minecraft:custom_data":{MemberRankShell:3315}}}] run say CONTROLLER_MEMBER_SHELL_3315_READY
+cmd tp RankKeeper 1041.5 100 1025.5 0 25
+await 12 \[bot\] teleported to .*1041\.5.*100\.0.*1025\.5
+bot hotbar 0
+await 12 ^\[bot\] did: hotbar 0$
+bot place 1041 99 1028 up
+await 12 ^\[bot\] did: place 1041 99 1028 up$
+await-cmd 15 \bCONTROLLER_MEMBER_SHELL_3315_PLACED$ && execute if block 1041 100 1028 sophisticatedstorage:barrel unless data entity RankKeeper Inventory[{Slot:0b}] run say CONTROLLER_MEMBER_SHELL_3315_PLACED
+await-cmd 15 \bCONTROLLER_MEMBER_MEMBERS_ATTACHED$ && execute if data block 1027 100 1028 "sophisticatedstorage:adjacent_controller" if data block 1029 100 1028 "sophisticatedstorage:adjacent_controller" if data block 1039 100 1028 "sophisticatedstorage:adjacent_controller" if data block 1041 100 1028 "sophisticatedstorage:adjacent_controller" if block 1028 100 1028 sophisticatedstorage:controller if block 1040 100 1028 sophisticatedstorage:controller run say CONTROLLER_MEMBER_MEMBERS_ATTACHED
+cmd item replace entity RankKeeper hotbar.4 with minecraft:copper_ingot[minecraft:custom_data={MemberRank:3301}] 60
+await-cmd 15 \bCONTROLLER_MEMBER_FUND_1027_READY$ && execute if data entity RankKeeper Inventory[{Slot:4b,id:"minecraft:copper_ingot",count:60,components:{"minecraft:custom_data":{MemberRank:3301}}}] unless data block 1027 100 1028 Items[{Slot:0b}] unless data block 1027 100 1028 Items[{Slot:1b}] run say CONTROLLER_MEMBER_FUND_1027_READY
+cmd tp RankKeeper 1027.5 100 1025.5 0 25
+await 12 \[bot\] teleported to .*1027\.5.*100\.0.*1025\.5
+bot hotbar 8
+await 12 ^\[bot\] did: hotbar 8$
+bot use 1027 100 1028 north
+await 12 ^\[bot\] did: use 1027 100 1028 north$
+bot expect inventory-within 12 menu 72
+await 12 expect inventory ok menu 72
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 12 expect inventory ok slot 0 .* 0
+bot inventory-click 0 swap-4
+await 12 ^\[bot\] did: inventory-click 0 swap-4$
+bot expect inventory-within 12 slot 0 minecraft:copper_ingot 60
+await 12 expect inventory ok slot 0 .* 60
+await-cmd 15 \bCONTROLLER_MEMBER_FUND_1027_PAID$ && execute if data block 1027 100 1028 Items[{Slot:0b,id:"minecraft:copper_ingot",count:60,components:{"minecraft:custom_data":{MemberRank:3301}}}] unless data block 1027 100 1028 Items[{Slot:1b}] unless data entity RankKeeper Inventory[{Slot:4b}] run say CONTROLLER_MEMBER_FUND_1027_PAID
+bot inventory-close
+await 12 ^\[bot\] did: inventory-close$
+cmd item replace entity RankKeeper hotbar.5 with minecraft:copper_ingot[minecraft:custom_data={MemberRank:3301}] 60
+await-cmd 15 \bCONTROLLER_MEMBER_FUND_1029_READY$ && execute if data entity RankKeeper Inventory[{Slot:5b,id:"minecraft:copper_ingot",count:60,components:{"minecraft:custom_data":{MemberRank:3301}}}] unless data block 1029 100 1028 Items[{Slot:0b}] unless data block 1029 100 1028 Items[{Slot:1b}] run say CONTROLLER_MEMBER_FUND_1029_READY
+cmd tp RankKeeper 1029.5 100 1025.5 0 25
+await 12 \[bot\] teleported to .*1029\.5.*100\.0.*1025\.5
+bot hotbar 8
+await 12 ^\[bot\] did: hotbar 8$
+bot use 1029 100 1028 north
+await 12 ^\[bot\] did: use 1029 100 1028 north$
+bot expect inventory-within 12 menu 72
+await 12 expect inventory ok menu 72
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 12 expect inventory ok slot 0 .* 0
+bot inventory-click 0 swap-5
+await 12 ^\[bot\] did: inventory-click 0 swap-5$
+bot expect inventory-within 12 slot 0 minecraft:copper_ingot 60
+await 12 expect inventory ok slot 0 .* 60
+await-cmd 15 \bCONTROLLER_MEMBER_FUND_1029_PAID$ && execute if data block 1029 100 1028 Items[{Slot:0b,id:"minecraft:copper_ingot",count:60,components:{"minecraft:custom_data":{MemberRank:3301}}}] unless data block 1029 100 1028 Items[{Slot:1b}] unless data entity RankKeeper Inventory[{Slot:5b}] run say CONTROLLER_MEMBER_FUND_1029_PAID
+bot inventory-close
+await 12 ^\[bot\] did: inventory-close$
+cmd item replace entity RankKeeper hotbar.4 with minecraft:iron_ingot[minecraft:custom_data={MemberRank:3302}] 64
+await-cmd 15 \bCONTROLLER_MEMBER_FUND_1039_READY$ && execute if data entity RankKeeper Inventory[{Slot:4b,id:"minecraft:iron_ingot",count:64,components:{"minecraft:custom_data":{MemberRank:3302}}}] unless data block 1039 100 1028 Items[{Slot:0b}] unless data block 1039 100 1028 Items[{Slot:1b}] run say CONTROLLER_MEMBER_FUND_1039_READY
+cmd tp RankKeeper 1039.5 100 1025.5 0 25
+await 12 \[bot\] teleported to .*1039\.5.*100\.0.*1025\.5
+bot hotbar 8
+await 12 ^\[bot\] did: hotbar 8$
+bot use 1039 100 1028 north
+await 12 ^\[bot\] did: use 1039 100 1028 north$
+bot expect inventory-within 12 menu 72
+await 12 expect inventory ok menu 72
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 12 expect inventory ok slot 0 .* 0
+bot inventory-click 0 swap-4
+await 12 ^\[bot\] did: inventory-click 0 swap-4$
+bot expect inventory-within 12 slot 0 minecraft:iron_ingot 64
+await 12 expect inventory ok slot 0 .* 64
+await-cmd 15 \bCONTROLLER_MEMBER_FUND_1039_PAID$ && execute if data block 1039 100 1028 Items[{Slot:0b,id:"minecraft:iron_ingot",count:64,components:{"minecraft:custom_data":{MemberRank:3302}}}] unless data block 1039 100 1028 Items[{Slot:1b}] unless data entity RankKeeper Inventory[{Slot:4b}] run say CONTROLLER_MEMBER_FUND_1039_PAID
+bot inventory-close
+await 12 ^\[bot\] did: inventory-close$
+cmd item replace entity RankKeeper hotbar.5 with minecraft:iron_ingot[minecraft:custom_data={MemberRank:3302}] 60
+await-cmd 15 \bCONTROLLER_MEMBER_FUND_1041_READY$ && execute if data entity RankKeeper Inventory[{Slot:5b,id:"minecraft:iron_ingot",count:60,components:{"minecraft:custom_data":{MemberRank:3302}}}] unless data block 1041 100 1028 Items[{Slot:0b}] unless data block 1041 100 1028 Items[{Slot:1b}] run say CONTROLLER_MEMBER_FUND_1041_READY
+cmd tp RankKeeper 1041.5 100 1025.5 0 25
+await 12 \[bot\] teleported to .*1041\.5.*100\.0.*1025\.5
+bot hotbar 8
+await 12 ^\[bot\] did: hotbar 8$
+bot use 1041 100 1028 north
+await 12 ^\[bot\] did: use 1041 100 1028 north$
+bot expect inventory-within 12 menu 72
+await 12 expect inventory ok menu 72
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 12 expect inventory ok slot 0 .* 0
+bot inventory-click 0 swap-5
+await 12 ^\[bot\] did: inventory-click 0 swap-5$
+bot expect inventory-within 12 slot 0 minecraft:iron_ingot 60
+await 12 expect inventory ok slot 0 .* 60
+await-cmd 15 \bCONTROLLER_MEMBER_FUND_1041_PAID$ && execute if data block 1041 100 1028 Items[{Slot:0b,id:"minecraft:iron_ingot",count:60,components:{"minecraft:custom_data":{MemberRank:3302}}}] unless data block 1041 100 1028 Items[{Slot:1b}] unless data entity RankKeeper Inventory[{Slot:5b}] run say CONTROLLER_MEMBER_FUND_1041_PAID
+bot inventory-close
+await 12 ^\[bot\] did: inventory-close$
+cmd item replace entity RankKeeper hotbar.4 with minecraft:copper_ingot[minecraft:custom_data={MemberRank:3301}] 10
+cmd item replace entity RankKeeper hotbar.7 with minecraft:copper_ingot[minecraft:custom_data={MemberRank:3303}] 3
+await-cmd 15 \bCONTROLLER_MEMBER_HAND_PREIMAGE$ && execute if data block 1027 100 1028 Items[{Slot:0b,id:"minecraft:copper_ingot",count:60,components:{"minecraft:custom_data":{MemberRank:3301}}}] unless data block 1027 100 1028 Items[{Slot:1b}] if data block 1029 100 1028 Items[{Slot:0b,id:"minecraft:copper_ingot",count:60,components:{"minecraft:custom_data":{MemberRank:3301}}}] unless data block 1029 100 1028 Items[{Slot:1b}] if data entity RankKeeper Inventory[{Slot:4b,id:"minecraft:copper_ingot",count:10,components:{"minecraft:custom_data":{MemberRank:3301}}}] if data entity RankKeeper Inventory[{Slot:7b,id:"minecraft:copper_ingot",count:3,components:{"minecraft:custom_data":{MemberRank:3303}}}] unless entity @e[type=minecraft:item] run say CONTROLLER_MEMBER_HAND_PREIMAGE
+cmd tp RankKeeper 1028.5 100 1025.5 0 25
+await 12 \[bot\] teleported to .*1028\.5.*100\.0.*1025\.5
+bot hotbar 4
+await 12 ^\[bot\] did: hotbar 4$
+bot use 1028 100 1028 north
+await 12 ^\[bot\] did: use 1028 100 1028 north$
+await-cmd 15 \bCONTROLLER_MEMBER_OLD_HAND_PAID_SPLIT$ && execute if data block 1027 100 1028 Items[{Slot:0b,id:"minecraft:copper_ingot",count:64,components:{"minecraft:custom_data":{MemberRank:3301}}}] if data block 1027 100 1028 Items[{Slot:1b,id:"minecraft:copper_ingot",count:2,components:{"minecraft:custom_data":{MemberRank:3301}}}] unless data block 1027 100 1028 Items[{Slot:2b}] if data block 1029 100 1028 Items[{Slot:0b,id:"minecraft:copper_ingot",count:64,components:{"minecraft:custom_data":{MemberRank:3301}}}] unless data block 1029 100 1028 Items[{Slot:1b}] unless data entity RankKeeper Inventory[{Slot:4b}] if data entity RankKeeper Inventory[{Slot:7b,id:"minecraft:copper_ingot",count:3,components:{"minecraft:custom_data":{MemberRank:3303}}}] unless entity @e[type=minecraft:item] run say CONTROLLER_MEMBER_OLD_HAND_PAID_SPLIT
+# Independent real native one-item source: the full exact stock in the first member plus its own ordinary empty slot stays ahead of the later partial exact stock.
+cmd setblock 1040 101 1028 minecraft:hopper[facing=down]
+cmd tick freeze
+cmd item replace block 1040 101 1028 container.0 with minecraft:iron_ingot[minecraft:custom_data={MemberRank:3302}] 1
+await-cmd 15 \bCONTROLLER_MEMBER_HOPPER_PREIMAGE$ && execute if data block 1039 100 1028 Items[{Slot:0b,id:"minecraft:iron_ingot",count:64,components:{"minecraft:custom_data":{MemberRank:3302}}}] unless data block 1039 100 1028 Items[{Slot:1b}] if data block 1041 100 1028 Items[{Slot:0b,id:"minecraft:iron_ingot",count:60,components:{"minecraft:custom_data":{MemberRank:3302}}}] unless data block 1041 100 1028 Items[{Slot:1b}] if data block 1040 101 1028 Items[{Slot:0b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{MemberRank:3302}}}] if block 1040 101 1028 minecraft:hopper[facing=down,enabled=true] unless entity @e[type=minecraft:item] run say CONTROLLER_MEMBER_HOPPER_PREIMAGE
+cmd tick unfreeze
+await-cmd 15 \bCONTROLLER_MEMBER_HOPPER_FIRST_MEMBER_PAID$ && execute if data block 1039 100 1028 Items[{Slot:0b,id:"minecraft:iron_ingot",count:64,components:{"minecraft:custom_data":{MemberRank:3302}}}] if data block 1039 100 1028 Items[{Slot:1b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{MemberRank:3302}}}] unless data block 1039 100 1028 Items[{Slot:2b}] if data block 1041 100 1028 Items[{Slot:0b,id:"minecraft:iron_ingot",count:60,components:{"minecraft:custom_data":{MemberRank:3302}}}] unless data block 1041 100 1028 Items[{Slot:1b}] unless data block 1040 101 1028 Items[{Slot:0b}] unless entity @e[type=minecraft:item] run say CONTROLLER_MEMBER_HOPPER_FIRST_MEMBER_PAID
+await-cmd 15 \bCONTROLLER_MEMBER_WARM_NO_COPY$ && execute if data block 1027 100 1028 Items[{Slot:0b,id:"minecraft:copper_ingot",count:64,components:{"minecraft:custom_data":{MemberRank:3301}}}] if data block 1027 100 1028 Items[{Slot:1b,id:"minecraft:copper_ingot",count:2,components:{"minecraft:custom_data":{MemberRank:3301}}}] unless data block 1027 100 1028 Items[{Slot:2b}] if data block 1029 100 1028 Items[{Slot:0b,id:"minecraft:copper_ingot",count:64,components:{"minecraft:custom_data":{MemberRank:3301}}}] unless data block 1029 100 1028 Items[{Slot:1b}] if data block 1039 100 1028 Items[{Slot:0b,id:"minecraft:iron_ingot",count:64,components:{"minecraft:custom_data":{MemberRank:3302}}}] if data block 1039 100 1028 Items[{Slot:1b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{MemberRank:3302}}}] unless data block 1039 100 1028 Items[{Slot:2b}] if data block 1041 100 1028 Items[{Slot:0b,id:"minecraft:iron_ingot",count:60,components:{"minecraft:custom_data":{MemberRank:3302}}}] unless data block 1041 100 1028 Items[{Slot:1b}] unless data block 1040 101 1028 Items[{Slot:0b}] if data entity RankKeeper Inventory[{Slot:7b,id:"minecraft:copper_ingot",count:3,components:{"minecraft:custom_data":{MemberRank:3303}}}] unless entity @e[type=minecraft:item] run say CONTROLLER_MEMBER_WARM_NO_COPY
+bot quit
+stop
+
+start
+await 25 moddedmc: loaded sophisticated-storage
+cmd forceload add 1024 1024 1055 1039
+await-cmd 15 \bCONTROLLER_MEMBER_COLD_READY$ && execute if loaded 1028 100 1028 if loaded 1040 100 1028 run say CONTROLLER_MEMBER_COLD_READY
+botstart RankKeeper
+await 25 \[bot\] joined as RankKeeper
+await-cmd 15 \bCONTROLLER_MEMBER_COLD_CUSTODY$ && execute if data block 1027 100 1028 Items[{Slot:0b,id:"minecraft:copper_ingot",count:64,components:{"minecraft:custom_data":{MemberRank:3301}}}] if data block 1027 100 1028 Items[{Slot:1b,id:"minecraft:copper_ingot",count:2,components:{"minecraft:custom_data":{MemberRank:3301}}}] unless data block 1027 100 1028 Items[{Slot:2b}] if data block 1029 100 1028 Items[{Slot:0b,id:"minecraft:copper_ingot",count:64,components:{"minecraft:custom_data":{MemberRank:3301}}}] unless data block 1029 100 1028 Items[{Slot:1b}] if data block 1039 100 1028 Items[{Slot:0b,id:"minecraft:iron_ingot",count:64,components:{"minecraft:custom_data":{MemberRank:3302}}}] if data block 1039 100 1028 Items[{Slot:1b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{MemberRank:3302}}}] unless data block 1039 100 1028 Items[{Slot:2b}] if data block 1041 100 1028 Items[{Slot:0b,id:"minecraft:iron_ingot",count:60,components:{"minecraft:custom_data":{MemberRank:3302}}}] unless data block 1041 100 1028 Items[{Slot:1b}] unless data block 1040 101 1028 Items[{Slot:0b}] if data entity RankKeeper Inventory[{Slot:7b,id:"minecraft:copper_ingot",count:3,components:{"minecraft:custom_data":{MemberRank:3303}}}] unless entity @e[type=minecraft:item] run say CONTROLLER_MEMBER_COLD_CUSTODY
+cmd tp RankKeeper 1027.5 100 1025.5 0 25
+await 12 \[bot\] teleported to .*1027\.5.*100\.0.*1025\.5
+bot hotbar 8
+await 12 ^\[bot\] did: hotbar 8$
+bot use 1027 100 1028 north
+await 12 ^\[bot\] did: use 1027 100 1028 north$
+bot expect inventory-within 12 menu 72
+await 12 expect inventory ok menu 72
+bot expect inventory-within 12 slot 0 minecraft:copper_ingot 64
+await 12 expect inventory ok slot 0 .* 64
+bot inventory-click 0 shift-left
+await 12 ^\[bot\] did: inventory-click 0 shift-left$
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 12 expect inventory ok slot 0 .* 0
+bot expect inventory-within 12 slot 1 minecraft:copper_ingot 2
+await 12 expect inventory ok slot 1 .* 2
+bot inventory-click 1 shift-left
+await 12 ^\[bot\] did: inventory-click 1 shift-left$
+bot expect inventory-within 12 slot 1 minecraft:air 0
+await 12 expect inventory ok slot 1 .* 0
+bot inventory-close
+await 12 ^\[bot\] did: inventory-close$
+cmd tp RankKeeper 1029.5 100 1025.5 0 25
+await 12 \[bot\] teleported to .*1029\.5.*100\.0.*1025\.5
+bot hotbar 8
+await 12 ^\[bot\] did: hotbar 8$
+bot use 1029 100 1028 north
+await 12 ^\[bot\] did: use 1029 100 1028 north$
+bot expect inventory-within 12 menu 72
+await 12 expect inventory ok menu 72
+bot expect inventory-within 12 slot 0 minecraft:copper_ingot 64
+await 12 expect inventory ok slot 0 .* 64
+bot inventory-click 0 shift-left
+await 12 ^\[bot\] did: inventory-click 0 shift-left$
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 12 expect inventory ok slot 0 .* 0
+bot inventory-close
+await 12 ^\[bot\] did: inventory-close$
+cmd tp RankKeeper 1039.5 100 1025.5 0 25
+await 12 \[bot\] teleported to .*1039\.5.*100\.0.*1025\.5
+bot hotbar 8
+await 12 ^\[bot\] did: hotbar 8$
+bot use 1039 100 1028 north
+await 12 ^\[bot\] did: use 1039 100 1028 north$
+bot expect inventory-within 12 menu 72
+await 12 expect inventory ok menu 72
+bot expect inventory-within 12 slot 0 minecraft:iron_ingot 64
+await 12 expect inventory ok slot 0 .* 64
+bot inventory-click 0 shift-left
+await 12 ^\[bot\] did: inventory-click 0 shift-left$
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 12 expect inventory ok slot 0 .* 0
+bot expect inventory-within 12 slot 1 minecraft:iron_ingot 1
+await 12 expect inventory ok slot 1 .* 1
+bot inventory-click 1 shift-left
+await 12 ^\[bot\] did: inventory-click 1 shift-left$
+bot expect inventory-within 12 slot 1 minecraft:air 0
+await 12 expect inventory ok slot 1 .* 0
+bot inventory-close
+await 12 ^\[bot\] did: inventory-close$
+cmd tp RankKeeper 1041.5 100 1025.5 0 25
+await 12 \[bot\] teleported to .*1041\.5.*100\.0.*1025\.5
+bot hotbar 8
+await 12 ^\[bot\] did: hotbar 8$
+bot use 1041 100 1028 north
+await 12 ^\[bot\] did: use 1041 100 1028 north$
+bot expect inventory-within 12 menu 72
+await 12 expect inventory ok menu 72
+bot expect inventory-within 12 slot 0 minecraft:iron_ingot 60
+await 12 expect inventory ok slot 0 .* 60
+bot inventory-click 0 shift-left
+await 12 ^\[bot\] did: inventory-click 0 shift-left$
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 12 expect inventory ok slot 0 .* 0
+bot inventory-close
+await 12 ^\[bot\] did: inventory-close$
+await-cmd 15 \bCONTROLLER_MEMBER_FINAL_NO_COPY$ && execute unless data block 1027 100 1028 Items[{Slot:0b}] unless data block 1029 100 1028 Items[{Slot:0b}] unless data block 1039 100 1028 Items[{Slot:0b}] unless data block 1041 100 1028 Items[{Slot:0b}] unless data block 1040 101 1028 Items[{Slot:0b}] unless data block 1027 100 1028 Items[{Slot:1b}] unless data block 1039 100 1028 Items[{Slot:1b}] if data entity RankKeeper Inventory[{Slot:7b,id:"minecraft:copper_ingot",count:3,components:{"minecraft:custom_data":{MemberRank:3303}}}] unless entity @e[type=minecraft:item] unless data entity RankKeeper Inventory[{id:"sophisticatedstorage:barrel"}] unless data entity RankKeeper Inventory[{id:"sophisticatedstorage:controller"}] run say CONTROLLER_MEMBER_FINAL_NO_COPY
+await-cmd 10 Found 133 matching item\(s\) on player RankKeeper\b && clear RankKeeper minecraft:copper_ingot 0
+await-cmd 10 Found 125 matching item\(s\) on player RankKeeper\b && clear RankKeeper minecraft:iron_ingot 0
+reject-log (?i)panicked|failed to commit|\[bot\] error:
+bot quit
+stop
