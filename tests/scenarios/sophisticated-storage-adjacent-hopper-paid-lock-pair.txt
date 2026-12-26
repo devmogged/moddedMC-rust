@@ -312,8 +312,13 @@ bot expect inventory-within 12 menu 90
 await 14 \[bot\] expect inventory ok menu 90$
 bot expect inventory-within 12 slot 53 minecraft:arrow 1
 await 14 \[bot\] did: expect inventory-within 12 slot 53 minecraft:arrow 1$
+bot menu-mark
+await 10 ^\[bot\] did: menu-mark$
 bot inventory-click 53 left
 await 14 \[bot\] did: inventory-click 53 left$
+cmd tick step 20
+bot expect inventory-within 12 menu-after 90
+await 14 ^\[bot\] did: expect inventory-within 12 menu-after 90$
 bot expect inventory-within 12 slot 9 minecraft:diamond 4
 await 14 \[bot\] did: expect inventory-within 12 slot 9 minecraft:diamond 4$
 bot inventory-click 9 shift-left
