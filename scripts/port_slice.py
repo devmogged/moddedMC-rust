@@ -1,6 +1,8 @@
 """Read a bounded set of release classes and optional reverse edges, without loading them."""
 
 from collections import Counter, defaultdict, deque
+from heapq import nsmallest
+from itertools import chain
 import re
 import zipfile
 
@@ -45,8 +47,9 @@ def owners_for(names, tokens, handlers, owner):
     return [row[-1] for row in sorted(ranked)]
 
 
-def call_sites(body):
-    for pc, op in enumerate(body[1:]):
+def call_sites(body, first=()):
+    for pc in chain(first, range(len(body) - 1)):
+        op = body[pc + 1]
         if len(op) == 4 and op[0].startswith("INVOKE"):
             yield pc, op[0], op[1:]
         elif len(op) == 7 and op[0] == "LAMBDA":
@@ -102,7 +105,7 @@ def adjacent(body, pc):
     return " after " + " ".join(reversed(parts))[:200] if parts else ""
 
 
-def landmarks(body, limit=0, *, branch_sites=False):
+def landmarks(body, limit=0, *, branch_sites=False, focus=None):
     """Use the window's zero-based instruction numbers throughout the method."""
     if not body or body[0] not in (("STATIC",), ("INSTANCE",)):
         return dict(unavailable=True)
@@ -116,24 +119,24 @@ def landmarks(body, limit=0, *, branch_sites=False):
         result[label + "_count"] = sum(map(len, sites.values()))
         if not limit:
             continue
-        # Sample distinct operations. Keep frequent state transitions and exact SDK leads.
-        ranked = sorted(sites, key=lambda op: (sites is effects and method_site(op[1:]) not in port_hooks.BODY_EFFECTS,
-                                               sites is effects and op[2] == "<init>", -len(sites[op]), sites[op][0]))
-        sample = result[label + "s"] = {}
-        for op in ranked[:limit]:
-            pc = sites[op][0]
-            sample[pc] = brief(op) + (adjacent(body, pc) if sites is writes else "")
-        if sites is writes and len(sample) < limit:
-            for op in ranked:
-                pc = sites[op][-1]
-                if len(sample) == limit:
-                    break
-                if pc not in sample:
-                    sample[pc] = brief(op) + adjacent(body, pc)
+        if focus is not None:
+            pcs = nsmallest(limit, chain.from_iterable(sites.values()), key=lambda pc: abs(pc - focus))
+        else:
+            # Sample distinct operations. Keep frequent state transitions and exact SDK leads.
+            ranked = nsmallest(limit, sites, key=lambda op: (
+                sites is effects and method_site(op[1:]) not in port_hooks.BODY_EFFECTS,
+                sites is effects and op[2] == "<init>", -len(sites[op]), sites[op][0]))
+            pcs = [sites[op][0] for op in ranked]
+            if sites is writes:
+                pcs.extend(sites[op][-1] for op in ranked if len(sites[op]) > 1)
+        result[label + "s"] = {pc: brief(body[pc + 1]) + (adjacent(body, pc) if sites is writes else "")
+                               for pc in sorted(pcs[:limit])}
     if branches:
         result["branch_count"] = len(branches)
     if branches and branch_sites:
         def priority(pc):
+            if focus is not None:
+                return 0, abs(pc - focus)
             op = body[pc + 1]
             if op[0].endswith("SWITCH"):
                 return 0, 0
@@ -148,7 +151,7 @@ def landmarks(body, limit=0, *, branch_sites=False):
             return (2 if distance >= OP_WINDOW and previous != "LOAD" else 3), -distance
 
         sample = result["branches"] = {}
-        for pc in sorted(sorted(branches, key=priority)[:limit]):
+        for pc in sorted(nsmallest(limit, branches, key=priority)):
             op = body[pc + 1]
             value = " ".join(op[:2])
             if op[0].endswith("SWITCH"):
@@ -159,14 +162,25 @@ def landmarks(body, limit=0, *, branch_sites=False):
     return result
 
 
-def method_window(methods, method, offset, limit):
+def method_window(methods, method, offset, limit, tokens):
     candidates = [(name + desc, ops) for (_, name, desc), ops in methods
                   if method in (name, name + desc)]
     if len(candidates) != 1:
         raise ValueError("select one exact method, including its descriptor for overloads. Matches: "
                          + ", ".join(sig for sig, _ in candidates[:6]))
     signature, body = candidates[0]
-    summary = landmarks(body, limit, branch_sites=True)
+    # Rank actual member operands only. A topic buried late in a long method
+    # should still get a helper slot without expanding the graph budget.
+    hits = []
+    if tokens:
+        for pc, op in enumerate(body[1:]):
+            if op[0] == "LAMBDA":
+                op = ("LAMBDA", *op[4:])
+            if (len(op) == 4 and op[0].startswith(("INVOKE", "GET", "PUT", "LAMBDA"))
+                    and (weight := score(tokens, op[2]))):
+                hits.append((-weight, abs(pc - offset), pc, op[0] + " " + brief(op)))
+    matches = {pc: text for _, _, pc, text in nsmallest(limit, hits)}
+    summary = landmarks(body, limit, branch_sites=True, focus=offset or next(iter(matches), None))
     if "unavailable" in summary:
         return dict(signature=signature, unavailable="no normalized body (abstract, native or exception handlers)")
     # The leading static/instance tag has no instruction index. Branch destinations do.
@@ -179,13 +193,15 @@ def method_window(methods, method, offset, limit):
         value = op[0] if op[0] in ("STRING", "CONCAT") else " ".join(op)
         rows.append([pc, value[:384]])
     summary.setdefault("opaque", 0)
+    if tokens:
+        summary.update(topic_sites=matches, topic_site_count=len(hits))
     return dict(signature=signature, dispatch=body[0][0],
                 window=rows, next_offset=offset + len(rows) if offset + len(rows) < len(ops) else None,
                 **summary)
 
 
-def local_refs(body, trace):
-    yield from call_sites(body)
+def local_refs(body, trace, first):
+    yield from call_sites(body, first)
     # Exception handlers and unsupported bootstrap instructions can hide a
     # symbolic reference. The trace cannot supply a PC or prove invocation.
     if trace and any("?" in op for op in body):
@@ -219,7 +235,7 @@ def declaration(index, names, ref, limits):
         owner = next((key[2] for key, _ in owner_method_items(table, owner, "<type>")), None)
 
 
-def helper_work(index, names, root, links, tokens, limit):
+def helper_work(index, names, root, links, tokens, limit, first):
     """Bound discovery independently of display size, then order the selected dependencies."""
     table = index.tables[VIEW]
     graph, via, depth = {root: []}, {}, {root: 0}
@@ -229,7 +245,7 @@ def helper_work(index, names, root, links, tokens, limit):
     while pending:
         source = pending.popleft()
         seen = set()
-        for pc, kind, ref in local_refs(table[source], links.get(method_site(source))):
+        for pc, kind, ref in local_refs(table[source], links.get(method_site(source)), first if source == root else ()):
             if ref[0] not in names or ref in seen:
                 continue
             if edges >= MAX_EDGES:
@@ -260,7 +276,9 @@ def helper_work(index, names, root, links, tokens, limit):
     def rank(key):
         info = summaries[key]
         substantial = "writes" in info or "branch_count" in info or info.get("effect_candidate_count", 0) > 1
-        return not substantial, depth[key], -score(tokens, key[1]), -len(table[key])
+        source, pc, _, _ = via[key]
+        return (source != root or pc not in first, -score(tokens, key[1]), key[1] == "<init>",
+                not substantial, depth[key], -len(table[key]))
 
     shown = {root}
     for key in sorted(via, key=rank):
@@ -370,10 +388,15 @@ def evidence(port, path, tokens, handlers, pin, args):
         report["superclasses"] = parents
         methods = [(key, body) for key, body in table.items() if key[2].startswith("(")]
         if args.method:
-            detail = report["method"] = method_window(methods, args.method, args.offset, limit)
+            query = tokens if getattr(args, "topic", "") else {}
+            detail = report["method"] = method_window(methods, args.method, args.offset, limit, query)
             methods = [(key, body) for key, body in methods if key[1] + key[2] == detail["signature"]]
             root, body = methods[0]
-            report["work"] = helper_work(index, names, root, trace["links"] if args.callers else {}, tokens, limit)
+            first = list(detail.get("topic_sites", ()))
+            if args.offset:
+                first.extend(pc for pc, _ in detail.get("window", ()))
+            links = trace["links"] if args.callers else {}
+            report["work"] = helper_work(index, names, root, links, query, limit, first)
             if args.callers:
                 report["graph"] = reverse_edges(trace, method_site(root), body, limit)
     aliases = port_hooks.aliases()

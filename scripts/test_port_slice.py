@@ -7,6 +7,7 @@ import zipfile
 
 import port_hooks
 import port_slice
+from port_context import focus
 from port_jar import Release
 from port_test_fixture import JavaFixture
 
@@ -19,9 +20,9 @@ class SliceTest(JavaFixture):
             for path in sorted(self.root.rglob("*.class")):
                 archive.write(path, path.relative_to(self.root).as_posix())
 
-    def inspect(self, method="tick", *, callers=False, limit=5, offset=0):
-        args = SimpleNamespace(owner="Test", method=method, callers=callers, limit=limit, offset=offset)
-        return port_slice.evidence(self.root, self.jar, {}, [], None, args)
+    def inspect(self, method="tick", *, topic="", callers=False, limit=5, offset=0):
+        args = SimpleNamespace(owner="Test", method=method, topic=topic, callers=callers, limit=limit, offset=offset)
+        return port_slice.evidence(self.root, self.jar, focus(topic), [], None, args)
 
     def test_callers_share_one_verified_archive_and_prioritize_other_state_writers(self):
         self.release("""
@@ -186,3 +187,32 @@ class SliceTest(JavaFixture):
         linked = ["demo/PoweredBlock.isPowered()Z"]
         report = port_slice.evidence(self.root, self.jar, tokens, linked, None, args)
         self.assertEqual(report["methods"][0]["site"], linked[0])
+
+    def test_topic_and_offset_reach_a_late_call_without_raising_the_budget(self):
+        self.release("""
+            class Test {
+                int ticks;
+                void tick() {
+                    early(); other(); before();
+                    ticks++; ticks++; ticks++; ticks++; ticks++;
+                    if (ticks == 80) fireProjectile();
+                }
+                void early() {}
+                void other() {}
+                void before() {}
+                void fireProjectile() { ticks = 0; }
+            }""")
+        with patch.object(port_slice, "MAX_METHODS", 3):
+            default = self.inspect(limit=1)
+            pinpoint = self.inspect(topic="fire projectile", limit=1)
+            pc, = pinpoint["method"]["topic_sites"]
+            self.assertGreater(pc, port_slice.OP_WINDOW)
+            self.assertEqual(default["method"]["window"], pinpoint["method"]["window"])
+            self.assertNotIn("fireProjectile", json.dumps(default["work"]))
+            nearby = self.inspect(offset=pc, limit=1)
+        self.assertIn("fireProjectile", nearby["method"]["window"][0][1])
+        for data in (pinpoint, nearby):
+            helper, = data["work"]["helpers_first"]
+            self.assertEqual((helper["site"], helper["at"]), ("demo/Test.fireProjectile()V", pc))
+            self.assertIn("methods", data["work"]["limits"])
+            self.assertIn("Test.ticks INT 80", next(iter(data["method"]["branches"].values())))
