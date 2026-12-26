@@ -46,20 +46,69 @@ cmd tp @e[tag=follow_guard,limit=1] 1027.5 221 1027.5
 bot cmd recruits follow
 await 20 Order follow: updated 1/1
 cmd tick unfreeze
-await-cmd 35 The game is frozen && execute as @e[tag=follow_guard,x=1032,y=220.9,z=1026,dx=10,dy=0.4,dz=3,x_rotation=-8..-0.75,limit=1] at @s if entity @a[name=alice,distance=17..32] run tick freeze
+# Freeze on position alone, never on the answer. Step a real item clock and
+# take all 16 consecutive samples outside the idle-watch/follow-stop radii.
+await-cmd 35 The game is frozen && execute as @e[tag=follow_guard,x=1030,y=220.9,z=1026,dx=8,dy=0.4,dz=3,limit=1] at @s if entity @a[name=alice,distance=17..33] run tick freeze
 cmd execute as @e[tag=follow_guard,limit=1] at @s anchored eyes positioned ^ ^ ^0 run summon minecraft:marker ~ ~ ~ {Tags:["guard_eyes"]}
-cmd execute as @a[name=alice] at @s anchored eyes positioned ^ ^ ^0 run summon minecraft:marker ~ ~ ~ {Tags:["owner_eyes"]}
+cmd execute as @a[name=alice,limit=1] at @s anchored eyes positioned ^ ^ ^0 run summon minecraft:marker ~ ~ ~ {Tags:["owner_eyes"]}
 cmd data get entity @e[tag=guard_eyes,limit=1] Pos[1]
 await 10 entity data: 222\.[1-9][0-9]*d
 cmd data get entity @e[tag=owner_eyes,limit=1] Pos[1]
 await 10 entity data: 223\.[1-9][0-9]*d
-cmd data get entity @a[name=alice] Pos[1]
-await 10 entity data: 222(?:\.0+)?d
-await-cmd 15 ^Test passed && execute as @e[tag=follow_guard,limit=1] at @s if entity @a[name=alice,distance=17..32] if block ~ ~-1 ~ minecraft:stone
-cmd data get entity @e[tag=follow_guard,limit=1] Pos
-await 10 Villager has the following entity data: \[
-cmd data get entity @e[tag=follow_guard,limit=1] Rotation
-await 10 Villager has the following entity data: \[
+cmd data get entity @a[name=alice,limit=1] Pos
+await 10 has the following entity data: \[
+cmd summon minecraft:item 1020.5 222 1025.5 {Tags:["gaze_clock"],NoGravity:1b,PickupDelay:32767s,Age:0s,Item:{id:"minecraft:stick",count:1}}
+await-cmd 12 ^Test passed && execute if entity @e[type=minecraft:item,tag=gaze_clock,nbt={Age:0s}]
+cmd tick step 1
+await-cmd 10 ^Test passed && execute if entity @e[type=minecraft:item,tag=gaze_clock,nbt={Age:1s}]
+steps recruits-follow-gaze-sample
+cmd tick step 1
+await-cmd 10 ^Test passed && execute if entity @e[type=minecraft:item,tag=gaze_clock,nbt={Age:2s}]
+steps recruits-follow-gaze-sample
+cmd tick step 1
+await-cmd 10 ^Test passed && execute if entity @e[type=minecraft:item,tag=gaze_clock,nbt={Age:3s}]
+steps recruits-follow-gaze-sample
+cmd tick step 1
+await-cmd 10 ^Test passed && execute if entity @e[type=minecraft:item,tag=gaze_clock,nbt={Age:4s}]
+steps recruits-follow-gaze-sample
+cmd tick step 1
+await-cmd 10 ^Test passed && execute if entity @e[type=minecraft:item,tag=gaze_clock,nbt={Age:5s}]
+steps recruits-follow-gaze-sample
+cmd tick step 1
+await-cmd 10 ^Test passed && execute if entity @e[type=minecraft:item,tag=gaze_clock,nbt={Age:6s}]
+steps recruits-follow-gaze-sample
+cmd tick step 1
+await-cmd 10 ^Test passed && execute if entity @e[type=minecraft:item,tag=gaze_clock,nbt={Age:7s}]
+steps recruits-follow-gaze-sample
+cmd tick step 1
+await-cmd 10 ^Test passed && execute if entity @e[type=minecraft:item,tag=gaze_clock,nbt={Age:8s}]
+steps recruits-follow-gaze-sample
+cmd tick step 1
+await-cmd 10 ^Test passed && execute if entity @e[type=minecraft:item,tag=gaze_clock,nbt={Age:9s}]
+steps recruits-follow-gaze-sample
+cmd tick step 1
+await-cmd 10 ^Test passed && execute if entity @e[type=minecraft:item,tag=gaze_clock,nbt={Age:10s}]
+steps recruits-follow-gaze-sample
+cmd tick step 1
+await-cmd 10 ^Test passed && execute if entity @e[type=minecraft:item,tag=gaze_clock,nbt={Age:11s}]
+steps recruits-follow-gaze-sample
+cmd tick step 1
+await-cmd 10 ^Test passed && execute if entity @e[type=minecraft:item,tag=gaze_clock,nbt={Age:12s}]
+steps recruits-follow-gaze-sample
+cmd tick step 1
+await-cmd 10 ^Test passed && execute if entity @e[type=minecraft:item,tag=gaze_clock,nbt={Age:13s}]
+steps recruits-follow-gaze-sample
+cmd tick step 1
+await-cmd 10 ^Test passed && execute if entity @e[type=minecraft:item,tag=gaze_clock,nbt={Age:14s}]
+steps recruits-follow-gaze-sample
+cmd tick step 1
+await-cmd 10 ^Test passed && execute if entity @e[type=minecraft:item,tag=gaze_clock,nbt={Age:15s}]
+steps recruits-follow-gaze-sample
+cmd tick step 1
+await-cmd 10 ^Test passed && execute if entity @e[type=minecraft:item,tag=gaze_clock,nbt={Age:16s}]
+steps recruits-follow-gaze-sample
+# Candidate must have shown an upward look while moving across the runway.
+await-cmd 10 ^Test passed && execute if entity @e[tag=follow_guard,tag=looked_up]
 cmd tick unfreeze
 await-cmd 40 ^Test passed && execute positioned 1061.5 222 1027.5 if entity @e[tag=follow_guard,distance=..4]
 bot quit
