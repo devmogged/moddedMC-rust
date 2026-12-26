@@ -32,6 +32,7 @@ pub struct State {
     complete_generation: Option<u64>,
     marked_generation: Option<u64>,
     stonecutter: bool,
+    chest_slots: Option<i16>,
     recipe_inputs: Vec<u8>,
     worn: worn_cargo::Session,
 }
@@ -58,6 +59,7 @@ impl State {
                 self.open_generation = None;
                 self.complete_generation = None;
                 self.stonecutter = false;
+                self.chest_slots = None;
                 self.revisions.remove(&window);
                 self.inventory.open_worn(window);
                 // The real following CONTAINER_SET_CONTENT establishes 73
@@ -95,8 +97,22 @@ impl State {
             p::OPEN_SCREEN | p::MOUNT_SCREEN_OPEN => {
                 self.worn.replaced();
                 self.window = read_id(&mut payload)?.0;
-                self.stonecutter = PacketId(kind) == p::OPEN_SCREEN
-                    && read_id(&mut payload)?.0 == WindowType::Stonecutter as i32;
+                let menu_type = if PacketId(kind) == p::OPEN_SCREEN {
+                    Some(read_id(&mut payload)?.0)
+                } else {
+                    None
+                };
+                self.stonecutter = menu_type == Some(WindowType::Stonecutter as i32);
+                self.chest_slots = [
+                    (WindowType::Generic9x1, 9),
+                    (WindowType::Generic9x2, 18),
+                    (WindowType::Generic9x3, 27),
+                    (WindowType::Generic9x4, 36),
+                    (WindowType::Generic9x5, 45),
+                    (WindowType::Generic9x6, 54),
+                ]
+                .into_iter()
+                .find_map(|(kind, slots)| (menu_type == Some(kind as i32)).then_some(slots));
                 self.revisions.remove(&self.window);
                 self.complete_generation = None;
                 self.open_generation = if PacketId(kind) == p::OPEN_SCREEN && self.window > 0 {
@@ -116,6 +132,7 @@ impl State {
                 if self.window == id {
                     self.worn.closed(id);
                     self.window = 0;
+                    self.chest_slots = None;
                     self.open_generation = None;
                     self.complete_generation = None;
                 }
@@ -138,6 +155,7 @@ impl State {
             p::RESPAWN => {
                 self.worn = worn_cargo::Session::default();
                 self.window = 0;
+                self.chest_slots = None;
                 self.revisions.clear();
                 self.inventory_error = None;
                 self.open_generation = None;
@@ -173,9 +191,27 @@ impl State {
         Ok(format!("window {} generation {generation}", self.window))
     }
 
+    /// Mark the latest observed ordinary-open generation while locally
+    /// closed. This is not evidence of a server close or a new frame:
+    /// `menu-after` still requires a later actual `OPEN_SCREEN` and contents.
+    pub fn mark_closed_menu(&mut self) -> Result<String, String> {
+        if self.window != 0 || self.inventory_error.is_some() || !self.worn.can_click(0) {
+            return Err("ordinary menu must be locally closed and decoded before marking".into());
+        }
+        self.marked_generation = Some(self.menu_generation);
+        Ok(format!("closed generation {}", self.menu_generation))
+    }
+
     pub fn check_inventory(&self, args: &str) -> Result<String, String> {
         if let Some(error) = &self.inventory_error {
             return Err(format!("could not decode inventory: {error}"));
+        }
+        if args.split_whitespace().nth(4) == Some("container-wire") {
+            let slots = self
+                .chest_slots
+                .filter(|_| self.complete_menu_generation().is_some())
+                .ok_or("waiting for a complete current ordinary chest menu")?;
+            return self.inventory.check_container_wire(args, self.window, slots);
         }
         if let Some(slots) = args.strip_prefix("menu-after ") {
             let marked = self.marked_generation.ok_or("no menu generation marked")?;
@@ -355,6 +391,7 @@ impl State {
             return Err("no container is open".into());
         }
         self.window = 0;
+        self.chest_slots = None;
         self.revisions.remove(&id);
         self.worn.closed(id);
         if !self.inventory.close_worn(id) {
@@ -634,6 +671,106 @@ mod menu_observation_tests {
     }
 
     #[test]
+    fn container_wire_requires_complete_current_chest_and_actual_changed_payload() -> Result<(), String> {
+        use std::borrow::Cow;
+
+        use pumpkin_data::{data_component_impl::ContainerImpl, item::Item, item_stack::ItemStack};
+        use pumpkin_protocol::codec::item_stack_seralizer::ItemStackSerializer;
+
+        fn carrier(count: u8) -> Result<Vec<u8>, String> {
+            let mut stack = ItemStack::new(1, &Item::BLUE_SHULKER_BOX);
+            let items = if count > 0 {
+                vec![(0, ItemStack::new(count, &Item::OAK_LOG))]
+            } else {
+                Vec::new()
+            };
+            stack.set_data_component(ContainerImpl { items });
+            let mut raw = Vec::new();
+            ItemStackSerializer(Cow::Owned(stack))
+                .write_with_version(&mut raw, &CURRENT_MC_VERSION)
+                .map_err(|e| e.to_string())?;
+            Ok(raw)
+        }
+
+        fn cradle(contents: &[u8], id: u8) -> Vec<u8> {
+            let mut frame = vec![id, 0, 63];
+            for slot in 0..63 {
+                if slot == 3 || slot == 54 {
+                    frame.extend_from_slice(contents);
+                } else {
+                    frame.push(0);
+                }
+            }
+            frame.push(0);
+            frame
+        }
+
+        let mut state = State::default();
+        let chest = u8::try_from(WindowType::Generic9x3 as i32).map_err(|e| e.to_string())?;
+        let expected = "slot 3 minecraft:blue_shulker_box 1 container-wire 0 minecraft:oak_log 8";
+        assert!(state.check_inventory(expected).is_err());
+        state.observe(p::OPEN_SCREEN.0, &[7, chest])?;
+        assert!(state.check_inventory(expected).is_err());
+        state.observe(p::CONTAINER_SET_CONTENT.0, &cradle(&carrier(0)?, 7))?;
+        assert!(state.check_inventory(expected).is_err());
+
+        let mut foreign = vec![8, 1, 0, 3];
+        foreign.extend_from_slice(&carrier(8)?);
+        state.observe(p::CONTAINER_SET_SLOT.0, &foreign)?;
+        assert!(state.check_inventory(expected).is_err());
+
+        let mut changed = vec![7, 1, 0, 3];
+        changed.extend_from_slice(&carrier(8)?);
+        state.observe(p::CONTAINER_SET_SLOT.0, &changed)?;
+        assert_eq!(
+            state.check_inventory(expected)?,
+            "slot 3 blue_shulker_box 1 container-wire 0 oak_log 8"
+        );
+        let mut malformed_slot = changed.clone();
+        malformed_slot.push(0);
+        state.observe(p::CONTAINER_SET_SLOT.0, &malformed_slot)?;
+        assert!(state.check_inventory(expected).is_err());
+        // The older outer-only observer retains its original meaning.
+        assert!(state.check_inventory("slot 3 minecraft:blue_shulker_box 1").is_ok());
+        state.observe(p::CONTAINER_SET_SLOT.0, &changed)?;
+        assert!(state.check_inventory(expected).is_ok());
+        let mut player_slot = vec![7, 2, 0, 54];
+        player_slot.extend_from_slice(&carrier(8)?);
+        state.observe(p::CONTAINER_SET_SLOT.0, &player_slot)?;
+        for wrong in [
+            "slot 3 minecraft:blue_shulker_box 1 container-wire 1 minecraft:oak_log 8",
+            "slot 3 minecraft:blue_shulker_box 1 container-wire 0 minecraft:birch_log 8",
+            "slot 3 minecraft:blue_shulker_box 1 container-wire 0 minecraft:oak_log 9",
+            "slot 3 minecraft:blue_shulker_box 1 container-wire 0 minecraft:oak_log 0",
+            "slot 3 minecraft:blue_shulker_box 2 container-wire 0 minecraft:oak_log 8",
+            "slot 3 minecraft:shulker_box 1 container-wire 0 minecraft:oak_log 8",
+            "slot 54 minecraft:blue_shulker_box 1 container-wire 0 minecraft:oak_log 8",
+        ] {
+            assert!(state.check_inventory(wrong).is_err());
+        }
+
+        // Actual same id with new OPEN_SCREEN cannot retain the previous payload.
+        state.observe(p::OPEN_SCREEN.0, &[7, chest])?;
+        assert!(state.check_inventory(expected).is_err());
+        state.observe(p::CONTAINER_SET_CONTENT.0, &cradle(&carrier(8)?, 7))?;
+        assert!(state.check_inventory(expected).is_ok());
+        let mut trailing = cradle(&carrier(8)?, 7);
+        trailing.push(0);
+        state.observe(p::CONTAINER_SET_CONTENT.0, &trailing)?;
+        assert!(state.check_inventory(expected).is_err());
+
+        // A different ordinary window type cannot claim chest slot ownership
+        // merely by sending a same-size contents frame.
+        let other = u8::try_from(WindowType::Hopper as i32).map_err(|e| e.to_string())?;
+        state.observe(p::OPEN_SCREEN.0, &[8, other])?;
+        state.observe(p::CONTAINER_SET_CONTENT.0, &cradle(&carrier(8)?, 8))?;
+        assert!(state.check_inventory(expected).is_err());
+        state.observe(p::CONTAINER_CLOSE.0, &[8])?;
+        assert!(state.check_inventory(expected).is_err());
+        Ok(())
+    }
+
+    #[test]
     fn menu_after_requires_a_new_open_and_exact_complete_current_contents() -> Result<(), String> {
         let mut state = State::default();
         assert!(state.mark_menu().is_err());
@@ -681,6 +818,48 @@ mod menu_observation_tests {
         assert!(state.check_inventory("menu-after 90").is_ok());
         state.observe(p::RESPAWN.0, &[])?;
         assert!(state.check_inventory("menu-after 90").is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn closed_marker_needs_new_ordinary_open_and_complete_frame() -> Result<(), String> {
+        let mut state = State::default();
+        assert!(state.mark_menu().is_err());
+        assert_eq!(state.mark_closed_menu()?, "closed generation 0");
+        assert!(state.check_inventory("menu-after 90").is_err());
+        state.observe(p::CONTAINER_SET_CONTENT.0, &contents(0, 46))?;
+        assert!(state.check_inventory("menu-after 90").is_err());
+
+        open(&mut state, 7)?;
+        assert!(state.mark_closed_menu().is_err());
+        state.observe(p::CONTAINER_SET_CONTENT.0, &contents(8, 90))?;
+        assert!(state.check_inventory("menu-after 90").is_err());
+        state.observe(p::CONTAINER_SET_CONTENT.0, &contents(7, 63))?;
+        assert_eq!(
+            state.check_inventory("menu-after 63")?,
+            "menu 63 after generation 0: window 7 generation 1"
+        );
+        assert!(state.check_inventory("menu-after 90").is_err());
+
+        let closed = state.close()?;
+        assert_eq!(closed.window_id.0, 7);
+        assert!(state.mark_menu().is_err());
+        assert_eq!(state.mark_closed_menu()?, "closed generation 1");
+        state.observe(p::CONTAINER_SET_CONTENT.0, &contents(7, 63))?;
+        assert!(state.check_inventory("menu-after 63").is_err());
+        open(&mut state, 7)?;
+        assert!(state.check_inventory("menu-after 90").is_err());
+        state.observe(p::CONTAINER_SET_CONTENT.0, &contents(7, 90))?;
+        assert_eq!(
+            state.check_inventory("menu-after 90")?,
+            "menu 90 after generation 1: window 7 generation 2"
+        );
+
+        state.observe(p::CONTAINER_CLOSE.0, &[7])?;
+        let mut incomplete_base = contents(0, 46);
+        incomplete_base.truncate(3);
+        state.observe(p::CONTAINER_SET_CONTENT.0, &incomplete_base)?;
+        assert!(state.mark_closed_menu().is_err());
         Ok(())
     }
 }
