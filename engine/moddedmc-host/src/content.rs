@@ -15515,13 +15515,12 @@ pub unsafe extern "C" fn on_use_block_content(reg: Reg, callback: abi::UseBlockF
     code::OK
 }
 
-/// The owning mod's modifier for a direct melee strike with this item.
-pub fn melee_damage_callback(item: u16) -> Option<abi::MeleeDamageFn> {
+/// Native owner identity is independent of the item's namespace (one module
+/// can own multiple namespaces). Keep the owner even when it has no callback.
+pub fn melee_damage_owner(item: u16) -> Option<(usize, Option<abi::MeleeDamageFn>)> {
     let runtime = RUNTIME.get()?;
-    runtime
-        .melee_damage
-        .get(&runtime.item_owners.get(item)?)
-        .copied()
+    let owner = runtime.item_owners.get(item)?;
+    Some((owner, runtime.melee_damage.get(&owner).copied()))
 }
 
 pub unsafe extern "C" fn on_melee_damage(reg: Reg, callback: abi::MeleeDamageFn) -> i32 {
