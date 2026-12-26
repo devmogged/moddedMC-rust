@@ -440,6 +440,14 @@ fn plan_carried(
         facing,
         waterlogged: false,
         stack: snapshot.slots[slot].clone(),
+        pickup_return: if creative {
+            None
+        } else {
+            Some(PickupReturn {
+                owner: Owner::capture(actor)?.uuid,
+                slot: u8::try_from(slot).ok()?,
+            })
+        },
     };
     let (id, inventory) =
         store.plan_placement_mode(placed, &snapshot.slots, slot, &snapshot.cursor, creative)?;
