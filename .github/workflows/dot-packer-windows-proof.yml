@@ -1,0 +1,38 @@
+name: Exact staged Git source Windows acceptance
+# Temporary proof for fixed source only. Removed before readiness.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  packer:
+    if: github.event.pull_request.number == 5006 && github.event.pull_request.draft == true && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'dot/packer-windows-git-dir-builder'
+    runs-on: windows-2025
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Bind the exact packer source and temporary proof
+        env:
+          EXPECTED_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          if ((git rev-parse HEAD) -ne $env:EXPECTED_HEAD) { throw "Unexpected head" }
+          if ((git rev-parse HEAD^) -ne '3207570b23d7f8ab065c271ff5367a53e0a39f82') { throw "Wrong packer source" }
+          $paths = @(git diff --name-only HEAD^ HEAD)
+          if ($paths.Count -ne 1 -or $paths[0] -ne '.github/workflows/dot-packer-windows-proof.yml') { throw "Unexpected proof delta" }
+      - name: Strict Windows package validation and locked tests
+        run: |
+          cargo fmt --all --check
+          if ($LASTEXITCODE -ne 0) { throw 'Formatting failed' }
+          cargo clippy -p moddedmc-pack --locked --all-targets -- -D warnings
+          if ($LASTEXITCODE -ne 0) { throw 'Windows Clippy failed' }
+          cargo test -p moddedmc-pack --locked
+          if ($LASTEXITCODE -ne 0) { throw 'Windows tests failed' }
