@@ -1,0 +1,282 @@
+name: Exact Saints saved feeding cooldown acceptance
+
+# Temporary draft-only proof of real paid feeding, measured cooldown and saved state.
+# Not a required gate, creates no release or externally served asset.
+on:
+  pull_request:
+    types: [synchronize]
+    paths: [.github/workflows/saints-feeding-clock-check.yml]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: saints-feeding-clock-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  gameplay:
+    if: >-
+      github.repository == 'devmogged/moddedMC-rust' && github.event.number == 4958 &&
+      github.event.pull_request.draft == true &&
+      github.event.pull_request.head.repo.full_name == 'devmogged/moddedMC-rust' &&
+      github.event.pull_request.head.ref == 'dot/saints-roster-feeding-ticks'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 70
+    env:
+      MC_VERSION: '26.3'
+      CARGO_INCREMENTAL: '0'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          submodules: recursive
+          fetch-depth: 20
+          persist-credentials: false
+      - name: Verify the checkout and record the exact pair
+        shell: bash
+        run: |
+          set -euo pipefail
+          expected=$(jq -er '.pull_request.head.sha' "$GITHUB_EVENT_PATH")
+          jq -e --arg sha "$expected" --arg branch 'dot/saints-roster-feeding-ticks' --argjson number 4958 '.number == $number and .pull_request.draft == true and .pull_request.state == "open" and .pull_request.head.sha == $sha and .pull_request.head.ref == $branch and .pull_request.head.repo.full_name == "devmogged/moddedMC-rust" and .pull_request.base.repo.full_name == "devmogged/moddedMC-rust" and .pull_request.base.ref == "main"' "$GITHUB_EVENT_PATH"
+          test "$(git rev-parse HEAD)" = "$expected"
+          test "$(git rev-parse HEAD^)" = "3d9b143f0c125ea200ac851df56f2162a2f341ba"
+          test "$(git diff --name-only HEAD^ HEAD)" = ".github/workflows/saints-feeding-clock-check.yml"
+          git cat-file -e "dc3bd48a6c8d8396fb1da45497e0126e5ca1d7f3:mods/saints-dragons/src/baby.rs"
+          git cat-file -e "dc3bd48a6c8d8396fb1da45497e0126e5ca1d7f3:mods/saints-dragons/src/roster.rs"
+          engine=$(git rev-parse HEAD:engine/pumpkin)
+          test "$engine" = "876ed03cefe10107e595fd8aafaf137ba7d39b6f"
+          test "$(git -C engine/pumpkin rev-parse HEAD)" = "$engine"
+          printf 'Consumer: %s\n\nEngine: %s\n' "$expected" "$engine" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            engine/target/pack/build
+          key: saints-readonly-${{ runner.os }}-${{ github.sha }}
+          restore-keys: |
+            cargo-v1-perf-gate-pack-${{ runner.os }}-${{ hashFiles('engine/Cargo.lock', 'rust-toolchain.toml', 'engine/.cargo/config.toml') }}-
+            cargo-v1-perf-gate-pack-${{ runner.os }}-
+      - name: Test and package the stock Saints mod
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo test --locked -p moddedmc-api --lib
+          cargo test --locked -p saints-dragons --lib
+          pwsh -NoProfile -File scripts/pack-mod.ps1 -Crate saints-dragons
+          git diff --quiet -- Cargo.lock
+      - name: Prepare the verified Minecraft server data
+        shell: bash
+        run: |
+          set -euo pipefail
+          manifest=$(curl -fsSL --retry 3 https://piston-meta.mojang.com/mc/game/version_manifest_v2.json)
+          version_url=$(jq -er --arg version "$MC_VERSION" '.versions[] | select(.id == $version) | .url' <<< "$manifest")
+          metadata=$(curl -fsSL --retry 3 "$version_url")
+          url=$(jq -er '.downloads.server.url' <<< "$metadata")
+          digest=$(jq -er '.downloads.server.sha1' <<< "$metadata")
+          jar="$RUNNER_TEMP/saints-server.jar"
+          curl -fsSL --retry 3 "$url" -o "$jar"
+          printf '%s  %s\n' "$digest" "$jar" | sha1sum --check
+          echo "PUMPKIN_MINECRAFT_SERVER_JAR=$jar" >> "$GITHUB_ENV"
+      - name: Build the matched host and bot
+        working-directory: engine
+        run: cargo build --locked --profile pack -p pack-dev -p moddedmc-bot
+      - name: Verify the generated narrow fixture bytes
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m unittest discover -s scripts -p test_port_mob_cooldowns.py
+          for fixture in saints-dragons-feeding saints-dragons-feeding-tick-observations saints-dragons-feeding-correlated-ack; do
+            python3 scripts/port_mob_cooldowns.py "tests/fixtures/$fixture.toml" --out tests/scenarios
+          done
+      - name: Observe original native repeat payments without saved cooldowns
+        shell: bash
+        run: |
+          set -euo pipefail
+          base="dc3bd48a6c8d8396fb1da45497e0126e5ca1d7f3"
+          paths=(mods/saints-dragons/src/baby.rs mods/saints-dragons/src/roster.rs)
+          for path in "${paths[@]}"; do
+            git show "$base:$path" > "$path"
+            test "$(git hash-object "$path")" = "$(git rev-parse "$base:$path")"
+          done
+          pwsh -NoProfile -File scripts/pack-mod.ps1 -Crate saints-dragons
+          sha256sum target/mods/saints-dragons.mmc
+          cat > tests/scenarios/saints-feeding-before.txt <<'BASELINE'
+          # Temporary pre-fix replay of the same real paid interactions and two boots.
+          mods target/mods/saints-dragons.mmc
+          # A clean restart, NOT a journal or process-interruption check.
+          start
+          botstart tester
+          await 45 \[bot\] joined as tester
+          cmd op tester
+          cmd tp tester 1025.5 100 1028.5
+          cmd forceload add 1013 1013 1037 1037
+          await-cmd 60 ^Test passed && execute if loaded 1013 100 1013 if loaded 1013 100 1037 if loaded 1037 100 1013 if loaded 1037 100 1037
+          cmd gamemode creative tester
+          cmd gamerule minecraft:spawn_mobs false
+          cmd time set noon
+          cmd fill 1013 99 1013 1037 99 1037 minecraft:bedrock
+          await 30 Successfully filled|No blocks were filled
+          cmd fill 1013 100 1013 1037 110 1037 minecraft:air
+          await 30 Successfully filled|No blocks were filled
+          # saintsdragons:ignivorus: hold the loaded counter still during setup.
+          cmd gamemode creative tester
+          cmd summon minecraft:ravager 1017.5 100 1025.5 {Tags:["care_0"],PersistenceRequired:1b,NoAI:1b,data:{moddedmc:{mob:"saintsdragons:ignivorus"},"saintsdragons:hunger":{Hunger:40}}}
+          cmd item replace entity tester hotbar.8 with saintsdragons:creative_dragon_tame_meal
+          bot hotbar 8
+          await-cmd 15 ^Test passed$ && execute if data entity tester {SelectedItemSlot:8}
+          cmd tp tester 1017.5 100 1028.5 180 0
+          bot expect entity-within 20 minecraft:ravager near 1017.5 100 1025.5 within 1 count 1
+          await 22 \[bot\] expect entity ok minecraft:ravager
+          bot use-entity ravager 1017.5 100 1025.5 main
+          await 15 Dragon tamed
+          cmd item replace entity tester hotbar.8 with minecraft:air
+          cmd gamemode survival tester
+          cmd item replace entity tester hotbar.0 with minecraft:beef 3
+          await-cmd 15 Found 3 matching item && clear tester minecraft:beef 0
+          await-cmd 15 ^Test passed$ && execute if data entity tester Inventory[{Slot:0b,id:"minecraft:beef",count:3}]
+          bot hotbar 0
+          await-cmd 15 ^Test passed$ && execute if data entity tester {SelectedItemSlot:0}
+          await-cmd 15 has the following entity data: 40$ && data get entity @e[tag=care_0,limit=1] data."saintsdragons:hunger".Hunger
+          bot use-entity ravager 1017.5 100 1025.5 main
+          await-cmd 15 Found 2 matching item && clear tester minecraft:beef 0
+          await-cmd 15 ^Test passed$ && execute if data entity tester Inventory[{Slot:0b,id:"minecraft:beef",count:2}]
+          await-cmd 15 has the following entity data: 50$ && data get entity @e[tag=care_0,limit=1] data."saintsdragons:hunger".Hunger
+          await-cmd 15 ^Test passed$ && execute if entity @e[tag=care_0,limit=1] unless data entity @e[tag=care_0,limit=1] data."saintsdragons:ignivorus_feeding".remaining
+          # saintsdragons:atroxiia: hold the loaded counter still during setup.
+          cmd gamemode creative tester
+          cmd summon minecraft:ravager 1025.5 100 1025.5 {Tags:["care_1"],PersistenceRequired:1b,NoAI:1b,data:{moddedmc:{mob:"saintsdragons:atroxiia"},"saintsdragons:hunger":{Hunger:40}}}
+          cmd item replace entity tester hotbar.8 with saintsdragons:creative_dragon_tame_meal
+          bot hotbar 8
+          await-cmd 15 ^Test passed$ && execute if data entity tester {SelectedItemSlot:8}
+          cmd tp tester 1025.5 100 1028.5 180 0
+          bot expect entity-within 20 minecraft:ravager near 1025.5 100 1025.5 within 1 count 1
+          await 22 \[bot\] expect entity ok minecraft:ravager
+          bot use-entity ravager 1025.5 100 1025.5 main
+          await 15 Dragon tamed
+          cmd item replace entity tester hotbar.8 with minecraft:air
+          cmd gamemode survival tester
+          cmd item replace entity tester weapon.offhand with minecraft:salmon 3
+          await-cmd 15 Found 3 matching item && clear tester minecraft:salmon 0
+          await-cmd 15 ^Test passed$ && execute if data entity tester Inventory[{Slot:-106b,id:"minecraft:salmon",count:3}]
+          await-cmd 15 has the following entity data: 40$ && data get entity @e[tag=care_1,limit=1] data."saintsdragons:hunger".Hunger
+          bot use-entity ravager 1025.5 100 1025.5 off
+          await-cmd 15 Found 2 matching item && clear tester minecraft:salmon 0
+          await-cmd 15 ^Test passed$ && execute if data entity tester Inventory[{Slot:-106b,id:"minecraft:salmon",count:2}]
+          await-cmd 15 has the following entity data: 50$ && data get entity @e[tag=care_1,limit=1] data."saintsdragons:hunger".Hunger
+          await-cmd 15 ^Test passed$ && execute if entity @e[tag=care_1,limit=1] unless data entity @e[tag=care_1,limit=1] data."saintsdragons:atroxiia_feeding".remaining
+          # saintsdragons:stegonaut: hold the loaded counter still during setup.
+          cmd gamemode creative tester
+          cmd summon minecraft:ravager 1033.5 100 1025.5 {Tags:["care_2"],PersistenceRequired:1b,NoAI:1b,data:{moddedmc:{mob:"saintsdragons:stegonaut"},"saintsdragons:growth":{stunted:0b,remaining:20000}}}
+          cmd item replace entity tester hotbar.8 with saintsdragons:creative_dragon_tame_meal
+          bot hotbar 8
+          await-cmd 15 ^Test passed$ && execute if data entity tester {SelectedItemSlot:8}
+          cmd tp tester 1033.5 100 1028.5 180 0
+          bot expect entity-within 20 minecraft:ravager near 1033.5 100 1025.5 within 1 count 1
+          await 22 \[bot\] expect entity ok minecraft:ravager
+          bot use-entity ravager 1033.5 100 1025.5 main
+          await 15 Dragon tamed
+          cmd item replace entity tester hotbar.8 with minecraft:air
+          cmd gamemode survival tester
+          cmd item replace entity tester hotbar.2 with saintsdragons:raw_moop 3
+          await-cmd 15 Found 3 matching item && clear tester saintsdragons:raw_moop 0
+          await-cmd 15 ^Test passed$ && execute if data entity tester Inventory[{Slot:2b,id:"saintsdragons:raw_moop",count:3}]
+          bot hotbar 2
+          await-cmd 15 ^Test passed$ && execute if data entity tester {SelectedItemSlot:2}
+          await-cmd 15 has the following entity data: 0b$ && data get entity @e[tag=care_2,limit=1] data."saintsdragons:growth".stunted
+          bot use-entity ravager 1033.5 100 1025.5 main
+          await-cmd 15 Found 2 matching item && clear tester saintsdragons:raw_moop 0
+          await-cmd 15 ^Test passed$ && execute if data entity tester Inventory[{Slot:2b,id:"saintsdragons:raw_moop",count:2}]
+          await-cmd 15 has the following entity data: 1b$ && data get entity @e[tag=care_2,limit=1] data."saintsdragons:growth".stunted
+          await-cmd 15 ^Test passed$ && execute if entity @e[tag=care_2,limit=1] unless data entity @e[tag=care_2,limit=1] data."saintsdragons:stegonaut_feeding".remaining
+          cmd save-all flush
+          await 60 Saved the game
+          bot quit
+          stop
+          start
+          botstart tester
+          await 45 \[bot\] joined as tester
+          cmd op tester
+          cmd tp tester 1025.5 100 1028.5
+          cmd forceload add 1013 1013 1037 1037
+          await-cmd 60 ^Test passed && execute if loaded 1013 100 1013 if loaded 1013 100 1037 if loaded 1037 100 1013 if loaded 1037 100 1037
+          cmd gamemode survival tester
+          # Keep the same stacks. Do not replenish on reload.
+          cmd tp tester 1017.5 100 1028.5 180 0
+          await-cmd 15 ^Test passed\. Count: 1$ && execute positioned 1017.5 100 1025.5 if entity @e[type=minecraft:ravager,tag=care_0,distance=..1,nbt={data:{moddedmc:{mob:"saintsdragons:ignivorus"}}}]
+          bot expect entity-within 20 minecraft:ravager near 1017.5 100 1025.5 within 1 count 1
+          await 22 \[bot\] expect entity ok minecraft:ravager
+          bot hotbar 0
+          await-cmd 15 ^Test passed$ && execute if data entity tester {SelectedItemSlot:0}
+          await-cmd 15 Found 2 matching item && clear tester minecraft:beef 0
+          await-cmd 15 ^Test passed$ && execute if data entity tester Inventory[{Slot:0b,id:"minecraft:beef",count:2}]
+          await-cmd 15 has the following entity data: 50$ && data get entity @e[tag=care_0,limit=1] data."saintsdragons:hunger".Hunger
+          await-cmd 15 ^Test passed$ && execute if entity @e[tag=care_0,limit=1] unless data entity @e[tag=care_0,limit=1] data."saintsdragons:ignivorus_feeding".remaining
+          bot use-entity ravager 1017.5 100 1025.5 main
+          await-cmd 15 Found 1 matching item && clear tester minecraft:beef 0
+          await-cmd 15 ^Test passed$ && execute if data entity tester Inventory[{Slot:0b,id:"minecraft:beef",count:1}]
+          await-cmd 15 has the following entity data: 60$ && data get entity @e[tag=care_0,limit=1] data."saintsdragons:hunger".Hunger
+          await-cmd 15 ^Test passed$ && execute if entity @e[tag=care_0,limit=1] unless data entity @e[tag=care_0,limit=1] data."saintsdragons:ignivorus_feeding".remaining
+          cmd tp tester 1025.5 100 1028.5 180 0
+          await-cmd 15 ^Test passed\. Count: 1$ && execute positioned 1025.5 100 1025.5 if entity @e[type=minecraft:ravager,tag=care_1,distance=..1,nbt={data:{moddedmc:{mob:"saintsdragons:atroxiia"}}}]
+          bot expect entity-within 20 minecraft:ravager near 1025.5 100 1025.5 within 1 count 1
+          await 22 \[bot\] expect entity ok minecraft:ravager
+          await-cmd 15 Found 2 matching item && clear tester minecraft:salmon 0
+          await-cmd 15 ^Test passed$ && execute if data entity tester Inventory[{Slot:-106b,id:"minecraft:salmon",count:2}]
+          await-cmd 15 has the following entity data: 50$ && data get entity @e[tag=care_1,limit=1] data."saintsdragons:hunger".Hunger
+          await-cmd 15 ^Test passed$ && execute if entity @e[tag=care_1,limit=1] unless data entity @e[tag=care_1,limit=1] data."saintsdragons:atroxiia_feeding".remaining
+          bot use-entity ravager 1025.5 100 1025.5 off
+          await-cmd 15 Found 1 matching item && clear tester minecraft:salmon 0
+          await-cmd 15 ^Test passed$ && execute if data entity tester Inventory[{Slot:-106b,id:"minecraft:salmon",count:1}]
+          await-cmd 15 has the following entity data: 60$ && data get entity @e[tag=care_1,limit=1] data."saintsdragons:hunger".Hunger
+          await-cmd 15 ^Test passed$ && execute if entity @e[tag=care_1,limit=1] unless data entity @e[tag=care_1,limit=1] data."saintsdragons:atroxiia_feeding".remaining
+          cmd tp tester 1033.5 100 1028.5 180 0
+          await-cmd 15 ^Test passed\. Count: 1$ && execute positioned 1033.5 100 1025.5 if entity @e[type=minecraft:ravager,tag=care_2,distance=..1,nbt={data:{moddedmc:{mob:"saintsdragons:stegonaut"}}}]
+          bot expect entity-within 20 minecraft:ravager near 1033.5 100 1025.5 within 1 count 1
+          await 22 \[bot\] expect entity ok minecraft:ravager
+          bot hotbar 2
+          await-cmd 15 ^Test passed$ && execute if data entity tester {SelectedItemSlot:2}
+          await-cmd 15 Found 2 matching item && clear tester saintsdragons:raw_moop 0
+          await-cmd 15 ^Test passed$ && execute if data entity tester Inventory[{Slot:2b,id:"saintsdragons:raw_moop",count:2}]
+          await-cmd 15 has the following entity data: 1b$ && data get entity @e[tag=care_2,limit=1] data."saintsdragons:growth".stunted
+          await-cmd 15 ^Test passed$ && execute if entity @e[tag=care_2,limit=1] unless data entity @e[tag=care_2,limit=1] data."saintsdragons:stegonaut_feeding".remaining
+          bot use-entity ravager 1033.5 100 1025.5 main
+          await 15 Stegonaut is not growing anymore
+          await-cmd 15 Found 2 matching item && clear tester saintsdragons:raw_moop 0
+          await-cmd 15 ^Test passed$ && execute if data entity tester Inventory[{Slot:2b,id:"saintsdragons:raw_moop",count:2}]
+          await-cmd 15 has the following entity data: 1b$ && data get entity @e[tag=care_2,limit=1] data."saintsdragons:growth".stunted
+          await-cmd 15 ^Test passed$ && execute if entity @e[tag=care_2,limit=1] unless data entity @e[tag=care_2,limit=1] data."saintsdragons:stegonaut_feeding".remaining
+          cmd save-all flush
+          await 60 Saved the game
+          reject-log (?i)panicked|failed to register
+          bot quit
+          stop
+          BASELINE
+          pwsh -NoProfile -File scripts/scenario.ps1 -Scenario tests/scenarios/saints-feeding-before.txt \
+            -RunDir run/saints-feeding-before -Port 25863 -Seed 7526 -RequiredMmcCount 1 -Fresh -FailFast -NoCache -Keep
+          for path in "${paths[@]}"; do git show HEAD^:"$path" > "$path"; done
+          git diff --quiet HEAD -- "${paths[@]}" Cargo.lock
+      - name: Replay the corrected real paid feeds and numerical observations
+        shell: bash
+        run: |
+          set -euo pipefail
+          pwsh -NoProfile -File scripts/pack-mod.ps1 -Crate saints-dragons
+          sha256sum engine/target/pack/pack-dev engine/target/pack/moddedmc-bot target/mods/saints-dragons.mmc
+          port=25864
+          for scenario in saints-dragons-feeding-restart saints-dragons-feeding-tick-observations saints-dragons-feeding-correlated-ack; do
+            pwsh -NoProfile -File scripts/scenario.ps1 -Scenario "tests/scenarios/$scenario.txt" \
+              -RunDir "run/$scenario" -Port "$port" -Seed 7526 -RequiredMmcCount 1 -Fresh -FailFast -NoCache -Keep
+            port=$((port+1))
+          done
+      - name: Show recent actual cooldown and inventory witnesses
+        if: failure()
+        shell: bash
+        run: |
+          for path in run/saints-feeding-*/scenario.log run/saints-dragons-feeding-*/scenario.log; do
+            if test -f "$path"; then
+              echo "$path"
+              grep -E 'following entity data|Found .* matching item|chewing|Test passed|Test failed|sd_timer' "$path" | tail -n 55 || :
+            fi
+          done
