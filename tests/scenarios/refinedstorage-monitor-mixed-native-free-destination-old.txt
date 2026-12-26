@@ -1,3 +1,4 @@
+# -Seed 20261210
 # Released Fluid Monitor paid old discriminator: a native blank plus the one registered Tank and owned digital remainder.
 # The initial configured upgrade is fixture configuration, not supplied fluid. One actual water bucket pays the whole measure, all blank candidates are physically moved into stores, and the same old refusal is contrasted with a genuine full-pocket payment.
 mods target/mods/refinedstorage.mmc target/mods/sophisticated-storage.mmc

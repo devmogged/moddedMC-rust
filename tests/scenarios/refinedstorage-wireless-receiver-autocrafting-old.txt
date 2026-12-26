@@ -1,3 +1,4 @@
+# -Seed 20261210
 # Old production discriminator: paid ordinary receiver-side Wireless Grid hides the connected root's craftable items and fluids.
 # The same actual bank, paid patterns, wired previews and starts are positive controls. No authored item/fluid storage or repair on cold.
 # Finite Controller has an ordinary larger config capacity solely for this complete physical sequence; all Wireless fees remain defaults.
