@@ -5,7 +5,7 @@ use std::{
 
 use fastnbt::Value;
 use moddedmc_api::{
-    InterfaceUnavailable, Player, Pos, RegistrationError, Registry,
+    InterfaceUnavailable, Player, Pos, RegistrationError, Registry, block_physics,
     content::{self, Block, Content, ContentEvent, EntitySnapshot, Placement, State, World},
     interaction::{BlockUseResult, PlayerWillDestroy, UseBlock},
     inventory_menu::{
@@ -127,6 +127,7 @@ pub(crate) fn managed_menu() -> Option<(Managed, MenuKind)> {
 }
 
 pub fn require() -> Result<(), InterfaceUnavailable> {
+    block_physics::require()?;
     let menus = inventory_menu::require_managed()?;
     menus.require_limits()?;
     let _ = MENUS.set(menus);
@@ -864,6 +865,16 @@ fn recipes() -> Arc<[Recipe]> {
     recipes
 }
 
+// ModBlocks.DRACONIC_CRUCIBLE: strength(5, 6), correct tool and METAL.
+// Gold block provides the stock METAL sound type; iron block uses IRON.
+// This overrides only physics on the logical block, not its eight physical
+// state templates or their lit light levels.
+fn register_physics(
+    set: impl FnOnce(&str, f32, f32, bool, &str) -> Result<(), RegistrationError>,
+) -> Result<(), RegistrationError> {
+    set(ID, 5.0, 6.0, true, "minecraft:gold_block")
+}
+
 pub fn register(content: Content, registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let menus = MENUS.get().ok_or(RegistrationError::InvalidDefinition)?;
     let kind = menus.register(registry, changed, action, valid, accepts, route)?;
@@ -916,6 +927,10 @@ pub fn register(content: Content, registry: &mut Registry<'_>) -> Result<(), Reg
         },
         Some(crate::place_block),
     )?;
+    let physics = block_physics::require().map_err(|_| RegistrationError::InvalidDefinition)?;
+    register_physics(|block, hardness, resistance, tool, sound| {
+        physics.set(registry, block, hardness, resistance, tool, sound)
+    })?;
     let automation = AUTOMATION
         .get()
         .ok_or(RegistrationError::InvalidDefinition)?;
@@ -1526,5 +1541,30 @@ pub fn break_block(context: &PlayerWillDestroy<'_>) {
             }
         }
         return;
+    }
+}
+
+#[cfg(test)]
+mod physical_profile_tests {
+    use super::*;
+
+    #[test]
+    fn registration_uses_exact_crucible_properties_and_propagates_refusal() {
+        let mut calls = 0;
+        assert_eq!(
+            register_physics(|block, hardness, resistance, tool, sound| {
+                calls += 1;
+                assert_eq!(block, "saintsdragons:draconic_crucible");
+                assert_eq!((hardness, resistance, tool), (5.0, 6.0, true));
+                assert_eq!(sound, "minecraft:gold_block");
+                Ok(())
+            }),
+            Ok(())
+        );
+        assert_eq!(calls, 1);
+        assert_eq!(
+            register_physics(|_, _, _, _, _| Err(RegistrationError::InvalidDefinition)),
+            Err(RegistrationError::InvalidDefinition)
+        );
     }
 }
