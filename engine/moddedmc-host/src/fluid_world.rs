@@ -348,9 +348,15 @@ mod paired_flower_tests {
         let source = Block::WATER.default_state.id;
         assert!(paired_flower_matches(position, lower, source, other, upper));
         assert!(paired_flower_matches(other, upper, source, position, lower));
-        assert!(!paired_flower_matches(position, lower, source, other, lower));
-        assert!(!paired_flower_matches(position, lower, source, other, different));
-        assert!(!paired_flower_matches(position, lower, source, position, upper));
+        assert!(!paired_flower_matches(
+            position, lower, source, other, lower
+        ));
+        assert!(!paired_flower_matches(
+            position, lower, source, other, different
+        ));
+        assert!(!paired_flower_matches(
+            position, lower, source, position, upper
+        ));
         assert!(!paired_flower_matches(
             position,
             lower,
