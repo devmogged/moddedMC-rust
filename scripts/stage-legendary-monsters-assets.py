@@ -19,6 +19,9 @@ import port_structures
 
 CLIENT_SHA1 = "30c73b1c5da787909b2f73340419fdf13b9def88"
 PREFIX = "assets/legendary_monsters/"
+NOTICE_PATH = PREFIX + "moddedmc/notices/legendary-monsters-2.2.4.txt"
+RELEASE_URL = "https://modrinth.com/mod/legendary-monsters/version/zkH9rSlF"
+RELEASE_SHA256 = "5a659453d7f439f36a1cdf0cb74eb29cfa98d2b6c693424157e2b67ecb16e136"
 
 
 def eligible_asset(name):
@@ -45,20 +48,41 @@ def verified_eggs(colors, client):
     return eggs
 
 
+def source_notice(port, release_digest):
+    # The source notice describes the published Rust source. This supplemental
+    # receipt records the exact privately supplied archive inputs, not any new
+    # permission to distribute their bytes.
+    header = (
+        "Legendary Monsters 2.2.4 local asset provenance\n"
+        f"Original release: {RELEASE_URL}\n"
+        f"Verified release SHA-256: {release_digest}\n"
+        f"Verified Minecraft 1.21.1 client SHA-1 (egg layers): {CLIENT_SHA1}\n"
+        "Local packaging only; this receipt grants no redistribution rights.\n\n"
+        "Checked-in source-code notice (describes the Rust source, not this local archive):\n"
+    ).encode("utf-8")
+    return header + (port / "LICENSE.md").read_bytes()
+
+
 def stage(release, client, output):
     colors, expected_digest = release_colors_with_digest("legendary-monsters", "legendary_monsters", release)
     source = Release(release, normalize=False)
     if source.sha256 != expected_digest:
         raise ValueError("Release changed after the pinned egg palette check")
+    if expected_digest != RELEASE_SHA256:
+        raise ValueError("No source provenance defined for this Legendary release digest")
     port = Path(__file__).resolve().parents[1] / "mods/legendary-monsters"
     report, _ = port_structures.inspect(source, port=port)
     for row in report["sets"]:
         if "review" in row:
             raise ValueError(f"{row['root']}: {row['review']}")
     expected_assets = {name: digest for (_, name), digest in source.hashes.items() if eligible_asset(name)}
+    if any(name == NOTICE_PATH for _, name in source.hashes):
+        raise ValueError(f"Duplicate staged path: {NOTICE_PATH}")
     with ZipFile(release) as reference:
         entries = []
         for entry in reference.infolist():
+            if NOTICE_PATH in (entry.filename, entry.orig_filename):
+                raise ValueError(f"Duplicate staged path: {NOTICE_PATH}")
             if not eligible_asset(entry.filename):
                 continue
             # ZipInfo.filename can normalize separators or truncate embedded
@@ -75,12 +99,15 @@ def stage(release, client, output):
         }
         if egg_models != colors.keys():
             raise ValueError(f"Spawn egg catalog mismatch: {egg_models ^ colors.keys()}")
-        eggs = verified_eggs(colors, client)
+        generated = verified_eggs(colors, client)
+        if NOTICE_PATH in generated:
+            raise ValueError(f"Duplicate staged path: {NOTICE_PATH}")
+        generated = {**generated, NOTICE_PATH: source_notice(port, expected_digest)}
         # A generated path must not replace a supplied original, even if the
         # bytes happen to match. ZIP permits ambiguous duplicate names.
-        if duplicate := names.intersection(eggs):
+        if duplicate := names.intersection(generated):
             raise ValueError(f"Duplicate staged path: {min(duplicate)}")
-        written = names | eggs.keys()
+        written = names | generated.keys()
         output.parent.mkdir(parents=True, exist_ok=True)
         if os.path.lexists(output):
             raise FileExistsError(output)
@@ -97,7 +124,7 @@ def stage(release, client, output):
                     if hashlib.sha256(raw).hexdigest() != expected_assets[name]:
                         raise ValueError(f"Release asset changed before staging {name}")
                     pack.writestr(name, raw)
-                for name, data in sorted(eggs.items()):
+                for name, data in sorted(generated.items()):
                     pack.writestr(name, data)
                 for name, data in port_structures.templates(source, report):
                     if name in written:

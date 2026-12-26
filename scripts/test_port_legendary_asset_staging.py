@@ -36,12 +36,14 @@ class LegendaryAssetStaging(unittest.TestCase):
             release.writestr(self.model, b"{}")
             release.writestr("assets/unrelated/models/item/unused.json", b"{}")
 
-    def run_stage(self, templates, *, palette_digest=None, inspect=None, eggs=None, real_eggs=False):
-        receipt = {"fixture_spawn_egg": (1, 2)}, (
-            palette_digest or hashlib.sha256(self.release.read_bytes()).hexdigest())
+    def run_stage(self, templates, *, palette_digest=None, version_digest=None,
+                  inspect=None, eggs=None, real_eggs=False):
+        release_digest = hashlib.sha256(self.release.read_bytes()).hexdigest()
+        receipt = {"fixture_spawn_egg": (1, 2)}, (palette_digest or release_digest)
         egg_patch = (nullcontext() if real_eggs else patch.object(stage, "egg_assets",
                      side_effect=eggs, return_value={self.egg: b"{}"}))
         with (patch.object(stage, "CLIENT_SHA1", hashlib.sha1(self.client.read_bytes()).hexdigest()),
+              patch.object(stage, "RELEASE_SHA256", version_digest or release_digest),
               patch.object(stage, "release_colors_with_digest", return_value=receipt), egg_patch,
               patch.object(stage.port_structures, "inspect", side_effect=inspect,
                            return_value=({"sets": []}, {})),
@@ -57,10 +59,20 @@ class LegendaryAssetStaging(unittest.TestCase):
         self.run_stage(templates)
         with ZipFile(self.output) as result:
             self.assertIsNone(result.testzip())
-            self.assertCountEqual(result.namelist(), [self.model, self.egg, self.template])
+            self.assertCountEqual(result.namelist(), [self.model, self.egg, self.template, stage.NOTICE_PATH])
             self.assertEqual(result.read(self.model), b"{}")
             self.assertEqual(result.read(self.egg), b"{}")
             self.assertEqual(result.read(self.template), b"authored fixture")
+            notice = result.read(stage.NOTICE_PATH)
+            release_digest = hashlib.sha256(self.release.read_bytes()).hexdigest()
+            client_digest = hashlib.sha1(self.client.read_bytes()).hexdigest()
+            license_path = Path(__file__).resolve().parents[1] / "mods/legendary-monsters/LICENSE.md"
+            self.assertIn(b"Legendary Monsters 2.2.4 local asset provenance\n", notice)
+            self.assertIn(b"https://modrinth.com/mod/legendary-monsters/version/zkH9rSlF\n", notice)
+            self.assertIn(f"Verified release SHA-256: {release_digest}\n".encode(), notice)
+            self.assertIn(f"Verified Minecraft 1.21.1 client SHA-1 (egg layers): {client_digest}\n".encode(), notice)
+            self.assertIn(b"this receipt grants no redistribution rights.", notice)
+            self.assertTrue(notice.endswith(license_path.read_bytes()))
         self.assertEqual(list(self.output.parent.iterdir()), [self.output])
 
     def test_late_template_failure_leaves_no_final_or_temporary_archive(self):
@@ -87,6 +99,7 @@ class LegendaryAssetStaging(unittest.TestCase):
             [(self.template, b"first"), (self.template, b"second")],
             [(self.template, b"first"), (self.egg, b"collision")],
             [(self.template, b"first"), (self.model, b"collision")],
+            [(self.template, b"first"), (stage.NOTICE_PATH, b"collision")],
         ):
             with self.subTest(rows=rows):
                 with self.assertRaisesRegex(ValueError, "Duplicate staged path"):
@@ -94,7 +107,7 @@ class LegendaryAssetStaging(unittest.TestCase):
                 self.assertEqual(list(self.output.parent.iterdir()), [])
         self.run_stage(lambda *_: iter([(self.template, b"clean")]))
         with ZipFile(self.output) as archive:
-            self.assertCountEqual(archive.namelist(), [self.model, self.egg, self.template])
+            self.assertCountEqual(archive.namelist(), [self.model, self.egg, self.template, stage.NOTICE_PATH])
 
     def test_existing_output_is_not_overwritten(self):
         self.output.write_bytes(b"prior output")
@@ -138,6 +151,43 @@ class LegendaryAssetStaging(unittest.TestCase):
     def test_release_cannot_change_between_palette_and_release_scan(self):
         with self.assertRaisesRegex(ValueError, "changed after the pinned egg palette"):
             self.run_stage(lambda *_: iter(()), palette_digest="0" * 64)
+        self.assertEqual(list(self.output.parent.iterdir()), [])
+
+    def test_receipt_digest_matches_the_checked_in_module_and_palette_pins(self):
+        port = Path(__file__).resolve().parents[1] / "mods/legendary-monsters"
+        for name in ("module-lock.json", "release-egg-colors.json"):
+            with self.subTest(name=name):
+                self.assertEqual(json.loads((port / name).read_text(encoding="utf-8"))["sha256"],
+                                 stage.RELEASE_SHA256)
+
+    def test_unknown_release_version_cannot_claim_the_224_receipt(self):
+        with self.assertRaisesRegex(ValueError, "No source provenance defined"):
+            self.run_stage(lambda *_: iter(()), version_digest="0" * 64)
+        self.assertEqual(list(self.output.parent.iterdir()), [])
+
+    def test_receipt_cannot_replace_an_existing_or_new_original_notice(self):
+        # The original notice is a .txt, outside the selected media suffixes.
+        # It must still not be silently replaced by the generated receipt.
+        with ZipFile(self.release, "a") as release:
+            release.writestr(stage.NOTICE_PATH, b"original supplied notice")
+        with self.assertRaisesRegex(ValueError, "Duplicate staged path"):
+            self.run_stage(lambda *_: iter(()))
+        self.assertEqual(list(self.output.parent.iterdir()), [])
+        with ZipFile(self.release, "w") as release:
+            release.writestr(self.model, b"{}")
+
+        def insert_after_scan(*_, **__):
+            with ZipFile(self.release, "a") as reopened:
+                reopened.writestr(stage.NOTICE_PATH, b"new original notice")
+            return {"sets": []}, {}
+
+        with self.assertRaisesRegex(ValueError, "Duplicate staged path"):
+            self.run_stage(lambda *_: iter(()), inspect=insert_after_scan)
+        self.assertEqual(list(self.output.parent.iterdir()), [])
+        with ZipFile(self.release, "w") as release:
+            release.writestr(self.model, b"{}")
+        with self.assertRaisesRegex(ValueError, "Duplicate staged path"):
+            self.run_stage(lambda *_: iter(()), eggs=lambda *_: {stage.NOTICE_PATH: b"wrong"})
         self.assertEqual(list(self.output.parent.iterdir()), [])
 
     def test_reopened_release_must_match_frozen_asset_membership_and_bytes(self):
@@ -196,3 +246,22 @@ class LegendaryAssetStaging(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "client changed during egg extraction"):
             self.run_stage(lambda *_: iter(()), eggs=eggs)
         self.assertEqual(list(self.output.parent.iterdir()), [])
+
+
+def write_packer_fixture(output):
+    """Use the real stager with synthetic inputs for the normal pack-mod test."""
+    case = LegendaryAssetStaging("test_complete_zip_is_published_only_after_templates")
+    try:
+        case.setUp()
+        case.output = output
+        case.run_stage(lambda *_: iter(()))
+    finally:
+        case.doCleanups()
+
+
+if __name__ == "__main__":
+    import argparse
+
+    parser = argparse.ArgumentParser(description="Write a synthetic Legendary asset ZIP for the packer test.")
+    parser.add_argument("--packer-fixture", type=Path, required=True)
+    write_packer_fixture(parser.parse_args().packer_fixture)
