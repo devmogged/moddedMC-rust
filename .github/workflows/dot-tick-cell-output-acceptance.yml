@@ -1,0 +1,115 @@
+name: Draft native tick cell output acceptance
+# One bounded pair of isolated stock-server custody fixtures; remove after receipts.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+permissions:
+  contents: read
+jobs:
+  qualify:
+    name: Check generic tick cell output on the matching server
+    if: github.event.pull_request.number == 5008 && github.head_ref == 'dot/owned-tick-cell-output-1824' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      CARGO_INCREMENTAL: '0'
+      CARGO_BUILD_JOBS: '2'
+      PR_HEAD: ${{ github.event.pull_request.head.sha }}
+      OFFICIAL: '4a0203083e0c71fb28805bfd5e36b00be32340e0'
+      CANDIDATE: 'a47d463c8591b0745a5dddf05673f95123ae4dd6'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 8
+          persist-credentials: false
+          submodules: false
+      - name: Verify stock build and run ordinary and interrupted tick output
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$PR_HEAD"
+          test "$(git rev-parse HEAD^)" = "$CANDIDATE"
+          git merge-base --is-ancestor "$OFFICIAL" "$CANDIDATE"
+          test "$(git diff --name-only "$CANDIDATE" "$PR_HEAD")" = .github/workflows/dot-tick-cell-output-acceptance.yml
+          test "$(git rev-parse HEAD:engine/pumpkin)" = 876ed03cefe10107e595fd8aafaf137ba7d39b6f
+          while read -r path expected; do
+            test "$(git rev-parse "HEAD:$path")" = "$expected"
+            test "$(git rev-parse "$OFFICIAL:$path")" = "$expected"
+            printf 'Matched %s %s\n' "$path" "$expected"
+          done <<'INPUTS'
+          .cargo a3f2ba4a5e11a6f4edea1a97206c60812ecfc355
+          Cargo.lock 090bd9290bed7d06cd2f318901573a992fbff48a
+          Cargo.toml 92380d011e8b660044f22f27c79396e671557b59
+          api 80b50c1bf6f0a43d3f543a1d80de39a5736021b1
+          engine 69d14344ec06fe47f542ba86fa4ed27aaecddbf0
+          host 202bf0b188d9141224e128643741e2cdd4cca903
+          packer 7b4a602247a5c80541521c981a3a76f5744b8cbd
+          recompiler 8e360b525a18b6d8e6b4f855d25b6559c28ae9c9
+          rust-toolchain.toml c2f94870caf5132c46427436baddfead9d9ad32a
+          shared 6da032c6cc3dd188339aea2229006d3eed134405
+          INPUTS
+          work=$(mktemp -d "$RUNNER_TEMP/native-tick-cell-output.XXXXXX")
+          mkdir "$work/host" "$work/mods"
+          curl --fail --silent --show-error --location --max-time 120 \
+            --proto '=https' --proto-redir '=https' \
+            "https://github.com/devmogged/moddedMC-rust/releases/download/linux-binaries/linux-x86_64-$OFFICIAL.tar.gz" \
+            -o "$work/host.tar.gz"
+          printf '%s  %s\n' '03937727fef4e7580861fb2a37881b3633b7fc4e1446dd541bf706f82e66b99d' "$work/host.tar.gz" | sha256sum --check
+          python3 - "$work/host.tar.gz" "$work/host" "$OFFICIAL" <<'PY'
+          import hashlib, pathlib, shutil, sys, tarfile
+          archive, directory = map(pathlib.Path, sys.argv[1:3])
+          wanted = {"pack-dev": 250 << 20, "moddedmc-bot": 100 << 20, "commit.txt": 128}
+          with tarfile.open(archive, "r:gz") as source:
+              members = source.getmembers()
+              assert len(members) <= 100
+              for name, limit in wanted.items():
+                  selected = [row for row in members if row.name == name]
+                  assert len(selected) == 1 and selected[0].isfile() and 0 < selected[0].size <= limit, name
+                  with source.extractfile(selected[0]) as reader, (directory / name).open("xb") as output:
+                      shutil.copyfileobj(reader, output)
+                  actual = directory / name
+                  assert actual.stat().st_size == selected[0].size
+                  if name != "commit.txt":
+                      actual.chmod(0o755)
+                  with actual.open("rb") as file:
+                      print(name, hashlib.file_digest(file, "sha256").hexdigest())
+          assert (directory / "commit.txt").read_bytes().rstrip(b"\n") == sys.argv[3].encode("ascii")
+          PY
+          test -x "$work/host/pack-dev"
+          test -x "$work/host/moddedmc-bot"
+          export CARGO_TARGET_DIR="$work/target"
+          cargo build --locked --manifest-path tests/fixtures/host-tick-cell-output/Cargo.toml
+          git diff --exit-code -- tests/fixtures/host-tick-cell-output/Cargo.lock
+          lib="$work/target/debug/libhost_tick_cell_output_fixture.so"
+          python3 tests/fixtures/host-tick-cell-output/pack.py "$lib" "$work/mods"
+          python3 - "$lib" "$work/mods/abi_tick_cell_output.mmc" <<'VERIFY'
+          import json,sys,zipfile
+          from pathlib import Path
+          library,package=map(Path,sys.argv[1:])
+          data=library.read_bytes()
+          assert data.startswith(b"\x7fELF")
+          with zipfile.ZipFile(package) as z:
+              assert z.namelist()==["mod.json","linux-x86_64.so"]
+              assert json.loads(z.read("mod.json"))=={"id":"abi_tick_cell_output","version":"0.1.0","abi":1}
+              assert z.read("linux-x86_64.so")==data
+          VERIFY
+          sha256sum "$lib" "$work/mods/abi_tick_cell_output.mmc"
+          failed=0
+          for case in generic crash; do
+            fixture=tests/scenarios/host-tick-cell-output.txt; port=32183
+            if [[ "$case" == crash ]]; then fixture=tests/scenarios/host-tick-cell-output-crash.txt; port=32187; fi
+            run="run/ci-tick-cell-output-$case-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+            [[ ! -e "$run" && ! -L "$run" ]] || exit 1
+            pwsh -NoProfile -File scripts/scenario.ps1 -Scenario "$fixture" -RunDir "$run" \
+              -Port "$port" -Seed 1824 -ViewDistance 5 -DefaultSimulationDistance 5 -Compression \
+              -RequiredMmcCount 1 -NoCache -FailFast -Keep -Exe "$work/host/pack-dev" \
+              -BotExe "$work/host/moddedmc-bot" -ModsDirectory "$work/mods" 2>&1 | tee "$work/$case.out" || failed=1
+            if cmp -s "$work/mods/abi_tick_cell_output.mmc" "$run/mods/abi_tick_cell_output.mmc" && [[ -f "$run/scenario.log" ]]; then
+              sha256sum "$run/mods/abi_tick_cell_output.mmc" "$run/scenario.log"
+              grep -E 'tick cell output request=|injected process termination' "$run/scenario.log" | tail -30 || true
+            else
+              echo "$case staged package or receipt missing"; failed=1
+            fi
+          done
+          exit "$failed"
