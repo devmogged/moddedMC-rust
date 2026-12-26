@@ -17,6 +17,7 @@ import tempfile
 from zipfile import ZipFile, ZIP_DEFLATED, ZIP_STORED
 
 from alexs_mobs_rig_cycles import lobster_cycles
+from port_item_context import hand_or_sprite
 from legacy_spawn_eggs import egg_assets, release_colors
 
 
@@ -356,6 +357,99 @@ def model_data(source: str, class_name: str, textures: tuple[str, ...]) -> dict:
     }
 
 
+
+# This reviewed branch selects one model for the four hand views, another in every other
+# context. The remaining BEWLR branches require different state, geometry or animation.
+ITEM_RENDERER_SHA = "9afd8e324c98219587fa5b223d12a5f8a1e1bf3f"
+ITEM_RENDERER_PATH = Path("src/main/java/com/github/alexthe666/alexsmobs/client/render/AMItemstackRenderer.java")
+REVIEWED_ITEM_ARCHIVE_SHA256 = "16bc5bcc19db9029c24f951346ec71098e6f5b0afef96e61894a2e9407aad37c"
+CONTEXT_MODEL_BLOBS = {
+    "falconry_glove": (
+        "8cc4c9724fe9999409f2918e0900cf2446317a63",
+        "c5ce2a8e32a47f406113dc5e36c100a0bdbaa2d1",
+        "83d67b35e5568cb13946be2d03e7ff869fcc9073",
+    ),
+}
+
+
+def verify_item_archive(source):
+    names = set()
+    for member in source.infolist():
+        if member.orig_filename != member.filename or member.filename in names:
+            raise ValueError("ambiguous release member name")
+        names.add(member.filename)
+    # Hash the handle actually used for the ZIP, not a pathname that can be replaced.
+    stream = source.fp
+    start = stream.tell()
+    try:
+        stream.seek(0)
+        if hashlib.file_digest(stream, "sha256").hexdigest() != REVIEWED_ITEM_ARCHIVE_SHA256:
+            raise ValueError("wrong release archive for the reviewed item selector")
+    finally:
+        stream.seek(start)
+
+
+def verify_context_dependencies(source, selector):
+    """Validate the authored models' concrete local parents and textures, not stock assets."""
+    from port_art import item_models, location, references
+
+    done, active = set(), set()
+
+    def visit(path):
+        if path in active:
+            raise ValueError(f"cycle in item model dependencies: {path}")
+        if path in done:
+            return
+        if len(active) + len(done) >= 64 or not path.startswith(PREFIX):
+            raise ValueError(f"unsupported item model dependency: {path}")
+        active.add(path)
+        if path not in source.NameToInfo:
+            raise ValueError(f"missing item model dependency: {path}")
+        raw = read_asset(source, path)
+        if path.endswith(".json"):
+            model = json.loads(raw)
+            if "overrides" in model or "loader" in model:
+                raise ValueError(f"unhandled item model behavior: {path}")
+            for target in references(model):
+                visit(target)
+            for element in model.get("elements", []):
+                for face in element.get("faces", {}).values():
+                    texture = face.get("texture")
+                    if isinstance(texture, str) and not texture.startswith("#"):
+                        if target := location(texture, "textures", ".png"):
+                            visit(target)
+        active.remove(path)
+        done.add(path)
+    # Traverse the generated descriptor with the same selector validator as the pack audit.
+    for path in item_models(selector["model"]):
+        visit(path)
+
+
+def stage_context_models(source, output, source_root):
+    """Only emit a selector when the supplied renderer and its three supplied models agree."""
+    root = source_root.resolve(strict=True)
+    renderer = (root / ITEM_RENDERER_PATH).resolve(strict=True)
+    if not renderer.is_relative_to(root):
+        raise ValueError("item renderer escapes supplied source")
+    checked_java(renderer, ITEM_RENDERER_SHA)
+    verify_item_archive(source)
+    definitions = {}
+    for name, receipts in CONTEXT_MODEL_BLOBS.items():
+        held, sprite = name + "_hand", name + "_inventory"
+        for stem, digest in zip((name, held, sprite), receipts, strict=True):
+            path = PREFIX + f"models/item/{stem}.json"
+            if git_blob_id(read_asset(source, path)) != digest:
+                raise ValueError(f"wrong reviewed item model: {stem}")
+        selector = hand_or_sprite(NAMESPACE, held, sprite)
+        verify_context_dependencies(source, selector)
+        key = PREFIX + f"moddedmc/item_definitions/{name}.json"
+        if key in source.NameToInfo or key in output.NameToInfo:
+            raise ValueError(f"duplicate reviewed item definition: {name}")
+        definitions[key] = selector
+    for key, value in definitions.items():
+        output.writestr(key, json.dumps(value, separators=(",", ":")))
+
+
 def stage_release_assets(source: ZipFile, output: ZipFile) -> None:
     """Copy the original namespaced resources and bridge ordinary 1.20 item models."""
     for entry in sorted(source.infolist(), key=lambda entry: entry.filename):
@@ -398,7 +492,10 @@ def stage_release_assets(source: ZipFile, output: ZipFile) -> None:
 
 
 def stage(jar: Path, destination: Path, source_root: Path | None = None,
-          *, all_assets: bool = False, legacy_client: Path | None = None) -> None:
+          *, all_assets: bool = False, legacy_client: Path | None = None,
+          reviewed_items: bool = False) -> None:
+    if reviewed_items and (not all_assets or source_root is None):
+        raise ValueError("reviewed item selection requires --all-assets and --source")
     if jar.name != RELEASE:
         raise ValueError(f"Expected the original {RELEASE}")
     if jar.resolve() == destination.resolve():
@@ -407,6 +504,8 @@ def stage(jar: Path, destination: Path, source_root: Path | None = None,
         raise ValueError("Output must not replace the client JAR")
     destination.parent.mkdir(parents=True, exist_ok=True)
     with ZipFile(jar) as source:
+        if reviewed_items:
+            verify_item_archive(source)
         names = source.namelist()
         if len(names) != len(set(names)):
             raise ValueError("Duplicate paths in the source JAR")
@@ -438,6 +537,8 @@ def stage(jar: Path, destination: Path, source_root: Path | None = None,
                     for path in paths:
                         read_asset(source, path)
                     stage_release_assets(source, output)
+                    if reviewed_items:
+                        stage_context_models(source, output, source_root)
                 else:
                     output.writestr(PREFIX + "sounds.json", json.dumps(events, separators=(",", ":")))
                     for path in sorted(paths):
@@ -493,6 +594,8 @@ def stage(jar: Path, destination: Path, source_root: Path | None = None,
                     selected = {key: language[key] for key in sorted(subtitles) if key in language}
                     if selected:
                         output.writestr(path, json.dumps(selected, ensure_ascii=False, separators=(",", ":")))
+            if reviewed_items:
+                verify_item_archive(source)
             os.replace(scratch, destination)
         finally:
             scratch.unlink(missing_ok=True)
@@ -508,10 +611,12 @@ if __name__ == "__main__":
     parser.add_argument("--source", type=Path, help="matching 1.22.9 source checkout for model data")
     parser.add_argument("--legacy-client", type=Path, help="local Minecraft 1.20.1 client JAR for spawn egg layers")
     parser.add_argument("--all-assets", action="store_true", help="stage all release resources and ordinary item definitions")
+    parser.add_argument("--reviewed-items", action="store_true", help="apply source-verified item context selectors")
     args = parser.parse_args()
     if args.rig_only:
-        if not args.source or args.all_assets or args.legacy_client:
+        if not args.source or args.all_assets or args.legacy_client or args.reviewed_items:
             parser.error("--rig-only requires --source and cannot be combined with --all-assets or --legacy-client")
         stage_source_rig(args.source, args.out, args.rig_only)
     else:
-        stage(args.jar, args.out, args.source, all_assets=args.all_assets, legacy_client=args.legacy_client)
+        stage(args.jar, args.out, args.source, all_assets=args.all_assets, legacy_client=args.legacy_client,
+              reviewed_items=args.reviewed_items)
