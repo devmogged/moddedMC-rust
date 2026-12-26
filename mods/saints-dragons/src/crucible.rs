@@ -119,6 +119,7 @@ fn jaw_sound_pitch(roll: f32) -> f32 {
     0.9 + roll * 0.1
 }
 static MENUS: OnceLock<Managed> = OnceLock::new();
+static CURSOR: OnceLock<inventory_menu::Cursor> = OnceLock::new();
 static KIND: OnceLock<MenuKind> = OnceLock::new();
 
 pub(crate) fn managed_menu() -> Option<(Managed, MenuKind)> {
@@ -129,6 +130,10 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     let menus = inventory_menu::require_managed()?;
     menus.require_limits()?;
     let _ = MENUS.set(menus);
+    // Older hosts still open the ordinary empty-cursor screen.
+    if let Ok(cursor) = inventory_menu::require_cursor() {
+        let _ = CURSOR.set(cursor);
+    }
     let automation = item_input::require()?;
     automation.require_output()?;
     automation.require_output_candidates()?;
@@ -525,6 +530,10 @@ impl Crucible {
                 Value::Int(i32::from(self.job.is_some())),
             ),
             ("can_start".into(), Value::Int(i32::from(can_start))),
+            (
+                "cursor_start".into(),
+                Value::Int(i32::from(CURSOR.get().is_some())),
+            ),
             ("gauge".into(), Value::Int(gauge_height(self.charge))),
             ("arrow".into(), Value::Int(progress(9))),
             ("bar".into(), Value::Int(progress(40))),
@@ -1477,6 +1486,10 @@ pub fn use_block(context: &mut UseBlock<'_>) -> BlockUseResult {
         },
     );
     if opened {
+        if let Some(cursor) = CURSOR.get() {
+            // An action only: this bit cannot edit the held stack or enable any other slot.
+            let _ = cursor.accept(&player, *kind, before.incarnation, 1_u64 << START);
+        }
         BlockUseResult::Success
     } else {
         BlockUseResult::Fail
