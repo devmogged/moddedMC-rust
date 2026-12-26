@@ -79,6 +79,24 @@ fn still_fluid(id: &str) -> String {
     }
 }
 
+// Validate the authored identifier before a failed item-to-block lookup can
+// erase it from an otherwise valid catalyst union.
+fn catalyst_id(id: &str) -> Option<String> {
+    let (namespace, path) = id.split_once(':').unwrap_or(("minecraft", id));
+    if namespace.is_empty()
+        || path.is_empty()
+        || !namespace
+            .bytes()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || b"_.-".contains(&c))
+        || !path
+            .bytes()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || b"_.-/".contains(&c))
+    {
+        return None;
+    }
+    Some(format!("{namespace}:{path}"))
+}
+
 // An unfamiliar predicate is not an item wildcard. A custom catalyst wins
 // over Create's built-in fan type, so reject the complete recipe before
 // advertising its catalyst, even for an unsupported alternative.
@@ -90,9 +108,9 @@ fn item_ingredient(
     match value {
         Json::String(id) if !id.is_empty() => {
             if let Some(tag) = id.strip_prefix('#') {
-                out.extend(tags("item", &canonical(tag)).unwrap_or_default());
+                out.extend(tags("item", &catalyst_id(tag)?).unwrap_or_default());
             } else {
-                out.insert(canonical(id));
+                out.insert(catalyst_id(id)?);
             }
         }
         Json::Array(values) if !values.is_empty() => {
@@ -102,16 +120,25 @@ fn item_ingredient(
         }
         Json::Object(value) if value.len() == 1 => {
             if let Some(id) = value.get("item").and_then(Json::as_str) {
-                out.insert(canonical(id));
+                out.insert(catalyst_id(id)?);
             } else {
-                out.extend(
-                    tags("item", &canonical(value.get("tag")?.as_str()?)).unwrap_or_default(),
-                );
+                let tag = catalyst_id(value.get("tag")?.as_str()?)?;
+                out.extend(tags("item", &tag).unwrap_or_default());
             }
         }
         _ => return None,
     }
     Some(())
+}
+
+fn block_catalysts(
+    value: &Json,
+    tags: &impl Fn(&str, &str) -> Option<Vec<String>>,
+    block_item: &impl Fn(&str) -> Option<String>,
+) -> Option<HashSet<String>> {
+    let mut items = HashSet::new();
+    item_ingredient(value, tags, &mut items)?;
+    Some(items.iter().filter_map(|id| block_item(id)).collect())
 }
 
 struct Recipe {
@@ -162,9 +189,7 @@ impl Recipe {
                 }
                 _ if !have_block => {
                     have_block = true;
-                    let mut items = HashSet::new();
-                    item_ingredient(ingredient, tags, &mut items)?;
-                    blocks.extend(items.iter().filter_map(|id| block_item(id)));
+                    blocks.extend(block_catalysts(ingredient, tags, block_item)?);
                 }
                 _ => return None,
             }
@@ -319,6 +344,61 @@ unsafe extern "C" fn recipe(
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn malformed_catalyst_ids_refuse_the_complete_union_before_block_lookup() {
+        let tags = |_: &str, _: &str| None;
+        for invalid in [
+            json!(""),
+            json!("#"),
+            json!("Upper"),
+            json!("namespace:"),
+            json!(":path"),
+            json!("demo:a:b"),
+            json!({"item":""}),
+            json!({"item":"#demo:valid"}),
+            json!({"item":"two words"}),
+            json!({"tag":""}),
+            json!({"tag":"#demo:valid"}),
+            json!({"tag":"demo:Bad"}),
+            json!([{"item":"stone"}, {"tag":"demo:"}]),
+        ] {
+            let union = json!(["stone", invalid]);
+            assert!(
+                block_catalysts(&union, &tags, &|_| panic!("malformed union reached lookup"))
+                    .is_none(),
+                "{union}"
+            );
+        }
+    }
+
+    #[test]
+    fn valid_catalyst_union_keeps_aliases_tags_and_nonblock_filtering() {
+        let tags = |registry: &str, tag: &str| {
+            assert_eq!(registry, "item");
+            match tag {
+                "minecraft:sands" => Some(vec!["minecraft:sand".into()]),
+                "demo.test:blocks/a-b" => Some(vec!["demo.test:path/a-b".into()]),
+                "demo:absent" => None,
+                _ => panic!("unexpected tag {tag}"),
+            }
+        };
+        let block_item = |id: &str| match id {
+            "minecraft:paper" => None,
+            "minecraft:stone" | "minecraft:sand" | "demo.test:path/a-b" => Some(id.to_owned()),
+            _ => panic!("unexpected item {id}"),
+        };
+        let union = json!(["stone", {"item":"minecraft:stone"}, "#sands",
+            [{"tag":"demo.test:blocks/a-b"}, {"tag":"demo:absent"}, "paper"]]);
+        assert_eq!(
+            block_catalysts(&union, &tags, &block_item),
+            Some(HashSet::from([
+                "minecraft:stone".to_owned(),
+                "minecraft:sand".to_owned(),
+                "demo.test:path/a-b".to_owned()
+            ]))
+        );
+    }
 
     #[test]
     fn unfamiliar_item_predicates_never_fall_back_to_an_id() {
