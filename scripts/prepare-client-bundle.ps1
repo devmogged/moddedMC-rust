@@ -99,7 +99,7 @@ if ($parent.Equals($source,$comparison) -or $parent.StartsWith($source.TrimEnd([
 }
 if (Test-Path -LiteralPath $destination) { throw 'Refusing to overwrite an existing client bundle.' }
 $scratch = Join-Path $parent ('.client-bundle-build-' + [guid]::NewGuid().ToString('N'))
-New-Item -ItemType Directory -Path $scratch -ErrorAction Stop | Out-Null
+$scratch = New-ClientBundleFreshDirectory $scratch
 $oldJava = $env:JAVA_HOME
 $oldGradle = $env:GRADLE_USER_HOME
 try {

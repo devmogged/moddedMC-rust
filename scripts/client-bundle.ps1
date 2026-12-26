@@ -26,6 +26,22 @@ function Get-ClientBundlePlainPath([string]$Path, [bool]$Directory) {
     return $full
 }
 
+# All new children are inside an already validated, privately owned parent.
+# Literal .NET creation avoids PowerShell provider wildcard interpretation.
+function New-ClientBundleFreshDirectory([string]$Path) {
+    $null = Get-ClientBundlePlainPath (Split-Path $Path -Parent) $true
+    $existing = Get-Item -LiteralPath $Path -Force -ErrorAction SilentlyContinue
+    if ($null -ne $existing -or [IO.File]::Exists($Path) -or [IO.Directory]::Exists($Path)) {
+        throw 'Client bundle destination directory must be fresh.'
+    }
+    [void][IO.Directory]::CreateDirectory($Path)
+    $directory = Get-ClientBundlePlainPath $Path $true
+    if (@(Get-ChildItem -LiteralPath $directory -Force).Count -ne 0) {
+        throw 'Client bundle destination directory is not empty.'
+    }
+    return $directory
+}
+
 function Get-ClientBundleStreamHash([IO.Stream]$Stream) {
     $algorithm = [Security.Cryptography.SHA256]::Create()
     try {
@@ -152,7 +168,10 @@ function Get-ClientBundleJarMetadata([string]$Path, [string]$Kind, $Manifest) {
             throw "Client bundle $Kind JAR lacks its unique metadata or entrypoint class."
         }
         $metadata = (Get-ClientBundleEntryText $entries[0] 128KB) | ConvertFrom-Json
-        if ($metadata.id -cne $expectedId -or $metadata.version -cne $expectedVersion -or
+        if ($metadata.id -isnot [string] -or $metadata.version -isnot [string] -or
+                $metadata.environment -isnot [string] -or $metadata.depends.minecraft -isnot [string] -or
+                $metadata.depends.fabricloader -isnot [string] -or $metadata.depends.java -isnot [string] -or
+                $metadata.id -cne $expectedId -or $metadata.version -cne $expectedVersion -or
                 $metadata.environment -cne 'client' -or $metadata.depends.minecraft -cne $Manifest.minecraft -or
                 $metadata.depends.fabricloader -cne ">=$($Manifest.loader)" -or $metadata.depends.java -cne '>=25' -or
                 @($metadata.entrypoints.$entrypointType) -cnotcontains $expectedEntrypoint) {
@@ -200,8 +219,7 @@ function Import-ClientBundle([string]$Path, [string]$ExpectedHash, [string]$Comp
             if ($members['companion.jar'].Length -ne $manifest.companion_bytes -or
                     $members['testkit.jar'].Length -ne $manifest.testkit_bytes) { throw 'Client bundle member length mismatch.' }
             $stage = Join-Path $run 'client-bundle'
-            if (Test-Path -LiteralPath $stage) { throw 'Client bundle stage must be fresh.' }
-            New-Item -ItemType Directory -Path $stage -ErrorAction Stop | Out-Null
+            $stage = New-ClientBundleFreshDirectory $stage
             foreach ($kind in @('companion','testkit')) {
                 $jar = Join-Path $stage "$kind.jar"
                 $readerStream = $members["$kind.jar"].Open()
@@ -257,8 +275,7 @@ function New-ClientBundleLaunchProject([string]$Root, [string]$RunDir) {
     $source = Join-Path $Root 'client-testkit'
     $null = Get-ClientBundlePlainPath $source $true
     $project = Join-Path $run 'prebuilt-client'
-    if (Test-Path -LiteralPath $project) { throw 'Prebuilt client project must be fresh.' }
-    New-Item -ItemType Directory -Path $project -ErrorAction Stop | Out-Null
+    $project = New-ClientBundleFreshDirectory $project
     foreach ($name in @('build.gradle','settings.gradle','gradle.properties')) {
         $from = Get-ClientBundlePlainPath (Join-Path $source $name) $false
         $to = Join-Path $project $name

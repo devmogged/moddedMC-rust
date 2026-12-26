@@ -16,13 +16,14 @@ function Write-BundleFixtureText($Zip, [string]$Name, [string]$Text) {
     $writer = $entry.Open()
     try { $writer.Write($bytes, 0, $bytes.Length) } finally { $writer.Dispose() }
 }
-function New-BundleFixtureJar([string]$Path, [string]$Kind, [switch]$MissingClass, [switch]$WrongMetadata) {
+function New-BundleFixtureJar([string]$Path, [string]$Kind, [switch]$MissingClass, [switch]$WrongMetadata, [switch]$AmbiguousMetadata) {
     $archive = [IO.Compression.ZipFile]::Open($Path,[IO.Compression.ZipArchiveMode]::Create)
     try {
         $id = if ($Kind -ceq 'companion') { 'moddedmc-companion' } else { 'moddedmc_testkit' }
         $class = if ($Kind -ceq 'companion') { 'dev.moddedmc.companion.Companion' } else { 'dev.moddedmc.testkit.Testkit' }
         $entry = if ($Kind -ceq 'companion') { 'client' } else { 'fabric-client-gametest' }
         if ($WrongMetadata) { $id = 'unrelated-fixture' }
+        if ($AmbiguousMetadata) { $id = @($id) }
         $entrypoints = @{}
         $entrypoints[$entry] = @($class)
         $metadata = @{
@@ -56,7 +57,7 @@ function Write-BundleFixtureZip([string]$Path, [string]$Text, [string]$Companion
     } finally { $archive.Dispose() }
 }
 
-$parent = Join-Path ([IO.Path]::GetTempPath()) ('moddedmc-bundle-test-' + [guid]::NewGuid().ToString('N'))
+$parent = Join-Path ([IO.Path]::GetTempPath()) ('moddedmc-bundle-test-[literal]-' + [guid]::NewGuid().ToString('N'))
 [void][IO.Directory]::CreateDirectory($parent)
 try {
     $companion = Join-Path $parent 'original-companion.jar'
@@ -123,6 +124,16 @@ try {
     $badJarRun = Join-Path $parent 'run-wrong-jar'
     [void][IO.Directory]::CreateDirectory($badJarRun)
     Assert-BundleThrows { Import-ClientBundle $wrongBundle (Get-BundleFixtureHash $wrongBundle) $manifest.companion_commit $manifest.testkit_commit $badJarRun $runtime } 'Wrong testkit mod metadata accepted.'
+
+    $arrayJar = Join-Path $parent 'array-metadata.jar'
+    New-BundleFixtureJar $arrayJar 'testkit' -AmbiguousMetadata
+    $manifest.testkit_sha256 = Get-BundleFixtureHash $arrayJar
+    $manifest.testkit_bytes = (Get-Item -LiteralPath $arrayJar).Length
+    $arrayBundle = Join-Path $parent 'array-mod.zip'
+    Write-BundleFixtureZip $arrayBundle (ConvertTo-ClientBundleManifest $manifest) $companion $arrayJar
+    $arrayRun = Join-Path $parent 'run-array-jar'
+    [void][IO.Directory]::CreateDirectory($arrayRun)
+    Assert-BundleThrows { Import-ClientBundle $arrayBundle (Get-BundleFixtureHash $arrayBundle) $manifest.companion_commit $manifest.testkit_commit $arrayRun $runtime } 'Array-valued mod ID accepted.'
 
     $root = Join-Path $parent 'trusted-checkout'
     $source = Join-Path $root 'client-testkit'

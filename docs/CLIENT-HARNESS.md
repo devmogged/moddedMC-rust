@@ -96,6 +96,12 @@ input fingerprints and JAR hashes, runtime versions) and the usual
 preserves those receipts without copying binaries. The user supplies an
 already built server and mod directory as usual; no Cargo/disk/graphical gate
 is bypassed.
+For #3115's actual qualification, use the stock smoke scenario above with an
+already-built mod archive that generates an eligible hashed pack, and verify the
+retained game log has the actual `Loaded verified moddedMC asset pack` (HTTP) or
+`Loaded verified moddedMC assets over the game connection` receipt with its
+manifest on both the initial join and reconnect. A plain ZIP fallback or runtime
+classpath-only check does not establish that graphical/hash-negotiation acceptance.
 
 On Linux the harness uses PowerShell 7 and owns its own authenticated Xvfb
 display, with TCP listening disabled. It does not use the caller's desktop.
