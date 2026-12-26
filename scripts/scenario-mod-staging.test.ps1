@@ -117,6 +117,7 @@ function Test-PackagedAssetReceipt([string]$Folder) {
         extra_boot = $first + $second + @('[scenario] packaged-assets-only=1 boot=3')
         filtered = @('  ok: moddedmc: loaded 2 mods in 1ms', 'all checks passed')
         admitted = @('12:34:55  INFO moddedmc: using local fixture-private-marker.jar resource assets') + $first + $second
+        split_path = @('moddedmc: using local fixture-private-marker', '.jar resource assets') + $first + $second
         failed = $first + $second + @('12:34:57  WARN moddedmc: cannot read local asset JAR fixture-private-marker.jar')
     }
     foreach ($name in $negatives.Keys) {
@@ -125,7 +126,7 @@ function Test-PackagedAssetReceipt([string]$Folder) {
         try { $null = Get-PackagedAssetReceipt $log 2 }
         catch { $failure = $_.Exception.Message }
         if (-not $failure) { throw "Raw-log reader accepted $name receipt" }
-        if ($name -in 'admitted', 'failed' -and ($failure -notmatch 'Local asset JAR admission or failure' -or
+        if ($name -in 'admitted', 'split_path', 'failed' -and ($failure -notmatch 'Local asset JAR admission or failure' -or
               $failure -match 'fixture-private-marker')) { throw "Unexpected fallback diagnostic: $failure" }
     }
     ($first + $second) | Set-Content -LiteralPath $log -Encoding utf8

@@ -122,9 +122,10 @@ function Get-PackagedAssetReceipt(
     try {
         while ($null -ne ($line = $reader.ReadLine())) {
             $ignoreCase = [StringComparison]::OrdinalIgnoreCase
+            # The pinned host has exactly one "using local" message. Match
+            # its prefix too, so a line break inside a path cannot hide admission.
             if ($line.IndexOf('moddedmc: cannot read local asset JAR', $ignoreCase) -ge 0 -or
-                ($line.IndexOf('moddedmc: using local ', $ignoreCase) -ge 0 -and
-                 $line.IndexOf(' resource assets', $ignoreCase) -ge 0)) {
+                $line.IndexOf('moddedmc: using local ', $ignoreCase) -ge 0) {
                 throw 'Local asset JAR admission or failure reported in raw scenario log'
             }
             if ($line.StartsWith('[scenario] packaged-assets-only=', [StringComparison]::Ordinal)) {
@@ -279,9 +280,16 @@ if ($PackagedAssetsOnly) {
     }
 }
 $startsEmpty = $Fresh -or -not (Get-ChildItem $RunDir -Force -ErrorAction SilentlyContinue | Where-Object Name -ne 'mods')
-if ($Fresh -and (Test-Path $RunDir)) { Get-ChildItem $RunDir | Remove-Item -Recurse -Force }
+if (-not $PackagedAssetsOnly -and $Fresh -and (Test-Path $RunDir)) { Get-ChildItem $RunDir | Remove-Item -Recurse -Force }
 $modsPath = Join-Path $RunDir 'mods'
-New-Item -ItemType Directory -Force $modsPath | Out-Null
+if ($PackagedAssetsOnly) {
+    # No -Force or destructive Fresh branch: a directory appearing after the
+    # absent-path preflight must refuse, not silently reuse or wipe its world.
+    New-Item -ItemType Directory -Path $RunDir -ErrorAction Stop | Out-Null
+    New-Item -ItemType Directory -Path $modsPath -ErrorAction Stop | Out-Null
+} else {
+    New-Item -ItemType Directory -Force $modsPath | Out-Null
+}
 $nameComparer = if ($pathCmp -eq [StringComparison]::OrdinalIgnoreCase) { [StringComparer]::OrdinalIgnoreCase } else { [StringComparer]::Ordinal }
 $explicitArchives = [Collections.Generic.HashSet[string]]::new($nameComparer)
 if ($ModsDirectory) {
