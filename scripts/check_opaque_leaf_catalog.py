@@ -11,6 +11,11 @@ CATALOG = "assets/moddedmc/moddedmc/opaque_leaf_carriers.json"
 STONE = "minecraft:block/stone"
 DIRT = "minecraft:block/dirt"
 LIMIT = 1 << 20
+SERVER_INFO = r"(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?"
+SERVER_OFFER = re.compile(SERVER_INFO + r"moddedmc: serving resource pack on port ([0-9]+) \(SHA-1 ([0-9a-f]{40})\)")
+SERVER_OFFER_PREFIX = re.compile(SERVER_INFO + r"moddedmc: serving resource pack on port")
+SERVER_READY = re.compile(SERVER_INFO + r"Started server; took(?:\s|$)")
+NORMAL_STOP = "[scenario] normal-stop exit-code="
 
 
 def unique_object(pairs):
@@ -93,6 +98,32 @@ def verify(archive, assignments):
     }
 
 
+def verify_boot_offers(server, sha1):
+    # scenario.ps1 stamps normal-stop only after the owned server exits.
+    # Each fresh or cold boot must offer its own pack before native readiness.
+    completed = 0
+    offered = ready = False
+    for line in server.removeprefix("\ufeff").splitlines():
+        if SERVER_OFFER_PREFIX.match(line):
+            offer = SERVER_OFFER.fullmatch(line)
+            if (offer is None or offer[2] != sha1 or completed >= 2
+                    or offered or ready):
+                raise ValueError("unexpected or mismatched opaque leaf pack offer")
+            offered = True
+        elif SERVER_READY.match(line):
+            if completed >= 2 or not offered or ready:
+                raise ValueError("native readiness without exactly one pack offer")
+            ready = True
+        elif line.startswith(NORMAL_STOP):
+            if line != NORMAL_STOP + "0" or completed >= 2 or not ready or not offered:
+                raise ValueError("opaque leaf boot lacked a successful normal stop")
+            completed += 1
+            offered = ready = False
+    if completed != 2 or offered or ready:
+        raise ValueError("expected two complete native pack offer/ready/stop epochs")
+    return completed
+
+
 def proof(run):
     # Only the fresh fixture-owned run is inspected. No ZIP extraction or media reads.
     files = list(run.glob("*/moddedmc/carriers.json"))
@@ -111,15 +142,13 @@ def proof(run):
     if not log.is_file() or log.stat().st_size > 16 << 20:
         raise ValueError("missing or oversized runner log")
     server = log.read_text(encoding="utf-8", errors="replace")
-    advertised = re.findall(r"serving resource pack on port \d+ \(SHA-1 ([a-f0-9]{40})\)", server)
-    if not advertised or set(advertised) != {sha1}:
-        raise ValueError("server did not advertise the exact generated pack")
+    advertised = verify_boot_offers(server, sha1)
     with zipfile.ZipFile(path) as archive:
         result = verify(archive, assignments)
     with path.open("rb") as source:
         result["pack_sha256"] = hashlib.file_digest(source, "sha256").hexdigest()
     result["pack_sha1"] = sha1
-    result["server_advertisements"] = len(advertised)
+    result["server_advertisements"] = advertised
     print(json.dumps(result, sort_keys=True))
 
 
