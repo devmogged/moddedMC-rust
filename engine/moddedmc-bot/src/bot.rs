@@ -241,7 +241,15 @@ impl HeadlessBot {
             .map_err(|err| format!("Bot '{name}' failed to connect to {addr}: {err}"))?;
         let _ = stream.set_nodelay(true);
         let (read_half, write_half) = stream.into_split();
-        Self::join(Box::new(read_half), Box::new(write_half), host, port, name).await
+        Self::join(
+            Box::new(read_half),
+            Box::new(write_half),
+            host,
+            port,
+            name,
+            main_hand,
+        )
+        .await
     }
 
     pub async fn join(
@@ -250,6 +258,7 @@ impl HeadlessBot {
         host: &str,
         port: u16,
         name: &str,
+        main_hand: i32,
     ) -> Result<Self, String> {
         let traffic = std::env::var_os("MODDEDMC_BOT_BENCH").map(|_| Arc::new(Traffic::default()));
         let buffered = BufReader::new(read_half);
