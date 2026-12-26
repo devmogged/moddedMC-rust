@@ -1905,7 +1905,7 @@ sitting. The registration does not give the mob an owner or tame it.
 
 ### Ordered bed rest (`moddedmc:ordered_bed_rest` v1)
 
-The package that defines a mob can register a permit for that species. A caller may request a free bed for a borrowed live mob; the engine starts and maintains ordered rest only while the owner’s permit allows that mob. Without a permit, ordinary sleeping rules are unchanged.
+The package that defines a mob can register a permit for that species. A caller may request a free bed for a borrowed live mob; the engine starts and maintains ordered rest only while the owner’s permit allows that mob. Without a permit, ordinary sleeping rules are unchanged. Rust packages implement `mob_ai::OrderedBedPolicy` and call `rest.register::<TheirPolicy>(reg, kind)`. Different species can use different policy types; no function-address comparison or process-global policy slot is used.
 
 ### Mob steering (`moddedmc:mob_steering` v1)
 
