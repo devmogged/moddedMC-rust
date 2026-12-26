@@ -19,6 +19,12 @@ formats retain the existing rate, row and packet bounds.
 
 The optional `moddedmc:fluid_world` v1 suffix registers exact already staged dry and wet states of one owned entityless block with a canonical still fluid. The native server owns the real bucket event, exact state compare, result and placement effects. A wet state reports its actual source to loaded fluid queries without replacing its block identity or receiving an independent inventory payment. This registration does not authorize archive or network automation.
 
+## Living area effects (`moddedmc:living_area_effects` v1)
+
+Optional `apply(emitter, expansion, names, count, duration, amplifier, ambient, visible)` applies an ordered list of 1–8 distinct registered status effects to each other living actor, including players, whose body intersects the emitter’s box expanded by 0–16 blocks per axis. Non-finite geometry, oversized emitters (>32 blocks per axis), invalid or duplicate effect IDs, and duration outside 1–1,000,000 ticks are refused before any effects are issued.
+
+The native query snapshots the area in the emitter’s original world at admission; each actor is considered once, in ascending native ID order. The emitter must not be removed at admission, but its later motion does not redirect the admitted pulse. Removed actors or actors moved to another world before an effect executes are skipped. `true` reports an admitted pulse, not the number receiving effects; native immunity and individual effects' replacement semantics remain authoritative. This is not a guarantee of positive target health. Older hosts do not provide this table.
+
 ## For server owners
 
 Put compatible `.mmc` files in your server folder's `mods/` and start the server.
@@ -273,7 +279,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:linked_item_transfer](#linked-item-transfers-moddedmclinked_item_transfer-v1) | v1 | `compare` |
 | [moddedmc:linked_managed_slot_edit](#paid-linked-managed-controls-moddedmclinked_managed_slot_edit-v1) | v1, v2 | `allow`, `compare` |
 | [moddedmc:linked_overflow_debit](#linked-overflow-debit-moddedmclinked_overflow_debit-v1) | v1 | `compare` |
-| `moddedmc:living_area_effects` | v1 | `apply` |
+| [moddedmc:living_area_effects](#living-area-effects-moddedmcliving_area_effects-v1) | v1 | `apply` |
 | [moddedmc:living_death](#living-death-observers-moddedmcliving_death-v1-v2) | v1, v2 | `charged_creeper_head` |
 | [moddedmc:living_falls](#living-falls-moddedmcliving_falls-v1) | v1 | `register` |
 | [moddedmc:living_knockback](#living-knockback-moddedmcliving_knockback-v1) | v1 | `on_strength` |
@@ -1248,7 +1254,6 @@ the effective value when a recipe needs it.
 | | `on_shear(reg, key, validate)` | Appended. Require `Leashes::require_shear()` and register after the actor kind. After vanilla's cancellation checks, the validator receives the named-root NBT at the registered key, the live holder UUID, and the knot position if present. The callback must be nonblocking and must not call the host. Acceptance clears the saved record and unlinks the same holder under native guards. A missing or rejected record leaves the link intact. Pumpkin publishes the unlink and drops the lead after commit. |
 | `moddedmc:actor_controls` v1 | `submit(actor, rider, keys)`, `input(actor, rider)` | Native player keys or transient NPC key frames on a managed actor. Submission requires a live living non-player direct rider and known PLAYER_INPUT_* bits; frames expire after the next world tick, and are never saved. Reads validate current direct rider and return -1 if unavailable. SDK `native_entity::require_controls()`; owning mod still selects an eligible helm/driver and applies game-specific controls. |
 | | `water_evaporates(world, position)` | Read the world's 26.3 water evaporation setting for a loaded position. |
-| `moddedmc:living_area_effects` v1 | `apply(emitter, expansion, names, count, duration, amplifier, ambient, visible)` | Optional: apply an ordered list of 1–8 distinct registered effects to each other living actor, including players, whose body intersects the emitter’s box expanded by 0–16 blocks per axis. Each actor is considered once, in ascending native ID order. Non-finite geometry, oversized emitters (>32 blocks per axis), invalid or duplicate effect IDs, and duration outside 1–1,000,000 ticks are refused before any effects are issued. `true` reports an admitted pulse, not the number of affected actors; native immunity remains authoritative. Removed actors or actors moved to another world before an effect executes are skipped. Older hosts do not provide this table. |
 | `moddedmc:entities` v1 | `has_scoreboard_tag(entity, tag)` | Appended scoreboard tag membership check. Require `EntitiesExtension::ScoreboardTags` before relying on the result. |
 | `moddedmc:entities` v1 | `players(world, out, capacity)` | Appended. The ids of the world's players, spectators and dead ones included; returns the total, which can exceed `capacity`. Require `EntitiesExtension::Players`. |
 | `moddedmc:entities` v1 | `age(EntityRef) -> i32` | Appended at byte 248. Vanilla entity tick count, including item entities; -1 for an invalid entity. The SDK returns `None` on older hosts. |

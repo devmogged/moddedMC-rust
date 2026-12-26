@@ -3056,6 +3056,7 @@ pub const LIVING_AREA_EFFECTS: &str = "moddedmc:living_area_effects";
 pub const MAX_LIVING_AREA_EFFECTS: usize = 8;
 pub const MAX_LIVING_EFFECT_INFLATION: f64 = 16.0;
 
+/// A standalone sized table for a single validated living-actor pulse.
 #[repr(C)]
 pub struct LivingAreaEffectsV1 {
     pub size: usize,
