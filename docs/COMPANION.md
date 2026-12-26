@@ -824,7 +824,12 @@ The play channel `moddedmc:mob_presentation` carries a UTF-8 JSON object up to
 mob ID), `pose`, `variant`, and `age` (elapsed server ticks since the pose or
 variant changed, saturated at u32 maximum), and optional `overlay`. A model's
 `overlay_textures` map selects from its declared textures to draw a second
-translucent layer on the current pose. Overlay changes retain the pose age.
+layer on the current pose. Its optional `overlay_mode` is `translucent`
+(the existing default) or `cutout` (the stock entity cutout render type).
+An explicit mode requires at least one declared overlay texture; unsupported
+modes or non-string values reject that model definition. This does not change
+base material, visibility, geometry, attachments or pose age. Overlay changes
+retain the pose age.
 An optional `overlay_attachments` map selects up to eight baked display parts
 per overlay name (up to 64 names). Each entry names an existing `bone`, a
 `model` item ID under `moddedmc/parts/`, a `translation` in bone-local blocks
