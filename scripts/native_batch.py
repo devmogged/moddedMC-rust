@@ -23,6 +23,7 @@ STAMP = re.compile(r"[a-f0-9]{64}")
 CASE = re.compile(r"[a-z0-9][a-z0-9_-]{0,159}")
 MOD = re.compile(r"[a-z][a-z0-9_-]{0,62}\.mmc")
 RUNNER = "scripts/scenario.ps1"
+FAST_RUNNER = "scripts/fast_scenario.py"
 # Unknown future verbs may read more checkout files. Fall back, never silently omit an input.
 NO_FILES = set(("start start-crash recover-crash cmd botstart botselect bot timer-start timer-stop measure wait "
                 "probe expect expect-all await await-all await-cmd reject reject-log crash await-crash stop").split())
@@ -73,12 +74,18 @@ def inputs(plan):
 
 def validate(plan):
     version = plan.get("version") if isinstance(plan, dict) else None
-    need(type(version) is int and version in (1, 2), "unknown plan version")
-    fields = "version revision pwsh_sha256 server bot mods_directory packages asset_jars cases"
-    exact_keys(plan, fields + (" profile" if version == 2 else ""))
-    if version == 2:
+    need(type(version) is int and version in (1, 2, 3), "unknown plan version")
+    if version == 3:
+        fields = "version revision python_sha256 server bot mods_directory packages asset_jars cases profile"
+        exact_keys(plan, fields)
         need(plan["profile"] == "importer", "unknown Native execution profile")
-    need(isinstance(plan["pwsh_sha256"], str) and STAMP.fullmatch(plan["pwsh_sha256"]), "expected PowerShell SHA-256")
+        need(isinstance(plan["python_sha256"], str) and STAMP.fullmatch(plan["python_sha256"]), "expected Python SHA-256")
+    else:
+        fields = "version revision pwsh_sha256 server bot mods_directory packages asset_jars cases"
+        exact_keys(plan, fields + (" profile" if version == 2 else ""))
+        if version == 2:
+            need(plan["profile"] == "importer", "unknown Native execution profile")
+        need(isinstance(plan["pwsh_sha256"], str) and STAMP.fullmatch(plan["pwsh_sha256"]), "expected PowerShell SHA-256")
     need(re.fullmatch(r"[0-9a-f]{40}", plan["revision"]), "expected a full reviewed commit")
     seen, ports = set(), set()
     need(isinstance(plan["cases"], list) and plan["cases"], "no cases")
@@ -98,11 +105,11 @@ def git(repo, *args):
 
 
 def allowed(path):
-    return (path == RUNNER or re.fullmatch(r"tests/(?:fixtures|scenarios)/[a-zA-Z0-9_./-]+", path)) and all(
+    return (path in (RUNNER, FAST_RUNNER) or re.fullmatch(r"tests/(?:fixtures|scenarios)/[a-zA-Z0-9_./-]+", path)) and all(
         part not in ("", ".", "..") for part in path.split("/"))
 
 
-def freeze(repo, rev, folder, cases, packages, profile=None):
+def freeze(repo, rev, folder, cases, packages, profile=None, runner=RUNNER):
     """Select only regular tracked input blobs. Unhandled file-bearing directives fail closed."""
     need(git(repo, "rev-parse", "--verify", rev + "^{commit}").decode().strip() == rev, "not a local commit")
     seen = {}
@@ -131,7 +138,7 @@ def freeze(repo, rev, folder, cases, packages, profile=None):
         dest.chmod(0o555 if mode == "100755" else 0o444)
         seen[path] = oid
 
-    stage(RUNNER)
+    stage(runner)
     for row in cases:
         path = f"tests/scenarios/{row['name']}.txt"
         stage(path)
@@ -199,14 +206,27 @@ def put(path, data):
 def run(plan, root, shell, jobs, keep):
     validate(plan)
     need(type(jobs) is int and jobs >= 1, "jobs must be positive")
-    shell = shutil.which(shell)
-    need(shell, "PowerShell not found; pass --pwsh /absolute/path/to/pwsh")
-    shell = str(verify_file({"path": str(Path(shell).resolve(strict=True)), "sha256": plan["pwsh_sha256"]}, executable=True))
-    ver = subprocess.run([shell, "-NoProfile", "-NonInteractive", "-Command", "$PSVersionTable.PSVersion.ToString()"],
-                         capture_output=True, text=True, timeout=20)
-    version = ver.stdout.strip()
-    need(ver.returncode == 0 and re.fullmatch(r"7\.\d+\.\d+(?:[-+][a-zA-Z0-9.+-]+)?", version),
-         "expected the pinned PowerShell 7 executable")
+    fast_mode = plan["version"] == 3
+    if fast_mode:
+        interp = shutil.which(shell) if shell != "pwsh" else sys.executable
+        need(interp, "Python not found; pass --python /absolute/path/to/python3")
+        shell = str(verify_file({"path": str(Path(interp).resolve(strict=True)), "sha256": plan["python_sha256"]}, executable=True))
+        ver = subprocess.run([shell, "-c", "import sys; print('.'.join(map(str, sys.version_info[:3])))"],
+                             capture_output=True, text=True, timeout=20)
+        version = ver.stdout.strip()
+        need(ver.returncode == 0 and re.fullmatch(r"3\.\d+\.\d+", version),
+             "expected the pinned Python 3 executable")
+        runner = FAST_RUNNER
+    else:
+        shell = shutil.which(shell)
+        need(shell, "PowerShell not found; pass --pwsh /absolute/path/to/pwsh")
+        shell = str(verify_file({"path": str(Path(shell).resolve(strict=True)), "sha256": plan["pwsh_sha256"]}, executable=True))
+        ver = subprocess.run([shell, "-NoProfile", "-NonInteractive", "-Command", "$PSVersionTable.PSVersion.ToString()"],
+                             capture_output=True, text=True, timeout=20)
+        version = ver.stdout.strip()
+        need(ver.returncode == 0 and re.fullmatch(r"7\.\d+\.\d+(?:[-+][a-zA-Z0-9.+-]+)?", version),
+             "expected the pinned PowerShell 7 executable")
+        runner = RUNNER
     server, bot, mods, jars = inputs(plan)
     base = root / "run/native-batches"
     need(not (root / "run").is_symlink() and not base.is_symlink(), "redirected batch root")
@@ -219,7 +239,7 @@ def run(plan, root, shell, jobs, keep):
     put(out / "plan.json", plan)
     snap = out / "snapshot"
     try:
-        blobs = freeze(root, plan["revision"], snap, plan["cases"], plan["packages"], plan.get("profile"))
+        blobs = freeze(root, plan["revision"], snap, plan["cases"], plan["packages"], plan.get("profile"), runner=runner)
         # Only this child environment changes. Never let source checks consult the user's launcher's assets.
         env = os.environ.copy()
         env["PATH"] = str(Path(shell).parent) + os.pathsep + env.get("PATH", "")
@@ -228,16 +248,24 @@ def run(plan, root, shell, jobs, keep):
             env["MODDEDMC_ASSET_JARS"] = os.pathsep.join(map(str, jars))
         else:
             env.update(MODDEDMC_PACKAGED_ASSETS_ONLY="1", MODDEDMC_ASSET_JARS=os.pathsep)
-        prefix = [shell, "-NoProfile", "-NonInteractive", "-File", str(snap / RUNNER)]
-        probe = subprocess.run([*prefix, "-SelfTest"], env=env, cwd=snap, capture_output=True, timeout=45)
+        if fast_mode:
+            prefix = [shell, str(snap / FAST_RUNNER)]
+            probe = subprocess.run([*prefix, "--self-test"], env=env, cwd=snap, capture_output=True, timeout=45)
+        else:
+            prefix = [shell, "-NoProfile", "-NonInteractive", "-File", str(snap / RUNNER)]
+            probe = subprocess.run([*prefix, "-SelfTest"], env=env, cwd=snap, capture_output=True, timeout=45)
         need(probe.returncode == 0 and b"bot expect self-test passed" in probe.stdout.splitlines(),
-             "PowerShell/runner self-test failed before dispatch: "
+             "runner self-test failed before dispatch: "
              + (probe.stdout + probe.stderr)[-400:].decode(errors="replace"))
         if jars:
             for row in plan["cases"]:
                 pinned_asset_cache_preflight(snap / "run" / row["name"], jars)
-        put(out / "admitted.json", {"revision": plan["revision"], "blobs": blobs, "pwsh": shell, "pwsh_version": version,
-                                   "pwsh_sha256": plan["pwsh_sha256"], "jobs": jobs})
+        admitted = {"revision": plan["revision"], "blobs": blobs, "jobs": jobs}
+        if fast_mode:
+            admitted.update(python=shell, python_version=version, python_sha256=plan["python_sha256"])
+        else:
+            admitted.update(pwsh=shell, pwsh_version=version, pwsh_sha256=plan["pwsh_sha256"])
+        put(out / "admitted.json", admitted)
     except Exception as e:
         put(out / "result.json", {"status": "not_started", "reason": str(e)})
         raise
@@ -249,15 +277,23 @@ def run(plan, root, shell, jobs, keep):
         if stop.is_set():
             put(rcpt, {"status": "not_started"})
             return False
-        cmd = [*prefix, "-Scenario", "tests/scenarios/" + name + ".txt", "-RunDir", "run/" + name,
-               "-Exe", str(server), "-BotExe", str(bot), "-ModsDirectory", str(mods),
-               "-RequiredMmcCount", str(len(plan["packages"])), "-Port", str(row["port"]), "-Seed", str(row["seed"]),
-               "-Fresh", "-NoCache", "-FailFast"]
-        if plan["version"] == 2:
-            cmd += ["-Compression", "-DefaultSimulationDistance", "4"]
-        # For explicit original assets keep each owned run until its exact postflight has inspected it.
-        if keep or jars:
-            cmd.append("-Keep")
+        if fast_mode:
+            cmd = [*prefix, "tests/scenarios/" + name + ".txt", "--run-dir", "run/" + name,
+                   "--exe", str(server), "--bot-exe", str(bot), "--mods-dir", str(mods),
+                   "--required-mmc-count", str(len(plan["packages"])), "--port", str(row["port"]),
+                   "--seed", str(row["seed"]), "--compression", "--simulation-distance", "4", "--fail-fast"]
+            if keep or jars:
+                cmd.append("--keep-run-dir")
+        else:
+            cmd = [*prefix, "-Scenario", "tests/scenarios/" + name + ".txt", "-RunDir", "run/" + name,
+                   "-Exe", str(server), "-BotExe", str(bot), "-ModsDirectory", str(mods),
+                   "-RequiredMmcCount", str(len(plan["packages"])), "-Port", str(row["port"]), "-Seed", str(row["seed"]),
+                   "-Fresh", "-NoCache", "-FailFast"]
+            if plan["version"] == 2:
+                cmd += ["-Compression", "-DefaultSimulationDistance", "4"]
+            # For explicit original assets keep each owned run until its exact postflight has inspected it.
+            if keep or jars:
+                cmd.append("-Keep")
         start = time.time()
         try:
             world = snap / "run" / name
@@ -305,7 +341,7 @@ def run(plan, root, shell, jobs, keep):
         with concurrent.futures.ThreadPoolExecutor(max_workers=min(jobs, len(plan["cases"]))) as ex:
             passed = list(ex.map(one, plan["cases"]))
         inputs(plan)  # Fail closed if a referenced binary/package/asset was replaced during the batch.
-        need(sha(Path(shell)) == plan["pwsh_sha256"], "PowerShell changed during batch")
+        need(sha(Path(shell)) == (plan["python_sha256"] if fast_mode else plan["pwsh_sha256"]), "Runner interpreter changed during batch")
         if jars:
             for row in plan["cases"]:
                 pinned_asset_cache_preflight(snap / "run" / row["name"], jars)
@@ -325,10 +361,13 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("plan", type=Path, help="local reviewed JSON manifest; never a shell program")
     p.add_argument("--pwsh", default="pwsh")
+    p.add_argument("--python", default=None, help="explicit Python 3 executable for version 3 plans")
     p.add_argument("--jobs", type=int, default=1, help="measured compatible parallelism on this machine")
     p.add_argument("--keep", action="store_true", help="retain generated worlds for paid/cold failure diagnosis")
     args = p.parse_args()
     try:
-        sys.exit(run(json.loads(args.plan.read_text(encoding="utf-8")), ROOT, args.pwsh, args.jobs, args.keep))
+        plan_obj = json.loads(args.plan.read_text(encoding="utf-8"))
+        interp = args.python if (plan_obj.get("version") == 3 and args.python) else args.pwsh
+        sys.exit(run(plan_obj, ROOT, interp, args.jobs, args.keep))
     except (OSError, TypeError, ValueError, subprocess.SubprocessError) as exc:
         sys.exit(f"Native batch: {exc}")
