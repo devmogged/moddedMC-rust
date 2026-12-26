@@ -34,7 +34,7 @@ class ReadStructureRefs {
     record SpawnerFields(SpawnTarget target, boolean invalid) {}
     record DeferredSpawner(int state, SpawnerFields fields) {}
     record BlockFields(String id, TextField pool, TextField finalState, TextField vaultLoot, TrialFields trialLoot,
-                       SpawnerFields spawner, HiveFields hiveLoot) {}
+                       SpawnerFields spawner, HiveFields hiveLoot, boolean connectorInvalid) {}
 
     static final class SpawnerScan {
         SpawnTarget data, potential;
@@ -139,6 +139,7 @@ class ReadStructureRefs {
         deferredHives = new HashSet<>(), deferredFinalStates = new HashSet<>();
     final HashSet<DeferredTrialRef> deferredTrials = new HashSet<>();
     final HashSet<DeferredSpawner> deferredSpawners = new HashSet<>();
+    final HashSet<Integer> deferredConnectorReviews = new HashSet<>();
     final DataInputStream in;
     boolean palette, blocks, size, entities;
     int paletteLimit = Integer.MAX_VALUE, maxState = -1, paletteIndex;
@@ -228,7 +229,8 @@ class ReadStructureRefs {
 
     int deferredCount() {
         return deferredPools.size() + deferredVaults.size() + deferredTrials.size()
-            + deferredSpawners.size() + deferredHives.size() + deferredFinalStates.size();
+            + deferredSpawners.size() + deferredHives.size() + deferredFinalStates.size()
+            + deferredConnectorReviews.size();
     }
 
     void poolRef(int state, TextField field) throws IOException {
@@ -239,6 +241,33 @@ class ReadStructureRefs {
             if (field.invalid()) throw new IOException();
             // An empty/absent pool is terminal in native placement.
             if (field.value() != null && !field.value().isEmpty()) ref("pool", field.value());
+        }
+    }
+
+    static boolean connectorField(String key) {
+        return switch (key) {
+            case "name", "target", "joint", "selection_priority", "placement_priority" -> true;
+            default -> false;
+        };
+    }
+
+    static boolean priorityField(String key) {
+        return key.equals("selection_priority") || key.equals("placement_priority");
+    }
+
+    static boolean connectorName(String name) {
+        // Native attachment uses the authored string exactly. Missing fields
+        // keep their native path-specific defaults, and an empty authored
+        // name/target does not imply a named resource to resolve.
+        return name.isEmpty() || (validRef(name) && name.matches("(?:[a-z0-9_.-]+:)?[a-z0-9_./-]+"));
+    }
+
+    void connectorReview(int state) throws IOException {
+        if (!palette) {
+            deferredConnectorReviews.add(state);
+            if (deferredCount() > MAX_REFS) throw new IOException();
+        } else if (jigsawStates.get(state)) {
+            throw new AdmissionReview("malformed or duplicate jigsaw connector metadata");
         }
     }
 
@@ -818,6 +847,8 @@ class ReadStructureRefs {
         boolean lootSeedSeen = false, lootSeedInvalid = false, deathLootSeen = false, deathSeedSeen = false;
         boolean configSeen = false, vaultLootInvalid = false, finalSeen = false, finalInvalid = false;
         String finalBlock = null;
+        HashSet<String> connectorFields = null;
+        boolean connectorInvalid = false;
         // The native block palette accepts string properties and otherwise
         // silently loses the malformed values. Shape validation only; the
         // exact registry still owns property-name/value resolution.
@@ -850,6 +881,8 @@ class ReadStructureRefs {
                 deferredPools.clear();
                 for (var observation : deferredFinalStates) finalStateRef(observation.state(), observation.field());
                 deferredFinalStates.clear();
+                for (int observation : deferredConnectorReviews) connectorReview(observation);
+                deferredConnectorReviews.clear();
                 for (var observation : deferredVaults) fallbackVaultLoot(observation.state(), observation.field());
                 deferredVaults.clear();
                 for (var observation : deferredTrials)
@@ -910,6 +943,27 @@ class ReadStructureRefs {
                     value(type, depth + 1, Part.OTHER);
                 }
                 poolSeen = true;
+            } else if (part == Part.BLOCK_DATA && connectorField(key)) {
+                if (connectorFields == null) connectorFields = new HashSet<>();
+                if (!connectorFields.add(key)) connectorInvalid = true;
+                if (priorityField(key)) {
+                    // Native NbtTag::extract_int accepts only Int and the
+                    // Jigsaw priority fields are signed i32, with no narrower
+                    // admission limit inferred from placement order.
+                    if (type == 3) in.readInt();
+                    else {
+                        connectorInvalid = true;
+                        value(type, depth + 1, Part.OTHER);
+                    }
+                } else if (type == 8) {
+                    String field = in.readUTF();
+                    if (key.equals("joint")) {
+                        if (!field.equals("aligned") && !field.equals("rollable")) connectorInvalid = true;
+                    } else if (!connectorName(field)) connectorInvalid = true;
+                } else {
+                    connectorInvalid = true;
+                    value(type, depth + 1, Part.OTHER);
+                }
             } else if (part == Part.BLOCK_DATA && key.equals("final_state")) {
                 if (finalSeen || type != 8) finalInvalid = true;
                 finalSeen = true;
@@ -1073,6 +1127,7 @@ class ReadStructureRefs {
             if (blockFields != null) {
                 if (blockFields.pool() != null) poolRef(stateIndex, blockFields.pool());
                 if (blockFields.finalState() != null) finalStateRef(stateIndex, blockFields.finalState());
+                if (blockFields.connectorInvalid()) connectorReview(stateIndex);
                 if (blockFields.vaultLoot() != null) {
                     // Native placement seeds the block entity ID from the
                     // final block, then an authored NBT id overrides it.
@@ -1103,13 +1158,14 @@ class ReadStructureRefs {
             TrialFields trialFields = trial == null ? null : trial.finish();
             SpawnerFields spawnerFields = spawner == null ? null : spawner.finish();
             HiveFields hiveFields = hive == null ? null : hive.finish();
-            if (poolSeen || finalSeen || vaultConfig != null || trialFields != null || spawnerFields != null || hiveFields != null)
+            if (poolSeen || finalSeen || connectorInvalid || vaultConfig != null
+                    || trialFields != null || spawnerFields != null || hiveFields != null)
                 return new BlockFields(id, poolSeen ? new TextField(pool, poolInvalid) : null,
                     finalSeen ? new TextField(finalBlock, finalInvalid) : null,
-                    vaultConfig, trialFields, spawnerFields, hiveFields);
+                    vaultConfig, trialFields, spawnerFields, hiveFields, connectorInvalid);
         }
         if (part == Part.VAULT_CONFIG) {
-            return new BlockFields(null, null, null, lootSeen ? new TextField(vaultLoot, vaultLootInvalid) : null, null, null, null);
+            return new BlockFields(null, null, null, lootSeen ? new TextField(vaultLoot, vaultLootInvalid) : null, null, null, null, false);
         }
         return null;
     }
