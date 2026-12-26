@@ -251,34 +251,6 @@ jobs:
           (cd engine && cargo build --locked -p pack-dev -p moddedmc-bot)
           export MODDEDMC_ASSET_JARS="$PUMPKIN_MINECRAFT_SERVER_JAR"
           bash scripts/qualify-alex-enderiophage.sh "$before" "$PWD/engine/target/debug/pack-dev" "$PWD/engine/target/debug/moddedmc-bot"
-      - name: Compare large Catfish feeding and mounted prey on the unchanged host
-        if: github.event_name == 'pull_request' && github.head_ref == 'dot/alex-catfish-prey-custody' && github.event.pull_request.head.repo.full_name == github.repository
-        timeout-minutes: 40
-        shell: bash
-        env:
-          PR_HEAD: ${{ github.event.pull_request.head.sha }}
-        run: |
-          set -euo pipefail
-          [[ "$PR_HEAD" =~ ^[0-9a-f]{40}$ ]]
-          base=12a4774cfeda5eb702e83839c6955dcc364eb432
-          candidate=8204c5cca7f073d06e9332283211cbd35e87411b
-          merged=$(git rev-parse HEAD)
-          git fetch --no-tags --depth=6 origin "$PR_HEAD" "$candidate" "$base"
-          test "$(git rev-parse "$PR_HEAD^")" = "$candidate"
-          test "$(git rev-parse "$candidate^")" = "962e2513260807d90d22bc9d7d539e8ced8e2be8"
-          test "$(git rev-parse "$candidate^^{tree}")" = "9d6432960cdde41405ccbd505965d163e732753e"
-          git merge-base --is-ancestor "$base" "$candidate"
-          test "$(git diff --name-only "$candidate" "$PR_HEAD")" = "$(printf '%s\n' .github/workflows/ci.yml scripts/qualify-alex-catfish-proof.sh)"
-          proofcase=$(mktemp "$RUNNER_TEMP/qualify-catfish.XXXXXX.sh")
-          git show "$PR_HEAD:scripts/qualify-alex-catfish-proof.sh" > "$proofcase"
-          test "$(git hash-object "$proofcase")" = "$(git rev-parse "$PR_HEAD:scripts/qualify-alex-catfish-proof.sh")"
-          trap 'git checkout --quiet --detach "$merged"' EXIT
-          git checkout --quiet --detach "$candidate"
-          test "$(git rev-parse HEAD)" = "$candidate"
-          test "$(git -C engine/pumpkin rev-parse HEAD)" = "$(git rev-parse "$candidate:engine/pumpkin")"
-          (cd engine && cargo build --locked -p pack-dev -p moddedmc-bot)
-          export MODDEDMC_ASSET_JARS="$PUMPKIN_MINECRAFT_SERVER_JAR"
-          bash "$proofcase" "$base" "$candidate" "$PWD/engine/target/debug/pack-dev" "$PWD/engine/target/debug/moddedmc-bot"
       - name: Run engine tests if present
         working-directory: engine
         shell: bash
