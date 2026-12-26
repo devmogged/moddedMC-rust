@@ -45,8 +45,8 @@ function Get-CompanionBuildContext([string]$JavaHome, [string]$JavaVersion, [boo
             $cacheable = $false
         }
     }
-    $home = Get-Item -LiteralPath $gradleHome -Force -ErrorAction SilentlyContinue
-    if ($home -and ($home.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+    $homeItem = Get-Item -LiteralPath $gradleHome -Force -ErrorAction SilentlyContinue
+    if ($homeItem -and ($homeItem.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
         $cacheable = $false
     }
     # The context key is opaque; an overridden JVM's version output can include
@@ -104,9 +104,9 @@ function Get-CompanionInputFingerprint([string]$CompanionDir, [string]$ContextKe
 
 function Get-CompanionProjectProperty([string[]]$Lines, [string]$Name) {
     $prefix = "$Name="
-    $matches = @($Lines | Where-Object { $_.StartsWith($prefix, [StringComparison]::Ordinal) })
-    if ($matches.Count -ne 1) { throw "Expected one Companion project property: $Name" }
-    $value = $matches[0].Substring($prefix.Length)
+    $propertyLines = @($Lines | Where-Object { $_.StartsWith($prefix, [StringComparison]::Ordinal) })
+    if ($propertyLines.Count -ne 1) { throw "Expected one Companion project property: $Name" }
+    $value = $propertyLines[0].Substring($prefix.Length)
     if ($value -cnotmatch '^[A-Za-z0-9][A-Za-z0-9._+-]{0,63}$') {
         throw "Invalid Companion project property: $Name"
     }
@@ -238,7 +238,7 @@ function Write-CompanionReceipt([string]$ReceiptPath, $Record) {
     try {
         [IO.File]::WriteAllText($temporary, ($Record | ConvertTo-Json -Compress), [Text.UTF8Encoding]::new($false))
         if (Test-Path -LiteralPath $ReceiptPath) {
-            [IO.File]::Replace($temporary, $ReceiptPath, $null)
+            [IO.File]::Replace($temporary, $ReceiptPath, [NullString]::Value)
         } else {
             [IO.File]::Move($temporary, $ReceiptPath)
         }

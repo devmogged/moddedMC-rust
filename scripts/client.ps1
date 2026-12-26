@@ -304,23 +304,62 @@ function Invoke-StockJava([string[]]$Arguments) {
         return $process.ExitCode
     } finally { Close-StockProcess $process }
 }
-function Test-CompanionJarFresh([string]$CompanionDir, [string]$JarPath) {
-    if ($env:MMC_CLIENT_REBUILD_COMPANION -eq '1') { return $false }
-    if (-not (Test-Path -LiteralPath $JarPath -PathType Leaf)) { return $false }
-    $jarMtime = (Get-Item -LiteralPath $JarPath).LastWriteTimeUtc
-    foreach ($file in @('build.gradle', 'settings.gradle', 'gradle.properties')) {
-        $inputPath = Join-Path $CompanionDir $file
-        if ((Test-Path -LiteralPath $inputPath -PathType Leaf) -and (Get-Item -LiteralPath $inputPath).LastWriteTimeUtc -gt $jarMtime) {
-            return $false
+. (Join-Path $PSScriptRoot 'client-companion-artifact.ps1')
+function Get-StockCompanionJar {
+    # The lock covers only cooperating builds in this checkout. Each client
+    # gets its own immutable copy before the shared artifact is unlocked.
+    $lock = Enter-CompanionArtifactLock $companion
+    try {
+        [string]$commit = & git -C $root rev-parse --verify HEAD
+        if ($LASTEXITCODE -ne 0 -or $commit -cnotmatch '^[0-9a-f]{40}$') {
+            throw 'Cannot identify the Companion source checkout.'
         }
-    }
-    $srcDir = Join-Path $CompanionDir 'src'
-    if (Test-Path -LiteralPath $srcDir -PathType Container) {
-        foreach ($item in (Get-ChildItem -LiteralPath $srcDir -File -Recurse)) {
-            if ($item.LastWriteTimeUtc -gt $jarMtime) { return $false }
+        $offline = $env:MMC_CLIENT_OFFLINE -eq '1'
+        $context = Get-CompanionBuildContext $jdk $version $offline
+        $inputSha = Get-CompanionInputFingerprint $companion $context.Key
+        $expected = Get-CompanionExpectedMetadata $companion
+        $paths = Get-CompanionArtifactPaths $companion $expected
+        $record = Get-VerifiedCompanionReceipt $paths $inputSha $expected $context.Cacheable -ForceRebuild:($env:MMC_CLIENT_REBUILD_COMPANION -eq '1')
+        $origin = 'local-cache'
+        if ($null -eq $record) {
+            $origin = 'gradle-build'
+            # A missing/stale/unverifiable receipt requests a genuine rebuild,
+            # not a Gradle up-to-date result for an unknown prior artifact.
+            $paths = Get-CompanionArtifactPaths $companion $expected
+            $code = Invoke-StockJava ($base + @('--rerun-tasks', '--no-build-cache', '-p', $companion, 'jar'))
+            if ($code -ne 0) { throw "Companion Gradle jar build failed with exit code $code." }
+            $afterContext = Get-CompanionBuildContext $jdk $version $offline
+            if ((Get-CompanionInputFingerprint $companion $afterContext.Key) -cne $inputSha) {
+                throw 'Companion source or build context changed during the jar build.'
+            }
+            $paths = Get-CompanionArtifactPaths $companion $expected
+            $record = Get-CompanionArtifactRecord $paths.Jar $inputSha $expected
+            if ($context.Cacheable) { Write-CompanionReceipt $paths.Receipt $record }
         }
-    }
-    return $true
+        $runJar = Copy-CompanionArtifactForRun $paths.Jar $RunDir $record
+        [string]$finalCommit = & git -C $root rev-parse --verify HEAD
+        $finalGitCode = $LASTEXITCODE
+        $finalContext = Get-CompanionBuildContext $jdk $version $offline
+        if ($finalGitCode -ne 0 -or $finalCommit -cne $commit -or
+                (Get-CompanionInputFingerprint $companion $finalContext.Key) -cne $inputSha) {
+            throw 'Companion source or build context changed while staging the client artifact.'
+        }
+        $runReceipt = Join-Path $RunDir 'companion-build.json'
+        if (Test-Path -LiteralPath $runReceipt) { throw 'Companion run receipt already exists.' }
+        Write-CompanionReceipt $runReceipt ([ordered]@{
+            schema = 1
+            origin = $origin
+            checkout_commit = $commit
+            input_sha256 = $record.input_sha256
+            jar_sha256 = $record.jar_sha256
+            id = $record.id
+            version = $record.version
+            minecraft = $record.minecraft
+            cacheable_context = $context.Cacheable
+        })
+        Write-Host "Verified Companion $($record.version) ($origin, SHA-256 $($record.jar_sha256))."
+        return $runJar
+    } finally { $lock.Dispose() }
 }
 
 $daemonFlag = if ($env:MMC_CLIENT_GRADLE_DAEMON -eq '1') { @('--daemon') } else { @('--no-daemon') }
@@ -328,13 +367,7 @@ $base = @('-classpath', $wrapper, 'org.gradle.wrapper.GradleWrapperMain') + $dae
 $windowManager = $null
 try {
     if ($IsLinux) { $windowManager = Start-StockWindowManager }
-    $jar = Join-Path $companion 'build/libs/moddedmc-companion-0.1.0.jar'
-    if (-not (Test-CompanionJarFresh $companion $jar)) {
-        $code = Invoke-StockJava ($base + @('-p', $companion, 'jar'))
-        if ($code -ne 0) { exit $code }
-    }
-    if (-not (Test-Path -LiteralPath $jar)) { throw 'Companion build did not produce the expected jar.' }
-    $env:MODDEDMC_TESTKIT_COMPANION_JAR = $jar
+    $env:MODDEDMC_TESTKIT_COMPANION_JAR = Get-StockCompanionJar
     exit (Invoke-StockJava ($base + @('-p', (Join-Path $root 'client-testkit'), 'runClientGameTest')))
 } finally {
     Remove-Item Env:MODDEDMC_TESTKIT_TOKEN,Env:MODDEDMC_TESTKIT_COMPANION_JAR -ErrorAction SilentlyContinue
