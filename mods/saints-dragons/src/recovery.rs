@@ -43,7 +43,8 @@ impl Progress {
     }
 
     fn step(&mut self, eligible: bool, age: i32, native: i32) -> bool {
-        if !eligible || recent_combat(age, native.max(self.last_damager)) {
+        // A future native stamp must not hide a valid recent local hit.
+        if !eligible || recent_combat(age, native) || recent_combat(age, self.last_damager) {
             self.ticks = 0;
             return false;
         }
@@ -165,10 +166,9 @@ pub(crate) fn tick_cindervane(world: World<'_>, mob: Entity<'_>) {
         && can_recover(world, mob, fire)
         && !recent_combat(
             mob.age().unwrap_or(age),
-            ai.last_hurt_by(mob)
-                .map_or(0, |(_, age)| age)
-                .max(last_local_hit(mob.id(), uuid)),
+            ai.last_hurt_by(mob).map_or(0, |(_, age)| age),
         )
+        && !recent_combat(mob.age().unwrap_or(age), last_local_hit(mob.id(), uuid))
         && let (Some(vitals), Some((hp, max))) = (crate::MOB_HEALTH.get(), mobs.health(mob))
     {
         // Do not hold the progress lock across a native operation.
@@ -244,6 +244,10 @@ mod tests {
         }
         assert!(progress.step(true, 40, 0));
         assert!(!progress.step(true, 41, 41));
+        assert_eq!(progress.ticks, 0);
+        progress.last_damager = 40;
+        progress.ticks = 19;
+        assert!(!progress.step(true, 42, 1000));
         assert_eq!(progress.ticks, 0);
         assert!(!recent_combat(10, 0));
         assert!(!recent_combat(10, 11));
