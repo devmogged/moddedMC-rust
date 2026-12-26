@@ -168,7 +168,11 @@ fn exercise(source: &Source<'_>, incarnation: u64, nbt: &NbtCompound) {
     let image = || saved_data::pickup_archive_image(&path, "fixture:drop_claim");
     assert_eq!(image().as_deref(), Some(b"claimed".as_slice()));
     assert!(!source.call(incarnation, &bytes, &offer, origin, &archive));
-    assert!(last_phase().starts_with("durable archive decision:"));
+    assert!(
+        last_phase().starts_with("durable archive decision:"),
+        "repeated archive claim stopped at {}",
+        last_phase()
+    );
     // An occupied nonblocking checkpoint is a legitimate refusal, not a reason
     // to weaken the source check or retry a partially applied decision.
     let held = source.world.try_entity_checkpoint().unwrap();
