@@ -197,6 +197,7 @@ fn run(world: World<'_>, tag: u64) -> Option<bool> {
         moddedmc_api::info("ticking mixed probe refused: a failed control changed a participant");
         return Some(false);
     }
+    moddedmc_api::info(&format!("tm-diag VALID BEGIN tag={tag}"));
     let applied = transfer.compare(&container, 0, state, &expected, &moved, op.insert, &edits);
     moddedmc_api::info(&format!(
         "ticking mixed probe valid tag={tag} committed={applied}"

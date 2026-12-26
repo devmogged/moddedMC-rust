@@ -1789,10 +1789,16 @@ pub fn with_mixed_destination(
     ) -> bool,
 ) -> bool {
     let Some(gate) = world.try_entity_checkpoint() else {
+        tracing::info!("tm-diag entity checkpoint fence refused");
         return false;
     };
+    tracing::info!("tm-diag entity checkpoint fence passed");
     let result = with_fenced_destination(world, &gate, native_positions, destination, operation);
     drop(gate);
+    tracing::info!(
+        present = result.is_some(),
+        "tm-diag block/content result present"
+    );
     result.is_some_and(|(applied, changes)| {
         if !matches!(
             destination,
@@ -1955,6 +1961,7 @@ pub fn with_fenced_destination(
     ) -> bool,
 ) -> Option<(bool, Vec<pumpkin_core::world::BlockCellChange>)> {
     if crate::saved_data::external_checkpoint().is_some() {
+        tracing::info!("tm-diag existing external checkpoint");
         return None;
     }
     let dimension = crate::menu_checkpoint::dimension_key(world)?;
@@ -1962,7 +1969,13 @@ pub fn with_fenced_destination(
     let mut edits = if entities.is_empty() {
         Vec::new()
     } else {
-        settlement_edits(&dimension, entities).ok()?
+        match settlement_edits(&dimension, entities) {
+            Ok(edits) => edits,
+            Err(_) => {
+                tracing::info!("tm-diag content settlement descriptor refused");
+                return None;
+            }
+        }
     };
     let server = world.server.upgrade()?;
     let mut cells = entities
@@ -2008,12 +2021,17 @@ pub fn with_fenced_destination(
         .copied()
         .chain(cells.iter().map(|cell| cell.position))
         .collect::<Vec<_>>();
-    world.with_block_checkpoints(gate, &positions, |checkpoints| {
+    tracing::info!("tm-diag request block checkpoints");
+    let result = world.with_block_checkpoints(gate, &positions, |checkpoints| {
+        tracing::info!("tm-diag block checkpoint closure entered");
         let (native, content) = checkpoints.split_at_mut(native_positions.len());
         for (checkpoint, cell) in content.iter().zip(&cells) {
-            if checkpoint.snapshot().as_ref() != Some(&cell.expected)
-                || wait(&server, checkpoint.flush()).is_err()
-            {
+            if checkpoint.snapshot().as_ref() != Some(&cell.expected) {
+                tracing::info!("tm-diag content snapshot mismatch");
+                return false;
+            }
+            if wait(&server, checkpoint.flush()).is_err() {
+                tracing::info!("tm-diag content before-image flush refused");
                 return false;
             }
         }
@@ -2042,8 +2060,14 @@ pub fn with_fenced_destination(
             fluid,
             mounted: None,
         };
+        tracing::info!("tm-diag all content snapshots and flushes passed");
         operation(&server, &dimension, gate, native, edits, &mut storage)
-    })
+    });
+    tracing::info!(
+        present = result.is_some(),
+        "tm-diag block checkpoints returned"
+    );
+    result
 }
 
 /// Settle a native-selected plain cell and the caller's exact source debit
