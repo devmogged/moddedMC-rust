@@ -749,6 +749,10 @@ crafting, smelting, blasting, smoking, and smithing definitions. The SDK
 returns recipe IDs, recipe kinds, shaped dimensions, and registered item
 alternatives for each ingredient cell. An empty list of cells identifies a
 special recipe. A missing cell in a shaped recipe represents an empty slot.
+The optional catalog sink key 257 supplies native compiled/dynamic origin and
+membership-checked ordered operands for fixed crafting rows. Legacy fields
+remain unchanged. Rust's `recipe_catalog_with_ordered_sources()` reports
+unavailable order or a missing extension without inventing a sorted order.
 Discard the snapshot if the call reports failure. The existing machine-choice
 calls also accept open vanilla furnace, blast furnace, smoker, and smithing
 menus.

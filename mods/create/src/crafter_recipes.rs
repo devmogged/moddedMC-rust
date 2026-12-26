@@ -21,6 +21,9 @@ pub(super) struct AutomaticCraft {
     pub cells: Vec<Option<HashSet<String>>>,
     /// None when port tag order cannot prove the release's comparison.
     pub square_compression: Option<bool>,
+    // The native dynamic loader must represent every original operand losslessly
+    // before its order proof can resolve an explicit raw source.
+    native_order_fallback: bool,
 }
 
 impl AutomaticCraft {
@@ -35,14 +38,38 @@ impl AutomaticCraft {
         }
     }
 
-    pub(super) fn vanilla_catalog(
-        entry: moddedmc_api::crafting::RecipeCatalogEntry,
+    /// An explicit ordinary raw resource may lack only ordered tag evidence.
+    /// The native dynamic row must prove the same definition, never override
+    /// an already-known raw route or revive an unrecognized recipe.
+    pub(super) fn accepts_native_order(&self, native: &Self) -> bool {
+        self.native_order_fallback
+            && self.square_compression.is_none()
+            && native.square_compression.is_some()
+            && !native.from_vanilla_catalog
+            && self.id == native.id
+            && self.serializer == native.serializer
+            && self.shaped == native.shaped
+            && self.width == native.width
+            && self.height == native.height
+            && self.cells == native.cells
+    }
+
+    pub(super) fn native_catalog(
+        sourced: moddedmc_api::crafting::SourcedRecipeCatalogEntry,
     ) -> Option<Self> {
-        use moddedmc_api::crafting::RecipeKind;
-        let recipe = entry.recipe;
+        use moddedmc_api::crafting::{NativeCraftingCatalogSource, RecipeKind};
+        let recipe = sourced.entry.recipe;
+        let from_vanilla_catalog = match sourced.source.as_ref().map(|source| source.origin) {
+            Some(NativeCraftingCatalogSource::Compiled) if recipe.id.starts_with("minecraft:") => true,
+            Some(NativeCraftingCatalogSource::Dynamic)
+                if !recipe.id.starts_with("moddedmc:generated_crafting/") => false,
+            // The old catalog had no source information. Its exact legacy
+            // compiled admission and conservative operand fallback remain.
+            None if recipe.id.starts_with("minecraft:") => true,
+            _ => return None,
+        };
         if recipe.kind != RecipeKind::Crafting
-            || entry.output.is_none()
-            || !recipe.id.starts_with("minecraft:")
+            || sourced.entry.output.is_none()
             || recipe.id.ends_with("_manual_only")
             || !(1..=9).contains(&recipe.ingredients.len())
         {
@@ -67,13 +94,29 @@ impl AutomaticCraft {
         if cells.iter().flatten().any(HashSet::is_empty) {
             return None;
         }
-        // The SDK normalizes alternative order. It proves identity for singletons,
-        // but is not authority for Java's ordered equality of multi-item alternatives.
+        // A legacy set proves only singleton equality or unequal membership.
+        // A current native row can additionally prove the released ordered
+        // comparison without confusing equal sets in different operand order.
         let square_compression = if !matches!(size, 4 | 9)
             || cells.iter().any(|cell| cell.is_none() || *cell != cells[0])
         {
             Some(false)
-        } else if cells[0].as_ref()?.len() == 1 {
+        } else if let Some(ordered) = sourced
+            .source
+            .as_ref()
+            .filter(|source| source.ordered_ingredients.len() == size)
+            .and_then(|source| {
+                source
+                    .ordered_ingredients
+                    .iter()
+                    .map(Option::as_ref)
+                    .collect::<Option<Vec<_>>>()
+            })
+        {
+            Some(ordered.iter().all(|cell| *cell == ordered[0]))
+        } else if sourced.source.is_none() && cells[0].as_ref()?.len() == 1 {
+            // Preserve the old source-less singleton catalog, never promote
+            // an explicitly unavailable current proof (e.g. ambiguous choices).
             Some(true)
         } else {
             None
@@ -81,7 +124,7 @@ impl AutomaticCraft {
         cells.resize(usize::from(width) * usize::from(height), None);
         Some(Self {
             id: recipe.id,
-            from_vanilla_catalog: true,
+            from_vanilla_catalog,
             serializer: if shaped {
                 "minecraft:crafting_shaped"
             } else {
@@ -93,6 +136,7 @@ impl AutomaticCraft {
             height,
             cells,
             square_compression,
+            native_order_fallback: false,
         })
     }
 
@@ -158,6 +202,7 @@ impl AutomaticCraft {
             })
             .collect::<Option<Vec<_>>>()?;
         let square_compression = square_from_raw(&raw, &cells, ordered);
+        let native_order_fallback = raw.iter().flatten().copied().all(native_order_operand);
         cells.resize(width * height, None);
         Some(Self {
             id: format!("{namespace}:{path}"),
@@ -168,7 +213,32 @@ impl AutomaticCraft {
             height: height as u8,
             cells,
             square_compression,
+            native_order_fallback,
         })
+    }
+}
+
+// Native recipe_loader::parse_ingredient accepts a single tagged operand,
+// but its flat alternative array accepts only item IDs and item objects.
+// Its legacy parser silently ignores unsupported tag objects inside arrays.
+// Equal matching membership alone must never hide that lossy declaration.
+fn native_order_operand(value: &Json) -> bool {
+    let plain = |id: &str| !id.is_empty() && !id.starts_with('#');
+    let leaf = |value: &Json| match value {
+        Json::String(id) => plain(id),
+        Json::Object(map) if map.len() == 1 => map
+            .get("item")
+            .and_then(Json::as_str)
+            .is_some_and(plain),
+        _ => false,
+    };
+    match value {
+        Json::Array(items) => !items.is_empty() && items.iter().all(leaf),
+        Json::String(id) => plain(id.strip_prefix('#').unwrap_or(id)),
+        Json::Object(map) if map.len() == 1 => ["item", "tag"]
+            .into_iter()
+            .any(|key| map.get(key).and_then(Json::as_str).is_some_and(plain)),
+        _ => false,
     }
 }
 
@@ -347,6 +417,114 @@ mod automation_tests {
         assert!(!recipe.matches_source(None, Some(id)));
         assert!(!recipe.matches_source(Some("minecraft:another_recipe"), Some(id)));
         assert!(!recipe.matches_source(None, Some(synthetic)));
+    }
+
+    use moddedmc_api::crafting::{
+        NativeCraftingCatalogSource, OrderedCraftingCatalogSource, RecipeCatalogEntry,
+        RecipeDefinition, RecipeKind, SourcedRecipeCatalogEntry,
+    };
+
+    fn native_row(
+        id: &str,
+        origin: Option<NativeCraftingCatalogSource>,
+        reversed: bool,
+    ) -> SourcedRecipeCatalogEntry {
+        let legacy = vec!["minecraft:charcoal".to_owned(), "minecraft:coal".to_owned()];
+        let order = vec!["minecraft:coal".to_owned(), "minecraft:charcoal".to_owned()];
+        let rhs = if reversed { legacy.clone() } else { order.clone() };
+        SourcedRecipeCatalogEntry {
+            entry: RecipeCatalogEntry {
+                recipe: RecipeDefinition {
+                    id: id.to_owned(),
+                    kind: RecipeKind::Crafting,
+                    shape: None,
+                    ingredients: vec![Some(legacy); 4],
+                },
+                output: Some("minecraft:ochre_froglight".to_owned()),
+            },
+            source: origin.map(|origin| OrderedCraftingCatalogSource {
+                origin,
+                ordered_ingredients: vec![
+                    Some(order.clone()), Some(rhs.clone()), Some(order), Some(rhs),
+                ],
+            }),
+        }
+    }
+
+    #[test]
+    fn native_catalog_classifies_equal_and_reversed_real_source_operands() {
+        let compiled = AutomaticCraft::native_catalog(native_row(
+            "minecraft:table",
+            Some(NativeCraftingCatalogSource::Compiled),
+            false,
+        ))
+        .unwrap();
+        assert_eq!(compiled.square_compression, Some(true));
+        assert!(compiled.matches_source(Some("minecraft:table"), Some("moddedmc:generated_crafting/v2/proof")));
+        assert!(!compiled.matches_source(None, Some("minecraft:table")));
+        let alias = AutomaticCraft::native_catalog(native_row(
+            "example:alias",
+            Some(NativeCraftingCatalogSource::Dynamic),
+            false,
+        ))
+        .unwrap();
+        assert_eq!(alias.square_compression, Some(true));
+        assert!(alias.matches_source(None, Some("example:alias")));
+        assert!(!alias.matches_source(Some("example:alias"), Some("example:alias")));
+        let reversed = AutomaticCraft::native_catalog(native_row(
+            "example:reverse",
+            Some(NativeCraftingCatalogSource::Dynamic),
+            true,
+        ))
+        .unwrap();
+        assert_eq!(reversed.square_compression, Some(false));
+        assert!(reversed.matches_source(None, Some("example:reverse")));
+        assert!(!reversed.matches_source(None, Some("example:alias")));
+        let order_unknown = br##"{"type":"minecraft:crafting_shapeless","ingredients":["#example:coals",["minecraft:charcoal","minecraft:coal"],"#example:coals",["minecraft:charcoal","minecraft:coal"]]}"##;
+        let mut tags = |_: &str| vec!["minecraft:coal".to_owned(), "minecraft:charcoal".to_owned()];
+        let mut raw = AutomaticCraft::parse(
+            "example:recipe/reverse.json",
+            order_unknown,
+            &mut tags,
+            &mut |_| None,
+        )
+        .unwrap();
+        assert!(raw.accepts_native_order(&reversed));
+        assert!(!raw.accepts_native_order(&alias));
+        raw.cells[0] = Some(HashSet::from(["minecraft:coal".to_owned()]));
+        assert!(!raw.accepts_native_order(&reversed));
+        raw.cells = reversed.cells.clone();
+        raw.square_compression = Some(false);
+        assert!(!raw.accepts_native_order(&reversed));
+        let lossy = br##"{"type":"minecraft:crafting_shapeless","ingredients":["#example:coals",["minecraft:charcoal","minecraft:coal",{"tag":"example:coals"}],"#example:coals",["minecraft:charcoal","minecraft:coal"]]}"##;
+        let lossy = AutomaticCraft::parse(
+            "example:recipe/reverse.json",
+            lossy,
+            &mut tags,
+            &mut |_| None,
+        )
+        .unwrap();
+        assert_eq!(lossy.cells, reversed.cells);
+        assert_eq!(lossy.square_compression, None);
+        assert!(!lossy.accepts_native_order(&reversed));
+        assert!(!native_order_operand(&serde_json::json!(["minecraft:coal", "#example:coals"])));
+        assert!(native_order_operand(&serde_json::json!({"tag":"example:coals"})));
+        assert!(native_order_operand(&serde_json::json!("#example:coals")));
+        assert!(AutomaticCraft::native_catalog(native_row("example:alias", None, false)).is_none());
+        let old = AutomaticCraft::native_catalog(native_row("minecraft:table", None, false)).unwrap();
+        assert_eq!(old.square_compression, None);
+        let mut unknown = native_row(
+            "example:unknown",
+            Some(NativeCraftingCatalogSource::Dynamic),
+            false,
+        );
+        unknown.source.as_mut().unwrap().ordered_ingredients[0] = None;
+        assert_eq!(AutomaticCraft::native_catalog(unknown).unwrap().square_compression, None);
+        assert!(AutomaticCraft::native_catalog(native_row(
+            "moddedmc:generated_crafting/v2/proof",
+            Some(NativeCraftingCatalogSource::Dynamic),
+            false,
+        )).is_none());
     }
 
     #[test]

@@ -1,0 +1,795 @@
+# Actual stock Survival ordinary native-source Basin paid routing: same marked manual 2x2 crafts and eight funded machine controls as the genuine old Native discriminator.
+seed 20261210
+area 0 145 0 23 157 14
+gamerules deterministic
+properties save-player-data=true
+world-file ../fixtures/create-basin-native-order/pack.mcmeta datapacks/basin-native-order/pack.mcmeta
+world-file ../fixtures/create-basin-native-order/data/mmc_basin_order_probe/recipe/native_alias.json datapacks/basin-native-order/data/mmc_basin_order_probe/recipe/native_alias.json
+world-file ../fixtures/create-basin-native-order/data/mmc_basin_order_probe/recipe/native_reverse.json datapacks/basin-native-order/data/mmc_basin_order_probe/recipe/native_reverse.json
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd forceload add 0 0 23 14
+tick 4
+cmd execute if loaded 0 151 0 if loaded 23 157 0 if loaded 0 151 14 if loaded 23 157 14 run say BasinOrderOldArenaLoaded
+expect BasinOrderOldArenaLoaded$
+cmd fill 0 151 0 23 151 14 minecraft:stone
+cmd fill 0 152 0 23 157 14 minecraft:air
+cmd execute if block 4 151 4 minecraft:stone if block 4 152 4 minecraft:air if block 4 153 4 minecraft:air if block 8 151 4 minecraft:stone if block 8 152 4 minecraft:air if block 8 153 4 minecraft:air if block 12 151 4 minecraft:stone if block 12 152 4 minecraft:air if block 12 153 4 minecraft:air if block 16 151 4 minecraft:stone if block 16 152 4 minecraft:air if block 16 153 4 minecraft:air if block 4 151 10 minecraft:stone if block 4 152 10 minecraft:air if block 4 153 10 minecraft:air if block 8 151 10 minecraft:stone if block 8 152 10 minecraft:air if block 8 153 10 minecraft:air if block 12 151 10 minecraft:stone if block 12 152 10 minecraft:air if block 12 153 10 minecraft:air if block 16 151 10 minecraft:stone if block 16 152 10 minecraft:air if block 16 153 10 minecraft:air if block 8 151 7 minecraft:stone if block 8 152 7 minecraft:air if block 8 153 7 minecraft:air run say BasinOrderOldPhysicalFloor
+expect BasinOrderOldPhysicalFloor$
+client join
+client wait_resource_pack
+cmd tp TestClient 8.5 152 7.5 0 35
+client wait_position {"pos":[8.5,152,7.5],"tolerance":0.4}
+client look_at {"pos":[8.5,151.35,7.5]}
+client wait_chunks
+cmd gamemode survival TestClient
+cmd recipe give TestClient mmc_basin_order_probe:native_alias
+expect Unlocked 1 recipe|already knows
+cmd recipe give TestClient mmc_basin_order_probe:native_reverse
+expect Unlocked 1 recipe|already knows
+cmd execute if entity @a[name=TestClient,gamemode=survival] unless data entity TestClient Inventory[0] unless entity @e[type=minecraft:item,x=0,y=151,z=0,dx=23,dy=8,dz=14] run say BasinOrderOldFreshSurvival
+expect BasinOrderOldFreshSurvival$
+# A separate actual 2x2 player craft first proves each recipe is registered and payable before testing machine routing; these products remain in distinct real hotbar slots through cold.
+cmd item replace entity TestClient hotbar.0 with minecraft:oak_planks[minecraft:custom_data={BasinOrderMark:1701}] 2
+expect Replaced a slot on TestClient
+cmd item replace entity TestClient hotbar.1 with minecraft:birch_planks[minecraft:custom_data={BasinOrderMark:1702}] 2
+expect Replaced a slot on TestClient
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:oak_planks",count:2,components:{"minecraft:custom_data":{BasinOrderMark:1701}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:birch_planks",count:2,components:{"minecraft:custom_data":{BasinOrderMark:1702}}}] run say BasinOrderOldManualTablePayers
+expect BasinOrderOldManualTablePayers$
+client open_screen {"screen":"inventory"}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.InventoryScreen"}
+client read_screen
+client assert_result {"pointer":"/slots/36/item","equals":"minecraft:oak_planks"}
+client assert_result {"pointer":"/slots/36/count","equals":2}
+client-step 8 slot_click {"slot":36,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:oak_planks"}
+client assert_result {"pointer":"/cursor/count","equals":2}
+client-step 8 slot_click {"slot":1,"button":1,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:oak_planks"}
+client assert_result {"pointer":"/slots/1/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:oak_planks"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 8 slot_click {"slot":2,"button":1,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:oak_planks"}
+client assert_result {"pointer":"/slots/2/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/37/item","equals":"minecraft:birch_planks"}
+client assert_result {"pointer":"/slots/37/count","equals":2}
+client-step 8 slot_click {"slot":37,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:birch_planks"}
+client assert_result {"pointer":"/cursor/count","equals":2}
+client-step 8 slot_click {"slot":3,"button":1,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/slots/3/item","equals":"minecraft:birch_planks"}
+client assert_result {"pointer":"/slots/3/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:birch_planks"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 8 slot_click {"slot":4,"button":1,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/slots/4/item","equals":"minecraft:birch_planks"}
+client assert_result {"pointer":"/slots/4/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:crafting_table"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client-step 8 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:crafting_table"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 8 slot_click {"slot":41,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/slots/41/item","equals":"minecraft:crafting_table"}
+client assert_result {"pointer":"/slots/41/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/2/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/3/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/3/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/4/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/4/count","equals":0}
+client close_screen
+cmd execute if data entity TestClient Inventory[{Slot:5b,id:"minecraft:crafting_table",count:1}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{BasinOrderMark:1701}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{BasinOrderMark:1702}}}] unless entity @e[type=minecraft:item,x=0,y=151,z=0,dx=23,dy=8,dz=14] run say BasinOrderOldManualTableActuallyPaid
+expect BasinOrderOldManualTableActuallyPaid$
+cmd item replace entity TestClient hotbar.0 with minecraft:cobblestone[minecraft:custom_data={BasinOrderMark:1703}] 2
+expect Replaced a slot on TestClient
+cmd item replace entity TestClient hotbar.1 with minecraft:blackstone[minecraft:custom_data={BasinOrderMark:1704}] 2
+expect Replaced a slot on TestClient
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:cobblestone",count:2,components:{"minecraft:custom_data":{BasinOrderMark:1703}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:blackstone",count:2,components:{"minecraft:custom_data":{BasinOrderMark:1704}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:crafting_table",count:1}] run say BasinOrderOldManualAliasPayers
+expect BasinOrderOldManualAliasPayers$
+client open_screen {"screen":"inventory"}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.InventoryScreen"}
+client read_screen
+client assert_result {"pointer":"/slots/36/item","equals":"minecraft:cobblestone"}
+client assert_result {"pointer":"/slots/36/count","equals":2}
+client-step 8 slot_click {"slot":36,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:cobblestone"}
+client assert_result {"pointer":"/cursor/count","equals":2}
+client-step 8 slot_click {"slot":1,"button":1,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:cobblestone"}
+client assert_result {"pointer":"/slots/1/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:cobblestone"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 8 slot_click {"slot":2,"button":1,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:cobblestone"}
+client assert_result {"pointer":"/slots/2/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/37/item","equals":"minecraft:blackstone"}
+client assert_result {"pointer":"/slots/37/count","equals":2}
+client-step 8 slot_click {"slot":37,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:blackstone"}
+client assert_result {"pointer":"/cursor/count","equals":2}
+client-step 8 slot_click {"slot":3,"button":1,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/slots/3/item","equals":"minecraft:blackstone"}
+client assert_result {"pointer":"/slots/3/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:blackstone"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 8 slot_click {"slot":4,"button":1,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/slots/4/item","equals":"minecraft:blackstone"}
+client assert_result {"pointer":"/slots/4/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:calcite"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client-step 8 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:calcite"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 8 slot_click {"slot":42,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/slots/42/item","equals":"minecraft:calcite"}
+client assert_result {"pointer":"/slots/42/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/2/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/3/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/3/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/4/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/4/count","equals":0}
+client close_screen
+cmd execute if data entity TestClient Inventory[{Slot:6b,id:"minecraft:calcite",count:1}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{BasinOrderMark:1703}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{BasinOrderMark:1704}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:crafting_table",count:1}] unless entity @e[type=minecraft:item,x=0,y=151,z=0,dx=23,dy=8,dz=14] run say BasinOrderOldManualAliasActuallyPaid
+expect BasinOrderOldManualAliasActuallyPaid$
+cmd item replace entity TestClient hotbar.0 with minecraft:coal[minecraft:custom_data={BasinOrderMark:1705}] 2
+expect Replaced a slot on TestClient
+cmd item replace entity TestClient hotbar.1 with minecraft:charcoal[minecraft:custom_data={BasinOrderMark:1706}] 2
+expect Replaced a slot on TestClient
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:coal",count:2,components:{"minecraft:custom_data":{BasinOrderMark:1705}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:charcoal",count:2,components:{"minecraft:custom_data":{BasinOrderMark:1706}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:crafting_table",count:1}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:calcite",count:1}] run say BasinOrderOldManualReversePayers
+expect BasinOrderOldManualReversePayers$
+client open_screen {"screen":"inventory"}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.InventoryScreen"}
+client read_screen
+client assert_result {"pointer":"/slots/36/item","equals":"minecraft:coal"}
+client assert_result {"pointer":"/slots/36/count","equals":2}
+client-step 8 slot_click {"slot":36,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:coal"}
+client assert_result {"pointer":"/cursor/count","equals":2}
+client-step 8 slot_click {"slot":1,"button":1,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:coal"}
+client assert_result {"pointer":"/slots/1/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:coal"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 8 slot_click {"slot":2,"button":1,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:coal"}
+client assert_result {"pointer":"/slots/2/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/37/item","equals":"minecraft:charcoal"}
+client assert_result {"pointer":"/slots/37/count","equals":2}
+client-step 8 slot_click {"slot":37,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:charcoal"}
+client assert_result {"pointer":"/cursor/count","equals":2}
+client-step 8 slot_click {"slot":3,"button":1,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/slots/3/item","equals":"minecraft:charcoal"}
+client assert_result {"pointer":"/slots/3/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:charcoal"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 8 slot_click {"slot":4,"button":1,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/slots/4/item","equals":"minecraft:charcoal"}
+client assert_result {"pointer":"/slots/4/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:ochre_froglight"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client-step 8 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:ochre_froglight"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 8 slot_click {"slot":43,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/slots/43/item","equals":"minecraft:ochre_froglight"}
+client assert_result {"pointer":"/slots/43/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/2/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/3/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/3/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/4/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/4/count","equals":0}
+client close_screen
+cmd execute if data entity TestClient Inventory[{Slot:7b,id:"minecraft:ochre_froglight",count:1}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{BasinOrderMark:1705}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{BasinOrderMark:1706}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:crafting_table",count:1}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:calcite",count:1}] unless entity @e[type=minecraft:item,x=0,y=151,z=0,dx=23,dy=8,dz=14] run say BasinOrderOldManualReverseActuallyPaid
+expect BasinOrderOldManualReverseActuallyPaid$
+# Independent physical Basin funding, no machine output or input bank injected by commands.
+cmd setblock 4 152 4 create:basin
+cmd setblock 8 152 4 create:basin
+cmd setblock 12 152 4 create:basin
+cmd setblock 16 152 4 create:basin
+cmd setblock 4 152 10 create:basin
+cmd setblock 8 152 10 create:basin
+cmd setblock 12 152 10 create:basin
+cmd setblock 16 152 10 create:basin
+cmd execute if block 4 152 4 create:basin[facing=down] unless data block 4 152 4 InputItems.Items[0] unless data block 4 152 4 OutputItems.Items[0] if block 8 152 4 create:basin[facing=down] unless data block 8 152 4 InputItems.Items[0] unless data block 8 152 4 OutputItems.Items[0] if block 12 152 4 create:basin[facing=down] unless data block 12 152 4 InputItems.Items[0] unless data block 12 152 4 OutputItems.Items[0] if block 16 152 4 create:basin[facing=down] unless data block 16 152 4 InputItems.Items[0] unless data block 16 152 4 OutputItems.Items[0] if block 4 152 10 create:basin[facing=down] unless data block 4 152 10 InputItems.Items[0] unless data block 4 152 10 OutputItems.Items[0] if block 8 152 10 create:basin[facing=down] unless data block 8 152 10 InputItems.Items[0] unless data block 8 152 10 OutputItems.Items[0] if block 12 152 10 create:basin[facing=down] unless data block 12 152 10 InputItems.Items[0] unless data block 12 152 10 OutputItems.Items[0] if block 16 152 10 create:basin[facing=down] unless data block 16 152 10 InputItems.Items[0] unless data block 16 152 10 OutputItems.Items[0] run say BasinOrderOldEmptyBasins
+expect BasinOrderOldEmptyBasins$
+cmd tp TestClient 4.5 154 4.5 0 90
+client wait_position {"pos":[4.5,154,4.5],"tolerance":0.4}
+cmd item replace entity TestClient hotbar.0 with minecraft:oak_planks[minecraft:custom_data={BasinOrderMark:1601}] 2
+expect Replaced a slot on TestClient
+client hotbar_select {"slot":0}
+cmd execute if data entity TestClient {SelectedItemSlot:0} if data entity TestClient Inventory[{Slot:0b,id:"minecraft:oak_planks",count:2,components:{"minecraft:custom_data":{BasinOrderMark:1601}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:crafting_table",count:1}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:calcite",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:ochre_froglight",count:1}] run say BasinOrderOldCraftingTablePress1ExactHand
+expect BasinOrderOldCraftingTablePress1ExactHand$
+client open_screen {"screen":"inventory"}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.InventoryScreen"}
+client read_screen
+client assert_result {"pointer":"/slots/36/item","equals":"minecraft:oak_planks"}
+client assert_result {"pointer":"/slots/36/count","equals":2}
+client-step 3 slot_click {"slot":36,"button":1,"mode":"throw"}
+client read_screen
+client assert_result {"pointer":"/slots/36/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/36/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client close_screen
+cmd tp TestClient 4.5 152 2.5 0 35
+client wait_position {"pos":[4.5,152,2.5],"tolerance":0.4}
+tick 30
+cmd execute if data block 4 152 4 InputItems.Items[{id:"minecraft:oak_planks",count:2,components:{"minecraft:custom_data":{BasinOrderMark:1601}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{BasinOrderMark:1601}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{BasinOrderMark:1601}}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:crafting_table",count:1}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:calcite",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:ochre_froglight",count:1}] run say BasinOrderOldCraftingTablePress1ActuallyPaid
+expect BasinOrderOldCraftingTablePress1ActuallyPaid$
+cmd tp TestClient 4.5 154 4.5 0 90
+client wait_position {"pos":[4.5,154,4.5],"tolerance":0.4}
+cmd item replace entity TestClient hotbar.0 with minecraft:birch_planks[minecraft:custom_data={BasinOrderMark:1602}] 2
+expect Replaced a slot on TestClient
+client hotbar_select {"slot":0}
+cmd execute if data entity TestClient {SelectedItemSlot:0} if data entity TestClient Inventory[{Slot:0b,id:"minecraft:birch_planks",count:2,components:{"minecraft:custom_data":{BasinOrderMark:1602}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:crafting_table",count:1}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:calcite",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:ochre_froglight",count:1}] run say BasinOrderOldCraftingTablePress2ExactHand
+expect BasinOrderOldCraftingTablePress2ExactHand$
+client open_screen {"screen":"inventory"}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.InventoryScreen"}
+client read_screen
+client assert_result {"pointer":"/slots/36/item","equals":"minecraft:birch_planks"}
+client assert_result {"pointer":"/slots/36/count","equals":2}
+client-step 3 slot_click {"slot":36,"button":1,"mode":"throw"}
+client read_screen
+client assert_result {"pointer":"/slots/36/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/36/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client close_screen
+cmd tp TestClient 4.5 152 2.5 0 35
+client wait_position {"pos":[4.5,152,2.5],"tolerance":0.4}
+tick 30
+cmd execute if data block 4 152 4 InputItems.Items[{id:"minecraft:birch_planks",count:2,components:{"minecraft:custom_data":{BasinOrderMark:1602}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{BasinOrderMark:1602}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{BasinOrderMark:1602}}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:crafting_table",count:1}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:calcite",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:ochre_froglight",count:1}] run say BasinOrderOldCraftingTablePress2ActuallyPaid
+expect BasinOrderOldCraftingTablePress2ActuallyPaid$
+cmd tp TestClient 8.5 154 4.5 0 90
+client wait_position {"pos":[8.5,154,4.5],"tolerance":0.4}
+cmd item replace entity TestClient hotbar.0 with minecraft:cobblestone[minecraft:custom_data={BasinOrderMark:1603}] 2
+expect Replaced a slot on TestClient
+client hotbar_select {"slot":0}
+cmd execute if data entity TestClient {SelectedItemSlot:0} if data entity TestClient Inventory[{Slot:0b,id:"minecraft:cobblestone",count:2,components:{"minecraft:custom_data":{BasinOrderMark:1603}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:crafting_table",count:1}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:calcite",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:ochre_froglight",count:1}] run say BasinOrderOldNativeAliasPress1ExactHand
+expect BasinOrderOldNativeAliasPress1ExactHand$
+client open_screen {"screen":"inventory"}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.InventoryScreen"}
+client read_screen
+client assert_result {"pointer":"/slots/36/item","equals":"minecraft:cobblestone"}
+client assert_result {"pointer":"/slots/36/count","equals":2}
+client-step 3 slot_click {"slot":36,"button":1,"mode":"throw"}
+client read_screen
+client assert_result {"pointer":"/slots/36/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/36/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client close_screen
+cmd tp TestClient 8.5 152 2.5 0 35
+client wait_position {"pos":[8.5,152,2.5],"tolerance":0.4}
+tick 30
+cmd execute if data block 8 152 4 InputItems.Items[{id:"minecraft:cobblestone",count:2,components:{"minecraft:custom_data":{BasinOrderMark:1603}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{BasinOrderMark:1603}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{BasinOrderMark:1603}}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:crafting_table",count:1}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:calcite",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:ochre_froglight",count:1}] run say BasinOrderOldNativeAliasPress1ActuallyPaid
+expect BasinOrderOldNativeAliasPress1ActuallyPaid$
+cmd tp TestClient 8.5 154 4.5 0 90
+client wait_position {"pos":[8.5,154,4.5],"tolerance":0.4}
+cmd item replace entity TestClient hotbar.0 with minecraft:blackstone[minecraft:custom_data={BasinOrderMark:1604}] 2
+expect Replaced a slot on TestClient
+client hotbar_select {"slot":0}
+cmd execute if data entity TestClient {SelectedItemSlot:0} if data entity TestClient Inventory[{Slot:0b,id:"minecraft:blackstone",count:2,components:{"minecraft:custom_data":{BasinOrderMark:1604}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:crafting_table",count:1}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:calcite",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:ochre_froglight",count:1}] run say BasinOrderOldNativeAliasPress2ExactHand
+expect BasinOrderOldNativeAliasPress2ExactHand$
+client open_screen {"screen":"inventory"}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.InventoryScreen"}
+client read_screen
+client assert_result {"pointer":"/slots/36/item","equals":"minecraft:blackstone"}
+client assert_result {"pointer":"/slots/36/count","equals":2}
+client-step 3 slot_click {"slot":36,"button":1,"mode":"throw"}
+client read_screen
+client assert_result {"pointer":"/slots/36/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/36/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client close_screen
+cmd tp TestClient 8.5 152 2.5 0 35
+client wait_position {"pos":[8.5,152,2.5],"tolerance":0.4}
+tick 30
+cmd execute if data block 8 152 4 InputItems.Items[{id:"minecraft:blackstone",count:2,components:{"minecraft:custom_data":{BasinOrderMark:1604}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{BasinOrderMark:1604}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{BasinOrderMark:1604}}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:crafting_table",count:1}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:calcite",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:ochre_froglight",count:1}] run say BasinOrderOldNativeAliasPress2ActuallyPaid
+expect BasinOrderOldNativeAliasPress2ActuallyPaid$
+cmd tp TestClient 12.5 154 4.5 0 90
+client wait_position {"pos":[12.5,154,4.5],"tolerance":0.4}
+cmd item replace entity TestClient hotbar.0 with minecraft:coal[minecraft:custom_data={BasinOrderMark:1605}] 2
+expect Replaced a slot on TestClient
+client hotbar_select {"slot":0}
+cmd execute if data entity TestClient {SelectedItemSlot:0} if data entity TestClient Inventory[{Slot:0b,id:"minecraft:coal",count:2,components:{"minecraft:custom_data":{BasinOrderMark:1605}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:crafting_table",count:1}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:calcite",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:ochre_froglight",count:1}] run say BasinOrderOldNativeReverseMixer1ExactHand
+expect BasinOrderOldNativeReverseMixer1ExactHand$
+client open_screen {"screen":"inventory"}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.InventoryScreen"}
+client read_screen
+client assert_result {"pointer":"/slots/36/item","equals":"minecraft:coal"}
+client assert_result {"pointer":"/slots/36/count","equals":2}
+client-step 3 slot_click {"slot":36,"button":1,"mode":"throw"}
+client read_screen
+client assert_result {"pointer":"/slots/36/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/36/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client close_screen
+cmd tp TestClient 12.5 152 2.5 0 35
+client wait_position {"pos":[12.5,152,2.5],"tolerance":0.4}
+tick 30
+cmd execute if data block 12 152 4 InputItems.Items[{id:"minecraft:coal",count:2,components:{"minecraft:custom_data":{BasinOrderMark:1605}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{BasinOrderMark:1605}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{BasinOrderMark:1605}}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:crafting_table",count:1}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:calcite",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:ochre_froglight",count:1}] run say BasinOrderOldNativeReverseMixer1ActuallyPaid
+expect BasinOrderOldNativeReverseMixer1ActuallyPaid$
+cmd tp TestClient 12.5 154 4.5 0 90
+client wait_position {"pos":[12.5,154,4.5],"tolerance":0.4}
+cmd item replace entity TestClient hotbar.0 with minecraft:charcoal[minecraft:custom_data={BasinOrderMark:1606}] 2
+expect Replaced a slot on TestClient
+client hotbar_select {"slot":0}
+cmd execute if data entity TestClient {SelectedItemSlot:0} if data entity TestClient Inventory[{Slot:0b,id:"minecraft:charcoal",count:2,components:{"minecraft:custom_data":{BasinOrderMark:1606}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:crafting_table",count:1}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:calcite",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:ochre_froglight",count:1}] run say BasinOrderOldNativeReverseMixer2ExactHand
+expect BasinOrderOldNativeReverseMixer2ExactHand$
+client open_screen {"screen":"inventory"}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.InventoryScreen"}
+client read_screen
+client assert_result {"pointer":"/slots/36/item","equals":"minecraft:charcoal"}
+client assert_result {"pointer":"/slots/36/count","equals":2}
+client-step 3 slot_click {"slot":36,"button":1,"mode":"throw"}
+client read_screen
+client assert_result {"pointer":"/slots/36/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/36/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client close_screen
+cmd tp TestClient 12.5 152 2.5 0 35
+client wait_position {"pos":[12.5,152,2.5],"tolerance":0.4}
+tick 30
+cmd execute if data block 12 152 4 InputItems.Items[{id:"minecraft:charcoal",count:2,components:{"minecraft:custom_data":{BasinOrderMark:1606}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{BasinOrderMark:1606}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{BasinOrderMark:1606}}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:crafting_table",count:1}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:calcite",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:ochre_froglight",count:1}] run say BasinOrderOldNativeReverseMixer2ActuallyPaid
+expect BasinOrderOldNativeReverseMixer2ActuallyPaid$
+cmd tp TestClient 16.5 154 4.5 0 90
+client wait_position {"pos":[16.5,154,4.5],"tolerance":0.4}
+cmd item replace entity TestClient hotbar.0 with minecraft:bamboo[minecraft:custom_data={BasinOrderMark:1607}] 9
+expect Replaced a slot on TestClient
+client hotbar_select {"slot":0}
+cmd execute if data entity TestClient {SelectedItemSlot:0} if data entity TestClient Inventory[{Slot:0b,id:"minecraft:bamboo",count:9,components:{"minecraft:custom_data":{BasinOrderMark:1607}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:crafting_table",count:1}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:calcite",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:ochre_froglight",count:1}] run say BasinOrderOldBambooPress1ExactHand
+expect BasinOrderOldBambooPress1ExactHand$
+client open_screen {"screen":"inventory"}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.InventoryScreen"}
+client read_screen
+client assert_result {"pointer":"/slots/36/item","equals":"minecraft:bamboo"}
+client assert_result {"pointer":"/slots/36/count","equals":9}
+client-step 3 slot_click {"slot":36,"button":1,"mode":"throw"}
+client read_screen
+client assert_result {"pointer":"/slots/36/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/36/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client close_screen
+cmd tp TestClient 16.5 152 2.5 0 35
+client wait_position {"pos":[16.5,152,2.5],"tolerance":0.4}
+tick 30
+cmd execute if data block 16 152 4 InputItems.Items[{id:"minecraft:bamboo",count:9,components:{"minecraft:custom_data":{BasinOrderMark:1607}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{BasinOrderMark:1607}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{BasinOrderMark:1607}}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:crafting_table",count:1}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:calcite",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:ochre_froglight",count:1}] run say BasinOrderOldBambooPress1ActuallyPaid
+expect BasinOrderOldBambooPress1ActuallyPaid$
+cmd tp TestClient 4.5 154 10.5 0 90
+client wait_position {"pos":[4.5,154,10.5],"tolerance":0.4}
+cmd item replace entity TestClient hotbar.0 with minecraft:bamboo[minecraft:custom_data={BasinOrderMark:1608}] 9
+expect Replaced a slot on TestClient
+client hotbar_select {"slot":0}
+cmd execute if data entity TestClient {SelectedItemSlot:0} if data entity TestClient Inventory[{Slot:0b,id:"minecraft:bamboo",count:9,components:{"minecraft:custom_data":{BasinOrderMark:1608}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:crafting_table",count:1}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:calcite",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:ochre_froglight",count:1}] run say BasinOrderOldBambooMixer1ExactHand
+expect BasinOrderOldBambooMixer1ExactHand$
+client open_screen {"screen":"inventory"}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.InventoryScreen"}
+client read_screen
+client assert_result {"pointer":"/slots/36/item","equals":"minecraft:bamboo"}
+client assert_result {"pointer":"/slots/36/count","equals":9}
+client-step 3 slot_click {"slot":36,"button":1,"mode":"throw"}
+client read_screen
+client assert_result {"pointer":"/slots/36/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/36/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client close_screen
+cmd tp TestClient 4.5 152 8.5 0 35
+client wait_position {"pos":[4.5,152,8.5],"tolerance":0.4}
+tick 30
+cmd execute if data block 4 152 10 InputItems.Items[{id:"minecraft:bamboo",count:9,components:{"minecraft:custom_data":{BasinOrderMark:1608}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{BasinOrderMark:1608}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{BasinOrderMark:1608}}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:crafting_table",count:1}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:calcite",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:ochre_froglight",count:1}] run say BasinOrderOldBambooMixer1ActuallyPaid
+expect BasinOrderOldBambooMixer1ActuallyPaid$
+cmd tp TestClient 8.5 154 10.5 0 90
+client wait_position {"pos":[8.5,154,10.5],"tolerance":0.4}
+cmd item replace entity TestClient hotbar.0 with minecraft:red_dye[minecraft:custom_data={BasinOrderMark:1609}] 1
+expect Replaced a slot on TestClient
+client hotbar_select {"slot":0}
+cmd execute if data entity TestClient {SelectedItemSlot:0} if data entity TestClient Inventory[{Slot:0b,id:"minecraft:red_dye",count:1,components:{"minecraft:custom_data":{BasinOrderMark:1609}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:crafting_table",count:1}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:calcite",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:ochre_froglight",count:1}] run say BasinOrderOldOrdinaryMixer1ExactHand
+expect BasinOrderOldOrdinaryMixer1ExactHand$
+client open_screen {"screen":"inventory"}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.InventoryScreen"}
+client read_screen
+client assert_result {"pointer":"/slots/36/item","equals":"minecraft:red_dye"}
+client assert_result {"pointer":"/slots/36/count","equals":1}
+client-step 3 slot_click {"slot":36,"button":1,"mode":"throw"}
+client read_screen
+client assert_result {"pointer":"/slots/36/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/36/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client close_screen
+cmd tp TestClient 8.5 152 8.5 0 35
+client wait_position {"pos":[8.5,152,8.5],"tolerance":0.4}
+tick 30
+cmd execute if data block 8 152 10 InputItems.Items[{id:"minecraft:red_dye",count:1,components:{"minecraft:custom_data":{BasinOrderMark:1609}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{BasinOrderMark:1609}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{BasinOrderMark:1609}}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:crafting_table",count:1}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:calcite",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:ochre_froglight",count:1}] run say BasinOrderOldOrdinaryMixer1ActuallyPaid
+expect BasinOrderOldOrdinaryMixer1ActuallyPaid$
+cmd tp TestClient 8.5 154 10.5 0 90
+client wait_position {"pos":[8.5,154,10.5],"tolerance":0.4}
+cmd item replace entity TestClient hotbar.0 with minecraft:yellow_dye[minecraft:custom_data={BasinOrderMark:1610}] 1
+expect Replaced a slot on TestClient
+client hotbar_select {"slot":0}
+cmd execute if data entity TestClient {SelectedItemSlot:0} if data entity TestClient Inventory[{Slot:0b,id:"minecraft:yellow_dye",count:1,components:{"minecraft:custom_data":{BasinOrderMark:1610}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:crafting_table",count:1}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:calcite",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:ochre_froglight",count:1}] run say BasinOrderOldOrdinaryMixer2ExactHand
+expect BasinOrderOldOrdinaryMixer2ExactHand$
+client open_screen {"screen":"inventory"}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.InventoryScreen"}
+client read_screen
+client assert_result {"pointer":"/slots/36/item","equals":"minecraft:yellow_dye"}
+client assert_result {"pointer":"/slots/36/count","equals":1}
+client-step 3 slot_click {"slot":36,"button":1,"mode":"throw"}
+client read_screen
+client assert_result {"pointer":"/slots/36/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/36/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client close_screen
+cmd tp TestClient 8.5 152 8.5 0 35
+client wait_position {"pos":[8.5,152,8.5],"tolerance":0.4}
+tick 30
+cmd execute if data block 8 152 10 InputItems.Items[{id:"minecraft:yellow_dye",count:1,components:{"minecraft:custom_data":{BasinOrderMark:1610}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{BasinOrderMark:1610}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{BasinOrderMark:1610}}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:crafting_table",count:1}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:calcite",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:ochre_froglight",count:1}] run say BasinOrderOldOrdinaryMixer2ActuallyPaid
+expect BasinOrderOldOrdinaryMixer2ActuallyPaid$
+cmd tp TestClient 12.5 154 10.5 0 90
+client wait_position {"pos":[12.5,154,10.5],"tolerance":0.4}
+cmd item replace entity TestClient hotbar.0 with minecraft:coal[minecraft:custom_data={BasinOrderMark:1611}] 2
+expect Replaced a slot on TestClient
+client hotbar_select {"slot":0}
+cmd execute if data entity TestClient {SelectedItemSlot:0} if data entity TestClient Inventory[{Slot:0b,id:"minecraft:coal",count:2,components:{"minecraft:custom_data":{BasinOrderMark:1611}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:crafting_table",count:1}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:calcite",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:ochre_froglight",count:1}] run say BasinOrderOldNativeReversePress1ExactHand
+expect BasinOrderOldNativeReversePress1ExactHand$
+client open_screen {"screen":"inventory"}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.InventoryScreen"}
+client read_screen
+client assert_result {"pointer":"/slots/36/item","equals":"minecraft:coal"}
+client assert_result {"pointer":"/slots/36/count","equals":2}
+client-step 3 slot_click {"slot":36,"button":1,"mode":"throw"}
+client read_screen
+client assert_result {"pointer":"/slots/36/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/36/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client close_screen
+cmd tp TestClient 12.5 152 8.5 0 35
+client wait_position {"pos":[12.5,152,8.5],"tolerance":0.4}
+tick 30
+cmd execute if data block 12 152 10 InputItems.Items[{id:"minecraft:coal",count:2,components:{"minecraft:custom_data":{BasinOrderMark:1611}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{BasinOrderMark:1611}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{BasinOrderMark:1611}}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:crafting_table",count:1}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:calcite",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:ochre_froglight",count:1}] run say BasinOrderOldNativeReversePress1ActuallyPaid
+expect BasinOrderOldNativeReversePress1ActuallyPaid$
+cmd tp TestClient 12.5 154 10.5 0 90
+client wait_position {"pos":[12.5,154,10.5],"tolerance":0.4}
+cmd item replace entity TestClient hotbar.0 with minecraft:charcoal[minecraft:custom_data={BasinOrderMark:1612}] 2
+expect Replaced a slot on TestClient
+client hotbar_select {"slot":0}
+cmd execute if data entity TestClient {SelectedItemSlot:0} if data entity TestClient Inventory[{Slot:0b,id:"minecraft:charcoal",count:2,components:{"minecraft:custom_data":{BasinOrderMark:1612}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:crafting_table",count:1}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:calcite",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:ochre_froglight",count:1}] run say BasinOrderOldNativeReversePress2ExactHand
+expect BasinOrderOldNativeReversePress2ExactHand$
+client open_screen {"screen":"inventory"}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.InventoryScreen"}
+client read_screen
+client assert_result {"pointer":"/slots/36/item","equals":"minecraft:charcoal"}
+client assert_result {"pointer":"/slots/36/count","equals":2}
+client-step 3 slot_click {"slot":36,"button":1,"mode":"throw"}
+client read_screen
+client assert_result {"pointer":"/slots/36/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/36/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client close_screen
+cmd tp TestClient 12.5 152 8.5 0 35
+client wait_position {"pos":[12.5,152,8.5],"tolerance":0.4}
+tick 30
+cmd execute if data block 12 152 10 InputItems.Items[{id:"minecraft:charcoal",count:2,components:{"minecraft:custom_data":{BasinOrderMark:1612}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{BasinOrderMark:1612}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{BasinOrderMark:1612}}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:crafting_table",count:1}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:calcite",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:ochre_froglight",count:1}] run say BasinOrderOldNativeReversePress2ActuallyPaid
+expect BasinOrderOldNativeReversePress2ActuallyPaid$
+cmd tp TestClient 16.5 154 10.5 0 90
+client wait_position {"pos":[16.5,154,10.5],"tolerance":0.4}
+cmd item replace entity TestClient hotbar.0 with minecraft:cobblestone[minecraft:custom_data={BasinOrderMark:1613}] 2
+expect Replaced a slot on TestClient
+client hotbar_select {"slot":0}
+cmd execute if data entity TestClient {SelectedItemSlot:0} if data entity TestClient Inventory[{Slot:0b,id:"minecraft:cobblestone",count:2,components:{"minecraft:custom_data":{BasinOrderMark:1613}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:crafting_table",count:1}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:calcite",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:ochre_froglight",count:1}] run say BasinOrderOldNativeAliasMixer1ExactHand
+expect BasinOrderOldNativeAliasMixer1ExactHand$
+client open_screen {"screen":"inventory"}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.InventoryScreen"}
+client read_screen
+client assert_result {"pointer":"/slots/36/item","equals":"minecraft:cobblestone"}
+client assert_result {"pointer":"/slots/36/count","equals":2}
+client-step 3 slot_click {"slot":36,"button":1,"mode":"throw"}
+client read_screen
+client assert_result {"pointer":"/slots/36/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/36/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client close_screen
+cmd tp TestClient 16.5 152 8.5 0 35
+client wait_position {"pos":[16.5,152,8.5],"tolerance":0.4}
+tick 30
+cmd execute if data block 16 152 10 InputItems.Items[{id:"minecraft:cobblestone",count:2,components:{"minecraft:custom_data":{BasinOrderMark:1613}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{BasinOrderMark:1613}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{BasinOrderMark:1613}}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:crafting_table",count:1}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:calcite",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:ochre_froglight",count:1}] run say BasinOrderOldNativeAliasMixer1ActuallyPaid
+expect BasinOrderOldNativeAliasMixer1ActuallyPaid$
+cmd tp TestClient 16.5 154 10.5 0 90
+client wait_position {"pos":[16.5,154,10.5],"tolerance":0.4}
+cmd item replace entity TestClient hotbar.0 with minecraft:blackstone[minecraft:custom_data={BasinOrderMark:1614}] 2
+expect Replaced a slot on TestClient
+client hotbar_select {"slot":0}
+cmd execute if data entity TestClient {SelectedItemSlot:0} if data entity TestClient Inventory[{Slot:0b,id:"minecraft:blackstone",count:2,components:{"minecraft:custom_data":{BasinOrderMark:1614}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:crafting_table",count:1}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:calcite",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:ochre_froglight",count:1}] run say BasinOrderOldNativeAliasMixer2ExactHand
+expect BasinOrderOldNativeAliasMixer2ExactHand$
+client open_screen {"screen":"inventory"}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.InventoryScreen"}
+client read_screen
+client assert_result {"pointer":"/slots/36/item","equals":"minecraft:blackstone"}
+client assert_result {"pointer":"/slots/36/count","equals":2}
+client-step 3 slot_click {"slot":36,"button":1,"mode":"throw"}
+client read_screen
+client assert_result {"pointer":"/slots/36/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/36/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client close_screen
+cmd tp TestClient 16.5 152 8.5 0 35
+client wait_position {"pos":[16.5,152,8.5],"tolerance":0.4}
+tick 30
+cmd execute if data block 16 152 10 InputItems.Items[{id:"minecraft:blackstone",count:2,components:{"minecraft:custom_data":{BasinOrderMark:1614}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{BasinOrderMark:1614}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{BasinOrderMark:1614}}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:crafting_table",count:1}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:calcite",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:ochre_froglight",count:1}] run say BasinOrderOldNativeAliasMixer2ActuallyPaid
+expect BasinOrderOldNativeAliasMixer2ActuallyPaid$
+cmd execute if data block 4 152 4 InputItems.Items[{id:"minecraft:oak_planks",count:2,components:{"minecraft:custom_data":{BasinOrderMark:1601}}}] if data block 4 152 4 InputItems.Items[{id:"minecraft:birch_planks",count:2,components:{"minecraft:custom_data":{BasinOrderMark:1602}}}] unless data block 4 152 4 OutputItems.Items[0] if data block 8 152 4 InputItems.Items[{id:"minecraft:cobblestone",count:2,components:{"minecraft:custom_data":{BasinOrderMark:1603}}}] if data block 8 152 4 InputItems.Items[{id:"minecraft:blackstone",count:2,components:{"minecraft:custom_data":{BasinOrderMark:1604}}}] unless data block 8 152 4 OutputItems.Items[0] if data block 12 152 4 InputItems.Items[{id:"minecraft:coal",count:2,components:{"minecraft:custom_data":{BasinOrderMark:1605}}}] if data block 12 152 4 InputItems.Items[{id:"minecraft:charcoal",count:2,components:{"minecraft:custom_data":{BasinOrderMark:1606}}}] unless data block 12 152 4 OutputItems.Items[0] if data block 16 152 4 InputItems.Items[{id:"minecraft:bamboo",count:9,components:{"minecraft:custom_data":{BasinOrderMark:1607}}}] unless data block 16 152 4 OutputItems.Items[0] if data block 4 152 10 InputItems.Items[{id:"minecraft:bamboo",count:9,components:{"minecraft:custom_data":{BasinOrderMark:1608}}}] unless data block 4 152 10 OutputItems.Items[0] if data block 8 152 10 InputItems.Items[{id:"minecraft:red_dye",count:1,components:{"minecraft:custom_data":{BasinOrderMark:1609}}}] if data block 8 152 10 InputItems.Items[{id:"minecraft:yellow_dye",count:1,components:{"minecraft:custom_data":{BasinOrderMark:1610}}}] unless data block 8 152 10 OutputItems.Items[0] if data block 12 152 10 InputItems.Items[{id:"minecraft:coal",count:2,components:{"minecraft:custom_data":{BasinOrderMark:1611}}}] if data block 12 152 10 InputItems.Items[{id:"minecraft:charcoal",count:2,components:{"minecraft:custom_data":{BasinOrderMark:1612}}}] unless data block 12 152 10 OutputItems.Items[0] if data block 16 152 10 InputItems.Items[{id:"minecraft:cobblestone",count:2,components:{"minecraft:custom_data":{BasinOrderMark:1613}}}] if data block 16 152 10 InputItems.Items[{id:"minecraft:blackstone",count:2,components:{"minecraft:custom_data":{BasinOrderMark:1614}}}] unless data block 16 152 10 OutputItems.Items[0] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:crafting_table",count:1}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:calcite",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:ochre_froglight",count:1}] unless entity @e[type=minecraft:item,x=0,y=151,z=0,dx=23,dy=8,dz=14] run say BasinOrderOldAllExactPreimage
+expect BasinOrderOldAllExactPreimage$
+# Only now attach each real Press or Mixer and its own actual source. The funded inputs cannot be taken during setup by an unintended machine.
+cmd setblock 4 154 4 create:mechanical_press[facing=east]
+cmd setblock 3 154 4 create:creative_motor[facing=east]
+cmd kinetics 3 154 4 128
+expect ^create:creative_motor\[facing=east\] at 3 154 4 Speed=128(?:\.0)? Stress=
+cmd kinetics 4 154 4
+expect ^create:mechanical_press.*4 154 4 Speed=-?128(?:\.0)?(?:[\s,]|$)
+cmd setblock 8 154 4 create:mechanical_press[facing=east]
+cmd setblock 7 154 4 create:creative_motor[facing=east]
+cmd kinetics 7 154 4 128
+expect ^create:creative_motor\[facing=east\] at 7 154 4 Speed=128(?:\.0)? Stress=
+cmd kinetics 8 154 4
+expect ^create:mechanical_press.*8 154 4 Speed=-?128(?:\.0)?(?:[\s,]|$)
+cmd setblock 12 154 4 create:mechanical_mixer
+cmd setblock 11 153 4 create:creative_motor[facing=up]
+cmd setblock 11 154 4 create:cogwheel[axis=y,waterlogged=false]
+cmd kinetics 11 153 4 128
+expect ^create:creative_motor\[facing=up\] at 11 153 4 Speed=128(?:\.0)? Stress=
+cmd kinetics 12 154 4
+expect ^create:mechanical_mixer.*12 154 4 Speed=-?128(?:\.0)?(?:[\s,]|$)
+cmd setblock 16 154 4 create:mechanical_press[facing=east]
+cmd setblock 15 154 4 create:creative_motor[facing=east]
+cmd kinetics 15 154 4 128
+expect ^create:creative_motor\[facing=east\] at 15 154 4 Speed=128(?:\.0)? Stress=
+cmd kinetics 16 154 4
+expect ^create:mechanical_press.*16 154 4 Speed=-?128(?:\.0)?(?:[\s,]|$)
+cmd setblock 4 154 10 create:mechanical_mixer
+cmd setblock 3 153 10 create:creative_motor[facing=up]
+cmd setblock 3 154 10 create:cogwheel[axis=y,waterlogged=false]
+cmd kinetics 3 153 10 128
+expect ^create:creative_motor\[facing=up\] at 3 153 10 Speed=128(?:\.0)? Stress=
+cmd kinetics 4 154 10
+expect ^create:mechanical_mixer.*4 154 10 Speed=-?128(?:\.0)?(?:[\s,]|$)
+cmd setblock 8 154 10 create:mechanical_mixer
+cmd setblock 7 153 10 create:creative_motor[facing=up]
+cmd setblock 7 154 10 create:cogwheel[axis=y,waterlogged=false]
+cmd kinetics 7 153 10 128
+expect ^create:creative_motor\[facing=up\] at 7 153 10 Speed=128(?:\.0)? Stress=
+cmd kinetics 8 154 10
+expect ^create:mechanical_mixer.*8 154 10 Speed=-?128(?:\.0)?(?:[\s,]|$)
+cmd setblock 12 154 10 create:mechanical_press[facing=east]
+cmd setblock 11 154 10 create:creative_motor[facing=east]
+cmd kinetics 11 154 10 128
+expect ^create:creative_motor\[facing=east\] at 11 154 10 Speed=128(?:\.0)? Stress=
+cmd kinetics 12 154 10
+expect ^create:mechanical_press.*12 154 10 Speed=-?128(?:\.0)?(?:[\s,]|$)
+cmd setblock 16 154 10 create:mechanical_mixer
+cmd setblock 15 153 10 create:creative_motor[facing=up]
+cmd setblock 15 154 10 create:cogwheel[axis=y,waterlogged=false]
+cmd kinetics 15 153 10 128
+expect ^create:creative_motor\[facing=up\] at 15 153 10 Speed=128(?:\.0)? Stress=
+cmd kinetics 16 154 10
+expect ^create:mechanical_mixer.*16 154 10 Speed=-?128(?:\.0)?(?:[\s,]|$)
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+tick 240
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if data block 4 152 4 OutputItems.Items[{id:"minecraft:crafting_table",count:1}] unless data block 4 152 4 OutputItems.Items[1] unless data block 4 152 4 InputItems.Items[0] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:crafting_table",count:1}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:calcite",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:ochre_froglight",count:1}] unless entity @e[type=minecraft:item,x=0,y=151,z=0,dx=23,dy=8,dz=14] run say BasinOrderCraftingTablePressActuallyProduced
+expect BasinOrderCraftingTablePressActuallyProduced$
+cmd execute if data block 8 152 4 OutputItems.Items[{id:"minecraft:calcite",count:1}] unless data block 8 152 4 OutputItems.Items[1] unless data block 8 152 4 InputItems.Items[0] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:crafting_table",count:1}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:calcite",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:ochre_froglight",count:1}] unless entity @e[type=minecraft:item,x=0,y=151,z=0,dx=23,dy=8,dz=14] run say BasinOrderNativeAliasPressActuallyProduced
+expect BasinOrderNativeAliasPressActuallyProduced$
+cmd execute if data block 12 152 4 OutputItems.Items[{id:"minecraft:ochre_froglight",count:1}] unless data block 12 152 4 OutputItems.Items[1] unless data block 12 152 4 InputItems.Items[0] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:crafting_table",count:1}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:calcite",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:ochre_froglight",count:1}] unless entity @e[type=minecraft:item,x=0,y=151,z=0,dx=23,dy=8,dz=14] run say BasinOrderNativeReverseMixerActuallyProduced
+expect BasinOrderNativeReverseMixerActuallyProduced$
+cmd execute if data block 16 152 4 OutputItems.Items[{id:"minecraft:bamboo_block",count:1}] unless data block 16 152 4 OutputItems.Items[1] unless data block 16 152 4 InputItems.Items[0] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:crafting_table",count:1}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:calcite",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:ochre_froglight",count:1}] unless entity @e[type=minecraft:item,x=0,y=151,z=0,dx=23,dy=8,dz=14] run say BasinOrderOldBambooPressPaid
+expect BasinOrderOldBambooPressPaid$
+cmd execute if data block 4 152 10 InputItems.Items[{id:"minecraft:bamboo",count:9,components:{"minecraft:custom_data":{BasinOrderMark:1608}}}] unless data block 4 152 10 InputItems.Items[1] unless data block 4 152 10 OutputItems.Items[0] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:crafting_table",count:1}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:calcite",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:ochre_froglight",count:1}] unless entity @e[type=minecraft:item,x=0,y=151,z=0,dx=23,dy=8,dz=14] run say BasinOrderOldBambooMixerPreserved
+expect BasinOrderOldBambooMixerPreserved$
+cmd execute if data block 8 152 10 OutputItems.Items[{id:"minecraft:orange_dye",count:2}] unless data block 8 152 10 OutputItems.Items[1] unless data block 8 152 10 InputItems.Items[0] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:crafting_table",count:1}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:calcite",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:ochre_froglight",count:1}] unless entity @e[type=minecraft:item,x=0,y=151,z=0,dx=23,dy=8,dz=14] run say BasinOrderOldOrdinaryMixerPaid
+expect BasinOrderOldOrdinaryMixerPaid$
+cmd execute if data block 12 152 10 InputItems.Items[{id:"minecraft:coal",count:2,components:{"minecraft:custom_data":{BasinOrderMark:1611}}}] if data block 12 152 10 InputItems.Items[{id:"minecraft:charcoal",count:2,components:{"minecraft:custom_data":{BasinOrderMark:1612}}}] unless data block 12 152 10 InputItems.Items[2] unless data block 12 152 10 OutputItems.Items[0] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:crafting_table",count:1}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:calcite",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:ochre_froglight",count:1}] unless entity @e[type=minecraft:item,x=0,y=151,z=0,dx=23,dy=8,dz=14] run say BasinOrderOldNativeReversePressPreserved
+expect BasinOrderOldNativeReversePressPreserved$
+cmd execute if data block 16 152 10 InputItems.Items[{id:"minecraft:cobblestone",count:2,components:{"minecraft:custom_data":{BasinOrderMark:1613}}}] if data block 16 152 10 InputItems.Items[{id:"minecraft:blackstone",count:2,components:{"minecraft:custom_data":{BasinOrderMark:1614}}}] unless data block 16 152 10 InputItems.Items[2] unless data block 16 152 10 OutputItems.Items[0] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:crafting_table",count:1}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:calcite",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:ochre_froglight",count:1}] unless entity @e[type=minecraft:item,x=0,y=151,z=0,dx=23,dy=8,dz=14] run say BasinOrderOldNativeAliasMixerPreserved
+expect BasinOrderOldNativeAliasMixerPreserved$
+client disconnect
+restart
+cmd forceload add 0 0 23 14
+client reconnect
+client wait_resource_pack
+client look_at {"pos":[16.5,151.35,8.5]}
+client wait_chunks
+cmd execute if loaded 0 151 0 if loaded 23 157 0 if loaded 0 151 14 if loaded 23 157 14 if block 8 151 7 minecraft:stone if block 8 152 7 minecraft:air if block 8 153 7 minecraft:air run say BasinOrderOldColdArenaLoaded
+expect BasinOrderOldColdArenaLoaded$
+cmd tp TestClient 8.5 152 7.5 0 35
+client wait_position {"pos":[8.5,152,7.5],"tolerance":0.4}
+client look_at {"pos":[8.5,151.35,7.5]}
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+tick 4
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if data block 4 152 4 OutputItems.Items[{id:"minecraft:crafting_table",count:1}] unless data block 4 152 4 OutputItems.Items[1] unless data block 4 152 4 InputItems.Items[0] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:crafting_table",count:1}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:calcite",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:ochre_froglight",count:1}] unless entity @e[type=minecraft:item,x=0,y=151,z=0,dx=23,dy=8,dz=14] run say BasinOrderColdCraftingTablePressActuallyProduced
+expect BasinOrderColdCraftingTablePressActuallyProduced$
+cmd execute if data block 8 152 4 OutputItems.Items[{id:"minecraft:calcite",count:1}] unless data block 8 152 4 OutputItems.Items[1] unless data block 8 152 4 InputItems.Items[0] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:crafting_table",count:1}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:calcite",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:ochre_froglight",count:1}] unless entity @e[type=minecraft:item,x=0,y=151,z=0,dx=23,dy=8,dz=14] run say BasinOrderColdNativeAliasPressActuallyProduced
+expect BasinOrderColdNativeAliasPressActuallyProduced$
+cmd execute if data block 12 152 4 OutputItems.Items[{id:"minecraft:ochre_froglight",count:1}] unless data block 12 152 4 OutputItems.Items[1] unless data block 12 152 4 InputItems.Items[0] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:crafting_table",count:1}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:calcite",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:ochre_froglight",count:1}] unless entity @e[type=minecraft:item,x=0,y=151,z=0,dx=23,dy=8,dz=14] run say BasinOrderColdNativeReverseMixerActuallyProduced
+expect BasinOrderColdNativeReverseMixerActuallyProduced$
+cmd execute if data block 16 152 4 OutputItems.Items[{id:"minecraft:bamboo_block",count:1}] unless data block 16 152 4 OutputItems.Items[1] unless data block 16 152 4 InputItems.Items[0] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:crafting_table",count:1}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:calcite",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:ochre_froglight",count:1}] unless entity @e[type=minecraft:item,x=0,y=151,z=0,dx=23,dy=8,dz=14] run say BasinOrderOldColdBambooPressPaid
+expect BasinOrderOldColdBambooPressPaid$
+cmd execute if data block 4 152 10 InputItems.Items[{id:"minecraft:bamboo",count:9,components:{"minecraft:custom_data":{BasinOrderMark:1608}}}] unless data block 4 152 10 InputItems.Items[1] unless data block 4 152 10 OutputItems.Items[0] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:crafting_table",count:1}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:calcite",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:ochre_froglight",count:1}] unless entity @e[type=minecraft:item,x=0,y=151,z=0,dx=23,dy=8,dz=14] run say BasinOrderOldColdBambooMixerPreserved
+expect BasinOrderOldColdBambooMixerPreserved$
+cmd execute if data block 8 152 10 OutputItems.Items[{id:"minecraft:orange_dye",count:2}] unless data block 8 152 10 OutputItems.Items[1] unless data block 8 152 10 InputItems.Items[0] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:crafting_table",count:1}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:calcite",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:ochre_froglight",count:1}] unless entity @e[type=minecraft:item,x=0,y=151,z=0,dx=23,dy=8,dz=14] run say BasinOrderOldColdOrdinaryMixerPaid
+expect BasinOrderOldColdOrdinaryMixerPaid$
+cmd execute if data block 12 152 10 InputItems.Items[{id:"minecraft:coal",count:2,components:{"minecraft:custom_data":{BasinOrderMark:1611}}}] if data block 12 152 10 InputItems.Items[{id:"minecraft:charcoal",count:2,components:{"minecraft:custom_data":{BasinOrderMark:1612}}}] unless data block 12 152 10 InputItems.Items[2] unless data block 12 152 10 OutputItems.Items[0] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:crafting_table",count:1}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:calcite",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:ochre_froglight",count:1}] unless entity @e[type=minecraft:item,x=0,y=151,z=0,dx=23,dy=8,dz=14] run say BasinOrderOldColdNativeReversePressPreserved
+expect BasinOrderOldColdNativeReversePressPreserved$
+cmd execute if data block 16 152 10 InputItems.Items[{id:"minecraft:cobblestone",count:2,components:{"minecraft:custom_data":{BasinOrderMark:1613}}}] if data block 16 152 10 InputItems.Items[{id:"minecraft:blackstone",count:2,components:{"minecraft:custom_data":{BasinOrderMark:1614}}}] unless data block 16 152 10 InputItems.Items[2] unless data block 16 152 10 OutputItems.Items[0] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:crafting_table",count:1}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:calcite",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:ochre_froglight",count:1}] unless entity @e[type=minecraft:item,x=0,y=151,z=0,dx=23,dy=8,dz=14] run say BasinOrderOldColdNativeAliasMixerPreserved
+expect BasinOrderOldColdNativeAliasMixerPreserved$
+cmd clear TestClient minecraft:crafting_table 0
+expect Found 1 matching item
+cmd clear TestClient minecraft:calcite 0
+expect Found 1 matching item
+cmd clear TestClient minecraft:ochre_froglight 0
+expect Found 1 matching item
+# Physically collect the real cold crafting_table from its exact Basin through the ordinary stock ray.
+cmd tp TestClient 4.82 152 1.5
+client wait_position {"pos":[4.82,152,1.5],"tolerance":0.4}
+client look_at {"pos":[4.82,152.5,4.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,152,4]}
+client assert_item_displays {"pos":[4,152,4],"model":"minecraft:crafting_table","count":1}
+client hotbar_select {"slot":8}
+cmd execute unless data entity TestClient Inventory[{Slot:8b}] if data block 4 152 4 OutputItems.Items[{id:"minecraft:crafting_table",count:1}] run say BasinOrderStockTableEmptyPayer
+expect BasinOrderStockTableEmptyPayer$
+client-step 5 use {"ticks":1}
+client-step 10 wait_ticks {"ticks":10}
+cmd clear TestClient minecraft:crafting_table 0
+expect Found 2 matching items
+cmd execute unless data block 4 152 4 OutputItems.Items[0] unless data block 4 152 4 InputItems.Items[0] unless entity @e[type=minecraft:item,x=0,y=151,z=0,dx=23,dy=8,dz=14] run say BasinOrderStockTablePaidReturnOnce
+expect BasinOrderStockTablePaidReturnOnce$
+# Physically collect the real cold calcite from its exact Basin through the ordinary stock ray.
+cmd tp TestClient 8.82 152 1.5
+client wait_position {"pos":[8.82,152,1.5],"tolerance":0.4}
+client look_at {"pos":[8.82,152.5,4.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[8,152,4]}
+client assert_item_displays {"pos":[8,152,4],"model":"minecraft:calcite","count":1}
+client hotbar_select {"slot":2}
+cmd execute unless data entity TestClient Inventory[{Slot:2b}] if data block 8 152 4 OutputItems.Items[{id:"minecraft:calcite",count:1}] run say BasinOrderStockAliasEmptyPayer
+expect BasinOrderStockAliasEmptyPayer$
+client-step 5 use {"ticks":1}
+client-step 10 wait_ticks {"ticks":10}
+cmd clear TestClient minecraft:calcite 0
+expect Found 2 matching items
+cmd execute unless data block 8 152 4 OutputItems.Items[0] unless data block 8 152 4 InputItems.Items[0] unless entity @e[type=minecraft:item,x=0,y=151,z=0,dx=23,dy=8,dz=14] run say BasinOrderStockAliasPaidReturnOnce
+expect BasinOrderStockAliasPaidReturnOnce$
+# Physically collect the real cold ochre_froglight from its exact Basin through the ordinary stock ray.
+cmd tp TestClient 12.82 152 1.5
+client wait_position {"pos":[12.82,152,1.5],"tolerance":0.4}
+client look_at {"pos":[12.82,152.5,4.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[12,152,4]}
+client assert_item_displays {"pos":[12,152,4],"model":"minecraft:ochre_froglight","count":1}
+client hotbar_select {"slot":3}
+cmd execute unless data entity TestClient Inventory[{Slot:3b}] if data block 12 152 4 OutputItems.Items[{id:"minecraft:ochre_froglight",count:1}] run say BasinOrderStockReverseEmptyPayer
+expect BasinOrderStockReverseEmptyPayer$
+client-step 5 use {"ticks":1}
+client-step 10 wait_ticks {"ticks":10}
+cmd clear TestClient minecraft:ochre_froglight 0
+expect Found 2 matching items
+cmd execute unless data block 12 152 4 OutputItems.Items[0] unless data block 12 152 4 InputItems.Items[0] unless entity @e[type=minecraft:item,x=0,y=151,z=0,dx=23,dy=8,dz=14] run say BasinOrderStockReversePaidReturnOnce
+expect BasinOrderStockReversePaidReturnOnce$
+client assert_no_render_errors
+client disconnect
+stop

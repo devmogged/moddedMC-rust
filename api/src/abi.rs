@@ -6049,6 +6049,15 @@ pub type CraftingFinishFn = unsafe extern "C" fn(
 /// Size of the crafting table before `enumerate_recipes` was appended.
 pub const CRAFTING_V1_BASE_SIZE: usize = std::mem::offset_of!(CraftingV1, enumerate_recipes);
 pub const RECIPE_CATALOG_OUTPUT_KEY: u64 = 256;
+/// Optional fixed crafting catalog provenance and ordered ingredient proof.
+/// Old sinks ignore this key (legacy ingredient keys are at most 255).
+/// Version 1: version, source (0 compiled, 1 native dynamic), cell count,
+/// then each cell's LE u16 item count (0 empty, MAX unavailable) and that
+/// many length-prefixed UTF-8 item identifiers (LE u16 length).
+pub const RECIPE_CATALOG_ORDERED_SOURCE_KEY: u64 = 257;
+pub const RECIPE_CATALOG_ORDER_MAX_BYTES: usize = 1024 * 1024;
+pub const RECIPE_CATALOG_ORDER_MAX_MEMBERS: usize = 4096;
+pub const RECIPE_CATALOG_ORDER_MAX_ID_BYTES: usize = 256;
 pub const CRAFTING_PLACEMENT_VANILLA_SOURCE_KEY: u64 = 256;
 
 /// Bounded, opt-in exclusions for a packaged mod's own recipes, re-evaluated on datapack load.
