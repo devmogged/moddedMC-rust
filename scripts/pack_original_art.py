@@ -2,6 +2,7 @@
 
   python scripts/pack_original_art.py [--jars cache/port-jars] [--out target/mods-art] [crate ...]
   python scripts/pack_original_art.py --visual-seed-plan PLAN --plan-sha256 SHA256
+  python scripts/pack_original_art.py --visual-stage-plan PLAN --plan-sha256 SHA256
 
 Needs permission from each mod's rights holder. The releases stay in the ignored cache/ and only
 the packages in --out contain their art. Ports with their own release packer use it. After that
@@ -434,6 +435,72 @@ def visual_entry_hashes(archive, entries):
     return result
 
 
+def visual_entry_metadata(entries):
+    # Copy mode must retain every pre-existing ZIP entry's central-directory
+    # metadata as well as content and archive comment.
+    fields = ("orig_filename", "filename", "date_time", "compress_type", "comment", "extra",
+              "create_system", "create_version", "extract_version", "reserved", "flag_bits", "volume", "internal_attr",
+              "external_attr", "CRC", "compress_size", "file_size", "header_offset")
+    return {name: tuple(getattr(info, field) for field in fields) for name, info in entries.items()}
+
+
+def add_visual_notices(source, carried, original_archives, donors, contributing, create_sources,
+                       added, provenance, read_asset):
+    # Preserve the existing original-art attribution policy. Select the
+    # notice only from the actual contributing Create archive.
+    for i in sorted(contributing):
+        origin, target = CREATE_NOTICE
+        rows = [info for info in original_archives[i].infolist() if info.filename == origin]
+        if donors[i][0].name == CREATE or i in create_sources or rows:
+            # Renaming an original archive cannot omit its known Create notice,
+            # even if the selected visual was contributed in another namespace.
+            if len(rows) != 1 or not 0 < rows[0].file_size <= ASSET_LIMIT:
+                raise ValueError(f"missing or ambiguous Create asset license: {origin}")
+            raw = read_asset(original_archives[i], rows[0])
+            if target in carried:
+                if read_asset(source, carried[target]) != raw:
+                    raise ValueError(f"conflicting bundled Create asset license: {target}")
+            else:
+                if target in added and added[target] != raw:
+                    raise ValueError(f"conflicting selected Create asset license: {target}")
+                added[target] = raw
+                provenance[target] = {"sha256": hashlib.sha256(raw).hexdigest(), "source_sha256": donors[i][1]}
+
+
+
+def publish_visual_copy(native, pins, output, baseline, source_comment, selected, added, provenance,
+                        *, prior_metadata=None, revalidate=None):
+    # A new sibling output is always published separately. All original
+    # entries must survive byte-identically. An interrupted or failed check
+    # never mutates the input or publishes a partial destination.
+    with tempfile.TemporaryDirectory(dir=output.parent) as folder:
+        candidate = Path(folder) / "visual.mmc"
+        shutil.copy2(native[0], candidate)
+        if visual_sha(candidate) != native[1]:
+            raise ValueError("native package changed during visual copy")
+        if added:
+            with ZipFile(candidate, "a", ZIP_DEFLATED) as target:
+                for name, raw in sorted(added.items()):
+                    target.writestr(name, raw)
+        with ZipFile(candidate) as merged:
+            entries = visual_zip_entries(merged)
+            if (merged.comment != source_comment or set(entries) != set(baseline) | set(added)
+                    or (prior_metadata is not None and visual_entry_metadata(
+                        {name: entries[name] for name in baseline}) != prior_metadata)
+                    or visual_entry_hashes(merged, {name: entries[name] for name in baseline}) != baseline
+                    or visual_entry_hashes(merged, {name: entries[name] for name in added})
+                    != {name: row["sha256"] for name, row in provenance.items()}):
+                raise ValueError("selected visual copy altered an original or selected entry")
+        if any(visual_sha(path) != digest for path, digest in pins):
+            raise ValueError("selected visual input changed before publication")
+        if revalidate is not None:
+            revalidate()
+        digest = visual_sha(candidate)
+        os.link(candidate, output)  # atomic no-clobber publication in the existing output directory
+    return {"input_sha256": native[1], "output_sha256": digest, "prior_entries": len(baseline),
+            "selected": dict(sorted(selected.items())), "added": dict(sorted(provenance.items()))}
+
+
 def fill_visual_seeds(plan):
     """Publish a new exact package copy from pinned local inputs and selected static visuals."""
     if (not isinstance(plan, dict) or set(plan) != {"package", "output", "sources", "vanilla", "seeds"}
@@ -540,61 +607,245 @@ def fill_visual_seeds(plan):
             pending.extend(reversed(graph[name]))
         check_visual_cycles(graph)
 
-        # Preserve the existing original-art attribution policy. Select the
-        # notice only from the actual contributing Create archive.
-        for i in sorted(contributing):
-            origin, target = CREATE_NOTICE
-            rows = [info for info in original_archives[i].infolist() if info.filename == origin]
-            if donors[i][0].name == CREATE or i in create_sources or rows:
-                # Renaming an original archive cannot omit its known Create notice,
-                # even if the selected visual was contributed in another namespace.
-                if len(rows) != 1 or not 0 < rows[0].file_size <= ASSET_LIMIT:
-                    raise ValueError(f"missing or ambiguous Create asset license: {origin}")
-                raw = read_asset(original_archives[i], rows[0])
-                if target in carried:
-                    if read_asset(source, carried[target]) != raw:
-                        raise ValueError(f"conflicting bundled Create asset license: {target}")
-                else:
-                    if target in added and added[target] != raw:
-                        raise ValueError(f"conflicting selected Create asset license: {target}")
-                    added[target] = raw
-                    provenance[target] = {"sha256": hashlib.sha256(raw).hexdigest(), "source_sha256": donors[i][1]}
+        add_visual_notices(source, carried, original_archives, donors, contributing, create_sources,
+                           added, provenance, read_asset)
 
-    # A new sibling output is always published separately. All original
-    # entries must survive byte-identically. An interrupted or failed check
-    # never mutates the input or publishes a partial destination.
-    with tempfile.TemporaryDirectory(dir=output.parent) as folder:
-        candidate = Path(folder) / "visual.mmc"
-        shutil.copy2(native[0], candidate)
-        if visual_sha(candidate) != native[1]:
-            raise ValueError("native package changed during visual copy")
-        if added:
-            with ZipFile(candidate, "a", ZIP_DEFLATED) as target:
-                for name, raw in sorted(added.items()):
-                    target.writestr(name, raw)
-        with ZipFile(candidate) as merged:
-            entries = visual_zip_entries(merged)
-            if (merged.comment != source_comment or set(entries) != set(baseline) | set(added)
-                    or visual_entry_hashes(merged, {name: entries[name] for name in baseline}) != baseline
-                    or visual_entry_hashes(merged, {name: entries[name] for name in added})
-                    != {name: row["sha256"] for name, row in provenance.items()}):
-                raise ValueError("selected visual copy altered an original or selected entry")
-        if any(visual_sha(path) != digest for path, digest in pins):
-            raise ValueError("selected visual input changed before publication")
-        digest = visual_sha(candidate)
-        os.link(candidate, output)  # atomic no-clobber publication in the existing output directory
-    return {"input_sha256": native[1], "output_sha256": digest, "prior_entries": len(baseline),
-            "selected": dict(sorted(selected.items())), "added": dict(sorted(provenance.items()))}
+    return publish_visual_copy(native, pins, output, baseline, source_comment, selected, added, provenance)
 
 
-def run_visual_seed_plan(path, digest):
+def visual_stage_source(port, revision):
+    """Pin the existing port art inputs to one real clean Git source."""
+    if (not isinstance(port, str) or not isinstance(revision, str)
+            or not re.fullmatch(r"[0-9a-f]{40}", revision)):
+        raise ValueError("expected a canonical port and exact stage producer revision")
+    port = Path(port)
+    if (not port.is_absolute() or port.resolve(strict=True) != port or not port.is_dir()
+            or port.parent.name != "mods" or not re.fullmatch(r"[a-z0-9_-]+", port.name)):
+        raise ValueError("expected an existing canonical mods/ port")
+    root = port.parent.parent
+    cmd = ["git", "--no-replace-objects", "-C", str(root)]
+    prefix = port.relative_to(root).as_posix()
+    paths = [prefix + "/resources", prefix + "/screen-art.json"]
+    resources = port / "resources"
+
+    def check():
+        if (resources.is_symlink() or (resources.exists() and
+                (not resources.is_dir() or resources.resolve(strict=True) != resources))):
+            raise ValueError("noncanonical visual stage resources directory")
+        if (Path(subprocess.check_output([*cmd, "rev-parse", "--show-toplevel"]).decode().strip()).resolve() != root
+                or subprocess.check_output([*cmd, "rev-parse", "--verify", "HEAD^{commit}"]).decode().strip() != revision
+                or subprocess.check_output([*cmd, "status", "--porcelain=v1", "--untracked-files=all",
+                                            "--ignored=matching", "--", *paths])):
+            raise ValueError("visual stage requires its exact clean tracked port source")
+
+    check()
+    tracked = {}
+    listing = subprocess.check_output([*cmd, "ls-tree", "-rlz", "--full-tree", revision, "--", *paths])
+    for line in listing.split(b"\0"):
+        if not line:
+            continue
+        header, name = line.split(b"\t", 1)
+        mode, kind, oid, size = header.decode("ascii").split()
+        name = name.decode()
+        # The resolver also discovers roots by filename, even if its eventual
+        # descriptor bytes come from the immutable native package. Reject a
+        # nonregular tracked input before discovery, not only when read.
+        if kind != "blob" or mode not in {"100644", "100755"}:
+            raise ValueError(f"nonregular tracked visual stage input: {name}")
+        if name in tracked:
+            raise ValueError("duplicate tracked visual stage input")
+        tracked[name] = (mode, kind, oid, size)
+    return root, port, tracked, check
+
+
+def fill_visual_stage(plan):
+    """Reproduce an exact existing port_art stage and append static visuals only."""
+    import port_art
+
+    required = {"package", "output", "stage", "receipt", "sources", "vanilla",
+                "port", "revision", "models", "screens"}
+    if (not isinstance(plan, dict) or set(plan) != required or not isinstance(plan["output"], str)
+            or not isinstance(plan["sources"], list) or not 1 <= len(plan["sources"]) <= 8
+            or not isinstance(plan["vanilla"], list) or len(plan["vanilla"]) > 1
+            or not isinstance(plan["models"], list) or len(plan["models"]) > 256
+            or not all(isinstance(name, str) and re.fullmatch(r"[a-z0-9_.-]+:[a-z0-9_./-]+", name)
+                       for name in plan["models"])
+            or len(set(plan["models"])) != len(plan["models"])
+            or type(plan["screens"]) is not bool):
+        raise ValueError("invalid selected static visual stage plan")
+    native = visual_pin(plan["package"], ".mmc")
+    staged = visual_pin(plan["stage"], ".zip")
+    receipt = visual_pin(plan["receipt"], ".json")
+    donors = [visual_pin(row, ".jar") for row in plan["sources"]]
+    clients = [visual_pin(row, ".jar") for row in plan["vanilla"]]
+    pins = [native, staged, receipt, *donors, *clients]
+    if len({path for path, _ in pins}) != len(pins):
+        raise ValueError("duplicate selected visual stage input")
+    output = Path(plan["output"])
+    if (not output.is_absolute() or output.suffix != ".mmc"
+            or not output.parent.is_dir() or output.parent.resolve(strict=True) != output.parent
+            or output.exists() or output.is_symlink()):
+        raise ValueError("expected a new canonical visual package output")
+    with receipt[0].open("rb") as handle:
+        raw = handle.read((64 << 10) + 1)
+    if len(raw) > 64 << 10 or hashlib.sha256(raw).hexdigest() != receipt[1]:
+        raise ValueError("visual producer receipt changed or is oversized")
+    reported = exact_visual_json(raw, str(receipt[0]))
+    if (not isinstance(reported, dict) or reported.get("served") is not False
+            or reported.get("pack_sha256") != staged[1]
+            or reported.get("sources") != {str(path): digest for path, digest in donors}):
+        raise ValueError("visual stage requires its actual port_art producer receipt")
+    root, port, tracked, check_source = visual_stage_source(plan["port"], plan["revision"])
+    if output.is_relative_to(port):
+        raise ValueError("visual stage output cannot be written inside the producer port")
+    local_reads, original_reads = {}, {}
+    donor_index = {path: index for index, (path, _) in enumerate(donors)}
+    contributing, create_sources = set(), set()
+    recipe_keys = {}
+    rules = port / "screen-art.json"
+
+    def observe(origin, member, data):
+        # The existing typed resolver reports the exact bytes it actually used.
+        # This excludes ambient untracked local assets and proves a composition
+        # against the actual tracked screen-art rule, not merely a ZIP suffix.
+        if member is None:
+            if origin != origin.resolve() or not origin.is_relative_to(port):
+                raise ValueError(f"noncanonical local visual input: {origin}")
+            relative = origin.relative_to(root).as_posix()
+            prior = tracked.get(relative)
+            if data is None:
+                if prior is not None or origin.exists() or origin.is_symlink():
+                    raise ValueError(f"unexpected absent tracked visual input: {origin}")
+                record = None
+            else:
+                oid = hashlib.sha1(f"blob {len(data)}\0".encode())
+                oid.update(data)
+                if (not prior or prior[0] not in {"100644", "100755"} or prior[1] != "blob"
+                        or prior[2] != oid.hexdigest() or prior[3] != str(len(data))
+                        or not origin.is_file()):
+                    raise ValueError(f"visual input is not its exact tracked source: {origin}")
+                record = hashlib.sha256(data).hexdigest()
+            if origin in local_reads and local_reads[origin] != record:
+                raise ValueError(f"local visual input changed during stage: {origin}")
+            local_reads[origin] = record
+            if origin == rules and data is not None:
+                recipes = exact_visual_json(data, str(rules))
+                if not isinstance(recipes, dict):
+                    raise ValueError("invalid tracked screen art recipes")
+                recipe_keys.update({key: record for key in recipes})
+            return
+        if (not isinstance(member, str) or not member.startswith("assets/")
+                or any(part in {"", ".", ".."} for part in member.split("/"))):
+            raise ValueError("noncanonical selected visual stage member")
+        origin = origin.resolve(strict=True)
+        if origin == native[0]:
+            # Native descriptors are allowed only as the existing model/screen
+            # resolver's definitions. Never take an audio/data stage.
+            if not re.fullmatch(r"assets/[a-z0-9_.-]+/moddedmc/[a-z0-9_./-]+\.json", member):
+                visual_path(member)
+            return
+        if origin not in donor_index:
+            raise ValueError("unexpected visual stage provider")
+        visual_path(member)
+        index = donor_index[origin]
+        digest = hashlib.sha256(data).hexdigest()
+        key = (index, member)
+        if key in original_reads and original_reads[key] != digest:
+            raise ValueError(f"original visual changed during stage: {member}")
+        original_reads[key] = digest
+        contributing.add(index)
+        if member.startswith("assets/create/"):
+            create_sources.add(index)
+
+    actual, files = port_art.stage(
+        port, [path for path, _ in donors], plan["models"], screens=plan["screens"],
+        packaged=native[0], client=port_art.ClientAssets(clients[0][0]) if clients else None,
+        observe=observe,
+    )
+    if reported != {**actual, "pack_sha256": staged[1]}:
+        raise ValueError("visual stage producer receipt does not reproduce exactly")
+    if not 1 <= len(files) <= VISUAL_MAX_PATHS or sum(map(len, files.values())) > VISUAL_MAX_BYTES:
+        raise ValueError("visual stage is empty or exceeds the static copy limit")
+    provenance = {}
+    with ZipFile(staged[0]) as archive:
+        entries = visual_zip_entries(archive)
+        if set(entries) != set(files):
+            raise ValueError("visual stage member set does not reproduce")
+        for name, data in sorted(files.items()):
+            visual_path(name)
+            info = entries[name]
+            if info.is_dir() or info.file_size != len(data) or not 0 <= info.file_size <= ASSET_LIMIT:
+                raise ValueError(f"invalid selected visual stage member: {name}")
+            if archive.read(info) != data:
+                raise ValueError(f"visual stage bytes do not reproduce: {name}")
+            digest = hashlib.sha256(data).hexdigest()
+            choices = [index for (index, member), source_digest in original_reads.items()
+                       if member == name and source_digest == digest]
+            if len(choices) == 1:
+                provenance[name] = {"sha256": digest, "source_sha256": donors[choices[0]][1],
+                                    "kind": "original"}
+            elif not choices and name in recipe_keys:
+                provenance[name] = {"sha256": digest, "recipe_sha256": recipe_keys[name],
+                                    "kind": "composed"}
+            else:
+                raise ValueError(f"unproved original or composed visual stage member: {name}")
+
+    def revalidate():
+        check_source()
+        for path, expected in local_reads.items():
+            if expected is None:
+                if path.exists() or path.is_symlink():
+                    raise ValueError(f"absent visual input appeared before publication: {path}")
+            elif path.resolve(strict=True) != path or visual_sha(path) != expected:
+                raise ValueError(f"tracked visual input changed before publication: {path}")
+
+    added = dict(files)
+    selected = {name: "stage" for name in files}
+    processed_bytes = 0
+    with ExitStack() as stack:
+        source = stack.enter_context(ZipFile(native[0]))
+        carried = visual_zip_entries(source)
+        if set(carried) & set(added):
+            raise ValueError("visual stage cannot override a carried package member")
+        baseline = visual_entry_hashes(source, carried)
+        metadata = visual_entry_metadata(carried)
+        source_comment = source.comment
+        original_archives = [stack.enter_context(ZipFile(path)) for path, _ in donors]
+
+        def read_asset(archive, info):
+            nonlocal processed_bytes
+            if not 0 <= info.file_size <= ASSET_LIMIT:
+                raise ValueError(f"oversized visual notice: {info.filename}")
+            processed_bytes += info.file_size
+            if processed_bytes > VISUAL_MAX_BYTES:
+                raise ValueError("visual notice bytes exceed selected copy limit")
+            return archive.read(info)
+
+        add_visual_notices(source, carried, original_archives, donors, contributing, create_sources,
+                           added, provenance, read_asset)
+    report = publish_visual_copy(native, pins, output, baseline, source_comment, selected, added, provenance,
+                                 prior_metadata=metadata, revalidate=revalidate)
+    report.update(stage_sha256=staged[1], producer_receipt_sha256=receipt[1],
+                  port_revision=plan["revision"], producer=actual)
+    return report
+
+
+def read_visual_plan(path, digest):
     if not isinstance(digest, str) or not re.fullmatch(r"[a-f0-9]{64}", digest):
         raise ValueError("selected visual plan requires its exact SHA-256")
     with path.open("rb") as source:
         raw = source.read((64 << 10) + 1)
     if len(raw) > 64 << 10 or hashlib.sha256(raw).hexdigest() != digest:
         raise ValueError("selected visual plan is oversized or changed")
-    return fill_visual_seeds(exact_visual_json(raw, str(path)))
+    return exact_visual_json(raw, str(path))
+
+
+def run_visual_seed_plan(path, digest):
+    return fill_visual_seeds(read_visual_plan(path, digest))
+
+
+def run_visual_stage_plan(path, digest):
+    return fill_visual_stage(read_visual_plan(path, digest))
 
 
 def main():
@@ -602,20 +853,25 @@ def main():
     parser.add_argument("crates", nargs="*", help="default: every port in mods/")
     parser.add_argument("--jars", type=Path, default=ROOT / "cache/port-jars", help="folder with the original releases")
     parser.add_argument("--out", type=Path, default=ROOT / "target/mods-art")
-    parser.add_argument("--visual-seed-plan", type=Path, help="copy only the exact selected static visual dependency closure")
+    visual_mode = parser.add_mutually_exclusive_group()
+    visual_mode.add_argument("--visual-seed-plan", type=Path, help="copy only the exact selected static visual dependency closure")
+    visual_mode.add_argument("--visual-stage-plan", type=Path, help="verify and append a pinned existing port_art static visual stage")
     parser.add_argument("--plan-sha256", help="exact SHA-256 for the selected visual plan")
     args = parser.parse_args()
-    if args.visual_seed_plan is not None:
+    if args.visual_seed_plan is not None or args.visual_stage_plan is not None:
         if (args.crates or args.jars != ROOT / "cache/port-jars" or args.out != ROOT / "target/mods-art"):
             parser.error("selected visual copy is separate from building release art")
         try:
-            report = run_visual_seed_plan(args.visual_seed_plan, args.plan_sha256)
-        except (ValueError, OSError, BadZipFile) as error:
+            if args.visual_seed_plan is not None:
+                report = run_visual_seed_plan(args.visual_seed_plan, args.plan_sha256)
+            else:
+                report = run_visual_stage_plan(args.visual_stage_plan, args.plan_sha256)
+        except (ValueError, OSError, BadZipFile, subprocess.SubprocessError) as error:
             parser.exit(1, f"selected visual copy: {error}\n")
         print(json.dumps(report, sort_keys=True), flush=True)
         return
     if args.plan_sha256 is not None:
-        parser.error("--plan-sha256 requires --visual-seed-plan")
+        parser.error("--plan-sha256 requires --visual-seed-plan or --visual-stage-plan")
     cache, out = args.jars.resolve(), args.out.resolve()
     crates = args.crates or sorted(
         tomllib.loads(path.read_text(encoding="utf-8"))["package"]["name"] for path in (ROOT / "mods").glob("*/Cargo.toml"))

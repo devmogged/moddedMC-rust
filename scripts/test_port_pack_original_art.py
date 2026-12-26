@@ -427,5 +427,176 @@ class FillTest(unittest.TestCase):
         self.assertEqual([path for path in paths if not (ROOT / path).is_file()], [])
 
 
+class VisualStageTest(unittest.TestCase):
+    def fixture(self, folder):
+        import port_art
+        from PIL import Image
+        from zipfile import ZipInfo
+
+        root = Path(folder).resolve()
+        port = root / "mods" / "demo"
+        screen = port / "resources" / "assets" / "demo" / "moddedmc" / "screens.json"
+        screen.parent.mkdir(parents=True)
+        target = "assets/demo/textures/gui/expanded.png"
+        screen.write_text(json.dumps({"demo": {"texture": "textures/gui/expanded.png"}}),
+                          encoding="utf-8")
+        rules = port / "screen-art.json"
+        rules.write_text(json.dumps({target: {"size": [2, 2],
+                          "layers": [{"source": "textures/gui/base.png", "size": [2, 1],
+                                      "at": [0, 0], "rows": 2}]}}), encoding="utf-8")
+        git = ["git", "-C", str(root)]
+        subprocess.run([*git, "init", "-q"], check=True)
+        subprocess.run([*git, "add", "mods/demo"], check=True)
+        subprocess.run([*git, "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
+                        "commit", "-qm", "tracked stage inputs"], check=True)
+        revision = subprocess.check_output([*git, "rev-parse", "HEAD"], text=True).strip()
+        native, source = root / "base.mmc", root / "owner.jar"
+        static = "assets/demo/models/block/press.json"
+        image = "assets/demo/textures/block/press.png"
+        layer = "assets/demo/textures/gui/base.png"
+        def png(size):
+            out = io.BytesIO()
+            Image.new("RGBA", size, (40, 80, 120, 255)).save(out, "PNG")
+            return out.getvalue()
+        with ZipFile(native, "w") as archive:
+            archive.comment = b"carried package"
+            binary = ZipInfo("linux-x86_64.so", (2020, 2, 3, 4, 5, 6))
+            binary.comment = b"native entry"
+            binary.external_attr = 0o100640 << 16
+            archive.writestr(binary, b"exact fixture native bytes")
+            archive.writestr("mod.json", b'{"id":"demo"}')
+            archive.writestr(screen.relative_to(port / "resources").as_posix(), screen.read_bytes())
+        with ZipFile(source, "w") as archive:
+            archive.writestr(static, '{"textures":{"all":"demo:block/press"}}')
+            archive.writestr(image, png((2, 2)))
+            archive.writestr(layer, png((2, 1)))
+        models = ["demo:block/press"]
+        report, files = port_art.stage(port, [source], models, screens=True, packaged=native)
+        self.assertEqual(set(files), {static, image, target})
+        self.assertEqual(report["composed"], 1)
+        staged, receipt = root / "stage.zip", root / "receipt.json"
+        port_art.write_pack(staged, files)
+        report["pack_sha256"] = packer.visual_sha(staged)
+        receipt.write_text(json.dumps(report), encoding="utf-8")
+        def pin(path):
+            return {"path": str(path), "sha256": packer.visual_sha(path)}
+        plan = {"package": pin(native), "output": str(root / "copy.mmc"), "stage": pin(staged),
+                "receipt": pin(receipt), "sources": [pin(source)], "vanilla": [], "port": str(port),
+                "revision": revision, "models": models, "screens": True}
+        return plan, files, rules, layer
+
+    def test_reproduced_visual_stage_keeps_original_metadata_and_composed_texture(self):
+        with tempfile.TemporaryDirectory() as folder:
+            plan, files, _, layer = self.fixture(folder)
+            native = Path(plan["package"]["path"])
+            original = native.read_bytes()
+            with ZipFile(native) as archive:
+                baseline = packer.visual_entry_hashes(archive, packer.visual_zip_entries(archive))
+                metadata = packer.visual_entry_metadata(packer.visual_zip_entries(archive))
+            plan_path = Path(folder).resolve() / "plan.json"
+            plan_path.write_text(json.dumps(plan), encoding="utf-8")
+            report = packer.run_visual_stage_plan(plan_path, packer.visual_sha(plan_path))
+            self.assertEqual(report["stage_sha256"], plan["stage"]["sha256"])
+            self.assertEqual(report["producer_receipt_sha256"], plan["receipt"]["sha256"])
+            self.assertEqual(report["producer"]["composed"], 1)
+            self.assertEqual(set(report["added"]), set(files))
+            self.assertEqual(native.read_bytes(), original)
+            with ZipFile(plan["output"]) as archive:
+                rows = packer.visual_zip_entries(archive)
+                self.assertEqual(archive.comment, b"carried package")
+                self.assertEqual(packer.visual_entry_metadata({n: rows[n] for n in baseline}), metadata)
+                self.assertEqual(packer.visual_entry_hashes(archive, {n: rows[n] for n in baseline}), baseline)
+                self.assertNotIn(layer, rows)
+                for name, data in files.items():
+                    self.assertEqual(archive.read(name), data)
+                    source = report["added"][name]
+                    if name.endswith("expanded.png"):
+                        self.assertEqual(source["kind"], "composed")
+                    else:
+                        self.assertEqual(source["kind"], "original")
+                        self.assertEqual(source["source_sha256"], plan["sources"][0]["sha256"])
+            with self.assertRaisesRegex(ValueError, "new canonical"):
+                packer.fill_visual_stage(plan)
+
+    def test_stage_cannot_add_unproved_members_or_changed_static_bytes(self):
+        with tempfile.TemporaryDirectory() as folder:
+            plan, files, _, _ = self.fixture(folder)
+            stage, receipt = Path(plan["stage"]["path"]), Path(plan["receipt"]["path"])
+            native = Path(plan["package"]["path"])
+            original = native.read_bytes()
+            report = json.loads(receipt.read_text(encoding="utf-8"))
+            outputs = [
+                (dict(files, **{"assets/demo/sounds/synthetic.ogg": b"fixture only"}), "member set"),
+                (dict(files, **{"assets/demo/models/block/press.json": b"{}"}), "bytes do not reproduce"),
+            ]
+            for changed, reason in outputs:
+                with self.subTest(reason=reason):
+                    stage.unlink()
+                    with ZipFile(stage, "w") as archive:
+                        for name, raw in changed.items():
+                            archive.writestr(name, raw)
+                    report["pack_sha256"] = packer.visual_sha(stage)
+                    receipt.write_text(json.dumps(report), encoding="utf-8")
+                    plan["stage"]["sha256"] = report["pack_sha256"]
+                    plan["receipt"]["sha256"] = packer.visual_sha(receipt)
+                    with self.assertRaisesRegex(ValueError, reason):
+                        packer.fill_visual_stage(plan)
+                    self.assertFalse(Path(plan["output"]).exists())
+                    self.assertEqual(native.read_bytes(), original)
+
+    def test_visual_stage_requires_exact_clean_producer_source_and_report(self):
+        with tempfile.TemporaryDirectory() as folder:
+            plan, _, rules, _ = self.fixture(folder)
+            original_rules = rules.read_bytes()
+            receipt = Path(plan["receipt"]["path"])
+            original_receipt = receipt.read_bytes()
+            report = json.loads(original_receipt)
+            report["roots"] += 1
+            receipt.write_text(json.dumps(report), encoding="utf-8")
+            plan["receipt"]["sha256"] = packer.visual_sha(receipt)
+            with self.assertRaisesRegex(ValueError, "receipt does not reproduce"):
+                packer.fill_visual_stage(plan)
+            receipt.write_bytes(original_receipt)
+            plan["receipt"]["sha256"] = packer.visual_sha(receipt)
+            rules.write_bytes(original_rules + b"\n")
+            with self.assertRaisesRegex(ValueError, "exact clean tracked"):
+                packer.fill_visual_stage(plan)
+            rules.write_bytes(original_rules)
+            ambient = rules.parent / "resources" / "assets" / "demo" / "models" / "ambient.json"
+            ambient.parent.mkdir()
+            ambient.write_text("{}", encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "exact clean tracked"):
+                packer.fill_visual_stage(plan)
+            self.assertFalse(Path(plan["output"]).exists())
+
+    def test_visual_stage_refuses_clean_tracked_nonregular_discovery(self):
+        with tempfile.TemporaryDirectory() as folder:
+            plan, _, rules, _ = self.fixture(folder)
+            root = Path(folder).resolve()
+            link = rules.parent / "resources" / "assets" / "demo" / "moddedmc" / "other.json"
+            git = ["git", "-C", str(root)]
+            relative = link.relative_to(root).as_posix()
+            try:
+                link.symlink_to("screens.json")
+            except OSError:
+                # Git's own non-symlink checkout representation (e.g. Windows
+                # without symlink capability) still has a tracked 120000 mode.
+                subprocess.run([*git, "config", "core.symlinks", "false"], check=True)
+                link.write_bytes(b"screens.json")
+                blob = subprocess.check_output([*git, "hash-object", "-w", relative], text=True).strip()
+                subprocess.run([*git, "update-index", "--add", "--cacheinfo",
+                                f"120000,{blob},{relative}"], check=True)
+            else:
+                subprocess.run([*git, "add", relative], check=True)
+            subprocess.run([*git, "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
+                            "commit", "-qm", "tracked visual discovery link"], check=True)
+            plan["revision"] = subprocess.check_output([*git, "rev-parse", "HEAD"], text=True).strip()
+            self.assertEqual(subprocess.check_output([*git, "status", "--porcelain", "--", "mods/demo"]), b"")
+            self.assertTrue(subprocess.check_output([*git, "ls-tree", "HEAD", relative]).startswith(b"120000 blob "))
+            with self.assertRaisesRegex(ValueError, "nonregular tracked"):
+                packer.fill_visual_stage(plan)
+            self.assertFalse(Path(plan["output"]).exists())
+
+
 if __name__ == "__main__":
     unittest.main()
