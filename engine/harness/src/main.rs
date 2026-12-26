@@ -168,7 +168,10 @@ fn world_metrics_cli<'a>(mut args: impl Iterator<Item = &'a str>) -> Result<u8, 
     Ok(0)
 }
 
-#[expect(clippy::print_stdout, reason = "CLI read-only copied region observation")]
+#[expect(
+    clippy::print_stdout,
+    reason = "CLI read-only copied region observation"
+)]
 fn pump_copy_cli<'a>(mut args: impl Iterator<Item = &'a str>) -> Result<u8, String> {
     let path = args.next().ok_or(PUMP_COPY_USAGE)?;
     let digest = args.next().ok_or(PUMP_COPY_USAGE)?;

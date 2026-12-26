@@ -9,7 +9,6 @@ use pumpkin_data::BlockStateId;
 use pumpkin_nbt::{
     Nbt, NbtCompound, deserializer::NbtReadHelperJava, serializer::NbtWriteHelperJava, tag::NbtTag,
 };
-use sha2::{Digest, Sha256};
 use pumpkin_util::math::vector2::Vector2;
 use pumpkin_world::{
     block::BlockStateCodec,
@@ -22,11 +21,13 @@ use pumpkin_world::{
             pump_v2::{self, GROUP_ENTRY_BYTES_V3, HEADER_BYTES_V3, PRESENCE_BYTES_V3},
         },
         io::{
-            RegionFile, region_chunk_index, region_of,
+            RegionFile,
             converter::{RegionFormat, parse_region_file_name},
+            region_chunk_index, region_of,
         },
     },
 };
+use sha2::{Digest, Sha256};
 
 #[derive(Default, serde::Serialize)]
 pub struct WorldMetrics {
@@ -223,7 +224,7 @@ fn copy_file_digest(file: &mut fs::File, length: u64) -> Result<String, String> 
     if total != length {
         return Err("copied region changed length while reading".into());
     }
-    Ok(format!("{:x}", digest.finalize()))
+    Ok(hex_bytes(&digest.finalize()))
 }
 
 fn read_pump_v3_index(
@@ -244,14 +245,12 @@ fn read_pump_v3_index(
     let group_count = pump_v2::v3_group_count(header[16]);
     let mut table = vec![0; PRESENCE_BYTES_V3 + group_count * GROUP_ENTRY_BYTES_V3];
     file.read_exact(&mut table).map_err(|e| e.to_string())?;
-    if table[PRESENCE_BYTES_V3..]
-        .chunks_exact(GROUP_ENTRY_BYTES_V3)
-        .any(|entry| entry[15] != 0)
-    {
+    let (entries, remainder) = table[PRESENCE_BYTES_V3..].as_chunks::<GROUP_ENTRY_BYTES_V3>();
+    if !remainder.is_empty() || entries.iter().any(|entry| entry[15] != 0) {
         return Err("unsupported copied-region group flags".into());
     }
-    let index = pump_v2::parse_v3_header_and_index(&header, &table, length)
-        .map_err(|e| e.to_string())?;
+    let index =
+        pump_v2::parse_v3_header_and_index(&header, &table, length).map_err(|e| e.to_string())?;
     if index.region_x != region.x || index.region_z != region.y {
         return Err("copied region header does not match its filename".into());
     }
@@ -267,11 +266,15 @@ fn read_pump_v3_group(
     if entry.chunk_count == 0 || u64::from(entry.compressed_len) > MAX_PUMP_COPY_BYTES {
         return Err("requested copied-region group is missing or oversized".into());
     }
-    file.seek(SeekFrom::Start(entry.offset)).map_err(|e| e.to_string())?;
+    file.seek(SeekFrom::Start(entry.offset))
+        .map_err(|e| e.to_string())?;
     let mut body = vec![0; entry.compressed_len as usize];
     file.read_exact(&mut body).map_err(|e| e.to_string())?;
     let records = pump_v2::decode_v3_group(entry, &body).map_err(|e| e.to_string())?;
-    let slots: BTreeSet<_> = records.iter().map(|chunk| usize::from(chunk.index)).collect();
+    let slots: BTreeSet<_> = records
+        .iter()
+        .map(|chunk| usize::from(chunk.index))
+        .collect();
     if slots.len() != records.len()
         || slots.len() != usize::from(entry.chunk_count)
         || slots.iter().any(|&slot| {
@@ -299,7 +302,9 @@ pub fn inspect_pump_copy(
     if positions.is_empty()
         || positions.len() > MAX_PUMP_COPY_POSITIONS
         || expected_sha256.len() != 64
-        || !expected_sha256.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+        || !expected_sha256
+            .bytes()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
     {
         return Err("expected a lowercase SHA-256 and 1–32 exact block positions".into());
     }
@@ -388,7 +393,9 @@ impl<'a> SavedCursor<'a> {
     }
 
     fn array<const N: usize>(&mut self) -> Result<[u8; N], String> {
-        self.take(N)?.try_into().map_err(|_| "invalid saved PCHK field".into())
+        self.take(N)?
+            .try_into()
+            .map_err(|_| "invalid saved PCHK field".into())
     }
 
     fn u8(&mut self) -> Result<u8, String> {
@@ -510,7 +517,7 @@ fn skip_saved_biomes(cursor: &mut SavedCursor<'_>) -> Result<(), String> {
             let expected = if len == 1 {
                 0
             } else {
-                let bits = (usize::BITS - (len - 1).leading_zeros()) as usize;
+                let bits = (len - 1).bit_width() as usize;
                 64usize.div_ceil(64 / bits)
             };
             if count != expected {
@@ -541,7 +548,10 @@ fn cell_observation(pos: [i32; 3], raw: u32, timestamp: u64) -> PumpCellObservat
         position: pos,
         saved_chunk_timestamp: timestamp,
         raw_state_id: raw,
-        vanilla_name: state.as_ref().and_then(|state| state.get_string("Name")).map(str::to_owned),
+        vanilla_name: state
+            .as_ref()
+            .and_then(|state| state.get_string("Name"))
+            .map(str::to_owned),
         vanilla_state_snbt: state.map(|state| state.to_string()),
         block_entity_id: None,
         block_entity_nbt_hex: None,
@@ -592,8 +602,8 @@ fn observe_pchk(
         if relative_y >= sections * 16 {
             return Err("block above saved PCHK".into());
         }
-        let flat = (((relative_y & 15) * 16 + (pos[2] & 15) as usize) * 16)
-            + (pos[0] & 15) as usize;
+        let flat =
+            (((relative_y & 15) * 16 + (pos[2] & 15) as usize) * 16) + (pos[0] & 15) as usize;
         targets.push((pos, relative_y / 16, flat));
     }
     let mut cells = Vec::with_capacity(wanted.len());
@@ -647,14 +657,18 @@ fn read_saved_block_entities(
             nbt.get_int("y").ok_or("missing saved block-entity y")?,
             nbt.get_int("z").ok_or("missing saved block-entity z")?,
         ];
-        let id = nbt.get_string("id").ok_or("missing saved block-entity id")?;
+        let id = nbt
+            .get_string("id")
+            .ok_or("missing saved block-entity id")?;
         if id.is_empty() || pos[0] >> 4 != chunk.x || pos[2] >> 4 != chunk.y || !seen.insert(pos) {
             return Err("duplicate or misplaced saved block entity".into());
         }
         if let Some(cell) = cells.iter_mut().find(|cell| cell.position == pos) {
             let raw = hex_bytes(payload);
             let display = nbt.to_string();
-            output_bytes = output_bytes.saturating_add(raw.len()).saturating_add(display.len());
+            output_bytes = output_bytes
+                .saturating_add(raw.len())
+                .saturating_add(display.len());
             if output_bytes > MAX_OBSERVATION_BYTES {
                 return Err("saved PCHK block-entity observation exceeds output bound".into());
             }
@@ -671,23 +685,30 @@ mod pump_copy_tests {
     use super::*;
     use pumpkin_data::Block;
 
-    fn put_state(bytes: &mut Vec<u8>, raw: u32, wide: bool) {
+    type TestResult<T> = Result<T, Box<dyn std::error::Error>>;
+
+    fn put_state(
+        bytes: &mut Vec<u8>,
+        raw: u32,
+        wide: bool,
+    ) -> Result<(), std::num::TryFromIntError> {
         if wide {
             bytes.extend_from_slice(&raw.to_be_bytes());
         } else {
-            bytes.extend_from_slice(&u16::try_from(raw).unwrap().to_be_bytes());
+            bytes.extend_from_slice(&u16::try_from(raw)?.to_be_bytes());
         }
+        Ok(())
     }
 
-    fn palette(mode: u8, first: u32, second: u32, flat: usize) -> Vec<u8> {
+    fn palette(mode: u8, first: u32, second: u32, flat: usize) -> TestResult<Vec<u8>> {
         let mut bytes = vec![mode];
         let wide = mode >= 3;
         match mode {
-            0 | 3 => put_state(&mut bytes, first, wide),
+            0 | 3 => put_state(&mut bytes, first, wide)?,
             1 | 4 => {
                 bytes.extend_from_slice(&2u16.to_be_bytes());
                 for (raw, count) in [(first, 4095u16), (second, 1)] {
-                    put_state(&mut bytes, raw, wide);
+                    put_state(&mut bytes, raw, wide)?;
                     bytes.extend_from_slice(&count.to_be_bytes());
                 }
                 let mut indices = [0u8; 4096];
@@ -696,34 +717,42 @@ mod pump_copy_tests {
             }
             2 | 5 => {
                 for i in 0..4096 {
-                    put_state(&mut bytes, if i == flat { second } else { first }, wide);
+                    put_state(&mut bytes, if i == flat { second } else { first }, wide)?;
                 }
             }
-            _ => unreachable!(),
+            _ => return Err("unsupported test palette mode".into()),
         }
-        bytes
+        Ok(bytes)
     }
 
     #[test]
-    fn copied_pchk_raw_palette_reads_all_six_modes_and_refuses_bad_index() {
+    fn copied_pchk_raw_palette_reads_all_six_modes_and_refuses_bad_index() -> TestResult<()> {
         let first = Block::GRASS_BLOCK.default_state.id.as_u32();
         let flat = (4 * 16 + 1) * 16 + 1;
         for mode in 0..=5 {
             let second = if mode >= 3 { 100_000 } else { 65_000 };
-            let bytes = palette(mode, first, second, flat);
+            let bytes = palette(mode, first, second, flat)?;
             let mut cursor = SavedCursor(&bytes);
-            let read = RawBlockPalette::read(&mut cursor).unwrap();
-            assert_eq!(read.at(0).unwrap(), first);
-            assert_eq!(read.at(flat).unwrap(), if mode == 0 || mode == 3 { first } else { second });
+            let read = RawBlockPalette::read(&mut cursor)?;
+            assert_eq!(read.at(0)?, first);
+            assert_eq!(
+                read.at(flat)?,
+                if mode == 0 || mode == 3 {
+                    first
+                } else {
+                    second
+                }
+            );
             assert!(cursor.0.is_empty());
         }
-        let mut bad = palette(4, first, 100_000, flat);
+        let mut bad = palette(4, first, 100_000, flat)?;
         let last = bad.len() - 1;
         bad[last] = 2;
         assert!(RawBlockPalette::read(&mut SavedCursor(&bad)).is_err());
+        Ok(())
     }
 
-    fn sample_chunk(mode: u8) -> (Vec<u8>, Vec<u8>) {
+    fn sample_chunk(mode: u8) -> TestResult<(Vec<u8>, Vec<u8>)> {
         let mut bytes = Vec::new();
         bytes.extend_from_slice(&PUMP_CHUNK_MAGIC);
         bytes.push(1);
@@ -735,74 +764,85 @@ mod pump_copy_tests {
         bytes.extend_from_slice(&1u16.to_be_bytes());
         let first = Block::GRASS_BLOCK.default_state.id.as_u32();
         // Both dense and indexed wide preserve the original custom numeric ID.
-        bytes.extend_from_slice(&palette(mode, first, 100_000, (4 * 16 + 1) * 16 + 1));
+        bytes.extend_from_slice(&palette(mode, first, 100_000, (4 * 16 + 1) * 16 + 1)?);
         bytes.extend_from_slice(&[0, 0, 0]); // homogeneous biome, no light arrays
         bytes.extend_from_slice(&0u32.to_be_bytes()); // no block ticks
         bytes.extend_from_slice(&0u32.to_be_bytes()); // no fluid ticks
         bytes.extend_from_slice(&1u32.to_be_bytes());
         let mut nbt = NbtCompound::new();
-        nbt.put_string("id", "refinedstorage:controller");
+        nbt.put_string("id", "refinedstorage:controller".to_owned());
         nbt.put_int("x", 1025);
         nbt.put_int("y", 100);
         nbt.put_int("z", 1025);
         nbt.put_long("stored", 35);
         let entity = Nbt::new(String::new(), nbt).write_unnamed();
-        bytes.extend_from_slice(&u32::try_from(entity.len()).unwrap().to_be_bytes());
+        bytes.extend_from_slice(&u32::try_from(entity.len())?.to_be_bytes());
         bytes.extend_from_slice(&entity);
-        (bytes, entity.to_vec())
+        Ok((bytes, entity.to_vec()))
     }
 
     #[test]
-    fn copied_pump_v3_preserves_unknown_state_and_original_entity_bytes_read_only() {
-        let dir = tempfile::tempdir().unwrap();
+    fn copied_pump_v3_preserves_unknown_state_and_original_entity_bytes_read_only() -> TestResult<()>
+    {
+        let dir = tempfile::tempdir()?;
         let path = dir.path().join("r.2.2.pump");
         let region = Vector2::new(2, 2);
-        let (bytes, entity) = sample_chunk(5);
-        let mut pump = PumpFile::open_v2(&path, region).unwrap();
-        pump.stage_chunk(0, PumpFile::encode_chunk(bytes.clone().into(), &()).unwrap());
-        pump.flush(true).unwrap();
+        let (bytes, entity) = sample_chunk(5)?;
+        let mut pump = PumpFile::open_v2(&path, region)?;
+        pump.stage_chunk(0, PumpFile::encode_chunk(bytes.clone().into(), &())?);
+        pump.flush(true)?;
         drop(pump);
-        let original = fs::read(&path).unwrap();
-        let digest = format!("{:x}", Sha256::digest(&original));
+        let original = fs::read(&path)?;
+        let digest = hex_bytes(&Sha256::digest(&original));
         let wanted = [[1024, 96, 1024], [1025, 100, 1025]];
-        let result = inspect_pump_copy(&path, &digest, &wanted).unwrap();
+        let result = inspect_pump_copy(&path, &digest, &wanted)?;
         assert_eq!(result.sha256, digest);
-        assert_eq!(result.cells[0].vanilla_name.as_deref(), Some("minecraft:grass_block"));
+        assert_eq!(
+            result.cells[0].vanilla_name.as_deref(),
+            Some("minecraft:grass_block")
+        );
         assert!(result.cells[0].block_entity_id.is_none());
         assert_eq!(result.cells[1].raw_state_id, 100_000);
         assert!(result.cells[1].vanilla_name.is_none());
-        assert_eq!(result.cells[1].block_entity_id.as_deref(), Some("refinedstorage:controller"));
-        assert_eq!(result.cells[1].block_entity_nbt_hex.as_deref(), Some(hex_bytes(&entity).as_str()));
-        assert_eq!(fs::read(&path).unwrap(), original);
+        assert_eq!(
+            result.cells[1].block_entity_id.as_deref(),
+            Some("refinedstorage:controller")
+        );
+        assert_eq!(
+            result.cells[1].block_entity_nbt_hex.as_deref(),
+            Some(hex_bytes(&entity).as_str())
+        );
+        assert_eq!(fs::read(&path)?, original);
         assert!(inspect_pump_copy(&path, &"0".repeat(64), &wanted).is_err());
         assert!(inspect_pump_copy(&path, &digest, &[[1536, 100, 1025]]).is_err());
         assert!(inspect_pump_copy(&path, &digest, &[[1040, 100, 1025]]).is_err());
 
         // Even a newly matching whole-file digest must not admit a broken group.
-        let corrupted_dir = tempfile::tempdir().unwrap();
+        let corrupted_dir = tempfile::tempdir()?;
         let corrupted_path = corrupted_dir.path().join("r.2.2.pump");
         let mut corrupted = original;
         let last = corrupted.len() - 1;
         corrupted[last] ^= 1;
-        fs::write(&corrupted_path, &corrupted).unwrap();
-        let corrupted_digest = format!("{:x}", Sha256::digest(&corrupted));
+        fs::write(&corrupted_path, &corrupted)?;
+        let corrupted_digest = hex_bytes(&Sha256::digest(&corrupted));
         assert!(inspect_pump_copy(&corrupted_path, &corrupted_digest, &wanted).is_err());
         assert!(observe_pchk(&bytes[..bytes.len() - 1], Vector2::new(64, 64), &wanted, 1).is_err());
+        Ok(())
     }
 
     #[test]
-    fn copied_pump_v3_optimized_codec_preserves_raw_ids_and_entity_bytes() -> Result<(), Box<dyn std::error::Error>> {
+    fn copied_pump_v3_optimized_codec_preserves_raw_ids_and_entity_bytes() -> TestResult<()> {
         let dir = tempfile::tempdir()?;
         let path = dir.path().join("r.2.2.pump");
         let region = Vector2::new(2, 2);
-        let (bytes, entity) = sample_chunk(4);
+        let (bytes, entity) = sample_chunk(4)?;
         let mut pump = PumpFile::open_v2(&path, region)?;
         pump.stage_chunk(0, PumpFile::encode_chunk(bytes.clone().into(), &())?);
         pump.flush(true)?;
         drop(pump);
 
         let original = fs::read(&path)?;
-        let digest = format!("{:x}", Sha256::digest(&original));
+        let digest = hex_bytes(&Sha256::digest(&original));
         let mut file = fs::File::open(&path)?;
         let length = file.metadata()?.len();
         let index = read_pump_v3_index(&mut file, length, region)?;
@@ -813,12 +853,21 @@ mod pump_copy_tests {
         let wanted = [[1024, 96, 1024], [1025, 100, 1025]];
         let result = inspect_pump_copy(&path, &digest, &wanted)?;
         assert_eq!(result.sha256, digest);
-        assert_eq!(result.cells[0].vanilla_name.as_deref(), Some("minecraft:grass_block"));
+        assert_eq!(
+            result.cells[0].vanilla_name.as_deref(),
+            Some("minecraft:grass_block")
+        );
         assert!(result.cells[0].block_entity_id.is_none());
         assert_eq!(result.cells[1].raw_state_id, 100_000);
         assert!(result.cells[1].vanilla_name.is_none());
-        assert_eq!(result.cells[1].block_entity_id.as_deref(), Some("refinedstorage:controller"));
-        assert_eq!(result.cells[1].block_entity_nbt_hex.as_deref(), Some(hex_bytes(&entity).as_str()));
+        assert_eq!(
+            result.cells[1].block_entity_id.as_deref(),
+            Some("refinedstorage:controller")
+        );
+        assert_eq!(
+            result.cells[1].block_entity_nbt_hex.as_deref(),
+            Some(hex_bytes(&entity).as_str())
+        );
         assert_eq!(fs::read(&path)?, original);
 
         let mut out_of_range = bytes;
@@ -830,7 +879,7 @@ mod pump_copy_tests {
         for offset in [17, 20] {
             let mut unsupported = original.clone();
             unsupported[offset] = 1;
-            let unsupported_digest = format!("{:x}", Sha256::digest(&unsupported));
+            let unsupported_digest = hex_bytes(&Sha256::digest(&unsupported));
             let other = tempfile::tempdir()?;
             let other_path = other.path().join("r.2.2.pump");
             fs::write(&other_path, &unsupported)?;
