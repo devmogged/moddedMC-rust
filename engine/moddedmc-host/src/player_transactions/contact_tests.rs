@@ -1,6 +1,40 @@
 use super::*;
 use pumpkin_data::item::Item;
 
+#[test]
+fn creative_overwrite_only_admits_occupied_ordinary_default_native_cells() {
+    use pumpkin_data::Block;
+
+    let stone = Block::STONE.default_state.id;
+    let andesite = Block::ANDESITE.default_state.id;
+    let request = |before: BlockStateId, after: BlockStateId| abi::PlainPlayerPlacement {
+        position: abi::Pos::default(),
+        before: before.as_u32(),
+        after: after.as_u32(),
+        face: 1,
+        payment: std::ptr::null(),
+        guard: std::ptr::null(),
+    };
+    assert_eq!(creative_overwrite_states(&request(stone, andesite)), Some((stone, andesite)));
+    assert!(creative_overwrite_states(&request(stone, stone)).is_none());
+    for block in [
+        &Block::AIR,
+        &Block::BEDROCK,
+        &Block::WATER,
+        &Block::CHEST,
+        &Block::STONE_SLAB,
+    ] {
+        let state = block.default_state.id;
+        assert!(creative_overwrite_states(&request(state, andesite)).is_none());
+        assert!(creative_overwrite_states(&request(stone, state)).is_none());
+    }
+    assert!(Block::OAK_LOG.states.len() > 1);
+    for state in Block::OAK_LOG.states {
+        assert!(creative_overwrite_states(&request(state.id, andesite)).is_none());
+        assert!(creative_overwrite_states(&request(stone, state.id)).is_none());
+    }
+}
+
 fn stack(count: u8) -> ItemStack {
     ItemStack::new(count, &Item::DIAMOND)
 }

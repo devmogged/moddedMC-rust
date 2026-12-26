@@ -1799,6 +1799,20 @@ hotbar guard is required and no payment is taken. Native collision and
 world-border checks hold through settlement. This is not an arbitrary
 block-state writer and does not re-invoke the player click observer.
 
+V4 adds the separately negotiated `multi_entity_cas::require_creative_plain_overwrite()?.overwrite(...)`.
+This operation accepts exactly one occupied, ordinary, breakable dry native
+full cube and an exact different state of the same restricted class.
+Both blocks must have exactly one native state, a native block item and no
+registered specialized block behaviour or block entity; replaceable, fluid,
+waterlogged, slab, protected and non-vanilla states are refused. A live
+Creative actor and one unchanged physical hotbar guard are
+mandatory; any item payment, archive or drops are excluded. Native break and
+place permissions, spawn protection, build limits, current player identity,
+cell checkpoint, entity obstruction and world border are checked. Mode is
+rechecked through the same exact slot/cell journal decision. No click
+observer or ordinary mining/loot path is invoked. The V1–V3 operations and
+their existing contracts remain unchanged.
+
 The Rust SDK exposes them through `moddedmc_api::content`, `moddedmc_api::items`, `moddedmc_api::stacks`, `moddedmc_api::interaction`, `moddedmc_api::effects`, `moddedmc_api::mobs` and `moddedmc_api::mob_ai`. See `mods/create` for registration, placement, loading saved NBT and processing batches, and `mods/saints-dragons` for mob types.
 
 Native carrier goal control is an optional append-only ABI 1 suffix at

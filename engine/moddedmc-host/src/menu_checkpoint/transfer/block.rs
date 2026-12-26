@@ -499,6 +499,21 @@ pub static ADMITTED_CELL_PLACEMENT_V3: abi::AdmittedCellPlacementV3 =
         place_plain: crate::player_transactions::place_plain_player_block,
     };
 
+pub static ADMITTED_CELL_PLACEMENT_V4: abi::AdmittedCellPlacementV4 =
+    abi::AdmittedCellPlacementV4 {
+        base: abi::AdmittedCellPlacementV3 {
+            base: abi::AdmittedCellPlacementV2 {
+                base: abi::AdmittedCellPlacementV1 {
+                    size: size_of::<abi::AdmittedCellPlacementV4>(),
+                    place_player: crate::player_transactions::compare_player_admitted_placement,
+                },
+                remove_archived: crate::player_transactions::compare_player_archived_removal,
+            },
+            place_plain: crate::player_transactions::place_plain_player_block,
+        },
+        overwrite_creative_plain: crate::player_transactions::overwrite_creative_plain_player_block,
+    };
+
 const fn multi_entity_cas_v2(size: usize) -> abi::MultiEntityCasV2Removal {
     abi::MultiEntityCasV2Removal {
         base: abi::MultiEntityCasV2Replacement {
@@ -2739,6 +2754,30 @@ pub fn settle_placement_with_player(
     )
 }
 
+pub fn settle_creative_overwrite_with_player(
+    world: &World,
+    cell: &pumpkin_core::block::registry::JournaledPlacementCell,
+    player: &Player,
+    checkpoint: crate::saved_data::ExternalCheckpoint,
+    publish: impl FnOnce(),
+) -> Result<Vec<pumpkin_core::world::BlockCellChange>, ReplayError> {
+    let dimension = crate::menu_checkpoint::dimension_key(world).ok_or(ReplayError::Unavailable)?;
+    let mut edits = Vec::new();
+    let mut cells = Vec::with_capacity(1);
+    append_placement(&dimension, &mut cells, &mut edits, std::slice::from_ref(cell))?;
+    let collision = [(cell.position, cell.after)];
+    settle_cells(
+        world,
+        &dimension,
+        &cells,
+        edits,
+        false,
+        Some((player, checkpoint)),
+        Settlement::CreativeOverwrite(&collision),
+        publish,
+    )
+}
+
 pub static ARCHIVED_CELL_TRANSITION: abi::ArchivedCellTransitionV1 =
     abi::ArchivedCellTransitionV1 {
         size: size_of::<abi::ArchivedCellTransitionV1>(),
@@ -3144,11 +3183,23 @@ enum Settlement<'a> {
         ticks: &'a BlockEntityTickCheckpoint<'a>,
     },
     Placement(&'a [(BlockPos, BlockStateId)]),
+    CreativeOverwrite(&'a [(BlockPos, BlockStateId)]),
     MountedCargo {
         gate: &'a tokio::sync::MutexGuard<'a, ()>,
         capture: bool,
     },
     TerrainCapture(&'a tokio::sync::MutexGuard<'a, ()>),
+}
+
+fn creative_overwrite_actor_current(world: &World, player: &Player, positions: &[BlockPos]) -> bool {
+    player.gamemode.load() == pumpkin_util::GameMode::Creative
+        && !player.get_entity().is_removed()
+        && std::ptr::eq(world, player.world().as_ref())
+        && player.living_entity.is_alive()
+        && player.abilities.try_lock().is_ok_and(|abilities| abilities.allow_modify_world)
+        && world.get_player_by_uuid(player.gameprofile.id)
+            .is_some_and(|active| std::ptr::eq(active.as_ref(), player))
+        && positions.iter().all(|position| !world.is_in_spawn_protection(player, position))
 }
 
 fn with_settlement_checkpoints(
@@ -3199,9 +3250,15 @@ fn with_settlement_checkpoints(
                     operation(checkpoints)
                 })
             };
-            let decision = if let Settlement::Placement(collision) = mode {
+            let decision = if let Settlement::Placement(collision)
+                | Settlement::CreativeOverwrite(collision) = mode
+            {
                 let player = live_player.ok_or(ReplayError::Unavailable)?;
-                if !player.may_build() || !player.living_entity.is_alive() {
+                if !player.may_build()
+                    || !player.living_entity.is_alive()
+                    || (matches!(mode, Settlement::CreativeOverwrite(_))
+                        && !creative_overwrite_actor_current(world, player, positions))
+                {
                     return Err(ReplayError::Stale);
                 }
                 pumpkin_core::block::registry::BlockRegistry::with_unobstructed_placements(
@@ -3441,6 +3498,11 @@ fn settle_cells(
                     })
                 })
                 .transpose()?;
+            if matches!(mode, Settlement::CreativeOverwrite(_))
+                && live_player.is_none_or(|player| !creative_overwrite_actor_current(world, player, &positions))
+            {
+                return Err(ReplayError::Stale);
+            }
             let transfer = super::Transfer {
                 id: uuid::Uuid::new_v4(),
                 edits,

@@ -28,6 +28,9 @@ pub struct ArchivedCellPickup(&'static abi::AdmittedCellPlacementV2);
 pub struct PlainPlayerPlacement(&'static abi::AdmittedCellPlacementV3);
 
 #[derive(Clone, Copy)]
+pub struct CreativePlainOverwrite(&'static abi::AdmittedCellPlacementV4);
+
+#[derive(Clone, Copy)]
 pub struct MultiCellPlayerReplacement(&'static abi::MultiEntityCasV2Replacement);
 
 #[derive(Clone, Copy)]
@@ -478,6 +481,11 @@ pub fn require_plain_placement() -> Result<PlainPlayerPlacement, InterfaceUnavai
     unsafe { require_interface(abi::ADMITTED_CELL_PLACEMENT, 3) }.map(PlainPlayerPlacement)
 }
 
+pub fn require_creative_plain_overwrite() -> Result<CreativePlainOverwrite, InterfaceUnavailable> {
+    // SAFETY: negotiate the complete version with the separate Creative overwrite.
+    unsafe { require_interface(abi::ADMITTED_CELL_PLACEMENT, 4) }.map(CreativePlainOverwrite)
+}
+
 pub struct PlainPlacement<'a> {
     pub position: abi::Pos,
     pub before: u32,
@@ -513,6 +521,36 @@ impl PlainPlayerPlacement {
         };
         // SAFETY: world, player and initialized descriptors are borrowed for this call.
         unsafe { (self.0.place_plain)(world.raw(), player.raw(), &raw const raw) }
+    }
+}
+
+impl CreativePlainOverwrite {
+    /// Replace one occupied dry ordinary native full cube in Creative only.
+    /// The supplied before/after must be exact ordinary single-state native
+    /// cubes without specialized behaviour. No payment or drops; V3 remains unchanged.
+    pub fn overwrite(
+        self,
+        world: World<'_>,
+        player: crate::entities::Entity<'_>,
+        placement: PlainPlacement<'_>,
+    ) -> bool {
+        let Some(guard) = placement.guard else {
+            return false;
+        };
+        if placement.payment.is_some() {
+            return false;
+        }
+        let guard = guard.raw();
+        let raw = abi::PlainPlayerPlacement {
+            position: placement.position,
+            before: placement.before,
+            after: placement.after,
+            face: placement.face,
+            payment: std::ptr::null(),
+            guard: &raw const guard,
+        };
+        // SAFETY: world, player and the initialized exact guard are borrowed for this call.
+        unsafe { (self.0.overwrite_creative_plain)(world.raw(), player.raw(), &raw const raw) }
     }
 }
 

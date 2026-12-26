@@ -9207,7 +9207,24 @@ pub struct AdmittedCellPlacementV3 {
     pub place_plain: unsafe extern "C" fn(WorldRef, EntityRef, *const PlainPlayerPlacement) -> bool,
 }
 
+/// V4 adds a separate Creative-only replacement of one occupied ordinary
+/// native full cube; the V3 replaceable placement contract is unchanged.
+#[repr(C)]
+pub struct AdmittedCellPlacementV4 {
+    pub base: AdmittedCellPlacementV3,
+    /// Require an unchanged hotbar guard, no payment, and exact dry ordinary
+    /// single-state native cells; no special behaviour, entity or drops.
+    pub overwrite_creative_plain:
+        unsafe extern "C" fn(WorldRef, EntityRef, *const PlainPlayerPlacement) -> bool,
+}
+
 const _: () = {
+    assert!(std::mem::offset_of!(AdmittedCellPlacementV4, base) == 0);
+    assert!(
+        std::mem::offset_of!(AdmittedCellPlacementV4, overwrite_creative_plain)
+            == size_of::<AdmittedCellPlacementV3>()
+    );
+    assert!(size_of::<AdmittedCellPlacementV4>() == 5 * size_of::<usize>());
     assert!(
         std::mem::offset_of!(AdmittedCellPlacementV2, remove_archived)
             == size_of::<AdmittedCellPlacementV1>()

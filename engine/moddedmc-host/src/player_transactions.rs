@@ -8592,6 +8592,7 @@ enum PlayerCellPlan {
         Vec<pumpkin_core::block::registry::JournaledPlacementCell>,
         u8,
     ),
+    CreativeOverwrite(pumpkin_core::block::registry::JournaledPlacementCell),
     Replacement(Vec<menu_checkpoint::transfer::block::CellSettlement>),
     Growth(
         menu_checkpoint::transfer::block::CellSettlement,
@@ -8771,6 +8772,114 @@ pub unsafe extern "C" fn place_plain_player_block(
             )
         })
         .is_some()
+}
+
+fn creative_overwrite_states(
+    request: &abi::PlainPlayerPlacement,
+) -> Option<(BlockStateId, BlockStateId)> {
+    use pumpkin_data::{Block, tag::Taggable};
+
+    let before = BlockStateId::from_runtime_id(request.before)?;
+    let after = BlockStateId::from_runtime_id(request.after)?;
+    let ordinary = |id: BlockStateId| {
+        let state = id.to_state();
+        let block = id.to_block();
+        id.is_vanilla()
+            && block.states.len() == 1
+            && block.default_state.id == id
+            && Block::from_item_id(block.item_id) == Some(block)
+            && !state.is_air()
+            && !state.replaceable()
+            && state.is_full_cube()
+            && state.hardness.is_finite()
+            && state.hardness >= 0.0
+            && !state.has_block_entity()
+            && !state.is_liquid()
+            && !state.is_waterlogged()
+            && !block.has_tag(&pumpkin_data::tag::Block::MINECRAFT_SLABS)
+            && !pumpkin_core::world::is_protected_cell(id)
+    };
+    (before != after && ordinary(before) && ordinary(after)).then_some((before, after))
+}
+
+pub unsafe extern "C" fn overwrite_creative_plain_player_block(
+    raw: WorldRef,
+    actor: EntityRef,
+    request: *const abi::PlainPlayerPlacement,
+) -> bool {
+    use crate::interaction::TransactionAccess;
+    use pumpkin_data::BlockDirection;
+    use pumpkin_util::GameMode;
+
+    // SAFETY: all handles and the initialized request are borrowed for this call.
+    let (Some(world), Some(player), Some(request)) = (unsafe {
+        (
+            crate::content::world(raw),
+            crate::content::entity(actor).and_then(EntityBase::get_player),
+            request.as_ref(),
+        )
+    }) else {
+        return false;
+    };
+    if player.gamemode.load() != GameMode::Creative
+        || !player.may_build()
+        || !player.living_entity.is_alive()
+        || !std::ptr::eq(world, player.world().as_ref())
+        || crate::interaction::has_staged_hand_use(player)
+        || saved_data::external_checkpoint().is_some()
+        || !request.payment.is_null()
+        || BlockDirection::all().get(usize::from(request.face)).is_none()
+    {
+        return false;
+    }
+    let (Some((before, after)), Some(live), Some(server)) = (
+        creative_overwrite_states(request),
+        world.get_player_by_uuid(player.gameprofile.id),
+        world.server.upgrade(),
+    ) else {
+        return false;
+    };
+    let pos = crate::content::block_pos(request.position);
+    if !std::ptr::eq(live.as_ref(), player)
+        || !world.is_in_build_limit(pos)
+        || world.get_block_state_id_if_loaded(&pos) != Some(before)
+        || [before, after].iter().any(|state| {
+            server.block_registry.get_pumpkin_block(state.to_block().id).is_some()
+        })
+    {
+        return false;
+    }
+    // SAFETY: the exact hotbar guard is borrowed for this call.
+    let guard = unsafe { request.guard.as_ref() };
+    let Some((_, edits)) = plain_placement_edits(after, true, None, guard) else {
+        return false;
+    };
+    let admission = abi::OutputCellEdit {
+        position: request.position,
+        state: request.before,
+        incarnation: 0,
+        expected: Str::EMPTY,
+        replacement_state: request.after,
+        replacement: Str::EMPTY,
+    };
+    if menu_checkpoint::transfer::block::decode_output_cell(world, player, &admission).is_none() {
+        return false;
+    }
+    settle_player_cells_with_access(
+        world,
+        player,
+        edits,
+        PlayerCellPlan::CreativeOverwrite(
+            pumpkin_core::block::registry::JournaledPlacementCell {
+                position: pos,
+                before,
+                after,
+                entity: None,
+            },
+        ),
+        None,
+        &TransactionAccess::Live,
+    )
 }
 
 pub unsafe extern "C" fn compare_player_output(
@@ -9266,8 +9375,8 @@ fn settle_player_cells_with_access(
     staged: &crate::interaction::TransactionAccess,
 ) -> bool {
     use menu_checkpoint::transfer::block::{
-        settle_content_entities_with_player, settle_growth_with_player,
-        settle_placement_with_player, settle_replacements_with_player,
+        settle_content_entities_with_player, settle_creative_overwrite_with_player,
+        settle_growth_with_player, settle_placement_with_player, settle_replacements_with_player,
     };
 
     let archive = match archive {
@@ -9327,6 +9436,9 @@ fn settle_player_cells_with_access(
                     checkpoint,
                     Some(mask),
                     publish,
+                ),
+                PlayerCellPlan::CreativeOverwrite(cell) => settle_creative_overwrite_with_player(
+                    world, &cell, player, checkpoint, publish,
                 ),
                 PlayerCellPlan::Replacement(cells) => settle_replacements_with_player(
                     world,

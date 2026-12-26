@@ -1,4 +1,5 @@
-# One ordinary native Wand plane pays each admitted copy once. An occupied destination and an out-of-range origin pay only the original.
+# -Seed 12345
+# One ordinary native Wand plane pays each admitted copy once. An occupied Survival destination and an out-of-range origin pay only the original.
 mods target/mods/create.mmc
 config-file ../fixtures/create-wand-mirrored-building/server.toml create/server.toml
 start
@@ -110,6 +111,90 @@ bot use 582 99 582 up
 await-cmd 8 ^Test passed$ && execute if block 582 100 582 minecraft:andesite
 await-cmd 8 ^Test passed$ && execute if data entity tester Inventory[{Slot:0b,id:"minecraft:andesite",count:1,components:{"minecraft:custom_data":{CreativeMirror:19}}}]
 await-cmd 8 ^Test passed$ && execute if block 578 100 582 minecraft:andesite
+# New Creative-only occupied simple native state: no Survival payment, no dropped former block.
+cmd setblock 576 100 584 minecraft:stone
+bot look-at 584.5 99.99 584.5
+wait 0.4
+bot use 584 99 584 up
+await-cmd 12 ^Test passed$ && execute if block 584 100 584 minecraft:andesite if block 576 100 584 minecraft:andesite if data entity tester Inventory[{Slot:0b,id:"minecraft:andesite",count:1,components:{"minecraft:custom_data":{CreativeMirror:19}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:stone"}}]
+# Keep an actual occupied native inventory and unbreakable cell out of this authority.
+cmd setblock 575 100 584 minecraft:barrel
+cmd item replace block 575 100 584 container.0 with minecraft:diamond[minecraft:custom_data={ProtectedMirror:81}]
+cmd setblock 575 100 585 minecraft:bedrock
+cmd tp tester 584.5 100 586.5 180 27
+await 8 \[bot\] teleported to .*584\.5.*586\.5
+bot look-at 585.5 99.99 584.5
+wait 0.4
+bot use 585 99 584 up
+await-cmd 12 ^Test passed$ && execute if block 585 100 584 minecraft:andesite if block 575 100 584 minecraft:barrel if data block 575 100 584 Items[{Slot:0b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{ProtectedMirror:81}}}]
+bot look-at 585.5 99.99 585.5
+wait 0.4
+bot use 585 99 585 up
+await-cmd 12 ^Test passed$ && execute if block 585 100 585 minecraft:andesite if block 575 100 585 minecraft:bedrock
+# Hold a real living collision shape inside the occupied ordinary target.
+cmd setblock 574 100 584 minecraft:stone
+cmd tp tester 588.5 100 584.5 90 30
+await 8 \[bot\] teleported to .*588\.5.*584\.5
+cmd tick freeze
+await 8 ^The game is frozen$
+cmd summon minecraft:pig 574.5 100 584.5 {Tags:["wand_creative_collision"],NoAI:1b,NoGravity:1b}
+await-cmd 10 ^Test passed$ && execute if entity @e[type=minecraft:pig,tag=wand_creative_collision,x=574.5,y=100,z=584.5,distance=..0.05] if block 574 100 584 minecraft:stone
+bot look-at 586.5 99.99 584.5
+wait 0.4
+bot use 586 99 584 up
+await-cmd 12 ^Test passed$ && execute if block 586 100 584 minecraft:andesite if block 574 100 584 minecraft:stone if entity @e[type=minecraft:pig,tag=wand_creative_collision,x=574.5,y=100,z=584.5,distance=..0.05]
+cmd tick unfreeze
+await 8 ^The game is running normally$
+# A different occupied ordinary target is outside the true world border.
+cmd setblock 574 100 585 minecraft:stone
+cmd worldborder center 585 580
+await 5 Set the center of the world border
+cmd worldborder set 16
+await 5 Set the world border to 16\.0 block
+bot look-at 586.5 99.99 585.5
+wait 0.4
+bot use 586 99 585 up
+await-cmd 12 ^Test passed$ && execute if block 586 100 585 minecraft:andesite if block 574 100 585 minecraft:stone if data entity tester Inventory[{Slot:0b,id:"minecraft:andesite",count:1,components:{"minecraft:custom_data":{CreativeMirror:19}}}]
+cmd worldborder set 59999968
+cmd worldborder center 0 0
+# True default-radius spawn protection: a separate online operator makes the
+# protected region active, and the actual Creative tester is explicitly deopped.
+botstart wandguard
+await 20 \[bot\] joined as wandguard
+cmd op wandguard
+await 8 ^Made wandguard a server operator$
+cmd op tester
+await 8 ^Made tester a server operator$
+cmd deop tester
+await 8 ^Made tester no longer a server operator$
+botselect tester
+cmd setworldspawn 565 100 585
+await 8 ^Set the world spawn point to 565, 100, 585
+cmd setblock 574 100 586 minecraft:stone
+bot look-at 586.5 99.99 586.5
+wait 0.4
+bot use 586 99 586 up
+await-cmd 12 ^Test passed$ && execute if block 586 100 586 minecraft:andesite if block 574 100 586 minecraft:stone if data entity tester Inventory[{Slot:0b,id:"minecraft:andesite",count:1,components:{"minecraft:custom_data":{CreativeMirror:19}}}]
+# Same actual source, target and actor, only move the protected area away.
+cmd setworldspawn 550 100 580
+await 8 ^Set the world spawn point to 550, 100, 580
+cmd setblock 586 100 586 minecraft:air
+await-cmd 8 ^Test passed$ && execute if block 586 100 586 minecraft:air if block 574 100 586 minecraft:stone
+bot look-at 586.5 99.99 586.5
+wait 0.4
+bot use 586 99 586 up
+await-cmd 12 ^Test passed$ && execute if block 586 100 586 minecraft:andesite if block 574 100 586 minecraft:andesite if data entity tester Inventory[{Slot:0b,id:"minecraft:andesite",count:1,components:{"minecraft:custom_data":{CreativeMirror:19}}}]
+cmd deop wandguard
+await 8 ^Made wandguard no longer a server operator$
+botselect wandguard
+bot quit
+botselect tester
+bot quit
+stop
+start
+botstart tester
+await 20 \[bot\] joined as tester
+await-cmd 12 ^Test passed$ && execute if block 574 100 586 minecraft:andesite if block 576 100 584 minecraft:andesite if block 574 100 584 minecraft:stone if block 574 100 585 minecraft:stone if block 575 100 585 minecraft:bedrock if block 575 100 584 minecraft:barrel if data block 575 100 584 Items[{Slot:0b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{ProtectedMirror:81}}}] if data entity tester Inventory[{Slot:0b,id:"minecraft:andesite",count:1,components:{"minecraft:custom_data":{CreativeMirror:19}}}] if data entity tester Inventory[{Slot:1b,id:"create:wand_of_symmetry",count:1,components:{"minecraft:custom_data":{WandOwner:74}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:stone"}}]
 reject-log (?i)panicked|trapped|failed to register|\[bot\] error
 bot quit
 stop

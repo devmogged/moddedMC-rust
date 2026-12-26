@@ -1360,6 +1360,11 @@ public final class Testkit implements FabricClientGameTest {
         JsonObject expected = a.has("expected") ? a.getAsJsonObject("expected") : new JsonObject();
         float min = a.has("min_scale") ? a.get("min_scale").getAsFloat() : 0;
         float max = a.has("max_scale") ? a.get("max_scale").getAsFloat() : Float.MAX_VALUE;
+        boolean offsetGuard = a.has("min_offset") || a.has("max_offset");
+        float minOffset = a.has("min_offset") ? a.get("min_offset").getAsFloat() : -Float.MAX_VALUE;
+        float maxOffset = a.has("max_offset") ? a.get("max_offset").getAsFloat() : Float.MAX_VALUE;
+        if (offsetGuard && (!Float.isFinite(minOffset) || !Float.isFinite(maxOffset) || minOffset > maxOffset))
+            throw new IllegalArgumentException("Expected finite ordered model offset bounds");
         ctx.runOnClient(mc -> {
             if (!TimedBlockModelProbe.installed()) throw blocked("UNSUPPORTED", "Timed block model probe unavailable");
             TimedBlockModelProbe.start(pos);
@@ -1370,8 +1375,11 @@ public final class Testkit implements FabricClientGameTest {
                 var actual = ctx.computeOnClient(mc -> TimedBlockModelProbe.sample());
                 if (actual != null && actual.get("count").getAsInt() == count && containsFields(actual, expected)) {
                     if (count == 0) return actual;
-                    float scale = actual.getAsJsonObject("model").get("scale").getAsFloat();
-                    if (scale >= min && scale <= max) return actual;
+                    var model = actual.getAsJsonObject("model");
+                    float scale = model.get("scale").getAsFloat();
+                    if (scale >= min && scale <= max && (!offsetGuard
+                            || model.has("offset") && model.get("offset").getAsFloat() >= minOffset
+                            && model.get("offset").getAsFloat() <= maxOffset)) return actual;
                 }
                 if (System.nanoTime() >= r.deadline()) throw fail("ASSERTION", "Expected timed model at " + pos
                         + " count " + count + " fields " + expected + " scale " + min + ".." + max + "; observed " + actual);

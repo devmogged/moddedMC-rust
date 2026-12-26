@@ -17,11 +17,20 @@
         "middle_powered": "PORTABLE_STORAGE_INTERFACE_MIDDLE_POWERED",
         "top": "PORTABLE_STORAGE_INTERFACE_TOP"
       }
+    },
+    "symmetry_mirror": {
+      "mode": "client_attachments",
+      "fields": {
+        "symmetry_effect/plane": "SYMMETRY_PLANE",
+        "symmetry_effect/crossplane": "SYMMETRY_CROSSPLANE",
+        "symmetry_effect/tripleplane": "SYMMETRY_TRIPLEPLANE"
+      }
     }
   },
   "collar": {
     "controller": "com/simibubi/create/content/contraptions/actors/psi/PortableStorageInterfaceBlockEntity",
     "renderer": "com/simibubi/create/content/contraptions/actors/psi/PortableStorageInterfaceRenderer",
-    "movement": "com/simibubi/create/content/contraptions/actors/psi/PortableStorageInterfaceMovement"
+    "movement": "com/simibubi/create/content/contraptions/actors/psi/PortableStorageInterfaceMovement",
+    "groups": ["portable_fluid_interface", "portable_storage_interface"]
   }
 }

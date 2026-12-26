@@ -1,5 +1,6 @@
 //! Create 6.0.10's held Wand controls and paid hotbar reflection of ordinary placements.
 mod geometry;
+mod visual;
 
 use std::{
     cell::Cell,
@@ -469,6 +470,11 @@ fn reflect(world: World<'_>, actor: Entity<'_>, source: Pos, state: u32) -> Opti
         1 => true,
         _ => return None,
     };
+    let overwrite = if creative {
+        multi_entity_cas::require_creative_plain_overwrite().ok()
+    } else {
+        None
+    };
     dry_face(content, state)?;
     if world.block_state(source) != Some(state) || world.block_entity(source).is_some() {
         return None;
@@ -477,6 +483,7 @@ fn reflect(world: World<'_>, actor: Entity<'_>, source: Pos, state: u32) -> Opti
         .block_item(state)
         .filter(|id| id != "minecraft:air")?;
     for (wand_slot, expected, wand) in wands {
+        let mut targets = vec![source];
         for (position, reflection) in wand.mode.sites(source, wand.origin) {
             let Some((before, after)) = world
                 .block_state(position)
@@ -498,27 +505,30 @@ fn reflect(world: World<'_>, actor: Entity<'_>, source: Pos, state: u32) -> Opti
                 };
                 Some(pay)
             };
-            let payment = pay.as_ref().map(|(slot, old, next)| SlotEdit {
-                slot: *slot,
-                expected: old,
-                replacement: next,
-            });
-            let _ = plain.place(
-                world,
-                actor,
-                PlainPlacement {
-                    position,
-                    before,
-                    after,
-                    face,
-                    payment,
-                    guard: Some(SlotEdit {
-                        slot: wand_slot,
-                        expected: &expected,
-                        replacement: &expected,
-                    }),
-                },
-            );
+            let placement = || PlainPlacement {
+                position,
+                before,
+                after,
+                face,
+                payment: pay.as_ref().map(|(slot, old, next)| SlotEdit {
+                    slot: *slot,
+                    expected: old,
+                    replacement: next,
+                }),
+                guard: Some(SlotEdit {
+                    slot: wand_slot,
+                    expected: &expected,
+                    replacement: &expected,
+                }),
+            };
+            if plain.place(world, actor, placement())
+                || overwrite.is_some_and(|api| api.overwrite(world, actor, placement()))
+            {
+                targets.push(position);
+            }
+        }
+        if wand.mode != Mode::Empty {
+            visual::placement(world, actor, wand.origin, &targets);
         }
     }
     Some(())
