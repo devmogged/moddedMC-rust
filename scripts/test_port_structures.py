@@ -3762,6 +3762,105 @@ class TestStructures(unittest.TestCase):
         self.assertRegex(source_digest, r"^[0-9a-f]{64}$")
 
 
+    def test_generated_static_processor_lookup_and_stage_receipt(self):
+        relative = Path("crates/pumpkin-data/src/generated/processor_list.rs")
+        loader_relative = Path("crates/pumpkin-world/src/generation/structure/template/processor.rs")
+        generated_raw = (structures.ASSETS.parent / relative).read_bytes()
+        loader_raw = (structures.ASSETS.parent / loader_relative).read_bytes()
+        # Assert the ordinary pinned generated lookup is recognized before
+        # deriving synthetic source-negative controls.
+        actual, digest = structures.native_processor_registry()
+        self.assertIn("minecraft:mossify_10_percent", actual)
+        self.assertIn("minecraft:trail_ruins_houses_archaeology", actual)
+        self.assertRegex(digest, r"^[0-9a-f]{64}$")
+
+        fake = self.root / "processor-engine"
+        assets = fake / "assets"
+        vanilla = assets / "datapack/data"
+        plains = vanilla / "minecraft/worldgen/biome/plains.json"
+        plains.parent.mkdir(parents=True)
+        plains.write_text("{}", encoding="utf-8")
+        generated, loader = fake / relative, fake / loader_relative
+        generated.parent.mkdir(parents=True)
+        loader.parent.mkdir(parents=True)
+        generated.write_bytes(generated_raw)
+        loader.write_bytes(loader_raw)
+        rows = data()
+        for name in ("square", "inn"):
+            rows[f"worldgen/template_pool/{name}.json"]["elements"][0]["element"]["processors"] = (
+                "minecraft:mossify_10_percent")
+        path = "minecraft/worldgen/processor_list/mossify_10_percent.json"
+        release = self.jar("compiled-processor.jar", rows)
+
+        with (patch.object(structures, "ASSETS", assets),
+              patch.object(structures, "VANILLA", vanilla)):
+            found, files = structures.inspect(release)
+            self.assertNotIn("review", found["sets"][0])
+            self.assertIn(path, found["sets"][0]["engine"])
+            self.assertEqual(found["engine_resources"][path], digest)
+            output = self.root / "compiled-processor.zip"
+            structures.stage(output, release, found, files)
+            with zipfile.ZipFile(output) as archive:
+                self.assertNotIn("data/" + path, archive.namelist())
+
+            generated.write_bytes(generated_raw.replace(b"\n", b"\r\n"))
+            loader.write_bytes(loader_raw.replace(b"\n", b"\r\n"))
+            names, changed = structures.native_processor_registry()
+            self.assertEqual(names, actual)
+            self.assertNotEqual(changed, digest)
+            refused = self.root / "processor-drift.zip"
+            with self.assertRaisesRegex(ValueError, "engine dependency changed"):
+                structures.stage(refused, release, found, files)
+            self.assertFalse(refused.exists())
+            generated.write_bytes(generated_raw)
+            loader.write_bytes(loader_raw)
+
+            for bad in (
+                    generated_raw.replace(b"Some(Self::MOSSIFY_10_PERCENT)",
+                                          b"Some(Self::MOSSIFY_70_PERCENT)", 1),
+                    generated_raw.replace(b'"minecraft:mossify_10_percent",\n',
+                                          b'"minecraft:mossify_70_percent",\n', 1)):
+                self.assertNotEqual(bad, generated_raw)
+                generated.write_bytes(bad)
+                with self.assertRaisesRegex(ValueError, "invalid pinned engine processor registry"):
+                    structures.native_processor_registry()
+            generated.write_bytes(generated_raw)
+            bad_loader = loader_raw.replace(b"StaticProcessorList::get(name_key)",
+                                            b'StaticProcessorList::get("empty")', 1)
+            self.assertNotEqual(bad_loader, loader_raw)
+            loader.write_bytes(bad_loader)
+            with self.assertRaisesRegex(ValueError, "invalid pinned engine processor fallback"):
+                structures.native_processor_registry()
+            loader.write_bytes(loader_raw)
+
+            override = self.root / "processor-override.jar"
+            exact = json.dumps(dict(processors=[dict(processor_type="minecraft:nop")])).encode()
+            for raw, valid in ((exact, True), (b"not JSON", False)):
+                with zipfile.ZipFile(override, "w") as archive:
+                    for member, value in rows.items():
+                        archive.writestr("data/demo/" + member,
+                                         value if isinstance(value, bytes) else json.dumps(value))
+                    archive.writestr("data/" + path, raw)
+                selected = Release(override, normalize=False)
+                report, files = structures.inspect(selected)
+                row = report["sets"][0]
+                self.assertNotIn(path, row["engine"])
+                if valid:
+                    self.assertNotIn("review", row)
+                    self.assertIn(path, row["resources"])
+                    staged = self.root / "processor-override.zip"
+                    structures.stage(staged, selected, report, files)
+                    with zipfile.ZipFile(staged) as archive:
+                        self.assertEqual(archive.read("data/" + path), raw)
+                else:
+                    self.assertIn(path, row["review"])
+
+            rows["worldgen/template_pool/inn.json"]["elements"][0]["element"]["processors"] = (
+                "minecraft:fixture_missing")
+            report, _ = structures.inspect(self.jar("missing-compiled-processor.jar", rows))
+            self.assertIn("unavailable engine resource minecraft/worldgen/processor_list/fixture_missing.json",
+                          str(report["sets"][0]["review"]))
+
     def test_missing_invalid_or_conflicting_inputs_cannot_emit_an_archive(self):
         rows = data()
         rows["structure/inn.nbt"] = gzip.compress(b"\x0a\0\0\x09" + name("blocks") + b"\x0a\xff\xff\xff\xff")
