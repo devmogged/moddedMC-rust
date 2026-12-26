@@ -2070,6 +2070,7 @@ pub(crate) fn clear_movement_target(world: World<'_>, mob: Entity<'_>) -> bool {
         return false;
     };
     let cleared = ai.set_target(world, mob, None);
+    crate::ai::clear_owner_hit(world, mob);
     // Also forget the attack that selected it, or neutral AI immediately
     // reacquires the same attacker on its next scan.
     ai.clear_retaliation(mob) && cleared

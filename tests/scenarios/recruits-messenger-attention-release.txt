@@ -3,14 +3,22 @@ mods target\mods\recruits.mmc
 start
 steps recruits-specialist-noble
 steps recruits-specialist-cargo
+# The shared setup already issued Hold within four blocks. Repeating Hold
+# retains that original post; set an exact HoldHere post from the real owner.
+cmd tp alice 1038.5 101 1025.5
+await-cmd 15 ^Test passed && execute positioned 1038.5 101 1025.5 if entity @a[name=alice,distance=..0.25]
 cmd tp @e[tag=courier,limit=1] 1038.5 101 1025.5
-bot cmd recruits group blue hold
-await 15 Order hold: updated 1/1
+bot cmd recruits group blue hold-here
+await 15 Order hold-here: updated 1/1
+await-cmd 15 ^Test passed && execute positioned 1038.5 101 1025.5 if entity @e[tag=courier,distance=..0.75]
 cmd fill 1031 96 1020 1046 99 1033 minecraft:air
 cmd fill 1031 95 1020 1046 95 1033 minecraft:stone
 cmd setblock 1042 104 1025 minecraft:stone
 cmd tp alice 1042.5 105 1025.5
 await-cmd 15 ^Test passed && execute positioned 1042.5 105 1025.5 if entity @a[name=alice,distance=..1]
+await-cmd 15 ^Test passed && execute positioned 1038.5 101 1025.5 if entity @e[tag=courier,distance=..1.5] at @e[tag=courier,limit=1] if entity @a[name=alice,distance=..7]
+cmd data get entity @e[tag=courier,limit=1] Pos
+await 10 Villager has the following entity data: \[
 await-cmd 90 The game is frozen && execute if entity @e[tag=courier,x_rotation=-90..-22] run tick freeze
 cmd data get entity @e[tag=courier,limit=1] Rotation
 await 10 Villager has the following entity data: \[

@@ -239,9 +239,9 @@ jobs:
           bash scripts/qualify-alex-combat.sh "$PWD/engine/target/debug/pack-dev" "$PWD/engine/target/debug/moddedmc-bot"
       # Temporary exact-head qualification for the new pack-animal capability.
       # Remove after recording the paired run; other PRs and pushes skip this step.
-      - name: Run Recruits caravan acceptance on the matching host
+      - name: Run exact Recruits owner-hit controls and integrated gameplay
         if: github.event_name == 'pull_request' && github.event.pull_request.number == 3780 && github.event.pull_request.head.repo.full_name == github.repository
-        timeout-minutes: 18
+        timeout-minutes: 22
         shell: bash
         env:
           PR_HEAD: ${{ github.event.pull_request.head.sha }}
@@ -280,8 +280,44 @@ jobs:
           host="$PWD/engine/target/debug/pack-dev"
           bot="$PWD/engine/target/debug/moddedmc-bot"
           sha256sum "$host" "$bot" "$mods/recruits.mmc"
+          # Fresh paid actor/control project; both use this exact host and stock bot.
+          control=fa6fbe8dd012c9552094c0ec82a451f655a7d660
+          git fetch --no-tags --depth=1 origin "$control"
+          test "$(git rev-parse FETCH_HEAD)" = "$control"
+          git diff --quiet "$control" "$PR_HEAD" -- engine api shared Cargo.toml Cargo.lock rust-toolchain.toml scripts/pack-mod.ps1 scripts/scenario.ps1
+          oldmods="$RUNNER_TEMP/recruits-before-owner-hit-mods"
+          git -c submodule.recurse=false checkout --quiet --detach "$control"
+          CARGO_TARGET_DIR="$RUNNER_TEMP/recruits-before-hit-target" pwsh -NoProfile -File scripts/pack-mod.ps1 -Crate recruits -OutDir "$oldmods"
+          git -c submodule.recurse=false checkout --quiet --detach "$PR_HEAD"
+          test "$(git rev-parse HEAD)" = "$PR_HEAD"
+          oldlib=$(unzip -p "$oldmods/recruits.mmc" linux-x86_64.so | sha256sum | cut -d' ' -f1)
+          newlib=$(unzip -p "$mods/recruits.mmc" linux-x86_64.so | sha256sum | cut -d' ' -f1)
+          test "$oldlib" != "$newlib"
+          echo "Owner outgoing-hit control library=$oldlib candidate=$newlib"
+          before="$RUNNER_TEMP/recruits-owner-hit-before.txt"
+          cat >"$before" <<'SCENARIO'
+          mods target\mods\recruits.mmc
+          start
+          steps recruits-owner-hit-paid
+          cmd tick freeze
+          await 15 The game is frozen
+          cmd summon minecraft:item 1022.5 101.2 1033.5 {Item:{id:"minecraft:stick",count:1},Age:0s,PickupDelay:2000s,Tags:["old_clock"]}
+          await-cmd 10 has the following entity data: 0s$ && data get entity @e[tag=old_clock,limit=1] Age
+          cmd tick step 80
+          await-cmd 20 has the following entity data: 80s$ && data get entity @e[tag=old_clock,limit=1] Age
+          cmd execute as @e[tag=neutral_guard,limit=1] on target run tag @s add pre_fix_target
+          cmd execute if entity @e[tag=neutral_guard] if entity @e[tag=other_guard] unless entity @e[tag=pre_fix_target]
+          await 10 ^Test passed\. Count: 1$
+          cmd tick unfreeze
+          bot quit
+          botselect bob
+          bot quit
+          reject-log (?i)panicked at|duplicate.*uuid|\[bot\] error
+          stop
+          SCENARIO
+          pwsh -NoProfile -File scripts/scenario.ps1 -Scenario "$before" -RunDir run/ci-recruits-old-owner-hit -Port 30267 -Seed 1799152104185914547 -DefaultSimulationDistance 6 -Compression -RequiredMmcCount 1 -NoCache -FailFast -Exe "$host" -BotExe "$bot" -ModsDirectory "$oldmods"
           port=30271
-          for case in caravan-guards caravan-restart protect-acquisition honey-reserve mounted-owner-follow wood-door-follow faction-hire-caps faction-hire-member honey-tagged-bowl honey-tagged-bowl-interrupted idle-attention messenger-attention-release; do
+          for case in owner-hit messenger-attention-release caravan-guards caravan-restart protect-acquisition honey-reserve mounted-owner-follow wood-door-follow faction-hire-caps faction-hire-member honey-tagged-bowl honey-tagged-bowl-interrupted idle-attention; do
             pwsh -NoProfile -File scripts/scenario.ps1 -Scenario "tests/scenarios/recruits-$case.txt" -RunDir "run/ci-recruits-$case" -Port "$port" -Seed 1799152104185914547 -DefaultSimulationDistance 6 -Compression -RequiredMmcCount 1 -NoCache -FailFast -Exe "$host" -BotExe "$bot" -ModsDirectory "$mods"
             port=$((port + 1))
           done
@@ -438,115 +474,3 @@ jobs:
               and all(to_entries[];
                 .value.result == "success"
                 or (.value.result == "skipped" and $gates[$renamed[.key] // .key] == "false"))' > /dev/null
-
-  # Temporary, nonrequired #4896 diagnosis; remove after recording this bounded pair.
-  recruits-ordered-bed-wire-diagnostic:
-    name: Recruits settled wire diagnostic (not the performance gate)
-    if: github.event_name == 'pull_request' && github.repository == 'devmogged/moddedMC-rust' && github.event.pull_request.number == 3780 && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'dot/recruits-flee-fire'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 55
-    permissions:
-      contents: read
-    env:
-      DIAG_BRANCH: ${{ github.event.pull_request.head.sha }}
-      MERGE_HEAD: ffbe7cfe7cb2f2fa1ec376648ca4186b9a08e632
-      OLD_BASE: e43ae0882f2d22576f1c228a38f3034a6368a440
-      PR_HEAD: c1fda5bfbfc5fbf76feaa6601da2d22670fc83cc
-      NEW_ENGINE: 05a2557ee925c31bfa640f702ab6aa1a3f79948f
-      OLD_ENGINE: 876ed03cefe10107e595fd8aafaf137ba7d39b6f
-      BASE_BUILD: 79f48e40bad60694810f70c87421d59c1b2053ae
-    steps:
-      - name: Read only the reviewed diagnostic script from this PR
-        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
-        with:
-          ref: ${{ env.DIAG_BRANCH }}
-          path: diagnostic
-          sparse-checkout: scripts/diagnose_recruits_bed_wire.py
-          sparse-checkout-cone-mode: false
-          persist-credentials: false
-      - name: Read the immutable candidate from the confirmed red performance run
-        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
-        with:
-          ref: ${{ env.MERGE_HEAD }}
-          fetch-depth: 2
-          path: subject
-          persist-credentials: false
-      - name: Verify both sides, before any build or test
-        shell: bash
-        run: |
-          set -euo pipefail
-          test "$(git -C diagnostic rev-parse HEAD)" = "$DIAG_BRANCH"
-          test "$(git hash-object diagnostic/scripts/diagnose_recruits_bed_wire.py)" = c72d2b1f343c5b7585ff7dab4b76d9ccdbeb65ee
-          cd subject
-          test "$(git rev-parse HEAD)" = "$MERGE_HEAD"
-          test "$(git rev-parse 'HEAD^{tree}')" = c0c4791c3453d03abb2c5d32d5d84451008d0370
-          test "$(git rev-parse HEAD^1)" = "$OLD_BASE"
-          test "$(git rev-parse HEAD^2)" = "$PR_HEAD"
-          test "$(git rev-parse HEAD:engine/pumpkin)" = "$NEW_ENGINE"
-          test "$(git rev-parse HEAD^1:engine/pumpkin)" = "$OLD_ENGINE"
-          test "$(git config -f .gitmodules --get submodule.engine/pumpkin.url)" = https://github.com/devmogged/mmc-engine.git
-          git fetch --no-tags --depth=1 origin "$BASE_BUILD"
-          for path in engine api Cargo.toml Cargo.lock rust-toolchain.toml; do
-            test "$(git rev-parse "$OLD_BASE:$path")" = "$(git rev-parse "$BASE_BUILD:$path")"
-          done
-          git diff --exit-code "$OLD_BASE" HEAD -- tests/bench scripts/perf.ps1 scripts/perf-gate.mjs scripts/scenario.ps1
-      - name: Read the engine at its verified gitlink
-        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
-        with:
-          repository: devmogged/mmc-engine
-          ref: ${{ env.NEW_ENGINE }}
-          path: subject/engine/pumpkin
-          persist-credentials: false
-      - name: Verify immutable baseline binaries and stock engine build data
-        shell: bash
-        run: |
-          set -euo pipefail
-          test "$(git -C subject/engine/pumpkin rev-parse HEAD)" = "$NEW_ENGINE"
-          out="$RUNNER_TEMP/stock-baseline"
-          mkdir "$out"
-          curl --fail --location --silent --show-error --max-time 95 --max-filesize 30848731 -H 'Accept: application/octet-stream' https://api.github.com/repos/devmogged/moddedMC-rust/releases/assets/943655493 -o "$out/official.tar.gz"
-          (cd "$out" && echo '8de92310944272c6be0e9c3ff8020b8056df7772524262d5e7a1dbc2c9e2d26b  official.tar.gz' | sha256sum -c - && tar -xzf official.tar.gz -- pack-dev moddedmc-bot commit.txt)
-          test "$(cat "$out/commit.txt")" = "$BASE_BUILD"
-          (cd "$out" && printf '%s\n' '35a5f3abaf0666a38fe8ae69433fdb5913016e44995f1fcb944edbe7f4488b0f  pack-dev' '8edf4b7bc28be26b1c47b99a0d947f64dc6b7025a6c804d205e9de1ee1688281  moddedmc-bot' | sha256sum -c -)
-          jar="$RUNNER_TEMP/stock-server.jar"
-          sha1=33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c
-          curl -fsSL --retry 2 --max-time 120 "https://piston-data.mojang.com/v1/objects/$sha1/server.jar" -o "$jar"
-          printf '%s  %s\n' "$sha1" "$jar" | sha1sum -c -
-          echo "PUMPKIN_MINECRAFT_SERVER_JAR=$jar" >> "$GITHUB_ENV"
-          python3 diagnostic/scripts/diagnose_recruits_bed_wire.py make subject
-      - name: Restore ordinary pack-build inputs without saving a cache
-        uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
-        with:
-          path: |
-            ~/.cargo/registry/index
-            ~/.cargo/registry/cache
-            ~/.cargo/git/db
-            subject/engine/target/pack/build
-          key: cargo-v1-perf-gate-pack-${{ runner.os }}-${{ hashFiles('subject/engine/Cargo.lock', 'subject/rust-toolchain.toml', 'subject/engine/.cargo/config.toml') }}-05a2557ee925
-          restore-keys: |
-            cargo-v1-perf-gate-pack-${{ runner.os }}-${{ hashFiles('subject/engine/Cargo.lock', 'subject/rust-toolchain.toml', 'subject/engine/.cargo/config.toml') }}-
-      - name: Build the measured candidate using the ordinary gate's build profile
-        working-directory: subject/engine
-        run: cargo build --locked --profile pack -p pack-dev -p moddedmc-bot
-      - name: Measure eight interleaved fresh worlds, including all later traffic
-        working-directory: subject
-        shell: bash
-        run: |
-          set -euo pipefail
-          old="$RUNNER_TEMP/stock-baseline"
-          new="$PWD/engine/target/pack"
-          sha256sum "$old"/{pack-dev,moddedmc-bot} "$new"/{pack-dev,moddedmc-bot}
-          if ! cmp -s "$old/moddedmc-bot" "$new/moddedmc-bot"; then
-            echo 'Using one immutable stock bot for every trial; the candidate bot build is a receipt, not a second observer.'
-          fi
-          records="$RUNNER_TEMP/recruits-wire.jsonl"
-          : > "$records"
-          port=49571
-          for side in A B B A A B B A; do
-            if [[ "$side" == A ]]; then host="$old/pack-dev"; rev="$OLD_BASE"; else host="$new/pack-dev"; rev="$MERGE_HEAD"; fi
-            log="$RUNNER_TEMP/settled-wire-$port.log"
-            pwsh -NoProfile -File scripts/perf.ps1 -Scenario tests/bench/recruits-diagnostic-stable-876.txt -Server "$host" -ServerCommit "$rev" -BotExe "$old/moddedmc-bot" -Companion -Port "$port" >"$log" 2>&1 || { tail -60 "$log"; exit 1; }
-            python3 ../diagnostic/scripts/diagnose_recruits_bed_wire.py sample "$side" "$(tail -n1 "$log")" | tee -a "$records"
-            port=$((port + 2))
-          done
-          python3 ../diagnostic/scripts/diagnose_recruits_bed_wire.py compare "$records" | tee -a "$GITHUB_STEP_SUMMARY"
