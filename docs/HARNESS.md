@@ -404,3 +404,52 @@ coordinates. A mismatch returns exit code 1. Missing or invalid chunk data retur
 ```powershell
 engine/target/pack/moddedmc-harness.exe compare-biomes run/reference run/subject 0 -64 0 31 319 31
 ```
+
+## Saved light comparison (#2678)
+
+Use `compare-lights` with **stopped, trusted 26.3 Anvil saves** and the two
+region directories, followed by an inclusive block box (at most 65,536
+voxels). This diagnostic reads actual saved data, not reconstructed or
+client-predicted lighting. Every requested chunk must be Full, carry matching
+stored coordinates, DataVersion 5023 and an explicit true `isLightOn` byte.
+Every sampled section must include a valid saved block palette and both
+2,048-byte `SkyLight` and `BlockLight` arrays. Air is read from its actual
+palette, not inferred from a missing section. Missing (including omitted
+uniform arrays), malformed or non-light-ready data is **unverified**, never
+silently interpreted as zero or 15. The reader does not generate terrain,
+save chunks or repair the region.
+
+Only compare light when every sampled voxel's normalized saved block state
+agrees. The tool reports each channel's actual value range and count of
+mismatches, with up to 20 differing positions. Exit code 0 means the explicit
+sampled geometry and both light channels match, 1 means actual sampled light
+differs, and 2 means data/geometry could not be verified. A match does not
+prove all light propagation, unsampled terrain, runtime packet delivery,
+cold-neighbor convergence, or client rendering.
+
+The no-mod [saved-light fixture](../tests/harness/saved-light-propagation.txt)
+clears a padded, fully loaded high-altitude arena on both servers, constructs
+a roof and two emitters, removes one emitter after measured ticks, and keeps
+the other across a chunk boundary. The single stopped checkpoint compares
+the actual blocks in the entire constructed area. Use an already provisioned,
+verified stock 26.3 server JAR and a matching native host; no reference
+download or GUI is required for the fixture itself. Do not pass
+`--subject-mods`.
+
+```sh
+moddedmc-harness run tests/harness/saved-light-propagation.txt \
+  --reference vanilla:/approved/26.3/server.jar --subject /built/pack-dev \
+  --bot /built/moddedmc-bot --keep --json
+moddedmc-harness compare-lights \
+  <report-directory>/checkpoint-1/reference/world/dimensions/minecraft/overworld/region \
+  <report-directory>/checkpoint-1/subject/world/dimensions/minecraft/overworld/region \
+  0 296 0 31 303 15
+```
+
+Check the harness report itself for no errors, differences or allowances
+before comparing the stopped light arrays. The inner two chunks intentionally
+contain both shade and mixed block light. Single-voxel comparisons can also
+report the actual level at the retained emitter (15,299,8), across its seam
+(16,299,8), at the removed emitter (28,299,8), open sky (1,301,1) and under the
+roof (16,301,8). Record both artifacts' exact source/hash and any missing-data
+refusal or true mismatch; do not call a skipped or incomplete snapshot parity.

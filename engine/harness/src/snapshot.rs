@@ -12,6 +12,9 @@ use uuid::Uuid;
 
 use crate::scenario::{Area, Position};
 
+mod light;
+pub use light::compare_lights;
+
 const PLAYER_FIELDS: &[&str] = &[
     "Pos",
     "Rotation",
@@ -163,6 +166,15 @@ fn read_region(
     regions: &mut BTreeMap<(i32, i32), AnvilRegion>,
     chunk: Vector2<i32>,
 ) -> Result<Option<NbtCompound>, String> {
+    read_region_chunk(dir, regions, chunk, false)
+}
+
+fn read_region_chunk(
+    dir: &Path,
+    regions: &mut BTreeMap<(i32, i32), AnvilRegion>,
+    chunk: Vector2<i32>,
+    exact: bool,
+) -> Result<Option<NbtCompound>, String> {
     use std::collections::btree_map::Entry;
     let region_pos = region_of(chunk);
     let path = dir.join(AnvilRegion::file_name(region_pos));
@@ -175,13 +187,19 @@ fn read_region(
             entry.insert(AnvilRegion::open(&path, region_pos).map_err(|e| error(&e))?)
         }
     };
-    let Some(raw) = region
-        .read_chunk(region_chunk_index(chunk))
-        .map_err(|e| error(&e))?
-    else {
+    let slot = region_chunk_index(chunk);
+    let record = if exact {
+        region.read_chunk_exact(slot)
+    } else {
+        region.read_chunk(slot)
+    };
+    let Some(raw) = record.map_err(|e| error(&e))? else {
         return Ok(None);
     };
     let nbt = AnvilRegion::decode_chunk(raw).map_err(|e| error(&e))?;
+    if exact && nbt.len() > 16 * 1024 * 1024 {
+        return Err(error(&"oversized decoded chunk for exact comparison"));
+    }
     let mut input = std::io::Cursor::new(&nbt[..]);
     let data = Nbt::read(&mut NbtReadHelperJava::new(&mut input)).map_err(|e| error(&e))?;
     if input.position() != nbt.len() as u64 {

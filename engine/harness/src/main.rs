@@ -25,7 +25,7 @@ use serde::Serialize;
 use crate::{diff::Report, process::ServerProgram, runner::Options};
 
 const USAGE: &str = "moddedmc-harness run <scenario> | run-all <directory> | self-test \
---reference <vanilla:jar|oracle:descriptor.json> [--subject <exe|vanilla:jar>] [--subject-mods <directory>] [--bot <exe>] [--run-root <dir>] [--jobs <n>] [--keep] [--json]\nmoddedmc-harness client <scenario> [--subject <exe>] [--subject-mods <directory>] [--client-launcher <path>] [--bot <exe>] [--run-root <dir>] [--port <n>] [--uncapped] [--json]\nmoddedmc-harness compare-biomes <reference-run-dir> <subject-run-dir> <x0> <y0> <z0> <x1> <y1> <z1>\nmoddedmc-harness compare-blocks <reference-region-dir> <subject-region-dir> <x0> <y0> <z0> <x1> <y1> <z1>";
+--reference <vanilla:jar|oracle:descriptor.json> [--subject <exe|vanilla:jar>] [--subject-mods <directory>] [--bot <exe>] [--run-root <dir>] [--jobs <n>] [--keep] [--json]\nmoddedmc-harness client <scenario> [--subject <exe>] [--subject-mods <directory>] [--client-launcher <path>] [--bot <exe>] [--run-root <dir>] [--port <n>] [--uncapped] [--json]\nmoddedmc-harness compare-biomes <reference-run-dir> <subject-run-dir> <x0> <y0> <z0> <x1> <y1> <z1>\nmoddedmc-harness compare-blocks <reference-region-dir> <subject-region-dir> <x0> <y0> <z0> <x1> <y1> <z1>\nmoddedmc-harness compare-lights <reference-region-dir> <subject-region-dir> <x0> <y0> <z0> <x1> <y1> <z1>";
 const WORLD_METRICS_USAGE: &str = "moddedmc-harness world-metrics <world-directory>";
 
 #[expect(clippy::print_stderr, reason = "CLI diagnostics")]
@@ -60,6 +60,7 @@ fn cli(args: &[String]) -> Result<u8, String> {
         }
         "compare-biomes" => return compare_biomes(args),
         "compare-blocks" => return compare_blocks(args),
+        "compare-lights" => return compare_lights(args),
         "world-metrics" => return world_metrics_cli(args),
         "client" => return client_cli(args),
         "client-batch" => return client_batch_cli(args),
@@ -431,6 +432,36 @@ fn compare_blocks<'a>(mut args: impl Iterator<Item = &'a str>) -> Result<u8, Str
     let count: i32 = (0..3).map(|i| area.max[i] - area.min[i] + 1).product();
     println!("{differences} differences across {count} blocks");
     Ok(u8::from(differences != 0))
+}
+
+#[expect(clippy::print_stdout, reason = "CLI saved light parity report")]
+fn compare_lights<'a>(mut args: impl Iterator<Item = &'a str>) -> Result<u8, String> {
+    let reference = args.next().ok_or("missing reference region directory")?;
+    let subject = args.next().ok_or("missing subject region directory")?;
+    let area = scenario::parse_area(&args.collect::<Vec<_>>().join(" "))?;
+    let report = snapshot::compare_lights(Path::new(reference), Path::new(subject), area)?;
+    for sample in &report.examples {
+        let [x, y, z] = sample.position;
+        println!(
+            "light @ {x} {y} {z}: sky {} vs {}, block {} vs {}",
+            sample.reference[0], sample.subject[0], sample.reference[1], sample.subject[1]
+        );
+    }
+    println!(
+        "{} explicitly sampled voxels with matching saved geometry",
+        report.samples
+    );
+    for (name, channel) in [("sky", &report.sky), ("block", &report.block)] {
+        println!(
+            "{name} light: {} differences; reference {}..{}, subject {}..{}",
+            channel.differences,
+            channel.reference_range[0],
+            channel.reference_range[1],
+            channel.subject_range[0],
+            channel.subject_range[1]
+        );
+    }
+    Ok(u8::from(report.sky.differences != 0 || report.block.differences != 0))
 }
 
 fn subject_mods_for(
