@@ -3,7 +3,8 @@ use fastnbt::Value;
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry,
     content::{
-        self, Block, BlockMaterial, ContentEvent, Placement, ShapeBox, State, World, WorldExtension,
+        self, Block, BlockMaterial, ContentEvent, Placement, ShapeBox, State, World,
+        WorldExtension, placement,
     },
     entities::Entity,
     interaction::{self, BlockUseResult, UseBlock},
@@ -29,9 +30,10 @@ static FULL: LazyLock<Mutex<Feeders>> = LazyLock::new(|| Mutex::new(HashMap::new
 pub fn require() -> Result<(), InterfaceUnavailable> {
     let content = content::require()?;
     content.require_block_material()?;
+    placement::require()?;
     for extension in [
         WorldExtension::CompareState,
-        WorldExtension::FaceSturdy,
+        WorldExtension::SupportFaces,
         WorldExtension::Raycast,
         WorldExtension::Bonemeal,
     ] {
@@ -136,8 +138,11 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
             item_model: "minecraft:item/lantern",
             states: &states,
         },
-        Some(place),
+        None,
     )?;
+    placement::require()
+        .map_err(missing)?
+        .set(reg, ID, player_place_feeder, |_| false, true)?;
     content.set_block_material(
         reg,
         ID,
@@ -644,28 +649,52 @@ pub(crate) fn place(placement: Placement<'_>) -> Option<u32> {
     if content.state(super::pack3_peel::ID) == Some(placement.state) {
         return super::pack3_peel::place(placement);
     }
-    let waterlogged = placement.world.fluid_id(placement.position)?.as_str() == "minecraft:water";
-    let prefer_hanging = placement.pitch < 0.;
-    // shortcut: full-face support approximates vanilla center support; the
-    // placement ABI cannot reject an unsupported placement.
+    None
+}
+
+fn prefer_hanging(replacing_clicked: bool, face: u8, pitch: f32) -> bool {
+    // BlockPlaceContext prioritizes the opposite of an adjacent clicked face.
+    // The feeder skips horizontal directions, so a vertical face wins over look.
+    match (replacing_clicked, face) {
+        (false, 0) => true,
+        (false, 1) => false,
+        _ => pitch < 0.,
+    }
+}
+
+fn feeder_placement(
+    pos: Pos,
+    prefer_hanging: bool,
+    water_source: bool,
+    mut can_support_center: impl FnMut(Pos, u8) -> Option<bool>,
+) -> Option<Feeder> {
     for hanging in [prefer_hanging, !prefer_hanging] {
-        let support = Pos {
-            y: placement.position.y + if hanging { 1 } else { -1 },
-            ..placement.position
-        };
-        if placement
-            .world
-            .face_sturdy(support, if hanging { 0 } else { 1 })
-        {
-            return Feeder {
+        let direction = u8::from(hanging); // down to standing support, up to hanging support
+        let support = pos.offset(0, if hanging { 1 } else { -1 }, 0);
+        if can_support_center(support, direction ^ 1)? {
+            return Some(Feeder {
                 contents: 0,
                 hanging,
-                waterlogged,
-            }
-            .id(content);
+                waterlogged: water_source,
+            });
         }
     }
     None
+}
+
+fn player_place_feeder(ctx: placement::Context<'_>) -> Option<u32> {
+    let hit = ctx.hit;
+    let content = content::require().ok()?;
+    if !Feeder::all().any(|variant| variant.id(content) == Some(hit.default_state)) {
+        return None;
+    }
+    feeder_placement(
+        hit.position,
+        prefer_hanging(hit.clicked_position == hit.position, hit.clicked_face, hit.pitch),
+        hit.water_source,
+        |pos, face| ctx.world.can_support_center(pos, face),
+    )?
+    .id(content)
 }
 
 fn water_bottle(stack: &super::MobNbt) -> bool {
@@ -750,4 +779,60 @@ fn use_feeder(click: &mut UseBlock<'_>) -> BlockUseResult {
         click.stack.shrink(1);
     }
     BlockUseResult::Success
+}
+
+#[cfg(test)]
+mod placement_tests {
+    use super::{Feeder, feeder_placement, prefer_hanging};
+    use moddedmc_api::Pos;
+
+    #[test]
+    fn adjacent_clicked_vertical_face_precedes_look_but_same_cell_does_not() {
+        assert!(prefer_hanging(false, 0, 70.));
+        assert!(!prefer_hanging(false, 1, -70.));
+        assert!(!prefer_hanging(true, 0, 70.));
+        assert!(prefer_hanging(true, 1, -70.));
+        assert!(prefer_hanging(false, 4, -35.));
+        assert!(!prefer_hanging(false, 5, 35.));
+    }
+
+    #[test]
+    fn center_support_selects_the_supported_end_and_preserves_the_source_flag() {
+        let pos = Pos { x: 1, y: 40, z: 2 };
+        let mut checked = Vec::new();
+        let feeder = feeder_placement(pos, true, true, |support, face| {
+            checked.push((support, face));
+            Some(face == 1)
+        });
+        assert_eq!(checked, [(pos.offset(0, 1, 0), 0), (pos.offset(0, -1, 0), 1)]);
+        assert_eq!(
+            feeder,
+            Some(Feeder {
+                contents: 0,
+                hanging: false,
+                waterlogged: true,
+            })
+        );
+        assert_eq!(
+            feeder_placement(pos, true, false, |support, face| {
+                assert_eq!((support, face), (pos.offset(0, 1, 0), 0));
+                Some(true)
+            }),
+            Some(Feeder {
+                contents: 0,
+                hanging: true,
+                waterlogged: false,
+            })
+        );
+        assert_eq!(feeder_placement(pos, false, false, |_, _| Some(false)), None);
+        let mut queried = 0;
+        assert_eq!(
+            feeder_placement(pos, false, true, |_, _| {
+                queried += 1;
+                None
+            }),
+            None
+        );
+        assert_eq!(queried, 1);
+    }
 }
