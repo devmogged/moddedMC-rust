@@ -41,5 +41,37 @@ cmd data get entity TestClient Inventory[{Slot:1b}].count
 expect data: 2$
 cmd execute positioned 8.5 152 16 unless entity @e[type=minecraft:item,distance=..6,nbt={Item:{id:"minecraft:sweet_berries",components:{"minecraft:custom_data":{Recovery:97}}}}]
 expect ^Test passed$
+# Keep the first marked volley and cannon. A separate unenchanted cannon
+# now fires one marked Stew from the actual offhand and returns only the bowl.
+client camera {"pos":[8.5,150,4.5],"yaw":0,"pitch":0}
+cmd item replace entity TestClient hotbar.2 with create:potato_cannon[minecraft:custom_data={FallbackCannon:98}]
+cmd item replace entity TestClient weapon.offhand with minecraft:suspicious_stew[minecraft:custom_data={FallbackStew:99}] 1
+client hotbar_select {"slot":2}
+cmd execute if data entity TestClient {SelectedItemSlot:2} if data entity TestClient Inventory[{Slot:0b,id:"create:potato_cannon",components:{"minecraft:damage":1}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:sweet_berries",count:2,components:{"minecraft:custom_data":{Recovery:97}}}] if data entity TestClient Inventory[{Slot:2b,id:"create:potato_cannon",count:1,components:{"minecraft:custom_data":{FallbackCannon:98}}}] unless data entity TestClient Inventory[{Slot:2b}].components."minecraft:enchantments" if data entity TestClient equipment.offhand{id:"minecraft:suspicious_stew",count:1,components:{"minecraft:custom_data":{FallbackStew:99}}} unless data entity TestClient Inventory[{id:"minecraft:bowl"}] run say FallbackOffer
+expect ^.*\bFallbackOffer$
+client-step 2 use {"ticks":1}
+tick 28
+cmd execute if data entity TestClient Inventory[{Slot:2b,id:"create:potato_cannon",components:{"minecraft:damage":1,"minecraft:custom_data":{FallbackCannon:98}}}] unless data entity TestClient Inventory[{id:"minecraft:suspicious_stew",components:{"minecraft:custom_data":{FallbackStew:99}}}] unless entity @e[type=minecraft:interaction] run say FallbackDebit
+expect ^.*\bFallbackDebit$
+cmd execute positioned 8.5 152 16 if entity @e[type=minecraft:item,distance=..6,nbt={Item:{id:"minecraft:bowl",count:1}}]
+expect ^Test passed\. Count: 1$
+cmd execute positioned 8.5 152 16 unless entity @e[type=minecraft:item,distance=..6,nbt={Item:{id:"minecraft:suspicious_stew",components:{"minecraft:custom_data":{FallbackStew:99}}}}]
+expect ^Test passed$
+cmd execute positioned 8.5 152 16 at @e[type=minecraft:item,distance=..6,nbt={Item:{id:"minecraft:bowl",count:1}},limit=1] run tp TestClient ~ ~ ~
+tick 25
+cmd clear TestClient minecraft:bowl 0
+expect ^Found 1 matching item\(s\) on player TestClient$
+cmd execute positioned 8.5 152 16 unless entity @e[type=minecraft:item,distance=..6,nbt={Item:{id:"minecraft:bowl"}}] unless entity @e[type=minecraft:item,distance=..6,nbt={Item:{id:"minecraft:suspicious_stew"}}] if data entity TestClient Inventory[{Slot:0b,id:"create:potato_cannon",components:{"minecraft:damage":1}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:sweet_berries",count:2,components:{"minecraft:custom_data":{Recovery:97}}}] run say FallbackPaidOnce
+expect ^.*\bFallbackPaidOnce$
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+cmd clear TestClient minecraft:bowl 0
+expect ^Found 1 matching item\(s\) on player TestClient$
+cmd execute positioned 8.5 152 16 unless entity @e[type=minecraft:item,distance=..6,nbt={Item:{id:"minecraft:bowl"}}] unless entity @e[type=minecraft:item,distance=..6,nbt={Item:{id:"minecraft:suspicious_stew"}}] unless entity @e[type=minecraft:interaction] if data entity TestClient Inventory[{Slot:0b,id:"create:potato_cannon",components:{"minecraft:damage":1}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:sweet_berries",count:2,components:{"minecraft:custom_data":{Recovery:97}}}] if data entity TestClient Inventory[{Slot:2b,id:"create:potato_cannon",components:{"minecraft:damage":1,"minecraft:custom_data":{FallbackCannon:98}}}] unless data entity TestClient Inventory[{id:"minecraft:suspicious_stew",components:{"minecraft:custom_data":{FallbackStew:99}}}] run say FallbackColdOnce
+expect ^.*\bFallbackColdOnce$
+client assert_no_render_errors
 client disconnect
 stop

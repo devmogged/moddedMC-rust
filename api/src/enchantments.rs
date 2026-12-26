@@ -186,6 +186,42 @@ impl Enchantments {
         })
     }
 
+    /// Require fixed intrinsic-level registration on the host at startup.
+    pub fn require_intrinsic_levels(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(offset_of!(abi::EnchantmentsV1, add_intrinsic_level))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: abi::ENCHANTMENTS,
+                version: 1,
+            })
+    }
+
+    /// Give this mod's staged native item a fixed effective gameplay level,
+    /// without a saved enchantment or glint, and refuse redundant ordinary
+    /// acquisition. Currently the host supports Aqua Affinity I only.
+    pub fn add_intrinsic_level(
+        self,
+        registry: &mut Registry<'_>,
+        enchantment: &str,
+        item: &str,
+        level: i32,
+    ) -> Result<(), RegistrationError> {
+        let api = self
+            .0
+            .upto(offset_of!(abi::EnchantmentsV1, add_intrinsic_level))
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        // SAFETY: the appended field is present; registration and strings are borrowed.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).add_intrinsic_level).read())(
+                registry.reg,
+                enchantment.into(),
+                item.into(),
+                level,
+            )
+        })
+    }
+
     /// Copy the registry and resolved exclusivity sets. Pass an item ID to also
     /// evaluate supported/primary predicates (plain books are eligible for either).
     /// None is returned when the host cannot produce a complete snapshot.

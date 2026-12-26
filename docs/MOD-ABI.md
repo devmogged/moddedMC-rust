@@ -244,7 +244,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:dragon_fight_drops](#dragon-fight-drops-moddedmcdragon_fight_drops-v1) | v1 | `add` |
 | [moddedmc:effect_breathing](#effect-breathing-policy-moddedmceffect_breathing-v1) | v1 | `configure`, `state`, `set_signed_air` |
 | `moddedmc:effects` | v1 | `play_sound`, `particles`, `play_entity_sound`, `particles_with_options`, `on_effect`, `boss_bar`, `remove_boss_bar`, `loop_music`, `stop_music`, `block_animation`, `start_entity_audio`, `stop_entity_audio`, `set_entity_silent`, `active_effects`, `fall_distance`, `entity_chatter`, `add_effect_with_flags`, `has_effect`, `camera_impulse`, `screen_shake`, `debug_overlay`, `debug_allowed`, `debug_ground_path`, `debug_goals`, `mob_experience_reward`, `experience_orb_value`, `arrow_lifecycle`, `player_afterimage`, `custom_explosion`, `register_custom_effect`, `effect_instance`, `emit_game_event`, `mob_sounds`, `play_player_sound`, `mob_explosion`, `teams_allow_damage`, `projectile_left_owner`, `projectile_can_hit`, `ignite_at`, `absorb_experience_orb`, `custom_explosion_with_fire`, `spawn_visual_lightning`, `custom_particles`, `pvp_allowed`, `can_harm_player`, `experience_orb_snapshot`, `debit_experience_orb`, `item_stack_particles`, `block_explosion`, `enable_full_hunger_food_use`, `natural_regeneration`, `set_food_exhaustion`, `boat_acceleration`, `mounted_view`, `play_block_break_sound`, `status_effect_in_tag`, `private_custom_particle`, `offer_mounted_use`, `teams_allow_collision`, `queue_mob_explosion`, `mob_sound_profile`, `tracked_boss_bar`, `alternate_mob_sounds`, `entity_explosion_keep`, `play_block_hit_sound`, `held_item_animation`, `custom_effect_policy`, `set_living_health`, `spawn_registered_cloud`, `fluid_transparent_mob_explosion`, `fluid_transparent_mob_explosion_sound`, `spawn_registered_cloud_group` |
-| `moddedmc:enchantments` | v1 | `snapshot`, `item_enchantability`, `add_enchantment_support`, `add_enchantment_tag_rule`, `apply_tagged` |
+| `moddedmc:enchantments` | v1 | `snapshot`, `item_enchantability`, `add_enchantment_support`, `add_enchantment_tag_rule`, `apply_tagged`, `add_intrinsic_level` |
 | [moddedmc:energy_world](#world-energy-plans-moddedmcenergy_world-v1) | v1 | `plan` |
 | [moddedmc:entities](#native-guard-disrupting-hit-moddedmcentities-v1-suffix) | v1 | `on_entity_inside`, `view`, `type_id`, `change`, `id`, `with_entity`, `flags`, `move_by`, `set_position`, `body`, `reset_fall_distance`, `add_effect`, `step_height`, `set_step_height`, `entities_in`, `has_indirect_passenger`, `data`, `set_data`, `may_build`, `spawn_carrier`, `discard`, `start_riding`, `stop_riding`, `vehicle`, `entities_matching`, `as_player`, `with_player_context`, `hurt`, `has_scoreboard_tag`, `players`, `age`, `hurt_by`, `remove_effect`, `attribute_value`, `ticks_frozen`, `set_ticks_frozen`, `spawn_projectile`, `projectile_owner`, `can_freeze`, `shulker_bullet_target`, `player_inventory_item`, `player_inventory_stack`, `player_fall_flying`, `set_player_fall_flying`, `player_flight_boost`, `player_selected_slot`, `can_move_by`, `player_item_cooldown`, `player_damage_held_item`, `player_reset_attack`, `is_attackable`, `broadcast_event`, `remove_all_effects`, `set_custom_name`, `player_fall_state`, `game_events`, `on_item_destroyed`, `mob_geometry`, `mob_spawn_clear`, `eye_height`, `with_entity_uuid`, `set_incoming_damage`, `collision_box_clear`, `set_pitch`, `air_supply`, `set_air_supply`, `navigation_state`, `is_projectile`, `on_damage_accepted`, `drop_damage_loot`, `previous_position`, `on_damage_observed`, `on_damage_rejected`, `perception_state`, `water_contact`, `on_item_loss`, `player_activity`, `on_item_explosion_immunity`, `entity_horizontal_collision`, `entity_in_wall`, `teleport_with_passengers`, `discard_journaled`, `compare_data_archive`, `is_arthropod`, `display_name`, `on_ground_spawn_position`, `clean_grounded_arrows`, `on_hurt_cooldown`, `discard_villager`, `burning_raid_banner`, `is_pickable`, `player_permission_level`, `player_is_listed_operator`, `player_has_named_permission`, `entity_vertical_collision`, `trace_motion`, `seat_occupant`, `controlling_passenger`, `is_animal`, `is_enemy`, `is_crouching`, `world_random_int`, `combat_random_int`, `combat_random_float`, `combat_random_gaussian`, `dominant_arm`, `is_equine`, `equine_control`, `notify_arrow_hit`, `is_simulated_player`, `launch_from_vehicle`, `item_frame`, `damage_blocking_item`, `registry_id`, `opaque_data`, `set_opaque_data`, `set_mob_dimensions`, `fluid_depths`, `previous_yaw`, `projectile_owner_uuid`, `set_mob_collision_disabled`, `reset_player_floating_ticks`, `player_has_item_prefix`, `fire_immune`, `set_player_look`, `try_start_player_glide`, `incoming_hit_region`, `hurt_by_disabling_shield` |
 | `moddedmc:entity_container_mob_extract` | v1 | `slots`, `stack`, `extract` |
@@ -433,7 +433,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:worldgen_structure_terrain](#structure-terrain-moddedmcworldgen_structure_terrain-v1) | v1 | `sample`, `ocean_floor`, `floor`, `align_floor` |
 | `moddedmc:worldgen_structures` | v1 | `structures`, `placements`, `spread_candidate`, `ring_chunks`, `structure_start` |
 | [moddedmc:worn_cargo_menu](#acknowledged-worn-player-cargo-moddedmcworn_cargo_menu-v1) | v1 | `register`, `request` |
-| [moddedmc:worn_fluid_motion](#worn-fluid-motion-moddedmcworn_fluid_motion-v1) | v1 | `adjust` |
+| [moddedmc:worn_fluid_motion](#worn-fluid-motion-moddedmcworn_fluid_motion-v1) | v1 | `adjust`, optional `block_swim_start` |
 <!-- interface-index:end -->
 
 ### Seeded block biome (`moddedmc:seeded_block_biome` v1)
@@ -487,7 +487,7 @@ offline or fake score holders; they are not entity handles.
   scores. The native world save persists the objective and score rows through
   regular save and graceful shutdown.
 
-`moddedmc:enchantments` v1 is a 40-byte table (64-bit), with
+The original `moddedmc:enchantments` v1 prefix is 40 bytes (64-bit), with
 `snapshot(item, ctx, visit)` at offset 8 and `item_enchantability(item)`
 at offset 16. The appended `add_enchantment_support(reg, enchantment, item, primary)`
 at offset 24 stages admission for an item already registered by the calling mod.
@@ -1390,6 +1390,7 @@ the effective value when a recipe needs it.
 | | `on_pre_use_ray(reg, callback)` | Byte 328. Require `InteractionExtension::PreUseRay`. Opt-in synchronous Java air/block use before native item and block effects, for any physical hand and item owner. The borrowed `PreUseRay` includes canonical saved stack NBT (empty bytes for empty hand), world, player, eye, clipped end, native block reach, optional authoritative block position and face (0–5), main-hand, sneaking and native may-build ability. A block packet must match the first outline hit within reach; spectators, dead players, protected hit blocks and border hits do not dispatch. True handles; false must have no side effects and continues normal use. Registration order, first true wins. Consumers must validate their own live targets, permissions at any changed positions and atomic pickup. Companion capability bit 16 enables one main-hand use on an empty-hand miss and gesture boundaries around native use packets. Each hand is offered at most once per marked gesture; after handling, later use packets in that gesture only resync client prediction. Unmarked packets are offered individually. |
 | | `exchange_at_use_ray(world, player, target, state, main_hand, expected, output)` | Byte 400. Require `InteractionExtension::UseRayExchange`. In a pre-use ray handler, `PreUseRay::exchange` checks that a loaded target still has the expected state and admits player interaction. It gives the result and debits one from the exact physical hand outside creative. Survival overflow is journaled with the debit. A successful exchange swings the used hand. |
 | | `settle_growth_at_use_ray(world, player, edit)` | Require `require_use_ray_growth()`. In a submitted `PreUseRay`, settle one matching physical hand and one exact loaded cell, with an optional native ground stack at the server's actual clipped hit. The source cell can guard the action without changing, so a successful no-drop roll still takes one Survival input. Creative retains it. Invalid or stale hits refuse without a debit, visual cue, or output. A committed action emits the stock plant-growth cue (1505). |
+| | `register_entity_reach_from_blocks(reg, item)` | Require `require_entity_reach_from_blocks()`. Register one actual item owned by this content registration. On an ordinary Java attack or use packet, try the unchanged native range first. Only its failure can admit an exact live held item with a same-world, pickable target within the current native block range measured center-to-center, minus three blocks without native line of sight. All existing target, attack, PVP and interaction rules still apply. |
 | | `on_player_will_destroy(reg, callback)` | Vanilla `Block.playerWillDestroy` for the mod's content blocks: called with the player, position, state and creative after the break is accepted, before drops and removal. Appended: require `InteractionExtension::PlayerWillDestroy`. |
 | | `on_player_destroyed(reg, callback)` | Vanilla `Block.destroy` timing: after a successful player removal of the mod's content block, with its original state, player, position and creative flag. Not called for ordinary replacement or explosions. Appended: require `InteractionExtension::PlayerDestroyed`. |
 | | `on_redstone(reg, signal, connects)` | Redstone output for the mod's content blocks. `connects(state, direction)` is vanilla `isSignalSource()` with NeoForge `canConnectRedstone(direction)` and decides where wire connects; `signal(world, pos, state, direction, direct)` is vanilla `getSignal`, or `getDirectSignal` when `direct`, called for every neighbour query as vanilla does, clamped to 15. Directions are vanilla's argument in order down, up, north, south, west, east. Block writes that change a state already notify neighbours, so wire and lamps update. Appended: require `InteractionExtension::Redstone`. |
@@ -2878,7 +2879,15 @@ includes inputs, collisions, pose, flight, eye depth and the previous lava
 floor contact. An accepting rule may alter finite velocity and the pre-water
 ground bit. Other writes are ignored; dry travel and entities without worn
 footwear are not dispatched. Clients that predict custom movement should
-apply the same rule to their local actor.
+apply the same rule to their local actor. The original travel callback only
+receives water-before-travel and lava-after-move phases.
+
+The optional `block_swim_start` member (offset 16, table size 24 on 64-bit hosts)
+registers an independent read-only predicate of the actual worn footwear ID.
+True refuses an otherwise admitted new native water swim; it exposes no
+mutable movement frame. Existing swimmers and flying players retain ordinary
+transitions, and old travel registrations are not invoked for admission.
+SDK: size-check `FluidMotion::require_swim_start()` before registering.
 
 ### Committed player block mining (`moddedmc:player_block_mining` v1)
 
@@ -3825,8 +3834,8 @@ key; a veto does not replace it.
 
 ## Living knockback (`moddedmc:living_knockback` v1)
 
-Require `living_knockback::require()` in `Mod::start`. The independent 64-bit
-table is 16 bytes, with `size` at byte 0 and `on_strength` at byte 8. Register
+Require `living_knockback::require()` in `Mod::start`. The original 64-bit
+16-byte prefix has `size` at byte 0 and `on_strength` at byte 8. Register
 one synchronous, read-only strength policy per mod during `Mod::register`.
 Each callback borrows the world, living victim and optional native credited
 attacker (kill credit at the time of the hit), plus the original and current
@@ -3837,6 +3846,11 @@ Handles are valid only for the call. The native calculation applies ordinary
 knockback resistance, direction, velocity and player synchronization after the
 policy. Raw entity pushes, explosions and mob-specific overrides that bypass
 the ordinary living knockback calculation are unaffected.
+The optional 24-byte source-aware suffix at byte 16 is checked by
+`require_source()`. `on_strength_with_source` receives the exact direct and
+causing entities for this native damage-linked living knockback, never stale
+kill credit, after the legacy strength policy and before resistance. Explicit
+extra-attack knockback and other push paths do not invoke the new policy.
 
 ## Managed recipe book (`moddedmc:managed_recipe_book` v1)
 
@@ -4848,6 +4862,11 @@ ground movement and jumping on a hopping carrier. For `Effects::mob_sounds`,
 `on_damage_observed` at offset 576 registers a read-only attempted-hit
 observer before the native invulnerability and hurt-cooldown checks, with
 the original source scope. Require `EntitiesExtension::DamageObserved`.
+The optional `on_incoming_damage` suffix instead observes a native living hit
+only after invulnerability, life and fire gates, before shield/mitigation or
+cooldown. Require `require_incoming_damage()` before registering one non-vetoing
+observer. The existing `mob_ai::damage_source()` exposes this call's exact
+direct and causing IDs. This does not change the older attempted-hit callback.
 
 `on_damage_rejected` at offset 584 registers a non-vetoing per-mob observer
 when native living damage returns false, including immunity, cancellation and
@@ -8573,6 +8592,11 @@ position. Require `EntitiesExtension::PreviousPosition`.
 `on_damage_observed` at offset 576 registers a read-only attempted-hit
 observer before the native invulnerability and hurt-cooldown checks, with
 the original source scope. Require `EntitiesExtension::DamageObserved`.
+The optional `on_incoming_damage` suffix instead observes a native living hit
+only after invulnerability, life and fire gates, before shield/mitigation or
+cooldown. Require `require_incoming_damage()` before registering one non-vetoing
+observer. The existing `mob_ai::damage_source()` exposes this call's exact
+direct and causing IDs. This does not change the older attempted-hit callback.
 
 `on_damage_rejected` at offset 584 registers a non-vetoing per-mob observer
 when native living damage returns false, including immunity, cancellation and
@@ -10702,6 +10726,20 @@ the ID. The plain-fluid prefix continues to address the empty patch.
 The append-only `EnchantmentsV1::apply_tagged` operation applies the native
 cost-based enchantment selector to a saved stack and a resolved enchantment
 tag. It emits the proposed stack without mutating equipment or inventories.
+
+At byte 48 (table size 56 on 64-bit), `add_intrinsic_level(reg, enchantment,
+item, level)` stages a fixed effective level and rejects its redundant ordinary
+supported/primary admission for the calling mod's already staged native item.
+Currently only `minecraft:aqua_affinity` level one is implemented. Intrinsic
+levels never become saved enchantments, glint, or extractable book contents;
+an existing saved patch remains untouched. The existing item or tag admission
+rules cannot override this precise prohibition. Other items and enchantments
+retain their prior admission. Failed or duplicate registration is rejected.
+SDK: `require_intrinsic_levels()` and `add_intrinsic_level`. Old prefixes keep
+their original offsets; check the table size before invoking the appended
+registration. Native gameplay uses the effective level, including the released
+head-only submerged mining modifier and the controlling player's actor-tool
+mining check.
 
 
 `EquipmentV1::on_equipment_conversion` observes an owned stack retained by a

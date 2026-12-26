@@ -39,6 +39,9 @@ pub enum Support {
         tag_prefix: String,
         supported_as_primary: bool,
     },
+    IntrinsicAquaAffinity {
+        item: String,
+    },
 }
 
 pub fn commit(support: Vec<Support>) {
@@ -63,6 +66,9 @@ pub fn commit(support: Vec<Support>) {
                     tag_prefix,
                     supported_as_primary,
                 );
+            }
+            Support::IntrinsicAquaAffinity { item } => {
+                tag_overlay::add_intrinsic_aqua_affinity(item);
             }
         }
     }
@@ -135,6 +141,55 @@ unsafe extern "C" fn add_enchantment_support(
         primary,
     });
     code::OK
+}
+
+unsafe extern "C" fn add_intrinsic_level(
+    reg: Reg,
+    enchantment: Str,
+    item: Str,
+    level: i32,
+) -> i32 {
+    if enchantment.len == 0
+        || enchantment.len > 512
+        || enchantment.ptr.is_null()
+        || item.len == 0
+        || item.len > 256
+        || item.ptr.is_null()
+    {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: the registration and bounded string slices are borrowed for this call.
+    let (staging, enchantment, item) = unsafe {
+        (
+            crate::native::staging(reg),
+            std::str::from_utf8(enchantment.bytes()),
+            std::str::from_utf8(item.bytes()),
+        )
+    };
+    let (Ok(enchantment), Ok(item)) = (enchantment, item) else {
+        return code::INVALID_DEFINITION;
+    };
+    // Admit only the real native effect currently implemented by the owner.
+    // The rule is staged against the caller's own item, not an arbitrary
+    // vanilla or other-mod item. Numeric IDs are assigned later.
+    if !supported_intrinsic_level(enchantment, level)
+        || !crate::content::staged_item(staging, item)
+    {
+        return code::INVALID_DEFINITION;
+    }
+    if staging.enchantment_support.iter().any(|rule| {
+        matches!(rule, Support::IntrinsicAquaAffinity { item: existing } if existing == item)
+    }) {
+        return code::DUPLICATE_ID;
+    }
+    staging.enchantment_support.push(Support::IntrinsicAquaAffinity {
+        item: item.to_owned(),
+    });
+    code::OK
+}
+
+fn supported_intrinsic_level(enchantment: &str, level: i32) -> bool {
+    level == 1 && canonical(enchantment).as_deref() == Some(Enchantment::AQUA_AFFINITY.name)
 }
 
 fn canonical(id: &str) -> Option<String> {
@@ -372,4 +427,22 @@ pub static ENCHANTMENTS: abi::EnchantmentsV1 = abi::EnchantmentsV1 {
     add_enchantment_support,
     add_enchantment_tag_rule,
     apply_tagged,
+    add_intrinsic_level,
 };
+
+#[cfg(test)]
+mod intrinsic_levels_tests {
+    use super::supported_intrinsic_level;
+
+    #[test]
+    fn only_the_implemented_native_fixed_aqua_level_is_admitted() {
+        assert!(supported_intrinsic_level("minecraft:aqua_affinity", 1));
+        assert!(supported_intrinsic_level("aqua_affinity", 1));
+        assert!(!supported_intrinsic_level("minecraft:aqua_affinity", 0));
+        assert!(!supported_intrinsic_level("minecraft:aqua_affinity", 2));
+        assert!(!supported_intrinsic_level("minecraft:respiration", 1));
+        assert!(!supported_intrinsic_level("other:aqua_affinity", 1));
+        assert!(!supported_intrinsic_level("minecraft:aqua_affinity/unknown", 1));
+    }
+}
+

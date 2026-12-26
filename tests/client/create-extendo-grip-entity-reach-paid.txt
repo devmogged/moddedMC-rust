@@ -1,0 +1,164 @@
+# Stock player inputs use the released click-only ray when the normal pick misses; no fake entity action.
+seed 20261210
+area -5 148 -5 8 157 18
+gamerules deterministic
+properties gamemode=survival
+properties save-player-data=true
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:mob_drops false
+cmd fill -4 150 -4 7 156 17 minecraft:air
+cmd fill -4 149 -4 7 149 17 minecraft:smooth_stone
+live 120000
+client join {"timeout_ms":120000}
+freeze
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with minecraft:wooden_sword[minecraft:custom_data={ReachSword:71}]
+cmd item replace entity TestClient hotbar.1 with create:extendo_grip[minecraft:custom_data={ReachOff:72}]
+cmd item replace entity TestClient hotbar.2 with create:extendo_grip[minecraft:custom_data={ReachMain:73}]
+cmd item replace entity TestClient hotbar.3 with minecraft:red_dye[minecraft:custom_data={ReachDye:74}] 2
+client hotbar_select {"slot":0}
+client camera {"pos":[0.5,150,0.5],"yaw":0,"pitch":5}
+tick 20
+cmd attribute TestClient minecraft:block_interaction_range get
+expect ^The value of attribute Block Interaction Range for entity TestClient is 4\.5$
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:custom_data":{ReachSword:71}}}] unless data entity TestClient Inventory[{Slot:0b}].components."minecraft:damage" if data entity TestClient Inventory[{Slot:2b,id:"create:extendo_grip",count:1,components:{"minecraft:custom_data":{ReachMain:73}}}] unless data entity TestClient Inventory[{Slot:2b}].components."minecraft:damage" if data entity TestClient Inventory[{Slot:1b,id:"create:extendo_grip",count:1,components:{"minecraft:custom_data":{ReachOff:72}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:red_dye",count:2,components:{"minecraft:custom_data":{ReachDye:74}}}] unless data entity TestClient equipment.offhand run say ReachStockPayersBefore
+expect ReachStockPayersBefore$
+cmd summon minecraft:cow 0.5 150 6.5 {Tags:["ReachStockOrdinary"],UUID:[I;0,0,0,611],PersistenceRequired:1b}
+cmd attribute @e[tag=ReachStockOrdinary,limit=1] minecraft:max_health base set 40
+cmd data merge entity @e[tag=ReachStockOrdinary,limit=1] {Health:40f}
+cmd attribute @e[tag=ReachStockOrdinary,limit=1] minecraft:movement_speed base set 0
+cmd attribute @e[tag=ReachStockOrdinary,limit=1] minecraft:knockback_resistance base set 0
+cmd data get entity @e[tag=ReachStockOrdinary,limit=1] Health
+expect following entity data: 40(?:\.0)?f$
+client-step 2 wait_ticks {"ticks":2}
+client assert_pick {"expected":null}
+client-step 2 attack {"phase":"tap"}
+tick 3
+cmd data get entity @e[tag=ReachStockOrdinary,limit=1] Health
+expect following entity data: 40(?:\.0)?f$
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:custom_data":{ReachSword:71}}}] unless data entity TestClient Inventory[{Slot:0b}].components."minecraft:damage" run say ReachStockOrdinaryNoWear
+expect ReachStockOrdinaryNoWear$
+client hotbar_select {"slot":1}
+client-step 2 key_press {"mapping":"key.swapOffhand","ticks":1}
+client hotbar_select {"slot":0}
+tick 20
+cmd attribute TestClient minecraft:block_interaction_range get
+expect ^The value of attribute Block Interaction Range for entity TestClient is 7\.5$
+cmd execute if data entity TestClient equipment.offhand{id:"create:extendo_grip",count:1,components:{"minecraft:custom_data":{ReachOff:72}}} unless data entity TestClient Inventory[{Slot:1b}] run say ReachStockSinglePhysical
+expect ReachStockSinglePhysical$
+client look_at {"yaw":0,"pitch":5}
+client assert_pick {"expected":null}
+client-step 2 attack {"phase":"tap"}
+cmd data get entity @e[tag=ReachStockOrdinary,limit=1] Health
+expect following entity data: (?:[0-9]|[1-3][0-9])(?:\.\d+)?f$
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:custom_data":{ReachSword:71},"minecraft:damage":1}}] if data entity TestClient equipment.offhand{id:"create:extendo_grip",count:1,components:{"minecraft:custom_data":{ReachOff:72},"minecraft:damage":1}} if data entity TestClient Inventory[{Slot:2b,id:"create:extendo_grip",count:1,components:{"minecraft:custom_data":{ReachMain:73}}}] unless data entity TestClient Inventory[{Slot:2b}].components."minecraft:damage" run say ReachStockSinglePaid
+expect ReachStockSinglePaid$
+cmd kill @e[tag=ReachStockOrdinary,limit=1]
+tick 25
+cmd execute unless entity @e[tag=ReachStockOrdinary]
+expect ^Test passed$
+client camera {"pos":[0.5,150,0.5],"yaw":0,"pitch":5}
+tick 20
+cmd summon minecraft:cow 0.5 150 9.0 {Tags:["ReachStockFar"],UUID:[I;0,0,0,612],PersistenceRequired:1b}
+cmd attribute @e[tag=ReachStockFar,limit=1] minecraft:max_health base set 40
+cmd data merge entity @e[tag=ReachStockFar,limit=1] {Health:40f}
+cmd attribute @e[tag=ReachStockFar,limit=1] minecraft:movement_speed base set 0
+cmd attribute @e[tag=ReachStockFar,limit=1] minecraft:knockback_resistance base set 0
+cmd data get entity @e[tag=ReachStockFar,limit=1] Health
+expect following entity data: 40(?:\.0)?f$
+client-step 2 wait_ticks {"ticks":2}
+client assert_pick {"expected":null}
+client-step 2 attack {"phase":"tap"}
+tick 3
+cmd data get entity @e[tag=ReachStockFar,limit=1] Health
+expect following entity data: 40(?:\.0)?f$
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:custom_data":{ReachSword:71},"minecraft:damage":1}}] if data entity TestClient equipment.offhand{id:"create:extendo_grip",count:1,components:{"minecraft:custom_data":{ReachOff:72},"minecraft:damage":1}} if data entity TestClient Inventory[{Slot:2b,id:"create:extendo_grip",count:1,components:{"minecraft:custom_data":{ReachMain:73}}}] unless data entity TestClient Inventory[{Slot:2b}].components."minecraft:damage" run say ReachStockSingleFarUnpaid
+expect ReachStockSingleFarUnpaid$
+cmd fill -1 150 4 1 152 4 minecraft:bedrock
+cmd summon minecraft:cow 0.5 150 6.5 {Tags:["ReachStockOccluded"],UUID:[I;0,0,0,613],PersistenceRequired:1b}
+cmd attribute @e[tag=ReachStockOccluded,limit=1] minecraft:max_health base set 40
+cmd data merge entity @e[tag=ReachStockOccluded,limit=1] {Health:40f}
+cmd attribute @e[tag=ReachStockOccluded,limit=1] minecraft:movement_speed base set 0
+cmd attribute @e[tag=ReachStockOccluded,limit=1] minecraft:knockback_resistance base set 0
+cmd data get entity @e[tag=ReachStockOccluded,limit=1] Health
+expect following entity data: 40(?:\.0)?f$
+client-step 2 wait_ticks {"ticks":2}
+client look_at {"yaw":0,"pitch":5}
+client assert_pick {"expected":{"type":"block","block_pos":[0,151,4],"face":"north"}}
+client-step 2 attack {"phase":"tap"}
+tick 3
+cmd data get entity @e[tag=ReachStockOccluded,limit=1] Health
+expect following entity data: 40(?:\.0)?f$
+cmd execute if block 0 151 4 minecraft:bedrock if data entity TestClient Inventory[{Slot:0b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:custom_data":{ReachSword:71},"minecraft:damage":1}}] if data entity TestClient equipment.offhand{id:"create:extendo_grip",count:1,components:{"minecraft:custom_data":{ReachOff:72},"minecraft:damage":1}} if data entity TestClient Inventory[{Slot:2b,id:"create:extendo_grip",count:1,components:{"minecraft:custom_data":{ReachMain:73}}}] unless data entity TestClient Inventory[{Slot:2b}].components."minecraft:damage" run say ReachStockBlockPriorityUnpaid
+expect ReachStockBlockPriorityUnpaid$
+cmd kill @e[tag=ReachStockOccluded,limit=1]
+tick 25
+cmd execute unless entity @e[tag=ReachStockOccluded]
+expect ^Test passed$
+client camera {"pos":[0.5,150,0.5],"yaw":0,"pitch":5}
+tick 20
+cmd fill -1 150 4 1 152 4 minecraft:air
+client hotbar_select {"slot":2}
+tick 20
+cmd attribute TestClient minecraft:block_interaction_range get
+expect ^The value of attribute Block Interaction Range for entity TestClient is 9\.5$
+client look_at {"yaw":0,"pitch":5}
+client assert_pick {"expected":null}
+client-step 2 attack {"phase":"tap"}
+cmd data get entity @e[tag=ReachStockFar,limit=1] Health
+expect following entity data: (?:[0-9]|[1-3][0-9])(?:\.\d+)?f$
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:custom_data":{ReachSword:71},"minecraft:damage":1}}] if data entity TestClient equipment.offhand{id:"create:extendo_grip",count:1,components:{"minecraft:custom_data":{ReachOff:72},"minecraft:damage":1}} if data entity TestClient Inventory[{Slot:2b,id:"create:extendo_grip",count:1,components:{"minecraft:custom_data":{ReachMain:73},"minecraft:damage":1}}] run say ReachStockDualPaidMainOnly
+expect ReachStockDualPaidMainOnly$
+cmd kill @e[tag=ReachStockFar,limit=1]
+tick 25
+cmd execute unless entity @e[tag=ReachStockFar]
+expect ^Test passed$
+client camera {"pos":[0.5,150,0.5],"yaw":0,"pitch":5}
+tick 20
+client hotbar_select {"slot":3}
+tick 3
+cmd attribute TestClient minecraft:block_interaction_range get
+expect ^The value of attribute Block Interaction Range for entity TestClient is 7\.5$
+cmd summon minecraft:sheep 0.5 150 6.5 {Tags:["ReachStockSheepWarm"],UUID:[I;0,0,0,614],Color:0b,Sheared:0b,PersistenceRequired:1b}
+cmd attribute @e[tag=ReachStockSheepWarm,limit=1] minecraft:movement_speed base set 0
+cmd data merge entity @e[tag=ReachStockSheepWarm,limit=1] {Color:0b,Sheared:0b}
+cmd data get entity @e[tag=ReachStockSheepWarm,limit=1] Color
+expect following entity data: 0b$
+client-step 2 wait_ticks {"ticks":2}
+client look_at {"pos":[0.5,150.9,6.5]}
+client assert_pick {"expected":null}
+client-step 2 use {"phase":"tap"}
+cmd data get entity @e[tag=ReachStockSheepWarm,limit=1] Color
+expect following entity data: 14b$
+cmd execute if data entity TestClient Inventory[{Slot:3b,id:"minecraft:red_dye",count:1,components:{"minecraft:custom_data":{ReachDye:74}}}] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:custom_data":{ReachSword:71},"minecraft:damage":1}}] if data entity TestClient equipment.offhand{id:"create:extendo_grip",count:1,components:{"minecraft:custom_data":{ReachOff:72},"minecraft:damage":1}} if data entity TestClient Inventory[{Slot:2b,id:"create:extendo_grip",count:1,components:{"minecraft:custom_data":{ReachMain:73},"minecraft:damage":1}}] run say ReachStockWarmDyePaid
+expect ReachStockWarmDyePaid$
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+cmd execute if entity @e[tag=ReachStockSheepWarm,nbt={Color:14b}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:red_dye",count:1,components:{"minecraft:custom_data":{ReachDye:74}}}] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:custom_data":{ReachSword:71},"minecraft:damage":1}}] if data entity TestClient equipment.offhand{id:"create:extendo_grip",count:1,components:{"minecraft:custom_data":{ReachOff:72},"minecraft:damage":1}} if data entity TestClient Inventory[{Slot:2b,id:"create:extendo_grip",count:1,components:{"minecraft:custom_data":{ReachMain:73},"minecraft:damage":1}}] run say ReachStockColdPhysical
+expect ReachStockColdPhysical$
+client camera {"pos":[0.5,150,0.5],"yaw":0,"pitch":5}
+tick 3
+cmd attribute TestClient minecraft:block_interaction_range get
+expect ^The value of attribute Block Interaction Range for entity TestClient is 7\.5$
+cmd summon minecraft:sheep 1.5 150 6.5 {Tags:["ReachStockSheepCold"],UUID:[I;0,0,0,615],Color:0b,Sheared:0b,PersistenceRequired:1b}
+cmd attribute @e[tag=ReachStockSheepCold,limit=1] minecraft:movement_speed base set 0
+cmd data merge entity @e[tag=ReachStockSheepCold,limit=1] {Color:0b,Sheared:0b}
+cmd data get entity @e[tag=ReachStockSheepCold,limit=1] Color
+expect following entity data: 0b$
+client-step 2 wait_ticks {"ticks":2}
+client look_at {"pos":[1.5,150.9,6.5]}
+client assert_pick {"expected":null}
+client-step 2 use {"phase":"tap"}
+cmd data get entity @e[tag=ReachStockSheepCold,limit=1] Color
+expect following entity data: 14b$
+cmd execute unless data entity TestClient Inventory[{id:"minecraft:red_dye",components:{"minecraft:custom_data":{ReachDye:74}}}] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:custom_data":{ReachSword:71},"minecraft:damage":1}}] if data entity TestClient equipment.offhand{id:"create:extendo_grip",count:1,components:{"minecraft:custom_data":{ReachOff:72},"minecraft:damage":1}} if data entity TestClient Inventory[{Slot:2b,id:"create:extendo_grip",count:1,components:{"minecraft:custom_data":{ReachMain:73},"minecraft:damage":1}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"create:extendo_grip"}}] run say ReachStockColdDyePaidOnce
+expect ReachStockColdDyePaidOnce$
+client assert_no_render_errors
+client disconnect
+stop

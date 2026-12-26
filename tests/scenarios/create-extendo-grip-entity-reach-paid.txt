@@ -1,0 +1,143 @@
+# Actual ordinary Java entity packets. The Native Bot deliberately submits exact targets; stock partner proves real click-ray selection.
+# -Seed 20261210
+mods target/mods/create.mmc
+start frozen
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:mob_drops false
+cmd forceload add 1024 1024 1055 1055
+await-cmd 25 ^Test passed$ && execute if loaded 1025 104 1030 if loaded 1025 107 1041
+cmd fill 1024 105 1024 1045 112 1045 minecraft:air
+cmd fill 1024 104 1024 1045 104 1045 minecraft:smooth_stone
+botstart tester
+await 30 ^\[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 1025.5 105 1030.5 0 0
+await 10 ^\[bot\] teleported to .*1025\.5.*1030\.5
+cmd item replace entity tester hotbar.0 with minecraft:wooden_sword[minecraft:custom_data={ReachSword:71}]
+cmd item replace entity tester hotbar.1 with create:extendo_grip[minecraft:custom_data={ReachOff:72}]
+cmd item replace entity tester hotbar.2 with create:extendo_grip[minecraft:custom_data={ReachMain:73}]
+cmd item replace entity tester hotbar.3 with minecraft:red_dye[minecraft:custom_data={ReachDye:74}] 2
+bot hotbar 0
+await 8 ^\[bot\] did: hotbar 0$
+cmd tick sprint 20t
+await 35 ^\[bot\] chat: .*commands\.tick\.sprint\.report
+await-cmd 10 ^The value of attribute Block Interaction Range for entity tester is 4\.5$ && attribute tester minecraft:block_interaction_range get
+await-cmd 8 ^.*\bReachPayersBefore$ && execute if data entity tester {SelectedItemSlot:0} if data entity tester Inventory[{Slot:0b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:custom_data":{ReachSword:71}}}] if data entity tester Inventory[{Slot:1b,id:"create:extendo_grip",count:1,components:{"minecraft:custom_data":{ReachOff:72}}}] if data entity tester Inventory[{Slot:2b,id:"create:extendo_grip",count:1,components:{"minecraft:custom_data":{ReachMain:73}}}] if data entity tester Inventory[{Slot:3b,id:"minecraft:red_dye",count:2,components:{"minecraft:custom_data":{ReachDye:74}}}] unless data entity tester equipment.offhand run say ReachPayersBefore
+cmd summon minecraft:cow 1025.5 105 1036.5 {Tags:["ReachOrdinaryReject"],PersistenceRequired:1b}
+cmd attribute @e[tag=ReachOrdinaryReject,limit=1] minecraft:max_health base set 40
+cmd data merge entity @e[tag=ReachOrdinaryReject,limit=1] {Health:40f}
+cmd attribute @e[tag=ReachOrdinaryReject,limit=1] minecraft:movement_speed base set 0
+cmd attribute @e[tag=ReachOrdinaryReject,limit=1] minecraft:knockback_resistance base set 0
+await-cmd 10 following entity data: 40(?:\.0)?f$ && data get entity @e[tag=ReachOrdinaryReject,limit=1] Health
+bot expect entity-within 8 minecraft:cow near 1025.5 105 1036.5 within 0.2 count 1
+bot attack minecraft:cow 1025.5 105 1036.5
+await 8 ^\[bot\] did: attack minecraft:cow 1025\.5 105 1036\.5$
+cmd tick sprint 3t
+await 35 ^\[bot\] chat: .*commands\.tick\.sprint\.report
+await-cmd 10 following entity data: 40(?:\.0)?f$ && data get entity @e[tag=ReachOrdinaryReject,limit=1] Health
+await-cmd 8 ^.*\bReachOrdinaryNoWear$ && execute if data entity tester Inventory[{Slot:0b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:custom_data":{ReachSword:71}}}] unless data entity tester Inventory[{Slot:0b}].components."minecraft:damage" run say ReachOrdinaryNoWear
+bot hotbar 1
+await 8 ^\[bot\] did: hotbar 1$
+bot swap-hands
+await 8 ^\[bot\] did: swap-hands$
+bot hotbar 0
+await 8 ^\[bot\] did: hotbar 0$
+cmd tick sprint 20t
+await 35 ^\[bot\] chat: .*commands\.tick\.sprint\.report
+await-cmd 10 ^The value of attribute Block Interaction Range for entity tester is 7\.5$ && attribute tester minecraft:block_interaction_range get
+await-cmd 8 ^.*\bReachSinglePhysical$ && execute if data entity tester {SelectedItemSlot:0} if data entity tester equipment.offhand{id:"create:extendo_grip",count:1,components:{"minecraft:custom_data":{ReachOff:72}}} unless data entity tester Inventory[{Slot:1b}] run say ReachSinglePhysical
+bot attack minecraft:cow 1025.5 105 1036.5
+await 8 ^\[bot\] did: attack minecraft:cow 1025\.5 105 1036\.5$
+await-cmd 10 following entity data: (?:[0-9]|[1-3][0-9])(?:\.\d+)?f$ && data get entity @e[tag=ReachOrdinaryReject,limit=1] Health
+await-cmd 8 ^.*\bReachSinglePaid$ && execute if data entity tester Inventory[{Slot:0b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:custom_data":{ReachSword:71},"minecraft:damage":1}}] if data entity tester equipment.offhand{id:"create:extendo_grip",count:1,components:{"minecraft:custom_data":{ReachOff:72},"minecraft:damage":1}} if data entity tester Inventory[{Slot:2b,id:"create:extendo_grip",count:1,components:{"minecraft:custom_data":{ReachMain:73}}}] unless data entity tester Inventory[{Slot:2b}].components."minecraft:damage" run say ReachSinglePaid
+cmd kill @e[tag=ReachOrdinaryReject,limit=1]
+cmd tick sprint 25t
+await 35 ^\[bot\] chat: .*commands\.tick\.sprint\.report
+await-cmd 8 ^Test passed$ && execute unless entity @e[tag=ReachOrdinaryReject]
+cmd summon minecraft:cow 1025.5 105 1039.0 {Tags:["ReachSingleFarReject"],PersistenceRequired:1b}
+cmd attribute @e[tag=ReachSingleFarReject,limit=1] minecraft:max_health base set 40
+cmd data merge entity @e[tag=ReachSingleFarReject,limit=1] {Health:40f}
+cmd attribute @e[tag=ReachSingleFarReject,limit=1] minecraft:movement_speed base set 0
+cmd attribute @e[tag=ReachSingleFarReject,limit=1] minecraft:knockback_resistance base set 0
+await-cmd 10 following entity data: 40(?:\.0)?f$ && data get entity @e[tag=ReachSingleFarReject,limit=1] Health
+bot expect entity-within 8 minecraft:cow near 1025.5 105 1039.0 within 0.2 count 1
+bot attack minecraft:cow 1025.5 105 1039.0
+await 8 ^\[bot\] did: attack minecraft:cow 1025\.5 105 1039\.0$
+cmd tick sprint 3t
+await 35 ^\[bot\] chat: .*commands\.tick\.sprint\.report
+await-cmd 10 following entity data: 40(?:\.0)?f$ && data get entity @e[tag=ReachSingleFarReject,limit=1] Health
+await-cmd 8 ^.*\bReachSingleFarUnpaid$ && execute if data entity tester Inventory[{Slot:0b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:custom_data":{ReachSword:71},"minecraft:damage":1}}] if data entity tester equipment.offhand{id:"create:extendo_grip",count:1,components:{"minecraft:custom_data":{ReachOff:72},"minecraft:damage":1}} if data entity tester Inventory[{Slot:2b,id:"create:extendo_grip",count:1,components:{"minecraft:custom_data":{ReachMain:73}}}] unless data entity tester Inventory[{Slot:2b}].components."minecraft:damage" run say ReachSingleFarUnpaid
+cmd fill 1024 105 1034 1027 107 1034 minecraft:stone
+cmd summon minecraft:cow 1025.5 105 1036.5 {Tags:["ReachOccludedReject"],PersistenceRequired:1b}
+cmd attribute @e[tag=ReachOccludedReject,limit=1] minecraft:max_health base set 40
+cmd data merge entity @e[tag=ReachOccludedReject,limit=1] {Health:40f}
+cmd attribute @e[tag=ReachOccludedReject,limit=1] minecraft:movement_speed base set 0
+cmd attribute @e[tag=ReachOccludedReject,limit=1] minecraft:knockback_resistance base set 0
+await-cmd 10 following entity data: 40(?:\.0)?f$ && data get entity @e[tag=ReachOccludedReject,limit=1] Health
+bot expect entity-within 8 minecraft:cow near 1025.5 105 1036.5 within 0.2 count 1
+await-cmd 8 ^Test passed$ && execute if block 1025 106 1034 minecraft:stone
+bot attack minecraft:cow 1025.5 105 1036.5
+await 8 ^\[bot\] did: attack minecraft:cow 1025\.5 105 1036\.5$
+cmd tick sprint 3t
+await 35 ^\[bot\] chat: .*commands\.tick\.sprint\.report
+await-cmd 10 following entity data: 40(?:\.0)?f$ && data get entity @e[tag=ReachOccludedReject,limit=1] Health
+await-cmd 8 ^.*\bReachOccludedUnpaid$ && execute if data entity tester Inventory[{Slot:0b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:custom_data":{ReachSword:71},"minecraft:damage":1}}] if data entity tester equipment.offhand{id:"create:extendo_grip",count:1,components:{"minecraft:custom_data":{ReachOff:72},"minecraft:damage":1}} if data entity tester Inventory[{Slot:2b,id:"create:extendo_grip",count:1,components:{"minecraft:custom_data":{ReachMain:73}}}] unless data entity tester Inventory[{Slot:2b}].components."minecraft:damage" run say ReachOccludedUnpaid
+cmd kill @e[tag=ReachOccludedReject,limit=1]
+cmd tick sprint 25t
+await 35 ^\[bot\] chat: .*commands\.tick\.sprint\.report
+await-cmd 8 ^Test passed$ && execute unless entity @e[tag=ReachOccludedReject]
+cmd fill 1024 105 1034 1027 107 1034 minecraft:air
+bot hotbar 2
+await 8 ^\[bot\] did: hotbar 2$
+cmd tick sprint 20t
+await 35 ^\[bot\] chat: .*commands\.tick\.sprint\.report
+await-cmd 10 ^The value of attribute Block Interaction Range for entity tester is 9\.5$ && attribute tester minecraft:block_interaction_range get
+bot attack minecraft:cow 1025.5 105 1039.0
+await 8 ^\[bot\] did: attack minecraft:cow 1025\.5 105 1039\.0$
+await-cmd 10 following entity data: (?:[0-9]|[1-3][0-9])(?:\.\d+)?f$ && data get entity @e[tag=ReachSingleFarReject,limit=1] Health
+await-cmd 8 ^.*\bReachDualPaidMainOnly$ && execute if data entity tester Inventory[{Slot:0b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:custom_data":{ReachSword:71},"minecraft:damage":1}}] if data entity tester equipment.offhand{id:"create:extendo_grip",count:1,components:{"minecraft:custom_data":{ReachOff:72},"minecraft:damage":1}} if data entity tester Inventory[{Slot:2b,id:"create:extendo_grip",count:1,components:{"minecraft:custom_data":{ReachMain:73},"minecraft:damage":1}}] run say ReachDualPaidMainOnly
+cmd kill @e[tag=ReachSingleFarReject,limit=1]
+cmd tick sprint 25t
+await 35 ^\[bot\] chat: .*commands\.tick\.sprint\.report
+await-cmd 8 ^Test passed$ && execute unless entity @e[tag=ReachSingleFarReject]
+# Native packet interact-at uses real dye and does not charge either Grip.
+bot hotbar 3
+await 8 ^\[bot\] did: hotbar 3$
+cmd tick sprint 2t
+await 35 ^\[bot\] chat: .*commands\.tick\.sprint\.report
+await-cmd 10 ^The value of attribute Block Interaction Range for entity tester is 7\.5$ && attribute tester minecraft:block_interaction_range get
+cmd summon minecraft:sheep 1025.5 105 1036.5 {Tags:["ReachSheepWarm"],Color:0b,Sheared:0b,PersistenceRequired:1b}
+cmd attribute @e[tag=ReachSheepWarm,limit=1] minecraft:movement_speed base set 0
+cmd data merge entity @e[tag=ReachSheepWarm,limit=1] {Color:0b,Sheared:0b}
+await-cmd 10 following entity data: 0b$ && data get entity @e[tag=ReachSheepWarm,limit=1] Color
+bot expect entity-within 8 minecraft:sheep near 1025.5 105 1036.5 within 0.2 count 1
+bot interact minecraft:sheep 1025.5 105 1036.5 main 0 0.7 0
+await 8 ^\[bot\] did: interact minecraft:sheep 1025\.5 105 1036\.5 main 0 0\.7 0$
+await-cmd 10 following entity data: 14b$ && data get entity @e[tag=ReachSheepWarm,limit=1] Color
+await-cmd 8 ^.*\bReachWarmDyePaid$ && execute if data entity tester Inventory[{Slot:3b,id:"minecraft:red_dye",count:1,components:{"minecraft:custom_data":{ReachDye:74}}}] if data entity tester Inventory[{Slot:0b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:custom_data":{ReachSword:71},"minecraft:damage":1}}] if data entity tester equipment.offhand{id:"create:extendo_grip",count:1,components:{"minecraft:custom_data":{ReachOff:72},"minecraft:damage":1}} if data entity tester Inventory[{Slot:2b,id:"create:extendo_grip",count:1,components:{"minecraft:custom_data":{ReachMain:73},"minecraft:damage":1}}] run say ReachWarmDyePaid
+bot quit
+stop
+start frozen
+botstart tester
+await 30 ^\[bot\] joined as tester
+cmd forceload add 1024 1024 1055 1055
+await-cmd 25 ^Test passed$ && execute if loaded 1025 104 1030 if loaded 1025 107 1041 if entity @a[name=tester,gamemode=survival]
+await-cmd 8 ^.*\bReachColdPhysical$ && execute if entity @e[tag=ReachSheepWarm,nbt={Color:14b}] if data entity tester Inventory[{Slot:3b,id:"minecraft:red_dye",count:1,components:{"minecraft:custom_data":{ReachDye:74}}}] if data entity tester Inventory[{Slot:0b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:custom_data":{ReachSword:71},"minecraft:damage":1}}] if data entity tester equipment.offhand{id:"create:extendo_grip",count:1,components:{"minecraft:custom_data":{ReachOff:72},"minecraft:damage":1}} if data entity tester Inventory[{Slot:2b,id:"create:extendo_grip",count:1,components:{"minecraft:custom_data":{ReachMain:73},"minecraft:damage":1}}] run say ReachColdPhysical
+cmd tp tester 1025.5 105 1030.5 0 0
+await 10 ^\[bot\] teleported to .*1025\.5.*1030\.5
+cmd tick sprint 2t
+await 35 ^\[bot\] chat: .*commands\.tick\.sprint\.report
+await-cmd 10 ^The value of attribute Block Interaction Range for entity tester is 7\.5$ && attribute tester minecraft:block_interaction_range get
+cmd summon minecraft:sheep 1026.5 105 1036.5 {Tags:["ReachSheepCold"],Color:0b,Sheared:0b,PersistenceRequired:1b}
+cmd attribute @e[tag=ReachSheepCold,limit=1] minecraft:movement_speed base set 0
+cmd data merge entity @e[tag=ReachSheepCold,limit=1] {Color:0b,Sheared:0b}
+await-cmd 10 following entity data: 0b$ && data get entity @e[tag=ReachSheepCold,limit=1] Color
+bot expect entity-within 8 minecraft:sheep near 1026.5 105 1036.5 within 0.2 count 1
+bot use-entity minecraft:sheep 1026.5 105 1036.5 main 0 0.7 0
+await 8 ^\[bot\] did: use-entity minecraft:sheep 1026\.5 105 1036\.5 main 0 0\.7 0$
+await-cmd 10 following entity data: 14b$ && data get entity @e[tag=ReachSheepCold,limit=1] Color
+await-cmd 8 ^.*\bReachColdDyePaidOnce$ && execute unless data entity tester Inventory[{id:"minecraft:red_dye",components:{"minecraft:custom_data":{ReachDye:74}}}] if data entity tester Inventory[{Slot:0b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:custom_data":{ReachSword:71},"minecraft:damage":1}}] if data entity tester equipment.offhand{id:"create:extendo_grip",count:1,components:{"minecraft:custom_data":{ReachOff:72},"minecraft:damage":1}} if data entity tester Inventory[{Slot:2b,id:"create:extendo_grip",count:1,components:{"minecraft:custom_data":{ReachMain:73},"minecraft:damage":1}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"create:extendo_grip"}}] run say ReachColdDyePaidOnce
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

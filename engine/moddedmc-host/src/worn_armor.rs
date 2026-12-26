@@ -1,7 +1,10 @@
 use moddedmc_api::abi::{self, Reg, Str, code};
 use pumpkin_core::entity::{
     living::install_armor_set_fire_immunity_hook,
-    worn_fluid::{FluidTravelPhase, WornFluidMotion, install_worn_fluid_motion_hook},
+    worn_fluid::{
+        FluidTravelPhase, WornFluidMotion, install_worn_fluid_motion_hook,
+        install_worn_fluid_swim_start_hook,
+    },
 };
 use pumpkin_data::item_stack::ItemStack;
 use pumpkin_util::math::vector3::Vector3;
@@ -89,10 +92,12 @@ fn dispatch(armor: &[ItemStack; 4]) -> bool {
 }
 
 static MOTION_RULES: HookList<abi::WornFluidMotionFn> = HookList::new();
+static SWIM_START_RULES: HookList<abi::WornFluidSwimStartFn> = HookList::new();
 
 pub static FLUID_MOTION: abi::WornFluidMotionV1 = abi::WornFluidMotionV1 {
     size: size_of::<abi::WornFluidMotionV1>(),
     adjust: register_motion_rule,
+    block_swim_start: register_swim_start_rule,
 };
 
 unsafe extern "C" fn register_motion_rule(reg: Reg, callback: abi::WornFluidMotionFn) -> i32 {
@@ -110,6 +115,50 @@ pub fn register_motion(rule: Option<abi::WornFluidMotionFn>) {
     if !MOTION_RULES.push_if_installed(rule, || install_worn_fluid_motion_hook(dispatch_motion)) {
         tracing::error!("moddedmc: worn fluid motion hook is already installed");
     }
+}
+
+unsafe extern "C" fn register_swim_start_rule(reg: Reg, callback: abi::WornFluidSwimStartFn) -> i32 {
+    // SAFETY: the mod has the live registrar during this call.
+    let slot = &mut unsafe { native::staging(reg) }.worn_fluid_swim_start;
+    if slot.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    *slot = Some(callback);
+    code::OK
+}
+
+pub fn register_swim_start(rule: Option<abi::WornFluidSwimStartFn>) {
+    let Some(rule) = rule else { return };
+    if !SWIM_START_RULES.push_if_installed(rule, || {
+        install_worn_fluid_swim_start_hook(dispatch_swim_start)
+    }) {
+        tracing::error!("moddedmc: worn fluid swim start hook is already installed");
+    }
+}
+
+fn swim_start_blocked(rules: &[abi::WornFluidSwimStartFn], feet: &str) -> bool {
+    rules.iter().any(|rule| {
+        // SAFETY: the loaded callback borrows only this immutable footwear identifier.
+        unsafe { rule(Str::from(feet)) }
+    })
+}
+
+fn dispatch_swim_start(feet: &str) -> bool {
+    SWIM_START_RULES
+        .snapshot()
+        .is_some_and(|rules| swim_start_blocked(&rules, feet))
+}
+
+#[cfg(test)]
+#[test]
+fn new_swim_start_requires_an_explicit_read_only_rule() {
+    unsafe extern "C" fn heavy(feet: Str) -> bool {
+        // SAFETY: the local test lends the string for this invocation.
+        unsafe { feet.str() == "test:heavy_boots" }
+    }
+    assert!(!swim_start_blocked(&[], "test:heavy_boots"));
+    assert!(swim_start_blocked(&[heavy], "test:heavy_boots"));
+    assert!(!swim_start_blocked(&[heavy], "minecraft:leather_boots"));
 }
 
 fn dispatch_motion(feet: &str, native: &mut WornFluidMotion) -> bool {

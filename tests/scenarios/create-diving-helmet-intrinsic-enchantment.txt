@@ -1,0 +1,345 @@
+# -Seed 20261210
+# Paid Create 6.0.10 fixed intrinsic Aqua Affinity: actual worn effect, no saved enchantment or glint.
+# The exact old physical payers, mining clocks and ordinary positive/cold controls now verify released admission and native gameplay.
+mods target/mods/create.mmc
+start
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024 1039 1039
+await-cmd 60 ^Test passed$ && execute if loaded 1024 150 1024 if loaded 1039 154 1039
+cmd fill 1024 150 1024 1039 150 1039 minecraft:stone
+cmd fill 1024 151 1024 1039 155 1039 minecraft:air
+cmd fill 1030 150 1030 1036 154 1036 minecraft:glass hollow
+cmd fill 1031 151 1031 1035 153 1035 minecraft:water
+cmd setblock 1034 151 1032 minecraft:stone
+cmd setblock 1026 151 1027 minecraft:anvil[facing=north]
+cmd setblock 1027 151 1027 minecraft:anvil[facing=north]
+cmd setblock 1028 151 1027 minecraft:anvil[facing=north]
+cmd setblock 1029 151 1027 minecraft:anvil[facing=north]
+await-cmd 12 DiveIntrinsicRealDryAndWet$ && execute if block 1028 150 1025 minecraft:stone if block 1028 151 1025 minecraft:air if block 1028 152 1025 minecraft:air if block 1032 150 1032 minecraft:glass if block 1032 151 1032 minecraft:water if block 1032 152 1032 minecraft:water if block 1032 153 1032 minecraft:water if block 1034 151 1032 minecraft:stone run say DiveIntrinsicRealDryAndWet
+botstart diver
+await 20 \[bot\] joined as diver
+bot physics manual
+cmd gamemode survival diver
+cmd tick freeze
+cmd tp diver 1028.5 151 1025.5 0 0
+await 15 \[bot\] teleported to .*1028\.5.*1025\.5
+bot expect block-within 25 1028 150 1025 minecraft:stone
+await 30 ^\[bot\] expect block ok
+bot physics-tick 2
+await 8 ^\[bot\] did: physics-tick 2$
+await-cmd 8 following entity data: 1b$ && data get entity diver OnGround
+cmd experience set diver 20 levels
+cmd item replace entity diver hotbar.0 with create:copper_diving_helmet[minecraft:custom_data={DiveIntrinsicMark:211}]
+cmd item replace entity diver hotbar.1 with minecraft:enchanted_book[minecraft:custom_data={DiveIntrinsicMark:212},minecraft:stored_enchantments={"minecraft:aqua_affinity":1}]
+cmd item replace entity diver hotbar.2 with create:netherite_diving_helmet[minecraft:custom_data={DiveIntrinsicMark:213}]
+cmd item replace entity diver hotbar.3 with minecraft:enchanted_book[minecraft:custom_data={DiveIntrinsicMark:214},minecraft:stored_enchantments={"minecraft:aqua_affinity":1}]
+cmd item replace entity diver hotbar.4 with minecraft:iron_helmet[minecraft:custom_data={DiveIntrinsicMark:215}]
+cmd item replace entity diver hotbar.5 with minecraft:enchanted_book[minecraft:custom_data={DiveIntrinsicMark:216},minecraft:stored_enchantments={"minecraft:aqua_affinity":1}]
+cmd item replace entity diver hotbar.6 with create:copper_diving_helmet[minecraft:custom_data={DiveIntrinsicMark:217}]
+cmd item replace entity diver hotbar.7 with minecraft:enchanted_book[minecraft:custom_data={DiveIntrinsicMark:218},minecraft:stored_enchantments={"minecraft:respiration":1}]
+cmd item replace entity diver hotbar.8 with minecraft:diamond_pickaxe[minecraft:custom_data={DiveIntrinsicMark:219},minecraft:damage=10]
+await-cmd 12 DiveIntrinsicExactEightPhysicalPayers$ && execute if data entity diver Inventory[{Slot:0b,id:"create:copper_diving_helmet",count:1,components:{"minecraft:custom_data":{DiveIntrinsicMark:211}}}] unless data entity diver Inventory[{Slot:0b}].components."minecraft:enchantments" unless data entity diver Inventory[{Slot:0b}].components."minecraft:enchantment_glint_override" if data entity diver Inventory[{Slot:1b,id:"minecraft:enchanted_book",count:1,components:{"minecraft:custom_data":{DiveIntrinsicMark:212},"minecraft:stored_enchantments":{"minecraft:aqua_affinity":1}}}] if data entity diver Inventory[{Slot:2b,id:"create:netherite_diving_helmet",count:1,components:{"minecraft:custom_data":{DiveIntrinsicMark:213}}}] unless data entity diver Inventory[{Slot:2b}].components."minecraft:enchantments" unless data entity diver Inventory[{Slot:2b}].components."minecraft:enchantment_glint_override" if data entity diver Inventory[{Slot:3b,id:"minecraft:enchanted_book",count:1,components:{"minecraft:custom_data":{DiveIntrinsicMark:214},"minecraft:stored_enchantments":{"minecraft:aqua_affinity":1}}}] if data entity diver Inventory[{Slot:4b,id:"minecraft:iron_helmet",count:1,components:{"minecraft:custom_data":{DiveIntrinsicMark:215}}}] unless data entity diver Inventory[{Slot:4b}].components."minecraft:enchantments" unless data entity diver Inventory[{Slot:4b}].components."minecraft:enchantment_glint_override" if data entity diver Inventory[{Slot:5b,id:"minecraft:enchanted_book",count:1,components:{"minecraft:custom_data":{DiveIntrinsicMark:216},"minecraft:stored_enchantments":{"minecraft:aqua_affinity":1}}}] if data entity diver Inventory[{Slot:6b,id:"create:copper_diving_helmet",count:1,components:{"minecraft:custom_data":{DiveIntrinsicMark:217}}}] unless data entity diver Inventory[{Slot:6b}].components."minecraft:enchantments" unless data entity diver Inventory[{Slot:6b}].components."minecraft:enchantment_glint_override" if data entity diver Inventory[{Slot:7b,id:"minecraft:enchanted_book",count:1,components:{"minecraft:custom_data":{DiveIntrinsicMark:218},"minecraft:stored_enchantments":{"minecraft:respiration":1}}}] if data entity diver Inventory[{Slot:8b,id:"minecraft:diamond_pickaxe",count:1,components:{"minecraft:custom_data":{DiveIntrinsicMark:219},"minecraft:damage":10}}] unless data entity diver equipment.head run say DiveIntrinsicExactEightPhysicalPayers
+await-cmd 8 following entity data: \[ && data get entity diver Inventory
+await-cmd 8 ^The value of attribute Submerged Mining Speed for entity diver is 0\.2$ && attribute diver minecraft:submerged_mining_speed get
+bot hotbar 0
+await 8 ^\[bot\] did: hotbar 0$
+bot use-item main
+await 8 ^\[bot\] did: use-item main$
+await-cmd 12 DiveIntrinsicActualWorn211$ && execute if data entity diver Inventory[{Slot:103b,id:"create:copper_diving_helmet",count:1,components:{"minecraft:custom_data":{DiveIntrinsicMark:211}}}] unless data entity diver Inventory[{Slot:0b}] run say DiveIntrinsicActualWorn211
+await-cmd 12 DiveIntrinsicCopperNoStoredOrGlint$ && execute if data entity diver Inventory[{Slot:103b,id:"create:copper_diving_helmet",count:1,components:{"minecraft:custom_data":{DiveIntrinsicMark:211}}}] unless data entity diver Inventory[{Slot:103b}].components."minecraft:enchantments" unless data entity diver Inventory[{Slot:103b}].components."minecraft:enchantment_glint_override" run say DiveIntrinsicCopperNoStoredOrGlint
+await-cmd 8 ^The value of attribute Submerged Mining Speed for entity diver is 1(?:\.0+)?$ && attribute diver minecraft:submerged_mining_speed get
+await-cmd 8 ^The value of modifier minecraft:enchantment\.aqua_affinity on attribute Submerged Mining Speed for entity diver is 4(?:\.0+)?$ && attribute diver minecraft:submerged_mining_speed modifier value get minecraft:enchantment.aqua_affinity
+cmd tp diver 1032.5 151 1032.5 -90 0
+await 15 \[bot\] teleported to .*1032\.5.*1032\.5
+bot expect block-within 25 1032 150 1032 minecraft:glass
+await 30 ^\[bot\] expect block ok
+bot expect block-within 25 1032 152 1032 minecraft:water
+await 30 ^\[bot\] expect block ok
+bot physics-tick 2
+await 8 ^\[bot\] did: physics-tick 2$
+await-cmd 8 following entity data: 1b$ && data get entity diver OnGround
+cmd time query gametime
+await 8 ^The game time is [0-9]+ tick\(s\)$
+cmd tick sprint 1t
+await 20 \[bot\].*commands.tick.sprint.report
+cmd time query gametime
+await 8 ^The game time is [0-9]+ tick\(s\)$
+await-cmd 8 following entity data: 2[5-9][0-9]s$ && data get entity diver Air
+await-cmd 8 following entity data: 1b$ && data get entity diver OnGround
+bot hotbar 8
+await 8 ^\[bot\] did: hotbar 8$
+bot dig start 1034 151 1032 west
+await 8 ^\[bot\] did: dig start 1034 151 1032 west$
+cmd time query gametime
+await 8 ^The game time is [0-9]+ tick\(s\)$
+cmd tick sprint 8t
+await 20 \[bot\].*commands.tick.sprint.report
+cmd time query gametime
+await 8 ^The game time is [0-9]+ tick\(s\)$
+bot dig finish
+await 8 ^\[bot\] did: dig finish$
+await-cmd 12 DiveIntrinsicCopperReleasesEightTickMining$ && execute unless block 1034 151 1032 minecraft:stone if data entity diver Inventory[{Slot:8b,id:"minecraft:diamond_pickaxe",count:1,components:{"minecraft:custom_data":{DiveIntrinsicMark:219},"minecraft:damage":11}}] if data entity diver equipment.head.components."minecraft:custom_data".DiveIntrinsicMark run say DiveIntrinsicCopperReleasesEightTickMining
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:cobblestone",count:1}}]
+cmd time query gametime
+await 8 ^The game time is [0-9]+ tick\(s\)$
+cmd tick sprint 40t
+await 20 \[bot\].*commands.tick.sprint.report
+cmd time query gametime
+await 8 ^The game time is [0-9]+ tick\(s\)$
+await-cmd 12 DiveIntrinsicCopperNoDuplicateAfterForty$ && execute unless block 1034 151 1032 minecraft:stone if data entity diver Inventory[{Slot:8b,id:"minecraft:diamond_pickaxe",count:1,components:{"minecraft:custom_data":{DiveIntrinsicMark:219},"minecraft:damage":11}}] if data entity diver equipment.head.components."minecraft:custom_data".DiveIntrinsicMark run say DiveIntrinsicCopperNoDuplicateAfterForty
+bot inventory-click 5 swap-0
+await 8 ^\[bot\] did: inventory-click 5 swap-0$
+await-cmd 12 DiveIntrinsicActualReturned211$ && execute if data entity diver Inventory[{Slot:0b,id:"create:copper_diving_helmet",count:1,components:{"minecraft:custom_data":{DiveIntrinsicMark:211}}}] unless data entity diver equipment.head run say DiveIntrinsicActualReturned211
+await-cmd 8 ^The value of attribute Submerged Mining Speed for entity diver is 0\.2$ && attribute diver minecraft:submerged_mining_speed get
+bot hotbar 2
+await 8 ^\[bot\] did: hotbar 2$
+bot use-item main
+await 8 ^\[bot\] did: use-item main$
+await-cmd 12 DiveIntrinsicActualWorn213$ && execute if data entity diver Inventory[{Slot:103b,id:"create:netherite_diving_helmet",count:1,components:{"minecraft:custom_data":{DiveIntrinsicMark:213}}}] unless data entity diver Inventory[{Slot:2b}] run say DiveIntrinsicActualWorn213
+await-cmd 12 DiveIntrinsicNetheriteNoStoredOrGlint$ && execute if data entity diver Inventory[{Slot:103b,id:"create:netherite_diving_helmet",count:1,components:{"minecraft:custom_data":{DiveIntrinsicMark:213}}}] unless data entity diver Inventory[{Slot:103b}].components."minecraft:enchantments" unless data entity diver Inventory[{Slot:103b}].components."minecraft:enchantment_glint_override" run say DiveIntrinsicNetheriteNoStoredOrGlint
+await-cmd 8 ^The value of attribute Submerged Mining Speed for entity diver is 1(?:\.0+)?$ && attribute diver minecraft:submerged_mining_speed get
+await-cmd 8 ^The value of modifier minecraft:enchantment\.aqua_affinity on attribute Submerged Mining Speed for entity diver is 4(?:\.0+)?$ && attribute diver minecraft:submerged_mining_speed modifier value get minecraft:enchantment.aqua_affinity
+bot inventory-click 5 swap-2
+await 8 ^\[bot\] did: inventory-click 5 swap-2$
+await-cmd 12 DiveIntrinsicActualReturned213$ && execute if data entity diver Inventory[{Slot:2b,id:"create:netherite_diving_helmet",count:1,components:{"minecraft:custom_data":{DiveIntrinsicMark:213}}}] unless data entity diver equipment.head run say DiveIntrinsicActualReturned213
+await-cmd 8 ^The value of attribute Submerged Mining Speed for entity diver is 0\.2$ && attribute diver minecraft:submerged_mining_speed get
+cmd tp diver 1028.5 151 1025.5 0 0
+await 15 \[bot\] teleported to .*1028\.5.*1025\.5
+bot expect block-within 25 1028 150 1025 minecraft:stone
+await 30 ^\[bot\] expect block ok
+bot physics-tick 2
+await 8 ^\[bot\] did: physics-tick 2$
+await-cmd 8 following entity data: 1b$ && data get entity diver OnGround
+# Genuine Survival anvil 1: create:copper_diving_helmet with marked minecraft:aqua_affinity book. Distinct untouched anvil, no chance of previous-use shell failure.
+bot use 1026 151 1027 north
+await 8 ^\[bot\] did: use 1026 151 1027 north$
+bot expect inventory-within 10 menu 39
+await 12 expect inventory ok menu 39$
+bot expect inventory-within 10 slot 30 minecraft:paper 1
+await 12 expect inventory ok slot 30 paper 1$
+bot expect inventory-within 10 slot 31 minecraft:enchanted_book 1
+await 12 expect inventory ok slot 31 enchanted_book 1$
+bot inventory-click 30 shift-left
+await 8 ^\[bot\] did: inventory-click 30 shift-left$
+bot expect inventory-within 10 slot 0 minecraft:paper 1
+await 12 expect inventory ok slot 0 paper 1$
+bot inventory-click 31 shift-left
+await 8 ^\[bot\] did: inventory-click 31 shift-left$
+bot expect inventory-within 10 slot 1 minecraft:enchanted_book 1
+await 12 expect inventory ok slot 1 enchanted_book 1$
+bot expect inventory-within 10 slot 2 minecraft:air 0
+await 12 expect inventory ok slot 2 air 0$
+bot inventory-click 2 left
+await 8 ^\[bot\] did: inventory-click 2 left$
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 expect inventory ok cursor air 0$
+bot expect inventory-within 10 slot 0 minecraft:paper 1
+await 12 expect inventory ok slot 0 paper 1$
+bot expect inventory-within 10 slot 1 minecraft:enchanted_book 1
+await 12 expect inventory ok slot 1 enchanted_book 1$
+bot inventory-click 0 left
+await 8 ^\[bot\] did: inventory-click 0 left$
+bot expect inventory-within 10 cursor minecraft:paper 1
+await 12 expect inventory ok cursor paper 1$
+bot inventory-click 30 left
+await 8 ^\[bot\] did: inventory-click 30 left$
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 expect inventory ok cursor air 0$
+bot expect inventory-within 10 slot 30 minecraft:paper 1
+await 12 expect inventory ok slot 30 paper 1$
+bot inventory-click 1 left
+await 8 ^\[bot\] did: inventory-click 1 left$
+bot expect inventory-within 10 cursor minecraft:enchanted_book 1
+await 12 expect inventory ok cursor enchanted_book 1$
+bot inventory-click 31 left
+await 8 ^\[bot\] did: inventory-click 31 left$
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 expect inventory ok cursor air 0$
+bot expect inventory-within 10 slot 31 minecraft:enchanted_book 1
+await 12 expect inventory ok slot 31 enchanted_book 1$
+bot expect inventory-within 10 slot 0 minecraft:air 0
+await 12 expect inventory ok slot 0 air 0$
+bot expect inventory-within 10 slot 1 minecraft:air 0
+await 12 expect inventory ok slot 1 air 0$
+bot expect inventory-within 10 slot 2 minecraft:air 0
+await 12 expect inventory ok slot 2 air 0$
+bot inventory-close
+await 8 ^\[bot\] did: inventory-close$
+await-cmd 12 DiveIntrinsicActuallyRefused211$ && execute if data entity diver Inventory[{Slot:0b,id:"create:copper_diving_helmet",count:1,components:{"minecraft:custom_data":{DiveIntrinsicMark:211}}}] unless data entity diver Inventory[{Slot:0b}].components."minecraft:enchantments" unless data entity diver Inventory[{Slot:0b}].components."minecraft:enchantment_glint_override" if data entity diver Inventory[{Slot:1b,id:"minecraft:enchanted_book",count:1,components:{"minecraft:custom_data":{DiveIntrinsicMark:212},"minecraft:stored_enchantments":{"minecraft:aqua_affinity":1}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DiveIntrinsicMark:211}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DiveIntrinsicMark:212}}}}] run say DiveIntrinsicActuallyRefused211
+await-cmd 8 diver has 20 experience levels && experience query diver levels
+# Genuine Survival anvil 2: create:netherite_diving_helmet with marked minecraft:aqua_affinity book. Distinct untouched anvil, no chance of previous-use shell failure.
+bot use 1027 151 1027 north
+await 8 ^\[bot\] did: use 1027 151 1027 north$
+bot expect inventory-within 10 menu 39
+await 12 expect inventory ok menu 39$
+bot expect inventory-within 10 slot 32 minecraft:paper 1
+await 12 expect inventory ok slot 32 paper 1$
+bot expect inventory-within 10 slot 33 minecraft:enchanted_book 1
+await 12 expect inventory ok slot 33 enchanted_book 1$
+bot inventory-click 32 shift-left
+await 8 ^\[bot\] did: inventory-click 32 shift-left$
+bot expect inventory-within 10 slot 0 minecraft:paper 1
+await 12 expect inventory ok slot 0 paper 1$
+bot inventory-click 33 shift-left
+await 8 ^\[bot\] did: inventory-click 33 shift-left$
+bot expect inventory-within 10 slot 1 minecraft:enchanted_book 1
+await 12 expect inventory ok slot 1 enchanted_book 1$
+bot expect inventory-within 10 slot 2 minecraft:air 0
+await 12 expect inventory ok slot 2 air 0$
+bot inventory-click 2 left
+await 8 ^\[bot\] did: inventory-click 2 left$
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 expect inventory ok cursor air 0$
+bot expect inventory-within 10 slot 0 minecraft:paper 1
+await 12 expect inventory ok slot 0 paper 1$
+bot expect inventory-within 10 slot 1 minecraft:enchanted_book 1
+await 12 expect inventory ok slot 1 enchanted_book 1$
+bot inventory-click 0 left
+await 8 ^\[bot\] did: inventory-click 0 left$
+bot expect inventory-within 10 cursor minecraft:paper 1
+await 12 expect inventory ok cursor paper 1$
+bot inventory-click 32 left
+await 8 ^\[bot\] did: inventory-click 32 left$
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 expect inventory ok cursor air 0$
+bot expect inventory-within 10 slot 32 minecraft:paper 1
+await 12 expect inventory ok slot 32 paper 1$
+bot inventory-click 1 left
+await 8 ^\[bot\] did: inventory-click 1 left$
+bot expect inventory-within 10 cursor minecraft:enchanted_book 1
+await 12 expect inventory ok cursor enchanted_book 1$
+bot inventory-click 33 left
+await 8 ^\[bot\] did: inventory-click 33 left$
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 expect inventory ok cursor air 0$
+bot expect inventory-within 10 slot 33 minecraft:enchanted_book 1
+await 12 expect inventory ok slot 33 enchanted_book 1$
+bot expect inventory-within 10 slot 0 minecraft:air 0
+await 12 expect inventory ok slot 0 air 0$
+bot expect inventory-within 10 slot 1 minecraft:air 0
+await 12 expect inventory ok slot 1 air 0$
+bot expect inventory-within 10 slot 2 minecraft:air 0
+await 12 expect inventory ok slot 2 air 0$
+bot inventory-close
+await 8 ^\[bot\] did: inventory-close$
+await-cmd 12 DiveIntrinsicActuallyRefused213$ && execute if data entity diver Inventory[{Slot:2b,id:"create:netherite_diving_helmet",count:1,components:{"minecraft:custom_data":{DiveIntrinsicMark:213}}}] unless data entity diver Inventory[{Slot:2b}].components."minecraft:enchantments" unless data entity diver Inventory[{Slot:2b}].components."minecraft:enchantment_glint_override" if data entity diver Inventory[{Slot:3b,id:"minecraft:enchanted_book",count:1,components:{"minecraft:custom_data":{DiveIntrinsicMark:214},"minecraft:stored_enchantments":{"minecraft:aqua_affinity":1}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DiveIntrinsicMark:213}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DiveIntrinsicMark:214}}}}] run say DiveIntrinsicActuallyRefused213
+await-cmd 8 diver has 20 experience levels && experience query diver levels
+# Genuine Survival anvil 3: minecraft:iron_helmet with marked minecraft:aqua_affinity book. Distinct untouched anvil, no chance of previous-use shell failure.
+bot use 1028 151 1027 north
+await 8 ^\[bot\] did: use 1028 151 1027 north$
+bot expect inventory-within 10 menu 39
+await 12 expect inventory ok menu 39$
+bot expect inventory-within 10 slot 34 minecraft:iron_helmet 1
+await 12 expect inventory ok slot 34 iron_helmet 1$
+bot expect inventory-within 10 slot 35 minecraft:enchanted_book 1
+await 12 expect inventory ok slot 35 enchanted_book 1$
+bot inventory-click 34 shift-left
+await 8 ^\[bot\] did: inventory-click 34 shift-left$
+bot expect inventory-within 10 slot 0 minecraft:iron_helmet 1
+await 12 expect inventory ok slot 0 iron_helmet 1$
+bot inventory-click 35 shift-left
+await 8 ^\[bot\] did: inventory-click 35 shift-left$
+bot expect inventory-within 10 slot 1 minecraft:enchanted_book 1
+await 12 expect inventory ok slot 1 enchanted_book 1$
+bot expect inventory-within 10 slot 2 minecraft:iron_helmet 1
+await 12 expect inventory ok slot 2 iron_helmet 1$
+bot inventory-click 2 left
+await 8 ^\[bot\] did: inventory-click 2 left$
+bot expect inventory-within 10 cursor minecraft:iron_helmet 1
+await 12 expect inventory ok cursor iron_helmet 1$
+bot inventory-click 34 left
+await 8 ^\[bot\] did: inventory-click 34 left$
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 expect inventory ok cursor air 0$
+bot expect inventory-within 10 slot 0 minecraft:air 0
+await 12 expect inventory ok slot 0 air 0$
+bot expect inventory-within 10 slot 1 minecraft:air 0
+await 12 expect inventory ok slot 1 air 0$
+bot expect inventory-within 10 slot 2 minecraft:air 0
+await 12 expect inventory ok slot 2 air 0$
+bot inventory-close
+await 8 ^\[bot\] did: inventory-close$
+await-cmd 12 DiveIntrinsicActuallyPaid215$ && execute if data entity diver Inventory[{Slot:4b,id:"minecraft:iron_helmet",count:1,components:{"minecraft:custom_data":{DiveIntrinsicMark:215},"minecraft:enchantments":{"minecraft:aqua_affinity":1}}}] unless data entity diver Inventory[{id:"minecraft:enchanted_book",components:{"minecraft:custom_data":{DiveIntrinsicMark:216}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DiveIntrinsicMark:215}}}}] run say DiveIntrinsicActuallyPaid215
+await-cmd 8 diver has 18 experience levels && experience query diver levels
+# Genuine Survival anvil 4: create:copper_diving_helmet with marked minecraft:respiration book. Distinct untouched anvil, no chance of previous-use shell failure.
+bot use 1029 151 1027 north
+await 8 ^\[bot\] did: use 1029 151 1027 north$
+bot expect inventory-within 10 menu 39
+await 12 expect inventory ok menu 39$
+bot expect inventory-within 10 slot 36 minecraft:paper 1
+await 12 expect inventory ok slot 36 paper 1$
+bot expect inventory-within 10 slot 37 minecraft:enchanted_book 1
+await 12 expect inventory ok slot 37 enchanted_book 1$
+bot inventory-click 36 shift-left
+await 8 ^\[bot\] did: inventory-click 36 shift-left$
+bot expect inventory-within 10 slot 0 minecraft:paper 1
+await 12 expect inventory ok slot 0 paper 1$
+bot inventory-click 37 shift-left
+await 8 ^\[bot\] did: inventory-click 37 shift-left$
+bot expect inventory-within 10 slot 1 minecraft:enchanted_book 1
+await 12 expect inventory ok slot 1 enchanted_book 1$
+bot expect inventory-within 10 slot 2 minecraft:paper 1
+await 12 expect inventory ok slot 2 paper 1$
+bot inventory-click 2 left
+await 8 ^\[bot\] did: inventory-click 2 left$
+bot expect inventory-within 10 cursor minecraft:paper 1
+await 12 expect inventory ok cursor paper 1$
+bot inventory-click 36 left
+await 8 ^\[bot\] did: inventory-click 36 left$
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 expect inventory ok cursor air 0$
+bot expect inventory-within 10 slot 0 minecraft:air 0
+await 12 expect inventory ok slot 0 air 0$
+bot expect inventory-within 10 slot 1 minecraft:air 0
+await 12 expect inventory ok slot 1 air 0$
+bot expect inventory-within 10 slot 2 minecraft:air 0
+await 12 expect inventory ok slot 2 air 0$
+bot inventory-close
+await 8 ^\[bot\] did: inventory-close$
+await-cmd 12 DiveIntrinsicActuallyPaid217$ && execute if data entity diver Inventory[{Slot:6b,id:"create:copper_diving_helmet",count:1,components:{"minecraft:custom_data":{DiveIntrinsicMark:217},"minecraft:enchantments":{"minecraft:respiration":1}}}] unless data entity diver Inventory[{id:"minecraft:enchanted_book",components:{"minecraft:custom_data":{DiveIntrinsicMark:218}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DiveIntrinsicMark:217}}}}] run say DiveIntrinsicActuallyPaid217
+await-cmd 8 diver has 16 experience levels && experience query diver levels
+bot hotbar 4
+await 8 ^\[bot\] did: hotbar 4$
+bot use-item main
+await 8 ^\[bot\] did: use-item main$
+await-cmd 12 DiveIntrinsicActualWorn215$ && execute if data entity diver Inventory[{Slot:103b,id:"minecraft:iron_helmet",count:1,components:{"minecraft:custom_data":{DiveIntrinsicMark:215},"minecraft:enchantments":{"minecraft:aqua_affinity":1}}}] unless data entity diver Inventory[{Slot:4b}] run say DiveIntrinsicActualWorn215
+await-cmd 8 ^The value of attribute Submerged Mining Speed for entity diver is 1(?:\.0+)?$ && attribute diver minecraft:submerged_mining_speed get
+await-cmd 8 ^The value of modifier minecraft:enchantment\.aqua_affinity on attribute Submerged Mining Speed for entity diver is 4(?:\.0+)?$ && attribute diver minecraft:submerged_mining_speed modifier value get minecraft:enchantment.aqua_affinity
+bot inventory-click 5 swap-4
+await 8 ^\[bot\] did: inventory-click 5 swap-4$
+await-cmd 12 DiveIntrinsicActualReturned215$ && execute if data entity diver Inventory[{Slot:4b,id:"minecraft:iron_helmet",count:1,components:{"minecraft:custom_data":{DiveIntrinsicMark:215}}}] unless data entity diver equipment.head run say DiveIntrinsicActualReturned215
+await-cmd 8 ^The value of attribute Submerged Mining Speed for entity diver is 0\.2$ && attribute diver minecraft:submerged_mining_speed get
+await-cmd 12 DiveIntrinsicWarmExactPhysicalAccounting$ && execute if data entity diver Inventory[{Slot:0b,id:"create:copper_diving_helmet",count:1,components:{"minecraft:custom_data":{DiveIntrinsicMark:211}}}] unless data entity diver Inventory[{Slot:0b}].components."minecraft:enchantments" unless data entity diver Inventory[{Slot:0b}].components."minecraft:enchantment_glint_override" if data entity diver Inventory[{Slot:1b,id:"minecraft:enchanted_book",count:1,components:{"minecraft:custom_data":{DiveIntrinsicMark:212},"minecraft:stored_enchantments":{"minecraft:aqua_affinity":1}}}] if data entity diver Inventory[{Slot:2b,id:"create:netherite_diving_helmet",count:1,components:{"minecraft:custom_data":{DiveIntrinsicMark:213}}}] unless data entity diver Inventory[{Slot:2b}].components."minecraft:enchantments" unless data entity diver Inventory[{Slot:2b}].components."minecraft:enchantment_glint_override" if data entity diver Inventory[{Slot:3b,id:"minecraft:enchanted_book",count:1,components:{"minecraft:custom_data":{DiveIntrinsicMark:214},"minecraft:stored_enchantments":{"minecraft:aqua_affinity":1}}}] if data entity diver Inventory[{Slot:4b,id:"minecraft:iron_helmet",count:1,components:{"minecraft:custom_data":{DiveIntrinsicMark:215},"minecraft:enchantments":{"minecraft:aqua_affinity":1}}}] unless data entity diver Inventory[{Slot:5b}] if data entity diver Inventory[{Slot:6b,id:"create:copper_diving_helmet",count:1,components:{"minecraft:custom_data":{DiveIntrinsicMark:217},"minecraft:enchantments":{"minecraft:respiration":1}}}] unless data entity diver Inventory[{Slot:7b}] if data entity diver Inventory[{Slot:8b,id:"minecraft:diamond_pickaxe",count:1,components:{"minecraft:custom_data":{DiveIntrinsicMark:219},"minecraft:damage":11}}] unless data entity diver equipment.head unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DiveIntrinsicMark:211}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DiveIntrinsicMark:212}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DiveIntrinsicMark:213}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DiveIntrinsicMark:214}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DiveIntrinsicMark:215}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DiveIntrinsicMark:216}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DiveIntrinsicMark:217}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DiveIntrinsicMark:218}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DiveIntrinsicMark:219}}}}] run say DiveIntrinsicWarmExactPhysicalAccounting
+await-cmd 8 following entity data: \[ && data get entity diver Inventory
+bot hotbar 2
+await 8 ^\[bot\] did: hotbar 2$
+bot use-item main
+await 8 ^\[bot\] did: use-item main$
+await-cmd 12 DiveIntrinsicWarmWornColdPayer213$ && execute if data entity diver Inventory[{Slot:103b,id:"create:netherite_diving_helmet",count:1,components:{"minecraft:custom_data":{DiveIntrinsicMark:213}}}] unless data entity diver Inventory[{Slot:2b}] unless data entity diver Inventory[{Slot:103b}].components."minecraft:enchantments" unless data entity diver Inventory[{Slot:103b}].components."minecraft:enchantment_glint_override" run say DiveIntrinsicWarmWornColdPayer213
+await-cmd 8 ^The value of attribute Submerged Mining Speed for entity diver is 1(?:\.0+)?$ && attribute diver minecraft:submerged_mining_speed get
+await-cmd 8 ^The value of modifier minecraft:enchantment\.aqua_affinity on attribute Submerged Mining Speed for entity diver is 4(?:\.0+)?$ && attribute diver minecraft:submerged_mining_speed modifier value get minecraft:enchantment.aqua_affinity
+cmd time query gametime
+await 8 ^The game time is [0-9]+ tick\(s\)$
+bot quit
+stop
+start frozen
+cmd forceload add 1024 1024 1039 1039
+await-cmd 60 ^Test passed$ && execute if loaded 1024 150 1024 if loaded 1039 154 1039
+botstart diver
+await 20 \[bot\] joined as diver
+bot physics manual
+cmd time query gametime
+await 8 ^The game time is [0-9]+ tick\(s\)$
+await-cmd 12 DiveIntrinsicColdWornSame213$ && execute if data entity diver Inventory[{Slot:103b,id:"create:netherite_diving_helmet",count:1,components:{"minecraft:custom_data":{DiveIntrinsicMark:213}}}] unless data entity diver Inventory[{Slot:2b}] unless data entity diver Inventory[{Slot:103b}].components."minecraft:enchantments" unless data entity diver Inventory[{Slot:103b}].components."minecraft:enchantment_glint_override" run say DiveIntrinsicColdWornSame213
+await-cmd 8 ^The value of attribute Submerged Mining Speed for entity diver is 1(?:\.0+)?$ && attribute diver minecraft:submerged_mining_speed get
+await-cmd 8 ^The value of modifier minecraft:enchantment\.aqua_affinity on attribute Submerged Mining Speed for entity diver is 4(?:\.0+)?$ && attribute diver minecraft:submerged_mining_speed modifier value get minecraft:enchantment.aqua_affinity
+bot inventory-click 5 swap-2
+await 8 ^\[bot\] did: inventory-click 5 swap-2$
+await-cmd 8 ^The value of attribute Submerged Mining Speed for entity diver is 0\.2$ && attribute diver minecraft:submerged_mining_speed get
+await-cmd 12 DiveIntrinsicColdExactPhysicalAccounting$ && execute if data entity diver Inventory[{Slot:0b,id:"create:copper_diving_helmet",count:1,components:{"minecraft:custom_data":{DiveIntrinsicMark:211}}}] unless data entity diver Inventory[{Slot:0b}].components."minecraft:enchantments" unless data entity diver Inventory[{Slot:0b}].components."minecraft:enchantment_glint_override" if data entity diver Inventory[{Slot:1b,id:"minecraft:enchanted_book",count:1,components:{"minecraft:custom_data":{DiveIntrinsicMark:212},"minecraft:stored_enchantments":{"minecraft:aqua_affinity":1}}}] if data entity diver Inventory[{Slot:2b,id:"create:netherite_diving_helmet",count:1,components:{"minecraft:custom_data":{DiveIntrinsicMark:213}}}] unless data entity diver Inventory[{Slot:2b}].components."minecraft:enchantments" unless data entity diver Inventory[{Slot:2b}].components."minecraft:enchantment_glint_override" if data entity diver Inventory[{Slot:3b,id:"minecraft:enchanted_book",count:1,components:{"minecraft:custom_data":{DiveIntrinsicMark:214},"minecraft:stored_enchantments":{"minecraft:aqua_affinity":1}}}] if data entity diver Inventory[{Slot:4b,id:"minecraft:iron_helmet",count:1,components:{"minecraft:custom_data":{DiveIntrinsicMark:215},"minecraft:enchantments":{"minecraft:aqua_affinity":1}}}] unless data entity diver Inventory[{Slot:5b}] if data entity diver Inventory[{Slot:6b,id:"create:copper_diving_helmet",count:1,components:{"minecraft:custom_data":{DiveIntrinsicMark:217},"minecraft:enchantments":{"minecraft:respiration":1}}}] unless data entity diver Inventory[{Slot:7b}] if data entity diver Inventory[{Slot:8b,id:"minecraft:diamond_pickaxe",count:1,components:{"minecraft:custom_data":{DiveIntrinsicMark:219},"minecraft:damage":11}}] unless data entity diver equipment.head unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DiveIntrinsicMark:211}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DiveIntrinsicMark:212}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DiveIntrinsicMark:213}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DiveIntrinsicMark:214}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DiveIntrinsicMark:215}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DiveIntrinsicMark:216}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DiveIntrinsicMark:217}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DiveIntrinsicMark:218}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{DiveIntrinsicMark:219}}}}] run say DiveIntrinsicColdExactPhysicalAccounting
+await-cmd 8 following entity data: \[ && data get entity diver Inventory
+await-cmd 8 diver has 16 experience levels && experience query diver levels
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

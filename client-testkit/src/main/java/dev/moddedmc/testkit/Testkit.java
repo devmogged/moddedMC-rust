@@ -150,7 +150,10 @@ public final class Testkit implements FabricClientGameTest {
         return ctx.computeOnClient(mc -> Wire.object("connected", mc.level != null && mc.player != null,
             "client_tick", Observations.clientTick(), "username", mc.getUser().getName(),
             "native_window_unfocused", Observations.safeWindow(),
-            "dimension", mc.level == null ? null : mc.level.dimension().identifier().toString()));
+            "dimension", mc.level == null ? null : mc.level.dimension().identifier().toString(),
+            "local_pose", mc.player == null ? null : mc.player.getPose().name().toLowerCase(Locale.ROOT),
+            "local_flying", mc.player == null ? null : mc.player.getAbilities().flying,
+            "local_in_water", mc.player == null ? null : mc.player.isInWater()));
     }
     private void disconnect() {
         ctx.runOnClient(mc -> {

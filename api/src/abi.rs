@@ -3587,6 +3587,17 @@ pub struct EntitiesV1 {
     pub incoming_hit_region: unsafe extern "C" fn(EntityRef) -> i32,
     /// Attack from a loaded entity after disabling only a genuinely blocking player item.
     pub hurt_by_disabling_shield: unsafe extern "C" fn(EntityRef, i32, Str, f32, u32) -> bool,
+    /// Observe native incoming living damage after immunity gates and before shield/mitigation.
+    /// The callback is non-vetoing and receives the exact scoped source via MobAiV1.
+    pub on_incoming_damage: unsafe extern "C" fn(Reg, DamageObservedFn) -> i32,
+}
+
+#[cfg(all(test, target_pointer_width = "64"))]
+#[test]
+fn incoming_damage_observer_extends_entities_without_changing_existing_tail() {
+    assert_eq!(std::mem::offset_of!(EntitiesV1, hurt_by_disabling_shield), 1024);
+    assert_eq!(std::mem::offset_of!(EntitiesV1, on_incoming_damage), 1032);
+    assert_eq!(std::mem::size_of::<EntitiesV1>(), 1040);
 }
 
 #[repr(C)]
@@ -4155,6 +4166,9 @@ pub struct InteractionV1 {
     /// dropped stack at the native point of contact, then emit plant growth.
     pub settle_growth_at_use_ray:
         unsafe extern "C" fn(WorldRef, EntityRef, *const UseRayGrowth) -> bool,
+    /// An owned held item can opt into the ordinary Java entity packet's block-range fallback.
+    /// Only a failed vanilla range check may fall back; native target validation is unchanged.
+    pub register_entity_reach_from_blocks: unsafe extern "C" fn(Reg, Str) -> i32,
 }
 
 /// A paid physical-hand growth attempt on the active native use ray.
@@ -4453,7 +4467,8 @@ fn player_melee_admission_extends_interaction_after_entity_hit() {
         std::mem::offset_of!(InteractionV1, settle_growth_at_use_ray),
         496
     );
-    assert_eq!(std::mem::size_of::<InteractionV1>(), 504);
+    assert_eq!(std::mem::offset_of!(InteractionV1, register_entity_reach_from_blocks), 504);
+    assert_eq!(std::mem::size_of::<InteractionV1>(), 512);
 }
 
 /// Return false to veto the action. State is the intended placement or existing destruction
@@ -10635,7 +10650,16 @@ pub struct EnchantmentsV1 {
     pub add_enchantment_tag_rule: unsafe extern "C" fn(Reg, Str, Str, Str, bool) -> i32,
     /// Generate a saved stack using the native cost-based enchantment selector and a tag.
     pub apply_tagged: unsafe extern "C" fn(Str, Str, i32, Sink) -> bool,
+    /// Stage a fixed effective level and deny its redundant ordinary acquisition
+    /// for this mod's own item. Currently supports Aqua Affinity I only.
+    pub add_intrinsic_level: unsafe extern "C" fn(Reg, Str, Str, i32) -> i32,
 }
+
+const _: () = {
+    assert!(std::mem::offset_of!(EnchantmentsV1, apply_tagged) == 5 * size_of::<usize>());
+    assert!(std::mem::offset_of!(EnchantmentsV1, add_intrinsic_level) == 6 * size_of::<usize>());
+    assert!(size_of::<EnchantmentsV1>() == 7 * size_of::<usize>());
+};
 
 /// Vanilla tags merged with every loaded datapack's, by id string so content mods' blocks and
 /// items count too. `registry` is a registry name such as `block`, `item`, `fluid` or
@@ -12864,6 +12888,8 @@ pub struct WornFluidFrame {
 }
 
 pub type WornFluidMotionFn = unsafe extern "C" fn(Str, *mut WornFluidFrame) -> bool;
+/// A new native water swim may be refused using only the actual feet identifier.
+pub type WornFluidSwimStartFn = unsafe extern "C" fn(Str) -> bool;
 
 /// Optional phase-specific movement correction for currently worn footwear.
 #[repr(C)]
@@ -12871,6 +12897,8 @@ pub struct WornFluidMotionV1 {
     pub size: usize,
     /// Borrow the worn footwear identifier and native frame; false leaves it untouched.
     pub adjust: unsafe extern "C" fn(Reg, WornFluidMotionFn) -> i32,
+    /// Optional independent read-only admission; true refuses a new native water swim.
+    pub block_swim_start: unsafe extern "C" fn(Reg, WornFluidSwimStartFn) -> i32,
 }
 
 pub const ARMOR_SET_FIRE_IMMUNITY: &str = "moddedmc:armor_set_fire_immunity";
@@ -12901,11 +12929,19 @@ pub const LIVING_KNOCKBACK: &str = "moddedmc:living_knockback";
 /// Return the adjusted strength before native knockback resistance is applied.
 pub type LivingKnockbackFn = unsafe extern "C" fn(WorldRef, EntityRef, EntityRef, f64, f64) -> f64;
 
+/// Native damage-linked living knockback: victim, exact direct source, causing entity,
+/// original and current pre-resistance strength. Missing entities are null.
+pub type LivingKnockbackWithSourceFn =
+    unsafe extern "C" fn(WorldRef, EntityRef, EntityRef, EntityRef, f64, f64) -> f64;
+
 /// Independent living knockback strength policy interface.
 #[repr(C)]
 pub struct LivingKnockbackV1 {
     pub size: usize,
     pub on_strength: unsafe extern "C" fn(Reg, LivingKnockbackFn) -> i32,
+    /// Optional source-aware policy for the native damage-linked living knockback.
+    /// Runs after the legacy policy; explicit extra attacks do not invoke it.
+    pub on_strength_with_source: unsafe extern "C" fn(Reg, LivingKnockbackWithSourceFn) -> i32,
 }
 
 pub const MANAGED_RECIPE_BOOK: &str = "moddedmc:managed_recipe_book";

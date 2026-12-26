@@ -19,7 +19,7 @@ use pumpkin_core::{
         EntityBase,
         player::{
             Player, install_block_attack_start_hook, install_brewed_potion_hook,
-            install_player_pre_attack_hook,
+            install_entity_reach_from_blocks_hook, install_player_pre_attack_hook,
         },
     },
     item::{
@@ -127,6 +127,7 @@ pub static INTERACTION: abi::InteractionV1 = abi::InteractionV1 {
     entity_use_hit,
     on_player_melee_action: melee_admission::register,
     settle_growth_at_use_ray,
+    register_entity_reach_from_blocks,
 };
 
 pub static HOTBAR_PLACEMENT: abi::HotbarPlacementV1 = abi::HotbarPlacementV1 {
@@ -177,6 +178,7 @@ pub struct PreActions {
     melee_admission: Option<abi::PlayerMeleeActionFn>,
     block_attack_start: Option<abi::BlockAttackStartFn>,
     pre_use_ray: Option<abi::PreUseRayFn>,
+    entity_reach_from_blocks: Option<String>,
     pub(crate) native_item_uses: Vec<(u16, abi::NativeItemUseFn)>,
     pub(crate) stack_interactions: Vec<crate::stack_interactions::Rule>,
     pub(crate) archive_clicks: Vec<crate::stack_interactions::archived::Rule>,
@@ -193,6 +195,7 @@ pub struct PreActions {
 }
 
 static MINED_LOOT: RwLock<BTreeMap<String, abi::PlayerMinedLootFn>> = RwLock::new(BTreeMap::new());
+static ENTITY_REACH_FROM_BLOCKS: crate::native::HookList<String> = crate::native::HookList::new();
 
 static ENTITY_BLOCK_PLACEMENTS: crate::native::HookList<abi::EntityBlockPlacementFn> =
     crate::native::HookList::new();
@@ -209,6 +212,65 @@ static RECIPE_PERMISSIONS: crate::native::HookList<abi::RecipePermissionFn> =
     crate::native::HookList::new();
 static EXPLOSION_RESISTANCE_CALLBACKS: crate::native::HookList<abi::ExplosionResistanceFn> =
     crate::native::HookList::new();
+
+unsafe extern "C" fn register_entity_reach_from_blocks(reg: abi::Reg, item: Str) -> i32 {
+    // SAFETY: reg is the active registration, and the item string is borrowed.
+    let staging = unsafe { crate::native::staging(reg) };
+    let item = unsafe { item.str() };
+    // Only the exact item created by this registration may be admitted.
+    if !staging.content_item_index.contains_key(item) {
+        return abi::code::INVALID_DEFINITION;
+    }
+    let slot = &mut staging.pre_actions.entity_reach_from_blocks;
+    if slot.is_some() {
+        return abi::code::DUPLICATE_ID;
+    }
+    *slot = Some(item.into());
+    abi::code::OK
+}
+
+fn within_block_reach(distance_squared: f64, block_reach: f64, visible: bool) -> bool {
+    let reach = if visible { block_reach } else { block_reach - 3.0 };
+    let bound = reach * reach;
+    distance_squared.is_finite()
+        && bound.is_finite()
+        && distance_squared >= 0.0
+        && reach > 0.0
+        && distance_squared <= bound
+}
+
+fn dispatch_entity_reach_from_blocks(player: &Player, target: &dyn EntityBase) -> bool {
+    let Some(items) = ENTITY_REACH_FROM_BLOCKS.snapshot() else {
+        return false;
+    };
+    let inventory = player.inventory();
+    let main = inventory.get_stack_in_hand(Hand::Right);
+    let off = inventory.get_stack_in_hand(Hand::Left);
+    if !items.iter().any(|item| {
+        [&main, &off].into_iter().any(|stack| !stack.is_empty() && stack.item.registry_key == item.as_str())
+    }) {
+        return false;
+    }
+    let player_entity = player.get_entity();
+    let target = target.get_entity();
+    // The owner packet endpoint already checked identity, world and ordinary admission.
+    within_block_reach(
+        player_entity.pos.load().squared_distance_to_vec(&target.pos.load()),
+        player.block_interaction_range(),
+        player_entity.has_line_of_sight(target),
+    )
+}
+
+#[test]
+fn entity_reach_from_blocks_has_closed_center_and_occlusion_bounds() {
+    assert!(within_block_reach(7.5 * 7.5, 7.5, true));
+    assert!(!within_block_reach(7.51 * 7.51, 7.5, true));
+    assert!(within_block_reach(4.5 * 4.5, 7.5, false));
+    assert!(!within_block_reach(4.51 * 4.51, 7.5, false));
+    assert!(!within_block_reach(1.0, 2.0, false));
+    assert!(!within_block_reach(f64::NAN, 7.5, true));
+    assert!(!within_block_reach(1.0, f64::INFINITY, true));
+}
 
 unsafe extern "C" fn on_recipe_taken(reg: abi::Reg, callback: abi::RecipeTakenFn) -> i32 {
     // SAFETY: reg is the active registration.
@@ -973,6 +1035,13 @@ fn register_mined_loot(actions: &PreActions) {
 
 pub fn register_pre_actions(actions: &PreActions) {
     melee_admission::commit(actions.melee_admission);
+    if let Some(item) = &actions.entity_reach_from_blocks
+        && !ENTITY_REACH_FROM_BLOCKS.push_if_installed(item.clone(), || {
+            install_entity_reach_from_blocks_hook(dispatch_entity_reach_from_blocks)
+        })
+    {
+        tracing::error!("moddedmc: entity reach from blocks hook is already installed");
+    }
     crate::native_item_use::commit(&actions.native_item_uses);
     crate::stack_interactions::commit(&actions.stack_interactions);
     crate::stack_interactions::archived::commit(

@@ -1113,6 +1113,29 @@ pub fn with_damage_source<T>(event: &EntityDamageEvent, callback: impl FnOnce() 
     callback()
 }
 
+#[test]
+fn observed_damage_keeps_exact_nested_direct_and_causing_ids() {
+    assert_eq!(DAMAGE_SOURCE.get(), None);
+    let direct_hit = EntityDamageEvent::new(10, DamageType::PLAYER_ATTACK, 1.0)
+        .with_source(Some(11), Some(11));
+    let indirect_hit = EntityDamageEvent::new(12, DamageType::ARROW, 1.0)
+        .with_source(Some(13), Some(14));
+    let source_free = EntityDamageEvent::new(15, DamageType::GENERIC, 1.0)
+        .with_source(None, None);
+    with_damage_source(&direct_hit, || {
+        assert_eq!(DAMAGE_SOURCE.get(), Some((11, 11)));
+        with_damage_source(&indirect_hit, || {
+            assert_eq!(DAMAGE_SOURCE.get(), Some((13, 14)));
+            with_damage_source(&source_free, || {
+                assert_eq!(DAMAGE_SOURCE.get(), Some((-1, -1)));
+            });
+            assert_eq!(DAMAGE_SOURCE.get(), Some((13, 14)));
+        });
+        assert_eq!(DAMAGE_SOURCE.get(), Some((11, 11)));
+    });
+    assert_eq!(DAMAGE_SOURCE.get(), None);
+}
+
 pub unsafe extern "C" fn incoming_hit_region(raw: EntityRef) -> i32 {
     // SAFETY: the hit callback lends its current entity reference.
     let Some(base) = (unsafe { entity(raw) }) else {
@@ -1202,6 +1225,7 @@ pub struct TypeAi {
     hurt_final: Option<abi::HurtFinalCallback>,
     damage_accepted: Option<abi::DamageAcceptedFn>,
     damage_observed: Option<abi::DamageObservedFn>,
+    incoming_damage_observer: Option<abi::DamageObservedFn>,
     damage_rejected: Option<abi::DamageRejectedFn>,
     heal: Option<abi::HealCallback>,
     armor_wear: Option<abi::ArmorWearCallback>,
@@ -1825,6 +1849,8 @@ static PLAYER_DAMAGE_ACCEPTED: crate::native::HookList<abi::DamageAcceptedFn> =
     crate::native::HookList::new();
 static ANY_DAMAGE_ACCEPTED: crate::native::HookList<abi::DamageAcceptedFn> =
     crate::native::HookList::new();
+static INCOMING_DAMAGE_OBSERVERS: crate::native::HookList<abi::DamageObservedFn> =
+    crate::native::HookList::new();
 static PLAYER_HURT: crate::native::HookList<abi::HurtCallback> = crate::native::HookList::new();
 static PLAYER_DEATH: Mutex<Vec<abi::MobDeathFn>> = Mutex::new(Vec::new());
 
@@ -1850,6 +1876,54 @@ pub unsafe extern "C" fn on_damage_accepted(
     }
     ai.damage_accepted = Some(callback);
     code::OK
+}
+
+pub unsafe extern "C" fn on_incoming_damage(reg: Reg, callback: abi::DamageObservedFn) -> i32 {
+    // SAFETY: the caller borrows an active registration. This is one global observer per mod.
+    let ai = unsafe { native::staging(reg) }.mob_ai.entry("*".into()).or_default();
+    if ai.incoming_damage_observer.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    ai.incoming_damage_observer = Some(callback);
+    code::OK
+}
+
+fn dispatch_incoming_damage(
+    victim: &dyn EntityBase,
+    damage_type: DamageType,
+    amount: f32,
+    direct: Option<&dyn EntityBase>,
+    causing: Option<&dyn EntityBase>,
+) {
+    let Some(callbacks) = INCOMING_DAMAGE_OBSERVERS.snapshot() else {
+        return;
+    };
+    let world = victim.get_entity().world.load_full();
+    let Some(server) = world.server.upgrade() else {
+        return;
+    };
+    let source_id = |base: &dyn EntityBase| {
+        let entity = base.get_entity();
+        Arc::ptr_eq(&entity.world.load_full(), &world).then_some(entity.entity_id)
+    };
+    // Scope the actual native call's source IDs using the existing borrowed representation;
+    // this does not fire a synthetic damage event or apply any damage.
+    let source = EntityDamageEvent::new(victim.get_entity().entity_id, damage_type, amount)
+        .with_source(causing.and_then(source_id), direct.and_then(source_id));
+    let name = damage_type_name(&server, &damage_type);
+    with_damage_source(&source, || {
+        for callback in callbacks.iter() {
+            // SAFETY: the world, victim and damage registry key are borrowed for this call.
+            unsafe {
+                callback(
+                    ptr::from_ref(world.as_ref()).cast(),
+                    ptr::from_ref(&victim).cast(),
+                    Str::new(name.as_bytes()),
+                    amount,
+                );
+            }
+        }
+    });
 }
 
 pub unsafe extern "C" fn on_damage_observed(
@@ -2550,8 +2624,17 @@ impl EventRwHandler<EntityDeathEvent> for DeathHandler {
 
 /// Commit a mod's staged AI after its registration succeeded.
 pub fn register(mut staged: BTreeMap<String, TypeAi>) {
-    if let Some(callback) = staged.remove("*").and_then(|ai| ai.damage_accepted) {
-        ANY_DAMAGE_ACCEPTED.push(callback);
+    if let Some(global) = staged.remove("*") {
+        if let Some(callback) = global.damage_accepted {
+            ANY_DAMAGE_ACCEPTED.push(callback);
+        }
+        if let Some(callback) = global.incoming_damage_observer
+            && !INCOMING_DAMAGE_OBSERVERS.push_if_installed(callback, || {
+                pumpkin_core::entity::living::install_incoming_damage_observer(dispatch_incoming_damage)
+            })
+        {
+            tracing::error!("moddedmc: native incoming damage observer hook is already installed");
+        }
     }
     if let Some(player) = staged.remove(PLAYER_KIND) {
         if let Some(callback) = player.damage_accepted {
