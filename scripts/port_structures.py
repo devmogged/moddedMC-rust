@@ -11,6 +11,7 @@ import struct
 import sys
 import tempfile
 import zipfile
+import zlib
 from collections import defaultdict
 from itertools import chain
 from pathlib import Path
@@ -320,6 +321,208 @@ def native_biome_path(path):
         if namespace in namespaces and remainder.startswith(prefix):
             return kind, key(namespace + ":" + remainder[len(prefix):-len(".json")])
     return None
+
+
+def native_loot_registry():
+    """Exact compiled loot archive membership and static named predicate keys."""
+    directory = ASSETS.parent / "crates/pumpkin-data/src/generated"
+    source_file = safe_path(directory / "loot_table.rs")
+    bundle_file = safe_path(directory / "loot_table_bundle.bin.gz")
+    loader_file = safe_path(ASSETS.parent / "crates/pumpkin-core/src/data/datapack/loot_modifier_loader.rs")
+
+    def read(path):
+        if not path.is_file() or not 0 < path.stat().st_size <= MAX_TEMPLATE:
+            raise ValueError("unavailable pinned engine static loot registry")
+        with path.open("rb") as handle:
+            data = handle.read(MAX_TEMPLATE + 1)
+        if not 0 < len(data) <= MAX_TEMPLATE:
+            raise ValueError("unavailable pinned engine static loot registry")
+        return data
+
+    source_bytes, compressed, loader_bytes = read(source_file), read(bundle_file), read(loader_file)
+    source = source_bytes.decode("utf-8")
+    loader = loader_bytes.decode("utf-8")
+    # Actual native lazy lookup uses this static fallback after its
+    # dynamic table or shared named predicate map. Anchor each live
+    # method path instead of accepting unrelated old snippet text.
+    native_paths = (
+        """fn raw(&self, key: &str) -> Option<LootTableHandle> {
+            self.tables.get(key).and_then(LootTableEntry::resolve)
+                .map(LootTableHandle::Dynamic)
+                .or_else(|| pumpkin_data::loot_table::get_loot_table(key).map(LootTableHandle::Dynamic))
+        }""",
+        """let full_key = if key.contains(':') { key.to_owned() } else { format!("minecraft:{key}") };""",
+        """predicates.as_ref().and_then(|map| map.get(&(p_ns.to_owned(), p_path.to_owned())))
+                .and_then(|json| serde_json::from_str(json).ok())
+                .or_else(|| { pumpkin_data::loot_table::get_loot_predicate(&format!("{p_ns}:{p_path}"))
+                    .cloned() })""",
+    )
+    raw_lookup = re.search(r"^    fn raw\(&self, key: &str\) -> Option<LootTableHandle> \{(.*?)^    \}\s*$",
+                           loader, re.M | re.S)
+    outer_lookup = re.search(r"^    pub fn get\(&self, key: &str\) -> Option<LootTableHandle> \{(.*?)^    \}\s*$",
+                             loader, re.M | re.S)
+    lazy_lookup = re.search(r"^    fn resolve\(&self\) -> Option<Arc<DynamicLootTable>> \{(.*?)^    \}\s*$",
+                            loader, re.M | re.S)
+    if (raw_lookup is None or outer_lookup is None or lazy_lookup is None
+            or loader.count("fn raw(&self, key: &str)") != 1
+            or loader.count("pub fn get(&self, key: &str)") != 1
+            or loader.count("fn resolve(&self)") != 1
+            or re.sub(r"\s+", "", raw_lookup[0]) != re.sub(r"\s+", "", native_paths[0])
+            or not re.sub(r"\s+", "", outer_lookup[1]).startswith(re.sub(r"\s+", "", native_paths[1]))
+            or re.sub(r"\s+", "", native_paths[2]) not in re.sub(r"\s+", "", lazy_lookup[1])
+            or re.search(r"let table = pumpkin_util::loot_table::parser::parse_loot_table_with_predicates"
+                         r"\(\s*&content,\s*&\|name\| \{", lazy_lookup[1]) is None
+            or re.search(r"let base = self\s*\.raw\(&full_key\)\s*\.or_else\(\|\| self\.raw\(key\)\)\?",
+                         outer_lookup[1]) is None):
+        raise ValueError("invalid pinned engine static loot fallback path")
+    expected_layout = """let count = u32::from_le_bytes(data[0..4].try_into().unwrap()) as usize;
+        let mut entries = Vec::with_capacity(count);
+        let mut cursor = 4usize;
+        for _ in 0..count {
+            let key_len = u16::from_le_bytes(data[cursor..cursor + 2].try_into().unwrap()) as usize;
+            let json_len = u32::from_le_bytes(data[cursor + 2..cursor + 6].try_into().unwrap()) as usize;
+            cursor += 6;
+            let key_start = cursor as u32;
+            let key_end = (cursor + key_len) as u32;
+            cursor += key_len;
+            let json_start = cursor as u32;
+            let json_end = (cursor + json_len) as u32;
+            cursor += json_len;
+            entries.push((key_start, key_end, json_start, json_end));
+        }"""
+    archive_load = re.search(r"^    fn load\(\) -> Self \{(.*?)^    \}\s*$", source, re.M | re.S)
+    get_table = re.search(r"^pub fn get_loot_table\(key: &str\) -> Option<Arc<DynamicLootTable>> \{"
+                          r"(.*?)^\}\s*$", source, re.M | re.S)
+    lookup_prefix = """let key = key.strip_prefix("minecraft:").unwrap_or(key);
+        let archive = ARCHIVE.get_or_init(LootTableArchive::load);
+        let index = archive.entries"""
+    if (archive_load is None or get_table is None
+            or source.count("fn load() -> Self") != 1
+            or source.count("pub fn get_loot_table(") != 1
+            or not re.sub(r"\s+", "", archive_load[1]).startswith(re.sub(r"\s+", "", """
+                let mut decoder = flate2::read::GzDecoder::new(LOOT_TABLE_BUNDLE_GZ);
+                let mut data = Vec::new();
+                decoder.read_to_end(&mut data).expect("bundled vanilla loot table archive is valid gzip");
+                """ + expected_layout))
+            or re.sub(r"\s+", "", """
+                Self { data: data.into_boxed_slice(), entries: entries.into_boxed_slice(), }
+                """) not in re.sub(r"\s+", "", archive_load[1])
+            or re.search(r'^static LOOT_TABLE_BUNDLE_GZ: &\[u8\] = include_bytes!\("loot_table_bundle\.bin\.gz"\);\s*$',
+                         source, re.M) is None
+            or not re.sub(r"\s+", "", get_table[1]).startswith(re.sub(r"\s+", "", lookup_prefix))
+            or re.search(r"\.binary_search_by\(\|\&\(start, end, _, _\)\|\s*\{\s*"
+                         r"let entry_key = std::str::from_utf8\(&archive\.data\[start as usize\.\.end as usize\]\)"
+                         r"\s*\.expect\(\"bundled loot table key is valid UTF-8\"\);\s*"
+                         r"entry_key\.cmp\(key\)\s*\}\)\s*\.ok\(\)\?", get_table[1]) is None
+            or not re.sub(r"\s+", "", get_table[1]).endswith(re.sub(r"\s+", "", """
+                let parsed = Arc::new(
+                    pumpkin_util::loot_table::parser::parse_loot_table_with_predicates(
+                        archive.json_at(index), &|name| get_loot_predicate(name).cloned(),
+                    ).expect("bundled vanilla loot table parses cleanly"),
+                );
+                let mut guard = cache.write().unwrap_or_else(std::sync::PoisonError::into_inner);
+                Some(Arc::clone(guard.entry(index).or_insert(parsed)))
+                """))):
+        raise ValueError("invalid pinned engine static loot registry")
+    # Rust's GzDecoder reads one member. Reject concatenated streams,
+    # trailing bytes, incomplete CRC or decompression above the bound,
+    # rather than admitting names from bytes native will not read.
+    try:
+        decoder = zlib.decompressobj(16 + zlib.MAX_WBITS)
+        data = decoder.decompress(compressed, MAX_BATCH + 1)
+    except zlib.error as error:
+        raise ValueError("invalid pinned engine static loot archive") from error
+    if (not decoder.eof or decoder.unused_data or decoder.unconsumed_tail
+            or not 4 <= len(data) <= MAX_BATCH):
+        raise ValueError("invalid pinned engine static loot archive")
+    count, = struct.unpack_from("<I", data)
+    if not 0 < count <= 65536:
+        raise ValueError("invalid pinned engine static loot archive")
+    offset, names = 4, []
+    for _ in range(count):
+        if offset + 6 > len(data):
+            raise ValueError("invalid pinned engine static loot archive")
+        name_size, json_size = struct.unpack_from("<HI", data, offset)
+        offset += 6
+        end_name, end_json = offset + name_size, offset + name_size + json_size
+        if not 0 < name_size <= 246 or not 0 < json_size <= MAX_TEMPLATE or end_json > len(data):
+            raise ValueError("invalid pinned engine static loot archive")
+        bare = data[offset:end_name].decode("utf-8")
+        name = "minecraft:" + bare
+        if ":" in bare or key(name) != name:
+            raise ValueError("invalid pinned engine static loot archive")
+        # Bound and decode the actual complete payload, not inferred names.
+        payload = data[end_name:end_json]
+        if payload.startswith(b"\xef\xbb\xbf"):
+            raise ValueError("invalid pinned engine static loot archive")
+        value, _ = decode(payload, name)
+        if not isinstance(value, dict):
+            raise ValueError("invalid pinned engine static loot archive")
+        names.append(name)
+        offset = end_json
+    if offset != len(data) or names != sorted(set(names)):
+        raise ValueError("invalid pinned engine static loot archive")
+
+    predicates = re.search(r"^pub fn get_loot_predicate\(key: &str\) -> Option<&'static LootPredicateValue> \{"
+                           r"\s*match key \{(.*?)\s*_\s*=>\s*None\s*\}\s*\}\s*$", source, re.M | re.S)
+    if predicates is None:
+        raise ValueError("invalid pinned engine static loot predicate registry")
+    entry = re.compile(r'\s*"([a-z0-9_.-]+:[a-z0-9_./-]+)"\s*=>\s*Some\s*\(\s*StaticLootPredicate'
+                       r'\s*\(\s*"((?:\\.|[^"\\])*)"\s*\)\s*\.\s*get\s*\(\s*\)\s*\)\s*,')
+    offset, keys = 0, set()
+    body = predicates[1]
+    while offset < len(body):
+        row = entry.match(body, offset)
+        if row is None:
+            if body[offset:].strip():
+                raise ValueError("invalid pinned engine static loot predicate registry")
+            break
+        name, raw_json = row.groups()
+        if key(name) != name or name in keys:
+            raise ValueError("invalid pinned engine static loot predicate registry")
+        # Current generated Rust strings use ordinary JSON-compatible
+        # escaping. A new Rust-only expression requires review.
+        predicate_json = json.loads('"' + raw_json + '"')
+        value, _ = decode(predicate_json.encode("utf-8"), name)
+        if not isinstance(value, dict):
+            raise ValueError("invalid pinned engine static loot predicate registry")
+        keys.add(name)
+        offset = row.end()
+    if not keys:
+        raise ValueError("invalid pinned engine static loot predicate registry")
+    source_digest = hashlib.sha256(source_bytes)
+    # The archive is included externally by its generated lookup. Bind
+    # both exact source files and compressed bytes on loot leaves; named
+    # predicates need both source files but not the unrelated table bytes.
+    provenance = source_digest.digest() + hashlib.sha256(loader_bytes).digest()
+    return (set(names), keys, hashlib.sha256(provenance + compressed).hexdigest(),
+            hashlib.sha256(provenance).hexdigest())
+
+
+
+
+def native_loot_path(path):
+    if path.startswith("minecraft/") and path.endswith(".json"):
+        for kind in (LOOT, PREDICATE):
+            prefix = f"minecraft/{kind}/"
+            if path.startswith(prefix):
+                name = key("minecraft:" + path[len(prefix):-len(".json")])
+                if resource(kind, name) == path:
+                    return kind, name
+    return None
+
+
+def engine_loot_digest(path, registry):
+    candidate = native_loot_path(path)
+    if candidate is None:
+        raise ValueError(f"unsupported engine loot path {path}")
+    kind, name = candidate
+    names, predicates, loot_digest, predicate_digest = registry
+    if kind == LOOT and name in names:
+        return loot_digest
+    if kind == PREDICATE and name in predicates:
+        return predicate_digest
+    raise ValueError(f"unavailable engine resource {path}")
 
 
 def native_trial_registry_details():
@@ -1476,6 +1679,7 @@ def inspect(release, *, port=None, patterns=(), package=None):
     native_trial = None
     native_trial_fallback = None
     static_templates = None
+    static_loot = None
     # Only pool and template traversal depends on the owning structure's
     # selected terminal alias map. Share raw parsing/hash receipts across all contexts.
     contexts, context_ids = [{}], {(): 0}
@@ -1609,6 +1813,10 @@ def inspect(release, *, port=None, patterns=(), package=None):
                                         if digest is None:
                                             raise ValueError(f"unavailable engine resource {target}")
                                         builtins[target] = digest
+                                    elif child in (LOOT, PREDICATE):
+                                        if static_loot is None:
+                                            static_loot = native_loot_registry()
+                                        builtins[target] = engine_loot_digest(target, static_loot)
                                     else:
                                         raise ValueError(f"unavailable engine resource {target}")
                                 engine_edges[node].add(target)
@@ -1735,6 +1943,7 @@ def resolved_paths(release, report):
 
 def verify_engine_receipts(report, engine_paths):
     static_templates = None
+    static_loot = None
     static_biomes = None
     static_biome_tags = None
     for path in sorted(engine_paths):
@@ -1774,6 +1983,13 @@ def verify_engine_receipts(report, engine_paths):
                     members, digest = static_biomes if kind == BIOME else static_biome_tags
                     if name not in members:
                         raise ValueError("missing pinned engine biome member")
+                except (OSError, ValueError) as error:
+                    raise ValueError(f"engine dependency changed before staging {path}") from error
+            elif native_loot_path(path) is not None:
+                try:
+                    if static_loot is None:
+                        static_loot = native_loot_registry()
+                    digest = engine_loot_digest(path, static_loot)
                 except (OSError, ValueError) as error:
                     raise ValueError(f"engine dependency changed before staging {path}") from error
             else:
