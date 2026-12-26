@@ -1,0 +1,30 @@
+# Synthetic 9x9 platform, not a copy or a test of the natural Mossy Temple.
+# Source: tests/fixtures/legendary-colossus/generate.py. No release assets.
+# The two nonzero fields are sentinels, unlike the template defaults.
+# Historical negative control for the same synthetic structure, not a natural temple or original game test.
+mods target\mods\legendary-monsters.mmc
+datapack tests/fixtures/legendary-colossus/datapack colossus-probe
+start
+expect moddedmc: loaded legendary-monsters
+cmd gamerule minecraft:spawn_mobs false
+cmd weather clear
+botstart keeper
+await 20 \[bot\] joined as keeper
+cmd gamemode creative keeper
+cmd tp keeper 0.5 175 0.5
+cmd forceload add -32 -32 32 32
+await-cmd 45 ^Test passed$ && execute if loaded -16 165 -16 if loaded 16 165 16
+await-cmd 25 ^Test passed[.] Count: 1$ && execute positioned 0 164 0 if entity @e[type=minecraft:iron_golem,distance=..64,nbt={data:{moddedmc:{mob:"legendary_monsters:overgrown_colossus"}}}]
+cmd tag @e[type=minecraft:iron_golem,limit=1,nbt={data:{moddedmc:{mob:"legendary_monsters:overgrown_colossus"}}}] add sleeper
+await-cmd 8 ^Test passed$ && execute unless entity @e[tag=sleeper,nbt={data:{moddedmc:{state:[B;76B,77B,67B,1B,1B,1B,0B,0B,0B,45B,0B,0B,0B]}}}]
+cmd tick freeze
+await 10 The game is frozen
+await-cmd 8 following entity data: 170f$ && data get entity @e[tag=sleeper,limit=1] Health
+cmd effect give @e[tag=sleeper,limit=1] minecraft:slowness 30
+await-cmd 8 ^Test passed[.] Count: 1$ && execute if entity @e[tag=sleeper,nbt={active_effects:[{id:"minecraft:slowness"}]}]
+cmd damage @e[tag=sleeper,limit=1] 10 minecraft:generic
+await-cmd 8 following entity data: 16[0-9](?:[.][0-9]+)?f$ && data get entity @e[tag=sleeper,limit=1] Health
+cmd tick unfreeze
+bot quit
+stop
+reject-log (?i)panicked|failed to register|\[bot\] error:|Unknown item
