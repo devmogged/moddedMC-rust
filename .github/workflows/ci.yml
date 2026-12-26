@@ -202,7 +202,7 @@ jobs:
           pwsh -NoProfile -File scripts/pack-mod.ps1 -Crate alexs-mobs -OutDir "$mods"
           sha256sum engine/target/debug/{pack-dev,moddedmc-bot} "$mods/alexs-mobs.mmc"
           port=31025
-          for case in banana-slug-contact banana-slug-wall-physics moose-snow squid-grapple squid-grapple-left; do
+          for case in banana-slug-contact banana-slug-wall-physics moose-snow moose-snow-restart squid-grapple squid-grapple-left; do
             if [[ "$case" == squid-grapple-left ]]; then export MODDEDMC_BOT_MAIN_HAND=left; else unset MODDEDMC_BOT_MAIN_HAND; fi
             pwsh -NoProfile -File scripts/scenario.ps1 -Scenario "tests/scenarios/alexs-mobs-$case.txt" -RunDir "run/ci-alex-host-$case" -Port "$port" -Seed 23410 -ViewDistance 4 -DefaultSimulationDistance 4 -Compression -RequiredMmcCount 1 -NoCache -FailFast -Exe "$PWD/engine/target/debug/pack-dev" -BotExe "$PWD/engine/target/debug/moddedmc-bot" -ModsDirectory "$mods"
             port=$((port + 2))
