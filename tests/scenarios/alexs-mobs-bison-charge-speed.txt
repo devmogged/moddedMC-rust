@@ -1,0 +1,51 @@
+# A Bison only writes its speed when it transitions into/out of a real charge.
+mods target/mods/alexs-mobs.mmc
+start frozen
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024 1055 1039
+await-cmd 30 ^Test passed && execute if loaded 1028 150 1028 if loaded 1048 150 1028
+cmd tp tester 1033 154 1028
+cmd fill 1024 149 1024 1055 149 1039 minecraft:stone
+cmd fill 1024 150 1024 1055 156 1039 minecraft:air
+cmd summon alexsmobs:bison 1028.5 150 1028.5 {Tags:["ChargeBison"],PersistenceRequired:1b}
+cmd summon minecraft:cow 1048.5 150 1028.5 {Tags:["ChargeCow"],NoAI:1b,PersistenceRequired:1b}
+await-cmd 8 ^Test passed && execute if entity @e[type=alexsmobs:bison,tag=ChargeBison] if entity @e[type=minecraft:cow,tag=ChargeCow]
+cmd attribute @e[tag=ChargeBison,limit=1] minecraft:movement_speed base set 0.42
+await-cmd 5 value of attribute .* is 0\.42$ && attribute @e[tag=ChargeBison,limit=1] minecraft:movement_speed base get
+cmd tick step 12
+wait 1
+await-cmd 5 value of attribute .* is 0\.42$ && attribute @e[tag=ChargeBison,limit=1] minecraft:movement_speed base get
+cmd damage @e[tag=ChargeBison,limit=1] 2 minecraft:mob_attack by @e[tag=ChargeCow,limit=1]
+cmd tick unfreeze
+await-cmd 12 value of attribute .* is 0\.6499[0-9]+$|value of attribute .* is 0\.65$ && attribute @e[tag=ChargeBison,limit=1] minecraft:movement_speed base get
+cmd tick freeze
+cmd tp @e[tag=ChargeCow,limit=1] 1050.5 150 1028.5
+cmd attribute @e[tag=ChargeBison,limit=1] minecraft:movement_speed base set 0.31
+cmd tick step 2
+wait 1
+await-cmd 5 value of attribute .* is 0\.31$ && attribute @e[tag=ChargeBison,limit=1] minecraft:movement_speed base get
+cmd kill @e[tag=ChargeCow,limit=1]
+cmd tick step 12
+wait 1
+await-cmd 6 value of attribute .* is 0\.25$ && attribute @e[tag=ChargeBison,limit=1] minecraft:movement_speed base get
+cmd attribute @e[tag=ChargeBison,limit=1] minecraft:movement_speed base set 0.37
+cmd tick step 7
+wait 1
+await-cmd 5 value of attribute .* is 0\.37$ && attribute @e[tag=ChargeBison,limit=1] minecraft:movement_speed base get
+reject-log (?i)panicked|failed to register|\[bot\] error
+bot quit
+stop
+start frozen
+botstart tester
+await 30 \[bot\] joined as tester
+cmd tp tester 1033 154 1028
+await-cmd 15 ^Test passed && execute if entity @e[type=alexsmobs:bison,tag=ChargeBison]
+await-cmd 5 value of attribute .* is 0\.37$ && attribute @e[tag=ChargeBison,limit=1] minecraft:movement_speed base get
+cmd tick step 9
+wait 1
+await-cmd 5 value of attribute .* is 0\.37$ && attribute @e[tag=ChargeBison,limit=1] minecraft:movement_speed base get
+bot quit
+stop
