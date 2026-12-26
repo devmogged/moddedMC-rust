@@ -2839,6 +2839,49 @@ struct LocalAssets {
     brewing_stand_mining_blocks: BTreeSet<String>,
 }
 
+impl LocalAssets {
+    fn invalid_for(&self, namespace: &str) -> bool {
+        let valid_texture = |path: &str| valid_texture_path(namespace, path);
+        !valid_declared_blocks(namespace, &self.fixed_tripwire_blocks)
+            || !valid_declared_blocks(namespace, &self.dual_tool_wood_blocks)
+            || !valid_declared_blocks(namespace, &self.dispenser_mining_blocks)
+            || !valid_declared_blocks(namespace, &self.brewing_stand_mining_blocks)
+            || self.textures.len() > 2048
+            || self.texture_aliases.len() > 256
+            || self.legacy_signs.len() > 64
+            || self
+                .legacy_signs
+                .iter()
+                .any(|wood| !valid_model(&format!("{namespace}:{wood}")))
+            || self.translations.len() > 256
+            || self.word_lists.len() > 256
+            || self
+                .word_lists
+                .iter()
+                .any(|name| !valid_word_list(namespace, name))
+            || self.textures.iter().any(|texture| !valid_texture(texture))
+            || self
+                .texture_aliases
+                .iter()
+                .any(|(target, source)| !valid_texture(target) || !valid_texture(source))
+            || self.atlas_sprites.iter().any(|(atlas, sprites)| {
+                !matches!(
+                    atlas.as_str(),
+                    "blocks" | "chests" | "shulker_boxes" | "decorated_pot" | "gui"
+                ) || sprites.len() > 256
+                    || sprites.iter().any(|sprite| {
+                        !valid_model(&format!("{namespace}:{sprite}"))
+                            || !self.textures.contains(&format!("textures/{sprite}.png"))
+                    })
+            })
+            || self.translations.iter().any(|key| {
+                key.len() > 128
+                    || (key.split('.').nth(1) != Some(namespace)
+                        && key.split('.').next() != Some(namespace))
+            })
+    }
+}
+
 type MultipartNativeValues = BTreeMap<String, BTreeSet<String>>;
 
 enum MultipartSource {
@@ -3271,6 +3314,8 @@ fn brewing_stand_mining_matches(
 #[test]
 fn brewing_stand_mining_requires_matching_physical_state_and_reserved_wire() {
     let donor = Block::BREWING_STAND.default_state;
+    assert_eq!(donor.hardness.to_bits(), 0.5f32.to_bits());
+    assert!(!donor.tool_required());
     let matches = brewing_stand_mining_matches;
     for template in [&Block::CAULDRON, &Block::STONE_SLAB] {
         assert!(matches(
@@ -3322,22 +3367,22 @@ fn brewing_stand_mining_requires_matching_physical_state_and_reserved_wire() {
 fn brewing_stand_mining_descriptor_is_local_and_optional() -> serde_json::Result<()> {
     let legacy: LocalAssets = serde_json::from_str(r#"{"dispenser_mining_blocks":["dispenser"]}"#)?;
     assert!(legacy.brewing_stand_mining_blocks.is_empty());
+    assert!(!legacy.invalid_for("example"));
     let declared: LocalAssets =
         serde_json::from_str(r#"{"brewing_stand_mining_blocks":["cooking_pot"]}"#)?;
     assert_eq!(
         declared.brewing_stand_mining_blocks,
         BTreeSet::from(["cooking_pot".to_owned()])
     );
-    assert!(valid_declared_blocks(
-        "farmersdelight",
-        &declared.brewing_stand_mining_blocks
-    ));
+    assert!(!declared.invalid_for("farmersdelight"));
     let foreign: LocalAssets =
         serde_json::from_str(r#"{"brewing_stand_mining_blocks":["minecraft:tripwire"]}"#)?;
-    assert!(!valid_declared_blocks(
-        "farmersdelight",
-        &foreign.brewing_stand_mining_blocks
-    ));
+    assert!(foreign.invalid_for("farmersdelight"));
+    let oversized = LocalAssets {
+        brewing_stand_mining_blocks: (0..257).map(|i| format!("pot_{i}")).collect(),
+        ..LocalAssets::default()
+    };
+    assert!(oversized.invalid_for("farmersdelight"));
     Ok(())
 }
 
@@ -4700,7 +4745,15 @@ impl Pack {
         let Some(bytes) = shipped_asset(&path).and_then(|file| read_shipped_asset(&file)) else {
             return;
         };
-        let Ok(LocalAssets {
+        let Ok(assets) = serde_json::from_slice::<LocalAssets>(&bytes) else {
+            tracing::warn!("moddedmc: invalid local client assets {path}");
+            return;
+        };
+        if assets.invalid_for(namespace) {
+            tracing::warn!("moddedmc: invalid local client assets {path}");
+            return;
+        }
+        let LocalAssets {
             textures,
             texture_aliases,
             legacy_signs,
@@ -4713,50 +4766,7 @@ impl Pack {
             dual_tool_wood_blocks,
             dispenser_mining_blocks,
             brewing_stand_mining_blocks,
-        }) = serde_json::from_slice(&bytes)
-        else {
-            tracing::warn!("moddedmc: invalid local client assets {path}");
-            return;
-        };
-        let valid_texture = |path: &str| valid_texture_path(namespace, path);
-        if !valid_declared_blocks(namespace, &fixed_tripwire_blocks)
-            || !valid_declared_blocks(namespace, &dual_tool_wood_blocks)
-            || !valid_declared_blocks(namespace, &dispenser_mining_blocks)
-            || !valid_declared_blocks(namespace, &brewing_stand_mining_blocks)
-            || textures.len() > 2048
-            || texture_aliases.len() > 256
-            || legacy_signs.len() > 64
-            || legacy_signs
-                .iter()
-                .any(|wood| !valid_model(&format!("{namespace}:{wood}")))
-            || translations.len() > 256
-            || word_lists.len() > 256
-            || word_lists
-                .iter()
-                .any(|name| !valid_word_list(namespace, name))
-            || textures.iter().any(|texture| !valid_texture(texture))
-            || texture_aliases
-                .iter()
-                .any(|(target, source)| !valid_texture(target) || !valid_texture(source))
-            || atlas_sprites.iter().any(|(atlas, sprites)| {
-                !matches!(
-                    atlas.as_str(),
-                    "blocks" | "chests" | "shulker_boxes" | "decorated_pot" | "gui"
-                ) || sprites.len() > 256
-                    || sprites.iter().any(|sprite| {
-                        !valid_model(&format!("{namespace}:{sprite}"))
-                            || !textures.contains(&format!("textures/{sprite}.png"))
-                    })
-            })
-            || translations.iter().any(|key| {
-                key.len() > 128
-                    || (key.split('.').nth(1) != Some(namespace)
-                        && key.split('.').next() != Some(namespace))
-            })
-        {
-            tracing::warn!("moddedmc: invalid local client assets {path}");
-            return;
-        }
+        } = assets;
         let scoped = |path: String| format!("{namespace}:{path}");
         self.fixed_tripwire_blocks
             .extend(fixed_tripwire_blocks.into_iter().map(scoped));
