@@ -232,7 +232,7 @@ cmd data merge entity @e[type=alexscaves:luxtructosaurus,tag=lux_flat_keep,limit
 await-cmd 15 lux-flat-keep-keep-real-ai$ && execute if entity @e[type=alexscaves:luxtructosaurus,tag=lux_flat_keep,limit=1] unless entity @e[type=alexscaves:luxtructosaurus,tag=lux_flat_keep,nbt={NoAI:1b}] if entity @a[name=keeper,gamemode=survival,limit=1] run say lux-flat-keep-keep-real-ai
 await-cmd 10 The game time is \d+ tick\(s\)$ && time query gametime
 cmd tick sprint 58t
-await 35 \[bot\] (?:entity )?sound: alexscaves:luxtructosaurus_roar$
+await 35 ^\[bot\] entity sound: alexscaves:luxtructosaurus_roar \(entity \d+\)$
 await 35 \[bot\] (?:entity )?sound: alexscaves:tephra_hit$
 await 45 commands.tick.sprint.report
 cmd tick freeze
@@ -286,7 +286,7 @@ cmd data merge entity @e[type=alexscaves:luxtructosaurus,tag=lux_flat_grief,limi
 await-cmd 15 lux-flat-grief-grief-real-ai$ && execute if entity @e[type=alexscaves:luxtructosaurus,tag=lux_flat_grief,limit=1] unless entity @e[type=alexscaves:luxtructosaurus,tag=lux_flat_grief,nbt={NoAI:1b}] if entity @a[name=keeper,gamemode=survival,limit=1] run say lux-flat-grief-grief-real-ai
 await-cmd 10 The game time is \d+ tick\(s\)$ && time query gametime
 cmd tick sprint 58t
-await 35 \[bot\] (?:entity )?sound: alexscaves:luxtructosaurus_roar$
+await 35 ^\[bot\] entity sound: alexscaves:luxtructosaurus_roar \(entity \d+\)$
 await 35 \[bot\] (?:entity )?sound: alexscaves:tephra_hit$
 await 45 commands.tick.sprint.report
 cmd tick freeze
