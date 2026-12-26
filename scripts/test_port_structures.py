@@ -1707,26 +1707,70 @@ class TestStructures(unittest.TestCase):
         connector = string("id", "minecraft:jigsaw") + string("pool", "demo:inn")
         entity = string("id", "minecraft:chest_minecart")
         loot = string("LootTable", "demo:chests/inn")
-        for palette, block_fields, entity_fields in (
-                (base + string("properties", "wrong"), (connector,), ()),
+        for palette, block_fields, entity_fields, reason in (
+                (base + string("properties", "wrong"), (connector,), (),
+                 "invalid or duplicate palette properties compound"),
                 (base + compound_field("properties", b"\x03" + name("orientation") + struct.pack(">i", 1)),
-                 (connector,), ()),
-                (base + compound_field("properties", prop + prop), (connector,), ()),
-                (base + valid + compound_field("Properties", prop), (connector,), ()),
-                (base + valid, (connector, b""), ()),
-                (base + valid, (connector,), (entity, b"")),
-                (base + valid, (connector + loot + loot,), ()),
-                (base + valid, (connector,), (entity + loot + loot,))):
-            with self.subTest(palette=palette, block_fields=block_fields, entity_fields=entity_fields):
+                 (connector,), (), "invalid or duplicate palette property"),
+                (base + compound_field("properties", prop + prop), (connector,), (),
+                 "invalid or duplicate palette property"),
+                (base + valid + compound_field("Properties", prop), (connector,), (),
+                 "invalid or duplicate palette properties compound"),
+                (base + valid, (connector, b""), (), "invalid or duplicate block/entity nbt compound"),
+                (base + valid, (connector,), (entity, b""), "invalid or duplicate block/entity nbt compound"),
+                (base + valid, (connector + loot + loot,), (), "invalid or duplicate LootTable field"),
+                (base + valid, (connector,), (entity + loot + loot,), "invalid or duplicate LootTable field")):
+            with self.subTest(reason=reason, palette=palette, block_fields=block_fields,
+                              entity_fields=entity_fields):
                 rows = data()
                 rows["structures/square.nbt"] = template_palette_metadata(
                     palette, block_fields=block_fields, entity_fields=entity_fields)
                 release = self.jar("bad-palette-metadata.jar", rows)
                 report, files = structures.inspect(release)
                 row, = report["sets"]
-                self.assertIn("invalid or oversized structure NBT", row["review"]["demo/structure/square.nbt"])
+                self.assertIn(reason, row["review"]["demo/structure/square.nbt"])
                 with self.assertRaisesRegex(ValueError, "unresolved"):
                     structures.stage(self.root / "bad-palette-metadata.zip", release, report, files)
+
+    def test_structure_entity_passengers_need_review_unless_explicitly_empty(self):
+        palette = string("id", "minecraft:jigsaw")
+        connector = string("pool", "demo:inn")
+        entity = string("id", "minecraft:minecart")
+        empty_lists = [compounds("Passengers"),
+                       b"\x09" + name("Passengers") + struct.pack(">bi", 0, 0)]
+        for index, passengers in enumerate(empty_lists):
+            with self.subTest(index=index):
+                rows = data()
+                raw = template_palette_metadata(palette, block_fields=(connector,),
+                                                entity_fields=(entity + passengers,))
+                rows["structures/square.nbt"] = raw
+                release = self.jar("empty-passengers.jar", rows)
+                report, files = structures.inspect(release)
+                row, = report["sets"]
+                self.assertNotIn("review", row)
+                self.assertEqual(report["templates"]["demo/structure/square.nbt"]["entity"],
+                                 ["minecraft:minecart"])
+                output = self.root / f"empty-passengers-{index}.zip"
+                structures.stage(output, release, report, files)
+                with zipfile.ZipFile(output) as archive:
+                    self.assertEqual(archive.read("data/demo/structure/square.nbt"), raw)
+
+        for passengers, reason in (
+                (compounds("Passengers", string("id", "minecraft:pig")
+                           + string("LootTable", "demo:chests/inn")),
+                 "nonempty entity Passengers needs native behavior review"),
+                (string("Passengers", "missing list"), "invalid or duplicate entity Passengers list"),
+                (empty_lists[0] + empty_lists[1], "invalid or duplicate entity Passengers list")):
+            with self.subTest(passengers=passengers):
+                rows = data()
+                rows["structures/square.nbt"] = template_palette_metadata(
+                    palette, block_fields=(connector,), entity_fields=(entity + passengers,))
+                release = self.jar("passenger-review.jar", rows)
+                report, files = structures.inspect(release)
+                row, = report["sets"]
+                self.assertIn(reason, row["review"]["demo/structure/square.nbt"])
+                with self.assertRaisesRegex(ValueError, "unresolved"):
+                    structures.stage(self.root / "passenger-review.zip", release, report, files)
 
     def test_template_block_geometry_is_bounded_by_declared_size_in_either_field_order(self):
         for size_last in (False, True):
@@ -1753,7 +1797,8 @@ class TestStructures(unittest.TestCase):
                     release = self.jar("bad-geometry.jar", rows)
                     report, files = structures.inspect(release)
                     row, = report["sets"]
-                    self.assertIn("invalid or oversized structure NBT", row["review"]["demo/structure/square.nbt"])
+                    self.assertIn("block position outside declared template size",
+                                  row["review"]["demo/structure/square.nbt"])
                     with self.assertRaisesRegex(ValueError, "unresolved"):
                         structures.stage(self.root / "bad-geometry.zip", release, report, files)
 
