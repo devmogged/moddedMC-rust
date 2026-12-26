@@ -1864,7 +1864,19 @@ public final class Testkit implements FabricClientGameTest {
             }
             tick();
         }
-        if (observed == null) throw blocked("PREREQUISITE", "Requested entity is not tracked by the client");
+        if (observed == null) {
+            String message = "Requested entity is not tracked by the client";
+            if (pos != null) {
+                try {
+                    var diagnostic = ctx.computeOnClient(mc -> SpatialProbes.entityCellDiagnostic(mc, pos, type));
+                    message += "; cell diagnostic: " + diagnostic;
+                } catch (RuntimeException ignored) {
+                    // An unavailable diagnostic cannot turn this prerequisite failure into another outcome.
+                    message += "; cell diagnostic unavailable";
+                }
+            }
+            throw blocked("PREREQUISITE", message);
+        }
         throw fail("ASSERTION", "Entity bounds did not match " + expected + " / " + ranges + "; observed " + observed);
     }
 

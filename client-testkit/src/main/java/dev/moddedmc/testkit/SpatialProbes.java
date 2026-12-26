@@ -44,6 +44,41 @@ public final class SpatialProbes {
         return found;
     }
 
+    // Failure-only evidence for an exact cell selector; the selector itself remains unchanged.
+    static JsonObject entityCellDiagnostic(Minecraft mc, BlockPos pos, String type) {
+        record Nearby(Entity entity, double distanceSquared) {}
+        var nearest = new java.util.ArrayList<Nearby>(8);
+        int exactCell = 0;
+        int nearby = 0;
+        if (mc.level != null) {
+            for (Entity entity : mc.level.entitiesForRendering()) {
+                if (entity.isRemoved() || !type.equals(BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType()).toString())) continue;
+                if (entity.blockPosition().equals(pos)) exactCell++;
+                var at = entity.position();
+                double dx = at.x - (pos.getX() + 0.5);
+                double dy = at.y - (pos.getY() + 0.5);
+                double dz = at.z - (pos.getZ() + 0.5);
+                double distance = dx * dx + dy * dy + dz * dz;
+                if (!Double.isFinite(distance) || distance > 64.0 * 64.0) continue;
+                nearby++;
+                int index = 0;
+                while (index < nearest.size() && nearest.get(index).distanceSquared() <= distance) index++;
+                if (index >= 8) continue;
+                nearest.add(index, new Nearby(entity, distance));
+                if (nearest.size() > 8) nearest.remove(8);
+            }
+        }
+        var samples = new com.google.gson.JsonArray();
+        for (Nearby candidate : nearest) {
+            Entity entity = candidate.entity();
+            samples.add(Wire.object("uuid", entity.getUUID().toString(), "id", entity.getId(),
+                "pos", vector(entity.position())));
+        }
+        return Wire.object("cell", List.of(pos.getX(), pos.getY(), pos.getZ()), "carrier", type,
+            "level_present", mc.level != null, "same_cell_count", exactCell,
+            "nearby_count", nearby, "radius", 64, "nearest", samples);
+    }
+
     static JsonObject bounds(Minecraft mc, Entity entity) {
         AABB b = entity.getBoundingBox();
         float partial = mc.getDeltaTracker().getGameTimeDeltaPartialTick(!mc.level.tickRateManager().isEntityFrozen(entity));
