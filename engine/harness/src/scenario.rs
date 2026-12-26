@@ -8,6 +8,8 @@ use regex::Regex;
 
 use crate::oracle;
 
+mod datapack;
+
 pub type Position = [i32; 3];
 
 #[derive(Clone, Copy, Debug)]
@@ -90,6 +92,7 @@ pub struct Scenario {
     pub ids: BTreeMap<String, String>,
     pub server_fixtures: Vec<Fixture>,
     pub client_fixtures: Vec<Fixture>,
+    datapack_fixtures: Vec<datapack::DatapackFixture>,
     pub steps: Vec<Step>,
     pub allows: Vec<Allow>,
 }
@@ -104,6 +107,7 @@ struct Parser {
     ids: BTreeMap<String, String>,
     server_fixtures: Vec<Fixture>,
     client_fixtures: Vec<Fixture>,
+    datapack_fixtures: Vec<datapack::DatapackFixture>,
     explicit_rules: bool,
     started: bool,
     stopped: bool,
@@ -151,6 +155,7 @@ fn parse_mode(text: &str, client_mode: bool) -> Result<Scenario, String> {
     }) {
         return Err("scenario must contain at least one snapshot, probe, or assertion".into());
     }
+    datapack::validate_layout(&parser.datapack_fixtures)?;
     Ok(Scenario {
         seed: parser.seed.unwrap_or(12345),
         area: parser.area.ok_or("scenario requires an area")?,
@@ -159,6 +164,7 @@ fn parse_mode(text: &str, client_mode: bool) -> Result<Scenario, String> {
         ids: parser.ids,
         server_fixtures: parser.server_fixtures,
         client_fixtures: parser.client_fixtures,
+        datapack_fixtures: parser.datapack_fixtures,
         steps: parser.steps,
         allows: parser.allows,
     })
@@ -301,6 +307,9 @@ impl Parser {
                     return Err("idmap entries must be one to one".into());
                 }
                 self.ids.insert(subject.into(), reference.into());
+            }
+            "datapack-file" if !self.client_mode => {
+                datapack::add(&mut self.datapack_fixtures, rest)?;
             }
             "world-file" | "config-file" | "client-config-file" if self.client_mode => {
                 let root = if verb == "world-file" {
@@ -920,6 +929,101 @@ mod one_tunnel_scenario_tests {
             )
             .is_err()
         );
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod safety_net_scenario_tests {
+    use super::{Action, parse, parse_client};
+    use serde_json::json;
+
+    #[test]
+    fn opt_in_safety_net_fixture_uses_the_actual_client_parser() -> Result<(), String> {
+        let source =
+            include_str!("../../../tests/fixtures/farmersdelight-safety-net-landing/scenario.txt");
+        let parsed = parse_client(source)?;
+        assert!(parse(source).is_err());
+        assert!(!source.contains("execute store"));
+        assert_eq!(
+            parsed.properties.get("gamemode").map(String::as_str),
+            Some("survival")
+        );
+        assert!(matches!(&parsed.steps[0].action, Action::Start));
+        assert!(matches!(
+            parsed.steps.last().map(|s| &s.action),
+            Some(Action::Stop)
+        ));
+
+        let observers: Vec<_> = parsed
+            .steps
+            .iter()
+            .filter_map(|step| match &step.action {
+                Action::Client(action)
+                    if matches!(
+                        action.command.as_str(),
+                        "arm_landing" | "landing_trace" | "assert_landing"
+                    ) =>
+                {
+                    Some(action)
+                }
+                _ => None,
+            })
+            .collect();
+        assert_eq!(observers.len(), 9);
+        for (cohort, (pad, crouching, range)) in [
+            (
+                json!([0.5, 151.5, 0.5]),
+                false,
+                json!({"min_rise":0,"max_rise":0.04}),
+            ),
+            (
+                json!([5.5, 151.5625, 0.5]),
+                false,
+                json!({"min_rise":0.4,"max_rise":6.0}),
+            ),
+            (
+                json!([10.5, 151.5625, 0.5]),
+                true,
+                json!({"min_rise":0,"max_rise":0.04}),
+            ),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let commands = &observers[cohort * 3..cohort * 3 + 3];
+            assert_eq!(commands[0].command, "arm_landing");
+            assert_eq!(commands[0].args, json!({"pos":pad,"crouching":crouching}));
+            assert_eq!(commands[1].command, "landing_trace");
+            assert_eq!(commands[1].args, json!({}));
+            assert_eq!(commands[2].command, "assert_landing");
+            assert_eq!(commands[2].args, range);
+            assert!(commands.iter().all(|action| action.server_ticks == 0));
+        }
+        assert_eq!(
+            parsed
+                .steps
+                .iter()
+                .filter(|step| matches!(&step.action, Action::Client(action)
+                if action.command == "wait_ticks" && action.server_ticks == 72
+                    && action.args == json!({"ticks":70})))
+                .count(),
+            3
+        );
+        for (command, expected) in [
+            ("data get entity TestClient Health", 6),
+            ("data get entity TestClient Pos[1]", 3),
+        ] {
+            assert_eq!(
+                parsed
+                    .steps
+                    .iter()
+                    .filter(|step| matches!(&step.action, Action::Command(actual)
+                    if actual == command))
+                    .count(),
+                expected
+            );
+        }
         Ok(())
     }
 }

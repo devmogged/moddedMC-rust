@@ -1,0 +1,49 @@
+# 60-tick dash probe. Observe its natural launch and preserve the same capture window.
+mods target\mods\legendary-monsters.mmc
+start
+expect moddedmc: loaded legendary-monsters
+steps legendary-monsters-drifter-arena
+cmd gamerule minecraft:natural_health_regeneration false
+cmd kill @e[type=minecraft:blaze,tag=!drifter]
+await-cmd 20 isolated && execute unless entity @e[type=minecraft:blaze,tag=!drifter] run say isolated
+cmd attribute @e[tag=drifter,limit=1] minecraft:movement_speed base set 0
+cmd tp watcher 1025.5 160 1021.5
+await 20 \[bot\] teleported to .*1025\.5.*1021\.5
+cmd tick freeze
+await 10 The game is frozen
+cmd fill 1023 160 1023 1023 164 1027 minecraft:glass
+cmd fill 1031 159 1023 1035 163 1027 minecraft:glass hollow
+cmd fill 1031 160 1024 1031 162 1026 minecraft:air
+cmd tp @e[tag=drifter,limit=1] 1024.75 160 1025.5
+botstart spinproof
+await 20 \[bot\] joined as spinproof
+cmd tp spinproof 1033.5 160 1025.5 90 0
+await 20 \[bot\] teleported to .*1033\.5.*1025\.5
+cmd gamemode survival spinproof
+cmd attribute spinproof minecraft:max_health base set 100
+cmd attribute spinproof minecraft:knockback_resistance base set 1
+cmd effect give spinproof minecraft:instant_health 1 6 true
+cmd item replace entity spinproof weapon.offhand with minecraft:shield
+await-cmd 10 following entity data: 100f$ && data get entity spinproof Health
+bot look 90 0
+bot use-item off
+await 10 \[bot\] did: use-item off
+cmd tick sprint 6t
+await 20 \[bot\].*commands.tick.sprint.report
+cmd damage spinproof 2 minecraft:mob_attack by @e[tag=drifter,limit=1]
+await-cmd 10 following entity data: 100f$ && data get entity spinproof Health
+cmd tellraw spinproof {"text":"moddedmc_harness_packet_fence_0"}
+await 12 ^\[bot\] moddedmc_harness_packet_fence_0$
+cmd tick unfreeze
+await 70 \[bot\] sound: legendary_monsters:cannon_shoot_1
+cmd tick freeze
+await 10 The game is frozen
+cmd tick sprint 8t
+await 20 \[bot\].*commands.tick.sprint.report
+cmd tellraw spinproof {"text":"moddedmc_harness_packet_fence_1"}
+await 12 ^\[bot\] moddedmc_harness_packet_fence_1$
+bot quit
+botselect watcher
+bot quit
+stop
+reject-log (?i)panicked|failed to register|\[bot\] error:|Unknown item|BlockOutOfReach

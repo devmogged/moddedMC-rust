@@ -1,0 +1,31 @@
+# Only the genuine vanilla Enderman gets the damage reduction; check a registered
+# foreign mob with the same carrier, an ordinary cow and three real Enderiophages.
+mods target/mods/alexs-mobs.mmc target/mods/alexscaves.mmc
+start frozen
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamerule minecraft:spawn_mobs false
+cmd gamemode creative tester
+cmd forceload add 1024 1024 1055 1039
+await-cmd 30 ^Test passed && execute if loaded 1028 150 1028 if loaded 1046 150 1028
+cmd tp tester 1030 153 1027
+cmd fill 1024 149 1024 1055 149 1039 minecraft:stone
+cmd fill 1024 150 1024 1055 156 1039 minecraft:air
+cmd summon minecraft:enderman 1027 150 1028 {Tags:["TrueEnderman"],NoAI:1b,PersistenceRequired:1b}
+cmd summon alexscaves:watcher 1033 150 1028 {Tags:["Watcher"],NoAI:1b,PersistenceRequired:1b}
+cmd summon minecraft:cow 1042 150 1028 {Tags:["StockCow"],NoAI:1b,PersistenceRequired:1b}
+cmd summon alexsmobs:enderiophage 1028 150 1028 {Tags:["Phage","FromEnder"],NoAI:1b,PersistenceRequired:1b}
+cmd summon alexsmobs:enderiophage 1034 150 1028 {Tags:["Phage","FromForeign"],NoAI:1b,PersistenceRequired:1b}
+cmd summon alexsmobs:enderiophage 1043 150 1028 {Tags:["Phage","FromCow"],NoAI:1b,PersistenceRequired:1b}
+await-cmd 10 ^Test passed && execute if entity @e[type=minecraft:enderman,tag=TrueEnderman] if entity @e[type=alexscaves:watcher,tag=Watcher] if entity @e[type=minecraft:cow,tag=StockCow]
+await-cmd 10 ^Test passed\. Count: 3$ && execute if entity @e[type=alexsmobs:enderiophage,tag=Phage,nbt={Health:20f}]
+cmd execute as @e[tag=Phage] run attribute @s minecraft:armor base set 0
+cmd damage @e[tag=FromEnder,limit=1] 9 minecraft:mob_attack by @e[tag=TrueEnderman,limit=1]
+cmd damage @e[tag=FromForeign,limit=1] 9 minecraft:mob_attack by @e[tag=Watcher,limit=1]
+cmd damage @e[tag=FromCow,limit=1] 9 minecraft:mob_attack by @e[tag=StockCow,limit=1]
+await-cmd 8 following entity data: 16\.5f$ && data get entity @e[tag=FromEnder,limit=1] Health
+await-cmd 8 following entity data: 11f$ && data get entity @e[tag=FromCow,limit=1] Health
+await-cmd 8 following entity data: 11f$ && data get entity @e[tag=FromForeign,limit=1] Health
+bot quit
+reject-log (?i)panicked|failed to register|\[bot\] error
+stop

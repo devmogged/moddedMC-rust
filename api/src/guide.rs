@@ -7,6 +7,30 @@ const BUTTONS: usize = 12;
 const PAGE_BYTES: usize = 560;
 const CHAPTER_BYTES: usize = 256;
 
+/// Bounded Minecraft-style resource-folder name. Never treat a client value as a path.
+pub fn locale_key(value: &str) -> Option<String> {
+    if value.len() > 16 || !value.is_ascii() {
+        return None;
+    }
+    let key = value.to_ascii_lowercase().replace('-', "_");
+    let (lang, region) = key
+        .split_once('_')
+        .map_or((key.as_str(), None), |(a, b)| (a, Some(b)));
+    let alpha = |b: &[u8]| b.iter().all(u8::is_ascii_lowercase);
+    if !(2..=3).contains(&lang.len())
+        || !alpha(lang.as_bytes())
+        || region.is_some_and(|r| {
+            !(2..=8).contains(&r.len())
+                || !r
+                    .bytes()
+                    .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit())
+        })
+    {
+        return None;
+    }
+    Some(key)
+}
+
 pub struct Book {
     /// Resource location used for both menu actions and server-side text.
     pub id: &'static str,
@@ -66,11 +90,58 @@ impl Book {
         })
     }
 
+    /// Render only this request from staged translations, falling back per page/title.
+    /// Existing books and old hosts keep their English paths and actions.
+    pub fn menu_localized(
+        &self,
+        action: &str,
+        locale: Option<&str>,
+        access: impl Fn(&str) -> Visibility,
+        fallback: impl FnOnce(&Entry) -> String,
+    ) -> Option<Menu> {
+        let Some(locale) = locale.and_then(locale_key).filter(|key| key != "en_us") else {
+            return self.menu(action, access, fallback);
+        };
+        let read = |path: &str, limit| {
+            resources::require()
+                .ok()?
+                .read(path)
+                .filter(|value| value.len() <= limit)
+                .and_then(|bytes| String::from_utf8(bytes).ok())
+                .filter(|s| !s.trim().is_empty())
+        };
+        let base = format!("{}/locales/{locale}", self.id);
+        self.render_titles(
+            action,
+            access,
+            |entry| {
+                read(&format!("{base}/{}.0.bin", entry.path), 65536)
+                    .or_else(|| read(&format!("{}/{}.0.bin", self.id, entry.path), 65536))
+                    .unwrap_or_else(|| fallback(entry))
+            },
+            |entry| {
+                read(&format!("{base}/{}.title.bin", entry.path), 512)
+                    .filter(|s| s.chars().count() <= 120 && !s.chars().any(char::is_control))
+                    .unwrap_or_else(|| entry.title.to_owned())
+            },
+        )
+    }
+
     fn render(
         &self,
         action: &str,
         access: impl Fn(&str) -> Visibility,
         read: impl FnOnce(&Entry) -> String,
+    ) -> Option<Menu> {
+        self.render_titles(action, access, read, |e| e.title.to_owned())
+    }
+
+    fn render_titles(
+        &self,
+        action: &str,
+        access: impl Fn(&str) -> Visibility,
+        read: impl FnOnce(&Entry) -> String,
+        title: impl Fn(&Entry) -> String,
     ) -> Option<Menu> {
         let action = action.strip_prefix(self.id)?.strip_prefix('/')?;
         let (path, page, index) = if let Some(page) = action.strip_prefix("index/") {
@@ -135,7 +206,7 @@ impl Book {
             } else if let Some(parent) = self.entry(entry.parent)
                 && visibility(parent) == Visibility::Open
             {
-                buttons.push(self.button(parent.title, &format!("entry/{}", parent.path)));
+                buttons.push(self.button(&title(parent), &format!("entry/{}", parent.path)));
             }
         }
         if index || !(self.separate_index && path == "root") {
@@ -165,7 +236,7 @@ impl Book {
                 buttons.push(if *state == Visibility::Locked {
                     self.button("???", action)
                 } else {
-                    self.button(child.title, &format!("entry/{}", child.path))
+                    self.button(&title(child), &format!("entry/{}", child.path))
                 });
             }
             if index && page == 0 {
@@ -187,7 +258,7 @@ impl Book {
             buttons.push(turn("Next", page + 1));
         }
         Some(Menu {
-            title: entry.title.into(),
+            title: title(entry),
             body,
             buttons,
         })
@@ -228,6 +299,62 @@ fn paragraphs(text: &str, budget: usize) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn locale_names_are_not_paths_or_free_form_client_values() {
+        for (raw, key) in [
+            ("PT-br", "pt_br"),
+            ("EN_US", "en_us"),
+            ("ja_jp", "ja_jp"),
+            ("es_419", "es_419"),
+            ("ast", "ast"),
+        ] {
+            assert_eq!(locale_key(raw).as_deref(), Some(key));
+        }
+        for raw in [
+            "",
+            "?",
+            "en__us",
+            "../en_us",
+            "a_b",
+            "1x_us",
+            "pt_BR/",
+            "en_US_extra",
+            "pt-br.js",
+            "éé",
+            "abcdefghijklmnopq",
+        ] {
+            assert_eq!(locale_key(raw), None);
+        }
+    }
+
+    #[test]
+    fn translated_titles_preserve_action_identity_and_do_not_reveal_hidden_entries() {
+        let menu = BOOK
+            .render_titles(
+                "test:guide/entry/root",
+                |_| Visibility::Hidden,
+                |_| "local prose".to_owned(),
+                |e| format!("local {}", e.title),
+            )
+            .unwrap();
+        assert_eq!(menu.title, "local Guide");
+        assert_eq!(menu.body, "local prose");
+        assert!(!menu.buttons.iter().any(|b| b.action.contains("secret")));
+        let menu = BOOK
+            .render_titles(
+                "test:guide/entry/root",
+                |_| Visibility::Open,
+                |_| String::new(),
+                |e| format!("local {}", e.title),
+            )
+            .unwrap();
+        assert!(
+            menu.buttons
+                .iter()
+                .any(|b| b.label == "local Chapter" && b.action == "test:guide/entry/a/b")
+        );
+    }
 
     const BOOK: Book = Book {
         id: "test:guide",

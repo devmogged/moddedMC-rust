@@ -4,12 +4,14 @@ import argparse
 import contextlib
 import io
 import json
+import os
 import tempfile
 import unittest
 import zipfile
 from pathlib import Path
 from unittest.mock import patch
 
+import importer_cohort
 import port_actions
 import port_checks
 import port_clients
@@ -34,6 +36,133 @@ class ClientTrials(unittest.TestCase):
     def package(self, name, dependencies):
         with zipfile.ZipFile(self.root / f"{name}.mmc", "w") as mod:
             mod.writestr("mod.json", json.dumps(dict(id=name, dependencies=dependencies)))
+
+    def test_explicit_fresh_stock_keeps_actual_boot_save_and_companion_authority(self):
+        trial = self.root / "audio-runs"
+        run = trial / "case"
+        origin_mods = self.root / "mods"
+        origin_mods.mkdir()
+        (origin_mods / "sample.mmc").write_bytes(b"real package")
+        (run / "server/mods").mkdir(parents=True)
+        (run / "server/mods/sample.mmc").write_bytes(b"real package")
+        (run / "client").mkdir()
+        companion = "a" * 64
+        receipt = run / "client/companion-build.json"
+        receipt.write_text(json.dumps({"jar_sha256": companion}), encoding="utf-8")
+        scene = self.tests / "audio-case.txt"
+        scene.write_text("start\nclient join\nrestart\nclient reconnect\nstop\n", encoding="utf-8")
+        commands = scene.read_text(encoding="utf-8").splitlines()
+        raw = ("INFO moddedmc: loaded sample 1 from mods/sample.mmc\nINFO moddedmc: loaded 1 mods in 1ms\n"
+               "Started server; took 0s\nINFO pumpkin_core: Completed save!\n")
+        for name in ("console.log", "console-1.log"):
+            (run / "server" / name).write_text(raw, encoding="utf-8")
+        marker = "[stock-audio] backend=pulse sink=mmc_stock stream=1 game-pid=123 mixer=unmuted-uncorked capture=none\n"
+        (run / "launcher.log").write_text(marker, encoding="utf-8")
+        report = dict(directory=str(run), scenario=str(scene), status="PASS",
+                      artifacts=["launcher.log", "server/console.log", "server/console-1.log",
+                                 "client/companion-build.json"],
+                      steps=[dict(line=n, step=line, status="PASS") for n, line in enumerate(commands, 1)])
+        kit = {"mods_directory": str(origin_mods), "packages": {"sample.mmc": importer_cohort.nb.sha(origin_mods / "sample.mmc")}}
+        def verify(expected=companion):
+            (run / "report.json").write_text(json.dumps(report), encoding="utf-8")
+            return importer_cohort.stock_boots(report, trial, kit, scene, headless_audio="pulse",
+                                               companion_sha256=expected)
+        self.assertEqual(verify(), 2)
+        # The aggregate result and this very case's own launch are distinct.
+        batch, = importer_cohort.stock_batch([report], 0, [scene], trial, kit)
+        self.assertEqual((batch["status"], batch["verified_package_boots"]), ("passed", 2))
+        self.assertEqual(batch["launcher"], str(run / "launcher.log"))
+        failed, = importer_cohort.stock_batch([report], 1, [scene], trial, kit)
+        self.assertEqual(failed["status"], "failed")
+        self.assertNotIn("verified_package_boots", failed)
+        prior = trial / "other-case"
+        prior.mkdir()
+        (prior / "launcher.log").write_text(marker, encoding="utf-8")
+        (run / "launcher.log").unlink()
+        report["artifacts"].remove("launcher.log")
+        (run / "report.json").write_text(json.dumps(report), encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "actual launcher log mismatch"):
+            importer_cohort.stock_batch([report], 0, [scene], trial, kit)
+        report["artifacts"].insert(0, "launcher.log")
+        (run / "launcher.log").write_text(marker, encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "different Companion"):
+            verify("b" * 64)
+        (run / "server/console-1.log").write_text(raw.replace("Completed save!", "still running"), encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "save completion"):
+            verify()
+        (run / "server/console-1.log").write_text(raw, encoding="utf-8")
+        restart = report["steps"].pop(2)
+        with self.assertRaisesRegex(ValueError, "authored boot/stop"):
+            verify()
+        report["steps"].insert(2, restart)
+        (run / "server/console-2.log").write_text(raw, encoding="utf-8")
+        report["artifacts"].append("server/console-2.log")
+        with self.assertRaisesRegex(ValueError, "per-boot console"):
+            verify()
+
+    def test_explicit_headless_audio_plan_and_actual_jvm_marker(self):
+        key = "MMC_CLIENT_HEADLESS_AUDIO"
+        with patch.dict(os.environ, {}, clear=True):
+            self.assertEqual(importer_cohort.stock_headless_audio({}), {})
+            self.assertEqual(importer_cohort.stock_headless_audio({"headless_audio": "pulse"}), {key: "pulse"})
+            with self.assertRaisesRegex(ValueError, "invalid or ambient"):
+                importer_cohort.stock_headless_audio({"headless_audio": "null"})
+            with patch.dict(os.environ, {key: "pulse"}):
+                with self.assertRaisesRegex(ValueError, "explicit rig mode"):
+                    importer_cohort.stock_headless_audio({})
+            for env in ({"PULSE_SERVER": "unix:/foreign"}, {"ALSOFT_DRIVERS": "null"},
+                        {"MMC_CLIENT_GRADLE_DAEMON": "1"}):
+                with patch.dict(os.environ, env), self.assertRaisesRegex(ValueError, "ambient override"):
+                    importer_cohort.stock_headless_audio({"headless_audio": "pulse"})
+        origin = self.root / "audio-origin"
+        (origin / "client").mkdir(parents=True)
+        self.assertFalse((origin / "client/ready.json").exists())
+        log = origin / "launcher.log"
+        marker = "[stock-audio] backend=pulse sink=mmc_stock stream=1 game-pid=123 mixer=unmuted-uncorked capture=none\n"
+        for raw in ("", marker.replace("pid=123", "pid=0"), marker.replace("unmuted", "muted"), marker + marker):
+            log.write_text(raw, encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "actual JVM software audio stream"):
+                importer_cohort.stock_headless_audio_receipt(origin, "pulse")
+        log.write_text("normal startup\n" + marker, encoding="utf-8")
+        importer_cohort.stock_headless_audio_receipt(origin, "pulse")
+        importer_cohort.stock_headless_audio_receipt(origin, "pulse", 123)
+        with self.assertRaisesRegex(ValueError, "actual JVM software audio stream"):
+            importer_cohort.stock_headless_audio_receipt(origin, "pulse", 124)
+        self.assertFalse((origin / "client/ready.json").exists())
+        importer_cohort.stock_headless_audio_receipt(origin, None)
+
+    def test_explicit_linux_native_mirror_pin_and_actual_launcher_receipt(self):
+        mirror = self.root / "native-mirror"
+        mirror.mkdir()
+        pin = importer_cohort.LINUX_NATIVE_MIRROR_SHA256
+        names = importer_cohort.LINUX_NATIVE_MIRROR_VARS
+        rig = {"linux_natives": {"path": str(mirror), "sha256": pin}}
+        selected = dict(zip(names, (str(mirror), pin), strict=True))
+        with patch.dict(os.environ, {}, clear=True):
+            self.assertEqual(importer_cohort.stock_native_mirror({}), {})
+            self.assertEqual(importer_cohort.stock_native_mirror(rig), selected)
+            for spec in ({"path": str(mirror), "sha256": "0" * 64},
+                         {"path": str(mirror) + "/.", "sha256": pin},
+                         {"path": "relative", "sha256": pin}):
+                with self.subTest(spec=spec), self.assertRaises(ValueError):
+                    importer_cohort.stock_native_mirror({"linux_natives": spec})
+            with patch.dict(os.environ, selected):
+                self.assertEqual(importer_cohort.stock_native_mirror(rig), selected)
+                with self.assertRaisesRegex(ValueError, "explicit rig pin"):
+                    importer_cohort.stock_native_mirror({})
+            with patch.dict(os.environ, {names[0]: str(self.root)}):
+                with self.assertRaisesRegex(ValueError, "ambient Linux"):
+                    importer_cohort.stock_native_mirror(rig)
+        log = self.root / "launcher.log"
+        expected = "[stock-runtime] native-mirror-sha256=" + pin + " files=34\n"
+        for value in ("", "unrelated\n", expected.replace("files=34", "files=33"),
+                      expected + expected.replace(pin, "0" * 64)):
+            log.write_text(value, encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "did not verify"):
+                importer_cohort.stock_native_mirror_receipt(log, rig["linux_natives"])
+        log.write_text("normal startup\n" + expected, encoding="utf-8")
+        importer_cohort.stock_native_mirror_receipt(log, rig["linux_natives"])
+        importer_cohort.stock_native_mirror_receipt(log, None)
 
     def test_selection_uses_commands_and_explicit_packages_only(self):
         self.package("garden-addon", ["base"])
@@ -101,7 +230,9 @@ class ClientTrials(unittest.TestCase):
                 port_clients.run(row, trial, Path("server"), Path("bot"), self.jar, {}, 25565)
                 self.assertEqual(row["status"], "passed", row)
                 self.assertIn(self.tests / (row["scenario"] + ".txt"), launch.call_args.args[0])
+                self.assertEqual(launch.call_args.kwargs["env"], {"MODDEDMC_TESTKIT_RIGS": "0"})
                 self.assertTrue(Path(row["directory"]).is_file())
+        self.assertFalse(list(trial.glob("audio-*")))
         self.assertEqual(len({r["directory"] for r in batch["cases"]}), 3)
         saved = self.root / "results.json"
         for row in batch["cases"]:
@@ -113,6 +244,33 @@ class ClientTrials(unittest.TestCase):
         for bad in ("doors//open", "doors/../open", "./open", "/open", "*/open", r"doors\open", "c:/open"):
             with self.subTest(bad=bad), self.assertRaisesRegex(ValueError, "expected client scenario"):
                 port_clients.scenes([bad], {"garden"})
+
+    def test_direct_warm_reports_are_diagnostic_even_with_green_steps(self):
+        self.package("garden-addon", [])
+        names = ["warm-a", "warm-b"]
+        for name in names:
+            (self.tests / f"{name}.txt").write_text("client join\ncmd give @a garden:leaf\nstop\n")
+        self.args.scenario = names
+        raw = dict(status="PASS", steps=[dict(step="client join", status="PASS"),
+                                          dict(step="stop", status="PASS")])
+        for code in (0, 7):
+            rows = port_clients.select(self.entries, self.args)["cases"]
+            trial = self.root / f"warm-{code}"
+            def play(command, *, stdout, **kwargs):
+                self.assertEqual(command[1], "client-batch")
+                self.assertEqual(kwargs["env"], {"MODDEDMC_TESTKIT_RIGS": "0"})
+                stdout.write(json.dumps([raw, raw]).encode())
+                return argparse.Namespace(returncode=code)
+            with patch.object(port_clients.subprocess, "run", side_effect=play):
+                port_clients.run_batch(rows, trial, Path("server"), Path("bot"), self.jar, {}, 25565)
+            self.assertEqual([row["status"] for row in rows], ["failed", "failed"])
+            for row in rows:
+                self.assertEqual(row["warm_observation"], dict(qualification="exploratory",
+                                                               aggregate_exit=code, reported_status="PASS"))
+                self.assertEqual(json.loads((trial / "reports" / (row["scenario"] + ".json")).read_bytes()), raw)
+                self.assertIn("fresh equivalence" if code == 0 else "exited with 7", row["first"]["reason"])
+                self.assertNotIn("verified_package_boots", row)
+            self.assertFalse(list(trial.glob("audio-*")))
 
     def test_selection_refuses_an_indirect_suite_before_scanning(self):
         outside = self.root / "outside"

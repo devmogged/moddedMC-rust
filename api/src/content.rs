@@ -2,6 +2,7 @@
 
 pub mod loaded_worlds;
 pub mod placement;
+mod seeded_biome;
 pub mod state_properties;
 
 use std::{ffi::c_void, marker::PhantomData, sync::OnceLock};
@@ -3422,6 +3423,19 @@ impl World<'_> {
             1 => Some(true),
             _ => None,
         }
+    }
+
+    /// Query the exact seeded block biome, with a raw-quart fallback only when
+    /// the host does not expose a usable standalone v1 table. An unloaded
+    /// sample on a host that supports the capability stays unknown.
+    pub fn in_seeded_biome_or_raw(self, pos: Pos, biomes: &str) -> Option<bool> {
+        seeded_biome::result(
+            seeded_biome::table().map(|api| {
+                // SAFETY: self.raw and selector live for the callback.
+                unsafe { (api.contains)(self.raw, pos, crate::s(biomes)) }
+            }),
+            || self.in_biome(pos, biomes),
+        )
     }
 
     /// Replace the containing loaded section's 4×4×4 quart-biome palette.

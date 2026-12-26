@@ -23,6 +23,7 @@ mod general_config;
 mod group_packing;
 mod hopper_menu;
 mod hopper_upgrades;
+mod infinity;
 mod inventory;
 mod jukebox;
 mod limited;
@@ -41,6 +42,7 @@ mod packing;
 mod pages;
 mod paintbrush;
 mod release_block_components;
+mod release_block_defaults;
 mod release_catalog;
 mod release_comparators;
 mod release_conditions;
@@ -259,12 +261,18 @@ impl Mod for SophisticatedStorage {
             pages::action,
             valid_menu,
             |context, slot, stack| {
+                if infinity::is_context(context) {
+                    return false;
+                }
                 decoration::accepts(context, slot, stack)
                     .or_else(|| workstation::accepts(context, slot, stack))
                     .or_else(|| upgrade_menu::accepts(context, slot, stack))
                     .unwrap_or_else(|| shulkers::allows_menu(context, slot, stack))
             },
             |context, stack| {
+                if infinity::is_context(context) {
+                    return 0;
+                }
                 decoration::routes(context, stack)
                     .or_else(|| workstation::route(context))
                     .or_else(|| upgrade_menu::route(context, stack))
@@ -287,6 +295,7 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
     upgrade_slots::tick(world, events);
     if time.is_multiple_of(20) {
         filter_menu::prune(world);
+        infinity::prune(world);
     }
     hopper_upgrades::tick(world, time, events);
     magnets::tick(world, time, events);
@@ -512,6 +521,9 @@ fn use_storage(event: &mut UseBlock<'_>) -> BlockUseResult {
             BlockUseResult::Pass
         };
     };
+    if let Some(result) = infinity::use_storage(event, storage, &snapshot) {
+        return result;
+    }
     if packing::is_packed_bytes(&snapshot.nbt) {
         if event.with_item
             && event
@@ -825,6 +837,9 @@ impl moddedmc_api::native_screen::PhysicalSearch for StorageSearch {
 }
 
 fn menu_capacity(context: &[u8], slot: u8, stack: &[u8], native: u32) -> u32 {
+    if infinity::is_context(context) {
+        return 0;
+    }
     View::decode(context).map_or(native, |view| {
         if view.upgrade_range().contains(&usize::from(slot)) {
             1
@@ -835,6 +850,9 @@ fn menu_capacity(context: &[u8], slot: u8, stack: &[u8], native: u32) -> u32 {
 }
 
 fn valid_menu(event: Validity<'_>) -> bool {
+    if infinity::is_view(event.inventory) {
+        return infinity::valid(&event);
+    }
     if decoration::is_menu(event.inventory) {
         return decoration::valid(&event);
     }
@@ -882,6 +900,10 @@ fn valid_menu(event: Validity<'_>) -> bool {
 }
 
 fn change_inventory(mut event: ManagedChange<'_>) {
+    // This read-only result view never accepts a legacy managed slot edit.
+    if infinity::is_view(event.change.inventory) || infinity::is_context(event.context) {
+        return;
+    }
     if memory::is_editor(event.change.inventory) || templates::is_editor(event.change.inventory) {
         return;
     }
@@ -1041,6 +1063,9 @@ fn comparator(world: World<'_>, pos: Pos, state: u32) -> u8 {
                 (container.inventory()?, container.storage)
             }
         };
+        if infinity::has(inventory.entity_data()) {
+            return infinity::comparator(profile, &inventory);
+        }
         let mut fill = 0.0;
         let base_limit = stack_upgrades::base_limit(profile, inventory.entity_data());
         for (count, template) in inventory.batches() {

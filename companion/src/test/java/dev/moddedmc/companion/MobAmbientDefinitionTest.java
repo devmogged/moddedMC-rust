@@ -24,6 +24,49 @@ class MobAmbientDefinitionTest {
             }
             """;
 
+    @Test void onlyAnExplicitCutoutOverlayUsesTheCutoutPass() {
+        var json = JsonParser.parseString(MODEL).getAsJsonObject();
+        var texture = Identifier.parse("example:textures/entity/variant.png");
+        var legacy = MobModels.parse(json);
+        assertEquals(MobModels.MaterialMode.TRANSLUCENT, legacy.overlayMode());
+        assertEquals(net.minecraft.client.renderer.rendertype.RenderTypes.entityTranslucent(texture),
+                legacy.overlayMode().renderType(texture));
+        var previousConstructor = new MobModels.Definition(legacy.model(), legacy.texture(), legacy.variants(),
+                legacy.overlays(), legacy.scale(), legacy.hidden(), legacy.variantHidden(), legacy.baseParts(),
+                legacy.materials(), legacy.scatter(), legacy.overlayAttachments(), legacy.shadowRadius(),
+                legacy.ambientParticles());
+        assertEquals(MobModels.MaterialMode.TRANSLUCENT, previousConstructor.overlayMode());
+        json.addProperty("overlay_mode", "cutout");
+        var cutout = MobModels.parse(json);
+        assertEquals(texture, cutout.overlays().get("markings"));
+        assertEquals(net.minecraft.client.renderer.rendertype.RenderTypes.entityCutout(texture),
+                cutout.overlayMode().renderType(texture));
+        json.addProperty("overlay_mode", "translucent");
+        assertEquals(legacy.overlayMode(), MobModels.parse(json).overlayMode());
+        for (String invalid : new String[]{"null", "true", "3", "{}", "\"emissive\"", "\"unknown\""}) {
+            json.add("overlay_mode", JsonParser.parseString(invalid));
+            assertThrows(IllegalArgumentException.class, () -> MobModels.parse(json));
+        }
+        json.addProperty("overlay_mode", "cutout");
+        json.remove("overlay_textures");
+        assertThrows(IllegalArgumentException.class, () -> MobModels.parse(json));
+        json.add("overlay_textures", JsonParser.parseString("{}"));
+        assertThrows(IllegalArgumentException.class, () -> MobModels.parse(json));
+        json.remove("overlay_mode");
+        assertEquals(MobModels.MaterialMode.TRANSLUCENT, MobModels.parse(json).overlayMode());
+    }
+
+    @Test void existingNamedMaterialRenderTypesStayUnchanged() {
+        var texture = Identifier.parse("example:textures/entity/variant.png");
+        var parts = java.util.Set.of("head");
+        assertEquals(net.minecraft.client.renderer.rendertype.RenderTypes.entityTranslucent(texture),
+                new MobModels.Material(texture, MobModels.MaterialMode.TRANSLUCENT, parts, null, null).renderType());
+        assertEquals(net.minecraft.client.renderer.rendertype.RenderTypes.eyes(texture),
+                new MobModels.Material(texture, MobModels.MaterialMode.EMISSIVE, parts, null, null).renderType());
+        assertEquals(net.minecraft.client.renderer.rendertype.RenderTypes.entityCutout(texture),
+                new MobModels.Material(texture, MobModels.MaterialMode.CUTOUT, parts, null, null).renderType());
+    }
+
     @Test void optionalShadowRadiusIsAbsoluteAndBounded() {
         var json = JsonParser.parseString(MODEL).getAsJsonObject();
         assertNull(MobModels.parse(json).shadowRadius());

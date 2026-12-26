@@ -359,6 +359,15 @@ impl Species {
     }
 }
 
+/// One SDK lifecycle callback per library, preserving the existing Volitans timer.
+pub fn lifecycle_tick(world: World<'_>, mob: Entity<'_>) {
+    match MOBS.get().and_then(|mobs| mobs.kind(mob)) {
+        Some(crate::CINDERVANE) => crate::recovery::tick_cindervane(world, mob),
+        Some("saintsdragons:volitans") => crate::combat_volitans::neutralization_tick(world, mob),
+        _ => {}
+    }
+}
+
 pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let missing = RegistrationError::InvalidDefinition;
     let (mobs, items, ai, commands) = (
@@ -398,6 +407,13 @@ pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
             moddedmc_api::mobs::require_physics()
                 .map_err(|_| RegistrationError::InvalidDefinition)?
                 .configure(registry, &kind, crate::rider_flight::travel)?;
+        }
+        if species.name == "volitans" {
+            // The release decrements venom neutralization in the entity tick,
+            // not the ambient AI goal, including while NoAI disables goals.
+            moddedmc_api::mobs::require_lifecycle()
+                .map_err(|_| RegistrationError::InvalidDefinition)?
+                .configure(registry, &kind, 0, Some(lifecycle_tick), None)?;
         }
         mobs.on_death(registry, &kind, taming::death)?;
         if cfg!(feature = "original-assets") && species.name == "nulljaw" {
@@ -1140,6 +1156,7 @@ pub fn finalize_spawn(world: World<'_>, mob: Entity<'_>) {
         crate::cindervane_wild::forget(mob.id());
         crate::cindervane_wild::clear_ineligible_link(mob);
     }
+    crate::binders::finish_air_release(mob);
     if kind
         .and_then(|kind| kind.strip_prefix("saintsdragons:"))
         .and_then(swarm::damage)
@@ -1248,9 +1265,7 @@ pub fn ambient(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     }
     if crate::hunger::DRAGONS.contains(&name) {
         crate::dragon_config::apply(mob, name, &species.attributes());
-        if name == "raevyx" {
-            crate::baby::tick_raevyx_feeding(mob);
-        }
+        crate::baby::tick_roster_feeding(mob, kind);
         if crate::breed::breeds(name) {
             crate::breed::tick_age(mob);
         }

@@ -3,7 +3,9 @@
 import graphlib
 import hashlib
 import json
+import os
 import re
+import threading
 import shutil
 import tempfile
 import time
@@ -16,6 +18,7 @@ from pathlib import Path
 
 import port_actions
 import port_boot_assets
+import port_capacity
 import port_check_fixtures
 import port_check_steps
 import port_crafting
@@ -489,6 +492,8 @@ def select(entries, args):
         if args.scenario or boot:
             continue
         release["actions"] = actions(row, bool(args.select))
+        release["unlinked"] = [site for site, binding in release["actions"].items()
+                               if not (binding or {}).get("scenarios")]
         if "changes" in row:
             release["against_sha256"] = row["changes"]["previous_sha256"]
             release["impact"] = row["changes"]["impact"]
@@ -612,7 +617,7 @@ def first_failure(log, error, species=None, *, steps=None):
     return dict(previous=previous, step=step, reason=exception or str(error)[:400], replies=list(replies), **context)
 
 
-def fixture_input(path):
+def fixture_input(path, tests=None):
     """Hash shared gameplay steps and retain their own locations for failure reports."""
     def commands(raw):
         for i, text in enumerate(raw.decode("utf-8-sig").splitlines(), 1):
@@ -630,7 +635,7 @@ def fixture_input(path):
         if not match:
             raise ValueError(f"{path.name}:{i}: invalid steps directive")
         source = f"fixtures/scenario-steps/{match[1]}.txt"
-        fragment = port_jar.safe_path(port_actions.TESTS / source).read_bytes()
+        fragment = port_jar.safe_path((tests or port_actions.TESTS) / source).read_bytes()
         digest.update(b"\0steps\0" + hashlib.sha256(fragment).digest())
         for n, step, action in commands(fragment):
             if action not in {"cmd", "wait", "expect", "expect-all", "await", "await-all", "await-cmd",
@@ -801,15 +806,20 @@ def verify(entries, args):
     if args.list_scenarios:
         report["status"] = "listed"
         report["counts"] = dict(Counter(row["status"] for row in report["cases"]))
+        unlinked = [site for release in report["releases"] for site in release.get("unlinked", [])]
         if args.json:
             print(json.dumps(report, sort_keys=True))
         else:
             for row in report["cases"]:
                 print(row["scenario"], row.get("reason") or ", ".join(row["packages"]))
+            if unlinked:
+                print("No linked server scenario for", ", ".join(unlinked))
+            if report["client"]:
+                print("Separate client checks:", ", ".join(report["client"]))
             if report.get("pack_boot"):
                 print(f"Asset mode: {report['asset_mode']}")
             print(f"{report['counts'].get('pending', 0)} available, {report['counts'].get('blocked', 0)} blocked")
-        return int(any(row["status"] == "blocked" for row in report["cases"]))
+        return int(bool(unlinked) or any(row["status"] == "blocked" for row in report["cases"]))
     parent = port_trial.ROOT / "cache/port-trials"
     parent.mkdir(parents=True, exist_ok=True)
     root = Path(tempfile.mkdtemp(prefix="actions-", dir=parent))
@@ -847,11 +857,9 @@ def verify(entries, args):
             print(f"{release['package']}: {len(untested)} {why}. First missing: {untested[0]}")
     pending = sum(not (action or {}).get("scenarios") for release in report["releases"]
                   for action in release.get("actions", {}).values())
-    for row in report["cases"]:
-        if row["status"] != "blocked":
-            run(root, row, args, report)
-            save()
-        show_case(row)
+    runnable = [row for row in report["cases"] if row["status"] != "blocked"]
+    with port_capacity.workers(getattr(args, "jobs", None) or 1, len(runnable), "native", root) as jobs:
+        _run_cases(root, report, args, runnable, jobs, save)
     if pending:
         print(f"{pending} selected handlers have no linked server check. Review results.json.")
     if not report["cases"]:
@@ -869,6 +877,30 @@ def verify(entries, args):
     save()
     print(report["status"])
     return int(report["status"] != "server checks passed")
+
+
+def _run_cases(root, report, args, runnable, jobs, save):
+    if jobs == 1 or len(runnable) <= 1:
+        for row in report["cases"]:
+            if row["status"] != "blocked":
+                run(root, row, args, report)
+                save()
+            show_case(row)
+    else:
+        for row in report["cases"]:
+            if row["status"] == "blocked":
+                show_case(row)
+        io_lock = threading.Lock()
+
+        def run_one(row, port):
+            case_args = copy(args)
+            case_args.port_number = port
+            run(root, row, case_args, report)
+            with io_lock:
+                save()
+                show_case(row)
+
+        port_capacity.run_on_ports(runnable, jobs, args.port_number, 4, run_one)
 
 
 def replay(args, report):

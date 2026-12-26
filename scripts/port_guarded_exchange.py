@@ -21,14 +21,29 @@ def vent_exchange(package, block, source, empty, filled):
     def rounds(item, count):
         reply = "^Found " + str(count) + " matching item" if count else "No items were found on player tester"
         return f"await-cmd 10 {reply} && clear tester {item} 0"
-    def click(label, hand="main"):
-        return [f"bot use {target} south {hand} 0.5 0.62 1.0",
-                f"bot cmd say EXCHANGE_{label}", f"await 10 executed command /say EXCHANGE_{label}"]
+    def click(label, hand="main", ack=False):
+        use = f"bot use {target} south {hand} 0.5 0.62 1.0"
+        receipt = [rf"await 12 ^\[bot\] did: use {target} south {hand} 0.5 0.62 1.0$"] if ack else []
+        return [use, *receipt, f"bot cmd say EXCHANGE_{label}",
+                f"await 10 executed command /say EXCHANGE_{label}"]
+    def block_guard(selector):
+        return f"if block {target} {selector}"
     def state(selector):
-        return f"await-cmd 10 ^Test passed$ && execute if block {target} {selector}"
-    def held(slot, item, count, marker):
-        return ('await-cmd 10 ^Test passed$ && execute if data entity tester Inventory'
+        return f"await-cmd 10 ^Test passed$ && execute {block_guard(selector)}"
+    def held_guard(slot, item, count, marker):
+        return ('if data entity tester Inventory'
                 f'[{{Slot:{slot}b,id:"{item}",count:{count},components:{{"minecraft:custom_data":{{Marker:{marker}}}}}}}]')
+    def held(slot, item, count, marker):
+        return f"await-cmd 10 ^Test passed$ && execute {held_guard(slot, item, count, marker)}"
+    def mode_guard(mode):
+        return f"if entity @a[name=tester,gamemode={mode},limit=1]"
+    def no_item(item, slot=None):
+        selected = "" if slot is None else f"Slot:{slot}b,"
+        return f'unless data entity tester Inventory[{{{selected}id:"{item}"}}]'
+    def named(label, *guards):
+        return f"await-cmd 10 {label}$ && execute {' '.join(guards)} run say {label}"
+    def uuid():
+        return r"await-cmd 8 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity tester UUID"
     def marked(slot, item, marker, count):
         return f"cmd item replace entity tester {slot} with {item}[minecraft:custom_data={{Marker:{marker}}}] {count}"
 
@@ -57,13 +72,28 @@ def vent_exchange(package, block, source, empty, filled):
         f"cmd setblock {supply} {source}", f"cmd setblock {target} {vent(3, 'true')}", state(vent(3, "true")),
         marked("hotbar.0", "minecraft:stick", 83, 1), *click("WRONG_ITEM"),
         held(0, "minecraft:stick", 1, 83), held(-106, empty, 2, 82), rounds(filled, 0),
-        marked("hotbar.0", empty, 81, 2), "cmd gamemode adventure tester",
-        *click("DENIED"), rounds(empty, 4), rounds(filled, 0),
-        f"await-cmd 5 ^Test passed$ && execute unless entity {nearby}",
+        marked("hotbar.0", empty, 81, 2),
+        "# Adventure block interaction is an inventory exchange, not building.",
+        "cmd gamemode adventure tester",
+        named("VENT_ADVENTURE_REAL_READY", mode_guard("adventure"),
+              "if data entity tester {SelectedItemSlot:0}", held_guard(0, empty, 2, 81),
+              held_guard(-106, empty, 2, 82), block_guard(vent(3, "true")), no_item(filled)),
+        uuid(), *click("ADVENTURE_PAID", ack=True),
+        named("VENT_ADVENTURE_REAL_PAID", mode_guard("adventure"), held_guard(0, empty, 1, 81),
+              held_guard(-106, empty, 2, 82), block_guard(vent(3, "true")), f"unless entity {nearby}"),
+        rounds(empty, 3), rounds(filled, 1), uuid(), "bot quit", "await 15 tester left the game", "stop", "",
+        "start", "cmd forceload add 1024 1024 1039 1039",
+        f"await-cmd 30 ^Test passed$ && execute if loaded {target}",
+        "botstart tester", r"await 30 \[bot\] joined as tester", "bot physics manual", uuid(),
+        named("VENT_ADVENTURE_COLD_PAID", mode_guard("adventure"), held_guard(0, empty, 1, 81),
+              held_guard(-106, empty, 2, 82), block_guard(vent(3, "true")), f"unless entity {nearby}"),
+        rounds(empty, 3), rounds(filled, 1),
         "cmd gamemode survival tester", *click("SURVIVAL"),
-        held(0, empty, 1, 81), held(-106, empty, 2, 82), rounds(empty, 3), rounds(filled, 1),
+        f"await-cmd 10 ^Test passed$ && execute {no_item(empty, 0)}", held(-106, empty, 2, 82),
+        rounds(empty, 2), rounds(filled, 2),
         "cmd gamemode creative tester", *click("CREATIVE", "off"),
-        held(0, empty, 1, 81), held(-106, empty, 2, 82), rounds(empty, 3), rounds(filled, 2),
+        f"await-cmd 10 ^Test passed$ && execute {no_item(empty, 0)}", held(-106, empty, 2, 82),
+        rounds(empty, 2), rounds(filled, 3),
         state(vent(3, "true")), f"await-cmd 5 ^Test passed$ && execute unless entity {nearby}",
         "cmd gamemode survival tester", "cmd clear tester",
         marked("weapon.offhand", empty, 84, 2), "cmd give tester minecraft:cobblestone 2304",
@@ -73,6 +103,17 @@ def vent_exchange(package, block, source, empty, filled):
         rounds("minecraft:cobblestone", 2304),
         rf"await-cmd 10 ^Test passed\. Count: 1$ && execute if entity {drops}",
         rf"await-cmd 10 ^Test passed\. Count: 1$ && execute if entity {nearby}",
-        state(vent(3, "true")), "bot quit", "stop",
+        state(vent(3, "true")), uuid(), "bot quit", "await 15 tester left the game", "stop", "",
+        "start", "cmd forceload add 1024 1024 1039 1039",
+        f"await-cmd 30 ^Test passed$ && execute if loaded {target}",
+        rf"await-cmd 15 ^Test passed\. Count: 1$ && execute if entity {drops}",
+        rf"await-cmd 15 ^Test passed\. Count: 1$ && execute if entity {nearby}",
+        "botstart tester", r"await 30 \[bot\] joined as tester", uuid(),
+        named("VENT_OVERFLOW_COLD_PAID", mode_guard("survival"), block_guard(vent(3, "true")),
+              held_guard(-106, empty, 1, 84), no_item(filled)),
+        rounds(empty, 1), rounds("minecraft:cobblestone", 2304),
+        rf"await-cmd 10 ^Test passed\. Count: 1$ && execute if entity {drops}",
+        rf"await-cmd 10 ^Test passed\. Count: 1$ && execute if entity {nearby}",
+        r"reject-log (?i)panicked|trapped|failed to register|\[bot\] error", "bot quit", "stop",
     ]
     return "\n".join(result) + "\n"

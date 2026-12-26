@@ -1,0 +1,8 @@
+[spawning]
+stegonautSpawningEnabled=false
+stegonautCustomSpawningEnabled=true
+stegonautSpawnWeight=100
+stegonautMinGroupSize=1
+stegonautMaxGroupSize=1
+raevyxSpawningEnabled=false
+volitansSpawningEnabled=false

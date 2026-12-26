@@ -8,14 +8,15 @@ expect moddedmc: loaded legendary-monsters
 expect registered content item legendary_monsters:bottle_of_annihilation
 expect registered content item legendary_monsters:wandering_eye_spawn_egg
 botstart alice
-wait 2
+await 20 \[bot\] joined as alice
 cmd gamemode creative alice
 cmd gamerule minecraft:spawn_mobs false
 cmd tp alice 1021.5 102 1021.5
 botstart bob
-wait 2
+await 20 \[bot\] joined as bob
 cmd gamemode creative bob
 cmd tp bob 1023.5 102 1021.5
+await-cmd 30 ^Test passed$ && execute if loaded 1018 100 1018 if loaded 1035 100 1018 if loaded 1018 100 1035 if loaded 1035 100 1035
 cmd fill 1018 100 1018 1035 108 1035 minecraft:air
 cmd fill 1018 99 1018 1035 99 1035 minecraft:stone
 cmd fillbiome 1018 98 1018 1035 108 1035 minecraft:snowy_plains
@@ -54,19 +55,18 @@ stop
 # independent of the Blaze carrier's default rod drop table.
 start
 botstart alice
-wait 3
+await 20 \[bot\] joined as alice
 cmd gamemode creative alice
 cmd tp alice 1021.5 102 1021.5
-wait 2
-cmd legendary eye find 1025 100 1025
-await 3 Wandering Eye found 1: id=[0-9]+ health=30.0/30.0
+await-cmd 20 Wandering Eye found 1: id=[0-9]+ health=30.0/30.0 && legendary eye find 1025 100 1025
 cmd kill @e[type=minecraft:item]
 cmd damage @e[type=minecraft:blaze,x=1025.5,y=100,z=1025.5,distance=..12,sort=nearest,limit=1] 100 minecraft:generic
-wait 2
-cmd legendary eye find 1025 100 1025
-await 3 Wandering Eye found 0:
+await 10 ^Applied 100 damage to Blaze$
+# Zero health precedes removal; poll the server, not the wall clock.
+await-cmd 15 Wandering Eye found 0: && legendary eye find 1025 100 1025
 cmd execute positioned 1025 100 1025 run data get entity @e[type=minecraft:item,distance=..14,nbt={Item:{id:"legendary_monsters:bottle_of_annihilation"}},limit=1] Item
 await 3 legendary_monsters:bottle_of_annihilation
-reject (?i)panic|panicked|\[bot\] error:|Unknown item
+await-cmd 8 ^Test passed$ && execute positioned 1025 100 1025 unless entity @e[type=minecraft:item,distance=..14,nbt={Item:{id:"minecraft:blaze_rod"}}]
 bot quit
 stop
+reject-log (?i)panic|panicked|\[bot\] error:|Unknown item|BlockOutOfReach

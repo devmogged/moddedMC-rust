@@ -13,9 +13,94 @@ use std::{
 };
 
 pub const GOAL: u64 = 200;
+
+// Only Raevyx is moved onto the selected prey's native combat path here.
+// A diet type alone cannot distinguish a hunt from an owner/retaliation target.
+#[derive(Clone, Copy)]
+struct RaevyxPrey {
+    id: i32,
+    uuid: [u8; 16],
+}
+
+impl RaevyxPrey {
+    fn selected(world: World<'_>, id: i32) -> Option<Self> {
+        ENTITIES.get()?.with_entity(world, id, |target| {
+            let mobs = MOBS.get()?;
+            if target.flags() & ENTITY_ALIVE == 0
+                || mobs.kind(target).is_some()
+                || !prey_type("raevyx", target.type_id())
+                || target.is_animal() != Some(true)
+            {
+                return None;
+            }
+            Some(Self {
+                id,
+                uuid: mobs.uuid(target)?,
+            })
+        })?
+    }
+
+    fn same_prey(self, world: World<'_>, require_alive: bool) -> bool {
+        ENTITIES.get().and_then(|entities| {
+            entities.with_entity(world, self.id, |target| {
+                MOBS.get().is_some_and(|mobs| {
+                    (!require_alive || target.flags() & ENTITY_ALIVE != 0)
+                        && mobs.uuid(target) == Some(self.uuid)
+                        && mobs.kind(target).is_none()
+                        && prey_type("raevyx", target.type_id())
+                        && target.is_animal() == Some(true)
+                })
+            })
+        }) == Some(true)
+    }
+
+    fn retaliation(self, mob: Entity<'_>) -> bool {
+        MOB_AI
+            .get()
+            .and_then(|ai| ai.last_hurt_by(mob))
+            .is_some_and(|(id, _)| id == self.id)
+    }
+
+    fn current_target(self, mob: Entity<'_>) -> bool {
+        MOB_AI.get().and_then(|ai| ai.target(mob)) == Some(self.id) && !self.retaliation(mob)
+    }
+
+    fn current(self, world: World<'_>, mob: Entity<'_>) -> bool {
+        self.current_target(mob) && self.same_prey(world, false)
+    }
+}
+
+/// Explicit combat-source selection can supersede the same target's hunt role.
+pub(crate) fn clear_raevyx_selection(id: i32) {
+    if let Some(hunt) = HUNTS
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .as_mut()
+        .and_then(|all| all.get_mut(&id))
+        && hunt.raevyx.is_some()
+    {
+        hunt.raevyx = None;
+        hunt.prey = None;
+    }
+}
+
+/// Only an explicitly acquired, still identical Raevyx prey qualifies.
+pub(crate) fn raevyx_bite_only(world: World<'_>, mob: Entity<'_>, id: i32) -> bool {
+    let prey = HUNTS
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .as_ref()
+        .and_then(|all| all.get(&mob.id()))
+        .and_then(|hunt| hunt.raevyx);
+    prey.is_some_and(|prey| {
+        prey.id == id && prey.current_target(mob) && prey.same_prey(world, true)
+    })
+}
+
 #[derive(Default)]
 struct Hunt {
     prey: Option<i32>,
+    raevyx: Option<RaevyxPrey>,
     site: Option<([f64; 3], u64)>,
     item: Option<i32>,
     next_drop_scan: u64,
@@ -117,6 +202,7 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, name: &str) {
         if let Some(hunt) = all.remove(&mob.id())
             && hunt.prey.is_some()
             && hunt.prey == ai.target(mob)
+            && (name != "raevyx" || hunt.raevyx.is_some_and(|prey| prey.current(world, mob)))
         {
             crate::senses::set_combat_target(ai, world, mob, None);
         }
@@ -124,6 +210,17 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, name: &str) {
     }
     let hunt = all.entry(mob.id()).or_default();
     hunt.seen = now;
+    if name == "raevyx"
+        && hunt.prey.is_some()
+        && !hunt
+            .raevyx
+            .is_some_and(|prey| prey.same_prey(world, false) && !prey.retaliation(mob))
+    {
+        // A hostile hit changes the combat source, not the live entity identity.
+        // Keep the actual hostile target; stop treating it as food.
+        hunt.prey = None;
+        hunt.raevyx = None;
+    }
     if let Some(prey) = hunt.prey {
         match entities.with_entity(world, prey, |target| {
             let alive = target.flags() & ENTITY_ALIVE != 0;
@@ -138,15 +235,20 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, name: &str) {
                 hunt.site = Some((pos, now + 60));
                 hunt.next_drop_scan = now;
                 hunt.prey = None;
+                hunt.raevyx = None;
                 if ai.target(mob) == Some(prey) {
                     crate::senses::set_combat_target(ai, world, mob, None);
                 }
             }
             Some((true, _, _)) if ai.target(mob) == Some(prey) => return,
-            _ => hunt.prey = None,
+            _ => {
+                hunt.prey = None;
+                hunt.raevyx = None;
+            }
         }
     }
-    if hunt.site.is_some()
+    if name != "raevyx"
+        && hunt.site.is_some()
         && let Some(target) = ai.target(mob)
         && entities.with_entity(world, target, |e| prey_type(name, e.type_id())) == Some(true)
     {
@@ -156,7 +258,8 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, name: &str) {
         hunt.site = None;
         hunt.item = None;
     }
-    if hunt.site.is_none()
+    if name != "raevyx"
+        && hunt.site.is_none()
         && let Some(target) = ai.target(mob)
         && entities.with_entity(world, target, |e| {
             e.flags() & ENTITY_ALIVE != 0 && prey_type(name, e.type_id())
@@ -186,6 +289,7 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, name: &str) {
                     if target.flags() & ENTITY_ALIVE == 0
                         || mobs.kind(target).is_some()
                         || !prey_type(name, target.type_id())
+                        || (name == "raevyx" && target.is_animal() != Some(true))
                         || !crate::senses::recognizes(mob, target)
                     {
                         return None;
@@ -197,10 +301,19 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, name: &str) {
                 .flatten()
         })
         .min_by(|a, b| a.0.total_cmp(&b.0));
-    if let Some((_, id)) = nearest
-        && crate::senses::set_combat_target(ai, world, mob, Some(id))
-    {
-        hunt.prey = Some(id);
+    if let Some((_, id)) = nearest {
+        let raevyx = if name == "raevyx" {
+            let Some(prey) = RaevyxPrey::selected(world, id) else {
+                return;
+            };
+            Some(prey)
+        } else {
+            None
+        };
+        if crate::senses::set_combat_target(ai, world, mob, Some(id)) {
+            hunt.prey = Some(id);
+            hunt.raevyx = raevyx;
+        }
     }
 }
 
@@ -253,7 +366,8 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     let Some(hunt) = lock.as_mut().and_then(|all| all.get_mut(&mob.id())) else {
         return false;
     };
-    let moving = hunt.site.is_some() || (name != "cindervane" && hunt.prey.is_some());
+    let generic_hunt_attack = !matches!(name, "cindervane" | "raevyx");
+    let moving = hunt.site.is_some() || (generic_hunt_attack && hunt.prey.is_some());
     if matches!(phase, goal_phase::CAN_START | goal_phase::CONTINUE) {
         return moving;
     }
@@ -261,7 +375,7 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         return false;
     }
     if let Some(prey) = hunt.prey
-        && name != "cindervane"
+        && generic_hunt_attack
     {
         if let Some(Some(pos)) =
             entities.with_entity(world, prey, |target| target.view().map(|v| v.position))

@@ -192,16 +192,33 @@ fn toxin(world: World<'_>, mob: Entity<'_>) {
         return;
     };
     let radius = [TOXIN_RADIUS, 1.4, TOXIN_RADIUS];
-    let min = std::array::from_fn(|i| body.min[i] - radius[i]);
-    let max = std::array::from_fn(|i| body.max[i] + radius[i]);
-    for id in entities.entities_in(world, min, max, mob.id()) {
-        entities.with_entity(world, id, |target| {
-            if target.view().is_some_and(|v| v.kind & ENTITY_LIVING != 0) {
-                target.add_effect("minecraft:poison", TOXIN_TICKS, 0, false, true);
-                target.add_effect("minecraft:nausea", TOXIN_TICKS, 0, false, true);
-                target.add_effect("minecraft:blindness", TOXIN_TICKS, 0, false, true);
-            }
-        });
+    if let Ok(area) = moddedmc_api::entities::require_living_area_effects() {
+        area.apply(
+            mob,
+            radius,
+            &[
+                "minecraft:poison",
+                "minecraft:nausea",
+                "minecraft:blindness",
+            ],
+            TOXIN_TICKS,
+            0,
+            false,
+            true,
+        );
+    } else {
+        // An older host retains its established behavior. It cannot guarantee coverage past 256.
+        let min = std::array::from_fn(|i| body.min[i] - radius[i]);
+        let max = std::array::from_fn(|i| body.max[i] + radius[i]);
+        for id in entities.entities_in(world, min, max, mob.id()) {
+            entities.with_entity(world, id, |target| {
+                if target.view().is_some_and(|v| v.kind & ENTITY_LIVING != 0) {
+                    target.add_effect("minecraft:poison", TOXIN_TICKS, 0, false, true);
+                    target.add_effect("minecraft:nausea", TOXIN_TICKS, 0, false, true);
+                    target.add_effect("minecraft:blindness", TOXIN_TICKS, 0, false, true);
+                }
+            });
+        }
     }
     if let Some(effects) = EFFECTS.get() {
         for _ in 0..36 {

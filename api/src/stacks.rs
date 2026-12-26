@@ -94,6 +94,29 @@ unsafe extern "C" fn ground_item_tick(
     });
 }
 
+/// Publish a new ground stack with an explicit finite pickup delay.
+pub fn spawn_with_pickup_delay(
+    world: World<'_>,
+    position: [f64; 3],
+    motion: [f64; 3],
+    stack: &[u8],
+    ticks: u8,
+) -> Result<Option<i32>, InterfaceUnavailable> {
+    // SAFETY: v1 is a fixed-layout table with one function following its size.
+    let table: &abi::DelayedItemDropV1 = unsafe { require_interface(abi::DELAYED_ITEM_DROP, 1) }?;
+    // SAFETY: world and stack are borrowed only for this synchronous call.
+    let id = unsafe {
+        (table.spawn)(
+            world.raw(),
+            abi::Vec3(position),
+            abi::Vec3(motion),
+            abi::Str::new(stack),
+            ticks,
+        )
+    };
+    Ok((id != 0).then_some(id))
+}
+
 pub fn require_ground_entities() -> Result<GroundEntities, InterfaceUnavailable> {
     // SAFETY: the original v1 prefix includes on_void.
     unsafe {

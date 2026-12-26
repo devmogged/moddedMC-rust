@@ -27,6 +27,10 @@ pub struct State {
     revisions: HashMap<i32, VarInt>,
     inventory: Inventory,
     inventory_error: Option<String>,
+    menu_generation: u64,
+    open_generation: Option<u64>,
+    complete_generation: Option<u64>,
+    marked_generation: Option<u64>,
     stonecutter: bool,
     recipe_inputs: Vec<u8>,
     worn: worn_cargo::Session,
@@ -51,6 +55,8 @@ impl State {
             worn_cargo::Event::Send(reply) => Ok(Some(reply)),
             worn_cargo::Event::Accept(window) => {
                 self.window = window;
+                self.open_generation = None;
+                self.complete_generation = None;
                 self.stonecutter = false;
                 self.revisions.remove(&window);
                 self.inventory.open_worn(window);
@@ -92,6 +98,16 @@ impl State {
                 self.stonecutter = PacketId(kind) == p::OPEN_SCREEN
                     && read_id(&mut payload)?.0 == WindowType::Stonecutter as i32;
                 self.revisions.remove(&self.window);
+                self.complete_generation = None;
+                self.open_generation = if PacketId(kind) == p::OPEN_SCREEN && self.window > 0 {
+                    self.menu_generation = self
+                        .menu_generation
+                        .checked_add(1)
+                        .ok_or("inventory generation exhausted")?;
+                    Some(self.menu_generation)
+                } else {
+                    None
+                };
             }
             // Decode only when requested, so other scenarios can use arbitrary servers.
             p::UPDATE_RECIPES => self.recipe_inputs = payload.to_vec(),
@@ -100,6 +116,8 @@ impl State {
                 if self.window == id {
                     self.worn.closed(id);
                     self.window = 0;
+                    self.open_generation = None;
+                    self.complete_generation = None;
                 }
                 self.revisions.remove(&id);
             }
@@ -107,6 +125,14 @@ impl State {
                 let id = payload
                     .get_container_id(&CURRENT_MC_VERSION)
                     .map_err(|e| e.to_string())?;
+                if PacketId(kind) == p::CONTAINER_SET_CONTENT
+                    && id.0 == self.window
+                    && self.open_generation.is_some()
+                {
+                    // A replacement frame must establish its own completeness;
+                    // an older valid frame cannot certify malformed new contents.
+                    self.complete_generation = None;
+                }
                 self.revisions.insert(id.0, read_id(&mut payload)?);
             }
             p::RESPAWN => {
@@ -114,18 +140,56 @@ impl State {
                 self.window = 0;
                 self.revisions.clear();
                 self.inventory_error = None;
+                self.open_generation = None;
+                self.complete_generation = None;
+                self.marked_generation = None;
             }
             _ => {}
         }
-        if let Err(error) = self.inventory.observe(kind, inventory_payload, self.window) {
-            self.inventory_error = Some(error.to_string());
+        match self.inventory.observe(kind, inventory_payload, self.window) {
+            Ok(true) => self.complete_generation = self.open_generation,
+            Ok(false) => {}
+            Err(error) => self.inventory_error = Some(error.to_string()),
         }
         Ok(())
+    }
+
+    fn complete_menu_generation(&self) -> Option<u64> {
+        let opened = self.open_generation?;
+        (self.window > 0
+            && self.complete_generation == Some(opened)
+            && self.revisions.contains_key(&self.window)
+            && self.inventory_error.is_none())
+        .then_some(opened)
+    }
+
+    /// Mark an observed ordinary `OPEN_SCREEN` plus its complete contents. This
+    /// is a local observation only: no packet is sent and no revision guessed.
+    pub fn mark_menu(&mut self) -> Result<String, String> {
+        let generation = self
+            .complete_menu_generation()
+            .ok_or("no complete ordinary menu to mark")?;
+        self.marked_generation = Some(generation);
+        Ok(format!("window {} generation {generation}", self.window))
     }
 
     pub fn check_inventory(&self, args: &str) -> Result<String, String> {
         if let Some(error) = &self.inventory_error {
             return Err(format!("could not decode inventory: {error}"));
+        }
+        if let Some(slots) = args.strip_prefix("menu-after ") {
+            let marked = self.marked_generation.ok_or("no menu generation marked")?;
+            let current = self
+                .complete_menu_generation()
+                .filter(|generation| *generation > marked)
+                .ok_or("waiting for a newer ordinary menu and its complete contents")?;
+            let checked = self
+                .inventory
+                .check(&format!("menu {slots}"), self.window)?;
+            return Ok(format!(
+                "{checked} after generation {marked}: window {} generation {current}",
+                self.window
+            ));
         }
         if let Some(id) = args.strip_prefix("item ") {
             return self
@@ -548,4 +612,75 @@ fn vector(parts: &[&str]) -> Result<Vector3<f64>, String> {
             .ok_or_else(|| format!("invalid coordinate {text}"))
     };
     Ok(Vector3::new(coordinate(x)?, coordinate(y)?, coordinate(z)?))
+}
+
+#[cfg(test)]
+mod menu_observation_tests {
+    use super::*;
+
+    fn open(state: &mut State, id: u8) -> Result<(), String> {
+        // OPEN_SCREEN carries the window and registered type as VarInts.
+        // State observes those actual packet fields, not a predicted view.
+        let kind = u8::try_from(WindowType::Generic9x6 as i32).map_err(|e| e.to_string())?;
+        state.observe(p::OPEN_SCREEN.0, &[id, kind])
+    }
+
+    fn contents(id: u8, slots: u8) -> Vec<u8> {
+        // Current small container id, revision, length, then empty real stack
+        // VarInts and one cursor. No invented content on the observer path.
+        let mut frame = vec![id, 0, slots];
+        frame.resize(3 + usize::from(slots) + 1, 0);
+        frame
+    }
+
+    #[test]
+    fn menu_after_requires_a_new_open_and_exact_complete_current_contents() -> Result<(), String> {
+        let mut state = State::default();
+        assert!(state.mark_menu().is_err());
+        assert!(state.check_inventory("menu-after 90").is_err());
+        open(&mut state, 7)?;
+        assert!(state.mark_menu().is_err());
+        state.observe(p::CONTAINER_SET_CONTENT.0, &contents(7, 90))?;
+        assert_eq!(state.mark_menu()?, "window 7 generation 1");
+        assert!(state.check_inventory("menu-after 90").is_err());
+        // Another full update of the same menu is not another OPEN_SCREEN.
+        state.observe(p::CONTAINER_SET_CONTENT.0, &contents(7, 90))?;
+        assert!(state.check_inventory("menu-after 90").is_err());
+        open(&mut state, 7)?;
+        assert!(state.check_inventory("menu-after 90").is_err());
+        // An older/different window and the player inventory cannot satisfy it.
+        state.observe(p::CONTAINER_SET_CONTENT.0, &contents(8, 90))?;
+        state.observe(p::CONTAINER_SET_CONTENT.0, &contents(0, 46))?;
+        assert!(state.check_inventory("menu-after 90").is_err());
+        state.observe(p::CONTAINER_SET_SLOT.0, &[7, 1, 0, 49, 0])?;
+        assert!(state.check_inventory("menu-after 90").is_err());
+        // A reused numeric ID is fine only after an actual new open plus frame.
+        let mut trailing = contents(7, 90);
+        trailing.push(0);
+        state.observe(p::CONTAINER_SET_CONTENT.0, &trailing)?;
+        assert!(state.check_inventory("menu-after 90").is_err());
+        state.observe(p::CONTAINER_SET_CONTENT.0, &contents(7, 90))?;
+        assert_eq!(
+            state.check_inventory("menu-after 90")?,
+            "menu 90 after generation 1: window 7 generation 2"
+        );
+        assert!(state.check_inventory("menu-after 72").is_err());
+        // A malformed replacement after a valid new frame must revoke that
+        // frame's marker readiness until exact complete contents arrive again.
+        state.observe(p::CONTAINER_SET_CONTENT.0, &trailing)?;
+        assert!(state.check_inventory("menu-after 90").is_err());
+        assert!(state.mark_menu().is_err());
+        state.observe(p::CONTAINER_SET_CONTENT.0, &contents(7, 90))?;
+        assert!(state.check_inventory("menu-after 90").is_ok());
+        assert_eq!(state.mark_menu()?, "window 7 generation 2");
+        assert!(state.check_inventory("menu-after 90").is_err());
+        state.observe(p::CONTAINER_CLOSE.0, &[7])?;
+        assert!(state.mark_menu().is_err());
+        open(&mut state, 8)?;
+        state.observe(p::CONTAINER_SET_CONTENT.0, &contents(8, 90))?;
+        assert!(state.check_inventory("menu-after 90").is_ok());
+        state.observe(p::RESPAWN.0, &[])?;
+        assert!(state.check_inventory("menu-after 90").is_err());
+        Ok(())
+    }
 }

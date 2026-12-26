@@ -219,6 +219,7 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
             native::request_pre_world();
             ptr::from_ref(&crate::content::ARROW_AMMO).cast()
         }
+        (abi::SEEDED_BLOCK_BIOME, 1) => ptr::from_ref(&crate::content::SEEDED_BLOCK_BIOME).cast(),
         (abi::BLOCK_WORLD, 1) => ptr::from_ref(&crate::content::WORLD).cast(),
         (abi::BLOCK_SELECTION_SHAPE, 1) => {
             ptr::from_ref(&crate::content::BLOCK_SELECTION_SHAPE).cast()
@@ -549,6 +550,7 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
             ptr::from_ref(&crate::interaction::ARMOR_STAND_CHEST_SWAP).cast()
         }
         (abi::ARROW_RECOVERY, 1) => ptr::from_ref(&crate::entities::ARROW_RECOVERY).cast(),
+        (abi::PLAYER_LOCALE, 1) => ptr::from_ref(&native::PLAYER_LOCALE).cast(),
         (abi::MENU_LAYOUT, 1) => ptr::from_ref(&native::MENU_LAYOUT).cast(),
         (abi::MERCHANT_SCREEN, 1) => {
             native::request_pre_world();
@@ -586,6 +588,9 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
             native::request_pre_world();
             ptr::from_ref(&crate::projectile_world::ACTOR_CONTACT).cast()
         }
+        (abi::NAMED_ACTOR_PRESENTATION, 1) => {
+            ptr::from_ref(&crate::mob_presentation::NAMED_ACTOR_TABLE).cast()
+        }
         (abi::NAMED_PROJECTILES, 3) => {
             native::request_pre_world();
             ptr::from_ref(&crate::native_entity::NAMED_ACTORS).cast()
@@ -619,6 +624,7 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         (abi::REMOTE_VIEW, 1) => ptr::from_ref(&crate::remote_view::REMOTE_VIEW).cast(),
         (abi::BORROWED_CAMERA, 1) => ptr::from_ref(&crate::remote_view::BORROWED_CAMERA).cast(),
         (abi::ENTITIES, 1) => ptr::from_ref(&crate::content::ENTITIES).cast(),
+        (abi::DELAYED_ITEM_DROP, 1) => ptr::from_ref(&crate::stacks::DELAYED_ITEM_DROP).cast(),
         (abi::ITEM_STACKS, 1) => ptr::from_ref(&crate::stacks::ITEM_STACKS).cast(),
         (abi::GROUND_ENTITIES, 1) => ptr::from_ref(&crate::stacks::GROUND_ENTITIES).cast(),
         (abi::CARRIED_ITEM_TICKS, 1) => {
@@ -770,6 +776,10 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         }
         (abi::STACK_TEXT, 1) => ptr::from_ref(&crate::text_localization::STACK_TABLE).cast(),
         (abi::TEXT_LOCALIZATION, 1) => ptr::from_ref(&crate::text_localization::TABLE).cast(),
+        (abi::LIVING_FIRE_STATE, 1) => ptr::from_ref(&crate::entities::LIVING_FIRE_STATE).cast(),
+        (abi::LIVING_AREA_EFFECTS, 1) => {
+            ptr::from_ref(&crate::entities::LIVING_AREA_EFFECTS).cast()
+        }
         (abi::MOB_AI, 1) => ptr::from_ref(&crate::mob_ai::MOB_AI).cast(),
         (abi::MOB_GOALS, 1) => ptr::from_ref(&crate::mob_ai::REGISTERED_GOALS).cast(),
         (abi::MOB_GOALS, 2) => ptr::from_ref(&crate::mob_ai::TIMED_GOALS).cast(),
@@ -985,7 +995,10 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         (abi::TAGS, 1) => ptr::from_ref(&crate::tags::TAGS).cast(),
         (abi::ENCHANTMENTS, 1) => ptr::from_ref(&crate::enchantments::ENCHANTMENTS).cast(),
         (abi::BLOCK_DISPLAYS, 1) => ptr::from_ref(&crate::block_displays::BLOCK_DISPLAYS).cast(),
+        (abi::VANILLA_TARGET_MELEE, 1) => crate::mobs::vanilla_target_melee_table(),
+        (abi::TARGET_PRIMARY_MELEE, 1) => crate::mobs::target_primary_melee_table(),
         (abi::INTERACTION, 1) => ptr::from_ref(&crate::interaction::INTERACTION).cast(),
+        (abi::TIMED_USE_ANIMATION, 1) => ptr::from_ref(&crate::content::TIMED_USE_ANIMATION).cast(),
         (abi::PLAYER_SWING, 1) => ptr::from_ref(&crate::interaction::PLAYER_SWING).cast(),
         (abi::STACK_DATA_CAPACITY, 1) => {
             static STACK_DATA_CAPACITY: abi::StackDataCapacityV1 = abi::StackDataCapacityV1 {

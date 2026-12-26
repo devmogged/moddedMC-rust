@@ -578,6 +578,42 @@ impl PlayerStackData {
     }
 }
 
+/// An opt-in stock-client held-use pose. This does not change native gameplay.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum TimedUsePose {
+    Eat,
+    Bow,
+}
+
+#[derive(Clone, Copy)]
+pub struct TimedUseAnimations(&'static abi::TimedUseAnimationV1);
+
+pub fn require_timed_use_animation() -> Result<TimedUseAnimations, InterfaceUnavailable> {
+    // SAFETY: the full independently named table is validated before use.
+    unsafe { crate::require_interface(abi::TIMED_USE_ANIMATION, 1) }.map(TimedUseAnimations)
+}
+
+impl TimedUseAnimations {
+    /// Set the client presentation only for a staged item owned by this mod.
+    /// The existing server use callback controls timing, custody and results.
+    pub fn register(
+        self,
+        reg: &mut Registry<'_>,
+        item: &str,
+        ticks: u16,
+        pose: TimedUsePose,
+    ) -> Result<(), RegistrationError> {
+        let kind = match pose {
+            TimedUsePose::Eat => abi::TIMED_USE_EAT,
+            TimedUsePose::Bow => abi::TIMED_USE_BOW,
+        };
+        // SAFETY: the complete table is checked; registration and ID are borrowed.
+        RegistrationError::from_code(unsafe {
+            (self.0.register)(reg.reg, crate::s(item), ticks, kind)
+        })
+    }
+}
+
 #[derive(Clone, Copy)]
 pub struct Interaction(InterfacePrefix<abi::InteractionV1>);
 
@@ -1711,8 +1747,65 @@ impl Interaction {
     }
 }
 
+fn with_capture_encoder<F: FnOnce(&[u8]) -> Option<Vec<u8>>>(
+    encode: F,
+    call: impl FnOnce(*mut std::ffi::c_void, abi::CaptureMobFn) -> bool,
+) -> bool {
+    unsafe extern "C" fn run<F: FnOnce(&[u8]) -> Option<Vec<u8>>>(
+        ctx: *mut std::ffi::c_void,
+        record: abi::Str,
+        out: abi::Sink,
+    ) -> bool {
+        guard("mob capture encoder", false, || {
+            // SAFETY: the callback slot and record are borrowed for this synchronous call.
+            let (slot, record) = unsafe { (&mut *ctx.cast::<Option<F>>(), record.bytes()) };
+            let Some(stack) = slot.take().and_then(|encode| encode(record)) else {
+                return false;
+            };
+            // SAFETY: the sink copies the stack synchronously.
+            unsafe { (out.put)(out.ctx, 0, abi::Str::new(&stack)) };
+            true
+        })
+    }
+    let mut slot = Some(encode);
+    call((&raw mut slot).cast(), run::<F>)
+}
+
+#[test]
+fn capture_encoder_uses_click_context_once_and_can_decline() {
+    fn check(plan: impl FnOnce(&[u8]) -> Option<Vec<u8>>, expected: Option<&[u8]>) {
+        let mut bytes = Vec::<u8>::new();
+        let ok = with_capture_encoder(plan, |ctx, encode| {
+            let mut sink = || abi::Sink {
+                ctx: (&raw mut bytes).cast(),
+                put: crate::content::bytes,
+            };
+            // SAFETY: the encoder, record and output buffer outlive both synchronous calls.
+            unsafe {
+                let accepted = encode(ctx, abi::Str::new(b"mob"), sink());
+                assert!(!encode(ctx, abi::Str::new(b"mob"), sink()));
+                accepted
+            }
+        });
+        assert_eq!(ok, expected.is_some());
+        assert_eq!(bytes, expected.unwrap_or_default());
+    }
+    let mut item = b"named:".to_vec();
+    check(
+        |record| {
+            item.extend_from_slice(record);
+            Some(item)
+        },
+        Some(b"named:mob"),
+    );
+    check(|_| None, None);
+}
+
 #[derive(Clone, Copy)]
-pub struct MobContainers(&'static abi::MobContainersV1);
+pub struct MobContainers {
+    base: &'static abi::MobContainersV1,
+    release: abi::MobContainerReleaseFn,
+}
 
 /// The hand that released the mob, for effects after the transaction.
 pub struct MobRelease {
@@ -1721,28 +1814,48 @@ pub struct MobRelease {
 
 pub fn require_mob_containers() -> Result<MobContainers, InterfaceUnavailable> {
     // SAFETY: request the complete v1 table.
-    unsafe { crate::require_interface(abi::MOB_CONTAINERS, 1) }.map(MobContainers)
+    let base = unsafe { crate::require_interface::<abi::MobContainersV1>(abi::MOB_CONTAINERS, 1) }?;
+    Ok(MobContainers {
+        base,
+        release: base.release,
+    })
+}
+
+/// Same interface, but uses a journaled single-use release in all game modes:
+/// one existing saved actor, its original UUID, and exactly one cleared container.
+/// Older hosts without the optional tail report an unavailable interface.
+pub fn require_single_use_mob_containers() -> Result<MobContainers, InterfaceUnavailable> {
+    // SAFETY: require_interface checks the full extended size before exposing the tail.
+    let extended = unsafe {
+        crate::require_interface::<abi::MobContainersV1SingleUse>(abi::MOB_CONTAINERS, 1)
+    }?;
+    Ok(MobContainers {
+        base: &extended.base,
+        release: extended.release_single_use,
+    })
 }
 
 impl MobContainers {
     /// Consume one container in the clicked hand, including in Creative.
-    /// The encoder may only inspect the saved root and return a single filled stack.
-    /// Returning None declines capture without touching the mob or inventory.
-    pub fn capture(self, ctx: &mut UseMob<'_>, encode: fn(&[u8]) -> Option<Vec<u8>>) -> bool {
-        // SAFETY: the callback and all handles remain live until capture returns.
-        unsafe {
-            (self.0.capture)(
-                ctx.raw_player,
-                ctx.stack.raw,
-                ctx.raw_mob,
-                std::ptr::from_ref(&encode).cast_mut().cast(),
-                encode_capture,
-            )
-        }
+    /// Only transform the checkpointed root and click-local data into one filled
+    /// stack. Do not call the host from inside the encoder. Returning None declines
+    /// capture without touching the mob or inventory.
+    pub fn capture(
+        self,
+        ctx: &mut UseMob<'_>,
+        encode: impl FnOnce(&[u8]) -> Option<Vec<u8>>,
+    ) -> bool {
+        with_capture_encoder(encode, |data, callback| {
+            // SAFETY: the callback and all handles remain live until capture returns.
+            unsafe {
+                (self.base.capture)(ctx.raw_player, ctx.stack.raw, ctx.raw_mob, data, callback)
+            }
+        })
     }
 
-    /// Publish a saved mob from one filled container. Empty data creates a fresh
-    /// vanilla mob. Creative keeps the container and always gets a new mob UUID.
+    /// Publish a mob using the release policy selected at interface acquisition.
+    /// The default permits empty data for fresh vanilla mobs and renewable Creative copies.
+    /// The single-use policy requires a saved mob and transforms the held item in every mode.
     pub fn release(
         self,
         ctx: &mut UseOnBlock<'_>,
@@ -1751,11 +1864,44 @@ impl MobContainers {
         at: [f64; 3],
         empty_container: &[u8],
     ) -> Option<MobRelease> {
-        // SAFETY: the active hand, mob record and stack are borrowed for this call.
+        self.release_hand(ctx.raw_player, &ctx.stack, kind, saved, at, empty_container)
+    }
+
+    /// Same transaction as release, from ordinary item use (no clicked block).
+    /// The host still checks the physical hand and destination, including collisions.
+    pub fn release_in_air(
+        self,
+        ctx: &mut UseItem<'_>,
+        kind: &str,
+        saved: &[u8],
+        at: [f64; 3],
+        empty_container: &[u8],
+    ) -> Option<MobRelease> {
+        self.release_hand(
+            ctx.player?.raw(),
+            &ctx.stack,
+            kind,
+            saved,
+            at,
+            empty_container,
+        )
+    }
+
+    fn release_hand(
+        self,
+        player: abi::EntityRef,
+        stack: &Stack<'_>,
+        kind: &str,
+        saved: &[u8],
+        at: [f64; 3],
+        empty_container: &[u8],
+    ) -> Option<MobRelease> {
+        // SAFETY: both entry points borrow the player and the matching live hand
+        // for the call. The host copies the mob record and empty stack synchronously.
         let hand = unsafe {
-            (self.0.release)(
-                ctx.raw_player,
-                ctx.stack.raw,
+            (self.release)(
+                player,
+                stack.raw,
                 crate::s(kind),
                 abi::Str::new(saved),
                 abi::Vec3(at),

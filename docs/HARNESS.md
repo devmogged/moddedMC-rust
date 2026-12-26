@@ -43,6 +43,7 @@ Steps:
 | Step | Meaning |
 | --- | --- |
 | `seed`, `area`, `gamerules`, `properties k=v` | Setup, before `start`. |
+| `datapack-file <source> <dest>` | Stage the same bounded authored JSON datapack file for both stock headless servers before boot. See below. |
 | `idmap <subject-id> <reference-id>` | Translate one fully qualified identifier for an oracle. Declare it before `start`. |
 | `start` / `stop` | Start both servers frozen at tick 0 and wait until ready; stop both. |
 | `cmd <line>` | The same console line on both. |
@@ -58,6 +59,42 @@ Steps:
 1. **World.** `save-all flush` on both, then read the region files for `area` and compare per block position: block state, block entity NBT, and entity NBT (matched by type and position, not UUID). The subject is configured to save in Anvil during harness runs, so both sides go through the same reader (`pumpkin-nbt` and the Anvil reader). Always ignored: UUIDs, `LastUpdate`, `InhabitedTime` and other timestamps.
 2. **Players.** Position, rotation, health, food, XP, effects and inventory for every bot, from the saved player data.
 3. **Packets.** Optional (`snapshot <name> packets`): the normalized packet stream each bot received since the previous snapshot, compared by kind and payload, with entity ids remapped. Use this for things only the client sees (particles, sounds, block events).
+
+## Packaged-only native scenario receipts
+
+For a fresh native run that must not use the host's optional local release-JAR
+resource fallback, use the console scenario runner with an explicitly pinned
+host that implements `MODDEDMC_PACKAGED_ASSETS_ONLY=1` and an exact set of
+prebuilt `.mmc` inputs:
+
+```powershell
+pwsh -NoProfile -File scripts/scenario.ps1 -Scenario tests/scenarios/m1-counter.txt `
+    -RunDir run/packaged-only-new -Exe path/to/verified-pack-dev `
+    -ModsDirectory path/to/prebuilt-one-package -RequiredMmcCount 1 `
+    -PackagedAssetsOnly -Keep
+```
+
+Choose a scenario and package count that actually match. The run directory
+must not exist, even with `-Fresh`. This mode never uses the scenario result
+cache or discovers/hashes ancestor asset JARs, accepts only the declared
+regular `.mmc` inputs at each normal boot (plus the host-created nonlinked
+`mods/.cache/` extraction directory on later boots), removes inherited
+`MODDEDMC_ASSET_JARS` from the child server environment, enables the
+packaged-only host mode and preserves INFO/WARN logging in that child.
+Do not use crash/recovery or a vanilla/reference server in this mode.
+
+After ordinary scenario checks pass, the runner verifies the complete retained
+`scenario.log` (the nonempty stdout/stderr lines with existing ANSI color
+normalization), not the selected console expectations. Each observed boot
+must have its own mode marker, native readiness and successful normal stop.
+Any host local asset JAR admission or read-failure line anywhere in the log
+fails the run. A successful receipt reports the complete boot count and
+SHA-256 of those exact log bytes. Use `-Keep` to retain the log for inspection.
+
+This is an opt-in provenance check for the **pinned host's local fallback
+path** and the actual scenario log, not an audit of the package contents,
+licenses, external behavior of arbitrary executables or graphical playback.
+It never fetches original resources, and does not affect ordinary scenarios.
 
 ## Mod oracles
 
@@ -404,3 +441,155 @@ coordinates. A mismatch returns exit code 1. Missing or invalid chunk data retur
 ```powershell
 engine/target/pack/moddedmc-harness.exe compare-biomes run/reference run/subject 0 -64 0 31 319 31
 ```
+
+## Saved light comparison (#2678)
+
+Use `compare-lights` with **stopped, trusted 26.3 Anvil saves** and the two
+region directories, followed by an inclusive block box (at most 65,536
+voxels). This diagnostic reads actual saved data, not reconstructed or
+client-predicted lighting. Every requested chunk must be Full, carry matching
+stored coordinates, DataVersion 5023 and an explicit true `isLightOn` byte.
+Every sampled section must include a valid saved block palette and both
+2,048-byte `SkyLight` and `BlockLight` arrays. Air is read from its actual
+palette, not inferred from a missing section. Missing (including omitted
+uniform arrays), malformed or non-light-ready data is **unverified**, never
+silently interpreted as zero or 15. The reader uses the existing Anvil region handle (which requires write permissions),
+but does not generate terrain, save chunks or repair the region.
+
+Only compare light when every sampled voxel's normalized saved block state
+agrees. The tool reports each channel's actual value range and count of
+mismatches, with up to 20 differing positions. Exit code 0 means the explicit
+sampled geometry and both light channels match, 1 means actual sampled light
+differs, and 2 means data/geometry could not be verified. A match does not
+prove all light propagation, unsampled terrain, runtime packet delivery,
+cold-neighbor convergence, or client rendering.
+
+The first [matched-stock attempt](https://github.com/devmogged/moddedMC-rust/actions/runs/51929892181/job/160556673991)
+on source `eade4293` and engine `876ed03c` stopped before comparing the saved
+light arrays: the Java raw-console expectation was not matched at two points.
+There were no reported block-field differences or allowances. The strict
+fixture receipt now accepts native plain feedback and the established Java
+`System chat:` format, with synthetic controls for both parsed expectations.
+That source-only receipt correction has not had a new paired gameplay run.
+The fixture and the broader #2678 lighting comparison remain unqualified.
+
+The no-mod [saved-light fixture](../tests/harness/saved-light-propagation.txt)
+clears a padded, fully loaded high-altitude arena up to the build ceiling on both servers, constructs
+a roof and two emitters, removes one emitter after measured ticks, and keeps
+the other across a chunk boundary. The single stopped checkpoint compares
+the actual blocks in the entire constructed area. Use an already provisioned,
+verified stock 26.3 server JAR and a matching native host; no reference
+download or GUI is required for the fixture itself. Do not pass
+`--subject-mods`.
+
+```sh
+moddedmc-harness run tests/harness/saved-light-propagation.txt \
+  --reference vanilla:/approved/26.3/server.jar --subject /built/pack-dev \
+  --bot /built/moddedmc-bot --keep --json
+moddedmc-harness compare-lights \
+  <report-directory>/checkpoint-1/reference/world/dimensions/minecraft/overworld/region \
+  <report-directory>/checkpoint-1/subject/world/dimensions/minecraft/overworld/region \
+  0 296 0 31 303 15
+```
+
+Check the harness report itself for no errors, differences or allowances
+before comparing the stopped light arrays. The inner two chunks intentionally
+contain both shade and mixed block light. Single-voxel comparisons can also
+report the actual level at the retained emitter (15,299,8), across its seam
+(16,299,8), at the removed emitter (28,299,8), open sky (1,301,1) and under the
+roof (16,301,8). Record both artifacts' exact source/hash and any missing-data
+refusal or true mismatch; do not call a skipped or incomplete snapshot parity.
+
+## Authored headless datapack fixtures (#7)
+
+The headless comparison runner accepts `datapack-file <source> <dest>`
+before `start` only for non-oracle real-server pairs without subject mods.
+It does not enable the graphical client's `world-file`, `config-file` or
+`client-config-file` setup in headless scenarios. The source must resolve
+to an existing regular file under the scenario's canonical
+`tests/fixtures/` directory. Destinations are unique, relative lowercase
+plain paths of the form `<pack>/pack.mcmeta` or
+`<pack>/data/<namespace>/...json`. Every pack needs both metadata and a JSON
+resource. Files must be JSON objects with matching extensions (metadata
+must include a pack object); at most 16 files, 1 MiB per file and 4 MiB total.
+This is a trusted authored fixture scope, not arbitrary datapack loading or
+validation of all Minecraft resource schemas. No JAR/ZIP archives,
+arbitrary world/config files or external fixtures are staged.
+
+The runner resolves and reads all selected bytes once, before starting
+either server. Every fresh checkpoint stages those exact bytes in each
+server's new `world/datapacks/` tree without overwriting a pre-existing
+world. Neither server can change the other's staging inputs.
+
+The [synthetic Nether portal override](../tests/fixtures/ruined-portal-override/probe.txt)
+keeps the stock setup's values except `replace_with_blackstone: false`.
+It uses seed 20261120, requests the portal nearest (80, 48), checks the actual seed and that the
+authored pack is enabled and force-loads a bounded Nether region.
+It is deliberately outside `tests/harness/` run-all discovery. The
+source/parser/staging controls are ordinary tests; the separate measured
+generation comparison below has a matching material witness but remains
+red over the full sampled box. Refs #7.
+
+With an already provisioned verified stock 26.3 server JAR and matching
+native host, the manual procedure is:
+
+```sh
+moddedmc-harness run tests/fixtures/ruined-portal-override/probe.txt \
+  --reference vanilla:/approved/26.3/server.jar --subject /built/pack-dev \
+  --bot /built/moddedmc-bot --keep --json
+moddedmc-harness compare-portal-materials \
+  <report-directory>/checkpoint-1/reference/world/dimensions/minecraft/the_nether/region \
+  <report-directory>/checkpoint-1/subject/world/dimensions/minecraft/the_nether/region \
+  48 0 16 111 127 79
+moddedmc-harness compare-blocks \
+  <report-directory>/checkpoint-1/reference/world/dimensions/minecraft/the_nether/region \
+  <report-directory>/checkpoint-1/subject/world/dimensions/minecraft/the_nether/region \
+  48 0 16 111 127 79
+```
+
+Require successful console acknowledgements, identical actual locate
+coordinates inside the force-loaded box, the expected portal/processor
+geometry and saved-region coverage before interpreting the block receipt.
+The separate material witness uses the actual saved non-air block map,
+limited to 16 Nether chunks and Y=0..127. It requires at least four
+observed obsidian/crying-obsidian frame cells within 12 blocks on each
+axis of an observed unconverted stone-brick-family cell. The stock Nether
+BlackstoneReplace processor converts these masonry types to blackstone
+variants; unrelated terrain or an enabled pack alone is not evidence.
+Both saves must have positive frame/masonry evidence. Missing evidence
+or unverified data returns 2, differing observed positions or states
+(including properties) returns 1, and equality of the observed projection
+returns 0. A missing projection entry is *not observed*, not assumed air.
+This conservative diagnostic can refuse an actual portal without the
+selected masonry, and is not a complete structure geometry or placement
+proof. The broader block comparison includes surrounding Nether terrain
+and uses the existing sparse air convention; a difference outside the
+portal is not by itself a setup or processor defect. No actual custom
+portal placement or block-match claim follows from source staging.
+
+
+### Actual bounded portal comparison
+
+The [single matched-stock run](https://github.com/devmogged/moddedMC-rust/actions/runs/51939221975/job/160586081017)
+used product `e865b9cd`, engine `876ed03c`, the existing stock Java 26.3
+server cache (SHA-256
+`d052f14d7a173734fba553711e5b570162e2f2a313267ee31a21b975a679be64`),
+and already installed Temurin 25.0.5.1. Both isolated worlds had exact
+copies of the authored pack metadata and structure JSON; neither had a
+staged mod archive. Actual seed queries returned 20261120, both enabled
+`file/portal-probe`, and both located the ruined portal at `[80, ~, 48]`.
+The native enabled list also reported its embedded `pumpkin-unit-test`
+pack. The harness reported no execution error, differences or allowances
+at the console-assertion stage.
+
+The saved material witness passed: each side had 12 observed
+obsidian/crying-obsidian frame cells and three unconverted stone-brick
+masonry cells, with **zero differences across all 15 observed positions**.
+The wider saved block comparison remained red: **386 differences across
+524,288 blocks**. The reported differences include lava/netherrack,
+blackstone, gravel, magma, fire and ores. This wider box includes the
+portal and surrounding terrain; those differences cannot all be attributed
+to either the custom setup or neighboring terrain from this receipt.
+Only the specific observed material projection matched. Full portal
+geometry, processor behavior and terrain parity remain unverified.
+The temporary qualification workflow was removed; no second pair was run.

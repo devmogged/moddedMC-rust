@@ -194,6 +194,25 @@ pub struct HeadlessBot {
 
 pub type Reader = TCPNetworkDecoder<JavaReadHalf>;
 
+fn configured_main_hand(setting: Option<&std::ffi::OsStr>) -> Result<i32, &'static str> {
+    match setting {
+        None => Ok(1),
+        Some(value) if value == "right" => Ok(1),
+        Some(value) if value == "left" => Ok(0),
+        Some(_) => Err("MODDEDMC_BOT_MAIN_HAND must be left or right"),
+    }
+}
+
+fn configured_locale(setting: Option<&std::ffi::OsStr>) -> Result<&str, &'static str> {
+    let Some(setting) = setting else {
+        return Ok("en_us");
+    };
+    setting
+        .to_str()
+        .filter(|s| !s.is_empty() && s.len() <= 16 && s.is_ascii())
+        .ok_or("MODDEDMC_BOT_LOCALE must fit the 16-byte client setting")
+}
+
 impl HeadlessBot {
     pub async fn send_packet<P: ClientPacket + MultiVersionJavaPacket>(
         &mut self,
@@ -221,6 +240,8 @@ impl HeadlessBot {
     /// `addr` is `host:port`. Like a real client, the handshake carries the host it dialed;
     /// playit's shared Minecraft tunnels route on it.
     pub async fn connect_and_join(addr: &str, name: &str) -> Result<Self, String> {
+        let main_hand =
+            configured_main_hand(std::env::var_os("MODDEDMC_BOT_MAIN_HAND").as_deref())?;
         let (host, port) = addr
             .rsplit_once(':')
             .and_then(|(host, port)| Some((host, port.parse().ok()?)))
@@ -230,7 +251,15 @@ impl HeadlessBot {
             .map_err(|err| format!("Bot '{name}' failed to connect to {addr}: {err}"))?;
         let _ = stream.set_nodelay(true);
         let (read_half, write_half) = stream.into_split();
-        Self::join(Box::new(read_half), Box::new(write_half), host, port, name).await
+        Self::join(
+            Box::new(read_half),
+            Box::new(write_half),
+            host,
+            port,
+            name,
+            main_hand,
+        )
+        .await
     }
 
     pub async fn join(
@@ -239,6 +268,7 @@ impl HeadlessBot {
         host: &str,
         port: u16,
         name: &str,
+        main_hand: i32,
     ) -> Result<Self, String> {
         let traffic = std::env::var_os("MODDEDMC_BOT_BENCH").map(|_| Arc::new(Traffic::default()));
         let buffered = BufReader::new(read_half);
@@ -256,7 +286,7 @@ impl HeadlessBot {
             reader: TCPNetworkDecoder::new(read_half),
             writer: TCPNetworkEncoder::new(BufWriter::new(write_half)),
             player: crate::movement::Player::default(),
-            capture: crate::capture::Capture::start(name),
+            capture: crate::capture::Capture::start(name)?,
             actions: crate::actions::State::default(),
             traffic,
         };
@@ -298,7 +328,7 @@ impl HeadlessBot {
 
         bot.send_packet(&SLoginAcknowledged).await?;
 
-        bot.configure(host).await?;
+        bot.configure(host, main_hand).await?;
 
         // 3. Play state: wait for CLogin and initial CPlayerPosition synchronize packet
         let play_login_id = CLogin::to_id(CURRENT_MC_VERSION);
@@ -329,7 +359,7 @@ impl HeadlessBot {
         Ok(bot)
     }
 
-    async fn configure(&mut self, host: &str) -> Result<(), String> {
+    async fn configure(&mut self, host: &str, main_hand: i32) -> Result<(), String> {
         let view_distance = match std::env::var("MODDEDMC_BOT_VIEW_DISTANCE") {
             Ok(value) => value
                 .parse::<i8>()
@@ -339,13 +369,14 @@ impl HeadlessBot {
             Err(std::env::VarError::NotPresent) => 4,
             Err(error) => return Err(error.to_string()),
         };
+        let setting = std::env::var_os("MODDEDMC_BOT_LOCALE");
         self.send_packet(&SClientInformationConfig {
-            locale: "en_us",
+            locale: configured_locale(setting.as_deref())?,
             view_distance,
             chat_mode: VarInt(0),
             chat_colors: true,
             skin_parts: 0x7F,
-            main_hand: VarInt(1),
+            main_hand: VarInt(main_hand),
             text_filtering: false,
             server_listing: true,
             particle_status: VarInt(0),
@@ -376,6 +407,9 @@ impl HeadlessBot {
         let mut active_flags: Option<u32> = None;
         loop {
             let pkt = self.next_packet().await?;
+            if let Some(capture) = &mut self.capture {
+                capture.record_configuration(&pkt)?;
+            }
             if pkt.id == CConfigDisconnect::to_id(CURRENT_MC_VERSION) {
                 let reason = (&pkt.payload[..])
                     .get_component_borrowed(&CURRENT_MC_VERSION)
@@ -413,23 +447,40 @@ impl HeadlessBot {
                     .map_or(0, i32::from_be_bytes);
                 self.send_packet(&SConfigPong { id }).await?;
             } else if pkt.id == known_packs_id {
-                self.send_packet(&SKnownPacks {
-                    known_packs: Vec::new(),
-                })
-                .await?;
+                self.reply_known_packs(&pkt.payload).await?;
             } else if pkt.id == finish_config_id {
                 if (challenged || companion_override.is_some_and(|version| version != 0))
                     && active_flags.is_none()
                 {
                     return Err("No companion configuration answer".into());
                 }
-                self.send_packet(&SAcknowledgeFinishConfig).await?;
+                self.finish_configuration().await?;
                 if active_flags.is_some_and(|flags| flags & STREAM_COMPRESSION != 0) {
                     self.reader.enable_stream_decompression();
                 }
                 return Ok(());
             }
         }
+    }
+
+    async fn finish_configuration(&mut self) -> Result<(), String> {
+        self.send_packet(&SAcknowledgeFinishConfig).await?;
+        if let Some(capture) = &mut self.capture {
+            capture.finish_configuration().await?;
+        }
+        Ok(())
+    }
+
+    async fn reply_known_packs(&mut self, payload: &[u8]) -> Result<(), String> {
+        let reply = self.capture.as_ref().map_or_else(
+            || {
+                Ok(SKnownPacks {
+                    known_packs: Vec::new(),
+                })
+            },
+            |capture| capture.known_packs_reply(payload),
+        )?;
+        self.send_packet(&reply).await
     }
 
     #[expect(
@@ -582,4 +633,28 @@ async fn download_pack(mut payload: &[u8], host: &str) -> Result<(Uuid, u64), St
     }
     println!("[bot] fetched content resource pack SHA-1 {hash}");
     Ok((uuid, MAX_PACK_SIZE_BYTES - remaining))
+}
+
+#[cfg(test)]
+mod handedness_tests {
+    use super::{configured_locale, configured_main_hand};
+    use std::ffi::OsStr;
+
+    #[test]
+    fn locale_defaults_only_when_absent_and_rejects_invalid_client_text() {
+        assert_eq!(configured_locale(None), Ok("en_us"));
+        assert_eq!(configured_locale(Some(OsStr::new("es_es"))), Ok("es_es"));
+        assert_eq!(configured_locale(Some(OsStr::new("fr_CA"))), Ok("fr_CA"));
+        for invalid in ["", "abcdefghijklmnopq", "fr_é"] {
+            assert!(configured_locale(Some(OsStr::new(invalid))).is_err());
+        }
+    }
+
+    #[test]
+    fn uses_the_standard_right_hand_unless_left_is_selected_explicitly() {
+        assert_eq!(configured_main_hand(None), Ok(1));
+        assert_eq!(configured_main_hand(Some(OsStr::new("right"))), Ok(1));
+        assert_eq!(configured_main_hand(Some(OsStr::new("left"))), Ok(0));
+        assert!(configured_main_hand(Some(OsStr::new("unknown"))).is_err());
+    }
 }

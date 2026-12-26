@@ -37,8 +37,8 @@ cargo run -p moddedmc-pack -- build packs/example/pack.toml [--target pi] [--pro
 ```
 
 The builder accepts `path` mods (Rust `cdylib` crates) and prebuilt files
-(`{ mmc = "file.mmc" }`). By default it does not consult an index; the `private`
-and `git` sources remain unsupported. Targets other than the build machine go
+(`{ mmc = "file.mmc" }`). By default it does not consult an index or staged Git
+sources; private registries remain unsupported. Targets other than the build machine go
 through `cargo zigbuild`, which needs `zig` on PATH and the target installed
 (`rustup target add aarch64-unknown-linux-gnu`). Every target gets
 `pack-<id>[.exe]`, even a pack that only uses the stock server.
@@ -68,6 +68,36 @@ provider of a public mod. This dependency chain must be acyclic. For a local
 Rust provider, use the Cargo package name (the SDK’s default exported mod ID),
 not a pack-specific alias. Native export validation still happens at load time.
 The builder does not fetch missing dependencies or infer a version from a range.
+
+For a trusted Rust crate in a Git repository, use an explicit local staged clone
+and name its exact full commit object, not a branch, tag, or abbreviated SHA:
+
+```toml
+[mods]
+example-mod = { git = "https://example.org/team/example-mod.git", rev = "0123456789abcdef0123456789abcdef01234567" }
+```
+
+Put an ordinary, already obtained clone at `<staged-git-dir>/example-mod` with
+the matching credential-free HTTPS `origin` and the selected commit available
+locally. The checkout need not be at that commit. Supply:
+
+```sh
+cargo run -p moddedmc-pack -- build path/to/pack.toml --git-source-dir path/to/staged-git-dir
+```
+
+Only explicit `git` entries use this option. No clone, fetch, tag resolution or
+checkout is performed by the packer. It independently re-hashes the raw selected commit, each tree and each blob against its Git object ID, then copies ordinary tracked blobs at the
+pinned commit into private scratch space before changing pack outputs, including
+hidden Cargo configuration. Symlinks, submodules, ambiguous paths, and sources
+beyond 4,096 files per mod, 8,192 tree entries, 64 tree levels, 4 MiB of tree metadata per mod, 32 MiB per file or 128 MiB total are refused. This route
+requires a root `cdylib` Cargo package with an explicit matching mod name/version,
+a committed `Cargo.lock`, and the requested Cargo profile. Cargo builds with
+`--locked`. As with local path mods, the selected crate and its build scripts and
+dependencies execute on the build machine; use only trusted code. This is not a
+network or execution sandbox, and Cargo may resolve its locked dependencies by
+its normal means. The matching origin is a local clone configuration receipt, not a fresh remote authentication. The lock binds the Git origin, full commit and all staged
+tracked file bytes/modes. Online Git fetching and non-HTTPS/private authentication
+are intentionally not provided.
 
 1. Builds each local Rust mod and packages it as a `.mmc`, or copies the requested prebuilt file.
 2. Builds the stock server for the target and profile. Use `pack` for local testing and `release` for deploys.

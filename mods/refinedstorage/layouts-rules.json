@@ -49,6 +49,12 @@
         "com/refinedmods/refinedstorage/api/network/impl/node/storage/StorageNetworkNode",
         "(JJI)V"
       ]
+    },
+    "INTERFACE_SLOTS": {
+      "kind": "resource_array_pair",
+      "owner": "com/refinedmods/refinedstorage/common/iface/InterfaceBlockEntity",
+      "delegate": "com/refinedmods/refinedstorage/common/iface/ExportedResourcesContainer",
+      "container": "com/refinedmods/refinedstorage/common/support/resource/ResourceContainerImpl"
     }
   }
 }

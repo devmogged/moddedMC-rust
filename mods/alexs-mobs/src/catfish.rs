@@ -89,6 +89,18 @@ impl State {
         };
         m.set_state(e, &b)
     }
+    fn return_first_stack<E>(
+        &mut self,
+        with_delay: impl FnOnce(&[u8]) -> Result<Option<i32>, E>,
+        legacy: impl FnOnce(&[u8]) -> Option<i32>,
+    ) {
+        if let Some(first) = self.items.first()
+            // Missing interface is distinct from a present host refusing publication.
+            && with_delay(first).unwrap_or_else(|_| legacy(first)).is_some()
+        {
+            self.items.remove(0);
+        }
+    }
     fn capacity(&self) -> usize {
         [3, 9, 0][self.size]
     }
@@ -282,11 +294,11 @@ fn spit(world: World<'_>, e: Entity<'_>, s: &mut State) {
             });
             s.swallowed = None;
         }
-    } else if let Some(stack) = s.items.first()
-        && stacks::require().is_ok_and(|st| st.spawn(world, at, [0.; 3], stack).is_some())
-    {
-        // shortcut: host item spawning uses the default pickup delay, not Java's 30 ticks.
-        s.items.remove(0);
+    } else {
+        s.return_first_stack(
+            |stack| stacks::spawn_with_pickup_delay(world, at, [0.; 3], stack, 30),
+            |stack| stacks::require().ok()?.spawn(world, at, [0.; 3], stack),
+        );
     }
 }
 pub fn hurt(world: World<'_>, e: Entity<'_>) {
@@ -363,6 +375,23 @@ pub fn tick(world: World<'_>, e: Entity<'_>) {
     }
     s.save(e);
 }
+// MobStorage::restore can reconstruct a registered mob or an ordinary villager.
+// Keep other vanilla prey and mounted families intact rather than discarding a
+// member we cannot safely restore. Test the logical species, not its carrier.
+fn restorable_prey(e: Entity<'_>) -> Option<&'static str> {
+    let m = mobs::require().ok()?;
+    let kind = m
+        .kind(e)
+        .or_else(|| (e.registry_id() == "minecraft:villager").then_some("minecraft:villager"))?;
+    if kind == KIND
+        || tagged("entity_type", IGNORE_TAG, kind)
+        || e.vehicle().is_some()
+        || !m.passengers(e).is_empty()
+    {
+        return None;
+    }
+    Some(kind)
+}
 fn food_kind(s: &State, e: Entity<'_>) -> bool {
     let (Some(v), Some(b)) = (e.view(), e.body()) else {
         return false;
@@ -370,21 +399,10 @@ fn food_kind(s: &State, e: Entity<'_>) -> bool {
     if s.size < 2 {
         return v.kind & entities::ENTITY_ITEM != 0 && e.age().is_some_and(|a| a > 35);
     }
-    if v.kind & entities::ENTITY_LIVING == 0
-        || v.kind & entities::ENTITY_PLAYER != 0
-        || b.max[1] - b.min[1] > 1.
-        || tagged("entity_type", IGNORE_TAG, e.registry_id())
-    {
-        return false;
-    }
-    // shortcut: mob_storage currently supports registered mobs and native villagers only.
-    // Never discard a vanilla entity that the host cannot restore.
-    mobs::require()
-        .ok()
-        .and_then(|m| m.kind(e))
-        .map_or(e.registry_id() == "minecraft:villager", |kind| {
-            kind != KIND && !tagged("entity_type", IGNORE_TAG, kind)
-        })
+    v.kind & entities::ENTITY_LIVING != 0
+        && v.kind & entities::ENTITY_PLAYER == 0
+        && b.max[1] - b.min[1] <= 1.
+        && restorable_prey(e).is_some()
 }
 fn nearest(
     world: World<'_>,
@@ -457,9 +475,7 @@ fn swallow(world: World<'_>, fish: Entity<'_>, prey: Entity<'_>, s: &mut State) 
     }
     let mut next = s.clone();
     if s.size == 2 {
-        let Some(kind) = mobs::require().ok().and_then(|m| m.kind(prey)).or_else(|| {
-            (prey.registry_id() == "minecraft:villager").then_some("minecraft:villager")
-        }) else {
+        let Some(kind) = restorable_prey(prey) else {
             return;
         };
         let Some(nbt) = mobs::require_storage().ok().and_then(|st| st.save(prey)) else {
@@ -567,8 +583,10 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, e: Entity<'_>) -> bool {
         (FOOD, goal_phase::CONTINUE) => {
             !s.full()
                 && s.food.is_some_and(|id| {
-                    es.with_entity(world, id, |o| o.flags() & entities::ENTITY_ALIVE != 0)
-                        .unwrap_or(false)
+                    es.with_entity(world, id, |o| {
+                        o.flags() & entities::ENTITY_ALIVE != 0 && (s.size < 2 || food_kind(&s, o))
+                    })
+                    .unwrap_or(false)
                 })
         }
         (FOOD, goal_phase::TICK) => {
@@ -580,11 +598,8 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, e: Entity<'_>) -> bool {
                         ai.walk_to(e, at, 1.);
                         let reach = dimensions(s.size)[0] * 0.65 + b.max[0] - b.min[0];
                         let d = distance(v.position, o.position);
-                        if d < reach + 3.
-                            && world
-                                .raycast(v.position, at, Some(e.id()))
-                                .is_some_and(|(block, _)| block.is_none())
-                        {
+                        // The released food goal applies the same sight test to every target.
+                        if d < reach + 3. && ai.can_see(e, other) {
                             pull(other, mouth(v, s.size));
                             if d < reach && food_kind(&s, other) {
                                 swallow(world, e, other, &mut s);
@@ -851,6 +866,9 @@ pub fn empty_bucket(click: &mut UseOnBlock<'_>) -> UseResult {
 }
 pub fn require() -> Result<(), InterfaceUnavailable> {
     mobs::require_storage()?;
+    mob_ai::require()?.require_extension(mob_ai::MobAiExtension::VanillaGoals)?;
+    mobs::require()?.require_extension(mobs::MobsExtension::Taming)?;
+    entities::require()?.require_extension(entities::EntitiesExtension::Carriers)?;
     mobs::require()?.require_extension(mobs::MobsExtension::SpawnContext)?;
     mobs::require_health()?.require_attributes()?;
     mobs::require_loot()?.require_select_default()?;
@@ -954,4 +972,42 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     interaction::require()
         .map_err(missing)?
         .on_use_mob(reg, KIND, super::pack2::use_mob)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn failed_publication_does_not_retry_spend_or_reorder_cargo() {
+        let mut fish = State {
+            items: vec![vec![1], vec![2]],
+            ..Default::default()
+        };
+        fish.return_first_stack(
+            |first| {
+                assert_eq!(first, [1]);
+                Ok::<_, ()>(None)
+            },
+            |_| panic!("a refused drop must never fall back"),
+        );
+        assert_eq!(fish.items, [vec![1], vec![2]]);
+        fish.return_first_stack(|_| Err(()), |_| None);
+        assert_eq!(fish.items, [vec![1], vec![2]]);
+        fish.return_first_stack(
+            |first| {
+                assert_eq!(first, [1]);
+                Ok::<_, ()>(Some(101))
+            },
+            |_| panic!("a published stack must not be published twice"),
+        );
+        fish.return_first_stack(
+            |_| Err(()),
+            |first| {
+                assert_eq!(first, [2]);
+                Some(102)
+            },
+        );
+        fish.return_first_stack::<()>(|_| panic!("empty"), |_| panic!("empty"));
+        assert!(fish.items.is_empty());
+    }
 }

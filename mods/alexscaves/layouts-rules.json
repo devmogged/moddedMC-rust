@@ -6,6 +6,20 @@
         "items"
       ],
       "kind": "fixed_empty_list"
+    },
+    "METAL_BARREL_SLOTS": {
+      "kind": "logical_empty_list",
+      "field": [
+        "com/github/alexmodguy/alexscaves/server/block/blockentity/MetalBarrelBlockEntity",
+        "items"
+      ]
+    },
+    "GINGERBARREL_SLOTS": {
+      "kind": "logical_empty_list",
+      "field": [
+        "com/github/alexmodguy/alexscaves/server/block/blockentity/GingerbarrelBlockEntity",
+        "items"
+      ]
     }
   },
   "device_slots": {

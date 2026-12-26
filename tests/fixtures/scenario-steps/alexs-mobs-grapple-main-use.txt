@@ -1,0 +1,31 @@
+botstart tester
+await 20 \[bot\] joined as tester
+cmd gamerule minecraft:spawn_mobs false
+cmd gamemode creative tester
+cmd tp tester 1025.5 105 1025.5
+cmd forceload add 1025 1025
+await-cmd 30 ^Test passed && execute if loaded 1025 105 1025
+cmd fill 1024 104 1024 1028 104 1038 minecraft:stone
+await 15 Successfully filled|No blocks were filled
+cmd fill 1024 105 1024 1028 108 1038 minecraft:air
+await 15 Successfully filled|No blocks were filled
+bot expect block-within 15 1025 104 1027 minecraft:stone
+await 20 ^\[bot\] expect block ok 1025 104 1027
+# Charge for a full second of server ticks. A slight upward aim targets the centre of the block.
+cmd fill 1024 105 1033 1028 108 1033 minecraft:stone
+cmd tp tester 1025.5 105 1025.5 0 -3
+cmd gamemode survival tester
+bot hotbar 0
+bot look 0 -3
+cmd item replace entity tester hotbar.0 with alexsmobs:squid_grapple
+await-cmd 10 following entity data: "alexsmobs:squid_grapple" && data get entity tester Inventory[{Slot:0b}].id
+bot use-item main
+wait 0.25
+cmd tick freeze
+await 10 The game is frozen
+cmd tick sprint 24t
+await 20 commands\.tick\.sprint\.report
+bot release-item
+await-cmd 5 following entity data: 1$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:damage"
+# Player movement packets still arrive while mobs are frozen. The support surface puts the
+# player at Y=104.9 or 105; both eye heights are valid. The hands are 0.52 blocks apart.

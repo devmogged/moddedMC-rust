@@ -215,6 +215,16 @@ component or additional packet. Unregistered items retain their normal bars;
 existing armor air bars retain precedence. The gauge is visual only and
 does not authorize any item transfer or change server-side storage.
 
+A separate optional `item_energy_gauge` profile writes `assets/moddedmc/moddedmc/item_energy_gauges.json`.
+It retains signed long capacities without changing the legacy catalog. Missing charge is zero,
+malformed non-long data suppresses the bar and tooltip, and valid charge is clamped to the declared
+capacity for display only. Zero charge has a visible empty red bar; the width is rounded from
+13 times the fraction and color follows the red–yellow–green hue. The gray tooltip groups long
+stored/capacity in white, uses an infinity mark for the maximum long, and truncates the floating-point percentage. As in the source profile, a value extremely close to
+an enormous capacity may round to 100% in that calculation; the stored/capacity text remains exact.
+A caller that does not require energy omits the declaration; disabled and unrelated items retain
+normal presentation. Older companions ignore the independent catalog.
+
 ## Alternate item-display poses
 
 Fixed transient item displays may also carry `moddedmc:item_display_alternative`
@@ -329,15 +339,26 @@ An untargeted pressed-only player action can use `moddedmc:active_use_attack/<it
 
 ## Resource packs through a single game tunnel
 
-When no public pack URL is set, a matching host and Companion can serve the generated assets over the same Minecraft connection used for login. Nothing has to expose the adjacent HTTP port to the internet. A configured `MODDEDMC_PACK_URL` keeps the existing HTTP path; `MODDEDMC_PACK_TRANSPORT=http` or `game` overrides automatic selection. Clients without the game capability still use the ordinary resource-pack URL, which must be reachable from their network.
+One Playit Minecraft Java tunnel is sufficient for the current matching host and Companion **when the generated pack fits the game's asset limits**. No second public tunnel, pack hosting account or extra networking client is required. Start the server, share its game address and matching Companion JAR, and have the player accept the required resource pack. Reconnecting may reuse verified cached assets. These instructions describe the current implementation, not every previously published installer or arbitrary older Companion. The [single-port transport tests](https://github.com/devmogged/moddedMC-rust/pull/4127) used isolated game TCP with HTTP refused; they did not validate the public Playit relay.
+
+The default host still binds a local HTTP listener, normally on the Java game port plus one. Leave that port available locally; you do not need to expose it to a public relay for game delivery. The host chooses the transport during negotiation:
+
+| Host configuration | Behavior for a compatible client |
+| --- | --- |
+| `MODDEDMC_PACK_TRANSPORT` unset or `auto`, with no `MODDEDMC_PACK_URL` | Prefer game-connection delivery when both peers support it and a hashed catalog is available. |
+| `MODDEDMC_PACK_URL` set, with default/automatic selection | Use the advertised HTTP endpoint. A blank value also disables automatic game delivery but is not a valid URL; **unset** an unwanted override. |
+| `MODDEDMC_PACK_TRANSPORT=http` | Use ordinary HTTP. The pack URL must be reachable from the player's network. |
+| `MODDEDMC_PACK_TRANSPORT=game` | Enable game transport even with a configured URL, but only for peers and catalogs that support it. Others still need the HTTP path. |
+
+If a player can connect but cannot load the pack, first verify that their Fabric Companion matches the running host, the player's required-pack prompt was accepted, and the game transport was not disabled by an HTTP override. An older Companion may be rejected if it lacks other capabilities required by this server. If it can negotiate but lacks game transfer, or the pack cannot form a supported hashed catalog, provide a reachable valid URL serving the ZIP, manifest and blobs as applicable. Follow the [asset delivery](#asset-delivery) rules; do not advertise a Playit hostname plus an arbitrary adjacent port.
 
 The server starts transfer only after Minecraft reports that the player accepted the pending pack. The configuration channel `moddedmc:game_pack` takes a big-endian request ID (u32), object kind (u8: 0 for manifest, 1 for asset), and the 32-byte digest. Replies carry the same ID, total object size (i32; -1 if unavailable), byte offset (u32), and up to 64 KiB of data. Only the current manifest and its indexed assets are served. Companion verifies the content before publishing it in its usual cache; reconnecting with an unchanged verified pack does not request it again.
 
-The game transport permits 16 in-flight objects and up to 8 MiB of declared assets per window. Clients may send an initial burst of 16 requests and then at most 128 per second on average; no login packet limit is relaxed. Both ends cap a cold transfer at 20 minutes. During a fetch, stalled content is cut off after 20 seconds: only actual payload bytes, not empty frames or repeat acceptance, can count as progress. A server frame write or read preparation is separately bounded to 18 seconds. When no object is being sent, a negotiated client has up to 90 seconds after consent to check its cache. Once the host sends bytes for a previously unseen object, the client may take up to five minutes to verify retained files and assemble the ZIP on disk. Requesting the same object again under a new request ID, an empty or refused reply, and repeating acceptance do not extend this allowance. Neither disk allowance extends the 20-minute total. Minecraft's subsequent pack reload has its own bounded phase. Content limits remain 256 MiB of uncompressed pack entries, a 24 MiB manifest, and 8 MiB per asset. For larger packs or very slow links, use a reachable HTTP endpoint rather than expecting an unbounded game download.
+The game transport permits 16 in-flight objects and up to 8 MiB of declared assets per window. Clients may send an initial burst of 16 requests and then at most 128 per second on average; no login packet limit is relaxed. Both ends cap a cold transfer at 20 minutes. During a fetch, stalled content is cut off after 20 seconds: only actual payload bytes, not empty frames or repeat acceptance, can count as progress. A server frame write or read preparation is separately bounded to 18 seconds. When no object is being sent, a negotiated client has up to 90 seconds after consent to check its cache. Once the host sends bytes for a previously unseen object, the client may take up to five minutes to verify retained files and assemble the ZIP on disk. Requesting the same object again under a new request ID, an empty or refused reply, and repeating acceptance do not extend this allowance. Neither disk allowance extends the 20-minute total. Minecraft's subsequent pack reload has its own bounded phase. Content limits remain 120,000 catalog paths, 256 MiB of uncompressed pack entries, a 24 MiB manifest, and 8 MiB per asset. For larger packs or very slow links, use a reachable HTTP endpoint rather than expecting an unbounded game download. The optional 64 MiB cold ZIP slice path below is only available when a valid hashed catalog exists; it does not add game-connection delivery for a manifest-unavailable pack. An earlier [33-package BUJA run](https://github.com/devmogged/moddedMC-rust/issues/3067#issuecomment-7598117291) exceeded the catalog limit at that time and used normal HTTP ZIP fallback. That receipt does not establish whether the current full pack fits the newer limits.
 
 Concurrent players share identical in-flight objects. The host releases the archive reader before sending to a player and limits decoded object storage to 32 MiB of heap across joins. Additional live objects temporarily use private files beside the generated pack; the last reader releases its file. A client assembling already-received objects from disk does not spend its network-stall budget, but the total session deadline still applies.
 
-A mutually supported archive-slice offer may use the same game channel on a truly cold cache only, when at least 1,024 distinct expected blobs are absent and the offered ZIP is no more than twice their total uncompressed size. An existing verified assembly, any expected cached blob (even one needing repair), or an unavailable optional extension retains the original path. The fixed 41-byte slice request is the existing ID, kind 2, the exact manifest ZIP SHA-256, and a big-endian u32 slice index. Each index names its one 4 MiB-aligned immutable range; the final range is shorter. It cannot name arbitrary offsets or a different archive. The optional bit enables the companion's archive selection; the existing base game-pack consent and its limits remain the server's authority for the exact offered content, including these ranges. Only one range is requested at a time, using the same 64 KiB frames, 128-request/s budget, heap/window and session limits. Range identity is stable across wire IDs, so repeated ranges never extend the disk allowance.
+A mutually supported archive-slice offer may use the same game channel on a truly cold cache only, for an offered ZIP of at most 64 MiB, when at least 1,024 distinct expected blobs are absent and the offered ZIP is no more than twice their total uncompressed size. An existing verified assembly, any expected cached blob (even one needing repair), or an unavailable optional extension retains the original path. The fixed 41-byte slice request is the existing ID, kind 2, the exact manifest ZIP SHA-256, and a big-endian u32 slice index. Each index names its one 4 MiB-aligned immutable range; the final range is shorter. It cannot name arbitrary offsets or a different archive. The optional bit enables the companion's archive selection; the existing base game-pack consent and its limits remain the server's authority for the exact offered content, including these ranges. Only one range is requested at a time, using the same 64 KiB frames, 128-request/s budget, heap/window and session limits. Range identity is stable across wire IDs, so repeated ranges never extend the disk allowance.
 
 The cache worker writes ranges to a private temporary archive, verifies the complete size and exact offered SHA-256 and SHA-1, and then checks every ZIP entry against the verified manifest's exact path set, size and SHA-256 before atomically publishing the pack. Only individually verified digest-named blob entries are retained for future changed catalogs; there is no path extraction and no alternate download on a bad archive. Failed or disconnected partial archives are discarded. All existing resource-pack consent, HTTP and bounded cache lifetime behavior still applies.
 
@@ -490,6 +511,13 @@ Each catalog entry is keyed by the screen path and declares:
 - `buttons` (same rectangles, plus `hoverV`, `pressedV`, `slot`, `label` and
   optional `enabledWhen`). Each is backed by a reserved native menu control slot.
   Left-click goes through the existing pickup action; the server remains authoritative.
+  Normally buttons require an empty carried stack. A control in the declared
+  `stateSlot` may opt into a nonempty cursor with `cursorWhen`, a bounded state
+  key that must be nonzero. Only advertise that state when the server supports
+  the corresponding managed cursor action, and authorize only the exact opened
+  view and control bit. This does not change transfer or custody of the stack.
+  Optional `labelKey` uses a translation key for the button's accessible label;
+  absent translations fall back to the literal `label`.
   A button may name an additional `atlas` declared in the layout's `atlases` map.
   Each atlas declares a namespace-relative PNG `texture` and its `width` and `height`.
   Use `visibleWhen` to hide the whole control and `hoverU` for a horizontal
@@ -796,7 +824,12 @@ The play channel `moddedmc:mob_presentation` carries a UTF-8 JSON object up to
 mob ID), `pose`, `variant`, and `age` (elapsed server ticks since the pose or
 variant changed, saturated at u32 maximum), and optional `overlay`. A model's
 `overlay_textures` map selects from its declared textures to draw a second
-translucent layer on the current pose. Overlay changes retain the pose age.
+layer on the current pose. Its optional `overlay_mode` is `translucent`
+(the existing default) or `cutout` (the stock entity cutout render type).
+An explicit mode requires at least one declared overlay texture; unsupported
+modes or non-string values reject that model definition. This does not change
+base material, visibility, geometry, attachments or pose age. Overlay changes
+retain the pose age.
 An optional `overlay_attachments` map selects up to eight baked display parts
 per overlay name (up to 64 names). Each entry names an existing `bone`, a
 `model` item ID under `moddedmc/parts/`, a `translation` in bone-local blocks
@@ -820,6 +853,17 @@ An optional `scatter` object carries `part`, inclusive one-based u32
 the basis and origin. Consecutive samples of the same template and seed
 interpolate over one client tick. The descriptor is constant size regardless
 of instance count; the authored render limit bounds the emitted geometry.
+The optional `actor` object is version 1 of the named nonliving interaction
+actor's visual profile: `orientation` is `motion` or fixed world `upright`,
+`material` is `cutout` or `translucent`, and `argb` is an exact unsigned
+32-bit packed tint (cutout requires alpha 255). Missing actor style preserves
+the current motion-derived yaw/pitch, opaque white and cutout. Upright fixes
+both render rotations to world axes; it does not alter the actor's motion.
+Translucent submission uses the same authored pose, texture and model with the
+specified tint/opacity. Invisible glowing outline remains the original
+outline pass. A style-only change preserves pose age. The mod, not this
+channel, maintains any saved semantic phase and reasserts it after load.
+
 The host sends changed state,
 replays to newly tracking players, and refreshes unchanged entries every 450
 ticks for companions that negotiate capability `0x00000200` (or every 45 ticks
@@ -1121,7 +1165,7 @@ nonlocal item model remains unchanged.
 
 A Creative player using the companion sees **Server Mods** when the connected server supplies a catalog. Entries carry the item names, models, and components sent by the server during normal play. Taking a stack uses the normal Creative inventory action. The server checks the player's game mode.
 
-A pack can include `assets/<namespace>/moddedmc/creative.json` with a JSON array of item paths in display order. For example, `["bucket_of_moop", "dragonlord_sword"]` lists those two registered items within that namespace. The host includes registered block items too, skips missing and repeated entries, and orders namespaces alphabetically. Display models and other internal items stay out of the tab unless listed.
+A pack can include `assets/<namespace>/moddedmc/creative.json` with a JSON array of item paths in display order. For example, `["bucket_of_moop", "dragonlord_sword"]` lists those two registered items within that namespace. The host includes registered block items too, skips missing and repeated entries, and orders namespaces alphabetically. Display models and other internal items stay out of the tab unless listed. An owned standalone item marked with the optional `moddedmc:items.hide_from_creative` operation is always omitted from this catalog, including listed component variants; its model, registration and command access are unaffected.
 
 The host puts a versioned, bounded stack catalog in the verified resource pack. The companion uses it for the current connection and clears it on disconnect. Players can also obtain items through normal gameplay and commands.
 
@@ -1231,6 +1275,40 @@ nonpositive scales. `cloud: true` selects environment cloud color, full-bright
 cloud face shading, cloud particles and rain drips. The projection is discarded
 when the cell changes, the chunk unloads or the snapshot is cleared. The host
 owns the countdown and the underlying block collision and selection shape.
+
+A block entity snapshot can also contain a `range_outline` for client-local
+held-item visibility, independently of the normal block model. Its version 1
+fields are `incarnation` (a public 1–64 character alphanumeric/underscore/hyphen
+identity token stable for this live block entity), `held_items` (1–16 distinct,
+fully namespaced item/model identifiers),
+`fade_ticks` (integer 1–40), and `boxes` (1–2 entries). Each box contains six
+finite block-relative `bounds` coordinates `[minX,minY,minZ,maxX,maxY,maxZ]`
+within ±128, with strictly increasing bounds, and an unsigned packed
+`argb` integer with nonzero alpha. For example:
+
+```json
+{"range_outline":{"version":1,"incarnation":"example-1","held_items":["example:meter"],"fade_ticks":5,"boxes":[{"bounds":[-2,-1,-3,3,2,4],"argb":4278255360},{"bounds":[-3,-1,-4,4,2,5],"argb":1073807104}]}}
+```
+
+Either actual local hand may reveal the boxes. For native items, the predicate
+matches the displayed item-model ID, otherwise the stock item registry ID,
+as with the existing display-visibility catalog. This is a visual-only
+predicate, not payment, gameplay or authorization. The separate fade for each
+cell advances on client ticks and interpolates by the render fraction; each
+box retains its own declared RGB and multiplies its alpha by the fade. A
+same carrier/kind/incarnation bound/color update with the same predicate and duration preserves
+the fade, and new bounds are used immediately. Invalid/missing descriptors
+remove only this effect; ordinary block presentation is unchanged. Existing
+snapshot clear, carrier change, chunk unload, connection and level lifecycle
+discard the projection. An indistinguishable same-kind, same-carrier replacement cannot
+be detected instantly from stock state alone; the producer must retire or change
+its public incarnation token on replacement. There are at most 512 tracked cells and two boxes per
+cell; extra new cells are ignored until room is available. The stock
+depth-tested line submission is used; no client input or server request is sent.
+
+This is a generic outline prerequisite, not the complete #2156 behavior:
+powered static-model translation, mod-owned range calculations and actual
+isolated graphical acceptance remain separate.
 
 Managed stock menus may publish a pack screen with a plain title through
 `inventory_menu::layout_title`. A missing layout falls back to the stock
