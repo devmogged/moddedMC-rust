@@ -649,6 +649,23 @@ fn controller_insert(offer: Offer<'_>, hopper: Option<&HopperTransfer<'_>>) -> u
             {
                 priority = controller::Route::ExactStock;
             }
+            let intrinsic = if priority == controller::Route::Any
+                && controller::is_controller(offer.state)
+            {
+                controller::quote_intrinsic(
+                    offer.world,
+                    &container,
+                    &inventory,
+                    base_limit,
+                    offer.stack,
+                )
+                .filter(|(_, _, remainder)| remainder.is_empty())
+            } else {
+                None
+            };
+            if intrinsic.is_some() {
+                priority = controller::Route::IntrinsicFilter;
+            }
             if priority == controller::Route::Any && admission == filters::Admission::Filtered {
                 if !controller::has_empty_slot(&inventory) {
                     continue;
@@ -663,6 +680,11 @@ fn controller_insert(offer: Offer<'_>, hopper: Option<&HopperTransfer<'_>>) -> u
             }
             let limit = stack_limit(base_limit, offer.stack, info.max_count);
             let insertion = match priority {
+                controller::Route::IntrinsicFilter => {
+                    let (trial, slot, _) = intrinsic?;
+                    inventory = trial;
+                    Some(Insertion::Stored(slot))
+                }
                 _ if compressed && voiding::installed(&inventory) => compression::insert_processed(
                     offer.world,
                     container.storage,

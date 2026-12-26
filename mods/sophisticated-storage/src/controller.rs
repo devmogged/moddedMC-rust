@@ -258,6 +258,7 @@ pub(crate) enum Route {
     ExactMemory,
     ItemStock,
     ItemMemory,
+    IntrinsicFilter,
     InputFilter,
     Any,
 }
@@ -333,6 +334,7 @@ fn deposit(
         Route::ExactMemory,
         Route::ItemStock,
         Route::ItemMemory,
+        Route::IntrinsicFilter,
         Route::InputFilter,
     ] {
         // Core orders otherwise-empty filtered members by actual distance from
@@ -352,7 +354,11 @@ fn deposit(
             let mut reused = cached.is_some();
             let mut next = cached.or_else(|| load_offer(world, position, &stack));
             while let Some((container, mut inventory)) = next {
-                let known = eligible(&inventory, item, &offered, &stack, route);
+                let known = if route == Route::IntrinsicFilter {
+                    intrinsic_scope(&container, &inventory)
+                } else {
+                    eligible(&inventory, item, &offered, &stack, route)
+                };
                 let projected_stock = !known
                     && matches!(route, Route::ExactStock | Route::ItemStock)
                     && crate::compression::has_mode(inventory.entity_data())
@@ -481,8 +487,37 @@ fn eligible(
             has_empty_slot(inv)
                 && filters::admission(inv, raw, Transfer::Input) == filters::Admission::Filtered
         }
-        Route::Any => false,
+        Route::IntrinsicFilter | Route::Any => false,
     }
+}
+
+fn intrinsic_scope(container: &Container, inventory: &crate::inventory::Inventory) -> bool {
+    container.other.is_none()
+        && container.shared_bank().is_none()
+        && !container.storage.is_limited()
+        && !crate::locking::is_locked(inventory.entity_data())
+        && !crate::locking::reserves_slots(inventory.entity_data())
+        && !crate::voiding::installed(inventory)
+        && crate::compression::has_mode(inventory.entity_data())
+        && crate::compression::admits_view(container, inventory)
+}
+
+/// Only a real ordinary unshared Compression family may promote a zero
+/// denomination; its paid quote cannot fall back to a different slot.
+pub(crate) fn quote_intrinsic(
+    world: World<'_>,
+    container: &Container,
+    inventory: &crate::inventory::Inventory,
+    base_limit: u32,
+    raw: &[u8],
+) -> Option<(crate::inventory::Inventory, usize, Vec<u8>)> {
+    if !intrinsic_scope(container, inventory)
+        || !shulkers::accepts(container.storage, raw)
+        || !filters::allows(inventory, raw, Transfer::Input)
+    {
+        return None;
+    }
+    crate::compression::quote_intrinsic_offer(world, inventory, base_limit, raw)
 }
 
 fn plan(
@@ -497,6 +532,12 @@ fn plan(
     let info = stacks.info(stack)?;
     let base_limit = crate::stack_upgrades::base_limit(container.storage, inventory.entity_data());
     let compressed = crate::compression::has_mode(inventory.entity_data());
+    if route == Route::IntrinsicFilter {
+        let (trial, slot, remainder) =
+            quote_intrinsic(world, container, inventory, base_limit, stack)?;
+        *inventory = trial;
+        return Some((slot, remainder, true));
+    }
     if compressed && crate::voiding::installed(inventory) {
         let admitted: Vec<_> = (0..container.slots())
             .map(|target| match route {
@@ -508,7 +549,7 @@ fn plan(
                     offered,
                     route == Route::ExactMemory,
                 ),
-                Route::Any => false,
+                Route::IntrinsicFilter | Route::Any => false,
             })
             .collect();
         let quote = crate::compression::offer_processed(
@@ -571,4 +612,28 @@ fn plan(
         fastnbt::to_bytes(&remainder).ok()?
     };
     Some((target, replacement, stored))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn intrinsic_filter_rank_is_between_memory_and_installed_input_filters() {
+        assert!(Route::ItemMemory < Route::IntrinsicFilter);
+        assert!(Route::IntrinsicFilter < Route::InputFilter);
+        assert!(Route::InputFilter < Route::Any);
+        let origin = Pos { x: 0, y: 0, z: 0 };
+        let near = Pos { x: 1, y: 0, z: 0 };
+        let far = Pos { x: 4, y: 0, z: 0 };
+        assert!(
+            Route::IntrinsicFilter.sort_key(origin, far) < Route::InputFilter.sort_key(origin, near)
+        );
+        assert!(
+            Route::InputFilter.sort_key(origin, near) < Route::InputFilter.sort_key(origin, far)
+        );
+        assert!(
+            Route::ItemMemory.sort_key(origin, far) < Route::IntrinsicFilter.sort_key(origin, near)
+        );
+    }
 }
