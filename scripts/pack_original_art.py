@@ -1,6 +1,7 @@
 """Build every native port with its mod's original art inside the .mmc.
 
   python scripts/pack_original_art.py [--jars cache/port-jars] [--out target/mods-art] [crate ...]
+  python scripts/pack_original_art.py --visual-seed-plan PLAN --plan-sha256 SHA256
 
 Needs permission from each mod's rights holder. The releases stay in the ignored cache/ and only
 the packages in --out contain their art. Ports with their own release packer use it. After that
@@ -9,7 +10,9 @@ Alex's Mobs and Small Ships need alexs-mobs-1.22.9-src and smallships-2.0.2-src 
 beside the JAR directory. Legendary Monsters also needs JDK 25 or later on PATH.
 """
 import argparse
+import hashlib
 import json
+import math
 import os
 import re
 import shutil
@@ -17,8 +20,9 @@ import subprocess
 import sys
 import tempfile
 import tomllib
+from contextlib import ExitStack
 from pathlib import Path
-from zipfile import ZIP_DEFLATED, ZipFile
+from zipfile import ZIP_DEFLATED, BadZipFile, ZipFile
 
 ROOT = Path(__file__).resolve().parent.parent
 ASSET_LIMIT = 8 << 20  # pack-mod.ps1 and the server
@@ -260,12 +264,358 @@ def fill(package, jars, vanilla=frozenset()):
     return sorted(added)
 
 
+# A pinned copy of an already-built package can need specific visual assets
+# that the compiled library names indirectly. Keep this selection independent
+# of the broad release-art build and never follow a sound or gameplay-proof path.
+VISUAL_MAX_PATHS = 2048
+VISUAL_MAX_BYTES = 128 << 20
+_VISUAL_ID = re.compile(r"(?:[a-z0-9_.-]+:)?[a-z0-9_./-]+")
+_VISUAL_PATH = re.compile(r"assets/([a-z0-9_.-]+)/(blockstates|models|textures)/([a-z0-9_./-]+)")
+_BUILTIN_PARENT = {"builtin/generated", "builtin/entity", "minecraft:builtin/generated", "minecraft:builtin/entity"}
+
+
+def visual_path(name):
+    if not isinstance(name, str) or not (match := _VISUAL_PATH.fullmatch(name)):
+        raise ValueError(f"not a selected visual asset path: {name}")
+    namespace, kind, path = match.groups()
+    if namespace in {".", ".."} or any(part in {"", ".", ".."} for part in path.split("/")):
+        raise ValueError(f"noncanonical visual asset path: {name}")
+    if not (path.endswith(".json") if kind != "textures" else path.endswith((".png", ".png.mcmeta"))):
+        raise ValueError(f"unsupported selected visual suffix: {name}")
+    return namespace, kind, path
+
+
+def visual_ref(value, kind):
+    if not isinstance(value, str) or not _VISUAL_ID.fullmatch(value):
+        raise ValueError(f"invalid {kind} resource identifier: {value}")
+    namespace, sep, name = value.partition(":")
+    if not sep:
+        namespace, name = "minecraft", namespace
+        # Unqualified paths use Minecraft's default namespace, not a sibling.
+    if kind == "models" and value in _BUILTIN_PARENT:
+        return None
+    path = f"assets/{namespace}/{kind}/{name}" + (".png" if kind == "textures" else ".json")
+    visual_path(path)
+    return path
+
+
+def exact_visual_json(raw, where):
+    def unique(pairs):
+        seen = {}
+        for key, value in pairs:
+            if key in seen:
+                raise ValueError(f"duplicate JSON key in {where}: {key}")
+            seen[key] = value
+        return seen
+    def invalid_constant(value):
+        raise ValueError(f"nonfinite JSON number in {where}: {value}")
+
+    def finite_number(value):
+        result = float(value)
+        if not math.isfinite(result):
+            invalid_constant(value)
+        return result
+
+    value = json.loads(raw, object_pairs_hook=unique, parse_constant=invalid_constant, parse_float=finite_number)
+    if not isinstance(value, dict):
+        raise ValueError(f"expected a JSON object: {where}")
+    return value
+
+
+def visual_dependencies(name, data):
+    _, kind, _ = visual_path(name)
+    if kind == "textures":
+        return ()
+    obj = exact_visual_json(data, name)
+    if "loader" in obj or "forge_marker" in obj:
+        # Custom loaders have different dependency semantics. Use the
+        # reviewed ordinary release packer rather than guessing their paths.
+        raise ValueError(f"unsupported custom visual loader: {name}")
+    paths = set()
+
+    def reference(value, group):
+        if (path := visual_ref(value, group)) is not None:
+            paths.add(path)
+
+    def model_rows(rows):
+        if rows == []:
+            raise ValueError(f"empty blockstate or override model row: {name}")
+        for row in rows if isinstance(rows, list) else [rows]:
+            if not isinstance(row, dict) or "model" not in row:
+                raise ValueError(f"unsupported blockstate model row: {name}")
+            reference(row["model"], "models")
+
+    if kind == "blockstates":
+        variants, multipart = obj.get("variants", {}), obj.get("multipart", [])
+        if (not isinstance(variants, dict) or not isinstance(multipart, list)
+                or not (variants or multipart)):
+            raise ValueError(f"unsupported blockstate form: {name}")
+        for rows in variants.values():
+            model_rows(rows)
+        for part in multipart:
+            if not isinstance(part, dict) or "apply" not in part:
+                raise ValueError(f"unsupported multipart form: {name}")
+            model_rows(part["apply"])
+    else:
+        if "parent" in obj:
+            reference(obj["parent"], "models")
+
+        def texture(value):
+            if isinstance(value, str) and re.fullmatch(r"#[A-Za-z0-9_.-]+", value):
+                # Alias resolution remains the client renderer's work; follow
+                # every concrete texture named by this model and its parents.
+                return
+            reference(value, "textures")
+
+        textures, elements, overrides = obj.get("textures", {}), obj.get("elements", []), obj.get("overrides", [])
+        if not isinstance(textures, dict) or not isinstance(elements, list) or not isinstance(overrides, list):
+            raise ValueError(f"unsupported model form: {name}")
+        for value in textures.values():
+            texture(value)
+        for element in elements:
+            if not isinstance(element, dict) or not isinstance(element.get("faces", {}), dict):
+                raise ValueError(f"unsupported model element: {name}")
+            for face in element.get("faces", {}).values():
+                if not isinstance(face, dict) or "texture" not in face:
+                    raise ValueError(f"unsupported model face: {name}")
+                texture(face["texture"])
+        for row in overrides:
+            model_rows(row)
+    return sorted(paths)
+
+
+def check_visual_cycles(graph):
+    checked = set()
+    for root in sorted(graph):
+        active = set()
+        stack = [(root, False)]
+        while stack:
+            name, leaving = stack.pop()
+            if leaving:
+                active.remove(name)
+                checked.add(name)
+            elif name not in checked:
+                if name in active:
+                    raise ValueError(f"cyclic selected visual dependency: {name}")
+                active.add(name)
+                stack.append((name, True))
+                stack.extend((child, False) for child in reversed(graph.get(name, ())))
+
+
+def visual_sha(path):
+    with Path(path).open("rb") as source:
+        return hashlib.file_digest(source, "sha256").hexdigest()
+
+
+def visual_pin(record, suffix):
+    if (not isinstance(record, dict) or set(record) != {"path", "sha256"}
+            or not isinstance(record["path"], str) or not isinstance(record["sha256"], str)
+            or not re.fullmatch(r"[a-f0-9]{64}", record["sha256"])):
+        raise ValueError("expected exact local visual input path and SHA-256")
+    path = Path(record["path"])
+    if (not path.is_absolute() or path.suffix != suffix or not path.is_file()
+            or path.resolve(strict=True) != path or visual_sha(path) != record["sha256"]):
+        raise ValueError(f"noncanonical local input or hash mismatch: {path}")
+    return path, record["sha256"]
+
+
+def visual_zip_entries(archive):
+    rows = archive.infolist()
+    if len({row.filename for row in rows}) != len(rows):
+        raise ValueError("duplicate entry in immutable native package")
+    return {row.filename: row for row in rows}
+
+
+def visual_entry_hashes(archive, entries):
+    result = {}
+    for name, info in entries.items():
+        with archive.open(info) as source:
+            result[name] = hashlib.file_digest(source, "sha256").hexdigest()
+    return result
+
+
+def fill_visual_seeds(plan):
+    """Publish a new exact package copy from pinned local inputs and selected static visuals."""
+    if (not isinstance(plan, dict) or set(plan) != {"package", "output", "sources", "vanilla", "seeds"}
+            or not isinstance(plan["output"], str)
+            or not isinstance(plan["sources"], list) or not 1 <= len(plan["sources"]) <= 8
+            or not isinstance(plan["vanilla"], list) or len(plan["vanilla"]) > 1
+            or not isinstance(plan["seeds"], list) or not 1 <= len(plan["seeds"]) <= 256
+            or not all(isinstance(name, str) for name in plan["seeds"])
+            or len(set(plan["seeds"])) != len(plan["seeds"])):
+        raise ValueError("invalid selected visual copy plan")
+    native = visual_pin(plan["package"], ".mmc")
+    donors = [visual_pin(row, ".jar") for row in plan["sources"]]
+    clients = [visual_pin(row, ".jar") for row in plan["vanilla"]]
+    pins = [native, *donors, *clients]
+    if len({path for path, _ in pins}) != len(pins):
+        raise ValueError("duplicate selected visual input")
+    output = Path(plan["output"])
+    if (not output.is_absolute() or output.suffix != ".mmc"
+            or not output.parent.is_dir() or output.parent.resolve(strict=True) != output.parent
+            or output.exists() or output.is_symlink()):
+        raise ValueError("expected a new canonical visual package output")
+    for name in plan["seeds"]:
+        visual_path(name)
+        if name.endswith(".mcmeta"):
+            raise ValueError("texture animation metadata is selected only with its original texture")
+
+    added, provenance, selected, graph = {}, {}, {}, {}
+    contributing, create_sources = set(), set()
+    processed_bytes = 0
+    with ExitStack() as stack:
+        source = stack.enter_context(ZipFile(native[0]))
+        carried = visual_zip_entries(source)
+        baseline = visual_entry_hashes(source, carried)
+        source_comment = source.comment
+        original_archives = [stack.enter_context(ZipFile(path)) for path, _ in donors]
+        client_names = {}
+        for path, _ in clients:
+            with ZipFile(path) as archive:
+                for info in archive.infolist():
+                    if not info.is_dir() and info.filename.startswith("assets/minecraft/"):
+                        client_names[info.filename] = client_names.get(info.filename, 0) + 1
+        # Index metadata only. No broad asset extraction or audio reading.
+        original = {}
+        for i, archive in enumerate(original_archives):
+            for info in archive.infolist():
+                if not info.is_dir() and _VISUAL_PATH.fullmatch(info.filename):
+                    original.setdefault(info.filename, []).append((i, info))
+
+        def read_asset(archive, info):
+            nonlocal processed_bytes
+            if not 0 <= info.file_size <= ASSET_LIMIT:
+                raise ValueError(f"oversized visual asset: {info.filename}")
+            processed_bytes += info.file_size
+            if processed_bytes > VISUAL_MAX_BYTES:
+                raise ValueError("visual dependency bytes exceed the selected copy limit")
+            return archive.read(info)
+
+        def add_original(name, i, info):
+            raw = read_asset(original_archives[i], info)
+            added[name] = raw
+            provenance[name] = {"sha256": hashlib.sha256(raw).hexdigest(), "source_sha256": donors[i][1]}
+            contributing.add(i)
+            if name.startswith("assets/create/"):
+                create_sources.add(i)
+            return raw
+
+        pending = list(reversed(sorted(plan["seeds"])))
+        while pending:
+            name = pending.pop()
+            if name in selected:
+                continue
+            visual_path(name)
+            if len(selected) >= VISUAL_MAX_PATHS:
+                raise ValueError("too many selected visual dependency paths")
+            if name in carried:
+                selected[name] = "native"
+                raw = read_asset(source, carried[name])
+            elif name in client_names:
+                if client_names[name] != 1:
+                    raise ValueError(f"ambiguous stock client visual: {name}")
+                selected[name] = "vanilla"
+                continue  # names-only exclusion; never read the client's assets
+            else:
+                choices = original.get(name, [])
+                if len(choices) != 1:
+                    raise ValueError(f"missing or ambiguous selected original visual: {name}")
+                i, info = choices[0]
+                selected[name] = "original"
+                raw = add_original(name, i, info)
+                # Do not append original animation metadata to an existing
+                # native texture override. Metadata belongs to this donor.
+                meta = name + ".mcmeta"
+                if name.endswith(".png") and meta not in carried:
+                    meta_choices = [(n, entry) for n, entry in original.get(meta, []) if n == i]
+                    if len(meta_choices) > 1:
+                        raise ValueError(f"ambiguous selected animation metadata: {meta}")
+                    if meta_choices:
+                        visual_path(meta)
+                        if len(selected) >= VISUAL_MAX_PATHS:
+                            raise ValueError("too many selected visual dependency paths")
+                        add_original(meta, *meta_choices[0])
+                        selected[meta] = "original"
+            graph[name] = visual_dependencies(name, raw)
+            pending.extend(reversed(graph[name]))
+        check_visual_cycles(graph)
+
+        # Preserve the existing original-art attribution policy. Select the
+        # notice only from the actual contributing Create archive.
+        for i in sorted(contributing):
+            origin, target = CREATE_NOTICE
+            rows = [info for info in original_archives[i].infolist() if info.filename == origin]
+            if donors[i][0].name == CREATE or i in create_sources or rows:
+                # Renaming an original archive cannot omit its known Create notice,
+                # even if the selected visual was contributed in another namespace.
+                if len(rows) != 1 or not 0 < rows[0].file_size <= ASSET_LIMIT:
+                    raise ValueError(f"missing or ambiguous Create asset license: {origin}")
+                raw = read_asset(original_archives[i], rows[0])
+                if target in carried:
+                    if read_asset(source, carried[target]) != raw:
+                        raise ValueError(f"conflicting bundled Create asset license: {target}")
+                else:
+                    if target in added and added[target] != raw:
+                        raise ValueError(f"conflicting selected Create asset license: {target}")
+                    added[target] = raw
+                    provenance[target] = {"sha256": hashlib.sha256(raw).hexdigest(), "source_sha256": donors[i][1]}
+
+    # A new sibling output is always published separately. All original
+    # entries must survive byte-identically. An interrupted or failed check
+    # never mutates the input or publishes a partial destination.
+    with tempfile.TemporaryDirectory(dir=output.parent) as folder:
+        candidate = Path(folder) / "visual.mmc"
+        shutil.copy2(native[0], candidate)
+        if visual_sha(candidate) != native[1]:
+            raise ValueError("native package changed during visual copy")
+        if added:
+            with ZipFile(candidate, "a", ZIP_DEFLATED) as target:
+                for name, raw in sorted(added.items()):
+                    target.writestr(name, raw)
+        with ZipFile(candidate) as merged:
+            entries = visual_zip_entries(merged)
+            if (merged.comment != source_comment or set(entries) != set(baseline) | set(added)
+                    or visual_entry_hashes(merged, {name: entries[name] for name in baseline}) != baseline
+                    or visual_entry_hashes(merged, {name: entries[name] for name in added})
+                    != {name: row["sha256"] for name, row in provenance.items()}):
+                raise ValueError("selected visual copy altered an original or selected entry")
+        if any(visual_sha(path) != digest for path, digest in pins):
+            raise ValueError("selected visual input changed before publication")
+        digest = visual_sha(candidate)
+        os.link(candidate, output)  # atomic no-clobber publication in the existing output directory
+    return {"input_sha256": native[1], "output_sha256": digest, "prior_entries": len(baseline),
+            "selected": dict(sorted(selected.items())), "added": dict(sorted(provenance.items()))}
+
+
+def run_visual_seed_plan(path, digest):
+    if not isinstance(digest, str) or not re.fullmatch(r"[a-f0-9]{64}", digest):
+        raise ValueError("selected visual plan requires its exact SHA-256")
+    with path.open("rb") as source:
+        raw = source.read((64 << 10) + 1)
+    if len(raw) > 64 << 10 or hashlib.sha256(raw).hexdigest() != digest:
+        raise ValueError("selected visual plan is oversized or changed")
+    return fill_visual_seeds(exact_visual_json(raw, str(path)))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("crates", nargs="*", help="default: every port in mods/")
     parser.add_argument("--jars", type=Path, default=ROOT / "cache/port-jars", help="folder with the original releases")
     parser.add_argument("--out", type=Path, default=ROOT / "target/mods-art")
+    parser.add_argument("--visual-seed-plan", type=Path, help="copy only the exact selected static visual dependency closure")
+    parser.add_argument("--plan-sha256", help="exact SHA-256 for the selected visual plan")
     args = parser.parse_args()
+    if args.visual_seed_plan is not None:
+        if (args.crates or args.jars != ROOT / "cache/port-jars" or args.out != ROOT / "target/mods-art"):
+            parser.error("selected visual copy is separate from building release art")
+        try:
+            report = run_visual_seed_plan(args.visual_seed_plan, args.plan_sha256)
+        except (ValueError, OSError, BadZipFile) as error:
+            parser.exit(1, f"selected visual copy: {error}\n")
+        print(json.dumps(report, sort_keys=True), flush=True)
+        return
+    if args.plan_sha256 is not None:
+        parser.error("--plan-sha256 requires --visual-seed-plan")
     cache, out = args.jars.resolve(), args.out.resolve()
     crates = args.crates or sorted(
         tomllib.loads(path.read_text(encoding="utf-8"))["package"]["name"] for path in (ROOT / "mods").glob("*/Cargo.toml"))
