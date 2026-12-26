@@ -199,6 +199,13 @@ def block_declarations(methods):
             yield ns, path, factory, paired, field if field in unique else None
 
 
+def _donor_properties(block, state):
+    # Match pumpkin-codegen's block defaults and the TOOL_REQUIRED bit in BlockState.
+    sound = state.get("sound_type", block.get("sound_type"))
+    flags = block["block_flags"] | state["state_flags"]
+    return sound, bool(flags & (1 << 2))
+
+
 @cache
 def templates(*, materials_only=False):
     data = Path(__file__).resolve().parents[1] / "engine/pumpkin/assets/blocks.json"
@@ -209,24 +216,23 @@ def templates(*, materials_only=False):
     for block in raw["blocks"]:
         state = next(s for s in block["states"] if s["id"] == block["default_state_id"])
         name = "minecraft:" + block["name"]
-        sound = raw["sound_types"][state["sound_type"]]["name"]
-        sounds.setdefault(sound, name)
+        sound, tool = _donor_properties(block, state)
+        if sound is not None:
+            key = raw["sound_types"][sound]["name"].removeprefix("minecraft:").upper()
+            sounds.setdefault(key, name)
         pillar = block["properties"] == axes and len(block["states"]) == 3
         # A registered machine keeps its own geometry. A material donor need
         # not be a cube, but all of its states must agree on the projected flags.
         if materials_only:
-            if any((v["sound_type"], v["state_flags"] & (1 << 2)) !=
-                   (state["sound_type"], state["state_flags"] & (1 << 2)) for v in block["states"]):
+            if any(_donor_properties(block, v) != (sound, tool) for v in block["states"]):
                 continue
-        elif block["properties"] and not pillar:
+        elif block.get("block_entity_type") is not None or (block["properties"] and not pillar):
             continue
-        if not materials_only and any(s.get("block_entity_type") is not None or s["collision_shapes"] != [cube]
-               or s["outline_shapes"] != [cube] for s in block["states"]):
+        elif any(s["collision_shapes"] != [cube] or s["outline_shapes"] != [cube] for s in block["states"]):
             continue
         blocks[block["name"].upper()] = {
             "template": name, "hardness": block["hardness"], "resistance": block["blast_resistance"],
-            # TOOL_REQUIRED in pumpkin-data/src/block_state.rs.
-            "tool": bool(state["state_flags"] & (1 << 2)), "sound": name,
+            "tool": tool, "sound": name,
         }
         if materials_only:
             blocks[block["name"].upper()]["donor_map_color"] = block["map_color"]

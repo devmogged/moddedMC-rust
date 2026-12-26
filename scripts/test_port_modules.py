@@ -5362,6 +5362,15 @@ class ReleasedFullOutlineMaterial(unittest.TestCase):
         self.assertIn("IRON_BLOCK", blocks)
         self.assertIn("RAW_GOLD_BLOCK", blocks)
         self.assertNotIn("OAK_SLAB", blocks)
+        self.assertNotIn("SPAWNER", blocks)
+
+    def test_native_donors_resolve_block_defaults_and_state_overrides(self):
+        blocks, sounds = port_blocks.templates(materials_only=True)
+        self.assertTrue(blocks["IRON_BLOCK"]["tool"])
+        self.assertFalse(blocks["OAK_PLANKS"]["tool"])
+        self.assertEqual(sounds["WOOD"], "minecraft:oak_planks")
+        self.assertNotIn("minecraft:water", sounds.values())
+        self.assertNotIn("DECORATED_POT", blocks)
 
     def test_module_lock_cannot_name_another_ports_outline_resource(self):
         with tempfile.TemporaryDirectory() as directory:

@@ -88,6 +88,31 @@ struct Source<'a> {
 }
 
 impl Source<'_> {
+    // A periodic region flush can own the gate between two fixture calls. Only
+    // wait for admission if the call stopped before reading or editing anything.
+    async fn call_when_idle(
+        &self,
+        incarnation: u64,
+        expected: &[u8],
+        stacks: &[Str],
+        origin: [f64; 3],
+        edit: &abi::OutputArchiveEdit,
+    ) -> bool {
+        let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(5);
+        loop {
+            let accepted = self.call(incarnation, expected, stacks, origin, edit);
+            if accepted || last_phase() != "entity checkpoint" {
+                return accepted;
+            }
+            let ready = self.world.level.lock_entity_checkpoint();
+            assert!(
+                tokio::time::Instant::now() < deadline
+                    && tokio::time::timeout_at(deadline, ready).await.is_ok(),
+                "fixture timed out waiting for the entity checkpoint"
+            );
+        }
+    }
+
     fn call(
         &self,
         incarnation: u64,
@@ -125,7 +150,7 @@ impl Source<'_> {
     clippy::unwrap_used,
     reason = "checks the actual registered source and publication"
 )]
-fn exercise(source: &Source<'_>, incarnation: u64, nbt: &NbtCompound) {
+async fn exercise(source: &Source<'_>, incarnation: u64, nbt: &NbtCompound) {
     let path = saved_data::world_save_path(source.world);
     let archive = abi::OutputArchiveEdit {
         key: 1,
@@ -147,43 +172,65 @@ fn exercise(source: &Source<'_>, incarnation: u64, nbt: &NbtCompound) {
     stale.put_int("seed", 43);
     let stale = Nbt::from(stale).write_canonical();
     let origin = [1.5, 64.5, 2.5];
-    assert!(!source.call(incarnation + 1, &bytes, &offer, origin, &archive));
+    let wrong_id = source
+        .call_when_idle(incarnation + 1, &bytes, &offer, origin, &archive)
+        .await;
+    assert!(!wrong_id);
     assert_eq!(last_phase(), "live source snapshot");
-    assert!(!source.call(incarnation, &stale, &offer, origin, &archive));
+    let wrong_data = source
+        .call_when_idle(incarnation, &stale, &offer, origin, &archive)
+        .await;
+    assert!(!wrong_data);
     assert_eq!(last_phase(), "live source snapshot");
-    assert!(!source.call(
-        incarnation,
-        &bytes,
-        &offer,
-        [160_001.5, 64.5, 2.5],
-        &archive
-    ));
+    let unloaded = [160_001.5, 64.5, 2.5];
+    let missing_origin = source
+        .call_when_idle(incarnation, &bytes, &offer, unloaded, &archive)
+        .await;
+    assert!(!missing_origin);
     assert_eq!(last_phase(), "loaded origin");
     assert!(!path.exists());
     assert!(
-        source.call(incarnation, &bytes, &[], origin, &archive),
+        source
+            .call_when_idle(incarnation, &bytes, &[], origin, &archive)
+            .await,
         "initial archive decision stopped at {}",
         last_phase()
     );
     let image = || saved_data::pickup_archive_image(&path, "fixture:drop_claim");
     assert_eq!(image().as_deref(), Some(b"claimed".as_slice()));
-    assert!(!source.call(incarnation, &bytes, &offer, origin, &archive));
-    assert!(last_phase().starts_with("durable archive decision:"));
+    let duplicate = source
+        .call_when_idle(incarnation, &bytes, &offer, origin, &archive)
+        .await;
+    assert!(!duplicate);
+    assert!(
+        last_phase().starts_with("durable archive decision:"),
+        "duplicate claim stopped at {}",
+        last_phase()
+    );
     // An occupied nonblocking checkpoint is a legitimate refusal, not a reason
     // to weaken the source check or retry a partially applied decision.
-    let held = source.world.try_entity_checkpoint().unwrap();
+    let held = source.world.level.lock_entity_checkpoint().await;
     assert!(!source.call(incarnation, &bytes, &offer, origin, &next));
     assert_eq!(last_phase(), "entity checkpoint");
     assert_eq!(image().as_deref(), Some(b"claimed".as_slice()));
     drop(held);
     assert!(
-        source.call(incarnation, &bytes, &offer, origin, &next),
+        source
+            .call_when_idle(incarnation, &bytes, &offer, origin, &next)
+            .await,
         "valid nonempty drop stopped at {}",
         last_phase()
     );
     assert_eq!(image().as_deref(), Some(b"published".as_slice()));
-    assert!(!source.call(incarnation, &bytes, &offer, origin, &next));
-    assert!(last_phase().starts_with("durable archive decision:"));
+    let replay = source
+        .call_when_idle(incarnation, &bytes, &offer, origin, &next)
+        .await;
+    assert!(!replay);
+    assert!(
+        last_phase().starts_with("durable archive decision:"),
+        "duplicate publication stopped at {}",
+        last_phase()
+    );
     assert_eq!(image().as_deref(), Some(b"published".as_slice()));
     assert_eq!(
         source.world.content_entity_snapshot(&source.pos).unwrap().2,
@@ -249,7 +296,8 @@ async fn guarded_archive_drops_child() -> Result<(), Box<dyn std::error::Error>>
         },
         incarnation,
         &nbt,
-    );
+    )
+    .await;
     for _ in 0..2 {
         saved_data::publish_drops(&server).await;
     }
