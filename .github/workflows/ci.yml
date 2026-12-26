@@ -267,6 +267,7 @@ jobs:
         env:
           PR_HEAD: ${{ github.event.pull_request.head.sha }}
           APP_CANDIDATE: 4542e7fbd93269d9526cad56304277a94168c9f0
+          PRIOR_PROOF: f8d7e3feb65a4f3aa07106cb608f41b016ce826b
           APP_BASE: a1ea6dd48588ae911a9fb794a3b9193dd505a1a7
           APP_PIN: 876ed03cefe10107e595fd8aafaf137ba7d39b6f
         run: |
@@ -274,9 +275,10 @@ jobs:
           [[ "$PR_HEAD" =~ ^[0-9a-f]{40}$ ]]
           merge_head=$(git rev-parse HEAD)
           old_engine=$(git -C engine/pumpkin rev-parse HEAD)
-          git fetch --no-tags --no-recurse-submodules --depth=2 origin "$PR_HEAD"
+          git fetch --no-tags --no-recurse-submodules --depth=3 origin "$PR_HEAD"
           test "$(git rev-parse FETCH_HEAD)" = "$PR_HEAD"
-          test "$(git rev-parse "$PR_HEAD^")" = "$APP_CANDIDATE"
+          test "$(git rev-parse "$PR_HEAD^")" = "$PRIOR_PROOF"
+          test "$(git rev-parse "$PR_HEAD^^")" = "$APP_CANDIDATE"
           test "$(git diff --name-only "$APP_CANDIDATE" "$PR_HEAD")" = ".github/workflows/ci.yml"
           git fetch --no-tags --no-recurse-submodules --depth=1 origin "$APP_BASE"
           test "$(git rev-parse FETCH_HEAD)" = "$APP_BASE"
@@ -379,7 +381,7 @@ jobs:
               cd "$work" || exit 1
               unset MODDEDMC_BOT_HARNESS MODDEDMC_BOT_CAPTURE MODDEDMC_BOT_CAPTURE_RETAIN
               if (( harness )); then export MODDEDMC_BOT_HARNESS=1; fi
-              if (( capture )); then export MODDEDMC_BOT_CAPTURE=1 MODDEDMC_BOT_CAPTURE_RETAIN=1; fi
+              if (( capture )); then export MODDEDMC_BOT_CAPTURE=1; fi
               pwsh -NoProfile -File "$repo/scripts/scenario.ps1" -Scenario "$scenario" -RunDir "$run" -Port "$port" -Seed "$seed" -ModsDirectory "$proof/$which" -RequiredMmcCount 1 -NoCache -FailFast -Keep -Exe "$host" -BotExe "$bot"
             ); then
               echo "Drifter $case passed"
@@ -401,9 +403,13 @@ jobs:
               echo "Drifter $case raw receipt missing" >&2
             fi
             if (( capture )); then
-              receipt="$work/bot-spinproof-fence-1.packets"
-              if test -f "$receipt" && test -f "$work/bot-spinproof-fence-0.packets"; then
-                sha256sum "$work/bot-spinproof-fence-0.packets" "$receipt"
+              # The exact production-pinned bot writes bot-NAME.packets on each
+              # marker, then clears its window. The last file is fence0→1.
+              receipt="$work/bot-spinproof.packets"
+              if test -f "$receipt" \
+                && test "$(grep -Fxc '[bot] moddedmc_harness_packet_fence_0' "$repo/$run/scenario.log")" = 1 \
+                && test "$(grep -Fxc '[bot] moddedmc_harness_packet_fence_1' "$repo/$run/scenario.log")" = 1; then
+                sha256sum "$receipt"
                 if ! python3 "$repo/scripts/drifter_cooldown_receipts.py" "$receipt" --expected "$expected"; then
                   failed=1
                 fi
