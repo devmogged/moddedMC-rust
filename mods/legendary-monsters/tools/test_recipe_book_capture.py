@@ -55,6 +55,37 @@ class BookWindowTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "out of order"):
             reader.verify(give + valid, REGISTRY, segmented=True)
 
+    def test_explicit_full_initialization_is_required_and_checked_separately(self):
+        def marker(name):
+            return frame(19, b"synthetic component " + reader.MARKER_PREFIX + name.encode())
+
+        ready, give, take, regive, missing = map(marker, reader.MARKERS)
+        command_window = ready + ADD + give + REMOVE + take + ADD + regive + missing
+        # Fake full header + first shaped entry marker + the normalized exact
+        # stonecutter entry. These are synthetic receipt bytes, not a codec.
+        full_body = bytes([2, 0, 1, 99, 0]) + B[1:-2] + bytes([0, 1])
+        full = frame(75, full_body)
+        self.assertEqual(reader.verify(full + command_window, REGISTRY,
+                                       segmented=True, initialized=True), 145)
+        # The historical strict command-only mode still rejects this extra frame.
+        with self.assertRaisesRegex(ValueError, "extra recipe book event"):
+            reader.verify(full + command_window, REGISTRY, segmented=True)
+        for invalid in (
+            command_window,  # no full receipt
+            full + full + command_window,  # two full receipts
+            ADD + command_window,  # incremental is not full
+            ready + full + ADD + give + REMOVE + take + ADD + regive + missing,
+            frame(75, full_body[:-1] + bytes([0])) + command_window,  # not replace
+            frame(75, bytes([1]) + full_body[1:]) + command_window,  # not full count
+            frame(75, full_body[:5] + bytes([0, 0, 1])) + command_window,  # missing entry
+            frame(75, full_body[:-1] + B[1:-2] + bytes([0, 1])) + command_window,  # duplicated entry
+            full + ready + ADD + ADD + give + REMOVE + take + ADD + regive + missing,
+        ):
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                reader.verify(invalid, REGISTRY, segmented=True, initialized=True)
+        with self.assertRaisesRegex(ValueError, "requires the actual command markers"):
+            reader.verify(full + command_window, REGISTRY, initialized=True)
+
     def test_requires_matching_registry(self):
         with self.assertRaises(ValueError):
             reader.verify(ADD + REMOVE + ADD, dict(REGISTRY, version=778))

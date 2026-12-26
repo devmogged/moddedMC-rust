@@ -1,5 +1,8 @@
 use pumpkin_data::packet::{CURRENT_MC_VERSION, clientbound::play as p};
-use pumpkin_protocol::{RawPacket, ser::NetworkReadSliceExt as _};
+use pumpkin_protocol::{
+    RawPacket,
+    ser::{NetworkReadExt as _, NetworkReadSliceExt as _},
+};
 
 const MAX_WINDOW: usize = 32 * 1024 * 1024;
 
@@ -69,6 +72,38 @@ impl Capture {
         self.bytes
             .extend_from_slice(&(packet.payload.len() as u32).to_be_bytes());
         self.bytes.extend_from_slice(&packet.payload);
+        // Test-only readiness receipt: log only after the actual frame is stored.
+        // The separate packet reader validates marker order and complete entry bytes.
+        if packet.id == p::RECIPE_BOOK_ADD.0
+            && let Some(entries) = full_recipe_replacement_count(&packet.payload)
+        {
+            println!("[bot] captured full recipe-book replacement: {entries} entries");
+        }
         Ok(())
+    }
+}
+
+fn full_recipe_replacement_count(mut payload: &[u8]) -> Option<i32> {
+    let count = payload.get_var_int().ok()?.0;
+    (count > 1 && payload.len() >= 4 && payload.last() == Some(&1)).then_some(count)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn full_replacement_receipt_refuses_incremental_empty_and_truncated_frames() {
+        // Header-only synthetic controls; actual entry validation is independent.
+        assert_eq!(full_recipe_replacement_count(&[2, 0, 1, 0, 1]), Some(2));
+        for invalid in [
+            &[1, 0, 1, 0, 1][..],
+            &[2, 0, 1, 0, 0],
+            &[2, 0, 1],
+            &[0],
+            &[128],
+        ] {
+            assert!(full_recipe_replacement_count(invalid).is_none());
+        }
     }
 }

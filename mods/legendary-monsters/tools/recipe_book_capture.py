@@ -50,7 +50,9 @@ def describe_event(kind, payload, phase, add):
     return f"{PHASES[phase]}:{label}({detail},bytes={len(payload)})"
 
 
-def verify(capture, registry, *, segmented=False):
+def verify(capture, registry, *, segmented=False, initialized=False):
+    if initialized and not segmented:
+        raise ValueError("initialization requires the actual command markers")
     if len(capture) > MAX_WINDOW:
         raise ValueError("capture exceeds the bot's 32 MiB limit")
     if registry["version"] != 777:
@@ -82,17 +84,31 @@ def verify(capture, registry, *, segmented=False):
             sequence.append((kind, body, phase))
         offset += length
     descriptions = "; ".join(describe_event(k, p, at, add) for k, p, at in sequence)
-    if len(sequence) > 3:
+    expected_events = 4 if initialized else 3
+    if len(sequence) > expected_events:
         raise ValueError(f"extra recipe book event inside the fenced window: {descriptions}")
     if segmented and phase != len(MARKERS):
         raise ValueError("missing recipe-book command marker")
+    initial = None
+    if initialized:
+        # The first full replacement is a required observation, not an ignored
+        # extra event. No other packet is accepted before the ready marker.
+        if len(sequence) != expected_events or sequence[0][0] != add or sequence[0][2] != 0:
+            raise ValueError(f"expected exactly one full initialization before ready: {descriptions}")
+        initial = sequence[0][1]
+        count, initial_start = varint(initial, 0)
+        first_id, cursor = varint(initial, initial_start)
+        first_type, cursor = varint(initial, cursor)
+        if count <= 1 or first_id != 0 or first_type != 1 or len(initial) < cursor + 3 or initial[-1] != 1:
+            raise ValueError(f"invalid full initialization receipt: {descriptions}")
+        sequence = sequence[1:]
     if [kind for kind, _, _ in sequence] != [add, remove, add]:
         raise ValueError(f"expected exactly one add, remove, add in order: {descriptions}")
     if segmented and [at for _, _, at in sequence] != [1, 2, 3]:
         raise ValueError(f"recipe-book event did not follow its command marker: {descriptions}")
     first, taken, second = (body for _, body, _ in sequence)
-    n, cursor = varint(first, 0)
-    display_id, cursor = varint(first, cursor)
+    n, entry_start = varint(first, 0)
+    display_id, cursor = varint(first, entry_start)
     display_type, cursor = varint(first, cursor)
     if n != 1 or display_type != 3 or len(first) < cursor + 3 or first[-1] != 0:
         raise ValueError("expected a single incremental stonecutter display")
@@ -102,6 +118,19 @@ def verify(capture, registry, *, segmented=False):
         raise ValueError("removal did not address exactly the added display")
     if first != second:
         raise ValueError("re-unlock did not send the same display payload")
+    if initialized:
+        # On full replacement the same encoder writes the entry with flags 0.
+        # Find the unique complete normalized entry bytes in the real full
+        # payload, not the count byte or final replace marker. The separate
+        # engine codec tests decode entry boundaries and individual fields.
+        if first[-2] not in (2, 3):
+            raise ValueError("incremental entry does not carry the highlight flag")
+        entry = first[entry_start:-2] + bytes([0])
+        full_entries = initial[initial_start:-1]
+        found = full_entries.find(entry)
+        if found == -1 or full_entries.find(entry, found + 1) != -1:
+            raise ValueError("full initialization does not contain exactly one matching normalized stonecutter entry")
+        print(f"Client received full replacement ({count} entries) with the matching stonecutter entry before ready.")
     return display_id
 
 
@@ -111,13 +140,15 @@ def main():
     parser.add_argument("registry", type=Path, help="matching engine assets/packets.json")
     parser.add_argument("--segmented", action="store_true",
                         help="require observed command markers and one book event per command")
+    parser.add_argument("--initialized", action="store_true",
+                        help="require the observed full replacement before the command window")
     args = parser.parse_args()
     if args.capture.stat().st_size > MAX_WINDOW:
         parser.error("capture is too large")
     with args.registry.open(encoding="utf-8") as stream:
         registry = json.load(stream)
     try:
-        display = verify(args.capture.read_bytes(), registry, segmented=args.segmented)
+        display = verify(args.capture.read_bytes(), registry, segmented=args.segmented, initialized=args.initialized)
     except ValueError as error:
         parser.error(str(error))
     print(f"Client received add, remove and identical re-unlock for stonecutter display {display}.")
