@@ -1425,7 +1425,7 @@ pub(super) fn open(
                         BATTERY_OPEN + slot as u64,
                         "minecraft:redstone",
                     );
-                } else if (parent.is_none() || link.is_none())
+                } else if (parent.is_none() || link.is_none() || guest_linked_child(ctx))
                     && raw.as_deref().and_then(xp::Pump::decode).is_some()
                 {
                     control(

@@ -1,0 +1,379 @@
+# Required exact stock kits: sophisticated-backpacks.mmc and alexscaves.mmc.
+# Actual Survival paid ordinary registered food; only supported real item profiles, not private/custom class admission.
+seed 2093
+area 1024 95 1024 1055 106 1039
+gamerules deterministic
+properties save-player-data=true
+start
+cmd forceload add 1024 1024 1055 1039
+tick 30
+cmd execute if loaded 1024 100 1024 if loaded 1055 100 1039 if loaded 1028 100 1028 run say RFHELD_ARENA_LOADED
+expect \bRFHELD_ARENA_LOADED$
+cmd difficulty easy
+cmd gamerule minecraft:natural_health_regeneration false
+cmd gamerule minecraft:spawn_mobs false
+cmd fill 1024 99 1024 1055 99 1039 minecraft:smooth_stone
+cmd fill 1024 100 1024 1055 105 1039 minecraft:air
+cmd execute if block 1028 99 1028 minecraft:smooth_stone if block 1028 100 1028 minecraft:air if block 1028 101 1028 minecraft:air run say RFHELD_ARENA_READY
+expect \bRFHELD_ARENA_READY$
+cmd setworldspawn 1028 100 1030
+client join {"timeout_ms":300000}
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+cmd tp TestClient 1028.5 100 1030.5 180 35
+client wait_position {"pos":[1028.5,100,1030.5],"tolerance":0.15}
+client wait_chunks
+tick 4
+cmd item replace entity TestClient hotbar.0 with sophisticatedbackpacks:netherite_backpack[minecraft:custom_data={MealMark:6100}]
+cmd item replace entity TestClient hotbar.1 with sophisticatedbackpacks:feeding_upgrade[minecraft:custom_data={MealMark:6101}]
+cmd item replace entity TestClient hotbar.2 with alexscaves:cooked_trilocaris_tail[minecraft:custom_data={MealMark:6102}]
+cmd item replace entity TestClient hotbar.3 with alexscaves:cooked_mussel[minecraft:custom_data={MealMark:6103}]
+cmd item replace entity TestClient hotbar.4 with alexscaves:cooked_trilocaris_tail[minecraft:custom_data={MealMark:6104},minecraft:food={nutrition:20,saturation:0.0f,can_always_eat:0b}]
+cmd item replace entity TestClient hotbar.5 with alexscaves:jelly_bean[minecraft:custom_data={MealMark:6105}]
+cmd execute if data entity TestClient {foodLevel:20} if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{MealMark:6100}}}] if data entity TestClient Inventory[{Slot:1b,id:"sophisticatedbackpacks:feeding_upgrade",count:1,components:{"minecraft:custom_data":{MealMark:6101}}}] if data entity TestClient Inventory[{Slot:2b,id:"alexscaves:cooked_trilocaris_tail",count:1,components:{"minecraft:custom_data":{MealMark:6102}}}] if data entity TestClient Inventory[{Slot:3b,id:"alexscaves:cooked_mussel",count:1,components:{"minecraft:custom_data":{MealMark:6103}}}] if data entity TestClient Inventory[{Slot:4b,id:"alexscaves:cooked_trilocaris_tail",count:1,components:{"minecraft:custom_data":{MealMark:6104},"minecraft:food":{nutrition:20,saturation:0.0f}}}] if data entity TestClient Inventory[{Slot:5b,id:"alexscaves:jelly_bean",count:1,components:{"minecraft:custom_data":{MealMark:6105}}}] run say RFHELD_REAL_FUNDING
+expect \bRFHELD_REAL_FUNDING$
+client hotbar_select {"slot":0}
+client-step 5 wait_ticks {"ticks":3}
+client look_at {"pos":[1028.5,105,1030.5]}
+client-step 24 use {"ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:smithing_table"}
+client assert_result {"pointer":"/slots/49/count","equals":1}
+client-step 20 slot_click {"slot":49,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/45/item","equals":"minecraft:arrow"}
+client assert_result {"pointer":"/slots/45/count","equals":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/82/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/82/count","equals":1}
+client assert_result {"pointer":"/slots/82/properties/model","equals":"sophisticatedbackpacks:feeding_upgrade"}
+client-step 20 slot_click {"slot":82,"button":0,"mode":"quick_move"}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/0/properties/model","equals":"sophisticatedbackpacks:feeding_upgrade"}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/82/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/82/count","equals":0}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{MealMark:6100}}}].components."minecraft:custom_data"."moddedmc:data" unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:feeding_upgrade"}] run say RFHELD_WRAPPER_PAID
+expect \bRFHELD_WRAPPER_PAID$
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/20/item","equals":"minecraft:comparator"}
+client assert_result {"pointer":"/slots/20/count","equals":1}
+client-step 20 slot_click {"slot":20,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/45/item","equals":"minecraft:arrow"}
+client assert_result {"pointer":"/slots/45/count","equals":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/46/item","equals":"minecraft:lime_dye"}
+client assert_result {"pointer":"/slots/46/count","equals":1}
+client-step 20 slot_click {"slot":46,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/46/item","equals":"minecraft:gray_dye"}
+client assert_result {"pointer":"/slots/46/count","equals":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/45/item","equals":"minecraft:arrow"}
+client assert_result {"pointer":"/slots/45/count","equals":1}
+client-step 20 slot_click {"slot":45,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/0/properties/model","equals":"sophisticatedbackpacks:feeding_upgrade"}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/45/item","equals":"minecraft:arrow"}
+client assert_result {"pointer":"/slots/45/count","equals":1}
+client-step 20 slot_click {"slot":45,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:smithing_table"}
+client assert_result {"pointer":"/slots/49/count","equals":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/83/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/83/count","equals":1}
+client assert_result {"pointer":"/slots/83/properties/model","equals":"alexscaves:cooked_trilocaris_tail"}
+client-step 20 slot_click {"slot":83,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/cursor/properties/model","equals":"alexscaves:cooked_trilocaris_tail"}
+client-step 20 slot_click {"slot":0,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/0/properties/model","equals":"alexscaves:cooked_trilocaris_tail"}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/83/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/83/count","equals":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/84/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/84/count","equals":1}
+client assert_result {"pointer":"/slots/84/properties/model","equals":"alexscaves:cooked_mussel"}
+client-step 20 slot_click {"slot":84,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/cursor/properties/model","equals":"alexscaves:cooked_mussel"}
+client-step 20 slot_click {"slot":1,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/1/count","equals":1}
+client assert_result {"pointer":"/slots/1/properties/model","equals":"alexscaves:cooked_mussel"}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/84/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/84/count","equals":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/85/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/85/count","equals":1}
+client assert_result {"pointer":"/slots/85/properties/model","equals":"alexscaves:cooked_trilocaris_tail"}
+client-step 20 slot_click {"slot":85,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/cursor/properties/model","equals":"alexscaves:cooked_trilocaris_tail"}
+client-step 20 slot_click {"slot":2,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/2/count","equals":1}
+client assert_result {"pointer":"/slots/2/properties/model","equals":"alexscaves:cooked_trilocaris_tail"}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/85/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/85/count","equals":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/86/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/86/count","equals":1}
+client assert_result {"pointer":"/slots/86/properties/model","equals":"alexscaves:jelly_bean"}
+client-step 20 slot_click {"slot":86,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/cursor/properties/model","equals":"alexscaves:jelly_bean"}
+client-step 20 slot_click {"slot":3,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/3/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/3/count","equals":1}
+client assert_result {"pointer":"/slots/3/properties/model","equals":"alexscaves:jelly_bean"}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/86/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/86/count","equals":0}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{MealMark:6100}}}].components."minecraft:custom_data"."moddedmc:data" unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:feeding_upgrade"}] unless data entity TestClient Inventory[{id:"alexscaves:cooked_trilocaris_tail"}] unless data entity TestClient Inventory[{id:"alexscaves:cooked_mussel"}] unless data entity TestClient Inventory[{id:"alexscaves:jelly_bean"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:cooked_trilocaris_tail"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:cooked_mussel"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:jelly_bean"}}] run say RFHELD_MEALS_PHYSICALLY_PAID
+expect \bRFHELD_MEALS_PHYSICALLY_PAID$
+client-step 8 close_screen
+cmd effect give TestClient minecraft:hunger 60 255 true
+tick 360
+cmd data get entity TestClient foodLevel
+expect TestClient has the following entity data: 0$
+cmd effect clear TestClient minecraft:hunger
+client hotbar_select {"slot":0}
+client-step 5 wait_ticks {"ticks":3}
+client look_at {"pos":[1028.5,105,1030.5]}
+client-step 24 use {"ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:smithing_table"}
+client assert_result {"pointer":"/slots/49/count","equals":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/0/properties/model","equals":"alexscaves:cooked_trilocaris_tail"}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/1/count","equals":1}
+client assert_result {"pointer":"/slots/1/properties/model","equals":"alexscaves:cooked_mussel"}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/2/count","equals":1}
+client assert_result {"pointer":"/slots/2/properties/model","equals":"alexscaves:cooked_trilocaris_tail"}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/3/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/3/count","equals":1}
+client assert_result {"pointer":"/slots/3/properties/model","equals":"alexscaves:jelly_bean"}
+cmd execute if data entity TestClient {foodLevel:0} if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{MealMark:6100}}}].components."minecraft:custom_data"."moddedmc:data" unless data entity TestClient Inventory[{id:"alexscaves:cooked_trilocaris_tail"}] unless data entity TestClient Inventory[{id:"alexscaves:cooked_mussel"}] unless data entity TestClient Inventory[{id:"alexscaves:jelly_bean"}] run say RFHELD_DISABLED_CUSTODY
+expect \bRFHELD_DISABLED_CUSTODY$
+client-step 20 slot_click {"slot":49,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/45/item","equals":"minecraft:arrow"}
+client assert_result {"pointer":"/slots/45/count","equals":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/0/properties/model","equals":"sophisticatedbackpacks:feeding_upgrade"}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/20/item","equals":"minecraft:comparator"}
+client assert_result {"pointer":"/slots/20/count","equals":1}
+client-step 20 slot_click {"slot":20,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/45/item","equals":"minecraft:arrow"}
+client assert_result {"pointer":"/slots/45/count","equals":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/46/item","equals":"minecraft:gray_dye"}
+client assert_result {"pointer":"/slots/46/count","equals":1}
+client-step 20 slot_click {"slot":46,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/46/item","equals":"minecraft:lime_dye"}
+client assert_result {"pointer":"/slots/46/count","equals":1}
+client-step 8 close_screen
+tick 150
+cmd execute if data entity TestClient {foodLevel:9} if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{MealMark:6100}}}].components."minecraft:custom_data"."moddedmc:data" unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:feeding_upgrade"}] unless data entity TestClient Inventory[{id:"alexscaves:cooked_trilocaris_tail"}] unless data entity TestClient Inventory[{id:"alexscaves:cooked_mussel"}] unless data entity TestClient Inventory[{id:"alexscaves:jelly_bean"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:cooked_trilocaris_tail"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:cooked_mussel"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:jelly_bean"}}] run say RFHELD_REAL_NUTRITION_PAID
+expect \bRFHELD_REAL_NUTRITION_PAID$
+client hotbar_select {"slot":0}
+client-step 5 wait_ticks {"ticks":3}
+client look_at {"pos":[1028.5,105,1030.5]}
+client-step 24 use {"ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:smithing_table"}
+client assert_result {"pointer":"/slots/49/count","equals":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/2/count","equals":1}
+client assert_result {"pointer":"/slots/2/properties/model","equals":"alexscaves:cooked_trilocaris_tail"}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/3/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/3/count","equals":1}
+client assert_result {"pointer":"/slots/3/properties/model","equals":"alexscaves:jelly_bean"}
+cmd execute if data entity TestClient {foodLevel:9} if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{MealMark:6100}}}].components."minecraft:custom_data"."moddedmc:data" unless data entity TestClient Inventory[{id:"alexscaves:cooked_trilocaris_tail"}] unless data entity TestClient Inventory[{id:"alexscaves:jelly_bean"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:cooked_trilocaris_tail"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:jelly_bean"}}] run say RFHELD_WARM_REFUSALS_RETAINED
+expect \bRFHELD_WARM_REFUSALS_RETAINED$
+client-step 8 close_screen
+client assert_no_render_errors
+client disconnect
+stop
+
+start
+cmd forceload add 1024 1024 1055 1039
+tick 30
+cmd execute if loaded 1024 100 1024 if loaded 1055 100 1039 if loaded 1028 100 1028 run say RFHELD_COLD_LOADED
+expect \bRFHELD_COLD_LOADED$
+client join {"timeout_ms":300000}
+client wait_resource_pack
+client wait_chunks
+cmd tp TestClient 1028.5 100 1030.5 180 35
+client wait_position {"pos":[1028.5,100,1030.5],"tolerance":0.15}
+client wait_chunks
+tick 4
+tick 120
+client hotbar_select {"slot":0}
+client-step 5 wait_ticks {"ticks":3}
+client look_at {"pos":[1028.5,105,1030.5]}
+client-step 24 use {"ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:smithing_table"}
+client assert_result {"pointer":"/slots/49/count","equals":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/2/count","equals":1}
+client assert_result {"pointer":"/slots/2/properties/model","equals":"alexscaves:cooked_trilocaris_tail"}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/3/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/3/count","equals":1}
+client assert_result {"pointer":"/slots/3/properties/model","equals":"alexscaves:jelly_bean"}
+cmd execute if data entity TestClient {foodLevel:9} if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{MealMark:6100}}}].components."minecraft:custom_data"."moddedmc:data" unless data entity TestClient Inventory[{id:"alexscaves:cooked_trilocaris_tail"}] unless data entity TestClient Inventory[{id:"alexscaves:cooked_mussel"}] unless data entity TestClient Inventory[{id:"alexscaves:jelly_bean"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:cooked_trilocaris_tail"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:cooked_mussel"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:jelly_bean"}}] run say RFHELD_COLD_NO_REPEAT
+expect \bRFHELD_COLD_NO_REPEAT$
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/2/count","equals":1}
+client assert_result {"pointer":"/slots/2/properties/model","equals":"alexscaves:cooked_trilocaris_tail"}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/85/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/85/count","equals":0}
+client-step 20 slot_click {"slot":2,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/cursor/properties/model","equals":"alexscaves:cooked_trilocaris_tail"}
+client-step 20 slot_click {"slot":85,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/85/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/85/count","equals":1}
+client assert_result {"pointer":"/slots/85/properties/model","equals":"alexscaves:cooked_trilocaris_tail"}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/2/count","equals":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/3/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/3/count","equals":1}
+client assert_result {"pointer":"/slots/3/properties/model","equals":"alexscaves:jelly_bean"}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/86/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/86/count","equals":0}
+client-step 20 slot_click {"slot":3,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/cursor/properties/model","equals":"alexscaves:jelly_bean"}
+client-step 20 slot_click {"slot":86,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/86/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/86/count","equals":1}
+client assert_result {"pointer":"/slots/86/properties/model","equals":"alexscaves:jelly_bean"}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/3/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/3/count","equals":0}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{MealMark:6100}}}].components."minecraft:custom_data"."moddedmc:data" if data entity TestClient Inventory[{Slot:4b,id:"alexscaves:cooked_trilocaris_tail",count:1,components:{"minecraft:custom_data":{MealMark:6104},"minecraft:food":{nutrition:20,saturation:0.0f}}}] if data entity TestClient Inventory[{Slot:5b,id:"alexscaves:jelly_bean",count:1,components:{"minecraft:custom_data":{MealMark:6105}}}] unless data entity TestClient Inventory[{id:"alexscaves:cooked_trilocaris_tail",components:{"minecraft:custom_data":{MealMark:6102}}}] unless data entity TestClient Inventory[{id:"alexscaves:cooked_mussel"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:cooked_trilocaris_tail"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:cooked_mussel"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:jelly_bean"}}] run say RFHELD_COLD_DECOYS_PAID
+expect \bRFHELD_COLD_DECOYS_PAID$
+client-step 20 slot_click {"slot":49,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/45/item","equals":"minecraft:arrow"}
+client assert_result {"pointer":"/slots/45/count","equals":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/0/properties/model","equals":"sophisticatedbackpacks:feeding_upgrade"}
+client-step 20 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{MealMark:6100}}}].components."minecraft:custom_data"."moddedmc:data" if data entity TestClient Inventory[{id:"sophisticatedbackpacks:feeding_upgrade",count:1,components:{"minecraft:custom_data":{MealMark:6101}}}] if data entity TestClient Inventory[{Slot:4b,id:"alexscaves:cooked_trilocaris_tail",count:1,components:{"minecraft:custom_data":{MealMark:6104},"minecraft:food":{nutrition:20,saturation:0.0f}}}] if data entity TestClient Inventory[{Slot:5b,id:"alexscaves:jelly_bean",count:1,components:{"minecraft:custom_data":{MealMark:6105}}}] run say RFHELD_COLD_WRAPPER_PAID
+expect \bRFHELD_COLD_WRAPPER_PAID$
+client-step 8 close_screen
+cmd execute if data entity TestClient {foodLevel:9} if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{MealMark:6100}}}].components."minecraft:custom_data"."moddedmc:data" if data entity TestClient Inventory[{id:"sophisticatedbackpacks:feeding_upgrade",count:1,components:{"minecraft:custom_data":{MealMark:6101}}}] if data entity TestClient Inventory[{Slot:4b,id:"alexscaves:cooked_trilocaris_tail",count:1,components:{"minecraft:custom_data":{MealMark:6104},"minecraft:food":{nutrition:20,saturation:0.0f}}}] if data entity TestClient Inventory[{Slot:5b,id:"alexscaves:jelly_bean",count:1,components:{"minecraft:custom_data":{MealMark:6105}}}] unless data entity TestClient Inventory[{id:"alexscaves:cooked_trilocaris_tail",components:{"minecraft:custom_data":{MealMark:6102}}}] unless data entity TestClient Inventory[{id:"alexscaves:cooked_mussel"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedbackpacks:netherite_backpack"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedbackpacks:feeding_upgrade"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:cooked_trilocaris_tail"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:cooked_mussel"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:jelly_bean"}}] run say RFHELD_FINAL_NO_COPY
+expect \bRFHELD_FINAL_NO_COPY$
+cmd clear TestClient sophisticatedbackpacks:netherite_backpack 0
+expect Found 1 matching item\(s\) on player TestClient\b
+cmd clear TestClient sophisticatedbackpacks:feeding_upgrade 0
+expect Found 1 matching item\(s\) on player TestClient\b
+cmd clear TestClient alexscaves:cooked_trilocaris_tail 0
+expect Found 1 matching item\(s\) on player TestClient\b
+cmd clear TestClient alexscaves:jelly_bean 0
+expect Found 1 matching item\(s\) on player TestClient\b
+client assert_no_render_errors
+client disconnect
+stop
