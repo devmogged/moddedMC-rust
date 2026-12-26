@@ -326,7 +326,8 @@ fn strike(world: World<'_>, mob: Entity<'_>, target: Entity<'_>, s: &mut State) 
         "minecraft:mob_attack",
         attack_damage(
             mob.attribute_value("minecraft:attack_damage").unwrap_or(8.) as f32,
-            target.registry_id() == "minecraft:wolf",
+            mobs::require()
+                .is_ok_and(|m| super::mob_type::logical_kind(m, target) == "minecraft:wolf"),
             charge,
         ),
     );

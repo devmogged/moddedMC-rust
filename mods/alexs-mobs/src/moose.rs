@@ -153,8 +153,12 @@ fn identity(mob: Entity<'_>) -> Option<Identity> {
     Some((mob.id(), mobs::require().ok()?.uuid(mob)?))
 }
 fn predator(e: Entity<'_>) -> bool {
-    e.registry_id() == "minecraft:wolf"
-        || mobs::require().is_ok_and(|m| m.kind(e) == Some(super::pack6a::ORCA))
+    mobs::require().is_ok_and(|m| {
+        matches!(
+            super::mob_type::logical_kind(m, e),
+            "minecraft:wolf" | super::pack6a::ORCA
+        )
+    })
 }
 fn attack_damage(base: f32, antlered: bool, predator: bool) -> f32 {
     if predator {

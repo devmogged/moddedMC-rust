@@ -1,4 +1,5 @@
 //! Enderiophage, from Alex's Mobs 1.22.9.
+use super::mob_type::logical_kind;
 use super::random;
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry, abi,
@@ -146,10 +147,6 @@ fn death(_: World<'_>, mob: Entity<'_>) {
     if let Ok(loot) = mobs::require_loot() {
         loot.select_default(mob, "alexsmobs:entities/enderiophage");
     }
-}
-// A vanilla network carrier is not evidence of an original Java mob's class.
-fn logical_kind(mobs: mobs::Mobs, entity: Entity<'_>) -> &'static str {
-    mobs.kind(entity).unwrap_or_else(|| entity.registry_id())
 }
 pub fn hurt_allowed(world: World<'_>, mob: Entity<'_>, damage: &str, amount: f32) -> bool {
     if damage == "minecraft:fall" {

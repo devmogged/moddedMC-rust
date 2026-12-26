@@ -1,0 +1,17 @@
+cmd attribute @e[tag=TargetWolf,limit=1] minecraft:max_health base set 100
+cmd data merge entity @e[tag=TargetWolf,limit=1] {Health:100f}
+cmd attribute @e[tag=TargetWolf,limit=1] minecraft:armor base set 0
+await-cmd 8 following entity data: 100f$ && data get entity @e[tag=TargetWolf,limit=1] Health
+cmd attribute @e[tag=ActorWolf,limit=1] minecraft:attack_damage base set 11
+cmd attribute @e[tag=TargetMonkey,limit=1] minecraft:max_health base set 100
+cmd data merge entity @e[tag=TargetMonkey,limit=1] {Health:100f}
+cmd attribute @e[tag=TargetMonkey,limit=1] minecraft:armor base set 0
+await-cmd 8 following entity data: 100f$ && data get entity @e[tag=TargetMonkey,limit=1] Health
+cmd attribute @e[tag=ActorMonkey,limit=1] minecraft:attack_damage base set 11
+cmd damage @e[tag=ActorWolf,limit=1] 2 minecraft:mob_attack by @e[tag=TargetWolf,limit=1]
+cmd damage @e[tag=ActorMonkey,limit=1] 2 minecraft:mob_attack by @e[tag=TargetMonkey,limit=1]
+cmd tick unfreeze
+await-cmd 10 ^Test passed && execute if entity @e[tag=TargetWolf,nbt={Health:98f}] if entity @e[tag=TargetMonkey,nbt={Health:89f}]
+cmd tick freeze
+reject-log (?i)panicked|failed to register|\[bot\] error
+bot quit
