@@ -236,6 +236,47 @@ class OreImportTest(unittest.TestCase):
                 self.assertIn("review", self.run_import("--write", status=1)["ores"][0])
                 self.assertFalse(self.output.exists())
 
+    def test_random_block_match_preserves_authored_probability_and_updates(self):
+        self.target["target"] = dict(predicate_type="minecraft:block_match", block="minecraft:stone")
+        old = self.jar("block-target.jar")
+        self.assertEqual(self.run_import("--write")["pending"], 3)
+        # The native f32 probability accepts boundaries, ordinary fractions,
+        # and finite subnormal/rounded values. Staging must not normalize them.
+        for value in [0, 0.125, 1e-40, 1]:
+            with self.subTest(probability=value):
+                previous = (self.output / TARGET).read_bytes()
+                self.target["target"] = dict(predicate_type="minecraft:random_block_match",
+                                             block="minecraft:stone", probability=value)
+                report = self.run_import("--check", "--against", old, status=1)
+                self.assertEqual(report["ores"][0]["status"][TARGET], "update")
+                self.assertEqual(report["ores"][0]["blocks"], ["demo:metal"])
+                self.assertEqual((self.output / TARGET).read_bytes(), previous)
+                self.assertEqual(self.run_import("--write", "--against", old)["pending"], 1)
+                expected = (json.dumps(self.data[SOURCE], indent=2, ensure_ascii=False) + "\n").encode()
+                self.assertEqual((self.output / TARGET).read_bytes(), expected)
+                self.assertEqual(self.run_import("--check")["pending"], 0)
+                old = self.jar("random-target.jar")
+
+    def test_invalid_random_block_match_refuses_without_partial_writes(self):
+        valid = dict(predicate_type="minecraft:random_block_match", block="minecraft:stone", probability=0.5)
+        invalid = [dict(valid, probability=n) for n in [
+            False, -0.1, 1.01, 2**100, "0.5", None, [0.5], float("nan"), float("inf"), float("-inf"),
+        ]] + [
+            dict(predicate_type="minecraft:random_block_match", block="minecraft:stone"),
+            dict(predicate_type="minecraft:random_block_match", tag="minecraft:stone_ore_replaceables",
+                 probability=0.5),
+            dict(valid, block="demo:custom"), dict(valid, block="#minecraft:stone"),
+            dict(valid, tag="minecraft:stone_ore_replaceables"), dict(valid, extra=0),
+            dict(valid, predicate_type="demo:random_block_match"),
+            dict(valid, predicate_type="minecraft:random_blockstate_match"),
+            dict(valid, predicate_type="minecraft:block_match"),
+        ]
+        for target in invalid:
+            with self.subTest(target=target):
+                self.target["target"] = target
+                self.assertIn("review", self.run_import("--write", status=1)["ores"][0])
+                self.assertFalse(self.output.exists())
+
     def test_unsafe_shapes_have_no_partial_writes(self):
         for mapping, key, value in [
             (self.data, SOURCE, None),

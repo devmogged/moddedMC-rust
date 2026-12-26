@@ -52,10 +52,18 @@ def state_ids(feature, namespace, release):
         fields(row, "target", "state")
         test = row["target"]
         kind = test.get("predicate_type") if isinstance(test, dict) else None
-        if kind not in ("minecraft:block_match", "minecraft:tag_match"):
+        if kind not in ("minecraft:block_match", "minecraft:tag_match", "minecraft:random_block_match"):
             raise ValueError("unsupported ore target")
-        key = "block" if kind == "minecraft:block_match" else "tag"
-        fields(test, "predicate_type", key)
+        key = "tag" if kind == "minecraft:tag_match" else "block"
+        if kind == "minecraft:random_block_match":
+            fields(test, "predicate_type", key, "probability")
+            probability = test["probability"]
+            # Native reads f32. Every literal in this finite interval remains
+            # finite and in range on conversion, including native rounding.
+            if type(probability) not in (int, float) or not 0 <= probability <= 1:
+                raise ValueError("invalid ore target probability")
+        else:
+            fields(test, "predicate_type", key)
         if not item(test[key]).startswith("minecraft:"):
             raise ValueError("review non-vanilla ore substrate")
         fields(row["state"], "Name")
