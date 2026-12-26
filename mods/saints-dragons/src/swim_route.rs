@@ -676,16 +676,11 @@ fn wild_parent_destination(mut position: Point, eye_height: f64) -> Option<Point
 fn find_swim_parent(world: World<'_>, baby: Entity<'_>) -> Option<SwimParent> {
     let (entities, mobs, body, view) = (ENTITIES.get()?, MOBS.get()?, baby.body()?, baby.view()?);
     let kind = mobs.kind(baby)?;
-    let extent = [12.0, 6.0, 12.0];
-    entities
-        .entities_in(
-            world,
-            std::array::from_fn(|i| body.min[i] - extent[i]),
-            std::array::from_fn(|i| body.max[i] + extent[i]),
-            baby.id(),
-        )
-        .into_iter()
-        .filter_map(|id| {
+    select_swim_parent(
+        (body.min, body.max),
+        baby.id(),
+        |min, max, except, exclude| entities.entities_matching(world, min, max, except, exclude),
+        |id| {
             entities
                 .with_entity(world, id, |adult| {
                     if adult.id() == baby.id()
@@ -695,9 +690,8 @@ fn find_swim_parent(world: World<'_>, baby: Entity<'_>) -> Option<SwimParent> {
                     {
                         return None;
                     }
-                    let distance = length_squared(offset(adult.view()?.position, view.position));
-                    distance.is_finite().then_some((
-                        distance,
+                    Some((
+                        length_squared(offset(adult.view()?.position, view.position)),
                         SwimParent {
                             id: adult.id(),
                             uuid: mobs.uuid(adult)?,
@@ -705,9 +699,31 @@ fn find_swim_parent(world: World<'_>, baby: Entity<'_>) -> Option<SwimParent> {
                     ))
                 })
                 .flatten()
-        })
-        .min_by(|a, b| a.0.total_cmp(&b.0))
-        .map(|(_, parent)| parent)
+        },
+    )
+}
+
+/// The old fixed-size entity query could hide all eligible adults behind its
+/// first 256 raw matches. Use the complete living nonplayer query and retain
+/// the same finite distance ranking (first encountered on an exact tie).
+fn select_swim_parent(
+    (min, max): (Point, Point),
+    child: i32,
+    query: impl FnOnce(Point, Point, i32, u32) -> Vec<i32>,
+    sample: impl FnMut(i32) -> Option<(f64, SwimParent)>,
+) -> Option<SwimParent> {
+    let extent = [12.0, 6.0, 12.0];
+    query(
+        std::array::from_fn(|i| min[i] - extent[i]),
+        std::array::from_fn(|i| max[i] + extent[i]),
+        child,
+        moddedmc_api::abi::ENTITY_NON_LIVING | moddedmc_api::abi::ENTITY_IS_PLAYER,
+    )
+    .into_iter()
+    .filter_map(sample)
+    .filter(|(distance, _)| distance.is_finite())
+    .min_by(|a, b| a.0.total_cmp(&b.0))
+    .map(|(_, parent)| parent)
 }
 
 /// Re-resolve the selected actual adult each tick, never reuse a stale ID
@@ -1239,7 +1255,54 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{Course, SwimParent, submerged_owner_target, swim_step, wild_parent_destination};
+    use super::{
+        Course, SwimParent, select_swim_parent, submerged_owner_target, swim_step,
+        wild_parent_destination,
+    };
+
+    #[test]
+    fn wild_swim_parent_search_keeps_complete_candidates_and_existing_ties() {
+        let parent = |id: i32| {
+            let mut uuid = [0; 16];
+            uuid[..4].copy_from_slice(&id.to_le_bytes());
+            SwimParent { id, uuid }
+        };
+        let sample = |id| {
+            let distance = match id {
+                700 | 701 => 1.0,
+                697 => f64::INFINITY,
+                698 => f64::NAN,
+                699 => return None, // wrong kind, juvenile, dead or missing actor
+                _ => 100.0 + f64::from(id),
+            };
+            Some((distance, parent(id)))
+        };
+        let choose = |ids| {
+            select_swim_parent(
+                ([1.0, 2.0, 3.0], [4.0, 5.0, 6.0]),
+                42,
+                |min, max, child, exclude| {
+                    assert_eq!(min, [-11.0, -4.0, -9.0]);
+                    assert_eq!(max, [16.0, 11.0, 18.0]);
+                    assert_eq!(child, 42);
+                    assert_eq!(
+                        exclude,
+                        moddedmc_api::abi::ENTITY_NON_LIVING | moddedmc_api::abi::ENTITY_IS_PLAYER
+                    );
+                    ids
+                },
+                sample,
+            )
+        };
+        // Candidate 700 is the 601st supplied ID, beyond the old raw-match
+        // cutoff. Strict nearest selection is independent of listing order.
+        assert_eq!(choose((100..=700).collect()), Some(parent(700)));
+        assert_eq!(choose((100..=700).rev().collect()), Some(parent(700)));
+        assert_eq!(choose(vec![697, 698, 699]), None);
+        // Do not invent a new family priority for equal distances.
+        assert_eq!(choose(vec![700, 701]), Some(parent(700)));
+        assert_eq!(choose(vec![701, 700]), Some(parent(701)));
+    }
 
     #[test]
     fn wild_swim_parent_uses_half_eye_height_and_distinct_active_thresholds() {
