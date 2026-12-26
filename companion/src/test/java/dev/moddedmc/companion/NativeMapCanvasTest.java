@@ -1,0 +1,106 @@
+package dev.moddedmc.companion;
+
+import net.minecraft.nbt.CompoundTag;
+import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class NativeMapCanvasTest {
+    private static final String KEY = "moddedmc:map_canvas";
+    private static final int PIXELS = 128 * 128;
+
+    private static CompoundTag root(int version, int[] colors, byte[] indices) {
+        var tag = new CompoundTag();
+        tag.putInt("version", version);
+        if (colors != null) tag.putIntArray("palette", colors);
+        if (indices != null) tag.putByteArray("indices", indices);
+        return tag;
+    }
+
+    private static CompoundTag data(CompoundTag root) {
+        var tag = new CompoundTag();
+        tag.put(KEY, root);
+        return tag;
+    }
+
+    @Test
+    void oneColorAndFullPaletteKeepExactRasterBytes() {
+        var one = NativeMapCanvas.readRaster(data(root(1, new int[]{0x80FF0040}, new byte[PIXELS])));
+        assertNotNull(one);
+        assertArrayEquals(new int[]{0x80FF0040}, one.colors());
+        assertArrayEquals(new byte[PIXELS], one.indices());
+
+        var colors = new int[256];
+        for (int i = 0; i < colors.length; i++) colors[i] = 0xFF000000 | (i << 16) | i;
+        var indices = new byte[PIXELS];
+        for (int i = 0; i < indices.length; i++) indices[i] = (byte) (i % 256);
+        var tag = root(1, colors, indices);
+        tag.putInt("label_color", 0xFF123456);
+        var stackData = data(tag);
+        var before = stackData.copy();
+
+        var raster = NativeMapCanvas.readRaster(stackData);
+        assertNotNull(raster);
+        assertArrayEquals(colors, raster.colors());
+        assertArrayEquals(indices, raster.indices());
+        assertEquals(0xFF123456, raster.root().getIntOr("label_color", 0));
+        assertEquals(128, Byte.toUnsignedInt(raster.indices()[128]));
+        assertEquals(255, Byte.toUnsignedInt(raster.indices()[PIXELS - 1]));
+        assertEquals(before, stackData);
+    }
+
+    @Test
+    void absentWrongTypeAndUnsupportedVersionDoNotAdmitARaster() {
+        assertNull(NativeMapCanvas.readRaster(new CompoundTag()));
+        var wrongRoot = new CompoundTag();
+        wrongRoot.putInt(KEY, 1);
+        assertNull(NativeMapCanvas.readRaster(wrongRoot));
+
+        for (int version : new int[]{0, -1, 2}) {
+            assertNull(NativeMapCanvas.readRaster(data(root(version, new int[]{1}, new byte[PIXELS]))));
+        }
+        var noVersion = root(1, new int[]{1}, new byte[PIXELS]);
+        noVersion.remove("version");
+        assertNull(NativeMapCanvas.readRaster(data(noVersion)));
+        noVersion.putString("version", "1");
+        assertNull(NativeMapCanvas.readRaster(data(noVersion)));
+
+        assertNull(NativeMapCanvas.readRaster(data(root(1, null, new byte[PIXELS]))));
+        assertNull(NativeMapCanvas.readRaster(data(root(1, new int[]{1}, null))));
+        var wrongPalette = root(1, null, new byte[PIXELS]);
+        wrongPalette.putByteArray("palette", new byte[]{1});
+        assertNull(NativeMapCanvas.readRaster(data(wrongPalette)));
+        var wrongIndices = root(1, new int[]{1}, null);
+        wrongIndices.putIntArray("indices", new int[PIXELS]);
+        assertNull(NativeMapCanvas.readRaster(data(wrongIndices)));
+    }
+
+    @Test
+    void paletteAndPixelCountsMustMatchExistingBounds() {
+        for (int count : new int[]{0, 257}) {
+            assertNull(NativeMapCanvas.readRaster(data(root(1, new int[count], new byte[PIXELS]))));
+        }
+        for (int length : new int[]{0, PIXELS - 1, PIXELS + 1}) {
+            assertNull(NativeMapCanvas.readRaster(data(root(1, new int[]{1}, new byte[length]))));
+        }
+    }
+
+    @Test
+    void everyIndexIncludingLastIsUnsignedAndInsideDeclaredPalette() {
+        // These would pass if indices were compared as signed bytes, or if
+        // admission stopped before the final pixel.
+        for (int count : new int[]{1, 127, 128, 255}) {
+            var indices = new byte[PIXELS];
+            indices[PIXELS - 1] = (byte) count;
+            var invalid = data(root(1, new int[count], indices));
+            var before = invalid.copy();
+            assertNull(NativeMapCanvas.readRaster(invalid));
+            assertEquals(before, invalid);
+
+            indices[PIXELS - 1] = (byte) (count - 1);
+            var valid = NativeMapCanvas.readRaster(data(root(1, new int[count], indices)));
+            assertNotNull(valid);
+            assertEquals(count - 1, Byte.toUnsignedInt(valid.indices()[PIXELS - 1]));
+        }
+    }
+}
