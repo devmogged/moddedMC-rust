@@ -293,6 +293,8 @@ await 10 \[bot\] teleported to .*1031\.5.*1025\.5
 await-cmd 12 ^Test passed$ && execute if block 1032 100 1027 sophisticatedbackpacks:iron_backpack_block if block 1033 100 1027 sophisticatedbackpacks:iron_backpack_block if data entity wearer Inventory[{Slot:5b,id:"minecraft:gold_ingot",count:7,components:{"minecraft:custom_data":{CampCargo:933}}}] if data entity wearer Inventory[{Slot:2b,id:"minecraft:diamond",count:4,components:{"minecraft:custom_data":{RoutingCargo:953}}}] if data entity wearer Inventory[{Slot:3b,id:"minecraft:emerald",count:10,components:{"minecraft:custom_data":{RootCargo:960}}}] unless data entity wearer Inventory[{id:"sophisticatedbackpacks:iron_backpack"}]
 bot hotbar 8
 bot use 1032 100 1027 north
+bot expect inventory-within 10 menu 90
+await 12 expect inventory ok menu 90
 # FOREIGN_CHILD_COPY_CHECK
 bot expect inventory-within 8 slot 0 minecraft:air 0
 await 10 expect inventory ok slot 0 air 0
@@ -303,7 +305,10 @@ await 10 expect inventory ok slot 2 air 0
 bot inventory-close
 await 10 \[bot\] did: inventory-close
 bot hotbar 4
+await-cmd 12 ^Test passed$ && execute if data entity wearer {SelectedItemSlot:4} if data entity wearer Inventory[{Slot:4b,id:"sophisticatedbackpacks:backpack",count:1,components:{"minecraft:custom_data":{CampRemote:935}}}].components."minecraft:custom_data"."moddedmc:data"
 bot use-item main
+bot expect inventory-within 10 menu 90
+await 12 expect inventory ok menu 90
 bot expect inventory-within 8 slot 0 minecraft:air 0
 await 10 expect inventory ok slot 0 air 0
 bot inventory-close
