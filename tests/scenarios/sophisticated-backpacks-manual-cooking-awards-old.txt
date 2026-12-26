@@ -1,0 +1,432 @@
+# -Seed 12345
+# Old only: real ordinary held Backpack manual Blasting pays stored XP and physical output but does not award used recipe IDs.
+# Existing three exact datapack roots are reused; one live same-output recipe and one retired. Physical payer, partial, award refusal and cold must all be true.
+datapack tests/fixtures/alexscaves-nuclear-furnace-result-awards furnace-awards
+datapack tests/fixtures/alexscaves-nuclear-furnace-xp/early furnace-early
+datapack tests/fixtures/alexscaves-nuclear-furnace-xp/late furnace-late
+mods target/mods/sophisticated-backpacks.mmc
+start
+await 30 sophisticated_backpacks ready
+cmd datapack disable "file/furnace-late"
+cmd datapack enable "file/furnace-early" last
+stop
+start
+await 30 sophisticated_backpacks ready
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024 1039 1039
+await-cmd 40 \bBP_COOK_WARM_AREA_LOADED$ && execute if loaded 1025 149 1025 if loaded 1038 149 1025 if loaded 1025 149 1038 if loaded 1038 149 1038 run say BP_COOK_WARM_AREA_LOADED
+cmd fill 1024 149 1024 1039 149 1039 minecraft:smooth_stone
+cmd fill 1025 150 1025 1038 155 1038 minecraft:air
+cmd setworldspawn 1028 150 1028
+botstart bp_cook
+await 25 \[bot\] joined as bp_cook
+cmd gamemode survival bp_cook
+bot physics on
+await 10 \[bot\] did: physics on$
+cmd tp bp_cook 1028.5 150.25 1028.5 0 -45
+await 16 \[bot\] teleported to .*1028\.5.*1028\.5
+await-cmd 18 \bBP_COOK_WARM_PHYSICAL_GROUND$ && execute if entity @a[name=bp_cook,gamemode=survival,x=1028.5,y=150,z=1028.5,distance=..0.35,nbt={OnGround:1b},limit=1] run say BP_COOK_WARM_PHYSICAL_GROUND
+bot hotbar 0
+await 14 ^\[bot\] did: hotbar 0$
+bot look 0 -45
+await 14 ^\[bot\] did: look 0 -45$
+cmd experience set bp_cook 0 levels
+cmd experience set bp_cook 0 points
+cmd item replace entity bp_cook hotbar.0 with sophisticatedbackpacks:netherite_backpack[minecraft:custom_data={PackCookShell:3500}] 1
+cmd item replace entity bp_cook hotbar.1 with sophisticatedbackpacks:blasting_upgrade[minecraft:custom_data={PackCookUpgrade:3501}] 1
+cmd item replace entity bp_cook hotbar.2 with minecraft:potato[minecraft:custom_data={PackCookInput:3502}] 2
+cmd item replace entity bp_cook hotbar.3 with minecraft:carrot[minecraft:custom_data={PackCookInput:3503}] 1
+cmd item replace entity bp_cook hotbar.4 with minecraft:oak_planks[minecraft:custom_data={PackCookFuel:3504}] 1
+await-cmd 20 \bBP_COOK_REAL_PAYER_READY$ && execute if data entity bp_cook {SelectedItemSlot:0} if entity @a[name=bp_cook,gamemode=survival,x=1028.5,y=150,z=1028.5,distance=..0.35,nbt={OnGround:1b},limit=1] if data entity bp_cook Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{PackCookShell:3500}}}] if data entity bp_cook Inventory[{Slot:1b,id:"sophisticatedbackpacks:blasting_upgrade",count:1,components:{"minecraft:custom_data":{PackCookUpgrade:3501}}}] if data entity bp_cook Inventory[{Slot:2b,id:"minecraft:potato",count:2,components:{"minecraft:custom_data":{PackCookInput:3502}}}] if data entity bp_cook Inventory[{Slot:3b,id:"minecraft:carrot",count:1,components:{"minecraft:custom_data":{PackCookInput:3503}}}] if data entity bp_cook Inventory[{Slot:4b,id:"minecraft:oak_planks",count:1,components:{"minecraft:custom_data":{PackCookFuel:3504}}}] if data entity bp_cook {XpTotal:0} if entity @a[name=bp_cook,advancements={xp_fixture:awards_paid_potato=false,xp_fixture:awards_retired_carrot=false,xp_fixture:awards_blocked_ingredient=false,xp_fixture:awards_unrelated_recipe=false}] unless data entity bp_cook Inventory[{id:"minecraft:paper"}] unless entity @e[type=minecraft:item,x=1028,y=150,z=1028,distance=..16] unless data entity bp_cook Inventory[5] run say BP_COOK_REAL_PAYER_READY
+bot use-item main
+await 14 ^\[bot\] did: use-item main$
+bot expect inventory-within 12 menu 90
+await 16 ^\[bot\] did: expect inventory-within 12 menu 90$
+bot expect inventory-within 12 slot 49 minecraft:smithing_table 1
+await 16 ^\[bot\] did: expect inventory-within 12 slot 49 minecraft:smithing_table 1$
+bot menu-mark
+await 12 ^\[bot\] menu mark ok window \d+ generation \d+$
+bot inventory-click 49 left
+await 14 ^\[bot\] did: inventory-click 49 left$
+bot expect inventory-within 12 menu-after 90
+await 16 ^\[bot\] expect inventory ok menu 90 after generation \d+: window \d+ generation \d+$
+bot expect inventory-within 12 slot 45 minecraft:arrow 1
+await 16 ^\[bot\] did: expect inventory-within 12 slot 45 minecraft:arrow 1$
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 16 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:air 0$
+bot expect inventory-within 12 slot 82 minecraft:paper 1
+await 16 ^\[bot\] did: expect inventory-within 12 slot 82 minecraft:paper 1$
+bot menu-mark
+await 12 ^\[bot\] menu mark ok window \d+ generation \d+$
+bot inventory-click 82 shift-left
+await 14 ^\[bot\] did: inventory-click 82 shift-left$
+bot expect inventory-within 12 menu-after 90
+await 16 ^\[bot\] expect inventory ok menu 90 after generation \d+: window \d+ generation \d+$
+bot expect inventory-within 12 slot 0 minecraft:paper 1
+await 16 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:paper 1$
+bot expect inventory-within 12 slot 82 minecraft:air 0
+await 16 ^\[bot\] did: expect inventory-within 12 slot 82 minecraft:air 0$
+bot expect inventory-within 12 slot 10 minecraft:blast_furnace 1
+await 16 ^\[bot\] did: expect inventory-within 12 slot 10 minecraft:blast_furnace 1$
+await-cmd 20 \bBP_COOK_REAL_UPGRADE_PAID$ && execute if data entity bp_cook Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{PackCookShell:3500}}}] if data entity bp_cook Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" if data entity bp_cook {XpTotal:0} if entity @a[name=bp_cook,advancements={xp_fixture:awards_paid_potato=false,xp_fixture:awards_retired_carrot=false,xp_fixture:awards_blocked_ingredient=false,xp_fixture:awards_unrelated_recipe=false}] unless data entity bp_cook Inventory[{id:"minecraft:paper"}] unless entity @e[type=minecraft:item,x=1028,y=150,z=1028,distance=..16] unless data entity bp_cook Inventory[{Slot:1b}] if data entity bp_cook Inventory[{Slot:2b,id:"minecraft:potato",count:2,components:{"minecraft:custom_data":{PackCookInput:3502}}}] if data entity bp_cook Inventory[{Slot:3b,id:"minecraft:carrot",count:1,components:{"minecraft:custom_data":{PackCookInput:3503}}}] if data entity bp_cook Inventory[{Slot:4b,id:"minecraft:oak_planks",count:1,components:{"minecraft:custom_data":{PackCookFuel:3504}}}] unless data entity bp_cook Inventory[4] run say BP_COOK_REAL_UPGRADE_PAID
+bot expect inventory-within 12 slot 10 minecraft:blast_furnace 1
+await 16 ^\[bot\] did: expect inventory-within 12 slot 10 minecraft:blast_furnace 1$
+bot menu-mark
+await 12 ^\[bot\] menu mark ok window \d+ generation \d+$
+bot inventory-click 10 left
+await 14 ^\[bot\] did: inventory-click 10 left$
+bot expect inventory-within 12 menu-after 90
+await 16 ^\[bot\] expect inventory ok menu 90 after generation \d+: window \d+ generation \d+$
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 16 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:air 0$
+bot expect inventory-within 12 slot 1 minecraft:air 0
+await 16 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:air 0$
+bot expect inventory-within 12 slot 2 minecraft:air 0
+await 16 ^\[bot\] did: expect inventory-within 12 slot 2 minecraft:air 0$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 16 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 83 minecraft:potato 2
+await 16 ^\[bot\] did: expect inventory-within 12 slot 83 minecraft:potato 2$
+bot inventory-click 83 left
+await 14 ^\[bot\] did: inventory-click 83 left$
+bot expect inventory-within 12 cursor minecraft:potato 2
+await 16 ^\[bot\] did: expect inventory-within 12 cursor minecraft:potato 2$
+bot inventory-click 0 left
+await 14 ^\[bot\] did: inventory-click 0 left$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 16 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 0 minecraft:potato 2
+await 16 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:potato 2$
+bot expect inventory-within 12 slot 83 minecraft:air 0
+await 16 ^\[bot\] did: expect inventory-within 12 slot 83 minecraft:air 0$
+await-cmd 20 \bBP_COOK_POTATO_PAY$ && execute if data entity bp_cook Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{PackCookShell:3500}}}] if data entity bp_cook Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" if data entity bp_cook {XpTotal:0} if entity @a[name=bp_cook,advancements={xp_fixture:awards_paid_potato=false,xp_fixture:awards_retired_carrot=false,xp_fixture:awards_blocked_ingredient=false,xp_fixture:awards_unrelated_recipe=false}] unless data entity bp_cook Inventory[{id:"minecraft:paper"}] unless entity @e[type=minecraft:item,x=1028,y=150,z=1028,distance=..16] unless data entity bp_cook Inventory[{Slot:1b}] unless data entity bp_cook Inventory[{Slot:2b}] if data entity bp_cook Inventory[{Slot:3b,id:"minecraft:carrot",count:1,components:{"minecraft:custom_data":{PackCookInput:3503}}}] if data entity bp_cook Inventory[{Slot:4b,id:"minecraft:oak_planks",count:1,components:{"minecraft:custom_data":{PackCookFuel:3504}}}] unless data entity bp_cook Inventory[3] run say BP_COOK_POTATO_PAY
+bot expect inventory-within 12 slot 85 minecraft:oak_planks 1
+await 16 ^\[bot\] did: expect inventory-within 12 slot 85 minecraft:oak_planks 1$
+bot inventory-click 85 left
+await 14 ^\[bot\] did: inventory-click 85 left$
+bot expect inventory-within 12 cursor minecraft:oak_planks 1
+await 16 ^\[bot\] did: expect inventory-within 12 cursor minecraft:oak_planks 1$
+bot inventory-click 1 left
+await 14 ^\[bot\] did: inventory-click 1 left$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 16 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 85 minecraft:air 0
+await 16 ^\[bot\] did: expect inventory-within 12 slot 85 minecraft:air 0$
+bot expect inventory-within 12 slot 2 minecraft:gold_ingot 2
+await 16 ^\[bot\] did: expect inventory-within 12 slot 2 minecraft:gold_ingot 2$
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 16 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:air 0$
+bot expect inventory-within 12 slot 1 minecraft:air 0
+await 16 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:air 0$
+await-cmd 20 \bBP_COOK_REAL_FIRST_TWO$ && execute if data entity bp_cook Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{PackCookShell:3500}}}] if data entity bp_cook Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" if data entity bp_cook {XpTotal:0} if entity @a[name=bp_cook,advancements={xp_fixture:awards_paid_potato=false,xp_fixture:awards_retired_carrot=false,xp_fixture:awards_blocked_ingredient=false,xp_fixture:awards_unrelated_recipe=false}] unless data entity bp_cook Inventory[{id:"minecraft:paper"}] unless entity @e[type=minecraft:item,x=1028,y=150,z=1028,distance=..16] unless data entity bp_cook Inventory[{Slot:1b}] unless data entity bp_cook Inventory[{Slot:2b}] if data entity bp_cook Inventory[{Slot:3b,id:"minecraft:carrot",count:1,components:{"minecraft:custom_data":{PackCookInput:3503}}}] unless data entity bp_cook Inventory[{Slot:4b}] unless data entity bp_cook Inventory[{id:"minecraft:gold_ingot"}] unless entity @e[type=minecraft:experience_orb,x=1028,y=150,z=1028,distance=..16] unless data entity bp_cook Inventory[2] run say BP_COOK_REAL_FIRST_TWO
+bot expect inventory-within 12 slot 84 minecraft:carrot 1
+await 16 ^\[bot\] did: expect inventory-within 12 slot 84 minecraft:carrot 1$
+bot inventory-click 84 left
+await 14 ^\[bot\] did: inventory-click 84 left$
+bot expect inventory-within 12 cursor minecraft:carrot 1
+await 16 ^\[bot\] did: expect inventory-within 12 cursor minecraft:carrot 1$
+bot inventory-click 0 left
+await 14 ^\[bot\] did: inventory-click 0 left$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 16 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 84 minecraft:air 0
+await 16 ^\[bot\] did: expect inventory-within 12 slot 84 minecraft:air 0$
+bot expect inventory-within 12 slot 2 minecraft:gold_ingot 3
+await 16 ^\[bot\] did: expect inventory-within 12 slot 2 minecraft:gold_ingot 3$
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 16 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:air 0$
+bot expect inventory-within 12 slot 1 minecraft:air 0
+await 16 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:air 0$
+await-cmd 20 \bBP_COOK_WARM_THREE_UNTAKEN$ && execute if data entity bp_cook Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{PackCookShell:3500}}}] if data entity bp_cook Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" if data entity bp_cook {XpTotal:0} if entity @a[name=bp_cook,advancements={xp_fixture:awards_paid_potato=false,xp_fixture:awards_retired_carrot=false,xp_fixture:awards_blocked_ingredient=false,xp_fixture:awards_unrelated_recipe=false}] unless data entity bp_cook Inventory[{id:"minecraft:paper"}] unless entity @e[type=minecraft:item,x=1028,y=150,z=1028,distance=..16] unless data entity bp_cook Inventory[{Slot:1b}] unless data entity bp_cook Inventory[{Slot:2b}] unless data entity bp_cook Inventory[{Slot:3b}] unless data entity bp_cook Inventory[{Slot:4b}] unless data entity bp_cook Inventory[{id:"minecraft:gold_ingot"}] unless entity @e[type=minecraft:experience_orb,x=1028,y=150,z=1028,distance=..16] unless data entity bp_cook Inventory[1] run say BP_COOK_WARM_THREE_UNTAKEN
+bot inventory-close
+await 14 ^\[bot\] did: inventory-close$
+cmd datapack disable "file/furnace-early"
+cmd datapack enable "file/furnace-late" last
+bot quit
+await 15 (?i)bp_cook.*(lost connection|left the game)
+stop
+start
+await 30 sophisticated_backpacks ready
+cmd forceload add 1024 1024 1039 1039
+await-cmd 40 \bBP_COOK_COLD_AREA_LOADED$ && execute if loaded 1025 149 1025 if loaded 1038 149 1025 if loaded 1025 149 1038 if loaded 1038 149 1038 run say BP_COOK_COLD_AREA_LOADED
+botstart bp_cook
+await 25 \[bot\] joined as bp_cook
+cmd gamemode survival bp_cook
+bot physics on
+await 10 \[bot\] did: physics on$
+cmd tp bp_cook 1028.5 150.25 1028.5 0 -45
+await 16 \[bot\] teleported to .*1028\.5.*1028\.5
+await-cmd 18 \bBP_COOK_COLD_PHYSICAL_GROUND$ && execute if entity @a[name=bp_cook,gamemode=survival,x=1028.5,y=150,z=1028.5,distance=..0.35,nbt={OnGround:1b},limit=1] run say BP_COOK_COLD_PHYSICAL_GROUND
+bot hotbar 0
+await 14 ^\[bot\] did: hotbar 0$
+bot look 0 -45
+await 14 ^\[bot\] did: look 0 -45$
+await-cmd 20 \bBP_COOK_FIRST_COLD_UNPAID$ && execute if data entity bp_cook Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{PackCookShell:3500}}}] if data entity bp_cook Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" if data entity bp_cook {XpTotal:0} if entity @a[name=bp_cook,advancements={xp_fixture:awards_paid_potato=false,xp_fixture:awards_retired_carrot=false,xp_fixture:awards_blocked_ingredient=false,xp_fixture:awards_unrelated_recipe=false}] unless data entity bp_cook Inventory[{id:"minecraft:paper"}] unless entity @e[type=minecraft:item,x=1028,y=150,z=1028,distance=..16] if data entity bp_cook {SelectedItemSlot:0} if entity @a[name=bp_cook,gamemode=survival,x=1028.5,y=150,z=1028.5,distance=..0.35,nbt={OnGround:1b},limit=1] unless data entity bp_cook Inventory[{Slot:1b}] unless data entity bp_cook Inventory[{Slot:2b}] unless data entity bp_cook Inventory[{Slot:3b}] unless data entity bp_cook Inventory[{Slot:4b}] unless data entity bp_cook Inventory[{id:"minecraft:gold_ingot"}] unless entity @e[type=minecraft:experience_orb,x=1028,y=150,z=1028,distance=..16] unless data entity bp_cook Inventory[1] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:gold_ingot"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedbackpacks:netherite_backpack"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedbackpacks:blasting_upgrade"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:potato"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:carrot"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:oak_planks"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:paper"}}] run say BP_COOK_FIRST_COLD_UNPAID
+bot use-item main
+await 14 ^\[bot\] did: use-item main$
+bot expect inventory-within 12 menu 90
+await 16 ^\[bot\] did: expect inventory-within 12 menu 90$
+bot expect inventory-within 12 slot 49 minecraft:smithing_table 1
+await 16 ^\[bot\] did: expect inventory-within 12 slot 49 minecraft:smithing_table 1$
+bot menu-mark
+await 12 ^\[bot\] menu mark ok window \d+ generation \d+$
+bot inventory-click 49 left
+await 14 ^\[bot\] did: inventory-click 49 left$
+bot expect inventory-within 12 menu-after 90
+await 16 ^\[bot\] expect inventory ok menu 90 after generation \d+: window \d+ generation \d+$
+bot expect inventory-within 12 slot 45 minecraft:arrow 1
+await 16 ^\[bot\] did: expect inventory-within 12 slot 45 minecraft:arrow 1$
+bot expect inventory-within 12 slot 0 minecraft:paper 1
+await 16 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:paper 1$
+bot expect inventory-within 12 slot 10 minecraft:blast_furnace 1
+await 16 ^\[bot\] did: expect inventory-within 12 slot 10 minecraft:blast_furnace 1$
+bot menu-mark
+await 12 ^\[bot\] menu mark ok window \d+ generation \d+$
+bot inventory-click 10 left
+await 14 ^\[bot\] did: inventory-click 10 left$
+bot expect inventory-within 12 menu-after 90
+await 16 ^\[bot\] expect inventory ok menu 90 after generation \d+: window \d+ generation \d+$
+bot expect inventory-within 12 slot 2 minecraft:gold_ingot 3
+await 16 ^\[bot\] did: expect inventory-within 12 slot 2 minecraft:gold_ingot 3$
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 16 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:air 0$
+bot expect inventory-within 12 slot 1 minecraft:air 0
+await 16 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:air 0$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 16 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+# Real first half of three pays two to the cursor and settles all previously stored experience once.
+bot inventory-click 2 right
+await 14 ^\[bot\] did: inventory-click 2 right$
+bot expect inventory-within 12 cursor minecraft:gold_ingot 2
+await 16 ^\[bot\] did: expect inventory-within 12 cursor minecraft:gold_ingot 2$
+bot expect inventory-within 12 slot 2 minecraft:gold_ingot 1
+await 16 ^\[bot\] did: expect inventory-within 12 slot 2 minecraft:gold_ingot 1$
+await-cmd 30 \bBP_COOK_OLD_FIRST_CURSOR_XP$ && execute if data entity bp_cook Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{PackCookShell:3500}}}] if data entity bp_cook Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" if data entity bp_cook {XpTotal:130} if entity @a[name=bp_cook,advancements={xp_fixture:awards_paid_potato=false,xp_fixture:awards_retired_carrot=false,xp_fixture:awards_blocked_ingredient=false,xp_fixture:awards_unrelated_recipe=false}] unless data entity bp_cook Inventory[{id:"minecraft:paper"}] unless entity @e[type=minecraft:item,x=1028,y=150,z=1028,distance=..16] unless data entity bp_cook Inventory[{Slot:1b}] unless data entity bp_cook Inventory[{Slot:2b}] unless data entity bp_cook Inventory[{Slot:3b}] unless data entity bp_cook Inventory[{Slot:4b}] unless data entity bp_cook Inventory[{Slot:6b}] unless data entity bp_cook Inventory[{id:"minecraft:gold_ingot"}] unless data entity bp_cook Inventory[1] run say BP_COOK_OLD_FIRST_CURSOR_XP
+bot expect inventory-within 12 slot 87 minecraft:air 0
+await 16 ^\[bot\] did: expect inventory-within 12 slot 87 minecraft:air 0$
+bot inventory-click 87 left
+await 14 ^\[bot\] did: inventory-click 87 left$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 16 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 87 minecraft:gold_ingot 2
+await 16 ^\[bot\] did: expect inventory-within 12 slot 87 minecraft:gold_ingot 2$
+await-cmd 20 \bBP_COOK_OLD_FIRST_PHYSICAL$ && execute if data entity bp_cook Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{PackCookShell:3500}}}] if data entity bp_cook Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" if data entity bp_cook {XpTotal:130} if entity @a[name=bp_cook,advancements={xp_fixture:awards_paid_potato=false,xp_fixture:awards_retired_carrot=false,xp_fixture:awards_blocked_ingredient=false,xp_fixture:awards_unrelated_recipe=false}] unless data entity bp_cook Inventory[{id:"minecraft:paper"}] unless entity @e[type=minecraft:item,x=1028,y=150,z=1028,distance=..16] if data entity bp_cook Inventory[{Slot:6b,id:"minecraft:gold_ingot",count:2}] unless entity @e[type=minecraft:experience_orb,x=1028,y=150,z=1028,distance=..16] unless data entity bp_cook Inventory[2] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:gold_ingot"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedbackpacks:netherite_backpack"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedbackpacks:blasting_upgrade"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:potato"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:carrot"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:oak_planks"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:paper"}}] run say BP_COOK_OLD_FIRST_PHYSICAL
+bot inventory-click 2 left
+await 14 ^\[bot\] did: inventory-click 2 left$
+bot expect inventory-within 12 cursor minecraft:gold_ingot 1
+await 16 ^\[bot\] did: expect inventory-within 12 cursor minecraft:gold_ingot 1$
+bot expect inventory-within 12 slot 2 minecraft:air 0
+await 16 ^\[bot\] did: expect inventory-within 12 slot 2 minecraft:air 0$
+bot inventory-click 87 left
+await 14 ^\[bot\] did: inventory-click 87 left$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 16 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 87 minecraft:gold_ingot 3
+await 16 ^\[bot\] did: expect inventory-within 12 slot 87 minecraft:gold_ingot 3$
+await-cmd 20 \bBP_COOK_OLD_SECOND_NO_REPAY$ && execute if data entity bp_cook Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{PackCookShell:3500}}}] if data entity bp_cook Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" if data entity bp_cook {XpTotal:130} if entity @a[name=bp_cook,advancements={xp_fixture:awards_paid_potato=false,xp_fixture:awards_retired_carrot=false,xp_fixture:awards_blocked_ingredient=false,xp_fixture:awards_unrelated_recipe=false}] unless data entity bp_cook Inventory[{id:"minecraft:paper"}] unless entity @e[type=minecraft:item,x=1028,y=150,z=1028,distance=..16] if data entity bp_cook Inventory[{Slot:6b,id:"minecraft:gold_ingot",count:3}] unless entity @e[type=minecraft:experience_orb,x=1028,y=150,z=1028,distance=..16] unless data entity bp_cook Inventory[2] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:gold_ingot"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedbackpacks:netherite_backpack"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedbackpacks:blasting_upgrade"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:potato"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:carrot"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:oak_planks"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:paper"}}] run say BP_COOK_OLD_SECOND_NO_REPAY
+bot inventory-click 2 left
+await 14 ^\[bot\] did: inventory-click 2 left$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 16 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 2 minecraft:air 0
+await 16 ^\[bot\] did: expect inventory-within 12 slot 2 minecraft:air 0$
+await-cmd 20 \bBP_COOK_OLD_EMPTY_NO_REPAY$ && execute if data entity bp_cook Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{PackCookShell:3500}}}] if data entity bp_cook Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" if data entity bp_cook {XpTotal:130} if entity @a[name=bp_cook,advancements={xp_fixture:awards_paid_potato=false,xp_fixture:awards_retired_carrot=false,xp_fixture:awards_blocked_ingredient=false,xp_fixture:awards_unrelated_recipe=false}] unless data entity bp_cook Inventory[{id:"minecraft:paper"}] unless entity @e[type=minecraft:item,x=1028,y=150,z=1028,distance=..16] if data entity bp_cook Inventory[{Slot:6b,id:"minecraft:gold_ingot",count:3}] unless entity @e[type=minecraft:experience_orb,x=1028,y=150,z=1028,distance=..16] unless data entity bp_cook Inventory[2] run say BP_COOK_OLD_EMPTY_NO_REPAY
+# The retired Carrot recipe is no longer an actual valid input; leave the distinct real payer untouched.
+cmd item replace entity bp_cook hotbar.3 with minecraft:carrot[minecraft:custom_data={PackCookRetired:3505}] 1
+bot expect inventory-within 12 slot 84 minecraft:carrot 1
+await 16 ^\[bot\] did: expect inventory-within 12 slot 84 minecraft:carrot 1$
+bot inventory-click 84 left
+await 14 ^\[bot\] did: inventory-click 84 left$
+bot expect inventory-within 12 cursor minecraft:carrot 1
+await 16 ^\[bot\] did: expect inventory-within 12 cursor minecraft:carrot 1$
+bot inventory-click 0 left
+await 14 ^\[bot\] did: inventory-click 0 left$
+bot expect inventory-within 12 cursor minecraft:carrot 1
+await 16 ^\[bot\] did: expect inventory-within 12 cursor minecraft:carrot 1$
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 16 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:air 0$
+bot inventory-click 84 left
+await 14 ^\[bot\] did: inventory-click 84 left$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 16 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 84 minecraft:carrot 1
+await 16 ^\[bot\] did: expect inventory-within 12 slot 84 minecraft:carrot 1$
+await-cmd 20 \bBP_COOK_RETIRED_INPUT_REFUSED$ && execute if data entity bp_cook Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{PackCookShell:3500}}}] if data entity bp_cook Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" if data entity bp_cook {XpTotal:130} if entity @a[name=bp_cook,advancements={xp_fixture:awards_paid_potato=false,xp_fixture:awards_retired_carrot=false,xp_fixture:awards_blocked_ingredient=false,xp_fixture:awards_unrelated_recipe=false}] unless data entity bp_cook Inventory[{id:"minecraft:paper"}] unless entity @e[type=minecraft:item,x=1028,y=150,z=1028,distance=..16] if data entity bp_cook Inventory[{Slot:3b,id:"minecraft:carrot",count:1,components:{"minecraft:custom_data":{PackCookRetired:3505}}}] if data entity bp_cook Inventory[{Slot:6b,id:"minecraft:gold_ingot",count:3}] unless entity @e[type=minecraft:experience_orb,x=1028,y=150,z=1028,distance=..16] unless data entity bp_cook Inventory[3] run say BP_COOK_RETIRED_INPUT_REFUSED
+# A fresh paid late Potato and fuel use the now-live XP profile; let the prior one-plank burn expire through real game ticks, not a state write.
+bot inventory-close
+await 14 ^\[bot\] did: inventory-close$
+cmd tick sprint 200t
+await 30 commands.tick.sprint.report
+cmd item replace entity bp_cook hotbar.2 with minecraft:potato[minecraft:custom_data={PackCookLate:3506}] 1
+cmd item replace entity bp_cook hotbar.4 with minecraft:oak_planks[minecraft:custom_data={PackCookLateFuel:3507}] 1
+bot use-item main
+await 14 ^\[bot\] did: use-item main$
+bot expect inventory-within 12 menu 90
+await 16 ^\[bot\] did: expect inventory-within 12 menu 90$
+bot expect inventory-within 12 slot 49 minecraft:smithing_table 1
+await 16 ^\[bot\] did: expect inventory-within 12 slot 49 minecraft:smithing_table 1$
+bot menu-mark
+await 12 ^\[bot\] menu mark ok window \d+ generation \d+$
+bot inventory-click 49 left
+await 14 ^\[bot\] did: inventory-click 49 left$
+bot expect inventory-within 12 menu-after 90
+await 16 ^\[bot\] expect inventory ok menu 90 after generation \d+: window \d+ generation \d+$
+bot expect inventory-within 12 slot 45 minecraft:arrow 1
+await 16 ^\[bot\] did: expect inventory-within 12 slot 45 minecraft:arrow 1$
+bot expect inventory-within 12 slot 0 minecraft:paper 1
+await 16 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:paper 1$
+bot expect inventory-within 12 slot 10 minecraft:blast_furnace 1
+await 16 ^\[bot\] did: expect inventory-within 12 slot 10 minecraft:blast_furnace 1$
+bot menu-mark
+await 12 ^\[bot\] menu mark ok window \d+ generation \d+$
+bot inventory-click 10 left
+await 14 ^\[bot\] did: inventory-click 10 left$
+bot expect inventory-within 12 menu-after 90
+await 16 ^\[bot\] expect inventory ok menu 90 after generation \d+: window \d+ generation \d+$
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 16 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:air 0$
+bot expect inventory-within 12 slot 1 minecraft:air 0
+await 16 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:air 0$
+bot expect inventory-within 12 slot 2 minecraft:air 0
+await 16 ^\[bot\] did: expect inventory-within 12 slot 2 minecraft:air 0$
+bot expect inventory-within 12 slot 83 minecraft:potato 1
+await 16 ^\[bot\] did: expect inventory-within 12 slot 83 minecraft:potato 1$
+bot inventory-click 83 left
+await 14 ^\[bot\] did: inventory-click 83 left$
+bot expect inventory-within 12 cursor minecraft:potato 1
+await 16 ^\[bot\] did: expect inventory-within 12 cursor minecraft:potato 1$
+bot inventory-click 0 left
+await 14 ^\[bot\] did: inventory-click 0 left$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 16 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 0 minecraft:potato 1
+await 16 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:potato 1$
+bot expect inventory-within 12 slot 85 minecraft:oak_planks 1
+await 16 ^\[bot\] did: expect inventory-within 12 slot 85 minecraft:oak_planks 1$
+bot inventory-click 85 left
+await 14 ^\[bot\] did: inventory-click 85 left$
+bot expect inventory-within 12 cursor minecraft:oak_planks 1
+await 16 ^\[bot\] did: expect inventory-within 12 cursor minecraft:oak_planks 1$
+bot inventory-click 1 left
+await 14 ^\[bot\] did: inventory-click 1 left$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 16 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 2 minecraft:gold_ingot 1
+await 16 ^\[bot\] did: expect inventory-within 12 slot 2 minecraft:gold_ingot 1$
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 16 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:air 0$
+bot expect inventory-within 12 slot 1 minecraft:air 0
+await 16 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:air 0$
+await-cmd 20 \bBP_COOK_LATE_REAL_INPUT_FUEL$ && execute if data entity bp_cook Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{PackCookShell:3500}}}] if data entity bp_cook Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" if data entity bp_cook {XpTotal:130} if entity @a[name=bp_cook,advancements={xp_fixture:awards_paid_potato=false,xp_fixture:awards_retired_carrot=false,xp_fixture:awards_blocked_ingredient=false,xp_fixture:awards_unrelated_recipe=false}] unless data entity bp_cook Inventory[{id:"minecraft:paper"}] unless entity @e[type=minecraft:item,x=1028,y=150,z=1028,distance=..16] unless data entity bp_cook Inventory[{Slot:2b}] unless data entity bp_cook Inventory[{Slot:4b}] if data entity bp_cook Inventory[{Slot:3b,id:"minecraft:carrot",count:1,components:{"minecraft:custom_data":{PackCookRetired:3505}}}] if data entity bp_cook Inventory[{Slot:6b,id:"minecraft:gold_ingot",count:3}] unless entity @e[type=minecraft:experience_orb,x=1028,y=150,z=1028,distance=..16] unless data entity bp_cook Inventory[3] run say BP_COOK_LATE_REAL_INPUT_FUEL
+bot inventory-click 2 left
+await 14 ^\[bot\] did: inventory-click 2 left$
+bot expect inventory-within 12 cursor minecraft:gold_ingot 1
+await 16 ^\[bot\] did: expect inventory-within 12 cursor minecraft:gold_ingot 1$
+bot expect inventory-within 12 slot 2 minecraft:air 0
+await 16 ^\[bot\] did: expect inventory-within 12 slot 2 minecraft:air 0$
+bot inventory-click 87 left
+await 14 ^\[bot\] did: inventory-click 87 left$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 16 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 87 minecraft:gold_ingot 4
+await 16 ^\[bot\] did: expect inventory-within 12 slot 87 minecraft:gold_ingot 4$
+await-cmd 30 \bBP_COOK_OLD_LATE_PHYSICAL$ && execute if data entity bp_cook Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{PackCookShell:3500}}}] if data entity bp_cook Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" if data entity bp_cook {XpTotal:137} if entity @a[name=bp_cook,advancements={xp_fixture:awards_paid_potato=false,xp_fixture:awards_retired_carrot=false,xp_fixture:awards_blocked_ingredient=false,xp_fixture:awards_unrelated_recipe=false}] unless data entity bp_cook Inventory[{id:"minecraft:paper"}] unless entity @e[type=minecraft:item,x=1028,y=150,z=1028,distance=..16] if data entity bp_cook Inventory[{Slot:3b,id:"minecraft:carrot",count:1,components:{"minecraft:custom_data":{PackCookRetired:3505}}}] if data entity bp_cook Inventory[{Slot:6b,id:"minecraft:gold_ingot",count:4}] unless entity @e[type=minecraft:experience_orb,x=1028,y=150,z=1028,distance=..16] unless data entity bp_cook Inventory[3] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:gold_ingot"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedbackpacks:netherite_backpack"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedbackpacks:blasting_upgrade"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:potato"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:carrot"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:oak_planks"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:paper"}}] run say BP_COOK_OLD_LATE_PHYSICAL
+bot inventory-click 2 left
+await 14 ^\[bot\] did: inventory-click 2 left$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 16 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 2 minecraft:air 0
+await 16 ^\[bot\] did: expect inventory-within 12 slot 2 minecraft:air 0$
+await-cmd 20 \bBP_COOK_OLD_LATE_EMPTY_NO_REPAY$ && execute if data entity bp_cook Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{PackCookShell:3500}}}] if data entity bp_cook Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" if data entity bp_cook {XpTotal:137} if entity @a[name=bp_cook,advancements={xp_fixture:awards_paid_potato=false,xp_fixture:awards_retired_carrot=false,xp_fixture:awards_blocked_ingredient=false,xp_fixture:awards_unrelated_recipe=false}] unless data entity bp_cook Inventory[{id:"minecraft:paper"}] unless entity @e[type=minecraft:item,x=1028,y=150,z=1028,distance=..16] if data entity bp_cook Inventory[{Slot:6b,id:"minecraft:gold_ingot",count:4}] unless entity @e[type=minecraft:experience_orb,x=1028,y=150,z=1028,distance=..16] unless data entity bp_cook Inventory[3] run say BP_COOK_OLD_LATE_EMPTY_NO_REPAY
+bot inventory-close
+await 14 ^\[bot\] did: inventory-close$
+bot quit
+await 15 (?i)bp_cook.*(lost connection|left the game)
+stop
+start
+await 30 sophisticated_backpacks ready
+cmd forceload add 1024 1024 1039 1039
+await-cmd 40 \bBP_COOK_FINAL_AREA_LOADED$ && execute if loaded 1025 149 1025 if loaded 1038 149 1025 if loaded 1025 149 1038 if loaded 1038 149 1038 run say BP_COOK_FINAL_AREA_LOADED
+botstart bp_cook
+await 25 \[bot\] joined as bp_cook
+cmd gamemode survival bp_cook
+bot physics on
+await 10 \[bot\] did: physics on$
+cmd tp bp_cook 1028.5 150.25 1028.5 0 -45
+await 16 \[bot\] teleported to .*1028\.5.*1028\.5
+await-cmd 18 \bBP_COOK_FINAL_PHYSICAL_GROUND$ && execute if entity @a[name=bp_cook,gamemode=survival,x=1028.5,y=150,z=1028.5,distance=..0.35,nbt={OnGround:1b},limit=1] run say BP_COOK_FINAL_PHYSICAL_GROUND
+bot hotbar 0
+await 14 ^\[bot\] did: hotbar 0$
+bot look 0 -45
+await 14 ^\[bot\] did: look 0 -45$
+await-cmd 20 \bBP_COOK_FINAL_COLD$ && execute if data entity bp_cook Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{PackCookShell:3500}}}] if data entity bp_cook Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" if data entity bp_cook {XpTotal:137} if entity @a[name=bp_cook,advancements={xp_fixture:awards_paid_potato=false,xp_fixture:awards_retired_carrot=false,xp_fixture:awards_blocked_ingredient=false,xp_fixture:awards_unrelated_recipe=false}] unless data entity bp_cook Inventory[{id:"minecraft:paper"}] unless entity @e[type=minecraft:item,x=1028,y=150,z=1028,distance=..16] if data entity bp_cook {SelectedItemSlot:0} if entity @a[name=bp_cook,gamemode=survival,x=1028.5,y=150,z=1028.5,distance=..0.35,nbt={OnGround:1b},limit=1] unless data entity bp_cook Inventory[{Slot:1b}] unless data entity bp_cook Inventory[{Slot:2b}] if data entity bp_cook Inventory[{Slot:3b,id:"minecraft:carrot",count:1,components:{"minecraft:custom_data":{PackCookRetired:3505}}}] unless data entity bp_cook Inventory[{Slot:4b}] if data entity bp_cook Inventory[{Slot:6b,id:"minecraft:gold_ingot",count:4}] unless entity @e[type=minecraft:experience_orb,x=1028,y=150,z=1028,distance=..16] unless data entity bp_cook Inventory[3] run say BP_COOK_FINAL_COLD
+bot use-item main
+await 14 ^\[bot\] did: use-item main$
+bot expect inventory-within 12 menu 90
+await 16 ^\[bot\] did: expect inventory-within 12 menu 90$
+bot expect inventory-within 12 slot 49 minecraft:smithing_table 1
+await 16 ^\[bot\] did: expect inventory-within 12 slot 49 minecraft:smithing_table 1$
+bot menu-mark
+await 12 ^\[bot\] menu mark ok window \d+ generation \d+$
+bot inventory-click 49 left
+await 14 ^\[bot\] did: inventory-click 49 left$
+bot expect inventory-within 12 menu-after 90
+await 16 ^\[bot\] expect inventory ok menu 90 after generation \d+: window \d+ generation \d+$
+bot expect inventory-within 12 slot 45 minecraft:arrow 1
+await 16 ^\[bot\] did: expect inventory-within 12 slot 45 minecraft:arrow 1$
+bot expect inventory-within 12 slot 0 minecraft:paper 1
+await 16 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:paper 1$
+bot expect inventory-within 12 slot 10 minecraft:blast_furnace 1
+await 16 ^\[bot\] did: expect inventory-within 12 slot 10 minecraft:blast_furnace 1$
+bot menu-mark
+await 12 ^\[bot\] menu mark ok window \d+ generation \d+$
+bot inventory-click 10 left
+await 14 ^\[bot\] did: inventory-click 10 left$
+bot expect inventory-within 12 menu-after 90
+await 16 ^\[bot\] expect inventory ok menu 90 after generation \d+: window \d+ generation \d+$
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 16 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:air 0$
+bot expect inventory-within 12 slot 1 minecraft:air 0
+await 16 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:air 0$
+bot expect inventory-within 12 slot 2 minecraft:air 0
+await 16 ^\[bot\] did: expect inventory-within 12 slot 2 minecraft:air 0$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 16 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot inventory-click 2 left
+await 14 ^\[bot\] did: inventory-click 2 left$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 16 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 2 minecraft:air 0
+await 16 ^\[bot\] did: expect inventory-within 12 slot 2 minecraft:air 0$
+bot expect inventory-within 12 slot 45 minecraft:arrow 1
+await 16 ^\[bot\] did: expect inventory-within 12 slot 45 minecraft:arrow 1$
+bot menu-mark
+await 12 ^\[bot\] menu mark ok window \d+ generation \d+$
+bot inventory-click 45 left
+await 14 ^\[bot\] did: inventory-click 45 left$
+bot expect inventory-within 12 menu-after 90
+await 16 ^\[bot\] expect inventory ok menu 90 after generation \d+: window \d+ generation \d+$
+bot expect inventory-within 12 slot 0 minecraft:paper 1
+await 16 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:paper 1$
+bot expect inventory-within 12 slot 10 minecraft:blast_furnace 1
+await 16 ^\[bot\] did: expect inventory-within 12 slot 10 minecraft:blast_furnace 1$
+# Recover the same real paid wrapper after all output custody.
+bot menu-mark
+await 12 ^\[bot\] menu mark ok window \d+ generation \d+$
+bot inventory-click 0 shift-left
+await 14 ^\[bot\] did: inventory-click 0 shift-left$
+bot expect inventory-within 12 menu-after 90
+await 16 ^\[bot\] expect inventory ok menu 90 after generation \d+: window \d+ generation \d+$
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 16 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:air 0$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 16 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+await-cmd 20 \bBP_COOK_OLD_WRAPPER_RETURNED$ && execute if data entity bp_cook Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{PackCookShell:3500}}}] if data entity bp_cook Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" if data entity bp_cook {XpTotal:137} if entity @a[name=bp_cook,advancements={xp_fixture:awards_paid_potato=false,xp_fixture:awards_retired_carrot=false,xp_fixture:awards_blocked_ingredient=false,xp_fixture:awards_unrelated_recipe=false}] unless data entity bp_cook Inventory[{id:"minecraft:paper"}] unless entity @e[type=minecraft:item,x=1028,y=150,z=1028,distance=..16] if data entity bp_cook Inventory[{id:"sophisticatedbackpacks:blasting_upgrade",count:1,components:{"minecraft:custom_data":{PackCookUpgrade:3501}}}] if data entity bp_cook Inventory[{id:"sophisticatedbackpacks:blasting_upgrade",count:1,components:{"minecraft:custom_data":{PackCookUpgrade:3501}}}].components."minecraft:custom_data"."sophisticatedbackpacks:smelting" if data entity bp_cook Inventory[{Slot:3b,id:"minecraft:carrot",count:1,components:{"minecraft:custom_data":{PackCookRetired:3505}}}] if data entity bp_cook Inventory[{Slot:6b,id:"minecraft:gold_ingot",count:4}] unless entity @e[type=minecraft:experience_orb,x=1028,y=150,z=1028,distance=..16] unless data entity bp_cook Inventory[4] run say BP_COOK_OLD_WRAPPER_RETURNED
+bot inventory-close
+await 14 ^\[bot\] did: inventory-close$
+await-cmd 20 \bBP_COOK_FINAL_COLD_NO_REPAY$ && execute if data entity bp_cook Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{PackCookShell:3500}}}] if data entity bp_cook Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" if data entity bp_cook {XpTotal:137} if entity @a[name=bp_cook,advancements={xp_fixture:awards_paid_potato=false,xp_fixture:awards_retired_carrot=false,xp_fixture:awards_blocked_ingredient=false,xp_fixture:awards_unrelated_recipe=false}] unless data entity bp_cook Inventory[{id:"minecraft:paper"}] unless entity @e[type=minecraft:item,x=1028,y=150,z=1028,distance=..16] if data entity bp_cook Inventory[{id:"sophisticatedbackpacks:blasting_upgrade",count:1,components:{"minecraft:custom_data":{PackCookUpgrade:3501}}}] if data entity bp_cook Inventory[{id:"sophisticatedbackpacks:blasting_upgrade",count:1,components:{"minecraft:custom_data":{PackCookUpgrade:3501}}}].components."minecraft:custom_data"."sophisticatedbackpacks:smelting" if data entity bp_cook Inventory[{Slot:3b,id:"minecraft:carrot",count:1,components:{"minecraft:custom_data":{PackCookRetired:3505}}}] if data entity bp_cook Inventory[{Slot:6b,id:"minecraft:gold_ingot",count:4}] unless data entity bp_cook Inventory[{id:"minecraft:potato"}] unless data entity bp_cook Inventory[{id:"minecraft:oak_planks"}] unless entity @e[type=minecraft:experience_orb,x=1028,y=150,z=1028,distance=..16] unless data entity bp_cook Inventory[4] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:gold_ingot"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedbackpacks:netherite_backpack"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedbackpacks:blasting_upgrade"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:potato"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:carrot"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:oak_planks"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:paper"}}] run say BP_COOK_FINAL_COLD_NO_REPAY
+bot quit
+await 15 (?i)bp_cook.*(lost connection|left the game)
+stop
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error:
