@@ -3588,6 +3588,176 @@ class TestStructures(unittest.TestCase):
         self.assertIn(override, row["resources"])
         self.assertNotIn(override, row["engine"])
 
+    def test_generated_static_loot_bundle_membership_and_receipts(self):
+        relative = Path("crates/pumpkin-data/src/generated")
+        loader_raw = (structures.ASSETS.parent / relative / "loot_table.rs").read_bytes()
+        fallback_relative = Path("crates/pumpkin-core/src/data/datapack/loot_modifier_loader.rs")
+        fallback_raw = (structures.ASSETS.parent / fallback_relative).read_bytes()
+        fake = self.root / "engine"
+        assets = fake / "assets"
+        assets.mkdir(parents=True)
+        vanilla = assets / "datapack/data"
+        plains = vanilla / "minecraft/worldgen/biome/plains.json"
+        plains.parent.mkdir(parents=True)
+        plains.write_text("{}", encoding="utf-8")
+        generated = fake / relative
+        generated.mkdir(parents=True)
+        loader, bundle = generated / "loot_table.rs", generated / "loot_table_bundle.bin.gz"
+        loader.write_bytes(loader_raw)
+        fallback = fake / fallback_relative
+        fallback.parent.mkdir(parents=True)
+        fallback.write_bytes(fallback_raw)
+
+        def archive(rows):
+            framed = bytearray(struct.pack("<I", len(rows)))
+            for name, value in rows:
+                key_bytes = name.encode("utf-8")
+                json_bytes = value if isinstance(value, bytes) else json.dumps(value).encode("utf-8")
+                framed.extend(struct.pack("<HI", len(key_bytes), len(json_bytes)))
+                framed.extend(key_bytes)
+                framed.extend(json_bytes)
+            return gzip.compress(framed, mtime=0)
+
+        base_entries = [
+            ("chests/alpha", dict(type="minecraft:chest", pools=[])),
+            ("chests/beta", dict(type="minecraft:chest", pools=[])),
+        ]
+        original_bundle = archive(base_entries)
+        bundle.write_bytes(original_bundle)
+        rows = data()
+        rows["structure/inn.nbt"] = template("demo:square", "minecraft:chests/alpha")
+        rows["worldgen/processor_list/processors.json"]["processors"] = [
+            dict(processor_type="minecraft:rule", rules=[
+                dict(input_predicate=dict(predicate_type="minecraft:always_true"),
+                     output_state="minecraft:chest",
+                     block_entity_modifier=dict(type="minecraft:append_loot", loot_table="demo:extra"))])]
+        rows["loot_table/extra.json"] = dict(pools=[dict(
+            entries=[dict(type="minecraft:loot_table", value="minecraft:chests/beta")],
+            conditions=[dict(condition="minecraft:reference", name="minecraft:tool/can_shear")])])
+        release = self.jar("generated-loot.jar", rows)
+        alpha = "minecraft/loot_table/chests/alpha.json"
+        beta = "minecraft/loot_table/chests/beta.json"
+        predicate = "minecraft/predicate/tool/can_shear.json"
+        with (patch.object(structures, "ASSETS", assets),
+              patch.object(structures, "VANILLA", vanilla)):
+            names, keys, bundle_digest, source_digest = structures.native_loot_registry()
+            self.assertEqual(names, {"minecraft:chests/alpha", "minecraft:chests/beta"})
+            self.assertIn("minecraft:tool/can_shear", keys)
+            self.assertNotIn("minecraft:fixture/missing", keys)
+            with self.assertRaisesRegex(ValueError, "unavailable engine resource"):
+                structures.engine_loot_digest("minecraft/loot_table/chests/missing.json",
+                                              (names, keys, bundle_digest, source_digest))
+            with self.assertRaisesRegex(ValueError, "unavailable engine resource"):
+                structures.engine_loot_digest("minecraft/predicate/tool/missing.json",
+                                              (names, keys, bundle_digest, source_digest))
+            provenance = hashlib.sha256(loader_raw).digest() + hashlib.sha256(fallback_raw).digest()
+            self.assertEqual(source_digest, hashlib.sha256(provenance).hexdigest())
+            self.assertEqual(bundle_digest, hashlib.sha256(provenance + original_bundle).hexdigest())
+            report, files = structures.inspect(release)
+            row, = report["sets"]
+            self.assertNotIn("review", row)
+            self.assertTrue({alpha, beta, predicate}.issubset(row["engine"]))
+            self.assertEqual(report["engine_resources"][alpha], bundle_digest)
+            self.assertEqual(report["engine_resources"][beta], bundle_digest)
+            self.assertEqual(report["engine_resources"][predicate], source_digest)
+            output = self.root / "generated-loot.zip"
+            structures.stage(output, release, report, files)
+            with zipfile.ZipFile(output) as archive_file:
+                self.assertTrue(all("data/" + path not in archive_file.namelist()
+                                    for path in (alpha, beta, predicate)))
+
+            # A complete valid changed archive still invalidates the exact
+            # old receipt. Extra members, trailing/concatenated streams,
+            # aliases, duplicate/unsorted keys and malformed payloads fail
+            # the bounded generated membership proof itself.
+            bundle.write_bytes(archive(base_entries + [("chests/gamma", dict(pools=[]))]))
+            changed = self.root / "generated-loot-drift.zip"
+            with self.assertRaisesRegex(ValueError, "engine dependency changed"):
+                structures.stage(changed, release, report, files)
+            self.assertFalse(changed.exists())
+            for malformed in (
+                    original_bundle + original_bundle, original_bundle + b"tail",
+                    original_bundle[:-1], archive([]), archive(list(reversed(base_entries))),
+                    archive(base_entries + [base_entries[-1]]),
+                    archive([("minecraft:chests/alpha", dict(pools=[]))]),
+                    archive([("chests/alpha", b"not json")]),
+                    archive([("chests/alpha", b"\xef\xbb\xbf{}")])):
+                bundle.write_bytes(malformed)
+                with self.assertRaises(ValueError):
+                    structures.native_loot_registry()
+            bundle.write_bytes(original_bundle)
+            loader.write_bytes(loader_raw.replace(b"entry_key.cmp(key)", b"entry_key.cmp(\"unknown\")", 1))
+            with self.assertRaisesRegex(ValueError, "invalid pinned engine static loot registry"):
+                structures.native_loot_registry()
+            loader.write_bytes(loader_raw)
+            # The loader receipt also binds LF vs CRLF bytes, while the
+            # actual syntax remains readable under either checkout.
+            loader.write_bytes(loader_raw.replace(b"\n", b"\r\n"))
+            fallback.write_bytes(fallback_raw.replace(b"\n", b"\r\n"))
+            crlf = structures.native_loot_registry()
+            self.assertEqual(crlf[:2], (names, keys))
+            self.assertNotEqual(crlf[2:], (bundle_digest, source_digest))
+            with self.assertRaisesRegex(ValueError, "engine dependency changed"):
+                structures.stage(changed, release, report, files)
+            self.assertFalse(changed.exists())
+            loader.write_bytes(loader_raw)
+            fallback.write_bytes(fallback_raw)
+            self.assertIn(b"pumpkin_data::loot_table::get_loot_table(key)", fallback_raw)
+            fallback.write_bytes(fallback_raw.replace(
+                b"pumpkin_data::loot_table::get_loot_table(key)",
+                b'pumpkin_data::loot_table::get_loot_table("wrong")', 1))
+            with self.assertRaisesRegex(ValueError, "invalid pinned engine static loot fallback path"):
+                structures.native_loot_registry()
+            fallback.write_bytes(fallback_raw)
+
+            # Source overrides must win. A malformed present override still
+            # requires review, rather than falling back to compiled loot.
+            override_path = self.root / "generated-loot-override.jar"
+            override = json.dumps(dict(pools=[])).encode()
+            for raw, valid in ((override, True), (b"not valid JSON", False)):
+                with zipfile.ZipFile(override_path, "w") as archive_file:
+                    for path, value in rows.items():
+                        archive_file.writestr("data/demo/" + path, value if isinstance(value, bytes) else json.dumps(value))
+                    archive_file.writestr("data/" + alpha, raw)
+                replacement = Release(override_path, normalize=False)
+                replaced, files = structures.inspect(replacement)
+                row, = replaced["sets"]
+                self.assertNotIn(alpha, row["engine"])
+                if valid:
+                    self.assertNotIn("review", row)
+                    self.assertIn(alpha, row["resources"])
+                    output = self.root / "generated-loot-dynamic.zip"
+                    structures.stage(output, replacement, replaced, files)
+                    with zipfile.ZipFile(output) as archive_file:
+                        self.assertEqual(archive_file.read("data/" + alpha), raw)
+                else:
+                    self.assertIn(alpha, row["review"])
+
+            # Required unknown names remain unresolved rather than being
+            # certified merely because some bundled table or predicate exists.
+            missing = data()
+            missing["structure/inn.nbt"] = template("demo:square", "minecraft:chests/missing")
+            found, _ = structures.inspect(self.jar("generated-loot-missing.jar", missing))
+            self.assertIn("unavailable engine resource minecraft/loot_table/chests/missing.json",
+                          str(found["sets"][0]["review"]))
+            missing["structure/inn.nbt"] = template("demo:square", "demo:chests/inn")
+            missing["loot_tables/chests/inn.json"]["pools"] = [
+                dict(entries=[], conditions=[dict(condition="minecraft:reference",
+                                                  name="minecraft:tool/missing")])]
+            found, _ = structures.inspect(self.jar("generated-predicate-missing.jar", missing))
+            self.assertIn("unavailable engine resource minecraft/predicate/tool/missing.json",
+                          str(found["sets"][0]["review"]))
+
+    def test_pinned_static_loot_lookup_contains_expected_native_keys(self):
+        # Ordinary checked-out engine input: assert the real bundled format
+        # can be consumed without printing or exporting any bundle contents.
+        names, predicates, bundle_digest, source_digest = structures.native_loot_registry()
+        self.assertIn("minecraft:chests/ruined_portal", names)
+        self.assertIn("minecraft:tool/can_shear", predicates)
+        self.assertRegex(bundle_digest, r"^[0-9a-f]{64}$")
+        self.assertRegex(source_digest, r"^[0-9a-f]{64}$")
+
+
     def test_missing_invalid_or_conflicting_inputs_cannot_emit_an_archive(self):
         rows = data()
         rows["structure/inn.nbt"] = gzip.compress(b"\x0a\0\0\x09" + name("blocks") + b"\x0a\xff\xff\xff\xff")
