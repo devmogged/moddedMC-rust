@@ -1,73 +1,10 @@
-# ItemSquidGrapple.releaseUsing chooses a physical hand, then fires along the view vector.
-# The protocol bot announces a right main arm. The other default arm has a separate unit check.
+# A right-handed Survival player uses the same grapple in either hand.
+# Set MODDEDMC_BOT_MAIN_HAND=right before running the scenario.
 mods target/mods/alexs-mobs.mmc
 start
-botstart tester
-await 20 \[bot\] joined as tester
-cmd gamerule minecraft:spawn_mobs false
-cmd gamemode creative tester
-cmd tp tester 1025.5 105 1025.5
-cmd forceload add 1025 1025
-await-cmd 30 ^Test passed && execute if loaded 1025 105 1025
-cmd fill 1024 104 1024 1028 104 1038 minecraft:stone
-await 15 Successfully filled|No blocks were filled
-cmd fill 1024 105 1024 1028 108 1038 minecraft:air
-await 15 Successfully filled|No blocks were filled
-bot expect block-within 15 1025 104 1027 minecraft:stone
-await 20 ^\[bot\] expect block ok 1025 104 1027
-# Charge for a full second of server ticks. A slight upward aim targets the centre of the block.
-cmd fill 1024 105 1033 1028 108 1033 minecraft:stone
-cmd tp tester 1025.5 105 1025.5 0 -3
-cmd gamemode survival tester
-bot hotbar 0
-bot look 0 -3
-cmd item replace entity tester hotbar.0 with alexsmobs:squid_grapple
-await-cmd 10 following entity data: "alexsmobs:squid_grapple" && data get entity tester Inventory[{Slot:0b}].id
-bot use-item main
-wait 0.25
-cmd tick freeze
-await 10 The game is frozen
-cmd tick sprint 24t
-await 20 commands\.tick\.sprint\.report
-bot release-item
-await-cmd 5 following entity data: 1$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:damage"
-# Player movement packets still arrive while mobs are frozen. The support surface puts the
-# player at Y=104.9 or 105; both eye heights are valid. The hands are 0.52 blocks apart.
+steps alexs-mobs-grapple-main-use
 await-cmd 5 ^Test passed && execute if entity @e[type=alexsmobs:squid_grapple,x=1025.24,y=106.37,z=1025.65,distance=..0.06]
-cmd tick sprint 5t
-await 20 commands\.tick\.sprint\.report
-await-cmd 5 ^Test passed && execute if entity @e[type=alexsmobs:squid_grapple,x=1025.5,y=106.5,z=1032.95,distance=..0.05]
-bot input sneak
-cmd tick sprint 25t
-await 20 commands\.tick\.sprint\.report
-await-cmd 5 ^Test passed && execute unless entity @e[type=alexsmobs:squid_grapple]
-bot input none
-cmd tick unfreeze
-
-# The same player's offhand must mirror the launch point, not the direction.
-cmd tp tester 1025.5 105 1025.5 0 -3
-bot look 0 -3
-cmd item replace entity tester weapon.offhand with alexsmobs:squid_grapple
-await-cmd 10 following entity data: "alexsmobs:squid_grapple" && data get entity tester Inventory[{Slot:-106b}].id
-bot use-item off
-wait 0.25
-cmd tick freeze
-await 10 The game is frozen
-cmd tick sprint 24t
-await 20 commands\.tick\.sprint\.report
-bot release-item
-await-cmd 5 following entity data: 1$ && data get entity tester Inventory[{Slot:-106b}].components."minecraft:damage"
-await-cmd 5 following entity data: 1$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:damage"
+steps alexs-mobs-grapple-off-use
 await-cmd 5 ^Test passed && execute if entity @e[type=alexsmobs:squid_grapple,x=1025.76,y=106.37,z=1025.65,distance=..0.06]
-cmd tick sprint 5t
-await 20 commands\.tick\.sprint\.report
-await-cmd 5 ^Test passed && execute if entity @e[type=alexsmobs:squid_grapple,x=1025.5,y=106.5,z=1032.95,distance=..0.05]
-# Breaking the support should also recall a grapple without sneaking.
-cmd fill 1024 105 1033 1028 108 1033 minecraft:air
-cmd tick sprint 25t
-await 20 commands\.tick\.sprint\.report
-await-cmd 5 ^Test passed && execute unless entity @e[type=alexsmobs:squid_grapple]
-cmd tick unfreeze
-reject (?i)panicked|trapped|failed to register|\[bot\] error
-bot quit
+steps alexs-mobs-grapple-recall
 stop
