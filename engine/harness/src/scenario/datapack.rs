@@ -51,9 +51,10 @@ pub(super) fn add(files: &mut Vec<DatapackFixture>, args: &str) -> Result<(), St
     if file.source.extension().is_none_or(|ext| ext != extension) {
         return Err("datapack-file source extension must match its destination".into());
     }
-    if files.iter().any(|other| {
-        other.dest.starts_with(&file.dest) || file.dest.starts_with(&other.dest)
-    }) {
+    if files
+        .iter()
+        .any(|other| other.dest.starts_with(&file.dest) || file.dest.starts_with(&other.dest))
+    {
         return Err("datapack-file destinations overlap".into());
     }
     files.push(DatapackFixture {
@@ -120,9 +121,7 @@ fn read_source(parent: &Path, root: &Path, file: &DatapackFixture) -> Result<Vec
         .join(&file.source)
         .canonicalize()
         .map_err(|error| error.to_string())?;
-    if !source.starts_with(root)
-        || !source.is_file()
-        || source.extension() != file.dest.extension()
+    if !source.starts_with(root) || !source.is_file() || source.extension() != file.dest.extension()
     {
         return Err("datapack-file requires a regular JSON fixture inside tests/fixtures/".into());
     }
@@ -214,12 +213,12 @@ impl Scenario {
 #[cfg(test)]
 mod tests {
     use super::{MAX_FILE_BYTES, MAX_FIXTURES};
+    use crate::scenario::{parse, parse_client};
     use std::{
         fs::{self, File},
         io::Write as _,
         path::{Path, PathBuf},
     };
-    use crate::scenario::{parse, parse_client};
 
     const META: &str = "datapack-file pack.mcmeta sample/pack.mcmeta";
     const RESOURCE: &str = "datapack-file sample.json sample/data/minecraft/worldgen/test.json";
@@ -262,6 +261,8 @@ mod tests {
             "datapack-file sample.zip sample/pack.mcmeta",
             "datapack-file sample.json sample/data/minecraft/../world.json",
             "datapack-file sample.json sample/data/minecraft/X.json",
+            "datapack-file pack.mcmeta sample./pack.mcmeta",
+            "datapack-file sample.json sample/data/minecraft/worldgen./test.json",
             "datapack-file sample.json sample/data/nul.json",
             "datapack-file sample.json con/data/minecraft/test.json",
             "datapack-file /outside.json sample/data/minecraft/outside.json",
