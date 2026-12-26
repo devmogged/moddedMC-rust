@@ -69,10 +69,22 @@ The existing importer now requires an explicit owner, unique literal display
 key, exact Boolean factory and reviewed default for this selected NeoForge
 leaf. Check it using `python3 scripts/port_settings.py <2.2.4.jar> --port
 mods/legendary-monsters --check`, on the exact JAR SHA-256 in the module
-lock. The generated default is enabled. This does not enable live editing
-of the upstream config, prove an alternate value, or infer a nested config
-path. Native healing shares the existing Colossus countdown (not Colossus's
-separate incidental healing or travel), and keeps the Knight save layout.
+lock. The generated default is enabled. The native port also accepts an optional
+`knight_idle_healing.txt` in Legendary Monsters' own mod data directory
+(`moddedmc_api::data_dir()`), read at registration before content is staged:
+
+```text
+allow_boss_nature_heal = false
+```
+
+Omitting the file or selecting `true` retains the generated release default.
+Only the two Knights' inherited natural-healing clock is gated; this does not
+change Colossus, attack behavior, the separate home-return default or saved
+entity fields. Blank and comment lines are supported; malformed, duplicate,
+unknown, linked config files or oversized input refuses registration. The setting is
+startup-only, not a live editor or a general NeoForge config parser. Synthetic
+unit tests check the default, opt-out and retained clock; no alternate-value
+live gameplay or full config parity is claimed.
 
 Tests: [Beheaded](../../../tests/scenarios/legendary-monsters-beheaded-knight-idle-heal.txt)
 and [Resurrected](../../../tests/scenarios/legendary-monsters-resurrected-knight-idle-heal.txt)

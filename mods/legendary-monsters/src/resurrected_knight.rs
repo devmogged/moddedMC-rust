@@ -11,7 +11,7 @@ use moddedmc_api::{
     mobs,
 };
 
-use crate::{EFFECTS, MOB_AI, MOBS, arena, haunted_guard, mini_boss};
+use crate::{EFFECTS, MOB_AI, MOBS, arena, haunted_guard, knight_settings, mini_boss};
 
 pub const ID: &str = "legendary_monsters:resurrected_knight";
 pub const BEHEADED_ID: &str = "legendary_monsters:beheaded_knight";
@@ -204,8 +204,7 @@ fn update_lifecycle(knight: Knight, world: World<'_>, mob: Entity<'_>) {
     let home = cached.or_else(|| mini_boss::record_home(mob, view.as_ref()?.position, HOME));
     let Some((heal, return_to_home)) = STATES.with(mob, |s| {
         s.home = home;
-        let heal =
-            crate::release_settings::ALLOW_BOSS_NATURE_HEAL && s.healing.tick(age, engaged, idle);
+        let heal = knight_settings::tick(&mut s.healing, age, engaged, idle);
         let away = home
             .zip(view.as_ref())
             .is_some_and(|(home, view)| mini_boss::outside_home_range(view.position, home));
@@ -213,7 +212,7 @@ fn update_lifecycle(knight: Knight, world: World<'_>, mob: Entity<'_>) {
     }) else {
         return;
     };
-    // Both source toggles are exact pinned defaults, not live config paths.
+    // Healing uses the startup choice; home return retains the generated default.
     if heal {
         mobs.heal(mob, mini_boss::IDLE_HEAL_AMOUNT);
     }

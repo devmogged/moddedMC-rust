@@ -28,6 +28,7 @@ mod frostbitten_golem;
 mod haunted_guard;
 mod haunted_knight;
 mod hovering_hurricane;
+mod knight_settings;
 mod lava_eater;
 mod mini_boss;
 mod mossy_golem;
@@ -293,6 +294,7 @@ impl Mod for LegendaryMonsters {
     }
 
     fn register(&self, registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
+        knight_settings::configure()?;
         let items = ITEMS.get().ok_or(RegistrationError::InvalidDefinition)?;
         for &(id, display_name, carrier) in PASSIVE_MATERIALS {
             items.add_item(
