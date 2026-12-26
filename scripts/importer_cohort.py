@@ -900,7 +900,7 @@ def prepare_stock(argv):
     parser.add_argument("--pwsh", required=True, type=Path, help="approved PowerShell 7 binary")
     parser.add_argument("--companion", required=True, type=Path, help="pinned moddedmc-companion jar")
     parser.add_argument("--rigs", action="store_true", help="enable MODDEDMC_TESTKIT_RIGS=1")
-    parser.add_argument("--linux-natives", type=Path, default=None, help="optional pinned Linux native mirror zip")
+    parser.add_argument("--linux-natives", type=Path, default=None, help="optional approved Linux native mirror directory")
     parser.add_argument("--headless-audio", choices=("pulse",), default=None,
                         help="optional explicit Linux headless software audio mode")
     parser.add_argument("--asset-jar", action="append", type=Path, default=[])
@@ -937,7 +937,11 @@ def prepare_stock(argv):
                    pwsh=file_pin(args.pwsh, executable=True),
                    companion=file_pin(args.companion))
         if args.linux_natives is not None:
-            rig["linux_natives"] = file_pin(args.linux_natives)
+            # This is the existing pinned directory manifest, not a ZIP or a
+            # digest of a directory listing. prep() checks the same canonical
+            # path/pin as execution; Gradle verifies all 34 files at launch.
+            rig["linux_natives"] = dict(path=str(args.linux_natives.absolute()),
+                                        sha256=LINUX_NATIVE_MIRROR_SHA256)
         if args.headless_audio is not None:
             rig["headless_audio"] = args.headless_audio
         harness = file_pin(args.harness, executable=True)

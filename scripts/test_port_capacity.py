@@ -175,6 +175,9 @@ class CapacityTests(unittest.TestCase):
         (repo / "companion/gradle/wrapper/gradle-wrapper.properties").write_text("distributionUrl=x\n")
         (repo / "tests/client/a.txt").write_text("start\nstop\n")
         (repo / "tests/client/b.txt").write_text("start\nstop\n")
+        (repo / "client-testkit").mkdir()
+        (repo / "client-testkit/settings.gradle").write_text("// tracked mirror authority\n")
+        (repo / "client-testkit/build.gradle").write_text("// tracked runtime verification\n")
         (repo / ".gitignore").write_text("/run\n/cache\n/companion/build\n")
         for args in (["init", "-q"], ["add", "."], ["-c", "user.name=Test", "-c", "user.email=test@example.invalid",
                                                    "commit", "-qm", "stock-fixtures"]):
@@ -194,16 +197,39 @@ class CapacityTests(unittest.TestCase):
         pwsh.write_text("#!/bin/sh\n")
         pwsh.chmod(0o755)
         out = root / "stock-draft"
+        flags = [
+            "--scenario", "a", "--scenario", "b",
+            "--server", sys.executable, "--bot", sys.executable,
+            "--mods-directory", str(kit_dir), "--harness", sys.executable,
+            "--gradle-home", str(gradle), "--java", str(java),
+            "--pwsh", str(pwsh), "--companion", str(comp),
+        ]
         with patch.object(native_batch, "ROOT", repo):
-            rc = cohort.prepare_stock([
-                str(out), "--scenario", "a", "--scenario", "b",
-                "--server", sys.executable, "--bot", sys.executable,
-                "--mods-directory", str(kit_dir), "--harness", sys.executable,
-                "--gradle-home", str(gradle), "--java", str(java),
-                "--pwsh", str(pwsh), "--companion", str(comp),
-            ])
+            rc = cohort.prepare_stock([str(out), *flags])
         self.assertEqual(rc, 0)
         plan = cohort.read_json(out / "cohort.json")
         self.assertEqual(len(plan["tasks"]), 2)
         self.assertEqual([t["scenario"] for t in plan["tasks"]], ["a", "b"])
         self.assertEqual(plan["tasks"][1]["port"] - plan["tasks"][0]["port"], 2)
+        self.assertTrue(all("linux_natives" not in t["rig"] for t in plan["tasks"]))
+
+        mirror = root / "mirror"
+        mirror.mkdir()
+        wrong = root / "mirror.zip"
+        wrong.write_bytes(b"not a mirror directory")
+        selected = root / "draft-mirror"
+        with patch.object(native_batch, "ROOT", repo):
+            self.assertEqual(cohort.prepare_stock(
+                [str(selected), *flags, "--linux-natives", str(mirror)]), 0)
+            pinned = cohort.read_json(selected / "cohort.json")
+            for task in pinned["tasks"]:
+                self.assertEqual(task["rig"]["linux_natives"], dict(
+                    path=str(mirror), sha256=cohort.LINUX_NATIVE_MIRROR_SHA256))
+                self.assertIn("scenario", task)
+                self.assertNotIn("scenarios", task)
+            for i, invalid in enumerate((root / "missing", wrong)):
+                rejected = root / f"rejected-{i}"
+                with self.assertRaises(SystemExit) as error:
+                    cohort.prepare_stock([str(rejected), *flags, "--linux-natives", str(invalid)])
+                self.assertEqual(error.exception.code, 1)
+                self.assertFalse(rejected.exists())
