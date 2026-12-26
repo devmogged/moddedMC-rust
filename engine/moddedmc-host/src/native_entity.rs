@@ -116,6 +116,17 @@ static KINDS: LazyLock<RwLock<KindMap>> = LazyLock::new(RwLock::default);
 static PROJECTILES: LazyLock<RwLock<HashMap<String, NamedProjectile>>> =
     LazyLock::new(RwLock::default);
 
+/// Logical names of committed native Interaction actors, independent of living mobs.
+/// The pack builder only needs names, not callbacks or carrier implementation details.
+pub(crate) fn registered_actor_kinds() -> Vec<String> {
+    PROJECTILES
+        .read()
+        .unwrap_or_else(PoisonError::into_inner)
+        .keys()
+        .cloned()
+        .collect()
+}
+
 pub static NAMED_PROJECTILES: abi::NamedProjectilesV1 = abi::NamedProjectilesV1 {
     size: size_of::<abi::NamedProjectilesV1>(),
     register: stage_named_projectile,
