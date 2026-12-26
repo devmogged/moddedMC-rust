@@ -219,7 +219,7 @@ jobs:
           sha256sum "$host" "$bot" "$mods/alexs-mobs.mmc"
           port=30771
           failed=0
-          for case in lobster-health-order lobster-ground-flop-{cod,pupfish,restart,bucket} hawk-sting-{cod,lobster} sting-creature-type moose-wolf-carrier {moose,bison}-retaliation-carrier bison-charge-speed squid-{lightning,styled-names} enderiophage-{spawn-eggs,effect-expiry}; do
+          for case in lobster-health-order lobster-ground-flop-{cod,pupfish,restart,bucket} hawk-sting-{cod,lobster} sting-creature-type moose-wolf-carrier {moose,bison}-retaliation-carrier bison-{charge-speed,charge-restart,charged-strike} squid-{lightning,styled-names} enderiophage-{spawn-eggs,effect-expiry}; do
             pwsh -NoProfile -File scripts/scenario.ps1 -Scenario "tests/scenarios/alexs-mobs-$case.txt" -RunDir "run/ci-alex-$case" -Port "$port" -Seed 23410 -ViewDistance 4 -DefaultSimulationDistance 4 -Compression -RequiredMmcCount 1 -NoCache -FailFast -Exe "$host" -BotExe "$bot" -ModsDirectory "$mods" || failed=1
             port=$((port + 2))
           done

@@ -590,6 +590,19 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
     };
     let mut s = State::load(mob);
     s.initialize();
+    if mob.age() == Some(1) && s.charged_speed_applied {
+        // The release saves the ordinary attribute but not the charge, target, or
+        // its hasChargedSpeed latch. A freshly spawned actor cannot already have
+        // completed a previous charge-speed write before this first lifecycle tick.
+        s.charging = false;
+        s.charged_speed_applied = false;
+        s.partner = None;
+        s.target = None;
+        s.retaliation = false;
+        s.last_hit = None;
+        s.start(Animation::None);
+        ai.set_target(world, mob, None);
+    }
     mob.set_step_height(1.1);
     if mob.age() == Some(1)
         && let Ok(g) = mob_ai::require_goal_control()
