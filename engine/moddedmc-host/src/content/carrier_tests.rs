@@ -169,6 +169,24 @@ fn test_registration(
 }
 
 #[test]
+fn flower_pot_states_must_share_the_native_template_and_implicit_entity() {
+    let (_, single) = test_registration("test:pot", Block::POTTED_POPPY.default_state, 1, true);
+    let (_, mut multi) =
+        test_registration("test:pot", Block::POTTED_POPPY.default_state, 2, true);
+    let (_, mut empty) =
+        test_registration("test:pot", Block::POTTED_POPPY.default_state, 1, true);
+    empty.states.clear();
+    let (_, explicit) =
+        test_registration("test:pot", Block::POTTED_POPPY.default_state, 2, false);
+    assert!(flower_pot_eligible(&single));
+    assert!(flower_pot_eligible(&multi));
+    assert!(!flower_pot_eligible(&empty));
+    assert!(!flower_pot_eligible(&explicit));
+    multi.states[1].physical = Block::STONE.default_state;
+    assert!(!flower_pot_eligible(&multi));
+}
+
+#[test]
 fn carrier_pools_are_disjoint_and_never_reserve_replacements() -> io::Result<()> {
     let full: Vec<_> = full_cube_carriers().collect();
     let (non_cube, overflow_dry, overflow_wet) = non_cube_ordinary_carriers()?;

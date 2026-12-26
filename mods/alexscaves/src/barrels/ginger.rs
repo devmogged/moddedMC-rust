@@ -1,4 +1,4 @@
-//! Resident ground-item collection and Gingerbarrel payment from Caves 2.0.2.
+//! Native ground-item collection, Gingerbarrel payment and oven-member expiry from Caves 2.0.2.
 use std::{
     collections::{BTreeMap, BTreeSet},
     sync::{Mutex, OnceLock, PoisonError},
@@ -17,6 +17,7 @@ use moddedmc_api::{
 };
 
 use super::{GINGER_SLOTS, Inventory, Nbt, barrel, prepare};
+use crate::confection_oven::{self, DeliveryRole};
 
 const BARREL: &str = "alexscaves:gingerbarrel";
 const TAG: &str = "alexscaves:gingerbread_man_steals";
@@ -33,6 +34,7 @@ static STATES: OnceLock<Vec<u32>> = OnceLock::new();
 enum Delivery {
     Pickup(i32),
     Deposit(Pos, u64),
+    Expire,
 }
 
 type Ready = BTreeMap<(&'static str, [u8; 16]), Delivery>;
@@ -46,9 +48,22 @@ fn queue(world: World<'_>, mob: Entity<'_>, delivery: Delivery) {
         return;
     };
     let mut ready = READY.lock().unwrap_or_else(PoisonError::into_inner);
-    if ready.len() < 512 {
-        ready.insert((dimension, uuid), delivery);
+    let key = (dimension, uuid);
+    let has_space = ready.len() < 512;
+    if let Some(current) = ready.get_mut(&key) {
+        // A native lifetime reaching expiry wins over its previously queued goal.
+        if matches!(delivery, Delivery::Expire)
+            || (has_space && !matches!(current, Delivery::Expire))
+        {
+            *current = delivery;
+        }
+    } else if has_space {
+        ready.insert(key, delivery);
     }
+}
+
+pub(crate) fn queue_expiry(world: World<'_>, mob: Entity<'_>) {
+    queue(world, mob, Delivery::Expire);
 }
 
 // Like the bear's paid result, this runs outside the native goal's shared
@@ -79,14 +94,18 @@ pub(crate) fn publish_ready(world: World<'_>) {
     for (uuid, delivery) in ready {
         if let Some(id) = mobs.by_uuid(world, &uuid) {
             api.with_entity(world, id, |mob| {
-                if mobs.kind(mob) == Some(KIND) && available(mob) {
+                if mobs.kind(mob) == Some(KIND) {
                     match delivery {
-                        Delivery::Pickup(id) => {
+                        Delivery::Expire => {
+                            confection_oven::expire(world, mob);
+                        }
+                        Delivery::Pickup(id) if available(mob) => {
                             pick_up(world, mob, id);
                         }
-                        Delivery::Deposit(at, token) => {
+                        Delivery::Deposit(at, token) if available(mob) => {
                             settle(world, mob, at, token);
                         }
+                        _ => {}
                     }
                 }
             });
@@ -98,12 +117,26 @@ fn pick_up(world: World<'_>, mob: Entity<'_>, id: i32) -> Option<()> {
     if occupied(mob).is_some() {
         return None;
     }
-    let api = inventory_menu::require_managed_mob_delivery().ok()?;
+    let role = confection_oven::delivery_role(mob)?;
     let stacks = stacks::require().ok()?;
     entities::require().ok()?.with_entity(world, id, |item| {
         let raw = stacks.entity_stack(item)?;
-        eligible(&raw)?;
-        if !api.pick_up_one(world, mob, item, &raw) {
+        let picked = match &role {
+            DeliveryRole::Resident => {
+                eligible(&raw, false)?;
+                inventory_menu::require_managed_mob_delivery()
+                    .ok()?
+                    .pick_up_one(world, mob, item, &raw)
+            }
+            DeliveryRole::Oven(state) => {
+                eligible(&raw, true)?;
+                inventory_menu::require_managed_mob_custody()
+                    .ok()?
+                    .pick_up_mature_one(world, mob, item, &raw, confection_oven::ACTOR, state)
+            }
+            DeliveryRole::Expired => false,
+        };
+        if !picked {
             return None;
         }
         let _ = equipment::require().map(|gear| gear.swing_living_arm(mob, false));
@@ -142,9 +175,17 @@ fn occupied(mob: Entity<'_>) -> Option<Vec<u8>> {
     equipment::require().ok()?.living_held_stack(mob, false)
 }
 
+fn delivery_oven(mob: Entity<'_>) -> Option<bool> {
+    match confection_oven::delivery_role(mob)? {
+        DeliveryRole::Resident => Some(false),
+        DeliveryRole::Oven(_) => Some(true),
+        DeliveryRole::Expired => None,
+    }
+}
+
 fn available(mob: Entity<'_>) -> bool {
     mob.flags() & abi::ENTITY_ALIVE != 0
-        && !crate::confection_oven::oven_born(mob)
+        && delivery_oven(mob).is_some()
         && mob_ai::require().is_ok_and(|ai| ai.target(mob).is_none())
 }
 
@@ -159,9 +200,21 @@ fn tagged(item: &Nbt) -> bool {
     name(item).is_some_and(|id| tags::require().is_ok_and(|t| t.contains("item", TAG, id)))
 }
 
-fn eligible(raw: &[u8]) -> Option<Nbt> {
+fn eligible(raw: &[u8], oven: bool) -> Option<Nbt> {
     let item = fastnbt::from_bytes(raw).ok()?;
-    tagged(&item).then_some(crate::workstations::normalize_stack(item))
+    (if oven { name(&item).is_some() } else { tagged(&item) })
+        .then_some(crate::workstations::normalize_stack(item))
+}
+
+fn eligible_ground(world: World<'_>, item: Entity<'_>, raw: &[u8], oven: bool) -> Option<Nbt> {
+    if oven
+        && !inventory_menu::require_managed_mob_custody()
+            .ok()?
+            .mature_item(world, item)
+    {
+        return None;
+    }
+    eligible(raw, oven)
 }
 
 fn distance(a: [f64; 3], b: [f64; 3]) -> f64 {
@@ -188,6 +241,9 @@ impl StatefulGoal for Pickup {
         if now < self.next || !available(mob) || occupied(mob).is_some() {
             return false;
         }
+        let Some(oven) = delivery_oven(mob) else {
+            return false;
+        };
         // Released mature targets probe on the world’s ten-tick gate.
         self.next = now.saturating_add(10 - now.rem_euclid(10));
         let [x, y, z] = view.position.map(|v| v + 0.5);
@@ -202,7 +258,7 @@ impl StatefulGoal for Pickup {
             .filter_map(|id| {
                 entities
                     .with_entity(world, id, |item| {
-                        eligible(&stacks.entity_stack(item)?)?;
+                        eligible_ground(world, item, &stacks.entity_stack(item)?, oven)?;
                         Some((id, distance(view.position, item.view()?.position)))
                     })
                     .flatten()
@@ -226,10 +282,14 @@ impl StatefulGoal for Pickup {
         ) else {
             return;
         };
+        let Some(oven) = delivery_oven(mob) else {
+            self.target = None;
+            return;
+        };
         let action = entities.with_entity(world, id, |item| {
             let at = item.view()?.position;
             let raw = stacks.entity_stack(item)?;
-            eligible(&raw)?;
+            eligible_ground(world, item, &raw, oven)?;
             let d = distance(at, view.position);
             if d > 400. {
                 return None;
@@ -355,14 +415,19 @@ fn settle(world: World<'_>, mob: Entity<'_>, at: Pos, token: u64) -> Option<bool
     if inventory.nbt.contains_key("LootTable") {
         return None;
     }
-    if insert(&mut inventory.slots, eligible(&raw)?).is_some() {
+    let oven = delivery_oven(mob)?;
+    if insert(&mut inventory.slots, eligible(&raw, oven)?).is_some() {
         return None;
     }
-    let remainder = armor(&mut inventory.slots, || mob.combat_random_float())?
-        .as_ref()
-        .map(fastnbt::to_bytes)
-        .transpose()
-        .ok()?;
+    let remainder = if oven {
+        None
+    } else {
+        armor(&mut inventory.slots, || mob.combat_random_float())?
+            .as_ref()
+            .map(fastnbt::to_bytes)
+            .transpose()
+            .ok()?
+    };
     Some(
         inventory_menu::require_managed_mob_delivery()
             .ok()?
@@ -443,7 +508,10 @@ impl StatefulGoal for Deposit {
         if now < self.next || !available(mob) {
             return false;
         }
-        let Some(item) = occupied(mob).and_then(|raw| eligible(&raw)) else {
+        let Some(oven) = delivery_oven(mob) else {
+            return false;
+        };
+        let Some(item) = occupied(mob).and_then(|raw| eligible(&raw, oven)) else {
             return false;
         };
         self.next = now.saturating_add(20 + i64::from(mob.combat_random_int(30).unwrap_or(0)));

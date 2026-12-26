@@ -888,9 +888,13 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         }
         (abi::MANAGED_MOB_TRANSACTIONS, 1) => {
             native::request_pre_world();
-            ptr::from_ref(&crate::player_transactions::managed_mob::TABLE.base).cast()
+            ptr::from_ref(&crate::player_transactions::managed_mob::TABLE.base.base).cast()
         }
         (abi::MANAGED_MOB_TRANSACTIONS, 2) => {
+            native::request_pre_world();
+            ptr::from_ref(&crate::player_transactions::managed_mob::TABLE.base).cast()
+        }
+        (abi::MANAGED_MOB_TRANSACTIONS, 3) => {
             native::request_pre_world();
             ptr::from_ref(&crate::player_transactions::managed_mob::TABLE).cast()
         }

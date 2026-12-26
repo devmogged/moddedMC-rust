@@ -558,6 +558,99 @@ impl ManagedMobDelivery {
     }
 }
 
+#[derive(Clone, Copy)]
+pub struct ManagedMobCustody(&'static abi::ManagedMobTransactionsV3);
+
+pub fn require_managed_mob_custody() -> Result<ManagedMobCustody, InterfaceUnavailable> {
+    // SAFETY: this requests the complete published version-three table.
+    unsafe { require_interface(abi::MANAGED_MOB_TRANSACTIONS, 3) }.map(ManagedMobCustody)
+}
+
+pub struct MobHandsRelease<'a> {
+    pub uuid: [u8; 16],
+    pub position: [f64; 3],
+    /// None leaves this hand untouched; Some(empty) requires an actually empty hand.
+    pub main: Option<&'a [u8]>,
+    pub off: Option<&'a [u8]>,
+    /// One exact compound owned by the registered actor's module, if required.
+    pub data: Option<MobCustodyData<'a>>,
+}
+
+pub struct MobCustodyData<'a> {
+    pub key: &'a str,
+    pub expected: &'a [u8],
+    pub replacement: &'a [u8],
+}
+
+impl MobCustodyData<'_> {
+    fn raw(&self) -> abi::ActorDataEdit {
+        abi::ActorDataEdit {
+            key: abi::Str::new(self.key.as_bytes()),
+            expected: abi::Str::new(self.expected),
+            replacement: abi::Str::new(self.replacement),
+        }
+    }
+}
+
+impl ManagedMobCustody {
+    /// Tests the released entity session tick count, not the persisted or merged item Age.
+    pub fn mature_item(self, world: World<'_>, item: crate::entities::Entity<'_>) -> bool {
+        // SAFETY: both handles are borrowed for the synchronous observation.
+        unsafe { (self.0.mature_item)(world.raw(), item.raw()) }
+    }
+
+    /// The owner calls this on its ordinary serial world tick. The exact owner-data
+    /// witness is checked again after the native pickup event, before the physical debit.
+    pub fn pick_up_mature_one(
+        self,
+        world: World<'_>,
+        mob: crate::entities::Entity<'_>,
+        item: crate::entities::Entity<'_>,
+        expected: &[u8],
+        key: &str,
+        state: &[u8],
+    ) -> bool {
+        let data = MobCustodyData {
+            key,
+            expected: state,
+            replacement: state,
+        }
+        .raw();
+        // SAFETY: handles, stack and exact owner-state witness remain borrowed for the call.
+        unsafe {
+            (self.0.pick_up_mature_one)(
+                world.raw(),
+                mob.raw(),
+                item.raw(),
+                abi::Str::new(expected),
+                &raw const data,
+            )
+        }
+    }
+
+    /// The serial registered owner may release only actual native selected hands.
+    /// No caller-provided output stack or drop position is admitted.
+    pub fn release_hands(
+        self,
+        world: World<'_>,
+        mob: crate::entities::Entity<'_>,
+        edit: MobHandsRelease<'_>,
+    ) -> bool {
+        let data = edit.data.as_ref().map(MobCustodyData::raw);
+        let selected = u8::from(edit.main.is_some()) | (u8::from(edit.off.is_some()) << 1);
+        let raw = abi::ManagedMobHandsRelease {
+            uuid: edit.uuid,
+            position: abi::Vec3(edit.position),
+            selected,
+            main: abi::Str::new(edit.main.unwrap_or_default()),
+            off: abi::Str::new(edit.off.unwrap_or_default()),
+            data: data.as_ref().map_or(std::ptr::null(), std::ptr::from_ref),
+        };
+        // SAFETY: handles and every exact image remain borrowed until the call returns.
+        unsafe { (self.0.release_hands)(world.raw(), mob.raw(), &raw const raw) }
+    }
+}
+
 impl ManagedMobTransactions {
     /// Commit the proposed menu click and exact registered mob state together.
     /// The caller validates menu ownership and maps its backing slot images to

@@ -7103,6 +7103,16 @@ fn durable_actor_compare(
         });
     }
     transfer.edits.extend(publications);
+    if transfer.edits.is_empty()
+        && matches!(kind, PayloadKind::ManagedMob(guard) if guard.checked_empty_release())
+        && !external_call
+        && block.is_none()
+        && player.is_none()
+    {
+        // The V3 empty-hand retry has already compared the actual native and flushed
+        // hands and exact owner data. There is nothing to debit or publish.
+        return Some(());
+    }
     let publish = || {
         if external_call {
             saved_data::acknowledge_external_checkpoint();

@@ -5686,7 +5686,7 @@ unsafe extern "C" fn compare_state_container_insert(
         .is_some()
 }
 
-fn receiver_owner(base: &dyn EntityBase) -> Option<&'static str> {
+pub(crate) fn receiver_owner(base: &dyn EntityBase) -> Option<&'static str> {
     let kind = registered_kind(base)?;
     types().get(kind).map(|registration| registration.owner)
 }

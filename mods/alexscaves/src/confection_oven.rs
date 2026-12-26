@@ -7,6 +7,8 @@ use moddedmc_api::{
     abi::{self, EntityChange},
     content::{Content, EntitySnapshot, World, WorldExtension},
     entities::{self, EntitiesExtension, Entity},
+    equipment,
+    inventory_menu::{self, MobCustodyData, MobHandsRelease},
     mobs::{self, MobsExtension},
     tags,
 };
@@ -18,7 +20,7 @@ use crate::release_saved_fields::confection_oven::{
 const OVEN: &str = "alexscaves:confection_oven";
 pub(crate) const ID: &str = OVEN;
 pub(crate) const MAN: &str = "alexscaves:gingerbread_man";
-const ACTOR: &str = "alexscaves:confection_oven_spawn";
+pub(crate) const ACTOR: &str = "alexscaves:confection_oven_spawn";
 const MEMBERS: &str = "ReleasedWaveMembers";
 const COOKING: i32 = 100;
 const COOLING: i32 = 300;
@@ -58,6 +60,8 @@ pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
     entities.require_extension(EntitiesExtension::Data)?;
     entities.require_extension(EntitiesExtension::Movement)?;
     entities.require_extension(EntitiesExtension::Carriers)?;
+    entities.require_extension(EntitiesExtension::Damage)?;
+    inventory_menu::require_managed_mob_custody()?;
     mobs::require()?.require_extension(MobsExtension::Taming)?;
     mobs::require_lifecycle()?;
     mobs::require_loot()?.require_deferred_death_drops()?;
@@ -239,8 +243,12 @@ struct OvenMan {
 
 impl OvenMan {
     fn load(mob: Entity<'_>) -> Option<Self> {
-        let stored: Self = fastnbt::from_bytes(&mob.data(ACTOR)?).ok()?;
-        ((0..=COOLING).contains(&stored.remaining)
+        Self::decode(&mob.data(ACTOR)?)
+    }
+
+    fn decode(raw: &[u8]) -> Option<Self> {
+        let stored: Self = fastnbt::from_bytes(raw).ok()?;
+        ((-1..=COOLING).contains(&stored.remaining)
             && (0..VARIANTS).contains(&stored.variant)
             && (0..=MAX_RGB).contains(&stored.team))
         .then_some(stored)
@@ -251,20 +259,84 @@ impl OvenMan {
     }
 }
 
-pub(crate) fn tick_man(mob: Entity<'_>) {
+pub(crate) enum DeliveryRole {
+    Resident,
+    Oven(Vec<u8>),
+    Expired,
+}
+
+pub(crate) fn delivery_role(mob: Entity<'_>) -> Option<DeliveryRole> {
+    let Some(raw) = mob.data(ACTOR) else {
+        return Some(DeliveryRole::Resident);
+    };
+    let data = OvenMan::decode(&raw)?;
+    Some(if data.remaining < 0 {
+        DeliveryRole::Expired
+    } else {
+        DeliveryRole::Oven(raw)
+    })
+}
+
+// Existing combat targeting continues to distinguish registered oven members.
+pub(crate) fn oven_born(mob: Entity<'_>) -> bool {
+    OvenMan::load(mob).is_some()
+}
+
+pub(crate) fn tick_man(world: World<'_>, mob: Entity<'_>) {
     let Some(mut data) = OvenMan::load(mob) else {
         return;
     };
-    if data.remaining == 0 {
-        mob.discard();
+    // The released post-decrement expires only after the previous zero tick.
+    // At -1, stop our delivery work and settle on the next serial owner boundary.
+    if data.remaining < 0 {
+        crate::barrels::ginger::queue_expiry(world, mob);
     } else {
         data.remaining -= 1;
-        data.save(mob);
+        if data.save(mob) && data.remaining < 0 {
+            crate::barrels::ginger::queue_expiry(world, mob);
+        }
     }
 }
 
-pub(crate) fn oven_born(mob: Entity<'_>) -> bool {
-    OvenMan::load(mob).is_some()
+pub(crate) fn expire(world: World<'_>, mob: Entity<'_>) -> Option<()> {
+    let raw = mob.data(ACTOR)?;
+    if OvenMan::decode(&raw)?.remaining >= 0 || mob.flags() & abi::ENTITY_ALIVE == 0 {
+        return None;
+    }
+    let uuid = mobs::require().ok()?.uuid(mob)?;
+    let position = mob.view()?.position;
+    let gear = equipment::require().ok()?;
+    let main = gear.living_held_stack(mob, true).unwrap_or_default();
+    let off = gear.living_held_stack(mob, false).unwrap_or_default();
+    // Each exact selected hand is compared against both live native gear and
+    // its saved root. A missing SDK image is not evidence of an empty native hand.
+    if !inventory_menu::require_managed_mob_custody().ok()?.release_hands(
+        world,
+        mob,
+        MobHandsRelease {
+            uuid,
+            position,
+            main: Some(&main),
+            off: Some(&off),
+            data: Some(MobCustodyData {
+                key: ACTOR,
+                expected: &raw,
+                replacement: &raw,
+            }),
+        },
+    ) {
+        return None;
+    }
+    // Native generic kill remains an ordinary damage decision. No transaction
+    // lock survives the payout; a veto or interruption retries only held gear.
+    if mob.data(ACTOR).as_deref() == Some(raw.as_slice())
+        && mobs::require().ok()?.uuid(mob)? == uuid
+        && mob.view()?.position == position
+        && mob.flags() & abi::ENTITY_ALIVE != 0
+    {
+        mob.hurt("minecraft:generic_kill", f32::MAX);
+    }
+    Some(())
 }
 
 fn publish(world: World<'_>, at: Pos, facing: Facing, color: i32) -> Option<[u8; 16]> {
@@ -431,5 +503,28 @@ fn advance(
         && let Some(metadata) = clock.write(&mut data)
     {
         world.compare_entity(pos, &image, &metadata);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn oven_lifetime_retains_only_the_released_expired_boundary() -> Result<(), &'static str> {
+        for remaining in [-2, -1, 0, COOLING, COOLING + 1] {
+            let state = OvenMan {
+                at: [1, 2, 3],
+                team: 0,
+                variant: 0,
+                remaining,
+            };
+            let raw = fastnbt::to_bytes(&state).map_err(|_| "encode oven member")?;
+            assert_eq!(
+                OvenMan::decode(&raw).is_some(),
+                (-1..=COOLING).contains(&remaining)
+            );
+        }
+        Ok(())
     }
 }
