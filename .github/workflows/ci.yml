@@ -260,6 +260,187 @@ jobs:
           else
             echo "No engine unit/integration tests present; skipping cargo test."
           fi
+      - name: Verify owned Creative visibility on exact old and new native hosts
+        if: github.event_name == 'pull_request' && github.event.pull_request.number == 4996 && github.event.pull_request.draft == true && github.event.pull_request.head.repo.full_name == github.repository
+        timeout-minutes: 28
+        shell: bash
+        env:
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          APP_PRODUCT: 95edad84e38426211113fa21a10b71a255aa2e7b
+          APP_BASE: 0b5ac63481744f1ab897138d23b059d657423611
+          APP_PIN: 876ed03cefe10107e595fd8aafaf137ba7d39b6f
+        run: |
+          set -euo pipefail
+          [[ "$PR_HEAD" =~ ^[0-9a-f]{40}$ ]]
+          merge_head=$(git rev-parse HEAD)
+          old_engine=$(git -C engine/pumpkin rev-parse HEAD)
+          git fetch --no-tags --no-recurse-submodules --depth=6 origin "$PR_HEAD"
+          test "$(git rev-parse FETCH_HEAD)" = "$PR_HEAD"
+          test "$(git rev-parse "$PR_HEAD^")" = "$APP_PRODUCT"
+          test "$(git diff --name-only "$APP_PRODUCT" "$PR_HEAD")" = ".github/workflows/ci.yml"
+          git fetch --no-tags --no-recurse-submodules --depth=1 origin "$APP_BASE"
+          test "$(git rev-parse FETCH_HEAD)" = "$APP_BASE"
+          git merge-base --is-ancestor "$APP_BASE" "$APP_PRODUCT"
+          test "$(git diff --name-only "$APP_BASE" "$APP_PRODUCT" | LC_ALL=C sort)" = "$(printf '%s\n' api/src/abi.rs api/src/items.rs docs/COMPANION.md docs/MOD-ABI.md engine/moddedmc-host/src/content.rs engine/moddedmc-host/src/content_pack.rs mods/alexs-mobs/src/pack6f_extras.rs mods/alexs-mobs/src/pack6n_items.rs scripts/creative_visibility_receipt.py scripts/test_port_creative_visibility_receipt.py tests/client/host-item-creative-visibility.txt tests/fixtures/abi-item-creative/Cargo.lock tests/fixtures/abi-item-creative/Cargo.toml tests/fixtures/abi-item-creative/README.md tests/fixtures/abi-item-creative/alex-creative.json tests/fixtures/abi-item-creative/resources/assets/abi_creative_visibility/moddedmc/creative.json tests/fixtures/abi-item-creative/src/lib.rs tests/scenarios/host-item-creative-visibility.txt)"
+          test "$(git rev-parse "$APP_BASE:engine/pumpkin")" = "$APP_PIN"
+          test "$(git rev-parse "$APP_PRODUCT:engine/pumpkin")" = "$APP_PIN"
+          repo="$PWD"
+          mkdir -p "$repo/target"
+          proof=$(mktemp -d "$repo/target/creative-visibility.XXXXXX")
+          trap 'git -C engine/pumpkin checkout --detach "$old_engine"; git checkout --detach "$merge_head"' EXIT
+          git -C engine/pumpkin fetch --no-tags --no-recurse-submodules --depth=1 https://github.com/devmogged/mmc-engine.git "$APP_PIN"
+          test "$(git -C engine/pumpkin rev-parse FETCH_HEAD)" = "$APP_PIN"
+          git -C engine/pumpkin checkout --detach "$APP_PIN"
+          test "$(git -C engine/pumpkin rev-parse HEAD)" = "$APP_PIN"
+          git checkout --detach "$APP_BASE"
+          test "$(git rev-parse HEAD)" = "$APP_BASE"
+          (cd engine && cargo build --locked -p pack-dev)
+          cp engine/target/debug/pack-dev "$proof/host-old"
+          git checkout --detach "$APP_PRODUCT"
+          test "$(git rev-parse HEAD)" = "$APP_PRODUCT"
+          test "$(git -C engine/pumpkin rev-parse HEAD)" = "$APP_PIN"
+          (cd engine && cargo build --locked -p pack-dev -p moddedmc-bot)
+          cp engine/target/debug/pack-dev "$proof/host-new"
+          cp engine/target/debug/moddedmc-bot "$proof/bot"
+          sha256sum "$proof/host-old" "$proof/host-new" "$proof/bot"
+          if cmp -s "$proof/host-old" "$proof/host-new"; then
+            echo "The native host executables are unexpectedly identical" >&2
+            exit 1
+          fi
+          export MODDEDMC_ASSET_JARS="$PUMPKIN_MINECRAFT_SERVER_JAR"
+          mkdir "$proof/mods"
+          cargo build --locked --profile pack -p alexs-mobs
+          pwsh -NoProfile -File scripts/pack-mod.ps1 -Crate alexs-mobs -OutDir "$proof/mods"
+          fixture="$repo/tests/fixtures/abi-item-creative"
+          cargo build --locked --release --manifest-path "$fixture/Cargo.toml" --target-dir "$proof/fixture-target"
+          python3 - "$proof" "$fixture" <<'PY'
+          import json
+          import sys
+          import zipfile
+          from pathlib import Path
+          proof, fixture = map(Path, sys.argv[1:])
+          package = proof / "mods/abi_creative_visibility.mmc"
+          with zipfile.ZipFile(package, "x", compression=zipfile.ZIP_DEFLATED) as archive:
+              archive.writestr("mod.json", json.dumps({
+                  "id": "abi_creative_visibility", "version": "0.1.0", "abi": 1,
+                  "dependencies": ["alexs-mobs"],
+              }))
+              archive.write(proof / "fixture-target/release/libabi_item_creative.so", "linux-x86_64.so")
+              name = "assets/abi_creative_visibility/moddedmc/creative.json"
+              archive.write(fixture / "resources" / name, name)
+          with zipfile.ZipFile(proof / "mods/alexs-mobs.mmc", "a", compression=zipfile.ZIP_DEFLATED) as archive:
+              name = "assets/alexsmobs/moddedmc/creative.json"
+              if name in archive.namelist():
+                  raise SystemExit("normal Alex package unexpectedly has an authored catalog")
+              archive.write(fixture / "alex-creative.json", name)
+          PY
+          sha256sum "$proof"/mods/*.mmc
+          git diff --exit-code -- Cargo.lock engine/Cargo.lock tests/fixtures/abi-item-creative/Cargo.lock
+          scenario="$repo/tests/scenarios/host-item-creative-visibility.txt"
+          sha256sum "$scenario" "$repo/scripts/creative_visibility_receipt.py"
+          echo "Exact old app=$APP_BASE new app=$APP_PRODUCT workflow=$PR_HEAD engine=$APP_PIN"
+          failed=0
+          port=30855
+          for which in old new; do
+            run="run/ci-creative-visibility-$which"
+            test ! -e "$repo/$run"
+            work="$proof/$which"
+            mkdir "$work"
+            (
+              cd "$work"
+              unset MODDEDMC_PACK_URL MODDEDMC_BOT_CAPTURE MODDEDMC_BOT_CAPTURE_RETAIN MODDEDMC_BOT_HARNESS
+              export MODDEDMC_PACK_BIND="127.0.0.1:$((port+1))"
+              pwsh -NoProfile -File "$repo/scripts/scenario.ps1" -Scenario "$scenario" -RunDir "$run" -Port "$port" -Seed 42 -ViewDistance 4 -DefaultSimulationDistance 4 -ModsDirectory "$proof/mods" -RequiredMmcCount 2 -NoCache -FailFast -Keep -Exe "$proof/host-$which" -BotExe "$proof/bot"
+            ) > "$work/stdout.log" 2>&1 &
+            scenario_pid=$!
+            # Read exactly the generated archive from its actual loopback HTTP
+            # route while the owned scenario is alive. No public tunnel or upload.
+            if python3 - "$repo/$run/cache/moddedmc" "$((port+1))" "$work/served.zip" <<'PY'
+          import hashlib
+          import sys
+          import time
+          import urllib.error
+          import urllib.request
+          from pathlib import Path
+          cache, port, output = Path(sys.argv[1]), int(sys.argv[2]), Path(sys.argv[3])
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self, req, fp, code, msg, headers, newurl):
+                  return None
+          opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
+          limit = time.monotonic() + 180
+          pack = None
+          response = None
+          while time.monotonic() < limit:
+              paths = list(cache.glob("resource-pack-*.zip"))
+              if len(paths) > 1:
+                  raise SystemExit("more than one pack in the fresh run")
+              if paths:
+                  pack = paths[0]
+                  name_hash = pack.name.removeprefix("resource-pack-").removesuffix(".zip")
+                  if len(name_hash) != 40 or any(c not in "0123456789abcdef" for c in name_hash):
+                      raise SystemExit("unexpected generated pack route")
+                  try:
+                      response = opener.open(f"http://127.0.0.1:{port}/{pack.name}", timeout=5)
+                  except (OSError, urllib.error.URLError):
+                      pass
+                  else:
+                      break
+              time.sleep(0.25)
+          if response is None or pack is None:
+              raise SystemExit("actual pack HTTP route did not become reachable")
+          if response.status != 200:
+              response.close()
+              raise SystemExit("unexpected actual pack HTTP response")
+          expected_size = pack.stat().st_size
+          if not 1 <= expected_size <= 256 * 1024 * 1024:
+              raise SystemExit("invalid resource pack size")
+          size = 0
+          with response, output.open("xb") as target:
+              while chunk := response.read(65536):
+                  size += len(chunk)
+                  if size > expected_size:
+                      raise SystemExit("HTTP pack exceeds the generated archive size")
+                  target.write(chunk)
+          def digest(file, constructor):
+              result = constructor()
+              with file.open("rb") as source:
+                  while chunk := source.read(65536):
+                      result.update(chunk)
+              return result.hexdigest()
+          actual = digest(output, hashlib.sha256)
+          if size != expected_size or actual != digest(pack, hashlib.sha256):
+              raise SystemExit("HTTP transfer did not match the generated ZIP")
+          if pack.name != f"resource-pack-{digest(output, hashlib.sha1)}.zip":
+              raise SystemExit("actual served SHA1 does not match its route")
+          print(f"Actual served pack: {size} bytes SHA256={actual}")
+          PY
+            then
+              echo "Actual $which pack fetched"
+            else
+              failed=1
+            fi
+            if wait "$scenario_pid"; then
+              echo "Actual $which native scenario passed"
+            else
+              failed=1
+            fi
+            cat "$work/stdout.log"
+            test -f "$repo/$run/scenario.log" || exit 1
+            sha256sum "$repo/$run/scenario.log" "$work/stdout.log"
+            for package in alexs-mobs abi_creative_visibility; do
+              cmp "$proof/mods/$package.mmc" "$repo/$run/mods/$package.mmc" || failed=1
+            done
+            if [[ "$which" == old ]]; then
+              test "$(grep -F -c 'abi_creative_visibility legacy catalog fallback' "$repo/$run/scenario.log")" = 1 || failed=1
+              if grep -qF 'abi_creative_visibility owner and duplicate guards PASS' "$repo/$run/scenario.log"; then failed=1; fi
+            else
+              test "$(grep -F -c 'abi_creative_visibility owner and duplicate guards PASS' "$repo/$run/scenario.log")" = 1 || failed=1
+              if grep -qF 'abi_creative_visibility legacy catalog fallback' "$repo/$run/scenario.log"; then failed=1; fi
+            fi
+            port=$((port+4))
+          done
+          python3 scripts/creative_visibility_receipt.py "$proof/old/served.zip" "$proof/new/served.zip" || failed=1
+          exit "$failed"
       - name: Verify Alex's Mobs combat against the matching server
         if: github.event_name == 'pull_request' && github.head_ref == 'dot/alex-combat-carrier-parity' && github.event.pull_request.head.repo.full_name == github.repository
         timeout-minutes: 20
