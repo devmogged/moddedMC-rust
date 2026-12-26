@@ -186,7 +186,7 @@ fn seed_archive(world: World<'_>, marked: bool) -> Option<bool> {
     let key = *ARCHIVE.get()?;
     let bytes = encode(&synthetic_stock(marked))?;
     Some(
-        data.commit(world, key, &bytes) == Some(true)
+        data.commit(&world, key, &bytes) == Some(true)
             && data.read(&world, key).as_deref() == Some(bytes.as_slice()),
     )
 }
