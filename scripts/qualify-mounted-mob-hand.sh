@@ -22,7 +22,16 @@ run_case() {
     printf 'Starting %s; host=%s\n' "$name" "$host"
     pwsh -NoProfile -File scripts/scenario.ps1 -Scenario "$(realpath "$scenario")" \
         -RunDir "$world" -Port "$port" -Keep -NoCache -FailFast -Seed 1799152104185914547 \
-        -Exe "$host" -BotExe "$bot" -ModsDirectory "$packages" -RequiredMmcCount "$count"
+        -Exe "$host" -BotExe "$bot" -ModsDirectory "$packages" -RequiredMmcCount "$count" | tee "$work/$name.transcript"
+    case "$name" in
+        old-refusal) pairs=3 ;;
+        railways-mounted-job-reverse-normal) pairs=7 ;;
+        railways-mounted-job-reverse-*) pairs=6 ;;
+        railways-mounted-job-normal) pairs=5 ;;
+        railways-mounted-job-*) pairs=4 ;;
+        *) pairs=0 ;;
+    esac
+    if ((pairs)); then python3 scripts/check_mounted_mob_ids.py "$work/$name.transcript" "$pairs"; fi
     cmp -- "$world/mods/create.mmc" "$packages/create.mmc"
     if [[ "$count" == 2 ]]; then cmp -- "$world/mods/railways.mmc" "$packages/railways.mmc"; fi
     [[ -s "$world/scenario.log" ]]

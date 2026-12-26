@@ -5,6 +5,7 @@ cmd forceload add 2445 2446 2456 2455
 botstart tester
 await 30 \[bot\] joined as tester
 steps railways-mounted-job-prepare
+steps railways-mounted-job-identity
 bot quit
 cmd save-all flush
 await 30 Saved the game

@@ -21,15 +21,6 @@ cmd tag @e[type=railways:conductor,x=2452.5,y=101,z=2449.5,distance=..2,limit=1]
 cmd tp @e[type=railways:conductor,tag=qa_3079_rider,limit=1] 2450.5 104 2449.5
 await-cmd 15 ActualSeat$ && execute as @e[type=railways:conductor,tag=qa_3079_rider,limit=1] on vehicle if entity @s[type=minecraft:item_display,x=2450.5,y=101.0625,z=2449.5,distance=..0.01,nbt={data:{"create:seat":{}}}] run say ActualSeat
 cmd execute as @e[type=railways:conductor,tag=qa_3079_rider,limit=1] on vehicle run tag @s add qa_3079_root
-cmd scoreboard objectives add r3079 dummy
-cmd execute store result score origR0 r3079 run data get entity @e[type=minecraft:item_display,tag=qa_3079_root,limit=1] UUID[0]
-cmd execute store result score origC0 r3079 run data get entity @e[type=railways:conductor,tag=qa_3079_rider,limit=1] UUID[0]
-cmd execute store result score origR1 r3079 run data get entity @e[type=minecraft:item_display,tag=qa_3079_root,limit=1] UUID[1]
-cmd execute store result score origC1 r3079 run data get entity @e[type=railways:conductor,tag=qa_3079_rider,limit=1] UUID[1]
-cmd execute store result score origR2 r3079 run data get entity @e[type=minecraft:item_display,tag=qa_3079_root,limit=1] UUID[2]
-cmd execute store result score origC2 r3079 run data get entity @e[type=railways:conductor,tag=qa_3079_rider,limit=1] UUID[2]
-cmd execute store result score origR3 r3079 run data get entity @e[type=minecraft:item_display,tag=qa_3079_root,limit=1] UUID[3]
-cmd execute store result score origC3 r3079 run data get entity @e[type=railways:conductor,tag=qa_3079_rider,limit=1] UUID[3]
 bot quit
 botstart tester
 await 30 \[bot\] joined as tester
