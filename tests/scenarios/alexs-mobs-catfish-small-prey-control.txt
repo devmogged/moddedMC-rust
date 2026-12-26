@@ -1,4 +1,4 @@
-# Small Catfish retain the existing loose-item path: three marked diamonds in and exactly one matching stack back out. This is not a bucket-recapture, restart or pickup-delay qualification.
+# Small Catfish must retain loose-item custody: three marked diamonds in and exactly one matching stack back out. This is not a bucket-recapture, restart or pickup-delay qualification.
 # Single-chunk arena. -ViewDistance 3 -SimulationDistance 3
 mods target/mods/alexs-mobs.mmc
 start
@@ -37,6 +37,8 @@ await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:ite
 cmd tick sprint 210t
 await 90 commands\.tick\.sprint\.report
 await-cmd 8 ^Test passed && execute unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}}]
+# The frozen fish itself must hold a serialized stack before the Survival use returns it.
+await-cmd 6 34b, 105b, 116b, 101b, 109b, 115b, 34b, 58b, 91b, 91b && data get entity @e[type=alexsmobs:catfish,limit=1] data.moddedmc.state
 cmd setblock 1028 185 1027 minecraft:air
 bot expect entity-within 20 minecraft:cod near 1028.5 185 1028.5 within 1 count 1
 await 25 ^\[bot\] expect entity ok minecraft:cod .*\(1 visible\)

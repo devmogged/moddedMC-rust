@@ -2,7 +2,7 @@
 
 The [1.22.9 food goal](https://github.com/AlexModGuy/AlexsMobs/blob/4733c6f994a3aaa266168045c3dba7d69018d471/src/main/java/com/github/alexthe666/alexsmobs/entity/EntityCatfish.java#L530-L536) excludes a small mob by its actual species, not by the vanilla shape other clients see. The [feeding code](https://github.com/AlexModGuy/AlexsMobs/blob/4733c6f994a3aaa266168045c3dba7d69018d471/src/main/java/com/github/alexthe666/alexsmobs/entity/EntityCatfish.java#L596-L619) checks whether the fish can see its target.
 
-The port checks the registered species and uses the host’s mob sight test for living prey. It deliberately refuses prey that is riding or carrying another actor. The host’s existing single-mob save/restore does not preserve a whole riding group. It also continues to refuse vanilla prey other than villagers, which this restore interface cannot reconstruct. The loose-item path used by smaller Catfish is unchanged.
+The port checks the registered species and uses the host’s sight test for both living prey and loose food, just as the original goal does. It deliberately refuses prey that is riding or carrying another actor. The host’s existing single-mob save/restore does not preserve a whole riding group. It also continues to refuse vanilla prey other than villagers, which this restore interface cannot reconstruct. Smaller Catfish still store loose item stacks with their count and components.
 
 ## Reproduce the gameplay checks
 
