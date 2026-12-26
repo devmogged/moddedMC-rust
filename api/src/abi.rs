@@ -2325,6 +2325,8 @@ pub struct ItemsV1 {
         item: Str,
         definition: *const ItemWearGaugeDefinition,
     ) -> i32,
+    /// Omit an owned standalone item from the server's Creative catalog.
+    pub hide_from_creative: unsafe extern "C" fn(reg: Reg, item: Str) -> i32,
 }
 
 pub const ITEMS_V1_BASE_SIZE: usize = std::mem::offset_of!(ItemsV1, item_durability);

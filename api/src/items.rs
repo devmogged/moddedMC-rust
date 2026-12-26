@@ -428,6 +428,35 @@ impl Items {
         })
     }
 
+    /// Check whether the host supports explicit Creative catalog exclusion.
+    pub fn require_hide_from_creative(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::ItemsV1, hide_from_creative))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: abi::ITEMS,
+                version: 1,
+            })
+    }
+
+    /// Keep a standalone item staged by this registrar out of the Server Mods
+    /// Creative catalog, even if its plain or component-variant entry is listed.
+    /// Registration, models, ordinary item access and commands remain unchanged.
+    pub fn hide_from_creative(
+        self,
+        reg: &mut Registry<'_>,
+        item: &str,
+    ) -> Result<(), RegistrationError> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::ItemsV1, hide_from_creative))
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        // SAFETY: the table field is size checked and both arguments are borrowed.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).hide_from_creative).read())(reg.reg, s(item))
+        })
+    }
+
     pub fn supports_item_wear_gauge(self) -> bool {
         self.0
             .upto(std::mem::offset_of!(abi::ItemsV1, item_wear_gauge))
