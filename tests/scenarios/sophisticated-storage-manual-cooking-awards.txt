@@ -127,8 +127,12 @@ bot expect inventory-within 10 menu 72
 await 12 ^\[bot\] did: expect inventory-within 10 menu 72$
 bot expect inventory-within 10 slot 33 minecraft:redstone 1
 await 12 ^\[bot\] did: expect inventory-within 10 slot 33 minecraft:redstone 1$
+bot menu-mark
+await 12 ^\[bot\] did: menu-mark$
 bot inventory-click 33 left
 await 12 ^\[bot\] did: inventory-click 33 left$
+bot expect inventory-within 12 menu-after 63
+await 14 ^\[bot\] did: expect inventory-within 12 menu-after 63$
 bot expect inventory-within 10 menu 63
 await 12 ^\[bot\] did: expect inventory-within 10 menu 63$
 bot expect inventory-within 10 slot 1 minecraft:raw_iron 1
