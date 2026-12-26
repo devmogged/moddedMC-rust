@@ -1,0 +1,127 @@
+name: Exact off-ground courtship route acceptance
+
+# Temporary exact draft-only proof; no publishing or privileged credentials.
+on:
+  push:
+    branches: [dot/saints-offground-courtship]
+    paths: [.github/workflows/saints-courtship-check.yml]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: saints-courtship-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  stock:
+    if: github.repository == 'devmogged/moddedMC-rust' && github.ref == 'refs/heads/dot/saints-offground-courtship'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 42
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 35
+          persist-credentials: false
+      - name: Verify the exact draft, engine pin and official host
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD^)" = "536036c5317cbfd319ed6d8128ec23733be037e5"
+          git merge-base --is-ancestor "bd4287a9e0275424f00bf311bb8d01339cd473ab" HEAD^
+          test "$(git diff --name-only HEAD^ HEAD)" = ".github/workflows/saints-courtship-check.yml"
+          test "$(git rev-parse HEAD:engine/pumpkin)" = "876ed03cefe10107e595fd8aafaf137ba7d39b6f"
+          curl --fail --silent --show-error --retry 2 'https://api.github.com/repos/devmogged/moddedMC-rust/pulls/4903' |
+            jq -e --arg sha "$GITHUB_SHA" '.draft == true and .state == "open" and .head.sha == $sha and .head.repo.full_name == "devmogged/moddedMC-rust"'
+          source_sha=450438a200b34b4fe70d08b8301529108d17df5a
+          release='https://api.github.com/repos/devmogged/moddedMC-rust/releases/tags/linux-binaries'
+          check_receipt() {
+            curl --fail --silent --show-error --connect-timeout 10 --max-time 40 "$release" |
+              jq -e --arg name "linux-x86_64-$source_sha.tar.gz" --arg digest 'sha256:b5b1557c85912b701d642c71b89ad12d42173e0553fce8b5e6297418d2c4b9c1' \
+                '[.assets[] | select(.name == $name)] | length == 1 and .[0].id == 943579272 and .[0].state == "uploaded" and .[0].digest == $digest'
+          }
+          check_receipt
+          bash scripts/vm-binaries.sh HEAD "$RUNNER_TEMP/verified-host"
+          check_receipt
+          test "$(cat "$RUNNER_TEMP/verified-host/commit.txt")" = "$source_sha"
+          sha256sum "$RUNNER_TEMP/verified-host/"{pack-dev,moddedmc-bot}
+      - name: Build the unchanged baseline and prove refusal with ordinary follow still working
+        shell: bash
+        run: |
+          set -euo pipefail
+          paths=(mods/saints-dragons/src/breed.rs
+                 mods/saints-dragons/src/combat_nulljaw.rs
+                 mods/saints-dragons/src/flight_route.rs
+                 mods/saints-dragons/src/swim_route.rs)
+          for path in "${paths[@]}"; do
+            git show bd4287a9e0275424f00bf311bb8d01339cd473ab:"$path" > "$path"
+            test "$(git hash-object "$path")" = "$(git rev-parse bd4287a9e0275424f00bf311bb8d01339cd473ab:"$path")"
+          done
+          cargo test --locked -p saints-dragons --lib
+          pwsh -NoProfile -File scripts/pack-mod.ps1 -Crate saints-dragons
+          sha256sum target/mods/saints-dragons.mmc
+          python3 - <<'PY'
+          from pathlib import Path
+          for species in ("nulljaw","volitans"):
+              src = Path(f"tests/scenarios/saints-dragons-{species}-courtship-route.txt")
+              content = src.read_text()
+              assert content.count("5[0-9]{3}$") == 2
+              content = content.replace("5[0-9]{3}$", "0$")
+              if species == "nulljaw":
+                  old = r'await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:spider,nbt={data:{moddedmc:{mob:"saintsdragons:nulljaw"}}},tag=!parent]'
+                  # Only the result assertion changes; every setup/action remains byte-equivalent.
+                  assert content.count(old) == 1
+                  content = content.replace(old, old.replace(r"^Test passed\. Count: 1$", "^Test passed$").replace("execute if entity","execute unless entity"))
+              else:
+                  old = "await-cmd 10 (?i)filled 1 block && fill "
+                  assert content.count(old) == 1
+                  # One execution: a mistakenly produced egg may not be erased by a retry.
+                  line = next(row for row in content.splitlines() if row.startswith(old))
+                  command = "cmd fill " + line[len(old):]
+                  content = content.replace(line, command + "\nawait 10 (?i)No blocks were filled")
+              src.with_name(f"saints-{species}-courtship-baseline.txt").write_text(content)
+          PY
+          for species in nulljaw volitans; do
+            port=25768
+            test "$species" != volitans || port=25769
+            pwsh -NoProfile -File scripts/scenario.ps1 \
+              -Scenario "tests/scenarios/saints-$species-courtship-baseline.txt" \
+              -Exe "$RUNNER_TEMP/verified-host/pack-dev" -BotExe "$RUNNER_TEMP/verified-host/moddedmc-bot" \
+              -RunDir "run/saints-$species-old" -Port "$port" -Seed 7526 -RequiredMmcCount 1 -Fresh -FailFast -NoCache -Keep
+          done
+          pwsh -NoProfile -File scripts/scenario.ps1 \
+            -Scenario tests/scenarios/saints-dragons-volitans-ordinary-water-follow.txt \
+            -Exe "$RUNNER_TEMP/verified-host/pack-dev" -BotExe "$RUNNER_TEMP/verified-host/moddedmc-bot" \
+            -RunDir run/saints-follow-old -Port 25770 -Seed 7526 -RequiredMmcCount 1 -Fresh -FailFast -NoCache -Keep
+          for path in "${paths[@]}"; do git show HEAD^:"$path" > "$path"; done
+          git diff --quiet HEAD -- "${paths[@]}" Cargo.lock
+      - name: Exercise both exact corrected routes and the same ordinary water follow
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo test --locked -p saints-dragons --lib
+          pwsh -NoProfile -File scripts/pack-mod.ps1 -Crate saints-dragons
+          sha256sum target/mods/saints-dragons.mmc
+          git diff --quiet HEAD -- mods/saints-dragons Cargo.lock
+          for species in nulljaw volitans; do
+            port=25771
+            test "$species" != volitans || port=25772
+            pwsh -NoProfile -File scripts/scenario.ps1 \
+              -Scenario "tests/scenarios/saints-dragons-$species-courtship-route.txt" \
+              -Exe "$RUNNER_TEMP/verified-host/pack-dev" -BotExe "$RUNNER_TEMP/verified-host/moddedmc-bot" \
+              -RunDir "run/saints-$species-new" -Port "$port" -Seed 7526 -RequiredMmcCount 1 -Fresh -FailFast -NoCache -Keep
+          done
+          pwsh -NoProfile -File scripts/scenario.ps1 \
+            -Scenario tests/scenarios/saints-dragons-volitans-ordinary-water-follow.txt \
+            -Exe "$RUNNER_TEMP/verified-host/pack-dev" -BotExe "$RUNNER_TEMP/verified-host/moddedmc-bot" \
+            -RunDir run/saints-follow-new -Port 25773 -Seed 7526 -RequiredMmcCount 1 -Fresh -FailFast -NoCache -Keep
+      - name: Show actual actor observations if a check failed
+        if: failure()
+        shell: bash
+        run: |
+          for path in run/saints-{nulljaw,volitans,follow}-{old,new}/scenario.log; do
+            if test -f "$path"; then
+              grep -E 'Test passed|Test failed|following entity data|[Ff]illed|Teleported|[Ff]ailed|dragon tamed|Dragon tamed' "$path" | tail -n 60 || :
+            fi
+          done
