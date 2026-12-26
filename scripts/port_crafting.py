@@ -22,9 +22,11 @@ def item(value):
 def ordinary_ingredient_spec(value):
     """Validate one item/tag choice without resolving an unselected tag."""
     if isinstance(value, dict) and value.keys() == {"tag"}:
-        value = "#" + item(value["tag"])
+        return "#" + item(value["tag"])
     if isinstance(value, dict) and value.keys() == {"item"}:
-        value = value["item"]
+        # The old object spelling denotes a literal item, never a live tag.
+        # Only the standalone "#namespace:path" or explicit tag field does.
+        return item(value["item"])
     if isinstance(value, str) and value.startswith("#"):
         return "#" + item(value[1:])
     return item(value)
@@ -40,13 +42,10 @@ def ingredient(value, tags, chain=(), *, avoid=()):
             except ValueError as error:
                 raise ValueError(f"unsupported ingredient union choice {index}: {error}") from error
         value = next((v for v in value if isinstance(v, str) and v not in avoid), value[0]) if avoid else value[0]
-    if isinstance(value, dict) and value.keys() == {"item"}:
-        value = value["item"]
-    if isinstance(value, dict) and value.keys() == {"tag"}:
-        value = "#" + item(value["tag"])
-    if not isinstance(value, str) or not value.startswith("#"):
-        return item(value)
-    tag = item(value[1:])
+    value = ordinary_ingredient_spec(value)
+    if not value.startswith("#"):
+        return value
+    tag = value[1:]
     if tag in chain or len(chain) >= 32:
         raise ValueError(f"recursive or deep item tag {tag}")
     if tag not in tags:

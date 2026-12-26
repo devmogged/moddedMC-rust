@@ -142,40 +142,76 @@ pub(crate) fn find_parent(world: World<'_>, mob: Entity<'_>) -> Option<i32> {
     let (entities, mobs, view) = (ENTITIES.get()?, MOBS.get()?, mob.view()?);
     let kind = mobs.kind(mob)?;
     let assigned = crate::family::assigned_parent(mob);
-    let mut best: Option<(f64, i32, [u8; 16])> = None;
     let body = mob.body()?;
-    let extent = [20.0, 8.0, 20.0];
-    for id in entities.entities_in(
-        world,
-        std::array::from_fn(|i| body.min[i] - extent[i]),
-        std::array::from_fn(|i| body.max[i] + extent[i]),
+    match select_parent(
+        assigned,
+        view.position,
+        (body.min, body.max),
         mob.id(),
+        |min, max, except, exclude| entities.entities_matching(world, min, max, except, exclude),
+        |id| {
+            entities
+                .with_entity(world, id, |other| {
+                    (mobs.kind(other) == Some(kind)
+                        && other.flags() & ENTITY_ALIVE != 0
+                        && !eggs::is_juvenile(other))
+                    .then(|| {
+                        Some((
+                            mobs.uuid(other)?,
+                            Appearance::is_female(other),
+                            other.view()?.position,
+                        ))
+                    })
+                    .flatten()
+                })
+                .flatten()
+        },
     ) {
-        let Some(Some((uuid, female, at))) = entities.with_entity(world, id, |other| {
-            (mobs.kind(other) == Some(kind)
-                && other.flags() & ENTITY_ALIVE != 0
-                && !eggs::is_juvenile(other))
-            .then(|| {
-                Some((
-                    mobs.uuid(other)?,
-                    Appearance::is_female(other),
-                    other.view()?.position,
-                ))
-            })
-            .flatten()
-        }) else {
+        ParentSelection::Assigned(id) => Some(id),
+        ParentSelection::Fallback(best) => {
+            save_link(mob, PARENT, best.map(|(_, uuid)| uuid));
+            best.map(|(id, _)| id)
+        }
+    }
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum ParentSelection {
+    Assigned(i32),
+    Fallback(Option<(i32, [u8; 16])>),
+}
+
+/// A fixed raw-match limit can hide the assigned adult, incorrectly replacing
+/// or clearing its persisted parent link. Search all living nonplayers with
+/// the original assigned-parent priority and nearest-female tie rule.
+fn select_parent(
+    assigned: Option<[u8; 16]>,
+    at: [f64; 3],
+    (min, max): ([f64; 3], [f64; 3]),
+    child: i32,
+    query: impl FnOnce([f64; 3], [f64; 3], i32, u32) -> Vec<i32>,
+    mut sample: impl FnMut(i32) -> Option<([u8; 16], bool, [f64; 3])>,
+) -> ParentSelection {
+    let extent = [20.0, 8.0, 20.0];
+    let mut best: Option<(f64, i32, [u8; 16])> = None;
+    for id in query(
+        std::array::from_fn(|i| min[i] - extent[i]),
+        std::array::from_fn(|i| max[i] + extent[i]),
+        child,
+        moddedmc_api::abi::ENTITY_NON_LIVING | moddedmc_api::abi::ENTITY_IS_PLAYER,
+    ) {
+        let Some((uuid, female, parent_at)) = sample(id) else {
             continue;
         };
         if Some(uuid) == assigned {
-            return Some(id);
+            return ParentSelection::Assigned(id);
         }
-        let d = distance(view.position, at);
+        let d = distance(at, parent_at);
         if female && best.is_none_or(|(old, _, _)| d < old) {
             best = Some((d, id, uuid));
         }
     }
-    save_link(mob, PARENT, best.map(|(_, _, uuid)| uuid));
-    best.map(|(_, id, _)| id)
+    ParentSelection::Fallback(best.map(|(_, id, uuid)| (id, uuid)))
 }
 
 #[derive(Clone, Copy)]
@@ -813,4 +849,80 @@ pub fn drink(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             .insert(mob.id(), state);
     }
     result
+}
+
+#[cfg(test)]
+mod parent_search_tests {
+    use super::{ParentSelection, select_parent};
+
+    #[test]
+    fn complete_parent_search_preserves_assignment_and_nearest_female_fallback() {
+        let uuid = |id: i32| {
+            let mut value = [0; 16];
+            value[..4].copy_from_slice(&id.to_le_bytes());
+            value
+        };
+        let sample = |id| {
+            let (female, x) = match id {
+                697 => (false, 1.0), // closer male is not a fallback
+                698 => return None,  // wrong kind, juvenile, dead or unavailable
+                699 => (true, 3.0),
+                700 => (false, 15.0), // far assigned adult wins, regardless of sex
+                _ => (true, 10.0),
+            };
+            Some((uuid(id), female, [x, 0.0, 0.0]))
+        };
+        let choose = |assigned, ids| {
+            select_parent(
+                assigned,
+                [0.0; 3],
+                ([-0.5, 0.0, -0.5], [0.5, 2.0, 0.5]),
+                42,
+                |min, max, child, exclude| {
+                    assert_eq!(min, [-20.5, -8.0, -20.5]);
+                    assert_eq!(max, [20.5, 10.0, 20.5]);
+                    assert_eq!(child, 42);
+                    assert_eq!(
+                        exclude,
+                        moddedmc_api::abi::ENTITY_NON_LIVING | moddedmc_api::abi::ENTITY_IS_PLAYER
+                    );
+                    ids
+                },
+                sample,
+            )
+        };
+        // The assigned adult is the 601st supplied ID. Keep the existing
+        // link rather than selecting a nearer female from the truncated list.
+        assert_eq!(
+            choose(Some(uuid(700)), (100..=700).collect()),
+            ParentSelection::Assigned(700)
+        );
+        assert_eq!(
+            choose(Some(uuid(700)), (100..=700).rev().collect()),
+            ParentSelection::Assigned(700)
+        );
+        for assigned in [None, Some(uuid(999))] {
+            assert_eq!(
+                choose(assigned, (100..=700).collect()),
+                ParentSelection::Fallback(Some((699, uuid(699))))
+            );
+            assert_eq!(
+                choose(assigned, (100..=700).rev().collect()),
+                ParentSelection::Fallback(Some((699, uuid(699))))
+            );
+        }
+        // Exact equal distances retain the first observed valid female.
+        assert_eq!(
+            choose(None, vec![100, 101]),
+            ParentSelection::Fallback(Some((100, uuid(100))))
+        );
+        assert_eq!(
+            choose(None, vec![101, 100]),
+            ParentSelection::Fallback(Some((101, uuid(101))))
+        );
+        assert_eq!(
+            choose(Some(uuid(999)), vec![697, 698, 700]),
+            ParentSelection::Fallback(None)
+        );
+    }
 }
