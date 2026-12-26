@@ -14,7 +14,7 @@ import time
 import tomllib
 
 import native_batch as nb
-from port_clients import outcome
+from port_clients import batch_outcomes, outcome, stock_boots, warm_fixture_reason
 from port_server import client_batch_command, client_command
 from port_jar import safe_path
 
@@ -119,7 +119,9 @@ def resources(row, width, overlap_light, stock_slots=1):
         return row["jobs"], 0, 0
     if row["kind"] == "stock":
         if stock_slots > 1:
-            return 0, 0, 1
+            # Each fresh or warm stock JVM uses one measured scheduler slot.
+            # A full-width Cargo check must not overlap a graphical run.
+            return 1, 0, 1
         return width, 1, 1
     if row["kind"] == "modules":
         return (0 if overlap_light else width), 1, 0
@@ -156,8 +158,9 @@ def drain(tasks, width, run, update, initial=None, stopping=lambda: False, overl
                     continue
                 demand = resources(row, width, overlap_light, stock_slots=stock_slots)
                 if used[0] + demand[0] > width or used[1] + demand[1] > 1 or used[2] + demand[2] > stock_slots:
-                    if row["kind"] in ("stock", "check") and stock_slots == 1:
-                        reserve_full = True  # Do not keep backfilling Native ahead of a ready critical stock/check.
+                    if row["kind"] == "check" or (row["kind"] == "stock" and
+                            (stock_slots == 1 or used[0] + demand[0] > width)):
+                        reserve_full = True  # Ready stock/check cannot starve behind repeated Native backfill.
                     continue
                 used[0] += demand[0]
                 used[1] += demand[1]
@@ -266,6 +269,11 @@ def prep(row, root, revision):
         harness = nb.verify_file(row["harness"], executable=True)
         rig = row["rig"]
         nb.exact_keys(rig, "gradle_home java pwsh companion")
+        require(not any(name in os.environ for name in (
+            "MMC_CLIENT_BUNDLE", "MMC_CLIENT_BUNDLE_SHA256", "MMC_CLIENT_COMPANION_COMMIT",
+            "MMC_CLIENT_TESTKIT_COMMIT")), "cohort v1 does not pin a prebuilt client bundle; use a separately pinned launch")
+        require(not os.environ.get("MODDEDMC_TESTKIT_EXTRA_MODS"), "cohort v1 does not pin extra client mods")
+        require("scenarios" not in row or not row["rigs"], "warm stock rigs require independent fresh scenarios")
         home = Path(rig["gradle_home"])
         require(home.is_absolute() and (home / "caches").is_dir(), "approved offline Gradle cache is missing")
         java = nb.verify_file(rig["java"], executable=True)
@@ -282,6 +290,9 @@ def prep(row, root, revision):
         for name in names:
             path = tracked(root, revision, "tests/client/" + name + ".txt")
             stock_fixture_inputs(root, revision, path)
+            if "scenarios" in row:
+                reason = warm_fixture_reason(path)
+                require(reason is None, f"{name}: {reason}; schedule an ordinary fresh scenario")
             scenes.append(path)
         verified_path = stock_path(pwsh)
         tracked(root, revision, "scripts/client.ps1")
@@ -289,50 +300,6 @@ def prep(row, root, revision):
         return harness, scenes, server, bot, mods, home, pwsh, verified_path
     tracked(root, revision, "mods/" + row["package"] + "/Cargo.toml")
     return pin(row["release"]) if kind == "modules" else None
-
-
-def stock_boots(report, trial, kit, scene):
-    # ClientReport::save retains each boot's own raw server console beside the staged package set.
-    run = Path(report["directory"]).resolve(strict=True)
-    require(run != trial.resolve(strict=True) and run.is_relative_to(trial.resolve(strict=True)), "client report outside this fresh run")
-    require(Path(report["scenario"]).resolve(strict=True) == scene and "launcher.log" in report["artifacts"]
-            and safe_path(run / "launcher.log").is_file(), "stock fixture or actual launcher log mismatch")
-    with safe_path(run / "report.json").open("rb") as f:
-        require(json.load(f) == report, "stock stdout does not match the retained harness report")
-    server = safe_path(run / "server", directory=True)
-    mods = safe_path(server / "mods", directory=True)
-    origin = Path(kit["mods_directory"]).resolve(strict=True)
-    staged = {}
-    for p in mods.iterdir():
-        if p.name.endswith(".mmc"):
-            require(p.name in kit["packages"] and (not p.is_symlink() or p.resolve() == (origin / p.name).resolve()),
-                    "redirected staged stock package")
-            staged[p.name] = nb.sha(p)
-    require(staged == kit["packages"], "retained stock server did not stage the planned package bytes")
-    logs = {p.name for p in server.iterdir() if re.fullmatch(r"console(?:-[1-9][0-9]*)?\.log", p.name)}
-    reported = {Path(p).name for p in report.get("artifacts", ())
-                if re.fullmatch(r"server/console(?:-[1-9][0-9]*)?\.log", str(p).replace(chr(92), "/"))}
-    require(logs == reported == {"console.log", *(f"console-{i}.log" for i in range(1, len(logs)))},
-            "incomplete retained per-boot console reports")
-    expected = sorted(kit["packages"])
-    for name in logs:
-        files, totals, ready = [], [], False
-        with safe_path(server / name).open(encoding="utf-8-sig", errors="replace") as f:
-            for line in f:
-                require(not re.search(r"moddedmc: \S+(: registration failed| failed to register)", line),
-                        "stock: late mod registration failure")
-                if "Started server; took" in line:
-                    ready = True
-                if ready:
-                    continue
-                hit = re.search(r"\bINFO\s+moddedmc: loaded \S+ \S+ from (.+?)\s*$", line)
-                if hit:
-                    files.append(hit[1].replace(chr(92), "/").rsplit("/", 1)[-1])
-                total = re.search(r"\bINFO\s+moddedmc: loaded (\d+) mods in ", line)
-                if total:
-                    totals.append(int(total[1]))
-        require(ready and sorted(files) == expected and totals == [len(expected)], "stock boot kit mismatch: " + name)
-    return len(logs)
 
 
 def execute(row, admitted, out, root, revision, stock_slots=1):
@@ -372,8 +339,7 @@ def execute(row, admitted, out, root, revision, stock_slots=1):
                        GRADLE_USER_HOME=str(home), MMC_CLIENT_WAIT="block",
                        MODDEDMC_TESTKIT_RIGS="1" if row["rigs"] else "0",
                        PATH=verified_path)
-            if stock_slots > 1:
-                env["MMC_CLIENT_SLOTS"] = str(stock_slots)
+            env["MMC_CLIENT_SLOTS"] = str(stock_slots)
         elif kind == "modules":
             release = checked
             cmd = [sys.executable, "-B", str(root / "scripts/port_batch.py"), str(release), "--port-dir",
@@ -403,22 +369,14 @@ def execute(row, admitted, out, root, revision, stock_slots=1):
             prep(row, root, revision)  # Re-pin actual binaries, assets, package set and fixture.
             raw = json.loads(log.read_bytes())
             if "scenarios" in row:
-                require(isinstance(raw, list) and len(raw) == len(scenes),
-                        "stock batch stdout did not return one report per scenario")
-                reports = []
-                all_passed = code == 0
-                for item, scene in zip(raw, scenes):
-                    data = outcome(item, 0 if item.get("passed") else (code or 1))
-                    if data["status"] == "passed":
-                        data["verified_package_boots"] = stock_boots(item, trial, row["kit"], scene)
-                    else:
-                        all_passed = False
-                    reports.append(data)
-                result.update(ok=all_passed, reports=reports)
+                reports = batch_outcomes(raw, code, scenes, trial, row["kit"],
+                                         companion_sha256=row["rig"]["companion"]["sha256"])
+                result.update(ok=all(case["status"] == "passed" for case in reports), reports=reports)
             else:
                 data = outcome(raw, code)
                 if data["status"] == "passed":
-                    data["verified_package_boots"] = stock_boots(raw, trial, row["kit"], scenes[0])
+                    data["verified_package_boots"] = stock_boots(raw, trial, row["kit"], scenes[0],
+                                                                 companion_sha256=row["rig"]["companion"]["sha256"])
                 result.update(ok=data["status"] == "passed", report=data)
         elif kind == "modules":
             pin(row["release"])

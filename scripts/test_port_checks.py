@@ -242,21 +242,52 @@ class CohortChecks(unittest.TestCase):
         (mods / "sample.mmc").write_bytes(b"demo")
         expected = {"mods_directory": str(mods), "packages": {"sample.mmc": hashlib.sha256(b"demo").hexdigest()}}
         scene = self.repo / "scene.txt"
-        scene.write_text("start\n", encoding="utf-8")
-        report = dict(directory=str(run), scenario=str(scene), artifacts=["launcher.log", "server/console-1.log", "server/console.log"])
+        scene.write_text("start\nrestart\nstop\n", encoding="utf-8")
+        report = dict(directory=str(run), scenario=str(scene), artifacts=["launcher.log", "server/console-1.log", "server/console.log"],
+                      steps=[dict(line=i, step=verb, status="PASS") for i, verb in enumerate(("start", "restart", "stop"), 1)])
         (run / "report.json").write_text(json.dumps(report), encoding="utf-8")
         (run / "launcher.log").write_text("stock launcher\n", encoding="utf-8")
         raw = ("INFO moddedmc: loaded sample 1.0 from mods/sample.mmc\n"
-               "INFO moddedmc: loaded 1 mods in 1ms\nStarted server; took 0s\n")
+               "INFO moddedmc: loaded 1 mods in 1ms\nStarted server; took 0s\nINFO pumpkin_core: Completed save!\n")
         for name in ("console-1.log", "console.log"):
             (server / name).write_text(raw, encoding="utf-8")
         self.assertEqual(q.stock_boots(report, run.parent, expected, scene), 2)
+        (server / "console-1.log").write_text(raw.removesuffix("INFO pumpkin_core: Completed save!\n"), encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "normal save completion"):
+            q.stock_boots(report, run.parent, expected, scene)
+        report["steps"][1]["status"] = "NOT_RUN"
+        (run / "report.json").write_text(json.dumps(report), encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "authored boot/stop"):
+            q.stock_boots(report, run.parent, expected, scene)
+        report["steps"][1]["status"] = "PASS"
+        (run / "report.json").write_text(json.dumps(report), encoding="utf-8")
         (server / "console-1.log").write_text(raw + "moddedmc: sample: registration failed\n", encoding="utf-8")
         with self.assertRaisesRegex(ValueError, "registration failure"):
             q.stock_boots(report, run.parent, expected, scene)
         (server / "console-1.log").write_text("Started server; took 0s\n" + raw, encoding="utf-8")
         with self.assertRaisesRegex(ValueError, "boot kit"):
             q.stock_boots(report, run.parent, expected, scene)
+
+    def test_stock_slots_consume_capacity_without_blocking_compatible_native(self):
+        import threading
+        import importer_cohort as q
+        self.assertEqual(q.resources({"kind": "stock"}, 3, False, 2), (1, 0, 1))
+        barrier = threading.Barrier(3)
+        seen = []
+        tasks = {name: dict(id=name, kind=kind, jobs=jobs, after=[]) for name, kind, jobs in
+                 [("stock_a", "stock", 0), ("stock_b", "stock", 0), ("native", "native", 1),
+                  ("check", "check", 0)]}
+        def work(row):
+            name = row["id"]
+            if name != "check":
+                barrier.wait(timeout=5)
+                seen.append(name)
+            else:
+                self.assertEqual(set(seen), {"stock_a", "stock_b", "native"})
+                seen.append(name)
+            return {"ok": True}
+        self.assertTrue(q.drain(tasks, 3, work, lambda *args: None, stock_slots=2))
+        self.assertEqual(seen[-1], "check")
 
     def test_actual_importer_entrypoint_and_privacy_guard(self):
         import importer_cohort as q
