@@ -1,6 +1,6 @@
 # Future ordinary villager cross-region POI acceptance (engine #614)
 
-**Opt-in source-only readiness, not a live or engine-adoption result.**
+**Opt-in Java 26.3 source-only readiness, not a live or engine-adoption result.**
 [Engine #614](https://github.com/devmogged/mmc-engine/pull/614) merged
 `83d6717c46223be282746569e47cfcc61f410fa3` implements incremental POI
 region saving and indexed POI queries. Its actual native unit tests cover
@@ -29,7 +29,7 @@ test or performance benchmark. The app engine pin at preparation,
   dormant chunk/eviction path. Both chunks of the crossing pen and the
   control chunk are explicitly force-loaded.
 - Fresh startup: exact seed, original two distinct tagged UUIDs, both
-  unassigned, no job or potential-job memory. Set ordinary native
+  unassigned level-1 adults with zero XP, no job or potential-job memory. Set ordinary native
   composter blocks, observe the complete crossing pen perimeter and
   actual loaded area, then advance **600 actual game ticks** at the
   fixed daytime-work setting. Require exactly one actor of each tag, the
@@ -61,7 +61,7 @@ test or performance benchmark. The app engine pin at preparation,
   identities, actual positive-side position, intact full mirrored wall,
   old site absence and saved exact job memory before any tick (another
   exact zero-clock bracket). Another measured 160 ticks must retain the
-  same qualified native jobs. No cold summons, job-memory repair or
+  same qualified native jobs. No trade, cold summons, job-memory repair or
   custom host/mock actor. All direct UUID/count and Pos readbacks are
   part of their own named native conditions. A boundary actor must stay
   in its expected physical side and pen; the source wall geometry is

@@ -152,6 +152,7 @@ class PoiRegionJobReceiptTests(unittest.TestCase):
         self.assertEqual(steps.count("start frozen"), 2)
         self.assertEqual(steps.count("stop"), 3)
         self.assertEqual(sum(step.startswith("cmd summon minecraft:villager") for step in steps), 2)
+        self.assertFalse(any(step.startswith("cmd summon ") for step in steps[steps.index("stop") + 1:]))
         self.assertTrue(all("UUID:[I;614," in step and "NoAI" not in step and "Brain" not in step
                             for step in steps if step.startswith("cmd summon ")))
         self.assertFalse(any(step.startswith(("cmd data merge entity", "cmd data modify entity", "mods ", "datapack "))
@@ -184,7 +185,7 @@ class PoiRegionJobReceiptTests(unittest.TestCase):
         for phase, site in (("FIRST_CLAIM", 0), ("FIRST_COLD", 0),
                             ("SECOND_CLAIM", -1), ("SECOND_COLD", -1), ("SECOND_LIVE", -1)):
             marker = next(step for step in steps if step.endswith("run say POI614_" + phase))
-            self.assertIn(f'UUID:[I;614,1,0,1],VillagerData:{{profession:"minecraft:farmer"}},Brain:', marker)
+            self.assertIn(f'UUID:[I;614,1,0,1],VillagerData:{{profession:"minecraft:farmer",level:1}},Xp:0,Brain:', marker)
             self.assertIn(f'pos:[I;{site},300,1032]', marker)
             self.assertIn('pos:[I;5,300,1160]', marker)
 
