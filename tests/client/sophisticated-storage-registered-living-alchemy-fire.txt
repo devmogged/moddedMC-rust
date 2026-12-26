@@ -1,0 +1,216 @@
+# Stock Java Survival: exact paid registered Grottoceratops and ordinary Cow burning, with actual cold glass custody.
+# Required exact kits: sophisticated-storage.mmc and alexscaves.mmc.
+seed 12345
+area 1024 95 1024 1055 106 1055
+gamerules deterministic
+properties save-player-data=true
+properties gamemode=survival
+start
+cmd difficulty normal
+cmd weather clear
+cmd gamerule minecraft:advance_time false
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:random_tick_speed 0
+cmd forceload add 1024 1024 1055 1055
+tick 30
+cmd execute if loaded 1028 100 1028 if loaded 1041 100 1028
+expect ^Test passed$
+cmd fill 1024 99 1024 1055 99 1055 minecraft:smooth_stone
+cmd fill 1024 100 1024 1055 106 1055 minecraft:air
+cmd setblock 1028 100 1028 sophisticatedstorage:barrel[facing=north]
+cmd setblock 1041 100 1028 sophisticatedstorage:barrel[facing=north]
+client join {"timeout_ms":300000}
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+cmd tp TestClient 1028.5 100 1026.5 0 25
+client wait_position {"pos":[1028.5,100,1026.5],"tolerance":0.15}
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:advanced_alchemy_upgrade[minecraft:custom_data={RegisteredAlchemy:2401,"sophisticatedstorage:filter_settings":{entity_match:"entities",alchemy_rules:[{condition:"on_fire",potion:{id:"minecraft:potion",count:1,components:{"minecraft:potion_contents":{potion:"minecraft:fire_resistance"},"minecraft:custom_data":{RegisteredAlchemy:2402}}}}]}}]
+cmd item replace entity TestClient hotbar.1 with minecraft:potion[minecraft:potion_contents={potion:"minecraft:fire_resistance"},minecraft:custom_data={RegisteredAlchemy:2402}]
+client hotbar_select {"slot":0}
+client-step 5 wait_ticks {"ticks":3}
+client look_at {"pos":[1028.5,100.5,1028.02]}
+client assert_result {"pointer":"/target/block_pos","equals":[1028,100,1028]}
+client-step 18 use {"ticks":1}
+cmd execute if data block 1028 100 1028 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:advanced_alchemy_upgrade",count:1,components:{"minecraft:custom_data":{RegisteredAlchemy:2401,"sophisticatedstorage:filter_settings":{entity_match:"entities",alchemy_rules:[{condition:"on_fire",potion:{id:"minecraft:potion",count:1,components:{"minecraft:potion_contents":{potion:"minecraft:fire_resistance"},"minecraft:custom_data":{RegisteredAlchemy:2402}}}}]}}}}] unless data entity TestClient Inventory[{Slot:0b,id:"sophisticatedstorage:advanced_alchemy_upgrade"}] run say REGISTERED_UPGRADE_2401_PAID
+expect \bREGISTERED_UPGRADE_2401_PAID$
+client hotbar_select {"slot":8}
+client-step 5 wait_ticks {"ticks":3}
+client look_at {"pos":[1028.5,100.5,1028.02]}
+client assert_result {"pointer":"/target/block_pos","equals":[1028,100,1028]}
+client-step 18 use {"ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/71/index","equals":71}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/64/item","equals":"minecraft:potion"}
+client assert_result {"pointer":"/slots/64/count","equals":1}
+client-step 20 slot_click {"slot":64,"button":0,"mode":"quick_move"}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:potion"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+cmd execute if data block 1028 100 1028 Items[{Slot:0b,id:"minecraft:potion",count:1,components:{"minecraft:potion_contents":{potion:"minecraft:fire_resistance"},"minecraft:custom_data":{RegisteredAlchemy:2402}}}] unless data entity TestClient Inventory[{id:"minecraft:potion"}] run say REGISTERED_DOSE_2402_PAID
+expect \bREGISTERED_DOSE_2402_PAID$
+client-step 8 close_screen
+cmd tp TestClient 1041.5 100 1026.5 0 25
+client wait_position {"pos":[1041.5,100,1026.5],"tolerance":0.15}
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:advanced_alchemy_upgrade[minecraft:custom_data={RegisteredAlchemy:2403,"sophisticatedstorage:filter_settings":{entity_match:"entities",alchemy_rules:[{condition:"on_fire",potion:{id:"minecraft:potion",count:1,components:{"minecraft:potion_contents":{potion:"minecraft:fire_resistance"},"minecraft:custom_data":{RegisteredAlchemy:2404}}}}]}}]
+cmd item replace entity TestClient hotbar.1 with minecraft:potion[minecraft:potion_contents={potion:"minecraft:fire_resistance"},minecraft:custom_data={RegisteredAlchemy:2404}]
+client hotbar_select {"slot":0}
+client-step 5 wait_ticks {"ticks":3}
+client look_at {"pos":[1041.5,100.5,1028.02]}
+client assert_result {"pointer":"/target/block_pos","equals":[1041,100,1028]}
+client-step 18 use {"ticks":1}
+cmd execute if data block 1041 100 1028 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:advanced_alchemy_upgrade",count:1,components:{"minecraft:custom_data":{RegisteredAlchemy:2403,"sophisticatedstorage:filter_settings":{entity_match:"entities",alchemy_rules:[{condition:"on_fire",potion:{id:"minecraft:potion",count:1,components:{"minecraft:potion_contents":{potion:"minecraft:fire_resistance"},"minecraft:custom_data":{RegisteredAlchemy:2404}}}}]}}}}] unless data entity TestClient Inventory[{Slot:0b,id:"sophisticatedstorage:advanced_alchemy_upgrade"}] run say REGISTERED_UPGRADE_2403_PAID
+expect \bREGISTERED_UPGRADE_2403_PAID$
+client hotbar_select {"slot":8}
+client-step 5 wait_ticks {"ticks":3}
+client look_at {"pos":[1041.5,100.5,1028.02]}
+client assert_result {"pointer":"/target/block_pos","equals":[1041,100,1028]}
+client-step 18 use {"ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/71/index","equals":71}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/64/item","equals":"minecraft:potion"}
+client assert_result {"pointer":"/slots/64/count","equals":1}
+client-step 20 slot_click {"slot":64,"button":0,"mode":"quick_move"}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:potion"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+cmd execute if data block 1041 100 1028 Items[{Slot:0b,id:"minecraft:potion",count:1,components:{"minecraft:potion_contents":{potion:"minecraft:fire_resistance"},"minecraft:custom_data":{RegisteredAlchemy:2404}}}] unless data entity TestClient Inventory[{id:"minecraft:potion"}] run say REGISTERED_DOSE_2404_PAID
+expect \bREGISTERED_DOSE_2404_PAID$
+client-step 8 close_screen
+# Previously qualified native registered Grottoceratops uses the real dispenser egg carrier, not a command-built clone.
+cmd setblock 1024 100 1029 minecraft:dispenser[facing=east]
+cmd item replace block 1024 100 1029 container.0 with alexscaves:spawn_egg_grottoceratops
+cmd setblock 1024 101 1029 minecraft:redstone_block
+tick 14
+cmd execute positioned 1025.5 100 1029.5 if entity @e[type=alexscaves:grottoceratops,distance=..4]
+expect ^Test passed\. Count: 1$
+cmd execute positioned 1025.5 100 1029.5 run tag @e[type=alexscaves:grottoceratops,sort=nearest,limit=1,distance=..4] add registered_fire
+cmd execute unless data block 1024 100 1029 Items[0]
+expect ^Test passed$
+cmd setblock 1024 101 1029 minecraft:air
+cmd setblock 1024 100 1029 minecraft:air
+cmd data merge entity @e[tag=registered_fire,limit=1] {NoAI:1b,PersistenceRequired:1b}
+cmd tp @e[tag=registered_fire,limit=1] 1026.5 100 1029.5
+cmd setblock 1034 100 1029 minecraft:dispenser[facing=west]
+cmd item replace block 1034 100 1029 container.0 with alexscaves:spawn_egg_grottoceratops
+cmd setblock 1034 101 1029 minecraft:redstone_block
+tick 14
+cmd execute positioned 1033.5 100 1029.5 if entity @e[type=alexscaves:grottoceratops,tag=!registered_fire,distance=..4]
+expect ^Test passed\. Count: 1$
+cmd execute positioned 1033.5 100 1029.5 run tag @e[type=alexscaves:grottoceratops,tag=!registered_fire,sort=nearest,limit=1,distance=..4] add registered_idle
+cmd execute unless data block 1034 100 1029 Items[0]
+expect ^Test passed$
+cmd setblock 1034 101 1029 minecraft:air
+cmd setblock 1034 100 1029 minecraft:air
+cmd data merge entity @e[tag=registered_idle,limit=1] {NoAI:1b,PersistenceRequired:1b}
+cmd tp @e[tag=registered_idle,limit=1] 1031.5 100 1029.5
+cmd summon minecraft:cow 1039.5 100 1029.5 {NoAI:1b,PersistenceRequired:1b,Tags:["registered_vanilla_control"]}
+cmd execute if entity @e[type=alexscaves:grottoceratops,tag=registered_fire] if entity @e[type=alexscaves:grottoceratops,tag=registered_idle] if entity @e[type=minecraft:cow,tag=registered_vanilla_control] if data block 1028 100 1028 Items[{Slot:0b,id:"minecraft:potion",count:1,components:{"minecraft:potion_contents":{potion:"minecraft:fire_resistance"},"minecraft:custom_data":{RegisteredAlchemy:2402}}}] if data block 1041 100 1028 Items[{Slot:0b,id:"minecraft:potion",count:1,components:{"minecraft:potion_contents":{potion:"minecraft:fire_resistance"},"minecraft:custom_data":{RegisteredAlchemy:2404}}}] run say REGISTERED_REAL_CARRIERS_READY
+expect \bREGISTERED_REAL_CARRIERS_READY$
+tick 40
+cmd execute unless data entity @e[tag=registered_fire,limit=1] active_effects[{id:"minecraft:fire_resistance"}] unless data entity @e[tag=registered_idle,limit=1] active_effects[{id:"minecraft:fire_resistance"}] if data block 1028 100 1028 Items[{Slot:0b,id:"minecraft:potion",count:1,components:{"minecraft:potion_contents":{potion:"minecraft:fire_resistance"},"minecraft:custom_data":{RegisteredAlchemy:2402}}}] run say REGISTERED_IDLE_NO_PAYMENT
+expect \bREGISTERED_IDLE_NO_PAYMENT$
+cmd fill 1025 100 1029 1027 100 1030 minecraft:fire
+tick 12
+cmd data get entity @e[type=alexscaves:grottoceratops,tag=registered_fire,limit=1] Fire
+expect following entity data: [1-9][0-9]*s$
+tick 80
+tick 12
+cmd data get entity @e[type=alexscaves:grottoceratops,tag=registered_fire,limit=1] Fire
+expect following entity data: [1-9][0-9]*s$
+cmd execute if entity @e[type=alexscaves:grottoceratops,tag=registered_fire] if data entity @e[tag=registered_fire,limit=1] active_effects[{id:"minecraft:fire_resistance"}] unless data entity @e[tag=registered_idle,limit=1] active_effects[{id:"minecraft:fire_resistance"}] unless data entity TestClient active_effects[{id:"minecraft:fire_resistance"}] unless data block 1028 100 1028 Items[{id:"minecraft:potion"}] if data block 1028 100 1028 Items[{Slot:0b,id:"minecraft:glass_bottle",count:1}] run say REGISTERED_BURN_PAID
+expect \bREGISTERED_BURN_PAID$
+cmd fill 1025 100 1029 1027 100 1030 minecraft:air
+cmd setblock 1039 100 1029 minecraft:fire
+tick 12
+cmd data get entity @e[tag=registered_vanilla_control,limit=1] Fire
+expect following entity data: [1-9][0-9]*s$
+tick 65
+cmd execute if data entity @e[tag=registered_vanilla_control,limit=1] active_effects[{id:"minecraft:fire_resistance"}] if data block 1041 100 1028 Items[{id:"minecraft:glass_bottle",count:1}] unless data block 1041 100 1028 Items[{id:"minecraft:potion"}] if data block 1028 100 1028 Items[{Slot:0b,id:"minecraft:glass_bottle",count:1}] unless data block 1028 100 1028 Items[{id:"minecraft:potion"}] unless data entity @e[tag=registered_idle,limit=1] active_effects[{id:"minecraft:fire_resistance"}] unless data entity TestClient active_effects[{id:"minecraft:fire_resistance"}] run say VANILLA_BURN_PAID
+expect \bVANILLA_BURN_PAID$
+cmd setblock 1039 100 1029 minecraft:air
+client assert_no_render_errors
+client disconnect
+restart
+cmd forceload add 1024 1024 1055 1055
+tick 30
+cmd execute if loaded 1028 100 1028 if loaded 1041 100 1028
+expect ^Test passed$
+cmd execute if entity @e[type=alexscaves:grottoceratops,tag=registered_fire] if entity @e[type=alexscaves:grottoceratops,tag=registered_idle] if data block 1028 100 1028 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:advanced_alchemy_upgrade",count:1,components:{"minecraft:custom_data":{RegisteredAlchemy:2401,"sophisticatedstorage:filter_settings":{entity_match:"entities",alchemy_rules:[{condition:"on_fire",potion:{id:"minecraft:potion",count:1,components:{"minecraft:potion_contents":{potion:"minecraft:fire_resistance"},"minecraft:custom_data":{RegisteredAlchemy:2402}}}}]}}}}] if data block 1041 100 1028 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:advanced_alchemy_upgrade",count:1,components:{"minecraft:custom_data":{RegisteredAlchemy:2403,"sophisticatedstorage:filter_settings":{entity_match:"entities",alchemy_rules:[{condition:"on_fire",potion:{id:"minecraft:potion",count:1,components:{"minecraft:potion_contents":{potion:"minecraft:fire_resistance"},"minecraft:custom_data":{RegisteredAlchemy:2404}}}}]}}}}] if data entity @e[tag=registered_fire,limit=1] active_effects[{id:"minecraft:fire_resistance"}] unless data entity @e[tag=registered_idle,limit=1] active_effects[{id:"minecraft:fire_resistance"}] if data block 1028 100 1028 Items[{Slot:0b,id:"minecraft:glass_bottle",count:1}] unless data block 1028 100 1028 Items[{id:"minecraft:potion"}] if data block 1041 100 1028 Items[{id:"minecraft:glass_bottle",count:1}] unless data block 1041 100 1028 Items[{id:"minecraft:potion"}] run say REGISTERED_COLD_CUSTODY
+expect \bREGISTERED_COLD_CUSTODY$
+client reconnect
+client wait_resource_pack
+client wait_chunks
+cmd tp TestClient 1028.5 100 1026.5 0 25
+client wait_position {"pos":[1028.5,100,1026.5],"tolerance":0.15}
+client wait_chunks
+client hotbar_select {"slot":8}
+client-step 5 wait_ticks {"ticks":3}
+client look_at {"pos":[1028.5,100.5,1028.02]}
+client assert_result {"pointer":"/target/block_pos","equals":[1028,100,1028]}
+client-step 18 use {"ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/71/index","equals":71}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:glass_bottle"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/69/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/69/count","equals":0}
+client-step 20 slot_click {"slot":0,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:glass_bottle"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 20 slot_click {"slot":69,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/69/item","equals":"minecraft:glass_bottle"}
+client assert_result {"pointer":"/slots/69/count","equals":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+cmd execute if data entity TestClient Inventory[{Slot:6b,id:"minecraft:glass_bottle",count:1}] unless data block 1028 100 1028 Items[0] unless data entity TestClient Inventory[{id:"minecraft:potion"}] run say REGISTERED_BOTTLE_RETURNED
+expect \bREGISTERED_BOTTLE_RETURNED$
+client-step 8 close_screen
+cmd tp TestClient 1041.5 100 1026.5 0 25
+client wait_position {"pos":[1041.5,100,1026.5],"tolerance":0.15}
+client wait_chunks
+client look_at {"pos":[1041.5,100.5,1028.02]}
+client assert_result {"pointer":"/target/block_pos","equals":[1041,100,1028]}
+client-step 18 use {"ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:glass_bottle"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/70/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/70/count","equals":0}
+client-step 20 slot_click {"slot":0,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:glass_bottle"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 20 slot_click {"slot":70,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/70/item","equals":"minecraft:glass_bottle"}
+client assert_result {"pointer":"/slots/70/count","equals":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+cmd execute if data entity TestClient Inventory[{Slot:6b,id:"minecraft:glass_bottle",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:glass_bottle",count:1}] unless data entity TestClient Inventory[{id:"minecraft:potion"}] unless data block 1028 100 1028 Items[0] unless data block 1041 100 1028 Items[0] unless entity @e[type=minecraft:item] run say REGISTERED_NO_COPY
+expect \bREGISTERED_NO_COPY$
+client-step 8 close_screen
+cmd execute unless data entity TestClient Inventory[{id:"minecraft:potion"}]
+expect ^Test passed$
+cmd clear TestClient minecraft:glass_bottle 0
+expect Found 2 matching item\(s\) on player TestClient\b
+client assert_no_render_errors
+client disconnect
+stop

@@ -2498,6 +2498,28 @@ fn has_any_flag(base: &dyn EntityBase, mask: u32) -> bool {
     collect_flags(base, mask, true) != 0
 }
 
+// The released living fire predicate also applies to registered physical mobs.
+// Keep their native carrier and current world identity exact; a named marker,
+// detached carrier, removed actor or mismatched logical kind is not authority.
+fn live_registered_burning_carrier(base: &dyn EntityBase) -> bool {
+    let actor = base.get_entity();
+    // The new registered path is backed by actual burning ticks, not the
+    // independently saved visual-fire flag. Keep the ordinary path unchanged.
+    if actor.fire_ticks.load(Ordering::Relaxed) <= 0
+        || actor.is_removed()
+        || actor.no_physics.load(Ordering::Relaxed)
+        || base.get_mob().is_none()
+        || crate::mobs::selector_kind(actor).is_none()
+    {
+        return false;
+    }
+    actor
+        .world
+        .load()
+        .get_entity_by_id(actor.entity_id)
+        .is_some_and(|live| std::ptr::eq(live.get_entity(), actor))
+}
+
 fn collect_flags(base: &dyn EntityBase, mask: u32, first_only: bool) -> u32 {
     let mut flags = 0;
     macro_rules! check {
@@ -2536,14 +2558,17 @@ fn collect_flags(base: &dyn EntityBase, mask: u32, first_only: bool) -> u32 {
         base.get_player().is_some_and(Player::is_flying)
     );
     check!(abi::ENTITY_ALIVE, alive());
-    let ordinary_living = || {
+    let living_nonplayer = || {
         base.get_player().is_none()
             && base.get_living_entity().is_some_and(LivingEntity::is_alive)
-            && crate::mobs::registered_kind(base).is_none()
     };
+    let ordinary_living = || living_nonplayer() && crate::mobs::registered_kind(base).is_none();
     check!(
         abi::ENTITY_NONPLAYER_BURNING,
-        entity.is_on_fire() && ordinary_living()
+        entity.is_on_fire()
+            && living_nonplayer()
+            && (crate::mobs::registered_kind(base).is_none()
+                || live_registered_burning_carrier(base))
     );
     check!(
         abi::ENTITY_NONPLAYER_SPRINTING,

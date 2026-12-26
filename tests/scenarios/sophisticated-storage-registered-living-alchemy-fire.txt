@@ -1,0 +1,127 @@
+# Real registered Grottoceratops burning predicate: exact paid registered and ordinary Cow doses return one bottle each across restart.
+# -Seed 12345
+mods target/mods/sophisticated-storage.mmc target/mods/alexscaves.mmc
+start
+await-all 30 moddedmc: loaded sophisticated-storage && moddedmc: loaded alexscaves
+cmd difficulty normal
+cmd weather clear
+cmd gamerule minecraft:advance_time false
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:random_tick_speed 0
+cmd forceload add 1024 1024 1055 1055
+await-cmd 30 ^Test passed$ && execute if loaded 1028 100 1028 if loaded 1041 100 1028
+cmd fill 1024 99 1024 1055 99 1055 minecraft:smooth_stone
+cmd fill 1024 100 1024 1055 106 1055 minecraft:air
+cmd setblock 1028 100 1028 sophisticatedstorage:barrel[facing=north]
+cmd setblock 1041 100 1028 sophisticatedstorage:barrel[facing=north]
+botstart porter
+await 25 \[bot\] joined as porter
+cmd gamemode survival porter
+cmd tp porter 1028.5 100 1026.5 0 25
+await 10 \[bot\] teleported to .*1028\.5.*1026\.5
+cmd item replace entity porter hotbar.0 with sophisticatedstorage:advanced_alchemy_upgrade[minecraft:custom_data={RegisteredAlchemy:2401,"sophisticatedstorage:filter_settings":{entity_match:"entities",alchemy_rules:[{condition:"on_fire",potion:{id:"minecraft:potion",count:1,components:{"minecraft:potion_contents":{potion:"minecraft:fire_resistance"},"minecraft:custom_data":{RegisteredAlchemy:2402}}}}]}}]
+cmd item replace entity porter hotbar.1 with minecraft:potion[minecraft:potion_contents={potion:"minecraft:fire_resistance"},minecraft:custom_data={RegisteredAlchemy:2402}]
+bot hotbar 0
+bot use 1028 100 1028 north
+await-cmd 12 \bREGISTERED_UPGRADE_2401_PAID$ && execute if data block 1028 100 1028 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:advanced_alchemy_upgrade",count:1,components:{"minecraft:custom_data":{RegisteredAlchemy:2401,"sophisticatedstorage:filter_settings":{entity_match:"entities",alchemy_rules:[{condition:"on_fire",potion:{id:"minecraft:potion",count:1,components:{"minecraft:potion_contents":{potion:"minecraft:fire_resistance"},"minecraft:custom_data":{RegisteredAlchemy:2402}}}}]}}}}] unless data entity porter Inventory[{Slot:0b,id:"sophisticatedstorage:advanced_alchemy_upgrade"}] run say REGISTERED_UPGRADE_2401_PAID
+bot hotbar 8
+bot use 1028 100 1028 north
+bot expect inventory-within 10 menu 72
+await 10 \[bot\] expect inventory ok menu 72
+bot expect inventory-within 10 slot 64 minecraft:potion 1
+await 10 \[bot\] expect inventory ok slot 64 potion 1
+bot inventory-click 64 shift-left
+bot expect inventory-within 10 slot 0 minecraft:potion 1
+await 10 \[bot\] expect inventory ok slot 0 potion 1
+await-cmd 12 \bREGISTERED_DOSE_2402_PAID$ && execute if data block 1028 100 1028 Items[{Slot:0b,id:"minecraft:potion",count:1,components:{"minecraft:potion_contents":{potion:"minecraft:fire_resistance"},"minecraft:custom_data":{RegisteredAlchemy:2402}}}] unless data entity porter Inventory[{id:"minecraft:potion"}] run say REGISTERED_DOSE_2402_PAID
+bot inventory-close
+await 10 \[bot\] did: inventory-close
+cmd tp porter 1041.5 100 1026.5 0 25
+await 10 \[bot\] teleported to .*1041\.5.*1026\.5
+cmd item replace entity porter hotbar.0 with sophisticatedstorage:advanced_alchemy_upgrade[minecraft:custom_data={RegisteredAlchemy:2403,"sophisticatedstorage:filter_settings":{entity_match:"entities",alchemy_rules:[{condition:"on_fire",potion:{id:"minecraft:potion",count:1,components:{"minecraft:potion_contents":{potion:"minecraft:fire_resistance"},"minecraft:custom_data":{RegisteredAlchemy:2404}}}}]}}]
+cmd item replace entity porter hotbar.1 with minecraft:potion[minecraft:potion_contents={potion:"minecraft:fire_resistance"},minecraft:custom_data={RegisteredAlchemy:2404}]
+bot hotbar 0
+bot use 1041 100 1028 north
+await-cmd 12 \bREGISTERED_UPGRADE_2403_PAID$ && execute if data block 1041 100 1028 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:advanced_alchemy_upgrade",count:1,components:{"minecraft:custom_data":{RegisteredAlchemy:2403,"sophisticatedstorage:filter_settings":{entity_match:"entities",alchemy_rules:[{condition:"on_fire",potion:{id:"minecraft:potion",count:1,components:{"minecraft:potion_contents":{potion:"minecraft:fire_resistance"},"minecraft:custom_data":{RegisteredAlchemy:2404}}}}]}}}}] unless data entity porter Inventory[{Slot:0b,id:"sophisticatedstorage:advanced_alchemy_upgrade"}] run say REGISTERED_UPGRADE_2403_PAID
+bot hotbar 8
+bot use 1041 100 1028 north
+bot expect inventory-within 10 menu 72
+await 10 \[bot\] expect inventory ok menu 72
+bot expect inventory-within 10 slot 64 minecraft:potion 1
+await 10 \[bot\] expect inventory ok slot 64 potion 1
+bot inventory-click 64 shift-left
+bot expect inventory-within 10 slot 0 minecraft:potion 1
+await 10 \[bot\] expect inventory ok slot 0 potion 1
+await-cmd 12 \bREGISTERED_DOSE_2404_PAID$ && execute if data block 1041 100 1028 Items[{Slot:0b,id:"minecraft:potion",count:1,components:{"minecraft:potion_contents":{potion:"minecraft:fire_resistance"},"minecraft:custom_data":{RegisteredAlchemy:2404}}}] unless data entity porter Inventory[{id:"minecraft:potion"}] run say REGISTERED_DOSE_2404_PAID
+bot inventory-close
+await 10 \[bot\] did: inventory-close
+# Previously qualified native registered Grottoceratops uses the real dispenser egg carrier, not a command-built clone.
+cmd setblock 1024 100 1029 minecraft:dispenser[facing=east]
+cmd item replace block 1024 100 1029 container.0 with alexscaves:spawn_egg_grottoceratops
+cmd setblock 1024 101 1029 minecraft:redstone_block
+await-cmd 10 ^Test passed\. Count: 1$ && execute positioned 1025.5 100 1029.5 if entity @e[type=alexscaves:grottoceratops,distance=..4]
+cmd execute positioned 1025.5 100 1029.5 run tag @e[type=alexscaves:grottoceratops,sort=nearest,limit=1,distance=..4] add registered_fire
+await-cmd 10 ^Test passed$ && execute unless data block 1024 100 1029 Items[0]
+cmd setblock 1024 101 1029 minecraft:air
+cmd setblock 1024 100 1029 minecraft:air
+cmd data merge entity @e[tag=registered_fire,limit=1] {NoAI:1b,PersistenceRequired:1b}
+cmd tp @e[tag=registered_fire,limit=1] 1026.5 100 1029.5
+cmd setblock 1034 100 1029 minecraft:dispenser[facing=west]
+cmd item replace block 1034 100 1029 container.0 with alexscaves:spawn_egg_grottoceratops
+cmd setblock 1034 101 1029 minecraft:redstone_block
+await-cmd 10 ^Test passed\. Count: 1$ && execute positioned 1033.5 100 1029.5 if entity @e[type=alexscaves:grottoceratops,tag=!registered_fire,distance=..4]
+cmd execute positioned 1033.5 100 1029.5 run tag @e[type=alexscaves:grottoceratops,tag=!registered_fire,sort=nearest,limit=1,distance=..4] add registered_idle
+await-cmd 10 ^Test passed$ && execute unless data block 1034 100 1029 Items[0]
+cmd setblock 1034 101 1029 minecraft:air
+cmd setblock 1034 100 1029 minecraft:air
+cmd data merge entity @e[tag=registered_idle,limit=1] {NoAI:1b,PersistenceRequired:1b}
+cmd tp @e[tag=registered_idle,limit=1] 1031.5 100 1029.5
+cmd summon minecraft:cow 1039.5 100 1029.5 {NoAI:1b,PersistenceRequired:1b,Tags:["registered_vanilla_control"]}
+await-cmd 12 \bREGISTERED_REAL_CARRIERS_READY$ && execute if entity @e[type=alexscaves:grottoceratops,tag=registered_fire] if entity @e[type=alexscaves:grottoceratops,tag=registered_idle] if entity @e[type=minecraft:cow,tag=registered_vanilla_control] if data block 1028 100 1028 Items[{Slot:0b,id:"minecraft:potion",count:1,components:{"minecraft:potion_contents":{potion:"minecraft:fire_resistance"},"minecraft:custom_data":{RegisteredAlchemy:2402}}}] if data block 1041 100 1028 Items[{Slot:0b,id:"minecraft:potion",count:1,components:{"minecraft:potion_contents":{potion:"minecraft:fire_resistance"},"minecraft:custom_data":{RegisteredAlchemy:2404}}}] run say REGISTERED_REAL_CARRIERS_READY
+wait 2
+await-cmd 12 \bREGISTERED_IDLE_NO_PAYMENT$ && execute unless data entity @e[tag=registered_fire,limit=1] active_effects[{id:"minecraft:fire_resistance"}] unless data entity @e[tag=registered_idle,limit=1] active_effects[{id:"minecraft:fire_resistance"}] if data block 1028 100 1028 Items[{Slot:0b,id:"minecraft:potion",count:1,components:{"minecraft:potion_contents":{potion:"minecraft:fire_resistance"},"minecraft:custom_data":{RegisteredAlchemy:2402}}}] run say REGISTERED_IDLE_NO_PAYMENT
+cmd fill 1025 100 1029 1027 100 1030 minecraft:fire
+await-cmd 12 following entity data: [1-9][0-9]*s$ && data get entity @e[type=alexscaves:grottoceratops,tag=registered_fire,limit=1] Fire
+wait 4
+await-cmd 8 following entity data: [1-9][0-9]*s$ && data get entity @e[type=alexscaves:grottoceratops,tag=registered_fire,limit=1] Fire
+await-cmd 12 \bREGISTERED_BURN_PAID$ && execute if entity @e[type=alexscaves:grottoceratops,tag=registered_fire] if data entity @e[tag=registered_fire,limit=1] active_effects[{id:"minecraft:fire_resistance"}] unless data entity @e[tag=registered_idle,limit=1] active_effects[{id:"minecraft:fire_resistance"}] unless data entity porter active_effects[{id:"minecraft:fire_resistance"}] unless data block 1028 100 1028 Items[{id:"minecraft:potion"}] if data block 1028 100 1028 Items[{Slot:0b,id:"minecraft:glass_bottle",count:1}] run say REGISTERED_BURN_PAID
+cmd fill 1025 100 1029 1027 100 1030 minecraft:air
+cmd setblock 1039 100 1029 minecraft:fire
+await-cmd 10 following entity data: [1-9][0-9]*s$ && data get entity @e[tag=registered_vanilla_control,limit=1] Fire
+await-cmd 12 \bVANILLA_BURN_PAID$ && execute if data entity @e[tag=registered_vanilla_control,limit=1] active_effects[{id:"minecraft:fire_resistance"}] if data block 1041 100 1028 Items[{id:"minecraft:glass_bottle",count:1}] unless data block 1041 100 1028 Items[{id:"minecraft:potion"}] if data block 1028 100 1028 Items[{Slot:0b,id:"minecraft:glass_bottle",count:1}] unless data block 1028 100 1028 Items[{id:"minecraft:potion"}] unless data entity @e[tag=registered_idle,limit=1] active_effects[{id:"minecraft:fire_resistance"}] unless data entity porter active_effects[{id:"minecraft:fire_resistance"}] run say VANILLA_BURN_PAID
+cmd setblock 1039 100 1029 minecraft:air
+bot quit
+stop
+start
+await-all 30 moddedmc: loaded sophisticated-storage && moddedmc: loaded alexscaves
+cmd forceload add 1024 1024 1055 1055
+await-cmd 30 ^Test passed$ && execute if loaded 1028 100 1028 if loaded 1041 100 1028
+await-cmd 12 \bREGISTERED_COLD_CUSTODY$ && execute if entity @e[type=alexscaves:grottoceratops,tag=registered_fire] if entity @e[type=alexscaves:grottoceratops,tag=registered_idle] if data block 1028 100 1028 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:advanced_alchemy_upgrade",count:1,components:{"minecraft:custom_data":{RegisteredAlchemy:2401,"sophisticatedstorage:filter_settings":{entity_match:"entities",alchemy_rules:[{condition:"on_fire",potion:{id:"minecraft:potion",count:1,components:{"minecraft:potion_contents":{potion:"minecraft:fire_resistance"},"minecraft:custom_data":{RegisteredAlchemy:2402}}}}]}}}}] if data block 1041 100 1028 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:advanced_alchemy_upgrade",count:1,components:{"minecraft:custom_data":{RegisteredAlchemy:2403,"sophisticatedstorage:filter_settings":{entity_match:"entities",alchemy_rules:[{condition:"on_fire",potion:{id:"minecraft:potion",count:1,components:{"minecraft:potion_contents":{potion:"minecraft:fire_resistance"},"minecraft:custom_data":{RegisteredAlchemy:2404}}}}]}}}}] if data entity @e[tag=registered_fire,limit=1] active_effects[{id:"minecraft:fire_resistance"}] unless data entity @e[tag=registered_idle,limit=1] active_effects[{id:"minecraft:fire_resistance"}] if data block 1028 100 1028 Items[{Slot:0b,id:"minecraft:glass_bottle",count:1}] unless data block 1028 100 1028 Items[{id:"minecraft:potion"}] if data block 1041 100 1028 Items[{id:"minecraft:glass_bottle",count:1}] unless data block 1041 100 1028 Items[{id:"minecraft:potion"}] run say REGISTERED_COLD_CUSTODY
+botstart porter
+await 25 \[bot\] joined as porter
+cmd tp porter 1028.5 100 1026.5 0 25
+await 10 \[bot\] teleported to .*1028\.5.*1026\.5
+bot hotbar 8
+bot use 1028 100 1028 north
+bot expect inventory-within 10 menu 72
+await 10 \[bot\] expect inventory ok menu 72
+bot expect inventory-within 10 slot 0 minecraft:glass_bottle 1
+await 10 \[bot\] expect inventory ok slot 0 glass_bottle 1
+bot inventory-click 0 swap-6
+await-cmd 12 \bREGISTERED_BOTTLE_RETURNED$ && execute if data entity porter Inventory[{Slot:6b,id:"minecraft:glass_bottle",count:1}] unless data block 1028 100 1028 Items[0] unless data entity porter Inventory[{id:"minecraft:potion"}] run say REGISTERED_BOTTLE_RETURNED
+bot inventory-close
+await 10 \[bot\] did: inventory-close
+cmd tp porter 1041.5 100 1026.5 0 25
+await 10 \[bot\] teleported to .*1041\.5.*1026\.5
+bot use 1041 100 1028 north
+bot expect inventory-within 10 slot 0 minecraft:glass_bottle 1
+await 10 \[bot\] expect inventory ok slot 0 glass_bottle 1
+bot inventory-click 0 swap-7
+await-cmd 12 \bREGISTERED_NO_COPY$ && execute if data entity porter Inventory[{Slot:6b,id:"minecraft:glass_bottle",count:1}] if data entity porter Inventory[{Slot:7b,id:"minecraft:glass_bottle",count:1}] unless data entity porter Inventory[{id:"minecraft:potion"}] unless data block 1028 100 1028 Items[0] unless data block 1041 100 1028 Items[0] unless entity @e[type=minecraft:item] run say REGISTERED_NO_COPY
+bot inventory-close
+await 10 \[bot\] did: inventory-close
+await-cmd 10 ^Test passed$ && execute unless data entity porter Inventory[{id:"minecraft:potion"}]
+await-cmd 10 Found 2 matching item\(s\) on player porter\b && clear porter minecraft:glass_bottle 0
+reject-log (?i)panicked|trapped|\[bot\] error:
+bot quit
+stop
