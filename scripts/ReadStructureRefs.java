@@ -573,6 +573,7 @@ class ReadStructureRefs {
         String id = null, pool = null, vaultLoot = null;
         boolean pos = false, blockPos = false, state = false, poolSeen = false, poolInvalid = false;
         boolean nbtSeen = false, propertiesSeen = false, lootSeen = false, passengersSeen = false;
+        boolean lootSeedSeen = false, lootSeedInvalid = false, deathLootSeen = false, deathSeedSeen = false;
         boolean configSeen = false, vaultLootInvalid = false;
         // The native block palette accepts string properties and otherwise
         // silently loses the malformed values. Shape validation only; the
@@ -771,10 +772,31 @@ class ReadStructureRefs {
                 if (lootSeen || type != 8) throw new AdmissionReview("invalid or duplicate LootTable field");
                 lootSeen = true;
                 ref("loot", in.readUTF());
+            } else if ((part == Part.BLOCK_DATA || part == Part.ENTITY_DATA) && key.equals("LootTableSeed")) {
+                // The native container loot slot reads a Long only when a
+                // direct LootTable is present. Field order does not matter.
+                if (lootSeedSeen || type != 4) lootSeedInvalid = true;
+                lootSeedSeen = true;
+                if (type == 4) in.readLong();
+                else value(type, depth + 1, Part.OTHER);
+            } else if (part == Part.ENTITY_DATA && key.equals("DeathLootTable")) {
+                if (deathLootSeen || type != 8) throw new AdmissionReview("invalid or duplicate DeathLootTable field");
+                deathLootSeen = true;
+                String table = in.readUTF();
+                if (!validRef(table)) throw new AdmissionReview("invalid or duplicate DeathLootTable field");
+                ref("loot", table);
+            } else if (part == Part.ENTITY_DATA && key.equals("DeathLootTableSeed")) {
+                // MobEntity reads this Long independently of the override
+                // table; it can select a seed for the default death loot too.
+                if (deathSeedSeen || type != 4) throw new AdmissionReview("invalid or duplicate DeathLootTableSeed field");
+                deathSeedSeen = true;
+                in.readLong();
             } else {
                 value(type, depth + 1, Part.OTHER);
             }
         }
+        if ((part == Part.BLOCK_DATA || part == Part.ENTITY_DATA) && lootSeen && lootSeedInvalid)
+            throw new AdmissionReview("invalid or duplicate LootTableSeed field");
         if (part == Part.BLOCK) {
             if (!pos || !state) throw new IOException();
             if (blockFields != null) {
