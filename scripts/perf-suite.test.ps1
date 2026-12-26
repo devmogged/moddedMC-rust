@@ -82,7 +82,30 @@ if ($Vanilla) {
     $lines += '10:42:00 WARN late tick', '10:42:00 ERROR invalid structure', '[bot] disconnected (os error 10053)'
 }
 $lines += '[perf] window end', 'The game time is 210 ticks', '[probe] items=8750', '[probe] xp_orbs=0'
+if ($PackagedAssetsOnly) {
+    $packageLines = @(Get-ChildItem -LiteralPath "$directory/mods" -File -Filter '*.mmc' | Sort-Object Name | ForEach-Object {
+        "[mods] SHA256 $((Get-FileHash -LiteralPath $_.FullName).Hash) $($_.Name)"
+    })
+    $second = @($packageLines.Clone())
+    switch ($Port) {
+        35012 { $second[0] = $second[0] -replace '[A-F0-9]{64}', ('0' * 64) }
+        35014 { $second += $second[0] }
+        35016 { $second = $second[1..2] }
+    }
+    $lines = $packageLines + @('[scenario] packaged-assets-only=1 boot=1', 'Started server; took 1s',
+        '[scenario] normal-stop exit-code=0') + $second + @('[scenario] packaged-assets-only=1 boot=2',
+        'Started server; took 0s', '[scenario] normal-stop exit-code=0') + $lines
+    if ($Port -eq 35010) {
+        # The log claims another complete native boot but benchmark sampling
+        # has only its original two ready events.
+        $lines += $packageLines + @('[scenario] packaged-assets-only=1 boot=3',
+            'Started server; took 0s', '[scenario] normal-stop exit-code=0')
+    }
+}
 $lines | Set-Content "$directory/scenario.log"
+if ($PackagedAssetsOnly -and $Port -eq 35018) {
+    [IO.File]::AppendAllText("$directory/mods/create.mmc", 'synthetic changed archive')
+}
 @('{"event":"ready","seconds":1}', '{"event":"ready","seconds":0.5}',
   '{"event":"memory","rss_bytes":1000,"private_bytes":900,"peak_rss_bytes":1200}',
   '{"event":"window_end","seconds":10,"cpu_seconds":0.2}') | Set-Content "$directory/measurements.jsonl"
@@ -198,13 +221,14 @@ if ($PackagedAssetsOnly -and $Port -ne 35004) {
         $raw = Join-Path (Split-Path $summaryPath -Parent) 'scenario.log'
         $receipt = $summary.inputs.packaged_asset_receipt
         if ($summary.inputs.packaged_assets_only -ne $true -or $summary.inputs.required_mmc_count -ne 3 -or
-            @($summary.inputs.mods).Count -ne 3 -or @($summary.inputs.asset_jars).Count -ne 0 -or
+            @($summary.inputs.mods).Count -ne 3 -or @($summary.inputs.declared_mods).Count -ne 3 -or
+            @($summary.inputs.asset_jars).Count -ne 0 -or
             $receipt.boots -ne 2 -or $receipt.local_asset_jar_admissions_or_failures -ne 0 -or
             $receipt.log_sha256 -cne (Get-FileHash -LiteralPath $raw).Hash.ToLowerInvariant() -or
             $env:MODDEDMC_ASSET_JARS -cne (Join-Path $fixture 'not-a-real-release.jar')) {
             throw 'Packaged-only benchmark did not retain an exact independent raw-log receipt'
         }
-        foreach ($port in 35004, 35006, 35008, 35010) {
+        foreach ($port in 35004, 35006, 35008, 35010, 35012, 35014, 35016, 35018) {
             $stock.Port = $port
             $failure = $null
             try { & "$dir/perf.ps1" @stock | Out-Null }
@@ -212,6 +236,9 @@ if ($PackagedAssetsOnly -and $Port -ne 35004) {
             $expected = switch ($port) {
                 35006 { 'exact retained raw log' }
                 35010 { 'measured native boot count' }
+                { $_ -in 35012, 35014 } { 'Unexpected, changed or repeated packaged-only per-boot archive' }
+                35016 { 'Missing packaged-only per-boot archive receipt' }
+                35018 { 'Packaged-only benchmark staged archive bytes changed' }
                 default { 'Missing, repeated or invalid packaged-only scenario receipt' }
             }
             if ($failure -notmatch [regex]::Escape($expected)) { throw "Expected $port receipt refusal, got $failure" }

@@ -61,18 +61,95 @@ function Save-Json($path, $value) {
 
 # scenario.ps1 already verified the complete, bounded raw log. Bind its exact
 # single success receipt to the bytes retained by this benchmark wrapper.
-function Get-VerifiedPackagedReceipt([string[]]$Receipts, [string]$LogPath) {
+function Get-DeclaredPackagedMods([string]$Directory, [int]$Count) {
+    $folder = Get-Item -LiteralPath $Directory -Force -ErrorAction Stop
+    if (-not $folder.PSIsContainer -or ($folder.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+        throw 'Packaged-only benchmark requires a regular explicit mods directory'
+    }
+    $files = @(Get-ChildItem -LiteralPath $Directory -File -Force -Filter '*.mmc' | Sort-Object Name)
+    if ($files.Count -ne $Count -or @($files | Where-Object {
+        $_.Extension -cne '.mmc' -or ($_.Attributes -band [IO.FileAttributes]::ReparsePoint)
+    }).Count) { throw 'Packaged-only benchmark requires the complete declared regular .mmc set' }
+    foreach ($file in $files) {
+        $artifact = Get-Artifact $file.FullName
+        $artifact.name = $file.Name
+        $artifact
+    }
+}
+
+function Get-VerifiedPackagedReceipt([string[]]$Receipts, [string]$LogPath, [object[]]$DeclaredMods) {
     if ($Receipts.Count -ne 1) { throw 'Missing, repeated or invalid packaged-only scenario receipt' }
     $match = [regex]::Match($Receipts[0], '^\[scenario\] packaged-assets-only: ([1-9]\d{0,3}) complete normal boots, 0 local asset JAR admission/failure lines, log SHA256=([0-9A-F]{64})$')
     if (-not $match.Success) { throw 'Missing, repeated or invalid packaged-only scenario receipt' }
     $boots = [int]$match.Groups[1].Value
     $hash = $match.Groups[2].Value
     $log = Get-Item -LiteralPath $LogPath -ErrorAction Stop
-    if ($boots -gt 1024 -or $log.PSIsContainer -or ($log.Attributes -band [IO.FileAttributes]::ReparsePoint) -or
-        $log.Length -lt 1 -or $log.Length -gt 64MB -or (Get-FileHash -LiteralPath $LogPath -Algorithm SHA256).Hash -cne $hash) {
+    if ($boots -gt 1024 -or $log.PSIsContainer -or ($log.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
         throw 'Packaged-only receipt does not identify the exact retained raw log'
     }
+    $stream = [IO.File]::Open($LogPath, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::Read)
+    try {
+        $size = $stream.Length
+        if ($size -lt 1 -or $size -gt 64MB) {
+            throw 'Packaged-only receipt does not identify the exact retained raw log'
+        }
+        $bytes = [byte[]]::new([int]$size)
+        $read = 0
+        while ($read -lt $bytes.Length) {
+            $n = $stream.Read($bytes, $read, $bytes.Length - $read)
+            if ($n -le 0) { throw 'Packaged-only receipt log was truncated' }
+            $read += $n
+        }
+        if ($stream.ReadByte() -ne -1) { throw 'Packaged-only receipt log grew while reading' }
+    } finally { $stream.Dispose() }
+    $sha = [Security.Cryptography.SHA256]::Create()
+    try { $actual = [BitConverter]::ToString($sha.ComputeHash($bytes)).Replace('-', '') }
+    finally { $sha.Dispose() }
+    if ($actual -cne $hash) { throw 'Packaged-only receipt does not identify the exact retained raw log' }
+
+    # The verified raw log stamps each archive before each boot marker. Refuse
+    # missing, changed, extra or repeated package identities on any boot, not
+    # merely the count. Parse exactly the bytes used for the digest above.
+    $expected = [Collections.Generic.Dictionary[string,string]]::new([StringComparer]::Ordinal)
+    foreach ($package in $DeclaredMods) { $expected.Add($package.name, $package.sha256) }
+    $seen = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+    $text = ([Text.UTF8Encoding]::new($false, $true)).GetString($bytes)
+    if ($text.Length -and $text[0] -eq [char]0xFEFF) { $text = $text.Substring(1) }
+    $reader = [IO.StringReader]::new($text)
+    $observedBoots = 0
+    try {
+        while ($null -ne ($line = $reader.ReadLine())) {
+            if ($line.StartsWith('[mods] SHA256 ', [StringComparison]::Ordinal)) {
+                $entry = [regex]::Match($line, '^\[mods\] SHA256 ([0-9A-F]{64}) (.+)$')
+                if (-not $entry.Success) { throw 'Invalid packaged-only per-boot archive receipt' }
+                $name = $entry.Groups[2].Value
+                if (-not $expected.ContainsKey($name) -or $expected[$name] -cne $entry.Groups[1].Value.ToLowerInvariant() -or
+                    -not $seen.Add($name)) { throw 'Unexpected, changed or repeated packaged-only per-boot archive' }
+            } elseif ($line.StartsWith('[scenario] packaged-assets-only=', [StringComparison]::Ordinal)) {
+                $observedBoots++
+                if ($line -cne "[scenario] packaged-assets-only=1 boot=$observedBoots" -or $seen.Count -ne $expected.Count) {
+                    throw 'Missing packaged-only per-boot archive receipt'
+                }
+                $seen.Clear()
+            }
+        }
+    } finally { $reader.Dispose() }
+    if ($observedBoots -ne $boots -or $seen.Count) { throw 'Packaged-only archive receipts do not match the complete boots' }
     @{ boots = $boots; log_sha256 = $hash.ToLowerInvariant(); local_asset_jar_admissions_or_failures = 0 }
+}
+
+function Assert-PackagedModSet([object[]]$Declared, [object[]]$Staged) {
+    $expected = [Collections.Generic.Dictionary[string,string]]::new([StringComparer]::Ordinal)
+    foreach ($package in $Declared) { $expected.Add($package.name, $package.sha256) }
+    if ($Staged.Count -ne $expected.Count) { throw 'Packaged-only benchmark staged archive count changed' }
+    foreach ($package in $Staged) {
+        $name = [IO.Path]::GetFileName($package.path)
+        if (-not $expected.ContainsKey($name) -or $package.sha256 -cne $expected[$name]) {
+            throw 'Packaged-only benchmark staged archive bytes changed'
+        }
+        [void]$expected.Remove($name)
+    }
+}
 }
 
 function Get-FrameDeltas($first, $last, $botName) {
@@ -247,6 +324,7 @@ if ($PackagedAssetsOnly) {
     $argsForScenario.RequiredMmcCount = $RequiredMmcCount
     $manifest.packaged_assets_only = $true
     $manifest.required_mmc_count = $RequiredMmcCount
+    $manifest.declared_mods = @(Get-DeclaredPackagedMods $argsForScenario.ModsDirectory $RequiredMmcCount)
 }
 if ($BotExe) {
     $manifest.bot = Get-Artifact $BotExe
@@ -295,7 +373,7 @@ try {
         throw "Scenario failed. See $directory"
     }
     if ($PackagedAssetsOnly) {
-        $manifest.packaged_asset_receipt = Get-VerifiedPackagedReceipt $packagedReceiptLines (Join-Path $directory 'scenario.log')
+        $manifest.packaged_asset_receipt = Get-VerifiedPackagedReceipt $packagedReceiptLines (Join-Path $directory 'scenario.log') $manifest.declared_mods
         $packagedReceiptVerified = $true
     }
 } finally {
@@ -306,7 +384,7 @@ try {
         $manifest.mods = @(Get-ChildItem -LiteralPath (Join-Path $directory 'mods') -File -Filter '*.mmc' -ErrorAction SilentlyContinue | Sort-Object Name | ForEach-Object { Get-Artifact $_.FullName })
         $manifest.datapacks = @(Get-ChildItem -LiteralPath (Join-Path $directory 'world/datapacks') -File -Recurse -ErrorAction SilentlyContinue | Sort-Object FullName | ForEach-Object { Get-Artifact $_.FullName })
         if ($PackagedAssetsOnly) {
-            if ($manifest.mods.Count -ne $RequiredMmcCount) { throw 'Packaged-only benchmark staged archive count changed' }
+            Assert-PackagedModSet $manifest.declared_mods $manifest.mods
             # The scenario child explicitly rejects local fallback; do not
             # discover, open or hash any inherited original release JAR here.
             $manifest.asset_jars = @()
