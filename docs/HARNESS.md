@@ -77,7 +77,8 @@ pwsh -NoProfile -File scripts/scenario.ps1 -Scenario tests/scenarios/m1-counter.
 Choose a scenario and package count that actually match. The run directory
 must not exist, even with `-Fresh`. This mode never uses the scenario result
 cache or discovers/hashes ancestor asset JARs, accepts only the declared
-regular `.mmc` inputs at each normal boot, removes inherited
+regular `.mmc` inputs at each normal boot (plus the host-created nonlinked
+`mods/.cache/` extraction directory on later boots), removes inherited
 `MODDEDMC_ASSET_JARS` from the child server environment, enables the
 packaged-only host mode and preserves INFO/WARN logging in that child.
 Do not use crash/recovery or a vanilla/reference server in this mode.

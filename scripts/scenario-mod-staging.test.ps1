@@ -150,6 +150,7 @@ function Test-PackagedAssetsOnly([string]$Folder, [string]$Defaults, [string]$Sc
 if ($env:MODDEDMC_PACKAGED_ASSETS_ONLY -cne '1' -or $env:MODDEDMC_ASSET_JARS -or $env:RUST_LOG -cne 'info') { exit 41 }
 $second = Test-Path -LiteralPath 'booted'
 'yes' | Set-Content -LiteralPath 'booted'
+New-Item -ItemType Directory -Force -Path 'mods/.cache' | Out-Null
 [Console]::WriteLine('moddedmc: loaded sample 1.0 from mods/sample.mmc')
 [Console]::WriteLine('moddedmc: loaded extra 1.0 from mods/extra.mmc')
 [Console]::WriteLine('moddedmc: loaded 2 mods in 1ms')
@@ -160,6 +161,11 @@ if ($second) {
     switch ('MODE') {
         'admitted' { [Console]::Error.WriteLine('moddedmc: using local fixture-private-marker.jar resource assets') }
         'failed' { [Console]::Error.WriteLine('moddedmc: cannot read local asset JAR fixture-private-marker.jar') }
+    }
+} else {
+    switch ('MODE') {
+        'raw' { [IO.File]::WriteAllText((Join-Path (Get-Location).Path 'mods/rogue.so'), 'synthetic text stub') }
+        'directory' { New-Item -ItemType Directory -Path 'mods/rogue' | Out-Null }
     }
 }
 exit 0
@@ -202,6 +208,23 @@ exit 0
             } elseif ($code -ne 1 -or -not ($report -match 'FAIL: packaged asset receipt: Local asset JAR admission or failure') -or
                       -not ($rawLines -match 'fixture-private-marker.jar')) {
                 throw "Expected raw-log fallback rejection for $mode"
+            }
+        }
+
+        # A valid first boot may create the host's extraction cache, but not
+        # introduce a raw native library or another direct mod-directory entry.
+        foreach ($mode in 'raw', 'directory') {
+            $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($stub.Replace('MODE', $mode)))
+            $options.RunDir = "$relative/stock-$mode"
+            $options.ExeArgs = "-NoProfile -EncodedCommand $encoded"
+            $failure = $null
+            try { & (Join-Path $PSScriptRoot 'scenario.ps1') @options 6>&1 | Out-Null }
+            catch { $failure = $_.Exception.Message }
+            $raw = Get-Content -LiteralPath (Join-Path $Folder "stock-$mode/scenario.log")
+            if ($failure -notmatch 'exactly the declared regular .mmc archives' -or
+                @($raw -match '^\[scenario\] packaged-assets-only=1 boot=').Count -ne 1 -or
+                @($raw -cmatch '^\[scenario\] normal-stop exit-code=0$').Count -ne 1) {
+                throw "Packaged-only runner admitted $mode after a valid first boot"
             }
         }
 

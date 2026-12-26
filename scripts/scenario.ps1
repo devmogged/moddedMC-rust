@@ -296,8 +296,8 @@ if ($ModsDirectory) {
     $archives = @(Get-ChildItem -LiteralPath $ModsDirectory -File -Filter '*.mmc')
     if (-not $archives) { throw "No .mmc archives in $ModsDirectory" }
     if ($PackagedAssetsOnly -and @($archives | Where-Object {
-        $_.Attributes -band [IO.FileAttributes]::ReparsePoint
-    }).Count) { throw '-PackagedAssetsOnly refuses linked .mmc inputs' }
+        $_.Extension -cne '.mmc' -or ($_.Attributes -band [IO.FileAttributes]::ReparsePoint)
+    }).Count) { throw '-PackagedAssetsOnly refuses linked or noncanonical .mmc inputs' }
     foreach ($archive in $archives) {
         Copy-Item -LiteralPath $archive.FullName -Destination $modsPath -Force
         [void]$explicitArchives.Add($archive.Name)
@@ -540,15 +540,27 @@ function Assert-LoadedPackages($Archives, $Lines) {
 }
 
 function Start-Server([string]$CrashBoundary = '', [switch]$DuringRecovery, [switch]$Frozen) {
-    $archives = @(Get-StagedModFiles)
     if ($PackagedAssetsOnly) {
         if ($script:p -and -not $script:p.HasExited) { throw '-PackagedAssetsOnly refuses overlapping server boots' }
         if ($CrashBoundary -or $DuringRecovery -or $script:packagedAssetBoots -ge 1024) {
             throw '-PackagedAssetsOnly requires at most 1024 normal boots'
         }
+        $folder = Get-Item -LiteralPath $modsPath -Force
+        if (-not $folder.PSIsContainer -or ($folder.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+            throw '-PackagedAssetsOnly refuses a redirected mods directory'
+        }
+        # The pinned host creates mods/.cache for native extraction and package
+        # keys. Admit that real directory only on later boots; inspect every
+        # other direct entry, including raw native libraries and hidden files.
+        $archives = @(Get-ChildItem -LiteralPath $modsPath -Force | Where-Object {
+            -not ($script:packagedAssetBoots -gt 0 -and $_.Name -ceq '.cache' -and $_.PSIsContainer -and
+                -not ($_.Attributes -band [IO.FileAttributes]::ReparsePoint))
+        } | Sort-Object Name)
         if ($archives.Count -ne $RequiredMmcCount -or @($archives | Where-Object {
-            $_.Extension -ne '.mmc' -or ($_.Attributes -band [IO.FileAttributes]::ReparsePoint)
+            $_.PSIsContainer -or $_.Extension -cne '.mmc' -or ($_.Attributes -band [IO.FileAttributes]::ReparsePoint)
         }).Count) { throw '-PackagedAssetsOnly requires exactly the declared regular .mmc archives' }
+    } else {
+        $archives = @(Get-StagedModFiles)
     }
     foreach ($archive in $archives) {
         $hash = (Get-FileHash -LiteralPath $archive.FullName -Algorithm SHA256).Hash
@@ -748,7 +760,7 @@ try {
                         continue
                     }
                     foreach ($source in Get-Item -Path (Join-Path $root $m) -Force) {
-                        if ($PackagedAssetsOnly -and ($source.PSIsContainer -or $source.Extension -ne '.mmc' -or
+                        if ($PackagedAssetsOnly -and ($source.PSIsContainer -or $source.Extension -cne '.mmc' -or
                             ($source.Attributes -band [IO.FileAttributes]::ReparsePoint))) {
                             throw '-PackagedAssetsOnly refuses non-regular or non-.mmc mod inputs'
                         }
