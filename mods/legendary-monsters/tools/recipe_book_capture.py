@@ -10,6 +10,10 @@ import struct
 from pathlib import Path
 
 MAX_WINDOW = 32 * 1024 * 1024
+MAX_EVENTS = 16
+MARKERS = ("ready", "give", "take", "regive", "missing")
+PHASES = ("prelude", "give", "take", "regive", "missing", "after")
+MARKER_PREFIX = b"moddedmc_recipe_probe_"
 
 
 def varint(payload, offset):
@@ -27,7 +31,26 @@ def varint(payload, offset):
     raise ValueError("invalid VarInt")
 
 
-def verify(capture, registry):
+def describe_event(kind, payload, phase, add):
+    """Bounded diagnostics for unexpected actual book frames (not filtering)."""
+    label = "add" if kind == add else "remove"
+    try:
+        count, cursor = varint(payload, 0)
+        detail = f"count={count}"
+        if count:
+            display, cursor = varint(payload, cursor)
+            detail += f",first_id={display}"
+            if kind == add:
+                display_type, _ = varint(payload, cursor)
+                detail += f",first_type={display_type}"
+        if kind == add:
+            detail += f",replace={payload[-1]}"
+    except (ValueError, IndexError) as error:
+        detail = f"malformed={error}"
+    return f"{PHASES[phase]}:{label}({detail},bytes={len(payload)})"
+
+
+def verify(capture, registry, *, segmented=False):
     if len(capture) > MAX_WINDOW:
         raise ValueError("capture exceeds the bot's 32 MiB limit")
     if registry["version"] != 777:
@@ -35,6 +58,8 @@ def verify(capture, registry):
     ids = registry["clientbound"]["play"]
     add, remove = ids["recipe_book_add"], ids["recipe_book_remove"]
     sequence = []
+    phase = 0
+    chat = ids["system_chat"] if segmented else None
     offset = 0
     while offset < len(capture):
         if len(capture) - offset < 8:
@@ -43,14 +68,29 @@ def verify(capture, registry):
         offset += 8
         if length > len(capture) - offset:
             raise ValueError("truncated capture body")
+        body = capture[offset:offset + length]
+        if segmented and kind == chat:
+            markers = [name for name in MARKERS if MARKER_PREFIX + name.encode() in body]
+            if markers:
+                if len(markers) != 1 or phase >= len(MARKERS) or markers[0] != MARKERS[phase]:
+                    raise ValueError("recipe-book command markers are missing, repeated or out of order")
+                phase += 1
         if kind in (add, remove):
-            if len(sequence) >= 3:
-                raise ValueError("extra recipe book event inside the fenced window")
-            sequence.append((kind, capture[offset:offset + length]))
+            if len(sequence) >= MAX_EVENTS:
+                descriptions = "; ".join(describe_event(k, p, at, add) for k, p, at in sequence)
+                raise ValueError(f"extra recipe book event inside the fenced window (more than {MAX_EVENTS}): {descriptions}")
+            sequence.append((kind, body, phase))
         offset += length
-    if [kind for kind, _ in sequence] != [add, remove, add]:
-        raise ValueError("expected exactly one add, remove, add in order")
-    first, taken, second = (body for _, body in sequence)
+    descriptions = "; ".join(describe_event(k, p, at, add) for k, p, at in sequence)
+    if len(sequence) > 3:
+        raise ValueError(f"extra recipe book event inside the fenced window: {descriptions}")
+    if segmented and phase != len(MARKERS):
+        raise ValueError("missing recipe-book command marker")
+    if [kind for kind, _, _ in sequence] != [add, remove, add]:
+        raise ValueError(f"expected exactly one add, remove, add in order: {descriptions}")
+    if segmented and [at for _, _, at in sequence] != [1, 2, 3]:
+        raise ValueError(f"recipe-book event did not follow its command marker: {descriptions}")
+    first, taken, second = (body for _, body, _ in sequence)
     n, cursor = varint(first, 0)
     display_id, cursor = varint(first, cursor)
     display_type, cursor = varint(first, cursor)
@@ -69,13 +109,15 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("capture", type=Path)
     parser.add_argument("registry", type=Path, help="matching engine assets/packets.json")
+    parser.add_argument("--segmented", action="store_true",
+                        help="require observed command markers and one book event per command")
     args = parser.parse_args()
     if args.capture.stat().st_size > MAX_WINDOW:
         parser.error("capture is too large")
     with args.registry.open(encoding="utf-8") as stream:
         registry = json.load(stream)
     try:
-        display = verify(args.capture.read_bytes(), registry)
+        display = verify(args.capture.read_bytes(), registry, segmented=args.segmented)
     except ValueError as error:
         parser.error(str(error))
     print(f"Client received add, remove and identical re-unlock for stonecutter display {display}.")

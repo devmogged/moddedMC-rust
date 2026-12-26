@@ -9,7 +9,7 @@ spec = importlib.util.spec_from_file_location("recipe_book_capture", MODULE)
 reader = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(reader)
 
-REGISTRY = {"version": 777, "clientbound": {"play": {"recipe_book_add": 75, "recipe_book_remove": 76}}}
+REGISTRY = {"version": 777, "clientbound": {"play": {"recipe_book_add": 75, "recipe_book_remove": 76, "system_chat": 19}}}
 
 
 def frame(kind, data):
@@ -39,6 +39,21 @@ class BookWindowTests(unittest.TestCase):
         ):
             with self.subTest(window=window), self.assertRaises(ValueError):
                 reader.verify(window, REGISTRY)
+
+    def test_actual_command_marker_order_and_extra_event_diagnostics(self):
+        def marker(name):
+            return frame(19, b"synthetic component " + reader.MARKER_PREFIX + name.encode())
+
+        ready, give, take, regive, missing = map(marker, reader.MARKERS)
+        valid = ready + ADD + give + REMOVE + take + ADD + regive + missing
+        self.assertEqual(reader.verify(valid, REGISTRY, segmented=True), 145)
+        with self.assertRaisesRegex(ValueError, r"extra recipe book event.*prelude:add\(count=1,first_id=145"):
+            reader.verify(ADD + valid, REGISTRY, segmented=True)
+        with self.assertRaisesRegex(ValueError, "did not follow its command marker"):
+            reader.verify(ready + ADD + give + REMOVE + ADD + take + regive + missing,
+                          REGISTRY, segmented=True)
+        with self.assertRaisesRegex(ValueError, "out of order"):
+            reader.verify(give + valid, REGISTRY, segmented=True)
 
     def test_requires_matching_registry(self):
         with self.assertRaises(ValueError):
