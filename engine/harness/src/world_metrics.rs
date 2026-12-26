@@ -687,6 +687,64 @@ mod pump_copy_tests {
 
     type TestResult<T> = Result<T, Box<dyn std::error::Error>>;
 
+    // Exact deterministic synthetic codec-4 group produced by the normal
+    // scoped Pump writer from sample_chunk(4), index 0, timestamp 42.
+    // Workspace tests also enable the dev-pack legacy writer (codec 3).
+    // Decode the actual captured optimized vector in either feature mode.
+    const CAPTURED_OPTIMIZED_GROUP: [u8; 181] = [
+        0x00, 0x00, 0x00, 0x7f, 0x00, 0x00, 0x00, 0x6b, 0x00, 0x00, 0x00, 0x36, 0x00, 0x00, 0x00,
+        0x00, 0x00, 0x00, 0x00, 0x00, 0x28, 0xb5, 0x2f, 0xfd, 0x20, 0x7f, 0x15, 0x03, 0x00, 0x32,
+        0x06, 0x15, 0x1d, 0x90, 0x37, 0x01, 0x64, 0x94, 0xd4, 0x44, 0xb3, 0xc9, 0x80, 0xb2, 0x48,
+        0xec, 0xfd, 0x5d, 0xa9, 0xe9, 0x39, 0x36, 0x88, 0x01, 0x3c, 0x03, 0x84, 0xe4, 0x4a, 0x29,
+        0xf9, 0x1e, 0x97, 0xbd, 0xd3, 0x57, 0xd9, 0x43, 0x7d, 0x11, 0x6e, 0x98, 0xee, 0x35, 0xc6,
+        0xac, 0xfd, 0x4f, 0x5f, 0x89, 0xcb, 0xe2, 0xf2, 0x31, 0x6e, 0x51, 0xc0, 0x44, 0x91, 0xee,
+        0x35, 0x0d, 0x19, 0x05, 0xc1, 0x1c, 0xdc, 0x14, 0x35, 0x20, 0x70, 0xe8, 0x7d, 0xc5, 0x6a,
+        0x44, 0xd3, 0xa1, 0x3e, 0x12, 0x86, 0x5f, 0x12, 0x7c, 0x11, 0xdf, 0x04, 0x00, 0x05, 0x06,
+        0x04, 0x39, 0xb9, 0x64, 0x90, 0xdd, 0x2f, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+        0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+        0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+        0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x99, 0x58, 0x39, 0x20, 0x00, 0x00, 0x00, 0x00,
+        0x00,
+    ];
+    const CAPTURED_OPTIMIZED_ENTITY_HEX: &str = concat!(
+        "0a08000269640019726566696e656473746f726167653a636f6e74726f6c6c657203000179000000",
+        "6404000673746f72656400000000000000230300017a00000401030001780000040100",
+    );
+
+    fn captured_optimized_region(region: Vector2<i32>) -> TestResult<Vec<u8>> {
+        assert_eq!(
+            hex_bytes(&Sha256::digest(CAPTURED_OPTIMIZED_GROUP)),
+            "a6aace7323b22560a62b874132ec19dc38ddcd60a13777135db76b85bdd85739"
+        );
+        let group_shift = 3;
+        let mut index = pump_v2::V3RegionIndex {
+            region_x: region.x,
+            region_z: region.y,
+            group_shift,
+            presence: [0; PRESENCE_BYTES_V3],
+            groups: vec![pump_v2::V3GroupEntry::default(); pump_v2::v3_group_count(group_shift)],
+        };
+        index.set_slot(0, true);
+        let gid = pump_v2::v3_group_id(0, group_shift);
+        let offset = u64::try_from(
+            HEADER_BYTES_V3 + PRESENCE_BYTES_V3 + index.groups.len() * GROUP_ENTRY_BYTES_V3,
+        )?;
+        index.groups[gid] = pump_v2::V3GroupEntry {
+            offset,
+            compressed_len: u32::try_from(CAPTURED_OPTIMIZED_GROUP.len())?,
+            chunk_count: 1,
+            codec: 4,
+            checksum: 0x04bf_21a1_6513_7d8e,
+        };
+        let mut original = pump_v2::encode_v3_header_and_index(&index);
+        original.extend_from_slice(&CAPTURED_OPTIMIZED_GROUP);
+        assert_eq!(
+            hex_bytes(&Sha256::digest(&original)),
+            "3ef009f32bb533e9f1552ebd0b8ea85d6aeb97d182e9a096e6f7f71524ac7f71"
+        );
+        Ok(original)
+    }
+
     fn put_state(
         bytes: &mut Vec<u8>,
         raw: u32,
@@ -793,6 +851,15 @@ mod pump_copy_tests {
         pump.flush(true)?;
         drop(pump);
         let original = fs::read(&path)?;
+        // Dense-wide mode 5 deliberately exercises the real fallback codec.
+        let mut file = fs::File::open(&path)?;
+        let length = file.metadata()?.len();
+        let index = read_pump_v3_index(&mut file, length, region)?;
+        assert_eq!(
+            index.groups[pump_v2::v3_group_id(0, index.group_shift)].codec,
+            3
+        );
+        drop(file);
         let digest = hex_bytes(&Sha256::digest(&original));
         let wanted = [[1024, 96, 1024], [1025, 100, 1025]];
         let result = inspect_pump_copy(&path, &digest, &wanted)?;
@@ -835,11 +902,8 @@ mod pump_copy_tests {
         let dir = tempfile::tempdir()?;
         let path = dir.path().join("r.2.2.pump");
         let region = Vector2::new(2, 2);
-        let (bytes, entity) = sample_chunk(4)?;
-        let mut pump = PumpFile::open_v2(&path, region)?;
-        pump.stage_chunk(0, PumpFile::encode_chunk(bytes.clone().into(), &())?);
-        pump.flush(true)?;
-        drop(pump);
+        let (bytes, _) = sample_chunk(4)?;
+        fs::write(&path, captured_optimized_region(region)?)?;
 
         let original = fs::read(&path)?;
         let digest = hex_bytes(&Sha256::digest(&original));
@@ -853,6 +917,8 @@ mod pump_copy_tests {
         let wanted = [[1024, 96, 1024], [1025, 100, 1025]];
         let result = inspect_pump_copy(&path, &digest, &wanted)?;
         assert_eq!(result.sha256, digest);
+        assert_eq!(result.cells[0].saved_chunk_timestamp, 42);
+        assert_eq!(result.cells[1].saved_chunk_timestamp, 42);
         assert_eq!(
             result.cells[0].vanilla_name.as_deref(),
             Some("minecraft:grass_block")
@@ -866,7 +932,7 @@ mod pump_copy_tests {
         );
         assert_eq!(
             result.cells[1].block_entity_nbt_hex.as_deref(),
-            Some(hex_bytes(&entity).as_str())
+            Some(CAPTURED_OPTIMIZED_ENTITY_HEX)
         );
         assert_eq!(fs::read(&path)?, original);
 
