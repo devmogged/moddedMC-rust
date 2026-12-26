@@ -525,6 +525,105 @@ def engine_loot_digest(path, registry):
     raise ValueError(f"unavailable engine resource {path}")
 
 
+def native_processor_registry():
+    """Read the generated processor names from the actual native fallback."""
+    generated = safe_path(ASSETS.parent / "crates/pumpkin-data/src/generated/processor_list.rs")
+    loader = safe_path(ASSETS.parent / "crates/pumpkin-world/src/generation/structure/template/processor.rs")
+
+    def read(path):
+        if not path.is_file() or not 0 < path.stat().st_size <= MAX_TEMPLATE:
+            raise ValueError("unavailable pinned engine processor registry")
+        with path.open("rb") as handle:
+            raw = handle.read(MAX_TEMPLATE + 1)
+        if not 0 < len(raw) <= MAX_TEMPLATE:
+            raise ValueError("unavailable pinned engine processor registry")
+        return raw
+
+    raw, loader_raw = read(generated), read(loader)
+    source, native = raw.decode("utf-8"), loader_raw.decode("utf-8")
+    expected = '''
+        let name_key = name.strip_prefix("minecraft:").unwrap_or(name);
+        if let Some(processors) = DYNAMIC_PROCESSORS.get(name_key) {
+            return Arc::clone(&processors);
+        }
+        if let Some(processors) = PROCESSOR_LIST_CACHE.get(name_key) {
+            return Arc::clone(&processors);
+        }
+        if let Some(static_list) = StaticProcessorList::get(name_key) {
+            let processors: Arc<[StructureProcessor]> = static_list
+                .iter().map(StructureProcessor::from_static).collect();
+            PROCESSOR_LIST_CACHE.insert(name_key.to_string(), Arc::clone(&processors));
+            return processors;
+        }
+        tracing::warn!("Unknown structure processor list: {name}");
+        Arc::from([])
+    '''
+    lookup = re.search(r"^pub fn load_processor_list\(name: &str\) -> Arc<\[StructureProcessor\]> \{"
+                       r"(.*?)^\}\s*$", native, re.M | re.S)
+    if (lookup is None or native.count("pub fn load_processor_list(") != 1
+            or re.sub(r"\s+", "", lookup[1]) != re.sub(r"\s+", "", expected)):
+        raise ValueError("invalid pinned engine processor fallback")
+
+    # Generated source has the data and complete public lookup/list tables
+    # in one implementation. Require each exposed name to map to its own
+    # declared constant; never infer a name merely from a constant.
+    method = re.search(r"^    pub fn get\(id: &str\) -> Option<&'static \[StaticProcessor\]> \{"
+                       r'\s*let trimmed = id.strip_prefix\("minecraft:"\).unwrap_or\(id\);'
+                       r"\s*match trimmed \{(.*?)\s*_\s*=>\s*None,\s*\}\s*\}\s*$",
+                       source, re.M | re.S)
+    names = re.search(r"^    pub const fn all_names\(\) -> &'static \[&'static str\] \{"
+                      r"\s*&\[(.*?)\]\s*\}\s*$", source, re.M | re.S)
+    declarations = re.findall(r"^    pub const ([A-Z0-9_]+): &'static \[StaticProcessor\]\s*=\s*&\[",
+                              source, re.M)
+    if (method is None or names is None or not declarations
+            or len(set(declarations)) != len(declarations)
+            or source.count("pub fn get(id: &str)") != 1
+            or source.count("pub const fn all_names()") != 1
+            or re.search(r"\binclude(?:_bytes|_str)?!\s*\(", source)):
+        raise ValueError("invalid pinned engine processor registry")
+    arm = re.compile(
+        r'\s*"([a-z0-9_]+)"\s*\|\s*"(minecraft:[a-z0-9_]+)"\s*=>\s*'
+        r'(?:\{\s*Some\(Self::([A-Z0-9_]+)\)\s*\}\s*,?|Some\(Self::([A-Z0-9_]+)\)\s*,)')
+    body, offset, known = method[1], 0, {}
+    while offset < len(body):
+        row = arm.match(body, offset)
+        if row is None:
+            if body[offset:].strip():
+                raise ValueError("invalid pinned engine processor registry")
+            break
+        bare, qualified, grouped, simple = row.groups()
+        constant = grouped or simple
+        if (qualified != "minecraft:" + bare or key(qualified) != qualified
+                or qualified in known or constant != bare.upper() or constant not in declarations):
+            raise ValueError("invalid pinned engine processor registry")
+        known[qualified] = constant
+        offset = row.end()
+    listed = re.findall(r'"(minecraft:[a-z0-9_]+)"\s*,', names[1])
+    if (re.sub(r'"minecraft:[a-z0-9_]+"\s*,', "", names[1]).strip()
+            or listed != sorted(set(listed)) or set(listed) != set(known)
+            or set(known.values()) != set(declarations)):
+        raise ValueError("invalid pinned engine processor registry")
+    digest = hashlib.sha256(hashlib.sha256(raw).digest() + hashlib.sha256(loader_raw).digest()).hexdigest()
+    return set(known), digest
+
+
+def native_processor_path(path):
+    prefix = "minecraft/worldgen/processor_list/"
+    if path.startswith(prefix) and path.endswith(".json"):
+        name = key("minecraft:" + path[len(prefix):-len(".json")])
+        if resource(PROCESSOR, name) == path:
+            return name
+    return None
+
+
+def engine_processor_digest(path, registry):
+    name = native_processor_path(path)
+    names, digest = registry
+    if name is None or name not in names:
+        raise ValueError(f"unavailable engine resource {path}")
+    return digest
+
+
 def native_trial_registry_details():
     """Read exact generated match arms and their actual named loot lookup sites."""
     asset = safe_path(ASSETS.parent / "crates/pumpkin-data/src/generated/trial_spawner.rs")
@@ -1680,6 +1779,7 @@ def inspect(release, *, port=None, patterns=(), package=None):
     native_trial_fallback = None
     static_templates = None
     static_loot = None
+    static_processors = None
     # Only pool and template traversal depends on the owning structure's
     # selected terminal alias map. Share raw parsing/hash receipts across all contexts.
     contexts, context_ids = [{}], {(): 0}
@@ -1817,6 +1917,10 @@ def inspect(release, *, port=None, patterns=(), package=None):
                                         if static_loot is None:
                                             static_loot = native_loot_registry()
                                         builtins[target] = engine_loot_digest(target, static_loot)
+                                    elif child == PROCESSOR:
+                                        if static_processors is None:
+                                            static_processors = native_processor_registry()
+                                        builtins[target] = engine_processor_digest(target, static_processors)
                                     else:
                                         raise ValueError(f"unavailable engine resource {target}")
                                 engine_edges[node].add(target)
@@ -1944,6 +2048,7 @@ def resolved_paths(release, report):
 def verify_engine_receipts(report, engine_paths):
     static_templates = None
     static_loot = None
+    static_processors = None
     static_biomes = None
     static_biome_tags = None
     for path in sorted(engine_paths):
@@ -1990,6 +2095,13 @@ def verify_engine_receipts(report, engine_paths):
                     if static_loot is None:
                         static_loot = native_loot_registry()
                     digest = engine_loot_digest(path, static_loot)
+                except (OSError, ValueError) as error:
+                    raise ValueError(f"engine dependency changed before staging {path}") from error
+            elif native_processor_path(path) is not None:
+                try:
+                    if static_processors is None:
+                        static_processors = native_processor_registry()
+                    digest = engine_processor_digest(path, static_processors)
                 except (OSError, ValueError) as error:
                     raise ValueError(f"engine dependency changed before staging {path}") from error
             else:
