@@ -175,7 +175,10 @@ def native_biome_registry():
         raise ValueError("unavailable pinned engine static biome fallback")
     # Actual structure admission resolves staged tag members first,
     # falling back to generated numeric tag IDs, or literal Biome lookup.
-    native_holder = """let biome_ids = |biomes: &HolderSetJson| -> Result<Vec<u16>, String> {
+    native_holder = """use pumpkin_data::structures::{Structure, StructureKeys};
+        use pumpkin_worldgen_model::structure::{StructureSetStruct, StructureStruct};
+        let mut registry = pumpkin_data::structure_registry::StructureRegistry::vanilla();
+        let biome_ids = |biomes: &HolderSetJson| -> Result<Vec<u16>, String> {
         let mut ids = Vec::new();
         for entry in biomes.entries() {
             if let Some(tag) = entry.strip_prefix('#') {
@@ -193,8 +196,22 @@ def native_biome_registry():
                 let biome = Biome::from_name(entry).ok_or_else(|| format!("unknown biome {entry}"))?;
                 ids.push(u16::from(biome.id));
             }
-        }"""
-    if (re.sub(r"\s+", "", native_holder) not in re.sub(r"\s+", "", loader_raw.decode("utf-8"))):
+        }
+        ids.sort_unstable();
+        ids.dedup();
+        Ok(ids)
+        };"""
+    loader_source = loader_raw.decode("utf-8")
+    install = re.search(r"^    pub fn install_structures\(&self\) -> Result<\(\), String> \{(.*?)^    \}\s*$",
+                        loader_source, re.M | re.S)
+    # Verify the closure at the start of the actual function and its
+    # live structure-registration use, not just a stale snippet elsewhere.
+    # Unrecognized future admission paths require review.
+    used = (r'^\s*registry\.set_biomes\(\s*key,\s*biome_ids\(&structure\.biomes\)'
+            r'\.map_err\(\|error\| format!\("structure \{id\}: \{error\}"\)\)\?,\s*\);')
+    if (install is None or loader_source.count("pub fn install_structures(") != 1
+            or not re.sub(r"\s+", "", install[1]).startswith(re.sub(r"\s+", "", native_holder))
+            or len(re.findall(used, install[1], re.M)) != 1):
         raise ValueError("invalid pinned engine static biome fallback")
     names = re.search(r"^\s*pub const ALL: &'static \[&'static Self\] = &\[(.*?)^\s*\];\s*$",
                       source, re.M | re.S)

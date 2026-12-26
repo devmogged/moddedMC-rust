@@ -511,6 +511,13 @@ class TestStructures(unittest.TestCase):
             self.assertIn("invalid pinned engine static biome fallback",
                           invalid["sets"][0]["review"]["demo/tags/worldgen/biome/temperate.json"])
             loader_source.write_bytes(loader_bytes)
+            self.assertIn(b"biome_ids(&structure.biomes)", loader_bytes)
+            loader_source.write_bytes(loader_bytes.replace(
+                b"biome_ids(&structure.biomes)", b"biome_ids(&HolderSetJson::Many(Vec::new()))", 1))
+            invalid, _ = structures.inspect(release)
+            self.assertIn("invalid pinned engine static biome fallback",
+                          invalid["sets"][0]["review"]["demo/tags/worldgen/biome/temperate.json"])
+            loader_source.write_bytes(loader_bytes)
             self.assertIn(b"RegistryKey::WorldgenBiome => &WORLDGENBIOME_TAGS,", tag_bytes)
             tag_source.write_bytes(tag_bytes.replace(
                 b"RegistryKey::WorldgenBiome => &WORLDGENBIOME_TAGS,",
