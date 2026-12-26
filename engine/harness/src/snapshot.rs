@@ -12,8 +12,10 @@ use uuid::Uuid;
 
 use crate::scenario::{Area, Position};
 
+mod canonical;
 mod light;
 mod portal;
+pub use canonical::{USAGE as CANONICAL_TERRAIN_USAGE, cli as canonical_cli};
 pub use light::compare_lights;
 pub use portal::portal_materials;
 

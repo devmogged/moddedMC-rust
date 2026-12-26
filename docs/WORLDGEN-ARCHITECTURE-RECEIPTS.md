@@ -10,8 +10,9 @@ generation sources have changed, and several historical dump comparisons
 allow nonzero block differences. It also does not qualify untouched-chunk
 elision.
 
-The optional checker below adds a receipt prerequisite only. It has synthetic
-tests and does not read Anvil saves or produce canonical chunk hashes.
+The optional receipt checker below has synthetic tests and does not itself
+read Anvil saves. The separate opt-in harness producer described below can
+produce canonical block and biome digest reports from explicitly stored chunks.
 Keep separately authorized real observations, stopped saves and exact artifacts
 in one trusted private directory. Whole `.mca` SHA-256 is useful for each
 side's custody, not cross-architecture terrain equivalence: region timestamps,
@@ -88,8 +89,8 @@ digest contract for future independent producers is:
   fastest. Use fully namespaced registry keys.
 - Compact JSON uses ASCII escaping (`ensure_ascii=True`), separators
   `(",",":")`, no extra whitespace or trailing newline. This avoids
-  architecture-dependent integer endian or Anvil layout bytes. The checker
-  does not implement this dense producer or verify these preimages.
+  architecture-dependent integer endian or Anvil layout bytes. The receipt
+  checker validates submitted digest fields but does not read these preimages.
 
 For each side retain the digest report as JSON:
 
@@ -118,7 +119,44 @@ terrain parity as not independently verified. Build/runtime/coverage logs and
 the generation input manifest are byte-bound but not semantically attested.
 Prepare these independently; do not fabricate or substitute reports.
 
-Actual same-source ARM64 and x86_64 execution, a strict producer using the
-identified stopped saves, full generation comparison beyond this narrow
-block/biome scope, and validation of untouched-chunk elision remain unqualified.
-No runner or benchmark is launched by this checker.
+Actual same-source ARM64 and x86_64 execution, complete generation comparison
+beyond this narrow block/biome scope, and validation of untouched-chunk elision
+remain unqualified. No runner or benchmark is launched by this checker.
+
+## Strict stopped-save report producer
+
+For a separately authorized retained stock **Overworld** save and a seed
+recorded from its actual independent seed query, use the built matching
+harness with the explicitly selected sorted chunk coordinates (not block
+coordinates). For example, the selection below contains just chunks (-1, 0)
+and (0, 0), not a bounding rectangle:
+
+```sh
+moddedmc-harness canonical-terrain /owned/world/dimensions/minecraft/overworld/region 12345 -1 0 0 0 > canonical-terrain.json
+```
+
+Use the output only if the command exits 0. It uses the existing checked
+Anvil region reader (coordinates, header/slot, exact NBT record consumption,
+decoded chunk size limit; opens existing region files read/write as required
+by that reader, but never stages, flushes, or modifies them). It requires
+26.3 DataVersion 5023, Full status, yPos -4, and every 24 build-height section
+from Y=-4 through 19, with explicit block and biome palettes and validated
+packed array lengths and indices. Extra light-only sections at -5/20 can
+be ignored; duplicate, other out-of-range, malformed or omitted terrain is
+refused. No missing section or biome is assumed air/plains. This checks the
+stock names and complete property map against the linked vanilla registry;
+unknown/custom states or biomes and incomplete explicit property maps are
+refused, not converted to defaults. Explicit default-state strings and valid
+complete legacy/current compounds normalize to the same sorted ASCII JSON
+state. The seed is an input label, not read or attested from Anvil data.
+
+Only synthetic positive/negative controls exercise the actual reader: full
+explicit packed palettes (including air), signed chunk slot, reordered palette
+and sections, complete canonical preimages, distinct block/biome changes,
+region timestamps/different raw bytes, unchanged input bytes, and refusals.
+The input must be a trusted stopped save, not an adversarial compressed or
+concurrently modified filesystem. The producer doesn't cover entities, ticks,
+structures, heightmaps, lighting, save metadata or other dimensions. When a
+real pair is independently qualified, retain both producer outputs, hash the
+report files and include their identities in the receipt above. This is not an
+architecture runtime result or a substitute for the remaining #2677/W6 scope.

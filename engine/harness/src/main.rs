@@ -63,6 +63,7 @@ fn cli(args: &[String]) -> Result<u8, String> {
         "compare-biomes" => return compare_biomes(args),
         "compare-blocks" => return compare_blocks(args),
         "compare-lights" => return compare_lights(args),
+        "canonical-terrain" => return snapshot::canonical_cli(args),
         "compare-portal-materials" => return compare_portal_materials(args),
         "world-metrics" => return world_metrics_cli(args),
         "inspect-pump-copy" => return pump_copy_cli(args),
@@ -146,13 +147,17 @@ fn cli(args: &[String]) -> Result<u8, String> {
         parallel(&paths, jobs, &options)
     };
     print_reports(&reports, json, None)?;
-    Ok(if reports.iter().any(|r| !r.differences.is_empty()) {
+    Ok(report_exit_code(&reports))
+}
+
+fn report_exit_code(reports: &[Report]) -> u8 {
+    if reports.iter().any(|r| !r.differences.is_empty()) {
         1
     } else if reports.iter().any(|r| r.error.is_some()) {
         2
     } else {
         0
-    })
+    }
 }
 
 #[expect(clippy::print_stdout, reason = "CLI world metrics as JSON")]
@@ -643,7 +648,10 @@ struct Output<'a> {
 
 #[expect(clippy::print_stdout, reason = "CLI usage text")]
 fn print_help() {
-    println!("{USAGE}\n{WORLD_METRICS_USAGE}\n{PUMP_COPY_USAGE}");
+    println!(
+        "{USAGE}\n{WORLD_METRICS_USAGE}\n{PUMP_COPY_USAGE}\n{}",
+        snapshot::CANONICAL_TERRAIN_USAGE
+    );
 }
 
 #[expect(clippy::print_stdout, reason = "CLI diff and summaries")]
