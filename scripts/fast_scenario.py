@@ -12,6 +12,7 @@ from pathlib import Path
 import re
 import shutil
 import socket
+import stat
 import subprocess
 import tempfile
 import threading
@@ -201,6 +202,21 @@ def _mod_archive_key(name: str) -> str:
     return os.path.normcase(name)
 
 
+def _hidden_bulk_entry(name: str, attributes: int | None = None) -> bool:
+    """Ordinary Get-ChildItem without -Force excludes hidden/system entries."""
+    if attributes is None:
+        return name.startswith(".")
+    mask = getattr(stat, "FILE_ATTRIBUTE_HIDDEN", 0x2) | getattr(stat, "FILE_ATTRIBUTE_SYSTEM", 0x4)
+    return bool(attributes & mask)
+
+
+def _ordinary_bulk_archive(path: Path) -> bool:
+    if not path.is_file() or path.suffix.lower() != ".mmc":
+        return False
+    attributes = getattr(path.lstat(), "st_file_attributes", 0) if os.name == "nt" else None
+    return not _hidden_bulk_entry(path.name, attributes)
+
+
 def _stage_mod_directory(run_dir: Path, source: Path | None) -> set[str]:
     """Match scenario.ps1 -ModsDirectory: copy every direct .mmc before boot."""
     if source is None:
@@ -212,8 +228,8 @@ def _stage_mod_directory(run_dir: Path, source: Path | None) -> set[str]:
         raise ValueError("ModsDirectory must be outside the cleanup-owned run directory")
     # The reverse overlap is safe: a new nested run under the source
     # directory cannot consume its direct-child package files.
-    archives = sorted((path for path in source.iterdir()
-                       if path.is_file() and path.suffix.lower() == ".mmc"), key=lambda path: path.name)
+    archives = sorted((path for path in source.iterdir() if _ordinary_bulk_archive(path)),
+                      key=lambda path: path.name)
     if not archives:
         raise ValueError(f"No .mmc archives in {source}")
     names = set()

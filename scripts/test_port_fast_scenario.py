@@ -83,6 +83,8 @@ class TestFastScenario(unittest.TestCase):
             empty = root / "empty"
             empty.mkdir()
             (empty / "ignored.jar").write_bytes(b"not a bulk archive")
+            if os.name == "posix":
+                (empty / ".disabled.mmc").write_bytes(b"hidden, not ordinary bulk input")
             with self.assertRaisesRegex(ValueError, r"No \.mmc archives"):
                 fast_scenario._stage_mod_directory(root / "empty-run", empty)
             self.assertFalse((root / "empty-run" / "mods").exists())
@@ -97,6 +99,13 @@ class TestFastScenario(unittest.TestCase):
             self.assertEqual((nested / "mods/sample.mmc").read_bytes(), b"source archive")
             shutil.rmtree(nested)
             self.assertEqual((source / "sample.mmc").read_bytes(), b"source archive")
+
+    def test_bulk_visibility_matches_posix_names_and_windows_attributes(self):
+        self.assertTrue(fast_scenario._hidden_bulk_entry(".disabled.mmc"))
+        self.assertFalse(fast_scenario._hidden_bulk_entry("visible.mmc"))
+        self.assertTrue(fast_scenario._hidden_bulk_entry("hidden-on-windows.mmc", 0x2))
+        self.assertTrue(fast_scenario._hidden_bulk_entry("system-on-windows.mmc", 0x4))
+        self.assertFalse(fast_scenario._hidden_bulk_entry(".dot-but-visible-on-windows.mmc", 0))
 
     @unittest.skipUnless(os.name == "posix", "symlink creation requires a supported POSIX test")
     def test_mod_directory_source_and_destination_aliases_are_refused(self):
@@ -158,6 +167,7 @@ class TestFastScenario(unittest.TestCase):
             (explicit / "sample.mmc").write_bytes(b"explicit replacement")
             (explicit / "unmentioned.mmc").write_bytes(b"also stages without directive")
             (explicit / "ignored.jar").write_bytes(b"not a bulk mmc")
+            (explicit / ".disabled.mmc").write_bytes(b"hidden from ordinary bulk staging")
             (defaults / "sample.mmc").write_bytes(b"old fixture package")
             (defaults / "extra.mmc").write_bytes(b"explicit fixture addition")
             (defaults / "legacy.jar").write_bytes(b"explicit non-mmc fixture")
@@ -223,6 +233,33 @@ class TestFastScenario(unittest.TestCase):
                             self.assertIn(f"[mods] SHA256 {digest} {name}", log)
             self.assertEqual((explicit / "sample.mmc").read_bytes(), b"explicit replacement")
             self.assertEqual((defaults / "sample.mmc").read_bytes(), b"old fixture package")
+            self.assertEqual((explicit / ".disabled.mmc").read_bytes(), b"hidden from ordinary bulk staging")
+
+            hidden = root / "hidden-only"
+            hidden.mkdir()
+            (hidden / ".disabled.mmc").write_bytes(b"only hidden")
+            scenario = root / "hidden-only.txt"
+            scenario.write_text("start\nstop\n", encoding="utf-8")
+            fast_run = root / "hidden-fast"
+            failed = fast_scenario.run_scenario(
+                scenario, server_exe=stub, bot_exe=stub, mods_dir=hidden,
+                run_dir_override=fast_run, keep_run_dir=True, quiet=True,
+            )
+            self.assertFalse(failed.passed)
+            self.assertTrue(any("No .mmc archives" in failure for failure in failed.failures), failed.failures)
+            self.assertNotIn("Started server", (fast_run / "scenario.log").read_text(encoding="utf-8"))
+            ordinary = root / "hidden-ordinary"
+            ps = subprocess.run(
+                ["pwsh", "-NoProfile", "-File", str(repo / "scripts/scenario.ps1"),
+                 "-Scenario", str(scenario), "-RunDir", relative(ordinary), "-Exe", str(stub),
+                 "-BotExe", str(stub), "-ModsDirectory", str(hidden),
+                 "-Port", "31981", "-Keep", "-NoCache", "-FailFast"],
+                cwd=repo, env=env, capture_output=True, text=True, timeout=45,
+            )
+            self.assertNotEqual(ps.returncode, 0, ps.stdout + ps.stderr)
+            self.assertIn("No .mmc archives", ps.stdout + ps.stderr)
+            self.assertNotIn("Started server", ps.stdout + ps.stderr)
+            self.assertEqual((hidden / ".disabled.mmc").read_bytes(), b"only hidden")
 
     def test_explicit_only_mod_args_and_directives_keep_their_existing_mode(self):
         with tempfile.TemporaryDirectory() as td:
