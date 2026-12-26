@@ -91,6 +91,8 @@ stop
 start
 botstart tester
 await 20 \[bot\] joined as tester
+bot cmd abi_cmr_capture_tag
+await 15 CMR capture tag vanilla_snow=false foreign_snow=false vanilla_pig=false tagged_pig=true
 await-cmd 10 entity data: "abi_cmr_capture:foreign_snow"$ && data get entity @e[tag=cmr_foreign_snow,limit=1] data.moddedmc.mob
 await-cmd 10 ^Test passed$ && execute if entity @e[tag=cmr_ordinary_pig] if entity @e[tag=cmr_removed_tag_snow] unless entity @e[tag=cmr_ordinary_snow] unless entity @e[tag=cmr_logical_pig]
 await-cmd 5 Found 1 matching item && clear tester cmr:empty_snowman_cooler 0
