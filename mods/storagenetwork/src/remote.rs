@@ -193,9 +193,10 @@ impl CarriedItem for PassiveTooltip {
         // inventory scan, per-player cache, held action, or repeated write.
         if event.count != 1
             || !(event.slot < 36 || event.slot == 40)
-            || !event.world.game_time().is_some_and(|tick| {
-                tick.rem_euclid(20) == i64::from(event.slot % 20)
-            })
+            || !event
+                .world
+                .game_time()
+                .is_some_and(|tick| tick.rem_euclid(20) == i64::from(event.slot % 20))
         {
             return;
         }
@@ -385,7 +386,11 @@ mod tests {
         let binding = crate::encode_binding(
             None,
             "minecraft:the_nether",
-            Pos { x: 7, y: 84, z: -13 },
+            Pos {
+                x: 7,
+                y: 84,
+                z: -13,
+            },
         )?;
         let mut saved: HashMap<String, Value> = fastnbt::from_bytes(&binding).ok()?;
         saved.insert("Enabled".into(), Value::Byte(0));
@@ -474,11 +479,13 @@ mod tests {
     fn malformed_saved_binding_is_not_migrated() -> Result<(), &'static str> {
         let mut item = legacy("storagenetwork:builder_remote").ok_or("legacy builder")?;
         let custom = custom(&mut item).ok_or("legacy data")?;
-        custom.insert("moddedmc:data".into(), Value::ByteArray(fastnbt::ByteArray::new(vec![1])));
+        custom.insert(
+            "moddedmc:data".into(),
+            Value::ByteArray(fastnbt::ByteArray::new(vec![1])),
+        );
         let before = item.key.clone();
         assert_eq!(migrate_tooltip(&mut item), None);
         assert_eq!(item.key, before);
         Ok(())
     }
-
 }
