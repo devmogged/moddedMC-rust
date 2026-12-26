@@ -2832,6 +2832,31 @@ fn finish_hold(ai: MobAi, mob: Entity<'_>, state: &Recruit, current: [f64; 3]) -
     })
 }
 
+// RecruitWanderGoal.tick only jumps while navigation is not done. Keep
+// this to the ordinary on-foot wander, not a route or another active order.
+fn ordinary_wander_jump(
+    state: &Recruit,
+    phase: u32,
+    mounted: impl FnOnce() -> bool,
+    has_target: impl FnOnce() -> bool,
+    navigating: impl FnOnce() -> bool,
+    horizontal_collision: impl FnOnce() -> Option<bool>,
+) -> bool {
+    phase == goal_phase::TICK
+        && state.order == Order::Wander
+        && !state.rest_requested
+        && state.move_target.is_none()
+        && state.target_order.is_none()
+        && state.route.is_none()
+        && state.army_leader.is_none()
+        && state.patrol.is_none()
+        && state.mission.is_none()
+        && !mounted()
+        && !has_target()
+        && navigating()
+        && horizontal_collision() == Some(true)
+}
+
 fn wander(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool {
     let Some(ai) = MOB_AI.get() else {
         return false;
@@ -2877,6 +2902,16 @@ fn wander(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> boo
             goal_phase::CAN_START => idle_start_due(tick_count(), mob.id()),
             goal_phase::CONTINUE => true,
             goal_phase::START | goal_phase::TICK => {
+                if ordinary_wander_jump(
+                    state,
+                    phase,
+                    || mob.vehicle().is_some(),
+                    || ai.target(mob).is_some(),
+                    || ai.navigating(mob),
+                    || mob.horizontal_collision(),
+                ) {
+                    ai.request_jump(mob);
+                }
                 let now = tick_count();
                 let search = {
                     let mut map = runtime();
@@ -3427,6 +3462,128 @@ mod move_retry_tests {
             }
             assert_eq!(recruit.move_target, Some([10, 64, 10]));
             assert_eq!(recruit.order, Order::Wander);
+        }
+    }
+}
+
+#[cfg(test)]
+mod wander_jump_tests {
+    use super::{Class, Order, Recruit, goal_phase, ordinary_wander_jump};
+    use std::cell::RefCell;
+
+    #[test]
+    fn ordinary_wander_jump_requires_a_tick_without_mount_target_or_idle_path() {
+        let mut recruit = Recruit::new(Class::Recruit, [0.; 3]);
+        recruit.order = Order::Wander;
+        assert!(!ordinary_wander_jump(
+            &recruit,
+            goal_phase::START,
+            || panic!("non-tick mount read"),
+            || panic!("non-tick target read"),
+            || panic!("non-tick path read"),
+            || panic!("non-tick collision read"),
+        ));
+        for (mounted, target, navigating, reads) in [
+            (true, false, true, &["mount"][..]),
+            (false, true, true, &["mount", "target"][..]),
+            (false, false, false, &["mount", "target", "path"][..]),
+        ] {
+            let seen = RefCell::new(Vec::new());
+            assert!(!ordinary_wander_jump(
+                &recruit,
+                goal_phase::TICK,
+                || {
+                    seen.borrow_mut().push("mount");
+                    mounted
+                },
+                || {
+                    seen.borrow_mut().push("target");
+                    target
+                },
+                || {
+                    seen.borrow_mut().push("path");
+                    navigating
+                },
+                || panic!("ineligible path collision read"),
+            ));
+            assert_eq!(seen.into_inner(), reads);
+        }
+    }
+
+    #[test]
+    fn ordinary_wander_jump_requires_positive_contact_on_the_actual_path() {
+        let mut recruit = Recruit::new(Class::Recruit, [0.; 3]);
+        recruit.order = Order::Wander;
+        for collision in [None, Some(false), Some(true)] {
+            let seen = RefCell::new(Vec::new());
+            assert_eq!(
+                ordinary_wander_jump(
+                    &recruit,
+                    goal_phase::TICK,
+                    || {
+                        seen.borrow_mut().push("mount");
+                        false
+                    },
+                    || {
+                        seen.borrow_mut().push("target");
+                        false
+                    },
+                    || {
+                        seen.borrow_mut().push("path");
+                        true
+                    },
+                    || {
+                        seen.borrow_mut().push("collision");
+                        collision
+                    },
+                ),
+                collision == Some(true)
+            );
+            assert_eq!(seen.into_inner(), ["mount", "target", "path", "collision"]);
+        }
+    }
+
+    #[test]
+    fn ordinary_wander_jump_does_not_observe_other_orders_and_active_roles() {
+        let mut recruit = Recruit::new(Class::Recruit, [0.; 3]);
+        recruit.order = Order::Wander;
+        let mut states = Vec::new();
+
+        let mut hold = recruit.clone();
+        hold.order = Order::Hold;
+        states.push(hold);
+        let mut rest = recruit.clone();
+        rest.rest_requested = true;
+        states.push(rest);
+        let mut move_to = recruit.clone();
+        move_to.move_to([10, 60, 10]);
+        states.push(move_to);
+        let mut mount = recruit.clone();
+        mount.target_order = Some(crate::orders::TargetOrder::Mount([1; 16], 20));
+        states.push(mount);
+        let mut route = recruit.clone();
+        route.route = crate::routes::ActiveRoute::decode(&[0; 18]);
+        assert!(route.route.is_some());
+        states.push(route);
+        let mut army = recruit.clone();
+        army.army_leader = Some(([2; 16], 1));
+        states.push(army);
+        let mut patrol = recruit.clone();
+        patrol.patrol = crate::patrols::Patrol::decode(&[1, 0, 0, 0, 0, 0, 0]);
+        assert!(patrol.patrol.is_some());
+        states.push(patrol);
+        recruit.mission = Some(crate::special::Mission::Scout { seconds: 10 });
+        states.push(recruit);
+
+        for state in states {
+            assert!(!ordinary_wander_jump(
+                &state,
+                goal_phase::TICK,
+                || panic!("ineligible wander mount read"),
+                || panic!("ineligible wander target read"),
+                || panic!("ineligible wander navigation read"),
+                || panic!("ineligible wander collision read"),
+            ));
         }
     }
 }
