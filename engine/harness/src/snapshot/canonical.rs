@@ -174,9 +174,19 @@ fn digest_chunk(data: &NbtCompound, [x, z]: [i32; 2]) -> Result<ChunkDigest, Str
     Ok(ChunkDigest {
         chunk: [x, z],
         status: "Full",
-        blocks_sha256: format!("{:x}", blocks.finalize()),
-        biomes_sha256: format!("{:x}", biomes.finalize()),
+        blocks_sha256: digest_hex(blocks.finalize().into()),
+        biomes_sha256: digest_hex(biomes.finalize().into()),
     })
+}
+
+fn digest_hex(bytes: [u8; 32]) -> String {
+    const HEX: &[u8; 16] = b"0123456789abcdef";
+    let mut result = String::with_capacity(64);
+    for byte in bytes {
+        result.push(char::from(HEX[usize::from(byte >> 4)]));
+        result.push(char::from(HEX[usize::from(byte & 15)]));
+    }
+    result
 }
 
 fn append_palette<const DIM: usize>(

@@ -1,5 +1,6 @@
 use super::*;
 use pumpkin_nbt::Nbt;
+use std::fmt::Write as _;
 
 const COORD: [i32; 2] = [-1, 1];
 const BLOCK_INDEX: usize = 256 + 16 + 2; // local y=1, z=1, x=2
@@ -94,7 +95,11 @@ fn fixture(reverse: bool, axis: &str, biome: &str) -> NbtCompound {
 }
 
 fn reference_hash(values: &[&str]) -> String {
-    format!("{:x}", Sha256::digest(format!("[{}]", values.join(","))))
+    let mut result = String::with_capacity(64);
+    for byte in Sha256::digest(format!("[{}]", values.join(","))) {
+        let _ = write!(result, "{byte:02x}");
+    }
+    result
 }
 
 #[test]
