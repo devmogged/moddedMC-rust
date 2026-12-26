@@ -1,0 +1,148 @@
+# Widen only the water-bucket tag; exact wheat must still occupy at most one input slot.
+mods target\mods\farmersdelight.mmc
+datapack tests/fixtures/farmersdelight-widened-dough-water fd-widened-dough-water
+start
+await 30 moddedmc: loaded farmersdelight
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024
+await-cmd 30 ^Test passed$ && execute if loaded 1025 104 1025
+cmd fill 1024 105 1024 1030 109 1030 minecraft:air
+cmd fill 1024 104 1024 1030 104 1030 minecraft:stone
+cmd setblock 1025 105 1027 minecraft:crafting_table
+await-cmd 8 ^Test passed$ && execute if block 1025 104 1025 minecraft:stone if block 1025 105 1027 minecraft:crafting_table
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 1025.5 105 1025.5
+await 15 \[bot\] teleported to .*1025\.5.*1025\.5
+
+# Two exact wheat slots, no water item. Witness the widened tag with both.
+cmd item replace entity tester hotbar.0 with minecraft:wheat
+cmd item replace entity tester hotbar.1 with minecraft:wheat
+await-cmd 8 Found 2 matching item && clear tester #c:buckets/water 0
+await-cmd 8 Found 2 matching item && clear tester minecraft:wheat 0
+wait 0.5
+bot use 1025 105 1027 north
+wait 0.5
+bot inventory-click 37 left
+bot inventory-click 1 left
+bot expect inventory-within 8 slot 1 minecraft:wheat 1
+await 10 \[bot\] expect inventory ok slot 1 wheat 1
+bot inventory-click 38 left
+bot inventory-click 2 left
+bot expect inventory-within 8 slot 2 minecraft:wheat 1
+await 10 \[bot\] expect inventory ok slot 2 wheat 1
+bot inventory-click 0 left
+# CRAFT_OUTCOME duplicate-only
+bot expect inventory-within 8 cursor minecraft:air 0
+await 10 \[bot\] expect inventory ok cursor air 0
+bot inventory-click 41 left
+bot inventory-close
+wait 0.5
+# CASE duplicate-only fixed
+await-cmd 8 No items were found && clear tester farmersdelight:wheat_dough 0
+await-cmd 8 Found 2 matching item && clear tester minecraft:wheat 0
+await-cmd 8 No items were found && clear tester minecraft:water_bucket 0
+await-cmd 8 No items were found && clear tester minecraft:bucket 0
+
+# A marked real water bucket does not legalize a second wheat. The marked
+# full bucket and both wheat survive a refused craft and save/restart.
+cmd clear tester
+cmd item replace entity tester hotbar.0 with minecraft:wheat
+cmd item replace entity tester hotbar.1 with minecraft:water_bucket[minecraft:custom_data={DoughCatalyst:47}]
+cmd item replace entity tester hotbar.2 with minecraft:wheat
+await-cmd 8 Found 2 matching item && clear tester minecraft:wheat 0
+await-cmd 8 ^Test passed$ && execute if data entity tester Inventory[{id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_data":{DoughCatalyst:47}}}]
+await-cmd 8 Found 3 matching item && clear tester #c:buckets/water 0
+wait 0.5
+bot use 1025 105 1027 north
+wait 0.5
+bot inventory-click 37 left
+bot inventory-click 1 left
+bot expect inventory-within 8 slot 1 minecraft:wheat 1
+await 10 \[bot\] expect inventory ok slot 1 wheat 1
+bot inventory-click 38 left
+bot inventory-click 2 left
+bot expect inventory-within 8 slot 2 minecraft:water_bucket 1
+await 10 \[bot\] expect inventory ok slot 2 water_bucket 1
+bot inventory-click 39 left
+bot inventory-click 3 left
+bot expect inventory-within 8 slot 3 minecraft:wheat 1
+await 10 \[bot\] expect inventory ok slot 3 wheat 1
+bot inventory-click 0 left
+# CRAFT_OUTCOME duplicate-mixed
+bot expect inventory-within 8 cursor minecraft:air 0
+await 10 \[bot\] expect inventory ok cursor air 0
+bot inventory-click 41 left
+bot inventory-close
+wait 0.5
+# CASE duplicate-mixed fixed
+await-cmd 8 No items were found && clear tester farmersdelight:wheat_dough 0
+await-cmd 8 Found 2 matching item && clear tester minecraft:wheat 0
+await-cmd 8 Found 1 matching item && clear tester minecraft:water_bucket 0
+await-cmd 8 ^Test passed$ && execute if data entity tester Inventory[{id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_data":{DoughCatalyst:47}}}]
+await-cmd 8 No items were found && clear tester minecraft:bucket 0
+
+bot quit
+stop
+start
+await 30 moddedmc: loaded farmersdelight
+botstart tester
+await 30 \[bot\] joined as tester
+# CASE duplicate-mixed-restart fixed
+await-cmd 8 No items were found && clear tester farmersdelight:wheat_dough 0
+await-cmd 8 Found 2 matching item && clear tester minecraft:wheat 0
+await-cmd 8 Found 1 matching item && clear tester minecraft:water_bucket 0
+await-cmd 8 ^Test passed$ && execute if data entity tester Inventory[{id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_data":{DoughCatalyst:47}}}]
+await-cmd 8 No items were found && clear tester minecraft:bucket 0
+
+# Ordinary single-wheat plus two full buckets remains craftable, one paid
+# wheat gives one dough; both buckets stay full and the marker survives.
+cmd clear tester
+cmd item replace entity tester hotbar.0 with minecraft:water_bucket[minecraft:custom_data={DoughCatalyst:83}]
+cmd item replace entity tester hotbar.1 with minecraft:wheat
+cmd item replace entity tester hotbar.2 with minecraft:water_bucket
+await-cmd 8 Found 1 matching item && clear tester minecraft:wheat 0
+await-cmd 8 Found 2 matching item && clear tester minecraft:water_bucket 0
+await-cmd 8 ^Test passed$ && execute if data entity tester Inventory[{id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_data":{DoughCatalyst:83}}}]
+wait 0.5
+bot use 1025 105 1027 north
+wait 0.5
+bot inventory-click 37 left
+bot inventory-click 1 left
+bot expect inventory-within 8 slot 1 minecraft:water_bucket 1
+await 10 \[bot\] expect inventory ok slot 1 water_bucket 1
+bot inventory-click 38 left
+bot inventory-click 2 left
+bot expect inventory-within 8 slot 2 minecraft:wheat 1
+await 10 \[bot\] expect inventory ok slot 2 wheat 1
+bot inventory-click 39 left
+bot inventory-click 3 left
+bot expect inventory-within 8 slot 3 minecraft:water_bucket 1
+await 10 \[bot\] expect inventory ok slot 3 water_bucket 1
+bot inventory-click 0 left
+bot expect inventory-within 8 cursor minecraft:paper 1
+await 10 \[bot\] expect inventory ok cursor paper 1
+bot inventory-click 41 left
+bot inventory-close
+wait 0.5
+await-cmd 8 Found 1 matching item && clear tester farmersdelight:wheat_dough 0
+await-cmd 8 No items were found && clear tester minecraft:wheat 0
+await-cmd 8 Found 2 matching item && clear tester minecraft:water_bucket 0
+await-cmd 8 ^Test passed$ && execute if data entity tester Inventory[{id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_data":{DoughCatalyst:83}}}]
+await-cmd 8 No items were found && clear tester minecraft:bucket 0
+
+bot quit
+stop
+start
+await 30 moddedmc: loaded farmersdelight
+botstart tester
+await 30 \[bot\] joined as tester
+await-cmd 8 Found 1 matching item && clear tester farmersdelight:wheat_dough 0
+await-cmd 8 No items were found && clear tester minecraft:wheat 0
+await-cmd 8 Found 2 matching item && clear tester minecraft:water_bucket 0
+await-cmd 8 ^Test passed$ && execute if data entity tester Inventory[{id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_data":{DoughCatalyst:83}}}]
+await-cmd 8 No items were found && clear tester minecraft:bucket 0
+bot quit
+stop
+reject-log (?i)panicked|\btrapped\b|failed to register|\[bot\] error
