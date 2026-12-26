@@ -198,12 +198,27 @@ await 14 \[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
 await-cmd 12 \bGUEST_LINK_CHILD_VIEW_NO_CUSTODY_CHANGE$ && execute if entity @a[name=Guest,gamemode=survival,nbt={SelectedItemSlot:8},limit=1] if data entity Wearer Inventory[{Slot:102b,id:"sophisticatedbackpacks:iron_backpack",count:1,components:{"minecraft:custom_data":{GuestLinkParent:1900}}}].components."minecraft:custom_data"."moddedmc:data" if data entity Wearer Inventory[{Slot:2b,id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{GuestLinkPrimary:1902}}}].components."minecraft:custom_data"."moddedmc:data" unless data entity Guest Inventory[{id:"sophisticatedbackpacks:backpack",components:{"minecraft:custom_data":{GuestLinkAlias:1904}}}] unless data entity Wearer Inventory[{id:"sophisticatedbackpacks:backpack",components:{"minecraft:custom_data":{GuestLinkAlias:1904}}}] unless data entity Guest Inventory[{id:"minecraft:gold_ingot",components:{"minecraft:custom_data":{GuestLinkCargo:1903}}}] run say GUEST_LINK_CHILD_VIEW_NO_CUSTODY_CHANGE
 bot inventory-click 50 left
 await 10 \[bot\] did: inventory-click 50 left$
+# This linked child starts with ordinary Memory's default match-by-item mode.
+# A cargo gold stack may be rendered unchanged in a Memory page, so use
+# the actual Memory control and then the distinct cargo controls.
+bot expect inventory-within 12 slot 45 minecraft:arrow 1
+await 14 \[bot\] did: expect inventory-within 12 slot 45 minecraft:arrow 1$
+bot expect inventory-within 12 slot 49 minecraft:book 1
+await 14 \[bot\] did: expect inventory-within 12 slot 49 minecraft:book 1$
 bot expect inventory-within 12 slot 48 minecraft:air 0
 await 14 \[bot\] did: expect inventory-within 12 slot 48 minecraft:air 0$
 bot expect inventory-within 12 slot 53 minecraft:air 0
 await 14 \[bot\] did: expect inventory-within 12 slot 53 minecraft:air 0$
 bot inventory-click 45 left
 await 10 \[bot\] did: inventory-click 45 left$
+bot expect inventory-within 12 slot 49 minecraft:smithing_table 1
+await 14 \[bot\] did: expect inventory-within 12 slot 49 minecraft:smithing_table 1$
+bot expect inventory-within 12 slot 50 minecraft:book 1
+await 14 \[bot\] did: expect inventory-within 12 slot 50 minecraft:book 1$
+bot expect inventory-within 12 slot 47 minecraft:arrow 1
+await 14 \[bot\] did: expect inventory-within 12 slot 47 minecraft:arrow 1$
+bot expect inventory-within 12 slot 45 minecraft:air 0
+await 14 \[bot\] did: expect inventory-within 12 slot 45 minecraft:air 0$
 bot expect inventory-within 12 slot 0 minecraft:gold_ingot 5
 await 14 \[bot\] did: expect inventory-within 12 slot 0 minecraft:gold_ingot 5$
 # The guest pays five marked physical wrappers into the one linked canonical child.
@@ -215,8 +230,20 @@ cmd item replace entity Guest hotbar.4 with sophisticatedbackpacks:battery_upgra
 await-cmd 12 \bGUEST_LINK_GUEST_WRAPPER_PAYERS$ && execute if data entity Guest Inventory[{Slot:0b,id:"sophisticatedbackpacks:tank_upgrade",count:1,components:{"minecraft:custom_data":{GuestLinkUpgrade:1910}}}] if data entity Guest Inventory[{Slot:1b,id:"sophisticatedbackpacks:xp_pump_upgrade",count:1,components:{"minecraft:custom_data":{GuestLinkUpgrade:1911}}}] if data entity Guest Inventory[{Slot:2b,id:"sophisticatedbackpacks:advanced_alchemy_upgrade",count:1,components:{"minecraft:custom_data":{GuestLinkUpgrade:1912}}}] if data entity Guest Inventory[{Slot:3b,id:"sophisticatedbackpacks:auto_smoking_upgrade",count:1,components:{"minecraft:custom_data":{GuestLinkUpgrade:1913}}}] if data entity Guest Inventory[{Slot:4b,id:"sophisticatedbackpacks:battery_upgrade",count:1,components:{"minecraft:custom_data":{GuestLinkUpgrade:1914}}}] run say GUEST_LINK_GUEST_WRAPPER_PAYERS
 bot inventory-click 49 left
 await 10 \[bot\] did: inventory-click 49 left$
+# The currently empty upgrade page must actually replace the child cargo;
+# slot45 arrow alone is also present on Memory. No installed ghost is paid.
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 14 \[bot\] did: expect inventory-within 12 slot 0 minecraft:air 0$
+bot expect inventory-within 12 slot 49 minecraft:air 0
+await 14 \[bot\] did: expect inventory-within 12 slot 49 minecraft:air 0$
+bot expect inventory-within 12 slot 47 minecraft:air 0
+await 14 \[bot\] did: expect inventory-within 12 slot 47 minecraft:air 0$
+bot expect inventory-within 12 slot 50 minecraft:air 0
+await 14 \[bot\] did: expect inventory-within 12 slot 50 minecraft:air 0$
 bot expect inventory-within 12 slot 45 minecraft:arrow 1
 await 14 \[bot\] did: expect inventory-within 12 slot 45 minecraft:arrow 1$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 14 \[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
 bot expect inventory-within 12 slot 81 minecraft:paper 1
 await 14 \[bot\] did: expect inventory-within 12 slot 81 minecraft:paper 1$
 bot inventory-click 81 shift-left
