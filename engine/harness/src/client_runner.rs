@@ -769,7 +769,10 @@ pub fn run(path: &Path, options: &Options) -> Result<ClientReport, String> {
 /// Minecraft Fabric JVM across consecutive scenarios that have no custom client
 /// config fixtures. Eliminates repeated ~25-40s JVM cold boots across a batch.
 pub fn run_batch(paths: &[PathBuf], options: &Options) -> Result<Vec<ClientReport>, String> {
-    let last = paths.len().checked_sub(1).ok_or("missing client batch scenarios")?;
+    let last = paths
+        .len()
+        .checked_sub(1)
+        .ok_or("missing client batch scenarios")?;
     client_batch_port(options.port, last)?;
     let slot = ClientSlot::acquire();
     let mut reports = Vec::with_capacity(paths.len());
