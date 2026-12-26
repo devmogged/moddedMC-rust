@@ -6,7 +6,7 @@ use std::{
 
 use fastnbt::Value;
 use moddedmc_api::{
-    Pos, RegistrationError, Registry,
+    Pos, RegistrationError, Registry, block_light,
     content::{
         Block, BlockUpdate, Content, ContentEvent, ShapeBox, State, UNLOADED, UNLOADED_STATE,
         UPDATE_ALL, World,
@@ -128,6 +128,7 @@ static LAST_USED: LazyLock<Mutex<HashMap<[i8; 16], u64>>> = LazyLock::new(Mutex:
 static LOOT: OnceLock<MobLoot> = OnceLock::new();
 
 pub fn require() -> Result<(), moddedmc_api::InterfaceUnavailable> {
+    block_light::require()?;
     let _ = LOOT.set(mobs::require_loot()?);
     Ok(())
 }
@@ -136,12 +137,7 @@ static STATE_IDS: OnceLock<(u32, u32)> = OnceLock::new();
 static NUCLEI: LazyLock<Mutex<HashMap<usize, HashSet<Pos>>>> = LazyLock::new(Mutex::default);
 static HAS_NUCLEI: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
-pub fn register(
-    content: Content,
-    items: ItemDefaults,
-    reg: &mut Registry<'_>,
-) -> Result<(), RegistrationError> {
-    let original = cfg!(feature = "original-assets");
+fn block_states(original: bool) -> [State<'static>; 2] {
     let model = if original {
         "saintsdragons:block/draconian_nucleus"
     } else {
@@ -157,6 +153,31 @@ pub fn register(
         orientation: [0.0, 0.0, 0.0, 1.0],
         shape: SHAPE,
     };
+    [
+        state("harvestable=false", "minecraft:bedrock"),
+        state("harvestable=true", "minecraft:obsidian"),
+    ]
+}
+
+// ModBlocks.DRACONIAN_NUCLEUS emits level eight for every state.
+// Use the actual registered selectors so neither saved carrier changes.
+fn register_light(
+    states: &[State<'_>],
+    mut set: impl FnMut(&str, u8) -> Result<(), RegistrationError>,
+) -> Result<(), RegistrationError> {
+    for state in states {
+        set(&format!("{BLOCK}[{}]", state.properties), 8)?;
+    }
+    Ok(())
+}
+
+pub fn register(
+    content: Content,
+    items: ItemDefaults,
+    reg: &mut Registry<'_>,
+) -> Result<(), RegistrationError> {
+    let original = cfg!(feature = "original-assets");
+    let states = block_states(original);
     content.add_block(
         reg,
         &Block {
@@ -168,13 +189,14 @@ pub fn register(
             } else {
                 "minecraft:block/obsidian"
             },
-            states: &[
-                state("harvestable=false", "minecraft:bedrock"),
-                state("harvestable=true", "minecraft:obsidian"),
-            ],
+            states: &states,
         },
         None,
     )?;
+    let light = block_light::require().map_err(|_| RegistrationError::InvalidDefinition)?;
+    register_light(&states, |selector, level| {
+        light.set_emission(reg, selector, level)
+    })?;
     let components = HashMap::from([
         ("minecraft:max_stack_size", Value::Int(1)),
         (
@@ -854,5 +876,73 @@ fn controller_block_result(activated: Option<bool>) -> UseResult {
         None => UseResult::Pass,
         Some(true) => UseResult::Success,
         Some(false) => UseResult::Fail,
+    }
+}
+
+#[cfg(test)]
+mod light_tests {
+    use super::*;
+
+    #[test]
+    fn both_actual_nucleus_states_register_eight_without_replacing_carriers() {
+        for original in [false, true] {
+            let states = block_states(original);
+            assert_eq!(
+                states.each_ref().map(|s| (s.properties, s.physical)),
+                [
+                    ("harvestable=false", "minecraft:bedrock"),
+                    ("harvestable=true", "minecraft:obsidian"),
+                ]
+            );
+            let mut calls = Vec::new();
+            assert_eq!(
+                register_light(&states, |selector, level| {
+                    calls.push((selector.to_owned(), level));
+                    Ok(())
+                }),
+                Ok(())
+            );
+            assert_eq!(
+                calls,
+                [
+                    (
+                        "saintsdragons:draconian_nucleus[harvestable=false]".to_owned(),
+                        8
+                    ),
+                    (
+                        "saintsdragons:draconian_nucleus[harvestable=true]".to_owned(),
+                        8
+                    ),
+                ]
+            );
+        }
+    }
+
+    #[test]
+    fn native_light_registration_errors_propagate_without_silent_fallback() {
+        let states = block_states(false);
+        let mut calls = 0;
+        assert_eq!(
+            register_light(&states, |_, _| {
+                calls += 1;
+                Err(RegistrationError::InvalidDefinition)
+            }),
+            Err(RegistrationError::InvalidDefinition)
+        );
+        assert_eq!(calls, 1);
+
+        calls = 0;
+        assert_eq!(
+            register_light(&states, |_, _| {
+                calls += 1;
+                if calls == 2 {
+                    Err(RegistrationError::DuplicateId)
+                } else {
+                    Ok(())
+                }
+            }),
+            Err(RegistrationError::DuplicateId)
+        );
+        assert_eq!(calls, 2);
     }
 }
