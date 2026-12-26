@@ -52,7 +52,10 @@ cmd setblock 1103 150 1030 minecraft:air
 
 # A: actual living Survival payer and true marked ordinary egg use on the top floor face.
 client join
-client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_resource_pack {"required":false,"timeout_ms":60000}
+client assert_result {"pointer":"/loaded","equals":false}
+client assert_result {"pointer":"/pack_ids","equals":[]}
+client assert_result {"pointer":"/reload_completed","equals":true}
 cmd gamemode survival TestClient
 cmd tp TestClient 1032.5 150 1029.5 0 0
 client wait_position {"pos":[1032.5,150,1029.5],"tolerance":0.2}
@@ -194,7 +197,10 @@ expect The game time is \d+ tick\(s\)$
 client disconnect
 restart
 client reconnect
-client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_resource_pack {"required":false,"timeout_ms":60000}
+client assert_result {"pointer":"/loaded","equals":false}
+client assert_result {"pointer":"/pack_ids","equals":[]}
+client assert_result {"pointer":"/reload_completed","equals":true}
 cmd forceload add 1024 1024 1119 1039
 cmd execute if loaded 1024 150 1024 if loaded 1040 150 1024 if loaded 1056 150 1024 if loaded 1072 150 1024 if loaded 1088 150 1024 if loaded 1104 150 1024
 expect ^Test passed$
