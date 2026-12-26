@@ -2419,13 +2419,14 @@ pub fn restore_from_container(
     kind: &str,
     saved: &[u8],
     at: [f64; 3],
+    copy_in_creative: bool,
 ) -> bool {
     let (Ok(_lock), Some(carrier)) = (TRANSFER.try_lock(), snapshot_carrier(kind)) else {
         return false;
     };
     let world = player.world();
     let mode = RestoreMode::Container {
-        creative: player.is_creative(),
+        creative: copy_in_creative,
     };
     let Some((mob, _)) = prepare_mob_restore(&world, kind, carrier, saved, at, mode) else {
         return false;
