@@ -15,4 +15,10 @@ Run the named scenario using an ordinary package built from the same checkout, a
 | `alexs-mobs-catfish-prey-sight` | A glass wall blocks feeding. Removing the wall and bringing the actors within reach permits swallowing and release. |
 | `alexs-mobs-catfish-small-prey-control` | A small fish eats one stack of three marked diamonds. Two ordinary uses return only one matching stack; the sea pickle is not consumed. |
 
-This does not establish support for every mod’s save format, a new pickup delay, bucket hand placement, or rendered animation.
+These prey tests do not establish support for every mod’s save format, a pickup delay, bucket hand placement, or rendered animation.
+
+## Time before a returned item can be picked up
+
+The [1.22.9 Catfish spit method](https://github.com/AlexModGuy/AlexsMobs/blob/4733c6f994a3aaa266168045c3dba7d69018d471/src/main/java/com/github/alexthe666/alexsmobs/entity/EntityCatfish.java#L491-L520) returns the first stored item with zero initial motion and a 30-tick pickup delay. The port uses the optional `moddedmc:delayed_item_drop` table to set this when the item is created. A host without the table keeps the old delay. A host that refuses a drop keeps the cargo: the mod must not retry using the old call. This is not a crash-atomic transaction.
+
+Run `alexs-mobs-catfish-pickup-delay` with a matching server, regular Alex’s Mobs package, one Survival player and a fresh world. The small Catfish must actually swallow and return one stack of three marked diamonds. Read age, remaining delay, daytime and absolute game time at creation, just before eligibility and on the first eligible tick. Check the player has no diamonds early, then obtains all three once. Shear a Bison in the same world: its fur must still start at 10 ticks. The separate prey scenarios above cover the unchanged targeting and riding behavior. No rendering or media is needed.
