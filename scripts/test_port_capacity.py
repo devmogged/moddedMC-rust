@@ -311,6 +311,34 @@ class CapacityTests(unittest.TestCase):
         self.assertEqual([t["scenario"] for t in cold_plan["tasks"]], ["a", "b"])
         self.assertEqual(cold_plan["tasks"][1]["port"] - cold_plan["tasks"][0]["port"], 2)
 
+        def build(*_):
+            comp.write_bytes(b"verified offline build")
+            return native_batch.sha(comp)
+
+        prepared = root / "draft-prepared"
+        comp.unlink()
+        with (patch.object(native_batch, "ROOT", repo), patch.object(cohort, "stock_syntax") as syntax,
+              patch.object(cohort, "prepare_companion", side_effect=build) as prepare,
+              patch.object(native_batch, "inputs", wraps=native_batch.inputs) as validate):
+            self.assertEqual(cohort.prepare_stock(
+                [str(prepared), *flags[:-2], "--build-companion", "--batch-size", "1"]), 0)
+        prepare.assert_called_once()
+        validate.assert_called_once()
+        syntax.assert_called_once()
+        self.assertEqual([s.stem for s in syntax.call_args.args[1]], ["a", "b"])
+        new_plan = cohort.read_json(prepared / "cohort.json")
+        for task in new_plan["tasks"]:
+            self.assertEqual(task["rig"]["companion"]["sha256"], native_batch.sha(comp))
+        with patch.object(cohort, "stock_syntax"), self.assertRaisesRegex(ValueError, "Companion pin changed"):
+            cohort.prep(cold_plan["tasks"][0], repo, cold_plan["revision"])
+        comp.write_bytes(b"companion")
+        with (patch.object(native_batch, "ROOT", repo), patch.object(cohort, "stock_syntax"),
+              patch.object(cohort, "prepare_companion", return_value="0" * 64) as changed_build):
+            with self.assertRaises(SystemExit):
+                cohort.prepare_stock([str(root / "changed"), *flags, "--run"])
+            changed_build.assert_called_once()
+        self.assertFalse((root / "changed").exists())
+
         mixed = root / "draft-mixed"
         more = [arg for name in "cdefg" for arg in ("--scenario", name)]
         with (patch.object(native_batch, "ROOT", repo), patch.object(cohort, "stock_syntax"),
