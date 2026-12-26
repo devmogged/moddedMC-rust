@@ -338,10 +338,20 @@ await 10 \[bot\] did: inventory-click 45 left$
 bot expect inventory-within 12 slot 22 minecraft:comparator 1
 await 14 \[bot\] did: expect inventory-within 12 slot 22 minecraft:comparator 1$
 # The second potion-filter page and automatic smoker ghost templates edit only the real installed wrappers.
+bot menu-mark
+await 10 ^\[bot\] did: menu-mark$
 bot inventory-click 22 left
 await 10 \[bot\] did: inventory-click 22 left$
+bot expect inventory-within 12 menu-after 90
+await 14 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 53 minecraft:arrow 1
+await 14 \[bot\] did: expect inventory-within 12 slot 53 minecraft:arrow 1$
+bot menu-mark
+await 10 ^\[bot\] did: menu-mark$
 bot inventory-click 53 left
 await 10 \[bot\] did: inventory-click 53 left$
+bot expect inventory-within 12 menu-after 90
+await 14 ^\[bot\] did: expect inventory-within 12 menu-after 90$
 bot expect inventory-within 12 slot 52 minecraft:arrow 1
 await 14 \[bot\] did: expect inventory-within 12 slot 52 minecraft:arrow 1$
 bot expect inventory-within 12 slot 49 minecraft:air 0
