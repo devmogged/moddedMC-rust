@@ -279,6 +279,98 @@ jobs:
           export MODDEDMC_ASSET_JARS="$PUMPKIN_MINECRAFT_SERVER_JAR"
           export CARGO_TARGET_DIR="$RUNNER_TEMP/alex-combat-target"
           bash scripts/qualify-alex-combat.sh "$PWD/engine/target/debug/pack-dev" "$PWD/engine/target/debug/moddedmc-bot"
+      - name: Witness paid chiseled Enderstone pillar and cold custody (draft qualification)
+        if: github.event_name == 'pull_request' && github.event.pull_request.number == 5078 && github.event.pull_request.draft == true && github.head_ref == 'dot/legendary-chiseled-pillar-crafting' && github.event.pull_request.head.repo.full_name == github.repository
+        timeout-minutes: 25
+        shell: bash
+        env:
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          product=9000a5c69b4cd3f93630a9cfeff4e84a24a1de06
+          base=7f9d6474fbdba8fe35fd7e8e9d4e74ade72a39c2
+          fixture=tests/scenarios/legendary-monsters-chiseled-enderstone-pillar.txt
+          [[ "$PR_HEAD" =~ ^[0-9a-f]{40}$ ]]
+          merged=$(git rev-parse HEAD)
+          test "$(git cat-file -p "$merged" | sed -n 's/^parent //p' | sed -n '2p')" = "$PR_HEAD"
+          git fetch --no-tags --depth=3 origin "$PR_HEAD"
+          test "$(git rev-parse "$PR_HEAD^")" = "$product"
+          test "$(git rev-parse "$product^")" = "$base"
+          test "$(git diff --name-only "$product" "$PR_HEAD")" = '.github/workflows/ci.yml'
+          test "$(git diff --name-only "$base" "$product")" = "$fixture"
+          trap 'git checkout --quiet --detach "$merged"' EXIT
+          git checkout --quiet --detach "$product"
+          test "$(git rev-parse HEAD)" = "$product"
+          test "$(git rev-parse 'HEAD:engine/pumpkin')" = '876ed03cefe10107e595fd8aafaf137ba7d39b6f'
+          test "$(git -C engine/pumpkin rev-parse HEAD)" = '876ed03cefe10107e595fd8aafaf137ba7d39b6f'
+          recipe_root=mods/legendary-monsters/resources/data/legendary_monsters/recipe
+          test "$(git rev-parse "HEAD:$recipe_root/chiseled_enderstone_bricks.json")" = 'e4b3bd8d755fdd83e85525e3fb6bc02e203682cd'
+          test "$(git rev-parse "HEAD:$recipe_root/chiseled_enderstone_pillar.json")" = 'd5435fad0e6202dc76e1cb5fabde360333ade725'
+          # Metadata-only preflight before packaging any bytes. No original audio inputs.
+          git ls-tree -r -z --name-only HEAD -- mods/legendary-monsters/resources |
+            python3 -c 'import sys; suffixes=(b".ogg", b".opus", b".mp3", b".wav", b".m4a", b".flac", b".aac", b".mid", b".midi", b".aif", b".aiff", b".wma"); assert not any(name.lower().endswith(suffixes) for name in sys.stdin.buffer.read().split(b"\0")), "unexpected tracked audio path"'
+          (cd engine && cargo build --locked -p pack-dev -p moddedmc-bot)
+          proof=$(mktemp -d "$RUNNER_TEMP/legendary-pillar.XXXXXXXX")
+          export CARGO_TARGET_DIR="$proof/target"
+          unset MODDEDMC_ASSET_JARS
+          export MODDEDMC_BOT_HARNESS=1
+          cargo build --locked --profile pack -p legendary-monsters
+          mods="$proof/mods"
+          pwsh -NoProfile -File scripts/pack-mod.ps1 -Crate legendary-monsters -OutDir "$mods"
+          git diff --exit-code -- Cargo.lock engine/Cargo.lock
+          package="$mods/legendary-monsters.mmc"
+          host="$PWD/engine/target/debug/pack-dev"
+          bot="$PWD/engine/target/debug/moddedmc-bot"
+          library="$CARGO_TARGET_DIR/pack/liblegendary_monsters.so"
+          sha256sum "$host" "$bot" "$fixture" "$library" "$package"
+          python3 - "$package" "$library" "$recipe_root" <<'PY'
+          import hashlib
+          import json
+          import pathlib
+          import sys
+          import zipfile
+
+          package, library, recipe_root = map(pathlib.Path, sys.argv[1:])
+          with zipfile.ZipFile(package) as archive:
+              names = archive.namelist()
+              assert len(names) == len(set(names)), "duplicate package member"
+              assert all(info.orig_filename == info.filename for info in archive.infolist()), "noncanonical member identity"
+              audio = {".ogg", ".opus", ".mp3", ".wav", ".m4a", ".flac", ".aac", ".mid", ".midi", ".aif", ".aiff", ".wma"}
+              assert not any(pathlib.PurePosixPath(name).suffix.lower() in audio for name in names), "unexpected audio member"
+              assert json.loads(archive.read("mod.json"))["id"] == "legendary-monsters"
+              assert hashlib.sha256(archive.read("linux-x86_64.so")).digest() == hashlib.sha256(library.read_bytes()).digest()
+              for recipe in ("chiseled_enderstone_bricks.json", "chiseled_enderstone_pillar.json"):
+                  packaged = archive.read(f"data/legendary_monsters/recipe/{recipe}")
+                  assert packaged == (recipe_root / recipe).read_bytes(), recipe
+                  print(f"packaged recipe {recipe} SHA256={hashlib.sha256(packaged).hexdigest()}")
+          PY
+          case=run/ci-legendary-chiseled-pillar
+          test ! -e "$case"
+          pwsh -NoProfile -File scripts/scenario.ps1 -Scenario "$fixture" -RunDir "$case" -Port 32275 -Seed 23410 -ViewDistance 4 -DefaultSimulationDistance 4 -Compression -RequiredMmcCount 1 -PackagedAssetsOnly -NoCache -Keep -FailFast -Exe "$host" -BotExe "$bot" -ModsDirectory "$mods" 2>&1 | tee "$proof/receipt.log"
+          cmp "$package" "$case/mods/legendary-monsters.mmc"
+          python3 - "$package" "$case/scenario.log" "$proof/receipt.log" <<'PY'
+          import hashlib
+          import pathlib
+          import re
+          import sys
+
+          package, raw_log, receipt_log = map(pathlib.Path, sys.argv[1:])
+          assert 0 < raw_log.stat().st_size <= 64 * 1024 * 1024
+          assert 0 < receipt_log.stat().st_size <= 64 * 1024 * 1024
+          raw = raw_log.read_bytes()
+          assert 0 < len(raw) <= 64 * 1024 * 1024
+          text = raw.decode("utf-8-sig")
+          receipt = receipt_log.read_text(encoding="utf-8")
+          digest = hashlib.sha256(raw).hexdigest()
+          line = f"[scenario] packaged-assets-only: 2 complete normal boots, 0 local asset JAR admission/failure lines, log SHA256={digest}"
+          assert sum(value.lower() == line.lower() for value in receipt.splitlines()) == 1, "missing unique full-log packaged-only receipt"
+          archived = hashlib.sha256(package.read_bytes()).hexdigest()
+          staged = [match.group(1) for value in text.splitlines() if (match := re.fullmatch(r"\[mods\] SHA256 ([0-9A-Fa-f]{64}) legendary-monsters\.mmc", value))]
+          assert len(staged) == 2 and all(value.lower() == archived for value in staged), "package differs across boots"
+          for name in ("pillar_prepared_bricks", "pillar_wrong_shape_refused", "pillar_craft_committed", "pillar_placed", "pillar_cold_custody"):
+              assert any(re.search(r"\b" + name + r"$", value) for value in text.splitlines()), f"missing actual {name} marker"
+          print(f"exact two-boot archive SHA256={archived}; complete raw log SHA256={digest}")
+          PY
       - name: Prune engine workspace crates before caching
         if: steps.cargo_cache.outputs.cache-hit != 'true'
         working-directory: engine
