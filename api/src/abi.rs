@@ -3078,6 +3078,21 @@ pub struct FluidWorldV1RetainedSources {
     pub register_retained_source: unsafe extern "C" fn(Reg, Str, Str, Str) -> i32,
 }
 
+/// Read the exact fire state of a borrowed native living actor.
+pub const LIVING_FIRE_STATE: &str = "moddedmc:living_fire_state";
+
+/// Standalone, read-only fire state lookup, including registered logical mobs.
+#[repr(C)]
+pub struct LivingFireStateV1 {
+    pub size: usize,
+    /// -1 for unavailable/removed/nonliving, 0 for clear, 1 for native
+    /// on-fire state or positive remaining native fire ticks.
+    pub burning: unsafe extern "C" fn(EntityRef) -> i32,
+}
+const _: () = {
+    assert!(std::mem::offset_of!(LivingFireStateV1, burning) == std::mem::size_of::<usize>());
+};
+
 /// Apply a short list of ordinary status effects to each other living entity
 /// in the emitter's inflated collision box. Lists and handles are borrowed
 /// only during the call. No change to the existing entities table.
@@ -11031,6 +11046,9 @@ pub struct MobsV1 {
     /// Validate the same owned candidate's native placement and spawner check
     /// at a loaded destination without doing a natural spawn or publishing it.
     pub biome_spawner_position: unsafe extern "C" fn(WorldRef, Pos, Pos, Str, Str) -> bool,
+    /// Set or clear the native saved PersistenceRequired flag. Does not override other
+    /// reasons a mob cannot naturally despawn. False for a non-mob.
+    pub set_persistent: unsafe extern "C" fn(EntityRef, bool) -> bool,
 }
 
 pub mod villager_poi_kind {

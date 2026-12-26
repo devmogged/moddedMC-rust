@@ -359,6 +359,15 @@ impl Species {
     }
 }
 
+/// One SDK lifecycle callback per library, preserving the existing Volitans timer.
+pub fn lifecycle_tick(world: World<'_>, mob: Entity<'_>) {
+    match MOBS.get().and_then(|mobs| mobs.kind(mob)) {
+        Some(crate::CINDERVANE) => crate::recovery::tick_cindervane(world, mob),
+        Some("saintsdragons:volitans") => crate::combat_volitans::neutralization_tick(world, mob),
+        _ => {}
+    }
+}
+
 pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let missing = RegistrationError::InvalidDefinition;
     let (mobs, items, ai, commands) = (
@@ -404,13 +413,7 @@ pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
             // not the ambient AI goal, including while NoAI disables goals.
             moddedmc_api::mobs::require_lifecycle()
                 .map_err(|_| RegistrationError::InvalidDefinition)?
-                .configure(
-                    registry,
-                    &kind,
-                    0,
-                    Some(crate::combat_volitans::neutralization_tick),
-                    None,
-                )?;
+                .configure(registry, &kind, 0, Some(lifecycle_tick), None)?;
         }
         mobs.on_death(registry, &kind, taming::death)?;
         if cfg!(feature = "original-assets") && species.name == "nulljaw" {

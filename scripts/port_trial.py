@@ -145,7 +145,7 @@ def _translate_fast_cmd(script, params, env):
             elif low == "-failfast":
                 out.append("--fail-fast"); i += 1
             elif low == "-nocache":
-                i += 1
+                out.append("--no-cache"); i += 1
             else:
                 return None
         if not scenario_file:

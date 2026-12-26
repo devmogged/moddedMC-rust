@@ -64,8 +64,13 @@ def precheck(plan, width):
     for row in rows:
         kind = row["kind"]
         require(kind in KINDS, "unknown task kind")
-        extra = " keep" if kind == "native" and "keep" in row else ""
-        nb.exact_keys(row, COMMON + " " + FIELDS[kind] + extra)
+        if kind == "native":
+            require(("pwsh" in row) ^ ("python" in row), "native task requires exactly one of pwsh or python")
+            runner_field = "python" if "python" in row else "pwsh"
+            extra = " keep" if "keep" in row else ""
+            nb.exact_keys(row, COMMON + " manifest " + runner_field + " jobs" + extra)
+        else:
+            nb.exact_keys(row, COMMON + " " + FIELDS[kind])
         require(type(row.get("keep", False)) is bool, "keep must be boolean")
         name = row["id"]
         require(isinstance(name, str) and ID.fullmatch(name) and name not in tasks, "bad or duplicate task")
@@ -224,9 +229,14 @@ def prep(row, root, revision):
         p = pin(row["manifest"])
         manifest = read_json(p, row["manifest"]["sha256"])
         nb.validate(manifest)
-        pwsh = nb.verify_file({"path": row["pwsh"], "sha256": manifest["pwsh_sha256"]}, executable=True)
+        if manifest["version"] == 3:
+            require("python" in row, "native v3 manifest requires python runner")
+            runner = nb.verify_file({"path": row["python"], "sha256": manifest["python_sha256"]}, executable=True)
+        else:
+            require("pwsh" in row, "native v1/v2 manifest requires pwsh runner")
+            runner = nb.verify_file({"path": row["pwsh"], "sha256": manifest["pwsh_sha256"]}, executable=True)
         require(row["jobs"] <= len(manifest["cases"]), "requested more native slots than cases")
-        return manifest, pwsh
+        return manifest, runner
     if kind == "stock":
         require(sys.platform.startswith("linux"), "pinned stock cohort supports only the Linux owned supervisor")
         kit = row["kit"]
@@ -308,12 +318,13 @@ def execute(row, admitted, out, root, revision):
     env = os.environ.copy()
     clean(root, revision)
     if kind == "native":
-        m, pwsh = admitted
+        m, runner = admitted
         # Use frozen plan bytes, not a mutable manifest path after admission.
         frozen = out / "native.json"
         nb.put(frozen, m)
+        runner_flag = "--python" if m["version"] == 3 else "--pwsh"
         cmd = [sys.executable, "-B", str(root / "scripts/native_batch.py"), str(frozen),
-               "--pwsh", str(pwsh), "--jobs", str(row["jobs"])]
+               runner_flag, str(runner), "--jobs", str(row["jobs"])]
         if row.get("keep", False):
             cmd.append("--keep")
     else:
@@ -414,8 +425,9 @@ def dispatch(plan, width, root, overlap_light):
                     reserve(candidate, case["port"])
             if row["kind"] == "native":
                 manifest = admitted[n][0]
+                runner_digest = manifest["python_sha256"] if manifest["version"] == 3 else manifest["pwsh_sha256"]
                 ids = [digest_obj(["native", manifest["revision"], manifest.get("profile", "v1"),
-                       manifest["pwsh_sha256"], manifest["server"]["sha256"], manifest["bot"]["sha256"],
+                       runner_digest, manifest["server"]["sha256"], manifest["bot"]["sha256"],
                        manifest["packages"], [j["sha256"] for j in manifest["asset_jars"]], c["name"], c["seed"]])
                        for c in manifest["cases"]]
             elif row["kind"] == "stock":

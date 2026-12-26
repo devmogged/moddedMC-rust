@@ -16,7 +16,7 @@ const SLOT_FILE: &str = "moddedmc-harness-client-slot.lock";
 /// The lock is held by the OS, so a dead harness cannot leave a stale lock.
 /// All graphical adapters must use this same slot.
 pub struct ClientSlot {
-    _file: File,
+    file: File,
 }
 
 impl ClientSlot {
@@ -67,7 +67,7 @@ impl ClientSlot {
             file.try_lock()
         };
         match locked {
-            Ok(()) => Ok(Self { _file: file }),
+            Ok(()) => Ok(Self { file }),
             Err(TryLockError::WouldBlock) => Err("graphical client slot is occupied".into()),
             Err(TryLockError::Error(error)) => {
                 Err(format!("locking client slot {}: {error}", path.display()))
@@ -84,12 +84,21 @@ impl ClientSlot {
             .open(path)
             .map_err(|error| format!("opening client slot {}: {error}", path.display()))?;
         match file.try_lock() {
-            Ok(()) => Ok(Some(Self { _file: file })),
+            Ok(()) => Ok(Some(Self { file })),
             Err(TryLockError::WouldBlock) => Ok(None),
             Err(TryLockError::Error(error)) => {
                 Err(format!("locking client slot {}: {error}", path.display()))
             }
         }
+    }
+}
+
+impl Drop for ClientSlot {
+    fn drop(&mut self) {
+        // Unix flock belongs to the shared open-file description; a concurrently spawned
+        // process or cloned descriptor can keep it alive briefly after this File closes.
+        // Release the slot at the actual owning guard's lifetime, not the last FD close.
+        let _ = self.file.unlock();
     }
 }
 
@@ -505,6 +514,26 @@ mod tests {
             let third = ClientSlot::acquire_in(dir.path(), 1, false);
             assert!(third.is_ok());
         }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn releasing_client_slot_unlocks_even_while_an_inherited_descriptor_remains()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let dir = tempfile::tempdir()?;
+        let first = ClientSlot::acquire_in(dir.path(), 1, false).map_err(io::Error::other)?;
+        // dup/fork can share the original open-file description, even if CLOEXEC closes
+        // the inherited descriptor shortly afterward. This is a deterministic control.
+        let inherited = first.file.try_clone()?;
+        assert!(ClientSlot::acquire_in(dir.path(), 1, false).is_err());
+        drop(first);
+        let second = ClientSlot::acquire_in(dir.path(), 1, false).map_err(io::Error::other)?;
+        assert!(inherited.metadata()?.is_file());
+        drop(inherited);
+        assert!(ClientSlot::acquire_in(dir.path(), 1, false).is_err());
+        drop(second);
+        assert!(ClientSlot::acquire_in(dir.path(), 1, false).is_ok());
+        Ok(())
     }
 
     #[test]

@@ -281,7 +281,7 @@ def run(plan, root, shell, jobs, keep):
             cmd = [*prefix, "tests/scenarios/" + name + ".txt", "--run-dir", "run/" + name,
                    "--exe", str(server), "--bot-exe", str(bot), "--mods-dir", str(mods),
                    "--required-mmc-count", str(len(plan["packages"])), "--port", str(row["port"]),
-                   "--seed", str(row["seed"]), "--compression", "--simulation-distance", "4", "--fail-fast"]
+                   "--seed", str(row["seed"]), "--compression", "--simulation-distance", "4", "--no-cache", "--fail-fast"]
             if keep or jars:
                 cmd.append("--keep-run-dir")
         else:
