@@ -166,5 +166,40 @@ try {
         [void][System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PSScriptRoot $name),[ref]$tokens,[ref]$parseErrors)
         Assert-Bundle ($parseErrors.Count -eq 0) "PowerShell syntax error in $name."
     }
+    # Exercise the actual launcher lookup without starting Openbox or a client.
+    $launcherAst = [System.Management.Automation.Language.Parser]::ParseFile(
+        (Join-Path $PSScriptRoot 'client.ps1'), [ref]$tokens, [ref]$parseErrors)
+    $wmAst = $launcherAst.Find({
+        param($node)
+        $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and
+            $node.Name -ceq 'Start-StockWindowManager'
+    }, $true)
+    $lookups = @($wmAst.FindAll({
+        param($node)
+        $node -is [System.Management.Automation.Language.AssignmentStatementAst] -and
+            $node.Left.Extent.Text -ceq '$openbox' -and
+            $node.Right.Extent.Text.Contains('Get-Command openbox')
+    }, $true))
+    Assert-Bundle ($lookups.Count -eq 1) 'Expected the actual installed Openbox lookup.'
+    $lookup = [scriptblock]::Create($lookups[0].Extent.Text)
+    $selected = & {
+        function Get-Command {
+            param($Name, $CommandType, $ErrorAction)
+            if ($Name -cne 'openbox' -or $CommandType -cne 'Application') {
+                throw 'Unexpected installed Openbox lookup.'
+            }
+            [pscustomobject]@{ Source = '/usr/bin/openbox' }
+            [pscustomobject]@{ Source = '/bin/openbox' }
+        }
+        . $lookup
+        $openbox
+    }
+    Assert-Bundle ($selected -is [string] -and $selected -ceq '/usr/bin/openbox') 'Installed Openbox must select one PATH executable.'
+    $missing = & {
+        function Get-Command { param($Name, $CommandType, $ErrorAction) }
+        . $lookup
+        $openbox
+    }
+    Assert-Bundle ($null -eq $missing) 'Missing installed Openbox must reach the existing guard.'
     Write-Host 'Client bundle synthetic provenance, path and binary rejection controls passed.'
 } finally { Remove-Item -LiteralPath $parent -Recurse -Force }
