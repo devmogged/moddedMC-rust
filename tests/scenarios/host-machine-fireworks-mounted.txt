@@ -36,7 +36,7 @@ await 12 \[bot\] sound: entity.firework_rocket.launch
 await-cmd 8 \bQA_2057_mounted_count_4_present$ && execute if entity @e[type=minecraft:firework_rocket,nbt={ShotAtAngle:1b,FireworksItem:{id:"minecraft:firework_rocket",count:1,components:{}}},x=3020.8,y=159.5,z=3003.5,dx=2,dy=3,dz=2] run say QA_2057_mounted_count_4_present
 cmd say QA_2057_mounted_count_4_barrier
 await 8 \bQA_2057_mounted_count_4_barrier$
-cmd execute if entity @e[type=minecraft:firework_rocket,nbt={ShotAtAngle:1b,FireworksItem:{id:"minecraft:firework_rocket",count:1,components:{}}},x=3020.8,y=159.5,z=3003.5,dx=2,dy=3,dz=2]
+cmd execute if entity @e[type=minecraft:firework_rocket]
 await 8 ^Test passed\. Count: 1$
 cmd abi_rocket_inspect_archive
 await 10 abi rocket archive count=1 marked=false

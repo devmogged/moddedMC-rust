@@ -1,7 +1,12 @@
 #!/usr/bin/env bash
 # Run only in fresh fixture-owned Minecraft worlds with an exact matched host.
 set -euo pipefail
-[[ $# == 3 ]] || { echo "usage: $0 PACK-DEV BOT FIXTURE-MMC" >&2; exit 2; }
+[[ $# == 3 || $# == 4 ]] || { echo "usage: $0 PACK-DEV BOT FIXTURE-MMC [both|stationary|mounted]" >&2; exit 2; }
+case "${4:-both}" in
+    both) cases=(stationary mounted) ;;
+    stationary|mounted) cases=("$4") ;;
+    *) echo "invalid fixture case" >&2; exit 2 ;;
+esac
 host=$(realpath "$1"); bot=$(realpath "$2"); fixture=$(realpath "$3")
 [[ -x "$host" && -x "$bot" && -s "$fixture" ]]
 mkdir -p run
@@ -13,7 +18,7 @@ inputs=$(realpath "$work/mods")
 python3 scripts/check_machine_firework_receipt.py --self-test
 sha256sum "$host" "$bot" "$work/mods/abi_machine_fireworks.mmc"
 port=31682
-for kind in stationary mounted; do
+for kind in "${cases[@]}"; do
     world="$work/$kind"
     [[ ! -e "$world" ]]
     echo "Starting exact Minecraft $kind paid rocket recovery"
