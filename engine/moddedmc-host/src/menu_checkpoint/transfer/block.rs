@@ -2070,7 +2070,7 @@ pub fn settle_placement(
 
 /// The caller derived one literal, complete source. The policy cells are exact read
 /// witnesses, not invented writes. Only this explicit operation admits the empty digital edit set.
-pub(crate) fn settle_guarded_source_debit(
+pub fn settle_guarded_source_debit(
     world: &World,
     guards: &[ContentEntitySettlement],
     position: BlockPos,
