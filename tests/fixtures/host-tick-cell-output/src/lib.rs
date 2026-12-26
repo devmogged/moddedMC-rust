@@ -30,6 +30,21 @@ fn attempt(world: World<'_>, request: u64) -> Option<bool> {
         return None;
     }
     if request == 4 {
+        let mut revised: HashMap<String, Value> = fastnbt::from_bytes(&source.nbt).ok()?;
+        revised.insert("Revision".into(), Value::Int(2));
+        let bytes = fastnbt::to_bytes(&revised).ok()?;
+        if !world.compare_entity(AT, &source, &bytes) {
+            return Some(false);
+        }
+        let current = world.entity_snapshot(AT)?;
+        let saved: HashMap<String, Value> = fastnbt::from_bytes(&current.nbt).ok()?;
+        if current.state != source.state
+            || current.incarnation != source.incarnation
+            || current.nbt == source.nbt
+            || saved != revised
+        {
+            return Some(false);
+        }
         return LIVE_IMAGE.set(source).ok().map(|()| true);
     }
     let source = if request == 5 {
