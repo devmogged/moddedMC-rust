@@ -663,6 +663,43 @@ fn resolve_fixtures(path: &Path, scenario: &mut Scenario) -> Result<(), String> 
     Ok(())
 }
 
+#[cfg(test)]
+#[test]
+fn client_preflight_uses_actual_parser_and_fixtures() -> Result<(), Box<dyn std::error::Error>> {
+    let root = tempfile::tempdir()?;
+    let dir = root.path().join("tests/client");
+    fs::create_dir_all(&dir)?;
+    let path = dir.join("fixture.txt");
+    let setup = "area 0 0 0 1 1 1\n";
+    let valid = "start\nexpect ready\nstop\n";
+    fs::write(&path, format!("{setup}{valid}"))?;
+    validate(&path)?;
+    for (invalid, diagnostic) in [
+        ("start\nexpect (?=ready)\nstop\n", "look-around"),
+        ("start\nfreeze\nexpect ready\nstop\n", "invalid step 'freeze'"),
+        (
+            "start\nlive 120000\nclient-step 10 wait_ticks\nexpect ready\nstop\n",
+            "freeze the live visual window",
+        ),
+        (
+            "start\nconfig-update missing.toml demo.toml\nexpect ready\nstop\n",
+            "destination staged by config-file",
+        ),
+    ] {
+        fs::write(&path, format!("{setup}{invalid}"))?;
+        assert!(
+            validate(&path)
+                .err()
+                .is_some_and(|error| error.contains(diagnostic))
+        );
+    }
+    fs::write(&path, format!("{setup}config-file fixture.toml demo.toml\n{valid}"))?;
+    assert!(validate(&path).is_err());
+    fs::write(dir.join("fixture.toml"), "value = 1\n")?;
+    validate(&path)?;
+    Ok(())
+}
+
 // Only replace a regular, pre-staged file inside this runner's isolated server.
 fn replace_config_fixture(server: &Path, file: &Fixture) -> Result<(), String> {
     let operation = || -> std::io::Result<()> {
@@ -718,10 +755,20 @@ fn stage_client_fixtures(
     Ok(Some(dir))
 }
 
-pub fn run(path: &Path, options: &Options) -> Result<ClientReport, String> {
+fn load_client_scenario(path: &Path) -> Result<(String, Scenario), String> {
     let source = fs::read_to_string(path).map_err(|error| error.to_string())?;
     let mut scenario = scenario::parse_client(&source)?;
     resolve_fixtures(path, &mut scenario)?;
+    Ok((source, scenario))
+}
+
+/// Parser and fixture resolution only: no server preparation, client slot or artifacts.
+pub fn validate(path: &Path) -> Result<(), String> {
+    load_client_scenario(path).map(|_| ())
+}
+
+pub fn run(path: &Path, options: &Options) -> Result<ClientReport, String> {
+    let (source, scenario) = load_client_scenario(path)?;
     let artifacts = RunArtifacts::new(path, &options.target, &options.cache)?;
     let mut report = ClientReport::new(path.to_path_buf(), artifacts.directory.clone());
     let slot = ClientSlot::acquire();
@@ -796,9 +843,7 @@ fn run_batch_item(
     slot_error: Option<&String>,
     shared: &mut Option<(Client, PathBuf)>,
 ) -> Result<ClientReport, String> {
-    let source = fs::read_to_string(path).map_err(|error| error.to_string())?;
-    let mut scenario = scenario::parse_client(&source)?;
-    resolve_fixtures(path, &mut scenario)?;
+    let (source, scenario) = load_client_scenario(path)?;
     let reusable = scenario.client_fixtures.is_empty();
     if !reusable {
         drain_shared_client(shared, &options.cache)?;
