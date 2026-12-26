@@ -1302,6 +1302,96 @@ public class ExtensionEnum extends Block {
     public static final EnumProperty<WhistleEnum.Size> SIZE = WhistleEnum.SIZE;
     protected void createBlockStateDefinition(StateDefinition.Builder builder) { builder.add(SHAPE, SIZE); }
 }""",
+            "trial/GenericBelt": """import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.state.*;
+import net.minecraft.world.level.block.state.properties.*;
+import net.minecraft.util.StringRepresentable;
+import net.createmod.catnip.lang.Lang;
+public class GenericBelt extends Block {
+    public enum Slope implements StringRepresentable {
+        HORIZONTAL, UPWARD, DOWNWARD, VERTICAL, SIDEWAYS;
+        public String getSerializedName() { return Lang.asId(name()); }
+    }
+    public enum Part implements StringRepresentable {
+        START, MIDDLE, END, PULLEY;
+        public String getSerializedName() { return Lang.asId(name()); }
+    }
+    public static final Property<Slope> SLOPE = EnumProperty.create("slope", Slope.class);
+    public static final Property<Part> PART = EnumProperty.create("part", Part.class);
+    protected void createBlockStateDefinition(StateDefinition.Builder builder) {
+        builder.add(SLOPE, PART); super.createBlockStateDefinition(builder);
+    }
+}""",
+            "trial/GenericAlias": """import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.state.*;
+import net.minecraft.world.level.block.state.properties.*;
+public class GenericAlias extends Block {
+    public static final Property<WhistleEnum.Size> SIZE = WhistleEnum.SIZE;
+    protected void createBlockStateDefinition(StateDefinition.Builder builder) { builder.add(SIZE); }
+}""",
+            "trial/GenericFiltered": """import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.state.*;
+import net.minecraft.world.level.block.state.properties.*;
+public class GenericFiltered extends Block {
+    public static final Property<GenericBelt.Slope> SLOPE =
+        EnumProperty.create("slope", GenericBelt.Slope.class, s -> s != GenericBelt.Slope.VERTICAL);
+    protected void createBlockStateDefinition(StateDefinition.Builder builder) { builder.add(SLOPE); }
+}""",
+            "trial/GenericWrong": """import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.state.*;
+import net.minecraft.world.level.block.state.properties.*;
+public class GenericWrong extends Block {
+    public static final Property<Boolean> SLOPE = BooleanProperty.create("slope");
+    protected void createBlockStateDefinition(StateDefinition.Builder builder) { builder.add(SLOPE); }
+}""",
+            "trial/GenericMutable": """import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.state.*;
+import net.minecraft.world.level.block.state.properties.*;
+public class GenericMutable extends Block {
+    public static Property<GenericBelt.Slope> SLOPE = EnumProperty.create("slope", GenericBelt.Slope.class);
+    protected void createBlockStateDefinition(StateDefinition.Builder builder) { builder.add(SLOPE); }
+}""",
+            "trial/VerticalFacing": """import net.minecraft.core.Direction;
+import net.minecraft.util.StringRepresentable;
+public enum VerticalFacing implements StringRepresentable {
+    NO("no", Direction.NORTH, 0), UP("up", Direction.UP, 1), DOWN("down", Direction.DOWN, 2);
+    private final String serializedName;
+    private final Direction direction;
+    private final int index;
+    VerticalFacing(String name, Direction direction, int index) {
+        this.serializedName = name; this.direction = direction; this.index = index;
+    }
+    public String getSerializedName() { return serializedName; }
+    public Direction getDirection() { return direction; }
+}""",
+            "trial/VerticalEnum": """import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.state.*;
+import net.minecraft.world.level.block.state.properties.*;
+public class VerticalEnum extends Block {
+    public static final EnumProperty<VerticalFacing> VERTICAL_FACING =
+        EnumProperty.create("vertical_facing", VerticalFacing.class);
+    protected void createBlockStateDefinition(StateDefinition.Builder builder) { builder.add(VERTICAL_FACING); }
+}""",
+            "trial/ComputedFacing": """import net.minecraft.core.Direction;
+import net.minecraft.util.StringRepresentable;
+public enum ComputedFacing implements StringRepresentable {
+    NO("no", Direction.NORTH, 0), UP("up", Direction.UP, 1), DOWN("down", Direction.DOWN, 2);
+    private final String serializedName;
+    private final Direction direction;
+    private final int index;
+    ComputedFacing(String name, Direction direction, int index) {
+        this.serializedName = direction.name(); this.direction = direction; this.index = index;
+    }
+    public String getSerializedName() { return serializedName; }
+}""",
+            "trial/ComputedVerticalEnum": """import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.state.*;
+import net.minecraft.world.level.block.state.properties.*;
+public class ComputedVerticalEnum extends Block {
+    public static final EnumProperty<ComputedFacing> VERTICAL_FACING =
+        EnumProperty.create("vertical_facing", ComputedFacing.class);
+    protected void createBlockStateDefinition(StateDefinition.Builder builder) { builder.add(VERTICAL_FACING); }
+}""",
             "trial/FilteredEnum": """import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.*;
 import net.minecraft.world.level.block.state.properties.*;
@@ -1588,6 +1678,125 @@ import net.minecraft.world.level.block.state.properties.*;
         wrong = self.fixture(wrong_catnip=True)
         with self.assertRaisesRegex(ValueError, "unproved embedded Catnip enum serialization"):
             port_blocks.block_defaults_module(wrong, policy, Release(wrong).sha256)
+
+    def test_generic_property_erasure_still_requires_exact_unfiltered_enum_factory(self):
+        jar = self.fixture()
+        digest = Release(jar).sha256
+        slope = dict(owner="trial/GenericBelt", field="SLOPE", property="slope",
+                     enum="trial/GenericBelt$Slope", serialization="catnip_root",
+                     variants=["HORIZONTAL", "UPWARD", "DOWNWARD", "VERTICAL", "SIDEWAYS"])
+        part = dict(owner="trial/GenericBelt", field="PART", property="part",
+                    enum="trial/GenericBelt$Part", serialization="catnip_root",
+                    variants=["START", "MIDDLE", "END", "PULLEY"])
+        size = dict(self.enum_policy()["whistle_size"],
+                    aliases=[{"owner": "trial/GenericAlias", "field": "SIZE"}])
+        output, proof = port_blocks.block_defaults_module(
+            jar, {"enums": {"belt_slope": slope, "belt_part": part, "size": size}}, digest)
+        self.assertEqual(proof["belt_slope"]["variants"]["UPWARD"], "upward")
+        self.assertIn(b'const BELT_PART: [&str; 4] = ["start", "middle", "end", "pulley"];', output)
+        self.assertIn(b'const BELT_SLOPE: [&str; 5] =\n'
+                      b'    ["horizontal", "upward", "downward", "vertical", "sideways"];', output)
+        for owner, reason in (
+                ("GenericFiltered", "unproved complete enum property factory"),
+                ("GenericWrong", "unproved complete enum property factory"),
+                ("GenericMutable", "enum property is not a static final field")):
+            with self.subTest(owner=owner), self.assertRaisesRegex(ValueError, reason):
+                port_blocks.block_defaults_module(jar, {"enums": {"bad": dict(slope, owner="trial/" + owner)}}, digest)
+
+    def test_opaque_vanilla_direction_is_confined_to_exact_literal_enum_constructor(self):
+        jar = self.fixture()
+        digest = Release(jar).sha256
+        rule = dict(owner="trial/VerticalEnum", field="VERTICAL_FACING", property="vertical_facing",
+                    enum="trial/VerticalFacing", serialization="literal_field",
+                    variants=["NO", "UP", "DOWN"], opaque_directions={"NO": "NORTH", "UP": "UP", "DOWN": "DOWN"})
+        output, proof = port_blocks.block_defaults_module(jar, {"enums": {"limited_vertical": rule}}, digest)
+        self.assertEqual(proof["limited_vertical"]["variants"], {"NO": "no", "UP": "up", "DOWN": "down"})
+        self.assertEqual(proof["limited_vertical"]["opaque_directions"], rule["opaque_directions"])
+        self.assertIn(b'const LIMITED_VERTICAL: [&str; 3] = ["no", "up", "down"];', output)
+        without = dict(rule)
+        without.pop("opaque_directions")
+        for bad, reason in (
+                (without, "unresolved registry field"),
+                (dict(rule, opaque_directions={"NO": "SOUTH", "UP": "UP", "DOWN": "DOWN"}),
+                 "unproved literal direction enum operands"),
+                (dict(rule, owner="trial/ComputedVerticalEnum", enum="trial/ComputedFacing"),
+                 "unproved literal direction enum constructor"),
+                (dict(rule, serialization="locale_root"), "invalid reviewed block enum-domain binding")):
+            with self.subTest(rule=bad), self.assertRaisesRegex(ValueError, reason):
+                port_blocks.block_defaults_module(jar, {"enums": {"bad": bad}}, digest)
+        with zipfile.ZipFile(jar, "a") as archive:
+            archive.write(self.root / "net/minecraft/core/Direction.class", "net/minecraft/core/Direction.class")
+        with self.assertRaisesRegex(ValueError, "release shadows reviewed opaque vanilla direction"):
+            port_blocks.block_defaults_module(jar, {"enums": {"bad": rule}}, Release(jar).sha256)
+
+    def test_additive_block_default_extension_reproduces_previous_git_rule_and_locked_output(self):
+        jar = self.fixture()
+        with zipfile.ZipFile(jar, "a") as archive:
+            archive.writestr("fabric.mod.json", '{"id":"trial","version":"1"}')
+        digest = Release(jar).sha256
+        root = (self.root / "repo").resolve()
+        port = root / "mods" / "trial"
+        (port / "src").mkdir(parents=True)
+        (port / "Cargo.toml").write_text('[package]\nname = "trial"\nversion = "0.1.0"\n', encoding="utf-8")
+        rule = port / "block_defaults-rules.json"
+        output = port / port_blocks.BLOCK_DEFAULTS
+        record = port / port_modules.LOCK
+        oven = dict(owner="trial/LegacyOven", field="COOKSTATE", property="cookstate", origin="literal", count=3)
+        switch = dict(owner="trial/Threshold", field="LEVEL", property="level", origin="literal", count=6)
+        previous = {"domains": {"oven": oven}}
+        updated = {"domains": {"oven": oven, "switch": switch}}
+        def policy(value):
+            rule.write_text(json.dumps(value, indent=2) + "\n", encoding="utf-8")
+        policy(previous)
+        previous_output, _ = port_blocks.block_defaults_module(jar, previous, digest)
+        output.write_bytes(previous_output)
+        entry = dict(port=str(port), jar=str(jar))
+        port_modules.refresh([entry], ("block_defaults",), write=True, explicit=True)
+        previous_lock = record.read_bytes()
+        for args in (["init", "-q"], ["add", "mods"],
+                     ["-c", "user.name=Test", "-c", "user.email=test@example.invalid",
+                      "commit", "-qm", "reviewed previous block defaults"]):
+            subprocess.run(["git", *args], cwd=root, check=True)
+        revision = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=root).decode().strip()
+        with patch.object(port_modules, "ROOT", root):
+            policy({**updated, "archive": {"file": "unreviewed.jar", "sha256": "f" * 64}})
+            with (patch.object(port_blocks, "block_defaults_module") as render,
+                  self.assertRaisesRegex(ValueError, "extend only primary")):
+                port_modules.refresh([entry], extend_block_defaults=revision, write=True, explicit=True)
+            render.assert_not_called()
+            policy({"domains": {"switch": switch}})
+            with self.assertRaisesRegex(ValueError, "cannot edit or retire"):
+                port_modules.refresh([entry], extend_block_defaults=revision, write=True, explicit=True)
+            self.assertEqual(output.read_bytes(), previous_output)
+            self.assertEqual(record.read_bytes(), previous_lock)
+
+            policy(updated)
+            subprocess.run(["git", "add", str(rule)], cwd=root, check=True)
+            subprocess.run(["git", "-c", "user.name=Test", "-c", "user.email=test@example.invalid",
+                            "commit", "-qm", "different tracked rule"], cwd=root, check=True)
+            changed_revision = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=root).decode().strip()
+            with self.assertRaisesRegex(ValueError, "exact locked rules"):
+                port_modules.refresh([entry], extend_block_defaults=changed_revision, write=True, explicit=True)
+            output.write_bytes(previous_output + b"// local edit\n")
+            with self.assertRaisesRegex(ValueError, "cannot reproduce exact previous"):
+                port_modules.refresh([entry], extend_block_defaults=revision, write=True, explicit=True)
+            self.assertEqual(record.read_bytes(), previous_lock)
+            output.write_bytes(previous_output)
+
+            args = [str(jar), "--port-dir", str(port), "--modules", "--json",
+                    "--extend-block-defaults", revision]
+            with redirect_stdout(io.StringIO()) as preview:
+                self.assertEqual(port_batch.main(args), 1)
+            self.assertEqual(set(json.loads(preview.getvalue())[0]["changes"]),
+                             {port_blocks.BLOCK_DEFAULTS, port_modules.LOCK})
+            self.assertEqual(output.read_bytes(), previous_output)
+            self.assertEqual(record.read_bytes(), previous_lock)
+            with redirect_stdout(io.StringIO()):
+                self.assertEqual(port_batch.main([*args, "--write"]), 0)
+                self.assertEqual(port_batch.main([str(jar), "--port-dir", str(port), "--modules", "--json"]), 0)
+            expected, _ = port_blocks.block_defaults_module(jar, updated, digest)
+            self.assertEqual(output.read_bytes(), expected)
+            self.assertEqual(json.loads(record.read_bytes())["sha256"], digest)
 
     def test_refuse_filtered_enum_ambient_locale_reordered_or_foreign_alias(self):
         jar = self.fixture()

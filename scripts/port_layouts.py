@@ -39,9 +39,9 @@ def screen(methods, owner):
     raise ValueError(f"{owner}: expected a single screen constructor with literal width and height")
 
 
-def enum_entries(methods, rule):
+def enum_entries(methods, rule, *, table_factory=Table):
     owner = rule["owner"]
-    table = Table(dict(owner_method_items(methods, owner)))
+    table = table_factory(dict(owner_method_items(methods, owner)))
     desc = f"L{owner};"
     if table.parents.get(owner) != "java/lang/Enum":
         raise ValueError(f"{owner}: expected an enum")
