@@ -169,11 +169,11 @@ impl Spear {
         }
     }
 
-    fn contact(&mut self, event: &Event<'_>, kind: Kind, from: [f64; 3]) {
+    fn contact(&mut self, event: &Event<'_>, kind: Kind, from: [f64; 3], owner: Option<i32>) {
         if kind == Kind::Frostmint && !self.burst && self.age > 1 {
             self.burst = true;
             let [x, y, z] = from;
-            crate::frostmint_spear::explode(event.world, event.actor.entity, [x, y + 0.5, z]);
+            crate::frostmint_spear::explode(event.world, event.actor.entity, owner, [x, y + 0.5, z]);
         }
     }
 }
@@ -549,7 +549,7 @@ fn step(event: &Event<'_>, kind: Kind, spear: &mut Spear, expected: &[u8]) -> bo
         )
     {
         let impact = point(at);
-        spear.contact(event, kind, from);
+        spear.contact(event, kind, from, owner);
         spear.struck = true;
         let moved_enderman = entities.with_entity(world, id, |victim| {
             let damage_id = if kind == Kind::Extinction {
@@ -605,7 +605,7 @@ fn step(event: &Event<'_>, kind: Kind, spear: &mut Spear, expected: &[u8]) -> bo
     if let Some(block) = block {
         if block.loaded {
             let impact = point(block.fraction);
-            spear.contact(event, kind, from);
+            spear.contact(event, kind, from, owner);
             contact.block(actor, owner, true, block.block, impact);
             if kind == Kind::Extinction {
                 spear.wiggle = 1;

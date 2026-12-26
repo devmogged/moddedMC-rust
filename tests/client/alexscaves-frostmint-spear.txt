@@ -1,76 +1,308 @@
-# Stock 26.3: an actual charged throw pays one Frostmint Spear; the wave
-# freezes without hurting bystanders or breaking the wall, then the spear is recovered.
+# Stock 26.3: actual paid wall throw, ordinary living Frostmint wave and real owner exclusion, genuine cold recovery, first-flight direct and held melee.
 seed 12345
-area 0 146 0 31 159 15
+area 0 142 0 31 159 15
 properties gamemode=survival
 properties save-player-data=true
 gamerules deterministic
 start
 cmd difficulty normal
-cmd gamerule minecraft:spawn_mobs false
-# Isolate immediate wave injury from the independent native cold-damage timer.
 cmd gamerule minecraft:freeze_damage false
+cmd time set midnight
+cmd gamerule minecraft:spawn_mobs false
 cmd forceload add 0 0 31 15
+tick 40
+cmd execute if loaded 1 150 1 if loaded 30 150 14 run say FROSTMINT_ARENA_LOADED
+expect \bFROSTMINT_ARENA_LOADED$
 cmd fill 1 149 1 30 149 14 minecraft:smooth_stone
 cmd fill 1 150 1 30 156 14 minecraft:air
 cmd fill 16 150 3 16 155 10 minecraft:stone
-cmd summon minecraft:cow 14.1 150 8.2 {NoAI:1b,PersistenceRequired:1b,Tags:["stock_mint_open"]}
-cmd summon minecraft:cow 17.55 151 6.5 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Tags:["stock_mint_screened"]}
-cmd summon minecraft:cow 22.5 150 7.2 {NoAI:1b,PersistenceRequired:1b,Tags:["stock_mint_far"]}
+cmd summon minecraft:cow 14.1 150 8.2 {NoAI:1b,PersistenceRequired:1b,Tags:["mint_open"]}
+cmd summon minecraft:cow 17.55 151 6.5 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Tags:["mint_screened"]}
+cmd summon minecraft:cow 22.5 150 7.2 {NoAI:1b,PersistenceRequired:1b,Tags:["mint_far"]}
+cmd summon minecraft:enderman 14.4 150 4.2 {NoAI:1b,PersistenceRequired:1b,Tags:["mint_ender"]}
 cmd summon minecraft:item 14.5 151 8.9 {Item:{id:"minecraft:diamond",count:2},PickupDelay:32767s}
-cmd attribute @e[tag=stock_mint_open,limit=1] minecraft:max_health base set 60
-cmd attribute @e[tag=stock_mint_screened,limit=1] minecraft:max_health base set 60
-cmd attribute @e[tag=stock_mint_far,limit=1] minecraft:max_health base set 60
-cmd data merge entity @e[tag=stock_mint_open,limit=1] {Health:60f}
-cmd data merge entity @e[tag=stock_mint_screened,limit=1] {Health:60f}
-cmd data merge entity @e[tag=stock_mint_far,limit=1] {Health:60f}
+cmd attribute @e[tag=mint_open,limit=1] minecraft:max_health base set 60
+cmd data merge entity @e[tag=mint_open,limit=1] {Health:60f}
+cmd attribute @e[tag=mint_screened,limit=1] minecraft:max_health base set 60
+cmd data merge entity @e[tag=mint_screened,limit=1] {Health:60f}
+cmd attribute @e[tag=mint_far,limit=1] minecraft:max_health base set 60
+cmd data merge entity @e[tag=mint_far,limit=1] {Health:60f}
+cmd execute if entity @e[tag=mint_open,nbt={Health:60f}] if entity @e[tag=mint_screened,nbt={Health:60f}] if entity @e[tag=mint_far,nbt={Health:60f}] if entity @e[tag=mint_ender,nbt={Health:40f}] if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",count:2}},limit=1] run say FROSTMINT_LIVING_PREIMAGE
+expect \bFROSTMINT_LIVING_PREIMAGE$
+cmd data get entity @e[tag=mint_open,limit=1] UUID
+expect following entity data: \[I; ?-?\d+, ?-?\d+, ?-?\d+, ?-?\d+\]$
+cmd data get entity @e[tag=mint_open,limit=1] Pos
+expect following entity data: \[-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d, ?-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d, ?-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d\]$
+cmd data get entity @e[tag=mint_open,limit=1] Motion
+expect following entity data: \[-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d, ?-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d, ?-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d\]$
+cmd data get entity @e[tag=mint_screened,limit=1] UUID
+expect following entity data: \[I; ?-?\d+, ?-?\d+, ?-?\d+, ?-?\d+\]$
+cmd data get entity @e[tag=mint_screened,limit=1] Pos
+expect following entity data: \[-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d, ?-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d, ?-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d\]$
+cmd data get entity @e[tag=mint_screened,limit=1] Motion
+expect following entity data: \[-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d, ?-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d, ?-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d\]$
+cmd data get entity @e[tag=mint_far,limit=1] UUID
+expect following entity data: \[I; ?-?\d+, ?-?\d+, ?-?\d+, ?-?\d+\]$
+cmd data get entity @e[tag=mint_ender,limit=1] UUID
+expect following entity data: \[I; ?-?\d+, ?-?\d+, ?-?\d+, ?-?\d+\]$
+cmd data get entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",count:2}},limit=1] UUID
+expect following entity data: \[I; ?-?\d+, ?-?\d+, ?-?\d+, ?-?\d+\]$
 client join
 client wait_resource_pack {"required":true,"timeout_ms":60000}
-cmd tp TestClient 6.5 150 6.5 -90 0
-client wait_position {"pos":[6.5,150,6.5],"tolerance":0.2}
+# With original 2.5-speed full charge, x12.5 is close enough to the wall for
+# the real owner to be in the wave, but the first flight step cannot contact
+# x16. The actual injury and lodged geometry establish the later contact.
+cmd tp TestClient 12.5 150 6.5 -90 0
+client wait_position {"pos":[12.5,150,6.5],"tolerance":0.2}
 client wait_chunks
 cmd item replace entity TestClient hotbar.0 with alexscaves:frostmint_spear[minecraft:custom_data={StockFrostmint:83}] 2
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:frostmint_spear",count:2,components:{"minecraft:custom_data":{StockFrostmint:83}}}] if data entity TestClient {Health:20f} unless data entity TestClient TicksFrozen unless entity @e[type=alexscaves:frostmint_spear] run say FROSTMINT_THROW_READY
+expect \bFROSTMINT_THROW_READY$
+cmd data get entity TestClient UUID
+expect following entity data: \[I; ?-?\d+, ?-?\d+, ?-?\d+, ?-?\d+\]$
+cmd data get entity TestClient Pos
+expect following entity data: \[12\.5d, ?150(?:\.0)?d, ?6\.5d\]$
+cmd data get entity TestClient Motion
+expect following entity data: \[-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d, ?-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d, ?-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d\]$
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
 client hotbar_select {"slot":0}
 client look_at {"pos":[16.5,151.62,6.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[16,151,6]}
 tick 3
-live 12000
-client use {"ticks":26}
-client wait_ticks {"ticks":10}
-freeze
-cmd execute if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:frostmint_spear",count:1,components:{"minecraft:custom_data":{StockFrostmint:83}}}] if entity @e[type=alexscaves:frostmint_spear,x=15,y=149,z=4,dx=1,dy=5,dz=5]
+client-step 30 use {"phase":"hold","ticks":26}
+client-step 7 use {"phase":"release"}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:frostmint_spear",count:1,components:{"minecraft:custom_data":{StockFrostmint:83}}}] if entity @e[type=alexscaves:frostmint_spear,x=15,y=149,z=4,dx=1,dy=5,dz=5] run say FROSTMINT_THROW_PAID_LODGED
+expect \bFROSTMINT_THROW_PAID_LODGED$
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if block 16 151 6 minecraft:stone if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",count:2}},limit=1] if entity @e[tag=mint_ender,nbt={Health:40f}] if entity @e[tag=mint_far,nbt={Health:60f}] if data entity TestClient {Health:20f} unless data entity TestClient TicksFrozen unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:frostmint_spear"}}] run say FROSTMINT_WALL_LOOT_OWNER_SAFE
+expect \bFROSTMINT_WALL_LOOT_OWNER_SAFE$
+cmd execute at TestClient if entity @e[type=alexscaves:frostmint_spear,distance=..4]
 expect ^Test passed\. Count: 1$
-cmd execute if block 16 151 6 minecraft:stone run say frost-impact-wall-intact
-cmd execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",count:2}}] run say frost-loot-retained
-expect frost-impact-wall-intact
-expect frost-loot-retained
-cmd data get entity @e[tag=stock_mint_far,limit=1] Health
-expect following entity data: 60f$
-cmd data get entity @e[tag=stock_mint_screened,limit=1] Health
-expect following entity data: 60f$
-cmd data get entity @e[tag=stock_mint_open,limit=1] Health
-expect following entity data: 60f$
-cmd data get entity @e[tag=stock_mint_open,limit=1] TicksFrozen
-expect following entity data: (?:[7-9][0-9]|1[0-9][0-9]|200)$
-cmd data get entity @e[tag=stock_mint_screened,limit=1] TicksFrozen
-expect following entity data: (?:[7-9][0-9]|1[0-9][0-9]|200)$
+cmd data get entity TestClient UUID
+expect following entity data: \[I; ?-?\d+, ?-?\d+, ?-?\d+, ?-?\d+\]$
+cmd data get entity TestClient Pos
+expect following entity data: \[12\.5d, ?150(?:\.0)?d, ?6\.5d\]$
+cmd data get entity TestClient Motion
+expect following entity data: \[-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d, ?-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d, ?-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d\]$
+cmd data get entity @e[type=alexscaves:frostmint_spear,limit=1] UUID
+expect following entity data: \[I; ?-?\d+, ?-?\d+, ?-?\d+, ?-?\d+\]$
+cmd data get entity @e[type=alexscaves:frostmint_spear,limit=1] Pos
+expect following entity data: \[-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d, ?-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d, ?-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d\]$
+cmd data get entity @e[tag=mint_open,limit=1] UUID
+expect following entity data: \[I; ?-?\d+, ?-?\d+, ?-?\d+, ?-?\d+\]$
+cmd data get entity @e[tag=mint_open,limit=1] Pos
+expect following entity data: \[-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d, ?-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d, ?-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d\]$
+cmd data get entity @e[tag=mint_open,limit=1] Motion
+expect following entity data: \[-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d, ?-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d, ?-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d\]$
+cmd data get entity @e[tag=mint_open,limit=1] Health
+expect following entity data: (?:[3-4][0-9]|5[0-8])(?:\.0)?f$
+cmd data get entity @e[tag=mint_open,limit=1] TicksFrozen
+expect following entity data: (?:20[1-9]|2[1-9][0-9]|3[0-3][0-9]|340)$
+cmd data get entity @e[tag=mint_open,limit=1] last_hurt_by_mob
+expect following entity data: \[I; ?-?\d+, ?-?\d+, ?-?\d+, ?-?\d+\]$
+cmd data get entity @e[tag=mint_open,limit=1] last_hurt_by_mob_game_time
+expect following entity data: \d+L$
+cmd data get entity @e[tag=mint_screened,limit=1] UUID
+expect following entity data: \[I; ?-?\d+, ?-?\d+, ?-?\d+, ?-?\d+\]$
+cmd data get entity @e[tag=mint_screened,limit=1] Pos
+expect following entity data: \[-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d, ?-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d, ?-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d\]$
+cmd data get entity @e[tag=mint_screened,limit=1] Motion
+expect following entity data: \[-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d, ?-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d, ?-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d\]$
+cmd data get entity @e[tag=mint_screened,limit=1] Health
+expect following entity data: 59(?:\.0)?f$
+cmd data get entity @e[tag=mint_screened,limit=1] TicksFrozen
+expect following entity data: (?:20[1-9]|2[1-9][0-9]|3[0-3][0-9]|340)$
+cmd data get entity @e[tag=mint_screened,limit=1] last_hurt_by_mob
+expect following entity data: \[I; ?-?\d+, ?-?\d+, ?-?\d+, ?-?\d+\]$
+cmd data get entity @e[tag=mint_screened,limit=1] last_hurt_by_mob_game_time
+expect following entity data: \d+L$
+cmd data get entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",count:2}},limit=1] UUID
+expect following entity data: \[I; ?-?\d+, ?-?\d+, ?-?\d+, ?-?\d+\]$
 client assert_sound {"id":"alexscaves:frostmint_spear_throw","since_tick":0}
 client assert_sound {"id":"alexscaves:frostmint_spear_hit","since_tick":0}
 client assert_particle {"id":"minecraft:snowflake","since_tick":0}
+# Genuine cold while the already-paid same spear remains lodged, then actual pickup.
+cmd save-all flush
+expect Saved the game
+client disconnect
+restart
+cmd forceload add 0 0 31 15
+tick 40
+cmd execute if loaded 1 150 1 if loaded 30 150 14 run say FROSTMINT_FIRST_COLD_LOADED
+expect \bFROSTMINT_FIRST_COLD_LOADED$
+client reconnect {"timeout_ms":120000}
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:frostmint_spear",count:1,components:{"minecraft:custom_data":{StockFrostmint:83}}}] unless data entity TestClient Inventory[{Slot:1b}] if entity @e[type=alexscaves:frostmint_spear,x=15,y=149,z=4,dx=1,dy=5,dz=5] if block 16 151 6 minecraft:stone if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",count:2}},limit=1] if entity @e[tag=mint_open] if entity @e[tag=mint_screened] if entity @e[tag=mint_far] if entity @e[tag=mint_ender] if entity @e[tag=mint_screened,nbt={Health:59f}] if entity @e[tag=mint_far,nbt={Health:60f}] if entity @e[tag=mint_ender,nbt={Health:40f}] if data entity TestClient {Health:20f} unless data entity TestClient TicksFrozen unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:frostmint_spear"}}] run say FROSTMINT_FIRST_COLD_CUSTODY
+expect \bFROSTMINT_FIRST_COLD_CUSTODY$
+cmd data get entity TestClient UUID
+expect following entity data: \[I; ?-?\d+, ?-?\d+, ?-?\d+, ?-?\d+\]$
+cmd data get entity TestClient Pos
+expect following entity data: \[12\.5d, ?150(?:\.0)?d, ?6\.5d\]$
+cmd data get entity @e[type=alexscaves:frostmint_spear,limit=1] UUID
+expect following entity data: \[I; ?-?\d+, ?-?\d+, ?-?\d+, ?-?\d+\]$
+cmd data get entity @e[type=alexscaves:frostmint_spear,limit=1] Pos
+expect following entity data: \[-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d, ?-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d, ?-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d\]$
+cmd data get entity @e[tag=mint_open,limit=1] UUID
+expect following entity data: \[I; ?-?\d+, ?-?\d+, ?-?\d+, ?-?\d+\]$
+cmd data get entity @e[tag=mint_open,limit=1] Health
+expect following entity data: (?:[3-4][0-9]|5[0-8])(?:\.0)?f$
+cmd data get entity @e[tag=mint_screened,limit=1] UUID
+expect following entity data: \[I; ?-?\d+, ?-?\d+, ?-?\d+, ?-?\d+\]$
+cmd data get entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",count:2}},limit=1] UUID
+expect following entity data: \[I; ?-?\d+, ?-?\d+, ?-?\d+, ?-?\d+\]$
 cmd execute at @e[type=alexscaves:frostmint_spear,limit=1] run tp TestClient ~ ~ ~
 tick 14
-cmd execute if data entity TestClient Inventory[{Slot:1b,id:"alexscaves:frostmint_spear",count:1}] unless data entity TestClient Inventory[{Slot:1b}].components."minecraft:custom_data" if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:frostmint_spear",count:1,components:{"minecraft:custom_data":{StockFrostmint:83}}}] unless entity @e[type=alexscaves:frostmint_spear]
-expect ^Test passed$
-cmd summon minecraft:cow 8.8 150 3.5 {NoAI:1b,PersistenceRequired:1b,Tags:["stock_mint_melee"]}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:frostmint_spear",count:1,components:{"minecraft:custom_data":{StockFrostmint:83}}}] if data entity TestClient Inventory[{Slot:1b,id:"alexscaves:frostmint_spear",count:1}] unless data entity TestClient Inventory[{Slot:1b}].components."minecraft:custom_data" unless entity @e[type=alexscaves:frostmint_spear] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:frostmint_spear"}}] run say FROSTMINT_COLD_PROJECTILE_RECOVERED
+expect \bFROSTMINT_COLD_PROJECTILE_RECOVERED$
+# First-tick direct hit is independent of a delayed impact burst. Original
+# below-target clear is retained; a lower floor permits later physical recovery.
+cmd fill 7 146 11 12 149 14 minecraft:air
+cmd summon minecraft:cow 7.8 150 12.5 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Tags:["mint_direct"]}
+cmd attribute @e[tag=mint_direct,limit=1] minecraft:max_health base set 60
+cmd data merge entity @e[tag=mint_direct,limit=1] {Health:60f}
+cmd tp TestClient 6.5 150 12.5 -90 0
+client wait_position {"pos":[6.5,150,12.5],"tolerance":0.2}
+cmd item replace entity TestClient weapon.offhand with alexscaves:frostmint_spear[minecraft:custom_data={StockMintDirect:84}] 1
+cmd execute if entity @e[tag=mint_direct,nbt={Health:60f}] if data entity TestClient Inventory[{Slot:-106b,id:"alexscaves:frostmint_spear",count:1,components:{"minecraft:custom_data":{StockMintDirect:84}}}] if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:frostmint_spear",count:1,components:{"minecraft:custom_data":{StockFrostmint:83}}}] if data entity TestClient Inventory[{Slot:1b,id:"alexscaves:frostmint_spear",count:1}] unless entity @e[type=alexscaves:frostmint_spear] run say FROSTMINT_DIRECT_READY
+expect \bFROSTMINT_DIRECT_READY$
+cmd data get entity @e[tag=mint_direct,limit=1] UUID
+expect following entity data: \[I; ?-?\d+, ?-?\d+, ?-?\d+, ?-?\d+\]$
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+client hotbar_select {"slot":8}
+client look_at {"pos":[7.8,151.25,12.5]}
+client assert_pick {"expected":{"type":"entity","face":null},"ranges":{"distance":[0.5,2.5]}}
+client-step 30 use {"phase":"hold","ticks":26}
+client-step 7 use {"phase":"release"}
+cmd execute if entity @e[tag=mint_direct,nbt={Health:54f}] unless data entity TestClient Inventory[{Slot:-106b}] if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:frostmint_spear",count:1,components:{"minecraft:custom_data":{StockFrostmint:83}}}] if data entity TestClient Inventory[{Slot:1b,id:"alexscaves:frostmint_spear",count:1}] if entity @e[type=alexscaves:frostmint_spear] run say FROSTMINT_DIRECT_PAID_SIX
+expect \bFROSTMINT_DIRECT_PAID_SIX$
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[tag=mint_direct,limit=1] UUID
+expect following entity data: \[I; ?-?\d+, ?-?\d+, ?-?\d+, ?-?\d+\]$
+cmd data get entity @e[tag=mint_direct,limit=1] Health
+expect following entity data: 54(?:\.0)?f$
+cmd data get entity @e[tag=mint_direct,limit=1] TicksFrozen
+expect following entity data: (?:20[1-9]|2[1-9][0-9]|3[0-3][0-9]|340)$
+cmd data get entity @e[tag=mint_direct,limit=1] last_hurt_by_mob
+expect following entity data: \[I; ?-?\d+, ?-?\d+, ?-?\d+, ?-?\d+\]$
+cmd data get entity @e[tag=mint_direct,limit=1] last_hurt_by_mob_game_time
+expect following entity data: \d+L$
+cmd data get entity @e[type=alexscaves:frostmint_spear,limit=1] UUID
+expect following entity data: \[I; ?-?\d+, ?-?\d+, ?-?\d+, ?-?\d+\]$
+cmd fill 5 144 11 12 149 14 minecraft:air
+cmd fill 5 143 11 12 143 14 minecraft:smooth_stone
+cmd tp TestClient 4.5 150 10.5 0 0
+client wait_position {"pos":[4.5,150,10.5],"tolerance":0.2}
+tick 45
+cmd execute if entity @e[type=alexscaves:frostmint_spear,x=5,y=143,z=11,dx=7,dy=2,dz=3] if entity @e[tag=mint_direct,nbt={Health:54f}] run say FROSTMINT_DIRECT_LOWER_LANDING
+expect \bFROSTMINT_DIRECT_LOWER_LANDING$
+cmd data get entity @e[type=alexscaves:frostmint_spear,limit=1] UUID
+expect following entity data: \[I; ?-?\d+, ?-?\d+, ?-?\d+, ?-?\d+\]$
+cmd execute at @e[type=alexscaves:frostmint_spear,limit=1] run tp TestClient ~ ~ ~
+tick 14
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:frostmint_spear",count:1,components:{"minecraft:custom_data":{StockFrostmint:83}}}] if data entity TestClient Inventory[{Slot:1b,id:"alexscaves:frostmint_spear",count:2}] unless data entity TestClient Inventory[{Slot:1b}].components."minecraft:custom_data" unless data entity TestClient Inventory[{Slot:-106b}] unless entity @e[type=alexscaves:frostmint_spear] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:frostmint_spear"}}] run say FROSTMINT_DIRECT_RETURN_NO_COPY
+expect \bFROSTMINT_DIRECT_RETURN_NO_COPY$
+# Real ordinary melee with the remaining original marked spear.
+cmd summon minecraft:cow 8.8 150 3.5 {NoAI:1b,PersistenceRequired:1b,Tags:["mint_melee"]}
+cmd attribute @e[tag=mint_melee,limit=1] minecraft:max_health base set 60
+cmd data merge entity @e[tag=mint_melee,limit=1] {Health:60f}
 cmd tp TestClient 6.5 150 3.5 -90 0
 client wait_position {"pos":[6.5,150,3.5],"tolerance":0.2}
+cmd data get entity @e[tag=mint_melee,limit=1] UUID
+expect following entity data: \[I; ?-?\d+, ?-?\d+, ?-?\d+, ?-?\d+\]$
+cmd execute if entity @e[tag=mint_melee,nbt={Health:60f}] if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:frostmint_spear",count:1,components:{"minecraft:custom_data":{StockFrostmint:83}}}] if data entity TestClient Inventory[{Slot:1b,id:"alexscaves:frostmint_spear",count:2}] run say FROSTMINT_MELEE_READY
+expect \bFROSTMINT_MELEE_READY$
 client hotbar_select {"slot":0}
 client look_at {"pos":[8.8,151.1,3.5]}
+client assert_pick {"expected":{"type":"entity","face":null},"ranges":{"distance":[0.5,3]}}
 tick 25
 client-step 6 attack {"ticks":1}
-cmd data get entity @e[tag=stock_mint_melee,limit=1] TicksFrozen
-expect following entity data: (?:[7-9][0-9]|1[0-9][0-9]|200)$
-cmd execute unless entity @e[tag=stock_mint_melee,nbt={Health:10f}] if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:frostmint_spear",count:1,components:{"minecraft:custom_data":{StockFrostmint:83}}}]
-expect ^Test passed$
+cmd execute if entity @e[tag=mint_melee] unless entity @e[tag=mint_melee,nbt={Health:60f}] if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:frostmint_spear",count:1,components:{"minecraft:custom_data":{StockFrostmint:83}}}] if data entity TestClient Inventory[{Slot:1b,id:"alexscaves:frostmint_spear",count:2}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:frostmint_spear"}}] run say FROSTMINT_MELEE_PAID
+expect \bFROSTMINT_MELEE_PAID$
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[tag=mint_melee,limit=1] UUID
+expect following entity data: \[I; ?-?\d+, ?-?\d+, ?-?\d+, ?-?\d+\]$
+cmd data get entity @e[tag=mint_melee,limit=1] Health
+expect following entity data: (?:[1-9]|[1-5][0-9])(?:\.\d+)?f$
+cmd data get entity @e[tag=mint_melee,limit=1] TicksFrozen
+expect following entity data: (?:20[1-9]|2[1-9][0-9]|3[0-3][0-9]|340)$
+cmd data get entity @e[tag=mint_melee,limit=1] last_hurt_by_mob
+expect following entity data: \[I; ?-?\d+, ?-?\d+, ?-?\d+, ?-?\d+\]$
+cmd data get entity @e[tag=mint_melee,limit=1] last_hurt_by_mob_game_time
+expect following entity data: \d+L$
+cmd data get entity @e[tag=mint_direct,limit=1] UUID
+expect following entity data: \[I; ?-?\d+, ?-?\d+, ?-?\d+, ?-?\d+\]$
+cmd data get entity @e[tag=mint_direct,limit=1] Health
+expect following entity data: 54(?:\.0)?f$
+cmd data get entity @e[tag=mint_open,limit=1] UUID
+expect following entity data: \[I; ?-?\d+, ?-?\d+, ?-?\d+, ?-?\d+\]$
+cmd data get entity @e[tag=mint_open,limit=1] Health
+expect following entity data: (?:[3-4][0-9]|5[0-8])(?:\.0)?f$
+cmd data get entity @e[tag=mint_screened,limit=1] UUID
+expect following entity data: \[I; ?-?\d+, ?-?\d+, ?-?\d+, ?-?\d+\]$
+cmd data get entity @e[tag=mint_screened,limit=1] Health
+expect following entity data: 59(?:\.0)?f$
+cmd data get entity @e[tag=mint_far,limit=1] UUID
+expect following entity data: \[I; ?-?\d+, ?-?\d+, ?-?\d+, ?-?\d+\]$
+cmd data get entity @e[tag=mint_ender,limit=1] UUID
+expect following entity data: \[I; ?-?\d+, ?-?\d+, ?-?\d+, ?-?\d+\]$
+cmd data get entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",count:2}},limit=1] UUID
+expect following entity data: \[I; ?-?\d+, ?-?\d+, ?-?\d+, ?-?\d+\]$
+cmd data get entity TestClient UUID
+expect following entity data: \[I; ?-?\d+, ?-?\d+, ?-?\d+, ?-?\d+\]$
+cmd clear TestClient alexscaves:frostmint_spear 0
+expect Found 3 matching item\(s\) on player TestClient$
+client assert_no_render_errors
+cmd save-all flush
+expect Saved the game
+client disconnect
+restart
+cmd forceload add 0 0 31 15
+tick 40
+cmd execute if loaded 1 150 1 if loaded 30 150 14 run say FROSTMINT_FINAL_COLD_LOADED
+expect \bFROSTMINT_FINAL_COLD_LOADED$
+client reconnect {"timeout_ms":120000}
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:frostmint_spear",count:1,components:{"minecraft:custom_data":{StockFrostmint:83}}}] if data entity TestClient Inventory[{Slot:1b,id:"alexscaves:frostmint_spear",count:2}] unless data entity TestClient Inventory[{Slot:1b}].components."minecraft:custom_data" unless data entity TestClient Inventory[{Slot:-106b}] unless entity @e[type=alexscaves:frostmint_spear] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:frostmint_spear"}}] if entity @e[tag=mint_open] if entity @e[tag=mint_screened] if entity @e[tag=mint_far] if entity @e[tag=mint_ender] if entity @e[tag=mint_direct,nbt={Health:54f}] if entity @e[tag=mint_melee] unless entity @e[tag=mint_melee,nbt={Health:60f}] if entity @e[tag=mint_screened,nbt={Health:59f}] if entity @e[tag=mint_far,nbt={Health:60f}] if entity @e[tag=mint_ender,nbt={Health:40f}] if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",count:2}},limit=1] if block 16 151 6 minecraft:stone run say FROSTMINT_FINAL_COLD_NO_COPY
+expect \bFROSTMINT_FINAL_COLD_NO_COPY$
+cmd data get entity TestClient UUID
+expect following entity data: \[I; ?-?\d+, ?-?\d+, ?-?\d+, ?-?\d+\]$
+cmd data get entity @e[tag=mint_open,limit=1] UUID
+expect following entity data: \[I; ?-?\d+, ?-?\d+, ?-?\d+, ?-?\d+\]$
+cmd data get entity @e[tag=mint_open,limit=1] Health
+expect following entity data: (?:[3-4][0-9]|5[0-8])(?:\.0)?f$
+cmd data get entity @e[tag=mint_screened,limit=1] UUID
+expect following entity data: \[I; ?-?\d+, ?-?\d+, ?-?\d+, ?-?\d+\]$
+cmd data get entity @e[tag=mint_screened,limit=1] Health
+expect following entity data: 59(?:\.0)?f$
+cmd data get entity @e[tag=mint_far,limit=1] UUID
+expect following entity data: \[I; ?-?\d+, ?-?\d+, ?-?\d+, ?-?\d+\]$
+cmd data get entity @e[tag=mint_ender,limit=1] UUID
+expect following entity data: \[I; ?-?\d+, ?-?\d+, ?-?\d+, ?-?\d+\]$
+cmd data get entity @e[tag=mint_direct,limit=1] UUID
+expect following entity data: \[I; ?-?\d+, ?-?\d+, ?-?\d+, ?-?\d+\]$
+cmd data get entity @e[tag=mint_direct,limit=1] Health
+expect following entity data: 54(?:\.0)?f$
+cmd data get entity @e[tag=mint_melee,limit=1] UUID
+expect following entity data: \[I; ?-?\d+, ?-?\d+, ?-?\d+, ?-?\d+\]$
+cmd data get entity @e[tag=mint_melee,limit=1] Health
+expect following entity data: (?:[1-9]|[1-5][0-9])(?:\.\d+)?f$
+cmd data get entity @e[tag=mint_melee,limit=1] TicksFrozen
+expect following entity data: (?:[1-9]\d{0,1}|[12]\d{2}|3[0-3]\d|340)$
+cmd data get entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",count:2}},limit=1] UUID
+expect following entity data: \[I; ?-?\d+, ?-?\d+, ?-?\d+, ?-?\d+\]$
+cmd clear TestClient alexscaves:frostmint_spear 0
+expect Found 3 matching item\(s\) on player TestClient$
 client assert_no_render_errors
 client disconnect
 stop
