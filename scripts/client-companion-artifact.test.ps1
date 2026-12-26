@@ -76,8 +76,9 @@ try {
         $observed = @(& $actualArgs)
         $expectedArgs = @()
         if ($case.Jit) { $expectedArgs += '-XX:TieredStopAtLevel=1' }
-        $expectedArgs += @('-classpath', $wrapper, 'org.gradle.wrapper.GradleWrapperMain',
-            $case.Mode, '--console=plain') + $offlineGradleArgs
+        $expectedArgs += @('-classpath', $wrapper, 'org.gradle.wrapper.GradleWrapperMain', $case.Mode)
+        if ($case.Jit) { $expectedArgs += @('-Dorg.gradle.jvmargs=-Xmx2G -XX:TieredStopAtLevel=1', '-Dorg.gradle.vfs.watch=false') }
+        $expectedArgs += @('--console=plain') + $offlineGradleArgs
         Assert-That ($observed.Count -eq $expectedArgs.Count) 'stock Gradle argv was collapsed or gained an empty JVM flag'
         for ($i = 0; $i -lt $expectedArgs.Count; $i++) {
             Assert-That ($observed[$i] -is [string] -and $observed[$i] -ceq $expectedArgs[$i]) "wrong stock Gradle argv element $i"

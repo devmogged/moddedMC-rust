@@ -534,7 +534,7 @@ $daemonFlag = if ($env:MMC_CLIENT_GRADLE_DAEMON -eq '1') { @('--daemon') } else 
 # PowerShell unwraps a single pipeline result to a scalar string. Keep this
 # operand an array even with zero or one flag so '+' cannot concatenate argv.
 $jitFlag = @(if ($env:MMC_CLIENT_GRADLE_DAEMON -eq '1' -or $env:MMC_CLIENT_FULL_JIT -eq '1') { @() } else { @('-XX:TieredStopAtLevel=1') })
-$base = $jitFlag + @('-classpath', $wrapper, 'org.gradle.wrapper.GradleWrapperMain') + $daemonFlag + @('--console=plain') + $offlineGradleArgs
+$base = $jitFlag + @('-classpath', $wrapper, 'org.gradle.wrapper.GradleWrapperMain') + $daemonFlag + @(if ($jitFlag.Count -gt 0) { @('-Dorg.gradle.jvmargs=-Xmx2G -XX:TieredStopAtLevel=1', '-Dorg.gradle.vfs.watch=false') } else { @() }) + @('--console=plain') + $offlineGradleArgs
 $windowManager = $null
 $pulseAudio = $null
 try {
