@@ -251,6 +251,32 @@ jobs:
           (cd engine && cargo build --locked -p pack-dev -p moddedmc-bot)
           export MODDEDMC_ASSET_JARS="$PUMPKIN_MINECRAFT_SERVER_JAR"
           bash scripts/qualify-alex-enderiophage.sh "$before" "$PWD/engine/target/debug/pack-dev" "$PWD/engine/target/debug/moddedmc-bot"
+      - name: Compare Catfish pickup timing and ordinary drops on the matching host
+        if: github.event_name == 'pull_request' && github.head_ref == 'dot/alex-catfish-drop-delay' && github.event.pull_request.head.repo.full_name == github.repository
+        timeout-minutes: 40
+        shell: bash
+        env:
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          [[ "$PR_HEAD" =~ ^[0-9a-f]{40}$ ]]
+          base=e61a13e8bc401122f40f21ce40765c8a68c71fa2
+          candidate=a132929d5836813be2bf75d7d355d556bf0105e7
+          merged=$(git rev-parse HEAD)
+          git fetch --no-tags --depth=2 origin "$PR_HEAD" "$candidate" "$base"
+          test "$(git rev-parse "$PR_HEAD^")" = "$candidate"
+          test "$(git rev-parse "$candidate^")" = "$base"
+          test "$(git diff --name-only "$candidate" "$PR_HEAD")" = "$(printf '%s\n' .github/workflows/ci.yml scripts/qualify-alex-catfish-drop-delay.sh)"
+          proofcase=$(mktemp "$RUNNER_TEMP/qualify-catfish-drop.XXXXXX.sh")
+          git show "$PR_HEAD:scripts/qualify-alex-catfish-drop-delay.sh" > "$proofcase"
+          test "$(git hash-object "$proofcase")" = "$(git rev-parse "$PR_HEAD:scripts/qualify-alex-catfish-drop-delay.sh")"
+          trap 'git checkout --quiet --detach "$merged"' EXIT
+          git checkout --quiet --detach "$candidate"
+          test "$(git rev-parse HEAD)" = "$candidate"
+          test "$(git -C engine/pumpkin rev-parse HEAD)" = "$(git rev-parse "$candidate:engine/pumpkin")"
+          (cd engine && cargo build --locked -p pack-dev -p moddedmc-bot)
+          export MODDEDMC_ASSET_JARS="$PUMPKIN_MINECRAFT_SERVER_JAR"
+          bash "$proofcase" "$base" "$candidate" "$PWD/engine/target/debug/pack-dev" "$PWD/engine/target/debug/moddedmc-bot"
       - name: Run engine tests if present
         working-directory: engine
         shell: bash
