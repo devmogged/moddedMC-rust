@@ -1,0 +1,112 @@
+# -Seed 12345
+# Released 2.0.2 idle Crucible goal samples departure when it actually stops,
+# not when started. Real Survival placement is consumed first; later Creative
+# removal solely stops the environment without introducing a hostile player.
+# Mode, fill, sampled destination, 40-body-frame movement and saved cooldown
+# are never seeded. Compare per-run raw UUID, live clock, position and cooldown
+# (little-endian i32) independently; no exact random destination is authored.
+# Old occupied control stays unavailable without entering witch mode.
+mods target/mods/alexscaves.mmc
+start frozen
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 0 -16 47 15
+await-cmd 10 crucible-departure-real-arena-loaded$ && execute if loaded 2 150 -15 if loaded 18 150 -15 if loaded 34 150 -15 if loaded 2 150 15 if loaded 18 150 15 if loaded 34 150 15 run say crucible-departure-real-arena-loaded
+cmd fill 2 149 -15 34 149 15 minecraft:smooth_stone
+cmd fill 2 150 -15 34 162 15 minecraft:air
+cmd setblock 10 150 0 alexscaves:conversion_crucible
+cmd data merge block 10 150 0 {FilledLevel:1,ConvertingToBiome:"alexscaves:candy_cavity"}
+botstart stop_witness
+await 25 \[bot\] joined as stop_witness
+bot physics manual
+cmd gamemode survival stop_witness
+cmd tp stop_witness 20.5 150.0 0.5 90 39
+await 15 \[bot\] teleported to .*20\.5.*0\.5
+cmd item replace entity stop_witness hotbar.0 with alexscaves:conversion_crucible[minecraft:custom_data={CrucibleDeparture:1041}] 1
+bot hotbar 0
+await 8 \[bot\] did: hotbar 0$
+bot look 90 39
+await 8 \[bot\] did: look 90 39$
+await-cmd 10 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity stop_witness UUID
+await-cmd 10 crucible-departure-marked-physical-payer$ && execute if entity @a[name=stop_witness,gamemode=survival,x=20.5,y=150,z=0.5,distance=..0.3,limit=1,nbt={SelectedItemSlot:0}] if data entity stop_witness Inventory[{Slot:0b,id:"alexscaves:conversion_crucible",count:1,components:{"minecraft:custom_data":{CrucibleDeparture:1041}}}] if block 18 150 0 minecraft:air run say crucible-departure-marked-physical-payer
+bot place 18 149 0 up
+await 8 \[bot\] did: place 18 149 0 up$
+cmd tick sprint 6t
+await 30 commands.tick.sprint.report
+cmd tick freeze
+await-cmd 10 crucible-departure-real-placement-paid$ && execute if block 18 150 0 alexscaves:conversion_crucible unless data entity stop_witness Inventory[{Slot:0b,id:"alexscaves:conversion_crucible",count:1,components:{"minecraft:custom_data":{CrucibleDeparture:1041}}}] run say crucible-departure-real-placement-paid
+cmd gamemode creative stop_witness
+cmd tp stop_witness 22.5 150.0 0.5 90 10
+await 15 \[bot\] teleported to .*22\.5.*0\.5
+cmd summon alexscaves:licowitch 13.5 150 0.5 {PersistenceRequired:1b,Tags:["stop_departure_cook"],data:{"alexscaves:licowitch_crucible":[B;18b,0b,0b,0b,-106b,0b,0b,0b,0b,0b,0b,0b]}}
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:licowitch,tag=stop_departure_cook]
+await-cmd 10 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:licowitch,tag=stop_departure_cook,limit=1] UUID
+await-cmd 10 following entity data: \[[^\]]+\]$ && data get entity @e[type=alexscaves:licowitch,tag=stop_departure_cook,limit=1] Pos
+await-cmd 10 following entity data: [1-9]\d*(?:\.\d+)?f$ && data get entity @e[type=alexscaves:licowitch,tag=stop_departure_cook,limit=1] Health
+await-cmd 10 The game time is \d+ tick\(s\)$ && time query gametime
+cmd tick unfreeze
+await-cmd 45 block data: [1-6]$ && data get block 18 150 0 FilledLevel
+cmd tick freeze
+await-cmd 10 block data: [1-6]$ && data get block 18 150 0 FilledLevel
+await-cmd 10 crucible-departure-active-sourced-cook-before-stop$ && execute if entity @e[type=alexscaves:licowitch,tag=stop_departure_cook,limit=1] if block 18 150 0 alexscaves:conversion_crucible if data block 18 150 0 WitchModeDuration unless data entity @e[type=alexscaves:licowitch,tag=stop_departure_cook,limit=1] data."alexscaves:licowitch_teleport_cooldown" if entity @a[name=stop_witness,gamemode=creative,limit=1] if data block 10 150 0 ConvertingToBiome unless data block 10 150 0 WitchModeDuration run say crucible-departure-active-sourced-cook-before-stop
+await-cmd 10 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:licowitch,tag=stop_departure_cook,limit=1] UUID
+await-cmd 10 following entity data: \[[^\]]+\]$ && data get entity @e[type=alexscaves:licowitch,tag=stop_departure_cook,limit=1] Pos
+await-cmd 10 following entity data: [1-9]\d*(?:\.\d+)?f$ && data get entity @e[type=alexscaves:licowitch,tag=stop_departure_cook,limit=1] Health
+await-cmd 10 The game time is \d+ tick\(s\)$ && time query gametime
+bot look 90 10
+await 8 \[bot\] did: look 90 10$
+bot break 18 150 0
+await 8 \[bot\] did: break 18 150 0$
+await-cmd 10 crucible-departure-real-environment-removed$ && execute if block 18 150 0 minecraft:air if entity @e[type=alexscaves:licowitch,tag=stop_departure_cook,limit=1] unless data entity @e[type=alexscaves:licowitch,tag=stop_departure_cook,limit=1] data."alexscaves:licowitch_teleport_cooldown" if entity @a[name=stop_witness,gamemode=creative,limit=1] unless data entity stop_witness Inventory[{Slot:0b,id:"alexscaves:conversion_crucible",count:1,components:{"minecraft:custom_data":{CrucibleDeparture:1041}}}] run say crucible-departure-real-environment-removed
+await-cmd 10 The game time is \d+ tick\(s\)$ && time query gametime
+cmd tp stop_witness 31.5 150.0 8.5 135 0
+await 15 \[bot\] teleported to .*31\.5.*8\.5
+cmd tick sprint 36t
+await 30 commands.tick.sprint.report
+cmd tick freeze
+await-cmd 10 crucible-departure-before-forty-no-committed-cooldown$ && execute if block 18 150 0 minecraft:air if entity @e[type=alexscaves:licowitch,tag=stop_departure_cook,limit=1] unless data entity @e[type=alexscaves:licowitch,tag=stop_departure_cook,limit=1] data."alexscaves:licowitch_teleport_cooldown" if entity @a[name=stop_witness,gamemode=creative,limit=1] run say crucible-departure-before-forty-no-committed-cooldown
+await-cmd 10 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:licowitch,tag=stop_departure_cook,limit=1] UUID
+await-cmd 10 following entity data: \[[^\]]+\]$ && data get entity @e[type=alexscaves:licowitch,tag=stop_departure_cook,limit=1] Pos
+await-cmd 10 following entity data: [1-9]\d*(?:\.\d+)?f$ && data get entity @e[type=alexscaves:licowitch,tag=stop_departure_cook,limit=1] Health
+await-cmd 10 The game time is \d+ tick\(s\)$ && time query gametime
+cmd tick sprint 8t
+await 30 commands.tick.sprint.report
+cmd tick freeze
+await-cmd 10 crucible-departure-real-sampled-landing-committed$ && execute if block 18 150 0 minecraft:air if entity @e[type=alexscaves:licowitch,tag=stop_departure_cook,limit=1] if data entity @e[type=alexscaves:licowitch,tag=stop_departure_cook,limit=1] data."alexscaves:licowitch_teleport_cooldown" if entity @a[name=stop_witness,gamemode=creative,limit=1] if data block 10 150 0 ConvertingToBiome unless data block 10 150 0 WitchModeDuration run say crucible-departure-real-sampled-landing-committed
+await-cmd 10 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:licowitch,tag=stop_departure_cook,limit=1] UUID
+await-cmd 10 following entity data: \[[^\]]+\]$ && data get entity @e[type=alexscaves:licowitch,tag=stop_departure_cook,limit=1] Pos
+await-cmd 10 following entity data: [1-9]\d*(?:\.\d+)?f$ && data get entity @e[type=alexscaves:licowitch,tag=stop_departure_cook,limit=1] Health
+await-cmd 10 following entity data: \[B;\s*-?\d+b,\s*[01]b,\s*0b,\s*0b\]$ && data get entity @e[type=alexscaves:licowitch,tag=stop_departure_cook,limit=1] data."alexscaves:licowitch_teleport_cooldown"
+await-cmd 10 The game time is \d+ tick\(s\)$ && time query gametime
+cmd tick sprint 10t
+await 30 commands.tick.sprint.report
+cmd tick freeze
+await-cmd 10 crucible-departure-warm-real-custody$ && execute if block 18 150 0 minecraft:air if entity @e[type=alexscaves:licowitch,tag=stop_departure_cook,limit=1] if data entity @e[type=alexscaves:licowitch,tag=stop_departure_cook,limit=1] data."alexscaves:licowitch_teleport_cooldown" if entity @a[name=stop_witness,gamemode=creative,limit=1] unless data entity stop_witness Inventory[{Slot:0b,id:"alexscaves:conversion_crucible",count:1,components:{"minecraft:custom_data":{CrucibleDeparture:1041}}}] if data block 10 150 0 ConvertingToBiome unless data block 10 150 0 WitchModeDuration unless entity @e[type=minecraft:item,x=2,y=150,z=-15,dx=32,dy=14,dz=30,nbt={Item:{id:"alexscaves:conversion_crucible"}}] unless entity @e[type=minecraft:item,x=2,y=150,z=-15,dx=32,dy=14,dz=30,nbt={Item:{id:"alexscaves:licowitch_radiant_essence"}}] run say crucible-departure-warm-real-custody
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:licowitch,tag=stop_departure_cook]
+await-cmd 10 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:licowitch,tag=stop_departure_cook,limit=1] UUID
+await-cmd 10 following entity data: \[[^\]]+\]$ && data get entity @e[type=alexscaves:licowitch,tag=stop_departure_cook,limit=1] Pos
+await-cmd 10 following entity data: [1-9]\d*(?:\.\d+)?f$ && data get entity @e[type=alexscaves:licowitch,tag=stop_departure_cook,limit=1] Health
+await-cmd 10 following entity data: \[B;\s*-?\d+b,\s*[01]b,\s*0b,\s*0b\]$ && data get entity @e[type=alexscaves:licowitch,tag=stop_departure_cook,limit=1] data."alexscaves:licowitch_teleport_cooldown"
+await-cmd 10 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity stop_witness UUID
+await-cmd 10 The game time is \d+ tick\(s\)$ && time query gametime
+cmd save-all flush
+await 25 Saved the game
+bot quit
+stop
+start frozen
+cmd forceload add 0 -16 47 15
+await-cmd 10 crucible-departure-real-arena-loaded$ && execute if loaded 2 150 -15 if loaded 18 150 -15 if loaded 34 150 -15 if loaded 2 150 15 if loaded 18 150 15 if loaded 34 150 15 run say crucible-departure-real-arena-loaded
+botstart stop_witness
+await 25 \[bot\] joined as stop_witness
+bot physics manual
+await-cmd 10 crucible-departure-cold-real-custody$ && execute if block 18 150 0 minecraft:air if entity @e[type=alexscaves:licowitch,tag=stop_departure_cook,limit=1] if data entity @e[type=alexscaves:licowitch,tag=stop_departure_cook,limit=1] data."alexscaves:licowitch_teleport_cooldown" if entity @a[name=stop_witness,gamemode=creative,limit=1] unless data entity stop_witness Inventory[{Slot:0b,id:"alexscaves:conversion_crucible",count:1,components:{"minecraft:custom_data":{CrucibleDeparture:1041}}}] if data block 10 150 0 ConvertingToBiome unless data block 10 150 0 WitchModeDuration unless entity @e[type=minecraft:item,x=2,y=150,z=-15,dx=32,dy=14,dz=30,nbt={Item:{id:"alexscaves:conversion_crucible"}}] unless entity @e[type=minecraft:item,x=2,y=150,z=-15,dx=32,dy=14,dz=30,nbt={Item:{id:"alexscaves:licowitch_radiant_essence"}}] run say crucible-departure-cold-real-custody
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:licowitch,tag=stop_departure_cook]
+await-cmd 10 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:licowitch,tag=stop_departure_cook,limit=1] UUID
+await-cmd 10 following entity data: \[[^\]]+\]$ && data get entity @e[type=alexscaves:licowitch,tag=stop_departure_cook,limit=1] Pos
+await-cmd 10 following entity data: [1-9]\d*(?:\.\d+)?f$ && data get entity @e[type=alexscaves:licowitch,tag=stop_departure_cook,limit=1] Health
+await-cmd 10 following entity data: \[B;\s*-?\d+b,\s*[01]b,\s*0b,\s*0b\]$ && data get entity @e[type=alexscaves:licowitch,tag=stop_departure_cook,limit=1] data."alexscaves:licowitch_teleport_cooldown"
+await-cmd 10 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity stop_witness UUID
+await-cmd 10 The game time is \d+ tick\(s\)$ && time query gametime
+reject-log (?i)panicked|failed to register|unknown entity
+bot quit
+stop

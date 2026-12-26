@@ -1,0 +1,147 @@
+# Released 2.0.2 idle Crucible goal samples departure when it actually stops,
+# not when started. Real Survival placement is consumed first; later Creative
+# removal solely stops the environment without introducing a hostile player.
+# Mode, fill, sampled destination, 40-body-frame movement and saved cooldown
+# are never seeded. Compare per-run raw UUID, live clock, position and cooldown
+# (little-endian i32) independently; no exact random destination is authored.
+# Old occupied control stays unavailable without entering witch mode.
+seed 12345
+area 2 145 -15 34 162 15
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 0 -16 47 15
+cmd execute if loaded 2 150 -15 if loaded 18 150 -15 if loaded 34 150 -15 if loaded 2 150 15 if loaded 18 150 15 if loaded 34 150 15 run say crucible-departure-real-arena-loaded
+expect crucible-departure-real-arena-loaded$
+cmd fill 2 149 -15 34 149 15 minecraft:smooth_stone
+cmd fill 2 150 -15 34 162 15 minecraft:air
+cmd setblock 10 150 0 alexscaves:conversion_crucible
+cmd data merge block 10 150 0 {FilledLevel:1,ConvertingToBiome:"alexscaves:candy_cavity"}
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd gamemode survival TestClient
+cmd tp TestClient 20.5 150.0 0.5 90 39
+client wait_position {"pos":[20.5,150,0.5],"tolerance":0.3}
+client look_at {"pos":[18.5,149.99,0.5]}
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with alexscaves:conversion_crucible[minecraft:custom_data={CrucibleDeparture:1041}] 1
+client hotbar_select {"slot":0}
+client assert_pick {"expected":{"type":"block","block_pos":[18,149,0],"face":"up"}}
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd execute if entity @a[name=TestClient,gamemode=survival,x=20.5,y=150,z=0.5,distance=..0.3,limit=1,nbt={SelectedItemSlot:0}] if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:conversion_crucible",count:1,components:{"minecraft:custom_data":{CrucibleDeparture:1041}}}] if block 18 150 0 minecraft:air run say crucible-departure-marked-physical-payer
+expect crucible-departure-marked-physical-payer$
+client-step 6 use {"ticks":1}
+cmd execute if block 18 150 0 alexscaves:conversion_crucible unless data entity TestClient Inventory[{Slot:0b,id:"alexscaves:conversion_crucible",count:1,components:{"minecraft:custom_data":{CrucibleDeparture:1041}}}] run say crucible-departure-real-placement-paid
+expect crucible-departure-real-placement-paid$
+cmd gamemode creative TestClient
+cmd tp TestClient 22.5 150.0 0.5 90 10
+client wait_position {"pos":[22.5,150,0.5],"tolerance":0.3}
+client look_at {"pos":[18.5,150.85,0.5]}
+cmd summon alexscaves:licowitch 13.5 150 0.5 {PersistenceRequired:1b,Tags:["stop_departure_cook"],data:{"alexscaves:licowitch_crucible":[B;18b,0b,0b,0b,-106b,0b,0b,0b,0b,0b,0b,0b]}}
+cmd execute if entity @e[type=alexscaves:licowitch,tag=stop_departure_cook]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=alexscaves:licowitch,tag=stop_departure_cook,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:licowitch,tag=stop_departure_cook,limit=1] Pos
+expect following entity data: \[[^\]]+\]$
+cmd data get entity @e[type=alexscaves:licowitch,tag=stop_departure_cook,limit=1] Health
+expect following entity data: [1-9]\d*(?:\.\d+)?f$
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+live 65000
+client assert_sound {"id":"alexscaves:conversion_crucible_add","since_tick":0,"timeout_ms":55000}
+freeze
+cmd data get block 18 150 0 FilledLevel
+expect block data: [1-6]$
+cmd execute if entity @e[type=alexscaves:licowitch,tag=stop_departure_cook,limit=1] if block 18 150 0 alexscaves:conversion_crucible if data block 18 150 0 WitchModeDuration unless data entity @e[type=alexscaves:licowitch,tag=stop_departure_cook,limit=1] data."alexscaves:licowitch_teleport_cooldown" if entity @a[name=TestClient,gamemode=creative,limit=1] if data block 10 150 0 ConvertingToBiome unless data block 10 150 0 WitchModeDuration run say crucible-departure-active-sourced-cook-before-stop
+expect crucible-departure-active-sourced-cook-before-stop$
+cmd data get entity @e[type=alexscaves:licowitch,tag=stop_departure_cook,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:licowitch,tag=stop_departure_cook,limit=1] Pos
+expect following entity data: \[[^\]]+\]$
+cmd data get entity @e[type=alexscaves:licowitch,tag=stop_departure_cook,limit=1] Health
+expect following entity data: [1-9]\d*(?:\.\d+)?f$
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+client look_at {"pos":[18.5,150.85,0.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[18,150,0]}}
+client-step 1 attack {"ticks":1}
+cmd execute if block 18 150 0 minecraft:air if entity @e[type=alexscaves:licowitch,tag=stop_departure_cook,limit=1] unless data entity @e[type=alexscaves:licowitch,tag=stop_departure_cook,limit=1] data."alexscaves:licowitch_teleport_cooldown" if entity @a[name=TestClient,gamemode=creative,limit=1] unless data entity TestClient Inventory[{Slot:0b,id:"alexscaves:conversion_crucible",count:1,components:{"minecraft:custom_data":{CrucibleDeparture:1041}}}] run say crucible-departure-real-environment-removed
+expect crucible-departure-real-environment-removed$
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd tp TestClient 31.5 150.0 8.5 135 0
+client wait_position {"pos":[31.5,150,8.5],"tolerance":0.3}
+tick 36
+cmd execute if block 18 150 0 minecraft:air if entity @e[type=alexscaves:licowitch,tag=stop_departure_cook,limit=1] unless data entity @e[type=alexscaves:licowitch,tag=stop_departure_cook,limit=1] data."alexscaves:licowitch_teleport_cooldown" if entity @a[name=TestClient,gamemode=creative,limit=1] run say crucible-departure-before-forty-no-committed-cooldown
+expect crucible-departure-before-forty-no-committed-cooldown$
+cmd data get entity @e[type=alexscaves:licowitch,tag=stop_departure_cook,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:licowitch,tag=stop_departure_cook,limit=1] Pos
+expect following entity data: \[[^\]]+\]$
+cmd data get entity @e[type=alexscaves:licowitch,tag=stop_departure_cook,limit=1] Health
+expect following entity data: [1-9]\d*(?:\.\d+)?f$
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+tick 8
+cmd execute if block 18 150 0 minecraft:air if entity @e[type=alexscaves:licowitch,tag=stop_departure_cook,limit=1] if data entity @e[type=alexscaves:licowitch,tag=stop_departure_cook,limit=1] data."alexscaves:licowitch_teleport_cooldown" if entity @a[name=TestClient,gamemode=creative,limit=1] if data block 10 150 0 ConvertingToBiome unless data block 10 150 0 WitchModeDuration run say crucible-departure-real-sampled-landing-committed
+expect crucible-departure-real-sampled-landing-committed$
+cmd data get entity @e[type=alexscaves:licowitch,tag=stop_departure_cook,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:licowitch,tag=stop_departure_cook,limit=1] Pos
+expect following entity data: \[[^\]]+\]$
+cmd data get entity @e[type=alexscaves:licowitch,tag=stop_departure_cook,limit=1] Health
+expect following entity data: [1-9]\d*(?:\.\d+)?f$
+cmd data get entity @e[type=alexscaves:licowitch,tag=stop_departure_cook,limit=1] data."alexscaves:licowitch_teleport_cooldown"
+expect following entity data: \[B;\s*-?\d+b,\s*[01]b,\s*0b,\s*0b\]$
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+tick 10
+cmd execute if block 18 150 0 minecraft:air if entity @e[type=alexscaves:licowitch,tag=stop_departure_cook,limit=1] if data entity @e[type=alexscaves:licowitch,tag=stop_departure_cook,limit=1] data."alexscaves:licowitch_teleport_cooldown" if entity @a[name=TestClient,gamemode=creative,limit=1] unless data entity TestClient Inventory[{Slot:0b,id:"alexscaves:conversion_crucible",count:1,components:{"minecraft:custom_data":{CrucibleDeparture:1041}}}] if data block 10 150 0 ConvertingToBiome unless data block 10 150 0 WitchModeDuration unless entity @e[type=minecraft:item,x=2,y=150,z=-15,dx=32,dy=14,dz=30,nbt={Item:{id:"alexscaves:conversion_crucible"}}] unless entity @e[type=minecraft:item,x=2,y=150,z=-15,dx=32,dy=14,dz=30,nbt={Item:{id:"alexscaves:licowitch_radiant_essence"}}] run say crucible-departure-warm-real-custody
+expect crucible-departure-warm-real-custody$
+cmd execute if entity @e[type=alexscaves:licowitch,tag=stop_departure_cook]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=alexscaves:licowitch,tag=stop_departure_cook,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:licowitch,tag=stop_departure_cook,limit=1] Pos
+expect following entity data: \[[^\]]+\]$
+cmd data get entity @e[type=alexscaves:licowitch,tag=stop_departure_cook,limit=1] Health
+expect following entity data: [1-9]\d*(?:\.\d+)?f$
+cmd data get entity @e[type=alexscaves:licowitch,tag=stop_departure_cook,limit=1] data."alexscaves:licowitch_teleport_cooldown"
+expect following entity data: \[B;\s*-?\d+b,\s*[01]b,\s*0b,\s*0b\]$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+client assert_no_render_errors
+client disconnect
+restart
+cmd forceload add 0 -16 47 15
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd execute if loaded 2 150 -15 if loaded 18 150 -15 if loaded 34 150 -15 if loaded 2 150 15 if loaded 18 150 15 if loaded 34 150 15 run say crucible-departure-real-arena-loaded
+expect crucible-departure-real-arena-loaded$
+cmd execute if block 18 150 0 minecraft:air if entity @e[type=alexscaves:licowitch,tag=stop_departure_cook,limit=1] if data entity @e[type=alexscaves:licowitch,tag=stop_departure_cook,limit=1] data."alexscaves:licowitch_teleport_cooldown" if entity @a[name=TestClient,gamemode=creative,limit=1] unless data entity TestClient Inventory[{Slot:0b,id:"alexscaves:conversion_crucible",count:1,components:{"minecraft:custom_data":{CrucibleDeparture:1041}}}] if data block 10 150 0 ConvertingToBiome unless data block 10 150 0 WitchModeDuration unless entity @e[type=minecraft:item,x=2,y=150,z=-15,dx=32,dy=14,dz=30,nbt={Item:{id:"alexscaves:conversion_crucible"}}] unless entity @e[type=minecraft:item,x=2,y=150,z=-15,dx=32,dy=14,dz=30,nbt={Item:{id:"alexscaves:licowitch_radiant_essence"}}] run say crucible-departure-cold-real-custody
+expect crucible-departure-cold-real-custody$
+cmd execute if entity @e[type=alexscaves:licowitch,tag=stop_departure_cook]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=alexscaves:licowitch,tag=stop_departure_cook,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:licowitch,tag=stop_departure_cook,limit=1] Pos
+expect following entity data: \[[^\]]+\]$
+cmd data get entity @e[type=alexscaves:licowitch,tag=stop_departure_cook,limit=1] Health
+expect following entity data: [1-9]\d*(?:\.\d+)?f$
+cmd data get entity @e[type=alexscaves:licowitch,tag=stop_departure_cook,limit=1] data."alexscaves:licowitch_teleport_cooldown"
+expect following entity data: \[B;\s*-?\d+b,\s*[01]b,\s*0b,\s*0b\]$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+client assert_no_render_errors
+client disconnect
+stop

@@ -423,6 +423,23 @@ impl StatefulGoal for Cook {
         self.windup = None;
         if let Ok(ai) = mob_ai::require() {
             ai.stop(witch);
+            // The released goal samples its idle departure on stop, not start.
+            if witch.flags() & ENTITY_ALIVE != 0
+                && ai.target(witch).is_none()
+                && !body::bowl_jump_pending(world, witch)
+                && let (Some(mut destination), Some(view), Some(bounds)) = (
+                    ai.sample_land_pos(witch, 12, 8, None),
+                    witch.view(),
+                    witch.body(),
+                )
+            {
+                destination[1] += 1.;
+                let min = std::array::from_fn(|i| destination[i] + bounds.min[i] - view.position[i]);
+                let max = std::array::from_fn(|i| destination[i] + bounds.max[i] - view.position[i]);
+                if witch.collision_box_clear(destination, min, max) == Some(true) {
+                    body::start_bowl_jump(world, witch, destination);
+                }
+            }
         }
     }
 }
