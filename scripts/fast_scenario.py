@@ -7,6 +7,7 @@ import argparse
 from concurrent.futures import ThreadPoolExecutor, as_completed
 import dataclasses
 import hashlib
+import json
 import os
 from pathlib import Path
 import re
@@ -38,6 +39,110 @@ BOT_EXPECT_RE = re.compile(r"^expect(?:\s|$)")
 
 _PORT_LOCK = threading.Lock()
 _CLAIMED_PORTS: set[int] = set()
+_DIGEST_LOCK = threading.Lock()
+_DIGEST_CACHE: dict[tuple[str, int, int], str] = {}
+PLUGINS_UNLOADED_RE = re.compile(r"All plugins unloaded successfully|The server has stopped\.")
+
+
+def _file_sha256(path: Path) -> str:
+    resolved = path.resolve()
+    st = resolved.stat()
+    key = (str(resolved), st.st_size, st.st_mtime_ns)
+    with _DIGEST_LOCK:
+        hit = _DIGEST_CACHE.get(key)
+    if hit is not None:
+        return hit
+    with resolved.open("rb") as f:
+        digest = hashlib.file_digest(f, "sha256").hexdigest()
+    with _DIGEST_LOCK:
+        _DIGEST_CACHE[key] = digest
+    return digest
+
+
+def _scenario_cache_dir() -> Path | None:
+    if os.environ.get("MMC_SCENARIO_CACHE", "").lower() == "off":
+        return None
+    override = os.environ.get("MMC_FAST_SCENARIO_CACHE_DIR")
+    if override:
+        return Path(override)
+    return ROOT / "cache" / "fast-scenario-cache"
+
+
+def _compute_scenario_cache_key(
+    *,
+    server_exe: Path,
+    bot_exe: Path,
+    scenario_path: Path,
+    expanded_lines: list[str],
+    run_dir: Path,
+    seed: str | None,
+    view_distance: int,
+    simulation_distance: int | None,
+    max_players: int | None,
+    compression: bool,
+    required_mmc_count: int | None,
+) -> str:
+    h = hashlib.sha256()
+    h.update(b"fast-scenario-cache-v1\0")
+    h.update(_file_sha256(server_exe).encode())
+    h.update(b"\0")
+    if bot_exe.is_file():
+        h.update(_file_sha256(bot_exe).encode())
+    h.update(b"\0")
+    h.update(json.dumps({
+        "seed": seed,
+        "view_distance": view_distance,
+        "simulation_distance": simulation_distance,
+        "max_players": max_players,
+        "compression": compression,
+        "required_mmc_count": required_mmc_count,
+        "packaged_only": os.environ.get("MODDEDMC_PACKAGED_ASSETS_ONLY", ""),
+        "model_report": os.environ.get("MODDEDMC_HARNESS_MODEL_REPORT", ""),
+        "model_states": os.environ.get("MODDEDMC_HARNESS_MODEL_STATES", ""),
+        "lines": expanded_lines,
+    }, sort_keys=True).encode())
+    mods_dir = run_dir / "mods"
+    if mods_dir.is_dir():
+        for m in sorted(mods_dir.glob("*")):
+            if m.is_file():
+                h.update(f"staged:{m.name}:{_file_sha256(m)}\0".encode())
+    for line in expanded_lines:
+        parts = line.split(None, 1)
+        if len(parts) < 2:
+            continue
+        verb, arg = parts[0], parts[1]
+        if verb == "mods":
+            for tok in arg.split():
+                rel = Path(tok.replace("\\", "/"))
+                cand = rel if rel.is_absolute() else ROOT / rel
+                if cand.is_file():
+                    h.update(f"mod:{rel.name}:{_file_sha256(cand)}\0".encode())
+        elif verb in ("config", "config-file", "config-update"):
+            c_parts = arg.split(None, 1)
+            if len(c_parts) == 2:
+                src_p = Path(c_parts[0].replace("\\", "/"))
+                if not src_p.is_absolute():
+                    rel_sc = (scenario_path.parent / src_p).resolve()
+                    src_p = rel_sc if rel_sc.is_file() else (ROOT / src_p)
+                if src_p.is_file():
+                    h.update(f"cfg:{c_parts[1]}:{_file_sha256(src_p)}\0".encode())
+        elif verb == "datapack":
+            dp_parts = arg.split(None, 1)
+            if len(dp_parts) == 2:
+                dp_src = Path(dp_parts[0].replace("\\", "/"))
+                if not dp_src.is_absolute():
+                    dp_src = ROOT / dp_src
+                if dp_src.is_dir():
+                    for f in sorted(dp_src.rglob("*")):
+                        if f.is_file():
+                            h.update(f"dp:{f.relative_to(dp_src).as_posix()}:{_file_sha256(f)}\0".encode())
+    asset_jars = os.environ.get("MODDEDMC_ASSET_JARS", "")
+    for raw in asset_jars.split(os.pathsep):
+        if raw:
+            jp = Path(raw)
+            if jp.is_file():
+                h.update(f"asset:{jp.name}:{_file_sha256(jp)}\0".encode())
+    return h.hexdigest()
 
 
 def find_free_port_pair() -> int:
@@ -254,11 +359,15 @@ def run_scenario(
     compression: bool = False, keep_run_dir: bool = False,
     fail_fast: bool = False, quiet: bool = False, probe_interval_s: float = 0.10,
     required_mmc_count: int | None = None,
+    no_cache: bool = False,
 ) -> ScenarioResult:
     t0 = time.monotonic()
     allocated_port = port is None
     actual_port = find_free_port_pair() if allocated_port else port
+    starts_empty = True
     if run_dir_override is not None:
+        if run_dir_override.exists() and any(run_dir_override.iterdir()):
+            starts_empty = False
         run_dir_override.mkdir(parents=True, exist_ok=True)
         run_dir = run_dir_override
     else:
@@ -272,7 +381,10 @@ def run_scenario(
     bot_expects: list[str] = []
     reader_threads: list[threading.Thread] = []
 
+    emitted_lines: list[str] = []
+
     def emit(msg: str) -> None:
+        emitted_lines.append(msg)
         if not quiet:
             print(msg, flush=True)
 
@@ -348,22 +460,40 @@ def run_scenario(
             stream.wait_for_update(scanned, min(0.25, max(0.0, deadline - time.monotonic())))
         raise RuntimeError("server did not start")
 
-    def stop_server(timeout_s: float = 30.0) -> None:
+    def stop_server(timeout_s: float = 30.0, *, fast_disposable: bool = False) -> None:
         nonlocal server_proc
         if server_proc is None:
             return
         if server_proc.poll() is None:
+            stop_cursor = stream.count()
             try:
                 if server_proc.stdin:
                     server_proc.stdin.write("stop\n")
                     server_proc.stdin.flush()
             except OSError:
                 pass
-            try:
-                server_proc.wait(timeout=timeout_s)
-            except subprocess.TimeoutExpired:
-                server_proc.kill()
-                server_proc.wait(timeout=5)
+            if fast_disposable:
+                deadline = time.monotonic() + min(2.0, timeout_s)
+                scanned = stop_cursor
+                while time.monotonic() < deadline and server_proc.poll() is None:
+                    lines = stream.slice_from(scanned)
+                    if any(PLUGINS_UNLOADED_RE.search(l) for l in lines):
+                        break
+                    scanned += len(lines)
+                    stream.wait_for_update(scanned, min(0.1, max(0.0, deadline - time.monotonic())))
+                if server_proc.poll() is None:
+                    server_proc.terminate()
+                    try:
+                        server_proc.wait(timeout=2.0)
+                    except subprocess.TimeoutExpired:
+                        server_proc.kill()
+                        server_proc.wait(timeout=5)
+            else:
+                try:
+                    server_proc.wait(timeout=timeout_s)
+                except subprocess.TimeoutExpired:
+                    server_proc.kill()
+                    server_proc.wait(timeout=5)
         if server_proc.stdin:
             try:
                 server_proc.stdin.close()
@@ -418,7 +548,36 @@ def run_scenario(
                     out.append(s)
             return out
 
-        for line in expand_lines(scenario_path):
+        expanded = expand_lines(scenario_path)
+        cache_dir = _scenario_cache_dir() if (starts_empty and not no_cache and not keep_run_dir) else None
+        cache_entry: Path | None = None
+        if cache_dir is not None:
+            try:
+                cache_key = _compute_scenario_cache_key(
+                    server_exe=server_exe, bot_exe=bot_exe, scenario_path=scenario_path,
+                    expanded_lines=expanded, run_dir=run_dir, seed=seed,
+                    view_distance=view_distance, simulation_distance=simulation_distance,
+                    max_players=max_players, compression=compression,
+                    required_mmc_count=required_mmc_count,
+                )
+                cache_entry = cache_dir / f"{cache_key}.json"
+                if cache_entry.is_file():
+                    cached = json.loads(cache_entry.read_text(encoding="utf-8"))
+                    if isinstance(cached, dict) and isinstance(cached.get("lines"), list):
+                        for cached_line in cached["lines"]:
+                            emit(str(cached_line))
+                        shutil.rmtree(run_dir, ignore_errors=True)
+                        if allocated_port:
+                            release_port_pair(actual_port)
+                        return ScenarioResult(str(scenario_path), True, time.monotonic() - t0, [], None)
+            except (OSError, ValueError, json.JSONDecodeError):
+                cache_entry = None
+        fast_shutdown_enabled = (
+            not keep_run_dir
+            and required_mmc_count is None
+            and os.environ.get("MMC_FAST_SHUTDOWN", "1") != "0"
+        )
+        for step_idx, line in enumerate(expanded):
             # expanded
             parts = line.split(None, 1)
             verb, arg = parts[0], (parts[1] if len(parts) > 1 else "")
@@ -555,7 +714,8 @@ def run_scenario(
                     if fail_fast:
                         break
             elif verb == "stop":
-                stop_server(timeout_s=30.0)
+                is_terminal = step_idx == len(expanded) - 1
+                stop_server(timeout_s=30.0, fast_disposable=(fast_shutdown_enabled and is_terminal))
             elif verb == "expect-exit":
                 assert server_proc is not None
                 want = int(arg) if arg else 0
@@ -641,6 +801,14 @@ def run_scenario(
         log_path_str = str(lp)
     else:
         shutil.rmtree(run_dir, ignore_errors=True)
+    if not failures and cache_entry is not None:
+        try:
+            cache_entry.parent.mkdir(parents=True, exist_ok=True)
+            tmp_cache = cache_entry.with_suffix(f".{os.getpid()}.{threading.get_ident()}.tmp")
+            tmp_cache.write_text(json.dumps({"lines": emitted_lines}), encoding="utf-8")
+            os.replace(tmp_cache, cache_entry)
+        except OSError:
+            pass
     if allocated_port:
         release_port_pair(actual_port)
     return ScenarioResult(str(scenario_path), not failures, time.monotonic() - t0, failures, log_path_str)
@@ -663,6 +831,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--compression", action="store_true")
     parser.add_argument("--fail-fast", action="store_true")
     parser.add_argument("--keep-run-dir", action="store_true")
+    parser.add_argument("--no-cache", action="store_true")
     parser.add_argument("--self-test", action="store_true")
     parser.add_argument("-j", "--jobs", type=int, default=1)
     parser.add_argument("-q", "--quiet", action="store_true")
@@ -688,7 +857,7 @@ def main(argv: list[str] | None = None) -> int:
         view_distance=args.view_distance, simulation_distance=args.simulation_distance,
         max_players=args.max_players, compression=args.compression,
         keep_run_dir=args.keep_run_dir, fail_fast=args.fail_fast, quiet=quiet,
-        required_mmc_count=args.required_mmc_count,
+        required_mmc_count=args.required_mmc_count, no_cache=args.no_cache,
     )
     if jobs == 1:
         results = [run_scenario(sp, **kwargs) for sp in scenario_paths]
