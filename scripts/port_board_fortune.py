@@ -152,9 +152,10 @@ def generate(args):
     overrides = {}
     for assignment in args.ingredient:
         tag, _, example = assignment.partition("=")
+        tag = port_crafting.item(tag)
         if tag in overrides:
             raise ValueError(f"duplicate tag example: {tag}")
-        overrides[port_crafting.item(tag)] = port_crafting.item(example)
+        overrides[tag] = port_crafting.item(example)
     # An explicit representative must not erase an observed alternative when
     # checking whether another recipe could match that same cut.
     observed = dict(tags)
@@ -164,7 +165,7 @@ def generate(args):
     tags.update(overrides)
     result = examples(source, tags, provider if args.addon else None, collision_tags=observed)
     steps.extend(port_board.board_steps(result["cases"], forced_fortune=True))
-    steps.extend([r"reject (?i)panicked|trapped|failed to register|\[bot\] error", "bot quit", "stop"])
+    steps.extend(["bot quit", "stop", r"reject-log (?i)panicked|trapped|failed to register|\[bot\] error"])
     raw = ("\n".join(steps) + "\n").encode()
     output.parent.mkdir(parents=True, exist_ok=True)
     with output.open("xb") as f:

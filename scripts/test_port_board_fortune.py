@@ -190,6 +190,9 @@ class FortuneBoard(unittest.TestCase):
                     "config-file ../../tests/fixtures/farmersdelight-release-config/common.json farmersdelight/common.json",
                     "start",
                 ])
+                self.assertEqual(out.read_text().splitlines()[-3:], [
+                    "bot quit", "stop", r"reject-log (?i)panicked|trapped|failed to register|\[bot\] error",
+                ])
                 with self.assertRaisesRegex(ValueError, "new .txt"):
                     fortune.generate(args)
                 args.out = root / "tests/tempting.txt"
