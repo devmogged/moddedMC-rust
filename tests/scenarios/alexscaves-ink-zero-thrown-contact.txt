@@ -1,0 +1,320 @@
+# -Seed 12345
+# Genuine paid native Ink Bomb zero thrown contact, ordinary Blaze comparator, actual rejected and absent-owner reactions, and a raised physical shield.
+# Explicit stationary actor/arena controls; no synthetic target memory, projectile owner, damage amount for a tested Ink contact, or post-contact state.
+mods target/mods/alexscaves.mmc
+start frozen
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd forceload add 1024 1024 1055 1055
+await-cmd 8 INK_CONTACT_ARENA_LOADED$ && execute if loaded 1024 200 1024 if loaded 1024 200 1040 if loaded 1040 200 1024 if loaded 1040 200 1040 run say INK_CONTACT_ARENA_LOADED
+cmd fill 1026 199 1026 1054 199 1043 minecraft:stone
+cmd fill 1026 200 1026 1054 208 1043 minecraft:air
+cmd summon minecraft:cow 1029.5 200.0 1030.8 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Tags:["ordinary_cow"]}
+cmd attribute @e[type=minecraft:cow,tag=ordinary_cow,limit=1] minecraft:scale base set 1.8
+cmd attribute @e[type=minecraft:cow,tag=ordinary_cow,limit=1] minecraft:knockback_resistance base set 1
+cmd effect give @e[type=minecraft:cow,tag=ordinary_cow,limit=1] minecraft:night_vision 60 0 true
+cmd effect give @e[type=minecraft:cow,tag=ordinary_cow,limit=1] minecraft:conduit_power 60 0 true
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:cow,tag=ordinary_cow]
+await-cmd 8 INK_CONTACT_ORDINARY_COW_INITIAL$ && execute if entity @e[type=minecraft:cow,tag=ordinary_cow,limit=1] if data entity @e[type=minecraft:cow,tag=ordinary_cow,limit=1] {Health:10f} unless data entity @e[type=minecraft:cow,tag=ordinary_cow,limit=1] last_hurt_by_mob unless data entity @e[type=minecraft:cow,tag=ordinary_cow,limit=1] active_effects[{id:"minecraft:blindness"}] if data entity @e[type=minecraft:cow,tag=ordinary_cow,limit=1] active_effects[{id:"minecraft:night_vision"}] if data entity @e[type=minecraft:cow,tag=ordinary_cow,limit=1] active_effects[{id:"minecraft:conduit_power"}] run say INK_CONTACT_ORDINARY_COW_INITIAL
+await-cmd 8 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:cow,tag=ordinary_cow,limit=1] UUID
+await-cmd 8 following entity data: \[.*d\]$ && data get entity @e[type=minecraft:cow,tag=ordinary_cow,limit=1] Pos
+await-cmd 8 following entity data: 10(?:\.0)?f$ && data get entity @e[type=minecraft:cow,tag=ordinary_cow,limit=1] Health
+cmd summon minecraft:blaze 1035.5 200.0 1030.8 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Tags:["vanilla_blaze"]}
+cmd attribute @e[type=minecraft:blaze,tag=vanilla_blaze,limit=1] minecraft:scale base set 1.8
+cmd attribute @e[type=minecraft:blaze,tag=vanilla_blaze,limit=1] minecraft:knockback_resistance base set 1
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:blaze,tag=vanilla_blaze]
+await-cmd 8 INK_CONTACT_VANILLA_BLAZE_INITIAL$ && execute if entity @e[type=minecraft:blaze,tag=vanilla_blaze,limit=1] if data entity @e[type=minecraft:blaze,tag=vanilla_blaze,limit=1] {Health:20f} unless data entity @e[type=minecraft:blaze,tag=vanilla_blaze,limit=1] last_hurt_by_mob unless data entity @e[type=minecraft:blaze,tag=vanilla_blaze,limit=1] active_effects[{id:"minecraft:blindness"}] run say INK_CONTACT_VANILLA_BLAZE_INITIAL
+await-cmd 8 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:blaze,tag=vanilla_blaze,limit=1] UUID
+await-cmd 8 following entity data: \[.*d\]$ && data get entity @e[type=minecraft:blaze,tag=vanilla_blaze,limit=1] Pos
+await-cmd 8 following entity data: 20(?:\.0)?f$ && data get entity @e[type=minecraft:blaze,tag=vanilla_blaze,limit=1] Health
+cmd summon minecraft:blaze 1041.5 200.0 1030.8 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Tags:["ink_blaze"]}
+cmd attribute @e[type=minecraft:blaze,tag=ink_blaze,limit=1] minecraft:scale base set 1.8
+cmd attribute @e[type=minecraft:blaze,tag=ink_blaze,limit=1] minecraft:knockback_resistance base set 1
+cmd effect give @e[type=minecraft:blaze,tag=ink_blaze,limit=1] minecraft:night_vision 60 0 true
+cmd effect give @e[type=minecraft:blaze,tag=ink_blaze,limit=1] minecraft:conduit_power 60 0 true
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:blaze,tag=ink_blaze]
+await-cmd 8 INK_CONTACT_INK_BLAZE_INITIAL$ && execute if entity @e[type=minecraft:blaze,tag=ink_blaze,limit=1] if data entity @e[type=minecraft:blaze,tag=ink_blaze,limit=1] {Health:20f} unless data entity @e[type=minecraft:blaze,tag=ink_blaze,limit=1] last_hurt_by_mob unless data entity @e[type=minecraft:blaze,tag=ink_blaze,limit=1] active_effects[{id:"minecraft:blindness"}] if data entity @e[type=minecraft:blaze,tag=ink_blaze,limit=1] active_effects[{id:"minecraft:night_vision"}] if data entity @e[type=minecraft:blaze,tag=ink_blaze,limit=1] active_effects[{id:"minecraft:conduit_power"}] run say INK_CONTACT_INK_BLAZE_INITIAL
+await-cmd 8 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:blaze,tag=ink_blaze,limit=1] UUID
+await-cmd 8 following entity data: \[.*d\]$ && data get entity @e[type=minecraft:blaze,tag=ink_blaze,limit=1] Pos
+await-cmd 8 following entity data: 20(?:\.0)?f$ && data get entity @e[type=minecraft:blaze,tag=ink_blaze,limit=1] Health
+cmd summon minecraft:cow 1047.5 200.0 1030.8 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Invulnerable:1b,Tags:["ink_invulnerable"]}
+cmd attribute @e[type=minecraft:cow,tag=ink_invulnerable,limit=1] minecraft:scale base set 1.8
+cmd attribute @e[type=minecraft:cow,tag=ink_invulnerable,limit=1] minecraft:knockback_resistance base set 1
+cmd effect give @e[type=minecraft:cow,tag=ink_invulnerable,limit=1] minecraft:night_vision 60 0 true
+cmd effect give @e[type=minecraft:cow,tag=ink_invulnerable,limit=1] minecraft:conduit_power 60 0 true
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:cow,tag=ink_invulnerable]
+await-cmd 8 INK_CONTACT_INK_INVULNERABLE_INITIAL$ && execute if entity @e[type=minecraft:cow,tag=ink_invulnerable,limit=1] if data entity @e[type=minecraft:cow,tag=ink_invulnerable,limit=1] {Health:10f,Invulnerable:1b} unless data entity @e[type=minecraft:cow,tag=ink_invulnerable,limit=1] last_hurt_by_mob unless data entity @e[type=minecraft:cow,tag=ink_invulnerable,limit=1] active_effects[{id:"minecraft:blindness"}] if data entity @e[type=minecraft:cow,tag=ink_invulnerable,limit=1] active_effects[{id:"minecraft:night_vision"}] if data entity @e[type=minecraft:cow,tag=ink_invulnerable,limit=1] active_effects[{id:"minecraft:conduit_power"}] run say INK_CONTACT_INK_INVULNERABLE_INITIAL
+await-cmd 8 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:cow,tag=ink_invulnerable,limit=1] UUID
+await-cmd 8 following entity data: \[.*d\]$ && data get entity @e[type=minecraft:cow,tag=ink_invulnerable,limit=1] Pos
+await-cmd 8 following entity data: 10(?:\.0)?f$ && data get entity @e[type=minecraft:cow,tag=ink_invulnerable,limit=1] Health
+cmd summon minecraft:cow 1052.5 200.0 1035.5 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Tags:["ink_absent_owner"]}
+cmd attribute @e[type=minecraft:cow,tag=ink_absent_owner,limit=1] minecraft:scale base set 2.2
+cmd attribute @e[type=minecraft:cow,tag=ink_absent_owner,limit=1] minecraft:knockback_resistance base set 1
+cmd effect give @e[type=minecraft:cow,tag=ink_absent_owner,limit=1] minecraft:night_vision 60 0 true
+cmd effect give @e[type=minecraft:cow,tag=ink_absent_owner,limit=1] minecraft:conduit_power 60 0 true
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:cow,tag=ink_absent_owner]
+await-cmd 8 INK_CONTACT_INK_ABSENT_OWNER_INITIAL$ && execute if entity @e[type=minecraft:cow,tag=ink_absent_owner,limit=1] if data entity @e[type=minecraft:cow,tag=ink_absent_owner,limit=1] {Health:10f} unless data entity @e[type=minecraft:cow,tag=ink_absent_owner,limit=1] last_hurt_by_mob unless data entity @e[type=minecraft:cow,tag=ink_absent_owner,limit=1] active_effects[{id:"minecraft:blindness"}] if data entity @e[type=minecraft:cow,tag=ink_absent_owner,limit=1] active_effects[{id:"minecraft:night_vision"}] if data entity @e[type=minecraft:cow,tag=ink_absent_owner,limit=1] active_effects[{id:"minecraft:conduit_power"}] run say INK_CONTACT_INK_ABSENT_OWNER_INITIAL
+await-cmd 8 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:cow,tag=ink_absent_owner,limit=1] UUID
+await-cmd 8 following entity data: \[.*d\]$ && data get entity @e[type=minecraft:cow,tag=ink_absent_owner,limit=1] Pos
+await-cmd 8 following entity data: 10(?:\.0)?f$ && data get entity @e[type=minecraft:cow,tag=ink_absent_owner,limit=1] Health
+botstart ink_caver
+await 25 \[bot\] joined as ink_caver
+bot physics manual
+cmd gamemode survival ink_caver
+cmd tp ink_caver 1029.5 200.0 1028.5 0 37
+await 15 \[bot\] teleported to .*1029\.5.*1028\.5
+await-cmd 8 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity ink_caver UUID
+await-cmd 8 following entity data: 20(?:\.0)?f$ && data get entity ink_caver Health
+cmd item replace entity ink_caver hotbar.0 with alexscaves:ink_bomb[minecraft:custom_data={InkContact:1001}] 2
+cmd item replace entity ink_caver hotbar.1 with minecraft:snowball[minecraft:custom_data={InkContact:1002}] 2
+cmd item replace entity ink_caver hotbar.2 with alexscaves:ink_bomb[minecraft:custom_data={InkContact:1003}] 2
+cmd item replace entity ink_caver hotbar.3 with alexscaves:ink_bomb[minecraft:custom_data={InkContact:1004}] 2
+cmd item replace entity ink_caver hotbar.5 with alexscaves:ink_bomb[minecraft:custom_data={InkContact:1006}] 2
+cmd item replace entity ink_caver hotbar.4 with alexscaves:ink_bomb[minecraft:custom_data={InkContact:1005}] 2
+# Real ordinary_cow physical direct contact in its own lane.
+cmd tp ink_caver 1029.5 200.0 1028.5 0 37
+await 15 \[bot\] teleported to .*1029\.5.*1028\.5
+bot hotbar 0
+await 8 \[bot\] did: hotbar 0$
+bot look 0 37
+await 8 \[bot\] did: look 0 37$
+await-cmd 8 INK_CONTACT_ORDINARY_COW_PAYER$ && execute if entity @a[name=ink_caver,gamemode=survival,x=1029.5,y=200,z=1028.5,distance=..0.25,nbt={SelectedItemSlot:0},limit=1] if data entity ink_caver Inventory[{Slot:0b,id:"alexscaves:ink_bomb",count:2,components:{"minecraft:custom_data":{InkContact:1001}}}] if data entity @e[type=minecraft:cow,tag=ordinary_cow,limit=1] {Health:10f} unless data entity @e[type=minecraft:cow,tag=ordinary_cow,limit=1] last_hurt_by_mob unless entity @e[type=minecraft:snowball] run say INK_CONTACT_ORDINARY_COW_PAYER
+await-cmd 8 The game time is \d+ tick\(s\)$ && time query gametime
+bot use-item main
+await 8 \[bot\] did: use-item main$
+await-cmd 8 INK_CONTACT_ORDINARY_COW_SPENT$ && execute if data entity ink_caver Inventory[{Slot:0b,id:"alexscaves:ink_bomb",count:1,components:{"minecraft:custom_data":{InkContact:1001}}}] run say INK_CONTACT_ORDINARY_COW_SPENT
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:snowball]
+await-cmd 8 ^Test passed$ && execute if data entity @e[type=minecraft:snowball,limit=1] {Item:{id:"alexscaves:ink_bomb",count:1}}
+await-cmd 8 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:snowball,limit=1] UUID
+await-cmd 8 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:snowball,limit=1] Owner
+cmd tick sprint 12t
+await 30 commands.tick.sprint.report
+cmd tick freeze
+await-cmd 8 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 8 INK_CONTACT_ORDINARY_COW_REACTION$ && execute if data entity @e[type=minecraft:cow,tag=ordinary_cow,limit=1] {Health:10f} if data entity @e[type=minecraft:cow,tag=ordinary_cow,limit=1] last_hurt_by_mob if data entity @e[type=minecraft:cow,tag=ordinary_cow,limit=1] active_effects[{id:"minecraft:blindness"}] unless data entity @e[type=minecraft:cow,tag=ordinary_cow,limit=1] active_effects[{id:"minecraft:night_vision"}] unless data entity @e[type=minecraft:cow,tag=ordinary_cow,limit=1] active_effects[{id:"minecraft:conduit_power"}] unless data entity @e[type=minecraft:cow,tag=ordinary_cow,limit=1] active_effects[{id:"minecraft:glowing"}] if data entity ink_caver Inventory[{Slot:0b,id:"alexscaves:ink_bomb",count:1,components:{"minecraft:custom_data":{InkContact:1001}}}] unless entity @e[type=minecraft:snowball] run say INK_CONTACT_ORDINARY_COW_REACTION
+await-cmd 8 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:cow,tag=ordinary_cow,limit=1] UUID
+await-cmd 8 following entity data: \[.*d\]$ && data get entity @e[type=minecraft:cow,tag=ordinary_cow,limit=1] Pos
+await-cmd 8 following entity data: 10(?:\.0)?f$ && data get entity @e[type=minecraft:cow,tag=ordinary_cow,limit=1] Health
+await-cmd 8 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:cow,tag=ordinary_cow,limit=1] last_hurt_by_mob
+await-cmd 8 following entity data: \d+[lL]$ && data get entity @e[type=minecraft:cow,tag=ordinary_cow,limit=1] last_hurt_by_mob_game_time
+# Real vanilla_blaze physical direct contact in its own lane.
+cmd tp ink_caver 1035.5 200.0 1026.5 0 0
+await 15 \[bot\] teleported to .*1035\.5.*1026\.5
+bot hotbar 1
+await 8 \[bot\] did: hotbar 1$
+bot look 0 0
+await 8 \[bot\] did: look 0 0$
+await-cmd 8 INK_CONTACT_VANILLA_BLAZE_PAYER$ && execute if entity @a[name=ink_caver,gamemode=survival,x=1035.5,y=200,z=1026.5,distance=..0.25,nbt={SelectedItemSlot:1},limit=1] if data entity ink_caver Inventory[{Slot:1b,id:"minecraft:snowball",count:2,components:{"minecraft:custom_data":{InkContact:1002}}}] if data entity @e[type=minecraft:blaze,tag=vanilla_blaze,limit=1] {Health:20f} unless data entity @e[type=minecraft:blaze,tag=vanilla_blaze,limit=1] last_hurt_by_mob unless entity @e[type=minecraft:snowball] run say INK_CONTACT_VANILLA_BLAZE_PAYER
+await-cmd 8 The game time is \d+ tick\(s\)$ && time query gametime
+bot use-item main
+await 8 \[bot\] did: use-item main$
+await-cmd 8 INK_CONTACT_VANILLA_BLAZE_SPENT$ && execute if data entity ink_caver Inventory[{Slot:1b,id:"minecraft:snowball",count:1,components:{"minecraft:custom_data":{InkContact:1002}}}] run say INK_CONTACT_VANILLA_BLAZE_SPENT
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:snowball]
+await-cmd 8 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:snowball,limit=1] UUID
+await-cmd 8 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:snowball,limit=1] Owner
+cmd tick sprint 12t
+await 30 commands.tick.sprint.report
+cmd tick freeze
+await-cmd 8 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 8 INK_CONTACT_VANILLA_BLAZE_REACTION$ && execute if data entity @e[type=minecraft:blaze,tag=vanilla_blaze,limit=1] {Health:17f} if data entity @e[type=minecraft:blaze,tag=vanilla_blaze,limit=1] last_hurt_by_mob unless data entity @e[type=minecraft:blaze,tag=vanilla_blaze,limit=1] active_effects[{id:"minecraft:blindness"}] if data entity ink_caver Inventory[{Slot:1b,id:"minecraft:snowball",count:1,components:{"minecraft:custom_data":{InkContact:1002}}}] unless entity @e[type=minecraft:snowball] run say INK_CONTACT_VANILLA_BLAZE_REACTION
+await-cmd 8 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:blaze,tag=vanilla_blaze,limit=1] UUID
+await-cmd 8 following entity data: \[.*d\]$ && data get entity @e[type=minecraft:blaze,tag=vanilla_blaze,limit=1] Pos
+await-cmd 8 following entity data: 17(?:\.0)?f$ && data get entity @e[type=minecraft:blaze,tag=vanilla_blaze,limit=1] Health
+await-cmd 8 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:blaze,tag=vanilla_blaze,limit=1] last_hurt_by_mob
+await-cmd 8 following entity data: \d+[lL]$ && data get entity @e[type=minecraft:blaze,tag=vanilla_blaze,limit=1] last_hurt_by_mob_game_time
+# Real ink_blaze physical direct contact in its own lane.
+cmd tp ink_caver 1041.5 200.0 1028.5 0 25
+await 15 \[bot\] teleported to .*1041\.5.*1028\.5
+bot hotbar 2
+await 8 \[bot\] did: hotbar 2$
+bot look 0 25
+await 8 \[bot\] did: look 0 25$
+await-cmd 8 INK_CONTACT_INK_BLAZE_PAYER$ && execute if entity @a[name=ink_caver,gamemode=survival,x=1041.5,y=200,z=1028.5,distance=..0.25,nbt={SelectedItemSlot:2},limit=1] if data entity ink_caver Inventory[{Slot:2b,id:"alexscaves:ink_bomb",count:2,components:{"minecraft:custom_data":{InkContact:1003}}}] if data entity @e[type=minecraft:blaze,tag=ink_blaze,limit=1] {Health:20f} unless data entity @e[type=minecraft:blaze,tag=ink_blaze,limit=1] last_hurt_by_mob unless entity @e[type=minecraft:snowball] run say INK_CONTACT_INK_BLAZE_PAYER
+await-cmd 8 The game time is \d+ tick\(s\)$ && time query gametime
+bot use-item main
+await 8 \[bot\] did: use-item main$
+await-cmd 8 INK_CONTACT_INK_BLAZE_SPENT$ && execute if data entity ink_caver Inventory[{Slot:2b,id:"alexscaves:ink_bomb",count:1,components:{"minecraft:custom_data":{InkContact:1003}}}] run say INK_CONTACT_INK_BLAZE_SPENT
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:snowball]
+await-cmd 8 ^Test passed$ && execute if data entity @e[type=minecraft:snowball,limit=1] {Item:{id:"alexscaves:ink_bomb",count:1}}
+await-cmd 8 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:snowball,limit=1] UUID
+await-cmd 8 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:snowball,limit=1] Owner
+cmd tick sprint 12t
+await 30 commands.tick.sprint.report
+cmd tick freeze
+await-cmd 8 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 8 INK_CONTACT_INK_BLAZE_REACTION$ && execute if data entity @e[type=minecraft:blaze,tag=ink_blaze,limit=1] {Health:20f} if data entity @e[type=minecraft:blaze,tag=ink_blaze,limit=1] last_hurt_by_mob if data entity @e[type=minecraft:blaze,tag=ink_blaze,limit=1] active_effects[{id:"minecraft:blindness"}] unless data entity @e[type=minecraft:blaze,tag=ink_blaze,limit=1] active_effects[{id:"minecraft:night_vision"}] unless data entity @e[type=minecraft:blaze,tag=ink_blaze,limit=1] active_effects[{id:"minecraft:conduit_power"}] unless data entity @e[type=minecraft:blaze,tag=ink_blaze,limit=1] active_effects[{id:"minecraft:glowing"}] if data entity ink_caver Inventory[{Slot:2b,id:"alexscaves:ink_bomb",count:1,components:{"minecraft:custom_data":{InkContact:1003}}}] unless entity @e[type=minecraft:snowball] run say INK_CONTACT_INK_BLAZE_REACTION
+await-cmd 8 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:blaze,tag=ink_blaze,limit=1] UUID
+await-cmd 8 following entity data: \[.*d\]$ && data get entity @e[type=minecraft:blaze,tag=ink_blaze,limit=1] Pos
+await-cmd 8 following entity data: 20(?:\.0)?f$ && data get entity @e[type=minecraft:blaze,tag=ink_blaze,limit=1] Health
+await-cmd 8 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:blaze,tag=ink_blaze,limit=1] last_hurt_by_mob
+await-cmd 8 following entity data: \d+[lL]$ && data get entity @e[type=minecraft:blaze,tag=ink_blaze,limit=1] last_hurt_by_mob_game_time
+# Real ink_invulnerable physical direct contact in its own lane.
+cmd tp ink_caver 1047.5 200.0 1028.5 0 37
+await 15 \[bot\] teleported to .*1047\.5.*1028\.5
+bot hotbar 3
+await 8 \[bot\] did: hotbar 3$
+bot look 0 37
+await 8 \[bot\] did: look 0 37$
+await-cmd 8 INK_CONTACT_INK_INVULNERABLE_PAYER$ && execute if entity @a[name=ink_caver,gamemode=survival,x=1047.5,y=200,z=1028.5,distance=..0.25,nbt={SelectedItemSlot:3},limit=1] if data entity ink_caver Inventory[{Slot:3b,id:"alexscaves:ink_bomb",count:2,components:{"minecraft:custom_data":{InkContact:1004}}}] if data entity @e[type=minecraft:cow,tag=ink_invulnerable,limit=1] {Health:10f} unless data entity @e[type=minecraft:cow,tag=ink_invulnerable,limit=1] last_hurt_by_mob unless entity @e[type=minecraft:snowball] run say INK_CONTACT_INK_INVULNERABLE_PAYER
+await-cmd 8 The game time is \d+ tick\(s\)$ && time query gametime
+bot use-item main
+await 8 \[bot\] did: use-item main$
+await-cmd 8 INK_CONTACT_INK_INVULNERABLE_SPENT$ && execute if data entity ink_caver Inventory[{Slot:3b,id:"alexscaves:ink_bomb",count:1,components:{"minecraft:custom_data":{InkContact:1004}}}] run say INK_CONTACT_INK_INVULNERABLE_SPENT
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:snowball]
+await-cmd 8 ^Test passed$ && execute if data entity @e[type=minecraft:snowball,limit=1] {Item:{id:"alexscaves:ink_bomb",count:1}}
+await-cmd 8 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:snowball,limit=1] UUID
+await-cmd 8 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:snowball,limit=1] Owner
+cmd tick sprint 12t
+await 30 commands.tick.sprint.report
+cmd tick freeze
+await-cmd 8 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 8 INK_CONTACT_INK_INVULNERABLE_REACTION$ && execute if data entity @e[type=minecraft:cow,tag=ink_invulnerable,limit=1] {Health:10f} unless data entity @e[type=minecraft:cow,tag=ink_invulnerable,limit=1] last_hurt_by_mob if data entity @e[type=minecraft:cow,tag=ink_invulnerable,limit=1] active_effects[{id:"minecraft:blindness"}] unless data entity @e[type=minecraft:cow,tag=ink_invulnerable,limit=1] active_effects[{id:"minecraft:night_vision"}] unless data entity @e[type=minecraft:cow,tag=ink_invulnerable,limit=1] active_effects[{id:"minecraft:conduit_power"}] unless data entity @e[type=minecraft:cow,tag=ink_invulnerable,limit=1] active_effects[{id:"minecraft:glowing"}] if data entity ink_caver Inventory[{Slot:3b,id:"alexscaves:ink_bomb",count:1,components:{"minecraft:custom_data":{InkContact:1004}}}] unless entity @e[type=minecraft:snowball] run say INK_CONTACT_INK_INVULNERABLE_REACTION
+await-cmd 8 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:cow,tag=ink_invulnerable,limit=1] UUID
+await-cmd 8 following entity data: \[.*d\]$ && data get entity @e[type=minecraft:cow,tag=ink_invulnerable,limit=1] Pos
+await-cmd 8 following entity data: 10(?:\.0)?f$ && data get entity @e[type=minecraft:cow,tag=ink_invulnerable,limit=1] Health
+# A real raised marked shield pays for positive native damage before and after the actual zero Ink projectile.
+botstart ink_guard
+await 25 \[bot\] joined as ink_guard
+bot physics manual
+cmd gamemode survival ink_guard
+cmd tp ink_guard 1041.5 200.0 1038.0 180 0
+await 15 \[bot\] teleported to .*1041\.5.*1038
+cmd item replace entity ink_guard weapon.offhand with minecraft:shield[minecraft:damage=7,minecraft:custom_data={InkShield:1099}]
+bot look 180 0
+await 8 \[bot\] did: look 180 0$
+bot use-item off
+await 8 \[bot\] did: use-item off$
+cmd attribute ink_guard minecraft:knockback_resistance base set 1
+await-cmd 8 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity ink_guard UUID
+cmd tick sprint 20t
+await 30 commands.tick.sprint.report
+cmd tick freeze
+await-cmd 8 INK_CONTACT_SHIELD_ACTUAL_PREIMAGE$ && execute if entity @a[name=ink_guard,gamemode=survival,limit=1] if data entity ink_guard Inventory[{Slot:-106b,id:"minecraft:shield",count:1,components:{"minecraft:damage":7,"minecraft:custom_data":{InkShield:1099}}}] if data entity ink_guard {Health:20f} run say INK_CONTACT_SHIELD_ACTUAL_PREIMAGE
+cmd damage ink_guard 4 minecraft:mob_attack at 1041.5 200 1035.5
+await-cmd 8 INK_CONTACT_SHIELD_REAL_POSITIVE_BEFORE$ && execute if data entity ink_guard Inventory[{Slot:-106b,id:"minecraft:shield",count:1,components:{"minecraft:damage":12,"minecraft:custom_data":{InkShield:1099}}}] if data entity ink_guard {Health:20f} run say INK_CONTACT_SHIELD_REAL_POSITIVE_BEFORE
+cmd tick sprint 20t
+await 30 commands.tick.sprint.report
+cmd tick freeze
+botselect ink_caver
+cmd tp ink_caver 1041.5 200.0 1035.5 0 25
+await 15 \[bot\] teleported to .*1041\.5.*1035\.5
+bot hotbar 4
+await 8 \[bot\] did: hotbar 4$
+bot look 0 25
+await 8 \[bot\] did: look 0 25$
+await-cmd 8 INK_CONTACT_SHIELD_INK_PAYER$ && execute if entity @a[name=ink_caver,gamemode=survival,x=1041.5,y=200,z=1035.5,distance=..0.25,nbt={SelectedItemSlot:4},limit=1] if data entity ink_caver Inventory[{Slot:4b,id:"alexscaves:ink_bomb",count:2,components:{"minecraft:custom_data":{InkContact:1005}}}] if data entity ink_guard Inventory[{Slot:-106b,id:"minecraft:shield",count:1,components:{"minecraft:damage":12,"minecraft:custom_data":{InkShield:1099}}}] if data entity ink_guard {Health:20f} unless data entity ink_guard active_effects[{id:"minecraft:blindness"}] unless entity @e[type=minecraft:snowball] run say INK_CONTACT_SHIELD_INK_PAYER
+await-cmd 8 The game time is \d+ tick\(s\)$ && time query gametime
+bot use-item main
+await 8 \[bot\] did: use-item main$
+await-cmd 8 INK_CONTACT_SHIELD_INK_SPENT$ && execute if data entity ink_caver Inventory[{Slot:4b,id:"alexscaves:ink_bomb",count:1,components:{"minecraft:custom_data":{InkContact:1005}}}] run say INK_CONTACT_SHIELD_INK_SPENT
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:snowball]
+await-cmd 8 ^Test passed$ && execute if data entity @e[type=minecraft:snowball,limit=1] {Item:{id:"alexscaves:ink_bomb",count:1}}
+await-cmd 8 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:snowball,limit=1] UUID
+await-cmd 8 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:snowball,limit=1] Owner
+cmd tick sprint 12t
+await 30 commands.tick.sprint.report
+cmd tick freeze
+await-cmd 8 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 8 INK_CONTACT_SHIELD_ZERO_REAL$ && execute if data entity ink_guard Inventory[{Slot:-106b,id:"minecraft:shield",count:1,components:{"minecraft:damage":12,"minecraft:custom_data":{InkShield:1099}}}] if data entity ink_guard {Health:20f} if data entity ink_guard active_effects[{id:"minecraft:blindness"}] if data entity ink_caver Inventory[{Slot:4b,id:"alexscaves:ink_bomb",count:1,components:{"minecraft:custom_data":{InkContact:1005}}}] unless entity @e[type=minecraft:snowball] run say INK_CONTACT_SHIELD_ZERO_REAL
+await-cmd 8 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity ink_guard UUID
+cmd tick sprint 20t
+await 30 commands.tick.sprint.report
+cmd tick freeze
+cmd damage ink_guard 4 minecraft:mob_attack at 1041.5 200 1035.5
+await-cmd 8 INK_CONTACT_SHIELD_REAL_POSITIVE_AFTER$ && execute if data entity ink_guard Inventory[{Slot:-106b,id:"minecraft:shield",count:1,components:{"minecraft:damage":17,"minecraft:custom_data":{InkShield:1099}}}] if data entity ink_guard {Health:20f} run say INK_CONTACT_SHIELD_REAL_POSITIVE_AFTER
+botselect ink_guard
+bot release-item
+await 8 \[bot\] did: release-item$
+botselect ink_caver
+# The same real payer leaves while the paid projectile is still in flight. No Owner or target hurt data is authored.
+cmd tp ink_caver 1052.5 200.0 1030.5 0 10
+await 15 \[bot\] teleported to .*1052\.5.*1030\.5
+bot hotbar 5
+await 8 \[bot\] did: hotbar 5$
+bot look 0 10
+await 8 \[bot\] did: look 0 10$
+await-cmd 8 INK_CONTACT_ABSENT_OWNER_PAYER$ && execute if entity @a[name=ink_caver,gamemode=survival,x=1052.5,y=200,z=1030.5,distance=..0.25,nbt={SelectedItemSlot:5},limit=1] if data entity ink_caver Inventory[{Slot:5b,id:"alexscaves:ink_bomb",count:2,components:{"minecraft:custom_data":{InkContact:1006}}}] if data entity @e[type=minecraft:cow,tag=ink_absent_owner,limit=1] {Health:10f} unless data entity @e[type=minecraft:cow,tag=ink_absent_owner,limit=1] last_hurt_by_mob unless entity @e[type=minecraft:snowball] run say INK_CONTACT_ABSENT_OWNER_PAYER
+await-cmd 8 The game time is \d+ tick\(s\)$ && time query gametime
+bot use-item main
+await 8 \[bot\] did: use-item main$
+await-cmd 8 INK_CONTACT_ABSENT_OWNER_SPENT$ && execute if data entity ink_caver Inventory[{Slot:5b,id:"alexscaves:ink_bomb",count:1,components:{"minecraft:custom_data":{InkContact:1006}}}] run say INK_CONTACT_ABSENT_OWNER_SPENT
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:snowball]
+await-cmd 8 ^Test passed$ && execute if data entity @e[type=minecraft:snowball,limit=1] {Item:{id:"alexscaves:ink_bomb",count:1}}
+await-cmd 8 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:snowball,limit=1] UUID
+await-cmd 8 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:snowball,limit=1] Owner
+bot quit
+await-cmd 8 INK_CONTACT_REAL_OWNER_OFFLINE$ && execute unless entity @a[name=ink_caver] if entity @e[type=minecraft:snowball] if data entity @e[type=minecraft:cow,tag=ink_absent_owner,limit=1] {Health:10f} unless data entity @e[type=minecraft:cow,tag=ink_absent_owner,limit=1] active_effects[{id:"minecraft:blindness"}] run say INK_CONTACT_REAL_OWNER_OFFLINE
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:snowball]
+await-cmd 8 ^Test passed$ && execute if data entity @e[type=minecraft:snowball,limit=1] {Item:{id:"alexscaves:ink_bomb",count:1}}
+await-cmd 8 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:snowball,limit=1] UUID
+await-cmd 8 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:snowball,limit=1] Owner
+await-cmd 8 The game time is \d+ tick\(s\)$ && time query gametime
+cmd tick sprint 12t
+await 30 commands.tick.sprint.report
+cmd tick freeze
+await-cmd 8 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 8 INK_CONTACT_ABSENT_OWNER_ZERO_HIT$ && execute if data entity @e[type=minecraft:cow,tag=ink_absent_owner,limit=1] {Health:10f} if data entity @e[type=minecraft:cow,tag=ink_absent_owner,limit=1] active_effects[{id:"minecraft:blindness"}] unless data entity @e[type=minecraft:cow,tag=ink_absent_owner,limit=1] active_effects[{id:"minecraft:night_vision"}] unless data entity @e[type=minecraft:cow,tag=ink_absent_owner,limit=1] active_effects[{id:"minecraft:conduit_power"}] unless data entity @e[type=minecraft:cow,tag=ink_absent_owner,limit=1] last_hurt_by_mob if data entity @e[type=minecraft:cow,tag=ink_absent_owner,limit=1] invulnerable_time unless entity @e[type=minecraft:snowball] unless entity @a[name=ink_caver] run say INK_CONTACT_ABSENT_OWNER_ZERO_HIT
+await-cmd 8 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:cow,tag=ink_absent_owner,limit=1] UUID
+await-cmd 8 following entity data: \[.*d\]$ && data get entity @e[type=minecraft:cow,tag=ink_absent_owner,limit=1] Pos
+await-cmd 8 following entity data: 10(?:\.0)?f$ && data get entity @e[type=minecraft:cow,tag=ink_absent_owner,limit=1] Health
+await-cmd 8 following entity data: (?:[1-9]|1[0-9]|20)$ && data get entity @e[type=minecraft:cow,tag=ink_absent_owner,limit=1] invulnerable_time
+botstart ink_caver
+await 25 \[bot\] joined as ink_caver
+bot physics manual
+await-cmd 8 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity ink_caver UUID
+await-cmd 8 INK_CONTACT_WARM_REAL_CUSTODY$ && execute if entity @a[name=ink_caver,gamemode=survival,limit=1] if entity @a[name=ink_guard,gamemode=survival,limit=1] if data entity ink_caver Inventory[{Slot:0b,id:"alexscaves:ink_bomb",count:1,components:{"minecraft:custom_data":{InkContact:1001}}}] if data entity @e[type=minecraft:cow,tag=ordinary_cow,limit=1] {Health:10f} if data entity ink_caver Inventory[{Slot:1b,id:"minecraft:snowball",count:1,components:{"minecraft:custom_data":{InkContact:1002}}}] if data entity @e[type=minecraft:blaze,tag=vanilla_blaze,limit=1] {Health:17f} if data entity ink_caver Inventory[{Slot:2b,id:"alexscaves:ink_bomb",count:1,components:{"minecraft:custom_data":{InkContact:1003}}}] if data entity @e[type=minecraft:blaze,tag=ink_blaze,limit=1] {Health:20f} if data entity ink_caver Inventory[{Slot:3b,id:"alexscaves:ink_bomb",count:1,components:{"minecraft:custom_data":{InkContact:1004}}}] if data entity @e[type=minecraft:cow,tag=ink_invulnerable,limit=1] {Health:10f} if data entity ink_caver Inventory[{Slot:5b,id:"alexscaves:ink_bomb",count:1,components:{"minecraft:custom_data":{InkContact:1006}}}] if data entity @e[type=minecraft:cow,tag=ink_absent_owner,limit=1] {Health:10f} if data entity ink_caver Inventory[{Slot:4b,id:"alexscaves:ink_bomb",count:1,components:{"minecraft:custom_data":{InkContact:1005}}}] if data entity ink_guard Inventory[{Slot:-106b,id:"minecraft:shield",count:1,components:{"minecraft:damage":17,"minecraft:custom_data":{InkShield:1099}}}] if data entity ink_guard {Health:20f} unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{InkContact:1001}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{InkContact:1002}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{InkContact:1003}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{InkContact:1004}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{InkContact:1006}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{InkContact:1005}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{InkShield:1099}}}}] unless entity @e[type=minecraft:snowball] run say INK_CONTACT_WARM_REAL_CUSTODY
+await-cmd 8 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 8 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity ink_guard UUID
+await-cmd 8 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:cow,tag=ordinary_cow,limit=1] UUID
+await-cmd 8 following entity data: \[.*d\]$ && data get entity @e[type=minecraft:cow,tag=ordinary_cow,limit=1] Pos
+await-cmd 8 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:blaze,tag=vanilla_blaze,limit=1] UUID
+await-cmd 8 following entity data: \[.*d\]$ && data get entity @e[type=minecraft:blaze,tag=vanilla_blaze,limit=1] Pos
+await-cmd 8 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:blaze,tag=ink_blaze,limit=1] UUID
+await-cmd 8 following entity data: \[.*d\]$ && data get entity @e[type=minecraft:blaze,tag=ink_blaze,limit=1] Pos
+await-cmd 8 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:cow,tag=ink_invulnerable,limit=1] UUID
+await-cmd 8 following entity data: \[.*d\]$ && data get entity @e[type=minecraft:cow,tag=ink_invulnerable,limit=1] Pos
+await-cmd 8 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:cow,tag=ink_absent_owner,limit=1] UUID
+await-cmd 8 following entity data: \[.*d\]$ && data get entity @e[type=minecraft:cow,tag=ink_absent_owner,limit=1] Pos
+botselect ink_guard
+bot quit
+botselect ink_caver
+bot quit
+await-cmd 8 INK_CONTACT_WARM_BOTH_DISCONNECTED$ && execute unless entity @a[name=ink_caver] unless entity @a[name=ink_guard] run say INK_CONTACT_WARM_BOTH_DISCONNECTED
+await-cmd 8 Saved the game && save-all flush
+stop
+start frozen
+botstart ink_caver
+await 25 \[bot\] joined as ink_caver
+botstart ink_guard
+await 25 \[bot\] joined as ink_guard
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:cow,tag=ordinary_cow]
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:blaze,tag=vanilla_blaze]
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:blaze,tag=ink_blaze]
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:cow,tag=ink_invulnerable]
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:cow,tag=ink_absent_owner]
+await-cmd 8 INK_CONTACT_COLD_REAL_CUSTODY$ && execute if entity @a[name=ink_caver,gamemode=survival,limit=1] if entity @a[name=ink_guard,gamemode=survival,limit=1] if data entity ink_caver Inventory[{Slot:0b,id:"alexscaves:ink_bomb",count:1,components:{"minecraft:custom_data":{InkContact:1001}}}] if data entity @e[type=minecraft:cow,tag=ordinary_cow,limit=1] {Health:10f} if data entity ink_caver Inventory[{Slot:1b,id:"minecraft:snowball",count:1,components:{"minecraft:custom_data":{InkContact:1002}}}] if data entity @e[type=minecraft:blaze,tag=vanilla_blaze,limit=1] {Health:17f} if data entity ink_caver Inventory[{Slot:2b,id:"alexscaves:ink_bomb",count:1,components:{"minecraft:custom_data":{InkContact:1003}}}] if data entity @e[type=minecraft:blaze,tag=ink_blaze,limit=1] {Health:20f} if data entity ink_caver Inventory[{Slot:3b,id:"alexscaves:ink_bomb",count:1,components:{"minecraft:custom_data":{InkContact:1004}}}] if data entity @e[type=minecraft:cow,tag=ink_invulnerable,limit=1] {Health:10f} if data entity ink_caver Inventory[{Slot:5b,id:"alexscaves:ink_bomb",count:1,components:{"minecraft:custom_data":{InkContact:1006}}}] if data entity @e[type=minecraft:cow,tag=ink_absent_owner,limit=1] {Health:10f} if data entity ink_caver Inventory[{Slot:4b,id:"alexscaves:ink_bomb",count:1,components:{"minecraft:custom_data":{InkContact:1005}}}] if data entity ink_guard Inventory[{Slot:-106b,id:"minecraft:shield",count:1,components:{"minecraft:damage":17,"minecraft:custom_data":{InkShield:1099}}}] if data entity ink_guard {Health:20f} unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{InkContact:1001}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{InkContact:1002}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{InkContact:1003}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{InkContact:1004}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{InkContact:1006}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{InkContact:1005}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{InkShield:1099}}}}] unless entity @e[type=minecraft:snowball] run say INK_CONTACT_COLD_REAL_CUSTODY
+await-cmd 8 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 8 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity ink_caver UUID
+await-cmd 8 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity ink_guard UUID
+await-cmd 8 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:cow,tag=ordinary_cow,limit=1] UUID
+await-cmd 8 following entity data: \[.*d\]$ && data get entity @e[type=minecraft:cow,tag=ordinary_cow,limit=1] Pos
+await-cmd 8 following entity data: 10(?:\.0)?f$ && data get entity @e[type=minecraft:cow,tag=ordinary_cow,limit=1] Health
+await-cmd 8 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:blaze,tag=vanilla_blaze,limit=1] UUID
+await-cmd 8 following entity data: \[.*d\]$ && data get entity @e[type=minecraft:blaze,tag=vanilla_blaze,limit=1] Pos
+await-cmd 8 following entity data: 17(?:\.0)?f$ && data get entity @e[type=minecraft:blaze,tag=vanilla_blaze,limit=1] Health
+await-cmd 8 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:blaze,tag=ink_blaze,limit=1] UUID
+await-cmd 8 following entity data: \[.*d\]$ && data get entity @e[type=minecraft:blaze,tag=ink_blaze,limit=1] Pos
+await-cmd 8 following entity data: 20(?:\.0)?f$ && data get entity @e[type=minecraft:blaze,tag=ink_blaze,limit=1] Health
+await-cmd 8 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:cow,tag=ink_invulnerable,limit=1] UUID
+await-cmd 8 following entity data: \[.*d\]$ && data get entity @e[type=minecraft:cow,tag=ink_invulnerable,limit=1] Pos
+await-cmd 8 following entity data: 10(?:\.0)?f$ && data get entity @e[type=minecraft:cow,tag=ink_invulnerable,limit=1] Health
+await-cmd 8 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:cow,tag=ink_absent_owner,limit=1] UUID
+await-cmd 8 following entity data: \[.*d\]$ && data get entity @e[type=minecraft:cow,tag=ink_absent_owner,limit=1] Pos
+await-cmd 8 following entity data: 10(?:\.0)?f$ && data get entity @e[type=minecraft:cow,tag=ink_absent_owner,limit=1] Health
+reject-log (?i)panic|panicked|failed to register|\[bot\] error
+botselect ink_guard
+bot quit
+botselect ink_caver
+bot quit
+stop

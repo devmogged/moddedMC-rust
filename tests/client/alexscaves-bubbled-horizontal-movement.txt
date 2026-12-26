@@ -1,0 +1,244 @@
+# Alex's Caves 2.0.2: the exact prior paid Survival anvil and real Sea Staff casts, then ordinary horizontal motion and Water Breathing comparator.
+# Actual four-tick physical and cold receipts; no original renderer parity claim.
+seed 12345
+area 3713 126 3713 3742 140 3739
+properties gamemode=survival
+gamerules deterministic
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd time set noon
+cmd forceload add 3712 3712 3743 3743
+cmd fill 3714 128 3714 3740 128 3737 minecraft:stone
+cmd fill 3714 129 3714 3740 138 3737 minecraft:air
+cmd fill 3714 129 3729 3740 138 3729 minecraft:stone
+cmd setblock 3717 129 3717 minecraft:anvil[facing=north]
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd tp TestClient 3717.5 129 3720.5 180 24
+client wait_position {"pos":[3717.5,129,3720.5],"tolerance":0.3}
+client wait_chunks
+cmd experience set TestClient 35 levels
+cmd item replace entity TestClient hotbar.4 with alexscaves:sea_staff[minecraft:enchantments={"alexscaves:soak_seeking":3},minecraft:custom_data={Marker:202}]
+cmd item replace entity TestClient hotbar.5 with minecraft:enchanted_book[minecraft:stored_enchantments={"alexscaves:enveloping_bubble":1}]
+client look_at {"pos":[3717.5,129.6,3717.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[3717,129,3717]}
+client-step 8 use {"ticks":1}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.AnvilScreen"}
+client-step 5 slot_click {"slot":34,"button":0}
+client-step 5 slot_click {"slot":0,"button":0}
+client-step 5 slot_click {"slot":35,"button":0}
+client-step 5 slot_click {"slot":1,"button":0}
+client read_screen {"tooltip_slot":2}
+client assert_result {"pointer":"/slots/2/count","equals":1}
+client-step 5 slot_click {"slot":2,"button":0}
+client-step 5 slot_click {"slot":36,"button":0}
+client close_screen
+cmd execute if data entity TestClient Inventory[{Slot:6b}].components."minecraft:enchantments"."alexscaves:enveloping_bubble" if data entity TestClient Inventory[{Slot:6b}].components."minecraft:enchantments"."alexscaves:soak_seeking" unless entity @a[name=TestClient,nbt={Inventory:[{id:"minecraft:enchanted_book"}]}]
+expect ^Test passed$
+cmd experience query TestClient levels
+expect TestClient has 33 experience levels
+cmd summon minecraft:cow 3720.5 129 3727.5 {NoAI:1b,Silent:1b,PersistenceRequired:1b,attributes:[{id:"minecraft:max_health",base:100d}],Health:100f,Tags:["staff_subject"]}
+cmd summon minecraft:cow 3728.5 129 3727.5 {NoAI:1b,Silent:1b,PersistenceRequired:1b,Tags:["dry_control"]}
+cmd tp TestClient 3720.5 129 3720.5 0 0
+client wait_position {"pos":[3720.5,129,3720.5],"tolerance":0.3}
+client-step 7 hotbar_select {"slot":6}
+client-step 6 wait_ticks {"ticks":4}
+cmd data get entity TestClient SelectedItemSlot
+expect following entity data: 6$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:cow,tag=staff_subject,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd execute if entity @a[name=TestClient,gamemode=survival,nbt={SelectedItemSlot:6},limit=1] if data entity TestClient Inventory[{Slot:6b,id:"alexscaves:sea_staff",count:1,components:{"minecraft:custom_data":{Marker:202},"minecraft:enchantments":{"alexscaves:enveloping_bubble":1,"alexscaves:soak_seeking":3}}}] unless data entity TestClient Inventory[{Slot:6b}].components."minecraft:damage" if entity @e[type=minecraft:cow,tag=staff_subject,nbt={Health:100f},limit=1] run say BUBBLED_MOTION_STAFF_INITIAL
+expect BUBBLED_MOTION_STAFF_INITIAL$
+client look_at {"pos":[3720.5,130.62,3728.95]}
+client-step 4 use {"ticks":1}
+tick 18
+cmd execute if data entity TestClient Inventory[{Slot:6b,id:"alexscaves:sea_staff",count:1,components:{"minecraft:damage":1,"minecraft:custom_data":{Marker:202}}}] run say BUBBLED_MOTION_REAL_CAST_1
+expect BUBBLED_MOTION_REAL_CAST_1$
+client-step 4 use {"ticks":1}
+tick 18
+cmd execute if data entity TestClient Inventory[{Slot:6b,id:"alexscaves:sea_staff",count:1,components:{"minecraft:damage":2,"minecraft:custom_data":{Marker:202}}}] run say BUBBLED_MOTION_REAL_CAST_2
+expect BUBBLED_MOTION_REAL_CAST_2$
+client-step 4 use {"ticks":1}
+tick 18
+cmd execute if data entity TestClient Inventory[{Slot:6b,id:"alexscaves:sea_staff",count:1,components:{"minecraft:damage":3,"minecraft:custom_data":{Marker:202}}}] run say BUBBLED_MOTION_REAL_CAST_3
+expect BUBBLED_MOTION_REAL_CAST_3$
+client-step 4 use {"ticks":1}
+tick 18
+cmd execute if data entity TestClient Inventory[{Slot:6b,id:"alexscaves:sea_staff",count:1,components:{"minecraft:damage":4,"minecraft:custom_data":{Marker:202}}}] run say BUBBLED_MOTION_REAL_CAST_4
+expect BUBBLED_MOTION_REAL_CAST_4$
+client-step 4 use {"ticks":1}
+tick 18
+cmd execute if data entity TestClient Inventory[{Slot:6b,id:"alexscaves:sea_staff",count:1,components:{"minecraft:damage":5,"minecraft:custom_data":{Marker:202}}}] run say BUBBLED_MOTION_REAL_CAST_5
+expect BUBBLED_MOTION_REAL_CAST_5$
+client-step 4 use {"ticks":1}
+tick 18
+cmd execute if data entity TestClient Inventory[{Slot:6b,id:"alexscaves:sea_staff",count:1,components:{"minecraft:damage":6,"minecraft:custom_data":{Marker:202}}}] run say BUBBLED_MOTION_REAL_CAST_6
+expect BUBBLED_MOTION_REAL_CAST_6$
+cmd data get entity TestClient Inventory[{Slot:6b}].components."minecraft:damage"
+expect following entity data: 6$
+cmd data get entity TestClient Inventory[{Slot:6b}].components."minecraft:custom_data".Marker
+expect following entity data: 202$
+# The optional release audio pack is not required for this breathing case.
+# The physical wear, actual damage, effect and signed air are the witnesses.
+cmd data get entity @e[tag=staff_subject,limit=1] Health
+expect following entity data: [1-9][0-9](?:\.0)?f$
+cmd data get entity @e[tag=staff_subject,limit=1] active_effects[{id:"alexscaves:bubbled"}]
+expect following entity data: .*alexscaves:bubbled
+cmd execute if entity @e[tag=dry_control,nbt={Health:10f}]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[tag=staff_subject,limit=1] Air
+expect following entity data: (?:-?[0-9]{1,2}|[12][0-9]{2})s$
+# Three explicit same-body physical initial motion controls: the actual paid staff subject, untreated cow, and ordinary cow with real Bubbled plus Water Breathing. No after-state motion or health is authored. All three leave NoAI together; speed zero disables authored AI translation, but native travel/gravity continues.
+cmd summon minecraft:cow 3734.5 134.0 3733.5 {NoAI:1b,Silent:1b,PersistenceRequired:1b,Tags:["motion_protected"]}
+cmd effect give @e[tag=motion_protected,limit=1] minecraft:water_breathing 60 0 true
+cmd effect give @e[tag=motion_protected,limit=1] alexscaves:bubbled 10 0 true
+cmd execute if entity @e[type=minecraft:cow,tag=staff_subject]
+expect ^Test passed\. Count: 1$
+cmd tp @e[type=minecraft:cow,tag=staff_subject,limit=1] 3718.5 134.0 3733.5 0 0
+cmd attribute @e[type=minecraft:cow,tag=staff_subject,limit=1] minecraft:movement_speed base set 0
+cmd data merge entity @e[type=minecraft:cow,tag=staff_subject,limit=1] {Motion:[0.4d,0.35d,-0.25d],OnGround:0b,NoAI:0b}
+cmd execute if entity @e[type=minecraft:cow,tag=staff_subject,x=3718.5,y=134,z=3733.5,distance=..0.01,limit=1] if data entity @e[type=minecraft:cow,tag=staff_subject,limit=1] {Motion:[0.4d,0.35d,-0.25d],OnGround:0b} unless data entity @e[type=minecraft:cow,tag=staff_subject,limit=1] {NoAI:1b} if data entity @e[type=minecraft:cow,tag=staff_subject,limit=1] active_effects[{id:"alexscaves:bubbled"}] unless data entity @e[type=minecraft:cow,tag=staff_subject,limit=1] active_effects[{id:"minecraft:water_breathing"}] run say BUBBLED_MOTION_STAFF_SUBJECT_READY
+expect BUBBLED_MOTION_STAFF_SUBJECT_READY$
+cmd data get entity @e[type=minecraft:cow,tag=staff_subject,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:cow,tag=staff_subject,limit=1] Pos
+expect following entity data: \[.*d\]$
+cmd data get entity @e[type=minecraft:cow,tag=staff_subject,limit=1] Motion
+expect following entity data: \[.*d\]$
+cmd data get entity @e[type=minecraft:cow,tag=staff_subject,limit=1] Health
+expect following entity data: [1-9][0-9]?(?:\.0)?f$
+cmd execute if entity @e[type=minecraft:cow,tag=dry_control]
+expect ^Test passed\. Count: 1$
+cmd tp @e[type=minecraft:cow,tag=dry_control,limit=1] 3726.5 134.0 3733.5 0 0
+cmd attribute @e[type=minecraft:cow,tag=dry_control,limit=1] minecraft:movement_speed base set 0
+cmd data merge entity @e[type=minecraft:cow,tag=dry_control,limit=1] {Motion:[0.4d,0.35d,-0.25d],OnGround:0b,NoAI:0b}
+cmd execute if entity @e[type=minecraft:cow,tag=dry_control,x=3726.5,y=134,z=3733.5,distance=..0.01,limit=1] if data entity @e[type=minecraft:cow,tag=dry_control,limit=1] {Motion:[0.4d,0.35d,-0.25d],OnGround:0b} unless data entity @e[type=minecraft:cow,tag=dry_control,limit=1] {NoAI:1b} unless data entity @e[type=minecraft:cow,tag=dry_control,limit=1] active_effects[{id:"alexscaves:bubbled"}] unless data entity @e[type=minecraft:cow,tag=dry_control,limit=1] active_effects[{id:"minecraft:water_breathing"}] run say BUBBLED_MOTION_DRY_CONTROL_READY
+expect BUBBLED_MOTION_DRY_CONTROL_READY$
+cmd data get entity @e[type=minecraft:cow,tag=dry_control,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:cow,tag=dry_control,limit=1] Pos
+expect following entity data: \[.*d\]$
+cmd data get entity @e[type=minecraft:cow,tag=dry_control,limit=1] Motion
+expect following entity data: \[.*d\]$
+cmd data get entity @e[type=minecraft:cow,tag=dry_control,limit=1] Health
+expect following entity data: [1-9][0-9]?(?:\.0)?f$
+cmd execute if entity @e[type=minecraft:cow,tag=motion_protected]
+expect ^Test passed\. Count: 1$
+cmd tp @e[type=minecraft:cow,tag=motion_protected,limit=1] 3734.5 134.0 3733.5 0 0
+cmd attribute @e[type=minecraft:cow,tag=motion_protected,limit=1] minecraft:movement_speed base set 0
+cmd data merge entity @e[type=minecraft:cow,tag=motion_protected,limit=1] {Motion:[0.4d,0.35d,-0.25d],OnGround:0b,NoAI:0b}
+cmd execute if entity @e[type=minecraft:cow,tag=motion_protected,x=3734.5,y=134,z=3733.5,distance=..0.01,limit=1] if data entity @e[type=minecraft:cow,tag=motion_protected,limit=1] {Motion:[0.4d,0.35d,-0.25d],OnGround:0b} unless data entity @e[type=minecraft:cow,tag=motion_protected,limit=1] {NoAI:1b} if data entity @e[type=minecraft:cow,tag=motion_protected,limit=1] active_effects[{id:"alexscaves:bubbled"}] if data entity @e[type=minecraft:cow,tag=motion_protected,limit=1] active_effects[{id:"minecraft:water_breathing"}] run say BUBBLED_MOTION_MOTION_PROTECTED_READY
+expect BUBBLED_MOTION_MOTION_PROTECTED_READY$
+cmd data get entity @e[type=minecraft:cow,tag=motion_protected,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:cow,tag=motion_protected,limit=1] Pos
+expect following entity data: \[.*d\]$
+cmd data get entity @e[type=minecraft:cow,tag=motion_protected,limit=1] Motion
+expect following entity data: \[.*d\]$
+cmd data get entity @e[type=minecraft:cow,tag=motion_protected,limit=1] Health
+expect following entity data: [1-9][0-9]?(?:\.0)?f$
+cmd data get entity @e[type=minecraft:cow,tag=staff_subject,limit=1] Air
+expect following entity data: (?:[1-9][0-9]|[12][0-9]{2}|300)s$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:6b,id:"alexscaves:sea_staff",count:1,components:{"minecraft:damage":6,"minecraft:custom_data":{Marker:202}}}] if data entity @e[type=minecraft:cow,tag=staff_subject,limit=1] active_effects[{id:"alexscaves:bubbled"}] unless entity @e[type=alexscaves:water_bolt] run say BUBBLED_MOTION_REAL_PAID_READY
+expect BUBBLED_MOTION_REAL_PAID_READY$
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+tick 4
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if entity @e[type=minecraft:cow,tag=staff_subject,limit=1] if data entity @e[type=minecraft:cow,tag=staff_subject,limit=1] {OnGround:0b} if data entity @e[type=minecraft:cow,tag=staff_subject,limit=1] active_effects[{id:"alexscaves:bubbled"}] unless data entity @e[type=minecraft:cow,tag=staff_subject,limit=1] active_effects[{id:"minecraft:water_breathing"}] unless entity @e[type=minecraft:cow,tag=staff_subject,x=3718.5,y=134,z=3733.5,distance=..0.1,limit=1] run say BUBBLED_MOTION_STAFF_SUBJECT_LIVE
+expect BUBBLED_MOTION_STAFF_SUBJECT_LIVE$
+cmd data get entity @e[type=minecraft:cow,tag=staff_subject,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:cow,tag=staff_subject,limit=1] Pos
+expect following entity data: \[.*d\]$
+cmd data get entity @e[type=minecraft:cow,tag=staff_subject,limit=1] Motion
+expect following entity data: \[.*d\]$
+cmd data get entity @e[type=minecraft:cow,tag=staff_subject,limit=1] Motion[0]
+expect following entity data: 0\.[0-9]*[1-9][0-9]*d$
+cmd data get entity @e[type=minecraft:cow,tag=staff_subject,limit=1] Motion[2]
+expect following entity data: -0\.[0-9]*[1-9][0-9]*d$
+cmd data get entity @e[type=minecraft:cow,tag=staff_subject,limit=1] Health
+expect following entity data: [1-9][0-9]?(?:\.0)?f$
+cmd execute if entity @e[type=minecraft:cow,tag=dry_control,limit=1] if data entity @e[type=minecraft:cow,tag=dry_control,limit=1] {OnGround:0b} unless data entity @e[type=minecraft:cow,tag=dry_control,limit=1] active_effects[{id:"alexscaves:bubbled"}] unless data entity @e[type=minecraft:cow,tag=dry_control,limit=1] active_effects[{id:"minecraft:water_breathing"}] unless entity @e[type=minecraft:cow,tag=dry_control,x=3726.5,y=134,z=3733.5,distance=..0.1,limit=1] run say BUBBLED_MOTION_DRY_CONTROL_LIVE
+expect BUBBLED_MOTION_DRY_CONTROL_LIVE$
+cmd data get entity @e[type=minecraft:cow,tag=dry_control,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:cow,tag=dry_control,limit=1] Pos
+expect following entity data: \[.*d\]$
+cmd data get entity @e[type=minecraft:cow,tag=dry_control,limit=1] Motion
+expect following entity data: \[.*d\]$
+cmd data get entity @e[type=minecraft:cow,tag=dry_control,limit=1] Motion[0]
+expect following entity data: 0\.[0-9]*[1-9][0-9]*d$
+cmd data get entity @e[type=minecraft:cow,tag=dry_control,limit=1] Motion[2]
+expect following entity data: -0\.[0-9]*[1-9][0-9]*d$
+cmd data get entity @e[type=minecraft:cow,tag=dry_control,limit=1] Health
+expect following entity data: [1-9][0-9]?(?:\.0)?f$
+cmd execute if entity @e[type=minecraft:cow,tag=motion_protected,limit=1] if data entity @e[type=minecraft:cow,tag=motion_protected,limit=1] {OnGround:0b} if data entity @e[type=minecraft:cow,tag=motion_protected,limit=1] active_effects[{id:"alexscaves:bubbled"}] if data entity @e[type=minecraft:cow,tag=motion_protected,limit=1] active_effects[{id:"minecraft:water_breathing"}] unless entity @e[type=minecraft:cow,tag=motion_protected,x=3734.5,y=134,z=3733.5,distance=..0.1,limit=1] run say BUBBLED_MOTION_MOTION_PROTECTED_LIVE
+expect BUBBLED_MOTION_MOTION_PROTECTED_LIVE$
+cmd data get entity @e[type=minecraft:cow,tag=motion_protected,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:cow,tag=motion_protected,limit=1] Pos
+expect following entity data: \[.*d\]$
+cmd data get entity @e[type=minecraft:cow,tag=motion_protected,limit=1] Motion
+expect following entity data: \[.*d\]$
+cmd data get entity @e[type=minecraft:cow,tag=motion_protected,limit=1] Motion[0]
+expect following entity data: 0\.[0-9]*[1-9][0-9]*d$
+cmd data get entity @e[type=minecraft:cow,tag=motion_protected,limit=1] Motion[2]
+expect following entity data: -0\.[0-9]*[1-9][0-9]*d$
+cmd data get entity @e[type=minecraft:cow,tag=motion_protected,limit=1] Health
+expect following entity data: [1-9][0-9]?(?:\.0)?f$
+# The actual four-tick relative positions and raw velocities must show positive X and negative Z movement. Paid subject velocity/control ratios on each horizontal axis must be (0.8_f32 as f64)^4 within 1e-6; both horizontal displacements are strictly smaller. Their Y velocities/positions and both controls' relative positions/velocities must agree within 1e-6, with no health change during the movement sample. Compare actual values; a raw regex or controlled initial setup is not proof.
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:6b,id:"alexscaves:sea_staff",count:1,components:{"minecraft:damage":6,"minecraft:custom_data":{Marker:202}}}] if data entity @e[type=minecraft:cow,tag=staff_subject,limit=1] active_effects[{id:"alexscaves:bubbled"}] unless data entity @e[type=minecraft:cow,tag=dry_control,limit=1] active_effects[{id:"alexscaves:bubbled"}] if data entity @e[type=minecraft:cow,tag=motion_protected,limit=1] active_effects[{id:"alexscaves:bubbled"}] if data entity @e[type=minecraft:cow,tag=motion_protected,limit=1] active_effects[{id:"minecraft:water_breathing"}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{Marker:202}}}}] unless entity @e[type=alexscaves:water_bolt] run say BUBBLED_MOTION_WARM_REAL_CUSTODY
+expect BUBBLED_MOTION_WARM_REAL_CUSTODY$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+client disconnect
+restart
+client reconnect {"timeout_ms":120000}
+client wait_resource_pack {"required":true,"timeout_ms":120000}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:6b,id:"alexscaves:sea_staff",count:1,components:{"minecraft:damage":6,"minecraft:custom_data":{Marker:202}}}] if data entity @e[type=minecraft:cow,tag=staff_subject,limit=1] active_effects[{id:"alexscaves:bubbled"}] unless data entity @e[type=minecraft:cow,tag=dry_control,limit=1] active_effects[{id:"alexscaves:bubbled"}] if data entity @e[type=minecraft:cow,tag=motion_protected,limit=1] active_effects[{id:"alexscaves:bubbled"}] if data entity @e[type=minecraft:cow,tag=motion_protected,limit=1] active_effects[{id:"minecraft:water_breathing"}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{Marker:202}}}}] unless entity @e[type=alexscaves:water_bolt] run say BUBBLED_MOTION_COLD_REAL_CUSTODY
+expect BUBBLED_MOTION_COLD_REAL_CUSTODY$
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd execute if entity @e[type=minecraft:cow,tag=staff_subject]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=minecraft:cow,tag=staff_subject,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:cow,tag=staff_subject,limit=1] Pos
+expect following entity data: \[.*d\]$
+cmd data get entity @e[type=minecraft:cow,tag=staff_subject,limit=1] Motion
+expect following entity data: \[.*d\]$
+cmd data get entity @e[type=minecraft:cow,tag=staff_subject,limit=1] Health
+expect following entity data: [1-9][0-9]?(?:\.0)?f$
+cmd execute if entity @e[type=minecraft:cow,tag=dry_control]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=minecraft:cow,tag=dry_control,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:cow,tag=dry_control,limit=1] Pos
+expect following entity data: \[.*d\]$
+cmd data get entity @e[type=minecraft:cow,tag=dry_control,limit=1] Motion
+expect following entity data: \[.*d\]$
+cmd data get entity @e[type=minecraft:cow,tag=dry_control,limit=1] Health
+expect following entity data: [1-9][0-9]?(?:\.0)?f$
+cmd execute if entity @e[type=minecraft:cow,tag=motion_protected]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=minecraft:cow,tag=motion_protected,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:cow,tag=motion_protected,limit=1] Pos
+expect following entity data: \[.*d\]$
+cmd data get entity @e[type=minecraft:cow,tag=motion_protected,limit=1] Motion
+expect following entity data: \[.*d\]$
+cmd data get entity @e[type=minecraft:cow,tag=motion_protected,limit=1] Health
+expect following entity data: [1-9][0-9]?(?:\.0)?f$
+client assert_no_render_errors
+client disconnect
+stop

@@ -185,6 +185,8 @@ pub static MOBS: abi::MobsV1 = abi::MobsV1 {
     biome_spawn_entries,
     biome_spawner_position,
     set_persistent,
+    has_tracked_living_kind,
+    consume_zero_thrown_snowball_contact: crate::entities::consume_zero_thrown_snowball_contact,
 };
 
 static ADVANCEMENT_COMPLETED: Mutex<Vec<abi::AdvancementCompletedFn>> = Mutex::new(Vec::new());
@@ -2558,9 +2560,12 @@ unsafe extern "C" fn remove_named_modifier(raw: EntityRef, attribute: Str, id: S
     }
 }
 
-pub static MOB_LIFECYCLE: abi::MobLifecycleV1WitchCarrier = abi::MobLifecycleV1WitchCarrier {
-    base: mob_lifecycle_prefix(size_of::<abi::MobLifecycleV1WitchCarrier>()),
-    suppress_witch_self_drink,
+pub static MOB_LIFECYCLE: abi::MobLifecycleV1FallDamageReduction = abi::MobLifecycleV1FallDamageReduction {
+    base: abi::MobLifecycleV1WitchCarrier {
+        base: mob_lifecycle_prefix(size_of::<abi::MobLifecycleV1FallDamageReduction>()),
+        suppress_witch_self_drink,
+    },
+    set_fall_damage_reduction,
 };
 
 const fn mob_lifecycle_prefix(size: usize) -> abi::MobLifecycleV1Push {
@@ -2627,6 +2632,7 @@ struct Lifecycle {
     pushed_by_fluids: Option<bool>,
     fire_immune: bool,
     witch_self_drink_disabled: bool,
+    fall_damage_reduction: Option<u8>,
 }
 
 unsafe extern "C" fn configure_lifecycle(
@@ -2885,6 +2891,23 @@ unsafe extern "C" fn suppress_witch_self_drink(reg: Reg, kind: Str) -> i32 {
     code::OK
 }
 
+unsafe extern "C" fn set_fall_damage_reduction(reg: Reg, kind: Str, reduction: u8) -> i32 {
+    if !(1..=64).contains(&reduction) {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: staging and kind are borrowed for this registration call.
+    let (staging, kind) = unsafe { (native::staging(reg), kind.str()) };
+    let Some(mob) = staging.mobs.iter_mut().find(|mob| mob.id == kind) else {
+        return code::INVALID_DEFINITION;
+    };
+    let lifecycle = mob.lifecycle.get_or_insert_with(Lifecycle::default);
+    if lifecycle.fall_damage_reduction.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    lifecycle.fall_damage_reduction = Some(reduction);
+    code::OK
+}
+
 unsafe extern "C" fn exclude_push_pair(reg: Reg, first: Str, second: Str) -> i32 {
     // SAFETY: both identifiers and the staging area are borrowed for this registration.
     let (staging, first, second) = unsafe { (native::staging(reg), first.str(), second.str()) };
@@ -2950,6 +2973,7 @@ pub fn mob_profile(entity: &pumpkin_core::entity::Entity) -> Option<EmbeddedMobP
             .as_ref()
             .map(|p| EmbeddedMobProfile {
                 carrier_overrides: p.carrier_overrides,
+                fall_damage_reduction: p.fall_damage_reduction,
                 experience_reward: p.experience_reward,
                 standing_fluids: p.standing_fluids,
                 pushed_by_fluids: p.pushed_by_fluids,
@@ -3046,6 +3070,7 @@ fn profile_for_kind(kind: &str) -> Option<EmbeddedMobProfile> {
     }
     Some(EmbeddedMobProfile {
         carrier_overrides: flags,
+        fall_damage_reduction: config.fall_damage_reduction.unwrap_or(0),
         experience_reward: config.experience_reward,
         standing_fluids,
         pushed_by_fluids: config.pushed_by_fluids != Some(false),
@@ -3846,6 +3871,40 @@ fn types() -> RwLockReadGuard<'static, BTreeMap<&'static str, Registration>> {
 
 fn types_mut() -> RwLockWriteGuard<'static, BTreeMap<&'static str, Registration>> {
     TYPES.write().unwrap_or_else(PoisonError::into_inner)
+}
+
+
+unsafe extern "C" fn has_tracked_living_kind(raw: WorldRef, kind: Str) -> i32 {
+    if kind.ptr.is_null() || !(1..=256).contains(&kind.len) {
+        return -1;
+    }
+    // SAFETY: the world and bounded kind are borrowed for the query.
+    let (Some(world), Ok(kind)) = (
+        unsafe { world(raw) },
+        std::str::from_utf8(unsafe { kind.bytes() }),
+    ) else {
+        return -1;
+    };
+    if !types().contains_key(kind) {
+        return -1;
+    }
+    i32::from(world.entities.load().iter().any(|entity| {
+        let base = entity.get_entity();
+        !base.is_removed()
+            && std::ptr::eq(base.world.load_full().as_ref(), world)
+            && registered_kind(entity.as_ref()) == Some(kind)
+            && entity
+                .get_living_entity()
+                .is_some_and(pumpkin_core::entity::living::LivingEntity::is_alive)
+            && world.is_loaded(&BlockPos::floored_v(base.pos.load()))
+            && world
+                .entity_tracker
+                .get_tracked_entity(base.entity_id)
+                .is_some_and(|tracker| {
+                    tracker.entity.get_entity().entity_uuid == base.entity_uuid
+                        && tracker.has_viewers()
+                })
+    }))
 }
 
 pub fn registered_kinds() -> Vec<&'static str> {

@@ -11,6 +11,7 @@ use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError,
     content::{self, Content, ContentEvent, World, WorldExtension},
     entities::{self, Entity},
+    mobs,
     stacks::{self, Displays, ItemDisplay},
     worldgen_configured_features::{Context, Region},
 };
@@ -28,6 +29,7 @@ type RemoteKey = (&'static str, Pos);
 #[derive(Clone, Copy, PartialEq, Eq)]
 struct Observation {
     id: i32,
+    uuid: [u8; 16],
     seen: i64,
     until_stopped: bool,
 }
@@ -35,6 +37,10 @@ struct Observation {
 impl Observation {
     fn can_still_sound(self, now: i64) -> bool {
         self.until_stopped || self.seen.saturating_add(SIGNAL_EXPIRY) > now
+    }
+
+    fn matches_identity(self, id: i32, uuid: Option<[u8; 16]>) -> bool {
+        self.id == id && uuid == Some(self.uuid)
     }
 }
 
@@ -76,6 +82,7 @@ static STATES: OnceLock<[[Option<u32>; 2]; 2]> = OnceLock::new();
 pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
     content.require_dynamic_comparator_output()?;
     content.require_extension(WorldExtension::ContentEntityTransaction)?;
+    mobs::require()?.require_extension(mobs::MobsExtension::Taming)?;
     let _ = DISPLAYS.set(stacks::require_displays()?);
     Ok(())
 }
@@ -149,10 +156,11 @@ fn save_furnace(world: World<'_>, pos: Pos, furnace: Option<Pos>) -> bool {
     fastnbt::to_bytes(&nbt).is_ok_and(|bytes| world.compare_entity(pos, &snapshot, &bytes))
 }
 
-/// Nucleepers pulsing every ten ticks reach already loaded Sirens in the
-/// release-radius sphere. The short-lived contact isn't a saved redstone state.
+/// A released Nucleeper alerts within the ten-tick search sphere. After the
+/// actual live contact, the Siren follows that source until it disarms or is removed.
+/// This observation is never saved as redstone or across an unloaded Siren.
 pub(crate) fn remote_nucleeper(world: World<'_>, mob: Entity<'_>) {
-    remote_source(world, mob);
+    notify_source(world, mob, true);
 }
 
 pub(crate) fn remote_source(world: World<'_>, mob: Entity<'_>) {
@@ -166,9 +174,12 @@ pub(crate) fn remote_tremorzilla(world: World<'_>, mob: Entity<'_>) {
 }
 
 fn notify_source(world: World<'_>, mob: Entity<'_>, until_stopped: bool) {
-    let (Some(dimension), Some(now), Some(view)) =
-        (world.dimension_id(), world.game_time(), mob.view())
-    else {
+    let (Some(dimension), Some(now), Some(view), Some(uuid)) = (
+        world.dimension_id(),
+        world.game_time(),
+        mob.view(),
+        mobs::require().ok().and_then(|api| api.uuid(mob)),
+    ) else {
         return;
     };
     let origin = Pos::from_coords(view.position);
@@ -201,6 +212,7 @@ fn notify_source(world: World<'_>, mob: Entity<'_>, until_stopped: bool) {
         row.retain(|source| source.can_still_sound(now) && source.id != id);
         row.push(Observation {
             id,
+            uuid,
             seen: now,
             until_stopped,
         });
@@ -208,9 +220,12 @@ fn notify_source(world: World<'_>, mob: Entity<'_>, until_stopped: bool) {
 }
 
 fn remote_active(world: World<'_>, pos: Pos) -> bool {
-    let (Some(dimension), Some(now), Ok(native)) =
-        (world.dimension_id(), world.game_time(), entities::require())
-    else {
+    let (Some(dimension), Some(now), Ok(native), Ok(identities)) = (
+        world.dimension_id(),
+        world.game_time(),
+        entities::require(),
+        mobs::require(),
+    ) else {
         return false;
     };
     // Never hold this (or the Siren display registry) across a native actor lookup.
@@ -236,6 +251,9 @@ fn remote_active(world: World<'_>, pos: Pos) -> bool {
         let sounding =
             native
                 .with_entity(world, observation.id, |source| {
+                    if !observation.matches_identity(source.id(), identities.uuid(source)) {
+                        return false;
+                    }
                     match crate::mob_catalog::logical_entity_id(source) {
                         crate::nucleeper::ID => crate::nucleeper::is_sounding(world, source),
                         crate::tremorzilla::ID => crate::tremorzilla::is_sounding_sirens(source),
@@ -452,4 +470,31 @@ pub(crate) fn generate(region: &mut Region<'_>, context: Context<'_>) -> bool {
     region
         .read(pos)
         .is_some_and(|old| region.replace(pos, old, siren))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn held_remote_observation_preserves_live_contact_but_not_reused_id() {
+        let observed = Observation {
+            id: 17,
+            uuid: [42; 16],
+            seen: 10,
+            until_stopped: true,
+        };
+        assert!(observed.can_still_sound(100));
+        assert!(observed.matches_identity(17, Some([42; 16])));
+        assert!(!observed.matches_identity(17, Some([43; 16])));
+        assert!(!observed.matches_identity(18, Some([42; 16])));
+        assert!(!observed.matches_identity(17, None));
+
+        let transient = Observation {
+            until_stopped: false,
+            ..observed
+        };
+        assert!(transient.can_still_sound(29));
+        assert!(!transient.can_still_sound(30));
+    }
 }

@@ -42,6 +42,7 @@ pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
     entities::require()?.require_extension(EntitiesExtension::CombatRandom)?;
     entities::require()?.require_extension(EntitiesExtension::WaterContact)?;
     mobs::require_physics()?;
+    mobs::require_fall_damage_reduction()?;
     moddedmc_api::tags::require()?;
     let ai = mob_ai::require()?;
     ai.require_extension(MobAiExtension::Combat)?;
@@ -60,6 +61,7 @@ pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
 
 pub(crate) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let missing = |_| RegistrationError::InvalidDefinition;
+    mobs::require_fall_damage_reduction().map_err(missing)?.configure(reg, ID, 5)?;
     let ai = mob_ai::require().map_err(missing)?;
     ai.replace_goals(reg, ID)?;
     ai.on_hurt(reg, ID, crate::mob_catalog::before_hurt)?;

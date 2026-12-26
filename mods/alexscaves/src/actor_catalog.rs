@@ -51,6 +51,7 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
     let physical = projectile_world::require_named_actors().map_err(missing)?;
     let catalog: Vec<Definition> = serde_json::from_str(include_str!("actor_catalog_2_0_2.json"))
         .map_err(|_| RegistrationError::InvalidDefinition)?;
+    let tephra_supported = crate::tephra::enable_support();
     let kind = actors.register(registry, |event| {
         if crate::submarine::actor_event(&event) {
             return true;
@@ -94,7 +95,7 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
         if crate::spears::actor_event(&event) {
             return false;
         }
-        if crate::extinction_spear::actor_event(&event) {
+        if crate::extinction_spear::actor_event(&event) || crate::tephra::actor_event(&event) {
             return false;
         }
         if crate::relicheirus::actor_event(&event) || crate::atlatitan::stomp::actor_event(&event) {
@@ -126,6 +127,17 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
             projectile_world::require_named_commands()
                 .map_err(missing)?
                 .register::<crate::dreadbow::Factory>(
+                    registry,
+                    &definition.id,
+                    definition.width,
+                    definition.height,
+                )?;
+            continue;
+        }
+        if tephra_supported && definition.id == crate::tephra::ID {
+            projectile_world::require_named_commands()
+                .map_err(missing)?
+                .register::<crate::tephra::Factory>(
                     registry,
                     &definition.id,
                     definition.width,

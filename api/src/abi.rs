@@ -4671,7 +4671,36 @@ pub struct WorldExplosionV3 {
     pub exact_cell_without_loot: unsafe extern "C" fn(WorldRef, Pos, u32, Vec3, f32) -> bool,
 }
 
+/// Borrowed registered terrain profile for one bounded mob impact.
+#[repr(C)]
+pub struct FlatMobTerrain {
+    pub stop_tag: Str,
+    pub regeneration_tag: Str,
+    pub replacement_state: u32,
+}
+
+/// Optional bounded flat mob terrain profile with one authored entity-effect phase.
+#[repr(C)]
+pub struct WorldExplosionV4 {
+    pub base: WorldExplosionV3,
+    /// Run loaded fluid-transparent rays and protected terrain finalization.
+    /// The source and regeneration replacement must have the same registered owner.
+    pub flat_mob_terrain_with: unsafe extern "C" fn(
+        EntityRef,
+        Vec3,
+        f32,
+        *const FlatMobTerrain,
+        *mut c_void,
+        unsafe extern "C" fn(*mut c_void) -> bool,
+    ) -> bool,
+}
+
 const _: () = {
+    assert!(std::mem::offset_of!(WorldExplosionV4, base) == 0);
+    assert!(
+        std::mem::offset_of!(WorldExplosionV4, flat_mob_terrain_with)
+            == size_of::<WorldExplosionV3>()
+    );
     assert!(std::mem::offset_of!(WorldExplosionV3, base) == 0);
     assert!(
         std::mem::offset_of!(WorldExplosionV3, exact_cell_without_loot)
@@ -11113,6 +11142,13 @@ pub struct MobsV1 {
     /// Set or clear the native saved PersistenceRequired flag. Does not override other
     /// reasons a mob cannot naturally despawn. False for a non-mob.
     pub set_persistent: unsafe extern "C" fn(EntityRef, bool) -> bool,
+    /// Is an actual live loaded logical kind tracked by at least one player?
+    /// Returns -1 for an unknown kind or unavailable world.
+    pub has_tracked_living_kind: unsafe extern "C" fn(WorldRef, Str) -> i32,
+    /// Consume the actual active native Snowball entity contact with a zero thrown hit.
+    /// Returns -1 if unavailable, 0 if rejected, 1 if accepted by native damage. Both
+    /// nonnegative outcomes require retirement of that same projectile before returning.
+    pub consume_zero_thrown_snowball_contact: unsafe extern "C" fn(EntityRef) -> i32,
 }
 
 pub mod villager_poi_kind {
@@ -12254,6 +12290,22 @@ pub struct MobLifecycleV1WitchCarrier {
     pub base: MobLifecycleV1Push,
     pub suppress_witch_self_drink: unsafe extern "C" fn(Reg, Str) -> i32,
 }
+
+/// Apply a registered kind's released integer reduction to physical fall damage.
+#[repr(C)]
+pub struct MobLifecycleV1FallDamageReduction {
+    pub base: MobLifecycleV1WitchCarrier,
+    /// Register a positive reduction of 1..=64 on this mod's own staged kind.
+    pub set_fall_damage_reduction: unsafe extern "C" fn(Reg, Str, u8) -> i32,
+}
+
+const _: () = {
+    assert!(std::mem::offset_of!(MobLifecycleV1FallDamageReduction, base) == 0);
+    assert!(std::mem::offset_of!(MobLifecycleV1FallDamageReduction, set_fall_damage_reduction)
+        == size_of::<MobLifecycleV1WitchCarrier>());
+    assert!(size_of::<MobLifecycleV1FallDamageReduction>()
+        == size_of::<MobLifecycleV1WitchCarrier>() + size_of::<usize>());
+};
 
 const _: () = {
     assert!(std::mem::offset_of!(MobLifecycleV1WitchCarrier, base) == 0);

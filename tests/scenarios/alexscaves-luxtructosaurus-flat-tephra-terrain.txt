@@ -1,0 +1,491 @@
+# Exact released Lux natural Tephra terrain/fissure. Real paid marked dispenser eggs, live survival target, no synthetic Tephra/impact/regen state.
+# Every count clones only an exact matching ordinary state into its own high empty diagnostic layer; source terrain never edited by count. Compare actual paired clone/fill receipts.
+# -Seed 12345 -ViewDistance 4 -SimulationDistance 4
+mods target/mods/alexscaves.mmc
+start frozen
+cmd difficulty normal
+cmd weather clear
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd gamerule minecraft:random_tick_speed 0
+cmd gamerule minecraft:mob_griefing false
+cmd gamerule minecraft:mob_explosion_drop_decay false
+cmd forceload add 1008 1008 1071 1071
+cmd forceload add 1136 1008 1199 1071
+cmd forceload add 2000 1040 2015 1055
+await-cmd 55 lux-flat-all-real-arenas-loaded$ && execute if loaded 1008 150 1008 if loaded 1008 240 1008 if loaded 1008 150 1024 if loaded 1008 240 1024 if loaded 1008 150 1040 if loaded 1008 240 1040 if loaded 1008 150 1056 if loaded 1008 240 1056 if loaded 1024 150 1008 if loaded 1024 240 1008 if loaded 1024 150 1024 if loaded 1024 240 1024 if loaded 1024 150 1040 if loaded 1024 240 1040 if loaded 1024 150 1056 if loaded 1024 240 1056 if loaded 1040 150 1008 if loaded 1040 240 1008 if loaded 1040 150 1024 if loaded 1040 240 1024 if loaded 1040 150 1040 if loaded 1040 240 1040 if loaded 1040 150 1056 if loaded 1040 240 1056 if loaded 1056 150 1008 if loaded 1056 240 1008 if loaded 1056 150 1024 if loaded 1056 240 1024 if loaded 1056 150 1040 if loaded 1056 240 1040 if loaded 1056 150 1056 if loaded 1056 240 1056 if loaded 1136 150 1008 if loaded 1136 240 1008 if loaded 1136 150 1024 if loaded 1136 240 1024 if loaded 1136 150 1040 if loaded 1136 240 1040 if loaded 1136 150 1056 if loaded 1136 240 1056 if loaded 1152 150 1008 if loaded 1152 240 1008 if loaded 1152 150 1024 if loaded 1152 240 1024 if loaded 1152 150 1040 if loaded 1152 240 1040 if loaded 1152 150 1056 if loaded 1152 240 1056 if loaded 1168 150 1008 if loaded 1168 240 1008 if loaded 1168 150 1024 if loaded 1168 240 1024 if loaded 1168 150 1040 if loaded 1168 240 1040 if loaded 1168 150 1056 if loaded 1168 240 1056 if loaded 1184 150 1008 if loaded 1184 240 1008 if loaded 1184 150 1024 if loaded 1184 240 1024 if loaded 1184 150 1040 if loaded 1184 240 1040 if loaded 1184 150 1056 if loaded 1184 240 1056 if loaded 2000 150 1040 run say lux-flat-all-real-arenas-loaded
+cmd fill 1008 148 1008 1071 148 1071 minecraft:bedrock
+cmd fill 1008 149 1008 1071 149 1071 minecraft:smooth_stone
+cmd fill 1008 150 1008 1071 156 1071 minecraft:air
+cmd fill 1008 157 1008 1071 163 1071 minecraft:air
+cmd fill 1008 164 1008 1071 170 1071 minecraft:air
+cmd fill 1008 171 1008 1071 177 1071 minecraft:air
+cmd fill 1008 178 1008 1071 184 1071 minecraft:air
+cmd fill 1008 185 1008 1071 187 1071 minecraft:air
+cmd fill 1029 188 1029 1051 188 1051 minecraft:deepslate
+cmd fill 1039 153 1053 1041 153 1057 minecraft:smooth_stone
+cmd fill 1008 240 1008 1071 240 1071 minecraft:air
+cmd fill 1136 148 1008 1199 148 1071 minecraft:bedrock
+cmd fill 1136 149 1008 1199 149 1071 minecraft:smooth_stone
+cmd fill 1136 150 1008 1199 156 1071 minecraft:air
+cmd fill 1136 157 1008 1199 163 1071 minecraft:air
+cmd fill 1136 164 1008 1199 170 1071 minecraft:air
+cmd fill 1136 171 1008 1199 177 1071 minecraft:air
+cmd fill 1136 178 1008 1199 184 1071 minecraft:air
+cmd fill 1136 185 1008 1199 187 1071 minecraft:air
+cmd fill 1157 188 1029 1179 188 1051 minecraft:deepslate
+cmd fill 1167 153 1053 1169 153 1057 minecraft:smooth_stone
+cmd fill 1136 240 1008 1199 240 1071 minecraft:air
+cmd fill 2002 149 1042 2013 149 1053 minecraft:smooth_stone
+cmd fill 2002 150 1042 2013 155 1053 minecraft:air
+cmd fill 1144 149 1008 1145 149 1071 minecraft:bedrock
+cmd fill 1146 149 1008 1147 149 1071 minecraft:dirt
+cmd fill 1148 149 1008 1149 149 1071 minecraft:clay
+cmd fill 1150 149 1008 1151 149 1071 minecraft:obsidian
+cmd fill 1152 149 1008 1153 149 1071 alexscaves:flood_basalt
+cmd fill 1154 149 1008 1155 149 1071 minecraft:bedrock
+cmd fill 1156 149 1008 1157 149 1071 minecraft:dirt
+cmd fill 1158 149 1008 1159 149 1071 minecraft:clay
+cmd fill 1160 149 1008 1161 149 1071 minecraft:obsidian
+cmd fill 1162 149 1008 1163 149 1071 alexscaves:flood_basalt
+cmd fill 1164 149 1008 1165 149 1071 minecraft:bedrock
+cmd fill 1166 149 1008 1167 149 1071 minecraft:dirt
+cmd fill 1168 149 1008 1169 149 1071 minecraft:clay
+cmd fill 1170 149 1008 1171 149 1071 minecraft:obsidian
+cmd fill 1172 149 1008 1173 149 1071 alexscaves:flood_basalt
+cmd fill 1174 149 1008 1175 149 1071 minecraft:bedrock
+cmd fill 1176 149 1008 1177 149 1071 minecraft:dirt
+cmd fill 1178 149 1008 1179 149 1071 minecraft:clay
+cmd fill 1180 149 1008 1181 149 1071 minecraft:obsidian
+cmd fill 1182 149 1008 1183 149 1071 alexscaves:flood_basalt
+cmd fill 1184 149 1008 1185 149 1071 minecraft:bedrock
+cmd fill 1186 149 1008 1187 149 1071 minecraft:dirt
+cmd fill 1188 149 1008 1189 149 1071 minecraft:clay
+cmd fill 1190 149 1008 1191 149 1071 minecraft:obsidian
+cmd fill 1192 149 1008 1193 149 1071 alexscaves:flood_basalt
+cmd fill 1136 150 1036 1199 150 1036 minecraft:bedrock
+cmd fill 1136 150 1008 1199 150 1035 minecraft:water[level=0]
+await-cmd 15 lux-flat-grief-exact-release-tags-and-ordinary-terrain$ && execute if block 1144 149 1040 minecraft:bedrock if block 1146 149 1040 minecraft:dirt if block 1146 149 1040 #alexscaves:regenerates_after_primordial_boss_fight if block 1148 149 1040 minecraft:clay unless block 1148 149 1040 #alexscaves:regenerates_after_primordial_boss_fight if block 1150 149 1040 minecraft:obsidian unless block 1150 149 1040 #alexscaves:unmovable if block 1152 149 1040 alexscaves:flood_basalt if block 1152 149 1040 #alexscaves:regenerates_after_primordial_boss_fight if block 1144 149 1040 #alexscaves:unmovable if block 1146 150 1030 minecraft:water[level=0] if block 1168 150 1036 minecraft:bedrock if block 1168 150 1040 minecraft:air if block 1168 188 1040 minecraft:deepslate run say lux-flat-grief-exact-release-tags-and-ordinary-terrain
+botstart keeper
+await 30 \[bot\] joined as keeper
+bot physics manual
+cmd gamemode spectator keeper
+cmd tp keeper 1040.5 154 1054.5 180 0
+await 15 \[bot\] teleported to .*1040\.5.*1054\.5
+cmd attribute keeper minecraft:max_health base set 300
+cmd attribute keeper minecraft:knockback_resistance base set 1
+cmd effect give keeper minecraft:instant_health 1 8 true
+cmd setblock 1010 150 1069 minecraft:dispenser[facing=up]
+cmd item replace block 1010 150 1069 container.0 with alexscaves:spawn_egg_luxtructosaurus[minecraft:custom_data={LuxTerrainEgg:976}]
+await-cmd 15 lux-flat-keep-actual-marked-egg-before$ && execute if block 1010 150 1069 minecraft:dispenser[facing=up] if data block 1010 150 1069 Items[{Slot:0b,id:"alexscaves:spawn_egg_luxtructosaurus",count:1,components:{"minecraft:custom_data":{LuxTerrainEgg:976}}}] run say lux-flat-keep-actual-marked-egg-before
+cmd setblock 1009 150 1069 minecraft:redstone_block
+cmd setblock 1138 150 1069 minecraft:dispenser[facing=up]
+cmd item replace block 1138 150 1069 container.0 with alexscaves:spawn_egg_luxtructosaurus[minecraft:custom_data={LuxTerrainEgg:977}]
+await-cmd 15 lux-flat-grief-actual-marked-egg-before$ && execute if block 1138 150 1069 minecraft:dispenser[facing=up] if data block 1138 150 1069 Items[{Slot:0b,id:"alexscaves:spawn_egg_luxtructosaurus",count:1,components:{"minecraft:custom_data":{LuxTerrainEgg:977}}}] run say lux-flat-grief-actual-marked-egg-before
+cmd setblock 1137 150 1069 minecraft:redstone_block
+await-cmd 10 The game time is \d+ tick\(s\)$ && time query gametime
+cmd tick sprint 8t
+await 25 commands.tick.sprint.report
+cmd tick freeze
+await-cmd 10 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 12 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:luxtructosaurus,x=1011,y=150,z=1069,distance=..8]
+await-cmd 15 lux-flat-keep-real-egg-paid$ && execute if entity @e[type=alexscaves:luxtructosaurus,x=1011,y=150,z=1069,distance=..8] if block 1010 150 1069 minecraft:dispenser[facing=up] unless data block 1010 150 1069 Items[0] run say lux-flat-keep-real-egg-paid
+cmd tag @e[type=alexscaves:luxtructosaurus,x=1011,y=150,z=1069,distance=..8] add lux_flat_keep
+cmd setblock 1009 150 1069 minecraft:air
+cmd data merge entity @e[type=alexscaves:luxtructosaurus,tag=lux_flat_keep,limit=1] {NoAI:1b,PersistenceRequired:1b,Health:149f,Pos:[1040.5d,150d,1040.5d],Motion:[0d,0d,0d]}
+cmd attribute @e[type=alexscaves:luxtructosaurus,tag=lux_flat_keep,limit=1] minecraft:movement_speed base set 0
+await-cmd 15 lux-flat-keep-real-wounded-paid-source$ && execute if entity @e[type=alexscaves:luxtructosaurus,tag=lux_flat_keep,nbt={Health:149f,NoAI:1b},limit=1] if block 1010 150 1069 minecraft:dispenser[facing=up] unless data block 1010 150 1069 Items[0] if block 1040 149 1040 minecraft:smooth_stone unless entity @e[type=minecraft:item,x=1008,y=150,z=1008,dx=63,dy=40,dz=63,nbt={Item:{id:"alexscaves:spawn_egg_luxtructosaurus"}}] run say lux-flat-keep-real-wounded-paid-source
+await-cmd 12 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:luxtructosaurus,tag=lux_flat_keep,limit=1] UUID
+await-cmd 12 following entity data: \[[^\]]+\]$ && data get entity @e[type=alexscaves:luxtructosaurus,tag=lux_flat_keep,limit=1] Pos
+await-cmd 12 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:luxtructosaurus,x=1139,y=150,z=1069,distance=..8]
+await-cmd 15 lux-flat-grief-real-egg-paid$ && execute if entity @e[type=alexscaves:luxtructosaurus,x=1139,y=150,z=1069,distance=..8] if block 1138 150 1069 minecraft:dispenser[facing=up] unless data block 1138 150 1069 Items[0] run say lux-flat-grief-real-egg-paid
+cmd tag @e[type=alexscaves:luxtructosaurus,x=1139,y=150,z=1069,distance=..8] add lux_flat_grief
+cmd setblock 1137 150 1069 minecraft:air
+cmd data merge entity @e[type=alexscaves:luxtructosaurus,tag=lux_flat_grief,limit=1] {NoAI:1b,PersistenceRequired:1b,Health:149f,Pos:[1168.5d,150d,1040.5d],Motion:[0d,0d,0d]}
+cmd attribute @e[type=alexscaves:luxtructosaurus,tag=lux_flat_grief,limit=1] minecraft:movement_speed base set 0
+await-cmd 15 lux-flat-grief-real-wounded-paid-source$ && execute if entity @e[type=alexscaves:luxtructosaurus,tag=lux_flat_grief,nbt={Health:149f,NoAI:1b},limit=1] if block 1138 150 1069 minecraft:dispenser[facing=up] unless data block 1138 150 1069 Items[0] if block 1168 149 1040 minecraft:clay unless entity @e[type=minecraft:item,x=1136,y=150,z=1008,dx=63,dy=40,dz=63,nbt={Item:{id:"alexscaves:spawn_egg_luxtructosaurus"}}] run say lux-flat-grief-real-wounded-paid-source
+await-cmd 12 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:luxtructosaurus,tag=lux_flat_grief,limit=1] UUID
+await-cmd 12 following entity data: \[[^\]]+\]$ && data get entity @e[type=alexscaves:luxtructosaurus,tag=lux_flat_grief,limit=1] Pos
+bot expect entity-within 15 minecraft:ravager near 1040.5 150 1040.5 within 1 count 1
+await 18 \[bot\] did: expect entity-within 15 minecraft:ravager
+await-cmd 12 lux-flat-count-keep-initial-floor$ && say lux-flat-count-keep-initial-floor
+cmd clone 1008 149 1008 1071 149 1071 1008 240 1008 strict filtered minecraft:smooth_stone
+await 20 ^Successfully cloned 4096 block\(s\)$
+cmd fill 1008 240 1008 1071 240 1071 minecraft:air replace minecraft:smooth_stone strict
+await 20 ^Successfully filled 4096 block\(s\)$
+await-cmd 12 lux-flat-count-keep-initial-roof$ && say lux-flat-count-keep-initial-roof
+cmd clone 1029 188 1029 1051 188 1051 1029 240 1029 strict filtered minecraft:deepslate
+await 20 ^Successfully cloned 529 block\(s\)$
+cmd fill 1029 240 1029 1051 240 1051 minecraft:air replace minecraft:deepslate strict
+await 20 ^Successfully filled 529 block\(s\)$
+await-cmd 12 lux-flat-count-keep-initial-fire-absent$ && say lux-flat-count-keep-initial-fire-absent
+cmd clone 1008 150 1008 1071 150 1071 1008 240 1008 strict filtered minecraft:fire
+await 20 ^No blocks were cloned$
+cmd fill 1008 240 1008 1071 240 1071 minecraft:air replace minecraft:fire strict
+await 20 ^No blocks were filled$
+await-cmd 12 lux-flat-count-grief-initial-fissure-absent$ && say lux-flat-count-grief-initial-fissure-absent
+cmd clone 1136 149 1008 1199 149 1071 1136 240 1008 strict filtered alexscaves:fissure_primal_magma
+await 20 ^No blocks were cloned$
+cmd fill 1136 240 1008 1199 240 1071 minecraft:air replace alexscaves:fissure_primal_magma strict
+await 20 ^No blocks were filled$
+await-cmd 12 lux-flat-count-grief-initial-material-0$ && say lux-flat-count-grief-initial-material-0
+cmd clone 1136 149 1008 1199 149 1071 1136 240 1008 strict filtered minecraft:dirt
+await 20 ^Successfully cloned 640 block\(s\)$
+cmd fill 1136 240 1008 1199 240 1071 minecraft:air replace minecraft:dirt strict
+await 20 ^Successfully filled 640 block\(s\)$
+await-cmd 12 lux-flat-count-grief-initial-material-1$ && say lux-flat-count-grief-initial-material-1
+cmd clone 1136 149 1008 1199 149 1071 1136 240 1008 strict filtered minecraft:clay
+await 20 ^Successfully cloned 640 block\(s\)$
+cmd fill 1136 240 1008 1199 240 1071 minecraft:air replace minecraft:clay strict
+await 20 ^Successfully filled 640 block\(s\)$
+await-cmd 12 lux-flat-count-grief-initial-material-2$ && say lux-flat-count-grief-initial-material-2
+cmd clone 1136 149 1008 1199 149 1071 1136 240 1008 strict filtered minecraft:obsidian
+await 20 ^Successfully cloned 640 block\(s\)$
+cmd fill 1136 240 1008 1199 240 1071 minecraft:air replace minecraft:obsidian strict
+await 20 ^Successfully filled 640 block\(s\)$
+await-cmd 12 lux-flat-count-grief-initial-material-3$ && say lux-flat-count-grief-initial-material-3
+cmd clone 1136 149 1008 1199 149 1071 1136 240 1008 strict filtered alexscaves:flood_basalt
+await 20 ^Successfully cloned 640 block\(s\)$
+cmd fill 1136 240 1008 1199 240 1071 minecraft:air replace alexscaves:flood_basalt strict
+await 20 ^Successfully filled 640 block\(s\)$
+await-cmd 12 lux-flat-count-grief-initial-material-4$ && say lux-flat-count-grief-initial-material-4
+cmd clone 1136 149 1008 1199 149 1071 1136 240 1008 strict filtered minecraft:bedrock
+await 20 ^Successfully cloned 640 block\(s\)$
+cmd fill 1136 240 1008 1199 240 1071 minecraft:air replace minecraft:bedrock strict
+await 20 ^Successfully filled 640 block\(s\)$
+await-cmd 12 lux-flat-count-grief-initial-tagged-total$ && say lux-flat-count-grief-initial-tagged-total
+cmd clone 1136 149 1008 1199 149 1071 1136 240 1008 strict filtered #alexscaves:regenerates_after_primordial_boss_fight
+await 20 ^Successfully cloned 1280 block\(s\)$
+cmd fill 1136 240 1008 1199 240 1071 minecraft:air replace #alexscaves:regenerates_after_primordial_boss_fight strict
+await 20 ^Successfully filled 1280 block\(s\)$
+await-cmd 12 lux-flat-count-grief-initial-pure-water$ && say lux-flat-count-grief-initial-pure-water
+cmd clone 1136 150 1008 1199 150 1035 1136 240 1008 strict filtered minecraft:water[level=0]
+await 20 ^Successfully cloned 1792 block\(s\)$
+cmd fill 1136 240 1008 1199 240 1035 minecraft:air replace minecraft:water[level=0] strict
+await 20 ^Successfully filled 1792 block\(s\)$
+cmd gamemode spectator keeper
+cmd tp keeper 1040.5 154 1054.5 180 0
+await 15 \[bot\] teleported to .*1040\.5.*1054\.5
+cmd gamemode survival keeper
+await-cmd 15 lux-flat-keep-actual-survival-target$ && execute if entity @a[name=keeper,gamemode=survival,x=1040.5,y=154,z=1054.5,distance=..1,limit=1] if entity @e[type=alexscaves:luxtructosaurus,tag=lux_flat_keep,nbt={Health:149f,NoAI:1b},limit=1] if block 1010 150 1069 minecraft:dispenser[facing=up] unless data block 1010 150 1069 Items[0] run say lux-flat-keep-actual-survival-target
+await-cmd 12 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity keeper UUID
+await-cmd 12 following entity data: (?:300|[1-9][0-9]{0,2})(?:\.\d+)?f$ && data get entity keeper Health
+cmd data merge entity @e[type=alexscaves:luxtructosaurus,tag=lux_flat_keep,limit=1] {NoAI:0b}
+cmd tick rate 1
+await-cmd 10 The game time is \d+ tick\(s\)$ && time query gametime
+cmd tick unfreeze
+await 25 \[bot\] entity sound: alexscaves:luxtructosaurus_roar
+await 20 \[bot\] sound: alexscaves:tephra_whistle
+cmd tick freeze
+cmd tick rate 20
+await-cmd 10 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 12 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:tephra,x=1008,y=150,z=1008,dx=63,dy=40,dz=63]
+cmd tag @e[type=alexscaves:tephra,x=1008,y=150,z=1008,dx=63,dy=40,dz=63,limit=1] add lux_flat_first_real_flight
+await-cmd 15 lux-flat-first-real-paid-flight-before-cold$ && execute if entity @e[type=alexscaves:tephra,tag=lux_flat_first_real_flight,limit=1] if data entity @e[type=alexscaves:tephra,tag=lux_flat_first_real_flight,limit=1] data.moddedmc.native_actor_data if entity @e[type=alexscaves:luxtructosaurus,tag=lux_flat_keep,limit=1] if block 1010 150 1069 minecraft:dispenser[facing=up] unless data block 1010 150 1069 Items[0] if block 1040 188 1040 minecraft:deepslate run say lux-flat-first-real-paid-flight-before-cold
+await-cmd 12 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:tephra,tag=lux_flat_first_real_flight,limit=1] UUID
+await-cmd 12 following entity data: \[[^\]]+\]$ && data get entity @e[type=alexscaves:tephra,tag=lux_flat_first_real_flight,limit=1] Pos
+await-cmd 12 following entity data: \[B;[^\]]+\]$ && data get entity @e[type=alexscaves:tephra,tag=lux_flat_first_real_flight,limit=1] data.moddedmc.native_actor_data
+cmd data merge entity @e[type=alexscaves:luxtructosaurus,tag=lux_flat_keep,limit=1] {NoAI:1b,Motion:[0d,0d,0d]}
+await-cmd 12 lux-flat-first-flight-before-save$ && say lux-flat-first-flight-before-save
+await-cmd 10 The game time is \d+ tick\(s\)$ && time query gametime
+cmd save-all flush
+await 25 Saved the game
+bot quit
+stop
+start frozen
+cmd forceload add 1008 1008 1071 1071
+cmd forceload add 1136 1008 1199 1071
+cmd forceload add 2000 1040 2015 1055
+await-cmd 55 lux-flat-first-cold-actual-arenas-loaded$ && execute if loaded 1008 150 1008 if loaded 1008 240 1008 if loaded 1008 150 1024 if loaded 1008 240 1024 if loaded 1008 150 1040 if loaded 1008 240 1040 if loaded 1008 150 1056 if loaded 1008 240 1056 if loaded 1024 150 1008 if loaded 1024 240 1008 if loaded 1024 150 1024 if loaded 1024 240 1024 if loaded 1024 150 1040 if loaded 1024 240 1040 if loaded 1024 150 1056 if loaded 1024 240 1056 if loaded 1040 150 1008 if loaded 1040 240 1008 if loaded 1040 150 1024 if loaded 1040 240 1024 if loaded 1040 150 1040 if loaded 1040 240 1040 if loaded 1040 150 1056 if loaded 1040 240 1056 if loaded 1056 150 1008 if loaded 1056 240 1008 if loaded 1056 150 1024 if loaded 1056 240 1024 if loaded 1056 150 1040 if loaded 1056 240 1040 if loaded 1056 150 1056 if loaded 1056 240 1056 if loaded 1136 150 1008 if loaded 1136 240 1008 if loaded 1136 150 1024 if loaded 1136 240 1024 if loaded 1136 150 1040 if loaded 1136 240 1040 if loaded 1136 150 1056 if loaded 1136 240 1056 if loaded 1152 150 1008 if loaded 1152 240 1008 if loaded 1152 150 1024 if loaded 1152 240 1024 if loaded 1152 150 1040 if loaded 1152 240 1040 if loaded 1152 150 1056 if loaded 1152 240 1056 if loaded 1168 150 1008 if loaded 1168 240 1008 if loaded 1168 150 1024 if loaded 1168 240 1024 if loaded 1168 150 1040 if loaded 1168 240 1040 if loaded 1168 150 1056 if loaded 1168 240 1056 if loaded 1184 150 1008 if loaded 1184 240 1008 if loaded 1184 150 1024 if loaded 1184 240 1024 if loaded 1184 150 1040 if loaded 1184 240 1040 if loaded 1184 150 1056 if loaded 1184 240 1056 if loaded 2000 150 1040 run say lux-flat-first-cold-actual-arenas-loaded
+botstart keeper
+await 30 \[bot\] joined as keeper
+bot physics manual
+cmd gamemode spectator keeper
+cmd tp keeper 1040.5 154 1054.5 180 0
+await 15 \[bot\] teleported to .*1040\.5.*1054\.5
+bot expect entity-within 15 minecraft:ravager near 1040.5 150 1040.5 within 1 count 1
+await 18 \[bot\] did: expect entity-within 15 minecraft:ravager
+await-cmd 12 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity keeper UUID
+await-cmd 15 lux-flat-first-cold-same-paid-flight$ && execute if entity @e[type=alexscaves:tephra,tag=lux_flat_first_real_flight,limit=1] if data entity @e[type=alexscaves:tephra,tag=lux_flat_first_real_flight,limit=1] data.moddedmc.native_actor_data if entity @e[type=alexscaves:luxtructosaurus,tag=lux_flat_keep,nbt={Health:149f,NoAI:1b},limit=1] if block 1010 150 1069 minecraft:dispenser[facing=up] unless data block 1010 150 1069 Items[0] if block 1138 150 1069 minecraft:dispenser[facing=up] unless data block 1138 150 1069 Items[0] run say lux-flat-first-cold-same-paid-flight
+await-cmd 12 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:luxtructosaurus,tag=lux_flat_keep]
+await-cmd 12 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:luxtructosaurus,tag=lux_flat_grief]
+await-cmd 12 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:luxtructosaurus,tag=lux_flat_keep,limit=1] UUID
+await-cmd 12 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:luxtructosaurus,tag=lux_flat_grief,limit=1] UUID
+await-cmd 12 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:tephra,tag=lux_flat_first_real_flight,limit=1] UUID
+await-cmd 12 following entity data: \[[^\]]+\]$ && data get entity @e[type=alexscaves:tephra,tag=lux_flat_first_real_flight,limit=1] Pos
+await-cmd 12 following entity data: \[B;[^\]]+\]$ && data get entity @e[type=alexscaves:tephra,tag=lux_flat_first_real_flight,limit=1] data.moddedmc.native_actor_data
+await-cmd 12 lux-flat-first-cold-flight-session$ && say lux-flat-first-cold-flight-session
+await-cmd 10 The game time is \d+ tick\(s\)$ && time query gametime
+cmd tick sprint 16t
+await 35 \[bot\] (?:entity )?sound: alexscaves:tephra_hit$
+await 45 commands.tick.sprint.report
+cmd tick freeze
+await-cmd 10 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 15 lux-flat-first-cold-real-impact-retired$ && execute unless entity @e[type=alexscaves:tephra,tag=lux_flat_first_real_flight,limit=1] unless entity @e[type=alexscaves:tephra,x=1008,y=150,z=1008,dx=63,dy=40,dz=63] if entity @e[type=alexscaves:luxtructosaurus,tag=lux_flat_keep,nbt={Health:149f,NoAI:1b},limit=1] if block 1010 150 1069 minecraft:dispenser[facing=up] unless data block 1010 150 1069 Items[0] run say lux-flat-first-cold-real-impact-retired
+cmd gamemode spectator keeper
+cmd tp keeper 1040.5 154 1054.5 180 0
+await 15 \[bot\] teleported to .*1040\.5.*1054\.5
+cmd gamemode survival keeper
+await-cmd 15 lux-flat-keep-actual-survival-target$ && execute if entity @a[name=keeper,gamemode=survival,x=1040.5,y=154,z=1054.5,distance=..1,limit=1] if entity @e[type=alexscaves:luxtructosaurus,tag=lux_flat_keep,nbt={Health:149f,NoAI:1b},limit=1] if block 1010 150 1069 minecraft:dispenser[facing=up] unless data block 1010 150 1069 Items[0] run say lux-flat-keep-actual-survival-target
+await-cmd 12 lux-flat-keep-keep-before-roar$ && say lux-flat-keep-keep-before-roar
+cmd data merge entity @e[type=alexscaves:luxtructosaurus,tag=lux_flat_keep,limit=1] {NoAI:0b}
+await-cmd 15 lux-flat-keep-keep-real-ai$ && execute if entity @e[type=alexscaves:luxtructosaurus,tag=lux_flat_keep,limit=1] unless entity @e[type=alexscaves:luxtructosaurus,tag=lux_flat_keep,nbt={NoAI:1b}] if entity @a[name=keeper,gamemode=survival,limit=1] run say lux-flat-keep-keep-real-ai
+await-cmd 10 The game time is \d+ tick\(s\)$ && time query gametime
+cmd tick sprint 58t
+await 35 \[bot\] (?:entity )?sound: alexscaves:luxtructosaurus_roar$
+await 35 \[bot\] (?:entity )?sound: alexscaves:tephra_hit$
+await 45 commands.tick.sprint.report
+cmd tick freeze
+await-cmd 10 The game time is \d+ tick\(s\)$ && time query gametime
+cmd data merge entity @e[type=alexscaves:luxtructosaurus,tag=lux_flat_keep,limit=1] {NoAI:1b,Motion:[0d,0d,0d]}
+await-cmd 10 The game time is \d+ tick\(s\)$ && time query gametime
+cmd tick sprint 24t
+await 45 commands.tick.sprint.report
+cmd tick freeze
+await-cmd 10 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 15 lux-flat-keep-keep-real-flight-settled$ && execute if entity @e[type=alexscaves:luxtructosaurus,tag=lux_flat_keep,nbt={Health:149f,NoAI:1b},limit=1] unless entity @e[type=alexscaves:tephra,x=1008,y=150,z=1008,dx=63,dy=40,dz=63] if block 1010 150 1069 minecraft:dispenser[facing=up] unless data block 1010 150 1069 Items[0] run say lux-flat-keep-keep-real-flight-settled
+await-cmd 12 lux-flat-count-keep-post-keep-floor-identical$ && say lux-flat-count-keep-post-keep-floor-identical
+cmd clone 1008 149 1008 1071 149 1071 1008 240 1008 strict filtered minecraft:smooth_stone
+await 20 ^Successfully cloned 4096 block\(s\)$
+cmd fill 1008 240 1008 1071 240 1071 minecraft:air replace minecraft:smooth_stone strict
+await 20 ^Successfully filled 4096 block\(s\)$
+await-cmd 12 lux-flat-count-keep-post-keep-roof-identical$ && say lux-flat-count-keep-post-keep-roof-identical
+cmd clone 1029 188 1029 1051 188 1051 1029 240 1029 strict filtered minecraft:deepslate
+await 20 ^Successfully cloned 529 block\(s\)$
+cmd fill 1029 240 1029 1051 240 1051 minecraft:air replace minecraft:deepslate strict
+await 20 ^Successfully filled 529 block\(s\)$
+await-cmd 12 lux-flat-count-keep-post-keep-fissure-absent$ && say lux-flat-count-keep-post-keep-fissure-absent
+cmd clone 1008 149 1008 1071 149 1071 1008 240 1008 strict filtered alexscaves:fissure_primal_magma
+await 20 ^No blocks were cloned$
+cmd fill 1008 240 1008 1071 240 1071 minecraft:air replace alexscaves:fissure_primal_magma strict
+await 20 ^No blocks were filled$
+await-cmd 12 lux-flat-count-keep-post-keep-positive-supported-fire$ && say lux-flat-count-keep-post-keep-positive-supported-fire
+cmd clone 1008 150 1008 1071 150 1071 1008 240 1008 strict filtered minecraft:fire
+await 20 ^Successfully cloned [1-9][0-9]* block\(s\)$
+cmd fill 1008 240 1008 1071 240 1071 minecraft:air replace minecraft:fire strict
+await 20 ^Successfully filled [1-9][0-9]* block\(s\)$
+await-cmd 15 lux-flat-keep-no-terrain-loot-real-source$ && execute if entity @e[type=alexscaves:luxtructosaurus,tag=lux_flat_keep,nbt={Health:149f,NoAI:1b},limit=1] if block 1010 150 1069 minecraft:dispenser[facing=up] unless data block 1010 150 1069 Items[0] unless entity @e[type=minecraft:item,x=1008,y=150,z=1008,dx=63,dy=40,dz=63] run say lux-flat-keep-no-terrain-loot-real-source
+cmd gamerule minecraft:mob_griefing true
+cmd gamemode spectator keeper
+cmd tp keeper 1168.5 154 1054.5 180 0
+await 15 \[bot\] teleported to .*1168\.5.*1054\.5
+cmd gamemode survival keeper
+await-cmd 15 lux-flat-grief-actual-survival-target$ && execute if entity @a[name=keeper,gamemode=survival,x=1168.5,y=154,z=1054.5,distance=..1,limit=1] if entity @e[type=alexscaves:luxtructosaurus,tag=lux_flat_grief,nbt={Health:149f,NoAI:1b},limit=1] if block 1138 150 1069 minecraft:dispenser[facing=up] unless data block 1138 150 1069 Items[0] run say lux-flat-grief-actual-survival-target
+bot expect entity-within 15 minecraft:ravager near 1168.5 150 1040.5 within 1 count 1
+await 18 \[bot\] did: expect entity-within 15 minecraft:ravager
+await-cmd 12 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:luxtructosaurus,tag=lux_flat_grief,limit=1] UUID
+cmd effect give keeper minecraft:instant_health 1 8 true
+await-cmd 10 The game time is \d+ tick\(s\)$ && time query gametime
+cmd tick sprint 4t
+await 25 commands.tick.sprint.report
+cmd tick freeze
+await-cmd 10 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 12 following entity data: 300f$ && data get entity keeper Health
+await-cmd 12 lux-flat-grief-grief-before-roar$ && say lux-flat-grief-grief-before-roar
+cmd data merge entity @e[type=alexscaves:luxtructosaurus,tag=lux_flat_grief,limit=1] {NoAI:0b}
+await-cmd 15 lux-flat-grief-grief-real-ai$ && execute if entity @e[type=alexscaves:luxtructosaurus,tag=lux_flat_grief,limit=1] unless entity @e[type=alexscaves:luxtructosaurus,tag=lux_flat_grief,nbt={NoAI:1b}] if entity @a[name=keeper,gamemode=survival,limit=1] run say lux-flat-grief-grief-real-ai
+await-cmd 10 The game time is \d+ tick\(s\)$ && time query gametime
+cmd tick sprint 58t
+await 35 \[bot\] (?:entity )?sound: alexscaves:luxtructosaurus_roar$
+await 35 \[bot\] (?:entity )?sound: alexscaves:tephra_hit$
+await 45 commands.tick.sprint.report
+cmd tick freeze
+await-cmd 10 The game time is \d+ tick\(s\)$ && time query gametime
+cmd data merge entity @e[type=alexscaves:luxtructosaurus,tag=lux_flat_grief,limit=1] {NoAI:1b,Motion:[0d,0d,0d]}
+await-cmd 10 The game time is \d+ tick\(s\)$ && time query gametime
+cmd tick sprint 24t
+await 45 commands.tick.sprint.report
+cmd tick freeze
+await-cmd 10 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 15 lux-flat-grief-grief-real-flight-settled$ && execute if entity @e[type=alexscaves:luxtructosaurus,tag=lux_flat_grief,nbt={Health:149f,NoAI:1b},limit=1] unless entity @e[type=alexscaves:tephra,x=1136,y=150,z=1008,dx=63,dy=40,dz=63] if block 1138 150 1069 minecraft:dispenser[facing=up] unless data block 1138 150 1069 Items[0] run say lux-flat-grief-grief-real-flight-settled
+await-cmd 15 lux-flat-grief-real-ordinary-loot-no-tagged-loot$ && execute if entity @e[type=alexscaves:luxtructosaurus,tag=lux_flat_grief,nbt={Health:149f,NoAI:1b},limit=1] if block 1138 150 1069 minecraft:dispenser[facing=up] unless data block 1138 150 1069 Items[0] if entity @e[type=minecraft:item,x=1136,y=148,z=1008,dx=63,dy=42,dz=63,nbt={Item:{id:"minecraft:clay_ball"}}] unless entity @e[type=minecraft:item,x=1136,y=148,z=1008,dx=63,dy=42,dz=63,nbt={Item:{id:"minecraft:dirt"}}] unless entity @e[type=minecraft:item,x=1136,y=148,z=1008,dx=63,dy=42,dz=63,nbt={Item:{id:"alexscaves:flood_basalt"}}] unless entity @e[type=minecraft:item,x=1136,y=148,z=1008,dx=63,dy=42,dz=63,nbt={Item:{id:"minecraft:obsidian"}}] run say lux-flat-grief-real-ordinary-loot-no-tagged-loot
+await-cmd 12 lux-flat-count-grief-grief-positive-fissure-height0$ && say lux-flat-count-grief-grief-positive-fissure-height0
+cmd clone 1136 149 1008 1199 149 1071 1136 240 1008 strict filtered alexscaves:fissure_primal_magma[regen_height=0]
+await 20 ^Successfully cloned [1-9][0-9]* block\(s\)$
+cmd fill 1136 240 1008 1199 240 1071 minecraft:air replace alexscaves:fissure_primal_magma[regen_height=0] strict
+await 20 ^Successfully filled [1-9][0-9]* block\(s\)$
+await-cmd 12 lux-flat-count-grief-grief-all-fissures$ && say lux-flat-count-grief-grief-all-fissures
+cmd clone 1136 149 1008 1199 149 1071 1136 240 1008 strict filtered alexscaves:fissure_primal_magma
+await 20 ^Successfully cloned [1-9][0-9]* block\(s\)$
+cmd fill 1136 240 1008 1199 240 1071 minecraft:air replace alexscaves:fissure_primal_magma strict
+await 20 ^Successfully filled [1-9][0-9]* block\(s\)$
+await-cmd 12 lux-flat-count-grief-grief-wet-positive-fissure$ && say lux-flat-count-grief-grief-wet-positive-fissure
+cmd clone 1136 149 1008 1199 149 1035 1136 240 1008 strict filtered alexscaves:fissure_primal_magma[regen_height=0]
+await 20 ^Successfully cloned [1-9][0-9]* block\(s\)$
+cmd fill 1136 240 1008 1199 240 1035 minecraft:air replace alexscaves:fissure_primal_magma[regen_height=0] strict
+await 20 ^Successfully filled [1-9][0-9]* block\(s\)$
+await-cmd 12 lux-flat-count-grief-grief-pure-water-retained$ && say lux-flat-count-grief-grief-pure-water-retained
+cmd clone 1136 150 1008 1199 150 1035 1136 240 1008 strict filtered minecraft:water[level=0]
+await 20 ^Successfully cloned 1792 block\(s\)$
+cmd fill 1136 240 1008 1199 240 1035 minecraft:air replace minecraft:water[level=0] strict
+await 20 ^Successfully filled 1792 block\(s\)$
+await-cmd 12 lux-flat-count-grief-grief-underlay-stop$ && say lux-flat-count-grief-grief-underlay-stop
+cmd clone 1136 148 1008 1199 148 1071 1136 240 1008 strict filtered minecraft:bedrock
+await 20 ^Successfully cloned 4096 block\(s\)$
+cmd fill 1136 240 1008 1199 240 1071 minecraft:air replace minecraft:bedrock strict
+await 20 ^Successfully filled 4096 block\(s\)$
+await-cmd 12 lux-flat-count-grief-grief-floor-stop$ && say lux-flat-count-grief-grief-floor-stop
+cmd clone 1136 149 1008 1199 149 1071 1136 240 1008 strict filtered minecraft:bedrock
+await 20 ^Successfully cloned 640 block\(s\)$
+cmd fill 1136 240 1008 1199 240 1071 minecraft:air replace minecraft:bedrock strict
+await 20 ^Successfully filled 640 block\(s\)$
+await-cmd 12 lux-flat-count-grief-grief-fluid-stop-wall$ && say lux-flat-count-grief-grief-fluid-stop-wall
+cmd clone 1136 150 1036 1199 150 1036 1136 240 1036 strict filtered minecraft:bedrock
+await 20 ^Successfully cloned 64 block\(s\)$
+cmd fill 1136 240 1036 1199 240 1036 minecraft:air replace minecraft:bedrock strict
+await 20 ^Successfully filled 64 block\(s\)$
+await-cmd 12 lux-flat-count-grief-grief-terminal-ordinary-obsidian$ && say lux-flat-count-grief-grief-terminal-ordinary-obsidian
+cmd clone 1136 149 1008 1199 149 1071 1136 240 1008 strict filtered minecraft:obsidian
+await 20 ^Successfully cloned (?:[1-9]|[1-9][0-9]|[1-5][0-9]{2}|6[0-3][0-9]) block\(s\)$
+cmd fill 1136 240 1008 1199 240 1071 minecraft:air replace minecraft:obsidian strict
+await 20 ^Successfully filled (?:[1-9]|[1-9][0-9]|[1-5][0-9]{2}|6[0-3][0-9]) block\(s\)$
+await-cmd 12 lux-flat-count-grief-grief-ordinary-clay-retained-count$ && say lux-flat-count-grief-grief-ordinary-clay-retained-count
+cmd clone 1136 149 1008 1199 149 1071 1136 240 1008 strict filtered minecraft:clay
+await 20 ^Successfully cloned (?:[1-9]|[1-9][0-9]|[1-5][0-9]{2}|6[0-3][0-9]) block\(s\)$
+cmd fill 1136 240 1008 1199 240 1071 minecraft:air replace minecraft:clay strict
+await 20 ^Successfully filled (?:[1-9]|[1-9][0-9]|[1-5][0-9]{2}|6[0-3][0-9]) block\(s\)$
+await-cmd 12 lux-flat-count-grief-grief-tagged-dirt-retained-count$ && say lux-flat-count-grief-grief-tagged-dirt-retained-count
+cmd clone 1136 149 1008 1199 149 1071 1136 240 1008 strict filtered minecraft:dirt
+await 20 ^Successfully cloned (?:[1-9]|[1-9][0-9]|[1-5][0-9]{2}|6[0-3][0-9]) block\(s\)$
+cmd fill 1136 240 1008 1199 240 1071 minecraft:air replace minecraft:dirt strict
+await 20 ^Successfully filled (?:[1-9]|[1-9][0-9]|[1-5][0-9]{2}|6[0-3][0-9]) block\(s\)$
+await-cmd 12 lux-flat-count-grief-grief-tagged-basalt-retained-count$ && say lux-flat-count-grief-grief-tagged-basalt-retained-count
+cmd clone 1136 149 1008 1199 149 1071 1136 240 1008 strict filtered alexscaves:flood_basalt
+await 20 ^Successfully cloned (?:[1-9]|[1-9][0-9]|[1-5][0-9]{2}|6[0-3][0-9]) block\(s\)$
+cmd fill 1136 240 1008 1199 240 1071 minecraft:air replace alexscaves:flood_basalt strict
+await 20 ^Successfully filled (?:[1-9]|[1-9][0-9]|[1-5][0-9]{2}|6[0-3][0-9]) block\(s\)$
+await-cmd 12 lux-flat-count-grief-grief-post-original-tagged-total$ && say lux-flat-count-grief-grief-post-original-tagged-total
+cmd clone 1136 149 1008 1199 149 1071 1136 240 1008 strict filtered #alexscaves:regenerates_after_primordial_boss_fight
+await 20 ^Successfully cloned [1-9][0-9]* block\(s\)$
+cmd fill 1136 240 1008 1199 240 1071 minecraft:air replace #alexscaves:regenerates_after_primordial_boss_fight strict
+await 20 ^Successfully filled [1-9][0-9]* block\(s\)$
+cmd gamerule minecraft:random_tick_speed 1024
+await-cmd 10 The game time is \d+ tick\(s\)$ && time query gametime
+cmd tick sprint 16t
+await 45 commands.tick.sprint.report
+cmd tick freeze
+await-cmd 10 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 12 lux-flat-count-grief-while-real-boss-tracked$ && say lux-flat-count-grief-while-real-boss-tracked
+cmd clone 1136 149 1008 1199 149 1071 1136 240 1008 strict filtered alexscaves:fissure_primal_magma[regen_height=0]
+await 20 ^Successfully cloned [1-9][0-9]* block\(s\)$
+cmd fill 1136 240 1008 1199 240 1071 minecraft:air replace alexscaves:fissure_primal_magma[regen_height=0] strict
+await 20 ^Successfully filled [1-9][0-9]* block\(s\)$
+await-cmd 15 lux-flat-live-tracked-actual-paid-source$ && execute if entity @e[type=alexscaves:luxtructosaurus,tag=lux_flat_grief,nbt={Health:149f,NoAI:1b},limit=1] if block 1138 150 1069 minecraft:dispenser[facing=up] unless data block 1138 150 1069 Items[0] if entity @a[name=keeper,gamemode=survival,limit=1] run say lux-flat-live-tracked-actual-paid-source
+await-cmd 12 lux-flat-active-fissures-before-save$ && say lux-flat-active-fissures-before-save
+await-cmd 10 The game time is \d+ tick\(s\)$ && time query gametime
+cmd save-all flush
+await 25 Saved the game
+bot quit
+stop
+start frozen
+cmd forceload add 1008 1008 1071 1071
+cmd forceload add 1136 1008 1199 1071
+cmd forceload add 2000 1040 2015 1055
+await-cmd 55 lux-flat-active-cold-all-real-arenas-loaded$ && execute if loaded 1008 150 1008 if loaded 1008 240 1008 if loaded 1008 150 1024 if loaded 1008 240 1024 if loaded 1008 150 1040 if loaded 1008 240 1040 if loaded 1008 150 1056 if loaded 1008 240 1056 if loaded 1024 150 1008 if loaded 1024 240 1008 if loaded 1024 150 1024 if loaded 1024 240 1024 if loaded 1024 150 1040 if loaded 1024 240 1040 if loaded 1024 150 1056 if loaded 1024 240 1056 if loaded 1040 150 1008 if loaded 1040 240 1008 if loaded 1040 150 1024 if loaded 1040 240 1024 if loaded 1040 150 1040 if loaded 1040 240 1040 if loaded 1040 150 1056 if loaded 1040 240 1056 if loaded 1056 150 1008 if loaded 1056 240 1008 if loaded 1056 150 1024 if loaded 1056 240 1024 if loaded 1056 150 1040 if loaded 1056 240 1040 if loaded 1056 150 1056 if loaded 1056 240 1056 if loaded 1136 150 1008 if loaded 1136 240 1008 if loaded 1136 150 1024 if loaded 1136 240 1024 if loaded 1136 150 1040 if loaded 1136 240 1040 if loaded 1136 150 1056 if loaded 1136 240 1056 if loaded 1152 150 1008 if loaded 1152 240 1008 if loaded 1152 150 1024 if loaded 1152 240 1024 if loaded 1152 150 1040 if loaded 1152 240 1040 if loaded 1152 150 1056 if loaded 1152 240 1056 if loaded 1168 150 1008 if loaded 1168 240 1008 if loaded 1168 150 1024 if loaded 1168 240 1024 if loaded 1168 150 1040 if loaded 1168 240 1040 if loaded 1168 150 1056 if loaded 1168 240 1056 if loaded 1184 150 1008 if loaded 1184 240 1008 if loaded 1184 150 1024 if loaded 1184 240 1024 if loaded 1184 150 1040 if loaded 1184 240 1040 if loaded 1184 150 1056 if loaded 1184 240 1056 if loaded 2000 150 1040 run say lux-flat-active-cold-all-real-arenas-loaded
+botstart keeper
+await 30 \[bot\] joined as keeper
+bot physics manual
+cmd gamemode spectator keeper
+cmd tp keeper 1168.5 154 1054.5 180 0
+await 15 \[bot\] teleported to .*1168\.5.*1054\.5
+bot expect entity-within 15 minecraft:ravager near 1168.5 150 1040.5 within 1 count 1
+await 18 \[bot\] did: expect entity-within 15 minecraft:ravager
+await-cmd 12 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity keeper UUID
+await-cmd 12 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:luxtructosaurus,tag=lux_flat_keep,limit=1] UUID
+await-cmd 12 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:luxtructosaurus,tag=lux_flat_grief,limit=1] UUID
+await-cmd 15 lux-flat-active-cold-paid-source$ && execute if entity @e[type=alexscaves:luxtructosaurus,tag=lux_flat_grief,nbt={Health:149f,NoAI:1b},limit=1] if block 1010 150 1069 minecraft:dispenser[facing=up] unless data block 1010 150 1069 Items[0] if block 1138 150 1069 minecraft:dispenser[facing=up] unless data block 1138 150 1069 Items[0] if entity @e[type=minecraft:item,x=1136,y=148,z=1008,dx=63,dy=42,dz=63,nbt={Item:{id:"minecraft:clay_ball"}}] run say lux-flat-active-cold-paid-source
+await-cmd 12 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:luxtructosaurus,tag=lux_flat_keep]
+await-cmd 12 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:luxtructosaurus,tag=lux_flat_grief]
+await-cmd 12 lux-flat-count-grief-cold-real-tracked-fissures$ && say lux-flat-count-grief-cold-real-tracked-fissures
+cmd clone 1136 149 1008 1199 149 1071 1136 240 1008 strict filtered alexscaves:fissure_primal_magma[regen_height=0]
+await 20 ^Successfully cloned [1-9][0-9]* block\(s\)$
+cmd fill 1136 240 1008 1199 240 1071 minecraft:air replace alexscaves:fissure_primal_magma[regen_height=0] strict
+await 20 ^Successfully filled [1-9][0-9]* block\(s\)$
+await-cmd 10 The game time is \d+ tick\(s\)$ && time query gametime
+cmd tick sprint 16t
+await 45 commands.tick.sprint.report
+cmd tick freeze
+await-cmd 10 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 12 lux-flat-count-grief-cold-still-real-tracked-fissures$ && say lux-flat-count-grief-cold-still-real-tracked-fissures
+cmd clone 1136 149 1008 1199 149 1071 1136 240 1008 strict filtered alexscaves:fissure_primal_magma[regen_height=0]
+await 20 ^Successfully cloned [1-9][0-9]* block\(s\)$
+cmd fill 1136 240 1008 1199 240 1071 minecraft:air replace alexscaves:fissure_primal_magma[regen_height=0] strict
+await 20 ^Successfully filled [1-9][0-9]* block\(s\)$
+cmd gamerule minecraft:random_tick_speed 0
+cmd tp keeper 2006.5 150 1046.5 0 0
+await 20 \[bot\] teleported to .*2006\.5.*1046\.5
+await-cmd 10 The game time is \d+ tick\(s\)$ && time query gametime
+cmd tick sprint 4t
+await 45 commands.tick.sprint.report
+cmd tick freeze
+await-cmd 10 The game time is \d+ tick\(s\)$ && time query gametime
+bot expect entity-within 10 minecraft:ravager near 1168.5 150 1040.5 within 1 count 0
+await 14 \[bot\] did: expect entity-within 10 minecraft:ravager
+await-cmd 12 ^Test passed\. Count: 1$ && execute if entity @a
+await-cmd 15 lux-flat-real-last-viewer-far-live-source-load$ && execute if entity @e[type=alexscaves:luxtructosaurus,tag=lux_flat_grief,nbt={Health:149f,NoAI:1b},limit=1] if entity @a[name=keeper,x=2006.5,y=150,z=1046.5,distance=..1,limit=1] if loaded 1168 149 1040 if block 1138 150 1069 minecraft:dispenser[facing=up] unless data block 1138 150 1069 Items[0] run say lux-flat-real-last-viewer-far-live-source-load
+cmd gamerule minecraft:random_tick_speed 1024
+await-cmd 10 The game time is \d+ tick\(s\)$ && time query gametime
+cmd tick sprint 64t
+await 90 commands.tick.sprint.report
+cmd tick freeze
+await-cmd 10 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 12 lux-flat-count-grief-untracked-real-fissure-fully-closed$ && say lux-flat-count-grief-untracked-real-fissure-fully-closed
+cmd clone 1136 149 1008 1199 149 1071 1136 240 1008 strict filtered alexscaves:fissure_primal_magma
+await 20 ^No blocks were cloned$
+cmd fill 1136 240 1008 1199 240 1071 minecraft:air replace alexscaves:fissure_primal_magma strict
+await 20 ^No blocks were filled$
+await-cmd 12 lux-flat-count-grief-untracked-release-tagged-recovery$ && say lux-flat-count-grief-untracked-release-tagged-recovery
+cmd clone 1136 149 1008 1199 149 1071 1136 240 1008 strict filtered #alexscaves:regenerates_after_primordial_boss_fight
+await 20 ^Successfully cloned 1280 block\(s\)$
+cmd fill 1136 240 1008 1199 240 1071 minecraft:air replace #alexscaves:regenerates_after_primordial_boss_fight strict
+await 20 ^Successfully filled 1280 block\(s\)$
+await-cmd 15 lux-flat-real-untracked-same-paid-boss-no-tagged-loot$ && execute if entity @e[type=alexscaves:luxtructosaurus,tag=lux_flat_grief,nbt={Health:149f,NoAI:1b},limit=1] if block 1010 150 1069 minecraft:dispenser[facing=up] unless data block 1010 150 1069 Items[0] if block 1138 150 1069 minecraft:dispenser[facing=up] unless data block 1138 150 1069 Items[0] unless entity @e[type=minecraft:item,x=1136,y=148,z=1008,dx=63,dy=42,dz=63,nbt={Item:{id:"minecraft:dirt"}}] unless entity @e[type=minecraft:item,x=1136,y=148,z=1008,dx=63,dy=42,dz=63,nbt={Item:{id:"alexscaves:flood_basalt"}}] run say lux-flat-real-untracked-same-paid-boss-no-tagged-loot
+cmd gamerule minecraft:random_tick_speed 0
+await-cmd 12 lux-flat-closed-fissures-before-save$ && say lux-flat-closed-fissures-before-save
+await-cmd 10 The game time is \d+ tick\(s\)$ && time query gametime
+cmd save-all flush
+await 25 Saved the game
+bot quit
+stop
+start frozen
+cmd forceload add 1008 1008 1071 1071
+cmd forceload add 1136 1008 1199 1071
+cmd forceload add 2000 1040 2015 1055
+await-cmd 55 lux-flat-closed-cold-all-real-arenas-loaded$ && execute if loaded 1008 150 1008 if loaded 1008 240 1008 if loaded 1008 150 1024 if loaded 1008 240 1024 if loaded 1008 150 1040 if loaded 1008 240 1040 if loaded 1008 150 1056 if loaded 1008 240 1056 if loaded 1024 150 1008 if loaded 1024 240 1008 if loaded 1024 150 1024 if loaded 1024 240 1024 if loaded 1024 150 1040 if loaded 1024 240 1040 if loaded 1024 150 1056 if loaded 1024 240 1056 if loaded 1040 150 1008 if loaded 1040 240 1008 if loaded 1040 150 1024 if loaded 1040 240 1024 if loaded 1040 150 1040 if loaded 1040 240 1040 if loaded 1040 150 1056 if loaded 1040 240 1056 if loaded 1056 150 1008 if loaded 1056 240 1008 if loaded 1056 150 1024 if loaded 1056 240 1024 if loaded 1056 150 1040 if loaded 1056 240 1040 if loaded 1056 150 1056 if loaded 1056 240 1056 if loaded 1136 150 1008 if loaded 1136 240 1008 if loaded 1136 150 1024 if loaded 1136 240 1024 if loaded 1136 150 1040 if loaded 1136 240 1040 if loaded 1136 150 1056 if loaded 1136 240 1056 if loaded 1152 150 1008 if loaded 1152 240 1008 if loaded 1152 150 1024 if loaded 1152 240 1024 if loaded 1152 150 1040 if loaded 1152 240 1040 if loaded 1152 150 1056 if loaded 1152 240 1056 if loaded 1168 150 1008 if loaded 1168 240 1008 if loaded 1168 150 1024 if loaded 1168 240 1024 if loaded 1168 150 1040 if loaded 1168 240 1040 if loaded 1168 150 1056 if loaded 1168 240 1056 if loaded 1184 150 1008 if loaded 1184 240 1008 if loaded 1184 150 1024 if loaded 1184 240 1024 if loaded 1184 150 1040 if loaded 1184 240 1040 if loaded 1184 150 1056 if loaded 1184 240 1056 if loaded 2000 150 1040 run say lux-flat-closed-cold-all-real-arenas-loaded
+botstart keeper
+await 30 \[bot\] joined as keeper
+bot physics manual
+cmd gamemode spectator keeper
+cmd tp keeper 1168.5 154 1054.5 180 0
+await 15 \[bot\] teleported to .*1168\.5.*1054\.5
+bot expect entity-within 15 minecraft:ravager near 1168.5 150 1040.5 within 1 count 1
+await 18 \[bot\] did: expect entity-within 15 minecraft:ravager
+await-cmd 12 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity keeper UUID
+await-cmd 12 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:luxtructosaurus,tag=lux_flat_keep,limit=1] UUID
+await-cmd 12 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:luxtructosaurus,tag=lux_flat_grief,limit=1] UUID
+await-cmd 12 lux-flat-count-grief-closed-cold-no-fissure$ && say lux-flat-count-grief-closed-cold-no-fissure
+cmd clone 1136 149 1008 1199 149 1071 1136 240 1008 strict filtered alexscaves:fissure_primal_magma
+await 20 ^No blocks were cloned$
+cmd fill 1136 240 1008 1199 240 1071 minecraft:air replace alexscaves:fissure_primal_magma strict
+await 20 ^No blocks were filled$
+await-cmd 12 lux-flat-count-grief-closed-cold-tagged-recovery$ && say lux-flat-count-grief-closed-cold-tagged-recovery
+cmd clone 1136 149 1008 1199 149 1071 1136 240 1008 strict filtered #alexscaves:regenerates_after_primordial_boss_fight
+await 20 ^Successfully cloned 1280 block\(s\)$
+cmd fill 1136 240 1008 1199 240 1071 minecraft:air replace #alexscaves:regenerates_after_primordial_boss_fight strict
+await 20 ^Successfully filled 1280 block\(s\)$
+await-cmd 12 lux-flat-count-grief-closed-cold-underlay-stop$ && say lux-flat-count-grief-closed-cold-underlay-stop
+cmd clone 1136 148 1008 1199 148 1071 1136 240 1008 strict filtered minecraft:bedrock
+await 20 ^Successfully cloned 4096 block\(s\)$
+cmd fill 1136 240 1008 1199 240 1071 minecraft:air replace minecraft:bedrock strict
+await 20 ^Successfully filled 4096 block\(s\)$
+await-cmd 12 lux-flat-count-grief-closed-cold-floor-stop$ && say lux-flat-count-grief-closed-cold-floor-stop
+cmd clone 1136 149 1008 1199 149 1071 1136 240 1008 strict filtered minecraft:bedrock
+await 20 ^Successfully cloned 640 block\(s\)$
+cmd fill 1136 240 1008 1199 240 1071 minecraft:air replace minecraft:bedrock strict
+await 20 ^Successfully filled 640 block\(s\)$
+await-cmd 15 lux-flat-final-cold-both-paid-no-copy$ && execute if entity @e[type=alexscaves:luxtructosaurus,tag=lux_flat_keep,nbt={Health:149f,NoAI:1b},limit=1] if entity @e[type=alexscaves:luxtructosaurus,tag=lux_flat_grief,nbt={Health:149f,NoAI:1b},limit=1] if block 1010 150 1069 minecraft:dispenser[facing=up] unless data block 1010 150 1069 Items[0] if block 1138 150 1069 minecraft:dispenser[facing=up] unless data block 1138 150 1069 Items[0] unless entity @e[type=alexscaves:tephra] unless entity @e[type=minecraft:item,x=1008,y=150,z=1008,dx=63,dy=40,dz=63,nbt={Item:{id:"alexscaves:spawn_egg_luxtructosaurus"}}] unless entity @e[type=minecraft:item,x=1136,y=150,z=1008,dx=63,dy=40,dz=63,nbt={Item:{id:"alexscaves:spawn_egg_luxtructosaurus"}}] run say lux-flat-final-cold-both-paid-no-copy
+await-cmd 12 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:luxtructosaurus,tag=lux_flat_keep]
+await-cmd 12 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:luxtructosaurus,tag=lux_flat_grief]
+reject-log (?i)panicked|\[bot\] error
+bot quit
+stop

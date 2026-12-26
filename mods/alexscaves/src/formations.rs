@@ -133,6 +133,11 @@ pub(crate) fn register(
         }
     }
     content.set_block_itemless(registry, "alexscaves:fissure_primal_magma", None)?;
+    if crate::tephra::enable_support() {
+        block_ticks::require()
+            .map_err(|_| RegistrationError::InvalidDefinition)?
+            .register::<crate::tephra::fissure::Fissure>(registry, crate::tephra::fissure::ID)?;
+    }
     content.set_glass_render(registry, "alexscaves:amber_monolith", true)?;
     let volcanic_item = fastnbt::to_bytes(&fastnbt::nbt!({
         "id": "minecraft:paper",

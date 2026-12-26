@@ -1744,6 +1744,116 @@ pub fn register_projectile_impact(callback: Option<abi::ProjectileImpactFn>) {
     }
 }
 
+// The borrowed raw projectile handle is a request token, not an entity lookup.
+// No mod can select the affected actor, source, region, position, or damage amount.
+struct ExactSnowballContact<T> {
+    raw: abi::EntityRef,
+    value: Option<T>,
+}
+
+impl<T> ExactSnowballContact<T> {
+    fn take_for(&mut self, raw: abi::EntityRef) -> Option<T> {
+        if raw.is_null() || raw != self.raw {
+            return None;
+        }
+        self.value.take()
+    }
+}
+
+struct ZeroThrownContact {
+    world: Arc<pumpkin_core::world::World>,
+    target: Arc<dyn EntityBase>,
+    position: Vector3<f64>,
+    region: Option<usize>,
+}
+
+thread_local! {
+    static ZERO_THROWN_CONTACT: std::cell::RefCell<Option<ExactSnowballContact<ZeroThrownContact>>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+struct RestoreZeroThrownContact(Option<ExactSnowballContact<ZeroThrownContact>>);
+
+impl Drop for RestoreZeroThrownContact {
+    fn drop(&mut self) {
+        ZERO_THROWN_CONTACT.replace(self.0.take());
+    }
+}
+
+pub unsafe extern "C" fn consume_zero_thrown_snowball_contact(raw: abi::EntityRef) -> i32 {
+    use pumpkin_data::damage::DamageType;
+
+    // Match the exact live dispatch token before dereferencing the borrowed handle.
+    // The once-only contact is moved out before invoking any native damage callbacks.
+    let Some(contact) = ZERO_THROWN_CONTACT.with_borrow_mut(|scope| {
+        scope.as_mut()?.take_for(raw)
+    }) else {
+        return -1;
+    };
+    // SAFETY: only the active synchronous dispatcher can lend this exact handle.
+    let Some(projectile) = (unsafe { entity(raw) }) else {
+        return -1;
+    };
+    let base = projectile.get_entity();
+    if base.entity_type != &EntityType::SNOWBALL
+        || base.is_removed()
+        || !Arc::ptr_eq(&contact.world, &base.world.load())
+    {
+        return -1;
+    }
+    let Some(owner) = projectile.get_projectile_owner() else {
+        return -1;
+    };
+    if contact.target.get_entity().is_removed()
+        || !Arc::ptr_eq(&contact.world, &contact.target.get_entity().world.load())
+    {
+        // The admitted carrier still belongs to this world; no synthetic hit.
+        let _ = contact.world.discard_entity(projectile);
+        return -1;
+    }
+
+    // This is the same optional native owner resolution and region-aware damage
+    // path used by SnowballEntity. The amount is deliberately exactly zero,
+    // including a Blaze, and the direct source is still the live impact carrier.
+    let owner = owner.get(&contact.world);
+    let accepted = contact.target.damage_with_region(
+        contact.target.as_ref(),
+        0.0,
+        DamageType::THROWN,
+        Some(contact.position),
+        Some(projectile),
+        owner.as_deref(),
+        contact.region,
+    );
+    if !Arc::ptr_eq(&contact.world, &base.world.load()) {
+        return -1;
+    }
+    // An accepted or rejected hit can trigger native callbacks. Retire only the
+    // original carrier; a prior removal during that hit is already terminal.
+    if !contact.world.discard_entity(projectile) && !base.is_removed() {
+        return -1;
+    }
+    i32::from(accepted)
+}
+
+#[cfg(test)]
+#[test]
+fn exact_snowball_impact_token_is_single_use() {
+    let a = 1_u8;
+    let b = 2_u8;
+    let a = std::ptr::from_ref(&a).cast();
+    let b = std::ptr::from_ref(&b).cast();
+    let mut scope = ExactSnowballContact {
+        raw: a,
+        value: Some(17_u8),
+    };
+    assert_eq!(scope.take_for(std::ptr::null()), None);
+    assert_eq!(scope.take_for(b), None);
+    assert_eq!(scope.value, Some(17));
+    assert_eq!(scope.take_for(a), Some(17));
+    assert_eq!(scope.take_for(a), None);
+}
+
 fn dispatch_projectile_impact(
     projectile: &dyn EntityBase,
     hit: &pumpkin_core::entity::projectile::ProjectileHit,
@@ -1768,13 +1878,32 @@ fn dispatch_projectile_impact(
         ),
     };
     let point = hit.hit_pos();
+    let raw: abi::EntityRef = (&raw const projectile).cast();
+    let zero_contact = match hit {
+        ProjectileHit::Entity { entity, region, .. }
+            if projectile.get_entity().entity_type == &EntityType::SNOWBALL =>
+        {
+            Some(ExactSnowballContact {
+                raw,
+                value: Some(ZeroThrownContact {
+                    world: Arc::clone(&world),
+                    target: Arc::clone(entity),
+                    position: point,
+                    region: *region,
+                }),
+            })
+        }
+        _ => None,
+    };
+    // Nested dispatch restores the enclosing request, including its consumed state.
+    let _restore = RestoreZeroThrownContact(ZERO_THROWN_CONTACT.replace(zero_contact));
     let mut canceled = false;
     for &callback in callbacks.iter() {
         // SAFETY: all handles and the optional position live for the synchronous call.
         canceled |= unsafe {
             callback(
                 Arc::as_ptr(&world).cast(),
-                (&raw const projectile).cast(),
+                raw,
                 target
                     .as_ref()
                     .map_or(std::ptr::null(), |t| std::ptr::from_ref(t).cast()),
@@ -1784,7 +1913,11 @@ fn dispatch_projectile_impact(
             )
         };
     }
-    canceled
+    // Never run normal Snowball impact again after the claimed exact contact,
+    // even when an opted-in callback returned false or cleanup was unavailable.
+    canceled || ZERO_THROWN_CONTACT.with_borrow(|scope| {
+        scope.as_ref().is_some_and(|scope| scope.value.is_none())
+    })
 }
 
 pub unsafe extern "C" fn step_effect_projectile(

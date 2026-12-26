@@ -1371,6 +1371,32 @@ unsafe extern "C" fn spawn(settings: *const abi::NativeEntitySpawn) -> bool {
     world.spawn_entity(carrier)
 }
 
+
+/// Owner of this exact live, registered named actor and its matching factory.
+pub fn named_actor_owner(entity: &dyn EntityBase) -> Option<&'static str> {
+    let carrier = entity.cast_any().downcast_ref::<InteractionEntity>()?;
+    if carrier.entity.is_removed() {
+        return None;
+    }
+    let name = carrier.named_entity_type()?;
+    let NbtTag::String(saved_owner) = carrier.entity.get_custom_data(DATA_NAMESPACE, OWNER_KEY)?
+    else {
+        return None;
+    };
+    let (kind, owner) = {
+        let kinds = KINDS.read().unwrap_or_else(PoisonError::into_inner);
+        let kind = kinds.get(saved_owner.as_ref())?;
+        (kind.id, kind.owner)
+    };
+    let physical = !carrier.entity.no_physics.load(Ordering::Relaxed);
+    PROJECTILES
+        .read()
+        .unwrap_or_else(PoisonError::into_inner)
+        .get(name)
+        .is_some_and(|factory| factory.kind == kind && factory.physical == physical)
+        .then_some(owner)
+}
+
 pub fn kind_owner(id: u64) -> Option<&'static str> {
     KINDS
         .read()

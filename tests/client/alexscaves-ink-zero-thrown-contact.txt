@@ -1,0 +1,424 @@
+# Genuine Stock Java paid thrown contacts and native actual identities; no natural-spawn, original model, or audio parity claim.
+# Raised shield positive native damage commands are only controls, never the tested Ink contact.
+seed 12345
+area 1026 199 1026 1054 208 1043
+properties gamemode=spectator
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd forceload add 1024 1024 1055 1055
+cmd execute if loaded 1024 200 1024 if loaded 1024 200 1040 if loaded 1040 200 1024 if loaded 1040 200 1040 run say INK_CONTACT_ARENA_LOADED
+expect INK_CONTACT_ARENA_LOADED$
+cmd fill 1026 199 1026 1054 199 1043 minecraft:stone
+cmd fill 1026 200 1026 1054 208 1043 minecraft:air
+cmd summon minecraft:cow 1029.5 200.0 1030.8 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Tags:["ordinary_cow"]}
+cmd attribute @e[type=minecraft:cow,tag=ordinary_cow,limit=1] minecraft:scale base set 1.8
+cmd attribute @e[type=minecraft:cow,tag=ordinary_cow,limit=1] minecraft:knockback_resistance base set 1
+cmd effect give @e[type=minecraft:cow,tag=ordinary_cow,limit=1] minecraft:night_vision 60 0 true
+cmd effect give @e[type=minecraft:cow,tag=ordinary_cow,limit=1] minecraft:conduit_power 60 0 true
+cmd execute if entity @e[type=minecraft:cow,tag=ordinary_cow]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @e[type=minecraft:cow,tag=ordinary_cow,limit=1] if data entity @e[type=minecraft:cow,tag=ordinary_cow,limit=1] {Health:10f} unless data entity @e[type=minecraft:cow,tag=ordinary_cow,limit=1] last_hurt_by_mob unless data entity @e[type=minecraft:cow,tag=ordinary_cow,limit=1] active_effects[{id:"minecraft:blindness"}] if data entity @e[type=minecraft:cow,tag=ordinary_cow,limit=1] active_effects[{id:"minecraft:night_vision"}] if data entity @e[type=minecraft:cow,tag=ordinary_cow,limit=1] active_effects[{id:"minecraft:conduit_power"}] run say INK_CONTACT_ORDINARY_COW_INITIAL
+expect INK_CONTACT_ORDINARY_COW_INITIAL$
+cmd data get entity @e[type=minecraft:cow,tag=ordinary_cow,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:cow,tag=ordinary_cow,limit=1] Pos
+expect following entity data: \[.*d\]$
+cmd data get entity @e[type=minecraft:cow,tag=ordinary_cow,limit=1] Health
+expect following entity data: 10(?:\.0)?f$
+cmd summon minecraft:blaze 1035.5 200.0 1030.8 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Tags:["vanilla_blaze"]}
+cmd attribute @e[type=minecraft:blaze,tag=vanilla_blaze,limit=1] minecraft:scale base set 1.8
+cmd attribute @e[type=minecraft:blaze,tag=vanilla_blaze,limit=1] minecraft:knockback_resistance base set 1
+cmd execute if entity @e[type=minecraft:blaze,tag=vanilla_blaze]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @e[type=minecraft:blaze,tag=vanilla_blaze,limit=1] if data entity @e[type=minecraft:blaze,tag=vanilla_blaze,limit=1] {Health:20f} unless data entity @e[type=minecraft:blaze,tag=vanilla_blaze,limit=1] last_hurt_by_mob unless data entity @e[type=minecraft:blaze,tag=vanilla_blaze,limit=1] active_effects[{id:"minecraft:blindness"}] run say INK_CONTACT_VANILLA_BLAZE_INITIAL
+expect INK_CONTACT_VANILLA_BLAZE_INITIAL$
+cmd data get entity @e[type=minecraft:blaze,tag=vanilla_blaze,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:blaze,tag=vanilla_blaze,limit=1] Pos
+expect following entity data: \[.*d\]$
+cmd data get entity @e[type=minecraft:blaze,tag=vanilla_blaze,limit=1] Health
+expect following entity data: 20(?:\.0)?f$
+cmd summon minecraft:blaze 1041.5 200.0 1030.8 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Tags:["ink_blaze"]}
+cmd attribute @e[type=minecraft:blaze,tag=ink_blaze,limit=1] minecraft:scale base set 1.8
+cmd attribute @e[type=minecraft:blaze,tag=ink_blaze,limit=1] minecraft:knockback_resistance base set 1
+cmd effect give @e[type=minecraft:blaze,tag=ink_blaze,limit=1] minecraft:night_vision 60 0 true
+cmd effect give @e[type=minecraft:blaze,tag=ink_blaze,limit=1] minecraft:conduit_power 60 0 true
+cmd execute if entity @e[type=minecraft:blaze,tag=ink_blaze]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @e[type=minecraft:blaze,tag=ink_blaze,limit=1] if data entity @e[type=minecraft:blaze,tag=ink_blaze,limit=1] {Health:20f} unless data entity @e[type=minecraft:blaze,tag=ink_blaze,limit=1] last_hurt_by_mob unless data entity @e[type=minecraft:blaze,tag=ink_blaze,limit=1] active_effects[{id:"minecraft:blindness"}] if data entity @e[type=minecraft:blaze,tag=ink_blaze,limit=1] active_effects[{id:"minecraft:night_vision"}] if data entity @e[type=minecraft:blaze,tag=ink_blaze,limit=1] active_effects[{id:"minecraft:conduit_power"}] run say INK_CONTACT_INK_BLAZE_INITIAL
+expect INK_CONTACT_INK_BLAZE_INITIAL$
+cmd data get entity @e[type=minecraft:blaze,tag=ink_blaze,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:blaze,tag=ink_blaze,limit=1] Pos
+expect following entity data: \[.*d\]$
+cmd data get entity @e[type=minecraft:blaze,tag=ink_blaze,limit=1] Health
+expect following entity data: 20(?:\.0)?f$
+cmd summon minecraft:cow 1047.5 200.0 1030.8 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Invulnerable:1b,Tags:["ink_invulnerable"]}
+cmd attribute @e[type=minecraft:cow,tag=ink_invulnerable,limit=1] minecraft:scale base set 1.8
+cmd attribute @e[type=minecraft:cow,tag=ink_invulnerable,limit=1] minecraft:knockback_resistance base set 1
+cmd effect give @e[type=minecraft:cow,tag=ink_invulnerable,limit=1] minecraft:night_vision 60 0 true
+cmd effect give @e[type=minecraft:cow,tag=ink_invulnerable,limit=1] minecraft:conduit_power 60 0 true
+cmd execute if entity @e[type=minecraft:cow,tag=ink_invulnerable]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @e[type=minecraft:cow,tag=ink_invulnerable,limit=1] if data entity @e[type=minecraft:cow,tag=ink_invulnerable,limit=1] {Health:10f,Invulnerable:1b} unless data entity @e[type=minecraft:cow,tag=ink_invulnerable,limit=1] last_hurt_by_mob unless data entity @e[type=minecraft:cow,tag=ink_invulnerable,limit=1] active_effects[{id:"minecraft:blindness"}] if data entity @e[type=minecraft:cow,tag=ink_invulnerable,limit=1] active_effects[{id:"minecraft:night_vision"}] if data entity @e[type=minecraft:cow,tag=ink_invulnerable,limit=1] active_effects[{id:"minecraft:conduit_power"}] run say INK_CONTACT_INK_INVULNERABLE_INITIAL
+expect INK_CONTACT_INK_INVULNERABLE_INITIAL$
+cmd data get entity @e[type=minecraft:cow,tag=ink_invulnerable,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:cow,tag=ink_invulnerable,limit=1] Pos
+expect following entity data: \[.*d\]$
+cmd data get entity @e[type=minecraft:cow,tag=ink_invulnerable,limit=1] Health
+expect following entity data: 10(?:\.0)?f$
+cmd summon minecraft:cow 1052.5 200.0 1035.5 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Tags:["ink_absent_owner"]}
+cmd attribute @e[type=minecraft:cow,tag=ink_absent_owner,limit=1] minecraft:scale base set 2.2
+cmd attribute @e[type=minecraft:cow,tag=ink_absent_owner,limit=1] minecraft:knockback_resistance base set 1
+cmd effect give @e[type=minecraft:cow,tag=ink_absent_owner,limit=1] minecraft:night_vision 60 0 true
+cmd effect give @e[type=minecraft:cow,tag=ink_absent_owner,limit=1] minecraft:conduit_power 60 0 true
+cmd execute if entity @e[type=minecraft:cow,tag=ink_absent_owner]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @e[type=minecraft:cow,tag=ink_absent_owner,limit=1] if data entity @e[type=minecraft:cow,tag=ink_absent_owner,limit=1] {Health:10f} unless data entity @e[type=minecraft:cow,tag=ink_absent_owner,limit=1] last_hurt_by_mob unless data entity @e[type=minecraft:cow,tag=ink_absent_owner,limit=1] active_effects[{id:"minecraft:blindness"}] if data entity @e[type=minecraft:cow,tag=ink_absent_owner,limit=1] active_effects[{id:"minecraft:night_vision"}] if data entity @e[type=minecraft:cow,tag=ink_absent_owner,limit=1] active_effects[{id:"minecraft:conduit_power"}] run say INK_CONTACT_INK_ABSENT_OWNER_INITIAL
+expect INK_CONTACT_INK_ABSENT_OWNER_INITIAL$
+cmd data get entity @e[type=minecraft:cow,tag=ink_absent_owner,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:cow,tag=ink_absent_owner,limit=1] Pos
+expect following entity data: \[.*d\]$
+cmd data get entity @e[type=minecraft:cow,tag=ink_absent_owner,limit=1] Health
+expect following entity data: 10(?:\.0)?f$
+client join {"timeout_ms":120000}
+client wait_resource_pack {"required":true,"timeout_ms":120000}
+cmd tp TestClient 1029.5 201.5 1028.5 0 20
+client wait_position {"pos":[1029.5,201.5,1028.5],"tolerance":0.25}
+client look_at {"pos":[1029.5,199.99,1030.5]}
+client wait_chunks
+cmd gamemode survival TestClient
+cmd tp TestClient 1029.5 200.0 1028.5 0 37
+client wait_position {"pos":[1029.5,200,1028.5],"tolerance":0.25}
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Health
+expect following entity data: 20(?:\.0)?f$
+cmd item replace entity TestClient hotbar.0 with alexscaves:ink_bomb[minecraft:custom_data={InkContact:1001}] 2
+cmd item replace entity TestClient hotbar.1 with minecraft:snowball[minecraft:custom_data={InkContact:1002}] 2
+cmd item replace entity TestClient hotbar.2 with alexscaves:ink_bomb[minecraft:custom_data={InkContact:1003}] 2
+cmd item replace entity TestClient hotbar.3 with alexscaves:ink_bomb[minecraft:custom_data={InkContact:1004}] 2
+cmd item replace entity TestClient hotbar.5 with alexscaves:ink_bomb[minecraft:custom_data={InkContact:1006}] 2
+cmd item replace entity TestClient hotbar.4 with alexscaves:ink_bomb[minecraft:custom_data={InkContact:1005}] 2
+# Real ordinary_cow physical direct contact in its own lane.
+cmd tp TestClient 1029.5 200.0 1028.5 0 37
+client wait_position {"pos":[1029.5,200,1028.5],"tolerance":0.25}
+client hotbar_select {"slot":0}
+client look_at {"yaw":0,"pitch":37}
+cmd execute if entity @a[name=TestClient,gamemode=survival,x=1029.5,y=200,z=1028.5,distance=..0.25,nbt={SelectedItemSlot:0},limit=1] if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:ink_bomb",count:2,components:{"minecraft:custom_data":{InkContact:1001}}}] if data entity @e[type=minecraft:cow,tag=ordinary_cow,limit=1] {Health:10f} unless data entity @e[type=minecraft:cow,tag=ordinary_cow,limit=1] last_hurt_by_mob unless entity @e[type=minecraft:snowball] run say INK_CONTACT_ORDINARY_COW_PAYER
+expect INK_CONTACT_ORDINARY_COW_PAYER$
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+client-step 1 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:ink_bomb",count:1,components:{"minecraft:custom_data":{InkContact:1001}}}] run say INK_CONTACT_ORDINARY_COW_SPENT
+expect INK_CONTACT_ORDINARY_COW_SPENT$
+cmd execute if entity @e[type=minecraft:snowball]
+expect ^Test passed\. Count: 1$
+cmd execute if data entity @e[type=minecraft:snowball,limit=1] {Item:{id:"alexscaves:ink_bomb",count:1}}
+expect ^Test passed$
+cmd data get entity @e[type=minecraft:snowball,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:snowball,limit=1] Owner
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+tick 12
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if data entity @e[type=minecraft:cow,tag=ordinary_cow,limit=1] {Health:10f} if data entity @e[type=minecraft:cow,tag=ordinary_cow,limit=1] last_hurt_by_mob if data entity @e[type=minecraft:cow,tag=ordinary_cow,limit=1] active_effects[{id:"minecraft:blindness"}] unless data entity @e[type=minecraft:cow,tag=ordinary_cow,limit=1] active_effects[{id:"minecraft:night_vision"}] unless data entity @e[type=minecraft:cow,tag=ordinary_cow,limit=1] active_effects[{id:"minecraft:conduit_power"}] unless data entity @e[type=minecraft:cow,tag=ordinary_cow,limit=1] active_effects[{id:"minecraft:glowing"}] if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:ink_bomb",count:1,components:{"minecraft:custom_data":{InkContact:1001}}}] unless entity @e[type=minecraft:snowball] run say INK_CONTACT_ORDINARY_COW_REACTION
+expect INK_CONTACT_ORDINARY_COW_REACTION$
+cmd data get entity @e[type=minecraft:cow,tag=ordinary_cow,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:cow,tag=ordinary_cow,limit=1] Pos
+expect following entity data: \[.*d\]$
+cmd data get entity @e[type=minecraft:cow,tag=ordinary_cow,limit=1] Health
+expect following entity data: 10(?:\.0)?f$
+cmd data get entity @e[type=minecraft:cow,tag=ordinary_cow,limit=1] last_hurt_by_mob
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:cow,tag=ordinary_cow,limit=1] last_hurt_by_mob_game_time
+expect following entity data: \d+[lL]$
+# Real vanilla_blaze physical direct contact in its own lane.
+cmd tp TestClient 1035.5 200.0 1026.5 0 0
+client wait_position {"pos":[1035.5,200,1026.5],"tolerance":0.25}
+client hotbar_select {"slot":1}
+client look_at {"yaw":0,"pitch":0}
+cmd execute if entity @a[name=TestClient,gamemode=survival,x=1035.5,y=200,z=1026.5,distance=..0.25,nbt={SelectedItemSlot:1},limit=1] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:snowball",count:2,components:{"minecraft:custom_data":{InkContact:1002}}}] if data entity @e[type=minecraft:blaze,tag=vanilla_blaze,limit=1] {Health:20f} unless data entity @e[type=minecraft:blaze,tag=vanilla_blaze,limit=1] last_hurt_by_mob unless entity @e[type=minecraft:snowball] run say INK_CONTACT_VANILLA_BLAZE_PAYER
+expect INK_CONTACT_VANILLA_BLAZE_PAYER$
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+client-step 1 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"minecraft:snowball",count:1,components:{"minecraft:custom_data":{InkContact:1002}}}] run say INK_CONTACT_VANILLA_BLAZE_SPENT
+expect INK_CONTACT_VANILLA_BLAZE_SPENT$
+cmd execute if entity @e[type=minecraft:snowball]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=minecraft:snowball,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:snowball,limit=1] Owner
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+tick 12
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if data entity @e[type=minecraft:blaze,tag=vanilla_blaze,limit=1] {Health:17f} if data entity @e[type=minecraft:blaze,tag=vanilla_blaze,limit=1] last_hurt_by_mob unless data entity @e[type=minecraft:blaze,tag=vanilla_blaze,limit=1] active_effects[{id:"minecraft:blindness"}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:snowball",count:1,components:{"minecraft:custom_data":{InkContact:1002}}}] unless entity @e[type=minecraft:snowball] run say INK_CONTACT_VANILLA_BLAZE_REACTION
+expect INK_CONTACT_VANILLA_BLAZE_REACTION$
+cmd data get entity @e[type=minecraft:blaze,tag=vanilla_blaze,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:blaze,tag=vanilla_blaze,limit=1] Pos
+expect following entity data: \[.*d\]$
+cmd data get entity @e[type=minecraft:blaze,tag=vanilla_blaze,limit=1] Health
+expect following entity data: 17(?:\.0)?f$
+cmd data get entity @e[type=minecraft:blaze,tag=vanilla_blaze,limit=1] last_hurt_by_mob
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:blaze,tag=vanilla_blaze,limit=1] last_hurt_by_mob_game_time
+expect following entity data: \d+[lL]$
+# Real ink_blaze physical direct contact in its own lane.
+cmd tp TestClient 1041.5 200.0 1028.5 0 25
+client wait_position {"pos":[1041.5,200,1028.5],"tolerance":0.25}
+client hotbar_select {"slot":2}
+client look_at {"yaw":0,"pitch":25}
+cmd execute if entity @a[name=TestClient,gamemode=survival,x=1041.5,y=200,z=1028.5,distance=..0.25,nbt={SelectedItemSlot:2},limit=1] if data entity TestClient Inventory[{Slot:2b,id:"alexscaves:ink_bomb",count:2,components:{"minecraft:custom_data":{InkContact:1003}}}] if data entity @e[type=minecraft:blaze,tag=ink_blaze,limit=1] {Health:20f} unless data entity @e[type=minecraft:blaze,tag=ink_blaze,limit=1] last_hurt_by_mob unless entity @e[type=minecraft:snowball] run say INK_CONTACT_INK_BLAZE_PAYER
+expect INK_CONTACT_INK_BLAZE_PAYER$
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+client-step 1 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:2b,id:"alexscaves:ink_bomb",count:1,components:{"minecraft:custom_data":{InkContact:1003}}}] run say INK_CONTACT_INK_BLAZE_SPENT
+expect INK_CONTACT_INK_BLAZE_SPENT$
+cmd execute if entity @e[type=minecraft:snowball]
+expect ^Test passed\. Count: 1$
+cmd execute if data entity @e[type=minecraft:snowball,limit=1] {Item:{id:"alexscaves:ink_bomb",count:1}}
+expect ^Test passed$
+cmd data get entity @e[type=minecraft:snowball,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:snowball,limit=1] Owner
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+tick 12
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if data entity @e[type=minecraft:blaze,tag=ink_blaze,limit=1] {Health:20f} if data entity @e[type=minecraft:blaze,tag=ink_blaze,limit=1] last_hurt_by_mob if data entity @e[type=minecraft:blaze,tag=ink_blaze,limit=1] active_effects[{id:"minecraft:blindness"}] unless data entity @e[type=minecraft:blaze,tag=ink_blaze,limit=1] active_effects[{id:"minecraft:night_vision"}] unless data entity @e[type=minecraft:blaze,tag=ink_blaze,limit=1] active_effects[{id:"minecraft:conduit_power"}] unless data entity @e[type=minecraft:blaze,tag=ink_blaze,limit=1] active_effects[{id:"minecraft:glowing"}] if data entity TestClient Inventory[{Slot:2b,id:"alexscaves:ink_bomb",count:1,components:{"minecraft:custom_data":{InkContact:1003}}}] unless entity @e[type=minecraft:snowball] run say INK_CONTACT_INK_BLAZE_REACTION
+expect INK_CONTACT_INK_BLAZE_REACTION$
+cmd data get entity @e[type=minecraft:blaze,tag=ink_blaze,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:blaze,tag=ink_blaze,limit=1] Pos
+expect following entity data: \[.*d\]$
+cmd data get entity @e[type=minecraft:blaze,tag=ink_blaze,limit=1] Health
+expect following entity data: 20(?:\.0)?f$
+cmd data get entity @e[type=minecraft:blaze,tag=ink_blaze,limit=1] last_hurt_by_mob
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:blaze,tag=ink_blaze,limit=1] last_hurt_by_mob_game_time
+expect following entity data: \d+[lL]$
+# Real ink_invulnerable physical direct contact in its own lane.
+cmd tp TestClient 1047.5 200.0 1028.5 0 37
+client wait_position {"pos":[1047.5,200,1028.5],"tolerance":0.25}
+client hotbar_select {"slot":3}
+client look_at {"yaw":0,"pitch":37}
+cmd execute if entity @a[name=TestClient,gamemode=survival,x=1047.5,y=200,z=1028.5,distance=..0.25,nbt={SelectedItemSlot:3},limit=1] if data entity TestClient Inventory[{Slot:3b,id:"alexscaves:ink_bomb",count:2,components:{"minecraft:custom_data":{InkContact:1004}}}] if data entity @e[type=minecraft:cow,tag=ink_invulnerable,limit=1] {Health:10f} unless data entity @e[type=minecraft:cow,tag=ink_invulnerable,limit=1] last_hurt_by_mob unless entity @e[type=minecraft:snowball] run say INK_CONTACT_INK_INVULNERABLE_PAYER
+expect INK_CONTACT_INK_INVULNERABLE_PAYER$
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+client-step 1 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:3b,id:"alexscaves:ink_bomb",count:1,components:{"minecraft:custom_data":{InkContact:1004}}}] run say INK_CONTACT_INK_INVULNERABLE_SPENT
+expect INK_CONTACT_INK_INVULNERABLE_SPENT$
+cmd execute if entity @e[type=minecraft:snowball]
+expect ^Test passed\. Count: 1$
+cmd execute if data entity @e[type=minecraft:snowball,limit=1] {Item:{id:"alexscaves:ink_bomb",count:1}}
+expect ^Test passed$
+cmd data get entity @e[type=minecraft:snowball,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:snowball,limit=1] Owner
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+tick 12
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if data entity @e[type=minecraft:cow,tag=ink_invulnerable,limit=1] {Health:10f} unless data entity @e[type=minecraft:cow,tag=ink_invulnerable,limit=1] last_hurt_by_mob if data entity @e[type=minecraft:cow,tag=ink_invulnerable,limit=1] active_effects[{id:"minecraft:blindness"}] unless data entity @e[type=minecraft:cow,tag=ink_invulnerable,limit=1] active_effects[{id:"minecraft:night_vision"}] unless data entity @e[type=minecraft:cow,tag=ink_invulnerable,limit=1] active_effects[{id:"minecraft:conduit_power"}] unless data entity @e[type=minecraft:cow,tag=ink_invulnerable,limit=1] active_effects[{id:"minecraft:glowing"}] if data entity TestClient Inventory[{Slot:3b,id:"alexscaves:ink_bomb",count:1,components:{"minecraft:custom_data":{InkContact:1004}}}] unless entity @e[type=minecraft:snowball] run say INK_CONTACT_INK_INVULNERABLE_REACTION
+expect INK_CONTACT_INK_INVULNERABLE_REACTION$
+cmd data get entity @e[type=minecraft:cow,tag=ink_invulnerable,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:cow,tag=ink_invulnerable,limit=1] Pos
+expect following entity data: \[.*d\]$
+cmd data get entity @e[type=minecraft:cow,tag=ink_invulnerable,limit=1] Health
+expect following entity data: 10(?:\.0)?f$
+# A real raised marked shield pays for positive native damage before and after the actual zero Ink projectile.
+bot join InkGuard
+bot InkGuard physics manual
+cmd gamemode survival InkGuard
+cmd tp InkGuard 1041.5 200.0 1038.0 180 0
+bot InkGuard await-teleport
+cmd item replace entity InkGuard weapon.offhand with minecraft:shield[minecraft:damage=7,minecraft:custom_data={InkShield:1099}]
+bot InkGuard look 180 0
+bot InkGuard use-item off
+cmd attribute InkGuard minecraft:knockback_resistance base set 1
+cmd data get entity InkGuard UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+tick 20
+cmd execute if entity @a[name=InkGuard,gamemode=survival,limit=1] if data entity InkGuard Inventory[{Slot:-106b,id:"minecraft:shield",count:1,components:{"minecraft:damage":7,"minecraft:custom_data":{InkShield:1099}}}] if data entity InkGuard {Health:20f} run say INK_CONTACT_SHIELD_ACTUAL_PREIMAGE
+expect INK_CONTACT_SHIELD_ACTUAL_PREIMAGE$
+cmd damage InkGuard 4 minecraft:mob_attack at 1041.5 200 1035.5
+cmd execute if data entity InkGuard Inventory[{Slot:-106b,id:"minecraft:shield",count:1,components:{"minecraft:damage":12,"minecraft:custom_data":{InkShield:1099}}}] if data entity InkGuard {Health:20f} run say INK_CONTACT_SHIELD_REAL_POSITIVE_BEFORE
+expect INK_CONTACT_SHIELD_REAL_POSITIVE_BEFORE$
+tick 20
+cmd tp TestClient 1041.5 200.0 1035.5 0 25
+client wait_position {"pos":[1041.5,200,1035.5],"tolerance":0.25}
+client hotbar_select {"slot":4}
+client look_at {"yaw":0,"pitch":25}
+cmd execute if entity @a[name=TestClient,gamemode=survival,x=1041.5,y=200,z=1035.5,distance=..0.25,nbt={SelectedItemSlot:4},limit=1] if data entity TestClient Inventory[{Slot:4b,id:"alexscaves:ink_bomb",count:2,components:{"minecraft:custom_data":{InkContact:1005}}}] if data entity InkGuard Inventory[{Slot:-106b,id:"minecraft:shield",count:1,components:{"minecraft:damage":12,"minecraft:custom_data":{InkShield:1099}}}] if data entity InkGuard {Health:20f} unless data entity InkGuard active_effects[{id:"minecraft:blindness"}] unless entity @e[type=minecraft:snowball] run say INK_CONTACT_SHIELD_INK_PAYER
+expect INK_CONTACT_SHIELD_INK_PAYER$
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+client-step 1 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:4b,id:"alexscaves:ink_bomb",count:1,components:{"minecraft:custom_data":{InkContact:1005}}}] run say INK_CONTACT_SHIELD_INK_SPENT
+expect INK_CONTACT_SHIELD_INK_SPENT$
+cmd execute if entity @e[type=minecraft:snowball]
+expect ^Test passed\. Count: 1$
+cmd execute if data entity @e[type=minecraft:snowball,limit=1] {Item:{id:"alexscaves:ink_bomb",count:1}}
+expect ^Test passed$
+cmd data get entity @e[type=minecraft:snowball,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:snowball,limit=1] Owner
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+tick 12
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if data entity InkGuard Inventory[{Slot:-106b,id:"minecraft:shield",count:1,components:{"minecraft:damage":12,"minecraft:custom_data":{InkShield:1099}}}] if data entity InkGuard {Health:20f} if data entity InkGuard active_effects[{id:"minecraft:blindness"}] if data entity TestClient Inventory[{Slot:4b,id:"alexscaves:ink_bomb",count:1,components:{"minecraft:custom_data":{InkContact:1005}}}] unless entity @e[type=minecraft:snowball] run say INK_CONTACT_SHIELD_ZERO_REAL
+expect INK_CONTACT_SHIELD_ZERO_REAL$
+cmd data get entity InkGuard UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+tick 20
+cmd damage InkGuard 4 minecraft:mob_attack at 1041.5 200 1035.5
+cmd execute if data entity InkGuard Inventory[{Slot:-106b,id:"minecraft:shield",count:1,components:{"minecraft:damage":17,"minecraft:custom_data":{InkShield:1099}}}] if data entity InkGuard {Health:20f} run say INK_CONTACT_SHIELD_REAL_POSITIVE_AFTER
+expect INK_CONTACT_SHIELD_REAL_POSITIVE_AFTER$
+bot InkGuard release-item
+# The same real payer leaves while the paid projectile is still in flight. No Owner or target hurt data is authored.
+cmd tp TestClient 1052.5 200.0 1030.5 0 10
+client wait_position {"pos":[1052.5,200,1030.5],"tolerance":0.25}
+client hotbar_select {"slot":5}
+client look_at {"yaw":0,"pitch":10}
+cmd execute if entity @a[name=TestClient,gamemode=survival,x=1052.5,y=200,z=1030.5,distance=..0.25,nbt={SelectedItemSlot:5},limit=1] if data entity TestClient Inventory[{Slot:5b,id:"alexscaves:ink_bomb",count:2,components:{"minecraft:custom_data":{InkContact:1006}}}] if data entity @e[type=minecraft:cow,tag=ink_absent_owner,limit=1] {Health:10f} unless data entity @e[type=minecraft:cow,tag=ink_absent_owner,limit=1] last_hurt_by_mob unless entity @e[type=minecraft:snowball] run say INK_CONTACT_ABSENT_OWNER_PAYER
+expect INK_CONTACT_ABSENT_OWNER_PAYER$
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+client-step 1 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:5b,id:"alexscaves:ink_bomb",count:1,components:{"minecraft:custom_data":{InkContact:1006}}}] run say INK_CONTACT_ABSENT_OWNER_SPENT
+expect INK_CONTACT_ABSENT_OWNER_SPENT$
+cmd execute if entity @e[type=minecraft:snowball]
+expect ^Test passed\. Count: 1$
+cmd execute if data entity @e[type=minecraft:snowball,limit=1] {Item:{id:"alexscaves:ink_bomb",count:1}}
+expect ^Test passed$
+cmd data get entity @e[type=minecraft:snowball,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:snowball,limit=1] Owner
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+client disconnect
+cmd execute unless entity @a[name=TestClient] if entity @e[type=minecraft:snowball] if data entity @e[type=minecraft:cow,tag=ink_absent_owner,limit=1] {Health:10f} unless data entity @e[type=minecraft:cow,tag=ink_absent_owner,limit=1] active_effects[{id:"minecraft:blindness"}] run say INK_CONTACT_REAL_OWNER_OFFLINE
+expect INK_CONTACT_REAL_OWNER_OFFLINE$
+cmd execute if entity @e[type=minecraft:snowball]
+expect ^Test passed\. Count: 1$
+cmd execute if data entity @e[type=minecraft:snowball,limit=1] {Item:{id:"alexscaves:ink_bomb",count:1}}
+expect ^Test passed$
+cmd data get entity @e[type=minecraft:snowball,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:snowball,limit=1] Owner
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+tick 12
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if data entity @e[type=minecraft:cow,tag=ink_absent_owner,limit=1] {Health:10f} if data entity @e[type=minecraft:cow,tag=ink_absent_owner,limit=1] active_effects[{id:"minecraft:blindness"}] unless data entity @e[type=minecraft:cow,tag=ink_absent_owner,limit=1] active_effects[{id:"minecraft:night_vision"}] unless data entity @e[type=minecraft:cow,tag=ink_absent_owner,limit=1] active_effects[{id:"minecraft:conduit_power"}] unless data entity @e[type=minecraft:cow,tag=ink_absent_owner,limit=1] last_hurt_by_mob if data entity @e[type=minecraft:cow,tag=ink_absent_owner,limit=1] invulnerable_time unless entity @e[type=minecraft:snowball] unless entity @a[name=TestClient] run say INK_CONTACT_ABSENT_OWNER_ZERO_HIT
+expect INK_CONTACT_ABSENT_OWNER_ZERO_HIT$
+cmd data get entity @e[type=minecraft:cow,tag=ink_absent_owner,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:cow,tag=ink_absent_owner,limit=1] Pos
+expect following entity data: \[.*d\]$
+cmd data get entity @e[type=minecraft:cow,tag=ink_absent_owner,limit=1] Health
+expect following entity data: 10(?:\.0)?f$
+cmd data get entity @e[type=minecraft:cow,tag=ink_absent_owner,limit=1] invulnerable_time
+expect following entity data: (?:[1-9]|1[0-9]|20)$
+client reconnect {"timeout_ms":120000}
+client wait_resource_pack {"required":true,"timeout_ms":120000}
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if entity @a[name=InkGuard,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:ink_bomb",count:1,components:{"minecraft:custom_data":{InkContact:1001}}}] if data entity @e[type=minecraft:cow,tag=ordinary_cow,limit=1] {Health:10f} if data entity TestClient Inventory[{Slot:1b,id:"minecraft:snowball",count:1,components:{"minecraft:custom_data":{InkContact:1002}}}] if data entity @e[type=minecraft:blaze,tag=vanilla_blaze,limit=1] {Health:17f} if data entity TestClient Inventory[{Slot:2b,id:"alexscaves:ink_bomb",count:1,components:{"minecraft:custom_data":{InkContact:1003}}}] if data entity @e[type=minecraft:blaze,tag=ink_blaze,limit=1] {Health:20f} if data entity TestClient Inventory[{Slot:3b,id:"alexscaves:ink_bomb",count:1,components:{"minecraft:custom_data":{InkContact:1004}}}] if data entity @e[type=minecraft:cow,tag=ink_invulnerable,limit=1] {Health:10f} if data entity TestClient Inventory[{Slot:5b,id:"alexscaves:ink_bomb",count:1,components:{"minecraft:custom_data":{InkContact:1006}}}] if data entity @e[type=minecraft:cow,tag=ink_absent_owner,limit=1] {Health:10f} if data entity TestClient Inventory[{Slot:4b,id:"alexscaves:ink_bomb",count:1,components:{"minecraft:custom_data":{InkContact:1005}}}] if data entity InkGuard Inventory[{Slot:-106b,id:"minecraft:shield",count:1,components:{"minecraft:damage":17,"minecraft:custom_data":{InkShield:1099}}}] if data entity InkGuard {Health:20f} unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{InkContact:1001}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{InkContact:1002}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{InkContact:1003}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{InkContact:1004}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{InkContact:1006}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{InkContact:1005}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{InkShield:1099}}}}] unless entity @e[type=minecraft:snowball] run say INK_CONTACT_WARM_REAL_CUSTODY
+expect INK_CONTACT_WARM_REAL_CUSTODY$
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity InkGuard UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:cow,tag=ordinary_cow,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:cow,tag=ordinary_cow,limit=1] Pos
+expect following entity data: \[.*d\]$
+cmd data get entity @e[type=minecraft:blaze,tag=vanilla_blaze,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:blaze,tag=vanilla_blaze,limit=1] Pos
+expect following entity data: \[.*d\]$
+cmd data get entity @e[type=minecraft:blaze,tag=ink_blaze,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:blaze,tag=ink_blaze,limit=1] Pos
+expect following entity data: \[.*d\]$
+cmd data get entity @e[type=minecraft:cow,tag=ink_invulnerable,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:cow,tag=ink_invulnerable,limit=1] Pos
+expect following entity data: \[.*d\]$
+cmd data get entity @e[type=minecraft:cow,tag=ink_absent_owner,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:cow,tag=ink_absent_owner,limit=1] Pos
+expect following entity data: \[.*d\]$
+client disconnect
+restart
+client reconnect {"timeout_ms":120000}
+client wait_resource_pack {"required":true,"timeout_ms":120000}
+bot join InkGuard
+cmd execute if entity @e[type=minecraft:cow,tag=ordinary_cow]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @e[type=minecraft:blaze,tag=vanilla_blaze]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @e[type=minecraft:blaze,tag=ink_blaze]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @e[type=minecraft:cow,tag=ink_invulnerable]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @e[type=minecraft:cow,tag=ink_absent_owner]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if entity @a[name=InkGuard,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:ink_bomb",count:1,components:{"minecraft:custom_data":{InkContact:1001}}}] if data entity @e[type=minecraft:cow,tag=ordinary_cow,limit=1] {Health:10f} if data entity TestClient Inventory[{Slot:1b,id:"minecraft:snowball",count:1,components:{"minecraft:custom_data":{InkContact:1002}}}] if data entity @e[type=minecraft:blaze,tag=vanilla_blaze,limit=1] {Health:17f} if data entity TestClient Inventory[{Slot:2b,id:"alexscaves:ink_bomb",count:1,components:{"minecraft:custom_data":{InkContact:1003}}}] if data entity @e[type=minecraft:blaze,tag=ink_blaze,limit=1] {Health:20f} if data entity TestClient Inventory[{Slot:3b,id:"alexscaves:ink_bomb",count:1,components:{"minecraft:custom_data":{InkContact:1004}}}] if data entity @e[type=minecraft:cow,tag=ink_invulnerable,limit=1] {Health:10f} if data entity TestClient Inventory[{Slot:5b,id:"alexscaves:ink_bomb",count:1,components:{"minecraft:custom_data":{InkContact:1006}}}] if data entity @e[type=minecraft:cow,tag=ink_absent_owner,limit=1] {Health:10f} if data entity TestClient Inventory[{Slot:4b,id:"alexscaves:ink_bomb",count:1,components:{"minecraft:custom_data":{InkContact:1005}}}] if data entity InkGuard Inventory[{Slot:-106b,id:"minecraft:shield",count:1,components:{"minecraft:damage":17,"minecraft:custom_data":{InkShield:1099}}}] if data entity InkGuard {Health:20f} unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{InkContact:1001}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{InkContact:1002}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{InkContact:1003}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{InkContact:1004}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{InkContact:1006}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{InkContact:1005}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{InkShield:1099}}}}] unless entity @e[type=minecraft:snowball] run say INK_CONTACT_COLD_REAL_CUSTODY
+expect INK_CONTACT_COLD_REAL_CUSTODY$
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity InkGuard UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:cow,tag=ordinary_cow,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:cow,tag=ordinary_cow,limit=1] Pos
+expect following entity data: \[.*d\]$
+cmd data get entity @e[type=minecraft:cow,tag=ordinary_cow,limit=1] Health
+expect following entity data: 10(?:\.0)?f$
+cmd data get entity @e[type=minecraft:blaze,tag=vanilla_blaze,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:blaze,tag=vanilla_blaze,limit=1] Pos
+expect following entity data: \[.*d\]$
+cmd data get entity @e[type=minecraft:blaze,tag=vanilla_blaze,limit=1] Health
+expect following entity data: 17(?:\.0)?f$
+cmd data get entity @e[type=minecraft:blaze,tag=ink_blaze,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:blaze,tag=ink_blaze,limit=1] Pos
+expect following entity data: \[.*d\]$
+cmd data get entity @e[type=minecraft:blaze,tag=ink_blaze,limit=1] Health
+expect following entity data: 20(?:\.0)?f$
+cmd data get entity @e[type=minecraft:cow,tag=ink_invulnerable,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:cow,tag=ink_invulnerable,limit=1] Pos
+expect following entity data: \[.*d\]$
+cmd data get entity @e[type=minecraft:cow,tag=ink_invulnerable,limit=1] Health
+expect following entity data: 10(?:\.0)?f$
+cmd data get entity @e[type=minecraft:cow,tag=ink_absent_owner,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:cow,tag=ink_absent_owner,limit=1] Pos
+expect following entity data: \[.*d\]$
+cmd data get entity @e[type=minecraft:cow,tag=ink_absent_owner,limit=1] Health
+expect following entity data: 10(?:\.0)?f$
+client assert_no_render_errors
+client disconnect
+stop

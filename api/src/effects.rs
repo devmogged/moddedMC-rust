@@ -548,6 +548,13 @@ pub fn require() -> Result<Effects, InterfaceUnavailable> {
     .map(Effects)
 }
 
+/// The registered stop and regeneration tags, and a same-owner replacement state.
+pub struct FlatMobTerrain<'a> {
+    pub stop_tag: &'a str,
+    pub regeneration_tag: &'a str,
+    pub replacement_state: u32,
+}
+
 /// Native explosions that damage and push entities while preserving blocks.
 #[derive(Clone, Copy)]
 pub struct WorldExplosion(InterfacePrefix<abi::WorldExplosionV1>);
@@ -653,6 +660,65 @@ impl WorldExplosion {
                 expected,
                 abi::Vec3(origin),
                 power,
+            )
+        }
+    }
+
+    /// Require the bounded optional flat mob terrain profile.
+    pub fn require_flat_mob_terrain(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(offset_of!(abi::WorldExplosionV4, flat_mob_terrain_with))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:world_explosion.flat_mob_terrain_with",
+                version: 1,
+            })
+    }
+
+    /// Run the released flat, fluid-transparent terrain profile with an authored
+    /// entity effect, tagged regeneration and supported native fire even when
+    /// mob griefing keeps blocks. The replacement must belong to the named actor's
+    /// registered owner. No ordinary entity hit or generic blast presentation.
+    pub fn flat_mob_terrain_with<F: FnOnce()>(
+        self,
+        source: Entity<'_>,
+        position: [f64; 3],
+        power: f32,
+        profile: FlatMobTerrain<'_>,
+        effect: F,
+    ) -> bool {
+        unsafe extern "C" fn invoke<F: FnOnce()>(raw: *mut std::ffi::c_void) -> bool {
+            guard("flat mob terrain impact", false, || {
+                // SAFETY: the host borrows the closure synchronously.
+                let Some(effect) = (unsafe { &mut *raw.cast::<Option<F>>() }).take() else {
+                    return false;
+                };
+                effect();
+                true
+            })
+        }
+        let Some(api) = self
+            .0
+            .upto(offset_of!(abi::WorldExplosionV4, flat_mob_terrain_with))
+        else {
+            return false;
+        };
+        let api = api.cast::<abi::WorldExplosionV4>();
+        let mut effect = Some(effect);
+        let profile = abi::FlatMobTerrain {
+            stop_tag: s(profile.stop_tag),
+            regeneration_tag: s(profile.regeneration_tag),
+            replacement_state: profile.replacement_state,
+        };
+        // SAFETY: the sized entry borrows all arguments through the synchronous call.
+        unsafe {
+            ((&raw const (*api).flat_mob_terrain_with).read())(
+                source.raw(),
+                abi::Vec3(position),
+                power,
+                &raw const profile,
+                (&raw mut effect).cast(),
+                invoke::<F>,
             )
         }
     }
@@ -2194,5 +2260,27 @@ impl Effects {
                 count,
             )
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn flat_mob_terrain_requires_complete_optional_suffix() {
+        let table = |size| {
+            WorldExplosion(InterfacePrefix {
+                ptr: std::ptr::null(),
+                size,
+            })
+        };
+        let original = table(std::mem::size_of::<abi::WorldExplosionV3>());
+        let truncated = table(std::mem::size_of::<abi::WorldExplosionV4>() - 1);
+        let complete = table(std::mem::size_of::<abi::WorldExplosionV4>());
+        assert!(original.require_exact_cell().is_ok());
+        assert!(original.require_flat_mob_terrain().is_err());
+        assert!(truncated.require_flat_mob_terrain().is_err());
+        assert!(complete.require_flat_mob_terrain().is_ok());
     }
 }

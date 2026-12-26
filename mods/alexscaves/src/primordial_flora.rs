@@ -255,6 +255,9 @@ pub(crate) fn register(
         "alexscaves:mussel",
     ];
     blocks.extend(crate::cave_eggs::incubating());
+    if crate::tephra::enable_support() {
+        blocks.push(crate::tephra::fissure::ID);
+    }
     content.on_random_tick(registry, &blocks, random_tick)
 }
 
@@ -455,6 +458,9 @@ fn grow_fiddlehead(world: World<'_>, pos: Pos, state: u32) {
 }
 
 fn random_tick(world: World<'_>, pos: Pos, state: u32) {
+    if crate::tephra::fissure::random_tick(world, pos, state) {
+        return;
+    }
     if states().is_some_and(|states| states.fiddlehead == state) {
         grow_fiddlehead(world, pos, state);
     } else if states().is_some_and(|states| leaf_at(states, state).is_some()) {

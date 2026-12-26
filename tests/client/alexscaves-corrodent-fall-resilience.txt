@@ -1,0 +1,286 @@
+# Alex's Caves 2.0.2: stock Java actual paired dry Corrodent fall tolerance.
+# Same four marked physical dispenser eggs and identical real glass shafts as Native.
+# No commanded damage, synthetic positive fall distance, or target injection.
+seed 12345
+area 1025 192 1026 1044 213 1045
+properties gamemode=creative
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty normal
+cmd time set noon
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd gamerule minecraft:fall_damage true
+cmd forceload add 1024 1024 1055 1055
+tick 40
+cmd execute if loaded 1025 193 1026 if loaded 1044 213 1045 if loaded 1030 202 1031 if loaded 1037 202 1031 if loaded 1030 210 1040 if loaded 1037 210 1040 if loaded 1024 194 1024 if loaded 1024 194 1040 if loaded 1040 194 1024 if loaded 1040 194 1040 run say corrofall-real-arena-loaded
+expect corrofall-real-arena-loaded$
+cmd fill 1025 192 1026 1044 192 1045 minecraft:glass
+cmd fill 1025 193 1026 1044 193 1045 minecraft:stone
+cmd fill 1025 194 1026 1044 213 1045 minecraft:air
+# Two actual identical shallow and deep pairs, initial standing platforms at
+# feet 202 or 210; dry ordinary stone floor top 194. Keep native gravity.
+cmd fill 1029 201 1030 1031 201 1032 minecraft:stone
+cmd setblock 1029 202 1031 minecraft:dispenser[facing=east]
+cmd item replace block 1029 202 1031 container.0 with alexscaves:spawn_egg_corrodent[minecraft:custom_data={CorroFallEgg:831}]
+cmd execute if block 1030 201 1031 minecraft:stone if block 1029 202 1031 minecraft:dispenser[facing=east] if data block 1029 202 1031 Items[{Slot:0b,id:"alexscaves:spawn_egg_corrodent",count:1,components:{"minecraft:custom_data":{CorroFallEgg:831}}}] run say corrofall-shallow-logical-actual-egg-before
+expect corrofall-shallow-logical-actual-egg-before$
+cmd setblock 1029 203 1031 minecraft:redstone_block
+tick 10
+cmd execute if entity @e[type=alexscaves:corrodent,x=1030,y=202,z=1031,distance=..2,limit=1] unless data block 1029 202 1031 Items[{Slot:0b,id:"alexscaves:spawn_egg_corrodent"}] run say corrofall-shallow-logical-actual-egg-paid
+expect corrofall-shallow-logical-actual-egg-paid$
+cmd tag @e[type=alexscaves:corrodent,x=1030,y=202,z=1031,distance=..2,limit=1] add corrofall_shallow_logical
+cmd setblock 1029 203 1031 minecraft:air
+cmd setblock 1029 202 1031 minecraft:air
+# Equal full-health, no-armour test receivers isolate native baseline fall
+# power before the released five-point adjustment, not ordinary mob armour.
+cmd attribute @e[tag=corrofall_shallow_logical,limit=1] minecraft:max_health base set 30
+cmd attribute @e[tag=corrofall_shallow_logical,limit=1] minecraft:armor base set 0
+cmd data merge entity @e[type=alexscaves:corrodent,tag=corrofall_shallow_logical,limit=1] {NoAI:1b,NoGravity:0b,PersistenceRequired:1b,Health:30f,Pos:[1030.5d,202d,1031.5d],Motion:[0d,0d,0d],fall_distance:0d}
+cmd execute if block 1030 201 1031 minecraft:stone if entity @e[type=alexscaves:corrodent,tag=corrofall_shallow_logical,x=1030,y=202,z=1031,dx=1,dy=0,dz=1,nbt={Health:30f,NoAI:1b,OnGround:1b,fall_distance:0d},limit=1] unless entity @e[tag=corrofall_shallow_logical,nbt={NoGravity:1b}] run say corrofall-shallow-logical-real-standing
+expect corrofall-shallow-logical-real-standing$
+cmd attribute @e[tag=corrofall_shallow_logical,limit=1] minecraft:armor base get
+expect [Bb]ase value of attribute .* is 0(?:\.0)?$
+cmd attribute @e[tag=corrofall_shallow_logical,limit=1] minecraft:safe_fall_distance base get
+expect [Bb]ase value of attribute .* is 3(?:\.0)?$
+cmd attribute @e[tag=corrofall_shallow_logical,limit=1] minecraft:fall_damage_multiplier base get
+expect [Bb]ase value of attribute .* is 1(?:\.0)?$
+cmd attribute @e[tag=corrofall_shallow_logical,limit=1] minecraft:gravity base get
+expect [Bb]ase value of attribute .* is 0\.08(?:0+)?$
+cmd fill 1036 201 1030 1038 201 1032 minecraft:stone
+cmd setblock 1036 202 1031 minecraft:dispenser[facing=east]
+cmd item replace block 1036 202 1031 container.0 with minecraft:silverfish_spawn_egg[minecraft:custom_data={CorroFallEgg:832}]
+cmd execute if block 1037 201 1031 minecraft:stone if block 1036 202 1031 minecraft:dispenser[facing=east] if data block 1036 202 1031 Items[{Slot:0b,id:"minecraft:silverfish_spawn_egg",count:1,components:{"minecraft:custom_data":{CorroFallEgg:832}}}] run say corrofall-shallow-plain-actual-egg-before
+expect corrofall-shallow-plain-actual-egg-before$
+cmd setblock 1036 203 1031 minecraft:redstone_block
+tick 10
+cmd execute if entity @e[type=minecraft:silverfish,x=1037,y=202,z=1031,distance=..2,limit=1] unless data entity @e[type=minecraft:silverfish,x=1037,y=202,z=1031,distance=..2,limit=1] data.moddedmc.mob unless data block 1036 202 1031 Items[{Slot:0b,id:"minecraft:silverfish_spawn_egg"}] run say corrofall-shallow-plain-actual-egg-paid
+expect corrofall-shallow-plain-actual-egg-paid$
+cmd tag @e[type=minecraft:silverfish,x=1037,y=202,z=1031,distance=..2,limit=1] add corrofall_shallow_plain
+cmd setblock 1036 203 1031 minecraft:air
+cmd setblock 1036 202 1031 minecraft:air
+# Equal full-health, no-armour test receivers isolate native baseline fall
+# power before the released five-point adjustment, not ordinary mob armour.
+cmd attribute @e[tag=corrofall_shallow_plain,limit=1] minecraft:max_health base set 30
+cmd attribute @e[tag=corrofall_shallow_plain,limit=1] minecraft:armor base set 0
+cmd data merge entity @e[type=minecraft:silverfish,tag=corrofall_shallow_plain,limit=1] {NoAI:1b,NoGravity:0b,PersistenceRequired:1b,Health:30f,Pos:[1037.5d,202d,1031.5d],Motion:[0d,0d,0d],fall_distance:0d}
+cmd execute if block 1037 201 1031 minecraft:stone if entity @e[type=minecraft:silverfish,tag=corrofall_shallow_plain,x=1037,y=202,z=1031,dx=1,dy=0,dz=1,nbt={Health:30f,NoAI:1b,OnGround:1b,fall_distance:0d},limit=1] unless entity @e[tag=corrofall_shallow_plain,nbt={NoGravity:1b}] unless data entity @e[tag=corrofall_shallow_plain,limit=1] data.moddedmc.mob run say corrofall-shallow-plain-real-standing
+expect corrofall-shallow-plain-real-standing$
+cmd attribute @e[tag=corrofall_shallow_plain,limit=1] minecraft:armor base get
+expect [Bb]ase value of attribute .* is 0(?:\.0)?$
+cmd attribute @e[tag=corrofall_shallow_plain,limit=1] minecraft:safe_fall_distance base get
+expect [Bb]ase value of attribute .* is 3(?:\.0)?$
+cmd attribute @e[tag=corrofall_shallow_plain,limit=1] minecraft:fall_damage_multiplier base get
+expect [Bb]ase value of attribute .* is 1(?:\.0)?$
+cmd attribute @e[tag=corrofall_shallow_plain,limit=1] minecraft:gravity base get
+expect [Bb]ase value of attribute .* is 0\.08(?:0+)?$
+cmd fill 1029 209 1039 1031 209 1041 minecraft:stone
+cmd setblock 1029 210 1040 minecraft:dispenser[facing=east]
+cmd item replace block 1029 210 1040 container.0 with alexscaves:spawn_egg_corrodent[minecraft:custom_data={CorroFallEgg:833}]
+cmd execute if block 1030 209 1040 minecraft:stone if block 1029 210 1040 minecraft:dispenser[facing=east] if data block 1029 210 1040 Items[{Slot:0b,id:"alexscaves:spawn_egg_corrodent",count:1,components:{"minecraft:custom_data":{CorroFallEgg:833}}}] run say corrofall-deep-logical-actual-egg-before
+expect corrofall-deep-logical-actual-egg-before$
+cmd setblock 1029 211 1040 minecraft:redstone_block
+tick 10
+cmd execute if entity @e[type=alexscaves:corrodent,x=1030,y=210,z=1040,distance=..2,limit=1] unless data block 1029 210 1040 Items[{Slot:0b,id:"alexscaves:spawn_egg_corrodent"}] run say corrofall-deep-logical-actual-egg-paid
+expect corrofall-deep-logical-actual-egg-paid$
+cmd tag @e[type=alexscaves:corrodent,x=1030,y=210,z=1040,distance=..2,limit=1] add corrofall_deep_logical
+cmd setblock 1029 211 1040 minecraft:air
+cmd setblock 1029 210 1040 minecraft:air
+# Equal full-health, no-armour test receivers isolate native baseline fall
+# power before the released five-point adjustment, not ordinary mob armour.
+cmd attribute @e[tag=corrofall_deep_logical,limit=1] minecraft:max_health base set 30
+cmd attribute @e[tag=corrofall_deep_logical,limit=1] minecraft:armor base set 0
+cmd data merge entity @e[type=alexscaves:corrodent,tag=corrofall_deep_logical,limit=1] {NoAI:1b,NoGravity:0b,PersistenceRequired:1b,Health:30f,Pos:[1030.5d,210d,1040.5d],Motion:[0d,0d,0d],fall_distance:0d}
+cmd execute if block 1030 209 1040 minecraft:stone if entity @e[type=alexscaves:corrodent,tag=corrofall_deep_logical,x=1030,y=210,z=1040,dx=1,dy=0,dz=1,nbt={Health:30f,NoAI:1b,OnGround:1b,fall_distance:0d},limit=1] unless entity @e[tag=corrofall_deep_logical,nbt={NoGravity:1b}] run say corrofall-deep-logical-real-standing
+expect corrofall-deep-logical-real-standing$
+cmd attribute @e[tag=corrofall_deep_logical,limit=1] minecraft:armor base get
+expect [Bb]ase value of attribute .* is 0(?:\.0)?$
+cmd attribute @e[tag=corrofall_deep_logical,limit=1] minecraft:safe_fall_distance base get
+expect [Bb]ase value of attribute .* is 3(?:\.0)?$
+cmd attribute @e[tag=corrofall_deep_logical,limit=1] minecraft:fall_damage_multiplier base get
+expect [Bb]ase value of attribute .* is 1(?:\.0)?$
+cmd attribute @e[tag=corrofall_deep_logical,limit=1] minecraft:gravity base get
+expect [Bb]ase value of attribute .* is 0\.08(?:0+)?$
+cmd fill 1036 209 1039 1038 209 1041 minecraft:stone
+cmd setblock 1036 210 1040 minecraft:dispenser[facing=east]
+cmd item replace block 1036 210 1040 container.0 with minecraft:silverfish_spawn_egg[minecraft:custom_data={CorroFallEgg:834}]
+cmd execute if block 1037 209 1040 minecraft:stone if block 1036 210 1040 minecraft:dispenser[facing=east] if data block 1036 210 1040 Items[{Slot:0b,id:"minecraft:silverfish_spawn_egg",count:1,components:{"minecraft:custom_data":{CorroFallEgg:834}}}] run say corrofall-deep-plain-actual-egg-before
+expect corrofall-deep-plain-actual-egg-before$
+cmd setblock 1036 211 1040 minecraft:redstone_block
+tick 10
+cmd execute if entity @e[type=minecraft:silverfish,x=1037,y=210,z=1040,distance=..2,limit=1] unless data entity @e[type=minecraft:silverfish,x=1037,y=210,z=1040,distance=..2,limit=1] data.moddedmc.mob unless data block 1036 210 1040 Items[{Slot:0b,id:"minecraft:silverfish_spawn_egg"}] run say corrofall-deep-plain-actual-egg-paid
+expect corrofall-deep-plain-actual-egg-paid$
+cmd tag @e[type=minecraft:silverfish,x=1037,y=210,z=1040,distance=..2,limit=1] add corrofall_deep_plain
+cmd setblock 1036 211 1040 minecraft:air
+cmd setblock 1036 210 1040 minecraft:air
+# Equal full-health, no-armour test receivers isolate native baseline fall
+# power before the released five-point adjustment, not ordinary mob armour.
+cmd attribute @e[tag=corrofall_deep_plain,limit=1] minecraft:max_health base set 30
+cmd attribute @e[tag=corrofall_deep_plain,limit=1] minecraft:armor base set 0
+cmd data merge entity @e[type=minecraft:silverfish,tag=corrofall_deep_plain,limit=1] {NoAI:1b,NoGravity:0b,PersistenceRequired:1b,Health:30f,Pos:[1037.5d,210d,1040.5d],Motion:[0d,0d,0d],fall_distance:0d}
+cmd execute if block 1037 209 1040 minecraft:stone if entity @e[type=minecraft:silverfish,tag=corrofall_deep_plain,x=1037,y=210,z=1040,dx=1,dy=0,dz=1,nbt={Health:30f,NoAI:1b,OnGround:1b,fall_distance:0d},limit=1] unless entity @e[tag=corrofall_deep_plain,nbt={NoGravity:1b}] unless data entity @e[tag=corrofall_deep_plain,limit=1] data.moddedmc.mob run say corrofall-deep-plain-real-standing
+expect corrofall-deep-plain-real-standing$
+cmd attribute @e[tag=corrofall_deep_plain,limit=1] minecraft:armor base get
+expect [Bb]ase value of attribute .* is 0(?:\.0)?$
+cmd attribute @e[tag=corrofall_deep_plain,limit=1] minecraft:safe_fall_distance base get
+expect [Bb]ase value of attribute .* is 3(?:\.0)?$
+cmd attribute @e[tag=corrofall_deep_plain,limit=1] minecraft:fall_damage_multiplier base get
+expect [Bb]ase value of attribute .* is 1(?:\.0)?$
+cmd attribute @e[tag=corrofall_deep_plain,limit=1] minecraft:gravity base get
+expect [Bb]ase value of attribute .* is 0\.08(?:0+)?$
+cmd execute if block 1033 193 1035 minecraft:stone if block 1033 194 1035 minecraft:air if block 1033 195 1035 minecraft:air run say corrofall-real-observer-floor
+expect corrofall-real-observer-floor$
+cmd gamerule minecraft:respawn_radius 0
+cmd setworldspawn 1033 194 1035
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd gamemode creative TestClient
+cmd tp TestClient 1033.5 194 1035.5 0 0
+client wait_position {"pos":[1033.5,194,1035.5],"tolerance":0.2}
+client wait_chunks
+tick 12
+cmd data get entity @e[tag=corrofall_shallow_logical,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=corrofall_shallow_plain,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=corrofall_deep_logical,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=corrofall_deep_plain,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+client entity_bounds {"entity":{"pos":[1030.5,202,1031.5],"type":"minecraft:silverfish"},"expected":{"logical_type":"alexscaves:corrodent","carrier_type":"minecraft:silverfish","pickable":true},"ranges":{"health":[30,30]},"timeout_ms":20000}
+client entity_bounds {"entity":{"pos":[1037.5,202,1031.5],"type":"minecraft:silverfish"},"expected":{"logical_type":"minecraft:silverfish","carrier_type":"minecraft:silverfish","pickable":true},"ranges":{"health":[30,30]},"timeout_ms":20000}
+client entity_bounds {"entity":{"pos":[1030.5,210,1040.5],"type":"minecraft:silverfish"},"expected":{"logical_type":"alexscaves:corrodent","carrier_type":"minecraft:silverfish","pickable":true},"ranges":{"health":[30,30]},"timeout_ms":20000}
+client entity_bounds {"entity":{"pos":[1037.5,210,1040.5],"type":"minecraft:silverfish"},"expected":{"logical_type":"minecraft:silverfish","carrier_type":"minecraft:silverfish","pickable":true},"ranges":{"health":[30,30]},"timeout_ms":20000}
+# Native effective AI is false for NoAI, which suspends even ordinary travel.
+# Keep the four genuine actors frozen while glass confines ordinary wander.
+# Creative observer is only for native target exclusion; all eggs were paid
+# first by the actual separate dispensers. The glass beneath ordinary stone
+# also prevents Corrodent's idle soil sampler from finding a safe dig start.
+cmd fill 1029 194 1030 1029 203 1032 minecraft:glass
+cmd fill 1031 194 1030 1031 203 1032 minecraft:glass
+cmd fill 1030 194 1030 1030 203 1030 minecraft:glass
+cmd fill 1030 194 1032 1030 203 1032 minecraft:glass
+cmd fill 1036 194 1030 1036 203 1032 minecraft:glass
+cmd fill 1038 194 1030 1038 203 1032 minecraft:glass
+cmd fill 1037 194 1030 1037 203 1030 minecraft:glass
+cmd fill 1037 194 1032 1037 203 1032 minecraft:glass
+cmd fill 1029 194 1039 1029 211 1041 minecraft:glass
+cmd fill 1031 194 1039 1031 211 1041 minecraft:glass
+cmd fill 1030 194 1039 1030 211 1039 minecraft:glass
+cmd fill 1030 194 1041 1030 211 1041 minecraft:glass
+cmd fill 1036 194 1039 1036 211 1041 minecraft:glass
+cmd fill 1038 194 1039 1038 211 1041 minecraft:glass
+cmd fill 1037 194 1039 1037 211 1039 minecraft:glass
+cmd fill 1037 194 1041 1037 211 1041 minecraft:glass
+cmd execute if entity @a[name=TestClient,gamemode=creative] if block 1030 192 1031 minecraft:glass if block 1030 193 1031 minecraft:stone if block 1030 201 1031 minecraft:stone if block 1029 202 1031 minecraft:glass if block 1031 202 1031 minecraft:glass if block 1030 194 1030 minecraft:glass if block 1030 194 1032 minecraft:glass if entity @e[tag=corrofall_shallow_logical,nbt={NoAI:1b,Health:30f,OnGround:1b},limit=1] if block 1037 192 1031 minecraft:glass if block 1037 193 1031 minecraft:stone if block 1037 201 1031 minecraft:stone if block 1036 202 1031 minecraft:glass if block 1038 202 1031 minecraft:glass if block 1037 194 1030 minecraft:glass if block 1037 194 1032 minecraft:glass if entity @e[tag=corrofall_shallow_plain,nbt={NoAI:1b,Health:30f,OnGround:1b},limit=1] if block 1030 192 1040 minecraft:glass if block 1030 193 1040 minecraft:stone if block 1030 209 1040 minecraft:stone if block 1029 210 1040 minecraft:glass if block 1031 210 1040 minecraft:glass if block 1030 194 1039 minecraft:glass if block 1030 194 1041 minecraft:glass if entity @e[tag=corrofall_deep_logical,nbt={NoAI:1b,Health:30f,OnGround:1b},limit=1] if block 1037 192 1040 minecraft:glass if block 1037 193 1040 minecraft:stone if block 1037 209 1040 minecraft:stone if block 1036 210 1040 minecraft:glass if block 1038 210 1040 minecraft:glass if block 1037 194 1039 minecraft:glass if block 1037 194 1041 minecraft:glass if entity @e[tag=corrofall_deep_plain,nbt={NoAI:1b,Health:30f,OnGround:1b},limit=1] run say corrofall-real-glass-shafts-support
+expect corrofall-real-glass-shafts-support$
+# Remove the four actual central supports, retaining side walls and stone floor.
+cmd setblock 1030 201 1031 minecraft:air
+cmd setblock 1037 201 1031 minecraft:air
+cmd setblock 1030 209 1040 minecraft:air
+cmd setblock 1037 209 1040 minecraft:air
+cmd execute if block 1030 201 1031 minecraft:air if block 1030 193 1031 minecraft:stone if entity @e[type=alexscaves:corrodent,tag=corrofall_shallow_logical,nbt={Health:30f,NoAI:1b},limit=1] if block 1037 201 1031 minecraft:air if block 1037 193 1031 minecraft:stone if entity @e[type=minecraft:silverfish,tag=corrofall_shallow_plain,nbt={Health:30f,NoAI:1b},limit=1] if block 1030 209 1040 minecraft:air if block 1030 193 1040 minecraft:stone if entity @e[type=alexscaves:corrodent,tag=corrofall_deep_logical,nbt={Health:30f,NoAI:1b},limit=1] if block 1037 209 1040 minecraft:air if block 1037 193 1040 minecraft:stone if entity @e[type=minecraft:silverfish,tag=corrofall_deep_plain,nbt={Health:30f,NoAI:1b},limit=1] run say corrofall-real-ledges-removed
+expect corrofall-real-ledges-removed$
+cmd data merge entity @e[tag=corrofall_shallow_logical,limit=1] {NoAI:0b}
+cmd data merge entity @e[tag=corrofall_shallow_plain,limit=1] {NoAI:0b}
+cmd data merge entity @e[tag=corrofall_deep_logical,limit=1] {NoAI:0b}
+cmd data merge entity @e[tag=corrofall_deep_plain,limit=1] {NoAI:0b}
+cmd execute if entity @a[name=TestClient,gamemode=creative] if entity @e[type=alexscaves:corrodent,tag=corrofall_shallow_logical,nbt={Health:30f,OnGround:1b,fall_distance:0d},limit=1] unless entity @e[tag=corrofall_shallow_logical,nbt={NoAI:1b}] unless entity @e[tag=corrofall_shallow_logical,nbt={NoGravity:1b}] if block 1030 201 1031 minecraft:air if block 1030 193 1031 minecraft:stone if entity @e[type=minecraft:silverfish,tag=corrofall_shallow_plain,nbt={Health:30f,OnGround:1b,fall_distance:0d},limit=1] unless entity @e[tag=corrofall_shallow_plain,nbt={NoAI:1b}] unless entity @e[tag=corrofall_shallow_plain,nbt={NoGravity:1b}] if block 1037 201 1031 minecraft:air if block 1037 193 1031 minecraft:stone if entity @e[type=alexscaves:corrodent,tag=corrofall_deep_logical,nbt={Health:30f,OnGround:1b,fall_distance:0d},limit=1] unless entity @e[tag=corrofall_deep_logical,nbt={NoAI:1b}] unless entity @e[tag=corrofall_deep_logical,nbt={NoGravity:1b}] if block 1030 209 1040 minecraft:air if block 1030 193 1040 minecraft:stone if entity @e[type=minecraft:silverfish,tag=corrofall_deep_plain,nbt={Health:30f,OnGround:1b,fall_distance:0d},limit=1] unless entity @e[tag=corrofall_deep_plain,nbt={NoAI:1b}] unless entity @e[tag=corrofall_deep_plain,nbt={NoGravity:1b}] if block 1037 209 1040 minecraft:air if block 1037 193 1040 minecraft:stone run say corrofall-real-active-gravity-ready
+expect corrofall-real-active-gravity-ready$
+tick 8
+# Actual native motion accumulated a positive fall distance on each body.
+# No command has set nonzero fall distance or inflicted damage.
+cmd execute if entity @e[type=alexscaves:corrodent,tag=corrofall_shallow_logical,x=1030,y=195,z=1031,dx=1,dy=7,dz=1,nbt={Health:30f,OnGround:0b},limit=1] unless entity @e[tag=corrofall_shallow_logical,nbt={NoAI:1b}] unless entity @e[tag=corrofall_shallow_logical,nbt={NoGravity:1b}] run say corrofall-shallow-logical-actual-airborne
+expect corrofall-shallow-logical-actual-airborne$
+cmd data get entity @e[tag=corrofall_shallow_logical,limit=1] fall_distance
+expect following entity data: [1-9][0-9]*(?:\.\d+)?d$
+cmd execute if entity @e[type=minecraft:silverfish,tag=corrofall_shallow_plain,x=1037,y=195,z=1031,dx=1,dy=7,dz=1,nbt={Health:30f,OnGround:0b},limit=1] unless entity @e[tag=corrofall_shallow_plain,nbt={NoAI:1b}] unless entity @e[tag=corrofall_shallow_plain,nbt={NoGravity:1b}] run say corrofall-shallow-plain-actual-airborne
+expect corrofall-shallow-plain-actual-airborne$
+cmd data get entity @e[tag=corrofall_shallow_plain,limit=1] fall_distance
+expect following entity data: [1-9][0-9]*(?:\.\d+)?d$
+cmd execute if entity @e[type=alexscaves:corrodent,tag=corrofall_deep_logical,x=1030,y=203,z=1040,dx=1,dy=7,dz=1,nbt={Health:30f,OnGround:0b},limit=1] unless entity @e[tag=corrofall_deep_logical,nbt={NoAI:1b}] unless entity @e[tag=corrofall_deep_logical,nbt={NoGravity:1b}] run say corrofall-deep-logical-actual-airborne
+expect corrofall-deep-logical-actual-airborne$
+cmd data get entity @e[tag=corrofall_deep_logical,limit=1] fall_distance
+expect following entity data: [1-9][0-9]*(?:\.\d+)?d$
+cmd execute if entity @e[type=minecraft:silverfish,tag=corrofall_deep_plain,x=1037,y=203,z=1040,dx=1,dy=7,dz=1,nbt={Health:30f,OnGround:0b},limit=1] unless entity @e[tag=corrofall_deep_plain,nbt={NoAI:1b}] unless entity @e[tag=corrofall_deep_plain,nbt={NoGravity:1b}] run say corrofall-deep-plain-actual-airborne
+expect corrofall-deep-plain-actual-airborne$
+cmd data get entity @e[tag=corrofall_deep_plain,limit=1] fall_distance
+expect following entity data: [1-9][0-9]*(?:\.\d+)?d$
+cmd data get entity @e[tag=corrofall_shallow_logical,limit=1] Pos
+expect following entity data: \[[^\]]+\]$
+cmd data get entity @e[tag=corrofall_shallow_plain,limit=1] Pos
+expect following entity data: \[[^\]]+\]$
+cmd data get entity @e[tag=corrofall_deep_logical,limit=1] Pos
+expect following entity data: \[[^\]]+\]$
+cmd data get entity @e[tag=corrofall_deep_plain,limit=1] Pos
+expect following entity data: \[[^\]]+\]$
+# Native clock remains frozen at exactly eight real gravity ticks. Record
+# both observed airborne elevations without prescribing uncertain client cells.
+client look_at {"pos":[1033.5,200.0,1031.5]}
+client screenshot {"name":"corrodent-and-plain-shallow-airborne"}
+client look_at {"pos":[1033.5,208.0,1040.5]}
+client screenshot {"name":"corrodent-and-plain-deep-airborne"}
+tick 40
+cmd execute if block 1030 193 1031 minecraft:stone if entity @e[type=alexscaves:corrodent,tag=corrofall_shallow_logical,x=1030,y=194,z=1031,dx=1,dy=0,dz=1,nbt={OnGround:1b,fall_distance:0d},limit=1] unless entity @e[tag=corrofall_shallow_logical,nbt={NoAI:1b}] unless entity @e[tag=corrofall_shallow_logical,nbt={NoGravity:1b}] run say corrofall-shallow-logical-actual-stone-landing
+expect corrofall-shallow-logical-actual-stone-landing$
+cmd execute if block 1037 193 1031 minecraft:stone if entity @e[type=minecraft:silverfish,tag=corrofall_shallow_plain,x=1037,y=194,z=1031,dx=1,dy=0,dz=1,nbt={OnGround:1b,fall_distance:0d},limit=1] unless entity @e[tag=corrofall_shallow_plain,nbt={NoAI:1b}] unless entity @e[tag=corrofall_shallow_plain,nbt={NoGravity:1b}] run say corrofall-shallow-plain-actual-stone-landing
+expect corrofall-shallow-plain-actual-stone-landing$
+cmd execute if block 1030 193 1040 minecraft:stone if entity @e[type=alexscaves:corrodent,tag=corrofall_deep_logical,x=1030,y=194,z=1040,dx=1,dy=0,dz=1,nbt={OnGround:1b,fall_distance:0d},limit=1] unless entity @e[tag=corrofall_deep_logical,nbt={NoAI:1b}] unless entity @e[tag=corrofall_deep_logical,nbt={NoGravity:1b}] run say corrofall-deep-logical-actual-stone-landing
+expect corrofall-deep-logical-actual-stone-landing$
+cmd execute if block 1037 193 1040 minecraft:stone if entity @e[type=minecraft:silverfish,tag=corrofall_deep_plain,x=1037,y=194,z=1040,dx=1,dy=0,dz=1,nbt={OnGround:1b,fall_distance:0d},limit=1] unless entity @e[tag=corrofall_deep_plain,nbt={NoAI:1b}] unless entity @e[tag=corrofall_deep_plain,nbt={NoGravity:1b}] run say corrofall-deep-plain-actual-stone-landing
+expect corrofall-deep-plain-actual-stone-landing$
+# The actual old and candidate Native runs both measured vanilla26/18 on
+# these exact dry, equal-attribute shafts; corrected logical bodies30/23.
+# Require the same four numbers from the actual stock run, not a stored flag.
+cmd data get entity @e[tag=corrofall_shallow_logical,limit=1] Health
+expect following entity data: 30(?:\.0)?f$
+cmd data get entity @e[tag=corrofall_shallow_plain,limit=1] Health
+expect following entity data: 26(?:\.0)?f$
+cmd data get entity @e[tag=corrofall_deep_logical,limit=1] Health
+expect following entity data: 23(?:\.0)?f$
+cmd data get entity @e[tag=corrofall_deep_plain,limit=1] Health
+expect following entity data: 18(?:\.0)?f$
+cmd execute if entity @e[type=alexscaves:corrodent,tag=corrofall_shallow_logical,nbt={Health:30f,OnGround:1b},limit=1] if entity @e[type=minecraft:silverfish,tag=corrofall_shallow_plain,nbt={Health:26f,OnGround:1b},limit=1] unless data entity @e[tag=corrofall_shallow_plain,limit=1] data.moddedmc.mob if entity @e[type=alexscaves:corrodent,tag=corrofall_deep_logical,nbt={Health:23f,OnGround:1b},limit=1] if entity @e[type=minecraft:silverfish,tag=corrofall_deep_plain,nbt={Health:18f,OnGround:1b},limit=1] unless data entity @e[tag=corrofall_deep_plain,limit=1] data.moddedmc.mob run say corrofall-released-clamp-and-minus-five
+expect corrofall-released-clamp-and-minus-five$
+client entity_bounds {"entity":{"pos":[1030.5,194,1031.5],"type":"minecraft:silverfish"},"expected":{"logical_type":"alexscaves:corrodent","carrier_type":"minecraft:silverfish","on_ground":true},"ranges":{"health":[30,30],"position_y":[193.99,194.01]},"timeout_ms":20000}
+client entity_bounds {"entity":{"pos":[1037.5,194,1031.5],"type":"minecraft:silverfish"},"expected":{"logical_type":"minecraft:silverfish","carrier_type":"minecraft:silverfish","on_ground":true},"ranges":{"health":[26,26],"position_y":[193.99,194.01]},"timeout_ms":20000}
+client entity_bounds {"entity":{"pos":[1030.5,194,1040.5],"type":"minecraft:silverfish"},"expected":{"logical_type":"alexscaves:corrodent","carrier_type":"minecraft:silverfish","on_ground":true},"ranges":{"health":[23,23],"position_y":[193.99,194.01]},"timeout_ms":20000}
+client entity_bounds {"entity":{"pos":[1037.5,194,1040.5],"type":"minecraft:silverfish"},"expected":{"logical_type":"minecraft:silverfish","carrier_type":"minecraft:silverfish","on_ground":true},"ranges":{"health":[18,18],"position_y":[193.99,194.01]},"timeout_ms":20000}
+client look_at {"pos":[1033.5,194.5,1031.5]}
+client screenshot {"name":"corrodent-shallow-landing-control"}
+client look_at {"pos":[1033.5,194.5,1040.5]}
+client screenshot {"name":"corrodent-deep-landing-control"}
+client assert_no_render_errors
+client disconnect
+restart
+cmd forceload add 1024 1024 1055 1055
+tick 40
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd gamemode creative TestClient
+cmd tp TestClient 1033.5 194 1035.5 0 0
+client wait_position {"pos":[1033.5,194,1035.5],"tolerance":0.2}
+client wait_chunks
+tick 12
+cmd execute if loaded 1030 194 1031 if loaded 1037 194 1040 if entity @e[type=alexscaves:corrodent,tag=corrofall_shallow_logical,nbt={Health:30f,OnGround:1b},limit=1] unless entity @e[tag=corrofall_shallow_logical,nbt={NoAI:1b}] unless entity @e[tag=corrofall_shallow_logical,nbt={NoGravity:1b}] if entity @e[type=alexscaves:corrodent,tag=corrofall_deep_logical,nbt={OnGround:1b},limit=1] unless entity @e[tag=corrofall_deep_logical,nbt={NoAI:1b}] unless entity @e[tag=corrofall_deep_logical,nbt={NoGravity:1b}] if entity @e[type=minecraft:silverfish,tag=corrofall_shallow_plain,nbt={OnGround:1b},limit=1] unless entity @e[tag=corrofall_shallow_plain,nbt={NoAI:1b}] unless entity @e[tag=corrofall_shallow_plain,nbt={NoGravity:1b}] unless data entity @e[tag=corrofall_shallow_plain,limit=1] data.moddedmc.mob if entity @e[type=minecraft:silverfish,tag=corrofall_deep_plain,nbt={OnGround:1b},limit=1] unless entity @e[tag=corrofall_deep_plain,nbt={NoAI:1b}] unless entity @e[tag=corrofall_deep_plain,nbt={NoGravity:1b}] unless data entity @e[tag=corrofall_deep_plain,limit=1] data.moddedmc.mob run say corrofall-cold-all-real-landed-actors
+expect corrofall-cold-all-real-landed-actors$
+cmd execute if entity @e[type=alexscaves:corrodent,tag=corrofall_shallow_logical,nbt={Health:30f,OnGround:1b},limit=1] if entity @e[type=minecraft:silverfish,tag=corrofall_shallow_plain,nbt={Health:26f,OnGround:1b},limit=1] unless data entity @e[tag=corrofall_shallow_plain,limit=1] data.moddedmc.mob if entity @e[type=alexscaves:corrodent,tag=corrofall_deep_logical,nbt={Health:23f,OnGround:1b},limit=1] if entity @e[type=minecraft:silverfish,tag=corrofall_deep_plain,nbt={Health:18f,OnGround:1b},limit=1] unless data entity @e[tag=corrofall_deep_plain,limit=1] data.moddedmc.mob run say corrofall-cold-exact-measured-health
+expect corrofall-cold-exact-measured-health$
+cmd data get entity @e[tag=corrofall_shallow_logical,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+client entity_bounds {"entity":{"pos":[1030.5,194,1031.5],"type":"minecraft:silverfish"},"expected":{"logical_type":"alexscaves:corrodent","carrier_type":"minecraft:silverfish","on_ground":true},"ranges":{"health":[30,30],"position_y":[193.99,194.01]},"timeout_ms":20000}
+cmd data get entity @e[tag=corrofall_shallow_plain,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+client entity_bounds {"entity":{"pos":[1037.5,194,1031.5],"type":"minecraft:silverfish"},"expected":{"logical_type":"minecraft:silverfish","carrier_type":"minecraft:silverfish","on_ground":true},"ranges":{"health":[26,26],"position_y":[193.99,194.01]},"timeout_ms":20000}
+cmd data get entity @e[tag=corrofall_deep_logical,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+client entity_bounds {"entity":{"pos":[1030.5,194,1040.5],"type":"minecraft:silverfish"},"expected":{"logical_type":"alexscaves:corrodent","carrier_type":"minecraft:silverfish","on_ground":true},"ranges":{"health":[23,23],"position_y":[193.99,194.01]},"timeout_ms":20000}
+cmd data get entity @e[tag=corrofall_deep_plain,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+client entity_bounds {"entity":{"pos":[1037.5,194,1040.5],"type":"minecraft:silverfish"},"expected":{"logical_type":"minecraft:silverfish","carrier_type":"minecraft:silverfish","on_ground":true},"ranges":{"health":[18,18],"position_y":[193.99,194.01]},"timeout_ms":20000}
+cmd execute if block 1030 193 1031 minecraft:stone if block 1037 193 1031 minecraft:stone if block 1030 193 1040 minecraft:stone if block 1037 193 1040 minecraft:stone if block 1030 192 1031 minecraft:glass if block 1037 192 1040 minecraft:glass if block 1030 201 1031 minecraft:air if block 1037 201 1031 minecraft:air if block 1030 209 1040 minecraft:air if block 1037 209 1040 minecraft:air unless entity @e[type=minecraft:item,x=1025,y=192,z=1026,dx=19,dy=21,dz=19,nbt={Item:{id:"alexscaves:spawn_egg_corrodent"}}] unless entity @e[type=minecraft:item,x=1025,y=192,z=1026,dx=19,dy=21,dz=19,nbt={Item:{id:"minecraft:silverfish_spawn_egg"}}] run say corrofall-cold-real-floor-and-no-extra-eggs
+expect corrofall-cold-real-floor-and-no-extra-eggs$
+client assert_no_render_errors
+client disconnect
+stop

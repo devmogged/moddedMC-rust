@@ -31,6 +31,7 @@ pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
     let entities = entities::require()?;
     entities.require_extension(EntitiesExtension::Projectiles)?;
     entities.require_opaque_data()?;
+    mobs::require()?.require_extension(mobs::MobsExtension::ZeroThrownSnowballContact)?;
     crate::ink_bombs::require()
 }
 
@@ -149,9 +150,20 @@ pub(crate) fn ink_impact(event: &ProjectileImpact<'_>) -> bool {
     } else {
         return false;
     };
-    // Resolve an actual contact and remove the marked carrier once; never
-    // let the native Snowball path add unrelated damage or a second impact.
-    if !event.projectile.discard() || event.world_border {
+    if event.world_border {
+        let _ = event.projectile.discard();
+        return true;
+    }
+    // The release calls its real zero thrown hit before applying ink. For
+    // entity contacts the native scope resolves both actual actors, point,
+    // region and optional owner, and retires the same carrier once. A rejected
+    // native hit still applies ink; an unavailable contact must not fake it.
+    let retired = if event.target.is_some() {
+        event.consume_zero_thrown_snowball_contact().is_some()
+    } else {
+        event.projectile.discard()
+    };
+    if !retired {
         return true;
     }
     if let Some(rider) = event.target.and_then(crate::submarine::ink_blackout)

@@ -329,6 +329,30 @@ impl WitchCarrier {
     }
 }
 
+#[derive(Clone, Copy)]
+pub struct MobFallDamageReduction(&'static abi::MobLifecycleV1FallDamageReduction);
+
+pub fn require_fall_damage_reduction() -> Result<MobFallDamageReduction, InterfaceUnavailable> {
+    // SAFETY: require_interface negotiates the complete appended table by size.
+    unsafe { crate::require_interface(abi::MOB_LIFECYCLE, 1) }.map(MobFallDamageReduction)
+}
+
+impl MobFallDamageReduction {
+    /// Reduce the already calculated physical fall integer, before native positivity,
+    /// landing sound and damage. Raw DamageType::FALL attacks are unchanged.
+    pub fn configure(
+        self,
+        reg: &mut Registry<'_>,
+        kind: &str,
+        reduction: u8,
+    ) -> Result<(), RegistrationError> {
+        // SAFETY: the staged registry and logical kind are borrowed for registration.
+        RegistrationError::from_code(unsafe {
+            (self.0.set_fall_damage_reduction)(reg.reg, s(kind), reduction)
+        })
+    }
+}
+
 unsafe extern "C" fn lifecycle_tick(world: abi::WorldRef, mob: abi::EntityRef) {
     guard("mob lifecycle tick", (), || {
         if let (Some(callback), Some(world), Some(mob)) = (
@@ -2106,6 +2130,8 @@ pub enum MobsExtension {
     BiomeSpawner,
     /// Reversible native persistence (the saved PersistenceRequired flag).
     Persistence,
+    /// Consume a real native Snowball collision as a zero thrown contact.
+    ZeroThrownSnowballContact,
 }
 
 /// A native villager's remembered point of interest.
@@ -2218,6 +2244,31 @@ pub struct ProjectileImpact<'a> {
     pub position: [f64; 3],
     pub world_border: bool,
 }
+impl ProjectileImpact<'_> {
+    /// Replace this actual native Snowball entity impact with its zero-damage
+    /// thrown reaction and retire the carrier. The host uses only its observed
+    /// direct projectile, target, impact point, region and optional native owner.
+    /// Some(false) is a real rejected hit, not unavailable. Both Some outcomes
+    /// have retired the same projectile; native default impact is suppressed.
+    /// Other impacts, stale handles and repeat calls return None.
+    pub fn consume_zero_thrown_snowball_contact(&self) -> Option<bool> {
+        let api = require().ok()?.0.upto(std::mem::offset_of!(
+            abi::MobsV1,
+            consume_zero_thrown_snowball_contact
+        ))?;
+        // SAFETY: the native dispatcher lends this exact projectile for the call.
+        match unsafe {
+            ((&raw const (*api).consume_zero_thrown_snowball_contact).read())(
+                self.projectile.raw(),
+            )
+        } {
+            0 => Some(false),
+            1 => Some(true),
+            _ => None,
+        }
+    }
+}
+
 pub type ProjectileImpactHandler = fn(ProjectileImpact<'_>) -> bool;
 static PROJECTILE_IMPACT: OnceLock<ProjectileImpactHandler> = OnceLock::new();
 
@@ -2903,6 +2954,10 @@ impl Mobs {
                 std::mem::offset_of!(abi::MobsV1, set_persistent),
                 "moddedmc:mobs.persistence",
             ),
+            MobsExtension::ZeroThrownSnowballContact => (
+                std::mem::offset_of!(abi::MobsV1, consume_zero_thrown_snowball_contact),
+                "moddedmc:mobs.zero_thrown_snowball_contact",
+            ),
         };
         if self.0.size >= end + size_of::<usize>() {
             Ok(())
@@ -2986,6 +3041,32 @@ impl Mobs {
                     )
                 }
             })
+    }
+
+
+    /// Require the read-only loaded logical mob viewer query.
+    pub fn require_tracked_living_kind(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::MobsV1, has_tracked_living_kind))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:mobs.has_tracked_living_kind",
+                version: 1,
+            })
+    }
+
+    /// Is a live loaded mob of this registered kind tracked by at least one
+    /// real player in this world? None for an unknown kind or older host.
+    pub fn has_tracked_living_kind(self, world: World<'_>, kind: &str) -> Option<bool> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobsV1, has_tracked_living_kind))?;
+        // SAFETY: the world and kind are borrowed for this read-only query.
+        match unsafe { ((&raw const (*api).has_tracked_living_kind).read())(world.raw(), s(kind)) } {
+            0 => Some(false),
+            1 => Some(true),
+            _ => None,
+        }
     }
 
     /// Add `spawn` to the biome spawn pools, with `rule` deciding each position. Needs
@@ -5112,6 +5193,38 @@ impl Mobs {
 }
 
 #[cfg(test)]
+mod tracked_kind_tests {
+    use super::*;
+
+    #[test]
+    fn tracked_living_kind_checks_complete_suffix() {
+        let table = |size| {
+            Mobs(InterfacePrefix {
+                ptr: std::ptr::null(),
+                size,
+            })
+        };
+        let offset = std::mem::offset_of!(abi::MobsV1, has_tracked_living_kind);
+        assert_eq!(
+            offset,
+            std::mem::offset_of!(abi::MobsV1, set_persistent) + size_of::<usize>()
+        );
+        let end = offset + size_of::<usize>();
+        assert_eq!(
+            std::mem::offset_of!(abi::MobsV1, consume_zero_thrown_snowball_contact),
+            end
+        );
+        let old = table(offset);
+        let truncated = table(end - 1);
+        let complete = table(end);
+        assert!(old.require_extension(MobsExtension::Persistence).is_ok());
+        assert!(old.require_tracked_living_kind().is_err());
+        assert!(truncated.require_tracked_living_kind().is_err());
+        assert!(complete.require_tracked_living_kind().is_ok());
+    }
+}
+
+#[cfg(test)]
 mod persistence_tests {
     use super::*;
 
@@ -5122,7 +5235,8 @@ mod persistence_tests {
             offset,
             std::mem::offset_of!(abi::MobsV1, biome_spawner_position) + size_of::<usize>()
         );
-        assert_eq!(size_of::<abi::MobsV1>(), offset + size_of::<usize>());
+        let end = offset + size_of::<usize>();
+        assert!(size_of::<abi::MobsV1>() >= end);
 
         // Only require_extension is called; it checks the advertised size and
         // does not dereference the table. Simulate the previous and new prefixes.
@@ -5141,13 +5255,71 @@ mod persistence_tests {
             .unwrap_err();
         assert_eq!(missing.name, "moddedmc:mobs.persistence");
         assert_eq!(missing.version, 1);
-        let current = Mobs(InterfacePrefix {
+        let truncated = Mobs(InterfacePrefix {
+            ptr: std::ptr::null(),
+            size: end - 1,
+        });
+        assert!(
+            truncated
+                .require_extension(MobsExtension::Persistence)
+                .is_err()
+        );
+        let complete = Mobs(InterfacePrefix {
+            ptr: std::ptr::null(),
+            size: end,
+        });
+        assert!(
+            complete
+                .require_extension(MobsExtension::Persistence)
+                .is_ok()
+        );
+        let full = Mobs(InterfacePrefix {
             ptr: std::ptr::null(),
             size: size_of::<abi::MobsV1>(),
         });
+        assert!(full.require_extension(MobsExtension::Persistence).is_ok());
+    }
+}
+
+#[cfg(test)]
+mod zero_thrown_snowball_contact_tests {
+    use super::*;
+
+    #[test]
+    fn zero_thrown_snowball_contact_checks_complete_suffix() {
+        let offset = std::mem::offset_of!(abi::MobsV1, consume_zero_thrown_snowball_contact);
+        assert_eq!(
+            offset,
+            std::mem::offset_of!(abi::MobsV1, has_tracked_living_kind) + size_of::<usize>()
+        );
+        let end = offset + size_of::<usize>();
+        assert_eq!(size_of::<abi::MobsV1>(), end);
+        let table = |size| {
+            Mobs(InterfacePrefix {
+                ptr: std::ptr::null(),
+                size,
+            })
+        };
+        let previous = table(offset);
+        assert!(previous.require_tracked_living_kind().is_ok());
         assert!(
-            current
+            previous
                 .require_extension(MobsExtension::Persistence)
+                .is_ok()
+        );
+        assert!(
+            previous
+                .require_extension(MobsExtension::ZeroThrownSnowballContact)
+                .is_err()
+        );
+        assert!(
+            table(end - 1)
+                .require_extension(MobsExtension::ZeroThrownSnowballContact)
+                .is_err()
+        );
+        assert!(
+            table(end)
+                .require_extension(MobsExtension::ZeroThrownSnowballContact)
                 .is_ok()
         );
     }

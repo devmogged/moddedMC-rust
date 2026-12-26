@@ -2376,16 +2376,122 @@ fn valid_explosion_power(power: f32) -> bool {
     power.is_finite() && power > 0.0 && power <= 64.0
 }
 
-pub static WORLD_EXPLOSION: abi::WorldExplosionV3 = abi::WorldExplosionV3 {
-    base: abi::WorldExplosionV2 {
-        base: abi::WorldExplosionV1 {
-            size: size_of::<abi::WorldExplosionV3>(),
-            explode_keep: world_explosion_keep,
+pub static WORLD_EXPLOSION: abi::WorldExplosionV4 = abi::WorldExplosionV4 {
+    base: abi::WorldExplosionV3 {
+        base: abi::WorldExplosionV2 {
+            base: abi::WorldExplosionV1 {
+                size: size_of::<abi::WorldExplosionV4>(),
+                explode_keep: world_explosion_keep,
+            },
+            fluid_transparent_terrain,
         },
-        fluid_transparent_terrain,
+        exact_cell_without_loot,
     },
-    exact_cell_without_loot,
+    flat_mob_terrain_with,
 };
+
+unsafe extern "C" fn flat_mob_terrain_with(
+    raw: abi::EntityRef,
+    position: abi::Vec3,
+    power: f32,
+    profile: *const abi::FlatMobTerrain,
+    context: *mut std::ffi::c_void,
+    effect: unsafe extern "C" fn(*mut std::ffi::c_void) -> bool,
+) -> bool {
+    use pumpkin_core::world::explosion::{
+        ExplosionInteraction, FlatMobTerrainProfile, MAX_FLAT_MOB_TERRAIN_POWER,
+    };
+
+    // SAFETY: the profile is borrowed for this callback.
+    let Some(profile) = (unsafe { profile.as_ref() }) else {
+        return false;
+    };
+    let (stop_tag, regeneration_tag) = (profile.stop_tag, profile.regeneration_tag);
+    if !valid_explosion_power(power)
+        || power > MAX_FLAT_MOB_TERRAIN_POWER
+        || context.is_null()
+        || stop_tag.ptr.is_null()
+        || regeneration_tag.ptr.is_null()
+        || !(1..=256).contains(&stop_tag.len)
+        || !(1..=256).contains(&regeneration_tag.len)
+    {
+        return false;
+    }
+    // SAFETY: the source, bounded tag names and context are borrowed for this call.
+    let (Some(source), Some(position), Ok(stop_tag), Ok(regeneration_tag), Some(replacement)) = (
+        unsafe { crate::content::entity(raw) },
+        finite(position),
+        std::str::from_utf8(unsafe { stop_tag.bytes() }),
+        std::str::from_utf8(unsafe { regeneration_tag.bytes() }),
+        BlockStateId::from_runtime_id(profile.replacement_state),
+    ) else {
+        return false;
+    };
+    let Some(owner) = crate::native_entity::named_actor_owner(source) else {
+        return false;
+    };
+    if stop_tag.split_once(':').map(|(namespace, _)| namespace) != Some(owner)
+        || regeneration_tag.split_once(':').map(|(namespace, _)| namespace) != Some(owner)
+        || crate::content::block_owner(replacement.to_block()) != Some(owner)
+    {
+        return false;
+    }
+    let entity = source.get_entity();
+    let world = entity.world.load_full();
+    let cell = BlockPos::floored_v(position);
+    let reach = entity.pos.load().squared_distance_to_vec(&position);
+    if !reach.is_finite()
+        || reach > 32.0 * 32.0
+        || entity.is_removed()
+        || !world.is_in_build_limit(cell)
+        || world.get_block_state_id_if_loaded(&cell).is_none()
+        || world
+            .get_entity_by_id(entity.entity_id)
+            .is_none_or(|live| !std::ptr::eq(live.get_entity(), entity))
+    {
+        return false;
+    }
+    let Some(server) = world.server.upgrade() else {
+        return false;
+    };
+    let generation = server.datapack_manager.generation();
+    let (Some(stops), Some(regenerates)) = (
+        blast_stop_blocks(&world, stop_tag),
+        blast_stop_blocks(&world, regeneration_tag),
+    ) else {
+        return false;
+    };
+    if generation != server.datapack_manager.generation() {
+        return false;
+    }
+    let Some(profile) = FlatMobTerrainProfile::new(stops, regenerates, replacement, generation) else {
+        return false;
+    };
+    if entity.is_removed() || !Arc::ptr_eq(&entity.world.load_full(), &world) {
+        return false;
+    }
+    let explosion = Explosion::new(
+        power,
+        position,
+        world.get_block_interaction(ExplosionInteraction::Mob),
+    )
+    .with_source(source);
+    let source_current = || {
+        !entity.is_removed()
+            && Arc::ptr_eq(&entity.world.load_full(), &world)
+            && world
+                .get_entity_by_id(entity.entity_id)
+                .is_some_and(|live| std::ptr::eq(live.get_entity(), entity))
+    };
+    world.run_flat_mob_terrain(&explosion, &profile, || {
+        if !source_current() {
+            return false;
+        }
+        // SAFETY: the borrowed source, effect and context remain live through this phase.
+        let applied = unsafe { effect(context) };
+        applied && source_current()
+    })
+}
 
 unsafe extern "C" fn exact_cell_without_loot(
     raw: WorldRef,
