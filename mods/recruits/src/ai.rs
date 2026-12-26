@@ -5,7 +5,10 @@
 //! host capabilities are described in INTEGRATION.md.
 
 mod float;
+mod owner_hit;
 mod watch;
+
+pub(crate) use owner_hit::clear as clear_owner_hit;
 
 use std::{
     collections::HashMap,
@@ -59,6 +62,7 @@ const MELEE_TARGET_RETENTION: f64 = 36.0;
 #[derive(Default)]
 struct RecruitAiRuntime {
     last_float_check: i64,
+    owner_hit: owner_hit::Cursor,
     next_attack: Option<u64>,
     melee_pathing: u64,
     bow_draw: Option<BowDraw>,
@@ -691,6 +695,15 @@ fn can_attack_recruit(
         && (state.owner.is_some() || source_team.is_some())
         && (other.owner.is_some() || target_team.is_some())
         && !(state.owner.is_some() && state.owner == other.owner)
+        // RecruitEvents.canAttackRecruit protects units escorting the same
+        // living subject, even when their owners or roster groups differ.
+        && !matches!(
+            (state.target_order, other.target_order),
+            (
+                Some(crate::orders::TargetOrder::Protect(a)),
+                Some(crate::orders::TargetOrder::Protect(b)),
+            ) if a == b
+        )
         && factions.can_harm_factions(
             source_team,
             target_team,
@@ -1130,16 +1143,43 @@ fn target_candidate(world: World<'_>, mob: Entity<'_>, state: &Recruit) -> Optio
         Some(crate::orders::TargetOrder::Protect(target)) => Some(target),
         _ => state.owner,
     };
-    if let Some(owner) = protected
-        && let Some(mobs) = MOBS.get()
-        && let Some(owner_id) = mobs.by_uuid(world, &owner)
-        && let Some(attacker) = entities
-            .with_entity(world, owner_id, |e| ai.last_hurt_by(e).map(|(id, _)| id))
-            .flatten()
-        && target_allowed(state, world, mob, attacker, true, &factions)
-        && visible_target(world, mob, state, attacker)
-    {
-        return Some(attacker);
+    if let Some(mobs) = MOBS.get() {
+        // Usually the protectee is the owner: read both relations under the
+        // same entity lookup. Protecting a different living subject must not
+        // give that subject the owner's authority to designate an opponent.
+        let relations = protected.and_then(|uuid| {
+            entities.with_entity(world, mobs.by_uuid(world, &uuid)?, |entity| {
+                (
+                    ai.last_hurt_by(entity).map(|(id, _)| id),
+                    (state.owner == Some(uuid))
+                        .then(|| owner_hit::read(*mobs, entity, uuid))
+                        .flatten(),
+                )
+            })
+        });
+        if let Some(attacker) = relations.and_then(|(incoming, _)| incoming)
+            && target_allowed(state, world, mob, attacker, true, &factions)
+            && visible_target(world, mob, state, attacker)
+        {
+            return Some(attacker);
+        }
+        let outgoing = if protected == state.owner {
+            relations.and_then(|(_, outgoing)| outgoing)
+        } else {
+            state.owner.and_then(|uuid| {
+                entities
+                    .with_entity(world, mobs.by_uuid(world, &uuid)?, |player| {
+                        owner_hit::read(*mobs, player, uuid)
+                    })
+                    .flatten()
+            })
+        };
+        if let Some(target) = owner_hit::candidate(world, mob, state, outgoing)
+            && target_allowed(state, world, mob, target, true, &factions)
+            && visible_target(world, mob, state, target)
+        {
+            return Some(target);
+        }
     }
     if state.village_guard
         && state.owner.is_none()
@@ -1254,6 +1294,7 @@ fn guard(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
     match phase {
         goal_phase::CAN_START | goal_phase::CONTINUE => true,
         goal_phase::START => {
+            owner_hit::start(world, mob, state);
             if state.spawn_bonuses != [0.; 4]
                 && let Ok(attributes) = moddedmc_api::mobs::require_attribute_modifiers()
             {
@@ -1357,6 +1398,7 @@ fn guard(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
                     Some(crate::special::Mission::Messenger { .. })
                 )
             {
+                owner_hit::pause(mob);
                 if ai.target(mob).is_some() {
                     let _ = ai.set_target(world, mob, None);
                 }

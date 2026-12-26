@@ -1,0 +1,65 @@
+# A live cabinet menu and comparator should follow the same committed contents.
+# A hopper with room only for a differently tagged shard cannot take this one.
+mods target/mods/farmersdelight.mmc
+start
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024
+await-cmd 30 ^Test passed$ && execute if loaded 1026 300 1027
+cmd fill 1024 298 1024 1031 299 1031 minecraft:stone
+cmd setblock 1026 300 1027 farmersdelight:oak_cabinet[facing=north,open=false]
+cmd setblock 1026 300 1028 minecraft:comparator[facing=north]
+cmd setblock 1026 300 1029 minecraft:redstone_wire
+await-cmd 10 ^Test passed$ && execute if block 1026 300 1028 minecraft:comparator[powered=false] if block 1026 300 1029 minecraft:redstone_wire[power=0]
+cmd setblock 1027 300 1027 minecraft:dropper[facing=west]
+cmd item replace block 1027 300 1027 container.0 with minecraft:amethyst_shard[minecraft:custom_data={FD:41}] 2
+cmd setblock 1026 299 1027 minecraft:hopper[facing=down,enabled=true]{TransferCooldown:0,Items:[{Slot:0b,id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{FD:42}}},{Slot:1b,id:"minecraft:stone",count:1},{Slot:2b,id:"minecraft:stone",count:1},{Slot:3b,id:"minecraft:stone",count:1},{Slot:4b,id:"minecraft:stone",count:1}]}
+await-cmd 10 ^Test passed$ && execute if block 1026 299 1027 minecraft:hopper[enabled=true] if data block 1026 299 1027 Items[{Slot:0b,id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{FD:42}}}] if data block 1026 299 1027 Items[{Slot:4b,id:"minecraft:stone",count:1}]
+botstart tester
+await-all 45 \[bot\] joined as tester && INFO tester joined the game
+cmd op tester
+cmd gamemode survival tester
+cmd tp tester 1026.5 300 1025.5
+await 15 \[bot\] teleported to .*1026\.5.*1025\.5
+bot expect block-within 25 1027 300 1027 minecraft:dropper
+await 27 ^\[bot\] expect block ok 1027 300 1027 dropper\[facing=west,triggered=false\]$
+cmd item replace entity tester hotbar.0 with minecraft:carrot 3
+bot expect inventory-within 8 slot 36 minecraft:carrot 3
+await 10 ^\[bot\] expect inventory ok slot 36 carrot 3$
+bot use 1026 300 1027 north
+await-cmd 8 ^Test passed$ && execute if block 1026 300 1027 farmersdelight:oak_cabinet[open=true]
+bot expect inventory-within 8 slot 54 minecraft:carrot 3
+await 10 ^\[bot\] expect inventory ok slot 54 carrot 3$
+bot expect inventory-within 8 slot 0 minecraft:air 0
+await 10 ^\[bot\] expect inventory ok slot 0 air 0$
+# Pulse one item into the open cabinet.
+cmd setblock 1028 300 1027 minecraft:redstone_block
+await-cmd 15 ^Test passed$ && execute if data block 1027 300 1027 Items[{Slot:0b,id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{FD:41}}}] if data block 1026 300 1027 Items[{Slot:0L,id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{FD:41}}}]
+cmd setblock 1028 300 1027 minecraft:air
+bot expect inventory-within 8 slot 0 minecraft:amethyst_shard 1
+await 10 ^\[bot\] expect inventory ok slot 0 amethyst_shard 1$
+await-cmd 10 ^Test passed$ && execute if block 1026 300 1028 minecraft:comparator[powered=true] if block 1026 300 1029 minecraft:redstone_wire[power=1]
+cmd tick sprint 20t
+await 20 \[bot\].*commands\.tick\.sprint\.report
+await-cmd 10 ^Test passed$ && execute if data block 1026 300 1027 Items[{id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{FD:41}}}] if data block 1026 299 1027 Items[{Slot:0b,id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{FD:42}}}] unless data block 1026 299 1027 Items[{components:{"minecraft:custom_data":{FD:41}}}]
+# Free the last slot and require the same menu view to clear without reopening it.
+cmd item replace block 1026 299 1027 container.4 with minecraft:air
+bot expect inventory-within 8 slot 0 minecraft:air 0
+await 10 ^\[bot\] expect inventory ok slot 0 air 0$
+await-cmd 10 ^Test passed$ && execute if block 1026 300 1027 farmersdelight:oak_cabinet[open=true] unless data block 1026 300 1027 Items[0] if data block 1026 299 1027 Items[{Slot:4b,id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{FD:41}}}] if data block 1026 299 1027 Items[{Slot:0b,id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{FD:42}}}]
+await-cmd 10 ^Test passed$ && execute if block 1026 300 1028 minecraft:comparator[powered=false] if block 1026 300 1029 minecraft:redstone_wire[power=0]
+bot expect inventory-within 8 slot 54 minecraft:carrot 3
+await 10 ^\[bot\] expect inventory ok slot 54 carrot 3$
+bot inventory-close
+await-cmd 8 ^Test passed$ && execute if block 1026 300 1027 farmersdelight:oak_cabinet[open=false]
+await-cmd 6 No items were found && clear tester minecraft:amethyst_shard 0
+bot quit
+stop
+
+start
+cmd forceload add 1024 1024
+await-cmd 30 ^Test passed$ && execute if block 1026 300 1027 farmersdelight:oak_cabinet[open=false] unless data block 1026 300 1027 Items[0]
+await-cmd 10 ^Test passed$ && execute if data block 1027 300 1027 Items[{Slot:0b,id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{FD:41}}}] unless data block 1027 300 1027 Items[1]
+await-cmd 10 ^Test passed$ && execute if data block 1026 299 1027 Items[{Slot:4b,id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{FD:41}}}] if data block 1026 299 1027 Items[{Slot:0b,id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{FD:42}}}]
+await-cmd 10 ^Test passed$ && execute if block 1026 300 1028 minecraft:comparator[powered=false] if block 1026 300 1029 minecraft:redstone_wire[power=0] unless entity @e[type=minecraft:item,x=1026.5,y=300,z=1027.5,distance=..5]
+stop
+reject-log (?i)panicked|\btrapped\b|failed to commit|failed.*recovery|invalid definition|failed to register|\[bot\] error
