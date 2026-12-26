@@ -45,7 +45,8 @@ claim the broad #4781 checklist is complete.
   graphical recipe-book or generic `SPlaceRecipe` selection proof. No recipe
   is installed or modified outside the synthetic fixture.
 - Capture four unique connection names with one actual complete fence each.
-  `verify.py` decodes every stock book entry boundary (including shaped,
+  `verify.py` decodes every entry boundary in the received stock-sized book
+  (including shaped,
   shapeless, furnace, stonecutter, named slots, stack templates, group/category,
   holder sets and flags), rejects unknown/nonstock stack components, malformed
   framing and unexpected command-phase frames, checks exact full/append and
@@ -53,7 +54,9 @@ claim the broad #4781 checklist is complete.
   recipes distinguishable during payment. All phase delimiters are exact plain
   Java 26.3 NBT string SYSTEM_CHAT packets. It is not sufficient simply to
   observe the command's console response. Identical externally received cache
-  payloads do **not** prove internal cache-hit counts or performance.
+  payloads do **not** prove internal cache-hit counts or performance. The
+  decoded receipt is not an independent enumeration of every vanilla registry
+  recipe; a consistent omission outside the tested keys is not excluded.
 
 ## Future execution contract (not authorized by this file)
 

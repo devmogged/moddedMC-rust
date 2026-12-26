@@ -5,11 +5,12 @@
 datapack tests/fixtures/recipe-book-revision/base revision-base
 datapack tests/fixtures/recipe-book-revision/overlay revision-overlay
 start
+await-cmd 30 ^Seed: \[23410\]$ && execute in minecraft:overworld run seed
 cmd difficulty peaceful
 cmd gamerule minecraft:spawn_mobs false
 # Initial ordinary file packs may both be enabled. Make A explicit before any captured join.
 cmd datapack disable "file/revision-overlay"
-await-cmd 30 file/revision-overlay && datapack list disabled
+await-cmd 30 file/revision-overlay && datapack list available
 await-cmd 30 file/revision-base && datapack list enabled
 cmd forceload add 1024 1024
 await-cmd 30 ^Test passed(?:\. Count: 1)?$ && execute if loaded 1024 120 1024
@@ -344,6 +345,7 @@ await 60 Saved the game
 bot quit
 stop
 start
+await-cmd 30 ^Seed: \[23410\]$ && execute in minecraft:overworld run seed
 await-cmd 30 file/revision-overlay && datapack list enabled
 # Original player reopens on the cold world; do not fence this second process (preserve its first capture).
 botstart revmain

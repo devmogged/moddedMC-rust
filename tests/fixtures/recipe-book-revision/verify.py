@@ -256,7 +256,7 @@ def full(events, replace):
             (replace,) + (False,) * (len(events) - 1),
             "wrong full replace/append chunk flags")
     entries = tuple(entry for event in events for entry in event.entries)
-    require(1000 < len(entries) <= MAX_ENTRIES, "not the complete stock-sized book")
+    require(1000 < len(entries) <= MAX_ENTRIES, "received recipe book is not stock-sized")
     require(all(event.entries for event in events), "empty full chunk")
     ids = tuple(entry.display for entry in entries)
     require(ids == tuple(sorted(set(ids))), "unordered or duplicate full-book IDs")
