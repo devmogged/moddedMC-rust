@@ -97,10 +97,14 @@ bot physics manual
 cmd gamemode creative fallkeeper
 cmd tp fallkeeper 1033.5 194 1035.5 0 0
 await 20 \[bot\] teleported to .*1033\.5.*194\.0.*1035\.5
-bot-await 20 expect entity-within 15 minecraft:silverfish near 1030.5 202 1031.5 within 1 count 1
-bot-await 20 expect entity-within 15 minecraft:silverfish near 1037.5 202 1031.5 within 1 count 1
-bot-await 20 expect entity-within 15 minecraft:silverfish near 1030.5 210 1040.5 within 1 count 1
-bot-await 20 expect entity-within 15 minecraft:silverfish near 1037.5 210 1040.5 within 1 count 1
+bot expect entity-within 15 minecraft:silverfish near 1030.5 202 1031.5 within 1 count 1
+await 20 ^\[bot\] did: expect entity-within 15 minecraft:silverfish near 1030\.5 202 1031\.5 within 1 count 1$
+bot expect entity-within 15 minecraft:silverfish near 1037.5 202 1031.5 within 1 count 1
+await 20 ^\[bot\] did: expect entity-within 15 minecraft:silverfish near 1037\.5 202 1031\.5 within 1 count 1$
+bot expect entity-within 15 minecraft:silverfish near 1030.5 210 1040.5 within 1 count 1
+await 20 ^\[bot\] did: expect entity-within 15 minecraft:silverfish near 1030\.5 210 1040\.5 within 1 count 1$
+bot expect entity-within 15 minecraft:silverfish near 1037.5 210 1040.5 within 1 count 1
+await 20 ^\[bot\] did: expect entity-within 15 minecraft:silverfish near 1037\.5 210 1040\.5 within 1 count 1$
 cmd tick freeze
 await 8 The game is frozen
 # Native effective AI is false for NoAI, which suspends even ordinary travel.

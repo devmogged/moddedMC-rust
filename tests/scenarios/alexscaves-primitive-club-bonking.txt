@@ -17,7 +17,11 @@ await 30 \[bot\] joined as collector
 bot physics manual
 cmd tp collector 1034.5 151 1036.5
 await 15 \[bot\] teleported to .*1034\.5.*1036\.5
-cmd gamemode survival collector
+# The inherent mob-vs-mob head controls do not need a physical payer.
+# Keep the actual observer out of both real explosions before Survival payment.
+cmd gamemode spectator collector
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @a[name=collector,gamemode=spectator,limit=1]
+await-cmd 8 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity collector UUID
 cmd summon minecraft:zombie 1031.5 151 1031.5 {Health:1f,NoAI:1b,PersistenceRequired:1b,Tags:["charged_victim_a"]}
 cmd summon minecraft:zombie 1032.5 151 1031.5 {Health:1f,NoAI:1b,PersistenceRequired:1b,Tags:["charged_victim_b"]}
 await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[tag=charged_victim_a] if entity @e[tag=charged_victim_b]
@@ -33,7 +37,13 @@ await-cmd 8 ordinary-creeper-no-head$ && execute positioned 1036 151 1036 unless
 # Move paid Club gameplay to a disjoint corner so the vanilla head is excluded.
 cmd tp collector 1027.5 151 1032.5
 await 15 \[bot\] teleported to .*1027\.5.*1032\.5
+cmd gamemode survival collector
+await-cmd 8 BONKING_ACTUAL_LIVE_PAYER$ && execute if entity @a[name=collector,gamemode=survival,nbt={Health:20f},limit=1] run say BONKING_ACTUAL_LIVE_PAYER
+await-cmd 8 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity collector UUID
+await-cmd 8 following entity data: 20(?:\.0)?f$ && data get entity collector Health
 cmd item replace entity collector weapon.mainhand with alexscaves:primitive_club[minecraft:enchantments={"alexscaves:bonking":1,"alexscaves:swiftwood":3},minecraft:custom_data={NativeClub:75}]
+await-cmd 8 BONKING_ACTUAL_MARKED_PREIMAGE$ && execute if entity @a[name=collector,gamemode=survival,nbt={SelectedItemSlot:0,Health:20f},limit=1] if data entity collector Inventory[{Slot:0b,id:"alexscaves:primitive_club",count:1,components:{"minecraft:enchantments":{"alexscaves:bonking":1,"alexscaves:swiftwood":3},"minecraft:custom_data":{NativeClub:75}}}] run say BONKING_ACTUAL_MARKED_PREIMAGE
+await-cmd 8 following entity data: .*NativeClub.*$ && data get entity collector Inventory[{Slot:0b}]
 await-cmd 8 is 0\.69[0-9]+$|is 0\.7[0-9]*$ && attribute collector minecraft:attack_speed get
 cmd summon minecraft:zombie 1027.5 151 1035.5 {Health:1f,NoAI:1b,PersistenceRequired:1b,Tags:["bonk_native_1"],equipment:{head:{id:"minecraft:iron_helmet",count:1,components:{"minecraft:custom_data":{NativeGearOnce:75}}}},drop_chances:{head:2f}}
 wait 1.85
@@ -95,6 +105,9 @@ cmd summon minecraft:zombie 1027.5 151 1035.5 {Health:1f,NoAI:1b,PersistenceRequ
 wait 1.85
 bot attack minecraft:zombie 1027.5 151 1035.5
 await-cmd 8 bonk_native_15_dead$ && execute unless entity @e[tag=bonk_native_15] run say bonk_native_15_dead
+await-cmd 8 BONKING_ACTUAL_LIVE_AFTER_ALL$ && execute if entity @a[name=collector,gamemode=survival,nbt={SelectedItemSlot:0,Health:20f},limit=1] run say BONKING_ACTUAL_LIVE_AFTER_ALL
+await-cmd 8 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity collector UUID
+await-cmd 8 following entity data: 20(?:\.0)?f$ && data get entity collector Health
 await-cmd 8 ^Test passed$ && execute if data entity collector Inventory[{Slot:0b,id:"alexscaves:primitive_club",components:{"minecraft:damage":15,"minecraft:custom_data":{NativeClub:75}}}]
 await-cmd 8 ^Test passed\. Count: [1-9][0-9]*$ && execute positioned 1027.5 151 1035.5 if entity @e[type=minecraft:item,distance=..2.5,nbt={Item:{id:"minecraft:zombie_head"}}]
 await-cmd 8 ^Test passed\. Count: 1$ && execute positioned 1027.5 151 1035.5 if entity @e[type=minecraft:item,distance=..2.5,nbt={Item:{id:"minecraft:iron_helmet",count:1,components:{"minecraft:custom_data":{NativeGearOnce:75}}}}]
