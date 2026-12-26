@@ -2,18 +2,21 @@
 import argparse
 import gzip
 import hashlib
+import http.client
 import json
 import os
 from pathlib import Path
 import re
 import subprocess
 import zipfile
+from urllib.parse import quote
 
 
 TAG_PATTERN = re.compile(r"v(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?")
 SHA256 = re.compile(r"[0-9a-f]{64}")
 CHUNK = 1024 * 1024
 ROLES = ("server", "agent")
+RELEASE_BODY = "Run the moddedMC setup .exe below. The app downloads the server files on first launch and keeps everything up to date."
 
 
 def require(condition, message):
@@ -21,10 +24,11 @@ def require(condition, message):
         raise ValueError(message)
 
 
-def checked_identity(repo, tag, commit):
+def checked_identity(repo, tag, commit, run_id):
     require(re.fullmatch(r"[\w.-]+/[\w.-]+", repo), "Invalid release repository")
     require(TAG_PATTERN.fullmatch(tag), "Invalid release tag")
     require(re.fullmatch(r"[0-9a-f]{40}", commit), "Invalid release commit")
+    require(re.fullmatch(r"[1-9][0-9]*", run_id), "Invalid workflow run ID")
 
 
 def stream_digest(stream, limit=None):
@@ -53,7 +57,11 @@ def api(endpoint, *arguments, pages=False):
     command = ["gh", "api", endpoint, *arguments]
     if pages:
         command.extend(["--paginate", "--slurp"])
-    result = json.loads(subprocess.check_output(command, text=True, encoding="utf-8"))
+    output = subprocess.check_output(command, text=True, encoding="utf-8")
+    if not output.strip():
+        require(not pages, "Missing paginated GitHub response")
+        return None
+    result = json.loads(output)
     return [item for page in result for item in page] if pages else result
 
 
@@ -68,7 +76,11 @@ def verify_remote_tag(repo, tag, commit):
     raise ValueError("Release tag has too many annotated-tag levels")
 
 
-def selected_draft(releases, tag, wanted_id=None):
+def owner_marker(commit, run_id):
+    return f"<!-- moddedmc-release-candidate:{commit}:{run_id} -->"
+
+
+def selected_draft(releases, tag, commit, run_id, wanted_id=None):
     matches = [release for release in releases if release["tag_name"] == tag]
     require(len(matches) <= 1, f"Multiple releases for {tag}")
     if not matches:
@@ -76,17 +88,31 @@ def selected_draft(releases, tag, wanted_id=None):
         return None
     release = matches[0]
     require(release["draft"] is True, f"{tag} is already published; refusing to replace it")
+    require(owner_marker(commit, run_id) in (release.get("body") or "").splitlines(),
+            "Existing draft is not owned by this workflow run; inspect it before retrying")
     require(release["prerelease"] is ("-" in tag), "Draft prerelease status differs from tag")
     require(type(release["id"]) is int and release["id"] > 0, "Invalid release ID")
     require(wanted_id is None or release["id"] == wanted_id, "Draft ID changed")
     return release["id"]
 
 
-def guard(repo, tag, commit, release_id=None):
-    checked_identity(repo, tag, commit)
+def guard(repo, tag, commit, run_id, release_id=None):
+    checked_identity(repo, tag, commit, run_id)
     verify_remote_tag(repo, tag, commit)
     releases = api(f"repos/{repo}/releases?per_page=100", pages=True)
-    return selected_draft(releases, tag, release_id)
+    return selected_draft(releases, tag, commit, run_id, release_id)
+
+
+def prepare_candidate(repo, tag, commit, run_id):
+    release_id = guard(repo, tag, commit, run_id)
+    if release_id is None:
+        release = api(f"repos/{repo}/releases", "--method", "POST", "-f", f"tag_name={tag}",
+                      "-f", f"target_commitish={commit}", "-f", f"name=moddedMC {tag}",
+                      "-f", f"body={RELEASE_BODY}\n\n{owner_marker(commit, run_id)}",
+                      "-F", "draft=true", "-F", f"prerelease={str('-' in tag).lower()}")
+        release_id = selected_draft([release], tag, commit, run_id)
+        require(release_id is not None, "GitHub created an unexpected draft")
+    return guard(repo, tag, commit, run_id, release_id)
 
 
 def companion_metadata(source, properties):
@@ -101,7 +127,22 @@ def companion_metadata(source, properties):
     return expected
 
 
-def runtime_files(out, repo, tag, expected_companion):
+def verify_delta(patch, old_path, old_hash, expected):
+    require(file_digest(old_path)[1] == old_hash, f"Previous executable digest differs: {old_path.name}")
+    with subprocess.Popen(["zstd", "-d", f"--patch-from={old_path}", "--long=31", "-c", str(patch)],
+                          stdout=subprocess.PIPE) as process:
+        try:
+            actual = stream_digest(process.stdout, limit=expected[0])
+        except BaseException:
+            process.kill()
+            raise
+        finally:
+            process.stdout.close()
+        require(process.wait() == 0 and actual == expected,
+                f"Delta does not reproduce the new executable: {patch.name}")
+
+
+def runtime_files(out, repo, tag, expected_companion, previous_runtime):
     base = f"https://github.com/{repo}/releases/download/{tag}"
     manifest = load_json(out / "runtime.json")
     require(manifest["version"] == tag, "runtime.json version does not match tag")
@@ -135,6 +176,7 @@ def runtime_files(out, repo, tag, expected_companion):
             patch_path = out / patch_name
             require(patch["url"] == f"{base}/{patch_name}", f"Wrong patch URL for {role}")
             require(patch["size"] == file_digest(patch_path)[0], f"Wrong patch size for {role}")
+            verify_delta(patch_path, previous_runtime / name, old_hash, (size, digest))
             paths[patch_name] = patch_path
 
     with zipfile.ZipFile(paths["moddedmc-companion.jar"]) as jar:
@@ -202,9 +244,9 @@ def verify_updater(latest, paths, snapshot, repo, tag):
         require(match, f"{platform} updater does not match a signed installer in the draft")
 
 
-def verify_assets(assets, artifacts, latest, out, repo, tag, expected_companion):
+def verify_assets(assets, artifacts, latest, out, repo, tag, expected_companion, previous_runtime):
     paths = installer_files(artifacts, latest, tag)
-    paths.update(runtime_files(out, repo, tag, expected_companion))
+    paths.update(runtime_files(out, repo, tag, expected_companion, previous_runtime))
     snapshot = remote_snapshot(assets)
     require(set(snapshot) == set(paths), "Uploaded asset set differs from verified local build")
     for name, path in paths.items():
@@ -219,34 +261,88 @@ def list_assets(repo, release_id):
     return api(f"repos/{repo}/releases/{release_id}/assets?per_page=100", pages=True)
 
 
-def verify_candidate(repo, tag, commit, release_id, artifacts, latest, out, expected_companion):
-    guard(repo, tag, commit, release_id)
-    snapshot = verify_assets(list_assets(repo, release_id), artifacts, latest, out, repo, tag, expected_companion)
-    return {"repo": repo, "tag": tag, "commit": commit, "id": release_id, "assets": snapshot}
+def upload_asset(repo, release_id, path, size, digest):
+    # Fixed HTTPS host, numeric draft ID and encoded local name; no tag lookup or redirects.
+    connection = http.client.HTTPSConnection("uploads.github.com", timeout=300)
+    try:
+        with path.open("rb") as stream:
+            connection.request("POST", f"/repos/{repo}/releases/{release_id}/assets?name={quote(path.name, safe='')}",
+                               body=stream, headers={"Authorization": f"Bearer {os.environ['GH_TOKEN']}",
+                                                     "Content-Type": "application/octet-stream",
+                                                     "Content-Length": str(size), "User-Agent": "moddedmc-release",
+                                                     "Accept": "application/vnd.github+json",
+                                                     "X-GitHub-Api-Version": "2022-11-28"})
+            result = connection.getresponse()
+            require(result.status == 201, f"Draft upload failed for {path.name} (HTTP {result.status})")
+            asset = json.loads(result.read(CHUNK + 1))
+        snapshot = remote_snapshot([asset])
+        require(path.name in snapshot and snapshot[path.name]["size"] == size and
+                snapshot[path.name]["digest"] == f"sha256:{digest}",
+                f"Draft upload acknowledgement differs from local {path.name}")
+    finally:
+        connection.close()
 
 
-def promote_candidate(repo, tag, commit, release_id, receipt):
-    require({key: receipt.get(key) for key in ("repo", "tag", "commit", "id")} ==
-            {"repo": repo, "tag": tag, "commit": commit, "id": release_id},
+def stage_runtime(repo, tag, commit, run_id, release_id, out, expected_companion, previous_runtime):
+    paths = runtime_files(out, repo, tag, expected_companion, previous_runtime)
+    for name, path in sorted(paths.items()):
+        size, digest = file_digest(path)
+        guard(repo, tag, commit, run_id, release_id)
+        existing = [asset for asset in list_assets(repo, release_id) if asset["name"] == name]
+        require(len(existing) <= 1, f"Duplicate staged draft asset: {name}")
+        if existing:
+            asset = existing[0]
+            if asset["state"] == "uploaded" and asset["size"] == size and asset.get("digest") == f"sha256:{digest}":
+                continue
+            require(type(asset["id"]) is int and asset["id"] > 0, "Invalid existing draft asset ID")
+            # Only a matching filename in this workflow-owned draft can be replaced.
+            guard(repo, tag, commit, run_id, release_id)
+            api(f"repos/{repo}/releases/assets/{asset['id']}", "--method", "DELETE")
+        guard(repo, tag, commit, run_id, release_id)
+        upload_asset(repo, release_id, path, size, digest)
+
+
+def verify_candidate(repo, tag, commit, run_id, release_id, artifacts, latest, out,
+                     expected_companion, previous_runtime):
+    guard(repo, tag, commit, run_id, release_id)
+    snapshot = verify_assets(list_assets(repo, release_id), artifacts, latest, out, repo, tag,
+                             expected_companion, previous_runtime)
+    return {"repo": repo, "tag": tag, "commit": commit, "run_id": run_id, "id": release_id, "assets": snapshot}
+
+
+def promote_candidate(repo, tag, commit, run_id, release_id, receipt):
+    require({key: receipt.get(key) for key in ("repo", "tag", "commit", "run_id", "id")} ==
+            {"repo": repo, "tag": tag, "commit": commit, "run_id": run_id, "id": release_id},
             "Verification receipt is for a different candidate")
-    guard(repo, tag, commit, release_id)
+    guard(repo, tag, commit, run_id, release_id)
     require(remote_snapshot(list_assets(repo, release_id)) == receipt["assets"],
             "Draft assets changed after verification; refusing to publish")
     prerelease = "-" in tag
     published = api(f"repos/{repo}/releases/{release_id}", "--method", "PATCH",
                     "-F", "draft=false", "-F", f"prerelease={str(prerelease).lower()}",
                     "-f", f"make_latest={str(not prerelease).lower()}")
-    require(published["id"] == release_id and published["tag_name"] == tag and
-            published["draft"] is False and published["prerelease"] is prerelease,
-            "Unexpected response from draft promotion; inspect the release before retrying")
+
+    def published_matches(release):
+        return (release["id"] == release_id and release["tag_name"] == tag and
+                release["draft"] is False and release["prerelease"] is prerelease and
+                owner_marker(commit, run_id) in (release.get("body") or "").splitlines())
+
+    require(published_matches(published), "Unexpected promotion response; inspect release before retrying")
+    # REST has no compare-and-swap for release assets. A concurrent external editor falls
+    # outside workflow concurrency; detect (but do not undo) any observed drift.
+    verify_remote_tag(repo, tag, commit)
+    require(published_matches(api(f"repos/{repo}/releases/{release_id}")) and
+            remote_snapshot(list_assets(repo, release_id)) == receipt["assets"],
+            "Published release changed externally; inspect it before using or retrying")
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("phase", choices=("guard", "verify", "promote"))
+    parser.add_argument("phase", choices=("prepare", "guard", "stage-runtime", "verify", "promote"))
     parser.add_argument("--repo", default=os.environ.get("GITHUB_REPOSITORY"))
     parser.add_argument("--tag", default=os.environ.get("TAG"))
     parser.add_argument("--commit", default=os.environ.get("RELEASE_COMMIT"))
+    parser.add_argument("--run-id", default=os.environ.get("GITHUB_RUN_ID"))
     parser.add_argument("--release-id", type=int)
     parser.add_argument("--artifacts", default=os.environ.get("APP_ARTIFACTS"))
     parser.add_argument("--latest", type=Path, default=Path("latest.json"))
@@ -254,23 +350,33 @@ def main():
     parser.add_argument("--companion-source", type=Path,
                         default=Path("companion/src/main/resources/fabric.mod.json"))
     parser.add_argument("--companion-properties", type=Path, default=Path("companion/gradle.properties"))
+    parser.add_argument("--previous-runtime", type=Path, default=Path("previous-runtime"))
     parser.add_argument("--receipt", type=Path)
     args = parser.parse_args()
     try:
-        if args.phase == "guard":
-            guard(args.repo, args.tag, args.commit, args.release_id)
+        if args.phase == "prepare":
+            release_id = prepare_candidate(args.repo, args.tag, args.commit, args.run_id)
+            with Path(os.environ["GITHUB_OUTPUT"]).open("a", encoding="utf-8") as output:
+                print(f"release_id={release_id}", file=output)
         else:
-            require(args.release_id is not None and args.release_id > 0 and args.receipt,
-                    "A positive release ID and verification receipt path are required")
-            if args.phase == "verify":
-                receipt = verify_candidate(args.repo, args.tag, args.commit, args.release_id,
-                                           json.loads(args.artifacts), args.latest, args.out,
-                                           companion_metadata(args.companion_source, args.companion_properties))
-                args.receipt.write_text(json.dumps(receipt, sort_keys=True), encoding="utf-8")
+            require(args.release_id is not None and args.release_id > 0, "A positive release ID is required")
+            identity = (args.repo, args.tag, args.commit, args.run_id, args.release_id)
+            if args.phase == "guard":
+                guard(*identity)
+            elif args.phase == "stage-runtime":
+                stage_runtime(*identity, args.out, companion_metadata(args.companion_source, args.companion_properties),
+                              args.previous_runtime)
             else:
-                promote_candidate(args.repo, args.tag, args.commit, args.release_id, load_json(args.receipt))
+                require(args.receipt, "A verification receipt path is required")
+                if args.phase == "verify":
+                    receipt = verify_candidate(*identity, json.loads(args.artifacts), args.latest, args.out,
+                                               companion_metadata(args.companion_source, args.companion_properties),
+                                               args.previous_runtime)
+                    args.receipt.write_text(json.dumps(receipt, sort_keys=True), encoding="utf-8")
+                else:
+                    promote_candidate(*identity, load_json(args.receipt))
         print(f"Release candidate {args.phase} passed")
-    except (OSError, ValueError, TypeError, KeyError, subprocess.CalledProcessError, zipfile.BadZipFile) as error:
+    except (OSError, ValueError, TypeError, KeyError, subprocess.CalledProcessError, zipfile.BadZipFile, http.client.HTTPException) as error:
         raise SystemExit(f"Release candidate {args.phase} failed: {error}") from error
 
 

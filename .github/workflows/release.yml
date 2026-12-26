@@ -8,7 +8,9 @@ name: Release
 # Tags with a dash are pre-releases; releases/latest ignores them, so installed apps
 # never update to a pre-release.
 # Check the tagged app version and main ancestry and boot the built server.
-# Keep all payloads in a draft until the exact uploaded bytes and manifests match this build.
+# Keep all payloads in a workflow-owned draft until the exact uploaded bytes and manifests match.
+# Same-run retries may resume that draft; an unrelated stale draft requires manual inspection.
+# Do not edit the candidate while this runs: the REST API has no conditional asset-set publish.
 # The engine build downloads Mojang's server.jar from Mojang itself (pumpkin-data/build.rs), the
 # same way upstream Pumpkin builds; the jar is never stored or re-shared.
 on:
@@ -191,8 +193,9 @@ jobs:
         working-directory: app
         run: npm ci
 
-      - name: Refuse an existing published release or moved tag
-        run: python scripts/release_candidate.py guard
+      - name: Prepare the workflow-owned release draft
+        id: candidate
+        run: python scripts/release_candidate.py prepare
 
       - name: Build the app and stage the signed installer in a draft
         id: app
@@ -203,17 +206,15 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
           projectPath: app
-          tagName: ${{ env.TAG }}
-          releaseName: moddedMC ${{ env.TAG }}
+          releaseId: ${{ steps.candidate.outputs.release_id }}
           releaseBody: Run the moddedMC setup .exe below. The app downloads the server files on first launch and keeps everything up to date.
           releaseDraft: true
-          releaseCommitish: ${{ env.RELEASE_COMMIT }}
           prerelease: ${{ contains(env.TAG, '-') }}
           uploadUpdaterJson: true
 
       - name: Stage the server files and Companion in the draft
         env:
-          RELEASE_ID: ${{ steps.app.outputs.releaseId }}
+          RELEASE_ID: ${{ steps.candidate.outputs.release_id }}
         shell: pwsh
         run: |
           Copy-Item engine/target/release/pack-dev.exe out/moddedmc-server-windows-x86_64.exe
@@ -270,15 +271,12 @@ jobs:
           }
           [ordered]@{ version = $env:TAG; files = @($files) } | ConvertTo-Json -Depth 5 |
             Set-Content -Encoding utf8NoBOM out/runtime.json
-          $assets = @(Get-ChildItem out -File | Select-Object -ExpandProperty FullName)
-          python scripts/release_candidate.py guard --release-id $env:RELEASE_ID
-          if ($LASTEXITCODE -ne 0) { throw 'Release draft identity check failed' }
-          gh release upload $env:TAG @assets --repo $env:GITHUB_REPOSITORY --clobber
+          python scripts/release_candidate.py stage-runtime --release-id $env:RELEASE_ID
           if ($LASTEXITCODE -ne 0) { throw 'Could not stage the full runtime candidate' }
 
       - name: Verify the complete remote draft against the tagged build
         env:
-          RELEASE_ID: ${{ steps.app.outputs.releaseId }}
+          RELEASE_ID: ${{ steps.candidate.outputs.release_id }}
           APP_ARTIFACTS: ${{ steps.app.outputs.artifactPaths }}
         shell: pwsh
         run: |
@@ -287,7 +285,7 @@ jobs:
 
       - name: Publish the verified draft
         env:
-          RELEASE_ID: ${{ steps.app.outputs.releaseId }}
+          RELEASE_ID: ${{ steps.candidate.outputs.release_id }}
         shell: pwsh
         run: |
           python scripts/release_candidate.py promote --release-id $env:RELEASE_ID --receipt "$env:RUNNER_TEMP/release-candidate.json"

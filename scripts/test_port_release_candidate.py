@@ -3,6 +3,8 @@ import copy
 import gzip
 import hashlib
 import json
+import shutil
+import subprocess
 from pathlib import Path
 import tempfile
 import unittest
@@ -16,10 +18,12 @@ REPO = "devmogged/moddedMC-rust"
 TAG = "v0.2.0"
 COMMIT = "a" * 40
 RELEASE_ID = 12
+RUN_ID = "42"
 
 
 def draft(tag=TAG, release_id=RELEASE_ID):
-    return {"id": release_id, "tag_name": tag, "draft": True, "prerelease": "-" in tag}
+    return {"id": release_id, "tag_name": tag, "draft": True, "prerelease": "-" in tag,
+            "body": candidate.RELEASE_BODY + "\n\n" + candidate.owner_marker(COMMIT, RUN_ID)}
 
 
 class CandidateTest(unittest.TestCase):
@@ -29,6 +33,8 @@ class CandidateTest(unittest.TestCase):
         root = Path(self.temp.name)
         self.out = root / "out"
         self.out.mkdir()
+        self.previous = root / "previous-runtime"
+        self.previous.mkdir()
         self.paths = {}
         base = f"https://github.com/{REPO}/releases/download/{TAG}"
         entries = []
@@ -88,7 +94,7 @@ class CandidateTest(unittest.TestCase):
 
     def verify(self, assets=None):
         return candidate.verify_assets(self.assets() if assets is None else assets, self.artifacts,
-                                       self.latest, self.out, REPO, TAG, self.expected_companion)
+                                       self.latest, self.out, REPO, TAG, self.expected_companion, self.previous)
 
     def test_complete_candidate(self):
         self.assertEqual(set(self.verify()), set(self.paths))
@@ -167,11 +173,19 @@ class CandidateTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "advertise only"):
             self.verify()
 
+    @unittest.skipUnless(shutil.which("zstd"), "zstd executable unavailable for delta fixture")
     def test_optional_runtime_delta(self):
-        name = "moddedmc-agent-windows-x86_64.exe." + "b" * 12 + ".zst"
-        raw = b"test patch"
-        self.write(name, raw, self.out)
-        self.manifest["files"][1]["patches"] = [{"from_sha256": "b" * 64, "size": len(raw),
+        exe = "moddedmc-agent-windows-x86_64.exe"
+        old = self.previous / exe
+        old.write_bytes(b"old agent")
+        old_hash = hashlib.sha256(old.read_bytes()).hexdigest()
+        name = f"{exe}.{old_hash[:12]}.zst"
+        path = self.out / name
+        subprocess.run(["zstd", f"--patch-from={old}", str(self.out / exe), "-o", str(path)],
+                       check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        self.paths[name] = path
+        size = path.stat().st_size
+        self.manifest["files"][1]["patches"] = [{"from_sha256": old_hash, "size": size,
                                                 "url": f"https://github.com/{REPO}/releases/download/{TAG}/{name}"}]
         self.write_manifest()
         self.assertIn(name, self.verify())
@@ -179,15 +193,85 @@ class CandidateTest(unittest.TestCase):
         self.write_manifest()
         with self.assertRaisesRegex(ValueError, "Wrong patch size"):
             self.verify()
+        self.manifest["files"][1]["patches"][0]["size"] = size
+        self.write_manifest()
+        old.write_bytes(b"incorrect old agent")
+        with self.assertRaisesRegex(ValueError, "Previous executable digest differs"):
+            self.verify()
 
-    def test_draft_selection_never_uses_published_release(self):
-        self.assertIsNone(candidate.selected_draft([], TAG))
-        self.assertEqual(candidate.selected_draft([draft()], TAG, RELEASE_ID), RELEASE_ID)
+    def test_draft_selection_never_uses_published_or_unowned_release(self):
+        self.assertIsNone(candidate.selected_draft([], TAG, COMMIT, RUN_ID))
+        self.assertEqual(candidate.selected_draft([draft()], TAG, COMMIT, RUN_ID, RELEASE_ID), RELEASE_ID)
         for releases, wanted in (([{**draft(), "draft": False}], None), ([draft(), draft()], None),
                                  ([draft(release_id=99)], RELEASE_ID), ([], RELEASE_ID),
-                                 ([{**draft(), "prerelease": True}], None)):
+                                 ([{**draft(), "prerelease": True}], None),
+                                 ([{**draft(), "body": "manual draft"}], None),
+                                 ([{**draft(), "body": candidate.owner_marker(COMMIT, "99")}], RELEASE_ID)):
             with self.subTest(releases=releases), self.assertRaises(ValueError):
-                candidate.selected_draft(releases, TAG, wanted)
+                candidate.selected_draft(releases, TAG, COMMIT, RUN_ID, wanted)
+
+    @patch.object(candidate, "api")
+    def test_prepare_owns_candidate_and_reuses_only_same_run(self, api):
+        remote_tag = {"object": {"type": "commit", "sha": COMMIT}}
+        api.side_effect = [remote_tag, [], draft(), remote_tag, [draft()]]
+        self.assertEqual(candidate.prepare_candidate(REPO, TAG, COMMIT, RUN_ID), RELEASE_ID)
+        args = api.call_args_list[2].args
+        self.assertEqual(args[:3], (f"repos/{REPO}/releases", "--method", "POST"))
+        self.assertIn("draft=true", args)
+        self.assertIn(candidate.owner_marker(COMMIT, RUN_ID), args[10])
+        api.reset_mock()
+        api.side_effect = [remote_tag, [draft()], remote_tag, [draft()]]
+        self.assertEqual(candidate.prepare_candidate(REPO, TAG, COMMIT, RUN_ID), RELEASE_ID)
+        self.assertFalse(any("POST" in call.args for call in api.call_args_list))
+        api.reset_mock()
+        api.side_effect = [remote_tag, [{**draft(), "body": "unowned"}]]
+        with self.assertRaisesRegex(ValueError, "not owned"):
+            candidate.prepare_candidate(REPO, TAG, COMMIT, RUN_ID)
+        self.assertFalse(any("POST" in call.args for call in api.call_args_list))
+
+    @patch.object(candidate, "upload_asset")
+    @patch.object(candidate, "list_assets")
+    @patch.object(candidate, "guard")
+    @patch.object(candidate, "api")
+    def test_stage_runtime_replaces_only_named_asset_by_owned_id(self, api, guard, list_assets, upload):
+        assets = self.assets()
+        changed = next(asset for asset in assets if asset["name"] == "runtime.json")
+        changed["digest"] = "sha256:" + "0" * 64
+        list_assets.return_value = assets
+        candidate.stage_runtime(REPO, TAG, COMMIT, RUN_ID, RELEASE_ID, self.out,
+                                self.expected_companion, self.previous)
+        api.assert_called_once_with(f"repos/{REPO}/releases/assets/{changed['id']}", "--method", "DELETE")
+        upload.assert_called_once()
+        self.assertEqual(upload.call_args.args[:3], (REPO, RELEASE_ID, self.out / "runtime.json"))
+        self.assertTrue(all(call.args == (REPO, TAG, COMMIT, RUN_ID, RELEASE_ID)
+                            for call in guard.call_args_list))
+        guard.side_effect = ValueError("not owned")
+        upload.reset_mock()
+        api.reset_mock()
+        with self.assertRaisesRegex(ValueError, "not owned"):
+            candidate.stage_runtime(REPO, TAG, COMMIT, RUN_ID, RELEASE_ID, self.out,
+                                    self.expected_companion, self.previous)
+        upload.assert_not_called()
+        api.assert_not_called()
+
+    @patch.dict("os.environ", {"GH_TOKEN": "synthetic-fixture-token"})
+    @patch.object(candidate.http.client, "HTTPSConnection")
+    def test_upload_targets_exact_id_without_following_redirects(self, connection):
+        path = self.out / "runtime.json"
+        size, digest = candidate.file_digest(path)
+        response = connection.return_value.getresponse.return_value
+        response.status = 201
+        response.read.return_value = json.dumps({"id": 19, "name": path.name, "state": "uploaded",
+                                                 "size": size, "digest": f"sha256:{digest}"}).encode()
+        candidate.upload_asset(REPO, RELEASE_ID, path, size, digest)
+        connection.assert_called_once_with("uploads.github.com", timeout=300)
+        args = connection.return_value.request.call_args
+        self.assertEqual(args.args, ("POST", f"/repos/{REPO}/releases/{RELEASE_ID}/assets?name=runtime.json"))
+        self.assertEqual(args.kwargs["headers"]["Content-Length"], str(size))
+        connection.return_value.close.assert_called_once()
+        response.status = 302
+        with self.assertRaisesRegex(ValueError, "HTTP 302"):
+            candidate.upload_asset(REPO, RELEASE_ID, path, size, digest)
 
     @patch.object(candidate, "api")
     def test_tag_is_checked_after_annotated_tag_resolution(self, api):
@@ -201,37 +285,53 @@ class CandidateTest(unittest.TestCase):
     @patch.object(candidate, "api")
     def test_verify_then_promote_only_exact_draft(self, api):
         api.side_effect = [{"object": {"type": "commit", "sha": COMMIT}}, [draft()], self.assets()]
-        receipt = candidate.verify_candidate(REPO, TAG, COMMIT, RELEASE_ID,
-                                             self.artifacts, self.latest, self.out, self.expected_companion)
+        receipt = candidate.verify_candidate(REPO, TAG, COMMIT, RUN_ID, RELEASE_ID,
+                                             self.artifacts, self.latest, self.out, self.expected_companion, self.previous)
         published = {**draft(), "draft": False}
-        api.side_effect = [{"object": {"type": "commit", "sha": COMMIT}}, [draft()], self.assets(), published]
-        candidate.promote_candidate(REPO, TAG, COMMIT, RELEASE_ID, receipt)
-        self.assertEqual(api.call_args.args, (f"repos/{REPO}/releases/{RELEASE_ID}", "--method", "PATCH",
+        api.reset_mock()
+        api.side_effect = [{"object": {"type": "commit", "sha": COMMIT}}, [draft()], self.assets(), published,
+                           {"object": {"type": "commit", "sha": COMMIT}}, published, self.assets()]
+        candidate.promote_candidate(REPO, TAG, COMMIT, RUN_ID, RELEASE_ID, receipt)
+        self.assertEqual(api.call_args_list[3].args, (f"repos/{REPO}/releases/{RELEASE_ID}", "--method", "PATCH",
                                              "-F", "draft=false", "-F", "prerelease=false",
                                              "-f", "make_latest=true"))
 
     @patch.object(candidate, "api")
     def test_candidate_cannot_publish_after_change_or_wrong_receipt(self, api):
-        receipt = {"repo": REPO, "tag": TAG, "commit": COMMIT, "id": RELEASE_ID, "assets": self.verify()}
-        for change in ({"id": 99}, {"tag": "v1.0.0"}, {"commit": "b" * 40}):
+        receipt = {"repo": REPO, "tag": TAG, "commit": COMMIT, "run_id": RUN_ID, "id": RELEASE_ID, "assets": self.verify()}
+        for change in ({"id": 99}, {"tag": "v1.0.0"}, {"commit": "b" * 40}, {"run_id": "99"}):
             with self.subTest(change=change), self.assertRaises(ValueError):
-                candidate.promote_candidate(REPO, TAG, COMMIT, RELEASE_ID, {**receipt, **change})
+                candidate.promote_candidate(REPO, TAG, COMMIT, RUN_ID, RELEASE_ID, {**receipt, **change})
             api.assert_not_called()
         changed = copy.deepcopy(self.assets())
         changed[0]["id"] = 123
         api.side_effect = [{"object": {"type": "commit", "sha": COMMIT}}, [draft()], changed]
         with self.assertRaisesRegex(ValueError, "changed after verification"):
-            candidate.promote_candidate(REPO, TAG, COMMIT, RELEASE_ID, receipt)
+            candidate.promote_candidate(REPO, TAG, COMMIT, RUN_ID, RELEASE_ID, receipt)
         self.assertEqual(api.call_count, 3)
+
+    @patch.object(candidate, "api")
+    def test_post_promotion_detects_external_drift_without_second_patch(self, api):
+        receipt = {"repo": REPO, "tag": TAG, "commit": COMMIT, "run_id": RUN_ID,
+                   "id": RELEASE_ID, "assets": self.verify()}
+        changed = copy.deepcopy(self.assets())
+        changed[0]["id"] = 123
+        tag = {"object": {"type": "commit", "sha": COMMIT}}
+        published = {**draft(), "draft": False}
+        api.side_effect = [tag, [draft()], self.assets(), published, tag, published, changed]
+        with self.assertRaisesRegex(ValueError, "Published release changed externally"):
+            candidate.promote_candidate(REPO, TAG, COMMIT, RUN_ID, RELEASE_ID, receipt)
+        self.assertEqual(sum("PATCH" in call.args for call in api.call_args_list), 1)
 
     @patch.object(candidate, "api")
     def test_prerelease_never_becomes_latest(self, api):
         tag = "v0.2.0-rc.1"
-        receipt = {"repo": REPO, "tag": tag, "commit": COMMIT, "id": RELEASE_ID, "assets": self.verify()}
+        receipt = {"repo": REPO, "tag": tag, "commit": COMMIT, "run_id": RUN_ID, "id": RELEASE_ID, "assets": self.verify()}
         api.side_effect = [{"object": {"type": "commit", "sha": COMMIT}}, [draft(tag)], self.assets(),
-                           {**draft(tag), "draft": False}]
-        candidate.promote_candidate(REPO, tag, COMMIT, RELEASE_ID, receipt)
-        self.assertEqual(api.call_args.args[-1], "make_latest=false")
+                           {**draft(tag), "draft": False}, {"object": {"type": "commit", "sha": COMMIT}},
+                           {**draft(tag), "draft": False}, self.assets()]
+        candidate.promote_candidate(REPO, tag, COMMIT, RUN_ID, RELEASE_ID, receipt)
+        self.assertEqual(api.call_args_list[3].args[-1], "make_latest=false")
 
 
 if __name__ == "__main__":
