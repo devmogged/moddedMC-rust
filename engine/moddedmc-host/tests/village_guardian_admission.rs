@@ -101,31 +101,7 @@ async fn village_guardian_admission_child() -> FixtureResult<()> {
     prepare_clear_pen(&world);
 
     let age = world.get_world_age();
-    let golem = IronGolemEntity::new(Entity::new(
-        Arc::clone(&world),
-        Vector3::new(2.5, 300.0, 8.5),
-        &EntityType::IRON_GOLEM,
-    ));
-    let villager = VillagerEntity::new(Entity::new(
-        Arc::clone(&world),
-        Vector3::new(5.5, 300.0, 8.5),
-        &EntityType::VILLAGER,
-    ));
-    assert!(world.spawn_entity(golem.clone()));
-    assert!(world.spawn_entity(villager.clone()));
-    assert!(!golem.is_player_created());
-    assert!(world.players.load().is_empty());
-    let area = golem
-        .get_entity()
-        .bounding_box
-        .load()
-        .expand(10.0, 8.0, 10.0);
-    let villagers = world.get_entities_of_type_at_box(&area, |ty| ty == &EntityType::VILLAGER);
-    assert_eq!(villagers.len(), 1);
-    assert_eq!(
-        villagers[0].get_entity().entity_uuid,
-        villager.get_entity().entity_uuid
-    );
+    let (golem, villager) = spawn_native_pair(&world);
     let golem_health = golem.mob_entity.living_entity.health.load().to_bits();
     let villager_health = villager.mob_entity.living_entity.health.load().to_bits();
     assert!(f32::from_bits(golem_health) > 0.0);
@@ -161,6 +137,35 @@ async fn village_guardian_admission_child() -> FixtureResult<()> {
     tokio::time::timeout(LIMIT, server.shutdown()).await?;
     println!("{COMPLETE}");
     Ok(())
+}
+
+fn spawn_native_pair(world: &Arc<World>) -> (Arc<IronGolemEntity>, Arc<VillagerEntity>) {
+    let golem = IronGolemEntity::new(Entity::new(
+        Arc::clone(world),
+        Vector3::new(2.5, 300.0, 8.5),
+        &EntityType::IRON_GOLEM,
+    ));
+    let villager = VillagerEntity::new(Entity::new(
+        Arc::clone(world),
+        Vector3::new(5.5, 300.0, 8.5),
+        &EntityType::VILLAGER,
+    ));
+    assert!(world.spawn_entity(golem.clone()));
+    assert!(world.spawn_entity(villager.clone()));
+    assert!(!golem.is_player_created());
+    assert!(world.players.load().is_empty());
+    let area = golem
+        .get_entity()
+        .bounding_box
+        .load()
+        .expand(10.0, 8.0, 10.0);
+    let villagers = world.get_entities_of_type_at_box(&area, |ty| ty == &EntityType::VILLAGER);
+    assert_eq!(villagers.len(), 1);
+    assert_eq!(
+        villagers[0].get_entity().entity_uuid,
+        villager.get_entity().entity_uuid
+    );
+    (golem, villager)
 }
 
 /// All sight lines stay inside one genuinely loaded, unobstructed chunk.
