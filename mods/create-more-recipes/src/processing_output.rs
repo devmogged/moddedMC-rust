@@ -15,6 +15,45 @@ pub(super) struct ProcessingOutput {
     components: Option<Json>,
 }
 
+fn max_stack_size_key(key: &str) -> bool {
+    matches!(key, "minecraft:max_stack_size" | "max_stack_size")
+}
+
+/// The literal stack limit must survive the native i32-to-u8 decoder without
+/// normalization. The vanilla saved-stack limit is 99, not 255.
+fn valid_stack_limit(patch: &Json, count: u64) -> bool {
+    let Some(fields) = patch.as_object() else {
+        return false;
+    };
+    let mut seen = false;
+    for (key, value) in fields {
+        if !max_stack_size_key(key) {
+            continue;
+        }
+        if seen
+            || fields.contains_key("!minecraft:max_stack_size")
+            || fields.contains_key("!max_stack_size")
+            || !value
+                .as_u64()
+                .is_some_and(|limit| (1..=99).contains(&limit) && count <= limit)
+        {
+            return false;
+        }
+        seen = true;
+    }
+    true
+}
+
+fn component_preserved(key: &str, expected: &Value, readback: &[u8]) -> bool {
+    // Keep the existing policy for other component codecs. These literal
+    // values have an exact, known saved-NBT representation.
+    if key != "minecraft:custom_data" && !max_stack_size_key(key) {
+        return true;
+    }
+    fastnbt::from_bytes::<HashMap<String, Value>>(readback)
+        .is_ok_and(|saved| saved.get("value") == Some(expected))
+}
+
 impl ProcessingOutput {
     pub fn parse(raw: &Json) -> Option<Self> {
         let mut fields = raw.as_object()?.clone();
@@ -48,7 +87,9 @@ impl ProcessingOutput {
             || matches!(id, "air" | "minecraft:air")
             || !(1..=99).contains(&count)
             || !(0.0..=1.0).contains(&chance)
-            || components.as_ref().is_some_and(|c| !c.is_object())
+            || components
+                .as_ref()
+                .is_some_and(|c| !valid_stack_limit(c, count))
         {
             return None;
         }
@@ -87,11 +128,8 @@ impl ProcessingOutput {
         if let Some(Value::Compound(patch)) = fields.get("components") {
             for (key, value) in patch {
                 let readback = stacks.component(&bytes, key)?;
-                if key == "minecraft:custom_data" {
-                    let saved: HashMap<String, Value> = fastnbt::from_bytes(&readback).ok()?;
-                    if saved.get("value") != Some(value) {
-                        return None;
-                    }
+                if !component_preserved(key, value, &readback) {
+                    return None;
                 }
             }
         }
@@ -146,5 +184,65 @@ mod tests {
                 "{raw}"
             );
         }
+    }
+
+    #[test]
+    fn literal_stack_limit_is_bounded_and_unchanged_before_recipe_admission() {
+        for key in ["minecraft:max_stack_size", "max_stack_size"] {
+            for limit in [1, 64, 99] {
+                let raw = json!({"item":"paper","count":limit,
+                    "components":{(key):limit,"minecraft:custom_data":{"Mark":2688}}});
+                let fields = ProcessingOutput::parse(&raw).unwrap().fields().unwrap();
+                let Value::Compound(parts) = &fields["components"] else {
+                    panic!("expected the authored component patch");
+                };
+                assert_eq!(parts[key], Value::Int(limit));
+                let mark = fastnbt::nbt!({"Mark":2688i32});
+                assert_eq!(parts["minecraft:custom_data"], mark);
+                assert_eq!(fields["count"], Value::Int(limit));
+            }
+            for bad in [
+                json!(0),
+                json!(-255),
+                json!(100),
+                json!(257), // Native u8 conversion would turn this into 1.
+                json!(1.0),
+                json!(true),
+                json!("1"),
+                Json::Null,
+            ] {
+                let raw = json!({"item":"paper","components":{(key):bad}});
+                assert!(ProcessingOutput::parse(&raw).is_none(), "{raw}");
+            }
+            let raw = json!({"item":"paper","count":2,"components":{(key):1}});
+            assert!(ProcessingOutput::parse(&raw).is_none());
+        }
+        for patch in [
+            json!({"minecraft:max_stack_size":1,"max_stack_size":1}),
+            json!({"minecraft:max_stack_size":1,"max_stack_size":64}),
+            json!({"minecraft:max_stack_size":1,"!max_stack_size":{}}),
+            json!({"max_stack_size":1,"!minecraft:max_stack_size":{}}),
+        ] {
+            let raw = json!({"item":"paper","components":patch});
+            assert!(ProcessingOutput::parse(&raw).is_none());
+        }
+    }
+
+    #[test]
+    fn stack_limit_requires_exact_effective_int_not_component_presence() {
+        let actual = |value| fastnbt::to_bytes(&HashMap::from([("value", value)])).unwrap();
+        let expected = Value::Int(64);
+        let one = actual(Value::Int(1));
+        for key in ["minecraft:max_stack_size", "max_stack_size"] {
+            assert!(component_preserved(key, &expected, &actual(expected.clone())));
+            assert!(!component_preserved(key, &Value::Int(257), &one));
+            for wrong in [&one[..], &actual(Value::Byte(64)), b"invalid"] {
+                assert!(!component_preserved(key, &expected, wrong));
+            }
+        }
+        // Custom data retains the prior exact comparison; the other codecs
+        // still use their existing native presence check.
+        assert!(!component_preserved("minecraft:custom_data", &expected, &one));
+        assert!(component_preserved("minecraft:custom_name", &expected, &one));
     }
 }
