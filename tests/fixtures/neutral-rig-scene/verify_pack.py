@@ -3,6 +3,7 @@ import argparse
 import hashlib
 import json
 from pathlib import Path
+from runpy import run_path
 from zipfile import ZipFile
 
 HERE = Path(__file__).resolve().parent
@@ -65,7 +66,11 @@ def verify(package, served, library, member):
         if read_exact(source, member, limit=MAX_LIBRARY) != native:
             raise ValueError("the packaged native library differs from the compiled fixture")
         texture = read_exact(source, TEXTURE_MEMBER)
-        if not texture.startswith(b"\x89PNG\r\n\x1a\n") or read_exact(target, TEXTURE_MEMBER) != texture:
+        # Regenerate from the exact sibling fixture source, not from either archive.
+        expected_texture = run_path(str(HERE / "pack.py"))["checker_png"]()
+        if texture != expected_texture:
+            raise ValueError("the packaged texture differs from the authored checker")
+        if read_exact(target, TEXTURE_MEMBER) != texture:
             raise ValueError("the authored texture was not delivered byte-for-byte")
         for name, descriptor in expected.items():
             path = PREFIX + name + ".json"

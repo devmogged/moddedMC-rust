@@ -7,6 +7,7 @@ import re
 import struct
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 import zlib
 from zipfile import ZipFile
 
@@ -91,7 +92,8 @@ class NeutralRigScene(unittest.TestCase):
             package = PACKER.pack(library, root / "mods")
             models = [VERIFY.PREFIX + name + ".json" for name in (*VERIFY.LIVING, *VERIFY.ACTORS)]
             with ZipFile(package) as archive:
-                authored = {name: archive.read(name) for name in (*models, PACKER.TEXTURE_MEMBER)}
+                packaged = {name: archive.read(name) for name in archive.namelist()}
+                authored = {name: packaged[name] for name in (*models, PACKER.TEXTURE_MEMBER)}
             living = {name: data for name, data in authored.items() if name not in models[2:]}
 
             def make(name, entries):
@@ -116,6 +118,15 @@ class NeutralRigScene(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     VERIFY.verify(package, make(f"changed{index}", dict(authored, **{wrong: b"changed"})),
                                   library, member)
+            # Both archives agreeing is not enough: require the authored checker.
+            with patch.object(PACKER, "LIGHT", bytes((16, 32, 48, 255))):
+                substituted = PACKER.checker_png()
+            self.assertNotEqual(substituted, PACKER.checker_png())
+            for index, wrong_texture in enumerate((substituted, PACKER.checker_png()[:8])):
+                wrong_package = make(f"wrong_package{index}", dict(packaged, **{PACKER.TEXTURE_MEMBER: wrong_texture}))
+                wrong_served = make(f"wrong_served{index}", dict(authored, **{PACKER.TEXTURE_MEMBER: wrong_texture}))
+                with self.assertRaisesRegex(ValueError, "packaged texture differs from the authored checker"):
+                    VERIFY.verify(wrong_package, wrong_served, library, member)
             duplicate = make("duplicate", living)
             with self.assertWarns(UserWarning), ZipFile(duplicate, "a") as archive:
                 archive.writestr(models[0], living[models[0]])
