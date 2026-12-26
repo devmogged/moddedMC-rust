@@ -1,0 +1,82 @@
+# Neutral mounted Volitans still-water steering: same live setup for both config arms.
+start
+botstart tester
+await 45 \[bot\] joined as tester
+cmd op tester
+cmd gamemode creative tester
+cmd gamerule minecraft:spawn_mobs false
+cmd time set noon
+cmd tp tester 1026.5 200 1035.5
+cmd forceload add 1024 1024 1071 1055
+await-cmd 60 ^Test passed(?:\. Count: 1)?$ && execute if loaded 1024 199 1024 if loaded 1024 199 1040 if loaded 1040 199 1024 if loaded 1040 199 1040 if loaded 1056 199 1024 if loaded 1056 199 1040
+cmd fill 1024 199 1024 1071 199 1055 minecraft:stone
+await 30 Successfully filled|No blocks were filled
+cmd fill 1024 200 1024 1071 215 1055 minecraft:air
+await 30 Successfully filled|No blocks were filled
+cmd fill 1030 200 1027 1068 207 1052 minecraft:water
+await 30 Successfully filled
+await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute if block 1026 199 1032 minecraft:stone if block 1026 200 1032 minecraft:air if block 1038 202 1033 minecraft:water if block 1038 203 1033 minecraft:water if block 1038 202 1048 minecraft:water
+cmd summon minecraft:ravager 1026.5 200 1032.5 {UUID:[I;20111,20112,20113,20114],Tags:["vol_rider_probe"],PersistenceRequired:1b,NoAI:1b,data:{moddedmc:{mob:"saintsdragons:volitans"}}}
+await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute if data entity @e[tag=vol_rider_probe,limit=1] {UUID:[I;20111,20112,20113,20114],NoAI:1b,data:{moddedmc:{mob:"saintsdragons:volitans"}}}
+cmd item replace entity tester weapon.offhand with saintsdragons:creative_dragon_tame_meal
+await 10 Replaced a slot on tester with
+cmd tp tester 1026.5 200 1035.5 180 0
+await 15 \[bot\] teleported to Vector3 \{ x: 1026\.5, y: 200\.0, z: 1035\.5 \}
+bot expect entity-within 20 minecraft:ravager near 1026.5 200 1032.5 within 1 count 1
+await 22 \[bot\] expect entity ok minecraft:ravager
+bot use-entity ravager 1026.5 200 1032.5 off
+await 15 Dragon tamed
+cmd item replace entity tester weapon.offhand with minecraft:air
+await 10 Replaced a slot on tester with
+cmd item replace entity tester weapon.mainhand with minecraft:air
+await 10 Replaced a slot on tester with
+bot physics off
+await 10 \[bot\] did: physics off
+cmd tick freeze
+await 10 The game is frozen
+cmd tp @e[tag=vol_rider_probe,limit=1] 1038.5 202 1033.5
+await 15 Teleported Ravager
+cmd data merge entity @e[tag=vol_rider_probe,limit=1] {NoAI:0b,Motion:[0.0d,0.0d,0.0d],Rotation:[0.0f,0.0f]}
+await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute if data entity @e[tag=vol_rider_probe,limit=1] {UUID:[I;20111,20112,20113,20114],data:{moddedmc:{mob:"saintsdragons:volitans"}}} unless data entity @e[tag=vol_rider_probe,limit=1] NoAI
+cmd tp tester 1038.5 202 1031.5 0 0
+await 15 \[bot\] teleported to Vector3 \{ x: 1038\.5, y: 202\.0, z: 1031\.5 \}
+bot look 0 0
+await 10 \[bot\] did: look 0 0
+cmd tick sprint 3t
+await 45 commands\.tick\.sprint\.report
+bot expect entity-within 20 minecraft:ravager near 1038.5 202 1033.5 within 1 count 1
+await 22 \[bot\] expect entity ok minecraft:ravager
+bot use-entity ravager 1038.5 202 1033.5 main
+bot input none
+bot cmd tellraw tester {"text":"VOL_SWIM_MOUNT_FENCE"}
+await 15 ^\[bot\] chat: [ -~]{0,96}VOL_SWIM_MOUNT_FENCE$
+cmd tick sprint 10t
+await 45 commands\.tick\.sprint\.report
+bot expect riding minecraft:ravager
+await 15 ^\[bot\] expect riding ok minecraft:ravager$
+# Measure the server's live actual mounted actor, not the bot's local prediction.
+await-cmd 15 VOL_SWIM_BEFORE$ && execute as tester on vehicle if entity @s[type=minecraft:ravager,tag=vol_rider_probe] if data entity @s {UUID:[I;20111,20112,20113,20114],data:{moddedmc:{mob:"saintsdragons:volitans"}}} unless data entity @s NoAI at @s if block ~ ~ ~ minecraft:water if block ~ ~1 ~ minecraft:water run say VOL_SWIM_BEFORE
+await-cmd 15 following entity data: [-+0-9.eE]+d$ && data get entity @e[tag=vol_rider_probe,limit=1] Pos[0]
+await-cmd 15 following entity data: [-+0-9.eE]+d$ && data get entity @e[tag=vol_rider_probe,limit=1] Pos[1]
+await-cmd 15 following entity data: [-+0-9.eE]+d$ && data get entity @e[tag=vol_rider_probe,limit=1] Pos[2]
+await-cmd 15 following entity data: [-+0-9.eE]+d$ && data get entity @e[tag=vol_rider_probe,limit=1] Motion[2]
+await-cmd 15 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+bot input forward
+bot cmd tellraw tester {"text":"VOL_SWIM_FORWARD_FENCE"}
+await 15 ^\[bot\] chat: [ -~]{0,96}VOL_SWIM_FORWARD_FENCE$
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+bot input none
+bot cmd tellraw tester {"text":"VOL_SWIM_STOP_FENCE"}
+await 15 ^\[bot\] chat: [ -~]{0,96}VOL_SWIM_STOP_FENCE$
+bot expect riding minecraft:ravager
+await 15 ^\[bot\] expect riding ok minecraft:ravager$
+await-cmd 15 VOL_SWIM_AFTER$ && execute as tester on vehicle if entity @s[type=minecraft:ravager,tag=vol_rider_probe] if data entity @s {UUID:[I;20111,20112,20113,20114],data:{moddedmc:{mob:"saintsdragons:volitans"}}} unless data entity @s NoAI at @s if block ~ ~ ~ minecraft:water if block ~ ~1 ~ minecraft:water run say VOL_SWIM_AFTER
+await-cmd 15 following entity data: [-+0-9.eE]+d$ && data get entity @e[tag=vol_rider_probe,limit=1] Pos[0]
+await-cmd 15 following entity data: [-+0-9.eE]+d$ && data get entity @e[tag=vol_rider_probe,limit=1] Pos[1]
+await-cmd 15 following entity data: [-+0-9.eE]+d$ && data get entity @e[tag=vol_rider_probe,limit=1] Pos[2]
+await-cmd 15 following entity data: [-+0-9.eE]+d$ && data get entity @e[tag=vol_rider_probe,limit=1] Motion[2]
+await-cmd 15 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+bot quit
+stop
+reject-log (?i)panicked|failed to register|\[bot\] error

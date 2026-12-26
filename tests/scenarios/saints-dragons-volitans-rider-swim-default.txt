@@ -1,0 +1,3 @@
+# Default packaged Volitans rider-swim speed (1.42).
+mods target/mods/saints-dragons.mmc
+steps saints-volitans-rider-swim

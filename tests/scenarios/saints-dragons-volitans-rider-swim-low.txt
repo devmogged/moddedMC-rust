@@ -1,0 +1,4 @@
+# Exact local Volitans rider-swim speed override (0.0).
+mods target/mods/saints-dragons.mmc
+config-file ../fixtures/saints-dragons-volitans-rider-swim/volitans.json saints-dragons/server/dragon_attributes/volitans.json
+steps saints-volitans-rider-swim
