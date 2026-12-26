@@ -1057,13 +1057,21 @@ fn start_refuses_unverified_checkpoints_and_late_arrivals() {
     let read = || start_checkpoint_at(&primary, Some(&legacy), true);
     let initial = read().unwrap();
     assert!(initial.is_none());
-    assert!(start_checkpoint_matches(initial.as_deref(), &primary, Some(&legacy)));
+    assert!(start_checkpoint_matches(
+        initial.as_deref(),
+        &primary,
+        Some(&legacy)
+    ));
 
     // A malformed file appearing after the initial capture is not absence.
     let malformed = b"chunks=broken\n";
     fs::write(&primary, malformed).unwrap();
     assert!(read().is_err());
-    assert!(!start_checkpoint_matches(initial.as_deref(), &primary, Some(&legacy)));
+    assert!(!start_checkpoint_matches(
+        initial.as_deref(),
+        &primary,
+        Some(&legacy)
+    ));
     assert_eq!(fs::read(&primary).unwrap().as_slice(), malformed);
 
     // Primary precedence also keeps an otherwise valid legacy checkpoint
@@ -1078,7 +1086,11 @@ fn start_refuses_unverified_checkpoints_and_late_arrivals() {
     assert_eq!(fs::read(&primary).unwrap().as_slice(), malformed);
     assert_eq!(fs::read_to_string(&legacy).unwrap(), valid);
     fs::remove_file(&primary).unwrap();
-    assert!(!start_checkpoint_matches(initial.as_deref(), &primary, Some(&legacy)));
+    assert!(!start_checkpoint_matches(
+        initial.as_deref(),
+        &primary,
+        Some(&legacy)
+    ));
     assert!(!primary.exists());
     assert_eq!(fs::read_to_string(&legacy).unwrap(), valid);
 
@@ -1088,8 +1100,16 @@ fn start_refuses_unverified_checkpoints_and_late_arrivals() {
     assert_eq!(expected.as_deref(), Some(valid.as_str()));
     assert!(!legacy.exists());
     assert_eq!(fs::read_to_string(&primary).unwrap(), valid);
-    assert!(start_checkpoint_matches(expected.as_deref(), &primary, Some(&legacy)));
-    assert!(!start_checkpoint_matches(initial.as_deref(), &primary, Some(&legacy)));
+    assert!(start_checkpoint_matches(
+        expected.as_deref(),
+        &primary,
+        Some(&legacy)
+    ));
+    assert!(!start_checkpoint_matches(
+        initial.as_deref(),
+        &primary,
+        Some(&legacy)
+    ));
     fs::remove_file(&primary).unwrap();
 
     // A changed valid legacy file after a previous parsed capture must not
@@ -1100,20 +1120,32 @@ fn start_refuses_unverified_checkpoints_and_late_arrivals() {
         owner: Some([9; 16]),
     });
     fs::write(&legacy, &changed).unwrap();
-    assert!(!start_checkpoint_matches(expected.as_deref(), &primary, Some(&legacy)));
+    assert!(!start_checkpoint_matches(
+        expected.as_deref(),
+        &primary,
+        Some(&legacy)
+    ));
     assert!(!primary.exists());
     assert_eq!(fs::read_to_string(&legacy).unwrap(), changed);
     fs::remove_file(&legacy).unwrap();
 
     fs::write(&legacy, malformed).unwrap();
     assert!(read().is_err());
-    assert!(!start_checkpoint_matches(initial.as_deref(), &primary, Some(&legacy)));
+    assert!(!start_checkpoint_matches(
+        initial.as_deref(),
+        &primary,
+        Some(&legacy)
+    ));
     assert!(!primary.exists());
     assert_eq!(fs::read(&legacy).unwrap().as_slice(), malformed);
     fs::remove_file(&legacy).unwrap();
     fs::create_dir(&primary).unwrap();
     assert!(read().is_err());
-    assert!(!start_checkpoint_matches(initial.as_deref(), &primary, Some(&legacy)));
+    assert!(!start_checkpoint_matches(
+        initial.as_deref(),
+        &primary,
+        Some(&legacy)
+    ));
     fs::remove_dir(&primary).unwrap();
 
     #[cfg(unix)]
@@ -1123,7 +1155,11 @@ fn start_refuses_unverified_checkpoints_and_late_arrivals() {
         fs::write(&linked, &valid).unwrap();
         std::os::unix::fs::symlink(&linked, &primary).unwrap();
         assert!(read().is_err());
-        assert!(!start_checkpoint_matches(initial.as_deref(), &primary, Some(&legacy)));
+        assert!(!start_checkpoint_matches(
+            initial.as_deref(),
+            &primary,
+            Some(&legacy)
+        ));
         assert_eq!(fs::read_to_string(&linked).unwrap(), valid);
         assert!(fs::symlink_metadata(&primary).unwrap().is_symlink());
         fs::remove_file(&primary).unwrap();
@@ -1133,12 +1169,20 @@ fn start_refuses_unverified_checkpoints_and_late_arrivals() {
         let target = base.join("missing-target");
         std::os::unix::fs::symlink(&target, &legacy).unwrap();
         assert!(read().is_err());
-        assert!(!start_checkpoint_matches(initial.as_deref(), &primary, Some(&legacy)));
+        assert!(!start_checkpoint_matches(
+            initial.as_deref(),
+            &primary,
+            Some(&legacy)
+        ));
         assert!(!target.exists());
         assert!(fs::symlink_metadata(&legacy).unwrap().is_symlink());
         fs::remove_file(&legacy).unwrap();
     }
-    assert!(start_checkpoint_matches(initial.as_deref(), &primary, Some(&legacy)));
+    assert!(start_checkpoint_matches(
+        initial.as_deref(),
+        &primary,
+        Some(&legacy)
+    ));
     fs::remove_dir(&base).unwrap();
 }
 
