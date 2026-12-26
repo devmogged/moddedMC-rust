@@ -1,0 +1,263 @@
+# Exact locked ordinary native Hopper input: real paid sources, an authored saved exact Memory (not cargo), a matching partial control and a distinct component refusal.
+# -Seed 26072
+mods target/mods/sophisticated-storage.mmc
+start
+await 25 moddedmc: loaded sophisticated-storage
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024 1055 1039
+await-cmd 30 \bMEM_HOP_ARENA_LOADED$ && execute if loaded 1027 100 1028 if loaded 1041 100 1028 if loaded 1041 101 1028 run say MEM_HOP_ARENA_LOADED
+cmd fill 1024 99 1024 1055 99 1039 minecraft:smooth_stone
+cmd fill 1024 100 1024 1055 105 1039 minecraft:air
+cmd setblock 1027 100 1028 sophisticatedstorage:barrel[facing=north]
+cmd setblock 1034 100 1028 sophisticatedstorage:barrel[facing=north]
+cmd setblock 1041 100 1028 sophisticatedstorage:barrel[facing=north]
+cmd data merge block 1027 100 1028 {"sophisticatedstorage:memorySlots":{"0":{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{RememberHopper:3101}}}},"sophisticatedstorage:memoryExact":1b}
+cmd data merge block 1034 100 1028 {"sophisticatedstorage:memorySlots":{"1":{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{RememberHopper:3102}}}},"sophisticatedstorage:memoryExact":1b}
+cmd data merge block 1041 100 1028 {"sophisticatedstorage:memorySlots":{"0":{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{RememberHopper:3103}}}},"sophisticatedstorage:memoryExact":1b}
+await-cmd 15 \bMEM_HOP_AUTHORED_EMPTY_MEMORY$ && execute if block 1027 100 1028 sophisticatedstorage:barrel[facing=north] if data block 1027 100 1028 {"sophisticatedstorage:memorySlots":{"0":{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{RememberHopper:3101}}}},"sophisticatedstorage:memoryExact":1b} unless data block 1027 100 1028 Items[0] if data block 1034 100 1028 {"sophisticatedstorage:memorySlots":{"1":{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{RememberHopper:3102}}}},"sophisticatedstorage:memoryExact":1b} unless data block 1034 100 1028 Items[0] if data block 1041 100 1028 {"sophisticatedstorage:memorySlots":{"0":{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{RememberHopper:3103}}}},"sophisticatedstorage:memoryExact":1b} unless data block 1041 100 1028 Items[0] run say MEM_HOP_AUTHORED_EMPTY_MEMORY
+botstart Porter
+await 25 \[bot\] joined as Porter
+cmd gamemode survival Porter
+cmd item replace entity Porter hotbar.4 with sophisticatedstorage:storage_tool[minecraft:custom_data={toolMode:"LOCK",RememberHopper:3100}]
+cmd tp Porter 1034.5 100 1026.5 0 25
+await 10 \[bot\] teleported to .*1034\.5.*1026\.5
+bot hotbar 8
+bot use 1034 100 1028 north
+await 12 \[bot\] did: use 1034 100 1028 north
+bot expect inventory-within 10 menu 72
+await 12 \[bot\] did: expect inventory-within 10 menu 72$
+cmd item replace entity Porter hotbar.0 with minecraft:iron_ingot[minecraft:custom_data={RememberHopper:3102}] 62
+bot expect inventory-within 10 slot 63 minecraft:iron_ingot 62
+await 12 \[bot\] did: expect inventory-within 10 slot 63 minecraft:iron_ingot 62$
+bot inventory-click 63 left
+await 12 \[bot\] did: inventory-click 63 left$
+bot expect inventory-within 10 cursor minecraft:iron_ingot 62
+await 12 \[bot\] did: expect inventory-within 10 cursor minecraft:iron_ingot 62$
+bot inventory-click 0 left
+await 12 \[bot\] did: inventory-click 0 left$
+bot expect inventory-within 10 slot 0 minecraft:iron_ingot 62
+await 12 \[bot\] did: expect inventory-within 10 slot 0 minecraft:iron_ingot 62$
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 \[bot\] did: expect inventory-within 10 cursor minecraft:air 0$
+await-cmd 15 \bMEM_HOP_B_PARTIAL_PAID$ && execute if data block 1034 100 1028 Items[{Slot:0b,id:"minecraft:iron_ingot",count:62,components:{"minecraft:custom_data":{RememberHopper:3102}}}] unless data entity Porter Inventory[{Slot:0b}] run say MEM_HOP_B_PARTIAL_PAID
+bot inventory-close
+await 12 \[bot\] did: inventory-close
+cmd item replace entity Porter hotbar.0 with sophisticatedstorage:filter_upgrade[minecraft:custom_data={RememberHopper:3110,"sophisticatedstorage:filter_settings":{direction:"input",is_allow_list:1b,filter_items:{"0":{id:"minecraft:iron_ingot",count:1}}}}]
+bot hotbar 0
+bot use 1034 100 1028 north
+await 12 \[bot\] did: use 1034 100 1028 north
+await-cmd 15 \bMEM_HOP_B_FILTER_PAID$ && execute if data block 1034 100 1028 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:filter_upgrade",count:1,components:{"minecraft:custom_data":{RememberHopper:3110,"sophisticatedstorage:filter_settings":{direction:"input",is_allow_list:1b,filter_items:{"0":{id:"minecraft:iron_ingot",count:1}}}}}}] unless data entity Porter Inventory[{Slot:0b}] run say MEM_HOP_B_FILTER_PAID
+cmd tp Porter 1027.5 100 1026.5 0 25
+await 10 \[bot\] teleported to .*1027\.5.*1026\.5
+bot hotbar 4
+bot use 1027 100 1028 north
+await 12 \[bot\] did: use 1027 100 1028 north
+await-cmd 15 \bMEM_HOP_1027_LOCKED$ && execute if data block 1027 100 1028 {locked:1b} if data entity Porter Inventory[{Slot:4b,id:"sophisticatedstorage:storage_tool",count:1}] run say MEM_HOP_1027_LOCKED
+bot hotbar 8
+cmd tp Porter 1034.5 100 1026.5 0 25
+await 10 \[bot\] teleported to .*1034\.5.*1026\.5
+bot hotbar 4
+bot use 1034 100 1028 north
+await 12 \[bot\] did: use 1034 100 1028 north
+await-cmd 15 \bMEM_HOP_1034_LOCKED$ && execute if data block 1034 100 1028 {locked:1b} if data entity Porter Inventory[{Slot:4b,id:"sophisticatedstorage:storage_tool",count:1}] run say MEM_HOP_1034_LOCKED
+bot hotbar 8
+cmd tp Porter 1041.5 100 1026.5 0 25
+await 10 \[bot\] teleported to .*1041\.5.*1026\.5
+bot hotbar 4
+bot use 1041 100 1028 north
+await 12 \[bot\] did: use 1041 100 1028 north
+await-cmd 15 \bMEM_HOP_1041_LOCKED$ && execute if data block 1041 100 1028 {locked:1b} if data entity Porter Inventory[{Slot:4b,id:"sophisticatedstorage:storage_tool",count:1}] run say MEM_HOP_1041_LOCKED
+bot hotbar 8
+await-cmd 15 \bMEM_HOP_LOCKED_PREIMAGE$ && execute if data block 1027 100 1028 {locked:1b,"sophisticatedstorage:memorySlots":{"0":{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{RememberHopper:3101}}}},"sophisticatedstorage:memoryExact":1b} unless data block 1027 100 1028 Items[0] if data block 1034 100 1028 {locked:1b,"sophisticatedstorage:memorySlots":{"1":{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{RememberHopper:3102}}}},"sophisticatedstorage:memoryExact":1b} if data block 1034 100 1028 Items[{Slot:0b,id:"minecraft:iron_ingot",count:62,components:{"minecraft:custom_data":{RememberHopper:3102}}}] if data block 1041 100 1028 {locked:1b,"sophisticatedstorage:memorySlots":{"0":{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{RememberHopper:3103}}}},"sophisticatedstorage:memoryExact":1b} unless data block 1041 100 1028 Items[0] run say MEM_HOP_LOCKED_PREIMAGE
+cmd setblock 1027 101 1028 minecraft:hopper[facing=down]
+cmd setblock 1028 101 1028 minecraft:redstone_block
+await-cmd 15 \bMEM_HOP_1027_SOURCE_DISABLED$ && execute if block 1027 101 1028 minecraft:hopper[facing=down,enabled=false] unless data block 1027 101 1028 Items[0] run say MEM_HOP_1027_SOURCE_DISABLED
+cmd setblock 1034 101 1028 minecraft:hopper[facing=down]
+cmd setblock 1035 101 1028 minecraft:redstone_block
+await-cmd 15 \bMEM_HOP_1034_SOURCE_DISABLED$ && execute if block 1034 101 1028 minecraft:hopper[facing=down,enabled=false] unless data block 1034 101 1028 Items[0] run say MEM_HOP_1034_SOURCE_DISABLED
+cmd setblock 1041 101 1028 minecraft:hopper[facing=down]
+cmd setblock 1042 101 1028 minecraft:redstone_block
+await-cmd 15 \bMEM_HOP_1041_SOURCE_DISABLED$ && execute if block 1041 101 1028 minecraft:hopper[facing=down,enabled=false] unless data block 1041 101 1028 Items[0] run say MEM_HOP_1041_SOURCE_DISABLED
+cmd tp Porter 1027.5 100 1026.5 0 25
+await 10 \[bot\] teleported to .*1027\.5.*1026\.5
+bot hotbar 8
+bot use 1027 101 1028 north
+await 12 \[bot\] did: use 1027 101 1028 north
+bot expect inventory-within 10 menu 41
+await 12 \[bot\] did: expect inventory-within 10 menu 41$
+cmd item replace entity Porter hotbar.0 with minecraft:diamond[minecraft:custom_data={RememberHopper:3101}] 3
+bot expect inventory-within 10 slot 32 minecraft:diamond 3
+await 12 \[bot\] did: expect inventory-within 10 slot 32 minecraft:diamond 3$
+bot inventory-click 32 left
+await 12 \[bot\] did: inventory-click 32 left$
+bot expect inventory-within 10 cursor minecraft:diamond 3
+await 12 \[bot\] did: expect inventory-within 10 cursor minecraft:diamond 3$
+bot inventory-click 0 left
+await 12 \[bot\] did: inventory-click 0 left$
+bot expect inventory-within 10 slot 0 minecraft:diamond 3
+await 12 \[bot\] did: expect inventory-within 10 slot 0 minecraft:diamond 3$
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 \[bot\] did: expect inventory-within 10 cursor minecraft:air 0$
+await-cmd 15 \bMEM_HOP_1027_SOURCE_PAID$ && execute if block 1027 101 1028 minecraft:hopper[facing=down,enabled=false] if data block 1027 101 1028 Items[{Slot:0b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{RememberHopper:3101}}}] unless data block 1027 101 1028 Items[1] unless data entity Porter Inventory[{Slot:0b}] run say MEM_HOP_1027_SOURCE_PAID
+bot inventory-close
+await 12 \[bot\] did: inventory-close
+cmd tp Porter 1034.5 100 1026.5 0 25
+await 10 \[bot\] teleported to .*1034\.5.*1026\.5
+bot hotbar 8
+bot use 1034 101 1028 north
+await 12 \[bot\] did: use 1034 101 1028 north
+bot expect inventory-within 10 menu 41
+await 12 \[bot\] did: expect inventory-within 10 menu 41$
+cmd item replace entity Porter hotbar.0 with minecraft:iron_ingot[minecraft:custom_data={RememberHopper:3102}] 3
+bot expect inventory-within 10 slot 32 minecraft:iron_ingot 3
+await 12 \[bot\] did: expect inventory-within 10 slot 32 minecraft:iron_ingot 3$
+bot inventory-click 32 left
+await 12 \[bot\] did: inventory-click 32 left$
+bot expect inventory-within 10 cursor minecraft:iron_ingot 3
+await 12 \[bot\] did: expect inventory-within 10 cursor minecraft:iron_ingot 3$
+bot inventory-click 0 left
+await 12 \[bot\] did: inventory-click 0 left$
+bot expect inventory-within 10 slot 0 minecraft:iron_ingot 3
+await 12 \[bot\] did: expect inventory-within 10 slot 0 minecraft:iron_ingot 3$
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 \[bot\] did: expect inventory-within 10 cursor minecraft:air 0$
+cmd item replace entity Porter hotbar.0 with minecraft:emerald[minecraft:custom_data={RememberHopper:3192}] 2
+bot expect inventory-within 10 slot 32 minecraft:emerald 2
+await 12 \[bot\] did: expect inventory-within 10 slot 32 minecraft:emerald 2$
+bot inventory-click 32 left
+await 12 \[bot\] did: inventory-click 32 left$
+bot expect inventory-within 10 cursor minecraft:emerald 2
+await 12 \[bot\] did: expect inventory-within 10 cursor minecraft:emerald 2$
+bot inventory-click 1 left
+await 12 \[bot\] did: inventory-click 1 left$
+bot expect inventory-within 10 slot 1 minecraft:emerald 2
+await 12 \[bot\] did: expect inventory-within 10 slot 1 minecraft:emerald 2$
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 \[bot\] did: expect inventory-within 10 cursor minecraft:air 0$
+await-cmd 15 \bMEM_HOP_1034_SOURCE_PAID$ && execute if block 1034 101 1028 minecraft:hopper[facing=down,enabled=false] if data block 1034 101 1028 Items[{Slot:0b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{RememberHopper:3102}}}] if data block 1034 101 1028 Items[{Slot:1b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{RememberHopper:3192}}}] unless data entity Porter Inventory[{Slot:0b}] run say MEM_HOP_1034_SOURCE_PAID
+bot inventory-close
+await 12 \[bot\] did: inventory-close
+cmd tp Porter 1041.5 100 1026.5 0 25
+await 10 \[bot\] teleported to .*1041\.5.*1026\.5
+bot hotbar 8
+bot use 1041 101 1028 north
+await 12 \[bot\] did: use 1041 101 1028 north
+bot expect inventory-within 10 menu 41
+await 12 \[bot\] did: expect inventory-within 10 menu 41$
+cmd item replace entity Porter hotbar.0 with minecraft:gold_ingot[minecraft:custom_data={RememberHopper:3193}] 2
+bot expect inventory-within 10 slot 32 minecraft:gold_ingot 2
+await 12 \[bot\] did: expect inventory-within 10 slot 32 minecraft:gold_ingot 2$
+bot inventory-click 32 left
+await 12 \[bot\] did: inventory-click 32 left$
+bot expect inventory-within 10 cursor minecraft:gold_ingot 2
+await 12 \[bot\] did: expect inventory-within 10 cursor minecraft:gold_ingot 2$
+bot inventory-click 0 left
+await 12 \[bot\] did: inventory-click 0 left$
+bot expect inventory-within 10 slot 0 minecraft:gold_ingot 2
+await 12 \[bot\] did: expect inventory-within 10 slot 0 minecraft:gold_ingot 2$
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 \[bot\] did: expect inventory-within 10 cursor minecraft:air 0$
+await-cmd 15 \bMEM_HOP_1041_SOURCE_PAID$ && execute if block 1041 101 1028 minecraft:hopper[facing=down,enabled=false] if data block 1041 101 1028 Items[{Slot:0b,id:"minecraft:gold_ingot",count:2,components:{"minecraft:custom_data":{RememberHopper:3193}}}] unless data block 1041 101 1028 Items[1] unless data entity Porter Inventory[{Slot:0b}] run say MEM_HOP_1041_SOURCE_PAID
+bot inventory-close
+await 12 \[bot\] did: inventory-close
+cmd tick freeze
+await 10 The game is frozen
+cmd setblock 1028 101 1028 minecraft:air
+cmd setblock 1035 101 1028 minecraft:air
+cmd setblock 1042 101 1028 minecraft:air
+await-cmd 10 ^(?:The game time is [0-9]+ tick\(s\)|The time is [0-9]+)$ && time query gametime
+cmd tick sprint 80t
+await 25 commands\.tick\.sprint\.report
+await-cmd 10 ^(?:The game time is [0-9]+ tick\(s\)|The time is [0-9]+)$ && time query gametime
+await-cmd 20 \bMEM_HOP_OLD_LOCKED_MEMORY_REFUSED$ && execute if block 1027 101 1028 minecraft:hopper[facing=down,enabled=true] if block 1034 101 1028 minecraft:hopper[facing=down,enabled=true] if block 1041 101 1028 minecraft:hopper[facing=down,enabled=true] unless data block 1027 100 1028 Items[0] if data block 1027 101 1028 Items[{Slot:0b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{RememberHopper:3101}}}] if data block 1034 100 1028 Items[{Slot:0b,id:"minecraft:iron_ingot",count:64,components:{"minecraft:custom_data":{RememberHopper:3102}}}] if data block 1034 100 1028 Items[{Slot:1b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{RememberHopper:3102}}}] unless data block 1034 101 1028 Items[{id:"minecraft:iron_ingot"}] if data block 1034 101 1028 Items[{Slot:1b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{RememberHopper:3192}}}] unless data block 1034 100 1028 Items[{id:"minecraft:emerald"}] unless data block 1041 100 1028 Items[0] if data block 1041 101 1028 Items[{Slot:0b,id:"minecraft:gold_ingot",count:2,components:{"minecraft:custom_data":{RememberHopper:3193}}}] if data block 1027 100 1028 {locked:1b,"sophisticatedstorage:memorySlots":{"0":{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{RememberHopper:3101}}}},"sophisticatedstorage:memoryExact":1b} if data block 1041 100 1028 {locked:1b,"sophisticatedstorage:memorySlots":{"0":{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{RememberHopper:3103}}}},"sophisticatedstorage:memoryExact":1b} if data block 1034 100 1028 {locked:1b,"sophisticatedstorage:memorySlots":{"1":{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{RememberHopper:3102}}}},"sophisticatedstorage:memoryExact":1b} if data block 1034 100 1028 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:filter_upgrade",count:1,components:{"minecraft:custom_data":{RememberHopper:3110}}}] unless entity @e[type=minecraft:item] run say MEM_HOP_OLD_LOCKED_MEMORY_REFUSED
+cmd tick unfreeze
+await 10 The game is running normally
+bot quit
+await 12 Porter left the game
+stop
+start
+await 25 moddedmc: loaded sophisticated-storage
+cmd forceload add 1024 1024 1055 1039
+await-cmd 30 \bMEM_HOP_COLD_LOADED$ && execute if loaded 1027 100 1028 if loaded 1034 100 1028 if loaded 1041 100 1028 run say MEM_HOP_COLD_LOADED
+await-cmd 20 \bMEM_HOP_OLD_COLD_CUSTODY$ && execute if block 1027 101 1028 minecraft:hopper[facing=down,enabled=true] if block 1034 101 1028 minecraft:hopper[facing=down,enabled=true] if block 1041 101 1028 minecraft:hopper[facing=down,enabled=true] unless data block 1027 100 1028 Items[0] if data block 1027 101 1028 Items[{Slot:0b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{RememberHopper:3101}}}] if data block 1034 100 1028 Items[{Slot:0b,id:"minecraft:iron_ingot",count:64,components:{"minecraft:custom_data":{RememberHopper:3102}}}] if data block 1034 100 1028 Items[{Slot:1b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{RememberHopper:3102}}}] unless data block 1034 101 1028 Items[{id:"minecraft:iron_ingot"}] if data block 1034 101 1028 Items[{Slot:1b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{RememberHopper:3192}}}] unless data block 1034 100 1028 Items[{id:"minecraft:emerald"}] unless data block 1041 100 1028 Items[0] if data block 1041 101 1028 Items[{Slot:0b,id:"minecraft:gold_ingot",count:2,components:{"minecraft:custom_data":{RememberHopper:3193}}}] if data block 1027 100 1028 {locked:1b,"sophisticatedstorage:memorySlots":{"0":{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{RememberHopper:3101}}}},"sophisticatedstorage:memoryExact":1b} if data block 1041 100 1028 {locked:1b,"sophisticatedstorage:memorySlots":{"0":{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{RememberHopper:3103}}}},"sophisticatedstorage:memoryExact":1b} if data block 1034 100 1028 {locked:1b,"sophisticatedstorage:memorySlots":{"1":{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{RememberHopper:3102}}}},"sophisticatedstorage:memoryExact":1b} if data block 1034 100 1028 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:filter_upgrade",count:1,components:{"minecraft:custom_data":{RememberHopper:3110}}}] unless entity @e[type=minecraft:item] run say MEM_HOP_OLD_COLD_CUSTODY
+botstart Porter
+await 25 \[bot\] joined as Porter
+cmd tp Porter 1027.5 100 1026.5 0 25
+await 10 \[bot\] teleported to .*1027\.5.*1026\.5
+bot hotbar 8
+bot use 1027 101 1028 north
+await 12 \[bot\] did: use 1027 101 1028 north
+bot expect inventory-within 10 menu 41
+await 12 \[bot\] did: expect inventory-within 10 menu 41$
+bot expect inventory-within 10 slot 0 minecraft:diamond 3
+await 12 \[bot\] did: expect inventory-within 10 slot 0 minecraft:diamond 3$
+bot inventory-click 0 swap-0
+await 12 \[bot\] did: inventory-click 0 swap-0$
+await-cmd 15 \bMEM_HOP_RETURN_3101_0$ && execute if data entity Porter Inventory[{Slot:0b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{RememberHopper:3101}}}] unless data block 1027 101 1028 Items[{Slot:0b}] run say MEM_HOP_RETURN_3101_0
+bot inventory-close
+await 12 \[bot\] did: inventory-close
+cmd tp Porter 1034.5 100 1026.5 0 25
+await 10 \[bot\] teleported to .*1034\.5.*1026\.5
+bot hotbar 8
+bot use 1034 100 1028 north
+await 12 \[bot\] did: use 1034 100 1028 north
+bot expect inventory-within 10 menu 72
+await 12 \[bot\] did: expect inventory-within 10 menu 72$
+bot expect inventory-within 10 slot 0 minecraft:iron_ingot 64
+await 12 \[bot\] did: expect inventory-within 10 slot 0 minecraft:iron_ingot 64$
+bot inventory-click 0 swap-1
+await 12 \[bot\] did: inventory-click 0 swap-1$
+await-cmd 15 \bMEM_HOP_RETURN_3102_1$ && execute if data entity Porter Inventory[{Slot:1b,id:"minecraft:iron_ingot",count:64,components:{"minecraft:custom_data":{RememberHopper:3102}}}] unless data block 1034 100 1028 Items[{Slot:0b}] run say MEM_HOP_RETURN_3102_1
+bot inventory-close
+await 12 \[bot\] did: inventory-close
+cmd tp Porter 1034.5 100 1026.5 0 25
+await 10 \[bot\] teleported to .*1034\.5.*1026\.5
+bot hotbar 8
+bot use 1034 100 1028 north
+await 12 \[bot\] did: use 1034 100 1028 north
+bot expect inventory-within 10 menu 72
+await 12 \[bot\] did: expect inventory-within 10 menu 72$
+bot expect inventory-within 10 slot 1 minecraft:iron_ingot 1
+await 12 \[bot\] did: expect inventory-within 10 slot 1 minecraft:iron_ingot 1$
+bot inventory-click 1 swap-2
+await 12 \[bot\] did: inventory-click 1 swap-2$
+await-cmd 15 \bMEM_HOP_RETURN_3102_2$ && execute if data entity Porter Inventory[{Slot:2b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{RememberHopper:3102}}}] unless data block 1034 100 1028 Items[{Slot:1b}] run say MEM_HOP_RETURN_3102_2
+bot inventory-close
+await 12 \[bot\] did: inventory-close
+cmd tp Porter 1034.5 100 1026.5 0 25
+await 10 \[bot\] teleported to .*1034\.5.*1026\.5
+bot hotbar 8
+bot use 1034 101 1028 north
+await 12 \[bot\] did: use 1034 101 1028 north
+bot expect inventory-within 10 menu 41
+await 12 \[bot\] did: expect inventory-within 10 menu 41$
+bot expect inventory-within 10 slot 1 minecraft:emerald 2
+await 12 \[bot\] did: expect inventory-within 10 slot 1 minecraft:emerald 2$
+bot inventory-click 1 swap-3
+await 12 \[bot\] did: inventory-click 1 swap-3$
+await-cmd 15 \bMEM_HOP_RETURN_3192_3$ && execute if data entity Porter Inventory[{Slot:3b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{RememberHopper:3192}}}] unless data block 1034 101 1028 Items[{Slot:1b}] run say MEM_HOP_RETURN_3192_3
+bot inventory-close
+await 12 \[bot\] did: inventory-close
+cmd tp Porter 1041.5 100 1026.5 0 25
+await 10 \[bot\] teleported to .*1041\.5.*1026\.5
+bot hotbar 8
+bot use 1041 101 1028 north
+await 12 \[bot\] did: use 1041 101 1028 north
+bot expect inventory-within 10 menu 41
+await 12 \[bot\] did: expect inventory-within 10 menu 41$
+bot expect inventory-within 10 slot 0 minecraft:gold_ingot 2
+await 12 \[bot\] did: expect inventory-within 10 slot 0 minecraft:gold_ingot 2$
+bot inventory-click 0 swap-5
+await 12 \[bot\] did: inventory-click 0 swap-5$
+await-cmd 15 \bMEM_HOP_RETURN_3193_5$ && execute if data entity Porter Inventory[{Slot:5b,id:"minecraft:gold_ingot",count:2,components:{"minecraft:custom_data":{RememberHopper:3193}}}] unless data block 1041 101 1028 Items[{Slot:0b}] run say MEM_HOP_RETURN_3193_5
+bot inventory-close
+await 12 \[bot\] did: inventory-close
+await-cmd 15 \bMEM_HOP_OLD_FINAL_NO_COPY$ && execute if data entity Porter Inventory[{Slot:0b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{RememberHopper:3101}}}] if data entity Porter Inventory[{Slot:1b,id:"minecraft:iron_ingot",count:64,components:{"minecraft:custom_data":{RememberHopper:3102}}}] if data entity Porter Inventory[{Slot:2b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{RememberHopper:3102}}}] if data entity Porter Inventory[{Slot:3b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{RememberHopper:3192}}}] if data entity Porter Inventory[{Slot:5b,id:"minecraft:gold_ingot",count:2,components:{"minecraft:custom_data":{RememberHopper:3193}}}] if data entity Porter Inventory[{Slot:4b,id:"sophisticatedstorage:storage_tool",count:1,components:{"minecraft:custom_data":{RememberHopper:3100}}}] if data block 1034 100 1028 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:filter_upgrade",count:1,components:{"minecraft:custom_data":{RememberHopper:3110}}}] unless data block 1027 100 1028 Items[0] unless data block 1027 101 1028 Items[0] unless data block 1034 100 1028 Items[0] unless data block 1034 101 1028 Items[0] unless data block 1041 100 1028 Items[0] unless data block 1041 101 1028 Items[0] unless data block 1034 100 1028 Items[{Slot:1b}] unless data block 1034 101 1028 Items[{Slot:1b}] unless data entity Porter Inventory[{id:"sophisticatedstorage:filter_upgrade"}] unless entity @e[type=minecraft:item] run say MEM_HOP_OLD_FINAL_NO_COPY
+await-cmd 10 Found 3 matching item\(s\) on player Porter\b && clear Porter minecraft:diamond 0
+await-cmd 10 Found 65 matching item\(s\) on player Porter\b && clear Porter minecraft:iron_ingot 0
+await-cmd 10 Found 2 matching item\(s\) on player Porter\b && clear Porter minecraft:emerald 0
+await-cmd 10 Found 2 matching item\(s\) on player Porter\b && clear Porter minecraft:gold_ingot 0
+reject-log (?i)panicked|failed to commit|failed.*recovery|\[bot\] error:
+bot quit
+stop
