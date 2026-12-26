@@ -24,6 +24,7 @@ import net.minecraft.client.resources.model.geometry.BakedQuad;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.resources.Identifier;
+import net.minecraft.util.ARGB;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import org.spongepowered.asm.mixin.Mixin;
@@ -62,7 +63,7 @@ abstract class ConnectedTexturesMixin {
             target = "Lnet/minecraft/client/renderer/block/BlockQuadOutput;put(FFFLnet/minecraft/client/resources/model/geometry/BakedQuad;Lcom/mojang/blaze3d/vertex/QuadInstance;)V"))
     private void moddedmc$barrelTint(BlockQuadOutput output, float x, float y, float z, BakedQuad quad,
             QuadInstance instance, Operation<Void> original) {
-        if (moddedmc$barrelTint != -1) instance.multiplyColor(moddedmc$barrelTint);
+        if (moddedmc$barrelTint != -1) instance.setColor(ARGB.multiply(instance.getColor(), moddedmc$barrelTint));
         original.call(output, x, y, z, quad, instance);
     }
 

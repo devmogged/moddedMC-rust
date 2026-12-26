@@ -1,14 +1,15 @@
 package dev.moddedmc.testkit;
 
 import com.google.gson.JsonObject;
-import com.mojang.blaze3d.vertex.VertexConsumer;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.TreeSet;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.model.geom.builders.UVPair;
 import net.minecraft.client.renderer.block.BlockAndTintGetter;
 import net.minecraft.client.renderer.block.FluidRenderer;
 import net.minecraft.client.renderer.chunk.ChunkSectionLayer;
+import net.minecraft.client.resources.model.geometry.BakedQuad;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.SectionPos;
@@ -16,7 +17,7 @@ import net.minecraft.data.AtlasIds;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.level.block.state.BlockState;
 
-final class NativeFluidProbe implements VertexConsumer {
+final class NativeFluidProbe implements FluidRenderer.Output {
     private static final float EPSILON = 0.002f;
     private record Vertex(float x, float y, float z, int color, float u, float v) {
         float coordinate(Direction.Axis axis) {
@@ -25,18 +26,15 @@ final class NativeFluidProbe implements VertexConsumer {
     }
 
     private final List<Vertex> vertices = new ArrayList<>();
+    private ChunkSectionLayer layer;
 
     static JsonObject surface(Minecraft mc, BlockPos pos, JsonObject expected) throws ReflectiveOperationException {
         var probe = new NativeFluidProbe();
-        var layer = new ChunkSectionLayer[1];
         var hook = Class.forName("dev.moddedmc.companion.Companion").getMethod("tessellateNativeFluid",
                 BlockAndTintGetter.class, BlockPos.class, BlockState.class, FluidRenderer.Output.class);
         boolean rendered = (boolean) hook.invoke(null, mc.level, pos, mc.level.getBlockState(pos),
-                (FluidRenderer.Output) selected -> {
-                    layer[0] = selected;
-                    return probe;
-                });
-        if (!rendered || layer[0] != ChunkSectionLayer.TRANSLUCENT) {
+                probe);
+        if (!rendered || probe.layer != ChunkSectionLayer.TRANSLUCENT) {
             throw new AssertionError("Expected translucent native fluid at " + pos);
         }
         var faces = new TreeSet<String>();
@@ -82,18 +80,14 @@ final class NativeFluidProbe implements VertexConsumer {
         return observed;
     }
 
-    @Override public void addVertex(float x, float y, float z, int color, float u, float v,
-            int overlay, int light, float nx, float ny, float nz) {
-        vertices.add(new Vertex(x, y, z, color, u, v));
+    @Override public void put(ChunkSectionLayer selected, float x, float y, float z, BakedQuad quad,
+            int tintColor, int brightness, int lightCoords) {
+        layer = selected;
+        for (int i = 0; i < 4; i++) {
+            var position = quad.position(i);
+            long uv = quad.packedUV(i);
+            vertices.add(new Vertex(x + position.x(), y + position.y(), z + position.z(), tintColor,
+                    UVPair.unpackU(uv), UVPair.unpackV(uv)));
+        }
     }
-
-    @Override public VertexConsumer addVertex(float x, float y, float z) { throw new UnsupportedOperationException(); }
-    @Override public VertexConsumer setColor(int r, int g, int b, int a) { return this; }
-    @Override public VertexConsumer setColor(int color) { return this; }
-    @Override public VertexConsumer setUv(float u, float v) { return this; }
-    @Override public VertexConsumer setUv1(int u, int v) { return this; }
-    @Override public VertexConsumer setUv2(int u, int v) { return this; }
-    @Override public VertexConsumer setUv3(float u, float v) { return this; }
-    @Override public VertexConsumer setNormal(float x, float y, float z) { return this; }
-    @Override public VertexConsumer setLineWidth(float width) { return this; }
 }

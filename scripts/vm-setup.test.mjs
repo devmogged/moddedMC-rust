@@ -11,7 +11,7 @@ const linux = { skip: process.platform !== 'linux' };
 const bytes = 'synthetic exact server archive\n';
 const sha1 = createHash('sha1').update(bytes).digest('hex');
 const manifest = 'https://piston-meta.mojang.com/mc/game/version_manifest_v2.json';
-const version = 'https://vm-fixture.invalid/26.3.json';
+const version = 'https://vm-fixture.invalid/26.4.json';
 const archive = 'https://vm-fixture.invalid/server.jar';
 
 function fixture(t) {
@@ -26,7 +26,7 @@ function fixture(t) {
   for (const cmd of ['apt-get', 'sudo', 'sh']) fake(cmd, 'exit 95');
   fake('git', '[[ $* = "submodule update --init --recursive --depth 1" ]]');
   fake('mv', '[ "$FIXTURE_MODE" != publish ] || exit 96; exec /usr/bin/mv "$@"');
-  const manifestBody = JSON.stringify({ versions: [{ id: '26.3', url: version }] });
+  const manifestBody = JSON.stringify({ versions: [{ id: '26.4.1', url: version }] });
   const versionBody = JSON.stringify({ downloads: { server: { url: archive, sha1 } } });
   writeFileSync(file('server-payload'), bytes);
   fake('curl', [
@@ -80,14 +80,14 @@ test('vm setup exports a complete cached server and does not download again on r
   const first = run();
   assert.equal(first.status, 0, first.stderr);
   assert.match(first.stdout, /ready: source cache\/vm-env\.sh/);
-  assert.equal(readFileSync(file('cache/mc-26.3/server.jar'), 'utf8'), bytes);
-  assert.deepEqual(readdirSync(file('cache/mc-26.3')), ['server.jar']);
+  assert.equal(readFileSync(file('cache/mc-26.4.1/server.jar'), 'utf8'), bytes);
+  assert.deepEqual(readdirSync(file('cache/mc-26.4.1')), ['server.jar']);
   assert.match(readFileSync(file('cache/vm-env.sh'), 'utf8'), /PUMPKIN_MINECRAFT_SERVER_JAR=/);
   assert.deepEqual(requests(), [manifest, version, archive]);
 
   const second = run('wrong');
   assert.equal(second.status, 0, second.stderr);
-  assert.equal(readFileSync(file('cache/mc-26.3/server.jar'), 'utf8'), bytes);
+  assert.equal(readFileSync(file('cache/mc-26.4.1/server.jar'), 'utf8'), bytes);
   assert.deepEqual(requests(), [manifest, version, archive]);
 });
 
@@ -98,14 +98,14 @@ for (const [mode, description] of [['wrong', 'incorrect'], ['interrupted', 'inte
     assert.notEqual(failure.status, 0, failure.stdout);
     assert.doesNotMatch(failure.stdout, /ready: source cache\/vm-env\.sh/);
     assert.equal(existsSync(file('cache/vm-env.sh')), false);
-    assert.deepEqual(readdirSync(file('cache/mc-26.3')), []);
+    assert.deepEqual(readdirSync(file('cache/mc-26.4.1')), []);
     assert.deepEqual(requests(), [manifest, version, archive]);
 
     const retry = run();
     assert.equal(retry.status, 0, retry.stderr);
     assert.match(retry.stdout, /ready: source cache\/vm-env\.sh/);
-    assert.deepEqual(readdirSync(file('cache/mc-26.3')), ['server.jar']);
-    assert.equal(readFileSync(file('cache/mc-26.3/server.jar'), 'utf8'), bytes);
+    assert.deepEqual(readdirSync(file('cache/mc-26.4.1')), ['server.jar']);
+    assert.equal(readFileSync(file('cache/mc-26.4.1/server.jar'), 'utf8'), bytes);
     assert.deepEqual(requests(), [manifest, version, archive, manifest, version, archive]);
   });
 }
@@ -116,7 +116,7 @@ test('vm setup rejection before a download does not leave an archive or export',
   assert.notEqual(failed.status, 0);
   assert.doesNotMatch(failed.stdout, /ready: source cache\/vm-env\.sh/);
   assert.equal(existsSync(file('cache/vm-env.sh')), false);
-  assert.deepEqual(readdirSync(file('cache/mc-26.3')), []);
+  assert.deepEqual(readdirSync(file('cache/mc-26.4.1')), []);
   assert.deepEqual(requests(), [manifest, version]);
 });
 
@@ -126,6 +126,6 @@ test('vm setup cleans a verified staging file when publication fails', linux, t 
   assert.equal(failed.status, 96);
   assert.doesNotMatch(failed.stdout, /ready: source cache\/vm-env\.sh/);
   assert.equal(existsSync(file('cache/vm-env.sh')), false);
-  assert.deepEqual(readdirSync(file('cache/mc-26.3')), []);
+  assert.deepEqual(readdirSync(file('cache/mc-26.4.1')), []);
   assert.deepEqual(requests(), [manifest, version, archive]);
 });

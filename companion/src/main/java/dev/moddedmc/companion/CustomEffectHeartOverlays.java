@@ -5,7 +5,7 @@ import java.util.Map;
 import net.fabricmc.fabric.api.resource.v1.ResourceLoader;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.PackType;
 import net.minecraft.server.packs.resources.ResourceManager;
@@ -67,11 +67,11 @@ public final class CustomEffectHeartOverlays {
             // The legacy hardcore container starts at row 27 of a 32px atlas.
             // Its missing rows are transparent, not wrapped from the full-heart row.
             int containerV = v + 18;
-            graphics.blit(RenderPipelines.GUI_TEXTURED, atlas, x, y, 0, containerV,
+            graphics.blit(GuiPipeline.TEXTURED, atlas, x, y, 0, containerV,
                     9, Math.min(9, 32 - containerV), 32, 32);
             int halves = heartHalves(i, regularHearts, health, absorption);
             if (halves > 0) {
-                graphics.blit(RenderPipelines.GUI_TEXTURED, atlas, x, y,
+                graphics.blit(GuiPipeline.TEXTURED, atlas, x, y,
                         halves == 1 ? 9 : 0, v, 9, 9, 32, 32);
             }
         }

@@ -21,7 +21,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(FirstPersonHandsAndItemsRenderer.class)
 abstract class PotatoCannonFirstPersonMixin {
-    @Invoker("renderPlayerHand")
+    @Invoker("submitPlayerHand")
     abstract void moddedmc$renderPlayerHand(PoseStack pose, SubmitNodeCollector collector, int light,
             HumanoidArm arm, PlayerRenderState player);
 

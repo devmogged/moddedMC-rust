@@ -1,6 +1,6 @@
 # Differential harness
 
-The harness decides whether something is done. It runs one scenario against a **reference** server and a **subject** server and reports every difference. For vanilla behavior the reference is the official 26.3 server. For a port, it is the original mod on its own loader. The subject is a pack server built from this repo.
+The harness decides whether something is done. It runs one scenario against a **reference** server and a **subject** server and reports every difference. For vanilla behavior the reference is the official 26.4.1 server. For a port, it is the original mod on its own loader. The subject is a pack server built from this repo.
 
 "It compiles", "the unit tests pass" and "it looks right in game" are not evidence of parity. A harness run with no unexplained differences is.
 
@@ -98,7 +98,7 @@ It never fetches original resources, and does not affect ordinary scenarios.
 
 ## Mod oracles
 
-The original mod runs on its own MC version (Create 6.0.10 on NeoForge 1.21.1, Saints Dragons on 1.20.1), so world diffs against vanilla 26.3 aren't meaningful there. Port scenarios compare **mod behavior** instead:
+The original mod runs on its own MC version (Create 6.0.10 on NeoForge 1.21.1, Saints Dragons on 1.20.1), so world diffs against vanilla 26.4.1 aren't meaningful there. Port scenarios compare **mod behavior** instead:
 
 - **Probes** of the mod's own block entity and entity data (`data get block <pos> Speed`, `data get entity ...`).
 - **Ports keep the original mod's NBT field names and units**, so the same probe works on both sides. This also keeps the door open to importing worlds from the Java mod.
@@ -293,7 +293,7 @@ Create launcher or assume its rotation probe applies to that release.
 
 ```
 moddedmc-harness run tests/harness/redstone/repeater-chain.txt \
-    --reference vanilla:D:/mc-ref/26.3/server-bundler.jar \
+    --reference vanilla:D:/mc-ref/26.4.1/server-bundler.jar \
     --subject engine/target/pack/pack-dev.exe
 moddedmc-harness run-all tests/harness --reference ... --subject ...   # summary table
 ```
@@ -305,10 +305,10 @@ The reference jar never goes into the repo. Each machine points at its own copy.
 Build the harness and its bot from the repository root. Use the provided or separately built `pack-dev` for the subject.
 
 ```powershell
-$env:PUMPKIN_MINECRAFT_SERVER_JAR = 'D:/mc-ref/26.3/server-bundler.jar'
+$env:PUMPKIN_MINECRAFT_SERVER_JAR = 'D:/mc-ref/26.4.1/server-bundler.jar'
 cargo build --manifest-path engine/Cargo.toml --target-dir engine/target --profile pack -p moddedmc-harness -p moddedmc-bot
-engine/target/pack/moddedmc-harness.exe run-all tests/harness --reference vanilla:D:/mc-ref/26.3/server-bundler.jar --subject engine/target/pack/pack-dev.exe --jobs 2
-engine/target/pack/moddedmc-harness.exe self-test --reference vanilla:D:/mc-ref/26.3/server-bundler.jar
+engine/target/pack/moddedmc-harness.exe run-all tests/harness --reference vanilla:D:/mc-ref/26.4.1/server-bundler.jar --subject engine/target/pack/pack-dev.exe --jobs 2
+engine/target/pack/moddedmc-harness.exe self-test --reference vanilla:D:/mc-ref/26.4.1/server-bundler.jar
 ```
 
 `--bot` overrides the bot executable next to the harness. `--run-root` overrides `run/harness`. Each started run saves its JSON to `report.json` inside the scenario directory. Successful runs remove their checkpoint directories and keep the report. Use `--keep` to retain consoles, bot logs, captures and worlds after a pass. Differences and run errors retain the checkpoints for diagnosis. `run-all` finds `.txt` scenarios recursively and prints in path order. The default worker count is half the available logical CPUs, with a minimum of one. `--jobs` accepts up to the available CPU count.
@@ -323,7 +323,7 @@ Run evidence lives under an ignored target directory, isolated by scenario and r
 
 ### Running a subject client scenario
 
-Use the 26.3 Fabric testkit launcher with the `client` subcommand. It starts the subject server in an isolated run directory, takes the shared client slot, launches the offline `TestClient`, executes the client steps and writes `report.json` with the captured logs, crash reports and screenshots. The client launcher uses its own game directory under ignored `cache/client-runs`; it never uses a personal launcher profile.
+Use the 26.4.1 Fabric testkit launcher with the `client` subcommand. It starts the subject server in an isolated run directory, takes the shared client slot, launches the offline `TestClient`, executes the client steps and writes `report.json` with the captured logs, crash reports and screenshots. The client launcher uses its own game directory under ignored `cache/client-runs`; it never uses a personal launcher profile.
 
 ```text
 seed 12345
@@ -366,7 +366,7 @@ Disconnect before `restart`; `reconnect` uses the prior server address. For Pump
 
 Pumpkin's `Saved the game` can precede its async Anvil writes. Each snapshot sends `save-all flush`, waits for confirmation and captures live player saves, then gracefully shuts down both sides before opening their region files. Every later checkpoint replays the same prefix from fresh worlds. Earlier snapshot steps still issue the save command. Console assertions in a prefix are reported at their first checkpoint. The on-disk reader fails on missing or partial terrain and malformed NBT. An absent entity region represents an empty entity set.
 
-**Comparison rules.** `area` is an inclusive overworld block box within the 26.3 build height, capped at 256 chunks and 1,048,576 blocks. Entity anchors lie in the corresponding half-open spatial box. Block palettes use the vanilla 26.3 default-state strings and `id/properties` maps or Pumpkin's `Name/Properties` maps. Comparison fills known default properties from the generated 26.3 registry and retains explicit properties and unknown identifiers. Entities with the same type and position within `1e-6` per axis are matched as a multiset, preferring equal payloads before reporting mismatches. NBT compound key order is immaterial, list order and tag types are retained, and only doubles use the tolerance.
+**Comparison rules.** `area` is an inclusive overworld block box within the 26.4.1 build height, capped at 256 chunks and 1,048,576 blocks. Entity anchors lie in the corresponding half-open spatial box. Block palettes use the vanilla 26.4.1 default-state strings and `id/properties` maps or Pumpkin's `Name/Properties` maps. Comparison fills known default properties from the generated 26.4.1 registry and retains explicit properties and unknown identifiers. Entities with the same type and position within `1e-6` per axis are matched as a multiset, preferring equal payloads before reporting mismatches. NBT compound key order is immaterial, list order and tag types are retained, and only doubles use the tolerance.
 
 The default ignored NBT keys are `UUID`, `UUIDMost`, `UUIDLeast`, `LastUpdate`, `InhabitedTime` and `LastPlayed`. Gameplay timers and missing-versus-present tags are compared. Player checks cover position, rotation, dimension, health, food, XP progress and totals, effects, inventory, ender items, equipment and held slot. `allow` requires an inline explanation and matches full field paths such as `block_entity.keepPacked`. The report lists every allowed difference and its reason.
 
@@ -395,7 +395,7 @@ Use `bot alice dig start 2 151 1 west`, advance the server by the intended minin
 
 After the player dies, use `bot alice respawn` followed by `bot alice await-teleport` before checking their spawn position or inventory.
 
-**Stonecutter.** Wait for the input in slot 0, then use `bot alice stonecut quark:black_shingles_slab 2` to select the matching button in the received Java 26.3 recipe list. Check `bot alice expect inventory-within 5 slot 1 quark:black_shingles_slab 2` before taking the stack. Slot and cursor assertions accept a custom item model or the vanilla carrier ID. Use server inventory data to verify the actual modded item. See [generated release checks](PORT-IMPORT.md#check-a-stonecutter).
+**Stonecutter.** Wait for the input in slot 0, then use `bot alice stonecut quark:black_shingles_slab 2` to select the matching button in the received Java 26.4.1 recipe list. Check `bot alice expect inventory-within 5 slot 1 quark:black_shingles_slab 2` before taking the stack. Slot and cursor assertions accept a custom item model or the vanilla carrier ID. Use server inventory data to verify the actual modded item. See [generated release checks](PORT-IMPORT.md#check-a-stonecutter).
 
 Use `bot alice input forward sprint` to hold keys until the next input command. Keys are `forward`, `back`, `left`, `right`, `jump`, `sneak` and `sprint`. `input none` releases them. `fly on` and `fly off` toggle granted creative flight. When flying, `jump` ascends and `sneak` descends. Held input affects local travel when physics is enabled. It also reaches the server immediately so steps such as `input sneak` followed by `use` can test a sneak-click.
 

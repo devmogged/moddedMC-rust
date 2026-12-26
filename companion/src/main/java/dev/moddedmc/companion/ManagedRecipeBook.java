@@ -26,10 +26,11 @@ import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.narration.NarrationElementOutput;
+import net.minecraft.client.gui.screens.inventory.tooltip.DefaultTooltipPositioner;
 import net.minecraft.client.input.InputWithModifiers;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
-import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
@@ -252,12 +253,12 @@ public final class ManagedRecipeBook {
                     if (open) query(menu.containerId);
                     rebuild.run();
                 }
-                @Override protected void extractContents(GuiGraphicsExtractor graphics, int mx, int my, float delta) {
+                @Override protected void extractContents(GuiGraphicsExtractor graphics) {
                     sprite(graphics, "recipe_book/button", getX(), getY(), 20, 18);
                 }
                 @Override protected void updateWidgetNarration(NarrationElementOutput out) { defaultButtonNarrationText(out); }
             };
-            toggle.visible = data != null && !hideMenu();
+            toggle.setVisible(data != null && !hideMenu());
             add.accept(toggle);
             if (visible()) {
                 search = new EditBox(font, x + 25, y + 13, 80, 14, Component.translatable("gui.recipebook.search_hint"));
@@ -274,7 +275,7 @@ public final class ManagedRecipeBook {
             if (next.menu != menu.containerId || data != null && data.token != next.token) return;
             if (data != null && data.generation != next.generation) { ghost = null; pending = null; expandedAt = -1; }
             data = next;
-            if (toggle != null) toggle.visible = !hideMenu();
+            if (toggle != null) toggle.setVisible(!hideMenu());
             page = Math.min(page, Math.max(0, (groups().size() - 1) / PAGE_SIZE));
             if (ghost != null && entry(ghost) == null) ghost = null;
         }
@@ -312,10 +313,10 @@ public final class ManagedRecipeBook {
 
         void background(GuiGraphicsExtractor graphics, int mx, int my) {
             if (!visible()) return;
-            graphics.blit(RenderPipelines.GUI_TEXTURED, BACKGROUND, x, y, 1, 1, PANEL_WIDTH, PANEL_HEIGHT, 256, 256, 0xffffffff);
+            graphics.blit(GuiPipeline.TEXTURED, BACKGROUND, x, y, 1, 1, PANEL_WIDTH, PANEL_HEIGHT, 256, 256, 0xffffffff);
             String filterSprite = filter ? (hit(mx,my,x+110,y+12,26,16) ? layout.filterOnHover : layout.filterOn)
                     : (hit(mx,my,x+110,y+12,26,16) ? layout.filterOffHover : layout.filterOff);
-            graphics.blitSprite(RenderPipelines.GUI_TEXTURED, Identifier.parse(filterSprite), x+110, y+12, 26, 16);
+            graphics.blitSprite(GuiPipeline.TEXTURED, Identifier.parse(filterSprite), x+110, y+12, 26, 16);
             if (hit(mx,my,x+110,y+12,26,16)) graphics.setTooltipForNextFrame(Component.translatable(
                     filter ? layout.filterLabel : "gui.recipebook.toggleRecipes.all"), mx, my);
             int tabIndex = 0;
@@ -456,7 +457,9 @@ public final class ManagedRecipeBook {
                                 .orElseGet(()->Component.translatable("item."+item.getNamespace()+"."+item.getPath().replace('/','.')));
                         lines.add(Component.translatable(layout.meal.label,name).withStyle(ChatFormatting.GRAY));
                     }
-                    graphics.setComponentTooltipForNextFrame(font,lines,mx,my);
+                    // The slot has already queued its ordinary item tooltip.
+                    graphics.setTooltipForNextFrame(font,lines.stream().map(Component::getVisualOrderText).toList(),
+                            DefaultTooltipPositioner.INSTANCE,mx,my,true);
                     return true;
                 }
             }
@@ -473,7 +476,7 @@ public final class ManagedRecipeBook {
             return true;
         }
         private static void sprite(GuiGraphicsExtractor graphics, String path, int x,int y,int w,int h) {
-            graphics.blitSprite(RenderPipelines.GUI_TEXTURED, Identifier.withDefaultNamespace(path),x,y,w,h);
+            graphics.blitSprite(GuiPipeline.TEXTURED, Identifier.withDefaultNamespace(path),x,y,w,h);
         }
     }
 }

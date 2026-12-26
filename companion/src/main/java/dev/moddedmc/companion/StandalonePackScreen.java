@@ -17,8 +17,9 @@ import net.minecraft.client.gui.screens.ConfirmScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
-import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
+import net.minecraft.core.Holder;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
@@ -184,7 +185,7 @@ final class StandalonePackScreen extends Screen {
         input.setVisible(visible);
         input.setEditable(visible);
         if (nameConfirm != null) {
-            nameConfirm.visible = visible;
+            nameConfirm.setVisible(visible);
             nameConfirm.active = visible && !waiting && input.getValue().codePoints().filter(cp -> !Character.isWhitespace(cp)).count() <= 50;
         }
         if (!visible) input.setFocused(false);
@@ -288,7 +289,7 @@ final class StandalonePackScreen extends Screen {
     private static Component visiblePrefix(Component full, int count) {
         var result = Component.literal("");
         int[] remaining = {count};
-        full.visit((style, value) -> {
+        full.visitWithoutResult((style, value) -> {
             int take = Math.min(remaining[0], value.codePointCount(0, value.length()));
             if (take > 0) result.append(Component.literal(DialogueAnimation.prefix(value, take)).withStyle(style));
             remaining[0] -= take;
@@ -484,7 +485,7 @@ final class StandalonePackScreen extends Screen {
                 if (!DialogueAnimation.voiced(value.codePointAt(value.offsetByCodePoints(0, index)), index)) continue;
                 float pitch = (float)java.util.concurrent.ThreadLocalRandom.current().nextDouble(.94, 1.07);
                 minecraft.getSoundManager().play(SimpleSoundInstance.forUI(
-                        SoundEvent.createVariableRangeEvent(Identifier.parse(d.voice())), pitch, .42f));
+                        Holder.direct(SoundEvent.createVariableRangeEvent(Identifier.parse(d.voice()))), pitch, .42f));
                 lastBlipAt = time;
                 break;
             }
@@ -591,11 +592,11 @@ final class StandalonePackScreen extends Screen {
     }
     private void atlas(GuiGraphicsExtractor graphics, String name, int x, int y) {
         var a = layout.atlases().get(name);
-        graphics.blit(RenderPipelines.GUI_TEXTURED, Identifier.fromNamespaceAndPath(id.getNamespace(), a.texture()),
+        graphics.blit(GuiPipeline.TEXTURED, Identifier.fromNamespaceAndPath(id.getNamespace(), a.texture()),
                 left + x, top + y, a.u(), a.v(), a.width(), a.height(), a.sourceWidth(), a.sourceHeight(), 0xffffffff);
     }
     private void blit(GuiGraphicsExtractor graphics, String texture, int x, int y, int w, int h, int tw, int th) {
-        graphics.blit(RenderPipelines.GUI_TEXTURED, Identifier.fromNamespaceAndPath(id.getNamespace(), texture),
+        graphics.blit(GuiPipeline.TEXTURED, Identifier.fromNamespaceAndPath(id.getNamespace(), texture),
             left + x, top + y, 0, 0, w, h, tw, th, 0xffffffff);
     }
     private void text(GuiGraphicsExtractor graphics, String value, int x, int y, int color) {
@@ -627,8 +628,8 @@ final class StandalonePackScreen extends Screen {
         return overviewPages(lines) + Math.min(2, sections().size());
     }
 
-    @Override public void extractBackground(GuiGraphicsExtractor graphics, int mx, int my, float tick) {
-        if (!layout.bottomAligned()) super.extractBackground(graphics, mx, my, tick);
+    @Override public void extractBackground(GuiGraphicsExtractor graphics) {
+        if (!layout.bottomAligned()) super.extractBackground(graphics);
     }
 
     record PlotPoint(int x, int y) {}
@@ -788,7 +789,9 @@ final class StandalonePackScreen extends Screen {
         } finally { graphics.disableScissor(); }
     }
 
-    @Override public void extractRenderState(GuiGraphicsExtractor graphics, int mx, int my, float tick) {
+    @Override public void extractRenderState(GuiGraphicsExtractor graphics) {
+        int mx = graphics.mouseX(), my = graphics.mouseY();
+        float tick = graphics.partialTicks();
         dialogueFrame();
         if (layout.texture() == null || "true".equals(string(state, "keyboard_rows"))) {
             graphics.fill(left, top, left + layout.width(), top + layout.height(), 0xff514331);
@@ -803,7 +806,7 @@ final class StandalonePackScreen extends Screen {
         } else if (layout.backgroundHeight() == 0) {
             blit(graphics, layout.texture(), 0, 0, layout.width(), layout.height(), layout.textureWidth(), layout.textureHeight());
         } else {
-            graphics.blit(RenderPipelines.GUI_TEXTURED, Identifier.fromNamespaceAndPath(id.getNamespace(), layout.texture()),
+            graphics.blit(GuiPipeline.TEXTURED, Identifier.fromNamespaceAndPath(id.getNamespace(), layout.texture()),
                     left, top + layout.backgroundY(), layout.backgroundU(), layout.backgroundV(), layout.cropWidth(), layout.backgroundHeight(),
                     layout.textureWidth(), layout.textureHeight(), 0xffffffff);
         }
@@ -858,7 +861,7 @@ final class StandalonePackScreen extends Screen {
             var arrow = layout.dialogue().arrow();
             int fade = "...".equals(dialogueText().trim()) ? arrow.ellipsisFadeMs() : arrow.fadeMs();
             int alpha = Math.round(255 * Math.clamp((now() - choicesAt - arrowDelay()) / (float)fade, 0, 1));
-            if (alpha > 0) graphics.blit(RenderPipelines.GUI_TEXTURED,
+            if (alpha > 0) graphics.blit(GuiPipeline.TEXTURED,
                     Identifier.fromNamespaceAndPath(id.getNamespace(), layout.texture()),
                     left + arrow.x(), top + arrow.y(), arrow.u(), arrow.v(), arrow.width(), arrow.height(),
                     layout.textureWidth(), layout.textureHeight(), (alpha << 24) | 0xffffff);
@@ -947,7 +950,7 @@ final class StandalonePackScreen extends Screen {
                 }
             }
         }
-        super.extractRenderState(graphics, mx, my, tick);
+        super.extractRenderState(graphics);
         if (layout.previews() != null) for (var definition : layout.previews())
             if (visible(definition.tab())) preview(graphics, definition, entry, mx, my, tick);
     }

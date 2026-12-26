@@ -4,9 +4,10 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
-import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.ChatFormatting;
+import net.minecraft.core.Holder;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.sounds.SoundEvent;
@@ -87,7 +88,7 @@ final class RangeBoardScreen extends Screen {
         if (changed && soundCooldown == 0 && layout.rangeSound() != null) {
             float pitch = 1.15f + .35f * index / Math.max(1, board.last());
             minecraft.getSoundManager().play(SimpleSoundInstance.forUI(
-                    SoundEvent.createVariableRangeEvent(Identifier.parse(layout.rangeSound())), pitch, .25f));
+                    Holder.direct(SoundEvent.createVariableRangeEvent(Identifier.parse(layout.rangeSound()))), pitch, .25f));
             soundCooldown = 1;
         }
     }
@@ -136,18 +137,18 @@ final class RangeBoardScreen extends Screen {
         if (soundCooldown > 0) soundCooldown--;
         super.tick();
     }
-    @Override public void extractBackground(GuiGraphicsExtractor graphics, int mx, int my, float delta) {}
+    @Override public void extractBackground(GuiGraphicsExtractor graphics) {}
 
     private void sprite(GuiGraphicsExtractor g, String key, int x, int y, int w, int h) {
         if (w <= 0 || h <= 0) return;
         var a = layout.atlases().get(key);
-        g.blit(RenderPipelines.GUI_TEXTURED, Identifier.fromNamespaceAndPath(id.getNamespace(), a.texture()),
+        g.blit(GuiPipeline.TEXTURED, Identifier.fromNamespaceAndPath(id.getNamespace(), a.texture()),
                 x, y, a.u(), a.v(), w, h, a.width(), a.height(), a.sourceWidth(), a.sourceHeight(), 0xffffffff);
     }
     private void cropped(GuiGraphicsExtractor g, String key, int x, int y, int w, int h) {
         if (w <= 0 || h <= 0) return;
         var a = layout.atlases().get(key);
-        g.blit(RenderPipelines.GUI_TEXTURED, Identifier.fromNamespaceAndPath(id.getNamespace(), a.texture()),
+        g.blit(GuiPipeline.TEXTURED, Identifier.fromNamespaceAndPath(id.getNamespace(), a.texture()),
                 x, y, a.u(), a.v(), w, h, Math.min(w, a.width()), Math.min(h, a.height()),
                 a.sourceWidth(), a.sourceHeight(), 0xffffffff);
     }
@@ -168,7 +169,8 @@ final class RangeBoardScreen extends Screen {
         return board.signed() || "%".equals(label) ? Component.literal(label).withStyle(ChatFormatting.BOLD)
                 : Component.literal(label);
     }
-    @Override public void extractRenderState(GuiGraphicsExtractor g, int mx, int my, float delta) {
+    @Override public void extractRenderState(GuiGraphicsExtractor g) {
+        float delta = g.partialTicks();
         int height = board.rows().size() * 11;
         var hint = Component.translatableWithFallback("create.gui.value_settings.release_to_confirm",
                 "Release %s to confirm", Component.keybind("key.use"));
@@ -206,6 +208,6 @@ final class RangeBoardScreen extends Screen {
         cropped(g, "cursor", cx - cursorWidth / 2, cy, cursorWidth, 14);
         sprite(g, "cursor_right", cx - cursorWidth / 2 + cursorWidth, cy, 3, 14);
         centered(g, value, cx, cy + 3, 0xff442000);
-        super.extractRenderState(g, mx, my, delta);
+        super.extractRenderState(g);
     }
 }

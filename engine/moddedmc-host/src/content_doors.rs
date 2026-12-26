@@ -549,7 +549,7 @@ fn emit_event(world: &World, pos: BlockPos, open: bool, source_entity: Option<&d
     world.emit_game_event_with_context(
         event.name(),
         pos.to_centered_f64(),
-        &GameEventContext { source_entity },
+        &GameEventContext::new(source_entity, None),
     );
 }
 

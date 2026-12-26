@@ -20,7 +20,7 @@ fn named_interface_reads_the_seeded_palette_and_does_not_generate_its_neighbor()
         folder.path().to_owned(),
         7526,
         Dimension::OVERWORLD,
-    );
+    )?;
     let data = ArcSwap::from_pointee(LevelData::default(Seed(7526)));
     let world = World::load(
         Arc::clone(&level),
@@ -71,9 +71,12 @@ fn named_interface_reads_the_seeded_palette_and_does_not_generate_its_neighbor()
     // SAFETY: the invalid UTF-8 byte remains readable for this call.
     let invalid = unsafe { (api.contains)(raw, center, abi::Str::new(&[0xff])) };
     assert_eq!(invalid, -1);
-    // SAFETY: same live world, this time calling the unchanged raw-quart interface.
-    let raw_plains = unsafe { in_biome(raw, center, "minecraft:plains".into()) };
-    assert_eq!(raw_plains, 1);
+    let raw_plains = |pos| {
+        // SAFETY: the same world and the static selector live through the raw-quart call.
+        unsafe { in_biome(raw, pos, "minecraft:plains".into()) }
+    };
+    assert_eq!(raw_plains(center), 1);
+    assert_eq!(raw_plains(outside), -1);
 
     // A second fixed point is in the loaded origin but selects the quart
     // containing (1020,200,1028), in the chunk immediately to its west.
@@ -86,9 +89,11 @@ fn named_interface_reads_the_seeded_palette_and_does_not_generate_its_neighbor()
         .section
         .set_relative_biome(0, 66, 1, Biome::PLAINS.id);
     west.section.set_relative_biome(3, 66, 1, Biome::DESERT.id);
+    assert_eq!(raw_plains(edge), 1);
     assert_eq!(read(edge, "minecraft:desert"), -1);
     assert!(!level.loaded_chunks.contains_key(&west_key));
     level.loaded_chunks.insert(west_key, Arc::clone(&west));
+    assert_eq!(raw_plains(edge), 1);
     assert_eq!(read(edge, "minecraft:desert"), 1);
     assert_eq!(read(edge, "minecraft:plains"), 0);
     level.loaded_chunks.remove(&west_key);
@@ -97,6 +102,7 @@ fn named_interface_reads_the_seeded_palette_and_does_not_generate_its_neighbor()
 
     level.loaded_chunks.remove(&origin_key);
     level.loaded_chunks.insert(west_key, west);
+    assert_eq!(raw_plains(edge), -1);
     assert_eq!(read(edge, "minecraft:desert"), -1);
     assert!(!level.loaded_chunks.contains_key(&origin_key));
     Ok(())

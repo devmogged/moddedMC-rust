@@ -47,7 +47,7 @@ client screen_key {"key":"enter"}
 tick 8
 cmd station 5 151 1
 expect ^Foundry Halt targets 3 151 0 Connected .*Auto Schedule ready$
-# Genuine blank-map use centers two independent map IDs at (0,3), with scale 0.
+# At scale 0 the 26.4.1 map grid centers both maps at (0,0).
 client camera {"pos":[0.5,151,3.5],"yaw":0,"pitch":-42}
 cmd item replace entity TestClient hotbar.0 with minecraft:map
 client-step 8 use {"ticks":1}
@@ -62,7 +62,7 @@ client look_at {"pos":[5.5,151.42,1.5]}
 client assert_result {"pointer":"/target/block_pos","equals":[5,151,1]}
 client-step 8 use {"ticks":1}
 client-step 35 wait_ticks {"ticks":30}
-client assert_map_waypoint {"kind":"create:station","label":"Foundry Halt","x":6,"z":-5}
+client assert_map_waypoint {"kind":"create:station","label":"Foundry Halt","x":6,"z":0}
 cmd station 5 151 1
 expect Auto Schedule ready$
 # Rename the same real linked station; do not toggle it again with the map.
@@ -80,15 +80,15 @@ cmd station 5 151 1
 expect ^Foundry Relay targets 3 151 0 Connected .*Auto Schedule ready$
 client hotbar_select {"slot":0}
 client-step 35 wait_ticks {"ticks":30}
-client assert_map_waypoint {"kind":"create:station","label":"Foundry Relay","x":6,"z":-5}
-client assert_map_waypoint {"kind":"create:station","label":"Foundry Halt","x":6,"z":-5,"present":false}
+client assert_map_waypoint {"kind":"create:station","label":"Foundry Relay","x":6,"z":0}
+client assert_map_waypoint {"kind":"create:station","label":"Foundry Halt","x":6,"z":0,"present":false}
 client hotbar_select {"slot":1}
 client-step 18 wait_ticks {"ticks":15}
-client assert_map_waypoint {"kind":"create:station","label":"Foundry Relay","x":6,"z":-5,"present":false}
+client assert_map_waypoint {"kind":"create:station","label":"Foundry Relay","x":6,"z":0,"present":false}
 # Mark the second map separately. It will not sample the interim air block.
 client-step 8 use {"ticks":1}
 client-step 24 wait_ticks {"ticks":20}
-client assert_map_waypoint {"kind":"create:station","label":"Foundry Relay","x":6,"z":-5}
+client assert_map_waypoint {"kind":"create:station","label":"Foundry Relay","x":6,"z":0}
 # Break the source in Survival while not holding either of its old maps.
 cmd item replace entity TestClient hotbar.2 with minecraft:diamond_pickaxe
 client hotbar_select {"slot":2}
@@ -100,7 +100,7 @@ cmd execute if block 5 151 1 minecraft:air if block 3 151 0 create:track
 expect ^Test passed$
 client hotbar_select {"slot":0}
 client-step 35 wait_ticks {"ticks":30}
-client assert_map_waypoint {"kind":"create:station","label":"Foundry Relay","x":6,"z":-5,"present":false}
+client assert_map_waypoint {"kind":"create:station","label":"Foundry Relay","x":6,"z":0,"present":false}
 # Pay for a different live target at the same physical Station source. The
 # second map still carries the old location and must not move it automatically.
 client hotbar_select {"slot":2}
@@ -117,13 +117,13 @@ cmd execute unless data entity TestClient Inventory[{Slot:2b,id:"create:track_st
 expect ^Test passed$
 client hotbar_select {"slot":1}
 client-step 35 wait_ticks {"ticks":30}
-client assert_map_waypoint {"kind":"create:station","label":"Foundry Relay","x":6,"z":-5,"present":false}
-client assert_map_waypoint {"kind":"create:station","label":"Track Station","x":14,"z":-5,"present":false}
+client assert_map_waypoint {"kind":"create:station","label":"Foundry Relay","x":6,"z":0,"present":false}
+client assert_map_waypoint {"kind":"create:station","label":"Track Station","x":14,"z":0,"present":false}
 client camera {"pos":[5.5,151,3.5],"yaw":180,"pitch":35}
 client look_at {"pos":[5.5,151.42,1.5]}
 client-step 8 use {"ticks":1}
 client-step 35 wait_ticks {"ticks":30}
-client assert_map_waypoint {"kind":"create:station","label":"Track Station","x":14,"z":-5}
+client assert_map_waypoint {"kind":"create:station","label":"Track Station","x":14,"z":0}
 
 # An ordinary mod block is not placed into the station from either menu mode.
 client hotbar_select {"slot":2}
@@ -147,9 +147,9 @@ client wait_resource_pack
 client wait_chunks
 client hotbar_select {"slot":0}
 client-step 24 wait_ticks {"ticks":20}
-client assert_map_waypoint {"kind":"create:station","label":"Foundry Relay","x":6,"z":-5,"present":false}
+client assert_map_waypoint {"kind":"create:station","label":"Foundry Relay","x":6,"z":0,"present":false}
 client hotbar_select {"slot":1}
 client-step 24 wait_ticks {"ticks":20}
-client assert_map_waypoint {"kind":"create:station","label":"Track Station","x":14,"z":-5}
+client assert_map_waypoint {"kind":"create:station","label":"Track Station","x":14,"z":0}
 client assert_no_render_errors
 stop

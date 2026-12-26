@@ -136,7 +136,7 @@ fn collect_biomes(
         let palette = section
             .get_compound("biomes")
             .ok_or("section with no biomes")?;
-        let (names, indices) = decode_named_palette::<4>(palette, 0, |tag| {
+        let name = |tag: &NbtTag| {
             let NbtTag::String(name) = tag else {
                 return Err("biome palette entries must be registry names".into());
             };
@@ -146,8 +146,25 @@ fn collect_biomes(
             } else {
                 format!("minecraft:{name}")
             })
-        })?;
-        for (index, id) in (&indices).into_iter().enumerate() {
+        };
+        // Java 26.4 saves a biome per block. The middle block of a quart nearly always holds the
+        // quart's own biome; next to a border, the zoom can pick a neighbour.
+        let per_block = palette
+            .get_long_array("data")
+            .is_some_and(|data| data.len() >= 4096 / 64);
+        let (names, indices) = if per_block {
+            let (names, blocks) = decode_named_palette::<16>(palette, 0, name)?;
+            let blocks: Vec<_> = (&blocks).into_iter().collect();
+            let quarts = (0..64).map(|index| {
+                let (x, y, z) = (index & 3, index >> 4, index >> 2 & 3);
+                blocks[(y * 4 + 2) * 256 + (z * 4 + 2) * 16 + x * 4 + 2]
+            });
+            (names, quarts.collect::<Vec<_>>())
+        } else {
+            let (names, quarts) = decode_named_palette::<4>(palette, 0, name)?;
+            (names, (&quarts).into_iter().collect())
+        };
+        for (index, id) in indices.into_iter().enumerate() {
             let quart = [
                 x * 4 + (index & 3) as i32,
                 y + (index >> 4) as i32,

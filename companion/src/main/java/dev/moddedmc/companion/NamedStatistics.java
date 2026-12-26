@@ -107,7 +107,7 @@ public final class NamedStatistics {
             value = StatFormatter.DEFAULT.format(count);
         }
 
-        @Override public void extractContent(GuiGraphicsExtractor graphics, int x, int y, boolean hovered, float partialTick) {
+        @Override public void extractContent(GuiGraphicsExtractor graphics, boolean hovered) {
             int top = getContentYMiddle() - font.lineHeight / 2;
             graphics.text(font, label, getContentX() + 2, top, -1);
             graphics.text(font, value, getContentRight() - font.width(value) - 4, top, -1);

@@ -47,7 +47,8 @@ client screen_key {"key":"enter"}
 tick 8
 cmd station 5 151 1
 expect ^Foundry Halt targets 3 151 0 Connected .*Auto Schedule ready$
-# Genuine blank-map use centers two independent map IDs at (0,3), with scale 0.
+# At scale 0 the 26.4.1 map grid centers both maps at (0,0).
+# The linked track at (3,0) projects to (6,0) in half-pixel units.
 client camera {"pos":[0.5,151,3.5],"yaw":0,"pitch":-42}
 cmd item replace entity TestClient hotbar.0 with minecraft:map
 client-step 8 use {"ticks":1}
@@ -62,7 +63,7 @@ client look_at {"pos":[5.5,151.42,1.5]}
 client assert_result {"pointer":"/target/block_pos","equals":[5,151,1]}
 client-step 8 use {"ticks":1}
 client-step 35 wait_ticks {"ticks":30}
-client assert_map_waypoint {"kind":"create:station","label":"Foundry Halt","x":6,"z":-5}
+client assert_map_waypoint {"kind":"create:station","label":"Foundry Halt","x":6,"z":0}
 cmd station 5 151 1
 expect Auto Schedule ready$
 client camera {"pos":[-6.5,151,8.5],"yaw":0,"pitch":65}
@@ -71,7 +72,7 @@ client screenshot {"name":"native-map-station-marker"}
 client assert_screenshot_pixels {"names":["native-map-station-marker"],"x":553,"y":347,"width":199,"height":23,"rgb":"ffffff","min":300,"max":2600}
 client hotbar_select {"slot":1}
 client-step 30 wait_ticks {"ticks":24}
-client assert_map_waypoint {"kind":"create:station","label":"Foundry Halt","x":6,"z":-5,"present":false}
+client assert_map_waypoint {"kind":"create:station","label":"Foundry Halt","x":6,"z":0,"present":false}
 # A new connection needs those same pixels even when the server has already sent this map.
 cmd kick TestClient Reopen the cartographer's map
 client disconnect
@@ -81,7 +82,7 @@ client-step 12 hotbar_select {"slot":0}
 cmd execute if data entity TestClient Inventory[{Slot:0b,id:"minecraft:filled_map",components:{"minecraft:map_id":0}}]
 expect ^Test passed$
 client-step 35 wait_ticks {"ticks":30}
-client assert_map_waypoint {"kind":"create:station","label":"Foundry Halt","x":6,"z":-5}
+client assert_map_waypoint {"kind":"create:station","label":"Foundry Halt","x":6,"z":0}
 cmd kick TestClient Save the marked map for restart
 client disconnect
 restart
@@ -94,14 +95,14 @@ cmd execute if data entity TestClient Inventory[{Slot:0b,id:"minecraft:filled_ma
 expect ^Test passed$
 client camera {"pos":[-6.5,151,8.5],"yaw":0,"pitch":65}
 client-step 35 wait_ticks {"ticks":30}
-client assert_map_waypoint {"kind":"create:station","label":"Foundry Halt","x":6,"z":-5}
+client assert_map_waypoint {"kind":"create:station","label":"Foundry Halt","x":6,"z":0}
 client screenshot {"name":"native-map-station-marker-after-restart"}
 client assert_screenshot_pixels {"names":["native-map-station-marker-after-restart"],"x":553,"y":347,"width":199,"height":23,"rgb":"ffffff","min":300,"max":2600}
 client camera {"pos":[5.5,151,3.5],"yaw":180,"pitch":35}
 client look_at {"pos":[5.5,151.42,1.5]}
 client-step 8 use {"ticks":1}
 client-step 35 wait_ticks {"ticks":30}
-client assert_map_waypoint {"kind":"create:station","label":"Foundry Halt","x":6,"z":-5,"present":false}
+client assert_map_waypoint {"kind":"create:station","label":"Foundry Halt","x":6,"z":0,"present":false}
 cmd station 5 151 1
 expect Auto Schedule ready$
 client hotbar_select {"slot":2}

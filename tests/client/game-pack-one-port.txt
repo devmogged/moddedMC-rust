@@ -1,4 +1,4 @@
-# Subject: exact game-pack-capable host and Companion, Java edition 26.3.
+# Subject: exact game-pack-capable host and Companion, Java edition 26.4.1.
 # Pack the counter mod, then stage its two project-authored proof entries:
 #   python scripts/stage-game-pack-witness.py target/mods/counter.mmc RUN/mods/counter.mmc
 # Supply that staged counter as the only mod to the client harness. An ordinary counter

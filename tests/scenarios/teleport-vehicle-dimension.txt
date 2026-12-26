@@ -1,0 +1,31 @@
+# Moving the vehicle into another dimension must reseat its player after respawn.
+start
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 32 32
+cmd execute in minecraft:the_nether run forceload add 32 32
+botstart rider
+await 45 \[bot\] joined as rider
+bot physics manual
+cmd gamemode creative rider
+cmd tp rider 36.5 151 36.5
+await 20 \[bot\] teleported to .*36\.5.*151\.0.*36\.5
+await-cmd 45 ^Test passed && execute if loaded 36 151 36 in minecraft:the_nether if loaded 36 110 36
+cmd fill 33 150 33 40 150 40 minecraft:stone
+cmd execute in minecraft:the_nether run fill 33 109 33 40 114 40 minecraft:stone hollow
+cmd summon minecraft:oak_boat 36.5 151 36.5 {Tags:["transfer_boat"]}
+bot expect entity-within 10 minecraft:oak_boat near 36.5 151 36.5 within 1 count 1
+await 15 \[bot\] did: expect entity-within 10 minecraft:oak_boat
+cmd ride rider mount @e[tag=transfer_boat,limit=1]
+await-cmd 15 ^Test passed && execute as rider on vehicle if entity @s[tag=transfer_boat]
+bot expect riding minecraft:oak_boat
+await 10 \[bot\] expect riding ok minecraft:oak_boat
+cmd execute as @e[tag=transfer_boat,limit=1] in minecraft:the_nether run tp 36.5 110 36.5
+await-cmd 45 ^Test passed && execute in minecraft:the_nether positioned 36.5 110 36.5 as @a[name=rider,distance=..2] on vehicle if entity @s[type=minecraft:oak_boat,tag=transfer_boat,distance=..2]
+bot expect entity-within 10 minecraft:oak_boat near 36.5 110 36.5 within 2 count 1
+await 15 \[bot\] did: expect entity-within 10 minecraft:oak_boat near 36\.5 110
+bot expect riding minecraft:oak_boat
+await 10 \[bot\] expect riding ok minecraft:oak_boat
+await-cmd 10 ^Test passed && execute in minecraft:overworld positioned 36.5 151 36.5 unless entity @e[tag=transfer_boat,distance=..16] if loaded 36 151 36
+bot quit
+stop

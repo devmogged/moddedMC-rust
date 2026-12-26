@@ -619,28 +619,21 @@ fn send_biome_sections(
     };
     use pumpkin_world::chunk::palette::NetworkPalette;
     let mut payload = Vec::new();
-    {
-        let sections = chunk
-            .section
-            .biome_sections
-            .read()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        for section in sections.iter() {
-            let network = section.convert_network();
-            payload.write_u8(network.bits_per_entry)?;
-            match network.palette {
-                NetworkPalette::Single(id) => payload.write_var_int(&i32::from(id).into())?,
-                NetworkPalette::Indirect(ids) => {
-                    payload.write_var_int(&(ids.len() as i32).into())?;
-                    for id in ids {
-                        payload.write_var_int(&i32::from(id).into())?;
-                    }
+    for section in &world.level.biome_zoom().sections(chunk) {
+        let network = section.convert_network();
+        payload.write_u8(network.bits_per_entry)?;
+        match network.palette {
+            NetworkPalette::Single(id) => payload.write_var_int(&i32::from(id).into())?,
+            NetworkPalette::Indirect(ids) => {
+                payload.write_var_int(&(ids.len() as i32).into())?;
+                for id in ids {
+                    payload.write_var_int(&i32::from(id).into())?;
                 }
-                NetworkPalette::Direct => {}
             }
-            for word in network.packed_data {
-                payload.write_i64_be(word)?;
-            }
+            NetworkPalette::Direct => {}
+        }
+        for word in network.packed_data {
+            payload.write_i64_be(word)?;
         }
     }
     let entries = [ChunkBiomeEntry {
@@ -757,13 +750,12 @@ unsafe extern "C" fn structure_bounds_at(
     world
         .level
         .read_chunk_sync(&pos.chunk_position(), |chunk| {
-            match world.level.world_gen().as_ref() {
-                WorldGenerator::Noise(generator) if generator.enabled_structure_sets.is_empty() => {
-                    return -2;
-                }
-                WorldGenerator::Flat(_) => return -2,
-                WorldGenerator::Custom(_) => return -1,
-                WorldGenerator::Noise(_) => {}
+            let generator = world.level.world_gen();
+            match generator.structure_source() {
+                Some((_, sets)) if sets.is_empty() => return -2,
+                Some(_) => {}
+                None if matches!(generator.as_ref(), WorldGenerator::Flat(_)) => return -2,
+                None => return -1,
             }
             let tags = chunk
                 .preserved_tags
@@ -1052,7 +1044,7 @@ unsafe extern "C" fn block_movement_properties(
     };
     let state = BlockState::from_id(id);
     *out = abi::BlockMovementProperties {
-        piston_reaction: match state.piston_behavior {
+        piston_reaction: match state.id.to_block().piston_behavior {
             PistonBehavior::Normal => abi::PISTON_REACTION_NORMAL,
             PistonBehavior::Destroy => abi::PISTON_REACTION_DESTROY,
             PistonBehavior::Block => abi::PISTON_REACTION_BLOCK,
@@ -1272,9 +1264,7 @@ pub fn compare_transition_in_world(
         world.emit_game_event_with_context(
             kind.name(),
             Vector3::new(x, y, z),
-            &GameEventContext {
-                source_entity: source.as_deref(),
-            },
+            &GameEventContext::new(source.as_deref(), None),
         );
     }
     true
@@ -1610,14 +1600,16 @@ unsafe extern "C" fn in_biome(raw: WorldRef, pos: Pos, biomes: Str) -> i32 {
     // SAFETY: the string is borrowed for this call.
     let biomes = unsafe { biomes.str() };
     let pos = block_pos(pos);
-    if !world
-        .level
-        .loaded_chunks
-        .contains_key(&pos.chunk_position())
-    {
+    if !world.is_in_build_limit(pos) {
         return -1;
     }
-    i32::from(crate::mobs::in_biomes(biomes, world.get_biome(&pos)))
+    // The block_world ABI reads the raw quart. Only seeded_block_biome
+    // selects a neighboring cell with the world's biome zoom seed.
+    world
+        .level
+        .get_rough_biome_id(&pos)
+        .and_then(pumpkin_data::biome::Biome::from_id)
+        .map_or(-1, |biome| i32::from(crate::mobs::in_biomes(biomes, biome)))
 }
 
 pub static SEEDED_BLOCK_BIOME: abi::SeededBlockBiomeV1 = abi::SeededBlockBiomeV1 {
@@ -4655,11 +4647,11 @@ unsafe extern "C" fn set_sound_profile(
         name: "CUSTOM",
         volume,
         pitch,
-        break_sound,
-        step_sound,
-        place_sound,
-        hit_sound,
-        fall_sound,
+        break_sound: Some(break_sound),
+        step_sound: Some(step_sound),
+        place_sound: Some(place_sound),
+        hit_sound: Some(hit_sound),
+        fall_sound: Some(fall_sound),
     });
     code::OK
 }
@@ -7279,7 +7271,7 @@ unsafe fn stage_liquid_block(
     block.item_alias = Some(String::new());
     let template = Block::WATER.default_state;
     block.physics = Some(content::BlockPhysics {
-        hardness: template.hardness,
+        hardness: Block::WATER.hardness,
         blast_resistance: properties.base.blast_resistance,
         tool_required: false,
         sound_type: template.sound_type,
@@ -8178,7 +8170,7 @@ fn split_items(
                             Box::new(ConsumableImpl::new(
                                 f32::from(ticks) / 20.0,
                                 pose,
-                                IdOr::Id(Sound::ItemBrushBrushingGeneric),
+                                Some(IdOr::Id(Sound::ItemBrushBrushingGeneric)),
                                 false,
                                 Cow::Borrowed(&[]),
                             )) as Box<dyn DataComponentImpl>,
@@ -8413,6 +8405,7 @@ struct CarrierLookOwned {
     model: String,
     connected: Option<String>,
     is_static: bool,
+    waterlogged: bool,
     x: i16,
     y: i16,
     beacon: Option<u32>,
@@ -8425,6 +8418,7 @@ struct CarrierLookRef<'a> {
     model: &'a str,
     connected: Option<&'a str>,
     is_static: bool,
+    waterlogged: bool,
     x: i16,
     y: i16,
     beacon: Option<u32>,
@@ -8471,6 +8465,7 @@ impl<'a> CarrierLookRef<'a> {
             model: v.model.as_str(),
             connected: is_connected.then_some(block_id),
             is_static: v.rotating_model.is_empty(),
+            waterlogged: state.physical.id.is_waterlogged(),
             x: v.x.rem_euclid(360),
             y: v.y.rem_euclid(360),
             beacon: v.beacon_color,
@@ -8488,6 +8483,7 @@ impl<'a> CarrierLookRef<'a> {
         self.model.hash(&mut h);
         self.connected.hash(&mut h);
         self.is_static.hash(&mut h);
+        self.waterlogged.hash(&mut h);
         self.x.hash(&mut h);
         self.y.hash(&mut h);
         self.beacon.hash(&mut h);
@@ -8513,6 +8509,7 @@ impl<'a> CarrierLookRef<'a> {
         if self.x != o.x
             || self.y != o.y
             || self.is_static != o.is_static
+            || self.waterlogged != o.waterlogged
             || self.beacon != o.beacon
             || self.model != o.model
             || self.connected != o.connected.as_deref()
@@ -8537,6 +8534,7 @@ impl<'a> CarrierLookRef<'a> {
             model: self.model.to_owned(),
             connected: self.connected.map(str::to_owned),
             is_static: self.is_static,
+            waterlogged: self.waterlogged,
             x: self.x,
             y: self.y,
             beacon: self.beacon,
@@ -8612,6 +8610,9 @@ fn write_carrier_look_key(buf: &mut String, look: &CarrierLookRef<'_>) {
     use std::fmt::Write as _;
     buf.clear();
     let _ = write!(buf, "{}|{}|{}", look.model, look.x, look.y);
+    if look.waterlogged {
+        buf.push_str("|waterlogged");
+    }
     if look.connected.is_none()
         && look.is_static
         && look.beacon.is_none()
@@ -8803,7 +8804,13 @@ fn block_definitions_tracked(
 
     let mut dry_leaves = dry_leaves_list.into_iter();
     let mut full_cube_iter = full_cube.into_iter();
-    let mut non_cube_iter = non_cube.into_iter();
+    // The client renders the carrier's fluid independently of our logical model.
+    // A dry block must never inherit water from a free sculk sensor slot.
+    let (wet, dry): (Vec<_>, Vec<_>) = non_cube
+        .into_iter()
+        .partition(|(carrier, _)| carrier.is_waterlogged());
+    let mut non_cube_iter = dry.into_iter();
+    let mut wet_iter = wet.into_iter();
     let mut overflowed = 0usize;
     let mut logical_overflowed = 0usize;
     let mut pane_carriers = content_panes::CARRIERS.into_iter();
@@ -8971,7 +8978,7 @@ fn block_definitions_tracked(
                 let Some(candidate) = BlockStateId::new(saved_raw) else {
                     continue;
                 };
-                if claimed.contains(&candidate) {
+                if claimed.contains(&candidate) || candidate.is_waterlogged() != look.waterlogged {
                     continue;
                 }
                 let solid_cube = is_plain_solid_cube(state);
@@ -9171,7 +9178,9 @@ fn block_definitions_tracked(
                 if let Some(existing) = assigned.get_with_hash(hash, &look) {
                     existing
                 } else {
-                    let carrier = if solid_cube {
+                    let carrier = if look.waterlogged {
+                        next_unclaimed(&mut wet_iter, &mut claimed)
+                    } else if solid_cube {
                         if block_default_entity {
                             next_unclaimed(&mut dry_leaves, &mut claimed)
                                 .or_else(|| next_unclaimed(&mut full_cube_iter, &mut claimed))
@@ -9903,7 +9912,7 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
                     return false;
                 }
                 should_observe_state(
-                    state.to_state().block_entity_type == content::CUSTOM_ENTITY_TYPE,
+                    state.to_block().block_entity_type == content::CUSTOM_ENTITY_TYPE,
                     content::is_lazy_entity(state),
                     runtime.overlays.contains_key(state.as_u32()),
                     runtime.blocks.get(state.to_block().id.as_u16()),
@@ -10920,29 +10929,13 @@ impl BlockBehaviour for Behaviour {
         land_on_content(args, multiplier);
     }
 
-    fn update_entity_movement_after_fall_on(
-        &self,
-        args: pumpkin_core::block::UpdateEntityMovementAfterFallOnArgs<'_>,
-    ) {
-        let Some([living, nonliving]) =
-            runtime_block(args.block.id).and_then(|block| block.callbacks()?.landing_bounce)
-        else {
-            DefaultBlockBehaviour.update_entity_movement_after_fall_on(args);
-            return;
-        };
-        let entity = args.entity.get_entity();
-        let mut velocity = entity.velocity.load();
-        if entity.is_sneaking() {
-            velocity.y = 0.0;
-        } else if velocity.y < 0.0 {
-            let restitution = if args.entity.get_living_entity().is_some() {
-                living
-            } else {
-                nonliving
-            };
-            velocity.y *= -restitution;
+    fn bounce_restitution(&self, block: &Block, living: bool) -> f32 {
+        match runtime_block(block.id).and_then(|block| block.callbacks()?.landing_bounce) {
+            Some([living_restitution, _]) if living => living_restitution as f32,
+            // The engine scales non-living bounces by 0.8 afterwards.
+            Some([_, nonliving]) => (nonliving / 0.8) as f32,
+            None => DefaultBlockBehaviour.bounce_restitution(block, living),
         }
-        entity.velocity.store(velocity);
     }
 
     fn is_pathfindable(&self, state: &BlockState, computation: PathComputationType) -> bool {
@@ -14174,8 +14167,8 @@ unsafe extern "C" fn harvest_replant(
     if mature == replanted
         || crop != replanted.to_block()
         || crop.is_air()
-        || mature.to_state().block_entity_type != u16::MAX
-        || replanted.to_state().block_entity_type != u16::MAX
+        || mature.to_block().block_entity_type != u16::MAX
+        || replanted.to_block().block_entity_type != u16::MAX
         || pumpkin_core::world::is_protected_cell(mature)
         || !Arc::ptr_eq(&world, &player.world())
         || player.is_spectator()
@@ -14247,9 +14240,7 @@ unsafe extern "C" fn harvest_replant(
     world.emit_game_event_with_context(
         GameEvent::BlockDestroy.name(),
         pos.to_centered_f64(),
-        &GameEventContext {
-            source_entity: Some(player),
-        },
+        &GameEventContext::new(Some(player), None),
     );
     true
 }
@@ -14597,9 +14588,7 @@ unsafe extern "C" fn break_block_as_entity(
     world.emit_game_event_with_context(
         GameEvent::BlockDestroy.name(),
         pos.to_f64(),
-        &GameEventContext {
-            source_entity: Some(source),
-        },
+        &GameEventContext::new(Some(source), None),
     );
     1
 }
@@ -14835,7 +14824,7 @@ unsafe extern "C" fn destroy_speed(raw: WorldRef, pos: Pos, out: *mut f32) -> bo
     let Some(id) = world.get_block_state_id_if_loaded(&block_pos(pos)) else {
         return false;
     };
-    *out = BlockState::from_id(id).hardness;
+    *out = id.to_block().hardness;
     true
 }
 

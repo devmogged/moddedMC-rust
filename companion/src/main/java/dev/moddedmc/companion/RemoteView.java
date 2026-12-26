@@ -66,7 +66,7 @@ final class RemoteView {
             client.options.setCameraType(CameraType.FIRST_PERSON);
         }
         float yaw = Mth.wrapDegrees(player.getYRot());
-        float pitch = Mth.clamp(player.getXRot(), -90, 90);
+        float pitch = Math.clamp(player.getXRot(), -90, 90);
         attached.setYRot(yaw);
         attached.setXRot(pitch);
         int aimed = client.hitResult instanceof EntityHitResult hit ? hit.getEntity().getId() : -1;

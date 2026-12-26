@@ -13,7 +13,6 @@ import net.minecraft.client.Camera;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.Vec3;
-import net.minecraft.util.Mth;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 import org.joml.Vector3fc;
@@ -84,7 +83,7 @@ abstract class CameraImpulseMixin {
         if (frame.forward() != 0 || frame.height() != 0 || frame.lateral() != 0)
             move(frame.forward(), frame.height(), frame.lateral());
         if (frame.pitch() != 0 || frame.wobbleYaw() != 0 || frame.wobblePitch() != 0 || recoil != 0) {
-            setRotation(yRot() + frame.wobbleYaw(), Mth.clamp(xRot() + frame.pitch() + frame.wobblePitch() + recoil, -90, 90));
+            setRotation(yRot() + frame.wobbleYaw(), Math.clamp(xRot() + frame.pitch() + frame.wobblePitch() + recoil, -90, 90));
         }
         var mountedView = MountedView.sample(entity(), partial);
         if (mountedView != null) {

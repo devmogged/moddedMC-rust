@@ -480,7 +480,7 @@ function Resolve-RepoPath([string]$Path) {
     if ([IO.Path]::IsPathRooted($Path)) { $Path } else { Join-Path $root $Path }
 }
 
-if (($Benchmark -or $PackagedAssetsOnly) -and -not ('ScenarioBootObserver' -as [type])) {
+if (-not ('ScenarioBootObserver' -as [type])) {
     Add-Type -TypeDefinition @'
 using System;
 using System.Collections.Concurrent;
@@ -591,14 +591,7 @@ function Start-Server([string]$CrashBoundary = '', [switch]$DuringRecovery, [swi
     }
     $script:p = [Diagnostics.Process]::new()
     $script:p.StartInfo = $psi
-    if ($Benchmark -or $PackagedAssetsOnly) {
-        # For the full receipt, enqueue directly in the process reader callback.
-        $bootObserver = [ScenarioBootObserver]::new($script:p, $script:log)
-    } else {
-        $handler = { if ($EventArgs.Data) { $Event.MessageData.Enqueue($EventArgs.Data) } }
-        Register-ObjectEvent $script:p OutputDataReceived -Action $handler -MessageData $script:log | Out-Null
-        Register-ObjectEvent $script:p ErrorDataReceived -Action $handler -MessageData $script:log | Out-Null
-    }
+    $bootObserver = [ScenarioBootObserver]::new($script:p, $script:log)
     # Lines left from a previous server must not count as this one being ready.
     Get-NewLines | Out-Null
     # Expectations after a start search from its first line: mods may register before "Started server".
@@ -852,15 +845,10 @@ try {
                 if ($Benchmark -or $ViewDistance -ne 4) { $psi.EnvironmentVariables['MODDEDMC_BOT_VIEW_DISTANCE'] = "$ViewDistance" }
                 $script:bot = [Diagnostics.Process]::new()
                 $script:bot.StartInfo = $psi
-                if ($Benchmark -or $PackagedAssetsOnly) {
-                    # Drain each bot's output on the reader threads, even while PowerShell is
-                    # handling another bot. A backed-up pipe can delay a flight acknowledgement.
-                    $null = [ScenarioBootObserver]::new($script:bot, $script:log)
-                } else {
-                    $handler = { if ($EventArgs.Data) { $Event.MessageData.Enqueue($EventArgs.Data) } }
-                    Register-ObjectEvent $script:bot OutputDataReceived -Action $handler -MessageData $script:log | Out-Null
-                    Register-ObjectEvent $script:bot ErrorDataReceived -Action $handler -MessageData $script:log | Out-Null
-                }
+                # Drain each bot's output on the reader threads, even while PowerShell is
+                # handling another bot. A backed-up pipe can delay a flight acknowledgement,
+                # and Register-ObjectEvent actions can deliver lines out of order.
+                $null = [ScenarioBootObserver]::new($script:bot, $script:log)
                 $script:bot.Start() | Out-Null
                 $script:bot.BeginOutputReadLine(); $script:bot.BeginErrorReadLine()
                 $bots[$arg] = $script:bot

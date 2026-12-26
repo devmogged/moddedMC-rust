@@ -802,7 +802,7 @@ pub const fn spawn_reason(reason: EntitySpawnReason) -> u32 {
     use abi::vanilla_spawn_reason as value;
     match reason {
         EntitySpawnReason::Natural => value::NATURAL,
-        EntitySpawnReason::ChunkGeneration => value::CHUNK_GENERATION,
+        EntitySpawnReason::ChunkGeneration(_) => value::CHUNK_GENERATION,
         EntitySpawnReason::Spawner => value::SPAWNER,
         EntitySpawnReason::Structure => value::STRUCTURE,
         EntitySpawnReason::Breeding => value::BREEDING,

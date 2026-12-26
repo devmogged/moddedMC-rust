@@ -2,19 +2,26 @@ package dev.moddedmc.companion;
 
 import com.google.gson.Gson;
 import com.mojang.blaze3d.platform.InputConstants;
+import dev.moddedmc.companion.mixin.GuiGraphicsExtractorAccessor;
 import io.netty.buffer.Unpooled;
 import java.lang.ref.WeakReference;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.components.inventory.SlotGroup;
+import net.minecraft.client.gui.components.inventory.SlotWidget;
+import net.minecraft.client.gui.screens.inventory.tooltip.DefaultTooltipPositioner;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.chat.Component;
 import net.minecraft.world.inventory.ChestMenu;
 import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
+import org.jspecify.annotations.Nullable;
 
 /** The grid is a view of server stock. Only the native menu owns real slots and the cursor. */
 final class CatalogueScreen extends NativeInventoryScreen {
@@ -215,13 +222,20 @@ final class CatalogueScreen extends NativeInventoryScreen {
         pose.scale(scale, scale);
     }
 
-    @Override public void extractRenderState(GuiGraphicsExtractor g, int mx, int my, float delta) {
+    @Override public void extractRenderState(GuiGraphicsExtractor g) {
+        var cursor = (GuiGraphicsExtractorAccessor) g;
+        int mx = cursor.moddedmc$mouseX(), my = cursor.moddedmc$mouseY();
         beginPanel(g);
+        cursor.moddedmc$setMouseX((int)Math.floor(local(mx, width)));
+        cursor.moddedmc$setMouseY((int)Math.floor(local(my, height)));
         try {
-            super.extractRenderState(g, (int)Math.floor(local(mx, width)), (int)Math.floor(local(my, height)), delta);
+            super.extractRenderState(g);
         } finally {
+            cursor.moddedmc$setMouseX(mx);
+            cursor.moddedmc$setMouseY(my);
             g.pose().popMatrix();
         }
+        if (menu.getCarried().isEmpty()) tooltip(g, g.mouseX(), g.mouseY());
     }
 
     private int cell(double mx, double my) {
@@ -278,20 +292,35 @@ final class CatalogueScreen extends NativeInventoryScreen {
         }
     }
 
-    @Override protected void extractLabels(GuiGraphicsExtractor g, int mx, int my) {}
+    @Override protected void extractLabels(GuiGraphicsExtractor g) {}
 
-    @Override protected void extractTooltip(GuiGraphicsExtractor g, int mx, int my) {
-        int index = cell(mx, my);
-        int x = Math.round((mx - width / 2F) * scale() + width / 2F);
-        int y = Math.round((my - height / 2F) * scale() + height / 2F);
-        var button = buttonAt(mx, my);
-        if (button != null && menu.getCarried().isEmpty()) {
-            g.setTooltipForNextFrame(font, buttonItems[button.slot()].getHoverName(), x, y);
-        } else if (index >= 0 && index < page.entries.length && menu.getCarried().isEmpty()) {
-            g.setTooltipForNextFrame(font, page.entries[index].stack, x, y);
-        } else {
-            super.extractTooltip(g, x, y);
+    // Slots place their tooltip in panel coordinates, so a scaled panel replaces it at the real cursor.
+    private void tooltip(GuiGraphicsExtractor g, int mx, int my) {
+        double x = local(mx, width), y = local(my, height);
+        var button = buttonAt(x, y);
+        if (button != null) {
+            g.setTooltipForNextFrame(font, buttonItems[button.slot()].getHoverName(), mx, my);
+            return;
         }
+        int index = cell(x, y);
+        var hovered = scale() < 1F ? getHoveredSlot() : null;
+        ItemStack stack = index >= 0 && index < page.entries.length ? page.entries[index].stack
+                : hovered != null ? hovered.slot().getItem() : ItemStack.EMPTY;
+        if (stack.isEmpty()) return;
+        g.setTooltipForNextFrame(font, getTooltipFromItem(minecraft, stack).stream()
+                        .map(Component::getVisualOrderText).toList(), stack.getTooltipImage(),
+                DefaultTooltipPositioner.INSTANCE, mx, my, true, stack.get(DataComponents.TOOLTIP_STYLE));
+    }
+
+    @Override protected @Nullable SlotWidget getHoveredSlot() {
+        var mouse = minecraft.mouseHandler;
+        double x = local(mouse.getScaledXPos(minecraft.getWindow()), width);
+        double y = local(mouse.getScaledYPos(minecraft.getWindow()), height);
+        for (var child : children()) {
+            if (!(child instanceof SlotGroup group)) continue;
+            for (var slot : group.children()) if (slot.isMouseOver(x, y)) return slot;
+        }
+        return null;
     }
 
     private void control(int index) {

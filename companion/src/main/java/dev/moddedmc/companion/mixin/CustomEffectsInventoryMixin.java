@@ -11,9 +11,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 @Mixin(InventoryScreen.class)
 abstract class CustomEffectsInventoryMixin {
     @Inject(method = "extractRenderState", at = @At("TAIL"))
-    private void moddedmc$customEffectIcons(GuiGraphicsExtractor graphics, int mx, int my, float partialTick,
-                                             CallbackInfo ci) {
+    private void moddedmc$customEffectIcons(GuiGraphicsExtractor graphics, CallbackInfo ci) {
         var position = (InventoryWidgetPosition) this;
-        CustomEffects.drawInventory(graphics, mx, my, position.moddedmc$left() - 22, position.moddedmc$top() + 7);
+        CustomEffects.drawInventory(graphics, graphics.mouseX(), graphics.mouseY(), position.moddedmc$left() - 22, position.moddedmc$top() + 7);
     }
 }

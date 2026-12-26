@@ -84,7 +84,7 @@ record StandaloneLayout(int version, String title, int width, int height, String
 
     private boolean valid() {
         if (version != 2 || title == null || width < 1 || width > 512 || height < 1 || height > 512
-                || texture == null && (plot == null || backgroundHeight != 0 || backgroundY != 0 || backgroundV != 0
+                || texture == null && (backgroundHeight != 0 || backgroundY != 0 || backgroundV != 0
                     || backgroundU != 0 || backgroundWidth != 0)
                 || texture != null && (!texture(texture) || textureWidth < cropWidth() || textureHeight < height
                     || textureWidth > 4096 || textureHeight > 4096)
@@ -92,7 +92,7 @@ record StandaloneLayout(int version, String title, int width, int height, String
                 || lists == null || lists.size() > 16 || labels == null || labels.size() > 64
                 || layers == null || layers.size() > 64 || controls == null || controls.size() > 64) return false;
         if (backgroundHeight < 0 || backgroundY < 0 || backgroundV < 0 || backgroundU < 0
-                || backgroundWidth < 0 || backgroundWidth > width || backgroundU > textureWidth - cropWidth()
+                || backgroundWidth < 0 || backgroundWidth > width || texture != null && backgroundU > textureWidth - cropWidth()
                 || backgroundHeight > 0 && (backgroundHeight > height || backgroundY > height - backgroundHeight
                 || backgroundHeight > textureHeight || backgroundV > textureHeight - backgroundHeight)) return false;
         if (dialogue != null && (!bottomAligned || !key(dialogue.field)
@@ -146,7 +146,7 @@ record StandaloneLayout(int version, String title, int width, int height, String
         }
         for (var control : controls) if (!tab(control.tab) || !atlasFits(control.atlas, control.x, control.y) || !key(control.action)
                 || control.label == null || control.input && input == null) return false;
-        if (input != null && (!tab(input.tab) || !optionalKey(input.visibleWhen) || input.maxLength < 1 || input.maxLength > (dialogue == null && plot == null ? 64 : 128) || !fits(input.x, input.y, input.width, input.height))) return false;
+        if (input != null && (!tab(input.tab) || !optionalKey(input.visibleWhen) || input.maxLength < 1 || input.maxLength > 128 || !fits(input.x, input.y, input.width, input.height))) return false;
         if (form != null) {
             if (dialogue != null || input != null || !tabs.isEmpty() || !key(form.action) || form.fields == null
                     || form.fields.isEmpty() || form.fields.size() > 4 || form.choices == null

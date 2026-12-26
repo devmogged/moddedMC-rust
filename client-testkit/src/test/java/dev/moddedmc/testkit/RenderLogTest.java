@@ -19,6 +19,10 @@ class RenderLogTest {
     }
 
     @Test void asynchronousRigFailuresCountEvenWhenOtherDisplaysRender() {
+        String vulkan = "com.mojang.renderpearl.backend.vulkan.VulkanDebug$Enabled";
+        assertFalse(RenderLog.isDiagnostic(Level.ERROR, vulkan, "Render thread",
+                "loader_get_json: Failed to open JSON file C:\\tools\\renderdoc.json"));
+        assertTrue(RenderLog.isDiagnostic(Level.ERROR, vulkan, "Render thread", "Validation Error: bad image layout"));
         assertTrue(RenderLog.isDiagnostic(Level.ERROR, "GeckoLib", "Worker-Main-7",
             "Error loading resource: example:geckolib/animations/armor/coat.animation.json"));
         assertTrue(RenderLog.isDiagnostic(Level.WARN, "moddedmc", "Worker-Main-1",

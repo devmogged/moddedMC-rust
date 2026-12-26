@@ -976,12 +976,9 @@ unsafe fn spawn_projectile_inner(
     velocity: abi::Vec3,
     controlled: bool,
 ) -> i32 {
-    use pumpkin_core::entity::{
-        mob::shulker::Axis,
-        projectile::{
-            arrow::{ArrowEntity, ArrowPickup, custom_arrow_ammo},
-            shulker_bullet::ShulkerBulletEntity,
-        },
+    use pumpkin_core::entity::projectile::{
+        arrow::{ArrowEntity, ArrowPickup, custom_arrow_ammo},
+        shulker_bullet::ShulkerBulletEntity,
     };
     // SAFETY: the world and kind are borrowed for this call.
     let (Some(world), Some(position), Some(velocity)) = (
@@ -1059,8 +1056,11 @@ unsafe fn spawn_projectile_inner(
         let Some(target) = world.get_entity_by_id(target) else {
             return -1;
         };
-        let target = target.get_entity();
-        let bullet = ShulkerBulletEntity::new(owner, target.entity_id, target.pos.load(), Axis::Y);
+        let bullet = ShulkerBulletEntity::new(
+            owner,
+            target.get_entity(),
+            pumpkin_data::block_properties::Axis::Y,
+        );
         bullet.entity.set_pos(position);
         Arc::new(bullet)
     } else {
@@ -2127,19 +2127,9 @@ pub unsafe extern "C" fn shulker_bullet_target(raw: abi::EntityRef) -> i32 {
     else {
         return -1;
     };
-    let target = bullet.target_id();
-    if target >= 0
-        && bullet
-            .entity
-            .world
-            .load()
-            .get_entity_by_id(target)
-            .is_some()
-    {
-        target
-    } else {
-        -1
-    }
+    bullet
+        .target()
+        .map_or(-1, |target| target.get_entity().entity_id)
 }
 
 fn inventory_stack(

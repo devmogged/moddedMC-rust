@@ -13,6 +13,8 @@ layout(location = 1) out float horizDist;
 void main() {
     vec3 relPos = Position + ModelOffset;
     gl_Position = ProjMat * ModelViewMat * vec4(relPos, 1.0);
+    // Reverse-Z: keep the order between tiles, but stay behind everything drawn with vanilla's projection.
+    gl_Position.z *= 1e-6;
     vertexColor = Color;
     horizDist = length(relPos.xz);
 }

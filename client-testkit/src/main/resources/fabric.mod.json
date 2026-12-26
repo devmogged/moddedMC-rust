@@ -12,7 +12,7 @@
   },
   "mixins": ["moddedmc-testkit.mixins.json"],
   "depends": {
-    "minecraft": "26.3",
+    "minecraft": "26.4.1",
     "fabricloader": ">=0.20.1",
     "java": ">=25",
     "fabric-client-gametest-api-v1": "*"

@@ -2,10 +2,13 @@ use std::sync::{Arc, Mutex};
 
 use moddedmc_api::abi::{self, Reg, Str, code};
 use pumpkin_core::{
-    entity::{Entity, boss::ender_dragon::DEATH_TIMER_MAX, item::ItemEntity},
+    entity::{Entity, item::ItemEntity},
     plugin::api::events::entity::item_spawn::ItemSpawnEvent,
 };
 use pumpkin_data::{entity::EntityType, item::Item, item_stack::ItemStack};
+
+/// Vanilla `EnderDragon.tickDeath` length in ticks.
+const DEATH_TIMER_MAX: i32 = 200;
 
 pub static TABLE: abi::DragonFightDropsV1 = abi::DragonFightDropsV1 {
     size: size_of::<abi::DragonFightDropsV1>(),

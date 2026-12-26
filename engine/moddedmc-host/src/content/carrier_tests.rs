@@ -169,6 +169,38 @@ fn test_registration(
 }
 
 #[test]
+fn ordinary_carriers_preserve_fluid_even_for_identical_models_and_saved_slots() -> io::Result<()> {
+    let wet = Block::SCULK_SENSOR
+        .states
+        .iter()
+        .find(|s| s.id.is_waterlogged())
+        .ok_or_else(|| io::Error::other("missing waterlogged sculk sensor"))?;
+    let dry = Block::SCULK_SENSOR
+        .states
+        .iter()
+        .find(|s| !s.id.is_waterlogged())
+        .ok_or_else(|| io::Error::other("missing dry sculk sensor"))?;
+    let mut blocks = vec![test_registration("test:partial", dry, 2, false)];
+    let states = &mut blocks[0].1.states;
+    states[1].physical = wet;
+    states[1].visual.model = states[0].visual.model.clone();
+    let mut saved = BTreeMap::new();
+    let defs = block_definitions(&mut blocks, &mut saved)?;
+    let assigned = &defs[0].states;
+    assert!(!assigned[0].carrier.is_waterlogged());
+    assert!(assigned[1].carrier.is_waterlogged());
+    assert_eq!(saved.len(), 2);
+    // An old world can have a wet carrier persisted for a dry look.
+    for id in saved.values_mut() {
+        *id = assigned[1].carrier.as_u16();
+    }
+    let reloaded = block_definitions(&mut blocks, &mut saved)?;
+    assert!(!reloaded[0].states[0].carrier.is_waterlogged());
+    assert_eq!(reloaded[0].states[1].carrier, assigned[1].carrier);
+    Ok(())
+}
+
+#[test]
 fn carrier_pools_are_disjoint_and_never_reserve_replacements() -> io::Result<()> {
     let full: Vec<_> = full_cube_carriers().collect();
     let (non_cube, overflow_dry, overflow_wet) = non_cube_ordinary_carriers()?;

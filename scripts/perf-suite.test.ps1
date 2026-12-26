@@ -25,7 +25,7 @@ try {
     Write-TestArchive 'mods/create.mmc' 'mod.json' '{"id":"create"}'
     Write-TestArchive 'mods/addon.mmc' 'mod.json' '{"id":"addon","dependencies":["create"]}'
     Write-TestArchive 'mods/createaddition.mmc' 'mod.json' '{"id":"createaddition"}'
-    Write-TestArchive 'server.jar' 'version.json' '{"id":"26.3"}'
+    Write-TestArchive 'server.jar' 'version.json' '{"id":"26.4.1"}'
     $sha = 'f' * 40
     @{ main = $sha; commit = 'e' * 40; merges = @(1..10 | ForEach-Object {
         @{ pr = $_; commit = $_.ToString('x40') }

@@ -5,7 +5,7 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.ModifyArg;
 
-/** Fabric 6.0.12 sets anisotropy bit 0; Minecraft 26.3 permits 1–3. */
+/** Fabric 6.0.12 sets anisotropy bit 0; Minecraft permits 1–3. */
 @Mixin(targets = "net.fabricmc.fabric.impl.client.gametest.context.ClientGameTestContextImpl", remap = false)
 abstract class GameTestOptionsMixin {
     @ModifyArg(method = "initGameOptions", at = @At(value = "INVOKE",

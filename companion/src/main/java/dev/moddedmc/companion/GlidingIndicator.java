@@ -3,7 +3,7 @@ package dev.moddedmc.companion;
 import com.google.gson.JsonParser;
 import net.fabricmc.fabric.api.resource.v1.ResourceLoader;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.PackType;
 import net.minecraft.server.packs.resources.ResourceManager;
@@ -68,7 +68,7 @@ public final class GlidingIndicator {
         int armor = player.getArmorValue();
         int y = heartY - (rows - 1) * rowSpacing - 10;
         int x = armor >= 20 ? left - 8 : left;
-        graphics.blit(RenderPipelines.GUI_TEXTURED, icon.texture(), x, y, icon.u(), icon.v(),
+        graphics.blit(GuiPipeline.TEXTURED, icon.texture(), x, y, icon.u(), icon.v(),
                 ICON_SIZE, ICON_SIZE, icon.width(), icon.height());
         if (armor == 0 || armor >= 20) return false;
 
@@ -76,7 +76,7 @@ public final class GlidingIndicator {
         for (int slot = 0; slot < 9; slot++) {
             int half = 2 * slot + 1;
             Identifier sprite = half < armor ? FULL : half == armor ? HALF : EMPTY;
-            graphics.blitSprite(RenderPipelines.GUI_TEXTURED, sprite, left + 8 * (slot + 1), y, 9, 9);
+            graphics.blitSprite(GuiPipeline.TEXTURED, sprite, left + 8 * (slot + 1), y, 9, 9);
         }
         return true;
     }

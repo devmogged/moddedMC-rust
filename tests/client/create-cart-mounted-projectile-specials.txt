@@ -70,6 +70,7 @@ client camera {"pos":[9.6,151,7.0],"yaw":90,"pitch":0}
 client look_at {"pos":[7.5,153.5,6.5]}
 cmd summon minecraft:minecart -1.5 151.0625 1.5 {Tags:["stock_charge_cart"],Motion:[0.4d,0d,0d]}
 client-step 34 wait_ticks {"ticks":34}
+client assert_sound {"id":"minecraft:entity.blaze.shoot","since_tick":0}
 cmd execute if entity @e[type=minecraft:small_fireball,x=6.65,y=150,z=-9,dx=17,dy=7,dz=12,nbt={Item:{id:"minecraft:fire_charge",count:1,components:{"minecraft:custom_data":{StockMountedCharge:39}}}}] if data block 2 153 0 Items[{id:"minecraft:fire_charge",count:1,components:{"minecraft:custom_data":{StockMountedCharge:39}}}] if data block 7 153 4 Items[{Slot:4b,id:"minecraft:iron_ingot",count:64}] unless data block 7 153 4 Items[{id:"minecraft:fire_charge"}]
 expect ^Test passed(?:\. Count: 1)?$
 tick 70
@@ -119,6 +120,7 @@ client look_at {"pos":[7.5,153.5,6.5]}
 cmd fill 12 150 -9 12 156 3 minecraft:smooth_stone
 cmd summon minecraft:minecart -1.5 151.0625 1.5 {Tags:["stock_cloud_cart"],Motion:[0.4d,0d,0d]}
 client-step 56 wait_ticks {"ticks":56}
+client assert_sound {"id":"minecraft:block.dispenser.launch","since_tick":0}
 cmd execute if entity @e[type=minecraft:area_effect_cloud,x=6.5,y=149,z=-10,dx=8,dy=8,dz=14] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:lingering_potion",components:{"minecraft:custom_data":{StockMountedCloud:61}}}}] run say stock_mounted_lingering_cloud
 expect stock_mounted_lingering_cloud$
 # Pay actual TNT through the open Dispenser screen, hear the native fuse

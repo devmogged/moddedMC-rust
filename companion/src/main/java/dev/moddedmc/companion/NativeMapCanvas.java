@@ -20,7 +20,9 @@ import net.minecraft.client.gui.Font;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.client.renderer.state.MapRenderState;
-import net.minecraft.client.renderer.texture.DynamicTexture;
+import net.minecraft.client.renderer.texture.ExternalTextureProvider;
+import net.minecraft.client.renderer.texture.TextureManager;
+import net.minecraft.client.renderer.texture.TextureResources;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
@@ -28,7 +30,6 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.PackType;
 import net.minecraft.server.packs.resources.ResourceManager;
 import net.minecraft.server.packs.resources.ResourceManagerReloadListener;
-import net.minecraft.util.Mth;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.CustomData;
 import net.minecraft.world.level.saveddata.maps.MapId;
@@ -47,6 +48,8 @@ public final class NativeMapCanvas {
     private static final IdentityHashMap<CustomData, Identifier> FRAMED_TEXTURES = new IdentityHashMap<>();
     private static final LinkedHashMap<Identifier, Canvas> BY_TEXTURE = new LinkedHashMap<>(32, 0.75f, true);
     private static final ArrayDeque<Identifier> RETIRED = new ArrayDeque<>();
+    // The texture manager does not own externally provided textures.
+    private static final HashMap<Identifier, TextureResources> UPLOADED = new HashMap<>();
     private static int serial;
     private static int uploads;
 
@@ -66,15 +69,21 @@ public final class NativeMapCanvas {
                 Identifier.fromNamespaceAndPath("moddedmc", "map_canvas"),
                 (ResourceManagerReloadListener) resources -> invalidate());
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
-            var textures = client.getTextureManager();
-            while (!RETIRED.isEmpty()) textures.release(RETIRED.removeFirst());
+            releaseRetired(client.getTextureManager());
             uploads = 0;
         });
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
             invalidate();
-            var textures = client.getTextureManager();
-            while (!RETIRED.isEmpty()) textures.release(RETIRED.removeFirst());
+            releaseRetired(client.getTextureManager());
         });
+    }
+
+    private static void releaseRetired(TextureManager textures) {
+        while (!RETIRED.isEmpty()) {
+            var id = RETIRED.removeFirst();
+            textures.release(id);
+            UPLOADED.remove(id).close();
+        }
     }
 
     private static void invalidate() {
@@ -125,7 +134,12 @@ public final class NativeMapCanvas {
             image.setPixel(x, y, fade ? fadeEdge(color, x, y) : color);
         }
         var id = Identifier.fromNamespaceAndPath("moddedmc", "map_canvas/" + Integer.toUnsignedString(serial++));
-        client.getTextureManager().register(id, new DynamicTexture(() -> id.toString(), image));
+        TextureResources texture;
+        try (image) {
+            texture = TextureResources.from2dImage(id::toString, image);
+        }
+        client.getTextureManager().registerProvider(id, new ExternalTextureProvider(texture));
+        UPLOADED.put(id, texture);
         if (BY_TEXTURE.size() == MAX_CACHED) {
             var removed = BY_TEXTURE.pollFirstEntry();
             Canvas canvas = removed.getValue();
@@ -233,7 +247,7 @@ public final class NativeMapCanvas {
         for (var label : canvas.labels()) {
             float width = Math.max(1, font.width(label.text()));
             float distance = (float) Math.hypot(label.x() - SIDE / 2, label.y() - SIDE / 2);
-            float taper = Mth.clamp(1 - distance / SIDE, 0.5f, 1.0f);
+            float taper = Math.clamp(1 - distance / SIDE, 0.5f, 1.0f);
             float margin = Math.min(label.x(), SIDE - label.x());
             float size = Math.min(taper, Math.min(100 * taper, margin * 2) / width);
             if (size <= 0) continue;
@@ -250,8 +264,8 @@ public final class NativeMapCanvas {
         if (frame || marker == null || player == null || !marker.dimension().equals(player.level().dimension().identifier())) {
             return;
         }
-        var x = Mth.clamp(64 + (player.getX() - marker.centerX()) / marker.scale(), 0, SIDE);
-        var y = Mth.clamp(64 + (player.getZ() - marker.centerZ()) / marker.scale(), 0, SIDE);
+        var x = Math.clamp(64 + (player.getX() - marker.centerX()) / marker.scale(), 0, SIDE);
+        var y = Math.clamp(64 + (player.getZ() - marker.centerZ()) / marker.scale(), 0, SIDE);
         pose.pushPose();
         pose.translate(x, y, -0.05);
         pose.rotateDegrees(Axis.ZP, player.getYRot() + marker.yawOffset());

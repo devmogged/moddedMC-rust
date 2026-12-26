@@ -121,7 +121,11 @@ EGL/DRI, libX11 and Openbox. An extracted Openbox runtime
 can be supplied using `MMC_CLIENT_OPENBOX_HOME`; otherwise the launcher uses
 the installed commands. The launcher does not install packages itself.
 
-Minecraft 26.3 requires a forward-compatible OpenGL core window with an sRGB
+For Linux software rendering, the harness sets `LIBGL_ALWAYS_SOFTWARE=1`.
+The testkit requests OpenGL at launch because Minecraft 26.4.1 skips CPU
+Vulkan devices. The render checks still report backend initialization errors.
+
+The client requires a forward-compatible OpenGL core window with an sRGB
 framebuffer. A plain Xvfb GLX display may reject that visual. The launcher uses
 the SDL3 X11/EGL software path, which still creates and renders a real window.
 Before Java starts, the launcher reads the actual X11 root and owner-window EWMH
@@ -228,7 +232,7 @@ game ticks. An example exchange (fake token):
 
 ```json
 {"id":"1","command":"hello","args":{"protocol":1,"token":"example-only"},"timeout_ms":3000}
-{"id":"1","status":"PASS","result":{"protocol":1,"minecraft":"26.3","adapter":"fabric","capabilities":["hello","join","screenshot"]}}
+{"id":"1","status":"PASS","result":{"protocol":1,"minecraft":"26.4.1","adapter":"fabric","capabilities":["hello","join","screenshot"]}}
 {"id":"2","command":"join","args":{"host":"127.0.0.1","port":25720},"timeout_ms":60000}
 {"id":"2","status":"PASS","result":{"username":"TestClient","dimension":"minecraft:overworld"}}
 ```
@@ -515,7 +519,7 @@ pose, texture and placement.
 For other optional companion renderers, set
 `MODDEDMC_TESTKIT_EXTRA_MODS` to the absolute paths of the client JARs separated
 by the platform path separator. Ivy's rig sound fixture uses GeckoLib 5.5.7
-and the Fabric API for 26.3.
+and the Fabric API for 26.4.
 Frame percentiles use sorted frame intervals and nearest-rank p50/p95/p99;
 FPS is frames divided by summed interval seconds. B collects process CPU/RAM
 and optional GPU/VRAM separately. Request `frame_stats` and `jvm_stats` during

@@ -3604,7 +3604,11 @@ unsafe extern "C" fn select_block_replacement(
         return false;
     };
     *out_state = state.as_u32();
-    let sound = state.to_state().get_sound_type().place_sound.to_name();
+    let sound = state
+        .to_state()
+        .get_sound_type()
+        .place_sound
+        .map_or("", |sound| sound.to_name());
     // SAFETY: the entity bytes are borrowed through the synchronous write.
     unsafe { (entity_sink.put)(entity_sink.ctx, 0, Str::new(&entity)) };
     // SAFETY: the sound name is borrowed through the synchronous write.
@@ -3681,7 +3685,11 @@ unsafe extern "C" fn select_plain_replacement_at(
         return false;
     };
     *out_state = state.as_u32();
-    let sound = state.to_state().get_sound_type().place_sound.to_name();
+    let sound = state
+        .to_state()
+        .get_sound_type()
+        .place_sound
+        .map_or("", |sound| sound.to_name());
     // SAFETY: the sound name is live through the synchronous callback.
     unsafe { (sound_sink.put)(sound_sink.ctx, 0, Str::from(sound)) };
     true

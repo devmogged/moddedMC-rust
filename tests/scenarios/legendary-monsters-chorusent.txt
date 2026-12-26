@@ -17,7 +17,7 @@ cmd execute in minecraft:the_end run damage @e[tag=chorusent_encounter,limit=1] 
 # The original NBT records 199.29996 health, below the species' 200 maximum.
 await-cmd 5 following entity data: 199[.]29996f$ && execute in minecraft:the_end run data get entity @e[tag=chorusent_encounter,limit=1] Health
 cmd execute in minecraft:the_end run effect give @e[tag=chorusent_encounter,limit=1] minecraft:glowing 30
-await 5 Unable to apply this effect
+await 5 Unable to apply 1 effect\(s\)
 cmd execute in minecraft:the_end at @e[tag=chorusent_encounter,limit=1] run fill ~-14 ~-1 ~-14 ~14 ~-1 ~14 minecraft:stone
 cmd execute in minecraft:the_end at @e[tag=chorusent_encounter,limit=1] run fill ~-14 ~ ~-14 ~14 ~7 ~14 minecraft:air
 cmd attribute hunter minecraft:max_health base set 80

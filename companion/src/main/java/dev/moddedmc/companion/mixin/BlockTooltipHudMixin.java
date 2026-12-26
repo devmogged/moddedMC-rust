@@ -7,7 +7,6 @@ import dev.moddedmc.companion.MeasurementTools;
 import dev.moddedmc.companion.MountHint;
 import dev.moddedmc.companion.MountChoices;
 import dev.moddedmc.companion.PlacementPresentations;
-import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.Hud;
 import net.minecraft.network.chat.Component;
@@ -24,13 +23,13 @@ abstract class BlockTooltipHudMixin {
     }
 
     @Inject(method = "extractRenderState", at = @At("TAIL"))
-    private void moddedmc$blockTooltip(GuiGraphicsExtractor graphics, DeltaTracker delta, CallbackInfo ci) {
+    private void moddedmc$blockTooltip(GuiGraphicsExtractor graphics, CallbackInfo ci) {
         BlockTooltips.drawHud(graphics);
         MeasurementTools.drawHud(graphics);
         HeldItemHud.draw(graphics);
         MountHint.draw(graphics);
         MountChoices.draw(graphics);
-        PlacementPresentations.drawHud(graphics, delta);
+        PlacementPresentations.drawHud(graphics);
         dev.moddedmc.companion.CustomEffects.drawHud(graphics);
     }
 }

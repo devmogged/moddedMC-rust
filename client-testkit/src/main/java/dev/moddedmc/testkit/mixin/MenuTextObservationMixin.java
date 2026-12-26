@@ -37,12 +37,12 @@ abstract class MenuTextObservationMixin implements Observations.MenuText {
         if (!value.isEmpty()) testkit$labels.add(new Observations.MenuLabel(value, args.get(2), args.get(3), args.get(4)));
     }
 
-    @Inject(method = "extractTooltip", at = @At("HEAD"))
+    @Inject(method = "extractContents", at = @At("HEAD"))
     private void testkitClearHint(CallbackInfo ci) {
         testkit$hint = "";
     }
 
-    @ModifyArg(method = "extractTooltip", index = 1, at = @At(value = "INVOKE", target =
+    @ModifyArg(method = "extractContents", index = 1, at = @At(value = "INVOKE", target =
         "Lnet/minecraft/client/gui/GuiGraphicsExtractor;setTooltipForNextFrame(Lnet/minecraft/client/gui/Font;Lnet/minecraft/network/chat/Component;II)V"))
     private Component testkitHint(Component hint) {
         if (Observations.ENABLED) testkit$hint = hint.getString();

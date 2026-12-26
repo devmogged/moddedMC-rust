@@ -47,7 +47,7 @@ jobs:
     runs-on: windows-2025
     timeout-minutes: 120
     env:
-      MC_VERSION: '26.3' # Keep in sync with pumpkin-data/build.rs.
+      MC_VERSION: '26.4.1' # Keep in sync with pumpkin-data/build.rs.
       CARGO_INCREMENTAL: '0'
       CRATE_NAME: ${{ github.event_name == 'workflow_dispatch' && inputs.crate || '' }}
       TEST_FILTER: ${{ github.event_name == 'workflow_dispatch' && inputs.test || '' }}

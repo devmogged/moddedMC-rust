@@ -24,6 +24,7 @@ abstract class PhysicalInventorySearchMixin extends Screen implements PhysicalIn
     @Shadow protected int leftPos;
     @Shadow protected int topPos;
     @Shadow @Final protected int imageWidth;
+    @Shadow protected abstract void updateSlotWidgets();
     @Unique private PhysicalInventorySearch moddedmc$physicalSearch;
 
     protected PhysicalInventorySearchMixin(Component title) {
@@ -32,7 +33,7 @@ abstract class PhysicalInventorySearchMixin extends Screen implements PhysicalIn
 
     @Override public void moddedmc$attachPhysicalSearch(PhysicalInventorySearch.Open open) {
         if (moddedmc$physicalSearch != null || !(menu instanceof ChestMenu chest)) return;
-        var search = new PhysicalInventorySearch(chest, open);
+        var search = new PhysicalInventorySearch(chest, open, this::updateSlotWidgets);
         if (!search.supported()) return;
         moddedmc$physicalSearch = search;
         moddedmc$installSearch();

@@ -22,7 +22,7 @@ use pumpkin_protocol::{
                 CConfigAddResourcePack, CConfigDisconnect, CConfigPing, CFinishConfig, CKnownPacks,
                 CPluginMessage,
             },
-            login::{CLoginSuccess, CSetCompression},
+            login::{CLoginSuccess, CSetCompression, FLAG_COMPRESSION},
             play::{CLogin, CPlayerPosition},
         },
         packet_decoder::TCPNetworkDecoder,
@@ -308,9 +308,14 @@ impl HeadlessBot {
 
         let login_success_id = CLoginSuccess::to_id(CURRENT_MC_VERSION);
         let compression_id = CSetCompression::to_id(CURRENT_MC_VERSION);
+        let mut compression = None;
         loop {
             let pkt = bot.next_packet().await?;
             if pkt.id == login_success_id {
+                // The last byte holds the options that start with the acknowledgement.
+                if pkt.payload.last().copied().unwrap_or(0) & FLAG_COMPRESSION == 0 {
+                    compression = None;
+                }
                 break;
             }
             if pkt.id == compression_id {
@@ -319,14 +324,15 @@ impl HeadlessBot {
                     .map_err(|error| format!("Failed to read login compression: {error}"))?
                     .threshold
                     .0;
-                if let Ok(threshold) = usize::try_from(threshold) {
-                    bot.reader.set_compression(threshold);
-                    bot.writer.set_compression((threshold, 4));
-                }
+                compression = usize::try_from(threshold).ok();
             }
         }
 
         bot.send_packet(&SLoginAcknowledged).await?;
+        if let Some(threshold) = compression {
+            bot.reader.set_compression(threshold);
+            bot.writer.set_compression((threshold, 4));
+        }
 
         bot.configure(host, main_hand).await?;
 
@@ -572,7 +578,7 @@ async fn download_pack(mut payload: &[u8], host: &str) -> Result<(Uuid, u64), St
     {
         return Err("unexpected content resource-pack offer".into());
     }
-    let _ = rustls::crypto::ring::default_provider().install_default();
+    let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
     let client = reqwest::Client::builder()
         .redirect(reqwest::redirect::Policy::none())
         .timeout(PACKET_TIMEOUT)

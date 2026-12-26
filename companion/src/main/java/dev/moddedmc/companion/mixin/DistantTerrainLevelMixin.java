@@ -1,63 +1,35 @@
 package dev.moddedmc.companion.mixin;
 
-import com.mojang.blaze3d.framegraph.FrameGraphBuilder;
-import com.mojang.blaze3d.framegraph.FramePass;
-import com.mojang.blaze3d.resource.GraphicsResourceAllocator;
+import com.mojang.renderpearl.api.commands.RenderPass;
 import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
+import com.mojang.blaze3d.resource.GraphicsResourceAllocator;
+import com.llamalad7.mixinextras.sugar.Local;
 import dev.moddedmc.companion.DistantTerrainRenderer;
-import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.client.renderer.LevelRenderer;
-import net.minecraft.client.renderer.LevelTargetBundle;
-import net.minecraft.client.renderer.chunk.ChunkSectionsToRender;
-import net.minecraft.client.renderer.feature.FeatureRenderDispatcher;
 import net.minecraft.client.renderer.state.level.CameraRenderState;
 import net.minecraft.client.renderer.state.level.LevelRenderState;
-import org.joml.Vector4f;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
-import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(LevelRenderer.class)
 abstract class DistantTerrainLevelMixin {
-    @Shadow @Final private GameRenderer gameRenderer;
-    @Shadow @Final private LevelTargetBundle targets;
     @Shadow @Final private LevelRenderState levelRenderState;
-    @Unique private final Vector4f moddedmc$lodFogColor = new Vector4f(1.0f, 1.0f, 1.0f, 1.0f);
 
+    // Buffer uploads are not allowed once the main pass has begun.
     @Inject(method = "render", at = @At("HEAD"))
-    private void moddedmc$captureLodFogColor(
-            GraphicsResourceAllocator allocator,
-            boolean blockOutline,
-            CameraRenderState camera,
-            GpuBufferSlice fog,
-            Vector4f fogColor,
-            boolean sky,
-            boolean translucent,
-            CallbackInfo ci) {
-        if (fogColor != null) {
-            this.moddedmc$lodFogColor.set(fogColor);
-        }
+    private void moddedmc$prepareDistantTerrain(GraphicsResourceAllocator allocator, boolean blockOutline,
+            CameraRenderState camera, GpuBufferSlice fog, boolean consistentDepth, CallbackInfo ci) {
+        DistantTerrainRenderer.prepare(camera);
     }
 
-    @Inject(method = "addMainPass", at = @At("HEAD"))
-    private void moddedmc$addDistantTerrainPass(
-            FrameGraphBuilder frameGraph,
-            FeatureRenderDispatcher.PreparedFrame features,
-            GpuBufferSlice fog,
-            ChunkSectionsToRender chunks,
-            boolean translucent,
-            CallbackInfo ci) {
-        var camera = this.levelRenderState.cameraRenderState;
-        if (!DistantTerrainRenderer.shouldRender(camera)) return;
-        FramePass pass = frameGraph.addPass("moddedmc_distant_terrain");
-        this.targets.main = pass.readsAndWrites(this.targets.main);
-        Vector4f fogCopy = new Vector4f(this.moddedmc$lodFogColor);
-        pass.executes(() -> DistantTerrainRenderer.render(
-                this.gameRenderer.mainRenderTarget(), camera, fog, fogCopy));
+    // The sky is already behind this, or is blitted later wherever nothing was drawn.
+    @Inject(method = "executeSolid", at = @At("TAIL"))
+    private void moddedmc$drawDistantTerrain(CallbackInfo ci, @Local(argsOnly = true) RenderPass pass) {
+        DistantTerrainRenderer.draw(pass, levelRenderState.cameraRenderState);
     }
 
     @Inject(method = "close", at = @At("HEAD"))

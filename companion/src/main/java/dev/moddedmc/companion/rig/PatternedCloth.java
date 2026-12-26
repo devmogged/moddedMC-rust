@@ -11,6 +11,7 @@ import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.resources.Identifier;
+import net.minecraft.util.CommonColors;
 import net.minecraft.world.entity.Display.ItemDisplay;
 import net.minecraft.world.item.BannerItem;
 import net.minecraft.world.level.block.entity.BannerPatternLayers;
@@ -64,12 +65,12 @@ public final class PatternedCloth {
         var atlas = Minecraft.getInstance().getAtlasManager();
         var layers = new ArrayList<Layer>();
         layers.add(new Layer(atlas.get(Sheets.BANNER_BASE), 0xffffff));
-        layers.add(new Layer(atlas.get(Sheets.BANNER_PATTERN_BASE), banner.getColor().getTextureDiffuseColor()));
+        layers.add(new Layer(atlas.get(Sheets.BANNER_PATTERN_BASE), CommonColors.TEXTURE_TINT_COLORS.pick(banner.getColor())));
         var patterns = stack.getOrDefault(DataComponents.BANNER_PATTERNS, BannerPatternLayers.EMPTY).layers();
         for (int i = 0; i < Math.min(patterns.size(), MAX_PATTERNS); i++) {
             var pattern = patterns.get(i);
             layers.add(new Layer(atlas.get(Sheets.getBannerSprite(pattern.pattern())),
-                    pattern.color().getTextureDiffuseColor()));
+                    CommonColors.TEXTURE_TINT_COLORS.pick(pattern.color())));
         }
         return (pose, collector, camera) -> {
             for (int i = 0; i < layers.size(); i++) {

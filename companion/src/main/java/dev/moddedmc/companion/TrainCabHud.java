@@ -2,7 +2,7 @@ package dev.moddedmc.companion;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.Mth;
@@ -96,6 +96,6 @@ public final class TrainCabHud {
     }
 
     private static void blit(GuiGraphicsExtractor g, int x, int y, int u, int v, int width, int height) {
-        if (width > 0) g.blit(RenderPipelines.GUI_TEXTURED, WIDGETS, x, y, u, v, width, height, 256, 256, 0xffffffff);
+        if (width > 0) g.blit(GuiPipeline.TEXTURED, WIDGETS, x, y, u, v, width, height, 256, 256, 0xffffffff);
     }
 }

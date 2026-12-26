@@ -4,7 +4,7 @@ import com.google.gson.JsonParser;
 import java.nio.charset.StandardCharsets;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 
@@ -54,10 +54,10 @@ public final class WaveOverlay {
             title = Component.translatableWithFallback(style.titleKey(), style.prefix() + "%s",
                     title.getString().substring(style.prefix().length()));
         graphics.text(client.font, title, (graphics.guiWidth() - client.font.width(title)) / 2, 12, 0xffffffff, true);
-        graphics.blit(RenderPipelines.GUI_TEXTURED, style.texture(), x, 24, 0, 0,
+        graphics.blit(GuiPipeline.TEXTURED, style.texture(), x, 24, 0, 0,
                 style.width(), style.height(), style.width(), style.textureHeight(), 0xffffffff);
         int fill = Math.clamp(Math.round(style.width() * progress), 0, style.width());
-        if (fill > 0) graphics.blit(RenderPipelines.GUI_TEXTURED, style.texture(), x, 24, 0, style.fillV(),
+        if (fill > 0) graphics.blit(GuiPipeline.TEXTURED, style.texture(), x, 24, 0, style.fillV(),
                 fill, style.height(), style.width(), style.textureHeight(), 0xffffffff);
     }
 }

@@ -5,7 +5,7 @@ import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.llamalad7.mixinextras.sugar.Share;
 import com.llamalad7.mixinextras.sugar.ref.LocalRef;
 import dev.moddedmc.companion.Companion;
-import net.minecraft.world.item.DyeColor;
+import net.minecraft.world.level.block.BeaconBeamBlock;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.BeaconBlockEntity;
@@ -26,9 +26,9 @@ abstract class BeaconColorMixin {
 
     // Only replace the input color: vanilla still owns section heights and ARGB averaging.
     @WrapOperation(method = "tick", at = @At(value = "INVOKE",
-            target = "Lnet/minecraft/world/item/DyeColor;getTextureDiffuseColor()I"))
-    private static int moddedmc$beamColor(DyeColor dye, Operation<Integer> original,
+            target = "Lnet/minecraft/world/level/block/BeaconBeamBlock;getColor()I"))
+    private static int moddedmc$beamColor(BeaconBeamBlock block, Operation<Integer> original,
             @Share("beamColor") LocalRef<Integer> color) {
-        return color.get() == null ? original.call(dye) : color.get();
+        return color.get() == null ? original.call(block) : color.get();
     }
 }

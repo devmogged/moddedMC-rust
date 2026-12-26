@@ -450,6 +450,7 @@ pub fn commit(entries: Vec<Registration>) {
             fade_in_ticks: 0,
             fade_out_ticks: 0,
             fade_out_threshold_ticks: 0,
+            particle: None,
         };
         if let Some(effect) = register_custom_effect(definition) {
             insert_admission_key(

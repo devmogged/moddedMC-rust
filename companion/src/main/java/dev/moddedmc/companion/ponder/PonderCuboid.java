@@ -1,7 +1,6 @@
 package dev.moddedmc.companion.ponder;
 
 import com.google.gson.JsonObject;
-import net.minecraft.util.Mth;
 import org.joml.Vector3f;
 
 import java.util.List;
@@ -38,7 +37,7 @@ final class PonderCuboid {
     }
 
     void tick() {
-        value = Mth.clamp(value - decay, 0, maximum);
+        value = Math.max(0, Math.min(value - decay, maximum));
     }
 
     void update(JsonObject data) {

@@ -438,9 +438,7 @@ fn restore(player: &Player) -> Option<()> {
     world.emit_game_event_with_context(
         GameEvent::EntityPlace.name(),
         position.to_centered_f64(),
-        &GameEventContext {
-            source_entity: Some(player),
-        },
+        &GameEventContext::new(Some(player), None),
     );
     Some(())
 }
