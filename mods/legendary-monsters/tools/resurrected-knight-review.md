@@ -80,8 +80,8 @@ allow_boss_nature_heal = false
 Omitting the file or selecting `true` retains the generated release default.
 Only the two Knights' inherited natural-healing clock is gated; this does not
 change Colossus, attack behavior, the separate home-return default or saved
-entity fields. Blank and comment lines are supported; malformed, duplicate,
-unknown, linked config files or oversized input refuses registration. The setting is
+entity fields. Blank and comment lines are supported. Malformed or duplicate declarations,
+unknown keys, a linked config file or oversized input are rejected at registration. The setting is
 startup-only, not a live editor or a general NeoForge config parser. Synthetic
 unit tests check the default, opt-out and retained clock; no alternate-value
 live gameplay or full config parity is claimed.

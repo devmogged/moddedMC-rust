@@ -150,6 +150,7 @@ mod tests {
             let path = self.0.join(FILE);
             let _ = fs::remove_file(&path);
             let _ = fs::remove_dir(&path);
+            let _ = fs::remove_file(self.0.join("regular-target.txt"));
             let _ = fs::remove_dir(&self.0);
         }
     }
@@ -183,7 +184,10 @@ mod tests {
         fs::remove_dir(&path)?;
         #[cfg(unix)]
         {
-            std::os::unix::fs::symlink(&owned.0, &path)?;
+            let target = owned.0.join("regular-target.txt");
+            fs::write(&target, "allow_boss_nature_heal = false\n")?;
+            assert!(Choice::load(&target).is_ok());
+            std::os::unix::fs::symlink(&target, &path)?;
             assert!(Choice::load(&path).is_err());
         }
         Ok(())
