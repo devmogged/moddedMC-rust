@@ -1,0 +1,81 @@
+# #189: ordinary Nulljaw pack selection is sticky only during a live actor incarnation.
+# Same-world unload/reload must reselect the now healthier male, not retain the old UUID cache.
+mods target/mods/saints-dragons.mmc
+start
+await 30 moddedmc: loaded saints-dragons
+botstart tester
+await 30 \[bot\] joined as tester
+bot physics manual
+await 10 \[bot\] did: physics manual
+cmd op tester
+cmd gamemode spectator tester
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:advance_time false
+cmd time set noon
+cmd forceload add 1008 1024 1057 1039
+cmd tp tester 1032.5 228 1032.5
+await-cmd 40 ^Test passed$ && execute if loaded 1009 224 1032 if loaded 1025 224 1032 if loaded 1041 224 1032 if loaded 1057 224 1032
+cmd fill 1008 219 1024 1057 219 1039 minecraft:stone
+await 20 Successfully filled|No blocks were filled
+cmd fill 1008 220 1024 1057 239 1039 minecraft:air
+await 20 Successfully filled|No blocks were filled
+await-cmd 12 ^Test passed$ && execute if block 1032 219 1032 minecraft:stone if block 1009 224 1032 minecraft:air if block 1055 224 1032 minecraft:air
+cmd tick freeze
+await 15 The game is frozen
+# Both candidate leaders are eligible stationary adult wild males, no AI/target.
+cmd summon minecraft:spider 1009.5 224 1032.5 {UUID:[I;189,0,0,2],Tags:["pack_a"],PersistenceRequired:1b,NoGravity:1b,NoAI:1b,OnGround:0b,Motion:[0.0d,0.0d,0.0d],Rotation:[0.0f,0.0f],data:{moddedmc:{mob:"saintsdragons:nulljaw",state:[B;119b,105b,108b,100b]},"saintsdragons:appearance":{female:0b,variant:0b}}}
+cmd summon minecraft:spider 1055.5 224 1032.5 {UUID:[I;189,0,0,3],Tags:["pack_b"],PersistenceRequired:1b,NoGravity:1b,NoAI:1b,OnGround:0b,Motion:[0.0d,0.0d,0.0d],Rotation:[0.0f,0.0f],data:{moddedmc:{mob:"saintsdragons:nulljaw",state:[B;119b,105b,108b,100b]},"saintsdragons:appearance":{female:0b,variant:0b}}}
+cmd summon minecraft:spider 1032.5 224 1032.5 {UUID:[I;189,0,0,1],Tags:["pack_follower"],PersistenceRequired:1b,NoGravity:1b,NoAI:1b,OnGround:0b,Motion:[0.0d,0.0d,0.0d],data:{moddedmc:{mob:"saintsdragons:nulljaw",state:[B;119b,105b,108b,100b]},"saintsdragons:appearance":{female:1b,variant:0b}}}
+await-cmd 15 ^Test passed$ && execute if entity @e[tag=pack_a,nbt={UUID:[I;189,0,0,2],data:{moddedmc:{mob:"saintsdragons:nulljaw",state:[B;119b,105b,108b,100b]},"saintsdragons:appearance":{female:0b}}}] if entity @e[tag=pack_b,nbt={UUID:[I;189,0,0,3],data:{moddedmc:{mob:"saintsdragons:nulljaw",state:[B;119b,105b,108b,100b]},"saintsdragons:appearance":{female:0b}}}] if entity @e[tag=pack_follower,nbt={UUID:[I;189,0,0,1],data:{moddedmc:{mob:"saintsdragons:nulljaw",state:[B;119b,105b,108b,100b]},"saintsdragons:appearance":{female:1b}}}]
+cmd data merge entity @e[tag=pack_a,limit=1] {Health:60.0f}
+cmd data merge entity @e[tag=pack_b,limit=1] {Health:25.0f}
+await-cmd 10 following entity data: 60(?:\.0+)?f$ && data get entity @e[tag=pack_a,limit=1] Health
+await-cmd 10 following entity data: 25(?:\.0+)?f$ && data get entity @e[tag=pack_b,limit=1] Health
+cmd summon minecraft:item 1033.5 224 1035.5 {Item:{id:"minecraft:paper",count:1},Age:0s,PickupDelay:32767s,NoGravity:1b,Tags:["pack_clock"]}
+await-cmd 10 entity data: 0s$ && data get entity @e[tag=pack_clock,limit=1] Age
+cmd data merge entity @e[tag=pack_follower,limit=1] {NoAI:0b}
+cmd tick step 45
+await-cmd 20 entity data: 45s$ && data get entity @e[tag=pack_clock,limit=1] Age
+# First selection follows healthier male A on the left.
+await-cmd 20 ^Test passed(?:\. Count: 1)?$ && execute if entity @e[tag=pack_follower,x=1008,y=219,z=1024,dx=20,dy=14,dz=15]
+# Same actual actor, new health ranking, same starting geometry. Stickiness still wins.
+cmd tp @e[tag=pack_follower,limit=1] 1032.5 224 1032.5
+cmd data merge entity @e[tag=pack_follower,limit=1] {Motion:[0.0d,0.0d,0.0d]}
+cmd data merge entity @e[tag=pack_a,limit=1] {Health:35.0f}
+cmd data merge entity @e[tag=pack_b,limit=1] {Health:65.0f}
+await-cmd 10 following entity data: 35(?:\.0+)?f$ && data get entity @e[tag=pack_a,limit=1] Health
+await-cmd 10 following entity data: 65(?:\.0+)?f$ && data get entity @e[tag=pack_b,limit=1] Health
+cmd tick step 45
+await-cmd 20 entity data: 90s$ && data get entity @e[tag=pack_clock,limit=1] Age
+await-cmd 20 ^Test passed(?:\. Count: 1)?$ && execute if entity @e[tag=pack_follower,x=1008,y=219,z=1024,dx=20,dy=14,dz=15]
+# Preserve the actual stored actor in the exact original starting geometry.
+cmd tp @e[tag=pack_follower,limit=1] 1032.5 224 1032.5
+cmd data merge entity @e[tag=pack_follower,limit=1] {NoAI:1b,Motion:[0.0d,0.0d,0.0d]}
+await-cmd 10 ^Test passed$ && execute if entity @e[tag=pack_follower,x=1032.5,y=224,z=1032.5,distance=..0.2,nbt={UUID:[I;189,0,0,1],NoAI:1b}]
+cmd save-all
+await 40 Saved the game
+# Remove both actual sources of retention in the same running server.
+cmd tp tester 130.5 224 130.5
+cmd forceload remove 1008 1024 1057 1039
+cmd tick unfreeze
+await-cmd 90 ^Test passed$ && execute unless loaded 1032 224 1032
+await-cmd 30 ^Test passed$ && execute unless entity @e[tag=pack_follower]
+cmd forceload add 1008 1024 1057 1039
+cmd tp tester 1032.5 228 1032.5
+await-cmd 90 ^Test passed$ && execute if loaded 1009 224 1032 if loaded 1025 224 1032 if loaded 1041 224 1032 if loaded 1057 224 1032
+await-cmd 60 ^Test passed$ && execute if entity @e[tag=pack_follower,x=1032.5,y=224,z=1032.5,distance=..0.3,nbt={UUID:[I;189,0,0,1],NoAI:1b,data:{"saintsdragons:appearance":{female:1b}}}] if entity @e[tag=pack_a,nbt={UUID:[I;189,0,0,2],NoAI:1b}] if entity @e[tag=pack_b,nbt={UUID:[I;189,0,0,3],NoAI:1b}]
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 10 following entity data: 35(?:\.0+)?f$ && data get entity @e[tag=pack_a,limit=1] Health
+await-cmd 10 following entity data: 65(?:\.0+)?f$ && data get entity @e[tag=pack_b,limit=1] Health
+cmd summon minecraft:item 1033.5 224 1035.5 {Item:{id:"minecraft:stick",count:1},Age:0s,PickupDelay:32767s,NoGravity:1b,Tags:["pack_clock_after"]}
+await-cmd 10 entity data: 0s$ && data get entity @e[tag=pack_clock_after,limit=1] Age
+cmd data merge entity @e[tag=pack_follower,limit=1] {NoAI:0b}
+cmd tick step 45
+await-cmd 20 entity data: 45s$ && data get entity @e[tag=pack_clock_after,limit=1] Age
+# A newly loaded actor with the same stored UUID must reselect healthier male B.
+await-cmd 20 ^Test passed(?:\. Count: 1)?$ && execute if entity @e[tag=pack_follower,x=1036,y=219,z=1024,dx=21,dy=14,dz=15]
+cmd tick unfreeze
+reject-log (?i)panicked|failed to register|\[bot\] error
+bot quit
+stop
