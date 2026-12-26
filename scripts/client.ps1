@@ -26,6 +26,11 @@ $prebuiltBundle = @($bundleVariables | Where-Object { $null -ne [Environment]::G
 if ($null -ne [Environment]::GetEnvironmentVariable('MODDEDMC_TESTKIT_PREBUILT_JAR')) {
     throw 'The prebuilt testkit jar is set only by the owning launcher.'
 }
+foreach ($name in @('MODDEDMC_TESTKIT_COMPILE_CONTEXT', 'MODDEDMC_TESTKIT_COMPILE_CACHEABLE')) {
+    if ($null -ne [Environment]::GetEnvironmentVariable($name)) {
+        throw 'The Testkit compile context is set only by the owning launcher.'
+    }
+}
 if ($prebuiltBundle) {
     foreach ($name in $bundleVariables) {
         if (-not [Environment]::GetEnvironmentVariable($name)) { throw "Prebuilt client requires $name." }
@@ -498,12 +503,32 @@ try {
         })
         Write-Host "Verified prebuilt stock client bundle SHA-256 $($bundle.Receipt.bundle_sha256)."
     }
+    if (-not $prebuiltBundle) {
+        # The same opaque, normalized actual JDK/Gradle context is used for
+        # ordinary Testkit compile attestation; the effective compiler and
+        # classpath are additionally resolved by the existing Loom project.
+        $compileContext = Get-CompanionBuildContext $companion $jdk $version ($env:MMC_CLIENT_OFFLINE -eq '1')
+        $strictCompile = $env:MODDEDMC_PACKAGED_ASSETS_ONLY -eq '1' -or $headlessAudio -or
+            @($nativeMirrorVars | Where-Object { $null -ne [Environment]::GetEnvironmentVariable($_) }).Count -gt 0
+        if ($strictCompile -and -not $compileContext.Cacheable) {
+            throw 'Strict stock Testkit rejects unsupported ambient compiler/JVM context.'
+        }
+    }
     if ($IsLinux) { $windowManager = Start-StockWindowManager }
-    if (-not $prebuiltBundle) { $env:MODDEDMC_TESTKIT_COMPANION_JAR = Get-StockCompanionJar }
+    if (-not $prebuiltBundle) {
+        $env:MODDEDMC_TESTKIT_COMPANION_JAR = Get-StockCompanionJar
+        $afterCompileContext = Get-CompanionBuildContext $companion $jdk $version ($env:MMC_CLIENT_OFFLINE -eq '1')
+        if ($afterCompileContext.Key -cne $compileContext.Key -or $afterCompileContext.Cacheable -ne $compileContext.Cacheable) {
+            throw 'Testkit compile context changed while preparing the client.'
+        }
+        $env:MODDEDMC_TESTKIT_COMPILE_CONTEXT = $compileContext.Key
+        $env:MODDEDMC_TESTKIT_COMPILE_CACHEABLE = if ($compileContext.Cacheable) { '1' } else { '0' }
+        $base += @('--no-configuration-cache')
+    }
     if ($headlessAudio) { $pulseAudio = Start-StockPulseAudio }
     exit (Invoke-StockJava ($base + @('-p', $launchProject, 'runClientGameTest')))
 } finally {
-    Remove-Item Env:MODDEDMC_TESTKIT_TOKEN,Env:MODDEDMC_TESTKIT_COMPANION_JAR,Env:MODDEDMC_TESTKIT_PREBUILT_JAR -ErrorAction SilentlyContinue
+    Remove-Item Env:MODDEDMC_TESTKIT_TOKEN,Env:MODDEDMC_TESTKIT_COMPANION_JAR,Env:MODDEDMC_TESTKIT_PREBUILT_JAR,Env:MODDEDMC_TESTKIT_COMPILE_CONTEXT,Env:MODDEDMC_TESTKIT_COMPILE_CACHEABLE -ErrorAction SilentlyContinue
     if ($IsLinux) {
         try { Close-StockPulseAudio $pulseAudio } finally { Close-StockProcess $windowManager }
     }
