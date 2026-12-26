@@ -229,6 +229,10 @@ class CohortChecks(unittest.TestCase):
         root = self.repo / "run/importer-cohorts" / q.digest_obj(plan)
         self.assertEqual(json.loads((root / "one/state.json").read_bytes())["status"], "blocked")
         (root / "result.json").unlink()  # Simulate loss of terminal receipt, not permission to replay.
+        prior = q.status(plan, self.repo)
+        self.assertEqual(prior["status"], "unconfirmed")
+        self.assertEqual(prior["tasks"]["one"]["status"], "blocked")
+        self.assertIn("reason", prior["tasks"]["one"])
         with self.assertRaises(FileExistsError):
             q.dispatch(plan, 1, self.repo, False)
 
@@ -251,6 +255,22 @@ class CohortChecks(unittest.TestCase):
         for name in ("console-1.log", "console.log"):
             (server / name).write_text(raw, encoding="utf-8")
         self.assertEqual(q.stock_boots(report, run.parent, expected, scene), 2)
+        # Rust client-batch emits status, and only the launching scenario owns launcher.log.
+        import shutil
+        report.update(status="PASS", steps=[dict(step="client click", status="PASS")])
+        (run / "report.json").write_text(json.dumps(report), encoding="utf-8")
+        other = self.repo / "other.txt"
+        other.write_text("start\n", encoding="utf-8")
+        warm = run.parent / "second"
+        shutil.copytree(server, warm / "server")
+        second = dict(report, directory=str(warm), scenario=str(other), artifacts=report["artifacts"][1:])
+        (warm / "report.json").write_text(json.dumps(second), encoding="utf-8")
+        batch = q.stock_batch([report, second], 0, [scene, other], run.parent, expected)
+        self.assertEqual([r["verified_package_boots"] for r in batch], [2, 2])
+        self.assertEqual(batch[1]["launcher"], batch[0]["launcher"])
+        other.write_text("client-config-file options.txt options.txt\nstart\n", encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "launcher log"):
+            q.stock_batch([report, second], 0, [scene, other], run.parent, expected)
         (server / "console-1.log").write_text(raw + "moddedmc: sample: registration failed\n", encoding="utf-8")
         with self.assertRaisesRegex(ValueError, "registration failure"):
             q.stock_boots(report, run.parent, expected, scene)
@@ -1014,6 +1034,23 @@ class GameplayChecks(unittest.TestCase):
         row["stale"] = [use + " missing fixture"]
         with self.assertRaisesRegex(ValueError, "missing fixture"):
             port_checks.actions(row, True)
+
+    def test_list_handwritten_checks_keeps_missing_links_visible_without_launching(self):
+        self.package("demo")
+        self.package("food")
+        row = dict(**self.entries[0], sha256="a" * 64,
+                   hooks=[dict(owner="demo/Events", method=method) for method in ("use()V", "other()V")],
+                   actions={"demo/Events.use()V": dict(scenarios=["place"], client=["demo-screen"])})
+        with (patch.object(port_checks.port_hooks, "report", return_value={"releases": [row]}),
+              redirect_stdout(io.StringIO()) as output):
+            rc = port_batch.main([str(self.jar), "--port-dir", str(self.root / "demo"), "--verify-actions",
+                                  str(self.root), "--select", "mechanic:*", "--list-scenarios", "--json"])
+        report = json.loads(output.getvalue())
+        self.assertEqual(rc, 1)
+        self.assertEqual(report["releases"][0]["unlinked"], ["demo/Events.other()V"])
+        self.assertEqual(report["client"], ["demo-screen"])
+        self.assertEqual(report["cases"][0]["scenario"], "place")
+        self.assertEqual(report["cases"][0]["status"], "pending")
 
     def test_only_named_native_packages_and_explicit_scenarios_are_admitted(self):
         args = SimpleNamespace(scenario=["place", "place"], with_package=["extra"])

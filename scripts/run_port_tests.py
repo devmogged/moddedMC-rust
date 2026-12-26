@@ -2,12 +2,13 @@
 """Run scripts/test_port_*.py unittest modules in parallel across CPU cores."""
 
 import argparse
-import concurrent.futures
 import os
 import subprocess
 import sys
 import time
 from pathlib import Path
+
+import port_capacity
 
 SCRIPTS_DIR = Path(__file__).resolve().parent
 ROOT_DIR = SCRIPTS_DIR.parent
@@ -35,13 +36,10 @@ def run_one_module(module: str, scripts_dir: Path, root_dir: Path) -> tuple[str,
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("-j", "--jobs", type=int, default=min(os.cpu_count() or 1, 16), help="Max parallel worker processes")
+    parser.add_argument("-j", "--jobs", type=port_capacity.jobs, default="auto", help="Max parallel test processes or auto")
     parser.add_argument("-p", "--pattern", default="test_port_*.py", help="Glob pattern under scripts/")
     parser.add_argument("--slowest", type=int, default=5, help="Print N slowest modules")
     args = parser.parse_args(argv)
-
-    if args.jobs < 1:
-        parser.error("--jobs must be >= 1")
 
     modules = discover_modules(SCRIPTS_DIR, args.pattern)
     if not modules:
@@ -52,21 +50,22 @@ def main(argv: list[str] | None = None) -> int:
     failures: list[tuple[str, int, str]] = []
     timings: list[tuple[float, str]] = []
 
-    with concurrent.futures.ProcessPoolExecutor(max_workers=min(args.jobs, len(modules))) as pool:
-        futures = {pool.submit(run_one_module, mod, SCRIPTS_DIR, ROOT_DIR): mod for mod in modules}
-        for fut in concurrent.futures.as_completed(futures):
-            mod, rc, dt, out = fut.result()
-            timings.append((dt, mod))
-            if rc != 0:
-                failures.append((mod, rc, out))
+    # Each module already runs in its own interpreter. Only its supervisor waits here.
+    automatic = args.jobs == "auto"
+    results, jobs = port_capacity.run_jobs(modules, lambda mod: run_one_module(mod, SCRIPTS_DIR, ROOT_DIR),
+                                           len(modules) if automatic else args.jobs, "tests", automatic=automatic)
+    for mod, rc, dt, out in results:
+        timings.append((dt, mod))
+        if rc != 0:
+            failures.append((mod, rc, out))
 
     wall = time.monotonic() - t_start
     timings.sort(reverse=True)
     if args.slowest > 0:
         top = ", ".join(f"{mod}={dt:.2f}s" for dt, mod in timings[: args.slowest])
-        print(f"Ran {len(modules)} modules in {wall:.2f}s (jobs={min(args.jobs, len(modules))}); slowest: {top}")
+        print(f"Ran {len(modules)} modules in {wall:.2f}s (jobs={jobs}); slowest: {top}")
     else:
-        print(f"Ran {len(modules)} modules in {wall:.2f}s (jobs={min(args.jobs, len(modules))})")
+        print(f"Ran {len(modules)} modules in {wall:.2f}s (jobs={jobs})")
 
     if failures:
         for mod, rc, out in sorted(failures):
