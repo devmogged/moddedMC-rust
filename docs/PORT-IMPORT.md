@@ -270,7 +270,7 @@ Families that require different explicitly pinned archives are staged
 separately. For the same new family in several independent ports, a JSON
 manifest of exact `{port, jar, sha256}` entries can use the same initial
 writer. The currently reviewed batch input closures are
-`block_defaults` and `machine`; other families still use one explicit port.
+`block_defaults`, `block_shapes` and `machine`; other families still use one explicit port.
 SHA-256 is mandatory for each archive, even when a port has a receipt;
 batch writes remain directly under `mods/`.
 
@@ -287,6 +287,18 @@ creates only missing files after every analysis has passed. No receipt is
 written. Adopt each reviewed port separately using the existing command.
 Existing locked generators still use the normal update, `--against` and
 `--regenerate` paths below.
+
+`block_shapes` binds specific released static final `VoxelShape` fields to
+an exact initializer, literal six-double `Block.box` call (or a verified
+same-class operand-for-operand helper), and an exact block shape getter
+that returns each chosen field unchanged. The rules pin the complete
+normalized initializer and consumer method digests. Select `pixels` for integral
+`ShapeBox` coordinates or `collision` for normalized `CollisionBox`
+coordinates, including bounded fractional pixels. The generator does not infer shape selectors, rotations,
+compound geometry or different collision/outline behavior. Review the
+native adopter against its existing bit-exact coordinates before locking
+this family; a changed source or selector requires review. Exclude other
+mod archives and ambiguous or shadowed dependencies.
 
 On updates, supply a single pair or the pack manifest with `against` for every changed release. A preview exits 1 for pending changes. The updater reproduces the recorded release with the checked-in rules, checks for removed spawns and changed egg bindings, then checks every local output before writing. Batch writes require existing ports directly under `mods/`. Run the same update again after an interruption. Each file is replaced separately and the lock is written last for each port.
 

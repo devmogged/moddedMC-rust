@@ -43,7 +43,8 @@ RUST = dict(goal="src/release_goals.rs", spawn="src/release_spawns.rs", sound="s
             motion="src/release_motion.rs", book=port_books.OUTPUT, maps=port_item_maps.OUTPUT,
             settings=port_settings.OUTPUT, startup_id_lists=port_settings.LISTS_OUTPUT,
             layouts=port_layouts.OUTPUT, support=port_blocks.SUPPORT_MODULE,
-            block_defaults=port_blocks.BLOCK_DEFAULTS, trigger=port_triggers.OUTPUT,
+            block_defaults=port_blocks.BLOCK_DEFAULTS, block_shapes=port_blocks.BLOCK_SHAPES,
+            trigger=port_triggers.OUTPUT,
             drink_timing=port_item_profiles.DRINK_TIMING_MODULE,
             item_cooldowns=port_item_profiles.ITEM_COOLDOWN_MODULE,
             effect_applications=port_effects.EFFECT_APPLICATIONS, effect_definitions=port_effects.EFFECT_DEFINITIONS,
@@ -182,7 +183,7 @@ def render(analysis, names):
     return receipt(analysis, outputs, names), products
 
 
-INDEPENDENT_FAMILIES = {"admission", "block_defaults", "drink_timing", "scalar_components", "entity_traits", "ground", "machine_owners", "parts", "startup_id_lists", "support"}
+INDEPENDENT_FAMILIES = {"admission", "block_defaults", "block_shapes", "drink_timing", "scalar_components", "entity_traits", "ground", "machine_owners", "parts", "startup_id_lists", "support"}
 
 
 def pinned_gameplay_adoption(port, current, old, inputs, adopt):
@@ -475,6 +476,8 @@ def prepare(port, current, previous, adopt, regenerate=(), bind_factory=(), fact
                 raise ValueError(f"{port}: review changed saved-field keys or types before migrating worlds")
             if "block_defaults" in names and before["block_defaults_source"] != products["block_defaults_source"]:
                 raise ValueError(f"{port}: review changed released block defaults before migrating worlds")
+            if "block_shapes" in names and before["block_shapes_source"] != products["block_shapes_source"]:
+                raise ValueError(f"{port}: review changed released block shapes before migrating worlds")
             if "scalar_components" in names and before["scalar_components_source"] != products["scalar_components_source"]:
                 raise ValueError(f"{port}: review changed released scalar component IDs or codecs before migrating stacks")
             if "book" in names:
@@ -711,7 +714,7 @@ def _initial_prepared(tasks, workers):
 # closure in the batch planner. Other generators may consult implicit
 # color, screen, sound or related port resources; use the ordinary
 # single-port writer until their exact input closure is separately added.
-_INITIAL_BATCH_FAMILIES = {"block_defaults", "machine"}
+_INITIAL_BATCH_FAMILIES = {"block_defaults", "block_shapes", "machine"}
 
 
 def initial_batch(entries, families, *, write=False, jobs=1):

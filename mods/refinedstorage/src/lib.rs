@@ -42,6 +42,7 @@ mod regulator;
 mod relay;
 mod release_block_components;
 mod release_block_defaults;
+mod release_block_shapes;
 mod release_catalog;
 mod release_finishers;
 mod release_layouts;

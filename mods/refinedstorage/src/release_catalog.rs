@@ -232,7 +232,6 @@ const FACES: [&str; 6] = ["down", "up", "north", "south", "west", "east"];
 const HORIZONTAL: [&str; 4] = ["north", "east", "south", "west"];
 const UP: [&str; 4] = ["up_north", "up_east", "up_south", "up_west"];
 const DOWN: [&str; 4] = ["down_north", "down_east", "down_south", "down_west"];
-const PORTABLE_GRID_DEPTH: f64 = 13.2 / 16.0;
 
 pub(crate) fn require(content: Content) -> Result<BlockItemDefaults, InterfaceUnavailable> {
     content.require_extension(WorldExtension::DescribeState)?;
@@ -480,16 +479,38 @@ pub(crate) fn register(
 }
 
 fn portable_grid_shape(direction: &str) -> CollisionBox {
-    let mut shape = CollisionBox {
-        min: [0.0; 3],
-        max: [1.0; 3],
-    };
+    use crate::release_block_shapes as geometry;
     match direction.split_once('_').map(|(_, horizontal)| horizontal) {
-        Some("north") => shape.min[2] = 1.0 - PORTABLE_GRID_DEPTH,
-        Some("south") => shape.max[2] = PORTABLE_GRID_DEPTH,
-        Some("west") => shape.min[0] = 1.0 - PORTABLE_GRID_DEPTH,
-        Some("east") => shape.max[0] = PORTABLE_GRID_DEPTH,
-        _ => shape.max[1] = PORTABLE_GRID_DEPTH,
+        Some("north") => geometry::PORTABLE_GRID_NORTH,
+        Some("south") => geometry::PORTABLE_GRID_SOUTH,
+        Some("west") => geometry::PORTABLE_GRID_WEST,
+        Some("east") => geometry::PORTABLE_GRID_EAST,
+        _ => geometry::PORTABLE_GRID_HORIZONTAL,
     }
-    shape
+}
+
+#[cfg(test)]
+mod released_geometry_tests {
+    use super::*;
+
+    #[test]
+    fn portable_grid_retains_existing_double_geometry_for_every_orientation() {
+        const DEPTH: f64 = 13.2 / 16.0;
+        for direction in HORIZONTAL.into_iter().chain(UP).chain(DOWN) {
+            let mut expected = CollisionBox {
+                min: [0.0; 3],
+                max: [1.0; 3],
+            };
+            match direction.split_once('_').map(|(_, horizontal)| horizontal) {
+                Some("north") => expected.min[2] = 1.0 - DEPTH,
+                Some("south") => expected.max[2] = DEPTH,
+                Some("west") => expected.min[0] = 1.0 - DEPTH,
+                Some("east") => expected.max[0] = DEPTH,
+                _ => expected.max[1] = DEPTH,
+            }
+            let actual = portable_grid_shape(direction);
+            assert_eq!(actual.min.map(f64::to_bits), expected.min.map(f64::to_bits));
+            assert_eq!(actual.max.map(f64::to_bits), expected.max.map(f64::to_bits));
+        }
+    }
 }

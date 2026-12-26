@@ -176,6 +176,12 @@ def generated(entry, goals, *, products=None, peers=None, settings_bindings=None
                 row.update(block_defaults=chosen)
                 if products is not None:
                     products["block_defaults_source"] = chosen
+            elif name == "block_shapes":
+                policy, _ = decode(rules.read_bytes(), rules)
+                expected, chosen = port_blocks.block_shapes_module(entry["jar"], policy, entry["sha256"])
+                row.update(block_shapes=chosen)
+                if products is not None:
+                    products["block_shapes_source"] = chosen
             elif name == "scalar_components":
                 policy, _ = decode(rules.read_bytes(), rules)
                 expected, chosen = port_factory_components.released_scalar_components_module(entry["jar"], policy, entry["sha256"])
