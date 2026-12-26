@@ -1806,6 +1806,9 @@ class TestStructures(unittest.TestCase):
             (0, string("pool", "demo:inn")),
             (1, config("demo:chests/vault_fallback")),  # No id, second palette is vault.
             (2, config("demo:chests/vault_authored") + string("id", "minecraft:vault")),
+            # Authored NBT id is the runtime factory input, even when the
+            # raw palette is not a vault (e.g. a later processor may replace it).
+            (3, config("demo:chests/vault_explicit_nonpalette") + string("id", "minecraft:vault")),
             (3, string("config", "unrelated malformed shape")),  # Not a vault.
             (3, config("demo:not_a_vault")),
             (2, config("demo:overridden_non_vault") + string("id", "minecraft:barrel")),
@@ -1819,6 +1822,7 @@ class TestStructures(unittest.TestCase):
                                           palette_last=palette_last, nbt_first=palette_last)
                 rows["structures/square.nbt"] = raw
                 rows["loot_tables/chests/vault_fallback.json"] = dict(type="minecraft:chest", pools=[])
+                rows["loot_tables/chests/vault_explicit_nonpalette.json"] = dict(type="minecraft:chest", pools=[])
                 rows["loot_tables/chests/vault_authored.json"] = {
                     "type": "minecraft:chest", "pools": [
                         {"rolls": 1, "conditions": "demo:vault_rule",
@@ -1829,8 +1833,10 @@ class TestStructures(unittest.TestCase):
                 row, = report["sets"]
                 self.assertNotIn("review", row)
                 self.assertEqual(report["templates"]["demo/structure/square.nbt"]["loot"],
-                                 ["demo:chests/vault_authored", "demo:chests/vault_fallback"])
+                                 ["demo:chests/vault_authored", "demo:chests/vault_explicit_nonpalette",
+                                  "demo:chests/vault_fallback"])
                 expected = {"demo/loot_table/chests/vault_authored.json",
+                            "demo/loot_table/chests/vault_explicit_nonpalette.json",
                             "demo/loot_table/chests/vault_fallback.json",
                             "demo/predicate/vault_rule.json"}
                 self.assertTrue(expected <= set(row["resources"]))
