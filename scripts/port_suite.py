@@ -2,11 +2,11 @@
 """Generate isolated native projects from releases and verify each supported subset."""
 
 import argparse
-from concurrent.futures import ThreadPoolExecutor, as_completed
 import copy
 import threading
 import hashlib
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -19,6 +19,7 @@ from pathlib import Path
 
 import port_art
 import port_batch
+import port_capacity
 import port_catalog
 import port_creatures
 import port_effects
@@ -434,17 +435,14 @@ def run(args):
     print(f"Output {root}", flush=True)
     fields = ("items", "foods", "blocks", "crops", "mobs", "recipes", "guarded", "inactive", "player_recipes", "unlocks", "tag_members",
               "java_files", "review")
-    jobs = max(1, int(getattr(args, "jobs", 1) or 1))
     summary_lock = threading.Lock()
     totals = Counter()
 
-    def _run_one(entry, pair, port_offset):
+    def _run_one(item, port):
+        entry, pair = item
         row = dict(entry, attempts=[])
-        worker_args = args
-        if port_offset:
-            worker_args = copy.copy(args)
-            base_port = int(getattr(args, "port_number", 25565))
-            worker_args.port_number = base_port + port_offset if base_port + port_offset < 65534 else base_port
+        worker_args = copy.copy(args)
+        worker_args.port_number = port
         try:
             if not isinstance(pair, Exception):
                 port_creatures.attach(pair, creatures)
@@ -462,17 +460,11 @@ def run(args):
 
     for first in range(0, len(entries), port_native.MAX_BATCH):
         batch = list(analyze(entries[first:first + port_native.MAX_BATCH], args.basin_bucket, providers))
-        if jobs == 1 or len(batch) <= 1:
-            for entry, pair in batch:
-                _run_one(entry, pair, 0)
-        else:
-            with ThreadPoolExecutor(max_workers=min(jobs, len(batch))) as pool:
-                futs = [
-                    pool.submit(_run_one, entry, pair, idx * 4)
-                    for idx, (entry, pair) in enumerate(batch)
-                ]
-                for fut in as_completed(futs):
-                    fut.result()
+        live = args.verify or args.verify_installed
+        request = getattr(args, "jobs", None) or (1 if live or args.write else "auto")
+        with port_capacity.workers(request, len(batch), "native" if live else "modules", root) as jobs:
+            base = getattr(args, "port_number", 25565)
+            port_capacity.run_on_ports(batch, jobs, base, 4, _run_one)
     follow_up(root, results)
     print(f"{len(results)} releases, {dict(totals)}. See {root / 'summary.json'} for exceptions.")
     drift = not args.write and any(r.get("project", {}).get("changes") for r in results)
@@ -505,7 +497,9 @@ def main(argv=None):
     asset_options(parser)
     parser.add_argument("--bin-dir", type=Path, help="directory containing pack-dev and moddedmc-bot")
     parser.add_argument("--port-number", type=int, default=25565)
-    parser.add_argument("-j", "--jobs", type=int, default=1, help="parallel suite workers (each gets an isolated port)")
+    parser.add_argument("-j", "--jobs", type=port_capacity.jobs,
+                        default=os.environ.get("MMC_PORT_JOBS", "").strip() or None,
+                        help="workers or auto (default auto for generation, 1 for live checks)")
     args = parser.parse_args(argv)
     if args.probe_mixed_repeats and not (args.verify or args.verify_installed):
         parser.error("--probe-mixed-repeats requires --verify or --verify-installed")

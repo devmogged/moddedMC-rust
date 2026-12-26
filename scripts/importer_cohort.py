@@ -12,8 +12,11 @@ import subprocess
 import sys
 import time
 import tomllib
+import zipfile
 
 import native_batch as nb
+import port_capacity
+import port_checks
 from port_clients import outcome
 from port_server import client_batch_command, client_command
 from port_jar import safe_path
@@ -58,7 +61,7 @@ def precheck(plan, width):
     require(isinstance(plan["revision"], str) and re.fullmatch("[a-f0-9]{40}", plan["revision"]),
             "full checkout revision required")
     rows = plan["tasks"]
-    require(type(width) is int and width > 0 and isinstance(rows, list) and 0 < len(rows) <= 128,
+    require((width == "auto" or type(width) is int and width > 0) and isinstance(rows, list) and 0 < len(rows) <= 128,
             "positive machine width and 1..128 finite tasks required")
     tasks, seen, ports = {}, set(), set()
     for row in rows:
@@ -85,7 +88,8 @@ def precheck(plan, width):
         require(identity not in seen, "duplicate operation in cohort")
         seen.add(identity)
         if kind == "native":
-            require(type(row["jobs"]) is int and 1 <= row["jobs"] <= width, "invalid native width")
+            require(type(row["jobs"]) is int and 1 <= row["jobs"] and
+                    (width == "auto" or row["jobs"] <= width), "invalid native width")
         elif kind == "stock":
             require(type(row["rigs"]) is bool, "invalid client fixture")
             if "scenarios" in row:
@@ -135,7 +139,7 @@ def drain(tasks, width, run, update, initial=None, stopping=lambda: False, overl
     def record(n, state, **fields):
         status[n] = state
         update(n, {"status": state, "at": time.time(), **fields})
-    with ThreadPoolExecutor(max_workers=min(len(tasks), width + 1)) as workers:
+    with ThreadPoolExecutor(max_workers=min(len(tasks), width + stock_slots + 1)) as workers:
         while len(status) < len(tasks) or active:
             reserve_full = False
             for n, row in tasks.items():
@@ -464,7 +468,25 @@ def stock_boots(report, trial, kit, scene, linux_natives=None, headless_audio=No
     return boots
 
 
-def execute(row, admitted, out, root, revision, stock_slots=1):
+def stock_batch(raw, code, scenes, trial, kit):
+    """Keep aggregate and per-case launcher evidence independent of warm reuse."""
+    require(isinstance(raw, list) and len(raw) == len(scenes),
+            "stock batch stdout did not return one report per scenario")
+    reports = []
+    for item, scene in zip(raw, scenes, strict=True):
+        require(isinstance(item, dict), "invalid client report")
+        data = outcome(item, code)
+        if data["status"] == "passed":
+            # A reused JVM has no same-case launch log. It requires the
+            # separate authenticated warm origin/PID contract, not an
+            # earlier scenario's launcher log.
+            data["verified_package_boots"] = stock_boots(item, trial, kit, scene)
+            data["launcher"] = str(Path(item["directory"]) / "launcher.log")
+        reports.append(data)
+    return reports
+
+
+def execute(row, admitted, out, root, revision, stock_slots=1, *, automatic=False):
     kind = row["kind"]
     privacy_gate()
     log, err = out / "stdout.log", out / "stderr.log"
@@ -478,6 +500,8 @@ def execute(row, admitted, out, root, revision, stock_slots=1):
         runner_flag = "--python" if m["version"] == 3 else "--pwsh"
         cmd = [sys.executable, "-B", str(root / "scripts/native_batch.py"), str(frozen),
                runner_flag, str(runner), "--jobs", str(row["jobs"])]
+        if automatic:
+            cmd.append("--share-jobs")
         if row.get("keep", False):
             cmd.append("--keep")
     else:
@@ -525,8 +549,34 @@ def execute(row, admitted, out, root, revision, stock_slots=1):
         receipt = root / "run/native-batches" / digest_obj(m) / "result.json"
         if code == 0:
             data = read_json(receipt)
+            result["peak_jobs"] = data.get("peak_jobs")
             require(data.get("status") == "passed" and data.get("passed") == len(m["cases"])
                     and not data.get("interrupted"), "incomplete native batch")
+        else:
+            # A duplicate launch exits before claiming a directory. Do not
+            # attribute a previous attempt's receipts to that failure.
+            with log.open(encoding="utf-8", errors="replace") as stream:
+                claimed = stream.readline(4096).strip() == f"Batch: {receipt.parent}"
+            if claimed and receipt.is_file():
+                data = read_json(receipt)
+                result["peak_jobs"] = data.get("peak_jobs")
+                result["reason"] = data.get("reason", "native batch failed")
+                for case in m["cases"]:
+                    path = receipt.parent / (case["name"] + ".result.json")
+                    if path.is_file():
+                        detail = read_json(path)
+                        if detail.get("status") != "passed":
+                            result["first"] = dict(case=case["name"], **detail)
+                            if detail.get("status") == "failed":
+                                tests = receipt.parent / "snapshot/tests"
+                                scene = tests / "scenarios" / (case["name"] + ".txt")
+                                _, steps = port_checks.fixture_input(scene, tests)
+                                failure = port_checks.first_failure(receipt.parent / (case["name"] + ".log"),
+                                                                    "see raw runner output", steps=steps)
+                                result["first"] = dict(case=case["name"], **failure)
+                            break
+            else:
+                result["reason"] = "no new native receipt, inspect stderr and any earlier claim"
         result["receipt"] = str(receipt)
     else:
         clean(root, revision)
@@ -534,20 +584,8 @@ def execute(row, admitted, out, root, revision, stock_slots=1):
             prep(row, root, revision)  # Re-pin actual binaries, assets, package set and fixture.
             raw = json.loads(log.read_bytes())
             if "scenarios" in row:
-                require(isinstance(raw, list) and len(raw) == len(scenes),
-                        "stock batch stdout did not return one report per scenario")
-                reports = []
-                all_passed = code == 0
-                for item, scene in zip(raw, scenes):
-                    data = outcome(item, 0 if item.get("passed") else (code or 1))
-                    if data["status"] == "passed":
-                        data["verified_package_boots"] = stock_boots(item, trial, row["kit"], scene, row["rig"].get("linux_natives"))
-                        if "linux_natives" in row["rig"]:
-                            data["verified_linux_native_mirror"] = row["rig"]["linux_natives"]["sha256"]
-                    else:
-                        all_passed = False
-                    reports.append(data)
-                result.update(ok=all_passed, reports=reports)
+                reports = stock_batch(raw, code, scenes, trial, row["kit"])
+                result.update(ok=code == 0 and all(r["status"] == "passed" for r in reports), reports=reports)
             else:
                 data = outcome(raw, code)
                 if data["status"] == "passed":
@@ -574,13 +612,59 @@ def execute(row, admitted, out, root, revision, stock_slots=1):
     return result
 
 
+def status(plan, root):
+    """Read only this plan's state. A missing terminal result never authorizes replay."""
+    tasks, _ = precheck(plan, "auto")
+    out = safe_path(root / "run/importer-cohorts" / digest_obj(plan), directory=True)
+    require(out.is_dir(), "no claim for this exact plan")
+    now = time.time()
+    rows = {}
+    for name, task in tasks.items():
+        path = safe_path(out / name / "state.json")
+        state = read_json(path) if path.exists() else {}
+        row = dict(status=state.get("status", "pending"), kind=task["kind"])
+        if row["status"] == "pending":
+            row["after"] = task["after"]
+        if "eligible" in state:
+            row["queue_s"] = round(state.get("dispatched", now if row["status"] == "eligible" else state["at"])
+                                   - state["eligible"], 2)
+        if "dispatched" in state:
+            end = now if row["status"] == "running" else state["at"]
+            row["run_s"] = round(end - state["dispatched"], 2)
+            process = safe_path(path.with_name("process.json"))
+            if process.is_file():
+                child = read_json(process)
+                row["pid"] = child["pid"]
+                row["setup_s"] = round(child["start"] - state["dispatched"], 2)
+        for field in ("first", "reason", "jobs", "peak_jobs", "exit", "receipt"):
+            if field in state:
+                row[field] = state[field]
+        reports = state.get("reports", [state.get("report", {})])
+        for report in reports:
+            if "first" in report:
+                row["first"] = report["first"]
+                break
+        rows[name] = row
+    terminal = safe_path(out / "result.json")
+    return dict(directory=str(out), status=read_json(terminal)["status"] if terminal.exists() else "unconfirmed",
+                tasks=rows)
+
+
 def dispatch(plan, width, root, overlap_light, stock_slots=1):
     privacy_gate()
     tasks, ports = precheck(plan, width)
+    automatic = width == "auto"
+    if automatic:
+        capacity = port_capacity.snapshot(root)
+        width = port_capacity.width("native", capacity)
+        print(f"Native capacity: {width} ({capacity})", flush=True)
     out = root / "run/importer-cohorts" / digest_obj(plan)
     require(not (root / "run").is_symlink() and not out.parent.is_symlink(), "redirected cohort root")
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.mkdir()  # Reconnect: inspect the exact plan/PIDs/results; do not double start.
+    try:
+        out.mkdir()
+    except FileExistsError as exc:
+        raise FileExistsError(f"cohort already claimed at {out}. Use --status to inspect the existing run") from exc
     print(f"Cohort: {out}", flush=True)
     nb.put(out / "plan.json", plan)
     admitted, states, initial, operations = {}, {}, {}, set()
@@ -592,7 +676,10 @@ def dispatch(plan, width, root, overlap_light, stock_slots=1):
             record["dispatched"] = event["at"]
         record.update(event)
         nb.put(out / n / "state.json", record)
-        print(f"{n}: {event['status']}", flush=True)
+        detail = event.get("first") or event.get("reason") or event.get("report", {}).get("first")
+        if not detail:
+            detail = next((r["first"] for r in event.get("reports", []) if "first" in r), None)
+        print(f"{n}: {event['status']}" + (f" {str(detail)[:600]}" if detail else ""), flush=True)
     # One admission of each independent input. Bad inputs block their own dependents, not the room.
     for n, row in tasks.items():
         (out / n).mkdir()
@@ -632,6 +719,9 @@ def dispatch(plan, width, root, overlap_light, stock_slots=1):
     def work(row):
         node = out / row["id"]
         try:
+            if automatic and row["kind"] == "native":
+                result = execute(row, admitted[row["id"]], node, root, plan["revision"], automatic=True)
+                return dict(result, jobs=row["jobs"])
             return execute(row, admitted[row["id"]], node, root, plan["revision"], stock_slots=stock_slots)
         except (OSError, ValueError, TypeError, KeyError, RuntimeError, subprocess.SubprocessError) as error:
             return {"ok": False, "no_process": not (node / "process.json").is_file(), "reason": str(error)[:1000]}
@@ -639,6 +729,11 @@ def dispatch(plan, width, root, overlap_light, stock_slots=1):
     stop = []
     old = {s: signal.signal(s, lambda *_: stop.append(True)) for s in (signal.SIGTERM, signal.SIGINT)}
     try:
+        # Validate requested counts against frozen manifests before adapting
+        # dispatch. Plan identity and case sets never change.
+        if automatic:
+            tasks = {n: dict(t, jobs=min(t["jobs"], width)) if t["kind"] == "native" else t
+                     for n, t in tasks.items()}
         ok = drain(tasks, width, work, update, initial, lambda: bool(stop), overlap_light, stock_slots=stock_slots)
         nb.put(out / "result.json", {"status": "passed" if ok and not stop else "not_passed", "tasks": states})
         return int(not ok or bool(stop))
@@ -647,15 +742,107 @@ def dispatch(plan, width, root, overlap_light, stock_slots=1):
             signal.signal(sig, handler)
 
 
+def prepare_native(argv):
+    """Draft one reviewable cohort from an explicit kit, using only tracked fixture bytes."""
+    parser = argparse.ArgumentParser(description=prepare_native.__doc__)
+    parser.add_argument("output", type=Path, help="new directory for native.json and cohort.json")
+    source = parser.add_mutually_exclusive_group(required=True)
+    source.add_argument("--scenario", action="append", default=[], help="trusted fixture name, repeat for a batch")
+    source.add_argument("--jar", help="verified release for selection via local hook bindings")
+    parser.add_argument("--port-dir", help="reviewed Rust port for --jar")
+    parser.add_argument("--against", help="previous JAR for an update")
+    parser.add_argument("--select", action="append", default=[], help="handler or mechanic selector for --jar")
+    parser.add_argument("--port-number", type=int, required=True, help="first reserved server/pack port pair")
+    parser.add_argument("--server", required=True, type=Path)
+    parser.add_argument("--bot", required=True, type=Path)
+    parser.add_argument("--mods-directory", required=True, type=Path, help="exact immutable .mmc kit")
+    parser.add_argument("--asset-jar", action="append", type=Path, default=[])
+    parser.add_argument("--pwsh", type=Path, help="use the PowerShell v2 profile instead of Python v3")
+    args = parser.parse_args(argv)
+    if bool(args.jar) != bool(args.port_dir) or (not args.jar and (args.against or args.select)):
+        parser.error("use --jar with --port-dir for --against or --select")
+
+    def file_pin(path, *, executable=False):
+        path = path.resolve(strict=True)
+        require(path.is_file() and (not executable or os.access(path, os.X_OK)), f"not a usable file: {path}")
+        return dict(path=str(path), sha256=nb.sha(path))
+
+    try:
+        privacy_gate()
+        root = nb.ROOT
+        revision = nb.git(root, "rev-parse", "HEAD").decode().strip()
+        clean(root, revision)
+        selection = {}
+        if args.jar:
+            entry = dict(port=args.port_dir, jar=args.jar)
+            if args.against:
+                entry["against"] = args.against
+            args.with_package = []
+            report = port_checks.select([entry], args)
+            release, = report["releases"]
+            selection = dict(jar_sha256=release["sha256"], client=report["client"], unlinked=release["unlinked"])
+            args.scenario = [case["scenario"] for case in report["cases"]]
+            if not args.scenario:
+                print(json.dumps(dict(selection, cases=[], reason="no linked server scenarios")))
+                return 1
+        out = safe_path(args.output.absolute(), directory=True)
+        require(not out.exists(), "choose a new output directory")
+        if out.is_relative_to(root):
+            ignored = subprocess.run(["git", "-C", str(root), "check-ignore", "-q", "--", str(out / "cohort.json")])
+            require(ignored.returncode == 0, "use an ignored output under cache/ or a directory outside the checkout")
+        mods = args.mods_directory.resolve(strict=True)
+        files = sorted(p for p in mods.iterdir() if p.suffix.lower() == ".mmc")
+        require(files and all(nb.MOD.fullmatch(p.name) and p.is_file() for p in files), "invalid or empty kit")
+        cases = [dict(name=name, port=args.port_number + 2 * i, seed=nb.DEFAULT_SEED)
+                 for i, name in enumerate(args.scenario)]
+        interpreter = (args.pwsh or Path(sys.executable)).resolve(strict=True)
+        kind, runner = ("pwsh", nb.RUNNER) if args.pwsh else ("python", nb.FAST_RUNNER)
+        assets = [file_pin(p) for p in args.asset_jar]
+        paths = [pin["path"] for pin in assets]
+        require(len(paths) == len(set(paths)) and all(os.pathsep not in p for p in paths), "invalid asset path list")
+        manifest = dict(version=2 if args.pwsh else 3, profile="importer", revision=revision, cases=cases,
+                        server=file_pin(args.server, executable=True), bot=file_pin(args.bot, executable=True),
+                        mods_directory=str(mods), packages={p.name: nb.sha(p) for p in files}, asset_jars=assets,
+                        **{kind + "_sha256": file_pin(interpreter, executable=True)["sha256"]})
+        nb.validate(manifest)
+        nb.freeze(root, revision, None, cases, manifest["packages"], "importer", runner)
+        nb.validate(manifest)
+        if not args.pwsh:
+            from fast_scenario import read_strict_scenario
+            for case in cases:
+                try:
+                    read_strict_scenario(root / "tests/scenarios" / (case["name"] + ".txt"))
+                except ValueError as exc:
+                    raise ValueError(f"{case['name']}: {exc}. Review for --pwsh or the ordinary runner") from exc
+        existing = root / "run/native-batches" / digest_obj(manifest)
+        require(not existing.exists(), f"batch already claimed, inspect {existing}")
+        out.mkdir(parents=True, exist_ok=False)
+        nb.put(out / "native.json", manifest)
+        task = dict(id="native", kind="native", after=[], jobs=len(cases),
+                    manifest=file_pin(out / "native.json"), **{kind: str(interpreter)})
+        plan = dict(version=1, revision=revision, tasks=[task])
+        nb.put(out / "cohort.json", plan)
+        print(json.dumps(dict(selection, plan=str(out / "cohort.json"), sha256=nb.sha(out / "cohort.json"),
+                              revision=revision, cases=cases, packages=sorted(manifest["packages"]))))
+        return 0
+    except (OSError, ValueError, RuntimeError, zipfile.BadZipFile, subprocess.SubprocessError) as error:
+        parser.exit(1, f"prepare-native: {error}\n")
+
+
 def main(argv):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("plan", type=Path)
     parser.add_argument("--sha256", required=True, help="independently reviewed local cohort digest")
-    parser.add_argument("--native-slots", type=int, default=1, help="measured compatible Native width")
+    parser.add_argument("--status", action="store_true", help="show prior results, waits and failures without launching")
+    parser.add_argument("--native-slots", type=port_capacity.jobs, default="auto", help="Native width or auto")
     parser.add_argument("--overlap-modules", action="store_true", help="allow one measured light read-only codegen check beside gameplay")
     parser.add_argument("--stock-slots", type=int, default=1, help="concurrent stock-client Xvfb slots (1..=16; sets MMC_CLIENT_SLOTS)")
     args = parser.parse_args(argv)
     try:
-        return dispatch(read_json(args.plan, args.sha256), args.native_slots, nb.ROOT, args.overlap_modules, stock_slots=args.stock_slots)
+        plan = read_json(args.plan, args.sha256)
+        if args.status:
+            print(json.dumps(status(plan, nb.ROOT), sort_keys=True))
+            return 0
+        return dispatch(plan, args.native_slots, nb.ROOT, args.overlap_modules, stock_slots=args.stock_slots)
     except (OSError, ValueError, KeyError, RuntimeError, TypeError, subprocess.SubprocessError) as e:
         parser.exit(1, f"cohort: {e}\n")

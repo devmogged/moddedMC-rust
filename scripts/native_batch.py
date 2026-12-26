@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Run a finite, reviewed Native test matrix from git blobs, without checking out its revision."""
 import argparse
-import concurrent.futures
 import hashlib
+import io
 import json
 import os
 from pathlib import Path, PurePosixPath
@@ -15,8 +15,9 @@ import sys
 import threading
 import time
 
+import port_capacity
 from port_server import played
-from port_trial import pinned_asset_cache_preflight
+from port_trial import DEFAULT_SEED, pinned_asset_cache_preflight
 
 ROOT = Path(__file__).resolve().parents[1]
 STAMP = re.compile(r"[a-f0-9]{64}")
@@ -110,47 +111,72 @@ def allowed(path):
 
 
 def freeze(repo, rev, folder, cases, packages, profile=None, runner=RUNNER):
-    """Select only regular tracked input blobs. Unhandled file-bearing directives fail closed."""
+    """Verify tracked input blobs. With no destination, infer seeds for a draft without staging files."""
     need(git(repo, "rev-parse", "--verify", rev + "^{commit}").decode().strip() == rev, "not a local commit")
-    seen = {}
+    seen, preview = {}, {}
     total = 0
 
-    def stage(path):
+    def stage(*paths):
         nonlocal total
-        need(allowed(path), f"not a fixture path: {path}")
-        if path in seen:
+        paths = list(dict.fromkeys(p for p in paths if p not in seen))
+        if not paths:
             return
-        raw = git(repo, "ls-tree", "-z", rev, "--", ":(literal)" + path)
-        need(raw and raw.count(b"\0") == 1, f"missing or ambiguous input: {path}")
-        meta, found = raw[:-1].split(b"\t", 1)
-        mode, kind, oid = meta.decode("ascii").split()
-        need(found.decode() == path and kind == "blob" and mode in ("100644", "100755"),
-             f"not a regular tracked file: {path}")
-        size = int(git(repo, "cat-file", "-s", oid))
-        total += size
-        need(size <= 8 << 20 and total <= 32 << 20, "capsule exceeds text-fixture scope; use ordinary runner")
-        data = git(repo, "cat-file", "blob", oid)
-        need(len(data) == size and b"\0" not in data, f"not a complete text fixture: {path}")
-        dest = folder / path
-        dest.parent.mkdir(exist_ok=True, parents=True)
-        with dest.open("xb") as f:
-            f.write(data)
-        dest.chmod(0o555 if mode == "100755" else 0o444)
-        seen[path] = oid
+        for path in paths:
+            need(allowed(path), f"not a fixture path: {path}")
+        raw = git(repo, "ls-tree", "-lz", rev, "--", *(":(literal)" + p for p in paths))
+        entries = {}
+        for line in raw.split(b"\0"):
+            if not line:
+                continue
+            meta, found = line.split(b"\t", 1)
+            mode, kind, oid, size = meta.decode("ascii").split()
+            path = found.decode()
+            need(kind == "blob" and mode in ("100644", "100755") and path not in entries,
+                 f"not a regular tracked file: {path}")
+            total += int(size)
+            need(int(size) <= 8 << 20 and total <= 32 << 20, "capsule exceeds text-fixture scope; use ordinary runner")
+            entries[path] = mode, oid, int(size)
+        for path in paths:
+            need(path in entries, f"missing or ambiguous input: {path}")
+        # Only request size-checked regular blobs. Check each frame against the
+        # requested Git object, even when multiple fixtures have identical bytes.
+        request = "".join(entries[p][1] + "\n" for p in paths).encode("ascii")
+        stream = io.BytesIO(subprocess.check_output(["git", "-C", str(repo), "cat-file", "--batch"], input=request))
+        for path in paths:
+            mode, oid, size = entries[path]
+            need(stream.readline() == f"{oid} blob {size}\n".encode("ascii"), f"wrong fixture object: {path}")
+            data = stream.read(size)
+            need(len(data) == size and b"\0" not in data and stream.read(1) == b"\n",
+                 f"not a complete text fixture: {path}")
+            if folder is None:
+                preview[path] = data
+            else:
+                dest = folder / path
+                dest.parent.mkdir(exist_ok=True, parents=True)
+                with dest.open("xb") as f:
+                    f.write(data)
+                dest.chmod(0o555 if mode == "100755" else 0o444)
+            seen[path] = oid
+        need(not stream.read(1), "unexpected extra Git object")
 
-    stage(runner)
+    def lines(path):
+        data = preview[path] if folder is None else (folder / path).read_bytes()
+        return data.decode("utf-8-sig").splitlines()
+
+    # Keep literal path lists below the Windows process command-line limit.
+    inputs = [runner, *(f"tests/scenarios/{row['name']}.txt" for row in cases)]
+    for first in range(0, len(inputs), 64):
+        stage(*inputs[first:first + 64])
     for row in cases:
         path = f"tests/scenarios/{row['name']}.txt"
-        stage(path)
         configs, declared = {}, set()
         booted = running = False
         authored_seed = None
-        for line in (folder / path).read_text(encoding="utf-8-sig").splitlines():
+        for line in lines(path):
             # Match the first literal seed directive the underlying runner would otherwise honor.
             if authored_seed is None and line.lstrip().startswith("#"):
                 if m := re.search(r"\s-Seed\s+(-?\d+)\b", line, re.I):
                     authored_seed = int(m[1])
-                    need(authored_seed == row["seed"], f"{path}: plan seed differs from authored {authored_seed}")
             words = line.strip().split()
             if not words or words[0].startswith("#"):
                 continue
@@ -159,7 +185,7 @@ def freeze(repo, rev, folder, cases, packages, profile=None, runner=RUNNER):
                 need(len(words) == 2 and re.fullmatch(r"[a-z][a-z0-9_-]{0,79}", words[1]), f"bad steps: {line}")
                 helper = f"tests/fixtures/scenario-steps/{words[1]}.txt"
                 stage(helper)
-                for step in (folder / helper).read_text(encoding="utf-8-sig").splitlines():
+                for step in lines(helper):
                     step = step.strip()
                     if step and not step.startswith("#"):
                         need(step.split()[0] in {"cmd", "wait", "expect", "expect-all", "await", "await-all",
@@ -202,8 +228,12 @@ def freeze(repo, rev, folder, cases, packages, profile=None, runner=RUNNER):
                     booted = running = True
                 elif op in {"stop", "crash", "await-crash"}:
                     running = False
-        if profile == "importer" and authored_seed is None:
-            need(row["seed"] == 12345, f"{path}: importer default seed is 12345")
+        if folder is None:
+            row["seed"] = DEFAULT_SEED if authored_seed is None else authored_seed
+        elif authored_seed is not None:
+            need(authored_seed == row["seed"], f"{path}: plan seed differs from authored {authored_seed}")
+        elif profile == "importer":
+            need(row["seed"] == DEFAULT_SEED, f"{path}: importer default seed is {DEFAULT_SEED}")
         need(booted and declared == set(packages),
              f"{path}: declare the exact kit before boot; use ordinary runner for implicit dependencies")
     return seen
@@ -215,7 +245,7 @@ def put(path, data):
     tmp.replace(path)
 
 
-def run(plan, root, shell, jobs, keep):
+def run(plan, root, shell, jobs, keep, *, automatic=False):
     validate(plan)
     need(type(jobs) is int and jobs >= 1, "jobs must be positive")
     fast_mode = plan["version"] == 3
@@ -371,8 +401,7 @@ def run(plan, root, shell, jobs, keep):
     # On a normal interrupt do not launch the remaining queue. Let owned children flush and exit.
     previous = {sig: signal.signal(sig, lambda *_: stop.set()) for sig in (signal.SIGINT, signal.SIGTERM)}
     try:
-        with concurrent.futures.ThreadPoolExecutor(max_workers=min(jobs, len(plan["cases"]))) as ex:
-            passed = list(ex.map(one, plan["cases"]))
+        passed, peak = port_capacity.run_jobs(plan["cases"], one, jobs, "native", root, automatic=automatic)
         inputs(plan)  # Fail closed if a referenced binary/package/asset was replaced during the batch.
         need(sha(Path(shell)) == (plan["python_sha256"] if fast_mode else plan["pwsh_sha256"]), "Runner interpreter changed during batch")
         if jars:
@@ -380,7 +409,7 @@ def run(plan, root, shell, jobs, keep):
                 pinned_asset_cache_preflight(snap / "run" / row["name"], jars)
         ok = all(passed) and not stop.is_set()
         put(out / "result.json", {"status": "passed" if ok else "not_passed", "passed": sum(passed),
-                                   "cases": len(passed), "interrupted": stop.is_set()})
+                                   "cases": len(passed), "peak_jobs": peak, "interrupted": stop.is_set()})
         return 0 if ok else 1
     except Exception as e:
         put(out / "result.json", {"status": "invalidated", "reason": str(e)})
@@ -395,12 +424,16 @@ if __name__ == "__main__":
     p.add_argument("plan", type=Path, help="local reviewed JSON manifest; never a shell program")
     p.add_argument("--pwsh", default="pwsh")
     p.add_argument("--python", default=None, help="explicit Python 3 executable for version 3 plans")
-    p.add_argument("--jobs", type=int, default=1, help="measured compatible parallelism on this machine")
+    p.add_argument("--jobs", type=port_capacity.jobs, default="auto", help="parallel case count or auto")
+    p.add_argument("--share-jobs", action="store_true", help="treat a numeric --jobs as an automatic upper bound")
     p.add_argument("--keep", action="store_true", help="retain generated worlds for paid/cold failure diagnosis")
     args = p.parse_args()
     try:
         plan_obj = json.loads(args.plan.read_text(encoding="utf-8"))
         interp = args.python if (plan_obj.get("version") == 3 and args.python) else args.pwsh
-        sys.exit(run(plan_obj, ROOT, interp, args.jobs, args.keep))
+        validate(plan_obj)
+        automatic = args.jobs == "auto" or args.share_jobs
+        jobs = len(plan_obj["cases"]) if args.jobs == "auto" else args.jobs
+        sys.exit(run(plan_obj, ROOT, interp, jobs, args.keep, automatic=automatic))
     except (OSError, TypeError, ValueError, subprocess.SubprocessError) as exc:
         sys.exit(f"Native batch: {exc}")
