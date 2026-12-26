@@ -1532,6 +1532,21 @@ pub struct ItemDefaultsV1Removals {
     pub add_item_with_removals: unsafe extern "C" fn(Reg, *const ContentItemDefinition, Str) -> i32,
 }
 
+/// Append-only registration policy. Earlier prefixes retain their layouts.
+#[repr(C)]
+pub struct ItemDefaultsV1FixedPotion {
+    pub base: ItemDefaultsV1Removals,
+    /// Require registered potion contents and count a use only at this item's native in-hand finish.
+    pub fixed_potion: unsafe extern "C" fn(Reg, Str) -> i32,
+}
+const _: () = {
+    assert!(std::mem::offset_of!(ItemDefaultsV1FixedPotion, base) == 0);
+    assert!(
+        std::mem::offset_of!(ItemDefaultsV1FixedPotion, fixed_potion)
+            == std::mem::size_of::<ItemDefaultsV1Removals>()
+    );
+};
+
 pub const PLAYER_FOOD: &str = "moddedmc:player_food";
 #[repr(C)]
 pub struct PlayerFoodV1 {
@@ -3047,6 +3062,30 @@ pub struct FluidWorldV1RetainedSources {
     pub base: FluidWorldV1Placement,
     /// Declare an owner's dry/wet state pair and its canonical still fluid.
     pub register_retained_source: unsafe extern "C" fn(Reg, Str, Str, Str) -> i32,
+}
+
+/// Apply a short list of ordinary status effects to each other living entity
+/// in the emitter's inflated collision box. Lists and handles are borrowed
+/// only during the call. No change to the existing entities table.
+pub const LIVING_AREA_EFFECTS: &str = "moddedmc:living_area_effects";
+pub const MAX_LIVING_AREA_EFFECTS: usize = 8;
+pub const MAX_LIVING_EFFECT_INFLATION: f64 = 16.0;
+
+/// A standalone sized table for a single validated living-actor pulse.
+#[repr(C)]
+pub struct LivingAreaEffectsV1 {
+    pub size: usize,
+    /// True when the whole request was admitted, even if no living body was in range.
+    pub apply: unsafe extern "C" fn(
+        emitter: EntityRef,
+        expansion: Vec3,
+        names: *const Str,
+        count: usize,
+        duration: i32,
+        amplifier: u8,
+        ambient: bool,
+        visible: bool,
+    ) -> bool,
 }
 
 pub const ENTITIES: &str = "moddedmc:entities";

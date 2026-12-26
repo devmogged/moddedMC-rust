@@ -25,10 +25,33 @@ impl ClientSlot {
         let root = PathBuf::from(std::env::var_os("PUBLIC").ok_or("PUBLIC is not set")?);
         #[cfg(not(windows))]
         let root = PathBuf::from("/tmp");
-        Self::acquire_at(&root.join(SLOT_FILE))
+        let slots = configured_slot_count();
+        let wait = std::env::var_os("MMC_CLIENT_WAIT").is_some_and(|value| value == "block");
+        Self::acquire_in(&root, slots, wait)
     }
 
-    fn acquire_at(path: &Path) -> Result<Self, String> {
+    fn acquire_in(root: &Path, slots: usize, wait: bool) -> Result<Self, String> {
+        let slots = slots.clamp(1, 16);
+        if slots == 1 {
+            return Self::acquire_single(&root.join(SLOT_FILE), wait);
+        }
+        loop {
+            for index in 0..slots {
+                let path = slot_path(root, index);
+                match Self::try_acquire_at(&path) {
+                    Ok(Some(slot)) => return Ok(slot),
+                    Ok(None) => {}
+                    Err(error) => return Err(error),
+                }
+            }
+            if !wait {
+                return Err("graphical client slot is occupied".into());
+            }
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        }
+    }
+
+    fn acquire_single(path: &Path, wait: bool) -> Result<Self, String> {
         let file = File::options()
             .create(true)
             .truncate(false)
@@ -38,7 +61,7 @@ impl ClientSlot {
             .map_err(|error| format!("opening client slot {}: {error}", path.display()))?;
         // MMC_CLIENT_WAIT=block queues for the slot instead of reporting it busy, so a run
         // started in the background takes the slot as soon as the previous one releases it.
-        let locked = if std::env::var_os("MMC_CLIENT_WAIT").is_some_and(|wait| wait == "block") {
+        let locked = if wait {
             file.lock().map_err(TryLockError::Error)
         } else {
             file.try_lock()
@@ -50,6 +73,47 @@ impl ClientSlot {
                 Err(format!("locking client slot {}: {error}", path.display()))
             }
         }
+    }
+
+    fn try_acquire_at(path: &Path) -> Result<Option<Self>, String> {
+        let file = File::options()
+            .create(true)
+            .truncate(false)
+            .read(true)
+            .write(true)
+            .open(path)
+            .map_err(|error| format!("opening client slot {}: {error}", path.display()))?;
+        match file.try_lock() {
+            Ok(()) => Ok(Some(Self { _file: file })),
+            Err(TryLockError::WouldBlock) => Ok(None),
+            Err(TryLockError::Error(error)) => {
+                Err(format!("locking client slot {}: {error}", path.display()))
+            }
+        }
+    }
+}
+
+fn slot_path(root: &Path, index: usize) -> PathBuf {
+    if index == 0 {
+        root.join(SLOT_FILE)
+    } else {
+        root.join(format!("moddedmc-harness-client-slot-{index}.lock"))
+    }
+}
+
+fn configured_slot_count() -> usize {
+    // Headless Linux Xvfb runs each own an isolated display, Openbox instance,
+    // RunDir, and token, so MMC_CLIENT_SLOTS=N allows parallel client checks.
+    #[cfg(target_os = "linux")]
+    {
+        std::env::var("MMC_CLIENT_SLOTS")
+            .ok()
+            .and_then(|value| value.trim().parse::<usize>().ok())
+            .map_or(1, |value| value.clamp(1, 16))
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        1
     }
 }
 
@@ -211,19 +275,33 @@ impl RunArtifacts {
     /// Collect only known artifact paths after the owned client has exited.
     /// Missing files are normal on a launcher failure. Do not follow links.
     pub fn collect_client(&self) -> Result<Vec<PathBuf>, String> {
+        self.collect_client_from(&self.client_directory)
+    }
+
+    /// Collect known client artifact paths from an explicit client directory
+    /// (used by warm-JVM `client-batch` runs where one client directory is
+    /// shared across consecutive scenarios).
+    pub fn collect_client_from(&self, client_directory: &Path) -> Result<Vec<PathBuf>, String> {
         let mut artifacts = Vec::new();
         for relative in [
+            "companion-build.json",
             "game/logs/latest.log",
             "game/logs/debug.log",
             "game/crash-reports",
             "screenshots",
         ] {
-            if !plain_path(&self.client_directory, Path::new(relative))
+            if !plain_path(client_directory, Path::new(relative))
                 .map_err(|error| error.to_string())?
             {
                 continue;
             }
-            let source = self.client_directory.join(relative);
+            let source = client_directory.join(relative);
+            if relative == "companion-build.json" {
+                let metadata = fs::symlink_metadata(&source).map_err(|error| error.to_string())?;
+                if !metadata.is_file() || is_link(&metadata) || metadata.len() > 16 * 1024 {
+                    return Err("invalid Companion build receipt in the client run".into());
+                }
+            }
             let destination = self.directory.join("client").join(relative);
             copy_artifacts(&source, &destination, &self.directory, &mut artifacts)
                 .map_err(|error| format!("collecting {}: {error}", source.display()))?;
@@ -234,11 +312,16 @@ impl RunArtifacts {
 
     /// Call only once the client is stopped and its evidence has been copied.
     pub fn remove_client_directory(&self) -> Result<(), String> {
-        match fs::remove_dir_all(&self.client_directory) {
-            Ok(()) => Ok(()),
-            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
-            Err(error) => Err(error.to_string()),
-        }
+        self.remove_client_directory_from(&self.client_directory)
+    }
+
+    /// Remove a previous generated warm-client run from the same cache.
+    pub fn remove_client_directory_from(&self, path: &Path) -> Result<(), String> {
+        let cache = self
+            .client_directory
+            .parent()
+            .ok_or("client cache has no parent")?;
+        remove_owned_client_run(cache, path)
     }
 
     /// Retain the latest three run directories. Never delete the scenario root
@@ -276,6 +359,67 @@ fn is_link(metadata: &fs::Metadata) -> bool {
     {
         metadata.file_type().is_symlink()
     }
+}
+
+/// Stop a shared client before its generated run can be removed or replaced.
+pub fn drain_owned_client<T>(
+    shared: &mut Option<(T, PathBuf)>,
+    cache: &Path,
+    stop: impl FnOnce(&mut T) -> Result<(), String>,
+) -> Result<(), String> {
+    if let Some((mut client, path)) = shared.take() {
+        stop(&mut client)
+            .map_err(|error| format!("shared client shutdown failed; cache retained: {error}"))?;
+        remove_owned_client_run(cache, &path)?;
+    }
+    Ok(())
+}
+
+/// Clear the old screenshots only after the preceding report was finalized successfully.
+pub fn prepare_warm_client_reuse(
+    report: &ClientReport,
+    cache: &Path,
+    path: &Path,
+) -> Result<bool, String> {
+    if report.status != Status::Pass || report.error.is_some() {
+        return Ok(false);
+    }
+    validate_owned_client_run(cache, path)?;
+    match fs::symlink_metadata(path) {
+        Ok(metadata) if metadata.is_dir() && !is_link(&metadata) => {}
+        Ok(_) => return Err("refusing to reuse a linked or non-directory client run".into()),
+        Err(error) => return Err(error.to_string()),
+    }
+    remove_plain_directory(&path.join("screenshots"))?;
+    Ok(true)
+}
+
+fn validate_owned_client_run(cache: &Path, path: &Path) -> Result<(), String> {
+    let cache = std::path::absolute(cache).map_err(|error| error.to_string())?;
+    if path.parent() != Some(cache.as_path())
+        || !path
+            .file_name()
+            .and_then(|name| name.to_str())
+            .is_some_and(run_name)
+    {
+        return Err("refusing to remove or reuse a non-owned client run directory".into());
+    }
+    Ok(())
+}
+
+fn remove_plain_directory(path: &Path) -> Result<(), String> {
+    match fs::symlink_metadata(path) {
+        Ok(metadata) if metadata.is_dir() && !is_link(&metadata) => {}
+        Ok(_) => return Err("refusing to remove a linked or non-directory client run".into()),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
+        Err(error) => return Err(error.to_string()),
+    }
+    fs::remove_dir_all(path).map_err(|error| error.to_string())
+}
+
+fn remove_owned_client_run(cache: &Path, path: &Path) -> Result<(), String> {
+    validate_owned_client_run(cache, path)?;
+    remove_plain_directory(path)
 }
 
 fn plain_path(root: &Path, relative: &Path) -> io::Result<bool> {
@@ -342,4 +486,235 @@ fn copy_artifacts(
         );
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn single_slot_blocks_second_acquire_until_released() {
+        let dir = tempfile::tempdir().ok();
+        assert!(dir.is_some());
+        if let Some(dir) = dir {
+            let first = ClientSlot::acquire_in(dir.path(), 1, false);
+            assert!(first.is_ok());
+            let second = ClientSlot::acquire_in(dir.path(), 1, false);
+            assert!(second.is_err());
+            drop(first);
+            let third = ClientSlot::acquire_in(dir.path(), 1, false);
+            assert!(third.is_ok());
+        }
+    }
+
+    #[test]
+    fn multi_slot_allows_bounded_parallel_acquires() {
+        let dir = tempfile::tempdir().ok();
+        assert!(dir.is_some());
+        if let Some(dir) = dir {
+            let s1 = ClientSlot::acquire_in(dir.path(), 2, false);
+            let s2 = ClientSlot::acquire_in(dir.path(), 2, false);
+            let s3 = ClientSlot::acquire_in(dir.path(), 2, false);
+            assert!(s1.is_ok());
+            assert!(s2.is_ok());
+            assert!(s3.is_err());
+            drop(s1);
+            let s4 = ClientSlot::acquire_in(dir.path(), 2, false);
+            assert!(s4.is_ok());
+        }
+    }
+
+    #[test]
+    fn remove_only_generated_runs_from_the_owned_cache() -> Result<(), Box<dyn std::error::Error>> {
+        let root = tempfile::tempdir()?;
+        let cache = root.path().join("cache");
+        fs::create_dir(&cache)?;
+        let own = cache.join("run-0000000000000001-11111111111111111111111111111111");
+        let shared = cache.join("run-0000000000000002-22222222222222222222222222222222");
+        let unrelated = cache.join("not-a-run");
+        let outside = root
+            .path()
+            .join("run-0000000000000003-33333333333333333333333333333333");
+        for path in [&own, &shared, &unrelated, &outside] {
+            fs::create_dir(path)?;
+            fs::write(path.join("keep"), b"fixture")?;
+        }
+        let artifacts = RunArtifacts {
+            directory: root.path().join("report"),
+            client_directory: own.clone(),
+            scenario_root: root.path().join("scenario"),
+        };
+
+        assert!(artifacts.remove_client_directory_from(&unrelated).is_err());
+        assert!(artifacts.remove_client_directory_from(&outside).is_err());
+        assert!(unrelated.join("keep").is_file());
+        assert!(outside.join("keep").is_file());
+
+        artifacts.remove_client_directory_from(&shared)?;
+        assert!(!shared.exists());
+        assert!(own.join("keep").is_file());
+        artifacts.remove_client_directory()?;
+        artifacts.remove_client_directory()?;
+        assert!(!own.exists());
+        Ok(())
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn linked_client_run_is_not_removed_or_followed() -> Result<(), Box<dyn std::error::Error>> {
+        let root = tempfile::tempdir()?;
+        let cache = root.path().join("cache");
+        let target = root.path().join("target");
+        fs::create_dir(&cache)?;
+        fs::create_dir(&target)?;
+        fs::write(target.join("keep"), b"fixture")?;
+        let own = cache.join("run-0000000000000001-11111111111111111111111111111111");
+        let linked = cache.join("run-0000000000000002-22222222222222222222222222222222");
+        std::os::unix::fs::symlink(&target, &linked)?;
+        let artifacts = RunArtifacts {
+            directory: root.path().join("report"),
+            client_directory: own,
+            scenario_root: root.path().join("scenario"),
+        };
+        assert!(artifacts.remove_client_directory_from(&linked).is_err());
+        assert!(fs::symlink_metadata(&linked)?.file_type().is_symlink());
+        assert!(target.join("keep").is_file());
+        Ok(())
+    }
+
+    #[test]
+    fn failed_shared_shutdown_aborts_fixture_handoff_and_retains_cache()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let root = tempfile::tempdir()?;
+        let cache = root.path().join("cache");
+        fs::create_dir(&cache)?;
+        let old = cache.join("run-0000000000000001-11111111111111111111111111111111");
+        fs::create_dir(&old)?;
+        fs::write(old.join("evidence"), b"keep")?;
+        let mut shared = Some((0u8, old.clone()));
+        let mut attempts = 0;
+        let mut next_started = false;
+
+        let result = (|| -> Result<(), String> {
+            drain_owned_client(&mut shared, &cache, |_| {
+                attempts += 1;
+                Err("synthetic shared shutdown failure".into())
+            })?;
+            next_started = true;
+            Ok(())
+        })();
+        assert!(result.is_err_and(|error| error.contains("cache retained")));
+        assert_eq!(attempts, 1);
+        assert!(!next_started);
+        assert!(shared.is_none());
+        assert!(old.join("evidence").is_file());
+
+        let mut shared = Some((0u8, old.clone()));
+        drain_owned_client(&mut shared, &cache, |_| Ok(()))?;
+        assert!(shared.is_none());
+        assert!(!old.exists());
+        Ok(())
+    }
+
+    #[test]
+    fn failed_or_incomplete_report_preserves_source_screenshots_and_refuses_handoff()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let root = tempfile::tempdir()?;
+        let cache = root.path().join("cache");
+        fs::create_dir(&cache)?;
+        let old = cache.join("run-0000000000000001-11111111111111111111111111111111");
+        let shots = old.join("screenshots");
+        fs::create_dir_all(&shots)?;
+        let image = shots.join("evidence.png");
+        fs::write(&image, b"synthetic placeholder")?;
+        let mut report =
+            ClientReport::new(root.path().join("scenario"), root.path().join("report"));
+
+        assert!(!prepare_warm_client_reuse(&report, &cache, &old)?);
+        assert!(image.is_file());
+        report.status = Status::Fail;
+        assert!(!prepare_warm_client_reuse(&report, &cache, &old)?);
+        assert!(image.is_file());
+        report.status = Status::Pass;
+        report.error = Some("synthetic evidence collection error".into());
+        assert!(!prepare_warm_client_reuse(&report, &cache, &old)?);
+        assert!(image.is_file());
+
+        report.error = None;
+        assert!(prepare_warm_client_reuse(&report, &cache, &old)?);
+        assert!(!shots.exists());
+        assert!(old.is_dir());
+        Ok(())
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn successful_report_cannot_clear_linked_source_screenshot_directory()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let root = tempfile::tempdir()?;
+        let cache = root.path().join("cache");
+        let outside = root.path().join("source");
+        fs::create_dir(&cache)?;
+        fs::create_dir(&outside)?;
+        fs::write(outside.join("evidence.png"), b"keep")?;
+        let old = cache.join("run-0000000000000001-11111111111111111111111111111111");
+        fs::create_dir(&old)?;
+        std::os::unix::fs::symlink(&outside, old.join("screenshots"))?;
+        let mut report =
+            ClientReport::new(root.path().join("scenario"), root.path().join("report"));
+        report.status = Status::Pass;
+        assert!(prepare_warm_client_reuse(&report, &cache, &old).is_err());
+        assert!(outside.join("evidence.png").is_file());
+        Ok(())
+    }
+
+    #[test]
+    fn collect_companion_receipt_from_warm_client_without_copying_jar()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let root = tempfile::tempdir()?;
+        let active = root.path().join("warm-client");
+        let report = root.path().join("next-report");
+        fs::create_dir(&active)?;
+        fs::create_dir(&report)?;
+        let receipt = br#"{"schema":1,"jar_sha256":"1111111111111111111111111111111111111111111111111111111111111111"}"#;
+        fs::write(active.join("companion-build.json"), receipt)?;
+        fs::write(active.join("moddedmc-companion-0.1.0.jar"), b"fixture")?;
+        let artifacts = RunArtifacts {
+            directory: report.clone(),
+            client_directory: root.path().join("unused-cold-client"),
+            scenario_root: root.path().join("scenario"),
+        };
+        let collected = artifacts.collect_client_from(&active)?;
+        assert_eq!(
+            collected,
+            vec![PathBuf::from("client/companion-build.json")]
+        );
+        assert_eq!(
+            fs::read(report.join("client/companion-build.json"))?,
+            receipt
+        );
+        assert!(!report.join("client/moddedmc-companion-0.1.0.jar").exists());
+        assert!(active.join("companion-build.json").is_file());
+        Ok(())
+    }
+    #[test]
+    fn oversized_companion_receipt_is_not_collected() -> Result<(), Box<dyn std::error::Error>> {
+        let root = tempfile::tempdir()?;
+        let active = root.path().join("active-client");
+        let report = root.path().join("report");
+        fs::create_dir(&active)?;
+        fs::create_dir(&report)?;
+        fs::write(
+            active.join("companion-build.json"),
+            vec![b'x'; 16 * 1024 + 1],
+        )?;
+        let artifacts = RunArtifacts {
+            directory: report.clone(),
+            client_directory: active.clone(),
+            scenario_root: root.path().join("scenario"),
+        };
+        assert!(artifacts.collect_client_from(&active).is_err());
+        assert!(!report.join("client/companion-build.json").exists());
+        Ok(())
+    }
 }

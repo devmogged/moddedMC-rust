@@ -19,6 +19,12 @@ formats retain the existing rate, row and packet bounds.
 
 The optional `moddedmc:fluid_world` v1 suffix registers exact already staged dry and wet states of one owned entityless block with a canonical still fluid. The native server owns the real bucket event, exact state compare, result and placement effects. A wet state reports its actual source to loaded fluid queries without replacing its block identity or receiving an independent inventory payment. This registration does not authorize archive or network automation.
 
+## Living area effects (`moddedmc:living_area_effects` v1)
+
+Optional `apply(emitter, expansion, names, count, duration, amplifier, ambient, visible)` applies an ordered list of 1–8 distinct registered status effects to each other living actor, including players, whose body intersects the emitter’s box expanded by 0–16 blocks per axis. Non-finite geometry, oversized emitters (>32 blocks per axis), invalid or duplicate effect IDs, and duration outside 1–1,000,000 ticks are refused before any effects are issued.
+
+The native query snapshots the area in the emitter’s original world at admission; each actor is considered once, in ascending native ID order. The emitter must not be removed at admission, but its later motion does not redirect the admitted pulse. Removed actors or actors moved to another world before an effect executes are skipped. `true` reports an admitted pulse, not the number receiving effects; native immunity and individual effects' replacement semantics remain authoritative. This is not a guarantee of positive target health. Older hosts do not provide this table.
+
 ## For server owners
 
 Put compatible `.mmc` files in your server folder's `mods/` and start the server.
@@ -273,6 +279,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:linked_item_transfer](#linked-item-transfers-moddedmclinked_item_transfer-v1) | v1 | `compare` |
 | [moddedmc:linked_managed_slot_edit](#paid-linked-managed-controls-moddedmclinked_managed_slot_edit-v1) | v1, v2 | `allow`, `compare` |
 | [moddedmc:linked_overflow_debit](#linked-overflow-debit-moddedmclinked_overflow_debit-v1) | v1 | `compare` |
+| [moddedmc:living_area_effects](#living-area-effects-moddedmcliving_area_effects-v1) | v1 | `apply` |
 | [moddedmc:living_death](#living-death-observers-moddedmcliving_death-v1-v2) | v1, v2 | `charged_creeper_head` |
 | [moddedmc:living_falls](#living-falls-moddedmcliving_falls-v1) | v1 | `register` |
 | [moddedmc:living_knockback](#living-knockback-moddedmcliving_knockback-v1) | v1 | `on_strength` |
@@ -2323,6 +2330,16 @@ removals on the Java wire stack. Explicit per-stack changes still take
 precedence. Item model removal is rejected. Use
 `items::require_defaults_with_removals()` to require this extension;
 the original add-item and block-default entries retain their behavior.
+
+Use the optional, size-gated `items::require_fixed_potion_finish()` to mark
+a staged consumable with registered potion contents. At the end of a
+completed in-hand drink, only the registered potion contents replace the held
+stack’s potion contents. Separately supplied consumable effects, food, other
+components and hand/inventory custody still use the actual stack. Releasing early,
+replacing the drinking stack, or breaking a block does not count as a drink.
+A successful finish counts once. Unmarked items keep their existing behavior.
+On older hosts the extension is unavailable; mods that treat it as optional
+retain the host's ordinary per-stack effects and use-statistic behavior.
 
 Registered custom status effects can be declared in the native
 `minecraft:consumable` component's `on_consume_effects` list. An `apply_effects`

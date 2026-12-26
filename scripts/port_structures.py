@@ -5,8 +5,10 @@ import argparse
 import fnmatch
 import hashlib
 import json
+import os
 import struct
 import sys
+import tempfile
 import zipfile
 from collections import defaultdict
 from pathlib import Path
@@ -18,9 +20,14 @@ from port_jar import CONDITIONS, Release, canonical, decode, local_data, safe_pa
 
 MAX_TEMPLATE = 8 << 20  # pack-mod.ps1 and the host's per-resource limit
 MAX_BATCH = 32 << 20
+MAX_ALIAS_CONTEXT_NODES = 65536  # bound only new context-dependent pool/template visits
+MAX_ALIAS_CONTEXTS = 1024
+MAX_ALIAS_EXPANSIONS = 65536
+MAX_ALIAS_DEPTH = 32
+MAX_NATIVE_I32 = (1 << 31) - 1
 # Structure-set selection draws a signed i32 bound in the engine's weighted
 # order. Jigsaw pool elements have a separate narrower per-entry limit.
-MAX_SET_WEIGHT = (1 << 31) - 1
+MAX_SET_WEIGHT = MAX_NATIVE_I32
 VANILLA = ASSETS / "datapack/data"
 PROCESSORS = {"rule", "block_rot", "block_age", "block_ignore", "gravity", "protected_blocks", "blackstone_replace",
               "jigsaw_replacement", "lava_submerged_block", "capped", "nop"}
@@ -32,6 +39,8 @@ BIOME_TAG = "tags/worldgen/biome"
 BIOME = "worldgen/biome"
 FEATURE = "worldgen/placed_feature"
 LOOT = "loot_table"
+PREDICATE = "predicate"
+MAX_LOOT_CONDITION_DEPTH = 128  # native Parser::condition recursion guard
 TEMPLATE = "structure"
 
 
@@ -94,14 +103,31 @@ def read_batch(names, frames):
     return dict(zip(names, rows, strict=True))
 
 
-def read_templates(release, archive, source, targets):
+def template_entries(archive, names):
+    """Selected source names must remain exact and unambiguous on reopening."""
+    names = set(names)
+    result = {}
+    for entry in archive.infolist():
+        # ZipInfo.filename may truncate an embedded NUL; Release admitted
+        # orig_filename. Do not let a changed member alias the frozen name.
+        if entry.filename not in names:
+            continue
+        if entry.orig_filename != entry.filename or entry.filename in result:
+            raise ValueError(f"ambiguous selected template member {entry.filename}")
+        result[entry.filename] = entry
+    return result
+
+
+def read_templates(release, archive, source, targets, members):
     names, frames = [], bytearray()
     result = {}
     for path in sorted(targets):
         if path not in source:
             result[path] = {"review": ["missing template"]}
             continue
-        info = archive.getinfo(source[path])
+        info = members.get(source[path])
+        if info is None:
+            raise ValueError(f"template changed while reading {path}")
         if not 0 < info.file_size <= MAX_TEMPLATE:
             result[path] = {"review": ["empty template or above the 8 MiB host limit"]}
             continue
@@ -133,7 +159,7 @@ def obj(value):
     return value
 
 
-def weighted(rows, field, *, maximum=150, default=1, total_limit=None):
+def weighted(rows, field, *, maximum=150, default=1, total_limit=None, total_label="structure-set"):
     total = 0
     for row in entries(rows):
         weight = obj(row).get("weight", default)
@@ -142,49 +168,270 @@ def weighted(rows, field, *, maximum=150, default=1, total_limit=None):
         if total_limit is not None:
             total += weight
             if total > total_limit:
-                raise ValueError("structure-set total weight exceeds signed 32-bit range")
+                raise ValueError(f"{total_label} total weight exceeds signed 32-bit range")
         yield row.get(field)
 
 
-def processors(value):
+def rule_probability(value, label="rule"):
+    # JSON booleans are not serde f32, and NaN fails the range comparison.
+    if type(value) not in (int, float) or not 0 <= value <= 1:
+        raise ValueError(f"invalid {label} probability")
+
+
+def rule_state(value):
+    """Validate raw state shape without claiming registry/property resolution."""
     if isinstance(value, str):
-        yield PROCESSOR, value
+        key(value)
         return
+    state = obj(value)
+    ids = [field for field in ("id", "Name") if field in state]
+    property_fields = [field for field in ("properties", "Properties") if field in state]
+    if len(ids) != 1 or len(property_fields) > 1:
+        raise ValueError("ambiguous or missing rule state ID/properties")
+    key(state[ids[0]])
+    if property_fields:
+        properties = obj(state[property_fields[0]])
+        if any(not isinstance(value, str) for value in properties.values()):
+            raise ValueError("invalid rule state properties")
+
+
+def rule_test(value):
+    predicate = obj(value)
+    kind = key(predicate.get("predicate_type"))
+    if kind == "minecraft:always_true":
+        return
+    if kind in ("minecraft:block_match", "minecraft:random_block_match"):
+        key(predicate.get("block"))
+    elif kind in ("minecraft:blockstate_match", "minecraft:random_blockstate_match"):
+        block, state = predicate.get("block"), predicate.get("block_state")
+        if (block is None) == (state is None):
+            raise ValueError("rule state predicate requires exactly one block or block_state")
+        if block is not None:
+            key(block)
+        else:
+            rule_state(state)
+    elif kind == "minecraft:tag_match":
+        tag = predicate.get("tag")
+        key(tag.removeprefix("#") if isinstance(tag, str) else tag)
+    else:
+        raise ValueError(f"unsupported rule predicate {kind}")
+    if kind in ("minecraft:random_block_match", "minecraft:random_blockstate_match"):
+        rule_probability(predicate.get("probability"))
+
+
+def position_rule_test(value):
+    predicate = obj(value)
+    kind = key(predicate.get("predicate_type"))
+    if kind == "minecraft:always_true":
+        return
+    if kind not in ("minecraft:linear_pos", "minecraft:axis_aligned_linear_pos"):
+        # The native lenient deserializer treats invalid input as an absent
+        # predicate (AlwaysTrue). Report the loss rather than certifying it.
+        raise ValueError(f"unsupported position rule predicate {kind}")
+    lower, upper = (predicate.get(field, 0) for field in ("min_dist", "max_dist"))
+    if any(type(distance) is not int or not -MAX_NATIVE_I32 - 1 <= distance <= MAX_NATIVE_I32
+           for distance in (lower, upper)) or upper - lower > MAX_NATIVE_I32:
+        raise ValueError("invalid position rule distance range")
+    for field in ("min_chance", "max_chance"):
+        rule_probability(predicate.get(field, 0))
+    if kind == "minecraft:axis_aligned_linear_pos":
+        axis = predicate.get("axis", "y")
+        if not isinstance(axis, str) or axis.lower() not in ("x", "y", "z"):
+            raise ValueError("invalid position rule axis")
+
+
+def processor_rule(value):
+    rule = obj(value)
+    if "input_predicate" not in rule or "output_state" not in rule:
+        raise ValueError("rule requires input_predicate and output_state")
+    rule_test(rule["input_predicate"])
+    rule_state(rule["output_state"])
+    if rule.get("location_predicate") is not None:
+        rule_test(rule["location_predicate"])
+    if rule.get("position_predicate") is not None:
+        position_rule_test(rule["position_predicate"])
+    if (modifier := rule.get("block_entity_modifier")) is not None:
+        action = key(obj(modifier).get("type"))
+        if action == "minecraft:append_loot":
+            yield LOOT, modifier.get("loot_table")
+        elif action not in {"minecraft:clear", "minecraft:passthrough"}:
+            raise ValueError(f"review block entity modifier {action}")
+
+
+def native_i32(value, label):
+    if type(value) is not int or not -MAX_NATIVE_I32 - 1 <= value <= MAX_NATIVE_I32:
+        raise ValueError(f"invalid {label}")
+    return value
+
+
+def provider_field(row, field, alias):
+    fields = [name for name in (field, alias) if name in row]
+    if len(fields) != 1:
+        raise ValueError(f"integer provider requires exactly one {field}/{alias}")
+    return row[fields[0]]
+
+
+def processor_int_provider(value, depth=0):
+    """Trace native IntProvider shapes and refuse unsafe signed draw bounds."""
+    if type(value) is int:
+        native_i32(value, "processor integer provider")
+        return
+    if depth >= 32:
+        raise ValueError("processor integer provider exceeds nesting limit")
+    provider = obj(value)
+    # Unlike the processor types, NormalIntProvider supports only namespaced names.
+    kind = provider.get("type")
+    if not isinstance(kind, str):
+        raise ValueError("invalid processor integer provider type")
+    if kind == "minecraft:constant":
+        native_i32(provider.get("value"), "processor integer constant")
+        return
+    if kind == "minecraft:weighted_list":
+        rows = entries(provider.get("distribution"))
+        if not rows:
+            raise ValueError("empty processor weighted distribution")
+        for child in weighted(rows, "data", maximum=MAX_NATIVE_I32, default=None,
+                              total_limit=MAX_NATIVE_I32, total_label="processor integer provider"):
+            processor_int_provider(child, depth + 1)
+        return
+    ranged = {"minecraft:uniform", "minecraft:biased_to_bottom", "minecraft:very_biased_to_bottom",
+              "minecraft:clamped", "minecraft:trapezoid", "minecraft:clamped_normal"}
+    if kind not in ranged:
+        raise ValueError(f"unsupported processor integer provider {kind}")
+    low, high = (
+        (provider_field(provider, "min_inclusive", "min"),
+         provider_field(provider, "max_inclusive", "max"))
+        if kind == "minecraft:trapezoid"
+        else (provider.get("min_inclusive"), provider.get("max_inclusive"))
+    )
+    low, high = native_i32(low, "processor provider minimum"), native_i32(high, "processor provider maximum")
+    if low > high:
+        raise ValueError("inverted processor provider range")
+    if kind in {"minecraft:uniform", "minecraft:biased_to_bottom", "minecraft:very_biased_to_bottom",
+                "minecraft:trapezoid"} and high - low + 1 > MAX_NATIVE_I32:
+        raise ValueError("processor provider inclusive draw exceeds signed 32-bit range")
+    if kind == "minecraft:very_biased_to_bottom":
+        # The current native sampler ignores the stored inner parameter
+        # and always uses the default number of nested draws.
+        if native_i32(provider.get("inner", 1), "processor provider inner") != 1:
+            raise ValueError("review unsupported processor provider inner")
+    elif kind == "minecraft:trapezoid":
+        plateau = native_i32(provider.get("plateau"), "processor provider plateau")
+        if plateau < 0 or (plateau == 0 and low == -MAX_NATIVE_I32 - 1):
+            raise ValueError("invalid processor provider plateau")
+    elif kind == "minecraft:clamped":
+        processor_int_provider(provider.get("source"), depth + 1)
+    elif kind == "minecraft:clamped_normal":
+        # Numeric parameters must be representable by native f32.
+        mean, deviation = provider.get("mean"), provider.get("deviation")
+        f32_max = 3.4028234663852886e38
+        if (type(mean) not in (int, float) or not -f32_max <= mean <= f32_max
+                or type(deviation) not in (int, float) or not 0 <= deviation <= f32_max):
+            raise ValueError("invalid clamped normal processor provider parameters")
+
+
+def processor_tag(value):
+    key(value.removeprefix("#") if isinstance(value, str) else value)
+
+
+def processor_scalar_fields(kind, processor):
+    if kind == "minecraft:block_rot":
+        rule_probability(processor.get("integrity"), "processor integrity")
+        blocks = processor.get("rottable_blocks")
+        if blocks is not None:
+            if isinstance(blocks, str):
+                processor_tag(blocks)
+            else:
+                for block in entries(blocks):
+                    key(block)
+    elif kind == "minecraft:block_age":
+        rule_probability(processor.get("mossiness"), "processor mossiness")
+    elif kind == "minecraft:block_ignore":
+        for state in entries(processor.get("blocks")):
+            rule_state(state)
+    elif kind == "minecraft:gravity":
+        heightmap = processor.get("heightmap", "WORLD_SURFACE_WG")
+        if heightmap not in ("WORLD_SURFACE_WG", "WORLD_SURFACE", "OCEAN_FLOOR_WG", "OCEAN_FLOOR",
+                             "MOTION_BLOCKING", "MOTION_BLOCKING_NO_LEAVES"):
+            # The native converter silently substitutes WORLD_SURFACE_WG.
+            raise ValueError("unsupported processor heightmap")
+        native_i32(processor.get("offset", 0), "processor gravity offset")
+    elif kind == "minecraft:protected_blocks":
+        processor_tag(processor.get("value"))
+    elif kind == "moddedmc:position_loot_seed":
+        key(processor.get("block"))
+    elif kind == "minecraft:capped":
+        processor_int_provider(provider_field(processor, "limit", "value"))
+
+
+def processors(value):
+    # A named processor-list resource is a definition, not another reference.
+    if isinstance(value, str):
+        raise ValueError("processor-list definition must be an object or array")
     if isinstance(value, dict):
         value = obj(value).get("processors")
     for processor in entries(value):
         while True:
             kind = key(obj(processor).get("processor_type"))
             if kind == "moddedmc:position_loot_seed":
+                processor_scalar_fields(kind, processor)
                 break
             if not kind.startswith("minecraft:") or kind[10:] not in PROCESSORS:
                 raise ValueError(f"custom processor {kind}")
+            processor_scalar_fields(kind, processor)
             if kind == "minecraft:rule":
                 for rule in entries(processor.get("rules")):
-                    if modifier := obj(rule).get("block_entity_modifier"):
-                        action = key(obj(modifier).get("type"))
-                        if action == "minecraft:append_loot":
-                            yield LOOT, modifier.get("loot_table")
-                        elif action not in {"minecraft:clear", "minecraft:passthrough"}:
-                            raise ValueError(f"review block entity modifier {action}")
+                    yield from processor_rule(rule)
             if kind != "minecraft:capped":
                 break
             processor = processor.get("delegate")
+            delegate_kind = key(obj(processor).get("processor_type"))
+            # The native flattened cap cursor cannot skip nested cap
+            # slots when an outer cap is exhausted. Gravity also executes
+            # only in the top-level template loop, not inside a cap.
+            if delegate_kind in ("minecraft:capped", "minecraft:gravity"):
+                raise ValueError(f"review unsupported capped delegate {delegate_kind}")
 
 
-def elements(row):
+def pool_processors(value):
+    """Raw pool elements support a named list or only an empty inline object."""
+    if isinstance(value, str):
+        yield PROCESSOR, value
+    elif isinstance(value, dict):
+        row = obj(value)
+        if set(row) != {"processors"}:
+            raise ValueError("invalid inline pool processor reference")
+        if entries(row["processors"]):
+            # RawPoolElement::single currently discards nonempty inline lists
+            # (debug-asserting they are empty). Do not stage lost behavior.
+            raise ValueError("nonempty inline pool processors require a named processor list")
+    else:
+        raise ValueError("invalid pool processor reference")
+
+
+def elements(row, *, nested=False):
     kind = key(obj(row).get("element_type"))
     if kind == "minecraft:empty_pool_element":
         return
     if row.get("projection") not in ("rigid", "terrain_matching"):
         raise ValueError("unsupported projection")
     if kind == "minecraft:list_pool_element":
-        for child in entries(row.get("elements")):
-            yield from elements(child)
+        children = entries(row.get("elements"))
+        if not children:
+            # An empty list has no resolvable template in native placement.
+            # Preserve the explicit empty-pool-element form instead.
+            raise ValueError("review empty Jigsaw list element")
+        for child in children:
+            yield from elements(child, nested=True)
     elif kind in {"minecraft:single_pool_element", "minecraft:legacy_single_pool_element"}:
         yield TEMPLATE, row.get("location")
-        yield from processors(row.get("processors"))
+        yield from pool_processors(row.get("processors"))
     elif kind == "minecraft:feature_pool_element":
+        # Native template traversal walks list children but intentionally
+        # skips Feature leaves. The separate feature placement callback
+        # recognizes only a direct PoolElementKind::Feature.
+        if nested:
+            raise ValueError("review unsupported feature nested in Jigsaw list")
         if not key(row.get("feature")).startswith("minecraft:"):
             raise ValueError(f"custom pool feature {row['feature']}")
         yield FEATURE, row["feature"]
@@ -208,9 +455,440 @@ def nested_loot(value):
             yield from nested_loot(child)
 
 
-def children(kind, value, *, known_optional):
+def loot_kind(value):
+    # The native dynamic loot parser admits the short spelling too.
+    kind = value.get("type", value.get("condition", value.get("function")))
+    return kind.removeprefix("minecraft:") if isinstance(kind, str) else ""
+
+
+def predicate_reference(name, depth, receipt):
+    if receipt is not None:
+        path = resource(PREDICATE, name)
+        references = receipt["references"]
+        # The named condition is parsed at depth+1, including the local
+        # composite prefix. Multiple references keep their deepest entry.
+        references[path] = max(references.get(path, 0), depth + 1)
+    return PREDICATE, name
+
+
+def predicate_dependencies(value, depth=0, *, receipt=None):
+    """Trace the named condition forms the dynamic loot parser resolves."""
+    if depth >= MAX_LOOT_CONDITION_DEPTH:
+        raise ValueError("loot predicate nesting exceeds native condition limit")
+    if receipt is not None:
+        receipt["local"] = max(receipt["local"], depth)
+    if isinstance(value, str):
+        yield predicate_reference(value, depth, receipt)
+        return
+    if isinstance(value, list):
+        for child in value:
+            yield from predicate_dependencies(child, depth + 1, receipt=receipt)
+        return
+    if not isinstance(value, dict):
+        raise ValueError("invalid loot condition")
+    if value.keys() & (CONDITIONS - {"conditions"}):
+        raise ValueError("conditional loot predicate data")
+    kind = loot_kind(value)
+    if kind == "reference":
+        yield predicate_reference(value.get("name"), depth, receipt)
+    elif kind in ("all_of", "any_of"):
+        for term in entries(value.get("terms")):
+            yield from predicate_dependencies(term, depth + 1, receipt=receipt)
+    elif kind == "inverted":
+        yield from predicate_dependencies(value.get("term"), depth + 1, receipt=receipt)
+    # Other native condition types have their own leaf payloads. This is
+    # dependency tracing, not full condition or registry semantic validation.
+
+
+def loot_predicate_sites(table, *, receipt=None):
+    """Walk actual pool, entry and function condition positions, not item data."""
+    def conditions(node):
+        fields = [field for field in ("condition", "conditions") if field in node]
+        if len(fields) > 1:
+            raise ValueError("ambiguous loot condition fields")
+        if fields:
+            yield from predicate_dependencies(node[fields[0]], receipt=receipt)
+
+    def functions(node):
+        fields = [field for field in ("modifier", "functions") if field in node]
+        if len(fields) > 1:
+            raise ValueError("ambiguous loot function fields")
+        if fields:
+            value = node[fields[0]]
+            rows = value if isinstance(value, list) else [value]
+            for function in rows:
+                if isinstance(function, dict):
+                    yield from conditions(function)
+
+    def visit_entry(entry):
+        if not isinstance(entry, dict):
+            raise ValueError("invalid loot entry")
+        yield from conditions(entry)
+        yield from functions(entry)
+        kind = loot_kind(entry)
+        if kind in ("alternatives", "group", "sequence"):
+            for child in entries(entry.get("children", [])):
+                yield from visit_entry(child)
+        elif kind == "loot_table":
+            inline = entry.get("value", entry.get("name"))
+            if isinstance(inline, dict):
+                yield from visit_table(inline)
+
+    def visit_table(value):
+        if not isinstance(value, dict):
+            raise ValueError("invalid loot table")
+        yield from functions(value)
+        for pool in entries(value.get("pools", [])):
+            if not isinstance(pool, dict):
+                raise ValueError("invalid loot pool")
+            yield from conditions(pool)
+            yield from functions(pool)
+            for entry in entries(pool.get("entries", [])):
+                yield from visit_entry(entry)
+
+    yield from visit_table(table)
+
+
+def excessive_predicate_depth(receipts):
+    """Longest known condition depth, weighted across named local files.
+
+    Each loot condition starts at zero. Named lookups enter at depth+1
+    after any local composite prefix. Process the acyclic portion from
+    leaves back to parents, once per resource; cycles already require
+    separate review. Hashed opaque engine leaves count their entry depth,
+    not unknown contents beyond that entry.
+    """
+    parents = defaultdict(list)
+    remaining, depths = {}, {}
+    for path, receipt in receipts.items():
+        remaining[path] = 0
+        depths[path] = receipt["local"]
+        for target, offset in receipt["references"].items():
+            if target in receipts:
+                parents[target].append((path, offset))
+                remaining[path] += 1
+            else:
+                depths[path] = max(depths[path], offset)
+    ready = [path for path, count in remaining.items() if count == 0]
+    excessive = set()
+    while ready:
+        resolved = ready.pop()
+        if depths[resolved] >= MAX_LOOT_CONDITION_DEPTH:
+            excessive.add(resolved)
+        for parent, offset in parents[resolved]:
+            depths[parent] = max(depths[parent], offset + max(0, depths[resolved]))
+            remaining[parent] -= 1
+            if remaining[parent] == 0:
+                ready.append(parent)
+    return excessive
+
+
+def alias_id(value):
+    try:
+        return key(value)
+    except ValueError as error:
+        raise ValueError(f"invalid pool alias ID: {error}") from error
+
+
+def spend_alias_work(budget, amount):
+    budget[0] -= amount
+    if budget[0] < 0:
+        raise ValueError("pool alias expansion exceeds work limit")
+
+
+def weighted_alias_choices(value, budget):
+    rows = entries(value)
+    if not rows:
+        raise ValueError("empty weighted pool alias choices")
+    spend_alias_work(budget, len(rows))
+    total = 0
+    for row in rows:
+        row = obj(row)
+        if set(row) != {"data", "weight"}:
+            raise ValueError("invalid weighted pool alias choice")
+        weight = row["weight"]
+        if type(weight) is not int or not 1 <= weight <= MAX_NATIVE_I32:
+            raise ValueError("invalid weighted pool alias weight")
+        total += weight
+        if total > MAX_NATIVE_I32:
+            raise ValueError("weighted pool alias total exceeds signed 32-bit range")
+        yield row["data"]
+
+
+def alias_binding_choices(row, depth, budget):
+    if depth >= MAX_ALIAS_DEPTH:
+        raise ValueError("pool alias binding exceeds depth limit")
+    spend_alias_work(budget, 1)
+    row = obj(row)
+    kind = row.get("type")
+    if kind == "minecraft:direct":
+        if set(row) != {"type", "alias", "target"}:
+            raise ValueError("invalid direct pool alias binding")
+        return [{alias_id(row["alias"]): alias_id(row["target"])}]
+    if kind == "minecraft:random":
+        if set(row) != {"type", "alias", "targets"}:
+            raise ValueError("invalid random pool alias binding")
+        alias = alias_id(row["alias"])
+        targets = set()
+        for target in weighted_alias_choices(row["targets"], budget):
+            targets.add(alias_id(target))
+            if len(targets) > MAX_ALIAS_CONTEXTS:
+                raise ValueError("pool alias expansion exceeds context limit")
+        return [{alias: target} for target in sorted(targets)]
+    if kind == "minecraft:random_group":
+        if set(row) != {"type", "groups"}:
+            raise ValueError("invalid random-group pool alias binding")
+        options = {}
+        for group in weighted_alias_choices(row["groups"], budget):
+            for choice in expand_alias_bindings(group, depth + 1, budget):
+                options[tuple(sorted(choice.items()))] = choice
+                if len(options) > MAX_ALIAS_CONTEXTS:
+                    raise ValueError("pool alias expansion exceeds context limit")
+        return list(options.values())
+    raise ValueError("review unsupported pool alias binding")
+
+
+def expand_alias_bindings(bindings, depth, budget):
+    """Enumerate selected maps, keeping the bindings in each chosen group together."""
+    contexts = [{}]
+    for binding in entries(bindings):
+        options = alias_binding_choices(binding, depth, budget)
+        count = len(contexts) * len(options)
+        if count > MAX_ALIAS_CONTEXTS:
+            raise ValueError("pool alias expansion exceeds context limit")
+        spend_alias_work(budget, count)
+        if len(options) == 1:
+            # Direct bindings do not copy a growing map on every append.
+            additions = options[0]
+            spend_alias_work(budget, len(contexts) * len(additions))
+            for current in contexts:
+                duplicate = current.keys() & additions.keys()
+                if duplicate:
+                    raise ValueError(f"duplicate selected pool alias {min(duplicate)}")
+                current.update(additions)
+            continue
+        spend_alias_work(budget, len(options) * sum(map(len, contexts))
+                         + len(contexts) * sum(map(len, options)))
+        combined = {}
+        for current in contexts:
+            for additions in options:
+                duplicate = current.keys() & additions.keys()
+                if duplicate:
+                    raise ValueError(f"duplicate selected pool alias {min(duplicate)}")
+                result = current | additions
+                combined[tuple(sorted(result.items()))] = result
+        contexts = list(combined.values())
+    return contexts
+
+
+def terminal_aliases(bindings):
+    # Compress selected finite chains once, without recursive alias lookup.
+    terminal = {}
+    for alias in bindings:
+        path, seen = [], set()
+        current = alias
+        while current in bindings and current not in terminal:
+            if current in seen:
+                raise ValueError(f"cyclic selected pool alias {current}")
+            seen.add(current)
+            path.append(current)
+            current = bindings[current]
+        current = terminal.get(current, current)
+        terminal.update((name, current) for name in path)
+    return tuple(sorted(terminal.items()))
+
+
+def pool_alias_contexts(structure):
+    """All bounded possible native alias maps, not a sampled RNG choice."""
+    structure = obj(structure)
+    budget = [MAX_ALIAS_EXPANSIONS]
+    contexts = expand_alias_bindings(structure.get("pool_aliases", []), 0, budget)
+    resolved = set()
+    for bindings in contexts:
+        spend_alias_work(budget, len(bindings))
+        resolved.add(terminal_aliases(bindings))
+    return tuple(sorted(resolved))
+
+
+def raw_placement_metadata(placement):
+    # Native salt deserialization deliberately matches Gson intValue:
+    # read an i64 and reinterpret the low 32 bits as a nonnegative i32.
+    # Do not truncate or rewrite the source bytes here.
+    salt = placement.get("salt")
+    if type(salt) is not int or not -(1 << 63) <= salt < (1 << 63) or salt & (1 << 31):
+        raise ValueError("invalid raw structure placement salt")
+    if "locate_offset" in placement:
+        offset = entries(placement["locate_offset"])
+        if len(offset) != 3 or any(type(value) is not int or not -16 <= value <= 16 for value in offset):
+            raise ValueError("invalid structure locate_offset")
+    method = placement.get("frequency_reduction_method")
+    if method is not None and method not in ("default", "legacy_type_1", "legacy_type_2", "legacy_type_3"):
+        raise ValueError("unsupported structure frequency reduction method")
+    frequency = placement.get("frequency")
+    if frequency is not None and (type(frequency) not in (int, float) or not 0 <= frequency <= 1):
+        raise ValueError("invalid structure placement frequency")
+    spread = placement.get("spread_type")
+    if spread is not None and spread not in ("linear", "triangular"):
+        raise ValueError("unsupported random-spread distribution")
+
+
+def raw_vertical_anchor(value):
+    if type(value) is int:
+        coordinate = value
+    else:
+        anchor = obj(value)
+        names = [name for name in ("absolute", "above_bottom", "below_top", "relative_to_sea_level")
+                 if name in anchor]
+        if len(names) != 1:
+            raise ValueError("ambiguous or missing vertical anchor")
+        coordinate = anchor[names[0]]
+    if type(coordinate) is not int or not -(1 << 15) <= coordinate < (1 << 15):
+        raise ValueError("invalid native i16 vertical anchor")
+
+
+def raw_height_provider(value):
+    if type(value) is int:
+        raw_vertical_anchor(value)
+        return
+    provider = obj(value)
+    kind = provider.get("type")
+    if kind is None:
+        raw_vertical_anchor(provider)
+        return
+    kind = key(kind)
+    if kind == "minecraft:constant":
+        raw_vertical_anchor(provider.get("value"))
+        return
+    if kind not in ("minecraft:uniform", "minecraft:trapezoid", "minecraft:very_biased_to_bottom"):
+        raise ValueError(f"unsupported structure height provider {kind}")
+    raw_vertical_anchor(provider.get("min_inclusive"))
+    raw_vertical_anchor(provider.get("max_inclusive"))
+    if kind == "minecraft:trapezoid":
+        if (plateau := provider.get("plateau")) is not None:
+            if native_i32(plateau, "structure height plateau") < 0:
+                raise ValueError("negative structure height plateau")
+    elif kind == "minecraft:very_biased_to_bottom":
+        if (inner := provider.get("inner")) is not None:
+            # Native stores a NonZero<u32>, casts it to i32 in the sampler,
+            # then computes max_y - min_y - inner + 1. Reserve enough
+            # signed range for any native i16 anchor / i8 min_y / u16 height
+            # combination. This is conservative input review, not a Java
+            # codec maximum or a dimension-specific placement assertion.
+            if type(inner) is not int or not 1 <= inner <= MAX_NATIVE_I32 - (1 << 18):
+                raise ValueError("review unsupported structure height inner")
+
+
+def spawn_count_alias(entry, field, legacy):
+    names = [name for name in (field, legacy) if name in entry]
+    if len(names) > 1:
+        raise ValueError("ambiguous structure spawn count alias")
+    return entry[names[0]] if names else None
+
+
+def raw_structure_spawn(entry):
+    row = obj(entry)
+    key(row.get("type"))
+    weight = row.get("weight")
+    if type(weight) is not int or not 1 <= weight <= MAX_NATIVE_I32:
+        raise ValueError("invalid structure spawn weight")
+    old_low = spawn_count_alias(row, "min_count", "minCount")
+    old_high = spawn_count_alias(row, "max_count", "maxCount")
+    count = row.get("count")
+    if count is None:
+        low = 1 if old_low is None else old_low
+        high = 1 if old_high is None else old_high
+    else:
+        # Native prefers count and otherwise defaults legacy endpoints
+        # independently. Refuse ambiguous or malformed authored intent.
+        if old_low is not None or old_high is not None:
+            raise ValueError("ambiguous modern and legacy structure spawn count")
+        if type(count) is int:
+            low = high = count
+        else:
+            count = obj(count)
+            if (count.get("type") not in (None, "uniform", "minecraft:uniform")
+                    or not {"min_inclusive", "max_inclusive"} & count.keys()):
+                raise ValueError("unsupported structure spawn count provider")
+            low = count.get("min_inclusive", 1)
+            high = count.get("max_inclusive", low)
+    # The native pack loop uses signed max-min and default-to-one conversion.
+    # Keep the established port_spawns importer review bound (1..1024),
+    # without claiming this is the native codec's maximum.
+    if type(low) is not int or type(high) is not int or not 1 <= low <= high <= 1024:
+        raise ValueError("review invalid or excessive structure spawn count")
+
+
+def raw_structure_spawn_overrides(structure):
+    categories = ("monster", "creature", "ambient", "axolotls", "underground_water_creature",
+                  "water_creature", "water_ambient", "misc")
+    for category, value in obj(structure.get("spawn_overrides", {})).items():
+        if category not in categories:
+            # Native conversion drops unknown categories.
+            raise ValueError(f"unsupported structure spawn category {category}")
+        override = obj(value)
+        if override.get("bounding_box") not in ("piece", "full"):
+            # Any non-piece string currently silently becomes Full.
+            raise ValueError("unsupported structure spawn bounding box")
+        for entry in entries(override.get("spawns")):
+            raw_structure_spawn(entry)
+
+
+def raw_jigsaw_metadata(structure):
+    # The registry requires step; the generation entry point also requires
+    # size, and clamps out-of-range depth rather than honoring it.
+    steps = ("raw_generation", "lakes", "local_modifications", "underground_structures",
+             "surface_structures", "strongholds", "underground_ores", "underground_decoration",
+             "fluid_springs", "vegetal_decoration", "top_layer_modification")
+    if structure.get("step") not in steps:
+        raise ValueError("missing or unsupported structure generation step")
+    size = structure.get("size")
+    if type(size) is not int or not 0 <= size <= 20:
+        raise ValueError("missing or unsupported Jigsaw depth")
+    adaptation = structure.get("terrain_adaptation")
+    if adaptation is not None and adaptation not in ("none", "beard_thin", "beard_box", "bury", "encapsulate"):
+        raise ValueError("unsupported structure terrain adaptation")
+    start_height, height = structure.get("start_height"), structure.get("height")
+    if start_height is not None and height is not None:
+        raise ValueError("ambiguous structure start_height and height")
+    if (provider := start_height if start_height is not None else height) is not None:
+        raw_height_provider(provider)
+    # The native Jigsaw path currently uses only the presence of this
+    # field with its world-surface sampler, not a caller-selected heightmap.
+    if structure.get("project_start_to_heightmap") not in (None, "WORLD_SURFACE_WG"):
+        raise ValueError("review unsupported Jigsaw start projection")
+    if structure.get("liquid_settings") not in (None, "apply_waterlogging", "ignore_waterlogging"):
+        raise ValueError("unsupported Jigsaw liquid setting")
+    if (name := structure.get("start_jigsaw_name")) is not None:
+        key(name)
+    expansion = structure.get("use_expansion_hack")
+    if expansion is not None and type(expansion) is not bool:
+        raise ValueError("invalid Jigsaw expansion flag")
+    if (distance := structure.get("max_distance_from_center")) is not None:
+        if type(distance) is int:
+            horizontal = vertical = distance
+        else:
+            axes = obj(distance)
+            horizontal = axes.get("horizontal")
+            vertical = axes.get("vertical", 4064)  # native MaxDistanceJson Y_SIZE
+        # The engine refuses horizontal values >128. A vertical value
+        # outside its default dimension reach requires explicit review
+        # rather than certification of arbitrary coordinate arithmetic.
+        if type(horizontal) is not int or not 0 <= horizontal <= 128:
+            raise ValueError("unsupported horizontal Jigsaw range")
+        if type(vertical) is not int or not 0 <= vertical <= 4064:
+            raise ValueError("review vertical Jigsaw range outside safe admission")
+    if (padding := structure.get("dimension_padding")) is not None:
+        if type(padding) is not int or not 0 <= padding <= 4064:
+            raise ValueError("review Jigsaw dimension padding outside safe admission")
+    raw_structure_spawn_overrides(structure)
+
+
+def children(kind, value, *, known_optional, aliases=None, predicate_receipt=None):
     if kind == PROCESSOR:
         yield from processors(value)
+        return
+    if kind == PREDICATE:
+        yield from predicate_dependencies(value, receipt=predicate_receipt)
         return
     obj(value)
     if kind == SET:
@@ -223,10 +901,23 @@ def children(kind, value, *, known_optional):
         for name in weighted(value["structures"], "structure", maximum=MAX_SET_WEIGHT,
                              default=None, total_limit=MAX_SET_WEIGHT):
             yield STRUCTURE, name
-        if key(placement.get("type")) != "minecraft:random_spread":
-            raise ValueError("custom structure placement")
-        if "exclusion_zone" in placement:
-            other = obj(placement["exclusion_zone"]).get("other_set")
+        if placement.get("type") != "minecraft:random_spread":
+            raise ValueError("custom structure placement or unsupported raw type")
+        raw_placement_metadata(placement)
+        # The native region calculation divides by spacing and passes
+        # spacing - separation to a signed bounded RNG. Both JSON fields
+        # must be i32 integers, with a positive divisor and a positive bound.
+        spacing = placement.get("spacing")
+        separation = placement.get("separation")
+        if type(spacing) is not int or not 1 <= spacing <= MAX_NATIVE_I32:
+            raise ValueError("invalid random-spread spacing")
+        if type(separation) is not int or not 0 <= separation < spacing:
+            raise ValueError("invalid random-spread separation")
+        if (zone := placement.get("exclusion_zone")) is not None:
+            zone = obj(zone)
+            if native_i32(zone.get("chunk_count"), "structure exclusion radius") < 0:
+                raise ValueError("negative structure exclusion radius")
+            other = zone.get("other_set")
             # The runtime HolderSet accepts one ID or a list of literal IDs.
             # It does not resolve structure-set exclusion tags yet.
             for name in other if isinstance(other, list) else [other]:
@@ -237,16 +928,24 @@ def children(kind, value, *, known_optional):
         generator = key(value.get("type"))
         if generator != "minecraft:jigsaw":
             raise ValueError(f"custom structure {generator}")
+        raw_jigsaw_metadata(value)
         yield POOL, value.get("start_pool")
-        if value.get("pool_aliases"):
-            raise ValueError("dynamic pool aliases")
+        if aliases is None:
+            aliases = tuple(pair for context in pool_alias_contexts(value) for pair in context)
+        # Include every selected terminal target, even if an opaque hashed
+        # engine pool contains a connector we cannot inspect here.
+        for target in sorted({target for _, target in aliases}):
+            yield POOL, target
         biomes = value.get("biomes")
         for biome in biomes if isinstance(biomes, list) else [biomes]:
-            name, _ = tag_member(biome)
-            if name.startswith("#"):
-                yield BIOME_TAG, name[1:]
+            # HolderSetJson only accepts literal strings. The optional-member
+            # object form belongs to tag definitions, not this holder set.
+            if not isinstance(biome, str):
+                raise ValueError("invalid structure biome holder")
+            if biome.startswith("#"):
+                yield BIOME_TAG, biome[1:]
             else:
-                yield BIOME, name
+                yield BIOME, biome
     elif kind == BIOME_TAG:
         for member in entries(value.get("values")):
             name, required = tag_member(member)
@@ -259,7 +958,11 @@ def children(kind, value, *, known_optional):
         raise ValueError(f"review {kind} definition")
     elif kind == POOL:
         yield POOL, value.get("fallback")
-        for entry in weighted(value.get("elements"), "element"):
+        # The raw runtime JSON deserializer requires an explicit weight.
+        # Keep the existing Jigsaw per-entry range, but no implicit default
+        # for staged pool definitions and a positive signed aggregate.
+        for entry in weighted(value.get("elements"), "element", default=None,
+                              total_limit=MAX_NATIVE_I32, total_label="template-pool"):
             yield from elements(entry)
     elif kind == TEMPLATE:
         for name in value.get("pool", ()):
@@ -270,18 +973,15 @@ def children(kind, value, *, known_optional):
         if not isinstance(value.get("pools", []), list):
             raise ValueError("invalid loot pools")
         yield from nested_loot(value)
+        yield from loot_predicate_sites(value, receipt=predicate_receipt)
 
 
-def cyclic_exclusions(edges):
-    """Find local sets whose exclusion dependencies cannot terminate.
-
-    Follow only local SET -> SET edges: Jigsaw pool/template cycles are valid,
-    and engine resources remain hashed leaves. Remove terminal nodes from this
-    dependency graph until only a cycle or a path to one remains.
-    """
-    sets = {path for path in edges if path.split("/", 1)[1].startswith(SET + "/")}
-    outgoing = {path: {child for child, kind in edges[path].items() if kind == SET and child in sets}
-                for path in sets}
+def cyclic_kind_dependencies(edges, kind):
+    """Remove terminal local nodes until a same-kind cycle or its ancestor remains."""
+    local = {path for path in edges if path.split("/", 1)[1].startswith(kind + "/")}
+    outgoing = {path: {child for child, target_kind in edges[path].items()
+                       if target_kind == kind and child in local}
+                for path in local}
     parents = defaultdict(set)
     for path, dependencies in outgoing.items():
         for child in dependencies:
@@ -294,6 +994,12 @@ def cyclic_exclusions(edges):
             if not outgoing[parent]:
                 ready.append(parent)
     return {path for path, dependencies in outgoing.items() if dependencies}
+
+
+def cyclic_exclusions(edges):
+    # Only structure-set exclusion dependencies must terminate; Jigsaw
+    # pool/template cycles are ordinary and hashed engine leaves are opaque.
+    return cyclic_kind_dependencies(edges, SET)
 
 
 def inspect(release, *, port=None, patterns=(), package=None):
@@ -318,24 +1024,33 @@ def inspect(release, *, port=None, patterns=(), package=None):
             raise ValueError(f"no structure set matched {pattern!r}")
     roots = [p for p in roots if not patterns or any(fnmatch.fnmatchcase(p, pattern) for pattern in patterns)]
     edges, issues, metadata, digests = {}, {}, {}, {}
-    files, builtins, engine_edges = {}, {}, defaultdict(set)
-    pending = {root: SET for root in roots}
+    files, json_raw_hashes, builtins, engine_edges = {}, {}, {}, defaultdict(set)
+    start_owners = defaultdict(set)
+    values, predicate_receipts = {}, {}
+    # Only pool and template traversal depends on the owning structure's
+    # selected terminal alias map. Share raw parsing/hash receipts across all contexts.
+    contexts, context_ids = [{}], {(): 0}
+    contextual_nodes = 0
+    pending = {(root, 0): SET for root in roots}
     with zipfile.ZipFile(release.source_path) as archive:
+        members = template_entries(archive, source.values())
         while pending:
-            # Some connections exist only inside a template's jigsaw block entities.
-            # Group the frontier across every root; shared or cyclic pools are read once.
-            targets = {p for p, kind in pending.items() if kind == TEMPLATE}
+            # One NBT read per distinct template, even across alias contexts.
+            targets = {p for (p, _), kind in pending.items() if kind == TEMPLATE and p not in metadata}
             if targets:
-                metadata.update(read_templates(release, archive, source, targets))
+                metadata.update(read_templates(release, archive, source, targets, members))
             batch, pending = pending, {}
-            for path, kind in sorted(batch.items()):
-                edges[path] = {}
+            for node, kind in sorted(batch.items()):
+                path, context_id = node
+                edges[node] = {}
                 try:
                     if kind == TEMPLATE:
                         value = metadata[path]
                         if "review" in value:
                             raise ValueError(value["review"][0])
                         digests[path] = release.hashes["other", source[path]]
+                    elif path in values:
+                        value = values[path]
                     else:
                         if local is None and path in release.issues:
                             raise ValueError(release.issues[path])
@@ -347,51 +1062,106 @@ def inspect(release, *, port=None, patterns=(), package=None):
                         else:
                             value, raw = release.data[path]
                             digest = release.hashes["data", path]
+                        values[path] = value
                         files[path] = raw
+                        json_raw_hashes[path] = hashlib.sha256(raw).hexdigest()
                         digests[path] = digest
-                    for child, name in children(kind, value, known_optional=known_optional):
-                        target = resource(child, name)
-                        if (target.startswith("minecraft/") and target not in data
-                                and target not in source and not release_defines(target)):
-                            if child in (POOL, PROCESSOR) and key(name) == "minecraft:empty":
+                    receipt = None
+                    if kind in (LOOT, PREDICATE):
+                        receipt = predicate_receipts.setdefault(path, {"local": -1, "references": {}})
+                    selections = pool_alias_contexts(value) if kind == STRUCTURE else (None,)
+                    for aliases in selections:
+                        if aliases is not None:
+                            if aliases not in context_ids:
+                                context_ids[aliases] = len(contexts)
+                                contexts.append(dict(aliases))
+                            context_id = context_ids[aliases]
+                        for index, (child, name) in enumerate(children(
+                                kind, value, known_optional=known_optional, aliases=aliases,
+                                predicate_receipt=receipt)):
+                            if child == POOL and context_id:
+                                name = key(name)
+                                name = contexts[context_id].get(name, name)
+                            target = resource(child, name)
+                            # children(STRUCTURE) yields its start pool first;
+                            # all other pool references may be valid fallbacks.
+                            if kind == STRUCTURE and index == 0:
+                                if (key(name) == "minecraft:empty" and target not in data
+                                        and not release_defines(target)):
+                                    raise ValueError("empty start pool minecraft:empty")
+                                start_owners[target, context_id].add(node)
+                            if (target.startswith("minecraft/") and target not in data
+                                    and target not in source and not release_defines(target)):
+                                if child in (POOL, PROCESSOR) and key(name) == "minecraft:empty":
+                                    continue
+                                if target not in builtins:
+                                    asset = VANILLA / target
+                                    if not asset.is_file():
+                                        raise ValueError(f"unavailable engine resource {target}")
+                                    builtins[target] = hashlib.sha256(asset.read_bytes()).hexdigest()
+                                engine_edges[node].add(target)
                                 continue
-                            if target not in builtins:
-                                asset = VANILLA / target
-                                if not asset.is_file():
-                                    raise ValueError(f"unavailable engine resource {target}")
-                                builtins[target] = hashlib.sha256(asset.read_bytes()).hexdigest()
-                            engine_edges[path].add(target)
-                            continue
-                        edges[path][target] = child
-                        if target not in edges and target not in batch:
-                            pending[target] = child
+                            target_context = context_id if child in (POOL, TEMPLATE) else 0
+                            target_node = (target, target_context)
+                            if target_node not in edges and target_node not in batch and target_node not in pending:
+                                if target_context:
+                                    if contextual_nodes >= MAX_ALIAS_CONTEXT_NODES:
+                                        raise ValueError("pool alias closure exceeds context limit")
+                                    contextual_nodes += 1
+                                pending[target_node] = child
+                            edges[node][target_node] = child
                 except (ValueError, RecursionError) as error:
-                    issues[path] = str(error)
+                    issues[node] = str(error)
+    # Local raw start pools cannot be empty: the native start selection
+    # indexes its first element when the total is zero. Keep this issue on
+    # the owning structure, not a shared pool that another root uses only
+    # as a legal empty fallback. Opaque builtins remain hashed leaves.
+    for (pool_path, _), owners in start_owners.items():
+        pool = values.get(pool_path)
+        if isinstance(pool, dict) and pool.get("elements") == []:
+            for owner in owners:
+                issues.setdefault(owner, f"empty start pool {pool_path}")
     if package:
-        for path, digest in digests.items():
+        for node in edges:
+            path, _ = node
+            if path not in digests:
+                continue
             kind, name = ("other", "data/" + path) if path.endswith(".nbt") else ("data", path)
             if (kind, name) not in package.hashes:
-                issues[path] = "missing from package"
-            elif package.hashes[kind, name] != digest or path in package.issues:
-                issues[path] = "package differs"
+                issues[node] = "missing from package"
+            elif package.hashes[kind, name] != digests[path] or path in package.issues:
+                issues[node] = "package differs"
 
-    # The engine rejects recursive exclusion checks. Do not stage a locally
-    # cyclic structure-set closure merely because generic graph traversal can
-    # visit it without looping (pool/template cycles are intentionally legal).
-    for path in cyclic_exclusions(edges):
-        issues.setdefault(path, "cyclic local structure-set exclusion dependency")
+    # SET-only exclusion edges are context-independent. Do not treat a valid
+    # jigsaw pool/template cycle, including one in an alias context, as a
+    # recursive structure-set placement check.
+    plain_edges = {path: {child[0]: kind for child, kind in targets.items()}
+                   for (path, context), targets in edges.items()
+                   if context == 0 and path.split("/", 1)[1].startswith((SET + "/", PREDICATE + "/"))}
+    for path in cyclic_exclusions(plain_edges):
+        issues.setdefault((path, 0), "cyclic local structure-set exclusion dependency")
+    # Named loot predicates are recursively resolved at runtime. Do not
+    # certify a hard local reference cycle (or a root that reaches one).
+    for path in cyclic_kind_dependencies(plain_edges, PREDICATE):
+        issues.setdefault((path, 0), "cyclic local loot predicate dependency")
+    for path in excessive_predicate_depth(predicate_receipts):
+        issues.setdefault((path, 0), "cumulative loot predicate nesting exceeds native condition limit")
 
     graph = []
     for root in roots:
-        paths, stack = set(), [root]
+        nodes, stack = set(), [(root, 0)]
         while stack:
-            path = stack.pop()
-            if path not in paths:
-                paths.add(path)
-                stack.extend(edges[path])
+            node = stack.pop()
+            if node not in nodes:
+                nodes.add(node)
+                stack.extend(edges[node])
+        paths = {path for path, _ in nodes}
         row = dict(root=root, resources=sorted(paths), templates=sorted(paths & metadata.keys()),
-                   engine=sorted({target for p in paths for target in engine_edges.get(p, ())}))
-        problems = {p: issues[p] for p in sorted(paths & issues.keys())}
+                   engine=sorted({target for node in nodes for target in engine_edges.get(node, ())}))
+        by_path = defaultdict(set)
+        for node in nodes & issues.keys():
+            by_path[node[0]].add(issues[node])
+        problems = {path: "; ".join(sorted(messages)) for path, messages in sorted(by_path.items())}
         if not row["templates"] and not problems:
             problems[root] = "no local templates"
         if problems:
@@ -399,46 +1169,126 @@ def inspect(release, *, port=None, patterns=(), package=None):
         graph.append(row)
     report = dict(sha256=release.sha256, definitions="port" if port else "archive",
                   sets=graph, templates=metadata, hashes=digests,
-                  engine_resources=builtins)
+                  json_raw_hashes=json_raw_hashes, engine_resources=builtins)
     if package:
         report["package_sha256"] = package.sha256
     return report, files
 
 
-def templates(release, report):
-    if report["sha256"] != release.sha256 or not report["sets"] or any("review" in row for row in report["sets"]):
+def resolved_paths(release, report):
+    """The selected graph's local paths must match its data and template receipts."""
+    if (not isinstance(report, dict) or report.get("sha256") != release.sha256
+            or report.get("definitions") not in ("archive", "port")
+            or not isinstance(report.get("sets"), list) or not report["sets"]
+            or not isinstance(report.get("hashes"), dict) or not isinstance(report.get("templates"), dict)
+            or not isinstance(report.get("engine_resources"), dict)):
         raise ValueError("select resolved structure sets before staging")
+    paths, engines, roots = set(), set(), set()
+    for row in report["sets"]:
+        if not isinstance(row, dict) or "review" in row:
+            raise ValueError("select resolved structure sets before staging")
+        root = row.get("root")
+        resources, template_paths, engine_paths = row.get("resources"), row.get("templates"), row.get("engine")
+        if (not isinstance(root, str) or root in roots or not isinstance(resources, list)
+                or not isinstance(template_paths, list) or not isinstance(engine_paths, list)
+                or any(not isinstance(path, str) or canonical(path) != path
+                       or not path.endswith((".json", ".nbt")) for path in resources + engine_paths)
+                or any(not isinstance(path, str) for path in template_paths)):
+            raise ValueError("invalid selected structure closure")
+        members = set(resources)
+        if (len(members) != len(resources) or root not in members or not root.endswith(".json")
+                or len(set(template_paths)) != len(template_paths)
+                or set(template_paths) != {path for path in members if path.endswith(".nbt")}):
+            raise ValueError("invalid selected structure closure")
+        if len(set(engine_paths)) != len(engine_paths):
+            raise ValueError("invalid selected structure engine closure")
+        roots.add(root)
+        paths.update(members)
+        engines.update(engine_paths)
+    template_paths = {path for path in paths if path.endswith(".nbt")}
+    if set(report["hashes"]) != paths or set(report["templates"]) != template_paths:
+        raise ValueError("structure closure does not match dependency receipts")
+    if paths & engines or set(report["engine_resources"]) != engines:
+        raise ValueError("structure engine closure does not match dependency receipts")
+    return paths, template_paths, engines
+
+
+def verify_engine_receipts(report, engine_paths):
+    for path in sorted(engine_paths):
+        asset = safe_path(VANILLA / path)
+        if not asset.is_file() or hashlib.sha256(asset.read_bytes()).hexdigest() != report["engine_resources"][path]:
+            raise ValueError(f"engine dependency changed before staging {path}")
+
+
+def _template_members(release, report, template_paths):
     source = indexed(release)
     with zipfile.ZipFile(release.source_path) as archive:
-        for path in sorted(report["templates"]):
-            member = archive.getinfo(source[path])
+        members = template_entries(archive, (source[path] for path in template_paths if path in source))
+        for path in sorted(template_paths):
+            member = members.get(source.get(path))
+            if member is None:
+                raise ValueError(f"missing selected template {path}")
             if not 0 < member.file_size <= MAX_TEMPLATE:
                 raise ValueError(f"oversized structure {path}")
             raw = archive.read(member)
-            if hashlib.sha256(raw).hexdigest() != report["hashes"][path]:
+            digest = hashlib.sha256(raw).hexdigest()
+            if (digest != report["hashes"][path]
+                    or digest != release.hashes["other", source[path]]):
                 raise ValueError(f"template changed before staging {path}")
             yield "data/" + path, raw
+
+
+def templates(release, report):
+    _, template_paths, engine_paths = resolved_paths(release, report)
+    verify_engine_receipts(report, engine_paths)
+    yield from _template_members(release, report, template_paths)
 
 
 def stage(target, release, report, files):
     """Create a new local ZIP. Never modify a release, native crate or existing archive."""
     if target.suffix != ".zip" or safe_path(target).exists():
         raise ValueError("choose a new local .zip output")
-    if not report["sets"] or any("review" in row for row in report["sets"]):
+    if (not isinstance(report, dict) or not isinstance(report.get("sets"), list)
+            or not report["sets"] or any(not isinstance(row, dict) or "review" in row for row in report["sets"])):
         raise ValueError("unresolved structure sets")
+    paths, template_paths, engine_paths = resolved_paths(release, report)
+    verify_engine_receipts(report, engine_paths)
+    json_paths = paths - template_paths
+    raw_hashes = report.get("json_raw_hashes")
+    if (not isinstance(files, dict) or not isinstance(raw_hashes, dict)
+            or set(raw_hashes) != json_paths):
+        raise ValueError("selected structure JSON files do not match dependency receipts")
+    # --port intentionally stages only original templates; the local port
+    # already owns the selected JSON definitions. A nonempty mapping is
+    # an explicit JSON bundle request and must cover the whole closure.
+    # Templates-only staging does not reread the port's on-disk JSON.
+    templates_only = report["definitions"] == "port" and not files
+    if not templates_only and set(files) != json_paths:
+        raise ValueError("selected structure JSON files do not match dependency receipts")
+    for path, raw in sorted(files.items()):
+        # Keep semantic hashes for comparing releases, but bind staging to
+        # the exact JSON bytes inspected, including local-port formatting.
+        if not isinstance(raw, bytes) or hashlib.sha256(raw).hexdigest() != raw_hashes[path]:
+            raise ValueError(f"structure JSON changed before staging {path}")
+        _, digest = decode(raw, path)
+        if digest != report["hashes"][path]:
+            raise ValueError(f"structure JSON digest differs {path}")
+        if report["definitions"] == "archive":
+            source = release.data.get(path)
+            if source is None or source[1] != raw:
+                raise ValueError(f"structure JSON differs from release {path}")
     target.parent.mkdir(parents=True, exist_ok=True)
-    with target.open("xb") as stream:
-        try:
-            with zipfile.ZipFile(stream, "w", compression=zipfile.ZIP_DEFLATED) as out:
-                if files:
-                    for path, raw in sorted(files.items()):
-                        out.writestr("data/" + path, raw)
-                for name, raw in templates(release, report):
-                    out.writestr(name, raw)
-        except BaseException:
-            stream.close()
-            target.unlink(missing_ok=True)
-            raise
+    # Build privately on the same filesystem. Publish only a closed ZIP;
+    # an existing destination or one created during validation must survive.
+    with tempfile.TemporaryDirectory(prefix=".structure-stage-", dir=target.parent) as directory:
+        temporary = Path(directory) / "pack.zip"
+        with zipfile.ZipFile(temporary, "w", compression=zipfile.ZIP_DEFLATED) as out:
+            for path, raw in sorted(files.items()):
+                out.writestr("data/" + path, raw)
+            for name, raw in _template_members(release, report, template_paths):
+                out.writestr(name, raw)
+        safe_path(target)
+        os.link(temporary, target)
 
 
 def snapshot(path):

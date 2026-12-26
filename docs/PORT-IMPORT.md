@@ -2960,3 +2960,14 @@ Run `python scripts/port_factories.py GAMEPLAY.jar --port mods/PORT --repair` to
 Run `python scripts/port_blocks.py <local-gameplay-jar> --placement mods/<port>/placement-rules.json --check mods/<port>/src/release_placement.rs`. Without `--check` it prints the generated Rust. These selectors belong to the gameplay release, not to an unrelated configuration-source lock.
 
 A selected property must receive the original look direction and inversion, directly or through the selected placement argument. Limited Barrel has both a horizontal property and a separately derived vertical enum. Backpack retains its own actual hand, placement authorization and inventory. Refined Storage's selected Manager must declare the actual orientation implementation; its pitch cutoffs, named directions and Wrench successors come from that implementation and its original switch tables. Unrecognized delegates, ambiguous fields and other switch handlers fail rather than becoming guessed placements. This does not generate physical models, payments or the remainder of a block's placement method.
+
+
+## Fast multi-worker inner loop (Linux / WSL)
+
+On multi-core Linux/WSL workers, use the native Python runners and parallel flags to speed up iterative builds and verification without changing test assertions or final release builds:
+
+- Set `MMC_PORT_CARGO_PROFILE=dev-pack` for fast incremental mod builds (`opt-level = 1`, `debug = false`, `codegen-units = 256`).
+- `port_trial` automatically dispatches `pack-mod.ps1` and `scenario.ps1` to `scripts/pack_mod.py` and `scripts/fast_scenario.py` (set `MMC_PORT_USE_PWSH=1` to opt out) and batches multi-crate workspace mod builds into a single parallel `cargo build`.
+- Run server scenarios directly with `python3 scripts/fast_scenario.py -j 4 <scenarios...>` and importer unit tests with `python3 scripts/run_port_tests.py -j 8`.
+- Pass `-j 4` / `--jobs 4` (or set `MMC_PORT_JOBS=4`) to `scripts/port_suite.py` and `scripts/port_batch.py --verify-actions` / `--verify-client` to execute disjoint-port workers in parallel.
+- For real-client runs on Linux, set `MMC_CLIENT_SLOTS=4` and `MMC_CLIENT_GRADLE_DAEMON=1`, and use `moddedmc-harness client-batch <s1> <s2> ...` to reuse one warm Minecraft 26.3 client JVM across compatible scenarios.

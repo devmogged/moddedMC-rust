@@ -189,6 +189,25 @@ jobs:
           else
             echo "No engine unit/integration tests present; skipping cargo test."
           fi
+      - name: Verify Alex's Mobs combat against the matching server
+        if: github.event_name == 'pull_request' && github.head_ref == 'dot/alex-combat-carrier-parity' && github.event.pull_request.head.repo.full_name == github.repository
+        timeout-minutes: 20
+        shell: bash
+        env:
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          [[ "$PR_HEAD" =~ ^[0-9a-f]{40}$ ]]
+          git fetch --no-tags --depth=1 origin "$PR_HEAD"
+          merged=$(git rev-parse HEAD)
+          trap 'git checkout --quiet --detach "$merged"' EXIT
+          git checkout --quiet --detach "$PR_HEAD"
+          test "$(git rev-parse HEAD)" = "$PR_HEAD"
+          test "$(git rev-parse 'HEAD:engine/pumpkin')" = "$(git -C engine/pumpkin rev-parse HEAD)"
+          (cd engine && cargo build --locked -p pack-dev -p moddedmc-bot)
+          export MODDEDMC_ASSET_JARS="$PUMPKIN_MINECRAFT_SERVER_JAR"
+          export CARGO_TARGET_DIR="$RUNNER_TEMP/alex-combat-target"
+          bash scripts/qualify-alex-combat.sh "$PWD/engine/target/debug/pack-dev" "$PWD/engine/target/debug/moddedmc-bot"
       # Temporary exact-head qualification for the new pack-animal capability.
       # Remove after recording the paired run; other PRs and pushes skip this step.
       - name: Run Recruits caravan acceptance on the matching host
@@ -216,7 +235,7 @@ jobs:
           candidate_engine=$(git rev-parse HEAD:engine/pumpkin)
           # This is the broad draft's existing stock engine, not the new
           # production ordered-bed host (qualified by its distinct paired job).
-          test "$candidate_engine" = e680293227c8947d5982c937e45f0176b8b6abc6
+          test "$candidate_engine" = 876ed03cefe10107e595fd8aafaf137ba7d39b6f
           if [[ "$candidate_engine" != "$merged_engine" ]]; then
             git -C "$engine_dir" fetch --no-tags --depth=1 https://github.com/devmogged/mmc-engine.git "$candidate_engine"
             test "$(git -C "$engine_dir" rev-parse FETCH_HEAD)" = "$candidate_engine"
@@ -362,6 +381,7 @@ jobs:
       - run: pwsh -NoProfile -File scripts/pack-mod-dependencies.test.ps1
       - run: pwsh -NoProfile -File scripts/scenario-mod-staging.test.ps1
       - run: pwsh -NoProfile -File scripts/perf-suite.test.ps1
+      - run: pwsh -NoProfile -File scripts/client-companion-artifact.test.ps1
       # The rules AGENTS.md no longer spells out; fetch-depth 2 brings the merge commit's parents.
       - if: github.event_name == 'pull_request'
         env:
@@ -390,8 +410,6 @@ jobs:
                 .value.result == "success"
                 or (.value.result == "skipped" and $gates[$renamed[.key] // .key] == "false"))' > /dev/null
 
-  # Temporary: test the real PR module with the separately reviewed production host candidate.
-  # The default head of the broad mod PR is not used as the host tree.
   recruits-daytime-bed-pair:
     name: Recruits ordered bed (production host candidate)
     if: github.event_name == 'pull_request' && github.repository == 'devmogged/moddedMC-rust' && github.event.pull_request.number == 3780 && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'dot/recruits-flee-fire'
@@ -403,7 +421,7 @@ jobs:
       PAIR_HEAD: ${{ github.event.pull_request.head.sha }}
       HOST_HEAD: 'c1fda5bfbfc5fbf76feaa6601da2d22670fc83cc'
       HOST_TREE: 'a7e25fea8c41f0a6782a23c23124a5f6e8e36416'
-      CONSUMER_GITLINK: 'e680293227c8947d5982c937e45f0176b8b6abc6'
+      CONSUMER_GITLINK: '876ed03cefe10107e595fd8aafaf137ba7d39b6f'
       PAIR_ENGINE: '05a2557ee925c31bfa640f702ab6aa1a3f79948f'
       CARGO_INCREMENTAL: '0'
     steps:
@@ -526,7 +544,6 @@ jobs:
           fi
           exit "$status"
 
-
   # Temporary, nonrequired #4896 diagnosis; remove after recording this bounded pair.
   recruits-ordered-bed-wire-diagnostic:
     name: Recruits settled wire diagnostic (not the performance gate)
@@ -627,13 +644,158 @@ jobs:
           if ! cmp -s "$old/moddedmc-bot" "$new/moddedmc-bot"; then
             echo 'Using one immutable stock bot for every trial; the candidate bot build is a receipt, not a second observer.'
           fi
-          summaries=()
+          records="$RUNNER_TEMP/recruits-wire.jsonl"
+          : > "$records"
           port=49571
           for side in A B B A A B B A; do
             if [[ "$side" == A ]]; then host="$old/pack-dev"; rev="$OLD_BASE"; else host="$new/pack-dev"; rev="$MERGE_HEAD"; fi
             log="$RUNNER_TEMP/settled-wire-$port.log"
             pwsh -NoProfile -File scripts/perf.ps1 -Scenario tests/bench/recruits-diagnostic-stable-876.txt -Server "$host" -ServerCommit "$rev" -BotExe "$old/moddedmc-bot" -Companion -Port "$port" >"$log" 2>&1 || { tail -60 "$log"; exit 1; }
-            summaries+=("$(tail -n1 "$log")")
+            python3 ../diagnostic/scripts/diagnose_recruits_bed_wire.py sample "$side" "$(tail -n1 "$log")" | tee -a "$records"
             port=$((port + 2))
           done
-          python3 ../diagnostic/scripts/diagnose_recruits_bed_wire.py report "${summaries[@]}" | tee -a "$GITHUB_STEP_SUMMARY"
+          python3 ../diagnostic/scripts/diagnose_recruits_bed_wire.py compare "$records" | tee -a "$GITHUB_STEP_SUMMARY"
+
+
+  # Temporary only: exercise the already public Saints host-restoration binding on one immutable current-main tree.
+  recruits-shared-attribute-replay:
+    name: Compare registered attribute recovery on stock Recruits and Saints
+    if: github.event_name == 'pull_request' && github.repository == 'devmogged/moddedMC-rust' && github.event.pull_request.number == 3780 && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'dot/recruits-flee-fire'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 65
+    permissions:
+      contents: read
+    env:
+      DRIVER: ${{ github.event.pull_request.head.sha }}
+      BASE: 12e5ffc9ee48c0551c81ddd5563c6cd9c2da35f6
+      BASIS: b44603f3e440ef4cd2816d3a33fa21e745deb524
+      ENGINE: 876ed03cefe10107e595fd8aafaf137ba7d39b6f
+      CARGO_INCREMENTAL: '0'
+    steps:
+      - name: Read only the six source-controlled trials and their UUID check
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ env.DRIVER }}
+          path: driver
+          sparse-checkout: tests/fixtures/registered-attribute-replay
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - name: Read the stock application and its exact engine
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ env.BASE }}
+          path: subject
+          persist-credentials: false
+      - name: Read matching engine source
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          repository: devmogged/mmc-engine
+          ref: ${{ env.ENGINE }}
+          path: subject/engine/pumpkin
+          persist-credentials: false
+      - name: Read only the historical host binding, never its mod or engine
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ env.BASIS }}
+          path: historical
+          sparse-checkout: |
+            engine/moddedmc-host/src/lib.rs
+            engine/moddedmc-host/src/mobs.rs
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - name: Pin every source and fixture before running anything
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git -C driver rev-parse HEAD)" = "$DRIVER"
+          test "$(git -C subject rev-parse HEAD)" = "$BASE"
+          test "$(git -C subject rev-parse 'HEAD^{tree}')" = f5472ed95a24c0004cdc398108daf45507e9f5a9
+          test "$(git -C subject rev-parse HEAD:engine/pumpkin)" = "$ENGINE"
+          test "$(git -C subject/engine/pumpkin rev-parse HEAD)" = "$ENGINE"
+          test "$(git -C subject config -f .gitmodules --get submodule.engine/pumpkin.url)" = https://github.com/devmogged/mmc-engine.git
+          test "$(git -C historical rev-parse HEAD)" = "$BASIS"
+          test "$(git -C historical rev-parse 'HEAD^{tree}')" = f441d8412ba3b880654082c6bb720814ef2a7af1
+          verify() { test -f "$2" && test ! -L "$2" && test "$(git hash-object "$2")" = "$1"; }
+          verify fcd9fdcab896cab391e6dd39e39777be0bbda390 historical/engine/moddedmc-host/src/lib.rs
+          verify 557549cac9a2df90fee57862ff5019020395655d historical/engine/moddedmc-host/src/mobs.rs
+          verify 8ce076c7ca314f09be3f0e6426cb4777dfd4b4fd subject/engine/moddedmc-host/src/lib.rs
+          verify 30f6073bd38bef57cc255eae9f1b666a5475a212 subject/engine/moddedmc-host/src/mobs.rs
+          verify bf725865e6867631b8ac414e23e4ef4ec2ed03fd subject/scripts/pack-mod.ps1
+          verify f06c85b6fb6c7fc6a00d4edef73462db9a43c3ef subject/scripts/scenario.ps1
+          fixtures=driver/tests/fixtures/registered-attribute-replay
+          verify 6d0c1ffedbaac46676e8dfd0faa651821dc571c3 "$fixtures/recruits-cold-attribute-baseline.txt"
+          verify a86eb0c447c8572a734e3562f683d7831f8c684f "$fixtures/recruits-cold-attribute-restore.txt"
+          verify fd290256d16aadf657369a7cfef0ef809feeca02 "$fixtures/recruits-durable-attributes-baseline.txt"
+          verify c232f74bbeabaa6593d0a3e7fa440f329364b85a "$fixtures/recruits-durable-attributes-restore.txt"
+          verify ff7038223713ec0325b50f99c454b805fdb22d41 "$fixtures/saints-cold-attribute-baseline.txt"
+          verify df745adc93736e55d8852c7b265187bf9cf5a933 "$fixtures/saints-cold-attribute-restore.txt"
+          verify 30c81f35f607676fdf373af5e4446064932cd0ec "$fixtures/check_durable_identity.py"
+          sha1=33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c
+          jar="$RUNNER_TEMP/stock-26.3.jar"
+          curl -fsSL --max-time 120 "https://piston-data.mojang.com/v1/objects/$sha1/server.jar" -o "$jar"
+          printf '%s  %s\n' "$sha1" "$jar" | sha1sum --check
+          echo "PUMPKIN_MINECRAFT_SERVER_JAR=$jar" >> "$GITHUB_ENV"
+          echo "MODDEDMC_ASSET_JARS=$jar" >> "$GITHUB_ENV"
+      - name: Build the unmodified production host, bot and both normal stock packages
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd subject
+          (cd engine && cargo build --locked -p pack-dev -p moddedmc-bot)
+          cp engine/target/debug/pack-dev "$RUNNER_TEMP/unchanged-host"
+          cp engine/target/debug/moddedmc-bot "$RUNNER_TEMP/stock-bot"
+          for mod in recruits saints-dragons; do
+            mkdir "$RUNNER_TEMP/attribute-$mod"
+            pwsh -NoProfile -File scripts/pack-mod.ps1 -Crate "$mod" -OutDir "$RUNNER_TEMP/attribute-$mod"
+          done
+          sha256sum "$RUNNER_TEMP/unchanged-host" "$RUNNER_TEMP/stock-bot" "$RUNNER_TEMP"/attribute-*/*.mmc >> "$GITHUB_STEP_SUMMARY"
+      - name: Build exactly two reviewed host hunks, not the historical branch
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          h=Path("historical/engine/moddedmc-host/src")
+          p=Path("subject/engine/moddedmc-host/src")
+          start="/// Restore only slots declared by this exact logical type."
+          end="pub fn restore_geometry("
+          source=(h/"mobs.rs").read_text()
+          assert source.count(start)==1
+          block=source[source.index(start):source.index(end,source.index(start))]
+          current=(p/"mobs.rs").read_text()
+          assert start not in current and current.count(end)==1
+          (p/"mobs.rs").write_text(current.replace(end,block+end))
+          before="    let _ = pumpkin_core::entity::named_entity::install_type_lookup(mobs::selector_kind);"
+          after="    let _ = pumpkin_core::entity::named_entity::install_attribute_restore(mobs::prepare_attributes);"
+          assert before+"\n"+after in (h/"lib.rs").read_text()
+          lib=(p/"lib.rs").read_text()
+          assert lib.count(before)==1 and after not in lib
+          (p/"lib.rs").write_text(lib.replace(before,before+"\n"+after))
+          PY
+          test "$(git hash-object subject/engine/moddedmc-host/src/lib.rs)" = 3a48d90ad067630b2f9a4711fc5e96c701c8b637
+          test "$(git hash-object subject/engine/moddedmc-host/src/mobs.rs)" = b01ea1f63806954fca6c7ca7d3817a4dbdbade1a
+          git -C subject diff --check
+          test "$(git -C subject diff --name-only)" = "$(printf '%s\n' engine/moddedmc-host/src/lib.rs engine/moddedmc-host/src/mobs.rs)"
+          (cd subject/engine && cargo build --locked -p pack-dev)
+          sha256sum subject/engine/target/debug/pack-dev >> "$GITHUB_STEP_SUMMARY"
+      - name: Observe paid durable hiring, untouched carriers and two reloads on both builds
+        timeout-minutes: 15
+        shell: bash
+        run: |
+          set -euo pipefail
+          fixtures="$GITHUB_WORKSPACE/driver/tests/fixtures/registered-attribute-replay"
+          cd subject
+          port=30610
+          for variant in baseline restore; do
+            if test "$variant" = baseline; then host="$RUNNER_TEMP/unchanged-host"; else host="$PWD/engine/target/debug/pack-dev"; fi
+            for trial in recruits-cold-attribute recruits-durable-attributes saints-cold-attribute; do
+              case "$trial" in saints-*) mod=saints-dragons;; *) mod=recruits;; esac
+              scenario="$trial-$variant"
+              cp "$fixtures/$scenario.txt" "tests/scenarios/$scenario.txt"
+              log="$RUNNER_TEMP/$scenario.log"
+              pwsh -NoProfile -File scripts/scenario.ps1 -Scenario "tests/scenarios/$scenario.txt" -RunDir "run/recruits-$scenario" -Port "$port" -Seed 1799152104185914547 -RequiredMmcCount 1 -NoCache -FailFast -Exe "$host" -BotExe "$RUNNER_TEMP/stock-bot" -ModsDirectory "$RUNNER_TEMP/attribute-$mod" | tee "$log"
+              if test "$trial" = recruits-durable-attributes; then python3 "$fixtures/check_durable_identity.py" "$log"; fi
+              printf '%s: %s assertions\n' "$scenario" "$(grep -c '^  ok:' "$log")" >> "$GITHUB_STEP_SUMMARY"
+              port=$((port + 3))
+            done
+          done

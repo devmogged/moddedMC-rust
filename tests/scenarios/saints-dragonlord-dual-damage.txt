@@ -1,0 +1,72 @@
+# Separate blast/fire tags with admitted damage then one source carrying both.
+mods target/mods/saints-dragons.mmc
+config-file ../fixtures/saints-dragonlord-dual-damage/tools_and_armor.toml saints-dragons/server/tools_and_armor.toml
+datapack tests/fixtures/saints-dragonlord-dual-damage/tags dual-damage
+start
+cmd datapack enable "file/dual-damage" last
+await 15 Loaded datapack 'dual-damage'
+stop
+start
+botstart tester
+await 30 \[bot\] joined as tester
+bot physics on
+cmd gamemode survival tester
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd forceload add 1024 1024 1039 1039
+await-cmd 40 ^Test passed && execute if loaded 1025 120 1025
+cmd fill 1024 119 1024 1037 119 1037 minecraft:stone
+await 30 Successfully filled|No blocks were filled
+cmd fill 1024 120 1024 1037 127 1037 minecraft:air
+await 30 Successfully filled|No blocks were filled
+cmd clear tester
+cmd item replace entity tester armor.head with saintsdragons:dragonlord_helmet
+cmd item replace entity tester armor.chest with saintsdragons:dragonlord_chestplate
+cmd item replace entity tester armor.legs with saintsdragons:dragonlord_leggings
+cmd item replace entity tester armor.feet with saintsdragons:dragonlord_boots
+await-cmd 8 ^The value of attribute Max Health for entity tester is 30(?:\.0+)?$ && attribute tester minecraft:max_health get
+# Make the actual full-set player catch fire; do not inject a fabricated NBT status.
+cmd tp tester 1025.5 120 1025.5
+await 10 Teleported tester
+cmd setblock 1025 120 1025 minecraft:lava
+await-cmd 10 following entity data: [1-9]\d*s$ && data get entity tester Fire
+cmd tp tester 1030.5 120 1030.5
+await 10 Teleported tester
+cmd setblock 1025 120 1025 minecraft:air
+cmd tick freeze
+await 10 The game is frozen
+cmd effect give tester minecraft:instant_health 1 10 true
+await-cmd 10 following entity data: 30(?:\.0)?f$ && data get entity tester Health
+await-cmd 8 following entity data: [1-9]\d*s$ && data get entity tester Fire
+# Pure blast immunity blocks the hit but must not extinguish the independent fire.
+cmd damage tester 6 minecraft:explosion
+await 10 Target is invulnerable to the given damage type
+await-cmd 8 following entity data: 30(?:\.0)?f$ && data get entity tester Health
+await-cmd 8 following entity data: [1-9]\d*s$ && data get entity tester Fire
+# Generic is in both active tags. Since configured fire resistance is zero,
+# only blast immunity admits cancellation; the second fire-tag side effect still applies.
+cmd damage tester 6 minecraft:generic
+await 10 Target is invulnerable to the given damage type
+await-cmd 8 following entity data: 30(?:\.0)?f$ && data get entity tester Health
+await-cmd 8 following entity data: (?:0|-\d+)s$ && data get entity tester Fire
+# Ordinary unrelated damage is not canceled by either tag.
+cmd damage tester 6 minecraft:magic
+await 10 Applied 6 damage to tester
+await-cmd 8 following entity data: (?:[12]\d)(?:\.\d+)?f$ && data get entity tester Health
+cmd tick unfreeze
+await 10 The game is running normally
+# An incomplete set loses the custom veto, with the same active tags and config.
+cmd item replace entity tester armor.feet with minecraft:air
+await 10 Replaced a slot on tester
+await-cmd 8 ^The value of attribute Max Health for entity tester is 28(?:\.0+)?$ && attribute tester minecraft:max_health get
+wait 1.2
+cmd effect give tester minecraft:instant_health 1 10 true
+await-cmd 8 following entity data: 28(?:\.0)?f$ && data get entity tester Health
+cmd tick freeze
+await 10 The game is frozen
+cmd damage tester 10 minecraft:generic
+await 10 Applied 10 damage to tester
+await-cmd 8 following entity data: (?:1\d|2[0-7])(?:\.\d+)?f$ && data get entity tester Health
+bot quit
+stop
+reject-log (?i)panicked|failed to register|\[bot\] error

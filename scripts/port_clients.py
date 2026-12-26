@@ -1,9 +1,12 @@
 """Run trusted client fixtures in isolated worlds against one pinned selection of native packages."""
 
+import concurrent.futures
 import hashlib
 import json
 import os
+import queue
 import re
+import threading
 import subprocess
 import sys
 import tempfile
@@ -173,6 +176,57 @@ def run(row, root, server, bot, harness, env, port):
     row["seconds"] = round(time.monotonic() - start, 2)
 
 
+def _uses_client_config(row):
+    path = port_actions.TESTS / "client" / (row["scenario"] + ".txt")
+    try:
+        raw = port_jar.safe_path(path).read_bytes().decode("utf-8-sig")
+    except OSError:
+        return True
+    return bool(re.search(r"(?m)^\s*client-config\s+", raw))
+
+
+def run_batch(rows, root, server, bot, harness, env, port):
+    """Run compatible client scenarios in one warm JVM via moddedmc-harness client-batch."""
+    paths = []
+    batch_record = root / "reports" / f"batch-{port}.json"
+    start = time.monotonic()
+    try:
+        for row in rows:
+            path = port_actions.TESTS / "client" / (row["scenario"] + ".txt")
+            if port_server.digest(port_jar.safe_path(path)) != row["sha256"]:
+                raise ValueError(f"{row['scenario']}: client fixture changed after selection")
+            record = root / "reports" / (row["scenario"] + ".json")
+            row["directory"] = str(record)
+            port_jar.safe_path(record.parent, directory=True).mkdir(parents=True, exist_ok=True)
+            paths.append(path)
+        batch_record.parent.mkdir(parents=True, exist_ok=True)
+        command = port_server.client_batch_command(harness, paths, server, bot, root / "mods", port, root / "runs")
+        rigs_flag = "1" if rows[0]["rigs"] else "0"
+        with batch_record.open("xb") as output, batch_record.with_suffix(".log").open("xb") as stderr:
+            result = subprocess.run(command, env=dict(env, MODDEDMC_TESTKIT_RIGS=rigs_flag),
+                                    cwd=port_trial.ROOT, stdout=output, stderr=stderr)
+        reports = json.loads(batch_record.read_bytes())
+        if not isinstance(reports, list) or len(reports) != len(rows):
+            raise ValueError("invalid client-batch harness report count")
+        elapsed = round((time.monotonic() - start) / len(rows), 2)
+        for row, path, data in zip(rows, paths, reports):
+            if port_server.digest(path) != row["sha256"]:
+                raise ValueError(f"{row['scenario']}: client fixture changed during run")
+            record = root / "reports" / (row["scenario"] + ".json")
+            record.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+            case_code = 0 if (result.returncode == 0 or data.get("status") == "PASS") else result.returncode
+            row.update(outcome(data, case_code))
+            row["seconds"] = elapsed
+    except (OSError, ValueError, RuntimeError) as error:
+        elapsed = round((time.monotonic() - start) / max(1, len(rows)), 2)
+        for row in rows:
+            if row.get("status") == "pending":
+                row.update(status="failed",
+                           first=dict(step="client-batch harness",
+                                      reason=f"{error}. See {batch_record.with_suffix('.log')}"),
+                           seconds=elapsed)
+
+
 def verify(entries, args):
     report = select(entries, args)
     port_checks.retry_cases(report, getattr(args, "retry_from", None))
@@ -228,12 +282,103 @@ def verify(entries, args):
     env = dict(os.environ, MODDEDMC_PACKAGED_ASSETS_ONLY="0" if assets else "1",
                MODDEDMC_ASSET_JARS=os.pathsep.join(assets), MMC_CLIENT_WAIT="block")
     save()
-    for row in report["cases"]:
-        if row["status"] != "blocked":
-            run(row, root, server, bot, harness, env, args.port_number)
-            save()
+    jobs_raw = getattr(args, "jobs", None)
+    if jobs_raw is None:
+        jobs_raw = os.environ.get("MMC_PORT_JOBS", "").strip() or "1"
+    jobs = int(jobs_raw)
+    if jobs < 1:
+        raise ValueError("jobs must be positive")
+    warm_client = bool(getattr(args, "warm_client", False) or os.environ.get("MMC_PORT_WARM_CLIENT", "").strip() == "1")
+    runnable = [row for row in report["cases"] if row["status"] != "blocked"]
+    if warm_client and len(runnable) > 1:
         if not args.json:
-            port_checks.show_case(row)
+            for row in report["cases"]:
+                if row["status"] == "blocked":
+                    port_checks.show_case(row)
+        solo = []
+        by_rigs = {False: [], True: []}
+        for row in runnable:
+            if _uses_client_config(row):
+                solo.append(row)
+            else:
+                by_rigs[bool(row["rigs"])].append(row)
+        tasks = []
+        for rigs_flag in (False, True):
+            group = by_rigs[rigs_flag]
+            if len(group) == 1:
+                solo.append(group[0])
+            elif len(group) > 1:
+                chunks = min(jobs, len(group))
+                for idx in range(chunks):
+                    chunk = group[idx::chunks]
+                    if len(chunk) == 1:
+                        solo.append(chunk[0])
+                    else:
+                        tasks.append(("batch", chunk))
+        for row in solo:
+            tasks.append(("solo", [row]))
+        next_port = args.port_number
+        scheduled = []
+        for kind, items in tasks:
+            stride = len(items) * 2
+            if next_port + stride - 1 > 65535:
+                raise ValueError("port range exhausted for warm client batches")
+            scheduled.append((kind, items, next_port))
+            next_port += stride
+        io_lock = threading.Lock()
+
+        def exec_task(spec):
+            kind, items, base_port = spec
+            if kind == "batch":
+                run_batch(items, root, server, bot, harness, env, base_port)
+            else:
+                run(items[0], root, server, bot, harness, env, base_port)
+            with io_lock:
+                save()
+                if not args.json:
+                    for item in items:
+                        port_checks.show_case(item)
+
+        workers = min(jobs, len(scheduled))
+        if workers <= 1:
+            for spec in scheduled:
+                exec_task(spec)
+        else:
+            with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as pool:
+                list(pool.map(exec_task, scheduled))
+    elif jobs == 1 or len(runnable) <= 1:
+        for row in report["cases"]:
+            if row["status"] != "blocked":
+                run(row, root, server, bot, harness, env, args.port_number)
+                save()
+            if not args.json:
+                port_checks.show_case(row)
+    else:
+        workers = min(jobs, len(runnable))
+        if args.port_number + (workers - 1) * 2 + 1 > 65535:
+            raise ValueError("port range exhausted for parallel --jobs")
+        if not args.json:
+            for row in report["cases"]:
+                if row["status"] == "blocked":
+                    port_checks.show_case(row)
+        ports = queue.Queue()
+        for slot in range(workers):
+            ports.put(args.port_number + slot * 2)
+        io_lock = threading.Lock()
+
+        def run_one(row):
+            port = ports.get()
+            try:
+                run(row, root, server, bot, harness, env, port)
+            finally:
+                ports.put(port)
+            with io_lock:
+                save()
+                if not args.json:
+                    port_checks.show_case(row)
+
+        with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as pool:
+            list(pool.map(run_one, runnable))
     if (any(port_server.digest(p) != report["inputs"][p.name] for p in files)
             or any(port_server.digest(Path(r["jar"])) != r["sha256"] for r in report["releases"])):
         report["reason"] = "client inputs changed during the batch"

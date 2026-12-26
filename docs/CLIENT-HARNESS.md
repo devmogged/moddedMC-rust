@@ -84,8 +84,15 @@ by the harness for cold downloads. B owns the slot even for reference runs;
 manual driving must acquire the same slot or coordinate before launching.
 With `MMC_CLIENT_WAIT=block` the harness waits for the slot instead of reporting
 BLOCKED; start such runs in the background and keep working while they queue.
-Normal shutdown requests `shutdown`, waits for exit, then terminates only owned
-PIDs if needed. `RunDir/game/logs/latest.log`, `game/crash-reports/`,
+Normal shutdown sends one `shutdown` request (30-second deadline), requires its
+acknowledgement and a successful launcher exit within a further 30 seconds, then
+terminates only the owned launcher if needed. Forced cleanup is a failed stop.
+It does not issue automatic frame/JVM requests during teardown, since a timed-out
+request invalidates the control connection. Warm batch handoff also requires an
+acknowledged `disconnect` with `connected=false` and a finalized successful report
+before sharing a client or clearing prior screenshots. A failed disconnect,
+shutdown or evidence collection retains the owned client directory for diagnosis;
+a failed shutdown also aborts switching to a new client with config fixtures. `RunDir/game/logs/latest.log`, `game/crash-reports/`,
 `RunDir/screenshots/` and launcher logs are run artifacts. The harness retains
 the last three completed runs per scenario. No golden images or game files in git.
 
@@ -417,7 +424,8 @@ by the platform path separator. Ivy's rig sound fixture uses GeckoLib 5.5.7
 and the Fabric API for 26.3.
 Frame percentiles use sorted frame intervals and nearest-rank p50/p95/p99;
 FPS is frames divided by summed interval seconds. B collects process CPU/RAM
-and optional GPU/VRAM separately; unavailable metrics are null, not zero.
+and optional GPU/VRAM separately. Request `frame_stats` and `jvm_stats` during
+the scenario when those samples are needed; unavailable metrics are null, not zero.
 Screenshots of licensed assets and reference goldens remain local. Differential
 comparisons use equivalent cameras, semantic assertions, and tolerance rather
 than exact pixel equality. A missing-model negative control must fail.
@@ -478,3 +486,14 @@ Two HUD-hidden captures in the stationary scene had identical SHA-256
 The same blank-frame detector rejected the original near-black V8 screenshot
 (bright fraction 0.00630) and accepted V3 (0.99681). This demonstrates
 capture repeatability in one fixed scene, not mod visual parity across runs.
+
+
+## Parallel Linux slots and warm client batches
+
+On Linux machines with sufficient CPU and RAM, the harness supports multiple isolated Xvfb client slots and warm JVM reuse across consecutive scenarios:
+
+- Set `MMC_CLIENT_SLOTS=<1..16>` (default `1`) so concurrent workers acquire independent `client-slot-<N>` locks and Xvfb displays instead of serializing behind a single lock.
+- Set `MMC_CLIENT_GRADLE_DAEMON=1` to keep the Gradle daemon warm across launches. The stock launcher reuses a Companion JAR only when its local receipt matches the content fingerprint of source, resources, Gradle build/settings/properties, wrapper and other checkout-local inputs, the modeled Java/Gradle context, actual JAR SHA-256, and generated Fabric mod metadata. File timestamps are not freshness evidence. A missing/stale receipt or `MMC_CLIENT_REBUILD_COMPANION=1` requests the normal isolated Gradle jar task with up-to-date and build-cache shortcuts disabled.
+- The lock around verification/build/staging covers cooperating launches from the **same checkout** only. Distinct worktrees still run independently. If another launcher from the same checkout is building, this lock waits at most 120 seconds inside the harness's startup window (180 seconds by default); on timeout it reports contention, not a failed first build. Use separate worktrees for simultaneous cold starts. The JVM uses a hash-verified copy in its new run directory, not the mutable shared `build/libs` path. `client/companion-build.json` in the retained report identifies the checkout commit (a reference, not a clean-tree claim), input and JAR hashes, version, and whether the copy came from a local cache or a Gradle build. Warm reports copy the original active client's receipt without copying the JAR.
+- This is a local freshness guard for the trusted stock checkout, not a cryptographic release signature, an external prebuilt-bundle workflow, or a verified dependency supply chain. The guard detects Gradle user-home properties/init files, a nonstandard wrapper distribution configuration, installed distribution init scripts under the declared wrapper path, and named JVM/Gradle environment overrides; these disable cache reuse without reading or storing override contents. It assumes a trusted stock wrapper distribution and dependency cache, rather than certifying their individual installed binaries or mutable external plugins. The normal Gradle path, graphical isolation, fresh token and offline requirements are unchanged. Use separate worktrees for parallel launches with different source/config; do not edit or clean their inputs during a run.
+- Use `moddedmc-harness client-batch <scenario1> [scenario2 ...] --subject <server> --subject-mods <mods> --bot <bot> --client-launcher scripts/client.ps1` to run consecutive scenarios without custom client config fixtures inside a single warm Minecraft 26.3 client JVM (disconnecting between servers, using disjoint server ports, and clearing screenshots between runs).
