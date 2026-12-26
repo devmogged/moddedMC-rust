@@ -3,7 +3,7 @@ use moddedmc_api::{
     Command, InterfaceUnavailable, Mod, RegistrationError, Registry,
     commands::{self, Argument, Commands, Node},
     content::{self, Content, World},
-    entities::Entity,
+    entities::{self, Entity},
     equipment::{self, Equipment},
     items::{self, Item, Items},
     mobs::{self, Mob, Mobs},
@@ -52,6 +52,9 @@ fn equipment_hit(
 
 impl Mod for TargetOnly {
     fn start(&self) -> Result<(), InterfaceUnavailable> {
+        // The weapon trampoline borrows these tables even when the fixture's callback
+        // needs only the supplied item and damage.
+        let _ = entities::require()?;
         let _ = APIS.set((
             content::require()?,
             commands::require()?,

@@ -2,8 +2,8 @@
 //! Paper carriers have no attack modifier. The scenario sets the player's base to six.
 use moddedmc_api::{
     InterfaceUnavailable, Mod, RegistrationError, Registry,
-    content::World,
-    entities::Entity,
+    content::{self, World},
+    entities::{self, Entity},
     equipment::{self, Equipment},
     interaction::{self, Interaction},
     items::{self, Item, Items},
@@ -41,6 +41,10 @@ fn equipment_owner(
 
 impl Mod for OrderProbe {
     fn start(&self) -> Result<(), InterfaceUnavailable> {
+        // The weapon trampoline borrows these tables even when the fixture's callback
+        // needs only the supplied item and damage.
+        let _ = content::require()?;
+        let _ = entities::require()?;
         let _ = APIS.set((
             items::require()?,
             interaction::require()?,
