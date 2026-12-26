@@ -9,6 +9,7 @@ and slow Deflate recompression of local dev/pack artifacts while producing a val
 import argparse
 import json
 import os
+import shutil
 import platform
 import re
 import subprocess
@@ -119,6 +120,96 @@ def collect_resource_files(crate_root: Path) -> list[tuple[Path, str]]:
     return entries
 
 
+def _fast_linker_env(base_env: dict[str, str] | None = None) -> dict[str, str] | None:
+    """Optionally select mold or lld on Linux when MMC_PORT_FAST_LINKER=1."""
+    if os.name == "nt" or os.environ.get("MMC_PORT_FAST_LINKER", "").strip().lower() not in {"1", "true", "yes"}:
+        return base_env
+    env = dict(os.environ if base_env is None else base_env)
+    existing = env.get("RUSTFLAGS", "")
+    if "-fuse-ld=" in existing:
+        return env
+    for linker in ("mold", "lld"):
+        if shutil.which(linker):
+            flag = f"-C link-arg=-fuse-ld={linker}"
+            env["RUSTFLAGS"] = f"{existing} {flag}".strip()
+            break
+    return env
+
+
+def resolve_default_profile(explicit: str | None = None) -> str:
+    if explicit:
+        return explicit
+    env_profile = os.environ.get("MMC_PORT_CARGO_PROFILE", "").strip()
+    return env_profile or "pack"
+
+
+def pack_crates(
+    *,
+    crates: list[str],
+    root: Path = ROOT,
+    out_dir: Path | None = None,
+    profile: str | None = None,
+    dependencies: list[str] | None = None,
+    features: list[str] | None = None,
+    manifest_path: Path | None = None,
+    no_build: bool = False,
+    deflate: bool | None = None,
+) -> list[Path]:
+    """Build all requested workspace crates in a single cargo invocation, then pack each .mmc."""
+    unique: list[str] = []
+    seen: set[str] = set()
+    for raw in crates:
+        for part in raw.split(","):
+            name = part.strip()
+            if name and name not in seen:
+                seen.add(name)
+                unique.append(name)
+    if not unique:
+        raise ValueError("At least one crate name is required")
+    effective_profile = resolve_default_profile(profile)
+    if len(unique) == 1:
+        return [
+            pack_crate(
+                crate=unique[0],
+                root=root,
+                out_dir=out_dir,
+                profile=effective_profile,
+                dependencies=dependencies,
+                features=features,
+                manifest_path=manifest_path,
+                no_build=no_build,
+                deflate=deflate,
+            )
+        ]
+    if manifest_path is not None:
+        raise ValueError("--manifest-path cannot be combined with multiple crates")
+    for crate in unique:
+        crate_root = root / "mods" / crate
+        if not (crate_root / "Cargo.toml").is_file():
+            raise FileNotFoundError(f"Missing Cargo.toml at {crate_root}")
+    if not no_build:
+        cmd = ["cargo", "build", "--profile", effective_profile]
+        for crate in unique:
+            cmd.extend(["-p", crate])
+        if features:
+            cmd.extend(["--features", ",".join(features)])
+        subprocess.run(cmd, cwd=root, env=_fast_linker_env(), check=True)
+    return [
+        pack_crate(
+            crate=crate,
+            root=root,
+            out_dir=out_dir,
+            profile=effective_profile,
+            dependencies=dependencies,
+            features=features,
+            manifest_path=None,
+            no_build=True,
+            deflate=deflate,
+        )
+        for crate in unique
+    ]
+
+
 def pack_crate(
     *,
     crate: str,
@@ -151,7 +242,7 @@ def pack_crate(
             cmd.extend(["build", "--profile", profile, "-p", crate])
             if features:
                 cmd.extend(["--features", ",".join(features)])
-        subprocess.run(cmd, cwd=root, check=True)
+        subprocess.run(cmd, cwd=root, env=_fast_linker_env(), check=True)
 
     target_dir = resolve_target_dir(root, manifest_path)
     _, entry_lib_name, file_pattern = host_lib_spec()
@@ -197,9 +288,19 @@ def pack_crate(
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("-c", "--crate", required=True, help="Mod crate name (e.g. refinedstorage)")
+    parser.add_argument(
+        "-c",
+        "--crate",
+        action="append",
+        required=True,
+        help="Mod crate name(s) (repeatable or comma-separated; e.g. -c refinedstorage -c create)",
+    )
     parser.add_argument("-o", "--out-dir", type=Path, help="Output directory (default: target/mods)")
-    parser.add_argument("--profile", default="pack", help="Cargo profile (default: pack; e.g. dev, pack, release)")
+    parser.add_argument(
+        "--profile",
+        default=None,
+        help="Cargo profile (default: MMC_PORT_CARGO_PROFILE or pack; e.g. dev-pack, dev, pack, release)",
+    )
     parser.add_argument("--release", action="store_true", help="Shorthand for --profile release --deflate")
     parser.add_argument("--dependencies", action="append", help="Override runtime dependencies (comma-separated)")
     parser.add_argument("--features", action="append", help="Cargo features to enable")
@@ -209,10 +310,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--store", dest="deflate", action="store_false", help="Store entries uncompressed for fastest local iteration")
     args = parser.parse_args(argv)
 
-    profile = "release" if args.release else args.profile
+    profile = "release" if args.release else resolve_default_profile(args.profile)
     deflate = True if args.release else args.deflate
-    out = pack_crate(
-        crate=args.crate,
+    outputs = pack_crates(
+        crates=args.crate,
         out_dir=args.out_dir,
         profile=profile,
         dependencies=args.dependencies,
@@ -221,7 +322,8 @@ def main(argv: list[str] | None = None) -> int:
         no_build=args.no_build,
         deflate=deflate,
     )
-    print(f"packed {out} ({out.stat().st_size} bytes)")
+    for out in outputs:
+        print(f"packed {out} ({out.stat().st_size} bytes)")
     return 0
 
 

@@ -69,5 +69,58 @@ class RunPortTestsTests(unittest.TestCase):
         self.assertIn("test_port_fast_tooling", modules)
 
 
+
+    def test_pack_crates_batches_single_cargo_build_and_honors_env_profile(self):
+        import unittest.mock as mock
+        import pack_mod
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "api" / "src").mkdir(parents=True)
+            (root / "api" / "src" / "abi.rs").write_text(
+                "pub const ABI_VERSION: u32 = 42;\n", encoding="utf-8"
+            )
+            target_dir = root / "target" / "dev-pack"
+            target_dir.mkdir(parents=True)
+            _, _, pat = pack_mod.host_lib_spec()
+            for name in ("alpha", "beta"):
+                croot = root / "mods" / name
+                croot.mkdir(parents=True)
+                (croot / "Cargo.toml").write_text(
+                    f'[package]\nname = "{name}"\nversion = "1.0.0"\n', encoding="utf-8"
+                )
+                (target_dir / pat.format(stem=name)).write_bytes(b"fake-lib-" + name.encode())
+
+            calls = []
+            def fake_run(cmd, **kwargs):
+                calls.append((cmd, kwargs.get("env")))
+                return mock.Mock(returncode=0)
+
+            out_dir = root / "out"
+            with mock.patch.dict(os.environ, {"MMC_PORT_CARGO_PROFILE": "dev-pack", "CARGO_TARGET_DIR": str(root / "target")}, clear=False):
+                with mock.patch.object(pack_mod.subprocess, "run", side_effect=fake_run):
+                    outs = pack_mod.pack_crates(crates=["alpha,beta", "alpha"], root=root, out_dir=out_dir)
+
+            self.assertEqual(len(calls), 1)
+            self.assertEqual(calls[0][0], ["cargo", "build", "--profile", "dev-pack", "-p", "alpha", "-p", "beta"])
+            self.assertEqual([o.name for o in outs], ["alpha.mmc", "beta.mmc"])
+            self.assertTrue(all(o.is_file() for o in outs))
+
+    def test_fast_linker_env_respects_flag_and_existing_rustflags(self):
+        import unittest.mock as mock
+        import pack_mod
+
+        with mock.patch.dict(os.environ, {"MMC_PORT_FAST_LINKER": "1", "RUSTFLAGS": ""}, clear=False):
+            with mock.patch.object(pack_mod.shutil, "which", side_effect=lambda x: "/usr/bin/mold" if x == "mold" else None):
+                env = pack_mod._fast_linker_env()
+                if os.name != "nt":
+                    self.assertIn("-C link-arg=-fuse-ld=mold", env["RUSTFLAGS"])
+
+        with mock.patch.dict(os.environ, {"MMC_PORT_FAST_LINKER": "1", "RUSTFLAGS": "-C link-arg=-fuse-ld=lld"}, clear=False):
+            env = pack_mod._fast_linker_env()
+            if os.name != "nt":
+                self.assertEqual(env["RUSTFLAGS"], "-C link-arg=-fuse-ld=lld")
+
+
 if __name__ == "__main__":
     unittest.main()
