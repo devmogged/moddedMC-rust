@@ -180,6 +180,54 @@ jobs:
         working-directory: engine
       - run: cargo clippy --workspace --all-targets -- -D warnings
         working-directory: engine
+      - name: Qualify the reversible mob persistence ABI on an isolated host
+        if: github.event_name == 'pull_request' && github.head_ref == 'dot/reversible-mob-persistence' && github.event.pull_request.head.repo.full_name == github.repository
+        timeout-minutes: 35
+        shell: bash
+        env:
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          [[ "$PR_HEAD" =~ ^[0-9a-f]{40}$ ]]
+          git fetch --no-tags --depth=1 origin "$PR_HEAD"
+          merged=$(git rev-parse HEAD)
+          trap 'git checkout --quiet --detach "$merged"' EXIT
+          git checkout --quiet --detach "$PR_HEAD"
+          test "$(git rev-parse HEAD)" = "$PR_HEAD"
+          test "$(git rev-parse 'HEAD:engine/pumpkin')" = "876ed03cefe10107e595fd8aafaf137ba7d39b6f"
+          test "$(git -C engine/pumpkin rev-parse HEAD)" = "$(git rev-parse 'HEAD:engine/pumpkin')"
+          test "$(git rev-parse 'HEAD:api/src/abi.rs')" = "328dc8475fbd9b439198626f6dfb30f2a10680bf"
+          test "$(git rev-parse 'HEAD:api/src/mobs.rs')" = "e45e4f3f94a1009a8872664e9044b30153d6f12a"
+          test "$(git rev-parse 'HEAD:engine/moddedmc-host/src/mobs.rs')" = "96594d88c14baaffbd971acc22a55446ca4a7197"
+          test "$(git rev-parse 'HEAD:docs/MOD-ABI.md')" = "3c56a6d86734b9df84836ae80392fdcfbc6b9b1d"
+          test "$(git rev-parse 'HEAD:tests/fixtures/abi-mob-persistence/Cargo.toml')" = "95ecbcf7f96f96bdab7263179db131dbcf61da7a"
+          test "$(git rev-parse 'HEAD:tests/fixtures/abi-mob-persistence/Cargo.lock')" = "a59d3722c562ff6945beef06f80e981640d7479c"
+          test "$(git rev-parse 'HEAD:tests/fixtures/abi-mob-persistence/README.md')" = "824ec3a8b8195939cca629e733b4925c64d4cf9e"
+          test "$(git rev-parse 'HEAD:tests/fixtures/abi-mob-persistence/src/lib.rs')" = "cba881901cd1c12cb85839bf98a0334561c77969"
+          test "$(git rev-parse 'HEAD:tests/scenarios/abi-mob-persistence.txt')" = "80c6a26a77e99fbceeb20808202d1fbd6b8c978c"
+          printf '%s  %s\n' '33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c' "$PUMPKIN_MINECRAFT_SERVER_JAR" | sha1sum --check
+          echo "Exact persistence head $PR_HEAD engine $(git -C engine/pumpkin rev-parse HEAD)"
+          cargo test --locked -p moddedmc-api persistence_extension_preserves_the_previous_prefix
+          (cd engine && cargo build --locked -p pack-dev -p moddedmc-bot)
+          export CARGO_TARGET_DIR="$RUNNER_TEMP/mob-persistence-target"
+          cargo build --locked --manifest-path tests/fixtures/abi-mob-persistence/Cargo.toml
+          mods=$(mktemp -d "$RUNNER_TEMP/mob-persistence-mods.XXXXXXXX")
+          python3 - "$CARGO_TARGET_DIR/debug/libabi_mob_persistence_fixture.so" "$mods" <<'PY'
+          import json
+          from pathlib import Path
+          import sys
+          import zipfile
+          library, mods = (Path(arg) for arg in sys.argv[1:])
+          with zipfile.ZipFile(mods / "abi_mob_persistence.mmc", "x") as archive:
+              archive.writestr("mod.json", json.dumps({
+                  "id": "abi_mob_persistence", "version": "0.1.0", "abi": 1
+              }))
+              archive.write(library, "linux-x86_64.so")
+          PY
+          sha256sum engine/target/debug/pack-dev engine/target/debug/moddedmc-bot "$CARGO_TARGET_DIR/debug/libabi_mob_persistence_fixture.so" "$mods/abi_mob_persistence.mmc"
+          run="run/ci-mob-persistence-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          test ! -e "$run"
+          pwsh -NoProfile -File scripts/scenario.ps1 -Scenario tests/scenarios/abi-mob-persistence.txt -RunDir "$run" -Port 31091 -Seed 23410 -ViewDistance 4 -DefaultSimulationDistance 4 -Compression -RequiredMmcCount 1 -NoCache -FailFast -Exe "$PWD/engine/target/debug/pack-dev" -BotExe "$PWD/engine/target/debug/moddedmc-bot" -ModsDirectory "$mods"
       - name: Test the Animal Dictionary with three clients on the matching server
         if: github.event_name == 'pull_request' && github.head_ref == 'dot/alex-dictionary-reader-language' && github.event.pull_request.head.repo.full_name == github.repository
         timeout-minutes: 20
