@@ -302,7 +302,6 @@ Calls are the functions in the newest version's table.
 | [moddedmc:mob_loot](#mob-loot-moddedmcmob_loot-v1) | v1 | `suppress`, `select_default`, `killer_looting_bonus`, `append_death`, `defer_death_drops`, `prepare_delayed_items`, `on_kill`, `set_immediate_death_drop_flags`, `finish_barter`, `drop_paid_stack`, `release_deferred_item` |
 | [moddedmc:mob_presentation](#mob-presentation-moddedmcmob_presentation-v1) | v1 | `set`, `set_parts`, `set_scatter` |
 | [moddedmc:mob_replacement](#journaled-mob-replacement-moddedmcmob_replacement-v1) | v1 | `replace`, `restore`, `purchase` |
-| `moddedmc:ordered_bed_rest` | v1 | Register a read-only permit callback for a mob type defined by this package; request an actual unoccupied bed for that mob. No current subscriber means no ordered sleep. |
 | [moddedmc:mob_steering](#mob-steering-moddedmcmob_steering-v1) | v1, v2, v3 | `ground` |
 | [moddedmc:mob_storage](#mob-storage-moddedmcmob_storage-v1) | v1, v2 | `storable_mob`, `restore_archive` |
 | `moddedmc:mob_target_veto` | v1 | `register`, `register_active_filter` |
@@ -326,6 +325,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:native_screen_text](#managed-view-text-input-moddedmcnative_screen_text-v1) | v1, v2 | `preview_available`, `attach_preview` |
 | [moddedmc:nested_wearer_observers](#nested-wearer-observers-moddedmcnested_wearer_observers-v1) | v1 | `register_observer`, `register_container` |
 | [moddedmc:non_player_break_split](#non-player-secondary-split-moddedmcnon_player_break_split-v1) | v1 | `split` |
+| [moddedmc:ordered_bed_rest](#ordered-bed-rest-moddedmcordered_bed_rest-v1) | v1 | `register`, `start` |
 | [moddedmc:pack_recipe_reload](#reloadable-package-recipes-moddedmcpack_recipe_reload-v1) | v1 | `register` |
 | [moddedmc:pig_litters](#pig-litters-moddedmcpig_litters-v1) | v1 | `set_litter` |
 | [moddedmc:placed_consumable](#placed-consumables-moddedmcplaced_consumable) | v1, v2, v3 | `finish_archive_cells` |
@@ -1902,6 +1902,10 @@ distance must be finite, nonnegative and less than the start distance.
 Unknown classes and invalid required parameters fail registration. Use a
 carrier with the matching native capabilities, such as a tamable animal for
 sitting. The registration does not give the mob an owner or tame it.
+
+### Ordered bed rest (`moddedmc:ordered_bed_rest` v1)
+
+The package that defines a mob can register a permit for that species. A caller may request a free bed for a borrowed live mob; the engine starts and maintains ordered rest only while the owner’s permit allows that mob. Without a permit, ordinary sleeping rules are unchanged.
 
 ### Mob steering (`moddedmc:mob_steering` v1)
 
