@@ -25,7 +25,7 @@ use serde::Serialize;
 use crate::{diff::Report, process::ServerProgram, runner::Options};
 
 const USAGE: &str = "moddedmc-harness run <scenario> | run-all <directory> | self-test \
---reference <vanilla:jar|oracle:descriptor.json> [--subject <exe|vanilla:jar>] [--subject-mods <directory>] [--bot <exe>] [--run-root <dir>] [--jobs <n>] [--keep] [--json]\nmoddedmc-harness client <scenario> [--subject <exe>] [--subject-mods <directory>] [--client-launcher <path>] [--bot <exe>] [--run-root <dir>] [--port <n>] [--uncapped] [--json]\nmoddedmc-harness compare-biomes <reference-run-dir> <subject-run-dir> <x0> <y0> <z0> <x1> <y1> <z1>\nmoddedmc-harness compare-blocks <reference-region-dir> <subject-region-dir> <x0> <y0> <z0> <x1> <y1> <z1>\nmoddedmc-harness compare-portal-materials <reference-region-dir> <subject-region-dir> <x0> <y0> <z0> <x1> <y1> <z1>\nmoddedmc-harness compare-lights <reference-region-dir> <subject-region-dir> <x0> <y0> <z0> <x1> <y1> <z1>";
+--reference <vanilla:jar|oracle:descriptor.json> [--subject <exe|vanilla:jar>] [--subject-mods <directory>] [--bot <exe>] [--run-root <dir>] [--jobs <n>] [--keep] [--json]\nmoddedmc-harness client <scenario> [--subject <exe>] [--subject-mods <directory>] [--client-launcher <path>] [--bot <exe>] [--run-root <dir>] [--port <n>] [--uncapped] [--json]\nmoddedmc-harness validate-client <scenario> [<scenario> ...]\nmoddedmc-harness compare-biomes <reference-run-dir> <subject-run-dir> <x0> <y0> <z0> <x1> <y1> <z1>\nmoddedmc-harness compare-blocks <reference-region-dir> <subject-region-dir> <x0> <y0> <z0> <x1> <y1> <z1>\nmoddedmc-harness compare-portal-materials <reference-region-dir> <subject-region-dir> <x0> <y0> <z0> <x1> <y1> <z1>\nmoddedmc-harness compare-lights <reference-region-dir> <subject-region-dir> <x0> <y0> <z0> <x1> <y1> <z1>";
 const WORLD_METRICS_USAGE: &str = "moddedmc-harness world-metrics <world-directory>";
 const PUMP_COPY_USAGE: &str =
     "moddedmc-harness inspect-pump-copy <copied-region-file> <sha256> <x> <y> <z> [x y z ...]";
@@ -68,6 +68,7 @@ fn cli(args: &[String]) -> Result<u8, String> {
         "inspect-pump-copy" => return pump_copy_cli(args),
         "client" => return client_cli(args),
         "client-batch" => return client_batch_cli(args),
+        "validate-client" => return validate_client_cli(args),
         "run" | "run-all" => Some(PathBuf::from(
             args.next().ok_or("missing scenario or directory")?,
         )),
@@ -190,6 +191,21 @@ fn pump_copy_cli<'a>(mut args: impl Iterator<Item = &'a str>) -> Result<u8, Stri
         "{}",
         serde_json::to_string(&observation).map_err(|error| error.to_string())?
     );
+    Ok(0)
+}
+
+fn validate_client_cli<'a>(args: impl Iterator<Item = &'a str>) -> Result<u8, String> {
+    let mut args = args.peekable();
+    if args.peek().is_none() {
+        return Err("missing client scenario(s)".into());
+    }
+    for value in args {
+        if value.is_empty() || value.starts_with("--") {
+            return Err("validate-client accepts only scenario paths".into());
+        }
+        let path = Path::new(value);
+        client_runner::validate(path).map_err(|error| format!("{}: {error}", path.display()))?;
+    }
     Ok(0)
 }
 

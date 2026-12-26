@@ -64,6 +64,13 @@ class AuditTest(unittest.TestCase):
         self.assertEqual(report["group_run_s"], {"inventory": 6})
         self.assertNotIn("private", "".join(p.read_text() for p in self.files()))
 
+    def test_stock_pin_drift_is_distinct_from_gameplay_and_other_kit_failures(self):
+        for reason in ("input hash mismatch: /private/moddedmc-companion-0.1.0.jar",
+                       "Companion pin changed before client launch", "stock case selected a different Companion"):
+            self.assertEqual(audit.failure_group(reason, "failed"), "companion")
+        self.assertEqual(audit.failure_group("input hash mismatch: /private/demo.mmc", "failed"), "inputs")
+        self.assertEqual(audit.failure_group("FAIL: expect inventory 4", "failed"), "inventory")
+
     def test_dispatch_records_blocked_tasks_and_protects_original_claim(self):
         import native_batch
 

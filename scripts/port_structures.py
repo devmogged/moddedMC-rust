@@ -976,7 +976,7 @@ def native_trial_registry_details():
     # expression rather than silently miss a lookup. The engine's default
     # ominous item table is applied separately for the actual role.
     constants_body = re.findall(
-        r"^pub const ([A-Z0-9_]+): TrialSpawnerConfigData\s*=\s*TrialSpawnerConfigData\s*\{(.*?)^ {0,4}\};$",
+        r"^pub const ([A-Z0-9_]+): TrialSpawnerConfigData\s*=\s*TrialSpawnerConfigData\s*\{(.*?)^ {0,4}\};\r?$",
         source, re.M | re.S)
     if len(constants_body) != len(constants) or {name for name, _ in constants_body} != set(constants):
         raise ValueError("invalid pinned engine trial spawner constants")

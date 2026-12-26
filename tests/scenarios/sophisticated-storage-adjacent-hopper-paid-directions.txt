@@ -1,0 +1,316 @@
+# Paid ordinary same-mod Hopper resource-handler push/pull and directional filters.
+# -Seed 26071
+mods target/mods/sophisticated-storage.mmc
+start
+await 25 moddedmc: loaded sophisticated-storage
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024 1055 1039
+await-cmd 18 \bPEER_AB_ARENA_LOADED$ && execute if loaded 1027 100 1028 if loaded 1052 100 1033 run say PEER_AB_ARENA_LOADED
+cmd fill 1024 99 1024 1055 99 1037 minecraft:smooth_stone
+cmd fill 1024 100 1024 1055 108 1037 minecraft:air
+cmd setworldspawn 1027 100 1025
+botstart porter
+await 14 \[bot\] joined as porter
+cmd gamemode survival porter
+bot hotbar 8
+await 14 \[bot\] did: hotbar 8$
+await-cmd 18 \bPEER_AB_REAL_SURVIVAL$ && execute if entity @a[name=porter,gamemode=survival,limit=1] run say PEER_AB_REAL_SURVIVAL
+cmd setblock 1027 101 1028 sophisticatedstorage:barrel[facing=north]
+cmd setblock 1027 102 1028 sophisticatedstorage:barrel[facing=north]
+cmd setblock 1027 100 1028 sophisticatedstorage:barrel[facing=north]
+cmd setblock 1037 100 1028 sophisticatedstorage:barrel[facing=north]
+cmd setblock 1038 100 1028 sophisticatedstorage:barrel[facing=north]
+cmd setblock 1036 100 1028 sophisticatedstorage:gold_barrel[facing=north]
+cmd item replace entity porter hotbar.4 with sophisticatedstorage:storage_tool[minecraft:custom_data={toolMode:"LOCK"}]
+cmd tp porter 1027.5 100 1025.5 0 25
+await 14 \[bot\] teleported to .*1027\.5.*1025\.5
+bot hotbar 4
+await 14 \[bot\] did: hotbar 4$
+bot use 1027 101 1028 north
+await 14 \[bot\] did: use 1027 101 1028 north$
+await-cmd 18 \bPEER_A_OWNER_LOCKED$ && execute if data block 1027 101 1028 {locked:1b} if data entity porter Inventory[{Slot:4b,id:"sophisticatedstorage:storage_tool",count:1}] run say PEER_A_OWNER_LOCKED
+bot hotbar 8
+await 14 \[bot\] did: hotbar 8$
+cmd item replace entity porter hotbar.0 with minecraft:iron_ingot[minecraft:custom_data={PeerHopper:101}] 7
+await-cmd 18 \bPEER_A_SOURCE_PAYER$ && execute if data entity porter Inventory[{Slot:0b,id:"minecraft:iron_ingot",count:7,components:{"minecraft:custom_data":{PeerHopper:101}}}] run say PEER_A_SOURCE_PAYER
+bot hotbar 8
+await 14 \[bot\] did: hotbar 8$
+cmd tp porter 1027.5 100 1025.5 0 25
+await 14 \[bot\] teleported to .*1027\.5.*1025\.5
+bot use 1027 102 1028 north
+await 14 \[bot\] did: use 1027 102 1028 north$
+bot expect inventory-within 12 menu 72
+await 14 \[bot\] expect inventory ok menu 72$
+bot expect inventory-within 12 slot 63 minecraft:iron_ingot 7
+await 14 \[bot\] did: expect inventory-within 12 slot 63 minecraft:iron_ingot 7$
+bot inventory-click 63 left
+await 14 \[bot\] did: inventory-click 63 left$
+bot expect inventory-within 12 cursor minecraft:iron_ingot 7
+await 14 \[bot\] did: expect inventory-within 12 cursor minecraft:iron_ingot 7$
+bot inventory-click 0 left
+await 14 \[bot\] did: inventory-click 0 left$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 14 \[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 0 minecraft:iron_ingot 7
+await 14 \[bot\] did: expect inventory-within 12 slot 0 minecraft:iron_ingot 7$
+bot inventory-close
+await 14 \[bot\] did: inventory-close$
+await-cmd 18 \bPEER_A_SOURCE_BANK_PAID$ && execute unless data entity porter Inventory[{Slot:0b}] if data block 1027 102 1028 Items[{Slot:0b,id:"minecraft:iron_ingot",count:7,components:{"minecraft:custom_data":{PeerHopper:101}}}] run say PEER_A_SOURCE_BANK_PAID
+cmd item replace entity porter hotbar.0 with sophisticatedstorage:hopper_upgrade[minecraft:custom_data={PeerHopper:110}] 1
+await-cmd 18 \bPEER_A_BASIC_PAYER$ && execute if data entity porter Inventory[{Slot:0b,id:"sophisticatedstorage:hopper_upgrade",count:1,components:{"minecraft:custom_data":{PeerHopper:110}}}] run say PEER_A_BASIC_PAYER
+cmd tp porter 1027.5 100 1025.5 0 25
+await 14 \[bot\] teleported to .*1027\.5.*1025\.5
+bot hotbar 0
+await 14 \[bot\] did: hotbar 0$
+bot use 1027 101 1028 north
+await 14 \[bot\] did: use 1027 101 1028 north$
+await-cmd 18 \bPEER_A_BASIC_INSTALLED$ && execute if data block 1027 101 1028 UpgradeItems[{id:"sophisticatedstorage:hopper_upgrade",count:1,components:{"minecraft:custom_data":{PeerHopper:110}}}] unless data entity porter Inventory[{Slot:0b}] run say PEER_A_BASIC_INSTALLED
+wait 6
+await-cmd 18 \bPEER_A_WARM_PAID$ && execute if data block 1027 100 1028 Items[{Slot:0b,id:"minecraft:iron_ingot",count:7,components:{"minecraft:custom_data":{PeerHopper:101}}}] unless data block 1027 101 1028 Items[0] unless data block 1027 102 1028 Items[0] if data block 1027 101 1028 UpgradeItems[{id:"sophisticatedstorage:hopper_upgrade",count:1,components:{"minecraft:custom_data":{PeerHopper:110,"sophisticatedstorage:filter_settings":{pull_directions:[1b],push_directions:[0b]}}}}] if data block 1027 101 1028 {locked:1b} run say PEER_A_WARM_PAID
+cmd item replace entity porter hotbar.0 with minecraft:gold_ingot[minecraft:custom_data={PeerHopper:201}] 1
+await-cmd 18 \bPEER_B_TARGET_PARTIAL_PAYER$ && execute if data entity porter Inventory[{Slot:0b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{PeerHopper:201}}}] run say PEER_B_TARGET_PARTIAL_PAYER
+bot hotbar 8
+await 14 \[bot\] did: hotbar 8$
+cmd tp porter 1036.5 100 1025.5 0 25
+await 14 \[bot\] teleported to .*1036\.5.*1025\.5
+bot use 1036 100 1028 north
+await 14 \[bot\] did: use 1036 100 1028 north$
+bot expect inventory-within 12 menu 90
+await 14 \[bot\] expect inventory ok menu 90$
+bot expect inventory-within 12 slot 81 minecraft:gold_ingot 1
+await 14 \[bot\] did: expect inventory-within 12 slot 81 minecraft:gold_ingot 1$
+bot inventory-click 81 left
+await 14 \[bot\] did: inventory-click 81 left$
+bot expect inventory-within 12 cursor minecraft:gold_ingot 1
+await 14 \[bot\] did: expect inventory-within 12 cursor minecraft:gold_ingot 1$
+bot inventory-click 0 left
+await 14 \[bot\] did: inventory-click 0 left$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 14 \[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 0 minecraft:gold_ingot 1
+await 14 \[bot\] did: expect inventory-within 12 slot 0 minecraft:gold_ingot 1$
+bot inventory-close
+await 14 \[bot\] did: inventory-close$
+await-cmd 18 \bPEER_B_TARGET_PARTIAL_BANK_PAID$ && execute unless data entity porter Inventory[{Slot:0b}] if data block 1036 100 1028 Items[{Slot:0b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{PeerHopper:201}}}] run say PEER_B_TARGET_PARTIAL_BANK_PAID
+cmd item replace entity porter hotbar.0 with sophisticatedstorage:stack_downgrade_tier_3[minecraft:custom_data={PeerHopper:210}] 1
+await-cmd 18 \bPEER_B_DOWNGRADE_PAYER$ && execute if data entity porter Inventory[{Slot:0b,id:"sophisticatedstorage:stack_downgrade_tier_3",count:1,components:{"minecraft:custom_data":{PeerHopper:210}}}] run say PEER_B_DOWNGRADE_PAYER
+cmd tp porter 1036.5 100 1025.5 0 25
+await 14 \[bot\] teleported to .*1036\.5.*1025\.5
+bot hotbar 0
+await 14 \[bot\] did: hotbar 0$
+bot use 1036 100 1028 north
+await 14 \[bot\] did: use 1036 100 1028 north$
+await-cmd 18 \bPEER_B_DOWNGRADE_INSTALLED$ && execute if data block 1036 100 1028 UpgradeItems[{id:"sophisticatedstorage:stack_downgrade_tier_3",count:1,components:{"minecraft:custom_data":{PeerHopper:210}}}] unless data entity porter Inventory[{Slot:0b}] run say PEER_B_DOWNGRADE_INSTALLED
+cmd item replace entity porter hotbar.0 with sophisticatedstorage:filter_upgrade[minecraft:custom_data={PeerHopper:211,"sophisticatedstorage:filter_settings":{direction:"input",is_allow_list:1b,filter_items:{"0":{id:"minecraft:gold_ingot",count:1}}}}] 1
+await-cmd 18 \bPEER_B_TARGET_FILTER_PAYER$ && execute if data entity porter Inventory[{Slot:0b,id:"sophisticatedstorage:filter_upgrade",count:1,components:{"minecraft:custom_data":{PeerHopper:211}}}] run say PEER_B_TARGET_FILTER_PAYER
+cmd tp porter 1036.5 100 1025.5 0 25
+await 14 \[bot\] teleported to .*1036\.5.*1025\.5
+bot hotbar 0
+await 14 \[bot\] did: hotbar 0$
+bot use 1036 100 1028 north
+await 14 \[bot\] did: use 1036 100 1028 north$
+await-cmd 18 \bPEER_B_TARGET_FILTER_INSTALLED$ && execute if data block 1036 100 1028 UpgradeItems[{id:"sophisticatedstorage:filter_upgrade",count:1,components:{"minecraft:custom_data":{PeerHopper:211,"sophisticatedstorage:filter_settings":{direction:"input",is_allow_list:1b,filter_items:{"0":{id:"minecraft:gold_ingot",count:1}}}}}}] unless data entity porter Inventory[{Slot:0b}] run say PEER_B_TARGET_FILTER_INSTALLED
+cmd data merge block 1036 100 1028 {"sophisticatedstorage:memorySlots":{"2":{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{PeerHopper:201}}},"3":"minecraft:gold_ingot"}}
+cmd item replace entity porter hotbar.0 with sophisticatedstorage:filter_upgrade[minecraft:custom_data={PeerHopper:212,"sophisticatedstorage:filter_settings":{direction:"output",is_allow_list:1b,filter_items:{"0":{id:"minecraft:gold_ingot",count:1},"1":{id:"minecraft:iron_ingot",count:1},"2":{id:"minecraft:copper_ingot",count:1}}}}] 1
+await-cmd 18 \bPEER_B_SOURCE_FILTER_PAYER$ && execute if data entity porter Inventory[{Slot:0b,id:"sophisticatedstorage:filter_upgrade",count:1,components:{"minecraft:custom_data":{PeerHopper:212}}}] run say PEER_B_SOURCE_FILTER_PAYER
+cmd tp porter 1038.5 100 1025.5 0 25
+await 14 \[bot\] teleported to .*1038\.5.*1025\.5
+bot hotbar 0
+await 14 \[bot\] did: hotbar 0$
+bot use 1038 100 1028 north
+await 14 \[bot\] did: use 1038 100 1028 north$
+await-cmd 18 \bPEER_B_SOURCE_FILTER_INSTALLED$ && execute if data block 1038 100 1028 UpgradeItems[{id:"sophisticatedstorage:filter_upgrade",count:1,components:{"minecraft:custom_data":{PeerHopper:212,"sophisticatedstorage:filter_settings":{direction:"output",is_allow_list:1b,filter_items:{"0":{id:"minecraft:gold_ingot",count:1},"1":{id:"minecraft:iron_ingot",count:1},"2":{id:"minecraft:copper_ingot",count:1}}}}}}] unless data entity porter Inventory[{Slot:0b}] run say PEER_B_SOURCE_FILTER_INSTALLED
+cmd item replace entity porter hotbar.0 with minecraft:gold_ingot[minecraft:custom_data={PeerHopper:201}] 3
+await-cmd 18 \bPEER_B_SOURCE_GOLD_PAYER$ && execute if data entity porter Inventory[{Slot:0b,id:"minecraft:gold_ingot",count:3,components:{"minecraft:custom_data":{PeerHopper:201}}}] run say PEER_B_SOURCE_GOLD_PAYER
+bot hotbar 8
+await 14 \[bot\] did: hotbar 8$
+cmd tp porter 1038.5 100 1025.5 0 25
+await 14 \[bot\] teleported to .*1038\.5.*1025\.5
+bot use 1038 100 1028 north
+await 14 \[bot\] did: use 1038 100 1028 north$
+bot expect inventory-within 12 menu 72
+await 14 \[bot\] expect inventory ok menu 72$
+bot expect inventory-within 12 slot 63 minecraft:gold_ingot 3
+await 14 \[bot\] did: expect inventory-within 12 slot 63 minecraft:gold_ingot 3$
+bot inventory-click 63 left
+await 14 \[bot\] did: inventory-click 63 left$
+bot expect inventory-within 12 cursor minecraft:gold_ingot 3
+await 14 \[bot\] did: expect inventory-within 12 cursor minecraft:gold_ingot 3$
+bot inventory-click 0 left
+await 14 \[bot\] did: inventory-click 0 left$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 14 \[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 0 minecraft:gold_ingot 3
+await 14 \[bot\] did: expect inventory-within 12 slot 0 minecraft:gold_ingot 3$
+bot inventory-close
+await 14 \[bot\] did: inventory-close$
+await-cmd 18 \bPEER_B_SOURCE_GOLD_BANK_PAID$ && execute unless data entity porter Inventory[{Slot:0b}] if data block 1038 100 1028 Items[{Slot:0b,id:"minecraft:gold_ingot",count:3,components:{"minecraft:custom_data":{PeerHopper:201}}}] run say PEER_B_SOURCE_GOLD_BANK_PAID
+cmd item replace entity porter hotbar.0 with minecraft:iron_ingot[minecraft:custom_data={PeerHopper:202}] 1
+await-cmd 18 \bPEER_B_SOURCE_IRON_PAYER$ && execute if data entity porter Inventory[{Slot:0b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{PeerHopper:202}}}] run say PEER_B_SOURCE_IRON_PAYER
+bot hotbar 8
+await 14 \[bot\] did: hotbar 8$
+cmd tp porter 1038.5 100 1025.5 0 25
+await 14 \[bot\] teleported to .*1038\.5.*1025\.5
+bot use 1038 100 1028 north
+await 14 \[bot\] did: use 1038 100 1028 north$
+bot expect inventory-within 12 menu 72
+await 14 \[bot\] expect inventory ok menu 72$
+bot expect inventory-within 12 slot 63 minecraft:iron_ingot 1
+await 14 \[bot\] did: expect inventory-within 12 slot 63 minecraft:iron_ingot 1$
+bot inventory-click 63 left
+await 14 \[bot\] did: inventory-click 63 left$
+bot expect inventory-within 12 cursor minecraft:iron_ingot 1
+await 14 \[bot\] did: expect inventory-within 12 cursor minecraft:iron_ingot 1$
+bot inventory-click 1 left
+await 14 \[bot\] did: inventory-click 1 left$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 14 \[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 1 minecraft:iron_ingot 1
+await 14 \[bot\] did: expect inventory-within 12 slot 1 minecraft:iron_ingot 1$
+bot inventory-close
+await 14 \[bot\] did: inventory-close$
+await-cmd 18 \bPEER_B_SOURCE_IRON_BANK_PAID$ && execute unless data entity porter Inventory[{Slot:0b}] if data block 1038 100 1028 Items[{Slot:1b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{PeerHopper:202}}}] run say PEER_B_SOURCE_IRON_BANK_PAID
+cmd item replace entity porter hotbar.0 with minecraft:copper_ingot[minecraft:custom_data={PeerHopper:203}] 1
+await-cmd 18 \bPEER_B_SOURCE_COPPER_PAYER$ && execute if data entity porter Inventory[{Slot:0b,id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{PeerHopper:203}}}] run say PEER_B_SOURCE_COPPER_PAYER
+bot hotbar 8
+await 14 \[bot\] did: hotbar 8$
+cmd tp porter 1038.5 100 1025.5 0 25
+await 14 \[bot\] teleported to .*1038\.5.*1025\.5
+bot use 1038 100 1028 north
+await 14 \[bot\] did: use 1038 100 1028 north$
+bot expect inventory-within 12 menu 72
+await 14 \[bot\] expect inventory ok menu 72$
+bot expect inventory-within 12 slot 63 minecraft:copper_ingot 1
+await 14 \[bot\] did: expect inventory-within 12 slot 63 minecraft:copper_ingot 1$
+bot inventory-click 63 left
+await 14 \[bot\] did: inventory-click 63 left$
+bot expect inventory-within 12 cursor minecraft:copper_ingot 1
+await 14 \[bot\] did: expect inventory-within 12 cursor minecraft:copper_ingot 1$
+bot inventory-click 2 left
+await 14 \[bot\] did: inventory-click 2 left$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 14 \[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 2 minecraft:copper_ingot 1
+await 14 \[bot\] did: expect inventory-within 12 slot 2 minecraft:copper_ingot 1$
+bot inventory-close
+await 14 \[bot\] did: inventory-close$
+await-cmd 18 \bPEER_B_SOURCE_COPPER_BANK_PAID$ && execute unless data entity porter Inventory[{Slot:0b}] if data block 1038 100 1028 Items[{Slot:2b,id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{PeerHopper:203}}}] run say PEER_B_SOURCE_COPPER_BANK_PAID
+cmd item replace entity porter hotbar.0 with minecraft:redstone[minecraft:custom_data={PeerHopper:204}] 1
+await-cmd 18 \bPEER_B_SOURCE_REDSTONE_PAYER$ && execute if data entity porter Inventory[{Slot:0b,id:"minecraft:redstone",count:1,components:{"minecraft:custom_data":{PeerHopper:204}}}] run say PEER_B_SOURCE_REDSTONE_PAYER
+bot hotbar 8
+await 14 \[bot\] did: hotbar 8$
+cmd tp porter 1038.5 100 1025.5 0 25
+await 14 \[bot\] teleported to .*1038\.5.*1025\.5
+bot use 1038 100 1028 north
+await 14 \[bot\] did: use 1038 100 1028 north$
+bot expect inventory-within 12 menu 72
+await 14 \[bot\] expect inventory ok menu 72$
+bot expect inventory-within 12 slot 63 minecraft:redstone 1
+await 14 \[bot\] did: expect inventory-within 12 slot 63 minecraft:redstone 1$
+bot inventory-click 63 left
+await 14 \[bot\] did: inventory-click 63 left$
+bot expect inventory-within 12 cursor minecraft:redstone 1
+await 14 \[bot\] did: expect inventory-within 12 cursor minecraft:redstone 1$
+bot inventory-click 3 left
+await 14 \[bot\] did: inventory-click 3 left$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 14 \[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 3 minecraft:redstone 1
+await 14 \[bot\] did: expect inventory-within 12 slot 3 minecraft:redstone 1$
+bot inventory-close
+await 14 \[bot\] did: inventory-close$
+await-cmd 18 \bPEER_B_SOURCE_REDSTONE_BANK_PAID$ && execute unless data entity porter Inventory[{Slot:0b}] if data block 1038 100 1028 Items[{Slot:3b,id:"minecraft:redstone",count:1,components:{"minecraft:custom_data":{PeerHopper:204}}}] run say PEER_B_SOURCE_REDSTONE_BANK_PAID
+cmd item replace entity porter hotbar.0 with sophisticatedstorage:advanced_hopper_upgrade[minecraft:custom_data={PeerHopper:213,"sophisticatedstorage:filter_settings":{pull_directions:[5b],push_directions:[4b],input_filter:{is_allow_list:1b,filter_items:{"0":{id:"minecraft:gold_ingot",count:1},"1":{id:"minecraft:iron_ingot",count:1},"2":{id:"minecraft:redstone",count:1}}}}}] 1
+await-cmd 18 \bPEER_B_ADVANCED_PAYER$ && execute if data entity porter Inventory[{Slot:0b,id:"sophisticatedstorage:advanced_hopper_upgrade",count:1,components:{"minecraft:custom_data":{PeerHopper:213}}}] run say PEER_B_ADVANCED_PAYER
+cmd tp porter 1037.5 100 1025.5 0 25
+await 14 \[bot\] teleported to .*1037\.5.*1025\.5
+bot hotbar 0
+await 14 \[bot\] did: hotbar 0$
+bot use 1037 100 1028 north
+await 14 \[bot\] did: use 1037 100 1028 north$
+await-cmd 18 \bPEER_B_ADVANCED_INSTALLED$ && execute if data block 1037 100 1028 UpgradeItems[{id:"sophisticatedstorage:advanced_hopper_upgrade",count:1,components:{"minecraft:custom_data":{PeerHopper:213,"sophisticatedstorage:filter_settings":{pull_directions:[5b],push_directions:[4b],input_filter:{is_allow_list:1b,filter_items:{"0":{id:"minecraft:gold_ingot",count:1},"1":{id:"minecraft:iron_ingot",count:1},"2":{id:"minecraft:redstone",count:1}}}}}}}] unless data entity porter Inventory[{Slot:0b}] run say PEER_B_ADVANCED_INSTALLED
+wait 5
+await-cmd 18 \bPEER_B_RANK_AND_DIRECTIONS$ && execute if data block 1036 100 1028 Items[{Slot:0b,id:"minecraft:gold_ingot",count:2,components:{"minecraft:custom_data":{PeerHopper:201}}}] if data block 1036 100 1028 Items[{Slot:3b,id:"minecraft:gold_ingot",count:2,components:{"minecraft:custom_data":{PeerHopper:201}}}] unless data block 1036 100 1028 Items[{Slot:2b}] unless data block 1036 100 1028 Items[{id:"minecraft:iron_ingot"}] if data block 1037 100 1028 Items[{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{PeerHopper:202}}}] unless data block 1037 100 1028 Items[{id:"minecraft:gold_ingot"}] if data block 1038 100 1028 Items[{Slot:2b,id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{PeerHopper:203}}}] if data block 1038 100 1028 Items[{Slot:3b,id:"minecraft:redstone",count:1,components:{"minecraft:custom_data":{PeerHopper:204}}}] unless data block 1038 100 1028 Items[{Slot:0b}] unless data block 1038 100 1028 Items[{Slot:1b}] unless data block 1036 100 1028 {locked:1b} if data block 1036 100 1028 {"sophisticatedstorage:memorySlots":{"2":{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{PeerHopper:201}}},"3":"minecraft:gold_ingot"}} run say PEER_B_RANK_AND_DIRECTIONS
+reject \[bot\] error:|panicked
+bot quit
+stop
+
+start frozen
+await 25 moddedmc: loaded sophisticated-storage
+cmd forceload add 1024 1024 1055 1039
+botstart porter
+await 20 \[bot\] joined as porter
+await-cmd 18 \bPEER_AB_COLD$ && execute if data block 1027 100 1028 Items[{Slot:0b,id:"minecraft:iron_ingot",count:7,components:{"minecraft:custom_data":{PeerHopper:101}}}] unless data block 1027 101 1028 Items[0] unless data block 1027 102 1028 Items[0] if data block 1027 101 1028 UpgradeItems[{id:"sophisticatedstorage:hopper_upgrade",count:1,components:{"minecraft:custom_data":{PeerHopper:110,"sophisticatedstorage:filter_settings":{pull_directions:[1b],push_directions:[0b]}}}}] if data block 1027 101 1028 {locked:1b} if data block 1036 100 1028 Items[{Slot:0b,id:"minecraft:gold_ingot",count:2,components:{"minecraft:custom_data":{PeerHopper:201}}}] if data block 1036 100 1028 Items[{Slot:3b,id:"minecraft:gold_ingot",count:2,components:{"minecraft:custom_data":{PeerHopper:201}}}] unless data block 1036 100 1028 Items[{Slot:2b}] unless data block 1036 100 1028 Items[{id:"minecraft:iron_ingot"}] if data block 1037 100 1028 Items[{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{PeerHopper:202}}}] unless data block 1037 100 1028 Items[{id:"minecraft:gold_ingot"}] if data block 1038 100 1028 Items[{Slot:2b,id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{PeerHopper:203}}}] if data block 1038 100 1028 Items[{Slot:3b,id:"minecraft:redstone",count:1,components:{"minecraft:custom_data":{PeerHopper:204}}}] unless data block 1038 100 1028 Items[{Slot:0b}] unless data block 1038 100 1028 Items[{Slot:1b}] unless data block 1036 100 1028 {locked:1b} if data block 1036 100 1028 {"sophisticatedstorage:memorySlots":{"2":{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{PeerHopper:201}}},"3":"minecraft:gold_ingot"}} if loaded 1027 100 1028 if loaded 1036 100 1028 if data block 1037 100 1028 UpgradeItems[{id:"sophisticatedstorage:advanced_hopper_upgrade",count:1,components:{"minecraft:custom_data":{PeerHopper:213}}}] if data block 1038 100 1028 UpgradeItems[{id:"sophisticatedstorage:filter_upgrade",count:1,components:{"minecraft:custom_data":{PeerHopper:212}}}] if data block 1036 100 1028 UpgradeItems[{id:"sophisticatedstorage:filter_upgrade",count:1,components:{"minecraft:custom_data":{PeerHopper:211}}}] if data block 1036 100 1028 UpgradeItems[{id:"sophisticatedstorage:stack_downgrade_tier_3",count:1,components:{"minecraft:custom_data":{PeerHopper:210}}}] unless entity @e[type=minecraft:item] run say PEER_AB_COLD
+cmd item replace entity porter hotbar.0 with minecraft:iron_ingot[minecraft:custom_data={PeerHopper:101}] 3
+await-cmd 18 \bPEER_A_COLD_SOURCE_PAYER$ && execute if data entity porter Inventory[{Slot:0b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{PeerHopper:101}}}] run say PEER_A_COLD_SOURCE_PAYER
+bot hotbar 8
+await 14 \[bot\] did: hotbar 8$
+cmd tp porter 1027.5 100 1025.5 0 25
+await 14 \[bot\] teleported to .*1027\.5.*1025\.5
+bot use 1027 102 1028 north
+await 14 \[bot\] did: use 1027 102 1028 north$
+bot expect inventory-within 12 menu 72
+await 14 \[bot\] expect inventory ok menu 72$
+bot expect inventory-within 12 slot 63 minecraft:iron_ingot 3
+await 14 \[bot\] did: expect inventory-within 12 slot 63 minecraft:iron_ingot 3$
+bot inventory-click 63 left
+await 14 \[bot\] did: inventory-click 63 left$
+bot expect inventory-within 12 cursor minecraft:iron_ingot 3
+await 14 \[bot\] did: expect inventory-within 12 cursor minecraft:iron_ingot 3$
+bot inventory-click 0 left
+await 14 \[bot\] did: inventory-click 0 left$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 14 \[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot inventory-close
+await 14 \[bot\] did: inventory-close$
+await-cmd 18 \bPEER_A_COLD_SOURCE_BANK_PAID$ && execute unless data entity porter Inventory[{Slot:0b}] run say PEER_A_COLD_SOURCE_BANK_PAID
+cmd tick step 56
+wait 3
+await-cmd 18 \bPEER_A_COLD_CONTINUED$ && execute if data block 1027 100 1028 Items[{Slot:0b,id:"minecraft:iron_ingot",count:10,components:{"minecraft:custom_data":{PeerHopper:101}}}] unless data block 1027 101 1028 Items[0] unless data block 1027 102 1028 Items[0] run say PEER_A_COLD_CONTINUED
+bot hotbar 8
+await 14 \[bot\] did: hotbar 8$
+cmd tp porter 1027.5 100 1025.5 0 25
+await 14 \[bot\] teleported to .*1027\.5.*1025\.5
+bot use 1027 100 1028 north
+await 14 \[bot\] did: use 1027 100 1028 north$
+bot expect inventory-within 12 menu 72
+await 14 \[bot\] expect inventory ok menu 72$
+bot expect inventory-within 12 slot 0 minecraft:iron_ingot 10
+await 14 \[bot\] did: expect inventory-within 12 slot 0 minecraft:iron_ingot 10$
+bot inventory-click 0 shift-left
+await 14 \[bot\] did: inventory-click 0 shift-left$
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 14 \[bot\] did: expect inventory-within 12 slot 0 minecraft:air 0$
+bot inventory-close
+await 14 \[bot\] did: inventory-close$
+# PEER_A_COLD: physical cargo withdrawal complete.
+bot hotbar 8
+await 14 \[bot\] did: hotbar 8$
+cmd tp porter 1036.5 100 1025.5 0 25
+await 14 \[bot\] teleported to .*1036\.5.*1025\.5
+bot use 1036 100 1028 north
+await 14 \[bot\] did: use 1036 100 1028 north$
+bot expect inventory-within 12 menu 90
+await 14 \[bot\] expect inventory ok menu 90$
+bot expect inventory-within 12 slot 0 minecraft:gold_ingot 2
+await 14 \[bot\] did: expect inventory-within 12 slot 0 minecraft:gold_ingot 2$
+bot inventory-click 0 shift-left
+await 14 \[bot\] did: inventory-click 0 shift-left$
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 14 \[bot\] did: expect inventory-within 12 slot 0 minecraft:air 0$
+bot expect inventory-within 12 slot 3 minecraft:gold_ingot 2
+await 14 \[bot\] did: expect inventory-within 12 slot 3 minecraft:gold_ingot 2$
+bot inventory-click 3 shift-left
+await 14 \[bot\] did: inventory-click 3 shift-left$
+bot expect inventory-within 12 slot 3 minecraft:air 0
+await 14 \[bot\] did: expect inventory-within 12 slot 3 minecraft:air 0$
+bot inventory-close
+await 14 \[bot\] did: inventory-close$
+# PEER_B_COLD: physical cargo withdrawal complete.
+await-cmd 18 \bPEER_AB_FINAL$ && execute unless data block 1027 100 1028 Items[0] unless data block 1027 102 1028 Items[0] unless data block 1027 101 1028 Items[0] unless data block 1036 100 1028 Items[0] if data block 1037 100 1028 Items[{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{PeerHopper:202}}}] if data block 1038 100 1028 Items[{Slot:2b,id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{PeerHopper:203}}}] if data block 1038 100 1028 Items[{Slot:3b,id:"minecraft:redstone",count:1,components:{"minecraft:custom_data":{PeerHopper:204}}}] if data entity porter Inventory[{id:"minecraft:iron_ingot",count:10,components:{"minecraft:custom_data":{PeerHopper:101}}}] if data entity porter Inventory[{id:"minecraft:gold_ingot",count:4,components:{"minecraft:custom_data":{PeerHopper:201}}}] unless entity @e[type=minecraft:item] run say PEER_AB_FINAL
+await-cmd 10 Found 10 matching item\(s\) on player porter\b && clear porter minecraft:iron_ingot 0
+await-cmd 10 Found 4 matching item\(s\) on player porter\b && clear porter minecraft:gold_ingot 0
+reject \[bot\] error:|panicked
+bot quit
+stop

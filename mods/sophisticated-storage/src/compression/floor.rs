@@ -1,7 +1,8 @@
 //! Read-only compatibility for a newer layout. Never turn it into an old
 //! single partition, issue a recipe quote, or create the newer layout here.
 use super::{
-    BANK_SIZE, Compound, PHYSICAL_MODE, Value, compatible_upgrade, is_upgrade, valid_saved_width,
+    BANK_SIZE, Compound, PHYSICAL_MODE, Value, is_upgrade, layout_compatible_upgrade,
+    ordinary_workstation_holder, valid_saved_width,
 };
 use crate::{blocks::Storage, stack_upgrades, upgrade_slots};
 
@@ -33,6 +34,16 @@ pub(super) fn historical_capacity(storage: &Storage, data: &Compound) -> usize {
 }
 
 pub(super) fn access_for_capacity(storage: &Storage, data: &Compound, capacity: usize) -> Access {
+    access_for_capacity_in(storage, data, capacity, false)
+}
+
+pub(super) fn access_for_capacity_in(
+    storage: &Storage,
+    data: &Compound,
+    capacity: usize,
+    ordinary_workstations: bool,
+) -> Access {
+    let ordinary_workstations = ordinary_workstations && ordinary_workstation_holder(storage, data);
     if data.get(PHYSICAL_MODE) != Some(&Value::Byte(2)) && !data.contains_key(PARTS) {
         return Access::Ordinary;
     }
@@ -43,7 +54,7 @@ pub(super) fn access_for_capacity(storage: &Storage, data: &Compound, capacity: 
         && data.get(PHYSICAL_MODE) == Some(&Value::Byte(2))
         && !data.contains_key(BANK_SIZE)
         && let Some(slots) = stack_upgrades::read_slots(data, upgrade_slots::count(storage, data))
-        && paid_ranges(data, &slots, capacity).is_some()
+        && paid_ranges(data, &slots, capacity, ordinary_workstations).is_some()
     {
         Access::ReadOnly
     } else {
@@ -64,7 +75,19 @@ pub(crate) fn blocks_break(
     let classify = |nbt: &[u8]| {
         fastnbt::from_bytes::<Compound>(nbt)
             .ok()
-            .map_or(Access::Ordinary, |d| access(storage, &d))
+            .map_or(Access::Ordinary, |d| {
+                // This natural break owns the actual ordinary holder's saved
+                // physical wrappers, including an admitted workstation.
+                let ordinary = ordinary_workstation_holder(storage, &d);
+                let capacity = historical_capacity(storage, &d);
+                if super::has_mode(&d)
+                    && super::has_workstation_upgrades(&d)
+                    && (!ordinary || !super::active_for_capacity_in(storage, &d, capacity, true))
+                {
+                    return Access::Invalid;
+                }
+                access_for_capacity_in(storage, &d, capacity, ordinary)
+            })
     };
     let here = classify(&snapshot.nbt);
     if storage.family != crate::blocks::Family::Chest
@@ -98,6 +121,7 @@ pub(super) fn paid_ranges(
     data: &Compound,
     slots: &[Option<Compound>],
     capacity: usize,
+    ordinary_workstations: bool,
 ) -> Option<Vec<(usize, std::ops::Range<usize>)>> {
     // Unlike legacy upgrade lists, the versioned writer always emits an exact Slot
     // and a paid count. Do not infer either from list order or a default count.
@@ -117,7 +141,9 @@ pub(super) fn paid_ranges(
         .enumerate()
         .filter_map(|(i, v)| Some((i, v.as_ref()?)))
     {
-        if item.get("count") != Some(&Value::Int(1)) || !compatible_upgrade(item) {
+        if item.get("count") != Some(&Value::Int(1))
+            || !layout_compatible_upgrade(item, ordinary_workstations)
+        {
             return None;
         }
         if is_upgrade(item) {

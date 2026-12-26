@@ -26,6 +26,8 @@ HINTS = {
     "slot": "Inspect the active container and slot layout before clicking.",
     "parser": "Validate the edited fixture with the matching runner before launching.",
     "checkout": "Check the clean revision and engine pin in this checkout.",
+    "companion": "Verify the offline Companion build with --prepare-stock --build-companion in a new draft. Keep the original pins.",
+    "inputs": "Compare the planned digests and exact package set with the kit. Restore the inputs or prepare a new plan.",
     "artifact": "Check the missing file, offline cache or kit before starting another build.",
     "claimed": "Use --status on the original plan and reconcile its receipts.",
     "admission": "Inspect the rejected inputs or failed prerequisite before retrying.",
@@ -101,9 +103,14 @@ def failure_group(detail, status):
     if isinstance(detail, FileNotFoundError):
         return "artifact"
     text = str(detail).lower()
+    if "input hash mismatch" in text and "moddedmc-companion-" in text:
+        return "companion"
     for group, patterns in (
         ("claimed", ("already claimed",)),
         ("checkout", ("checkout is dirty", "checkout revision", "engine pin")),
+        ("companion", ("companion pin changed", "companion preparation failed", "missing companion jar",
+                       "different companion", "missing actual companion receipt")),
+        ("inputs", ("input hash mismatch", "package set mismatch", "unreviewed or changed plan")),
         ("artifact", ("no such file", "cache is missing", "invalid or empty kit")),
         ("parser", ("regex parse error", "unsupported capsule", "parser preflight", "unsupported strict",
                     "unknown bot-await", "requires an earlier botstart", "unsupported python assertion")),
