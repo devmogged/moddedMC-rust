@@ -14,7 +14,7 @@ bot physics manual
 await 10 \[bot\] did: physics manual
 cmd gamemode survival alice
 cmd tp alice 1032.5 201 1032.5
-await-cmd 20 ^Test passed\. Count: 1$ && execute if entity @a[name=alice,x=1032.5,y=201,z=1032.5,distance=..0.2]
+await-cmd 20 ^Test passed\. Count: 1$ && execute if entity @a[name=alice,x=1032.5,y=201,z=1032.5,distance=..0.2,gamemode=survival]
 cmd item replace entity alice hotbar.0 with minecraft:emerald 64
 await-cmd 15 Found 64 matching item && clear alice minecraft:emerald 0
 bot cmd recruitsclaim create Garden
@@ -22,6 +22,7 @@ await 20 Created claim #[0-9]+ Garden
 bot cmd recruitsclaim inspect
 await 20 Garden: 25 chunks;.*explosion protection true
 cmd tp alice 1048.5 201 1032.5
+await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @a[name=alice,x=1048.5,y=201,z=1032.5,distance=..0.2,gamemode=survival]
 cmd op alice
 await 20 Made alice a server operator
 cmd gamerule minecraft:mob_griefing true
