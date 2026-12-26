@@ -19,12 +19,15 @@ cmd summon minecraft:creeper 1033.5 250 1028.5 {NoAI:1b,PersistenceRequired:1b,T
 await-cmd 10 ^Test passed && execute if entity @e[tag=VisualCow,nbt={Health:100f}] if entity @e[tag=VisualCreeper] unless entity @e[tag=VisualCreeper,nbt={powered:1b}]
 await-cmd 10 100(?:\.0+)?$ && attribute @e[tag=VisualCow,limit=1] minecraft:max_health get
 cmd scoreboard objectives add visualclock dummy
+cmd gamerule minecraft:advance_time true
+cmd time set 6000
+await-cmd 5 ^Timeline minecraft:day is at 6000 tick\(s\)$ && time query daytime
 cmd execute store result score #before visualclock run time query gametime
 cmd decorativeboltprobe spawn
 await 10 decorative lightning accepted=true$
 await-cmd 8 ^Test passed && execute if entity @e[type=minecraft:lightning_bolt,x=1032.5,y=250,z=1028.5,distance=..1]
-cmd tick sprint 100t
-await 25 \[bot\].*commands.tick.sprint.report
+cmd tick step 100
+await-cmd 18 ^Timeline minecraft:day is at 6100 tick\(s\)$ && time query daytime
 cmd execute store result score #after visualclock run time query gametime
 cmd scoreboard players operation #after visualclock -= #before visualclock
 await-cmd 8 ^Test passed && execute if score #after visualclock matches 100
@@ -35,8 +38,8 @@ cmd bolt_follower_counts
 await 10 bolt follower deliveries=0$
 cmd summon minecraft:lightning_bolt 1032.5 250 1028.5
 await-cmd 8 ^Test passed && execute if entity @e[type=minecraft:lightning_bolt,x=1032.5,y=250,z=1028.5,distance=..1]
-cmd tick sprint 2t
-await 20 \[bot\].*commands.tick.sprint.report
+cmd tick step 2
+await-cmd 10 ^Timeline minecraft:day is at 6102 tick\(s\)$ && time query daytime
 await-cmd 12 ^Test passed && execute if entity @e[tag=VisualCow] unless entity @e[tag=VisualCow,nbt={Health:100f}] if entity @e[tag=VisualCreeper,nbt={powered:1b}]
 cmd bolt_probe_counts
 await 10 bolt cow callbacks ordinary=1 removed=0$
