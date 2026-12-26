@@ -729,7 +729,7 @@ def stock_batch(raw, code, scenes, trial, kit, rig=None):
     seen_runs = set()
     for item, scene in zip(raw, scenes, strict=True):
         require(isinstance(item, dict), "invalid client report")
-        data = outcome(item, code)
+        data = outcome(item, code, trial)
         if data["status"] == "passed":
             run = safe_path(Path(item["directory"]), directory=True).resolve(strict=True)
             require(run not in seen_runs, "duplicate stock case run")
@@ -931,7 +931,7 @@ def execute(row, admitted, out, root, revision, stock_slots=1, *, automatic=Fals
                     failures.sort(key=lambda f: f["step"] == "client launch")
                     record_failures(result, failures)
                 else:
-                    data = outcome(raw, code)
+                    data = outcome(raw, code, trial)
                     if data["status"] == "passed":
                         data["verified_package_boots"] = stock_boots(raw, trial, row["kit"], scenes[0],
                                                                      row["rig"].get("linux_natives"),

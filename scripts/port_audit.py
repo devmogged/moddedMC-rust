@@ -19,8 +19,15 @@ MODES = ("prepare-native", "prepare-stock", "run-cohort", "verify-actions", "ver
          "verify-items", "verify-mobs", "verify-targets", "verify-blocks", "verify-worldgen",
          "verify-states", "verify-tags", "verify-filters", "verify-recipes", "batch", "suite")
 PREVIEWS = ("modules-preview", "initial-modules-preview")
+LINK_ERRORS = ("NoSuchMethodError", "NoSuchFieldError", "NoClassDefFoundError", "AbstractMethodError",
+               "IncompatibleClassChangeError", "UnsupportedClassVersionError", "IllegalAccessError")
+LAUNCH_ERRORS = (*LINK_ERRORS, "OutOfMemoryError")
 MODES_EXTRA = ("prepare-native-run", "prepare-stock-run", "next", "slice", "method", "callers", *PREVIEWS)
 HINTS = {
+    "linkage": "Inspect the launcher exception and check testkit classes, Companion and dependency versions before rerunning.",
+    "client-memory": "Inspect JVM heap and process memory pressure in the failed client run.",
+    "disconnect": "Check launcher.log and client exit before interpreting the last step as a gameplay failure.",
+    "reply-timeout": "Check the client thread, launcher and last reply before changing the deadline.",
     "inventory": "Compare the observed slot, count and menu generation with the previous action.",
     "terrain": "Check visible sections, missing chunks and the camera before adjusting a timeout.",
     "entity": "Check the carrier, selector cell, nearest position and tracking range.",
@@ -111,10 +118,16 @@ def module_exit(rows, write):
 def failure_group(detail, status):
     if isinstance(detail, FileNotFoundError):
         return "artifact"
+    if isinstance(detail, dict):
+        detail = " ".join(str(detail.get(field, "")) for field in ("launcher_signal", "reason", "step", "replies"))
     text = str(detail).lower()
     if "input hash mismatch" in text and "moddedmc-companion-" in text:
         return "companion"
     for group, patterns in (
+        ("client-memory", ("outofmemoryerror",)),
+        ("linkage", tuple(name.lower() for name in LINK_ERRORS)),
+        ("disconnect", ("client disconnected before replying",)),
+        ("reply-timeout", ("client reply deadline exceeded",)),
         ("claimed", ("already claimed",)),
         ("checkout", ("checkout is dirty", "checkout revision", "engine pin")),
         ("companion", ("companion pin changed", "companion preparation failed", "missing companion jar",

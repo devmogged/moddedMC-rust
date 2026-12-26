@@ -17,6 +17,7 @@ from pathlib import Path
 
 import port_actions
 import port_art
+import port_audit
 import port_capacity
 import port_checks
 import port_jar
@@ -151,7 +152,28 @@ def harness_report(record, stderr, code):
         raise ValueError(f"client harness exit {code}, invalid report: {message or error}") from error
 
 
-def outcome(data, code):
+def launcher_signal(trial, directory):
+    """Return only a known exception type from this run. Never copy launcher log text."""
+    if trial is None or not isinstance(directory, str):
+        return None
+    try:
+        run = Path(directory)
+        if (not run.is_absolute() or run == trial or not run.is_relative_to(trial)
+                or ".." in run.parts):
+            return None
+        with port_jar.safe_path(run / "launcher.log").open("rb") as stream:
+            size = stream.seek(0, os.SEEK_END)
+            stream.seek(max(0, size - 256 * 1024))
+            tail = stream.read(256 * 1024)
+    except (OSError, ValueError, RuntimeError):
+        return None
+    # The terminal cause is more useful than an earlier warning from an optional integration.
+    names = "|".join(port_audit.LAUNCH_ERRORS).encode("ascii")
+    errors = re.findall(rb"(?m)^(?:Caused by: )?java\.lang\.(" + names + rb")\b", tail)
+    return errors[-1].decode("ascii") if errors else None
+
+
+def outcome(data, code, trial=None):
     """A launcher exit or a stray PASS line cannot stand in for an actual client interaction."""
     steps = data.get("steps") if isinstance(data, dict) else None
     if not isinstance(steps, list) or not all(isinstance(s, dict) and isinstance(s.get("step"), str) for s in steps):
@@ -163,11 +185,19 @@ def outcome(data, code):
     result = dict(status="passed" if passed else "failed", steps=len(completed),
                   total_steps=len(steps), run=data.get("directory"))
     if not passed:
-        step = next((s for s in steps if s.get("status") not in ("PASS", "NOT_RUN")), {})
+        index = next((i for i, s in enumerate(steps) if s.get("status") not in ("PASS", "NOT_RUN")), len(steps))
+        step = steps[index] if index < len(steps) else {}
         reason = step.get("detail") or data.get("error") or (
             f"client harness exited with {code}" if code else "incomplete client run")
         result["first"] = dict(line=step.get("line"), phase="client", step=step.get("step", "client launch"),
                                reason=str(reason)[:800])
+        if step:
+            previous = next((s for s in reversed(steps[:index]) if s.get("status") == "PASS"), None)
+            if previous:
+                result["first"]["previous"] = previous["step"][:300]
+        if not step or "client disconnected" in str(reason) or "client reply deadline" in str(reason):
+            if signal := launcher_signal(trial, result["run"]):
+                result["first"]["launcher_signal"] = signal
     return result
 
 
@@ -186,7 +216,8 @@ def run(row, root, server, bot, harness, env, port):
                                     cwd=port_trial.ROOT, stdout=output, stderr=stderr)
         if port_server.digest(path) != row["sha256"]:
             raise ValueError("client fixture changed during run")
-        row.update(outcome(harness_report(record, record.with_suffix(".log"), result.returncode), result.returncode))
+        row.update(outcome(harness_report(record, record.with_suffix(".log"), result.returncode),
+                           result.returncode, root / "runs"))
     except (OSError, ValueError, RuntimeError) as error:
         row.update(status="failed", first=dict(step="client harness", reason=f"{error}. See {record.with_suffix('.log')}"))
     row["seconds"] = round(time.monotonic() - start, 2)
@@ -234,7 +265,7 @@ def run_batch(rows, root, server, bot, harness, env, port):
                 raise ValueError(f"{row['scenario']}: client fixture changed during run")
             record = root / "reports" / (row["scenario"] + ".json")
             record.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
-            row.update(outcome(data, result.returncode))
+            row.update(outcome(data, result.returncode, root / "runs"))
             row["warm_observation"] = dict(qualification="exploratory",
                                            aggregate_exit=result.returncode,
                                            reported_status=data.get("status"))

@@ -146,6 +146,44 @@ impl Items {
             archive.writestr("../outside", "unexpected")
         self.run_cli(*args[:-1], error="invalid release member path")
 
+    def test_stock_diagnosis_separates_a_crash_from_a_selector_miss(self):
+        plan = dict(version=1, revision="f" * 40, tasks=[
+            dict(kind="stock", id="stock", after=[], port=36200, rigs=False, scenarios=["oven", "club"],
+                 kit={}, harness={}, rig={})])
+        key = importer_cohort.digest_obj(plan)
+        base = Path("run/importer-cohorts") / key
+        self.write(base / "plan.json", json.dumps(plan))
+        run = Path("cache/importer-cohorts") / key / "stock/club"
+        self.write(run / "launcher.log", "Caused by: java.lang.NoSuchMethodError: private\n")
+        failed = dict(case="club", step="client entity_bounds", reason="client disconnected before replying")
+        reason = ("PREREQUISITE: No unique tracked minecraft:cod in requested cell: "
+                  '{"cell":"1032, 203, 1033","matches":0,"chunk_loaded":true,'
+                  '"nearest_of_type":[1032.5,202.971923828125,1033.5]}')
+        missed = dict(case="oven", step="client entity_bounds", reason=reason)
+        state = dict(status="failed", reports=[dict(run=None), dict(run=str(self.root / run))],
+                     first=failed, other_failures=[missed])
+        self.write(base / "stock/state.json", json.dumps(state))
+        crash, miss = self.run_cli("diagnose", key)["details"]
+        self.assertEqual((crash["group"], crash["launcher_signal"]), ("linkage", "NoSuchMethodError"))
+        self.assertNotIn("private", str(crash))
+        self.assertEqual(miss["group"], "entity")
+        self.assertEqual(miss["cell"]["cell_delta"], [0, -1, 0])
+        self.assertIn("adjacent", miss["cell"]["finding"])
+
+    def test_cell_evidence_uses_floor_and_refuses_incomplete_or_nonfinite_samples(self):
+        def inspect(**changes):
+            sample = dict(cell="0, 0, 0", matches=0, chunk_loaded=True, nearest_of_type=[-0.01, -2.3, 0])
+            return mmc_port.cell_observation("No unique tracked minecraft:husk in requested cell: "
+                                             + json.dumps({**sample, **changes}))
+        self.assertEqual(inspect()["nearest_cell"], [-1, -3, 0])
+        self.assertIn("several", inspect()["finding"])
+        self.assertIn("unloaded", inspect(chunk_loaded=False)["finding"])
+        self.assertIn("multiple", inspect(matches=2)["finding"])
+        self.assertIn("no tracked", inspect(nearest_of_type=None)["finding"])
+        for bad in (dict(cell=None), dict(matches=True), dict(nearest_of_type=[1, 2]),
+                    dict(nearest_of_type=[float("nan"), 0, 1]), dict(nearest_of_type=[True, 2, 3])):
+            self.assertIsNone(inspect(**bad))
+
     def test_diagnosis_reads_claim_and_preserves_unconfirmed_status(self):
         plan = dict(version=1, revision="f" * 40, tasks=[
             dict(kind="native", id="native", after=[], jobs=1, python="/unused", manifest={})])

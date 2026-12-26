@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import math
 import os
 from pathlib import Path
 import re
@@ -11,7 +12,7 @@ import zipfile
 
 import port_audit
 import port_context as context
-from port_jar import safe_path
+from port_jar import safe_path, unique
 
 
 def next_rows(args):
@@ -90,6 +91,64 @@ def slice_port(args):
     return report
 
 
+def cell_observation(reason):
+    """Interpret the testkit's last sample without treating a nearby carrier as the target."""
+    match = re.search(r"No unique tracked ([a-z0-9_.-]+:[a-z0-9_./-]+) in requested cell: (\{.*)", reason[:800])
+    if not match:
+        return None
+    try:
+        data, _ = json.JSONDecoder(object_pairs_hook=unique).raw_decode(match[2])
+        if data == {"level": False} and data["level"] is False:
+            return dict(carrier=match[1], finding="no client level")
+        cell = data["cell"]
+        loaded, count, nearest = data["chunk_loaded"], data["matches"], data["nearest_of_type"]
+        if (not re.fullmatch(r"-?\d{1,10},\s*-?\d{1,10},\s*-?\d{1,10}", cell)
+                or type(loaded) is not bool or type(count) is not int or count < 0):
+            return None
+        target = list(map(int, cell.split(",")))
+        info = dict(carrier=match[1], requested=target, chunk_loaded=loaded, matches=count)
+        if nearest is not None:
+            if (not isinstance(nearest, list) or len(nearest) != 3 or
+                    not all(type(v) in (int, float) and math.isfinite(v) and abs(v) < 2**31 for v in nearest)):
+                return None
+            position = list(map(math.floor, nearest))
+            delta = [a - b for a, b in zip(position, target)]
+            info.update(nearest_of_type=nearest, nearest_cell=position, cell_delta=delta)
+        if not loaded:
+            finding = "requested chunk unloaded"
+        elif count > 1:
+            finding = "multiple carriers in cell"
+        elif count:
+            finding = "one match at final sample, check timing"
+        elif nearest is None:
+            finding = "no tracked carrier of this type"
+        elif max(map(abs, delta)) == 1:
+            finding = "nearest carrier in adjacent cell"
+        elif any(delta):
+            finding = "nearest carrier several cells away"
+        else:
+            finding = "nearest position and tracked cell disagree"
+        return dict(info, finding=finding)
+    except (KeyError, ValueError, TypeError, RecursionError, OverflowError):
+        return None
+
+
+def prior_launcher(root, digest, spec, case):
+    """Older claims lack the exception category. Look only within this task's own trial."""
+    import importer_cohort as cohort
+    import port_clients
+    task = spec["id"]
+    state = cohort.read_json(safe_path(root / "run/importer-cohorts" / digest / task / "state.json"))
+    if "scenarios" in spec:
+        reports = state.get("reports", [])
+        if case not in spec["scenarios"] or len(reports) != len(spec["scenarios"]):
+            return None
+        report = reports[spec["scenarios"].index(case)]
+    else:
+        report = state.get("report", {})
+    return port_clients.launcher_signal(root / "cache/importer-cohorts" / digest / task, report.get("run"))
+
+
 def diagnose(args):
     import importer_cohort as cohort
     root = context.ROOT
@@ -118,12 +177,21 @@ def diagnose(args):
                     entry[key] = task[key]
             entry["receipt"] = f"run/importer-cohorts/{digest}/{name}/state.json"
             reason = first.get("reason") or task.get("reason")
+            case = first.get("case") or specs[name].get("scenario")
             if reason or first:
                 group = port_audit.failure_group(first or reason, task["status"])
+                signal = first.get("launcher_signal")
+                if (not signal and task["kind"] == "stock" and group in ("disconnect", "reply-timeout")):
+                    signal = prior_launcher(root, digest, specs[name], case)
+                if signal in port_audit.LAUNCH_ERRORS:
+                    entry["launcher_signal"] = signal
+                    group = port_audit.failure_group(signal, task["status"])
                 entry.update(group=group, advice=port_audit.HINTS[group])
                 if reason:
                     entry["reason"] = str(reason)[:400]
-            case = first.get("case") or specs[name].get("scenario")
+                    if group == "entity" and (cell := cell_observation(str(reason))):
+                        entry["cell"] = cell
+                        entry["advice"] = "Check spawn, motion and tracking. The nearest carrier may be a different entity."
             if case:
                 entry["case"] = str(case)[:160]
             for key in ("source", "line", "previous", "step"):

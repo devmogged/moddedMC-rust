@@ -56,6 +56,18 @@ class AuditTest(unittest.TestCase):
         self.assertEqual((report["nonzero"], report["previews_with_changes"], report["other_nonzero"]), (2, 1, 1))
         self.assertNotIn("private.rs", "".join(p.read_text() for p in self.files()))
 
+    def test_connection_failure_precedes_fixture_type_and_ignores_history(self):
+        first = dict(previous="client wait_chunks", step="client entity_bounds", reason="No unique tracked cod")
+        self.assertEqual(audit.failure_group(first, "failed"), "entity")
+        first.update(reason="client reply deadline exceeded")
+        self.assertEqual(audit.failure_group(first, "failed"), "reply-timeout")
+        first.update(reason="client disconnected before replying")
+        self.assertEqual(audit.failure_group(first, "failed"), "disconnect")
+        first.update(launcher_signal="NoSuchMethodError")
+        self.assertEqual(audit.failure_group(first, "failed"), "linkage")
+        first.update(launcher_signal="OutOfMemoryError")
+        self.assertEqual(audit.failure_group(first, "failed"), "client-memory")
+
     def test_repeated_case_across_cohorts_excludes_observations(self):
         for prefix in "ab":
             def run():

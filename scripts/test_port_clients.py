@@ -354,8 +354,33 @@ class ClientTrials(unittest.TestCase):
         data["steps"].append(dict(step="client screenshot", status="NOT_RUN"))
         row = port_clients.outcome(data, 0)
         self.assertEqual((row["steps"], row["total_steps"]), (2, 4))
+        self.assertEqual(row["first"]["previous"], "client join")
         self.assertEqual((row["status"], row["first"]["line"], row["first"]["reason"]), ("failed", 12, "missing rig"))
         path = self.root / "results.json"
         path.write_text(json.dumps(dict(kind="client", status="client checks passed", cases=[row])))
         with contextlib.redirect_stdout(io.StringIO()):
             self.assertEqual(port_checks.inspect(path, 1, True), 1)
+
+    def test_disconnect_keeps_only_a_local_exception_category(self):
+        trial = self.root / "trial"
+        run = trial / "run"
+        run.mkdir(parents=True)
+        detail = "client disconnected before replying"
+        step = dict(step="client entity_bounds", status="FAIL", line=77, detail=detail)
+        report = dict(directory=str(run), status="FAIL", steps=[step])
+        log = run / "launcher.log"
+        log.write_bytes(b"java.lang.OutOfMemoryError\n" + b"x" * 300000 +
+                        b"\nCaused by: java.lang.NoSuchMethodError: private content\n")
+        row = port_clients.outcome(report, 1, trial)
+        self.assertEqual(row["status"], "failed")
+        self.assertEqual(row["first"]["reason"], detail)
+        self.assertEqual(row["first"]["launcher_signal"], "NoSuchMethodError")
+        self.assertNotIn("private content", str(row))
+        self.assertIsNone(port_clients.launcher_signal(trial / "other", str(run)))
+        self.assertIsNone(port_clients.launcher_signal(trial, str(run / ".." / "run")))
+        step["detail"] = "ASSERTION: bounds did not match"
+        self.assertNotIn("launcher_signal", port_clients.outcome(report, 1, trial)["first"])
+        if os.name != "nt":
+            log.rename(self.root / "outside.log")
+            log.symlink_to(self.root / "outside.log")
+            self.assertIsNone(port_clients.launcher_signal(trial, str(run)))
