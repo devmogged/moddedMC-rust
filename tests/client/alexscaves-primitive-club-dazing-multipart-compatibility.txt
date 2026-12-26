@@ -266,6 +266,19 @@ cmd data get entity TestClient Inventory[{Slot:0b}]
 expect following entity data: .*DazingRegionClub\s*:\s*910.*$
 cmd clear TestClient alexscaves:primitive_club 0
 expect Found 1 matching item
+# Record this same real tagged actor's final warm server state before the unchanged shutdown.
+# Zero is retained as diagnostic evidence; the prior paid and later cold predicates stay strict.
+cmd execute if entity @e[tag=dazing_region_primary_1]
+expect ^(?:Test passed\. Count: 1|Test failed)$
+cmd execute if entity @e[tag=dazing_region_primary_1] run data get entity @e[tag=dazing_region_primary_1,limit=1] UUID
+cmd execute unless entity @e[tag=dazing_region_primary_1] run say dazing-region-warm-primary-1-uuid-absent
+expect (?:following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]|dazing-region-warm-primary-1-uuid-absent)$
+cmd execute if entity @e[tag=dazing_region_primary_1] run data get entity @e[tag=dazing_region_primary_1,limit=1] Pos
+cmd execute unless entity @e[tag=dazing_region_primary_1] run say dazing-region-warm-primary-1-pos-absent
+expect (?:following entity data: \[\s*-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?d\]|dazing-region-warm-primary-1-pos-absent)$
+cmd execute if entity @e[tag=dazing_region_primary_1] run data get entity @e[tag=dazing_region_primary_1,limit=1] Health
+cmd execute unless entity @e[tag=dazing_region_primary_1] run say dazing-region-warm-primary-1-health-absent
+expect (?:following entity data: -?\d+(?:\.\d+)?f|dazing-region-warm-primary-1-health-absent)$
 client assert_no_render_errors {}
 client disconnect
 restart
@@ -283,6 +296,19 @@ expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
 cmd tp TestClient 1032.5 202 1028.8 0 30
 client wait_position {"pos":[1032.5,202,1028.8],"tolerance":0.25}
 client wait_chunks
+# Read actual same tagged cold server actor before the unchanged client-cell predicate.
+# A zero count is evidence, not success: guarded queries avoid stock command rejection.
+cmd execute if entity @e[tag=dazing_region_primary_1]
+expect ^(?:Test passed\. Count: 1|Test failed)$
+cmd execute if entity @e[tag=dazing_region_primary_1] run data get entity @e[tag=dazing_region_primary_1,limit=1] UUID
+cmd execute unless entity @e[tag=dazing_region_primary_1] run say dazing-region-cold-primary-1-uuid-absent
+expect (?:following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]|dazing-region-cold-primary-1-uuid-absent)$
+cmd execute if entity @e[tag=dazing_region_primary_1] run data get entity @e[tag=dazing_region_primary_1,limit=1] Pos
+cmd execute unless entity @e[tag=dazing_region_primary_1] run say dazing-region-cold-primary-1-pos-absent
+expect (?:following entity data: \[\s*-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?d\]|dazing-region-cold-primary-1-pos-absent)$
+cmd execute if entity @e[tag=dazing_region_primary_1] run data get entity @e[tag=dazing_region_primary_1,limit=1] Health
+cmd execute unless entity @e[tag=dazing_region_primary_1] run say dazing-region-cold-primary-1-health-absent
+expect (?:following entity data: -?\d+(?:\.\d+)?f|dazing-region-cold-primary-1-health-absent)$
 client entity_bounds {"entity":{"pos":[1032.5,203,1033.5],"type":"minecraft:cod"},"expected":{"logical_type":"alexscaves:gossamer_worm","pickable":true}}
 cmd execute if entity @e[tag=dazing_region_primary_1,limit=1] unless entity @e[tag=dazing_region_primary_1,nbt={Health:10f},limit=1] if entity @e[tag=dazing_region_side_1,limit=1] if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:primitive_club",count:1,components:{"minecraft:damage":9,"minecraft:enchantments":{"alexscaves:swiftwood":3,"alexscaves:dazing_sweep":2},"minecraft:custom_data":{DazingRegionClub:910}}}] unless entity @e[type=minecraft:item,x=1024,y=198,z=1024,dx=63,dy=13,dz=15,nbt={Item:{id:"alexscaves:primitive_club"}}] run say dazing-region-cold-real-lane-1
 expect dazing-region-cold-real-lane-1$
