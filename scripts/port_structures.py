@@ -117,11 +117,52 @@ def native_trial_registry():
     modes = arms("pub fn get_trial_spawner_config(key: &str) -> Option<&'static TrialSpawnerConfigData>",
                  "key", r"&([A-Z0-9_]+)")
     full = arms("pub fn from_name(name: &str) -> Option<Self>", "name", r"Self::([A-Za-z0-9_]+)")
-    # The exact generated resolver targets must be declared in this source.
-    # A full key has both generated modes; avoid accepting a partial table.
+    def variant_arms(signature, target):
+        # A full-key result is an enum variant, not the mode constant.
+        # Consume each actual dispatch table and verify its exact association.
+        match = re.search(re.escape(signature) + r"\s*\{\s*match\s+self\s*\{(.*?)\s*\}\s*\}",
+                          source, re.S)
+        if match is None or source.count(signature) != 1:
+            raise ValueError("invalid pinned engine trial spawner registry")
+        pattern = re.compile(r"\s*Self::([A-Za-z0-9_]+)\s*=>\s*" + target + r"\s*,")
+        offset, names = 0, {}
+        body = match[1]
+        while offset < len(body):
+            arm = pattern.match(body, offset)
+            if arm is None:
+                if body[offset:].strip():
+                    raise ValueError("invalid pinned engine trial spawner registry")
+                break
+            variant, value = arm.groups()
+            if variant in names:
+                raise ValueError("invalid pinned engine trial spawner registry")
+            names[variant] = value
+            offset = arm.end()
+        if not names:
+            raise ValueError("invalid pinned engine trial spawner registry")
+        return names
+
+    canonical_names = variant_arms("pub const fn name(&self) -> &'static str", r'"([a-z0-9_./-]+)"')
+    normal = variant_arms("pub const fn normal_config(&self) -> &'static TrialSpawnerConfigData",
+                          r"&([A-Z0-9_]+)")
+    ominous = variant_arms("pub const fn ominous_config(&self) -> &'static TrialSpawnerConfigData",
+                           r"&([A-Z0-9_]+)")
+    enum = re.search(r"^pub enum TrialSpawnerKey\s*\{([^{}]*)\}", source, re.M)
+    if (enum is None or source.count("pub enum TrialSpawnerKey") != 1
+            or not re.fullmatch(r"(?:\s*[A-Za-z0-9_]+\s*,)+\s*", enum[1])):
+        raise ValueError("invalid pinned engine trial spawner registry")
+    variants = re.findall(r"[A-Za-z0-9_]+", enum[1])
+    declared = set(variants)
     constants = re.findall(r"^pub const ([A-Z0-9_]+): TrialSpawnerConfigData\s*=", source, re.M)
-    if (len(constants) != len(set(constants)) or any(target not in constants for target in modes.values())
-            or any(name + suffix not in modes for name in full for suffix in ("/normal", "/ominous"))):
+    if (len(variants) != len(declared) or len(full) != len(declared)
+            or set(full.values()) != declared or set(canonical_names) != declared
+            or set(normal) != declared or set(ominous) != declared
+            or len(constants) != len(set(constants))
+            or any(target not in constants for target in modes.values())
+            or any(canonical_names[variant] != name
+                   or modes.get(name + "/normal") != normal[variant]
+                   or modes.get(name + "/ominous") != ominous[variant]
+                   for name, variant in full.items())):
         raise ValueError("invalid pinned engine trial spawner registry")
     return set(full), set(modes), hashlib.sha256(raw).hexdigest()
 

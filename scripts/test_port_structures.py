@@ -2388,10 +2388,26 @@ class TestStructures(unittest.TestCase):
             # A new shape in the actual match table is not guessed or ignored.
             marker = b'"minecraft:trial_chamber/breeze/normal"'
             self.assertIn(marker, raw)
-            registry.write_bytes(raw.replace(marker, b'"minecraft:trial_chamber/breeze/wrong"', 1))
-            malformed, _ = structures.inspect(release)
-            self.assertIn("invalid pinned engine trial spawner registry",
-                          malformed["sets"][0]["review"]["demo/structure/square.nbt"])
+            # Well-shaped but inconsistent enum and mode mappings are
+            # dangerous too: their lookup names do not describe the same
+            # actual native config constants or override paths.
+            mutations = [
+                (marker, b'"minecraft:trial_chamber/breeze/wrong"'),
+                (b"Some(Self::Breeze)", b"Some(Self::MeleeHusk)"),
+                (b'Self::Breeze => "trial_chamber/breeze"',
+                 b'Self::Breeze => "trial_chamber/melee/husk"'),
+                (b"Self::Breeze => &TRIAL_CHAMBER_BREEZE_NORMAL",
+                 b"Self::Breeze => &TRIAL_CHAMBER_MELEE_HUSK_NORMAL"),
+                (b"Self::Breeze => &TRIAL_CHAMBER_BREEZE_OMINOUS",
+                 b"Self::Breeze => &TRIAL_CHAMBER_MELEE_HUSK_OMINOUS"),
+            ]
+            for before, after in mutations:
+                with self.subTest(before=before):
+                    self.assertIn(before, raw)
+                    registry.write_bytes(raw.replace(before, after, 1))
+                    malformed, _ = structures.inspect(release)
+                    self.assertIn("invalid pinned engine trial spawner registry",
+                                  malformed["sets"][0]["review"]["demo/structure/square.nbt"])
             registry.write_bytes(raw)
             structures.stage(output, release, report, files)
             self.assertTrue(output.is_file())
