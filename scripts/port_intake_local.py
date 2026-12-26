@@ -16,8 +16,8 @@ from pathlib import Path
 from port_conditions import MOD_ID
 from port_goals import GoalMethods
 from port_hooks import LOADERS
-from port_jar import (MAX_ENTRIES, MAX_MEMBER, MAX_TOTAL, canonical, category, decode, identifier, lang, safe_path,
-                      write_files)
+from port_jar import (MAX_ENTRIES, MAX_MEMBER, MAX_TOTAL, RESERVED, canonical, category, decode, identifier, lang,
+                      safe_path, write_files)
 from port_native import MAX_BATCH
 from port_updates import progress
 
@@ -244,7 +244,8 @@ def replay(document, limit, verified=None):
                 or not all(isinstance(m, str) and MOD_ID.fullmatch(m) for m in pin["mods"])):
             raise ValueError(f"invalid local pin {digest}")
         if verified and digest in verified:
-            row = verified[digest]
+            # The same bytes can have different names in the two original packs.
+            row = dict(verified[digest], filename=filename)
             if row["size"] != size:
                 raise ValueError(f"size differs from local pin {digest}")
         else:
@@ -261,6 +262,35 @@ def replay(document, limit, verified=None):
 
 def library(row):
     return Path(row["port"]).name.replace("-", "_")
+
+
+def named_archives(rows):
+    """Keep reviewed sibling JAR pins resolvable without mixing different intakes."""
+    names = defaultdict(list)
+    for digest, row in rows.items():
+        names[row["filename"].casefold()].append(digest)
+    # The same name can denote different builds. Never choose one for a sibling lookup.
+    files = {digest + ".jar": digest for digest in rows}
+    for key, digests in names.items():
+        name = rows[digests[0]]["filename"]
+        if (len(digests) == 1 and key not in files and not RESERVED.fullmatch(key)
+                and re.fullmatch(r"[a-zA-Z0-9_+().-]{1,126}\.jar", name)):
+            files[name] = digests[0]
+    if len(files) == len(rows):
+        return
+    stamp = hashlib.sha256(json.dumps(files, sort_keys=True).encode()).hexdigest()
+    directory = safe_path(progress.JARS / "local" / stamp, directory=True)
+    directory.mkdir(parents=True, exist_ok=True)
+    for name, digest in files.items():
+        source = Path(rows[digest]["jar"])
+        target = safe_path(directory / name)
+        try:
+            os.link(source, target)
+        except FileExistsError:
+            if not target.samefile(source):
+                raise ValueError(f"unexpected local snapshot alias {target}") from None
+    for digest, row in rows.items():
+        row["jar"] = (directory / (digest + ".jar")).as_posix()
 
 
 def order(rows, report):
@@ -334,6 +364,9 @@ def save(out, paths, locked, previous, limit):
     report = dict(format=1, rejected=[], duplicates=[], missing_dependencies=[])
     rows = replay(locked, limit) if locked else scan(paths, limit, report)
     before = replay(previous, limit, rows) if previous else {}
+    named_archives(rows)
+    if before.keys() - rows.keys():
+        named_archives(before)
     old = defaultdict(list)
     for digest, row in before.items():
         old[tuple(row["mods"])].append(digest)

@@ -211,10 +211,37 @@ class IntakeTest(unittest.TestCase):
         out, report = self.local("mixed")
         self.assertEqual(len(report["rejected"]), 10)
         self.assertTrue(all(r["reason"] for r in report["rejected"]))
-        self.assertEqual(len(list(Path("cache/port-jars/local").iterdir())), 1)
+        self.assertEqual(len(list(Path("cache/port-jars/local").glob("*.jar"))), 1)
         self.assertEqual([e["port"] for e in port_suite.inputs([out / "changed.json"])], ["mods/valid"])
         self.assertEqual(intake.main(["--local", "incoming", "--fetch", "--out", "cache/network"]), 1)
         self.get.assert_not_called()
+
+    def test_local_preserves_reviewed_sibling_names_without_guessing_reused_names(self):
+        provider = self.local_jar("base-1.jar", dict(id="base"))
+        self.local_jar("addon.jar", dict(id="addon"))
+        out, _ = self.local("together")
+        paths = {e["port"]: Path(e["jar"]) for e in port_suite.inputs([out / "manifest.json"])}
+        sibling = paths["mods/addon"].with_name(provider.name)
+        self.assertTrue(sibling.samefile(paths["mods/base"]))
+        other = self.local_jar("other/base-1.jar", dict(id="unrelated"))
+        changed, _ = self.local("different", "--local", str(other))
+        for entry in port_suite.inputs([changed / "manifest.json"]):
+            self.assertFalse(Path(entry["jar"]).with_name(provider.name).exists())
+        self.assertEqual(sibling.read_bytes(), provider.read_bytes())
+
+    def test_local_update_keeps_baseline_and_current_sibling_pins_separate(self):
+        provider = self.local_jar("base.jar", dict(id="base"))
+        self.local_jar("addon.jar", dict(id="addon"))
+        old = provider.read_bytes()
+        output, _ = self.local("prior")
+        self.local_jar("base.jar", dict(id="base"), {"test": b"after"})
+        self.local_jar("addon.jar", dict(id="addon"), {"test": b"after"})
+        fresh, _ = self.local("updated", "--against", str(output / "intake.lock.json"))
+        items = json.loads((fresh / "changed.json").read_bytes())
+        addon, = [entry for entry in items if entry["port"] == "mods/addon"]
+        self.assertEqual(Path(addon["against"]).with_name("base.jar").read_bytes(), old)
+        self.assertEqual(Path(addon["jar"]).with_name("base.jar").read_bytes(), provider.read_bytes())
+        self.assertNotEqual(old, provider.read_bytes())
 
     def test_local_snapshots_replay_pair_changes_and_refuse_tampered_pins(self):
         changing = self.local_jar("same.jar", dict(id="changing"), {"value": b"before"})
