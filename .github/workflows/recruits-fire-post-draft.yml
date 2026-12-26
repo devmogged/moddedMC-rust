@@ -1,0 +1,191 @@
+name: Recruits held-post fire proof (draft only)
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  fire-post:
+    name: Check the same paid guard at a safe and exposed post
+    if: github.event.pull_request.number == 4959 && github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'dot/recruits-fire-retain-order'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      CARGO_INCREMENTAL: '0'
+      CARGO_BUILD_JOBS: '2'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Compare an ordinary hired guard on exposed fire and covered lava
+        if: github.event_name == 'pull_request' && github.event.pull_request.number == 4959 && github.event.pull_request.head.repo.full_name == github.repository
+        timeout-minutes: 14
+        shell: bash
+        run: |
+          set -euo pipefail
+          product=30d9ce8cb3bbdaf624bfb65d364a9f776576b842
+          control=75dd699912bb735f3a448772b56190321f90797b
+          git fetch --no-tags --depth=1 origin "$product" "$control"
+          merged=$(git rev-parse HEAD)
+          trap 'git -c submodule.recurse=false checkout --quiet --detach "$merged"' EXIT
+          git -c submodule.recurse=false checkout --quiet --detach "$product"
+          test "$(git rev-parse HEAD)" = "$product"
+          test "$(git rev-parse HEAD^{tree})" = 781a4d12bb2359692fd04ed53322fea858f35b8d
+          test "$(git rev-parse HEAD:engine/pumpkin)" = 876ed03cefe10107e595fd8aafaf137ba7d39b6f
+          git diff --quiet "$control" "$product" -- engine api .cargo shared Cargo.toml Cargo.lock rust-toolchain.toml scripts/pack-mod.ps1 scripts/scenario.ps1
+          root="$RUNNER_TEMP/recruits-fire-post"
+          mkdir -p "$root/before" "$root/after" cache/mc-26.3
+          jar="$PWD/cache/mc-26.3/server.jar"
+          stock=33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c
+          if [[ ! -f "$jar" ]]; then curl --fail --silent --show-error --location "https://piston-data.mojang.com/v1/objects/$stock/server.jar" -o "$jar"; fi
+          printf '%s  %s\n' "$stock" "$jar" | sha1sum --check
+          export PUMPKIN_MINECRAFT_SERVER_JAR="$jar" MODDEDMC_ASSET_JARS="$jar"
+          binary=0199c2ac51d8184caa5a7091361ceeabbca6f108
+          git fetch --no-tags --depth=1 origin "$binary"
+          git diff --quiet "$binary" "$product" -- engine api shared .cargo Cargo.toml Cargo.lock rust-toolchain.toml .github/workflows/perf-gate.yml scripts/pack-mod.ps1 scripts/scenario.ps1
+          mkdir -p "$root/official"
+          curl --fail --silent --show-error --location "https://github.com/devmogged/moddedMC-rust/releases/download/linux-binaries/linux-x86_64-$binary.tar.gz" -o "$root/host.tgz"
+          printf '%s  %s\n' f755b935fc21963d9a90ee638fd6fa35d5c10b830a2ddcb1253daada90e7370d "$root/host.tgz" | sha256sum --check
+          tar -xzf "$root/host.tgz" -C "$root/official" pack-dev moddedmc-bot commit.txt
+          test "$(cat "$root/official/commit.txt")" = "$binary"
+          host="$root/official/pack-dev"
+          bot="$root/official/moddedmc-bot"
+          git -c submodule.recurse=false checkout --quiet --detach "$control"
+          CARGO_TARGET_DIR="$root/before-build" pwsh -NoProfile -File scripts/pack-mod.ps1 -Crate recruits -OutDir "$root/before"
+          git -c submodule.recurse=false checkout --quiet --detach "$product"
+          test "$(git rev-parse HEAD^{tree})" = 781a4d12bb2359692fd04ed53322fea858f35b8d
+          CARGO_TARGET_DIR="$root/after-build" pwsh -NoProfile -File scripts/pack-mod.ps1 -Crate recruits -OutDir "$root/after"
+          oldlib=$(unzip -p "$root/before/recruits.mmc" linux-x86_64.so | sha256sum | cut -d' ' -f1)
+          newlib=$(unzip -p "$root/after/recruits.mmc" linux-x86_64.so | sha256sum | cut -d' ' -f1)
+          test "$oldlib" != "$newlib"
+          sha256sum "$host" "$bot" "$root/before/recruits.mmc" "$root/after/recruits.mmc"
+          echo "Paid-guard fire avoidance: unchanged=$oldlib candidate=$newlib engine=$(git rev-parse HEAD:engine/pumpkin)"
+          CARGO_TARGET_DIR="$root/after-build" cargo test --locked -p recruits --lib ai::fire::tests
+          cat >"$root/before.txt" <<'SCENARIO'
+          # -Seed 1799152104185914547
+          # Recruits 1.15.2 FleeFire: leave a held post for exposed fire or lava, then
+          # resume the same order. No other recruit or hostile entity is needed.
+          mods target\mods\recruits.mmc
+          start
+          expect moddedmc: loaded recruits
+          cmd forceload add 1020 1020 1036 1036
+          await-cmd 45 ^Test passed$ && execute if loaded 1020 101 1020 if loaded 1020 101 1036 if loaded 1036 101 1020 if loaded 1036 101 1036
+          cmd difficulty peaceful
+          cmd fill 1020 101 1020 1036 108 1036 minecraft:air
+          cmd fill 1020 99 1020 1036 100 1036 minecraft:stone
+          cmd fill 1025 100 1023 1025 100 1026 minecraft:netherrack
+          await 15 ^Successfully filled 4 block\(s\)$
+          cmd setblock 1025 101 1028 recruits:recruit_block
+          await 20 Changed the block
+          botstart alice
+          await 20 \[bot\] joined as alice
+          bot physics manual
+          await 10 \[bot\] did: physics manual
+          cmd op alice
+          cmd gamemode survival alice
+          cmd tp alice 1026.5 101 1025.5
+          cmd summon minecraft:villager 1026.5 101 1026.5 {NoAI:1b,Age:0}
+          cmd item replace entity alice hotbar.0 with minecraft:emerald 4
+          wait 1
+          bot hotbar 0
+          bot use 1025 101 1028
+          await 20 Recruited a recruits:recruit for 4 (minecraft:emerald|emeralds)
+          await-cmd 20 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:recruit"}}},limit=1]
+          cmd tag @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:recruit"}}},limit=1] add fire_guard
+          await 10 Added tag 'fire_guard'
+          cmd data get entity @e[tag=fire_guard,limit=1] UUID
+          await 12 entity data: \[I;
+          bot cmd recruits hold-here
+          await 15 Order hold-here: updated 1/1
+          cmd tp alice 1033.5 101 1025.5
+          await-cmd 30 ^Test passed\. Count: 1$ && execute positioned 1026.5 101 1025.5 if entity @e[tag=fire_guard,distance=..1]
+          # A solid cap hides the lava. The guard should stay at the post.
+          cmd fill 1025 99 1023 1025 99 1026 minecraft:lava
+          await 15 ^Successfully filled 4 block\(s\)$
+          cmd tick freeze
+          await 15 The game is frozen
+          cmd summon minecraft:item 1020.5 101.1 1033.5 {Item:{id:"minecraft:stick",count:1},Age:0s,PickupDelay:32767s,Tags:["fire_clock"]}
+          await-cmd 10 has the following entity data: 0s$ && data get entity @e[tag=fire_clock,limit=1] Age
+          cmd tick step 50
+          await-cmd 20 has the following entity data: 50s$ && data get entity @e[tag=fire_clock,limit=1] Age
+          cmd kill @e[tag=fire_clock]
+          cmd tick unfreeze
+          cmd execute positioned 1026.5 101 1025.5 if entity @e[tag=fire_guard,distance=..1]
+          await 10 ^Test passed\. Count: 1$
+          # The strip is west of the post. Require actual movement to the east.
+          cmd fill 1025 99 1023 1025 99 1026 minecraft:stone
+          await 15 ^Successfully filled 4 block\(s\)$
+          cmd fill 1025 101 1023 1025 101 1026 minecraft:fire[age=7]
+          await 15 ^Successfully filled 4 block\(s\)$
+          cmd tick freeze
+          await 15 The game is frozen
+          cmd summon minecraft:item 1020.5 101.1 1033.5 {Item:{id:"minecraft:stick",count:1},Age:0s,PickupDelay:32767s,Tags:["fire_clock"]}
+          await-cmd 10 has the following entity data: 0s$ && data get entity @e[tag=fire_clock,limit=1] Age
+          cmd tick step 80
+          await-cmd 20 has the following entity data: 80s$ && data get entity @e[tag=fire_clock,limit=1] Age
+          cmd kill @e[tag=fire_clock]
+          cmd tick unfreeze
+          cmd execute positioned 1026.5 101 1025.5 if entity @e[tag=fire_guard,distance=..1] unless entity @e[tag=fire_guard,x=1028,y=100,z=1020,dx=7,dy=3,dz=15]
+          await 10 ^Test passed
+          cmd fill 1025 101 1023 1025 101 1026 minecraft:air
+          await 15 ^Successfully filled 4 block\(s\)$
+          await-cmd 30 ^Test passed\. Count: 1$ && execute positioned 1026.5 101 1025.5 if entity @e[tag=fire_guard,distance=..1]
+          cmd save-all flush
+          await 30 Saved the game
+          bot quit
+          stop
+          start
+          expect moddedmc: loaded recruits
+          cmd forceload add 1020 1020 1036 1036
+          await-cmd 45 ^Test passed$ && execute if loaded 1020 101 1020 if loaded 1020 101 1036 if loaded 1036 101 1020 if loaded 1036 101 1036
+          botstart alice
+          await 20 \[bot\] joined as alice
+          cmd data get entity @e[tag=fire_guard,limit=1] UUID
+          await 12 entity data: \[I;
+          cmd tp alice 1033.5 101 1025.5
+          await-cmd 45 ^Test passed\. Count: 1$ && execute positioned 1026.5 101 1025.5 if entity @e[tag=fire_guard,distance=..1]
+          # A lava trench one block below the recruit's feet is exposed from above.
+          cmd fill 1025 100 1023 1025 100 1026 minecraft:lava
+          await 15 ^Successfully filled 4 block\(s\)$
+          cmd tick freeze
+          await 15 The game is frozen
+          cmd summon minecraft:item 1020.5 101.1 1033.5 {Item:{id:"minecraft:stick",count:1},Age:0s,PickupDelay:32767s,Tags:["fire_clock"]}
+          await-cmd 10 has the following entity data: 0s$ && data get entity @e[tag=fire_clock,limit=1] Age
+          cmd tick step 80
+          await-cmd 20 has the following entity data: 80s$ && data get entity @e[tag=fire_clock,limit=1] Age
+          cmd kill @e[tag=fire_clock]
+          cmd tick unfreeze
+          cmd execute positioned 1026.5 101 1025.5 if entity @e[tag=fire_guard,distance=..1] unless entity @e[tag=fire_guard,x=1028,y=100,z=1020,dx=7,dy=3,dz=15]
+          await 10 ^Test passed
+          cmd fill 1025 100 1023 1025 100 1026 minecraft:stone
+          await 15 ^Successfully filled 4 block\(s\)$
+          await-cmd 30 ^Test passed\. Count: 1$ && execute positioned 1026.5 101 1025.5 if entity @e[tag=fire_guard,distance=..1]
+          # Once the exposed sources are gone, ordinary Follow must still move the same guard.
+          cmd tp alice 1020.5 101 1025.5
+          bot cmd recruits follow
+          await 15 Order follow: updated 1/1
+          await-cmd 30 ^Test passed\. Count: 1$ && execute positioned 1020.5 101 1025.5 if entity @e[tag=fire_guard,distance=..3]
+          bot quit
+          reject-log (?i)panic|panicked|duplicate.*uuid|\[bot\] error
+          stop
+          SCENARIO
+          common=(-Seed 1799152104185914547 -DefaultSimulationDistance 6 -Compression -RequiredMmcCount 1 -NoCache -FailFast -Exe "$host" -BotExe "$bot")
+          result=0
+          pwsh -NoProfile -File scripts/scenario.ps1 -Scenario "$root/before.txt" -RunDir run/ci-recruits-fire-post-before -Port 30543 "${common[@]}" -ModsDirectory "$root/before" | tee "$root/before.log" || result=1
+          pwsh -NoProfile -File scripts/scenario.ps1 -Scenario tests/scenarios/recruits-flee-fire.txt -RunDir run/ci-recruits-fire-post-after -Port 30545 "${common[@]}" -ModsDirectory "$root/after" | tee "$root/after.log" || result=1
+          python - "$root/before.log" "$root/after.log" <<'PY' || result=1
+          import re
+          import sys
+          from pathlib import Path
+          for name in sys.argv[1:]:
+              lines = Path(name).read_text().splitlines()
+              witness = re.compile(r"^  ok: Villager has the following entity data: \[I;\s*(-?\d+(?:,\s*-?\d+){3})\]$")
+              ids = [tuple(map(int, m[1].split(","))) for line in lines if (m := witness.fullmatch(line))]
+              if len(ids) != 2 or not any(ids[0]) or ids[0] != ids[1]:
+                  raise ValueError(f"{Path(name).name}: expected the same paid actor on two boots, got {ids}")
+              print(f"{Path(name).name}: same paid guard on both boots {ids[0]}")
+          PY
+          exit "$result"
