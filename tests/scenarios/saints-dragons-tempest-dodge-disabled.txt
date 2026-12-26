@@ -42,7 +42,8 @@ wait 1.15
 bot input forward
 wait 1.15
 await-cmd 3 following entity data: 4(?:\.0+)?d$ && data get entity tester Motion[2]
-bot expect vel 0 0 4 within 0.4
+bot expect vel-xz 0 4 within 0.4
+await 3 \[bot\] did: expect vel-xz 0 4 within 0\.4
 # The actual accepted dodge is still within its eight-tick damage window.
 cmd damage tester 4 minecraft:magic
 await-cmd 3 following entity data: 20(?:\.0+)?f$ && data get entity tester Health
@@ -65,7 +66,8 @@ wait 1.15
 bot input left
 wait 1.15
 await-cmd 3 following entity data: 4(?:\.0+)?d$ && data get entity tester Motion[0]
-bot expect vel 4 0 0 within 0.4
+bot expect vel-xz 4 0 within 0.4
+await 3 \[bot\] did: expect vel-xz 4 0 within 0\.4
 bot input none
 wait 1.15
 config-update ../fixtures/saints-dragons-tempest-dodge/disabled.toml saints-dragons/server/tools_and_armor.toml

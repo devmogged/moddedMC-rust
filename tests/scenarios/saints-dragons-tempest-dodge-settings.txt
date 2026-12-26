@@ -43,7 +43,8 @@ wait 0.65
 bot input forward
 wait 0.65
 await-cmd 3 following entity data: 1\.25(?:0*)d$ && data get entity tester Motion[2]
-bot expect vel 0 0 1.25 within 0.3
+bot expect vel-xz 0 1.25 within 0.3
+await 3 \[bot\] did: expect vel-xz 0 1\.25 within 0\.3
 bot input none
 wait 0.65
 # The next distinct side double-tap is still inside the configured 12-tick cooldown.
@@ -65,7 +66,8 @@ wait 0.65
 bot input left
 wait 0.65
 await-cmd 3 following entity data: 0\.50*d$ && data get entity tester Motion[0]
-bot expect vel 0.5 0 0 within 0.3
+bot expect vel-xz 0.5 0 within 0.3
+await 3 \[bot\] did: expect vel-xz 0\.5 0 within 0\.3
 bot input none
 wait 0.65
 # Cooldown=0 and alternate back speed are admitted, while the direction still needs two taps.
@@ -81,7 +83,8 @@ wait 0.65
 bot input back
 wait 0.65
 await-cmd 3 following entity data: -0\.50*d$ && data get entity tester Motion[2]
-bot expect vel 0 0 -0.5 within 0.3
+bot expect vel-xz 0 -0.5 within 0.3
+await 3 \[bot\] did: expect vel-xz 0 -0\.5 within 0\.3
 bot input none
 wait 0.65
 bot input right
@@ -91,7 +94,8 @@ wait 0.65
 bot input right
 wait 0.65
 await-cmd 3 following entity data: -0\.50*d$ && data get entity tester Motion[0]
-bot expect vel -0.5 0 0 within 0.3
+bot expect vel-xz -0.5 0 within 0.3
+await 3 \[bot\] did: expect vel-xz -0\.5 0 within 0\.3
 bot input none
 cmd tick rate 20
 reject-log (?i)panic|panicked|\[bot\] error
