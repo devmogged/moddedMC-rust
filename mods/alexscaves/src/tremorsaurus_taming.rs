@@ -64,8 +64,13 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
         .map_err(unavailable)?
         .on_player_melee_action(registry, club_melee)?;
     let equipment = equipment::require().map_err(unavailable)?;
+    if equipment.require_successful_weapon_wear().is_ok() {
+        equipment.on_successful_weapon_wear(registry, CLUB, successful_club_wear)?;
+    } else {
+        // Older hosts retain the previous pre-wear behavior without losing the mod.
+        equipment.on_successful_weapon_hit(registry, CLUB, successful_hit)?;
+    }
     for id in [
-        CLUB,
         crate::totem_of_possession::ID,
         crate::frostmint_spear::ID,
         crate::extinction_spear::ITEM,
@@ -149,15 +154,44 @@ fn successful_hit(world: World<'_>, item: &str, attacker: Entity<'_>, quarry: En
         crate::frostmint_spear::freeze(quarry);
         return;
     }
-    if item != CLUB {
-        return;
+    if item == CLUB {
+        club_hit(world, attacker, quarry, || {
+            crate::primitive_club::held_dazing(attacker)
+        });
     }
+}
+
+fn successful_club_wear(
+    world: World<'_>,
+    item: &str,
+    attacker: Entity<'_>,
+    quarry: Entity<'_>,
+    _: f32,
+    outcome: equipment::PostMeleeWear<'_>,
+) {
+    if item == CLUB {
+        club_hit(world, attacker, quarry, || match outcome {
+            equipment::PostMeleeWear::Surviving(stack) => {
+                crate::primitive_club::surviving_dazing(stack)
+            }
+            equipment::PostMeleeWear::Broken | equipment::PostMeleeWear::Unavailable => 0,
+            equipment::PostMeleeWear::LegacyRegion => crate::primitive_club::held_dazing(attacker),
+        });
+    }
+}
+
+fn club_hit(
+    world: World<'_>,
+    attacker: Entity<'_>,
+    quarry: Entity<'_>,
+    dazing: impl FnOnce() -> i32,
+) {
     let stunned = quarry.combat_random_float().is_some_and(|roll| roll < 0.8)
         && quarry
             .combat_random_int(150)
             .is_some_and(|ticks| try_primary_stun(quarry, 150 + ticks));
     if stunned {
-        crate::primitive_club::sweep(world, attacker, quarry);
+        crate::primitive_club::sweep(world, attacker, quarry, dazing());
     }
     if let (Ok(fx), Some(at)) = (effects::require(), attacker.view()) {
         fx.play_sound(
