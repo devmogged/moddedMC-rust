@@ -4,6 +4,7 @@
 //! The original NeoForge target selector and formation code are far larger;
 //! host capabilities are described in INTEGRATION.md.
 
+mod fire;
 mod float;
 mod owner_hit;
 mod watch;
@@ -43,6 +44,7 @@ const SHIELD: u64 = 9;
 const PROVISION_HORSE: u64 = 10;
 const UPKEEP: u64 = 11;
 const NOBLE_REST: u64 = 12;
+const FLEE_FIRE: u64 = 13;
 const FLOAT: u64 = 14;
 const WATCH_PLAYER: u64 = 16;
 const LOOK_AROUND: u64 = 17;
@@ -61,6 +63,7 @@ const MELEE_TARGET_RETENTION: f64 = 36.0;
 
 #[derive(Default)]
 struct RecruitAiRuntime {
+    fleeing: bool,
     last_float_check: i64,
     owner_hit: owner_hit::Cursor,
     next_attack: Option<u64>,
@@ -365,6 +368,7 @@ pub fn register(ai: MobAi, reg: &mut Registry<'_>, kind: &str) -> Result<(), Reg
     for (key, priority, controls) in [
         (FLOAT, 0, goal_control::JUMP),
         (GUARD_TARGET, 1, goal_control::TARGET),
+        (FLEE_FIRE, 1, goal_control::REDUCED_TICK),
         (FIGHT, 2, goal_control::MOVE | goal_control::LOOK),
         (SHIELD, 2, 0),
         (UPKEEP, 3, goal_control::MOVE | goal_control::LOOK),
@@ -2886,6 +2890,9 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     if key == FLOAT {
         return float::goal(phase, world, mob);
     }
+    if key == FLEE_FIRE {
+        return fire::goal(phase, world, mob);
+    }
     if let Some(result) = crate::pillagers::goal(key, phase, world, mob) {
         return result;
     }
@@ -2895,6 +2902,13 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     let Some(mut state) = state(mob) else {
         return false;
     };
+    // The release checks the transient fleeing flag on both Hold and Follow.
+    // Do not let a held-post STOP cancel the escape navigation just issued.
+    if (key == WANDER || (key == FOLLOW && state.order == Order::Follow))
+        && runtime().get(&mob.id()).is_some_and(|rt| rt.fleeing)
+    {
+        return false;
+    }
     if key == GUARD_TARGET && phase == goal_phase::TICK {
         tick_dismount(mob, &state);
         if matches!(state.class, Class::Horseman | Class::Nomad) && mob.vehicle().is_some() {
