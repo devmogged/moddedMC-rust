@@ -1,0 +1,147 @@
+name: Nourishment native food admission issue proof (draft only)
+
+# Verify existing scoped native exhaustion/admission issue #2101 with the exact stock runtime; no production change.
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  nourishment-admission:
+    name: Nourishment exact food admission and exhaustion controls
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'dot/farmers-nourishment-admission' && github.event.pull_request.draft
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      CARGO_INCREMENTAL: '0'
+      CARGO_BUILD_JOBS: '2'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+          fetch-depth: 8
+      - uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+          key: cargo-v1-root-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml', '.cargo/config.toml') }}
+          restore-keys: cargo-v1-root-${{ runner.os }}-
+      - name: Match the official host and verify real Survival food admission, custody and exhaustion
+        shell: bash
+        env:
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          BASE: cd88184288b04f1b326e58fa4056768ec124d645
+          OFFICIAL: cd88184288b04f1b326e58fa4056768ec124d645
+        run: |
+          set -euo pipefail
+          [[ "$PR_HEAD" =~ ^[0-9a-f]{40}$ ]]
+          test "$(git rev-parse HEAD)" = "$PR_HEAD"
+          git merge-base --is-ancestor "$BASE" "$PR_HEAD"
+          expected_paths=$(printf '%s\n' '.github/workflows/nourishment-admission-draft.yml' 'tests/scenarios/farmersdelight-nourishment-admission.txt' | sort)
+          test "$(git diff --name-only "$BASE" "$PR_HEAD" | sort)" = "$expected_paths"
+          test "$(git rev-parse "$BASE:mods/farmersdelight/src/nourishment.rs")" = fde6b06a03502b11f262e2bbb7a7695321f269a5
+          test "$(git rev-parse "$PR_HEAD:mods/farmersdelight/src/nourishment.rs")" = fde6b06a03502b11f262e2bbb7a7695321f269a5
+          test "$(git rev-parse "$BASE:mods/farmersdelight/src/cooking.rs")" = 1a2c6634a9bd8ea42cefab113358cb36d1bdbd51
+          test "$(git rev-parse "$BASE:mods/farmersdelight/food_values.json")" = dbcbae66e2ab768e5665f792a26326b724547bec
+          test "$(git rev-parse "$BASE:tests/scenarios/farmersdelight-nourishment.txt")" = 97a7bd76c7aa97cbd9d8bbb612b26b2ddbeea6b3
+          test "$(git rev-parse "$PR_HEAD:tests/scenarios/farmersdelight-nourishment.txt")" = 97a7bd76c7aa97cbd9d8bbb612b26b2ddbeea6b3
+          if git cat-file -e "$BASE:tests/scenarios/farmersdelight-nourishment-admission.txt" 2>/dev/null; then echo 'Unexpected pre-existing regression on baseline'; exit 1; fi
+          printf 'Exact current main: %s\nExact verification candidate: %s\nOfficial runtime source: %s\n' "$BASE" "$PR_HEAD" "$OFFICIAL"
+          git rev-parse "$PR_HEAD:tests/scenarios/farmersdelight-nourishment-admission.txt"
+          while read -r path expected; do
+            test "$(git rev-parse "$BASE:$path")" = "$expected"
+            test "$(git rev-parse "$PR_HEAD:$path")" = "$expected"
+            printf 'Matching official host input %s %s\n' "$path" "$expected"
+          done <<'INPUTS'
+          .cargo a3f2ba4a5e11a6f4edea1a97206c60812ecfc355
+          Cargo.lock 617575d96ddec6602c31620527d18809617652ef
+          Cargo.toml 92380d011e8b660044f22f27c79396e671557b59
+          api 588721492b5b3ca0c1475eeb77c248bd21b27589
+          engine 90df9b5b8daa5214d9b216d7e22022515901e82d
+          host 202bf0b188d9141224e128643741e2cdd4cca903
+          packer 68aa3e9934619b476515d933af99390dbc5a4034
+          recompiler 8fe87d87edc27ae55a0e0ab1d65edb148aa6bc87
+          rust-toolchain.toml c2f94870caf5132c46427436baddfead9d9ad32a
+          shared 6da032c6cc3dd188339aea2229006d3eed134405
+          INPUTS
+          test "$(git rev-parse "$PR_HEAD:engine/pumpkin")" = 876ed03cefe10107e595fd8aafaf137ba7d39b6f
+          test "$(git rev-parse "$BASE:scripts/pack-mod.ps1")" = "$(git rev-parse "$PR_HEAD:scripts/pack-mod.ps1")"
+          test "$(git rev-parse "$BASE:scripts/scenario.ps1")" = "$(git rev-parse "$PR_HEAD:scripts/scenario.ps1")"
+          work=$(mktemp -d "$RUNNER_TEMP/nourishment-admission.XXXXXX")
+          trap 'git checkout --quiet --detach "$PR_HEAD" || true; rm -rf -- "$work"' EXIT
+          mkdir -p "$work/host"
+          curl --fail --silent --show-error --location --retry 2 --max-time 120 \
+            --proto '=https' --proto-redir '=https' \
+            "https://github.com/devmogged/moddedMC-rust/releases/download/linux-binaries/linux-x86_64-$OFFICIAL.tar.gz" \
+            -o "$work/host.tar.gz"
+          printf '%s  %s\n' fded5a4db36c12afacbabf59c6749ee8fb5f6d91684783e9ef00888dfa769690 "$work/host.tar.gz" | sha256sum --check
+          python3 - "$work/host.tar.gz" "$work/host" "$OFFICIAL" <<'PY'
+          import hashlib, pathlib, shutil, sys, tarfile
+          archive, directory = map(pathlib.Path, sys.argv[1:3])
+          wanted = {"pack-dev": 250 << 20, "moddedmc-bot": 100 << 20, "commit.txt": 128}
+          with tarfile.open(archive, "r:gz") as source:
+              members = source.getmembers()
+              assert len(members) <= 100
+              for name, limit in wanted.items():
+                  selected = [row for row in members if row.name == name]
+                  assert len(selected) == 1 and selected[0].isfile() and 0 < selected[0].size <= limit, name
+                  with source.extractfile(selected[0]) as reader, (directory / name).open("xb") as output:
+                      shutil.copyfileobj(reader, output)
+                  actual = directory / name
+                  assert actual.stat().st_size == selected[0].size
+                  if name != "commit.txt":
+                      actual.chmod(0o755)
+                  with actual.open("rb") as file:
+                      print(name, hashlib.file_digest(file, "sha256").hexdigest())
+          assert (directory / "commit.txt").read_bytes().rstrip(b"\n") == sys.argv[3].encode("ascii")
+          PY
+          test -x "$work/host/pack-dev"
+          test -x "$work/host/moddedmc-bot"
+          cp tests/scenarios/farmersdelight-nourishment.txt "$work/ordinary.txt"
+          printf '\nreject-log (?i)panicked|\\btrapped\\b|failed to register|\\[bot\\] error\n' >> "$work/ordinary.txt"
+          cp tests/scenarios/farmersdelight-nourishment-admission.txt "$work/issue.txt"
+          sha256sum "$work/ordinary.txt" "$work/issue.txt"
+          export CARGO_TARGET_DIR="$work/target"
+          rustc --version
+          pwsh -NoProfile -File scripts/pack-mod.ps1 -Crate farmersdelight -OutDir "$work/mods"
+          git diff --exit-code -- Cargo.lock
+          sha256sum "$work/mods/farmersdelight.mmc"
+          python3 - "$work/mods/farmersdelight.mmc" <<'PY'
+          import hashlib,sys,zipfile
+          with zipfile.ZipFile(sys.argv[1]) as z:
+              names=z.namelist()
+              assert len(names)==len(set(names)) and "linux-x86_64.so" in names and "mod.json" in names
+              print("Normal package members",len(names),"native SHA256",hashlib.sha256(z.read("linux-x86_64.so")).hexdigest())
+          PY
+          run_case() {
+            local variant="$1" port="$2" result=0
+            local run="run/ci-nourishment-$GITHUB_RUN_ID-$variant"
+            test ! -e "$run"
+            echo "Running $variant with isolated seed and port $port"
+            pwsh -NoProfile -File scripts/scenario.ps1 \
+              -Scenario "$work/$variant.txt" -RunDir "$run" -Port "$port" \
+              -Seed 12345 -ViewDistance 4 -DefaultSimulationDistance 4 \
+              -Compression -RequiredMmcCount 1 -NoCache -FailFast -Keep \
+              -Exe "$work/host/pack-dev" -BotExe "$work/host/moddedmc-bot" \
+              -ModsDirectory "$work/mods" || result=$?
+            if ! cmp "$work/mods/farmersdelight.mmc" "$run/mods/farmersdelight.mmc"; then
+              echo "Staged package differs for $variant"; result=1
+            fi
+            if [[ -f "$run/scenario.log" ]]; then
+              grep -E 'following entity data:|Found [0-9]+ matching item|No items were found|Test passed' "$run/scenario.log" | tail -90 || true
+              if [[ "$result" != 0 ]]; then tail -60 "$run/scenario.log"; fi
+            else
+              echo "Missing scenario transcript for $variant"; result=1
+            fi
+            if [[ "$result" == 0 ]]; then rm -rf -- "$run"; fi
+            return "$result"
+          }
+          status=0
+          run_case ordinary 31971 || status=1
+          run_case issue 31973 || status=1
+          test "$status" = 0
+          echo "Both exact existing and expanded Nourishment issue controls passed; no product source changed."
