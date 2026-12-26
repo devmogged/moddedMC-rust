@@ -1,0 +1,87 @@
+# Craft the released guide in Survival and read its original Portuguese titles and available pages.
+seed 47
+area -8 145 -8 8 158 8
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+client-config-file fixtures/storagenetwork/pt_br.txt moddedmc-testkit-language.txt
+start
+cmd difficulty peaceful
+cmd fill -7 150 -7 7 155 7 minecraft:air
+cmd fill -7 149 -7 7 149 7 minecraft:stone
+cmd setworldspawn 0 150 -3
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+client camera {"pos":[0.5,150,-2.0],"yaw":0,"pitch":-25}
+cmd item replace entity TestClient hotbar.0 with storagenetwork:kabel
+cmd item replace entity TestClient hotbar.1 with minecraft:book
+client open_screen {"screen":"inventory"}
+client-step 10 slot_click {"slot":36,"button":0,"mode":"pickup"}
+client-step 10 slot_click {"slot":1,"button":0,"mode":"pickup"}
+client-step 10 slot_click {"slot":37,"button":0,"mode":"pickup"}
+client-step 10 slot_click {"slot":2,"button":0,"mode":"pickup"}
+client read_screen {"tooltip_slot":0}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:book"}
+client-step 10 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client-step 10 slot_click {"slot":36,"button":0,"mode":"pickup"}
+client read_screen {"tooltip_slot":36}
+client assert_result {"pointer":"/slots/36/item","equals":"minecraft:book"}
+client close_screen
+cmd execute if data entity TestClient {Inventory:[{Slot:0b,id:"storagenetwork:network_book",count:1}]} unless data entity TestClient Inventory[{id:"storagenetwork:kabel"}] unless data entity TestClient Inventory[{id:"minecraft:book"}] run say SSN_GUIDE_PT_CRAFTED
+expect SSN_GUIDE_PT_CRAFTED
+client hotbar_select {"slot":0}
+client-step 12 use {"ticks":1}
+client-step 10 wait_ticks {"ticks":8}
+client read_screen {"button_label":"Introdução"}
+client assert_result {"pointer":"/title","equals":"Livro Guia da Rede"}
+client assert_result {"pointer":"/button/clickable","equals":true}
+client-step 12 screen_click {"label":"Introdução"}
+client-step 10 wait_ticks {"ticks":8}
+client read_screen {"button_label":"Prioridade"}
+client assert_result {"pointer":"/title","equals":"Introdução"}
+client assert_result {"pointer":"/button/clickable","equals":true}
+client-step 12 screen_click {"label":"Prioridade"}
+client-step 10 wait_ticks {"ticks":8}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Prioridade"}
+client screenshot {"name":"network-guide-pt-priority"}
+client-step 12 screen_click {"label":"Introdução"}
+client-step 10 wait_ticks {"ticks":8}
+client-step 12 screen_click {"label":"Livro Guia da Rede"}
+client-step 10 wait_ticks {"ticks":8}
+client read_screen {"button_label":"Blocos"}
+client assert_result {"pointer":"/title","equals":"Livro Guia da Rede"}
+client assert_result {"pointer":"/button/clickable","equals":true}
+client-step 12 screen_click {"label":"Blocos"}
+client-step 10 wait_ticks {"ticks":8}
+# This entry title and text have no Portuguese release keys; preserve English fallback.
+client read_screen {"button_label":"Expanded Request Table"}
+client assert_result {"pointer":"/title","equals":"Blocos"}
+client assert_result {"pointer":"/button/clickable","equals":true}
+client-step 12 screen_click {"label":"Expanded Request Table"}
+client-step 10 wait_ticks {"ticks":8}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Expanded Request Table"}
+client screenshot {"name":"network-guide-pt-missing-key-fallback"}
+client close_screen
+cmd clear TestClient storagenetwork:network_book 0
+expect Found 1 matching item
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client camera {"pos":[0.5,150,-2.0],"yaw":0,"pitch":-25}
+client hotbar_select {"slot":0}
+client-step 12 use {"ticks":1}
+client-step 10 wait_ticks {"ticks":8}
+client read_screen {"button_label":"Atualizações"}
+client assert_result {"pointer":"/title","equals":"Livro Guia da Rede"}
+client assert_result {"pointer":"/button/clickable","equals":true}
+client close_screen
+cmd clear TestClient storagenetwork:network_book 0
+expect Found 1 matching item
+client assert_no_render_errors
+client disconnect
+stop

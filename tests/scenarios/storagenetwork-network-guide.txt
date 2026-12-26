@@ -13,7 +13,13 @@ await 10 \[bot\] dialog: (?=.*Getting Started)(?=.*Blocks)(?=.*Cables)(?=.*Remot
 bot click storagenetwork:network_guide/entry/getstarted
 await 10 \[bot\] dialog: .*Network Setup
 bot click storagenetwork:network_guide/entry/gs_setup
-await 10 \[bot\] dialog: (?=.*Network Setup)(?=.*Root)(?=.*Link Cable).*Request Table
+await 10 \[bot\] dialog: (?=.*Network Setup)(?=.*Network Root)(?=.*Link Cables)(?=.*Tables).*
+bot click storagenetwork:network_guide/entry/getstarted
+await 10 \[bot\] dialog: .*Network Setup
+bot click storagenetwork:network_guide/entry/gs_priority
+await 10 \[bot\] dialog: (?=.*Priority)(?=.*smallest-prioritynodes)(?=.*lowest numbers are first)(?=.*storge_kabel).*
+bot click storagenetwork:network_guide/page/1/gs_priority
+await 10 \[bot\] dialog: (?=.*Priority)(?=.*the nodes in this order).*
 bot click storagenetwork:network_guide/entry/getstarted
 await 10 \[bot\] dialog: .*Network Setup
 bot click storagenetwork:network_guide/entry/root
@@ -21,7 +27,7 @@ await 10 \[bot\] dialog: (?=.*Getting Started)(?=.*Blocks).*Network Guide
 bot click storagenetwork:network_guide/entry/remotes
 await 10 \[bot\] dialog: .*Network Builder Remote
 bot click storagenetwork:network_guide/entry/builder_remote
-await 10 \[bot\] dialog: (?=.*Network Builder Remote)(?=.*Root)
+await 10 \[bot\] dialog: (?=.*Network Builder Remote)(?=.*binds as normal)(?=.*searches for the block you clicked on)(?=.*Recipe ID: storagenetwork:builder_remote).*
 await-cmd 8 Found 1 matching item && clear reader storagenetwork:network_book 0
 cmd item replace entity reader hotbar.0 with minecraft:air
 bot click storagenetwork:network_guide/entry/root
