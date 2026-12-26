@@ -152,15 +152,19 @@ def harness_report(record, stderr, code):
         raise ValueError(f"client harness exit {code}, invalid report: {message or error}") from error
 
 
-def launcher_signal(trial, directory):
-    """Return only a known exception type from this run. Never copy launcher log text."""
+def _trial_run(trial, directory):
     if trial is None or not isinstance(directory, str):
         return None
+    run = Path(directory)
+    if run.is_absolute() and run != trial and run.is_relative_to(trial) and ".." not in run.parts:
+        return run
+
+
+def launcher_signal(trial, directory):
+    """Return only a known exception type from this run. Never copy launcher log text."""
+    if not (run := _trial_run(trial, directory)):
+        return None
     try:
-        run = Path(directory)
-        if (not run.is_absolute() or run == trial or not run.is_relative_to(trial)
-                or ".." in run.parts):
-            return None
         with port_jar.safe_path(run / "launcher.log").open("rb") as stream:
             size = stream.seek(0, os.SEEK_END)
             stream.seek(max(0, size - 256 * 1024))
@@ -171,6 +175,103 @@ def launcher_signal(trial, directory):
     names = "|".join(port_audit.LAUNCH_ERRORS).encode("ascii")
     errors = re.findall(rb"(?m)^(?:Caused by: )?java\.lang\.(" + names + rb")\b", tail)
     return errors[-1].decode("ascii") if errors else None
+
+
+# Match the native failure receipt and diagnose display budget.
+_MAX_REPLIES = 3
+_REPLY_CHARS = 240
+_PRIVATE = re.compile(r"://|password|passwd|credential|authorization|bearer |secret|token|cookie|api[_-]?key", re.I)
+_NUMBER = r"[-+]?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?[bBsSlLfFdD]?"
+_DATA = re.compile(r"(?<=has the )following (?:entity|block|storage) data: "
+                   rf"(?:true|false|{_NUMBER}|\[{_NUMBER}, {_NUMBER}, {_NUMBER}\])\Z")
+_FEEDBACK = re.compile(r"Test (?:passed|failed)(?:\. Count: \d+)?|The game time is \d+ tick\(s\)")
+_REJECTIONS = ("No entity was found", "No player was found", "That position is not loaded",
+               "Unknown command", "Unknown or incomplete command", "Incorrect argument",
+               "Invalid argument", "Invalid NBT path element", "Could not set the block")
+
+
+def _feedback(output):
+    """Keep only known server feedback. Command output can also contain chat, arbitrary NBT or logs."""
+    for line in reversed(output):
+        if len(line) > _REPLY_CHARS or not line.isprintable() or _PRIVATE.search(line):
+            continue
+        if match := _DATA.search(line):
+            yield match[0]
+        elif _FEEDBACK.fullmatch(line):
+            yield line
+        elif prefix := next((p for p in _REJECTIONS if line.startswith(p)), None):
+            yield prefix
+        elif line.startswith("Found no elements matching ") and "harness_fence_" not in line:
+            yield "Found no elements matching"
+        elif line.startswith("Can't get ") and line.endswith("tag doesn't exist"):
+            yield "tag doesn't exist"
+
+
+def _output(row):
+    result = row.get("result")
+    lines = result.get("output") if isinstance(result, dict) else None
+    if isinstance(lines, list) and all(isinstance(line, str) for line in lines):
+        return lines
+
+
+def _earlier_reads(steps, index):
+    # Silent execute chains often follow explicit readbacks and a gametime fence.
+    # Never carry an old observation across a write, client action, tick or restart.
+    condition = steps[index]["step"].partition(" run ")[0]
+    for i in range(index - 1, -1, -1):
+        row = steps[i]
+        text = row["step"]
+        if row.get("status") != "PASS":
+            break
+        if re.match(r"expect\s", text) or text in ("cmd time query gametime", "probe time query gametime"):
+            continue
+        query = re.fullmatch(r"(?:cmd|probe) data get (entity \w+|block -?\d+ -?\d+ -?\d+) ([\w.]+)", text)
+        if not query:
+            break
+        if len(text) > _REPLY_CHARS or _PRIVATE.search(text):
+            continue
+        field = rf"(?:if|unless) data {re.escape(query[1])} \{{?{re.escape(query[2])}(?:[:\[. ]|$)"
+        if not re.search(field, condition):
+            continue
+        output = _output(row)
+        if output and len(output) == 1:
+            reply = next(_feedback(output), None)
+            if reply and reply.startswith(f"following {query[1].split()[0]} data:"):
+                yield f"Earlier {query[1]} {query[2]}: {reply}"
+
+
+def _console_context(steps, index):
+    failed = steps[index]
+    if failed.get("status") != "FAIL":
+        return {}
+    if re.match(r"expect\s", failed["step"]):
+        if (not index or steps[index - 1].get("status") != "PASS"
+                or not str(failed.get("detail")).startswith("console did not match ")):
+            return {}
+        index -= 1
+    source = steps[index]
+    if not re.match(r"(?:cmd|probe)\s", source["step"]) or _PRIVATE.search(source["step"]):
+        return {}
+    output = _output(source)
+    if output is None:
+        return {}
+    console = dict(output_lines=len(output))
+    if type(source.get("line")) is int:
+        console["line"] = source["line"]
+    if re.match(r"start(?:\s|$)", steps[0]["step"]) and steps[0].get("status") == "PASS":
+        console["boot"] = 1 + sum(1 for i in range(index) if steps[i].get("status") == "PASS"
+                                  and re.match(r"restart(?:\s|$)", steps[i]["step"]))
+    # A command's fenced output is narrower than the harness's entire expect window.
+    samples = _feedback(output)
+    if not output and re.match(r"(?:cmd|probe)\s+/?(?:minecraft:)?execute\s", source["step"]):
+        samples = _earlier_reads(steps, index)
+    replies = []
+    for reply in samples:
+        if len(reply) <= _REPLY_CHARS and reply not in replies:
+            replies.append(reply)
+            if len(replies) == _MAX_REPLIES:
+                break
+    return dict(console=console, replies=replies) if replies else dict(console=console)
 
 
 def outcome(data, code, trial=None):
@@ -193,12 +294,39 @@ def outcome(data, code, trial=None):
                                reason=str(reason)[:800])
         if step:
             previous = next((s for s in reversed(steps[:index]) if s.get("status") == "PASS"), None)
-            if previous:
+            if previous and not _PRIVATE.search(previous["step"]) and previous["step"][:300].isprintable():
                 result["first"]["previous"] = previous["step"][:300]
+            result["first"].update(_console_context(steps, index))
         if not step or "client disconnected" in str(reason) or "client reply deadline" in str(reason):
             if signal := launcher_signal(trial, result["run"]):
                 result["first"]["launcher_signal"] = signal
     return result
+
+
+def prior_context(trial, directory, scene, first):
+    """Recover only diagnostic fields from this case's retained report, without replaying it."""
+    from importer_cohort import read_json
+    run = _trial_run(trial, directory)
+    if not run or not isinstance(first, dict):
+        return {}
+    try:
+        report = read_json(port_jar.safe_path(run / "report.json"))
+        if (type(first.get("line")) is not int or not first.get("step") or not first.get("reason")
+                or not isinstance(report, dict) or report.get("directory") != directory
+                or report.get("scenario") != str(scene) or report.get("status") not in ("FAIL", "BLOCKED")):
+            return {}
+        saved = outcome(report, 0, trial).get("first", {})
+        if type(saved.get("line")) is not int or any(saved.get(k) != first[k] for k in ("step", "line", "reason")):
+            return {}
+        return {k: saved[k] for k in ("previous", "console", "replies", "launcher_signal") if k in saved}
+    except FileNotFoundError:
+        reason = str(first.get("reason"))
+        if "client disconnected" in reason or "client reply deadline" in reason:
+            if signal := launcher_signal(trial, directory):
+                return dict(launcher_signal=signal)
+        return {}
+    except (OSError, ValueError, RuntimeError):
+        return {}
 
 
 def run(row, root, server, bot, harness, env, port):

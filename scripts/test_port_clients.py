@@ -361,6 +361,110 @@ class ClientTrials(unittest.TestCase):
         with contextlib.redirect_stdout(io.StringIO()):
             self.assertEqual(port_checks.inspect(path, 1, True), 1)
 
+    def test_console_failure_keeps_actual_feedback_without_changing_qualification(self):
+        steps = [dict(step="start", line=3, status="PASS"), dict(step="client join", line=4, status="PASS"),
+                 dict(step="cmd data get entity @e[tag=sheep,limit=1] Color", line=134, status="PASS",
+                      result=dict(output=["Sheep has the following entity data: 0b"])),
+                 dict(step="expect following entity data: 14b$", line=135, status="FAIL",
+                      detail="console did not match following entity data: 14b$"),
+                 dict(step="cmd say later", status="NOT_RUN", result=dict(output=["Test passed"]))]
+        data = dict(status="FAIL", steps=steps)
+        for code in (0, 1):
+            result = port_clients.outcome(data, code)
+            self.assertEqual(result["status"], "failed")
+            first = result["first"]
+            self.assertEqual(first["console"], dict(boot=1, line=134, output_lines=1))
+            self.assertEqual(first["replies"], ["following entity data: 0b"])
+            self.assertEqual(first["line"], 135)
+        steps[2].update(step="probe execute if entity @e", result=dict(output=["Test failed"]))
+        self.assertEqual(port_clients.outcome(data, 1)["first"]["replies"], ["Test failed"])
+        steps[2].update(status="FAIL", detail="server rejected command",
+                        result=dict(output=["Unknown command", "private argument <--[HERE]"]))
+        first = port_clients.outcome(data, 1)["first"]
+        self.assertEqual(first["line"], 134)
+        self.assertIn("Unknown command", first["replies"])
+        self.assertNotIn("private", str(first))
+
+    def test_silent_execute_keeps_prior_readbacks_separate_and_stops_at_actions(self):
+        def passed(line, step, *output):
+            return dict(step=step, status="PASS", line=line, result=dict(output=list(output)))
+        steps = [passed(1, "start"), passed(2, "client join"), passed(3, "client disconnect"),
+                 passed(4, "restart # cold boot"), passed(5, "client reconnect"),
+                 passed(59, "cmd data get entity TestClient SelectedItemSlot", "TestClient has the following entity data: 0"),
+                 passed(60, "expect data: [0-8]$"), passed(61, "cmd time query gametime", "The game time is 58 tick(s)"),
+                 passed(62, "expect The game time"), passed(63, "cmd execute if data entity TestClient {SelectedItemSlot:2} run say Offer"),
+                 dict(step="expect Offer$", line=64, status="FAIL", detail="console did not match Offer$")]
+        data = dict(status="FAIL", steps=steps)
+        first = port_clients.outcome(data, 1)["first"]
+        self.assertEqual(first["console"], dict(boot=2, line=63, output_lines=0))
+        self.assertEqual(first["replies"], ["Earlier entity TestClient SelectedItemSlot: following entity data: 0"])
+        self.assertEqual(first["previous"], steps[-2]["step"])
+        for command in ("cmd data get entity Other SelectedItemSlot", "cmd data get entity TestClient SelectedItem"):
+            replaced = steps.copy()
+            replaced[5] = passed(59, command, "Other has the following entity data: 0")
+            self.assertNotIn("replies", port_clients.outcome(dict(data, steps=replaced), 1)["first"])
+        for boundary in ("restart", "tick 1", "client use", "cmd item replace entity TestClient hotbar.0 with minecraft:stone"):
+            steps[6] = passed(60, boundary)
+            self.assertNotIn("replies", port_clients.outcome(data, 1)["first"])
+        for boundary in ("expect previous", "client use", "restart"):
+            steps[-2] = passed(63, boundary, "Test failed")
+            self.assertNotIn("console", port_clients.outcome(data, 1)["first"])
+
+    def test_console_output_is_bounded_and_omits_free_text(self):
+        command = dict(step="cmd execute if entity @e", line=5, status="PASS", result={})
+        failure = dict(step="expect check", line=6, status="FAIL", detail="console did not match check")
+        data = dict(status="FAIL", steps=[command, failure])
+        for invalid in (None, "Test failed", {"private": "Test failed"}, ["Test failed", 3, {}]):
+            command["result"]["output"] = invalid
+            self.assertNotIn("console", port_clients.outcome(data, 1)["first"])
+        command["result"]["output"] = ["Test passed. Count: " + str(n) for n in range(7)] + [
+            "private chat", "Test passed\nprivate", "Bearer private", "private" * 1000,
+            'TestClient has the following entity data: {password:"private"}',
+            "Bearer private has the following entity data: 1", "https://private has the following entity data: 2"]
+        first = port_clients.outcome(data, 1)["first"]
+        self.assertEqual(len(first["replies"]), 3)
+        self.assertTrue(all(s.startswith("Test passed.") for s in first["replies"]))
+        self.assertNotIn("private", str(first))
+        for query in ("cmd data get entity TestClient accessToken", "cmd say https://private"):
+            first = port_clients.outcome(dict(data, steps=[dict(command, step=query), failure]), 1)["first"]
+            self.assertNotIn("previous", first)
+            self.assertNotIn("console", first)
+        failure.update(step="expect-startup check", detail="current startup console did not match check")
+        self.assertNotIn("console", port_clients.outcome(data, 1)["first"])
+
+    def test_prior_context_requires_the_recorded_run_case_and_first_failure(self):
+        trial = self.root / "trial"
+        run = trial / "run"
+        run.mkdir(parents=True)
+        path = run / "report.json"
+        case = self.tests / "suite" / "cold.txt"
+        step = dict(step="expect marker", line=8, status="FAIL", detail="console did not match marker")
+        report = dict(status="FAIL", directory=str(run), scenario=str(case), steps=[
+            dict(step="probe execute if entity @e", line=7, status="PASS", result=dict(output=["Test failed"])), step])
+        first = dict(step=step["step"], line=8, reason=step["detail"])
+        raw = json.dumps(report).encode()
+        path.write_bytes(raw)
+        context = port_clients.prior_context(trial, str(run), case, first)
+        self.assertEqual(context["replies"], ["Test failed"])
+        self.assertEqual(context["previous"], "probe execute if entity @e")
+        self.assertNotIn("status", context)
+        self.assertEqual(path.read_bytes(), raw)
+        for other in (dict(first, step="expect other"), dict(first, line=9), dict(first, reason="different")):
+            self.assertEqual(port_clients.prior_context(trial, str(run), case, other), {})
+        self.assertEqual(port_clients.prior_context(trial, str(run), self.tests / "cold.txt", first), {})
+        self.assertEqual(port_clients.prior_context(trial / "other", str(run), case, first), {})
+        self.assertEqual(port_clients.prior_context(trial, str(run / ".." / "run"), case, first), {})
+        for contents in (b"{", json.dumps(dict(report, directory=str(trial))).encode(), b"[]",
+                         json.dumps(dict(report, steps=[{}])).encode(), b'{"status":"FAIL","status":"PASS"}'):
+            path.write_bytes(contents)
+            self.assertEqual(port_clients.prior_context(trial, str(run), case, first), {})
+        if os.name != "nt":
+            path.unlink()
+            other = self.root / "foreign.json"
+            other.write_bytes(raw)
+            path.symlink_to(other)
+            self.assertEqual(port_clients.prior_context(trial, str(run), case, first), {})
+
     def test_disconnect_keeps_only_a_local_exception_category(self):
         trial = self.root / "trial"
         run = trial / "run"
@@ -378,6 +482,10 @@ class ClientTrials(unittest.TestCase):
         self.assertNotIn("private content", str(row))
         self.assertIsNone(port_clients.launcher_signal(trial / "other", str(run)))
         self.assertIsNone(port_clients.launcher_signal(trial, str(run / ".." / "run")))
+        self.assertEqual(port_clients.prior_context(trial, str(run), self.tests, row["first"]),
+                         dict(launcher_signal="NoSuchMethodError"))
+        (run / "report.json").write_text(json.dumps(dict(report, scenario="stale")))
+        self.assertEqual(port_clients.prior_context(trial, str(run), self.tests, row["first"]), {})
         step["detail"] = "ASSERTION: bounds did not match"
         self.assertNotIn("launcher_signal", port_clients.outcome(report, 1, trial)["first"])
         if os.name != "nt":
