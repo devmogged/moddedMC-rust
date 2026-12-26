@@ -204,6 +204,20 @@ class CapacityTests(unittest.TestCase):
             self.assertEqual(cohort.verify_pwsh7(Path("/usr/bin/pwsh"), "abc"), "7.4.6")
         self.assertEqual(run.call_count, 1)
 
+    def test_stock_parser_preflight_uses_only_the_selected_harness(self):
+        root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        harness = root / "moddedmc-harness"
+        scenes = [root / "a.txt", root / "b.txt"]
+        command = [str(harness), "validate-client", *map(str, scenes)]
+        with patch.object(cohort.subprocess, "run", return_value=subprocess.CompletedProcess(
+                command, 0, stdout="", stderr="")) as call:
+            cohort.stock_syntax(harness, scenes, root)
+            call.assert_called_once_with(command, cwd=root, capture_output=True, text=True, timeout=30)
+        with patch.object(cohort.subprocess, "run", return_value=subprocess.CompletedProcess(
+                command, 2, stdout="", stderr="line 51: regex look-around unsupported")):
+            with self.assertRaisesRegex(ValueError, "stock parser preflight failed: line 51"):
+                cohort.stock_syntax(harness, scenes, root)
+
     def test_prepare_stock_drafts_and_validates_multi_scenario_cohort(self):
         root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
         repo = root / "repo"
@@ -218,6 +232,39 @@ class CapacityTests(unittest.TestCase):
         (repo / "tests/client/b.txt").write_text("start\nstop\n")
         for name in "cdefg":
             (repo / f"tests/client/{name}.txt").write_text("start\nstop\n")
+        for name, text in {
+            "bp-feeding": 'start\nclient join {"timeout_ms":300000}\nclient disconnect\nrestart\nclient join {"timeout_ms":120000}\nclient disconnect\nstop\n',
+            "bp-inception": "start\nclient join\nclient disconnect\nrestart\nclient disconnect\nstop\n",
+            "bp-toolswapper": "start\nclient join\nclient disconnect\nrestart\nclient disconnect\nstop\n",
+            "mounted": 'start\nclient join\nclient assert_sound {"id":"create:desk_bell","since_tick":0}\nstop\n',
+            "grade": "start\nclient join\nstop\n",
+            "absolute": 'start\nclient-step 1 assert_sound {"id":"demo:bell","since_tick":0} # exact clock\nstop\n',
+            "unsupported": "start\ncrash\nstop\n",
+            "escaped": 'start\nclient assert_sound {"id":"demo:bell","\\u0073ince_tick":0}\nstop\n',
+            "unknown-client": "start\nclient assert_sound {bad json}\nstop\n",
+            "nonfinite-client": 'start\nclient assert_sound {"value":NaN}\nstop\n',
+            "overflow-client": 'start\nclient assert_sound {"value":1e9999}\nstop\n',
+            "duplicate-client": 'start\nclient assert_sound {"since_tick":0,"since_tick":1}\nstop\n',
+            "configured-client": "client-config-file local.json options.json\nstart\nstop\n",
+            "subtitles-option": 'start\nclient set_subtitles {"enabled":true}\nstop\n',
+            "bound-key": 'start\nclient-step 1 bind_key {"mapping":"demo","key":"key.keyboard.f9"}\nstop\n',
+            "hud-option": 'start\nclient set_hud_hidden {"hidden":true}\nstop\n',
+            "log-history": "start\nclient log_tail\nstop\n",
+            "chat-history": 'start\nclient assert_chat {"text":"same"}\nstop\n',
+            "overlay-history": "start\nclient read_action_bar\nstop\n",
+            "process-metrics": "start\nclient jvm_stats\nstop\n",
+        }.items():
+            (repo / f"tests/client/{name}.txt").write_text(text)
+        for name, source in {
+            "declared": "# packages: demo.mmc\nstart\nstop\n",
+            "missing": "# packages: demo.mmc extra.mmc\nstart\nstop\n",
+            "duplicate": "# packages: demo.mmc\n# packages: demo.mmc\nstart\nstop\n",
+            "duplicate-name": "# packages: demo.mmc demo.mmc\nstart\nstop\n",
+            "late": "start\n# packages: demo.mmc\nstop\n",
+            "invalid": "# packages: ../demo.mmc\nstart\nstop\n",
+            "malformed": "# packages:\nstart\nstop\n",
+        }.items():
+            (repo / f"tests/client/{name}.txt").write_text(source)
         (repo / "client-testkit").mkdir()
         (repo / "client-testkit/settings.gradle").write_text("// tracked mirror authority\n")
         (repo / "client-testkit/build.gradle").write_text("// tracked runtime verification\n")
@@ -247,8 +294,9 @@ class CapacityTests(unittest.TestCase):
             "--gradle-home", str(gradle), "--java", str(java),
             "--pwsh", str(pwsh), "--companion", str(comp),
         ]
-        with patch.object(native_batch, "ROOT", repo):
+        with patch.object(native_batch, "ROOT", repo), patch.object(cohort, "stock_syntax") as syntax:
             rc = cohort.prepare_stock([str(out), *flags])
+            self.assertEqual(syntax.call_count, 1)
         self.assertEqual(rc, 0)
         plan = cohort.read_json(out / "cohort.json")
         self.assertEqual(len(plan["tasks"]), 1)
@@ -256,7 +304,7 @@ class CapacityTests(unittest.TestCase):
         self.assertTrue(all("linux_natives" not in t["rig"] for t in plan["tasks"]))
 
         cold = root / "draft-cold"
-        with patch.object(native_batch, "ROOT", repo):
+        with patch.object(native_batch, "ROOT", repo), patch.object(cohort, "stock_syntax"):
             self.assertEqual(cohort.prepare_stock([str(cold), *flags, "--batch-size", "1"]), 0)
         cold_plan = cohort.read_json(cold / "cohort.json")
         self.assertEqual(len(cold_plan["tasks"]), 2)
@@ -265,7 +313,8 @@ class CapacityTests(unittest.TestCase):
 
         mixed = root / "draft-mixed"
         more = [arg for name in "cdefg" for arg in ("--scenario", name)]
-        with patch.object(native_batch, "ROOT", repo), patch.object(cohort, "pick_free_port_base", return_value=40000) as choose:
+        with (patch.object(native_batch, "ROOT", repo), patch.object(cohort, "stock_syntax"),
+              patch.object(cohort, "pick_free_port_base", return_value=40000) as choose):
             self.assertEqual(cohort.prepare_stock([str(mixed), *flags, *more]), 0)
         choose.assert_called_once_with(7)
         mixed_plan = cohort.read_json(mixed / "cohort.json")
@@ -275,12 +324,94 @@ class CapacityTests(unittest.TestCase):
         _, ports = cohort.precheck(mixed_plan, 1)
         self.assertEqual(ports, set(range(40000, 40014)))
 
+        # Real authored BP cold/restart and Create mounted absolute event/grade
+        # forms must not be mistaken for a batch of one-boot reused clients.
+        planned = root / "draft-warm-policy"
+        names = ["a", "bp-feeding", "bp-inception", "bp-toolswapper", "mounted", "grade", "absolute", "b", "unsupported"]
+        scenarios = [arg for name in names for arg in ("--scenario", name)]
+        with (patch.object(native_batch, "ROOT", repo), patch.object(cohort, "stock_syntax"),
+              patch.object(cohort, "pick_free_port_base", return_value=41000) as choose):
+            self.assertEqual(cohort.prepare_stock([str(planned), *scenarios, *flags[4:]]), 0)
+        choose.assert_called_once_with(len(names))
+        reviewed = cohort.read_json(planned / "cohort.json")
+        groups = [[row["scenario"]] if "scenario" in row else row["scenarios"] for row in reviewed["tasks"]]
+        self.assertEqual(groups, [["a"], ["bp-feeding"], ["bp-inception"], ["bp-toolswapper"],
+                                  ["mounted", "grade"], ["absolute", "b"], ["unsupported"]])
+        self.assertEqual([row["port"] for row in reviewed["tasks"]], [41000, 41002, 41004, 41006, 41008, 41012, 41016])
+        self.assertEqual(cohort.stock_warm_admission(repo / "tests/client/escaped.txt"), "fresh")
+        self.assertEqual(cohort.stock_warm_admission(repo / "tests/client/unknown-client.txt"), "single")
+        self.assertEqual(cohort.stock_warm_admission(repo / "tests/client/nonfinite-client.txt"), "single")
+        self.assertEqual(cohort.stock_warm_admission(repo / "tests/client/overflow-client.txt"), "single")
+        self.assertEqual(cohort.stock_warm_admission(repo / "tests/client/duplicate-client.txt"), "single")
+        self.assertEqual(cohort.stock_warm_admission(repo / "tests/client/configured-client.txt"), "single")
+        for name in ("subtitles-option", "bound-key", "hud-option"):
+            self.assertEqual(cohort.stock_warm_admission(repo / f"tests/client/{name}.txt"), "single")
+        for name in ("log-history", "chat-history", "overlay-history", "process-metrics"):
+            self.assertEqual(cohort.stock_warm_admission(repo / f"tests/client/{name}.txt"), "fresh")
+        stateful = ["a", "subtitles-option", "log-history", "b", "bound-key", "hud-option",
+                    "chat-history", "c", "overlay-history", "d", "process-metrics", "e"]
+        self.assertEqual(cohort.stock_warm_chunks(stateful, repo, reviewed["revision"], 6),
+                         [["a"], ["subtitles-option"], ["log-history", "b"], ["bound-key"], ["hud-option"],
+                          ["chat-history", "c"], ["overlay-history", "d"], ["process-metrics", "e"]])
+        # A manually authored mixed plan must be rejected by the same execution
+        # admission, not merely separated by the prepare convenience path.
+        warm = reviewed["tasks"][4]
+        with patch.object(cohort, "stock_syntax"):
+            for rejected in (["a", "bp-feeding"], ["a", "mounted"], ["a", "absolute"], ["a", "unsupported"],
+                             ["a", "log-history"], ["a", "chat-history"], ["a", "overlay-history"],
+                             ["a", "process-metrics"], ["subtitles-option", "a"], ["a", "bound-key"],
+                             ["a", "hud-option"]):
+                with self.subTest(rejected=rejected), self.assertRaisesRegex(ValueError, "stock warm task"):
+                    cohort.prep(dict(warm, scenarios=rejected), repo, reviewed["revision"])
+            cohort.prep(warm, repo, reviewed["revision"])
+            cohort.prep(dict(warm, scenarios=["log-history", "a"]), repo, reviewed["revision"])
+        duplicate = root / "draft-warm-duplicate"
+        with patch.object(native_batch, "ROOT", repo), self.assertRaises(SystemExit) as error:
+            cohort.prepare_stock([str(duplicate), "--scenario", "bp-feeding", "--scenario", "bp-feeding", *flags[4:]])
+        self.assertEqual(error.exception.code, 1)
+        self.assertFalse(duplicate.exists())
+
+        declared = root / "draft-declared"
+        with patch.object(native_batch, "ROOT", repo), patch.object(cohort, "stock_syntax"):
+            self.assertEqual(cohort.prepare_stock([str(declared), "--scenario", "declared", *flags[4:]]), 0)
+            row = cohort.read_json(declared / "cohort.json")["tasks"][0]
+            revision = cohort.read_json(declared / "cohort.json")["revision"]
+            # The same pre-admission function is called for execution as well.
+            cohort.prep(row, repo, revision)
+            for name in ("missing", "duplicate", "duplicate-name", "late", "invalid", "malformed"):
+                rejected = root / f"kit-{name}"
+                with self.assertRaises(SystemExit) as error:
+                    cohort.prepare_stock([str(rejected), "--scenario", name, *flags[4:]])
+                self.assertEqual(error.exception.code, 1)
+                self.assertFalse(rejected.exists())
+            # Exact package pinning also denies an otherwise valid excess kit.
+            (kit_dir / "extra.mmc").write_bytes(b"extra")
+            excess = root / "kit-excess"
+            with self.assertRaises(SystemExit) as error:
+                cohort.prepare_stock([str(excess), "--scenario", "declared", *flags[4:]])
+            self.assertEqual(error.exception.code, 1)
+            self.assertFalse(excess.exists())
+            changed = dict(row, kit=dict(row["kit"], packages={
+                **row["kit"]["packages"], "extra.mmc": native_batch.sha(kit_dir / "extra.mmc")
+            }))
+            with self.assertRaisesRegex(ValueError, "stock fixture kit mismatch"):
+                cohort.prep(changed, repo, revision)
+            (kit_dir / "extra.mmc").unlink()
+
         mirror = root / "mirror"
         mirror.mkdir()
         wrong = root / "mirror.zip"
         wrong.write_bytes(b"not a mirror directory")
+        rejected_parser = root / "rejected-parser"
+        with patch.object(native_batch, "ROOT", repo), patch.object(
+                cohort, "stock_syntax", side_effect=ValueError("stock parser preflight failed: invalid step 'freeze'")):
+            with self.assertRaises(SystemExit) as error:
+                cohort.prepare_stock([str(rejected_parser), *flags])
+            self.assertEqual(error.exception.code, 1)
+            self.assertFalse(rejected_parser.exists())
+
         selected = root / "draft-mirror"
-        with patch.object(native_batch, "ROOT", repo):
+        with patch.object(native_batch, "ROOT", repo), patch.object(cohort, "stock_syntax"):
             self.assertEqual(cohort.prepare_stock(
                 [str(selected), *flags, "--linux-natives", str(mirror)]), 0)
             pinned = cohort.read_json(selected / "cohort.json")
