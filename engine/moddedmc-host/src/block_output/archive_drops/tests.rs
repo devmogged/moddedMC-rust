@@ -10,14 +10,32 @@ use pumpkin_nbt::compound::NbtCompound;
 use pumpkin_util::world_seed::Seed;
 use std::{cell::RefCell, path::Path, sync::Arc};
 
-thread_local! { static PHASE: RefCell<String> = const { RefCell::new(String::new()) }; }
+thread_local! {
+    static PHASE: RefCell<String> = const { RefCell::new(String::new()) };
+    static TRACE: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
+}
 
 pub(super) fn phase(step: &str) {
     PHASE.with_borrow_mut(|value| step.clone_into(value));
+    TRACE.with_borrow_mut(|steps| steps.push(step.to_owned()));
 }
 
 pub(super) fn rejected(reason: &impl std::fmt::Debug) {
-    PHASE.with_borrow_mut(|value| *value = format!("durable archive decision: {reason:?}"));
+    phase(&format!("durable archive decision: {reason:?}"));
+}
+
+// Keep the diagnostic in memory until exercise returns/unwinds, rather than
+// inserting synchronous console I/O between the disputed checkpoint calls.
+struct PhaseTrace;
+
+impl Drop for PhaseTrace {
+    fn drop(&mut self) {
+        TRACE.with_borrow(|steps| {
+            for (index, step) in steps.iter().enumerate() {
+                eprintln!("archive diagnostic step={index} phase={step}");
+            }
+        });
+    }
 }
 
 fn last_phase() -> String {
@@ -29,18 +47,28 @@ fn guarded_archive_drops_require_the_live_source_and_exact_archive() -> std::io:
     let name = concat!(module_path!(), "::guarded_archive_drops_child");
     // libtest excludes the crate name from test paths.
     let child_name = name.split_once("::").map_or(name, |(_, local)| local);
-    let temp = tempfile::tempdir()?;
-    let child = std::process::Command::new(std::env::current_exe()?)
-        .args(["--ignored", "--exact", child_name, "--nocapture"])
-        .current_dir(temp.path())
-        .output()?;
-    let stdout = String::from_utf8_lossy(&child.stdout);
-    assert!(
-        child.status.success()
+    // Diagnostic-only fixed sample; do not retry a failed child until a passing one replaces it.
+    let mut failed = false;
+    for sample in 1..=4 {
+        let temp = tempfile::tempdir()?;
+        let child = std::process::Command::new(std::env::current_exe()?)
+            .args(["--ignored", "--exact", child_name, "--nocapture"])
+            .current_dir(temp.path())
+            .output()?;
+        let stdout = String::from_utf8_lossy(&child.stdout);
+        let stderr = String::from_utf8_lossy(&child.stderr);
+        let passed = child.status.success()
             && stdout.contains(&format!("test {child_name} ... ok"))
-            && stdout.contains("test result: ok. 1 passed; 0 failed;"),
-        "{stdout}\n{}",
-        String::from_utf8_lossy(&child.stderr)
+            && stdout.contains("test result: ok. 1 passed; 0 failed;");
+        println!(
+            "archive diagnostic sample={sample} passed={passed} status={}\n{stdout}\n{stderr}",
+            child.status
+        );
+        failed |= !passed;
+    }
+    assert!(
+        !failed,
+        "one or more of the four fixed isolated archive samples failed"
     );
     Ok(())
 }
@@ -168,7 +196,11 @@ fn exercise(source: &Source<'_>, incarnation: u64, nbt: &NbtCompound) {
     let image = || saved_data::pickup_archive_image(&path, "fixture:drop_claim");
     assert_eq!(image().as_deref(), Some(b"claimed".as_slice()));
     assert!(!source.call(incarnation, &bytes, &offer, origin, &archive));
-    assert!(last_phase().starts_with("durable archive decision:"));
+    assert!(
+        last_phase().starts_with("durable archive decision:"),
+        "duplicate archive request refused at {}",
+        last_phase()
+    );
     // An occupied nonblocking checkpoint is a legitimate refusal, not a reason
     // to weaken the source check or retry a partially applied decision.
     let held = source.world.try_entity_checkpoint().unwrap();
@@ -183,7 +215,11 @@ fn exercise(source: &Source<'_>, incarnation: u64, nbt: &NbtCompound) {
     );
     assert_eq!(image().as_deref(), Some(b"published".as_slice()));
     assert!(!source.call(incarnation, &bytes, &offer, origin, &next));
-    assert!(last_phase().starts_with("durable archive decision:"));
+    assert!(
+        last_phase().starts_with("durable archive decision:"),
+        "duplicate archive request refused at {}",
+        last_phase()
+    );
     assert_eq!(image().as_deref(), Some(b"published".as_slice()));
     assert_eq!(
         source.world.content_entity_snapshot(&source.pos).unwrap().2,
@@ -241,6 +277,7 @@ async fn guarded_archive_drops_child() -> Result<(), Box<dyn std::error::Error>>
     assert_eq!(actual, state);
     assert_eq!(nbt.get_int("seed"), Some(42));
     saved_data::register("fixture", vec![(1, "drop_claim".into())]);
+    let _trace = PhaseTrace;
     exercise(
         &Source {
             world: &world,
