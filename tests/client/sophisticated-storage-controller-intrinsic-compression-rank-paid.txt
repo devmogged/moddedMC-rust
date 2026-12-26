@@ -1,0 +1,327 @@
+seed 20261210
+area 0 145 0 15 158 15
+gamerules deterministic
+properties save-player-data=true
+# Released established Compression item filters rank before installed Input Filters for real Controller hand and native Hopper offers.
+# Every ingredient moves through the real Survival inventory, Controller hand or vanilla Hopper menu. No authored storage contents or memory rank.
+# Same previously paid old contrast: zero projected Packed Ice, distinct matching Input Filter and unrestricted third member. Two true cold saves, physical returns.
+start
+expect-startup \bmoddedmc: loaded sophisticated-storage\b
+cmd difficulty peaceful
+cmd forceload add 0 0 15 15
+tick 20
+cmd execute if loaded 1 149 1 if loaded 13 149 1 if loaded 1 149 13 if loaded 13 149 13 run say RF_INTRINSIC_LOADED
+expect \bRF_INTRINSIC_LOADED$
+cmd fill 1 149 1 13 149 13 minecraft:smooth_stone
+cmd fill 1 150 1 13 155 13 minecraft:air
+cmd setworldspawn 5 150 2
+cmd execute if loaded 1 149 1 if loaded 13 149 1 if loaded 1 149 13 if loaded 13 149 13 if block 5 149 2 minecraft:smooth_stone if block 5 150 2 minecraft:air if block 5 151 2 minecraft:air run say RF_INTRINSIC_ARENA
+expect \bRF_INTRINSIC_ARENA$
+cmd setblock 4 150 5 sophisticatedstorage:copper_barrel[facing=north]
+cmd setblock 6 150 5 sophisticatedstorage:copper_barrel[facing=north]
+cmd setblock 5 150 6 sophisticatedstorage:copper_barrel[facing=south]
+live 120000
+client join {"timeout_ms":120000}
+freeze
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd gamemode survival TestClient
+cmd tp TestClient 5.5 150 2.5 0 25
+client wait_position {"pos":[5.5,150,2.5],"tolerance":0.2}
+client wait_chunks
+client-step 5 wait_ticks {"ticks":3}
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:controller[minecraft:custom_data={IntrinsicController:2710}] 1
+client hotbar_select {"slot":0}
+client-step 5 wait_ticks {"ticks":3}
+client look_at {"pos":[5.5,149.99,5.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[5,149,5]}
+client assert_result {"pointer":"/target/face","equals":"up"}
+client-step 18 use {"ticks":1}
+cmd execute if block 5 150 5 sophisticatedstorage:controller if data block 4 150 5 "sophisticatedstorage:adjacent_controller" if data block 6 150 5 "sophisticatedstorage:adjacent_controller" if data block 5 150 6 "sophisticatedstorage:adjacent_controller" unless data block 5 150 6 Items[0] unless data entity TestClient Inventory[{Slot:0b}] unless data block 4 150 5 Items[0] unless data block 6 150 5 Items[0] run say RF_INTRINSIC_CONTROLLER_PAID
+expect \bRF_INTRINSIC_CONTROLLER_PAID$
+cmd item replace entity TestClient hotbar.1 with sophisticatedstorage:compression_upgrade[minecraft:custom_data={IntrinsicController:2711}] 1
+cmd tp TestClient 4.5 150 2.5 0 25
+client wait_position {"pos":[4.5,150,2.5],"tolerance":0.2}
+client wait_chunks
+client-step 5 wait_ticks {"ticks":3}
+client hotbar_select {"slot":1}
+client-step 5 wait_ticks {"ticks":3}
+client look_at {"pos":[4.5,150.55,5.02]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,150,5]}
+client-step 18 use {"ticks":1}
+cmd execute if data block 4 150 5 UpgradeItems[{id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{IntrinsicController:2711}}}] if data block 4 150 5 {"sophisticatedstorage:compression_bank_size":5b} unless data entity TestClient Inventory[{Slot:1b}] unless data block 4 150 5 Items[0] run say RF_INTRINSIC_COMPRESSION_PAID
+expect \bRF_INTRINSIC_COMPRESSION_PAID$
+cmd item replace entity TestClient hotbar.2 with sophisticatedstorage:advanced_filter_upgrade[minecraft:custom_data={IntrinsicController:2712,"sophisticatedstorage:filter_settings":{direction:"input",is_allow_list:1b,match_components:1b,filter_items:{"0":{id:"minecraft:packed_ice",count:1}}}}] 1
+cmd tp TestClient 6.5 150 2.5 0 25
+client wait_position {"pos":[6.5,150,2.5],"tolerance":0.2}
+client wait_chunks
+client-step 5 wait_ticks {"ticks":3}
+client hotbar_select {"slot":2}
+client-step 5 wait_ticks {"ticks":3}
+client look_at {"pos":[6.5,150.55,5.02]}
+client assert_result {"pointer":"/target/block_pos","equals":[6,150,5]}
+client-step 18 use {"ticks":1}
+cmd execute if data block 6 150 5 UpgradeItems[{id:"sophisticatedstorage:advanced_filter_upgrade",count:1,components:{"minecraft:custom_data":{IntrinsicController:2712,"sophisticatedstorage:filter_settings":{direction:"input",is_allow_list:1b,match_components:1b,filter_items:{"0":{id:"minecraft:packed_ice",count:1}}}}}}] unless data block 6 150 5 Items[0] unless data entity TestClient Inventory[{Slot:2b}] if block 5 150 5 sophisticatedstorage:controller if data block 4 150 5 "sophisticatedstorage:adjacent_controller" if data block 6 150 5 "sophisticatedstorage:adjacent_controller" if data block 5 150 6 "sophisticatedstorage:adjacent_controller" unless data block 5 150 6 Items[0] run say RF_INTRINSIC_FILTER_PAID
+expect \bRF_INTRINSIC_FILTER_PAID$
+cmd item replace entity TestClient hotbar.3 with minecraft:ice 1
+cmd item replace entity TestClient hotbar.4 with minecraft:packed_ice 1
+cmd item replace entity TestClient hotbar.5 with minecraft:diamond[minecraft:custom_data={IntrinsicController:2715}] 3
+cmd item replace entity TestClient hotbar.6 with minecraft:packed_ice 1
+cmd item replace entity TestClient hotbar.7 with minecraft:packed_ice[minecraft:custom_data={IntrinsicController:2717}] 1
+client hotbar_select {"slot":8}
+client-step 5 wait_ticks {"ticks":3}
+cmd execute if data entity TestClient Inventory[{Slot:3b,id:"minecraft:ice",count:1}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:packed_ice",count:1}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{IntrinsicController:2715}}}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:packed_ice",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:packed_ice",count:1,components:{"minecraft:custom_data":{IntrinsicController:2717}}}] unless data entity TestClient Inventory[{Slot:8b}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:ice"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:packed_ice"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:compression_upgrade"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:advanced_filter_upgrade"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:controller"}}] run say RF_INTRINSIC_REAL_FUNDS
+expect \bRF_INTRINSIC_REAL_FUNDS$
+cmd tp TestClient 4.5 150 2.5 0 25
+client wait_position {"pos":[4.5,150,2.5],"tolerance":0.2}
+client wait_chunks
+client-step 5 wait_ticks {"ticks":3}
+client look_at {"pos":[4.5,150.55,5.02]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,150,5]}
+client-step 18 use {"ticks":1}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen"}
+client assert_result {"pointer":"/slots/89/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/89/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/84/item","equals":"minecraft:ice"}
+client assert_result {"pointer":"/slots/84/count","equals":1}
+client-step 18 slot_click {"slot":84,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:ice"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 18 slot_click {"slot":0,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:ice"}
+client assert_result {"pointer":"/slots/2/count","equals":1}
+cmd execute if data block 4 150 5 UpgradeItems[{id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{IntrinsicController:2711}}}] if data block 4 150 5 {"sophisticatedstorage:compression_bank_size":5b} if data block 4 150 5 Items[{Slot:2b,id:"minecraft:ice",count:1}] unless data block 4 150 5 Items[{Slot:0b}] unless data block 4 150 5 Items[{Slot:1b}] unless data entity TestClient Inventory[{Slot:3b}] unless data block 4 150 5 "sophisticatedstorage:memorySlots"."1" if data entity TestClient Inventory[{Slot:4b,id:"minecraft:packed_ice",count:1}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:packed_ice",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:packed_ice",count:1,components:{"minecraft:custom_data":{IntrinsicController:2717}}}] run say RF_INTRINSIC_ZERO_COARSE
+expect \bRF_INTRINSIC_ZERO_COARSE$
+client read_screen
+client assert_result {"pointer":"/slots/86/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/86/count","equals":3}
+client-step 18 slot_click {"slot":86,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/cursor/count","equals":3}
+client-step 18 slot_click {"slot":6,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client close_screen
+client-step 4 wait_ticks {"ticks":3}
+cmd execute if block 5 150 5 sophisticatedstorage:controller if data block 4 150 5 "sophisticatedstorage:adjacent_controller" if data block 6 150 5 "sophisticatedstorage:adjacent_controller" if data block 5 150 6 "sophisticatedstorage:adjacent_controller" unless data block 5 150 6 Items[0] if data block 4 150 5 UpgradeItems[{id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{IntrinsicController:2711}}}] if data block 4 150 5 {"sophisticatedstorage:compression_bank_size":5b} if data block 4 150 5 Items[{Slot:2b,id:"minecraft:ice",count:1}] unless data block 4 150 5 Items[{Slot:0b}] unless data block 4 150 5 Items[{Slot:1b}] if data block 4 150 5 Items[{Slot:6b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{IntrinsicController:2715}}}] unless data block 4 150 5 Items[2] unless data block 4 150 5 "sophisticatedstorage:memorySlots"."0" unless data block 4 150 5 "sophisticatedstorage:memorySlots"."1" unless data block 4 150 5 "sophisticatedstorage:memorySlots"."2" unless data block 4 150 5 "sophisticatedstorage:memorySlots"."3" unless data block 4 150 5 "sophisticatedstorage:memorySlots"."4" if data block 6 150 5 UpgradeItems[{id:"sophisticatedstorage:advanced_filter_upgrade",count:1,components:{"minecraft:custom_data":{IntrinsicController:2712,"sophisticatedstorage:filter_settings":{direction:"input",is_allow_list:1b,match_components:1b,filter_items:{"0":{id:"minecraft:packed_ice",count:1}}}}}}] unless data block 6 150 5 Items[0] unless data entity TestClient Inventory[{Slot:3b}] unless data entity TestClient Inventory[{Slot:5b}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:packed_ice",count:1}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:packed_ice",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:packed_ice",count:1,components:{"minecraft:custom_data":{IntrinsicController:2717}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:ice"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:packed_ice"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:compression_upgrade"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:advanced_filter_upgrade"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:controller"}}] run say RF_INTRINSIC_WARM_PREIMAGE
+expect \bRF_INTRINSIC_WARM_PREIMAGE$
+cmd tp TestClient 5.5 150 2.5 0 25
+client wait_position {"pos":[5.5,150,2.5],"tolerance":0.2}
+client wait_chunks
+client-step 5 wait_ticks {"ticks":3}
+client hotbar_select {"slot":7}
+client-step 5 wait_ticks {"ticks":3}
+client look_at {"pos":[5.5,150.55,5.02]}
+client assert_result {"pointer":"/target/block_pos","equals":[5,150,5]}
+client-step 18 use {"ticks":1}
+cmd execute if data block 4 150 5 UpgradeItems[{id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{IntrinsicController:2711}}}] if data block 4 150 5 {"sophisticatedstorage:compression_bank_size":5b} if data block 4 150 5 Items[{Slot:2b,id:"minecraft:ice",count:1}] unless data block 4 150 5 Items[{Slot:0b}] unless data block 4 150 5 Items[{Slot:1b}] if data block 4 150 5 Items[{Slot:6b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{IntrinsicController:2715}}}] unless data block 4 150 5 Items[2] unless data block 4 150 5 "sophisticatedstorage:memorySlots"."0" unless data block 4 150 5 "sophisticatedstorage:memorySlots"."1" unless data block 4 150 5 "sophisticatedstorage:memorySlots"."2" unless data block 4 150 5 "sophisticatedstorage:memorySlots"."3" unless data block 4 150 5 "sophisticatedstorage:memorySlots"."4" if data block 6 150 5 UpgradeItems[{id:"sophisticatedstorage:advanced_filter_upgrade",count:1,components:{"minecraft:custom_data":{IntrinsicController:2712,"sophisticatedstorage:filter_settings":{direction:"input",is_allow_list:1b,match_components:1b,filter_items:{"0":{id:"minecraft:packed_ice",count:1}}}}}}] unless data block 6 150 5 Items[0] if block 5 150 5 sophisticatedstorage:controller if data block 4 150 5 "sophisticatedstorage:adjacent_controller" if data block 6 150 5 "sophisticatedstorage:adjacent_controller" if data block 5 150 6 "sophisticatedstorage:adjacent_controller" unless data block 5 150 6 Items[0] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:packed_ice",count:1,components:{"minecraft:custom_data":{IntrinsicController:2717}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:packed_ice",count:1}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:packed_ice",count:1}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:ice"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:packed_ice"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:compression_upgrade"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:advanced_filter_upgrade"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:controller"}}] run say RF_INTRINSIC_WRONG_COMPONENT_UNPAID
+expect \bRF_INTRINSIC_WRONG_COMPONENT_UNPAID$
+# Separate the two actual Controller gestures by more than its ten-tick double-click window.
+cmd time query gametime
+expect ^(?:The game time is [0-9]+ tick\(s\)|The time is [0-9]+)$
+tick 20
+cmd time query gametime
+expect ^(?:The game time is [0-9]+ tick\(s\)|The time is [0-9]+)$
+client hotbar_select {"slot":4}
+client-step 5 wait_ticks {"ticks":3}
+client look_at {"pos":[5.5,150.55,5.02]}
+client assert_result {"pointer":"/target/block_pos","equals":[5,150,5]}
+client-step 18 use {"ticks":1}
+cmd execute if block 5 150 5 sophisticatedstorage:controller if data block 4 150 5 "sophisticatedstorage:adjacent_controller" if data block 6 150 5 "sophisticatedstorage:adjacent_controller" if data block 5 150 6 "sophisticatedstorage:adjacent_controller" unless data block 5 150 6 Items[0] if data block 4 150 5 UpgradeItems[{id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{IntrinsicController:2711}}}] if data block 4 150 5 {"sophisticatedstorage:compression_bank_size":5b} if data block 4 150 5 Items[{Slot:2b,id:"minecraft:ice",count:1}] unless data block 4 150 5 Items[{Slot:0b}] if data block 4 150 5 Items[{Slot:1b,id:"minecraft:packed_ice",count:1}] if data block 4 150 5 Items[{Slot:6b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{IntrinsicController:2715}}}] unless data block 4 150 5 Items[3] unless data block 4 150 5 "sophisticatedstorage:memorySlots"."0" unless data block 4 150 5 "sophisticatedstorage:memorySlots"."1" unless data block 4 150 5 "sophisticatedstorage:memorySlots"."2" unless data block 4 150 5 "sophisticatedstorage:memorySlots"."3" unless data block 4 150 5 "sophisticatedstorage:memorySlots"."4" if data block 6 150 5 UpgradeItems[{id:"sophisticatedstorage:advanced_filter_upgrade",count:1,components:{"minecraft:custom_data":{IntrinsicController:2712,"sophisticatedstorage:filter_settings":{direction:"input",is_allow_list:1b,match_components:1b,filter_items:{"0":{id:"minecraft:packed_ice",count:1}}}}}}] unless data block 6 150 5 Items[0] unless data entity TestClient Inventory[{Slot:4b}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:packed_ice",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:packed_ice",count:1,components:{"minecraft:custom_data":{IntrinsicController:2717}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:ice"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:packed_ice"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:compression_upgrade"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:advanced_filter_upgrade"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:controller"}}] run say RF_INTRINSIC_HAND_RANK_PAID
+expect \bRF_INTRINSIC_HAND_RANK_PAID$
+client disconnect
+restart
+expect-startup \bmoddedmc: loaded sophisticated-storage\b
+tick 20
+cmd execute if loaded 1 149 1 if loaded 13 149 1 if loaded 1 149 13 if loaded 13 149 13 if block 5 149 2 minecraft:smooth_stone if block 5 150 2 minecraft:air if block 5 151 2 minecraft:air run say RF_INTRINSIC_HAND_COLD_ARENA
+expect \bRF_INTRINSIC_HAND_COLD_ARENA$
+live 120000
+client reconnect {"timeout_ms":120000}
+freeze
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd execute if block 5 150 5 sophisticatedstorage:controller if data block 4 150 5 "sophisticatedstorage:adjacent_controller" if data block 6 150 5 "sophisticatedstorage:adjacent_controller" if data block 5 150 6 "sophisticatedstorage:adjacent_controller" unless data block 5 150 6 Items[0] if data block 4 150 5 UpgradeItems[{id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{IntrinsicController:2711}}}] if data block 4 150 5 {"sophisticatedstorage:compression_bank_size":5b} if data block 4 150 5 Items[{Slot:2b,id:"minecraft:ice",count:1}] unless data block 4 150 5 Items[{Slot:0b}] if data block 4 150 5 Items[{Slot:1b,id:"minecraft:packed_ice",count:1}] if data block 4 150 5 Items[{Slot:6b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{IntrinsicController:2715}}}] unless data block 4 150 5 Items[3] unless data block 4 150 5 "sophisticatedstorage:memorySlots"."0" unless data block 4 150 5 "sophisticatedstorage:memorySlots"."1" unless data block 4 150 5 "sophisticatedstorage:memorySlots"."2" unless data block 4 150 5 "sophisticatedstorage:memorySlots"."3" unless data block 4 150 5 "sophisticatedstorage:memorySlots"."4" if data block 6 150 5 UpgradeItems[{id:"sophisticatedstorage:advanced_filter_upgrade",count:1,components:{"minecraft:custom_data":{IntrinsicController:2712,"sophisticatedstorage:filter_settings":{direction:"input",is_allow_list:1b,match_components:1b,filter_items:{"0":{id:"minecraft:packed_ice",count:1}}}}}}] unless data block 6 150 5 Items[0] unless data entity TestClient Inventory[{Slot:4b}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:packed_ice",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:packed_ice",count:1,components:{"minecraft:custom_data":{IntrinsicController:2717}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:ice"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:packed_ice"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:compression_upgrade"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:advanced_filter_upgrade"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:controller"}}] run say RF_INTRINSIC_HAND_COLD_PAID
+expect \bRF_INTRINSIC_HAND_COLD_PAID$
+cmd tp TestClient 4.5 150 2.5 0 25
+client wait_position {"pos":[4.5,150,2.5],"tolerance":0.2}
+client wait_chunks
+client-step 5 wait_ticks {"ticks":3}
+client hotbar_select {"slot":8}
+client-step 5 wait_ticks {"ticks":3}
+client look_at {"pos":[4.5,150.55,5.02]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,150,5]}
+client-step 18 use {"ticks":1}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen"}
+client assert_result {"pointer":"/slots/89/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/89/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:packed_ice"}
+client assert_result {"pointer":"/slots/1/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:ice"}
+client assert_result {"pointer":"/slots/2/count","equals":10}
+client-step 18 slot_click {"slot":1,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:packed_ice"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 18 slot_click {"slot":85,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:ice"}
+client assert_result {"pointer":"/slots/2/count","equals":1}
+client close_screen
+client-step 4 wait_ticks {"ticks":3}
+cmd execute if block 5 150 5 sophisticatedstorage:controller if data block 4 150 5 "sophisticatedstorage:adjacent_controller" if data block 6 150 5 "sophisticatedstorage:adjacent_controller" if data block 5 150 6 "sophisticatedstorage:adjacent_controller" unless data block 5 150 6 Items[0] if data block 4 150 5 UpgradeItems[{id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{IntrinsicController:2711}}}] if data block 4 150 5 {"sophisticatedstorage:compression_bank_size":5b} if data block 4 150 5 Items[{Slot:2b,id:"minecraft:ice",count:1}] unless data block 4 150 5 Items[{Slot:0b}] unless data block 4 150 5 Items[{Slot:1b}] if data block 4 150 5 Items[{Slot:6b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{IntrinsicController:2715}}}] unless data block 4 150 5 Items[2] unless data block 4 150 5 "sophisticatedstorage:memorySlots"."0" unless data block 4 150 5 "sophisticatedstorage:memorySlots"."1" unless data block 4 150 5 "sophisticatedstorage:memorySlots"."2" unless data block 4 150 5 "sophisticatedstorage:memorySlots"."3" unless data block 4 150 5 "sophisticatedstorage:memorySlots"."4" if data block 6 150 5 UpgradeItems[{id:"sophisticatedstorage:advanced_filter_upgrade",count:1,components:{"minecraft:custom_data":{IntrinsicController:2712,"sophisticatedstorage:filter_settings":{direction:"input",is_allow_list:1b,match_components:1b,filter_items:{"0":{id:"minecraft:packed_ice",count:1}}}}}}] unless data block 6 150 5 Items[0] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:packed_ice",count:1}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:packed_ice",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:packed_ice",count:1,components:{"minecraft:custom_data":{IntrinsicController:2717}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:ice"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:packed_ice"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:compression_upgrade"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:advanced_filter_upgrade"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:controller"}}] run say RF_INTRINSIC_RESTORED_ZERO_RUNG
+expect \bRF_INTRINSIC_RESTORED_ZERO_RUNG$
+cmd tp TestClient 5.5 150 2.5 0 25
+client wait_position {"pos":[5.5,150,2.5],"tolerance":0.2}
+client wait_chunks
+client-step 5 wait_ticks {"ticks":3}
+cmd setblock 5 151 5 minecraft:hopper[facing=down]
+cmd setblock 6 151 5 minecraft:redstone_block
+tick 8
+cmd execute if block 5 151 5 minecraft:hopper[facing=down,enabled=false] unless data block 5 151 5 Items[0] if data block 4 150 5 UpgradeItems[{id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{IntrinsicController:2711}}}] if data block 4 150 5 {"sophisticatedstorage:compression_bank_size":5b} if data block 4 150 5 Items[{Slot:2b,id:"minecraft:ice",count:1}] unless data block 4 150 5 Items[{Slot:0b}] unless data block 4 150 5 Items[{Slot:1b}] if data block 4 150 5 Items[{Slot:6b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{IntrinsicController:2715}}}] unless data block 4 150 5 Items[2] unless data block 4 150 5 "sophisticatedstorage:memorySlots"."0" unless data block 4 150 5 "sophisticatedstorage:memorySlots"."1" unless data block 4 150 5 "sophisticatedstorage:memorySlots"."2" unless data block 4 150 5 "sophisticatedstorage:memorySlots"."3" unless data block 4 150 5 "sophisticatedstorage:memorySlots"."4" if data block 6 150 5 UpgradeItems[{id:"sophisticatedstorage:advanced_filter_upgrade",count:1,components:{"minecraft:custom_data":{IntrinsicController:2712,"sophisticatedstorage:filter_settings":{direction:"input",is_allow_list:1b,match_components:1b,filter_items:{"0":{id:"minecraft:packed_ice",count:1}}}}}}] unless data block 6 150 5 Items[0] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:packed_ice",count:1}] run say RF_INTRINSIC_HOPPER_DISABLED
+expect \bRF_INTRINSIC_HOPPER_DISABLED$
+client look_at {"pos":[5.5,151.75,5.02]}
+client assert_result {"pointer":"/target/block_pos","equals":[5,151,5]}
+client-step 18 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/40/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/40/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/38/item","equals":"minecraft:packed_ice"}
+client assert_result {"pointer":"/slots/38/count","equals":1}
+client-step 18 slot_click {"slot":38,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:packed_ice"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 18 slot_click {"slot":0,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client close_screen
+client-step 4 wait_ticks {"ticks":3}
+cmd execute if block 5 151 5 minecraft:hopper[facing=down,enabled=false] if data block 5 151 5 Items[{Slot:0b,id:"minecraft:packed_ice",count:1}] unless data block 5 151 5 Items[1] if block 5 150 5 sophisticatedstorage:controller if data block 4 150 5 "sophisticatedstorage:adjacent_controller" if data block 6 150 5 "sophisticatedstorage:adjacent_controller" if data block 5 150 6 "sophisticatedstorage:adjacent_controller" unless data block 5 150 6 Items[0] if data block 4 150 5 UpgradeItems[{id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{IntrinsicController:2711}}}] if data block 4 150 5 {"sophisticatedstorage:compression_bank_size":5b} if data block 4 150 5 Items[{Slot:2b,id:"minecraft:ice",count:1}] unless data block 4 150 5 Items[{Slot:0b}] unless data block 4 150 5 Items[{Slot:1b}] if data block 4 150 5 Items[{Slot:6b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{IntrinsicController:2715}}}] unless data block 4 150 5 Items[2] unless data block 4 150 5 "sophisticatedstorage:memorySlots"."0" unless data block 4 150 5 "sophisticatedstorage:memorySlots"."1" unless data block 4 150 5 "sophisticatedstorage:memorySlots"."2" unless data block 4 150 5 "sophisticatedstorage:memorySlots"."3" unless data block 4 150 5 "sophisticatedstorage:memorySlots"."4" if data block 6 150 5 UpgradeItems[{id:"sophisticatedstorage:advanced_filter_upgrade",count:1,components:{"minecraft:custom_data":{IntrinsicController:2712,"sophisticatedstorage:filter_settings":{direction:"input",is_allow_list:1b,match_components:1b,filter_items:{"0":{id:"minecraft:packed_ice",count:1}}}}}}] unless data block 6 150 5 Items[0] unless data entity TestClient Inventory[{Slot:6b}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:packed_ice",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:packed_ice",count:1,components:{"minecraft:custom_data":{IntrinsicController:2717}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:ice"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:packed_ice"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:compression_upgrade"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:advanced_filter_upgrade"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:controller"}}] run say RF_INTRINSIC_HOPPER_PAID_PREIMAGE
+expect \bRF_INTRINSIC_HOPPER_PAID_PREIMAGE$
+cmd setblock 6 151 5 minecraft:air
+cmd time query gametime
+expect ^(?:The game time is [0-9]+ tick\(s\)|The time is [0-9]+)$
+tick 40
+cmd time query gametime
+expect ^(?:The game time is [0-9]+ tick\(s\)|The time is [0-9]+)$
+cmd execute if block 5 151 5 minecraft:hopper[facing=down,enabled=true] unless data block 5 151 5 Items[0] if block 5 150 5 sophisticatedstorage:controller if data block 4 150 5 "sophisticatedstorage:adjacent_controller" if data block 6 150 5 "sophisticatedstorage:adjacent_controller" if data block 5 150 6 "sophisticatedstorage:adjacent_controller" unless data block 5 150 6 Items[0] if data block 4 150 5 UpgradeItems[{id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{IntrinsicController:2711}}}] if data block 4 150 5 {"sophisticatedstorage:compression_bank_size":5b} if data block 4 150 5 Items[{Slot:2b,id:"minecraft:ice",count:1}] unless data block 4 150 5 Items[{Slot:0b}] if data block 4 150 5 Items[{Slot:1b,id:"minecraft:packed_ice",count:1}] if data block 4 150 5 Items[{Slot:6b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{IntrinsicController:2715}}}] unless data block 4 150 5 Items[3] unless data block 4 150 5 "sophisticatedstorage:memorySlots"."0" unless data block 4 150 5 "sophisticatedstorage:memorySlots"."1" unless data block 4 150 5 "sophisticatedstorage:memorySlots"."2" unless data block 4 150 5 "sophisticatedstorage:memorySlots"."3" unless data block 4 150 5 "sophisticatedstorage:memorySlots"."4" if data block 6 150 5 UpgradeItems[{id:"sophisticatedstorage:advanced_filter_upgrade",count:1,components:{"minecraft:custom_data":{IntrinsicController:2712,"sophisticatedstorage:filter_settings":{direction:"input",is_allow_list:1b,match_components:1b,filter_items:{"0":{id:"minecraft:packed_ice",count:1}}}}}}] unless data block 6 150 5 Items[0] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:packed_ice",count:1}] unless data entity TestClient Inventory[{Slot:6b}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:packed_ice",count:1,components:{"minecraft:custom_data":{IntrinsicController:2717}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:ice"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:packed_ice"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:compression_upgrade"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:advanced_filter_upgrade"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:controller"}}] run say RF_INTRINSIC_HOPPER_RANK_PAID
+expect \bRF_INTRINSIC_HOPPER_RANK_PAID$
+client disconnect
+restart
+expect-startup \bmoddedmc: loaded sophisticated-storage\b
+tick 20
+cmd execute if loaded 1 149 1 if loaded 13 149 1 if loaded 1 149 13 if loaded 13 149 13 if block 5 149 2 minecraft:smooth_stone if block 5 150 2 minecraft:air if block 5 151 2 minecraft:air run say RF_INTRINSIC_HOPPER_COLD_ARENA
+expect \bRF_INTRINSIC_HOPPER_COLD_ARENA$
+live 120000
+client reconnect {"timeout_ms":120000}
+freeze
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd execute if block 5 151 5 minecraft:hopper[facing=down,enabled=true] unless data block 5 151 5 Items[0] if block 5 150 5 sophisticatedstorage:controller if data block 4 150 5 "sophisticatedstorage:adjacent_controller" if data block 6 150 5 "sophisticatedstorage:adjacent_controller" if data block 5 150 6 "sophisticatedstorage:adjacent_controller" unless data block 5 150 6 Items[0] if data block 4 150 5 UpgradeItems[{id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{IntrinsicController:2711}}}] if data block 4 150 5 {"sophisticatedstorage:compression_bank_size":5b} if data block 4 150 5 Items[{Slot:2b,id:"minecraft:ice",count:1}] unless data block 4 150 5 Items[{Slot:0b}] if data block 4 150 5 Items[{Slot:1b,id:"minecraft:packed_ice",count:1}] if data block 4 150 5 Items[{Slot:6b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{IntrinsicController:2715}}}] unless data block 4 150 5 Items[3] unless data block 4 150 5 "sophisticatedstorage:memorySlots"."0" unless data block 4 150 5 "sophisticatedstorage:memorySlots"."1" unless data block 4 150 5 "sophisticatedstorage:memorySlots"."2" unless data block 4 150 5 "sophisticatedstorage:memorySlots"."3" unless data block 4 150 5 "sophisticatedstorage:memorySlots"."4" if data block 6 150 5 UpgradeItems[{id:"sophisticatedstorage:advanced_filter_upgrade",count:1,components:{"minecraft:custom_data":{IntrinsicController:2712,"sophisticatedstorage:filter_settings":{direction:"input",is_allow_list:1b,match_components:1b,filter_items:{"0":{id:"minecraft:packed_ice",count:1}}}}}}] unless data block 6 150 5 Items[0] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:packed_ice",count:1}] unless data entity TestClient Inventory[{Slot:6b}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:packed_ice",count:1,components:{"minecraft:custom_data":{IntrinsicController:2717}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:ice"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:packed_ice"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:compression_upgrade"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:advanced_filter_upgrade"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:controller"}}] run say RF_INTRINSIC_HOPPER_COLD_PAID
+expect \bRF_INTRINSIC_HOPPER_COLD_PAID$
+cmd tp TestClient 4.5 150 2.5 0 25
+client wait_position {"pos":[4.5,150,2.5],"tolerance":0.2}
+client wait_chunks
+client-step 5 wait_ticks {"ticks":3}
+client hotbar_select {"slot":8}
+client-step 5 wait_ticks {"ticks":3}
+client look_at {"pos":[4.5,150.55,5.02]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,150,5]}
+client-step 18 use {"ticks":1}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen"}
+client assert_result {"pointer":"/slots/89/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/89/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:packed_ice"}
+client assert_result {"pointer":"/slots/1/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:ice"}
+client assert_result {"pointer":"/slots/2/count","equals":10}
+client-step 18 slot_click {"slot":1,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:packed_ice"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 18 slot_click {"slot":87,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:ice"}
+client assert_result {"pointer":"/slots/2/count","equals":1}
+client close_screen
+client-step 4 wait_ticks {"ticks":3}
+cmd tp TestClient 4.5 150 2.5 0 25
+client wait_position {"pos":[4.5,150,2.5],"tolerance":0.2}
+client wait_chunks
+client-step 5 wait_ticks {"ticks":3}
+client look_at {"pos":[4.5,150.55,5.02]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,150,5]}
+client-step 18 use {"ticks":1}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen"}
+client assert_result {"pointer":"/slots/89/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/89/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:ice"}
+client assert_result {"pointer":"/slots/2/count","equals":1}
+client-step 18 slot_click {"slot":2,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:ice"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 18 slot_click {"slot":84,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/6/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/6/count","equals":3}
+client-step 18 slot_click {"slot":6,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/cursor/count","equals":3}
+client-step 18 slot_click {"slot":86,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client close_screen
+client-step 4 wait_ticks {"ticks":3}
+cmd execute if block 5 150 5 sophisticatedstorage:controller if data block 4 150 5 "sophisticatedstorage:adjacent_controller" if data block 6 150 5 "sophisticatedstorage:adjacent_controller" if data block 5 150 6 "sophisticatedstorage:adjacent_controller" unless data block 5 150 6 Items[0] if data block 4 150 5 UpgradeItems[{id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{IntrinsicController:2711}}}] if data block 6 150 5 UpgradeItems[{id:"sophisticatedstorage:advanced_filter_upgrade",count:1,components:{"minecraft:custom_data":{IntrinsicController:2712,"sophisticatedstorage:filter_settings":{direction:"input",is_allow_list:1b,match_components:1b,filter_items:{"0":{id:"minecraft:packed_ice",count:1}}}}}}] unless data block 4 150 5 Items[0] unless data block 6 150 5 Items[0] unless data block 5 151 5 Items[0] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:ice",count:1}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:packed_ice",count:1}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:packed_ice",count:1}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{IntrinsicController:2715}}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:packed_ice",count:1,components:{"minecraft:custom_data":{IntrinsicController:2717}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:ice"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:packed_ice"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:compression_upgrade"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:advanced_filter_upgrade"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:controller"}}] run say RF_INTRINSIC_FINAL_PHYSICAL
+expect \bRF_INTRINSIC_FINAL_PHYSICAL$
+cmd clear TestClient minecraft:packed_ice 0
+expect ^Found 3 matching item
+cmd clear TestClient minecraft:ice 0
+expect ^Found 1 matching item
+cmd clear TestClient minecraft:diamond 0
+expect ^Found 3 matching item
+client assert_no_render_errors
+client disconnect
+stop
