@@ -12,6 +12,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
+import port_crafting
 import port_jar
 import port_recipes
 from port_conditions import enabled
@@ -65,6 +66,77 @@ class ImportTest(unittest.TestCase):
         duplicate.write_text("{}", encoding="utf-8")
         with self.assertRaisesRegex(ValueError, "duplicate data alias"):
             port_jar.local_data(self.crate)
+
+    def test_tag_examples_use_only_guarded_local_tag_roots_and_keep_choices(self):
+        data = self.crate / "resources/data"
+        stock = self.root / "engine/pumpkin/assets/datapack/data"
+        files = {
+            stock / "demo/tags/item/foods/green.json": {"values": ["minecraft:coal"]},
+            stock / "demo/tags/item/stock_only.json": {"values": ["minecraft:paper"]},
+            data / "demo/tags/items/foods/green.json": {
+                "values": [{"id": "other:optional", "required": False},
+                           "minecraft:apple", "minecraft:carrot"]},
+            data / "demo/tags/item/local_only.json": {"values": ["minecraft:stick"]},
+            data / "demo/tags/fluids/river.json": {
+                "values": ["minecraft:flowing_water", "minecraft:water"]},
+            data / "demo/recipes/unrelated.json": SHAPED,
+        }
+        for path, value in files.items():
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(json.dumps(value), encoding="utf-8")
+        fake_script = self.root / "scripts/port_crafting.py"
+        scan_dir = os.scandir
+        with patch.object(port_crafting, "__file__", str(fake_script)):
+            with patch.object(port_jar.os, "scandir", wraps=scan_dir) as scan:
+                self.assertEqual(port_crafting.tag_examples(self.crate, alternatives=True), {
+                    "demo:foods/green": ["minecraft:apple", "minecraft:carrot"],
+                    "demo:stock_only": ["minecraft:paper"],
+                    "demo:local_only": ["minecraft:stick"],
+                })
+            scanned = {Path(call.args[0]).resolve() for call in scan.call_args_list}
+            self.assertNotIn(data / "demo/recipes", scanned)
+            self.assertNotIn(data / "demo/tags/fluids", scanned)
+            self.assertEqual(port_crafting.tag_examples(self.crate)["demo:foods/green"],
+                             "minecraft:apple")
+            self.assertEqual(port_crafting.tag_examples(self.crate, "fluid", alternatives=True),
+                             {"demo:river": ["minecraft:water", "minecraft:flowing_water"]})
+
+            # Do not silently overwrite the same canonical tag via two folder aliases.
+            duplicate = data / "demo/tags/item/foods/green.json"
+            duplicate.parent.mkdir()
+            duplicate.write_text('{"values":["minecraft:stone"]}', encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "duplicate data alias"):
+                port_crafting.tag_examples(self.crate)
+
+    def test_tag_examples_refuse_linked_local_roots_ancestors_and_json_before_read(self):
+        outside = self.root / "synthetic-outside"
+        outside.mkdir()
+        external = outside / "synthetic.json"
+        external.write_text('{"values":["minecraft:stone"]}', encoding="utf-8")
+        fake_script = self.root / "scripts/port_crafting.py"
+        scan_dir = os.scandir
+        for relative, is_directory in [
+            ("", True), ("linked_namespace", True), ("demo/tags", True),
+            ("demo/tags/items", True), ("demo/tags/item/linked_subtree", True),
+            ("demo/tags/item/linked.json", False),
+        ]:
+            with self.subTest(relative=relative):
+                port = self.root / ("case-" + relative.replace("/", "_"))
+                target = port / "resources/data" / relative
+                target.parent.mkdir(parents=True, exist_ok=True)
+                try:
+                    target.symlink_to(outside if is_directory else external,
+                                      target_is_directory=is_directory)
+                except (OSError, NotImplementedError) as error:
+                    self.skipTest(f"symlinks unavailable: {error}")
+                with (patch.object(port_crafting, "__file__", str(fake_script)),
+                      patch.object(port_jar.os, "scandir", wraps=scan_dir) as scan,
+                      patch.object(Path, "read_text", side_effect=AssertionError("linked tag read")) as read):
+                    with self.assertRaisesRegex(ValueError, "linked or indirect"):
+                        port_crafting.tag_examples(port)
+                    read.assert_not_called()
+                scanned = [Path(call.args[0]).resolve() for call in scan.call_args_list]
+                self.assertFalse(any(path.is_relative_to(outside) for path in scanned), scanned)
 
     def test_local_data_refuses_links_before_enumerating_their_targets(self):
         outside = self.root / "sibling"
