@@ -79,6 +79,33 @@ class ScreenLayoutTest {
     }
 
     @Test
+    void fluidGaugeKeepsOnlyItsRealStateSlotAndRejectsOverlappingControls() {
+        var panel = """
+            {"tank":{"version":1,"title":"Tank","width":214,"height":204,
+              "containerSlots":18,"stateSlot":16,"layers":[],"buttons":[],"labels":[],
+              "slots":[{"index":12,"x":53,"y":58},{"index":16,"x":29,"y":55},
+                       {"index":17,"x":197,"y":4}],
+              "inventory":{"x":29,"y":122,"hotbarY":180},
+              "plainPanel":{"x":21,"y":0,"width":176,"height":204},
+              "fluidGauge":{"slot":16,"x":28,"y":17,"height":90}}}
+            """;
+        var layout = ScreenLayout.parse(panel, "tank");
+        assertNotNull(layout);
+        var gauge = layout.fluidGauge();
+        assertTrue(gauge.contains(28, 17));
+        assertTrue(gauge.contains(45.99, 106.99));
+        assertFalse(gauge.contains(46, 17));
+        assertFalse(gauge.contains(28, 107));
+        assertNull(ScreenLayout.parse(panel.replace("\"slot\":16", "\"slot\":15"), "tank"));
+        assertNull(ScreenLayout.parse(panel.replace("\"x\":53", "\"x\":40"), "tank"));
+        assertNull(ScreenLayout.parse(panel.replace("\"x\":29,\"y\":55", "\"x\":30,\"y\":100"), "tank"));
+        assertNull(ScreenLayout.parse(panel.replace("{\"index\":16,\"x\":29,\"y\":55},", ""), "tank"));
+        assertNull(ScreenLayout.parse(panel.replace("\"height\":90", "\"height\":108"), "tank"));
+        assertNull(ScreenLayout.parse(panel.replace("\"fluidGauge\"", "\"unknownGauge\""), "tank"));
+        assertNull(ScreenLayout.parse(panel.replace("\"labels\":[]", "\"labels\":[],\"numberField\":{\"x\":70,\"y\":20,\"width\":30,\"height\":12}"), "tank"));
+    }
+
+    @Test
     void boundsNumberFieldAndBothStatesOfTexturedButtons() {
         var panel = """
             {"demo":{"version":1,"title":"Demo","width":176,"height":166,

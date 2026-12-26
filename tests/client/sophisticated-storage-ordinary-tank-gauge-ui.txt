@@ -1,0 +1,328 @@
+# packages: sophisticated-storage.mmc
+# Ordinary paid Tank UI: actual physical area clicks, live fluid labels and authored solid gauge geometry, queue and cold custody.
+# Existing marker slot16 remains an actual control for legacy/direct clients; no original GUI art is required.
+seed 2091
+area -6 145 -6 6 158 6
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add -6 -6 6 6
+cmd fill -6 149 -6 6 156 6 minecraft:air
+cmd fill -6 148 -6 6 148 6 minecraft:smooth_stone
+tick 10
+client join
+client wait_resource_pack
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:tank[minecraft:custom_data={GaugeShell:3400}]
+cmd item replace entity TestClient hotbar.1 with minecraft:water_bucket
+cmd item replace entity TestClient hotbar.2 with minecraft:bucket 2
+cmd item replace entity TestClient hotbar.3 with minecraft:lava_bucket
+cmd item replace entity TestClient hotbar.4 with minecraft:water_bucket[minecraft:custom_data={GaugeSentinel:3404}]
+cmd item replace entity TestClient hotbar.5 with minecraft:water_bucket
+cmd item replace entity TestClient hotbar.6 with minecraft:water_bucket
+cmd item replace entity TestClient hotbar.7 with sophisticatedstorage:tank[minecraft:custom_data={GaugeShell:3407}]
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedstorage:tank",count:1,components:{"minecraft:custom_data":{GaugeShell:3400}}}] if data entity TestClient Inventory[{Slot:7b,id:"sophisticatedstorage:tank",count:1,components:{"minecraft:custom_data":{GaugeShell:3407}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:bucket",count:2}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:lava_bucket",count:1}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_data":{GaugeSentinel:3404}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:water_bucket",count:1}] unless entity @e[type=minecraft:item] run say TANK_UI_REAL_PAYERS_READY
+expect TANK_UI_REAL_PAYERS_READY$
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":25}
+client wait_chunks
+client hotbar_select {"slot":0}
+client look_at {"pos":[0.5,148.95,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,148,0]}
+client-step 16 use {"ticks":1}
+cmd execute if block 0 149 0 sophisticatedstorage:tank unless data block 0 149 0 tankFluid unless data entity TestClient Inventory[{Slot:0b,id:"sophisticatedstorage:tank"}] unless entity @e[type=minecraft:item] run say TANK_UI_WATER_SHELL_PAID
+expect TANK_UI_WATER_SHELL_PAID$
+client camera {"pos":[2.5,149,-2.5],"yaw":0,"pitch":25}
+client wait_chunks
+client hotbar_select {"slot":7}
+client look_at {"pos":[2.5,148.95,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[2,148,0]}
+client-step 16 use {"ticks":1}
+cmd execute if block 2 149 0 sophisticatedstorage:tank unless data block 2 149 0 tankFluid unless data entity TestClient Inventory[{Slot:7b,id:"sophisticatedstorage:tank"}] unless entity @e[type=minecraft:item] run say TANK_UI_LAVA_SHELL_PAID
+expect TANK_UI_LAVA_SHELL_PAID$
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":0}
+client wait_chunks
+client hotbar_select {"slot":8}
+client look_at {"pos":[0.5,149.5,0.063]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,149,0]}
+client-step 16 use {"ticks":1}
+client read_screen {"expected_menu_identity":"sophisticatedstorage:tank","include_layout":true,"include_item_properties":true,"include_gauge":true}
+client assert_result {"pointer":"/title","equals":"Tank"}
+client assert_result {"pointer":"/slots/16/item","equals":"minecraft:bucket"}
+client assert_result {"pointer":"/slots/16/pos","equals":[29,55]}
+client assert_result {"pointer":"/slots/16/active","equals":true}
+client assert_result {"pointer":"/slots/12/pos","equals":[53,58]}
+client assert_result {"pointer":"/slots/13/pos","equals":[74,58]}
+client assert_result {"pointer":"/slots/14/pos","equals":[53,90]}
+client assert_result {"pointer":"/slots/15/pos","equals":[74,90]}
+client assert_result {"pointer":"/slots/45/pos","equals":[29,180]}
+client assert_result {"pointer":"/slots/17/active","equals":false}
+client assert_result {"pointer":"/labels/2/text","equals":"Empty"}
+client assert_result {"pointer":"/labels/3/text","equals":"0 / 8,000 mB"}
+client assert_result {"pointer":"/labels/4/text","equals":"↓"}
+client assert_result {"pointer":"/labels/4/y","equals":78}
+client assert_result {"pointer":"/labels/5/text","equals":"↓"}
+client assert_result {"pointer":"/labels/5/y","equals":78}
+client assert_result {"pointer":"/gauge_fills","equals":[]}
+client assert_result {"pointer":"/gauge_fill_count","equals":0}
+client-step 4 screen_move {"dx":-70,"dy":-82,"rendered":true}
+client read_screen {"include_layout":true}
+client assert_result {"pointer":"/slot_hint","equals":"0 mB out of 8,000 mB"}
+# Real top-of-gauge pointer is far outside the original 16x16 marker slot.
+client-step 16 slot_click {"slot":46,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+# The entire real pointer drag stays inside the active gauge. No payment.
+client-step 16 screen_click {"dx":-70,"dy":-82,"button":0,"drag_to":[-67,-70]}
+client assert_result {"pointer":"/handled","equals":true}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/slots/16/item","equals":"minecraft:bucket"}
+client assert_result {"pointer":"/slots/16/count","equals":1}
+cmd execute if block 0 149 0 sophisticatedstorage:tank unless data block 0 149 0 tankFluid unless entity @e[type=minecraft:item] run say TANK_UI_INSIDE_DRAG_REFUSED
+expect TANK_UI_INSIDE_DRAG_REFUSED$
+client-step 16 screen_click {"dx":-70,"dy":-82,"button":0}
+client assert_result {"pointer":"/handled","equals":true}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:bucket"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client read_screen {"expected_menu_identity":"sophisticatedstorage:tank","include_layout":true,"include_item_properties":true,"include_gauge":true}
+client assert_result {"pointer":"/labels/2/text","equals":"Water"}
+client assert_result {"pointer":"/labels/3/text","equals":"1,000 / 8,000 mB"}
+client assert_result {"pointer":"/slots/16/properties/name","equals":"1000 / 8000 mB minecraft:water"}
+client assert_result {"pointer":"/slots/16/active","equals":true}
+client assert_result {"pointer":"/gauge_fills/0/x","equals":29}
+client assert_result {"pointer":"/gauge_fills/0/y","equals":95}
+client assert_result {"pointer":"/gauge_fills/0/width","equals":16}
+client assert_result {"pointer":"/gauge_fills/0/height","equals":11}
+client assert_result {"pointer":"/gauge_fills/0/color","equals":-13471811}
+client assert_result {"pointer":"/gauge_fill_count","equals":1}
+client-step 16 slot_click {"slot":46,"button":0}
+client-step 4 screen_move {"dx":-70,"dy":2,"rendered":true}
+client read_screen {"include_layout":true}
+client assert_result {"pointer":"/slot_hint","equals":"Water\n1,000 mB out of 8,000 mB"}
+# Outside adjacent blank region is not a fluid offer; then a real bottom-of-gauge click.
+client-step 16 slot_click {"slot":50,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 16 screen_click {"dx":-60,"dy":-82,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client read_screen {"expected_menu_identity":"sophisticatedstorage:tank","include_layout":true,"include_item_properties":true,"include_gauge":true}
+client assert_result {"pointer":"/labels/2/text","equals":"Water"}
+client assert_result {"pointer":"/labels/3/text","equals":"1,000 / 8,000 mB"}
+client assert_result {"pointer":"/slots/16/properties/name","equals":"1000 / 8000 mB minecraft:water"}
+client assert_result {"pointer":"/slots/16/active","equals":true}
+client assert_result {"pointer":"/gauge_fills/0/x","equals":29}
+client assert_result {"pointer":"/gauge_fills/0/y","equals":95}
+client assert_result {"pointer":"/gauge_fills/0/width","equals":16}
+client assert_result {"pointer":"/gauge_fills/0/height","equals":11}
+client assert_result {"pointer":"/gauge_fills/0/color","equals":-13471811}
+client assert_result {"pointer":"/gauge_fill_count","equals":1}
+client-step 16 screen_click {"dx":-70,"dy":2,"button":0}
+client assert_result {"pointer":"/handled","equals":true}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:bucket"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client read_screen {"expected_menu_identity":"sophisticatedstorage:tank","include_layout":true,"include_item_properties":true,"include_gauge":true}
+client assert_result {"pointer":"/labels/2/text","equals":"Water"}
+client assert_result {"pointer":"/labels/3/text","equals":"2,000 / 8,000 mB"}
+client assert_result {"pointer":"/slots/16/properties/name","equals":"2000 / 8000 mB minecraft:water"}
+client assert_result {"pointer":"/slots/16/active","equals":true}
+client assert_result {"pointer":"/gauge_fills/0/x","equals":29}
+client assert_result {"pointer":"/gauge_fills/0/y","equals":84}
+client assert_result {"pointer":"/gauge_fills/0/width","equals":16}
+client assert_result {"pointer":"/gauge_fills/0/height","equals":22}
+client assert_result {"pointer":"/gauge_fills/0/color","equals":-13471811}
+client assert_result {"pointer":"/gauge_fill_count","equals":1}
+client-step 16 slot_click {"slot":50,"button":0}
+# Component-bearing, stacked and incompatible offers retain their real physical payer.
+client-step 16 slot_click {"slot":49,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 16 screen_click {"dx":-70,"dy":-82,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 16 slot_click {"slot":49,"button":0}
+client-step 16 slot_click {"slot":47,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:bucket"}
+client assert_result {"pointer":"/cursor/count","equals":2}
+client-step 16 screen_click {"dx":-70,"dy":2,"button":0}
+client assert_result {"pointer":"/handled","equals":true}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:bucket"}
+client assert_result {"pointer":"/cursor/count","equals":2}
+client-step 16 slot_click {"slot":47,"button":0}
+client-step 16 slot_click {"slot":48,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:lava_bucket"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 16 screen_click {"dx":-70,"dy":-82,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:lava_bucket"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 16 slot_click {"slot":48,"button":0}
+cmd execute if data entity TestClient Inventory[{Slot:4b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_data":{GaugeSentinel:3404}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:bucket",count:2}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:lava_bucket",count:1}] if data block 0 149 0 {tankFluid:{id:"minecraft:water",amount:2000}} unless entity @e[type=minecraft:item] run say TANK_UI_REFUSALS_PAID
+expect TANK_UI_REFUSALS_PAID$
+# A real independent physical input/return queue uses the released relative four-slot geometry.
+client-step 16 slot_click {"slot":51,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 16 slot_click {"slot":12,"button":0}
+tick 40
+client read_screen {"expected_menu_identity":"sophisticatedstorage:tank","include_layout":true,"include_item_properties":true,"include_gauge":true}
+client assert_result {"pointer":"/slots/12/count","equals":0}
+client assert_result {"pointer":"/slots/14/item","equals":"minecraft:bucket"}
+client assert_result {"pointer":"/slots/14/count","equals":1}
+client assert_result {"pointer":"/labels/3/text","equals":"3,000 / 8,000 mB"}
+client assert_result {"pointer":"/gauge_fills/0/x","equals":29}
+client assert_result {"pointer":"/gauge_fills/0/y","equals":73}
+client assert_result {"pointer":"/gauge_fills/0/width","equals":16}
+client assert_result {"pointer":"/gauge_fills/0/height","equals":33}
+client assert_result {"pointer":"/gauge_fills/0/color","equals":-13471811}
+client assert_result {"pointer":"/gauge_fill_count","equals":1}
+client-step 16 slot_click {"slot":14,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:bucket"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 16 slot_click {"slot":51,"button":0}
+client screenshot {"name":"ordinary-tank-water-filled-ui"}
+client close_screen
+cmd execute if data block 0 149 0 {tankFluid:{id:"minecraft:water",amount:3000}} unless data block 0 149 0 tankContainerQueue if data entity TestClient Inventory[{Slot:1b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:bucket",count:1}] unless entity @e[type=minecraft:item] run say TANK_UI_WATER_QUEUE_PAID
+expect TANK_UI_WATER_QUEUE_PAID$
+client camera {"pos":[2.5,149,-2.5],"yaw":0,"pitch":0}
+client wait_chunks
+client hotbar_select {"slot":8}
+client look_at {"pos":[2.5,149.5,0.063]}
+client assert_result {"pointer":"/target/block_pos","equals":[2,149,0]}
+client-step 16 use {"ticks":1}
+client read_screen {"expected_menu_identity":"sophisticatedstorage:tank","include_layout":true,"include_item_properties":true,"include_gauge":true}
+client assert_result {"pointer":"/labels/2/text","equals":"Empty"}
+client assert_result {"pointer":"/labels/3/text","equals":"0 / 8,000 mB"}
+client assert_result {"pointer":"/slots/16/properties/name","equals":"0 / 8000 mB "}
+client assert_result {"pointer":"/slots/16/active","equals":true}
+client assert_result {"pointer":"/gauge_fills","equals":[]}
+client assert_result {"pointer":"/gauge_fill_count","equals":0}
+client-step 16 slot_click {"slot":48,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:lava_bucket"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 16 screen_click {"dx":-70,"dy":-82,"button":0}
+client assert_result {"pointer":"/handled","equals":true}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:bucket"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client read_screen {"expected_menu_identity":"sophisticatedstorage:tank","include_layout":true,"include_item_properties":true,"include_gauge":true}
+client assert_result {"pointer":"/labels/2/text","equals":"Lava"}
+client assert_result {"pointer":"/labels/3/text","equals":"1,000 / 8,000 mB"}
+client assert_result {"pointer":"/slots/16/properties/name","equals":"1000 / 8000 mB minecraft:lava"}
+client assert_result {"pointer":"/slots/16/active","equals":true}
+client assert_result {"pointer":"/gauge_fills/0/x","equals":29}
+client assert_result {"pointer":"/gauge_fills/0/y","equals":95}
+client assert_result {"pointer":"/gauge_fills/0/width","equals":16}
+client assert_result {"pointer":"/gauge_fills/0/height","equals":11}
+client assert_result {"pointer":"/gauge_fills/0/color","equals":-2724572}
+client assert_result {"pointer":"/gauge_fill_count","equals":1}
+client-step 16 slot_click {"slot":48,"button":0}
+client screenshot {"name":"ordinary-tank-lava-filled-ui"}
+client close_screen
+cmd execute if data block 0 149 0 {tankFluid:{id:"minecraft:water",amount:3000}} if data block 2 149 0 {tankFluid:{id:"minecraft:lava",amount:1000}} if data entity TestClient Inventory[{Slot:3b,id:"minecraft:bucket",count:1}] unless data entity TestClient Inventory[{id:"sophisticatedstorage:tank"}] unless entity @e[type=minecraft:item] run say TANK_UI_LAVA_PAID
+expect TANK_UI_LAVA_PAID$
+client assert_no_render_errors
+client disconnect
+restart
+cmd forceload add -6 -6 6 6
+client reconnect {"timeout_ms":60000}
+client wait_resource_pack
+client wait_chunks
+cmd execute if loaded 0 149 0 if loaded 2 149 0 if data block 0 149 0 {tankFluid:{id:"minecraft:water",amount:3000}} if data block 2 149 0 {tankFluid:{id:"minecraft:lava",amount:1000}} if data entity TestClient Inventory[{Slot:1b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_data":{GaugeSentinel:3404}}}] unless entity @e[type=minecraft:item] run say TANK_UI_COLD_PREIMAGE
+expect TANK_UI_COLD_PREIMAGE$
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":0}
+client wait_chunks
+client hotbar_select {"slot":8}
+client look_at {"pos":[0.5,149.5,0.063]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,149,0]}
+client-step 16 use {"ticks":1}
+client read_screen {"expected_menu_identity":"sophisticatedstorage:tank","include_layout":true,"include_item_properties":true,"include_gauge":true}
+client assert_result {"pointer":"/labels/2/text","equals":"Water"}
+client assert_result {"pointer":"/labels/3/text","equals":"3,000 / 8,000 mB"}
+client assert_result {"pointer":"/slots/16/properties/name","equals":"3000 / 8000 mB minecraft:water"}
+client assert_result {"pointer":"/slots/16/active","equals":true}
+client assert_result {"pointer":"/gauge_fills/0/x","equals":29}
+client assert_result {"pointer":"/gauge_fills/0/y","equals":73}
+client assert_result {"pointer":"/gauge_fills/0/width","equals":16}
+client assert_result {"pointer":"/gauge_fills/0/height","equals":33}
+client assert_result {"pointer":"/gauge_fills/0/color","equals":-13471811}
+client assert_result {"pointer":"/gauge_fill_count","equals":1}
+client-step 16 slot_click {"slot":46,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:bucket"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 16 screen_click {"dx":-70,"dy":2,"button":0}
+client assert_result {"pointer":"/handled","equals":true}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client read_screen {"expected_menu_identity":"sophisticatedstorage:tank","include_layout":true,"include_item_properties":true,"include_gauge":true}
+client assert_result {"pointer":"/labels/2/text","equals":"Water"}
+client assert_result {"pointer":"/labels/3/text","equals":"2,000 / 8,000 mB"}
+client assert_result {"pointer":"/slots/16/properties/name","equals":"2000 / 8000 mB minecraft:water"}
+client assert_result {"pointer":"/slots/16/active","equals":true}
+client assert_result {"pointer":"/gauge_fills/0/x","equals":29}
+client assert_result {"pointer":"/gauge_fills/0/y","equals":84}
+client assert_result {"pointer":"/gauge_fills/0/width","equals":16}
+client assert_result {"pointer":"/gauge_fills/0/height","equals":22}
+client assert_result {"pointer":"/gauge_fills/0/color","equals":-13471811}
+client assert_result {"pointer":"/gauge_fill_count","equals":1}
+client-step 16 slot_click {"slot":46,"button":0}
+client close_screen
+client camera {"pos":[2.5,149,-2.5],"yaw":0,"pitch":0}
+client wait_chunks
+client hotbar_select {"slot":8}
+client look_at {"pos":[2.5,149.5,0.063]}
+client assert_result {"pointer":"/target/block_pos","equals":[2,149,0]}
+client-step 16 use {"ticks":1}
+client read_screen {"expected_menu_identity":"sophisticatedstorage:tank","include_layout":true,"include_item_properties":true,"include_gauge":true}
+client assert_result {"pointer":"/labels/2/text","equals":"Lava"}
+client assert_result {"pointer":"/labels/3/text","equals":"1,000 / 8,000 mB"}
+client assert_result {"pointer":"/slots/16/properties/name","equals":"1000 / 8000 mB minecraft:lava"}
+client assert_result {"pointer":"/slots/16/active","equals":true}
+client assert_result {"pointer":"/gauge_fills/0/x","equals":29}
+client assert_result {"pointer":"/gauge_fills/0/y","equals":95}
+client assert_result {"pointer":"/gauge_fills/0/width","equals":16}
+client assert_result {"pointer":"/gauge_fills/0/height","equals":11}
+client assert_result {"pointer":"/gauge_fills/0/color","equals":-2724572}
+client assert_result {"pointer":"/gauge_fill_count","equals":1}
+client-step 16 slot_click {"slot":48,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:bucket"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 16 screen_click {"dx":-70,"dy":2,"button":0}
+client assert_result {"pointer":"/handled","equals":true}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:lava_bucket"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client read_screen {"expected_menu_identity":"sophisticatedstorage:tank","include_layout":true,"include_item_properties":true,"include_gauge":true}
+client assert_result {"pointer":"/labels/2/text","equals":"Empty"}
+client assert_result {"pointer":"/labels/3/text","equals":"0 / 8,000 mB"}
+client assert_result {"pointer":"/slots/16/properties/name","equals":"0 / 8000 mB "}
+client assert_result {"pointer":"/slots/16/active","equals":true}
+client assert_result {"pointer":"/gauge_fills","equals":[]}
+client assert_result {"pointer":"/gauge_fill_count","equals":0}
+client-step 16 slot_click {"slot":48,"button":0}
+client close_screen
+cmd execute if data block 0 149 0 {tankFluid:{id:"minecraft:water",amount:2000}} unless data block 0 149 0 tankContainerQueue if block 2 149 0 sophisticatedstorage:tank unless data block 2 149 0 tankFluid if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:bucket",count:2}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:lava_bucket",count:1}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_data":{GaugeSentinel:3404}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:bucket",count:1}] unless data entity TestClient Inventory[{id:"sophisticatedstorage:tank"}] unless entity @e[type=minecraft:item] run say TANK_UI_FINAL_RETURN_NO_COPY
+expect TANK_UI_FINAL_RETURN_NO_COPY$
+client assert_no_render_errors
+client disconnect
+stop

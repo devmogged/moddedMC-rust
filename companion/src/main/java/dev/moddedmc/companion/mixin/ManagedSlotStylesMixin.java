@@ -1,6 +1,7 @@
 package dev.moddedmc.companion.mixin;
 
 import dev.moddedmc.companion.ManagedSlotStyles;
+import dev.moddedmc.companion.PackScreen;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.world.inventory.Slot;
@@ -23,6 +24,10 @@ abstract class ManagedSlotStylesMixin implements ManagedSlotStyles.View {
     @Inject(method = "extractSlot", at = @At("HEAD"), cancellable = true)
     private void moddedmc$emptySample(GuiGraphicsExtractor graphics, Slot slot,
             int mouseX, int mouseY, CallbackInfo ci) {
+        if ((Object) this instanceof PackScreen pack && pack.hidesFluidGaugeMarker(slot)) {
+            ci.cancel();
+            return;
+        }
         var style = moddedmc$slotStyles == null ? null : moddedmc$slotStyles.get(slot);
         if (style != null && style.sampleOnly()) {
             moddedmc$drawStyle(graphics, slot, style);

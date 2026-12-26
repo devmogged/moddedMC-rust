@@ -20,9 +20,11 @@ import org.spongepowered.asm.mixin.injection.invoke.arg.Args;
 abstract class MenuTextObservationMixin implements Observations.MenuText {
     @Unique private final List<Observations.MenuLabel> testkit$labels = new ArrayList<>();
     @Unique private String testkit$hint = "";
+    @Unique private final List<Observations.GaugeFill> testkit$fills = new ArrayList<>();
 
     @Override public List<Observations.MenuLabel> testkitLabels() { return testkit$labels; }
     @Override public String testkitSlotHint() { return testkit$hint; }
+    @Override public List<Observations.GaugeFill> testkitGaugeFills() { return List.copyOf(testkit$fills); }
 
     @Inject(method = "extractLabels", at = @At("HEAD"))
     private void testkitClearLabels(CallbackInfo ci) {
@@ -37,6 +39,23 @@ abstract class MenuTextObservationMixin implements Observations.MenuText {
         if (!value.isEmpty()) testkit$labels.add(new Observations.MenuLabel(value, args.get(2), args.get(3), args.get(4)));
     }
 
+    @Inject(method = "extractBackground", at = @At("HEAD"))
+    private void testkitClearFills(CallbackInfo ci) {
+        testkit$fills.clear();
+    }
+
+    @ModifyArgs(method = "extractFluidGauge", require = 0, at = @At(value = "INVOKE", target =
+        "Lnet/minecraft/client/gui/GuiGraphicsExtractor;fill(IIIII)V"))
+    private void testkitGaugeFill(Args args) {
+        if (!Observations.ENABLED || testkit$fills.size() >= 16) return;
+        int color = args.get(4);
+        if (color != 0xff326fbd && color != 0xffd66d24) return;
+        int x = args.get(0), y = args.get(1), right = args.get(2), bottom = args.get(3);
+        if (right > x && bottom > y) {
+            testkit$fills.add(new Observations.GaugeFill(x, y, right - x, bottom - y, color));
+        }
+    }
+
     @Inject(method = "extractTooltip", at = @At("HEAD"))
     private void testkitClearHint(CallbackInfo ci) {
         testkit$hint = "";
@@ -46,6 +65,15 @@ abstract class MenuTextObservationMixin implements Observations.MenuText {
         "Lnet/minecraft/client/gui/GuiGraphicsExtractor;setTooltipForNextFrame(Lnet/minecraft/client/gui/Font;Lnet/minecraft/network/chat/Component;II)V"))
     private Component testkitHint(Component hint) {
         if (Observations.ENABLED) testkit$hint = hint.getString();
+        return hint;
+    }
+
+    @ModifyArg(method = "extractTooltip", index = 1, require = 0, at = @At(value = "INVOKE", target =
+        "Lnet/minecraft/client/gui/GuiGraphicsExtractor;setComponentTooltipForNextFrame(Lnet/minecraft/client/gui/Font;Ljava/util/List;II)V"))
+    private List<Component> testkitComponentHint(List<Component> hint) {
+        if (Observations.ENABLED) {
+            testkit$hint = String.join("\n", hint.stream().map(Component::getString).toList());
+        }
         return hint;
     }
 }

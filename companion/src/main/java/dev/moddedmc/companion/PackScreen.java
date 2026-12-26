@@ -5,6 +5,8 @@ import java.io.IOException;
 import java.util.HashMap;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.List;
+import com.mojang.blaze3d.platform.InputConstants;
 import dev.moddedmc.companion.rig.DisplayRigs;
 import dev.moddedmc.companion.rig.GuiRigState;
 import net.fabricmc.loader.api.FabricLoader;
@@ -35,6 +37,7 @@ import net.minecraft.world.inventory.ChestMenu;
 import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
@@ -52,6 +55,9 @@ public final class PackScreen extends AbstractContainerScreen<ChestMenu> {
     private NativeScreens.Message input;
     private CatalogueSearch number;
     private boolean recipeClick;
+    private boolean gaugeCaptured;
+    private record GaugePress(int revision, ItemStack cursor, ItemStack marker) {}
+    private GaugePress gaugePress;
 
     public static ScreenLayout load(Minecraft client, Identifier id) {
         var manager = client.getResourceManager();
@@ -61,7 +67,8 @@ public final class PackScreen extends AbstractContainerScreen<ChestMenu> {
             var bytes = stream.readNBytes(256 * 1024 + 1);
             if (bytes.length > 256 * 1024) return null;
             var layout = ScreenLayout.parse(new String(bytes, StandardCharsets.UTF_8), id.getPath());
-            if (layout == null || manager.getResource(Identifier.fromNamespaceAndPath(id.getNamespace(), layout.texture())).isEmpty()) return null;
+            if (layout == null || (layout.texture() != null
+                    && manager.getResource(Identifier.fromNamespaceAndPath(id.getNamespace(), layout.texture())).isEmpty())) return null;
             if (layout.atlases() != null && layout.atlases().values().stream().anyMatch(atlas ->
                     manager.getResource(Identifier.fromNamespaceAndPath(id.getNamespace(), atlas.texture())).isEmpty())) return null;
             return layout;
@@ -74,7 +81,7 @@ public final class PackScreen extends AbstractContainerScreen<ChestMenu> {
         super(menu, inventory, namedTitle == null ? Component.literal(layout.title()) : namedTitle, layout.width(), layout.height());
         this.namedTitle = namedTitle;
         this.layout = layout;
-        this.texture = Identifier.fromNamespaceAndPath(id.getNamespace(), layout.texture());
+        this.texture = layout.texture() == null ? null : Identifier.fromNamespaceAndPath(id.getNamespace(), layout.texture());
         var declaredMenu = layout.menuId() == null ? null : Identifier.tryParse(layout.menuId());
         this.menuIdentity = declaredMenu != null && declaredMenu.getNamespace().equals(id.getNamespace())
                 ? declaredMenu : id;
@@ -119,6 +126,40 @@ public final class PackScreen extends AbstractContainerScreen<ChestMenu> {
     }
 
     private boolean flag(String key) { return key != null && state().getIntOr(key, 0) != 0; }
+
+    private FluidGaugeState gaugeState() {
+        var gauge = layout.fluidGauge();
+        if (gauge == null) return null;
+        var slot = menu.getSlot(gauge.slot());
+        var marker = slot.getItem();
+        if (!slot.isActive() || marker.getCount() != 1) return null;
+        var data = FluidGaugeState.read(state());
+        if (data == null) return null;
+        var expected = switch (data.fluid()) {
+            case "minecraft:water" -> Items.WATER_BUCKET;
+            case "minecraft:lava" -> Items.LAVA_BUCKET;
+            default -> Items.BUCKET;
+        };
+        return marker.is(expected) ? data : null;
+    }
+
+    /** The live gauge draws this same control without the old marker item art. */
+    public boolean hidesFluidGaugeMarker(Slot slot) {
+        var gauge = layout.fluidGauge();
+        return gauge != null && slot.index == gauge.slot() && menu.getSlot(gauge.slot()) == slot
+                && gaugeState() != null;
+    }
+
+    private boolean gaugeAt(double mouseX, double mouseY) {
+        return layout.fluidGauge() != null && gaugeState() != null
+                && layout.fluidGauge().contains(mouseX - leftPos, mouseY - topPos);
+    }
+
+    private boolean currentGaugePlayer() {
+        return minecraft.player != null && minecraft.gameMode != null
+                && minecraft.gui.screen() == this && minecraft.player.containerMenu == menu
+                && !minecraft.player.isSpectator();
+    }
 
     private boolean enabled(ScreenLayout.Button button) {
         if ((button.enabledWhen() != null && !flag(button.enabledWhen()))
@@ -186,6 +227,14 @@ public final class PackScreen extends AbstractContainerScreen<ChestMenu> {
     @Override protected void extractTooltip(GuiGraphicsExtractor graphics, int mx, int my) {
         if (recipeBook != null && recipeBook.ghostAndTooltips(graphics, mx, my, state())) return;
         if (recipeBook != null && recipeBook.hideMenu()) return;
+        var gauge = gaugeState();
+        if (gauge != null && layout.fluidGauge().contains(mx - leftPos, my - topPos)) {
+            List<Component> tooltip = gauge.fluid().isEmpty()
+                    ? List.of(Component.literal(gauge.capacityText()))
+                    : List.of(gauge.name(), Component.literal(gauge.capacityText()));
+            graphics.setComponentTooltipForNextFrame(font, tooltip, mx, my);
+            return;
+        }
         for (var position : layout.slots()) {
             if (position.emptyHint() == null) continue;
             var slot = menu.getSlot(position.index());
@@ -200,6 +249,16 @@ public final class PackScreen extends AbstractContainerScreen<ChestMenu> {
     }
 
     @Override public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+        gaugeCaptured = gaugeAt(event.x(), event.y());
+        gaugePress = null;
+        if (gaugeCaptured) {
+            if (event.button() == InputConstants.MOUSE_BUTTON_LEFT && currentGaugePlayer()
+                    && menu.getCarried().getCount() <= 1) {
+                var slot = menu.getSlot(layout.fluidGauge().slot());
+                gaugePress = new GaugePress(menu.getStateId(), menu.getCarried().copy(), slot.getItem().copy());
+            }
+            return true;
+        }
         if (number != null && number.isFocused() && !number.isMouseOver(event.x(), event.y())) {
             number.submit();
             setFocused(null);
@@ -227,11 +286,31 @@ public final class PackScreen extends AbstractContainerScreen<ChestMenu> {
     }
 
     @Override public boolean mouseReleased(MouseButtonEvent event) {
+        if (gaugeCaptured) {
+            var press = gaugePress;
+            gaugePress = null;
+            gaugeCaptured = false;
+            var slot = menu.getSlot(layout.fluidGauge().slot());
+            if (press != null && event.button() == InputConstants.MOUSE_BUTTON_LEFT
+                    && currentGaugePlayer() && gaugeAt(event.x(), event.y())
+                    && press.revision() == menu.getStateId()
+                    && ItemStack.matches(menu.getCarried(), press.cursor())
+                    && ItemStack.matches(slot.getItem(), press.marker())) {
+                // The existing physical gauge slot is the only server result authority.
+                slotClicked(slot, slot.index, 0, ContainerInput.PICKUP);
+            }
+            return true;
+        }
         if (recipeClick) { recipeClick = false; return true; }
         return super.mouseReleased(event);
     }
 
     @Override public boolean mouseDragged(MouseButtonEvent event, double dx, double dy) {
+        if (gaugeCaptured) {
+            // This opted-in control supports a deliberate primary click, not dragging an offer.
+            gaugePress = null;
+            return true;
+        }
         return recipeClick || super.mouseDragged(event, dx, dy);
     }
 
@@ -241,6 +320,8 @@ public final class PackScreen extends AbstractContainerScreen<ChestMenu> {
     }
 
     @Override public void onClose() {
+        gaugePress = null;
+        gaugeCaptured = false;
         if (number != null) number.submit();
         super.onClose();
     }
@@ -260,7 +341,13 @@ public final class PackScreen extends AbstractContainerScreen<ChestMenu> {
             recipeBook.background(graphics, mx, my);
             if (recipeBook.hideMenu()) return;
         }
-        blit(graphics, leftPos, topPos, 0, 0, layout.width(), layout.height(), 0xffffffff);
+        if (layout.plainPanel() == null) {
+            blit(graphics, leftPos, topPos, 0, 0, layout.width(), layout.height(), 0xffffffff);
+        } else {
+            var gauge = gaugeState();
+            extractPlainPanel(graphics, gauge);
+            if (gauge != null) extractFluidGauge(graphics, gauge);
+        }
         var state = state();
         for (var layer : layout.layers()) {
             if (layer.emptySlot() != null && menu.slots.get(layer.emptySlot()).hasItem()) continue;
@@ -290,6 +377,33 @@ public final class PackScreen extends AbstractContainerScreen<ChestMenu> {
         }
         if (layout.preview() != null) extractPreview(graphics, state, mx, my, partialTick);
         rotatingPreviewShown = extractRotatingPreview(graphics, partialTick);
+    }
+
+    private void extractPlainPanel(GuiGraphicsExtractor graphics, FluidGaugeState gauge) {
+        var panel = layout.plainPanel();
+        int x = leftPos + panel.x(), y = topPos + panel.y();
+        graphics.fill(x, y, x + panel.width(), y + panel.height(), 0xff373737);
+        graphics.fill(x + 1, y + 1, x + panel.width() - 1, y + panel.height() - 1, 0xffc6c6c6);
+        for (var slot : menu.slots) {
+            if (!slot.isActive() || (gauge != null && slot.index == layout.fluidGauge().slot())) continue;
+            int sx = leftPos + slot.x, sy = topPos + slot.y;
+            graphics.fill(sx - 1, sy - 1, sx + 17, sy + 17, 0xff525252);
+            graphics.fill(sx, sy, sx + 17, sy + 17, 0xff8b8b8b);
+        }
+    }
+
+    private void extractFluidGauge(GuiGraphicsExtractor graphics, FluidGaugeState gauge) {
+        var region = layout.fluidGauge();
+        int gx = leftPos + region.x(), gy = topPos + region.y();
+        graphics.fill(gx, gy, gx + ScreenLayout.FluidGauge.WIDTH, gy + region.height(), 0xff525252);
+        int x = gx + 1, y = gy + 1, height = region.height() - 2;
+        graphics.fill(x, y, x + 16, y + height, 0xff8b8b8b);
+        int filled = gauge.filledHeight(height);
+        if (filled == 0) return;
+        // Authored solid presentation only: exact ordinary amount geometry,
+        // not the released fluid sprite, tint, overlay or animation.
+        int color = gauge.fluid().equals("minecraft:water") ? 0xff326fbd : 0xffd66d24;
+        graphics.fill(x, y + height - filled, x + 16, y + height, color);
     }
 
     private boolean extractRotatingPreview(GuiGraphicsExtractor graphics, float delta) {
@@ -416,6 +530,19 @@ public final class PackScreen extends AbstractContainerScreen<ChestMenu> {
             int x = style == null ? 12 : style.x(), y = style == null ? 8 : style.y();
             graphics.text(font, Component.literal(font.plainSubstrByWidth(namedTitle.getString(), layout.width() - x * 2)),
                     x, y, style == null ? 0xfff2e6c9 : style.color(), false);
+        }
+        if (layout.plainPanel() != null) {
+            graphics.text(font, playerInventoryTitle, layout.inventory().x(), layout.inventory().y() - 12,
+                    0xff404040, false);
+        }
+        var gauge = gaugeState();
+        if (gauge != null) {
+            var region = layout.fluidGauge();
+            int x = region.x() + 24, y = region.y() + 2;
+            graphics.text(font, gauge.name(), x, y, 0xff404040, false);
+            int space = layout.plainPanel().x() + layout.plainPanel().width() - x - 8;
+            graphics.text(font, Component.literal(font.plainSubstrByWidth(gauge.amountText(), space)),
+                    x, y + 11, 0xff404040, false);
         }
         for (var label : layout.labels()) {
             int x = label.centered() ? label.x() - font.width(label.text()) / 2 : label.x();

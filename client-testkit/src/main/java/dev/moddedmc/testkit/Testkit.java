@@ -599,6 +599,18 @@ public final class Testkit implements FabricClientGameTest {
                     info.add("labels", Wire.GSON.toJsonTree(rendered.testkitLabels()));
                     info.addProperty("slot_hint", rendered.testkitSlotHint());
                 }
+                if (bool(a, "include_gauge", false)) {
+                    if (!(screen instanceof Observations.MenuText rendered))
+                        throw blocked("PREREQUISITE", "No managed gauge draw observer");
+                    var origin = (ContainerScreenAccess) container;
+                    var fills = rendered.testkitGaugeFills().stream()
+                            .map(fill -> new Observations.GaugeFill(
+                                    fill.x() - origin.testkitLeft(), fill.y() - origin.testkitTop(),
+                                    fill.width(), fill.height(), fill.color()))
+                            .toList();
+                    info.add("gauge_fills", Wire.GSON.toJsonTree(fills));
+                    info.addProperty("gauge_fill_count", fills.size());
+                }
                 boolean tooltips = bool(a, "include_tooltips", false);
                 for (var slot : menu.slots) {
                     ItemStack value = slot.getItem();
