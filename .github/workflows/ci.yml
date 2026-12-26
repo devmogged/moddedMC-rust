@@ -279,41 +279,6 @@ jobs:
           export MODDEDMC_ASSET_JARS="$PUMPKIN_MINECRAFT_SERVER_JAR"
           export CARGO_TARGET_DIR="$RUNNER_TEMP/alex-combat-target"
           bash scripts/qualify-alex-combat.sh "$PWD/engine/target/debug/pack-dev" "$PWD/engine/target/debug/moddedmc-bot"
-      - name: Verify mounted hand and passenger custody on the exact pair
-        if: github.event_name == 'pull_request' && github.event.pull_request.number == 4993 && github.event.pull_request.head.repo.full_name == github.repository
-        timeout-minutes: 32
-        shell: bash
-        run: |
-          set -euo pipefail
-          baseline=1cfd266a8be4edf64867e6a5ffac8536dc304897
-          candidate=d03008b0fc0a8e1b9ab68725adbf2270be963b7b
-          engine=876ed03cefe10107e595fd8aafaf137ba7d39b6f
-          git fetch --no-tags --depth=1 origin "$baseline" "$candidate"
-          merged=$(git rev-parse HEAD)
-          trap 'git checkout --quiet --detach "$merged"' EXIT
-          test "$(git rev-parse "$baseline^{tree}")" = 90afb1052d077ab2a5b947d4618cef947ad13de2
-          test "$(git rev-parse "$candidate^{tree}")" = e03b5952151ff2924eaccf13b41a1d471ea43bb4
-          test "$(git rev-parse "$baseline:engine/pumpkin")" = "$engine"
-          test "$(git rev-parse "$candidate:engine/pumpkin")" = "$engine"
-          test "$(git -C engine/pumpkin rev-parse HEAD)" = "$engine"
-          for path in api mods/create mods/railways engine/moddedmc-bot scripts/pack-mod.ps1; do
-            test "$(git rev-parse "$baseline:$path")" = "$(git rev-parse "$candidate:$path")"
-          done
-          printf '%s  %s\n' 33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c "$PUMPKIN_MINECRAFT_SERVER_JAR" | sha1sum --check
-          pair=$(mktemp -d "$RUNNER_TEMP/mounted-hand.XXXXXXXX")
-          git checkout --quiet --detach "$baseline"
-          (cd engine && cargo build --locked -p pack-dev -p moddedmc-bot)
-          cp -- engine/target/debug/pack-dev "$pair/baseline-host"
-          git checkout --quiet --detach "$candidate"
-          (cd engine && cargo build --locked -p pack-dev -p moddedmc-bot)
-          if cmp -s "$pair/baseline-host" engine/target/debug/pack-dev; then echo "expected distinct baseline/candidate hosts"; exit 1; fi
-          export MODDEDMC_ASSET_JARS="$PUMPKIN_MINECRAFT_SERVER_JAR"
-          export CARGO_TARGET_DIR="$pair/mod-target"
-          mkdir "$pair/mods"
-          for crate in create railways; do
-            pwsh -NoProfile -File scripts/pack-mod.ps1 -Crate "$crate" -OutDir "$pair/mods"
-          done
-          bash scripts/qualify-mounted-mob-hand.sh "$pair/baseline-host" "$PWD/engine/target/debug/pack-dev" "$PWD/engine/target/debug/moddedmc-bot" "$pair/mods"
       - name: Prune engine workspace crates before caching
         if: steps.cargo_cache.outputs.cache-hit != 'true'
         working-directory: engine
