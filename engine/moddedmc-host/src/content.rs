@@ -7379,6 +7379,37 @@ pub fn plain_registered_bucket_source(id: &str) -> Option<&'static Fluid> {
     Fluid::from_registry_key(id)
 }
 
+/// Machine placement has no player bucket callback or special fluid output.
+/// Bind the persisted source to its exact native liquid registration.
+pub fn plain_machine_registered_source(id: &str) -> Option<BlockStateId> {
+    let pair = fluid_identity_by(id, false)?;
+    let native = pair.native.as_ref()?;
+    let source = plain_registered_bucket_source(id)?;
+    if native.vaporize.is_some() || native.properties.experience_vaporize_on_placement {
+        return None;
+    }
+    let state = source.default_state().block_state_id;
+    let (actual, row) = content::fluid_at_state(state)?;
+    let family = content::fluid_family(source.id)?;
+    let registered = Block::from_registry_key(&native.block)?;
+    (!state.is_vanilla()
+        && actual == source
+        && family.source == source
+        && family.flowing.name == pair.flowing
+        && family.bucket.id == filled_source_bucket(id)?.id
+        && !family.experience_vaporize_on_placement
+        && row.is_source
+        && !row.is_empty
+        && state.to_block() == registered
+        && registered.default_state.id == state
+        && state.to_state().is_liquid()
+        && !state.to_state().has_block_entity()
+        && !state.is_waterlogged()
+        && content::retained_source(state).is_none()
+        && !pumpkin_core::world::is_protected_cell(state))
+    .then_some(state)
+}
+
 fn fluid_identity_by(id: &str, by_bucket: bool) -> Option<&'static FluidIdentity> {
     FLUID_IDENTITIES
         .get()?

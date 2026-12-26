@@ -122,6 +122,7 @@ pub fn admitted_machine_source(before: BlockStateId, after: BlockStateId) -> boo
     plain_source(before, after)
         || machine_waterlogging(before).is_some_and(|fill| fill.state == after)
         || replaceable_machine_flow(before, after)
+        || registered_machine_transition(before, after)
         || machine_displacement(before, after)
 }
 
@@ -239,6 +240,64 @@ fn plain_source(before: BlockStateId, after: BlockStateId) -> bool {
     state.is_air() || (state.is_liquid() && fluid.matches_type(wanted) && !contents.is_source)
 }
 
+/// Only ordinary air or a real non-source row of the exact same registered
+/// liquid block can receive a registered source. No waterlogging, harvesting
+/// or placement callback is invoked for a registered liquid.
+fn registered_machine_transition(before: BlockStateId, after: BlockStateId) -> bool {
+    let Some((wanted, contents)) = fluid_at_state(after) else {
+        return false;
+    };
+    if !contents.is_source
+        || crate::content::plain_machine_registered_source(wanted.name) != Some(after)
+        || before.to_state().has_block_entity()
+        || before.is_waterlogged()
+        || pumpkin_data::content::retained_source(before).is_some()
+        || pumpkin_core::world::is_protected_cell(before)
+    {
+        return false;
+    }
+    let state = before.to_state();
+    if before.is_vanilla() && state.is_air() {
+        return true;
+    }
+    // A native liquid row is overwritten, not harvested. The registered
+    // source and flowing aliases share this block and ordinary liquid physics.
+    state.is_liquid()
+        && before.to_block() == after.to_block()
+        && bucket_can_replace(before)
+        && fluid_at_state(before).is_some_and(|(fluid, row)| {
+            fluid == wanted.to_flowing() && !row.is_source && !row.is_empty
+        })
+}
+
+#[cfg(test)]
+#[test]
+fn machine_registered_sources_do_not_admit_vanilla_or_unknown_fluid() {
+    let air = BlockStateId::AIR;
+    let water = Block::WATER.default_state.id;
+    let lava = Block::LAVA.default_state.id;
+    assert!(crate::content::plain_machine_registered_source(WATER).is_none());
+    assert!(crate::content::plain_machine_registered_source(LAVA).is_none());
+    assert!(crate::content::plain_machine_registered_source("test:unregistered_liquid").is_none());
+    assert!(!registered_machine_transition(air, water));
+    assert!(!registered_machine_transition(air, lava));
+    assert!(!registered_machine_transition(air, Block::STONE.default_state.id));
+    assert_eq!(placement_source_state::<false>(WATER), Some(water));
+    assert_eq!(placement_source_state::<false>(LAVA), Some(lava));
+    assert!(placement_source_state::<false>("test:unregistered_liquid").is_none());
+    assert!(admitted_machine_source(air, water));
+    assert!(admitted_machine_source(air, lava));
+}
+
+fn placement_source_state<const MACHINE: bool>(id: &str) -> Option<BlockStateId> {
+    match id {
+        WATER => Some(Block::WATER.default_state.id),
+        LAVA => Some(Block::LAVA.default_state.id),
+        _ if MACHINE && crate::valid_id(id) => crate::content::plain_machine_registered_source(id),
+        _ => None,
+    }
+}
+
 unsafe extern "C" fn place_source<const MACHINE: bool>(
     raw: WorldRef,
     position: Pos,
@@ -250,7 +309,8 @@ unsafe extern "C" fn place_source<const MACHINE: bool>(
     use crate::menu_checkpoint::transfer::block::{decode_participant, settle_fluid_source};
     if raw.is_null()
         || fluid.ptr.is_null()
-        || (fluid.len != WATER.len() && fluid.len != LAVA.len())
+        || (MACHINE && !(1..=1024).contains(&fluid.len))
+        || (!MACHINE && fluid.len != WATER.len() && fluid.len != LAVA.len())
         || entities.is_null()
         || !(1..abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS).contains(&count)
     {
@@ -267,10 +327,8 @@ unsafe extern "C" fn place_source<const MACHINE: bool>(
         return false;
     };
     let pos = block_pos(position);
-    let source = match id {
-        WATER => Block::WATER.default_state.id,
-        LAVA => Block::LAVA.default_state.id,
-        _ => return false,
+    let Some(source) = placement_source_state::<MACHINE>(id) else {
+        return false;
     };
     if !crate::lock(&world.worldborder).contains_block(position.x, position.z) {
         return false;
@@ -292,6 +350,7 @@ unsafe extern "C" fn place_source<const MACHINE: bool>(
         fill.state
     } else if plain_source(before, source)
         || (MACHINE && replaceable_machine_flow(before, source))
+        || (MACHINE && registered_machine_transition(before, source))
         || displace
     {
         source

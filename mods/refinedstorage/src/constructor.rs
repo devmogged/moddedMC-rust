@@ -1097,12 +1097,39 @@ fn place_fluid(
     destination: (Pos, u32),
     fluid: &Fluid,
 ) -> DropResult {
-    let Ok(placement) = moddedmc_api::fluid_world::require_machine_source_placement()
-        .or_else(|_| moddedmc_api::fluid_world::require_source_placement())
-    else {
+    let ordinary = placement_cue(fluid);
+    let Some(cue) = ordinary.or_else(|| registered_placement_cue(fluid)) else {
         return DropResult::Skipped;
     };
-    let Some(sources) = BucketTargets::network(api, world, net, false) else {
+    let placement = fluid_world::require_machine_source_placement().or_else(|error| {
+        if ordinary.is_some() {
+            fluid_world::require_source_placement()
+        } else {
+            Err(error)
+        }
+    });
+    let Ok(placement) = placement else {
+        return DropResult::Skipped;
+    };
+    let sources = if ordinary.is_some() {
+        BucketTargets::network(api, world, net, false)
+    } else {
+        // A registered liquid uses the local owned digital plan only.
+        // Never skip an unquoted higher-priority provider or extend the
+        // existing linked machine authority to this new resource family.
+        let Some(targets) = storage_policy::targets(api, world, net, false) else {
+            return DropResult::Skipped;
+        };
+        if targets.iter().any(storage_policy::Target::is_interface)
+            || transfer::external_connections(world, net, false)
+                .iter()
+                .any(|(_, policy)| policy.can_extract)
+        {
+            return DropResult::Skipped;
+        }
+        Some(BucketTargets::digital(targets))
+    };
+    let Some(sources) = sources else {
         return DropResult::Skipped;
     };
     place_funded_fluid(
@@ -1111,6 +1138,7 @@ fn place_fluid(
         (world, &sources),
         destination.0,
         fluid,
+        cue,
         |banks| placement.place(world, destination, &fluid.id, banks),
     )
 }
@@ -1123,11 +1151,9 @@ fn place_funded_fluid(
     (source_world, sources): (World<'_>, &BucketTargets),
     target: Pos,
     fluid: &Fluid,
+    cue: &'static str,
     compare: impl FnOnce(&[Participant<'_>]) -> bool,
 ) -> DropResult {
-    let Some(cue) = placement_cue(fluid) else {
-        return DropResult::Skipped;
-    };
     let Some(edits) = sources.prepare(source_world, fluid, false, Some(ACTOR)) else {
         return DropResult::Missing;
     };
@@ -1154,6 +1180,22 @@ fn placement_cue(fluid: &Fluid) -> Option<&'static str> {
         "minecraft:lava" => Some("minecraft:item.bucket.empty_lava"),
         _ => None,
     }
+}
+
+/// The released Constructor selects the ordinary empty sound by the fluid's
+/// lava-tag membership. The Host independently admits only plain sources.
+fn registered_placement_cue(fluid: &Fluid) -> Option<&'static str> {
+    let _bucket = fluid_storage::bucket_item(fluid)?;
+    let native = fluid_world::require_placement().ok()?.definition(&fluid.id)?;
+    if native.properties.experience_vaporize_on_placement {
+        return None;
+    }
+    let tags = moddedmc_api::tags::require().ok()?;
+    Some(if tags.contains("fluid", "minecraft:lava", &fluid.id) {
+        "minecraft:item.bucket.empty_lava"
+    } else {
+        "minecraft:item.bucket.empty"
+    })
 }
 
 fn emit_fluid_placement(api: Runtime, world: World<'_>, target: Pos, cue: &str) -> DropResult {
@@ -1327,7 +1369,7 @@ pub fn work_linked(
                     MachinePayment::Paid => emit_fluid_placement(api, local, target, cue),
                     MachinePayment::Refused => DropResult::Missing,
                     MachinePayment::FarOnly => {
-                        place_funded_fluid(api, local, (remote, &sources), target, fluid, |banks| {
+                        place_funded_fluid(api, local, (remote, &sources), target, fluid, cue, |banks| {
                             placement.compare(
                                 local,
                                 target_edit(),
