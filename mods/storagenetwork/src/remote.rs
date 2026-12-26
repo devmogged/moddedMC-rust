@@ -10,7 +10,12 @@ use crate::{
     topology::{self, Network},
 };
 use fastnbt::Value;
-use moddedmc_api::{Player, Pos, content::World, entities::Entity};
+use moddedmc_api::{
+    Player, Pos,
+    carried_item_ticks::{CarriedItem, InventoryTick},
+    content::World,
+    entities::Entity,
+};
 use std::collections::HashMap;
 
 fn note(text: &str, color: &str) -> Value {
@@ -121,6 +126,93 @@ pub(crate) fn refresh_tooltip(item: &mut Stack, previous: &[Value]) -> Option<()
     }
     current.splice(0..0, next);
     Some(())
+}
+
+/// Fill in guidance missing from a previously saved physical tool. The
+/// generated prefix is recognizable, but arbitrary user lore is not.
+fn migrate_tooltip(item: &mut Stack) -> Option<Vec<u8>> {
+    if item.count != 1
+        || owned_data(item).is_some_and(|data| data.contains_key("moddedmc:data"))
+            && picker::binding(item).is_none()
+    {
+        return None;
+    }
+    let expected = tooltip_lines(&item.id, Some(item));
+    if expected.is_empty() {
+        return None;
+    }
+    let defaults = tooltip_lines(&item.id, None);
+    let Value::Compound(parts) = item.key.get_mut("components")? else {
+        return None;
+    };
+    if parts
+        .get("minecraft:custom_data")
+        .is_some_and(|data| !matches!(data, Value::Compound(_)))
+    {
+        return None;
+    }
+    if let Some(lore) = parts.get_mut("minecraft:lore") {
+        let Value::List(current) = lore else {
+            return None;
+        };
+        if current.starts_with(&expected) {
+            return None;
+        }
+        // Remove at most one occurrence of each owned line from the old
+        // leading generated prefix, including the original unbound defaults.
+        // Never remove matching text elsewhere in user-authored lore.
+        if current.first() == expected.first() {
+            let mut owned = expected;
+            for line in defaults {
+                if !owned.contains(&line) {
+                    owned.push(line);
+                }
+            }
+            let prefix = current
+                .iter()
+                .take_while(|line| {
+                    let Some(at) = owned.iter().position(|known| known == *line) else {
+                        return false;
+                    };
+                    owned.remove(at);
+                    true
+                })
+                .count();
+            drop(current.drain(..prefix));
+        }
+    }
+    refresh_tooltip(item, &[])?;
+    item.with_count(1)
+}
+
+pub(super) struct PassiveTooltip;
+
+impl CarriedItem for PassiveTooltip {
+    fn inventory_tick(event: InventoryTick<'_>) {
+        // Inspect each actually carried remote once per second. No global
+        // inventory scan, per-player cache, held action, or repeated write.
+        if event.count != 1
+            || !(event.slot < 36 || event.slot == 40)
+            || !event.world.game_time().is_some_and(|tick| {
+                tick.rem_euclid(20) == i64::from(event.slot % 20)
+            })
+        {
+            return;
+        }
+        let Ok(_guard) = crate::OPERATIONS.try_lock() else {
+            return;
+        };
+        let held = Held::Slot(event.slot as usize);
+        let Some(mut item) = held.read(event.world, event.player) else {
+            return;
+        };
+        if item.id != event.item || item.count != 1 {
+            return;
+        }
+        if let Some(replacement) = migrate_tooltip(&mut item) {
+            let _ = held.replace(event.world, event.player, &item.raw, &replacement);
+        }
+    }
 }
 
 pub(crate) fn bind_item(
@@ -283,4 +375,110 @@ pub fn network(
             identity,
         ))
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn legacy(id: &str) -> Option<Stack> {
+        let binding = crate::encode_binding(
+            None,
+            "minecraft:the_nether",
+            Pos { x: 7, y: 84, z: -13 },
+        )?;
+        let mut saved: HashMap<String, Value> = fastnbt::from_bytes(&binding).ok()?;
+        saved.insert("Enabled".into(), Value::Byte(0));
+        let encoded = fastnbt::to_bytes(&saved).ok()?;
+        let custom: HashMap<String, Value> = HashMap::from([
+            (
+                "moddedmc:data".into(),
+                Value::ByteArray(fastnbt::ByteArray::new(
+                    encoded.into_iter().map(|byte| byte as i8).collect(),
+                )),
+            ),
+            ("MigrationMark".into(), Value::Int(605)),
+            ("fullstack".into(), Value::Byte(1)),
+            (
+                "blockstate".into(),
+                fastnbt::nbt!({"Name": "minecraft:oak_planks"}),
+            ),
+        ]);
+        let components: HashMap<String, Value> = HashMap::from([
+            ("minecraft:custom_data".into(), Value::Compound(custom)),
+            ("minecraft:max_stack_size".into(), Value::Int(1)),
+        ]);
+        let raw = fastnbt::to_bytes(&HashMap::from([
+            ("id", Value::String(id.into())),
+            ("count", Value::Int(1)),
+            ("components", Value::Compound(components)),
+        ]))
+        .ok()?;
+        Stack::parse(&raw)
+    }
+
+    #[test]
+    fn legacy_remote_migration_adds_only_missing_guidance_once() -> Result<(), &'static str> {
+        for id in [
+            "storagenetwork:inventory_remote",
+            "storagenetwork:crafting_remote",
+            "storagenetwork:expanded_remote",
+            "storagenetwork:collector_remote",
+            "storagenetwork:picker_remote",
+            "storagenetwork:builder_remote",
+        ] {
+            let mut item = legacy(id).ok_or("legacy remote")?;
+            let owned = owned_data(&item).ok_or("legacy data")?.clone();
+            let expected = tooltip_lines(id, Some(&item));
+            let replacement = migrate_tooltip(&mut item).ok_or("missing lore")?;
+            let updated = Stack::parse(&replacement).ok_or("updated remote")?;
+            assert_eq!(updated.id, id);
+            assert_eq!(updated.count, 1);
+            assert_eq!(owned_data(&updated), Some(&owned));
+            let Some(Value::Compound(parts)) = updated.key.get("components") else {
+                return Err("updated components");
+            };
+            assert_eq!(parts.get("minecraft:lore"), Some(&Value::List(expected)));
+            assert_eq!(parts.get("minecraft:max_stack_size"), Some(&Value::Int(1)));
+            let mut next = updated;
+            assert_eq!(migrate_tooltip(&mut next), None);
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn old_default_prefix_is_replaced_but_user_lore_and_data_stay() -> Result<(), &'static str> {
+        let mut item = legacy("storagenetwork:collector_remote").ok_or("legacy collector")?;
+        let expected = tooltip_lines(&item.id, Some(&item));
+        let mut old = tooltip_lines(&item.id, None);
+        let user_text = note("Keepsake", "green");
+        let user_copy = old.first().ok_or("default guidance")?.clone();
+        old.extend([user_text.clone(), user_copy.clone()]);
+        let Some(Value::Compound(parts)) = item.key.get_mut("components") else {
+            return Err("legacy components");
+        };
+        parts.insert("minecraft:lore".into(), Value::List(old));
+        let owned = owned_data(&item).ok_or("legacy data")?.clone();
+        let replacement = migrate_tooltip(&mut item).ok_or("missing lore")?;
+        let updated = Stack::parse(&replacement).ok_or("updated remote")?;
+        let Some(Value::Compound(parts)) = updated.key.get("components") else {
+            return Err("updated components");
+        };
+        let mut wanted = expected;
+        wanted.extend([user_text, user_copy]);
+        assert_eq!(parts.get("minecraft:lore"), Some(&Value::List(wanted)));
+        assert_eq!(owned_data(&updated), Some(&owned));
+        Ok(())
+    }
+    #[test]
+    fn malformed_saved_binding_is_not_migrated() -> Result<(), &'static str> {
+        let mut item = legacy("storagenetwork:builder_remote").ok_or("legacy builder")?;
+        let custom = custom(&mut item).ok_or("legacy data")?;
+        custom.insert("moddedmc:data".into(), Value::ByteArray(fastnbt::ByteArray::new(vec![1])));
+        let before = item.key.clone();
+        assert_eq!(migrate_tooltip(&mut item), None);
+        assert_eq!(item.key, before);
+        Ok(())
+    }
+
 }
