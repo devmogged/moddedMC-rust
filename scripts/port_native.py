@@ -569,11 +569,19 @@ def registration_batches(paths, blocks, factory=Registrations, *, basin_bucket=N
 
 def analyze_many(paths, kinds, *, basin_bucket=None, providers=None):
     """Share the registration index across checks. Only opaque registry loops need a second pass."""
+    if "factory_strength" in kinds and "blocks" not in kinds:
+        raise ValueError("factory strength checks require block declarations")
     if "crops" in kinds and not {"items", "blocks"}.issubset(kinds):
         raise ValueError("crop generation needs both item and block declarations")
     for batch in registration_batches(paths, "blocks" in kinds, basin_bucket=basin_bucket):
-        groups = method_groups([reg for _, reg in batch])
-        for (release, reg), methods in zip(batch, groups, strict=True):
+        registries = [reg for _, reg in batch]
+        groups = method_groups(registries)
+        if "factory_strength" in kinds:
+            strength_groups = method_groups(registries, "--factory-strength")
+            indexed = zip(batch, groups, strength_groups, strict=True)
+        else:
+            indexed = ((entry, methods, None) for entry, methods in zip(batch, groups, strict=True))
+        for (release, reg), methods, strength_methods in indexed:
             result = {}
             holders = None
             if "items" in kinds:
@@ -583,6 +591,10 @@ def analyze_many(paths, kinds, *, basin_bucket=None, providers=None):
             if "blocks" in kinds:
                 result["blocks"] = port_blocks.analyze(
                     reg, methods, release, provider_properties=port_effects.plain_property_bindings(providers, release))
+            if strength_methods is not None:
+                import port_factory_strength
+                result["factory_strength"] = port_factory_strength.analyze(
+                    strength_methods, result["blocks"][1])
             if "crops" in kinds:
                 port_crops.attach(reg, methods, release, result, holders)
             yield release, result

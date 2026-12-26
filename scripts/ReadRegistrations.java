@@ -742,7 +742,9 @@ class ReadRegistrations {
             if (!method.flags().has(java.lang.reflect.AccessFlag.STATIC)) continue;
             boolean blockItem = type.startsWith("(" + DEFERRED_BLOCK + ")")
                     && (type.endsWith("/BlockItem;") || type.endsWith("/Item;"));
-            if (!name.equals("<clinit>") && !type.endsWith("/Item;") && !type.endsWith("/Item$Properties;")
+            boolean propertiesHelper = mode.equals("--factory-strength") && type.equals(
+                    "()Lnet/minecraft/world/level/block/state/BlockBehaviour$Properties;");
+            if (!propertiesHelper && !name.equals("<clinit>") && !type.endsWith("/Item;") && !type.endsWith("/Item$Properties;")
                     && !type.endsWith("/FoodProperties;") && !type.endsWith("/MobEffectInstance;")
                     && !type.endsWith("/Block;")
                     && !type.endsWith("/RotatedPillarBlock;") && !type.endsWith("/WallBlock;")
