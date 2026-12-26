@@ -50,9 +50,7 @@ def describe_event(kind, payload, phase, add):
     return f"{PHASES[phase]}:{label}({detail},bytes={len(payload)})"
 
 
-def verify(capture, registry, *, segmented=False, initialized=False):
-    if initialized and not segmented:
-        raise ValueError("initialization requires the actual command markers")
+def collect(capture, registry, *, segmented=False):
     if len(capture) > MAX_WINDOW:
         raise ValueError("capture exceeds the bot's 32 MiB limit")
     if registry["version"] != 777:
@@ -84,6 +82,39 @@ def verify(capture, registry, *, segmented=False, initialized=False):
             sequence.append((kind, body, phase))
         offset += length
     descriptions = "; ".join(describe_event(k, p, at, add) for k, p, at in sequence)
+    return add, remove, sequence, phase, descriptions
+
+
+def full_body_entries(initial, descriptions):
+    count, start = varint(initial, 0)
+    first_id, cursor = varint(initial, start)
+    first_type, cursor = varint(initial, cursor)
+    if count <= 1 or first_id != 0 or first_type != 1 or len(initial) < cursor + 3 or initial[-1] != 1:
+        raise ValueError(f"invalid full initialization receipt: {descriptions}")
+    return count, initial[start:-1]
+
+
+def normalized_entry(incremental):
+    count, start = varint(incremental, 0)
+    display, cursor = varint(incremental, start)
+    kind, cursor = varint(incremental, cursor)
+    if count != 1 or len(incremental) < cursor + 3 or incremental[-1] != 0 or incremental[-2] not in (2, 3):
+        raise ValueError("invalid single incremental highlighted entry")
+    return display, kind, incremental[start:-2] + bytes([0])
+
+
+def unique_entry(full_entries, entry, label):
+    # The separate engine codec tests decode entry boundaries. This checks an
+    # exact, unique normalized sequence within the actual full wire payload.
+    found = full_entries.find(entry)
+    if found == -1 or full_entries.find(entry, found + 1) != -1:
+        raise ValueError(f"full initialization does not contain exactly one matching normalized {label} entry")
+
+
+def verify(capture, registry, *, segmented=False, initialized=False):
+    if initialized and not segmented:
+        raise ValueError("initialization requires the actual command markers")
+    add, remove, sequence, phase, descriptions = collect(capture, registry, segmented=segmented)
     expected_events = 4 if initialized else 3
     if len(sequence) > expected_events:
         raise ValueError(f"extra recipe book event inside the fenced window: {descriptions}")
@@ -96,11 +127,7 @@ def verify(capture, registry, *, segmented=False, initialized=False):
         if len(sequence) != expected_events or sequence[0][0] != add or sequence[0][2] != 0:
             raise ValueError(f"expected exactly one full initialization before ready: {descriptions}")
         initial = sequence[0][1]
-        count, initial_start = varint(initial, 0)
-        first_id, cursor = varint(initial, initial_start)
-        first_type, cursor = varint(initial, cursor)
-        if count <= 1 or first_id != 0 or first_type != 1 or len(initial) < cursor + 3 or initial[-1] != 1:
-            raise ValueError(f"invalid full initialization receipt: {descriptions}")
+        count, full_entries = full_body_entries(initial, descriptions)
         sequence = sequence[1:]
     if [kind for kind, _, _ in sequence] != [add, remove, add]:
         raise ValueError(f"expected exactly one add, remove, add in order: {descriptions}")
@@ -119,19 +146,46 @@ def verify(capture, registry, *, segmented=False, initialized=False):
     if first != second:
         raise ValueError("re-unlock did not send the same display payload")
     if initialized:
-        # On full replacement the same encoder writes the entry with flags 0.
-        # Find the unique complete normalized entry bytes in the real full
-        # payload, not the count byte or final replace marker. The separate
-        # engine codec tests decode entry boundaries and individual fields.
-        if first[-2] not in (2, 3):
-            raise ValueError("incremental entry does not carry the highlight flag")
-        entry = first[entry_start:-2] + bytes([0])
-        full_entries = initial[initial_start:-1]
-        found = full_entries.find(entry)
-        if found == -1 or full_entries.find(entry, found + 1) != -1:
-            raise ValueError("full initialization does not contain exactly one matching normalized stonecutter entry")
+        _, _, entry = normalized_entry(first)
+        unique_entry(full_entries, entry, "stonecutter")
         print(f"Client received full replacement ({count} entries) with the matching stonecutter entry before ready.")
     return display_id
+
+
+# Pinned 26.3 stock recipe catalog: vanilla_crafting_displays() ID 228 is
+# minecraft:crafting_table. Its compact recipes/decorations/crafting_table
+# advancement awards it on the Tick criterion unlock_right_away.
+CRAFTING_TABLE_DISPLAY = 228
+
+
+def verify_windows(initial_capture, command_capture, registry):
+    # Actual fence 1 is only opened after receiving the full replacement and
+    # the one source-proven startup grant. The scheduling order can vary.
+    kind_add, _, initial, phase, details = collect(initial_capture, registry, segmented=True)
+    if phase != 0:
+        raise ValueError("command marker appeared before the initialization fence")
+    if len(initial) != 2 or any(kind != kind_add for kind, _, _ in initial):
+        raise ValueError(f"expected one full replacement and one startup crafting-table grant: {details}")
+    full = [body for _, body, _ in initial if body and body[-1] == 1]
+    grants = [body for _, body, _ in initial if body and body[-1] == 0]
+    if len(full) != 1 or len(grants) != 1:
+        raise ValueError(f"expected a distinct full replacement and incremental startup grant: {details}")
+    count, full_entries = full_body_entries(full[0], details)
+    grant_id, grant_kind, grant_entry = normalized_entry(grants[0])
+    if (grant_id, grant_kind) != (CRAFTING_TABLE_DISPLAY, 1):
+        raise ValueError(f"unexpected startup recipe grant: {details}")
+    unique_entry(full_entries, grant_entry, "crafting-table startup grant")
+    # The second real fence retains only the active command interval. No
+    # extra prelude or post-ready book packet is allowed by the old strict mode.
+    display = verify(command_capture, registry, segmented=True)
+    _, _, commands, _, _ = collect(command_capture, registry, segmented=True)
+    _, _, target_entry = normalized_entry(commands[0][1])
+    if display == grant_id:
+        raise ValueError("command target collided with the vanilla startup recipe")
+    unique_entry(full_entries, target_entry, "stonecutter")
+    print(f"Client received full replacement ({count} entries) and stock crafting-table unlock {grant_id} "
+          "before the command fence, with both normalized entries in the full payload.")
+    return display
 
 
 def main():
@@ -142,13 +196,21 @@ def main():
                         help="require observed command markers and one book event per command")
     parser.add_argument("--initialized", action="store_true",
                         help="require the observed full replacement before the command window")
+    parser.add_argument("--initial-window", type=Path,
+                        help="separate captured login window, including actual full book and crafting-table grant")
     args = parser.parse_args()
-    if args.capture.stat().st_size > MAX_WINDOW:
+    if args.initial_window is not None and (not args.segmented or args.initialized):
+        parser.error("a separate initialization window requires --segmented, not --initialized")
+    if args.capture.stat().st_size > MAX_WINDOW or (
+            args.initial_window is not None and args.initial_window.stat().st_size > MAX_WINDOW):
         parser.error("capture is too large")
     with args.registry.open(encoding="utf-8") as stream:
         registry = json.load(stream)
     try:
-        display = verify(args.capture.read_bytes(), registry, segmented=args.segmented, initialized=args.initialized)
+        if args.initial_window is not None:
+            display = verify_windows(args.initial_window.read_bytes(), args.capture.read_bytes(), registry)
+        else:
+            display = verify(args.capture.read_bytes(), registry, segmented=args.segmented, initialized=args.initialized)
     except ValueError as error:
         parser.error(str(error))
     print(f"Client received add, remove and identical re-unlock for stonecutter display {display}.")

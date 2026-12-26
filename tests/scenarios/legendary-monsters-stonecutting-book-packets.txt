@@ -1,15 +1,18 @@
 # #4781: actual incremental book frames received by a Java-protocol bot.
-# Set MODDEDMC_BOT_CAPTURE=1 and check bot-crafter.packets with recipe_book_capture.py --segmented --initialized.
-# Observe the real full replacement first; then exact command windows, with no extra frames.
+# With MODDEDMC_BOT_CAPTURE=1 and MODDEDMC_BOT_CAPTURE_RETAIN=1, retain both exact fences.
+# Independently validate fence-1 (login) and fence-2 (commands), using the recipe-book reader.
 mods target/mods/legendary-monsters.mmc
 start
 cmd difficulty peaceful
 botstart crafter
-# The server sends book settings/full replacement after initial position in spawn_java_player.
-# The two receipts may reach the bot in either order; do not begin commands before both.
-await-all 40 \[bot\] joined as crafter && \[bot\] captured full recipe-book replacement: [0-9]+ entries
+# spawn_java_player sends the full book, while the stock Tick advancement grants
+# minecraft:crafting_table (exact 26.3 display 228). They can arrive in either order.
+await-all 40 \[bot\] joined as crafter && \[bot\] captured full recipe-book replacement: [0-9]+ entries && \[bot\] captured incremental recipe-book receipt: display 228 type 1
 bot physics manual
 cmd gamemode survival crafter
+# Preserve the actual login receipt separately before any recipe command.
+cmd tellraw crafter {"text":"moddedmc_harness_packet_fence_1"}
+await 8 \[bot\] moddedmc_harness_packet_fence_1
 cmd tellraw crafter {"text":"moddedmc_recipe_probe_ready"}
 await 8 \[bot\] chat: .*moddedmc_recipe_probe_ready
 cmd recipe give crafter legendary_monsters:stonecutter_enderstone_enderstone_brick_pillar

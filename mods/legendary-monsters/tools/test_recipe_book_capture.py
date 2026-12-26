@@ -86,6 +86,40 @@ class BookWindowTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "requires the actual command markers"):
             reader.verify(full + command_window, REGISTRY, initialized=True)
 
+    def test_separate_login_fence_requires_only_proven_grant_in_either_order(self):
+        def marker(name):
+            return frame(19, b"synthetic component " + reader.MARKER_PREFIX + name.encode())
+
+        ready, give, take, regive, missing = map(marker, reader.MARKERS)
+        command = ready + ADD + give + REMOVE + take + ADD + regive + missing
+        grant_body = bytes([1, 0xe4, 0x01, 1, 8, 7, 2, 0])
+        grant = frame(75, grant_body)
+        full_body = (bytes([3, 0, 1, 99, 0]) + grant_body[1:-2] + bytes([0])
+                     + B[1:-2] + bytes([0, 1]))
+        full = frame(75, full_body)
+        for startup in (full + grant, grant + full):
+            self.assertEqual(reader.verify_windows(startup, command, REGISTRY), 145)
+        for startup in (
+            full,  # readiness must include the actual grant
+            grant,  # not a full replacement
+            full + grant + grant,
+            full + full,
+            full + ADD,
+            full + REMOVE,
+            frame(75, full_body[:5] + B[1:-2] + bytes([0, 1])) + grant,
+            frame(75, full_body[:5] + grant_body[1:-2] + bytes([0, 1])) + grant,
+            full + grant + ready,  # command marker belongs to the second fence
+        ):
+            with self.subTest(startup=startup), self.assertRaises(ValueError):
+                reader.verify_windows(startup, command, REGISTRY)
+        for wrong_command in (
+            grant + command, full + command,
+            ready + grant + ADD + give + REMOVE + take + ADD + regive + missing,
+            command + grant,
+        ):
+            with self.subTest(command=wrong_command), self.assertRaises(ValueError):
+                reader.verify_windows(full + grant, wrong_command, REGISTRY)
+
     def test_requires_matching_registry(self):
         with self.assertRaises(ValueError):
             reader.verify(ADD + REMOVE + ADD, dict(REGISTRY, version=778))
