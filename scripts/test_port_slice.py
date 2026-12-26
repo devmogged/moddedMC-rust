@@ -122,7 +122,7 @@ class SliceTest(JavaFixture):
                 int[] slots;
                 java.util.List<String> items;
                 void tick() {
-                    if (fuel < 1) return;
+                    if (fuel < 3) return;
                     switch (fuel) {
                         case 4: slots[0] = fuel; break;
                         case 300: total++; break;
@@ -133,9 +133,12 @@ class SliceTest(JavaFixture):
             }""")
         method = self.inspect()["method"]
         self.assertEqual(method["write_count"], 3)
-        self.assertEqual(set(method["writes"].values()), {"Test.fuel", "Test.total", "IASTORE"})
+        self.assertEqual(set(method["writes"].values()),
+                         {"Test.fuel after Test.fuel INT 1 ISUB", "Test.total after Test.total INT 1 IADD",
+                          "IASTORE after Test.fuel"})
         self.assertIn("List.add", method["effect_candidates"].values())
         self.assertTrue(any("SWITCH default" in s for s in method["branches"].values()))
+        self.assertTrue(any("after Test.fuel INT 3" in s for s in method["branches"].values()))
         offset = max(method["writes"])
         tail = self.inspect(offset=offset)["method"]
         self.assertEqual(tail["window"][0], [offset, "PUTFIELD demo/Test fuel I"])
@@ -163,3 +166,23 @@ class SliceTest(JavaFixture):
         self.assertEqual(skipped["versioned_or_oversized"], ["demo/Other"])
         self.assertEqual(skipped["unresolved_count"], 1)
         self.assertNotIn("demo/Other.delta()V", json.dumps(skipped))
+
+    def test_search_prefers_the_whole_topic_but_preserves_explicit_bindings(self):
+        self.release("""
+            class PoweredMillBlockEntity {
+                int left;
+                void tick() { if (left > 0) left--; }
+                int getPoweredMill() { return left; }
+            }
+            class PoweredBlock { boolean isPowered() { return false; } }
+            class PoweredMillModel { void draw() {} }
+        """)
+        args = SimpleNamespace(owner=None, method=None, callers=False, limit=3, offset=0)
+        tokens = {"powered": 4, "mill": 4}
+        report = port_slice.evidence(self.root, self.jar, tokens, [], None, args)
+        first = report["methods"][0]
+        self.assertEqual(first["site"], "demo/PoweredMillBlockEntity.tick()V")
+        self.assertEqual((first["write_count"], first["branch_count"]), (1, 1))
+        linked = ["demo/PoweredBlock.isPowered()Z"]
+        report = port_slice.evidence(self.root, self.jar, tokens, linked, None, args)
+        self.assertEqual(report["methods"][0]["site"], linked[0])

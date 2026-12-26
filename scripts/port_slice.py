@@ -16,6 +16,8 @@ MAX_CLASSES = 12
 MAX_METHODS = 32
 MAX_EDGES = 256
 ARRAY_WRITES = {"AASTORE", "BASTORE", "CASTORE", "DASTORE", "FASTORE", "IASTORE", "LASTORE", "SASTORE"}
+NUMBERS = {"INT", "LONG", "FLOAT", "DOUBLE"}
+ARITHMETIC = re.compile(r"[IFLD](?:ADD|SUB|MUL|DIV|REM|AND|OR|XOR|SHL|SHR|USHR|CMP[LG]?)")
 # Unlike typed tables, the hook reader's trace can include raw classfile names.
 TRACE_SYMBOL = re.compile(r"[A-Za-z0-9_$/.<>();:\[\]-]{1,1024}")
 
@@ -84,6 +86,22 @@ def brief(op):
     return op[0]
 
 
+def adjacent(body, pc):
+    """Show up to three preceding operations, not a reconstructed stack expression."""
+    parts = []
+    for op in reversed(body[max(1, pc - 2):pc + 1]):
+        kind = op[0]
+        if kind in NUMBERS:
+            parts.append(" ".join(op))
+        elif kind == "ACONST_NULL" or ARITHMETIC.fullmatch(kind):
+            parts.append(kind)
+        elif kind.startswith(("GET", "INSTANCEOF")) or (kind.startswith("INVOKE") and not op[-1].endswith(")V")):
+            parts.append(brief(op))
+        else:
+            break
+    return " after " + " ".join(reversed(parts))[:200] if parts else ""
+
+
 def landmarks(body, limit=0, *, branch_sites=False):
     """Use the window's zero-based instruction numbers throughout the method."""
     if not body or body[0] not in (("STATIC",), ("INSTANCE",)):
@@ -101,7 +119,17 @@ def landmarks(body, limit=0, *, branch_sites=False):
         # Sample distinct operations. Keep frequent state transitions and exact SDK leads.
         ranked = sorted(sites, key=lambda op: (sites is effects and method_site(op[1:]) not in port_hooks.BODY_EFFECTS,
                                                sites is effects and op[2] == "<init>", -len(sites[op]), sites[op][0]))
-        result[label + "s"] = {sites[op][0]: brief(op) for op in ranked[:limit]}
+        sample = result[label + "s"] = {}
+        for op in ranked[:limit]:
+            pc = sites[op][0]
+            sample[pc] = brief(op) + (adjacent(body, pc) if sites is writes else "")
+        if sites is writes and len(sample) < limit:
+            for op in ranked:
+                pc = sites[op][-1]
+                if len(sample) == limit:
+                    break
+                if pc not in sample:
+                    sample[pc] = brief(op) + adjacent(body, pc)
     if branches:
         result["branch_count"] = len(branches)
     if branches and branch_sites:
@@ -110,7 +138,14 @@ def landmarks(body, limit=0, *, branch_sites=False):
             if op[0].endswith("SWITCH"):
                 return 0, 0
             target = int(op[1])
-            return (1 if target <= pc else 2 if op[0].startswith("IF") else 3), -abs(target - pc)
+            if op[0].startswith("GOTO"):
+                return (4 if target <= pc else 5), -abs(target - pc)
+            # Prefer guards spanning a whole window and explicit state comparisons.
+            distance = abs(target - pc)
+            previous = body[pc][0]
+            if (previous in NUMBERS or previous == "GETSTATIC") and pc > 1 and body[pc - 1][0].startswith("GET"):
+                return 1, -distance
+            return (2 if distance >= OP_WINDOW and previous != "LOAD" else 3), -distance
 
         sample = result["branches"] = {}
         for pc in sorted(sorted(branches, key=priority)[:limit]):
@@ -118,8 +153,8 @@ def landmarks(body, limit=0, *, branch_sites=False):
             value = " ".join(op[:2])
             if op[0].endswith("SWITCH"):
                 value = f"{op[0]} default {op[1]} ({len(op[2:]) // 2} cases)"
-            if pc and not op[0].startswith("GOTO") and body[pc][0].startswith(("GET", "INVOKE", "INSTANCEOF")):
-                value += " after " + brief(body[pc])
+            if not op[0].startswith("GOTO"):
+                value += adjacent(body, pc)
             sample[pc] = value
     return result
 
@@ -359,8 +394,9 @@ def evidence(port, path, tokens, handlers, pin, args):
                 candidates.add(port_hooks.BODY_EFFECTS[ref])
         leaf = owner.rsplit("/", 1)[-1]
         # A repeated class noun in an accessor isn't a second topic match.
-        weight = score(tokens, leaf + " " + name)
-        operands = score(tokens, " ".join(op[2] for op in body if len(op) == 4)[:4096])
+        title = leaf + " " + name
+        weight = score(tokens, title)
+        operands = score(tokens, title + " " + " ".join(op[2] for op in body if len(op) == 4)[:4096])
         rank = (site not in handlers, -weight, "/client/" in owner, not behavior_class(leaf),
                 name.startswith(("<", "lambda$")), not candidates, -operands, -len(body), site)
         local = list(dict.fromkeys(ref for ref in refs if ref.partition(".")[0] in names))
