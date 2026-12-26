@@ -414,10 +414,15 @@ def native_loot_registry():
                          r"let entry_key = std::str::from_utf8\(&archive\.data\[start as usize\.\.end as usize\]\)"
                          r"\s*\.expect\(\"bundled loot table key is valid UTF-8\"\);\s*"
                          r"entry_key\.cmp\(key\)\s*\}\)\s*\.ok\(\)\?", get_table[1]) is None
-            or re.sub(r"\s+", "", """
-                pumpkin_util::loot_table::parser::parse_loot_table_with_predicates(
-                    archive.json_at(index), &|name| get_loot_predicate(name).cloned(), )
-                """) not in re.sub(r"\s+", "", get_table[1])):
+            or not re.sub(r"\s+", "", get_table[1]).endswith(re.sub(r"\s+", "", """
+                let parsed = Arc::new(
+                    pumpkin_util::loot_table::parser::parse_loot_table_with_predicates(
+                        archive.json_at(index), &|name| get_loot_predicate(name).cloned(),
+                    ).expect("bundled vanilla loot table parses cleanly"),
+                );
+                let mut guard = cache.write().unwrap_or_else(std::sync::PoisonError::into_inner);
+                Some(Arc::clone(guard.entry(index).or_insert(parsed)))
+                """))):
         raise ValueError("invalid pinned engine static loot registry")
     # Rust's GzDecoder reads one member. Reject concatenated streams,
     # trailing bytes, incomplete CRC or decompression above the bound,

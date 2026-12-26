@@ -3689,6 +3689,10 @@ class TestStructures(unittest.TestCase):
             loader.write_bytes(loader_raw.replace(b"entry_key.cmp(key)", b"entry_key.cmp(\"unknown\")", 1))
             with self.assertRaisesRegex(ValueError, "invalid pinned engine static loot registry"):
                 structures.native_loot_registry()
+            loader.write_bytes(loader_raw.replace(
+                b"Some(Arc::clone(guard.entry(index).or_insert(parsed)))", b"None", 1))
+            with self.assertRaisesRegex(ValueError, "invalid pinned engine static loot registry"):
+                structures.native_loot_registry()
             loader.write_bytes(loader_raw)
             # The loader receipt also binds LF vs CRLF bytes, while the
             # actual syntax remains readable under either checkout.
