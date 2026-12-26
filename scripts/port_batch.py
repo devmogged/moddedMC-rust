@@ -210,6 +210,8 @@ def parse_args(argv):
                             help="add reviewed constructor widths after exact prior tracked layout and lock proof")
     extensions.add_argument("--extend-inventory-limits", metavar="PRIOR_COMMIT",
                             help="add reviewed physical stack limits after exact prior tracked layout and lock proof")
+    extensions.add_argument("--extend-settings", metavar="PRIOR_COMMIT",
+                            help="append reviewed primary startup scalars after exact prior rules and lock proof")
     parser.add_argument("--write", action="store_true", help="apply reviewed module changes after preflight")
     mode.add_argument("--goals", action="store_true", help="survey native AI goals and release changes (JDK 25+)")
     mode.add_argument("--hooks", action="store_true", help="rank Java injection and event targets (JDK 25+)")
@@ -374,7 +376,8 @@ def parse_args(argv):
         parser.error("--adopt, --regenerate and --bind-factory require --modules")
     for prior, option in ((args.extend_block_defaults, "--extend-block-defaults"),
                           (args.extend_constructor_widths, "--extend-constructor-widths"),
-                          (args.extend_inventory_limits, "--extend-inventory-limits")):
+                          (args.extend_inventory_limits, "--extend-inventory-limits"),
+                          (args.extend_settings, "--extend-settings")):
         if prior is not None and (not args.modules or args.against or args.adopt or args.regenerate or args.bind_factory
                                   or args.factory_group or len(prior) != 40
                                   or any(ch not in "0123456789abcdef" for ch in prior)):
@@ -474,6 +477,7 @@ def main(argv=None):
                     ("extend_block_defaults", args.extend_block_defaults),
                     ("extend_constructor_widths", args.extend_constructor_widths),
                     ("extend_inventory_limits", args.extend_inventory_limits),
+                    ("extend_settings", args.extend_settings),
                 ) if value is not None}
                 with port_capacity.batch_workers(args, len(entries), "modules") as jobs:
                     rows = port_modules.refresh(entries, args.adopt or (), regenerate=args.regenerate or (),
