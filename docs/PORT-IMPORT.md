@@ -1082,7 +1082,10 @@ one of `--visual-seed-plan PLAN --plan-sha256 SHA` or
 existing client .jar pin, names only). Every pin is `{"path":"/absolute/file","sha256":"..."}`.
 
 Seed mode accepts explicit archive-member `seeds` for static blockstates,
-models and textures and follows their selected references. Stage mode instead
+models, textures and simple item definitions whose only model is
+`minecraft:model` with a direct model identifier. It follows their selected
+references; custom item renderers, tints and conditional models require separate
+review. Stage mode instead
 requires the actual `port_art.py` output as `stage` (.zip pin), its unchanged
 JSON stdout as `receipt` (.json pin), the exact clean producer `port` path,
 its full Git `revision`, the same `models` list and `screens` boolean.
