@@ -140,7 +140,7 @@ def render(spec):
     receipts = {(row["tick"], row["case"]): (row["holder"], row["score"])
                 for row in spec.get("receipt", [])}
     join = ["start", "botstart tester", r"await 45 \[bot\] joined as tester", "cmd op tester",
-            "cmd tp tester 1025.5 100 1028.5", "cmd forceload add 1013 1013 1037 1037",
+            "cmd tp tester 1031.5 100 1028.5", "cmd forceload add 1013 1013 1037 1037",
             "await-cmd 60 ^Test passed && execute if loaded 1013 100 1013 if loaded 1013 100 1037"
             " if loaded 1037 100 1013 if loaded 1037 100 1037"]
     steps = [f'mods target/mods/{spec["mod"]}.mmc',
@@ -152,7 +152,7 @@ def render(spec):
              "await 30 Successfully filled|No blocks were filled"]
     subjects, charges = [], []
     for slot, row in enumerate(rows):
-        x = 1017 + slot * 8
+        x = arena_x(slot)
         tag = f"care_{slot}"
         entity = f"@e[tag={tag},limit=1]"
         subjects.append(entity)
@@ -178,15 +178,17 @@ def render(spec):
                       f"bot use-entity {short} {x}.5 100 1025.5 {row.get('hand', 'main')}", charges[slot]["after"],
                       read(entity, row["state"], row["field"], row["after"]),
                       read(entity, row["counter"], "remaining", row["ticks"])])
-    steps.extend(["cmd save-all flush", "await 60 Saved the game", "bot quit", "stop", *join,
+    steps.extend(["# Save the real player in the same chunk as all subjects.",
+                  "cmd tp tester 1031.5 100 1028.5", teleport_ack(1031),
+                  "cmd save-all flush", "await 60 Saved the game", "bot quit", "stop", *join,
                   "cmd gamemode survival tester", "# Keep the same stacks. Do not replenish on reload."])
     for slot, (entity, row) in enumerate(zip(subjects, rows)):
-        x = 1017 + slot * 8
+        x = arena_x(slot)
         verify = [charges[slot]["after"], read(entity, row["state"], row["field"], row["after"]),
                   read(entity, row["counter"], "remaining", row["ticks"])]
         movement = approach(carrier, x)
         if witness.get("restore_actors"):
-            movement.insert(1, restore_actor(carrier, slot, row, x))
+            movement.insert(2, restore_actor(carrier, slot, row, x))
         steps.extend([*movement, *select(slot_for(slot, row)), *verify,
                       f"bot use-entity {short} {x}.5 100 1025.5 {row.get('hand', 'main')}",
                       f'await 15 {row["refusal"]}', *verify])
@@ -282,8 +284,20 @@ def select(slot):
 
 def approach(carrier, x):
     return [f"cmd tp tester {x}.5 100 1028.5 180 0",
+            teleport_ack(x),
             f"bot expect entity-within 20 {carrier} near {x}.5 100 1025.5 within 1 count 1",
             rf"await 22 \[bot\] expect entity ok {carrier}"]
+
+
+def teleport_ack(x):
+    return rf"await 15 \[bot\] teleported to Vector3 \{{ x: {x}\.5, y: 100\.0, z: 1028\.5 \}}"
+
+
+def arena_x(slot):
+    # All three stationary fixture subjects share one loaded chunk (64,64).
+    # Keep enough separation for the witnessed small carrier without crossing
+    # a chunk boundary during a fresh client join.
+    return 1026 + slot * 5
 
 
 def read(entity, compound, field, expected):

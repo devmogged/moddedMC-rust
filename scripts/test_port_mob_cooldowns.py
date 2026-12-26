@@ -35,13 +35,27 @@ class CooldownTests(unittest.TestCase):
                 self.assertIn(f"bot hotbar {slot}", after)
                 self.assertEqual(script.count(f"{{SelectedItemSlot:{slot}}}"), 2)
             else:
-                self.assertIn("bot use-entity ravager 1025.5 100 1025.5 off", after)
+                self.assertIn("bot use-entity ravager 1031.5 100 1025.5 off", after)
                 self.assertNotIn("hotbar -106", script)
             guard = f'await 15 {row["refusal"]}'
             self.assertEqual(after.count(guard), 1)
             for phase in after.split(guard):
                 self.assertIn(f"Found 2 matching item && clear tester {item} 0", phase)
                 self.assertIn(f'Slot:{slot}b,id:"{item}",count:2', phase)
+
+    def test_same_chunk_tracking_and_teleport_witnesses_precede_paid_checks(self):
+        script = checks.render(self.spec).decode()
+        before, after = script.split("bot quit\nstop\nstart\n")
+        self.assertEqual({checks.arena_x(i) // 16 for i in range(3)}, {64})
+        self.assertIn("cmd tp tester 1031.5 100 1028.5\n" +
+                      checks.teleport_ack(1031) + "\ncmd save-all flush", before)
+        for slot in range(3):
+            x = checks.arena_x(slot)
+            for phase in (before, after):
+                witness = checks.teleport_ack(x)
+                visibility = f"bot expect entity-within 20 minecraft:ravager near {x}.5 100 1025.5 within 1 count 1"
+                self.assertIn(witness + "\n" + visibility, phase)
+        self.assertNotIn("cmd summon", after)
 
     def test_last_blocked_tick_and_first_open_tick_are_distinct(self):
         script = checks.render(self.spec).decode()
@@ -113,9 +127,9 @@ class CooldownTests(unittest.TestCase):
             with self.subTest(key=key), self.assertRaises(ValueError):
                 checks.render(dict(self.spec, case=[dict(row, **{key: "x\ncmd kill @e"})]))
 
-    def test_default_render_preserves_pre_witness_bytes(self):
+    def test_default_render_has_exact_reviewed_same_chunk_bytes(self):
         self.assertEqual(hashlib.sha256(checks.render(self.spec)).hexdigest(),
-                         "dc9436a3fe16865d071d9cc519bf29a14536c91407abc963e58a3a6b9cf23121")
+                         "de0727d803d7f73fbab1783808678d3497a1ebbcbe1dde440d2822acd87acc4e")
 
     def test_checked_in_witness_adds_readonly_observations_without_weakening_guards(self):
         plain = checks.render(self.spec).decode()
@@ -127,7 +141,7 @@ class CooldownTests(unittest.TestCase):
         scenario = ROOT / "tests/scenarios/saints-dragons-feeding-tick-observations.txt"
         self.assertEqual(scenario.read_bytes().replace(b"\r\n", b"\n"), expected)
         active = generated.decode()
-        restore = [checks.restore_actor(spec["carrier"], i, row, 1017 + i * 8)
+        restore = [checks.restore_actor(spec["carrier"], i, row, checks.arena_x(i))
                    for i, row in enumerate(spec["case"])]
         both = [line for side in ("before", "after")
                 for line in checks.clock_witness(side, spec["case"], [1])]
@@ -209,7 +223,7 @@ class CooldownTests(unittest.TestCase):
                     self.assertNotRegex(f"{other} has {other_score} sd_timer", regex)
         setup = list(checks.receipt_setup(
             {(row["tick"], row["case"]): (row["holder"], row["score"]) for row in spec["receipt"]}))
-        restored = [checks.restore_actor(spec["carrier"], i, row, 1017 + i * 8)
+        restored = [checks.restore_actor(spec["carrier"], i, row, checks.arena_x(i))
                     for i, row in enumerate(spec["case"])]
         for line in setup + restored:
             lines.remove(line)
