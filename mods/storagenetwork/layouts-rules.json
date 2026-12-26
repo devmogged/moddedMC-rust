@@ -144,5 +144,21 @@
         "(I)V"
       ]
     }
+  },
+  "inventory_limits": {
+    "CRADLE_HOLDER_LIMIT": {
+      "kind": "handler",
+      "owner": "com/lothrazar/storagenetwork/block/cradle/TileCradle$1",
+      "concrete": "com/lothrazar/storagenetwork/block/cradle/TileCradle$1",
+      "field": [
+        "com/lothrazar/storagenetwork/block/cradle/TileCradle",
+        "holder",
+        "Lnet/neoforged/neoforge/items/ItemStackHandler;"
+      ],
+      "constructor": [
+        "(Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/state/BlockState;)V",
+        "11d48f6b137afc5599a884072ad21ebe4c0fc457707e75942f97571c005d5840"
+      ]
+    }
   }
 }

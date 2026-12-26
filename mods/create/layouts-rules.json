@@ -97,5 +97,21 @@
   "saved_banks": {
     "MILLSTONE_SAVED_INPUT": "MILLSTONE_INPUT_SLOTS",
     "MILLSTONE_SAVED_OUTPUT": "MILLSTONE_OUTPUT_SLOTS"
+  },
+  "inventory_limits": {
+    "PACKAGER_SLOT_LIMIT": {
+      "kind": "handler",
+      "owner": "com/simibubi/create/content/logistics/packager/PackagerItemHandler",
+      "concrete": "com/simibubi/create/content/logistics/packager/PackagerItemHandler",
+      "field": [
+        "com/simibubi/create/content/logistics/packager/PackagerBlockEntity",
+        "inventory",
+        "Lcom/simibubi/create/content/logistics/packager/PackagerItemHandler;"
+      ],
+      "constructor": [
+        "(Lnet/minecraft/world/level/block/entity/BlockEntityType;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/state/BlockState;)V",
+        "25178648ea2f63e5b4d81705c99570f08f5da3ec49e0df95500c83145797abf7"
+      ]
+    }
   }
 }

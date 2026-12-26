@@ -116,5 +116,24 @@
       "delegate": "com/refinedmods/refinedstorage/common/iface/ExportedResourcesContainer",
       "container": "com/refinedmods/refinedstorage/common/support/resource/ResourceContainerImpl"
     }
+  },
+  "inventory_limits": {
+    "PATTERN_SLOT_LIMIT": {
+      "kind": "container",
+      "owner": "com/refinedmods/refinedstorage/common/autocrafting/PatternInventory",
+      "concrete": "com/refinedmods/refinedstorage/common/autocrafting/autocrafter/AutocrafterBlockEntity$1",
+      "field": [
+        "com/refinedmods/refinedstorage/common/autocrafting/autocrafter/AutocrafterBlockEntity",
+        "patternContainer",
+        "Lcom/refinedmods/refinedstorage/common/autocrafting/PatternInventory;"
+      ],
+      "constructor": [
+        "(Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/state/BlockState;)V",
+        "bd6d2a93809a6833dc9fb00f435078ce26ed67657a809744c72f2b873980bcab"
+      ],
+      "lineage": [
+        "com/refinedmods/refinedstorage/common/support/FilteredContainer"
+      ]
+    }
   }
 }

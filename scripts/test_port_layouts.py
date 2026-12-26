@@ -13,6 +13,7 @@ import port_batch
 import port_layouts
 import port_menu_slots
 import port_modules
+from port_factory_receivers import ClassIndex
 from port_test_fixture import JavaFixture
 
 GRID = """
@@ -591,6 +592,180 @@ class LayoutTest(JavaFixture):
             l.constructor_width({**methods, (delegate, "<fields>", "-"):
                                  [*methods[(delegate, "<fields>", "-")],
                                   ("INSTANCE", "this$0", f"L{owner};")]}, rule)
+
+    def test_real_fixed_physical_inventory_limits_and_additive_receipt(self):
+        l = port_layouts
+        classes = {
+            l.HANDLER_IFACE: "public interface IItemHandlerModifiable { int getSlotLimit(int slot); }",
+            l.HANDLER: """public class ItemStackHandler {
+                public ItemStackHandler(int size) {}
+                public int getSlotLimit(int slot) { return 64; }
+            }""",
+            l.MC_ITEM: "public class ItemStack {}",
+            l.MC_SIMPLE_CONTAINER: """import net.minecraft.world.item.ItemStack;
+                public class SimpleContainer {
+                    public SimpleContainer(int slots) {}
+                    public int getMaxStackSize() { return 64; }
+                    public int getMaxStackSize(ItemStack stack) { return 64; }
+                    public void changed() {}
+                }""",
+            "trial/HandlerOwner": """public class HandlerOwner {
+                private final DirectHandler inventory = new DirectHandler(this);
+            }""",
+            "trial/DirectHandler": """import net.neoforged.neoforge.items.IItemHandlerModifiable;
+                public class DirectHandler implements IItemHandlerModifiable {
+                    public DirectHandler(HandlerOwner owner) {}
+                    public int getSlotLimit(int slot) { return 1; }
+                }""",
+            "trial/Cradle": """import net.neoforged.neoforge.items.ItemStackHandler;
+                public class Cradle {
+                    private final ItemStackHandler inventory = new ItemStackHandler(9) {
+                        @Override public int getSlotLimit(int slot) { return 1; }
+                    };
+                }""",
+            "trial/Filtered": """import net.minecraft.world.SimpleContainer;
+                public class Filtered extends SimpleContainer { public Filtered(int slots) { super(slots); } }""",
+            "trial/Pattern": """import net.minecraft.world.item.ItemStack;
+                public class Pattern extends Filtered {
+                    public Pattern(int slots) { super(slots); }
+                    @Override public int getMaxStackSize() { return 1; }
+                    @Override public int getMaxStackSize(ItemStack stack) { return 1; }
+                }""",
+            "trial/PatternOwner": """public class PatternOwner {
+                private final Pattern inventory = new Pattern(9) {
+                    @Override public void changed() { super.changed(); }
+                };
+            }""",
+        }
+        self.compile_fixture(classes)
+        rules = {
+            "PACKAGE_LIMIT": dict(kind="handler", owner="trial/DirectHandler", concrete="trial/DirectHandler",
+                                  field=["trial/HandlerOwner", "inventory", "Ltrial/DirectHandler;"]),
+            "CRADLE_LIMIT": dict(kind="handler", owner="trial/Cradle$1", concrete="trial/Cradle$1",
+                                 field=["trial/Cradle", "inventory", f"L{l.HANDLER};"]),
+            "PATTERN_LIMIT": dict(kind="container", owner="trial/Pattern", concrete="trial/PatternOwner$1",
+                                  field=["trial/PatternOwner", "inventory", "Ltrial/Pattern;"],
+                                  lineage=["trial/Filtered"]),
+        }
+        selected = {cls for rule in rules.values() for cls in l.inventory_limit_sources(rule)}
+        jar = self.root / "limits.jar"
+        with zipfile.ZipFile(jar, "w") as archive:
+            archive.writestr("fabric.mod.json", '{"id":"trial","version":"1"}')
+            for cls in sorted(selected):
+                path = cls + ".class"
+                archive.write(self.root / path, path)
+        digest = hashlib.sha256(jar.read_bytes()).hexdigest()
+        with zipfile.ZipFile(jar) as archive:
+            hashes = {("class", path): hashlib.sha256(archive.read(path)).hexdigest()
+                      for path in archive.namelist() if path.endswith(".class")}
+            index = ClassIndex(archive, hashes, {"--tables": "<type>", "--settings": "<type>"})
+            index.require(selected)
+            methods = dict(index.tables["--tables"])
+            for rule in rules.values():
+                caller = rule["field"][0]
+                for name in ("<fields>", "<writes>"):
+                    key = (caller, name, "-")
+                    methods[key] = index.tables["--settings"][key]
+                ctor = methods[(caller, "<init>", "()V")]
+                rule["constructor"] = ["()V", hashlib.sha256(json.dumps(ctor, separators=(",", ":")).encode()).hexdigest()]
+        policy = {"inventory_limits": rules}
+        result = l.select(jar, policy, expected=digest)
+        self.assertEqual(result["inventory_limits"], dict(PACKAGE_LIMIT=1, CRADLE_LIMIT=1, PATTERN_LIMIT=1))
+        self.assertEqual(set(result["watched"]), {name + ".class" for name in selected})
+        for name in rules:
+            self.assertIn(f"pub(crate) const {name}: u8 = 1;\n".encode(), l.module(result))
+
+        # Exercise actual compiled method rows, then mutate only one proof fact.
+        pattern = rules["PATTERN_LIMIT"]
+        handler = rules["PACKAGE_LIMIT"]
+        crate_owner = "trial/HandlerOwner"
+        malformed = [
+            (pattern, {("trial/Pattern", "getMaxStackSize", f"(L{l.MC_ITEM};)I"):
+                       [("INSTANCE",), ("INT", "2"), ("IRETURN",)]}),
+            (pattern, {("trial/PatternOwner$1", "getMaxStackSize", "()I"):
+                       [("INSTANCE",), ("INT", "2"), ("IRETURN",)]}),
+            (handler, {("trial/DirectHandler", "getSlotLimit", "(I)I"):
+                       [("INSTANCE",), ("LOAD", "1"), ("IRETURN",)]}),
+            (handler, {(crate_owner, "<writes>", "-"): [*methods[(crate_owner, "<writes>", "-")],
+                       ("SETTER", crate_owner, "inventory", "Ltrial/DirectHandler;")]}),
+            (handler, {("trial/DirectHandler", "<type>", "java/lang/Object"): []}),
+        ]
+        for rule, changed in malformed:
+            with self.subTest(changed=changed), self.assertRaises(ValueError):
+                l.inventory_limit({**methods, **changed}, rule)
+        with self.assertRaisesRegex(ValueError, "review changed physical inventory limit constructor"):
+            l.inventory_limit(methods, {**handler, "constructor": ["()V", "0" * 64]})
+        # Even independently pinned modified bytecode cannot change the actual
+        # owning argument or substitute a computed integer in the allocation.
+        for rule, old_arg, new_arg in (
+                (handler, ("LOAD", "0"), ("LOAD", "1")),
+                (rules["CRADLE_LIMIT"], ("INT", "9"), ("LOAD", "1"))):
+            caller = rule["field"][0]
+            key = (caller, "<init>", "()V")
+            ctor = list(methods[key])
+            start = ctor.index(("NEW", rule["concrete"]))
+            call = next(i for i in range(start+2, len(ctor))
+                        if ctor[i][:3] == ("INVOKESPECIAL", rule["concrete"], "<init>"))
+            at = ctor.index(old_arg, start+2, call)
+            ctor[at] = new_arg
+            changed_rule = {**rule, "constructor": ["()V",
+                hashlib.sha256(json.dumps(ctor, separators=(",", ":")).encode()).hexdigest()]}
+            with self.subTest(argument=new_arg), self.assertRaises(ValueError):
+                l.inventory_limit({**methods, key: ctor}, changed_rule)
+        shadow = self.root / "limits-shadow.jar"
+        shadow.write_bytes(jar.read_bytes())
+        with zipfile.ZipFile(shadow, "a") as archive:
+            path = l.HANDLER + ".class"
+            archive.write(self.root / path, path)
+        with self.assertRaisesRegex(ValueError, "shadows a selected inventory dependency"):
+            l.select(shadow, policy)
+
+        # Exact same class archive: adopt prior subset, then allow only a new
+        # reviewed scalar family addition and its automatic exact class watches.
+        root = (self.root / "limits-repo").resolve()
+        port = root / "mods" / "trial"
+        (port / "src").mkdir(parents=True)
+        (port / "Cargo.toml").write_text('[package]\nname="trial"\nversion="0.1.0"\n')
+        rule_file = port / "layouts-rules.json"
+        output = port / l.OUTPUT
+        lock = port / port_modules.LOCK
+        prior = {"inventory_limits": {"PACKAGE_LIMIT": handler}}
+        rule_file.write_text(json.dumps(prior) + "\n")
+        old_output = l.module(l.select(jar, prior, expected=digest))
+        output.write_bytes(old_output)
+        entry = dict(port=str(port), jar=str(jar))
+        port_modules.refresh([entry], ["layouts"], explicit=True, write=True)
+        old_lock = lock.read_bytes()
+        for args in (["init", "-q"], ["add", "mods"],
+                     ["-c", "user.name=Test", "-c", "user.email=test@example.invalid",
+                      "commit", "-qm", "reviewed previous physical limit"]):
+            subprocess.run(["git", *args], cwd=root, check=True)
+        revision = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=root).decode().strip()
+        with patch.object(port_modules, "ROOT", root):
+            for bad, diagnostic in (
+                    ({"inventory_limits": {"PATTERN_LIMIT": pattern}}, "cannot edit or retire"),
+                    ({**policy, "watch": ["trial/Foreign"]}, "append newly selected"),
+                    ({**policy, "screens": {"EXTRA": ["trial/Filtered"]}}, "another layout rule")):
+                rule_file.write_text(json.dumps(bad) + "\n")
+                with self.subTest(bad=bad), self.assertRaisesRegex(ValueError, diagnostic):
+                    port_modules.refresh([entry], extend_inventory_limits=revision, explicit=True, write=True)
+                self.assertEqual(output.read_bytes(), old_output)
+                self.assertEqual(lock.read_bytes(), old_lock)
+            rule_file.write_text(json.dumps(policy) + "\n")
+            args = [str(jar), "--port-dir", str(port), "--modules", "--json",
+                    "--extend-inventory-limits", revision]
+            with redirect_stdout(io.StringIO()) as preview:
+                self.assertEqual(port_batch.main(args), 1)
+            self.assertEqual(set(json.loads(preview.getvalue())[0]["changes"]), {l.OUTPUT, port_modules.LOCK})
+            self.assertEqual(output.read_bytes(), old_output)
+            self.assertEqual(lock.read_bytes(), old_lock)
+            with redirect_stdout(io.StringIO()):
+                self.assertEqual(port_batch.main([*args, "--write"]), 0)
+                self.assertEqual(port_batch.main([str(jar), "--port-dir", str(port), "--modules", "--json"]), 0)
+            self.assertEqual(output.read_bytes(), l.module(result))
+            self.assertEqual(output.read_bytes().replace(b"pub(crate) const CRADLE_LIMIT: u8 = 1;\n", b"")
+                             .replace(b"pub(crate) const PATTERN_LIMIT: u8 = 1;\n", b""), old_output)
+            self.assertEqual(json.loads(lock.read_bytes())["sha256"], digest)
 
     def test_physical_device_coordinates_follow_real_backings_and_constructor(self):
         # View order is not storage identity: this range starts at native slot 4,

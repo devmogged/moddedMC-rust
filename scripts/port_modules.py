@@ -232,7 +232,7 @@ def prior_extension_rules(port, revision, family):
     return data
 
 
-def extension_policies(port, old, previous_rules, current_rules, family):
+def extension_policies(port, old, previous_rules, current_rules, family, layout_key=None):
     """Verify additive rule shape before either new policy can select a source."""
     rule = port / f"{family}-rules.json"
     prior = old["modules"].get(family)
@@ -242,7 +242,7 @@ def extension_policies(port, old, previous_rules, current_rules, family):
     before_policy = decode(previous_rules, rule)[0]
     after_policy = decode(current_rules, rule)[0]
     if family == "layouts":
-        check_width_extension_policies(before_policy, after_policy)
+        check_layout_extension_policies(before_policy, after_policy, layout_key or "constructor_widths")
         return before_policy
     if family != "block_defaults":
         raise ValueError("unsupported additive release extension")
@@ -263,29 +263,39 @@ def extension_policies(port, old, previous_rules, current_rules, family):
     return before_policy
 
 
-def check_width_extension_policies(before, after):
-    """Only add named constructor widths and optional exact newly selected class watches."""
+def layout_extension_spec(key):
+    if key == "constructor_widths":
+        return port_layouts.width_rules, port_layouts.width_sources, "constructor-width", "width", "usize"
+    if key == "inventory_limits":
+        return port_layouts.inventory_limit_rules, port_layouts.inventory_limit_sources, "inventory-limit", "limit", "u8"
+    raise ValueError("unsupported additive layout extension")
+
+
+def check_layout_extension_policies(before, after, key):
+    """Only add a single reviewed layout scalar family and newly selected watches."""
+    parse, sources, label, noun, _ = layout_extension_spec(key)
+
     def other(policy):
-        return json.dumps({k: v for k, v in policy.items() if k not in {"constructor_widths", "watch"}},
+        return json.dumps({k: v for k, v in policy.items() if k not in {key, "watch"}},
                           sort_keys=True, separators=(",", ":"))
 
     if not isinstance(before, dict) or not isinstance(after, dict) or other(before) != other(after):
-        raise ValueError("constructor-width extension cannot change another layout rule")
-    prior = port_layouts.width_rules(before.get("constructor_widths", {}))
-    selected = port_layouts.width_rules(after.get("constructor_widths", {}))
+        raise ValueError(f"{label} extension cannot change another layout rule")
+    prior = parse(before.get(key, {}))
+    selected = parse(after.get(key, {}))
     added = selected.keys() - prior.keys()
     if not added or any(name not in selected
                         or json.dumps(selected[name], sort_keys=True) != json.dumps(rule, sort_keys=True)
                         for name, rule in prior.items()):
-        raise ValueError("constructor-width extension cannot edit or retire an existing width")
+        raise ValueError(f"{label} extension cannot edit or retire an existing {noun}")
     old_watch = before.get("watch", [])
     new_watch = after.get("watch", [])
-    allowed = {cls for name in added for cls in port_layouts.width_sources(selected[name])}
+    allowed = {cls for name in added for cls in sources(selected[name])}
     if (not isinstance(old_watch, list) or not isinstance(new_watch, list)
             or not all(isinstance(cls, str) for cls in old_watch + new_watch)
             or len(set(new_watch)) != len(new_watch) or new_watch[:len(old_watch)] != old_watch
             or set(new_watch[len(old_watch):]) - allowed):
-        raise ValueError("constructor-width extension may only append newly selected class watches")
+        raise ValueError(f"{label} extension may only append newly selected class watches")
 
 
 def layout_screen_inputs(port, policy):
@@ -295,12 +305,12 @@ def layout_screen_inputs(port, policy):
 
 
 def extension_before(port, current, old, inputs, extension_rules):
-    family, previous_rules, reviewed_rules = extension_rules
+    family, previous_rules, reviewed_rules, layout_key = extension_rules
     rule = port / f"{family}-rules.json"
     output = port / output_path(port, family)
     if inputs.get(rule) != reviewed_rules or old["sha256"] != current["sha256"]:
         raise ValueError("extension requires unchanged reviewed rules and primary release")
-    before_policy = extension_policies(port, old, previous_rules, reviewed_rules, family)
+    before_policy = extension_policies(port, old, previous_rules, reviewed_rules, family, layout_key)
     if family == "block_defaults":
         before, proof = port_blocks.block_defaults_module(current["jar"], before_policy, current["sha256"])
     else:
@@ -309,7 +319,7 @@ def extension_before(port, current, old, inputs, extension_rules):
         if (library := before_policy.get("value_box_library")) is not None and (
                 not isinstance(library, dict) or library.get("sha256") != current["sha256"]
                 or library.get("jar") != Path(current["jar"]).name):
-            raise ValueError("constructor-width extension requires the unchanged primary layout library")
+            raise ValueError(f"{layout_extension_spec(layout_key)[2]} extension requires the unchanged primary layout library")
         project_record = port / port_sync.LOCK
         inputs.update(read_inputs([project_record, *layout_screen_inputs(port, before_policy)]))
         if inputs[project_record] is not None:
@@ -323,7 +333,7 @@ def extension_before(port, current, old, inputs, extension_rules):
 
 
 def check_extension(port, new, products, inputs, extension_rules, original):
-    family, previous_rules, reviewed_rules = extension_rules
+    family, previous_rules, reviewed_rules, layout_key = extension_rules
     proof, before = original
     rule = port / f"{family}-rules.json"
     if new["modules"][family]["rules"] != {rule.name: port_sync.digest(inputs[rule])}:
@@ -336,33 +346,37 @@ def check_extension(port, new, products, inputs, extension_rules, original):
         return
 
     # Require exact old layout proof and generated bytes apart from the new
-    # constructor constants and explicitly added class hashes.
+    # scalar constants and their reviewed class watches.
     before_policy = decode(previous_rules, rule)[0]
     after_policy = decode(reviewed_rules, rule)[0]
-    old_widths = proof.get("constructor_widths", {})
-    new_widths = selected.get("constructor_widths", {})
-    new_names = set(after_policy["constructor_widths"]) - set(old_widths)
+    _, sources, label, _, rust_type = layout_extension_spec(layout_key)
+    old_values = proof.get(layout_key, {})
+    new_values = selected.get(layout_key, {})
+    new_names = set(after_policy[layout_key]) - set(old_values)
     old_watch = proof["watched"]
     new_watch = selected["watched"]
     added_watch = {cls + ".class" for cls in after_policy.get("watch", [])
                    if cls not in before_policy.get("watch", [])}
-    if (set(new_widths) != set(after_policy["constructor_widths"])
-            or not new_names or any(new_widths.get(name) != value for name, value in old_widths.items())
-            or json.dumps({k: v for k, v in selected.items() if k not in {"constructor_widths", "watched"}},
+    if layout_key == "inventory_limits":
+        # Physical limit proofs automatically watch all of their real source classes.
+        added_watch.update(cls + ".class" for name in new_names for cls in sources(after_policy[layout_key][name]))
+    if (set(new_values) != set(after_policy[layout_key])
+            or not new_names or any(new_values.get(name) != value for name, value in old_values.items())
+            or json.dumps({k: v for k, v in selected.items() if k not in {layout_key, "watched"}},
                           sort_keys=True)
-            != json.dumps({k: v for k, v in proof.items() if k not in {"constructor_widths", "watched"}},
+            != json.dumps({k: v for k, v in proof.items() if k not in {layout_key, "watched"}},
                           sort_keys=True)
             or any(new_watch.get(name) != value for name, value in old_watch.items())
             or set(new_watch) != set(old_watch) | added_watch):
-        raise ValueError("constructor-width extension changed existing released layout proof")
+        raise ValueError(f"{label} extension changed existing released layout proof")
     remaining = products[family]
     for name in sorted(new_names):
-        raw = f"pub(crate) const {name}: usize = {new_widths[name]};\n".encode()
+        raw = f"pub(crate) const {name}: {rust_type} = {new_values[name]};\n".encode()
         if remaining.count(raw) != 1:
-            raise ValueError("constructor-width extension did not generate the exact new constant")
+            raise ValueError(f"{label} extension did not generate the exact new constant")
         remaining = remaining.replace(raw, b"", 1)
     if remaining != before:
-        raise ValueError("constructor-width extension changed existing generated layout bytes")
+        raise ValueError(f"{label} extension changed existing generated layout bytes")
     screen_inputs = layout_screen_inputs(port, before_policy)
     if read_inputs(screen_inputs) != {path: inputs[path] for path in screen_inputs}:
         raise ValueError("layout screen catalog changed during extension rendering")
@@ -929,16 +943,17 @@ def _prepared_entries(entries, scans, planned_locks, adopt, regenerate, bind_fac
 
 
 def refresh(entries, adopt=(), *, regenerate=(), bind_factory=(), factory_group=(), write=False, explicit=False,
-            jobs=1, extend_block_defaults=None, extend_constructor_widths=None):
+            jobs=1, extend_block_defaults=None, extend_constructor_widths=None, extend_inventory_limits=None):
     """Check every port before writing; use bounded parallel evidence only for independent ports."""
     with reuse_release_metadata(), reuse_class_tables():
         return _refresh(entries, adopt, regenerate=regenerate, bind_factory=bind_factory,
                         factory_group=factory_group, write=write, explicit=explicit, jobs=jobs,
-                        extend_block_defaults=extend_block_defaults, extend_constructor_widths=extend_constructor_widths)
+                        extend_block_defaults=extend_block_defaults, extend_constructor_widths=extend_constructor_widths,
+                        extend_inventory_limits=extend_inventory_limits)
 
 
 def _refresh(entries, adopt=(), *, regenerate=(), bind_factory=(), factory_group=(), write=False, explicit=False,
-             jobs=1, extend_block_defaults=None, extend_constructor_widths=None):
+             jobs=1, extend_block_defaults=None, extend_constructor_widths=None, extend_inventory_limits=None):
     scans = []
     ports = set()
     for entry in entries:
@@ -961,13 +976,17 @@ def _refresh(entries, adopt=(), *, regenerate=(), bind_factory=(), factory_group
         raise ValueError("adoption needs one explicit port and its reviewed release")
     planned_locks = {Path(entry["port"]): read_lock(Path(entry["port"])) for entry in entries}
     extensions = None
-    if extend_block_defaults is not None and extend_constructor_widths is not None:
+    choices = [(family, revision, key) for family, revision, key in (
+        ("block_defaults", extend_block_defaults, None),
+        ("layouts", extend_constructor_widths, "constructor_widths"),
+        ("layouts", extend_inventory_limits, "inventory_limits"),
+    ) if revision is not None]
+    if len(choices) > 1:
         raise ValueError("choose one additive extension family")
-    extension = (("block_defaults", extend_block_defaults) if extend_block_defaults is not None
-                 else ("layouts", extend_constructor_widths) if extend_constructor_widths is not None else None)
+    extension = choices[0] if choices else None
     required_rules = None
     if extension is not None:
-        family, revision = extension
+        family, revision, layout_key = extension
         if adopt or regenerate or bind_factory or factory_group or len(scans) != len(entries):
             raise ValueError("extend separately on unchanged primary releases")
         extensions = {}
@@ -977,10 +996,10 @@ def _refresh(entries, adopt=(), *, regenerate=(), bind_factory=(), factory_group
             prior_rules = prior_extension_rules(port, revision, family)
             rule = port / f"{family}-rules.json"
             reviewed_rules = read_inputs([rule])[rule]
-            extension_policies(port, lock, prior_rules, reviewed_rules, family)
-            extensions[port] = (family, prior_rules, reviewed_rules)
+            extension_policies(port, lock, prior_rules, reviewed_rules, family, layout_key)
+            extensions[port] = (family, prior_rules, reviewed_rules, layout_key)
         required_rules = {port: (port / f"{family}-rules.json", reviewed)
-                          for port, (family, _, reviewed) in extensions.items()}
+                          for port, (family, _, reviewed, _) in extensions.items()}
     workers = max(1, int(jobs or 1))
     parallel = None
     if extension is not None and extension[0] == "layouts":
@@ -1032,7 +1051,7 @@ def _refresh(entries, adopt=(), *, regenerate=(), bind_factory=(), factory_group
             if read_inputs(inputs) != inputs:
                 raise ValueError(f"{port}: inputs changed during module analysis")
         if extensions is not None:
-            for port, (family, prior_rules, _) in extensions.items():
+            for port, (family, prior_rules, _, _) in extensions.items():
                 if prior_extension_rules(port, extension[1], family) != prior_rules:
                     raise ValueError(f"{port}: previous rules changed before extension publication")
         # A partial update leaves the old receipt intact until its last file is in place.
