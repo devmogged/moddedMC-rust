@@ -40,19 +40,27 @@ await 10 Target is invulnerable to the given damage type
 # Actual accessible floor at both the outside and inside distances.
 cmd execute at @e[tag=sleeper,limit=1] run fill ~-4 ~-1 ~-4 ~20 ~-1 ~4 minecraft:stone
 cmd execute at @e[tag=sleeper,limit=1] run fill ~-4 ~ ~-4 ~20 ~4 ~4 minecraft:air
+await-cmd 15 ^Test passed$ && execute at @e[tag=sleeper,limit=1] if loaded ~8 ~ ~ if loaded ~16 ~ ~ if block ~8 ~-1 ~ minecraft:stone if block ~16 ~-1 ~ minecraft:stone if block ~8 ~ ~ minecraft:air if block ~16 ~ ~ minecraft:air
 cmd execute at @e[tag=sleeper,limit=1] run tp keeper ~16 ~ ~
 cmd effect give keeper minecraft:resistance 120 4 true
 cmd tick freeze
 await 10 The game is frozen
+# Independent vanilla effect clock verifies elapsed native ticks while frozen.
+cmd execute at @e[tag=sleeper,limit=1] run summon minecraft:pig ~-2 ~ ~3 {NoAI:1b,NoGravity:1b,Invulnerable:1b,PersistenceRequired:1b,Tags:["colossus_clock"]}
+await-cmd 8 ^Test passed[.] Count: 1$ && execute if entity @e[tag=colossus_clock,type=minecraft:pig]
+cmd effect give @e[tag=colossus_clock,limit=1] minecraft:glowing 20 0 true
+await-cmd 8 following entity data: 400$ && data get entity @e[tag=colossus_clock,limit=1] active_effects[0].duration
 cmd gamemode survival keeper
 await-cmd 8 ^Test passed[.] Count: 1$ && execute at @e[tag=sleeper,limit=1] if entity @a[name=keeper,distance=15.75..16.25,gamemode=survival]
 cmd tick sprint 40t
 await 30 \[bot\].*commands.tick.sprint.report
+await-cmd 8 following entity data: 360$ && data get entity @e[tag=colossus_clock,limit=1] active_effects[0].duration
 await-cmd 20 ^Test passed[.] Count: 1$ && execute if entity @e[tag=sleeper,nbt={data:{moddedmc:{mob:"legendary_monsters:overgrown_colossus",state:[B;76B,77B,67B,1B,1B,1B,0B,0B,0B,45B,0B,0B,0B]}}}]
 cmd execute at @e[tag=sleeper,limit=1] run tp keeper ~8 ~ ~
 await-cmd 8 ^Test passed[.] Count: 1$ && execute at @e[tag=sleeper,limit=1] if entity @a[name=keeper,distance=7.75..8.25,gamemode=survival]
 cmd tick sprint 12t
 await 30 \[bot\].*commands.tick.sprint.report
+await-cmd 8 following entity data: 348$ && data get entity @e[tag=colossus_clock,limit=1] active_effects[0].duration
 await-cmd 20 ^Test passed[.] Count: 1$ && execute if entity @e[tag=sleeper,nbt={data:{moddedmc:{mob:"legendary_monsters:overgrown_colossus",state:[B;76B,77B,67B,1B,1B,1B,0B,0B,0B,45B,0B,0B,0B]}}}]
 cmd damage @e[tag=sleeper,limit=1] 10 minecraft:generic
 await 10 Target is invulnerable to the given damage type
@@ -71,16 +79,21 @@ await-cmd 20 ^Test passed[.] Count: 1$ && execute positioned 0 164 0 if entity @
 await-cmd 8 following entity data: \[I; -?\d+, -?\d+, -?\d+, -?\d+\]$ && data get entity @e[tag=sleeper,limit=1] UUID
 cmd tick freeze
 await 10 The game is frozen
+await-cmd 8 ^Test passed[.] Count: 1$ && execute if entity @e[tag=colossus_clock,type=minecraft:pig]
+cmd effect give @e[tag=colossus_clock,limit=1] minecraft:glowing 20 0 true
+await-cmd 8 following entity data: 400$ && data get entity @e[tag=colossus_clock,limit=1] active_effects[0].duration
 cmd execute at @e[tag=sleeper,limit=1] run tp keeper ~8 ~ ~
 cmd gamemode survival keeper
 await-cmd 8 ^Test passed[.] Count: 1$ && execute at @e[tag=sleeper,limit=1] if entity @a[name=keeper,distance=7.75..8.25,gamemode=survival]
 cmd tick sprint 12t
 await 30 \[bot\].*commands.tick.sprint.report
+await-cmd 8 following entity data: 388$ && data get entity @e[tag=colossus_clock,limit=1] active_effects[0].duration
 await-cmd 20 ^Test passed[.] Count: 1$ && execute if entity @e[tag=sleeper,nbt={data:{moddedmc:{mob:"legendary_monsters:overgrown_colossus",state:[B;76B,77B,67B,1B,1B,1B,0B,0B,0B,45B,0B,0B,0B]}}}]
 cmd damage @e[tag=sleeper,limit=1] 10 minecraft:generic
 await 10 Target is invulnerable to the given damage type
 cmd tick sprint 90t
 await 30 \[bot\].*commands.tick.sprint.report
+await-cmd 8 following entity data: 298$ && data get entity @e[tag=colossus_clock,limit=1] active_effects[0].duration
 cmd gamemode creative keeper
 await-cmd 20 ^Test passed[.] Count: 1$ && execute if entity @e[tag=sleeper,nbt={data:{moddedmc:{mob:"legendary_monsters:overgrown_colossus",state:[B;76B,77B,67B,1B,0B,1B,0B,0B,0B,45B,0B,0B,0B]}}}]
 cmd effect give @e[tag=sleeper,limit=1] minecraft:slowness 30
