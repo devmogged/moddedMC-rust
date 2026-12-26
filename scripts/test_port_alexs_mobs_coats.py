@@ -49,6 +49,7 @@ class MoosePack(unittest.TestCase):
                     self.assertEqual(model["textures"], ids)
                     self.assertEqual(model["variant_textures"], {"antlered": ids[1]})
                     self.assertEqual(model["overlay_textures"], {"snowy": ids[2], "snowy_antlered": ids[3]})
+                    self.assertEqual(model["overlay_mode"], "cutout")
                     self.assertEqual(model["shadow_radius"], 0.8)
                     for name in expected:
                         path = staging.PREFIX + "textures/entity/" + name + ".png"

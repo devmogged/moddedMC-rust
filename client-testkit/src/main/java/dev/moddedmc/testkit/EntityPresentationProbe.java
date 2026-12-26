@@ -120,6 +120,8 @@ public final class EntityPresentationProbe {
         var selectedOverlay = (Identifier) value(frame, "overlay");
         result.addProperty("selected_overlay_texture", selectedOverlay == null ? null : selectedOverlay.toString());
         result.addProperty("selected_overlay_submissions", 0);
+        result.addProperty("selected_overlay_cutout_submissions", 0);
+        result.addProperty("selected_overlay_translucent_submissions", 0);
         result.addProperty("model", model.getClass().getName());
         result.addProperty("pose", pose);
         result.addProperty("elapsed_ticks", (Number) value(frame, "age"));
@@ -186,10 +188,17 @@ public final class EntityPresentationProbe {
             // Same actor, same frame and the actual render type; a selected texture alone
             // does not prove the overlay was submitted by the renderer.
             if (frame == targetFrame && material.isEmpty()
-                    && value(frame, "overlay") instanceof Identifier overlay
-                    && submit.renderType().equals(RenderTypes.entityTranslucent(overlay))) {
-                pending.addProperty("selected_overlay_submissions",
-                        pending.get("selected_overlay_submissions").getAsInt() + 1);
+                    && value(frame, "overlay") instanceof Identifier overlay) {
+                boolean translucent = submit.renderType().equals(RenderTypes.entityTranslucent(overlay));
+                // An identical base texture could otherwise make its own cutout pass count as snow.
+                boolean cutout = !overlay.equals(value(frame, "texture"))
+                        && submit.renderType().equals(RenderTypes.entityCutout(overlay));
+                if (translucent || cutout) {
+                    String field = cutout ? "selected_overlay_cutout_submissions" : "selected_overlay_translucent_submissions";
+                    pending.addProperty(field, pending.get(field).getAsInt() + 1);
+                    pending.addProperty("selected_overlay_submissions",
+                            pending.get("selected_overlay_submissions").getAsInt() + 1);
+                }
             }
             var field = submit.model().getClass().getDeclaredField("parts");
             field.setAccessible(true);

@@ -122,6 +122,7 @@ def bind_moose_coat(data):
     data["shadow_radius"] = 0.8
     data["variant_textures"] = {"antlered": antlered}
     data["overlay_textures"] = {"snowy": snowy, "snowy_antlered": snowy_antlered}
+    data["overlay_mode"] = "cutout"
 
 
 def emit_variant_rig(kind, rig, output, model, renderer, textures, load_texture, all_assets):

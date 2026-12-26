@@ -24,14 +24,14 @@ client use {"ticks":1}
 client wait_ticks {"ticks":6}
 cmd clear TestClient minecraft:snow 0
 expect Found 1 matching
-client entity_presentation {"entity":"00000000-0000-0000-0000-000000000ec2","expected":{"custom":true,"texture":"alexsmobs:textures/entity/moose_antlered.png","selected_overlay_texture":"alexsmobs:textures/entity/moose_snowy_antlered.png"},"ranges":{"selected_overlay_submissions":[1,4]}}
+client entity_presentation {"entity":"00000000-0000-0000-0000-000000000ec2","expected":{"custom":true,"texture":"alexsmobs:textures/entity/moose_antlered.png","selected_overlay_texture":"alexsmobs:textures/entity/moose_snowy_antlered.png","selected_overlay_translucent_submissions":0},"ranges":{"selected_overlay_submissions":[1,4],"selected_overlay_cutout_submissions":[1,4]}}
 freeze
 client disconnect
 restart
 client reconnect
 client wait_resource_pack {"required":true,"timeout_ms":60000}
 client camera {"pos":[0.5,150,-2],"yaw":0,"pitch":5}
-client-step 15 entity_presentation {"entity":"00000000-0000-0000-0000-000000000ec2","expected":{"custom":true,"texture":"alexsmobs:textures/entity/moose_antlered.png","selected_overlay_texture":"alexsmobs:textures/entity/moose_snowy_antlered.png"},"ranges":{"selected_overlay_submissions":[1,4]}}
+client-step 15 entity_presentation {"entity":"00000000-0000-0000-0000-000000000ec2","expected":{"custom":true,"texture":"alexsmobs:textures/entity/moose_antlered.png","selected_overlay_texture":"alexsmobs:textures/entity/moose_snowy_antlered.png","selected_overlay_translucent_submissions":0},"ranges":{"selected_overlay_submissions":[1,4],"selected_overlay_cutout_submissions":[1,4]}}
 cmd item replace entity TestClient hotbar.0 with minecraft:iron_shovel
 client hotbar_select {"slot":0}
 client look_at {"pos":[0.5,151.1,0.5]}
