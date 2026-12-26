@@ -221,15 +221,22 @@ pub(crate) fn undefined_hotbar_slot_overflow(
     let Some(id) = filters::item_id(stack) else {
         return false;
     };
-    matches_where(inventory, storage, stack, VoidMode::SlotOverflow, true, |settings| {
-        undefined_tracker_match(settings, &exact_full, || {
-            additional(settings, id)
-                || inventory.any_stack(|sample| {
-                    filters::item_id(sample) == Some(id)
-                        && filters::matches_sample(settings, stack, id, sample)
-                })
-        })
-    })
+    matches_where(
+        inventory,
+        storage,
+        stack,
+        VoidMode::SlotOverflow,
+        true,
+        |settings| {
+            undefined_tracker_match(settings, &exact_full, || {
+                additional(settings, id)
+                    || inventory.any_stack(|sample| {
+                        filters::item_id(sample) == Some(id)
+                            && filters::matches_sample(settings, stack, id, sample)
+                    })
+            })
+        },
+    )
 }
 
 fn undefined_tracker_match(
@@ -385,14 +392,22 @@ mod tests {
             ("match_components".into(), Value::Byte(1)),
         ]);
         let partial_called = std::cell::Cell::new(false);
-        assert!(!undefined_tracker_match(&settings, || false, || {
-            partial_called.set(true);
-            true
-        }));
-        assert!(undefined_tracker_match(&settings, || true, || {
-            partial_called.set(true);
-            false
-        }));
+        assert!(!undefined_tracker_match(
+            &settings,
+            || false,
+            || {
+                partial_called.set(true);
+                true
+            }
+        ));
+        assert!(undefined_tracker_match(
+            &settings,
+            || true,
+            || {
+                partial_called.set(true);
+                false
+            }
+        ));
         assert!(!partial_called.get());
         settings.insert("match_durability".into(), Value::Byte(0));
         assert!(undefined_tracker_match(&settings, || false, || true));
