@@ -11029,6 +11029,9 @@ pub struct MobsV1 {
     /// Validate the same owned candidate's native placement and spawner check
     /// at a loaded destination without doing a natural spawn or publishing it.
     pub biome_spawner_position: unsafe extern "C" fn(WorldRef, Pos, Pos, Str, Str) -> bool,
+    /// Set or clear the native saved PersistenceRequired flag. Does not override other
+    /// reasons a mob cannot naturally despawn. False for a non-mob.
+    pub set_persistent: unsafe extern "C" fn(EntityRef, bool) -> bool,
 }
 
 pub mod villager_poi_kind {
