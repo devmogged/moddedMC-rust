@@ -1,0 +1,21 @@
+{
+  "bindings": {
+    "crate_block": {
+      "field": [
+        "com/simibubi/create/AllShapes",
+        "CRATE_BLOCK_SHAPE"
+      ],
+      "initializer": "ff4441995dcaf1dbd0e5ac483b8689a00fa3b135c666e32bd458b422861cafc3",
+      "factory": [
+        "com/simibubi/create/AllShapes",
+        "cuboid"
+      ],
+      "consumer": [
+        "com/simibubi/create/content/logistics/crate/CrateBlock",
+        "getShape",
+        "5000eec5d068ddf988cdda0ca61092ac42b3904e5311188e8a37b12cad7daec2"
+      ],
+      "encoding": "pixels"
+    }
+  }
+}

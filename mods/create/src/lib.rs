@@ -117,6 +117,7 @@ mod redstone_memory;
 mod release_armor;
 mod release_block_components;
 mod release_block_defaults;
+mod release_block_shapes;
 mod release_block_landings;
 mod release_catalog;
 mod release_comparators;

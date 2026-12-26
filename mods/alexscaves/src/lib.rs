@@ -118,6 +118,7 @@ mod radiation;
 mod raycat;
 mod raygun;
 mod release_block_defaults;
+mod release_block_shapes;
 mod release_block_landings;
 mod release_block_strengths;
 mod release_book;

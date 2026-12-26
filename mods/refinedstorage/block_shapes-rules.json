@@ -1,0 +1,89 @@
+{
+  "bindings": {
+    "portable_grid_east": {
+      "field": [
+        "com/refinedmods/refinedstorage/common/storage/portablegrid/PortableGridBlock",
+        "SHAPE_VERTICAL_EAST"
+      ],
+      "initializer": "3b0e91f2d9ab589b424dbf8419d59ca057dc29cc9292ad6845e52b719d5cc91a",
+      "factory": [
+        "com/refinedmods/refinedstorage/common/storage/portablegrid/PortableGridBlock",
+        "box"
+      ],
+      "consumer": [
+        "com/refinedmods/refinedstorage/common/storage/portablegrid/PortableGridBlock",
+        "getShape",
+        "cda0fb529b8708c4d650c6a6aac7b78bbde622823ea0f6e32ed181cafb8e7723"
+      ],
+      "encoding": "collision"
+    },
+    "portable_grid_horizontal": {
+      "field": [
+        "com/refinedmods/refinedstorage/common/storage/portablegrid/PortableGridBlock",
+        "SHAPE_HORIZONTAL"
+      ],
+      "initializer": "3b0e91f2d9ab589b424dbf8419d59ca057dc29cc9292ad6845e52b719d5cc91a",
+      "factory": [
+        "com/refinedmods/refinedstorage/common/storage/portablegrid/PortableGridBlock",
+        "box"
+      ],
+      "consumer": [
+        "com/refinedmods/refinedstorage/common/storage/portablegrid/PortableGridBlock",
+        "getShape",
+        "cda0fb529b8708c4d650c6a6aac7b78bbde622823ea0f6e32ed181cafb8e7723"
+      ],
+      "encoding": "collision"
+    },
+    "portable_grid_north": {
+      "field": [
+        "com/refinedmods/refinedstorage/common/storage/portablegrid/PortableGridBlock",
+        "SHAPE_VERTICAL_NORTH"
+      ],
+      "initializer": "3b0e91f2d9ab589b424dbf8419d59ca057dc29cc9292ad6845e52b719d5cc91a",
+      "factory": [
+        "com/refinedmods/refinedstorage/common/storage/portablegrid/PortableGridBlock",
+        "box"
+      ],
+      "consumer": [
+        "com/refinedmods/refinedstorage/common/storage/portablegrid/PortableGridBlock",
+        "getShape",
+        "cda0fb529b8708c4d650c6a6aac7b78bbde622823ea0f6e32ed181cafb8e7723"
+      ],
+      "encoding": "collision"
+    },
+    "portable_grid_south": {
+      "field": [
+        "com/refinedmods/refinedstorage/common/storage/portablegrid/PortableGridBlock",
+        "SHAPE_VERTICAL_SOUTH"
+      ],
+      "initializer": "3b0e91f2d9ab589b424dbf8419d59ca057dc29cc9292ad6845e52b719d5cc91a",
+      "factory": [
+        "com/refinedmods/refinedstorage/common/storage/portablegrid/PortableGridBlock",
+        "box"
+      ],
+      "consumer": [
+        "com/refinedmods/refinedstorage/common/storage/portablegrid/PortableGridBlock",
+        "getShape",
+        "cda0fb529b8708c4d650c6a6aac7b78bbde622823ea0f6e32ed181cafb8e7723"
+      ],
+      "encoding": "collision"
+    },
+    "portable_grid_west": {
+      "field": [
+        "com/refinedmods/refinedstorage/common/storage/portablegrid/PortableGridBlock",
+        "SHAPE_VERTICAL_WEST"
+      ],
+      "initializer": "3b0e91f2d9ab589b424dbf8419d59ca057dc29cc9292ad6845e52b719d5cc91a",
+      "factory": [
+        "com/refinedmods/refinedstorage/common/storage/portablegrid/PortableGridBlock",
+        "box"
+      ],
+      "consumer": [
+        "com/refinedmods/refinedstorage/common/storage/portablegrid/PortableGridBlock",
+        "getShape",
+        "cda0fb529b8708c4d650c6a6aac7b78bbde622823ea0f6e32ed181cafb8e7723"
+      ],
+      "encoding": "collision"
+    }
+  }
+}

@@ -1082,6 +1082,154 @@ class ReleasedScalarComponentsProof(JavaFixture):
             self.assertEqual(port_factories.main([str(old), "--port", str(port), "--scalar-components"]), 2)
 
 
+class ReleasedFixedBlockShapesProof(JavaFixture):
+    def test_typed_switch_graph_is_opt_in_and_bounded(self):
+        body = [("TABLESWITCH", "3", "-1", "1", "0", "2"), ("ARETURN",), ("ARETURN",), ("ARETURN",)]
+        with self.assertRaisesRegex(ValueError, "unsupported saved-field control flow"):
+            port_classfile.control_edges(body, value_returns=True)
+        self.assertEqual(port_classfile.control_edges(body, value_returns=True, typed_switches=True)[0], (3, 1, 2))
+        for op in (("TABLESWITCH", "99", "0", "1"),
+                   ("LOOKUPSWITCH", "2", "0", "1", "0", "2"),
+                   ("TABLESWITCH", "3", "-2147483648", "1", "2147483647", "2"),
+                   ("LOOKUPSWITCH", "3", "bad", "2")):
+            with self.subTest(op=op), self.assertRaisesRegex(ValueError, "typed switch"):
+                port_classfile.control_edges([op, *body[1:]], value_returns=True, typed_switches=True)
+
+    def test_real_literal_direct_inherited_and_forwarded_block_boxes(self):
+        blocks = "net/minecraft/world/level/block/Block"
+        voxel = "net/minecraft/world/phys/shapes/VoxelShape"
+        getter_imports = """import net.minecraft.world.level.block.Block;
+            import net.minecraft.world.level.block.DirectionalBlock;
+            import net.minecraft.world.level.block.state.BlockState;
+            import net.minecraft.world.level.BlockGetter;
+            import net.minecraft.core.BlockPos;
+            import net.minecraft.world.phys.shapes.*;"""
+        signature = "public VoxelShape getShape(BlockState state, BlockGetter world, BlockPos pos, CollisionContext ctx)"
+        classes = {
+            voxel: "public class VoxelShape {}",
+            "net/minecraft/world/phys/shapes/CollisionContext": "public class CollisionContext {}",
+            "net/minecraft/world/level/block/state/BlockState": "public class BlockState { public int kind() { return 0; } }",
+            "net/minecraft/world/level/BlockGetter": "public interface BlockGetter {}",
+            "net/minecraft/core/BlockPos": "public class BlockPos {}",
+            blocks: """import net.minecraft.world.phys.shapes.VoxelShape;
+                public class Block {
+                    public static VoxelShape box(double a, double b, double c, double d, double e, double f) {
+                        return null;
+                    }
+                }""",
+            "net/minecraft/world/level/block/DirectionalBlock": "public class DirectionalBlock extends Block {}",
+            "trial/Shapes": getter_imports + """
+                public class Shapes {
+                    public static final VoxelShape DIRECT = Block.box(0, 0, 0, 16, 6, 16);
+                    public static final VoxelShape FORWARDED = cuboid(1, 0, 1, 15, 14, 15);
+                    public static final VoxelShape COMPUTED = Block.box(Math.random(), 0, 0, 16, 6, 16);
+                    public static final VoxelShape REORDERED = reorder(1, 0, 1, 15, 14, 15);
+                    public static VoxelShape MUTABLE = Block.box(0, 0, 0, 16, 6, 16);
+                    private static VoxelShape cuboid(double a, double b, double c, double d, double e, double f) {
+                        return Block.box(a, b, c, d, e, f);
+                    }
+                    private static VoxelShape reorder(double a, double b, double c, double d, double e, double f) {
+                        return Block.box(a, c, b, d, e, f);
+                    }
+                }""",
+            "trial/Device": getter_imports + "public class Device extends DirectionalBlock { " + signature + """
+                { return switch (state.kind()) { case 1 -> Shapes.FORWARDED; default -> Shapes.DIRECT; }; }
+                }""",
+            "trial/Bad": getter_imports + "public class Bad extends Block { " + signature + """
+                { return switch (state.kind()) {
+                    case 1 -> Shapes.COMPUTED; case 2 -> Shapes.REORDERED; default -> Shapes.MUTABLE;
+                }; }
+                }""",
+            "trial/Unused": getter_imports + "public class Unused extends Block { " + signature + """
+                { if (Shapes.DIRECT == null) return Shapes.FORWARDED; return Shapes.MUTABLE; } }""",
+            "trial/Base": getter_imports + "public class Base extends Block {}",
+            "trial/Inherited": getter_imports + """
+                public class Inherited extends Base {
+                    static final VoxelShape SHAPE = box(0, 0, 0, 16, 13.2, 16);
+                """ + signature + " { return SHAPE; } }",
+            "trial/Shadow": getter_imports + """
+                public class Shadow extends Block {
+                    public static VoxelShape box(double a, double b, double c, double d, double e, double f) {
+                        return null;
+                    }
+                    static final VoxelShape SHAPE = box(0, 0, 0, 16, 13.2, 16);
+                """ + signature + " { return SHAPE; } }",
+        }
+        self.compile_fixture(classes)
+        jar = self.root / "shapes.jar"
+        with zipfile.ZipFile(jar, "w") as archive:
+            archive.writestr("fabric.mod.json", '{"id":"trial","version":"1"}')
+            # Compile against local vanilla stubs but do not ship dependency
+            # classes in the synthetic release, just like the real archives.
+            for file in sorted((self.root / "trial").rglob("*.class")):
+                archive.write(file, file.relative_to(self.root).as_posix())
+        release = Release.members(jar)
+        with zipfile.ZipFile(jar) as archive:
+            index = port_factory_receivers.ClassIndex(archive, release.hashes, {"--typed-tables": "<type>"})
+            index.require({owner for owner in classes if owner.startswith("trial/")})
+            tables = index.tables["--typed-tables"]
+
+            def digest(code):
+                return hashlib.sha256(json.dumps(code, separators=(",", ":")).encode()).hexdigest()
+
+            def binding(owner, field, consumer, encoding):
+                code = tables[(owner, "<clinit>", "()V")]
+                store = ("PUTSTATIC", owner, field, port_blocks._SHAPE_VOXEL)
+                call = code[code.index(store) - 1]
+                getter = tables[(consumer, "getShape", port_blocks._SHAPE_GETTER)]
+                return dict(field=[owner, field], initializer=digest(code), factory=list(call[1:3]),
+                            consumer=[consumer, "getShape", digest(getter)], encoding=encoding)
+
+            direct = binding("trial/Shapes", "DIRECT", "trial/Device", "collision")
+            forwarded = binding("trial/Shapes", "FORWARDED", "trial/Device", "pixels")
+            inherited = binding("trial/Inherited", "SHAPE", "trial/Inherited", "collision")
+            bad = [(binding("trial/Shapes", "COMPUTED", "trial/Bad", "collision"), "nonliteral box"),
+                   (binding("trial/Shapes", "REORDERED", "trial/Bad", "collision"), "does not forward"),
+                   (binding("trial/Shapes", "MUTABLE", "trial/Bad", "collision"), "static final"),
+                   (binding("trial/Shapes", "DIRECT", "trial/Unused", "collision"), "not returned unchanged"),
+                   (binding("trial/Shadow", "SHAPE", "trial/Shadow", "collision"), "shadows vanilla"),
+                   (dict(inherited, encoding="pixels"), "fractional box"),
+                   (dict(direct, initializer="0" * 64), "changed static shape initializer"),
+                   (dict(direct, consumer=["trial/Device", "getShape", "0" * 64]), "changed released shape consumer")]
+        policy = {"bindings": {"direct": direct, "forwarded": forwarded, "inherited": inherited}}
+        output, proof = port_blocks.block_shapes_module(jar, policy, release.sha256)
+        self.assertEqual(proof["direct"]["coordinates"], [0, 0, 0, 16, 6, 16])
+        self.assertEqual(proof["forwarded"]["coordinates"], [1, 0, 1, 15, 14, 15])
+        self.assertEqual(proof["inherited"]["coordinates"], [0, 0, 0, 16, 13.2, 16])
+        self.assertIn(b"max: [1.0, 0.375, 1.0]", output)
+        self.assertIn(b"max: [15, 14, 15]", output)
+        self.assertIn(b"max: [1.0, 0.825, 1.0]", output)
+        for rule, message in bad:
+            with self.subTest(rule=rule), self.assertRaisesRegex(ValueError, message):
+                port_blocks.block_shapes_module(jar, {"bindings": {"bad": rule}}, release.sha256)
+
+        shadow_jar = self.root / "shadowed-vanilla-directional.jar"
+        with zipfile.ZipFile(jar) as original, zipfile.ZipFile(shadow_jar, "w") as archive:
+            for member in original.namelist():
+                archive.writestr(member, original.read(member))
+            shadow_member = "net/minecraft/world/level/block/DirectionalBlock.class"
+            archive.write(self.root / shadow_member, shadow_member)
+        shadow_release = Release.members(shadow_jar)
+        with self.assertRaisesRegex(ValueError, "shadows vanilla shape owner"):
+            port_blocks.block_shapes_module(shadow_jar, {"bindings": {"crate": forwarded}}, shadow_release.sha256)
+
+        port = self.root / "port"
+        (port / "src").mkdir(parents=True)
+        (port / "Cargo.toml").write_text('[package]\nname = "trial"\nversion = "0.1.0"\n', encoding="utf-8")
+        (port / "block_shapes-rules.json").write_text(json.dumps(policy), encoding="utf-8")
+        generated, lock = port / port_blocks.BLOCK_SHAPES, port / port_modules.LOCK
+        preview = port_modules.initial_modules(port, jar, ["block_shapes"], expected=release.sha256)
+        self.assertEqual(preview["changes"], [port_blocks.BLOCK_SHAPES])
+        self.assertFalse(generated.exists())
+        self.assertFalse(lock.exists())
+        port_modules.initial_modules(port, jar, ["block_shapes"], expected=release.sha256, write=True)
+        self.assertEqual(generated.read_bytes(), output)
+        self.assertFalse(lock.exists())
+        entry = dict(port=str(port), jar=str(jar))
+        port_modules.refresh([entry], ("block_shapes",), write=True, explicit=True)
+        self.assertEqual(port_modules.refresh([entry], explicit=True)[0]["changes"], [])
+
+
 class ReleasedBlockDefaultProof(JavaFixture):
     def fixture(self, *, wrong_catnip=False):
         # Synthetic JVM shapes, not a replacement for the original mod JAR.
