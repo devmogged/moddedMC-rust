@@ -88,11 +88,9 @@ public final class EntityPresentationProbe {
                 result.addProperty("tamable_sitting", wolf.isSitting);
             else if (living instanceof FelineRenderState cat)
                 result.addProperty("tamable_sitting", cat.isSitting);
-            // Read the same tracked client entity whose normal render submitted this frame.
-            // A server /data observation cannot tell us what the renderer actually knew.
+            // Use the tracked client entity whose normal world render submitted this frame.
             if (target instanceof LivingEntity tracked) {
-                result.addProperty("client_health", tracked.getHealth());
-                result.addProperty("client_max_health", tracked.getMaxHealth());
+                recordClientHealth(result, tracked.getHealth(), tracked.getMaxHealth());
             }
             recordLivingRotation(result, living.bodyRot, living.yRot, living.xRot);
             try {
@@ -108,6 +106,11 @@ public final class EntityPresentationProbe {
         } catch (ReflectiveOperationException | RuntimeException e) {
             error = "Entity presentation unavailable: " + e.getClass().getSimpleName();
         }
+    }
+
+    static void recordClientHealth(JsonObject result, float health, float maxHealth) {
+        result.addProperty("client_health", health);
+        result.addProperty("client_max_health", maxHealth);
     }
 
     // Values from the submitted living render state, not a second entity or server query.

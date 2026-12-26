@@ -104,10 +104,34 @@ impl Capture {
     reason = "the capture-mode bot reports the observed receipt to the scenario runner"
 )]
 fn report_recipe_book_receipt(payload: &[u8], retain_fences: bool) {
+    match recipe_book_receipt(payload, retain_fences) {
+        Some(RecipeBookReceipt::Full(entries)) => {
+            println!("[bot] captured full recipe-book replacement: {entries} entries");
+        }
+        Some(RecipeBookReceipt::Incremental(display, kind)) => {
+            println!("[bot] captured incremental recipe-book receipt: display {display} type {kind}");
+        }
+        None => {}
+    }
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum RecipeBookReceipt {
+    Full(i32),
+    Incremental(i32, i32),
+}
+
+// Full readiness is reported in capture mode. Incremental readiness needs
+// retained captures as well; it is not safe to infer packet absence from a
+// missing incremental log when MODDEDMC_BOT_CAPTURE_RETAIN is unset.
+fn recipe_book_receipt(payload: &[u8], retain_fences: bool) -> Option<RecipeBookReceipt> {
     if let Some(entries) = full_recipe_replacement_count(payload) {
-        println!("[bot] captured full recipe-book replacement: {entries} entries");
-    } else if retain_fences && let Some((display, kind)) = single_recipe_book_add(payload) {
-        println!("[bot] captured incremental recipe-book receipt: display {display} type {kind}");
+        Some(RecipeBookReceipt::Full(entries))
+    } else if retain_fences {
+        single_recipe_book_add(payload)
+            .map(|(display, kind)| RecipeBookReceipt::Incremental(display, kind))
+    } else {
+        None
     }
 }
 
@@ -139,6 +163,24 @@ mod tests {
         assert!(single_recipe_book_add(&[2, 1, 0, 0, 2, 0]).is_none());
         assert!(single_recipe_book_add(&[1, 1, 0, 0, 2, 1]).is_none());
         assert!(single_recipe_book_add(&[1, 1, 0]).is_none());
+    }
+
+    #[test]
+    fn receipt_readiness_is_gated_by_retained_capture_only_for_incremental_frames() {
+        let full = [2, 0, 1, 0, 1];
+        let grant = [1, 0xe4, 0x01, 1, 8, 7, 2, 0];
+        for retain in [false, true] {
+            assert_eq!(
+                recipe_book_receipt(&full, retain),
+                Some(RecipeBookReceipt::Full(2))
+            );
+            assert_eq!(recipe_book_receipt(&[], retain), None);
+        }
+        assert_eq!(recipe_book_receipt(&grant, false), None);
+        assert_eq!(
+            recipe_book_receipt(&grant, true),
+            Some(RecipeBookReceipt::Incremental(228, 1))
+        );
     }
 
     #[test]
