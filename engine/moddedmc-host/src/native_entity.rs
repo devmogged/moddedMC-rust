@@ -118,7 +118,7 @@ static PROJECTILES: LazyLock<RwLock<HashMap<String, NamedProjectile>>> =
 
 /// Logical names of committed native Interaction actors, independent of living mobs.
 /// The pack builder only needs names, not callbacks or carrier implementation details.
-pub(crate) fn registered_actor_kinds() -> BTreeSet<String> {
+pub fn registered_actor_kinds() -> BTreeSet<String> {
     PROJECTILES
         .read()
         .unwrap_or_else(PoisonError::into_inner)
