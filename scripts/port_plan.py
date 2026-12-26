@@ -111,6 +111,10 @@ def generated(entry, goals, *, products=None, peers=None, settings_bindings=None
                 policy, _ = decode(rules.read_bytes(), rules)
                 expected = port_item_profiles.released_drink_module(entry["jar"], policy, entry["sha256"])
                 row.update(profiles=len(policy["profiles"]))
+            elif name == "item_stack_limits":
+                policy, _ = decode(rules.read_bytes(), rules)
+                expected = port_item_profiles.released_stack_limits_module(entry["jar"], policy, entry["sha256"])
+                row.update(stack_profiles=len(policy["profiles"]))
             elif name == "item_cooldowns":
                 policy, _ = decode(rules.read_bytes(), rules)
                 expected = port_item_profiles.released_cooldown_module(entry["jar"], policy, entry["sha256"])

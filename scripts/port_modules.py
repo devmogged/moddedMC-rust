@@ -49,6 +49,7 @@ RUST = dict(goal="src/release_goals.rs", spawn="src/release_spawns.rs", sound="s
             trigger=port_triggers.OUTPUT,
             drink_timing=port_item_profiles.DRINK_TIMING_MODULE,
             item_cooldowns=port_item_profiles.ITEM_COOLDOWN_MODULE,
+            item_stack_limits=port_item_profiles.ITEM_STACK_LIMITS_MODULE,
             effect_applications=port_effects.EFFECT_APPLICATIONS, effect_definitions=port_effects.EFFECT_DEFINITIONS,
             tag_bindings=port_tags.BINDINGS_MODULE, damage_keys=port_tags.DAMAGE_KEYS_MODULE,
             world_tick_gates=port_hooks.WORLD_TICK_GATES, world_cues=port_mob_sounds.WORLD_CUES,
@@ -904,7 +905,7 @@ def _initial_prepared(tasks, workers):
 # closure in the batch planner. Other generators may consult implicit
 # color, screen, sound or related port resources; use the ordinary
 # single-port writer until their exact input closure is separately added.
-_INITIAL_BATCH_FAMILIES = {"block_defaults", "block_shapes", "block_strengths", "machine"}
+_INITIAL_BATCH_FAMILIES = {"block_defaults", "block_shapes", "block_strengths", "item_stack_limits", "machine"}
 
 
 def initial_batch(entries, families, *, write=False, jobs=1):

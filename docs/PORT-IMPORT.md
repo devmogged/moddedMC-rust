@@ -270,7 +270,7 @@ Families that require different explicitly pinned archives are staged
 separately. For the same new family in several independent ports, a JSON
 manifest of exact `{port, jar, sha256}` entries can use the same initial
 writer. The currently reviewed batch input closures are
-`block_defaults`, `block_shapes`, `block_strengths` and `machine`; other families still use one explicit port.
+`block_defaults`, `block_shapes`, `block_strengths`, `item_stack_limits` and `machine`; other families still use one explicit port.
 SHA-256 is mandatory for each archive, even when a port has a receipt;
 batch writes remain directly under `mods/`.
 
@@ -2117,6 +2117,8 @@ python scripts/port_batch.py cache/releases.json --verify-items target/mods --se
 ```
 
 Use `--verify-items` to check existing ports, including handwritten code. A disposable console command looks up each recognized ID in the running server. For simple constructors it also checks the effective stack limit, food properties and other supported components. A missing ID leaves its dependent checks unavailable. The report distinguishes a registration check alone (`registered only`) from a property check (`match`). A custom constructor can pass registration with all gameplay still unverified.
+
+For an already native item with an explicitly reviewed literal `Item.Properties.stacksTo` input, `item_stack_limits-rules.json` selects the exact primary release SHA-256, namespace, registration owner and field/ID, not the numeric limit. The bounded reader follows a direct Forge vanilla Item supplier, the admitted Create Registrate item/property transformer, or a Fabric direct ordinary/creative registration pair through the exact constructors and named identifier/holder bindings. It rejects repeated/computed property setters, unsupported callback/property chains, conditional or ambiguous registration, changed source and external API shadows. The generated `src/release_item_stack_limits.rs` contains requested literal input constants, not inferred effective item behavior or a new registration. Native callers keep their existing item semantics (including unrelated IDs with their own defaults). Generate new reviewed bytes with the existing `--initial-modules item_stack_limits` exact pinned primary release or manifest, review and write, then `--modules --adopt item_stack_limits` for the same primary; ordinary full modules verification preserves all previously adopted rows. Scope equivalence and real relevant gameplay separately; no old green replays merely because an identical numeric input is now generated.
 
 Inspect `cache/port-trials/items-*/results.json` for each ID, expected values, skip reasons and package hashes. Check conditional integrations, internal IDs and release pins before changing the port. Unknown registration schemes can leave a release with no entries. Use the generated Survival trial to exercise a new module and dedicated gameplay scenarios for interactions.
 

@@ -3,6 +3,7 @@
 //! controller graph.
 
 use crate::{
+    release_item_stack_limits::WIRELESS_GRID_STACK_LIMIT,
     settings::{self, Settings},
     stack::Stack,
     storage_policy::Redstone,
@@ -18,15 +19,22 @@ const MAX_UPGRADES: usize = 4;
 pub const RANGE: &str = "refinedstorage:range_upgrade";
 pub const CREATIVE_RANGE: &str = "refinedstorage:creative_range_upgrade";
 
-/// Both ordinary and creative wireless items use stacksTo(1) in v3.2.1.
-pub fn item_defaults(carrier: &str) -> Option<Vec<u8>> {
+/// Only the reviewed ordinary and creative Wireless Grid registrations use
+/// the released operand here. Other existing special defaults stay unchanged.
+pub fn item_defaults(id: &str, carrier: &str) -> Option<Vec<u8>> {
+    let stack_limit = match id {
+        "refinedstorage:wireless_grid" | "refinedstorage:creative_wireless_grid" => {
+            WIRELESS_GRID_STACK_LIMIT
+        }
+        _ => 1,
+    };
     fastnbt::to_bytes(&Compound::from([
         ("id".into(), Value::String(carrier.into())),
         (
             "components".into(),
             Value::Compound(Compound::from([(
                 "minecraft:max_stack_size".into(),
-                Value::Int(1),
+                Value::Int(stack_limit),
             )])),
         ),
     ]))
@@ -261,4 +269,28 @@ pub fn in_range(player: [f64; 3], at: Pos, range: u32) -> bool {
         + (player[1] - f64::from(at.y)).powi(2)
         + (player[2] - f64::from(at.z)).powi(2);
     square.is_finite() && square <= f64::from(range).powi(2)
+}
+
+#[cfg(test)]
+mod stack_limit_tests {
+    use super::*;
+
+    #[test]
+    fn released_wireless_stack_limits_match() -> Result<(), Box<dyn std::error::Error>> {
+        for (id, carrier) in [
+            ("refinedstorage:wireless_grid", "minecraft:compass"),
+            ("refinedstorage:creative_wireless_grid", "minecraft:compass"),
+            ("refinedstorage:wireless_autocrafting_monitor", "minecraft:compass"),
+            ("refinedstorage:network_card", "minecraft:map"),
+        ] {
+            let bytes = item_defaults(id, carrier).ok_or("missing item defaults")?;
+            let stack: Compound = fastnbt::from_bytes(&bytes)?;
+            let Some(Value::Compound(components)) = stack.get("components") else {
+                return Err("missing item components".into());
+            };
+            assert_eq!(components.get("minecraft:max_stack_size"), Some(&Value::Int(1)));
+            assert_eq!(stack.get("id"), Some(&Value::String(carrier.into())));
+        }
+        Ok(())
+    }
 }

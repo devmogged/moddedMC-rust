@@ -46,6 +46,7 @@ mod release_block_shapes;
 mod release_block_strengths;
 mod release_catalog;
 mod release_finishers;
+mod release_item_stack_limits;
 mod release_layouts;
 mod release_machine_owners;
 mod release_models;
@@ -821,7 +822,7 @@ impl Mod for RefinedStorage {
                 || Opened::item(id, wireless_energy::Remote::default()).is_some()
             {
                 let defaults =
-                    wireless::item_defaults(carrier).ok_or(RegistrationError::InvalidDefinition)?;
+                    wireless::item_defaults(id, carrier).ok_or(RegistrationError::InvalidDefinition)?;
                 early.item_defaults.add_item(reg, &item, &defaults)?;
             } else {
                 early.items.add_item(reg, &item)?;

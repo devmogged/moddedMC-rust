@@ -126,6 +126,7 @@ mod release_drink_timing;
 mod release_factories;
 mod release_fluids;
 mod release_item_maps;
+mod release_item_stack_limits;
 mod release_layouts;
 mod release_machine_owners;
 mod release_machine_recipes;

@@ -277,11 +277,8 @@ def deferred_scalar(methods, rule, namespace):
     return path
 
 
-def direct_scalar(methods, rule, namespace, metadata):
-    # Fabric callback proof includes the real main entry and registry kind.
-    (owner, entry, callback, direct, holder, ident, field, setter, kind) = (
-        rule[key] for key in ("owner", "entry", "callback", "direct", "holder", "identifier",
-                             "field", "setter", "kind"))
+def direct_registry_callback(methods, owner, entry, callback, direct, namespace, metadata):
+    """Shared exact Fabric entrypoint and actual direct registry callback proof."""
     if (metadata.get("id") != namespace or metadata.get("entrypoints", {}).get("main") != [entry.replace("/", ".")]
             or ("IMPLEMENTS", "net/fabricmc/api/ModInitializer") not in methods.get((entry, "<type>", owner), [])
             or ("IMPLEMENTS", callback) not in methods.get((direct, "<type>", "java/lang/Record"), [])):
@@ -305,6 +302,15 @@ def direct_scalar(methods, rule, namespace, metadata):
         raise ValueError("unproved direct scalar registry callback")
     scalar_lambda(methods, direct, forwarding[8], ("get", f"(Ljava/lang/Object;)L{_SUP};"),
                   "(Ljava/lang/Object;)Ljava/lang/Object;", [scalar_load(0), ("ARETURN",)])
+    return callback_desc, call_desc
+
+
+def direct_scalar(methods, rule, namespace, metadata):
+    # Fabric callback proof includes the real main entry and registry kind.
+    (owner, entry, callback, direct, holder, ident, field, setter, kind) = (
+        rule[key] for key in ("owner", "entry", "callback", "direct", "holder", "identifier",
+                             "field", "setter", "kind"))
+    callback_desc, call_desc = direct_registry_callback(methods, owner, entry, callback, direct, namespace, metadata)
     content = scalar_body(methods, entry, "registerContent", "()V", "INSTANCE")
     selected = [i for i, op in enumerate(content) if len(op) == 4 and
                 op[0] == "INVOKEVIRTUAL" and op[1] in {entry, owner} and op[2:] == ("registerDataComponents", call_desc)]
