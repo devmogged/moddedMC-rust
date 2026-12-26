@@ -68,6 +68,17 @@ class AuditTest(unittest.TestCase):
         first.update(launcher_signal="OutOfMemoryError")
         self.assertEqual(audit.failure_group(first, "failed"), "client-memory")
 
+    def test_unchanged_pack_with_competing_builds_still_needs_selection(self):
+        def plan(**counts):
+            audit.measure("intake-plan", dict(alternatives=2, **counts))
+            return 1
+        with patch.object(sys, "argv", ["intake", "--plan"]):
+            for row in ({}, {"drift": 2}, {"rejected": 1}, {"failed": 1}, {"reduced": 2}):
+                audit.run(lambda: plan(**row), "intake")
+        report = audit.summarize(self.files(), 0, 10**10)
+        self.assertEqual((report["nonzero"], report["plans_needing_selection"]), (5, 2))
+        self.assertEqual((report["plans_with_drift_only"], report["other_nonzero"]), (0, 3))
+
     def test_pack_and_preflight_counts_require_matching_completed_runs_and_exclude_private_fields(self):
         def measure(mode, code, **report):
             audit.measure(mode, dict(report, query="private", packages=["private.mmc"]))

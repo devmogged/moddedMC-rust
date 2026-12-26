@@ -2,6 +2,7 @@
 
 import graphlib
 import hashlib
+import io
 import json
 import os
 import re
@@ -158,6 +159,58 @@ def descriptor(raw, path, loader):
     return dict(mods=mods, required=sorted(required), client_required=sorted(client))
 
 
+def bundled(archive, loaders):
+    """Read only direct loader-declared descriptors. A match never admits a provider."""
+    members, issues, leads = defaultdict(set), [], []
+    for index, key, kinds in (("fabric.mod.json", "file", {"fabric"}),
+                              ("META-INF/jarjar/metadata.json", "path", {"forge", "neoforge"})):
+        kinds = kinds.intersection(loaders)
+        if not kinds or index not in archive.NameToInfo:
+            continue
+        try:
+            if archive.getinfo(index).file_size > MAX_DESCRIPTOR:
+                raise ValueError("oversized bundle index")
+            data = decode(archive.read(index), index)[0]
+            jars = data.get("jars", []) if isinstance(data, dict) else None
+            if not isinstance(jars, list) or len(jars) > MAX_DEPENDENCIES:
+                raise ValueError("invalid bundle index")
+            for item in jars:
+                name = item.get(key) if isinstance(item, dict) else None
+                if not isinstance(name, str) or not name.endswith(".jar") or name not in archive.NameToInfo:
+                    issues.append(f"{index} has a missing or invalid bundled JAR reference")
+                    continue
+                members[name].update(kinds)
+        except ARCHIVE_ERRORS as error:
+            issues.append(f"{index}: {error}"[:300])
+    entries, ids, remaining = MAX_ENTRIES, MAX_DEPENDENCIES, MAX_MEMBER
+    for member, kinds in sorted(members.items()):
+        try:
+            with zipfile.ZipFile(io.BytesIO(archive.read(member))) as child:
+                entries -= len(child.infolist())
+                if entries < 0:
+                    issues.append("bundled archive entry limit reached")
+                    break
+                for path, loader in LOADERS.items():
+                    if loader not in kinds or path not in child.NameToInfo:
+                        continue
+                    entry = child.getinfo(path)
+                    if (entry.orig_filename != path or entry.file_size > min(remaining, MAX_DESCRIPTOR) or entry.flag_bits & 1
+                            or entry.compress_type not in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED)
+                            or sum(e.filename == path for e in child.infolist()) != 1):
+                        raise ValueError(f"unsafe or ambiguous descriptor {path}")
+                    remaining -= entry.file_size
+                    meta = descriptor(child.read(entry), path, loader)
+                    names = sorted(set(meta["mods"]).union(meta.get("provides", [])))
+                    ids -= len(names)
+                    if ids < 0:
+                        issues.append("bundled mod ID limit reached")
+                        return leads, issues
+                    leads.append(dict(loader=loader, member=member, ids=names, environment=meta.get("environment")))
+        except ARCHIVE_ERRORS as error:
+            issues.append(f"{member}: {error}"[:300])
+    return leads, issues
+
+
 def inventory(path):
     """Check container limits, CRCs and importer paths without interpreting mod classes."""
     with zipfile.ZipFile(path) as archive:
@@ -190,11 +243,13 @@ def inventory(path):
             raise ValueError("no supported Fabric, Forge or NeoForge descriptor")
         if broken := archive.testzip():
             raise ValueError(f"corrupt archive member {broken!r}")
+        leads, issues = bundled(archive, loaders)
     mods = sorted({mod for meta in loaders.values() for mod in meta["mods"]})
     if len(mods) > MAX_IDS:
         raise ValueError("too many loader IDs for one release")
     return dict(mods=mods, loaders=loaders, members=len(entries), expanded=expanded,
-                classes=counts["class"], data=counts["data"], nested=counts["nested"])
+                classes=counts["class"], data=counts["data"], nested=counts["nested"],
+                bundled=leads, bundle_issues=issues)
 
 
 def port_for(mods):
@@ -404,6 +459,11 @@ def save(out, paths, locked, previous, limit, *, plan=False):
     print(f"{len(rows)} distinct local releases, {len(changes)} queued in {len(report['batches'])} batches, "
           f"{len(alternatives)} alternatives, {len(report['duplicates'])} duplicates, "
           f"{len(report['rejected'])} rejected. See {out / 'work.json'}.")
+    if report["missing_dependencies"]:
+        print(f'python scripts/mmc_port.py pack "{out}" --view dependencies')
+    if (alternatives or report["rejected"] or report["cycle_or_blocked"] or report["removed"]
+            or report["shared_libraries"] or any(row["bundle_issues"] for row in rows.values())):
+        print(f'python scripts/mmc_port.py pack "{out}" --view review')
     if plan:
         import port_intake_plan
         review = {key: len(report[key]) for key in ("rejected", "removed", "missing_dependencies",

@@ -330,7 +330,7 @@ def summarize(files, since, until, *, roots=()):
     nonzero_modes, group_seconds, mode_seconds = Counter(), Counter(), Counter()
     intervals = []
     totals = defaultdict(Counter)
-    nonzero = unconfirmed = pending = reviewed = 0
+    nonzero = unconfirmed = pending = reviewed = choices = 0
     for key, start in starts.items():
         end = ends.get(key)
         if not end or end["at"] >= until or end["at"] < start["at"]:
@@ -349,9 +349,11 @@ def summarize(files, since, until, *, roots=()):
                 if (start["mode"] in PREVIEWS and end["exit"] == 1 and key in previews
                         and start["at"] <= previews[key]["at"] <= end["at"]):
                     pending += 1
-                if (end["exit"] == 1 and counts.get("drift") and
-                        not any(counts.get(k) for k in ("failed", "reduced", "rejected", "alternatives"))):
-                    reviewed += 1
+                if end["exit"] == 1 and not any(counts.get(k) for k in ("failed", "reduced", "rejected")):
+                    if counts.get("alternatives"):
+                        choices += 1
+                    elif counts.get("drift"):
+                        reviewed += 1
             clipped = max(start["at"], since)
             intervals.append((clipped, end["at"]))
             mode_seconds[start["mode"]] += end["at"] - clipped
@@ -365,7 +367,8 @@ def summarize(files, since, until, *, roots=()):
         if "signature" in row:
             repeats[row["signature"]].append(row)
     return dict(completed=len(intervals), nonzero=nonzero, unconfirmed=unconfirmed,
-                previews_with_changes=pending, plans_with_drift_only=reviewed, other_nonzero=nonzero - pending - reviewed,
+                previews_with_changes=pending, plans_with_drift_only=reviewed, plans_needing_selection=choices,
+                other_nonzero=nonzero - pending - reviewed - choices,
                 counts=dict(totals),
                 unmatched_ends=sum(since <= end["at"] < until and key not in starts for key, end in ends.items()),
                 recorded_wall_s=coverage(intervals), modes=modes, nonzero_modes=nonzero_modes,

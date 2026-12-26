@@ -149,6 +149,57 @@ class IntakeTest(unittest.TestCase):
         self.get.assert_not_called()
         return out, json.loads((out / "work.json").read_bytes())
 
+    def read_pack(self, out, *args):
+        import mmc_port
+
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            self.assertEqual(mmc_port.main(["pack", str(out), *args]), 0, self.output.getvalue())
+        return json.loads(output.getvalue())
+
+    def test_declared_bundles_explain_repeated_needs_without_admitting_nested_or_client_providers(self):
+        provider = self.local_jar("lib.jar", dict(id="library", environment="client", provides=["alias"]))
+        nested = provider.read_bytes()
+        provider.unlink()
+        self.local_jar("pack.jar", dict(id="pack", jars=[{"file": "inner.jar"}, {"file": "bad.jar"}]),
+                       {"inner.jar": nested, "undeclared.jar": nested, "bad.jar": b"invalid"})
+        for name in ("first", "second"):
+            self.local_jar(name + ".jar", dict(id=name, depends={"alias": "*"}))
+        self.local_jar("forge.jar", members={"META-INF/mods.toml": """
+            [[mods]]
+            modId = "forge_only"
+            [[dependencies.forge_only]]
+            modId = "alias"
+            mandatory = true
+        """})
+        out, data = self.local("bundle")
+        self.assertEqual(len(data["missing_dependencies"]), 3)
+        self.assertTrue(all(not row["after"] for row in data["releases"]))
+        for path in Path("incoming").glob("*.jar"):
+            path.unlink()
+        fabric, forge = self.read_pack(out, "alias", "--view", "dependencies")["rows"]
+        self.assertEqual((fabric["consumers"], fabric["bundled_count"], forge["bundled_count"]), (2, 1, 0))
+        lead, = fabric["bundled"]
+        self.assertEqual((lead["port"], lead["member"], lead["environment"]), ("mods/pack", "inner.jar", "client"))
+        review, = self.read_pack(out, "--view", "review")["rows"]
+        self.assertIn("bad.jar", review["bundle_issues"][0])
+
+    def test_jarjar_leads_use_declared_paths_and_matching_loader_descriptors_only(self):
+        path = "META-INF/jars/nested.jar"
+        nested = self.local_jar("nested.jar", members={"META-INF/neoforge.mods.toml": '[[mods]]\nmodId="helper"'})
+        self.local_jar("outer.jar", members={
+            "META-INF/neoforge.mods.toml": '[[mods]]\nmodId="demo"\n[[dependencies.demo]]\nmodId="helper"',
+            "META-INF/jarjar/metadata.json": json.dumps(dict(jars=[dict(path=path)])),
+            path: nested.read_bytes()})
+        nested.unlink()
+        out, data = self.local("jarjar")
+        self.assertEqual(len(data["releases"]), 1)
+        need, = self.read_pack(out, "--view", "dependencies")["rows"]
+        self.assertEqual((need["category"], need["name"]), ("neoforge", "helper"))
+        lead, = need["bundled"]
+        self.assertEqual(lead["member"], path)
+        self.assertTrue(lead["consumer"])
+
     def test_local_loader_order_aliases_and_nested_client_payload(self):
         self.local_jar("a.JAR", dict(id="addon", depends={"alias": [">=1", "2"], "minecraft": "*"},
                                      recommends={"optional": "*"}))
@@ -363,7 +414,6 @@ class IntakeTest(unittest.TestCase):
         self.assertEqual(json.loads(Path("cache/same/plan.json").read_bytes())["counts"]["planned"], 0)
 
     def test_pack_reader_ranks_shared_targets_across_batches_and_bounds_advisory_results(self):
-        import mmc_port
         import port_intake_plan
 
         for i in range(8):
@@ -379,16 +429,11 @@ class IntakeTest(unittest.TestCase):
         with patch.object(port_suite.port_batch, "plan_report", side_effect=plan), patch("port_intake_local.MAX_BATCH", 4):
             out, _ = self.local("queue", "--plan")
         with patch.object(port_intake_plan, "analyze", side_effect=AssertionError("unexpected rescan")):
-            def read(*args):
-                output = io.StringIO()
-                with contextlib.redirect_stdout(output):
-                    self.assertEqual(mmc_port.main(["pack", str(out), *args]), 0)
-                return json.loads(output.getvalue())
-            shared, = read("server.tick", "--view", "shared")["rows"]
+            shared, = self.read_pack(out, "server.tick", "--view", "shared")["rows"]
             self.assertEqual((shared["port_count"], shared["omitted_ports"]), (8, 3))
-            self.assertEqual(read("mod7")["rows"][0]["plan"], "plans/0002.json")
-            self.assertEqual(read("--limit", "2", "--offset", "2")["next_offset"], 4)
-            self.assertEqual(read("--view", "updates")["matches"], 0)
+            self.assertEqual(self.read_pack(out, "mod7")["rows"][0]["plan"], "plans/0002.json")
+            self.assertEqual(self.read_pack(out, "--limit", "2", "--offset", "2")["next_offset"], 4)
+            self.assertEqual(self.read_pack(out, "--view", "updates")["matches"], 0)
 
     def test_overlapping_multi_id_alternatives_and_native_aliases_never_share_a_batch(self):
         self.local_jar("base.jar", dict(id="shared"))

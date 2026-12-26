@@ -57,7 +57,7 @@ For a failed Native `await-cmd`, look at `conditions` and `marker`. The assistan
 
 When a client disconnects, check `launcher_signal` first. The importer looks for known JVM errors in the last 256 KiB of that run's launcher log. A missing method calls for checking the compiled testkit and dependency versions. For an entity prerequisite failure, compare `requested`, `matches`, `chunk_loaded` and `nearest_cell`. The nearest entity of that type may be a different entity. Check player position, tracking and motion before changing the fixture. Keep the selector and original assertions intact.
 
-`nonzero` preserves every nonzero command result. `previews_with_changes` counts exit 1 only when the module generator explicitly recorded pending edits after computing its preview. `plans_with_drift_only` separates completed drift reports without rejected inputs, failed groups, alternate builds or reduced peers. `other_nonzero` includes older unexplained previews, usage errors and execution failures. `counts` sums completed planning and preflight observations across calls, including repeat inspections. These counts cannot measure completed mechanics. The audit does not log queries, class names or output from the assistant.
+`nonzero` preserves every nonzero command result. `previews_with_changes` counts exit 1 only when the module generator explicitly recorded pending edits after computing its preview. `plans_with_drift_only` separates completed drift reports. `plans_needing_selection` counts plans with competing builds or baselines, including those with drift. Neither includes rejected inputs, failed groups or reduced peers. `other_nonzero` includes older unexplained previews, usage errors and execution failures. `counts` sums completed planning and preflight observations across calls, including repeat inspections. These counts cannot measure completed mechanics. The audit does not log queries, class names or output from the assistant.
 
 Commands and tasks are counted by completion in the selected window. `recorded_wall_s` counts overlapping completed commands once and clips them at the window start. Mode durations, task runtimes and queue times are sums and can overlap. Queue time starts after prerequisites clear. A nonzero module preview can mean pending changes. Check unconfirmed starts, unmatched ends and invalid rows before drawing conclusions. Inspection commands, standalone builds, editing and reasoning are outside these timings. Missing time says nothing about idleness or CPU use. Track qualified mechanics and discoveries separately.
 
@@ -215,6 +215,8 @@ authority, and the refusal/payment order.
 
 ```sh
 python -B scripts/port_intake.py --local cache/jars --out cache/queue --plan
+python -B scripts/mmc_port.py pack cache/queue --view review
+python -B scripts/mmc_port.py pack cache/queue --view dependencies
 python -B scripts/mmc_port.py pack cache/queue --view shared
 python -B scripts/mmc_port.py pack cache/queue --view drift
 python -B scripts/port_intake.py --local cache/new-jars --against cache/queue/intake.lock.json --out cache/update --plan
@@ -224,6 +226,8 @@ python -B scripts/mmc_port.py pack cache/update --view updates
 Repeat `--local` for individual JARs or flat directories. Use a fresh output path under `cache/`. Local intake works offline. It hashes each input and publishes an independent verified copy under `cache/port-jars/local` on a filesystem supporting hard links. Use `--locked cache/queue/intake.lock.json` to replay the pins. Avoid copying release inputs into each worker checkout.
 
 Read `work.json` before distributing the listed batches. Each batch covers new or changed releases within importer limits. Resolve rejected inputs, alternate builds and shared libraries explicitly. Loaders, missing dependencies, cycles, nested archives and client scope are review leads. The ordering uses declared IDs and aliases and does not resolve version constraints. Check version, redistribution rights and actual dependencies separately. A successful intake can include rejected archives.
+
+Use `--view review` to find rejected files, competing builds, shared libraries, removals, bundle warnings and blocked releases. Use `--view dependencies` to group unresolved references by loader, ID and reason, ordered by affected releases. Both read local `work.json` even without `--plan`. Up to three candidate providers are shown from the first level of declared Fabric or JarJar bundles. Check the full release records for omitted candidates and `bundle_issues`. Check the outer release pin, loader, side, nested descriptor and version before acting. A name match never clears the dependency or queues a nested port. Older reports with `bundled_index: false` need a fresh intake for these leads.
 
 Add `--plan` to any local, Modrinth or locked intake to run the full static planner on each group of new and changed releases. It verifies both sides of updates and writes `plan.json` plus the full reports in `plans/`. No port files change. Exit 1 can mean drift, rejected archives, unresolved alternatives or incomplete analysis. Check the intake and plan reports. Use `--view failures` and `--view splits` to find failed groups. Results with `reduced` used a smaller peer set after a failure. Fix the cause and recheck the original group before relying on peer-dependent results.
 

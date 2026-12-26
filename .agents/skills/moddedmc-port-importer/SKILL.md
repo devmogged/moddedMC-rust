@@ -21,6 +21,7 @@ Quote an `@key` for one row and its tests. Add `--owner CLASS --method NAME --ca
 
 ```sh
 python scripts/port_intake.py --local cache/jars --out cache/queue --plan
+python scripts/mmc_port.py pack cache/queue --view dependencies
 python scripts/mmc_port.py pack cache/queue --view shared
 python scripts/port_batch.py cache/new.jar --plan --port-dir mods/demo --json
 ```

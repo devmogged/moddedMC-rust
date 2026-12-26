@@ -28,20 +28,68 @@ def next_rows(args):
                 next="Use slice with a quoted @key or a topic. Source order indicates no priority.")
 
 
+def intake_rows(data, view):
+    """Group declared needs by loader and ID without treating bundled names as proof."""
+    releases = {row["sha256"]: row for row in data["releases"]}
+    if view == "review":
+        for item in data["rejected"]:
+            yield dict(category="rejected", name=item["path"], reason=item["reason"])
+        blocked = set(data["cycle_or_blocked"])
+        for digest, row in releases.items():
+            reasons = [row["review"]] if "review" in row else []
+            if digest in blocked:
+                reasons.append("cycle or blocked")
+            if row.get("bundle_issues"):
+                reasons.append("inspect bundle")
+            if reasons:
+                yield dict(category="release", name=row["filename"], port=row["port"], sha256=digest,
+                           loaders=sorted(row["loaders"]), reasons=reasons,
+                           bundle_issues=row.get("bundle_issues", [])[:2])
+        for key, pins in data["shared_libraries"].items():
+            yield dict(category="shared library", name=key, ports=sorted({releases[p]["port"] for p in pins}),
+                       releases=len(pins))
+        for digest in data["removed"]:
+            yield dict(category="removed", sha256=digest)
+        return
+
+    groups, providers = defaultdict(set), defaultdict(list)
+    for dep in data["missing_dependencies"]:
+        groups[dep["loader"], dep["id"], dep["reason"]].add(dep["source"])
+    for digest, row in releases.items():
+        for lead in row.get("bundled", []):
+            for mod in lead["ids"]:
+                providers[lead["loader"], mod].append((digest, lead))
+    for (loader, mod, reason), sources in sorted(groups.items(), key=lambda x: (-len(x[1]), x[0])):
+        options = providers[loader, mod]
+        # A consumer's own bundle is often the most useful place to inspect.
+        options = sorted(options, key=lambda x: x[0] not in sources)
+        yield dict(category=loader, name=mod, reason=reason, consumers=len(sources),
+                   ports=sorted({releases[p]["port"] for p in sources}), bundled_count=len(options),
+                   bundled=[dict(port=releases[p]["port"], sha256=p, member=lead["member"],
+                                 environment=lead["environment"], consumer=p in sources,
+                                 review=releases[p].get("review")) for p, lead in options[:3]])
+
+
 def pack(args):
     """Page through a saved intake index without following paths from it or rescanning any JAR."""
     from port_jar import MAX_MEMBER, decode
 
-    path = safe_path(Path(os.path.abspath(args.folder)) / "plan.json")
+    local = args.view in ("dependencies", "review")
+    path = safe_path(Path(os.path.abspath(args.folder)) / ("work.json" if local else "plan.json"))
     with path.open("rb") as stream:
         raw = stream.read(MAX_MEMBER + 1)
     if len(raw) > MAX_MEMBER:
         raise ValueError("oversized pack index")
     data, _ = decode(raw, path)
-    if (not isinstance(data, dict) or data.get("format") != 1 or
-            not all(isinstance(data.get(key), list) for key in ("releases", "shared", "failures", "splits"))):
-        raise ValueError("expected the output directory of port_intake.py --plan")
-    rows = data["releases"] if args.view in ("releases", "drift", "updates") else data[args.view]
+    required = ("missing_dependencies", "rejected", "cycle_or_blocked") if local else ("shared", "failures", "splits")
+    if (not isinstance(data, dict) or type(data.get("format")) is not int or data["format"] != 1 or
+            (local and not isinstance(data.get("shared_libraries"), dict)) or
+            not all(isinstance(data.get(key), list) for key in ("releases", *required))):
+        raise ValueError(f"invalid importer index {path.name}")
+    if local:
+        rows = intake_rows(data, args.view)
+    else:
+        rows = data["releases"] if args.view in ("releases", "drift", "updates") else data[args.view]
     query = args.query.casefold()
     found, page = 0, []
     for row in rows:
@@ -73,9 +121,13 @@ def pack(args):
             item = dict(preview=json.dumps(item)[:1024], truncated=True)
         page.append(item)
     end = args.offset + len(page)
-    return dict(counts=data["counts"], intake_review=data["intake_review"], incomplete=data["incomplete"],
-                splits=len(data["splits"]), view=args.view, matches=found, rows=page,
-                next_offset=end if end < found else None,
+    result = dict(counts=data["counts"], view=args.view, matches=found, rows=page,
+                  next_offset=end if end < found else None)
+    if local:
+        return dict(result, bundled_index=all("bundled" in row for row in data["releases"]),
+                    scope="Local work.json only. Check all loader, side and version constraints. "
+                          "Up to three direct bundle candidates per dependency. No dependency resolved by name.")
+    return dict(result, intake_review=data["intake_review"], incomplete=data["incomplete"], splits=len(data["splits"]),
                 scope="Saved static index. Review the full group and work.json or intake.lock.json before acting.")
 
 
@@ -495,10 +547,11 @@ def main(argv=None):
             sub.add_argument("mod", help="port directory name, mod ID or exact checklist heading")
             sub.add_argument("topic", nargs="?", default="", help="quoted topic or @key")
         if name == "pack":
-            sub.add_argument("folder", type=Path, help="output folder from port_intake.py --plan")
+            sub.add_argument("folder", type=Path, help="local intake for review and dependencies, otherwise --plan output")
             sub.add_argument("query", nargs="?", default="", help="filter by port, SHA-256 or shared work")
             sub.add_argument("--view", default="releases",
-                             choices=("releases", "shared", "drift", "updates", "failures", "splits"))
+                             choices=("releases", "shared", "drift", "updates", "failures", "splits",
+                                      "dependencies", "review"))
         elif name == "next":
             sub.add_argument("--all", action="store_true", help="include checked entries")
         elif name == "checks":
