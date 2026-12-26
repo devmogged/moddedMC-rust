@@ -89,10 +89,10 @@ public final class MobEquipmentAnchors {
             var axis = axes.get(i);
             if (!axis.isJsonPrimitive() || !axis.getAsJsonPrimitive().isNumber())
                 throw new IllegalArgumentException("equipment anchor vector number");
-            float coordinate = axis.getAsFloat();
-            if (!Float.isFinite(coordinate) || Math.abs(coordinate) > limit)
+            double coordinate = axis.getAsDouble();
+            if (!Double.isFinite(coordinate) || Math.abs(coordinate) > limit)
                 throw new IllegalArgumentException("equipment anchor vector bounds");
-            result[i] = coordinate;
+            result[i] = (float) coordinate;
         }
         return new Offset(result[0], result[1], result[2]);
     }

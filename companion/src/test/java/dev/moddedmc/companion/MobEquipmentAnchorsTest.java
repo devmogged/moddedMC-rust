@@ -91,10 +91,12 @@ final class MobEquipmentAnchorsTest {
                 "[" + MAIN.replace("\"slot\":", "\"model\":\"example:fake\",\"slot\":") + "]",
                 "[" + MAIN.replace("[0,1,0]", "[0,1]") + "]",
                 "[" + MAIN.replace("[0,1,0]", "[0,5,0]") + "]",
+                "[" + MAIN.replace("[0,1,0]", "[0,4.00000001,0]") + "]",
                 "[" + MAIN.replace("[0,1,0]", "[0,1e99,0]") + "]",
                 "[" + MAIN.replace("[0,1,0]", "[0,\"1\",0]") + "]",
                 "[" + MAIN.replace("[0,1,0]", "[0,true,0]") + "]",
-                "[" + MAIN.replace("[0,90,0]", "[0,361,0]") + "]")) {
+                "[" + MAIN.replace("[0,90,0]", "[0,361,0]") + "]",
+                "[" + MAIN.replace("[0,90,0]", "[0,360.00000001,0]") + "]")) {
             var json = model();
             json.add("equipment_anchors", JsonParser.parseString(invalid));
             assertThrows(IllegalArgumentException.class, () -> MobModels.parse(json), invalid);
