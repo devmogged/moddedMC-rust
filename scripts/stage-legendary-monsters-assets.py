@@ -8,12 +8,13 @@ import argparse
 import hashlib
 import os
 import re
+import stat
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from zipfile import ZIP_DEFLATED, ZipFile
 
 from legacy_spawn_eggs import egg_assets, release_colors_with_digest
-from port_jar import Release
+from port_jar import Release, safe_path
 import port_structures
 
 
@@ -22,6 +23,7 @@ PREFIX = "assets/legendary_monsters/"
 NOTICE_PATH = PREFIX + "moddedmc/notices/legendary-monsters-2.2.4.txt"
 RELEASE_URL = "https://modrinth.com/mod/legendary-monsters/version/zkH9rSlF"
 RELEASE_SHA256 = "5a659453d7f439f36a1cdf0cb74eb29cfa98d2b6c693424157e2b67ecb16e136"
+NOTICE_MAX = 64 * 1024
 
 
 def eligible_asset(name):
@@ -60,7 +62,23 @@ def source_notice(port, release_digest):
         "Local packaging only; this receipt grants no redistribution rights.\n\n"
         "Checked-in source-code notice (describes the Rust source, not this local archive):\n"
     ).encode("utf-8")
-    return header + (port / "LICENSE.md").read_bytes()
+    license_path = safe_path(port / "LICENSE.md")
+    flags = os.O_RDONLY | getattr(os, "O_BINARY", 0) | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
+    with os.fdopen(os.open(license_path, flags), "rb") as notice:
+        if not stat.S_ISREG(os.fstat(notice.fileno()).st_mode):
+            raise ValueError("Checked-in source notice must be a regular file")
+        stamp = client_stamp(notice)
+        checked = safe_path(license_path).stat()
+        if (checked.st_dev, checked.st_ino) != stamp[:2]:
+            raise ValueError("Checked-in source notice was replaced")
+        raw = notice.read(NOTICE_MAX + 1)
+        if not raw or len(raw) > NOTICE_MAX or client_stamp(notice) != stamp:
+            raise ValueError("Missing, oversized or changed checked-in source notice")
+    try:
+        raw.decode("utf-8")
+    except UnicodeError as error:
+        raise ValueError("Checked-in source notice must be UTF-8 text") from error
+    return header + raw
 
 
 def stage(release, client, output):

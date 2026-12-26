@@ -315,6 +315,7 @@ jobs:
             docs
             engine/pumpkin
             mods/curios/resources/data/curios/curios/slots
+            mods/legendary-monsters
             tests/fixtures
             tests/scenarios
       - name: Verify pinned importer block data

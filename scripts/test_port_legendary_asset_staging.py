@@ -153,6 +153,37 @@ class LegendaryAssetStaging(unittest.TestCase):
             self.run_stage(lambda *_: iter(()), palette_digest="0" * 64)
         self.assertEqual(list(self.output.parent.iterdir()), [])
 
+    def test_source_notice_requires_nonempty_bounded_regular_input(self):
+        port = self.root / "port"
+        port.mkdir()
+        license_path = port / "LICENSE.md"
+        for raw in (b"", b"x" * (stage.NOTICE_MAX + 1)):
+            license_path.write_bytes(raw)
+            with self.assertRaisesRegex(ValueError, "Missing, oversized or changed"):
+                stage.source_notice(port, stage.RELEASE_SHA256)
+        license_path.write_bytes(b"\xff\xfe")
+        with self.assertRaisesRegex(ValueError, "must be UTF-8 text"):
+            stage.source_notice(port, stage.RELEASE_SHA256)
+        license_path.write_bytes(b"checked-in synthetic notice\n")
+        self.assertTrue(stage.source_notice(port, stage.RELEASE_SHA256).endswith(license_path.read_bytes()))
+        license_path.unlink()
+        license_path.mkdir()
+        with self.assertRaisesRegex(ValueError, "not a regular file"):
+            stage.source_notice(port, stage.RELEASE_SHA256)
+
+    def test_source_notice_refuses_linked_input(self):
+        port = self.root / "port"
+        port.mkdir()
+        license_path = port / "LICENSE.md"
+        target = self.root / "other-file.txt"
+        target.write_bytes(b"unrelated synthetic fixture")
+        try:
+            license_path.symlink_to(target)
+        except (OSError, NotImplementedError):
+            self.skipTest("creating test symlinks is unavailable")
+        with self.assertRaisesRegex(ValueError, "linked or indirect"):
+            stage.source_notice(port, stage.RELEASE_SHA256)
+
     def test_receipt_digest_matches_the_checked_in_module_and_palette_pins(self):
         port = Path(__file__).resolve().parents[1] / "mods/legendary-monsters"
         for name in ("module-lock.json", "release-egg-colors.json"):

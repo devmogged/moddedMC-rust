@@ -49,7 +49,8 @@ function Assert-LegendaryProvenance {
     # No release JAR, art or audio is needed: exercise the actual Python stager
     # with synthetic fixtures, then the ordinary real pack-mod.ps1 archive path.
     $assets = Join-Path $scratch 'legendary-provenance.zip'
-    python -B (Join-Path $PSScriptRoot 'test_port_legendary_asset_staging.py') --packer-fixture $assets
+    $python = if (Get-Command python3 -ErrorAction SilentlyContinue) { 'python3' } else { 'python' }
+    & $python -B (Join-Path $PSScriptRoot 'test_port_legendary_asset_staging.py') --packer-fixture $assets
     if ($LASTEXITCODE) { throw "Legendary synthetic asset staging failed ($LASTEXITCODE)" }
     $out = Join-Path $scratch 'legendary-provenance'
     & $packer -Crate 'legendary-monsters' -AssetPack $assets -OutDir $out
