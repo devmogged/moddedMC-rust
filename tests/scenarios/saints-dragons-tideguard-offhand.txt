@@ -1,0 +1,52 @@
+# Fresh single-mod actor; discover item use from regular server NBT, not hard-coded runtime IDs.
+mods target/mods/saints-dragons.mmc
+start
+botstart offqa
+await 65 \[bot\] joined as offqa
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd gamemode survival offqa
+cmd clear offqa
+cmd item replace entity offqa hotbar.0 with minecraft:stone 2
+cmd item replace entity offqa hotbar.1 with minecraft:cobblestone 3
+cmd item replace entity offqa weapon.offhand with saintsdragons:potion_of_tideguard[minecraft:potion_contents={potion:"minecraft:poison"}]
+bot hotbar 0
+wait 0.6
+bot use-item off
+wait 0.20
+bot release-item
+wait 2.20
+await-cmd 7 Found 1 matching item && clear offqa saintsdragons:potion_of_tideguard 0
+await-cmd 7 ^Test passed && execute unless data entity offqa active_effects[{id:"minecraft:poison"}] unless data entity offqa active_effects[{id:"minecraft:water_breathing"}] unless data entity offqa active_effects[{id:"minecraft:dolphins_grace"}]
+await-cmd 7 has the following entity data: \{(?!.*"?2:\d+"?:) && data get entity offqa Statistics
+bot use-item off
+wait 0.2
+cmd item replace entity offqa weapon.offhand with minecraft:feather 4
+wait 2.2
+await-cmd 7 Found 4 matching item && clear offqa minecraft:feather 0
+await-cmd 7 ^Test passed && execute unless data entity offqa active_effects[{id:"minecraft:poison"}] unless data entity offqa active_effects[{id:"minecraft:water_breathing"}]
+await-cmd 7 has the following entity data: \{(?!.*"?2:\d+"?:) && data get entity offqa Statistics
+cmd item replace entity offqa weapon.offhand with saintsdragons:potion_of_tideguard[minecraft:potion_contents={potion:"minecraft:poison"}]
+bot use-item off
+await-cmd 9 has the following entity data: (?=.*minecraft:water_breathing)(?=.*minecraft:dolphins_grace)(?!.*minecraft:poison) && data get entity offqa active_effects
+await-cmd 7 No items were found && clear offqa saintsdragons:potion_of_tideguard 0
+await-cmd 7 Found 2 matching item && clear offqa minecraft:stone 0
+await-cmd 7 Found 3 matching item && clear offqa minecraft:cobblestone 0
+await-cmd 7 No items were found && clear offqa minecraft:glass_bottle 0
+await-cmd 7 has the following entity data: (?=.*"?2:\d+"?: 1(?=[,}])) && data get entity offqa Statistics
+cmd effect clear offqa
+wait 0.25
+cmd item replace entity offqa weapon.offhand with saintsdragons:potion_of_tideguard[minecraft:potion_contents={potion:"minecraft:poison"}]
+await-cmd 6 Found 1 matching item && clear offqa saintsdragons:potion_of_tideguard 0
+bot use-item off
+wait 0.20
+bot hotbar 1
+await-cmd 9 has the following entity data: (?=.*minecraft:water_breathing)(?=.*minecraft:dolphins_grace)(?!.*minecraft:poison) && data get entity offqa active_effects
+await-cmd 7 No items were found && clear offqa saintsdragons:potion_of_tideguard 0
+await-cmd 7 Found 2 matching item && clear offqa minecraft:stone 0
+await-cmd 7 Found 3 matching item && clear offqa minecraft:cobblestone 0
+await-cmd 7 No items were found && clear offqa minecraft:glass_bottle 0
+await-cmd 7 has the following entity data: (?=.*"?2:\d+"?: 2(?=[,}])) && data get entity offqa Statistics
+bot quit
+stop
+reject-log (?i)panicked|failed to register|\[bot\] error
