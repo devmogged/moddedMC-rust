@@ -278,9 +278,11 @@ Families that require different explicitly pinned archives are staged
 separately. For the same new family in several independent ports, a JSON
 manifest of exact `{port, jar, sha256}` entries can use the same initial
 writer. The currently reviewed batch input closures are
-`block_defaults` and `machine`; other families still use one explicit port.
+`block_defaults`, `block_shapes`, `block_strengths`, `item_stack_limits` and `machine`; other families still use one explicit port.
 SHA-256 is mandatory for each archive, even when a port has a receipt;
 batch writes remain directly under `mods/`.
+
+The optional `block_strengths-rules.json` and generated `src/release_block_strengths.rs` select exact release-primary class hashes and literal `Properties.strength(F/FF)` arguments in fresh constructor properties or direct static Identifier-to-properties helpers. Reviewed helper consumers and forwarding constructors keep the native adopter's owner relationship explicit. The output contains only selected f32 strength bits; it does not infer inherited material, resistance when unselected, map color, sound, tool tags or external superclass behavior. The existing review-only material probe and ordinary block generation are unchanged.
 
 ```sh
 python scripts/port_batch.py cache/initial.json --initial-modules block_defaults --json -j 1
@@ -295,6 +297,43 @@ creates only missing files after every analysis has passed. No receipt is
 written. Adopt each reviewed port separately using the existing command.
 Existing locked generators still use the normal update, `--against` and
 `--regenerate` paths below.
+
+`block_shapes` binds specific released static final `VoxelShape` fields to
+an exact initializer, literal six-double `Block.box` call (or a verified
+same-class operand-for-operand helper), and an exact block shape getter
+that returns each chosen field unchanged. The rules pin the complete
+normalized initializer and consumer method digests. Select `pixels` for integral
+`ShapeBox` coordinates or `collision` for normalized `CollisionBox`
+coordinates, including bounded fractional pixels. The generator does not infer shape selectors, rotations,
+compound geometry or different collision/outline behavior. Review the
+native adopter against its existing bit-exact coordinates before locking
+this family; a changed source or selector requires review. Exclude other
+mod archives and ambiguous or shadowed dependencies.
+
+Existing primary startup defaults can grow without hand-writing generated
+Rust or replacing a reviewed lock. For the additive scalar case, use
+`--modules --extend-settings PRIOR_COMMIT` with the full commit containing
+the exact prior tracked settings rules. On an unchanged primary release,
+the generator first reproduces the old rule's selected field proofs and its
+locked output bytes. A flat TOML policy can add explicitly selected scalar
+paths and types; a multi-owner policy can append independent TOML scalar
+sections, retaining the earlier section order, selected fields and typed
+startup bindings.
+Provider-dependent policies, templates, retired fields and edits to any old
+rule are not this path. The parent verifies the old field projection, new
+selected names, all observed inputs and sibling receipts before writing.
+For example, use the pinned release manifest for the three affected owners:
+
+```sh
+python scripts/port_batch.py cache/same-releases.json --modules --extend-settings PRIOR_COMMIT --json -j 1
+python scripts/port_batch.py cache/same-releases.json --modules --extend-settings PRIOR_COMMIT --json -j 3 --write
+python scripts/port_batch.py cache/same-releases.json --modules --json -j 3
+```
+
+The manifest has ordinary `{port, jar}` entries; the existing lock pins the
+primary archive. Review actual generated values and unchanged native
+consumers. A generated default does not by itself add live configuration
+behavior or establish any other gameplay parity.
 
 On updates, supply a single pair or the pack manifest with `against` for every changed release. A preview exits 1 for pending changes. The updater reproduces the recorded release with the checked-in rules, checks for removed spawns and changed egg bindings, then checks every local output before writing. Batch writes require existing ports directly under `mods/`. Run the same update again after an interruption. Each file is replaced separately and the lock is written last for each port.
 
@@ -2086,6 +2125,8 @@ python scripts/port_batch.py cache/releases.json --verify-items target/mods --se
 ```
 
 Use `--verify-items` to check existing ports, including handwritten code. A disposable console command looks up each recognized ID in the running server. For simple constructors it also checks the effective stack limit, food properties and other supported components. A missing ID leaves its dependent checks unavailable. The report distinguishes a registration check alone (`registered only`) from a property check (`match`). A custom constructor can pass registration with all gameplay still unverified.
+
+For an already native item with an explicitly reviewed literal `Item.Properties.stacksTo` input, `item_stack_limits-rules.json` selects the exact primary release SHA-256, namespace, registration owner and field/ID, not the numeric limit. The bounded reader follows a direct Forge vanilla Item supplier, the admitted Create Registrate item/property transformer, or a Fabric direct ordinary/creative registration pair through the exact constructors and named identifier/holder bindings. It rejects repeated/computed property setters, unsupported callback/property chains, conditional or ambiguous registration, changed source and external API shadows. The generated `src/release_item_stack_limits.rs` contains requested literal input constants, not inferred effective item behavior or a new registration. Native callers keep their existing item semantics (including unrelated IDs with their own defaults). Generate new reviewed bytes with the existing `--initial-modules item_stack_limits` exact pinned primary release or manifest, review and write, then `--modules --adopt item_stack_limits` for the same primary; ordinary full modules verification preserves all previously adopted rows. Scope equivalence and real relevant gameplay separately; no old green replays merely because an identical numeric input is now generated.
 
 Inspect `cache/port-trials/items-*/results.json` for each ID, expected values, skip reasons and package hashes. Check conditional integrations, internal IDs and release pins before changing the port. Unknown registration schemes can leave a release with no entries. Use the generated Survival trial to exercise a new module and dedicated gameplay scenarios for interactions.
 

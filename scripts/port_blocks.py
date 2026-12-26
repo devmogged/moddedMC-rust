@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import math
 import re
 import zipfile
 from collections import Counter, defaultdict
@@ -2731,6 +2732,174 @@ def placement_oriented(methods, method, ops, enum):
                       ("GETSTATIC","java/util/Locale","ROOT","Ljava/util/Locale;"),
                       ("INVOKEVIRTUAL","java/lang/String","toLowerCase","(Ljava/util/Locale;)Ljava/lang/String;")]:bad()
     return (down[1],up[1]),cycle
+
+BLOCK_SHAPES = "src/release_block_shapes.rs"
+_SHAPE_VOXEL = "Lnet/minecraft/world/phys/shapes/VoxelShape;"
+_SHAPE_BOX_CALL = "(DDDDDD)" + _SHAPE_VOXEL
+_SHAPE_GETTER = (
+    "(Lnet/minecraft/world/level/block/state/BlockState;"
+    "Lnet/minecraft/world/level/BlockGetter;"
+    "Lnet/minecraft/core/BlockPos;"
+    "Lnet/minecraft/world/phys/shapes/CollisionContext;)" + _SHAPE_VOXEL
+)
+_SHAPE_BOX_NAMES = {"box", "m_49796_"}
+_SHAPE_GETTER_NAMES = {"getShape", "m_5940_"}
+
+
+def _shape_method_digest(code, expected):
+    return hashlib.sha256(json.dumps(code, separators=(",", ":")).encode()).hexdigest() == expected
+
+
+def _shape_block_lineage(index, methods, owner, unshadowed_method=None):
+    """A local class really inherits the selected vanilla Block method."""
+    seen = set()
+    # The existing reviewed vanilla Block/DirectionalBlock profile may
+    # terminate the consumer ancestry. Literal factory inheritance is
+    # narrower: it must reach the actual vanilla Block declaration.
+    terminals = _DEFAULT_EMPTY_BUILDERS if unshadowed_method is None else {BLOCK}
+    for _ in range(12):
+        if owner in terminals:
+            if any(("class", terminal + ".class") in index.hashes or terminal in index.versioned
+                   for terminal in {BLOCK, owner}):
+                raise ValueError("release shadows vanilla shape owner")
+            return
+        if owner in seen:
+            break
+        seen.add(owner)
+        index.require({owner})
+        if unshadowed_method and (owner, unshadowed_method, _SHAPE_BOX_CALL) in methods:
+            raise ValueError("local class shadows vanilla shape factory")
+        rows = list(owner_method_items(methods, owner, "<type>"))
+        if len(rows) != 1:
+            break
+        owner = rows[0][0][2]
+    raise ValueError("unproved shape Block ancestry")
+
+
+def _shape_box_factory(index, methods, field_owner, call):
+    """Only a vanilla box or a same-class complete literal-operand passthrough."""
+    if call[0] != "INVOKESTATIC" or call[-1] != _SHAPE_BOX_CALL:
+        raise ValueError("unproved static shape factory")
+    owner, method = call[1:3]
+    if method in _SHAPE_BOX_NAMES:
+        _shape_block_lineage(index, methods, owner, method)
+        return call[1:]
+    if owner != field_owner:
+        raise ValueError("unproved external shape helper")
+    body = methods.get((owner, method, _SHAPE_BOX_CALL), [])
+    expected = [("STATIC",), *(("LOAD", str(i)) for i in range(0, 12, 2))]
+    if (len(body) != len(expected) + 2 or body[:len(expected)] != expected
+            or body[-1] != ("ARETURN",) or len(body[-2]) != 4
+            or body[-2][0] != "INVOKESTATIC" or body[-2][2] not in _SHAPE_BOX_NAMES
+            or body[-2][3] != _SHAPE_BOX_CALL):
+        raise ValueError("shape helper does not forward all original operands")
+    _shape_block_lineage(index, methods, body[-2][1], body[-2][2])
+    return body[-2][1:]
+
+
+def _shape_literal(index, methods, rule):
+    owner, field = rule["field"]
+    index.require({owner})
+    named = [op for op in methods.get((owner, "<fields>", "-"), ())
+             if len(op) == 3 and op[1] == field]
+    if named != [("STATIC", field, _SHAPE_VOXEL)]:
+        raise ValueError("shape is not a unique static final field")
+    store = ("PUTSTATIC", owner, field, _SHAPE_VOXEL)
+    code = methods.get((owner, "<clinit>", "()V"), [])
+    if not _shape_method_digest(code, rule["initializer"]):
+        raise ValueError("review changed static shape initializer")
+    body, edges, predecessors = _default_cfg(code, "STATIC")
+    if (body.count(store) != 1 or sum(ops.count(store) for _, ops in owner_method_items(methods, owner)) != 1):
+        raise ValueError("shape initializer is absent or repeated")
+    end = body.index(store)
+    start = end - 7
+    if (start < 0 or body[end - 1] != ("INVOKESTATIC", *rule["factory"], _SHAPE_BOX_CALL)
+            or not _default_unconditional(body, edges, predecessors, start, end)):
+        raise ValueError("unproved static block shape initializer")
+    operands = body[start:end - 1]
+    if len(operands) != 6 or any(len(op) != 2 or op[0] != "DOUBLE" for op in operands):
+        raise ValueError("computed or nonliteral box coordinate")
+    values = [float(op[1]) for op in operands]
+    if (not all(math.isfinite(value) and 0 <= value <= 16 for value in values)
+            or any(low >= high for low, high in zip(values[:3], values[3:]))
+            or any(low / 16 >= high / 16 for low, high in zip(values[:3], values[3:]))):
+        raise ValueError("invalid bounded block shape")
+    if rule["encoding"] == "pixels" and not all(value.is_integer() for value in values):
+        raise ValueError("fractional box cannot become an integral ShapeBox")
+    final_factory = _shape_box_factory(index, methods, owner, body[end - 1])
+
+    consumer_owner, name, digest = rule["consumer"]
+    _shape_block_lineage(index, methods, consumer_owner)
+    selected = methods.get((consumer_owner, name, _SHAPE_GETTER), [])
+    if (not _shape_method_digest(selected, digest) or selected[:1] != [("INSTANCE",)]
+            or not 2 <= len(selected) <= 4096 or any("?" in op for op in selected)):
+        raise ValueError("review changed released shape consumer")
+    consumer = selected[1:]
+    route = _saved_control(consumer, value_returns=True, typed_switches=True)
+    reachable = _saved_reachable(route, 0)
+    if any(target <= pc for pc in reachable for target in route[pc]):
+        raise ValueError("loop in released shape consumer")
+    get = ("GETSTATIC", owner, field, _SHAPE_VOXEL)
+    sites = [i for i, op in enumerate(consumer) if op == get]
+    if not sites or any(site not in reachable for site in sites):
+        raise ValueError("released shape consumer does not return the selected field")
+    for site in sites:
+        pc = site + 1
+        while pc in reachable and consumer[pc][0] == "GOTO":
+            pc, = route[pc]
+        if pc not in reachable or consumer[pc] != ("ARETURN",):
+            raise ValueError("released shape field is not returned unchanged")
+    return dict(field=rule["field"], initializer=rule["initializer"], factory=rule["factory"],
+                vanilla_factory=list(final_factory), consumer=rule["consumer"],
+                coordinates=values, encoding=rule["encoding"])
+
+
+def block_shapes_module(jar, policy, expected):
+    """Read fixed pixel boxes only, not a shape selector or collision algorithm."""
+    from port_factory_receivers import ClassIndex, OWNER
+
+    if (not isinstance(policy, dict) or policy.keys() != {"bindings"}
+            or not isinstance(policy["bindings"], dict) or not 1 <= len(policy["bindings"]) <= 48):
+        raise ValueError("invalid fixed block shape bindings")
+    for key, rule in policy["bindings"].items():
+        if (not isinstance(key, str) or not re.fullmatch(r"[a-z][a-z0-9_]{0,39}", key)
+                or not isinstance(rule, dict)
+                or rule.keys() != {"field", "initializer", "factory", "consumer", "encoding"}
+                or not isinstance(rule["field"], list) or len(rule["field"]) != 2
+                or not isinstance(rule["factory"], list) or len(rule["factory"]) != 2
+                or not isinstance(rule["consumer"], list) or len(rule["consumer"]) != 3
+                or not all(isinstance(part, str) for part in (*rule["field"], *rule["factory"],
+                                                              *rule["consumer"], rule["initializer"]))
+                or not all(OWNER.fullmatch(part) for part in (rule["field"][0], rule["factory"][0], rule["consumer"][0]))
+                or not re.fullmatch(_JAVA_NAME, rule["field"][1])
+                or not re.fullmatch(_JAVA_NAME, rule["factory"][1])
+                or rule["consumer"][1] not in _SHAPE_GETTER_NAMES
+                or not all(re.fullmatch(r"[0-9a-f]{64}", part) for part in (rule["initializer"], rule["consumer"][2]))
+                or not isinstance(rule["encoding"], str) or rule["encoding"] not in {"pixels", "collision"}):
+            raise ValueError("invalid fixed block shape binding")
+    release = Release.members(jar)
+    if release.sha256 != expected:
+        raise ValueError("changed block shape release")
+    with zipfile.ZipFile(jar) as archive:
+        index = ClassIndex(archive, release.hashes, {"--typed-tables": "<type>"},
+                           max_classes=64, max_member=MAX_MEMBER)
+        methods = index.tables["--typed-tables"]
+        selected = {name: _shape_literal(index, methods, rule)
+                    for name, rule in sorted(policy["bindings"].items())}
+    kinds = {"ShapeBox" if row["encoding"] == "pixels" else "CollisionBox" for row in selected.values()}
+    joined = ", ".join(sorted(kinds))
+    imports = joined if len(kinds) == 1 else "{" + joined + "}"
+    lines = ["// Generated from released literal block boxes by scripts/port_blocks.py.",
+             "use moddedmc_api::content::" + imports + ";", ""]
+    for key, row in selected.items():
+        pixels = row["encoding"] == "pixels"
+        kind = "ShapeBox" if pixels else "CollisionBox"
+        values = [str(int(value)) if pixels else repr(value / 16.0) for value in row["coordinates"]]
+        lines.extend([f"pub(crate) const {key.upper()}: {kind} = {kind} {{",
+                      "    min: [" + ", ".join(values[:3]) + "],",
+                      "    max: [" + ", ".join(values[3:]) + "],", "};"])
+    return ("\n".join(lines) + "\n").encode(), selected
+
 
 def placement_main():
     import argparse

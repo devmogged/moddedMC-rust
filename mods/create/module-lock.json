@@ -11,6 +11,13 @@
       },
       "sha256": "46be209c0952873f8fd29259a81c88dd897ce3b92af71974ea23f12df60294c7"
     },
+    "block_shapes": {
+      "path": "src/release_block_shapes.rs",
+      "rules": {
+        "block_shapes-rules.json": "2579e3bb940bd37317a9aecd1379f699db63b55f123d24e4e102a30d66c2fb0d"
+      },
+      "sha256": "6586bfe7caf7d2bf05bb3662e7decf08a1eaa7e3273f5bee8a58f1a20981d61c"
+    },
     "comparator": {
       "path": "src/release_comparators.rs",
       "rules": {
@@ -49,6 +56,13 @@
         "fluids-rules.json": "30bfd8e1f2b4dd770adbcaaca8ddf6eb2eacfb61ff8f8eeb50b8da5dc75f86ae"
       },
       "sha256": "7a46f88ad72d4de3d305b06c4edf3db44edd763ecc267217f4a5b6216395b109"
+    },
+    "item_stack_limits": {
+      "path": "src/release_item_stack_limits.rs",
+      "rules": {
+        "item_stack_limits-rules.json": "38b16a59dc622bfa0b5c7b288d0ff80b6e716544e7814c11cd1425cc1216a2af"
+      },
+      "sha256": "b60c01872e07f89cc56b63d961032466b5c412d8997e28e80a6a302396708c87"
     },
     "layouts": {
       "path": "src/release_layouts.rs",
@@ -141,9 +155,9 @@
     "settings": {
       "path": "src/release_settings.rs",
       "rules": {
-        "settings-rules.json": "203343497a644ba5395ee173ead980e2df05aa49ebce1d72c9544a4c490c2ade"
+        "settings-rules.json": "a747b97aa5d108800823c7a9af9d5575778ac5f406ec890500d84bc0250dd116"
       },
-      "sha256": "d7959e0065f5af4ad6f3e82f7edaf5aa774d1d91d754691e564553c26b886fbe"
+      "sha256": "18d13fe5ee480f555eb22629fa28013762c80803118e5916ad47dc1566fe3768"
     },
     "stress": {
       "path": "src/release_stress.rs",

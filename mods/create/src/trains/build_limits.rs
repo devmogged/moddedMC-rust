@@ -3,7 +3,12 @@
 use serde::Deserialize;
 use std::sync::LazyLock;
 
-use crate::server_settings;
+use crate::{
+    release_settings::{
+        MAX_ASSEMBLY_LENGTH, MAX_BOGEY_COUNT, MAX_TRACK_PLACEMENT_LENGTH, TRAINS_CAUSE_DAMAGE,
+    },
+    server_settings,
+};
 
 #[derive(Clone, Copy)]
 pub(super) struct BuildLimits {
@@ -15,9 +20,9 @@ pub(super) struct BuildLimits {
 impl Default for BuildLimits {
     fn default() -> Self {
         Self {
-            track: 32,
-            assembly: 128,
-            bogeys: 20,
+            track: MAX_TRACK_PLACEMENT_LENGTH.default,
+            assembly: MAX_ASSEMBLY_LENGTH.default,
+            bogeys: MAX_BOGEY_COUNT.default as usize,
         }
     }
 }
@@ -42,15 +47,15 @@ impl From<Settings> for BuildLimits {
         Self {
             track: settings
                 .max_track_placement_length
-                .filter(|v| (16..=128).contains(v))
+                .filter(|v| MAX_TRACK_PLACEMENT_LENGTH.accepts(*v))
                 .unwrap_or(default.track),
             assembly: settings
                 .max_assembly_length
-                .filter(|v| (5..=512).contains(v))
+                .filter(|v| MAX_ASSEMBLY_LENGTH.accepts(*v))
                 .unwrap_or(default.assembly),
             bogeys: settings
                 .max_bogey_count
-                .filter(|v| (1..=200).contains(v))
+                .filter(|v| MAX_BOGEY_COUNT.accepts(*v))
                 .and_then(|v| usize::try_from(v).ok())
                 .unwrap_or(default.bogeys),
         }
@@ -66,7 +71,7 @@ fn parse_impacts(source: &str) -> bool {
     toml::from_str::<toml::Value>(source)
         .ok()
         .and_then(|root| root.get("trains")?.get("trainsCauseDamage")?.as_bool())
-        .unwrap_or(true)
+        .unwrap_or(TRAINS_CAUSE_DAMAGE.default)
 }
 
 #[cfg(test)]
