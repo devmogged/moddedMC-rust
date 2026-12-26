@@ -776,6 +776,25 @@ durations repeat on the synchronized pose clock until the pose changes.
 The renderer and animation sample use the same cycle-relative phase, reducing
 whole ticks before float interpolation, while the cumulative elapsed pose age
 is unchanged. Without this declaration the finite/held behavior is unchanged.
+Optional `look_transforms` is a nonempty array of up to 64 unique existing
+bone names, excluding a generated scatter template. Each row declares
+`part`, signed `yaw_gain` and `pitch_gain` (within ±4), and nonnegative
+`yaw_limit_degrees` and `pitch_limit_degrees` (0–180). For example:
+```json
+{"look_transforms":[{"part":"head","yaw_gain":1,"pitch_gain":1,
+  "yaw_limit_degrees":60,"pitch_limit_degrees":45}]}
+```
+The ordinary standing living renderer supplies sampled body-relative head
+yaw and native head pitch in degrees. Each signed gain is applied to its
+angle, clamped symmetrically by its limit, then converted to additive
+local Y or X rotation in model radians. Authors choose the gains for their
+bone conventions (zero disables that axis). The rotations follow the authored
+keyframe and local cycle transforms and precede baby scaling and network
+part transforms. The same sampled frame drives base, materials and bone
+attachments. Nonliving, horizontal, sleeping, dying, inverted, spinning
+and other non-standing frames are not admitted. Nonfinite samples contribute
+nothing, and an absent declaration leaves all existing behavior unchanged.
+This is local visual presentation only, not server movement or targeting.
 Optional `base_parts` selects which named parts draw their own cubes in the
 base pass (default: all). Up to eight named `materials` specify a declared
 entity `texture`, a `mode` (`cutout`, `translucent`, or `emissive`) and a

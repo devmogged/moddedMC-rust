@@ -47,7 +47,9 @@ abstract class MobModelRendererMixin {
         ((CustomEffectGlows.Holder) state).moddedmc$effectGlow(CustomEffectGlows.color(entity, delta));
         var horizontal = MobPresentation.Horizontal.of(entity, presentation);
         ((MobPresentation.HorizontalHolder) state).moddedmc$horizontal(horizontal);
-        var frame = MobModels.frame(presentation, state, delta);
+        // Horizontal presentation replaces the native body orientation below.
+        // Its pre-override head angles must not drive bones on that different basis.
+        var frame = MobModels.frame(presentation, state, delta, horizontal == null && entity.isAlive());
         ((MobModels.Holder) state).moddedmc$mobFrame(frame);
         MobEquipmentAnchors.extract(equipment, frame, entity);
         if (horizontal != null) {

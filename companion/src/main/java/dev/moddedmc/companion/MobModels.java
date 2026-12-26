@@ -30,6 +30,7 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.PackType;
 import net.minecraft.server.packs.resources.ResourceManager;
 import net.minecraft.server.packs.resources.ResourceManagerReloadListener;
+import net.minecraft.world.entity.Pose;
 import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -83,7 +84,17 @@ public final class MobModels {
                         float walk, float speed, float headYaw, float headPitch, boolean baby,
                         Identifier kind, String variant, Map<String, MobPresentation.PartTransform> parts,
                         String material, Frame baseFrame, float gameTime, MobPresentation.ScatterFrame scatter,
-                        List<Attachment> attachments, float entityAge, float loopAge) {
+                        List<Attachment> attachments, float entityAge, float loopAge, boolean livingLook) {
+        /** Prior frame callers do not opt into ordinary living-renderer look sampling. */
+        public Frame(Definition definition, Identifier texture, Identifier overlay, String pose, float age,
+                     float walk, float speed, float headYaw, float headPitch, boolean baby,
+                     Identifier kind, String variant, Map<String, MobPresentation.PartTransform> parts,
+                     String material, Frame baseFrame, float gameTime, MobPresentation.ScatterFrame scatter,
+                     List<Attachment> attachments, float entityAge, float loopAge) {
+            this(definition, texture, overlay, pose, age, walk, speed, headYaw, headPitch, baby, kind,
+                    variant, parts, material, baseFrame, gameTime, scatter, attachments, entityAge, loopAge, false);
+        }
+
         /** Existing callers retain the unmodified elapsed pose age and optional living clock. */
         public Frame(Definition definition, Identifier texture, Identifier overlay, String pose, float age,
                      float walk, float speed, float headYaw, float headPitch, boolean baby,
@@ -136,7 +147,7 @@ public final class MobModels {
         public Frame forMaterial(String material) {
             return new Frame(definition, texture, overlay, pose, age, walk, speed, headYaw, headPitch,
                     baby, kind, variant, parts, material, baseFrame == null ? this : baseFrame, gameTime,
-                    scatter, List.of(), entityAge, loopAge);
+                    scatter, List.of(), entityAge, loopAge, livingLook);
         }
     }
     /** A baked model in block coordinates, relative to a posed native bone. */
@@ -252,6 +263,17 @@ public final class MobModels {
     }
 
     public static Frame frame(MobPresentation.State presentation, LivingEntityRenderState state, float delta) {
+        return frame(presentation, state, delta, false);
+    }
+
+    static boolean admitLivingLook(LivingEntityRenderState state, boolean ordinaryLiving) {
+        return ordinaryLiving && state.hasPose(Pose.STANDING) && !state.isUpsideDown
+                && !state.isAutoSpinAttack && state.deathTime == 0f
+                && Float.isFinite(state.yRot) && Float.isFinite(state.xRot);
+    }
+
+    public static Frame frame(MobPresentation.State presentation, LivingEntityRenderState state,
+                              float delta, boolean ordinaryLiving) {
         if (presentation == null || !Companion.negotiated()) return null;
         var definition = definitions.get(presentation.kind());
         if (definition == null) return null;
@@ -261,7 +283,8 @@ public final class MobModels {
                 state.walkAnimationPos, state.walkAnimationSpeed, state.yRot, state.xRot, state.isBaby,
                 presentation.kind(), presentation.variant(), presentation.sampledParts(delta), "", null, gameTime(delta),
                 presentation.sampledScatter(delta), definition.overlayAttachments().getOrDefault(presentation.overlay(), List.of()),
-                state.ageInTicks, definition.model().cycleAge(presentation.pose(), presentation.age(), delta));
+                state.ageInTicks, definition.model().cycleAge(presentation.pose(), presentation.age(), delta),
+                !definition.model().lookTransforms.isEmpty() && admitLivingLook(state, ordinaryLiving));
     }
 
     private static float gameTime(float delta) {
@@ -622,7 +645,8 @@ public final class MobModels {
         }
         return new Definition(new NativeModel(root, models, animations, holdFinal, parents,
                 BabyBoneScales.parse(json, models, scatter == null ? null : scatter.part()),
-                RigCycles.parse(json, models.keySet(), scatter == null ? null : scatter.part()), loopDurations), base,
+                RigCycles.parse(json, models.keySet(), scatter == null ? null : scatter.part()), loopDurations,
+                RigLookTransforms.parse(json, models.keySet(), scatter == null ? null : scatter.part())), base,
                 textureKeys(json, textures, "variant_textures"), overlays,
                 scale, hidden, Map.copyOf(variantHidden), baseParts,
                 java.util.Collections.unmodifiableMap(materials), scatter, Map.copyOf(overlayAttachments), shadowRadius, ambient,
@@ -676,6 +700,7 @@ public final class MobModels {
         private final Map<String, Integer> loopDurations;
         private final List<BabyBoneScales> babyBoneScales;
         private final List<RigCycle> cycles;
+        private final List<RigLookTransforms.Channel> lookTransforms;
         private MobVertexWave vertexWave;
         private float waveTime;
         private ScatterModel scatterModel;
@@ -702,6 +727,13 @@ public final class MobModels {
         NativeModel(ModelPart root, Map<String, ModelPart> parts, Map<String, List<Keyframe>> animations,
                     Set<String> holdFinal, Map<String, String> parents, List<BabyBoneScales> babyBoneScales,
                     List<RigCycle> cycles, Map<String, Integer> loopDurations) {
+            this(root, parts, animations, holdFinal, parents, babyBoneScales, cycles, loopDurations, List.of());
+        }
+
+        NativeModel(ModelPart root, Map<String, ModelPart> parts, Map<String, List<Keyframe>> animations,
+                    Set<String> holdFinal, Map<String, String> parents, List<BabyBoneScales> babyBoneScales,
+                    List<RigCycle> cycles, Map<String, Integer> loopDurations,
+                    List<RigLookTransforms.Channel> lookTransforms) {
             super(root, RenderTypes::entityCutout);
             this.parts = Map.copyOf(parts);
             this.animations = Map.copyOf(animations);
@@ -709,6 +741,7 @@ public final class MobModels {
             this.loopDurations = Map.copyOf(loopDurations);
             this.babyBoneScales = List.copyOf(babyBoneScales);
             this.cycles = List.copyOf(cycles);
+            this.lookTransforms = List.copyOf(lookTransforms);
             this.parents = Map.copyOf(parents);
         }
 
@@ -778,6 +811,7 @@ public final class MobModels {
             }
             applyAnimation(frame);
             RigCycles.apply(cycles, parts, frame.entityAge(), frame.walk(), frame.speed());
+            RigLookTransforms.apply(lookTransforms, parts, frame.livingLook(), frame.headYaw(), frame.headPitch());
             if (frame.baby()) for (var scale : babyBoneScales) scale.apply();
             frame.parts().forEach((name, sample) -> {
                 var part = parts.get(name);
