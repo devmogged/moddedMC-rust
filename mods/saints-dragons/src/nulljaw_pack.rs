@@ -32,12 +32,34 @@ struct Member {
 }
 #[derive(Default)]
 struct Assignment {
+    uuid: Uuid,
     leader: Option<Uuid>,
     next: u64,
     touched: u64,
 }
-static ASSIGNMENTS: LazyLock<Mutex<HashMap<Uuid, Assignment>>> =
+static ASSIGNMENTS: LazyLock<Mutex<HashMap<i32, Assignment>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
+
+// The release stores packLeaderUuid on the living Java instance, not in its
+// saved NBT. A restored native actor therefore starts with a new assignment.
+// Check the UUID as well so a reused numeric actor ID cannot inherit a pack.
+fn assignment(states: &HashMap<i32, Assignment>, id: i32, uuid: Uuid) -> Option<&Assignment> {
+    states.get(&id).filter(|a| a.uuid == uuid)
+}
+
+fn assignment_mut(states: &mut HashMap<i32, Assignment>, id: i32, uuid: Uuid) -> &mut Assignment {
+    let state = states.entry(id).or_insert_with(|| Assignment {
+        uuid,
+        ..Default::default()
+    });
+    if state.uuid != uuid {
+        *state = Assignment {
+            uuid,
+            ..Default::default()
+        };
+    }
+    state
+}
 type Point = [f64; 3];
 #[derive(Default)]
 struct Wander {
@@ -117,6 +139,10 @@ static PACK_FOLLOWS: LazyLock<Mutex<HashMap<i32, PackFollow>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 
 pub fn forget(id: i32) {
+    ASSIGNMENTS
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .remove(&id);
     PACK_FOLLOWS
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
@@ -150,11 +176,12 @@ fn member(mob: Entity<'_>) -> Option<Member> {
     Some(Member {
         id: mob.id(),
         uuid,
-        leader: ASSIGNMENTS
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .get(&uuid)
-            .and_then(|a| a.leader),
+        leader: assignment(
+            &ASSIGNMENTS.lock().unwrap_or_else(PoisonError::into_inner),
+            mob.id(),
+            uuid,
+        )
+        .and_then(|a| a.leader),
         health: hp / max.max(1.0),
         can_lead: participating(mob) && !female,
     })
@@ -232,7 +259,7 @@ fn resolve(world: World<'_>, mob: Entity<'_>) -> Option<i32> {
         if now.is_multiple_of(100) {
             states.retain(|_, a| now.saturating_sub(a.touched) <= 200);
         }
-        let a = states.entry(me.uuid).or_default();
+        let a = assignment_mut(&mut states, me.id, me.uuid);
         a.touched = now;
         (a.next > now).then_some(a.leader)
     };
@@ -268,8 +295,9 @@ fn resolve(world: World<'_>, mob: Entity<'_>) -> Option<i32> {
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .insert(
-            me.uuid,
+            me.id,
             Assignment {
+                uuid: me.uuid,
                 leader: Some(selected.map_or(me.uuid, |m| m.uuid)),
                 next: now + (if selected.is_some() { 60 } else { 20 }) + crate::ai::random(11),
                 touched: now,
@@ -359,12 +387,10 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         return false;
     }
     if !participating(mob) {
-        if let Some(uuid) = mobs.uuid(mob) {
-            ASSIGNMENTS
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .remove(&uuid);
-        }
+        ASSIGNMENTS
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .remove(&mob.id());
         return false;
     }
     if ai.target(mob).is_some_and(|id| {
@@ -873,12 +899,13 @@ fn wander_allowed(world: World<'_>, mob: Entity<'_>, at: Point) -> bool {
         return false;
     }
     let leader = mobs.uuid(mob).and_then(|uuid| {
-        ASSIGNMENTS
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .get(&uuid)
-            .and_then(|a| a.leader)
-            .filter(|leader| *leader != uuid)
+        assignment(
+            &ASSIGNMENTS.lock().unwrap_or_else(PoisonError::into_inner),
+            mob.id(),
+            uuid,
+        )
+        .and_then(|a| a.leader)
+        .filter(|leader| *leader != uuid)
     });
     !leader
         .and_then(|uuid| mobs.by_uuid(world, &uuid))
@@ -1076,5 +1103,85 @@ pub fn wander(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             false
         }
         _ => false,
+    }
+}
+
+#[cfg(test)]
+mod assignment_tests {
+    use super::*;
+
+    fn candidate(id: i32, uuid: Uuid, health: f32) -> Member {
+        Member {
+            id,
+            uuid,
+            leader: None,
+            health,
+            can_lead: true,
+        }
+    }
+
+    #[test]
+    fn sticky_leader_belongs_to_one_native_incarnation() {
+        let mut states = HashMap::new();
+        let uuid = [7; 16];
+        let old = candidate(101, [1; 16], 0.4);
+        let better = candidate(102, [2; 16], 0.9);
+        let stored = assignment_mut(&mut states, 17, uuid);
+        stored.leader = Some(old.uuid);
+        stored.next = 70;
+        stored.touched = 10;
+
+        let follower = |id| Member {
+            id,
+            uuid,
+            health: 1.0,
+            can_lead: false,
+            leader: assignment(&states, id, uuid).and_then(|a| a.leader),
+        };
+        assert_eq!(
+            select(follower(17), &[old, better], |_| true).map(|m| m.uuid),
+            Some(old.uuid)
+        );
+        assert_eq!(
+            select(follower(18), &[old, better], |_| true).map(|m| m.uuid),
+            Some(better.uuid)
+        );
+
+        // A fresh actor with the same saved UUID must not inherit the old deadline.
+        let fresh = assignment_mut(&mut states, 18, uuid);
+        assert_eq!(fresh.leader, None);
+        assert_eq!(fresh.next, 0);
+        // Conversely an ID reused for another identity cannot inherit the old pack.
+        let other = [9; 16];
+        assert!(assignment(&states, 17, other).is_none());
+        let reused = assignment_mut(&mut states, 17, other);
+        assert_eq!(reused.leader, None);
+        assert_eq!(reused.next, 0);
+        assert_eq!(reused.uuid, other);
+    }
+
+    #[test]
+    fn wild_pack_selection_keeps_capacity_and_leader_order() {
+        let leader = candidate(101, [1; 16], 0.8);
+        let better = candidate(102, [2; 16], 1.0);
+        let female = Member {
+            can_lead: false,
+            ..candidate(103, [3; 16], 1.0)
+        };
+        let newcomer = Member {
+            can_lead: false,
+            ..candidate(110, [7; 16], 0.8)
+        };
+        let followers = [4, 5, 6].map(|n| Member {
+            leader: Some(better.uuid),
+            can_lead: false,
+            ..candidate(i32::from(n), [n; 16], 1.0)
+        });
+        assert!(!capacity(&followers, newcomer, better));
+        let options = [leader, better, female];
+        assert_eq!(
+            select(newcomer, &options, |m| capacity(&followers, newcomer, m)).map(|m| m.uuid),
+            Some(leader.uuid)
+        );
     }
 }
