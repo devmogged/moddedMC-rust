@@ -324,3 +324,40 @@ class TestFastScenario(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestFastScenarioCacheAndShutdown(unittest.TestCase):
+    def test_content_addressed_cache_hit_skips_second_server_launch(self):
+        from unittest import mock
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            counter = root / "runs.txt"
+            cache_dir = root / "cache"
+            stub = root / "mock_server.py"
+            stub.write_text(
+                f"#!{sys.executable}\n"
+                f"import sys\n"
+                f"with open({str(counter)!r}, 'a') as f: f.write('1\\n')\n"
+                f"print('Started server; took 0.01s', flush=True)\n"
+                f"for line in sys.stdin:\n"
+                f"    if line.strip() == 'stop':\n"
+                f"        print('All plugins unloaded successfully', flush=True)\n"
+                f"        break\n",
+                encoding="utf-8",
+            )
+            stub.chmod(0o755)
+            sc = root / "s.txt"
+            sc.write_text("start\nexpect Started server\nstop\n", encoding="utf-8")
+            with mock.patch.dict(os.environ, {"MMC_FAST_SCENARIO_CACHE_DIR": str(cache_dir)}, clear=False):
+                os.environ.pop("MMC_SCENARIO_CACHE", None)
+                r1 = fast_scenario.run_scenario(sc, server_exe=stub, bot_exe=stub, quiet=True)
+                self.assertTrue(r1.passed)
+                self.assertEqual(len(counter.read_text().splitlines()), 1)
+
+                r2 = fast_scenario.run_scenario(sc, server_exe=stub, bot_exe=stub, quiet=True)
+                self.assertTrue(r2.passed)
+                self.assertEqual(len(counter.read_text().splitlines()), 1)
+
+                r3 = fast_scenario.run_scenario(sc, server_exe=stub, bot_exe=stub, quiet=True, no_cache=True)
+                self.assertTrue(r3.passed)
+                self.assertEqual(len(counter.read_text().splitlines()), 2)
