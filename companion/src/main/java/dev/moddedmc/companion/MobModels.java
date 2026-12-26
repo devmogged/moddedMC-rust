@@ -151,7 +151,22 @@ public final class MobModels {
                              float scale, List<String> hidden, Map<String, List<String>> variantHidden,
                              Set<String> baseParts, Map<String, Material> materials, ScatterModel scatter,
                              Map<String, List<Attachment>> overlayAttachments, Float shadowRadius, MobAmbientEmitter ambientParticles,
-                             MaterialMode overlayMode) {
+                             MaterialMode overlayMode, List<MobEquipmentAnchors.Anchor> equipmentAnchors) {
+        public Definition {
+            equipmentAnchors = List.copyOf(equipmentAnchors);
+        }
+
+        /** Existing definitions have no living-equipment anchors. */
+        public Definition(NativeModel model, Identifier texture, Map<String, Identifier> variants,
+                          Map<String, Identifier> overlays, float scale, List<String> hidden,
+                          Map<String, List<String>> variantHidden, Set<String> baseParts,
+                          Map<String, Material> materials, ScatterModel scatter,
+                          Map<String, List<Attachment>> overlayAttachments, Float shadowRadius,
+                          MobAmbientEmitter ambientParticles, MaterialMode overlayMode) {
+            this(model, texture, variants, overlays, scale, hidden, variantHidden, baseParts, materials,
+                    scatter, overlayAttachments, shadowRadius, ambientParticles, overlayMode, List.of());
+        }
+
         /** Existing model definitions use blended overlays. */
         public Definition(NativeModel model, Identifier texture, Map<String, Identifier> variants,
                           Map<String, Identifier> overlays, float scale, List<String> hidden,
@@ -610,7 +625,8 @@ public final class MobModels {
                 RigCycles.parse(json, models.keySet(), scatter == null ? null : scatter.part()), loopDurations), base,
                 textureKeys(json, textures, "variant_textures"), overlays,
                 scale, hidden, Map.copyOf(variantHidden), baseParts,
-                java.util.Collections.unmodifiableMap(materials), scatter, Map.copyOf(overlayAttachments), shadowRadius, ambient, overlayMode);
+                java.util.Collections.unmodifiableMap(materials), scatter, Map.copyOf(overlayAttachments), shadowRadius, ambient,
+                overlayMode, MobEquipmentAnchors.parse(json, models.keySet()));
     }
 
     /** A triangle is emitted as a quad with one degenerate edge in the native model pipeline. */
