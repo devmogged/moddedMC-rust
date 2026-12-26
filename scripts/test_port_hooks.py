@@ -227,12 +227,17 @@ class BindingSelectionTest(unittest.TestCase):
                    actions={"demo/Food.strike()V": action, "demo/Potion.strike()V": action},
                    stale=["demo/Potion.strike()V: scenario changed"])
         row["triage"] = port_hooks.triage(row, {"event": {"candidate": "sdk.event"}})
-        review = dict(port_plan.body_effect_review(row))
+        # Use the shared body-effect plan: a linked handler is not a verified effect.
+        review = dict(port_plan.body_effect_plan(row))
         self.assertEqual(set(review), {"demo/" + name + ".strike()V" for name in ["Food", "Server", "Potion"]})
-        self.assertEqual(review["demo/Food.strike()V"], dict(candidates=[operation],
-                         activity="default_on", gap=gap, handler_evidence="linked", effect_evidence="review_only"))
-        self.assertIsNone(review["demo/Potion.strike()V"]["gap"])
-        self.assertEqual(review["demo/Server.strike()V"]["handler_evidence"], "unobserved")
+        self.assertEqual(review["demo/Food.strike()V"], dict(sdk=[operation],
+                         activity="default_on", hook_mechanic=gap, hook_evidence="linked",
+                         hook_scenarios=["existing-generic-attack"], evidence="candidate_only"))
+        self.assertNotIn("hook_mechanic", review["demo/Potion.strike()V"])
+        self.assertNotIn("hook_scenarios", review["demo/Potion.strike()V"])
+        self.assertEqual(review["demo/Potion.strike()V"]["hook_evidence"], "stale")
+        self.assertEqual(review["demo/Server.strike()V"]["hook_evidence"], "unobserved")
+        self.assertTrue(all(entry["evidence"] == "candidate_only" for entry in review.values()))
         self.assertEqual(row["triage"]["demo/Food.strike()V"]["operations"], ["sdk.event"])
 
     def test_triage_separates_release_defaults_from_review_and_live_proof(self):
