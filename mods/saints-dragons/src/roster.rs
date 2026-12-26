@@ -399,6 +399,19 @@ pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
                 .map_err(|_| RegistrationError::InvalidDefinition)?
                 .configure(registry, &kind, crate::rider_flight::travel)?;
         }
+        if species.name == "volitans" {
+            // The release decrements venom neutralization in the entity tick,
+            // not the ambient AI goal, including while NoAI disables goals.
+            moddedmc_api::mobs::require_lifecycle()
+                .map_err(|_| RegistrationError::InvalidDefinition)?
+                .configure(
+                    registry,
+                    &kind,
+                    0,
+                    Some(crate::combat_volitans::neutralization_tick),
+                    None,
+                )?;
+        }
         mobs.on_death(registry, &kind, taming::death)?;
         if cfg!(feature = "original-assets") && species.name == "nulljaw" {
             // Replace the spider's sounds without muting Nulljaw's teleport.
