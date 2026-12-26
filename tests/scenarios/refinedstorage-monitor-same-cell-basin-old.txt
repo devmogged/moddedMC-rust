@@ -1,0 +1,103 @@
+# -Seed 12345
+# Old same-world ordinary Monitor: one actual Create Basin owns the plain blank and 500 mB of the paid water; a separate lower digital bank has 1000 mB. The original release draws fluid and then the exact blank through those same ordinary handlers. On the old source the selected same-cell route refuses without changing either payer. This is a bounded negative proof, not general mixed-provider coverage.
+mods target/mods/refinedstorage.mmc target/mods/create.mmc
+start
+await-all 35 moddedmc: loaded refinedstorage && moddedmc: loaded create
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024 1039 1039
+await-cmd 45 RF_SAME_CELL_LOADED$ && execute if loaded 1024 100 1024 if loaded 1039 100 1039 run say RF_SAME_CELL_LOADED
+cmd fill 1024 99 1024 1031 99 1030 minecraft:stone
+cmd fill 1024 100 1024 1031 105 1030 minecraft:air
+cmd setblock 1026 100 1027 refinedstorage:creative_controller
+cmd setblock 1026 100 1026 refinedstorage:storage_monitor[facing=north]
+cmd data merge block 1026 100 1026 {refinedstorage_storage_monitor:{fluid:{id:"minecraft:water",amount:1000L},fluid_edit:1b}}
+cmd setblock 1025 100 1027 refinedstorage:64b_fluid_storage_block
+cmd setblock 1027 100 1027 refinedstorage:external_storage[facing=east]
+cmd data merge block 1027 100 1027 {refinedstorage_external:{priority:40,allow:0b,insert:0b,extract:1b,signal:0b,filters:[]}}
+cmd setblock 1028 100 1027 create:basin
+cmd data merge block 1028 100 1027 {SameCellOwner:769}
+cmd setblock 1029 101 1027 minecraft:redstone_block
+cmd setblock 1028 101 1027 minecraft:hopper[facing=down,enabled=false]
+await-cmd 15 RF_SAME_CELL_EMPTY$ && execute if block 1026 100 1027 refinedstorage:creative_controller if block 1026 100 1026 refinedstorage:storage_monitor[facing=north] if data block 1026 100 1026 {refinedstorage_storage_monitor:{fluid:{id:"minecraft:water",amount:1000L},fluid_edit:1b}} if block 1027 100 1027 refinedstorage:external_storage[facing=east] if data block 1027 100 1027 {refinedstorage_external:{priority:40,allow:0b,insert:0b,extract:1b,signal:0b,filters:[]}} if block 1028 100 1027 create:basin if data block 1028 100 1027 {SameCellOwner:769} unless data block 1028 100 1027 InputItems.Items[0] unless data block 1028 100 1027 OutputItems.Items[0] unless data block 1028 100 1027 InputTanks[0].TankContent.Fluid unless data block 1028 100 1027 InputTanks[1].TankContent.Fluid unless data block 1028 100 1027 OutputTanks[0].TankContent.Fluid unless data block 1028 100 1027 OutputTanks[1].TankContent.Fluid unless data block 1025 100 1027 refinedstorage_storage_block.fluids[0] unless data block 1028 101 1027 Items[0] run say RF_SAME_CELL_EMPTY
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 1025.5 100 1029.5 180 25
+await 10 \[bot\] teleported to
+cmd item replace entity tester hotbar.0 with minecraft:water_bucket
+cmd item replace entity tester hotbar.1 with minecraft:potion[minecraft:potion_contents={potion:"minecraft:water"}]
+cmd item replace entity tester hotbar.2 with minecraft:potion[minecraft:potion_contents={potion:"minecraft:water"}]
+cmd item replace entity tester hotbar.3 with minecraft:bucket[minecraft:custom_data={SameCellWrongBlank:770}]
+cmd item replace entity tester hotbar.4 with minecraft:amethyst_shard[minecraft:custom_data={SameCellPlayer:771}]
+bot hotbar 0
+await 8 \[bot\] did: hotbar 0
+await-cmd 10 RF_SAME_CELL_REAL_PAYER$ && execute if data entity tester Inventory[{Slot:0b,id:"minecraft:water_bucket",count:1}] if data entity tester Inventory[{Slot:1b,id:"minecraft:potion",count:1,components:{"minecraft:potion_contents":{potion:"minecraft:water"}}}] if data entity tester Inventory[{Slot:2b,id:"minecraft:potion",count:1,components:{"minecraft:potion_contents":{potion:"minecraft:water"}}}] if data entity tester Inventory[{Slot:3b,id:"minecraft:bucket",count:1,components:{"minecraft:custom_data":{SameCellWrongBlank:770}}}] if data entity tester Inventory[{Slot:4b,id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{SameCellPlayer:771}}}] run say RF_SAME_CELL_REAL_PAYER
+bot use 1025 100 1027 south
+await 10 \[bot\] did: use 1025 100 1027 south
+await-cmd 15 RF_SAME_CELL_DIGITAL_PAID$ && execute if data block 1025 100 1027 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1000L}] unless data block 1025 100 1027 refinedstorage_storage_block.fluids[1] if data entity tester Inventory[{Slot:0b,id:"minecraft:bucket",count:1}] unless data entity tester Inventory[{id:"minecraft:water_bucket"}] run say RF_SAME_CELL_DIGITAL_PAID
+cmd tp tester 1028.5 100 1029.5 180 25
+await 10 \[bot\] teleported to
+bot hotbar 1
+await 8 \[bot\] did: hotbar 1
+bot use 1028 100 1027 south main 0.2 0.4 1.0
+await-cmd 15 RF_SAME_CELL_FIRST_BOTTLE_PAID$ && execute if data block 1028 100 1027 InputTanks[0].TankContent.Fluid{id:"minecraft:water",amount:250} if data entity tester Inventory[{Slot:1b,id:"minecraft:glass_bottle",count:1}] run say RF_SAME_CELL_FIRST_BOTTLE_PAID
+bot hotbar 2
+await 8 \[bot\] did: hotbar 2
+bot use 1028 100 1027 south main 0.2 0.4 1.0
+await-cmd 15 RF_SAME_CELL_SECOND_BOTTLE_PAID$ && execute if data block 1028 100 1027 InputTanks[0].TankContent.Fluid{id:"minecraft:water",amount:500} if data entity tester Inventory[{Slot:2b,id:"minecraft:glass_bottle",count:1}] unless data entity tester Inventory[{id:"minecraft:potion"}] run say RF_SAME_CELL_SECOND_BOTTLE_PAID
+# Feed the actual returned plain bucket and the distinct marked bucket through the locked physical Hopper.
+cmd tp tester 1028.5 100 1029.5 180 5
+await 10 \[bot\] teleported to
+bot hotbar 8
+await 8 \[bot\] did: hotbar 8
+bot use 1028 101 1027 south
+bot expect inventory-within 10 menu 41
+await 12 \[bot\] did: expect inventory-within 10 menu 41
+bot expect inventory-within 8 slot 32 minecraft:bucket 1
+await 10 \[bot\] did: expect inventory-within 8 slot 32 minecraft:bucket 1
+bot expect inventory-within 8 slot 35 minecraft:bucket 1
+await 10 \[bot\] did: expect inventory-within 8 slot 35 minecraft:bucket 1
+bot inventory-click 32 shift-left
+bot expect inventory-within 8 slot 32 minecraft:air 0
+await 10 \[bot\] did: expect inventory-within 8 slot 32 minecraft:air 0
+bot inventory-click 35 shift-left
+bot expect inventory-within 8 slot 35 minecraft:air 0
+await 10 \[bot\] did: expect inventory-within 8 slot 35 minecraft:air 0
+await-cmd 15 RF_SAME_CELL_HOPPER_PAID$ && execute if block 1028 101 1027 minecraft:hopper[facing=down,enabled=false] if data block 1028 101 1027 Items[{Slot:0b,id:"minecraft:bucket",count:1}] unless data block 1028 101 1027 Items[{Slot:0b}].components."minecraft:custom_data" if data block 1028 101 1027 Items[{Slot:1b,id:"minecraft:bucket",count:1,components:{"minecraft:custom_data":{SameCellWrongBlank:770}}}] unless data block 1028 101 1027 Items[2] unless data entity tester Inventory[{id:"minecraft:bucket"}] run say RF_SAME_CELL_HOPPER_PAID
+bot inventory-close
+await 10 \[bot\] did: inventory-close
+cmd setblock 1029 101 1027 minecraft:air
+await-cmd 20 RF_SAME_CELL_REAL_BASIN_INGRESS$ && execute if data block 1028 100 1027 InputItems.Items[{Slot:0,id:"minecraft:bucket",count:1}] unless data block 1028 100 1027 InputItems.Items[{Slot:0}].components."minecraft:custom_data" if data block 1028 100 1027 InputItems.Items[{Slot:1,id:"minecraft:bucket",count:1,components:{"minecraft:custom_data":{SameCellWrongBlank:770}}}] unless data block 1028 100 1027 InputItems.Items[2] unless data block 1028 101 1027 Items[0] unless data entity tester Inventory[{id:"minecraft:bucket"}] run say RF_SAME_CELL_REAL_BASIN_INGRESS
+cmd tp tester 1026.5 100 1024.5 0 25
+await 10 \[bot\] teleported to
+bot hotbar 8
+await 8 \[bot\] did: hotbar 8
+# The player has a real free inventory destination; no carried bucket or lower item provider competes.
+await-cmd 15 RF_SAME_CELL_FUNDED$ && execute if block 1026 100 1027 refinedstorage:creative_controller if block 1026 100 1026 refinedstorage:storage_monitor[facing=north] if data block 1026 100 1026 {refinedstorage_storage_monitor:{fluid:{id:"minecraft:water",amount:1000L},fluid_edit:1b}} if block 1027 100 1027 refinedstorage:external_storage[facing=east] if data block 1027 100 1027 {refinedstorage_external:{priority:40,allow:0b,insert:0b,extract:1b,signal:0b,filters:[]}} if block 1028 100 1027 create:basin if data block 1028 100 1027 {SameCellOwner:769} if data block 1028 100 1027 InputItems.Items[{Slot:0,id:"minecraft:bucket",count:1}] unless data block 1028 100 1027 InputItems.Items[{Slot:0}].components."minecraft:custom_data" if data block 1028 100 1027 InputItems.Items[{Slot:1,id:"minecraft:bucket",count:1,components:{"minecraft:custom_data":{SameCellWrongBlank:770}}}] unless data block 1028 100 1027 InputItems.Items[2] unless data block 1028 100 1027 OutputItems.Items[0] if data block 1028 100 1027 InputTanks[0].TankContent.Fluid{id:"minecraft:water",amount:500} unless data block 1028 100 1027 InputTanks[1].TankContent.Fluid unless data block 1028 100 1027 OutputTanks[0].TankContent.Fluid unless data block 1028 100 1027 OutputTanks[1].TankContent.Fluid if data block 1025 100 1027 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1000L}] unless data block 1025 100 1027 refinedstorage_storage_block.fluids[1] unless data block 1028 101 1027 Items[0] if data entity tester {SelectedItemSlot:8} unless data entity tester Inventory[{Slot:8b}] unless data entity tester Inventory[{id:"minecraft:bucket"}] unless data entity tester Inventory[{id:"minecraft:water_bucket"}] if data entity tester Inventory[{Slot:1b,id:"minecraft:glass_bottle",count:1}] if data entity tester Inventory[{Slot:2b,id:"minecraft:glass_bottle",count:1}] if data entity tester Inventory[{Slot:4b,id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{SameCellPlayer:771}}}] unless data entity tester Inventory[3] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:water_bucket"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:bucket"}}] run say RF_SAME_CELL_FUNDED
+bot dig start 1026 100 1026 north
+bot dig abort
+wait 1
+await-cmd 15 RF_SAME_CELL_OLD_WARM_UNPAID$ && execute if block 1026 100 1027 refinedstorage:creative_controller if block 1026 100 1026 refinedstorage:storage_monitor[facing=north] if data block 1026 100 1026 {refinedstorage_storage_monitor:{fluid:{id:"minecraft:water",amount:1000L},fluid_edit:1b}} if block 1027 100 1027 refinedstorage:external_storage[facing=east] if data block 1027 100 1027 {refinedstorage_external:{priority:40,allow:0b,insert:0b,extract:1b,signal:0b,filters:[]}} if block 1028 100 1027 create:basin if data block 1028 100 1027 {SameCellOwner:769} if data block 1028 100 1027 InputItems.Items[{Slot:0,id:"minecraft:bucket",count:1}] unless data block 1028 100 1027 InputItems.Items[{Slot:0}].components."minecraft:custom_data" if data block 1028 100 1027 InputItems.Items[{Slot:1,id:"minecraft:bucket",count:1,components:{"minecraft:custom_data":{SameCellWrongBlank:770}}}] unless data block 1028 100 1027 InputItems.Items[2] unless data block 1028 100 1027 OutputItems.Items[0] if data block 1028 100 1027 InputTanks[0].TankContent.Fluid{id:"minecraft:water",amount:500} unless data block 1028 100 1027 InputTanks[1].TankContent.Fluid unless data block 1028 100 1027 OutputTanks[0].TankContent.Fluid unless data block 1028 100 1027 OutputTanks[1].TankContent.Fluid if data block 1025 100 1027 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1000L}] unless data block 1025 100 1027 refinedstorage_storage_block.fluids[1] unless data block 1028 101 1027 Items[0] if data entity tester {SelectedItemSlot:8} unless data entity tester Inventory[{Slot:8b}] unless data entity tester Inventory[{id:"minecraft:bucket"}] unless data entity tester Inventory[{id:"minecraft:water_bucket"}] if data entity tester Inventory[{Slot:1b,id:"minecraft:glass_bottle",count:1}] if data entity tester Inventory[{Slot:2b,id:"minecraft:glass_bottle",count:1}] if data entity tester Inventory[{Slot:4b,id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{SameCellPlayer:771}}}] unless data entity tester Inventory[3] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:water_bucket"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:bucket"}}] run say RF_SAME_CELL_OLD_WARM_UNPAID
+bot quit
+await 12 tester left the game
+stop
+start
+await-all 35 moddedmc: loaded refinedstorage && moddedmc: loaded create
+cmd forceload add 1024 1024 1039 1039
+await-cmd 45 RF_SAME_CELL_COLD_LOADED$ && execute if loaded 1024 100 1024 if loaded 1039 100 1039 run say RF_SAME_CELL_COLD_LOADED
+botstart tester
+await 30 \[bot\] joined as tester
+cmd tp tester 1026.5 100 1024.5 0 25
+await 10 \[bot\] teleported to
+bot hotbar 8
+await 8 \[bot\] did: hotbar 8
+await-cmd 15 RF_SAME_CELL_COLD_PREIMAGE$ && execute if block 1026 100 1027 refinedstorage:creative_controller if block 1026 100 1026 refinedstorage:storage_monitor[facing=north] if data block 1026 100 1026 {refinedstorage_storage_monitor:{fluid:{id:"minecraft:water",amount:1000L},fluid_edit:1b}} if block 1027 100 1027 refinedstorage:external_storage[facing=east] if data block 1027 100 1027 {refinedstorage_external:{priority:40,allow:0b,insert:0b,extract:1b,signal:0b,filters:[]}} if block 1028 100 1027 create:basin if data block 1028 100 1027 {SameCellOwner:769} if data block 1028 100 1027 InputItems.Items[{Slot:0,id:"minecraft:bucket",count:1}] unless data block 1028 100 1027 InputItems.Items[{Slot:0}].components."minecraft:custom_data" if data block 1028 100 1027 InputItems.Items[{Slot:1,id:"minecraft:bucket",count:1,components:{"minecraft:custom_data":{SameCellWrongBlank:770}}}] unless data block 1028 100 1027 InputItems.Items[2] unless data block 1028 100 1027 OutputItems.Items[0] if data block 1028 100 1027 InputTanks[0].TankContent.Fluid{id:"minecraft:water",amount:500} unless data block 1028 100 1027 InputTanks[1].TankContent.Fluid unless data block 1028 100 1027 OutputTanks[0].TankContent.Fluid unless data block 1028 100 1027 OutputTanks[1].TankContent.Fluid if data block 1025 100 1027 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1000L}] unless data block 1025 100 1027 refinedstorage_storage_block.fluids[1] unless data block 1028 101 1027 Items[0] if data entity tester {SelectedItemSlot:8} unless data entity tester Inventory[{Slot:8b}] unless data entity tester Inventory[{id:"minecraft:bucket"}] unless data entity tester Inventory[{id:"minecraft:water_bucket"}] if data entity tester Inventory[{Slot:1b,id:"minecraft:glass_bottle",count:1}] if data entity tester Inventory[{Slot:2b,id:"minecraft:glass_bottle",count:1}] if data entity tester Inventory[{Slot:4b,id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{SameCellPlayer:771}}}] unless data entity tester Inventory[3] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:water_bucket"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:bucket"}}] run say RF_SAME_CELL_COLD_PREIMAGE
+bot dig start 1026 100 1026 north
+bot dig abort
+wait 1
+await-cmd 15 RF_SAME_CELL_OLD_COLD_UNPAID$ && execute if block 1026 100 1027 refinedstorage:creative_controller if block 1026 100 1026 refinedstorage:storage_monitor[facing=north] if data block 1026 100 1026 {refinedstorage_storage_monitor:{fluid:{id:"minecraft:water",amount:1000L},fluid_edit:1b}} if block 1027 100 1027 refinedstorage:external_storage[facing=east] if data block 1027 100 1027 {refinedstorage_external:{priority:40,allow:0b,insert:0b,extract:1b,signal:0b,filters:[]}} if block 1028 100 1027 create:basin if data block 1028 100 1027 {SameCellOwner:769} if data block 1028 100 1027 InputItems.Items[{Slot:0,id:"minecraft:bucket",count:1}] unless data block 1028 100 1027 InputItems.Items[{Slot:0}].components."minecraft:custom_data" if data block 1028 100 1027 InputItems.Items[{Slot:1,id:"minecraft:bucket",count:1,components:{"minecraft:custom_data":{SameCellWrongBlank:770}}}] unless data block 1028 100 1027 InputItems.Items[2] unless data block 1028 100 1027 OutputItems.Items[0] if data block 1028 100 1027 InputTanks[0].TankContent.Fluid{id:"minecraft:water",amount:500} unless data block 1028 100 1027 InputTanks[1].TankContent.Fluid unless data block 1028 100 1027 OutputTanks[0].TankContent.Fluid unless data block 1028 100 1027 OutputTanks[1].TankContent.Fluid if data block 1025 100 1027 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1000L}] unless data block 1025 100 1027 refinedstorage_storage_block.fluids[1] unless data block 1028 101 1027 Items[0] if data entity tester {SelectedItemSlot:8} unless data entity tester Inventory[{Slot:8b}] unless data entity tester Inventory[{id:"minecraft:bucket"}] unless data entity tester Inventory[{id:"minecraft:water_bucket"}] if data entity tester Inventory[{Slot:1b,id:"minecraft:glass_bottle",count:1}] if data entity tester Inventory[{Slot:2b,id:"minecraft:glass_bottle",count:1}] if data entity tester Inventory[{Slot:4b,id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{SameCellPlayer:771}}}] unless data entity tester Inventory[3] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:water_bucket"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:bucket"}}] run say RF_SAME_CELL_OLD_COLD_UNPAID
+bot quit
+await 12 tester left the game
+stop
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error:
