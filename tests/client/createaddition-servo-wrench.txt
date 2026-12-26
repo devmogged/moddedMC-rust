@@ -1,3 +1,4 @@
+# packages: create.mmc createaddition.mmc
 # Actual survival servo wrench orientation and roll; settings boards are separate.
 seed 12345
 area -8 96 -8 26 112 18
