@@ -912,11 +912,15 @@ fn read_legacy_task(file: &Path, legacy: &Path) -> Option<SavedTask> {
     // Only move a checkpoint once it passes structural checks. Otherwise a
     // read-only progress query could promote a malformed legacy file.
     let saved = parse_task(&text)?;
+    promote_legacy_task(file, legacy);
+    Some(saved)
+}
+
+fn promote_legacy_task(file: &Path, legacy: &Path) {
     if let Some(parent) = file.parent() {
         let _ = fs::create_dir_all(parent);
     }
     let _ = fs::rename(legacy, file);
-    Some(saved)
 }
 
 /// Only an exact missing path is absence; refuse nonregular entries without
@@ -930,29 +934,43 @@ fn regular_checkpoint_exists(file: &Path) -> std::io::Result<bool> {
     }
 }
 
+fn read_regular_checkpoint(file: &Path) -> std::io::Result<Option<SavedTask>> {
+    if !regular_checkpoint_exists(file)? {
+        return Ok(None);
+    }
+    parse_task(&fs::read_to_string(file)?)
+        .map(Some)
+        .ok_or_else(|| std::io::Error::new(std::io::ErrorKind::InvalidData, "invalid checkpoint"))
+}
+
 /// START must distinguish an unreadable checkpoint from an absent checkpoint.
-/// Keep the existing primary precedence and valid, unambiguous legacy promotion.
-fn start_checkpoint_at(file: &Path, legacy: Option<&Path>) -> std::io::Result<Option<String>> {
-    let invalid = || std::io::Error::new(std::io::ErrorKind::InvalidData, "invalid checkpoint");
-    if regular_checkpoint_exists(file)? {
-        return parse_task(&fs::read_to_string(file)?)
-            .map(task_text)
-            .map(Some)
-            .ok_or_else(invalid);
+/// Keep the existing primary precedence and promote valid, unambiguous legacy
+/// files only during capture, never during the final confirmation comparison.
+fn start_checkpoint_at(
+    file: &Path,
+    legacy: Option<&Path>,
+    promote_legacy: bool,
+) -> std::io::Result<Option<String>> {
+    if let Some(saved) = read_regular_checkpoint(file)? {
+        return Ok(Some(task_text(saved)));
     }
     if let Some(legacy) = legacy
-        && regular_checkpoint_exists(legacy)?
+        && let Some(saved) = read_regular_checkpoint(legacy)?
     {
-        return read_legacy_task(file, legacy)
-            .map(task_text)
-            .map(Some)
-            .ok_or_else(invalid);
+        if promote_legacy {
+            promote_legacy_task(file, legacy);
+        }
+        return Ok(Some(task_text(saved)));
     }
     Ok(None)
 }
 
 fn start_checkpoint(dimension: &str) -> std::io::Result<Option<String>> {
-    start_checkpoint_at(&task_file(dimension), legacy_task_file(dimension).as_deref())
+    start_checkpoint_at(
+        &task_file(dimension),
+        legacy_task_file(dimension).as_deref(),
+        true,
+    )
 }
 
 fn start_checkpoint_matches(expected: Option<&str>, file: &Path, legacy: Option<&Path>) -> bool {
@@ -962,7 +980,7 @@ fn start_checkpoint_matches(expected: Option<&str>, file: &Path, legacy: Option<
         return matches!(regular_checkpoint_exists(file), Ok(false))
             && legacy.is_none_or(|path| matches!(regular_checkpoint_exists(path), Ok(false)));
     }
-    start_checkpoint_at(file, legacy).is_ok_and(|actual| actual.as_deref() == expected)
+    start_checkpoint_at(file, legacy, false).is_ok_and(|actual| actual.as_deref() == expected)
 }
 
 #[cfg(test)]
@@ -1036,7 +1054,7 @@ fn start_refuses_unverified_checkpoints_and_late_arrivals() {
     fs::create_dir(&base).unwrap();
     let primary = base.join(task_file_name("minecraft:overworld"));
     let legacy = base.join(legacy_task_name("minecraft:overworld").unwrap());
-    let read = || start_checkpoint_at(&primary, Some(&legacy));
+    let read = || start_checkpoint_at(&primary, Some(&legacy), true);
     let initial = read().unwrap();
     assert!(initial.is_none());
     assert!(start_checkpoint_matches(initial.as_deref(), &primary, Some(&legacy)));
@@ -1073,6 +1091,19 @@ fn start_refuses_unverified_checkpoints_and_late_arrivals() {
     assert!(start_checkpoint_matches(expected.as_deref(), &primary, Some(&legacy)));
     assert!(!start_checkpoint_matches(initial.as_deref(), &primary, Some(&legacy)));
     fs::remove_file(&primary).unwrap();
+
+    // A changed valid legacy file after a previous parsed capture must not
+    // be migrated as a side effect of rejecting the stale confirmation.
+    let changed = task_text(SavedTask {
+        selection: Selection::default(),
+        done: 4,
+        owner: Some([9; 16]),
+    });
+    fs::write(&legacy, &changed).unwrap();
+    assert!(!start_checkpoint_matches(expected.as_deref(), &primary, Some(&legacy)));
+    assert!(!primary.exists());
+    assert_eq!(fs::read_to_string(&legacy).unwrap(), changed);
+    fs::remove_file(&legacy).unwrap();
 
     fs::write(&legacy, malformed).unwrap();
     assert!(read().is_err());
