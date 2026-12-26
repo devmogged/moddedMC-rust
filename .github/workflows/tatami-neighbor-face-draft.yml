@@ -41,16 +41,22 @@ jobs:
           [[ "$PR_HEAD" =~ ^[0-9a-f]{40}$ ]]
           test "$(git rev-parse HEAD)" = "$PR_HEAD"
           git merge-base --is-ancestor "$BASE" "$PR_HEAD"
-          expected_paths=$(printf '%s\n' '.github/workflows/tatami-neighbor-face-draft.yml' 'mods/farmersdelight/src/tatami.rs' 'mods/farmersdelight/src/lib.rs' 'mods/farmersdelight/src/crops.rs' 'tests/scenarios/farmersdelight-tatami-neighbor-face.txt' | sort)
+          expected_paths=$(printf '%s\n' '.github/workflows/tatami-neighbor-face-draft.yml' 'mods/farmersdelight/src/tatami.rs' 'mods/farmersdelight/src/rope_fence.rs' 'mods/farmersdelight/src/crops.rs' 'tests/scenarios/farmersdelight-tatami-neighbor-face.txt' | sort)
           test "$(git diff --name-only "$BASE" "$PR_HEAD" | sort)" = "$expected_paths"
           test "$(git rev-parse "$BASE:mods/farmersdelight/src/tatami.rs")" = 4d6dc17a3286f420b5c040905f4f67ac72334dee
           test "$(git rev-parse "$BASE:mods/farmersdelight/src/lib.rs")" = a4fe1fc61fa5c7994bf4b0fbe29ebc90d528011f
+          test "$(git rev-parse "$PR_HEAD:mods/farmersdelight/src/lib.rs")" = a4fe1fc61fa5c7994bf4b0fbe29ebc90d528011f
+          test "$(git rev-parse "$BASE:mods/farmersdelight/src/rope_fence.rs")" = 4fc10552c1a6f28ead5d0ef5275d61e95bed3f71
+          test "$(git rev-parse "$BASE:tests/scenarios/farmersdelight-rope-connections.txt")" = 393aa366ea667b9215952b59f85cdd3782870a92
+          test "$(git rev-parse "$PR_HEAD:tests/scenarios/farmersdelight-rope-connections.txt")" = 393aa366ea667b9215952b59f85cdd3782870a92
+          test "$(git rev-parse "$BASE:tests/scenarios/farmersdelight-rope-fences.txt")" = ba8dde9322c24d48c7c58a670d8c754e2acbeef5
+          test "$(git rev-parse "$PR_HEAD:tests/scenarios/farmersdelight-rope-fences.txt")" = ba8dde9322c24d48c7c58a670d8c754e2acbeef5
           test "$(git rev-parse "$BASE:mods/farmersdelight/src/crops.rs")" = 465f95a3257fb3c945c9cd772f927cd1a13315ff
           test "$(git rev-parse "$BASE:tests/scenarios/farmersdelight-tatami.txt")" = 8109564deb0d1c624649a46e462da8a5b454d11a
           test "$(git rev-parse "$PR_HEAD:tests/scenarios/farmersdelight-tatami.txt")" = 8109564deb0d1c624649a46e462da8a5b454d11a
           if git cat-file -e "$BASE:tests/scenarios/farmersdelight-tatami-neighbor-face.txt" 2>/dev/null; then echo 'Unexpected pre-existing regression on baseline'; exit 1; fi
           printf 'Exact baseline: %s\nExact candidate: %s\nOfficial runtime source: %s\n' "$BASE" "$PR_HEAD" "$OFFICIAL"
-          git rev-parse "$PR_HEAD:mods/farmersdelight/src/tatami.rs" "$PR_HEAD:mods/farmersdelight/src/lib.rs" "$PR_HEAD:mods/farmersdelight/src/crops.rs" "$PR_HEAD:tests/scenarios/farmersdelight-tatami-neighbor-face.txt"
+          git rev-parse "$PR_HEAD:mods/farmersdelight/src/tatami.rs" "$PR_HEAD:mods/farmersdelight/src/rope_fence.rs" "$PR_HEAD:mods/farmersdelight/src/crops.rs" "$PR_HEAD:tests/scenarios/farmersdelight-tatami-neighbor-face.txt"
           while read -r path expected; do
             test "$(git rev-parse "$BASE:$path")" = "$expected"
             test "$(git rev-parse "$PR_HEAD:$path")" = "$expected"
@@ -102,7 +108,11 @@ jobs:
           test -x "$work/host/moddedmc-bot"
           cp tests/scenarios/farmersdelight-tatami-neighbor-face.txt "$work/after-face.txt"
           cp tests/scenarios/farmersdelight-tatami.txt "$work/ordinary.txt"
+          cp tests/scenarios/farmersdelight-rope-connections.txt "$work/rope-connections.txt"
+          cp tests/scenarios/farmersdelight-rope-fences.txt "$work/rope-fences.txt"
           printf '\nreject-log (?i)panicked|\\btrapped\\b|failed to register|\\[bot\\] error\n' >> "$work/ordinary.txt"
+          printf '\nreject-log (?i)panicked|\\btrapped\\b|failed to register|\\[bot\\] error\n' >> "$work/rope-connections.txt"
+          printf '\nreject-log (?i)panicked|\\btrapped\\b|failed to register|\\[bot\\] error\n' >> "$work/rope-fences.txt"
           python3 - "$work/after-face.txt" "$work/before-face.txt" <<'PY'
           import pathlib, sys
           source, old = map(pathlib.Path, sys.argv[1:])
@@ -174,5 +184,7 @@ jobs:
           run_case after-face 31973 after after-face || status=1
           run_case before-ordinary 31975 before ordinary || status=1
           run_case after-ordinary 31977 after ordinary || status=1
+          run_case rope-connections 31979 after rope-connections || status=1
+          run_case rope-fences 31981 after rope-fences || status=1
           test "$status" = 0
-          echo "All exact directional and Survival controls passed. The fixed owner callback preserves authored pairing on an unrelated face, normalizes/breaks on the actual partner face, and preserves ordinary placement, save/restart, one mat drop and support handling. Unloaded-state admission is unit-only."
+          echo "All exact directional and Survival controls passed. The fixed owner callback preserves authored pairing on an unrelated face, normalizes/breaks on the actual partner face, and preserves ordinary placement, save/restart, one mat drop, support handling, rope connections and rope fence/gate shape controls. Unloaded-state admission is unit-only."
