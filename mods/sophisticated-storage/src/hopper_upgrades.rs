@@ -27,6 +27,7 @@ use crate::{
 };
 
 mod batch_push;
+mod peer_storage;
 
 const BASIC: &str = "sophisticatedstorage:hopper_upgrade";
 const ADVANCED: &str = "sophisticatedstorage:advanced_hopper_upgrade";
@@ -397,6 +398,7 @@ fn run(world: World<'_>, position: Pos, upgrade: UpgradeTick) -> bool {
     };
     let initialized = initialize_faces(settings, bottom, top);
     let settings = settings.clone();
+    let wrapper = stack.clone();
     if initialized {
         // Pay no stock here. Persist the real installed wrapper against the
         // exact owning snapshot/archive before using the new directions.
@@ -421,7 +423,7 @@ fn run(world: World<'_>, position: Pos, upgrade: UpgradeTick) -> bool {
                         position,
                         target,
                         face ^ 1,
-                        upgrade.hopper,
+                        (upgrade, &wrapper),
                         push,
                         config,
                     )
@@ -456,10 +458,11 @@ fn transfer(
     storage: Pos,
     vanilla: Pos,
     face: u8,
-    hopper: Hopper,
+    owner: (UpgradeTick, &Compound),
     push: bool,
     config: Option<&Compound>,
 ) -> bool {
+    let hopper = owner.0.hopper;
     let Some(api) = CAPABILITIES.get() else {
         return false;
     };
@@ -477,6 +480,13 @@ fn transfer(
     let mut state = [content::UNLOADED_STATE];
     if !world.read(&[vanilla], &mut state) || state[0] == content::UNLOADED_STATE {
         return false;
+    }
+    // Same-owner registered Storage is not exposed by the foreign block
+    // handler. It also must never fall through to an intersecting vehicle.
+    if crate::blocks::storage(state[0]).is_some() {
+        return peer_storage::transfer(
+            world, &container, &inventory, (vanilla, state[0]), owner, push, config,
+        );
     }
     if push
         && container.shared_bank_id().is_none()
@@ -496,11 +506,7 @@ fn transfer(
         // A full/empty block handler still wins over an intersecting vehicle.
         Endpoint::Block(block)
     } else {
-        // Own storage handlers aren't exposed via cross-mod automation. They
-        // are real block providers in the release, not vehicle fallback cells.
-        if crate::blocks::storage(state[0]).is_some()
-            || (container.shared_bank_id().is_some() && api.adjacent_archive.is_none())
-        {
+        if container.shared_bank_id().is_some() && api.adjacent_archive.is_none() {
             return false;
         }
         let Some(vehicle) = api.adjacent.and_then(|api| api.at(world, vanilla, face)) else {
@@ -742,7 +748,7 @@ fn plan_push(
             if (1..=offered).contains(&accepted) {
                 let mut shadow = inventory.clone();
                 let moved = if projected.is_some()
-                    && compression::protected(inventory.entity_data(), source)
+                    && compression::protected(inventory, source)
                 {
                     let accepted = limited::remainder(&bytes, accepted as i32)?;
                     let Some(paid) = compression::quote_transfer_take(

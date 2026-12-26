@@ -563,6 +563,8 @@ impl Container {
         let mut inventory = Inventory::read_storage(&self.snapshot.nbt, self.storage)?;
         if let Some((_, other)) = &self.other {
             inventory.append(Inventory::read_storage(&other.nbt, self.storage)?);
+        } else if crate::compression::ordinary_workstations(self) {
+            inventory.admit_ordinary_workstation_layout(self.storage, &self.snapshot.nbt);
         }
         Some(inventory)
     }
@@ -645,7 +647,14 @@ impl Container {
             compression,
             compression_mask: if compression {
                 data.as_ref()
-                    .map_or(u64::MAX, |d| crate::compression::page_mask(d, page.range()))
+                    .map_or(u64::MAX, |d| {
+                        crate::compression::page_mask_for_view(
+                            d,
+                            page.range(),
+                            crate::compression::ordinary_workstations(self)
+                                && crate::compression::ordinary_workstation_holder(self.storage, d),
+                        )
+                    })
             } else {
                 0
             },
