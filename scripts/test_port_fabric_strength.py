@@ -50,10 +50,18 @@ class FabricStrength(JavaFixture):
             "demo/Platform": "public interface Platform { Helper getRegistryHelper(); }",
             "demo/PlatformImpl": """
                 public class PlatformImpl implements Platform {
-                    private HelperImpl helper;
+                    HelperImpl helper;
                     public Helper getRegistryHelper() {
                         if (helper == null) helper = new HelperImpl();
                         return helper;
+                    }
+                }
+            """,
+            "demo/HiddenWrite": """
+                class HiddenWrite {
+                    static void replace(PlatformImpl holder, HelperImpl value) {
+                        try { holder.helper = value; }
+                        catch (RuntimeException ignored) {}
                     }
                 }
             """,
@@ -124,7 +132,8 @@ class FabricStrength(JavaFixture):
             for name in ("Platform", "Helper"):
                 jar.writestr("META-INF/services/demo." + name, "demo." + name + "Impl\r\n")
             for file in (self.root / "demo").glob("*.class"):
-                jar.write(file, file.relative_to(self.root))
+                if file.name != "HiddenWrite.class":
+                    jar.write(file, file.relative_to(self.root))
         _, plain = next(port_native.analyze_many([path], ("blocks",)))
         self.assertEqual(plain, {"blocks": ({}, {})})
         _, result = next(port_native.analyze_many([path], ("blocks", "factory_strength")))
@@ -138,13 +147,25 @@ class FabricStrength(JavaFixture):
                          fabric.MAPPING_REFERENCE_SHA256)
         self.assertEqual(review, {"demo:inherit": "no literal strength override"})
 
+        # No ordinary registry marker in this method, and a try/catch makes
+        # --tables opaque. The independent direct-write scan must still find it.
+        hidden = self.root / "hidden-writer.jar"
+        with zipfile.ZipFile(path) as source, zipfile.ZipFile(hidden, "w") as target:
+            for name in source.namelist():
+                target.writestr(name, source.read(name))
+            target.write(self.root / "demo/HiddenWrite.class", "demo/HiddenWrite.class")
+        checks_hidden, review_hidden = fabric.analyze(Release(hidden))
+        self.assertEqual(checks_hidden, {})
+        self.assertEqual(review_hidden, {"demo:*": "ambiguous helper dispatch across top-level field writes"})
+
         reg = Registrations()
         reg.markers = (b"demo/",)
         Release(path, reg)
         methods = next(method_groups([reg], "--tables"))
         classes = next(method_groups([reg], "--goals"))
         with zipfile.ZipFile(path) as jar:
-            wrapper, rows = fabric.declarations(methods, classes, jar.read, "demo")
+            wrapper, rows, field = fabric.declarations(methods, classes, jar.read, "demo")
+            self.assertEqual(field, ("GETFIELD", "demo/PlatformImpl", "helper", "Ldemo/HelperImpl;"))
             self.assertEqual(wrapper, "demo/HelperImpl$Immediate")
             self.assertEqual(set(rows), set(checks) | set(review))
             tests = [
@@ -251,6 +272,17 @@ class FabricStrength(JavaFixture):
         optional.assert_not_called()
         self.assertEqual(actual, [(release, {"blocks": (ordinary, reviewed),
                                              "factory_strength": ({}, reviewed)})])
+
+    def test_direct_write_audit_refuses_alias_owner_or_constant_setter(self):
+        field = ("GETFIELD", "demo/PlatformImpl", "helper", "Ldemo/HelperImpl;")
+        direct = ("PUTFIELD", *field[1:])
+        inventory = SimpleNamespace(paths=("demo/Writer.class",))
+        raw = b"helper Ldemo/HelperImpl;"
+        for extra in [("PUTFIELD", "demo/Alias", *field[2:]), ("SETTER", *field[1:])]:
+            rows = {("demo/Writer", "<writes>", "-"): [direct, extra]}
+            with patch("port_fabric_strength.method_groups", return_value=iter([rows])):
+                with self.assertRaisesRegex(ValueError, "ambiguous helper dispatch"):
+                    fabric.verify_helper_writes(inventory, lambda *_: raw, field)
 
     def test_version_pinned_before_any_jdk_read(self):
         path = self.root / "unsupported.jar"

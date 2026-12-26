@@ -121,7 +121,33 @@ def service_chain(methods, classes, read, field, getter, helper):
                 ("PUTFIELD", *body[2][1:]), L0, body[2], ("ARETURN",)], "unverified helper dispatch")
     writes = sum(op == body[8] for ops in methods.values() for op in ops)
     require(writes == 1, "ambiguous helper dispatch")
-    return factory
+    return factory, body[2]
+
+
+def verify_helper_writes(inventory, read, field):
+    """Check direct top-level writes and constant setter handles, not reflection."""
+    _, owner, field_name, descriptor = field
+    require(re.fullmatch(r"[A-Za-z_$][A-Za-z0-9_$]*", field_name, re.ASCII)
+            and descriptor.isascii(), "unverified helper field encoding")
+    name_marker, type_marker = field_name.encode("ascii"), descriptor.encode("ascii")
+    selected = Registrations()
+    # A writer outside the registry marker classes must still have the exact
+    # field name/descriptor in its constant pool. Select both (including owner
+    # aliases) rather than looking only for a direct PlatformImpl owner.
+    selected.markers = (type_marker,)
+    for name in inventory.paths:
+        if name.startswith("META-INF/"):
+            continue
+        raw = read(name, "class", MAX_MEMBER)
+        if name_marker in raw and type_marker in raw:
+            selected("class", name, raw)
+    rows, = method_groups([selected], "--settings")
+    # The existing settings reader scans PUTFIELD and constant REF_putField
+    # handles independently of branch/exception-handler normalization.
+    writes = [op for (_owner, name, _descriptor), ops in rows.items() if name == "<writes>"
+              for op in ops if op[0] in {"PUTFIELD", "SETTER"} and op[2:] == (field_name, descriptor)]
+    require(writes == [("PUTFIELD", owner, field_name, descriptor)],
+            "ambiguous helper dispatch across top-level field writes")
 
 
 def forwarding(methods, factory, create, interface):
@@ -171,7 +197,7 @@ def declarations(methods, classes, read, ns):
     interface = saved[3][1:-1]
     fields = set(methods.get((owner, "<fields>", "-"), []))
     require(saved[3] == f"L{interface};" and ("STATIC", *saved[2:]) in fields, "mutable wrapper")
-    factory = service_chain(methods, classes, read, code[1], code[2], create[1])
+    factory, helper_field = service_chain(methods, classes, read, code[1], code[2], create[1])
     wrapper = forwarding(methods, factory, create, interface)
     sources = [key for key, ops in methods.items() if BLOCK_REG in ops]
     require(sources == [reg[4:]], "multiple block registry sources")
@@ -197,7 +223,7 @@ def declarations(methods, classes, read, ns):
         require(key not in rows and target not in seen, "ambiguous block registration")
         rows[key] = supplier[4:]
         seen.add(target)
-    return wrapper, rows
+    return wrapper, rows, helper_field
 
 
 def analyze(release):
@@ -247,7 +273,8 @@ def analyze(release):
             # Only the straight-line reader preserves the service's Class literal.
             literals, = method_groups([classes], "--goals")
             try:
-                wrapper, rows = declarations(methods, literals, read, ns)
+                wrapper, rows, helper_field = declarations(methods, literals, read, ns)
+                verify_helper_writes(inventory, read, helper_field)
             except ValueError as error:
                 return {}, {ns + ":*": str(error)}
         source.seek(0)
@@ -262,5 +289,6 @@ def analyze(release):
         checks[key] = dict(path=key, expected=expected, factory_strength=dict(
             factory=list(factory), constructor=BLOCK, arguments=overload, wrapper=wrapper,
             mapping_reference=MAPPING_REFERENCE, mapping_reference_sha256=MAPPING_REFERENCE_SHA256,
-            basis="Fabric 1.20.1 top-level service declaration only; runtime selection unverified"))
+            basis=("Fabric 1.20.1 top-level service declaration and direct field writes only; "
+                   "dynamic or runtime selection unverified")))
     return checks, review
