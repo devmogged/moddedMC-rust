@@ -26,11 +26,11 @@ await 20 Made alice a server operator
 cmd gamerule minecraft:mob_griefing true
 cmd summon minecraft:iron_golem 1034.5 201 1032.5 {NoAI:1b,PersistenceRequired:1b,Tags:["authority_marker"]}
 cmd setblock 1032 201 1034 minecraft:glass
-await-cmd 15 entity data: 100\.0f$ && data get entity @e[type=minecraft:iron_golem,tag=authority_marker,limit=1] Health
+await-cmd 15 entity data: 100(?:\.0+)?f$ && data get entity @e[type=minecraft:iron_golem,tag=authority_marker,limit=1] Health
 # Permission level 2+ alone is not enough in Survival.
 cmd abi_territory_probe direct
 await 15 territory probe tag=10 found=true dispatched=true
-await-cmd 15 entity data: 100\.0f$ && data get entity @e[type=minecraft:iron_golem,tag=authority_marker,limit=1] Health
+await-cmd 15 entity data: 100(?:\.0+)?f$ && data get entity @e[type=minecraft:iron_golem,tag=authority_marker,limit=1] Health
 await-cmd 15 ^Test passed$ && execute if block 1032 201 1034 minecraft:glass
 cmd gamemode creative alice
 await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @a[name=alice,gamemode=creative]
@@ -39,14 +39,14 @@ await 20 (?:Made alice no longer a server operator|Removed .*alice|Revoked .*ali
 # Creative mode alone is not enough either.
 cmd abi_territory_probe direct
 await 15 territory probe tag=10 found=true dispatched=true
-await-cmd 15 entity data: 100\.0f$ && data get entity @e[type=minecraft:iron_golem,tag=authority_marker,limit=1] Health
+await-cmd 15 entity data: 100(?:\.0+)?f$ && data get entity @e[type=minecraft:iron_golem,tag=authority_marker,limit=1] Health
 cmd op alice
 await 20 Made alice a server operator
 # Credit alone is not a privileged direct player. This console-only sample
 # deliberately uses the legacy attribution API; it cannot select another player or position.
 cmd abi_territory_probe attributed
 await 15 territory probe tag=11 found=true dispatched=true
-await-cmd 15 entity data: 100\.0f$ && data get entity @e[type=minecraft:iron_golem,tag=authority_marker,limit=1] Health
+await-cmd 15 entity data: 100(?:\.0+)?f$ && data get entity @e[type=minecraft:iron_golem,tag=authority_marker,limit=1] Health
 await-cmd 15 ^Test passed$ && execute if block 1032 201 1034 minecraft:glass
 # Actual known direct source in Creative with operator permission: existing vanilla effects run.
 cmd abi_territory_probe direct
@@ -55,7 +55,7 @@ await-cmd 15 ^Test passed$ && execute if block 1032 201 1034 minecraft:air
 await-cmd 15 ^Test passed$ && execute if entity @e[type=minecraft:iron_golem,tag=authority_marker] unless entity @e[type=minecraft:iron_golem,tag=authority_marker,nbt={Health:100.0f}]
 cmd summon minecraft:iron_golem 1034.5 201 1032.5 {NoAI:1b,PersistenceRequired:1b,Tags:["queued_marker"]}
 cmd setblock 1032 201 1034 minecraft:glass
-await-cmd 15 entity data: 100\.0f$ && data get entity @e[type=minecraft:iron_golem,tag=queued_marker,limit=1] Health
+await-cmd 15 entity data: 100(?:\.0+)?f$ && data get entity @e[type=minecraft:iron_golem,tag=queued_marker,limit=1] Health
 cmd save-all flush
 await 30 Saved the game
 cmd tick freeze
