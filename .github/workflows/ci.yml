@@ -255,6 +255,16 @@ jobs:
           pwsh -NoProfile -File scripts/pack-mod.ps1 -Crate recruits -OutDir "$mods"
           sha256sum "$mods/recruits.mmc"
           pwsh -NoProfile -File scripts/scenario.ps1 -Scenario tests/scenarios/alexs-mobs-hawk-sting-recruit.txt -RunDir run/ci-alex-hawk-sting-recruit -Port "$port" -Seed 23410 -ViewDistance 4 -DefaultSimulationDistance 4 -Compression -RequiredMmcCount 2 -NoCache -FailFast -Exe "$host" -BotExe "$bot" -ModsDirectory "$mods" || failed=1
+          # Watcher shares a vanilla Enderman carrier but is not an EnderMan in its release.
+          cross="$RUNNER_TEMP/alex-phage-caves-mods"
+          mkdir -p "$cross"
+          cp "$mods/alexs-mobs.mmc" "$cross/"
+          pwsh -NoProfile -File scripts/pack-mod.ps1 -Crate alexscaves -OutDir "$cross"
+          sha256sum "$cross/alexscaves.mmc"
+          for case in foreign-carrier foreign-feeding; do
+            port=$((port + 2))
+            pwsh -NoProfile -File scripts/scenario.ps1 -Scenario "tests/scenarios/alexs-mobs-enderiophage-$case.txt" -RunDir "run/ci-alex-phage-$case" -Port "$port" -Seed 23410 -ViewDistance 4 -DefaultSimulationDistance 4 -Compression -RequiredMmcCount 2 -NoCache -FailFast -Exe "$host" -BotExe "$bot" -ModsDirectory "$cross" || failed=1
+          done
           exit "$failed"
       - name: Prune engine workspace crates before caching
         if: steps.cargo_cache.outputs.cache-hit != 'true'
