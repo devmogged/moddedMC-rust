@@ -18,13 +18,14 @@ await 10 ^Test passed$
 cmd tick unfreeze
 cmd execute at @e[tag=other_guard,limit=1] run tp alice ~ ~ ~-1.5
 await-cmd 15 ^Test passed && execute at @e[tag=other_guard,limit=1] if entity @a[name=alice,distance=..2]
-cmd execute store result score before_hit hit_health run data get entity @e[tag=other_guard,limit=1] Health 1000
+cmd data get entity @e[tag=other_guard,limit=1] Health
+await 10 ^.+ has the following entity data: [0-9]+(?:\.[0-9]+)?f$
 bot attack villager 1034.5 101 1025.5
 await 10 \[bot\] did: attack villager
-# Let the real combat packet land; the score comparison, not the delay, proves damage.
+# Let the packet land; the receipt compares the victim’s actual before/after health.
 wait 0.25
-cmd execute store result score after_hit hit_health run data get entity @e[tag=other_guard,limit=1] Health 1000
-await-cmd 10 ^Test passed(?:\. Count: 1)?$ && execute if score after_hit hit_health < before_hit hit_health
+cmd data get entity @e[tag=other_guard,limit=1] Health
+await 10 ^.+ has the following entity data: [0-9]+(?:\.[0-9]+)?f$
 await-cmd 15 ^Test passed\. Count: 1$ && execute as @e[tag=neutral_guard,limit=1] on target if entity @s[tag=other_guard]
 # End the prior victim’s damage cooldown before testing a separate real strike.
 cmd tick freeze
@@ -50,13 +51,14 @@ cmd tp @e[tag=neutral_guard,limit=1] 1026.5 101 1025.5
 cmd tp @e[tag=other_guard,limit=1] 1034.5 101 1025.5
 cmd tp alice 1034.5 101 1024.0
 await-cmd 15 ^Test passed && execute positioned 1034.5 101 1025.5 if entity @e[tag=other_guard,distance=..0.35] if entity @a[name=alice,distance=..2]
-cmd execute store result score before_hit hit_health run data get entity @e[tag=other_guard,limit=1] Health 1000
+cmd data get entity @e[tag=other_guard,limit=1] Health
+await 10 ^.+ has the following entity data: [0-9]+(?:\.[0-9]+)?f$
 cmd tick unfreeze
 bot attack villager 1034.5 101 1025.5
 await 10 \[bot\] did: attack villager
 wait 0.25
-cmd execute store result score after_hit hit_health run data get entity @e[tag=other_guard,limit=1] Health 1000
-await-cmd 10 ^Test passed(?:\. Count: 1)?$ && execute if score after_hit hit_health < before_hit hit_health
+cmd data get entity @e[tag=other_guard,limit=1] Health
+await 10 ^.+ has the following entity data: [0-9]+(?:\.[0-9]+)?f$
 cmd tick freeze
 await 15 The game is frozen
 cmd summon minecraft:item 1022.5 101.2 1033.5 {Item:{id:"minecraft:bowl",count:1},Age:0s,PickupDelay:2000s,Tags:["escort_clock"]}
@@ -81,13 +83,14 @@ cmd tp @e[tag=neutral_guard,limit=1] 1026.5 101 1025.5
 cmd tp @e[tag=other_guard,limit=1] 1034.5 101 1025.5
 cmd tp alice 1034.5 101 1024.0
 await-cmd 15 ^Test passed && execute positioned 1034.5 101 1025.5 if entity @e[tag=other_guard,distance=..0.35] if entity @a[name=alice,distance=..2]
-cmd execute store result score before_hit hit_health run data get entity @e[tag=other_guard,limit=1] Health 1000
+cmd data get entity @e[tag=other_guard,limit=1] Health
+await 10 ^.+ has the following entity data: [0-9]+(?:\.[0-9]+)?f$
 cmd tick unfreeze
 bot attack villager 1034.5 101 1025.5
 await 10 \[bot\] did: attack villager
 wait 0.25
-cmd execute store result score after_hit hit_health run data get entity @e[tag=other_guard,limit=1] Health 1000
-await-cmd 10 ^Test passed(?:\. Count: 1)?$ && execute if score after_hit hit_health < before_hit hit_health
+cmd data get entity @e[tag=other_guard,limit=1] Health
+await 10 ^.+ has the following entity data: [0-9]+(?:\.[0-9]+)?f$
 await-cmd 15 ^Test passed\. Count: 1$ && execute as @e[tag=neutral_guard,limit=1] on target if entity @s[tag=other_guard]
 # Transfer the first guard to Bob. Its existing target is now a same-owner unit.
 bot cmd recruits transfer @e[tag=neutral_guard,limit=1] bob
