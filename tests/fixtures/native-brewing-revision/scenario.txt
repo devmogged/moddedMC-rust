@@ -5,7 +5,7 @@
 datapack tests/fixtures/native-brewing-revision/datapack native-brewing-revision
 start
 botstart observer
-await 45 ^\[bot\] joined as observer$
+await 45 ^\[bot\] joined as observer at .+$
 cmd gamemode spectator observer
 cmd tp observer 1030.5 307 1030.5
 cmd forceload add 1024 1024
@@ -96,7 +96,7 @@ stop
 # Cold boot must preserve the final disabled recipe selection, the cancelled batch and both unpaid hopper offers. Do not recreate a stand.
 start frozen
 botstart observer
-await 45 ^\[bot\] joined as observer$
+await 45 ^\[bot\] joined as observer at .+$
 cmd gamemode spectator observer
 cmd tp observer 1030.5 307 1030.5
 cmd forceload add 1024 1024

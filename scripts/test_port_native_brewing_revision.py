@@ -53,7 +53,7 @@ def synthetic():
             elif query and query.startswith("recipe take "):
                 response = "Unknown recipe: brewing_revision:sentinel"
             elif "joined as observer" in pattern:
-                response = "[bot] joined as observer"
+                response = "[bot] joined as observer at Vector3 { x: 0.5, y: 151.0, z: 0.5 }"
             elif "The game is frozen" in pattern:
                 response = "The game is frozen"
             elif "sprint" in pattern:
