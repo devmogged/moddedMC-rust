@@ -260,6 +260,25 @@ impl Player {
             );
         }
         let args = args.split_whitespace().collect::<Vec<_>>();
+        // Some server actions intentionally preserve the existing vertical
+        // motion. Assert their horizontal packet without assuming zero gravity.
+        if let ["vel-xz", x, z, "within", tolerance] = args.as_slice() {
+            let [x, z, tolerance] =
+                [x, z, tolerance].map(|value| value.parse::<f64>().unwrap_or(f64::NAN));
+            if ![x, z, tolerance].into_iter().all(f64::is_finite) || tolerance < 0.0 {
+                return Err(
+                    "expect requires finite coordinates and a nonnegative tolerance".into(),
+                );
+            }
+            let actual = self.velocity;
+            let distance = (actual.x - x).hypot(actual.z - z);
+            if distance <= tolerance {
+                return Ok(("vel-xz", actual));
+            }
+            return Err(format!(
+                "expected bot vel-xz ({x}, {z}) within {tolerance}, got {actual:?} (distance {distance})"
+            ));
+        }
         let [kind, x, y, z, "within", tolerance] = args.as_slice() else {
             return Err("expect requires pos or vel followed by x y z within tolerance".into());
         };
@@ -845,7 +864,26 @@ pub async fn tick(
 
 #[cfg(test)]
 mod tests {
-    use super::is_transport_disconnect;
+    use super::{Player, Vector3, is_transport_disconnect};
+
+    #[test]
+    fn horizontal_velocity_witness_does_not_mask_wrong_horizontal_or_change_full_vector() {
+        let mut player = Player {
+            velocity: Vector3::new(0.0, -2.947, 4.0),
+            ..Player::default()
+        };
+        assert_eq!(
+            player.check("vel-xz 0 4 within 0.4"),
+            Ok(("vel-xz", player.velocity))
+        );
+        assert!(player.check("vel 0 0 4 within 0.4").is_err());
+        assert!(player.check("vel-xz 0 -4 within 0.4").is_err());
+        assert!(player.check("vel-xz 1 4 within 0.4").is_err());
+        assert!(player.check("vel-xz NaN 4 within 0.4").is_err());
+        assert!(player.check("vel-xz 0 4 within -0.4").is_err());
+        player.vehicle_position_unknown = true;
+        assert!(player.check("vel-xz 0 4 within 0.4").is_err());
+    }
 
     #[test]
     fn classifies_socket_write_and_flush_failures_as_disconnects() {
