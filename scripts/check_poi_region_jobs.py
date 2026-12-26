@@ -106,7 +106,7 @@ def verify(scene, transcript, raw):
     positions = {}
     seeds = []
     ticks = []
-    before = sprint = clock_witness = None
+    before = sprint = clock_witness = last_clock = None
 
     for line in lines(transcript):
         if line.startswith("FAIL:") or "check(s) failed;" in line:
@@ -200,6 +200,8 @@ def verify(scene, transcript, raw):
                     raise ValueError("invalid actual game clock")
                 now = int(match[1])
                 if before is None:
+                    if last_clock is not None and now != last_clock:
+                        raise ValueError("unmeasured native ticks between intervals or across cold startup")
                     before, clock_witness = now, witness_index
                 else:
                     delta = now - before
@@ -211,6 +213,7 @@ def verify(scene, transcript, raw):
                     elif delta != sprint:
                         raise ValueError("unexpected actual sprint ticks")
                     ticks.append(delta)
+                    last_clock = now
                     before = sprint = clock_witness = None
             elif query in WITNESS_QUERIES:
                 raise ValueError("actor readback without its own named witness")

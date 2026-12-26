@@ -41,8 +41,8 @@ test or performance benchmark. The app engine pin at preparation,
   assigning a villager profession.
 - First clean cold boot starts frozen. Re-observe the same actual UUIDs,
   intact full wall, job-site locations/professions, both native blocks
-  and actual negative-side position **before any active tick** (the native
-  game-time bracket must advance zero). Remove the original positive-side
+  and actual negative-side position **before any active tick** (the actual game time must match the prior
+  saved observation and the native game-time bracket must advance zero). Remove the original positive-side
   composter via ordinary block replacement, not by erasing its Brain;
   after 400 measured ticks require the same adult worker unemployed and
   both its job and potential job memories absent. Hold the absent site
@@ -108,7 +108,8 @@ every successful acknowledgement in its own corresponding ordered raw
 boot, exact three seed receipts, all named native conditions, exact
 tagged actor counts and original UUIDs, finite actual positions inside
 their expected side of the pen, and measured tick intervals
-600,0,400,160,600,0,160. The zero windows surround actual cold
+600,0,400,160,600,0,160, with no unmeasured tick change between intervals
+or the last saved clock and the next cold startup. The zero windows surround actual cold
 saved-memory/identity checks. Raw log hashes and source-matched artifacts
 remain externally necessary; this is not attestation of arbitrary edited
 logs or a direct POI file verifier.

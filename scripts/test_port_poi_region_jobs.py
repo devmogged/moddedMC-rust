@@ -114,6 +114,13 @@ class PoiRegionJobReceiptTests(unittest.TestCase):
         raw[raw_positions[2]] = "The game time is 1835 tick(s)"
         with self.assertRaises(ValueError):
             check.verify(self.scene, "\n".join(console), "\n".join(raw).encode())
+        # A zero-tick bracket alone could hide a startup tick before its
+        # first query. Shift both matching cold readbacks; continuity from
+        # the last saved warm clock must still refuse it.
+        console[positions[1]] = "ok: The game time is 1835 tick(s)"
+        raw[raw_positions[1]] = "The game time is 1835 tick(s)"
+        with self.assertRaises(ValueError):
+            check.verify(self.scene, "\n".join(console), "\n".join(raw).encode())
 
     def test_no_missing_wrong_or_cross_boot_receipts(self):
         old = "Villager has the following entity data: [I; 614, 1, 0, 1]\n"
