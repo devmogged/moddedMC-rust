@@ -47,19 +47,19 @@ await-cmd 15 ^Test passed && execute if entity @e[type=minecraft:villager,tag=un
 cmd attribute @e[type=minecraft:villager,tag=unmodified_profile,limit=1] minecraft:attack_speed base get
 await 12 has no attribute Attack Speed
 cmd attribute @e[type=minecraft:villager,tag=unmodified_profile,limit=1] minecraft:entity_interaction_range base get
-await 12 Entity Interaction Range.*is 3(?:\.0+)?\b
+await 12 Entity Interaction Range.*is 3(?:\.0+)?$
 cmd attribute @e[type=recruits:recruit_shieldman,tag=cold_hired,limit=1] minecraft:attack_speed base get
-await 12 Attack Speed.*is 4(?:\.0+)?\b
+await 12 Attack Speed.*is 4(?:\.0+)?$
 cmd attribute @e[type=recruits:recruit_shieldman,tag=cold_hired,limit=1] minecraft:entity_interaction_range base get
-await 12 Entity Interaction Range.*is 0(?:\.0+)?\b
+await 12 Entity Interaction Range.*is 0(?:\.0+)?$
 cmd attribute @e[type=recruits:recruit_shieldman,tag=cold_hired,limit=1] minecraft:attack_speed base set 6.5
 cmd attribute @e[type=recruits:recruit_shieldman,tag=cold_hired,limit=1] minecraft:attack_speed modifier add recruits:class_hire_witness 0.25 add_value
 cmd attribute @e[type=recruits:recruit_shieldman,tag=cold_hired,limit=1] minecraft:attack_speed base get
-await 12 Attack Speed.*is 6\.5\b
+await 12 Attack Speed.*is 6\.5$
 cmd attribute @e[type=recruits:recruit_shieldman,tag=cold_hired,limit=1] minecraft:attack_speed get
-await 12 Attack Speed.*is 6\.75\b
+await 12 Attack Speed.*is 6\.75$
 cmd attribute @e[type=recruits:recruit_shieldman,tag=cold_hired,limit=1] minecraft:entity_interaction_range base get
-await 12 Entity Interaction Range.*is 0(?:\.0+)?\b
+await 12 Entity Interaction Range.*is 0(?:\.0+)?$
 cmd save-all flush
 await 60 Saved the game
 crash
@@ -74,12 +74,12 @@ await-cmd 15 ^Test passed && execute if entity @e[type=minecraft:villager,tag=un
 cmd attribute @e[type=minecraft:villager,tag=unmodified_profile,limit=1] minecraft:attack_speed base get
 await 12 has no attribute Attack Speed
 cmd attribute @e[type=minecraft:villager,tag=unmodified_profile,limit=1] minecraft:entity_interaction_range base get
-await 12 Entity Interaction Range.*is 3(?:\.0+)?\b
+await 12 Entity Interaction Range.*is 3(?:\.0+)?$
 cmd attribute @e[type=recruits:recruit_shieldman,tag=cold_hired,limit=1] minecraft:attack_speed base get
-await 12 Attack Speed.*is 6\.5\b
+await 12 Attack Speed.*is 6\.5$
 cmd attribute @e[type=recruits:recruit_shieldman,tag=cold_hired,limit=1] minecraft:attack_speed get
-await 12 Attack Speed.*is 6\.75\b
+await 12 Attack Speed.*is 6\.75$
 cmd attribute @e[type=recruits:recruit_shieldman,tag=cold_hired,limit=1] minecraft:entity_interaction_range base get
-await 12 Entity Interaction Range.*is 0(?:\.0+)?\b
+await 12 Entity Interaction Range.*is 0(?:\.0+)?$
 reject-log (?i)panicked|duplicate.*uuid|\[bot\] error
 stop
