@@ -229,7 +229,8 @@ const BLOCKS: &[Definition] = &[
 ];
 
 #[cfg(test)]
-const _: () = assert!(crate::release_block_strengths::STONE_HARDNESS.to_bits() == 2.0_f32.to_bits());
+const _: () =
+    assert!(crate::release_block_strengths::STONE_HARDNESS.to_bits() == 2.0_f32.to_bits());
 
 const FACES: [&str; 6] = ["down", "up", "north", "south", "west", "east"];
 const HORIZONTAL: [&str; 4] = ["north", "east", "south", "west"];

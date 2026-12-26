@@ -280,7 +280,10 @@ mod stack_limit_tests {
         for (id, carrier) in [
             ("refinedstorage:wireless_grid", "minecraft:compass"),
             ("refinedstorage:creative_wireless_grid", "minecraft:compass"),
-            ("refinedstorage:wireless_autocrafting_monitor", "minecraft:compass"),
+            (
+                "refinedstorage:wireless_autocrafting_monitor",
+                "minecraft:compass",
+            ),
             ("refinedstorage:network_card", "minecraft:map"),
         ] {
             let bytes = item_defaults(id, carrier).ok_or("missing item defaults")?;
@@ -288,7 +291,10 @@ mod stack_limit_tests {
             let Some(Value::Compound(components)) = stack.get("components") else {
                 return Err("missing item components".into());
             };
-            assert_eq!(components.get("minecraft:max_stack_size"), Some(&Value::Int(1)));
+            assert_eq!(
+                components.get("minecraft:max_stack_size"),
+                Some(&Value::Int(1))
+            );
             assert_eq!(stack.get("id"), Some(&Value::String(carrier.into())));
         }
         Ok(())

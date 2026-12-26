@@ -359,8 +359,8 @@ impl Mod for RefinedStorage {
                 || disk::Tier::from_item(id).is_some_and(disk::Tier::fluid)
                 || Opened::item(id, wireless_energy::Remote::default()).is_some()
             {
-                let defaults =
-                    wireless::item_defaults(id, carrier).ok_or(RegistrationError::InvalidDefinition)?;
+                let defaults = wireless::item_defaults(id, carrier)
+                    .ok_or(RegistrationError::InvalidDefinition)?;
                 early.item_defaults.add_item(reg, &item, &defaults)?;
             } else {
                 early.items.add_item(reg, &item)?;

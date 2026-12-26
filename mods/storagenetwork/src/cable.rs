@@ -17,7 +17,8 @@ use crate::{Runtime, blocks, topology};
 pub const ID: &str = "storagenetwork:kabel";
 
 #[cfg(test)]
-const _: () = assert!(crate::release_block_strengths::CABLE_HARDNESS.to_bits() == 0.2_f32.to_bits());
+const _: () =
+    assert!(crate::release_block_strengths::CABLE_HARDNESS.to_bits() == 0.2_f32.to_bits());
 
 pub fn texture_kind(id: &str) -> Option<&'static str> {
     Some(match id {
