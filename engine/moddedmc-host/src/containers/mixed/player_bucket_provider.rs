@@ -177,6 +177,106 @@ pub(super) unsafe extern "C" fn fill_registered(
     })
 }
 
+/// One physical provider supplies the blank and fluid from a single saved image.
+pub(super) unsafe extern "C" fn fill_joint(
+    raw: WorldRef,
+    actor: EntityRef,
+    request: *const abi::PlayerJointBucketProviderEdit,
+) -> bool {
+    // SAFETY: the caller lends its world, actor and complete descriptor synchronously.
+    let (Some(world), Some(player), Some(request)) = (unsafe {
+        (
+            content::world(raw),
+            content::entity(actor).and_then(EntityBase::get_player),
+            request.as_ref(),
+        )
+    }) else {
+        return false;
+    };
+    let provider = &request.provider;
+    let max_owned = abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS - request.guards.len() - 1;
+    if !content::in_world_tick(raw)
+        || !std::ptr::eq(world, player.world().as_ref())
+        || !matches!(
+            player.gamemode.load(),
+            GameMode::Survival | GameMode::Adventure
+        )
+        || request.cells.is_null()
+        || !(1..=max_owned).contains(&request.cell_count)
+        || request.slot >= abi::MAX_CONTAINER_PAGE_SLOTS
+        || provider.insert
+        || provider.components.len != 0
+        || request.owned_amount == 0
+        || provider.amount == 0
+        || provider.amount.checked_add(request.owned_amount) != Some(1_000)
+        || provider.fluid.ptr.is_null()
+        || !(1..=1024).contains(&provider.fluid.len)
+    {
+        return false;
+    }
+    // SAFETY: borrowed cell span and fluid identifier are checked above.
+    let (Some(filled), Some(owned)) = (unsafe {
+        (
+            content::filled_source_bucket(provider.fluid.str()),
+            participants(
+                raw,
+                &request.guards,
+                std::slice::from_raw_parts(request.cells, request.cell_count),
+            ),
+        )
+    }) else {
+        return false;
+    };
+    let position = content::block_pos(provider.position);
+    if super::linked::provider_contact(provider.position, provider.face) != Some(owned[2].position)
+        || !player.can_interact_with_block_at(&owned[0].position, 1.0)
+        || owned.iter().any(|cell| cell.position == position)
+    {
+        return false;
+    }
+    let Some(payer) = RegisteredPayer::prepare(
+        &abi::ItemCapacityWitness {
+            world: raw,
+            position: provider.position,
+            face: provider.face,
+            state: provider.state,
+            incarnation: provider.incarnation,
+            expected: provider.expected,
+        },
+        request.slot,
+    ) else {
+        return false;
+    };
+    let owner = payer.owner;
+    if content::block_owner(owned[0].expected.state.to_block()) == Some(owner) {
+        return false;
+    }
+    // SAFETY: raw and provider are synchronous, with the caller's exact descriptor.
+    let Some(staged) = (unsafe { crate::fluid_world::plan_joint_cell(raw, world, provider) }) else {
+        return false;
+    };
+    let Some(joint) = payer.plan_after(staged) else {
+        return false;
+    };
+    if !player.can_interact_with_block_at(&owned[0].position, 1.0) {
+        return false;
+    }
+    player_transactions::transfer_player_bucket(
+        world,
+        player,
+        &ItemStack::new(1, filled),
+        &PlayerEnd::PlayerBucket { carried: false },
+        MenuTarget::LinkedProvider {
+            owned: &owned,
+            group: live_provider::ProviderGroup {
+                owner,
+                cells: vec![joint],
+                archive: None,
+            },
+        },
+    )
+}
+
 /// Continue the selected native or owned payer on a full measured network strike.
 pub(super) unsafe extern "C" fn fill_network(
     raw: WorldRef,

@@ -567,6 +567,51 @@ unsafe extern "C" fn plan_provider_exchange(
     true
 }
 
+/// Quote one exact plain saved-image provider, without granting a live or grouped callback.
+/// The subsequent registered item debit must use this staged image and the original slot.
+pub(crate) unsafe fn plan_joint_cell(
+    raw: WorldRef,
+    world: &pumpkin_core::world::World,
+    edit: &abi::FluidProviderEdit,
+) -> Option<crate::menu_checkpoint::transfer::block::ContentEntitySettlement> {
+    use crate::menu_checkpoint::transfer::block::decode_participant;
+
+    if world.level.cancel_token.is_cancelled()
+        || edit.expected.ptr.is_null()
+        || !(1..=abi::MAX_BLOCK_ENTITY_BYTES).contains(&edit.expected.len)
+    {
+        return None;
+    }
+    let (state, identity, nbt) = world.content_entity_snapshot(&block_pos(edit.position))?;
+    if state.as_u32() != edit.state || identity != edit.incarnation {
+        return None;
+    }
+    let expected = crate::block_output::optional_entity(edit.expected)??;
+    if nbt != expected || plan_provider(state.to_block())?.size != size_of::<PlanTable>() {
+        return None;
+    }
+    let mut plan = crate::containers::PlannedEntity::default();
+    let sink = Sink {
+        ctx: (&raw mut plan).cast(),
+        put: crate::containers::collect_plan,
+    };
+    // SAFETY: all descriptors are borrowed by this synchronous caller; the
+    // existing planner bounds all spans before invoking the pure owner table.
+    if !unsafe { plan_provider_exchange(raw, edit, sink) } || plan.invalid {
+        return None;
+    }
+    let bytes = plan.bytes?;
+    let settlement = decode_participant(&abi::ContentEntityEdit {
+        position: edit.position,
+        state: edit.state,
+        incarnation: edit.incarnation,
+        expected: edit.expected,
+        replacement: Str::new(&bytes),
+    })?;
+    (settlement.expected.entity.as_ref() != Some(&settlement.replacement))
+        .then_some(settlement)
+}
+
 fn provider_postimage(state: BlockStateId, edit: &abi::FluidProviderEdit) -> Option<Vec<u8>> {
     let table = plan_provider(state.to_block())?;
     let mut plan = crate::containers::PlannedEntity::default();

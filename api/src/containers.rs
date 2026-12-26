@@ -1919,6 +1919,73 @@ impl PlayerRegisteredBucketProvider {
     }
 }
 
+/// A front interaction paid from one shared pure registered item/fluid cell.
+#[derive(Clone, Copy)]
+pub struct PlayerJointBucketProvider(&'static abi::NativeInventoryTransferV24);
+
+pub fn require_player_joint_bucket_provider()
+-> Result<PlayerJointBucketProvider, InterfaceUnavailable> {
+    // SAFETY: version 24 includes the complete optional joint provider suffix.
+    unsafe { crate::require_interface(abi::NATIVE_INVENTORY_TRANSFER, 24) }
+        .map(PlayerJointBucketProvider)
+}
+
+pub struct PlayerJointBucketProviderPayment<'a> {
+    pub provider: LinkedFluidProvider<'a>,
+    pub slot: u32,
+    /// Monitor, Controller, one shared physical contact.
+    pub guards: &'a [crate::multi_entity_cas::Participant<'a>; 3],
+    pub cells: &'a [crate::multi_entity_cas::Participant<'a>],
+    pub owned_amount: u32,
+}
+
+impl PlayerJointBucketProvider {
+    /// Both owner quotes are staged against the same exact physical preimage.
+    /// No eligible carried bucket may exist; no caller-provided foreign replacement.
+    pub fn fill(
+        self,
+        world: World<'_>,
+        actor: crate::entities::Entity<'_>,
+        pay: PlayerJointBucketProviderPayment<'_>,
+    ) -> bool {
+        if pay.slot >= abi::MAX_CONTAINER_PAGE_SLOTS
+            || !(1..=abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS - 4).contains(&pay.cells.len())
+        {
+            return false;
+        }
+        let (Some(guards), Some(cells)) = (
+            crate::multi_entity_cas::encode_participants(pay.guards),
+            crate::multi_entity_cas::encode_participants(pay.cells),
+        ) else {
+            return false;
+        };
+        let Ok(guards) = guards.try_into() else {
+            return false;
+        };
+        let request = abi::PlayerJointBucketProviderEdit {
+            provider: crate::fluid_world::provider_edit(
+                pay.provider.target,
+                pay.provider.fluid,
+                pay.provider.amount,
+                pay.provider.insert,
+            ),
+            slot: pay.slot,
+            guards,
+            cells: cells.as_ptr(),
+            cell_count: cells.len(),
+            owned_amount: pay.owned_amount,
+        };
+        // SAFETY: the world, actor, exact descriptors and spans remain borrowed until return.
+        unsafe {
+            (self.0.fill_player_joint_bucket_provider)(
+                world.raw(),
+                actor.raw(),
+                &raw const request,
+            )
+        }
+    }
+}
+
 /// One front interaction paid by an already selected native or owned network bucket.
 #[derive(Clone, Copy)]
 pub struct PlayerNetworkBucketProvider(&'static abi::NativeInventoryTransferV22);

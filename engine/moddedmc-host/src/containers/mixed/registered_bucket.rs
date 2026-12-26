@@ -47,28 +47,32 @@ impl RegisteredPayer {
         })
     }
 
-    /// Called only after the actual result gesture and the player/route gates
-    /// are admitted. The next fenced content commit compares this same image.
-    pub(super) fn plan(mut self) -> Option<ContentEntitySettlement> {
-        let before = self.cell.expected.entity.as_ref()?;
+    fn plain_row(&self, image: &NbtCompound) -> Option<NbtCompound> {
+        let saved = Nbt::from(image.clone()).write_canonical();
+        let (_, rows) = snapshot_rows(
+            self.cell.expected.state.as_u32(),
+            self.face,
+            Str::new(&saved),
+            self.view,
+        )?;
+        let row = rows.get(&self.slot)?;
+        plain_snapshot_bucket(row).then(|| content::read_nbt(row)).flatten()
+    }
+
+    fn plan_image(&self, before: &NbtCompound) -> Option<NbtCompound> {
+        self.plain_row(before)?;
         let saved = Nbt::from(before.clone()).write_canonical();
-        let expected = Str::new(&saved);
-        let state = self.cell.expected.state.as_u32();
-        let (_, rows) = snapshot_rows(state, self.face, expected, self.view)?;
-        if !plain_snapshot_bucket(rows.get(&self.slot)?) {
-            return None;
-        }
         let mut plan = PlannedExtraction::default();
         let sink = abi::Sink {
             ctx: (&raw mut plan).cast(),
             put: collect_extract_plan,
         };
         if !quote_item_extract(
-            state,
+            self.cell.expected.state.as_u32(),
             self.face,
             self.slot,
             1,
-            expected,
+            Str::new(&saved),
             self.extract,
             &sink,
         ) || plan.entity.invalid
@@ -77,7 +81,34 @@ impl RegisteredPayer {
         }
         let stack = read_exact_stack(Str::new(plan.stack.as_ref()?))?;
         let after = content::read_nbt(plan.entity.bytes.as_ref()?)?;
-        if stack.item_count != 1 || !plain_bucket(&stack) || after == *before {
+        (stack.item_count == 1 && plain_bucket(&stack) && after != *before).then_some(after)
+    }
+
+    /// Called only after the actual result gesture and the player/route gates
+    /// are admitted. The next fenced content commit compares this same image.
+    pub(super) fn plan(mut self) -> Option<ContentEntitySettlement> {
+        self.cell.replacement = self.plan_image(self.cell.expected.entity.as_ref()?)?;
+        Some(self.cell)
+    }
+
+    /// Consume the original selected plain slot on the fluid-staged image.
+    /// Only the combined replacement is journaled against the original cell.
+    pub(super) fn plan_after(
+        mut self,
+        staged: ContentEntitySettlement,
+    ) -> Option<ContentEntitySettlement> {
+        let before = self.cell.expected.entity.as_ref()?;
+        if staged.position != self.cell.position
+            || staged.expected != self.cell.expected
+            || staged.replacement == *before
+        {
+            return None;
+        }
+        if self.plain_row(before)? != self.plain_row(&staged.replacement)? {
+            return None;
+        }
+        let after = self.plan_image(&staged.replacement)?;
+        if after == *before {
             return None;
         }
         self.cell.replacement = after;
@@ -238,6 +269,105 @@ mod tests {
                 !plain_snapshot_bucket(&Nbt::from(image).write_canonical())
             })
         );
+    }
+
+    // Synthetic owner contract for the pure quote, not a fabricated world or game.
+    unsafe extern "C" fn joint_test_view(_: u32, _: u8, image: Str, sink: abi::Sink) -> i32 {
+        // SAFETY: the existing quote lends a canonical NBT image for the call.
+        let Some(image) = content::read_nbt(unsafe { image.bytes() }) else {
+            return -1;
+        };
+        if let Some(count) = image.get_int("Blank").and_then(|value| u8::try_from(value).ok())
+            && count != 0
+            && let Some(stack) = ItemStack::new(count, &Item::BUCKET).to_nbt()
+        {
+            let bytes = Nbt::from(stack).write_canonical();
+            // SAFETY: the sink and this exact slot image are borrowed synchronously.
+            unsafe { (sink.put)(sink.ctx, 0, Str::new(&bytes)) };
+        }
+        1
+    }
+
+    unsafe extern "C" fn joint_test_extract(
+        _: u32,
+        _: u8,
+        slot: u32,
+        image: Str,
+        sink: abi::Sink,
+    ) -> bool {
+        // SAFETY: the existing quote lends a canonical NBT image for the call.
+        let Some(mut image) = content::read_nbt(unsafe { image.bytes() }) else {
+            return false;
+        };
+        if slot != 0 || image.get_int("Water") != Some(0) || image.get_int("Blank") != Some(1) {
+            return false;
+        }
+        image.put_int("Blank", 0);
+        let after = Nbt::from(image).write_canonical();
+        let Some(stack) = ItemStack::new(1, &Item::BUCKET).to_nbt() else {
+            return false;
+        };
+        let stack = Nbt::from(stack).write_canonical();
+        // SAFETY: each exact pure afterimage is live through the synchronous sink.
+        unsafe {
+            (sink.put)(sink.ctx, 0, Str::new(&after));
+            (sink.put)(sink.ctx, 1, Str::new(&stack));
+        }
+        true
+    }
+
+    #[test]
+    fn joint_registered_debit_uses_original_slot_and_staged_fluid_image() -> Result<(), &'static str> {
+        let mut before = NbtCompound::new();
+        before.put_int("Water", 500);
+        before.put_int("Blank", 1);
+        before.put_int("Unrelated", 769);
+        let cell = ContentEntitySettlement {
+            position: pumpkin_util::math::position::BlockPos::new(1, 80, 2),
+            expected: pumpkin_core::world::BlockCellSnapshot {
+                state: pumpkin_data::Block::STONE.default_state.id,
+                incarnation: 77,
+                entity: Some(before.clone()),
+            },
+            replacement: before.clone(),
+        };
+        let face = BlockDirection::from_index(2).ok_or("fixture face")?;
+        let payer = || RegisteredPayer {
+            owner: "fixture",
+            cell: cell.clone(),
+            face,
+            slot: 0,
+            view: joint_test_view,
+            extract: joint_test_extract,
+        };
+        assert!(payer().plan().is_none());
+        assert!(payer().plan_after(cell.clone()).is_none());
+        let mut stage = cell.clone();
+        stage.replacement.put_int("Water", 0);
+        let mut stale = stage.clone();
+        stale.expected.incarnation += 1;
+        assert!(payer().plan_after(stale).is_none());
+        let mut missing = stage.clone();
+        missing.replacement.put_int("Blank", 0);
+        assert!(payer().plan_after(missing).is_none());
+        let mut changed_count = stage.clone();
+        changed_count.replacement.put_int("Blank", 2);
+        assert!(payer().plan_after(changed_count).is_none());
+        let mut wrong_original = cell.clone();
+        let mut wrong_image = before.clone();
+        wrong_image.put_int("Blank", 0);
+        wrong_original.expected.entity = Some(wrong_image);
+        let mut wrong_stage = stage.clone();
+        wrong_stage.expected = wrong_original.expected.clone();
+        let mut wrong_payer = payer();
+        wrong_payer.cell = wrong_original;
+        assert!(wrong_payer.plan_after(wrong_stage).is_none());
+        let paid = payer().plan_after(stage).ok_or("joint debit")?;
+        assert_eq!(paid.expected, cell.expected);
+        assert_eq!(paid.replacement.get_int("Blank"), Some(0));
+        assert_eq!(paid.replacement.get_int("Water"), Some(0));
+        assert_eq!(paid.replacement.get_int("Unrelated"), Some(769));
+        Ok(())
     }
 
     #[test]

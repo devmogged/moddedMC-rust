@@ -8079,6 +8079,40 @@ const _: () = {
     );
 };
 
+/// One physical provider supplies both the selected plain blank and a measured fluid debit.
+#[repr(C)]
+pub struct PlayerJointBucketProviderEdit {
+    pub provider: FluidProviderEdit,
+    pub slot: u32,
+    pub guards: [ContentEntityEdit; 3],
+    pub cells: *const ContentEntityEdit,
+    pub cell_count: usize,
+    pub owned_amount: u32,
+}
+
+/// Version 24 settles one shared pure registered item/fluid cell and owned fluid.
+#[repr(C)]
+pub struct NativeInventoryTransferV24 {
+    pub base: NativeInventoryTransferV23,
+    pub fill_player_joint_bucket_provider: unsafe extern "C" fn(
+        WorldRef,
+        EntityRef,
+        *const PlayerJointBucketProviderEdit,
+    ) -> bool,
+}
+
+const _: () = {
+    assert!(std::mem::offset_of!(NativeInventoryTransferV24, base) == 0);
+    assert!(
+        std::mem::offset_of!(NativeInventoryTransferV24, fill_player_joint_bucket_provider)
+            == size_of::<NativeInventoryTransferV23>()
+    );
+    assert!(
+        size_of::<NativeInventoryTransferV24>()
+            == size_of::<NativeInventoryTransferV23>() + size_of::<usize>()
+    );
+};
+
 pub const NATIVE_CONTAINER_DEPOSIT: &str = "moddedmc:native_container_deposit";
 
 /// One exact sided destination for a cursor or inventory deposit.

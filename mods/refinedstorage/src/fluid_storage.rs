@@ -420,6 +420,7 @@ struct RegisteredBucketPayer {
     endpoint: Endpoint,
     before: EntitySnapshot,
     slot: u32,
+    joint: bool,
 }
 
 enum NetworkBucketPayment {
@@ -682,17 +683,29 @@ impl BucketTargets {
                             continue;
                         };
                         let guard = external_bucket_witness(api, world, endpoint, policy)?;
-                        if cells
-                            .iter()
-                            .any(|cell| cell.site == guard.site || cell.site == endpoint.pos)
-                        {
+                        if cells.iter().any(|cell| cell.site == guard.site) {
                             return None;
                         }
+                        let joint = if let Some(fluid) =
+                            cells.iter().find(|cell| cell.site == endpoint.pos)
+                        {
+                            if !matches!(physical, PhysicalBucketProvider::MonitorRegistered)
+                                || fluid.before.state != before.state
+                                || fluid.before.incarnation != before.incarnation
+                                || fluid.before.nbt != before.nbt
+                            {
+                                return None;
+                            }
+                            true
+                        } else {
+                            false
+                        };
                         cells.push(guard);
                         return Some(NetworkBucketPayment::Registered(RegisteredBucketPayer {
                             endpoint,
                             before,
                             slot,
+                            joint,
                         }));
                     }
                     if matches!(physical, PhysicalBucketProvider::LinkedRegistered) {
@@ -1874,6 +1887,19 @@ fn settle_monitor_provider(
         expected,
         replacement: &expected.nbt,
     });
+    let joint = if let MonitorProviderPayer::Registered(payer) = &payer {
+        if payer.joint
+            && (payer.endpoint != endpoint
+                || payer.before.state != provider.before.state
+                || payer.before.incarnation != provider.before.incarnation
+                || payer.before.nbt != provider.before.nbt)
+        {
+            return None;
+        }
+        payer.joint
+    } else {
+        false
+    };
     let item_contact = match &payer {
         MonitorProviderPayer::Registered(payer) => Some(payer.endpoint),
         MonitorProviderPayer::Network(Some(payer)) => Some(payer.endpoint),
@@ -1883,7 +1909,17 @@ fn settle_monitor_provider(
         let attached = crate::network::neighbor(contact.pos, contact.face)?;
         let guard = cells.iter().find(|cell| cell.site == attached)?;
         let policy = External::decode(&fastnbt::from_bytes(&guard.before.nbt).ok()?)?;
-        if attached == station || policy.redstone != storage_policy::Redstone::Ignore {
+        if policy.redstone != storage_policy::Redstone::Ignore
+            || (attached == station) != joint
+        {
+            return None;
+        }
+        if joint
+            && (guard.before.state != guards[2].expected.state
+                || guard.before.incarnation != guards[2].expected.incarnation
+                || guard.before.nbt != guards[2].expected.nbt
+                || !policy.permits_item(&Stack::of("minecraft:bucket")?, false))
+        {
             return None;
         }
         Some(guard)
@@ -1927,6 +1963,20 @@ fn settle_monitor_provider(
                 owned_amount,
             },
         ),
+        MonitorProviderPayer::Registered(payer) if payer.joint => {
+            let _ = item_guard?;
+            containers::require_player_joint_bucket_provider().ok()?.fill(
+                world,
+                player,
+                containers::PlayerJointBucketProviderPayment {
+                    provider,
+                    slot: payer.slot,
+                    guards: &guards,
+                    cells: &owned,
+                    owned_amount,
+                },
+            )
+        }
         MonitorProviderPayer::Registered(payer) => {
             let [monitor, controller, exterior] = guards;
             containers::require_player_registered_bucket_provider()
