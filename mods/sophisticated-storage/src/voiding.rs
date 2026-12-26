@@ -208,6 +208,42 @@ pub(crate) fn slot_overflow_match_with(
     )
 }
 
+/// Only the newly admitted unformed hotbar target uses this released
+/// distinction. The very same installed Void wrapper must pass the filter,
+/// GUI flag and overflow tracker; another wrapper cannot lend its settings.
+pub(crate) fn undefined_hotbar_slot_overflow(
+    inventory: &Inventory,
+    storage: &Storage,
+    stack: &Compound,
+    exact_full: impl Fn() -> bool,
+    additional: impl Fn(&Compound, &str) -> bool,
+) -> bool {
+    let Some(id) = filters::item_id(stack) else {
+        return false;
+    };
+    matches_where(inventory, storage, stack, VoidMode::SlotOverflow, true, |settings| {
+        undefined_tracker_match(settings, &exact_full, || {
+            additional(settings, id)
+                || inventory.any_stack(|sample| {
+                    filters::item_id(sample) == Some(id)
+                        && filters::matches_sample(settings, stack, id, sample)
+                })
+        })
+    })
+}
+
+fn undefined_tracker_match(
+    settings: &Compound,
+    exact_full: impl FnOnce() -> bool,
+    partial_or_full: impl FnOnce() -> bool,
+) -> bool {
+    if filters::flag(settings, "match_durability") && filters::flag(settings, "match_components") {
+        exact_full()
+    } else {
+        partial_or_full()
+    }
+}
+
 pub(crate) fn gui(inventory: &Inventory, storage: &Storage, bytes: &[u8]) -> bool {
     decode_stack(bytes)
         .is_some_and(|stack| matches(inventory, storage, &stack, VoidMode::Always, true))
@@ -341,6 +377,30 @@ fn quote_offer(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn undefined_hotbar_never_counts_partial_when_both_flags_are_strict() {
+        let mut settings = Compound::from([
+            ("match_durability".into(), Value::Byte(1)),
+            ("match_components".into(), Value::Byte(1)),
+        ]);
+        let partial_called = std::cell::Cell::new(false);
+        assert!(!undefined_tracker_match(&settings, || false, || {
+            partial_called.set(true);
+            true
+        }));
+        assert!(undefined_tracker_match(&settings, || true, || {
+            partial_called.set(true);
+            false
+        }));
+        assert!(!partial_called.get());
+        settings.insert("match_durability".into(), Value::Byte(0));
+        assert!(undefined_tracker_match(&settings, || false, || true));
+        assert!(!undefined_tracker_match(&settings, || true, || false));
+        settings.insert("match_durability".into(), Value::Byte(1));
+        settings.insert("match_components".into(), Value::Byte(0));
+        assert!(undefined_tracker_match(&settings, || false, || true));
+    }
 
     #[test]
     fn omitted_void_flags_follow_their_own_release_profile() {
