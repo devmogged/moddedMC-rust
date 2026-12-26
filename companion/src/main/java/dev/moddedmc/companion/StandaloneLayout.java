@@ -16,7 +16,16 @@ record StandaloneLayout(int version, String title, int width, int height, String
                         List<RigPreview> previews, int backgroundY, int backgroundV,
                         int backgroundHeight, boolean bottomAligned, Dialogue dialogue,
                         int backgroundU, int backgroundWidth, Form form, boolean rangeBoard, String rangeSound,
-                        Plot plot) {
+                        Plot plot, List<ItemGrid> itemGrids) {
+    record ItemGrid(String source, String tab, int x, int y, int columns, int rows,
+                    boolean wheelAdjust, GridSearch search) {
+        int gridWidth() { return columns * StandaloneItemGrid.CELL; }
+        int gridHeight() { return rows * StandaloneItemGrid.CELL; }
+        int totalWidth() { return gridWidth() + StandaloneItemGrid.SCROLL_WIDTH; }
+    }
+    record GridSearch(int x, int y, int width, int height) {}
+    List<ItemGrid> grids() { return itemGrids == null ? List.of() : itemGrids; }
+
     record Plot(String field, int x, int y, int width, int height, String terrainField, boolean explored) {
         Plot(String field, int x, int y, int width, int height, String terrainField) {
             this(field, x, y, width, height, terrainField, false);
@@ -123,6 +132,7 @@ record StandaloneLayout(int version, String title, int width, int height, String
                     "frame_top", "frame_bottom", "cursor_left", "cursor", "cursor_right")))) return false;
         if (plot != null && (!key(plot.field) || !fits(plot.x, plot.y, plot.width, plot.height)
                 || plot.width < 16 || plot.height < 16)) return false;
+        if (!validGrids()) return false;
         var keys = new java.util.HashSet<String>();
         for (var tab : tabs) if (!key(tab.key) || !keys.add(tab.key) || !atlases.containsKey(tab.active) || !atlases.containsKey(tab.inactive)
                 || !fits(tab.x, tab.y, tab.width, tab.height) || !atlasFits(tab.active, tab.x, tab.y) || !atlasFits(tab.inactive, tab.x, tab.y)) return false;
@@ -170,6 +180,50 @@ record StandaloneLayout(int version, String title, int width, int height, String
                 && optionalKey(pages.itemField)
                 && (pages.sections == null || key(pages.sections) && fits(pages.sectionX, pages.sectionY, pages.sectionWidth, 30));
     }
+    private record GridRegion(String tab, int x, int y, int width, int height) {
+        boolean overlaps(GridRegion other) {
+            return (tab == null || other.tab == null || tab.equals(other.tab))
+                    && x < (long) other.x + other.width && other.x < (long) x + width
+                    && y < (long) other.y + other.height && other.y < (long) y + height;
+        }
+    }
+
+    private boolean validGrids() {
+        if (grids().isEmpty()) return true;
+        if (grids().size() > 4 || dialogue != null || rangeBoard || plot != null || form != null || pages != null) return false;
+        var sources = new java.util.HashSet<String>();
+        var regions = new java.util.ArrayList<GridRegion>();
+        for (var grid : grids()) {
+            if (grid == null || !key(grid.source) || !sources.add(grid.source) || !tab(grid.tab)
+                    || grid.columns < 1 || grid.columns > 28 || grid.rows < 1 || grid.rows > 28
+                    || grid.columns * grid.rows > 256
+                    || !fits(grid.x, grid.y, grid.totalWidth(), grid.gridHeight())) return false;
+            var region = new GridRegion(grid.tab, grid.x, grid.y, grid.totalWidth(), grid.gridHeight());
+            if (regions.stream().anyMatch(region::overlaps)) return false;
+            regions.add(region);
+            if (grid.search != null) {
+                var field = grid.search;
+                if (field.width < 16 || field.height < 9 || !fits(field.x, field.y, field.width, field.height)) return false;
+                var search = new GridRegion(grid.tab, field.x, field.y, field.width, field.height);
+                if (regions.stream().anyMatch(search::overlaps)) return false;
+                regions.add(search);
+            }
+        }
+        // Do not intercept legacy interactive regions, even on a pack-defined mixed layout.
+        for (var region : regions) {
+            for (var t : tabs) if (region.overlaps(new GridRegion(null, t.x, t.y, t.width, t.height))) return false;
+            for (var list : lists) if (region.overlaps(new GridRegion(list.tab, list.x, list.y, list.width,
+                    list.count * list.spacing))) return false;
+            for (var control : controls) {
+                var a = atlases.get(control.atlas);
+                if (a != null && region.overlaps(new GridRegion(control.tab, control.x, control.y,
+                        a.width, a.height))) return false;
+            }
+            if (input != null && region.overlaps(new GridRegion(input.tab, input.x, input.y, input.width, input.height))) return false;
+        }
+        return true;
+    }
+
     private boolean tab(String key) { return key == null || tabs.stream().anyMatch(t -> t.key.equals(key)); }
     int cropWidth() { return backgroundWidth == 0 ? width : backgroundWidth; }
     private boolean atlasFits(String name, int x, int y) {

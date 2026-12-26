@@ -587,6 +587,57 @@ together. Layouts may crop their background with `backgroundU`, `backgroundV`,
 `textureWidth` and `textureHeight`. Forms can draw up to four item model icons
 from the loaded pack, each with a `model` ID, `x`, `y` and square `size`.
 
+An optional additive version-2 `itemGrids` array declares up to four
+standalone visual stock/order panels. Each entry takes a unique state
+`source`, optional `tab`, and `x`, `y`, `columns`, `rows`, with 18-pixel cells
+(maximum 256 visible cells) and a 9-pixel scroll gutter immediately to the
+right. An optional `search:{x,y,width,height}` adds a local filter. These
+interactive regions must fit and not overlap each other or existing
+interactive controls. Dialogues, forms, books, range boards and map plots are
+unchanged; they do not share this grid variant.
+
+The named state field is an array of up to 512 rows, subject to the existing
+256 KiB open-state limit and action allowlist. A row has:
+
+- `item`: its namespaced saved logical item ID;
+- `carrier` and `model`: for a custom ID, the actual vanilla client carrier
+  and item-model resource ID; for ordinary vanilla items, carrier defaults to
+  the item itself and the model is optional;
+- `stack`: lower-case hex of one exact, uncompressed saved ItemStack NBT
+  compound (up to 16 KiB, including its logical id, count and components);
+- `count`: an independent nonnegative signed-64-bit decimal stock/order
+  amount, not a native inventory stack count;
+- optional `label` and `category`: bounded local search terms;
+- optional `action`: the server's opaque row action ID, unique among the
+  current screen's actionable rows. Omitting it makes the row read-only.
+
+The client decodes each display stack with the live registry, preserving
+its exact component data and using one visual item with the independent
+quantity overlay. Different component-bearing rows of the same item never
+collapse into one row. The tooltip is the actual decoded stack tooltip.
+Malformed or unreadable row data disables the grid actions without changing
+native inventories. Search filters the provided rows locally by logical ID,
+label/category and displayed name; it does not discover more server stock.
+The gutter scrolls rows locally (wheel or click). If `wheelAdjust` is true,
+the wheel over an actionable item instead submits a quantity gesture.
+
+Click and wheel gestures use one of eight fixed strings:
+`click-left`, `click-right`, `click-shift-left`, `click-shift-right`,
+`wheel-up`, `wheel-down`, `wheel-shift-up`, `wheel-shift-down`.
+The server declares each actionable opaque row ID as text-enabled in
+`actions` and lists it in the optional `grid_actions` array (not in
+`free_text_actions` or as the screen's `close_action`). The host admits only these fixed gesture strings with
+the current one-use session token. The host refuses ordinary direct, close,
+upload or variable-text actions whose callback paths could alias a grid gesture.
+The host separately advertises its approved grid IDs in `gridActions`; a grid
+with an unadmitted row action does not become interactive. It does not accept a client quantity,
+item ID or inventory edit as an adjustment. The mod still resolves and
+validates its opaque row, ownership/session and exact quantity/payment.
+The companion waits for the server reply before another action; local
+selection/search/scroll never edits inventory state. Both sides need the matching grid-capable build. Existing version-2 text
+screens work unchanged; a pack supporting old companions should provide a
+conventional text-only fallback for users without this grid.
+
 An optional `rangeBoard: true` selects a hold-and-release numeric board. Its
 named atlases supply `outer`, `bar_bg`, `bar`, `label`, `milestone`, all eight
 `frame_*` pieces, and `cursor_left`, `cursor`, `cursor_right`. The optional
@@ -625,6 +676,8 @@ The mod uses the existing menu callback ABI: a reserved
 `moddedmc:pack_screen` button carries JSON `{id,state,actions}` in its
 tooltip, where action IDs map to booleans indicating whether text is accepted.
 An optional `free_text_actions` array names existing text-enabled actions.
+An optional `grid_actions` array names text-enabled opaque item-grid actions
+that accept only the eight fixed gesture strings above; the two sets must be disjoint.
 An optional `close_action` names a server-selected menu callback for dismissal.
 A close consumes only the current token and invokes that action once, without
 client-supplied action or text. A reply arriving after dismissal is itself
