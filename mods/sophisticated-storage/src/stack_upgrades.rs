@@ -391,6 +391,7 @@ pub(crate) fn accepts(view: View, bytes: &[u8]) -> bool {
     decode_stack(bytes).as_ref().is_some_and(|stack| {
         if view.compression {
             crate::compression::accepts_beside_partition(stack)
+                || crate::compression::accepts_workstation(view, stack)
                 || crate::compression::accepts(view, stack)
         } else {
             supports_ordinary(stack) || crate::compression::accepts(view, stack)

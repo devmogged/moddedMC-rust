@@ -252,7 +252,10 @@ pub(crate) fn accepts(view: crate::View, stack: &Compound) -> bool {
 }
 
 pub(crate) fn routes(view: crate::View, stack: &Compound) -> Option<u64> {
-    (accepts(view, stack) || view.compression && accepts_beside_partition(stack)).then(|| {
+    (accepts(view, stack)
+        || view.compression && accepts_beside_partition(stack)
+        || accepts_workstation(view, stack))
+    .then(|| {
         view.upgrade_range()
             .fold(0, |mask, slot| mask | (1 << slot))
     })
@@ -294,6 +297,32 @@ fn compatible_upgrade(stack: &Compound) -> bool {
     is_upgrade(stack) || accepts_beside_partition(stack)
 }
 
+fn workstation_upgrade(stack: &Compound) -> bool {
+    crate::filters::item_id(stack)
+        .and_then(crate::workstation::Kind::of)
+        .is_some()
+}
+
+// Do not change the general partition compatibility rule used by paired or
+// portable carriers. A provisional menu route still needs the live cell check.
+pub(crate) fn accepts_workstation(view: crate::View, stack: &Compound) -> bool {
+    view.compression
+        && view.kind == crate::upgrade_limits::Kind::Barrel
+        && view.partner == 0
+        && workstation_upgrade(stack)
+}
+
+pub(crate) fn ordinary_workstations(container: &crate::double_chests::Container) -> bool {
+    container.storage.family == crate::blocks::Family::Barrel
+        && !container.storage.is_limited()
+        && container.other.is_none()
+        && container.shared_bank_id().is_none()
+}
+
+fn compatible_menu_upgrade(stack: &Compound) -> bool {
+    compatible_upgrade(stack) || workstation_upgrade(stack)
+}
+
 /// The physical stack in each upgrade slot owns its range until removed.
 fn prepare(
     world: World<'_>,
@@ -301,13 +330,20 @@ fn prepare(
     inventory: &mut Inventory,
     before: &[Option<Compound>],
     after: &[Option<Compound>],
+    allow_workstations: bool,
 ) -> Option<()> {
+    let had_mode = has_mode(inventory.entity_data());
     if storage.is_limited()
         || before.len() != after.len()
-        || after
-            .iter()
-            .flatten()
-            .any(|s| s.get("count") != Some(&Value::Int(1)) || !compatible_upgrade(s))
+        || after.iter().enumerate().any(|(index, slot)| {
+            slot.as_ref().is_some_and(|s| {
+                s.get("count") != Some(&Value::Int(1))
+                    || !(compatible_upgrade(s)
+                        || workstation_upgrade(s)
+                            && (allow_workstations
+                                || had_mode && before[index].as_ref() == Some(s)))
+            })
+        })
         || !crate::upgrade_limits::allows_transition(
             crate::upgrade_limits::Kind::of(storage).name(),
             before,
@@ -317,7 +353,7 @@ fn prepare(
         return None;
     }
     let prior_extent = floor::historical_capacity(storage, inventory.entity_data());
-    let mut parts = if has_mode(inventory.entity_data()) {
+    let mut parts = if had_mode {
         partitions::Layout::load(
             inventory.entity_data(),
             before,
@@ -327,7 +363,7 @@ fn prepare(
         if before
             .iter()
             .flatten()
-            .any(|s| !accepts_beside_partition(s))
+            .any(|s| !(accepts_beside_partition(s) || allow_workstations && workstation_upgrade(s)))
         {
             return None;
         }
@@ -420,7 +456,7 @@ pub(crate) fn rebind_on_join(
         &fastnbt::to_bytes(&*left).ok()?,
         storage,
     )?);
-    prepare(world, storage, &mut destination, &before, &after)?;
+    prepare(world, storage, &mut destination, &before, &after, false)?;
     let capacity = destination.capacity();
     mark_joined(destination.entity_data_mut(), capacity);
     for key in [
@@ -485,7 +521,14 @@ pub(crate) fn install_menu(
     if !owns_partition(container, 1) {
         return None;
     }
-    prepare(world, container.storage, inventory, before, after)?;
+    prepare(
+        world,
+        container.storage,
+        inventory,
+        before,
+        after,
+        ordinary_workstations(container),
+    )?;
     if container.other.is_some() && container.shared_bank().is_none() {
         mark_joined(inventory.entity_data_mut(), container.slots());
     }
@@ -506,8 +549,9 @@ pub(crate) fn install(
     let ground = ground_upgrade(&upgrade);
     let hopper = crate::hopper_upgrades::is_upgrade(&upgrade);
     let cooking = cooking_upgrade(&upgrade);
+    let workstation = workstation_upgrade(&upgrade);
     if !(is_upgrade(&upgrade)
-        || (io_filter(&upgrade) || ground || hopper || void_upgrade(&upgrade) || cooking)
+        || (io_filter(&upgrade) || ground || hopper || void_upgrade(&upgrade) || cooking || workstation)
             && blocks_fallback(&snapshot.nbt))
     {
         return None;
@@ -536,7 +580,7 @@ pub(crate) fn install(
         let before = crate::stack_upgrades::read_slots(inventory.entity_data(), configured)?;
         let mut slots = before.clone();
         *slots.iter_mut().find(|slot| slot.is_none())? = Some(upgrade);
-        prepare(event.world, storage, &mut inventory, &before, &slots)?;
+        prepare(event.world, storage, &mut inventory, &before, &slots, true)?;
         crate::stack_upgrades::write_slots(inventory.entity_data_mut(), slots);
         let remainder = crate::limited::remainder(&hand, count - 1)?;
         Some(event.compare_hand_block(&hand, &remainder, snapshot, &inventory.encode()?))
@@ -616,7 +660,7 @@ pub(crate) fn change(
             .slots()
             .skip(usize::from(view.upgrade_start))
             .take(slots),
-        compatible_upgrade,
+        compatible_menu_upgrade,
     )?;
     let world = event.change.world;
     let changed = |kind: fn(&Compound) -> bool| {
@@ -636,7 +680,14 @@ pub(crate) fn change(
         let limit = stack_upgrades::proposed_limit(container.storage, &after);
         // Resize only the partitions already installed using their own physical items.
         resize(world, &mut inventory, view.base_limit, limit)?;
-        prepare(world, container.storage, &mut inventory, &saved, &after)?;
+        prepare(
+            world,
+            container.storage,
+            &mut inventory,
+            &saved,
+            &after,
+            ordinary_workstations(container),
+        )?;
         change.view = view.base_limit != limit
             || old.0.iter().any(|p| saved[p.owner] != after[p.owner])
             || after
@@ -822,10 +873,11 @@ fn offer_projected_cursor(
     inventory: &mut Inventory,
     storage: &crate::blocks::Storage,
     base: u32,
-    part: partitions::Part,
-    selected: usize,
+    target: (partitions::Part, usize),
     raw: &[u8],
+    ordinary_cursor: bool,
 ) -> Option<Vec<u8>> {
+    let (part, selected) = target;
     let (input, amount) = plain(raw)?;
     let bank = inventory.page_stacks(part.range())?;
     let anchor = bank_anchor(inventory, part.start, &bank)?;
@@ -845,8 +897,19 @@ fn offer_projected_cursor(
         return None;
     }
     let (counts, rungs) = projected(&chain, &bank, base)?;
-    if counts[slot] == 0 && slot_overflow_match(world, inventory, storage, base, &input, true) {
-        return Some(Vec::new());
+    if counts[slot] == 0 {
+        let discard = if ordinary_cursor {
+            // The same released GUI empty-target tracker applies to this
+            // real cursor payer. Both strict flags require actual fullness.
+            let info = crate::API.get()?.stacks.info(raw)?;
+            let limit = stack_limit(base, raw, info.max_count);
+            empty_hotbar_overflow_match(world, inventory, storage, base, limit, raw, &input)
+        } else {
+            slot_overflow_match(world, inventory, storage, base, &input, true)
+        };
+        if discard {
+            return Some(Vec::new());
+        }
     }
     let accepted = compression_ledger::insert(&rungs, slot, amount).map_or(0, |quote| quote.moved);
     let discard_remainder = counts[slot] != 0
@@ -1206,9 +1269,9 @@ pub(crate) fn exchange(
             &mut inventory,
             container.storage,
             view.base_limit,
-            part,
-            slot,
+            (part, slot),
             source,
+            container.other.is_none() && container.shared_bank().is_none(),
         )?
     };
     void_changed_denominations(
@@ -2039,6 +2102,73 @@ pub(crate) fn offer_processed(
     Some(result)
 }
 
+/// Insert a paid workstation result by its logical GUI slots. The caller owns a
+/// private result transaction. A nonzero return is the exact undelivered
+/// remainder of the first successful general empty slot. Crafting may drop
+/// it through the same paid result journal; other callers must pay it all.
+/// Unlike an automated offer, only GUI-enabled overflow may apply.
+pub(crate) fn insert_workstation_result(
+    world: World<'_>,
+    storage: &crate::blocks::Storage,
+    inventory: &mut Inventory,
+    incoming: &[u8],
+    native: u32,
+) -> Option<u32> {
+    use crate::{filters::VoidMode, voiding};
+    let resource = decode_stack(incoming)?;
+    let Value::Int(mut remaining) = *resource.get("count")? else {
+        return None;
+    };
+    if remaining <= 0 || u32::try_from(remaining).ok()? > native {
+        return None;
+    }
+    let base = stack_upgrades::base_limit(storage, inventory.entity_data());
+    let limit = stack_limit(base, incoming, native);
+    let mut rest = incoming.to_vec();
+    for (admission, target) in insertion_slots(world, inventory, base, incoming, &resource)? {
+        // An empty destination must actually accept this exact result before
+        // its existing same-wrapper tracker can dispose of the incoming copy.
+        if admission == Admission::Empty
+            && empty_hotbar_overflow_match(world, inventory, storage, base, limit, &rest, &resource)
+        {
+            let mut trial = inventory.clone();
+            if target
+                .pay(world, &mut trial, base, limit, &rest, remaining)
+                .is_some_and(|left| left >= 0 && left < remaining)
+            {
+                return Some(0);
+            }
+            continue;
+        }
+        let paid = target.pay(world, inventory, base, limit, &rest, remaining);
+        if let Some(left) = paid {
+            if !(0..remaining).contains(&left) {
+                return None;
+            }
+            if left == 0 {
+                return Some(0);
+            }
+            // Core's general empty-slot pass stops after its first
+            // successful destination, even when it did not fit the result.
+            if admission == Admission::Empty {
+                return u32::try_from(left).ok();
+            }
+            remaining = left;
+            rest = crate::limited::remainder(incoming, remaining)?;
+        }
+        // Core's GUI merge invokes onSlotOverflow only after visiting an
+        // exact occupied destination, even when that destination is full.
+        if admission == Admission::Stock
+            && (paid.is_some()
+                || full_variant(world, inventory, base, limit, &rest, &resource)?)
+            && voiding::matches(inventory, storage, &resource, VoidMode::SlotOverflow, true)
+        {
+            return Some(0);
+        }
+    }
+    None
+}
+
 /// Offer one physical cursor stack to the live banks and then to ordinary gaps.
 /// Every successfully changed range reduces the exact same original variant.
 pub(crate) fn quote_stash_offer(
@@ -2232,6 +2362,44 @@ mod tests {
 
     fn config_width(input: &[u8]) -> Option<usize> {
         Config::parse(input).map(|config| config.width)
+    }
+
+    #[test]
+    fn workstation_admission_does_not_widen_other_partition_carriers() {
+        let craft = template("sophisticatedstorage:crafting_upgrade", 1);
+        let stone = template("sophisticatedstorage:stonecutter_upgrade", 1);
+        let view = crate::View {
+            position: moddedmc_api::Pos { x: 0, y: 0, z: 0 },
+            incarnation: 1,
+            partner: 0,
+            page: 0,
+            kind: crate::upgrade_limits::Kind::Barrel,
+            base_limit: 64,
+            upgrade_start: 45,
+            upgrade_slots: 3,
+            primary_slots: 81,
+            secondary_slots: 0,
+            compression: true,
+            compression_mask: 7,
+        };
+        for upgrade in [craft, stone] {
+            assert!(!accepts_beside_partition(&upgrade));
+            assert!(!compatible_upgrade(&upgrade));
+            assert!(compatible_menu_upgrade(&upgrade));
+            assert!(accepts_workstation(view, &upgrade));
+            assert!(!accepts_workstation(
+                crate::View { partner: 2, ..view },
+                &upgrade,
+            ));
+            assert!(!accepts_workstation(
+                crate::View { compression: false, ..view },
+                &upgrade,
+            ));
+            assert!(!accepts_workstation(
+                crate::View { kind: crate::upgrade_limits::Kind::Chest, ..view },
+                &upgrade,
+            ));
+        }
     }
 
     #[test]
