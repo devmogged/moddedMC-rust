@@ -100,7 +100,8 @@ impl StagedSources {
                 ],
             ),
             2_048,
-        )?;
+        )
+        .map_err(|e| format!("{id}: staged Git origin lookup: {e}"))?;
         if text_line(&origin) != Some(url.as_bytes()) {
             return Err(format!("{id}: staged Git checkout origin does not match"));
         }
@@ -115,7 +116,8 @@ impl StagedSources {
                 ],
             ),
             128,
-        )?;
+        )
+        .map_err(|e| format!("{id}: staged Git commit lookup: {e}"))?;
         if text_line(&commit) != Some(rev.as_bytes()) {
             return Err(format!(
                 "{id}: Git revision is not the selected commit object"
@@ -190,6 +192,11 @@ fn object_id(id: &str) -> bool {
 
 fn command(git_dir: &Path, args: &[&str]) -> Command {
     let mut command = Command::new("git");
+    // Avoid passing Rust's canonicalized extended-length Windows path to Git's
+    // --git-dir parser. Keep the already validated
+    // directory as the child's working directory and specify it explicitly,
+    // without discovery or removing the canonical path's safety guarantees.
+    command.current_dir(git_dir);
     // Never allow an ambient worktree, config override, replacement object or partial-clone
     // lazy fetch to redirect the immutable local object selection.
     for (name, _) in std::env::vars_os() {
@@ -214,9 +221,8 @@ fn command(git_dir: &Path, args: &[&str]) -> Command {
             "protocol.allow=never",
             "-c",
             "protocol.file.allow=never",
-            "--git-dir",
+            "--git-dir=.",
         ])
-        .arg(git_dir)
         .args(args)
         .stderr(Stdio::null());
     command
