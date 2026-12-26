@@ -98,6 +98,18 @@ impl State {
         };
         m.set_state(e, &b)
     }
+    fn return_first_stack<E>(
+        &mut self,
+        with_delay: impl FnOnce(&[u8]) -> Result<Option<i32>, E>,
+        legacy: impl FnOnce(&[u8]) -> Option<i32>,
+    ) {
+        if let Some(first) = self.items.first()
+            // Missing interface is distinct from a present host refusing publication.
+            && with_delay(first).unwrap_or_else(|_| legacy(first)).is_some()
+        {
+            self.items.remove(0);
+        }
+    }
     fn capacity(&self) -> usize {
         [3, 9, 0][self.size]
     }
@@ -291,11 +303,11 @@ fn spit(world: World<'_>, e: Entity<'_>, s: &mut State) {
             });
             s.swallowed = None;
         }
-    } else if let Some(stack) = s.items.first()
-        && stacks::require().is_ok_and(|st| st.spawn(world, at, [0.; 3], stack).is_some())
-    {
-        // shortcut: host item spawning uses the default pickup delay, not Java's 30 ticks.
-        s.items.remove(0);
+    } else {
+        s.return_first_stack(
+            |stack| stacks::spawn_with_pickup_delay(world, at, [0.; 3], stack, 30),
+            |stack| stacks::require().ok()?.spawn(world, at, [0.; 3], stack),
+        );
     }
 }
 pub fn hurt(world: World<'_>, e: Entity<'_>) {
@@ -857,6 +869,40 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn failed_publication_does_not_retry_spend_or_reorder_cargo() {
+        let mut fish = State {
+            items: vec![vec![1], vec![2]],
+            ..Default::default()
+        };
+        fish.return_first_stack(
+            |first| {
+                assert_eq!(first, [1]);
+                Ok::<_, ()>(None)
+            },
+            |_| panic!("a refused drop must never fall back"),
+        );
+        assert_eq!(fish.items, [vec![1], vec![2]]);
+        fish.return_first_stack(|_| Err(()), |_| None);
+        assert_eq!(fish.items, [vec![1], vec![2]]);
+        fish.return_first_stack(
+            |first| {
+                assert_eq!(first, [1]);
+                Ok::<_, ()>(Some(101))
+            },
+            |_| panic!("a published stack must not be published twice"),
+        );
+        fish.return_first_stack(
+            |_| Err(()),
+            |first| {
+                assert_eq!(first, [2]);
+                Some(102)
+            },
+        );
+        fish.return_first_stack::<()>(|_| panic!("empty"), |_| panic!("empty"));
+        assert!(fish.items.is_empty());
+    }
+
     #[test]
     fn bucket_limits_reject_incompatible_payloads_without_slicing_items() {
         let mut s = State {

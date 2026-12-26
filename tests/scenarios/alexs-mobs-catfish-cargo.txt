@@ -81,6 +81,36 @@ bot hotbar 1
 await-cmd 10 following entity data: 1$ && data get entity keeper SelectedItemSlot
 await-cmd 5 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",count:3}}]
 await-cmd 5 Found 1 matching item && clear keeper minecraft:sea_pickle 0
+# Time starts with a genuine Survival spit after the stored custom-data stack crossed restart.
+await-cmd 5 following entity data: 30s$ && data get entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}},limit=1] PickupDelay
+cmd execute at @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}},limit=1] run tp keeper ~ ~ ~
+await-cmd 5 ^Test passed && execute at keeper if entity @e[type=minecraft:item,distance=..1.0,nbt={Item:{id:"minecraft:diamond"}}]
+cmd tick sprint 29t
+await 30 commands\.tick\.sprint\.report
+await-cmd 5 following entity data: 1s$ && data get entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}},limit=1] PickupDelay
+await-cmd 5 No items were found && clear keeper minecraft:diamond 0
+# Move away for the transition so the actor's exact first eligible tick remains observable.
+cmd tp keeper 1034.5 185 1034.5
+await-cmd 5 ^Test passed && execute at keeper unless entity @e[type=minecraft:item,distance=..2]
+cmd tick sprint 1t
+await 30 commands\.tick\.sprint\.report
+await-cmd 5 following entity data: 0s$ && data get entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}},limit=1] PickupDelay
+cmd execute at @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}},limit=1] run tp keeper ~ ~ ~
+cmd tick sprint 2t
+await 30 commands\.tick\.sprint\.report
+await-cmd 5 Found 3 matching item && clear keeper minecraft:diamond[minecraft:custom_data={test_treasure:17}] 0
+await-cmd 5 ^Test passed && execute unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}}]
+# Independent ordinary spawn: a Survival Bison shearing in the same host must retain the 10-tick default.
+cmd tp keeper 1030.5 185 1030.5
+cmd summon alexsmobs:bison 1030.5 185 1032.5 {NoAI:1b,PersistenceRequired:1b}
+bot expect entity-within 20 minecraft:cow near 1030.5 185 1032.5 within 1 count 1
+await 25 ^\[bot\] expect entity ok minecraft:cow
+cmd item replace entity keeper hotbar.0 with minecraft:shears 1
+bot hotbar 0
+bot expect inventory-within 20 slot 36 minecraft:shears 1
+await 25 ^\[bot\] expect inventory ok slot 36
+bot use-entity cow 1030.5 185 1032.5 main
+await-cmd 10 following entity data: 10s$ && data get entity @e[type=minecraft:item,nbt={Item:{id:"alexsmobs:bison_fur"}},limit=1] PickupDelay
 reject-log (?i)panic|trapped|failed to register|\[bot\] error
 bot quit
 stop

@@ -14,3 +14,9 @@ The existing storage interface can restore registered mobs and ordinary villager
 | `alexs-mobs-catfish-cargo` | The existing small-fish regression still transfers an exact custom-data diamond stack through capture, bucket, server restart and return. |
 
 Each scenario starts with a fresh world, an ordinary Alex’s Mobs package, and a player using the real bucket. The two pre-fix controls failed in different ways: the old fish avoided the slug when its carrier was tagged, and removed the slug even while it carried the armor stand when that tag was absent. This coverage does not qualify other vanilla prey, arbitrary third-party save formats, or graphical animation.
+
+## Small Catfish: returning a stored item
+
+The [same release's spit method](https://github.com/AlexModGuy/AlexsMobs/blob/4733c6f994a3aaa266168045c3dba7d69018d471/src/main/java/com/github/alexthe666/alexsmobs/entity/EntityCatfish.java#L491-L520) publishes the first stored stack with zero initial motion and a pickup delay of 30 ticks. The optional `moddedmc:delayed_item_drop` host call sets that delay at creation. It uses the same validation, plugin spawn event and refusal path as ordinary item drops. A refusal retains the stored stack; only a host without the optional interface uses its old 10-tick default. This is not a new transactional guarantee across process crashes.
+
+The cargo scenario puts three custom-data diamonds through capture, bucketing and a cold restart. A Survival player calls the Catfish, stands on its returned stack and cannot take it with one tick still remaining. The test observes the first eligible tick separately before moving the player onto it and checking that the player receives exactly three tagged diamonds. In the same world, unrelated Bison shearing must still drop fur with the ordinary 10-tick pickup delay. A separate old-host control confirms the compatibility path. No client rendering or original media are involved.

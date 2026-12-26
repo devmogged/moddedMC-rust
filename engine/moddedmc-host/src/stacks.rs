@@ -411,12 +411,49 @@ pub unsafe extern "C" fn spawn(
     unsafe { spawn_with_flags(raw, position, motion, stack, 0) }
 }
 
+pub static DELAYED_ITEM_DROP: abi::DelayedItemDropV1 = abi::DelayedItemDropV1 {
+    size: size_of::<abi::DelayedItemDropV1>(),
+    spawn: spawn_with_pickup_delay,
+};
+
+unsafe extern "C" fn spawn_with_pickup_delay(
+    raw: WorldRef,
+    position: abi::Vec3,
+    motion: abi::Vec3,
+    stack: Str,
+    ticks: u8,
+) -> i32 {
+    // SAFETY: the caller borrows the world and saved stack for this call.
+    unsafe { publish_item(raw, position, motion, stack, 0, ticks) }
+}
+
 unsafe extern "C" fn spawn_with_flags(
     raw: WorldRef,
     position: abi::Vec3,
     motion: abi::Vec3,
     stack: Str,
     flags: u8,
+) -> i32 {
+    // SAFETY: keep the existing default and forward the caller's borrowed values.
+    unsafe {
+        publish_item(
+            raw,
+            position,
+            motion,
+            stack,
+            flags,
+            ItemEntity::DEFAULT_PICKUP_DELAY,
+        )
+    }
+}
+
+unsafe fn publish_item(
+    raw: WorldRef,
+    position: abi::Vec3,
+    motion: abi::Vec3,
+    stack: Str,
+    flags: u8,
+    pickup_delay: u8,
 ) -> i32 {
     use abi::item_entity_flags as f;
     if flags & !f::ALL != 0 {
@@ -441,8 +478,7 @@ unsafe extern "C" fn spawn_with_flags(
     if event.cancelled {
         return 0;
     }
-    let item =
-        ItemEntity::new_with_velocity(entity, stack, motion, ItemEntity::DEFAULT_PICKUP_DELAY);
+    let item = ItemEntity::new_with_velocity(entity, stack, motion, pickup_delay);
     item.set_drop_presentation(flags & f::GLOWING != 0, flags & f::EXTENDED_LIFETIME != 0);
     if world.spawn_entity(Arc::new(item)) {
         id
