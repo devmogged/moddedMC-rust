@@ -58,7 +58,10 @@ impl Inventory {
         packet: i32,
         mut bytes: &[u8],
         window: i32,
-    ) -> Result<(), ReadingError> {
+    ) -> Result<bool, ReadingError> {
+        // True only for a fully decoded, exact ordinary current menu frame.
+        // Existing partial/foreign/worn inventory handling stays unchanged.
+        let mut complete_menu = false;
         match PacketId(packet) {
             p::OPEN_SCREEN | p::MOUNT_SCREEN_OPEN => self.close_menu(),
             p::CONTAINER_CLOSE => {
@@ -100,7 +103,7 @@ impl Inventory {
                             self.insert(id, slot, item);
                         }
                         self.cursor = Some(cursor);
-                        return Ok(());
+                        return Ok(false);
                     }
                     self.slots(id).clear();
                     if id != 0 {
@@ -112,6 +115,7 @@ impl Inventory {
                     let cursor = stack(&mut bytes)?;
                     if id == window {
                         self.cursor = Some(cursor);
+                        complete_menu = id != 0 && bytes.is_empty();
                     }
                 }
             }
@@ -135,7 +139,7 @@ impl Inventory {
                     9..=35 => raw,
                     36..=39 => 44 - raw,
                     40 => 45,
-                    _ => return Ok(()),
+                    _ => return Ok(false),
                 };
                 let stack = stack(&mut bytes)?;
                 self.player.insert(slot as i16, stack.clone());
@@ -153,7 +157,7 @@ impl Inventory {
             p::RESPAWN => *self = Self::default(),
             _ => {}
         }
-        Ok(())
+        Ok(complete_menu)
     }
 
     pub const fn select(&mut self, slot: i16) {
