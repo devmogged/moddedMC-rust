@@ -311,8 +311,9 @@ jobs:
         run: |
           set -euo pipefail
           normal=9d782a5e2891de721ce58c0df341743850ec21ed
-          app=2660c3f0bbdee07fd4cd2af5849524e9257334a8
-          app_parent=2efb2a2655f81ef56cab73bd43c1d5faec538997
+          previous=829337d6a65d3ded5018e8685759ed4876f6a04f
+          app=5e267b01cfc0c4f6453b537615d11a8a2b09e0ab
+          app_parent=2660c3f0bbdee07fd4cd2af5849524e9257334a8
           old_pin=876ed03cefe10107e595fd8aafaf137ba7d39b6f
           engine=40ef24bfdf5bfdaa0f2e708d520f10b7c50ff338
           [[ "$PR_HEAD" =~ ^[0-9a-f]{40}$ ]]
@@ -320,14 +321,16 @@ jobs:
           merged=$(git rev-parse HEAD)
           prior_engine=$(git -C engine/pumpkin rev-parse HEAD)
           trap 'git checkout --quiet --detach "$merged"; git -C engine/pumpkin checkout --quiet --detach "$prior_engine"' EXIT
-          git fetch --no-tags --depth=2 origin "$PR_HEAD"
+          git fetch --no-tags --depth=3 origin "$PR_HEAD"
           test "$(git rev-parse FETCH_HEAD)" = "$PR_HEAD"
-          test "$(git rev-parse "$PR_HEAD^")" = "$normal"
+          test "$(git rev-parse "$PR_HEAD^")" = "$previous"
+          test "$(git rev-parse "$previous^")" = "$normal"
           test "$(git diff --name-only "$normal" "$PR_HEAD")" = ".github/workflows/ci.yml"
           git fetch --no-tags --depth=2 origin "$app"
           test "$(git rev-parse FETCH_HEAD)" = "$app"
           test "$(git rev-parse "$app^")" = "$app_parent"
-          test "$(git rev-parse "$app^{tree}")" = "7342fffedc14ea1d42ffb8d4ee5308b97e12ed34"
+          test "$(git diff --name-only "$app_parent" "$app")" = "api/src/lightning.rs"
+          test "$(git rev-parse "$app^{tree}")" = "207903cc6f84b5de6c9932c27c0ce0971511e368"
           test "$(git rev-parse "$app:engine/pumpkin")" = "$old_pin"
           test "$(git rev-parse "$normal:engine/pumpkin")" = "$old_pin"
           git checkout --quiet --detach "$app"
