@@ -209,6 +209,7 @@ fn label(step: &Step) -> String {
         Action::Probe(command) => format!("probe {command}"),
         Action::Command(command) => format!("cmd {command}"),
         Action::Expect(regex) => format!("expect {regex}"),
+        Action::ExpectReply(regex) => format!("expect-reply {regex}"),
         _ => "step".into(),
     }
 }
@@ -288,6 +289,7 @@ impl Pair {
             Action::Bot { name, input } => self.bot(name, input),
             Action::Snapshot { packets, .. } => self.capture(check, last, perturb, *packets),
             Action::Client(_)
+            | Action::ExpectReply(_)
             | Action::ExpectStartup(_)
             | Action::Live(_)
             | Action::Freeze

@@ -42,6 +42,7 @@ pub enum Action {
     Bot { name: String, input: String },
     Snapshot { name: String, packets: bool },
     Expect(Regex),
+    ExpectReply(Regex),
     ExpectStartup(Regex),
     Probe(String),
     Client(ClientAction),
@@ -148,6 +149,7 @@ fn parse_mode(text: &str, client_mode: bool) -> Result<Scenario, String> {
         Action::Snapshot { .. }
         | Action::Probe(_)
         | Action::Expect(_)
+        | Action::ExpectReply(_)
         | Action::ExpectStartup(_) => true,
         Action::Bot { input, .. } => input.starts_with("expect "),
         Action::Client(action) => action.command.starts_with("assert_"),
@@ -220,6 +222,17 @@ impl Parser {
             ),
             "expect" if !rest.is_empty() => {
                 Action::Expect(Regex::new(rest).map_err(|error| error.to_string())?)
+            }
+            "expect-reply" if self.client_mode => {
+                let immediate_query = self.steps.last().is_some_and(|step| match &step.action {
+                    Action::Command(command) => probe(command).is_ok(),
+                    Action::Probe(_) => true,
+                    _ => false,
+                });
+                if rest.is_empty() || !immediate_query {
+                    return Err("expect-reply requires a regex immediately after a read-only cmd or probe".into());
+                }
+                Action::ExpectReply(Regex::new(rest).map_err(|error| error.to_string())?)
             }
             "expect-startup" if self.client_mode && !rest.is_empty() => {
                 Action::ExpectStartup(Regex::new(rest).map_err(|error| error.to_string())?)
@@ -813,6 +826,34 @@ fn uncomment(raw: &str) -> (&str, &str) {
 #[cfg(test)]
 mod one_tunnel_scenario_tests {
     use super::{Action, Path, parse, parse_client};
+
+    #[test]
+    fn fenced_reply_requires_an_immediate_graphical_command() -> Result<(), String> {
+        let valid = concat!(
+            "area 0 0 0 1 1 1\nstart\ncmd time query gametime\n",
+            "# The reply belongs only to the command above.\nexpect-reply ^The game time is ",
+            "\nprobe time query gametime\nexpect-reply ^The game time is ",
+            "\nexpect ordinary\nstop"
+        );
+        let parsed = parse_client(valid)?;
+        assert!(matches!(&parsed.steps[2].action, Action::ExpectReply(_)));
+        assert!(matches!(&parsed.steps[4].action, Action::ExpectReply(_)));
+        assert!(matches!(&parsed.steps[5].action, Action::Expect(_)));
+        assert!(parse(valid).is_err());
+        for invalid in [
+            "expect-reply ready",
+            "cmd say ready\nexpect-reply ready",
+            "cmd time query gametime\ntick 1\nexpect-reply ready",
+            "cmd time query gametime\nexpect ready\nexpect-reply ready",
+            "cmd time query gametime\nexpect-reply ready\nexpect-reply ready",
+            "cmd time query gametime\nexpect-reply",
+            "cmd time query gametime\nexpect-reply [",
+        ] {
+            let scenario = format!("area 0 0 0 1 1 1\nstart\n{invalid}\nexpect ordinary\nstop");
+            assert!(parse_client(&scenario).is_err(), "{invalid}");
+        }
+        Ok(())
+    }
 
     #[test]
     fn startup_expectation_is_an_explicit_client_receipt() -> Result<(), String> {

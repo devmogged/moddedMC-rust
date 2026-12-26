@@ -266,6 +266,7 @@ impl Run<'_> {
         &mut self,
         action: &Action,
         metrics: &mut Metrics,
+        previous: Option<(&scenario::Step, &StepReport)>,
     ) -> Result<(Status, Option<Value>, Option<String>), String> {
         if self.live.is_some_and(|deadline| Instant::now() >= deadline) {
             return Err("live visual window exceeded its deadline".into());
@@ -342,6 +343,7 @@ impl Run<'_> {
                 }
                 Some(json!({"line":found}))
             }
+            Action::ExpectReply(regex) => return expect_reply(previous, regex),
             Action::ExpectStartup(regex) => return self.startup_receipt(regex),
             Action::Tick(count) => {
                 let server = self.server.as_mut().ok_or("server is not running")?;
@@ -802,6 +804,97 @@ fn resolve_fixtures(path: &Path, scenario: &mut Scenario) -> Result<(), String> 
     Ok(())
 }
 
+/// Check only the immediately preceding authored, uniquely fenced command output.
+/// The general server history and its async cursor are deliberately not consulted.
+fn expect_reply(
+    previous: Option<(&scenario::Step, &StepReport)>,
+    regex: &regex::Regex,
+) -> Result<(Status, Option<Value>, Option<String>), String> {
+    let Some((step, report)) = previous else {
+        return Err("expect-reply has no preceding command receipt".into());
+    };
+    if !matches!(&step.action, Action::Command(_) | Action::Probe(_))
+        || step.line != report.line
+        || report.status != Status::Pass
+    {
+        return Err("expect-reply has no successful immediate command receipt".into());
+    }
+    let output = report
+        .result
+        .as_ref()
+        .and_then(|result| result.get("output"))
+        .and_then(Value::as_array)
+        .ok_or("expect-reply requires the actual fenced command output")?;
+    // Console feedback can interleave within a fence. Never select one
+    // matching line while ignoring a different or duplicate response.
+    let [response] = output.as_slice() else {
+        return Ok((
+            Status::Fail,
+            None,
+            Some(format!("expect-reply requires one fenced response, observed {}", output.len())),
+        ));
+    };
+    let line = response
+        .as_str()
+        .ok_or("expect-reply command output contains a non-text response")?;
+    if !regex.is_match(line) {
+        return Ok((
+            Status::Fail,
+            None,
+            Some(format!("fenced command output did not match {regex}")),
+        ));
+    }
+    Ok((Status::Pass, Some(json!({"line":line})), None))
+}
+
+#[cfg(test)]
+#[test]
+fn fenced_reply_matches_only_the_immediate_owned_output() -> Result<(), Box<dyn std::error::Error>> {
+    let step = scenario::Step {
+        line: 17,
+        action: Action::Command("time query gametime".into()),
+    };
+    let mut report = StepReport {
+        line: 17,
+        step: "cmd time query gametime".into(),
+        status: Status::Pass,
+        detail: None,
+        elapsed_ms: 0,
+        result: Some(json!({"output":["The game time is 483 tick(s)"]})),
+        artifacts: Vec::new(),
+    };
+    let current = regex::Regex::new(r"^The game time is 483 tick\(s\)$")?;
+    let stale = regex::Regex::new(r"^The game time is 475 tick\(s\)$")?;
+    let (status, value, _) = expect_reply(Some((&step, &report)), &current)?;
+    assert_eq!(status, Status::Pass);
+    assert_eq!(value, Some(json!({"line":"The game time is 483 tick(s)"})));
+    assert_eq!(expect_reply(Some((&step, &report)), &stale)?.0, Status::Fail);
+    for responses in [
+        ["The game time is 483 tick(s)", "The game time is 483 tick(s)"],
+        ["The game time is 475 tick(s)", "The game time is 483 tick(s)"],
+        ["The game time is 483 tick(s)", "The game time is 475 tick(s)"],
+    ] {
+        report.result = Some(json!({"output":responses}));
+        assert_eq!(expect_reply(Some((&step, &report)), &current)?.0, Status::Fail);
+        assert_eq!(expect_reply(Some((&step, &report)), &stale)?.0, Status::Fail);
+    }
+    report.result = Some(json!({"output":[]}));
+    assert_eq!(expect_reply(Some((&step, &report)), &current)?.0, Status::Fail);
+    report.result = Some(json!({"output":[42]}));
+    assert!(expect_reply(Some((&step, &report)), &current).is_err());
+    report.result = Some(json!({"output":["The game time is 483 tick(s)"]}));
+    report.line = 16;
+    assert!(expect_reply(Some((&step, &report)), &current).is_err());
+    report.line = 17;
+    report.status = Status::Fail;
+    assert!(expect_reply(Some((&step, &report)), &current).is_err());
+    report.status = Status::Pass;
+    let non_command = scenario::Step { line: 17, action: Action::Tick(1) };
+    assert!(expect_reply(Some((&non_command, &report)), &current).is_err());
+    assert!(expect_reply(None, &current).is_err());
+    Ok(())
+}
+
 #[cfg(test)]
 #[test]
 fn client_preflight_uses_actual_parser_and_fixtures() -> Result<(), Box<dyn std::error::Error>> {
@@ -813,7 +906,10 @@ fn client_preflight_uses_actual_parser_and_fixtures() -> Result<(), Box<dyn std:
     let valid = "start\nexpect ready\nstop\n";
     fs::write(&path, format!("{setup}{valid}"))?;
     validate(&path)?;
+    fs::write(&path, format!("{setup}start\ncmd time query gametime\nexpect-reply ^The game time is\nstop\n"))?;
+    validate(&path)?;
     for (invalid, diagnostic) in [
+        ("start\nexpect-reply ready\nstop\n", "expect-reply requires"),
         ("start\nexpect (?=ready)\nstop\n", "look-around"),
         (
             "start\nfreeze\nexpect ready\nstop\n",
@@ -1148,12 +1244,16 @@ fn run_steps(
     report: &mut ClientReport,
     mut skip: bool,
 ) {
-    for step in &scenario.steps {
+    for (index, step) in scenario.steps.iter().enumerate() {
         let start = Instant::now();
+        let previous = index
+            .checked_sub(1)
+            .and_then(|previous| scenario.steps.get(previous))
+            .zip(report.steps.last());
         let (status, result, detail) = if skip {
             (Status::NotRun, None, None)
         } else {
-            match state.step(&step.action, &mut report.metrics) {
+            match state.step(&step.action, &mut report.metrics, previous) {
                 Ok(result) => result,
                 Err(error) => {
                     let status = if matches!(step.action, Action::Start) {
