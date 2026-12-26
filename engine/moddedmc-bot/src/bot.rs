@@ -194,6 +194,15 @@ pub struct HeadlessBot {
 
 pub type Reader = TCPNetworkDecoder<JavaReadHalf>;
 
+fn configured_main_hand(setting: Option<&std::ffi::OsStr>) -> Result<i32, &'static str> {
+    match setting {
+        None => Ok(1),
+        Some(value) if value == "right" => Ok(1),
+        Some(value) if value == "left" => Ok(0),
+        Some(_) => Err("MODDEDMC_BOT_MAIN_HAND must be left or right"),
+    }
+}
+
 impl HeadlessBot {
     pub async fn send_packet<P: ClientPacket + MultiVersionJavaPacket>(
         &mut self,
@@ -221,6 +230,8 @@ impl HeadlessBot {
     /// `addr` is `host:port`. Like a real client, the handshake carries the host it dialed;
     /// playit's shared Minecraft tunnels route on it.
     pub async fn connect_and_join(addr: &str, name: &str) -> Result<Self, String> {
+        let main_hand =
+            configured_main_hand(std::env::var_os("MODDEDMC_BOT_MAIN_HAND").as_deref())?;
         let (host, port) = addr
             .rsplit_once(':')
             .and_then(|(host, port)| Some((host, port.parse().ok()?)))
@@ -298,7 +309,7 @@ impl HeadlessBot {
 
         bot.send_packet(&SLoginAcknowledged).await?;
 
-        bot.configure(host).await?;
+        bot.configure(host, main_hand).await?;
 
         // 3. Play state: wait for CLogin and initial CPlayerPosition synchronize packet
         let play_login_id = CLogin::to_id(CURRENT_MC_VERSION);
@@ -329,7 +340,7 @@ impl HeadlessBot {
         Ok(bot)
     }
 
-    async fn configure(&mut self, host: &str) -> Result<(), String> {
+    async fn configure(&mut self, host: &str, main_hand: i32) -> Result<(), String> {
         let view_distance = match std::env::var("MODDEDMC_BOT_VIEW_DISTANCE") {
             Ok(value) => value
                 .parse::<i8>()
@@ -345,7 +356,7 @@ impl HeadlessBot {
             chat_mode: VarInt(0),
             chat_colors: true,
             skin_parts: 0x7F,
-            main_hand: VarInt(1),
+            main_hand: VarInt(main_hand),
             text_filtering: false,
             server_listing: true,
             particle_status: VarInt(0),
@@ -582,4 +593,18 @@ async fn download_pack(mut payload: &[u8], host: &str) -> Result<(Uuid, u64), St
     }
     println!("[bot] fetched content resource pack SHA-1 {hash}");
     Ok((uuid, MAX_PACK_SIZE_BYTES - remaining))
+}
+
+#[cfg(test)]
+mod handedness_tests {
+    use super::configured_main_hand;
+    use std::ffi::OsStr;
+
+    #[test]
+    fn uses_the_standard_right_hand_unless_left_is_selected_explicitly() {
+        assert_eq!(configured_main_hand(None), Ok(1));
+        assert_eq!(configured_main_hand(Some(OsStr::new("right"))), Ok(1));
+        assert_eq!(configured_main_hand(Some(OsStr::new("left"))), Ok(0));
+        assert!(configured_main_hand(Some(OsStr::new("unknown"))).is_err());
+    }
 }
