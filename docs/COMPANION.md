@@ -1313,10 +1313,12 @@ zero to its declared gain. A valid `active:false` update with the same
 identity and sound profile fades from the current gain to zero and stops
 that voice; reversal during a fade starts from the current gain. Zero
 duration is immediate. A changed sound profile replaces the old voice, and
-missing or malformed descriptors, expired leases, unloaded chunks, carrier
-mismatch, snapshot clear, disconnect and level changes stop only the
-positional effect immediately. A paused client does not advance fades or
-expiry, but still checks source validity.
+a missing or malformed descriptor in an otherwise valid snapshot, expired
+leases, unloaded chunks, carrier mismatch, snapshot clear, disconnect and
+level changes stop only the positional effect immediately. A malformed whole
+packet is ignored by the existing envelope decoder, so the lease still
+expires. A paused client does not advance fades or expiry, but still checks
+source validity.
 
 The producer must change its incarnation on replacement even if the new
 block has an indistinguishable stock carrier. No stale voice transfers to
@@ -1327,6 +1329,9 @@ The snapshot field and heartbeat are excluded from ordinary display and
 grouped-audio comparisons. This is only the generic #2168 code path:
 actual client event availability, audible attenuation/fades, a native
 mod producer, and in-game reload/reconnect remain separate acceptance.
+An unchanged live lease does not try to recreate a voice lost externally
+by the sound manager (for example, during a resource reload). Re-admission
+of a source starts a new voice; no automatic sound-manager retry is claimed.
 
 A block entity snapshot can also contain a `range_outline` for client-local
 held-item visibility, independently of the normal block model. Its version 1
