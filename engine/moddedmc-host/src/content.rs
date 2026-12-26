@@ -2241,7 +2241,7 @@ pub struct ItemRegistration {
     name: String,
     carrier: &'static Item,
     model: String,
-    use_animation: Option<u16>,
+    use_animation: Option<(u16, ConsumeAnimation)>,
     max_damage: Option<u16>,
     components: Vec<(DataComponent, Box<dyn DataComponentImpl>)>,
     removed_components: Vec<DataComponent>,
@@ -8172,12 +8172,12 @@ fn split_items(
                         }
                         components
                     },
-                    client_components: item.use_animation.map_or_else(Vec::new, |ticks| {
+                    client_components: item.use_animation.map_or_else(Vec::new, |(ticks, pose)| {
                         vec![(
                             DataComponent::Consumable,
                             Box::new(ConsumableImpl::new(
                                 f32::from(ticks) / 20.0,
-                                ConsumeAnimation::Eat,
+                                pose,
                                 IdOr::Id(Sound::ItemBrushBrushingGeneric),
                                 false,
                                 Cow::Borrowed(&[]),
@@ -15904,7 +15904,33 @@ unsafe fn register_item_use(reg: Reg, callback: ItemUseCallback) -> i32 {
     code::OK
 }
 
+pub static TIMED_USE_ANIMATION: abi::TimedUseAnimationV1 = abi::TimedUseAnimationV1 {
+    size: size_of::<abi::TimedUseAnimationV1>(),
+    register: register_timed_use_animation,
+};
+
+const fn client_use_pose(kind: u8) -> Option<ConsumeAnimation> {
+    match kind {
+        abi::TIMED_USE_EAT => Some(ConsumeAnimation::Eat),
+        abi::TIMED_USE_BOW => Some(ConsumeAnimation::Bow),
+        _ => None,
+    }
+}
+
 pub unsafe extern "C" fn item_use_animation(reg: Reg, item: Str, ticks: u16) -> i32 {
+    // SAFETY: this is the original borrowed registrar and item ID.
+    unsafe { register_timed_use_animation(reg, item, ticks, abi::TIMED_USE_EAT) }
+}
+
+unsafe extern "C" fn register_timed_use_animation(
+    reg: Reg,
+    item: Str,
+    ticks: u16,
+    kind: u8,
+) -> i32 {
+    let Some(pose) = client_use_pose(kind) else {
+        return code::INVALID_DEFINITION;
+    };
     if RUNTIME.get().is_some() || ticks == 0 {
         return code::INVALID_DEFINITION;
     }
@@ -15920,8 +15946,22 @@ pub unsafe extern "C" fn item_use_animation(reg: Reg, item: Str, ticks: u16) -> 
     if definition.use_animation.is_some() {
         return code::DUPLICATE_ID;
     }
-    definition.use_animation = Some(ticks);
+    definition.use_animation = Some((ticks, pose));
     code::OK
+}
+
+#[test]
+fn timed_use_animation_poses_are_explicit_and_bounded() {
+    assert_eq!(
+        client_use_pose(abi::TIMED_USE_EAT),
+        Some(ConsumeAnimation::Eat)
+    );
+    assert_eq!(
+        client_use_pose(abi::TIMED_USE_BOW),
+        Some(ConsumeAnimation::Bow)
+    );
+    assert!(client_use_pose(2).is_none());
+    assert!(client_use_pose(u8::MAX).is_none());
 }
 
 /// For a content item, call its owner. For a vanilla item, call the opt-in interceptors.
