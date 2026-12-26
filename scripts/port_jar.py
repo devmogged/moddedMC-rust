@@ -964,12 +964,27 @@ def reason(name, value, recipe_types, maps=None, *, inventory_progression=False)
 
 def local_data(port):
     root = port / "resources/data"
+    if not root.is_dir():
+        return {}
     files = {}
-    for path in root.rglob("*.json"):
-        name = canonical(path.relative_to(root).as_posix())
-        if name in files:
-            raise ValueError(f"{port}: duplicate data alias {name}")
-        files[name] = path
+    sep = os.sep
+    root_str = str(root)
+    prefix_len = len(root_str) + 1
+    stack = [root_str]
+    while stack:
+        cur = stack.pop()
+        with os.scandir(cur) as it:
+            for entry in it:
+                if entry.is_dir(follow_symlinks=True):
+                    stack.append(entry.path)
+                elif entry.name.endswith(".json"):
+                    rel = entry.path[prefix_len:]
+                    if sep != "/":
+                        rel = rel.replace(sep, "/")
+                    name = canonical(rel)
+                    if name in files:
+                        raise ValueError(f"{port}: duplicate data alias {name}")
+                    files[name] = Path(entry.path)
     return files
 
 

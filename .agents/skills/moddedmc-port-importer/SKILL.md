@@ -9,9 +9,9 @@ Use the [guide](../../../docs/PORT-IMPORT.md) from repo root with a verified JAR
 
 ## Multi-agent throughput
 
-- **Batch 3-5 mechanics per build/cohort:** Group mechanics in one crate into one compile (`MMC_PORT_CARGO_PROFILE=dev-pack` inner-loop), one `.mmc`, and one [cohort](../../../docs/PORT-IMPORT.md#dispatch-an-admitted-cohort).
-- **Never hand-write `cohort.json`:** Use `--prepare-native` or `--prepare-stock` (omit `--port-number` for auto ports), review digest, then `--run-cohort`. Keep `--native-slots auto`, `--stock-slots 3`.
-- **Clean state & runner:** Clean `git status`, drafts in `cache/`, check `--status` first. Use Python v3; pass `--pwsh` only for `start-crash`, `datapack`, or non-`.mmc` edits.
+- **Batch 3-5 mechanics per build/cohort:** Group mechanics in one crate into one warm `--profile pack` build, one `.mmc`, and one [cohort](../../../docs/PORT-IMPORT.md#dispatch-an-admitted-cohort).
+- **One-shot adaptive runs:** Use `--prepare-native --run` or `--prepare-stock --run` (auto ports, `--native-slots auto`, `--stock-slots auto`). Never hand-write `cohort.json`.
+- **Clean state & storage:** Clean `git status`, drafts in `cache/`, check `--capacity` and run `--prune` if disk is tight. Use Python v3; `--pwsh` only for `start-crash`, `datapack`, or non-`.mmc` edits.
 
 ## Start with the smallest relevant input
 
