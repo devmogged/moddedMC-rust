@@ -1,0 +1,98 @@
+name: Exact neutral logical food proof
+# Temporary draft-only native fixture qualification. No third-party client or asset.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: neutral-food-proof-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  neutral-food:
+    name: Neutral food defaults, refusal, paid use and restart
+    if: github.event.pull_request.draft == true && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'dot/neutral-food-overlay'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 22
+    env:
+      PR_HEAD: ${{ github.event.pull_request.head.sha }}
+      CARGO_INCREMENTAL: '0'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+          submodules: false
+      - name: Build and pack one synthetic fixture; run ordinary headless acceptance
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$PR_HEAD" =~ ^[0-9a-f]{40}$ ]]
+          product=1b3e1a8fe70e5df52734b50b96142f28cfd1f754
+          base=6d9be19a77162ead4eeadd9d0c23b6edc2789d43
+          stock=6d135d36149832415b87a4e6645d8ad9ac02a855
+          merged=$(git rev-parse HEAD)
+          test "$(git cat-file -p "$merged" | grep -Fxc "parent $PR_HEAD")" = 1
+          git fetch --no-tags --no-recurse-submodules --depth=3 origin "$PR_HEAD"
+          git fetch --no-tags --no-recurse-submodules --depth=1 origin "$stock"
+          test "$(git show -s --format=%P "$PR_HEAD")" = "$product"
+          test "$(git show -s --format=%P "$product")" = "$base"
+          test "$(git rev-parse "$product^{tree}")" = "bb61d94d7b7d4186ce3e14c37007a3725bcd5466"
+          test "$(git diff --name-only "$product" "$PR_HEAD")" = ".github/workflows/dot-neutral-food-overlay.yml"
+          test "$(git diff --name-only "$base" "$product" | LC_ALL=C sort)" = "$(printf '%s\n' tests/fixtures/host-logical-food-overlay/Cargo.lock tests/fixtures/host-logical-food-overlay/Cargo.toml tests/fixtures/host-logical-food-overlay/README.md tests/fixtures/host-logical-food-overlay/src/lib.rs tests/scenarios/host-logical-food-overlay.txt)"
+          # The already published stock executable has the exact same host, engine,
+          # API and bot inputs; the intervening mod-only changes are not loaded here.
+          for path in .cargo Cargo.toml Cargo.lock rust-toolchain.toml api engine/.cargo engine/Cargo.toml engine/Cargo.lock engine/pumpkin engine/moddedmc-host engine/moddedmc-bot engine/packs scripts/pack_mod.py scripts/scenario.ps1; do
+            test "$(git rev-parse "$stock:$path")" = "$(git rev-parse "$product:$path")"
+          done
+          test "$(git rev-parse "$product:engine/pumpkin")" = "876ed03cefe10107e595fd8aafaf137ba7d39b6f"
+          proof=$(mktemp -d "$RUNNER_TEMP/neutral-food.XXXXXXXX")
+          hostdir="$proof/stock"
+          mkdir "$hostdir"
+          archive="$proof/stock.tar.gz"
+          timeout --kill-after=5s 120s curl -fsSL --proto '=https' --proto-redir '=https' --connect-timeout 10 --retry 2 --max-filesize 30872584 'https://github.com/devmogged/moddedMC-rust/releases/download/linux-binaries/linux-x86_64-6d135d36149832415b87a4e6645d8ad9ac02a855.tar.gz' -o "$archive"
+          test "$(stat -c %s "$archive")" = 30872584
+          printf '%s  %s\n' 102e02ca3c5ef4c150698de3487931a0745a2ce57c515ca07cab2678f9fd9a20 "$archive" | sha256sum --check
+          LC_ALL=C tar -tvzf "$archive" --numeric-owner --quoting-style=escape | awk '
+            NF != 6 || $1 !~ /^-/ || $3 <= 0 || ++seen[$6] != 1 { exit 1 }
+            END { if (NR != 3 || !seen["pack-dev"] || !seen["moddedmc-bot"] || !seen["commit.txt"]) exit 1 }
+          '
+          tar -xzf "$archive" --no-same-owner --no-same-permissions -C "$hostdir" -- pack-dev moddedmc-bot commit.txt
+          cmp -s "$hostdir/commit.txt" <(printf '%s\n' "$stock")
+          test -x "$hostdir/pack-dev"
+          test -x "$hostdir/moddedmc-bot"
+          sha256sum "$hostdir/pack-dev" "$hostdir/moddedmc-bot" "$hostdir/commit.txt"
+          trap 'git checkout --quiet --detach "$merged"' EXIT
+          git checkout --quiet --detach "$product"
+          test "$(git rev-parse HEAD)" = "$product"
+          fixture=tests/fixtures/host-logical-food-overlay
+          export CARGO_TARGET_DIR="$RUNNER_TEMP/neutral-food-target"
+          cargo fmt --manifest-path "$fixture/Cargo.toml" -- --check
+          cargo clippy --manifest-path "$fixture/Cargo.toml" --locked --release --all-targets -- -D warnings
+          cargo build --locked --release --manifest-path "$fixture/Cargo.toml"
+          pkgdir="$PWD/target/fixtures/host-logical-food-overlay/mods"
+          test ! -e "$pkgdir"
+          CARGO_NET_OFFLINE=true python3 scripts/pack_mod.py -c abi_food_overlay --manifest-path "$fixture/Cargo.toml" --profile release --no-build --out-dir "$pkgdir"
+          python3 - "$pkgdir" "$CARGO_TARGET_DIR/release/libabi_food_overlay.so" <<'PY'
+          import hashlib, json, pathlib, sys, zipfile
+          packages, library = map(pathlib.Path, sys.argv[1:])
+          package = packages / "abi_food_overlay.mmc"
+          assert list(packages.iterdir()) == [package]
+          with library.open("rb") as stream:
+              built = hashlib.file_digest(stream, "sha256").hexdigest()
+          with zipfile.ZipFile(package) as pack:
+              assert sorted(pack.namelist()) == ["linux-x86_64.so", "mod.json"]
+              assert json.loads(pack.read("mod.json")) == {"id": "abi_food_overlay", "version": "0.1.0", "abi": 1}
+              with pack.open("linux-x86_64.so") as stream:
+                  actual = hashlib.file_digest(stream, "sha256").hexdigest()
+              assert actual == built
+              print(f"Exact neutral native library SHA256={actual}")
+          with package.open("rb") as stream:
+              print(f"Exact two-member neutral fixture MMC SHA256={hashlib.file_digest(stream, 'sha256').hexdigest()}")
+          PY
+          git diff --exit-code
+          run="run/neutral-food-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          test ! -e "$run"
+          pwsh -NoProfile -File scripts/scenario.ps1 -Scenario tests/scenarios/host-logical-food-overlay.txt -Exe "$hostdir/pack-dev" -BotExe "$hostdir/moddedmc-bot" -RunDir "$run" -Port 28787 -Compression -NoCache -Keep -FailFast -PackagedAssetsOnly -RequiredMmcCount 1
+          sha256sum "$run/scenario.log" tests/scenarios/host-logical-food-overlay.txt "$pkgdir/abi_food_overlay.mmc"
