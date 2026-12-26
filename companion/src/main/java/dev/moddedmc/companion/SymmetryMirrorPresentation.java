@@ -92,17 +92,25 @@ public final class SymmetryMirrorPresentation {
     private static void clear() {
         trackedLevel = null;
         meshes.clear();
+        // Catnip resets its render clock on a real ClientLevel load/unload.
+        // The independent SymmetryHandler particle counter does not reset.
+        animationTicks = 0;
     }
 
-    private static boolean ready(Minecraft mc) {
+    private static void updateLevel(Minecraft mc) {
         if (trackedLevel != mc.level) {
             clear();
             trackedLevel = mc.level;
         }
+    }
+
+    private static boolean ready(Minecraft mc) {
+        updateLevel(mc);
         return Companion.negotiated() && mc.level != null && mc.player != null;
     }
 
     private static void tick(Minecraft mc) {
+        updateLevel(mc);
         if (mc.isPaused()) return;
         animationTicks = (animationTicks + 1) % 1_728_000;
         if (mc.level != null) particleTicks = (particleTicks + 1) % 10;
