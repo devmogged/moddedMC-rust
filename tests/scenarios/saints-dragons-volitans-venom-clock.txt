@@ -27,6 +27,10 @@ cmd tp tester 1032.5 132 1040.5 0 0
 await 10 Teleported tester
 cmd tick freeze
 await 10 The game is frozen
+# Attribute every physical arrow to the same verified Creative shooter. The
+# real Volitans damage hook may otherwise evade at random even under NoAI.
+await-cmd 10 ^Test passed(?:\. Count: 1)?$ && execute if entity @a[name=tester,gamemode=creative]
+await-cmd 10 following entity data: \[I; -578668020, -1186318689, -1395204654, -2015160306\]$ && data get entity tester UUID
 cmd saintsdragons spawn volitans 1028 120 1032
 await 20 saintsdragons:volitans: spawned
 cmd tag @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:volitans"}}},x=1028.5,y=120,z=1032.5,distance=..1,limit=1] add venom_frozen
@@ -66,14 +70,18 @@ await-cmd 10 ^Test passed(?:\. Count: 1)?$ && execute unless data entity @e[tag=
 cmd summon minecraft:villager 1056.5 120 1032.5 {NoAI:1b,PersistenceRequired:1b,Health:20f,Tags:["venom_villager"]}
 await 10 Summoned new Villager
 await-cmd 10 following entity data: 20(?:\.0)?f$ && data get entity @e[tag=venom_villager,limit=1] Health
-cmd summon minecraft:arrow 1028.5 121.25 1028.5 {Motion:[0.0d,0.0d,2.0d],NoGravity:1b,damage:2.0d,pickup:0b,item:{id:"saintsdragons:arrow_of_venom",count:1}}
+cmd summon minecraft:arrow 1028.5 121.25 1028.5 {Motion:[0.0d,0.0d,2.0d],NoGravity:1b,damage:2.0d,pickup:0b,Owner:[I;-578668020,-1186318689,-1395204654,-2015160306],Tags:["vn_arrow_frozen"],item:{id:"saintsdragons:arrow_of_venom",count:1}}
 await 10 Summoned new Arrow
-cmd summon minecraft:arrow 1040.5 121.25 1028.5 {Motion:[0.0d,0.0d,2.0d],NoGravity:1b,damage:2.0d,pickup:0b,item:{id:"saintsdragons:arrow_of_venom",count:1}}
+await-cmd 10 following entity data: \[I; -578668020, -1186318689, -1395204654, -2015160306\]$ && data get entity @e[tag=vn_arrow_frozen,limit=1] Owner
+cmd summon minecraft:arrow 1040.5 121.25 1028.5 {Motion:[0.0d,0.0d,2.0d],NoGravity:1b,damage:2.0d,pickup:0b,Owner:[I;-578668020,-1186318689,-1395204654,-2015160306],Tags:["vn_arrow_active"],item:{id:"saintsdragons:arrow_of_venom",count:1}}
 await 10 Summoned new Arrow
-cmd summon minecraft:arrow 1050.5 121.25 1028.5 {Motion:[0.0d,0.0d,2.0d],NoGravity:1b,damage:2.0d,pickup:0b,item:{id:"minecraft:arrow",count:1}}
+await-cmd 10 following entity data: \[I; -578668020, -1186318689, -1395204654, -2015160306\]$ && data get entity @e[tag=vn_arrow_active,limit=1] Owner
+cmd summon minecraft:arrow 1050.5 121.25 1028.5 {Motion:[0.0d,0.0d,2.0d],NoGravity:1b,damage:2.0d,pickup:0b,Owner:[I;-578668020,-1186318689,-1395204654,-2015160306],Tags:["vn_arrow_plain"],item:{id:"minecraft:arrow",count:1}}
 await 10 Summoned new Arrow
-cmd summon minecraft:arrow 1056.5 121.25 1028.5 {Motion:[0.0d,0.0d,2.0d],NoGravity:1b,damage:2.0d,pickup:0b,item:{id:"saintsdragons:arrow_of_venom",count:1}}
+await-cmd 10 following entity data: \[I; -578668020, -1186318689, -1395204654, -2015160306\]$ && data get entity @e[tag=vn_arrow_plain,limit=1] Owner
+cmd summon minecraft:arrow 1056.5 121.25 1028.5 {Motion:[0.0d,0.0d,2.0d],NoGravity:1b,damage:2.0d,pickup:0b,Owner:[I;-578668020,-1186318689,-1395204654,-2015160306],Tags:["vn_arrow_villager"],item:{id:"saintsdragons:arrow_of_venom",count:1}}
 await 10 Summoned new Arrow
+await-cmd 10 following entity data: \[I; -578668020, -1186318689, -1395204654, -2015160306\]$ && data get entity @e[tag=vn_arrow_villager,limit=1] Owner
 cmd tick sprint 5t
 await 40 commands\.tick\.sprint\.report
 await-cmd 10 ^Test passed(?:\. Count: 1)?$ && execute if entity @e[tag=venom_frozen,nbt={NoAI:1b},limit=1] unless entity @e[tag=venom_frozen,nbt={Health:160f},limit=1]
