@@ -1,0 +1,443 @@
+# Actual CDP black dye through a Create pump into the CEI printer.
+# Use real selected-hand depot insertions; no injected printer/tank NBT and no direct output grants.
+# Four black-only modes must refuse the actual registered red dye, then pay once with black.
+mods target/mods/create.mmc target/mods/create-dragons-plus.mmc target/mods/create-enchantment-industry.mmc
+start
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1020 1020 1034 1032
+await-cmd 45 ^Test passed && execute if loaded 1020 100 1020 if loaded 1034 100 1020 if loaded 1020 100 1032 if loaded 1034 100 1032
+cmd fill 1020 100 1020 1034 110 1032 minecraft:air
+cmd fill 1020 99 1020 1034 99 1032 minecraft:stone
+cmd setblock 1022 102 1026 minecraft:stone
+cmd setblock 1029 102 1026 minecraft:stone
+cmd setblock 1023 102 1023 create:creative_motor[facing=east]
+cmd setblock 1024 102 1023 create:shaft[axis=x,waterlogged=false]
+cmd setblock 1025 102 1023 create:large_cogwheel[axis=x,waterlogged=false]
+cmd setblock 1025 103 1024 create:cogwheel[axis=x,waterlogged=false]
+cmd setblock 1025 104 1024 create:cogwheel[axis=x,waterlogged=false]
+cmd setblock 1025 104 1025 create:cogwheel[axis=x,waterlogged=false]
+cmd setblock 1024 102 1026 create:depot
+cmd setblock 1024 104 1026 create_enchantment_industry:printer[facing=west]
+cmd setblock 1025 104 1026 create:mechanical_pump[facing=west,waterlogged=false]
+cmd setblock 1026 104 1026 create:fluid_pipe[down=false,up=false,north=false,south=false,west=true,east=true,waterlogged=false]
+cmd setblock 1027 104 1026 create:fluid_tank
+await-cmd 20 Speed=16\b && kinetics 1023 102 1023
+cmd kinetics 1023 102 1023 0
+await-cmd 10 Speed=0\b && kinetics 1023 102 1023
+botstart tester
+await 30 \[bot\] joined as tester
+bot physics manual
+
+# Wrong actual registered red dye: all four black-only built-in providers must refuse.
+cmd gamemode creative tester
+cmd tp tester 1029.5 103 1026.5 90 5
+await 20 \[bot\] teleported to .*1029\.5.*103.*1026\.5
+cmd clear tester
+cmd item replace entity tester hotbar.0 with create_dragons_plus:red_dye_bucket
+bot hotbar 0
+await 10 \[bot\] did: hotbar
+await-cmd 10 \bcdp_slot_0_39$ && execute if data entity tester {SelectedItemSlot:0} run say cdp_slot_0_39
+await-cmd 5 ^Found 1 matching item && clear tester create_dragons_plus:red_dye_bucket 0
+bot use 1027 104 1026 east
+await 10 \[bot\] did: use
+await-cmd 45 Tank\(create_dragons_plus:red_dye 1000/8000 mB\) && fluidpipe 1027 104 1026
+cmd kinetics 1023 102 1023 64
+await-cmd 10 Speed=64\b && kinetics 1023 102 1023
+await-cmd 45 Tank\(empty 0/8000 mB\) && fluidpipe 1027 104 1026
+await-cmd 45 Tank\(create_dragons_plus:red_dye 1000/4000 mB\) && fluidpipe 1024 104 1026
+await-cmd 10 \bcdp_red_fluid_loaded$ && execute if block 1024 104 1026 create_enchantment_industry:printer if data block 1024 104 1026 Tanks[0].TankContent.Fluid{id:"create_dragons_plus:red_dye",amount:1000} unless data block 1027 104 1026 TankContent.Fluid run say cdp_red_fluid_loaded
+cmd tp tester 1022.5 103 1026.5 -90 5
+await 20 \[bot\] teleported to .*1022\.5.*103.*1026\.5
+cmd gamemode survival tester
+cmd clear tester
+
+# Reject book: physical depot input, retained ghost, exact tank.
+cmd kinetics 1023 102 1023 0
+await-cmd 10 Speed=0\b && kinetics 1023 102 1023
+cmd item replace entity tester hotbar.0 with minecraft:written_book[minecraft:written_book_content={title:"Wrong red Guide",author:"CDP tester",generation:2,pages:[{raw:{text:"Alpha"}},{raw:{text:"Beta",color:"red"}}],resolved:true}]
+bot hotbar 0
+await 10 \[bot\] did: hotbar
+await-cmd 10 \bcdp_slot_0_60$ && execute if data entity tester {SelectedItemSlot:0} run say cdp_slot_0_60
+await-cmd 10 \bcdp_red_book_template_player$ && execute if data entity tester Inventory[{Slot:0b,id:"minecraft:written_book",count:1,components:{"minecraft:written_book_content":{title:{raw:{text:"Wrong red Guide"}},author:"CDP tester",generation:2,pages:[{raw:{text:"Alpha"}},{raw:{text:"Beta",color:"red"}}],resolved:1b}}}] run say cdp_red_book_template_player
+bot look -90 5
+bot use 1024 104 1026 west
+await 10 \[bot\] did: use
+await-cmd 10 \bcdp_red_book_ghost_set$ && execute if data block 1024 104 1026 PrintingTemplate{id:"minecraft:written_book",count:1,components:{"minecraft:written_book_content":{title:{raw:{text:"Wrong red Guide"}},author:"CDP tester",generation:2,pages:[{raw:{text:"Alpha"}},{raw:{text:"Beta",color:"red"}}],resolved:1b}}} if data entity tester Inventory[{Slot:0b,id:"minecraft:written_book",count:1,components:{"minecraft:written_book_content":{title:{raw:{text:"Wrong red Guide"}},author:"CDP tester",generation:2,pages:[{raw:{text:"Alpha"}},{raw:{text:"Beta",color:"red"}}],resolved:1b}}}] run say cdp_red_book_ghost_set
+cmd item replace entity tester hotbar.0 with minecraft:barrier
+await-cmd 10 \bcdp_red_book_fixture_ghost_custody$ && execute if data entity tester Inventory[{Slot:0b,id:"minecraft:barrier",count:1}] if data block 1024 104 1026 PrintingTemplate{id:"minecraft:written_book",count:1,components:{"minecraft:written_book_content":{title:{raw:{text:"Wrong red Guide"}},author:"CDP tester",generation:2,pages:[{raw:{text:"Alpha"}},{raw:{text:"Beta",color:"red"}}],resolved:1b}}} run say cdp_red_book_fixture_ghost_custody
+await-cmd 10 \bcdp_red_book_destination_empty$ && execute unless data entity tester Inventory[{Slot:5b}] unless data block 1024 102 1026 HeldItem run say cdp_red_book_destination_empty
+cmd item replace entity tester hotbar.5 with minecraft:book
+bot hotbar 5
+await 10 \[bot\] did: hotbar
+await-cmd 10 \bcdp_slot_5_71$ && execute if data entity tester {SelectedItemSlot:5} run say cdp_slot_5_71
+await-cmd 10 \bcdp_red_book_physical_input$ && execute if data entity tester Inventory[{Slot:5b,id:"minecraft:book",count:1}] run say cdp_red_book_physical_input
+bot look -90 39
+bot use 1024 102 1026 up
+await 10 \[bot\] did: use
+await-cmd 10 \bcdp_red_book_depot_admitted$ && execute if data block 1024 102 1026 HeldItem.Item{id:"minecraft:book",count:1} unless data entity tester Inventory[{Slot:5b}] run say cdp_red_book_depot_admitted
+cmd kinetics 1023 102 1023 64
+await-cmd 10 Speed=64\b && kinetics 1023 102 1023
+cmd tick sprint 120t
+await 90 commands\.tick\.sprint\.report
+await-cmd 30 \bcdp_red_book_refused$ && execute if data block 1024 102 1026 HeldItem.Item{id:"minecraft:book",count:1} if data block 1024 104 1026 PrintingTemplate{id:"minecraft:written_book",count:1,components:{"minecraft:written_book_content":{title:{raw:{text:"Wrong red Guide"}},author:"CDP tester",generation:2,pages:[{raw:{text:"Alpha"}},{raw:{text:"Beta",color:"red"}}],resolved:1b}}} if data block 1024 104 1026 Tanks[0].TankContent.Fluid{id:"create_dragons_plus:red_dye",amount:1000} run say cdp_red_book_refused
+await-cmd 45 Tank\(create_dragons_plus:red_dye 1000/4000 mB\) && fluidpipe 1024 104 1026
+cmd tick sprint 60t
+await 90 commands\.tick\.sprint\.report
+await-cmd 10 \bcdp_red_book_no_second_debit$ && execute if data block 1024 102 1026 HeldItem.Item{id:"minecraft:book",count:1} if data block 1024 104 1026 PrintingTemplate{id:"minecraft:written_book",count:1,components:{"minecraft:written_book_content":{title:{raw:{text:"Wrong red Guide"}},author:"CDP tester",generation:2,pages:[{raw:{text:"Alpha"}},{raw:{text:"Beta",color:"red"}}],resolved:1b}}} if data block 1024 104 1026 Tanks[0].TankContent.Fluid{id:"create_dragons_plus:red_dye",amount:1000} run say cdp_red_book_no_second_debit
+await-cmd 10 \bcdp_red_book_empty_pickup_hand$ && execute unless data entity tester Inventory[{Slot:5b}] run say cdp_red_book_empty_pickup_hand
+bot use 1024 102 1026 up
+await 10 \[bot\] did: use
+await-cmd 10 \bcdp_red_book_picked_up$ && execute unless data block 1024 102 1026 HeldItem if data entity tester Inventory[{id:"minecraft:book",count:1}] if data block 1024 104 1026 Tanks[0].TankContent.Fluid{id:"create_dragons_plus:red_dye",amount:1000} run say cdp_red_book_picked_up
+await-cmd 5 ^Found 1 matching item && clear tester minecraft:book 0
+cmd clear tester
+
+# Reject copy: physical depot input, retained ghost, exact tank.
+cmd kinetics 1023 102 1023 0
+await-cmd 10 Speed=0\b && kinetics 1023 102 1023
+cmd item replace entity tester hotbar.0 with create:package_filter[minecraft:custom_data={"create:package":{package_address:"Wrong red filter"},Receipt:17}]
+bot hotbar 0
+await 10 \[bot\] did: hotbar
+await-cmd 10 \bcdp_slot_0_99$ && execute if data entity tester {SelectedItemSlot:0} run say cdp_slot_0_99
+await-cmd 10 \bcdp_red_copy_template_player$ && execute if data entity tester Inventory[{Slot:0b,id:"create:package_filter",count:1,components:{"minecraft:custom_data":{"create:package":{package_address:"Wrong red filter"},Receipt:17}}}] run say cdp_red_copy_template_player
+bot look -90 5
+bot use 1024 104 1026 west
+await 10 \[bot\] did: use
+await-cmd 10 \bcdp_red_copy_ghost_set$ && execute if data block 1024 104 1026 PrintingTemplate{id:"create:package_filter",count:1,components:{"minecraft:custom_data":{"create:package":{package_address:"Wrong red filter"},Receipt:17}}} if data entity tester Inventory[{Slot:0b,id:"create:package_filter",count:1,components:{"minecraft:custom_data":{"create:package":{package_address:"Wrong red filter"},Receipt:17}}}] run say cdp_red_copy_ghost_set
+cmd item replace entity tester hotbar.0 with minecraft:barrier
+await-cmd 10 \bcdp_red_copy_fixture_ghost_custody$ && execute if data entity tester Inventory[{Slot:0b,id:"minecraft:barrier",count:1}] if data block 1024 104 1026 PrintingTemplate{id:"create:package_filter",count:1,components:{"minecraft:custom_data":{"create:package":{package_address:"Wrong red filter"},Receipt:17}}} run say cdp_red_copy_fixture_ghost_custody
+await-cmd 10 \bcdp_red_copy_destination_empty$ && execute unless data entity tester Inventory[{Slot:6b}] unless data block 1024 102 1026 HeldItem run say cdp_red_copy_destination_empty
+cmd item replace entity tester hotbar.6 with create:package_filter
+bot hotbar 6
+await 10 \[bot\] did: hotbar
+await-cmd 10 \bcdp_slot_6_110$ && execute if data entity tester {SelectedItemSlot:6} run say cdp_slot_6_110
+await-cmd 10 \bcdp_red_copy_physical_input$ && execute if data entity tester Inventory[{Slot:6b,id:"create:package_filter",count:1}] run say cdp_red_copy_physical_input
+bot look -90 39
+bot use 1024 102 1026 up
+await 10 \[bot\] did: use
+await-cmd 10 \bcdp_red_copy_depot_admitted$ && execute if data block 1024 102 1026 HeldItem.Item{id:"create:package_filter",count:1} unless data entity tester Inventory[{Slot:6b}] unless data block 1024 102 1026 HeldItem.Item.components."minecraft:custom_data" run say cdp_red_copy_depot_admitted
+cmd kinetics 1023 102 1023 64
+await-cmd 10 Speed=64\b && kinetics 1023 102 1023
+cmd tick sprint 120t
+await 90 commands\.tick\.sprint\.report
+await-cmd 30 \bcdp_red_copy_refused$ && execute if data block 1024 102 1026 HeldItem.Item{id:"create:package_filter",count:1} if data block 1024 104 1026 PrintingTemplate{id:"create:package_filter",count:1,components:{"minecraft:custom_data":{"create:package":{package_address:"Wrong red filter"},Receipt:17}}} if data block 1024 104 1026 Tanks[0].TankContent.Fluid{id:"create_dragons_plus:red_dye",amount:1000} unless data block 1024 102 1026 HeldItem.Item.components."minecraft:custom_data" run say cdp_red_copy_refused
+await-cmd 45 Tank\(create_dragons_plus:red_dye 1000/4000 mB\) && fluidpipe 1024 104 1026
+cmd tick sprint 60t
+await 90 commands\.tick\.sprint\.report
+await-cmd 10 \bcdp_red_copy_no_second_debit$ && execute if data block 1024 102 1026 HeldItem.Item{id:"create:package_filter",count:1} if data block 1024 104 1026 PrintingTemplate{id:"create:package_filter",count:1,components:{"minecraft:custom_data":{"create:package":{package_address:"Wrong red filter"},Receipt:17}}} if data block 1024 104 1026 Tanks[0].TankContent.Fluid{id:"create_dragons_plus:red_dye",amount:1000} unless data block 1024 102 1026 HeldItem.Item.components."minecraft:custom_data" run say cdp_red_copy_no_second_debit
+await-cmd 10 \bcdp_red_copy_empty_pickup_hand$ && execute unless data entity tester Inventory[{Slot:6b}] run say cdp_red_copy_empty_pickup_hand
+bot use 1024 102 1026 up
+await 10 \[bot\] did: use
+await-cmd 10 \bcdp_red_copy_picked_up$ && execute unless data block 1024 102 1026 HeldItem if data entity tester Inventory[{id:"create:package_filter",count:1}] if data block 1024 104 1026 Tanks[0].TankContent.Fluid{id:"create_dragons_plus:red_dye",amount:1000} run say cdp_red_copy_picked_up
+await-cmd 5 ^Found 1 matching item && clear tester create:package_filter 0
+cmd clear tester
+
+# Reject address: physical depot input, retained ghost, exact tank.
+cmd kinetics 1023 102 1023 0
+await-cmd 10 Speed=0\b && kinetics 1023 102 1023
+cmd item replace entity tester hotbar.0 with create:cardboard_package_12x12[minecraft:custom_data={"create:package":{package_address:"Wrong red delivery",package_contents:[{slot:0,item:{id:"minecraft:diamond",count:9}}]},Receipt:91}]
+bot hotbar 0
+await 10 \[bot\] did: hotbar
+await-cmd 10 \bcdp_slot_0_138$ && execute if data entity tester {SelectedItemSlot:0} run say cdp_slot_0_138
+await-cmd 10 \bcdp_red_address_template_player$ && execute if data entity tester Inventory[{Slot:0b,id:"create:cardboard_package_12x12",count:1,components:{"minecraft:custom_data":{"create:package":{package_address:"Wrong red delivery",package_contents:[{slot:0,item:{id:"minecraft:diamond",count:9}}]},Receipt:91}}}] run say cdp_red_address_template_player
+bot look -90 5
+bot use 1024 104 1026 west
+await 10 \[bot\] did: use
+await-cmd 10 \bcdp_red_address_ghost_set$ && execute if data block 1024 104 1026 PrintingTemplate{id:"create:cardboard_package_12x12",count:1,components:{"minecraft:custom_data":{"create:package":{package_address:"Wrong red delivery",package_contents:[{slot:0,item:{id:"minecraft:diamond",count:9}}]},Receipt:91}}} if data entity tester Inventory[{Slot:0b,id:"create:cardboard_package_12x12",count:1,components:{"minecraft:custom_data":{"create:package":{package_address:"Wrong red delivery",package_contents:[{slot:0,item:{id:"minecraft:diamond",count:9}}]},Receipt:91}}}] run say cdp_red_address_ghost_set
+cmd item replace entity tester hotbar.0 with minecraft:barrier
+await-cmd 10 \bcdp_red_address_fixture_ghost_custody$ && execute if data entity tester Inventory[{Slot:0b,id:"minecraft:barrier",count:1}] if data block 1024 104 1026 PrintingTemplate{id:"create:cardboard_package_12x12",count:1,components:{"minecraft:custom_data":{"create:package":{package_address:"Wrong red delivery",package_contents:[{slot:0,item:{id:"minecraft:diamond",count:9}}]},Receipt:91}}} run say cdp_red_address_fixture_ghost_custody
+await-cmd 10 \bcdp_red_address_destination_empty$ && execute unless data entity tester Inventory[{Slot:7b}] unless data block 1024 102 1026 HeldItem run say cdp_red_address_destination_empty
+cmd item replace entity tester hotbar.7 with create:cardboard_package_10x8[minecraft:custom_data={"create:package":{package_address:"Original route",package_contents:[{slot:0,item:{id:"minecraft:emerald",count:7}}]},Receipt:92}]
+bot hotbar 7
+await 10 \[bot\] did: hotbar
+await-cmd 10 \bcdp_slot_7_149$ && execute if data entity tester {SelectedItemSlot:7} run say cdp_slot_7_149
+await-cmd 10 \bcdp_red_address_physical_input$ && execute if data entity tester Inventory[{Slot:7b,id:"create:cardboard_package_10x8",count:1,components:{"minecraft:custom_data":{"create:package":{package_address:"Original route",package_contents:[{slot:0,item:{id:"minecraft:emerald",count:7}}]},Receipt:92}}}] run say cdp_red_address_physical_input
+bot look -90 39
+bot use 1024 102 1026 up
+await 10 \[bot\] did: use
+await-cmd 10 \bcdp_red_address_depot_admitted$ && execute if data block 1024 102 1026 HeldItem.Item{id:"create:cardboard_package_10x8",count:1,components:{"minecraft:custom_data":{"create:package":{package_address:"Original route",package_contents:[{slot:0,item:{id:"minecraft:emerald",count:7}}]},Receipt:92}}} unless data entity tester Inventory[{Slot:7b}] run say cdp_red_address_depot_admitted
+cmd kinetics 1023 102 1023 64
+await-cmd 10 Speed=64\b && kinetics 1023 102 1023
+cmd tick sprint 120t
+await 90 commands\.tick\.sprint\.report
+await-cmd 30 \bcdp_red_address_refused$ && execute if data block 1024 102 1026 HeldItem.Item{id:"create:cardboard_package_10x8",count:1,components:{"minecraft:custom_data":{"create:package":{package_address:"Original route",package_contents:[{slot:0,item:{id:"minecraft:emerald",count:7}}]},Receipt:92}}} if data block 1024 104 1026 PrintingTemplate{id:"create:cardboard_package_12x12",count:1,components:{"minecraft:custom_data":{"create:package":{package_address:"Wrong red delivery",package_contents:[{slot:0,item:{id:"minecraft:diamond",count:9}}]},Receipt:91}}} if data block 1024 104 1026 Tanks[0].TankContent.Fluid{id:"create_dragons_plus:red_dye",amount:1000} run say cdp_red_address_refused
+await-cmd 45 Tank\(create_dragons_plus:red_dye 1000/4000 mB\) && fluidpipe 1024 104 1026
+cmd tick sprint 60t
+await 90 commands\.tick\.sprint\.report
+await-cmd 10 \bcdp_red_address_no_second_debit$ && execute if data block 1024 102 1026 HeldItem.Item{id:"create:cardboard_package_10x8",count:1,components:{"minecraft:custom_data":{"create:package":{package_address:"Original route",package_contents:[{slot:0,item:{id:"minecraft:emerald",count:7}}]},Receipt:92}}} if data block 1024 104 1026 PrintingTemplate{id:"create:cardboard_package_12x12",count:1,components:{"minecraft:custom_data":{"create:package":{package_address:"Wrong red delivery",package_contents:[{slot:0,item:{id:"minecraft:diamond",count:9}}]},Receipt:91}}} if data block 1024 104 1026 Tanks[0].TankContent.Fluid{id:"create_dragons_plus:red_dye",amount:1000} run say cdp_red_address_no_second_debit
+await-cmd 10 \bcdp_red_address_empty_pickup_hand$ && execute unless data entity tester Inventory[{Slot:7b}] run say cdp_red_address_empty_pickup_hand
+bot use 1024 102 1026 up
+await 10 \[bot\] did: use
+await-cmd 10 \bcdp_red_address_picked_up$ && execute unless data block 1024 102 1026 HeldItem if data entity tester Inventory[{id:"create:cardboard_package_10x8",count:1,components:{"minecraft:custom_data":{"create:package":{package_address:"Original route",package_contents:[{slot:0,item:{id:"minecraft:emerald",count:7}}]},Receipt:92}}}] if data block 1024 104 1026 Tanks[0].TankContent.Fluid{id:"create_dragons_plus:red_dye",amount:1000} run say cdp_red_address_picked_up
+await-cmd 5 ^Found 1 matching item && clear tester create:cardboard_package_10x8 0
+cmd clear tester
+
+# Reject pattern: physical depot input, retained ghost, exact tank.
+cmd kinetics 1023 102 1023 0
+await-cmd 10 Speed=0\b && kinetics 1023 102 1023
+cmd item replace entity tester hotbar.0 with create:cardboard_package_12x10[minecraft:custom_data={"create:package":{package_address:"",package_contents:[{slot:0,item:{id:"minecraft:gold_ingot",count:1}}]},Receipt:93}]
+bot hotbar 0
+await 10 \[bot\] did: hotbar
+await-cmd 10 \bcdp_slot_0_177$ && execute if data entity tester {SelectedItemSlot:0} run say cdp_slot_0_177
+await-cmd 10 \bcdp_red_pattern_template_player$ && execute if data entity tester Inventory[{Slot:0b,id:"create:cardboard_package_12x10",count:1,components:{"minecraft:custom_data":{"create:package":{package_address:"",package_contents:[{slot:0,item:{id:"minecraft:gold_ingot",count:1}}]},Receipt:93}}}] run say cdp_red_pattern_template_player
+bot look -90 5
+bot use 1024 104 1026 west
+await 10 \[bot\] did: use
+await-cmd 10 \bcdp_red_pattern_ghost_set$ && execute if data block 1024 104 1026 PrintingTemplate{id:"create:cardboard_package_12x10",count:1,components:{"minecraft:custom_data":{"create:package":{package_address:"",package_contents:[{slot:0,item:{id:"minecraft:gold_ingot",count:1}}]},Receipt:93}}} if data entity tester Inventory[{Slot:0b,id:"create:cardboard_package_12x10",count:1,components:{"minecraft:custom_data":{"create:package":{package_address:"",package_contents:[{slot:0,item:{id:"minecraft:gold_ingot",count:1}}]},Receipt:93}}}] run say cdp_red_pattern_ghost_set
+cmd item replace entity tester hotbar.0 with minecraft:barrier
+await-cmd 10 \bcdp_red_pattern_fixture_ghost_custody$ && execute if data entity tester Inventory[{Slot:0b,id:"minecraft:barrier",count:1}] if data block 1024 104 1026 PrintingTemplate{id:"create:cardboard_package_12x10",count:1,components:{"minecraft:custom_data":{"create:package":{package_address:"",package_contents:[{slot:0,item:{id:"minecraft:gold_ingot",count:1}}]},Receipt:93}}} run say cdp_red_pattern_fixture_ghost_custody
+await-cmd 10 \bcdp_red_pattern_destination_empty$ && execute unless data entity tester Inventory[{Slot:8b}] unless data block 1024 102 1026 HeldItem run say cdp_red_pattern_destination_empty
+cmd item replace entity tester hotbar.8 with create:cardboard_package_10x8[minecraft:custom_data={"create:package":{package_address:"Keep route",package_contents:[{slot:0,item:{id:"minecraft:coal",count:5}}]},Receipt:94}]
+bot hotbar 8
+await 10 \[bot\] did: hotbar
+await-cmd 10 \bcdp_slot_8_188$ && execute if data entity tester {SelectedItemSlot:8} run say cdp_slot_8_188
+await-cmd 10 \bcdp_red_pattern_physical_input$ && execute if data entity tester Inventory[{Slot:8b,id:"create:cardboard_package_10x8",count:1,components:{"minecraft:custom_data":{"create:package":{package_address:"Keep route",package_contents:[{slot:0,item:{id:"minecraft:coal",count:5}}]},Receipt:94}}}] run say cdp_red_pattern_physical_input
+bot look -90 39
+bot use 1024 102 1026 up
+await 10 \[bot\] did: use
+await-cmd 10 \bcdp_red_pattern_depot_admitted$ && execute if data block 1024 102 1026 HeldItem.Item{id:"create:cardboard_package_10x8",count:1,components:{"minecraft:custom_data":{"create:package":{package_address:"Keep route",package_contents:[{slot:0,item:{id:"minecraft:coal",count:5}}]},Receipt:94}}} unless data entity tester Inventory[{Slot:8b}] run say cdp_red_pattern_depot_admitted
+cmd kinetics 1023 102 1023 64
+await-cmd 10 Speed=64\b && kinetics 1023 102 1023
+cmd tick sprint 120t
+await 90 commands\.tick\.sprint\.report
+await-cmd 30 \bcdp_red_pattern_refused$ && execute if data block 1024 102 1026 HeldItem.Item{id:"create:cardboard_package_10x8",count:1,components:{"minecraft:custom_data":{"create:package":{package_address:"Keep route",package_contents:[{slot:0,item:{id:"minecraft:coal",count:5}}]},Receipt:94}}} if data block 1024 104 1026 PrintingTemplate{id:"create:cardboard_package_12x10",count:1,components:{"minecraft:custom_data":{"create:package":{package_address:"",package_contents:[{slot:0,item:{id:"minecraft:gold_ingot",count:1}}]},Receipt:93}}} if data block 1024 104 1026 Tanks[0].TankContent.Fluid{id:"create_dragons_plus:red_dye",amount:1000} run say cdp_red_pattern_refused
+await-cmd 45 Tank\(create_dragons_plus:red_dye 1000/4000 mB\) && fluidpipe 1024 104 1026
+cmd tick sprint 60t
+await 90 commands\.tick\.sprint\.report
+await-cmd 10 \bcdp_red_pattern_no_second_debit$ && execute if data block 1024 102 1026 HeldItem.Item{id:"create:cardboard_package_10x8",count:1,components:{"minecraft:custom_data":{"create:package":{package_address:"Keep route",package_contents:[{slot:0,item:{id:"minecraft:coal",count:5}}]},Receipt:94}}} if data block 1024 104 1026 PrintingTemplate{id:"create:cardboard_package_12x10",count:1,components:{"minecraft:custom_data":{"create:package":{package_address:"",package_contents:[{slot:0,item:{id:"minecraft:gold_ingot",count:1}}]},Receipt:93}}} if data block 1024 104 1026 Tanks[0].TankContent.Fluid{id:"create_dragons_plus:red_dye",amount:1000} run say cdp_red_pattern_no_second_debit
+await-cmd 10 \bcdp_red_pattern_empty_pickup_hand$ && execute unless data entity tester Inventory[{Slot:8b}] run say cdp_red_pattern_empty_pickup_hand
+bot use 1024 102 1026 up
+await 10 \[bot\] did: use
+await-cmd 10 \bcdp_red_pattern_picked_up$ && execute unless data block 1024 102 1026 HeldItem if data entity tester Inventory[{id:"create:cardboard_package_10x8",count:1,components:{"minecraft:custom_data":{"create:package":{package_address:"Keep route",package_contents:[{slot:0,item:{id:"minecraft:coal",count:5}}]},Receipt:94}}}] if data block 1024 104 1026 Tanks[0].TankContent.Fluid{id:"create_dragons_plus:red_dye",amount:1000} run say cdp_red_pattern_picked_up
+await-cmd 5 ^Found 1 matching item && clear tester create:cardboard_package_10x8 0
+cmd clear tester
+
+# Recover the exact red dye through the pump, then exchange it at the actual source tank.
+cmd setblock 1025 104 1026 create:mechanical_pump[facing=east,waterlogged=false]
+await-cmd 45 Tank\(create_dragons_plus:red_dye 1000/8000 mB\) && fluidpipe 1027 104 1026
+await-cmd 45 Tank\(empty 0/4000 mB\) && fluidpipe 1024 104 1026
+await-cmd 10 \bcdp_red_recovered$ && execute if data block 1027 104 1026 TankContent.Fluid{id:"create_dragons_plus:red_dye",amount:1000} unless data block 1024 104 1026 Tanks[0].TankContent.Fluid run say cdp_red_recovered
+cmd kinetics 1023 102 1023 0
+await-cmd 10 Speed=0\b && kinetics 1023 102 1023
+cmd gamemode creative tester
+cmd tp tester 1029.5 103 1026.5 90 5
+await 20 \[bot\] teleported to .*1029\.5.*103.*1026\.5
+cmd item replace entity tester hotbar.0 with minecraft:bucket
+bot hotbar 0
+await 10 \[bot\] did: hotbar
+await-cmd 10 \bcdp_slot_0_223$ && execute if data entity tester {SelectedItemSlot:0} run say cdp_slot_0_223
+bot use 1027 104 1026 east
+await 10 \[bot\] did: use
+await-cmd 45 Tank\(empty 0/8000 mB\) && fluidpipe 1027 104 1026
+cmd setblock 1025 104 1026 create:mechanical_pump[facing=west,waterlogged=false]
+cmd clear tester
+cmd item replace entity tester hotbar.0 with create_dragons_plus:black_dye_bucket
+bot hotbar 0
+await 10 \[bot\] did: hotbar
+await-cmd 10 \bcdp_slot_0_232$ && execute if data entity tester {SelectedItemSlot:0} run say cdp_slot_0_232
+await-cmd 5 ^Found 1 matching item && clear tester create_dragons_plus:black_dye_bucket 0
+bot use 1027 104 1026 east
+await 10 \[bot\] did: use
+await-cmd 45 Tank\(create_dragons_plus:black_dye 1000/8000 mB\) && fluidpipe 1027 104 1026
+cmd kinetics 1023 102 1023 64
+await-cmd 10 Speed=64\b && kinetics 1023 102 1023
+await-cmd 45 Tank\(empty 0/8000 mB\) && fluidpipe 1027 104 1026
+await-cmd 45 Tank\(create_dragons_plus:black_dye 1000/4000 mB\) && fluidpipe 1024 104 1026
+await-cmd 10 \bcdp_black_fluid_loaded$ && execute if block 1024 104 1026 create_enchantment_industry:printer if data block 1024 104 1026 Tanks[0].TankContent.Fluid{id:"create_dragons_plus:black_dye",amount:1000} unless data block 1027 104 1026 TankContent.Fluid run say cdp_black_fluid_loaded
+cmd tp tester 1022.5 103 1026.5 -90 5
+await 20 \[bot\] teleported to .*1022\.5.*103.*1026\.5
+cmd gamemode survival tester
+cmd clear tester
+
+# Pay book: physical depot input, retained ghost, exact tank.
+cmd kinetics 1023 102 1023 0
+await-cmd 10 Speed=0\b && kinetics 1023 102 1023
+cmd item replace entity tester hotbar.0 with minecraft:written_book[minecraft:written_book_content={title:"Paid black Guide",author:"CDP tester",generation:2,pages:[{raw:{text:"Alpha"}},{raw:{text:"Beta",color:"red"}}],resolved:true}]
+bot hotbar 0
+await 10 \[bot\] did: hotbar
+await-cmd 10 \bcdp_slot_0_253$ && execute if data entity tester {SelectedItemSlot:0} run say cdp_slot_0_253
+await-cmd 10 \bcdp_black_book_template_player$ && execute if data entity tester Inventory[{Slot:0b,id:"minecraft:written_book",count:1,components:{"minecraft:written_book_content":{title:{raw:{text:"Paid black Guide"}},author:"CDP tester",generation:2,pages:[{raw:{text:"Alpha"}},{raw:{text:"Beta",color:"red"}}],resolved:1b}}}] run say cdp_black_book_template_player
+bot look -90 5
+bot use 1024 104 1026 west
+await 10 \[bot\] did: use
+await-cmd 10 \bcdp_black_book_ghost_set$ && execute if data block 1024 104 1026 PrintingTemplate{id:"minecraft:written_book",count:1,components:{"minecraft:written_book_content":{title:{raw:{text:"Paid black Guide"}},author:"CDP tester",generation:2,pages:[{raw:{text:"Alpha"}},{raw:{text:"Beta",color:"red"}}],resolved:1b}}} if data entity tester Inventory[{Slot:0b,id:"minecraft:written_book",count:1,components:{"minecraft:written_book_content":{title:{raw:{text:"Paid black Guide"}},author:"CDP tester",generation:2,pages:[{raw:{text:"Alpha"}},{raw:{text:"Beta",color:"red"}}],resolved:1b}}}] run say cdp_black_book_ghost_set
+cmd item replace entity tester hotbar.0 with minecraft:barrier
+await-cmd 10 \bcdp_black_book_fixture_ghost_custody$ && execute if data entity tester Inventory[{Slot:0b,id:"minecraft:barrier",count:1}] if data block 1024 104 1026 PrintingTemplate{id:"minecraft:written_book",count:1,components:{"minecraft:written_book_content":{title:{raw:{text:"Paid black Guide"}},author:"CDP tester",generation:2,pages:[{raw:{text:"Alpha"}},{raw:{text:"Beta",color:"red"}}],resolved:1b}}} run say cdp_black_book_fixture_ghost_custody
+await-cmd 10 \bcdp_black_book_destination_empty$ && execute unless data entity tester Inventory[{Slot:5b}] unless data block 1024 102 1026 HeldItem run say cdp_black_book_destination_empty
+cmd item replace entity tester hotbar.5 with minecraft:book
+bot hotbar 5
+await 10 \[bot\] did: hotbar
+await-cmd 10 \bcdp_slot_5_264$ && execute if data entity tester {SelectedItemSlot:5} run say cdp_slot_5_264
+await-cmd 10 \bcdp_black_book_physical_input$ && execute if data entity tester Inventory[{Slot:5b,id:"minecraft:book",count:1}] run say cdp_black_book_physical_input
+bot look -90 39
+bot use 1024 102 1026 up
+await 10 \[bot\] did: use
+await-cmd 10 \bcdp_black_book_depot_admitted$ && execute if data block 1024 102 1026 HeldItem.Item{id:"minecraft:book",count:1} unless data entity tester Inventory[{Slot:5b}] run say cdp_black_book_depot_admitted
+cmd kinetics 1023 102 1023 64
+await-cmd 10 Speed=64\b && kinetics 1023 102 1023
+cmd tick sprint 120t
+await 90 commands\.tick\.sprint\.report
+await-cmd 30 \bcdp_black_book_paid$ && execute if data block 1024 102 1026 HeldItem.Item{id:"minecraft:written_book",count:1,components:{"minecraft:written_book_content":{title:{raw:{text:"Paid black Guide"}},author:"CDP tester",generation:0,pages:[{raw:{text:"Alpha"}},{raw:{text:"Beta",color:"red"}}],resolved:1b}}} if data block 1024 104 1026 PrintingTemplate{id:"minecraft:written_book",count:1,components:{"minecraft:written_book_content":{title:{raw:{text:"Paid black Guide"}},author:"CDP tester",generation:2,pages:[{raw:{text:"Alpha"}},{raw:{text:"Beta",color:"red"}}],resolved:1b}}} if data block 1024 104 1026 Tanks[0].TankContent.Fluid{id:"create_dragons_plus:black_dye",amount:980} run say cdp_black_book_paid
+await-cmd 45 Tank\(create_dragons_plus:black_dye 980/4000 mB\) && fluidpipe 1024 104 1026
+cmd tick sprint 60t
+await 90 commands\.tick\.sprint\.report
+await-cmd 10 \bcdp_black_book_no_second_debit$ && execute if data block 1024 102 1026 HeldItem.Item{id:"minecraft:written_book",count:1,components:{"minecraft:written_book_content":{title:{raw:{text:"Paid black Guide"}},author:"CDP tester",generation:0,pages:[{raw:{text:"Alpha"}},{raw:{text:"Beta",color:"red"}}],resolved:1b}}} if data block 1024 104 1026 PrintingTemplate{id:"minecraft:written_book",count:1,components:{"minecraft:written_book_content":{title:{raw:{text:"Paid black Guide"}},author:"CDP tester",generation:2,pages:[{raw:{text:"Alpha"}},{raw:{text:"Beta",color:"red"}}],resolved:1b}}} if data block 1024 104 1026 Tanks[0].TankContent.Fluid{id:"create_dragons_plus:black_dye",amount:980} run say cdp_black_book_no_second_debit
+await-cmd 10 \bcdp_black_book_empty_pickup_hand$ && execute unless data entity tester Inventory[{Slot:5b}] run say cdp_black_book_empty_pickup_hand
+bot use 1024 102 1026 up
+await 10 \[bot\] did: use
+await-cmd 10 \bcdp_black_book_picked_up$ && execute unless data block 1024 102 1026 HeldItem if data entity tester Inventory[{id:"minecraft:written_book",count:1,components:{"minecraft:written_book_content":{title:{raw:{text:"Paid black Guide"}},author:"CDP tester",generation:0,pages:[{raw:{text:"Alpha"}},{raw:{text:"Beta",color:"red"}}],resolved:1b}}}] if data block 1024 104 1026 Tanks[0].TankContent.Fluid{id:"create_dragons_plus:black_dye",amount:980} run say cdp_black_book_picked_up
+await-cmd 5 ^Found 1 matching item && clear tester minecraft:written_book 0
+
+# Pay copy: physical depot input, retained ghost, exact tank.
+cmd kinetics 1023 102 1023 0
+await-cmd 10 Speed=0\b && kinetics 1023 102 1023
+await-cmd 10 \bcdp_black_copy_no_prior_output_overwrite$ && execute if data entity tester Inventory[{Slot:0b,id:"minecraft:barrier"}] run say cdp_black_copy_no_prior_output_overwrite
+cmd item replace entity tester hotbar.0 with create:package_filter[minecraft:custom_data={"create:package":{package_address:"Paid black filter"},Receipt:17}]
+bot hotbar 0
+await 10 \[bot\] did: hotbar
+await-cmd 10 \bcdp_slot_0_292$ && execute if data entity tester {SelectedItemSlot:0} run say cdp_slot_0_292
+await-cmd 10 \bcdp_black_copy_template_player$ && execute if data entity tester Inventory[{Slot:0b,id:"create:package_filter",count:1,components:{"minecraft:custom_data":{"create:package":{package_address:"Paid black filter"},Receipt:17}}}] run say cdp_black_copy_template_player
+bot look -90 5
+bot use 1024 104 1026 west
+await 10 \[bot\] did: use
+await-cmd 10 \bcdp_black_copy_ghost_set$ && execute if data block 1024 104 1026 PrintingTemplate{id:"create:package_filter",count:1,components:{"minecraft:custom_data":{"create:package":{package_address:"Paid black filter"},Receipt:17}}} if data entity tester Inventory[{Slot:0b,id:"create:package_filter",count:1,components:{"minecraft:custom_data":{"create:package":{package_address:"Paid black filter"},Receipt:17}}}] run say cdp_black_copy_ghost_set
+cmd item replace entity tester hotbar.0 with minecraft:barrier
+await-cmd 10 \bcdp_black_copy_fixture_ghost_custody$ && execute if data entity tester Inventory[{Slot:0b,id:"minecraft:barrier",count:1}] if data block 1024 104 1026 PrintingTemplate{id:"create:package_filter",count:1,components:{"minecraft:custom_data":{"create:package":{package_address:"Paid black filter"},Receipt:17}}} run say cdp_black_copy_fixture_ghost_custody
+await-cmd 10 \bcdp_black_copy_destination_empty$ && execute unless data entity tester Inventory[{Slot:6b}] unless data block 1024 102 1026 HeldItem run say cdp_black_copy_destination_empty
+cmd item replace entity tester hotbar.6 with create:package_filter
+bot hotbar 6
+await 10 \[bot\] did: hotbar
+await-cmd 10 \bcdp_slot_6_303$ && execute if data entity tester {SelectedItemSlot:6} run say cdp_slot_6_303
+await-cmd 10 \bcdp_black_copy_physical_input$ && execute if data entity tester Inventory[{Slot:6b,id:"create:package_filter",count:1}] run say cdp_black_copy_physical_input
+bot look -90 39
+bot use 1024 102 1026 up
+await 10 \[bot\] did: use
+await-cmd 10 \bcdp_black_copy_depot_admitted$ && execute if data block 1024 102 1026 HeldItem.Item{id:"create:package_filter",count:1} unless data entity tester Inventory[{Slot:6b}] unless data block 1024 102 1026 HeldItem.Item.components."minecraft:custom_data" run say cdp_black_copy_depot_admitted
+cmd kinetics 1023 102 1023 64
+await-cmd 10 Speed=64\b && kinetics 1023 102 1023
+cmd tick sprint 120t
+await 90 commands\.tick\.sprint\.report
+await-cmd 30 \bcdp_black_copy_paid$ && execute if data block 1024 102 1026 HeldItem.Item{id:"create:package_filter",count:1,components:{"minecraft:custom_data":{"create:package":{package_address:"Paid black filter"},Receipt:17}}} if data block 1024 104 1026 PrintingTemplate{id:"create:package_filter",count:1,components:{"minecraft:custom_data":{"create:package":{package_address:"Paid black filter"},Receipt:17}}} if data block 1024 104 1026 Tanks[0].TankContent.Fluid{id:"create_dragons_plus:black_dye",amount:970} run say cdp_black_copy_paid
+await-cmd 45 Tank\(create_dragons_plus:black_dye 970/4000 mB\) && fluidpipe 1024 104 1026
+cmd tick sprint 60t
+await 90 commands\.tick\.sprint\.report
+await-cmd 10 \bcdp_black_copy_no_second_debit$ && execute if data block 1024 102 1026 HeldItem.Item{id:"create:package_filter",count:1,components:{"minecraft:custom_data":{"create:package":{package_address:"Paid black filter"},Receipt:17}}} if data block 1024 104 1026 PrintingTemplate{id:"create:package_filter",count:1,components:{"minecraft:custom_data":{"create:package":{package_address:"Paid black filter"},Receipt:17}}} if data block 1024 104 1026 Tanks[0].TankContent.Fluid{id:"create_dragons_plus:black_dye",amount:970} run say cdp_black_copy_no_second_debit
+await-cmd 10 \bcdp_black_copy_empty_pickup_hand$ && execute unless data entity tester Inventory[{Slot:6b}] run say cdp_black_copy_empty_pickup_hand
+bot use 1024 102 1026 up
+await 10 \[bot\] did: use
+await-cmd 10 \bcdp_black_copy_picked_up$ && execute unless data block 1024 102 1026 HeldItem if data entity tester Inventory[{id:"create:package_filter",count:1,components:{"minecraft:custom_data":{"create:package":{package_address:"Paid black filter"},Receipt:17}}}] if data block 1024 104 1026 Tanks[0].TankContent.Fluid{id:"create_dragons_plus:black_dye",amount:970} run say cdp_black_copy_picked_up
+await-cmd 5 ^Found 1 matching item && clear tester create:package_filter 0
+
+# Pay address: physical depot input, retained ghost, exact tank.
+cmd kinetics 1023 102 1023 0
+await-cmd 10 Speed=0\b && kinetics 1023 102 1023
+await-cmd 10 \bcdp_black_address_no_prior_output_overwrite$ && execute if data entity tester Inventory[{Slot:0b,id:"minecraft:barrier"}] run say cdp_black_address_no_prior_output_overwrite
+cmd item replace entity tester hotbar.0 with create:cardboard_package_12x12[minecraft:custom_data={"create:package":{package_address:"Paid black delivery",package_contents:[{slot:0,item:{id:"minecraft:diamond",count:9}}]},Receipt:91}]
+bot hotbar 0
+await 10 \[bot\] did: hotbar
+await-cmd 10 \bcdp_slot_0_331$ && execute if data entity tester {SelectedItemSlot:0} run say cdp_slot_0_331
+await-cmd 10 \bcdp_black_address_template_player$ && execute if data entity tester Inventory[{Slot:0b,id:"create:cardboard_package_12x12",count:1,components:{"minecraft:custom_data":{"create:package":{package_address:"Paid black delivery",package_contents:[{slot:0,item:{id:"minecraft:diamond",count:9}}]},Receipt:91}}}] run say cdp_black_address_template_player
+bot look -90 5
+bot use 1024 104 1026 west
+await 10 \[bot\] did: use
+await-cmd 10 \bcdp_black_address_ghost_set$ && execute if data block 1024 104 1026 PrintingTemplate{id:"create:cardboard_package_12x12",count:1,components:{"minecraft:custom_data":{"create:package":{package_address:"Paid black delivery",package_contents:[{slot:0,item:{id:"minecraft:diamond",count:9}}]},Receipt:91}}} if data entity tester Inventory[{Slot:0b,id:"create:cardboard_package_12x12",count:1,components:{"minecraft:custom_data":{"create:package":{package_address:"Paid black delivery",package_contents:[{slot:0,item:{id:"minecraft:diamond",count:9}}]},Receipt:91}}}] run say cdp_black_address_ghost_set
+cmd item replace entity tester hotbar.0 with minecraft:barrier
+await-cmd 10 \bcdp_black_address_fixture_ghost_custody$ && execute if data entity tester Inventory[{Slot:0b,id:"minecraft:barrier",count:1}] if data block 1024 104 1026 PrintingTemplate{id:"create:cardboard_package_12x12",count:1,components:{"minecraft:custom_data":{"create:package":{package_address:"Paid black delivery",package_contents:[{slot:0,item:{id:"minecraft:diamond",count:9}}]},Receipt:91}}} run say cdp_black_address_fixture_ghost_custody
+await-cmd 10 \bcdp_black_address_destination_empty$ && execute unless data entity tester Inventory[{Slot:7b}] unless data block 1024 102 1026 HeldItem run say cdp_black_address_destination_empty
+cmd item replace entity tester hotbar.7 with create:cardboard_package_10x8[minecraft:custom_data={"create:package":{package_address:"Original route",package_contents:[{slot:0,item:{id:"minecraft:emerald",count:7}}]},Receipt:92}]
+bot hotbar 7
+await 10 \[bot\] did: hotbar
+await-cmd 10 \bcdp_slot_7_342$ && execute if data entity tester {SelectedItemSlot:7} run say cdp_slot_7_342
+await-cmd 10 \bcdp_black_address_physical_input$ && execute if data entity tester Inventory[{Slot:7b,id:"create:cardboard_package_10x8",count:1,components:{"minecraft:custom_data":{"create:package":{package_address:"Original route",package_contents:[{slot:0,item:{id:"minecraft:emerald",count:7}}]},Receipt:92}}}] run say cdp_black_address_physical_input
+bot look -90 39
+bot use 1024 102 1026 up
+await 10 \[bot\] did: use
+await-cmd 10 \bcdp_black_address_depot_admitted$ && execute if data block 1024 102 1026 HeldItem.Item{id:"create:cardboard_package_10x8",count:1,components:{"minecraft:custom_data":{"create:package":{package_address:"Original route",package_contents:[{slot:0,item:{id:"minecraft:emerald",count:7}}]},Receipt:92}}} unless data entity tester Inventory[{Slot:7b}] run say cdp_black_address_depot_admitted
+cmd kinetics 1023 102 1023 64
+await-cmd 10 Speed=64\b && kinetics 1023 102 1023
+cmd tick sprint 120t
+await 90 commands\.tick\.sprint\.report
+await-cmd 30 \bcdp_black_address_paid$ && execute if data block 1024 102 1026 HeldItem.Item{id:"create:cardboard_package_10x8",count:1,components:{"minecraft:custom_data":{"create:package":{package_address:"Paid black delivery",package_contents:[{slot:0,item:{id:"minecraft:emerald",count:7}}]},Receipt:92}}} if data block 1024 104 1026 PrintingTemplate{id:"create:cardboard_package_12x12",count:1,components:{"minecraft:custom_data":{"create:package":{package_address:"Paid black delivery",package_contents:[{slot:0,item:{id:"minecraft:diamond",count:9}}]},Receipt:91}}} if data block 1024 104 1026 Tanks[0].TankContent.Fluid{id:"create_dragons_plus:black_dye",amount:960} run say cdp_black_address_paid
+await-cmd 45 Tank\(create_dragons_plus:black_dye 960/4000 mB\) && fluidpipe 1024 104 1026
+cmd tick sprint 60t
+await 90 commands\.tick\.sprint\.report
+await-cmd 10 \bcdp_black_address_no_second_debit$ && execute if data block 1024 102 1026 HeldItem.Item{id:"create:cardboard_package_10x8",count:1,components:{"minecraft:custom_data":{"create:package":{package_address:"Paid black delivery",package_contents:[{slot:0,item:{id:"minecraft:emerald",count:7}}]},Receipt:92}}} if data block 1024 104 1026 PrintingTemplate{id:"create:cardboard_package_12x12",count:1,components:{"minecraft:custom_data":{"create:package":{package_address:"Paid black delivery",package_contents:[{slot:0,item:{id:"minecraft:diamond",count:9}}]},Receipt:91}}} if data block 1024 104 1026 Tanks[0].TankContent.Fluid{id:"create_dragons_plus:black_dye",amount:960} run say cdp_black_address_no_second_debit
+await-cmd 10 \bcdp_black_address_empty_pickup_hand$ && execute unless data entity tester Inventory[{Slot:7b}] run say cdp_black_address_empty_pickup_hand
+bot use 1024 102 1026 up
+await 10 \[bot\] did: use
+await-cmd 10 \bcdp_black_address_picked_up$ && execute unless data block 1024 102 1026 HeldItem if data entity tester Inventory[{id:"create:cardboard_package_10x8",count:1,components:{"minecraft:custom_data":{"create:package":{package_address:"Paid black delivery",package_contents:[{slot:0,item:{id:"minecraft:emerald",count:7}}]},Receipt:92}}}] if data block 1024 104 1026 Tanks[0].TankContent.Fluid{id:"create_dragons_plus:black_dye",amount:960} run say cdp_black_address_picked_up
+await-cmd 5 ^Found 1 matching item && clear tester create:cardboard_package_10x8 0
+
+# Pay pattern: physical depot input, retained ghost, exact tank.
+cmd kinetics 1023 102 1023 0
+await-cmd 10 Speed=0\b && kinetics 1023 102 1023
+await-cmd 10 \bcdp_black_pattern_no_prior_output_overwrite$ && execute if data entity tester Inventory[{Slot:0b,id:"minecraft:barrier"}] run say cdp_black_pattern_no_prior_output_overwrite
+cmd item replace entity tester hotbar.0 with create:cardboard_package_12x10[minecraft:custom_data={"create:package":{package_address:"",package_contents:[{slot:0,item:{id:"minecraft:gold_ingot",count:1}}]},Receipt:93}]
+bot hotbar 0
+await 10 \[bot\] did: hotbar
+await-cmd 10 \bcdp_slot_0_370$ && execute if data entity tester {SelectedItemSlot:0} run say cdp_slot_0_370
+await-cmd 10 \bcdp_black_pattern_template_player$ && execute if data entity tester Inventory[{Slot:0b,id:"create:cardboard_package_12x10",count:1,components:{"minecraft:custom_data":{"create:package":{package_address:"",package_contents:[{slot:0,item:{id:"minecraft:gold_ingot",count:1}}]},Receipt:93}}}] run say cdp_black_pattern_template_player
+bot look -90 5
+bot use 1024 104 1026 west
+await 10 \[bot\] did: use
+await-cmd 10 \bcdp_black_pattern_ghost_set$ && execute if data block 1024 104 1026 PrintingTemplate{id:"create:cardboard_package_12x10",count:1,components:{"minecraft:custom_data":{"create:package":{package_address:"",package_contents:[{slot:0,item:{id:"minecraft:gold_ingot",count:1}}]},Receipt:93}}} if data entity tester Inventory[{Slot:0b,id:"create:cardboard_package_12x10",count:1,components:{"minecraft:custom_data":{"create:package":{package_address:"",package_contents:[{slot:0,item:{id:"minecraft:gold_ingot",count:1}}]},Receipt:93}}}] run say cdp_black_pattern_ghost_set
+cmd item replace entity tester hotbar.0 with minecraft:barrier
+await-cmd 10 \bcdp_black_pattern_fixture_ghost_custody$ && execute if data entity tester Inventory[{Slot:0b,id:"minecraft:barrier",count:1}] if data block 1024 104 1026 PrintingTemplate{id:"create:cardboard_package_12x10",count:1,components:{"minecraft:custom_data":{"create:package":{package_address:"",package_contents:[{slot:0,item:{id:"minecraft:gold_ingot",count:1}}]},Receipt:93}}} run say cdp_black_pattern_fixture_ghost_custody
+await-cmd 10 \bcdp_black_pattern_destination_empty$ && execute unless data entity tester Inventory[{Slot:8b}] unless data block 1024 102 1026 HeldItem run say cdp_black_pattern_destination_empty
+cmd item replace entity tester hotbar.8 with create:cardboard_package_10x8[minecraft:custom_data={"create:package":{package_address:"Keep route",package_contents:[{slot:0,item:{id:"minecraft:coal",count:5}}]},Receipt:94}]
+bot hotbar 8
+await 10 \[bot\] did: hotbar
+await-cmd 10 \bcdp_slot_8_381$ && execute if data entity tester {SelectedItemSlot:8} run say cdp_slot_8_381
+await-cmd 10 \bcdp_black_pattern_physical_input$ && execute if data entity tester Inventory[{Slot:8b,id:"create:cardboard_package_10x8",count:1,components:{"minecraft:custom_data":{"create:package":{package_address:"Keep route",package_contents:[{slot:0,item:{id:"minecraft:coal",count:5}}]},Receipt:94}}}] run say cdp_black_pattern_physical_input
+bot look -90 39
+bot use 1024 102 1026 up
+await 10 \[bot\] did: use
+await-cmd 10 \bcdp_black_pattern_depot_admitted$ && execute if data block 1024 102 1026 HeldItem.Item{id:"create:cardboard_package_10x8",count:1,components:{"minecraft:custom_data":{"create:package":{package_address:"Keep route",package_contents:[{slot:0,item:{id:"minecraft:coal",count:5}}]},Receipt:94}}} unless data entity tester Inventory[{Slot:8b}] run say cdp_black_pattern_depot_admitted
+cmd kinetics 1023 102 1023 64
+await-cmd 10 Speed=64\b && kinetics 1023 102 1023
+cmd tick sprint 120t
+await 90 commands\.tick\.sprint\.report
+await-cmd 30 \bcdp_black_pattern_paid$ && execute if data block 1024 102 1026 HeldItem.Item{id:"create:cardboard_package_12x10",count:1,components:{"minecraft:custom_data":{"create:package":{package_address:"Keep route",package_contents:[{slot:0,item:{id:"minecraft:coal",count:5}}]},Receipt:94}}} if data block 1024 104 1026 PrintingTemplate{id:"create:cardboard_package_12x10",count:1,components:{"minecraft:custom_data":{"create:package":{package_address:"",package_contents:[{slot:0,item:{id:"minecraft:gold_ingot",count:1}}]},Receipt:93}}} if data block 1024 104 1026 Tanks[0].TankContent.Fluid{id:"create_dragons_plus:black_dye",amount:860} run say cdp_black_pattern_paid
+await-cmd 45 Tank\(create_dragons_plus:black_dye 860/4000 mB\) && fluidpipe 1024 104 1026
+cmd tick sprint 60t
+await 90 commands\.tick\.sprint\.report
+await-cmd 10 \bcdp_black_pattern_no_second_debit$ && execute if data block 1024 102 1026 HeldItem.Item{id:"create:cardboard_package_12x10",count:1,components:{"minecraft:custom_data":{"create:package":{package_address:"Keep route",package_contents:[{slot:0,item:{id:"minecraft:coal",count:5}}]},Receipt:94}}} if data block 1024 104 1026 PrintingTemplate{id:"create:cardboard_package_12x10",count:1,components:{"minecraft:custom_data":{"create:package":{package_address:"",package_contents:[{slot:0,item:{id:"minecraft:gold_ingot",count:1}}]},Receipt:93}}} if data block 1024 104 1026 Tanks[0].TankContent.Fluid{id:"create_dragons_plus:black_dye",amount:860} run say cdp_black_pattern_no_second_debit
+await-cmd 10 \bcdp_black_pattern_empty_pickup_hand$ && execute unless data entity tester Inventory[{Slot:8b}] run say cdp_black_pattern_empty_pickup_hand
+bot use 1024 102 1026 up
+await 10 \[bot\] did: use
+await-cmd 10 \bcdp_black_pattern_picked_up$ && execute unless data block 1024 102 1026 HeldItem if data entity tester Inventory[{id:"create:cardboard_package_12x10",count:1,components:{"minecraft:custom_data":{"create:package":{package_address:"Keep route",package_contents:[{slot:0,item:{id:"minecraft:coal",count:5}}]},Receipt:94}}}] if data block 1024 104 1026 Tanks[0].TankContent.Fluid{id:"create_dragons_plus:black_dye",amount:860} run say cdp_black_pattern_picked_up
+await-cmd 5 ^Found 1 matching item && clear tester create:cardboard_package_12x10 0
+
+# Keep all four outputs in the player's actual inventory, not just transform previews.
+await-cmd 10 \bcdp_black_book_saved_player$ && execute if data entity tester Inventory[{id:"minecraft:written_book",count:1,components:{"minecraft:written_book_content":{title:{raw:{text:"Paid black Guide"}},author:"CDP tester",generation:0,pages:[{raw:{text:"Alpha"}},{raw:{text:"Beta",color:"red"}}],resolved:1b}}}] run say cdp_black_book_saved_player
+await-cmd 5 ^Found 1 matching item && clear tester minecraft:written_book 0
+await-cmd 10 \bcdp_black_copy_saved_player$ && execute if data entity tester Inventory[{id:"create:package_filter",count:1,components:{"minecraft:custom_data":{"create:package":{package_address:"Paid black filter"},Receipt:17}}}] run say cdp_black_copy_saved_player
+await-cmd 5 ^Found 1 matching item && clear tester create:package_filter 0
+await-cmd 10 \bcdp_black_address_saved_player$ && execute if data entity tester Inventory[{id:"create:cardboard_package_10x8",count:1,components:{"minecraft:custom_data":{"create:package":{package_address:"Paid black delivery",package_contents:[{slot:0,item:{id:"minecraft:emerald",count:7}}]},Receipt:92}}}] run say cdp_black_address_saved_player
+await-cmd 5 ^Found 1 matching item && clear tester create:cardboard_package_10x8 0
+await-cmd 10 \bcdp_black_pattern_saved_player$ && execute if data entity tester Inventory[{id:"create:cardboard_package_12x10",count:1,components:{"minecraft:custom_data":{"create:package":{package_address:"Keep route",package_contents:[{slot:0,item:{id:"minecraft:coal",count:5}}]},Receipt:94}}}] run say cdp_black_pattern_saved_player
+await-cmd 5 ^Found 1 matching item && clear tester create:cardboard_package_12x10 0
+await-cmd 10 \bcdp_black_final$ && execute if data block 1024 104 1026 Tanks[0].TankContent.Fluid{id:"create_dragons_plus:black_dye",amount:860} unless data block 1024 102 1026 HeldItem unless data block 1027 104 1026 TankContent.Fluid run say cdp_black_final
+bot quit
+stop
+
+start
+botstart tester
+await 30 \[bot\] joined as tester
+bot physics manual
+await-cmd 45 ^Test passed && execute if loaded 1024 104 1026 if loaded 1027 104 1026
+await-cmd 10 \bcdp_black_book_cold_player$ && execute if data entity tester Inventory[{id:"minecraft:written_book",count:1,components:{"minecraft:written_book_content":{title:{raw:{text:"Paid black Guide"}},author:"CDP tester",generation:0,pages:[{raw:{text:"Alpha"}},{raw:{text:"Beta",color:"red"}}],resolved:1b}}}] run say cdp_black_book_cold_player
+await-cmd 5 ^Found 1 matching item && clear tester minecraft:written_book 0
+await-cmd 10 \bcdp_black_copy_cold_player$ && execute if data entity tester Inventory[{id:"create:package_filter",count:1,components:{"minecraft:custom_data":{"create:package":{package_address:"Paid black filter"},Receipt:17}}}] run say cdp_black_copy_cold_player
+await-cmd 5 ^Found 1 matching item && clear tester create:package_filter 0
+await-cmd 10 \bcdp_black_address_cold_player$ && execute if data entity tester Inventory[{id:"create:cardboard_package_10x8",count:1,components:{"minecraft:custom_data":{"create:package":{package_address:"Paid black delivery",package_contents:[{slot:0,item:{id:"minecraft:emerald",count:7}}]},Receipt:92}}}] run say cdp_black_address_cold_player
+await-cmd 5 ^Found 1 matching item && clear tester create:cardboard_package_10x8 0
+await-cmd 10 \bcdp_black_pattern_cold_player$ && execute if data entity tester Inventory[{id:"create:cardboard_package_12x10",count:1,components:{"minecraft:custom_data":{"create:package":{package_address:"Keep route",package_contents:[{slot:0,item:{id:"minecraft:coal",count:5}}]},Receipt:94}}}] run say cdp_black_pattern_cold_player
+await-cmd 5 ^Found 1 matching item && clear tester create:cardboard_package_12x10 0
+await-cmd 10 \bcdp_black_cold_final$ && execute if data block 1024 104 1026 Tanks[0].TankContent.Fluid{id:"create_dragons_plus:black_dye",amount:860} if data block 1024 104 1026 PrintingTemplate{id:"create:cardboard_package_12x10",count:1,components:{"minecraft:custom_data":{"create:package":{package_address:"",package_contents:[{slot:0,item:{id:"minecraft:gold_ingot",count:1}}]},Receipt:93}}} unless data block 1024 102 1026 HeldItem unless data block 1027 104 1026 TankContent.Fluid run say cdp_black_cold_final
+cmd tick sprint 120t
+await 90 commands\.tick\.sprint\.report
+await-cmd 10 \bcdp_black_cold_no_debit$ && execute if data block 1024 104 1026 Tanks[0].TankContent.Fluid{id:"create_dragons_plus:black_dye",amount:860} unless data block 1024 102 1026 HeldItem run say cdp_black_cold_no_debit
+bot quit
+stop
+reject-log (?i)\bpanic(?:ked)?\b|\btrapped\b|failed to register|registration failed|dependencies missing|\[bot\] error:
