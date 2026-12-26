@@ -175,6 +175,8 @@ class CapacityTests(unittest.TestCase):
         (repo / "companion/gradle/wrapper/gradle-wrapper.properties").write_text("distributionUrl=x\n")
         (repo / "tests/client/a.txt").write_text("start\nstop\n")
         (repo / "tests/client/b.txt").write_text("start\nstop\n")
+        for name in "cdefg":
+            (repo / f"tests/client/{name}.txt").write_text("start\nstop\n")
         (repo / "client-testkit").mkdir()
         (repo / "client-testkit/settings.gradle").write_text("// tracked mirror authority\n")
         (repo / "client-testkit/build.gradle").write_text("// tracked runtime verification\n")
@@ -219,6 +221,18 @@ class CapacityTests(unittest.TestCase):
         self.assertEqual(len(cold_plan["tasks"]), 2)
         self.assertEqual([t["scenario"] for t in cold_plan["tasks"]], ["a", "b"])
         self.assertEqual(cold_plan["tasks"][1]["port"] - cold_plan["tasks"][0]["port"], 2)
+
+        mixed = root / "draft-mixed"
+        more = [arg for name in "cdefg" for arg in ("--scenario", name)]
+        with patch.object(native_batch, "ROOT", repo), patch.object(cohort, "pick_free_port_base", return_value=40000) as choose:
+            self.assertEqual(cohort.prepare_stock([str(mixed), *flags, *more]), 0)
+        choose.assert_called_once_with(7)
+        mixed_plan = cohort.read_json(mixed / "cohort.json")
+        self.assertEqual([row["port"] for row in mixed_plan["tasks"]], [40000, 40012])
+        self.assertEqual(mixed_plan["tasks"][0]["scenarios"], list("abcdef"))
+        self.assertEqual(mixed_plan["tasks"][1]["scenario"], "g")
+        _, ports = cohort.precheck(mixed_plan, 1)
+        self.assertEqual(ports, set(range(40000, 40014)))
 
         mirror = root / "mirror"
         mirror.mkdir()

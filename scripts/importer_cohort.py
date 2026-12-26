@@ -455,25 +455,37 @@ def stock_explicit_companion_receipt(report, run, expected):
 
 
 def stock_warm_origin_receipt(report, run, trial):
+    trial_root = trial.resolve(strict=True)
+    require(run != trial_root and run.is_relative_to(trial_root),
+            "warm batch case outside this fresh run")
     receipt_path = safe_path(run / "client" / "warm-origin.json")
     artifacts = {str(p).replace(chr(92), "/") for p in report.get("artifacts", ())}
     require("client/warm-origin.json" in artifacts and receipt_path.is_file()
             and receipt_path.stat().st_size <= 4096, "warm batch case missing authenticated origin receipt")
-    data = json.loads(receipt_path.read_bytes())
-    require(isinstance(data, dict) and data.get("schema") == 1
-            and type(data.get("game_pid")) is int and data["game_pid"] > 0
-            and isinstance(data.get("origin_launcher_log"), str),
+    data = read_json(receipt_path)
+    require(isinstance(data, dict), "invalid warm batch origin receipt")
+    nb.exact_keys(data, "schema origin_launcher_log game_pid reused")
+    require(type(data["schema"]) is int and data["schema"] == 2
+            and type(data["game_pid"]) is int and data["game_pid"] > 0
+            and type(data["reused"]) is bool and isinstance(data["origin_launcher_log"], str),
             "invalid warm batch origin receipt")
-    origin_log = safe_path(Path(data["origin_launcher_log"])).resolve(strict=True)
+    supplied = Path(data["origin_launcher_log"])
+    require(supplied.is_absolute(), "warm batch origin launcher log must be absolute")
+    origin_log = safe_path(supplied).resolve(strict=True)
     origin = origin_log.parent
-    trial_root = trial.resolve(strict=True)
-    require(origin_log.name == "launcher.log" and origin_log.is_file()
+    require(origin_log == supplied and origin_log.name == "launcher.log" and origin_log.is_file()
             and origin != trial_root and origin.is_relative_to(trial_root),
             "warm batch origin launcher log outside this fresh run")
-    return origin, origin_log, data["game_pid"]
+    require(data["reused"] == (origin != run), "warm batch origin does not match current launch")
+    if data["reused"]:
+        require("launcher.log" not in artifacts and not (run / "launcher.log").exists(),
+                "reused stock case has contradictory own launcher evidence")
+    else:
+        require("launcher.log" in artifacts, "fresh stock case missing its own launcher")
+    return origin, origin_log, data["game_pid"], data["reused"]
 
 
-def stock_boots(report, trial, kit, scene, linux_natives=None, headless_audio=None, companion_sha256=None, *, allow_warm_origin=False):
+def stock_boots(report, trial, kit, scene, linux_natives=None, headless_audio=None, companion_sha256=None, *, batch_origin=None):
     strict = linux_natives is not None or headless_audio is not None
     # ClientReport::save retains each boot's own raw server console beside the staged package set.
     directory = Path(report["directory"])
@@ -481,10 +493,11 @@ def stock_boots(report, trial, kit, scene, linux_natives=None, headless_audio=No
     require(run != trial.resolve(strict=True) and run.is_relative_to(trial.resolve(strict=True)), "client report outside this fresh run")
     require(Path(report["scenario"]).resolve(strict=True) == scene, "stock fixture mismatch")
     artifacts = {str(p).replace(chr(92), "/") for p in report.get("artifacts", ())}
-    if "launcher.log" in artifacts and safe_path(run / "launcher.log").is_file():
+    if batch_origin is not None:
+        # stock_batch has already checked the exact preceding authenticated origin.
+        origin, origin_log, expected_pid, _ = batch_origin
+    elif "launcher.log" in artifacts and safe_path(run / "launcher.log").is_file():
         origin, origin_log, expected_pid = run, run / "launcher.log", None
-    elif allow_warm_origin and "client/warm-origin.json" in artifacts:
-        origin, origin_log, expected_pid = stock_warm_origin_receipt(report, run, trial)
     else:
         raise ValueError("stock fixture or actual launcher log mismatch")
     stock_native_mirror_receipt(origin_log, linux_natives)
@@ -543,17 +556,35 @@ def stock_batch(raw, code, scenes, trial, kit, rig=None):
             "stock batch stdout did not return one report per scenario")
     rig = rig or {}
     reports = []
+    active_origin = None
+    seen_runs = set()
     for item, scene in zip(raw, scenes, strict=True):
         require(isinstance(item, dict), "invalid client report")
         data = outcome(item, code)
         if data["status"] == "passed":
+            run = safe_path(Path(item["directory"]), directory=True).resolve(strict=True)
+            require(run not in seen_runs, "duplicate stock case run")
+            seen_runs.add(run)
+            artifacts = {str(p).replace(chr(92), "/") for p in item.get("artifacts", ())}
+            origin = None
+            configured = any(line.strip().split()[:1] == ["client-config-file"]
+                             for line in safe_path(scene).read_text(encoding="utf-8-sig").splitlines())
+            if "client/warm-origin.json" in artifacts:
+                origin = stock_warm_origin_receipt(item, run, trial)
+                if origin[3]:
+                    require(active_origin == origin[:3],
+                            "warm batch origin is not the current preceding authenticated launch")
+                    require(not configured, "fixture requires its own configured client launch")
+            # Older ordinary batches may prove independent fresh launches, never
+            # reuse without both the originating and the current typed receipt.
             data["verified_package_boots"] = stock_boots(
                 item, trial, kit, scene,
                 rig.get("linux_natives"),
                 rig.get("headless_audio"),
                 rig.get("companion", {}).get("sha256"),
-                allow_warm_origin=True,
+                batch_origin=origin,
             )
+            active_origin = origin[:3] if origin is not None and not configured else None
             if "linux_natives" in rig:
                 data["verified_linux_native_mirror"] = rig["linux_natives"]["sha256"]
             if "headless_audio" in rig:
@@ -982,9 +1013,10 @@ def prepare_stock(argv):
         harness = file_pin(args.harness, executable=True)
         require(args.batch_size >= 1, "batch-size must be >= 1")
         chunks = [args.scenario[i:i + args.batch_size] for i in range(0, len(args.scenario), args.batch_size)]
-        base_port = args.port_number if args.port_number is not None else pick_free_port_base(len(chunks))
+        base_port = args.port_number if args.port_number is not None else pick_free_port_base(len(args.scenario))
         tasks = []
         used_ids = set()
+        consumed = 0
         for i, batch in enumerate(chunks):
             first = batch[0]
             slug = re.sub(r"[^a-zA-Z0-9._-]+", "-", first).strip("-")[:52] or f"case-{i + 1}"
@@ -994,8 +1026,9 @@ def prepare_stock(argv):
             used_ids.add(tid)
             scene_kv = dict(scenario=first) if len(batch) == 1 else dict(scenarios=batch)
             tasks.append(dict(id=tid, kind="stock", after=[], **scene_kv,
-                              port=base_port + 2 * i, kit=kit, harness=harness,
+                              port=base_port + 2 * consumed, kit=kit, harness=harness,
                               rigs=bool(args.rigs), rig=rig))
+            consumed += len(batch)
         plan = dict(version=1, revision=revision, tasks=tasks)
         precheck(plan, 1)
         for task in tasks:
