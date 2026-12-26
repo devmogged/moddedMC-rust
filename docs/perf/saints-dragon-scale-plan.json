@@ -1,0 +1,240 @@
+{
+  "schema": 1,
+  "issue": 2512,
+  "status": "inert-unqualified",
+  "benchmark_enabled": false,
+  "scope": "noncombat",
+  "workload": "Saints Dragons logical Cindervane actor scale",
+  "actor": {
+    "logical_kind": "saintsdragons:cindervane",
+    "carrier": "minecraft:ravager",
+    "adult": true,
+    "tamed": true,
+    "ai_enabled": true,
+    "combat_target": null,
+    "identity": "fixed unique server UUID; actual tracked runtime ID bound to that UUID"
+  },
+  "modes": {
+    "idle": {
+      "order": "stay",
+      "flight_active": false,
+      "condition": "live grounded sit; no target"
+    },
+    "flying": {
+      "order": "follow",
+      "flight_active": true,
+      "condition": "running owner-follow, not landing; no target"
+    }
+  },
+  "cases": [
+    {
+      "id": "idle-0",
+      "mode": "idle",
+      "actors": 0,
+      "mode_baseline": true
+    },
+    {
+      "id": "idle-1",
+      "mode": "idle",
+      "actors": 1,
+      "mode_baseline": false
+    },
+    {
+      "id": "idle-10",
+      "mode": "idle",
+      "actors": 10,
+      "mode_baseline": false
+    },
+    {
+      "id": "idle-50",
+      "mode": "idle",
+      "actors": 50,
+      "mode_baseline": false
+    },
+    {
+      "id": "idle-100",
+      "mode": "idle",
+      "actors": 100,
+      "mode_baseline": false
+    },
+    {
+      "id": "flying-0",
+      "mode": "flying",
+      "actors": 0,
+      "mode_baseline": true
+    },
+    {
+      "id": "flying-1",
+      "mode": "flying",
+      "actors": 1,
+      "mode_baseline": false
+    },
+    {
+      "id": "flying-10",
+      "mode": "flying",
+      "actors": 10,
+      "mode_baseline": false
+    },
+    {
+      "id": "flying-50",
+      "mode": "flying",
+      "actors": 50,
+      "mode_baseline": false
+    },
+    {
+      "id": "flying-100",
+      "mode": "flying",
+      "actors": 100,
+      "mode_baseline": false
+    }
+  ],
+  "proposed_settings": {
+    "seed": 20261126,
+    "view_distance": 10,
+    "simulation_distance": 10,
+    "players": 1,
+    "observer": {
+      "name": "scale_witness",
+      "position": [
+        1056.5,
+        242,
+        1056.5
+      ],
+      "yaw": 0,
+      "pitch": 0,
+      "qualification": "proposal; actual fixed position/rotation and full visible decoded chunk membership must be witnessed"
+    },
+    "arena": {
+      "min": [
+        1024,
+        219,
+        1024
+      ],
+      "max": [
+        1087,
+        255,
+        1087
+      ],
+      "actor_grid": {
+        "start": [
+          1031.5,
+          220,
+          1031.5
+        ],
+        "columns": 10,
+        "spacing": 5
+      },
+      "qualification": "proposal; load, support, clearance, actor separation and tracker visibility need actual validation"
+    },
+    "requested_window_seconds": 60,
+    "min_interleaved_pairs": 3,
+    "natural_spawns": false,
+    "debug_overlay_during_measurement": false
+  },
+  "full_window_state_observer": {
+    "status": "missing",
+    "source": "A future bounded source-authoritative read-only actor sampler; no debug traffic or gameplay mutation inside measurement.",
+    "clock": "actual server game tick",
+    "required_coverage": "Every measured game tick for a claim of continuous state; missing ticks, count or identity changes, mode changes, landing, targets, or unavailable samples make the actor-scale row unqualified.",
+    "required_fields": [
+      "game_tick",
+      "actor_uuid",
+      "runtime_id",
+      "logical_kind",
+      "live",
+      "adult",
+      "tamed",
+      "ai_enabled",
+      "order",
+      "flight_active",
+      "follow_owner_running",
+      "landing",
+      "combat_target"
+    ],
+    "not_authoritative": [
+      "NoAI disabled actor",
+      "NoGravity or altitude",
+      "normal renderer animation or pose clip",
+      "one selected debug brain",
+      "only pre/post endpoint debug samples"
+    ]
+  },
+  "required_receipt": {
+    "identity": [
+      "source_commit",
+      "engine_commit",
+      "harness_commit",
+      "server_sha256",
+      "bot_sha256",
+      "fixture_sha256",
+      "declared_mmc_name_sha256_bytes",
+      "staged_mmc_name_sha256_bytes",
+      "package_hashes_each_boot",
+      "hardware_cpu",
+      "logical_processors",
+      "os",
+      "seed",
+      "view_distance",
+      "simulation_distance",
+      "compression_threshold",
+      "bot_companion_flags"
+    ],
+    "provenance": [
+      "packaged_asset_receipt.boots",
+      "packaged_asset_receipt.log_sha256",
+      "packaged_asset_receipt.local_asset_jar_admissions_or_failures",
+      "asset_jars_empty",
+      "resource_pack_placeholder_warnings"
+    ],
+    "actor_and_view": [
+      "mode",
+      "expected_actor_count",
+      "actual_actor_uuid_set",
+      "actual_runtime_id_uuid_mapping",
+      "actual_actor_state_samples_digest",
+      "measured_game_tick_start",
+      "measured_game_tick_end",
+      "sampled_game_ticks",
+      "observer_position_before_after",
+      "expected_visible_chunk_set",
+      "decoded_visible_chunk_set_before_window",
+      "unexpected_tracking_changes"
+    ],
+    "measurement": [
+      "window_actual_seconds",
+      "actual_timed_ticks",
+      "tick_mean_ms",
+      "tick_p95_ms",
+      "tick_p99_ms",
+      "tick_max_ms",
+      "steady_rss_bytes",
+      "peak_rss_bytes",
+      "cpu_seconds",
+      "wire_bytes",
+      "traffic_actual_seconds",
+      "frames_by_packet_id",
+      "custom_payload_channels",
+      "debug_overlay_frames_zero"
+    ],
+    "boot": [
+      "process_ready_seconds_fresh",
+      "process_ready_seconds_restart",
+      "actual_package_registration_elapsed",
+      "resource_pack_preparation_ms",
+      "resource_pack_build_ms",
+      "resource_pack_archive_ms",
+      "resource_pack_total_ms",
+      "resource_pack_reused",
+      "resource_pack_snapshot",
+      "generated_pack_bytes",
+      "generated_pack_sha256"
+    ],
+    "result": [
+      "qualification",
+      "unqualified_reason",
+      "mode_zero_baseline_receipt",
+      "repeat_pair_ids"
+    ]
+  },
+  "closure": "No actor-scale benchmark or parity claim until the missing source-authoritative full-window state observer and exact matching artifacts are independently approved and qualified. Values from pack-loaded idle-player sweeps are not per-actor costs."
+}

@@ -14,6 +14,10 @@ function Write-TestArchive($name, $entry, $json) {
 
 try {
     Copy-Item "$PSScriptRoot/perf.ps1", "$PSScriptRoot/perf-suite.ps1" -Destination $dir
+    $tokens = $null
+    $parseErrors = $null
+    $null = [Management.Automation.Language.Parser]::ParseFile("$dir/perf.ps1", [ref]$tokens, [ref]$parseErrors)
+    if ($parseErrors.Count) { throw "Benchmark wrapper has parse errors: $parseErrors" }
     New-Item -ItemType Directory -Path "$fixture/tests/bench", "$fixture/mods" -Force | Out-Null
     Set-Content "$fixture/tests/bench/perf-boot.txt" 'start'
     New-Item -ItemType Directory -Path "$fixture/tests/bench/suite" | Out-Null
@@ -27,8 +31,12 @@ try {
         @{ pr = $_; commit = $_.ToString('x40') }
     }) } | ConvertTo-Json -Depth 4 | Set-Content "$fixture/ref.json"
     @'
-param([string]$RunDir, [switch]$Vanilla, [string]$ModsDirectory, [int]$Port)
+param([string]$RunDir, [switch]$Vanilla, [string]$ModsDirectory, [int]$Port,
+      [switch]$PackagedAssetsOnly, [int]$RequiredMmcCount, [switch]$Fresh)
 $directory = Join-Path (Split-Path $PSScriptRoot -Parent) $RunDir
+if ($PackagedAssetsOnly -and ($Vanilla -or $Fresh -or (Test-Path -LiteralPath $directory) -or $RequiredMmcCount -ne 3)) {
+    throw 'Mock packaged-only mode requires an absent directory and exact declared native packages'
+}
 New-Item -ItemType Directory -Path "$directory/world", "$directory/mods" -Force | Out-Null
 New-Item -ItemType Directory -Path "$directory/world/region", "$directory/world/entities" -Force | Out-Null
 Set-Content "$directory/world/level.dat" 'test'
@@ -78,10 +86,41 @@ if ($Vanilla) {
     $lines += '10:42:00 WARN late tick', '10:42:00 ERROR invalid structure', '[bot] disconnected (os error 10053)'
 }
 $lines += '[perf] window end', 'The game time is 210 ticks', '[probe] items=8750', '[probe] xp_orbs=0'
+if ($PackagedAssetsOnly) {
+    $packageLines = @(Get-ChildItem -LiteralPath "$directory/mods" -File -Filter '*.mmc' | Sort-Object Name | ForEach-Object {
+        "[mods] SHA256 $((Get-FileHash -LiteralPath $_.FullName).Hash) $($_.Name)"
+    })
+    $second = @($packageLines.Clone())
+    switch ($Port) {
+        35012 { $second[0] = $second[0] -replace '[A-F0-9]{64}', ('0' * 64) }
+        35014 { $second += $second[0] }
+        35016 { $second = $second[1..2] }
+    }
+    $lines = $packageLines + @('[scenario] packaged-assets-only=1 boot=1', 'Started server; took 1s',
+        '[scenario] normal-stop exit-code=0') + $second + @('[scenario] packaged-assets-only=1 boot=2',
+        'Started server; took 0s', '[scenario] normal-stop exit-code=0') + $lines
+    if ($Port -eq 35010) {
+        # The log claims another complete native boot but benchmark sampling
+        # has only its original two ready events.
+        $lines += $packageLines + @('[scenario] packaged-assets-only=1 boot=3',
+            'Started server; took 0s', '[scenario] normal-stop exit-code=0')
+    }
+}
 $lines | Set-Content "$directory/scenario.log"
+if ($PackagedAssetsOnly -and $Port -eq 35018) {
+    [IO.File]::AppendAllText("$directory/mods/create.mmc", 'synthetic changed archive')
+}
 @('{"event":"ready","seconds":1}', '{"event":"ready","seconds":0.5}',
   '{"event":"memory","rss_bytes":1000,"private_bytes":900,"peak_rss_bytes":1200}',
   '{"event":"window_end","seconds":10,"cpu_seconds":0.2}') | Set-Content "$directory/measurements.jsonl"
+if ($PackagedAssetsOnly -and $Port -ne 35004) {
+    $hash = (Get-FileHash -LiteralPath "$directory/scenario.log").Hash
+    if ($Port -eq 35006) { $hash = '0' * 64 }
+    $boots = if ($Port -eq 35010) { 3 } else { 2 }
+    $receipt = "[scenario] packaged-assets-only: $boots complete normal boots, 0 local asset JAR admission/failure lines, log SHA256=$hash"
+    Write-Host $receipt
+    if ($Port -eq 35008) { Write-Host $receipt }
+}
 '@ | Set-Content "$dir/scenario.ps1"
     $exe = "$fixture/server.jar"
     $params = @{
@@ -170,6 +209,93 @@ $lines | Set-Content "$directory/scenario.log"
         $rows[1].metrics.warn_lines -ne 3 -or !$rows[0].ok -or !$rows[2].ok) {
         throw 'display carrier warning changed no-mod boot comparison behavior'
     }
+    # Wrapper integration remains entirely synthetic: the same mock scenario
+    # receives the stock mode and an absent directory. Do not hash a parent's
+    # explicitly nonexistent release JAR even after a successful receipt.
+    $oldJars = $env:MODDEDMC_ASSET_JARS
+    try {
+        $env:MODDEDMC_ASSET_JARS = Join-Path $fixture 'not-a-real-release.jar'
+        $stock = @{
+            Scenario = "$fixture/tests/bench/perf-boot.txt"; Server = $exe; ServerCommit = $sha
+            ModsDirectory = "$fixture/mods"; RequiredMmcCount = 3; PackagedAssetsOnly = $true
+            Port = 35002; Keep = $true
+        }
+        $summaryPath = & "$dir/perf.ps1" @stock | Select-Object -Last 1
+        $summary = Get-Content -LiteralPath $summaryPath -Raw | ConvertFrom-Json
+        $raw = Join-Path (Split-Path $summaryPath -Parent) 'scenario.log'
+        $receipt = $summary.inputs.packaged_asset_receipt
+        if ($summary.inputs.packaged_assets_only -ne $true -or $summary.inputs.required_mmc_count -ne 3 -or
+            @($summary.inputs.mods).Count -ne 3 -or @($summary.inputs.declared_mods).Count -ne 3 -or
+            @($summary.inputs.asset_jars).Count -ne 0 -or
+            $receipt.boots -ne 2 -or $receipt.local_asset_jar_admissions_or_failures -ne 0 -or
+            $receipt.log_sha256 -cne (Get-FileHash -LiteralPath $raw).Hash.ToLowerInvariant() -or
+            $env:MODDEDMC_ASSET_JARS -cne (Join-Path $fixture 'not-a-real-release.jar')) {
+            throw 'Packaged-only benchmark did not retain an exact independent raw-log receipt'
+        }
+        # Failed opt-in receipts preserve the owned scratch data even without
+        # -Keep. A future operator may inspect their real raw failure.
+        $stock.Keep = $false
+        $runFolder = Join-Path $fixture 'run/perf'
+        foreach ($port in 35004, 35006, 35008, 35010, 35012, 35014, 35016, 35018) {
+            $stock.Port = $port
+            $priorRuns = @(Get-ChildItem -LiteralPath $runFolder -Directory | ForEach-Object FullName)
+            $failure = $null
+            try { & "$dir/perf.ps1" @stock | Out-Null }
+            catch { $failure = $_.Exception.Message }
+            $expected = switch ($port) {
+                35006 { 'exact retained raw log' }
+                35010 { 'measured native boot count' }
+                { $_ -in 35012, 35014 } { 'Unexpected, changed or repeated packaged-only per-boot archive' }
+                35016 { 'Missing packaged-only per-boot archive receipt' }
+                35018 { 'Packaged-only benchmark staged archive bytes changed' }
+                default { 'Missing, repeated or invalid packaged-only scenario receipt' }
+            }
+            if ($failure -notmatch [regex]::Escape($expected)) { throw "Expected $port receipt refusal, got $failure" }
+            $newRuns = @(Get-ChildItem -LiteralPath $runFolder -Directory | Where-Object FullName -notin $priorRuns)
+            if ($newRuns.Count -ne 1 -or
+                -not (Test-Path -LiteralPath (Join-Path $newRuns[0].FullName 'world/level.dat') -PathType Leaf) -or
+                -not (Test-Path -LiteralPath (Join-Path $newRuns[0].FullName 'mods/create.mmc') -PathType Leaf)) {
+                throw "Unqualified packaged-only run $port lost its staged evidence"
+            }
+        }
+        $stock.Port = 35020
+        $summaryPath = & "$dir/perf.ps1" @stock | Select-Object -Last 1
+        $qualified = Split-Path $summaryPath -Parent
+        if (-not (Test-Path -LiteralPath (Join-Path $qualified 'scenario.log') -PathType Leaf) -or
+            (Test-Path -LiteralPath (Join-Path $qualified 'world')) -or
+            (Test-Path -LiteralPath (Join-Path $qualified 'mods'))) {
+            throw 'Qualified packaged-only run did not keep just its intended evidence'
+        }
+        [void]$stock.Remove('RequiredMmcCount')
+        $failure = $null
+        try { & "$dir/perf.ps1" @stock | Out-Null }
+        catch { $failure = $_.Exception.Message }
+        if ($failure -notmatch 'requires a pinned native moddedmc server') { throw 'Missing explicit package count was admitted' }
+    } finally {
+        $env:MODDEDMC_ASSET_JARS = $oldJars
+    }
+    Write-Host 'Packaged-only performance receipt wrapper passed'
+    # The actor-scale receipt design is data only; its missing state observer
+    # must not silently become an enabled workload or lose a mode-zero case.
+    $plan = Get-Content -LiteralPath (Join-Path $root 'docs/perf/saints-dragon-scale-plan.json') -Raw | ConvertFrom-Json
+    if ($plan.schema -ne 1 -or $plan.issue -ne 2512 -or $plan.status -cne 'inert-unqualified' -or
+        $plan.benchmark_enabled -ne $false -or $plan.scope -cne 'noncombat' -or
+        $plan.full_window_state_observer.status -cne 'missing' -or
+        $plan.proposed_settings.debug_overlay_during_measurement -ne $false) {
+        throw 'Unqualified actor-scale plan incorrectly admits a benchmark'
+    }
+    $expectedCases = @(foreach ($mode in 'idle', 'flying') {
+        foreach ($count in 0, 1, 10, 50, 100) { "$mode-$count" }
+    })
+    if (($plan.cases.id -join ',') -cne ($expectedCases -join ',') -or
+        @($plan.cases | Where-Object mode_baseline).Count -ne 2 -or
+        @($plan.cases | Where-Object { $_.actors -eq 0 -and $_.mode_baseline }).Count -ne 2 -or
+        'flight_active' -cnotin $plan.full_window_state_observer.required_fields -or
+        'actual_actor_state_samples_digest' -cnotin $plan.required_receipt.actor_and_view -or
+        'debug_overlay_frames_zero' -cnotin $plan.required_receipt.measurement) {
+        throw 'Incomplete actor-scale case or full-window receipt design'
+    }
+    Write-Host 'Inert Saints Dragons scale receipt plan passed'
     Write-Host 'Performance comparison runner passed'
 } finally {
     if ((Split-Path $dir -Parent) -eq $fixture -and (Split-Path $fixture -Leaf) -like 'perf-test-*') {
