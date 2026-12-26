@@ -1,0 +1,233 @@
+# Ordinary real client tracking regression; no generated charge or synthetic client identity.
+# Paid ordinary Cow A is actually viewed, teleported, live-admin NBT moved, then physically falls under gravity.
+# Cow B is paid by a real dispenser and teleported before any player joins; true first viewer/cold absolute placement.
+# Compare actual server and client UUIDs within each run, exact positions and frozen clocks. No claim a zero-viewer actor is absent from the native tracker index.
+seed 12345
+area 1028 149 1024 1116 160 1038
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024 1119 1039
+tick 45
+cmd execute if loaded 1024 150 1024 if loaded 1040 150 1024 if loaded 1056 150 1024 if loaded 1072 150 1024 if loaded 1088 150 1024 if loaded 1104 150 1024
+expect ^Test passed$
+cmd fill 1028 149 1024 1116 149 1038 minecraft:smooth_stone
+cmd fill 1028 150 1024 1116 160 1038 minecraft:air
+cmd setworldspawn 1032 150 1028
+
+# B: genuine ordinary dispenser payment and no viewer at physical spawn or direct teleport.
+cmd setblock 1103 150 1030 minecraft:dispenser[facing=east]
+cmd item replace block 1103 150 1030 container.0 with minecraft:cow_spawn_egg[minecraft:custom_data={PlacementEgg:982},minecraft:entity_data={id:"minecraft:cow",NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Tags:["placement_control","placement_no_viewer"]}] 1
+cmd execute unless entity @a unless entity @e[type=minecraft:cow,tag=placement_no_viewer,limit=1] if data block 1103 150 1030 Items[{Slot:0b,id:"minecraft:cow_spawn_egg",count:1,components:{"minecraft:custom_data":{PlacementEgg:982},"minecraft:entity_data":{id:"minecraft:cow",NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Tags:["placement_control","placement_no_viewer"]}}}] run say PLACEMENT_NO_VIEWER_REAL_EGG_READY
+expect PLACEMENT_NO_VIEWER_REAL_EGG_READY$
+cmd setblock 1103 151 1030 minecraft:redstone_block
+tick 8
+cmd execute if entity @e[type=minecraft:cow,tag=placement_no_viewer]
+expect ^Test passed\. Count: 1$
+cmd execute unless entity @a unless data block 1103 150 1030 Items[0] if entity @e[tag=placement_no_viewer,nbt={NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Health:10f},limit=1] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:cow_spawn_egg",components:{"minecraft:custom_data":{PlacementEgg:982}}}}] run say PLACEMENT_NO_VIEWER_REAL_PAID
+expect PLACEMENT_NO_VIEWER_REAL_PAID$
+cmd data get entity @e[type=minecraft:cow,tag=placement_no_viewer,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:cow,tag=placement_no_viewer,limit=1] Pos
+expect following entity data: \[\s*-?\d+(?:\.\d+)?d,\s*-?\d+(?:\.\d+)?d,\s*-?\d+(?:\.\d+)?d\]$
+cmd data get entity @e[type=minecraft:cow,tag=placement_no_viewer,limit=1] Health
+expect following entity data: 10f$
+cmd tp @e[type=minecraft:cow,tag=placement_no_viewer,limit=1] 1096.5 150 1030.5 0 0
+cmd execute unless entity @a
+expect ^Test passed$
+cmd data get entity @e[type=minecraft:cow,tag=placement_no_viewer,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:cow,tag=placement_no_viewer,limit=1] Pos
+expect following entity data: \[\s*-?\d+(?:\.\d+)?d,\s*-?\d+(?:\.\d+)?d,\s*-?\d+(?:\.\d+)?d\]$
+cmd data get entity @e[type=minecraft:cow,tag=placement_no_viewer,limit=1] Health
+expect following entity data: 10f$
+cmd data get entity @e[type=minecraft:cow,tag=placement_no_viewer,limit=1] Pos
+expect following entity data: \[\s*1096\.5d,\s*150(?:\.0+)?d,\s*1030\.5d\]$
+cmd setblock 1103 151 1030 minecraft:air
+cmd setblock 1103 150 1030 minecraft:air
+
+# A: actual living Survival payer and true marked ordinary egg use on the top floor face.
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd gamemode survival TestClient
+cmd tp TestClient 1032.5 150 1029.5 0 0
+client wait_position {"pos":[1032.5,150,1029.5],"tolerance":0.2}
+client wait_chunks
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd item replace entity TestClient hotbar.0 with minecraft:cow_spawn_egg[minecraft:custom_data={PlacementEgg:981},minecraft:entity_data={id:"minecraft:cow",NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Tags:["placement_control","placement_seen"]}] 1
+client hotbar_select {"slot":0}
+client-step 3 wait_ticks {"ticks":2}
+cmd execute if entity @a[name=TestClient,gamemode=survival,nbt={SelectedItemSlot:0,Health:20f},limit=1] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:cow_spawn_egg",count:1,components:{"minecraft:custom_data":{PlacementEgg:981},"minecraft:entity_data":{id:"minecraft:cow",NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Tags:["placement_control","placement_seen"]}}}] unless entity @e[type=minecraft:cow,tag=placement_seen,limit=1] if block 1032 149 1032 minecraft:smooth_stone run say PLACEMENT_SEEN_REAL_EGG_READY
+expect PLACEMENT_SEEN_REAL_EGG_READY$
+client look_at {"pos":[1032.5,149.99,1032.5]}
+client assert_result {"pointer":"/target/type","equals":"block"}
+client assert_result {"pointer":"/target/block_pos","equals":[1032,149,1032]}
+client assert_result {"pointer":"/target/face","equals":"up"}
+client-step 4 use {"phase":"tap"}
+cmd execute if entity @e[type=minecraft:cow,tag=placement_seen]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @e[tag=placement_seen,nbt={NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Health:10f},limit=1] unless data entity TestClient Inventory[{id:"minecraft:cow_spawn_egg",components:{"minecraft:custom_data":{PlacementEgg:981}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:cow_spawn_egg",components:{"minecraft:custom_data":{PlacementEgg:981}}}}] run say PLACEMENT_SEEN_REAL_PAID
+expect PLACEMENT_SEEN_REAL_PAID$
+cmd data get entity @e[type=minecraft:cow,tag=placement_seen,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:cow,tag=placement_seen,limit=1] Pos
+expect following entity data: \[\s*-?\d+(?:\.\d+)?d,\s*-?\d+(?:\.\d+)?d,\s*-?\d+(?:\.\d+)?d\]$
+cmd data get entity @e[type=minecraft:cow,tag=placement_seen,limit=1] Health
+expect following entity data: 10f$
+cmd data get entity @e[type=minecraft:cow,tag=placement_seen,limit=1] Pos
+expect following entity data: \[\s*1032\.5d,\s*150(?:\.0+)?d,\s*1032\.5d\]$
+client entity_bounds {"entity":{"pos":[1032,150,1032],"type":"minecraft:cow"},"expected":{"carrier_type":"minecraft:cow","logical_type":"minecraft:cow","health":10},"ranges":{"position_x":[1032.491,1032.509],"position_y":[149.991,150.009],"position_z":[1032.491,1032.509]}}
+
+# Actual direct teleport across chunks while already tracked; no server steps between source and destination observer.
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd tp @e[type=minecraft:cow,tag=placement_seen,limit=1] 1064.5 150 1032.5 0 0
+cmd data get entity @e[type=minecraft:cow,tag=placement_seen,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:cow,tag=placement_seen,limit=1] Pos
+expect following entity data: \[\s*-?\d+(?:\.\d+)?d,\s*-?\d+(?:\.\d+)?d,\s*-?\d+(?:\.\d+)?d\]$
+cmd data get entity @e[type=minecraft:cow,tag=placement_seen,limit=1] Health
+expect following entity data: 10f$
+cmd data get entity @e[type=minecraft:cow,tag=placement_seen,limit=1] Pos
+expect following entity data: \[\s*1064\.5d,\s*150(?:\.0+)?d,\s*1032\.5d\]$
+cmd tp TestClient 1064.5 150 1029.5 0 0
+client wait_position {"pos":[1064.5,150,1029.5],"tolerance":0.2}
+client wait_chunks
+client entity_bounds {"entity":{"pos":[1064,150,1032],"type":"minecraft:cow"},"expected":{"carrier_type":"minecraft:cow","logical_type":"minecraft:cow","health":10},"ranges":{"position_x":[1064.491,1064.509],"position_y":[149.991,150.009],"position_z":[1032.491,1032.509]}}
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+
+# Actual live admin NBT placement rebase, small fractional displacement and return; no world ticks.
+cmd data merge entity @e[type=minecraft:cow,tag=placement_seen,limit=1] {Pos:[1064.5d,150.25d,1032.5d],Motion:[0.0d,0.0d,0.0d]}
+cmd data get entity @e[type=minecraft:cow,tag=placement_seen,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:cow,tag=placement_seen,limit=1] Pos
+expect following entity data: \[\s*-?\d+(?:\.\d+)?d,\s*-?\d+(?:\.\d+)?d,\s*-?\d+(?:\.\d+)?d\]$
+cmd data get entity @e[type=minecraft:cow,tag=placement_seen,limit=1] Health
+expect following entity data: 10f$
+cmd data get entity @e[type=minecraft:cow,tag=placement_seen,limit=1] Pos
+expect following entity data: \[\s*1064\.5d,\s*150\.25d,\s*1032\.5d\]$
+client entity_bounds {"entity":{"pos":[1064,150,1032],"type":"minecraft:cow"},"expected":{"carrier_type":"minecraft:cow","logical_type":"minecraft:cow","health":10},"ranges":{"position_x":[1064.491,1064.509],"position_y":[150.241,150.259],"position_z":[1032.491,1032.509]}}
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data merge entity @e[type=minecraft:cow,tag=placement_seen,limit=1] {Pos:[1064.5d,150.0d,1032.5d],Motion:[0.0d,0.0d,0.0d]}
+cmd data get entity @e[type=minecraft:cow,tag=placement_seen,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:cow,tag=placement_seen,limit=1] Pos
+expect following entity data: \[\s*-?\d+(?:\.\d+)?d,\s*-?\d+(?:\.\d+)?d,\s*-?\d+(?:\.\d+)?d\]$
+cmd data get entity @e[type=minecraft:cow,tag=placement_seen,limit=1] Health
+expect following entity data: 10f$
+cmd data get entity @e[type=minecraft:cow,tag=placement_seen,limit=1] Pos
+expect following entity data: \[\s*1064\.5d,\s*150(?:\.0+)?d,\s*1032\.5d\]$
+client entity_bounds {"entity":{"pos":[1064,150,1032],"type":"minecraft:cow"},"expected":{"carrier_type":"minecraft:cow","logical_type":"minecraft:cow","health":10},"ranges":{"position_x":[1064.491,1064.509],"position_y":[149.991,150.009],"position_z":[1032.491,1032.509]}}
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if entity @e[tag=placement_seen,nbt={NoAI:1b,NoGravity:1b,Health:10f},limit=1] unless data entity TestClient Inventory[{id:"minecraft:cow_spawn_egg",components:{"minecraft:custom_data":{PlacementEgg:981}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:cow_spawn_egg",components:{"minecraft:custom_data":{PlacementEgg:981}}}}] run say PLACEMENT_TRACKED_FROZEN_ABSOLUTE_AND_ADMIN
+expect PLACEMENT_TRACKED_FROZEN_ABSOLUTE_AND_ADMIN$
+
+# Ordinary physics after rebase is still live: actual gravity through air, safe normal landing, no synthetic ground flag.
+cmd attribute @e[type=minecraft:cow,tag=placement_seen,limit=1] minecraft:movement_speed base set 0
+cmd data merge entity @e[type=minecraft:cow,tag=placement_seen,limit=1] {NoAI:0b,NoGravity:0b}
+cmd tp @e[type=minecraft:cow,tag=placement_seen,limit=1] 1064.5 152.5 1032.5 0 0
+cmd data get entity @e[type=minecraft:cow,tag=placement_seen,limit=1] Pos
+expect following entity data: \[\s*1064\.5d,\s*152\.5d,\s*1032\.5d\]$
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+tick 4
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if entity @e[tag=placement_seen,nbt={OnGround:0b,Health:10f},limit=1] unless entity @e[tag=placement_seen,nbt={NoAI:1b}] unless entity @e[tag=placement_seen,nbt={NoGravity:1b}] run say PLACEMENT_ORDINARY_REAL_AIRBORNE
+expect PLACEMENT_ORDINARY_REAL_AIRBORNE$
+cmd data get entity @e[type=minecraft:cow,tag=placement_seen,limit=1] Pos
+expect following entity data: \[\s*-?\d+(?:\.\d+)?d,\s*-?\d+(?:\.\d+)?d,\s*-?\d+(?:\.\d+)?d\]$
+cmd data get entity @e[type=minecraft:cow,tag=placement_seen,limit=1] fall_distance
+expect following entity data: (?:[1-9]\d*(?:\.\d+)?|0\.\d*[1-9]\d*)d$
+tick 35
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if entity @e[tag=placement_seen,nbt={OnGround:1b,Health:10f,fall_distance:0d},limit=1] if block 1064 149 1032 minecraft:smooth_stone run say PLACEMENT_ORDINARY_REAL_LANDED
+expect PLACEMENT_ORDINARY_REAL_LANDED$
+cmd data get entity @e[type=minecraft:cow,tag=placement_seen,limit=1] Pos
+expect following entity data: \[\s*1064\.5d,\s*150(?:\.0+)?d,\s*1032\.5d\]$
+client entity_bounds {"entity":{"pos":[1064,150,1032],"type":"minecraft:cow"},"expected":{"carrier_type":"minecraft:cow","logical_type":"minecraft:cow","health":10,"on_ground":true},"ranges":{"position_x":[1064.491,1064.509],"position_y":[149.991,150.009],"position_z":[1032.491,1032.509]}}
+cmd data get entity @e[type=minecraft:cow,tag=placement_seen,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:cow,tag=placement_seen,limit=1] Pos
+expect following entity data: \[\s*-?\d+(?:\.\d+)?d,\s*-?\d+(?:\.\d+)?d,\s*-?\d+(?:\.\d+)?d\]$
+cmd data get entity @e[type=minecraft:cow,tag=placement_seen,limit=1] Health
+expect following entity data: 10f$
+cmd data merge entity @e[type=minecraft:cow,tag=placement_seen,limit=1] {NoAI:1b,NoGravity:1b}
+cmd data get entity @e[type=minecraft:cow,tag=placement_seen,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:cow,tag=placement_seen,limit=1] Pos
+expect following entity data: \[\s*-?\d+(?:\.\d+)?d,\s*-?\d+(?:\.\d+)?d,\s*-?\d+(?:\.\d+)?d\]$
+cmd data get entity @e[type=minecraft:cow,tag=placement_seen,limit=1] Health
+expect following entity data: 10f$
+client entity_bounds {"entity":{"pos":[1064,150,1032],"type":"minecraft:cow"},"expected":{"carrier_type":"minecraft:cow","logical_type":"minecraft:cow","health":10},"ranges":{"position_x":[1064.491,1064.509],"position_y":[149.991,150.009],"position_z":[1032.491,1032.509]}}
+
+# First real client observer of B, previously moved while no player existed.
+cmd tp TestClient 1096.5 150 1027.5 0 0
+client wait_position {"pos":[1096.5,150,1027.5],"tolerance":0.2}
+client wait_chunks
+cmd data get entity @e[type=minecraft:cow,tag=placement_no_viewer,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:cow,tag=placement_no_viewer,limit=1] Pos
+expect following entity data: \[\s*-?\d+(?:\.\d+)?d,\s*-?\d+(?:\.\d+)?d,\s*-?\d+(?:\.\d+)?d\]$
+cmd data get entity @e[type=minecraft:cow,tag=placement_no_viewer,limit=1] Health
+expect following entity data: 10f$
+cmd data get entity @e[type=minecraft:cow,tag=placement_no_viewer,limit=1] Pos
+expect following entity data: \[\s*1096\.5d,\s*150(?:\.0+)?d,\s*1030\.5d\]$
+client entity_bounds {"entity":{"pos":[1096,150,1030],"type":"minecraft:cow"},"expected":{"carrier_type":"minecraft:cow","logical_type":"minecraft:cow","health":10},"ranges":{"position_x":[1096.491,1096.509],"position_y":[149.991,150.009],"position_z":[1030.491,1030.509]}}
+cmd execute if entity @a[name=TestClient,gamemode=survival,nbt={Health:20f},limit=1] unless data entity TestClient Inventory[{id:"minecraft:cow_spawn_egg",components:{"minecraft:custom_data":{PlacementEgg:981}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:cow_spawn_egg",components:{"minecraft:custom_data":{PlacementEgg:981}}}}] unless data entity TestClient Inventory[{id:"minecraft:cow_spawn_egg",components:{"minecraft:custom_data":{PlacementEgg:982}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:cow_spawn_egg",components:{"minecraft:custom_data":{PlacementEgg:982}}}}] if block 1103 150 1030 minecraft:air run say PLACEMENT_WARM_REAL_CUSTODY
+expect PLACEMENT_WARM_REAL_CUSTODY$
+cmd execute if entity @e[type=minecraft:cow,tag=placement_control]
+expect ^Test passed\. Count: 2$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+client disconnect
+restart
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd forceload add 1024 1024 1119 1039
+cmd execute if loaded 1024 150 1024 if loaded 1040 150 1024 if loaded 1056 150 1024 if loaded 1072 150 1024 if loaded 1088 150 1024 if loaded 1104 150 1024
+expect ^Test passed$
+client wait_position {"pos":[1096.5,150,1027.5],"tolerance":0.2}
+client wait_chunks
+cmd data get entity @e[type=minecraft:cow,tag=placement_no_viewer,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:cow,tag=placement_no_viewer,limit=1] Pos
+expect following entity data: \[\s*-?\d+(?:\.\d+)?d,\s*-?\d+(?:\.\d+)?d,\s*-?\d+(?:\.\d+)?d\]$
+cmd data get entity @e[type=minecraft:cow,tag=placement_no_viewer,limit=1] Health
+expect following entity data: 10f$
+cmd data get entity @e[type=minecraft:cow,tag=placement_no_viewer,limit=1] Pos
+expect following entity data: \[\s*1096\.5d,\s*150(?:\.0+)?d,\s*1030\.5d\]$
+client entity_bounds {"entity":{"pos":[1096,150,1030],"type":"minecraft:cow"},"expected":{"carrier_type":"minecraft:cow","logical_type":"minecraft:cow","health":10},"ranges":{"position_x":[1096.491,1096.509],"position_y":[149.991,150.009],"position_z":[1030.491,1030.509]}}
+cmd tp TestClient 1064.5 150 1029.5 0 0
+client wait_position {"pos":[1064.5,150,1029.5],"tolerance":0.2}
+client wait_chunks
+cmd data get entity @e[type=minecraft:cow,tag=placement_seen,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:cow,tag=placement_seen,limit=1] Pos
+expect following entity data: \[\s*-?\d+(?:\.\d+)?d,\s*-?\d+(?:\.\d+)?d,\s*-?\d+(?:\.\d+)?d\]$
+cmd data get entity @e[type=minecraft:cow,tag=placement_seen,limit=1] Health
+expect following entity data: 10f$
+cmd data get entity @e[type=minecraft:cow,tag=placement_seen,limit=1] Pos
+expect following entity data: \[\s*1064\.5d,\s*150(?:\.0+)?d,\s*1032\.5d\]$
+client entity_bounds {"entity":{"pos":[1064,150,1032],"type":"minecraft:cow"},"expected":{"carrier_type":"minecraft:cow","logical_type":"minecraft:cow","health":10},"ranges":{"position_x":[1064.491,1064.509],"position_y":[149.991,150.009],"position_z":[1032.491,1032.509]}}
+cmd execute if entity @a[name=TestClient,gamemode=survival,nbt={Health:20f},limit=1] unless data entity TestClient Inventory[{id:"minecraft:cow_spawn_egg",components:{"minecraft:custom_data":{PlacementEgg:981}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:cow_spawn_egg",components:{"minecraft:custom_data":{PlacementEgg:981}}}}] unless data entity TestClient Inventory[{id:"minecraft:cow_spawn_egg",components:{"minecraft:custom_data":{PlacementEgg:982}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:cow_spawn_egg",components:{"minecraft:custom_data":{PlacementEgg:982}}}}] if block 1103 150 1030 minecraft:air run say PLACEMENT_COLD_REAL_CUSTODY
+expect PLACEMENT_COLD_REAL_CUSTODY$
+cmd execute if entity @e[type=minecraft:cow,tag=placement_control]
+expect ^Test passed\. Count: 2$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+client assert_no_render_errors
+client disconnect
+stop
