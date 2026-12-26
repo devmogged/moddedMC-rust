@@ -1,13 +1,15 @@
 # Source 2.2.4 Flameborn Guard spawn egg: original item ID, three-block
 # placement clearance, survival consumption and persistence across restart.
+# Run with MODDEDMC_BOT_HARNESS=1 for actual block-action acknowledgements.
 mods target\mods\legendary-monsters.mmc
 start
 expect moddedmc: loaded legendary-monsters
 botstart tester
-wait 3
+await 20 \[bot\] joined as tester
 cmd gamemode creative tester
 cmd tp tester 1025.5 102 1023.5
-wait 3
+await 20 \[bot\] teleported to .*1025\.5.*1023\.5
+await-cmd 30 ^Test passed$ && execute if loaded 1020 100 1020 if loaded 1039 100 1020 if loaded 1020 100 1039 if loaded 1039 100 1039
 cmd gamerule minecraft:spawn_mobs false
 cmd fill 1020 101 1020 1039 107 1039 minecraft:air
 wait 0.5
@@ -20,41 +22,46 @@ wait 0.5
 cmd item replace entity tester hotbar.0 with legendary_monsters:flameborn_guard_spawn_egg 2
 wait 1
 bot hotbar 0
-bot expect slot 36 minecraft:wither_skeleton_spawn_egg 2
-await 3 \[bot\] expect inventory ok slot 36 wither_skeleton_spawn_egg 2
+bot expect inventory-within 8 slot 36 minecraft:wither_skeleton_spawn_egg 2
+await 12 \[bot\] expect inventory ok slot 36 wither_skeleton_spawn_egg 2
 cmd setblock 1025 103 1025 minecraft:stone
-wait 0.5
+await-cmd 8 guard-blocked && execute if block 1025 100 1025 minecraft:stone if block 1025 101 1025 minecraft:air if block 1025 102 1025 minecraft:air if block 1025 103 1025 minecraft:stone run say guard-blocked
 bot use 1025 100 1025 up
+await 10 ^\[bot\] block ack 1$
 wait 0.5
-bot expect slot 36 minecraft:wither_skeleton_spawn_egg 2
-await 3 \[bot\] expect inventory ok slot 36 wither_skeleton_spawn_egg 2
+bot expect inventory-within 8 slot 36 minecraft:wither_skeleton_spawn_egg 2
+await 12 \[bot\] expect inventory ok slot 36 wither_skeleton_spawn_egg 2
 await-cmd 8 Flameborn Guard found 0: && legendary flameborn-guard find 1025 101 1025
 cmd setblock 1025 103 1025 minecraft:air
-wait 0.5
+await-cmd 8 guard-clear && execute if block 1025 100 1025 minecraft:stone if block 1025 101 1025 minecraft:air if block 1025 102 1025 minecraft:air if block 1025 103 1025 minecraft:air run say guard-clear
 bot use 1025 100 1025 up
+await 10 ^\[bot\] block ack 2$
 wait 0.5
-bot expect slot 36 minecraft:wither_skeleton_spawn_egg 1
-await 3 \[bot\] expect inventory ok slot 36 wither_skeleton_spawn_egg 1
+bot expect inventory-within 8 slot 36 minecraft:wither_skeleton_spawn_egg 1
+await 12 \[bot\] expect inventory ok slot 36 wither_skeleton_spawn_egg 1
 await-cmd 8 Flameborn Guard found 1: id=[0-9]+ health=60.0/60.0 && legendary flameborn-guard find 1025 101 1025
 cmd gamemode creative tester
-cmd item replace entity tester hotbar.0 with legendary_monsters:flameborn_guard_spawn_egg 1
-wait 1
+# Both platforms are in the 12-block probe radius. Creative adds a
+# second Guard without spending the last Survival egg.
 cmd tp tester 1028.5 102 1023.5
-wait 0.5
+await 20 \[bot\] teleported to .*1028\.5.*1023\.5
 bot use 1028 100 1025 up
-await-cmd 8 Flameborn Guard found 1: id=[0-9]+ health=60.0/60.0 && legendary flameborn-guard find 1028 101 1025
-bot expect slot 36 minecraft:wither_skeleton_spawn_egg 1
-await 3 \[bot\] expect inventory ok slot 36 wither_skeleton_spawn_egg 1
+await 10 ^\[bot\] block ack 3$
+await-cmd 8 Flameborn Guard found 2: id=[0-9]+ health=60\.0/60\.0 .*; id=[0-9]+ health=60\.0/60\.0 && legendary flameborn-guard find 1028 101 1025
+bot expect inventory-within 8 slot 36 minecraft:wither_skeleton_spawn_egg 1
+await 12 \[bot\] expect inventory ok slot 36 wither_skeleton_spawn_egg 1
+cmd save-all flush
+await 20 Saved the game
 bot quit
 stop
 start
 botstart tester
-wait 3
+await 20 \[bot\] joined as tester
 cmd tp tester 1025.5 102 1023.5
 wait 2
-await-cmd 8 Flameborn Guard found 1: id=[0-9]+ health=60.0/60.0 && legendary flameborn-guard find 1025 101 1025
+await-cmd 8 Flameborn Guard found 2: id=[0-9]+ health=60\.0/60\.0 .*; id=[0-9]+ health=60\.0/60\.0 && legendary flameborn-guard find 1025 101 1025
 cmd clear tester legendary_monsters:flameborn_guard_spawn_egg 0
 await 3 Found 1 matching item
-reject (?i)panic|panicked|\[bot\] error:|Unknown item
 bot quit
 stop
+reject-log (?i)panic|panicked|\[bot\] error:|Unknown item|BlockOutOfReach

@@ -3,8 +3,8 @@
 
 Use the console transcript from scripts/scenario.ps1. One frozen view for each
 of sixteen consecutive item-clock ticks includes both the guard's feet and its
-actual pitch. Native LookControl resets idle pitch and only holds a target for
-two ticks; other flat samples are expected. Never select samples by their angle.
+actual pitch. The comparison requires at least fifteen angles matching the
+expected target and none matching its opposite. Never select samples by angle.
 """
 from __future__ import annotations
 
@@ -92,7 +92,7 @@ def validate(data, variant: str):
     if guard[0] - first_x < 0.75:
         raise ValueError("guard did not progress during the observed Follow window")
     correct, opposite = (eye_hits, foot_hits) if variant == "eyes" else (foot_hits, eye_hits)
-    if correct < 2 or opposite:
+    if correct < 15 or opposite:
         raise ValueError(f"{variant}: {eye_hits} eye-angle and {foot_hits} foot-angle ticks")
     return eye_hits, foot_hits
 

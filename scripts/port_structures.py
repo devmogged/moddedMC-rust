@@ -624,6 +624,265 @@ def engine_processor_digest(path, registry):
     return digest
 
 
+def native_pool_registry():
+    """Decode the actual generated pool index as bounded opaque memberships."""
+    directory = ASSETS.parent / "crates/pumpkin-data/src/generated"
+    loader = safe_path(ASSETS.parent / "crates/pumpkin-world/src/generation/structure/structures/jigsaw.rs")
+
+    def read(path):
+        path = safe_path(path)
+        if not path.is_file() or not 0 < path.stat().st_size <= MAX_TEMPLATE:
+            raise ValueError("unavailable pinned engine template pool registry")
+        with path.open("rb") as handle:
+            raw = handle.read(MAX_TEMPLATE + 1)
+        if not 0 < len(raw) <= MAX_TEMPLATE:
+            raise ValueError("unavailable pinned engine template pool registry")
+        return raw
+
+    source_raw = read(directory / "template_pool.rs")
+    compressed = read(directory / "template_pools.bin.gz")
+    loader_raw = read(loader)
+    source, native = source_raw.decode("utf-8"), loader_raw.decode("utf-8")
+
+    def compact(text):
+        return re.sub(r"\s+", "", re.sub(r"(?m)^[ \t]*//[^\r\n]*\r?$", "", text))
+
+    discovery = re.search(r"^    pub fn discover\(id: &str\) -> Option<Arc<Self>> \{(.*?)^    \}\s*$",
+                          native, re.M | re.S)
+    expected_discovery = '''
+        let canonical_id = if id.contains(':') { id.to_string() } else { format!("minecraft:{id}") };
+        if let Some(pool) = DYNAMIC_POOLS.get(&canonical_id) { return Some(Arc::clone(&pool)); }
+        if let Some(pool) = TEMPLATE_POOL_CACHE.get(&canonical_id) { return Some(Arc::clone(&pool)); }
+        if canonical_id == "minecraft:empty" || id == "empty" {
+            let pool = Arc::new(Self {
+                id: "minecraft:empty".to_string(),
+                fallback: "minecraft:empty".to_string(),
+                elements: Vec::new(), preferred: Vec::new(), max_size: OnceLock::new(),
+            });
+            TEMPLATE_POOL_CACHE.insert(canonical_id, Arc::clone(&pool));
+            return Some(pool);
+        }
+        if let Some(static_pool) = pumpkin_data::template_pool::get_template_pool(&canonical_id) {
+            let pool = Self::with_additions(Arc::new(Self::from_static(static_pool)));
+            TEMPLATE_POOL_CACHE.insert(canonical_id, Arc::clone(&pool));
+            return Some(pool);
+        }
+        None
+    '''
+    if (discovery is None or native.count("pub fn discover(id: &str)") != 1
+            or compact(discovery[1]) != compact(expected_discovery)):
+        raise ValueError("invalid pinned engine template pool fallback")
+    expected_methods = (
+        ("new", "const fn new(buf: &'a [u8]) -> Self", '''
+            Self { buf, pos: 0 }
+        '''),
+        ("read_u8", "fn read_u8(&mut self) -> u8", '''
+            let v = self.buf[self.pos]; self.pos += 1; v
+        '''),
+        ("read_u16", "fn read_u16(&mut self) -> u16", '''
+            let v = u16::from_le_bytes([self.buf[self.pos], self.buf[self.pos + 1]]);
+            self.pos += 2; v
+        '''),
+        ("read_u32", "fn read_u32(&mut self) -> u32", '''
+            let v = u32::from_le_bytes([
+                self.buf[self.pos], self.buf[self.pos + 1], self.buf[self.pos + 2], self.buf[self.pos + 3],
+            ]);
+            self.pos += 4; v
+        '''),
+        ("read_bytes", "fn read_bytes(&mut self, len: usize) -> &'a [u8]", '''
+            let out = &self.buf[self.pos..self.pos + len]; self.pos += len; out
+        '''),
+        ("read_str", "fn read_str(&mut self, strings: &[&'static str]) -> &'static str", '''
+            strings[usize::from(self.read_u16())]
+        '''),
+        ("read_kind", "fn read_kind(&mut self, strings: &[&'static str]) -> StaticPoolElementKind", '''
+            match self.read_u8() {
+                0 => StaticPoolElementKind::Empty,
+                1 => {
+                    let location = self.read_str(strings);
+                    let processors = self.read_str(strings);
+                    let legacy = self.read_u8() != 0;
+                    StaticPoolElementKind::Single { location, processors, legacy, }
+                }
+                2 => {
+                    let len = usize::from(self.read_u16());
+                    let mut children = Vec::with_capacity(len);
+                    for _ in 0..len { children.push(self.read_kind(strings)); }
+                    StaticPoolElementKind::List(Box::leak(children.into_boxed_slice()))
+                }
+                _ => StaticPoolElementKind::Feature(self.read_str(strings)),
+            }
+        '''),
+        ("get", "pub fn get(name: &str) -> Option<&'static Self>", '''
+            let stripped = name.strip_prefix("minecraft:").unwrap_or(name);
+            let pools = DECODED_TEMPLATE_POOLS.pools;
+            pools.binary_search_by_key(&stripped, |pool| {
+                pool.id.strip_prefix("minecraft:").unwrap_or(pool.id)
+            }).ok().map(|idx| &pools[idx])
+        '''),
+    )
+    for name, signature, expected in expected_methods:
+        method = re.search(r"^    " + re.escape(signature) + r" \{(.*?)^    \}\s*$",
+                           source, re.M | re.S)
+        if method is None or source.count(signature) != 1 or compact(method[1]) != compact(expected):
+            raise ValueError(f"invalid pinned engine template pool {name} path")
+    decoder = re.search(r"^static DECODED_TEMPLATE_POOLS: LazyLock<DecodedTemplatePools> = LazyLock::new\(\|\| \{"
+                        r"(.*?)^\}\);\s*$", source, re.M | re.S)
+    expected_decoder = '''
+        let mut decoder = flate2::read::GzDecoder::new(TEMPLATE_POOLS_BIN_GZ);
+        let mut raw = Vec::new();
+        decoder.read_to_end(&mut raw).expect("corrupt embedded template_pools.bin.gz");
+        let mut cur = PoolCursor::new(&raw);
+        let str_count = cur.read_u32() as usize;
+        let blob_len = cur.read_u32() as usize;
+        let mut str_lens = Vec::with_capacity(str_count);
+        for _ in 0..str_count { str_lens.push(usize::from(cur.read_u16())); }
+        let blob_str = std::str::from_utf8(cur.read_bytes(blob_len))
+            .expect("invalid UTF-8 in template_pools.bin.gz");
+        let leaked_blob: &'static str = Box::leak(blob_str.to_owned().into_boxed_str());
+        let mut strings = Vec::with_capacity(str_count);
+        let mut offset = 0usize;
+        for len in str_lens { strings.push(&leaked_blob[offset..offset + len]); offset += len; }
+        let pool_count = cur.read_u32() as usize;
+        let mut pools = Vec::with_capacity(pool_count);
+        let mut all_names = Vec::with_capacity(pool_count);
+        for _ in 0..pool_count {
+            let id = cur.read_str(&strings);
+            let fallback = cur.read_str(&strings);
+            let elem_len = usize::from(cur.read_u16());
+            let mut elements = Vec::with_capacity(elem_len);
+            for _ in 0..elem_len {
+                let weight = cur.read_u32();
+                let projection = match cur.read_u8() {
+                    0 => TemplatePoolProjection::Rigid,
+                    _ => TemplatePoolProjection::TerrainMatching,
+                };
+                let kind = cur.read_kind(&strings);
+                elements.push(StaticPoolElement { weight, projection, kind, });
+            }
+            all_names.push(id);
+            pools.push(StaticTemplatePool {
+                id, fallback, elements: Box::leak(elements.into_boxed_slice()),
+            });
+        }
+        DecodedTemplatePools {
+            pools: Box::leak(pools.into_boxed_slice()),
+            all_names: Box::leak(all_names.into_boxed_slice()),
+        }
+    '''
+    if (decoder is None or compact(decoder[1]) != compact(expected_decoder)
+            or re.search(r'^static TEMPLATE_POOLS_BIN_GZ: &\[u8\] = include_bytes!\("template_pools\.bin\.gz"\);\s*$',
+                         source, re.M) is None
+            or re.search(r"^pub fn get_template_pool\(name: &str\) -> Option<&'static StaticTemplatePool> \{"
+                         r"\s*StaticTemplatePool::get\(name\)\s*\}\s*$", source, re.M) is None):
+        raise ValueError("invalid pinned engine template pool decoder")
+    try:
+        unzip = zlib.decompressobj(16 + zlib.MAX_WBITS)
+        data = unzip.decompress(compressed, MAX_BATCH + 1)
+    except zlib.error as error:
+        raise ValueError("invalid pinned engine template pool archive") from error
+    if not unzip.eof or unzip.unused_data or unzip.unconsumed_tail or not 12 <= len(data) <= MAX_BATCH:
+        raise ValueError("invalid pinned engine template pool archive")
+    cursor = 0
+
+    def take(size):
+        nonlocal cursor
+        if not 0 <= size <= len(data) - cursor:
+            raise ValueError("invalid pinned engine template pool archive")
+        start = cursor
+        cursor += size
+        return data[start:cursor]
+
+    def u8():
+        return take(1)[0]
+
+    def u16():
+        return struct.unpack("<H", take(2))[0]
+
+    def u32():
+        return struct.unpack("<I", take(4))[0]
+
+    string_count, blob_len = u32(), u32()
+    if not 0 < string_count <= 65536:
+        raise ValueError("invalid pinned engine template pool archive")
+    lengths = [u16() for _ in range(string_count)]
+    if sum(lengths) != blob_len:
+        raise ValueError("invalid pinned engine template pool archive")
+    blob, strings, offset = take(blob_len), [], 0
+    for length in lengths:
+        strings.append(blob[offset:offset + length].decode("utf-8"))
+        offset += length
+
+    def read_str():
+        index = u16()
+        if index >= len(strings):
+            raise ValueError("invalid pinned engine template pool string index")
+        return strings[index]
+
+    nodes = 0
+
+    def read_kind(depth):
+        nonlocal nodes
+        nodes += 1
+        if nodes > 65536 or depth > 32:
+            raise ValueError("pinned engine template pool shape exceeds limits")
+        kind = u8()
+        if kind == 0:
+            return
+        if kind == 1:
+            read_str()
+            read_str()
+            if u8() not in (0, 1):
+                raise ValueError("invalid pinned engine template pool legacy flag")
+        elif kind == 2:
+            for _ in range(u16()):
+                read_kind(depth + 1)
+        elif kind == 3:
+            read_str()
+        else:
+            raise ValueError("invalid pinned engine template pool element kind")
+
+    pool_count = u32()
+    if not 0 < pool_count <= 65536:
+        raise ValueError("invalid pinned engine template pool archive")
+    pools = {}
+    for _ in range(pool_count):
+        name, fallback, count = read_str(), read_str(), u16()
+        qualified = key(name)
+        key(fallback)
+        if qualified in pools or (":" in qualified and not qualified.startswith("minecraft:")):
+            raise ValueError("invalid pinned engine template pool name")
+        total = 0
+        for _ in range(count):
+            weight = u32()
+            total += weight
+            if weight <= 0 or total > MAX_NATIVE_I32 or u8() not in (0, 1):
+                raise ValueError("invalid pinned engine template pool weight/projection")
+            read_kind(0)
+        pools[qualified] = count
+    if cursor != len(data) or list(pools) != sorted(pools):
+        raise ValueError("invalid pinned engine template pool archive")
+    digest = hashlib.sha256(hashlib.sha256(source_raw).digest()
+                            + hashlib.sha256(loader_raw).digest() + compressed).hexdigest()
+    return pools, digest
+
+def native_pool_path(path):
+    prefix = "minecraft/worldgen/template_pool/"
+    if path.startswith(prefix) and path.endswith(".json"):
+        name = key("minecraft:" + path[len(prefix):-len(".json")])
+        if resource(POOL, name) == path:
+            return name
+    return None
+
+
+def engine_pool_digest(path, registry):
+    name = native_pool_path(path)
+    pools, digest = registry
+    if name is None or name not in pools:
+        raise ValueError(f"unavailable engine resource {path}")
+    return digest
+
+
 def native_trial_registry_details():
     """Read exact generated match arms and their actual named loot lookup sites."""
     asset = safe_path(ASSETS.parent / "crates/pumpkin-data/src/generated/trial_spawner.rs")
@@ -1780,6 +2039,8 @@ def inspect(release, *, port=None, patterns=(), package=None):
     static_templates = None
     static_loot = None
     static_processors = None
+    static_pools = None
+    compiled_pool_sizes = {}
     # Only pool and template traversal depends on the owning structure's
     # selected terminal alias map. Share raw parsing/hash receipts across all contexts.
     contexts, context_ids = [{}], {(): 0}
@@ -1921,6 +2182,11 @@ def inspect(release, *, port=None, patterns=(), package=None):
                                         if static_processors is None:
                                             static_processors = native_processor_registry()
                                         builtins[target] = engine_processor_digest(target, static_processors)
+                                    elif child == POOL:
+                                        if static_pools is None:
+                                            static_pools = native_pool_registry()
+                                        builtins[target] = engine_pool_digest(target, static_pools)
+                                        compiled_pool_sizes[target] = static_pools[0][native_pool_path(target)]
                                     else:
                                         raise ValueError(f"unavailable engine resource {target}")
                                 engine_edges[node].add(target)
@@ -1950,7 +2216,8 @@ def inspect(release, *, port=None, patterns=(), package=None):
     # as a legal empty fallback. Opaque builtins remain hashed leaves.
     for (pool_path, _), owners in start_owners.items():
         pool = values.get(pool_path)
-        if isinstance(pool, dict) and pool.get("elements") == []:
+        if ((isinstance(pool, dict) and pool.get("elements") == [])
+                or compiled_pool_sizes.get(pool_path) == 0):
             for owner in owners:
                 issues.setdefault(owner, f"empty start pool {pool_path}")
     if package:
@@ -2049,6 +2316,7 @@ def verify_engine_receipts(report, engine_paths):
     static_templates = None
     static_loot = None
     static_processors = None
+    static_pools = None
     static_biomes = None
     static_biome_tags = None
     for path in sorted(engine_paths):
@@ -2102,6 +2370,13 @@ def verify_engine_receipts(report, engine_paths):
                     if static_processors is None:
                         static_processors = native_processor_registry()
                     digest = engine_processor_digest(path, static_processors)
+                except (OSError, ValueError) as error:
+                    raise ValueError(f"engine dependency changed before staging {path}") from error
+            elif native_pool_path(path) is not None:
+                try:
+                    if static_pools is None:
+                        static_pools = native_pool_registry()
+                    digest = engine_pool_digest(path, static_pools)
                 except (OSError, ValueError) as error:
                     raise ValueError(f"engine dependency changed before staging {path}") from error
             else:

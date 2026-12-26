@@ -1,0 +1,122 @@
+# Neutral stock-server prerequisite for #2698; no AppleSkin/Jade client observations.
+mods target/fixtures/host-logical-food-overlay/mods/abi_food_overlay.mmc
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd forceload add 1024 1024
+await-cmd 20 FD_OVERLAY_AREA_LOADED$ && execute if loaded 1024 150 1024 if loaded 1031 155 1031 run say FD_OVERLAY_AREA_LOADED
+cmd fill 1024 149 1024 1031 149 1031 minecraft:stone
+cmd fill 1024 150 1024 1031 155 1031 minecraft:air
+await-cmd 8 OVERLAY_ARENA$ && execute if block 1027 149 1027 minecraft:stone if block 1027 150 1027 minecraft:air if block 1027 151 1027 minecraft:air run say OVERLAY_ARENA
+botstart OverlayTester
+await 40 \[bot\] joined as OverlayTester
+cmd gamemode survival OverlayTester
+await-cmd 8 OVERLAY_SURVIVAL$ && execute if entity @a[name=OverlayTester,gamemode=survival] run say OVERLAY_SURVIVAL
+bot physics manual
+cmd tp OverlayTester 1027.5 150 1027.5 0 0
+await 15 \[bot\] teleported to .*1027\.5.*1027\.5
+cmd clear OverlayTester
+cmd item replace entity OverlayTester hotbar.0 with abi_food_overlay:snack 2
+cmd item replace entity OverlayTester hotbar.1 with abi_food_overlay:lookalike 2
+cmd item replace entity OverlayTester hotbar.2 with minecraft:paper 2
+cmd item replace entity OverlayTester hotbar.3 with minecraft:apple 2
+await-cmd 8 OVERLAY_INPUTS$ && execute if data entity OverlayTester Inventory[{Slot:0b,id:"abi_food_overlay:snack",count:2}] if data entity OverlayTester Inventory[{Slot:1b,id:"abi_food_overlay:lookalike",count:2}] if data entity OverlayTester Inventory[{Slot:2b,id:"minecraft:paper",count:2}] if data entity OverlayTester Inventory[{Slot:3b,id:"minecraft:apple",count:2}] run say OVERLAY_INPUTS
+bot cmd abi_food_overlay_profiles
+await 10 abi food overlay profiles passed=true snack=Some\(\(5, 2\.0, false\)\) lookalike=None paper=None apple=Some\(\(4, 2\.4, false\)\) neutral=true$
+# Full hunger: the logical item is not always edible, even after more than an eat duration.
+await-cmd 8 following entity data: 20$ && data get entity OverlayTester foodLevel
+await-cmd 8 following entity data: 5(?:\.0)?f$ && data get entity OverlayTester foodSaturationLevel
+bot hotbar 0
+await 8 ^\[bot\] did: hotbar 0$
+bot use-item main
+await 8 ^\[bot\] did: use-item main$
+cmd tick sprint 48t
+await 20 \[bot\].*commands.tick.sprint.report
+bot release-item
+await 8 ^\[bot\] did: release-item$
+await-cmd 8 ^Found 2 matching item && clear OverlayTester abi_food_overlay:snack 0
+await-cmd 8 following entity data: 20$ && data get entity OverlayTester foodLevel
+await-cmd 8 following entity data: 5(?:\.0)?f$ && data get entity OverlayTester foodSaturationLevel
+# Deplete to a measured 0 hunger and saturation; remove the timed effect before tests.
+cmd effect give OverlayTester minecraft:hunger 60 255 true
+await-cmd 35 following entity data: 0$ && data get entity OverlayTester foodLevel
+await-cmd 8 following entity data: 0(?:\.0)?f$ && data get entity OverlayTester foodSaturationLevel
+cmd effect clear OverlayTester minecraft:hunger
+await-cmd 8 Found no elements matching active_effects && data get entity OverlayTester active_effects[0].id
+# Raw paper and a logical lookalike with the very same model/carrier are both nonfood.
+bot hotbar 2
+await 8 ^\[bot\] did: hotbar 2$
+bot use-item main
+await 8 ^\[bot\] did: use-item main$
+cmd tick sprint 48t
+await 20 \[bot\].*commands.tick.sprint.report
+bot release-item
+await 8 ^\[bot\] did: release-item$
+await-cmd 8 OVERLAY_PAPER_REFUSED$ && execute if data entity OverlayTester Inventory[{Slot:2b,id:"minecraft:paper",count:2}] run say OVERLAY_PAPER_REFUSED
+await-cmd 8 following entity data: 0$ && data get entity OverlayTester foodLevel
+await-cmd 8 following entity data: 0(?:\.0)?f$ && data get entity OverlayTester foodSaturationLevel
+bot hotbar 1
+await 8 ^\[bot\] did: hotbar 1$
+bot use-item main
+await 8 ^\[bot\] did: use-item main$
+cmd tick sprint 48t
+await 20 \[bot\].*commands.tick.sprint.report
+bot release-item
+await 8 ^\[bot\] did: release-item$
+await-cmd 8 ^Found 2 matching item && clear OverlayTester abi_food_overlay:lookalike 0
+await-cmd 8 following entity data: 0$ && data get entity OverlayTester foodLevel
+await-cmd 8 following entity data: 0(?:\.0)?f$ && data get entity OverlayTester foodSaturationLevel
+# Brief actual use/release attempt before completion; no debit or food change.
+bot hotbar 0
+await 8 ^\[bot\] did: hotbar 0$
+bot use-item main
+await 8 ^\[bot\] did: use-item main$
+wait 0.3
+bot release-item
+await 8 ^\[bot\] did: release-item$
+cmd tick sprint 48t
+await 20 \[bot\].*commands.tick.sprint.report
+await-cmd 8 ^Found 2 matching item && clear OverlayTester abi_food_overlay:snack 0
+await-cmd 8 following entity data: 0$ && data get entity OverlayTester foodLevel
+await-cmd 8 following entity data: 0(?:\.0)?f$ && data get entity OverlayTester foodSaturationLevel
+# A completed use spends exactly one logical snack and gains its exact values.
+bot use-item main
+await 8 ^\[bot\] did: use-item main$
+await-cmd 8 ^Found 1 matching item && clear OverlayTester abi_food_overlay:snack 0
+await-cmd 8 following entity data: 5$ && data get entity OverlayTester foodLevel
+await-cmd 8 following entity data: 2(?:\.0)?f$ && data get entity OverlayTester foodSaturationLevel
+await-cmd 8 Found no elements matching active_effects && data get entity OverlayTester active_effects[0].id
+bot release-item
+await 8 ^\[bot\] did: release-item$
+cmd tick sprint 48t
+await 20 \[bot\].*commands.tick.sprint.report
+await-cmd 8 OVERLAY_ONE_DEBIT$ && execute if data entity OverlayTester Inventory[{Slot:0b,id:"abi_food_overlay:snack",count:1}] if data entity OverlayTester Inventory[{Slot:1b,id:"abi_food_overlay:lookalike",count:2}] if data entity OverlayTester Inventory[{Slot:2b,id:"minecraft:paper",count:2}] if data entity OverlayTester Inventory[{Slot:3b,id:"minecraft:apple",count:2}] run say OVERLAY_ONE_DEBIT
+await-cmd 8 following entity data: 5$ && data get entity OverlayTester foodLevel
+await-cmd 8 following entity data: 2(?:\.0)?f$ && data get entity OverlayTester foodSaturationLevel
+bot quit
+stop
+# A new server process and player connection restore the exact neutral result.
+start
+botstart OverlayTester
+await 40 \[bot\] joined as OverlayTester
+bot physics manual
+await-cmd 8 OVERLAY_COLD_SURVIVAL$ && execute if entity @a[name=OverlayTester,gamemode=survival] run say OVERLAY_COLD_SURVIVAL
+await-cmd 8 following entity data: 5$ && data get entity OverlayTester foodLevel
+await-cmd 8 following entity data: 2(?:\.0)?f$ && data get entity OverlayTester foodSaturationLevel
+await-cmd 8 OVERLAY_COLD_CUSTODY$ && execute if data entity OverlayTester Inventory[{Slot:0b,id:"abi_food_overlay:snack",count:1}] if data entity OverlayTester Inventory[{Slot:1b,id:"abi_food_overlay:lookalike",count:2}] if data entity OverlayTester Inventory[{Slot:2b,id:"minecraft:paper",count:2}] if data entity OverlayTester Inventory[{Slot:3b,id:"minecraft:apple",count:2}] run say OVERLAY_COLD_CUSTODY
+bot cmd abi_food_overlay_profiles
+await 10 abi food overlay profiles passed=true snack=Some\(\(5, 2\.0, false\)\) lookalike=None paper=None apple=Some\(\(4, 2\.4, false\)\) neutral=true$
+# Independently paid ordinary apple: same visible model, different actual food values.
+bot hotbar 3
+await 8 ^\[bot\] did: hotbar 3$
+bot use-item main
+await 8 ^\[bot\] did: use-item main$
+await-cmd 8 ^Found 1 matching item && clear OverlayTester minecraft:apple 0
+await-cmd 8 following entity data: 9$ && data get entity OverlayTester foodLevel
+await-cmd 8 following entity data: 4\.4f$ && data get entity OverlayTester foodSaturationLevel
+await-cmd 8 OVERLAY_STOCK_CONTROL$ && execute if data entity OverlayTester Inventory[{Slot:0b,id:"abi_food_overlay:snack",count:1}] if data entity OverlayTester Inventory[{Slot:1b,id:"abi_food_overlay:lookalike",count:2}] if data entity OverlayTester Inventory[{Slot:2b,id:"minecraft:paper",count:2}] if data entity OverlayTester Inventory[{Slot:3b,id:"minecraft:apple",count:1}] run say OVERLAY_STOCK_CONTROL
+await-cmd 8 Found no elements matching active_effects && data get entity OverlayTester active_effects[0].id
+bot quit
+stop
+reject-log (?i)panicked|\btrapped\b|failed to register|\[bot\] error

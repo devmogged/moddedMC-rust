@@ -7,6 +7,7 @@ import stat
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import tomllib
 from pathlib import Path
@@ -17,6 +18,8 @@ from port_native import crate, evidence, outputs, release_pairs, scenario
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_SEED = 12345
 MAX_MODEL_SELECTION = 24_000
+# Cargo releases its target lock before a .mmc reads the resulting library.
+_PACKAGE_BUILD_LOCK = threading.Lock()
 
 
 def workspace(directory, *, members=None):
@@ -117,6 +120,9 @@ def _translate_fast_cmd(script, params, env):
             return None
         out = [sys.executable, str(fast_py)]
         scenario_file = None
+        selected_dir = None
+        run_dir = None
+        no_cache = env.get("MMC_SCENARIO_CACHE") == "off"
         i = 0
         while i < len(str_params):
             low = str_params[i].lower()
@@ -127,17 +133,24 @@ def _translate_fast_cmd(script, params, env):
             elif low == "-botexe" and i + 1 < len(str_params):
                 out.extend(["--bot-exe", str_params[i + 1]]); i += 2
             elif low == "-modsdirectory" and i + 1 < len(str_params):
+                selected_dir = Path(str_params[i + 1])
                 out.extend(["--mods-dir", str_params[i + 1]]); i += 2
             elif low == "-port" and i + 1 < len(str_params):
                 out.extend(["--port", str_params[i + 1]]); i += 2
             elif low == "-rundir" and i + 1 < len(str_params):
+                run_dir = Path(str_params[i + 1])
                 out.extend(["--run-dir", str_params[i + 1]]); i += 2
             elif low in ("-seed", "-defaultseed") and i + 1 < len(str_params):
-                out.extend(["--seed", str_params[i + 1]]); i += 2
+                out.extend(["--seed" if low == "-seed" else "--default-seed", str_params[i + 1]]); i += 2
             elif low in ("-simulationdistance", "-defaultsimulationdistance") and i + 1 < len(str_params):
-                out.extend(["--simulation-distance", str_params[i + 1]]); i += 2
+                out.extend(["--simulation-distance" if low == "-simulationdistance" else "--default-simulation-distance",
+                            str_params[i + 1]]); i += 2
             elif low == "-viewdistance" and i + 1 < len(str_params):
                 out.extend(["--view-distance", str_params[i + 1]]); i += 2
+            elif low == "-maxplayers" and i + 1 < len(str_params):
+                out.extend(["--max-players", str_params[i + 1]]); i += 2
+            elif low == "-requiredmmccount" and i + 1 < len(str_params):
+                out.extend(["--required-mmc-count", str_params[i + 1]]); i += 2
             elif low == "-compression":
                 out.append("--compression"); i += 1
             elif low == "-keep":
@@ -145,12 +158,29 @@ def _translate_fast_cmd(script, params, env):
             elif low == "-failfast":
                 out.append("--fail-fast"); i += 1
             elif low == "-nocache":
-                i += 1
+                no_cache = True; i += 1
             else:
                 return None
-        if not scenario_file:
+        if not scenario_file or not no_cache:
+            return None  # Preserve the ordinary runner's content-keyed cache when eligible.
+        # Do not silently execute unsupported fixture semantics through the fast path.
+        from fast_scenario import explicit_asset_mode, no_symlink_path, read_strict_scenario, selected_packages
+        if not explicit_asset_mode(env):
+            return None  # The ordinary runner alone owns implicit main-cache JAR discovery.
+        path = Path(scenario_file)
+        path = path if path.is_absolute() else ROOT / path
+        if selected_dir is not None and not selected_dir.is_absolute():
+            selected_dir = ROOT / selected_dir
+        try:
+            if run_dir is not None:
+                run_dir = no_symlink_path(run_dir if run_dir.is_absolute() else ROOT / run_dir)
+                if run_dir.exists() and (not run_dir.is_dir() or any(run_dir.iterdir())):
+                    return None
+            lines, _ = read_strict_scenario(path)
+            selected_packages(lines, selected_dir)
+        except (OSError, ValueError):
             return None
-        out.append(scenario_file)
+        out.extend(["--strict-proof", "--no-cache", scenario_file])
         return out
     return None
 
@@ -216,27 +246,28 @@ def build_workspace_mods(directory, names):
     mods = directory / "mods"
     mods.mkdir()
     ports = sorted(workspace_ports(names).items())
-    prebuilt = False
-    profile = os.environ.get("MMC_PORT_CARGO_PROFILE", "pack")
-    if len(ports) > 1 and not use_pwsh and run_script is _DEFAULT_RUN_SCRIPT:
-        batch_cmd = ["cargo", "build", "--profile", profile]
-        for name, _ in ports:
-            batch_cmd.extend(["-p", name])
-        batch_log = directory / "_batch_cargo_build.log"
-        with batch_log.open("wb") as out:
-            res = subprocess.run(batch_cmd, cwd=ROOT, env=os.environ.copy(), stdout=out, stderr=subprocess.STDOUT)
-        prebuilt = res.returncode == 0
-    failures = {}
-    for name, port in ports:
-        try:
-            params = ["-Crate", name, "-OutDir", mods]
-            if port.name != name:
-                params.extend(["-ManifestPath", port / "Cargo.toml"])
-            if prebuilt:
-                params.extend(["-Profile", profile, "-NoBuild"])
-            run_script(shell or "pwsh", "pack-mod.ps1", params, directory / f"{name}.log", os.environ.copy())
-        except RuntimeError as error:
-            failures[name] = str(error)
+    with _PACKAGE_BUILD_LOCK:
+        prebuilt = False
+        profile = os.environ.get("MMC_PORT_CARGO_PROFILE", "pack")
+        if len(ports) > 1 and not use_pwsh and run_script is _DEFAULT_RUN_SCRIPT:
+            batch_cmd = ["cargo", "build", "--profile", profile]
+            for name, _ in ports:
+                batch_cmd.extend(["-p", name])
+            batch_log = directory / "_batch_cargo_build.log"
+            with batch_log.open("wb") as out:
+                res = subprocess.run(batch_cmd, cwd=ROOT, env=os.environ.copy(), stdout=out, stderr=subprocess.STDOUT)
+            prebuilt = res.returncode == 0
+        failures = {}
+        for name, port in ports:
+            try:
+                params = ["-Crate", name, "-OutDir", mods]
+                if port.name != name:
+                    params.extend(["-ManifestPath", port / "Cargo.toml"])
+                if prebuilt:
+                    params.extend(["-Profile", profile, "-NoBuild"])
+                run_script(shell or "pwsh", "pack-mod.ps1", params, directory / f"{name}.log", os.environ.copy())
+            except RuntimeError as error:
+                failures[name] = str(error)
     return failures
 
 
@@ -302,14 +333,15 @@ def build_and_run(directory, packages, recipe, args, assets, dependencies=(), ve
         raise ValueError("ambient packaged-only mode disables pinned release JARs")
     env.setdefault("CARGO_TARGET_DIR", str(ROOT / "target"))
     mods = directory / "mods"
-    for name in packages:
-        manifest = (manifests or {}).get(name, directory / "crates" / name / "Cargo.toml")
-        params = ["-Crate", name, "-ManifestPath", manifest, "-OutDir", mods]
-        if dependencies:
-            params += ["-Dependencies", ",".join(dependencies)]
-        run_script(shell, "pack-mod.ps1", params, directory / f"{name}.log", env)
-        if verify:
-            verify(mods / f"{name}.mmc")
+    with _PACKAGE_BUILD_LOCK:
+        for name in packages:
+            manifest = (manifests or {}).get(name, directory / "crates" / name / "Cargo.toml")
+            params = ["-Crate", name, "-ManifestPath", manifest, "-OutDir", mods]
+            if dependencies:
+                params += ["-Dependencies", ",".join(dependencies)]
+            run_script(shell, "pack-mod.ps1", params, directory / f"{name}.log", env)
+            if verify:
+                verify(mods / f"{name}.mmc")
     built = time.monotonic()
     # The original releases are local asset sources, never placed in the server's mods directory.
     env["MODDEDMC_ASSET_JARS"] = os.pathsep.join(assets)

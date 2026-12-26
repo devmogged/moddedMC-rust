@@ -1863,10 +1863,11 @@ fn follow(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> boo
                 mounted,
             );
             if due {
-                // FollowOwnerGoal looks at the living owner but navigates to their feet.
-                // Query the current eye only on a scheduled path update. Failing to read
-                // the eye does not cancel the existing Follow navigation.
-                if let (Some(mobs), Some(entities)) = (MOBS.get(), ENTITIES.get())
+                // Preserve existing mounted and assigned-leader steering. This change
+                // is only for an on-foot recruit following its own living player.
+                if follow_target != owner || companion.is_some() || mounted {
+                    ai.look_at(mob, owner_pos);
+                } else if let (Some(mobs), Some(entities)) = (MOBS.get(), ENTITIES.get())
                     && let Some(eyes) = entities
                         .with_entity(world, observed_owner, |player| {
                             if player.flags() & ENTITY_ALIVE == 0

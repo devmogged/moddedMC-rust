@@ -14,7 +14,7 @@ def fixture(variant, move=0.2):
         x = 1032 + move * i
         height = 223.62 if variant == "eyes" else 222.
         pitch = -math.degrees(math.atan2(height - 222.62, 1061.5 - x))
-        data.extend((i, [x, 221., 1027.5], [-90., pitch if i % 5 in (0, 1) else 0.]))
+        data.extend((i, [x, 221., 1027.5], [-90., pitch if i > 1 else 0.]))
     for (query, (_, _, suffix)), values in zip(list(QUERIES.items())[:3], data[:3]):
         rows.extend(answer(query, values, suffix))
     for i in range(1, 17):
@@ -45,6 +45,13 @@ class FollowGaze(unittest.TestCase):
             self.check(log, case)
             with self.assertRaises(ValueError):
                 self.check(log, other)
+
+    def test_only_two_correct_pitch_samples_are_not_enough(self):
+        parsed = read_samples(fixture("eyes"))
+        for tick in range(3, 16):
+            parsed[5 + tick * 3][1] = 0.0
+        with contextlib.redirect_stdout(io.StringIO()), self.assertRaises(ValueError):
+            validate(parsed, "eyes")
 
     def test_missing_tick_or_movement_fails(self):
         with self.assertRaises(ValueError):

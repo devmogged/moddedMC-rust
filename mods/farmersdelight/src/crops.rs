@@ -662,7 +662,6 @@ fn check_support(world: World<'_>, tick: u64, events: &[ContentEvent]) {
     crate::rope_fence::tick(world, events);
     crate::soil::tick(world, events);
     crate::pies::tick(world, events);
-    crate::tatami::tick(world, events);
     crate::decor::update_signal_smoke(world, events);
     crate::wild::tick(world, events);
     crate::board::tick(world, events);

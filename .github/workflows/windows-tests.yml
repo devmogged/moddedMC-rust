@@ -1,5 +1,7 @@
 # Run Rust tests and Clippy on a hosted Windows runner to reproduce Windows-only failures.
-# Manual only; select a root crate, the root workspace, or the engine workspace.
+# Main pushes automatically check the entire root workspace; the App job in CI
+# checks the separate desktop workspace on Windows. Manual diagnostics retain
+# their root-crate/test/engine selection.
 #   gh workflow run windows-tests.yml --ref <branch> -f crate=alexs-mobs
 #   gh workflow run windows-tests.yml --ref <branch> -f crate=alexs-mobs -f test=some_test
 #   gh workflow run windows-tests.yml --ref <branch> -f engine=true
@@ -8,6 +10,13 @@
 name: Windows Tests
 
 on:
+  push:
+    branches: [main]
+  # Exercise the exact automatic root path before changing this workflow.
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/windows-tests.yml'
   workflow_dispatch:
     inputs:
       crate:
@@ -26,6 +35,13 @@ on:
 permissions:
   contents: read
 
+# Keep one main run in progress and the newest pending push. That later run
+# checks the full root workspace, including changes from coalesced pushes.
+# PR workflow qualification supersedes stale heads; manual diagnostics are independent.
+concurrency:
+  group: windows-tests-${{ github.event_name == 'push' && github.ref || github.event_name == 'pull_request' && github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   test:
     runs-on: windows-2025
@@ -33,15 +49,19 @@ jobs:
     env:
       MC_VERSION: '26.3' # Keep in sync with pumpkin-data/build.rs.
       CARGO_INCREMENTAL: '0'
-      CRATE_NAME: ${{ inputs.crate }}
-      TEST_FILTER: ${{ inputs.test }}
-      ENGINE: ${{ inputs.engine }}
+      CRATE_NAME: ${{ github.event_name == 'workflow_dispatch' && inputs.crate || '' }}
+      TEST_FILTER: ${{ github.event_name == 'workflow_dispatch' && inputs.test || '' }}
+      ENGINE: ${{ github.event_name == 'workflow_dispatch' && inputs.engine || false }}
     defaults:
       run:
         shell: pwsh
     steps:
       - name: Validate inputs
         run: |
+          if ($env:GITHUB_EVENT_NAME -ne 'workflow_dispatch' -and
+              ($env:ENGINE -eq 'true' -or $env:CRATE_NAME -or $env:TEST_FILTER)) {
+            throw 'Automatic Windows jobs must check the entire root workspace.'
+          }
           if ($env:ENGINE -eq 'true' -and $env:CRATE_NAME) {
             throw 'Leave crate empty when selecting the engine workspace.'
           }
@@ -54,17 +74,17 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           persist-credentials: false
-          submodules: ${{ inputs.engine && 'recursive' || 'false' }}
+          submodules: ${{ github.event_name == 'workflow_dispatch' && inputs.engine && 'recursive' || 'false' }}
       - uses: Swatinem/rust-cache@9d47c6ad4b02e050fd481d890b2ea34778fd09d6 # v2.7.8
         with:
-          workspaces: ${{ inputs.engine && 'engine' || '.' }}
+          workspaces: ${{ github.event_name == 'workflow_dispatch' && inputs.engine && 'engine' || '.' }}
       - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
-        if: inputs.engine
+        if: github.event_name == 'workflow_dispatch' && inputs.engine
         with:
           path: cache/mc-${{ env.MC_VERSION }}/server.jar
           key: mojang-server-${{ env.MC_VERSION }}
       - name: Fetch Minecraft server jar
-        if: inputs.engine
+        if: github.event_name == 'workflow_dispatch' && inputs.engine
         run: |
           $jar = Join-Path $env:GITHUB_WORKSPACE "cache/mc-$env:MC_VERSION/server.jar"
           if (!(Test-Path $jar)) {
@@ -79,11 +99,17 @@ jobs:
             }
           }
           "PUMPKIN_MINECRAFT_SERVER_JAR=$jar" >> $env:GITHUB_ENV
+      - name: Root workspace formatting (automatic)
+        if: github.event_name != 'workflow_dispatch'
+        run: |
+          cargo fmt --all --check
+          if ($LASTEXITCODE -ne 0) { throw 'Formatting failed' }
       - name: Clippy and tests
-        working-directory: ${{ inputs.engine && 'engine' || '.' }}
+        working-directory: ${{ github.event_name == 'workflow_dispatch' && inputs.engine && 'engine' || '.' }}
         run: |
           $scope = @('--workspace')
           if ($env:CRATE_NAME) { $scope = @('-p', $env:CRATE_NAME) }
+          if ($env:GITHUB_EVENT_NAME -ne 'workflow_dispatch') { $scope += '--locked' }
           cargo clippy @scope --all-targets -- -D warnings
           if ($LASTEXITCODE -ne 0) { throw 'Clippy failed' }
           if ($env:TEST_FILTER) {

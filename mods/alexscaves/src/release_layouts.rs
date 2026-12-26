@@ -13,4 +13,6 @@ pub(crate) const FURNACE_PORT: WorldlyMachinePort =
     WorldlyMachinePort::new(&[3, 4], &[2], &[1], &[0], 0);
 pub(crate) const FURNACE_OUTPUT: MachineOutput = MachineOutput(0..NUCLEAR_FURNACE_SLOTS);
 pub(crate) const FURNACE_SAVED_ITEMS: SavedItemBank = SavedItemBank::vanilla_slots("Items");
+pub(crate) const GINGERBARREL_SLOTS: usize = 9;
+pub(crate) const METAL_BARREL_SLOTS: usize = 27;
 pub(crate) const NUCLEAR_FURNACE_SLOTS: usize = 5;

@@ -1583,8 +1583,9 @@ pub(super) fn monitor_withdraw(
                 };
             } else {
                 let plain = Stack::of("minecraft:bucket")?;
-                let mixed_network = after[..36].iter().all(|raw| !raw.is_empty())
-                    && matches!(physical, PhysicalMeasure::One(_, amount) if (1..BUCKET as u32).contains(&amount))
+                // The same owner-planned payment admits an inventory destination
+                // or a drop. Only the live Host player image chooses which.
+                let mixed_network = matches!(physical, PhysicalMeasure::One(_, amount) if (1..BUCKET as u32).contains(&amount))
                     && (2..=3).contains(&cells.len())
                     && resource.components.is_empty()
                     && matches!(resource.id.as_str(), "minecraft:water" | "minecraft:lava")

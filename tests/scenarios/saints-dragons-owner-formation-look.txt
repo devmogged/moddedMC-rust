@@ -1,0 +1,74 @@
+# Exact noncombat owner-follow formation target at level/60-degree look.
+# Capture the existing dragonvision path receipt for one recognized logical
+# adult Cindervane. No combat, terrain damage, or original client assets.
+mods target/mods/saints-dragons.mmc
+start
+botstart tester
+await 45 \[bot\] joined as tester
+cmd op tester
+cmd gamemode creative tester
+cmd gamerule minecraft:spawn_mobs false
+cmd time set noon
+cmd tp tester 1028.5 220 1035.5
+cmd forceload add 1024 1024 1071 1055
+await-cmd 60 ^Test passed(?:\. Count: 1)?$ && execute if loaded 1024 220 1024 if loaded 1024 220 1040 if loaded 1040 220 1024 if loaded 1040 220 1040 if loaded 1056 220 1024 if loaded 1056 220 1040
+cmd fill 1024 219 1024 1071 219 1055 minecraft:stone
+await 30 Successfully filled|No blocks were filled
+cmd fill 1024 220 1024 1071 235 1055 minecraft:air
+await 30 Successfully filled|No blocks were filled
+cmd fill 1024 236 1024 1071 255 1055 minecraft:air
+await 30 Successfully filled|No blocks were filled
+await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute if block 1028 219 1032 minecraft:stone if block 1028 220 1032 minecraft:air if block 1040 242 1032 minecraft:air if block 1050 242 1032 minecraft:air
+cmd summon minecraft:ravager 1028.5 220 1032.5 {UUID:[I;18811,18812,18813,18814],Tags:["formation_probe"],PersistenceRequired:1b,NoAI:1b,data:{moddedmc:{mob:"saintsdragons:cindervane"}}}
+await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute if data entity @e[tag=formation_probe,limit=1] {NoAI:1b,UUID:[I;18811,18812,18813,18814],data:{moddedmc:{mob:"saintsdragons:cindervane"}}}
+cmd item replace entity tester hotbar.8 with saintsdragons:creative_dragon_tame_meal
+bot hotbar 8
+await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute if data entity tester {SelectedItemSlot:8}
+cmd tp tester 1028.5 220 1035.5 180 0
+await 15 \[bot\] teleported to Vector3 \{ x: 1028\.5, y: 220\.0, z: 1035\.5 \}
+bot expect entity-within 20 minecraft:ravager near 1028.5 220 1032.5 within 1 count 1
+await 22 \[bot\] expect entity ok minecraft:ravager
+bot use-entity ravager 1028.5 220 1032.5 main
+await 15 Dragon tamed
+cmd item replace entity tester hotbar.8 with minecraft:air
+bot physics manual
+await 10 \[bot\] did: physics manual
+bot fly on
+await 10 \[bot\] did: fly on
+cmd tick freeze
+await 10 The game is frozen
+# The owner stays in clear air; actual server position and rotation witness.
+cmd tp tester 1040.5 242 1032.5 0 0
+await 15 \[bot\] teleported to Vector3 \{ x: 1040\.5, y: 242\.0, z: 1032\.5 \}
+bot look 0 0
+await 15 \[bot\] did: look 0 0
+await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute if entity @a[name=tester,gamemode=creative,x=1040.5,y=242,z=1032.5,distance=..0.25,nbt={Rotation:[0.0f,0.0f]}]
+cmd data merge entity @e[tag=formation_probe,limit=1] {NoAI:0b}
+await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute if data entity @e[tag=formation_probe,limit=1] {UUID:[I;18811,18812,18813,18814],data:{moddedmc:{mob:"saintsdragons:cindervane"}}} unless data entity @e[tag=formation_probe,limit=1] NoAI
+bot cmd dragonvision select @e[tag=formation_probe,limit=1]
+await 15 Dragon debug: Cindervane
+# Reported sprint covers observation/takeoff; path receipts must show the
+# actual running owner-follow formation rather than the takeoff point.
+cmd tick sprint 100t
+await 90 commands\.tick\.sprint\.report
+await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute if entity @a[name=tester,gamemode=creative,x=1040.5,y=242,z=1032.5,distance=..0.25,nbt={Rotation:[0.0f,0.0f]}]
+# Shift x by ten blocks to force a distinct route request while changing only
+# anchor pitch for the trailing z-offset. Same actual owner and dragon.
+cmd tp tester 1050.5 242 1032.5 0 60
+await 15 \[bot\] teleported to Vector3 \{ x: 1050\.5, y: 242\.0, z: 1032\.5 \}
+bot look 0 60
+await 15 \[bot\] did: look 0 60
+await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute if entity @a[name=tester,gamemode=creative,x=1050.5,y=242,z=1032.5,distance=..0.25,nbt={Rotation:[0.0f,60.0f]}]
+cmd tick sprint 60t
+await 90 commands\.tick\.sprint\.report
+await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute if entity @a[name=tester,gamemode=creative,x=1050.5,y=242,z=1032.5,distance=..0.25,nbt={Rotation:[0.0f,60.0f]}]
+await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute if data entity @e[tag=formation_probe,limit=1] {UUID:[I;18811,18812,18813,18814],data:{moddedmc:{mob:"saintsdragons:cindervane"}}}
+# Existing capture protocol writes the actual packet window at this marker.
+cmd tellraw tester {"text":"moddedmc_harness_packet_fence_11"}
+await 15 ^\[bot\] moddedmc_harness_packet_fence_11$
+bot cmd dragonvision off
+cmd tick unfreeze
+await 10 The game is running normally
+bot quit
+stop
+reject-log (?i)panicked|failed to register|\[bot\] error

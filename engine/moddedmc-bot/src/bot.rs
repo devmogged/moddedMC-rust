@@ -286,7 +286,7 @@ impl HeadlessBot {
             reader: TCPNetworkDecoder::new(read_half),
             writer: TCPNetworkEncoder::new(BufWriter::new(write_half)),
             player: crate::movement::Player::default(),
-            capture: crate::capture::Capture::start(name),
+            capture: crate::capture::Capture::start(name)?,
             actions: crate::actions::State::default(),
             traffic,
         };
@@ -407,6 +407,9 @@ impl HeadlessBot {
         let mut active_flags: Option<u32> = None;
         loop {
             let pkt = self.next_packet().await?;
+            if let Some(capture) = &mut self.capture {
+                capture.record_configuration(&pkt)?;
+            }
             if pkt.id == CConfigDisconnect::to_id(CURRENT_MC_VERSION) {
                 let reason = (&pkt.payload[..])
                     .get_component_borrowed(&CURRENT_MC_VERSION)
@@ -444,23 +447,40 @@ impl HeadlessBot {
                     .map_or(0, i32::from_be_bytes);
                 self.send_packet(&SConfigPong { id }).await?;
             } else if pkt.id == known_packs_id {
-                self.send_packet(&SKnownPacks {
-                    known_packs: Vec::new(),
-                })
-                .await?;
+                self.reply_known_packs(&pkt.payload).await?;
             } else if pkt.id == finish_config_id {
                 if (challenged || companion_override.is_some_and(|version| version != 0))
                     && active_flags.is_none()
                 {
                     return Err("No companion configuration answer".into());
                 }
-                self.send_packet(&SAcknowledgeFinishConfig).await?;
+                self.finish_configuration().await?;
                 if active_flags.is_some_and(|flags| flags & STREAM_COMPRESSION != 0) {
                     self.reader.enable_stream_decompression();
                 }
                 return Ok(());
             }
         }
+    }
+
+    async fn finish_configuration(&mut self) -> Result<(), String> {
+        self.send_packet(&SAcknowledgeFinishConfig).await?;
+        if let Some(capture) = &mut self.capture {
+            capture.finish_configuration().await?;
+        }
+        Ok(())
+    }
+
+    async fn reply_known_packs(&mut self, payload: &[u8]) -> Result<(), String> {
+        let reply = self.capture.as_ref().map_or_else(
+            || {
+                Ok(SKnownPacks {
+                    known_packs: Vec::new(),
+                })
+            },
+            |capture| capture.known_packs_reply(payload),
+        )?;
+        self.send_packet(&reply).await
     }
 
     #[expect(
