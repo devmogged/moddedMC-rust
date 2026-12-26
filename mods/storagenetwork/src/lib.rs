@@ -237,6 +237,8 @@ impl Mod for StorageNetwork {
             receive_hopper,
         )?;
         exchange::register(early.input, registry)?;
+        // Older Hosts remain usable; the passive migration is optional there.
+        let carried_ticks = moddedmc_api::carried_item_ticks::require().ok();
         for (id, label, carrier) in [
             (
                 "storagenetwork:inventory_remote",
@@ -323,6 +325,9 @@ impl Mod for StorageNetwork {
                 early
                     .item_defaults
                     .add_item(registry, &item, &remote_defaults(id)?)?;
+                if let Some(ticks) = carried_ticks {
+                    ticks.register::<remote::PassiveTooltip>(registry, id)?;
+                }
             } else {
                 early.items.add_item(registry, &item)?;
             }

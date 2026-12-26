@@ -154,6 +154,12 @@ impl Offspring {
 pub(crate) const ID: &str = "alexscaves:caramel_cube";
 const DEATH_TICK: u8 = 20;
 
+// The release rejects Hunger after the inherited native effect admission.
+// Its explicit override does not veto Poison (2.0.2 uses MobEffects.f_19612_).
+pub(crate) fn effect_allowed(effect: &str) -> bool {
+    effect != "minecraft:hunger"
+}
+
 pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
     content.require_extension(WorldExtension::Random)?;
     crate::melted_caramel::require(content)?;
@@ -544,6 +550,18 @@ impl StatefulGoal for Grounded {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_the_released_hunger_effect_is_added_to_native_rejections() {
+        assert!(!effect_allowed("minecraft:hunger"));
+        for other in [
+            "minecraft:poison",
+            "minecraft:regeneration",
+            "minecraft:weakness",
+        ] {
+            assert!(effect_allowed(other));
+        }
+    }
 
     #[test]
     fn saves_exact_sizes_and_profiles_without_healing_loaded_children() {

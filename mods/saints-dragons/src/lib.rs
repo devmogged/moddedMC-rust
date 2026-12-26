@@ -136,6 +136,7 @@ static CLIENT_PRESENTATION: OnceLock<moddedmc_api::client_presentation::Presenta
     OnceLock::new();
 mod effect_actors;
 mod raevyx_weather;
+mod recovery;
 mod rider_actions;
 mod rider_flight;
 
@@ -303,8 +304,10 @@ impl Mod for SaintsDragons {
         resources.require_structure_switch()?;
         let _ = RESOURCES.set(resources);
         moddedmc_api::container_loot::require()?.require_pools()?;
+        taming::grooming::require()?;
         let stacks = stacks::require()?;
         stacks.require_extension(stacks::StacksExtension::Component)?;
+        stacks.require_extension(stacks::StacksExtension::Match)?;
         stacks.require_extension(stacks::StacksExtension::CraftingRemainder)?;
         stacks.require_damage()?;
         let _ = STACKS.set(stacks);
@@ -313,6 +316,7 @@ impl Mod for SaintsDragons {
         venom_arrow::start()?;
         binders::start()?;
         rider_actions::start()?;
+        recovery::start();
         Ok(())
     }
 
@@ -415,6 +419,13 @@ impl Mod for SaintsDragons {
         let ai = MOB_AI.get().ok_or(missing)?;
         ai.on_goal(ai::HANDLER)?;
         ai.replace_goals(registry, CINDERVANE)?;
+        mobs::require_lifecycle().map_err(|_| missing)?.configure(
+            registry,
+            CINDERVANE,
+            0,
+            Some(roster::lifecycle_tick),
+            None,
+        )?;
         mobs::require_physics().map_err(|_| missing)?.configure(
             registry,
             CINDERVANE,
@@ -516,6 +527,7 @@ impl Mod for SaintsDragons {
             &nodes,
         )?;
         roster::register(registry)?;
+        worldroot::register_target_hits(registry)?;
         roster::register_native_eggs(registry)?;
         hitboxes::register(registry)?;
         for kind in ["saintsdragons:volitans", mossback::KIND] {
@@ -680,6 +692,7 @@ fn tick(world: content::World<'_>, time: u64, events: &[content::ContentEvent]) 
     ai::sweep(now);
     taming::air_follow::sweep(now);
     combat::sweep(now);
+    recovery::sweep(now);
     hunt::sweep(time);
     combat_stegonaut::sweep_aura(world);
     combat_stegonaut::portable_aura(world, time);

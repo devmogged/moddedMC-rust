@@ -1,0 +1,11 @@
+cmd summon alexsmobs:tarantula_hawk 1029.7 186.3 1030.5 {PersistenceRequired:1b,Tags:["Hawk"]}
+cmd attribute @e[tag=Victim,limit=1] minecraft:max_health base set 40
+cmd data merge entity @e[tag=Victim,limit=1] {Health:40f}
+cmd attribute @e[tag=Hawk,limit=1] minecraft:attack_damage base set 1
+await-cmd 10 ^Test passed && execute if entity @e[type=alexsmobs:tarantula_hawk,tag=Hawk] if entity @e[tag=Victim,nbt={Health:40f}]
+cmd tick sprint 8t
+await 30 commands\.tick\.sprint\.report
+cmd damage @e[tag=Hawk,limit=1] 1 minecraft:mob_attack by @e[tag=Victim,limit=1]
+await 10 Applied 1 damage
+cmd tick sprint 32t
+await 30 commands\.tick\.sprint\.report

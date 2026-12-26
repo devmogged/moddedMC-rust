@@ -1,0 +1,23 @@
+expect moddedmc: loaded recruits
+cmd forceload add 1020 1020 1054 1035
+await-cmd 60 ^Test passed$ && execute if loaded 1020 101 1020 if loaded 1020 101 1024 if loaded 1024 101 1020 if loaded 1024 101 1024 if loaded 1040 101 1020 if loaded 1040 101 1024
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:advance_time false
+cmd time set noon
+cmd fill 1020 101 1020 1054 108 1035 minecraft:air
+cmd fill 1020 100 1020 1054 100 1035 minecraft:stone
+botstart alice
+await 30 \[bot\] joined as alice
+bot physics manual
+await 10 \[bot\] did: physics manual
+cmd op alice
+cmd gamemode survival alice
+cmd tp alice 1024.5 101 1024.5
+cmd item replace entity alice hotbar.0 with recruits:villager_noble_spawn_egg
+wait 1
+bot hotbar 0
+bot use 1025 100 1025
+await-cmd 10 Test passed && execute positioned 1025.5 101 1025.5 if entity @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:villager_noble"}}},distance=..5]
+cmd tag @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:villager_noble"}}},limit=1] add merchant
+await 15 Added tag 'merchant'

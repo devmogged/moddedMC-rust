@@ -137,7 +137,7 @@ pub(super) fn tick(world: World<'_>, entity: Entity<'_>, id: u64, tier: u8, now:
             let hungry = feed(
                 world,
                 entity,
-                &sources,
+                (upgrade, &sources),
                 &mut store,
                 &filter,
                 &mut expected,
@@ -153,12 +153,24 @@ pub(super) fn tick(world: World<'_>, entity: Entity<'_>, id: u64, tier: u8, now:
 fn feed(
     world: World<'_>,
     entity: Entity<'_>,
-    sources: &[u64],
+    route: (u64, &[u64]),
     store: &mut Store,
     filter: &filters::Filter,
     image: &mut Vec<u8>,
     placed: Option<(Pos, &moddedmc_api::content::EntitySnapshot)>,
 ) -> bool {
+    let (upgrade_owner, sources) = route;
+    // Only the ordinary carried Inception route is changed. The source list
+    // is already the admitted, ordered physical parent/child membership.
+    let combined_remainder = placed.is_none()
+        && sources.len() > 1
+        && sources.iter().all(|&member| {
+            store.bags.get(&member).is_some_and(|bag| {
+                bag.infinity() == 0
+                    && store.canonical(member) == member
+                    && store.group_view(member, bag.tier).is_none()
+            })
+        });
     let Some(host) = HOST.get() else { return false };
     let (Ok(inspection), Ok(archive)) = (
         moddedmc_api::stacks::require_inspection(),
@@ -206,13 +218,54 @@ fn feed(
                     processing::with_amount(store.bags.get(&id)?.items[slot].as_deref()?, 1)?;
                 let key = *KEY.get()?;
                 let mut next = None;
-                let original = store.bags.get(&id)?.items.clone();
+                let original = store.bags.get(&id)?.clone();
+                let mut other_original = None;
                 let revision = store.transfer_revision;
                 let next_revision = revision.checked_add(1)?;
                 let mut plan = |rest: &[u8]| {
-                    let bag = store.bags.get_mut(&id)?;
-                    bag.items[slot].clone_from(&remaining);
-                    let give = !rest.is_empty() && !insert_remainder(bag, rest, host.stacks);
+                    let mut source = original.clone();
+                    source.items[slot].clone_from(&remaining);
+                    let give = if rest.is_empty() {
+                        false
+                    } else if combined_remainder && stack_count(rest) == Some(1) {
+                        // FeedingUpgradeWrapper inserts the remainder through
+                        // its upgrade-processing inventory, not necessarily
+                        // the member that supplied the consumed food.
+                        let target = host.stacks.info(rest).and_then(|info| {
+                            sources.iter().find_map(|&member| {
+                                let bag = if member == id {
+                                    &source
+                                } else {
+                                    store.bags.get(&member)?
+                                };
+                                transfers::processing_remainder(
+                                    bag,
+                                    member != upgrade_owner,
+                                    rest,
+                                    info.max_count,
+                                    &host.stacks,
+                                )
+                                .map(|after| (member, after))
+                            })
+                        });
+                        match target {
+                            Some((member, after)) if member == id => {
+                                source = after;
+                                false
+                            }
+                            Some((member, after)) => {
+                                let prior = std::mem::replace(store.bags.get_mut(&member)?, after);
+                                other_original = Some((member, prior));
+                                false
+                            }
+                            // The same native food settlement owns the real
+                            // player fallback when no member can accept it.
+                            None => true,
+                        }
+                    } else {
+                        !insert_remainder(&mut source, rest, host.stacks)
+                    };
+                    *store.bags.get_mut(&id)? = source;
                     store.transfer_revision = next_revision;
                     Some((store.encode()?, give))
                 };
@@ -222,7 +275,7 @@ fn feed(
                         .ok()?
                         .describe(&consumed)?;
                     let Some((replacement, return_food)) = plan(&use_info.remainder) else {
-                        store.bags.get_mut(&id)?.items = original;
+                        *store.bags.get_mut(&id)? = original;
                         store.transfer_revision = revision;
                         return None;
                     };
@@ -258,9 +311,15 @@ fn feed(
                 if result == FoodArchiveResult::Applied {
                     *image = next?;
                     queue_cargo_refresh(world, store, id);
+                    if let Some((member, _)) = other_original {
+                        queue_cargo_refresh(world, store, member);
+                    }
                     return Some(true);
                 }
-                store.bags.get_mut(&id)?.items = original;
+                *store.bags.get_mut(&id)? = original;
+                if let Some((member, before)) = other_original {
+                    *store.bags.get_mut(&member)? = before;
+                }
                 store.transfer_revision = revision;
                 (result != FoodArchiveResult::SaveFailed
                     && host.saved.read(&world, key).as_ref() == Some(&*image))
@@ -381,7 +440,7 @@ pub(super) fn tick_placed(world: World<'_>, now: u64) {
                             && feed(
                                 world,
                                 entity,
-                                &sources,
+                                (upgrade, &sources),
                                 &mut store,
                                 &filter,
                                 &mut image,

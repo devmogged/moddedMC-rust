@@ -1,0 +1,132 @@
+# Create 6.0.10 Creative Blaze Cake through real ordinary Furnace menus and two cold saves.
+seed 12345
+area -8 96 -8 8 115 8
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd fill -8 99 -8 8 99 8 minecraft:smooth_stone
+cmd fill -8 100 -8 8 109 8 minecraft:air
+cmd setblock -3 100 0 minecraft:furnace[facing=north]
+cmd execute if block -3 99 -3 minecraft:smooth_stone if block -3 100 -3 minecraft:air if block -3 101 -3 minecraft:air if block -3 100 0 minecraft:furnace[facing=north,lit=false] unless data block -3 100 0 Items[{Slot:0b}] unless data block -3 100 0 Items[{Slot:1b}]
+expect ^Test passed$
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd tp TestClient -2.5 100 -2.5 0 10
+client wait_position {"pos":[-2.5,100,-2.5],"tolerance":0.25}
+client look_at {"pos":[-2.5,99.9,-1.5]}
+client wait_chunks
+client look_at {"pos":[-2.5,100.5,0.01]}
+client assert_result {"pointer":"/target/block_pos","equals":[-3,100,0]}
+cmd item replace entity TestClient hotbar.0 with create:creative_blaze_cake[minecraft:custom_data={WideFuelPayment:41}] 1
+cmd item replace entity TestClient hotbar.1 with minecraft:raw_iron 1
+cmd item replace entity TestClient hotbar.2 with create:creative_blaze_cake[minecraft:custom_data={WideFuelPayment:42}] 1
+cmd item replace entity TestClient hotbar.3 with minecraft:raw_iron 1
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"create:creative_blaze_cake",count:1,components:{"minecraft:custom_data":{WideFuelPayment:41}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:raw_iron",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"create:creative_blaze_cake",count:1,components:{"minecraft:custom_data":{WideFuelPayment:42}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:raw_iron",count:1}]
+expect ^Test passed$
+# Actual stock menu consumes the selected marked fuel, not the other cake.
+client look_at {"pos":[-2.5,100.5,0.01]}
+client assert_result {"pointer":"/target/block_pos","equals":[-3,100,0]}
+client-step 8 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/class","equals":"net.minecraft.client.gui.screens.inventory.FurnaceScreen"}
+client-step 5 slot_click {"slot":31,"button":0,"mode":"quick_move"}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:raw_iron"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+cmd execute if data block -3 100 0 Items[{Slot:0b,id:"minecraft:raw_iron",count:1}] unless data block -3 100 0 Items[{Slot:1b}]
+expect ^Test passed$
+client-step 5 slot_click {"slot":30,"button":0,"mode":"quick_move"}
+tick 1
+cmd data get block -3 100 0 lit_total_time
+expect following block data: 2147483647$
+cmd execute if block -3 100 0 minecraft:furnace[lit=true] unless data block -3 100 0 Items[{Slot:1b}] unless data entity TestClient Inventory[{id:"create:creative_blaze_cake",components:{"minecraft:custom_data":{WideFuelPayment:41}}}] if data entity TestClient Inventory[{Slot:2b,id:"create:creative_blaze_cake",count:1,components:{"minecraft:custom_data":{WideFuelPayment:42}}}]
+expect ^Test passed$
+tick 205
+client read_screen {"tooltip_slot":2}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/slots/2/count","equals":1}
+client close_screen
+cmd execute if block -3 100 0 minecraft:furnace[lit=true] if data block -3 100 0 {lit_total_time:2147483647,Items:[{Slot:2b,id:"minecraft:iron_ingot",count:1}]} unless data block -3 100 0 Items[{Slot:0b}] unless data block -3 100 0 Items[{Slot:1b}] unless entity @e[type=minecraft:item,x=-8,y=99,z=-8,dx=16,dy=10,dz=16]
+expect ^Test passed$
+# Record actual same-epoch clock + remaining before and after the first restart.
+cmd time query gametime
+expect ^(?:The game time is [0-9]+ tick\(s\)|The time is [0-9]+)$
+cmd data get block -3 100 0 lit_time_remaining
+expect following block data: 21474834(?:37|38|39|40|41|42)$
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client look_at {"pos":[-2.5,99.9,-1.5]}
+client wait_chunks
+cmd execute if loaded -8 99 -8 if loaded 8 100 -8 if loaded -8 100 8 if loaded 8 99 8
+expect ^Test passed$
+cmd time query gametime
+expect ^(?:The game time is [0-9]+ tick\(s\)|The time is [0-9]+)$
+cmd data get block -3 100 0 lit_time_remaining
+expect following block data: 21474834(?:37|38|39|40|41|42)$
+cmd execute if block -3 100 0 minecraft:furnace[lit=true] if data block -3 100 0 {lit_total_time:2147483647,Items:[{Slot:2b,id:"minecraft:iron_ingot",count:1}]} unless data block -3 100 0 Items[{Slot:0b}] unless data block -3 100 0 Items[{Slot:1b}] if block -3 99 -3 minecraft:smooth_stone if block -3 100 -3 minecraft:air if block -3 101 -3 minecraft:air
+expect ^Test passed$
+cmd tp TestClient -2.5 100 -2.5 0 10
+client wait_position {"pos":[-2.5,100,-2.5],"tolerance":0.25}
+client look_at {"pos":[-2.5,99.9,-1.5]}
+client wait_chunks
+client look_at {"pos":[-2.5,100.5,0.01]}
+client assert_result {"pointer":"/target/block_pos","equals":[-3,100,0]}
+cmd execute if data entity TestClient Inventory[{Slot:2b,id:"create:creative_blaze_cake",count:1,components:{"minecraft:custom_data":{WideFuelPayment:42}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:raw_iron",count:1}] unless data entity TestClient Inventory[{id:"create:creative_blaze_cake",components:{"minecraft:custom_data":{WideFuelPayment:41}}}]
+expect ^Test passed$
+client look_at {"pos":[-2.5,100.5,0.01]}
+client assert_result {"pointer":"/target/block_pos","equals":[-3,100,0]}
+client-step 8 use {"ticks":1}
+client read_screen {"tooltip_slot":2}
+client assert_result {"pointer":"/class","equals":"net.minecraft.client.gui.screens.inventory.FurnaceScreen"}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/slots/2/count","equals":1}
+client-step 5 slot_click {"slot":2,"button":0,"mode":"quick_move"}
+# Introduce the second physical ore only after cold loading, with no new fuel.
+client-step 5 slot_click {"slot":33,"button":0,"mode":"quick_move"}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:raw_iron"}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:air"}
+cmd execute if data block -3 100 0 Items[{Slot:0b,id:"minecraft:raw_iron",count:1}] unless data block -3 100 0 Items[{Slot:1b}] unless data block -3 100 0 Items[{Slot:2b}]
+expect ^Test passed$
+tick 205
+client read_screen {"tooltip_slot":2}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/slots/2/count","equals":1}
+client-step 5 slot_click {"slot":2,"button":0,"mode":"quick_move"}
+client close_screen
+cmd clear TestClient minecraft:iron_ingot 0
+expect ^Found 2 matching item\(s\) on player TestClient$
+cmd clear TestClient create:creative_blaze_cake 0
+expect ^Found 1 matching item\(s\) on player TestClient$
+cmd execute if block -3 100 0 minecraft:furnace[lit=true] if data block -3 100 0 {lit_total_time:2147483647} unless data block -3 100 0 Items[{Slot:0b}] unless data block -3 100 0 Items[{Slot:1b}] unless data block -3 100 0 Items[{Slot:2b}] if data entity TestClient Inventory[{Slot:2b,id:"create:creative_blaze_cake",count:1,components:{"minecraft:custom_data":{WideFuelPayment:42}}}] unless entity @e[type=minecraft:item,x=-8,y=99,z=-8,dx=16,dy=10,dz=16]
+expect ^Test passed$
+cmd time query gametime
+expect ^(?:The game time is [0-9]+ tick\(s\)|The time is [0-9]+)$
+cmd data get block -3 100 0 lit_time_remaining
+expect following block data: 21474832(?:09|10|11|12|13|14)$
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client look_at {"pos":[-2.5,99.9,-1.5]}
+client wait_chunks
+cmd execute if loaded -8 99 -8 if loaded 8 100 -8 if loaded -8 100 8 if loaded 8 99 8
+expect ^Test passed$
+cmd time query gametime
+expect ^(?:The game time is [0-9]+ tick\(s\)|The time is [0-9]+)$
+cmd data get block -3 100 0 lit_time_remaining
+expect following block data: 21474832(?:09|10|11|12|13|14)$
+cmd execute if block -3 100 0 minecraft:furnace[lit=true] if data block -3 100 0 {lit_total_time:2147483647} unless data block -3 100 0 Items[{Slot:0b}] unless data block -3 100 0 Items[{Slot:1b}] unless data block -3 100 0 Items[{Slot:2b}] if data entity TestClient Inventory[{Slot:2b,id:"create:creative_blaze_cake",count:1,components:{"minecraft:custom_data":{WideFuelPayment:42}}}] unless data entity TestClient Inventory[{id:"create:creative_blaze_cake",components:{"minecraft:custom_data":{WideFuelPayment:41}}}] unless entity @e[type=minecraft:item,x=-8,y=99,z=-8,dx=16,dy=10,dz=16]
+expect ^Test passed$
+cmd clear TestClient minecraft:iron_ingot 0
+expect ^Found 2 matching item\(s\) on player TestClient$
+cmd clear TestClient create:creative_blaze_cake 0
+expect ^Found 1 matching item\(s\) on player TestClient$
+client assert_no_render_errors
+stop

@@ -1,0 +1,6 @@
+# Shared even-seed and no-mod controls. Explicit loaded predicates ensure
+# that a negative marker check cannot pass merely because terrain is absent.
+cmd execute in abi_biomes:target run forceload add 0 0 63 15
+cmd execute in abi_biomes:control run forceload add 0 0 63 15
+await-cmd 45 Test passed && execute in abi_biomes:target if loaded 24 -59 8 if loaded 40 -59 8 if loaded 56 -59 8 unless biome 24 -59 8 abi_biomes:marker unless biome 40 -59 8 abi_biomes:marker unless biome 56 -59 8 abi_biomes:marker unless biome 24 -59 8 abi_biomes:alternate unless biome 40 -59 8 abi_biomes:alternate unless biome 56 -59 8 abi_biomes:alternate unless block 24 -59 8 minecraft:gold_block unless block 24 -59 8 minecraft:iron_block if block 24 -64 8 minecraft:bedrock
+await-cmd 45 Test passed && execute in abi_biomes:control if loaded 24 -59 8 unless biome 24 -59 8 abi_biomes:marker unless biome 24 -59 8 abi_biomes:alternate unless block 24 -59 8 minecraft:gold_block unless block 24 -59 8 minecraft:iron_block

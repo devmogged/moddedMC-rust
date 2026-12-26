@@ -1,0 +1,19 @@
+# Seed 7526, same recognized eligible cave and player; independent startup config gates.
+mods target/mods/saints-dragons.mmc
+config-file ../fixtures/saints-spawner-edge/spawning.toml saints-dragons/server/spawning.toml
+datapack tests/fixtures/saints-spawner-edge/observer gate_observer
+start
+steps saints-stegonaut-spawn-admission
+cmd tick unfreeze
+await 15 The game is running normally
+await-cmd 130 ^Test passed(?:\. Count: 1)?$ && execute if score #seen sd_edge_ticks matches 1
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 15 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 15 STEGO_CONFIG_HIGH_AFTER$ && execute if entity @a[name=gateqa,gamemode=creative,x=1028.5,y=80.5,z=1028.5,distance=..0.24] if score #escaped sd_edge_ticks matches 0 if score #seen sd_edge_ticks matches 1 if entity @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:stegonaut"}}},x=1028,y=80,z=1028,distance=..96] run say STEGO_CONFIG_HIGH_AFTER
+await-cmd 15 following entity data: "saintsdragons:stegonaut"$ && data get entity @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:stegonaut"}}},x=1028,y=80,z=1028,distance=..96,limit=1] data.moddedmc.mob
+await-cmd 15 following entity data: \[I;.*\]$ && data get entity @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:stegonaut"}}},x=1028,y=80,z=1028,distance=..96,limit=1] UUID
+cmd gamemode spectator gateqa
+bot quit
+stop
+reject-log (?i)panicked|failed to register|\[bot\] error

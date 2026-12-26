@@ -1,0 +1,78 @@
+# Exact Recruits additions only; use the stock no-overlay .mmc. No bot until a separate durable hiring check.
+mods target\mods\recruits.mmc
+start frozen
+cmd forceload add 0 0
+await-cmd 30 ^Test passed && execute if loaded 4 152 4
+cmd summon recruits:recruit_shieldman 5.5 152 5.5 {NoAI:1b,PersistenceRequired:1b,UUID:[I;625,1991,972,1],Tags:["registered"]}
+await 15 Summoned
+cmd summon minecraft:villager 7.5 152 5.5 {NoAI:1b,PersistenceRequired:1b,UUID:[I;625,1991,972,2],Tags:["ordinary"]}
+await 15 Summoned
+cmd summon minecraft:cow 9.5 152 5.5 {NoAI:1b,PersistenceRequired:1b,UUID:[I;625,1991,972,3],Tags:["wrong_carrier"],data:{moddedmc:{mob:"recruits:recruit_shieldman"}}}
+await 15 Summoned
+cmd summon minecraft:villager 11.5 152 5.5 {NoAI:1b,PersistenceRequired:1b,UUID:[I;625,1991,972,4],Tags:["unknown_kind"],data:{moddedmc:{mob:"recruits:no_such_kind"}}}
+await 15 Summoned
+cmd attribute @e[tag=registered,limit=1] minecraft:attack_damage base get
+await 12 Attack Damage.*is 1(?:\.0+)?\b
+cmd attribute @e[tag=ordinary,limit=1] minecraft:attack_damage base get
+await 12 has no attribute Attack Damage
+cmd attribute @e[tag=wrong_carrier,limit=1] minecraft:attack_damage base get
+await 12 has no attribute Attack Damage
+cmd attribute @e[tag=unknown_kind,limit=1] minecraft:attack_damage base get
+await 12 has no attribute Attack Damage
+await-cmd 20 ^Test passed && execute unless entity @e[type=recruits:recruit_shieldman,tag=wrong_carrier] unless entity @e[type=recruits:recruit_shieldman,tag=unknown_kind]
+cmd attribute @e[type=recruits:recruit_shieldman,tag=registered,limit=1] minecraft:attack_damage base set 6.5
+cmd attribute @e[type=recruits:recruit_shieldman,tag=registered,limit=1] minecraft:attack_damage modifier add recruits:restore_control 0.75 add_value
+cmd attribute @e[type=recruits:recruit_shieldman,tag=registered,limit=1] minecraft:max_health base set 31.25
+cmd attribute @e[type=recruits:recruit_shieldman,tag=registered,limit=1] minecraft:max_health modifier add recruits:retained_native_health 0.5 add_value
+cmd attribute @e[tag=registered,limit=1] minecraft:max_health base get
+await 12 Max Health.*is 31\.25\b
+cmd attribute @e[tag=registered,limit=1] minecraft:max_health get
+await 12 Max Health.*is 31\.75\b
+cmd attribute @e[tag=registered,limit=1] minecraft:attack_damage base get
+await 12 Attack Damage.*is 6\.5\b
+cmd attribute @e[tag=registered,limit=1] minecraft:attack_damage get
+await 12 Attack Damage.*is 7\.25\b
+cmd save-all flush
+await 60 Saved the game
+crash
+start frozen
+cmd forceload add 0 0
+await-cmd 30 ^Test passed && execute if entity @e[tag=registered,nbt={UUID:[I;625,1991,972,1]}] if entity @e[tag=ordinary,nbt={UUID:[I;625,1991,972,2]}] if entity @e[tag=wrong_carrier,nbt={UUID:[I;625,1991,972,3]}] if entity @e[tag=unknown_kind,nbt={UUID:[I;625,1991,972,4]}]
+cmd attribute @e[tag=registered,limit=1] minecraft:max_health base get
+await 12 Max Health.*is 31\.25\b
+cmd attribute @e[tag=registered,limit=1] minecraft:max_health get
+await 12 Max Health.*is 31\.75\b
+cmd attribute @e[tag=registered,limit=1] minecraft:attack_damage base get
+await 12 Attack Damage.*is 6\.5\b
+cmd attribute @e[tag=registered,limit=1] minecraft:attack_damage get
+await 12 Attack Damage.*is 7\.25\b
+cmd attribute @e[tag=ordinary,limit=1] minecraft:attack_damage base get
+await 12 has no attribute Attack Damage
+cmd attribute @e[tag=wrong_carrier,limit=1] minecraft:attack_damage base get
+await 12 has no attribute Attack Damage
+cmd attribute @e[tag=unknown_kind,limit=1] minecraft:attack_damage base get
+await 12 has no attribute Attack Damage
+await-cmd 20 ^Test passed && execute unless entity @e[type=recruits:recruit_shieldman,tag=wrong_carrier] unless entity @e[type=recruits:recruit_shieldman,tag=unknown_kind]
+cmd save-all flush
+await 60 Saved the game
+stop
+start frozen
+cmd forceload add 0 0
+await-cmd 30 ^Test passed && execute if entity @e[tag=registered,nbt={UUID:[I;625,1991,972,1]}] if entity @e[tag=ordinary,nbt={UUID:[I;625,1991,972,2]}] if entity @e[tag=wrong_carrier,nbt={UUID:[I;625,1991,972,3]}] if entity @e[tag=unknown_kind,nbt={UUID:[I;625,1991,972,4]}]
+cmd attribute @e[tag=registered,limit=1] minecraft:max_health base get
+await 12 Max Health.*is 31\.25\b
+cmd attribute @e[tag=registered,limit=1] minecraft:max_health get
+await 12 Max Health.*is 31\.75\b
+cmd attribute @e[tag=registered,limit=1] minecraft:attack_damage base get
+await 12 Attack Damage.*is 6\.5\b
+cmd attribute @e[tag=registered,limit=1] minecraft:attack_damage get
+await 12 Attack Damage.*is 7\.25\b
+cmd attribute @e[tag=ordinary,limit=1] minecraft:attack_damage base get
+await 12 has no attribute Attack Damage
+cmd attribute @e[tag=wrong_carrier,limit=1] minecraft:attack_damage base get
+await 12 has no attribute Attack Damage
+cmd attribute @e[tag=unknown_kind,limit=1] minecraft:attack_damage base get
+await 12 has no attribute Attack Damage
+await-cmd 20 ^Test passed && execute unless entity @e[type=recruits:recruit_shieldman,tag=wrong_carrier] unless entity @e[type=recruits:recruit_shieldman,tag=unknown_kind]
+reject-log (?i)panicked|duplicate.*uuid
+stop

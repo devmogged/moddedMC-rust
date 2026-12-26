@@ -703,13 +703,14 @@ fn report(world: World<'_>, mob: Entity<'_>, state: &Recruit, owner: [u8; 16]) {
             if !is_player && other.is_none() {
                 return;
             }
-            let target_owner = if is_player {
+            let team = if is_player {
                 mobs.uuid(e)
+                    .and_then(|uuid| factions.get()?.as_ref()?.team_of(uuid).map(str::to_owned))
             } else {
-                other.as_ref().and_then(|r| r.owner)
+                // ScoutEntity groups remaining visible recruits by the troop's
+                // own team, even after that troop was released from its owner.
+                mobs.team(e)
             };
-            let team = target_owner
-                .and_then(|uuid| factions.get()?.as_ref()?.team_of(uuid).map(str::to_owned));
             if other.as_ref().is_some_and(|r| {
                 r.owner == Some(owner) || (state.group.is_some() && state.group == r.group)
             }) {
@@ -848,7 +849,14 @@ pub(crate) fn tick(world: World<'_>, mob: Entity<'_>, mut state: Recruit) {
                     },
                 });
                 if mobs.set_state(mob, &state.encode()) && seconds <= 1 {
-                    notify_player(world, owner, "Messenger received no response");
+                    // Arrived without opening and opened without a reply are distinct
+                    // outcomes in MessengerEntity. Neither consumes the held parcel.
+                    let notice = if phase == MessengerPhase::Answering {
+                        "Messenger is returning: the recipient opened the delivery but did not reply."
+                    } else {
+                        "Messenger is returning: the recipient did not open the delivery."
+                    };
+                    notify_player(world, owner, notice);
                 }
                 return;
             }

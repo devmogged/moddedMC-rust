@@ -20,6 +20,14 @@ impl SavedFields {
         })
     }
 
+    pub(crate) fn read_optional(nbt: &HashMap<String, Value>) -> Option<Option<Self>> {
+        if nbt.contains_key(CHARGE_KEY) {
+            Self::read(nbt).map(Some)
+        } else {
+            Some(None)
+        }
+    }
+
     pub(crate) fn write_to(self, nbt: &mut HashMap<String, Value>) {
         nbt.insert("stored".into(), Value::Long(self.charge));
     }

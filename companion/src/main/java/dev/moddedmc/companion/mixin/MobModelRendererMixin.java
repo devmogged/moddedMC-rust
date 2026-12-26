@@ -115,7 +115,7 @@ abstract class MobModelRendererMixin {
         if (glow != 0) CustomEffectGlows.submit(frame.definition().model(), frame, pose, texture, null, glow);
         if (!living.isInvisible && frame.overlay() != null) {
             collector.submitModel(frame.definition().model(), frame, pose,
-                    RenderTypes.entityTranslucent(frame.overlay()), light, overlay, color, null, 0);
+                    frame.definition().overlayMode().renderType(frame.overlay()), light, overlay, color, null, 0);
         }
         if (!living.isInvisible) {
             frame.definition().materials().forEach((name, material) -> {

@@ -273,18 +273,7 @@ fn status_for_runtime_target(
     target: &str,
 ) -> Status {
     let latest = latest.and_then(|manifest| {
-        if target == "unsupported" {
-            return Err("This platform has no supported server runtime.".into());
-        }
-        for role in ["server", "agent"] {
-            if !manifest
-                .files
-                .iter()
-                .any(|file| file.role == role && file.target == target)
-            {
-                return Err(format!("This release has no {role} for {target}."));
-            }
-        }
+        runtime_pair(&manifest, target)?;
         Ok(manifest.version)
     });
     match latest {
@@ -301,25 +290,43 @@ fn status_for_runtime_target(
     }
 }
 
+/// Resolve the entire local runtime before any staging or download. A release
+/// may contain distinct targets, but each selected role must be unambiguous.
+fn runtime_pair<'a>(manifest: &'a Manifest, target: &str) -> Result<[&'a RuntimeFile; 2], String> {
+    if !matches!(target, "windows-x86_64" | "linux-x86_64" | "linux-aarch64") {
+        return Err("This platform has no supported server runtime.".into());
+    }
+    let select = |role: &str| {
+        let mut matching = manifest
+            .files
+            .iter()
+            .filter(|file| file.role == role && file.target == target);
+        let file = matching
+            .next()
+            .ok_or_else(|| format!("This release has no {role} for {target}."))?;
+        if matching.next().is_some() {
+            return Err(format!("This release has multiple {role} files for {target}."));
+        }
+        Ok(file)
+    };
+    Ok([select("server")?, select("agent")?])
+}
+
 /// Download this PC's server and agent from the latest release, verify them and put them in
 /// place. Restart an idle agent after publication; running servers keep their current binaries.
 #[tauri::command]
 pub async fn runtime_install(app: AppHandle) -> Result<String, String> {
     let _guard = try_install_lock()?;
     let dir = dir(&app)?;
+    let manifest = manifest().await?;
+    let files = runtime_pair(&manifest, target())?;
     tokio::fs::create_dir_all(&dir)
         .await
         .map_err(|e| e.to_string())?;
-    let manifest = manifest().await?;
     let mut staging = Staging::new(&dir).map_err(|e| e.to_string())?;
     let mut dests = Vec::new();
-    for role in ["server", "agent"] {
-        let file = manifest
-            .files
-            .iter()
-            .find(|f| f.role == role && f.target == target())
-            .ok_or_else(|| format!("This release has no {role} for {}.", target()))?;
-        let dest = exe(&dir, role);
+    for file in files {
+        let dest = exe(&dir, &file.role);
         let installed_hash = sha256_of(&dest).await;
         if installed_hash.as_deref() != Some(&*file.sha256.to_ascii_lowercase()) {
             download_update(
@@ -365,19 +372,83 @@ fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
+struct ByteBudget {
+    limit: u64,
+    used: u64,
+}
+
+impl ByteBudget {
+    const fn new(limit: u64) -> Self {
+        Self { limit, used: 0 }
+    }
+
+    fn add(&mut self, amount: usize) -> std::io::Result<()> {
+        let amount = u64::try_from(amount).map_err(std::io::Error::other)?;
+        let next = self
+            .used
+            .checked_add(amount)
+            .filter(|&next| next <= self.limit)
+            .ok_or_else(|| std::io::Error::other("Download exceeds declared size"))?;
+        self.used = next;
+        Ok(())
+    }
+
+    const fn complete(&self) -> bool {
+        self.used == self.limit
+    }
+}
+
+/// Reject inflated bytes before buffering them. Draining the output after each
+/// input chunk must not reset the budget for the entire decoded program.
+struct GzipOutput {
+    bytes: Vec<u8>,
+    budget: ByteBudget,
+}
+
+impl std::io::Write for GzipOutput {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        self.budget.add(bytes.len())?;
+        self.bytes
+            .try_reserve(bytes.len())
+            .map_err(std::io::Error::other)?;
+        self.bytes.extend_from_slice(bytes);
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+fn download_complete(
+    wire: &ByteBudget,
+    program: &ByteBudget,
+    digest: &[u8],
+    expected_hash: &str,
+) -> bool {
+    wire.complete() && program.complete() && hex(digest).eq_ignore_ascii_case(expected_hash)
+}
+
 /// Turns downloaded chunks into the program's bytes: gunzips them when the download is the .gz.
 enum Unpack {
     Plain,
-    Gzip(Box<flate2::write::GzDecoder<Vec<u8>>>),
+    Gzip(Box<flate2::write::GzDecoder<GzipOutput>>),
 }
 
 impl Unpack {
+    fn gzip(size: u64) -> Self {
+        Self::Gzip(Box::new(flate2::write::GzDecoder::new(GzipOutput {
+            bytes: Vec::new(),
+            budget: ByteBudget::new(size),
+        })))
+    }
+
     fn feed(&mut self, chunk: &[u8]) -> std::io::Result<Vec<u8>> {
         match self {
             Unpack::Plain => Ok(chunk.to_vec()),
             Unpack::Gzip(gz) => {
                 gz.write_all(chunk)?;
-                Ok(std::mem::take(gz.get_mut()))
+                Ok(std::mem::take(&mut gz.get_mut().bytes))
             }
         }
     }
@@ -385,7 +456,7 @@ impl Unpack {
     fn finish(self) -> std::io::Result<Vec<u8>> {
         match self {
             Unpack::Plain => Ok(Vec::new()),
-            Unpack::Gzip(gz) => gz.finish(),
+            Unpack::Gzip(gz) => gz.finish().map(|output| output.bytes),
         }
     }
 }
@@ -409,7 +480,7 @@ async fn download_update(
         remove_partial(dest).await?;
     }
     if let (Some(url), Some(size)) = (&file.gz_url, file.gz_size) {
-        let unpack = Unpack::Gzip(Box::new(flate2::write::GzDecoder::new(Vec::new())));
+        let unpack = Unpack::gzip(file.size);
         if download(app, file, dest, url, size, unpack).await.is_ok() {
             return Ok(());
         }
@@ -549,9 +620,10 @@ async fn download(
         .await
         .map_err(|e| e.to_string())?;
     let mut hash = Sha256::new();
-    let mut received = 0u64;
-    let mut written = 0u64;
+    let mut wire = ByteBudget::new(total);
+    let mut program = ByteBudget::new(file.size);
     let damaged = || format!("The {} download is damaged. Try again.", file.role);
+    let too_large = || format!("The {} download is larger than expected.", file.role);
     loop {
         let chunk = response
             .chunk()
@@ -559,19 +631,14 @@ async fn download(
             .map_err(|e| format!("Downloading the {}: {e}", file.role))?;
         let bytes = match &chunk {
             Some(chunk) => {
-                received += chunk.len() as u64;
+                wire.add(chunk.len()).map_err(|_| too_large())?;
                 unpack.feed(chunk)
             }
+            None if !wire.complete() => return Err(damaged()),
             None => std::mem::replace(&mut unpack, Unpack::Plain).finish(),
         }
         .map_err(|_| damaged())?;
-        written += bytes.len() as u64;
-        if received > total || written > file.size {
-            return Err(format!(
-                "The {} download is larger than expected.",
-                file.role
-            ));
-        }
+        program.add(bytes.len()).map_err(|_| too_large())?;
         hash.update(&bytes);
         out.write_all(&bytes).await.map_err(|e| e.to_string())?;
         if chunk.is_none() {
@@ -581,14 +648,14 @@ async fn download(
             "runtime-progress",
             Progress {
                 role: file.role.clone(),
-                received,
+                received: wire.used,
                 total,
             },
         );
     }
     out.flush().await.map_err(|e| e.to_string())?;
     drop(out);
-    if hex(&hash.finalize()) != file.sha256.to_ascii_lowercase() {
+    if !download_complete(&wire, &program, &hash.finalize(), &file.sha256) {
         return Err(damaged());
     }
     Ok(())
@@ -759,6 +826,93 @@ pub async fn agent_shutdown() {
 mod tests {
     use super::*;
 
+    fn gzip_bytes(bytes: &[u8]) -> std::io::Result<Vec<u8>> {
+        let compression = flate2::Compression::default();
+        let mut encoder = flate2::write::GzEncoder::new(Vec::new(), compression);
+        std::io::Write::write_all(&mut encoder, bytes)?;
+        encoder.finish()
+    }
+
+    fn decode_in_parts(bytes: &[u8], limit: u64) -> std::io::Result<Vec<u8>> {
+        let mut unpack = Unpack::gzip(limit);
+        let mut decoded = Vec::new();
+        for chunk in bytes.chunks(7) {
+            decoded.extend(unpack.feed(chunk)?);
+        }
+        decoded.extend(unpack.finish()?);
+        Ok(decoded)
+    }
+
+    #[test]
+    fn gzip_buffer_keeps_its_bound_across_drained_chunks() -> std::io::Result<()> {
+        let mut output = GzipOutput {
+            bytes: Vec::new(),
+            budget: ByteBudget::new(5),
+        };
+        std::io::Write::write_all(&mut output, b"abc")?;
+        assert_eq!(std::mem::take(&mut output.bytes).as_slice(), b"abc");
+        assert!(std::io::Write::write_all(&mut output, b"def").is_err());
+        assert!(output.bytes.is_empty());
+        assert_eq!(output.budget.used, 3);
+        std::io::Write::write_all(&mut output, b"de")?;
+        assert!(output.budget.complete());
+        assert_eq!(std::mem::take(&mut output.bytes).as_slice(), b"de");
+        assert!(std::io::Write::write_all(&mut output, b"x").is_err());
+        assert!(output.bytes.is_empty());
+        Ok(())
+    }
+
+    #[test]
+    fn gzip_decode_enforces_output_bound_and_complete_trailer() -> std::io::Result<()> {
+        let source = vec![b'a'; 16_384];
+        let encoded = gzip_bytes(&source)?;
+        let decoded = decode_in_parts(&encoded, 16_384)?;
+        assert_eq!(decoded, source);
+        let compressed_size = u64::try_from(encoded.len()).map_err(std::io::Error::other)?;
+        let mut wire = ByteBudget::new(compressed_size);
+        let mut program = ByteBudget::new(16_384);
+        wire.add(encoded.len())?;
+        program.add(decoded.len())?;
+        let digest = Sha256::digest(&decoded);
+        assert!(download_complete(&wire, &program, &digest, &hex(&digest)));
+        assert!(decode_in_parts(&encoded, 16_383).is_err());
+        assert!(decode_in_parts(&encoded[..encoded.len() - 1], 16_384).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn download_receipt_requires_both_exact_lengths_and_hash() -> std::io::Result<()> {
+        let bytes = b"synthetic program";
+        let size = u64::try_from(bytes.len()).map_err(std::io::Error::other)?;
+        let mut plain = Unpack::Plain;
+        assert_eq!(plain.feed(bytes)?.as_slice(), bytes);
+        assert!(plain.finish()?.is_empty());
+
+        let mut program = ByteBudget::new(size);
+        let mut wire = ByteBudget::new(size);
+        program.add(bytes.len())?;
+        wire.add(bytes.len())?;
+        assert!(wire.add(1).is_err());
+        assert!(program.add(1).is_err());
+        let mut full = ByteBudget {
+            limit: u64::MAX,
+            used: u64::MAX,
+        };
+        assert!(full.add(1).is_err());
+        assert!(full.complete());
+        let digest = Sha256::digest(bytes);
+        let expected = hex(&digest);
+        assert!(download_complete(&wire, &program, &digest, &expected));
+
+        let mut short_wire = ByteBudget::new(size + 1);
+        short_wire.add(bytes.len())?;
+        assert!(!download_complete(&short_wire, &program, &digest, &expected));
+        assert!(!download_complete(&wire, &short_wire, &digest, &expected));
+        let wrong = hex(&Sha256::digest(b"wrong program"));
+        assert!(!download_complete(&wire, &program, &digest, &wrong));
+        Ok(())
+    }
+
     const WINDOWS: &str = "windows-x86_64";
     const LINUX_X64: &str = "linux-x86_64";
     const LINUX_ARM64: &str = "linux-aarch64";
@@ -791,6 +945,71 @@ mod tests {
             assert_eq!(status.latest.as_deref(), Some("v0.2.1"));
             assert!(status.error.is_none());
         }
+    }
+
+    #[test]
+    fn runtime_pair_selects_exact_roles_in_order() -> Result<(), String> {
+        let manifest = release(&[
+            ("agent", LINUX_ARM64),
+            ("server", WINDOWS),
+            ("agent", LINUX_X64),
+            ("server", LINUX_ARM64),
+            ("server", LINUX_X64),
+            ("agent", WINDOWS),
+            ("agent", "linux-AARCH64"),
+        ]);
+        for (target, server, agent) in [
+            (WINDOWS, 1, 5),
+            (LINUX_X64, 4, 2),
+            (LINUX_ARM64, 3, 0),
+        ] {
+            let [actual_server, actual_agent] = runtime_pair(&manifest, target)?;
+            assert!(std::ptr::eq(actual_server, &manifest.files[server]));
+            assert!(std::ptr::eq(actual_agent, &manifest.files[agent]));
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn ambiguous_target_does_not_offer_or_resolve_a_runtime() {
+        for role in ["server", "agent"] {
+            let manifest = release(&[
+                ("server", LINUX_ARM64),
+                ("agent", LINUX_ARM64),
+                (role, LINUX_ARM64),
+                ("server", WINDOWS),
+                ("agent", WINDOWS),
+            ]);
+            let message = format!("This release has multiple {role} files for {LINUX_ARM64}.");
+            assert_eq!(
+                runtime_pair(&manifest, LINUX_ARM64).err().as_deref(),
+                Some(message.as_str())
+            );
+            assert!(runtime_pair(&manifest, WINDOWS).is_ok());
+            let installed = Some("v0.2.0".into());
+            let status = status_for_runtime_target(installed, Ok(manifest), LINUX_ARM64);
+            assert_eq!(status.installed.as_deref(), Some("v0.2.0"));
+            assert!(status.latest.is_none());
+            assert_eq!(status.error.as_deref(), Some(message.as_str()));
+        }
+    }
+
+    #[test]
+    fn incomplete_or_unsupported_target_cannot_resolve_a_runtime() {
+        let manifest = release(&[
+            ("server", LINUX_ARM64),
+            ("agent", LINUX_X64),
+            ("server", "experimental"),
+            ("agent", "experimental"),
+        ]);
+        assert_eq!(
+            runtime_pair(&manifest, LINUX_ARM64).err().as_deref(),
+            Some("This release has no agent for linux-aarch64.")
+        );
+        assert_eq!(
+            runtime_pair(&manifest, "experimental").err().as_deref(),
+            Some("This platform has no supported server runtime.")
+        );
     }
 
     #[test]

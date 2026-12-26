@@ -1,0 +1,42 @@
+{
+  "bindings": {
+    "depot": {
+      "owner": "com/simibubi/create/content/logistics/depot/DepotBlock",
+      "super": "net/minecraft/world/level/block/Block",
+      "constructor": "(Lnet/minecraft/world/level/block/state/BlockBehaviour$Properties;)V",
+      "properties": [
+        "waterlogged"
+      ],
+      "boolean_constants": true
+    }
+  },
+  "enums": {
+    "belt_part": {
+      "owner": "com/simibubi/create/content/kinetics/belt/BeltBlock",
+      "field": "PART",
+      "property": "part",
+      "enum": "com/simibubi/create/content/kinetics/belt/BeltPart",
+      "serialization": "catnip_root",
+      "variants": [
+        "START",
+        "MIDDLE",
+        "END",
+        "PULLEY"
+      ]
+    },
+    "belt_slope": {
+      "owner": "com/simibubi/create/content/kinetics/belt/BeltBlock",
+      "field": "SLOPE",
+      "property": "slope",
+      "enum": "com/simibubi/create/content/kinetics/belt/BeltSlope",
+      "serialization": "catnip_root",
+      "variants": [
+        "HORIZONTAL",
+        "UPWARD",
+        "DOWNWARD",
+        "VERTICAL",
+        "SIDEWAYS"
+      ]
+    }
+  }
+}

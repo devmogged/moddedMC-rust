@@ -19,6 +19,290 @@ import port_checks
 import port_motion_checks
 
 
+def load_tests(loader, tests, pattern):
+    # Standard Scripts CI selects test_port_*.py; include the real runner's profile integration there.
+    from test_native_batch import NativeBatchTest
+    tests.addTest(NativeBatchTest("test_real_runner_one_failure_is_not_a_green_batch"))
+    return tests
+
+
+class CohortChecks(unittest.TestCase):
+    def setUp(self):
+        self.repo = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.rev = "a" * 40
+
+    def test_cohort_work_conservation_and_failure_isolation(self):
+        import threading
+        import importer_cohort as q
+        barrier = threading.Barrier(2)
+        seen, updates = [], {}
+        tasks = {name: dict(id=name, kind=kind, jobs=jobs, after=after) for name, kind, jobs, after in
+                 [("a", "native", 2, []), ("b", "native", 1, []), ("child", "stock", 0, ["a"]),
+                  ("other", "stock", 0, ["b"]), ("later", "stock", 0, ["other"])]}
+        def work(row):
+            if row["id"] in ("a", "b"):
+                barrier.wait(timeout=5)
+            seen.append(row["id"])
+            return {"ok": row["id"] != "a"}
+        self.assertFalse(q.drain(tasks, 3, work, lambda n, event: updates.setdefault(n, []).append(event)))
+        self.assertNotIn("child", seen)
+        self.assertLess(seen.index("other"), seen.index("later"))
+        self.assertEqual(updates["child"][-1]["status"], "blocked")
+        self.assertEqual([e["status"] for e in updates["other"]], ["eligible", "running", "passed"])
+
+    def test_verify_tracked_bytes_with_real_git(self):
+        import subprocess
+        import importer_cohort as q
+        def git(*args):
+            return subprocess.check_output(["git", "-C", str(self.repo), *args]).decode().strip()
+        git("init", "-q")
+        data = self.repo / "check.txt"
+        data.write_bytes(b"fixture\n")
+        scene = self.repo / "tests" / "client" / "demo.txt"
+        scene.parent.mkdir(parents=True)
+        scene.write_text("config-file ../owned.toml demo.toml\n", encoding="utf-8")
+        dep = self.repo / "tests" / "owned.toml"
+        dep.write_bytes(b"owner\n")
+        git("add", "check.txt", "tests")
+        git("-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-qm", "tracked")
+        oid = git("rev-parse", "HEAD")
+        self.assertEqual(q.tracked(self.repo, oid, "check.txt"), data)
+        q.stock_fixture_inputs(self.repo, oid, scene)
+        dep.write_text("changed\n", encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "regular file"):
+            q.stock_fixture_inputs(self.repo, oid, scene)
+        data.write_bytes(b"new bytes\n")
+        with self.assertRaisesRegex(ValueError, "regular file"):
+            q.tracked(self.repo, oid, "check.txt")
+
+    def test_cohort_no_shell_cyclic_plan_or_unapproved_revision(self):
+        import copy
+        import importer_cohort as q
+        plan = dict(version=1, revision=self.rev, tasks=[dict(id="a", kind="check", package="counter", after=[])])
+        q.precheck(plan, 1)
+        bad = copy.deepcopy(plan)
+        bad["tasks"][0]["after"] = ["a"]
+        with self.assertRaises(ValueError):
+            q.precheck(bad, 1)
+        for change in [dict(command="date"), dict(kind="shell"), dict(after=["missing"])]:
+            bad = copy.deepcopy(plan)
+            bad["tasks"][0].update(change)
+            with self.assertRaises(ValueError):
+                q.precheck(bad, 1)
+        path = self.repo / "plan.json"
+        path.write_text(json.dumps(plan), encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "changed plan"):
+            q.read_json(path, "0" * 64)
+        with self.assertRaises(ValueError):
+            q.reserve({30001}, 30000)
+
+
+    def test_cohort_native_v3_python_runner_precheck_and_prep(self):
+        import hashlib
+        import importer_cohort as q
+        import native_batch as nb
+
+        runner = self.repo / "python_runner.sh"
+        runner.write_bytes(b"#!/bin/sh\nexit 0\n")
+        runner.chmod(0o755)
+        runner_sha = hashlib.sha256(runner.read_bytes()).hexdigest()
+
+        manifest_obj = {
+            "version": 3,
+            "revision": self.rev,
+            "profile": "importer",
+            "python_sha256": runner_sha,
+            "server": {"path": "/tmp/server", "sha256": "1" * 64},
+            "bot": {"path": "/tmp/bot", "sha256": "2" * 64},
+            "mods_directory": "/tmp/mods",
+            "packages": ["sample"],
+            "asset_jars": [],
+            "cases": [{"name": "sample", "port": 30010, "seed": 1}],
+        }
+        manifest_path = self.repo / "native_v3.json"
+        nb.put(manifest_path, manifest_obj)
+        manifest_sha = hashlib.sha256(manifest_path.read_bytes()).hexdigest()
+
+        plan = {
+            "version": 1,
+            "revision": self.rev,
+            "tasks": [{
+                "id": "fast-native",
+                "kind": "native",
+                "after": [],
+                "manifest": {"path": str(manifest_path), "sha256": manifest_sha},
+                "python": str(runner),
+                "jobs": 1,
+            }],
+        }
+        q.precheck(plan, 2)
+        admitted_manifest, admitted_runner = q.prep(plan["tasks"][0], self.repo, self.rev)
+        self.assertEqual(admitted_manifest["version"], 3)
+        self.assertEqual(admitted_runner, runner.resolve())
+
+        bad_both = {
+            "version": 1,
+            "revision": self.rev,
+            "tasks": [{
+                "id": "bad-both",
+                "kind": "native",
+                "after": [],
+                "manifest": {"path": str(manifest_path), "sha256": manifest_sha},
+                "python": str(runner),
+                "pwsh": str(runner),
+                "jobs": 1,
+            }],
+        }
+        with self.assertRaisesRegex(ValueError, "exactly one of pwsh or python"):
+            q.precheck(bad_both, 2)
+
+        bad_mismatch = {
+            "id": "bad-mismatch",
+            "kind": "native",
+            "after": [],
+            "manifest": {"path": str(manifest_path), "sha256": manifest_sha},
+            "pwsh": str(runner),
+            "jobs": 1,
+        }
+        with self.assertRaisesRegex(ValueError, "v3 manifest requires python runner"):
+            q.prep(bad_mismatch, self.repo, self.rev)
+
+
+    def test_cohort_stock_batch_precheck_and_parallel_stock_slots(self):
+        import threading
+        import importer_cohort as q
+
+        kit = {
+            "server": {"path": "/tmp/server", "sha256": "1" * 64},
+            "bot": {"path": "/tmp/bot", "sha256": "2" * 64},
+            "mods_directory": "/tmp/mods",
+            "packages": {"sample.mmc": "3" * 64},
+            "asset_jars": [],
+        }
+        rig = {
+            "gradle_home": "/tmp/gradle",
+            "java": {"path": "/tmp/java", "sha256": "4" * 64},
+            "pwsh": {"path": "/tmp/pwsh", "sha256": "5" * 64},
+            "companion": {"path": "/tmp/comp.jar", "sha256": "6" * 64},
+        }
+        harness = {"path": "/tmp/harness", "sha256": "7" * 64}
+        plan = {
+            "version": 1,
+            "revision": self.rev,
+            "tasks": [
+                {"id": "batch-a", "kind": "stock", "after": [], "scenarios": ["mod/s1", "mod/s2"],
+                 "port": 31000, "kit": kit, "harness": harness, "rigs": False, "rig": rig},
+                {"id": "batch-b", "kind": "stock", "after": [], "scenarios": ["mod/s3"],
+                 "port": 31004, "kit": kit, "harness": harness, "rigs": False, "rig": rig},
+            ],
+        }
+        tasks, ports = q.precheck(plan, 2)
+        self.assertEqual(ports, {31000, 31001, 31002, 31003, 31004, 31005})
+
+        bad_overlap = {
+            "version": 1,
+            "revision": self.rev,
+            "tasks": [
+                {"id": "batch-a", "kind": "stock", "after": [], "scenarios": ["mod/s1", "mod/s2"],
+                 "port": 31000, "kit": kit, "harness": harness, "rigs": False, "rig": rig},
+                {"id": "batch-b", "kind": "stock", "after": [], "scenario": "mod/s3",
+                 "port": 31002, "kit": kit, "harness": harness, "rigs": False, "rig": rig},
+            ],
+        }
+        with self.assertRaisesRegex(ValueError, "overlapping"):
+            q.precheck(bad_overlap, 2)
+
+        barrier = threading.Barrier(2, timeout=5)
+        updates = {}
+        def run(row):
+            barrier.wait()
+            return {"ok": True}
+        ok = q.drain(tasks, 2, run, lambda n, e: updates.setdefault(n, []).append(e), stock_slots=2)
+        self.assertTrue(ok)
+        self.assertEqual([e["status"] for e in updates["batch-a"]], ["eligible", "running", "passed"])
+        self.assertEqual([e["status"] for e in updates["batch-b"]], ["eligible", "running", "passed"])
+
+    def test_cohort_duplicate_cannot_relaunch_after_unknown_result(self):
+        import importer_cohort as q
+        plan = dict(version=1, revision=self.rev, tasks=[dict(id="one", kind="check", package="absent", after=[])])
+        self.assertEqual(q.dispatch(plan, 1, self.repo, False), 1)
+        root = self.repo / "run/importer-cohorts" / q.digest_obj(plan)
+        self.assertEqual(json.loads((root / "one/state.json").read_bytes())["status"], "blocked")
+        (root / "result.json").unlink()  # Simulate loss of terminal receipt, not permission to replay.
+        prior = q.status(plan, self.repo)
+        self.assertEqual(prior["status"], "unconfirmed")
+        self.assertEqual(prior["tasks"]["one"]["status"], "blocked")
+        self.assertIn("reason", prior["tasks"]["one"])
+        with self.assertRaises(FileExistsError):
+            q.dispatch(plan, 1, self.repo, False)
+
+    def test_stock_requires_actual_package_set_on_every_boot(self):
+        import hashlib
+        import importer_cohort as q
+        run = self.repo / "trial" / "case"
+        server = run / "server"
+        mods = server / "mods"
+        mods.mkdir(parents=True)
+        (mods / "sample.mmc").write_bytes(b"demo")
+        expected = {"mods_directory": str(mods), "packages": {"sample.mmc": hashlib.sha256(b"demo").hexdigest()}}
+        scene = self.repo / "scene.txt"
+        scene.write_text("start\n", encoding="utf-8")
+        report = dict(directory=str(run), scenario=str(scene), artifacts=["launcher.log", "server/console-1.log", "server/console.log"])
+        (run / "report.json").write_text(json.dumps(report), encoding="utf-8")
+        (run / "launcher.log").write_text("stock launcher\n", encoding="utf-8")
+        raw = ("INFO moddedmc: loaded sample 1.0 from mods/sample.mmc\n"
+               "INFO moddedmc: loaded 1 mods in 1ms\nStarted server; took 0s\n")
+        for name in ("console-1.log", "console.log"):
+            (server / name).write_text(raw, encoding="utf-8")
+        self.assertEqual(q.stock_boots(report, run.parent, expected, scene), 2)
+        # A reused client's earlier launcher log is not current case authority.
+        import shutil
+        report.update(status="PASS", steps=[dict(step="client click", status="PASS")])
+        (run / "report.json").write_text(json.dumps(report), encoding="utf-8")
+        other = self.repo / "other.txt"
+        other.write_text("start\n", encoding="utf-8")
+        warm = run.parent / "second"
+        shutil.copytree(server, warm / "server")
+        second = dict(report, directory=str(warm), scenario=str(other), artifacts=report["artifacts"][1:])
+        (warm / "report.json").write_text(json.dumps(second), encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "actual launcher log mismatch"):
+            q.stock_batch([report, second], 0, [scene, other], run.parent, expected)
+        other.write_text("client-config-file options.txt options.txt\nstart\n", encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "actual launcher log mismatch"):
+            q.stock_batch([report, second], 0, [scene, other], run.parent, expected)
+        # A distinct fresh case can prove its own launcher and retained boots.
+        (warm / "launcher.log").write_text("second fresh launcher\n", encoding="utf-8")
+        second["artifacts"] = ["launcher.log", *second["artifacts"]]
+        (warm / "report.json").write_text(json.dumps(second), encoding="utf-8")
+        batch = q.stock_batch([report, second], 0, [scene, other], run.parent, expected)
+        self.assertEqual([r["verified_package_boots"] for r in batch], [2, 2])
+        self.assertEqual([r["launcher"] for r in batch], [str(run / "launcher.log"), str(warm / "launcher.log")])
+        failed = q.stock_batch([report, second], 7, [scene, other], run.parent, expected)
+        self.assertEqual([r["status"] for r in failed], ["failed", "failed"])
+        self.assertTrue(all("verified_package_boots" not in r for r in failed))
+        (server / "console-1.log").write_text(raw + "moddedmc: sample: registration failed\n", encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "registration failure"):
+            q.stock_boots(report, run.parent, expected, scene)
+        (server / "console-1.log").write_text("Started server; took 0s\n" + raw, encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "boot kit"):
+            q.stock_boots(report, run.parent, expected, scene)
+
+    def test_actual_importer_entrypoint_and_privacy_guard(self):
+        import importer_cohort as q
+        import subprocess
+        import sys
+        plan = self.repo / "plan.json"
+        plan.write_bytes(b"{}")
+        cli = Path(port_batch.__file__).resolve()
+        proc = subprocess.run([sys.executable, "-B", str(cli), "--run-cohort", str(plan),
+                              "--sha256", "0" * 64], capture_output=True, cwd=self.repo)
+        self.assertNotEqual(proc.returncode, 0)
+        self.assertIn(b"changed plan", proc.stderr)
+        with self.assertRaisesRegex(ValueError, "Drive"):
+            q.check_mountinfo("30 25 0:9 / /content/drive rw - fuse.drive DriveFS ro\n")
+        q.check_mountinfo("20 5 0:1 / /content rw - ext4 tmp rw\n")
+
+
 class GameplayChecks(unittest.TestCase):
     def setUp(self):
         self.root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
@@ -759,6 +1043,23 @@ class GameplayChecks(unittest.TestCase):
         row["stale"] = [use + " missing fixture"]
         with self.assertRaisesRegex(ValueError, "missing fixture"):
             port_checks.actions(row, True)
+
+    def test_list_handwritten_checks_keeps_missing_links_visible_without_launching(self):
+        self.package("demo")
+        self.package("food")
+        row = dict(**self.entries[0], sha256="a" * 64,
+                   hooks=[dict(owner="demo/Events", method=method) for method in ("use()V", "other()V")],
+                   actions={"demo/Events.use()V": dict(scenarios=["place"], client=["demo-screen"])})
+        with (patch.object(port_checks.port_hooks, "report", return_value={"releases": [row]}),
+              redirect_stdout(io.StringIO()) as output):
+            rc = port_batch.main([str(self.jar), "--port-dir", str(self.root / "demo"), "--verify-actions",
+                                  str(self.root), "--select", "mechanic:*", "--list-scenarios", "--json"])
+        report = json.loads(output.getvalue())
+        self.assertEqual(rc, 1)
+        self.assertEqual(report["releases"][0]["unlinked"], ["demo/Events.other()V"])
+        self.assertEqual(report["client"], ["demo-screen"])
+        self.assertEqual(report["cases"][0]["scenario"], "place")
+        self.assertEqual(report["cases"][0]["status"], "pending")
 
     def test_only_named_native_packages_and_explicit_scenarios_are_admitted(self):
         args = SimpleNamespace(scenario=["place", "place"], with_package=["extra"])

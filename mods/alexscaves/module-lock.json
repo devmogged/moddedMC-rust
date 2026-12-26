@@ -4,6 +4,13 @@
     "alexscaves"
   ],
   "modules": {
+    "block_defaults": {
+      "path": "src/release_block_defaults.rs",
+      "rules": {
+        "block_defaults-rules.json": "e99b69e56336d512ba87a7324f7c6ea84ba3b8842848b54a4296dafd25759f9e"
+      },
+      "sha256": "5a3b73a2ecf8175253f6fa4c9e1248b0813c7ce8207ae8d474317c7fd4e3c68c"
+    },
     "book": {
       "path": "src/release_book.rs",
       "rules": {
@@ -87,9 +94,9 @@
     "layouts": {
       "path": "src/release_layouts.rs",
       "rules": {
-        "layouts-rules.json": "3388022d20f549f8825fc2f03fcb21b5a86b6ce09ff64655ee99e179ad1add6d"
+        "layouts-rules.json": "ac06769b48704a75f5c66ecb1b8fba0e669f945338f5706166231517c49f9ea1"
       },
-      "sha256": "cb72c70a9bd17cbbf5577f1cfb48771c623b6d61c08158c2a263f0184596957c"
+      "sha256": "c428bf0482152c4cd62e8a76fedbd85f97f8405fc2f5a4ca9aa3e729408191e2"
     },
     "machine": {
       "path": "src/release_machine_recipes.rs",
@@ -101,9 +108,9 @@
     "machine_owners": {
       "path": "src/release_machine_owners.rs",
       "rules": {
-        "machine_owners-rules.json": "36e0588c683f4028d7785ec2eca6acbb265562b761d50df232260c4a3f69a849"
+        "machine_owners-rules.json": "425c8a8a789f078338b799448dc4ae627548a786d5858458b805e79a5d467a4d"
       },
-      "sha256": "265e682ddd98cc31dc9ce99ca4ed547f5d0ca7bcddc6dba08199951f57d14744"
+      "sha256": "b6ead85fcb9a081bc909f6bde8f1642cbb3d411606fa98246d4860f56745d173"
     },
     "maps": {
       "path": "src/release_item_maps.rs",
@@ -115,9 +122,9 @@
     "persisted": {
       "path": "src/release_saved_fields.rs",
       "rules": {
-        "persisted-rules.json": "dc2c65188757d0d20514b1fe09cf2c151f7cca387df1d3190403e5d1e7f83eef"
+        "persisted-rules.json": "bde05b8ef79b8c94878cb42ee901d0616d8f7a546315f5424d265922f99bbe50"
       },
-      "sha256": "b5e95b16816150583e8d1873b00fc58ca300ab86a3d508471c6796e5c5d68dd8"
+      "sha256": "ca0beee31a2a4580440e78a51f0e812674622cea056e8e0bc085076b848a1eac"
     },
     "settings": {
       "path": "src/release_settings.rs",

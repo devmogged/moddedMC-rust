@@ -6,10 +6,12 @@ import fnmatch
 import hashlib
 import json
 import os
+import pickle
 import re
 import sys
 import tempfile
 import zipfile
+import zlib
 from collections import Counter, OrderedDict
 from contextlib import contextmanager
 from contextvars import ContextVar
@@ -322,6 +324,158 @@ def _release_stamp(source):
     return info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns
 
 
+_DISK_CACHE_SCHEMA = 1
+_DISK_CACHE_MAX_BYTES = 64 << 20
+_DISK_CACHE_TRIM_BYTES = 48 << 20
+_DISK_CACHE_MAX_FILES = 128
+_DISK_CACHE_MAX_ENTRY_BYTES = 8 << 20
+_DISK_CACHE_MIN_JAR_BYTES = 64 << 10
+
+
+def _jar_disk_cache_root(jar_size=None):
+    if os.environ.get("MMC_PORT_NO_JAR_CACHE", "").strip().lower() in {"1", "true", "yes"}:
+        return None
+    override = os.environ.get("MMC_PORT_JAR_CACHE_DIR", "").strip()
+    if override:
+        return Path(override)
+    if jar_size is not None and jar_size < _DISK_CACHE_MIN_JAR_BYTES:
+        return None
+    return Path(__file__).resolve().parent.parent / "cache" / "port-jar-index"
+
+
+def _jar_disk_cache_path(root, key):
+    sha256, basin_bucket, normalize, inventory_progression = key
+    digest = hashlib.sha256(
+        (f"v{_DISK_CACHE_SCHEMA}\0{sha256}\0{basin_bucket}\0{int(normalize)}\0{int(inventory_progression)}"
+         f"\0{MAX_ENTRIES}\0{MAX_MEMBER}\0{MAX_TOTAL}").encode("utf-8")
+    ).hexdigest()[:32]
+    return root / f"{digest}.json.z"
+
+
+def _prune_jar_disk_cache(root):
+    try:
+        entries = []
+        total = 0
+        with os.scandir(root) as it:
+            for entry in it:
+                if not entry.name.endswith(".json.z") or not entry.is_file(follow_symlinks=False):
+                    continue
+                st = entry.stat(follow_symlinks=False)
+                total += st.st_size
+                entries.append((st.st_mtime_ns, st.st_size, entry.path))
+        if len(entries) <= _DISK_CACHE_MAX_FILES and total <= _DISK_CACHE_MAX_BYTES:
+            return
+        entries.sort()
+        target_files = max(1, (_DISK_CACHE_MAX_FILES * 3) // 4)
+        remaining = len(entries)
+        for _, size, path in entries:
+            if remaining <= target_files and total <= _DISK_CACHE_TRIM_BYTES:
+                break
+            try:
+                os.unlink(path)
+                total -= size
+                remaining -= 1
+            except OSError:
+                pass
+    except OSError:
+        pass
+
+
+def _load_jar_disk_cache(key, release, jar_size):
+    root = _jar_disk_cache_root(jar_size)
+    if root is None:
+        return False
+    cache_path = _jar_disk_cache_path(root, key)
+    try:
+        raw_blob = cache_path.read_bytes()
+        obj = json.loads(zlib.decompress(raw_blob).decode("utf-8"))
+    except (OSError, zlib.error, ValueError):
+        return False
+    if (not isinstance(obj, dict)
+            or obj.get("schema") != _DISK_CACHE_SCHEMA
+            or obj.get("sha256") != key[0]
+            or obj.get("basin_bucket") != key[1]
+            or obj.get("normalize") is not key[2]
+            or obj.get("inventory_progression") is not key[3]
+            or obj.get("limits") != [MAX_ENTRIES, MAX_MEMBER, MAX_TOTAL]):
+        return False
+    try:
+        inline_bucket = obj["inline_bucket"]
+        issues = dict(obj["issues"])
+        converted = dict(obj["converted"])
+        hashes_raw = obj["hashes"]
+        data_raw = obj["data"]
+        class_paths = obj["class_paths"]
+        manifests = obj["manifests"]
+        hashes = {(k0, k1): v for k0, k1, v in hashes_raw}
+        data = ResourceRows({k: (val, raw_text.encode("utf-8")) for k, val, raw_text in data_raw})
+    except (KeyError, TypeError, ValueError, UnicodeEncodeError):
+        return False
+    try:
+        hashes = port_classfile.IndexedReleaseHashes(
+            hashes, index=port_classfile.index_class_members(class_paths, manifests))
+    except MemoryError:
+        pass
+    release.inline_bucket = inline_bucket
+    release.data = data
+    release.issues = issues
+    release.converted = converted
+    release.hashes = hashes
+    try:
+        os.utime(cache_path, None)
+    except OSError:
+        pass
+    return True
+
+
+def _save_jar_disk_cache(key, release, class_paths, manifests, jar_size):
+    root = _jar_disk_cache_root(jar_size)
+    if root is None:
+        return
+    try:
+        data_rows = []
+        for k, (val, raw) in release.data.items():
+            text = raw.decode("utf-8")
+            if text.encode("utf-8") != raw:
+                return
+            data_rows.append([k, val, text])
+        payload = {
+            "schema": _DISK_CACHE_SCHEMA,
+            "sha256": key[0],
+            "basin_bucket": key[1],
+            "normalize": key[2],
+            "inventory_progression": key[3],
+            "limits": [MAX_ENTRIES, MAX_MEMBER, MAX_TOTAL],
+            "inline_bucket": release.inline_bucket,
+            "issues": release.issues,
+            "converted": release.converted,
+            "hashes": [[k[0], k[1], v] for k, v in release.hashes.items()],
+            "data": data_rows,
+            "class_paths": class_paths,
+            "manifests": manifests,
+        }
+        blob = zlib.compress(json.dumps(payload, separators=(",", ":"), allow_nan=False).encode("utf-8"), level=1)
+        if len(blob) > _DISK_CACHE_MAX_ENTRY_BYTES:
+            return
+        root.mkdir(parents=True, exist_ok=True)
+        cache_path = _jar_disk_cache_path(root, key)
+        fd, tmp_name = tempfile.mkstemp(prefix=".tmp-jar-", suffix=".json.z", dir=root)
+        try:
+            with os.fdopen(fd, "wb") as f:
+                f.write(blob)
+            os.replace(tmp_name, cache_path)
+            tmp_name = None
+        finally:
+            if tmp_name is not None:
+                try:
+                    os.unlink(tmp_name)
+                except OSError:
+                    pass
+        _prune_jar_disk_cache(root)
+    except (OSError, ValueError, TypeError, RecursionError, MemoryError):
+        pass
+
+
 def _replay_release_visit(source, release, visit):
     """The visitor still receives actual, individually verified class/asset bytes."""
     source.seek(0)
@@ -390,10 +544,10 @@ def _remember_release(cache, key, release):
     if weight > MAX_REUSE_ESTIMATE:
         return
     try:
-        data = deepcopy(release.data)
+        data = pickle.dumps(dict(release.data), protocol=pickle.HIGHEST_PROTOCOL)
         entry = (weight, release.inline_bucket, data,
                  release.issues.copy(), release.converted.copy(), release.hashes.copy())
-    except (RecursionError, MemoryError):
+    except (RecursionError, MemoryError, pickle.PicklingError):
         # A valid source that is expensive to clone is not an invalid release.
         cache.clear()
         return
@@ -439,8 +593,8 @@ def _restore_release(cache, key, release):
     _, inline_bucket, data, issues, converted, hashes = cache[key]
     # Generator callers own their mutable JSON and metadata, not a sibling's.
     try:
-        copied = deepcopy(data)
-    except (RecursionError, MemoryError):
+        copied = ResourceRows(pickle.loads(data))
+    except (RecursionError, MemoryError, pickle.UnpicklingError):
         cache.pop(key)
         return False
     release.inline_bucket = inline_bucket
@@ -594,6 +748,18 @@ class ReleaseMembers(NamedTuple):
     hashes: dict
 
 
+def comment_only_entity_alias(path, first, second):
+    """An entity folder migration may have added only loader-ignored prose."""
+    if path.split("/")[1:3] != ["tags", "entity_type"]:
+        return False
+    if any(reason(path, value, set()) for value in (first, second)):
+        return False
+    # reason() has checked the schema, literal IDs and required booleans.
+    # Retain ordering, optionality and presence of an explicit replace flag.
+    return ({k: v for k, v in first.items() if k != "__comment"}
+            == {k: v for k, v in second.items() if k != "__comment"})
+
+
 class Release:
     @classmethod
     def members(cls, path):
@@ -659,6 +825,14 @@ class Release:
                         raise ValueError("release changed during cached analysis")
                     _remember_release(cache, key, self)
                     return
+            if key is not None and _load_jar_disk_cache(key, self, stamp[2]):
+                if visit:
+                    _replay_release_visit(source, self, visit)
+                if _release_stamp(source) != stamp:
+                    raise ValueError("release changed during cached analysis")
+                if cache is not None:
+                    _remember_release(cache, key, self)
+                return
             # Keep only bounded, ordered raw data rows while the full archive
             # is validated. Cold uncached readers retain no additional rows.
             rows = [] if cache is not None and key is not None else None
@@ -718,15 +892,17 @@ class Release:
                 # Optional indexing is not release validation. The original
                 # caller-owned hash map still supports the exact fallback.
                 pass
-            if cache is not None and key is not None:
-                # Both cache tiers require the same completely verified source.
+            if key is not None:
+                # Re-verify source before committing to either memory or disk cache.
                 source.seek(0)
                 if (hashlib.file_digest(source, "sha256").hexdigest() != self.sha256
                         or _release_stamp(source) != stamp):
                     raise ValueError("release changed during cached analysis")
-                if rows is not None:
-                    _remember_raw_release(cache, (self.sha256,), self, fabric, rows, row_weight)
-                _remember_release(cache, key, self)
+                if cache is not None:
+                    if rows is not None:
+                        _remember_raw_release(cache, (self.sha256,), self, fabric, rows, row_weight)
+                    _remember_release(cache, key, self)
+                _save_jar_disk_cache(key, self, class_paths, manifests, stamp[2])
 
     def _accept_data(self, name, raw, value, digest, issue, normalize, inventory_progression):
         kind = "data"
@@ -766,6 +942,65 @@ class Release:
                 self.issues.setdefault(name, error)
         self.data[name] = (value, raw)
         self.hashes[kind, name] = digest
+
+    def resolve_entity_tag_comments(self, exact_paths):
+        """Resolve only exact reviewed pairs, against this release's verified archive.
+
+        Normalized, raw and member-only caches intentionally do not remember a ZIP
+        alias's original spelling. Reopen only when a selected real conflict exists;
+        never change cached rows or infer the singular spelling from ZIP order.
+        """
+        pending = {key for key in exact_paths
+                   if self.issues.get(key) == "conflicting plural and singular resources"
+                   and key.split("/")[1:3] == ["tags", "entity_type"]}
+        if not pending:
+            return
+        choices = {}
+        with self.source_path.open("rb") as source:
+            stamp = _release_stamp(source)
+            if hashlib.file_digest(source, "sha256").hexdigest() != self.sha256:
+                raise ValueError("release changed before entity tag review")
+            source.seek(0)
+            with zipfile.ZipFile(source) as jar:
+                # Original intake hashes collisions in central-directory order,
+                # not local-header offset order (an archive need not sort them alike).
+                wanted = {"data/" + name for name in pending}
+                wanted.update("data/" + name.replace("/tags/entity_type/", "/tags/entity_types/", 1)
+                              for name in pending)
+                ordinal = {entry.orig_filename: i for i, entry in enumerate(jar.infolist())
+                           if entry.orig_filename in wanted}
+                for name in sorted(pending):
+                    ns, _, _, tail = name.split("/", 3)
+                    singular = "data/" + name
+                    plural = f"data/{ns}/tags/entity_types/{tail}"
+                    try:
+                        members = sorted((jar.getinfo(singular), jar.getinfo(plural)),
+                                         key=lambda info: ordinal[info.orig_filename])
+                    except KeyError:
+                        continue
+                    # The full intake already validated archive bounds and names.
+                    # Strictly compare the two exact source rows with their canonical receipt.
+                    pairs = []
+                    for member in members:
+                        raw = jar.read(member)
+                        verified_name, value, digest, issue = _release_data_evidence(member.orig_filename, raw)
+                        if verified_name != name or issue is not None:
+                            break
+                        pairs.append((member.orig_filename, value, raw, digest))
+                    if len(pairs) != 2:
+                        continue
+                    (_, first, _, d1), (_, second, _, d2) = pairs
+                    if (hashlib.sha256((d1 + d2).encode()).hexdigest() != self.hashes.get(("data", name))
+                            or not comment_only_entity_alias(name, first, second)):
+                        continue
+                    choices[name] = next((value, raw, digest) for original, value, raw, digest in pairs
+                                         if original == singular)
+            if _release_stamp(source) != stamp:
+                raise ValueError("release changed during entity tag review")
+        for name, (value, raw, digest) in choices.items():
+            self.data[name] = (value, raw)
+            self.hashes["data", name] = digest
+            del self.issues[name]
 
     def changes(self, before):
         previous = before.hashes if before else {}
@@ -892,12 +1127,27 @@ def reason(name, value, recipe_types, maps=None, *, inventory_progression=False)
 
 def local_data(port):
     root = port / "resources/data"
+    if not root.is_dir():
+        return {}
     files = {}
-    for path in root.rglob("*.json"):
-        name = canonical(path.relative_to(root).as_posix())
-        if name in files:
-            raise ValueError(f"{port}: duplicate data alias {name}")
-        files[name] = path
+    sep = os.sep
+    root_str = str(root)
+    prefix_len = len(root_str) + 1
+    stack = [root_str]
+    while stack:
+        cur = stack.pop()
+        with os.scandir(cur) as it:
+            for entry in it:
+                if entry.is_dir(follow_symlinks=True):
+                    stack.append(entry.path)
+                elif entry.name.endswith(".json"):
+                    rel = entry.path[prefix_len:]
+                    if sep != "/":
+                        rel = rel.replace(sep, "/")
+                    name = canonical(rel)
+                    if name in files:
+                        raise ValueError(f"{port}: duplicate data alias {name}")
+                    files[name] = Path(entry.path)
     return files
 
 
@@ -1094,6 +1344,13 @@ def run(args):
         args.basin_thermal_sources = thermal_sources(decode(policy.read_bytes(), policy)[0])
     after = Release(args.jar, basin_bucket=args.basin_bucket, inventory_progression=args.inventory_progression)
     before = Release(args.against, basin_bucket=args.basin_bucket, inventory_progression=args.inventory_progression) if args.against else None
+    if args.resolve_entity_tag_comments:
+        if not args.select or any(canonical(path) != path or path.split("/")[1:3] != ["tags", "entity_type"]
+                                  for path in args.select):
+            raise ValueError("expected exact --select paths for reviewed entity tag aliases")
+        after.resolve_entity_tag_comments(args.select)
+        if before:
+            before.resolve_entity_tag_comments(args.select)
     changes = list(after.changes(before))
     data = [entry["path"] for entry in changes if entry["kind"] == "data"]
     selected = set()
@@ -1224,6 +1481,8 @@ def main(argv=None):
     parser.add_argument("--inventory-progression", action="store_true", help="adopt reviewed native inventory criteria and parent chains")
     parser.add_argument("--select", action="append", help="glob below data/ using singular names (repeatable)")
     parser.add_argument("--extend-tags", action="store_true", help="append reviewed missing tag members, keeping local additions")
+    parser.add_argument("--resolve-entity-tag-comments", action="store_true",
+                        help="review exact --select entity tag aliases differing only in __comment")
     parser.add_argument("--compat-tags", nargs=2, type=Path, metavar=("CURRENT_JAR", "RESULTS"),
                         help="select missing Forge tags backed by the current release and --verify-tags")
     parser.add_argument("--reviewed-maps", action="store_true",

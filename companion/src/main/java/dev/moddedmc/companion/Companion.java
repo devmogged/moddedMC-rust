@@ -81,6 +81,7 @@ public final class Companion implements ClientModInitializer {
         private volatile Map<BlockState, List<BlockTintSource>> modelTints = Map.of();
         private volatile Map<Identifier, Map<Integer, ModelTints.Tint>> itemModelTints = Map.of();
         private volatile Map<Identifier, ItemGauges.Gauge> itemGauges = Map.of();
+        private volatile Map<Identifier, ItemEnergyGauges.Gauge> itemEnergyGauges = Map.of();
         private volatile Map<Identifier, MeasurementTools.Tool> measurementTools = Map.of();
 
         private Session(Protocol.Offer offer, GamePackFetch gamePack, int archiveBytes) {
@@ -312,6 +313,11 @@ public final class Companion implements ClientModInitializer {
         return current != null && current.carrierShapes.nonOccluding(state);
     }
 
+    public static boolean opaqueLeafCarrier(BlockState state) {
+        var current = session;
+        return current != null && current.carrierShapes.opaqueLeaf(state);
+    }
+
     public static boolean darkCarrier(BlockState state) {
         var current = session;
         return current != null && current.carrierShapes.darkCarriers().contains(state);
@@ -392,6 +398,12 @@ public final class Companion implements ClientModInitializer {
         var current = session;
         var id = stack.get(DataComponents.ITEM_MODEL);
         return current == null || id == null ? null : current.itemGauges.get(id);
+    }
+
+    public static ItemEnergyGauges.Gauge itemEnergyGauge(ItemStack stack) {
+        var current = session;
+        var id = stack.get(DataComponents.ITEM_MODEL);
+        return current == null || id == null ? null : current.itemEnergyGauges.get(id);
     }
 
     static MeasurementTools.Tool measurementTool(Identifier id) {
@@ -522,6 +534,7 @@ public final class Companion implements ClientModInitializer {
         current.modelTints = ModelTints.load(local);
         current.itemModelTints = ModelTints.loadItems(local);
         current.itemGauges = ItemGauges.load(local);
+        current.itemEnergyGauges = ItemEnergyGauges.load(local);
         current.measurementTools = MeasurementTools.load(local);
     }
 

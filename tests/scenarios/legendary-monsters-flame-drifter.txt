@@ -1,0 +1,29 @@
+# Legendary Monsters 2.2.4. A Creative observer, another Drifter, and a
+# motionless golem exercise native faction, movement, damage and drop rules.
+mods target\mods\legendary-monsters.mmc
+start
+expect moddedmc: loaded legendary-monsters
+steps legendary-monsters-drifter-arena
+# No ambient retaliation or random walks while the two allies are alone.
+wait 6
+await-cmd 5 following entity data: 60f$ && data get entity @e[tag=drifter,limit=1,x=1025.5,y=160,z=1025.5,distance=..1] Health
+await-cmd 5 following entity data: 60f$ && data get entity @e[type=minecraft:blaze,tag=!drifter,limit=1,x=1021.5,y=160,z=1025.5,distance=..1] Health
+cmd tp @e[type=minecraft:blaze,tag=!drifter,limit=1] 1019.5 160 1024.5
+cmd tp watcher 1035.5 160 1021.5
+await 20 \[bot\] teleported to .*1035\.5.*1021\.5
+# The stationary target is 16 blocks from the first Drifter, outside the
+# 12-block cast and dash range, and over 20 from the second Drifter.
+cmd summon minecraft:iron_golem 1041.5 160 1025.5 {NoAI:1b,Health:100f,Tags:["drifter_target"]}
+await-cmd 25 ^Test passed[.] Count: 1$ && execute positioned 1041.5 160 1025.5 if entity @e[tag=drifter,distance=..12]
+await-cmd 30 Iron Golem has the following entity data: (?:[1-9]?[0-9])(?:\.[0-9]+)?f$ && data get entity @e[tag=drifter_target,limit=1] Health
+cmd kill @e[tag=drifter_target]
+cmd tp @e[tag=drifter,limit=1] 1036.5 160 1025.5
+cmd kill @e[type=minecraft:item]
+cmd damage @e[tag=drifter,limit=1] 1000 minecraft:generic
+await-cmd 20 drifter-gone && execute unless entity @e[tag=drifter] run say drifter-gone
+await-cmd 10 count: [1-7], id: "legendary_monsters:enderitium_gem" && data get entity @e[type=minecraft:item,nbt={Item:{id:"legendary_monsters:enderitium_gem"}},limit=1] Item
+await-cmd 10 count: (?:[5-9]|1[0-4]), id: "legendary_monsters:bottle_of_annihilation" && data get entity @e[type=minecraft:item,nbt={Item:{id:"legendary_monsters:bottle_of_annihilation"}},limit=1] Item
+await-cmd 5 no-rods && execute unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:blaze_rod"}}] run say no-rods
+bot quit
+stop
+reject-log (?i)panicked|failed to register|\[bot\] error:|Unknown item|BlockOutOfReach

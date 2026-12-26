@@ -24,7 +24,11 @@ public record ScreenLayout(int version, String title, int width, int height, Str
     public record Button(int slot, int x, int y, int u, int v, int hoverV, int pressedV,
                          int width, int height, String enabledWhen, String label, String atlas,
                          boolean vanilla, List<Integer> requiredSlots, Integer hoverU, Icon icon,
-                         String visibleWhen, String textKey, Integer textColor) {}
+                         String visibleWhen, String textKey, Integer textColor, String cursorWhen, String labelKey) {
+        boolean acceptsCursor(boolean cursorEmpty, boolean markerAllows) {
+            return cursorEmpty || (cursorWhen != null && markerAllows);
+        }
+    }
     public record Icon(int u, int v, String when, int activeU, int activeV) {}
     public record NumberField(int x, int y, int width, int height) {}
     public record Label(int x, int y, int color, String text, boolean centered) {}
@@ -106,6 +110,8 @@ public record ScreenLayout(int version, String title, int width, int height, Str
                     || (button.vanilla && (button.hoverU != null || button.textKey != null))
                     || (button.textColor != null && button.textKey == null)
                     || !key(button.enabledWhen) || !key(button.visibleWhen) || !key(button.textKey)
+                    || !key(button.cursorWhen) || (button.cursorWhen != null && button.slot != stateSlot)
+                    || !key(button.labelKey)
                     || button.label == null || button.label.length() > 256) return false;
             if (button.icon != null) {
                 var icon = button.icon;

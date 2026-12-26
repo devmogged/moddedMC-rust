@@ -1,0 +1,7 @@
+await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @e[type=railways:conductor,tag=qa_3079_rider]
+await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,tag=qa_3079_root]
+await-cmd 15 RootAttached3079$ && execute as @e[type=railways:conductor,tag=qa_3079_rider,limit=1] on vehicle if entity @s[type=minecraft:item_display,tag=qa_3079_root,x=2450.5,y=101.0625,z=2449.5,distance=..0.01,nbt={data:{"create:seat":{}}}] run say RootAttached3079
+await-cmd 12 ^Test passed$ && execute if data entity @e[type=minecraft:item_display,tag=qa_3079_root,limit=1] Passengers[{Tags:["qa_3079_rider"],data:{moddedmc:{mob:"railways:conductor"}}}]
+await-cmd 12 ^Test passed$ && execute if data entity @e[type=railways:conductor,tag=qa_3079_rider,limit=1] {equipment:{head:{id:"railways:blue_conductor_cap"}}}
+await-cmd 12 entity data: \[I; ?-?\d+, ?-?\d+, ?-?\d+, ?-?\d+\]$ && data get entity @e[type=minecraft:item_display,tag=qa_3079_root,limit=1] UUID
+await-cmd 12 entity data: \[I; ?-?\d+, ?-?\d+, ?-?\d+, ?-?\d+\]$ && data get entity @e[type=railways:conductor,tag=qa_3079_rider,limit=1] UUID
