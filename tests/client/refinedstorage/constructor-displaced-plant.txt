@@ -63,8 +63,8 @@ client screenshot {"name":"constructor-retained-flower"}
 client close_screen
 # Refuse an existing three-candle source and a real full lava source.
 cmd setblock 0 150 0 minecraft:stone
-# A two-block sunflower is not a one-cell harvest. This facing side touches
-# its lower half; neither half, either balance or native drops may change.
+# The same paid machine now admits the exact paired sunflower. This facing
+# side touches the lower half: one whole measure buys both cells and one native drop.
 cmd execute if block 2 149 0 minecraft:grass_block
 expect Test passed
 cmd setblock 2 150 0 minecraft:sunflower[half=lower]
@@ -73,9 +73,16 @@ expect Test passed
 cmd data merge block -1 150 0 {refinedstorage_storage_block:{tier:"64b",fluids:[{id:"minecraft:water",amount:1700L},{id:"minecraft:lava",amount:1000L}]}}
 cmd setblock 0 150 0 refinedstorage:creative_controller
 tick 45
-cmd execute if block 2 150 0 minecraft:sunflower[half=lower] if block 2 151 0 minecraft:sunflower[half=upper] if data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1700L}] if data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1000L}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:sunflower"}}]
-expect Test passed
+cmd execute if block 2 150 0 minecraft:water[level=0] if block 2 151 0 minecraft:air if data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:700L}] if data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1000L}] if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:sunflower",count:1}}] unless data entity TestClient Inventory[{id:"minecraft:sunflower"}] run say RS_CONSTRUCTOR_LOWER_SUNFLOWER_PAID
+expect \bRS_CONSTRUCTOR_LOWER_SUNFLOWER_PAID$
 cmd setblock 0 150 0 minecraft:stone
+cmd tp TestClient 2.5 150.4 0.5 0 0
+client-step 40 wait_ticks {"ticks":30}
+cmd execute if data entity TestClient Inventory[{id:"minecraft:sunflower",count:1}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:sunflower"}}] run say RS_CONSTRUCTOR_LOWER_SUNFLOWER_PICKED
+expect \bRS_CONSTRUCTOR_LOWER_SUNFLOWER_PICKED$
+cmd tp TestClient 2.5 150 3.5 180 25
+# Restore the original fixture amount for the separate unchanged source refusals.
+cmd data merge block -1 150 0 {refinedstorage_storage_block:{tier:"64b",fluids:[{id:"minecraft:water",amount:1700L},{id:"minecraft:lava",amount:1000L}]}}
 cmd setblock 2 151 0 minecraft:air
 cmd setblock 2 150 0 minecraft:red_candle[candles=3,lit=false,waterlogged=true]
 cmd execute if data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1700L}] if data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1000L}]
