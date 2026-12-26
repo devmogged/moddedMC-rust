@@ -284,6 +284,80 @@ export function formatMarkdown(report) {
   return `${lines.join('\n')}\n`;
 }
 
+
+const receiptHash = (value, digits) => typeof value === 'string' && value.length === digits
+  && value.match(/^[0-9a-f]+$/)?.[0] === value ? value : null;
+const receiptInteger = (value, min = 0, max = Number.MAX_SAFE_INTEGER) =>
+  Number.isSafeInteger(value) && value >= min && value <= max ? value : null;
+const receiptNumber = (value) => Number.isFinite(value) && value >= 0 ? value : null;
+const receiptText = (value, pattern) => typeof value === 'string' && value.match(pattern)?.[0] === value
+  ? value : null;
+
+function receiptArtifact(value) {
+  const sha256 = receiptHash(value?.sha256, 64);
+  const bytes = receiptInteger(value?.bytes, 1);
+  // Deliberately do not retain paths from the local input manifest.
+  return sha256 && bytes !== null ? { sha256, bytes } : null;
+}
+
+function receiptRun(summary) {
+  if (!summary || typeof summary !== 'object') return null;
+  const inputs = summary.inputs;
+  const ticks = Array.isArray(summary.tick_windows) && summary.tick_windows.length <= 4096
+    ? summary.tick_windows : null;
+  const tickCounts = ticks?.map(t => receiptInteger(t?.ticks, 1));
+  const measuredTicks = tickCounts?.every(n => n !== null)
+    ? receiptInteger(tickCounts.reduce((n, count) => n + count, 0)) : null;
+  const window = Array.isArray(summary.windows) ? summary.windows.at(-1) : null;
+  const partial = extractMetrics(summary).partial;
+  const metricKeys = ['tick_mean_ms', 'tick_p99_ms', 'cpu_seconds', 'steady_rss_mb',
+    'peak_rss_mb', 'wire_kib_per_min', 'storage_kib'];
+  return {
+    server: receiptArtifact(inputs?.exe), bot: receiptArtifact(inputs?.bot),
+    scenario: receiptArtifact(inputs?.scenario),
+    // This is the argument supplied by the caller, not an assertion about how the binary was built.
+    server_commit_argument: receiptText(inputs?.server_commit, /^[0-9a-f]{7,40}$/),
+    harness_commit: receiptHash(inputs?.harness_commit, 40),
+    cpu: receiptText(inputs?.cpu, /^(?:AMD|Intel|ARM|Ampere|Apple|Linux CPU|macOS CPU)[A-Za-z0-9 .():_+@-]{0,151}$/),
+    os: receiptText(inputs?.os, /^(?:Unix|Microsoft Windows NT|Mac OS X) [0-9.]{1,64}$/),
+    logical_processors: receiptInteger(inputs?.logical_processors, 1, 65536),
+    started_utc: receiptText(inputs?.started_utc, /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,7})?(?:Z|\+00:00)$/),
+    port: receiptInteger(inputs?.port, 1, 65535),
+    seed: Number.isSafeInteger(inputs?.seed) ? inputs.seed : null,
+    view_distance: receiptInteger(inputs?.view_distance, 3, 32),
+    simulation_distance: receiptInteger(inputs?.simulation_distance, 3, 32),
+    bot_companion_flags: receiptInteger(inputs?.bot_companion_flags, 0, 0xffffffff),
+    staged_mod_count: Array.isArray(inputs?.mods) ? inputs.mods.length : null,
+    // Sum only the tick reports present in the summary, not the total simulated game ticks.
+    tick_reports: ticks?.length ?? null, measured_ticks: measuredTicks,
+    last_window_seconds: receiptNumber(window?.seconds), last_window_tps: receiptNumber(window?.tps),
+    metrics: Object.fromEntries(metricKeys.map(key => [key, receiptNumber(partial?.[key])])),
+  };
+}
+
+// An informational receipt for the *final* CI comparison. No files are opened, no inputs are
+// hashed again, and none of these fields participates in the gate's verdict.
+export function buildPerfGateReceipt(base, head, context = {}) {
+  if (!Array.isArray(base) || !Array.isArray(head) || base.length > 4 || head.length > 4) {
+    throw new Error('unexpected diagnostic pair count');
+  }
+  return {
+    schema: 1,
+    comparison: context.reportOnly === true ? 'report-only' : 'ab',
+    base_sha: receiptHash(context.baseSha, 40), head_sha: receiptHash(context.headSha, 40),
+    run_id: receiptText(context.runId, /^[1-9][0-9]{0,19}$/),
+    run_attempt: receiptText(context.runAttempt, /^[1-9][0-9]{0,9}$/),
+    baseline_cache: {
+      restored_key: receiptText(context.cacheKey, /^perf-gate-base-ubuntu-24\.04-[0-9a-f]{40}$/),
+      resolution: receiptText(context.baselineMatch,
+        /^(?:exact|same build inputs as [0-9a-f]{40}|rebuilt \(cache had (?:[0-9a-f]{40}|nothing)\))$/),
+    },
+    pairs: Array.from({ length: Math.max(base.length, head.length) }, (_, i) => ({
+      pair: i + 1, base: receiptRun(base[i]), head: receiptRun(head[i]),
+    })),
+  };
+}
+
 function parseArgs(argv) {
   const basePaths = [];
   const headPaths = [];
@@ -338,7 +412,9 @@ function readSummaries(paths) {
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   try {
     const { basePaths, headPaths, maxRegressionPct, summaryOut, jsonOut, reportOnly, partial } = parseArgs(process.argv.slice(2));
-    const report = evaluateGate(readSummaries(basePaths), readSummaries(headPaths), { maxRegressionPct, partial });
+    const baseSummaries = readSummaries(basePaths);
+    const headSummaries = readSummaries(headPaths);
+    const report = evaluateGate(baseSummaries, headSummaries, { maxRegressionPct, partial });
     if (reportOnly && report.errors.length === 0) {
       report.reportOnly = true;
       report.ok = true;
@@ -366,6 +442,25 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     }
     if (!report.ok) {
       process.exitCode = 1;
+    }
+    // The first A/B comparison does not pass --summary-out: it may still trigger
+    // two more timed pairs. Only project the already-read inputs after the final
+    // comparison, including a metric/validation failure, without changing its status.
+    // A scenario that fails before comparison never reaches this optional receipt.
+    if (summaryOut && process.env.MODDEDMC_PERF_GATE_RECEIPT === '1') {
+      try {
+        const receipt = buildPerfGateReceipt(baseSummaries, headSummaries, {
+          reportOnly, baseSha: process.env.BASE, headSha: process.env.GITHUB_SHA,
+          runId: process.env.GITHUB_RUN_ID, runAttempt: process.env.GITHUB_RUN_ATTEMPT,
+          cacheKey: process.env.PERF_GATE_CACHE_MATCHED_KEY,
+          baselineMatch: process.env.PERF_GATE_BASELINE_MATCH,
+        });
+        process.stdout.write(`Perf gate receipt: ${JSON.stringify(receipt)}\n`);
+        appendFileSync(summaryOut, `\n### Per-run performance diagnostic (informational)\n\n\`\`\`json\n${JSON.stringify(receipt, null, 2)}\n\`\`\`\n`, 'utf8');
+      } catch {
+        // Diagnostics are never a new gate or a reason to change the original exit code.
+        console.warn('Could not retain optional per-run performance receipt');
+      }
     }
   } catch (error) {
     console.error(`perf-gate error: ${error.message}`);
