@@ -6,6 +6,7 @@ import fnmatch
 import hashlib
 import json
 import os
+import pickle
 import re
 import sys
 import tempfile
@@ -390,10 +391,10 @@ def _remember_release(cache, key, release):
     if weight > MAX_REUSE_ESTIMATE:
         return
     try:
-        data = deepcopy(release.data)
+        data = pickle.dumps(dict(release.data), protocol=pickle.HIGHEST_PROTOCOL)
         entry = (weight, release.inline_bucket, data,
                  release.issues.copy(), release.converted.copy(), release.hashes.copy())
-    except (RecursionError, MemoryError):
+    except (RecursionError, MemoryError, pickle.PicklingError):
         # A valid source that is expensive to clone is not an invalid release.
         cache.clear()
         return
@@ -439,8 +440,8 @@ def _restore_release(cache, key, release):
     _, inline_bucket, data, issues, converted, hashes = cache[key]
     # Generator callers own their mutable JSON and metadata, not a sibling's.
     try:
-        copied = deepcopy(data)
-    except (RecursionError, MemoryError):
+        copied = ResourceRows(pickle.loads(data))
+    except (RecursionError, MemoryError, pickle.UnpicklingError):
         cache.pop(key)
         return False
     release.inline_bucket = inline_bucket
