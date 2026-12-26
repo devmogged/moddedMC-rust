@@ -1,0 +1,49 @@
+# Two isolated logical cubes, a same-wire pair, a stock-stone neighbor and ordinary leaves.
+seed 2904
+area -12 145 -12 12 162 12
+properties gamemode=creative
+properties difficulty=peaceful
+gamerules deterministic
+start
+cmd time set noon
+cmd weather clear
+cmd gamerule minecraft:random_tick_speed 0
+cmd fill -12 150 -12 12 160 12 minecraft:air
+cmd fill -12 149 -12 12 149 12 minecraft:smooth_stone
+cmd setblock -6 153 0 abi_opaque_leaves:opaque
+cmd setblock -2 153 0 abi_opaque_leaves:opaque
+cmd setblock -1 153 0 abi_opaque_leaves:opaque
+cmd setblock 2 153 0 abi_opaque_leaves:opaque
+cmd setblock 3 153 0 minecraft:stone
+cmd setblock 6 153 0 abi_opaque_leaves:opaque
+cmd setblock 7 153 0 minecraft:oak_leaves[distance=7,persistent=true,waterlogged=false]
+cmd setblock -6 153 5 abi_opaque_leaves:conflict[mode=opaque]
+cmd setblock -3 153 5 abi_opaque_leaves:conflict[mode=clear]
+cmd setblock 6 150 5 minecraft:white_carpet
+# Two sealed stone light corridors, identical apart from the opaque gate.
+cmd fill -11 154 8 -4 156 10 minecraft:stone
+cmd fill -10 155 9 -5 155 9 minecraft:air
+cmd setblock -10 155 9 minecraft:glowstone
+cmd setblock -9 155 9 abi_opaque_leaves:opaque
+cmd setblock -7 155 9 minecraft:oak_leaves[distance=7,persistent=true,waterlogged=false]
+cmd fill 1 154 8 8 156 10 minecraft:stone
+cmd fill 2 155 9 7 155 9 minecraft:air
+cmd setblock 2 155 9 minecraft:glowstone
+cmd setblock 5 155 9 minecraft:oak_leaves[distance=7,persistent=true,waterlogged=false]
+tick 20
+cmd execute if block -6 153 0 abi_opaque_leaves:opaque if block -2 153 0 abi_opaque_leaves:opaque if block -1 153 0 abi_opaque_leaves:opaque if block 2 153 0 abi_opaque_leaves:opaque if block 3 153 0 minecraft:stone
+expect ^Test passed$
+cmd execute if block 6 153 0 abi_opaque_leaves:opaque if block 7 153 0 minecraft:oak_leaves if block -6 153 5 abi_opaque_leaves:conflict[mode=opaque] if block -3 153 5 abi_opaque_leaves:conflict[mode=clear] if block 6 150 5 minecraft:white_carpet
+expect ^Test passed$
+cmd execute if block -10 155 9 minecraft:glowstone if block -9 155 9 abi_opaque_leaves:opaque if block -7 155 9 minecraft:oak_leaves if block 2 155 9 minecraft:glowstone if block 3 155 9 minecraft:air if block 5 155 9 minecraft:oak_leaves
+expect ^Test passed$
+restart
+tick 20
+cmd execute if block -6 153 0 abi_opaque_leaves:opaque if block -2 153 0 abi_opaque_leaves:opaque if block -1 153 0 abi_opaque_leaves:opaque if block 2 153 0 abi_opaque_leaves:opaque if block 3 153 0 minecraft:stone
+expect ^Test passed$
+cmd execute if block 6 153 0 abi_opaque_leaves:opaque if block 7 153 0 minecraft:oak_leaves if block -6 153 5 abi_opaque_leaves:conflict[mode=opaque] if block -3 153 5 abi_opaque_leaves:conflict[mode=clear] if block 6 150 5 minecraft:white_carpet
+expect ^Test passed$
+cmd execute if block -10 155 9 minecraft:glowstone if block -9 155 9 abi_opaque_leaves:opaque if block -7 155 9 minecraft:oak_leaves if block 2 155 9 minecraft:glowstone if block 3 155 9 minecraft:air if block 5 155 9 minecraft:oak_leaves
+expect ^Test passed$
+stop
+reject-log (?i)\bpanic(?:ked)?\b|\btrapped\b|Failed to load

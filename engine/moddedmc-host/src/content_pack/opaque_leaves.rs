@@ -28,14 +28,23 @@ impl Catalog {
     }
 }
 
-fn qualifies(
+#[derive(Clone, Copy)]
+struct Predicates {
     solid_render: bool,
     can_occlude: bool,
     opacity: u8,
     transparent: bool,
     custom_shape: bool,
-) -> bool {
-    solid_render && can_occlude && opacity == 15 && !transparent && !custom_shape
+}
+
+impl Predicates {
+    const fn qualifies(self) -> bool {
+        self.solid_render
+            && self.can_occlude
+            && self.opacity == 15
+            && !self.transparent
+            && !self.custom_shape
+    }
 }
 
 fn reserved_wire(reserved: &HashSet<BlockStateId>, carrier: BlockStateId, remapped: bool) -> bool {
@@ -65,15 +74,15 @@ pub(super) fn collect(blocks: &[BlockAssets]) -> BTreeSet<u16> {
             if !reserved_wire(&reserved, carrier, carrier.vanilla_view() != carrier) {
                 continue;
             }
-            let opaque = qualifies(
-                entry.state.is_solid_render(),
-                entry.state.can_occlude(),
-                entry.state.opacity,
-                visual.glass_render.is_some()
+            let predicates = Predicates {
+                solid_render: entry.state.is_solid_render(),
+                can_occlude: entry.state.can_occlude(),
+                opacity: entry.state.opacity,
+                transparent: visual.glass_render.is_some()
                     || pumpkin_data::content::fluid_at_state(state.id).is_some(),
-                !entry.shape.is_empty() || entry.outline_shape.is_some(),
-            );
-            catalog.record(carrier.as_u16(), opaque);
+                custom_shape: !entry.shape.is_empty() || entry.outline_shape.is_some(),
+            };
+            catalog.record(carrier.as_u16(), predicates.qualifies());
         }
     }
     catalog.finish()
@@ -100,13 +109,39 @@ mod tests {
 
     #[test]
     fn all_effective_predicates_and_nontransparent_default_geometry_are_required() {
-        assert!(qualifies(true, true, 15, false, false));
-        assert!(!qualifies(false, true, 15, false, false));
-        assert!(!qualifies(true, false, 15, false, false));
-        assert!(!qualifies(true, true, 14, false, false));
-        assert!(!qualifies(true, true, 0, false, false));
-        assert!(!qualifies(true, true, 15, true, false));
-        assert!(!qualifies(true, true, 15, false, true));
+        let base = Predicates {
+            solid_render: true,
+            can_occlude: true,
+            opacity: 15,
+            transparent: false,
+            custom_shape: false,
+        };
+        assert!(base.qualifies());
+        for disallowed in [
+            Predicates {
+                solid_render: false,
+                ..base
+            },
+            Predicates {
+                can_occlude: false,
+                ..base
+            },
+            Predicates {
+                opacity: 14,
+                ..base
+            },
+            Predicates { opacity: 0, ..base },
+            Predicates {
+                transparent: true,
+                ..base
+            },
+            Predicates {
+                custom_shape: true,
+                ..base
+            },
+        ] {
+            assert!(!disallowed.qualifies());
+        }
     }
 
     #[test]

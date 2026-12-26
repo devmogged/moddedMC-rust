@@ -8159,7 +8159,7 @@ fn reserve_variants(
     })
 }
 
-pub(crate) fn reserve_dry_leaves() -> impl Iterator<Item = (BlockStateId, BlockStateId)> {
+pub fn reserve_dry_leaves() -> impl Iterator<Item = (BlockStateId, BlockStateId)> {
     tag::Block::MINECRAFT_LEAVES
         .0
         .iter()

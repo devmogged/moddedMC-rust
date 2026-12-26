@@ -5918,6 +5918,11 @@ impl Pack {
             )?;
         }
         self.write_carrier_shapes(shapes)?;
+        self.write_opaque_leaf_carriers(blocks)?;
+        self.write_carrier_overlays(dark_carriers, liquids)
+    }
+
+    fn write_opaque_leaf_carriers(&mut self, blocks: &[BlockAssets]) -> io::Result<()> {
         let opaque_leaves = opaque_leaves::collect(blocks);
         if !opaque_leaves.is_empty() {
             self.json(
@@ -5925,7 +5930,7 @@ impl Pack {
                 &serde_json::to_value(opaque_leaves)?,
             )?;
         }
-        self.write_carrier_overlays(dark_carriers, liquids)
+        Ok(())
     }
 
     fn write_carrier_overlays(
