@@ -36,7 +36,7 @@ client wait_resource_pack {"required":true,"timeout_ms":60000}
 cmd gamemode survival TestClient
 cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1]
 expect ^Test passed\. Count: 1$
-cmd tp TestClient 0.5 189 3 0 0
+cmd tp TestClient 0.5 189 3.0 0 0
 client wait_position {"pos":[0.5,189,3],"tolerance":0.25}
 client look_at {"pos":[0.5,188.98,0.5]}
 client wait_chunks
