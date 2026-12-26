@@ -237,6 +237,34 @@ jobs:
           export MODDEDMC_ASSET_JARS="$PUMPKIN_MINECRAFT_SERVER_JAR"
           export CARGO_TARGET_DIR="$RUNNER_TEMP/alex-combat-target"
           bash scripts/qualify-alex-combat.sh "$PWD/engine/target/debug/pack-dev" "$PWD/engine/target/debug/moddedmc-bot"
+      - name: Verify registered attributes on the exact host and both stock mods
+        if: github.event_name == 'pull_request' && github.event.pull_request.number == 4926 && github.event.pull_request.head.repo.full_name == github.repository
+        timeout-minutes: 25
+        shell: bash
+        run: |
+          set -euo pipefail
+          product=5479f0150b641e537f918fdd8ffa67e5c3530bf5
+          git fetch --no-tags --depth=1 origin "$product"
+          merged=$(git rev-parse HEAD)
+          trap 'git checkout --quiet --detach "$merged"' EXIT
+          git checkout --quiet --detach "$product"
+          test "$(git rev-parse HEAD^{tree})" = d14b5c6577cc543c28b4c7304b2812821d3a86dd
+          test "$(git rev-parse 'HEAD:engine/pumpkin')" = 876ed03cefe10107e595fd8aafaf137ba7d39b6f
+          test "$(git -C engine/pumpkin rev-parse HEAD)" = "$(git rev-parse 'HEAD:engine/pumpkin')"
+          test "$(git hash-object engine/moddedmc-host/src/lib.rs)" = 8ce076c7ca314f09be3f0e6426cb4777dfd4b4fd
+          test "$(git hash-object engine/moddedmc-host/src/mobs.rs)" = c39a3d113a83b010de4667cab913ef2f1753efe3
+          printf '%s  %s\n' 33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c "$PUMPKIN_MINECRAFT_SERVER_JAR" | sha1sum --check
+          (cd engine && cargo test --locked -p moddedmc-host --lib mobs::attribute_restore_tests::install_only_after_a_declared_attribute -- --exact --nocapture)
+          (cd engine && cargo build --locked -p pack-dev -p moddedmc-bot)
+          export MODDEDMC_ASSET_JARS="$PUMPKIN_MINECRAFT_SERVER_JAR"
+          export CARGO_TARGET_DIR="$RUNNER_TEMP/registered-attribute-mod-target"
+          mods="$RUNNER_TEMP/registered-attribute-mods"
+          mkdir "$mods"
+          for mod in recruits saints-dragons; do
+            pwsh -NoProfile -File scripts/pack-mod.ps1 -Crate "$mod" -OutDir "$mods"
+          done
+          sha256sum engine/target/debug/{pack-dev,moddedmc-bot} "$mods"/*.mmc
+          bash scripts/qualify-registered-attributes.sh "$PWD/engine/target/debug/pack-dev" "$PWD/engine/target/debug/moddedmc-bot" "$mods"
       - name: Prune engine workspace crates before caching
         if: steps.cargo_cache.outputs.cache-hit != 'true'
         working-directory: engine
