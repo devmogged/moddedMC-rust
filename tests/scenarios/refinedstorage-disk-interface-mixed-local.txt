@@ -44,27 +44,43 @@ cmd tp tester 1025.5 100 1028.5 180 25
 await-all 12 Teleported tester && \[bot\] teleported to
 wait 0.5
 bot hotbar 8
-bot-await 3 menu-mark
+bot menu-mark closed
+await 3 \[bot\] did: menu-mark closed$
 bot use 1025 100 1026 south
-bot-await 12 expect inventory-within 10 menu-next 90
-bot-await 10 expect inventory-within 8 slot 53 minecraft:hopper 1
-bot-await 10 expect inventory-within 8 slot 45 minecraft:red_dye 1
-bot-await 10 expect inventory-within 8 slot 9 minecraft:air 0
-bot-await 10 expect inventory-within 8 slot 85 minecraft:dirt 1
+bot expect inventory-within 10 menu-after 90
+await 12 \[bot\] did: expect inventory-within 10 menu-after 90$
+bot expect inventory-within 8 slot 53 minecraft:hopper 1
+await 10 \[bot\] did: expect inventory-within 8 slot 53 minecraft:hopper 1$
+bot expect inventory-within 8 slot 45 minecraft:red_dye 1
+await 10 \[bot\] did: expect inventory-within 8 slot 45 minecraft:red_dye 1$
+bot expect inventory-within 8 slot 9 minecraft:air 0
+await 10 \[bot\] did: expect inventory-within 8 slot 9 minecraft:air 0$
+bot expect inventory-within 8 slot 85 minecraft:dirt 1
+await 10 \[bot\] did: expect inventory-within 8 slot 85 minecraft:dirt 1$
 bot inventory-click 85 left
-bot-await 10 expect inventory-within 8 cursor minecraft:dirt 1
-bot-await 3 menu-mark
+bot expect inventory-within 8 cursor minecraft:dirt 1
+await 10 \[bot\] did: expect inventory-within 8 cursor minecraft:dirt 1$
+bot menu-mark
+await 3 \[bot\] did: menu-mark$
 bot inventory-click 9 left
-bot-await 12 expect inventory-within 10 menu-next 90
-bot-await 10 expect inventory-within 8 cursor minecraft:dirt 1
-bot-await 10 expect inventory-within 8 slot 9 minecraft:dirt 1
+bot expect inventory-within 10 menu-after 90
+await 12 \[bot\] did: expect inventory-within 10 menu-after 90$
+bot expect inventory-within 8 cursor minecraft:dirt 1
+await 10 \[bot\] did: expect inventory-within 8 cursor minecraft:dirt 1$
+bot expect inventory-within 8 slot 9 minecraft:dirt 1
+await 10 \[bot\] did: expect inventory-within 8 slot 9 minecraft:dirt 1$
 bot inventory-click 85 left
-bot-await 10 expect inventory-within 8 slot 85 minecraft:dirt 1
-bot-await 10 expect inventory-within 8 cursor minecraft:air 0
-bot-await 3 menu-mark
+bot expect inventory-within 8 slot 85 minecraft:dirt 1
+await 10 \[bot\] did: expect inventory-within 8 slot 85 minecraft:dirt 1$
+bot expect inventory-within 8 cursor minecraft:air 0
+await 10 \[bot\] did: expect inventory-within 8 cursor minecraft:air 0$
+bot menu-mark
+await 3 \[bot\] did: menu-mark$
 bot inventory-click 53 left
-bot-await 12 expect inventory-within 10 menu-next 90
-bot-await 10 expect inventory-within 8 slot 53 minecraft:hopper 1
+bot expect inventory-within 10 menu-after 90
+await 12 \[bot\] did: expect inventory-within 10 menu-after 90$
+bot expect inventory-within 8 slot 53 minecraft:hopper 1
+await 10 \[bot\] did: expect inventory-within 8 slot 53 minecraft:hopper 1$
 bot inventory-close
 await-cmd 15 RF_DI_EXTRACT_FILTER$ && execute if data block 1025 100 1026 {refinedstorage_disk_interface:{extract:1b,refinedstorage_port:{allow:0b,fuzzy:0b,signal:0b,rate:1,filters:[{id:"minecraft:dirt",count:1,components:{"minecraft:custom_data":{DiskDecoy:1802}}}]}}} if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{DiskMigrationCargo:1801}}},amount:5L}] if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:dirt",count:1,components:{"minecraft:custom_data":{DiskDecoy:1802}}},amount:2L}] unless data block 1024 100 1025 refinedstorage_storage_block.items[2] if data entity tester Inventory[{Slot:4b,id:"minecraft:dirt",count:1,components:{"minecraft:custom_data":{DiskDecoy:1802}}}] run say RF_DI_EXTRACT_FILTER
 # Positive actual standalone owned extraction into the physically paid marked cartridge.
@@ -75,22 +91,34 @@ bot use 1025 100 1026 south
 await 8 Disk Interface item installed
 await-cmd 25 RF_DI_SOLO_EXTRACT$ && execute if block 1026 100 1025 minecraft:air if block 1024 100 1025 refinedstorage:1k_storage_block if block 1025 100 1024 refinedstorage:grid[active=true] if data block 1025 100 1026 {refinedstorage_disk_interface:{extract:1b,refinedstorage_port:{allow:0b,fuzzy:0b,signal:0b,rate:1,filters:[{id:"minecraft:dirt",count:1,components:{"minecraft:custom_data":{DiskDecoy:1802}}}]}}} if data block 1025 100 1026 refinedstorage_disk_interface.disks[3].components."minecraft:custom_data".DiskMixedA if data block 1025 100 1026 {refinedstorage_disk_interface:{disks:[{id:"refinedstorage:1k_storage_disk",count:1,components:{"minecraft:custom_data":{DiskMixedA:1810,refinedstorage_disk:{items:[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{DiskMigrationCargo:1801}}},amount:5L}]}}}}]}} unless data block 1025 100 1026 refinedstorage_disk_interface.disks[0].id unless data entity tester Inventory[{Slot:0b,id:"refinedstorage:1k_storage_disk"}] if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:dirt",count:1,components:{"minecraft:custom_data":{DiskDecoy:1802}}},amount:2L}] unless data block 1024 100 1025 refinedstorage_storage_block.items[1] if data entity tester Inventory[{Slot:4b,id:"minecraft:dirt",count:1,components:{"minecraft:custom_data":{DiskDecoy:1802}}}] run say RF_DI_SOLO_EXTRACT
 bot hotbar 8
-bot-await 3 menu-mark
+bot menu-mark closed
+await 3 \[bot\] did: menu-mark closed$
 bot use 1025 100 1026 south
-bot-await 12 expect inventory-within 10 menu-next 90
-bot-await 10 expect inventory-within 8 slot 53 minecraft:hopper 1
-bot-await 10 expect inventory-within 8 slot 3 minecraft:music_disc_13 1
-bot-await 3 menu-mark
+bot expect inventory-within 10 menu-after 90
+await 12 \[bot\] did: expect inventory-within 10 menu-after 90$
+bot expect inventory-within 8 slot 53 minecraft:hopper 1
+await 10 \[bot\] did: expect inventory-within 8 slot 53 minecraft:hopper 1$
+bot expect inventory-within 8 slot 3 minecraft:music_disc_13 1
+await 10 \[bot\] did: expect inventory-within 8 slot 3 minecraft:music_disc_13 1$
+bot menu-mark
+await 3 \[bot\] did: menu-mark$
 bot inventory-click 3 left
-bot-await 12 expect inventory-within 10 menu-next 90
-bot-await 10 expect inventory-within 8 slot 3 minecraft:air 0
-bot-await 10 expect inventory-within 8 slot 81 minecraft:music_disc_13 1
-bot-await 10 expect inventory-within 8 cursor minecraft:air 0
+bot expect inventory-within 10 menu-after 90
+await 12 \[bot\] did: expect inventory-within 10 menu-after 90$
+bot expect inventory-within 8 slot 3 minecraft:air 0
+await 10 \[bot\] did: expect inventory-within 8 slot 3 minecraft:air 0$
+bot expect inventory-within 8 slot 81 minecraft:music_disc_13 1
+await 10 \[bot\] did: expect inventory-within 8 slot 81 minecraft:music_disc_13 1$
+bot expect inventory-within 8 cursor minecraft:air 0
+await 10 \[bot\] did: expect inventory-within 8 cursor minecraft:air 0$
 await-cmd 15 RF_DI_SOLO_CARRIED$ && execute if data entity tester Inventory[{Slot:0b,id:"refinedstorage:1k_storage_disk",count:1,components:{"minecraft:custom_data":{DiskMixedA:1810,refinedstorage_disk:{items:[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{DiskMigrationCargo:1801}}},amount:5L}]}}}}] unless data block 1025 100 1026 refinedstorage_disk_interface.disks[3].id if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:dirt",count:1,components:{"minecraft:custom_data":{DiskDecoy:1802}}},amount:2L}] unless data block 1024 100 1025 refinedstorage_storage_block.items[1] if data entity tester Inventory[{Slot:4b,id:"minecraft:dirt",count:1,components:{"minecraft:custom_data":{DiskDecoy:1802}}}] run say RF_DI_SOLO_CARRIED
-bot-await 3 menu-mark
+bot menu-mark
+await 3 \[bot\] did: menu-mark$
 bot inventory-click 53 left
-bot-await 12 expect inventory-within 10 menu-next 90
-bot-await 10 expect inventory-within 8 slot 53 minecraft:hopper 1
+bot expect inventory-within 10 menu-after 90
+await 12 \[bot\] did: expect inventory-within 10 menu-after 90$
+bot expect inventory-within 8 slot 53 minecraft:hopper 1
+await 10 \[bot\] did: expect inventory-within 8 slot 53 minecraft:hopper 1$
 bot inventory-close
 await-cmd 15 RF_DI_INSERT_MODE$ && execute if data block 1025 100 1026 {refinedstorage_disk_interface:{extract:0b,refinedstorage_port:{allow:0b,fuzzy:0b,signal:0b,rate:1,filters:[{id:"minecraft:dirt",count:1,components:{"minecraft:custom_data":{DiskDecoy:1802}}}]}}} if data entity tester Inventory[{Slot:0b,id:"refinedstorage:1k_storage_disk",count:1,components:{"minecraft:custom_data":{DiskMixedA:1810,refinedstorage_disk:{items:[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{DiskMigrationCargo:1801}}},amount:5L}]}}}}] run say RF_DI_INSERT_MODE
 # Positive real standalone deposit returns that exact cargo to the digital bank.
@@ -99,22 +127,34 @@ bot use 1025 100 1026 south
 await 8 Disk Interface item installed
 await-cmd 25 RF_DI_SOLO_INSERT$ && execute if block 1026 100 1025 minecraft:air if block 1024 100 1025 refinedstorage:1k_storage_block if block 1025 100 1024 refinedstorage:grid[active=true] if data block 1025 100 1026 {refinedstorage_disk_interface:{extract:0b,refinedstorage_port:{allow:0b,fuzzy:0b,signal:0b,rate:1,filters:[{id:"minecraft:dirt",count:1,components:{"minecraft:custom_data":{DiskDecoy:1802}}}]}}} if data block 1025 100 1026 refinedstorage_disk_interface.disks[3].components."minecraft:custom_data".DiskMixedA if data block 1025 100 1026 {refinedstorage_disk_interface:{disks:[{id:"refinedstorage:1k_storage_disk",count:1,components:{"minecraft:custom_data":{DiskMixedA:1810}}}]}} unless data block 1025 100 1026 refinedstorage_disk_interface.disks[3].components."minecraft:custom_data".refinedstorage_disk.items[0] unless data block 1025 100 1026 refinedstorage_disk_interface.disks[0].id unless data entity tester Inventory[{Slot:0b,id:"refinedstorage:1k_storage_disk"}] if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{DiskMigrationCargo:1801}}},amount:5L}] if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:dirt",count:1,components:{"minecraft:custom_data":{DiskDecoy:1802}}},amount:2L}] unless data block 1024 100 1025 refinedstorage_storage_block.items[2] if data entity tester Inventory[{Slot:4b,id:"minecraft:dirt",count:1,components:{"minecraft:custom_data":{DiskDecoy:1802}}}] run say RF_DI_SOLO_INSERT
 bot hotbar 8
-bot-await 3 menu-mark
+bot menu-mark closed
+await 3 \[bot\] did: menu-mark closed$
 bot use 1025 100 1026 south
-bot-await 12 expect inventory-within 10 menu-next 90
-bot-await 10 expect inventory-within 8 slot 53 minecraft:hopper 1
-bot-await 10 expect inventory-within 8 slot 3 minecraft:music_disc_13 1
-bot-await 3 menu-mark
+bot expect inventory-within 10 menu-after 90
+await 12 \[bot\] did: expect inventory-within 10 menu-after 90$
+bot expect inventory-within 8 slot 53 minecraft:hopper 1
+await 10 \[bot\] did: expect inventory-within 8 slot 53 minecraft:hopper 1$
+bot expect inventory-within 8 slot 3 minecraft:music_disc_13 1
+await 10 \[bot\] did: expect inventory-within 8 slot 3 minecraft:music_disc_13 1$
+bot menu-mark
+await 3 \[bot\] did: menu-mark$
 bot inventory-click 3 left
-bot-await 12 expect inventory-within 10 menu-next 90
-bot-await 10 expect inventory-within 8 slot 3 minecraft:air 0
-bot-await 10 expect inventory-within 8 slot 81 minecraft:music_disc_13 1
-bot-await 10 expect inventory-within 8 cursor minecraft:air 0
+bot expect inventory-within 10 menu-after 90
+await 12 \[bot\] did: expect inventory-within 10 menu-after 90$
+bot expect inventory-within 8 slot 3 minecraft:air 0
+await 10 \[bot\] did: expect inventory-within 8 slot 3 minecraft:air 0$
+bot expect inventory-within 8 slot 81 minecraft:music_disc_13 1
+await 10 \[bot\] did: expect inventory-within 8 slot 81 minecraft:music_disc_13 1$
+bot expect inventory-within 8 cursor minecraft:air 0
+await 10 \[bot\] did: expect inventory-within 8 cursor minecraft:air 0$
 await-cmd 15 RF_DI_SOLO_EMPTY_RETURN$ && execute if data entity tester Inventory[{Slot:0b,id:"refinedstorage:1k_storage_disk",count:1,components:{"minecraft:custom_data":{DiskMixedA:1810}}}] unless data entity tester Inventory[{Slot:0b}].components."minecraft:custom_data".refinedstorage_disk.items[0] unless data block 1025 100 1026 refinedstorage_disk_interface.disks[3].id if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{DiskMigrationCargo:1801}}},amount:5L}] if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:dirt",count:1,components:{"minecraft:custom_data":{DiskDecoy:1802}}},amount:2L}] unless data block 1024 100 1025 refinedstorage_storage_block.items[2] run say RF_DI_SOLO_EMPTY_RETURN
-bot-await 3 menu-mark
+bot menu-mark
+await 3 \[bot\] did: menu-mark$
 bot inventory-click 53 left
-bot-await 12 expect inventory-within 10 menu-next 90
-bot-await 10 expect inventory-within 8 slot 53 minecraft:hopper 1
+bot expect inventory-within 10 menu-after 90
+await 12 \[bot\] did: expect inventory-within 10 menu-after 90$
+bot expect inventory-within 8 slot 53 minecraft:hopper 1
+await 10 \[bot\] did: expect inventory-within 8 slot 53 minecraft:hopper 1$
 bot inventory-close
 await-cmd 15 RF_DI_SOLO_REFILL_MODE$ && execute if data block 1025 100 1026 {refinedstorage_disk_interface:{extract:1b,refinedstorage_port:{allow:0b,fuzzy:0b,signal:0b,rate:1,filters:[{id:"minecraft:dirt",count:1,components:{"minecraft:custom_data":{DiskDecoy:1802}}}]}}} if data entity tester Inventory[{Slot:0b,id:"refinedstorage:1k_storage_disk",count:1,components:{"minecraft:custom_data":{DiskMixedA:1810}}}] run say RF_DI_SOLO_REFILL_MODE
 bot hotbar 0
@@ -122,17 +162,26 @@ bot use 1025 100 1026 south
 await 8 Disk Interface item installed
 await-cmd 25 RF_DI_SOLO_REFILLED$ && execute if block 1026 100 1025 minecraft:air if block 1024 100 1025 refinedstorage:1k_storage_block if block 1025 100 1024 refinedstorage:grid[active=true] if data block 1025 100 1026 {refinedstorage_disk_interface:{extract:1b,refinedstorage_port:{allow:0b,fuzzy:0b,signal:0b,rate:1,filters:[{id:"minecraft:dirt",count:1,components:{"minecraft:custom_data":{DiskDecoy:1802}}}]}}} if data block 1025 100 1026 refinedstorage_disk_interface.disks[3].components."minecraft:custom_data".DiskMixedA if data block 1025 100 1026 {refinedstorage_disk_interface:{disks:[{id:"refinedstorage:1k_storage_disk",count:1,components:{"minecraft:custom_data":{DiskMixedA:1810,refinedstorage_disk:{items:[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{DiskMigrationCargo:1801}}},amount:5L}]}}}}]}} unless data block 1025 100 1026 refinedstorage_disk_interface.disks[0].id unless data entity tester Inventory[{Slot:0b,id:"refinedstorage:1k_storage_disk"}] if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:dirt",count:1,components:{"minecraft:custom_data":{DiskDecoy:1802}}},amount:2L}] unless data block 1024 100 1025 refinedstorage_storage_block.items[1] run say RF_DI_SOLO_REFILLED
 bot hotbar 8
-bot-await 3 menu-mark
+bot menu-mark closed
+await 3 \[bot\] did: menu-mark closed$
 bot use 1025 100 1026 south
-bot-await 12 expect inventory-within 10 menu-next 90
-bot-await 10 expect inventory-within 8 slot 53 minecraft:hopper 1
-bot-await 10 expect inventory-within 8 slot 3 minecraft:music_disc_13 1
-bot-await 3 menu-mark
+bot expect inventory-within 10 menu-after 90
+await 12 \[bot\] did: expect inventory-within 10 menu-after 90$
+bot expect inventory-within 8 slot 53 minecraft:hopper 1
+await 10 \[bot\] did: expect inventory-within 8 slot 53 minecraft:hopper 1$
+bot expect inventory-within 8 slot 3 minecraft:music_disc_13 1
+await 10 \[bot\] did: expect inventory-within 8 slot 3 minecraft:music_disc_13 1$
+bot menu-mark
+await 3 \[bot\] did: menu-mark$
 bot inventory-click 3 left
-bot-await 12 expect inventory-within 10 menu-next 90
-bot-await 10 expect inventory-within 8 slot 3 minecraft:air 0
-bot-await 10 expect inventory-within 8 slot 81 minecraft:music_disc_13 1
-bot-await 10 expect inventory-within 8 cursor minecraft:air 0
+bot expect inventory-within 10 menu-after 90
+await 12 \[bot\] did: expect inventory-within 10 menu-after 90$
+bot expect inventory-within 8 slot 3 minecraft:air 0
+await 10 \[bot\] did: expect inventory-within 8 slot 3 minecraft:air 0$
+bot expect inventory-within 8 slot 81 minecraft:music_disc_13 1
+await 10 \[bot\] did: expect inventory-within 8 slot 81 minecraft:music_disc_13 1$
+bot expect inventory-within 8 cursor minecraft:air 0
+await 10 \[bot\] did: expect inventory-within 8 cursor minecraft:air 0$
 bot inventory-close
 await-cmd 15 RF_DI_LOADED_PHYSICAL_A$ && execute if data entity tester Inventory[{Slot:0b,id:"refinedstorage:1k_storage_disk",count:1,components:{"minecraft:custom_data":{DiskMixedA:1810,refinedstorage_disk:{items:[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{DiskMigrationCargo:1801}}},amount:5L}]}}}}] unless data block 1025 100 1026 refinedstorage_disk_interface.disks[3].id if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:dirt",count:1,components:{"minecraft:custom_data":{DiskDecoy:1802}}},amount:2L}] unless data block 1024 100 1025 refinedstorage_storage_block.items[1] if data entity tester Inventory[{Slot:4b,id:"minecraft:dirt",count:1,components:{"minecraft:custom_data":{DiskDecoy:1802}}}] run say RF_DI_LOADED_PHYSICAL_A
 # Add a real ordinary External Storage station and vanilla Barrel, and physically fund both eligible sources.
@@ -155,17 +204,25 @@ await Replaced a slot on tester
 cmd item replace entity tester hotbar.5 with minecraft:dirt[minecraft:custom_data={DiskDecoy:1802}] 2
 await Replaced a slot on tester
 bot hotbar 8
-bot-await 3 menu-mark
+bot menu-mark closed
+await 3 \[bot\] did: menu-mark closed$
 bot use 1027 100 1025 east
-bot-await 12 expect inventory-within 10 menu-next 63
-bot-await 10 expect inventory-within 8 slot 57 minecraft:diamond 3
-bot-await 10 expect inventory-within 8 slot 59 minecraft:dirt 2
+bot expect inventory-within 10 menu-after 63
+await 12 \[bot\] did: expect inventory-within 10 menu-after 63$
+bot expect inventory-within 8 slot 57 minecraft:diamond 3
+await 10 \[bot\] did: expect inventory-within 8 slot 57 minecraft:diamond 3$
+bot expect inventory-within 8 slot 59 minecraft:dirt 2
+await 10 \[bot\] did: expect inventory-within 8 slot 59 minecraft:dirt 2$
 bot inventory-click 57 shift-left
-bot-await 10 expect inventory-within 8 slot 57 minecraft:air 0
-bot-await 10 expect inventory-within 8 slot 0 minecraft:diamond 3
+bot expect inventory-within 8 slot 57 minecraft:air 0
+await 10 \[bot\] did: expect inventory-within 8 slot 57 minecraft:air 0$
+bot expect inventory-within 8 slot 0 minecraft:diamond 3
+await 10 \[bot\] did: expect inventory-within 8 slot 0 minecraft:diamond 3$
 bot inventory-click 59 shift-left
-bot-await 10 expect inventory-within 8 slot 59 minecraft:air 0
-bot-await 10 expect inventory-within 8 slot 1 minecraft:dirt 2
+bot expect inventory-within 8 slot 59 minecraft:air 0
+await 10 \[bot\] did: expect inventory-within 8 slot 59 minecraft:air 0$
+bot expect inventory-within 8 slot 1 minecraft:dirt 2
+await 10 \[bot\] did: expect inventory-within 8 slot 1 minecraft:dirt 2$
 bot inventory-close
 await-cmd 15 RF_DI_MIXED_BARREL_FUNDED$ && execute if block 1026 100 1025 refinedstorage:external_storage[facing=east] if block 1027 100 1025 minecraft:barrel if block 1024 100 1025 refinedstorage:1k_storage_block if block 1025 100 1024 refinedstorage:grid[active=true] if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{DiskDigitalCargo:1805}}},amount:2L}] if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:dirt",count:1,components:{"minecraft:custom_data":{DiskDecoy:1802}}},amount:2L}] unless data block 1024 100 1025 refinedstorage_storage_block.items[2] if data block 1027 100 1025 Items[{Slot:0b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{DiskBarrelCargo:1804}}}] if data block 1027 100 1025 Items[{Slot:1b,id:"minecraft:dirt",count:2,components:{"minecraft:custom_data":{DiskDecoy:1802}}}] unless data block 1027 100 1025 Items[2] unless data entity tester Inventory[{Slot:3b}] unless data entity tester Inventory[{Slot:5b}] if data entity tester Inventory[{Slot:0b,id:"refinedstorage:1k_storage_disk",count:1,components:{"minecraft:custom_data":{DiskMixedA:1810,refinedstorage_disk:{items:[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{DiskMigrationCargo:1801}}},amount:5L}]}}}}] if data entity tester Inventory[{Slot:4b,id:"minecraft:dirt",count:1,components:{"minecraft:custom_data":{DiskDecoy:1802}}}] run say RF_DI_MIXED_BARREL_FUNDED
 # Default ties actually prefer the owned digital destination; original native cargo remains untouched.
@@ -173,14 +230,20 @@ cmd tp tester 1025.5 100 1028.5 180 25
 await-all 12 Teleported tester && \[bot\] teleported to
 wait 0.5
 bot hotbar 8
-bot-await 3 menu-mark
+bot menu-mark closed
+await 3 \[bot\] did: menu-mark closed$
 bot use 1025 100 1026 south
-bot-await 12 expect inventory-within 10 menu-next 90
-bot-await 10 expect inventory-within 8 slot 53 minecraft:hopper 1
-bot-await 3 menu-mark
+bot expect inventory-within 10 menu-after 90
+await 12 \[bot\] did: expect inventory-within 10 menu-after 90$
+bot expect inventory-within 8 slot 53 minecraft:hopper 1
+await 10 \[bot\] did: expect inventory-within 8 slot 53 minecraft:hopper 1$
+bot menu-mark
+await 3 \[bot\] did: menu-mark$
 bot inventory-click 53 left
-bot-await 12 expect inventory-within 10 menu-next 90
-bot-await 10 expect inventory-within 8 slot 53 minecraft:hopper 1
+bot expect inventory-within 10 menu-after 90
+await 12 \[bot\] did: expect inventory-within 10 menu-after 90$
+bot expect inventory-within 8 slot 53 minecraft:hopper 1
+await 10 \[bot\] did: expect inventory-within 8 slot 53 minecraft:hopper 1$
 bot inventory-close
 await-cmd 15 RF_DI_MIXED_INSERT_MODE$ && execute if block 1026 100 1025 refinedstorage:external_storage[facing=east] if block 1027 100 1025 minecraft:barrel if block 1024 100 1025 refinedstorage:1k_storage_block if block 1025 100 1024 refinedstorage:grid[active=true] if data block 1025 100 1026 {refinedstorage_disk_interface:{extract:0b,refinedstorage_port:{allow:0b,fuzzy:0b,signal:0b,rate:1,filters:[{id:"minecraft:dirt",count:1,components:{"minecraft:custom_data":{DiskDecoy:1802}}}]}}} if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{DiskDigitalCargo:1805}}},amount:2L}] if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:dirt",count:1,components:{"minecraft:custom_data":{DiskDecoy:1802}}},amount:2L}] unless data block 1024 100 1025 refinedstorage_storage_block.items[2] if data block 1027 100 1025 Items[{Slot:0b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{DiskBarrelCargo:1804}}}] if data block 1027 100 1025 Items[{Slot:1b,id:"minecraft:dirt",count:2,components:{"minecraft:custom_data":{DiskDecoy:1802}}}] unless data block 1027 100 1025 Items[2] if data entity tester Inventory[{Slot:0b,id:"refinedstorage:1k_storage_disk",count:1,components:{"minecraft:custom_data":{DiskMixedA:1810,refinedstorage_disk:{items:[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{DiskMigrationCargo:1801}}},amount:5L}]}}}}] unless data entity tester Inventory[{Slot:0b}].components."minecraft:custom_data".refinedstorage_disk.items[1] run say RF_DI_MIXED_INSERT_MODE
 bot hotbar 0
@@ -188,22 +251,34 @@ bot use 1025 100 1026 south
 await 8 Disk Interface item installed
 await-cmd 25 RF_DI_MIXED_DIGITAL_PAID$ && execute if block 1026 100 1025 refinedstorage:external_storage[facing=east] if block 1027 100 1025 minecraft:barrel if block 1024 100 1025 refinedstorage:1k_storage_block if block 1025 100 1024 refinedstorage:grid[active=true] if data block 1025 100 1026 {refinedstorage_disk_interface:{extract:0b,refinedstorage_port:{allow:0b,fuzzy:0b,signal:0b,rate:1,filters:[{id:"minecraft:dirt",count:1,components:{"minecraft:custom_data":{DiskDecoy:1802}}}]}}} if data block 1025 100 1026 refinedstorage_disk_interface.disks[3].components."minecraft:custom_data".DiskMixedA if data block 1025 100 1026 {refinedstorage_disk_interface:{disks:[{id:"refinedstorage:1k_storage_disk",count:1,components:{"minecraft:custom_data":{DiskMixedA:1810}}}]}} unless data block 1025 100 1026 refinedstorage_disk_interface.disks[3].components."minecraft:custom_data".refinedstorage_disk.items[0] unless data block 1025 100 1026 refinedstorage_disk_interface.disks[0].id unless data entity tester Inventory[{Slot:0b,id:"refinedstorage:1k_storage_disk"}] if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{DiskMigrationCargo:1801}}},amount:5L}] if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{DiskDigitalCargo:1805}}},amount:2L}] if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:dirt",count:1,components:{"minecraft:custom_data":{DiskDecoy:1802}}},amount:2L}] unless data block 1024 100 1025 refinedstorage_storage_block.items[3] if data block 1027 100 1025 Items[{Slot:0b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{DiskBarrelCargo:1804}}}] if data block 1027 100 1025 Items[{Slot:1b,id:"minecraft:dirt",count:2,components:{"minecraft:custom_data":{DiskDecoy:1802}}}] unless data block 1027 100 1025 Items[2] if data entity tester Inventory[{Slot:4b,id:"minecraft:dirt",count:1,components:{"minecraft:custom_data":{DiskDecoy:1802}}}] run say RF_DI_MIXED_DIGITAL_PAID
 bot hotbar 8
-bot-await 3 menu-mark
+bot menu-mark closed
+await 3 \[bot\] did: menu-mark closed$
 bot use 1025 100 1026 south
-bot-await 12 expect inventory-within 10 menu-next 90
-bot-await 10 expect inventory-within 8 slot 53 minecraft:hopper 1
-bot-await 10 expect inventory-within 8 slot 3 minecraft:music_disc_13 1
-bot-await 3 menu-mark
+bot expect inventory-within 10 menu-after 90
+await 12 \[bot\] did: expect inventory-within 10 menu-after 90$
+bot expect inventory-within 8 slot 53 minecraft:hopper 1
+await 10 \[bot\] did: expect inventory-within 8 slot 53 minecraft:hopper 1$
+bot expect inventory-within 8 slot 3 minecraft:music_disc_13 1
+await 10 \[bot\] did: expect inventory-within 8 slot 3 minecraft:music_disc_13 1$
+bot menu-mark
+await 3 \[bot\] did: menu-mark$
 bot inventory-click 3 left
-bot-await 12 expect inventory-within 10 menu-next 90
-bot-await 10 expect inventory-within 8 slot 3 minecraft:air 0
-bot-await 10 expect inventory-within 8 slot 81 minecraft:music_disc_13 1
-bot-await 10 expect inventory-within 8 cursor minecraft:air 0
+bot expect inventory-within 10 menu-after 90
+await 12 \[bot\] did: expect inventory-within 10 menu-after 90$
+bot expect inventory-within 8 slot 3 minecraft:air 0
+await 10 \[bot\] did: expect inventory-within 8 slot 3 minecraft:air 0$
+bot expect inventory-within 8 slot 81 minecraft:music_disc_13 1
+await 10 \[bot\] did: expect inventory-within 8 slot 81 minecraft:music_disc_13 1$
+bot expect inventory-within 8 cursor minecraft:air 0
+await 10 \[bot\] did: expect inventory-within 8 cursor minecraft:air 0$
 await-cmd 15 RF_DI_MIXED_EMPTY_A$ && execute if block 1026 100 1025 refinedstorage:external_storage[facing=east] if block 1027 100 1025 minecraft:barrel if block 1024 100 1025 refinedstorage:1k_storage_block if block 1025 100 1024 refinedstorage:grid[active=true] if data block 1025 100 1026 {refinedstorage_disk_interface:{extract:0b,refinedstorage_port:{allow:0b,fuzzy:0b,signal:0b,rate:1,filters:[{id:"minecraft:dirt",count:1,components:{"minecraft:custom_data":{DiskDecoy:1802}}}]}}} if data entity tester Inventory[{Slot:0b,id:"refinedstorage:1k_storage_disk",count:1,components:{"minecraft:custom_data":{DiskMixedA:1810}}}] unless data entity tester Inventory[{Slot:0b}].components."minecraft:custom_data".refinedstorage_disk.items[0] unless data block 1025 100 1026 refinedstorage_disk_interface.disks[3].id if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{DiskMigrationCargo:1801}}},amount:5L}] if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{DiskDigitalCargo:1805}}},amount:2L}] if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:dirt",count:1,components:{"minecraft:custom_data":{DiskDecoy:1802}}},amount:2L}] unless data block 1024 100 1025 refinedstorage_storage_block.items[3] if data block 1027 100 1025 Items[{Slot:0b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{DiskBarrelCargo:1804}}}] if data block 1027 100 1025 Items[{Slot:1b,id:"minecraft:dirt",count:2,components:{"minecraft:custom_data":{DiskDecoy:1802}}}] unless data block 1027 100 1025 Items[2] if data entity tester Inventory[{Slot:4b,id:"minecraft:dirt",count:1,components:{"minecraft:custom_data":{DiskDecoy:1802}}}] run say RF_DI_MIXED_EMPTY_A
-bot-await 3 menu-mark
+bot menu-mark
+await 3 \[bot\] did: menu-mark$
 bot inventory-click 53 left
-bot-await 12 expect inventory-within 10 menu-next 90
-bot-await 10 expect inventory-within 8 slot 53 minecraft:hopper 1
+bot expect inventory-within 10 menu-after 90
+await 12 \[bot\] did: expect inventory-within 10 menu-after 90$
+bot expect inventory-within 8 slot 53 minecraft:hopper 1
+await 10 \[bot\] did: expect inventory-within 8 slot 53 minecraft:hopper 1$
 bot inventory-close
 await-cmd 15 RF_DI_MIXED_EXTRACT_MODE$ && execute if block 1026 100 1025 refinedstorage:external_storage[facing=east] if block 1027 100 1025 minecraft:barrel if block 1024 100 1025 refinedstorage:1k_storage_block if block 1025 100 1024 refinedstorage:grid[active=true] if data block 1025 100 1026 {refinedstorage_disk_interface:{extract:1b,refinedstorage_port:{allow:0b,fuzzy:0b,signal:0b,rate:1,filters:[{id:"minecraft:dirt",count:1,components:{"minecraft:custom_data":{DiskDecoy:1802}}}]}}} if data entity tester Inventory[{Slot:0b,id:"refinedstorage:1k_storage_disk",count:1,components:{"minecraft:custom_data":{DiskMixedA:1810}}}] unless data entity tester Inventory[{Slot:0b}].components."minecraft:custom_data".refinedstorage_disk.items[0] if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{DiskMigrationCargo:1801}}},amount:5L}] if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{DiskDigitalCargo:1805}}},amount:2L}] if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:dirt",count:1,components:{"minecraft:custom_data":{DiskDecoy:1802}}},amount:2L}] unless data block 1024 100 1025 refinedstorage_storage_block.items[3] if data block 1027 100 1025 Items[{Slot:0b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{DiskBarrelCargo:1804}}}] if data block 1027 100 1025 Items[{Slot:1b,id:"minecraft:dirt",count:2,components:{"minecraft:custom_data":{DiskDecoy:1802}}}] unless data block 1027 100 1025 Items[2] if data entity tester Inventory[{Slot:4b,id:"minecraft:dirt",count:1,components:{"minecraft:custom_data":{DiskDecoy:1802}}}] run say RF_DI_MIXED_EXTRACT_MODE
 # A distinct actual B receives all three marked variants from both providers; decoys remain.
@@ -214,17 +289,26 @@ bot use 1025 100 1026 south
 await 8 Disk Interface item installed
 await-cmd 25 RF_DI_MIXED_EXTRACT_ALL_PAID$ && execute if block 1026 100 1025 refinedstorage:external_storage[facing=east] if block 1027 100 1025 minecraft:barrel if block 1024 100 1025 refinedstorage:1k_storage_block if block 1025 100 1024 refinedstorage:grid[active=true] if data block 1025 100 1026 {refinedstorage_disk_interface:{extract:1b,refinedstorage_port:{allow:0b,fuzzy:0b,signal:0b,rate:1,filters:[{id:"minecraft:dirt",count:1,components:{"minecraft:custom_data":{DiskDecoy:1802}}}]}}} if data block 1025 100 1026 refinedstorage_disk_interface.disks[3].components."minecraft:custom_data".DiskMixedB if data block 1025 100 1026 {refinedstorage_disk_interface:{disks:[{id:"refinedstorage:1k_storage_disk",count:1,components:{"minecraft:custom_data":{DiskMixedB:1811,refinedstorage_disk:{items:[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{DiskMigrationCargo:1801}}},amount:5L},{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{DiskDigitalCargo:1805}}},amount:2L},{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{DiskBarrelCargo:1804}}},amount:3L}]}}}}]}} unless data block 1025 100 1026 refinedstorage_disk_interface.disks[3].components."minecraft:custom_data".refinedstorage_disk.items[3] unless data block 1025 100 1026 refinedstorage_disk_interface.disks[0].id unless data entity tester Inventory[{Slot:1b,id:"refinedstorage:1k_storage_disk"}] if data entity tester Inventory[{Slot:0b,id:"refinedstorage:1k_storage_disk",count:1,components:{"minecraft:custom_data":{DiskMixedA:1810}}}] unless data entity tester Inventory[{Slot:0b}].components."minecraft:custom_data".refinedstorage_disk.items[0] if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:dirt",count:1,components:{"minecraft:custom_data":{DiskDecoy:1802}}},amount:2L}] unless data block 1024 100 1025 refinedstorage_storage_block.items[1] if data block 1027 100 1025 Items[{Slot:1b,id:"minecraft:dirt",count:2,components:{"minecraft:custom_data":{DiskDecoy:1802}}}] unless data block 1027 100 1025 Items[1] if data entity tester Inventory[{Slot:4b,id:"minecraft:dirt",count:1,components:{"minecraft:custom_data":{DiskDecoy:1802}}}] run say RF_DI_MIXED_EXTRACT_ALL_PAID
 bot hotbar 8
-bot-await 3 menu-mark
+bot menu-mark closed
+await 3 \[bot\] did: menu-mark closed$
 bot use 1025 100 1026 south
-bot-await 12 expect inventory-within 10 menu-next 90
-bot-await 10 expect inventory-within 8 slot 53 minecraft:hopper 1
-bot-await 10 expect inventory-within 8 slot 3 minecraft:music_disc_13 1
-bot-await 3 menu-mark
+bot expect inventory-within 10 menu-after 90
+await 12 \[bot\] did: expect inventory-within 10 menu-after 90$
+bot expect inventory-within 8 slot 53 minecraft:hopper 1
+await 10 \[bot\] did: expect inventory-within 8 slot 53 minecraft:hopper 1$
+bot expect inventory-within 8 slot 3 minecraft:music_disc_13 1
+await 10 \[bot\] did: expect inventory-within 8 slot 3 minecraft:music_disc_13 1$
+bot menu-mark
+await 3 \[bot\] did: menu-mark$
 bot inventory-click 3 left
-bot-await 12 expect inventory-within 10 menu-next 90
-bot-await 10 expect inventory-within 8 slot 3 minecraft:air 0
-bot-await 10 expect inventory-within 8 slot 82 minecraft:music_disc_13 1
-bot-await 10 expect inventory-within 8 cursor minecraft:air 0
+bot expect inventory-within 10 menu-after 90
+await 12 \[bot\] did: expect inventory-within 10 menu-after 90$
+bot expect inventory-within 8 slot 3 minecraft:air 0
+await 10 \[bot\] did: expect inventory-within 8 slot 3 minecraft:air 0$
+bot expect inventory-within 8 slot 82 minecraft:music_disc_13 1
+await 10 \[bot\] did: expect inventory-within 8 slot 82 minecraft:music_disc_13 1$
+bot expect inventory-within 8 cursor minecraft:air 0
+await 10 \[bot\] did: expect inventory-within 8 cursor minecraft:air 0$
 bot inventory-close
 await-cmd 15 RF_DI_MIXED_B_CARRIED$ && execute if block 1026 100 1025 refinedstorage:external_storage[facing=east] if block 1027 100 1025 minecraft:barrel if block 1024 100 1025 refinedstorage:1k_storage_block if block 1025 100 1024 refinedstorage:grid[active=true] if data block 1025 100 1026 {refinedstorage_disk_interface:{extract:1b,refinedstorage_port:{allow:0b,fuzzy:0b,signal:0b,rate:1,filters:[{id:"minecraft:dirt",count:1,components:{"minecraft:custom_data":{DiskDecoy:1802}}}]}}} if data entity tester Inventory[{Slot:0b,id:"refinedstorage:1k_storage_disk",count:1,components:{"minecraft:custom_data":{DiskMixedA:1810}}}] unless data entity tester Inventory[{Slot:0b}].components."minecraft:custom_data".refinedstorage_disk.items[0] if data entity tester Inventory[{Slot:1b,id:"refinedstorage:1k_storage_disk",count:1,components:{"minecraft:custom_data":{DiskMixedB:1811,refinedstorage_disk:{items:[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{DiskMigrationCargo:1801}}},amount:5L},{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{DiskDigitalCargo:1805}}},amount:2L},{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{DiskBarrelCargo:1804}}},amount:3L}]}}}}] unless data entity tester Inventory[{Slot:1b}].components."minecraft:custom_data".refinedstorage_disk.items[3] unless data block 1025 100 1026 refinedstorage_disk_interface.disks[0].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[3].id if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:dirt",count:1,components:{"minecraft:custom_data":{DiskDecoy:1802}}},amount:2L}] unless data block 1024 100 1025 refinedstorage_storage_block.items[1] if data block 1027 100 1025 Items[{Slot:1b,id:"minecraft:dirt",count:2,components:{"minecraft:custom_data":{DiskDecoy:1802}}}] unless data block 1027 100 1025 Items[1] if data entity tester Inventory[{Slot:4b,id:"minecraft:dirt",count:1,components:{"minecraft:custom_data":{DiskDecoy:1802}}}] run say RF_DI_MIXED_B_CARRIED
 # Use the existing physical Storage Block settings to deny inserts, not admin-edit the provider.
@@ -232,32 +316,47 @@ cmd tp tester 1022.5 100 1025.5 270 25
 await-all 12 Teleported tester && \[bot\] teleported to
 wait 0.5
 bot hotbar 8
-bot-await 3 menu-mark
+bot menu-mark closed
+await 3 \[bot\] did: menu-mark closed$
 bot use 1024 100 1025 west
-bot-await 12 expect inventory-within 10 menu-next 90
-bot-await 10 expect inventory-within 8 slot 46 minecraft:chest 1
-bot-await 3 menu-mark
+bot expect inventory-within 10 menu-after 90
+await 12 \[bot\] did: expect inventory-within 10 menu-after 90$
+bot expect inventory-within 8 slot 46 minecraft:chest 1
+await 10 \[bot\] did: expect inventory-within 8 slot 46 minecraft:chest 1$
+bot menu-mark
+await 3 \[bot\] did: menu-mark$
 bot inventory-click 46 left
-bot-await 12 expect inventory-within 10 menu-next 90
-bot-await 10 expect inventory-within 8 slot 46 minecraft:hopper 1
-bot-await 3 menu-mark
+bot expect inventory-within 10 menu-after 90
+await 12 \[bot\] did: expect inventory-within 10 menu-after 90$
+bot expect inventory-within 8 slot 46 minecraft:hopper 1
+await 10 \[bot\] did: expect inventory-within 8 slot 46 minecraft:hopper 1$
+bot menu-mark
+await 3 \[bot\] did: menu-mark$
 bot inventory-click 46 left
-bot-await 12 expect inventory-within 10 menu-next 90
-bot-await 10 expect inventory-within 8 slot 46 minecraft:dropper 1
+bot expect inventory-within 10 menu-after 90
+await 12 \[bot\] did: expect inventory-within 10 menu-after 90$
+bot expect inventory-within 8 slot 46 minecraft:dropper 1
+await 10 \[bot\] did: expect inventory-within 8 slot 46 minecraft:dropper 1$
 bot inventory-close
 await-cmd 15 RF_DI_MIXED_OWNED_EXTRACT_ONLY$ && execute if block 1026 100 1025 refinedstorage:external_storage[facing=east] if block 1027 100 1025 minecraft:barrel if block 1024 100 1025 refinedstorage:1k_storage_block if block 1025 100 1024 refinedstorage:grid[active=true] if data block 1024 100 1025 {refinedstorage_storage_policy:{access:2b,insert_priority:0,extract_priority:0,void_excess:0b}} if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:dirt",count:1,components:{"minecraft:custom_data":{DiskDecoy:1802}}},amount:2L}] unless data block 1024 100 1025 refinedstorage_storage_block.items[1] if data block 1027 100 1025 Items[{Slot:1b,id:"minecraft:dirt",count:2,components:{"minecraft:custom_data":{DiskDecoy:1802}}}] unless data block 1027 100 1025 Items[1] if data entity tester Inventory[{Slot:0b,id:"refinedstorage:1k_storage_disk",count:1,components:{"minecraft:custom_data":{DiskMixedA:1810}}}] unless data entity tester Inventory[{Slot:0b}].components."minecraft:custom_data".refinedstorage_disk.items[0] if data entity tester Inventory[{Slot:1b,id:"refinedstorage:1k_storage_disk",count:1,components:{"minecraft:custom_data":{DiskMixedB:1811,refinedstorage_disk:{items:[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{DiskMigrationCargo:1801}}},amount:5L},{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{DiskDigitalCargo:1805}}},amount:2L},{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{DiskBarrelCargo:1804}}},amount:3L}]}}}}] unless data entity tester Inventory[{Slot:1b}].components."minecraft:custom_data".refinedstorage_disk.items[3] if data entity tester Inventory[{Slot:4b,id:"minecraft:dirt",count:1,components:{"minecraft:custom_data":{DiskDecoy:1802}}}] run say RF_DI_MIXED_OWNED_EXTRACT_ONLY
 cmd tp tester 1025.5 100 1028.5 180 25
 await-all 12 Teleported tester && \[bot\] teleported to
 wait 0.5
 bot hotbar 8
-bot-await 3 menu-mark
+bot menu-mark closed
+await 3 \[bot\] did: menu-mark closed$
 bot use 1025 100 1026 south
-bot-await 12 expect inventory-within 10 menu-next 90
-bot-await 10 expect inventory-within 8 slot 53 minecraft:hopper 1
-bot-await 3 menu-mark
+bot expect inventory-within 10 menu-after 90
+await 12 \[bot\] did: expect inventory-within 10 menu-after 90$
+bot expect inventory-within 8 slot 53 minecraft:hopper 1
+await 10 \[bot\] did: expect inventory-within 8 slot 53 minecraft:hopper 1$
+bot menu-mark
+await 3 \[bot\] did: menu-mark$
 bot inventory-click 53 left
-bot-await 12 expect inventory-within 10 menu-next 90
-bot-await 10 expect inventory-within 8 slot 53 minecraft:hopper 1
+bot expect inventory-within 10 menu-after 90
+await 12 \[bot\] did: expect inventory-within 10 menu-after 90$
+bot expect inventory-within 8 slot 53 minecraft:hopper 1
+await 10 \[bot\] did: expect inventory-within 8 slot 53 minecraft:hopper 1$
 bot inventory-close
 await-cmd 15 RF_DI_MIXED_FALLBACK_MODE$ && execute if block 1026 100 1025 refinedstorage:external_storage[facing=east] if block 1027 100 1025 minecraft:barrel if block 1024 100 1025 refinedstorage:1k_storage_block if block 1025 100 1024 refinedstorage:grid[active=true] if data block 1025 100 1026 {refinedstorage_disk_interface:{extract:0b,refinedstorage_port:{allow:0b,fuzzy:0b,signal:0b,rate:1,filters:[{id:"minecraft:dirt",count:1,components:{"minecraft:custom_data":{DiskDecoy:1802}}}]}}} if data block 1024 100 1025 {refinedstorage_storage_policy:{access:2b,insert_priority:0,extract_priority:0,void_excess:0b}} if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:dirt",count:1,components:{"minecraft:custom_data":{DiskDecoy:1802}}},amount:2L}] unless data block 1024 100 1025 refinedstorage_storage_block.items[1] if data block 1027 100 1025 Items[{Slot:1b,id:"minecraft:dirt",count:2,components:{"minecraft:custom_data":{DiskDecoy:1802}}}] unless data block 1027 100 1025 Items[1] if data entity tester Inventory[{Slot:0b,id:"refinedstorage:1k_storage_disk",count:1,components:{"minecraft:custom_data":{DiskMixedA:1810}}}] unless data entity tester Inventory[{Slot:0b}].components."minecraft:custom_data".refinedstorage_disk.items[0] if data entity tester Inventory[{Slot:1b,id:"refinedstorage:1k_storage_disk",count:1,components:{"minecraft:custom_data":{DiskMixedB:1811,refinedstorage_disk:{items:[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{DiskMigrationCargo:1801}}},amount:5L},{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{DiskDigitalCargo:1805}}},amount:2L},{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{DiskBarrelCargo:1804}}},amount:3L}]}}}}] unless data entity tester Inventory[{Slot:1b}].components."minecraft:custom_data".refinedstorage_disk.items[3] if data entity tester Inventory[{Slot:4b,id:"minecraft:dirt",count:1,components:{"minecraft:custom_data":{DiskDecoy:1802}}}] run say RF_DI_MIXED_FALLBACK_MODE
 bot hotbar 1
@@ -278,18 +377,28 @@ await-all 12 Teleported tester && \[bot\] teleported to
 wait 0.5
 await-cmd 15 RF_DI_MIXED_COLD_OUTPUT$ && execute if block 1026 100 1025 refinedstorage:external_storage[facing=east] if block 1027 100 1025 minecraft:barrel if block 1024 100 1025 refinedstorage:1k_storage_block if block 1025 100 1024 refinedstorage:grid[active=true] if data block 1025 100 1026 {refinedstorage_disk_interface:{extract:0b,refinedstorage_port:{allow:0b,fuzzy:0b,signal:0b,rate:1,filters:[{id:"minecraft:dirt",count:1,components:{"minecraft:custom_data":{DiskDecoy:1802}}}]}}} if data block 1024 100 1025 {refinedstorage_storage_policy:{access:2b,insert_priority:0,extract_priority:0,void_excess:0b}} if data block 1025 100 1026 refinedstorage_disk_interface.disks[3].components."minecraft:custom_data".DiskMixedB if data block 1025 100 1026 {refinedstorage_disk_interface:{disks:[{id:"refinedstorage:1k_storage_disk",count:1,components:{"minecraft:custom_data":{DiskMixedB:1811}}}]}} unless data block 1025 100 1026 refinedstorage_disk_interface.disks[3].components."minecraft:custom_data".refinedstorage_disk.items[0] unless data block 1025 100 1026 refinedstorage_disk_interface.disks[0].id unless data entity tester Inventory[{Slot:1b,id:"refinedstorage:1k_storage_disk"}] if data entity tester Inventory[{Slot:0b,id:"refinedstorage:1k_storage_disk",count:1,components:{"minecraft:custom_data":{DiskMixedA:1810}}}] unless data entity tester Inventory[{Slot:0b}].components."minecraft:custom_data".refinedstorage_disk.items[0] if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:dirt",count:1,components:{"minecraft:custom_data":{DiskDecoy:1802}}},amount:2L}] unless data block 1024 100 1025 refinedstorage_storage_block.items[1] if data block 1027 100 1025 Items[{Slot:1b,id:"minecraft:dirt",count:2,components:{"minecraft:custom_data":{DiskDecoy:1802}}}] if data block 1027 100 1025 Items[{id:"minecraft:diamond",count:5,components:{"minecraft:custom_data":{DiskMigrationCargo:1801}}}] if data block 1027 100 1025 Items[{id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{DiskDigitalCargo:1805}}}] if data block 1027 100 1025 Items[{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{DiskBarrelCargo:1804}}}] unless data block 1027 100 1025 Items[4] if data entity tester Inventory[{Slot:4b,id:"minecraft:dirt",count:1,components:{"minecraft:custom_data":{DiskDecoy:1802}}}] run say RF_DI_MIXED_COLD_OUTPUT
 bot hotbar 8
-bot-await 3 menu-mark
+bot menu-mark closed
+await 3 \[bot\] did: menu-mark closed$
 bot use 1025 100 1026 south
-bot-await 12 expect inventory-within 10 menu-next 90
-bot-await 10 expect inventory-within 8 slot 53 minecraft:hopper 1
-bot-await 10 expect inventory-within 8 slot 3 minecraft:music_disc_13 1
-bot-await 3 menu-mark
+bot expect inventory-within 10 menu-after 90
+await 12 \[bot\] did: expect inventory-within 10 menu-after 90$
+bot expect inventory-within 8 slot 53 minecraft:hopper 1
+await 10 \[bot\] did: expect inventory-within 8 slot 53 minecraft:hopper 1$
+bot expect inventory-within 8 slot 3 minecraft:music_disc_13 1
+await 10 \[bot\] did: expect inventory-within 8 slot 3 minecraft:music_disc_13 1$
+bot menu-mark
+await 3 \[bot\] did: menu-mark$
 bot inventory-click 3 left
-bot-await 12 expect inventory-within 10 menu-next 90
-bot-await 10 expect inventory-within 8 slot 3 minecraft:air 0
-bot-await 10 expect inventory-within 8 slot 82 minecraft:music_disc_13 1
-bot-await 10 expect inventory-within 8 cursor minecraft:air 0
-bot-await 10 expect inventory-within 8 slot 9 minecraft:dirt 1
+bot expect inventory-within 10 menu-after 90
+await 12 \[bot\] did: expect inventory-within 10 menu-after 90$
+bot expect inventory-within 8 slot 3 minecraft:air 0
+await 10 \[bot\] did: expect inventory-within 8 slot 3 minecraft:air 0$
+bot expect inventory-within 8 slot 82 minecraft:music_disc_13 1
+await 10 \[bot\] did: expect inventory-within 8 slot 82 minecraft:music_disc_13 1$
+bot expect inventory-within 8 cursor minecraft:air 0
+await 10 \[bot\] did: expect inventory-within 8 cursor minecraft:air 0$
+bot expect inventory-within 8 slot 9 minecraft:dirt 1
+await 10 \[bot\] did: expect inventory-within 8 slot 9 minecraft:dirt 1$
 bot inventory-close
 await-cmd 15 RF_DI_MIXED_FINAL$ && execute if block 1026 100 1025 refinedstorage:external_storage[facing=east] if block 1027 100 1025 minecraft:barrel if block 1024 100 1025 refinedstorage:1k_storage_block if block 1025 100 1024 refinedstorage:grid[active=true] if data block 1025 100 1026 {refinedstorage_disk_interface:{extract:0b,refinedstorage_port:{allow:0b,fuzzy:0b,signal:0b,rate:1,filters:[{id:"minecraft:dirt",count:1,components:{"minecraft:custom_data":{DiskDecoy:1802}}}]}}} if data block 1024 100 1025 {refinedstorage_storage_policy:{access:2b,insert_priority:0,extract_priority:0,void_excess:0b}} if data entity tester Inventory[{Slot:0b,id:"refinedstorage:1k_storage_disk",count:1,components:{"minecraft:custom_data":{DiskMixedA:1810}}}] unless data entity tester Inventory[{Slot:0b}].components."minecraft:custom_data".refinedstorage_disk.items[0] if data entity tester Inventory[{Slot:1b,id:"refinedstorage:1k_storage_disk",count:1,components:{"minecraft:custom_data":{DiskMixedB:1811}}}] unless data entity tester Inventory[{Slot:1b}].components."minecraft:custom_data".refinedstorage_disk.items[0] unless data block 1025 100 1026 refinedstorage_disk_interface.disks[0].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[1].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[2].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[3].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[4].id unless data block 1025 100 1026 refinedstorage_disk_interface.disks[5].id if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:dirt",count:1,components:{"minecraft:custom_data":{DiskDecoy:1802}}},amount:2L}] unless data block 1024 100 1025 refinedstorage_storage_block.items[1] if data block 1027 100 1025 Items[{Slot:1b,id:"minecraft:dirt",count:2,components:{"minecraft:custom_data":{DiskDecoy:1802}}}] if data block 1027 100 1025 Items[{id:"minecraft:diamond",count:5,components:{"minecraft:custom_data":{DiskMigrationCargo:1801}}}] if data block 1027 100 1025 Items[{id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{DiskDigitalCargo:1805}}}] if data block 1027 100 1025 Items[{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{DiskBarrelCargo:1804}}}] unless data block 1027 100 1025 Items[4] if data entity tester Inventory[{Slot:4b,id:"minecraft:dirt",count:1,components:{"minecraft:custom_data":{DiskDecoy:1802}}}] unless data entity tester Inventory[{id:"minecraft:diamond"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"refinedstorage:1k_storage_disk"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}}] run say RF_DI_MIXED_FINAL
 cmd clear tester refinedstorage:1k_storage_disk 0

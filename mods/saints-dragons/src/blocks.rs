@@ -59,6 +59,19 @@ pub fn names() -> impl Iterator<Item = (&'static str, &'static str)> {
     BLOCKS.iter().map(|&(name, display, _, _)| (name, display))
 }
 
+/// Set only the map colors of the exact staged, property-bearing states.
+pub(crate) fn register_state_map_colors(
+    id: &str,
+    states: &[State<'_>],
+    color: &str,
+    mut set: impl FnMut(&str, &str) -> Result<(), RegistrationError>,
+) -> Result<(), RegistrationError> {
+    for state in states {
+        set(&format!("{id}[{}]", state.properties), color)?;
+    }
+    Ok(())
+}
+
 pub fn register(content: Content, registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
     for &(name, display_name, carrier, color) in BLOCKS {
         let id = format!("saintsdragons:{name}");

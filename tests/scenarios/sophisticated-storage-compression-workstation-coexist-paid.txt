@@ -1,0 +1,952 @@
+# Released ordinary Compression coexists with paid Crafting and Stonecutter in either install order.
+# Real logical refill and GUI shift result routing share one existing paid cell/player/recipe transaction. Real cold and no-copy.
+mods target/mods/sophisticated-storage.mmc
+config-file ../fixtures/sophisticated-storage-compression-width/additional-reverses.json sophisticated-storage/compression.json
+start
+await 25 moddedmc: loaded sophisticated-storage
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024 1039 1039
+await-cmd 25 \bWORK_COMP_ARENA_LOADED$ && execute if loaded 1024 100 1024 if loaded 1039 100 1024 if loaded 1024 100 1039 if loaded 1039 100 1039 run say WORK_COMP_ARENA_LOADED
+cmd fill 1024 99 1024 1039 99 1039 minecraft:smooth_stone
+cmd fill 1024 100 1024 1039 104 1039 minecraft:air
+cmd setblock 1026 100 1028 sophisticatedstorage:gold_barrel[facing=north]
+cmd setblock 1030 100 1028 sophisticatedstorage:gold_barrel[facing=north]
+cmd setblock 1034 100 1028 sophisticatedstorage:gold_barrel[facing=north]
+cmd data merge block 1026 100 1028 {"sophisticatedstorage:memorySlots":{"1":{id:"minecraft:honeycomb",count:1}}}
+botstart Builder
+await 25 \[bot\] joined as Builder
+cmd gamemode survival Builder
+cmd tp Builder 1026.5 100 1025.5 0 25
+await 12 \[bot\] teleported to .*1026\.5.*100(?:\.0)?.*1025\.5
+await-cmd 12 \bWORK_COMP_ARENA_READY$ && execute if block 1026 99 1025 minecraft:smooth_stone if block 1030 99 1025 minecraft:smooth_stone if block 1034 99 1025 minecraft:smooth_stone if block 1026 100 1025 minecraft:air if block 1026 101 1025 minecraft:air if entity @a[name=Builder,x=1026.5,y=100,z=1025.5,distance=..1,gamemode=survival] run say WORK_COMP_ARENA_READY
+cmd item replace entity Builder hotbar.0 with sophisticatedstorage:compression_upgrade[minecraft:custom_data={WorkStation:2100}]
+cmd item replace entity Builder hotbar.1 with sophisticatedstorage:crafting_upgrade[minecraft:custom_data={WorkStation:2101}]
+cmd item replace entity Builder hotbar.2 with sophisticatedstorage:stonecutter_upgrade[minecraft:custom_data={WorkStation:2102}]
+cmd item replace entity Builder hotbar.3 with sophisticatedstorage:compression_upgrade[minecraft:custom_data={WorkStation:2110}]
+cmd item replace entity Builder hotbar.4 with sophisticatedstorage:crafting_upgrade[minecraft:custom_data={WorkStation:2111}]
+cmd item replace entity Builder hotbar.5 with sophisticatedstorage:compression_upgrade[minecraft:custom_data={WorkStation:2120}]
+cmd item replace entity Builder hotbar.6 with sophisticatedstorage:stonecutter_upgrade[minecraft:custom_data={WorkStation:2121}]
+cmd item replace entity Builder hotbar.7 with minecraft:honeycomb 5
+await-cmd 12 \bWORK_COMP_REAL_WRAPPER_PAYERS$ && execute if data entity Builder Inventory[{Slot:0b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{WorkStation:2100}}}] if data entity Builder Inventory[{Slot:1b,id:"sophisticatedstorage:crafting_upgrade",count:1,components:{"minecraft:custom_data":{WorkStation:2101}}}] if data entity Builder Inventory[{Slot:2b,id:"sophisticatedstorage:stonecutter_upgrade",count:1,components:{"minecraft:custom_data":{WorkStation:2102}}}] if data entity Builder Inventory[{Slot:3b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{WorkStation:2110}}}] if data entity Builder Inventory[{Slot:4b,id:"sophisticatedstorage:crafting_upgrade",count:1,components:{"minecraft:custom_data":{WorkStation:2111}}}] if data entity Builder Inventory[{Slot:5b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{WorkStation:2120}}}] if data entity Builder Inventory[{Slot:6b,id:"sophisticatedstorage:stonecutter_upgrade",count:1,components:{"minecraft:custom_data":{WorkStation:2121}}}] if data entity Builder Inventory[{Slot:7b,id:"minecraft:honeycomb",count:5}] unless data block 1026 100 1028 UpgradeItems[0] unless data block 1030 100 1028 UpgradeItems[0] unless data block 1034 100 1028 UpgradeItems[0] run say WORK_COMP_REAL_WRAPPER_PAYERS
+bot hotbar 0
+await 10 ^\[bot\] did: hotbar 0$
+bot use 1026 100 1028 north
+await 10 ^\[bot\] did: use 1026 100 1028 north$
+await-cmd 12 \bWORK_COMP_A_COMPRESSION_PAID$ && execute if data block 1026 100 1028 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{WorkStation:2100}}}] unless data entity Builder Inventory[{Slot:0b}] run say WORK_COMP_A_COMPRESSION_PAID
+bot hotbar 8
+await 10 ^\[bot\] did: hotbar 8$
+bot use 1026 100 1028 north
+await 10 ^\[bot\] did: use 1026 100 1028 north$
+bot expect inventory-within 12 menu 90
+await 14 ^\[bot\] did: expect inventory-within 12 menu 90$
+bot expect inventory-within 12 slot 45 sophisticatedstorage:compression_upgrade 1
+await 14 ^\[bot\] did: expect inventory-within 12 slot 45 sophisticatedstorage:compression_upgrade 1$
+bot expect inventory-within 12 slot 46 minecraft:air 0
+await 14 ^\[bot\] did: expect inventory-within 12 slot 46 minecraft:air 0$
+bot expect inventory-within 12 slot 47 minecraft:air 0
+await 14 ^\[bot\] did: expect inventory-within 12 slot 47 minecraft:air 0$
+bot expect inventory-within 12 slot 1 minecraft:air 0
+await 14 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:air 0$
+bot expect inventory-within 12 slot 88 minecraft:honeycomb 5
+await 14 ^\[bot\] did: expect inventory-within 12 slot 88 minecraft:honeycomb 5$
+bot inventory-click 1 swap-7
+await 10 ^\[bot\] did: inventory-click 1 swap-7$
+await-cmd 12 \bWORK_COMP_A_PROJECTION_PAID$ && execute if data block 1026 100 1028 Items[{Slot:0b,id:"minecraft:honeycomb_block",count:1}] if data block 1026 100 1028 Items[{Slot:1b,id:"minecraft:honeycomb",count:1}] unless data block 1026 100 1028 Items[{Slot:2b}] unless data entity Builder Inventory[{Slot:7b}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:honeycomb"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:honeycomb_block"}}] run say WORK_COMP_A_PROJECTION_PAID
+bot expect inventory-within 12 slot 1 minecraft:honeycomb 5
+await 14 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:honeycomb 5$
+bot expect inventory-within 12 slot 82 sophisticatedstorage:crafting_upgrade 1
+await 14 ^\[bot\] did: expect inventory-within 12 slot 82 sophisticatedstorage:crafting_upgrade 1$
+bot expect inventory-within 12 slot 46 minecraft:air 0
+await 14 ^\[bot\] did: expect inventory-within 12 slot 46 minecraft:air 0$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 14 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot inventory-click 82 left
+await 10 ^\[bot\] did: inventory-click 82 left$
+bot expect inventory-within 12 cursor sophisticatedstorage:crafting_upgrade 1
+await 14 ^\[bot\] did: expect inventory-within 12 cursor sophisticatedstorage:crafting_upgrade 1$
+bot inventory-click 46 left
+await 10 ^\[bot\] did: inventory-click 46 left$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 14 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 46 sophisticatedstorage:crafting_upgrade 1
+await 14 ^\[bot\] did: expect inventory-within 12 slot 46 sophisticatedstorage:crafting_upgrade 1$
+await-cmd 12 \bWORK_COMP_A_CRAFT_PAID$ && execute if data block 1026 100 1028 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{WorkStation:2100}}}] if data block 1026 100 1028 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:crafting_upgrade",count:1,components:{"minecraft:custom_data":{WorkStation:2101}}}] unless data entity Builder Inventory[{Slot:1b}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:crafting_upgrade"}}] run say WORK_COMP_A_CRAFT_PAID
+bot inventory-close
+await 10 ^\[bot\] did: inventory-close$
+bot hotbar 2
+await 10 ^\[bot\] did: hotbar 2$
+bot use 1026 100 1028 north
+await 10 ^\[bot\] did: use 1026 100 1028 north$
+await-cmd 12 \bWORK_COMP_A_STONE_PAID$ && execute if data block 1026 100 1028 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{WorkStation:2100}}}] if data block 1026 100 1028 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:crafting_upgrade",count:1,components:{"minecraft:custom_data":{WorkStation:2101}}}] if data block 1026 100 1028 UpgradeItems[{Slot:2b,id:"sophisticatedstorage:stonecutter_upgrade",count:1,components:{"minecraft:custom_data":{WorkStation:2102}}}] unless data entity Builder Inventory[{Slot:2b}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:stonecutter_upgrade"}}] run say WORK_COMP_A_STONE_PAID
+bot hotbar 8
+await 10 ^\[bot\] did: hotbar 8$
+bot use 1026 100 1028 north
+await 10 ^\[bot\] did: use 1026 100 1028 north$
+bot expect inventory-within 12 menu 90
+await 14 ^\[bot\] did: expect inventory-within 12 menu 90$
+bot expect inventory-within 12 slot 52 minecraft:book 1
+await 14 ^\[bot\] did: expect inventory-within 12 slot 52 minecraft:book 1$
+bot inventory-click 52 left
+await 10 ^\[bot\] did: inventory-click 52 left$
+bot expect inventory-within 12 menu 90
+await 14 ^\[bot\] did: expect inventory-within 12 menu 90$
+bot expect inventory-within 12 slot 0 minecraft:barrel 1
+await 14 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:barrel 1$
+bot expect inventory-within 12 slot 2 minecraft:arrow 1
+await 14 ^\[bot\] did: expect inventory-within 12 slot 2 minecraft:arrow 1$
+bot expect inventory-within 12 slot 5 minecraft:red_dye 1
+await 14 ^\[bot\] did: expect inventory-within 12 slot 5 minecraft:red_dye 1$
+bot expect inventory-within 12 slot 6 minecraft:barrel 1
+await 14 ^\[bot\] did: expect inventory-within 12 slot 6 minecraft:barrel 1$
+cmd item replace entity Builder hotbar.7 with minecraft:honeycomb 4
+await-cmd 12 \bWORK_COMP_A_REAL_GRID_PAYER$ && execute if data entity Builder Inventory[{Slot:7b,id:"minecraft:honeycomb",count:4}] run say WORK_COMP_A_REAL_GRID_PAYER
+bot expect inventory-within 12 slot 88 minecraft:honeycomb 4
+await 14 ^\[bot\] did: expect inventory-within 12 slot 88 minecraft:honeycomb 4$
+bot inventory-click 88 left
+await 10 ^\[bot\] did: inventory-click 88 left$
+bot expect inventory-within 12 cursor minecraft:honeycomb 4
+await 14 ^\[bot\] did: expect inventory-within 12 cursor minecraft:honeycomb 4$
+bot expect inventory-within 12 slot 10 minecraft:air 0
+await 14 ^\[bot\] did: expect inventory-within 12 slot 10 minecraft:air 0$
+bot inventory-click 10 right
+await 10 ^\[bot\] did: inventory-click 10 right$
+bot expect inventory-within 12 slot 10 minecraft:honeycomb 1
+await 14 ^\[bot\] did: expect inventory-within 12 slot 10 minecraft:honeycomb 1$
+bot expect inventory-within 12 cursor minecraft:honeycomb 3
+await 14 ^\[bot\] did: expect inventory-within 12 cursor minecraft:honeycomb 3$
+bot expect inventory-within 12 slot 11 minecraft:air 0
+await 14 ^\[bot\] did: expect inventory-within 12 slot 11 minecraft:air 0$
+bot inventory-click 11 right
+await 10 ^\[bot\] did: inventory-click 11 right$
+bot expect inventory-within 12 slot 11 minecraft:honeycomb 1
+await 14 ^\[bot\] did: expect inventory-within 12 slot 11 minecraft:honeycomb 1$
+bot expect inventory-within 12 cursor minecraft:honeycomb 2
+await 14 ^\[bot\] did: expect inventory-within 12 cursor minecraft:honeycomb 2$
+bot expect inventory-within 12 slot 19 minecraft:air 0
+await 14 ^\[bot\] did: expect inventory-within 12 slot 19 minecraft:air 0$
+bot inventory-click 19 right
+await 10 ^\[bot\] did: inventory-click 19 right$
+bot expect inventory-within 12 slot 19 minecraft:honeycomb 1
+await 14 ^\[bot\] did: expect inventory-within 12 slot 19 minecraft:honeycomb 1$
+bot expect inventory-within 12 cursor minecraft:honeycomb 1
+await 14 ^\[bot\] did: expect inventory-within 12 cursor minecraft:honeycomb 1$
+bot expect inventory-within 12 slot 20 minecraft:air 0
+await 14 ^\[bot\] did: expect inventory-within 12 slot 20 minecraft:air 0$
+bot inventory-click 20 right
+await 10 ^\[bot\] did: inventory-click 20 right$
+bot expect inventory-within 12 slot 20 minecraft:honeycomb 1
+await 14 ^\[bot\] did: expect inventory-within 12 slot 20 minecraft:honeycomb 1$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 14 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 14 minecraft:honeycomb_block 1
+await 14 ^\[bot\] did: expect inventory-within 12 slot 14 minecraft:honeycomb_block 1$
+bot inventory-click 5 left
+await 10 ^\[bot\] did: inventory-click 5 left$
+bot expect inventory-within 12 slot 5 minecraft:lime_dye 1
+await 14 ^\[bot\] did: expect inventory-within 12 slot 5 minecraft:lime_dye 1$
+bot inventory-click 14 left
+await 10 ^\[bot\] did: inventory-click 14 left$
+bot expect inventory-within 12 cursor minecraft:honeycomb_block 1
+await 14 ^\[bot\] did: expect inventory-within 12 cursor minecraft:honeycomb_block 1$
+bot expect inventory-within 12 slot 10 minecraft:honeycomb 1
+await 14 ^\[bot\] did: expect inventory-within 12 slot 10 minecraft:honeycomb 1$
+bot expect inventory-within 12 slot 11 minecraft:honeycomb 1
+await 14 ^\[bot\] did: expect inventory-within 12 slot 11 minecraft:honeycomb 1$
+bot expect inventory-within 12 slot 19 minecraft:honeycomb 1
+await 14 ^\[bot\] did: expect inventory-within 12 slot 19 minecraft:honeycomb 1$
+bot expect inventory-within 12 slot 20 minecraft:honeycomb 1
+await 14 ^\[bot\] did: expect inventory-within 12 slot 20 minecraft:honeycomb 1$
+bot expect inventory-within 12 slot 82 minecraft:air 0
+await 14 ^\[bot\] did: expect inventory-within 12 slot 82 minecraft:air 0$
+bot inventory-click 82 left
+await 10 ^\[bot\] did: inventory-click 82 left$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 14 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+await-cmd 12 \bWORK_COMP_A_LOGICAL_REFILL_PAID$ && execute if data block 1026 100 1028 Items[{Slot:1b,id:"minecraft:honeycomb",count:1}] unless data block 1026 100 1028 Items[{Slot:0b}] unless data block 1026 100 1028 Items[{Slot:2b}] if data block 1026 100 1028 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:crafting_upgrade",count:1,components:{"minecraft:custom_data":{WorkStation:2101,"sophisticatedstorage:crafting":{refill:1b,input0:{id:"minecraft:honeycomb",count:1},input1:{id:"minecraft:honeycomb",count:1},input3:{id:"minecraft:honeycomb",count:1},input4:{id:"minecraft:honeycomb",count:1}}}}}] if data entity Builder Inventory[{Slot:1b,id:"minecraft:honeycomb_block",count:1}] unless data entity Builder Inventory[{Slot:7b}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:honeycomb"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:honeycomb_block"}}] run say WORK_COMP_A_LOGICAL_REFILL_PAID
+bot inventory-click 5 left
+await 10 ^\[bot\] did: inventory-click 5 left$
+bot expect inventory-within 12 slot 5 minecraft:red_dye 1
+await 14 ^\[bot\] did: expect inventory-within 12 slot 5 minecraft:red_dye 1$
+bot inventory-click 14 shift-left
+await 10 ^\[bot\] did: inventory-click 14 shift-left$
+bot expect inventory-within 12 slot 14 minecraft:air 0
+await 14 ^\[bot\] did: expect inventory-within 12 slot 14 minecraft:air 0$
+bot expect inventory-within 12 slot 10 minecraft:air 0
+await 14 ^\[bot\] did: expect inventory-within 12 slot 10 minecraft:air 0$
+bot expect inventory-within 12 slot 11 minecraft:air 0
+await 14 ^\[bot\] did: expect inventory-within 12 slot 11 minecraft:air 0$
+bot expect inventory-within 12 slot 19 minecraft:air 0
+await 14 ^\[bot\] did: expect inventory-within 12 slot 19 minecraft:air 0$
+bot expect inventory-within 12 slot 20 minecraft:air 0
+await 14 ^\[bot\] did: expect inventory-within 12 slot 20 minecraft:air 0$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 14 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+await-cmd 12 \bWORK_COMP_A_SHIFT_RESULT_TO_PROJECTION$ && execute if data block 1026 100 1028 Items[{Slot:0b,id:"minecraft:honeycomb_block",count:1}] if data block 1026 100 1028 Items[{Slot:1b,id:"minecraft:honeycomb",count:1}] unless data block 1026 100 1028 Items[{Slot:2b}] if data entity Builder Inventory[{Slot:1b,id:"minecraft:honeycomb_block",count:1}] unless data entity Builder Inventory[{Slot:7b}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:honeycomb"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:honeycomb_block"}}] run say WORK_COMP_A_SHIFT_RESULT_TO_PROJECTION
+bot inventory-click 0 left
+await 10 ^\[bot\] did: inventory-click 0 left$
+bot expect inventory-within 12 menu 90
+await 14 ^\[bot\] did: expect inventory-within 12 menu 90$
+bot expect inventory-within 12 slot 1 minecraft:honeycomb 5
+await 14 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:honeycomb 5$
+bot expect inventory-within 12 slot 52 minecraft:book 1
+await 14 ^\[bot\] did: expect inventory-within 12 slot 52 minecraft:book 1$
+bot inventory-close
+await 10 ^\[bot\] did: inventory-close$
+cmd tp Builder 1030.5 100 1025.5 0 25
+await 12 \[bot\] teleported to .*1030\.5.*100(?:\.0)?.*1025\.5
+bot hotbar 4
+await 10 ^\[bot\] did: hotbar 4$
+bot use 1030 100 1028 north
+await 10 ^\[bot\] did: use 1030 100 1028 north$
+await-cmd 12 \bWORK_COMP_B_CRAFT_PAID$ && execute if data block 1030 100 1028 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:crafting_upgrade",count:1,components:{"minecraft:custom_data":{WorkStation:2111}}}] unless data entity Builder Inventory[{Slot:4b}] run say WORK_COMP_B_CRAFT_PAID
+bot hotbar 8
+await 10 ^\[bot\] did: hotbar 8$
+bot use 1030 100 1028 north
+await 10 ^\[bot\] did: use 1030 100 1028 north$
+bot expect inventory-within 12 menu 90
+await 14 ^\[bot\] did: expect inventory-within 12 menu 90$
+bot expect inventory-within 12 slot 45 sophisticatedstorage:crafting_upgrade 1
+await 14 ^\[bot\] did: expect inventory-within 12 slot 45 sophisticatedstorage:crafting_upgrade 1$
+bot expect inventory-within 12 slot 84 sophisticatedstorage:compression_upgrade 1
+await 14 ^\[bot\] did: expect inventory-within 12 slot 84 sophisticatedstorage:compression_upgrade 1$
+bot expect inventory-within 12 slot 46 minecraft:air 0
+await 14 ^\[bot\] did: expect inventory-within 12 slot 46 minecraft:air 0$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 14 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot inventory-click 84 left
+await 10 ^\[bot\] did: inventory-click 84 left$
+bot expect inventory-within 12 cursor sophisticatedstorage:compression_upgrade 1
+await 14 ^\[bot\] did: expect inventory-within 12 cursor sophisticatedstorage:compression_upgrade 1$
+bot inventory-click 46 left
+await 10 ^\[bot\] did: inventory-click 46 left$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 14 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 46 sophisticatedstorage:compression_upgrade 1
+await 14 ^\[bot\] did: expect inventory-within 12 slot 46 sophisticatedstorage:compression_upgrade 1$
+await-cmd 12 \bWORK_COMP_B_COMPRESSION_PAID$ && execute if data block 1030 100 1028 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:crafting_upgrade",count:1,components:{"minecraft:custom_data":{WorkStation:2111}}}] if data block 1030 100 1028 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{WorkStation:2110}}}] unless data entity Builder Inventory[{Slot:3b}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:compression_upgrade"}}] run say WORK_COMP_B_COMPRESSION_PAID
+cmd item replace entity Builder hotbar.4 with minecraft:oak_log[minecraft:custom_data={WorkStationInput:2112}] 2
+await-cmd 12 \bWORK_COMP_B_LOG_PAYER$ && execute if data entity Builder Inventory[{Slot:4b,id:"minecraft:oak_log",count:2,components:{"minecraft:custom_data":{WorkStationInput:2112}}}] run say WORK_COMP_B_LOG_PAYER
+bot expect inventory-within 12 slot 52 minecraft:book 1
+await 14 ^\[bot\] did: expect inventory-within 12 slot 52 minecraft:book 1$
+bot inventory-click 52 left
+await 10 ^\[bot\] did: inventory-click 52 left$
+bot expect inventory-within 12 slot 0 minecraft:barrel 1
+await 14 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:barrel 1$
+bot expect inventory-within 12 slot 5 minecraft:red_dye 1
+await 14 ^\[bot\] did: expect inventory-within 12 slot 5 minecraft:red_dye 1$
+bot expect inventory-within 12 slot 10 minecraft:air 0
+await 14 ^\[bot\] did: expect inventory-within 12 slot 10 minecraft:air 0$
+bot expect inventory-within 12 slot 85 minecraft:oak_log 2
+await 14 ^\[bot\] did: expect inventory-within 12 slot 85 minecraft:oak_log 2$
+bot inventory-click 85 left
+await 10 ^\[bot\] did: inventory-click 85 left$
+bot expect inventory-within 12 cursor minecraft:oak_log 2
+await 14 ^\[bot\] did: expect inventory-within 12 cursor minecraft:oak_log 2$
+bot inventory-click 10 left
+await 10 ^\[bot\] did: inventory-click 10 left$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 14 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 10 minecraft:oak_log 2
+await 14 ^\[bot\] did: expect inventory-within 12 slot 10 minecraft:oak_log 2$
+bot expect inventory-within 12 slot 14 minecraft:oak_planks 4
+await 14 ^\[bot\] did: expect inventory-within 12 slot 14 minecraft:oak_planks 4$
+bot inventory-click 14 left
+await 10 ^\[bot\] did: inventory-click 14 left$
+bot expect inventory-within 12 cursor minecraft:oak_planks 4
+await 14 ^\[bot\] did: expect inventory-within 12 cursor minecraft:oak_planks 4$
+bot expect inventory-within 12 slot 10 minecraft:oak_log 1
+await 14 ^\[bot\] did: expect inventory-within 12 slot 10 minecraft:oak_log 1$
+bot inventory-click 85 left
+await 10 ^\[bot\] did: inventory-click 85 left$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 14 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+await-cmd 12 \bWORK_COMP_B_CRAFT_RESULT_PAID$ && execute if data block 1030 100 1028 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:crafting_upgrade",count:1,components:{"minecraft:custom_data":{WorkStation:2111,"sophisticatedstorage:crafting":{input0:{id:"minecraft:oak_log",count:1,components:{"minecraft:custom_data":{WorkStationInput:2112}}}}}}}] if data entity Builder Inventory[{Slot:4b,id:"minecraft:oak_planks",count:4}] unless data entity Builder Inventory[{id:"minecraft:oak_log"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:oak_log"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:oak_planks"}}] run say WORK_COMP_B_CRAFT_RESULT_PAID
+bot expect inventory-within 12 slot 10 minecraft:oak_log 1
+await 14 ^\[bot\] did: expect inventory-within 12 slot 10 minecraft:oak_log 1$
+bot expect inventory-within 12 slot 84 minecraft:air 0
+await 14 ^\[bot\] did: expect inventory-within 12 slot 84 minecraft:air 0$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 14 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot inventory-click 10 left
+await 10 ^\[bot\] did: inventory-click 10 left$
+bot expect inventory-within 12 cursor minecraft:oak_log 1
+await 14 ^\[bot\] did: expect inventory-within 12 cursor minecraft:oak_log 1$
+bot inventory-click 84 left
+await 10 ^\[bot\] did: inventory-click 84 left$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 14 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 84 minecraft:oak_log 1
+await 14 ^\[bot\] did: expect inventory-within 12 slot 84 minecraft:oak_log 1$
+await-cmd 12 \bWORK_COMP_B_ORIGINAL_REMAINDER_HELD$ && execute if data entity Builder Inventory[{Slot:3b,id:"minecraft:oak_log",count:1,components:{"minecraft:custom_data":{WorkStationInput:2112}}}] run say WORK_COMP_B_ORIGINAL_REMAINDER_HELD
+bot inventory-close
+await 10 ^\[bot\] did: inventory-close$
+cmd item replace entity Builder hotbar.7 with minecraft:oak_planks 60
+await-cmd 12 \bWORK_COMP_B_REAL_RESERVE_PAYER$ && execute if data entity Builder Inventory[{Slot:7b,id:"minecraft:oak_planks",count:60}] run say WORK_COMP_B_REAL_RESERVE_PAYER
+bot hotbar 8
+await 10 ^\[bot\] did: hotbar 8$
+bot use 1030 100 1028 north
+await 10 ^\[bot\] did: use 1030 100 1028 north$
+bot expect inventory-within 12 menu 90
+await 14 ^\[bot\] did: expect inventory-within 12 menu 90$
+bot expect inventory-within 12 slot 52 minecraft:book 1
+await 14 ^\[bot\] did: expect inventory-within 12 slot 52 minecraft:book 1$
+bot expect inventory-within 12 slot 88 minecraft:oak_planks 60
+await 14 ^\[bot\] did: expect inventory-within 12 slot 88 minecraft:oak_planks 60$
+bot expect inventory-within 12 slot 3 minecraft:air 0
+await 14 ^\[bot\] did: expect inventory-within 12 slot 3 minecraft:air 0$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 14 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot inventory-click 88 left
+await 10 ^\[bot\] did: inventory-click 88 left$
+bot expect inventory-within 12 cursor minecraft:oak_planks 60
+await 14 ^\[bot\] did: expect inventory-within 12 cursor minecraft:oak_planks 60$
+bot inventory-click 3 left
+await 10 ^\[bot\] did: inventory-click 3 left$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 14 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 3 minecraft:oak_planks 60
+await 14 ^\[bot\] did: expect inventory-within 12 slot 3 minecraft:oak_planks 60$
+await-cmd 12 \bWORK_COMP_B_RESERVE_PAID$ && execute if data block 1030 100 1028 Items[{Slot:3b,id:"minecraft:oak_planks",count:60}] unless data entity Builder Inventory[{Slot:7b}] unless data block 1030 100 1028 Items[{Slot:4b}] run say WORK_COMP_B_RESERVE_PAID
+bot inventory-close
+await 10 ^\[bot\] did: inventory-close$
+cmd item replace entity Builder hotbar.7 with sophisticatedstorage:advanced_void_upgrade[minecraft:custom_data={WorkStation:2113,"sophisticatedstorage:filter_settings":{void_type:"slot_overflow",is_allow_list:1b,match_durability:1b,match_components:1b,should_work_in_gui:0b,filter_items:{"0":{id:"minecraft:oak_planks",count:1}}}}]
+await-cmd 12 \bWORK_COMP_B_REAL_VOID_PAYER$ && execute if data entity Builder Inventory[{Slot:7b,id:"sophisticatedstorage:advanced_void_upgrade",count:1,components:{"minecraft:custom_data":{WorkStation:2113,"sophisticatedstorage:filter_settings":{void_type:"slot_overflow",is_allow_list:1b,match_durability:1b,match_components:1b,should_work_in_gui:0b,filter_items:{"0":{id:"minecraft:oak_planks",count:1}}}}}}] run say WORK_COMP_B_REAL_VOID_PAYER
+bot hotbar 7
+await 10 ^\[bot\] did: hotbar 7$
+bot use 1030 100 1028 north
+await 10 ^\[bot\] did: use 1030 100 1028 north$
+await-cmd 12 \bWORK_COMP_B_VOID_PAID$ && execute if data block 1030 100 1028 UpgradeItems[{Slot:2b,id:"sophisticatedstorage:advanced_void_upgrade",count:1,components:{"minecraft:custom_data":{WorkStation:2113,"sophisticatedstorage:filter_settings":{void_type:"slot_overflow",is_allow_list:1b,match_durability:1b,match_components:1b,should_work_in_gui:0b,filter_items:{"0":{id:"minecraft:oak_planks",count:1}}}}}}] unless data entity Builder Inventory[{Slot:7b}] run say WORK_COMP_B_VOID_PAID
+bot hotbar 8
+await 10 ^\[bot\] did: hotbar 8$
+bot use 1030 100 1028 north
+await 10 ^\[bot\] did: use 1030 100 1028 north$
+bot expect inventory-within 12 menu 90
+await 14 ^\[bot\] did: expect inventory-within 12 menu 90$
+bot expect inventory-within 12 slot 52 minecraft:book 1
+await 14 ^\[bot\] did: expect inventory-within 12 slot 52 minecraft:book 1$
+bot inventory-click 52 left
+await 10 ^\[bot\] did: inventory-click 52 left$
+bot expect inventory-within 12 menu 90
+await 14 ^\[bot\] did: expect inventory-within 12 menu 90$
+bot expect inventory-within 12 slot 0 minecraft:barrel 1
+await 14 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:barrel 1$
+bot expect inventory-within 12 slot 5 minecraft:red_dye 1
+await 14 ^\[bot\] did: expect inventory-within 12 slot 5 minecraft:red_dye 1$
+bot expect inventory-within 12 slot 6 minecraft:barrel 1
+await 14 ^\[bot\] did: expect inventory-within 12 slot 6 minecraft:barrel 1$
+cmd item replace entity Builder hotbar.7 with minecraft:oak_log[minecraft:custom_data={WorkStationInput:2114}]
+await-cmd 12 \bWORK_COMP_B_GUI_DISABLED_FILL_PAYER$ && execute if data entity Builder Inventory[{Slot:7b,id:"minecraft:oak_log",count:1,components:{"minecraft:custom_data":{WorkStationInput:2114}}}] run say WORK_COMP_B_GUI_DISABLED_FILL_PAYER
+bot expect inventory-within 12 slot 88 minecraft:oak_log 1
+await 14 ^\[bot\] did: expect inventory-within 12 slot 88 minecraft:oak_log 1$
+bot expect inventory-within 12 slot 10 minecraft:air 0
+await 14 ^\[bot\] did: expect inventory-within 12 slot 10 minecraft:air 0$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 14 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot inventory-click 88 left
+await 10 ^\[bot\] did: inventory-click 88 left$
+bot expect inventory-within 12 cursor minecraft:oak_log 1
+await 14 ^\[bot\] did: expect inventory-within 12 cursor minecraft:oak_log 1$
+bot inventory-click 10 left
+await 10 ^\[bot\] did: inventory-click 10 left$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 14 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 10 minecraft:oak_log 1
+await 14 ^\[bot\] did: expect inventory-within 12 slot 10 minecraft:oak_log 1$
+bot expect inventory-within 12 slot 14 minecraft:oak_planks 4
+await 14 ^\[bot\] did: expect inventory-within 12 slot 14 minecraft:oak_planks 4$
+bot inventory-click 14 shift-left
+await 10 ^\[bot\] did: inventory-click 14 shift-left$
+bot expect inventory-within 12 slot 10 minecraft:air 0
+await 14 ^\[bot\] did: expect inventory-within 12 slot 10 minecraft:air 0$
+bot expect inventory-within 12 slot 14 minecraft:air 0
+await 14 ^\[bot\] did: expect inventory-within 12 slot 14 minecraft:air 0$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 14 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+await-cmd 12 \bWORK_COMP_B_GUI_DISABLED_FILL$ && execute if data block 1030 100 1028 Items[{Slot:3b,id:"minecraft:oak_planks",count:64}] unless data block 1030 100 1028 Items[{Slot:4b}] unless data entity Builder Inventory[{Slot:7b}] if data entity Builder Inventory[{Slot:3b,id:"minecraft:oak_log",count:1,components:{"minecraft:custom_data":{WorkStationInput:2112}}}] if data entity Builder Inventory[{Slot:4b,id:"minecraft:oak_planks",count:4}] unless data block 1030 100 1028 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:crafting".input0 unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:oak_log"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:oak_planks"}}] run say WORK_COMP_B_GUI_DISABLED_FILL
+cmd item replace entity Builder hotbar.7 with minecraft:oak_log[minecraft:custom_data={WorkStationInput:2115}]
+await-cmd 12 \bWORK_COMP_B_GUI_DISABLED_FULL_STORES_PAYER$ && execute if data entity Builder Inventory[{Slot:7b,id:"minecraft:oak_log",count:1,components:{"minecraft:custom_data":{WorkStationInput:2115}}}] run say WORK_COMP_B_GUI_DISABLED_FULL_STORES_PAYER
+bot expect inventory-within 12 slot 88 minecraft:oak_log 1
+await 14 ^\[bot\] did: expect inventory-within 12 slot 88 minecraft:oak_log 1$
+bot expect inventory-within 12 slot 10 minecraft:air 0
+await 14 ^\[bot\] did: expect inventory-within 12 slot 10 minecraft:air 0$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 14 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot inventory-click 88 left
+await 10 ^\[bot\] did: inventory-click 88 left$
+bot expect inventory-within 12 cursor minecraft:oak_log 1
+await 14 ^\[bot\] did: expect inventory-within 12 cursor minecraft:oak_log 1$
+bot inventory-click 10 left
+await 10 ^\[bot\] did: inventory-click 10 left$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 14 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 10 minecraft:oak_log 1
+await 14 ^\[bot\] did: expect inventory-within 12 slot 10 minecraft:oak_log 1$
+bot expect inventory-within 12 slot 14 minecraft:oak_planks 4
+await 14 ^\[bot\] did: expect inventory-within 12 slot 14 minecraft:oak_planks 4$
+bot inventory-click 14 shift-left
+await 10 ^\[bot\] did: inventory-click 14 shift-left$
+bot expect inventory-within 12 slot 10 minecraft:air 0
+await 14 ^\[bot\] did: expect inventory-within 12 slot 10 minecraft:air 0$
+bot expect inventory-within 12 slot 14 minecraft:air 0
+await 14 ^\[bot\] did: expect inventory-within 12 slot 14 minecraft:air 0$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 14 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+await-cmd 12 \bWORK_COMP_B_GUI_DISABLED_FULL_STORES$ && execute if data block 1030 100 1028 Items[{Slot:3b,id:"minecraft:oak_planks",count:64}] if data block 1030 100 1028 Items[{Slot:4b,id:"minecraft:oak_planks",count:4}] unless data entity Builder Inventory[{Slot:7b}] if data entity Builder Inventory[{Slot:3b,id:"minecraft:oak_log",count:1,components:{"minecraft:custom_data":{WorkStationInput:2112}}}] if data entity Builder Inventory[{Slot:4b,id:"minecraft:oak_planks",count:4}] unless data block 1030 100 1028 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:crafting".input0 unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:oak_log"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:oak_planks"}}] run say WORK_COMP_B_GUI_DISABLED_FULL_STORES
+bot expect inventory-within 12 slot 2 minecraft:arrow 1
+await 14 ^\[bot\] did: expect inventory-within 12 slot 2 minecraft:arrow 1$
+bot inventory-click 2 left
+await 10 ^\[bot\] did: inventory-click 2 left$
+bot expect inventory-within 12 slot 45 minecraft:chest 1
+await 14 ^\[bot\] did: expect inventory-within 12 slot 45 minecraft:chest 1$
+bot inventory-click 45 left
+await 10 ^\[bot\] did: inventory-click 45 left$
+await-cmd 12 \bWORK_COMP_B_GUI_ENABLED$ && execute if data block 1030 100 1028 UpgradeItems[{Slot:2b,id:"sophisticatedstorage:advanced_void_upgrade",count:1,components:{"minecraft:custom_data":{WorkStation:2113,"sophisticatedstorage:filter_settings":{should_work_in_gui:1b,void_type:"slot_overflow"}}}}] run say WORK_COMP_B_GUI_ENABLED
+bot expect inventory-within 12 slot 37 minecraft:arrow 1
+await 14 ^\[bot\] did: expect inventory-within 12 slot 37 minecraft:arrow 1$
+bot inventory-click 37 left
+await 10 ^\[bot\] did: inventory-click 37 left$
+bot expect inventory-within 12 slot 0 minecraft:barrel 1
+await 14 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:barrel 1$
+bot expect inventory-within 12 slot 6 minecraft:barrel 1
+await 14 ^\[bot\] did: expect inventory-within 12 slot 6 minecraft:barrel 1$
+cmd item replace entity Builder hotbar.7 with minecraft:oak_log[minecraft:custom_data={WorkStationInput:2116}]
+await-cmd 12 \bWORK_COMP_B_GUI_FULL_OVERFLOW_PAID_PAYER$ && execute if data entity Builder Inventory[{Slot:7b,id:"minecraft:oak_log",count:1,components:{"minecraft:custom_data":{WorkStationInput:2116}}}] run say WORK_COMP_B_GUI_FULL_OVERFLOW_PAID_PAYER
+bot expect inventory-within 12 slot 88 minecraft:oak_log 1
+await 14 ^\[bot\] did: expect inventory-within 12 slot 88 minecraft:oak_log 1$
+bot expect inventory-within 12 slot 10 minecraft:air 0
+await 14 ^\[bot\] did: expect inventory-within 12 slot 10 minecraft:air 0$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 14 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot inventory-click 88 left
+await 10 ^\[bot\] did: inventory-click 88 left$
+bot expect inventory-within 12 cursor minecraft:oak_log 1
+await 14 ^\[bot\] did: expect inventory-within 12 cursor minecraft:oak_log 1$
+bot inventory-click 10 left
+await 10 ^\[bot\] did: inventory-click 10 left$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 14 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 10 minecraft:oak_log 1
+await 14 ^\[bot\] did: expect inventory-within 12 slot 10 minecraft:oak_log 1$
+bot expect inventory-within 12 slot 14 minecraft:oak_planks 4
+await 14 ^\[bot\] did: expect inventory-within 12 slot 14 minecraft:oak_planks 4$
+bot inventory-click 14 shift-left
+await 10 ^\[bot\] did: inventory-click 14 shift-left$
+bot expect inventory-within 12 slot 10 minecraft:air 0
+await 14 ^\[bot\] did: expect inventory-within 12 slot 10 minecraft:air 0$
+bot expect inventory-within 12 slot 14 minecraft:air 0
+await 14 ^\[bot\] did: expect inventory-within 12 slot 14 minecraft:air 0$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 14 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+await-cmd 12 \bWORK_COMP_B_GUI_FULL_OVERFLOW_PAID$ && execute if data block 1030 100 1028 Items[{Slot:3b,id:"minecraft:oak_planks",count:64}] if data block 1030 100 1028 Items[{Slot:4b,id:"minecraft:oak_planks",count:4}] unless data entity Builder Inventory[{Slot:7b}] if data entity Builder Inventory[{Slot:3b,id:"minecraft:oak_log",count:1,components:{"minecraft:custom_data":{WorkStationInput:2112}}}] if data entity Builder Inventory[{Slot:4b,id:"minecraft:oak_planks",count:4}] unless data block 1030 100 1028 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:crafting".input0 unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:oak_log"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:oak_planks"}}] run say WORK_COMP_B_GUI_FULL_OVERFLOW_PAID
+bot expect inventory-within 12 slot 84 minecraft:oak_log 1
+await 14 ^\[bot\] did: expect inventory-within 12 slot 84 minecraft:oak_log 1$
+bot expect inventory-within 12 slot 10 minecraft:air 0
+await 14 ^\[bot\] did: expect inventory-within 12 slot 10 minecraft:air 0$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 14 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot inventory-click 84 left
+await 10 ^\[bot\] did: inventory-click 84 left$
+bot expect inventory-within 12 cursor minecraft:oak_log 1
+await 14 ^\[bot\] did: expect inventory-within 12 cursor minecraft:oak_log 1$
+bot inventory-click 10 left
+await 10 ^\[bot\] did: inventory-click 10 left$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 14 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 10 minecraft:oak_log 1
+await 14 ^\[bot\] did: expect inventory-within 12 slot 10 minecraft:oak_log 1$
+await-cmd 12 \bWORK_COMP_B_ORIGINAL_REMAINDER_REPAID$ && execute if data block 1030 100 1028 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:crafting_upgrade",count:1,components:{"minecraft:custom_data":{WorkStation:2111,"sophisticatedstorage:crafting":{input0:{id:"minecraft:oak_log",count:1,components:{"minecraft:custom_data":{WorkStationInput:2112}}}}}}}] unless data entity Builder Inventory[{Slot:3b}] run say WORK_COMP_B_ORIGINAL_REMAINDER_REPAID
+bot inventory-close
+await 10 ^\[bot\] did: inventory-close$
+cmd tp Builder 1034.5 100 1025.5 0 25
+await 12 \[bot\] teleported to .*1034\.5.*100(?:\.0)?.*1025\.5
+bot hotbar 6
+await 10 ^\[bot\] did: hotbar 6$
+bot use 1034 100 1028 north
+await 10 ^\[bot\] did: use 1034 100 1028 north$
+await-cmd 12 \bWORK_COMP_C_STONE_PAID$ && execute if data block 1034 100 1028 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:stonecutter_upgrade",count:1,components:{"minecraft:custom_data":{WorkStation:2121}}}] unless data entity Builder Inventory[{Slot:6b}] run say WORK_COMP_C_STONE_PAID
+bot hotbar 5
+await 10 ^\[bot\] did: hotbar 5$
+bot use 1034 100 1028 north
+await 10 ^\[bot\] did: use 1034 100 1028 north$
+await-cmd 12 \bWORK_COMP_C_COMPRESSION_PAID$ && execute if data block 1034 100 1028 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:stonecutter_upgrade",count:1,components:{"minecraft:custom_data":{WorkStation:2121}}}] if data block 1034 100 1028 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{WorkStation:2120}}}] unless data entity Builder Inventory[{Slot:5b}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:compression_upgrade"}}] run say WORK_COMP_C_COMPRESSION_PAID
+cmd item replace entity Builder hotbar.5 with minecraft:black_concrete[minecraft:custom_data={WorkStationInput:2122}]
+await-cmd 12 \bWORK_COMP_C_REAL_REFILL_PAYER$ && execute if data entity Builder Inventory[{Slot:5b,id:"minecraft:black_concrete",count:1,components:{"minecraft:custom_data":{WorkStationInput:2122}}}] run say WORK_COMP_C_REAL_REFILL_PAYER
+bot hotbar 8
+await 10 ^\[bot\] did: hotbar 8$
+bot use 1034 100 1028 north
+await 10 ^\[bot\] did: use 1034 100 1028 north$
+bot expect inventory-within 12 menu 90
+await 14 ^\[bot\] did: expect inventory-within 12 menu 90$
+bot expect inventory-within 12 slot 52 minecraft:book 1
+await 14 ^\[bot\] did: expect inventory-within 12 slot 52 minecraft:book 1$
+bot expect inventory-within 12 slot 86 minecraft:black_concrete 1
+await 14 ^\[bot\] did: expect inventory-within 12 slot 86 minecraft:black_concrete 1$
+bot expect inventory-within 12 slot 3 minecraft:air 0
+await 14 ^\[bot\] did: expect inventory-within 12 slot 3 minecraft:air 0$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 14 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot inventory-click 86 left
+await 10 ^\[bot\] did: inventory-click 86 left$
+bot expect inventory-within 12 cursor minecraft:black_concrete 1
+await 14 ^\[bot\] did: expect inventory-within 12 cursor minecraft:black_concrete 1$
+bot inventory-click 3 left
+await 10 ^\[bot\] did: inventory-click 3 left$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 14 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 3 minecraft:black_concrete 1
+await 14 ^\[bot\] did: expect inventory-within 12 slot 3 minecraft:black_concrete 1$
+await-cmd 12 \bWORK_COMP_C_REFILL_RESERVE_PAID$ && execute if data block 1034 100 1028 Items[{Slot:3b,id:"minecraft:black_concrete",count:1,components:{"minecraft:custom_data":{WorkStationInput:2122}}}] unless data entity Builder Inventory[{Slot:5b}] run say WORK_COMP_C_REFILL_RESERVE_PAID
+cmd item replace entity Builder hotbar.6 with minecraft:black_concrete[minecraft:custom_data={WorkStationInput:2122}] 2
+await-cmd 12 \bWORK_COMP_C_CONCRETE_PAYER$ && execute if data entity Builder Inventory[{Slot:6b,id:"minecraft:black_concrete",count:2,components:{"minecraft:custom_data":{WorkStationInput:2122}}}] run say WORK_COMP_C_CONCRETE_PAYER
+bot expect inventory-within 12 slot 52 minecraft:book 1
+await 14 ^\[bot\] did: expect inventory-within 12 slot 52 minecraft:book 1$
+bot inventory-click 52 left
+await 10 ^\[bot\] did: inventory-click 52 left$
+bot expect inventory-within 12 slot 0 minecraft:barrel 1
+await 14 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:barrel 1$
+bot expect inventory-within 12 slot 5 minecraft:red_dye 1
+await 14 ^\[bot\] did: expect inventory-within 12 slot 5 minecraft:red_dye 1$
+bot expect inventory-within 12 slot 10 minecraft:air 0
+await 14 ^\[bot\] did: expect inventory-within 12 slot 10 minecraft:air 0$
+bot expect inventory-within 12 slot 87 minecraft:black_concrete 2
+await 14 ^\[bot\] did: expect inventory-within 12 slot 87 minecraft:black_concrete 2$
+bot inventory-click 87 left
+await 10 ^\[bot\] did: inventory-click 87 left$
+bot expect inventory-within 12 cursor minecraft:black_concrete 2
+await 14 ^\[bot\] did: expect inventory-within 12 cursor minecraft:black_concrete 2$
+bot inventory-click 10 left
+await 10 ^\[bot\] did: inventory-click 10 left$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 14 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 10 minecraft:black_concrete 2
+await 14 ^\[bot\] did: expect inventory-within 12 slot 10 minecraft:black_concrete 2$
+bot expect inventory-within 12 slot 18 minecraft:black_concrete_slab 2
+await 14 ^\[bot\] did: expect inventory-within 12 slot 18 minecraft:black_concrete_slab 2$
+bot inventory-click 18 left
+await 10 ^\[bot\] did: inventory-click 18 left$
+bot expect inventory-within 12 slot 14 minecraft:black_concrete_slab 2
+await 14 ^\[bot\] did: expect inventory-within 12 slot 14 minecraft:black_concrete_slab 2$
+bot inventory-click 5 left
+await 10 ^\[bot\] did: inventory-click 5 left$
+bot expect inventory-within 12 slot 5 minecraft:lime_dye 1
+await 14 ^\[bot\] did: expect inventory-within 12 slot 5 minecraft:lime_dye 1$
+bot inventory-click 14 left
+await 10 ^\[bot\] did: inventory-click 14 left$
+bot expect inventory-within 12 cursor minecraft:black_concrete_slab 2
+await 14 ^\[bot\] did: expect inventory-within 12 cursor minecraft:black_concrete_slab 2$
+bot expect inventory-within 12 slot 10 minecraft:black_concrete 2
+await 14 ^\[bot\] did: expect inventory-within 12 slot 10 minecraft:black_concrete 2$
+bot expect inventory-within 12 slot 87 minecraft:air 0
+await 14 ^\[bot\] did: expect inventory-within 12 slot 87 minecraft:air 0$
+bot inventory-click 87 left
+await 10 ^\[bot\] did: inventory-click 87 left$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 14 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+await-cmd 12 \bWORK_COMP_C_LOGICAL_ORDINARY_REFILL_PAID$ && execute unless data block 1034 100 1028 Items[{Slot:3b}] if data block 1034 100 1028 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:stonecutter_upgrade",count:1,components:{"minecraft:custom_data":{WorkStation:2121,"sophisticatedstorage:stonecutter":{input:{id:"minecraft:black_concrete",count:2,components:{"minecraft:custom_data":{WorkStationInput:2122}}},refill:1b}}}}] if data entity Builder Inventory[{Slot:6b,id:"minecraft:black_concrete_slab",count:2}] unless data entity Builder Inventory[{Slot:5b}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:black_concrete"}}] run say WORK_COMP_C_LOGICAL_ORDINARY_REFILL_PAID
+bot inventory-click 5 left
+await 10 ^\[bot\] did: inventory-click 5 left$
+bot expect inventory-within 12 slot 5 minecraft:red_dye 1
+await 14 ^\[bot\] did: expect inventory-within 12 slot 5 minecraft:red_dye 1$
+bot inventory-click 14 left
+await 10 ^\[bot\] did: inventory-click 14 left$
+bot expect inventory-within 12 cursor minecraft:black_concrete_slab 2
+await 14 ^\[bot\] did: expect inventory-within 12 cursor minecraft:black_concrete_slab 2$
+bot expect inventory-within 12 slot 10 minecraft:black_concrete 1
+await 14 ^\[bot\] did: expect inventory-within 12 slot 10 minecraft:black_concrete 1$
+bot expect inventory-within 12 slot 87 minecraft:black_concrete_slab 2
+await 14 ^\[bot\] did: expect inventory-within 12 slot 87 minecraft:black_concrete_slab 2$
+bot inventory-click 87 left
+await 10 ^\[bot\] did: inventory-click 87 left$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 14 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+await-cmd 12 \bWORK_COMP_C_STONE_REMAINDER_PAID$ && execute if data block 1034 100 1028 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:stonecutter_upgrade",count:1,components:{"minecraft:custom_data":{WorkStation:2121,"sophisticatedstorage:stonecutter":{input:{id:"minecraft:black_concrete",count:1,components:{"minecraft:custom_data":{WorkStationInput:2122}}}}}}}] if data entity Builder Inventory[{Slot:6b,id:"minecraft:black_concrete_slab",count:4}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:black_concrete"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:black_concrete_slab"}}] run say WORK_COMP_C_STONE_REMAINDER_PAID
+bot inventory-close
+await 10 ^\[bot\] did: inventory-close$
+# Fourth ordinary Barrel: released first general empty has true capacity2; one ordered paid result spills only the exact remainder.
+cmd setblock 1038 100 1028 sophisticatedstorage:gold_barrel[facing=north]
+cmd tp Builder 1038.5 100 1025.5 0 25
+await 12 \[bot\] teleported to .*1038\.5.*100(?:\.0)?.*1025\.5
+await-cmd 12 \bWORK_COMP_D_ARENA_EMPTY$ && execute if loaded 1038 100 1028 if block 1038 100 1028 sophisticatedstorage:gold_barrel[facing=north] if block 1038 99 1025 minecraft:smooth_stone if block 1038 100 1025 minecraft:air if block 1038 101 1025 minecraft:air if entity @a[name=Builder,x=1038.5,y=100,z=1025.5,distance=..0.5] unless data entity Builder Inventory[{Slot:0b}] unless data entity Builder Inventory[{Slot:2b}] unless data entity Builder Inventory[{Slot:3b}] unless data entity Builder Inventory[{Slot:5b}] unless data entity Builder Inventory[{Slot:7b}] unless data block 1038 100 1028 Items[0] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:birch_planks"}}] run say WORK_COMP_D_ARENA_EMPTY
+cmd item replace entity Builder hotbar.2 with sophisticatedstorage:stack_downgrade_tier_3[minecraft:custom_data={WorkStation:2130}] 1
+cmd item replace entity Builder hotbar.3 with sophisticatedstorage:compression_upgrade[minecraft:custom_data={WorkStation:2131}] 1
+cmd item replace entity Builder hotbar.5 with sophisticatedstorage:crafting_upgrade[minecraft:custom_data={WorkStation:2132}] 1
+cmd item replace entity Builder hotbar.0 with minecraft:honeycomb_block 1
+cmd item replace entity Builder hotbar.7 with minecraft:birch_log[minecraft:custom_data={WorkStationInput:2133}] 1
+await-cmd 12 \bWORK_COMP_D_REAL_PAYERS$ && execute if data entity Builder Inventory[{Slot:2b,id:"sophisticatedstorage:stack_downgrade_tier_3",count:1,components:{"minecraft:custom_data":{WorkStation:2130}}}] if data entity Builder Inventory[{Slot:3b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{WorkStation:2131}}}] if data entity Builder Inventory[{Slot:5b,id:"sophisticatedstorage:crafting_upgrade",count:1,components:{"minecraft:custom_data":{WorkStation:2132}}}] if data entity Builder Inventory[{Slot:0b,id:"minecraft:honeycomb_block",count:1}] if data entity Builder Inventory[{Slot:7b,id:"minecraft:birch_log",count:1,components:{"minecraft:custom_data":{WorkStationInput:2133}}}] run say WORK_COMP_D_REAL_PAYERS
+bot hotbar 2
+await 10 ^\[bot\] did: hotbar 2$
+bot use 1038 100 1028 north
+await 10 ^\[bot\] did: use 1038 100 1028 north$
+await-cmd 12 \bWORK_COMP_D_DOWNGRADE_PAID$ && execute if data block 1038 100 1028 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:stack_downgrade_tier_3",count:1,components:{"minecraft:custom_data":{WorkStation:2130}}}] unless data entity Builder Inventory[{Slot:2b}] run say WORK_COMP_D_DOWNGRADE_PAID
+bot hotbar 3
+await 10 ^\[bot\] did: hotbar 3$
+bot use 1038 100 1028 north
+await 10 ^\[bot\] did: use 1038 100 1028 north$
+await-cmd 12 \bWORK_COMP_D_COMPRESSION_PAID$ && execute if data block 1038 100 1028 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{WorkStation:2131}}}] unless data entity Builder Inventory[{Slot:3b}] run say WORK_COMP_D_COMPRESSION_PAID
+bot hotbar 5
+await 10 ^\[bot\] did: hotbar 5$
+bot use 1038 100 1028 north
+await 10 ^\[bot\] did: use 1038 100 1028 north$
+await-cmd 12 \bWORK_COMP_D_CRAFT_PAID$ && execute if data block 1038 100 1028 UpgradeItems[{Slot:2b,id:"sophisticatedstorage:crafting_upgrade",count:1,components:{"minecraft:custom_data":{WorkStation:2132}}}] unless data entity Builder Inventory[{Slot:5b}] run say WORK_COMP_D_CRAFT_PAID
+bot hotbar 8
+await 10 ^\[bot\] did: hotbar 8$
+bot use 1038 100 1028 north
+await 10 ^\[bot\] did: use 1038 100 1028 north$
+bot expect inventory-within 12 menu 90
+await 14 ^\[bot\] did: expect inventory-within 12 menu 90$
+bot expect inventory-within 12 slot 45 sophisticatedstorage:stack_downgrade_tier_3 1
+await 14 ^\[bot\] did: expect inventory-within 12 slot 45 sophisticatedstorage:stack_downgrade_tier_3 1$
+bot expect inventory-within 12 slot 46 sophisticatedstorage:compression_upgrade 1
+await 14 ^\[bot\] did: expect inventory-within 12 slot 46 sophisticatedstorage:compression_upgrade 1$
+bot expect inventory-within 12 slot 47 sophisticatedstorage:crafting_upgrade 1
+await 14 ^\[bot\] did: expect inventory-within 12 slot 47 sophisticatedstorage:crafting_upgrade 1$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 14 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 81 minecraft:honeycomb_block 1
+await 14 ^\[bot\] did: expect inventory-within 12 slot 81 minecraft:honeycomb_block 1$
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 14 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:air 0$
+bot expect inventory-within 12 slot 3 minecraft:air 0
+await 14 ^\[bot\] did: expect inventory-within 12 slot 3 minecraft:air 0$
+bot expect inventory-within 12 slot 4 minecraft:air 0
+await 14 ^\[bot\] did: expect inventory-within 12 slot 4 minecraft:air 0$
+bot inventory-click 81 left
+await 10 ^\[bot\] did: inventory-click 81 left$
+bot expect inventory-within 12 cursor minecraft:honeycomb_block 1
+await 14 ^\[bot\] did: expect inventory-within 12 cursor minecraft:honeycomb_block 1$
+bot inventory-click 0 left
+await 10 ^\[bot\] did: inventory-click 0 left$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 14 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 0 minecraft:honeycomb_block 1
+await 14 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:honeycomb_block 1$
+await-cmd 12 \bWORK_COMP_D_OTHER_FAMILY_PAID$ && execute if data block 1038 100 1028 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:stack_downgrade_tier_3",count:1,components:{"minecraft:custom_data":{WorkStation:2130}}}] if data block 1038 100 1028 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{WorkStation:2131}}}] if data block 1038 100 1028 UpgradeItems[{Slot:2b,id:"sophisticatedstorage:crafting_upgrade",count:1,components:{"minecraft:custom_data":{WorkStation:2132}}}] if data block 1038 100 1028 Items[{Slot:0b,id:"minecraft:honeycomb_block",count:1}] unless data block 1038 100 1028 Items[{Slot:3b}] unless data block 1038 100 1028 Items[{Slot:4b}] unless data entity Builder Inventory[{Slot:0b}] run say WORK_COMP_D_OTHER_FAMILY_PAID
+# Prove the physical downgraded ordinary capacity independently of the crafting result.
+await-cmd 12 \bWORK_COMP_D_LIMIT_EMPTY_PAYER$ && execute unless data entity Builder Inventory[{id:"minecraft:stone"}] unless data entity Builder Inventory[{Slot:9b}] unless data entity Builder Inventory[{Slot:0b}] unless data block 1038 100 1028 Items[{Slot:3b}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:stone"}}] run say WORK_COMP_D_LIMIT_EMPTY_PAYER
+cmd item replace entity Builder hotbar.0 with minecraft:stone[minecraft:custom_data={WorkStationLimit:2134}] 3
+bot expect inventory-within 12 slot 81 minecraft:stone 3
+await 14 ^\[bot\] did: expect inventory-within 12 slot 81 minecraft:stone 3$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 14 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot inventory-click 81 left
+await 10 ^\[bot\] did: inventory-click 81 left$
+bot expect inventory-within 12 cursor minecraft:stone 3
+await 14 ^\[bot\] did: expect inventory-within 12 cursor minecraft:stone 3$
+bot inventory-click 3 left
+await 10 ^\[bot\] did: inventory-click 3 left$
+bot expect inventory-within 12 slot 3 minecraft:stone 2
+await 14 ^\[bot\] did: expect inventory-within 12 slot 3 minecraft:stone 2$
+bot expect inventory-within 12 cursor minecraft:stone 1
+await 14 ^\[bot\] did: expect inventory-within 12 cursor minecraft:stone 1$
+await-cmd 12 \bWORK_COMP_D_REAL_LIMIT_TWO$ && execute if data block 1038 100 1028 Items[{Slot:3b,id:"minecraft:stone",count:2,components:{"minecraft:custom_data":{WorkStationLimit:2134}}}] unless data entity Builder Inventory[{Slot:0b}] unless data block 1038 100 1028 Items[{Slot:4b}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:stone"}}] run say WORK_COMP_D_REAL_LIMIT_TWO
+bot inventory-click 81 left
+await 10 ^\[bot\] did: inventory-click 81 left$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 14 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 81 minecraft:stone 1
+await 14 ^\[bot\] did: expect inventory-within 12 slot 81 minecraft:stone 1$
+bot inventory-click 3 left
+await 10 ^\[bot\] did: inventory-click 3 left$
+bot expect inventory-within 12 cursor minecraft:stone 2
+await 14 ^\[bot\] did: expect inventory-within 12 cursor minecraft:stone 2$
+bot expect inventory-within 12 slot 3 minecraft:air 0
+await 14 ^\[bot\] did: expect inventory-within 12 slot 3 minecraft:air 0$
+bot inventory-click 81 left
+await 10 ^\[bot\] did: inventory-click 81 left$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 14 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 81 minecraft:stone 3
+await 14 ^\[bot\] did: expect inventory-within 12 slot 81 minecraft:stone 3$
+bot expect inventory-within 12 slot 54 minecraft:air 0
+await 14 ^\[bot\] did: expect inventory-within 12 slot 54 minecraft:air 0$
+bot inventory-click 81 left
+await 10 ^\[bot\] did: inventory-click 81 left$
+bot expect inventory-within 12 cursor minecraft:stone 3
+await 14 ^\[bot\] did: expect inventory-within 12 cursor minecraft:stone 3$
+bot inventory-click 54 left
+await 10 ^\[bot\] did: inventory-click 54 left$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 14 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 54 minecraft:stone 3
+await 14 ^\[bot\] did: expect inventory-within 12 slot 54 minecraft:stone 3$
+bot expect inventory-within 12 slot 81 minecraft:air 0
+await 14 ^\[bot\] did: expect inventory-within 12 slot 81 minecraft:air 0$
+await-cmd 12 \bWORK_COMP_D_LIMIT_PAYER_RETURNED$ && execute if data entity Builder Inventory[{Slot:9b,id:"minecraft:stone",count:3,components:{"minecraft:custom_data":{WorkStationLimit:2134}}}] unless data entity Builder Inventory[{Slot:0b}] unless data block 1038 100 1028 Items[{Slot:3b}] unless data block 1038 100 1028 Items[{Slot:4b}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:stone"}}] run say WORK_COMP_D_LIMIT_PAYER_RETURNED
+bot expect inventory-within 12 slot 52 minecraft:book 1
+await 14 ^\[bot\] did: expect inventory-within 12 slot 52 minecraft:book 1$
+bot inventory-click 52 left
+await 10 ^\[bot\] did: inventory-click 52 left$
+bot expect inventory-within 12 slot 0 minecraft:barrel 1
+await 14 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:barrel 1$
+bot expect inventory-within 12 slot 5 minecraft:red_dye 1
+await 14 ^\[bot\] did: expect inventory-within 12 slot 5 minecraft:red_dye 1$
+bot expect inventory-within 12 slot 6 minecraft:barrel 1
+await 14 ^\[bot\] did: expect inventory-within 12 slot 6 minecraft:barrel 1$
+bot expect inventory-within 12 slot 10 minecraft:air 0
+await 14 ^\[bot\] did: expect inventory-within 12 slot 10 minecraft:air 0$
+bot expect inventory-within 12 slot 88 minecraft:birch_log 1
+await 14 ^\[bot\] did: expect inventory-within 12 slot 88 minecraft:birch_log 1$
+bot inventory-click 88 left
+await 10 ^\[bot\] did: inventory-click 88 left$
+bot expect inventory-within 12 cursor minecraft:birch_log 1
+await 14 ^\[bot\] did: expect inventory-within 12 cursor minecraft:birch_log 1$
+bot inventory-click 10 left
+await 10 ^\[bot\] did: inventory-click 10 left$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 14 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 10 minecraft:birch_log 1
+await 14 ^\[bot\] did: expect inventory-within 12 slot 10 minecraft:birch_log 1$
+bot expect inventory-within 12 slot 14 minecraft:birch_planks 4
+await 14 ^\[bot\] did: expect inventory-within 12 slot 14 minecraft:birch_planks 4$
+await-cmd 12 \bWORK_COMP_D_MARKED_GRID_PAID$ && execute if data block 1038 100 1028 UpgradeItems[{Slot:2b,id:"sophisticatedstorage:crafting_upgrade",count:1,components:{"minecraft:custom_data":{WorkStation:2132,"sophisticatedstorage:crafting":{input0:{id:"minecraft:birch_log",count:1,components:{"minecraft:custom_data":{WorkStationInput:2133}}}}}}}] unless data entity Builder Inventory[{Slot:7b}] unless data block 1038 100 1028 Items[{Slot:3b}] unless data block 1038 100 1028 Items[{Slot:4b}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:birch_planks"}}] run say WORK_COMP_D_MARKED_GRID_PAID
+bot inventory-click 14 shift-left
+await 10 ^\[bot\] did: inventory-click 14 shift-left$
+await-cmd 12 \bWORK_COMP_D_FIRST_EMPTY_AND_DROP_PAID$ && execute if data block 1038 100 1028 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:stack_downgrade_tier_3",count:1,components:{"minecraft:custom_data":{WorkStation:2130}}}] if data block 1038 100 1028 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{WorkStation:2131}}}] if data block 1038 100 1028 UpgradeItems[{Slot:2b,id:"sophisticatedstorage:crafting_upgrade",count:1,components:{"minecraft:custom_data":{WorkStation:2132}}}] if data block 1038 100 1028 Items[{Slot:0b,id:"minecraft:honeycomb_block",count:1}] if data block 1038 100 1028 Items[{Slot:3b,id:"minecraft:birch_planks",count:2}] unless data block 1038 100 1028 Items[{Slot:4b}] unless data block 1038 100 1028 UpgradeItems[2].components."minecraft:custom_data"."sophisticatedstorage:crafting".input0 unless data entity Builder Inventory[{id:"minecraft:birch_log"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:birch_log"}}] unless data entity Builder Inventory[{id:"minecraft:birch_planks"}] if entity @e[type=minecraft:item,x=1035,y=99,z=1024,dx=4,dy=6,dz=8,nbt={Item:{id:"minecraft:birch_planks",count:2}}] run say WORK_COMP_D_FIRST_EMPTY_AND_DROP_PAID
+bot expect inventory-within 12 cursor minecraft:air 0
+await 14 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 10 minecraft:air 0
+await 14 ^\[bot\] did: expect inventory-within 12 slot 10 minecraft:air 0$
+bot expect inventory-within 12 slot 14 minecraft:air 0
+await 14 ^\[bot\] did: expect inventory-within 12 slot 14 minecraft:air 0$
+bot inventory-close
+await 10 ^\[bot\] did: inventory-close$
+cmd tp Builder 1026.5 100 1025.5 0 25
+await 12 \[bot\] teleported to .*1026\.5.*100(?:\.0)?.*1025\.5
+await-cmd 12 \bWORK_COMP_D_WARM_DROP_DURABLE$ && execute if data block 1038 100 1028 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:stack_downgrade_tier_3",count:1,components:{"minecraft:custom_data":{WorkStation:2130}}}] if data block 1038 100 1028 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{WorkStation:2131}}}] if data block 1038 100 1028 UpgradeItems[{Slot:2b,id:"sophisticatedstorage:crafting_upgrade",count:1,components:{"minecraft:custom_data":{WorkStation:2132}}}] if data block 1038 100 1028 Items[{Slot:0b,id:"minecraft:honeycomb_block",count:1}] if data block 1038 100 1028 Items[{Slot:3b,id:"minecraft:birch_planks",count:2}] unless data block 1038 100 1028 Items[{Slot:4b}] unless data block 1038 100 1028 UpgradeItems[2].components."minecraft:custom_data"."sophisticatedstorage:crafting".input0 unless data entity Builder Inventory[{id:"minecraft:birch_log"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:birch_log"}}] unless data entity Builder Inventory[{id:"minecraft:birch_planks"}] if entity @e[type=minecraft:item,x=1035,y=99,z=1024,dx=4,dy=6,dz=8,nbt={Item:{id:"minecraft:birch_planks",count:2}}] run say WORK_COMP_D_WARM_DROP_DURABLE
+await-cmd 12 \bWORK_COMP_WARM_COEXIST_EXACT$ && execute if data block 1026 100 1028 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{WorkStation:2100}}}] if data block 1026 100 1028 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:crafting_upgrade",count:1,components:{"minecraft:custom_data":{WorkStation:2101}}}] if data block 1026 100 1028 UpgradeItems[{Slot:2b,id:"sophisticatedstorage:stonecutter_upgrade",count:1,components:{"minecraft:custom_data":{WorkStation:2102}}}] if data block 1030 100 1028 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:crafting_upgrade",count:1,components:{"minecraft:custom_data":{WorkStation:2111}}}] if data block 1030 100 1028 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{WorkStation:2110}}}] if data block 1030 100 1028 UpgradeItems[{Slot:2b,id:"sophisticatedstorage:advanced_void_upgrade",count:1,components:{"minecraft:custom_data":{WorkStation:2113}}}] if data block 1034 100 1028 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:stonecutter_upgrade",count:1,components:{"minecraft:custom_data":{WorkStation:2121}}}] if data block 1034 100 1028 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{WorkStation:2120}}}] unless data entity Builder Inventory[{id:"sophisticatedstorage:compression_upgrade"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:compression_upgrade"}}] unless data entity Builder Inventory[{id:"sophisticatedstorage:crafting_upgrade"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:crafting_upgrade"}}] unless data entity Builder Inventory[{id:"sophisticatedstorage:stonecutter_upgrade"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:stonecutter_upgrade"}}] unless data entity Builder Inventory[{id:"sophisticatedstorage:advanced_void_upgrade"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:advanced_void_upgrade"}}] if data block 1026 100 1028 Items[{Slot:0b,id:"minecraft:honeycomb_block",count:1}] if data block 1026 100 1028 Items[{Slot:1b,id:"minecraft:honeycomb",count:1}] unless data block 1026 100 1028 Items[{Slot:2b}] if data block 1030 100 1028 Items[{Slot:3b,id:"minecraft:oak_planks",count:64}] if data block 1030 100 1028 Items[{Slot:4b,id:"minecraft:oak_planks",count:4}] unless data block 1034 100 1028 Items[{Slot:3b}] if data block 1030 100 1028 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:crafting_upgrade",count:1,components:{"minecraft:custom_data":{WorkStation:2111,"sophisticatedstorage:crafting":{input0:{id:"minecraft:oak_log",count:1,components:{"minecraft:custom_data":{WorkStationInput:2112}}}}}}}] if data block 1034 100 1028 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:stonecutter_upgrade",count:1,components:{"minecraft:custom_data":{WorkStation:2121,"sophisticatedstorage:stonecutter":{input:{id:"minecraft:black_concrete",count:1,components:{"minecraft:custom_data":{WorkStationInput:2122}}}}}}}] if data entity Builder Inventory[{Slot:1b,id:"minecraft:honeycomb_block",count:1}] if data entity Builder Inventory[{Slot:4b,id:"minecraft:oak_planks",count:4}] if data entity Builder Inventory[{Slot:6b,id:"minecraft:black_concrete_slab",count:4}] unless data entity Builder Inventory[{Slot:0b}] unless data entity Builder Inventory[{Slot:2b}] unless data entity Builder Inventory[{Slot:3b}] unless data entity Builder Inventory[{Slot:5b}] unless data entity Builder Inventory[{Slot:7b}] run say WORK_COMP_WARM_COEXIST_EXACT
+bot quit
+await 12 Builder left the game
+stop
+
+start
+await 25 moddedmc: loaded sophisticated-storage
+cmd forceload add 1024 1024 1039 1039
+await-cmd 25 \bWORK_COMP_COLD_LOADED$ && execute if loaded 1024 100 1024 if loaded 1039 100 1024 if loaded 1024 100 1039 if loaded 1039 100 1039 run say WORK_COMP_COLD_LOADED
+botstart Builder
+await 25 \[bot\] joined as Builder
+await-cmd 12 \bWORK_COMP_COLD_COEXIST_EXACT$ && execute if data block 1026 100 1028 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{WorkStation:2100}}}] if data block 1026 100 1028 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:crafting_upgrade",count:1,components:{"minecraft:custom_data":{WorkStation:2101}}}] if data block 1026 100 1028 UpgradeItems[{Slot:2b,id:"sophisticatedstorage:stonecutter_upgrade",count:1,components:{"minecraft:custom_data":{WorkStation:2102}}}] if data block 1030 100 1028 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:crafting_upgrade",count:1,components:{"minecraft:custom_data":{WorkStation:2111}}}] if data block 1030 100 1028 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{WorkStation:2110}}}] if data block 1030 100 1028 UpgradeItems[{Slot:2b,id:"sophisticatedstorage:advanced_void_upgrade",count:1,components:{"minecraft:custom_data":{WorkStation:2113}}}] if data block 1034 100 1028 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:stonecutter_upgrade",count:1,components:{"minecraft:custom_data":{WorkStation:2121}}}] if data block 1034 100 1028 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{WorkStation:2120}}}] unless data entity Builder Inventory[{id:"sophisticatedstorage:compression_upgrade"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:compression_upgrade"}}] unless data entity Builder Inventory[{id:"sophisticatedstorage:crafting_upgrade"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:crafting_upgrade"}}] unless data entity Builder Inventory[{id:"sophisticatedstorage:stonecutter_upgrade"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:stonecutter_upgrade"}}] unless data entity Builder Inventory[{id:"sophisticatedstorage:advanced_void_upgrade"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:advanced_void_upgrade"}}] if data block 1026 100 1028 Items[{Slot:0b,id:"minecraft:honeycomb_block",count:1}] if data block 1026 100 1028 Items[{Slot:1b,id:"minecraft:honeycomb",count:1}] unless data block 1026 100 1028 Items[{Slot:2b}] if data block 1030 100 1028 Items[{Slot:3b,id:"minecraft:oak_planks",count:64}] if data block 1030 100 1028 Items[{Slot:4b,id:"minecraft:oak_planks",count:4}] unless data block 1034 100 1028 Items[{Slot:3b}] if data block 1030 100 1028 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:crafting_upgrade",count:1,components:{"minecraft:custom_data":{WorkStation:2111,"sophisticatedstorage:crafting":{input0:{id:"minecraft:oak_log",count:1,components:{"minecraft:custom_data":{WorkStationInput:2112}}}}}}}] if data block 1034 100 1028 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:stonecutter_upgrade",count:1,components:{"minecraft:custom_data":{WorkStation:2121,"sophisticatedstorage:stonecutter":{input:{id:"minecraft:black_concrete",count:1,components:{"minecraft:custom_data":{WorkStationInput:2122}}}}}}}] if data entity Builder Inventory[{Slot:1b,id:"minecraft:honeycomb_block",count:1}] if data entity Builder Inventory[{Slot:4b,id:"minecraft:oak_planks",count:4}] if data entity Builder Inventory[{Slot:6b,id:"minecraft:black_concrete_slab",count:4}] unless data entity Builder Inventory[{Slot:0b}] unless data entity Builder Inventory[{Slot:2b}] unless data entity Builder Inventory[{Slot:3b}] unless data entity Builder Inventory[{Slot:5b}] unless data entity Builder Inventory[{Slot:7b}] run say WORK_COMP_COLD_COEXIST_EXACT
+cmd tp Builder 1026.5 100 1025.5 0 25
+await 12 \[bot\] teleported to .*1026\.5.*100(?:\.0)?.*1025\.5
+bot hotbar 8
+await 10 ^\[bot\] did: hotbar 8$
+bot use 1026 100 1028 north
+await 10 ^\[bot\] did: use 1026 100 1028 north$
+bot expect inventory-within 12 menu 90
+await 14 ^\[bot\] did: expect inventory-within 12 menu 90$
+bot expect inventory-within 12 slot 1 minecraft:honeycomb 5
+await 14 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:honeycomb 5$
+bot expect inventory-within 12 slot 81 minecraft:air 0
+await 14 ^\[bot\] did: expect inventory-within 12 slot 81 minecraft:air 0$
+bot inventory-click 1 swap-0
+await 10 ^\[bot\] did: inventory-click 1 swap-0$
+bot expect inventory-within 12 slot 81 minecraft:honeycomb 5
+await 14 ^\[bot\] did: expect inventory-within 12 slot 81 minecraft:honeycomb 5$
+await-cmd 12 \bWORK_COMP_A_COLD_PROJECTION_RETURNED$ && execute if data entity Builder Inventory[{Slot:0b,id:"minecraft:honeycomb",count:5}] unless data block 1026 100 1028 Items[0] if data block 1026 100 1028 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{WorkStation:2100}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:honeycomb"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:honeycomb_block"}}] run say WORK_COMP_A_COLD_PROJECTION_RETURNED
+bot inventory-close
+await 10 ^\[bot\] did: inventory-close$
+bot hotbar 8
+await 10 ^\[bot\] did: hotbar 8$
+bot use 1026 100 1028 north
+await 10 ^\[bot\] did: use 1026 100 1028 north$
+bot expect inventory-within 12 menu 90
+await 14 ^\[bot\] did: expect inventory-within 12 menu 90$
+bot expect inventory-within 12 slot 52 minecraft:book 1
+await 14 ^\[bot\] did: expect inventory-within 12 slot 52 minecraft:book 1$
+bot inventory-click 52 left
+await 10 ^\[bot\] did: inventory-click 52 left$
+bot expect inventory-within 12 menu 90
+await 14 ^\[bot\] did: expect inventory-within 12 menu 90$
+bot expect inventory-within 12 slot 0 minecraft:barrel 1
+await 14 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:barrel 1$
+bot expect inventory-within 12 slot 10 minecraft:air 0
+await 14 ^\[bot\] did: expect inventory-within 12 slot 10 minecraft:air 0$
+bot expect inventory-within 12 slot 14 minecraft:air 0
+await 14 ^\[bot\] did: expect inventory-within 12 slot 14 minecraft:air 0$
+bot expect inventory-within 12 slot 2 minecraft:arrow 1
+await 14 ^\[bot\] did: expect inventory-within 12 slot 2 minecraft:arrow 1$
+bot inventory-click 2 left
+await 10 ^\[bot\] did: inventory-click 2 left$
+bot expect inventory-within 12 slot 0 minecraft:barrel 1
+await 14 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:barrel 1$
+bot expect inventory-within 12 slot 18 minecraft:air 0
+await 14 ^\[bot\] did: expect inventory-within 12 slot 18 minecraft:air 0$
+bot inventory-close
+await 10 ^\[bot\] did: inventory-close$
+cmd tp Builder 1030.5 100 1025.5 0 25
+await 12 \[bot\] teleported to .*1030\.5.*100(?:\.0)?.*1025\.5
+bot hotbar 8
+await 10 ^\[bot\] did: hotbar 8$
+bot use 1030 100 1028 north
+await 10 ^\[bot\] did: use 1030 100 1028 north$
+bot expect inventory-within 12 menu 90
+await 14 ^\[bot\] did: expect inventory-within 12 menu 90$
+bot expect inventory-within 12 slot 52 minecraft:book 1
+await 14 ^\[bot\] did: expect inventory-within 12 slot 52 minecraft:book 1$
+bot inventory-click 52 left
+await 10 ^\[bot\] did: inventory-click 52 left$
+bot expect inventory-within 12 slot 0 minecraft:barrel 1
+await 14 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:barrel 1$
+bot expect inventory-within 12 slot 10 minecraft:oak_log 1
+await 14 ^\[bot\] did: expect inventory-within 12 slot 10 minecraft:oak_log 1$
+bot expect inventory-within 12 slot 14 minecraft:oak_planks 4
+await 14 ^\[bot\] did: expect inventory-within 12 slot 14 minecraft:oak_planks 4$
+bot inventory-click 14 left
+await 10 ^\[bot\] did: inventory-click 14 left$
+bot expect inventory-within 12 cursor minecraft:oak_planks 4
+await 14 ^\[bot\] did: expect inventory-within 12 cursor minecraft:oak_planks 4$
+bot expect inventory-within 12 slot 10 minecraft:air 0
+await 14 ^\[bot\] did: expect inventory-within 12 slot 10 minecraft:air 0$
+bot inventory-click 85 left
+await 10 ^\[bot\] did: inventory-click 85 left$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 14 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 14 minecraft:air 0
+await 14 ^\[bot\] did: expect inventory-within 12 slot 14 minecraft:air 0$
+await-cmd 12 \bWORK_COMP_B_COLD_CRAFT_RETURNED$ && execute if data block 1030 100 1028 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:crafting_upgrade",count:1,components:{"minecraft:custom_data":{WorkStation:2111}}}] unless data block 1030 100 1028 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:crafting".input0 if data entity Builder Inventory[{Slot:4b,id:"minecraft:oak_planks",count:8}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:oak_log"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:oak_planks"}}] run say WORK_COMP_B_COLD_CRAFT_RETURNED
+bot inventory-click 0 left
+await 10 ^\[bot\] did: inventory-click 0 left$
+bot expect inventory-within 12 menu 90
+await 14 ^\[bot\] did: expect inventory-within 12 menu 90$
+bot expect inventory-within 12 slot 3 minecraft:oak_planks 64
+await 14 ^\[bot\] did: expect inventory-within 12 slot 3 minecraft:oak_planks 64$
+bot expect inventory-within 12 slot 4 minecraft:oak_planks 4
+await 14 ^\[bot\] did: expect inventory-within 12 slot 4 minecraft:oak_planks 4$
+bot expect inventory-within 12 slot 3 minecraft:oak_planks 64
+await 14 ^\[bot\] did: expect inventory-within 12 slot 3 minecraft:oak_planks 64$
+bot expect inventory-within 12 slot 84 minecraft:air 0
+await 14 ^\[bot\] did: expect inventory-within 12 slot 84 minecraft:air 0$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 14 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot inventory-click 3 left
+await 10 ^\[bot\] did: inventory-click 3 left$
+bot expect inventory-within 12 cursor minecraft:oak_planks 64
+await 14 ^\[bot\] did: expect inventory-within 12 cursor minecraft:oak_planks 64$
+bot inventory-click 84 left
+await 10 ^\[bot\] did: inventory-click 84 left$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 14 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 84 minecraft:oak_planks 64
+await 14 ^\[bot\] did: expect inventory-within 12 slot 84 minecraft:oak_planks 64$
+bot expect inventory-within 12 slot 4 minecraft:oak_planks 4
+await 14 ^\[bot\] did: expect inventory-within 12 slot 4 minecraft:oak_planks 4$
+bot expect inventory-within 12 slot 86 minecraft:air 0
+await 14 ^\[bot\] did: expect inventory-within 12 slot 86 minecraft:air 0$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 14 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot inventory-click 4 left
+await 10 ^\[bot\] did: inventory-click 4 left$
+bot expect inventory-within 12 cursor minecraft:oak_planks 4
+await 14 ^\[bot\] did: expect inventory-within 12 cursor minecraft:oak_planks 4$
+bot inventory-click 86 left
+await 10 ^\[bot\] did: inventory-click 86 left$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 14 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 86 minecraft:oak_planks 4
+await 14 ^\[bot\] did: expect inventory-within 12 slot 86 minecraft:oak_planks 4$
+await-cmd 12 \bWORK_COMP_B_COLD_GUI_RESERVE_RETURNED$ && execute unless data block 1030 100 1028 Items[{Slot:3b}] unless data block 1030 100 1028 Items[{Slot:4b}] if data entity Builder Inventory[{Slot:3b,id:"minecraft:oak_planks",count:64}] if data entity Builder Inventory[{Slot:5b,id:"minecraft:oak_planks",count:4}] if data entity Builder Inventory[{Slot:4b,id:"minecraft:oak_planks",count:8}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:oak_planks"}}] run say WORK_COMP_B_COLD_GUI_RESERVE_RETURNED
+bot inventory-close
+await 10 ^\[bot\] did: inventory-close$
+cmd tp Builder 1034.5 100 1025.5 0 25
+await 12 \[bot\] teleported to .*1034\.5.*100(?:\.0)?.*1025\.5
+bot hotbar 8
+await 10 ^\[bot\] did: hotbar 8$
+bot use 1034 100 1028 north
+await 10 ^\[bot\] did: use 1034 100 1028 north$
+bot expect inventory-within 12 menu 90
+await 14 ^\[bot\] did: expect inventory-within 12 menu 90$
+bot expect inventory-within 12 slot 52 minecraft:book 1
+await 14 ^\[bot\] did: expect inventory-within 12 slot 52 minecraft:book 1$
+bot inventory-click 52 left
+await 10 ^\[bot\] did: inventory-click 52 left$
+bot expect inventory-within 12 slot 0 minecraft:barrel 1
+await 14 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:barrel 1$
+bot expect inventory-within 12 slot 10 minecraft:black_concrete 1
+await 14 ^\[bot\] did: expect inventory-within 12 slot 10 minecraft:black_concrete 1$
+bot expect inventory-within 12 slot 14 minecraft:black_concrete_slab 2
+await 14 ^\[bot\] did: expect inventory-within 12 slot 14 minecraft:black_concrete_slab 2$
+bot inventory-click 14 left
+await 10 ^\[bot\] did: inventory-click 14 left$
+bot expect inventory-within 12 cursor minecraft:black_concrete_slab 2
+await 14 ^\[bot\] did: expect inventory-within 12 cursor minecraft:black_concrete_slab 2$
+bot expect inventory-within 12 slot 10 minecraft:air 0
+await 14 ^\[bot\] did: expect inventory-within 12 slot 10 minecraft:air 0$
+bot inventory-click 87 left
+await 10 ^\[bot\] did: inventory-click 87 left$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 14 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 14 minecraft:air 0
+await 14 ^\[bot\] did: expect inventory-within 12 slot 14 minecraft:air 0$
+await-cmd 12 \bWORK_COMP_C_COLD_STONE_RETURNED$ && execute if data block 1034 100 1028 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:stonecutter_upgrade",count:1,components:{"minecraft:custom_data":{WorkStation:2121}}}] unless data block 1034 100 1028 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:stonecutter".input if data entity Builder Inventory[{Slot:6b,id:"minecraft:black_concrete_slab",count:6}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:black_concrete"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:black_concrete_slab"}}] run say WORK_COMP_C_COLD_STONE_RETURNED
+bot inventory-close
+await 10 ^\[bot\] did: inventory-close$
+await-cmd 12 \bWORK_COMP_FINAL_COLD_CUSTODY$ && execute if data block 1026 100 1028 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{WorkStation:2100}}}] if data block 1026 100 1028 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:crafting_upgrade",count:1,components:{"minecraft:custom_data":{WorkStation:2101}}}] if data block 1026 100 1028 UpgradeItems[{Slot:2b,id:"sophisticatedstorage:stonecutter_upgrade",count:1,components:{"minecraft:custom_data":{WorkStation:2102}}}] if data block 1030 100 1028 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:crafting_upgrade",count:1,components:{"minecraft:custom_data":{WorkStation:2111}}}] if data block 1030 100 1028 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{WorkStation:2110}}}] if data block 1030 100 1028 UpgradeItems[{Slot:2b,id:"sophisticatedstorage:advanced_void_upgrade",count:1,components:{"minecraft:custom_data":{WorkStation:2113}}}] if data block 1034 100 1028 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:stonecutter_upgrade",count:1,components:{"minecraft:custom_data":{WorkStation:2121}}}] if data block 1034 100 1028 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{WorkStation:2120}}}] unless data entity Builder Inventory[{id:"sophisticatedstorage:compression_upgrade"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:compression_upgrade"}}] unless data entity Builder Inventory[{id:"sophisticatedstorage:crafting_upgrade"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:crafting_upgrade"}}] unless data entity Builder Inventory[{id:"sophisticatedstorage:stonecutter_upgrade"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:stonecutter_upgrade"}}] unless data entity Builder Inventory[{id:"sophisticatedstorage:advanced_void_upgrade"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:advanced_void_upgrade"}}] if data entity Builder Inventory[{Slot:0b,id:"minecraft:honeycomb",count:5}] if data entity Builder Inventory[{Slot:1b,id:"minecraft:honeycomb_block",count:1}] if data entity Builder Inventory[{Slot:4b,id:"minecraft:oak_planks",count:8}] if data entity Builder Inventory[{Slot:3b,id:"minecraft:oak_planks",count:64}] if data entity Builder Inventory[{Slot:5b,id:"minecraft:oak_planks",count:4}] if data entity Builder Inventory[{Slot:6b,id:"minecraft:black_concrete_slab",count:6}] unless data entity Builder Inventory[{Slot:2b}] unless data entity Builder Inventory[{Slot:7b}] unless data block 1026 100 1028 Items[0] unless data block 1030 100 1028 Items[0] unless data block 1034 100 1028 Items[0] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:honeycomb"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:honeycomb_block"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:oak_log"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:oak_planks"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:black_concrete"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:black_concrete_slab"}}] run say WORK_COMP_FINAL_COLD_CUSTODY
+cmd clear Builder minecraft:honeycomb 0
+await 8 Found 5 matching item
+cmd clear Builder minecraft:honeycomb_block 0
+await 8 Found 1 matching item
+cmd clear Builder minecraft:oak_planks 0
+await 8 Found 76 matching item
+cmd clear Builder minecraft:black_concrete_slab 0
+await 8 Found 6 matching item
+# Original A/B/C cold custody and aggregates above remain intact. Now recover the same fourth paid output.
+await-cmd 12 \bWORK_COMP_D_COLD_DROP_DURABLE$ && execute if data block 1038 100 1028 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:stack_downgrade_tier_3",count:1,components:{"minecraft:custom_data":{WorkStation:2130}}}] if data block 1038 100 1028 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{WorkStation:2131}}}] if data block 1038 100 1028 UpgradeItems[{Slot:2b,id:"sophisticatedstorage:crafting_upgrade",count:1,components:{"minecraft:custom_data":{WorkStation:2132}}}] if data block 1038 100 1028 Items[{Slot:0b,id:"minecraft:honeycomb_block",count:1}] if data block 1038 100 1028 Items[{Slot:3b,id:"minecraft:birch_planks",count:2}] unless data block 1038 100 1028 Items[{Slot:4b}] unless data block 1038 100 1028 UpgradeItems[2].components."minecraft:custom_data"."sophisticatedstorage:crafting".input0 unless data entity Builder Inventory[{id:"minecraft:birch_log"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:birch_log"}}] unless data entity Builder Inventory[{id:"minecraft:birch_planks"}] if entity @e[type=minecraft:item,x=1035,y=99,z=1024,dx=4,dy=6,dz=8,nbt={Item:{id:"minecraft:birch_planks",count:2}}] run say WORK_COMP_D_COLD_DROP_DURABLE
+cmd execute at @e[type=minecraft:item,x=1035,y=99,z=1024,dx=4,dy=6,dz=8,nbt={Item:{id:"minecraft:birch_planks",count:2}},limit=1] run tp Builder ~ ~ ~
+await-cmd 12 \bWORK_COMP_D_ACTUAL_GROUND_RETURN$ && execute if data entity Builder Inventory[{Slot:2b,id:"minecraft:birch_planks",count:2}] unless data entity Builder Inventory[{Slot:7b}] unless data entity Builder Inventory[{Slot:8b}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:birch_planks"}}] if data block 1038 100 1028 Items[{Slot:3b,id:"minecraft:birch_planks",count:2}] run say WORK_COMP_D_ACTUAL_GROUND_RETURN
+cmd tp Builder 1038.5 100 1025.5 0 25
+await 12 \[bot\] teleported to .*1038\.5.*100(?:\.0)?.*1025\.5
+bot hotbar 8
+await 10 ^\[bot\] did: hotbar 8$
+bot use 1038 100 1028 north
+await 10 ^\[bot\] did: use 1038 100 1028 north$
+bot expect inventory-within 12 menu 90
+await 14 ^\[bot\] did: expect inventory-within 12 menu 90$
+bot expect inventory-within 12 slot 0 minecraft:honeycomb_block 1
+await 14 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:honeycomb_block 1$
+bot expect inventory-within 12 slot 3 minecraft:birch_planks 2
+await 14 ^\[bot\] did: expect inventory-within 12 slot 3 minecraft:birch_planks 2$
+bot expect inventory-within 12 slot 4 minecraft:air 0
+await 14 ^\[bot\] did: expect inventory-within 12 slot 4 minecraft:air 0$
+bot expect inventory-within 12 slot 83 minecraft:birch_planks 2
+await 14 ^\[bot\] did: expect inventory-within 12 slot 83 minecraft:birch_planks 2$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 14 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot inventory-click 3 left
+await 10 ^\[bot\] did: inventory-click 3 left$
+bot expect inventory-within 12 cursor minecraft:birch_planks 2
+await 14 ^\[bot\] did: expect inventory-within 12 cursor minecraft:birch_planks 2$
+bot expect inventory-within 12 slot 3 minecraft:air 0
+await 14 ^\[bot\] did: expect inventory-within 12 slot 3 minecraft:air 0$
+bot inventory-click 83 left
+await 10 ^\[bot\] did: inventory-click 83 left$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 14 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 83 minecraft:birch_planks 4
+await 14 ^\[bot\] did: expect inventory-within 12 slot 83 minecraft:birch_planks 4$
+bot expect inventory-within 12 slot 82 minecraft:honeycomb_block 1
+await 14 ^\[bot\] did: expect inventory-within 12 slot 82 minecraft:honeycomb_block 1$
+bot inventory-click 0 left
+await 10 ^\[bot\] did: inventory-click 0 left$
+bot expect inventory-within 12 cursor minecraft:honeycomb_block 1
+await 14 ^\[bot\] did: expect inventory-within 12 cursor minecraft:honeycomb_block 1$
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 14 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:air 0$
+bot inventory-click 82 left
+await 10 ^\[bot\] did: inventory-click 82 left$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 14 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 82 minecraft:honeycomb_block 2
+await 14 ^\[bot\] did: expect inventory-within 12 slot 82 minecraft:honeycomb_block 2$
+bot inventory-close
+await 10 ^\[bot\] did: inventory-close$
+await-cmd 12 \bWORK_COMP_D_FINAL_COLD_NO_COPY$ && execute if data block 1038 100 1028 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:stack_downgrade_tier_3",count:1,components:{"minecraft:custom_data":{WorkStation:2130}}}] if data block 1038 100 1028 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{WorkStation:2131}}}] if data block 1038 100 1028 UpgradeItems[{Slot:2b,id:"sophisticatedstorage:crafting_upgrade",count:1,components:{"minecraft:custom_data":{WorkStation:2132}}}] unless data block 1038 100 1028 Items[0] unless data block 1038 100 1028 UpgradeItems[2].components."minecraft:custom_data"."sophisticatedstorage:crafting".input0 if data entity Builder Inventory[{Slot:2b,id:"minecraft:birch_planks",count:4}] if data entity Builder Inventory[{Slot:1b,id:"minecraft:honeycomb_block",count:2}] unless data entity Builder Inventory[{id:"minecraft:birch_log"}] unless data entity Builder Inventory[{id:"sophisticatedstorage:stack_downgrade_tier_3"}] unless data entity Builder Inventory[{id:"sophisticatedstorage:compression_upgrade"}] unless data entity Builder Inventory[{id:"sophisticatedstorage:crafting_upgrade"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:birch_planks"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:birch_log"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:honeycomb_block"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:stack_downgrade_tier_3"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:compression_upgrade"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:crafting_upgrade"}}] if data entity Builder Inventory[{Slot:9b,id:"minecraft:stone",count:3,components:{"minecraft:custom_data":{WorkStationLimit:2134}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:stone"}}] run say WORK_COMP_D_FINAL_COLD_NO_COPY
+cmd clear Builder minecraft:birch_planks 0
+await 8 Found 4 matching item
+cmd clear Builder minecraft:honeycomb_block 0
+await 8 Found 2 matching item
+cmd clear Builder minecraft:stone 0
+await 8 Found 3 matching item
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error:|That position is not loaded
+bot quit
+await 12 Builder left the game
+stop

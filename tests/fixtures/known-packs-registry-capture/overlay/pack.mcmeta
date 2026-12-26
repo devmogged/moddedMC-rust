@@ -1,0 +1,13 @@
+{
+  "pack": {
+    "description": "Synthetic registry revision B",
+    "min_format": [
+      97,
+      1
+    ],
+    "max_format": [
+      97,
+      1
+    ]
+  }
+}

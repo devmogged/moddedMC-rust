@@ -1,0 +1,104 @@
+# Future exact adopted #622 stock protocol proof. Not dispatched by ordinary scenarios.
+# Actual owner-cache proof only after separate approval; two normal boots, no mods.
+datapack tests/fixtures/known-packs-registry-capture/base knownpacks-base
+datapack tests/fixtures/known-packs-registry-capture/overlay knownpacks-overlay
+start
+await-cmd 30 ^Seed: \[23410\]$ && execute in minecraft:overworld run seed
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+await-cmd 30 file/knownpacks-overlay && datapack list available
+await-cmd 30 file/knownpacks-base && datapack list enabled
+cmd forceload add 1024 1024
+await-cmd 30 ^Test passed(?:[.,] [Cc]ount: 1)?$ && execute if loaded 1024 120 1024
+cmd setblock 1024 120 1024 minecraft:stone
+cmd setblock 1025 120 1024 minecraft:cobblestone
+cmd setblock 1026 120 1024 minecraft:dirt
+await-cmd 20 ^Test passed(?:[.,] [Cc]ount: 1)?$ && execute if block 1024 120 1024 minecraft:stone if block 1025 120 1024 minecraft:cobblestone if block 1026 120 1024 minecraft:dirt
+await-cmd 20 ^Test passed(?:[.,] [Cc]ount: 1)?$ && execute if block 1024 120 1024 #fixture:cache_marker unless block 1025 120 1024 #fixture:cache_marker if block 1026 120 1024 #fixture:cache_control
+# Two interleaved first and warmed peers per answer mode on one server.
+botstart ka_e1
+await-all 60 \[bot\] joined as ka_e1 && ka_e1 joined the game
+botstart ka_c1
+await-all 60 \[bot\] joined as ka_c1 && ka_c1 joined the game
+botstart ka_e2
+await-all 60 \[bot\] joined as ka_e2 && ka_e2 joined the game
+bot quit
+await-cmd 30 ^Test passed(?:[.,] [Cc]ount: 1)?$ && execute unless entity @a[name=ka_e2]
+botstart ka_c2
+await-all 60 \[bot\] joined as ka_c2 && ka_c2 joined the game
+bot quit
+await-cmd 30 ^Test passed(?:[.,] [Cc]ount: 1)?$ && execute unless entity @a[name=ka_c2]
+cmd clear ka_e1
+cmd item replace entity ka_e1 hotbar.0 with minecraft:apple 2
+cmd item replace entity ka_e1 hotbar.1 with minecraft:bread 3
+cmd item replace entity ka_e1 hotbar.2 with minecraft:clay_ball 4
+await-cmd 15 ^Found 2 matching item\(s\) on player ka_e1$ && clear ka_e1 #fixture:cache_marker 0
+await-cmd 15 ^Found 4 matching item\(s\) on player ka_e1$ && clear ka_e1 #fixture:cache_control 0
+await-cmd 15 ^Test passed(?:[.,] [Cc]ount: 1)?$ && execute if entity @a[name=ka_e1,nbt={Inventory:[{Slot:0b,id:"minecraft:apple",count:2},{Slot:1b,id:"minecraft:bread",count:3},{Slot:2b,id:"minecraft:clay_ball",count:4}]}]
+cmd tellraw ka_e1 {"text":"K622_ka_e1_A"}
+await 20 \[bot\] chat: .*K622_ka_e1_A$
+cmd tellraw ka_c1 {"text":"K622_ka_c1_A"}
+await 20 \[bot\] chat: .*K622_ka_c1_A$
+# Enabling the later ordinary pack invokes actual native load_all + reload broadcast.
+cmd datapack enable "file/knownpacks-overlay" last
+await-cmd 30 file/knownpacks-base.*file/knownpacks-overlay && datapack list enabled
+await-cmd 20 ^Test passed(?:[.,] [Cc]ount: 1)?$ && execute if block 1025 120 1024 #fixture:cache_marker unless block 1024 120 1024 #fixture:cache_marker if block 1026 120 1024 #fixture:cache_control
+await-cmd 15 ^Found 3 matching item\(s\) on player ka_e1$ && clear ka_e1 #fixture:cache_marker 0
+await-cmd 15 ^Found 4 matching item\(s\) on player ka_e1$ && clear ka_e1 #fixture:cache_control 0
+await-cmd 15 ^Test passed(?:[.,] [Cc]ount: 1)?$ && execute if entity @a[name=ka_e1,nbt={Inventory:[{Slot:0b,id:"minecraft:apple",count:2},{Slot:1b,id:"minecraft:bread",count:3},{Slot:2b,id:"minecraft:clay_ball",count:4}]}]
+cmd tellraw ka_e1 {"text":"K622_ka_e1_B"}
+await 20 \[bot\] chat: .*K622_ka_e1_B$
+cmd tellraw ka_c1 {"text":"K622_ka_c1_B"}
+await 20 \[bot\] chat: .*K622_ka_c1_B$
+botselect ka_e1
+cmd tellraw ka_e1 {"text":"moddedmc_harness_packet_fence_1"}
+await 20 ^\[bot\] moddedmc_harness_packet_fence_1$
+bot quit
+await-cmd 30 ^Test passed(?:[.,] [Cc]ount: 1)?$ && execute unless entity @a[name=ka_e1]
+botselect ka_c1
+cmd tellraw ka_c1 {"text":"moddedmc_harness_packet_fence_1"}
+await 20 ^\[bot\] moddedmc_harness_packet_fence_1$
+bot quit
+await-cmd 30 ^Test passed(?:[.,] [Cc]ount: 1)?$ && execute unless entity @a[name=ka_c1]
+# Now warm both answer modes of the new generation, not a parallel process or a repin.
+botstart kb_e1
+await-all 60 \[bot\] joined as kb_e1 && kb_e1 joined the game
+bot quit
+await-cmd 30 ^Test passed(?:[.,] [Cc]ount: 1)?$ && execute unless entity @a[name=kb_e1]
+botstart kb_c1
+await-all 60 \[bot\] joined as kb_c1 && kb_c1 joined the game
+bot quit
+await-cmd 30 ^Test passed(?:[.,] [Cc]ount: 1)?$ && execute unless entity @a[name=kb_c1]
+botstart kb_e2
+await-all 60 \[bot\] joined as kb_e2 && kb_e2 joined the game
+bot quit
+await-cmd 30 ^Test passed(?:[.,] [Cc]ount: 1)?$ && execute unless entity @a[name=kb_e2]
+botstart kb_c2
+await-all 60 \[bot\] joined as kb_c2 && kb_c2 joined the game
+bot quit
+await-cmd 30 ^Test passed(?:[.,] [Cc]ount: 1)?$ && execute unless entity @a[name=kb_c2]
+cmd save-all flush
+await 60 Saved the game
+stop
+start
+await-cmd 30 file/knownpacks-base.*file/knownpacks-overlay && datapack list enabled
+await-cmd 30 ^Test passed(?:[.,] [Cc]ount: 1)?$ && execute if loaded 1024 120 1024
+await-cmd 20 ^Test passed(?:[.,] [Cc]ount: 1)?$ && execute if block 1024 120 1024 minecraft:stone if block 1025 120 1024 minecraft:cobblestone if block 1026 120 1024 minecraft:dirt
+await-cmd 20 ^Test passed(?:[.,] [Cc]ount: 1)?$ && execute if block 1025 120 1024 #fixture:cache_marker unless block 1024 120 1024 #fixture:cache_marker if block 1026 120 1024 #fixture:cache_control
+botstart kc_e1
+await-all 60 \[bot\] joined as kc_e1 && kc_e1 joined the game
+cmd clear kc_e1
+cmd item replace entity kc_e1 hotbar.0 with minecraft:apple 2
+cmd item replace entity kc_e1 hotbar.1 with minecraft:bread 3
+cmd item replace entity kc_e1 hotbar.2 with minecraft:clay_ball 4
+await-cmd 15 ^Found 3 matching item\(s\) on player kc_e1$ && clear kc_e1 #fixture:cache_marker 0
+await-cmd 15 ^Found 4 matching item\(s\) on player kc_e1$ && clear kc_e1 #fixture:cache_control 0
+await-cmd 15 ^Test passed(?:[.,] [Cc]ount: 1)?$ && execute if entity @a[name=kc_e1,nbt={Inventory:[{Slot:0b,id:"minecraft:apple",count:2},{Slot:1b,id:"minecraft:bread",count:3},{Slot:2b,id:"minecraft:clay_ball",count:4}]}]
+bot quit
+await-cmd 30 ^Test passed(?:[.,] [Cc]ount: 1)?$ && execute unless entity @a[name=kc_e1]
+botstart kc_c1
+await-all 60 \[bot\] joined as kc_c1 && kc_c1 joined the game
+bot quit
+await-cmd 30 ^Test passed(?:[.,] [Cc]ount: 1)?$ && execute unless entity @a[name=kc_c1]
+stop
+reject-log \[bot\].*(?:fetched content resource pack|Configuration disconnected|expected complete|registry capture requires)
