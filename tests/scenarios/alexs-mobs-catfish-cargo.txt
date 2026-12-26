@@ -53,8 +53,7 @@ await 30 Saved the game
 bot quit
 stop
 
-start
-cmd tick freeze
+start frozen
 cmd forceload add 1028 1028
 await-cmd 30 ^Test passed && execute if block 1028 185 1028 minecraft:water
 botstart keeper
@@ -63,6 +62,33 @@ bot physics manual
 bot hotbar 0
 bot expect block-within 25 1028 184 1028 minecraft:stone
 await 30 ^\[bot\] expect block ok 1028 184 1028
+# Record actual elapsed world ticks for four native 29-tick sprint commands. These are
+# diagnostics only: the pickup test below requires exactly 29 and then 30 independently.
+cmd scoreboard objectives add catclock dummy
+cmd execute store result score #start catclock run time query gametime
+cmd tick sprint 29t
+await 15 commands\.tick\.sprint\.report
+cmd execute store result score #sprint1 catclock run time query gametime
+cmd scoreboard players operation #sprint1 catclock -= #start catclock
+await-cmd 5 [0-9]+ && scoreboard players get #sprint1 catclock
+cmd execute store result score #start catclock run time query gametime
+cmd tick sprint 29t
+await 15 commands\.tick\.sprint\.report
+cmd execute store result score #sprint2 catclock run time query gametime
+cmd scoreboard players operation #sprint2 catclock -= #start catclock
+await-cmd 5 [0-9]+ && scoreboard players get #sprint2 catclock
+cmd execute store result score #start catclock run time query gametime
+cmd tick sprint 29t
+await 15 commands\.tick\.sprint\.report
+cmd execute store result score #sprint3 catclock run time query gametime
+cmd scoreboard players operation #sprint3 catclock -= #start catclock
+await-cmd 5 [0-9]+ && scoreboard players get #sprint3 catclock
+cmd execute store result score #start catclock run time query gametime
+cmd tick sprint 29t
+await 15 commands\.tick\.sprint\.report
+cmd execute store result score #sprint4 catclock run time query gametime
+cmd scoreboard players operation #sprint4 catclock -= #start catclock
+await-cmd 5 [0-9]+ && scoreboard players get #sprint4 catclock
 bot expect inventory-within 20 slot 36 alexsmobs:small_catfish_bucket 1
 await 25 ^\[bot\] expect inventory ok slot 36
 bot use 1028 184 1028 up main
@@ -85,19 +111,31 @@ await-cmd 5 Found 1 matching item && clear keeper minecraft:sea_pickle 0
 await-cmd 5 following entity data: 30s$ && data get entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}},limit=1] PickupDelay
 cmd execute at @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}},limit=1] run tp keeper ~ ~ ~
 await-cmd 5 ^Test passed && execute at keeper if entity @e[type=minecraft:item,distance=..1.0,nbt={Item:{id:"minecraft:diamond"}}]
-cmd tick sprint 29t
-await 30 commands\.tick\.sprint\.report
+# Take the clock and delay readings after the teleport has finished, while still frozen.
+cmd gamerule minecraft:advance_time true
+cmd time set 6000
+await-cmd 5 ^Timeline minecraft:day is at 6000 tick\(s\)$ && time query daytime
+cmd execute store result score #start catclock run time query gametime
+await-cmd 5 following entity data: 30s$ && data get entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}},limit=1] PickupDelay
+cmd tick step 29
+await-cmd 10 ^Timeline minecraft:day is at 6029 tick\(s\)$ && time query daytime
+cmd execute store result score #elapsed catclock run time query gametime
+cmd scoreboard players operation #elapsed catclock -= #start catclock
+await-cmd 5 ^Test passed && execute if score #elapsed catclock matches 29
 await-cmd 5 following entity data: 1s$ && data get entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}},limit=1] PickupDelay
 await-cmd 5 No items were found && clear keeper minecraft:diamond 0
 # Move away for the transition so the actor's exact first eligible tick remains observable.
 cmd tp keeper 1034.5 185 1034.5
 await-cmd 5 ^Test passed && execute at keeper unless entity @e[type=minecraft:item,distance=..2]
-cmd tick sprint 1t
-await 30 commands\.tick\.sprint\.report
+cmd tick step 1
+await-cmd 10 ^Timeline minecraft:day is at 6030 tick\(s\)$ && time query daytime
+cmd execute store result score #elapsed catclock run time query gametime
+cmd scoreboard players operation #elapsed catclock -= #start catclock
+await-cmd 5 ^Test passed && execute if score #elapsed catclock matches 30
 await-cmd 5 following entity data: 0s$ && data get entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}},limit=1] PickupDelay
 cmd execute at @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}},limit=1] run tp keeper ~ ~ ~
-cmd tick sprint 2t
-await 30 commands\.tick\.sprint\.report
+cmd tick step 2
+await-cmd 10 ^Timeline minecraft:day is at 6032 tick\(s\)$ && time query daytime
 await-cmd 5 Found 3 matching item && clear keeper minecraft:diamond[minecraft:custom_data={test_treasure:17}] 0
 await-cmd 5 ^Test passed && execute unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}}]
 # Independent ordinary spawn: a Survival Bison shearing in the same host must retain the 10-tick default.
