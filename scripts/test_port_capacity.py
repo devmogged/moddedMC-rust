@@ -1,6 +1,7 @@
 """Exercise automatic sizing, concurrent importers and port reuse."""
 
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -32,17 +33,20 @@ class CapacityTests(unittest.TestCase):
         self.assertEqual(results, [0, 1, 2])
         self.assertEqual(peak, 2)
 
-    @unittest.skipUnless(sys.platform.startswith("linux"), "Linux audio fallback")
-    def test_headless_audio_is_private_and_preserves_configured_devices(self):
-        with tempfile.TemporaryDirectory() as directory, patch.object(Path, "exists", return_value=False):
+    @unittest.skipUnless(sys.platform.startswith("linux"), "Linux owned stock audio")
+    def test_headless_audio_requires_explicit_owned_pulse_without_capture(self):
+        with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {}, clear=True):
             root = Path(directory)
-            env = {"PULSE_SERVER": "unix:/approved"}
-            self.assertIs(cohort.client_audio(env, root), env)
-            first, second = (cohort.client_audio({}, root) for _ in range(2))
-            self.assertEqual(first["ALSOFT_DRIVERS"], "wave")
-            self.assertNotEqual(first["ALSOFT_CONF"], second["ALSOFT_CONF"])
-            conf = Path(first["ALSOFT_CONF"])
-            self.assertIn(str(conf.with_name("stock-audio.wav")), conf.read_text())
+            self.assertEqual(cohort.stock_headless_audio({}), {})
+            self.assertEqual(cohort.stock_headless_audio({"headless_audio": "pulse"}),
+                             {"MMC_CLIENT_HEADLESS_AUDIO": "pulse"})
+            with patch.dict(os.environ, {"PULSE_SERVER": "unix:/approved"}):
+                self.assertEqual(cohort.stock_headless_audio({}), {})
+                with self.assertRaisesRegex(ValueError, "ambient override"):
+                    cohort.stock_headless_audio({"headless_audio": "pulse"})
+            with self.assertRaisesRegex(ValueError, "invalid or ambient override"):
+                cohort.stock_headless_audio({"headless_audio": "wave"})
+            self.assertFalse(list(root.iterdir()))
 
     def test_draft_binds_tracked_seeds_and_adapts_without_changing_reviewed_plan(self):
         root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()

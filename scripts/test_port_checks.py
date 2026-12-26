@@ -255,7 +255,7 @@ class CohortChecks(unittest.TestCase):
         for name in ("console-1.log", "console.log"):
             (server / name).write_text(raw, encoding="utf-8")
         self.assertEqual(q.stock_boots(report, run.parent, expected, scene), 2)
-        # Rust client-batch emits status, and only the launching scenario owns launcher.log.
+        # A reused client's earlier launcher log is not current case authority.
         import shutil
         report.update(status="PASS", steps=[dict(step="client click", status="PASS")])
         (run / "report.json").write_text(json.dumps(report), encoding="utf-8")
@@ -265,12 +265,21 @@ class CohortChecks(unittest.TestCase):
         shutil.copytree(server, warm / "server")
         second = dict(report, directory=str(warm), scenario=str(other), artifacts=report["artifacts"][1:])
         (warm / "report.json").write_text(json.dumps(second), encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "actual launcher log mismatch"):
+            q.stock_batch([report, second], 0, [scene, other], run.parent, expected)
+        other.write_text("client-config-file options.txt options.txt\nstart\n", encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "actual launcher log mismatch"):
+            q.stock_batch([report, second], 0, [scene, other], run.parent, expected)
+        # A distinct fresh case can prove its own launcher and retained boots.
+        (warm / "launcher.log").write_text("second fresh launcher\n", encoding="utf-8")
+        second["artifacts"] = ["launcher.log", *second["artifacts"]]
+        (warm / "report.json").write_text(json.dumps(second), encoding="utf-8")
         batch = q.stock_batch([report, second], 0, [scene, other], run.parent, expected)
         self.assertEqual([r["verified_package_boots"] for r in batch], [2, 2])
-        self.assertEqual(batch[1]["launcher"], batch[0]["launcher"])
-        other.write_text("client-config-file options.txt options.txt\nstart\n", encoding="utf-8")
-        with self.assertRaisesRegex(ValueError, "launcher log"):
-            q.stock_batch([report, second], 0, [scene, other], run.parent, expected)
+        self.assertEqual([r["launcher"] for r in batch], [str(run / "launcher.log"), str(warm / "launcher.log")])
+        failed = q.stock_batch([report, second], 7, [scene, other], run.parent, expected)
+        self.assertEqual([r["status"] for r in failed], ["failed", "failed"])
+        self.assertTrue(all("verified_package_boots" not in r for r in failed))
         (server / "console-1.log").write_text(raw + "moddedmc: sample: registration failed\n", encoding="utf-8")
         with self.assertRaisesRegex(ValueError, "registration failure"):
             q.stock_boots(report, run.parent, expected, scene)
