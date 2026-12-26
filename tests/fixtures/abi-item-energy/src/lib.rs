@@ -26,12 +26,15 @@ impl Mod for Fixture {
             (LEGACY, "Compact charge"),
             (DISABLED, "Disabled charge"),
         ] {
-            host.add_item(reg, &Item {
-                id,
-                display_name: name,
-                carrier: "minecraft:paper",
-                model: "minecraft:item/paper",
-            })?;
+            host.add_item(
+                reg,
+                &Item {
+                    id,
+                    display_name: name,
+                    carrier: "minecraft:paper",
+                    model: "minecraft:item/paper",
+                },
+            )?;
         }
         let legacy = ItemGauge {
             data_key: KEY,
@@ -45,16 +48,46 @@ impl Mod for Fixture {
             moddedmc_api::info("abi item energy old-host fallback");
             return Ok(());
         }
-        let profile = ItemEnergyGauge { data_key: KEY, capacity: BIG, tooltip_key: "" };
+        let profile = ItemEnergyGauge {
+            data_key: KEY,
+            capacity: BIG,
+            tooltip_key: "",
+        };
         for (id, candidate) in [
             ("minecraft:paper", ItemEnergyGauge { ..profile }),
             ("abi_item_energy:missing", ItemEnergyGauge { ..profile }),
-            (LONG, ItemEnergyGauge { capacity: 0, ..profile }),
-            (LONG, ItemEnergyGauge { capacity: -1, ..profile }),
-            (LONG, ItemEnergyGauge { data_key: "bad key", ..profile }),
-            (LONG, ItemEnergyGauge { tooltip_key: "bad key", ..profile }),
+            (
+                LONG,
+                ItemEnergyGauge {
+                    capacity: 0,
+                    ..profile
+                },
+            ),
+            (
+                LONG,
+                ItemEnergyGauge {
+                    capacity: -1,
+                    ..profile
+                },
+            ),
+            (
+                LONG,
+                ItemEnergyGauge {
+                    data_key: "bad key",
+                    ..profile
+                },
+            ),
+            (
+                LONG,
+                ItemEnergyGauge {
+                    tooltip_key: "bad key",
+                    ..profile
+                },
+            ),
         ] {
-            if host.item_energy_gauge(reg, id, &candidate) != Err(RegistrationError::InvalidDefinition) {
+            if host.item_energy_gauge(reg, id, &candidate)
+                != Err(RegistrationError::InvalidDefinition)
+            {
                 return Err(RegistrationError::InvalidDefinition);
             }
         }
@@ -67,9 +100,18 @@ impl Mod for Fixture {
         {
             return Err(RegistrationError::InvalidDefinition);
         }
-        host.item_energy_gauge(reg, MAX, &ItemEnergyGauge { capacity: i64::MAX, ..profile })?;
+        host.item_energy_gauge(
+            reg,
+            MAX,
+            &ItemEnergyGauge {
+                capacity: i64::MAX,
+                ..profile
+            },
+        )?;
         // DISABLED intentionally registers no gauge: requireEnergy=false is caller policy.
-        moddedmc_api::info("abi item energy long, invalid, duplicate and disabled registration passed");
+        moddedmc_api::info(
+            "abi item energy long, invalid, duplicate and disabled registration passed",
+        );
         Ok(())
     }
 }

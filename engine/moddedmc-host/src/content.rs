@@ -6469,7 +6469,11 @@ unsafe extern "C" fn item_energy_gauge(
     if item.starts_with("minecraft:") || !gauge.valid() {
         return code::INVALID_DEFINITION;
     }
-    let Some(entry) = staging.content_items.iter_mut().find(|entry| entry.id == item) else {
+    let Some(entry) = staging
+        .content_items
+        .iter_mut()
+        .find(|entry| entry.id == item)
+    else {
         return code::INVALID_DEFINITION;
     };
     if entry.gauge.is_some() || entry.energy_gauge.is_some() {

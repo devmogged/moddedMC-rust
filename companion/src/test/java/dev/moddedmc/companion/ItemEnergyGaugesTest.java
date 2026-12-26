@@ -57,6 +57,11 @@ class ItemEnergyGaugesTest {
         assertEquals(13, gauge.width(Long.MAX_VALUE));
         assertEquals(0x00ff00, gauge.color(Long.MAX_VALUE));
         assertEquals(100, gauge.percentage(Long.MAX_VALUE));
+        // Preserve the source release’s floating-point percentage and width rounding
+        // at the representability limit; the stored amount itself remains exact.
+        assertEquals(100, gauge.percentage(Long.MAX_VALUE - 1));
+        assertEquals(13, gauge.width(Long.MAX_VALUE - 1));
+        assertEquals("9,223,372,036,854,775,806", ItemEnergyGauges.format(Long.MAX_VALUE - 1));
         assertEquals("∞", ItemEnergyGauges.format(Long.MAX_VALUE));
         assertEquals("4,500,000,000", ItemEnergyGauges.format(4_500_000_000L));
         var ordinary = new ItemEnergyGauges.Gauge(KEY, CAPACITY, "");

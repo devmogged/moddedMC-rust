@@ -44,6 +44,11 @@ client-step 10 wait_ticks {"ticks":10}
 client read_screen {"tooltip_slot":36,"bar_slot":36}
 client assert_result {"pointer":"/slots/36/bar","equals":{"visible":true,"width":7,"color":1193046}}
 client assert_result {"pointer":"/slots/36/tooltip","equals":["Compact charge","50FE / 100FE"]}
+cmd item replace entity TestClient hotbar.0 with abi_item_energy:legacy
+client-step 10 wait_ticks {"ticks":10}
+client read_screen {"tooltip_slot":36,"bar_slot":36}
+client assert_result {"pointer":"/slots/36/bar/visible","equals":false}
+client assert_result {"pointer":"/slots/36/tooltip","equals":["Compact charge","0FE / 100FE"]}
 client screenshot {"name":"long-energy-gauge-controls"}
 client close_screen
 client disconnect

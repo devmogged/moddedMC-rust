@@ -492,7 +492,9 @@ impl ItemEnergyGauge {
     pub fn valid(&self) -> bool {
         let valid_key = |key: &str| {
             key.len() <= 128
-                && key.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-' | b'.' | b':'))
+                && key
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-' | b'.' | b':'))
         };
         !self.data_key.is_empty()
             && valid_key(&self.data_key)
@@ -532,7 +534,8 @@ fn absent_energy_profile_keeps_the_previous_item_hash_sequence() {
 }
 
 #[test]
-fn energy_gauge_metadata_retains_long_capacity_and_validates_keys() -> Result<(), Box<dyn std::error::Error>> {
+fn energy_gauge_metadata_retains_long_capacity_and_validates_keys()
+-> Result<(), Box<dyn std::error::Error>> {
     let mut gauge = ItemEnergyGauge {
         data_key: "example:energy".into(),
         capacity: i64::MAX,
