@@ -1,0 +1,200 @@
+name: Exact Atroxiia native snow tags before and after
+
+# Temporary draft-only stock package comparison with unchanged native host.
+# Not a required gate, creates no release or externally served asset.
+on:
+  push:
+    branches: [dot/saints-atroxiia-powder-snow]
+    paths: [.github/workflows/saints-atroxiia-snow-check.yml]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: saints-atroxiia-snow-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  gameplay:
+    if: github.repository == 'devmogged/moddedMC-rust' && github.ref == 'refs/heads/dot/saints-atroxiia-powder-snow'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      MC_VERSION: '26.3'
+      CARGO_INCREMENTAL: '0'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          submodules: recursive
+          fetch-depth: 3
+          persist-credentials: false
+      - name: Verify the checkout and record the exact pair
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD^)" = "0403d1fced1537d13583af12ea08a94fd663d3ac"
+          test "$(git diff --name-only HEAD^ HEAD)" = ".github/workflows/saints-atroxiia-snow-check.yml"
+          engine=$(git rev-parse HEAD:engine/pumpkin)
+          test "$engine" = "876ed03cefe10107e595fd8aafaf137ba7d39b6f"
+          test "$(git -C engine/pumpkin rev-parse HEAD)" = "$engine"
+          curl --fail --silent --show-error --retry 2 'https://api.github.com/repos/devmogged/moddedMC-rust/pulls/4928' |
+            jq -e --arg sha "$GITHUB_SHA" '.draft == true and .state == "open" and .head.sha == $sha and .head.repo.full_name == "devmogged/moddedMC-rust"'
+          printf 'Consumer: %s\n\nEngine: %s\n' "$GITHUB_SHA" "$engine" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            engine/target/pack/build
+          key: saints-readonly-${{ runner.os }}-${{ github.sha }}
+          restore-keys: |
+            cargo-v1-perf-gate-pack-${{ runner.os }}-${{ hashFiles('engine/Cargo.lock', 'rust-toolchain.toml', 'engine/.cargo/config.toml') }}-
+            cargo-v1-perf-gate-pack-${{ runner.os }}-
+      - name: Test and package the stock Saints mod
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo test --locked -p moddedmc-api --lib
+          cargo test --locked -p saints-dragons --lib
+          pwsh -NoProfile -File scripts/pack-mod.ps1 -Crate saints-dragons
+          git diff --quiet -- Cargo.lock
+      - name: Prepare the verified Minecraft server data
+        shell: bash
+        run: |
+          set -euo pipefail
+          manifest=$(curl -fsSL --retry 3 https://piston-meta.mojang.com/mc/game/version_manifest_v2.json)
+          version_url=$(jq -er --arg version "$MC_VERSION" '.versions[] | select(.id == $version) | .url' <<< "$manifest")
+          metadata=$(curl -fsSL --retry 3 "$version_url")
+          url=$(jq -er '.downloads.server.url' <<< "$metadata")
+          digest=$(jq -er '.downloads.server.sha1' <<< "$metadata")
+          jar="$RUNNER_TEMP/saints-server.jar"
+          curl -fsSL --retry 3 "$url" -o "$jar"
+          printf '%s  %s\n' "$digest" "$jar" | sha1sum --check
+          echo "PUMPKIN_MINECRAFT_SERVER_JAR=$jar" >> "$GITHUB_ENV"
+      - name: Build the matched host and bot
+        working-directory: engine
+        run: cargo build --locked --profile pack -p pack-dev -p moddedmc-bot
+      - name: Replay the untagged stock package and record actual sinking and freezing
+        shell: bash
+        run: |
+          set -euo pipefail
+          base="2a0946cf0b309823e8129d38028cdda34ccebec7"
+          tags=(mods/saints-dragons/resources/data/minecraft/tags/entity_type/freeze_immune_entity_types.json mods/saints-dragons/resources/data/minecraft/tags/entity_type/powder_snow_walkable_mobs.json)
+          for path in "${tags[@]}"; do
+            if git cat-file -e "$base:$path" 2>/dev/null; then
+              echo "Unexpected existing tag in the exact base: $path"
+              exit 1
+            fi
+            test "$(git hash-object "$path")" = "$(git rev-parse "HEAD^:$path")"
+            rm -- "$path"
+          done
+          pwsh -NoProfile -File scripts/pack-mod.ps1 -Crate saints-dragons
+          sha256sum engine/target/pack/pack-dev engine/target/pack/moddedmc-bot target/mods/saints-dragons.mmc
+          # Same real actions and controls as corrected fixture; only the
+          # tag, dragon sinking and actual freezing expectations differ.
+          cat > tests/scenarios/.saints-atroxiia-before.txt <<'SCENARIO'
+          # Native snow oracle for the original Atroxiia entity-type tags (Saint's Dragons 0.9.88).
+          # Run on a fresh world with a matched host and the normal Saints package. Vanilla fox and
+          # ravager occupy identical pens, in the same loaded chunk and with no leather equipment.
+          mods target/mods/saints-dragons.mmc
+          start
+          botstart snowobserver
+          await 90 \[bot\] joined as snowobserver
+          cmd gamemode creative snowobserver
+          cmd gamerule minecraft:spawn_mobs false
+          cmd tp snowobserver 1054.5 129 1048.5
+          await 15 Teleported snowobserver
+          cmd forceload add 1048 1048
+          await-cmd 120 ^Test passed && execute if loaded 1043 118 1043 if loaded 1053 152 1053
+          cmd fill 1043 92 1043 1053 102 1053 minecraft:glass hollow
+          await 25 Successfully filled|No blocks were filled
+          cmd fill 1044 92 1044 1052 92 1052 minecraft:stone
+          await 25 Successfully filled|No blocks were filled
+          cmd fill 1044 93 1044 1052 95 1052 minecraft:powder_snow
+          await 25 Successfully filled|No blocks were filled
+          cmd fill 1043 118 1043 1053 128 1053 minecraft:glass hollow
+          await 25 Successfully filled|No blocks were filled
+          cmd fill 1044 118 1044 1052 118 1052 minecraft:stone
+          await 25 Successfully filled|No blocks were filled
+          cmd fill 1044 119 1044 1052 121 1052 minecraft:powder_snow
+          await 25 Successfully filled|No blocks were filled
+          cmd fill 1043 144 1043 1053 154 1053 minecraft:glass hollow
+          await 25 Successfully filled|No blocks were filled
+          cmd fill 1044 144 1044 1052 144 1052 minecraft:stone
+          await 25 Successfully filled|No blocks were filled
+          cmd fill 1044 145 1044 1052 147 1052 minecraft:powder_snow
+          await 25 Successfully filled|No blocks were filled
+          cmd tick freeze
+          await 15 frozen|froze
+          cmd summon minecraft:fox 1048.5 96 1048.5 {Silent:1b,PersistenceRequired:1b,Tags:["snow_fox"]}
+          await 12 Summoned
+          cmd summon minecraft:ravager 1048.5 122 1048.5 {Silent:1b,PersistenceRequired:1b,Tags:["snow_ravager"]}
+          await 12 Summoned
+          cmd saintsdragons spawn atroxiia 1048 148 1048
+          await 15 saintsdragons:atroxiia: spawned
+          cmd tag @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:atroxiia"}}},x=1048.5,y=148,z=1048.5,distance=..5,sort=nearest,limit=1] add snow_dragon
+          await 10 Added tag
+          cmd tp @e[tag=snow_dragon,limit=1] 1048.5 148 1048.5
+          await 12 Teleported
+          await-cmd 8 ^Test passed && execute if entity @e[tag=snow_dragon,type=saintsdragons:atroxiia,limit=1]
+          await-cmd 8 ^Test passed && execute unless entity @e[tag=snow_dragon,type=#minecraft:powder_snow_walkable_mobs,limit=1]
+          await-cmd 8 ^Test passed && execute unless entity @e[tag=snow_dragon,type=#minecraft:freeze_immune_entity_types,limit=1]
+          await-cmd 8 ^Test passed && execute if entity @e[tag=snow_fox,type=#minecraft:powder_snow_walkable_mobs,limit=1]
+          await-cmd 8 ^Test passed && execute unless entity @e[tag=snow_ravager,type=#minecraft:powder_snow_walkable_mobs,limit=1]
+          await-cmd 8 ^Test passed && execute unless entity @e[tag=snow_ravager,type=#minecraft:freeze_immune_entity_types,limit=1]
+          cmd tick sprint 100t
+          await 60 commands\.tick\.sprint\.report
+          # Check Y after a measured 100 native ticks, independent of horizontal movement.
+          cmd data get entity @e[tag=snow_fox,limit=1] Pos
+          await 10 following entity data: \[[^,]+, 96(?:\.0+)?d,
+          cmd data get entity @e[tag=snow_ravager,limit=1] Pos
+          await 10 following entity data: \[[^,]+, 119(?:\.0+)?d,
+          cmd data get entity @e[tag=snow_ravager,limit=1] TicksFrozen
+          await 10 following entity data: [1-9][0-9]*
+          # Baseline native dragon without the two tags must sink into the loaded powder snow and freeze.
+          cmd data get entity @e[tag=snow_dragon,limit=1] Pos
+          await 10 following entity data: \[[^,]+, 14[5-7](?:\.[0-9]+)?d,
+          await-cmd 12 ^Test passed && execute as @e[tag=snow_dragon,type=saintsdragons:atroxiia,limit=1] at @s if block ~ ~ ~ minecraft:powder_snow
+          cmd data get entity @e[tag=snow_dragon,limit=1] TicksFrozen
+          await 10 following entity data: [1-9][0-9]*
+          # Prevent a false-positive immunity result from merely standing above the snow: enclose and
+          # immerse the dragon. Keep it off the pen's outer walls and verify a snow block at its feet.
+          cmd fill 1044 148 1044 1052 151 1052 minecraft:powder_snow
+          await 15 Successfully filled|No blocks were filled
+          cmd tp @e[tag=snow_dragon,limit=1] 1048.5 145 1048.5
+          await 12 Teleported
+          cmd tick sprint 100t
+          await 60 commands\.tick\.sprint\.report
+          await-cmd 12 ^Test passed && execute as @e[tag=snow_dragon,type=saintsdragons:atroxiia,limit=1] at @s if block ~ ~ ~ minecraft:powder_snow
+          # Baseline remains positively frozen while immersed.
+          cmd data get entity @e[tag=snow_dragon,limit=1] TicksFrozen
+          await 10 following entity data: [1-9][0-9]*
+          cmd tick unfreeze
+          reject-log (?i)panicked|failed to register
+          bot quit
+          stop
+          SCENARIO
+          pwsh -NoProfile -File scripts/scenario.ps1 -Scenario tests/scenarios/.saints-atroxiia-before.txt \
+            -RunDir run/saints-atroxiia-snow-before -Port 25811 -Seed 7526 -RequiredMmcCount 1 -Fresh -FailFast -NoCache -Keep
+          for path in "${tags[@]}"; do git show HEAD^:"$path" > "$path"; done
+          git diff --quiet HEAD -- mods/saints-dragons Cargo.lock
+      - name: Replay the corrected ordinary stock package with actual immersion
+        shell: bash
+        run: |
+          set -euo pipefail
+          pwsh -NoProfile -File scripts/pack-mod.ps1 -Crate saints-dragons
+          sha256sum engine/target/pack/pack-dev engine/target/pack/moddedmc-bot target/mods/saints-dragons.mmc
+          pwsh -NoProfile -File scripts/scenario.ps1 -Scenario tests/scenarios/saints-dragons-atroxiia-powder-snow.txt \
+            -RunDir run/saints-atroxiia-snow-after -Port 25812 -Seed 7526 -RequiredMmcCount 1 -Fresh -FailFast -NoCache -Keep
+      - name: Show actual snow observations on failure
+        if: failure()
+        shell: bash
+        run: |
+          for path in run/saints-atroxiia-snow-*/scenario.log; do
+            if test -f "$path"; then
+              echo "$path"
+              grep -E 'Test passed|Test failed|following entity data|TicksFrozen|Summoned|sprint.report|powder.snow' "$path" | tail -n 100 || :
+            fi
+          done
