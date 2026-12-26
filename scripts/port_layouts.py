@@ -8,7 +8,7 @@ import re
 from pathlib import Path
 
 import port_menu_slots
-from port_classfile import dense_array_rows, owner_method_items, straight_line
+from port_classfile import dense_array_rows, method_parameters, owner_method_items, parameter_slots, straight_line
 from port_items import Registrations, method_groups
 from port_jar import MAX_MEMBER, Release, changed_files, decode, safe_path, sibling_release_path, write_files
 from port_screen_art import pair, png_size, texture
@@ -420,15 +420,19 @@ def width_rules(raw):
                     or not all(isinstance(part, str) for part in field)
                     or not re.fullmatch(r"[\w$]+(?:/[\w$]+)+", field[0])
                     or not re.fullmatch(r"[\w$]+", field[1])
-                    or kind not in ("item_handler", "forwarded_container", "fixed_empty_list", "logical_empty_list")
-                    or set(rule) != ({"field", "kind", "delegate"} if kind == "forwarded_container" else {"field", "kind"})):
+                    or kind not in ("item_handler", "forwarded_container", "fixed_empty_list", "logical_empty_list",
+                                    "anonymous_item_handler")
+                    or set(rule) != ({"field", "kind", "delegate"} if kind in {
+                        "forwarded_container", "anonymous_item_handler"} else {"field", "kind"})):
                 raise ValueError("invalid physical inventory field")
             if tuple(field) in destinations:
                 raise ValueError("duplicate physical inventory field")
             destinations.add(tuple(field))
-            if kind == "forwarded_container" and (not isinstance(rule["delegate"], str)
-                    or not re.fullmatch(re.escape(field[0]) + r"\$[\w$]+", rule["delegate"])):
-                raise ValueError("inventory delegate must be nested in the reviewed owner")
+            if kind in {"forwarded_container", "anonymous_item_handler"}:
+                suffix = r"\$[1-9][0-9]*" if kind == "anonymous_item_handler" else r"\$[\w$]+"
+                if (not isinstance(rule["delegate"], str)
+                        or not re.fullmatch(re.escape(field[0]) + suffix, rule["delegate"])):
+                    raise ValueError("inventory delegate must be nested in the reviewed owner")
             continue
         if (not {"methods", "constructor"} <= rule.keys()
                 or rule.keys() - {"methods", "constructor", "store"}):
@@ -513,9 +517,115 @@ def assigned_width(methods, rule):
     return int(body[i][1])
 
 
+def anonymous_item_handler_width(methods, rule):
+    """Prove an owned anonymous NeoForge handler's original constructor width.
+
+    The enclosing object and captured reference arguments may occur around the
+    literal int. Only direct forwarding to the real external ItemStackHandler
+    constructor is admitted. This does not infer a dynamic resize/save policy.
+    """
+    owner, field = rule["field"]
+    delegate = rule["delegate"]
+
+    def constructor(cls):
+        choices = [(key[2], body) for key, body in owner_method_items(methods, cls, "<init>")]
+        if len(choices) != 1 or not straight_constructor(choices[0][1]):
+            raise ValueError(f"{cls}: expected one straight-line anonymous inventory constructor")
+        desc, body = choices[0]
+        params = method_parameters(desc)
+        if params is None or not desc.endswith(")V"):
+            raise ValueError(f"{cls}: invalid inventory constructor descriptor")
+        return desc, params, body
+
+    owner_desc, owner_params, body = constructor(owner)
+    desc, params, forward = constructor(delegate)
+    if (not direct_parent(methods, delegate, HANDLER)
+            or not 2 <= len(params) <= 4 or params[0] != f"L{owner};"
+            or params.count("I") != 1
+            or any(kind != "I" and not kind.startswith("L") for kind in params)):
+        raise ValueError("anonymous inventory delegate is not a direct bounded ItemStackHandler")
+    # The selected owner field, not another nearby constructor literal, is
+    # the actual inventory. Preserve the identity of its receiver.
+    def one_field_write(cls, member):
+        # The existing settings view includes mutable declarations and exact
+        # writes/constant-pool setter handles even outside recognized methods.
+        writes = methods.get((cls, "<writes>", "-"), ())
+        return (writes.count(member) == 1 and sum(
+            op[0] in {"PUTFIELD", "SETTER"} and op[1:3] == member[1:3] for op in writes
+        ) == 1)
+
+    store = ("PUTFIELD", owner, field, f"L{HANDLER};")
+    declared_owner = methods.get((owner, "<fields>", "-"), ())
+    if (not any((kind, field, store[3]) in declared_owner for kind in ("INSTANCE", "MUTABLE"))
+            or not one_field_write(owner, store)
+            or sum(op[:3] == store[:3] for op in body) != 1 or body.count(store) != 1
+            or any(op[:2] in {("STORE", "0"), ("INC", "0")} for op in body)
+            or any(op[:3] == store[:3] for key, ops in owner_method_items(methods, owner)
+                   if key[1] not in {"<init>", "<writes>"} for op in ops)):
+        raise ValueError("anonymous inventory owning field or receiver changed")
+    end = body.index(store)
+    call = ("INVOKESPECIAL", delegate, "<init>", desc)
+    start = end - 1 - len(params)
+    if (start < 3 or body[end-1] != call or body.count(call) != 1
+            or body[start-3:start] != [("LOAD", "0"), ("NEW", delegate), ("DUP",)]
+            or body[start] != ("LOAD", "0")):
+        raise ValueError("anonymous inventory is not allocated on the reviewed owner")
+    caller_locals = dict(zip(map(str, parameter_slots(owner_params, 1)), owner_params, strict=True))
+    literal = params.index("I")
+    for kind, op in zip(params[1:], body[start+1:end-1], strict=True):
+        if kind == "I":
+            width = bounded_width(op)
+        elif (len(op) != 2 or op[0] != "LOAD" or caller_locals.get(op[1]) != kind
+                or any(previous[:2] in {("STORE", op[1]), ("INC", op[1])}
+                       for previous in body[:start])):
+            raise ValueError("anonymous inventory capture is not an unchanged constructor reference")
+    slots = list(map(str, parameter_slots(params, 1)))
+    super_call = [("LOAD", "0"), ("LOAD", slots[literal]),
+                  ("INVOKESPECIAL", HANDLER, "<init>", "(I)V")]
+    captures = {slot: kind for slot, kind in zip(slots, params, strict=True) if kind != "I"}
+    declared = methods.get((delegate, "<fields>", "-"), ())
+    seen = set()
+    null_check = [("DUP",), ("INVOKESTATIC", "java/util/Objects", "requireNonNull",
+                            "(Ljava/lang/Object;)Ljava/lang/Object;"), ("POP",)]
+    pc, calls = 1, 0
+    while pc < len(forward) - 1:
+        if forward[pc:pc+3] == super_call:
+            calls += 1
+            pc += 3
+            continue
+        if pc + 2 >= len(forward) - 1:
+            raise ValueError("incomplete anonymous inventory delegation")
+        receiver, value = forward[pc:pc+2]
+        member_at = pc + 2
+        guarded_enclosing = forward[member_at:member_at+3] == null_check
+        if guarded_enclosing:
+            # The newer JVM compiler null-checks the enclosing object and
+            # leaves the original reference for its synthetic this$0 field.
+            member_at += 3
+        if member_at >= len(forward) - 1:
+            raise ValueError("incomplete anonymous inventory delegation")
+        member = forward[member_at]
+        if (receiver != ("LOAD", "0") or len(value) != 2 or value[0] != "LOAD"
+                or len(member) != 4 or member[:2] != ("PUTFIELD", delegate)
+                or captures.get(value[1]) != member[3]
+                or ("INSTANCE", member[2], member[3]) not in declared
+                or not one_field_write(delegate, member)
+                or member[2] in seen
+                or guarded_enclosing and (value[1] != slots[0] or member[2] != "this$0")):
+            raise ValueError("anonymous inventory delegate does not forward the original literal")
+        seen.add(member[2])
+        del captures[value[1]]
+        pc = member_at + 1
+    if calls != 1 or pc != len(forward) - 1:
+        raise ValueError("anonymous inventory must forward its one literal exactly once")
+    return width
+
+
 def constructor_width(methods, rule):
-    """Extract only a terminal int constructor operand with unchanged consumer path."""
+    """Extract only a reviewed literal constructor operand with unchanged consumer path."""
     kind = rule.get("kind")
+    if kind == "anonymous_item_handler":
+        return anonymous_item_handler_width(methods, rule)
     if kind == "smart_inventory_pair":
         return smart_inventory_pair_width(methods, rule)
     if kind == "resource_array_pair":
@@ -1222,7 +1332,7 @@ def select(jar, policy, expected=None):
     widths = width_rules(policy.get("constructor_widths", {}))
     names.extend(widths)
     owners.extend(cls for rule in widths.values() for cls in width_sources(rule))
-    paired_kinds = {"smart_inventory_pair", "resource_array_pair", "logical_empty_list"}
+    paired_kinds = {"smart_inventory_pair", "resource_array_pair", "logical_empty_list", "anonymous_item_handler"}
     persisted_banks = policy.get("saved_banks", {})
     if (not isinstance(persisted_banks, dict)
             or any(not isinstance(k, str) or k not in widths or widths[k].get("kind") in paired_kinds
@@ -1296,6 +1406,13 @@ def select(jar, policy, expected=None):
                    for role in ("menu", "screen", "inventory", "ghost", "widget") if role in rule)
     reg = Registrations()
     reg.markers = (b"",)
+    # Only the selected anonymous owners need non-final field declarations
+    # and the complete write/constant-pool setter table. Keep the ordinary
+    # layout and device-slot reader dialects unchanged for every old witness.
+    anonymous_classes = {cls + ".class" for rule in widths.values()
+                         if rule.get("kind") == "anonymous_item_handler" for cls in width_sources(rule)}
+    field_reg = Registrations()
+    field_reg.markers = (b"",)
 
     def visit(kind, name, raw):
         nonlocal atlas
@@ -1314,6 +1431,8 @@ def select(jar, policy, expected=None):
             if name.startswith(nested):
                 watched.add(name)
             reg(kind, name, raw)
+        if name in anonymous_classes:
+            field_reg(kind, name, raw)
 
     release = Release(jar, visit, normalize=False)
     if expected and release.sha256 != expected:
@@ -1325,7 +1444,7 @@ def select(jar, policy, expected=None):
     external = set()
     if "logical_empty_list" in width_kinds:
         external.update((MC_LIST, MC_ITEM, MC_RANDOM_CONTAINER))
-    if "smart_inventory_pair" in width_kinds:
+    if width_kinds & {"smart_inventory_pair", "anonymous_item_handler"}:
         external.update((HANDLER, HANDLER_IFACE))
     if "resource_array_pair" in width_kinds:
         external.add(MC_ITEM)
@@ -1344,6 +1463,16 @@ def select(jar, policy, expected=None):
     # suffices even when an existing width pass and a device share their classes.
     methods = ({key: [("NEWARRAY",) if op == ("INT_ARRAY",) else op for op in body]
                 for key,body in typed.items()} if int_arrays else typed)
+    if anonymous_classes:
+        declarations = next(method_groups([field_reg], "--settings"))
+        methods = dict(methods)
+        for path in anonymous_classes:
+            owner = path[:-6]
+            for name in ("<fields>", "<writes>"):
+                key = (owner, name, "-")
+                if key not in declarations:
+                    raise ValueError(f"{owner}: missing anonymous inventory field authority")
+                methods[key] = declarations[key]
     sizes = grids(methods, policy["grid"]) if "grid" in policy else {}
     for name, group in fixed.items():
         dims = [screen(methods, owner) for owner in group]

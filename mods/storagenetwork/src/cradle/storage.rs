@@ -13,7 +13,7 @@ use moddedmc_api::{
 use std::collections::HashMap;
 
 type Compound = HashMap<String, Value>;
-pub const HOLDERS: usize = 9;
+pub const HOLDERS: usize = crate::release_layouts::CRADLE_HOLDERS;
 const SHULKER_SLOTS: usize = 27;
 const CONTAINER: &str = "minecraft:container";
 pub type Slots = [Option<Vec<u8>>; HOLDERS];

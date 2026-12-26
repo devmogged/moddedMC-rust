@@ -1,4 +1,8 @@
 {
+  "watch": [
+    "com/refinedmods/refinedstorage/common/storage/diskinterface/AbstractDiskInterfaceBlockEntity",
+    "com/refinedmods/refinedstorage/api/network/impl/node/storagetransfer/StorageTransferNetworkNode"
+  ],
   "constructor_widths": {
     "DISK_DRIVE_SLOTS": {
       "methods": [
@@ -47,6 +51,62 @@
       ],
       "constructor": [
         "com/refinedmods/refinedstorage/api/network/impl/node/storage/StorageNetworkNode",
+        "(JJI)V"
+      ]
+    },
+    "DISK_INTERFACE_SLOTS": {
+      "methods": [
+        [
+          "com/refinedmods/refinedstorage/common/storage/diskinterface/AbstractDiskInterfaceBlockEntity",
+          "<init>",
+          "(Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/state/BlockState;)V",
+          "9b3870d3f2fca0e64c75d51fce16e4031bb9246e23fc8fe42421b700f19669f6"
+        ],
+        [
+          "com/refinedmods/refinedstorage/api/network/impl/node/storagetransfer/StorageTransferNetworkNode",
+          "<init>",
+          "(JJI)V",
+          "d4ca3e3e0513aa9c566332c320d7648e440efd9789522601737fa1e1006d17b2"
+        ],
+        [
+          "com/refinedmods/refinedstorage/api/network/impl/node/AbstractStorageContainerNetworkNode",
+          "<init>",
+          "(JJI)V",
+          "d045bdca79d496b9e2891210dd05b5d5f89290d710f28ac9eb6d5f30544d5aad"
+        ],
+        [
+          "com/refinedmods/refinedstorage/api/network/impl/node/AbstractStorageContainerNetworkNode",
+          "getSize",
+          "()I",
+          "4db6257e7759aa7e0a382cd56a0dcd01a35465a536c2442acf67e3b1ccb01d94"
+        ],
+        [
+          "com/refinedmods/refinedstorage/common/storage/AbstractDiskContainerBlockEntity",
+          "<init>",
+          "(Lnet/minecraft/world/level/block/entity/BlockEntityType;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/state/BlockState;Lcom/refinedmods/refinedstorage/api/network/impl/node/AbstractStorageContainerNetworkNode;)V",
+          "1a5a45c22167dc4a6b710d16885df7ff38c16aa2439996d8d48618c9eb128708"
+        ],
+        [
+          "com/refinedmods/refinedstorage/common/storage/DiskInventory",
+          "<init>",
+          "(Ljava/util/function/Consumer;I)V",
+          "10892c919055cc6ac0532ed69705d9be6190bf613643f52516482c4fa087d139"
+        ],
+        [
+          "com/refinedmods/refinedstorage/common/support/FilteredContainer",
+          "<init>",
+          "(ILjava/util/function/Predicate;)V",
+          "e2b4860ac31951dd62f3947f24d276440e417e356883bbf0b65d0fbd9c4656e2"
+        ],
+        [
+          "com/refinedmods/refinedstorage/common/storage/diskinterface/AbstractDiskInterfaceBlockEntity",
+          "onTransferSuccess",
+          "(I)V",
+          "5a75ab253e7e990bdc0bd114c1724652fd9a1b1d300fad636d585c2f16a02a34"
+        ]
+      ],
+      "constructor": [
+        "com/refinedmods/refinedstorage/api/network/impl/node/storagetransfer/StorageTransferNetworkNode",
         "(JJI)V"
       ]
     },

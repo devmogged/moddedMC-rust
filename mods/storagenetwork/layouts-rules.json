@@ -111,9 +111,19 @@
     "com/lothrazar/storagenetwork/gui/components/ButtonRequest$TextureEnum",
     "com/lothrazar/storagenetwork/gui/ContainerNetwork",
     "com/lothrazar/storagenetwork/block/expand/ScreenNetworkInventoryExpanded",
-    "com/lothrazar/storagenetwork/item/remote/ScreenNetworkExpandedRemote"
+    "com/lothrazar/storagenetwork/item/remote/ScreenNetworkExpandedRemote",
+    "com/lothrazar/storagenetwork/block/cradle/TileCradle",
+    "com/lothrazar/storagenetwork/block/cradle/TileCradle$1"
   ],
   "constructor_widths": {
+    "CRADLE_HOLDERS": {
+      "field": [
+        "com/lothrazar/storagenetwork/block/cradle/TileCradle",
+        "holder"
+      ],
+      "kind": "anonymous_item_handler",
+      "delegate": "com/lothrazar/storagenetwork/block/cradle/TileCradle$1"
+    },
     "CABLE_DEFAULT_FILTER_SLOTS": {
       "methods": [
         [

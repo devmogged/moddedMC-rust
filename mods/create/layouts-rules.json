@@ -37,7 +37,9 @@
   "watch": [
     "com/simibubi/create/content/kinetics/motor/KineticScrollValueBehaviour",
     "com/simibubi/create/foundation/blockEntity/behaviour/scrollValue/ScrollValueBehaviour",
-    "com/simibubi/create/foundation/blockEntity/behaviour/ValueSettingsBehaviour"
+    "com/simibubi/create/foundation/blockEntity/behaviour/ValueSettingsBehaviour",
+    "com/simibubi/create/content/logistics/depot/DepotBehaviour",
+    "com/simibubi/create/content/logistics/depot/DepotBehaviour$1"
   ],
   "constructor_widths": {
     "MILLSTONE_INPUT_SLOTS": {
@@ -53,6 +55,14 @@
         "outputInv"
       ],
       "kind": "item_handler"
+    },
+    "DEPOT_OUTPUT_SLOTS": {
+      "field": [
+        "com/simibubi/create/content/logistics/depot/DepotBehaviour",
+        "processingOutputBuffer"
+      ],
+      "kind": "anonymous_item_handler",
+      "delegate": "com/simibubi/create/content/logistics/depot/DepotBehaviour$1"
     },
     "BASIN_SLOTS": {
       "kind": "smart_inventory_pair",

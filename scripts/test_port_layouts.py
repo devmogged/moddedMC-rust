@@ -1,10 +1,15 @@
 """Exercise shared switch targets and screen bindings against real class files."""
 
 import hashlib
+import io
 import json
 import struct
+import subprocess
 import zipfile
+from contextlib import redirect_stdout
+from unittest.mock import patch
 
+import port_batch
 import port_layouts
 import port_menu_slots
 import port_modules
@@ -350,6 +355,196 @@ class LayoutTest(JavaFixture):
                     changed[key] = [("INT", "5") if op == ("LOAD", "2") else op for op in changed[key]]
                     with self.assertRaises(ValueError):
                         port_layouts.constructor_width(changed, rule)
+
+    def test_anonymous_handler_proves_actual_owner_and_forwarded_literal_with_captures(self):
+        l = port_layouts
+        owner, delegate, context = "trial/Bank", "trial/Bank$1", "trial/Context"
+        handler = f"L{l.HANDLER};"
+        desc = f"(L{owner};IL{context};)V"
+        outer = (owner, "<init>", f"(L{context};)V")
+        inner = (delegate, "<init>", desc)
+        store = ("PUTFIELD", owner, "inventory", handler)
+        wire = [("INSTANCE",), ("LOAD", "0"), ("NEW", delegate), ("DUP",), ("LOAD", "0"),
+                ("INT", "8"), ("LOAD", "1"), ("INVOKESPECIAL", *inner), store, ("RETURN",)]
+        forwarding = [("INSTANCE",), ("LOAD", "0"), ("LOAD", "3"),
+                      ("PUTFIELD", delegate, "val$context", f"L{context};"),
+                      ("LOAD", "0"), ("LOAD", "2"),
+                      ("INVOKESPECIAL", l.HANDLER, "<init>", "(I)V"), ("RETURN",)]
+        rule = {"field": [owner, "inventory"], "kind": "anonymous_item_handler", "delegate": delegate}
+        methods = {outer: wire, inner: forwarding,
+                   (delegate, "<type>", l.HANDLER): [],
+                   (owner, "<fields>", "-"): [("MUTABLE", "inventory", handler)],
+                   (owner, "<writes>", "-"): [store],
+                   (delegate, "<fields>", "-"): [("INSTANCE", "val$context", f"L{context};")],
+                   (delegate, "<writes>", "-"): [forwarding[3]]}
+        self.assertEqual(l.width_rules({"WIDTH": rule}), {"WIDTH": rule})
+        self.assertEqual(l.constructor_width(methods, rule), 8)
+        # Exact newer compiler form observed in Storage Network's $1:
+        # requireNonNull checks the enclosing reference, then stores it unchanged.
+        enclosed = [("LOAD", "0"), ("LOAD", "1"), ("DUP",),
+                    ("INVOKESTATIC", "java/util/Objects", "requireNonNull",
+                     "(Ljava/lang/Object;)Ljava/lang/Object;"), ("POP",),
+                    ("PUTFIELD", delegate, "this$0", f"L{owner};")]
+        checked = [forwarding[0], *enclosed, *forwarding[1:]]
+        fields_key = (delegate, "<fields>", "-")
+        writes_key = (delegate, "<writes>", "-")
+        checked_methods = {**methods, inner: checked,
+                           fields_key: [*methods[fields_key], ("INSTANCE", "this$0", f"L{owner};")],
+                           writes_key: [*methods[writes_key], enclosed[-1]]}
+        self.assertEqual(l.constructor_width(checked_methods, rule), 8)
+        bad_check = [("INVOKESTATIC", "trial/Other", "requireNonNull", op[3])
+                     if op[:3] == ("INVOKESTATIC", "java/util/Objects", "requireNonNull") else op
+                     for op in checked]
+        with self.assertRaises(ValueError):
+            l.constructor_width({**checked_methods, inner: bad_check}, rule)
+        for mutated in (
+                {**methods, outer: [("LOAD", "2") if op == ("INT", "8") else op for op in wire]},
+                {**methods, inner: [("INT", "8") if op == ("LOAD", "2") else op for op in forwarding]},
+                {**methods, inner: [("LOAD", "1") if op == ("LOAD", "2") else op for op in forwarding]},
+                {**methods, outer: [("LOAD", "0") if op == ("LOAD", "1") else op for op in wire]},
+                {**methods, (owner, "reset", "()V"): [("INSTANCE",), store, ("RETURN",)]},
+                {**methods, (owner, "<writes>", "-"): [store, ("SETTER", owner, "inventory", handler)]},
+                {**methods, (delegate, "<writes>", "-"): []},
+                {key: value for key, value in methods.items() if key != (delegate, "<type>", l.HANDLER)},
+        ):
+            with self.subTest(mutated=mutated), self.assertRaises(ValueError):
+                l.constructor_width(mutated, rule)
+        with self.assertRaisesRegex(ValueError, "nested"):
+            l.width_rules({"WIDTH": {**rule, "delegate": "trial/Foreign$1"}})
+
+    def test_real_anonymous_handler_widths_and_dependency_shadow(self):
+        l = port_layouts
+        classes = {
+            l.HANDLER: """public class ItemStackHandler {
+                public ItemStackHandler(int size) {}
+                protected void changed() {}
+            }""",
+            "trial/Context": "public class Context { public void notifyChange() {} }",
+            "trial/Capture": """import net.neoforged.neoforge.items.ItemStackHandler;
+                public class Capture {
+                    private ItemStackHandler inventory;
+                    public Capture(Context ctx) {
+                        inventory = new ItemStackHandler(8) {
+                            @Override protected void changed() { ctx.notifyChange(); }
+                        };
+                    }
+                }""",
+            "trial/Plain": """import net.neoforged.neoforge.items.ItemStackHandler;
+                public class Plain {
+                    private final ItemStackHandler inventory = new ItemStackHandler(9) {
+                        @Override protected void changed() { Plain.this.notifyChange(); }
+                    };
+                    private void notifyChange() {}
+                }""",
+            "trial/Dynamic": """import net.neoforged.neoforge.items.ItemStackHandler;
+                public class Dynamic {
+                    private final ItemStackHandler inventory;
+                    public Dynamic(int size) { inventory = new ItemStackHandler(size) {}; }
+                }""",
+            "trial/Rebound": """import net.neoforged.neoforge.items.ItemStackHandler;
+                public class Rebound {
+                    private ItemStackHandler inventory = new ItemStackHandler(8) {};
+                    public void reset() { inventory = new ItemStackHandler(9); }
+                }""",
+        }
+        self.compile_fixture(classes)
+
+        def select(*names, shadow=False):
+            policy = {"constructor_widths": {
+                name.upper(): {"field": [f"trial/{name}", "inventory"],
+                               "kind": "anonymous_item_handler", "delegate": f"trial/{name}$1"}
+                for name in names}}
+            jar = self.root / ("-".join(names) + ("-shadow" if shadow else "") + ".jar")
+            selected = {cls for rule in policy["constructor_widths"].values() for cls in l.width_sources(rule)}
+            with zipfile.ZipFile(jar, "w") as archive:
+                archive.writestr("fabric.mod.json", '{"id":"trial","version":"1"}')
+                for cls in sorted(selected | ({l.HANDLER} if shadow else set())):
+                    path = cls + ".class"
+                    archive.write(self.root / path, path)
+            return l.select(jar, policy, expected=hashlib.sha256(jar.read_bytes()).hexdigest())
+
+        result = select("Capture", "Plain")
+        self.assertEqual(result["constructor_widths"], dict(CAPTURE=8, PLAIN=9))
+        for name, width in result["constructor_widths"].items():
+            self.assertIn(f"pub(crate) const {name}: usize = {width};".encode(), l.module(result))
+
+        # Use the same real class archive for old output, strictly additive
+        # generation, and a new locked ordinary check without a second javac.
+        jar = self.root / "Capture-Plain.jar"
+        digest = hashlib.sha256(jar.read_bytes()).hexdigest()
+        root = (self.root / "width-repo").resolve()
+        port = root / "mods" / "trial"
+        (port / "src").mkdir(parents=True)
+        (port / "Cargo.toml").write_text('[package]\nname="trial"\nversion="0.1.0"\n')
+        rule = port / "layouts-rules.json"
+        output = port / l.OUTPUT
+        lock = port / port_modules.LOCK
+        widths = {
+            name.upper(): {"field": [f"trial/{name}", "inventory"],
+                           "kind": "anonymous_item_handler", "delegate": f"trial/{name}$1"}
+            for name in ("Capture", "Plain")
+        }
+        previous = {"constructor_widths": {"CAPTURE": widths["CAPTURE"]}}
+        updated = {"constructor_widths": widths, "watch": ["trial/Plain$1"]}
+
+        def policy(value):
+            rule.write_text(json.dumps(value, indent=2) + "\n", encoding="utf-8")
+
+        policy(previous)
+        original_output = l.module(l.select(jar, previous, expected=digest))
+        output.write_bytes(original_output)
+        entry = dict(port=str(port), jar=str(jar))
+        port_modules.refresh([entry], ["layouts"], explicit=True, write=True)
+        original_lock = lock.read_bytes()
+        for args in (["init", "-q"], ["add", "mods"],
+                     ["-c", "user.name=Test", "-c", "user.email=test@example.invalid",
+                      "commit", "-qm", "reviewed previous layout widths"]):
+            subprocess.run(["git", *args], cwd=root, check=True)
+        revision = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=root).decode().strip()
+        with patch.object(port_modules, "ROOT", root):
+            for bad, reason in (
+                    ({"constructor_widths": {"PLAIN": widths["PLAIN"]}}, "cannot edit or retire"),
+                    ({**updated, "watch": ["trial/Dynamic"]}, "append newly selected"),
+                    ({**updated, "screens": {"EXTRA": ["trial/Plain"]}}, "another layout rule")):
+                policy(bad)
+                with self.subTest(bad=bad), self.assertRaisesRegex(ValueError, reason):
+                    port_modules.refresh([entry], extend_constructor_widths=revision, explicit=True, write=True)
+                self.assertEqual(output.read_bytes(), original_output)
+                self.assertEqual(lock.read_bytes(), original_lock)
+
+            policy(updated)
+            with self.assertRaisesRegex(ValueError, "choose one additive"):
+                port_modules.refresh([entry], extend_block_defaults=revision,
+                                     extend_constructor_widths=revision, explicit=True, write=True)
+            output.write_bytes(original_output + b"// local edit\n")
+            with self.assertRaisesRegex(ValueError, "cannot reproduce exact previous"):
+                port_modules.refresh([entry], extend_constructor_widths=revision, explicit=True, write=True)
+            self.assertEqual(lock.read_bytes(), original_lock)
+            output.write_bytes(original_output)
+            args = [str(jar), "--port-dir", str(port), "--modules", "--json",
+                    "--extend-constructor-widths", revision]
+            with redirect_stdout(io.StringIO()) as preview:
+                self.assertEqual(port_batch.main(args), 1)
+            self.assertEqual(set(json.loads(preview.getvalue())[0]["changes"]), {l.OUTPUT, port_modules.LOCK})
+            self.assertEqual(output.read_bytes(), original_output)
+            self.assertEqual(lock.read_bytes(), original_lock)
+            with redirect_stdout(io.StringIO()):
+                self.assertEqual(port_batch.main([*args, "--write"]), 0)
+                self.assertEqual(port_batch.main([str(jar), "--port-dir", str(port), "--modules", "--json"]), 0)
+            self.assertEqual(output.read_bytes(), l.module(l.select(jar, updated, expected=digest)))
+            self.assertEqual(output.read_bytes().replace(b"pub(crate) const PLAIN: usize = 9;\n", b""), original_output)
+            self.assertEqual(json.loads(lock.read_bytes())["sha256"], digest)
+        # The extension observes the exact existing local screen path whenever
+        # a validated menu policy would make the geometry checker open it.
+        panel = {"menu": "trial/Menu", "screen": "trial/Screen", "rows": 1, "slots": [0]}
+        self.assertEqual(port_modules.layout_screen_inputs(port, {"menus": {"trial:box": panel}}),
+                         {port / "resources/assets/trial/moddedmc/screens.json"})
+
+        for name in ("Dynamic", "Rebound"):
+            with self.subTest(name=name), self.assertRaises(ValueError):
+                select(name)
+        with self.assertRaisesRegex(ValueError, "shadows a selected inventory dependency"):
+            select("Capture", "Plain", shadow=True)
 
     def test_physical_device_coordinates_follow_real_backings_and_constructor(self):
         # View order is not storage identity: this range starts at native slot 4,
