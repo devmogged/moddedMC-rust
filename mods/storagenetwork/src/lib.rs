@@ -168,6 +168,10 @@ impl Mod for StorageNetwork {
         content.require_extension(WorldExtension::NeighborSignal)?;
         content.require_extension(WorldExtension::DescribeState)?;
         content.require_extension(WorldExtension::FluidId)?;
+        content.require_extension(WorldExtension::CompareState)?;
+        content.require_extension(WorldExtension::ContentEntityReplacement)?;
+        content.require_extension(WorldExtension::Survival)?;
+        content.require_state_shapes()?;
         content.require_neighbor_shape()?;
         content.require_block_material()?;
         content.require_dynamic_comparator_output()?;
@@ -179,7 +183,12 @@ impl Mod for StorageNetwork {
         picker::require(content, interaction)?;
         content.require_extension(WorldExtension::GameTime)?;
         interaction.require_extension(InteractionExtension::BlockAttackStart)?;
-        entities::require()?.require_extension(EntitiesExtension::Player)?;
+        let facade_entities = entities::require()?;
+        facade_entities.require_extension(EntitiesExtension::Player)?;
+        facade_entities.require_extension(EntitiesExtension::MayBuild)?;
+        facade_entities.require_extension(EntitiesExtension::PlayerInventory)?;
+        facade_entities.require_extension(EntitiesExtension::PlayerFlight)?;
+        moddedmc_api::mobs::require()?.require_extension(moddedmc_api::mobs::MobsExtension::Taming)?;
         exchange::require(item_input::require()?)?;
         craft::require()?;
         panel::start();
@@ -362,7 +371,9 @@ impl Mod for StorageNetwork {
         })?;
         early
             .interaction
-            .on_block_attack_start(registry, |ctx| builder::select(ctx) || drawer::attack(ctx))?;
+            .on_block_attack_start(registry, |ctx| {
+                builder::select(ctx) || drawer::attack(ctx) || cable::attack(ctx)
+            })?;
         early.collector.register(registry)?;
         let chunkload = early.chunkload.register(registry)?;
         early.content.on_tick(registry, tick)?;

@@ -7,6 +7,44 @@ use crate::release_settings::{self as release, StartupScalar};
 
 pub(crate) const DEFAULT_IO_TICKS: u64 = release::IO_DEFAULT_SPEED.default as u64;
 
+/// The released ConfigRegistry facades.enabled default is true. Restrict
+/// the first native sample set to two canonical propertyless full blocks.
+/// Unknown custom wildcard policies never grant a new appearance.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum FacadePolicy {
+    Disabled,
+    RemovalOnly,
+    Samples,
+}
+
+const FACADE_DEFAULT_EXCLUDED: &[&str] = &[
+    "minecraft:ladder",
+    "minecraft:double_plant",
+    "minecraft:waterlily",
+    "minecraft:torch",
+    "minecraft:*_torch",
+    "minecraft:redstone",
+    "minecraft:iron_bars",
+    "minecraft:chest",
+    "minecraft:ender_chest",
+    "minecraft:sculk_vein",
+    "minecraft:string",
+    "minecraft:vine",
+    "minecraft:rail",
+    "minecraft:*_rail",
+    "minecraft:brewing_stand",
+    "minecraft:*_dripleaf",
+    "minecraft:*_pane",
+    "minecraft:*_sapling",
+    "minecraft:*_sign",
+    "minecraft:*_door",
+    "minecraft:*_banner",
+    "minecraft:*_shulker_box",
+    "cyclic:*_pipe",
+    "cyclic:*_bars",
+    "storagenetwork:*",
+];
+
 #[derive(Debug, Eq, PartialEq)]
 pub(crate) struct Settings {
     pub drawer_poll: i64,
@@ -16,6 +54,7 @@ pub(crate) struct Settings {
     pub chunk_refresh: i64,
     pub recipe_max_alternatives: usize,
     excluded_blocks: Option<Vec<String>>,
+    pub(crate) facades: FacadePolicy,
 }
 
 const DEFAULT: Settings = Settings {
@@ -26,6 +65,7 @@ const DEFAULT: Settings = Settings {
     chunk_refresh: release::CHUNKLOADER_REFRESH_TICKS.default,
     recipe_max_alternatives: release::RECIPEMAXTAGS.default as usize,
     excluded_blocks: None,
+    facades: FacadePolicy::Samples,
 };
 
 static ACTIVE: OnceLock<Settings> = OnceLock::new();
@@ -41,18 +81,29 @@ pub(crate) fn load() {
             Ok(text) => text,
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => return DEFAULT,
             Err(_) => {
-                moddedmc_api::warn("storagenetwork: cannot read server.toml; using defaults");
-                return DEFAULT;
+                moddedmc_api::warn(
+                    "storagenetwork: cannot read server.toml; using defaults with new facades disabled",
+                );
+                return Settings { facades: FacadePolicy::Disabled, ..DEFAULT };
             }
         };
         let Ok(root) = toml::from_str::<toml::Table>(&text) else {
-            moddedmc_api::warn("storagenetwork: invalid server.toml; using defaults");
-            return DEFAULT;
+            moddedmc_api::warn(
+                "storagenetwork: invalid server.toml; using defaults with new facades disabled",
+            );
+            return Settings { facades: FacadePolicy::Disabled, ..DEFAULT };
         };
         let (settings, invalid) = parse(&root);
         for key in invalid {
+            let fallback = if key.starts_with("facades") {
+                "refusing new facade samples"
+            } else if key == "storagenetwork table" {
+                "using defaults with facades disabled"
+            } else {
+                "using its default"
+            };
             moddedmc_api::warn(&format!(
-                "storagenetwork: invalid {key} in server.toml; using its default"
+                "storagenetwork: invalid or unsupported {key} in server.toml; {fallback}"
             ));
         }
         settings
@@ -61,13 +112,19 @@ pub(crate) fn load() {
 
 fn parse(root: &toml::Table) -> (Settings, Vec<&'static str>) {
     let [section] = release::IO_DEFAULT_SPEED.section else {
-        return (DEFAULT, vec!["storagenetwork table"]);
+        return (
+            Settings { facades: FacadePolicy::Disabled, ..DEFAULT },
+            vec!["storagenetwork table"],
+        );
     };
     let Some(value) = root.get(*section) else {
         return (DEFAULT, Vec::new());
     };
     let Some(general) = value.as_table() else {
-        return (DEFAULT, vec!["storagenetwork table"]);
+        return (
+            Settings { facades: FacadePolicy::Disabled, ..DEFAULT },
+            vec!["storagenetwork table"],
+        );
     };
     let mut invalid = Vec::new();
     let mut read = |option: StartupScalar<i64>| {
@@ -95,8 +152,44 @@ fn parse(root: &toml::Table) -> (Settings, Vec<&'static str>) {
             }
             parsed
         }),
+        facades: facade_policy(general, &mut invalid),
     };
     (settings, invalid)
+}
+
+fn facade_policy(general: &toml::Table, invalid: &mut Vec<&'static str>) -> FacadePolicy {
+    let Some(value) = general.get("facades") else {
+        return FacadePolicy::Samples;
+    };
+    let Some(facades) = value.as_table() else {
+        invalid.push("facades table");
+        return FacadePolicy::Disabled;
+    };
+    match facades.get("enabled") {
+        Some(toml::Value::Boolean(false)) => return FacadePolicy::Disabled,
+        None | Some(toml::Value::Boolean(true)) => {}
+        Some(_) => {
+            invalid.push("facades.enabled");
+            return FacadePolicy::Disabled;
+        }
+    }
+    let Some(excluded) = facades.get("itemsNotAllowed") else {
+        return FacadePolicy::Samples;
+    };
+    if excluded.as_array().is_some_and(|entries| {
+        // The released defineListAllowEmpty accepts an explicit empty list.
+        // Only the exact known default list is otherwise supported for now;
+        // do not approximate the unpinned FLib wildcard matcher.
+        entries.is_empty()
+            || (entries.len() == FACADE_DEFAULT_EXCLUDED.len()
+                && FACADE_DEFAULT_EXCLUDED.iter().all(|id| {
+                    entries.iter().any(|entry| entry.as_str() == Some(*id))
+                }))
+    }) {
+        return FacadePolicy::Samples;
+    }
+    invalid.push("facades.itemsNotAllowed");
+    FacadePolicy::RemovalOnly
 }
 
 /// A denied block is not an inventory, following ConfigRegistry.isTargetAllowed.
@@ -154,7 +247,7 @@ mod tests {
             ("", DEFAULT, &[][..]),
             (
                 "storagenetwork = false",
-                DEFAULT,
+                Settings { facades: FacadePolicy::Disabled, ..DEFAULT },
                 &["storagenetwork table"][..],
             ),
             (
@@ -248,6 +341,34 @@ mod tests {
             assert_eq!(settings.recipe_max_alternatives, limit);
             assert_eq!(errors.contains(&"jeiMaximumRecipeTags"), invalid);
         }
+    }
+
+    #[test]
+    fn facade_samples_use_only_the_known_released_policy() -> Result<(), toml::de::Error> {
+        for (source, expected, errors) in [
+            ("", FacadePolicy::Samples, &[][..]),
+            ("[storagenetwork.facades]\nenabled = false", FacadePolicy::Disabled, &[][..]),
+            ("[storagenetwork.facades]\nenabled = true\nitemsNotAllowed = []", FacadePolicy::Samples, &[][..]),
+            ("[storagenetwork.facades]\nenabled = 'true'", FacadePolicy::Disabled, &["facades.enabled"][..]),
+            ("[storagenetwork]\nfacades = false", FacadePolicy::Disabled, &["facades table"][..]),
+            ("[storagenetwork.facades]\nitemsNotAllowed = ['minecraft:*']", FacadePolicy::RemovalOnly, &["facades.itemsNotAllowed"][..]),
+            ("[storagenetwork.facades]\nitemsNotAllowed = [1]", FacadePolicy::RemovalOnly, &["facades.itemsNotAllowed"][..]),
+        ] {
+            let root = toml::from_str::<toml::Table>(source)?;
+            let (settings, actual_errors) = parse(&root);
+            assert_eq!(settings.facades, expected, "{source}");
+            assert_eq!(actual_errors, errors, "{source}");
+        }
+        let defaults = FACADE_DEFAULT_EXCLUDED.iter()
+            .map(|value| format!("'{value}'"))
+            .collect::<Vec<_>>()
+            .join(",");
+        let source = format!("[storagenetwork.facades]\nitemsNotAllowed = [{defaults}]");
+        let root = toml::from_str::<toml::Table>(&source)?;
+        let (settings, errors) = parse(&root);
+        assert!(errors.is_empty());
+        assert_eq!(settings.facades, FacadePolicy::Samples);
+        Ok(())
     }
 
     #[test]

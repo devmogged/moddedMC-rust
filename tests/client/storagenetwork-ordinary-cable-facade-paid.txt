@@ -1,0 +1,380 @@
+seed 47
+area 1021 145 1021 1040 158 1040
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+# Selected ordinary base-cable facade: actual Survival crouch attack, exact marked Stone/Oak Planks retained, root graph and cold custody.
+start
+expect-startup \bmoddedmc: loaded storagenetwork 0\.1\.0 from mods/storagenetwork\.mmc$
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd difficulty peaceful
+cmd gamemode survival TestClient
+cmd forceload add 1024 1024 1039 1039
+tick 50
+tick 18
+cmd execute if loaded 1024 150 1024 if loaded 1039 150 1024 if loaded 1024 150 1039 if loaded 1039 150 1039 run say SSN_FACADE_LOADED
+expect \bSSN_FACADE_LOADED$
+cmd fill 1024 156 1022 1032 156 1031 minecraft:glass
+cmd fill 1024 150 1022 1032 155 1031 minecraft:air
+cmd fill 1024 149 1022 1032 149 1031 minecraft:smooth_stone
+tick 18
+cmd execute if block 1025 149 1025 minecraft:smooth_stone if block 1025 149 1026 minecraft:smooth_stone if block 1026 149 1025 minecraft:smooth_stone if block 1027 149 1025 minecraft:smooth_stone if block 1025 150 1025 minecraft:air if block 1025 150 1026 minecraft:air if block 1026 150 1025 minecraft:air if block 1027 150 1025 minecraft:air if block 1025 149 1022 minecraft:smooth_stone if block 1025 150 1023 minecraft:air run say SSN_FACADE_ARENA
+expect \bSSN_FACADE_ARENA$
+cmd execute unless data entity TestClient Inventory[0]
+expect ^Test passed$
+cmd item replace entity TestClient hotbar.0 with storagenetwork:kabel[minecraft:custom_data={FacadeShell:1700}] 1
+cmd item replace entity TestClient hotbar.1 with storagenetwork:master[minecraft:custom_data={FacadeShell:1701}] 1
+cmd item replace entity TestClient hotbar.2 with storagenetwork:storage_kabel[minecraft:custom_data={FacadeShell:1702}] 1
+cmd item replace entity TestClient hotbar.3 with minecraft:barrel[minecraft:custom_data={FacadeShell:1703}] 1
+cmd item replace entity TestClient hotbar.4 with minecraft:iron_ingot[minecraft:custom_data={FacadeBank:1704}] 3
+cmd item replace entity TestClient hotbar.5 with minecraft:stone[minecraft:custom_data={FacadeSample:1705}] 7
+cmd item replace entity TestClient hotbar.6 with minecraft:oak_planks[minecraft:custom_data={FacadeSample:1706}] 5
+tick 18
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"storagenetwork:kabel",count:1,components:{"minecraft:custom_data":{FacadeShell:1700}}}] if data entity TestClient Inventory[{Slot:1b,id:"storagenetwork:master",count:1,components:{"minecraft:custom_data":{FacadeShell:1701}}}] if data entity TestClient Inventory[{Slot:2b,id:"storagenetwork:storage_kabel",count:1,components:{"minecraft:custom_data":{FacadeShell:1702}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:barrel",count:1,components:{"minecraft:custom_data":{FacadeShell:1703}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{FacadeBank:1704}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:stone",count:7,components:{"minecraft:custom_data":{FacadeSample:1705}}}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:oak_planks",count:5,components:{"minecraft:custom_data":{FacadeSample:1706}}}] unless data entity TestClient Inventory[{Slot:8b}] run say SSN_FACADE_PHYSICAL_FUNDS
+expect \bSSN_FACADE_PHYSICAL_FUNDS$
+client camera {"pos":[1025.5,150,1022.5],"yaw":0,"pitch":35}
+client wait_chunks
+client-step 8 hotbar_select {"slot":0}
+tick 18
+cmd execute if entity @a[name=TestClient,gamemode=survival,x=1025.5,y=150,z=1022.5,distance=..0.5] if data entity TestClient {SelectedItemSlot:0} if data entity TestClient Inventory[{Slot:0b,id:"storagenetwork:kabel",count:1,components:{"minecraft:custom_data":{FacadeShell:1700}}}] run say SSN_FACADE_SHELL_0_PAYER
+expect \bSSN_FACADE_SHELL_0_PAYER$
+client look_at {"pos":[1025.5,149.95,1025.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1025,149,1025]}
+client assert_result {"pointer":"/target/face","equals":"up"}
+client-step 10 wait_ticks {"ticks":6}
+client-step 12 use {"ticks":1}
+tick 18
+cmd execute if block 1025 150 1025 storagenetwork:kabel unless data entity TestClient Inventory[{Slot:0b}] run say SSN_FACADE_SHELL_0_PAID
+expect \bSSN_FACADE_SHELL_0_PAID$
+client camera {"pos":[1025.5,150,1023.5],"yaw":0,"pitch":35}
+client wait_chunks
+client-step 8 hotbar_select {"slot":1}
+tick 18
+cmd execute if entity @a[name=TestClient,gamemode=survival,x=1025.5,y=150,z=1023.5,distance=..0.5] if data entity TestClient {SelectedItemSlot:1} if data entity TestClient Inventory[{Slot:1b,id:"storagenetwork:master",count:1,components:{"minecraft:custom_data":{FacadeShell:1701}}}] run say SSN_FACADE_SHELL_1_PAYER
+expect \bSSN_FACADE_SHELL_1_PAYER$
+client look_at {"pos":[1025.5,149.95,1026.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1025,149,1026]}
+client assert_result {"pointer":"/target/face","equals":"up"}
+client-step 10 wait_ticks {"ticks":6}
+client-step 12 use {"ticks":1}
+tick 18
+cmd execute if block 1025 150 1026 storagenetwork:master unless data entity TestClient Inventory[{Slot:1b}] run say SSN_FACADE_SHELL_1_PAID
+expect \bSSN_FACADE_SHELL_1_PAID$
+client camera {"pos":[1026.5,150,1022.5],"yaw":0,"pitch":35}
+client wait_chunks
+client-step 8 hotbar_select {"slot":2}
+tick 18
+cmd execute if entity @a[name=TestClient,gamemode=survival,x=1026.5,y=150,z=1022.5,distance=..0.5] if data entity TestClient {SelectedItemSlot:2} if data entity TestClient Inventory[{Slot:2b,id:"storagenetwork:storage_kabel",count:1,components:{"minecraft:custom_data":{FacadeShell:1702}}}] run say SSN_FACADE_SHELL_2_PAYER
+expect \bSSN_FACADE_SHELL_2_PAYER$
+client look_at {"pos":[1026.5,149.95,1025.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1026,149,1025]}
+client assert_result {"pointer":"/target/face","equals":"up"}
+client-step 10 wait_ticks {"ticks":6}
+client-step 12 use {"ticks":1}
+tick 18
+cmd execute if block 1026 150 1025 storagenetwork:storage_kabel unless data entity TestClient Inventory[{Slot:2b}] run say SSN_FACADE_SHELL_2_PAID
+expect \bSSN_FACADE_SHELL_2_PAID$
+client camera {"pos":[1027.5,150,1022.5],"yaw":0,"pitch":35}
+client wait_chunks
+client-step 8 hotbar_select {"slot":3}
+tick 18
+cmd execute if entity @a[name=TestClient,gamemode=survival,x=1027.5,y=150,z=1022.5,distance=..0.5] if data entity TestClient {SelectedItemSlot:3} if data entity TestClient Inventory[{Slot:3b,id:"minecraft:barrel",count:1,components:{"minecraft:custom_data":{FacadeShell:1703}}}] run say SSN_FACADE_SHELL_3_PAYER
+expect \bSSN_FACADE_SHELL_3_PAYER$
+client look_at {"pos":[1027.5,149.95,1025.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1027,149,1025]}
+client assert_result {"pointer":"/target/face","equals":"up"}
+client-step 10 wait_ticks {"ticks":6}
+client-step 12 use {"ticks":1}
+tick 18
+cmd execute if block 1027 150 1025 minecraft:barrel unless data entity TestClient Inventory[{Slot:3b}] run say SSN_FACADE_SHELL_3_PAID
+expect \bSSN_FACADE_SHELL_3_PAID$
+client camera {"pos":[1027.5,150,1022.5],"yaw":0,"pitch":27}
+client wait_chunks
+client-step 8 hotbar_select {"slot":8}
+client look_at {"pos":[1027.5,150.5,1025.05]}
+client assert_result {"pointer":"/target/block_pos","equals":[1027,150,1025]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client-step 10 wait_ticks {"ticks":6}
+client-step 12 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/62/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/58/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/slots/58/count","equals":3}
+client-step 12 slot_click {"slot":58,"button":0,"mode":"quick_move"}
+tick 18
+cmd execute if block 1025 150 1025 storagenetwork:kabel[east=cable,south=cable,waterlogged=false] if block 1025 150 1026 storagenetwork:master if block 1026 150 1025 storagenetwork:storage_kabel[west=cable,east=inventory,waterlogged=false] if block 1027 150 1025 minecraft:barrel if data block 1027 150 1025 Items[{Slot:0b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{FacadeBank:1704}}}] unless data block 1027 150 1025 Items[1] unless data entity TestClient Inventory[{id:"minecraft:iron_ingot"}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:stone",count:7,components:{"minecraft:custom_data":{FacadeSample:1705}}}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:oak_planks",count:5,components:{"minecraft:custom_data":{FacadeSample:1706}}}] run say SSN_FACADE_BANK_PAID
+expect \bSSN_FACADE_BANK_PAID$
+client-step 10 close_screen
+client camera {"pos":[1025.5,150,1028.5],"yaw":180,"pitch":25}
+client wait_chunks
+client-step 8 hotbar_select {"slot":8}
+client look_at {"pos":[1025.5,150.5,1026.95]}
+client assert_result {"pointer":"/target/block_pos","equals":[1025,150,1026]}
+client assert_result {"pointer":"/target/face","equals":"south"}
+cmd say SSN_FACADE_ACTUAL_ROOT_AUDIT_1
+expect SSN_FACADE_ACTUAL_ROOT_AUDIT_1$
+client-step 10 wait_ticks {"ticks":6}
+client-step 12 use {"ticks":1}
+client assert_chat {"text":"SSN_FACADE_ACTUAL_ROOT_AUDIT_1","following":["Potential Empty Slots: 26","Connectables: 2","    1: block.storagenetwork.kabel","    1: block.storagenetwork.storage_kabel"]}
+client assert_chat {"text":"Potential Empty Slots: 26","exact":true,"expected_rgb":16733695}
+client assert_result {"pointer":"/translation_key","equals":"chat.main.emptyslots"}
+client assert_chat {"text":"Connectables: 2","exact":true,"expected_rgb":43690}
+client assert_result {"pointer":"/translation_key","equals":"chat.main.connectables"}
+client assert_chat {"text":"    1: block.storagenetwork.kabel","exact":true,"expected_rgb":5636095}
+client assert_chat {"text":"    1: block.storagenetwork.storage_kabel","exact":true,"expected_rgb":5636095}
+tick 18
+cmd execute if block 1025 150 1025 storagenetwork:kabel[east=cable,south=cable,waterlogged=false] if block 1025 150 1026 storagenetwork:master if block 1026 150 1025 storagenetwork:storage_kabel[west=cable,east=inventory,waterlogged=false] if block 1027 150 1025 minecraft:barrel if data block 1025 150 1025 {id:"storagenetwork:kabel"} unless data block 1025 150 1025 facadeData if data block 1027 150 1025 Items[{Slot:0b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{FacadeBank:1704}}}] unless data block 1027 150 1025 Items[1] unless data entity TestClient Inventory[{id:"minecraft:iron_ingot"}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:stone",count:7,components:{"minecraft:custom_data":{FacadeSample:1705}}}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:oak_planks",count:5,components:{"minecraft:custom_data":{FacadeSample:1706}}}] unless entity @e[type=minecraft:item,x=1025,y=150,z=1025,distance=..12,nbt={Item:{id:"storagenetwork:kabel"}}] unless entity @e[type=minecraft:item,x=1025,y=150,z=1025,distance=..12,nbt={Item:{id:"storagenetwork:master"}}] unless entity @e[type=minecraft:item,x=1025,y=150,z=1025,distance=..12,nbt={Item:{id:"storagenetwork:storage_kabel"}}] unless entity @e[type=minecraft:item,x=1025,y=150,z=1025,distance=..12,nbt={Item:{id:"minecraft:barrel"}}] unless entity @e[type=minecraft:item,x=1025,y=150,z=1025,distance=..12,nbt={Item:{id:"minecraft:stone"}}] unless entity @e[type=minecraft:item,x=1025,y=150,z=1025,distance=..12,nbt={Item:{id:"minecraft:oak_planks"}}] unless entity @e[type=minecraft:item,x=1025,y=150,z=1025,distance=..12,nbt={Item:{id:"minecraft:iron_ingot"}}] unless data entity TestClient Inventory[2] run say SSN_FACADE_EMPTY_INITIAL
+expect \bSSN_FACADE_EMPTY_INITIAL$
+client assert_model {"pos":[1025,150,1025],"expected":"storagenetwork:block/native_cable_40"}
+client camera {"pos":[1025.1,150,1022.5],"yaw":0,"pitch":15.5}
+client wait_chunks
+client look_at {"pos":[1025.1,150.9,1025.05]}
+client assert_pick {"expected":{"type":"block","block_pos":[1025,150,1026]}}
+client screenshot {"name":"ssn_facade_empty_initial","hide_hud":true}
+client camera {"pos":[1025.5,150,1023.5],"yaw":0,"pitch":21}
+client wait_chunks
+client-step 8 hotbar_select {"slot":5}
+client-step 6 sneak {"phase":"hold","ticks":2}
+tick 18
+cmd execute if entity @a[name=TestClient,gamemode=survival,x=1025.5,y=150,z=1023.5,distance=..0.5] if data entity TestClient {SelectedItemSlot:5} if data entity TestClient Inventory[{Slot:5b,id:"minecraft:stone",count:7,components:{"minecraft:custom_data":{FacadeSample:1705}}}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:oak_planks",count:5,components:{"minecraft:custom_data":{FacadeSample:1706}}}] if block 1025 150 1025 storagenetwork:kabel[east=cable,south=cable,waterlogged=false] if block 1025 150 1026 storagenetwork:master if block 1026 150 1025 storagenetwork:storage_kabel[west=cable,east=inventory,waterlogged=false] if block 1027 150 1025 minecraft:barrel run say SSN_FACADE_STONE_SELECTED_PAYER
+expect \bSSN_FACADE_STONE_SELECTED_PAYER$
+client look_at {"pos":[1025.5,150.5,1025.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1025,150,1025]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client-step 8 attack {"ticks":1}
+client-step 4 wait_ticks {"ticks":2}
+client-step 6 sneak {"phase":"release","ticks":2}
+tick 18
+cmd execute if block 1025 150 1025 storagenetwork:kabel[east=cable,south=cable,waterlogged=false,has_facade=true,facade=stone] if block 1025 150 1026 storagenetwork:master if block 1026 150 1025 storagenetwork:storage_kabel[west=cable,east=inventory,waterlogged=false] if block 1027 150 1025 minecraft:barrel if data block 1025 150 1025 {id:"storagenetwork:kabel"} if data block 1025 150 1025 facadeData{facade:{Name:"minecraft:stone"}} if data block 1027 150 1025 Items[{Slot:0b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{FacadeBank:1704}}}] unless data block 1027 150 1025 Items[1] unless data entity TestClient Inventory[{id:"minecraft:iron_ingot"}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:stone",count:7,components:{"minecraft:custom_data":{FacadeSample:1705}}}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:oak_planks",count:5,components:{"minecraft:custom_data":{FacadeSample:1706}}}] unless entity @e[type=minecraft:item,x=1025,y=150,z=1025,distance=..12,nbt={Item:{id:"storagenetwork:kabel"}}] unless entity @e[type=minecraft:item,x=1025,y=150,z=1025,distance=..12,nbt={Item:{id:"storagenetwork:master"}}] unless entity @e[type=minecraft:item,x=1025,y=150,z=1025,distance=..12,nbt={Item:{id:"storagenetwork:storage_kabel"}}] unless entity @e[type=minecraft:item,x=1025,y=150,z=1025,distance=..12,nbt={Item:{id:"minecraft:barrel"}}] unless entity @e[type=minecraft:item,x=1025,y=150,z=1025,distance=..12,nbt={Item:{id:"minecraft:stone"}}] unless entity @e[type=minecraft:item,x=1025,y=150,z=1025,distance=..12,nbt={Item:{id:"minecraft:oak_planks"}}] unless entity @e[type=minecraft:item,x=1025,y=150,z=1025,distance=..12,nbt={Item:{id:"minecraft:iron_ingot"}}] unless data entity TestClient Inventory[2] run say SSN_FACADE_STONE_SELECTED
+expect \bSSN_FACADE_STONE_SELECTED$
+client assert_model {"pos":[1025,150,1025],"expected":"minecraft:block/stone"}
+client assert_result {"pointer":"/quad_sprites","equals":["minecraft:block/stone"]}
+client camera {"pos":[1025.1,150,1022.5],"yaw":0,"pitch":15.5}
+client wait_chunks
+client look_at {"pos":[1025.1,150.9,1025.05]}
+client assert_pick {"expected":{"type":"block","block_pos":[1025,150,1025]}}
+client screenshot {"name":"ssn_facade_stone_selected","hide_hud":true}
+client camera {"pos":[1025.5,150,1028.5],"yaw":180,"pitch":25}
+client wait_chunks
+client-step 8 hotbar_select {"slot":8}
+client look_at {"pos":[1025.5,150.5,1026.95]}
+client assert_result {"pointer":"/target/block_pos","equals":[1025,150,1026]}
+client assert_result {"pointer":"/target/face","equals":"south"}
+cmd say SSN_FACADE_ACTUAL_ROOT_AUDIT_2
+expect SSN_FACADE_ACTUAL_ROOT_AUDIT_2$
+client-step 10 wait_ticks {"ticks":6}
+client-step 12 use {"ticks":1}
+client assert_chat {"text":"SSN_FACADE_ACTUAL_ROOT_AUDIT_2","following":["Potential Empty Slots: 26","Connectables: 2","    1: block.storagenetwork.kabel","    1: block.storagenetwork.storage_kabel"]}
+client assert_chat {"text":"Potential Empty Slots: 26","exact":true,"expected_rgb":16733695}
+client assert_result {"pointer":"/translation_key","equals":"chat.main.emptyslots"}
+client assert_chat {"text":"Connectables: 2","exact":true,"expected_rgb":43690}
+client assert_result {"pointer":"/translation_key","equals":"chat.main.connectables"}
+client assert_chat {"text":"    1: block.storagenetwork.kabel","exact":true,"expected_rgb":5636095}
+client assert_chat {"text":"    1: block.storagenetwork.storage_kabel","exact":true,"expected_rgb":5636095}
+cmd save-all flush
+expect Saved the game
+client assert_no_render_errors
+client disconnect
+restart
+expect-startup \bmoddedmc: loaded storagenetwork 0\.1\.0 from mods/storagenetwork\.mmc$
+client reconnect {"timeout_ms":120000}
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd forceload add 1024 1024 1039 1039
+tick 50
+tick 18
+cmd execute if loaded 1024 150 1024 if loaded 1039 150 1024 if loaded 1024 150 1039 if loaded 1039 150 1039 run say SSN_FACADE_COLD_LOADED
+expect \bSSN_FACADE_COLD_LOADED$
+client camera {"pos":[1025.5,150,1028.5],"yaw":180,"pitch":25}
+client wait_chunks
+client-step 8 hotbar_select {"slot":8}
+client look_at {"pos":[1025.5,150.5,1026.95]}
+client assert_result {"pointer":"/target/block_pos","equals":[1025,150,1026]}
+client assert_result {"pointer":"/target/face","equals":"south"}
+cmd say SSN_FACADE_ACTUAL_ROOT_AUDIT_3
+expect SSN_FACADE_ACTUAL_ROOT_AUDIT_3$
+client-step 10 wait_ticks {"ticks":6}
+client-step 12 use {"ticks":1}
+client assert_chat {"text":"SSN_FACADE_ACTUAL_ROOT_AUDIT_3","following":["Potential Empty Slots: 26","Connectables: 2","    1: block.storagenetwork.kabel","    1: block.storagenetwork.storage_kabel"]}
+client assert_chat {"text":"Potential Empty Slots: 26","exact":true,"expected_rgb":16733695}
+client assert_result {"pointer":"/translation_key","equals":"chat.main.emptyslots"}
+client assert_chat {"text":"Connectables: 2","exact":true,"expected_rgb":43690}
+client assert_result {"pointer":"/translation_key","equals":"chat.main.connectables"}
+client assert_chat {"text":"    1: block.storagenetwork.kabel","exact":true,"expected_rgb":5636095}
+client assert_chat {"text":"    1: block.storagenetwork.storage_kabel","exact":true,"expected_rgb":5636095}
+tick 18
+cmd execute if block 1025 150 1025 storagenetwork:kabel[east=cable,south=cable,waterlogged=false,has_facade=true,facade=stone] if block 1025 150 1026 storagenetwork:master if block 1026 150 1025 storagenetwork:storage_kabel[west=cable,east=inventory,waterlogged=false] if block 1027 150 1025 minecraft:barrel if data block 1025 150 1025 {id:"storagenetwork:kabel"} if data block 1025 150 1025 facadeData{facade:{Name:"minecraft:stone"}} if data block 1027 150 1025 Items[{Slot:0b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{FacadeBank:1704}}}] unless data block 1027 150 1025 Items[1] unless data entity TestClient Inventory[{id:"minecraft:iron_ingot"}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:stone",count:7,components:{"minecraft:custom_data":{FacadeSample:1705}}}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:oak_planks",count:5,components:{"minecraft:custom_data":{FacadeSample:1706}}}] unless entity @e[type=minecraft:item,x=1025,y=150,z=1025,distance=..12,nbt={Item:{id:"storagenetwork:kabel"}}] unless entity @e[type=minecraft:item,x=1025,y=150,z=1025,distance=..12,nbt={Item:{id:"storagenetwork:master"}}] unless entity @e[type=minecraft:item,x=1025,y=150,z=1025,distance=..12,nbt={Item:{id:"storagenetwork:storage_kabel"}}] unless entity @e[type=minecraft:item,x=1025,y=150,z=1025,distance=..12,nbt={Item:{id:"minecraft:barrel"}}] unless entity @e[type=minecraft:item,x=1025,y=150,z=1025,distance=..12,nbt={Item:{id:"minecraft:stone"}}] unless entity @e[type=minecraft:item,x=1025,y=150,z=1025,distance=..12,nbt={Item:{id:"minecraft:oak_planks"}}] unless entity @e[type=minecraft:item,x=1025,y=150,z=1025,distance=..12,nbt={Item:{id:"minecraft:iron_ingot"}}] unless data entity TestClient Inventory[2] run say SSN_FACADE_STONE_COLD
+expect \bSSN_FACADE_STONE_COLD$
+client assert_model {"pos":[1025,150,1025],"expected":"minecraft:block/stone"}
+client assert_result {"pointer":"/quad_sprites","equals":["minecraft:block/stone"]}
+client camera {"pos":[1025.1,150,1022.5],"yaw":0,"pitch":15.5}
+client wait_chunks
+client look_at {"pos":[1025.1,150.9,1025.05]}
+client assert_pick {"expected":{"type":"block","block_pos":[1025,150,1025]}}
+client screenshot {"name":"ssn_facade_stone_cold","hide_hud":true}
+client camera {"pos":[1025.5,150,1023.5],"yaw":0,"pitch":21}
+client wait_chunks
+client-step 8 hotbar_select {"slot":6}
+client-step 6 sneak {"phase":"hold","ticks":2}
+tick 18
+cmd execute if entity @a[name=TestClient,gamemode=survival,x=1025.5,y=150,z=1023.5,distance=..0.5] if data entity TestClient {SelectedItemSlot:6} if data entity TestClient Inventory[{Slot:5b,id:"minecraft:stone",count:7,components:{"minecraft:custom_data":{FacadeSample:1705}}}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:oak_planks",count:5,components:{"minecraft:custom_data":{FacadeSample:1706}}}] if block 1025 150 1025 storagenetwork:kabel[east=cable,south=cable,waterlogged=false,has_facade=true,facade=stone] if block 1025 150 1026 storagenetwork:master if block 1026 150 1025 storagenetwork:storage_kabel[west=cable,east=inventory,waterlogged=false] if block 1027 150 1025 minecraft:barrel if data block 1025 150 1025 facadeData{facade:{Name:"minecraft:stone"}} run say SSN_FACADE_PLANKS_SELECTED_PAYER
+expect \bSSN_FACADE_PLANKS_SELECTED_PAYER$
+client look_at {"pos":[1025.5,150.5,1025.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1025,150,1025]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client-step 8 attack {"ticks":1}
+client-step 4 wait_ticks {"ticks":2}
+client-step 6 sneak {"phase":"release","ticks":2}
+tick 18
+cmd execute if block 1025 150 1025 storagenetwork:kabel[east=cable,south=cable,waterlogged=false,has_facade=true,facade=oak_planks] if block 1025 150 1026 storagenetwork:master if block 1026 150 1025 storagenetwork:storage_kabel[west=cable,east=inventory,waterlogged=false] if block 1027 150 1025 minecraft:barrel if data block 1025 150 1025 {id:"storagenetwork:kabel"} if data block 1025 150 1025 facadeData{facade:{Name:"minecraft:oak_planks"}} if data block 1027 150 1025 Items[{Slot:0b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{FacadeBank:1704}}}] unless data block 1027 150 1025 Items[1] unless data entity TestClient Inventory[{id:"minecraft:iron_ingot"}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:stone",count:7,components:{"minecraft:custom_data":{FacadeSample:1705}}}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:oak_planks",count:5,components:{"minecraft:custom_data":{FacadeSample:1706}}}] unless entity @e[type=minecraft:item,x=1025,y=150,z=1025,distance=..12,nbt={Item:{id:"storagenetwork:kabel"}}] unless entity @e[type=minecraft:item,x=1025,y=150,z=1025,distance=..12,nbt={Item:{id:"storagenetwork:master"}}] unless entity @e[type=minecraft:item,x=1025,y=150,z=1025,distance=..12,nbt={Item:{id:"storagenetwork:storage_kabel"}}] unless entity @e[type=minecraft:item,x=1025,y=150,z=1025,distance=..12,nbt={Item:{id:"minecraft:barrel"}}] unless entity @e[type=minecraft:item,x=1025,y=150,z=1025,distance=..12,nbt={Item:{id:"minecraft:stone"}}] unless entity @e[type=minecraft:item,x=1025,y=150,z=1025,distance=..12,nbt={Item:{id:"minecraft:oak_planks"}}] unless entity @e[type=minecraft:item,x=1025,y=150,z=1025,distance=..12,nbt={Item:{id:"minecraft:iron_ingot"}}] unless data entity TestClient Inventory[2] run say SSN_FACADE_PLANKS_SELECTED
+expect \bSSN_FACADE_PLANKS_SELECTED$
+client assert_model {"pos":[1025,150,1025],"expected":"minecraft:block/oak_planks"}
+client assert_result {"pointer":"/quad_sprites","equals":["minecraft:block/oak_planks"]}
+client camera {"pos":[1025.1,150,1022.5],"yaw":0,"pitch":15.5}
+client wait_chunks
+client look_at {"pos":[1025.1,150.9,1025.05]}
+client assert_pick {"expected":{"type":"block","block_pos":[1025,150,1025]}}
+client screenshot {"name":"ssn_facade_planks_selected","hide_hud":true}
+client camera {"pos":[1025.5,150,1028.5],"yaw":180,"pitch":25}
+client wait_chunks
+client-step 8 hotbar_select {"slot":8}
+client look_at {"pos":[1025.5,150.5,1026.95]}
+client assert_result {"pointer":"/target/block_pos","equals":[1025,150,1026]}
+client assert_result {"pointer":"/target/face","equals":"south"}
+cmd say SSN_FACADE_ACTUAL_ROOT_AUDIT_4
+expect SSN_FACADE_ACTUAL_ROOT_AUDIT_4$
+client-step 10 wait_ticks {"ticks":6}
+client-step 12 use {"ticks":1}
+client assert_chat {"text":"SSN_FACADE_ACTUAL_ROOT_AUDIT_4","following":["Potential Empty Slots: 26","Connectables: 2","    1: block.storagenetwork.kabel","    1: block.storagenetwork.storage_kabel"]}
+client assert_chat {"text":"Potential Empty Slots: 26","exact":true,"expected_rgb":16733695}
+client assert_result {"pointer":"/translation_key","equals":"chat.main.emptyslots"}
+client assert_chat {"text":"Connectables: 2","exact":true,"expected_rgb":43690}
+client assert_result {"pointer":"/translation_key","equals":"chat.main.connectables"}
+client assert_chat {"text":"    1: block.storagenetwork.kabel","exact":true,"expected_rgb":5636095}
+client assert_chat {"text":"    1: block.storagenetwork.storage_kabel","exact":true,"expected_rgb":5636095}
+cmd save-all flush
+expect Saved the game
+client assert_no_render_errors
+client disconnect
+restart
+expect-startup \bmoddedmc: loaded storagenetwork 0\.1\.0 from mods/storagenetwork\.mmc$
+client reconnect {"timeout_ms":120000}
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd forceload add 1024 1024 1039 1039
+tick 50
+tick 18
+cmd execute if loaded 1024 150 1024 if loaded 1039 150 1024 if loaded 1024 150 1039 if loaded 1039 150 1039 run say SSN_FACADE_PLANKS_COLD_LOADED
+expect \bSSN_FACADE_PLANKS_COLD_LOADED$
+client camera {"pos":[1025.5,150,1028.5],"yaw":180,"pitch":25}
+client wait_chunks
+client-step 8 hotbar_select {"slot":8}
+client look_at {"pos":[1025.5,150.5,1026.95]}
+client assert_result {"pointer":"/target/block_pos","equals":[1025,150,1026]}
+client assert_result {"pointer":"/target/face","equals":"south"}
+cmd say SSN_FACADE_ACTUAL_ROOT_AUDIT_5
+expect SSN_FACADE_ACTUAL_ROOT_AUDIT_5$
+client-step 10 wait_ticks {"ticks":6}
+client-step 12 use {"ticks":1}
+client assert_chat {"text":"SSN_FACADE_ACTUAL_ROOT_AUDIT_5","following":["Potential Empty Slots: 26","Connectables: 2","    1: block.storagenetwork.kabel","    1: block.storagenetwork.storage_kabel"]}
+client assert_chat {"text":"Potential Empty Slots: 26","exact":true,"expected_rgb":16733695}
+client assert_result {"pointer":"/translation_key","equals":"chat.main.emptyslots"}
+client assert_chat {"text":"Connectables: 2","exact":true,"expected_rgb":43690}
+client assert_result {"pointer":"/translation_key","equals":"chat.main.connectables"}
+client assert_chat {"text":"    1: block.storagenetwork.kabel","exact":true,"expected_rgb":5636095}
+client assert_chat {"text":"    1: block.storagenetwork.storage_kabel","exact":true,"expected_rgb":5636095}
+tick 18
+cmd execute if block 1025 150 1025 storagenetwork:kabel[east=cable,south=cable,waterlogged=false,has_facade=true,facade=oak_planks] if block 1025 150 1026 storagenetwork:master if block 1026 150 1025 storagenetwork:storage_kabel[west=cable,east=inventory,waterlogged=false] if block 1027 150 1025 minecraft:barrel if data block 1025 150 1025 {id:"storagenetwork:kabel"} if data block 1025 150 1025 facadeData{facade:{Name:"minecraft:oak_planks"}} if data block 1027 150 1025 Items[{Slot:0b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{FacadeBank:1704}}}] unless data block 1027 150 1025 Items[1] unless data entity TestClient Inventory[{id:"minecraft:iron_ingot"}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:stone",count:7,components:{"minecraft:custom_data":{FacadeSample:1705}}}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:oak_planks",count:5,components:{"minecraft:custom_data":{FacadeSample:1706}}}] unless entity @e[type=minecraft:item,x=1025,y=150,z=1025,distance=..12,nbt={Item:{id:"storagenetwork:kabel"}}] unless entity @e[type=minecraft:item,x=1025,y=150,z=1025,distance=..12,nbt={Item:{id:"storagenetwork:master"}}] unless entity @e[type=minecraft:item,x=1025,y=150,z=1025,distance=..12,nbt={Item:{id:"storagenetwork:storage_kabel"}}] unless entity @e[type=minecraft:item,x=1025,y=150,z=1025,distance=..12,nbt={Item:{id:"minecraft:barrel"}}] unless entity @e[type=minecraft:item,x=1025,y=150,z=1025,distance=..12,nbt={Item:{id:"minecraft:stone"}}] unless entity @e[type=minecraft:item,x=1025,y=150,z=1025,distance=..12,nbt={Item:{id:"minecraft:oak_planks"}}] unless entity @e[type=minecraft:item,x=1025,y=150,z=1025,distance=..12,nbt={Item:{id:"minecraft:iron_ingot"}}] unless data entity TestClient Inventory[2] run say SSN_FACADE_PLANKS_COLD
+expect \bSSN_FACADE_PLANKS_COLD$
+client assert_model {"pos":[1025,150,1025],"expected":"minecraft:block/oak_planks"}
+client assert_result {"pointer":"/quad_sprites","equals":["minecraft:block/oak_planks"]}
+client camera {"pos":[1025.1,150,1022.5],"yaw":0,"pitch":15.5}
+client wait_chunks
+client look_at {"pos":[1025.1,150.9,1025.05]}
+client assert_pick {"expected":{"type":"block","block_pos":[1025,150,1025]}}
+client screenshot {"name":"ssn_facade_planks_cold","hide_hud":true}
+client camera {"pos":[1025.5,150,1023.5],"yaw":0,"pitch":21}
+client wait_chunks
+client-step 8 hotbar_select {"slot":8}
+client-step 6 sneak {"phase":"hold","ticks":2}
+tick 18
+cmd execute if entity @a[name=TestClient,gamemode=survival,x=1025.5,y=150,z=1023.5,distance=..0.5] if data entity TestClient {SelectedItemSlot:8} if data entity TestClient Inventory[{Slot:5b,id:"minecraft:stone",count:7,components:{"minecraft:custom_data":{FacadeSample:1705}}}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:oak_planks",count:5,components:{"minecraft:custom_data":{FacadeSample:1706}}}] unless data entity TestClient Inventory[{Slot:8b}] if block 1025 150 1025 storagenetwork:kabel[east=cable,south=cable,waterlogged=false,has_facade=true,facade=oak_planks] if block 1025 150 1026 storagenetwork:master if block 1026 150 1025 storagenetwork:storage_kabel[west=cable,east=inventory,waterlogged=false] if block 1027 150 1025 minecraft:barrel if data block 1025 150 1025 facadeData{facade:{Name:"minecraft:oak_planks"}} run say SSN_FACADE_EMPTY_REMOVAL_PAYER
+expect \bSSN_FACADE_EMPTY_REMOVAL_PAYER$
+client look_at {"pos":[1025.5,150.5,1025.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1025,150,1025]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client-step 8 attack {"ticks":1}
+client-step 4 wait_ticks {"ticks":2}
+client-step 6 sneak {"phase":"release","ticks":2}
+tick 18
+cmd execute if block 1025 150 1025 storagenetwork:kabel[east=cable,south=cable,waterlogged=false] if block 1025 150 1026 storagenetwork:master if block 1026 150 1025 storagenetwork:storage_kabel[west=cable,east=inventory,waterlogged=false] if block 1027 150 1025 minecraft:barrel if data block 1025 150 1025 {id:"storagenetwork:kabel"} unless data block 1025 150 1025 facadeData if data block 1027 150 1025 Items[{Slot:0b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{FacadeBank:1704}}}] unless data block 1027 150 1025 Items[1] unless data entity TestClient Inventory[{id:"minecraft:iron_ingot"}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:stone",count:7,components:{"minecraft:custom_data":{FacadeSample:1705}}}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:oak_planks",count:5,components:{"minecraft:custom_data":{FacadeSample:1706}}}] unless entity @e[type=minecraft:item,x=1025,y=150,z=1025,distance=..12,nbt={Item:{id:"storagenetwork:kabel"}}] unless entity @e[type=minecraft:item,x=1025,y=150,z=1025,distance=..12,nbt={Item:{id:"storagenetwork:master"}}] unless entity @e[type=minecraft:item,x=1025,y=150,z=1025,distance=..12,nbt={Item:{id:"storagenetwork:storage_kabel"}}] unless entity @e[type=minecraft:item,x=1025,y=150,z=1025,distance=..12,nbt={Item:{id:"minecraft:barrel"}}] unless entity @e[type=minecraft:item,x=1025,y=150,z=1025,distance=..12,nbt={Item:{id:"minecraft:stone"}}] unless entity @e[type=minecraft:item,x=1025,y=150,z=1025,distance=..12,nbt={Item:{id:"minecraft:oak_planks"}}] unless entity @e[type=minecraft:item,x=1025,y=150,z=1025,distance=..12,nbt={Item:{id:"minecraft:iron_ingot"}}] unless data entity TestClient Inventory[2] run say SSN_FACADE_EMPTY_REMOVAL
+expect \bSSN_FACADE_EMPTY_REMOVAL$
+client assert_model {"pos":[1025,150,1025],"expected":"storagenetwork:block/native_cable_40"}
+client camera {"pos":[1025.1,150,1022.5],"yaw":0,"pitch":15.5}
+client wait_chunks
+client look_at {"pos":[1025.1,150.9,1025.05]}
+client assert_pick {"expected":{"type":"block","block_pos":[1025,150,1026]}}
+client screenshot {"name":"ssn_facade_empty_removal","hide_hud":true}
+client camera {"pos":[1025.5,150,1028.5],"yaw":180,"pitch":25}
+client wait_chunks
+client-step 8 hotbar_select {"slot":8}
+client look_at {"pos":[1025.5,150.5,1026.95]}
+client assert_result {"pointer":"/target/block_pos","equals":[1025,150,1026]}
+client assert_result {"pointer":"/target/face","equals":"south"}
+cmd say SSN_FACADE_ACTUAL_ROOT_AUDIT_6
+expect SSN_FACADE_ACTUAL_ROOT_AUDIT_6$
+client-step 10 wait_ticks {"ticks":6}
+client-step 12 use {"ticks":1}
+client assert_chat {"text":"SSN_FACADE_ACTUAL_ROOT_AUDIT_6","following":["Potential Empty Slots: 26","Connectables: 2","    1: block.storagenetwork.kabel","    1: block.storagenetwork.storage_kabel"]}
+client assert_chat {"text":"Potential Empty Slots: 26","exact":true,"expected_rgb":16733695}
+client assert_result {"pointer":"/translation_key","equals":"chat.main.emptyslots"}
+client assert_chat {"text":"Connectables: 2","exact":true,"expected_rgb":43690}
+client assert_result {"pointer":"/translation_key","equals":"chat.main.connectables"}
+client assert_chat {"text":"    1: block.storagenetwork.kabel","exact":true,"expected_rgb":5636095}
+client assert_chat {"text":"    1: block.storagenetwork.storage_kabel","exact":true,"expected_rgb":5636095}
+cmd save-all flush
+expect Saved the game
+client assert_no_render_errors
+client disconnect
+restart
+expect-startup \bmoddedmc: loaded storagenetwork 0\.1\.0 from mods/storagenetwork\.mmc$
+client reconnect {"timeout_ms":120000}
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd forceload add 1024 1024 1039 1039
+tick 50
+tick 18
+cmd execute if loaded 1024 150 1024 if loaded 1039 150 1024 if loaded 1024 150 1039 if loaded 1039 150 1039 run say SSN_FACADE_FINAL_LOADED
+expect \bSSN_FACADE_FINAL_LOADED$
+client camera {"pos":[1025.5,150,1028.5],"yaw":180,"pitch":25}
+client wait_chunks
+client-step 8 hotbar_select {"slot":8}
+client look_at {"pos":[1025.5,150.5,1026.95]}
+client assert_result {"pointer":"/target/block_pos","equals":[1025,150,1026]}
+client assert_result {"pointer":"/target/face","equals":"south"}
+cmd say SSN_FACADE_ACTUAL_ROOT_AUDIT_7
+expect SSN_FACADE_ACTUAL_ROOT_AUDIT_7$
+client-step 10 wait_ticks {"ticks":6}
+client-step 12 use {"ticks":1}
+client assert_chat {"text":"SSN_FACADE_ACTUAL_ROOT_AUDIT_7","following":["Potential Empty Slots: 26","Connectables: 2","    1: block.storagenetwork.kabel","    1: block.storagenetwork.storage_kabel"]}
+client assert_chat {"text":"Potential Empty Slots: 26","exact":true,"expected_rgb":16733695}
+client assert_result {"pointer":"/translation_key","equals":"chat.main.emptyslots"}
+client assert_chat {"text":"Connectables: 2","exact":true,"expected_rgb":43690}
+client assert_result {"pointer":"/translation_key","equals":"chat.main.connectables"}
+client assert_chat {"text":"    1: block.storagenetwork.kabel","exact":true,"expected_rgb":5636095}
+client assert_chat {"text":"    1: block.storagenetwork.storage_kabel","exact":true,"expected_rgb":5636095}
+tick 18
+cmd execute if block 1025 150 1025 storagenetwork:kabel[east=cable,south=cable,waterlogged=false] if block 1025 150 1026 storagenetwork:master if block 1026 150 1025 storagenetwork:storage_kabel[west=cable,east=inventory,waterlogged=false] if block 1027 150 1025 minecraft:barrel if data block 1025 150 1025 {id:"storagenetwork:kabel"} unless data block 1025 150 1025 facadeData if data block 1027 150 1025 Items[{Slot:0b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{FacadeBank:1704}}}] unless data block 1027 150 1025 Items[1] unless data entity TestClient Inventory[{id:"minecraft:iron_ingot"}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:stone",count:7,components:{"minecraft:custom_data":{FacadeSample:1705}}}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:oak_planks",count:5,components:{"minecraft:custom_data":{FacadeSample:1706}}}] unless entity @e[type=minecraft:item,x=1025,y=150,z=1025,distance=..12,nbt={Item:{id:"storagenetwork:kabel"}}] unless entity @e[type=minecraft:item,x=1025,y=150,z=1025,distance=..12,nbt={Item:{id:"storagenetwork:master"}}] unless entity @e[type=minecraft:item,x=1025,y=150,z=1025,distance=..12,nbt={Item:{id:"storagenetwork:storage_kabel"}}] unless entity @e[type=minecraft:item,x=1025,y=150,z=1025,distance=..12,nbt={Item:{id:"minecraft:barrel"}}] unless entity @e[type=minecraft:item,x=1025,y=150,z=1025,distance=..12,nbt={Item:{id:"minecraft:stone"}}] unless entity @e[type=minecraft:item,x=1025,y=150,z=1025,distance=..12,nbt={Item:{id:"minecraft:oak_planks"}}] unless entity @e[type=minecraft:item,x=1025,y=150,z=1025,distance=..12,nbt={Item:{id:"minecraft:iron_ingot"}}] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:2b}] unless data entity TestClient Inventory[{Slot:3b}] unless data entity TestClient Inventory[{Slot:8b}] unless data entity TestClient Inventory[2] run say SSN_FACADE_FINAL_COLD
+expect \bSSN_FACADE_FINAL_COLD$
+client assert_model {"pos":[1025,150,1025],"expected":"storagenetwork:block/native_cable_40"}
+client camera {"pos":[1025.1,150,1022.5],"yaw":0,"pitch":15.5}
+client wait_chunks
+client look_at {"pos":[1025.1,150.9,1025.05]}
+client assert_pick {"expected":{"type":"block","block_pos":[1025,150,1026]}}
+client screenshot {"name":"ssn_facade_final_cold","hide_hud":true}
+client assert_no_render_errors
+client disconnect
+stop

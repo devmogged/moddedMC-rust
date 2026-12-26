@@ -6,15 +6,63 @@ use moddedmc_api::{
     Pos, RegistrationError, Registry,
     block_output::{self, BreakDecision, CellEdit},
     content::{
-        self, Block, BlockMaterial, BlockUpdate, Content, ContentEvent, NeighborShape, Placement,
+        self, Block, BlockMaterial, CollisionBox, Content, ContentEvent, NeighborShape, Placement,
         ShapeBox, State, World,
     },
+    interaction::BlockAttackStart,
 };
+use fastnbt::Value;
 use std::{collections::HashMap, sync::OnceLock};
 
 use crate::{Runtime, blocks, topology};
 
 pub const ID: &str = "storagenetwork:kabel";
+const FACADE_DATA: &str = "facadeData";
+type Compound = HashMap<String, Value>;
+
+/// These two canonical full vanilla blocks have one placement state each.
+/// Other block properties, wet facades and endpoint variants are not admitted.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Facade {
+    Stone,
+    OakPlanks,
+}
+
+impl Facade {
+    const ALL: [Self; 2] = [Self::Stone, Self::OakPlanks];
+
+    fn from_item(id: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|facade| facade.item() == id)
+    }
+
+    fn item(self) -> &'static str {
+        match self {
+            Self::Stone => "minecraft:stone",
+            Self::OakPlanks => "minecraft:oak_planks",
+        }
+    }
+
+    fn selector(self) -> &'static str {
+        match self {
+            Self::Stone => "stone",
+            Self::OakPlanks => "oak_planks",
+        }
+    }
+
+    fn model(self) -> &'static str {
+        match self {
+            Self::Stone => "minecraft:block/stone",
+            Self::OakPlanks => "minecraft:block/oak_planks",
+        }
+    }
+
+    fn canonical(self, content: Content) -> bool {
+        content.state(self.item()).is_some_and(|state| {
+            content.describe_state(state).as_deref() == Some(self.item())
+                && content.block_item(state).as_deref() == Some(self.item())
+        })
+    }
+}
 
 pub fn texture_kind(id: &str) -> Option<&'static str> {
     Some(match id {
@@ -34,6 +82,7 @@ struct CableState {
     cables: u8,
     inventory: Option<u8>,
     wet: bool,
+    facade: Option<Facade>,
 }
 
 impl CableState {
@@ -50,9 +99,21 @@ impl CableState {
                         cables,
                         inventory,
                         wet,
+                        facade: None,
                     })
                 })
         })
+    }
+
+    /// Keep every historical selector and its original ordering intact.
+    /// Append new dry base-cable variants only, never reinterpret old saves.
+    fn all_for(id: &str) -> impl Iterator<Item = Self> {
+        let facades = (id == ID).then_some(Facade::ALL);
+        Self::all().chain(facades.into_iter().flatten().flat_map(|facade| {
+            Self::all()
+                .filter(|state| !state.wet)
+                .map(move |state| Self { facade: Some(facade), ..state })
+        }))
     }
 
     fn properties(self) -> String {
@@ -71,6 +132,10 @@ impl CableState {
             })
             .collect();
         parts.push(format!("waterlogged={}", self.wet));
+        if let Some(facade) = self.facade {
+            parts.push("has_facade=true".to_owned());
+            parts.push(format!("facade={}", facade.selector()));
+        }
         parts.join(",")
     }
 
@@ -117,19 +182,23 @@ pub fn register(
 ) -> Result<(), RegistrationError> {
     let texture = texture_kind(def.id).ok_or(RegistrationError::InvalidDefinition)?;
     let model_kind = if texture == "item" { "cable" } else { texture };
-    let rows: Vec<_> = CableState::all()
+    let rows: Vec<_> = CableState::all_for(def.id)
         .map(|state| {
             (
+                state,
                 state.properties(),
                 format!("minecraft:iron_chain[axis=y,waterlogged={}]", state.wet),
-                format!("storagenetwork:block/native_{model_kind}_{}", state.arms()),
+                state.facade.map_or_else(
+                    || format!("storagenetwork:block/native_{model_kind}_{}", state.arms()),
+                    |facade| facade.model().to_owned(),
+                ),
                 shape(state.arms()),
             )
         })
         .collect();
     let states: Vec<_> = rows
         .iter()
-        .map(|(properties, physical, model, shape)| State {
+        .map(|(_, properties, physical, model, shape)| State {
             properties,
             physical,
             model,
@@ -155,6 +224,27 @@ pub fn register(
         },
         Some(blocks::placed),
     )?;
+    // The facade is selected on the original cable, not a replacement item.
+    // Give its actual full-cube appearance the matching selection outline.
+    // The locked FLib collision behavior is unqualified; retain native cable
+    // movement geometry rather than silently introducing a collision wall.
+    let outline = [CollisionBox { min: [0.; 3], max: [1.; 3] }];
+    for (state, properties, _, _, shape) in &rows {
+        if state.facade.is_none() {
+            continue;
+        }
+        let collision: Vec<_> = shape.iter().map(|bounds| CollisionBox {
+            min: bounds.min.map(|coord| f64::from(coord) / 16.),
+            max: bounds.max.map(|coord| f64::from(coord) / 16.),
+        }).collect();
+        content.set_state_shapes(
+            registry,
+            &format!("{}[{properties}]", def.id),
+            &collision,
+            &outline,
+            None,
+        )?;
+    }
     content.set_block_material(
         registry,
         def.id,
@@ -175,7 +265,7 @@ fn decode(content: Content, state: u32) -> Option<(blocks::Definition, CableStat
                 .copied()
                 .filter(|def| texture_kind(def.id).is_some())
                 .flat_map(|def| {
-                    CableState::all()
+                    CableState::all_for(def.id)
                         .filter_map(move |s| Some((s.state(content, def.id)?, (def, s))))
                 })
                 .collect()
@@ -189,6 +279,123 @@ pub fn kind(content: Content, state: u32) -> Option<(blocks::Definition, u8)> {
     // Six is deliberately not a direction. A detached endpoint has no
     // selected inventory, and callers must not treat it as a down-facing one.
     Some((def, state.inventory.unwrap_or(6)))
+}
+
+/// The released facade data is a saved block-state Name. Reject malformed or
+/// unsupported selections without deleting them or rebuilding a different cable.
+fn read_facade(root: &Compound) -> Option<Option<Facade>> {
+    match root.get(FACADE_DATA) {
+        None => Some(None),
+        Some(Value::Compound(data)) if data.len() == 1 => {
+            let Value::Compound(state) = data.get("facade")? else {
+                return None;
+            };
+            let Value::String(name) = state.get("Name")? else {
+                return None;
+            };
+            if state.len() != 1 {
+                return None;
+            }
+            Facade::from_item(name).map(Some)
+        }
+        Some(_) => None,
+    }
+}
+
+fn set_facade(root: &mut Compound, facade: Option<Facade>) {
+    if let Some(facade) = facade {
+        root.insert(
+            FACADE_DATA.into(),
+            Value::Compound(Compound::from([(
+                "facade".into(),
+                Value::Compound(Compound::from([("Name".into(), Value::String(facade.item().into()))])),
+            )])),
+        );
+    } else {
+        root.remove(FACADE_DATA);
+    }
+}
+
+fn held_current(ctx: &BlockAttackStart<'_>, sample: Option<Facade>) -> bool {
+    let Some(slot) = ctx.player.player_selected_slot().filter(|&slot| slot < 9) else {
+        return false;
+    };
+    let item = ctx.player.player_inventory_item(slot);
+    let stack = ctx.player.player_inventory_stack(slot);
+    let same = match sample {
+        Some(facade) => item.as_deref() == Some(facade.item())
+            && stack.as_deref() == Some(ctx.stack_nbt),
+        None => ctx.stack_nbt.is_empty() && item.is_none() && stack.is_none(),
+    };
+    same && ctx.player.player_selected_slot() == Some(slot)
+}
+
+/// The server's real crouched attack-start callback owns this cosmetic sample.
+/// No client-supplied state selector, item consumption or native block swap.
+pub(crate) fn attack(ctx: &BlockAttackStart<'_>) -> bool {
+    use crate::settings::FacadePolicy;
+    let Some(api) = crate::RUNTIME.get().copied() else {
+        return false;
+    };
+    if !ctx.sneaking
+        || !ctx.player.may_build()
+        || moddedmc_api::mobs::require().ok().and_then(|mobs| mobs.game_mode(ctx.player)) != Some(0)
+    {
+        return false;
+    }
+    let Some((def, previous)) = decode(api.content, ctx.state) else {
+        return false;
+    };
+    let policy = crate::settings::active().facades;
+    if def.id != ID || previous.wet || policy == FacadePolicy::Disabled {
+        return false;
+    }
+    let sample = if ctx.stack_nbt.is_empty() {
+        if previous.facade.is_none() {
+            return false;
+        }
+        None
+    } else {
+        if policy != FacadePolicy::Samples {
+            return false;
+        }
+        let Some(facade) = crate::stack::Stack::parse(ctx.stack_nbt)
+            .and_then(|stack| Facade::from_item(&stack.id))
+            .filter(|facade| facade.canonical(api.content))
+        else {
+            return false;
+        };
+        Some(facade)
+    };
+    // A recognized cosmetic attack must not fall through into an ordinary
+    // cable break even if the exact hand or cell changed before publication.
+    if !held_current(ctx, sample) {
+        return true;
+    }
+    let _ = apply_facade(api, ctx, previous, sample);
+    true
+}
+
+fn apply_facade(
+    api: Runtime,
+    ctx: &BlockAttackStart<'_>,
+    previous: CableState,
+    sample: Option<Facade>,
+) -> Option<()> {
+    let before = ctx.world.entity_snapshot(ctx.position).filter(|cell| cell.state == ctx.state)?;
+    let mut root: Compound = fastnbt::from_bytes(&before.nbt).ok()?;
+    if read_facade(&root)? != previous.facade {
+        return None;
+    }
+    if previous.facade == sample {
+        return Some(());
+    }
+    let next = CableState { facade: sample, ..previous }.state(api.content, ID)?;
+    set_facade(&mut root, sample);
+    let replacement = fastnbt::to_bytes(&root).ok()?;
+    (held_current(ctx, sample)
+        && ctx.world.compare_replace_entity(ctx.position, &before, next, Some(&replacement)))
+        .then_some(())
 }
 
 pub fn register_breaks(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
@@ -347,6 +554,7 @@ fn connections(api: Runtime, world: World<'_>, position: Pos, previous: CableSta
             .filter(|face| inventory_mask & (1 << face) != 0)
             .or_else(|| (0..6).find(|face| inventory_mask & (1 << face) != 0)),
         wet: previous.wet,
+        facade: previous.facade,
     }
 }
 
@@ -397,11 +605,61 @@ pub fn refresh(api: Runtime, world: World<'_>, events: &[ContentEvent]) {
         if next != previous
             && let Some(state) = next.state(api.content, def.id)
         {
-            world.write(&[BlockUpdate {
-                position,
-                state,
-                flags: content::UPDATE_ALL,
-            }]);
+            // A concurrent attack can publish a different appearance. An
+            // old topology refresh must never overwrite that new selector.
+            world.compare_state(position, raw[0], state);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn facade_variants_append_only_dry_original_base_geometry() {
+        let old: Vec<_> = CableState::all().collect();
+        let states: Vec<_> = CableState::all_for(ID).collect();
+        assert_eq!(old.len(), 512);
+        assert_eq!(&states[..old.len()], old.as_slice());
+        assert_eq!(states.len(), 1024);
+        assert_eq!(CableState::all_for("storagenetwork:storage_kabel").count(), old.len());
+        for state in states.iter().skip(old.len()) {
+            assert!(!state.wet);
+            let plain = CableState { facade: None, ..*state };
+            assert!(old.contains(&plain));
+            assert_eq!(plain.arms(), state.arms());
+            assert!(state.properties().contains("has_facade=true"));
+        }
+        let selectors = states.iter().map(|state| state.properties())
+            .collect::<std::collections::HashSet<_>>();
+        assert_eq!(selectors.len(), states.len());
+        assert!(old.iter().all(|state| !state.properties().contains("facade")));
+    }
+
+    #[test]
+    fn exact_facade_name_roundtrip_preserves_other_saved_fields() -> Result<(), &'static str> {
+        let mut root = Compound::from([("marker".into(), Value::Int(1705))]);
+        let original = root.clone();
+        assert_eq!(read_facade(&root), Some(None));
+        for facade in Facade::ALL {
+            set_facade(&mut root, Some(facade));
+            assert_eq!(read_facade(&root), Some(Some(facade)));
+            assert_eq!(root.get("marker"), original.get("marker"));
+            let bytes = fastnbt::to_bytes(&root).map_err(|_| "serialize")?;
+            let loaded: Compound = fastnbt::from_bytes(&bytes).map_err(|_| "deserialize")?;
+            assert_eq!(read_facade(&loaded), Some(Some(facade)));
+        }
+        set_facade(&mut root, None);
+        assert_eq!(root, original);
+        root.insert(FACADE_DATA.into(), Value::Int(1));
+        assert_eq!(read_facade(&root), None);
+        let unknown = Value::Compound(Compound::from([(
+            "facade".into(),
+            Value::Compound(Compound::from([("Name".into(), Value::String("minecraft:oak_stairs".into()))])),
+        )]));
+        root.insert(FACADE_DATA.into(), unknown);
+        assert_eq!(read_facade(&root), None);
+        Ok(())
     }
 }

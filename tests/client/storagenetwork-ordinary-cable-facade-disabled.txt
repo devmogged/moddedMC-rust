@@ -1,0 +1,84 @@
+seed 47
+area 1021 145 1021 1040 158 1040
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+# The exact released disabled policy refuses a paid ordinary base-cable cosmetic sample, warm and cold.
+config-file ../fixtures/storagenetwork-facade-disabled/server.toml storagenetwork/server.toml
+start
+expect-startup \bmoddedmc: loaded storagenetwork 0\.1\.0 from mods/storagenetwork\.mmc$
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd difficulty peaceful
+cmd gamemode survival TestClient
+cmd forceload add 1024 1024 1039 1039
+tick 50
+tick 18
+cmd execute if loaded 1024 150 1024 if loaded 1039 150 1024 if loaded 1024 150 1039 if loaded 1039 150 1039 run say SSN_FACADE_DISABLED_LOADED
+expect \bSSN_FACADE_DISABLED_LOADED$
+cmd fill 1024 156 1022 1032 156 1031 minecraft:glass
+cmd fill 1024 150 1022 1032 155 1031 minecraft:air
+cmd fill 1024 149 1022 1032 149 1031 minecraft:smooth_stone
+cmd item replace entity TestClient hotbar.0 with storagenetwork:kabel[minecraft:custom_data={FacadeDisabledShell:1750}]
+cmd item replace entity TestClient hotbar.5 with minecraft:stone[minecraft:custom_data={FacadeDisabledSample:1751}] 7
+client camera {"pos":[1025.5,150,1022.5],"yaw":0,"pitch":35}
+client wait_chunks
+client-step 8 hotbar_select {"slot":0}
+tick 18
+cmd execute if entity @a[name=TestClient,gamemode=survival,x=1025.5,y=150,z=1022.5,distance=..0.5] if data entity TestClient {SelectedItemSlot:0} if data entity TestClient Inventory[{Slot:0b,id:"storagenetwork:kabel",count:1,components:{"minecraft:custom_data":{FacadeDisabledShell:1750}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:stone",count:7,components:{"minecraft:custom_data":{FacadeDisabledSample:1751}}}] if block 1025 150 1025 minecraft:air run say SSN_FACADE_DISABLED_REAL_SHELL
+expect \bSSN_FACADE_DISABLED_REAL_SHELL$
+client look_at {"pos":[1025.5,149.95,1025.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1025,149,1025]}
+client assert_result {"pointer":"/target/face","equals":"up"}
+client-step 10 wait_ticks {"ticks":6}
+client-step 12 use {"ticks":1}
+tick 18
+cmd execute if block 1025 150 1025 storagenetwork:kabel[waterlogged=false,east=none,south=none,west=none,north=none,up=none,down=none] if data block 1025 150 1025 {id:"storagenetwork:kabel"} unless data block 1025 150 1025 facadeData unless data entity TestClient Inventory[{id:"storagenetwork:kabel"}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:stone",count:7,components:{"minecraft:custom_data":{FacadeDisabledSample:1751}}}] unless data entity TestClient Inventory[1] run say SSN_FACADE_DISABLED_PAID_SHELL
+expect \bSSN_FACADE_DISABLED_PAID_SHELL$
+client camera {"pos":[1025.5,150,1023.5],"yaw":0,"pitch":21}
+client wait_chunks
+client-step 8 hotbar_select {"slot":5}
+client-step 6 sneak {"phase":"hold","ticks":2}
+tick 18
+cmd execute if entity @a[name=TestClient,gamemode=survival,x=1025.5,y=150,z=1023.5,distance=..0.5] if data entity TestClient {SelectedItemSlot:5} if data entity TestClient Inventory[{Slot:5b,id:"minecraft:stone",count:7,components:{"minecraft:custom_data":{FacadeDisabledSample:1751}}}] if block 1025 150 1025 storagenetwork:kabel[waterlogged=false] unless data block 1025 150 1025 facadeData run say SSN_FACADE_DISABLED_REAL_SAMPLE
+expect \bSSN_FACADE_DISABLED_REAL_SAMPLE$
+client look_at {"pos":[1025.5,150.5,1025.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1025,150,1025]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client-step 8 attack {"ticks":1}
+client-step 4 wait_ticks {"ticks":2}
+client-step 6 sneak {"phase":"release","ticks":2}
+tick 18
+cmd execute if block 1025 150 1025 storagenetwork:kabel[waterlogged=false,east=none,south=none,west=none,north=none,up=none,down=none] if data block 1025 150 1025 {id:"storagenetwork:kabel"} unless data block 1025 150 1025 facadeData unless data entity TestClient Inventory[{id:"storagenetwork:kabel"}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:stone",count:7,components:{"minecraft:custom_data":{FacadeDisabledSample:1751}}}] unless data entity TestClient Inventory[1] unless entity @e[type=minecraft:item,x=1025,y=150,z=1025,distance=..12,nbt={Item:{id:"storagenetwork:kabel"}}] unless entity @e[type=minecraft:item,x=1025,y=150,z=1025,distance=..12,nbt={Item:{id:"minecraft:stone"}}] run say SSN_FACADE_DISABLED_REFUSED
+expect \bSSN_FACADE_DISABLED_REFUSED$
+client assert_model {"pos":[1025,150,1025],"expected":"storagenetwork:block/native_cable_0"}
+client camera {"pos":[1025.1,150,1022.5],"yaw":0,"pitch":15.5}
+client wait_chunks
+client look_at {"pos":[1025.1,150.9,1025.05]}
+client assert_pick {"expected":null}
+cmd save-all flush
+expect Saved the game
+client assert_no_render_errors
+client disconnect
+restart
+expect-startup \bmoddedmc: loaded storagenetwork 0\.1\.0 from mods/storagenetwork\.mmc$
+client reconnect {"timeout_ms":120000}
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd forceload add 1024 1024 1039 1039
+tick 50
+tick 18
+cmd execute if loaded 1024 150 1024 if loaded 1039 150 1024 if loaded 1024 150 1039 if loaded 1039 150 1039 run say SSN_FACADE_DISABLED_COLD_LOADED
+expect \bSSN_FACADE_DISABLED_COLD_LOADED$
+tick 18
+cmd execute if block 1025 150 1025 storagenetwork:kabel[waterlogged=false,east=none,south=none,west=none,north=none,up=none,down=none] if data block 1025 150 1025 {id:"storagenetwork:kabel"} unless data block 1025 150 1025 facadeData unless data entity TestClient Inventory[{id:"storagenetwork:kabel"}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:stone",count:7,components:{"minecraft:custom_data":{FacadeDisabledSample:1751}}}] unless data entity TestClient Inventory[1] unless entity @e[type=minecraft:item,x=1025,y=150,z=1025,distance=..12,nbt={Item:{id:"storagenetwork:kabel"}}] unless entity @e[type=minecraft:item,x=1025,y=150,z=1025,distance=..12,nbt={Item:{id:"minecraft:stone"}}] run say SSN_FACADE_DISABLED_FINAL_COLD
+expect \bSSN_FACADE_DISABLED_FINAL_COLD$
+client assert_model {"pos":[1025,150,1025],"expected":"storagenetwork:block/native_cable_0"}
+client camera {"pos":[1025.1,150,1022.5],"yaw":0,"pitch":15.5}
+client wait_chunks
+client look_at {"pos":[1025.1,150.9,1025.05]}
+client assert_pick {"expected":null}
+client assert_no_render_errors
+client disconnect
+stop

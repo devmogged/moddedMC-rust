@@ -1,7 +1,7 @@
 # #47: native base cable geometry state, one visual inventory arm, and persistence.
 mods target/mods/storagenetwork.mmc
 start
-expect registered content block storagenetwork:kabel \(512 states\)
+expect registered content block storagenetwork:kabel \(1024 states\)
 botstart tester
 await 30 \[bot\] joined as tester
 cmd op tester
