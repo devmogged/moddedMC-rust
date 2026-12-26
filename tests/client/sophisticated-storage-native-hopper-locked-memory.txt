@@ -1,0 +1,453 @@
+# Stock Java Survival: exact locked ordinary native Hopper input and marked Memory controls.
+# Required exact stock kit: sophisticated-storage.mmc.
+seed 26072
+area 1024 95 1024 1055 105 1039
+gamerules deterministic
+properties save-player-data=true
+properties gamemode=survival
+start
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024 1055 1039
+tick 30
+cmd execute if loaded 1027 100 1028 if loaded 1041 100 1028 if loaded 1041 101 1028 run say MEM_HOP_ARENA_LOADED
+expect \bMEM_HOP_ARENA_LOADED$
+# Read-only loose-entity identity/count: before arena fill. Absence is a normal observed result; original global no-loose remains strict.
+cmd execute if entity @e[type=minecraft:item]
+expect ^(?:Test (?:passed|failed)(?:\. Count: [0-9]+)?|commands\.execute\.conditional\.(?:pass|fail)(?:_count)?)$
+cmd execute as @e[type=minecraft:item,limit=1] run data get entity @s
+cmd fill 1024 99 1024 1055 99 1039 minecraft:smooth_stone
+cmd fill 1024 100 1024 1055 105 1039 minecraft:air
+# Read-only loose-entity identity/count: after arena fill. Absence is a normal observed result; original global no-loose remains strict.
+cmd execute if entity @e[type=minecraft:item]
+expect ^(?:Test (?:passed|failed)(?:\. Count: [0-9]+)?|commands\.execute\.conditional\.(?:pass|fail)(?:_count)?)$
+cmd execute as @e[type=minecraft:item,limit=1] run data get entity @s
+cmd setblock 1027 100 1028 sophisticatedstorage:barrel[facing=north]
+cmd setblock 1034 100 1028 sophisticatedstorage:barrel[facing=north]
+cmd setblock 1041 100 1028 sophisticatedstorage:barrel[facing=north]
+cmd data merge block 1027 100 1028 {"sophisticatedstorage:memorySlots":{"0":{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{RememberHopper:3101}}}},"sophisticatedstorage:memoryExact":1b}
+cmd data merge block 1034 100 1028 {"sophisticatedstorage:memorySlots":{"1":{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{RememberHopper:3102}}}},"sophisticatedstorage:memoryExact":1b}
+cmd data merge block 1041 100 1028 {"sophisticatedstorage:memorySlots":{"0":{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{RememberHopper:3103}}}},"sophisticatedstorage:memoryExact":1b}
+cmd execute if block 1027 100 1028 sophisticatedstorage:barrel[facing=north] if data block 1027 100 1028 {"sophisticatedstorage:memorySlots":{"0":{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{RememberHopper:3101}}}},"sophisticatedstorage:memoryExact":1b} unless data block 1027 100 1028 Items[0] if data block 1034 100 1028 {"sophisticatedstorage:memorySlots":{"1":{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{RememberHopper:3102}}}},"sophisticatedstorage:memoryExact":1b} unless data block 1034 100 1028 Items[0] if data block 1041 100 1028 {"sophisticatedstorage:memorySlots":{"0":{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{RememberHopper:3103}}}},"sophisticatedstorage:memoryExact":1b} unless data block 1041 100 1028 Items[0] run say MEM_HOP_AUTHORED_EMPTY_MEMORY
+expect \bMEM_HOP_AUTHORED_EMPTY_MEMORY$
+client join {"timeout_ms":300000}
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+cmd item replace entity TestClient hotbar.4 with sophisticatedstorage:storage_tool[minecraft:custom_data={toolMode:"LOCK",RememberHopper:3100}]
+cmd tp TestClient 1034.5 100 1026.5 0 25
+client wait_position {"pos":[1034.5,100,1026.5],"tolerance":0.15}
+client wait_chunks
+client-step 5 wait_ticks {"ticks":3}
+client hotbar_select {"slot":8}
+client-step 5 wait_ticks {"ticks":3}
+client look_at {"pos":[1034.5,100.5,1028.02]}
+client assert_result {"pointer":"/target/block_pos","equals":[1034,100,1028]}
+client-step 18 use {"ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/71/index","equals":71}
+cmd item replace entity TestClient hotbar.0 with minecraft:iron_ingot[minecraft:custom_data={RememberHopper:3102}] 62
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/63/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/slots/63/count","equals":62}
+client-step 20 slot_click {"slot":63,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/cursor/count","equals":62}
+client-step 20 slot_click {"slot":0,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/slots/0/count","equals":62}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+cmd execute if data block 1034 100 1028 Items[{Slot:0b,id:"minecraft:iron_ingot",count:62,components:{"minecraft:custom_data":{RememberHopper:3102}}}] unless data entity TestClient Inventory[{Slot:0b}] run say MEM_HOP_B_PARTIAL_PAID
+expect \bMEM_HOP_B_PARTIAL_PAID$
+client-step 8 close_screen
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:filter_upgrade[minecraft:custom_data={RememberHopper:3110,"sophisticatedstorage:filter_settings":{direction:"input",is_allow_list:1b,filter_items:{"0":{id:"minecraft:iron_ingot",count:1}}}}]
+client hotbar_select {"slot":0}
+client-step 5 wait_ticks {"ticks":3}
+client look_at {"pos":[1034.5,100.5,1028.02]}
+client assert_result {"pointer":"/target/block_pos","equals":[1034,100,1028]}
+client-step 18 use {"ticks":1}
+cmd execute if data block 1034 100 1028 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:filter_upgrade",count:1,components:{"minecraft:custom_data":{RememberHopper:3110,"sophisticatedstorage:filter_settings":{direction:"input",is_allow_list:1b,filter_items:{"0":{id:"minecraft:iron_ingot",count:1}}}}}}] unless data entity TestClient Inventory[{Slot:0b}] run say MEM_HOP_B_FILTER_PAID
+expect \bMEM_HOP_B_FILTER_PAID$
+cmd tp TestClient 1027.5 100 1026.5 0 25
+client wait_position {"pos":[1027.5,100,1026.5],"tolerance":0.15}
+client wait_chunks
+client-step 5 wait_ticks {"ticks":3}
+client hotbar_select {"slot":4}
+client-step 5 wait_ticks {"ticks":3}
+client look_at {"pos":[1027.5,100.5,1028.02]}
+client assert_result {"pointer":"/target/block_pos","equals":[1027,100,1028]}
+client-step 18 use {"ticks":1}
+cmd execute if data block 1027 100 1028 {locked:1b} if data entity TestClient Inventory[{Slot:4b,id:"sophisticatedstorage:storage_tool",count:1}] run say MEM_HOP_1027_LOCKED
+expect \bMEM_HOP_1027_LOCKED$
+client hotbar_select {"slot":8}
+client-step 5 wait_ticks {"ticks":3}
+cmd tp TestClient 1034.5 100 1026.5 0 25
+client wait_position {"pos":[1034.5,100,1026.5],"tolerance":0.15}
+client wait_chunks
+client-step 5 wait_ticks {"ticks":3}
+client hotbar_select {"slot":4}
+client-step 5 wait_ticks {"ticks":3}
+client look_at {"pos":[1034.5,100.5,1028.02]}
+client assert_result {"pointer":"/target/block_pos","equals":[1034,100,1028]}
+client-step 18 use {"ticks":1}
+cmd execute if data block 1034 100 1028 {locked:1b} if data entity TestClient Inventory[{Slot:4b,id:"sophisticatedstorage:storage_tool",count:1}] run say MEM_HOP_1034_LOCKED
+expect \bMEM_HOP_1034_LOCKED$
+client hotbar_select {"slot":8}
+client-step 5 wait_ticks {"ticks":3}
+cmd tp TestClient 1041.5 100 1026.5 0 25
+client wait_position {"pos":[1041.5,100,1026.5],"tolerance":0.15}
+client wait_chunks
+client-step 5 wait_ticks {"ticks":3}
+client hotbar_select {"slot":4}
+client-step 5 wait_ticks {"ticks":3}
+client look_at {"pos":[1041.5,100.5,1028.02]}
+client assert_result {"pointer":"/target/block_pos","equals":[1041,100,1028]}
+client-step 18 use {"ticks":1}
+cmd execute if data block 1041 100 1028 {locked:1b} if data entity TestClient Inventory[{Slot:4b,id:"sophisticatedstorage:storage_tool",count:1}] run say MEM_HOP_1041_LOCKED
+expect \bMEM_HOP_1041_LOCKED$
+client hotbar_select {"slot":8}
+client-step 5 wait_ticks {"ticks":3}
+cmd execute if data block 1027 100 1028 {locked:1b,"sophisticatedstorage:memorySlots":{"0":{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{RememberHopper:3101}}}},"sophisticatedstorage:memoryExact":1b} unless data block 1027 100 1028 Items[0] if data block 1034 100 1028 {locked:1b,"sophisticatedstorage:memorySlots":{"1":{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{RememberHopper:3102}}}},"sophisticatedstorage:memoryExact":1b} if data block 1034 100 1028 Items[{Slot:0b,id:"minecraft:iron_ingot",count:62,components:{"minecraft:custom_data":{RememberHopper:3102}}}] if data block 1041 100 1028 {locked:1b,"sophisticatedstorage:memorySlots":{"0":{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{RememberHopper:3103}}}},"sophisticatedstorage:memoryExact":1b} unless data block 1041 100 1028 Items[0] run say MEM_HOP_LOCKED_PREIMAGE
+expect \bMEM_HOP_LOCKED_PREIMAGE$
+cmd setblock 1027 101 1028 minecraft:hopper[facing=down]
+cmd setblock 1028 101 1028 minecraft:redstone_block
+tick 8
+cmd execute if block 1027 101 1028 minecraft:hopper[facing=down,enabled=false] unless data block 1027 101 1028 Items[0] run say MEM_HOP_1027_SOURCE_DISABLED
+expect \bMEM_HOP_1027_SOURCE_DISABLED$
+cmd setblock 1034 101 1028 minecraft:hopper[facing=down]
+cmd setblock 1035 101 1028 minecraft:redstone_block
+tick 8
+cmd execute if block 1034 101 1028 minecraft:hopper[facing=down,enabled=false] unless data block 1034 101 1028 Items[0] run say MEM_HOP_1034_SOURCE_DISABLED
+expect \bMEM_HOP_1034_SOURCE_DISABLED$
+cmd setblock 1041 101 1028 minecraft:hopper[facing=down]
+cmd setblock 1042 101 1028 minecraft:redstone_block
+tick 8
+cmd execute if block 1041 101 1028 minecraft:hopper[facing=down,enabled=false] unless data block 1041 101 1028 Items[0] run say MEM_HOP_1041_SOURCE_DISABLED
+expect \bMEM_HOP_1041_SOURCE_DISABLED$
+cmd tp TestClient 1027.5 100 1026.5 0 25
+client wait_position {"pos":[1027.5,100,1026.5],"tolerance":0.15}
+client wait_chunks
+client-step 5 wait_ticks {"ticks":3}
+client hotbar_select {"slot":8}
+client-step 5 wait_ticks {"ticks":3}
+client look_at {"pos":[1027.5,101.75,1028.02]}
+client assert_result {"pointer":"/target/block_pos","equals":[1027,101,1028]}
+client-step 18 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/40/index","equals":40}
+cmd item replace entity TestClient hotbar.0 with minecraft:diamond[minecraft:custom_data={RememberHopper:3101}] 3
+client read_screen
+client assert_result {"pointer":"/slots/32/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/32/count","equals":3}
+client-step 20 slot_click {"slot":32,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/cursor/count","equals":3}
+client-step 20 slot_click {"slot":0,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/0/count","equals":3}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+cmd execute if block 1027 101 1028 minecraft:hopper[facing=down,enabled=false] if data block 1027 101 1028 Items[{Slot:0b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{RememberHopper:3101}}}] unless data block 1027 101 1028 Items[1] unless data entity TestClient Inventory[{Slot:0b}] run say MEM_HOP_1027_SOURCE_PAID
+expect \bMEM_HOP_1027_SOURCE_PAID$
+client-step 8 close_screen
+cmd tp TestClient 1034.5 100 1026.5 0 25
+client wait_position {"pos":[1034.5,100,1026.5],"tolerance":0.15}
+client wait_chunks
+client-step 5 wait_ticks {"ticks":3}
+client hotbar_select {"slot":8}
+client-step 5 wait_ticks {"ticks":3}
+client look_at {"pos":[1034.5,101.75,1028.02]}
+client assert_result {"pointer":"/target/block_pos","equals":[1034,101,1028]}
+client-step 18 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/40/index","equals":40}
+cmd item replace entity TestClient hotbar.0 with minecraft:iron_ingot[minecraft:custom_data={RememberHopper:3102}] 3
+client read_screen
+client assert_result {"pointer":"/slots/32/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/slots/32/count","equals":3}
+client-step 20 slot_click {"slot":32,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/cursor/count","equals":3}
+client-step 20 slot_click {"slot":0,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/slots/0/count","equals":3}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+cmd item replace entity TestClient hotbar.0 with minecraft:emerald[minecraft:custom_data={RememberHopper:3192}] 2
+client read_screen
+client assert_result {"pointer":"/slots/32/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/32/count","equals":2}
+client-step 20 slot_click {"slot":32,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/cursor/count","equals":2}
+client-step 20 slot_click {"slot":1,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/1/count","equals":2}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+cmd execute if block 1034 101 1028 minecraft:hopper[facing=down,enabled=false] if data block 1034 101 1028 Items[{Slot:0b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{RememberHopper:3102}}}] if data block 1034 101 1028 Items[{Slot:1b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{RememberHopper:3192}}}] unless data entity TestClient Inventory[{Slot:0b}] run say MEM_HOP_1034_SOURCE_PAID
+expect \bMEM_HOP_1034_SOURCE_PAID$
+client-step 8 close_screen
+cmd tp TestClient 1041.5 100 1026.5 0 25
+client wait_position {"pos":[1041.5,100,1026.5],"tolerance":0.15}
+client wait_chunks
+client-step 5 wait_ticks {"ticks":3}
+client hotbar_select {"slot":8}
+client-step 5 wait_ticks {"ticks":3}
+client look_at {"pos":[1041.5,101.75,1028.02]}
+client assert_result {"pointer":"/target/block_pos","equals":[1041,101,1028]}
+client-step 18 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/40/index","equals":40}
+cmd item replace entity TestClient hotbar.0 with minecraft:gold_ingot[minecraft:custom_data={RememberHopper:3193}] 2
+client read_screen
+client assert_result {"pointer":"/slots/32/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/slots/32/count","equals":2}
+client-step 20 slot_click {"slot":32,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/cursor/count","equals":2}
+client-step 20 slot_click {"slot":0,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/slots/0/count","equals":2}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+cmd execute if block 1041 101 1028 minecraft:hopper[facing=down,enabled=false] if data block 1041 101 1028 Items[{Slot:0b,id:"minecraft:gold_ingot",count:2,components:{"minecraft:custom_data":{RememberHopper:3193}}}] unless data block 1041 101 1028 Items[1] unless data entity TestClient Inventory[{Slot:0b}] run say MEM_HOP_1041_SOURCE_PAID
+expect \bMEM_HOP_1041_SOURCE_PAID$
+client-step 8 close_screen
+cmd setblock 1028 101 1028 minecraft:air
+cmd setblock 1035 101 1028 minecraft:air
+cmd setblock 1042 101 1028 minecraft:air
+cmd time query gametime
+expect ^(?:The game time is [0-9]+ tick\(s\)|The time is [0-9]+)$
+# Read-only loose-entity identity/count: before paid sprint (same original frozen clock). Absence is a normal observed result; original global no-loose remains strict.
+cmd execute if entity @e[type=minecraft:item]
+expect ^(?:Test (?:passed|failed)(?:\. Count: [0-9]+)?|commands\.execute\.conditional\.(?:pass|fail)(?:_count)?)$
+cmd execute as @e[type=minecraft:item,limit=1] run data get entity @s
+tick 80
+cmd time query gametime
+expect ^(?:The game time is [0-9]+ tick\(s\)|The time is [0-9]+)$
+# Read-only loose-entity identity/count: after paid sprint (same original frozen clock). Absence is a normal observed result; original global no-loose remains strict.
+cmd execute if entity @e[type=minecraft:item]
+expect ^(?:Test (?:passed|failed)(?:\. Count: [0-9]+)?|commands\.execute\.conditional\.(?:pass|fail)(?:_count)?)$
+cmd execute as @e[type=minecraft:item,limit=1] run data get entity @s
+cmd execute if block 1027 101 1028 minecraft:hopper[facing=down,enabled=true] if block 1034 101 1028 minecraft:hopper[facing=down,enabled=true] if block 1041 101 1028 minecraft:hopper[facing=down,enabled=true] if data block 1027 100 1028 Items[{Slot:0b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{RememberHopper:3101}}}] unless data block 1027 101 1028 Items[0] if data block 1034 100 1028 Items[{Slot:0b,id:"minecraft:iron_ingot",count:64,components:{"minecraft:custom_data":{RememberHopper:3102}}}] if data block 1034 100 1028 Items[{Slot:1b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{RememberHopper:3102}}}] unless data block 1034 101 1028 Items[{id:"minecraft:iron_ingot"}] if data block 1034 101 1028 Items[{Slot:1b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{RememberHopper:3192}}}] unless data block 1034 100 1028 Items[{id:"minecraft:emerald"}] unless data block 1041 100 1028 Items[0] if data block 1041 101 1028 Items[{Slot:0b,id:"minecraft:gold_ingot",count:2,components:{"minecraft:custom_data":{RememberHopper:3193}}}] if data block 1027 100 1028 {locked:1b,"sophisticatedstorage:memorySlots":{"0":{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{RememberHopper:3101}}}},"sophisticatedstorage:memoryExact":1b} if data block 1041 100 1028 {locked:1b,"sophisticatedstorage:memorySlots":{"0":{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{RememberHopper:3103}}}},"sophisticatedstorage:memoryExact":1b} if data block 1034 100 1028 {locked:1b,"sophisticatedstorage:memorySlots":{"1":{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{RememberHopper:3102}}}},"sophisticatedstorage:memoryExact":1b} if data block 1034 100 1028 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:filter_upgrade",count:1,components:{"minecraft:custom_data":{RememberHopper:3110}}}] unless entity @e[type=minecraft:item] run say MEM_HOP_LOCKED_MEMORY_PAID
+expect \bMEM_HOP_LOCKED_MEMORY_PAID$
+client assert_no_render_errors
+client disconnect
+restart
+cmd forceload add 1024 1024 1055 1039
+tick 30
+cmd execute if loaded 1027 100 1028 if loaded 1034 100 1028 if loaded 1041 100 1028 run say MEM_HOP_COLD_LOADED
+expect \bMEM_HOP_COLD_LOADED$
+# Read-only loose-entity identity/count: after genuine cold before original custody. Absence is a normal observed result; original global no-loose remains strict.
+cmd execute if entity @e[type=minecraft:item]
+expect ^(?:Test (?:passed|failed)(?:\. Count: [0-9]+)?|commands\.execute\.conditional\.(?:pass|fail)(?:_count)?)$
+cmd execute as @e[type=minecraft:item,limit=1] run data get entity @s
+cmd execute if block 1027 101 1028 minecraft:hopper[facing=down,enabled=true] if block 1034 101 1028 minecraft:hopper[facing=down,enabled=true] if block 1041 101 1028 minecraft:hopper[facing=down,enabled=true] if data block 1027 100 1028 Items[{Slot:0b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{RememberHopper:3101}}}] unless data block 1027 101 1028 Items[0] if data block 1034 100 1028 Items[{Slot:0b,id:"minecraft:iron_ingot",count:64,components:{"minecraft:custom_data":{RememberHopper:3102}}}] if data block 1034 100 1028 Items[{Slot:1b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{RememberHopper:3102}}}] unless data block 1034 101 1028 Items[{id:"minecraft:iron_ingot"}] if data block 1034 101 1028 Items[{Slot:1b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{RememberHopper:3192}}}] unless data block 1034 100 1028 Items[{id:"minecraft:emerald"}] unless data block 1041 100 1028 Items[0] if data block 1041 101 1028 Items[{Slot:0b,id:"minecraft:gold_ingot",count:2,components:{"minecraft:custom_data":{RememberHopper:3193}}}] if data block 1027 100 1028 {locked:1b,"sophisticatedstorage:memorySlots":{"0":{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{RememberHopper:3101}}}},"sophisticatedstorage:memoryExact":1b} if data block 1041 100 1028 {locked:1b,"sophisticatedstorage:memorySlots":{"0":{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{RememberHopper:3103}}}},"sophisticatedstorage:memoryExact":1b} if data block 1034 100 1028 {locked:1b,"sophisticatedstorage:memorySlots":{"1":{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{RememberHopper:3102}}}},"sophisticatedstorage:memoryExact":1b} if data block 1034 100 1028 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:filter_upgrade",count:1,components:{"minecraft:custom_data":{RememberHopper:3110}}}] unless entity @e[type=minecraft:item] run say MEM_HOP_COLD_CUSTODY
+expect \bMEM_HOP_COLD_CUSTODY$
+client reconnect {"timeout_ms":300000}
+client wait_resource_pack
+client wait_chunks
+cmd tp TestClient 1027.5 100 1026.5 0 25
+client wait_position {"pos":[1027.5,100,1026.5],"tolerance":0.15}
+client wait_chunks
+client-step 5 wait_ticks {"ticks":3}
+client hotbar_select {"slot":8}
+client-step 5 wait_ticks {"ticks":3}
+client look_at {"pos":[1027.5,100.5,1028.02]}
+client assert_result {"pointer":"/target/block_pos","equals":[1027,100,1028]}
+client-step 18 use {"ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/71/index","equals":71}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/0/count","equals":3}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/63/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/63/count","equals":0}
+client-step 20 slot_click {"slot":0,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/cursor/count","equals":3}
+client-step 20 slot_click {"slot":63,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/63/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/63/count","equals":3}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{RememberHopper:3101}}}] unless data block 1027 100 1028 Items[{Slot:0b}] run say MEM_HOP_RETURN_3101_0
+expect \bMEM_HOP_RETURN_3101_0$
+client-step 8 close_screen
+cmd tp TestClient 1034.5 100 1026.5 0 25
+client wait_position {"pos":[1034.5,100,1026.5],"tolerance":0.15}
+client wait_chunks
+client-step 5 wait_ticks {"ticks":3}
+client hotbar_select {"slot":8}
+client-step 5 wait_ticks {"ticks":3}
+client look_at {"pos":[1034.5,100.5,1028.02]}
+client assert_result {"pointer":"/target/block_pos","equals":[1034,100,1028]}
+client-step 18 use {"ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/71/index","equals":71}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/slots/0/count","equals":64}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/64/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/64/count","equals":0}
+client-step 20 slot_click {"slot":0,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/cursor/count","equals":64}
+client-step 20 slot_click {"slot":64,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/64/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/slots/64/count","equals":64}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"minecraft:iron_ingot",count:64,components:{"minecraft:custom_data":{RememberHopper:3102}}}] unless data block 1034 100 1028 Items[{Slot:0b}] run say MEM_HOP_RETURN_3102_1
+expect \bMEM_HOP_RETURN_3102_1$
+client-step 8 close_screen
+cmd tp TestClient 1034.5 100 1026.5 0 25
+client wait_position {"pos":[1034.5,100,1026.5],"tolerance":0.15}
+client wait_chunks
+client-step 5 wait_ticks {"ticks":3}
+client hotbar_select {"slot":8}
+client-step 5 wait_ticks {"ticks":3}
+client look_at {"pos":[1034.5,100.5,1028.02]}
+client assert_result {"pointer":"/target/block_pos","equals":[1034,100,1028]}
+client-step 18 use {"ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/71/index","equals":71}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/slots/1/count","equals":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/65/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/65/count","equals":0}
+client-step 20 slot_click {"slot":1,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 20 slot_click {"slot":65,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/65/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/slots/65/count","equals":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+cmd execute if data entity TestClient Inventory[{Slot:2b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{RememberHopper:3102}}}] unless data block 1034 100 1028 Items[{Slot:1b}] run say MEM_HOP_RETURN_3102_2
+expect \bMEM_HOP_RETURN_3102_2$
+client-step 8 close_screen
+cmd tp TestClient 1034.5 100 1026.5 0 25
+client wait_position {"pos":[1034.5,100,1026.5],"tolerance":0.15}
+client wait_chunks
+client-step 5 wait_ticks {"ticks":3}
+client hotbar_select {"slot":8}
+client-step 5 wait_ticks {"ticks":3}
+client look_at {"pos":[1034.5,101.75,1028.02]}
+client assert_result {"pointer":"/target/block_pos","equals":[1034,101,1028]}
+client-step 18 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/40/index","equals":40}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/1/count","equals":2}
+client read_screen
+client assert_result {"pointer":"/slots/35/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/35/count","equals":0}
+client-step 20 slot_click {"slot":1,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/cursor/count","equals":2}
+client-step 20 slot_click {"slot":35,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/35/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/35/count","equals":2}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+cmd execute if data entity TestClient Inventory[{Slot:3b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{RememberHopper:3192}}}] unless data block 1034 101 1028 Items[{Slot:1b}] run say MEM_HOP_RETURN_3192_3
+expect \bMEM_HOP_RETURN_3192_3$
+client-step 8 close_screen
+cmd tp TestClient 1041.5 100 1026.5 0 25
+client wait_position {"pos":[1041.5,100,1026.5],"tolerance":0.15}
+client wait_chunks
+client-step 5 wait_ticks {"ticks":3}
+client hotbar_select {"slot":8}
+client-step 5 wait_ticks {"ticks":3}
+client look_at {"pos":[1041.5,101.75,1028.02]}
+client assert_result {"pointer":"/target/block_pos","equals":[1041,101,1028]}
+client-step 18 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/40/index","equals":40}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/slots/0/count","equals":2}
+client read_screen
+client assert_result {"pointer":"/slots/37/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/37/count","equals":0}
+client-step 20 slot_click {"slot":0,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/cursor/count","equals":2}
+client-step 20 slot_click {"slot":37,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/37/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/slots/37/count","equals":2}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+cmd execute if data entity TestClient Inventory[{Slot:5b,id:"minecraft:gold_ingot",count:2,components:{"minecraft:custom_data":{RememberHopper:3193}}}] unless data block 1041 101 1028 Items[{Slot:0b}] run say MEM_HOP_RETURN_3193_5
+expect \bMEM_HOP_RETURN_3193_5$
+client-step 8 close_screen
+# Read-only loose-entity identity/count: before original final no-copy. Absence is a normal observed result; original global no-loose remains strict.
+cmd execute if entity @e[type=minecraft:item]
+expect ^(?:Test (?:passed|failed)(?:\. Count: [0-9]+)?|commands\.execute\.conditional\.(?:pass|fail)(?:_count)?)$
+cmd execute as @e[type=minecraft:item,limit=1] run data get entity @s
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{RememberHopper:3101}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:iron_ingot",count:64,components:{"minecraft:custom_data":{RememberHopper:3102}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{RememberHopper:3102}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{RememberHopper:3192}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:gold_ingot",count:2,components:{"minecraft:custom_data":{RememberHopper:3193}}}] if data entity TestClient Inventory[{Slot:4b,id:"sophisticatedstorage:storage_tool",count:1,components:{"minecraft:custom_data":{RememberHopper:3100}}}] if data block 1034 100 1028 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:filter_upgrade",count:1,components:{"minecraft:custom_data":{RememberHopper:3110}}}] unless data block 1027 100 1028 Items[0] unless data block 1027 101 1028 Items[0] unless data block 1034 100 1028 Items[0] unless data block 1034 101 1028 Items[0] unless data block 1041 100 1028 Items[0] unless data block 1041 101 1028 Items[0] unless data block 1034 100 1028 Items[{Slot:1b}] unless data block 1034 101 1028 Items[{Slot:1b}] unless data entity TestClient Inventory[{id:"sophisticatedstorage:filter_upgrade"}] unless entity @e[type=minecraft:item] run say MEM_HOP_FINAL_NO_COPY
+expect \bMEM_HOP_FINAL_NO_COPY$
+cmd clear TestClient minecraft:diamond 0
+expect Found 3 matching item\(s\) on player TestClient\b
+cmd clear TestClient minecraft:iron_ingot 0
+expect Found 65 matching item\(s\) on player TestClient\b
+cmd clear TestClient minecraft:emerald 0
+expect Found 2 matching item\(s\) on player TestClient\b
+cmd clear TestClient minecraft:gold_ingot 0
+expect Found 2 matching item\(s\) on player TestClient\b
+client assert_no_render_errors
+client disconnect
+stop

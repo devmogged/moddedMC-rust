@@ -110,6 +110,15 @@ fn ordinary(container: &Container) -> bool {
         })
 }
 
+/// Use the same strict physical holder authority as the ordinary peer path.
+/// Only a locked, explicitly remembered, single native target is new here.
+pub(crate) fn locked_native_target(container: &Container, inventory: &Inventory) -> bool {
+    container.other.is_none()
+        && ordinary(container)
+        && locking::is_locked(inventory.entity_data())
+        && crate::memory::configured(inventory.entity_data())
+}
+
 fn disjoint(left: &Container, right: &Container) -> bool {
     left.cell_at(right.position).is_none()
         && right

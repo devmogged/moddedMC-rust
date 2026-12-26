@@ -227,6 +227,57 @@ fn transfer_hopper(request: HopperTransfer<'_>) -> bool {
     request.dispatch(receive, extract)
 }
 
+// A preflight has no donor descriptor. Require the actual loaded adjacent
+// enabled vanilla Hopper facing this exact offer; a real payment also needs
+// the native one-item request for that same physical source and destination.
+// The pure InsertPlan and other provider types are deliberately unchanged.
+fn native_hopper_source(offer: &Offer<'_>, hopper: Option<&HopperTransfer<'_>>) -> bool {
+    if !(1..=5).contains(&offer.face) {
+        return false;
+    }
+    let source = controller::relative(offer.position, usize::from(offer.face));
+    let Some(state) = offer.world.block_state(source) else {
+        return false;
+    };
+    let Some(description) = moddedmc_api::content::require()
+        .ok()
+        .and_then(|content| content.describe_state(state))
+    else {
+        return false;
+    };
+    native_hopper_towards(&description, offer.face)
+        && hopper.map_or(offer.simulate, |request| {
+            request.hopper == source
+                && request.hopper_state == state
+                && request.position == offer.position
+                && request.state == offer.state
+                && request.face == offer.face
+                && request.output_slot.is_none()
+        })
+}
+
+fn native_hopper_towards(description: &str, face: u8) -> bool {
+    let facing = match face {
+        1 => "down",
+        2 => "south",
+        3 => "north",
+        4 => "east",
+        5 => "west",
+        _ => return false,
+    };
+    let Some((id, properties)) = description.split_once('[') else {
+        return false;
+    };
+    let Some(properties) = properties.strip_suffix(']') else {
+        return false;
+    };
+    id == "minecraft:hopper"
+        && properties.split(',').any(|part| part == "enabled=true")
+        && properties
+            .split(',')
+            .any(|part| part.strip_prefix("facing=") == Some(facing))
+}
+
 fn receive(offer: Offer<'_>, hopper: Option<&HopperTransfer<'_>>) -> u32 {
     if is_routed(offer.state) {
         return controller_insert(offer, hopper);
@@ -292,7 +343,13 @@ fn receive(offer: Offer<'_>, hopper: Option<&HopperTransfer<'_>>) -> u32 {
         }
         let base_limit = crate::stack_upgrades::base_limit(storage, inventory.entity_data());
         let limit = stack_limit(base_limit, offer.stack, info.max_count);
-        let insertion = voiding::insert(&mut inventory, storage, offer.stack, limit)?;
+        let insertion = if crate::hopper_upgrades::locked_native_target(&container, &inventory)
+            && native_hopper_source(&offer, hopper)
+        {
+            Insertion::Stored(inventory.offer_ranked_external_single(offer.stack, limit)?)
+        } else {
+            voiding::insert(&mut inventory, storage, offer.stack, limit)?
+        };
         if !admit_direct_void(&container, insertion, offer.simulate, hopper) {
             return None;
         }
@@ -988,6 +1045,22 @@ fn compression_menu_open(world: World<'_>, view: View) -> bool {
     API.get()
         .zip(MENU.get())
         .is_some_and(|(api, &menu)| api.menus.is_open(world, menu, view.menu_id()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::native_hopper_towards;
+
+    #[test]
+    fn remembered_native_donor_requires_the_exact_enabled_hopper_face() {
+        assert!(native_hopper_towards("minecraft:hopper[enabled=true,facing=down]", 1));
+        assert!(native_hopper_towards("minecraft:hopper[facing=east,enabled=true]", 4));
+        assert!(!native_hopper_towards("minecraft:hopper[enabled=false,facing=down]", 1));
+        assert!(!native_hopper_towards("minecraft:hopper[enabled=true,facing=west]", 1));
+        assert!(!native_hopper_towards("minecraft:dropper[enabled=true,facing=down]", 1));
+        assert!(!native_hopper_towards("minecraft:hopper[enabled=true,facing=down]", 0));
+        assert!(!native_hopper_towards("minecraft:hopper[enabled=true,facing=down]", 6));
+    }
 }
 
 #[derive(Clone, Copy)]
