@@ -2,7 +2,8 @@ package dev.moddedmc.companion;
 
 import java.io.IOException;
 import java.util.OptionalLong;
-import net.minecraft.ChatFormatting;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.Identifier;
 import org.junit.jupiter.api.Test;
@@ -67,7 +68,12 @@ class ItemEnergyGaugesTest {
         var ordinary = new ItemEnergyGauges.Gauge(KEY, CAPACITY, "");
         var tooltip = ordinary.tooltip(2_999_999_999L);
         assertEquals("Stored: 2,999,999,999 / 9,000,000,000 (33%)", tooltip.getString());
-        assertEquals(ChatFormatting.GRAY.getColor().intValue(), tooltip.getStyle().getColor().getValue());
+        assertEquals(0xaaaaaa, tooltip.getStyle().getColor().getValue());
+        var translated = assertInstanceOf(TranslatableContents.class, tooltip.getContents());
+        for (int i = 0; i < 2; i++) {
+            var value = assertInstanceOf(Component.class, translated.getArgs()[i]);
+            assertEquals(0xffffff, value.getStyle().getColor().getValue());
+        }
         assertEquals("Stored: ∞ / ∞ (100%)", gauge.tooltip(Long.MAX_VALUE).getString());
     }
 
