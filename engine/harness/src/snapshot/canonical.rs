@@ -115,7 +115,9 @@ fn canonical_terrain(dir: &Path, seed: i64, chunks: &[[i32; 2]]) -> Result<Repor
 fn section_index(data: &NbtCompound) -> Result<BTreeMap<i8, &NbtCompound>, String> {
     let entries = data.get_list("sections").ok_or("missing sections list")?;
     if !(24..=26).contains(&entries.len()) {
-        return Err("expected 24 explicit build-height sections (optionally two light edges)".into());
+        return Err(
+            "expected 24 explicit build-height sections (optionally two light edges)".into(),
+        );
     }
     let mut sections = BTreeMap::new();
     for entry in entries {
@@ -131,7 +133,9 @@ fn section_index(data: &NbtCompound) -> Result<BTreeMap<i8, &NbtCompound>, Strin
         if !(MIN_SECTION..=MAX_SECTION).contains(y)
             && (section.get("block_states").is_some() || section.get("biomes").is_some())
         {
-            return Err(format!("terrain outside stock Overworld build height at Y={y}"));
+            return Err(format!(
+                "terrain outside stock Overworld build height at Y={y}"
+            ));
         }
     }
     if (MIN_SECTION..=MAX_SECTION).any(|y| !sections.contains_key(&y)) {
@@ -270,7 +274,10 @@ fn block_json(tag: &NbtTag) -> Result<String, String> {
         .map(|property| (property.key_str(), property.value_str()))
         .collect();
     fields.sort_unstable();
-    if fields.iter().any(|(key, value)| !key.is_ascii() || !value.is_ascii()) {
+    if fields
+        .iter()
+        .any(|(key, value)| !key.is_ascii() || !value.is_ascii())
+    {
         return Err("non-ASCII stock property".into());
     }
     serde_json::to_string(&(format!("minecraft:{bare}"), fields)).map_err(|e| e.to_string())

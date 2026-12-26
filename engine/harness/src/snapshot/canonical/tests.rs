@@ -128,8 +128,7 @@ fn exact_stock_state_shape_and_full_property_map() -> Result<(), String> {
         ("half", "bottom"),
         ("facing", "north"),
     ];
-    let expected =
-        r#"["minecraft:oak_stairs",[["facing","north"],["half","bottom"],["shape","straight"],["waterlogged","false"]]]"#;
+    let expected = r#"["minecraft:oak_stairs",[["facing","north"],["half","bottom"],["shape","straight"],["waterlogged","false"]]]"#;
     assert_eq!(
         block_json(&state("minecraft:oak_stairs", &properties))?,
         expected
