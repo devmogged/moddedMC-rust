@@ -891,7 +891,14 @@ pub(crate) fn tick(world: World<'_>, mob: Entity<'_>, mut state: Recruit) {
                     },
                 });
                 if mobs.set_state(mob, &state.encode()) && seconds <= 1 {
-                    notify_player(world, owner, "Messenger received no response");
+                    // Arrived without opening and opened without a reply are distinct
+                    // outcomes in MessengerEntity. Neither consumes the held parcel.
+                    let notice = if phase == MessengerPhase::Answering {
+                        "Messenger is returning: the recipient opened the delivery but did not reply."
+                    } else {
+                        "Messenger is returning: the recipient did not open the delivery."
+                    };
+                    notify_player(world, owner, notice);
                 }
                 return;
             }

@@ -3,74 +3,7 @@
 # recipient reply can consume the cargo, including after interruptions.
 mods target\mods\recruits.mmc
 start
-expect moddedmc: loaded recruits
-cmd forceload add 1020 1020 1054 1035
-await-cmd 60 ^Test passed$ && execute if loaded 1020 101 1020 if loaded 1020 101 1024 if loaded 1024 101 1020 if loaded 1024 101 1024 if loaded 1040 101 1020 if loaded 1040 101 1024
-cmd difficulty peaceful
-cmd gamerule minecraft:spawn_mobs false
-cmd gamerule minecraft:advance_time false
-cmd time set noon
-cmd fill 1020 101 1020 1054 108 1035 minecraft:air
-cmd fill 1020 100 1020 1054 100 1035 minecraft:stone
-botstart alice
-await 30 \[bot\] joined as alice
-bot physics manual
-await 10 \[bot\] did: physics manual
-cmd op alice
-cmd gamemode survival alice
-cmd tp alice 1024.5 101 1024.5
-cmd item replace entity alice hotbar.0 with recruits:villager_noble_spawn_egg
-wait 1
-bot hotbar 0
-bot use 1025 100 1025
-await-cmd 10 Test passed && execute positioned 1025.5 101 1025.5 if entity @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:villager_noble"}}},distance=..5]
-cmd tag @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:villager_noble"}}},limit=1] add merchant
-await 15 Added tag 'merchant'
-bot cmd recruits admin nobleVillagerManager addNobleTrade messenger 1 @e[tag=merchant,limit=1]
-await 20 Noble trades updated
-bot cmd recruits noble @e[tag=merchant,limit=1]
-await 15 recruits:messenger: 32 minecraft:emerald \(1/1 available\)
-cmd summon minecraft:villager 1030.5 101 1027.5 {NoAI:1b,Age:0,Xp:40,Tags:["candidate"]}
-cmd summon minecraft:villager 1031.5 101 1027.5 {NoAI:1b,Age:0,Xp:40,Tags:["candidate"]}
-await-cmd 30 ^Test passed\. Count: 2$ && execute if entity @e[tag=candidate]
-cmd summon minecraft:villager 1032.5 101 1027.5 {NoAI:1b,Age:0,Xp:40,Tags:["candidate"]}
-await-cmd 30 ^Test passed\. Count: 3$ && execute if entity @e[tag=candidate]
-cmd item replace entity alice hotbar.0 with minecraft:emerald 32
-await 15 Replaced a slot on alice
-bot hotbar 0
-bot cmd recruits noble @e[tag=merchant,limit=1] select messenger blue
-await 15 Offer selected
-cmd tp @e[tag=merchant,limit=1] 1025.5 101 1025.5
-await-cmd 20 ^Test passed\. Count: 1$ && execute positioned 1025.5 101 1025.5 if entity @e[tag=merchant,distance=..0.5]
-bot use-entity villager 1025.5 101 1025.5 main
-await 20 Noble hired recruits:messenger for 32 minecraft:emerald
-await-cmd 30 ^Test passed\. Count: 2$ && execute if entity @e[tag=candidate]
-await-cmd 30 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:messenger"}}}]
-cmd tag @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:messenger"}}},limit=1] add courier
-await 15 Added tag 'courier'
-cmd tp alice 1038.5 101 1025.5
-await-cmd 30 ^Test passed\. Count: 1$ && execute at alice if entity @e[tag=courier,distance=..4]
-bot cmd recruits group blue hold
-await 15 Order hold: updated 1/1
-cmd execute at @e[tag=courier,limit=1] run tp alice ~1 ~ ~
-await-cmd 30 ^Test passed\. Count: 1$ && execute at alice if entity @e[tag=courier,distance=..1.5]
-cmd item replace entity alice hotbar.0 with minecraft:diamond[minecraft:custom_data={dispatch:421}] 3
-await 15 Replaced a slot on alice
-bot input sneak
-bot use-entity villager 1038.5 101 1025.5 main
-await 15 Messenger parcel loaded
-bot input none
-cmd clear alice minecraft:diamond 0
-await 15 No items were found on player alice
-botstart bob
-await 30 \[bot\] joined as bob
-bot physics manual
-await 10 \[bot\] did: physics manual
-cmd op bob
-cmd gamemode survival bob
-cmd tp bob 1050.5 101 1025.5
-await-cmd 30 ^Test passed\. Count: 1$ && execute positioned 1050.5 101 1025.5 if entity @a[name=bob,distance=..1]
-botselect alice
+steps recruits-messenger-survival-hire-cargo
 bot cmd recruits messenger @e[tag=courier,limit=1] send alice parcel421
 await 15 Select your own nearby companion
 # The recipient disconnects after dispatch but before the courier's
