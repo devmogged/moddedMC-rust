@@ -1,0 +1,129 @@
+name: Exact Saints binder journal and compatibility acceptance
+
+# Temporary draft-only owned pet transfer, recovery and independent legacy controls.
+# Not a required gate, creates no release or externally served asset.
+on:
+  pull_request:
+    types: [synchronize]
+    paths: [.github/workflows/saints-binder-journal-check.yml]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: saints-binder-journal-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  gameplay:
+    if: >-
+      github.repository == 'devmogged/moddedMC-rust' && github.event.number == 4917 &&
+      github.event.pull_request.draft == true &&
+      github.event.pull_request.head.repo.full_name == 'devmogged/moddedMC-rust' &&
+      github.event.pull_request.head.ref == 'dot/saints-binder-journal-custody'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 85
+    env:
+      MC_VERSION: '26.3'
+      CARGO_INCREMENTAL: '0'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          submodules: recursive
+          fetch-depth: 20
+          persist-credentials: false
+      - name: Verify the checkout and record the exact pair
+        shell: bash
+        run: |
+          set -euo pipefail
+          expected=$(jq -er '.pull_request.head.sha' "$GITHUB_EVENT_PATH")
+          jq -e --arg sha "$expected" --arg branch 'dot/saints-binder-journal-custody' --argjson number 4917 '.number == $number and .pull_request.draft == true and .pull_request.state == "open" and .pull_request.head.sha == $sha and .pull_request.head.ref == $branch and .pull_request.head.repo.full_name == "devmogged/moddedMC-rust" and .pull_request.base.repo.full_name == "devmogged/moddedMC-rust" and .pull_request.base.ref == "main"' "$GITHUB_EVENT_PATH"
+          test "$(git rev-parse HEAD)" = "$expected"
+          test "$(git rev-parse HEAD^)" = "c9aad5a3067745c8a95de017135504dfe9632446"
+          test "$(git diff --name-only HEAD^ HEAD)" = ".github/workflows/saints-binder-journal-check.yml"
+          git cat-file -e '63e04c5415e35d0ac75dca7027bab6f30d95e52d:api/src/abi.rs'
+          git cat-file -e '63e04c5415e35d0ac75dca7027bab6f30d95e52d:engine/moddedmc-host/src/interaction.rs'
+          engine=$(git rev-parse HEAD:engine/pumpkin)
+          test "$engine" = "876ed03cefe10107e595fd8aafaf137ba7d39b6f"
+          test "$(git -C engine/pumpkin rev-parse HEAD)" = "$engine"
+          printf 'Consumer: %s\n\nEngine: %s\n' "$expected" "$engine" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            engine/target/pack/build
+          key: saints-readonly-${{ runner.os }}-${{ github.sha }}
+          restore-keys: |
+            cargo-v1-perf-gate-pack-${{ runner.os }}-${{ hashFiles('engine/Cargo.lock', 'rust-toolchain.toml', 'engine/.cargo/config.toml') }}-
+            cargo-v1-perf-gate-pack-${{ runner.os }}-
+      - name: Test and package the stock Saints mod
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo test --locked -p moddedmc-api --lib
+          cargo test --locked -p saints-dragons --lib
+          pwsh -NoProfile -File scripts/pack-mod.ps1 -Crate saints-dragons
+          git diff --quiet -- Cargo.lock
+      - name: Prepare the verified Minecraft server data
+        shell: bash
+        run: |
+          set -euo pipefail
+          manifest=$(curl -fsSL --retry 3 https://piston-meta.mojang.com/mc/game/version_manifest_v2.json)
+          version_url=$(jq -er --arg version "$MC_VERSION" '.versions[] | select(.id == $version) | .url' <<< "$manifest")
+          metadata=$(curl -fsSL --retry 3 "$version_url")
+          url=$(jq -er '.downloads.server.url' <<< "$metadata")
+          digest=$(jq -er '.downloads.server.sha1' <<< "$metadata")
+          jar="$RUNNER_TEMP/saints-server.jar"
+          curl -fsSL --retry 3 "$url" -o "$jar"
+          printf '%s  %s\n' "$digest" "$jar" | sha1sum --check
+          echo "PUMPKIN_MINECRAFT_SERVER_JAR=$jar" >> "$GITHUB_ENV"
+      - name: Build the matched host and bot
+        working-directory: engine
+        run: cargo build --locked --profile pack -p pack-dev -p moddedmc-bot
+      - name: Verify the same-item no-op rule and package separate ordinary Creative control
+        shell: bash
+        run: |
+          set -euo pipefail
+          (cd engine && cargo test --locked --profile pack -p moddedmc-host --lib unique_container_requires_a_changed_physical_stack_without_changing_legacy_creative)
+          pwsh -NoProfile -File scripts/pack-mod.ps1 -Crate quark
+          sha256sum engine/target/pack/pack-dev engine/target/pack/moddedmc-bot target/mods/{saints-dragons,quark}.mmc
+      - name: Run the actual unique ground and airborne transfer recovery and unrelated Creative bucket
+        shell: bash
+        run: |
+          set -euo pipefail
+          port=25801
+          for fixture in saints-dragons-binder-journal saints-dragons-binder-creative-journal quark-slime-bucket saints-dragons-binder-creative-air-journal; do
+            pwsh -NoProfile -File scripts/scenario.ps1 -Scenario "tests/scenarios/$fixture.txt" \
+              -RunDir "run/$fixture" -Port "$port" -Seed 7526 -RequiredMmcCount 1 -Fresh -FailFast -NoCache -Keep
+            port=$((port+1))
+          done
+      - name: Build the exact preceding host without the optional tail and replay the same new module
+        shell: bash
+        run: |
+          set -euo pipefail
+          base="63e04c5415e35d0ac75dca7027bab6f30d95e52d"
+          paths=(api/src/abi.rs api/src/interaction.rs engine/moddedmc-host/src/interaction.rs engine/moddedmc-host/src/mobs.rs)
+          for path in "${paths[@]}"; do
+            git show "$base:$path" > "$path"
+            test "$(git hash-object "$path")" = "$(git rev-parse "$base:$path")"
+          done
+          git diff --quiet HEAD -- Cargo.lock engine/Cargo.lock
+          (cd engine && cargo build --locked --profile pack -p pack-dev)
+          sha256sum engine/target/pack/pack-dev engine/target/pack/moddedmc-bot target/mods/saints-dragons.mmc
+          pwsh -NoProfile -File scripts/scenario.ps1 -Scenario tests/scenarios/saints-dragons-binder-older-host.txt \
+            -RunDir run/saints-dragons-binder-older-host -Port 25805 -Seed 7526 -RequiredMmcCount 1 -Fresh -FailFast -NoCache -Keep
+          for path in "${paths[@]}"; do git show HEAD^:"$path" > "$path"; done
+          git diff --quiet HEAD -- "${paths[@]}" mods/saints-dragons Cargo.lock engine/Cargo.lock
+      - name: Show recent exact recovery evidence on failure
+        if: failure()
+        shell: bash
+        run: |
+          for path in run/saints-dragons-binder-*/scenario.log run/quark-slime-bucket/scenario.log; do
+            if test -f "$path"; then
+              echo "$path"
+              grep -E 'Test passed|Test failed|Count:|following entity data|Injected|injected process termination|Bound |Released |Could not release|newer host|Teleported tester|flying|Rotation|use-item|\[bot\] did:' "$path" | tail -n 120 || :
+            fi
+          done
