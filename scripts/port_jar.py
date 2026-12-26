@@ -330,6 +330,9 @@ _DISK_CACHE_MAX_BYTES = 64 << 20
 _DISK_CACHE_TRIM_BYTES = 48 << 20
 _DISK_CACHE_MAX_FILES = 128
 _DISK_CACHE_MAX_ENTRY_BYTES = 8 << 20
+# A cache is optional. Bound its decoded document independently of compression;
+# larger released metadata still uses the existing cold admission path.
+_DISK_CACHE_MAX_PAYLOAD_BYTES = 128 << 20
 _DISK_CACHE_MIN_JAR_BYTES = 64 << 10
 
 
@@ -382,15 +385,42 @@ def _prune_jar_disk_cache(root):
         pass
 
 
+def _disk_cache_entry(root, key):
+    """An optional cache may only use a regular leaf in a direct root."""
+    safe_path(root, directory=True)
+    if root.exists() and os.name == "nt" and (
+            root.lstat().st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT):
+        raise ValueError("linked or indirect cache root")
+    path = _jar_disk_cache_path(root, key)
+    try:
+        info = path.lstat()
+    except FileNotFoundError:
+        return path, None
+    if not stat.S_ISREG(info.st_mode) or (os.name == "nt" and
+            info.st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT):
+        raise ValueError("not a regular disk cache entry")
+    return path, info
+
+
 def _load_jar_disk_cache(key, release, jar_size):
     root = _jar_disk_cache_root(jar_size)
     if root is None:
         return False
-    cache_path = _jar_disk_cache_path(root, key)
     try:
-        raw_blob = cache_path.read_bytes()
-        obj = json.loads(zlib.decompress(raw_blob).decode("utf-8"))
-    except (OSError, zlib.error, ValueError):
+        cache_path, info = _disk_cache_entry(root, key)
+        if info is None or not 0 < info.st_size <= _DISK_CACHE_MAX_ENTRY_BYTES:
+            return False
+        with cache_path.open("rb") as stream:
+            raw_blob = stream.read(_DISK_CACHE_MAX_ENTRY_BYTES + 1)
+        if not 0 < len(raw_blob) <= _DISK_CACHE_MAX_ENTRY_BYTES:
+            return False
+        inflater = zlib.decompressobj()
+        payload = inflater.decompress(raw_blob, _DISK_CACHE_MAX_PAYLOAD_BYTES + 1)
+        if (len(payload) > _DISK_CACHE_MAX_PAYLOAD_BYTES or not inflater.eof
+                or inflater.unused_data or inflater.unconsumed_tail):
+            return False
+        obj = json.loads(payload.decode("utf-8"))
+    except (OSError, zlib.error, ValueError, RuntimeError, MemoryError):
         return False
     if (not isinstance(obj, dict)
             or obj.get("schema") != _DISK_CACHE_SCHEMA
@@ -434,6 +464,7 @@ def _save_jar_disk_cache(key, release, class_paths, manifests, jar_size):
     if root is None:
         return
     try:
+        cache_path, _ = _disk_cache_entry(root, key)
         data_rows = []
         for k, (val, raw) in release.data.items():
             text = raw.decode("utf-8")
@@ -455,11 +486,14 @@ def _save_jar_disk_cache(key, release, class_paths, manifests, jar_size):
             "class_paths": class_paths,
             "manifests": manifests,
         }
-        blob = zlib.compress(json.dumps(payload, separators=(",", ":"), allow_nan=False).encode("utf-8"), level=1)
+        encoded = json.dumps(payload, separators=(",", ":"), allow_nan=False).encode("utf-8")
+        if len(encoded) > _DISK_CACHE_MAX_PAYLOAD_BYTES:
+            return
+        blob = zlib.compress(encoded, level=1)
+        del encoded
         if len(blob) > _DISK_CACHE_MAX_ENTRY_BYTES:
             return
         root.mkdir(parents=True, exist_ok=True)
-        cache_path = _jar_disk_cache_path(root, key)
         fd, tmp_name = tempfile.mkstemp(prefix=".tmp-jar-", suffix=".json.z", dir=root)
         try:
             with os.fdopen(fd, "wb") as f:
@@ -473,7 +507,7 @@ def _save_jar_disk_cache(key, release, class_paths, manifests, jar_size):
                 except OSError:
                     pass
         _prune_jar_disk_cache(root)
-    except (OSError, ValueError, TypeError, RecursionError, MemoryError):
+    except (OSError, ValueError, TypeError, RuntimeError, MemoryError):
         pass
 
 
