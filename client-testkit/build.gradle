@@ -40,6 +40,29 @@ if (companionJar.present) {
     dependencies { runtimeOnly files(companionJar.get()) }
 }
 
+// The prebuilt option runs this same reviewed Loom runtime configuration in a
+// fresh source-free copy of this project. It never points Gradle at the bundle's
+// build scripts or compiles the source of a different client checkout.
+def prebuiltKit = providers.environmentVariable('MODDEDMC_TESTKIT_PREBUILT_JAR')
+if (prebuiltKit.present) {
+    def runRoot = providers.environmentVariable('MODDEDMC_TESTKIT_RUN_DIR').orNull
+    if (runRoot == null || projectDir.canonicalFile != new File(runRoot, 'prebuilt-client').canonicalFile ||
+            file('src').exists() || !companionJar.present ||
+            file(prebuiltKit.get()).canonicalFile != new File(runRoot, 'client-bundle/testkit.jar').canonicalFile ||
+            file(companionJar.get()).canonicalFile != new File(runRoot, 'client-bundle/companion.jar').canonicalFile) {
+        throw new GradleException('Prebuilt client requires the isolated source-free harness launch project and staged jars')
+    }
+    if (providers.environmentVariable('MODDEDMC_TESTKIT_RIGS').orNull == '1' ||
+            providers.environmentVariable('MODDEDMC_TESTKIT_EXTRA_MODS').present) {
+        throw new GradleException('Prebuilt stock client v1 does not support additional client mods')
+    }
+    sourceSets.main {
+        java.setSrcDirs([])
+        resources.setSrcDirs([])
+    }
+    dependencies { runtimeOnly files(prebuiltKit.get()) }
+}
+
 // Supply optional client dependencies only for scenarios that exercise them.
 if (providers.environmentVariable('MODDEDMC_TESTKIT_RIGS').orNull == '1') {
     def companion = new Properties()
@@ -77,6 +100,27 @@ tasks.named('runClientGameTest') {
                 !providers.environmentVariable('MODDEDMC_TESTKIT_TOKEN').present) {
             throw new GradleException('Use scripts/client.ps1 for isolated authenticated test runs')
         }
+    }
+}
+if (prebuiltKit.present) {
+    def verifyRuntime = {
+        if (!sourceSets.main.allSource.files.empty ||
+                sourceSets.main.output.files.any { it.isFile() || (it.isDirectory() && !fileTree(it).files.empty) }) {
+            throw new GradleException('Prebuilt client launch project has source or compiled project output')
+        }
+        def runtimeClasspath = tasks.named('runClientGameTest').get().classpath.files.collect { it.canonicalFile }
+        if (!runtimeClasspath.contains(file(prebuiltKit.get()).canonicalFile) ||
+                !runtimeClasspath.contains(file(companionJar.get()).canonicalFile)) {
+            throw new GradleException('Prebuilt jars are missing from the actual Loom client runtime classpath')
+        }
+        logger.lifecycle('Verified source-free Loom client runtime contains both staged prebuilt jars.')
+    }
+    // Resolve the actual runtime classpath without starting a graphical client.
+    tasks.register('verifyPrebuiltClient') {
+        doLast { verifyRuntime() }
+    }
+    tasks.named('runClientGameTest') {
+        doFirst { verifyRuntime() }
     }
 }
 tasks.withType(JavaCompile).configureEach { options.release = 25 }

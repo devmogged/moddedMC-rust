@@ -12,8 +12,8 @@ use moddedmc_harness::{
     client_disconnect::{disconnect_for_reuse, require_disconnected},
     client_process::{OwnedLauncher, ProcessSample, gpu_metrics},
     client_run::{
-        ClientReport, ClientSlot, Metrics, RunArtifacts, Status, StepReport, drain_owned_client,
-        prepare_warm_client_reuse,
+        ClientBundlePins, ClientReport, ClientSlot, Metrics, RunArtifacts, Status, StepReport,
+        drain_owned_client, prepare_warm_client_reuse,
     },
     client_shutdown::shutdown_owned_client,
     client_wire::{Reply, Wire},
@@ -65,6 +65,7 @@ impl Client {
         artifacts: &RunArtifacts,
         scenario: &Scenario,
     ) -> Result<Self, String> {
+        let bundle = ClientBundlePins::from_environment()?;
         // Three independently generated UUIDs provide more than 256 random bits.
         let token = format!(
             "{}{}{}",
@@ -126,6 +127,9 @@ impl Client {
             }
             thread::sleep(Duration::from_millis(100));
         };
+        if let Some(bundle) = bundle {
+            bundle.verify(&artifacts.client_directory)?;
+        }
         let mut wire = Wire::connect(ready.port, Duration::from_secs(3))?;
         wire.hello(&token)?;
         Ok(Self {

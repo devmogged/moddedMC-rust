@@ -194,3 +194,5 @@ try {
     }
     if (Test-Path -LiteralPath $directory) { Remove-Item -LiteralPath $directory -Recurse -Force }
 }
+
+& (Join-Path $PSScriptRoot 'client-bundle.test.ps1')

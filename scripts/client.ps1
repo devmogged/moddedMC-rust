@@ -21,6 +21,21 @@ $pathComparison = if ($windows) { [StringComparison]::OrdinalIgnoreCase } else {
 $directorySeparators = [char[]]@([IO.Path]::DirectorySeparatorChar, [IO.Path]::AltDirectorySeparatorChar)
 $root = [IO.Path]::GetFullPath((Split-Path $PSScriptRoot -Parent))
 $cache = Join-Path $root 'cache'
+$bundleVariables = @('MMC_CLIENT_BUNDLE','MMC_CLIENT_BUNDLE_SHA256','MMC_CLIENT_COMPANION_COMMIT','MMC_CLIENT_TESTKIT_COMMIT')
+$prebuiltBundle = @($bundleVariables | Where-Object { $null -ne [Environment]::GetEnvironmentVariable($_) }).Count -gt 0
+if ($null -ne [Environment]::GetEnvironmentVariable('MODDEDMC_TESTKIT_PREBUILT_JAR')) {
+    throw 'The prebuilt testkit jar is set only by the owning launcher.'
+}
+if ($prebuiltBundle) {
+    foreach ($name in $bundleVariables) {
+        if (-not [Environment]::GetEnvironmentVariable($name)) { throw "Prebuilt client requires $name." }
+    }
+    if ($env:MMC_CLIENT_OFFLINE -ne '1') { throw 'Prebuilt client requires the provisioned offline runtime.' }
+    if ($env:MODDEDMC_TESTKIT_RIGS -eq '1' -or $env:MODDEDMC_TESTKIT_EXTRA_MODS -or
+            $env:MMC_CLIENT_GRADLE_DAEMON -eq '1' -or $env:MMC_CLIENT_REBUILD_COMPANION -eq '1') {
+        throw 'Prebuilt stock client v1 rejects extra client mods, daemon or source rebuild options.'
+    }
+}
 $offlineGradleArgs = @()
 if ($env:MMC_CLIENT_OFFLINE -eq '1') {
     $gradleHome = $env:GRADLE_USER_HOME
@@ -305,6 +320,7 @@ function Invoke-StockJava([string[]]$Arguments) {
     } finally { Close-StockProcess $process }
 }
 . (Join-Path $PSScriptRoot 'client-companion-artifact.ps1')
+if ($prebuiltBundle) { . (Join-Path $PSScriptRoot 'client-bundle.ps1') }
 function Get-StockCompanionJar {
     # The lock covers only cooperating builds in this checkout. Each client
     # gets its own immutable copy before the shared artifact is unlocked.
@@ -366,10 +382,35 @@ $daemonFlag = if ($env:MMC_CLIENT_GRADLE_DAEMON -eq '1') { @('--daemon') } else 
 $base = @('-classpath', $wrapper, 'org.gradle.wrapper.GradleWrapperMain') + $daemonFlag + @('--console=plain') + $offlineGradleArgs
 $windowManager = $null
 try {
+    $launchProject = Join-Path $root 'client-testkit'
+    if ($prebuiltBundle) {
+        # The existing offline preflight has already verified the installed
+        # Gradle wrapper/JDK. Reject ambient Gradle/JVM overrides as well.
+        $context = Get-CompanionBuildContext $companion $jdk $version $true
+        if (-not $context.Cacheable) { throw 'Prebuilt client requires the stock offline Gradle/JDK context without overrides.' }
+        $runtime = Get-ClientBundleRuntime $companion $launchProject
+        $bundle = Import-ClientBundle $env:MMC_CLIENT_BUNDLE $env:MMC_CLIENT_BUNDLE_SHA256 $env:MMC_CLIENT_COMPANION_COMMIT $env:MMC_CLIENT_TESTKIT_COMMIT $RunDir $runtime
+        $launchProject = New-ClientBundleLaunchProject $root $RunDir
+        $env:MODDEDMC_TESTKIT_COMPANION_JAR = $bundle.CompanionJar
+        $env:MODDEDMC_TESTKIT_PREBUILT_JAR = $bundle.TestkitJar
+        $base += @('--no-build-cache','--no-configuration-cache')
+        Write-CompanionReceipt (Join-Path $RunDir 'companion-build.json') ([ordered]@{
+            schema = 1
+            origin = 'prebuilt-bundle'
+            checkout_commit = $bundle.Receipt.companion_commit
+            input_sha256 = $bundle.Receipt.companion_input_sha256
+            jar_sha256 = $bundle.Receipt.companion_sha256
+            id = 'moddedmc-companion'
+            version = $bundle.Receipt.companion_version
+            minecraft = $bundle.Receipt.minecraft
+            cacheable_context = $false
+        })
+        Write-Host "Verified prebuilt stock client bundle SHA-256 $($bundle.Receipt.bundle_sha256)."
+    }
     if ($IsLinux) { $windowManager = Start-StockWindowManager }
-    $env:MODDEDMC_TESTKIT_COMPANION_JAR = Get-StockCompanionJar
-    exit (Invoke-StockJava ($base + @('-p', (Join-Path $root 'client-testkit'), 'runClientGameTest')))
+    if (-not $prebuiltBundle) { $env:MODDEDMC_TESTKIT_COMPANION_JAR = Get-StockCompanionJar }
+    exit (Invoke-StockJava ($base + @('-p', $launchProject, 'runClientGameTest')))
 } finally {
-    Remove-Item Env:MODDEDMC_TESTKIT_TOKEN,Env:MODDEDMC_TESTKIT_COMPANION_JAR -ErrorAction SilentlyContinue
+    Remove-Item Env:MODDEDMC_TESTKIT_TOKEN,Env:MODDEDMC_TESTKIT_COMPANION_JAR,Env:MODDEDMC_TESTKIT_PREBUILT_JAR -ErrorAction SilentlyContinue
     if ($IsLinux) { Close-StockProcess $windowManager }
 }

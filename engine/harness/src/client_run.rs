@@ -1,17 +1,107 @@
 use std::{
+    ffi::OsString,
     fmt::Write as _,
     fs::{self, File, TryLockError},
-    io,
+    io::{self, Read},
     path::{Path, PathBuf},
     time::{SystemTime, UNIX_EPOCH},
 };
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use sha2::{Digest as _, Sha256};
 use uuid::Uuid;
 
 const KEEP_RUNS: usize = 3;
 const SLOT_FILE: &str = "moddedmc-harness-client-slot.lock";
+
+const BUNDLE_RECEIPT: &str = "client-bundle.json";
+const MAX_CLIENT_RECEIPT: u64 = 16 * 1024;
+
+/// The caller pins a trusted prebuilt bundle separately from its manifest.
+/// A ready client cannot silently fall back to the source-build path.
+pub struct ClientBundlePins {
+    bundle_sha256: String,
+    companion_commit: String,
+    testkit_commit: String,
+}
+
+#[derive(Deserialize)]
+struct ClientBundleReceipt {
+    schema: u32,
+    origin: String,
+    bundle_sha256: String,
+    companion_commit: String,
+    testkit_commit: String,
+}
+
+impl ClientBundlePins {
+    pub fn from_environment() -> Result<Option<Self>, String> {
+        Self::parse(
+            [
+                "MMC_CLIENT_BUNDLE",
+                "MMC_CLIENT_BUNDLE_SHA256",
+                "MMC_CLIENT_COMPANION_COMMIT",
+                "MMC_CLIENT_TESTKIT_COMMIT",
+            ]
+            .map(std::env::var_os),
+        )
+    }
+
+    fn parse(values: [Option<OsString>; 4]) -> Result<Option<Self>, String> {
+        fn hex(value: Option<OsString>, size: usize) -> Result<String, String> {
+            let value = value
+                .and_then(|value| value.into_string().ok())
+                .ok_or("prebuilt client checksum or source commit is missing")?;
+            if value.len() != size || !value.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+                return Err("invalid prebuilt client checksum or source commit".into());
+            }
+            Ok(value.to_ascii_lowercase())
+        }
+        if values.iter().all(Option::is_none) {
+            return Ok(None);
+        }
+        let [archive, checksum, companion, testkit] = values;
+        if archive.as_ref().is_none_or(|value| value.is_empty()) {
+            return Err("prebuilt client bundle path is missing".into());
+        }
+        Ok(Some(Self {
+            bundle_sha256: hex(checksum, 64)?,
+            companion_commit: hex(companion, 40)?,
+            testkit_commit: hex(testkit, 40)?,
+        }))
+    }
+
+    pub fn verify(&self, directory: &Path) -> Result<(), String> {
+        let relative = Path::new(BUNDLE_RECEIPT);
+        if !plain_path(directory, relative).map_err(|error| error.to_string())? {
+            return Err("missing or linked prebuilt client bundle receipt".into());
+        }
+        let path = directory.join(relative);
+        let metadata = fs::symlink_metadata(&path).map_err(|error| error.to_string())?;
+        if !metadata.is_file() || is_link(&metadata) || metadata.len() > MAX_CLIENT_RECEIPT {
+            return Err("invalid prebuilt client bundle receipt".into());
+        }
+        let file = File::open(path).map_err(|error| error.to_string())?;
+        let mut bytes = Vec::new();
+        file.take(MAX_CLIENT_RECEIPT + 1)
+            .read_to_end(&mut bytes)
+            .map_err(|error| error.to_string())?;
+        if bytes.len() as u64 > MAX_CLIENT_RECEIPT {
+            return Err("oversized prebuilt client bundle receipt".into());
+        }
+        let receipt: ClientBundleReceipt =
+            serde_json::from_slice(&bytes).map_err(|_| "invalid prebuilt client bundle receipt")?;
+        if receipt.schema != 1
+            || receipt.origin != "prebuilt-bundle"
+            || receipt.bundle_sha256 != self.bundle_sha256
+            || receipt.companion_commit != self.companion_commit
+            || receipt.testkit_commit != self.testkit_commit
+        {
+            return Err("prebuilt client bundle receipt does not match requested pins".into());
+        }
+        Ok(())
+    }
+}
 
 /// The lock is held by the OS, so a dead harness cannot leave a stale lock.
 /// All graphical adapters must use this same slot.
@@ -294,6 +384,7 @@ impl RunArtifacts {
         let mut artifacts = Vec::new();
         for relative in [
             "companion-build.json",
+            BUNDLE_RECEIPT,
             "game/logs/latest.log",
             "game/logs/debug.log",
             "game/crash-reports",
@@ -305,10 +396,10 @@ impl RunArtifacts {
                 continue;
             }
             let source = client_directory.join(relative);
-            if relative == "companion-build.json" {
+            if matches!(relative, "companion-build.json" | BUNDLE_RECEIPT) {
                 let metadata = fs::symlink_metadata(&source).map_err(|error| error.to_string())?;
-                if !metadata.is_file() || is_link(&metadata) || metadata.len() > 16 * 1024 {
-                    return Err("invalid Companion build receipt in the client run".into());
+                if !metadata.is_file() || is_link(&metadata) || metadata.len() > MAX_CLIENT_RECEIPT {
+                    return Err("invalid client build receipt in the client run".into());
                 }
             }
             let destination = self.directory.join("client").join(relative);
@@ -746,4 +837,67 @@ mod tests {
         assert!(!report.join("client/companion-build.json").exists());
         Ok(())
     }
+    #[test]
+    fn prebuilt_pins_and_receipt_fail_closed() -> Result<(), Box<dyn std::error::Error>> {
+        assert!(ClientBundlePins::parse([None, None, None, None])?.is_none());
+        assert!(ClientBundlePins::parse([Some("bundle.zip".into()), None, None, None]).is_err());
+        let bundle_sha256 = "a".repeat(64);
+        let companion_commit = "b".repeat(40);
+        let testkit_commit = "c".repeat(40);
+        let pins = ClientBundlePins::parse([
+            Some("bundle.zip".into()),
+            Some(bundle_sha256.to_uppercase().into()),
+            Some(companion_commit.clone().into()),
+            Some(testkit_commit.clone().into()),
+        ])?
+        .ok_or("expected prebuilt pins")?;
+        let root = tempfile::tempdir()?;
+        assert!(pins.verify(root.path()).is_err());
+        let receipt = serde_json::json!({
+            "schema": 1,
+            "origin": "prebuilt-bundle",
+            "bundle_sha256": bundle_sha256,
+            "companion_commit": companion_commit,
+            "testkit_commit": testkit_commit,
+        });
+        let mut changed = receipt.clone();
+        changed["testkit_commit"] = serde_json::json!("d".repeat(40));
+        let path = root.path().join(BUNDLE_RECEIPT);
+        fs::write(&path, serde_json::to_vec(&changed)?)?;
+        assert!(pins.verify(root.path()).is_err());
+        fs::write(&path, serde_json::to_vec(&receipt)?)?;
+        pins.verify(root.path())?;
+        fs::write(path, vec![b'x'; 16 * 1024 + 1])?;
+        assert!(pins.verify(root.path()).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn collect_bundle_receipt_without_copying_binaries() -> Result<(), Box<dyn std::error::Error>> {
+        let root = tempfile::tempdir()?;
+        let active = root.path().join("active-client");
+        let report = root.path().join("report");
+        fs::create_dir(&active)?;
+        fs::create_dir(&report)?;
+        fs::create_dir(active.join("client-bundle"))?;
+        fs::write(active.join("client-bundle/companion.jar"), b"binary")?;
+        fs::write(active.join("client-bundle/testkit.jar"), b"binary")?;
+        fs::write(active.join(BUNDLE_RECEIPT), b"receipt")?;
+        let artifacts = RunArtifacts {
+            directory: report.clone(),
+            client_directory: active.clone(),
+            scenario_root: root.path().join("scenario"),
+        };
+        assert_eq!(
+            artifacts.collect_client_from(&active)?,
+            vec![PathBuf::from("client/client-bundle.json")]
+        );
+        assert_eq!(
+            fs::read(report.join("client").join(BUNDLE_RECEIPT))?,
+            b"receipt"
+        );
+        assert!(!report.join("client/client-bundle").exists());
+        Ok(())
+    }
+
 }
