@@ -12,8 +12,8 @@ use moddedmc_harness::{
     client_disconnect::{disconnect_for_reuse, require_disconnected},
     client_process::{OwnedLauncher, ProcessSample, gpu_metrics},
     client_run::{
-        ClientBundlePins, ClientReport, ClientSlot, Metrics, RunArtifacts, Status, StepReport,
-        drain_owned_client, prepare_warm_client_reuse,
+        ClientBundlePins, ClientLaunchReceipt, ClientReport, ClientSlot, Metrics, RunArtifacts,
+        Status, StepReport, client_batch_port, drain_owned_client, prepare_warm_client_reuse,
     },
     client_shutdown::shutdown_owned_client,
     client_wire::{Reply, Wire},
@@ -56,6 +56,7 @@ struct Client {
     launcher: OwnedLauncher,
     wire: Wire,
     pid: u32,
+    launch_origin: PathBuf,
     initial_sample: Option<ProcessSample>,
 }
 
@@ -136,8 +137,17 @@ impl Client {
             launcher,
             wire,
             pid: ready.pid,
+            launch_origin: artifacts.directory.clone(),
             initial_sample: ProcessSample::capture(ready.pid),
         })
+    }
+
+    fn launch_receipt(&self, reused: bool) -> ClientLaunchReceipt {
+        ClientLaunchReceipt {
+            origin: self.launch_origin.clone(),
+            pid: self.pid,
+            reused,
+        }
     }
 
     fn stop(&mut self, metrics: &mut Metrics) -> Result<(), String> {
@@ -161,6 +171,7 @@ struct Run<'a> {
     artifacts: &'a RunArtifacts,
     server: Option<Server>,
     client: Option<Client>,
+    client_launch: Option<ClientLaunchReceipt>,
     peers: BTreeMap<String, Bot>,
     peer_logs: Vec<PathBuf>,
     elapsed: u64,
@@ -222,7 +233,9 @@ impl Run<'_> {
                 server.prepare(self.scenario)?;
                 self.server = Some(server);
                 if self.client.is_none() {
-                    self.client = Some(Client::start(self.options, self.artifacts, self.scenario)?);
+                    let client = Client::start(self.options, self.artifacts, self.scenario)?;
+                    self.client_launch = Some(client.launch_receipt(false));
+                    self.client = Some(client);
                 }
                 None
             }
@@ -731,6 +744,7 @@ pub fn run(path: &Path, options: &Options) -> Result<ClientReport, String> {
         artifacts: &artifacts,
         server: None,
         client: None,
+        client_launch: None,
         peers: BTreeMap::new(),
         peer_logs: Vec::new(),
         elapsed: 0,
@@ -755,6 +769,11 @@ pub fn run(path: &Path, options: &Options) -> Result<ClientReport, String> {
 /// Minecraft Fabric JVM across consecutive scenarios that have no custom client
 /// config fixtures. Eliminates repeated ~25-40s JVM cold boots across a batch.
 pub fn run_batch(paths: &[PathBuf], options: &Options) -> Result<Vec<ClientReport>, String> {
+    let last = paths
+        .len()
+        .checked_sub(1)
+        .ok_or("missing client batch scenarios")?;
+    client_batch_port(options.port, last)?;
     let slot = ClientSlot::acquire();
     let mut reports = Vec::with_capacity(paths.len());
     let mut shared: Option<(Client, PathBuf)> = None;
@@ -810,9 +829,7 @@ fn run_batch_item(
     } else {
         (None, artifacts.client_directory.clone())
     };
-    let offset_port = options
-        .port
-        .saturating_add((index as u16).saturating_mul(2));
+    let offset_port = client_batch_port(options.port, index)?;
     let scenario_options = Options {
         subject: options.subject.clone(),
         mods: options.mods.clone(),
@@ -820,21 +837,21 @@ fn run_batch_item(
         bot: options.bot.clone(),
         target: options.target.clone(),
         cache: options.cache.clone(),
-        port: if offset_port >= 65534 {
-            options.port
-        } else {
-            offset_port
-        },
+        port: offset_port,
         startup_timeout: options.startup_timeout,
         uncapped: options.uncapped,
     };
     let keep_alive = reusable && !is_last;
+    let client_launch = initial_client
+        .as_ref()
+        .map(|client| client.launch_receipt(true));
     let mut state = Run {
         options: &scenario_options,
         scenario: &scenario,
         artifacts: &artifacts,
         server: None,
         client: initial_client,
+        client_launch,
         peers: BTreeMap::new(),
         peer_logs: Vec::new(),
         elapsed: 0,
@@ -856,6 +873,9 @@ fn run_batch_item(
         &mut report,
         slot_error.is_some(),
     );
+    // The actual authenticated launcher origin survives explicit stop
+    // taking Client out of Run. Ordinary single-case report stays unchanged.
+    report.client_launch = state.client_launch.take();
     finish_batch_item(
         &artifacts,
         &active_client_dir,

@@ -35,6 +35,122 @@ class ClientTrials(unittest.TestCase):
         with zipfile.ZipFile(self.root / f"{name}.mmc", "w") as mod:
             mod.writestr("mod.json", json.dumps(dict(id=name, dependencies=dependencies)))
 
+    def test_warm_compatibility_refuses_persistent_or_cold_client_state(self):
+        scene = self.tests / "warm.txt"
+        good = ("area 0 0 0 1 1 1\nstart\nclient join\nclient wait_resource_pack\n"
+                'client assert_model {"pos":[0,0,0]}\nclient assert_no_render_errors\nclient disconnect\nstop\n')
+        scene.write_text(good, encoding="utf-8")
+        self.assertIsNone(port_clients.warm_fixture_reason(scene))
+        for old, new in (
+            ("client assert_model", "client bind_key"),
+            ('{"pos":[0,0,0]}', '{"since_tick":0}'),
+            ("client assert_model", "client\tset_hud_hidden"),
+            ("client wait_resource_pack\n", ""),
+            ("client wait_resource_pack", 'client wait_resource_pack {"required":false}'),
+            ("client assert_model", "client open_screen"),
+            ('client assert_model {"pos":[0,0,0]}', 'client key_press {"mapping":"key.togglePerspective"}'),
+            ("client assert_no_render_errors\n", ""),
+            ("client disconnect\n", ""),
+            ("start\n", "start\nrestart\n"),
+            ("start\n", "client-config-file options.txt options.txt\nstart\n"),
+            ("start\n", "world-file known.dat level.dat\nstart\n"),
+        ):
+            with self.subTest(new=new):
+                scene.write_text(good.replace(old, new), encoding="utf-8")
+                self.assertIsNotNone(port_clients.warm_fixture_reason(scene))
+
+    def test_actual_batch_envelope_and_reused_launcher_cannot_invent_passes(self):
+        import hashlib
+        trial = self.root / "runs"
+        origin_mods = self.root / "mods"
+        origin_mods.mkdir()
+        (origin_mods / "sample.mmc").write_bytes(b"demo")
+        kit = {"mods_directory": str(origin_mods), "packages": {
+            "sample.mmc": hashlib.sha256(b"demo").hexdigest()}}
+        scenarios, reports = [], []
+        actual_results = {"join": {"connected": True, "username": "TestClient", "native_window_unfocused": True},
+                          "wait_resource_pack": {"loaded": True, "reload_completed": True, "pack_ids": ["current"]},
+                          "assert_no_render_errors": {"errors": []}, "disconnect": {"connected": False}}
+        raw = ("INFO moddedmc: loaded sample 1 from mods/sample.mmc\nINFO moddedmc: loaded 1 mods in 1ms\n"
+               "Started server; took 0s\nINFO pumpkin_core: Completed save!\n")
+        first = trial / "case-0"
+        for index in range(2):
+            scene = self.tests / f"warm-{index}.txt"
+            commands = ["start", "client join", "client wait_resource_pack",
+                        "client assert_no_render_errors", "client disconnect", "stop"]
+            scene.write_text("\n".join(commands) + "\n", encoding="utf-8")
+            run = trial / f"case-{index}"
+            (run / "server/mods").mkdir(parents=True)
+            (run / "server/mods/sample.mmc").write_bytes(b"demo")
+            (run / "server/console.log").write_text(raw, encoding="utf-8")
+            (run / "client").mkdir()
+            (run / "client/companion-build.json").write_text(json.dumps({"jar_sha256": "a" * 64}), encoding="utf-8")
+            files = ["server/console.log", "client/companion-build.json"]
+            if index == 0:
+                (run / "launcher.log").write_text("actual launcher\n", encoding="utf-8")
+                files.append("launcher.log")
+            report = dict(status="PASS", error=None, directory=str(run), scenario=str(scene),
+                          artifacts=files, client_launch={"origin": str(first), "pid": 123, "reused": bool(index)},
+                          steps=[dict(line=i, step=line, status="PASS", result=actual_results.get(line.removeprefix("client ")))
+                                 for i, line in enumerate(commands, 1)])
+            scenarios.append(scene)
+            reports.append(report)
+
+        def save():
+            for report in reports:
+                (Path(report["directory"]) / "report.json").write_text(json.dumps(report), encoding="utf-8")
+
+        def verify(code=0, companion="a" * 64):
+            save()
+            return port_clients.batch_outcomes(reports, code, scenarios, trial, kit, companion_sha256=companion)
+
+        data = verify()
+        self.assertEqual([item["verified_package_boots"] for item in data], [1, 1])
+        self.assertEqual([item["client_launch"]["reused"] for item in data], [False, True])
+        with self.assertRaisesRegex(ValueError, "aggregate exit"):
+            verify(code=1)
+        with self.assertRaisesRegex(ValueError, "different Companion"):
+            verify(companion="b" * 64)
+        reports[1]["client_launch"]["pid"] = 124
+        with self.assertRaisesRegex(ValueError, "launch provenance"):
+            verify()
+        reports[1]["client_launch"]["pid"] = 123
+        reports[1]["steps"][2]["result"] = {"loaded": False}
+        with self.assertRaisesRegex(ValueError, "active resource pack"):
+            verify()
+        reports[1]["steps"][2]["result"] = actual_results["wait_resource_pack"]
+        (Path(reports[1]["directory"]) / "server/console-1.log").write_text(raw, encoding="utf-8")
+        reports[1]["artifacts"].append("server/console-1.log")
+        with self.assertRaisesRegex(ValueError, "per-boot console"):
+            verify()
+        (Path(reports[1]["directory"]) / "server/console-1.log").unlink()
+        reports[1]["artifacts"].remove("server/console-1.log")
+        reports[1]["status"] = reports[1]["steps"][2]["status"] = "FAIL"
+        data = verify(code=1)
+        self.assertEqual([item["status"] for item in data], ["passed", "failed"])
+        self.assertNotIn("client_launch", data[1])
+        with self.assertRaisesRegex(ValueError, "aggregate exit"):
+            verify(code=2)
+        rows = [dict(scenario=scene.stem, sha256=port_clients.port_server.digest(scene),
+                     status="pending", rigs=False) for scene in scenarios]
+        def launch(command, *, stdout, **kwargs):
+            self.assertIn("client-batch", command)
+            stdout.write(json.dumps(reports).encode())
+            return argparse.Namespace(returncode=1)
+        with patch.object(port_clients.subprocess, "run", side_effect=launch):
+            port_clients.run_batch(rows, self.root, Path("server"), Path("bot"), self.jar,
+                                   {"MODDEDMC_PACKAGED_ASSETS_ONLY": "1"}, 25565)
+        self.assertEqual([row["status"] for row in rows], ["passed", "failed"])
+        self.assertEqual(rows[0]["verified_package_boots"], 1)
+        self.assertFalse(rows[0]["client_launch"]["reused"])
+        blocked = [dict(rows[0], status="pending", rigs=True)]
+        with patch.object(port_clients.subprocess, "run") as launch:
+            port_clients.run_batch(blocked, self.root, Path("server"), Path("bot"), self.jar,
+                                   {"MODDEDMC_PACKAGED_ASSETS_ONLY": "1"}, 25565)
+        launch.assert_not_called()
+        self.assertEqual(blocked[0]["status"], "failed")
+        self.assertIn("without rigs", blocked[0]["first"]["reason"])
+
     def test_selection_uses_commands_and_explicit_packages_only(self):
         self.package("garden-addon", ["base"])
         self.package("base", [])

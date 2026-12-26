@@ -275,6 +275,29 @@ pub struct StepReport {
     pub artifacts: Vec<PathBuf>,
 }
 
+/// Reserve the exact server and adjacent resource-pack port for a batch
+/// case; overflow cannot silently fall back to a previous case's base.
+pub fn client_batch_port(base: u16, index: usize) -> Result<u16, String> {
+    if base == 0 {
+        return Err("client batch base port must be nonzero".into());
+    }
+    u16::try_from(index)
+        .ok()
+        .and_then(|index| index.checked_mul(2))
+        .and_then(|offset| base.checked_add(offset))
+        .filter(|&port| port != 0 && port < u16::MAX)
+        .ok_or_else(|| "client batch port range has no adjacent pack port".into())
+}
+
+/// Identity of the authenticated JVM that actually served this batch case.
+/// No control token or launcher environment is retained here.
+#[derive(Clone, Debug, Serialize)]
+pub struct ClientLaunchReceipt {
+    pub origin: PathBuf,
+    pub pid: u32,
+    pub reused: bool,
+}
+
 #[derive(Debug, Serialize)]
 pub struct ClientReport {
     pub scenario: PathBuf,
@@ -284,6 +307,8 @@ pub struct ClientReport {
     pub steps: Vec<StepReport>,
     pub artifacts: Vec<PathBuf>,
     pub metrics: Metrics,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub client_launch: Option<ClientLaunchReceipt>,
 }
 
 impl ClientReport {
@@ -297,6 +322,7 @@ impl ClientReport {
             steps: Vec::new(),
             artifacts: Vec::new(),
             metrics: Metrics::default(),
+            client_launch: None,
         }
     }
 
@@ -700,6 +726,34 @@ mod tests {
         assert!(artifacts.remove_client_directory_from(&linked).is_err());
         assert!(fs::symlink_metadata(&linked)?.file_type().is_symlink());
         assert!(target.join("keep").is_file());
+        Ok(())
+    }
+
+    #[test]
+    fn client_batch_ports_never_wrap_or_reuse_the_base() {
+        assert_eq!(client_batch_port(65532, 0), Ok(65532));
+        assert_eq!(client_batch_port(65532, 1), Ok(65534));
+        assert!(client_batch_port(65534, 1).is_err());
+        assert!(client_batch_port(30000, usize::MAX).is_err());
+        assert!(client_batch_port(0, 0).is_err());
+        assert!(client_batch_port(0, 1).is_err());
+    }
+
+    #[test]
+    fn batch_client_launch_receipt_is_explicit_and_ordinary_report_unchanged()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let mut report = ClientReport::new(PathBuf::from("fixture"), PathBuf::from("run"));
+        let ordinary = serde_json::to_value(&report)?;
+        assert!(ordinary.get("client_launch").is_none());
+        report.client_launch = Some(ClientLaunchReceipt {
+            origin: PathBuf::from("actual-launch"),
+            pid: 123,
+            reused: true,
+        });
+        let batch = serde_json::to_value(&report)?;
+        assert_eq!(batch["client_launch"]["origin"], "actual-launch");
+        assert_eq!(batch["client_launch"]["pid"], 123);
+        assert_eq!(batch["client_launch"]["reused"], true);
         Ok(())
     }
 
