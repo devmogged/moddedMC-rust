@@ -58,6 +58,142 @@ class TestFastScenario(unittest.TestCase):
             self.assertTrue(res.passed, f"Unexpected failures: {res.failures}")
 
 
+    def _run_delayed_final_line(self, root, actor, forbidden, *, trailing=True, drain=True):
+        from unittest import mock
+
+        marker = "TEST_LATE_TAIL_FORBIDDEN" if forbidden else "TEST_LATE_TAIL_CLEAN"
+        stub = root / "late_stub.py"
+        target_bot = actor == "bot"
+        stub.write_text(
+            f"#!{sys.executable}\n"
+            "import sys\n"
+            "is_bot = len(sys.argv) > 1\n"
+            "print('LATE_BOT_READY' if is_bot else 'Started server; took 5ms', flush=True)\n"
+            "for line in sys.stdin:\n"
+            "    if line.strip() == ('quit' if is_bot else 'stop'):\n"
+            f"        if is_bot == {target_bot!r}: print({marker!r}, flush=True)\n"
+            "        break\n",
+            encoding="utf-8",
+        )
+        stub.chmod(0o755)
+        scenario = root / "late_tail.txt"
+        steps = ["start"]
+        if actor == "server" and trailing and drain:
+            # The final scan must include a late reader from a previous boot too.
+            steps += ["stop", "start"]
+        steps += ["botstart probe", "await 3 LATE_BOT_READY"]
+        reject = "reject-log TEST_LATE_TAIL_FORBIDDEN"
+        if not trailing:
+            steps.append(reject)
+        steps += ["bot quit", "stop"]
+        if trailing:
+            steps.append(reject)
+        scenario.write_text("\n".join(steps) + "\n", encoding="utf-8")
+
+        # Hold the child process's actual pipe output until the collector joins its
+        # readers. Both children exit successfully; the delay models the scheduling
+        # race without relying on machine load or a timed guess.
+        release = threading.Event()
+        entered = threading.Event()
+        finished = threading.Event()
+        original_append = fast_scenario.LineStream.append
+        original_join = threading.Thread.join
+
+        def delayed_append(stream, value):
+            if value == marker:
+                entered.set()
+                if not release.wait(10):
+                    raise AssertionError("synthetic delayed reader was not released")
+                try:
+                    original_append(stream, value)
+                finally:
+                    finished.set()
+                return
+            original_append(stream, value)
+
+        def release_on_join(thread, *args, **kwargs):
+            release.set()
+            return original_join(thread, *args, **kwargs)
+
+        try:
+            with mock.patch.object(fast_scenario.LineStream, "append", delayed_append):
+                if drain:
+                    with mock.patch.object(threading.Thread, "join", release_on_join):
+                        result = fast_scenario.run_scenario(
+                            scenario, server_exe=stub, bot_exe=stub,
+                            run_dir_override=root / "run", keep_run_dir=True,
+                            no_cache=True, quiet=True,
+                        )
+                else:
+                    with mock.patch.object(fast_scenario, "_FINAL_REJECT_DRAIN_SECONDS", 0.01):
+                        result = fast_scenario.run_scenario(
+                            scenario, server_exe=stub, bot_exe=stub,
+                            run_dir_override=root / "run", keep_run_dir=True,
+                            no_cache=True, quiet=True,
+                        )
+            self.assertTrue(entered.is_set(), f"{actor} child did not actually emit its delayed line")
+            if drain:
+                log = Path(result.log_path).read_text(encoding="utf-8")
+                count = 2 if actor == "server" and trailing else 1
+                self.assertEqual(log.splitlines().count(marker), count)
+            return result
+        finally:
+            release.set()
+            if entered.is_set():
+                self.assertTrue(finished.wait(2.0), "synthetic reader did not finish")
+
+    @unittest.skipUnless(os.name == "posix", "POSIX executable stub")
+    def test_trailing_reject_log_drains_server_and_bot(self):
+        for actor in ("server", "bot"):
+            for forbidden in (False, True):
+                with self.subTest(actor=actor, forbidden=forbidden), tempfile.TemporaryDirectory() as td:
+                    result = self._run_delayed_final_line(Path(td), actor, forbidden)
+                    if forbidden:
+                        self.assertFalse(result.passed, f"{actor} late forbidden tail was accepted")
+                        self.assertTrue(any("reject-log matched forbidden line: TEST_LATE_TAIL_FORBIDDEN"
+                                            in failure for failure in result.failures), result.failures)
+                    else:
+                        self.assertTrue(result.passed, result.failures)
+
+    @unittest.skipUnless(os.name == "posix", "POSIX executable stub")
+    def test_nonterminal_reject_log_remains_point_in_time(self):
+        with tempfile.TemporaryDirectory() as td:
+            result = self._run_delayed_final_line(Path(td), "server", True, trailing=False)
+            self.assertTrue(result.passed, result.failures)
+
+    @unittest.skipUnless(os.name == "posix", "POSIX executable stub")
+    def test_final_reject_log_fails_closed_if_reader_remains_alive(self):
+        with tempfile.TemporaryDirectory() as td:
+            result = self._run_delayed_final_line(Path(td), "server", False, drain=False)
+            self.assertFalse(result.passed)
+            self.assertIn("final reject-log output drain timed out", result.failures)
+
+    def test_final_reject_cache_only_invalidates_affected_scenarios(self):
+        from unittest import mock
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            binary = root / "stock"
+            binary.write_bytes(b"fixture binary")
+            kwargs = dict(
+                server_exe=binary, bot_exe=binary, scenario_path=root / "s.txt",
+                run_dir=root / "run", seed=None, view_distance=4,
+                simulation_distance=None, max_players=None, compression=False,
+                required_mmc_count=None,
+            )
+            for lines, affected in (
+                (["start", "stop"], False),
+                (["start", "reject-log BAD", "stop"], False),
+                (["start", "stop", "reject-log BAD"], True),
+                (["start", "stop", "reject-log BAD", "reject-log FAIL"], True),
+            ):
+                with self.subTest(lines=lines):
+                    new = fast_scenario._compute_scenario_cache_key(expanded_lines=lines, **kwargs)
+                    # An empty discriminator reproduces the old cache hash exactly.
+                    with mock.patch.object(fast_scenario, "_FINAL_REJECT_DRAIN_CACHE", b""):
+                        old = fast_scenario._compute_scenario_cache_key(expanded_lines=lines, **kwargs)
+                    self.assertEqual(new != old, affected)
+
+
     def test_mod_directory_copies_direct_archives_and_rejects_empty_or_owned_source(self):
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)

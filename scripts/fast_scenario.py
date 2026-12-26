@@ -42,6 +42,8 @@ _CLAIMED_PORTS: set[int] = set()
 _DIGEST_LOCK = threading.Lock()
 _DIGEST_CACHE: dict[tuple[str, int, int], str] = {}
 PLUGINS_UNLOADED_RE = re.compile(r"All plugins unloaded successfully|The server has stopped\.")
+_FINAL_REJECT_DRAIN_CACHE = b"final-reject-after-drain-v1\0"
+_FINAL_REJECT_DRAIN_SECONDS = 5.0
 
 
 def _file_sha256(path: Path) -> str:
@@ -68,6 +70,14 @@ def _scenario_cache_dir() -> Path | None:
     return ROOT / "cache" / "fast-scenario-cache"
 
 
+def _trailing_reject_start(lines: list[str]) -> int:
+    """Index of the first final reject-log directive; earlier ones are point-in-time."""
+    end = len(lines)
+    while end and lines[end - 1].split(None, 1)[:1] == ["reject-log"]:
+        end -= 1
+    return end
+
+
 def _compute_scenario_cache_key(
     *,
     server_exe: Path,
@@ -84,6 +94,9 @@ def _compute_scenario_cache_key(
 ) -> str:
     h = hashlib.sha256()
     h.update(b"fast-scenario-cache-v1\0")
+    if _trailing_reject_start(expanded_lines) < len(expanded_lines):
+        # A pre-fix cached pass may have missed the final process-reader tail.
+        h.update(_FINAL_REJECT_DRAIN_CACHE)
     h.update(_file_sha256(server_exe).encode())
     h.update(b"\0")
     if bot_exe.is_file():
@@ -379,6 +392,7 @@ def run_scenario(
     bots: dict[str, subprocess.Popen[str]] = {}
     current_bot: subprocess.Popen[str] | None = None
     bot_expects: list[str] = []
+    final_log_rejects: list[re.Pattern[str]] = []
     reader_threads: list[threading.Thread] = []
 
     emitted_lines: list[str] = []
@@ -549,6 +563,7 @@ def run_scenario(
             return out
 
         expanded = expand_lines(scenario_path)
+        final_reject_start = _trailing_reject_start(expanded)
         cache_dir = _scenario_cache_dir() if (starts_empty and not no_cache and not keep_run_dir) else None
         cache_entry: Path | None = None
         if cache_dir is not None:
@@ -748,6 +763,11 @@ def run_scenario(
                 shutil.copytree(dp_src, dp_dst)
             elif verb == "reject-log":
                 rx = _compile_rx(arg)
+                if step_idx >= final_reject_start:
+                    # These final directives cover the completed scenario, including
+                    # the output queued after a child has already exited.
+                    final_log_rejects.append(rx)
+                    continue
                 matched = next((l for l in stream.slice_from(0) if rx.search(l)), None)
                 if matched is not None:
                     failures.append(f"reject-log matched forbidden line: {matched}")
@@ -785,6 +805,23 @@ def run_scenario(
             else:
                 raise RuntimeError(f"unsupported scenario verb: {verb}")
         cleanup_all()
+        if final_log_rejects:
+            # Process exit is not reader completion. Give the existing readers a
+            # bounded final drain; never report a clean log if any remains alive.
+            deadline = time.monotonic() + _FINAL_REJECT_DRAIN_SECONDS
+            for th in reader_threads:
+                if th.is_alive():
+                    th.join(timeout=max(0.0, deadline - time.monotonic()))
+            if any(th.is_alive() for th in reader_threads):
+                failures.append("final reject-log output drain timed out")
+            else:
+                final_lines = stream.slice_from(0)
+                for rx in final_log_rejects:
+                    matched = next((line for line in final_lines if rx.search(line)), None)
+                    if matched is not None:
+                        failures.append(f"reject-log matched forbidden line: {matched}")
+                        if fail_fast:
+                            break
         if bot_expects:
             all_lines = stream.slice_from(0)
             for be in bot_expects:
