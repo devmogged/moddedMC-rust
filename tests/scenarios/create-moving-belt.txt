@@ -75,7 +75,7 @@ cmd kinetics 2560 98 2560 0
 wait 0.5
 bot expect entity minecraft:item near 2561 102 2561 within 4 count 0
 bot expect entity minecraft:item_display near 2561.65 101.85 2560.5 within 0.5 count 1
-bot expect block 2562 101 2560 minecraft:note_block
+bot expect block 2562 101 2560 minecraft:calibrated_sculk_sensor[facing=south,power=8,sculk_sensor_phase=inactive,waterlogged=true]
 wait 0.5
 expect ^\[bot\] expect entity ok minecraft:item near 2561
 expect ^\[bot\] expect entity ok minecraft:item_display
