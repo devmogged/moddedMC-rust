@@ -12,6 +12,7 @@ import unittest
 from unittest.mock import patch
 
 import native_batch as batch
+from port_test_fixture import executable_stub
 
 
 class NativeBatchTest(unittest.TestCase):
@@ -269,7 +270,7 @@ for line in sys.stdin:
         for i in range(8):
             print('[bot] sound:', i, flush=True)
 """, encoding="utf-8")
-            stub.chmod(0o755)
+            stub = executable_stub(stub)
             mods = Path(tmp) / "mods"
             mods.mkdir()
             (mods / "sample.mmc").write_bytes(b"sample")

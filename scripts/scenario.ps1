@@ -266,6 +266,23 @@ function Resolve-ConfigDestination([string]$Path) {
     $candidate
 }
 
+function Set-ScenarioConfig([string]$SourcePath, [string]$DestinationPath, [switch]$Initial) {
+    $temporary = "$DestinationPath.$([guid]::NewGuid()).staging"
+    try {
+        [IO.File]::Copy($SourcePath, $temporary, $false)
+        # The capsule stays read-only. The private run copy must allow the next live update.
+        $staged = [IO.FileInfo]::new($temporary)
+        if ($staged.IsReadOnly) { $staged.IsReadOnly = $false }
+        if ($Initial -and -not [IO.File]::Exists($DestinationPath)) {
+            [IO.File]::Move($temporary, $DestinationPath)
+        } else {
+            [IO.File]::Replace($temporary, $DestinationPath, [NullString]::Value)
+        }
+    } finally {
+        [IO.File]::Delete($temporary)
+    }
+}
+
 $newRunDir = -not (Test-Path -LiteralPath $RunDir)
 if ($PackagedAssetsOnly -and -not $newRunDir) { throw '-PackagedAssetsOnly requires a fresh, absent RunDir' }
 $declaredBoots = 0
@@ -793,7 +810,7 @@ try {
                 if (-not $script:configDestinations.Add($destinationPath)) { throw "config-file destination already staged: $destination" }
                 if ((Get-Item -LiteralPath $sourcePath).Length -gt 64MB) { throw "config-file fixture exceeds 64 MiB: $source" }
                 New-Item -ItemType Directory -Force (Split-Path $destinationPath -Parent) | Out-Null
-                Copy-Item -LiteralPath $sourcePath -Destination $destinationPath -Force
+                Set-ScenarioConfig $sourcePath $destinationPath -Initial
             }
             'config-update' {
                 if (-not $script:p -or $script:p.HasExited) { throw 'config-update requires a running server' }
@@ -816,13 +833,7 @@ try {
                 }
                 $sourceFile = Get-Item -LiteralPath $sourcePath
                 if ($sourceFile.Length -gt 64MB) { throw "config-update fixture exceeds 64 MiB: $source" }
-                $temporary = "$destinationPath.$([guid]::NewGuid()).staging"
-                try {
-                    [IO.File]::Copy($sourcePath, $temporary, $false)
-                    [IO.File]::Replace($temporary, $destinationPath, [NullString]::Value)
-                } finally {
-                    [IO.File]::Delete($temporary)
-                }
+                Set-ScenarioConfig $sourcePath $destinationPath
             }
             'start' {
                 if ($arg -and $arg -ne 'frozen') { throw "unknown start mode: $arg" }

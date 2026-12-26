@@ -1286,9 +1286,11 @@ def run_scenario(
                         raise RuntimeError("config-update requires the live server and its staged regular target")
                     dst_p.parent.mkdir(parents=True, exist_ok=True)
                     fd, tmp = tempfile.mkstemp(prefix=".config-", dir=dst_p.parent)
-                    os.close(fd)
                     try:
-                        shutil.copy2(src_p, tmp)
+                        # Frozen inputs are read-only. Preserve the temporary file's own
+                        # mode so a later atomic update can replace it on Windows.
+                        with os.fdopen(fd, "wb") as staged, src_p.open("rb") as source:
+                            shutil.copyfileobj(source, staged)
                         os.replace(tmp, dst_p)
                     finally:
                         Path(tmp).unlink(missing_ok=True)

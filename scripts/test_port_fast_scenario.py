@@ -17,6 +17,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import fast_scenario
+from port_test_fixture import executable_stub
 import port_trial
 
 
@@ -76,7 +77,7 @@ class TestFastScenario(unittest.TestCase):
                 "    elif c == 'stop': break\n",
                 encoding="utf-8",
             )
-            os.chmod(mock_srv, 0o755)
+            mock_srv = executable_stub(mock_srv)
             scen = td_path / "sample.txt"
             scen.write_text("start\nawait-cmd 3 PONG_OK && ping\nprobe actors count\nexpect \\[probe\\] actors=19$\nreject BAD\nstop\n", encoding="utf-8")
             res = fast_scenario.run_scenario(scen, server_exe=mock_srv, bot_exe=mock_srv, quiet=True)
@@ -475,7 +476,7 @@ class TestFastScenario(unittest.TestCase):
                 "for line in sys.stdin:\n    if line.strip() == 'stop': break\n",
                 encoding="utf-8",
             )
-            os.chmod(stub, 0o755)
+            stub = executable_stub(stub)
             recipe = root / "explicit.txt"
             recipe.write_text(f"mods {legacy}\nstart\nawait 5 ^STAGED:legacy\\.jar,sample\\.mmc$\nstop\n", encoding="utf-8")
             run = root / "run"
@@ -506,8 +507,7 @@ class TestFastScenario(unittest.TestCase):
                 "        print('ok: unrelated', flush=True)\n"
                 "        if not seen: print('[bot] did: ' + cmd, flush=True)\n"
                 "        seen = True\n", encoding="utf-8")
-            for path in (server, bot):
-                path.chmod(0o755)
+            server, bot = executable_stub(server), executable_stub(bot)
             scenario = root / "repeat.txt"
             scenario.write_text(f"start\nbotstart tester\nbot {cmd}\nbot {cmd}\nbot quit\nstop\n", encoding="utf-8")
             result = fast_scenario.run_scenario(
@@ -558,7 +558,7 @@ class TestFastScenario(unittest.TestCase):
                 "print('moddedmc: loaded 1 mods in 5ms', flush=True)\n"
                 "print('Started server; took 5ms', flush=True)\n"
                 "for line in sys.stdin:\n    if line.strip() == 'stop': break\n", encoding="utf-8")
-            server.chmod(0o755)
+            script, server = server, executable_stub(server)
             scenario = root / "two-boots.txt"
             scenario.write_text("start\nstop\nstart\nstop\n", encoding="utf-8")
             result = fast_scenario.run_scenario(
@@ -572,7 +572,7 @@ class TestFastScenario(unittest.TestCase):
                 scenario, server_exe=server, bot_exe=server, mods=[package], strict_proof=True,
                 required_mmc_count=2, run_dir_override=root / "bad", quiet=True)
             self.assertFalse(result.passed)
-            server.write_text(server.read_text(encoding="utf-8") +
+            script.write_text(script.read_text(encoding="utf-8") +
                               "print('moddedmc: create: registration failed', flush=True)\n", encoding="utf-8")
             result = fast_scenario.run_scenario(
                 scenario, server_exe=server, bot_exe=server, mods=[package], strict_proof=True,
@@ -598,7 +598,7 @@ class TestFastScenario(unittest.TestCase):
                 "print('Started server; took 5ms', flush=True)\n"
                 "for line in sys.stdin:\n    if line.strip() == 'stop': break\n",
                 encoding="utf-8")
-            server.chmod(0o755)
+            script, server = server, executable_stub(server)
             scenario = root / "selected.txt"
             for i, declaration in enumerate(("", "mods target/mods/create.mmc\n",
                                              "mods target/mods/create.mmc target/mods/createaddition.mmc\n")):
@@ -616,7 +616,7 @@ class TestFastScenario(unittest.TestCase):
             self.assertFalse(result.passed)
             self.assertFalse((root / "missing").exists())
             scenario.write_text("start\nstop\n", encoding="utf-8")
-            server.write_text(server.read_text(encoding="utf-8") + "Path('mods/extra.mmc').write_bytes(b'late')\n",
+            script.write_text(script.read_text(encoding="utf-8") + "Path('mods/extra.mmc').write_bytes(b'late')\n",
                               encoding="utf-8")
             result = fast_scenario.run_scenario(
                 scenario, server_exe=server, bot_exe=server, mods_dir=kit, strict_proof=True, run_dir_override=root / "extra", quiet=True)
@@ -841,7 +841,7 @@ class TestFastScenarioCacheAndShutdown(unittest.TestCase):
                 f"        break\n",
                 encoding="utf-8",
             )
-            stub.chmod(0o755)
+            stub = executable_stub(stub)
             sc = root / "s.txt"
             sc.write_text("start\nexpect Started server\nstop\n", encoding="utf-8")
             with mock.patch.dict(os.environ, {"MMC_FAST_SCENARIO_CACHE_DIR": str(cache_dir),
