@@ -175,6 +175,8 @@ class CapacityTests(unittest.TestCase):
         (repo / "companion/gradle/wrapper/gradle-wrapper.properties").write_text("distributionUrl=x\n")
         (repo / "tests/client/a.txt").write_text("start\nstop\n")
         (repo / "tests/client/b.txt").write_text("start\nstop\n")
+        for name in "cdefg":
+            (repo / f"tests/client/{name}.txt").write_text("start\nstop\n")
         (repo / "client-testkit").mkdir()
         (repo / "client-testkit/settings.gradle").write_text("// tracked mirror authority\n")
         (repo / "client-testkit/build.gradle").write_text("// tracked runtime verification\n")
@@ -208,10 +210,29 @@ class CapacityTests(unittest.TestCase):
             rc = cohort.prepare_stock([str(out), *flags])
         self.assertEqual(rc, 0)
         plan = cohort.read_json(out / "cohort.json")
-        self.assertEqual(len(plan["tasks"]), 2)
-        self.assertEqual([t["scenario"] for t in plan["tasks"]], ["a", "b"])
-        self.assertEqual(plan["tasks"][1]["port"] - plan["tasks"][0]["port"], 2)
+        self.assertEqual(len(plan["tasks"]), 1)
+        self.assertEqual(plan["tasks"][0]["scenarios"], ["a", "b"])
         self.assertTrue(all("linux_natives" not in t["rig"] for t in plan["tasks"]))
+
+        cold = root / "draft-cold"
+        with patch.object(native_batch, "ROOT", repo):
+            self.assertEqual(cohort.prepare_stock([str(cold), *flags, "--batch-size", "1"]), 0)
+        cold_plan = cohort.read_json(cold / "cohort.json")
+        self.assertEqual(len(cold_plan["tasks"]), 2)
+        self.assertEqual([t["scenario"] for t in cold_plan["tasks"]], ["a", "b"])
+        self.assertEqual(cold_plan["tasks"][1]["port"] - cold_plan["tasks"][0]["port"], 2)
+
+        mixed = root / "draft-mixed"
+        more = [arg for name in "cdefg" for arg in ("--scenario", name)]
+        with patch.object(native_batch, "ROOT", repo), patch.object(cohort, "pick_free_port_base", return_value=40000) as choose:
+            self.assertEqual(cohort.prepare_stock([str(mixed), *flags, *more]), 0)
+        choose.assert_called_once_with(7)
+        mixed_plan = cohort.read_json(mixed / "cohort.json")
+        self.assertEqual([row["port"] for row in mixed_plan["tasks"]], [40000, 40012])
+        self.assertEqual(mixed_plan["tasks"][0]["scenarios"], list("abcdef"))
+        self.assertEqual(mixed_plan["tasks"][1]["scenario"], "g")
+        _, ports = cohort.precheck(mixed_plan, 1)
+        self.assertEqual(ports, set(range(40000, 40014)))
 
         mirror = root / "mirror"
         mirror.mkdir()
@@ -222,11 +243,11 @@ class CapacityTests(unittest.TestCase):
             self.assertEqual(cohort.prepare_stock(
                 [str(selected), *flags, "--linux-natives", str(mirror)]), 0)
             pinned = cohort.read_json(selected / "cohort.json")
+            self.assertEqual(len(pinned["tasks"]), 1)
             for task in pinned["tasks"]:
                 self.assertEqual(task["rig"]["linux_natives"], dict(
                     path=str(mirror), sha256=cohort.LINUX_NATIVE_MIRROR_SHA256))
-                self.assertIn("scenario", task)
-                self.assertNotIn("scenarios", task)
+                self.assertEqual(task["scenarios"], ["a", "b"])
             for i, invalid in enumerate((root / "missing", wrong)):
                 rejected = root / f"rejected-{i}"
                 with self.assertRaises(SystemExit) as error:
