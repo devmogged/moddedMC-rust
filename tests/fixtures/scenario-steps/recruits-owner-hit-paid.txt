@@ -52,6 +52,13 @@ cmd tag @e[type=minecraft:villager,tag=!neutral_guard,nbt={data:{moddedmc:{mob:"
 await 15 Added tag 'other_guard'
 bot cmd recruits passive
 await 15 Order passive: updated 1/1
+# Give the second paid guard its own fixed post before its owner steps away.
+cmd tp bob 1034.5 101 1025.5
+await-cmd 15 ^Test passed && execute positioned 1034.5 101 1025.5 if entity @a[name=bob,distance=..0.25]
+bot cmd recruits hold-here
+await 15 Order hold-here: updated 1/1
+cmd tp @e[tag=other_guard,limit=1] 1034.5 101 1025.5
+await-cmd 15 ^Test passed && execute positioned 1034.5 101 1025.5 if entity @e[tag=other_guard,distance=..0.5]
 cmd tp bob 1035.5 101 1020.5
 # Preserve unobstructed sight across the gap, but prevent a melee hit
 # from moving the other guard before both permission checks.
@@ -67,7 +74,7 @@ cmd tick step 60
 await-cmd 20 has the following entity data: 60s$ && data get entity @e[tag=probe_clock,limit=1] Age
 cmd execute as @e[tag=neutral_guard,limit=1] on target run tag @s add targeted_before_hit
 cmd execute if entity @e[tag=neutral_guard] if entity @e[tag=other_guard] unless entity @e[tag=targeted_before_hit]
-await 10 ^Test passed\. Count: 1$
+await 10 ^Test passed$
 cmd tick unfreeze
 botselect alice
 cmd execute at @e[tag=other_guard,limit=1] run tp alice ~ ~ ~-1.5
@@ -79,4 +86,4 @@ await-cmd 15 ^Test passed\. Count: 1$ && execute as @e[tag=other_guard,limit=1] 
 cmd execute as @a[name=alice] on attacker run tag @s add hurt_the_owner
 cmd execute as @e[tag=neutral_guard,limit=1] on attacker run tag @s add hurt_the_guard
 cmd execute if entity @e[tag=other_guard] unless entity @e[tag=hurt_the_owner] unless entity @e[tag=hurt_the_guard]
-await 10 ^Test passed\. Count: 1$
+await 10 ^Test passed$

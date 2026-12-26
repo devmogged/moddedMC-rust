@@ -14,7 +14,7 @@ cmd tick step 80
 await-cmd 20 has the following entity data: 80s$ && data get entity @e[tag=clear_clock,limit=1] Age
 cmd execute as @e[tag=neutral_guard,limit=1] on target run tag @s add stale_target
 cmd execute if entity @e[tag=neutral_guard] if entity @e[tag=other_guard] unless entity @e[tag=stale_target]
-await 10 ^Test passed\. Count: 1$
+await 10 ^Test passed$
 cmd tick unfreeze
 cmd execute at @e[tag=other_guard,limit=1] run tp alice ~ ~ ~-1.5
 await-cmd 15 ^Test passed && execute at @e[tag=other_guard,limit=1] if entity @a[name=alice,distance=..2]

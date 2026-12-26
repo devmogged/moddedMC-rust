@@ -307,7 +307,7 @@ jobs:
           await-cmd 20 has the following entity data: 80s$ && data get entity @e[tag=old_clock,limit=1] Age
           cmd execute as @e[tag=neutral_guard,limit=1] on target run tag @s add pre_fix_target
           cmd execute if entity @e[tag=neutral_guard] if entity @e[tag=other_guard] unless entity @e[tag=pre_fix_target]
-          await 10 ^Test passed\. Count: 1$
+          await 10 ^Test passed$
           cmd tick unfreeze
           bot quit
           botselect bob
@@ -315,12 +315,14 @@ jobs:
           reject-log (?i)panicked at|duplicate.*uuid|\[bot\] error
           stop
           SCENARIO
-          pwsh -NoProfile -File scripts/scenario.ps1 -Scenario "$before" -RunDir run/ci-recruits-old-owner-hit -Port 30267 -Seed 1799152104185914547 -DefaultSimulationDistance 6 -Compression -RequiredMmcCount 1 -NoCache -FailFast -Exe "$host" -BotExe "$bot" -ModsDirectory "$oldmods"
+          result=0
+          pwsh -NoProfile -File scripts/scenario.ps1 -Scenario "$before" -RunDir run/ci-recruits-old-owner-hit -Port 30267 -Seed 1799152104185914547 -DefaultSimulationDistance 6 -Compression -RequiredMmcCount 1 -NoCache -FailFast -Exe "$host" -BotExe "$bot" -ModsDirectory "$oldmods" || result=1
           port=30271
           for case in owner-hit messenger-attention-release caravan-guards caravan-restart protect-acquisition honey-reserve mounted-owner-follow wood-door-follow faction-hire-caps faction-hire-member honey-tagged-bowl honey-tagged-bowl-interrupted idle-attention; do
-            pwsh -NoProfile -File scripts/scenario.ps1 -Scenario "tests/scenarios/recruits-$case.txt" -RunDir "run/ci-recruits-$case" -Port "$port" -Seed 1799152104185914547 -DefaultSimulationDistance 6 -Compression -RequiredMmcCount 1 -NoCache -FailFast -Exe "$host" -BotExe "$bot" -ModsDirectory "$mods"
+            pwsh -NoProfile -File scripts/scenario.ps1 -Scenario "tests/scenarios/recruits-$case.txt" -RunDir "run/ci-recruits-$case" -Port "$port" -Seed 1799152104185914547 -DefaultSimulationDistance 6 -Compression -RequiredMmcCount 1 -NoCache -FailFast -Exe "$host" -BotExe "$bot" -ModsDirectory "$mods" || result=1
             port=$((port + 1))
           done
+          exit "$result"
       - name: Prune engine workspace crates before caching
         if: steps.cargo_cache.outputs.cache-hit != 'true'
         working-directory: engine
