@@ -1,0 +1,149 @@
+name: Exact Volitans venom timer before and after
+
+# Temporary draft-only stock package comparison, measured native ticks.
+# Not a required gate, creates no release or externally served asset.
+on:
+  pull_request:
+    types: [synchronize]
+    paths: [.github/workflows/saints-volitans-venom-check.yml]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: saints-volitans-venom-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  gameplay:
+    if: >-
+      github.repository == 'devmogged/moddedMC-rust' && github.event.number == 4932 &&
+      github.event.pull_request.draft == true &&
+      github.event.pull_request.head.repo.full_name == 'devmogged/moddedMC-rust' &&
+      github.event.pull_request.head.ref == 'dot/saints-volitans-venom-entity-clock'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      MC_VERSION: '26.3'
+      CARGO_INCREMENTAL: '0'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          submodules: recursive
+          fetch-depth: 20
+          persist-credentials: false
+      - name: Verify the checkout and record the exact pair
+        shell: bash
+        run: |
+          set -euo pipefail
+          expected=$(jq -er '.pull_request.head.sha' "$GITHUB_EVENT_PATH")
+          jq -e --arg sha "$expected" --arg branch 'dot/saints-volitans-venom-entity-clock' --argjson number 4932 '.number == $number and .pull_request.draft == true and .pull_request.state == "open" and .pull_request.head.sha == $sha and .pull_request.head.ref == $branch and .pull_request.head.repo.full_name == "devmogged/moddedMC-rust" and .pull_request.base.repo.full_name == "devmogged/moddedMC-rust" and .pull_request.base.ref == "main"' "$GITHUB_EVENT_PATH"
+          test "$(git rev-parse HEAD)" = "$expected"
+          test "$(git rev-parse HEAD^)" = "a6d575e3cd8d01ab9d177a3cbe6662ef363cfb80"
+          test "$(git diff --name-only HEAD^ HEAD)" = ".github/workflows/saints-volitans-venom-check.yml"
+          git cat-file -e '2a0946cf0b309823e8129d38028cdda34ccebec7:mods/saints-dragons/src/roster.rs'
+          git cat-file -e '2a0946cf0b309823e8129d38028cdda34ccebec7:mods/saints-dragons/src/combat_volitans.rs'
+          engine=$(git rev-parse HEAD:engine/pumpkin)
+          test "$engine" = "876ed03cefe10107e595fd8aafaf137ba7d39b6f"
+          test "$(git -C engine/pumpkin rev-parse HEAD)" = "$engine"
+          printf 'Consumer: %s\n\nEngine: %s\n' "$expected" "$engine" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            engine/target/pack/build
+          key: saints-readonly-${{ runner.os }}-${{ github.sha }}
+          restore-keys: |
+            cargo-v1-perf-gate-pack-${{ runner.os }}-${{ hashFiles('engine/Cargo.lock', 'rust-toolchain.toml', 'engine/.cargo/config.toml') }}-
+            cargo-v1-perf-gate-pack-${{ runner.os }}-
+      - name: Test and package the stock Saints mod
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo test --locked -p moddedmc-api --lib
+          cargo test --locked -p saints-dragons --lib
+          pwsh -NoProfile -File scripts/pack-mod.ps1 -Crate saints-dragons
+          git diff --quiet -- Cargo.lock
+      - name: Prepare the verified Minecraft server data
+        shell: bash
+        run: |
+          set -euo pipefail
+          manifest=$(curl -fsSL --retry 3 https://piston-meta.mojang.com/mc/game/version_manifest_v2.json)
+          version_url=$(jq -er --arg version "$MC_VERSION" '.versions[] | select(.id == $version) | .url' <<< "$manifest")
+          metadata=$(curl -fsSL --retry 3 "$version_url")
+          url=$(jq -er '.downloads.server.url' <<< "$metadata")
+          digest=$(jq -er '.downloads.server.sha1' <<< "$metadata")
+          jar="$RUNNER_TEMP/saints-server.jar"
+          curl -fsSL --retry 3 "$url" -o "$jar"
+          printf '%s  %s\n' "$digest" "$jar" | sha1sum --check
+          echo "PUMPKIN_MINECRAFT_SERVER_JAR=$jar" >> "$GITHUB_ENV"
+      - name: Build the matched host and bot
+        working-directory: engine
+        run: cargo build --locked --profile pack -p pack-dev -p moddedmc-bot
+      - name: Replay the pre-fix actual venom arrows and unchanged frozen-AI countdown
+        shell: bash
+        run: |
+          set -euo pipefail
+          base="2a0946cf0b309823e8129d38028cdda34ccebec7"
+          paths=(mods/saints-dragons/src/roster.rs mods/saints-dragons/src/combat_volitans.rs)
+          for path in "${paths[@]}"; do
+            git show "$base:$path" > "$path"
+            test "$(git hash-object "$path")" = "$(git rev-parse "$base:$path")"
+          done
+          pwsh -NoProfile -File scripts/pack-mod.ps1 -Crate saints-dragons
+          sha256sum engine/target/pack/pack-dev engine/target/pack/moddedmc-bot target/mods/saints-dragons.mmc
+          python3 - <<'PY'
+          from pathlib import Path
+          source = Path("tests/scenarios/saints-dragons-volitans-venom-clock.txt")
+          lines = source.read_text().splitlines()
+          suffix = ' data."saintsdragons:volitans_venom_neutralized".ticks'
+          counts = {"venom_frozen": 0, "venom_active": 0}
+          for i, line in enumerate(lines):
+              for tag in counts:
+                  command = f'data get entity @e[tag={tag},limit=1]' + suffix
+                  if line.startswith("await-cmd 10 following entity data: ") and line.endswith(" && " + command):
+                      index = counts[tag]
+                      counts[tag] += 1
+                      if tag == "venom_frozen" or index == 0:
+                          expected = "600"
+                      elif index == 3:
+                          expected = "0"
+                      else:
+                          expected = "(?:[1-9][0-9]?|[1-5][0-9]{2}|600)"
+                      lines[i] = f"await-cmd 10 following entity data: {expected}$ && " + command
+          assert counts == {"venom_frozen": 4, "venom_active": 4}, counts
+          lines[0] = "# Pre-fix: the same actual venom arrows, but the frozen-AI timer cannot advance."
+          source.with_name(".saints-volitans-before.txt").write_text("\n".join(lines) + "\n")
+          PY
+          pwsh -NoProfile -File scripts/scenario.ps1 -Scenario tests/scenarios/.saints-volitans-before.txt \
+            -RunDir run/saints-volitans-venom-before -Port 25821 -Seed 7526 -RequiredMmcCount 1 -Fresh -FailFast -NoCache -Keep | tee "$RUNNER_TEMP/volitans-before.log"
+          python3 scripts/port_tick_receipt.py "$RUNNER_TEMP/volitans-before.log" --ticks 20 --unchanged \
+            --command 'data get entity @e[tag=venom_frozen,limit=1] data."saintsdragons:volitans_venom_neutralized".ticks'
+          for path in "${paths[@]}"; do git show HEAD^:"$path" > "$path"; done
+          git diff --quiet HEAD -- "${paths[@]}" Cargo.lock
+      - name: Replay the corrected ordinary package and verify both actual countdown receipts
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m unittest discover -s scripts -p test_port_tick_receipt.py
+          pwsh -NoProfile -File scripts/pack-mod.ps1 -Crate saints-dragons
+          sha256sum engine/target/pack/pack-dev engine/target/pack/moddedmc-bot target/mods/saints-dragons.mmc
+          pwsh -NoProfile -File scripts/scenario.ps1 -Scenario tests/scenarios/saints-dragons-volitans-venom-clock.txt \
+            -RunDir run/saints-volitans-venom-after -Port 25822 -Seed 7526 -RequiredMmcCount 1 -Fresh -FailFast -NoCache -Keep | tee "$RUNNER_TEMP/volitans-after.log"
+          for tag in venom_frozen venom_active; do
+            python3 scripts/port_tick_receipt.py "$RUNNER_TEMP/volitans-after.log" --ticks 20 \
+              --command "data get entity @e[tag=$tag,limit=1] data.\"saintsdragons:volitans_venom_neutralized\".ticks"
+          done
+      - name: Show actual arrow and countdown observations on failure
+        if: failure()
+        shell: bash
+        run: |
+          for path in run/saints-volitans-venom-*/scenario.log; do
+            if test -f "$path"; then
+              echo "$path"
+              grep -E 'Test passed|Test failed|following entity data|venom|Summoned|sprint.report' "$path" | tail -n 100 || :
+            fi
+          done
