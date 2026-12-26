@@ -848,6 +848,17 @@ An optional `scatter` object carries `part`, inclusive one-based u32
 the basis and origin. Consecutive samples of the same template and seed
 interpolate over one client tick. The descriptor is constant size regardless
 of instance count; the authored render limit bounds the emitted geometry.
+The optional `actor` object is version 1 of the named nonliving interaction
+actor's visual profile: `orientation` is `motion` or fixed world `upright`,
+`material` is `cutout` or `translucent`, and `argb` is an exact unsigned
+32-bit packed tint (cutout requires alpha 255). Missing actor style preserves
+the current motion-derived yaw/pitch, opaque white and cutout. Upright fixes
+both render rotations to world axes; it does not alter the actor's motion.
+Translucent submission uses the same authored pose, texture and model with the
+specified tint/opacity. Invisible glowing outline remains the original
+outline pass. A style-only change preserves pose age. The mod, not this
+channel, maintains any saved semantic phase and reasserts it after load.
+
 The host sends changed state,
 replays to newly tracking players, and refreshes unchanged entries every 450
 ticks for companions that negotiate capability `0x00000200` (or every 45 ticks

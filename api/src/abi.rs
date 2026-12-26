@@ -10004,6 +10004,30 @@ pub struct NamedProjectilesV3 {
     pub assign: unsafe extern "C" fn(EntityRef, Str) -> bool,
 }
 
+/// Optional visual-only presentation of a named, registered nonliving actor.
+pub const NAMED_ACTOR_PRESENTATION: &str = "moddedmc:named_actor_presentation";
+
+/// Borrowed visual fields for the complete replacement profile. No actor physics is changed.
+#[repr(C)]
+pub struct NamedActorVisual {
+    pub pose: Str,
+    pub variant: Str,
+    /// -1 links no fallback; otherwise the live stock block-display entity ID.
+    pub fallback: i32,
+    /// 0 preserves motion-oriented rendering; 1 fixes the rig upright in world axes.
+    pub orientation: u8,
+    /// 0 cutout (opaque tint only); 1 translucent (any alpha).
+    pub material: u8,
+    pub argb: u32,
+}
+
+/// Independently named optional visual-only presentation table.
+#[repr(C)]
+pub struct NamedActorPresentationV1 {
+    pub size: usize,
+    pub set: unsafe extern "C" fn(EntityRef, *const NamedActorVisual) -> bool,
+}
+
 /// The saved stack is borrowed for the callback; return the exact count consumed.
 pub type DispenseItemFn = unsafe extern "C" fn(WorldRef, Pos, u8, Str) -> u8;
 
