@@ -1,0 +1,13 @@
+{
+  "pack": {
+    "description": "Preserve ordinary dragon food members but exclude hearty meals in the six selected tags",
+    "min_format": [
+      97,
+      1
+    ],
+    "max_format": [
+      97,
+      1
+    ]
+  }
+}
