@@ -4450,6 +4450,8 @@ pub struct VanillaTargetMeleeV1 {
 /// an already-invoked generic modifier owned by this same module is not duplicated.
 pub const TARGET_PRIMARY_MELEE: &str = "moddedmc:target_primary_melee";
 
+/// Optional target-owner modifier for direct primary hits with a nonempty item.
+/// Shares the registered callback slot with the older vanilla-only interface.
 #[repr(C)]
 pub struct TargetPrimaryMeleeV1 {
     pub size: usize,

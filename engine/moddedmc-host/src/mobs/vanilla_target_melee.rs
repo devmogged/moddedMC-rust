@@ -147,7 +147,7 @@ fn direct_vanilla_hit(item: &Item, target: &dyn EntityBase, damage: f32) -> f32 
     vanilla_item_id(item).map_or(damage, |id| apply(callback, id, kind, damage))
 }
 
-fn matches_nonempty_hand(item: &Item, held: &ItemStack) -> bool {
+const fn matches_nonempty_hand(item: &Item, held: &ItemStack) -> bool {
     !held.is_empty() && held.item.id == item.id
 }
 
