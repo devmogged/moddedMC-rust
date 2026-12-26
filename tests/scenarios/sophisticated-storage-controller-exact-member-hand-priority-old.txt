@@ -145,6 +145,19 @@ bot inventory-close
 await 12 ^\[bot\] did: inventory-close$
 cmd item replace entity RankKeeper hotbar.4 with minecraft:copper_ingot[minecraft:custom_data={MemberRank:3301}] 10
 cmd item replace entity RankKeeper hotbar.7 with minecraft:copper_ingot[minecraft:custom_data={MemberRank:3303}] 3
+# Read-only failure localization: inspect exact current physical sources, all original conjunction clauses and each loose item identity. Do not change any offer, world tick control or original gate.
+cmd data get block 1027 100 1028
+cmd data get block 1029 100 1028
+cmd data get entity RankKeeper Inventory
+cmd data get entity RankKeeper SelectedItemSlot
+cmd execute as @e[type=minecraft:item] run data get entity @s
+cmd execute if data block 1027 100 1028 Items[{Slot:0b,id:"minecraft:copper_ingot",count:60,components:{"minecraft:custom_data":{MemberRank:3301}}}]
+cmd execute unless data block 1027 100 1028 Items[{Slot:1b}]
+cmd execute if data block 1029 100 1028 Items[{Slot:0b,id:"minecraft:copper_ingot",count:60,components:{"minecraft:custom_data":{MemberRank:3301}}}]
+cmd execute unless data block 1029 100 1028 Items[{Slot:1b}]
+cmd execute if data entity RankKeeper Inventory[{Slot:4b,id:"minecraft:copper_ingot",count:10,components:{"minecraft:custom_data":{MemberRank:3301}}}]
+cmd execute if data entity RankKeeper Inventory[{Slot:7b,id:"minecraft:copper_ingot",count:3,components:{"minecraft:custom_data":{MemberRank:3303}}}]
+cmd execute unless entity @e[type=minecraft:item]
 await-cmd 15 \bCONTROLLER_MEMBER_HAND_PREIMAGE$ && execute if data block 1027 100 1028 Items[{Slot:0b,id:"minecraft:copper_ingot",count:60,components:{"minecraft:custom_data":{MemberRank:3301}}}] unless data block 1027 100 1028 Items[{Slot:1b}] if data block 1029 100 1028 Items[{Slot:0b,id:"minecraft:copper_ingot",count:60,components:{"minecraft:custom_data":{MemberRank:3301}}}] unless data block 1029 100 1028 Items[{Slot:1b}] if data entity RankKeeper Inventory[{Slot:4b,id:"minecraft:copper_ingot",count:10,components:{"minecraft:custom_data":{MemberRank:3301}}}] if data entity RankKeeper Inventory[{Slot:7b,id:"minecraft:copper_ingot",count:3,components:{"minecraft:custom_data":{MemberRank:3303}}}] unless entity @e[type=minecraft:item] run say CONTROLLER_MEMBER_HAND_PREIMAGE
 cmd tp RankKeeper 1028.5 100 1025.5 0 25
 await 12 \[bot\] teleported to .*1028\.5.*100\.0.*1025\.5
