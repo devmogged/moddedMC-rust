@@ -1,0 +1,112 @@
+name: Recruits admin relocation (draft only)
+
+# One isolated actual admin relocation using exact existing stock runtime.
+# Temporary qualification only; no release, deployment or required-gate changes.
+on:
+  pull_request:
+    types: [synchronize]
+    paths: [".github/workflows/recruits-admin-owner-relocation-proof.yml"]
+permissions:
+  contents: read
+jobs:
+  stock:
+    if: github.repository == 'devmogged/moddedMC-rust' && github.event.pull_request.number == 5046 && github.event.pull_request.draft == true && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.base.repo.full_name == github.repository && github.event.pull_request.head.ref == 'dot/recruits-admin-owner-relocation' && github.event.pull_request.base.ref == 'main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Qualify actual paid admin relocation and cold mount custody
+        run: |
+          set -euo pipefail
+          merge=$(git rev-parse HEAD)
+          head=$(python3 -c 'import json,os; print(json.load(open(os.environ["GITHUB_EVENT_PATH"]))["pull_request"]["head"]["sha"])')
+          product=326e70c207111376b253f1c11089d2fbd6bb6be7
+          base=645840d442ac789f5bb63357b478890c131382c2
+          host_rev=e4d10ce1ee162eccc30aa8a4df1df7c78c679d63
+          test "$(git rev-parse "$merge^2")" = "$head"
+          test "$(git rev-parse "$head^")" = "$product"
+          test "$(git rev-parse "$product^")" = "$base"
+          test "$(git rev-parse "$product^{tree}")" = "6489019cfa642a5ad18c9ff3ac76f4640028c496"
+          test "$(git diff --name-only "$product" "$head")" = ".github/workflows/recruits-admin-owner-relocation-proof.yml"
+          test "$(git diff --name-only "$base" "$product")" = "$(printf '%s\n' scripts/qualify-recruits-admin-relocation.sh scripts/recruits_admin_relocation_ids.py scripts/test_port_recruits_admin_relocation_ids.py tests/scenarios/recruits-admin-owner-relocation.txt)"
+          # The engine is a separate workspace with its own Cargo.lock. Check its
+          # complete tree and every inherited build input, and the exact mod source.
+          # The root lock's unrelated Legendary Monsters dev edge is used only in
+          # the current locked package build below, not in the prebuilt engine.
+          for path in engine api .cargo .gitmodules Cargo.toml rust-toolchain.toml shared host packer packs mods/recruits; do
+              test "$(git rev-parse "$host_rev:$path")" = "$(git rev-parse "$product:$path")"
+          done
+          test "$(git rev-parse "$product:engine/pumpkin")" = 876ed03cefe10107e595fd8aafaf137ba7d39b6f
+          work=$(mktemp -d "$RUNNER_TEMP/recruits-admin-relocation.XXXXXXXX")
+          trap 'rm -rf -- "$work"; git checkout --detach "$merge"' EXIT
+          curl --proto '=https' --proto-redir '=https' --fail --silent --show-error --location --max-time 180 --max-filesize 30862670 \
+              "https://github.com/devmogged/moddedMC-rust/releases/download/linux-binaries/linux-x86_64-$host_rev.tar.gz" \
+              --output "$work/host.tar.gz"
+          test "$(wc -c < "$work/host.tar.gz" | tr -d '[:space:]')" = 30862670
+          printf '%s  %s\n' cccb990c096eeca6811f44d093d42abecb2c4d7b1f3a87805c9e1717251872e0 "$work/host.tar.gz" | sha256sum -c -
+          python3 - "$work/host.tar.gz" "$work/host" "$host_rev" <<'PY'
+          from pathlib import Path
+          import shutil
+          import sys
+          import tarfile
+
+          dest = Path(sys.argv[2])
+          dest.mkdir()
+          expected = {"pack-dev", "moddedmc-bot", "commit.txt"}
+          with tarfile.open(sys.argv[1], "r:gz") as archive:
+              entries = archive.getmembers()
+              if len(entries) != 3 or {entry.name for entry in entries} != expected:
+                  raise ValueError("unexpected official host members")
+              for entry in entries:
+                  bound = 128 if entry.name == "commit.txt" else 256 * 1024 * 1024
+                  if not entry.isfile() or not 0 < entry.size <= bound:
+                      raise ValueError("unexpected official host member")
+                  path = dest / entry.name
+                  with archive.extractfile(entry) as source, path.open("xb") as out:
+                      shutil.copyfileobj(source, out)
+                  if path.stat().st_size != entry.size:
+                      raise ValueError("truncated official host member")
+                  if entry.name != "commit.txt":
+                      path.chmod(0o700)
+          if (dest / "commit.txt").read_text(encoding="ascii").strip() != sys.argv[3]:
+              raise ValueError("wrong official host revision")
+          PY
+          git checkout --detach "$product"
+          test "$(git rev-parse HEAD)" = "$product"
+          if [[ -n "${MODDEDMC_ASSET_JARS-}" ]] || [[ -d cache && -n "$(find cache -maxdepth 1 -type f -name '*.jar' -print -quit)" ]]; then
+              echo 'Unexpected external asset input in stock qualification' >&2
+              exit 1
+          fi
+          if git ls-tree -r --name-only "$product" -- mods/recruits | grep -Ei '\.(ogg|wav|mp3|flac|m4a|opus|aac|mid|midi)$'; then
+              echo 'Audio inputs are outside this proof' >&2
+              exit 1
+          fi
+          export MODDEDMC_PACKAGED_ASSETS_ONLY=1
+          export CARGO_TARGET_DIR="$work/target"
+          cargo build --locked --profile pack -p recruits
+          CARGO_NET_OFFLINE=true pwsh -NoProfile -File scripts/pack-mod.ps1 -Crate recruits -OutDir "$work/mods"
+          git diff --exit-code -- Cargo.lock engine/Cargo.lock
+          sha256sum "$work/host/pack-dev" "$work/host/moddedmc-bot" "$CARGO_TARGET_DIR/pack/librecruits.so" "$work/mods/recruits.mmc"
+          python3 - "$work" <<'PY'
+          from pathlib import Path
+          import json
+          import sys
+          import zipfile
+
+          work = Path(sys.argv[1])
+          with zipfile.ZipFile(work / "mods/recruits.mmc") as archive:
+              names = archive.namelist()
+              if len(names) != len(set(names)) or any(archive.getinfo(n).orig_filename != n for n in names):
+                  raise ValueError("ambiguous stock package members")
+              if any(Path(n).suffix.lower() in {".ogg", ".wav", ".mp3", ".flac", ".m4a", ".opus", ".aac", ".mid", ".midi"} for n in names):
+                  raise ValueError("audio outside this proof")
+              if json.loads(archive.read("mod.json")).get("id") != "recruits":
+                  raise ValueError("wrong stock package identity")
+              if archive.read("linux-x86_64.so") != (work / "target/pack/librecruits.so").read_bytes():
+                  raise ValueError("package did not contain the measured native library")
+              print(f"Verified {len(names)} distinct stock package members and exact built library")
+          PY
+          bash scripts/qualify-recruits-admin-relocation.sh "$work/host/pack-dev" "$work/host/moddedmc-bot" "$work/mods/recruits.mmc"
