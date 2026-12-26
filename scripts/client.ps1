@@ -282,7 +282,8 @@ function Start-StockWindowManager {
             (Join-Path $tools "lib/$machineLib")
         $wmEnv.XDG_DATA_DIRS = (Join-Path $tools 'usr/share') + ':/usr/share'
     } else {
-        $openbox = (Get-Command openbox -CommandType Application -ErrorAction SilentlyContinue).Source
+        $openbox = Get-Command openbox -CommandType Application -ErrorAction SilentlyContinue |
+            Select-Object -First 1 -ExpandProperty Source
         $config = '/etc/xdg'
     }
     $rc = Join-Path $config 'openbox/rc.xml'
