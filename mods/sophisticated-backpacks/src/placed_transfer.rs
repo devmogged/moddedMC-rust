@@ -1461,10 +1461,7 @@ mod pickup_return_tests {
     fn exact_return_slot_survives_archive_roundtrip_without_copying_the_bag() {
         // All admitted ordinary carrier locations use the same paid transaction.
         for slot in [0u8, 20, 38, 40] {
-            let source = PickupReturn {
-                owner: OWNER,
-                slot,
-            };
+            let source = PickupReturn { owner: OWNER, slot };
             let (before, id, slots) = placed(usize::from(slot), Some(source));
             let mut restored = Store::decode(&before.encode().unwrap()).unwrap();
             let carrier = restored.placed.get(&id).unwrap().clone();
@@ -1526,8 +1523,11 @@ mod pickup_return_tests {
             if let Some(allowed) = allowed {
                 fields.insert("allowed_entities".into(), allowed);
             }
-            fastnbt::to_bytes(&HashMap::from([("value".to_owned(), Value::Compound(fields))]))
-                .unwrap()
+            fastnbt::to_bytes(&HashMap::from([(
+                "value".to_owned(),
+                Value::Compound(fields),
+            )]))
+            .unwrap()
         };
         assert!(chest_return_allowed(&component("chest", None)));
         assert!(chest_return_allowed(&component(
