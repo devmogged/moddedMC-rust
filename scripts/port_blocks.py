@@ -2175,19 +2175,92 @@ class ReleasedBlockDefaults:
         return dict(owner=owner, property=name, origin=origin, minimum=minimum, maximum=maximum)
 
     def enum_field(self, owner, field):
-        # This is a direct selected field in the actual class's builder, not
-        # a nearby enum declaration or a filtered subset of its entries.
+        # The released builder must refer to this exact static field. Java
+        # may declare a complete EnumProperty factory through Property<T>
+        # (e.g. Create's BeltBlock); the factory below still proves its type.
         references = [op for op in self.declarations(owner, raw=True, follow_parents=False)
-                      if op == ("GETSTATIC", owner, field, _DEFAULT_ENUM)]
-        if len(references) != 1:
+                      if len(op) == 4 and op[:3] == ("GETSTATIC", owner, field)]
+        if len(references) != 1 or references[0][3] not in {_DEFAULT_ENUM, f"L{_DEFAULT_PROPERTY};"}:
             raise ValueError("missing direct enum property in released state builder")
-        if ("STATIC", field, _DEFAULT_ENUM) not in self.methods.get((owner, "<fields>", "-"), []):
+        descriptor = references[0][3]
+        declarations = self.methods.get((owner, "<fields>", "-"), [])
+        mutable = self.methods.get((owner, "<mutable-properties>", "-"), [])
+        named = [op for op in declarations + mutable if len(op) == 3 and op[1] == field]
+        if named != [("STATIC", field, descriptor)]:
             raise ValueError("enum property is not a static final field")
         body, edges, predecessors = _default_cfg(self.methods.get((owner, "<clinit>", "()V"), []), "STATIC")
-        site = ("PUTSTATIC", owner, field, _DEFAULT_ENUM)
+        site = ("PUTSTATIC", owner, field, descriptor)
         if body.count(site) != 1:
             raise ValueError("enum property initializer is absent or repeated")
-        return body, edges, predecessors, body.index(site)
+        return body, edges, predecessors, body.index(site), descriptor
+
+    def literal_direction_enum_table(self, owner, rule):
+        # Some source enums store a vanilla direction beside an independent
+        # literal string (e.g. LimitedBarrelBlock.VerticalFacing). Prove the
+        # exact constructor operands, but never interpret the direction.
+        from port_table import Table, Value
+
+        direction = f"L{_DEFAULT_DIR};"
+        if ("class", _DEFAULT_DIR + ".class") in self.index.hashes or _DEFAULT_DIR in self.index.versioned:
+            raise ValueError("release shadows reviewed opaque vanilla direction")
+        desc = f"(Ljava/lang/String;ILjava/lang/String;{direction}I)V"
+        constructors = list(owner_method_items(self.methods, owner, "<init>"))
+        if len(constructors) != 1 or constructors[0][0] != (owner, "<init>", desc):
+            raise ValueError("unproved literal direction enum constructor")
+        code = constructors[0][1]
+        if (len(code) != 15 or code[:5] != [
+                ("INSTANCE",), ("LOAD", "0"), ("LOAD", "1"), ("LOAD", "2"),
+                ("INVOKESPECIAL", "java/lang/Enum", "<init>", "(Ljava/lang/String;I)V")]
+                or code[-1] != ("RETURN",)):
+            raise ValueError("unproved literal direction enum constructor")
+        assignments = []
+        for i, field_type in enumerate(("Ljava/lang/String;", direction, "I"), 3):
+            at = 5 + (i - 3) * 3
+            put = code[at + 2]
+            if (code[at:at + 2] != [("LOAD", "0"), ("LOAD", str(i))]
+                    or len(put) != 4 or put[:2] != ("PUTFIELD", owner) or put[3] != field_type):
+                raise ValueError("unproved literal direction enum field assignments")
+            assignments.append(("INSTANCE", put[2], field_type))
+        fields = self.methods.get((owner, "<fields>", "-"), [])
+        if (len(set(assignments)) != 3
+                or set(op for op in fields if op[:1] == ("INSTANCE",)) != set(assignments)):
+            raise ValueError("unproved final literal direction enum fields")
+
+        init = (owner, "<clinit>", "()V")
+        body, edges, _ = _default_cfg(self.methods.get(init, []), "STATIC")
+        if body[-1] != ("RETURN",) or edges != [(i + 1,) for i in range(len(body) - 1)] + [()]:
+            raise ValueError("unproved linear literal direction enum initialization")
+        cells = [(i, op) for i, op in enumerate(body) if op[:2] == ("GETSTATIC", _DEFAULT_DIR)]
+        if len(cells) != len(rule["variants"]):
+            raise ValueError("unproved literal direction enum operands")
+        allowed = set()
+        for ordinal, (variant, (at, op)) in enumerate(zip(rule["variants"], cells, strict=True)):
+            expected = ("GETSTATIC", _DEFAULT_DIR, rule["opaque_directions"][variant], direction)
+            if (op != expected or at < 5 or at + 3 >= len(body)
+                    or body[at - 5:at - 1] != [
+                        ("NEW", owner), ("DUP",), ("STRING", variant), ("INT", str(ordinal))]
+                    or len(body[at - 1]) != 2 or body[at - 1][0] != "STRING"
+                    or body[at + 1:at + 4] != [
+                        ("INT", str(ordinal)), ("INVOKESPECIAL", owner, "<init>", desc),
+                        ("PUTSTATIC", owner, variant, f"L{owner};")]):
+                raise ValueError("unproved literal direction enum operands")
+            allowed.add(op[1:])
+
+        class LiteralDirectionTable(Table):
+            def constant(self, key):
+                if key in allowed:
+                    return Value(_DEFAULT_DIR)
+                return super().constant(key)
+
+            def fold(self, method, code, slots):
+                if method != init and any(
+                        op[:2] == ("GETSTATIC", _DEFAULT_DIR)
+                        or (len(op) == 4 and op[0] == "GETFIELD" and op[3] == direction)
+                        for op in code):
+                    raise ValueError("opaque vanilla direction cannot be interpreted")
+                return super().fold(method, code, slots)
+
+        return LiteralDirectionTable
 
     def enum_domain(self, rule, jar, release):
         from port_layouts import enum_entries
@@ -2195,7 +2268,7 @@ class ReleasedBlockDefaults:
         from port_settings import catnip_member
 
         owner, field, enum = rule["owner"], rule["field"], rule["enum"]
-        body, edges, predecessors, end = self.enum_field(owner, field)
+        body, edges, predecessors, end, descriptor = self.enum_field(owner, field)
         if (end < 3 or body[end - 3:end - 1] != [("STRING", rule["property"]), ("CLASS", f"L{enum};")]
                 or len(body[end - 1]) != 4 or body[end - 1][:2] != ("INVOKESTATIC", _DEFAULT_PROPERTIES + "EnumProperty")
                 or body[end - 1][2] not in {"create", "m_61587_"}
@@ -2203,14 +2276,21 @@ class ReleasedBlockDefaults:
                 or not _default_unconditional(body, edges, predecessors, end - 3, end)):
             raise ValueError("unproved complete enum property factory or filtered enum subset")
         for alias in rule.get("aliases", []):
-            alias_body, alias_edges, alias_pred, alias_end = self.enum_field(alias["owner"], alias["field"])
-            if (not alias_end or alias_body[alias_end - 1] != ("GETSTATIC", owner, field, _DEFAULT_ENUM)
+            alias_body, alias_edges, alias_pred, alias_end, alias_descriptor = self.enum_field(
+                alias["owner"], alias["field"])
+            if (not alias_end or alias_body[alias_end - 1] != ("GETSTATIC", owner, field, descriptor)
+                    or (alias_descriptor == _DEFAULT_ENUM and descriptor != _DEFAULT_ENUM)
                     or not _default_unconditional(alias_body, alias_edges, alias_pred, alias_end - 1, alias_end)):
                 raise ValueError("unproved shared enum property alias")
         parent, interfaces = self.type_row(enum)
         if parent != "java/lang/Enum" or "net/minecraft/util/StringRepresentable" not in interfaces:
             raise ValueError("expected a released serializable block enum")
-        entries = list(enum_entries(self.methods, {"owner": enum, "variants": rule["variants"]}))
+        enum_rule = {"owner": enum, "variants": rule["variants"]}
+        if "opaque_directions" in rule:
+            entries = list(enum_entries(
+                self.methods, enum_rule, table_factory=self.literal_direction_enum_table(enum, rule)))
+        else:
+            entries = list(enum_entries(self.methods, enum_rule))
         getters = [(key, code) for key, code in owner_method_items(self.methods, enum)
                    if key[1] in {"getSerializedName", "m_7912_"} and key[2] == "()Ljava/lang/String;"]
         if len(getters) != 1:
@@ -2251,14 +2331,17 @@ class ReleasedBlockDefaults:
                                                   for value in values)
                 or len(set(values)) != len(values)):
             raise ValueError("invalid or duplicate serialized enum value")
-        return dict(owner=owner, property=rule["property"], enum=enum, serialization=rule["serialization"],
-                    variants=dict(zip(rule["variants"], values, strict=True)))
+        result = dict(owner=owner, property=rule["property"], enum=enum, serialization=rule["serialization"],
+                      variants=dict(zip(rule["variants"], values, strict=True)))
+        if "opaque_directions" in rule:
+            result["opaque_directions"] = rule["opaque_directions"]
+        return result
 
 
 def block_defaults_module(jar, policy, expected):
     """Emit exact complete source defaults. Native state transitions remain caller-owned."""
     from port_factory_receivers import ClassIndex, OWNER
-    from port_factory_block_entities import fabric_callback
+    from port_factory_block_entities import fabric_callback, rust_string_array_lines
     from port_hooks import reviewed_gameplay_archive
     if (not isinstance(policy, dict) or policy.keys() - {"bindings", "domains", "enums", "archive"}
             or any(not isinstance(policy.get(key, {}), dict) for key in ("bindings", "domains", "enums"))):
@@ -2332,7 +2415,7 @@ def block_defaults_module(jar, policy, expected):
         for key, rule in sorted(enums.items()):
             if (not re.fullmatch(r"[a-z][a-z0-9_]*", key) or not isinstance(rule, dict)
                     or not {"owner", "field", "property", "enum", "serialization", "variants"} <= rule.keys()
-                    or rule.keys() - {"owner", "field", "property", "enum", "serialization", "variants", "aliases"}
+                    or rule.keys() - {"owner", "field", "property", "enum", "serialization", "variants", "aliases", "opaque_directions"}
                     or not all(isinstance(rule[k], str) and OWNER.fullmatch(rule[k]) for k in ("owner", "enum"))
                     or not isinstance(rule["field"], str) or not re.fullmatch(_JAVA_NAME, rule["field"])
                     or not isinstance(rule["property"], str) or not re.fullmatch(r"[a-z][a-z0-9_]*", rule["property"])
@@ -2341,6 +2424,12 @@ def block_defaults_module(jar, policy, expected):
                     or not isinstance(rule["variants"], list) or not 2 <= len(rule["variants"]) <= 64
                     or not all(isinstance(v, str) and re.fullmatch(r"[A-Z][A-Z0-9_]*", v) for v in rule["variants"])
                     or len(set(rule["variants"])) != len(rule["variants"])
+                    or ("opaque_directions" in rule and (
+                        rule["serialization"] != "literal_field"
+                        or not isinstance(rule["opaque_directions"], dict)
+                        or set(rule["opaque_directions"]) != set(rule["variants"])
+                        or not all(isinstance(value, str) and value in {"NORTH", "SOUTH", "WEST", "EAST", "UP", "DOWN"}
+                                   for value in rule["opaque_directions"].values())))
                     or not isinstance(rule.get("aliases", []), list) or len(rule.get("aliases", [])) > 8
                     or any(not isinstance(alias, dict) or alias.keys() != {"owner", "field"}
                            or not isinstance(alias["owner"], str) or not OWNER.fullmatch(alias["owner"])
@@ -2375,8 +2464,7 @@ def block_defaults_module(jar, policy, expected):
         lines.append("")
         for key in sorted(enums):
             entries = list(selected[key]["variants"].values())
-            values = ", ".join(map(json.dumps, entries))
-            lines.append(f"pub(crate) const {key.upper()}: [&str; {len(entries)}] = [{values}];")
+            lines.extend(rust_string_array_lines(key.upper(), entries))
     return ("\n".join(lines) + "\n").encode(), selected
 
 

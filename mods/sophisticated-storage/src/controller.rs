@@ -576,7 +576,7 @@ fn plan(
     }
     let limit = stack_limit(base_limit, stack, info.max_count);
     let (target, remaining, stored) = (0..container.slots()).find_map(|target| {
-        if compressed && crate::compression::protected(inventory.entity_data(), target) {
+        if compressed && crate::compression::protected(inventory, target) {
             return None;
         }
         let existing_only = match route {

@@ -40,6 +40,46 @@ function New-TestCompanionJar([string]$Path, [string]$Version = '0.1.0', [string
     } finally { $zip.Dispose() }
 }
 
+# Exercise the exact Gradle arguments shared by the stock launcher and cohort preparation.
+foreach ($script in @('client.ps1', 'prepare-stock-companion.ps1')) {
+    $tokens = $null
+    $errors = $null
+    $null = [System.Management.Automation.Language.Parser]::ParseFile(
+        (Join-Path $PSScriptRoot $script), [ref]$tokens, [ref]$errors)
+    Assert-That ($errors.Count -eq 0) "$script must parse"
+}
+$wrapper = 'fixture path with spaces/gradle-wrapper.jar'
+$offlineGradleArgs = @('--gradle-user-home', 'another fixture path with spaces', '--offline', '-Dorg.gradle.java.installations.auto-download=false')
+$previousFlags = @{}
+foreach ($name in @('MMC_CLIENT_GRADLE_DAEMON', 'MMC_CLIENT_FULL_JIT')) {
+    $previousFlags[$name] = [Environment]::GetEnvironmentVariable($name, 'Process')
+}
+try {
+    foreach ($case in @(
+        @{ Daemon = $null; Full = $null; Jit = $true; Mode = '--no-daemon' },
+        @{ Daemon = '0'; Full = '1'; Jit = $false; Mode = '--no-daemon' },
+        @{ Daemon = '1'; Full = '0'; Jit = $false; Mode = '--daemon' },
+        @{ Daemon = '1'; Full = '1'; Jit = $false; Mode = '--daemon' }
+    )) {
+        [Environment]::SetEnvironmentVariable('MMC_CLIENT_GRADLE_DAEMON', $case.Daemon, 'Process')
+        [Environment]::SetEnvironmentVariable('MMC_CLIENT_FULL_JIT', $case.Full, 'Process')
+        $observed = @(Get-StockGradleArgs $wrapper $offlineGradleArgs)
+        $expectedArgs = @()
+        if ($case.Jit) { $expectedArgs += '-XX:TieredStopAtLevel=1' }
+        $expectedArgs += @('-classpath', $wrapper, 'org.gradle.wrapper.GradleWrapperMain', $case.Mode)
+        if ($case.Jit) { $expectedArgs += @('-Dorg.gradle.jvmargs=-Xmx2G -XX:TieredStopAtLevel=1', '-Dorg.gradle.vfs.watch=false') }
+        $expectedArgs += @('--console=plain') + $offlineGradleArgs
+        Assert-That ($observed.Count -eq $expectedArgs.Count) 'stock Gradle argv was collapsed or gained an empty JVM flag'
+        for ($i = 0; $i -lt $expectedArgs.Count; $i++) {
+            Assert-That ($observed[$i] -is [string] -and $observed[$i] -ceq $expectedArgs[$i]) "wrong stock Gradle argv element $i"
+        }
+    }
+} finally {
+    foreach ($name in $previousFlags.Keys) {
+        [Environment]::SetEnvironmentVariable($name, $previousFlags[$name], 'Process')
+    }
+}
+
 $directory = Join-Path ([IO.Path]::GetTempPath()) ('mmc-companion-cache-test-' + [guid]::NewGuid().ToString('N'))
 $project = Join-Path $directory 'companion'
 $run = Join-Path $directory 'run'
@@ -71,6 +111,25 @@ try {
     ) -join [char]10)
     $context = Get-CompanionBuildContext $project $directory 'synthetic-java-version' $true
     Assert-That $context.Cacheable 'known test context must be cacheable'
+    $warningMemory = "[0.001s][warning][os,container] Cgroup memory controller path at '/sys/fs/cgroup' seems to have moved to '/synthetic-test', detected limits won't be accurate"
+    $warningCpu = $warningMemory.Replace('memory controller', 'cpu controller')
+    $versionText = @($warningMemory, $warningCpu, 'openjdk version "25.0.5" LTS',
+        'OpenJDK Runtime Environment Temurin-25.0.5+8', 'OpenJDK 64-Bit Server VM mixed mode') -join [char]10
+    $timed = Get-CompanionBuildContext $project $directory $versionText $true
+    $shifted = Get-CompanionBuildContext $project $directory ($versionText.Replace('[0.001s]', '[0.017s]')) $true
+    Assert-That ($timed.Cacheable -and $timed.Key -ceq $shifted.Key) 'volatile container timing alone must preserve identity'
+    foreach ($different in @(
+            $versionText.Replace('/synthetic-test', '/different'),
+            $versionText.Replace('memory controller', 'other controller'),
+            $versionText.Replace('25.0.5', '25.0.6'),
+            $versionText.Replace('Temurin', 'DifferentVM'),
+            $versionText.Replace('mixed mode', 'interpreted mode'),
+            $versionText.Replace("won't be accurate", 'changed diagnostic'),
+            ($versionText + [char]10 + '[0.001s][warning][different] other warning')
+    )) {
+        Assert-That ((Get-CompanionBuildContext $project $directory $different $true).Key -cne $timed.Key) 'changed JVM identity or diagnostic must invalidate reuse'
+    }
+    Assert-That ($context.Key -cne $timed.Key) 'missing warning must remain a different context'
     Write-TestText (Join-Path $gradle 'gradle.properties') 'synthetic override'
     $overridden = Get-CompanionBuildContext $project $directory 'synthetic-java-version' $true
     Assert-That (-not $overridden.Cacheable) 'external Gradle properties must disable reuse'
@@ -164,6 +223,29 @@ try {
     $freshRecord = Get-CompanionArtifactRecord $paths.Jar $sha $expected
     Write-CompanionReceipt $paths.Receipt $freshRecord
     Assert-That ($freshRecord.jar_sha256 -ceq (Get-VerifiedCompanionReceipt $paths $sha $expected $true).jar_sha256) 'atomic receipt replacement must identify new artifact'
+    $build = {
+        param($Tasks)
+        Assert-That (($Tasks -join '|') -ceq "--rerun-tasks|--no-build-cache|-p|$project|jar") 'unexpected build arguments'
+        New-TestCompanionJar $paths.Jar -Content 'a new offline build'
+        return 0
+    }
+    [IO.File]::Delete($paths.Jar)
+    $prepared = Get-StockCompanionBuild $project $directory 'synthetic-java-version' $true $build
+    Assert-That ($prepared.Origin -ceq 'gradle-build' -and $prepared.Record.jar_sha256 -cne $freshRecord.jar_sha256) 'prepare must pin the new bytes'
+    $noBuild = { throw 'unexpected second build' }
+    $verified = Get-StockCompanionBuild $project $directory 'synthetic-java-version' $true $noBuild $prepared.Record.jar_sha256
+    Assert-That ($verified.Origin -ceq 'local-cache') 'the actual launcher must reuse a valid prepared jar'
+    Assert-Throws {
+        Get-StockCompanionBuild $project $directory 'synthetic-java-version' $true $noBuild $freshRecord.jar_sha256
+    } 'an older plan must fail before a game starts'
+    Write-TestText $source 'changed after the plan'
+    Assert-Throws {
+        Get-StockCompanionBuild $project $directory 'synthetic-java-version' $true {
+            Write-TestText $source 'changed again during the build'
+            return 0
+        }
+    } 'a changing source must invalidate the build'
+    Write-TestText $source 'source bytes'
     New-TestCompanionJar $paths.Jar -Version '0.1.1'
     Assert-Throws { Get-CompanionArtifactRecord $paths.Jar $sha $expected } 'wrong generated version must fail'
     New-TestCompanionJar $paths.Jar -Minecraft '26.4'

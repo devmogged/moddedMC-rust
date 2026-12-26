@@ -1,3 +1,4 @@
+# packages: sophisticated-backpacks.mmc sophisticated-storage.mmc
 # Real stock cursor and number-key paths share the released empty-denomination overflow rule.
 seed 4704
 area -5 148 -4 15 156 8

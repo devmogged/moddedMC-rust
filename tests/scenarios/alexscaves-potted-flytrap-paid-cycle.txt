@@ -1,0 +1,88 @@
+# Real Survival potted Flytrap: physical empty pot and marked plant purchase, natural close, persisted scheduled reopen, and extraction/replant.
+# -Seed 12345
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:random_tick_speed 0
+cmd forceload add 1020 1020 1031 1031
+await-cmd 40 ^Test passed$ && execute if loaded 1020 105 1020 if loaded 1031 105 1020 if loaded 1020 105 1031 if loaded 1031 105 1031
+cmd fill 1020 104 1020 1031 104 1031 minecraft:stone
+cmd fill 1020 105 1020 1031 109 1031 minecraft:air
+botstart naturalist
+await 25 \[bot\] joined as naturalist
+bot physics manual
+cmd gamemode survival naturalist
+cmd tp naturalist 1024.5 105 1024.5 0 30
+await 15 \[bot\] teleported to .*1024\.5.*1024\.5
+await-cmd 8 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity naturalist UUID
+cmd item replace entity naturalist hotbar.0 with minecraft:flower_pot[minecraft:custom_data={FlytrapPotPayment:1}]
+cmd item replace entity naturalist hotbar.1 with alexscaves:flytrap[minecraft:custom_data={FlytrapPlantPayment:2}]
+bot hotbar 0
+await 8 ^\[bot\] did: hotbar 0$
+await-cmd 8 FLYTRAP_POT_REAL_PAYER$ && execute if entity @a[name=naturalist,gamemode=survival,limit=1] if data entity naturalist {SelectedItemSlot:0} if data entity naturalist Inventory[{Slot:0b,id:"minecraft:flower_pot",count:1,components:{"minecraft:custom_data":{FlytrapPotPayment:1}}}] if data entity naturalist Inventory[{Slot:1b,id:"alexscaves:flytrap",count:1,components:{"minecraft:custom_data":{FlytrapPlantPayment:2}}}] if block 1024 104 1026 minecraft:stone if block 1024 105 1026 minecraft:air unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:flower_pot"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:flytrap"}}] run say FLYTRAP_POT_REAL_PAYER
+bot use 1024 104 1026 up
+await 8 ^\[bot\] did: use 1024 104 1026 up$
+await-cmd 10 FLYTRAP_POT_REAL_PAID$ && execute if block 1024 105 1026 minecraft:flower_pot unless data entity naturalist Inventory[{id:"minecraft:flower_pot"}] if data entity naturalist Inventory[{Slot:1b,id:"alexscaves:flytrap",count:1,components:{"minecraft:custom_data":{FlytrapPlantPayment:2}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:flower_pot"}}] run say FLYTRAP_POT_REAL_PAID
+bot hotbar 1
+await 8 ^\[bot\] did: hotbar 1$
+await-cmd 8 FLYTRAP_PLANT_REAL_PAYER$ && execute if data entity naturalist {SelectedItemSlot:1} if data entity naturalist Inventory[{Slot:1b,id:"alexscaves:flytrap",count:1,components:{"minecraft:custom_data":{FlytrapPlantPayment:2}}}] if block 1024 105 1026 minecraft:flower_pot run say FLYTRAP_PLANT_REAL_PAYER
+bot use 1024 105 1026 up
+await 8 ^\[bot\] did: use 1024 105 1026 up$
+await-cmd 10 FLYTRAP_REAL_DEFAULT_OPEN$ && execute if block 1024 105 1026 alexscaves:potted_flytrap[open=true] unless data entity naturalist Inventory[{id:"alexscaves:flytrap"}] unless data entity naturalist Inventory[{id:"minecraft:flower_pot"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:flower_pot"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:flytrap"}}] if block 1027 105 1026 minecraft:air run say FLYTRAP_REAL_DEFAULT_OPEN
+# No grounded Flytrap is present in the owned arena. Disable random ticks atomically on the first observed natural closure, not by setting the pot state.
+cmd gamerule minecraft:random_tick_speed 64
+await-cmd 60 Game rule (?:minecraft:)?random_tick_speed is now set to 0$ && execute if block 1024 105 1026 alexscaves:potted_flytrap[open=false] run gamerule minecraft:random_tick_speed 0
+cmd tick freeze
+await 10 The game is frozen
+await-cmd 10 FLYTRAP_REAL_CLOSED_NO_RANDOM_WARM$ && execute if block 1024 105 1026 alexscaves:potted_flytrap[open=false] if block 1027 105 1026 minecraft:air unless data entity naturalist Inventory[{id:"alexscaves:flytrap"}] unless data entity naturalist Inventory[{id:"minecraft:flower_pot"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:flower_pot"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:flytrap"}}] run say FLYTRAP_REAL_CLOSED_NO_RANDOM_WARM
+await-cmd 8 Game rule (?:minecraft:)?random_tick_speed is currently set to 0$ && gamerule minecraft:random_tick_speed
+await-cmd 8 The game time is \d+ tick\(s\)$ && time query gametime
+bot quit
+await 15 naturalist left the game
+stop
+start frozen
+cmd forceload add 1020 1020 1031 1031
+await-cmd 40 ^Test passed$ && execute if loaded 1020 105 1020 if loaded 1031 105 1020 if loaded 1020 105 1031 if loaded 1031 105 1031
+botstart naturalist
+await 25 \[bot\] joined as naturalist
+bot physics manual
+await-cmd 8 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity naturalist UUID
+await-cmd 8 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 8 Game rule (?:minecraft:)?random_tick_speed is currently set to 0$ && gamerule minecraft:random_tick_speed
+await-cmd 8 FLYTRAP_REAL_CLOSED_NO_RANDOM_COLD$ && execute if block 1024 105 1026 alexscaves:potted_flytrap[open=false] if block 1027 105 1026 minecraft:air unless data entity naturalist Inventory[{id:"alexscaves:flytrap"}] unless data entity naturalist Inventory[{id:"minecraft:flower_pot"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:flower_pot"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:flytrap"}}] run say FLYTRAP_REAL_CLOSED_NO_RANDOM_COLD
+# Advance the actual pending scheduled tick while random ticking is zero. No state writes or new plant payment.
+cmd tick sprint 200t
+await 30 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 8 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 8 FLYTRAP_REAL_SCHEDULED_OPEN$ && execute if block 1024 105 1026 alexscaves:potted_flytrap[open=true] if block 1027 105 1026 minecraft:air run say FLYTRAP_REAL_SCHEDULED_OPEN
+await-cmd 8 Game rule (?:minecraft:)?random_tick_speed is currently set to 0$ && gamerule minecraft:random_tick_speed
+bot hotbar 2
+await 8 ^\[bot\] did: hotbar 2$
+await-cmd 8 FLYTRAP_REAL_EMPTY_HAND$ && execute if data entity naturalist {SelectedItemSlot:2} unless data entity naturalist Inventory[{Slot:2b}] if block 1024 105 1026 alexscaves:potted_flytrap[open=true] run say FLYTRAP_REAL_EMPTY_HAND
+bot use 1024 105 1026 up
+await 8 ^\[bot\] did: use 1024 105 1026 up$
+await-cmd 10 FLYTRAP_REAL_EXTRACTED_ONE$ && execute if block 1024 105 1026 minecraft:flower_pot if data entity naturalist Inventory[{Slot:0b,id:"alexscaves:flytrap",count:1}] unless data entity naturalist Inventory[{id:"minecraft:flower_pot"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:flytrap"}}] run say FLYTRAP_REAL_EXTRACTED_ONE
+await-cmd 8 following entity data: \[.*alexscaves:flytrap.*\]$ && data get entity naturalist Inventory
+bot hotbar 0
+await 8 ^\[bot\] did: hotbar 0$
+await-cmd 8 FLYTRAP_REAL_RETURNED_PLANT_SELECTED$ && execute if data entity naturalist {SelectedItemSlot:0} if data entity naturalist Inventory[{Slot:0b,id:"alexscaves:flytrap",count:1}] run say FLYTRAP_REAL_RETURNED_PLANT_SELECTED
+bot use 1024 105 1026 up
+await 8 ^\[bot\] did: use 1024 105 1026 up$
+await-cmd 10 FLYTRAP_REAL_REPOTTED_ONE$ && execute if block 1024 105 1026 alexscaves:potted_flytrap[open=true] unless data entity naturalist Inventory[{id:"alexscaves:flytrap"}] unless data entity naturalist Inventory[{id:"minecraft:flower_pot"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:flytrap"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:flower_pot"}}] run say FLYTRAP_REAL_REPOTTED_ONE
+await-cmd 8 The game time is \d+ tick\(s\)$ && time query gametime
+bot quit
+await 15 naturalist left the game
+stop
+start frozen
+cmd forceload add 1020 1020 1031 1031
+await-cmd 40 ^Test passed$ && execute if loaded 1020 105 1020 if loaded 1031 105 1020 if loaded 1020 105 1031 if loaded 1031 105 1031
+botstart naturalist
+await 25 \[bot\] joined as naturalist
+await-cmd 8 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity naturalist UUID
+await-cmd 8 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 10 FLYTRAP_REAL_REPOTTED_COLD$ && execute if block 1024 105 1026 alexscaves:potted_flytrap[open=true] if block 1027 105 1026 minecraft:air unless data entity naturalist Inventory[{id:"alexscaves:flytrap"}] unless data entity naturalist Inventory[{id:"minecraft:flower_pot"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:flytrap"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:flower_pot"}}] run say FLYTRAP_REAL_REPOTTED_COLD
+reject-log (?i)panicked|failed to register|failed to load loot table
+bot quit
+await 15 naturalist left the game
+stop

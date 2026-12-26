@@ -19,8 +19,26 @@ def item(value):
     return value
 
 
+def ordinary_ingredient_spec(value):
+    """Validate one item/tag choice without resolving an unselected tag."""
+    if isinstance(value, dict) and value.keys() == {"tag"}:
+        value = "#" + item(value["tag"])
+    if isinstance(value, dict) and value.keys() == {"item"}:
+        value = value["item"]
+    if isinstance(value, str) and value.startswith("#"):
+        return "#" + item(value[1:])
+    return item(value)
+
+
 def ingredient(value, tags, chain=(), *, avoid=()):
     if isinstance(value, list) and value:
+        # The selected witness does not establish support for hidden custom
+        # predicates. Refuse an unqualified union before selecting any arm.
+        for index, choice in enumerate(value, 1):
+            try:
+                ordinary_ingredient_spec(choice)
+            except ValueError as error:
+                raise ValueError(f"unsupported ingredient union choice {index}: {error}") from error
         value = next((v for v in value if isinstance(v, str) and v not in avoid), value[0]) if avoid else value[0]
     if isinstance(value, dict) and value.keys() == {"item"}:
         value = value["item"]

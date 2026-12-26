@@ -1,10 +1,9 @@
 #!/usr/bin/env python3
-"""Rank port work and verify modules. See --capacity, --prepare-native --help and --run-cohort --help."""
+"""Rank port work and verify modules. See --audit, --capacity, --prepare-native --help, --prepare-stock --help and --run-cohort --help."""
 
 import argparse
 from concurrent.futures import ProcessPoolExecutor
 import json
-import os
 import subprocess
 import sys
 import zipfile
@@ -204,6 +203,13 @@ def parse_args(argv):
                         help="bind another registration method from the same reviewed owner")
     parser.add_argument("--regenerate", nargs="+", metavar="FAMILY",
                         help="refresh selected locked outputs after reviewing a generator change")
+    extensions = parser.add_mutually_exclusive_group()
+    extensions.add_argument("--extend-block-defaults", metavar="PRIOR_COMMIT",
+                            help="add reviewed block-default rules only after exact prior tracked rule and lock proof")
+    extensions.add_argument("--extend-constructor-widths", metavar="PRIOR_COMMIT",
+                            help="add reviewed constructor widths after exact prior tracked layout and lock proof")
+    extensions.add_argument("--extend-inventory-limits", metavar="PRIOR_COMMIT",
+                            help="add reviewed physical stack limits after exact prior tracked layout and lock proof")
     parser.add_argument("--write", action="store_true", help="apply reviewed module changes after preflight")
     mode.add_argument("--goals", action="store_true", help="survey native AI goals and release changes (JDK 25+)")
     mode.add_argument("--hooks", action="store_true", help="rank Java injection and event targets (JDK 25+)")
@@ -284,7 +290,6 @@ def parse_args(argv):
     parser.add_argument("--art-baseline", type=Path, help="retain verified displays from a prior art trial's results.json")
     parser.add_argument("--port-number", type=int, default=25565, help="trial server port")
     parser.add_argument("-j", "--jobs", type=port_capacity.jobs,
-                        default=os.environ.get("MMC_PORT_JOBS", "").strip() or None,
                         help="worker count or auto (default auto for scans, modules and initial batches, 1 for live checks)")
     args = parser.parse_args(argv)
     if args.limit < 1:
@@ -367,6 +372,13 @@ def parse_args(argv):
         parser.error("--factory-group requires --bind-factory")
     if (args.adopt or args.regenerate or args.bind_factory) and not args.modules:
         parser.error("--adopt, --regenerate and --bind-factory require --modules")
+    for prior, option in ((args.extend_block_defaults, "--extend-block-defaults"),
+                          (args.extend_constructor_widths, "--extend-constructor-widths"),
+                          (args.extend_inventory_limits, "--extend-inventory-limits")):
+        if prior is not None and (not args.modules or args.against or args.adopt or args.regenerate or args.bind_factory
+                                  or args.factory_group or len(prior) != 40
+                                  or any(ch not in "0123456789abcdef" for ch in prior)):
+            parser.error(f"{option} requires --modules and a full prior commit, separately from adoption, regeneration or updates")
     if args.write and not (args.modules or args.initial_modules):
         parser.error("--write requires --modules or --initial-modules")
     if args.source_sha256 and not args.initial_modules:
@@ -388,12 +400,21 @@ def parse_args(argv):
 
 def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
+    if argv[:1] == ["--audit"]:
+        import port_audit
+        return port_audit.main(argv[1:])
     if argv == ["--capacity"]:
         port_capacity.describe()
         return 0
+    if argv[:1] == ["--prune"]:
+        import port_prune
+        return port_prune.main(argv[1:])
     if argv[:1] == ["--prepare-native"]:
         from importer_cohort import prepare_native
         return prepare_native(argv[1:])
+    if argv[:1] == ["--prepare-stock"]:
+        from importer_cohort import prepare_stock
+        return prepare_stock(argv[1:])
     if argv[:1] == ["--run-cohort"]:
         from importer_cohort import main as cohort
         return cohort(argv[1:])
@@ -415,7 +436,7 @@ def main(argv=None):
                 entries, _ = decode(args.manifest.read_bytes(), args.manifest)
                 if not isinstance(entries, list) or not entries:
                     raise ValueError("expected a nonempty array of pinned initial releases")
-                with port_capacity.workers(args.jobs or "auto", len(entries), "modules") as jobs:
+                with port_capacity.batch_workers(args, len(entries), "modules") as jobs:
                     rows = port_modules.initial_batch(entries, args.initial_modules,
                                                       write=args.write, jobs=jobs)
             if args.json:
@@ -449,10 +470,15 @@ def main(argv=None):
                 return port_clients.verify(entries, args)
             if args.modules:
                 import port_modules
-                with port_capacity.workers(args.jobs or "auto", len(entries), "modules") as jobs:
+                extension = {name: value for name, value in (
+                    ("extend_block_defaults", args.extend_block_defaults),
+                    ("extend_constructor_widths", args.extend_constructor_widths),
+                    ("extend_inventory_limits", args.extend_inventory_limits),
+                ) if value is not None}
+                with port_capacity.batch_workers(args, len(entries), "modules") as jobs:
                     rows = port_modules.refresh(entries, args.adopt or (), regenerate=args.regenerate or (),
                                                 bind_factory=args.bind_factory or (), factory_group=args.factory_group or (),
-                                                write=args.write, explicit=bool(args.port_dir), jobs=jobs)
+                                                write=args.write, explicit=bool(args.port_dir), jobs=jobs, **extension)
                 if args.json:
                     print(json.dumps(rows, sort_keys=True, indent=2))
                 else:
@@ -545,7 +571,7 @@ def main(argv=None):
         if not isinstance(entries, list) or not entries:
             raise ValueError("expected a nonempty JSON array of releases")
         paired = args.methods and any(isinstance(e, dict) and "against" in e for e in entries)
-        with port_capacity.workers(args.jobs or "auto", 1 if paired else len(entries), "scan") as jobs:
+        with port_capacity.batch_workers(args, 1 if paired else len(entries), "scan") as jobs:
             report = scan(entries, set(args.recipe_type), methods=args.methods, jobs=jobs)
     except (OSError, ValueError, zipfile.BadZipFile, RuntimeError, subprocess.SubprocessError) as error:
         parser.error(str(error))
@@ -565,4 +591,5 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    import port_audit
+    sys.exit(port_audit.run(main, "batch"))

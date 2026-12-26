@@ -64,13 +64,15 @@ impl Direction {
             .split(',')
             .find_map(|entry| entry.strip_prefix("facing="))?;
         let horizontal = FACES.iter().position(|(face, _, _)| *face == horizontal)? as u8;
+        let [no, up, down] = crate::release_block_defaults::LIMITED_VERTICAL_FACING;
         let front = match properties
             .split(',')
             .find_map(|entry| entry.strip_prefix("vertical_facing="))
         {
-            Some("up") => 1,
-            Some("down") => 0,
-            Some("no") | None => horizontal,
+            Some(value) if value == up => 1,
+            Some(value) if value == down => 0,
+            Some(value) if value == no => horizontal,
+            None => horizontal,
             _ => return None,
         };
         Some(Self {

@@ -253,31 +253,33 @@ def strict_config_fixture(scenario_path: Path, arg: str) -> tuple[Path, str]:
 def read_strict_scenario(path: Path) -> tuple[list[str], dict[str, str | int]]:
     """Admit the same closed-world normal gameplay and bounded fixtures as the frozen importer."""
     expanded = []
-    for raw in path.read_text(encoding="utf-8-sig").splitlines():
+    for n, raw in enumerate(path.read_text(encoding="utf-8-sig").splitlines(), 1):
         line = raw.strip()
         if not line or line.startswith("#"):
             continue
         parts = line.split(None, 1)
         if parts[0] != "steps":
-            expanded.append(line)
+            expanded.append((path.name, n, line))
             continue
         if len(parts) != 2 or not re.fullmatch(r"[a-z][a-z0-9_-]{0,79}", parts[1]):
-            raise ValueError("invalid strict steps directive")
+            raise ValueError(f"{path.name}:{n}: invalid strict steps directive")
         helper = no_symlink_path(ROOT / "tests" / "fixtures" / "scenario-steps" / (parts[1] + ".txt"))
-        for raw_step in helper.read_text(encoding="utf-8-sig").splitlines():
+        for j, raw_step in enumerate(helper.read_text(encoding="utf-8-sig").splitlines(), 1):
             step = raw_step.strip()
             if not step or step.startswith("#"):
                 continue
-            if step.split(None, 1)[0] not in STRICT_HELPER_VERBS:
-                raise ValueError("unsupported strict helper operation; use scenario.ps1")
-            expanded.append(step)
+            expanded.append((f"scenario-steps/{helper.name}", j, step))
     booted, first_boot = False, False
-    configs = set()
-    for line in expanded:
+    configs, bots = set(), set()
+    for source, n, line in expanded:
         parts = line.split(None, 1)
         verb, arg = parts[0], parts[1] if len(parts) == 2 else ""
+        if verb == "bot-await":
+            raise ValueError(f"{source}:{n}: unknown bot-await; use await SECONDS PATTERN for bot output")
+        if source != path.name and verb not in STRICT_HELPER_VERBS:
+            raise ValueError(f"{source}:{n}: unsupported strict helper operation: {verb}")
         if verb not in STRICT_VERBS:
-            raise ValueError(f"unsupported strict fast verb: {verb}; use scenario.ps1")
+            raise ValueError(f"{source}:{n}: unsupported strict fast verb: {verb}")
         if verb == "mods":
             if first_boot or not arg or any(Path(x.replace("\\", "/")).suffix.lower() != ".mmc" for x in arg.split()):
                 raise ValueError("strict fast scenarios require ordinary .mmc declarations before boot")
@@ -299,7 +301,10 @@ def read_strict_scenario(path: Path) -> tuple[list[str], dict[str, str | int]]:
         elif not booted and verb not in {"expect", "expect-all", "reject", "reject-log"}:
             raise ValueError("strict fast operation outside a running server; use scenario.ps1")
         if verb in {"expect", "expect-all", "await", "await-all", "await-cmd", "reject", "reject-log"}:
-            parse_assertion(verb, arg)
+            try:
+                parse_assertion(verb, arg)
+            except ValueError as error:
+                raise ValueError(f"{source}:{n}: {error}") from error
         elif verb == "probe":
             items = arg.split(None, 1)
             if len(items) != 2 or not re.fullmatch(r"[\w-]+", items[0]):
@@ -309,10 +314,25 @@ def read_strict_scenario(path: Path) -> tuple[list[str], dict[str, str | int]]:
             if not math.isfinite(seconds) or seconds < 0:
                 raise ValueError("invalid scenario wait")
         elif verb in {"cmd", "bot", "botstart", "botselect"} and not arg:
-            raise ValueError(f"{verb} needs an argument")
+            raise ValueError(f"{source}:{n}: {verb} needs an argument")
+        elif verb == "botstart":
+            bots.add(arg)
+        elif (verb == "botselect" and arg not in bots) or (verb == "bot" and not bots):
+            raise ValueError(f"{source}:{n}: {line[:120]} requires an earlier botstart for this bot")
     if not first_boot or booted:
         raise ValueError("strict fast scenarios require at least one explicit normal start and stop")
-    return expanded, authored_settings(path)
+    return [line for _, _, line in expanded], authored_settings(path)
+
+
+def validate_scenarios(paths):
+    errors = []
+    for path in paths:
+        try:
+            read_strict_scenario(path)
+        except (OSError, ValueError) as exc:
+            errors.append(f"{path}: {exc}")
+    if errors:
+        raise ValueError("\n".join(errors))
 
 
 def parse_assertion(verb: str, arg: str):
@@ -667,6 +687,24 @@ class LineStream:
             return len(self._lines)
 
 
+def observed_replies(lines: list[str]) -> list[str]:
+    """Keep distinct replies from the assertion window, even amid repeated sound packets."""
+    recent, relevant, bot_errors = [], [], []
+    for line in reversed(lines):
+        reply = line.strip()[:240]
+        if not reply or reply in recent or reply in relevant or reply in bot_errors:
+            continue
+        if reply.startswith("[bot] error:"):
+            bot_errors.append(reply)
+            if len(bot_errors) == 3:
+                break
+        elif len(relevant) < 3 and ("following entity data:" in reply or "following block data:" in reply):
+            relevant.append(reply)
+        elif len(recent) < 3:
+            recent.append(reply)
+    return (bot_errors + relevant + recent)[:3]
+
+
 def _pump_stream(stream, sink: LineStream) -> None:
     try:
         for raw in iter(stream.readline, ""):
@@ -865,6 +903,15 @@ def run_scenario(
         if required_mmc_count is not None and sum(p.suffix.lower() == ".mmc" for p in archives) != required_mmc_count:
             raise RuntimeError(f"expected {required_mmc_count} .mmc packages in {staged_dir}")
         env = os.environ.copy()
+        # Bound per-server worker pools when unset so concurrent lanes do not
+        # oversubscribe shared hosts (callers can still override explicitly).
+        try:
+            import port_capacity as _pc
+            _budget = str(_pc.server_thread_budget())
+        except Exception:
+            _budget = "2"
+        env.setdefault("RAYON_NUM_THREADS", _budget)
+        env.setdefault("TOKIO_WORKER_THREADS", _budget)
         if frozen:
             env["MODDEDMC_HARNESS_START_FROZEN"] = "1"
         else:
@@ -1138,6 +1185,9 @@ def run_scenario(
                         consumed = max(consumed, idx + 1)
                     else:
                         msg = f"{verb} did not match: {raw_p}"
+                        if not step_failed:
+                            for reply in observed_replies(new_lines):
+                                emit(f"  observed: {reply}")
                         emit(f"  FAIL: {msg}")
                         failures.append(msg)
                         step_failed = True
@@ -1278,6 +1328,11 @@ def run_scenario(
             lp = run_dir / "scenario.log"
             lp.write_text("\n".join(stream.slice_from(0)) + "\n", encoding="utf-8")
             log_path_str = str(lp)
+            if not keep_run_dir:
+                for bulky in ("world", "mods"):
+                    target = run_dir / bulky
+                    if target.is_dir() and not target.is_symlink():
+                        shutil.rmtree(target, ignore_errors=True)
             claim.release()
         else:
             claim.release(remove=True)
@@ -1341,9 +1396,7 @@ def main(argv: list[str] | None = None) -> int:
         parser.error("the following arguments are required: scenarios")
     if args.validate_only:
         try:
-            for item in args.scenarios:
-                path = Path(item)
-                read_strict_scenario(path if path.is_absolute() else ROOT / path)
+            validate_scenarios(ROOT / item for item in args.scenarios)
         except (OSError, ValueError) as exc:
             parser.error(str(exc))
         print("strict fast scenario preflight passed")

@@ -825,6 +825,7 @@ impl Mod for RefinedStorage {
                 early.items.add_item(reg, &item)?;
             }
         }
+        wireless_energy::register_gauges(reg, early.items)?;
         inventory_menu::require_catalogue()
             .map_err(|_| RegistrationError::InvalidDefinition)?
             .bind(matrix_menu::valid, grid_search::click)?;
@@ -3042,14 +3043,33 @@ fn apply_action(ctx: Action<'_>, serial: bool) {
                 session.site,
                 &ctx.player,
                 session.wired_grid,
-                |source, at| {
-                    Some(request::start_resource(
-                        api,
-                        source,
-                        at,
-                        resource.clone(),
-                        amount.planning_units(resource.item().is_none()),
-                    ))
+                session.opened,
+                |source, at, admitted| {
+                    let units = amount.planning_units(resource.item().is_none());
+                    Some(if let Some(orders) = admitted {
+                        request::start_wireless(
+                            api,
+                            source,
+                            orders,
+                            resource.clone(),
+                            units,
+                            || {
+                                session.wired_grid.is_some_and(|link| {
+                                    request::wireless_session_current(
+                                        api,
+                                        ctx.world,
+                                        session.site,
+                                        &ctx.player,
+                                        link,
+                                        session.opened,
+                                    )
+                                }) && request::order_permissions(api, source, at, &ctx.player)
+                                    && orders.still_current(api, ctx.world, source)
+                            },
+                        )
+                    } else {
+                        request::start_resource(api, source, at, resource.clone(), units)
+                    })
                 },
             )
             .unwrap_or(Err("Autocrafter unavailable"));
@@ -3066,6 +3086,16 @@ fn apply_action(ctx: Action<'_>, serial: bool) {
                             session.opened,
                             session.wired_grid,
                             "",
+                        );
+                    } else if session.wired_grid.is_some_and(bridge::WiredGrid::wireless) {
+                        let _ = show_view_scoped(
+                            &ctx.player,
+                            ctx.world,
+                            session.site,
+                            session.page,
+                            session.opened,
+                            ViewMode::Overview,
+                            session.wired_grid,
                         );
                     } else {
                         let _ = show(
@@ -3095,7 +3125,10 @@ fn apply_action(ctx: Action<'_>, serial: bool) {
             session.site,
             &ctx.player,
             session.wired_grid,
-            |source, at| request::amount(api, source, at, resource, *amount, ctx.tag),
+            session.opened,
+            |source, at, admitted| {
+                request::amount(api, source, (at, admitted), resource, *amount, ctx.tag)
+            },
         ) {
             let _ = show_view_scoped(
                 &ctx.player,
@@ -4717,8 +4750,12 @@ fn stonecutter_results(api: Runtime, world: World<'_>, input: &Stack) -> Option<
 
 /// Every resource the network's patterns output, once each.
 fn craftable(api: Runtime, world: World<'_>, net: &Network) -> Vec<Stack> {
+    craftable_patterns(patterns(api, world, net, true))
+}
+
+fn craftable_patterns(repository: Patterns<'_>) -> Vec<Stack> {
     let mut outputs: Vec<Stack> = Vec::new();
-    for layout in patterns(api, world, net, true).layouts {
+    for layout in repository.layouts {
         for (item, _) in layout.outputs {
             if let autocrafting::Resource::Item(item) = item
                 && !outputs.iter().any(|output| output.same_item(&item))
@@ -4733,6 +4770,28 @@ fn craftable(api: Runtime, world: World<'_>, net: &Network) -> Vec<Stack> {
 /// Builds the repository; `crafting` false keeps only processing patterns, which
 /// are all sink lookups need; the other recipe checks are not free.
 fn patterns<'a>(api: Runtime, world: World<'a>, net: &Network, crafting: bool) -> Patterns<'a> {
+    let snapshots = autocrafters(net).into_iter().filter_map(|site| {
+        let snapshot = world.entity_snapshot(site)?;
+        Some((site, snapshot, None))
+    });
+    patterns_from(api, world, crafting, snapshots)
+}
+
+fn patterns_admitted<'a>(
+    api: Runtime,
+    world: World<'a>,
+    orders: &bridge::WirelessOrders,
+    crafting: bool,
+) -> Patterns<'a> {
+    patterns_from(api, world, crafting, orders.snapshots())
+}
+
+fn patterns_from<'a>(
+    api: Runtime,
+    world: World<'a>,
+    crafting: bool,
+    snapshots: impl Iterator<Item = (Pos, content::EntitySnapshot, Option<bool>)>,
+) -> Patterns<'a> {
     let mut repository = Patterns {
         api,
         world,
@@ -4742,16 +4801,13 @@ fn patterns<'a>(api: Runtime, world: World<'a>, net: &Network, crafting: bool) -
         priorities: Vec::new(),
         speeds: Vec::new(),
     };
-    for site in autocrafters(net) {
-        let Some(snapshot) = world.entity_snapshot(site) else {
-            continue;
-        };
+    for (site, snapshot, signal) in snapshots {
         let Some(state) = autocrafting::from_nbt(&snapshot.nbt) else {
             continue;
         };
         if state.patterns.is_empty()
             || (state.redstone != storage_policy::Redstone::Ignore
-                && !state.enabled(world.has_neighbor_signal(site)))
+                && !state.enabled(signal.unwrap_or_else(|| world.has_neighbor_signal(site))))
         {
             continue;
         }

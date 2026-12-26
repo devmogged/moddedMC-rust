@@ -2,6 +2,21 @@
 
 Use Python 3.11 or newer. Point the importer at a local release you have verified. It never loads Java classes, copies art or writes to the port by default. Check redistribution rights before committing any data. Keep the JAR and reports under ignored `cache/`.
 
+## Audit importer work
+
+`port_batch.py` and `port_suite.py` automatically append small events to the checkout's ignored `run/importer-audit/YYYY-MM-DD.jsonl` (UTC). No daemon or upload is required. Inspect one checkout or combine all participating checkouts from a single machine.
+
+```sh
+python -B scripts/port_batch.py --audit --hours 2
+python -B scripts/port_batch.py --audit --hours 2 --root ../wt-create --root ../wt-encounters --root ../wt-host --root ../wt-importer --root ../wt-pack --root ../wt-stateful
+```
+
+Start with `rejections` for setup problems and `group_run_s` for expensive first failures. `repeats` groups the same case, step, kind and failure category across attempts even when observations change. Follow the latest plan and task to `run/importer-cohorts/PLAN/TASK/state.json` in that worker's checkout. Compare the observed reply with the fixture and change the input or add a discriminating observation before retrying. Groups and advice are heuristics. Only the original receipts and required qualification establish a pass.
+
+Commands and tasks are counted by completion in the selected window. `recorded_wall_s` counts overlapping completed commands once and clips them at the window start. Mode durations, task runtimes and queue times are sums and can overlap. Queue time starts after prerequisites clear. A nonzero module preview can mean pending changes. Check unconfirmed starts, unmatched ends and invalid rows before drawing conclusions. Inspection commands, standalone builds, editing and reasoning are outside these timings. Missing time says nothing about idleness or CPU use. Track qualified mechanics and discoveries separately.
+
+Events include mode, CPU and available memory/disk at launch, exit, timing, cohort revision, plan digest, task ID, observed peak jobs when available, and a fingerprint for a failed step. Keep task IDs descriptive and non-sensitive. Raw arguments, paths, fixture text, replies and environment dumps stay out of the audit log. An unavailable log warns on stderr without changing the command result. Daily files stay local until archived or removed.
+
 ## Dispatch an admitted cohort
 
 For handwritten behavior, find the affected tests before building. Use a verified JAR and the local Rust bindings. For an update, replace the selector with `--against cache/old.jar` to select handlers affected by the release diff.
@@ -13,13 +28,31 @@ python -B scripts/port_batch.py cache/alexscaves-2.0.2.jar --port-dir mods/alexs
 
 Listing checks package dependencies without building. Check `unlinked` and `client` separately. Missing links and blocked scenarios need attention even if all runnable tests pass. A selector such as `rust:alexscaves/src/formations.rs` works for a changed Rust file.
 
+While editing native Python v3 cases, run `python -B scripts/fast_scenario.py --validate-only tests/scenarios/NAME.txt ...` before building. Supply all edited paths together. This checks syntax and bot selection in expanded steps without requiring a clean tree, kit, port or server. It cannot establish gameplay or package admission. Crash scenarios need the supported PowerShell profile. Datapack directories require the ordinary runner.
+
 With a clean, fixed checkout and an exact immutable kit, draft a native batch. Reserve a disjoint range with two ports per case across all worktrees. Use a fresh ignored directory. The command below only prepares files.
 
 ```sh
 python -B scripts/port_batch.py --prepare-native cache/geothermal --jar cache/alexscaves-2.0.2.jar --port-dir mods/alexscaves --select 'mechanic:*Geothermal*' --server /kit/pack-dev --bot /kit/moddedmc-bot --mods-directory /kit/mods --port-number 31000
 ```
 
-Alternatively replace the JAR, port and selector with repeated `--scenario NAME` arguments for trusted local fixtures. Group cases by exact package set. Each case must explicitly declare the whole kit before boot. Seeds come from tracked fixtures and default to 12345. Repeat `--asset-jar PATH` only for approved original assets. Python v3 checks strict runner compatibility during preparation. Supply `--pwsh /absolute/path/to/pwsh` for a reviewed v2 batch when needed. Unsupported inputs still require the ordinary runner.
+Omit `--port-number` to auto-select a free disjoint port block across active lanes. Alternatively replace the JAR, port and selector with repeated `--scenario NAME` arguments for trusted local fixtures.
+
+For stock-client qualification, use `--prepare-stock` instead of hand-writing `cohort.json` pins and digests. It validates the clean checkout, tracked client fixtures, kit `.mmc` digests, JDK, Companion, and optional `--linux-natives` / `--headless-audio pulse` flags before writing `cohort.json` and printing the reviewed digest and `--run-cohort` command. The selected current harness must support `validate-client <scenario> [<scenario> ...]`: preparation and execution admission invoke its actual Rust scenario parser and fixture resolver without creating game artifacts, starting a server, acquiring a client slot, or launching a JVM. A parser rejection prevents qualification; parser-only success does not count as gameplay:
+
+```sh
+python -B scripts/port_batch.py --prepare-stock cache/geothermal-stock --scenario caves-geothermal --server /kit/pack-dev --bot /kit/moddedmc-bot --mods-directory /kit/mods --harness /kit/moddedmc-harness --gradle-home /kit/gradle --java /repo/cache/jdk-25.0.5+8/bin/java --pwsh /usr/bin/pwsh --build-companion --headless-audio pulse
+```
+
+For a reviewed stock fixture, an optional leading comment such as `# packages: create.mmc createaddition.mmc refinedstorage.mmc` binds the exact immutable kit at both preparation and execution. Missing or extra packages, duplicate names, malformed declarations, and declarations after a gameplay directive are refused before launch. Fixtures without the comment retain their existing behavior. Never infer package ownership from item namespaces, command strings, or unverified transitive dependencies.
+
+The stock `--batch-size` is an upper bound, not permission to reuse an incompatible client. Authored restart/crash, client-configuration requirements, unsupported lifecycle shapes and commands changing persistent client options (key bindings, subtitles or the static HUD flag) stay in fresh singleton tasks. A client action with an explicit absolute `since_tick`, or an observer of origin log/chat history, the current HUD overlay, or JVM-wide metrics, can only begin a new own-launch group. The actual parser still admits every fixture, and the strict checker authenticates each case's real launcher or warm origin and PID. Use `--batch-size 1` for required fresh-client evidence, or where warm equivalence has not actually been measured for the selected cases.
+
+`--run` automatically prepares the local Companion before pinning it. For a draft, `--build-companion` does the same without starting a game. Both use the launcher's offline Gradle checks, build lock and source fingerprint. A fresh receipt reuses the JAR. A stale or missing one triggers a real offline build. Plain drafts only hash the existing JAR. The optional `--companion` path must name that same launcher output.
+
+If a pinned Companion changes, the launcher rejects it before entering the game. The cohort also checks the inputs again after execution and verifies the actual client receipt. Keep the failed plan for diagnosis, check for other builds in the checkout and prepare a new draft. Never edit the old digest. In `--audit`, `companion` identifies these build or pin failures and `inputs` identifies other kit mismatches.
+
+On shared multi-agent hosts, `--native-slots auto` reserves two cooperative CPU slots per native `pack-dev` + bot worker (e.g. up to 4 concurrent native servers on an 8-CPU host) so concurrent lanes do not starve timing assertions. Batch 3-5 related mechanics in the same crate into one build, pack, and cohort whenever practical. Group cases by exact package set. Each case must explicitly declare the whole kit before boot. Seeds come from tracked fixtures and default to 12345. Repeat `--asset-jar PATH` only for approved original assets. Python v3 checks strict runner compatibility during preparation. Supply `--pwsh /absolute/path/to/pwsh` for a reviewed v2 batch when needed. Unsupported inputs still require the ordinary runner.
 
 Independently review `native.json`, `cohort.json`, the intended cases, revision, ports and pins. The printed file digest identifies the draft. Use the approved digest to run it once. On reconnect use the second command alone.
 
@@ -27,6 +60,10 @@ Independently review `native.json`, `cohort.json`, the intended cases, revision,
 python -B scripts/port_batch.py --run-cohort cache/geothermal/cohort.json --sha256 REVIEWED_PLAN_SHA
 python -B scripts/port_batch.py --run-cohort cache/geothermal/cohort.json --sha256 REVIEWED_PLAN_SHA --status
 ```
+
+The same status command shows completed native failures while slower cases finish. A running or unconfirmed claim never authorizes a second launch. Read `first` and `other_failures` for up to eight diagnostics and `unresolved` for the full list of affected cases in a batch. The per-case receipts retain details beyond eight. A missing terminal receipt is unconfirmed. An aggregate stock failure invalidates the batch even if one client interaction passed. Check the named step first, then isolate it with `--batch-size 1` when needed.
+
+For an assertion timeout, compare the fixture source line and previous command with the observed replies. A bot inventory mismatch gives the item and count it actually saw. A terrain timeout with zero visible sections includes the camera state. For a missing entity, check the requested cell, matching carrier count, nearest position and player position. Fix or instrument the cause before another run. Diagnostic retries cannot substitute for qualification of the final artifact.
 
 Status shows the recorded PID, queue time after eligibility, elapsed run time including setup, worker counts, receipts and first failure where available. A recorded PID alone cannot establish liveness. An unconfirmed result needs reconciliation before any retry. Check the original log and change the failing input or environment before preparing another attempt. Work on independent cases while blocked. Record new mechanics as discovered.
 
@@ -1063,6 +1100,29 @@ python scripts/port_art.py --port mods/quark --served path/to/server/cache/modde
 To build ports with their original art in one step, run
 `python scripts/pack_original_art.py [crate ...]`. It reads the releases from
 `cache/port-jars`. Run it only with the rights holders' permission.
+
+For a native package that has already passed its build, the same script can
+publish a **new local immutable static-visual copy** without relinking Rust.
+Supply a reviewed JSON plan in an ignored directory and its SHA-256 to exactly
+one of `--visual-seed-plan PLAN --plan-sha256 SHA` or
+`--visual-stage-plan PLAN --plan-sha256 SHA`. The common fields are
+`package` (existing .mmc pin), `output` (new absolute .mmc path),
+`sources` (approved original .jar pins) and `vanilla` (zero or one
+existing client .jar pin, names only). Every pin is `{"path":"/absolute/file","sha256":"..."}`.
+
+Seed mode accepts explicit archive-member `seeds` for static blockstates,
+models, textures and simple item definitions whose only model is
+`minecraft:model` with a direct model identifier. It follows their selected
+references; custom item renderers, tints and conditional models require separate
+review. Stage mode instead
+requires the actual `port_art.py` output as `stage` (.zip pin), its unchanged
+JSON stdout as `receipt` (.json pin), the exact clean producer `port` path,
+its full Git `revision`, the same `models` list and `screens` boolean.
+It reproduces that typed stage, including reviewed GUI composition, and
+checks every member against the actual original inputs before copying.
+Neither mode changes an existing package, selects audio, or proves gameplay.
+Use the fresh result's whole hash for the next packaged-only cohort; keep
+the plans, original archives and resulting packages private.
 
 Build the native library before packaging. Run the [isolated client](CLIENT-HARNESS.md) with that package and any required dependencies before the last command. Supply the exact ZIP from the run. For [the totem check](../tests/client/quark-totem-curios.txt), include Curios. Keep both staged art and the resulting packages local. Always review asset permissions separately.
 
@@ -2131,7 +2191,7 @@ An installed port keeps its own crop code. Run `port_suite.py --verify-installed
 
 The project and pack suites read NeoForge's `compostables` and `furnace_fuels` item data maps. They attach the supported entries to the owning generated items and block items. See `item_maps` and `review` in the evidence and `compostables` and `fuels` in the summary. Villager-only behavior, conditional values, unregistered items and fuel times outside the saved furnace range need review.
 
-The three-port furnace policy in [Create](../mods/create/maps-rules.json), [Crafts & Additions](../mods/createaddition/maps-rules.json) and [Alex's Caves](../mods/alexscaves/maps-rules.json) selects the actual fuel authority, not a shared number guessed from an item name. A direct NeoForge data map, a final registered item's constant Forge method (or a block item delegating with the same stack and recipe), and direct additive membership in the original Forge 47 vanilla wood tags are distinct sources. The last uses [1.20.1's furnace table](https://github.com/MCFireworkDev/MinecraftDeobfuscated-Mojang/blob/39cf080c749058613d9456c53ccdbe74111345ef/minecraft/src/net/minecraft/world/level/block/entity/AbstractFurnaceBlockEntity.java#L112-L174) via [Forge's vanilla fallback](https://github.com/MinecraftForge/MinecraftForge/blob/1.20.1/src/main/java/net/minecraftforge/common/ForgeHooks.java#L1042-L1060). It excludes nonflammable members. The compiled profiles describe the selected release's default membership, not arbitrary changes to item tags on a running server. Refuse unknown registration factories, conditional tags and unsupported values. `held_above_u16` must match exactly the declared fuels above the native furnace's 65,535-tick limit: the importer never turns an infinite-like fuel into a smaller one. The native measurement reads the signed NBT image of the same sixteen bits.
+The three-port furnace policy in [Create](../mods/create/maps-rules.json), [Crafts & Additions](../mods/createaddition/maps-rules.json) and [Alex's Caves](../mods/alexscaves/maps-rules.json) selects the actual fuel authority, not a shared number guessed from an item name. A direct NeoForge data map, a final registered item's constant Forge method (or a block item delegating with the same stack and recipe), and direct additive membership in the original Forge 47 vanilla wood tags are distinct sources. The last uses [1.20.1's furnace table](https://github.com/MCFireworkDev/MinecraftDeobfuscated-Mojang/blob/39cf080c749058613d9456c53ccdbe74111345ef/minecraft/src/net/minecraft/world/level/block/entity/AbstractFurnaceBlockEntity.java#L112-L174) via [Forge's vanilla fallback](https://github.com/MinecraftForge/MinecraftForge/blob/1.20.1/src/main/java/net/minecraftforge/common/ForgeHooks.java#L1042-L1060). It excludes nonflammable members. The compiled profiles describe the selected release's default membership, not arbitrary changes to item tags on a running server. Refuse unknown registration factories, conditional tags and unsupported values. `held_above_u16` and `admitted_above_u16` partition the exact reviewed fuels above 65,535 ticks. The latter requires full signed-Int native duration and persistence through 2,147,483,647; the importer never substitutes a smaller duration. Native measurements keep the old unsigned Short image for smaller fuels and read the exact Int for longer ones.
 
 For a handwritten port, add a reviewed `maps-rules.json` as in [Farmer's Delight](../mods/farmersdelight/maps-rules.json). List standalone fuels in `item_fuels`. Block fuels must have block states in the release. Only list tags with known, complete membership in this installation. The reader expands direct entries from the release's own tag and applies removals after additions. A different pack may extend that tag. Review its contents again on changes.
 
@@ -3008,7 +3068,7 @@ A selected property must receive the original look direction and inversion, dire
 
 ## Fast multi-worker inner loop (Linux / WSL)
 
-`--capacity` reports available CPU, memory and disk and the estimated widths before contention. Independent release scans, eligible module work, read-only suite generation, native batches and importer tests default to automatic sizing. A paired method comparison keeps its shared reader. Live action and client checks and suite writes default to one worker. Use `-j auto` to opt in on the batch and suite commands. An explicit positive count overrides sizing. `MMC_PORT_JOBS` supplies the batch and suite default.
+`--capacity` reports available CPU, memory and disk and the estimated widths before contention. Independent release scans, eligible module work, read-only suite generation, native batches and importer tests default to automatic sizing. A paired method comparison keeps its shared reader. Live action and client checks and suite writes default to one worker. Use `-j auto` to opt in on the batch and suite commands. A numeric `MMC_PORT_JOBS` opts those commands into automatic sharing with that upper bound. A command-line `-j` takes precedence and an explicit number overrides sizing. Cohorts use their own slot options.
 
 Automatic sizing respects CPU affinity and Linux cgroup v2 limits. Working sets in `scripts/port_capacity.py` are estimates. A foreground worker can always proceed. Linux processes sharing a user and temporary directory borrow spare CPU slots with nonblocking file locks. Native batches and test modules reassess capacity after completions. Other programs and manually sized runs may still compete for resources. Automatic cohort dispatch keeps the reviewed job count as a ceiling. An explicit `--native-slots N` must fit every task's requested width.
 
@@ -3016,6 +3076,7 @@ Automatic client parallelism uses existing `MMC_CLIENT_SLOTS` on Linux, defaulti
 
 - Set `MMC_PORT_CARGO_PROFILE=dev-pack` for fast incremental mod builds (`opt-level = 1`, `debug = false`, `codegen-units = 256`).
 - `port_trial` automatically dispatches `pack-mod.ps1` and `scenario.ps1` to `scripts/pack_mod.py` and `scripts/fast_scenario.py` (set `MMC_PORT_USE_PWSH=1` to opt out) and batches multi-crate workspace mod builds into a single parallel `cargo build`.
+- Reviewed app workspace builds sharing an explicit external `CARGO_TARGET_DIR` with profile `pack` guard the dependency-free SDK source identity before building. Identical SDK source and relevant workspace inputs across worktrees retain warm artifacts; a missing or changed source receipt invalidates only `moddedmc-api` in the pack profile, not the target or server. The packer and workspace trial batch use the same effective Cargo environment, including optional fast-linker flags. Cargo's own per-unit fingerprints continue to handle requested features and compiler flag changes; flag-only environment differences do not cause an extra cross-worktree SDK clean, but the invocation reports a separate hashed build context. For an explicit Cargo sequence, run `python3 -B scripts/pack_mod.py --guard-shared-sdk-cache --profile pack` from the selected app worktree before the first scoped Cargo command, inside the existing sole shared writer. This guard uses the caller's environment without injecting fast-linker flags; if desired, set the same explicit `RUSTFLAGS` for both it and the subsequent Cargo commands. The receipt is not an artifact or gameplay proof. Local targets, other profiles, isolated trial manifests and `--no-build` remain unchanged; unguarded concurrent writers and other stale crates are outside this scope.
 - Run server scenarios directly with `python3 scripts/fast_scenario.py -j 4 <scenarios...>` and importer unit tests with `python3 scripts/run_port_tests.py -j 8`.
-- Pass `-j 4` / `--jobs 4` (or set `MMC_PORT_JOBS=4`) to `scripts/port_suite.py` and `scripts/port_batch.py --verify-actions` / `--verify-client` to execute disjoint-port workers in parallel.
+- Set `MMC_PORT_JOBS=4` for up to four shared workers in `scripts/port_suite.py` and `scripts/port_batch.py --verify-actions` / `--verify-client`. Use `-j 4` for a manual width on a dedicated machine.
 - For real-client runs on Linux, set `MMC_CLIENT_SLOTS=4` and `MMC_CLIENT_GRADLE_DAEMON=1`, and use `moddedmc-harness client-batch <s1> <s2> ...` to reuse one warm Minecraft 26.3 client JVM across compatible scenarios.

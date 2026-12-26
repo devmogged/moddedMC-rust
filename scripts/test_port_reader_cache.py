@@ -13,9 +13,11 @@ import port_classfile
 class TestPortReaderCache(unittest.TestCase):
     def setUp(self):
         port_classfile._compiled_reader.cache_clear()
+        port_classfile._resolve_jdk_tool.cache_clear()
 
     def tearDown(self):
         port_classfile._compiled_reader.cache_clear()
+        port_classfile._resolve_jdk_tool.cache_clear()
 
     def test_persistent_cache_hits_across_cache_clear(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -105,6 +107,37 @@ class TestPortReaderCache(unittest.TestCase):
                     resolved = port_classfile._resolve_jdk_tool("javac", repo_root=root)
             self.assertEqual(Path(resolved), fake_javac)
 
+
+    def test_resolve_jdk_tool_caches_default_lookup_by_env(self):
+        port_classfile._resolve_jdk_tool.cache_clear()
+        with mock.patch.dict(os.environ, {"PATH": "/fake/bin", "JAVA_HOME": ""}, clear=False), \
+             mock.patch.object(port_classfile.shutil, "which", return_value="/fake/bin/java") as which_mock:
+            self.assertEqual(port_classfile._resolve_jdk_tool("java"), "java")
+            self.assertEqual(port_classfile._resolve_jdk_tool("java"), "java")
+            self.assertEqual(which_mock.call_count, 1)
+
+    def test_reader_command_uses_tiered_stop_level_1_by_default(self):
+        with mock.patch.object(port_classfile, "_resolve_jdk_tool", return_value="/jdk/bin/java"), \
+             mock.patch.object(port_classfile, "_compiled_reader", return_value="/tmp/reader"):
+            with mock.patch.dict(os.environ, {"MMC_PORT_READER_FULL_JIT": ""}, clear=False):
+                cmd = port_classfile._reader_command("SampleReader", b"class SampleReader {}")
+                self.assertIn("-XX:TieredStopAtLevel=1", cmd)
+            with mock.patch.dict(os.environ, {"MMC_PORT_READER_FULL_JIT": "1"}, clear=False):
+                cmd = port_classfile._reader_command("SampleReader", b"class SampleReader {}")
+                self.assertNotIn("-XX:TieredStopAtLevel=1", cmd)
+
+    def test_require_jdk_caches_skip_reason(self):
+        import port_test_fixture
+        port_test_fixture.require_jdk.cache_clear()
+        try:
+            with mock.patch.object(port_test_fixture.shutil, "which", return_value=None) as which_mock:
+                with self.assertRaises(unittest.SkipTest):
+                    port_test_fixture.require_jdk()
+                with self.assertRaises(unittest.SkipTest):
+                    port_test_fixture.require_jdk()
+                self.assertEqual(which_mock.call_count, 1)
+        finally:
+            port_test_fixture.require_jdk.cache_clear()
 
 if __name__ == "__main__":
     unittest.main()

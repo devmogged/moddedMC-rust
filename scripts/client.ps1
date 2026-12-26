@@ -30,6 +30,7 @@ if ($prebuiltBundle) {
     foreach ($name in $bundleVariables) {
         if (-not [Environment]::GetEnvironmentVariable($name)) { throw "Prebuilt client requires $name." }
     }
+    if ($env:MMC_CLIENT_EXPECT_COMPANION_SHA256) { throw 'A pinned stock cohort requires the local Companion build.' }
     if ($env:MMC_CLIENT_OFFLINE -ne '1') { throw 'Prebuilt client requires the provisioned offline runtime.' }
     if ($env:MODDEDMC_TESTKIT_RIGS -eq '1' -or $env:MODDEDMC_TESTKIT_EXTRA_MODS -or
             $env:MMC_CLIENT_GRADLE_DAEMON -eq '1' -or $env:MMC_CLIENT_REBUILD_COMPANION -eq '1') {
@@ -60,49 +61,10 @@ if ($headlessAudio) {
         throw 'Owned Linux Pulse audio requires an explicit offline launch without ambient audio or shared daemon overrides.'
     }
 }
+. (Join-Path $PSScriptRoot 'client-companion-artifact.ps1')
 $offlineGradleArgs = @()
 if ($env:MMC_CLIENT_OFFLINE -eq '1') {
-    $gradleHome = $env:GRADLE_USER_HOME
-    if (-not $gradleHome -or
-            ($windows -and [IO.Path]::GetPathRoot($gradleHome) -notlike '[A-Za-z]:?') -or
-            ($IsLinux -and -not [IO.Path]::IsPathFullyQualified($gradleHome)) -or
-            -not (Test-Path -LiteralPath (Join-Path $gradleHome 'caches') -PathType Container)) {
-        throw 'Offline client requires an approved, provisioned GRADLE_USER_HOME.'
-    }
-    $gradleHome = [IO.Path]::GetFullPath($gradleHome)
-    foreach ($init in @('init.gradle', 'init.gradle.kts', 'init.d')) {
-        if (Test-Path -LiteralPath (Join-Path $gradleHome $init)) {
-            throw 'Offline client rejects Gradle initialization overrides.'
-        }
-    }
-    # The wrapper resolves its distribution before processing --offline.
-    # This is the wrapper's exact URL-derived install directory, not a mirror.
-    $wrapperProperties = Join-Path $root 'companion/gradle/wrapper/gradle-wrapper.properties'
-    $expected = @(
-        'distributionBase=GRADLE_USER_HOME',
-        'distributionPath=wrapper/dists',
-        'distributionUrl=https\://downloads.gradle.org/distributions/gradle-9.9.1-bin.zip',
-        'zipStoreBase=GRADLE_USER_HOME',
-        'zipStorePath=wrapper/dists',
-        'distributionSha256Sum=d8a18a7a841dd5df825d35a685fad6f2d7f12ac0c280e57b67c27b4a520ba228'
-    )
-    $settings = @(Get-Content -LiteralPath $wrapperProperties)
-    foreach ($setting in $expected) {
-        $name = $setting.Split('=')[0]
-        $entriesForKey = @($settings | Where-Object { $_.StartsWith($name + '=', [StringComparison]::Ordinal) })
-        if ($entriesForKey.Count -ne 1 -or $entriesForKey[0] -cne $setting) {
-            throw "Offline client wrapper pin changed: $name."
-        }
-    }
-    $dist = Join-Path $gradleHome 'wrapper/dists/gradle-9.9.1-bin/3ls9ph24bttoftw55f7whsyo0'
-    $marker = Join-Path $dist 'gradle-9.9.1-bin.zip.ok'
-    $dirs = @(Get-ChildItem -LiteralPath $dist -Directory -Force -ErrorAction SilentlyContinue)
-    if (-not (Test-Path -LiteralPath $marker -PathType Leaf) -or $dirs.Count -ne 1 -or
-            $dirs[0].Name -cne 'gradle-9.9.1' -or
-            -not (Test-Path -LiteralPath (Join-Path $dirs[0].FullName 'lib/gradle-launcher-9.9.1.jar') -PathType Leaf)) {
-        throw 'Offline client requires the verified installed Gradle 9.9.1 wrapper distribution.'
-    }
-    $offlineGradleArgs = @('--gradle-user-home', $gradleHome, '--offline', '-Dorg.gradle.java.installations.auto-download=false')
+    $offlineGradleArgs = @(Get-StockOfflineGradleArgs $root $windows)
 } elseif ($env:MMC_CLIENT_OFFLINE -and $env:MMC_CLIENT_OFFLINE -ne '0') {
     throw 'MMC_CLIENT_OFFLINE must be 0 or 1.'
 }
@@ -138,13 +100,7 @@ if (-not (Test-Path -LiteralPath (Join-Path $jdk $javacFile))) {
 if (-not $jdk) { throw 'Minecraft 26.3 requires a Java 25 JDK.' }
 $java = Join-Path $jdk $javaFile
 if (-not (Test-Path -LiteralPath $java)) { throw 'Java executable not found.' }
-$previousPreference = $ErrorActionPreference
-try {
-    $ErrorActionPreference = 'Continue'
-    $version = (& $java -version 2>&1 | Out-String)
-    $code = $LASTEXITCODE
-} finally { $ErrorActionPreference = $previousPreference }
-if ($code -ne 0 -or $version -notmatch 'version "25(?:\.|")') { throw 'Java 25 required.' }
+$version = Get-StockJavaVersion $java
 
 [IO.Directory]::CreateDirectory((Split-Path $RunDir -Parent)) | Out-Null
 New-Item -ItemType Directory -Path $RunDir | Out-Null
@@ -471,7 +427,6 @@ function Invoke-StockJava([string[]]$Arguments) {
         return $process.ExitCode
     } finally { Close-StockProcess $process }
 }
-. (Join-Path $PSScriptRoot 'client-companion-artifact.ps1')
 if ($prebuiltBundle) { . (Join-Path $PSScriptRoot 'client-bundle.ps1') }
 function Get-StockCompanionJar {
     # The lock covers only cooperating builds in this checkout. Each client
@@ -483,55 +438,38 @@ function Get-StockCompanionJar {
             throw 'Cannot identify the Companion source checkout.'
         }
         $offline = $env:MMC_CLIENT_OFFLINE -eq '1'
-        $context = Get-CompanionBuildContext $companion $jdk $version $offline
-        $inputSha = Get-CompanionInputFingerprint $companion $context.Key
-        $expected = Get-CompanionExpectedMetadata $companion
-        $paths = Get-CompanionArtifactPaths $companion $expected
-        $record = Get-VerifiedCompanionReceipt $paths $inputSha $expected $context.Cacheable -ForceRebuild:($env:MMC_CLIENT_REBUILD_COMPANION -eq '1')
-        $origin = 'local-cache'
-        if ($null -eq $record) {
-            $origin = 'gradle-build'
-            # A missing/stale/unverifiable receipt requests a genuine rebuild,
-            # not a Gradle up-to-date result for an unknown prior artifact.
-            $paths = Get-CompanionArtifactPaths $companion $expected
-            $code = Invoke-StockJava ($base + @('--rerun-tasks', '--no-build-cache', '-p', $companion, 'jar'))
-            if ($code -ne 0) { throw "Companion Gradle jar build failed with exit code $code." }
-            $afterContext = Get-CompanionBuildContext $companion $jdk $version $offline
-            if ((Get-CompanionInputFingerprint $companion $afterContext.Key) -cne $inputSha) {
-                throw 'Companion source or build context changed during the jar build.'
-            }
-            $paths = Get-CompanionArtifactPaths $companion $expected
-            $record = Get-CompanionArtifactRecord $paths.Jar $inputSha $expected
-            if ($context.Cacheable) { Write-CompanionReceipt $paths.Receipt $record }
-        }
-        $runJar = Copy-CompanionArtifactForRun $paths.Jar $RunDir $record
+        $artifact = Get-StockCompanionBuild $companion $jdk $version $offline {
+            param($GradleTasks)
+            Invoke-StockJava ($base + $GradleTasks)
+        } -ExpectedSha $env:MMC_CLIENT_EXPECT_COMPANION_SHA256
+        $record = $artifact.Record
+        $runJar = Copy-CompanionArtifactForRun $artifact.Jar $RunDir $record
         [string]$finalCommit = & git -C $root rev-parse --verify HEAD
         $finalGitCode = $LASTEXITCODE
         $finalContext = Get-CompanionBuildContext $companion $jdk $version $offline
         if ($finalGitCode -ne 0 -or $finalCommit -cne $commit -or
-                (Get-CompanionInputFingerprint $companion $finalContext.Key) -cne $inputSha) {
+                (Get-CompanionInputFingerprint $companion $finalContext.Key) -cne $record.input_sha256) {
             throw 'Companion source or build context changed while staging the client artifact.'
         }
         $runReceipt = Join-Path $RunDir 'companion-build.json'
         if (Test-Path -LiteralPath $runReceipt) { throw 'Companion run receipt already exists.' }
         Write-CompanionReceipt $runReceipt ([ordered]@{
             schema = 1
-            origin = $origin
+            origin = $artifact.Origin
             checkout_commit = $commit
             input_sha256 = $record.input_sha256
             jar_sha256 = $record.jar_sha256
             id = $record.id
             version = $record.version
             minecraft = $record.minecraft
-            cacheable_context = $context.Cacheable
+            cacheable_context = $artifact.Cacheable
         })
-        Write-Host "Verified Companion $($record.version) ($origin, SHA-256 $($record.jar_sha256))."
+        Write-Host "Verified Companion $($record.version) ($($artifact.Origin), SHA-256 $($record.jar_sha256))."
         return $runJar
     } finally { $lock.Dispose() }
 }
 
-$daemonFlag = if ($env:MMC_CLIENT_GRADLE_DAEMON -eq '1') { @('--daemon') } else { @('--no-daemon') }
-$base = @('-classpath', $wrapper, 'org.gradle.wrapper.GradleWrapperMain') + $daemonFlag + @('--console=plain') + $offlineGradleArgs
+$base = @(Get-StockGradleArgs $wrapper $offlineGradleArgs)
 $windowManager = $null
 $pulseAudio = $null
 try {
