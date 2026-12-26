@@ -252,6 +252,11 @@ cmd execute if data entity TestClient Inventory[{Slot:6b,id:"create:copper_divin
 expect DiveIntrinsicActuallyPaid217$
 cmd experience query TestClient levels
 expect TestClient has 16 experience levels
+# The previous physical use selected the last real Anvil. Aim through the
+# already cleared dry corridor before the ordinary held helmet use.
+client look_at {"yaw":-90,"pitch":0}
+client assert_result {"pointer":"/target","equals":null}
+client assert_result {"pointer":"/camera_is_player","equals":true}
 client hotbar_select {"slot":4}
 # DiveIntrinsicIronOfferObserved: read-only actual selected hand, full offered inventory/head and current game clock.
 cmd time query gametime
