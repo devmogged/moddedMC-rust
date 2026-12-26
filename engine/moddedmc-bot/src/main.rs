@@ -166,6 +166,12 @@ async fn main() -> Result<(), String> {
             }
             "action" => companion_action(&writer, rest).await,
             "worn-cargo-open" => worn_cargo_open(&writer, &actions, rest).await,
+            "recipe-book-arm" if harness => {
+                actions::perform(&actions, &player, &writer, verb, rest).await
+            }
+            "recipe-book-place" if harness && rest.is_empty() => {
+                actions::perform(&actions, &player, &writer, verb, rest).await
+            }
             "worn-cargo-stale-base-close" if harness && rest.is_empty() => {
                 actions::perform(&actions, &player, &writer, verb, rest).await
             }

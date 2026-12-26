@@ -1,0 +1,124 @@
+# Mixed world datapack uses the same three recipe kinds as the separate graphical JEI fixture.
+# A distinct two-ingredient craft avoids a vanilla stone-button/Polymorph result conflict.
+# Receive real incremental display IDs and send actual native SPlaceRecipe; never predict order or inventory.
+mods target/mods/legendary-monsters.mmc
+datapack tests/fixtures/legendary-mixed-recipe-book/datapack mixed-book
+start
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+botstart crafter
+await 40 \[bot\] joined as crafter
+cmd op crafter
+bot physics manual
+await 5 ^\[bot\] did: physics manual$
+cmd tp crafter 4.5 152 2.5 0 0
+await 25 \[bot\] teleported to .*4\.5.*152\.0.*2\.5
+await-cmd 30 ^Test passed$ && execute if loaded 4 152 3
+cmd fill 3 151 1 6 151 4 minecraft:stone
+cmd fill 3 152 1 6 154 4 minecraft:air
+cmd setblock 4 152 3 minecraft:crafting_table
+cmd setblock 5 152 3 minecraft:furnace[facing=north]
+await-cmd 8 ^Test passed && execute if block 4 152 3 minecraft:crafting_table if block 5 152 3 minecraft:furnace
+cmd gamemode survival crafter
+cmd clear crafter
+cmd item replace entity crafter hotbar.0 with minecraft:stone
+cmd item replace entity crafter hotbar.1 with minecraft:amethyst_shard
+bot hotbar 8
+bot use 4 152 3 north
+bot expect inventory-within 8 slot 37 minecraft:stone 1
+await 14 ^\[bot\] did: expect inventory-within 8 slot 37 minecraft:stone 1$
+bot expect slot 38 minecraft:amethyst_shard 1
+await 14 ^\[bot\] did: expect slot 38 minecraft:amethyst_shard 1$
+bot expect slot 0 minecraft:air 0
+await 14 ^\[bot\] did: expect slot 0 minecraft:air 0$
+# Real earlier cut display must not place ingredients in a crafting grid.
+bot recipe-book-arm stonecutter
+await 14 ^\[bot\] did: recipe-book-arm stonecutter$
+cmd recipe give crafter book_order:00_stonecut
+await 12 \[bot\] observed incremental recipe display [0-9]+ type 3
+bot recipe-book-place
+await 5 ^\[bot\] did: recipe-book-place$
+# Fence the failed placement with a later command sent on the same connection.
+bot cmd tellraw crafter {"text":"moddedmc_recipe_probe_wrong_station_done"}
+await 10 \[bot\] chat: .*moddedmc_recipe_probe_wrong_station_done
+bot expect slot 0 minecraft:air 0
+await 14 ^\[bot\] did: expect slot 0 minecraft:air 0$
+bot expect slot 1 minecraft:air 0
+await 14 ^\[bot\] did: expect slot 1 minecraft:air 0$
+bot expect slot 2 minecraft:air 0
+await 14 ^\[bot\] did: expect slot 2 minecraft:air 0$
+bot expect slot 37 minecraft:stone 1
+await 14 ^\[bot\] did: expect slot 37 minecraft:stone 1$
+bot expect slot 38 minecraft:amethyst_shard 1
+await 14 ^\[bot\] did: expect slot 38 minecraft:amethyst_shard 1$
+# Select the later recipe with the exact two distinct ingredients.
+bot recipe-book-arm shapeless
+await 14 ^\[bot\] did: recipe-book-arm shapeless$
+cmd recipe give crafter book_order:02_craft
+await 12 \[bot\] observed incremental recipe display [0-9]+ type 0
+bot recipe-book-place
+bot expect inventory-within 8 slot 1 minecraft:stone 1
+await 14 ^\[bot\] did: expect inventory-within 8 slot 1 minecraft:stone 1$
+bot expect inventory-within 8 slot 2 minecraft:amethyst_shard 1
+await 14 ^\[bot\] did: expect inventory-within 8 slot 2 minecraft:amethyst_shard 1$
+bot expect inventory-within 8 slot 0 minecraft:echo_shard 1
+await 14 ^\[bot\] did: expect inventory-within 8 slot 0 minecraft:echo_shard 1$
+bot expect slot 37 minecraft:air 0
+await 14 ^\[bot\] did: expect slot 37 minecraft:air 0$
+bot expect slot 38 minecraft:air 0
+await 14 ^\[bot\] did: expect slot 38 minecraft:air 0$
+bot inventory-click 0 shift-left
+bot expect inventory-within 8 slot 0 minecraft:air 0
+await 14 ^\[bot\] did: expect inventory-within 8 slot 0 minecraft:air 0$
+bot expect slot 1 minecraft:air 0
+await 14 ^\[bot\] did: expect slot 1 minecraft:air 0$
+bot expect slot 2 minecraft:air 0
+await 14 ^\[bot\] did: expect slot 2 minecraft:air 0$
+bot inventory-close
+await 10 \[bot\] did: inventory-close
+await-cmd 8 No items were found && clear crafter minecraft:stone 0
+await-cmd 8 No items were found && clear crafter minecraft:amethyst_shard 0
+await-cmd 8 Found 1 matching item && clear crafter minecraft:echo_shard 0
+await-cmd 8 No items were found && clear crafter minecraft:prismarine_crystals 0
+await-cmd 8 No items were found && clear crafter minecraft:stone_button 0
+# A separate observed cooking display must still map to the furnace's dynamic recipe.
+cmd item replace entity crafter hotbar.0 with minecraft:granite
+bot use 5 152 3 north
+bot expect inventory-within 8 slot 30 minecraft:granite 1
+await 14 ^\[bot\] did: expect inventory-within 8 slot 30 minecraft:granite 1$
+bot recipe-book-arm furnace
+await 14 ^\[bot\] did: recipe-book-arm furnace$
+cmd recipe give crafter book_order:01_smelt
+await 12 \[bot\] observed incremental recipe display [0-9]+ type 2
+bot recipe-book-place
+bot expect inventory-within 8 slot 0 minecraft:granite 1
+await 14 ^\[bot\] did: expect inventory-within 8 slot 0 minecraft:granite 1$
+bot expect slot 30 minecraft:air 0
+await 14 ^\[bot\] did: expect slot 30 minecraft:air 0$
+cmd item replace block 5 152 3 container.1 with minecraft:coal
+cmd tick sprint 70t
+await 30 \[bot\].*commands.tick.sprint.report
+bot expect inventory-within 8 slot 2 minecraft:heart_of_the_sea 1
+await 14 ^\[bot\] did: expect inventory-within 8 slot 2 minecraft:heart_of_the_sea 1$
+bot inventory-click 2 shift-left
+bot expect inventory-within 8 slot 2 minecraft:air 0
+await 14 ^\[bot\] did: expect inventory-within 8 slot 2 minecraft:air 0$
+bot inventory-close
+await 10 \[bot\] did: inventory-close
+await-cmd 8 No items were found && clear crafter minecraft:granite 0
+await-cmd 8 Found 1 matching item && clear crafter minecraft:heart_of_the_sea 0
+cmd save-all flush
+await 15 Saved the game
+bot quit
+stop
+start
+botstart crafter
+await 40 \[bot\] joined as crafter
+await-cmd 8 Found 1 matching item && clear crafter minecraft:echo_shard 0
+await-cmd 8 Found 1 matching item && clear crafter minecraft:heart_of_the_sea 0
+await-cmd 8 No items were found && clear crafter minecraft:stone 0
+await-cmd 8 No items were found && clear crafter minecraft:amethyst_shard 0
+await-cmd 8 No items were found && clear crafter minecraft:granite 0
+bot quit
+stop
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error
