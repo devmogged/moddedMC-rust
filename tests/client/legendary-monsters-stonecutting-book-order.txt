@@ -1,5 +1,6 @@
 # Java 26.3, matching Companion/testkit, optional JEI 31.25.0.136, MezzConfig 0.7.3 and Fabric API.
-# The ordered world pack has a stonecut, a furnace recipe, then a shapeless craft.
+# The ordered world pack has a stonecut, a furnace recipe, then a distinct two-input shapeless craft.
+# Use the same paid recipe as the separate actual SPlaceRecipe headless fixture, not the one-stone Polymorph control.
 # JEI intentionally offers crafting/cooking, not the earlier stonecutter entry.
 seed 42
 area -4 149 -4 4 154 4
@@ -9,7 +10,7 @@ gamerules deterministic
 world-file fixtures/stonecut-book/pack.mcmeta datapacks/book_order/pack.mcmeta
 world-file fixtures/stonecut-book/cut.json datapacks/book_order/data/book_order/recipe/00_stonecut.json
 world-file fixtures/stonecut-book/smelt.json datapacks/book_order/data/book_order/recipe/01_smelt.json
-world-file fixtures/polymorph/echo_shard.json datapacks/book_order/data/book_order/recipe/02_craft.json
+world-file fixtures/stonecut-book/craft.json datapacks/book_order/data/book_order/recipe/02_craft.json
 start
 cmd datapack enable "file/book_order" last
 restart
@@ -29,6 +30,7 @@ cmd item replace entity TestClient hotbar.0 with minecraft:echo_shard
 cmd item replace entity TestClient hotbar.1 with minecraft:stone
 cmd item replace entity TestClient hotbar.2 with minecraft:heart_of_the_sea
 cmd item replace entity TestClient hotbar.3 with minecraft:granite
+cmd item replace entity TestClient hotbar.4 with minecraft:amethyst_shard
 client hotbar_select {"slot":8}
 client-step 8 open_screen {"screen":"inventory"}
 client read_screen
@@ -37,15 +39,20 @@ client-step 12 screen_key {"key":"key.keyboard.r","slot":36}
 client read_screen {"jei_recipe":"book_order:02_craft"}
 client assert_result {"pointer":"/jei/category","equals":"moddedmc:crafting"}
 client assert_result {"pointer":"/jei/inputs/0/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/jei/inputs/1/item","equals":"minecraft:amethyst_shard"}
 client assert_result {"pointer":"/jei/outputs/0/item","equals":"minecraft:echo_shard"}
 client-step 12 screen_click {"jei_transfer":"book_order:02_craft"}
 client read_screen
 client assert_result {"pointer":"/slots/0/item","equals":"minecraft:echo_shard"}
 client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/1/count","equals":1}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:amethyst_shard"}
+client assert_result {"pointer":"/slots/2/count","equals":1}
 client-step 6 slot_click {"slot":0,"button":0}
 client-step 6 slot_click {"slot":9,"button":0}
 client close_screen
-cmd execute if data entity TestClient Inventory[{Slot:9b,id:"minecraft:echo_shard",count:1}] unless data entity TestClient Inventory[{id:"minecraft:stone"}] unless data entity TestClient Inventory[{id:"minecraft:prismarine_crystals"}]
+cmd execute if data entity TestClient Inventory[{Slot:9b,id:"minecraft:echo_shard",count:1}] unless data entity TestClient Inventory[{id:"minecraft:stone"}] unless data entity TestClient Inventory[{id:"minecraft:amethyst_shard"}] unless data entity TestClient Inventory[{id:"minecraft:prismarine_crystals"}]
 expect Test passed
 cmd clear TestClient minecraft:echo_shard 0
 expect Found 2 matching item
