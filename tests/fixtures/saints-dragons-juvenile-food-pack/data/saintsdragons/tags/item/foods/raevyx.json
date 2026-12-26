@@ -1,0 +1,9 @@
+{
+  "replace": true,
+  "values": [
+    "minecraft:cod",
+    "minecraft:mutton",
+    "minecraft:porkchop",
+    "minecraft:salmon"
+  ]
+}

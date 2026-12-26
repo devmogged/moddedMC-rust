@@ -269,10 +269,11 @@ pub fn interact(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
         mobs.message(player, &format!("{name} will stay small forever"), true);
         return Some(UseResult::Success);
     }
-    let food = (!nulljaw && species != "stegonaut" && item == taming::HEARTY_MEAL)
-        || TAGS
-            .get()?
-            .contains("item", &format!("saintsdragons:foods/{species}"), item);
+    // 0.9.88 isFood uses each dragon's effective item tag. The shipped
+    // hearty membership is data, so a higher-priority pack may remove it.
+    let food = TAGS
+        .get()?
+        .contains("item", &format!("saintsdragons:foods/{species}"), item);
     if !food
         || (tamed
             && matches!(
@@ -410,6 +411,79 @@ pub fn forget(id: i32) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn juvenile_food_tag_fixture_excludes_only_the_selected_hearty_members()
+    -> Result<(), Box<dyn std::error::Error>> {
+        macro_rules! stock {
+            ($species:literal) => {
+                include_str!(concat!(
+                    "../resources/data/saintsdragons/tags/item/foods/",
+                    $species,
+                    ".json"
+                ))
+            };
+        }
+        macro_rules! replaced {
+            ($species:literal) => {
+                include_str!(concat!(
+                    "../../../tests/fixtures/saints-dragons-juvenile-food-pack/data/saintsdragons/tags/item/foods/",
+                    $species,
+                    ".json"
+                ))
+            };
+        }
+        for (source, fixture) in [
+            (stock!("atroxiia"), replaced!("atroxiia")),
+            (stock!("cindervane"), replaced!("cindervane")),
+            (stock!("ignivorus"), replaced!("ignivorus")),
+            (stock!("raevyx"), replaced!("raevyx")),
+            (stock!("varasuchus"), replaced!("varasuchus")),
+            (stock!("volitans"), replaced!("volitans")),
+        ] {
+            let original: serde_json::Value = serde_json::from_str(source)?;
+            let replacement: serde_json::Value = serde_json::from_str(fixture)?;
+            let values = original["values"]
+                .as_array()
+                .ok_or("missing stock food values")?;
+            assert_eq!(
+                values
+                    .iter()
+                    .filter(|v| v.as_str() == Some(taming::HEARTY_MEAL))
+                    .count(),
+                1
+            );
+            assert_eq!(replacement["replace"], true);
+            let ordinary: Vec<_> = values
+                .iter()
+                .filter(|value| value.as_str() != Some(taming::HEARTY_MEAL))
+                .cloned()
+                .collect();
+            assert_eq!(replacement["values"], serde_json::Value::Array(ordinary));
+            assert!(
+                values
+                    .iter()
+                    .any(|value| value.as_str() == Some("minecraft:cod"))
+            );
+        }
+        let stegonaut: serde_json::Value = serde_json::from_str(stock!("stegonaut"))?;
+        assert!(
+            stegonaut["values"]
+                .as_array()
+                .ok_or("missing Stegonaut foods")?
+                .iter()
+                .any(|value| value.as_str() == Some(taming::HEARTY_MEAL))
+        );
+        let nulljaw: serde_json::Value = serde_json::from_str(stock!("nulljaw"))?;
+        assert!(
+            !nulljaw["values"]
+                .as_array()
+                .ok_or("missing Nulljaw foods")?
+                .iter()
+                .any(|value| value.as_str() == Some(taming::HEARTY_MEAL))
+        );
+        Ok(())
+    }
 
     #[test]
     fn juvenile_hearty_meal_uses_each_handler_payment_order() {
