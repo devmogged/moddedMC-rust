@@ -5,6 +5,7 @@ directory. Never execute an artifact, read a world, fetch or build anything.
 """
 import argparse
 import json
+import os
 from pathlib import Path
 import struct
 import sys
@@ -182,7 +183,14 @@ def main():
     except (OSError, ValueError, RuntimeError) as exc:
         print(f"Receipt refused: {exc}", file=sys.stderr)
         return 2
-    print(json.dumps(result, indent=2, allow_nan=False))
+    try:
+        print(json.dumps(result, indent=2, allow_nan=False), flush=True)
+    except BrokenPipeError:
+        # The consumer did not receive the receipt. Discard any pending stdout
+        # buffer at interpreter shutdown rather than returning mismatch/120.
+        with open(os.devnull, "w", encoding="utf-8") as sink:
+            os.dup2(sink.fileno(), sys.stdout.fileno())
+        return 2
     return 0 if result["status"] == "submitted_digests_match" else 1
 
 

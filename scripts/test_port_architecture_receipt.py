@@ -2,8 +2,11 @@
 from copy import deepcopy
 import hashlib
 import json
+import os
 from pathlib import Path
 import struct
+import subprocess
+import sys
 import tempfile
 import unittest
 
@@ -82,6 +85,29 @@ class ArchitectureReceiptTests(unittest.TestCase):
         self.assertEqual(result["differences"], [])
         self.assertEqual(result["receipt"], self.data)
         self.assertEqual(before, {p: p.read_bytes() for p in before})
+
+    def test_cli_exit_status_distinguishes_closed_stdout_from_digest_mismatch(self):
+        metadata = self.root / "receipt.json"
+        command = [sys.executable, "-E", "-B", str(Path(receipt.__file__).resolve()), str(metadata)]
+        for different in (False, True):
+            if different:
+                changed = deepcopy(self.canonical)
+                changed["chunks"][0]["blocks_sha256"] = "f" * 64
+                self.report("aarch64", changed)
+            metadata.write_text(json.dumps(self.data), encoding="utf-8")
+            with self.subTest(different=different):
+                normal = subprocess.run(command, capture_output=True, check=False, timeout=30)
+                self.assertEqual(normal.returncode, int(different), normal.stderr)
+                self.assertEqual(json.loads(normal.stdout)["status"],
+                                 "submitted_digests_differ" if different else "submitted_digests_match")
+                reader, writer = os.pipe()
+                os.close(reader)
+                try:
+                    closed = subprocess.run(command, stdout=writer, stderr=subprocess.PIPE,
+                                            check=False, timeout=30)
+                finally:
+                    os.close(writer)
+                self.assertEqual(closed.returncode, 2, closed.stderr)
 
     def test_blocks_and_biomes_disagree_independently(self):
         changed = deepcopy(self.canonical)

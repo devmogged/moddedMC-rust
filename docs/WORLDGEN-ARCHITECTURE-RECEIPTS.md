@@ -112,7 +112,8 @@ per-chunk block and biome **digest fields**, not the report files' formatting
 or raw region file digests. The output retains both verified report-file
 identities in the receipt, compared count and separate block/biome differences.
 Exit 0 means submitted digests match, exit 1 means submitted digests differ,
-and exit 2 means incomplete/refused. It explicitly reports observations and
+and exit 2 means incomplete/refused (also when a closed stdout consumer prevents
+receipt delivery). It explicitly reports observations and
 terrain parity as not independently verified. Build/runtime/coverage logs and
 the generation input manifest are byte-bound but not semantically attested.
 Prepare these independently; do not fabricate or substitute reports.
