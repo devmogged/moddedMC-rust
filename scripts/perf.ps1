@@ -26,6 +26,7 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $directory = $null
+$packagedLogVerified = $false
 $packagedReceiptVerified = $false
 function Remove-RunWorld {
     # A refused fresh packaged-only start has not established ownership.
@@ -36,7 +37,7 @@ function Remove-RunWorld {
         if (Test-Path -LiteralPath $path) { Remove-Item -LiteralPath $path -Recurse -Force }
     }
 }
-# Failed runs drop their world too; the log is enough to diagnose, and -Keep reruns keep everything.
+# Ordinary failed runs drop their world; packaged-only failures retain their unqualified evidence.
 trap { Remove-RunWorld; break }
 $root = Split-Path $PSScriptRoot -Parent
 $vanilla = $PSCmdlet.ParameterSetName -eq 'Vanilla'
@@ -373,14 +374,20 @@ try {
     }
     if ($PackagedAssetsOnly) {
         $manifest.packaged_asset_receipt = Get-VerifiedPackagedReceipt $packagedReceiptLines (Join-Path $directory 'scenario.log') $manifest.declared_mods
-        $packagedReceiptVerified = $true
+        $packagedLogVerified = $true
     }
 } finally {
     $env:MODDEDMC_TICK_STATS = $oldTickStats
     $env:MODDEDMC_BOT_BENCH = $oldBotBench
     $env:MODDEDMC_BOT_COMPANION_FLAGS = $oldBotFlags
-    if (-not $PackagedAssetsOnly -or $packagedReceiptVerified) {
-        $manifest.mods = @(Get-ChildItem -LiteralPath (Join-Path $directory 'mods') -File -Filter '*.mmc' -ErrorAction SilentlyContinue | Sort-Object Name | ForEach-Object { Get-Artifact $_.FullName })
+    if (-not $PackagedAssetsOnly -or $packagedLogVerified) {
+        if ($PackagedAssetsOnly) {
+            # Inspect the final set before hashing; a redirected package or
+            # directory must not cause this wrapper to follow it.
+            $manifest.mods = @(Get-DeclaredPackagedMods (Join-Path $directory 'mods') $RequiredMmcCount)
+        } else {
+            $manifest.mods = @(Get-ChildItem -LiteralPath (Join-Path $directory 'mods') -File -Filter '*.mmc' -ErrorAction SilentlyContinue | Sort-Object Name | ForEach-Object { Get-Artifact $_.FullName })
+        }
         $manifest.datapacks = @(Get-ChildItem -LiteralPath (Join-Path $directory 'world/datapacks') -File -Recurse -ErrorAction SilentlyContinue | Sort-Object FullName | ForEach-Object { Get-Artifact $_.FullName })
         if ($PackagedAssetsOnly) {
             Assert-PackagedModSet $manifest.declared_mods $manifest.mods
@@ -456,5 +463,6 @@ $summary = [ordered]@{
 }
 foreach ($line in $lines) { if ($line -match '^\[probe\] ([\w-]+)=(\d+)$') { $summary.probes[$Matches[1]] = [long]$Matches[2] } }
 Save-Json (Join-Path $directory 'summary.json') $summary
+if ($PackagedAssetsOnly) { $packagedReceiptVerified = $true }
 Remove-RunWorld
 Write-Output (Join-Path $directory 'summary.json')
