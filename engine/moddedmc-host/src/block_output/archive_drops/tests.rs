@@ -254,15 +254,13 @@ async fn guarded_archive_drops_child() -> Result<(), Box<dyn std::error::Error>>
         saved_data::publish_drops(&server).await;
     }
     let entities = world.level.get_entity_chunk_checked(chunk).await?;
-    {
-        let records = entities.data.lock().unwrap();
-        assert_eq!(records.len(), 1);
-        assert!(records[0].get_uuid("UUID").is_some());
-        assert_eq!(
-            records[0].get_compound("Item"),
-            ItemStack::new(3, &Item::DIAMOND).to_nbt().as_ref()
-        )
-    };
+    let records = entities.data.lock().unwrap().clone();
+    assert_eq!(records.len(), 1);
+    assert!(records[0].get_uuid("UUID").is_some());
+    assert_eq!(
+        records[0].get_compound("Item"),
+        ItemStack::new(3, &Item::DIAMOND).to_nbt().as_ref()
+    );
     drop(ticket);
     server.shutdown().await;
     Ok(())
