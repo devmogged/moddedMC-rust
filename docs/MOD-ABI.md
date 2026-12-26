@@ -1092,6 +1092,30 @@ direction. It grows to `end_size` during `lifetime` and fades over the last
 and drag growth, the age after which collision starts, and the RGB color and
 rate of the color transition.
 
+The optional `rising_smoke.tick_drift` object keeps the sampled nominal
+lifetime instead of shortening it to `fade_end_progress`. It starts at the
+profile's `alpha`, then decrements the current float opacity by `alpha_step`
+(positive, at most 1) on each tick at or after
+`lifetime - fade_before_end_ticks`, while opacity exceeds `alpha_floor` (0..1).
+The lead must be a positive integer no greater than the minimum lifetime;
+expiry still occurs at the lifetime or nonpositive opacity. The nominal
+lifetime including variation must be at most 1200 ticks.
+
+A finite `horizontal_jitter_divisor` and `launch_rise_divisor` (each at least 1)
+give independent signed horizontal float jitter each tick and a positive
+float launch-rise sample, respectively. Subtract the float `gravity` (0..1)
+from vertical velocity before each move. This mode bypasses the old
+fractional fade, fixed launch boost, post-move friction and rise cap; it
+starts a translucent sprite without random roll, retaining the profile's
+size, roll speed and frame selection. The positive `collision_size` (up to
+1) enables ordinary particle collision with that width/height at unit size;
+this is the opt-in collision behavior, not a change to existing smoke.
+Set the legacy smoke fade-in progress to zero with this mode. The legacy
+smoke fields remain required, so a companion that does not understand this
+optional object retains the previous behavior. Farmer's Delight 1.21.1-1.3.4
+uses this profile for the [released steam tick rules](https://github.com/vectorwing/FarmersDelight/blob/dd8b9b0bfec916a2da88a6d64e3a37f4a02c3259/src/main/java/vectorwing/farmersdelight/client/particle/SteamParticle.java);
+the numerical controls do not certify collision or actual rendered appearance.
+
 An upright sprite in `particles.json` stays at its emission point and turns with
 camera yaw only. Set `upright_bounds` to its positive width and height in blocks
 (up to 64), `lifetime` in ticks and equal `start_size` and `end_size` for the
