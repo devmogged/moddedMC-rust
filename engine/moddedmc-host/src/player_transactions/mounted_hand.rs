@@ -374,14 +374,9 @@ mod tests {
         nested.put_list("Passengers", vec![NbtTag::Compound(leaf(5, "child"))]);
         root.put_list("Passengers", vec![NbtTag::Compound(nested.clone())]);
         assert!(edit_record(&root, &[0], subject, &current, &next).is_none());
-        assert!(edit_record(
-            &root,
-            &[0, 0],
-            Uuid::from_u128(5),
-            &payload("child"),
-            &next
-        )
-        .is_none());
+        assert!(
+            edit_record(&root, &[0, 0], Uuid::from_u128(5), &payload("child"), &next).is_none()
+        );
 
         // An explicit empty child list is the same admissible leaf shape.
         nested.put_list("Passengers", Vec::new());
