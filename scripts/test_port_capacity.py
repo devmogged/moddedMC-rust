@@ -110,7 +110,9 @@ class CapacityTests(unittest.TestCase):
                     with capacity.workers("auto", 8, "native") as foreground:
                         self.assertEqual(foreground, 1)
                     raise InterruptedError
-            with capacity.workers("auto", 30, "native") as all_slots:
+            with capacity.workers("auto", 30, "native") as native_slots:
+                self.assertEqual(native_slots, 4)
+            with capacity.workers("auto", 30, "scan") as all_slots:
                 self.assertEqual(all_slots, 8)
 
     def test_disjoint_ports_reused_by_later_cases_without_wrapping(self):
@@ -126,3 +128,108 @@ class CapacityTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "port range"):
             capacity.run_on_ports(range(6), 2, 65531, 4, run)
         self.assertEqual(len(ports), 6)
+
+    def test_native_cpu_weight_prevents_oversubscription_on_8_cpus(self):
+        limits = dict(cpus=8, ram_mib=49523, disk_mib=198099)
+        self.assertEqual(capacity.width("native", limits), 4)
+        self.assertEqual(capacity.width("client", limits), 2)
+        self.assertEqual(capacity.width("scan", limits), 8)
+
+    def test_prepare_native_auto_selects_ports_when_omitted(self):
+        root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        repo = root / "repo"
+        (repo / "tests/scenarios").mkdir(parents=True)
+        (repo / "scripts").mkdir()
+        (repo / native_batch.FAST_RUNNER).write_text("# fixture")
+        (repo / "tests/scenarios/one.txt").write_text("mods target/mods/demo.mmc\nstart\nstop\n")
+        (repo / ".gitignore").write_text("/run\n")
+        for args in (["init", "-q"], ["add", "."], ["-c", "user.name=Test", "-c", "user.email=test@example.invalid",
+                                                   "commit", "-qm", "fixtures"]):
+            subprocess.run(["git", *args], cwd=repo, check=True)
+        (root / "demo.mmc").write_bytes(b"package")
+        out = root / "draft-auto"
+        with patch.object(native_batch, "ROOT", repo):
+            cohort.prepare_native([str(out), "--server", sys.executable, "--bot", sys.executable,
+                                   "--mods-directory", str(root), "--scenario", "one"])
+        cases = json.loads((out / "native.json").read_bytes())["cases"]
+        self.assertEqual(len(cases), 1)
+        self.assertTrue(26000 <= cases[0]["port"] < 48000)
+
+    def test_verify_pwsh7_uses_fast_version_flag_and_caches(self):
+        cohort._PWSH7_CACHE.clear()
+        fake = subprocess.CompletedProcess(["pwsh", "--version"], 0, stdout="PowerShell 7.4.6\n", stderr="")
+        with patch.object(cohort.subprocess, "run", return_value=fake) as run:
+            self.assertEqual(cohort.verify_pwsh7(Path("/usr/bin/pwsh"), "abc"), "7.4.6")
+            self.assertEqual(cohort.verify_pwsh7(Path("/usr/bin/pwsh"), "abc"), "7.4.6")
+        self.assertEqual(run.call_count, 1)
+
+    def test_prepare_stock_drafts_and_validates_multi_scenario_cohort(self):
+        root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        repo = root / "repo"
+        (repo / "tests/client").mkdir(parents=True)
+        (repo / "scripts").mkdir()
+        (repo / "companion/gradle/wrapper").mkdir(parents=True)
+        (repo / "companion/build/libs").mkdir(parents=True)
+        (repo / "cache/jdk-25.0.5+8/bin").mkdir(parents=True)
+        (repo / "scripts/client.ps1").write_text("# client\n")
+        (repo / "companion/gradle/wrapper/gradle-wrapper.properties").write_text("distributionUrl=x\n")
+        (repo / "tests/client/a.txt").write_text("start\nstop\n")
+        (repo / "tests/client/b.txt").write_text("start\nstop\n")
+        (repo / "client-testkit").mkdir()
+        (repo / "client-testkit/settings.gradle").write_text("// tracked mirror authority\n")
+        (repo / "client-testkit/build.gradle").write_text("// tracked runtime verification\n")
+        (repo / ".gitignore").write_text("/run\n/cache\n/companion/build\n")
+        for args in (["init", "-q"], ["add", "."], ["-c", "user.name=Test", "-c", "user.email=test@example.invalid",
+                                                   "commit", "-qm", "stock-fixtures"]):
+            subprocess.run(["git", *args], cwd=repo, check=True)
+        leaf = "java.exe" if os.name == "nt" else "java"
+        java = repo / "cache/jdk-25.0.5+8/bin" / leaf
+        java.write_text("#!/bin/sh\n")
+        java.chmod(0o755)
+        comp = repo / "companion/build/libs/moddedmc-companion-0.1.0.jar"
+        comp.write_bytes(b"companion")
+        gradle = root / "gradle"
+        (gradle / "caches").mkdir(parents=True)
+        kit_dir = root / "kit"
+        kit_dir.mkdir()
+        (kit_dir / "demo.mmc").write_bytes(b"mod")
+        pwsh = root / ("pwsh.exe" if os.name == "nt" else "pwsh")
+        pwsh.write_text("#!/bin/sh\n")
+        pwsh.chmod(0o755)
+        out = root / "stock-draft"
+        flags = [
+            "--scenario", "a", "--scenario", "b",
+            "--server", sys.executable, "--bot", sys.executable,
+            "--mods-directory", str(kit_dir), "--harness", sys.executable,
+            "--gradle-home", str(gradle), "--java", str(java),
+            "--pwsh", str(pwsh), "--companion", str(comp),
+        ]
+        with patch.object(native_batch, "ROOT", repo):
+            rc = cohort.prepare_stock([str(out), *flags])
+        self.assertEqual(rc, 0)
+        plan = cohort.read_json(out / "cohort.json")
+        self.assertEqual(len(plan["tasks"]), 2)
+        self.assertEqual([t["scenario"] for t in plan["tasks"]], ["a", "b"])
+        self.assertEqual(plan["tasks"][1]["port"] - plan["tasks"][0]["port"], 2)
+        self.assertTrue(all("linux_natives" not in t["rig"] for t in plan["tasks"]))
+
+        mirror = root / "mirror"
+        mirror.mkdir()
+        wrong = root / "mirror.zip"
+        wrong.write_bytes(b"not a mirror directory")
+        selected = root / "draft-mirror"
+        with patch.object(native_batch, "ROOT", repo):
+            self.assertEqual(cohort.prepare_stock(
+                [str(selected), *flags, "--linux-natives", str(mirror)]), 0)
+            pinned = cohort.read_json(selected / "cohort.json")
+            for task in pinned["tasks"]:
+                self.assertEqual(task["rig"]["linux_natives"], dict(
+                    path=str(mirror), sha256=cohort.LINUX_NATIVE_MIRROR_SHA256))
+                self.assertIn("scenario", task)
+                self.assertNotIn("scenarios", task)
+            for i, invalid in enumerate((root / "missing", wrong)):
+                rejected = root / f"rejected-{i}"
+                with self.assertRaises(SystemExit) as error:
+                    cohort.prepare_stock([str(rejected), *flags, "--linux-natives", str(invalid)])
+                self.assertEqual(error.exception.code, 1)
+                self.assertFalse(rejected.exists())
