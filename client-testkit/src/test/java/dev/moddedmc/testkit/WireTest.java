@@ -33,6 +33,22 @@ class WireTest {
         assertThrows(IOException.class, () -> Wire.read(new ByteArrayInputStream(new byte[]{(byte)0xff, '\n'})));
     }
 
+    @Test void dragPathPreflightsAllBoundedPoints() {
+        var json = com.google.gson.JsonParser.parseString("[[-50,-49],[49.5,50]]");
+        assertEquals(List.of(new Wire.ScreenPoint(0, 1), new Wire.ScreenPoint(99.5, 100)),
+            Wire.dragPath(json, 100, 101));
+        assertEquals(8, Wire.dragPath(com.google.gson.JsonParser.parseString(
+            "[[0,0],[1,1],[2,2],[3,3],[4,4],[5,5],[6,6],[7,7]]"), 100, 101).size());
+        for (String invalid : List.of("null", "{}", "[]", "[[0,0]]", "[[0,0],[50,0]]",
+                "[[0,0],[0,51]]", "[[0,0],[-51,0]]", "[[0,0],[0,-51]]", "[[0,0],[1]]",
+                "[[0,0],[\"1\",2]]", "[[0,0],[null,0]]", "[[0,0],[1e999,0]]",
+                "[[0,0],[1,1],[2,2],[3,3],[4,4],[5,5],[6,6],[7,7],[8,8]]")) {
+            assertThrows(IllegalArgumentException.class,
+                () -> Wire.dragPath(com.google.gson.JsonParser.parseString(invalid), 100, 101), invalid);
+        }
+        assertThrows(IllegalArgumentException.class, () -> Wire.dragPath(json, 0, 101));
+    }
+
     @Test void authenticationAndCommandDispatch() throws Exception {
         String token = "a".repeat(64);
         try (var transport = new Transport(0, token, "1.21.1", "test-adapter", List.of("hello", "ping", "shutdown"))) {

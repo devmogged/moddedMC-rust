@@ -1,0 +1,161 @@
+# Old-only ordinary local Item Grid manual-pin pointer drag: real marked stock, paid old gesture, exact return and cold.
+seed 47
+area -8 145 -8 8 158 8
+properties gamemode=survival
+properties save-player-data=true
+start
+cmd fill -6 150 -6 6 155 6 minecraft:air
+cmd fill -6 149 -6 6 149 6 minecraft:stone
+cmd setblock -1 150 0 refinedstorage:creative_controller
+cmd setblock 0 150 0 refinedstorage:cable
+cmd setblock 1 150 0 refinedstorage:disk_drive
+cmd setblock 0 150 1 refinedstorage:grid
+tick 10
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[1.5,150,-2.5],"yaw":0,"pitch":20.5}
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with refinedstorage:1k_storage_disk 1
+client-step 10 wait_ticks {"ticks":10}
+client hotbar_select {"slot":0}
+client look_at {"pos":[1.5,150.5,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1,150,0]}
+client-step 10 use {"ticks":1}
+client-step 10 wait_ticks {"ticks":10}
+# Preserve the action bar and authoritative drive state before asserting debit.
+client screenshot {"name":"pin-old-disk-install-result","hide_hud":false}
+cmd data get block 1 150 0
+expect tier: "1k"
+# Prove the real interaction consumed the disk before provisioning diamonds.
+client open_screen {"screen":"inventory"}
+client read_screen
+client assert_result {"pointer":"/slots/36/index","equals":36}
+client assert_result {"pointer":"/slots/36/count","equals":0}
+client close_screen
+client camera {"pos":[0.5,150,3.5],"yaw":180,"pitch":29}
+client hotbar_select {"slot":8}
+client look_at {"pos":[0.5,150.5,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,150,1]}
+cmd item replace entity TestClient hotbar.0 with minecraft:gold_ingot[minecraft:custom_name="Pin Alpha",minecraft:lore=["Alpha keepsake"],minecraft:custom_data={PinCargo:7301}] 5
+cmd item replace entity TestClient hotbar.1 with minecraft:gold_ingot[minecraft:custom_name="Pin Beta",minecraft:lore=["Beta keepsake"],minecraft:custom_data={PinCargo:7302}] 8
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"minecraft:gold_ingot",count:5,components:{"minecraft:custom_data":{PinCargo:7301}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:gold_ingot",count:8,components:{"minecraft:custom_data":{PinCargo:7302}}}] unless data block 1 150 0 refinedstorage_disks.disks[0].items[0] unless entity @e[type=minecraft:item] run say RS_PIN_OLD_REAL_FUNDS
+expect \bRS_PIN_OLD_REAL_FUNDS$
+cmd clear TestClient minecraft:gold_ingot 0
+expect Found 13 matching item\(s\) on player TestClient\b
+client-step 20 use {"ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.SearchScreen"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client assert_result {"pointer":"/slots/81/count","equals":5}
+client assert_result {"pointer":"/slots/82/count","equals":8}
+client-step 20 slot_click {"slot":81,"button":0,"mode":"quick_move"}
+client read_screen {"expected_class":"dev.moddedmc.companion.SearchScreen"}
+client assert_result {"pointer":"/slots/0/count","equals":5}
+client assert_result {"pointer":"/slots/81/count","equals":0}
+client-step 20 slot_click {"slot":82,"button":0,"mode":"quick_move"}
+client read_screen {"expected_class":"dev.moddedmc.companion.SearchScreen","tooltip_slot":0}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/slots/0/count","equals":5}
+client assert_result {"pointer":"/slots/0/tooltip","equals":["Pin Alpha","Alpha keepsake"]}
+client assert_result {"pointer":"/slots/1/count","equals":8}
+client assert_result {"pointer":"/slots/2/count","equals":0}
+client assert_result {"pointer":"/slots/81/count","equals":0}
+client assert_result {"pointer":"/slots/82/count","equals":0}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.SearchScreen","tooltip_slot":1}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/slots/1/count","equals":8}
+client assert_result {"pointer":"/slots/1/tooltip","equals":["Pin Beta","Beta keepsake"]}
+cmd execute if data block 1 150 0 {refinedstorage_disks:{disks:[{tier:"1k",items:[{item:{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{PinCargo:7301}}},amount:5L},{item:{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{PinCargo:7302}}},amount:8L}]}]}} unless data block 1 150 0 refinedstorage_disks.disks[0].items[2] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{id:"minecraft:gold_ingot"}] unless entity @e[type=minecraft:item] run say RS_PIN_OLD_BANK_PAID
+expect \bRS_PIN_OLD_BANK_PAID$
+# Two actual pointer movements are necessary: release starts the pin on movement one, then computes the drop index on movement two.
+client-step 10 screen_move {"dx":-54,"dy":-84,"rendered":true}
+client-step 20 screen_click {"slot":1,"button":0,"drag_path":[[-54,-94],[-72,-84]]}
+client read_screen {"expected_class":"dev.moddedmc.companion.SearchScreen"}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/slots/0/count","equals":5}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/cursor/count","equals":8}
+cmd data get block 1 150 0 refinedstorage_disks.disks[0].items
+expect following block data: \[.*\]$
+cmd execute if data block 1 150 0 {refinedstorage_disks:{disks:[{tier:"1k",items:[{item:{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{PinCargo:7301}}},amount:5L}]}]}} unless data block 1 150 0 refinedstorage_disks.disks[0].items[1] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{id:"minecraft:gold_ingot"}] unless entity @e[type=minecraft:item] run say RS_PIN_OLD_DRAG_PAID
+expect \bRS_PIN_OLD_DRAG_PAID$
+client-step 20 slot_click {"slot":81,"button":0,"mode":"pickup"}
+client read_screen {"expected_class":"dev.moddedmc.companion.SearchScreen","tooltip_slot":81}
+client assert_result {"pointer":"/slots/81/count","equals":8}
+client assert_result {"pointer":"/slots/81/tooltip","equals":["Pin Beta","Beta keepsake"]}
+client assert_result {"pointer":"/cursor/count","equals":0}
+cmd execute if data block 1 150 0 {refinedstorage_disks:{disks:[{tier:"1k",items:[{item:{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{PinCargo:7301}}},amount:5L}]}]}} unless data block 1 150 0 refinedstorage_disks.disks[0].items[1] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:gold_ingot",count:8,components:{"minecraft:custom_data":{PinCargo:7302}}}] unless data entity TestClient Inventory[{Slot:1b}] unless entity @e[type=minecraft:item] run say RS_PIN_OLD_DRAG_PAID_PHYSICAL
+expect \bRS_PIN_OLD_DRAG_PAID_PHYSICAL$
+client-step 20 slot_click {"slot":81,"button":0,"mode":"quick_move"}
+client read_screen {"expected_class":"dev.moddedmc.companion.SearchScreen","tooltip_slot":1}
+client assert_result {"pointer":"/slots/0/count","equals":5}
+client assert_result {"pointer":"/slots/1/count","equals":8}
+client assert_result {"pointer":"/slots/1/tooltip","equals":["Pin Beta","Beta keepsake"]}
+client assert_result {"pointer":"/cursor/count","equals":0}
+cmd execute if data block 1 150 0 {refinedstorage_disks:{disks:[{tier:"1k",items:[{item:{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{PinCargo:7301}}},amount:5L},{item:{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{PinCargo:7302}}},amount:8L}]}]}} unless data block 1 150 0 refinedstorage_disks.disks[0].items[2] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{id:"minecraft:gold_ingot"}] unless entity @e[type=minecraft:item] run say RS_PIN_OLD_RETURNED
+expect \bRS_PIN_OLD_RETURNED$
+client close_screen
+client assert_no_render_errors
+client disconnect
+restart
+client reconnect {"timeout_ms":60000}
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,150,3.5],"yaw":180,"pitch":29}
+client wait_chunks
+cmd execute if data block 1 150 0 {refinedstorage_disks:{disks:[{tier:"1k",items:[{item:{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{PinCargo:7301}}},amount:5L},{item:{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{PinCargo:7302}}},amount:8L}]}]}} unless data block 1 150 0 refinedstorage_disks.disks[0].items[2] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{id:"minecraft:gold_ingot"}] unless entity @e[type=minecraft:item] run say RS_PIN_OLD_COLD_RETURNED
+expect \bRS_PIN_OLD_COLD_RETURNED$
+client look_at {"pos":[0.5,150.5,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,150,1]}
+client hotbar_select {"slot":8}
+client-step 20 use {"ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.SearchScreen","tooltip_slot":0}
+client assert_result {"pointer":"/slots/0/count","equals":5}
+client assert_result {"pointer":"/slots/0/tooltip","equals":["Pin Alpha","Alpha keepsake"]}
+client assert_result {"pointer":"/slots/1/count","equals":8}
+client assert_result {"pointer":"/slots/2/count","equals":0}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.SearchScreen","tooltip_slot":1}
+client assert_result {"pointer":"/slots/1/tooltip","equals":["Pin Beta","Beta keepsake"]}
+client-step 20 slot_click {"slot":1,"button":0,"mode":"pickup"}
+client read_screen {"expected_class":"dev.moddedmc.companion.SearchScreen"}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/cursor/count","equals":8}
+client-step 20 slot_click {"slot":81,"button":0,"mode":"pickup"}
+client read_screen {"expected_class":"dev.moddedmc.companion.SearchScreen","tooltip_slot":81}
+client assert_result {"pointer":"/slots/81/tooltip","equals":["Pin Beta","Beta keepsake"]}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 20 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client read_screen {"expected_class":"dev.moddedmc.companion.SearchScreen"}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/cursor/count","equals":5}
+client-step 20 slot_click {"slot":82,"button":0,"mode":"pickup"}
+client read_screen {"expected_class":"dev.moddedmc.companion.SearchScreen","tooltip_slot":82}
+client assert_result {"pointer":"/slots/82/tooltip","equals":["Pin Alpha","Alpha keepsake"]}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client close_screen
+cmd execute unless data block 1 150 0 refinedstorage_disks.disks[0].items[0] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:gold_ingot",count:8,components:{"minecraft:custom_data":{PinCargo:7302}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:gold_ingot",count:5,components:{"minecraft:custom_data":{PinCargo:7301}}}] unless entity @e[type=minecraft:item] run say RS_PIN_OLD_FINAL_PAID
+expect \bRS_PIN_OLD_FINAL_PAID$
+cmd clear TestClient minecraft:gold_ingot 0
+expect Found 13 matching item\(s\) on player TestClient\b
+client assert_no_render_errors
+client disconnect
+restart
+client reconnect {"timeout_ms":60000}
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd execute unless data block 1 150 0 refinedstorage_disks.disks[0].items[0] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:gold_ingot",count:8,components:{"minecraft:custom_data":{PinCargo:7302}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:gold_ingot",count:5,components:{"minecraft:custom_data":{PinCargo:7301}}}] unless entity @e[type=minecraft:item] run say RS_PIN_OLD_FINAL_COLD_NO_COPY
+expect \bRS_PIN_OLD_FINAL_COLD_NO_COPY$
+cmd clear TestClient minecraft:gold_ingot 0
+expect Found 13 matching item\(s\) on player TestClient\b
+client open_screen {"screen":"inventory"}
+client read_screen {"tooltip_slot":36}
+client assert_result {"pointer":"/slots/36/tooltip","equals":["Pin Beta","Beta keepsake"]}
+client assert_result {"pointer":"/slots/36/count","equals":8}
+client read_screen {"tooltip_slot":37}
+client assert_result {"pointer":"/slots/37/tooltip","equals":["Pin Alpha","Alpha keepsake"]}
+client assert_result {"pointer":"/slots/37/count","equals":5}
+client close_screen
+client assert_no_render_errors
+client disconnect
+stop

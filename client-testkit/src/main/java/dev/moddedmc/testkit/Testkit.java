@@ -2247,6 +2247,8 @@ public final class Testkit implements FabricClientGameTest {
                 boolean handled = ctx.computeOnClient(mc -> {
                     Screen screen = mc.gui.screen();
                     if (screen == null) throw blocked("PREREQUISITE", "No open screen");
+                    if (a.has("drag_path") && (a.has("drag_to") || a.has("managed_recipe") || a.has("jei_transfer")))
+                        throw new IllegalArgumentException("drag_path requires an ordinary screen click");
                     if (a.has("managed_recipe")) {
                         if (!FabricLoader.getInstance().isModLoaded("moddedmc-companion"))
                             throw blocked("PREREQUISITE", "The companion is not loaded");
@@ -2300,6 +2302,26 @@ public final class Testkit implements FabricClientGameTest {
                     int modifiers = bool(a, "shift", false) ? InputConstants.MOD_SHIFT : 0;
                     if (bool(a, "control", false)) modifiers |= InputConstants.MOD_CONTROL;
                     var event = new MouseButtonEvent(x, y, new MouseButtonInfo(button, modifiers));
+                    if (a.has("drag_path")) {
+                        // Preflight every point before the actual press can change any state.
+                        var moves = Wire.dragPath(a.get("drag_path"), screen.width, screen.height);
+                        boolean accepted = screen.mouseClicked(event, false);
+                        MouseButtonEvent previous = event;
+                        try {
+                            for (var point : moves) {
+                                var move = new MouseButtonEvent(point.x(), point.y(), event.buttonInfo());
+                                if (mc.gui.screen() != screen)
+                                    throw blocked("PREREQUISITE", "Screen changed during drag path");
+                                accepted &= screen.mouseDragged(move, move.x() - previous.x(), move.y() - previous.y());
+                                previous = move;
+                            }
+                            if (mc.gui.screen() != screen)
+                                throw blocked("PREREQUISITE", "Screen changed before drag release");
+                        } finally {
+                            if (mc.gui.screen() == screen) screen.mouseReleased(previous);
+                        }
+                        return accepted;
+                    }
                     MouseButtonEvent release = event;
                     if (a.has("drag_to")) {
                         var to = a.getAsJsonArray("drag_to");

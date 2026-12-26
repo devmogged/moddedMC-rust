@@ -5,6 +5,8 @@ import java.io.*;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.CompletableFuture;
 
 /** Bounded JSONL codec shared by the loopback transport and its unit tests. */
@@ -61,6 +63,31 @@ public final class Wire {
         catch (ArithmeticException e) { throw new IllegalArgumentException("Expected integer: " + key); }
         if (n < min || n > max) throw new IllegalArgumentException("Out of range: " + key);
         return n;
+    }
+
+    record ScreenPoint(double x, double y) {}
+
+    /** The entire path is checked before the caller presses the mouse button. */
+    static List<ScreenPoint> dragPath(JsonElement path, int width, int height) {
+        if (path == null || !path.isJsonArray() || path.getAsJsonArray().size() < 2
+                || path.getAsJsonArray().size() > 8 || width <= 0 || height <= 0)
+            throw new IllegalArgumentException("Expected 2-8 drag path points [dx,dy]");
+        var points = new ArrayList<ScreenPoint>();
+        for (var point : path.getAsJsonArray()) {
+            if (!point.isJsonArray() || point.getAsJsonArray().size() != 2)
+                throw new IllegalArgumentException("Expected drag path point [dx,dy]");
+            var xy = point.getAsJsonArray();
+            for (var axis : xy) {
+                if (!axis.isJsonPrimitive() || !axis.getAsJsonPrimitive().isNumber())
+                    throw new IllegalArgumentException("Expected numeric drag path point");
+            }
+            double x = xy.get(0).getAsDouble() + width / 2;
+            double y = xy.get(1).getAsDouble() + height / 2;
+            if (!(x >= 0 && x < width && y >= 0 && y < height))
+                throw new IllegalArgumentException("Drag path point outside screen");
+            points.add(new ScreenPoint(x, y));
+        }
+        return List.copyOf(points);
     }
 
     public static Request parse(JsonObject json) {
