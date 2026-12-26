@@ -40,7 +40,7 @@ jobs:
           expected=$(jq -er '.pull_request.head.sha' "$GITHUB_EVENT_PATH")
           jq -e --arg sha "$expected" --arg branch 'dot/saints-tempest-dodge-config' --argjson number 4962 '.number == $number and .pull_request.draft == true and .pull_request.state == "open" and .pull_request.head.sha == $sha and .pull_request.head.ref == $branch and .pull_request.head.repo.full_name == "devmogged/moddedMC-rust" and .pull_request.base.repo.full_name == "devmogged/moddedMC-rust" and .pull_request.base.ref == "main"' "$GITHUB_EVENT_PATH"
           test "$(git rev-parse HEAD)" = "$expected"
-          test "$(git rev-parse HEAD^)" = "a2085aadb104f18602a9542a0775e7175bdc1ff4"
+          test "$(git rev-parse HEAD^)" = "1ea536b9d6fec31164fd48fb8921a90c8f208d58"
           test "$(git diff --name-only HEAD^ HEAD)" = ".github/workflows/saints-tempest-dodge-settings-check.yml"
           git cat-file -e "7165a270d27c540e592d69e8e712365e739dbebe:mods/saints-dragons/src/config.rs"
           git cat-file -e "7165a270d27c540e592d69e8e712365e739dbebe:mods/saints-dragons/src/player_moves.rs"
@@ -106,17 +106,23 @@ jobs:
           expect loaded saints-dragons
           botstart tester
           await 30 \[bot\] joined as tester
+          cmd gamemode creative tester
+          await-cmd 10 ^Test passed(?:\. Count: 1)?$ && execute if entity @a[name=tester,gamemode=creative]
           bot physics manual
           await 10 \[bot\] did: physics manual
           cmd gamerule minecraft:spawn_mobs false
           cmd difficulty normal
           cmd gamerule minecraft:natural_health_regeneration false
-          cmd forceload add 1024 1024
-          await-cmd 30 ^Test passed$ && execute if loaded 1027 120 1027
-          cmd fill 1024 119 1039 119 1039 minecraft:stone
-          cmd fill 1024 120 1039 124 1039 minecraft:air
-          cmd tp tester 1027.5 120 1027.5 0 0
-          await 10 \[bot\] teleported to Vector3 .*y: 120\.0
+          cmd forceload add 1016 1016 1047 1047
+          await-cmd 45 ^Test passed$ && execute if loaded 1016 300 1016 if loaded 1047 300 1047
+          cmd fill 1016 299 1016 1047 299 1047 minecraft:stone
+          await 30 Successfully filled|No blocks were filled
+          cmd fill 1016 300 1016 1047 307 1047 minecraft:air
+          await 30 Successfully filled|No blocks were filled
+          await-cmd 15 ^Test passed$ && execute if block 1031 299 1031 minecraft:stone if block 1031 300 1031 minecraft:air if block 1031 301 1031 minecraft:air
+          cmd tp tester 1031.5 300 1031.5 0 0
+          await 15 \[bot\] teleported to Vector3 \{ x: 1031\.5, y: 300\.0, z: 1031\.5 \}
+          await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute if entity @a[name=tester,x=1031.5,y=300,z=1031.5,distance=..0.2]
           cmd item replace entity tester armor.head with saintsdragons:blood_tempest_helmet
           cmd item replace entity tester armor.chest with saintsdragons:blood_tempest_chestplate
           cmd item replace entity tester armor.legs with saintsdragons:blood_tempest_leggings
@@ -201,17 +207,23 @@ jobs:
           expect loaded saints-dragons
           botstart tester
           await 30 \[bot\] joined as tester
+          cmd gamemode creative tester
+          await-cmd 10 ^Test passed(?:\. Count: 1)?$ && execute if entity @a[name=tester,gamemode=creative]
           bot physics manual
           await 10 \[bot\] did: physics manual
           cmd gamerule minecraft:spawn_mobs false
           cmd difficulty normal
           cmd gamerule minecraft:natural_health_regeneration false
-          cmd forceload add 1024 1024
-          await-cmd 30 ^Test passed$ && execute if loaded 1027 120 1027
-          cmd fill 1024 119 1039 119 1039 minecraft:stone
-          cmd fill 1024 120 1039 124 1039 minecraft:air
-          cmd tp tester 1027.5 120 1027.5 0 0
-          await 10 \[bot\] teleported to Vector3 .*y: 120\.0
+          cmd forceload add 1016 1016 1047 1047
+          await-cmd 45 ^Test passed$ && execute if loaded 1016 300 1016 if loaded 1047 300 1047
+          cmd fill 1016 299 1016 1047 299 1047 minecraft:stone
+          await 30 Successfully filled|No blocks were filled
+          cmd fill 1016 300 1016 1047 307 1047 minecraft:air
+          await 30 Successfully filled|No blocks were filled
+          await-cmd 15 ^Test passed$ && execute if block 1031 299 1031 minecraft:stone if block 1031 300 1031 minecraft:air if block 1031 301 1031 minecraft:air
+          cmd tp tester 1031.5 300 1031.5 0 0
+          await 15 \[bot\] teleported to Vector3 \{ x: 1031\.5, y: 300\.0, z: 1031\.5 \}
+          await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute if entity @a[name=tester,x=1031.5,y=300,z=1031.5,distance=..0.2]
           cmd item replace entity tester armor.head with saintsdragons:blood_tempest_helmet
           cmd item replace entity tester armor.chest with saintsdragons:blood_tempest_chestplate
           cmd item replace entity tester armor.legs with saintsdragons:blood_tempest_leggings
@@ -288,6 +300,20 @@ jobs:
           bot quit
           stop
           BASELINE_DISABLED
+          python3 - <<'PY'
+          from pathlib import Path
+          pairs = [
+              ("saints-tempest-settings-before", "saints-dragons-tempest-dodge-settings", 2),
+              ("saints-tempest-disabled-before", "saints-dragons-tempest-dodge-disabled", 1),
+          ]
+          for old, fixed, rate in pairs:
+              marker = f"\ncmd tick rate {rate}\n"
+              prior = Path(f"tests/scenarios/{old}.txt").read_text()
+              current = Path(f"tests/scenarios/{fixed}.txt").read_text()
+              assert prior.count(marker) == current.count(marker) == 1
+              assert prior.split(marker)[0] == current.split(marker)[0], "unmatched arena setup"
+              assert all(len(line.split()) == 9 for line in prior.splitlines() if line.startswith("cmd fill "))
+          PY
           port=25867
           for scenario in saints-tempest-settings-before saints-tempest-disabled-before; do
             pwsh -NoProfile -File scripts/scenario.ps1 -Scenario "tests/scenarios/$scenario.txt" \
