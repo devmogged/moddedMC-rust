@@ -2120,8 +2120,7 @@ impl ItemBehaviour for ItemUse {
         target: &dyn EntityBase,
         damage: f32,
     ) -> f32 {
-        let damage = content_melee_damage(item, target, damage);
-        crate::equipment::weapon_hit(item.registry_key, attacker, target, damage)
+        content_melee_damage(item, attacker, target, damage)
     }
 
     fn on_successful_melee_hit(
@@ -2218,24 +2217,62 @@ fn dispatch_use_on_block(
     BlockActionResult::Pass
 }
 
-fn content_melee_damage(item: &Item, target: &dyn EntityBase, damage: f32) -> f32 {
-    let Some(callback) = crate::content::melee_damage_callback(item.id) else {
-        return damage;
-    };
-    let kind = crate::mobs::registered_kind(target).unwrap_or("");
-    // SAFETY: both IDs are borrowed for this synchronous call.
-    let adjusted = unsafe {
-        callback(
-            Str::new(item.registry_key.as_bytes()),
-            Str::new(kind.as_bytes()),
-            damage,
-        )
-    };
-    if adjusted.is_finite() && adjusted >= 0.0 {
-        adjusted
-    } else {
-        damage
+fn compose_primary_damage(
+    original: f32,
+    item_phase: impl FnOnce(f32) -> f32,
+    equipment_phase: impl FnOnce(f32) -> f32,
+    target_phase: impl FnOnce(f32) -> f32,
+) -> f32 {
+    fn checked(value: f32, fallback: f32) -> f32 {
+        if value.is_finite() && value >= 0.0 {
+            value
+        } else {
+            fallback
+        }
     }
+    let owned = checked(item_phase(original), original);
+    let equipped = checked(equipment_phase(owned), owned);
+    checked(target_phase(equipped), equipped)
+}
+
+fn content_melee_damage(
+    item: &Item,
+    attacker: &Player,
+    target: &dyn EntityBase,
+    damage: f32,
+) -> f32 {
+    let owner = crate::content::melee_damage_owner(item.id);
+    let callback = owner.and_then(|(_, callback)| callback);
+    compose_primary_damage(
+        damage,
+        |original| {
+            let Some(callback) = callback else {
+                return original;
+            };
+            let kind = crate::mobs::registered_kind(target).unwrap_or("");
+            // SAFETY: both IDs are borrowed for this synchronous call.
+            unsafe {
+                callback(
+                    Str::new(item.registry_key.as_bytes()),
+                    Str::new(kind.as_bytes()),
+                    original,
+                )
+            }
+        },
+        |owned| crate::equipment::weapon_hit(item.registry_key, attacker, target, owned),
+        |equipped| {
+            owner.map_or(equipped, |(owner, callback)| {
+                crate::mobs::apply_foreign_target_melee(
+                    item,
+                    attacker,
+                    target,
+                    owner,
+                    callback.is_some(),
+                    equipped,
+                )
+            })
+        },
+    )
 }
 
 pub fn install() -> bool {
@@ -4154,4 +4191,39 @@ pub fn use_mob(
     };
     HAND_USE.set(previous);
     (result, committed.get())
+}
+
+#[cfg(test)]
+mod primary_melee_order_tests {
+    use super::compose_primary_damage;
+
+    #[test]
+    fn item_then_target_is_ordered_and_each_invalid_value_is_local() {
+        // Neither item-owner stage may move after the target modifier.
+        // (6 + 1 + 3) * 2 is 20, not (6 + 1) * 2 + 3 = 17.
+        assert_eq!(
+            compose_primary_damage(6.0, |x| x + 1.0, |x| x + 3.0, |x| x * 2.0),
+            20.0
+        );
+        assert_eq!(
+            compose_primary_damage(6.0, |x| x + 1.0, |x| x, |x| x * 2.0),
+            14.0
+        );
+        assert_eq!(
+            compose_primary_damage(6.0, |_| f32::NAN, |x| x, |x| x * 2.0),
+            12.0
+        );
+        assert_eq!(
+            compose_primary_damage(6.0, |x| x + 1.0, |_| f32::INFINITY, |x| x * 2.0),
+            14.0
+        );
+        assert_eq!(
+            compose_primary_damage(6.0, |x| x + 1.0, |x| x, |_| -1.0),
+            7.0
+        );
+        assert_eq!(
+            compose_primary_damage(6.0, |x| x + 1.0, |x| x, |_| 0.0),
+            0.0
+        );
+    }
 }

@@ -95,6 +95,7 @@ pub mod stack_interactions;
 pub mod stacks;
 pub mod structure_cells;
 pub mod tags;
+pub mod target_primary_melee;
 pub mod text_localization;
 pub mod vanilla_target_melee;
 pub mod villager_trades;

@@ -4445,6 +4445,19 @@ pub struct VanillaTargetMeleeV1 {
     pub on_hit: unsafe extern "C" fn(reg: Reg, kind: Str, callback: MeleeDamageFn) -> i32,
 }
 
+/// Optional target-owner modifier for direct primary hits with any nonempty
+/// item. Existing generic item-owner and equipment modifiers run first;
+/// an already-invoked generic modifier owned by this same module is not duplicated.
+pub const TARGET_PRIMARY_MELEE: &str = "moddedmc:target_primary_melee";
+
+#[repr(C)]
+pub struct TargetPrimaryMeleeV1 {
+    pub size: usize,
+    /// The kind must be staged by this mod. Shares the single callback slot
+    /// with the older vanilla-only interface.
+    pub on_hit: unsafe extern "C" fn(reg: Reg, kind: Str, callback: MeleeDamageFn) -> i32,
+}
+
 pub const SEEDED_BLOCK_BIOME: &str = "moddedmc:seeded_block_biome";
 
 /// Standalone capability, intentionally not an extension of BlockWorldV1.

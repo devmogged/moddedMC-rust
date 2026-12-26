@@ -1,0 +1,84 @@
+# Reference uses the same fully cooled, grounded Survival strike each time.
+mods target/mods/saints-dragons.mmc target/mods/compasses.mmc
+config-file ../fixtures/saints-owner-worldroot/tools_and_armor.toml saints-dragons/server/tools_and_armor.toml
+datapack tests/fixtures/saints-dragons-combat-config/worldroot-foreign-pack worldroot-foreign
+start
+cmd datapack enable "file/worldroot-foreign" last
+await 15 Loaded datapack 'worldroot-foreign'
+stop
+start
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024 1055 1039
+await-cmd 45 ^Test passed && execute if loaded 1046 120 1032
+cmd fill 1024 119 1024 1047 119 1035 minecraft:stone
+await 30 Successfully filled|No blocks were filled
+cmd fill 1024 120 1024 1047 127 1035 minecraft:air
+await 30 Successfully filled|No blocks were filled
+cmd saintsdragons spawn ignivorus 1027 120 1032
+await 20 saintsdragons:ignivorus: spawned
+cmd tag @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:ignivorus"}}},x=1027.5,y=120,z=1032.5,distance=..1,limit=1] add sd_wr_target
+await 10 Added tag
+cmd data merge entity @e[tag=sd_wr_target,limit=1] {NoAI:1b,PersistenceRequired:1b}
+await 10 Modified entity data|Nothing changed
+cmd attribute @e[tag=sd_wr_target,limit=1] minecraft:armor base set 0
+await 10 The base value for attribute Armor
+cmd attribute @e[tag=sd_wr_target,limit=1] minecraft:knockback_resistance base set 1
+await 10 The base value for attribute
+botstart tester
+await 30 \[bot\] joined as tester
+bot physics on
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with naturescompass:naturescompass[minecraft:custom_data={sd_foreign_probe:1b}]
+await 10 Replaced a slot on tester
+bot hotbar 1
+await 10 \[bot\] did: hotbar 1
+await-cmd 10 ^Test passed && execute if data entity tester {SelectedItemSlot:1}
+bot hotbar 0
+await 10 \[bot\] did: hotbar 0
+await-cmd 10 ^Test passed && execute if entity @a[name=tester,nbt={SelectedItemSlot:0,Inventory:[{Slot:0b,id:"naturescompass:naturescompass",count:1}]}]
+await-cmd 10 Found 1 matching item && clear tester #saintsdragons:worldroot_tools 0
+await-cmd 10 ^The value of attribute Attack Damage for entity tester is 1(?:\.0+)?$ && attribute tester minecraft:attack_damage get
+steps saints-worldroot-grounded-sword-hit
+await-cmd 10 following entity data: 448(?:\.0)?f$ && data get entity @e[tag=sd_wr_target,limit=1] Health
+# Same module owns this sword and the dragon. The owner applies the double
+# multiplier exactly once, not twice (450 - 8 * 2 = 434, not 418).
+cmd item replace entity tester hotbar.1 from entity tester hotbar.0
+await-cmd 10 ^Test passed && execute if data entity tester Inventory[{Slot:1b,id:"naturescompass:naturescompass",count:1,components:{"minecraft:custom_data":{sd_foreign_probe:1b}}}]
+cmd item replace entity tester hotbar.0 with saintsdragons:worldroot_sword
+await 10 Replaced a slot on tester
+bot hotbar 1
+await 10 \[bot\] did: hotbar 1
+await-cmd 10 ^Test passed && execute if data entity tester {SelectedItemSlot:1}
+bot hotbar 0
+await 10 \[bot\] did: hotbar 0
+await-cmd 10 ^Test passed && execute if entity @a[name=tester,nbt={SelectedItemSlot:0,Inventory:[{Slot:0b,id:"saintsdragons:worldroot_sword",count:1}]}]
+await-cmd 10 ^The value of attribute Attack Damage for entity tester is 8(?:\.0+)?$ && attribute tester minecraft:attack_damage get
+await-cmd 10 Found 2 matching item && clear tester #saintsdragons:worldroot_tools 0
+steps saints-worldroot-grounded-sword-hit
+await-cmd 10 following entity data: 434(?:\.0)?f$ && data get entity @e[tag=sd_wr_target,limit=1] Health
+cmd item replace entity tester hotbar.0 from entity tester hotbar.1
+await-cmd 10 ^Test passed && execute if data entity tester Inventory[{Slot:0b,id:"naturescompass:naturescompass",count:1,components:{"minecraft:custom_data":{sd_foreign_probe:1b}}}]
+cmd item replace entity tester hotbar.1 with minecraft:air
+await-cmd 10 ^Test passed$ && execute unless data entity tester Inventory[{Slot:1b}]
+bot quit
+cmd datapack disable "file/worldroot-foreign"
+await 15 ^Disabling data pack \[file/worldroot-foreign\]$
+stop
+start
+botstart tester
+await 30 \[bot\] joined as tester
+bot physics on
+await-cmd 10 Found 1 matching item && clear tester naturescompass:naturescompass[minecraft:custom_data={sd_foreign_probe:1b}] 0
+bot hotbar 1
+await 10 \[bot\] did: hotbar 1
+await-cmd 10 ^Test passed && execute if data entity tester {SelectedItemSlot:1}
+bot hotbar 0
+await 10 \[bot\] did: hotbar 0
+await-cmd 10 ^Test passed && execute if entity @a[name=tester,nbt={SelectedItemSlot:0,Inventory:[{Slot:0b,id:"naturescompass:naturescompass",count:1}]}]
+await-cmd 10 ^The value of attribute Attack Damage for entity tester is 1(?:\.0+)?$ && attribute tester minecraft:attack_damage get
+await-cmd 10 No items were found && clear tester #saintsdragons:worldroot_tools 0
+steps saints-worldroot-grounded-sword-hit
+await-cmd 10 following entity data: 449(?:\.0)?f$ && data get entity @e[tag=sd_wr_target,limit=1] Health
+bot quit
+stop
+reject-log (?i)panicked|failed to register|\[bot\] error
