@@ -430,6 +430,110 @@ mod status_tests {
     use super::*;
 
     #[test]
+    fn fresh_selection_preserves_both_list_modes_without_changing_geometric_orders() {
+        use crate::Shape;
+
+        for (_, shape) in Shape::NAMES {
+            let selection = Selection {
+                radius: 16.0,
+                radius_z: Some(32.0),
+                shape,
+                ..Selection::default()
+            };
+            for pattern in [Pattern::Csv, Pattern::World, Pattern::Loop] {
+                let fresh = Selection {
+                    pattern,
+                    ..selection
+                };
+                assert_eq!(fresh.effective_pattern(), pattern, "{shape:?} {pattern:?}");
+            }
+            for pattern in [
+                Pattern::Ring,
+                Pattern::Spiral,
+                Pattern::Concentric,
+                Pattern::Strip,
+                Pattern::Region,
+                Pattern::Legacy,
+            ] {
+                let fresh = Selection {
+                    pattern,
+                    ..selection
+                };
+                let expected = if matches!(shape, Shape::Rectangle | Shape::Ellipse) {
+                    Pattern::Strip
+                } else {
+                    pattern
+                };
+                assert_eq!(fresh.effective_pattern(), expected, "{shape:?} {pattern:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn fresh_two_axis_csv_keeps_authored_rows_and_their_shape_filter() {
+        use crate::Shape;
+
+        // A sparse owned fixture with order, duplicate, corner, and outside
+        // controls. The center is deliberately not listed.
+        let positions = read_csv(&b"0,-2\n1,2\n1,1\n0,-2\n3,0\n"[..]).unwrap();
+        assert_eq!(
+            positions,
+            [
+                ChunkPos(0, -2),
+                ChunkPos(1, 2),
+                ChunkPos(1, 1),
+                ChunkPos(0, -2),
+                ChunkPos(3, 0),
+            ]
+        );
+        for (shape, expected) in [
+            (
+                Shape::Rectangle,
+                vec![
+                    ChunkPos(0, -2),
+                    ChunkPos(1, 2),
+                    ChunkPos(1, 1),
+                    ChunkPos(0, -2),
+                ],
+            ),
+            (
+                Shape::Ellipse,
+                vec![ChunkPos(0, -2), ChunkPos(1, 1), ChunkPos(0, -2)],
+            ),
+        ] {
+            let mut selection = Selection {
+                radius: 16.0,
+                radius_z: Some(32.0),
+                shape,
+                pattern: Pattern::Csv,
+                ..Selection::default()
+            };
+            // Same fresh-pattern choice as start_tasks, before prepare.
+            selection.pattern = selection.effective_pattern();
+            assert!(selection.pattern.is_list());
+            assert_eq!(selection.pattern, Pattern::Csv);
+            assert_eq!(selection.total(), 0);
+            selection.snapshot = Some(Snapshot {
+                id: snapshot_id(&positions),
+                total: positions.len() as u64,
+            });
+            assert_eq!(selection.total(), 5);
+            // Same geometric filter as the worker: omitted center isn't
+            // introduced, and the ellipse excludes the rectangle's corner.
+            assert!(selection.contains(ChunkPos(0, 0)));
+            assert!(!positions.contains(&ChunkPos(0, 0)));
+            assert_eq!(
+                positions
+                    .iter()
+                    .copied()
+                    .filter(|&pos| selection.contains(pos))
+                    .collect::<Vec<_>>(),
+                expected
+            );
+        }
+    }
+
+    #[test]
     fn saved_snapshot_rejects_rows_the_operator_csv_can_skip() {
         assert_eq!(
             read_snapshot(&b"-1,2\r\n3,-4\n"[..]).unwrap(),

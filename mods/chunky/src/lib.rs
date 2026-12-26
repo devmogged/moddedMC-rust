@@ -176,7 +176,10 @@ impl Selection {
     }
 
     fn effective_pattern(self) -> Pattern {
-        if self.shape.uses_both_radii() && !matches!(self.pattern, Pattern::Loop | Pattern::World) {
+        // A list is an explicit source of positions, not a geometric order.
+        // Never replace a requested CSV or saved-world list with a dense strip.
+        let preserve = self.pattern.is_list() || self.pattern == Pattern::Loop;
+        if self.shape.uses_both_radii() && !preserve {
             Pattern::Strip
         } else {
             self.pattern
