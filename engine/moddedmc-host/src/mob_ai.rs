@@ -216,6 +216,57 @@ unsafe extern "C" fn request_jump(raw: EntityRef) -> bool {
     true
 }
 
+pub static ORDERED_BED_REST: abi::OrderedBedRestV1 = abi::OrderedBedRestV1 {
+    size: size_of::<abi::OrderedBedRestV1>(),
+    register: register_ordered_bed,
+    start: start_ordered_bed,
+};
+
+unsafe extern "C" fn register_ordered_bed(
+    reg: Reg,
+    kind: Str,
+    permit: abi::OrderedBedPermit,
+) -> i32 {
+    // SAFETY: the live registration and kind are borrowed for this synchronous call.
+    let (stage, kind) = unsafe { (native::staging(reg), kind.str()) };
+    // Unlike general AI hooks, the species must have been created by this very package.
+    if kind.starts_with("minecraft:") || !mobs::staged_mob(&stage.mobs, kind) {
+        return code::INVALID_DEFINITION;
+    }
+    let ai = stage.mob_ai.entry(kind.to_owned()).or_default();
+    if ai.ordered_bed.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    ai.ordered_bed = Some(permit);
+    code::OK
+}
+
+fn ordered_bed_policy(base: &dyn EntityBase) -> bool {
+    // selector_kind checks that the actual carrier matches the registered species too.
+    let Some(callback) = mobs::selector_kind(base.get_entity())
+        .and_then(|kind| types().get(kind).and_then(|ai| ai.ordered_bed))
+    else {
+        return false;
+    };
+    let world = base.get_entity().world.load_full();
+    // SAFETY: callback is copied out of the read lock, world/entity borrowed for this call only.
+    unsafe { callback(Arc::as_ptr(&world).cast(), ptr::from_ref(&base).cast()) }
+}
+
+unsafe extern "C" fn start_ordered_bed(raw: EntityRef, bed: abi::Pos) -> bool {
+    // SAFETY: the entity is borrowed for this synchronous call.
+    let Some(base) = (unsafe { entity(raw) }) else {
+        return false;
+    };
+    base.get_mob().is_some_and(|mob| {
+        mob.get_mob_entity().start_ordered_bed_sleep(
+            base,
+            crate::content::block_pos(bed),
+            ordered_bed_policy,
+        )
+    })
+}
+
 unsafe extern "C" fn prepare_pack_animal(
     raw: EntityRef,
     holder: i32,
@@ -1207,6 +1258,7 @@ pub struct TypeAi {
     armor_wear: Option<abi::ArmorWearCallback>,
     target_changed: Option<abi::TargetChangedCallback>,
     active_target_filter: Option<abi::TargetVetoCallback>,
+    ordered_bed: Option<abi::OrderedBedPermit>,
     use_mob: Option<abi::UseMobFn>,
     death: Option<abi::MobDeathFn>,
     kill: Option<abi::MobKillFn>,
@@ -2586,6 +2638,7 @@ pub fn register(mut staged: BTreeMap<String, TypeAi>) {
         entry.armor_wear = entry.armor_wear.or(ai.armor_wear);
         entry.target_changed = entry.target_changed.or(ai.target_changed);
         entry.active_target_filter = entry.active_target_filter.or(ai.active_target_filter);
+        entry.ordered_bed = entry.ordered_bed.or(ai.ordered_bed);
         entry.use_mob = entry.use_mob.or(ai.use_mob);
         entry.death = entry.death.or(ai.death);
         entry.kill = entry.kill.or(ai.kill);
