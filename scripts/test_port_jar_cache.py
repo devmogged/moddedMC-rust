@@ -22,7 +22,7 @@ def _make_jar(path, entries):
 class TestPortJarDiskCache(unittest.TestCase):
     def test_disk_cache_hits_and_matches_cold_scan(self):
         with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
+            root = Path(tmp).resolve()
             jar_path = root / "sample.jar"
             cache_dir = root / "cache"
             _make_jar(jar_path, {
@@ -52,7 +52,7 @@ class TestPortJarDiskCache(unittest.TestCase):
 
     def test_disk_cache_invalidates_when_jar_changes(self):
         with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
+            root = Path(tmp).resolve()
             jar_path = root / "sample.jar"
             cache_dir = root / "cache"
             _make_jar(jar_path, {
@@ -69,7 +69,7 @@ class TestPortJarDiskCache(unittest.TestCase):
 
     def test_corrupt_disk_cache_falls_back_cleanly(self):
         with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
+            root = Path(tmp).resolve()
             jar_path = root / "sample.jar"
             cache_dir = root / "cache"
             _make_jar(jar_path, {
@@ -85,7 +85,7 @@ class TestPortJarDiskCache(unittest.TestCase):
 
     def test_disk_cache_bounds_and_complete_single_stream_before_json(self):
         with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
+            root = Path(tmp).resolve()
             jar_path = root / "sample.jar"
             cache_dir = root / "cache"
             _make_jar(jar_path, {
@@ -145,23 +145,28 @@ class TestPortJarDiskCache(unittest.TestCase):
 
     def test_disk_cache_writer_skips_payload_above_reader_limit(self):
         with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
+            root = Path(tmp).resolve()
             jar_path = root / "sample.jar"
             cache_dir = root / "cache"
             _make_jar(jar_path, {
                 "data/demo/tags/item/ores.json": json.dumps({"values": ["minecraft:iron_ore"]}),
             })
             env = {"MMC_PORT_JAR_CACHE_DIR": str(cache_dir), "MMC_PORT_NO_JAR_CACHE": ""}
-            with (mock.patch.dict(os.environ, env, clear=False),
-                  mock.patch.object(port_jar, "_DISK_CACHE_MAX_PAYLOAD_BYTES", 1)):
-                result = port_jar.Release(jar_path)
-            self.assertEqual(result.data["demo/tags/item/ores.json"][0]["values"],
-                             ["minecraft:iron_ore"])
-            self.assertFalse(cache_dir.exists())
+            with mock.patch.dict(os.environ, env, clear=False):
+                cold = port_jar.Release(jar_path)
+                # Prove this exact resolved root admits a normal cache write
+                # before imposing the intentionally too-small payload limit.
+                entry, = cache_dir.glob("*.json.z")
+                entry.unlink()
+                cache_dir.rmdir()
+                with mock.patch.object(port_jar, "_DISK_CACHE_MAX_PAYLOAD_BYTES", 1):
+                    result = port_jar.Release(jar_path)
+                self.assertEqual(dict(result.data), dict(cold.data))
+                self.assertFalse(cache_dir.exists())
 
     def test_linked_disk_cache_leaf_or_root_is_never_read_or_replaced(self):
         with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
+            root = Path(tmp).resolve()
             jar_path = root / "sample.jar"
             cache_dir = root / "cache"
             _make_jar(jar_path, {
@@ -202,7 +207,7 @@ class TestPortJarDiskCache(unittest.TestCase):
     @unittest.skipUnless(hasattr(os, "mkfifo"), "requires a nonregular FIFO")
     def test_nonregular_disk_cache_entry_is_not_opened_or_replaced(self):
         with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
+            root = Path(tmp).resolve()
             jar_path = root / "sample.jar"
             cache_dir = root / "cache"
             _make_jar(jar_path, {
@@ -219,9 +224,74 @@ class TestPortJarDiskCache(unittest.TestCase):
                 self.assertEqual(dict(rebuilt.data), dict(cold.data))
                 self.assertTrue(entry.is_fifo())
 
+    def test_disk_cache_typed_rows_and_class_inventory_must_match(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            jar_path = root / "sample.jar"
+            cache_dir = root / "cache"
+            base = "com/demo/A.class"
+            shadow = "META-INF/versions/17/com/demo/A.class"
+            manifest = "META-INF/Manifest.Mf"
+            _make_jar(jar_path, {
+                base: b"\xca\xfe\xba\xbe",
+                "data/demo/tags/item/ores.json": json.dumps({"values": ["minecraft:iron_ore"]}),
+                manifest: b"Manifest-Version: 1.0\r\nMulti-Release: true\r\n\r\n",
+                shadow: b"\xca\xfe\xba\xbf",
+            })
+            env = {"MMC_PORT_JAR_CACHE_DIR": str(cache_dir), "MMC_PORT_NO_JAR_CACHE": ""}
+            with mock.patch.dict(os.environ, env, clear=False):
+                cold = port_jar.Release(jar_path)
+                expected = port_jar.port_classfile.class_members(cold.hashes)
+                self.assertEqual(expected.paths, (base, shadow))
+                self.assertEqual(expected.manifests, (manifest,))
+                self.assertEqual(expected.conservative_shadows, frozenset({"com/demo/A"}))
+                self.assertEqual(expected.numeric_shadows, frozenset({"com/demo/A"}))
+                self.assertEqual(expected.jvm_shadows, frozenset({"com/demo/A"}))
+                entry, = cache_dir.glob("*.json.z")
+                original = entry.read_bytes()
+                with mock.patch.object(port_jar.zipfile, "ZipFile",
+                                       side_effect=AssertionError("expected cache hit")):
+                    warm = port_jar.Release(jar_path)
+                self.assertEqual(port_jar.port_classfile.class_members(warm.hashes), expected)
+
+                key = cold.sha256, None, True, False
+                size = jar_path.stat().st_size
+                for mutation in (
+                    lambda obj: obj.update(class_paths=[1]),
+                    lambda obj: obj.update(class_paths=[base]),
+                    lambda obj: obj.update(class_paths=[shadow, base]),
+                    lambda obj: obj.update(manifests=[]),
+                    lambda obj: obj.update(manifests=["META-INF/wrong.MF"]),
+                    lambda obj: obj["hashes"].append(obj["hashes"][0]),
+                    lambda obj: obj["hashes"][0].__setitem__(1, 1),
+                    lambda obj: obj["hashes"].__setitem__(0, "bad"),
+                    lambda obj: obj["data"][0].__setitem__(0, 1),
+                    lambda obj: obj["data"][0].__setitem__(2, 5),
+                    lambda obj: obj["data"].__setitem__(0, ["bad"]),
+                    lambda obj: obj["data"].append(obj["data"][0]),
+                    lambda obj: obj.update(data={}),
+                ):
+                    with self.subTest(mutation=mutation):
+                        doc = json.loads(zlib.decompress(original))
+                        mutation(doc)
+                        entry.write_bytes(zlib.compress(json.dumps(doc).encode("utf-8")))
+                        result = SimpleNamespace()
+                        with mock.patch.object(port_jar.port_classfile, "index_class_members",
+                                               side_effect=AssertionError("inconsistent cache indexed")):
+                            self.assertFalse(port_jar._load_jar_disk_cache(key, result, size))
+                        self.assertEqual(vars(result), {})
+                        # Ordinary cold admission restores the complete class
+                        # index and original data; no synthetic cache hit can
+                        # conceal the versioned shadow or actual manifest.
+                        with mock.patch.object(port_jar, "_save_jar_disk_cache"):
+                            restored = port_jar.Release(jar_path)
+                        self.assertEqual(dict(restored.hashes), dict(cold.hashes))
+                        self.assertEqual(dict(restored.data), dict(cold.data))
+                        self.assertEqual(port_jar.port_classfile.class_members(restored.hashes), expected)
+
     def test_opt_out_bypasses_disk_cache(self):
         with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
+            root = Path(tmp).resolve()
             jar_path = root / "sample.jar"
             cache_dir = root / "cache"
             _make_jar(jar_path, {
@@ -233,7 +303,7 @@ class TestPortJarDiskCache(unittest.TestCase):
 
     def test_visit_replays_verified_members_on_disk_hit(self):
         with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
+            root = Path(tmp).resolve()
             jar_path = root / "sample.jar"
             cache_dir = root / "cache"
             _make_jar(jar_path, {

@@ -436,11 +436,38 @@ def _load_jar_disk_cache(key, release, jar_size):
         converted = dict(obj["converted"])
         hashes_raw = obj["hashes"]
         data_raw = obj["data"]
-        class_paths = obj["class_paths"]
-        manifests = obj["manifests"]
-        hashes = {(k0, k1): v for k0, k1, v in hashes_raw}
-        data = ResourceRows({k: (val, raw_text.encode("utf-8")) for k, val, raw_text in data_raw})
-    except (KeyError, TypeError, ValueError, UnicodeEncodeError):
+        if not isinstance(hashes_raw, list) or len(hashes_raw) > MAX_ENTRIES:
+            return False
+        hashes = {}
+        class_paths, manifests = [], []
+        # The original ZIP pass records these two ordered inventories from
+        # the same hash keys. A redundant cached index must not hide a class
+        # (including a versioned shadow) or advertise a different manifest.
+        for row in hashes_raw:
+            if (not isinstance(row, list) or len(row) != 3
+                    or not all(isinstance(value, str) for value in row)):
+                return False
+            kind, path, digest = row
+            if (kind, path) in hashes:
+                return False
+            hashes[kind, path] = digest
+            if kind == "class":
+                class_paths.append(path)
+            elif kind == "other" and path.upper() == port_classfile.MANIFEST_PATH:
+                manifests.append(path)
+        if obj["class_paths"] != class_paths or obj["manifests"] != manifests:
+            return False
+        if not isinstance(data_raw, list) or len(data_raw) > MAX_ENTRIES:
+            return False
+        data = ResourceRows()
+        for row in data_raw:
+            if not isinstance(row, list) or len(row) != 3:
+                return False
+            path, value, raw_text = row
+            if not isinstance(path, str) or not isinstance(raw_text, str) or path in data:
+                return False
+            data[path] = (value, raw_text.encode("utf-8"))
+    except (KeyError, TypeError, ValueError, UnicodeEncodeError, MemoryError):
         return False
     try:
         hashes = port_classfile.IndexedReleaseHashes(
