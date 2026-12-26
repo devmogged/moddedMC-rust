@@ -1,0 +1,88 @@
+# Opt-in neutral rig native readiness only. Use -PackagedAssetsOnly -RequiredMmcCount 1.
+# No actor use/phase progression, client rendering, original assets, or sampled animation proof.
+start
+expect neutral rig scene registered
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024
+await-cmd 30 ^Test passed$ && execute if loaded 1024 160 1024
+cmd fill 1024 159 1024 1038 159 1038 minecraft:bedrock
+cmd fill 1024 160 1024 1038 166 1038 minecraft:air
+botstart neutralviewer
+await 30 \[bot\] joined as neutralviewer
+cmd gamemode creative neutralviewer
+cmd tp neutralviewer 1028.5 160 1027.5 0 0
+await 20 \[bot\] teleported to .*1028\.5.*160\.0.*1027\.5
+cmd summon neutral_rig_scene:rigged 1026.5 160 1030.5 {UUID:[I;0,0,0,27091],Age:0,NoAI:1b,PersistenceRequired:1b,Tags:["neutral_adult"]}
+cmd summon neutral_rig_scene:rigged 1029.5 160 1030.5 {UUID:[I;0,0,0,27092],Age:-24000,NoAI:1b,PersistenceRequired:1b,Tags:["neutral_baby"]}
+cmd summon neutral_rig_scene:plain 1032.5 160 1030.5 {UUID:[I;0,0,0,27093],Age:-24000,NoAI:1b,PersistenceRequired:1b,Tags:["neutral_plain"]}
+cmd summon neutral_rig_scene:marker 1027.5 160 1034.5 {UUID:[I;0,0,0,27094],Rotation:[60.0f,25.0f],Tags:["neutral_actor_marker"]}
+cmd summon neutral_rig_scene:legacy 1034.5 160 1034.5 {UUID:[I;0,0,0,27095],Rotation:[60.0f,25.0f],Tags:["neutral_actor_legacy"]}
+cmd summon minecraft:pig 1035.5 160 1030.5 {UUID:[I;0,0,0,27096],Age:0,NoAI:1b,PersistenceRequired:1b,Tags:["neutral_vanilla"]}
+await-cmd 15 \bfirst_neutral_adult_identity$ && execute if entity @e[type=neutral_rig_scene:rigged,tag=neutral_adult,nbt={UUID:[I;0,0,0,27091],NoAI:1b,PersistenceRequired:1b,data:{moddedmc:{mob:"neutral_rig_scene:rigged"}}},limit=1] run say first_neutral_adult_identity
+await-cmd 10 following entity data: 0$ && data get entity @e[type=neutral_rig_scene:rigged,tag=neutral_adult,nbt={UUID:[I;0,0,0,27091],NoAI:1b,PersistenceRequired:1b,data:{moddedmc:{mob:"neutral_rig_scene:rigged"}}},limit=1] Age
+bot expect entity-within 20 minecraft:pig near 1026.5 160 1030.5 within 1 count 1
+await 25 ^\[bot\] expect entity ok minecraft:pig near 1026\.5 160 1030\.5 within 1 count 1 \(1 visible\)$
+await-cmd 15 \bfirst_neutral_baby_identity$ && execute if entity @e[type=neutral_rig_scene:rigged,tag=neutral_baby,nbt={UUID:[I;0,0,0,27092],NoAI:1b,PersistenceRequired:1b,data:{moddedmc:{mob:"neutral_rig_scene:rigged"}}},limit=1] run say first_neutral_baby_identity
+await-cmd 10 following entity data: -[1-9][0-9]*$ && data get entity @e[type=neutral_rig_scene:rigged,tag=neutral_baby,nbt={UUID:[I;0,0,0,27092],NoAI:1b,PersistenceRequired:1b,data:{moddedmc:{mob:"neutral_rig_scene:rigged"}}},limit=1] Age
+bot expect entity-within 20 minecraft:pig near 1029.5 160 1030.5 within 1 count 1
+await 25 ^\[bot\] expect entity ok minecraft:pig near 1029\.5 160 1030\.5 within 1 count 1 \(1 visible\)$
+await-cmd 15 \bfirst_neutral_plain_identity$ && execute if entity @e[type=neutral_rig_scene:plain,tag=neutral_plain,nbt={UUID:[I;0,0,0,27093],NoAI:1b,PersistenceRequired:1b,data:{moddedmc:{mob:"neutral_rig_scene:plain"}}},limit=1] run say first_neutral_plain_identity
+await-cmd 10 following entity data: -[1-9][0-9]*$ && data get entity @e[type=neutral_rig_scene:plain,tag=neutral_plain,nbt={UUID:[I;0,0,0,27093],NoAI:1b,PersistenceRequired:1b,data:{moddedmc:{mob:"neutral_rig_scene:plain"}}},limit=1] Age
+bot expect entity-within 20 minecraft:pig near 1032.5 160 1030.5 within 1 count 1
+await 25 ^\[bot\] expect entity ok minecraft:pig near 1032\.5 160 1030\.5 within 1 count 1 \(1 visible\)$
+await-cmd 15 \bfirst_neutral_actor_marker_identity$ && execute if entity @e[type=neutral_rig_scene:marker,tag=neutral_actor_marker,nbt={UUID:[I;0,0,0,27094],data:{moddedmc:{native_actor:"neutral_rig_scene",native_actor_type:"neutral_rig_scene:marker",native_actor_data:[B;0b]}}},limit=1] run say first_neutral_actor_marker_identity
+await-cmd 10 following entity data: \[60(?:\.0)?f,\s*25(?:\.0)?f\]$ && data get entity @e[type=neutral_rig_scene:marker,tag=neutral_actor_marker,nbt={UUID:[I;0,0,0,27094],data:{moddedmc:{native_actor:"neutral_rig_scene",native_actor_type:"neutral_rig_scene:marker",native_actor_data:[B;0b]}}},limit=1] Rotation
+bot expect entity-within 20 minecraft:interaction near 1027.5 160 1034.5 within 1 count 1
+await 25 ^\[bot\] expect entity ok minecraft:interaction near 1027\.5 160 1034\.5 within 1 count 1 \(1 visible\)$
+await-cmd 15 \bfirst_neutral_actor_legacy_identity$ && execute if entity @e[type=neutral_rig_scene:legacy,tag=neutral_actor_legacy,nbt={UUID:[I;0,0,0,27095],data:{moddedmc:{native_actor:"neutral_rig_scene",native_actor_type:"neutral_rig_scene:legacy",native_actor_data:[B;-1b]}}},limit=1] run say first_neutral_actor_legacy_identity
+await-cmd 10 following entity data: \[60(?:\.0)?f,\s*25(?:\.0)?f\]$ && data get entity @e[type=neutral_rig_scene:legacy,tag=neutral_actor_legacy,nbt={UUID:[I;0,0,0,27095],data:{moddedmc:{native_actor:"neutral_rig_scene",native_actor_type:"neutral_rig_scene:legacy",native_actor_data:[B;-1b]}}},limit=1] Rotation
+bot expect entity-within 20 minecraft:interaction near 1034.5 160 1034.5 within 1 count 1
+await 25 ^\[bot\] expect entity ok minecraft:interaction near 1034\.5 160 1034\.5 within 1 count 1 \(1 visible\)$
+await-cmd 15 \bfirst_neutral_vanilla_identity$ && execute if entity @e[type=minecraft:pig,tag=neutral_vanilla,nbt={UUID:[I;0,0,0,27096],NoAI:1b,PersistenceRequired:1b},limit=1] unless data entity @e[type=minecraft:pig,tag=neutral_vanilla,nbt={UUID:[I;0,0,0,27096],NoAI:1b,PersistenceRequired:1b},limit=1] data.moddedmc.mob run say first_neutral_vanilla_identity
+await-cmd 10 following entity data: 0$ && data get entity @e[type=minecraft:pig,tag=neutral_vanilla,nbt={UUID:[I;0,0,0,27096],NoAI:1b,PersistenceRequired:1b},limit=1] Age
+bot expect entity-within 20 minecraft:pig near 1035.5 160 1030.5 within 1 count 1
+await 25 ^\[bot\] expect entity ok minecraft:pig near 1035\.5 160 1030\.5 within 1 count 1 \(1 visible\)$
+cmd neutral_rig_scene_hold
+expect neutral living rig poses ready$
+# Leave the first owned loopback pack listener alive for the HTTP receipt.
+wait 10
+bot quit
+stop
+start
+expect neutral rig scene registered
+botstart neutralcold
+await 30 \[bot\] joined as neutralcold
+cmd gamemode creative neutralcold
+cmd tp neutralcold 1028.5 160 1027.5 0 0
+await 20 \[bot\] teleported to .*1028\.5.*160\.0.*1027\.5
+await-cmd 30 ^Test passed$ && execute if loaded 1024 160 1024
+await-cmd 15 \bcold_neutral_adult_identity$ && execute if entity @e[type=neutral_rig_scene:rigged,tag=neutral_adult,nbt={UUID:[I;0,0,0,27091],NoAI:1b,PersistenceRequired:1b,data:{moddedmc:{mob:"neutral_rig_scene:rigged"}}},limit=1] run say cold_neutral_adult_identity
+await-cmd 10 following entity data: 0$ && data get entity @e[type=neutral_rig_scene:rigged,tag=neutral_adult,nbt={UUID:[I;0,0,0,27091],NoAI:1b,PersistenceRequired:1b,data:{moddedmc:{mob:"neutral_rig_scene:rigged"}}},limit=1] Age
+bot expect entity-within 20 minecraft:pig near 1026.5 160 1030.5 within 1 count 1
+await 25 ^\[bot\] expect entity ok minecraft:pig near 1026\.5 160 1030\.5 within 1 count 1 \(1 visible\)$
+await-cmd 15 \bcold_neutral_baby_identity$ && execute if entity @e[type=neutral_rig_scene:rigged,tag=neutral_baby,nbt={UUID:[I;0,0,0,27092],NoAI:1b,PersistenceRequired:1b,data:{moddedmc:{mob:"neutral_rig_scene:rigged"}}},limit=1] run say cold_neutral_baby_identity
+await-cmd 10 following entity data: -[1-9][0-9]*$ && data get entity @e[type=neutral_rig_scene:rigged,tag=neutral_baby,nbt={UUID:[I;0,0,0,27092],NoAI:1b,PersistenceRequired:1b,data:{moddedmc:{mob:"neutral_rig_scene:rigged"}}},limit=1] Age
+bot expect entity-within 20 minecraft:pig near 1029.5 160 1030.5 within 1 count 1
+await 25 ^\[bot\] expect entity ok minecraft:pig near 1029\.5 160 1030\.5 within 1 count 1 \(1 visible\)$
+await-cmd 15 \bcold_neutral_plain_identity$ && execute if entity @e[type=neutral_rig_scene:plain,tag=neutral_plain,nbt={UUID:[I;0,0,0,27093],NoAI:1b,PersistenceRequired:1b,data:{moddedmc:{mob:"neutral_rig_scene:plain"}}},limit=1] run say cold_neutral_plain_identity
+await-cmd 10 following entity data: -[1-9][0-9]*$ && data get entity @e[type=neutral_rig_scene:plain,tag=neutral_plain,nbt={UUID:[I;0,0,0,27093],NoAI:1b,PersistenceRequired:1b,data:{moddedmc:{mob:"neutral_rig_scene:plain"}}},limit=1] Age
+bot expect entity-within 20 minecraft:pig near 1032.5 160 1030.5 within 1 count 1
+await 25 ^\[bot\] expect entity ok minecraft:pig near 1032\.5 160 1030\.5 within 1 count 1 \(1 visible\)$
+await-cmd 15 \bcold_neutral_actor_marker_identity$ && execute if entity @e[type=neutral_rig_scene:marker,tag=neutral_actor_marker,nbt={UUID:[I;0,0,0,27094],data:{moddedmc:{native_actor:"neutral_rig_scene",native_actor_type:"neutral_rig_scene:marker",native_actor_data:[B;0b]}}},limit=1] run say cold_neutral_actor_marker_identity
+await-cmd 10 following entity data: \[60(?:\.0)?f,\s*25(?:\.0)?f\]$ && data get entity @e[type=neutral_rig_scene:marker,tag=neutral_actor_marker,nbt={UUID:[I;0,0,0,27094],data:{moddedmc:{native_actor:"neutral_rig_scene",native_actor_type:"neutral_rig_scene:marker",native_actor_data:[B;0b]}}},limit=1] Rotation
+bot expect entity-within 20 minecraft:interaction near 1027.5 160 1034.5 within 1 count 1
+await 25 ^\[bot\] expect entity ok minecraft:interaction near 1027\.5 160 1034\.5 within 1 count 1 \(1 visible\)$
+await-cmd 15 \bcold_neutral_actor_legacy_identity$ && execute if entity @e[type=neutral_rig_scene:legacy,tag=neutral_actor_legacy,nbt={UUID:[I;0,0,0,27095],data:{moddedmc:{native_actor:"neutral_rig_scene",native_actor_type:"neutral_rig_scene:legacy",native_actor_data:[B;-1b]}}},limit=1] run say cold_neutral_actor_legacy_identity
+await-cmd 10 following entity data: \[60(?:\.0)?f,\s*25(?:\.0)?f\]$ && data get entity @e[type=neutral_rig_scene:legacy,tag=neutral_actor_legacy,nbt={UUID:[I;0,0,0,27095],data:{moddedmc:{native_actor:"neutral_rig_scene",native_actor_type:"neutral_rig_scene:legacy",native_actor_data:[B;-1b]}}},limit=1] Rotation
+bot expect entity-within 20 minecraft:interaction near 1034.5 160 1034.5 within 1 count 1
+await 25 ^\[bot\] expect entity ok minecraft:interaction near 1034\.5 160 1034\.5 within 1 count 1 \(1 visible\)$
+await-cmd 15 \bcold_neutral_vanilla_identity$ && execute if entity @e[type=minecraft:pig,tag=neutral_vanilla,nbt={UUID:[I;0,0,0,27096],NoAI:1b,PersistenceRequired:1b},limit=1] unless data entity @e[type=minecraft:pig,tag=neutral_vanilla,nbt={UUID:[I;0,0,0,27096],NoAI:1b,PersistenceRequired:1b},limit=1] data.moddedmc.mob run say cold_neutral_vanilla_identity
+await-cmd 10 following entity data: 0$ && data get entity @e[type=minecraft:pig,tag=neutral_vanilla,nbt={UUID:[I;0,0,0,27096],NoAI:1b,PersistenceRequired:1b},limit=1] Age
+bot expect entity-within 20 minecraft:pig near 1035.5 160 1030.5 within 1 count 1
+await 25 ^\[bot\] expect entity ok minecraft:pig near 1035\.5 160 1030\.5 within 1 count 1 \(1 visible\)$
+cmd neutral_rig_scene_hold
+expect neutral living rig poses ready$
+bot quit
+stop
+reject-log (?i)\bpanic(?:ked)?\b|\btrapped\b|failed to register|\[bot\] error:|duplicate named projectile|missing mob texture assets/neutral_rig_scene/
