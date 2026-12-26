@@ -1,0 +1,198 @@
+name: Villager diet paired native proof (draft only)
+
+# Qualify the isolated pickup/food metadata change with one exact stock host; remove after proof.
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  villager-diet:
+    name: Villager diet exact old and fixed native proof
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'dot/farmers-villager-diet' && github.event.pull_request.draft
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      CARGO_INCREMENTAL: '0'
+      CARGO_BUILD_JOBS: '2'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+          fetch-depth: 8
+      - uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+          key: cargo-v1-root-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml', '.cargo/config.toml') }}
+          restore-keys: cargo-v1-root-${{ runner.os }}-
+      - name: Verify matching host, package both sources, and run exact diet and trade cases
+        shell: bash
+        env:
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          BASE: 8f574a74e24e6f6fb42e8702a381da600a1fdba9
+          OFFICIAL: 0199c2ac51d8184caa5a7091361ceeabbca6f108
+        run: |
+          set -euo pipefail
+          [[ "$PR_HEAD" =~ ^[0-9a-f]{40}$ ]]
+          test "$(git rev-parse HEAD)" = "$PR_HEAD"
+          git merge-base --is-ancestor "$BASE" "$PR_HEAD"
+          expected_paths=$(printf '%s\n' 'mods/farmersdelight/src/lib.rs' 'mods/farmersdelight/src/crops.rs' 'mods/farmersdelight/resources/data/minecraft/tags/item/villager_picks_up.json' 'scripts/port_villager_diet.py' 'scripts/test_port_villager_diet.py' 'mods/farmersdelight/verify_villager_diet.py' 'mods/farmersdelight/tests/test_villager_diet.py' 'tests/scenarios/farmersdelight-villager-diet.txt' 'tests/scenarios/farmersdelight-villager-food-points.txt' 'tests/scenarios/farmersdelight-villager-diet-trade.txt' '.github/workflows/villager-diet-draft.yml' | sort)
+          test "$(git diff --name-only "$BASE" "$PR_HEAD" | sort)" = "$expected_paths"
+          test "$(git rev-parse "$BASE:mods/farmersdelight/src/crops.rs")" = 4bb48b9f44c3f4bff7b22692a5afe1dfa60f3d3d
+          test "$(git rev-parse "$BASE:mods/farmersdelight/src/lib.rs")" = e3cba0227d81c7dba7e04d0c97747b31d60dc637
+          printf 'Exact baseline: %s\nExact candidate: %s\nExact official runtime source: %s\n' "$BASE" "$PR_HEAD" "$OFFICIAL"
+          git rev-parse "$PR_HEAD:mods/farmersdelight/src/crops.rs" "$PR_HEAD:mods/farmersdelight/src/lib.rs"
+          while read -r path expected; do
+            test "$(git rev-parse "$BASE:$path")" = "$expected"
+            test "$(git rev-parse "$PR_HEAD:$path")" = "$expected"
+            printf 'Matching official host input %s %s\n' "$path" "$expected"
+          done <<'INPUTS'
+          .cargo a3f2ba4a5e11a6f4edea1a97206c60812ecfc355
+          Cargo.lock 617575d96ddec6602c31620527d18809617652ef
+          Cargo.toml 92380d011e8b660044f22f27c79396e671557b59
+          api 5ba80a1b10dcc5d5ba71cb3273519ff2351f5149
+          engine fcc2c5afe8f4cc958ee5f897300ba5a70bde36b8
+          host 202bf0b188d9141224e128643741e2cdd4cca903
+          packer 68aa3e9934619b476515d933af99390dbc5a4034
+          recompiler 8fe87d87edc27ae55a0e0ab1d65edb148aa6bc87
+          rust-toolchain.toml c2f94870caf5132c46427436baddfead9d9ad32a
+          shared 6da032c6cc3dd188339aea2229006d3eed134405
+          INPUTS
+          test "$(git rev-parse "$PR_HEAD:engine/pumpkin")" = 876ed03cefe10107e595fd8aafaf137ba7d39b6f
+          test "$(git rev-parse "$BASE:scripts/pack-mod.ps1")" = "$(git rev-parse "$PR_HEAD:scripts/pack-mod.ps1")"
+          test "$(git rev-parse "$BASE:scripts/scenario.ps1")" = "$(git rev-parse "$PR_HEAD:scripts/scenario.ps1")"
+          work=$(mktemp -d "$RUNNER_TEMP/villager-diet.XXXXXX")
+          trap 'git checkout --quiet --detach "$PR_HEAD" || true; rm -rf -- "$work"' EXIT
+          mkdir -p "$work/host"
+          curl --fail --silent --show-error --location --retry 2 --max-time 120 \
+            --proto '=https' --proto-redir '=https' \
+            "https://github.com/devmogged/moddedMC-rust/releases/download/linux-binaries/linux-x86_64-$OFFICIAL.tar.gz" \
+            -o "$work/host.tar.gz"
+          printf '%s  %s\n' f755b935fc21963d9a90ee638fd6fa35d5c10b830a2ddcb1253daada90e7370d "$work/host.tar.gz" | sha256sum --check
+          python3 - "$work/host.tar.gz" "$work/host" "$OFFICIAL" <<'PY'
+          import hashlib, pathlib, shutil, sys, tarfile
+          archive, directory = map(pathlib.Path, sys.argv[1:3])
+          wanted = {"pack-dev": 250 << 20, "moddedmc-bot": 100 << 20, "commit.txt": 128}
+          with tarfile.open(archive, "r:gz") as source:
+              members = source.getmembers()
+              assert len(members) <= 100
+              for name, limit in wanted.items():
+                  selected = [row for row in members if row.name == name]
+                  assert len(selected) == 1 and selected[0].isfile() and 0 < selected[0].size <= limit, name
+                  with source.extractfile(selected[0]) as reader, (directory / name).open("xb") as output:
+                      shutil.copyfileobj(reader, output)
+                  actual = directory / name
+                  assert actual.stat().st_size == selected[0].size
+                  if name != "commit.txt":
+                      actual.chmod(0o755)
+                  with actual.open("rb") as file:
+                      print(name, hashlib.file_digest(file, "sha256").hexdigest())
+          assert (directory / "commit.txt").read_bytes().rstrip(b"\n") == sys.argv[3].encode("ascii")
+          PY
+          test -x "$work/host/pack-dev"
+          test -x "$work/host/moddedmc-bot"
+          python3 - "$work" <<'PY'
+          import pathlib, sys
+          work = pathlib.Path(sys.argv[1])
+          source = pathlib.Path("tests/scenarios/farmersdelight-villager-diet.txt").read_text().splitlines()
+          matches = [i for i, line in enumerate(source) if line.startswith("await-cmd ") and
+                     'Inventory[{id:"farmersdelight:cabbage",count:1}]' in line]
+          assert len(matches) == 2
+          i = matches[0]
+          assert source[i - 1].startswith("cmd summon minecraft:item") and 'id:"farmersdelight:cabbage"' in source[i - 1]
+          old = source[:i] + [
+              "cmd tick sprint 100t",
+              r"await 30 \[bot\].*commands\.tick\.sprint\.report",
+              'await-cmd 8 ^Test passed && execute if entity @e[tag=fd_accept,nbt={Item:{id:"farmersdelight:cabbage",count:1}}] unless data entity @e[tag=fd_crop_pickup,limit=1] Inventory[{id:"farmersdelight:cabbage"}] if data entity @e[tag=fd_crop_pickup,limit=1] Inventory[{id:"minecraft:carrot",count:1}] if entity @e[tag=fd_refuse,nbt={Item:{id:"farmersdelight:cabbage_leaf",count:1}}]',
+              "bot quit", "stop",
+              r"reject-log (?i)panicked|\btrapped\b|failed to register|\[bot\] error"]
+          (work / "old-pickup.txt").write_text("\n".join(old) + "\n")
+          source = pathlib.Path("tests/scenarios/farmersdelight-villager-food-points.txt").read_text().splitlines()
+          marks = [i for i, line in enumerate(source) if line.startswith("# Exactly twelve for each eligible adult:")]
+          assert len(marks) == 1
+          old = source[:marks[0]] + [
+              'await-cmd 8 ^Test passed && execute if data entity @e[tag=fd_rice_adult,limit=1] Inventory[{id:"farmersdelight:rice",count:6}] if data entity @e[tag=fd_rice_adult,limit=1] Inventory[{id:"farmersdelight:rice_panicle",count:1}]',
+              'await-cmd 8 ^Test passed && execute if data entity @e[tag=fd_crop_adult,limit=1] Inventory[{id:"farmersdelight:cabbage",count:4}] if data entity @e[tag=fd_crop_adult,limit=1] Inventory[{id:"farmersdelight:tomato",count:4}] if data entity @e[tag=fd_crop_adult,limit=1] Inventory[{id:"farmersdelight:onion",count:4}] if data entity @e[tag=fd_crop_adult,limit=1] Inventory[{id:"farmersdelight:cabbage_seeds",count:1}]',
+              'await-cmd 6 entity data: 0$ && data get entity @e[tag=fd_rice_adult,limit=1] FoodLevel',
+              'await-cmd 6 entity data: 0$ && data get entity @e[tag=fd_crop_adult,limit=1] FoodLevel',
+              'await-cmd 6 ^Test passed && execute if data entity @e[tag=fd_below,limit=1] Inventory[{id:"farmersdelight:rice",count:5}] if data entity @e[tag=fd_below,limit=1] Inventory[{id:"minecraft:carrot",count:1}] if data entity @e[tag=fd_control,limit=1] Inventory[{id:"minecraft:bread",count:3}]',
+              "bot quit", "stop",
+              r"reject-log (?i)panicked|\btrapped\b|failed to register|\[bot\] error"]
+          (work / "old-food.txt").write_text("\n".join(old) + "\n")
+          print("Old pickup and food negatives use the same witnessed setups, before actual consumption assertions.")
+          PY
+          sha256sum "$work/old-pickup.txt" "$work/old-food.txt" tests/scenarios/farmersdelight-villager-*.txt
+          export CARGO_TARGET_DIR="$work/target"
+          rustc --version
+          git checkout --quiet --detach "$BASE"
+          pwsh -NoProfile -File scripts/pack-mod.ps1 -Crate farmersdelight -OutDir "$work/before-mods"
+          git diff --exit-code -- Cargo.lock
+          git checkout --quiet --detach "$PR_HEAD"
+          cargo clean -p farmersdelight --profile pack
+          pwsh -NoProfile -File scripts/pack-mod.ps1 -Crate farmersdelight -OutDir "$work/after-mods"
+          git diff --exit-code -- Cargo.lock
+          python3 -m unittest discover -s scripts -p 'test_port_villager_diet.py'
+          python3 -m unittest discover -s mods/farmersdelight/tests -p 'test_villager_diet.py'
+          sha256sum "$work/before-mods/farmersdelight.mmc" "$work/after-mods/farmersdelight.mmc"
+          python3 - "$work/before-mods/farmersdelight.mmc" "$work/after-mods/farmersdelight.mmc" <<'PY'
+          import hashlib, json, sys, zipfile
+          tag = "data/minecraft/tags/item/villager_picks_up.json"
+          expected = {"values": ["farmersdelight:cabbage", "farmersdelight:tomato", "farmersdelight:onion",
+                                 "farmersdelight:rice", "farmersdelight:cabbage_seeds", "farmersdelight:tomato_seeds",
+                                 "farmersdelight:rice_panicle"]}
+          with zipfile.ZipFile(sys.argv[1]) as old, zipfile.ZipFile(sys.argv[2]) as new:
+              names = old.namelist()
+              assert len(names) == len(set(names)) and tag not in names
+              assert len(new.namelist()) == len(set(new.namelist()))
+              assert set(names) | {tag} == set(new.namelist())
+              assert json.loads(new.read(tag)) == expected
+              native = "linux-x86_64.so"
+              assert native in names
+              assert json.loads(old.read("mod.json")) == json.loads(new.read("mod.json"))
+              assert old.read(native) != new.read(native)
+              for name in names:
+                  if name not in {native, "mod.json"}:
+                      assert hashlib.sha256(old.read(name)).digest() == hashlib.sha256(new.read(name)).digest(), name
+              print(f"Normal packages have {len(names)} and {len(new.namelist())} members, same metadata/resources except the exact new tag and native code.")
+              for label, archive in [("old", old), ("fixed", new)]:
+                  print(label, "native SHA256", hashlib.sha256(archive.read(native)).hexdigest())
+          PY
+          port=31951
+          run_case() {
+            local label="$1" scenario="$2" variant="$3" result=0
+            local run="run/ci-fd-diet-$GITHUB_RUN_ID-$label"
+            local case_port="$port"
+            port=$((port + 2))
+            echo "Running $label ($variant) with fixed seed and isolated port $case_port"
+            pwsh -NoProfile -File scripts/scenario.ps1 \
+              -Scenario "$scenario" -RunDir "$run" -Port "$case_port" \
+              -Seed 12345 -ViewDistance 4 -DefaultSimulationDistance 4 \
+              -Compression -RequiredMmcCount 1 -NoCache -FailFast -Keep \
+              -Exe "$work/host/pack-dev" -BotExe "$work/host/moddedmc-bot" \
+              -ModsDirectory "$work/$variant-mods" || result=$?
+            if ! cmp "$work/$variant-mods/farmersdelight.mmc" "$run/mods/farmersdelight.mmc"; then
+              echo "Staged package differs for $label"; result=1
+            fi
+            if [[ -f "$run/scenario.log" ]]; then
+              grep -E 'following entity data:|Test passed|Found [0-9]+ matching item|entity data: [01]$' "$run/scenario.log" | tail -45 || true
+              if [[ "$result" != 0 ]]; then tail -60 "$run/scenario.log"; fi
+            else
+              echo "Missing scenario transcript for $label"; result=1
+            fi
+            if [[ "$result" == 0 ]]; then rm -rf -- "$run"; fi
+            return "$result"
+          }
+          status=0
+          run_case old-pickup "$work/old-pickup.txt" before || status=1
+          run_case old-food "$work/old-food.txt" before || status=1
+          run_case old-trade tests/scenarios/farmersdelight-villager-diet-trade.txt before || status=1
+          run_case fixed-pickup tests/scenarios/farmersdelight-villager-diet.txt after || status=1
+          run_case fixed-food tests/scenarios/farmersdelight-villager-food-points.txt after || status=1
+          run_case fixed-trade tests/scenarios/farmersdelight-villager-diet-trade.txt after || status=1
+          test "$status" = 0
+          echo "Old refusal and new pickup/food thresholds plus both exact Survival trades passed. No birth, GUI or full mod claim."

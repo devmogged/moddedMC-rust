@@ -1,0 +1,56 @@
+# CommonSetup.registerItemSetAdditions: confirm real villagers pick up the
+# seven wanted items, leave a non-member alone and retain exactly eight stacks.
+mods target\mods\farmersdelight.mmc
+start
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:mob_griefing true
+cmd time set 2000
+cmd forceload add 1024 1024
+await-cmd 20 ^Test passed && execute if loaded 1027 299 1027
+cmd fill 1025 299 1025 1029 304 1029 minecraft:air
+cmd fill 1026 299 1026 1028 302 1028 minecraft:glass hollow
+botstart tester
+await-all 45 \[bot\] joined as tester && INFO tester joined the game
+cmd gamemode spectator tester
+cmd tp tester 1027.5 303 1027.5
+await 15 \[bot\] teleported to .*1027\.5.*1027\.5
+# A villager summoned with explicit NBT needs the normal pickup flag, including for vanilla carrots.
+cmd summon minecraft:villager 1027.5 300 1027.5 {Tags:["fd_crop_pickup"],PersistenceRequired:1b,CanPickUpLoot:1b,Age:0,VillagerData:{type:"minecraft:plains",profession:"minecraft:none",level:1}}
+await-cmd 8 ^Test passed && execute if entity @e[type=minecraft:villager,tag=fd_crop_pickup,nbt={CanPickUpLoot:1b}] unless data entity @e[tag=fd_crop_pickup,limit=1] Inventory[0]
+# Vanilla pickup first; the control needs free inventory space when offered.
+cmd summon minecraft:item 1027.5 300.2 1027.5 {Tags:["fd_refuse"],Item:{id:"farmersdelight:cabbage_leaf",count:1},PickupDelay:0s}
+cmd summon minecraft:item 1027.5 300.2 1027.5 {Tags:["fd_accept"],Item:{id:"minecraft:carrot",count:1},PickupDelay:0s}
+await-cmd 8 ^Test passed && execute if data entity @e[type=minecraft:villager,tag=fd_crop_pickup,limit=1] Inventory[{id:"minecraft:carrot",count:1}]
+await-cmd 8 ^Test passed && execute if entity @e[tag=fd_refuse,nbt={Item:{id:"farmersdelight:cabbage_leaf",count:1}}] unless data entity @e[type=minecraft:villager,tag=fd_crop_pickup,limit=1] Inventory[1]
+cmd summon minecraft:item 1027.5 300.2 1027.5 {Tags:["fd_accept"],Item:{id:"farmersdelight:cabbage",count:1},PickupDelay:0s}
+await-cmd 8 ^Test passed && execute if data entity @e[type=minecraft:villager,tag=fd_crop_pickup,limit=1] Inventory[{id:"farmersdelight:cabbage",count:1}]
+cmd summon minecraft:item 1027.5 300.2 1027.5 {Tags:["fd_accept"],Item:{id:"farmersdelight:tomato",count:1},PickupDelay:0s}
+await-cmd 8 ^Test passed && execute if data entity @e[type=minecraft:villager,tag=fd_crop_pickup,limit=1] Inventory[{id:"farmersdelight:tomato",count:1}]
+cmd summon minecraft:item 1027.5 300.2 1027.5 {Tags:["fd_accept"],Item:{id:"farmersdelight:onion",count:1},PickupDelay:0s}
+await-cmd 8 ^Test passed && execute if data entity @e[type=minecraft:villager,tag=fd_crop_pickup,limit=1] Inventory[{id:"farmersdelight:onion",count:1}]
+cmd summon minecraft:item 1027.5 300.2 1027.5 {Tags:["fd_accept"],Item:{id:"farmersdelight:rice",count:1},PickupDelay:0s}
+await-cmd 8 ^Test passed && execute if data entity @e[type=minecraft:villager,tag=fd_crop_pickup,limit=1] Inventory[{id:"farmersdelight:rice",count:1}]
+cmd summon minecraft:item 1027.5 300.2 1027.5 {Tags:["fd_accept"],Item:{id:"farmersdelight:cabbage_seeds",count:1},PickupDelay:0s}
+await-cmd 8 ^Test passed && execute if data entity @e[type=minecraft:villager,tag=fd_crop_pickup,limit=1] Inventory[{id:"farmersdelight:cabbage_seeds",count:1}]
+cmd summon minecraft:item 1027.5 300.2 1027.5 {Tags:["fd_accept"],Item:{id:"farmersdelight:tomato_seeds",count:1},PickupDelay:0s}
+await-cmd 8 ^Test passed && execute if data entity @e[type=minecraft:villager,tag=fd_crop_pickup,limit=1] Inventory[{id:"farmersdelight:tomato_seeds",count:1}]
+cmd summon minecraft:item 1027.5 300.2 1027.5 {Tags:["fd_accept"],Item:{id:"farmersdelight:rice_panicle",count:1},PickupDelay:0s}
+await-cmd 8 ^Test passed && execute if data entity @e[type=minecraft:villager,tag=fd_crop_pickup,limit=1] Inventory[{id:"farmersdelight:rice_panicle",count:1}]
+await-cmd 8 ^Test passed && execute unless entity @e[tag=fd_accept] if entity @e[tag=fd_refuse,nbt={Item:{id:"farmersdelight:cabbage_leaf",count:1}}] unless data entity @e[type=minecraft:villager,tag=fd_crop_pickup,limit=1] Inventory[8]
+bot quit
+stop
+
+start
+cmd forceload add 1024 1024
+await-cmd 30 ^Test passed && execute if entity @e[type=minecraft:villager,tag=fd_crop_pickup,limit=1] if entity @e[tag=fd_refuse,nbt={Item:{id:"farmersdelight:cabbage_leaf",count:1}}] unless entity @e[tag=fd_accept]
+await-cmd 8 ^Test passed && execute if data entity @e[type=minecraft:villager,tag=fd_crop_pickup,limit=1] Inventory[{id:"minecraft:carrot",count:1}]
+await-cmd 8 ^Test passed && execute if data entity @e[type=minecraft:villager,tag=fd_crop_pickup,limit=1] Inventory[{id:"farmersdelight:cabbage",count:1}]
+await-cmd 8 ^Test passed && execute if data entity @e[type=minecraft:villager,tag=fd_crop_pickup,limit=1] Inventory[{id:"farmersdelight:tomato",count:1}]
+await-cmd 8 ^Test passed && execute if data entity @e[type=minecraft:villager,tag=fd_crop_pickup,limit=1] Inventory[{id:"farmersdelight:onion",count:1}]
+await-cmd 8 ^Test passed && execute if data entity @e[type=minecraft:villager,tag=fd_crop_pickup,limit=1] Inventory[{id:"farmersdelight:rice",count:1}]
+await-cmd 8 ^Test passed && execute if data entity @e[type=minecraft:villager,tag=fd_crop_pickup,limit=1] Inventory[{id:"farmersdelight:cabbage_seeds",count:1}]
+await-cmd 8 ^Test passed && execute if data entity @e[type=minecraft:villager,tag=fd_crop_pickup,limit=1] Inventory[{id:"farmersdelight:tomato_seeds",count:1}]
+await-cmd 8 ^Test passed && execute if data entity @e[type=minecraft:villager,tag=fd_crop_pickup,limit=1] Inventory[{id:"farmersdelight:rice_panicle",count:1}]
+await-cmd 8 ^Test passed && execute unless data entity @e[type=minecraft:villager,tag=fd_crop_pickup,limit=1] Inventory[{id:"farmersdelight:cabbage_leaf"}] unless data entity @e[type=minecraft:villager,tag=fd_crop_pickup,limit=1] Inventory[8]
+stop
+reject-log (?i)panicked|\btrapped\b|invalid definition|failed to register|\[bot\] error
