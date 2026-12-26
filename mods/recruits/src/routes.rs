@@ -2455,7 +2455,7 @@ mod tests {
                 },
                 Waypoint {
                     position: [12, 64, 0],
-                    wait: 0,
+                    wait: 2,
                 },
             ],
             [0.0, 64.0, 0.0],
@@ -2521,6 +2521,26 @@ mod tests {
             land_waypoint_step(&restored, leader, false, 5.01, true),
             approach
         );
+        // Enter the real second stop, then traverse the existing return-route
+        // terminal twice. The first expiry changes leg without skipping a stop.
+        for expected in [1, 0] {
+            assert_eq!(
+                land_waypoint_step(&restored, leader, false, 0.0, true),
+                arrive_step
+            );
+            restored.arrive();
+            assert_eq!((restored.index, restored.remaining), (1, 2));
+            let step = land_waypoint_step(&restored, leader, false, 26.0, true);
+            assert!(step.walk && step.settle);
+            restored.arrive();
+            assert_eq!((restored.index, restored.remaining), (1, 1));
+            assert_eq!(
+                land_waypoint_step(&restored, leader, false, 26.0, true),
+                arrive_step
+            );
+            restored.arrive();
+            assert_eq!((restored.index, restored.remaining), (expected, 0));
+        }
     }
 
     #[test]
