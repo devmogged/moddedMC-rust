@@ -372,6 +372,66 @@ def stock_syntax(harness, scenes, root):
                                                 or f"exit {result.returncode}"))
 
 
+COMPANION_JAR = "companion/build/libs/moddedmc-companion-0.1.0.jar"
+
+
+def stock_inputs(row, root, revision, names):
+    require(sys.platform.startswith("linux"), "pinned stock cohort supports only the Linux owned supervisor")
+    kit = row["kit"]
+    nb.exact_keys(kit, "server bot mods_directory packages asset_jars")
+    server, bot, mods, jars = nb.inputs(kit)
+    require(not jars, "stock v1 needs packaged-only art; use the ordinary launcher for other asset modes")
+    harness = nb.verify_file(row["harness"], executable=True)
+    rig = row["rig"]
+    nb.exact_keys(rig, "gradle_home java pwsh companion"
+                  + (" linux_natives" if "linux_natives" in rig else "")
+                  + (" headless_audio" if "headless_audio" in rig else ""))
+    audio = stock_headless_audio(rig)
+    mirror = stock_native_mirror(rig)
+
+    if mirror:
+        tracked(root, revision, "client-testkit/settings.gradle")
+        tracked(root, revision, "client-testkit/build.gradle")
+    home = Path(rig["gradle_home"])
+    require(home.is_absolute() and (home / "caches").is_dir(), "approved offline Gradle cache is missing")
+    java = nb.verify_file(rig["java"], executable=True)
+    common = Path(nb.git(root, "rev-parse", "--path-format=absolute", "--git-common-dir").decode().strip())
+    leaf = "java.exe" if os.name == "nt" else "java"
+    require(java == (common.parent / "cache/jdk-25.0.5+8/bin" / leaf).resolve(strict=True),
+            "pinned Java is not the offline launcher's actual selected JDK")
+    pwsh = nb.verify_file(rig["pwsh"], executable=True)
+    scenes = []
+    for name in names:
+        path = tracked(root, revision, "tests/client/" + name + ".txt")
+        stock_fixture_inputs(root, revision, path, kit["packages"])
+        scenes.append(path)
+    stock_syntax(harness, scenes, root)
+    verified_path = stock_path(pwsh)
+    if audio:
+        require(all(shutil.which(tool, path=verified_path) for tool in ("pulseaudio", "pactl")),
+                "owned stock Pulse tools must be provisioned")
+    tracked(root, revision, "scripts/client.ps1")
+    tracked(root, revision, "companion/gradle/wrapper/gradle-wrapper.properties")
+    return harness, scenes, server, bot, mods, home, pwsh, verified_path
+
+
+def prepare_companion(root, revision, rig, inputs):
+    """Only a new plan can acquire a new Companion digest."""
+    _, _, _, _, _, home, pwsh, verified_path = inputs
+    script = tracked(root, revision, "scripts/prepare-stock-companion.ps1")
+    tracked(root, revision, "scripts/client-companion-artifact.ps1")
+    tracked(root, revision, "companion/gradle/wrapper/gradle-wrapper.jar")
+    verify_pwsh7(pwsh, rig["pwsh"]["sha256"])
+    env = dict(os.environ, MMC_CLIENT_OFFLINE="1", GRADLE_USER_HOME=str(home), PATH=verified_path)
+    result = subprocess.run([pwsh, "-NoProfile", "-NonInteractive", "-File", script, "-Java", rig["java"]["path"]],
+                            cwd=root, env=env, stdout=subprocess.PIPE)
+    digest = result.stdout.strip()
+    require(not result.returncode and re.fullmatch(b"[0-9a-f]{64}", digest),
+            "Companion preparation failed. Check the offline Gradle and JDK inputs above.")
+    clean(root, revision)
+    return digest.decode("ascii")
+
+
 def prep(row, root, revision):
     kind = row["kind"]
     if kind == "native":
@@ -387,52 +447,22 @@ def prep(row, root, revision):
         require(row["jobs"] <= len(manifest["cases"]), "requested more native slots than cases")
         return manifest, runner
     if kind == "stock":
-        require(sys.platform.startswith("linux"), "pinned stock cohort supports only the Linux owned supervisor")
-        kit = row["kit"]
-        nb.exact_keys(kit, "server bot mods_directory packages asset_jars")
-        server, bot, mods, jars = nb.inputs(kit)
-        require(not jars, "stock v1 needs packaged-only art; use the ordinary launcher for other asset modes")
-        harness = nb.verify_file(row["harness"], executable=True)
-        rig = row["rig"]
-        nb.exact_keys(rig, "gradle_home java pwsh companion"
-                      + (" linux_natives" if "linux_natives" in rig else "")
-                      + (" headless_audio" if "headless_audio" in rig else ""))
-        audio = stock_headless_audio(rig)
-        mirror = stock_native_mirror(rig)
-
-        if mirror:
-            tracked(root, revision, "client-testkit/settings.gradle")
-            tracked(root, revision, "client-testkit/build.gradle")
-        home = Path(rig["gradle_home"])
-        require(home.is_absolute() and (home / "caches").is_dir(), "approved offline Gradle cache is missing")
-        java = nb.verify_file(rig["java"], executable=True)
-        common = Path(nb.git(root, "rev-parse", "--path-format=absolute", "--git-common-dir").decode().strip())
-        leaf = "java.exe" if os.name == "nt" else "java"
-        require(java == (common.parent / "cache/jdk-25.0.5+8/bin" / leaf).resolve(strict=True),
-                "pinned Java is not the offline launcher's actual selected JDK")
-        pwsh = nb.verify_file(rig["pwsh"], executable=True)
-        candidate = pin(rig["companion"])
-        require(candidate == (root / "companion/build/libs/moddedmc-companion-0.1.0.jar").resolve(strict=True),
-                "pinned Companion is not the launcher's actual selected artifact")
         names = row["scenarios"] if "scenarios" in row else [row["scenario"]]
-        scenes = []
-        for name in names:
-            path = tracked(root, revision, "tests/client/" + name + ".txt")
-            stock_fixture_inputs(root, revision, path, kit["packages"])
-            scenes.append(path)
-        stock_syntax(harness, scenes, root)
+        inputs = stock_inputs(row, root, revision, names)
+        scenes = inputs[1]
         if len(scenes) > 1:
             for index, scene in enumerate(scenes):
                 mode = stock_warm_admission(scene)
                 require(mode != "single" and (index == 0 or mode == "reuse"),
                         "stock warm task requires single-boot reusable fixtures or a fresh first case")
-        verified_path = stock_path(pwsh)
-        if audio:
-            require(all(shutil.which(tool, path=verified_path) for tool in ("pulseaudio", "pactl")),
-                    "owned stock Pulse tools must be provisioned")
-        tracked(root, revision, "scripts/client.ps1")
-        tracked(root, revision, "companion/gradle/wrapper/gradle-wrapper.properties")
-        return harness, scenes, server, bot, mods, home, pwsh, verified_path
+        pinned = row["rig"]["companion"]
+        try:
+            candidate = pin(pinned)
+        except (OSError, ValueError) as exc:
+            raise ValueError(f"Companion pin changed. Prepare a fresh stock cohort with --build-companion. {exc}") from exc
+        require(candidate == (root / COMPANION_JAR).resolve(strict=True),
+                "pinned Companion is not the launcher's actual selected artifact")
+        return inputs
     tracked(root, revision, "mods/" + row["package"] + "/Cargo.toml")
     return pin(row["release"]) if kind == "modules" else None
 
@@ -841,6 +871,7 @@ def execute(row, admitted, out, root, revision, stock_slots=1, *, automatic=Fals
                 cmd = client_command(harness, scenes[0], server, bot, mods, row["port"], trial)
             env.update(MODDEDMC_PACKAGED_ASSETS_ONLY="1", MODDEDMC_ASSET_JARS=os.pathsep, MMC_CLIENT_OFFLINE="1",
                        GRADLE_USER_HOME=str(home), MMC_CLIENT_WAIT="block",
+                       MMC_CLIENT_EXPECT_COMPANION_SHA256=row["rig"]["companion"]["sha256"],
                        MODDEDMC_TESTKIT_RIGS="1" if row["rigs"] else "0",
                        PATH=verified_path)
             env.update(stock_native_mirror(row["rig"]))
@@ -1193,7 +1224,9 @@ def prepare_stock(argv):
     parser.add_argument("--gradle-home", required=True, type=Path, help="approved offline Gradle home")
     parser.add_argument("--java", required=True, type=Path, help="pinned offline launcher JDK binary")
     parser.add_argument("--pwsh", required=True, type=Path, help="approved PowerShell 7 binary")
-    parser.add_argument("--companion", required=True, type=Path, help="pinned moddedmc-companion jar")
+    parser.add_argument("--companion", type=Path, help="local Companion jar (defaults to the launcher path)")
+    parser.add_argument("--build-companion", action="store_true",
+                        help="verify or build Companion offline before pinning the draft (automatic with --run)")
     parser.add_argument("--rigs", action="store_true", help="enable MODDEDMC_TESTKIT_RIGS=1")
     parser.add_argument("--linux-natives", type=Path, default=None, help="optional approved Linux native mirror directory")
     parser.add_argument("--headless-audio", choices=("pulse",), default=None,
@@ -1232,10 +1265,13 @@ def prepare_stock(argv):
                    mods_directory=str(mods),
                    packages={p.name: nb.sha(p) for p in files},
                    asset_jars=assets)
+        companion = safe_path(root / COMPANION_JAR)
+        require(args.companion is None or args.companion.resolve() == companion,
+                "pinned Companion is not the launcher's actual selected artifact")
         rig = dict(gradle_home=str(args.gradle_home.resolve(strict=True)),
                    java=file_pin(args.java, executable=True),
                    pwsh=file_pin(args.pwsh, executable=True),
-                   companion=file_pin(args.companion))
+                   companion=None)
         if args.linux_natives is not None:
             # This is the existing pinned directory manifest, not a ZIP or a
             # digest of a directory listing. prep() checks the same canonical
@@ -1265,8 +1301,16 @@ def prepare_stock(argv):
             consumed += len(batch)
         plan = dict(version=1, revision=revision, tasks=tasks)
         precheck(plan, 1)
-        for task in tasks:
-            prep(task, root, revision)
+        # Every draft task shares this exact kit and rig. Check all scenes in
+        # one pass instead of hashing the whole kit once per cold client.
+        inputs = stock_inputs(tasks[0], root, revision, args.scenario)
+        if args.run or args.build_companion:
+            digest = prepare_companion(root, revision, rig, inputs)
+            rig["companion"] = dict(path=str(companion), sha256=digest)
+            pin(rig["companion"])
+        else:
+            require(companion.is_file(), "missing Companion jar. Use --build-companion to prepare it offline.")
+            rig["companion"] = file_pin(companion)
         out.mkdir(parents=True, exist_ok=False)
         plan_path = out / "cohort.json"
         nb.put(plan_path, plan)
