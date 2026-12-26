@@ -260,6 +260,73 @@ jobs:
           else
             echo "No engine unit/integration tests present; skipping cargo test."
           fi
+      - name: Verify neutral named actor presentation on the matching host
+        # Temporary draft-only exact product qualification; remove after the receipt.
+        if: github.event_name == 'pull_request' && github.event.pull_request.draft == true && github.head_ref == 'dot/named-actor-visual-presentation' && github.event.pull_request.head.repo.full_name == github.repository
+        timeout-minutes: 20
+        shell: bash
+        env:
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          [[ "$PR_HEAD" =~ ^[0-9a-f]{40}$ ]]
+          product=ff8250c9454660de72484f9483d6829acc966e4b
+          base=645840d442ac789f5bb63357b478890c131382c2
+          git fetch --no-tags --depth=10 origin "$PR_HEAD"
+          merged=$(git rev-parse HEAD)
+          trap 'git checkout --quiet --detach "$merged"' EXIT
+          previous_proof=5a7f4d5a17c248098660dff293eccae6a9e1ab45
+          test "$(git show -s --format=%P "$PR_HEAD")" = "$product"
+          test "$(git show -s --format=%P "$product")" = "$previous_proof $base"
+          test "$(git rev-parse "$product^{tree}")" = 5cd731b2a655b503ebac8fd507b1f6670fb6b258
+          test "$(git diff --name-only "$product" "$PR_HEAD")" = ".github/workflows/ci.yml"
+          test "$(git diff --name-only "$base" "$product" | LC_ALL=C sort)" = "$(printf '%s\n' api/src/abi.rs api/src/lib.rs api/src/named_actor_presentation.rs companion/src/main/java/dev/moddedmc/companion/MobModels.java companion/src/main/java/dev/moddedmc/companion/MobPresentation.java companion/src/main/java/dev/moddedmc/companion/mixin/ProjectileRigRendererMixin.java companion/src/test/java/dev/moddedmc/companion/NamedActorPresentationTest.java docs/COMPANION.md docs/MOD-ABI.md engine/moddedmc-host/src/interfaces.rs engine/moddedmc-host/src/mob_presentation.rs tests/fixtures/abi-named-actor-visual/Cargo.lock tests/fixtures/abi-named-actor-visual/Cargo.toml tests/fixtures/abi-named-actor-visual/README.md tests/fixtures/abi-named-actor-visual/pack.py tests/fixtures/abi-named-actor-visual/src/lib.rs tests/fixtures/abi-named-actor-visual/verify_packets.py tests/scenarios/host-named-actor-visual.txt)"
+          git checkout --quiet --detach "$product"
+          test "$(git rev-parse HEAD)" = "$product"
+          test "$(git rev-parse 'HEAD:engine/pumpkin')" = 876ed03cefe10107e595fd8aafaf137ba7d39b6f
+          test "$(git rev-parse 'HEAD:engine/pumpkin')" = "$(git -C engine/pumpkin rev-parse HEAD)"
+          repo="$PWD"
+          work=$(mktemp -d "$RUNNER_TEMP/named-actor-visual.XXXXXX")
+          mkdir "$work/mods" "$work/captures"
+          (cd engine && cargo build --locked -p pack-dev -p moddedmc-bot)
+          cargo build --locked --manifest-path tests/fixtures/abi-named-actor-visual/Cargo.toml --target-dir "$work/fixture-target"
+          library="$work/fixture-target/debug/libabi_named_actor_visual.so"
+          python3 tests/fixtures/abi-named-actor-visual/pack.py "$library" "$work/mods"
+          python3 - "$library" "$work/mods/abi_named_actor_visual.mmc" <<'PY'
+          import json, sys, zipfile
+          from pathlib import Path
+          native, package = map(Path, sys.argv[1:])
+          with zipfile.ZipFile(package) as archive:
+              assert len(archive.infolist()) == 2
+              assert set(archive.namelist()) == {"mod.json", "linux-x86_64.so"}
+              assert archive.read("linux-x86_64.so") == native.read_bytes()
+              assert json.loads(archive.read("mod.json")) == {"id":"abi_named_actor_visual","version":"0.1.0","abi":1}
+          PY
+          git diff --exit-code -- Cargo.lock engine/Cargo.lock tests/fixtures/abi-named-actor-visual/Cargo.lock
+          sha256sum engine/target/debug/{pack-dev,moddedmc-bot} "$library" "$work/mods/abi_named_actor_visual.mmc" tests/scenarios/host-named-actor-visual.txt
+          export MODDEDMC_ASSET_JARS="$PUMPKIN_MINECRAFT_SERVER_JAR"
+          export MODDEDMC_BOT_CAPTURE=1
+          run="run/ci-named-actor-visual-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          [[ ! -e "$run" && ! -L "$run" ]]
+          status=0
+          (cd "$work/captures" && pwsh -NoProfile -File "$repo/scripts/scenario.ps1" \
+            -Scenario "$repo/tests/scenarios/host-named-actor-visual.txt" -RunDir "$run" \
+            -Port 31095 -Seed 20261226 -ViewDistance 4 -DefaultSimulationDistance 4 \
+            -Compression -NoCache -FailFast -Keep -RequiredMmcCount 1 \
+            -Exe "$repo/engine/target/debug/pack-dev" -BotExe "$repo/engine/target/debug/moddedmc-bot" \
+            -ModsDirectory "$work/mods") || status=1
+          cmp "$work/mods/abi_named_actor_visual.mmc" "$run/mods/abi_named_actor_visual.mmc" || status=1
+          python3 tests/fixtures/abi-named-actor-visual/verify_packets.py "$work/captures" || status=1
+          if [[ -f "$run/scenario.log" ]]; then
+            sha256sum "$run/scenario.log" "$run/mods/abi_named_actor_visual.mmc" || status=1
+            grep -E 'visual_(exact_ids|cold_ids)|abi named actor visual ready|following entity data: \\[B;|moddedmc_harness_packet_fence_' "$run/scenario.log" | tail -80 || true
+            if [[ "$status" != 0 ]]; then tail -80 "$run/scenario.log"; fi
+          else
+            echo "Missing scenario log"
+            status=1
+          fi
+          test "$status" = 0
+          echo "Exact neutral visual phase, style-only clock, legacy protocol and cold replay passed."
       - name: Verify Alex's Mobs combat against the matching server
         if: github.event_name == 'pull_request' && github.head_ref == 'dot/alex-combat-carrier-parity' && github.event.pull_request.head.repo.full_name == github.repository
         timeout-minutes: 20
