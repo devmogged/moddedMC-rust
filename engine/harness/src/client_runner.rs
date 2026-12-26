@@ -11,7 +11,10 @@ use std::{
 use moddedmc_harness::{
     client_disconnect::{disconnect_for_reuse, require_disconnected},
     client_process::{OwnedLauncher, ProcessSample, gpu_metrics},
-    client_run::{ClientReport, ClientSlot, Metrics, RunArtifacts, Status, StepReport},
+    client_run::{
+        ClientReport, ClientSlot, Metrics, RunArtifacts, Status, StepReport, drain_owned_client,
+        prepare_warm_client_reuse,
+    },
     client_shutdown::shutdown_owned_client,
     client_wire::{Reply, Wire},
 };
@@ -163,6 +166,7 @@ struct Run<'a> {
     live: Option<Instant>,
     keep_client_alive: bool,
     client_teardown_failed: bool,
+    client_shutdown_failed: bool,
 }
 
 impl Run<'_> {
@@ -185,9 +189,11 @@ impl Run<'_> {
             self.disconnect_before_reuse()?;
         } else if let Some(mut client) = self.client.take() {
             self.client_teardown_failed = true;
+            self.client_shutdown_failed = true;
             client.stop(metrics)?;
             self.connected = false;
             self.client_teardown_failed = false;
+            self.client_shutdown_failed = false;
         }
         Ok(())
     }
@@ -723,6 +729,7 @@ pub fn run(path: &Path, options: &Options) -> Result<ClientReport, String> {
         live: None,
         keep_client_alive: false,
         client_teardown_failed: false,
+        client_shutdown_failed: false,
     };
     let skip = slot.is_err();
     if let Err(error) = &slot {
@@ -742,22 +749,32 @@ pub fn run_batch(paths: &[PathBuf], options: &Options) -> Result<Vec<ClientRepor
     let mut shared: Option<(Client, PathBuf)> = None;
     for (index, path) in paths.iter().enumerate() {
         let is_last = index + 1 == paths.len();
-        let report = run_batch_item(
+        match run_batch_item(
             path,
             index,
             is_last,
             options,
             slot.as_ref().err(),
             &mut shared,
-        )?;
-        reports.push(report);
+        ) {
+            Ok(report) => reports.push(report),
+            Err(error) => {
+                if let Err(cleanup) = drain_shared_client(&mut shared, &options.cache) {
+                    return Err(format!("{error}; {cleanup}"));
+                }
+                return Err(error);
+            }
+        }
     }
-    if let Some((mut remaining_client, remaining_dir)) = shared.take() {
-        let mut scratch = Metrics::default();
-        let _ = remaining_client.stop(&mut scratch);
-        let _ = fs::remove_dir_all(&remaining_dir);
-    }
+    drain_shared_client(&mut shared, &options.cache)?;
     Ok(reports)
+}
+
+fn drain_shared_client(shared: &mut Option<(Client, PathBuf)>, cache: &Path) -> Result<(), String> {
+    drain_owned_client(shared, cache, |client| {
+        let mut scratch = Metrics::default();
+        client.stop(&mut scratch)
+    })
 }
 
 fn run_batch_item(
@@ -771,15 +788,12 @@ fn run_batch_item(
     let source = fs::read_to_string(path).map_err(|error| error.to_string())?;
     let mut scenario = scenario::parse_client(&source)?;
     resolve_fixtures(path, &mut scenario)?;
+    let reusable = scenario.client_fixtures.is_empty();
+    if !reusable {
+        drain_shared_client(shared, &options.cache)?;
+    }
     let artifacts = RunArtifacts::new(path, &options.target, &options.cache)?;
     let mut report = ClientReport::new(path.to_path_buf(), artifacts.directory.clone());
-
-    let reusable = scenario.client_fixtures.is_empty();
-    if !reusable && let Some((mut old_client, old_dir)) = shared.take() {
-        let mut scratch = Metrics::default();
-        let _ = old_client.stop(&mut scratch);
-        let _ = fs::remove_dir_all(&old_dir);
-    }
     let (initial_client, active_client_dir) = if reusable && let Some((c, dir)) = shared.take() {
         (Some(c), dir)
     } else {
@@ -819,6 +833,7 @@ fn run_batch_item(
         live: None,
         keep_client_alive: keep_alive,
         client_teardown_failed: false,
+        client_shutdown_failed: false,
     };
     if let Some(error) = slot_error {
         report.error = Some(error.clone());
@@ -867,16 +882,37 @@ fn finish_batch_item(
         can_keep = false;
     }
     if can_keep {
-        if let Some(client) = state.client.take() {
-            *shared = Some((client, active_client_dir.to_path_buf()));
+        let mut client = state.client.take().ok_or("warm client is missing")?;
+        if let Err(error) =
+            finish_run_with_client_dir(artifacts, active_client_dir, state, report, prune, false)
+        {
+            return match client.stop(&mut report.metrics) {
+                Ok(()) => Err(error),
+                Err(cleanup) => Err(format!("{error}; client shutdown failed: {cleanup}")),
+            };
         }
-        finish_run_with_client_dir(artifacts, active_client_dir, state, report, prune, false)?;
-        let shots = active_client_dir.join("screenshots");
-        if shots.is_dir() {
-            let _ = fs::remove_dir_all(&shots);
+        match prepare_warm_client_reuse(report, &state.options.cache, active_client_dir) {
+            Ok(true) => {
+                *shared = Some((client, active_client_dir.to_path_buf()));
+                return Ok(());
+            }
+            Ok(false) => {}
+            Err(error) => append_cleanup_error(report, error),
         }
+        // A failed evidence/teardown report cannot qualify another scenario.
+        // Stop the owned client but retain its source files, including screenshots.
+        let stopped = client.stop(&mut report.metrics);
+        if let Err(error) = &stopped {
+            append_cleanup_error(report, error.clone());
+        }
+        report.finalize();
+        report.save()?;
+        stopped?;
     } else {
         finish_run_with_client_dir(artifacts, active_client_dir, state, report, prune, true)?;
+        if state.client_shutdown_failed {
+            return Err("client shutdown failed; batch stopped and owned cache retained".into());
+        }
     }
     Ok(())
 }
@@ -985,6 +1021,7 @@ fn finish_run_with_client_dir(
             Ok(()) => true,
             Err(error) => {
                 state.client_teardown_failed = true;
+                state.client_shutdown_failed = true;
                 append_cleanup_error(report, error);
                 false
             }
@@ -998,16 +1035,7 @@ fn finish_run_with_client_dir(
         append_cleanup_error(report, error);
     }
     match artifacts.collect_client_from(client_directory) {
-        Ok(files) => {
-            report.artifacts = files;
-            if remove_client_dir
-                && client_stopped
-                && !state.client_teardown_failed
-                && let Err(error) = artifacts.remove_client_directory_from(client_directory)
-            {
-                append_cleanup_error(report, error);
-            }
-        }
+        Ok(files) => report.artifacts = files,
         Err(error) => append_cleanup_error(report, error),
     }
     for step in &mut report.steps {
@@ -1031,6 +1059,17 @@ fn finish_run_with_client_dir(
     }
     report.finalize();
     report.save()?;
+    // Preserve source evidence until the report is finalized and saved successfully.
+    if remove_client_dir
+        && client_stopped
+        && !state.client_teardown_failed
+        && report.status == Status::Pass
+        && let Err(error) = artifacts.remove_client_directory_from(client_directory)
+    {
+        append_cleanup_error(report, error);
+        report.finalize();
+        report.save()?;
+    }
     if prune {
         artifacts.prune()?;
     }

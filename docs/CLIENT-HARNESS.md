@@ -89,8 +89,10 @@ acknowledgement and a successful launcher exit within a further 30 seconds, then
 terminates only the owned launcher if needed. Forced cleanup is a failed stop.
 It does not issue automatic frame/JVM requests during teardown, since a timed-out
 request invalidates the control connection. Warm batch handoff also requires an
-acknowledged `disconnect` with `connected=false` before sharing a client. A failed
-disconnect or shutdown retains the owned client directory for diagnosis. `RunDir/game/logs/latest.log`, `game/crash-reports/`,
+acknowledged `disconnect` with `connected=false` and a finalized successful report
+before sharing a client or clearing prior screenshots. A failed disconnect,
+shutdown or evidence collection retains the owned client directory for diagnosis;
+a failed shutdown also aborts switching to a new client with config fixtures. `RunDir/game/logs/latest.log`, `game/crash-reports/`,
 `RunDir/screenshots/` and launcher logs are run artifacts. The harness retains
 the last three completed runs per scenario. No golden images or game files in git.
 
