@@ -141,8 +141,6 @@ cmd data get entity SirenKeeper UUID
 expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
 cmd data get entity @e[type=alexscaves:nucleeper,tag=siren_cold,limit=1] data."alexscaves:nucleeper"
 expect following entity data: \[B; 0b, -?[1-9][0-9]*b, 0b, 0b, 0b\]$
-cmd save-all flush
-expect Saved the game
 client disconnect
 restart
 cmd forceload add 1000 1024 1039 1039
