@@ -2305,6 +2305,15 @@ pub struct ItemWearGaugeDefinition {
     pub offset: u16,
 }
 
+/// Presentation-only long energy value and positive configuration capacity.
+#[repr(C)]
+pub struct ItemEnergyGaugeDefinition {
+    pub data_key: Str,
+    pub capacity: i64,
+    /// Optional caller-owned translation key; empty uses the built-in fallback.
+    pub tooltip_key: Str,
+}
+
 #[repr(C)]
 pub struct ItemsV1 {
     pub size: usize,
@@ -2327,6 +2336,12 @@ pub struct ItemsV1 {
     ) -> i32,
     /// Omit an owned standalone item from the server's Creative catalog.
     pub hide_from_creative: unsafe extern "C" fn(reg: Reg, item: Str) -> i32,
+    /// Read-only long energy presentation, distinct from legacy compact and wear gauges.
+    pub item_energy_gauge: unsafe extern "C" fn(
+        reg: Reg,
+        item: Str,
+        definition: *const ItemEnergyGaugeDefinition,
+    ) -> i32,
 }
 
 pub const ITEMS_V1_BASE_SIZE: usize = std::mem::offset_of!(ItemsV1, item_durability);

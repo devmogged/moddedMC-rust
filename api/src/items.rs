@@ -326,6 +326,15 @@ pub struct ItemWearGauge<'a> {
     pub offset: u16,
 }
 
+/// Read-only charge presentation using a typed long in synchronized custom data.
+/// Register only when the consumer's energy requirement is enabled.
+pub struct ItemEnergyGauge<'a> {
+    pub data_key: &'a str,
+    pub capacity: i64,
+    /// Optional localization key accepting stored, capacity and percentage arguments.
+    pub tooltip_key: &'a str,
+}
+
 impl Item<'_> {
     fn definition(&self) -> abi::ContentItemDefinition {
         abi::ContentItemDefinition {
@@ -425,6 +434,40 @@ impl Items {
         // SAFETY: the field is size-checked and the definition is borrowed for this call.
         RegistrationError::from_code(unsafe {
             ((&raw const (*api).item_wear_gauge).read())(reg.reg, s(item), &definition)
+        })
+    }
+
+    /// Check for the optional long energy presentation tail before registration.
+    pub fn require_item_energy_gauge(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::ItemsV1, item_energy_gauge))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: abi::ITEMS,
+                version: 1,
+            })
+    }
+
+    /// Always show a charge bar while a valid long amount is present (missing is zero).
+    /// Does not make the stack damageable or alter any authoritative energy value.
+    pub fn item_energy_gauge(
+        self,
+        reg: &mut Registry<'_>,
+        item: &str,
+        gauge: &ItemEnergyGauge<'_>,
+    ) -> Result<(), RegistrationError> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::ItemsV1, item_energy_gauge))
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        let definition = abi::ItemEnergyGaugeDefinition {
+            data_key: s(gauge.data_key),
+            capacity: gauge.capacity,
+            tooltip_key: s(gauge.tooltip_key),
+        };
+        // SAFETY: the complete table field is checked and all descriptors are borrowed.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).item_energy_gauge).read())(reg.reg, s(item), &definition)
         })
     }
 

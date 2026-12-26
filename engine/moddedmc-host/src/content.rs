@@ -155,6 +155,7 @@ pub static ITEMS: abi::ItemsV1 = abi::ItemsV1 {
     item_gauge,
     item_wear_gauge,
     hide_from_creative,
+    item_energy_gauge,
 };
 pub static ITEM_DEFAULTS: abi::ItemDefaultsV1FixedPotion = abi::ItemDefaultsV1FixedPotion {
     base: abi::ItemDefaultsV1Removals {
@@ -2257,6 +2258,7 @@ pub struct ItemRegistration {
     fixed_potion_finish: bool,
     mining_overflow: Option<u8>,
     gauge: Option<content_pack::ItemGauge>,
+    energy_gauge: Option<content_pack::ItemEnergyGauge>,
     hide_from_creative: bool,
 }
 
@@ -5752,6 +5754,7 @@ unsafe extern "C" fn add_item(reg: Reg, def: *const abi::ContentItemDefinition) 
         fixed_potion_finish: false,
         mining_overflow: None,
         gauge: None,
+        energy_gauge: None,
         hide_from_creative: false,
     });
     code::OK
@@ -6420,10 +6423,59 @@ fn stage_item_gauge(
     else {
         return code::INVALID_DEFINITION;
     };
-    if entry.gauge.is_some() {
+    if entry.gauge.is_some() || entry.energy_gauge.is_some() {
         return code::DUPLICATE_ID;
     }
     entry.gauge = Some(gauge);
+    code::OK
+}
+
+unsafe extern "C" fn item_energy_gauge(
+    reg: Reg,
+    item: Str,
+    definition: *const abi::ItemEnergyGaugeDefinition,
+) -> i32 {
+    if RUNTIME.get().is_some() || item.ptr.is_null() || !(1..=256).contains(&item.len) {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: the required descriptor is borrowed from the caller.
+    let Some(definition) = (unsafe { definition.as_ref() }) else {
+        return code::INVALID_DEFINITION;
+    };
+    if definition.data_key.ptr.is_null()
+        || !(1..=128).contains(&definition.data_key.len)
+        || definition.tooltip_key.len > 128
+        || (definition.tooltip_key.len != 0 && definition.tooltip_key.ptr.is_null())
+    {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: checked lengths and pointers borrow strings for this call; validate UTF-8.
+    let (staging, item, key, tooltip) = unsafe {
+        (
+            native::staging(reg),
+            std::str::from_utf8(item.bytes()),
+            std::str::from_utf8(definition.data_key.bytes()),
+            std::str::from_utf8(definition.tooltip_key.bytes()),
+        )
+    };
+    let (Ok(item), Ok(key), Ok(tooltip)) = (item, key, tooltip) else {
+        return code::INVALID_DEFINITION;
+    };
+    let gauge = content_pack::ItemEnergyGauge {
+        data_key: key.into(),
+        capacity: definition.capacity,
+        tooltip_key: tooltip.into(),
+    };
+    if item.starts_with("minecraft:") || !gauge.valid() {
+        return code::INVALID_DEFINITION;
+    }
+    let Some(entry) = staging.content_items.iter_mut().find(|entry| entry.id == item) else {
+        return code::INVALID_DEFINITION;
+    };
+    if entry.gauge.is_some() || entry.energy_gauge.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    entry.energy_gauge = Some(gauge);
     code::OK
 }
 
@@ -8134,6 +8186,7 @@ fn split_items(
                     id: item.id,
                     model: item.model,
                     gauge: item.gauge,
+                    energy_gauge: item.energy_gauge,
                     hide_from_creative: item.hide_from_creative,
                 },
             )

@@ -1,0 +1,51 @@
+# New host + matching real 26.3 Companion; no original mod art or audio.
+mods target/fixtures/abi-item-energy/abi_item_energy.mmc
+seed 2075
+area -6 145 -6 6 158 6
+properties gamemode=survival
+gamerules deterministic
+start
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd gamemode survival TestClient
+client open_screen {"screen":"inventory"}
+cmd item replace entity TestClient hotbar.0 with abi_item_energy:long
+client-step 10 wait_ticks {"ticks":10}
+client read_screen {"tooltip_slot":36,"bar_slot":36}
+client assert_result {"pointer":"/slots/36/bar","equals":{"visible":true,"width":0,"color":16711680}}
+client assert_result {"pointer":"/slots/36/tooltip","equals":["Long charge","Stored: 0 / 9,000,000,000 (0%)"]}
+cmd item replace entity TestClient hotbar.0 with abi_item_energy:long[minecraft:custom_data={"abi_item_energy:charge":4500000000L}]
+client-step 10 wait_ticks {"ticks":10}
+client read_screen {"tooltip_slot":36,"bar_slot":36}
+client assert_result {"pointer":"/slots/36/bar","equals":{"visible":true,"width":7,"color":16776960}}
+client assert_result {"pointer":"/slots/36/tooltip","equals":["Long charge","Stored: 4,500,000,000 / 9,000,000,000 (50%)"]}
+cmd item replace entity TestClient hotbar.0 with abi_item_energy:long[minecraft:custom_data={"abi_item_energy:charge":9000000000L}]
+client-step 10 wait_ticks {"ticks":10}
+client read_screen {"tooltip_slot":36,"bar_slot":36}
+client assert_result {"pointer":"/slots/36/bar","equals":{"visible":true,"width":13,"color":65280}}
+client assert_result {"pointer":"/slots/36/tooltip","equals":["Long charge","Stored: 9,000,000,000 / 9,000,000,000 (100%)"]}
+cmd item replace entity TestClient hotbar.0 with abi_item_energy:max[minecraft:custom_data={"abi_item_energy:charge":9223372036854775807L}]
+client-step 10 wait_ticks {"ticks":10}
+client read_screen {"tooltip_slot":36,"bar_slot":36}
+client assert_result {"pointer":"/slots/36/bar","equals":{"visible":true,"width":13,"color":65280}}
+client assert_result {"pointer":"/slots/36/tooltip","equals":["Maximum charge","Stored: ∞ / ∞ (100%)"]}
+cmd item replace entity TestClient hotbar.0 with abi_item_energy:long[minecraft:custom_data={"abi_item_energy:charge":50}]
+client-step 10 wait_ticks {"ticks":10}
+client read_screen {"tooltip_slot":36,"bar_slot":36}
+client assert_result {"pointer":"/slots/36/bar/visible","equals":false}
+client assert_result {"pointer":"/slots/36/tooltip","equals":["Long charge"]}
+cmd item replace entity TestClient hotbar.0 with abi_item_energy:disabled[minecraft:custom_data={"abi_item_energy:charge":4500000000L}]
+client-step 10 wait_ticks {"ticks":10}
+client read_screen {"tooltip_slot":36,"bar_slot":36}
+client assert_result {"pointer":"/slots/36/bar/visible","equals":false}
+client assert_result {"pointer":"/slots/36/tooltip","equals":["Disabled charge"]}
+cmd item replace entity TestClient hotbar.0 with abi_item_energy:legacy[minecraft:custom_data={"abi_item_energy:charge":50}]
+client-step 10 wait_ticks {"ticks":10}
+client read_screen {"tooltip_slot":36,"bar_slot":36}
+client assert_result {"pointer":"/slots/36/bar","equals":{"visible":true,"width":7,"color":1193046}}
+client assert_result {"pointer":"/slots/36/tooltip","equals":["Compact charge","50FE / 100FE"]}
+client screenshot {"name":"long-energy-gauge-controls"}
+client close_screen
+client disconnect
+client assert_no_render_errors {}
+stop
