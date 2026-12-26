@@ -273,21 +273,21 @@ impl fmt::Write for DigestWriter {
 }
 
 /// Digest of everything the pack build reads. The content descriptors are hashed through their
-/// `Debug` output so a new field is covered without touching this function. Mod registries the
-/// build queries directly are covered by the executable, the `mods` and `config` listings, and the
-/// asset roots, which are named after the hash of the mod they were extracted from.
+/// `Debug` output so a new field is covered without touching this function. Other mod registries
+/// the build queries directly are covered by the executable, the `mods` and `config` listings,
+/// and asset roots, which are named after the hash of the mod they were extracted from.
 pub(super) fn key(
     blocks: &[BlockAssets],
     items: &[ItemAssets],
     fluids: &[FluidAssets<'_>],
+    named_actors: &BTreeSet<String>,
 ) -> String {
     use fmt::Write as _;
     let mut digest = DigestWriter(Sha256::new());
     digest.0.update(MAGIC);
     // The snapshot binary format is unchanged, but pre-notice client packs must rebuild.
     digest.0.update(b"client-package-notices-v1");
-    // Older snapshots omitted model descriptors of committed nonliving named actors.
-    digest.0.update(b"registered-named-actor-models-v1");
+    hash_named_actor_kinds(&mut digest, named_actors);
     // The full pack has about 244k states, so chunks are hashed in parallel directly into a
     // reusable byte buffer via `Hash` instead of formatting every descriptor with `fmt::Debug`.
     let block_chunks = hash_chunk_digests(blocks);
@@ -354,6 +354,35 @@ pub(super) fn key(
     }
     tree(&mut digest, Path::new("config"));
     hex(&digest.0.finalize())
+}
+
+// Capture the exact same committed names used by the builder, even if
+// registration conditionally changes with otherwise identical package inputs.
+// Older snapshots did not include nonliving named actor models at all.
+fn hash_named_actor_kinds(digest: &mut DigestWriter, kinds: &BTreeSet<String>) {
+    digest.0.update(b"registered-named-actor-models-v1");
+    digest.0.update((kinds.len() as u64).to_le_bytes());
+    for kind in kinds {
+        digest.0.update((kind.len() as u64).to_le_bytes());
+        digest.0.update(kind.as_bytes());
+    }
+}
+
+#[test]
+fn named_actor_snapshot_identity_is_order_independent_and_framed() {
+    fn hash(names: &[&str]) -> [u8; 32] {
+        let kinds = names.iter().map(|name| (*name).to_owned()).collect();
+        let mut digest = DigestWriter(Sha256::new());
+        hash_named_actor_kinds(&mut digest, &kinds);
+        digest.0.finalize().into()
+    }
+    assert_ne!(hash(&[]), hash(&["neutral:marker"]));
+    assert_ne!(hash(&["neutral:marker"]), hash(&["neutral:legacy"]));
+    assert_eq!(
+        hash(&["neutral:marker", "neutral:legacy"]),
+        hash(&["neutral:legacy", "neutral:marker"])
+    );
+    assert_ne!(hash(&["a:bc", "d:e"]), hash(&["a:b", "cd:e"]));
 }
 
 fn is_pack_env_var(name: &str) -> bool {
@@ -604,7 +633,7 @@ fn long_windows_snapshot_saves_and_restores_while_zip_fits() -> io::Result<()> {
     let cache = Path::new(ordinary).join("s".repeat(pad));
     fs::create_dir_all(&cache)?;
     let (archive, _) = Archive::prepare(&super::Pack::default(), &cache)?;
-    let first = key(&[], &[], &[]);
+    let first = key(&[], &[], &[], &BTreeSet::new());
     let second = hex(&[9; 32]);
     let length = |path: &Path| {
         path.to_string_lossy()

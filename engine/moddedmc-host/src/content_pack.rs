@@ -1264,12 +1264,21 @@ pub fn configure(
 ) -> io::Result<Arc<OverlayTable>> {
     let started = Instant::now();
     let cache = FilePath::new("cache/moddedmc");
-    let snapshot_key = snapshot::key(blocks, items, fluids);
+    let named_actors = crate::native_entity::registered_actor_kinds();
+    let snapshot_key = snapshot::key(blocks, items, fluids, &named_actors);
     let restored = snapshot::load(cache, &snapshot_key);
     let snapshot = restored.is_some();
     let output = match restored {
         Some(restored) => restore(restored, started),
-        None => match build_and_snapshot(cache, &snapshot_key, blocks, items, fluids, started)? {
+        None => match build_and_snapshot(
+            cache,
+            &snapshot_key,
+            blocks,
+            items,
+            fluids,
+            &named_actors,
+            started,
+        )? {
             Some(output) => output,
             None => return Ok(Arc::new(OverlayTable::default())),
         },
@@ -1665,13 +1674,14 @@ fn build_and_snapshot(
     blocks: &[BlockAssets],
     items: &[ItemAssets],
     fluids: &[FluidAssets<'_>],
+    named_actors: &BTreeSet<String>,
     started: Instant,
 ) -> io::Result<Option<PackOutput>> {
     let (built, mut warnings) = snapshot::record_warnings(|| {
         let mut pack = Pack::default();
         pack.prefetch_models(blocks, items);
         pack.action_assets();
-        pack.namespace_assets(blocks, items)?;
+        pack.namespace_assets(blocks, items, named_actors)?;
         pack.statistic_translations();
         let (roots, notices) = {
             let roots = ASSET_ROOTS.lock().unwrap_or_else(PoisonError::into_inner);
@@ -2920,7 +2930,10 @@ struct Pack {
 
 /// Model admission is the union of registered living and named nonliving IDs,
 /// not a scan of every descriptor in every package or an expansion of namespace assets.
-fn mob_model_kinds<'a>(living: &[&'a str], named: &'a [String]) -> BTreeSet<&'a str> {
+fn mob_model_kinds<'a>(
+    living: &[&'a str],
+    named: &'a BTreeSet<String>,
+) -> BTreeSet<&'a str> {
     living
         .iter()
         .copied()
@@ -2952,13 +2965,15 @@ fn registered_actor_models_require_exact_ids_and_complete_textures() -> io::Resu
         ("assets/neutral_actor/textures/entity/check.png", check),
         ("assets/neutral_actor/textures/entity/partial.png", partial),
     ]);
-    let named = [
-        "neutral_actor:marker",
-        "neutral_actor:legacy",
-        "neutral_actor:incomplete",
-        "neutral_living:body",
-    ]
-    .map(str::to_owned);
+    let named = BTreeSet::from(
+        [
+            "neutral_actor:marker",
+            "neutral_actor:legacy",
+            "neutral_actor:incomplete",
+            "neutral_living:body",
+        ]
+        .map(str::to_owned),
+    );
     let kinds = mob_model_kinds(&["neutral_living:body"], &named);
     assert_eq!(
         kinds,
@@ -4492,7 +4507,12 @@ impl Pack {
         }
     }
 
-    fn namespace_assets(&mut self, blocks: &[BlockAssets], items: &[ItemAssets]) -> io::Result<()> {
+    fn namespace_assets(
+        &mut self,
+        blocks: &[BlockAssets],
+        items: &[ItemAssets],
+        named_actors: &BTreeSet<String>,
+    ) -> io::Result<()> {
         let registered: HashSet<_> = blocks
             .iter()
             .map(|block| block.id.as_str())
@@ -4571,8 +4591,7 @@ impl Pack {
         // broader namespace asset discovery above unchanged; only this model
         // path is admitted for a named-actor-only namespace.
         // Mob models may reference texture aliases supplied by local_client_assets.
-        let named = crate::native_entity::registered_actor_kinds();
-        self.mob_assets(mob_model_kinds(&mobs, &named));
+        self.mob_assets(mob_model_kinds(&mobs, named_actors));
         for namespace in namespaces {
             self.local_sound_assets(namespace)?;
         }
