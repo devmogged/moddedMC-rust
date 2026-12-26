@@ -6,8 +6,8 @@ use crate::model::Recruit;
 
 type Scope = ([u8; 16], u64);
 
-// An engaged guard scans at most every 60 ticks. Do not replay a hit that
-// persisted in player memory while an owner or recruit was absent.
+// An engaged guard can take 60 ticks between scans. Bound stale player
+// memory by age; a short absence is not itself a new ownership term.
 const MAX_SCAN_AGE: i64 = 60;
 
 #[derive(Default)]
