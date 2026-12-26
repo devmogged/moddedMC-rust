@@ -20,6 +20,7 @@ pub(crate) const VINE: &str = "alexscaves:archaic_vine";
 pub(crate) const VINE_PLANT: &str = "alexscaves:archaic_vine_plant";
 const SPONGE: &str = "alexscaves:ping_pong_sponge";
 pub(crate) const FLYTRAP: &str = "alexscaves:flytrap";
+pub(crate) const POTTED_FLYTRAP: &str = "alexscaves:potted_flytrap";
 const LICOROOT: &str = "alexscaves:licoroot_vine";
 const PLANT: Material = Material {
     template: "minecraft:short_grass",
@@ -173,9 +174,12 @@ pub(crate) fn register(
     for top in [true, false] {
         light.set_emission(registry, &format!("{SPONGE}[top={top}]"), 5)?;
     }
-    // The host's potted-plant pairing accepts one state per pot.
-    let potted = [whole_block("potted_flytrap_open", "minecraft:potted_poppy")
-        .with_properties("open=true".to_owned())];
+    let potted = [
+        whole_block("potted_flytrap_open", "minecraft:potted_poppy")
+            .with_properties("open=true".to_owned()),
+        whole_block("potted_flytrap_closed", "minecraft:potted_poppy")
+            .with_properties("open=false".to_owned()),
+    ];
     register_block(
         content,
         physics,
@@ -189,11 +193,12 @@ pub(crate) fn register(
             ..PLANT
         },
     )?;
-    content.set_potted_plant(registry, "alexscaves:potted_flytrap", FLYTRAP)?;
+    content.set_potted_plant(registry, POTTED_FLYTRAP, FLYTRAP)?;
     register_pot(content, physics, registry, "underweed", "Underweed")?;
-    block_ticks::require()
-        .map_err(|_| RegistrationError::InvalidDefinition)?
-        .register::<Flytrap>(registry, FLYTRAP)?;
+    let ticks = block_ticks::require().map_err(|_| RegistrationError::InvalidDefinition)?;
+    for id in [FLYTRAP, POTTED_FLYTRAP] {
+        ticks.register::<Flytrap>(registry, id)?;
+    }
 
     let mut variants = Vec::<Variant>::with_capacity(24);
     for face in [1, 0, 2, 3, 4, 5] {
@@ -415,7 +420,7 @@ pub(crate) fn random_tick(world: World<'_>, pos: Pos, state: u32) -> bool {
     if matches!(id.as_str(), VINE | VINE_PLANT) {
         return true;
     }
-    if id != FLYTRAP {
+    if !matches!(id.as_str(), FLYTRAP | POTTED_FLYTRAP) {
         return false;
     }
     let open = props == "open=true";
@@ -432,12 +437,12 @@ fn switch_trap(world: World<'_>, pos: Pos, state: u32, open: bool) -> bool {
     let Some((id, _)) = describe(state) else {
         return false;
     };
-    if id != FLYTRAP {
+    if !matches!(id.as_str(), FLYTRAP | POTTED_FLYTRAP) {
         return false;
     }
     let Some(next) = CONTENT
         .get()
-        .and_then(|api| api.state(&format!("{FLYTRAP}[open={open}]")))
+        .and_then(|api| api.state(&format!("{id}[open={open}]")))
     else {
         return false;
     };

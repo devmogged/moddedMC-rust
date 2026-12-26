@@ -1636,8 +1636,8 @@ impl Content {
             })
     }
 
-    /// Bind a staged single-state flower pot to a plant item.
-    /// The flower pot has no generated item and its pick stack is the plant.
+    /// Bind a staged flower pot to a plant item. Multiple states must share the native
+    /// potted-plant physical template. The pot has no generated item and picks the plant.
     pub fn set_potted_plant(
         self,
         reg: &mut Registry<'_>,
