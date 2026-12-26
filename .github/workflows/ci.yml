@@ -377,49 +377,60 @@ jobs:
                 .value.result == "success"
                 or (.value.result == "skipped" and $gates[$renamed[.key] // .key] == "false"))' > /dev/null
 
-  # Temporary, non-required acceptance for the separate #602 engine draft.
-  # Do not change the regular Recruits gitlink or use this job as a release gate.
+  # Temporary: test the real PR module with the separately reviewed production host candidate.
+  # The default head of the broad mod PR is not used as the host tree.
   recruits-daytime-bed-pair:
-    name: Recruits ordered bed (isolated engine draft)
-    if: github.event_name == 'pull_request' && github.repository == 'devmogged/moddedMC-rust' && github.event.pull_request.number == 3780 && github.event.pull_request.head.repo.full_name == github.repository
+    name: Recruits ordered bed (production host candidate)
+    if: github.event_name == 'pull_request' && github.repository == 'devmogged/moddedMC-rust' && github.event.pull_request.number == 3780 && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'dot/recruits-flee-fire'
     runs-on: ubuntu-24.04
     timeout-minutes: 55
     permissions:
       contents: read
     env:
-      PAIR_HEAD: '5e6a64d8f628419a3a93c25a1a59bd12c3bb9c44'
-      PAIR_TREE: '9183cf4591954857589307bd2c3153c407f57cc2'
-      PAIR_ENGINE: 'cb4ee01969ad80bdc90fb56cf5e706848cfd611c'
+      PAIR_HEAD: ${{ github.event.pull_request.head.sha }}
+      HOST_HEAD: '976e20d9382103b2bc241bed8a0c27362da6ec08'
+      HOST_TREE: '0fb376a9eeca25fe9b98fd1dc89aa3bf63e80b06'
+      CONSUMER_GITLINK: 'e680293227c8947d5982c937e45f0176b8b6abc6'
+      PAIR_ENGINE: '05a2557ee925c31bfa640f702ab6aa1a3f79948f'
       CARGO_INCREMENTAL: '0'
     steps:
-      - name: Read only the immutable acceptance subject
+      - name: Read the exact Recruits PR head
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           ref: ${{ env.PAIR_HEAD }}
           persist-credentials: false
           submodules: false
-      - name: Verify candidate tree and exact engine gitlink
+      - name: Read the immutable production host candidate
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ env.HOST_HEAD }}
+          path: paired-host
+          persist-credentials: false
+          submodules: false
+      - name: Verify both worktrees and the production engine gitlink
         shell: bash
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$PAIR_HEAD"
-          test "$(git rev-parse 'HEAD^{tree}')" = "$PAIR_TREE"
-          test "$(git rev-parse HEAD:engine/pumpkin)" = "$PAIR_ENGINE"
-          test "$(git config -f .gitmodules --get submodule.engine/pumpkin.url)" = "https://github.com/devmogged/mmc-engine.git"
+          test "$(git rev-parse HEAD:engine/pumpkin)" = "$CONSUMER_GITLINK"
+          test "$(git -C paired-host rev-parse HEAD)" = "$HOST_HEAD"
+          test "$(git -C paired-host rev-parse 'HEAD^{tree}')" = "$HOST_TREE"
+          test "$(git -C paired-host rev-parse HEAD:engine/pumpkin)" = "$PAIR_ENGINE"
+          test "$(git -C paired-host config -f .gitmodules --get submodule.engine/pumpkin.url)" = "https://github.com/devmogged/mmc-engine.git"
       - name: Read only the matching engine
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           repository: devmogged/mmc-engine
           ref: ${{ env.PAIR_ENGINE }}
-          path: engine/pumpkin
+          path: paired-host/engine/pumpkin
           persist-credentials: false
           submodules: false
       - name: Verify pair and official stock server data
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git -C engine/pumpkin rev-parse HEAD)" = "$PAIR_ENGINE"
-          printf 'Consumer %s\nTree %s\nEngine %s\n' "$PAIR_HEAD" "$PAIR_TREE" "$PAIR_ENGINE" >> "$GITHUB_STEP_SUMMARY"
+          test "$(git -C paired-host/engine/pumpkin rev-parse HEAD)" = "$PAIR_ENGINE"
+          printf 'Consumer %s\nConsumer tree %s\nHost %s\nHost tree %s\nEngine %s\n' "$PAIR_HEAD" "$(git rev-parse 'HEAD^{tree}')" "$HOST_HEAD" "$HOST_TREE" "$PAIR_ENGINE" >> "$GITHUB_STEP_SUMMARY"
           jar="$RUNNER_TEMP/recruits-stock-26-3.jar"
           sha1=33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c
           curl -fsSL --retry 2 "https://piston-data.mojang.com/v1/objects/$sha1/server.jar" -o "$jar"
@@ -432,10 +443,16 @@ jobs:
           set -euo pipefail
           cargo test --locked -p recruits
           cargo clippy --locked -p recruits --all-targets -- -D warnings
-          (cd engine && cargo build --locked -p pack-dev -p moddedmc-bot)
+          (cd paired-host/engine && cargo build --locked -p pack-dev -p moddedmc-bot)
           mods="$RUNNER_TEMP/recruits-ordered-bed-mods"
           pwsh -NoProfile -File scripts/pack-mod.ps1 -Crate recruits -OutDir "$mods"
-          sha256sum engine/target/debug/pack-dev engine/target/debug/moddedmc-bot "$mods/recruits.mmc" >> "$GITHUB_STEP_SUMMARY"
+          # The second package is the production mod, which has no caller for this capability.
+          if git -C paired-host grep -nE 'ordered_bed_rest|ORDERED_BED_REST' -- mods/recruits/src; then
+            printf 'Expected the production Recruits mod to have no ordered-bed subscriber.\n' >&2
+            exit 1
+          fi
+          (cd paired-host && pwsh -NoProfile -File scripts/pack-mod.ps1 -Crate recruits -OutDir "$RUNNER_TEMP/recruits-main-no-policy")
+          sha256sum paired-host/engine/target/debug/pack-dev paired-host/engine/target/debug/moddedmc-bot "$mods/recruits.mmc" "$RUNNER_TEMP/recruits-main-no-policy/recruits.mmc" >> "$GITHUB_STEP_SUMMARY"
       - name: Exercise the actual bed, owners, replacement and unload
         timeout-minutes: 20
         shell: bash
@@ -462,7 +479,7 @@ jobs:
                 > "$root/pumpkin.toml"
               keep=(-Keep)
             fi
-            if pwsh -NoProfile -File scripts/scenario.ps1 "${keep[@]}" -Scenario "tests/scenarios/recruits-$scenario.txt" -RunDir "$root" -Port "$port" -Seed 1799152104185914547 -DefaultSimulationDistance 6 -Compression -RequiredMmcCount 1 -NoCache -FailFast -Exe "$PWD/engine/target/debug/pack-dev" -BotExe "$PWD/engine/target/debug/moddedmc-bot" -ModsDirectory "$RUNNER_TEMP/recruits-ordered-bed-mods" | tee "$RUNNER_TEMP/${trial//:/-}.log"; then
+            if pwsh -NoProfile -File scripts/scenario.ps1 "${keep[@]}" -Scenario "tests/scenarios/recruits-$scenario.txt" -RunDir "$root" -Port "$port" -Seed 1799152104185914547 -DefaultSimulationDistance 6 -Compression -RequiredMmcCount 1 -NoCache -FailFast -Exe "$PWD/paired-host/engine/target/debug/pack-dev" -BotExe "$PWD/paired-host/engine/target/debug/moddedmc-bot" -ModsDirectory "$RUNNER_TEMP/recruits-ordered-bed-mods" | tee "$RUNNER_TEMP/${trial//:/-}.log"; then
               if [[ "$trial" == *:* ]]; then
                 extension=pump
                 if [[ "$format" == anvil ]]; then extension=mca; fi
@@ -487,5 +504,12 @@ jobs:
             fi
             port=$((port + 1))
           done
+          # Stock production mod never registers ordered_bed_rest. The vanilla sleeper still
+          # ignores noon, sleeps at midnight, and vacates both physical halves at daybreak.
+          if pwsh -NoProfile -File scripts/scenario.ps1 -Scenario tests/scenarios/recruits-vanilla-rest-control.txt -RunDir run/recruits-main-no-policy -Port 30482 -Seed 1799152104185914547 -DefaultSimulationDistance 6 -Compression -RequiredMmcCount 1 -NoCache -FailFast -Exe "$PWD/paired-host/engine/target/debug/pack-dev" -BotExe "$PWD/paired-host/engine/target/debug/moddedmc-bot" -ModsDirectory "$RUNNER_TEMP/recruits-main-no-policy"; then
+            printf 'Main Recruits (no subscriber): passed\n' >> "$GITHUB_STEP_SUMMARY"
+          else
+            status=1
+          fi
           exit "$status"
 

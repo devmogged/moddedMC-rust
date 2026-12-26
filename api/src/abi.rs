@@ -12103,6 +12103,17 @@ pub const MOB_AI: &str = "moddedmc:mob_ai";
 /// Read-only live state of a native chest-capable equine. Independent of the mob AI table.
 pub const PACK_ANIMAL: &str = "moddedmc:pack_animal";
 
+/// Daytime bed rest is an opt-in registered by a mob's own package. No existing table grows.
+pub const ORDERED_BED_REST: &str = "moddedmc:ordered_bed_rest";
+pub type OrderedBedPermit = unsafe extern "C" fn(WorldRef, EntityRef) -> bool;
+
+#[repr(C)]
+pub struct OrderedBedRestV1 {
+    pub size: usize,
+    pub register: unsafe extern "C" fn(Reg, Str, OrderedBedPermit) -> i32,
+    pub start: unsafe extern "C" fn(EntityRef, Pos) -> bool,
+}
+
 /// Optional read-only access to the chest state of a live llama, donkey, or mule.
 #[repr(C)]
 pub struct PackAnimalV1 {

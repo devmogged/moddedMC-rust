@@ -198,6 +198,9 @@ impl Mod for Recruits {
         let ai = mob_ai::require()?;
         ai.require_request_jump()?;
         ai.require_pack_animal()?;
+        if let Ok(api) = mob_ai::ordered_bed_rest() {
+            let _ = noble::ORDERED_REST.set(api);
+        }
         patrols::init_pack_protection();
         ai.require_extension(MobAiExtension::Combat)?;
         ai.require_extension(MobAiExtension::DamageSource)?;
@@ -301,6 +304,11 @@ impl Mod for Recruits {
                 .get()
                 .ok_or(RegistrationError::InvalidDefinition)?
                 .on_damage_accepted(reg, profile.id, units::wear_armor)?;
+            if class != model::Class::Noble
+                && let Some(rest) = noble::ORDERED_REST.get()
+            {
+                rest.register(reg, profile.id, noble::permit_ordered_rest)?;
+            }
             ai.replace_goals(reg, profile.id)?;
             ai::register(ai, reg, profile.id)?;
             ai.on_hurt(reg, profile.id, shield::hurt)?;
