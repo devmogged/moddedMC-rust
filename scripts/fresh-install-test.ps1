@@ -2,18 +2,20 @@
 # disabled (or a disposable, offline GitHub-hosted Windows runner), never a normal user profile.
 # Admission checks are indicators, not proof: provision the fresh VM from a trusted host first.
 # The supplied installer, runtime executables and optional mod are trusted code inside that VM.
-# Installs the supplied setup into new scratch storage, serves the supplied runtime files on
-# loopback, checks the agent and server-list response, then uninstalls.
+# Requires a trusted Python 3 installation in the disposable VM for the fixture validator.
+# Installs the named candidate setup into scratch, serves its verified runtime on loopback,
+# checks the gzip downloads, agent and server-list response, then uninstalls.
 # This script never deletes the profile's app data; destroy the disposable environment after use.
 # Not an actual Minecraft gameplay join, update/restore rehearsal, or promotion receipt.
-#   scripts\fresh-install-test.ps1 -Installer <setup.exe> -Server <server.exe> -Agent <agent.exe>
+#   scripts\fresh-install-test.ps1 -CandidateDirectory <release files> -ReleaseTag <vX.Y.Z>
 #       -DisposableProfileRoot <current sandbox user profile> [-Mod <x.mmc>]
+# The candidate folder must include the tagged installer, runtime.json, and every declared raw/gzip/delta file.
 param(
-    [Parameter(Mandatory)] [string] $Installer,
-    [Parameter(Mandatory)] [string] $Server,
-    [Parameter(Mandatory)] [string] $Agent,
+    [Parameter(Mandatory)] [string] $CandidateDirectory,
+    [Parameter(Mandatory)] [string] $ReleaseTag,
     [Parameter(Mandatory)] [string] $DisposableProfileRoot,
     [string] $Mod,
+    [string] $Python = 'python',
     [int] $Port = 25570
 )
 $ErrorActionPreference = 'Stop'
@@ -82,15 +84,21 @@ foreach ($portToCheck in @($Port, ($Port + 1), 25599, 25601)) {
     $probe = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, $portToCheck)
     try { $probe.Start() } catch { throw "Test port $portToCheck is already occupied." } finally { $probe.Stop() }
 }
+if ($ReleaseTag -cnotmatch '^v(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$') {
+    throw 'Expected the literal release tag vX.Y.Z or vX.Y.Z-pre.'
+}
+if (-not (Test-Path -LiteralPath $CandidateDirectory -PathType Container)) { throw 'Missing candidate directory.' }
+$Installer = Join-Path $CandidateDirectory "moddedMC_$($ReleaseTag.Substring(1))_x64-setup.exe"
+if (-not (Get-Command -Name $Python -CommandType Application -ErrorAction SilentlyContinue)) { throw 'Fixture validator requires trusted Python 3 in the disposable VM.' }
 if ($Mod -and [IO.Path]::GetExtension($Mod) -ine '.mmc') { throw 'The optional drop-in package must be an .mmc file.' }
-foreach ($inputFile in @($Installer, $Server, $Agent) + @($Mod | Where-Object { $_ })) {
+foreach ($inputFile in @($Installer) + @($Mod | Where-Object { $_ })) {
     if (-not (Test-Path -LiteralPath $inputFile -PathType Leaf)) { throw "Missing supplied candidate file: $inputFile" }
 }
 $root = Join-Path $localData "moddedmc-fresh-$([Guid]::NewGuid().ToString('N'))"
 $api = 'http://127.0.0.1:25599'
 $exe = "$appData\runtime\moddedmc-server.exe"
 $agentExe = "$appData\runtime\moddedmc-agent.exe"
-$listener = $null; $app = $null; $installAttempted = $false
+$listener = $null; $app = $null; $installAttempted = $false; $runtimeReceipt = $null; $requestLog = $null; $attemptLog = $null
 $previousManifest = [Environment]::GetEnvironmentVariable('MODDEDMC_RUNTIME_MANIFEST', 'Process')
 $previousHome = [Environment]::GetEnvironmentVariable('MODDEDMC_HOME', 'Process')
 
@@ -123,18 +131,14 @@ try {
     New-Item -ItemType Directory "$root\release", "$root\home" | Out-Null
     # A local copy of the release, laid out like the GitHub one.
     $installerCopy = "$root\candidate-setup.exe"
-    $copies = @(
-        @{ Source = $Installer; Destination = $installerCopy },
-        @{ Source = $Server; Destination = "$root\release\moddedmc-server-windows-x86_64.exe" },
-        @{ Source = $Agent; Destination = "$root\release\moddedmc-agent-windows-x86_64.exe" }
-    )
+    $copies = @(@{ Source = $Installer; Destination = $installerCopy })
     $modCopy = $null
     if ($Mod) {
         New-Item -ItemType Directory "$root\mod-input" | Out-Null
         $modCopy = Join-Path "$root\mod-input" (Split-Path $Mod -Leaf)
         $copies += @{ Source = $Mod; Destination = $modCopy }
     }
-    Check 'Stage exact supplied candidate bytes' {
+    Check 'Stage exact supplied installer and optional mod' {
         foreach ($copy in $copies) {
             $expected = (Get-FileHash -LiteralPath $copy.Source -Algorithm SHA256).Hash
             Copy-Item -LiteralPath $copy.Source -Destination $copy.Destination
@@ -142,30 +146,34 @@ try {
                 throw "Staged candidate differs from supplied $($copy.Source)"
             }
         }
-        'all staged candidate copies match their input SHA-256'
+        "verified installer SHA-256 $((Get-FileHash -LiteralPath $installerCopy -Algorithm SHA256).Hash.ToLower())"
     }
     $base = 'http://127.0.0.1:25601/'
-    $files = foreach ($role in 'server', 'agent') {
-        $path = "$root\release\moddedmc-$role-windows-x86_64.exe"
-        [ordered]@{ role = $role; target = 'windows-x86_64'; url = "${base}moddedmc-$role-windows-x86_64.exe"
-            sha256 = (Get-FileHash $path -Algorithm SHA256).Hash.ToLower(); size = (Get-Item $path).Length }
+    $runtimeReceipt = Join-Path $root 'runtime-fixture-receipt.json'
+    $requestLog = Join-Path $root 'runtime-requests.txt'
+    $attemptLog = Join-Path $root 'runtime-attempts.txt'
+    Check 'Stage exact candidate runtime payload' {
+        & $Python -E -s -B (Join-Path $PSScriptRoot 'rehearsal_candidate.py') --source $CandidateDirectory --destination "$root\release" --tag $ReleaseTag --port 25601 --receipt $runtimeReceipt
+        if ($LASTEXITCODE -ne 0) { throw 'The supplied runtime candidate did not verify' }
+        $evidence = Get-Content -LiteralPath $runtimeReceipt -Raw | ConvertFrom-Json
+        if ($evidence.tag -cne $ReleaseTag) { throw 'Staged runtime receipt does not match requested tag' }
+        "exact $ReleaseTag runtime manifest and verified local asset copies"
     }
-    # No byte-order mark, like the release workflow writes it (Windows PowerShell's utf8 adds one).
-    [IO.File]::WriteAllText("$root\release\runtime.json",
-        ([ordered]@{ version = 'v0.0.0-fresh'; files = @($files) } | ConvertTo-Json -Depth 5))
-    $listener = Start-Job -ArgumentList "$root\release", $base {
-        param($dir, $prefix)
+    $listener = Start-Job -ArgumentList "$root\release", $base, $runtimeReceipt, $requestLog, $attemptLog {
+        param($dir, $prefix, $receipt, $log, $attempts)
+        $allowed = @("runtime.json") + @((Get-Content -LiteralPath $receipt -Raw | ConvertFrom-Json).assets | ForEach-Object file)
         $http = [Net.HttpListener]::new(); $http.Prefixes.Add($prefix); $http.Start()
         while ($true) {
             $context = $http.GetContext()
             $name = $context.Request.Url.AbsolutePath.TrimStart('/')
-            $allowed = @('runtime.json', 'moddedmc-server-windows-x86_64.exe', 'moddedmc-agent-windows-x86_64.exe')
-            if ($name -cin $allowed) {
+            if ($name -cin $allowed -and $context.Request.HttpMethod -ceq 'GET') {
+                [IO.File]::AppendAllText($attempts, "$name`n")
                 $file = Join-Path $dir $name
                 $stream = [IO.File]::OpenRead($file)
                 try {
                     $context.Response.ContentLength64 = $stream.Length
                     $stream.CopyTo($context.Response.OutputStream)
+                    [IO.File]::AppendAllText($log, "$name`n")
                 } finally { $stream.Dispose() }
             } else { $context.Response.StatusCode = 404 }
             $context.Response.Close()
@@ -174,7 +182,7 @@ try {
 
     Check 'Local runtime fixture is ready' {
         Wait-Until {
-            try { (Invoke-RestMethod ($base + 'runtime.json') -TimeoutSec 2).version -eq 'v0.0.0-fresh' }
+            try { (Invoke-RestMethod ($base + 'runtime.json') -TimeoutSec 2).version -ceq $ReleaseTag }
             catch { $false }
         } 30 'isolated runtime manifest'
         'loopback runtime manifest available'
@@ -192,13 +200,20 @@ try {
 
     Check 'First launch installs the server files' {
         $script:app = Start-Process "$root\app\moddedMC.exe" -WorkingDirectory "$root\app" -PassThru
-        Wait-Until { (Get-Content "$appData\runtime\version.txt" -ErrorAction SilentlyContinue) -eq 'v0.0.0-fresh' } 120 'version.txt'
+        Wait-Until { (Get-Content "$appData\runtime\version.txt" -ErrorAction SilentlyContinue) -ceq $ReleaseTag } 120 'version.txt'
         foreach ($role in 'server', 'agent') {
             $got = (Get-FileHash "$appData\runtime\moddedmc-$role.exe" -Algorithm SHA256).Hash
             $want = (Get-FileHash "$root\release\moddedmc-$role-windows-x86_64.exe" -Algorithm SHA256).Hash
             if ($got -ne $want) { throw "$role differs from the release" }
         }
-        'server and agent downloaded and verified'
+        Wait-Until {
+            $requests = @(Get-Content -LiteralPath $requestLog -ErrorAction SilentlyContinue)
+            ($requests -ccontains 'moddedmc-server-windows-x86_64.exe.gz') -and
+                ($requests -ccontains 'moddedmc-agent-windows-x86_64.exe.gz')
+        } 5 'both exact gzip downloads'
+        $requests = @(Get-Content -LiteralPath $requestLog)
+        Assert-FreshRuntimeDownloads -Completed $requests -Attempted @(Get-Content -LiteralPath $attemptLog)
+        'both candidate gzip files downloaded and installed executable SHA-256 verified'
     }
 
     Check 'The app starts the agent' {
@@ -287,6 +302,12 @@ try {
     [Environment]::SetEnvironmentVariable('MODDEDMC_RUNTIME_MANIFEST', $previousManifest, 'Process')
     [Environment]::SetEnvironmentVariable('MODDEDMC_HOME', $previousHome, 'Process')
     if ($listener) { Stop-Job $listener; Remove-Job $listener -Force }
+    if (@($results | Where-Object { $_.Check -eq 'First launch installs the server files' -and $_.Result -eq 'PASS' }).Count) {
+        Check 'No raw or delta fallback anywhere in the smoke' {
+            Assert-FreshRuntimeDownloads -Completed @(Get-Content -LiteralPath $requestLog) -Attempted @(Get-Content -LiteralPath $attemptLog)
+            'both gzip transfers completed; no fallback attempted'
+        } -NonBlocking
+    }
     if ($installAttempted) {
         Check 'Uninstaller runs silently' {
             $uninstaller = "$root\app\uninstall.exe"
@@ -296,6 +317,16 @@ try {
             Wait-Until { -not (Test-Path "$root\app\moddedMC.exe") } 30 'files to go'
             "exit code $($p.ExitCode)"
         } -NonBlocking
+    }
+    # Preserve the local candidate and GET receipts in the smoke log before scratch cleanup.
+    if ($runtimeReceipt -and (Test-Path -LiteralPath $runtimeReceipt -PathType Leaf)) {
+        Write-Output ('Runtime fixture receipt: ' + (Get-Content -LiteralPath $runtimeReceipt -Raw))
+    }
+    if ($attemptLog -and (Test-Path -LiteralPath $attemptLog -PathType Leaf)) {
+        Write-Output ('Attempted loopback GETs: ' + ((Get-Content -LiteralPath $attemptLog) -join ', '))
+    }
+    if ($requestLog -and (Test-Path -LiteralPath $requestLog -PathType Leaf)) {
+        Write-Output ('Completed loopback GETs: ' + ((Get-Content -LiteralPath $requestLog) -join ', '))
     }
     # The GUID scratch directory is ours. Never remove or rename the Windows app data folder.
     Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue

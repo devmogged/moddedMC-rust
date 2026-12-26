@@ -5,8 +5,10 @@ import argparse
 import fnmatch
 import hashlib
 import json
+import os
 import struct
 import sys
+import tempfile
 import zipfile
 from collections import defaultdict
 from pathlib import Path
@@ -37,6 +39,8 @@ BIOME_TAG = "tags/worldgen/biome"
 BIOME = "worldgen/biome"
 FEATURE = "worldgen/placed_feature"
 LOOT = "loot_table"
+PREDICATE = "predicate"
+MAX_LOOT_CONDITION_DEPTH = 128  # native Parser::condition recursion guard
 TEMPLATE = "structure"
 
 
@@ -99,14 +103,31 @@ def read_batch(names, frames):
     return dict(zip(names, rows, strict=True))
 
 
-def read_templates(release, archive, source, targets):
+def template_entries(archive, names):
+    """Selected source names must remain exact and unambiguous on reopening."""
+    names = set(names)
+    result = {}
+    for entry in archive.infolist():
+        # ZipInfo.filename may truncate an embedded NUL; Release admitted
+        # orig_filename. Do not let a changed member alias the frozen name.
+        if entry.filename not in names:
+            continue
+        if entry.orig_filename != entry.filename or entry.filename in result:
+            raise ValueError(f"ambiguous selected template member {entry.filename}")
+        result[entry.filename] = entry
+    return result
+
+
+def read_templates(release, archive, source, targets, members):
     names, frames = [], bytearray()
     result = {}
     for path in sorted(targets):
         if path not in source:
             result[path] = {"review": ["missing template"]}
             continue
-        info = archive.getinfo(source[path])
+        info = members.get(source[path])
+        if info is None:
+            raise ValueError(f"template changed while reading {path}")
         if not 0 < info.file_size <= MAX_TEMPLATE:
             result[path] = {"review": ["empty template or above the 8 MiB host limit"]}
             continue
@@ -434,6 +455,134 @@ def nested_loot(value):
             yield from nested_loot(child)
 
 
+def loot_kind(value):
+    # The native dynamic loot parser admits the short spelling too.
+    kind = value.get("type", value.get("condition", value.get("function")))
+    return kind.removeprefix("minecraft:") if isinstance(kind, str) else ""
+
+
+def predicate_reference(name, depth, receipt):
+    if receipt is not None:
+        path = resource(PREDICATE, name)
+        references = receipt["references"]
+        # The named condition is parsed at depth+1, including the local
+        # composite prefix. Multiple references keep their deepest entry.
+        references[path] = max(references.get(path, 0), depth + 1)
+    return PREDICATE, name
+
+
+def predicate_dependencies(value, depth=0, *, receipt=None):
+    """Trace the named condition forms the dynamic loot parser resolves."""
+    if depth >= MAX_LOOT_CONDITION_DEPTH:
+        raise ValueError("loot predicate nesting exceeds native condition limit")
+    if receipt is not None:
+        receipt["local"] = max(receipt["local"], depth)
+    if isinstance(value, str):
+        yield predicate_reference(value, depth, receipt)
+        return
+    if isinstance(value, list):
+        for child in value:
+            yield from predicate_dependencies(child, depth + 1, receipt=receipt)
+        return
+    if not isinstance(value, dict):
+        raise ValueError("invalid loot condition")
+    if value.keys() & (CONDITIONS - {"conditions"}):
+        raise ValueError("conditional loot predicate data")
+    kind = loot_kind(value)
+    if kind == "reference":
+        yield predicate_reference(value.get("name"), depth, receipt)
+    elif kind in ("all_of", "any_of"):
+        for term in entries(value.get("terms")):
+            yield from predicate_dependencies(term, depth + 1, receipt=receipt)
+    elif kind == "inverted":
+        yield from predicate_dependencies(value.get("term"), depth + 1, receipt=receipt)
+    # Other native condition types have their own leaf payloads. This is
+    # dependency tracing, not full condition or registry semantic validation.
+
+
+def loot_predicate_sites(table, *, receipt=None):
+    """Walk actual pool, entry and function condition positions, not item data."""
+    def conditions(node):
+        fields = [field for field in ("condition", "conditions") if field in node]
+        if len(fields) > 1:
+            raise ValueError("ambiguous loot condition fields")
+        if fields:
+            yield from predicate_dependencies(node[fields[0]], receipt=receipt)
+
+    def functions(node):
+        fields = [field for field in ("modifier", "functions") if field in node]
+        if len(fields) > 1:
+            raise ValueError("ambiguous loot function fields")
+        if fields:
+            value = node[fields[0]]
+            rows = value if isinstance(value, list) else [value]
+            for function in rows:
+                if isinstance(function, dict):
+                    yield from conditions(function)
+
+    def visit_entry(entry):
+        if not isinstance(entry, dict):
+            raise ValueError("invalid loot entry")
+        yield from conditions(entry)
+        yield from functions(entry)
+        kind = loot_kind(entry)
+        if kind in ("alternatives", "group", "sequence"):
+            for child in entries(entry.get("children", [])):
+                yield from visit_entry(child)
+        elif kind == "loot_table":
+            inline = entry.get("value", entry.get("name"))
+            if isinstance(inline, dict):
+                yield from visit_table(inline)
+
+    def visit_table(value):
+        if not isinstance(value, dict):
+            raise ValueError("invalid loot table")
+        yield from functions(value)
+        for pool in entries(value.get("pools", [])):
+            if not isinstance(pool, dict):
+                raise ValueError("invalid loot pool")
+            yield from conditions(pool)
+            yield from functions(pool)
+            for entry in entries(pool.get("entries", [])):
+                yield from visit_entry(entry)
+
+    yield from visit_table(table)
+
+
+def excessive_predicate_depth(receipts):
+    """Longest known condition depth, weighted across named local files.
+
+    Each loot condition starts at zero. Named lookups enter at depth+1
+    after any local composite prefix. Process the acyclic portion from
+    leaves back to parents, once per resource; cycles already require
+    separate review. Hashed opaque engine leaves count their entry depth,
+    not unknown contents beyond that entry.
+    """
+    parents = defaultdict(list)
+    remaining, depths = {}, {}
+    for path, receipt in receipts.items():
+        remaining[path] = 0
+        depths[path] = receipt["local"]
+        for target, offset in receipt["references"].items():
+            if target in receipts:
+                parents[target].append((path, offset))
+                remaining[path] += 1
+            else:
+                depths[path] = max(depths[path], offset)
+    ready = [path for path, count in remaining.items() if count == 0]
+    excessive = set()
+    while ready:
+        resolved = ready.pop()
+        if depths[resolved] >= MAX_LOOT_CONDITION_DEPTH:
+            excessive.add(resolved)
+        for parent, offset in parents[resolved]:
+            depths[parent] = max(depths[parent], offset + max(0, depths[resolved]))
+            remaining[parent] -= 1
+            if remaining[parent] == 0:
+                ready.append(parent)
+    return excessive
+
+
 def alias_id(value):
     try:
         return key(value)
@@ -734,9 +883,12 @@ def raw_jigsaw_metadata(structure):
     raw_structure_spawn_overrides(structure)
 
 
-def children(kind, value, *, known_optional, aliases=None):
+def children(kind, value, *, known_optional, aliases=None, predicate_receipt=None):
     if kind == PROCESSOR:
         yield from processors(value)
+        return
+    if kind == PREDICATE:
+        yield from predicate_dependencies(value, receipt=predicate_receipt)
         return
     obj(value)
     if kind == SET:
@@ -821,18 +973,15 @@ def children(kind, value, *, known_optional, aliases=None):
         if not isinstance(value.get("pools", []), list):
             raise ValueError("invalid loot pools")
         yield from nested_loot(value)
+        yield from loot_predicate_sites(value, receipt=predicate_receipt)
 
 
-def cyclic_exclusions(edges):
-    """Find local sets whose exclusion dependencies cannot terminate.
-
-    Follow only local SET -> SET edges: Jigsaw pool/template cycles are valid,
-    and engine resources remain hashed leaves. Remove terminal nodes from this
-    dependency graph until only a cycle or a path to one remains.
-    """
-    sets = {path for path in edges if path.split("/", 1)[1].startswith(SET + "/")}
-    outgoing = {path: {child for child, kind in edges[path].items() if kind == SET and child in sets}
-                for path in sets}
+def cyclic_kind_dependencies(edges, kind):
+    """Remove terminal local nodes until a same-kind cycle or its ancestor remains."""
+    local = {path for path in edges if path.split("/", 1)[1].startswith(kind + "/")}
+    outgoing = {path: {child for child, target_kind in edges[path].items()
+                       if target_kind == kind and child in local}
+                for path in local}
     parents = defaultdict(set)
     for path, dependencies in outgoing.items():
         for child in dependencies:
@@ -845,6 +994,12 @@ def cyclic_exclusions(edges):
             if not outgoing[parent]:
                 ready.append(parent)
     return {path for path, dependencies in outgoing.items() if dependencies}
+
+
+def cyclic_exclusions(edges):
+    # Only structure-set exclusion dependencies must terminate; Jigsaw
+    # pool/template cycles are ordinary and hashed engine leaves are opaque.
+    return cyclic_kind_dependencies(edges, SET)
 
 
 def inspect(release, *, port=None, patterns=(), package=None):
@@ -871,18 +1026,19 @@ def inspect(release, *, port=None, patterns=(), package=None):
     edges, issues, metadata, digests = {}, {}, {}, {}
     files, json_raw_hashes, builtins, engine_edges = {}, {}, {}, defaultdict(set)
     start_owners = defaultdict(set)
-    values = {}
+    values, predicate_receipts = {}, {}
     # Only pool and template traversal depends on the owning structure's
     # selected terminal alias map. Share raw parsing/hash receipts across all contexts.
     contexts, context_ids = [{}], {(): 0}
     contextual_nodes = 0
     pending = {(root, 0): SET for root in roots}
     with zipfile.ZipFile(release.source_path) as archive:
+        members = template_entries(archive, source.values())
         while pending:
             # One NBT read per distinct template, even across alias contexts.
             targets = {p for (p, _), kind in pending.items() if kind == TEMPLATE and p not in metadata}
             if targets:
-                metadata.update(read_templates(release, archive, source, targets))
+                metadata.update(read_templates(release, archive, source, targets, members))
             batch, pending = pending, {}
             for node, kind in sorted(batch.items()):
                 path, context_id = node
@@ -910,6 +1066,9 @@ def inspect(release, *, port=None, patterns=(), package=None):
                         files[path] = raw
                         json_raw_hashes[path] = hashlib.sha256(raw).hexdigest()
                         digests[path] = digest
+                    receipt = None
+                    if kind in (LOOT, PREDICATE):
+                        receipt = predicate_receipts.setdefault(path, {"local": -1, "references": {}})
                     selections = pool_alias_contexts(value) if kind == STRUCTURE else (None,)
                     for aliases in selections:
                         if aliases is not None:
@@ -918,7 +1077,8 @@ def inspect(release, *, port=None, patterns=(), package=None):
                                 contexts.append(dict(aliases))
                             context_id = context_ids[aliases]
                         for index, (child, name) in enumerate(children(
-                                kind, value, known_optional=known_optional, aliases=aliases)):
+                                kind, value, known_optional=known_optional, aliases=aliases,
+                                predicate_receipt=receipt)):
                             if child == POOL and context_id:
                                 name = key(name)
                                 name = contexts[context_id].get(name, name)
@@ -975,11 +1135,17 @@ def inspect(release, *, port=None, patterns=(), package=None):
     # SET-only exclusion edges are context-independent. Do not treat a valid
     # jigsaw pool/template cycle, including one in an alias context, as a
     # recursive structure-set placement check.
-    set_edges = {path: {child[0]: kind for child, kind in targets.items()}
-                 for (path, context), targets in edges.items()
-                 if context == 0 and path.split("/", 1)[1].startswith(SET + "/")}
-    for path in cyclic_exclusions(set_edges):
+    plain_edges = {path: {child[0]: kind for child, kind in targets.items()}
+                   for (path, context), targets in edges.items()
+                   if context == 0 and path.split("/", 1)[1].startswith((SET + "/", PREDICATE + "/"))}
+    for path in cyclic_exclusions(plain_edges):
         issues.setdefault((path, 0), "cyclic local structure-set exclusion dependency")
+    # Named loot predicates are recursively resolved at runtime. Do not
+    # certify a hard local reference cycle (or a root that reaches one).
+    for path in cyclic_kind_dependencies(plain_edges, PREDICATE):
+        issues.setdefault((path, 0), "cyclic local loot predicate dependency")
+    for path in excessive_predicate_depth(predicate_receipts):
+        issues.setdefault((path, 0), "cumulative loot predicate nesting exceeds native condition limit")
 
     graph = []
     for root in roots:
@@ -1057,13 +1223,11 @@ def verify_engine_receipts(report, engine_paths):
 def _template_members(release, report, template_paths):
     source = indexed(release)
     with zipfile.ZipFile(release.source_path) as archive:
+        members = template_entries(archive, (source[path] for path in template_paths if path in source))
         for path in sorted(template_paths):
-            if path not in source:
+            member = members.get(source.get(path))
+            if member is None:
                 raise ValueError(f"missing selected template {path}")
-            try:
-                member = archive.getinfo(source[path])
-            except KeyError as error:
-                raise ValueError(f"missing selected template {path}") from error
             if not 0 < member.file_size <= MAX_TEMPLATE:
                 raise ValueError(f"oversized structure {path}")
             raw = archive.read(member)
@@ -1114,18 +1278,17 @@ def stage(target, release, report, files):
             if source is None or source[1] != raw:
                 raise ValueError(f"structure JSON differs from release {path}")
     target.parent.mkdir(parents=True, exist_ok=True)
-    with target.open("xb") as stream:
-        try:
-            with zipfile.ZipFile(stream, "w", compression=zipfile.ZIP_DEFLATED) as out:
-                if files:
-                    for path, raw in sorted(files.items()):
-                        out.writestr("data/" + path, raw)
-                for name, raw in _template_members(release, report, template_paths):
-                    out.writestr(name, raw)
-        except BaseException:
-            stream.close()
-            target.unlink(missing_ok=True)
-            raise
+    # Build privately on the same filesystem. Publish only a closed ZIP;
+    # an existing destination or one created during validation must survive.
+    with tempfile.TemporaryDirectory(prefix=".structure-stage-", dir=target.parent) as directory:
+        temporary = Path(directory) / "pack.zip"
+        with zipfile.ZipFile(temporary, "w", compression=zipfile.ZIP_DEFLATED) as out:
+            for path, raw in sorted(files.items()):
+                out.writestr("data/" + path, raw)
+            for name, raw in _template_members(release, report, template_paths):
+                out.writestr(name, raw)
+        safe_path(target)
+        os.link(temporary, target)
 
 
 def snapshot(path):

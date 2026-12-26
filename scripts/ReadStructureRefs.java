@@ -11,7 +11,13 @@ class ReadStructureRefs {
     static final int MAX_REFS = 8192;
     static final int MAX_OUTPUT = 32 << 20;
 
-    enum Part { ROOT, BLOCK, BLOCK_DATA, ENTITY, ENTITY_DATA, PALETTES, PALETTE, OTHER }
+    enum Part { ROOT, BLOCK, BLOCK_DATA, ENTITY, ENTITY_DATA, PALETTES, PALETTE, PROPERTIES, OTHER }
+
+    // Only these fixed admission reasons are emitted. Raw IO errors may
+    // include malformed input and remain the existing generic diagnostic.
+    static final class AdmissionReview extends IOException {
+        AdmissionReview(String reason) { super(reason); }
+    }
 
     // The native connector test uses the block's palette state, not a field
     // called "pool" in an unrelated block entity. The palette can follow the
@@ -25,6 +31,10 @@ class ReadStructureRefs {
     final DataInputStream in;
     boolean palette, blocks, size, entities;
     int paletteLimit = Integer.MAX_VALUE, maxState = -1, paletteIndex;
+    int sizeX, sizeY, sizeZ;
+    int minX = Integer.MAX_VALUE, minY = Integer.MAX_VALUE, minZ = Integer.MAX_VALUE;
+    int maxX = Integer.MIN_VALUE, maxY = Integer.MIN_VALUE, maxZ = Integer.MIN_VALUE;
+    boolean hasBlockPosition;
 
     ReadStructureRefs(byte[] data) {
         in = new DataInputStream(new ByteArrayInputStream(data));
@@ -67,9 +77,16 @@ class ReadStructureRefs {
         };
     }
 
-    void integerPosition() throws IOException {
+    void integerPosition(boolean block) throws IOException {
         int kind = coordinateType();
-        for (int i = 0; i < 3; i++) integerCoordinate(kind);
+        int x = integerCoordinate(kind), y = integerCoordinate(kind), z = integerCoordinate(kind);
+        if (block) {
+            // NBT tag order is arbitrary: compare extrema after reading size.
+            // Keep no per-block position cache and do not constrain entity anchors.
+            hasBlockPosition = true;
+            minX = Math.min(minX, x); minY = Math.min(minY, y); minZ = Math.min(minZ, z);
+            maxX = Math.max(maxX, x); maxY = Math.max(maxY, y); maxZ = Math.max(maxZ, z);
+        }
     }
 
     void entityPosition() throws IOException {
@@ -143,16 +160,26 @@ class ReadStructureRefs {
         if (depth > 64) throw new IOException();
         String id = null, pool = null;
         boolean pos = false, blockPos = false, state = false, poolSeen = false, poolInvalid = false;
+        boolean nbtSeen = false, propertiesSeen = false, lootSeen = false, passengersSeen = false;
+        // The native block palette accepts string properties and otherwise
+        // silently loses the malformed values. Shape validation only; the
+        // exact registry still owns property-name/value resolution.
+        HashSet<String> propertyKeys = part == Part.PROPERTIES ? new HashSet<>() : null;
         int stateIndex = -1;
         PoolField blockPool = null;
         for (int type; (type = in.readUnsignedByte()) != 0;) {
             String key = in.readUTF();
-            if (part == Part.ROOT && key.equals("size")) {
+            if (part == Part.PROPERTIES) {
+                if (type != 8 || !propertyKeys.add(key) || propertyKeys.size() > MAX_REFS)
+                    throw new AdmissionReview("invalid or duplicate palette property");
+                in.readUTF();
+            } else if (part == Part.ROOT && key.equals("size")) {
                 if (size || type != 9) throw new IOException();
                 int kind = coordinateType();
                 int x = integerCoordinate(kind), y = integerCoordinate(kind), z = integerCoordinate(kind);
                 if (x <= 0 || y <= 0 || z <= 0) throw new IOException();
                 refs.add("size " + x + " " + y + " " + z);
+                sizeX = x; sizeY = y; sizeZ = z;
                 size = true;
             } else if (part == Part.ROOT && (key.equals("palette") || key.equals("palettes"))) {
                 if (palette || type != 9) throw new IOException();
@@ -170,12 +197,12 @@ class ReadStructureRefs {
                 value(type, depth + 1, Part.ENTITY);
             } else if ((part == Part.BLOCK || part == Part.ENTITY) && key.equals("pos")) {
                 if (pos || type != 9) throw new IOException();
-                if (part == Part.BLOCK) integerPosition();
+                if (part == Part.BLOCK) integerPosition(true);
                 else entityPosition();
                 pos = true;
             } else if (part == Part.ENTITY && key.equals("blockPos")) {
                 if (blockPos || type != 9) throw new IOException();
-                integerPosition();
+                integerPosition(false);
                 blockPos = true;
             } else if (part == Part.BLOCK && key.equals("state")) {
                 if (state || type != 3) throw new IOException();
@@ -184,16 +211,20 @@ class ReadStructureRefs {
                 maxState = Math.max(maxState, stateIndex);
                 state = true;
             } else if ((part == Part.BLOCK || part == Part.ENTITY) && key.equals("nbt")) {
-                if (type != 10) throw new IOException();
+                if (nbtSeen || type != 10) throw new AdmissionReview("invalid or duplicate block/entity nbt compound");
+                nbtSeen = true;
                 if (part == Part.BLOCK) {
-                    PoolField next = compound(depth + 1, Part.BLOCK_DATA);
-                    if (next != null) blockPool = blockPool == null ? next : new PoolField(null, true);
+                    blockPool = compound(depth + 1, Part.BLOCK_DATA);
                 } else {
                     value(type, depth + 1, Part.ENTITY_DATA);
                 }
             } else if (part == Part.PALETTE && (key.equals("Name") || key.equals("id") || key.isEmpty())) {
                 if (id != null || type != 8) throw new IOException();
                 id = in.readUTF();
+            } else if (part == Part.PALETTE && (key.equals("properties") || key.equals("Properties"))) {
+                if (propertiesSeen || type != 10) throw new AdmissionReview("invalid or duplicate palette properties compound");
+                propertiesSeen = true;
+                value(type, depth + 1, Part.PROPERTIES);
             } else if ((part == Part.BLOCK_DATA || part == Part.ENTITY_DATA) && key.equals("id")) {
                 if (id != null || type != 8) throw new IOException();
                 id = in.readUTF();
@@ -207,8 +238,19 @@ class ReadStructureRefs {
                     value(type, depth + 1, Part.OTHER);
                 }
                 poolSeen = true;
+            } else if (part == Part.ENTITY_DATA && key.equals("Passengers")) {
+                // Structure spawning uses the static entity loader, not the
+                // general recursive passenger loader. Custom initialization
+                // could provide its own handling, but cannot be inferred from
+                // this NBT. Preserve empty lists; review nonempty or malformed.
+                if (passengersSeen || type != 9) throw new AdmissionReview("invalid or duplicate entity Passengers list");
+                passengersSeen = true;
+                int child = in.readUnsignedByte();
+                if (child > 12) throw new AdmissionReview("invalid entity Passengers list type");
+                if (count() != 0) throw new AdmissionReview("nonempty entity Passengers needs native behavior review");
             } else if ((part == Part.BLOCK_DATA || part == Part.ENTITY_DATA) && key.equals("LootTable")) {
-                if (type != 8) throw new IOException();
+                if (lootSeen || type != 8) throw new AdmissionReview("invalid or duplicate LootTable field");
+                lootSeen = true;
                 ref("loot", in.readUTF());
             } else {
                 value(type, depth + 1, Part.OTHER);
@@ -236,6 +278,12 @@ class ReadStructureRefs {
         in.readUTF();
         value(10, 0, Part.ROOT);
         if (in.available() != 0 || !size || !blocks || !palette || maxState >= paletteLimit) throw new IOException();
+        // The native piece bounding box uses the declared size while
+        // placement consumes raw local block positions. Refuse ambiguous
+        // geometry rather than certify a block lying outside that box.
+        if (hasBlockPosition && (minX < 0 || minY < 0 || minZ < 0
+                || maxX >= sizeX || maxY >= sizeY || maxZ >= sizeZ))
+            throw new AdmissionReview("block position outside declared template size");
     }
 
     public static void main(String[] args) throws IOException {
@@ -256,6 +304,8 @@ class ReadStructureRefs {
                 for (String ref : reader.refs) output -= ref.length() + 2;
                 if (output < 0) throw new IOException();
                 for (String ref : reader.refs) System.out.println(ref);
+            } catch (AdmissionReview e) {
+                System.out.println("review invalid or oversized structure NBT: " + e.getMessage());
             } catch (IOException e) {
                 System.out.println("review invalid or oversized structure NBT");
             }

@@ -501,6 +501,13 @@ Each catalog entry is keyed by the screen path and declares:
 - `buttons` (same rectangles, plus `hoverV`, `pressedV`, `slot`, `label` and
   optional `enabledWhen`). Each is backed by a reserved native menu control slot.
   Left-click goes through the existing pickup action; the server remains authoritative.
+  Normally buttons require an empty carried stack. A control in the declared
+  `stateSlot` may opt into a nonempty cursor with `cursorWhen`, a bounded state
+  key that must be nonzero. Only advertise that state when the server supports
+  the corresponding managed cursor action, and authorize only the exact opened
+  view and control bit. This does not change transfer or custody of the stack.
+  Optional `labelKey` uses a translation key for the button's accessible label;
+  absent translations fall back to the literal `label`.
   A button may name an additional `atlas` declared in the layout's `atlases` map.
   Each atlas declares a namespace-relative PNG `texture` and its `width` and `height`.
   Use `visibleWhen` to hide the whole control and `hoverU` for a horizontal

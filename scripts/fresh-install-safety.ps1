@@ -48,3 +48,18 @@ function Assert-FreshInstallPorts {
         throw 'Fresh-install test ports must be distinct and within 1024-65535.'
     }
 }
+
+function Assert-FreshRuntimeDownloads {
+    param([string[]] $Completed, [string[]] $Attempted)
+    $observed = @($Completed) + @($Attempted)
+    foreach ($role in @('server', 'agent')) {
+        $name = "moddedmc-$role-windows-x86_64.exe"
+        if ($Completed -cnotcontains "$name.gz" -or $Attempted -cnotcontains "$name.gz") {
+            throw "Missing candidate gzip download: $name.gz"
+        }
+        if ($observed -ccontains $name) { throw "Unexpected uncompressed fallback: $name" }
+    }
+    if (@($observed | Where-Object { $_ -clike '*.zst' }).Count) {
+        throw 'Fresh install unexpectedly requested a delta.'
+    }
+}
