@@ -15,6 +15,7 @@
 //!   use-display <x> <y> <z> [state | (offset|local) <dx> <dy> <dz>]  use a display by state, translation or rotating local offset
 //!   action <id> <pressed|held|released>  send a companion semantic action
 //!   rig-bone <name> <x> <y> <z> [count]  report a mounted rig's world-space bone
+//!   chat-wire on|off      locally observe decoded regular system-chat component NBT
 //!   bytes                 report cumulative TCP payload bytes with `MODDEDMC_BOT_BENCH` set
 //!   quit
 //! Usage: moddedmc-bot <host:port> <name>
@@ -82,6 +83,7 @@ const SCREEN_CHANNEL: &str = "moddedmc:pack_screen";
 struct MenuState {
     dialog: Vec<DialogButton>,
     screen: Option<serde_json::Value>,
+    chat_wire: bool,
 }
 
 #[expect(
@@ -161,6 +163,10 @@ async fn main() -> Result<(), String> {
                     Ok(())
                 },
             ),
+            "chat-wire" if matches!(rest, "on" | "off") => {
+                menus.lock().await.chat_wire = rest == "on";
+                Ok(())
+            }
             "cmd" => send(&writer, &SChatCommand { command: rest }).await,
             "menu-cmd" => {
                 let command = actions.lock().await.menu_command(rest);
@@ -649,6 +655,11 @@ async fn pump(
             }
         } else if packet.id == system_chat {
             println!("[bot] chat: {}", printable_text(&packet.payload));
+            if menus.lock().await.chat_wire
+                && let Some(component) = system_chat_wire(&packet.payload)
+            {
+                println!("[bot] chat-wire: {component}");
+            }
         } else if packet.id == show_dialog {
             match dialog_buttons(&packet.payload) {
                 Ok(buttons) => {
@@ -1177,7 +1188,80 @@ fn match_dialog_label(buttons: &[DialogButton], label: &str) -> Result<String, S
     )
 }
 
-/// Chat arrives as network NBT; the readable strings are enough for test assertions.
+/// An opt-in observation of the actual latest-version regular system-chat
+/// component. Keep the legacy printable log unchanged for existing scenarios.
+/// This is wire JSON, not a client localization or rendered text claim.
+fn system_chat_wire(payload: &[u8]) -> Option<serde_json::Value> {
+    use pumpkin_protocol::ser::{NetworkReadSliceExt as _, nbt_tag_to_json};
+
+    if payload.len() > 16 * 1024 {
+        return None;
+    }
+    let mut data = payload;
+    let component = data.get_nbt_borrowed(&CURRENT_MC_VERSION).ok()??;
+    // The current system-chat packet is exactly the component and one
+    // overlay boolean. Only ordinary chat, not the action bar, is observed.
+    if data != [0] {
+        return None;
+    }
+    let json = nbt_tag_to_json(&component);
+    (json.is_string() || json.is_object() || json.is_array()).then_some(json)
+}
+
+#[cfg(test)]
+mod system_chat_wire_tests {
+    use super::*;
+    use pumpkin_protocol::ClientPacket;
+    use pumpkin_util::text::TextComponent;
+
+    #[test]
+    fn actual_system_chat_wire_retains_short_counts_fallback_and_nested_args()
+    -> Result<(), String> {
+        let text: TextComponent = serde_json::from_value(serde_json::json!({
+            "translate": "chat.main.emptyslots",
+            "fallback": "Potential Empty Slots: ",
+            "color": "light_purple",
+            "extra": [{"text": "78"}],
+            "with": [{"text": "5"}, {"translate": "test.nested", "fallback": "%s", "with": [{"text": "2"}]}],
+        }))
+        .map_err(|error| error.to_string())?;
+        let mut payload = Vec::new();
+        CSystemChatMessage::new(&text, false)
+            .write_packet_data(&mut payload, &CURRENT_MC_VERSION)
+            .map_err(|error| error.to_string())?;
+        let observed = system_chat_wire(&payload).ok_or("exact regular component")?;
+        assert_eq!(observed["translate"], "chat.main.emptyslots");
+        assert_eq!(observed["fallback"], "Potential Empty Slots: ");
+        assert_eq!(observed["color"], "light_purple");
+        assert_eq!(observed["extra"], serde_json::json!(["78"]));
+        assert_eq!(observed["with"][0], "5");
+        assert_eq!(observed["with"][1]["translate"], "test.nested");
+        assert_eq!(observed["with"][1]["fallback"], "%s");
+        assert_eq!(observed["with"][1]["with"], serde_json::json!(["2"]));
+        let mut overlay = Vec::new();
+        CSystemChatMessage::new(&text, true)
+            .write_packet_data(&mut overlay, &CURRENT_MC_VERSION)
+            .map_err(|error| error.to_string())?;
+        assert!(system_chat_wire(&overlay).is_none());
+        assert!(system_chat_wire(&payload[..payload.len() - 1]).is_none());
+        payload.push(0);
+        assert!(system_chat_wire(&payload).is_none());
+        let literal: TextComponent = serde_json::from_value(serde_json::json!({
+            "text": "    3: block.storagenetwork.storage_kabel", "color": "aqua",
+        }))
+        .map_err(|error| error.to_string())?;
+        let mut group = Vec::new();
+        CSystemChatMessage::new(&literal, false)
+            .write_packet_data(&mut group, &CURRENT_MC_VERSION)
+            .map_err(|error| error.to_string())?;
+        let group = system_chat_wire(&group).ok_or("exact literal group")?;
+        assert_eq!(group["text"], "    3: block.storagenetwork.storage_kabel");
+        assert_eq!(group["color"], "aqua");
+        Ok(())
+    }
+}
+
+/// Chat arrives as network NBT; the legacy printable trace stays unchanged.
 fn printable_text(payload: &[u8]) -> String {
     payload
         .split(|b| !(b.is_ascii_graphic() || *b == b' '))

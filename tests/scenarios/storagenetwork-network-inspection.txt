@@ -28,15 +28,20 @@ cmd tp tester 1027.5 150 1025.5
 await 10 \[bot\] teleported to
 cmd clear tester
 bot hotbar 0
+# Only opt into the actual bounded SystemChat component observer, not a rendering surrogate.
+bot chat-wire on
+await 8 \[bot\] did: chat-wire on$
 bot use 1027 150 1027 north
-await-all 8 \[bot\] chat: Potential Empty Slots: 78$ && \[bot\] chat: Connectables: 5$ && \[bot\] chat: 3 Link Cable$ && \[bot\] chat: 1 Network Cable$ && \[bot\] chat: 1 Storage Request Table$
+await-all 8 \[bot\] chat-wire: (?=.*"translate":"chat\.main\.emptyslots")(?=.*"fallback":"Potential Empty Slots: ")(?=.*"extra":\["78"\])(?=.*"color":"light_purple").*$ && \[bot\] chat-wire: (?=.*"translate":"chat\.main\.connectables")(?=.*"fallback":"Connectables: ")(?=.*"extra":\["5"\])(?=.*"color":"dark_aqua").*$ && \[bot\] chat-wire: (?=.*"text":"    3: block\.storagenetwork\.storage_kabel")(?=.*"color":"aqua").*$ && \[bot\] chat-wire: (?=.*"text":"    1: block\.storagenetwork\.kabel")(?=.*"color":"aqua").*$ && \[bot\] chat-wire: (?=.*"text":"    1: block\.storagenetwork\.request")(?=.*"color":"aqua").*$
 cmd item replace block 1027 150 1030 container.0 with minecraft:air
 bot use 1027 150 1027 north
-await 8 \[bot\] chat: Potential Empty Slots: 79$
+await 8 \[bot\] chat-wire: (?=.*"translate":"chat\.main\.emptyslots")(?=.*"fallback":"Potential Empty Slots: ")(?=.*"extra":\["79"\])(?=.*"color":"light_purple").*$
 cmd setblock 1027 150 1029 minecraft:air
 bot use 1027 150 1027 north
-await-all 8 \[bot\] chat: Potential Empty Slots: 52$ && \[bot\] chat: Connectables: 4$ && \[bot\] chat: 2 Link Cable$
+await-all 8 \[bot\] chat-wire: (?=.*"translate":"chat\.main\.emptyslots")(?=.*"fallback":"Potential Empty Slots: ")(?=.*"extra":\["52"\])(?=.*"color":"light_purple").*$ && \[bot\] chat-wire: (?=.*"translate":"chat\.main\.connectables")(?=.*"fallback":"Connectables: ")(?=.*"extra":\["4"\])(?=.*"color":"dark_aqua").*$ && \[bot\] chat-wire: (?=.*"text":"    2: block\.storagenetwork\.storage_kabel")(?=.*"color":"aqua").*$
 # Neither inspection nor topology display spends anything.
 await-cmd 8 ^Test passed$ && execute if data block 1028 150 1028 Items[{Slot:0b,id:"minecraft:diamond",count:5,components:{"minecraft:custom_data":{RootCase:1}}}] if data block 1029 150 1028 Items[{Slot:0b,id:"minecraft:iron_ingot",count:7,components:{"minecraft:custom_data":{RootCase:2}}}]
+bot chat-wire off
+await 8 \[bot\] did: chat-wire off$
 bot quit
 stop
