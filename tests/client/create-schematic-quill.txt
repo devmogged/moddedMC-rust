@@ -1,4 +1,5 @@
 # Take two native ray targets, name the selection, pay one real Quill and keep the Schematic cold.
+# packages: create.mmc
 seed 9912
 area 0 149 0 14 156 11
 gamerules deterministic
@@ -13,21 +14,31 @@ cmd setblock 6 151 6 minecraft:polished_andesite
 cmd setblock 10 151 6 minecraft:barrel[facing=north,open=false]
 cmd item replace block 10 151 6 container.0 with minecraft:copper_ingot[minecraft:custom_data={PaidFixture:87}] 3
 client join
-client wait_resource_pack
+client wait_resource_pack {"required":true,"timeout_ms":60000}
 client wait_chunks
 cmd gamemode survival TestClient
 client hotbar_select {"slot":0}
 cmd item replace entity TestClient hotbar.0 with create:schematic_and_quill[minecraft:custom_data={PaidQuill:73}]
 client camera {"pos":[4.5,151,3.5],"yaw":0,"pitch":12}
+# The local ordinary collider hover moves a nonreplaceable vertical hit one cell upward.
+client look_at {"pos":[4.5,150.99,4.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,150,4]}
+client assert_result {"pointer":"/target/face","equals":"up"}
+client-step 24 wait_ticks {"ticks":20}
+client assert_private_mesh {"key":"create:schematic_quill/preview_faces_outer","count":1,"expected":{"mesh":{"texture":"create:textures/special/checkerboard.png","quads":6,"world_light":false,"strip_light":false,"vertex_bounds_128":[511,19327,511,641,19457,641],"uv_max_128":[130,130],"base_alpha":127,"rgb":6850245},"min_sky_light":15,"max_block_light":15}}
 client look_at {"pos":[4.5,151.50,6.03]}
 client assert_result {"pointer":"/target/block_pos","equals":[4,151,6]}
 client assert_result {"pointer":"/target/face","equals":"north"}
+client-step 16 wait_ticks {"ticks":12}
+client assert_private_mesh {"key":"create:schematic_quill/preview_faces_outer","count":1,"expected":{"mesh":{"texture":"create:textures/special/checkerboard.png","quads":6,"world_light":false,"strip_light":false,"vertex_bounds_128":[511,19327,767,641,19457,897],"uv_max_128":[130,130],"base_alpha":127,"rgb":6850245},"min_sky_light":15,"max_block_light":15}}
 client-step 8 use {"ticks":1}
 cmd execute if data entity TestClient Inventory[{Slot:0b,id:"create:schematic_and_quill",count:1,components:{"minecraft:custom_data":{PaidQuill:73}}}]
 expect ^Test passed$
 client camera {"pos":[6.5,151,3.5],"yaw":0,"pitch":12}
 client look_at {"pos":[6.5,151.50,6.03]}
 client assert_result {"pointer":"/target/block_pos","equals":[6,151,6]}
+client-step 16 wait_ticks {"ticks":12}
+client assert_private_mesh {"key":"create:schematic_quill/preview_faces_outer","count":1,"expected":{"mesh":{"texture":"create:textures/special/checkerboard.png","quads":6,"world_light":false,"strip_light":false,"vertex_bounds_128":[511,19327,767,897,19457,897],"uv_max_128":[386,130],"base_alpha":127,"rgb":6850245},"min_sky_light":15,"max_block_light":15}}
 client-step 8 use {"ticks":1}
 cmd execute if data entity TestClient Inventory[{Slot:0b,id:"create:schematic_and_quill",count:1,components:{"minecraft:custom_data":{PaidQuill:73}}}]
 expect ^Test passed$
@@ -38,6 +49,7 @@ client screen_key {"key":"select_all"}
 client type_text {"text":"Workshop Corner"}
 client screen_key {"key":"enter"}
 client-step 10 wait_ticks {"ticks":8}
+client assert_private_mesh {"key":"create:schematic_quill/preview_edges","count":0}
 cmd execute if data entity TestClient Inventory[{Slot:0b,id:"create:schematic",count:1,components:{"minecraft:custom_data":{"create:schematic":{Name:"Workshop Corner",Bounds:[3,1,1],Deployed:0b}}}}] unless data entity TestClient Inventory[{id:"create:schematic_and_quill"}]
 expect ^Test passed$
 cmd execute if block 4 151 6 minecraft:oak_planks if block 5 151 6 minecraft:air if block 6 151 6 minecraft:polished_andesite
@@ -53,7 +65,7 @@ expect ^Test passed$
 client disconnect
 restart
 client reconnect
-client wait_resource_pack
+client wait_resource_pack {"required":true,"timeout_ms":60000}
 client wait_chunks
 cmd execute if data entity TestClient Inventory[{Slot:0b,id:"create:schematic",count:1,components:{"minecraft:custom_data":{"create:schematic":{Name:"Workshop Corner",Bounds:[3,1,1],Deployed:1b,Anchor:[7,151,8]}}}}]
 expect ^Test passed$

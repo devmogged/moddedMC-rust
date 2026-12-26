@@ -3,6 +3,7 @@ pub(crate) mod cannon;
 mod deployment;
 mod edit;
 mod quill;
+mod quill_preview;
 pub(crate) mod table;
 mod template;
 mod transform;
@@ -17,6 +18,10 @@ pub(crate) fn register(
     registry: &mut moddedmc_api::Registry<'_>,
 ) -> Result<(), moddedmc_api::RegistrationError> {
     quill::register(registry)
+}
+
+pub(crate) fn tick_preview(world: moddedmc_api::content::World<'_>, time: u64) {
+    quill::preview_tick(world, time);
 }
 
 pub(crate) fn click(player: &moddedmc_api::Player<'_>, action: &str) {

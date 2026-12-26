@@ -6,6 +6,7 @@
     "textures/gui/moddedmc_toolbox.png",
     "textures/map/decorations/station.png",
     "textures/misc/relocation_line.png",
+    "textures/special/checkerboard.png",
     "textures/special/highlighted_checkerboard.png"
   ]
 }

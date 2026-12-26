@@ -38,6 +38,8 @@ public final class PrivateMeshes {
     private static volatile Map<String, Object> presentationAlphaProbe = Map.of();
     private static volatile Object level;
     private static long tick;
+    private static final Identifier QUILL_SNAPSHOT = Identifier.parse("create:schematic_quill/snapshot");
+    private static SchematicQuillPreview.Receipt quillReceipt;
 
     record Vertex(float x, float y, float z, float u, float v) {}
     record Quad(List<Vertex> vertices, float nx, float ny, float nz, Vec3 lightSample) {}
@@ -67,10 +69,19 @@ public final class PrivateMeshes {
             if (update == null || !update.dimension().equals(client.level.dimension().identifier())) return;
             if (update.ttl() == 0) {
                 leases.remove(update.key());
+                if (SchematicQuillPreview.snapshotKey(update.key())) quillReceipt = null;
             } else {
                 Geometry mesh = update.geometry();
                 if (client.getResourceManager().getResource(mesh.texture()).isEmpty()) return;
                 if (!leases.containsKey(update.key()) && leases.size() >= MAX_LEASES) return;
+                if (SchematicQuillPreview.snapshotKey(update.key())) {
+                    quillReceipt = SchematicQuillPreview.decode(update.key(), mesh);
+                    if (quillReceipt == null) {
+                        leases.remove(update.key());
+                        publish();
+                        return;
+                    }
+                }
                 leases.put(update.key(), replace(leases.get(update.key()), mesh, System.nanoTime(), tick + update.ttl()));
             }
             publish();
@@ -80,16 +91,22 @@ public final class PrivateMeshes {
             if (client.level == null) return;
             tick++;
             if (leases.values().removeIf(lease -> tick >= lease.deadline())) publish();
+            if (!leases.containsKey(QUILL_SNAPSHOT)) quillReceipt = null;
+            SchematicQuillPreview.tick(client, quillReceipt);
         });
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> reset());
     }
 
     private static void publish() {
-        visible = leases.entrySet().stream().map(e -> new DrawLease(e.getKey(), e.getValue())).toList();
+        visible = leases.entrySet().stream()
+                .filter(e -> !SchematicQuillPreview.snapshotKey(e.getKey()))
+                .map(e -> new DrawLease(e.getKey(), e.getValue())).toList();
     }
 
     private static void reset() {
         leases.clear();
+        quillReceipt = null;
+        SchematicQuillPreview.reset();
         visible = List.of();
         presentationAlphaProbe = Map.of();
         tick = 0;
@@ -255,9 +272,11 @@ public final class PrivateMeshes {
     public static void submit(PoseStack pose, SubmitNodeCollector collector, CameraRenderState camera) {
         presentationAlphaProbe = Map.of();
         var snapshot = visible;
-        if (snapshot.isEmpty() || !camera.initialized || camera.pos == null) return;
+        if (!camera.initialized || camera.pos == null) return;
         var clientLevel = Minecraft.getInstance().level;
         if (clientLevel == null || level != clientLevel) return;
+        SchematicQuillPreview.submit(pose, collector, camera);
+        if (snapshot.isEmpty()) return;
         long now = System.nanoTime();
         Map<BlockPos, Integer> lights = new HashMap<>();
         for (var draw : snapshot) {
@@ -279,10 +298,39 @@ public final class PrivateMeshes {
     public record Frame(Identifier key, Geometry mesh, int[][] packed, boolean intermediate) {
         /** Read-only diagnostic used by the optional client test adapter. */
         public Map<String, Object> submitted() {
-            return Map.of("texture", mesh.texture().toString(), "quads", mesh.quads().size(),
+            Map<String, Object> data = Map.of("texture", mesh.texture().toString(), "quads", mesh.quads().size(),
                     "world_light", mesh.worldLight(), "strip_light", mesh.stripLight(),
                     "origin", List.of(mesh.origin().x, mesh.origin().y, mesh.origin().z),
                     "intermediate", intermediate, "packed_light", packed);
+            if (!SchematicQuillPreview.renderedKey(key)) return data;
+            // Only Quill outline observations: actual emitted vertex bounds
+            // and UV maxima rounded to 1/128 units, not inferred selection NBT.
+            long[] lo = {Long.MAX_VALUE, Long.MAX_VALUE, Long.MAX_VALUE};
+            long[] hi = {Long.MIN_VALUE, Long.MIN_VALUE, Long.MIN_VALUE};
+            long u = 0, v = 0;
+            for (var quad : mesh.quads()) {
+                for (var vertex : quad.vertices()) {
+                    long[] xyz = {Math.round((mesh.origin().x + vertex.x()) * 128),
+                            Math.round((mesh.origin().y + vertex.y()) * 128),
+                            Math.round((mesh.origin().z + vertex.z()) * 128)};
+                    for (int axis = 0; axis < 3; axis++) {
+                        lo[axis] = Math.min(lo[axis], xyz[axis]);
+                        hi[axis] = Math.max(hi[axis], xyz[axis]);
+                    }
+                    u = Math.max(u, Math.round((double) vertex.u() * 128));
+                    v = Math.max(v, Math.round((double) vertex.v() * 128));
+                }
+            }
+            var measured = new LinkedHashMap<String, Object>(data);
+            measured.put("vertex_bounds_128", List.of(lo[0], lo[1], lo[2], hi[0], hi[1], hi[2]));
+            measured.put("uv_max_128", List.of(u, v));
+            measured.put("base_alpha", mesh.color() >>> 24);
+            measured.put("rgb", mesh.color() & 0xffffff);
+            if (mesh.quads().size() == 1) {
+                var normal = mesh.quads().getFirst();
+                measured.put("face_normal", List.of(normal.nx(), normal.ny(), normal.nz()));
+            }
+            return Map.copyOf(measured);
         }
 
         public void submit(PoseStack pose, SubmitNodeCollector collector, CameraRenderState camera) {
@@ -295,7 +343,10 @@ public final class PrivateMeshes {
             float placementAlpha = ((Number)animation.get("mesh_placement_alpha")).floatValue();
             int baseAlpha = color >>> 24;
             int alpha = Math.clamp(Math.round(baseAlpha * placementAlpha), 0, 255);
-            collector.submitCustomGeometry(pose, RenderTypes.entityTranslucent(mesh.texture()), (matrix, out) -> {
+            var layer = SchematicQuillPreview.edgeKey(key) ? RenderTypes.entitySolid(mesh.texture())
+                    : SchematicQuillPreview.outerFaceKey(key) ? RenderTypes.entityTranslucentCull(mesh.texture())
+                    : RenderTypes.entityTranslucent(mesh.texture());
+            collector.submitCustomGeometry(pose, layer, (matrix, out) -> {
                 for (int q = 0; q < mesh.quads().size(); q++) {
                     var quad = mesh.quads().get(q);
                     for (int v = 0; v < 4; v++) {
