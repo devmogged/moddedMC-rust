@@ -83,6 +83,38 @@ def entity_nbt_fields():
             + string("LootTable", "demo:chests/inn") + b"\0")
 
 
+def compound_field(field, body):
+    return b"\x0a" + name(field) + body + b"\0"
+
+
+def template_palette_metadata(palette_fields, block_fields=(), entity_fields=()):
+    body = b"\x0a\0\0" + coordinate_list("size", 3, "i", (1, 1, 1))
+    body += compounds("palette", palette_fields)
+    block = coordinate_list("pos", 3, "i", (0, 0, 0)) + b"\x03" + name("state") + struct.pack(">i", 0)
+    block += b"".join(compound_field("nbt", fields) for fields in block_fields)
+    body += compounds("blocks", block)
+    if entity_fields:
+        entity = coordinate_list("pos", 6, "d", (0.5, 0.0, 0.5))
+        entity += coordinate_list("blockPos", 3, "i", (0, 0, 0))
+        entity += b"".join(compound_field("nbt", fields) for fields in entity_fields)
+        body += compounds("entities", entity)
+    return gzip.compress(body + b"\0", mtime=0)
+
+
+def template_geometry(size, positions, *, size_last=False):
+    body = b"\x0a\0\0"
+    size_field = coordinate_list("size", 3, "i", size)
+    palette = compounds("palette", string("id", "minecraft:jigsaw"))
+    block_rows = []
+    for pos in positions:
+        row = coordinate_list("pos", 3, "i", pos) + b"\x03" + name("state") + struct.pack(">i", 0)
+        row += compound_field("nbt", string("pool", "demo:inn"))
+        block_rows.append(row)
+    blocks = compounds("blocks", *block_rows)
+    body += palette + blocks + size_field if size_last else size_field + palette + blocks
+    return gzip.compress(body + b"\0", mtime=0)
+
+
 def pool(target):
     element = dict(element_type="minecraft:single_pool_element", location=target, projection="rigid",
                    processors="demo:processors")
@@ -677,8 +709,10 @@ class TestStructures(unittest.TestCase):
                 block = coordinate_list("blockPos", integer_type, integer_fmt, (0, 0, 0))
                 rows = data()
                 # The second entity intentionally omits its optional NBT.
+                # Entity anchors are independent of the block bounding box.
+                outside = coordinate_list("blockPos", integer_type, integer_fmt, (2, -1, 0))
                 rows["structures/square.nbt"] = template_entity_vectors(
-                    integer_type, integer_fmt, [block + pos + entity_nbt_fields(), pos + block])
+                    integer_type, integer_fmt, [block + pos + entity_nbt_fields(), pos + outside])
                 release = self.jar(f"entity-vectors-{integer_type}.jar", rows)
                 report, files = structures.inspect(release)
                 row, = report["sets"]
@@ -1441,6 +1475,84 @@ class TestStructures(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "JSON files do not match"):
             structures.stage(self.root / "partial-port.zip", release, report, {path: formatted})
         self.assertFalse((self.root / "partial-port.zip").exists())
+
+    def test_palette_properties_and_single_nbt_compounds_preserve_exact_template_bytes(self):
+        for name_key, property_key in (("id", "properties"), ("Name", "Properties")):
+            with self.subTest(name_key=name_key, property_key=property_key):
+                rows = data()
+                raw = template_palette_metadata(
+                    string(name_key, "minecraft:jigsaw") + compound_field(
+                        property_key, string("orientation", "north_up")),
+                    block_fields=(string("id", "minecraft:jigsaw") + string("pool", "demo:inn"),),
+                    entity_fields=(string("id", "minecraft:chest_minecart") + string("LootTable", "demo:chests/inn"),))
+                rows["structures/square.nbt"] = raw
+                release = self.jar("palette-metadata.jar", rows)
+                report, files = structures.inspect(release)
+                row, = report["sets"]
+                self.assertNotIn("review", row)
+                self.assertIn("demo/worldgen/template_pool/inn.json", row["resources"])
+                self.assertIn("demo/loot_table/chests/inn.json", row["resources"])
+                output = self.root / f"palette-metadata-{name_key}.zip"
+                structures.stage(output, release, report, files)
+                with zipfile.ZipFile(output) as archive:
+                    self.assertEqual(archive.read("data/demo/structure/square.nbt"), raw)
+
+    def test_malformed_palette_property_and_duplicate_nbt_shapes_require_review(self):
+        base = string("id", "minecraft:jigsaw")
+        prop = string("orientation", "north_up")
+        valid = compound_field("properties", prop)
+        connector = string("id", "minecraft:jigsaw") + string("pool", "demo:inn")
+        entity = string("id", "minecraft:chest_minecart")
+        loot = string("LootTable", "demo:chests/inn")
+        for palette, block_fields, entity_fields in (
+                (base + string("properties", "wrong"), (connector,), ()),
+                (base + compound_field("properties", b"\x03" + name("orientation") + struct.pack(">i", 1)),
+                 (connector,), ()),
+                (base + compound_field("properties", prop + prop), (connector,), ()),
+                (base + valid + compound_field("Properties", prop), (connector,), ()),
+                (base + valid, (connector, b""), ()),
+                (base + valid, (connector,), (entity, b"")),
+                (base + valid, (connector + loot + loot,), ()),
+                (base + valid, (connector,), (entity + loot + loot,))):
+            with self.subTest(palette=palette, block_fields=block_fields, entity_fields=entity_fields):
+                rows = data()
+                rows["structures/square.nbt"] = template_palette_metadata(
+                    palette, block_fields=block_fields, entity_fields=entity_fields)
+                release = self.jar("bad-palette-metadata.jar", rows)
+                report, files = structures.inspect(release)
+                row, = report["sets"]
+                self.assertIn("invalid or oversized structure NBT", row["review"]["demo/structure/square.nbt"])
+                with self.assertRaisesRegex(ValueError, "unresolved"):
+                    structures.stage(self.root / "bad-palette-metadata.zip", release, report, files)
+
+    def test_template_block_geometry_is_bounded_by_declared_size_in_either_field_order(self):
+        for size_last in (False, True):
+            with self.subTest(size_last=size_last):
+                rows = data()
+                raw = template_geometry((2, 3, 4), [(0, 0, 0), (1, 2, 3)], size_last=size_last)
+                rows["structures/square.nbt"] = raw
+                release = self.jar("geometry.jar", rows)
+                report, files = structures.inspect(release)
+                row, = report["sets"]
+                self.assertNotIn("review", row)
+                output = self.root / f"geometry-{size_last}.zip"
+                structures.stage(output, release, report, files)
+                with zipfile.ZipFile(output) as archive:
+                    self.assertEqual(archive.read("data/demo/structure/square.nbt"), raw)
+
+        positions = [(-1, 0, 0), (0, -1, 0), (0, 0, -1), (2, 0, 0), (0, 3, 0), (0, 0, 4)]
+        for pos in positions:
+            for size_last in (False, True):
+                with self.subTest(pos=pos, size_last=size_last):
+                    rows = data()
+                    rows["structures/square.nbt"] = template_geometry(
+                        (2, 3, 4), [(0, 0, 0), pos], size_last=size_last)
+                    release = self.jar("bad-geometry.jar", rows)
+                    report, files = structures.inspect(release)
+                    row, = report["sets"]
+                    self.assertIn("invalid or oversized structure NBT", row["review"]["demo/structure/square.nbt"])
+                    with self.assertRaisesRegex(ValueError, "unresolved"):
+                        structures.stage(self.root / "bad-geometry.zip", release, report, files)
 
     def test_jigsaw_pool_retains_existing_per_element_weight_rules(self):
         self.assertEqual(list(structures.weighted([dict(element="x", weight=150)], "element")), ["x"])
