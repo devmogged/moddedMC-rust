@@ -189,6 +189,68 @@ class OreImportTest(unittest.TestCase):
                 self.assertIn("review", report["ores"][0])
                 self.assertFalse(self.output.exists())
 
+    def test_literal_absolute_constant_ore_height_stages_both_forms_and_updates(self):
+        def assert_staged_placement():
+            expected = (json.dumps(self.data[PLACED], indent=2, ensure_ascii=False) + "\n").encode()
+            self.assertEqual((self.output / PLACED).read_bytes(), expected)
+
+        old = self.jar("uniform-height.jar")
+        self.assertEqual(self.run_import("--write")["pending"], 3)
+        assert_staged_placement()
+
+        # Both documented constant forms preserve their exact authored shape.
+        # The report is still an inclusive two-endpoint range, including when
+        # both bounds are the same. Exercise both signed i16 endpoints.
+        for provider, y in [
+            (dict(absolute=-32768), -32768),
+            (dict(type="minecraft:constant", value=dict(absolute=-32768)), -32768),
+            (dict(type="minecraft:constant", value=dict(absolute=32767)), 32767),
+            (dict(absolute=0), 0),
+        ]:
+            with self.subTest(provider=provider):
+                previous = (self.output / PLACED).read_bytes()
+                self.steps[2]["height"] = provider
+                report = self.run_import("--check", "--against", old, status=1)
+                self.assertEqual(report["ores"][0]["status"][PLACED], "update")
+                self.assertEqual(report["ores"][0]["heights"], [y, y])
+                self.assertEqual((self.output / PLACED).read_bytes(), previous)
+                self.assertEqual(self.run_import("--write", "--against", old)["pending"], 1)
+                assert_staged_placement()
+                self.assertEqual(self.run_import("--check")["pending"], 0)
+                old = self.jar("next-height.jar")
+
+    def test_invalid_absolute_constants_and_unchanged_filter_guard_refuse_all_writes(self):
+        for value in [
+            None, 5, "5", [], {},
+            dict(absolute=True), dict(absolute=1.5), dict(absolute=-32769),
+            dict(absolute=32768), dict(above_bottom=0), dict(below_top=0),
+            dict(relative_to_sea_level=0),
+            dict(absolute=0, above_bottom=0), dict(absolute=0, extra=True),
+            dict(type="minecraft:constant"), dict(type="minecraft:constant", value=1),
+            dict(type="minecraft:constant", value=dict(absolute=True)),
+            dict(type="minecraft:constant", value=dict(absolute=32768)),
+            dict(type="minecraft:constant", value=dict(absolute=-32769)),
+            dict(type="minecraft:constant", value=dict(above_bottom=0)),
+            dict(type="minecraft:constant", value=dict(below_top=0)),
+            dict(type="minecraft:constant", value=dict(relative_to_sea_level=0)),
+            dict(type="minecraft:constant", value=dict(absolute=0, below_top=0)),
+            dict(type="minecraft:constant", value=dict(absolute=0), absolute=0),
+            dict(type="minecraft:constant", absolute=0),
+            dict(type="minecraft:constant", value=dict(absolute=0), plateau=2),
+            dict(type="constant", value=dict(absolute=0)),
+            dict(type="demo:constant", value=dict(absolute=0)),
+        ]:
+            with self.subTest(height=value):
+                self.steps[2]["height"] = value
+                self.assertIn("review", self.run_import("--write", status=1)["ores"][0])
+                self.assertFalse(self.output.exists())
+
+        self.steps[2]["height"] = dict(absolute=5)
+        self.steps[-1]["type"] = "demo:unreviewed"
+        report = self.run_import("--write", status=1)
+        self.assertIn("filter", report["ores"][0]["review"])
+        self.assertFalse(self.output.exists())
+
     def test_literal_count_providers_stage_exact_shapes_and_update(self):
         def assert_staged_placement():
             expected = (json.dumps(self.data[PLACED], indent=2, ensure_ascii=False) + "\n").encode()
