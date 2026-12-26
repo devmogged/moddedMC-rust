@@ -188,11 +188,6 @@ fn floor_supported(state: u32, sandy: bool) -> bool {
     soil(state, "minecraft:sand") || (!sandy && soil(state, "farmersdelight:dirt"))
 }
 
-/// Same loaded-cell predicate as Level.isEmptyBlock in cultivated and wild crop growth.
-pub(super) fn empty_plant_space(state: u32) -> bool {
-    states().is_some_and(|ids| ids.is_air(state))
-}
-
 fn upper(pos: Pos) -> Pos {
     offset(pos, 0, 1, 0)
 }
