@@ -165,6 +165,8 @@ def single_cut(case, pos, drops, wrong, *, wrong_tool, forced_fortune=False):
 
 
 def board_steps(cases, *, forced_fortune=False):
+    if forced_fortune and len(cases) > MAX_BOARD_ROLLS:
+        raise ValueError("more than 512 forced Fortune board cuts; narrow the selection")
     if forced_fortune and any(
         "rolls" in case or any("chance" in product for product in case["products"])
         for case in cases

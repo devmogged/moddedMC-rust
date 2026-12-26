@@ -11,13 +11,17 @@ import zipfile
 
 import port_blocks as blocks
 import port_factory_strength as strength
-from port_classfile import constructor
+from port_classfile import class_members, constructor
 from port_conditions import MOD_ID
 from port_items import Registrations, method_groups
 from port_jar import MAX_MEMBER, decode, identifier
 
 FABRIC = "fabric.mod.json"
 VERSION = "1.20.1"
+# The version and digest describe the closed alias vocabulary already reviewed
+# in the source. No mapping archive is loaded or fetched by this reader.
+MAPPING_REFERENCE = "net.fabricmc:yarn:1.20.1+build.10:v2"
+MAPPING_REFERENCE_SHA256 = "5444b470f35b892862908bb27314c0b5b325369fd60896d8d809e635d5371bea"
 OBJ = "Ljava/lang/Object;"
 STR = "Ljava/lang/String;"
 SUP = "Ljava/util/function/Supplier;"
@@ -72,7 +76,7 @@ def require(condition, reason):
 
 def literal(body):
     require(body[:2] == [("STATIC",), ("NEW", BLOCK)], "not a direct vanilla block supplier")
-    require(any(step[:2] == ("INVOKEVIRTUAL", PROPS) and step[2] in {"method_9632", "method_9629"}
+    require(any(len(step) >= 3 and step[:2] == ("INVOKEVIRTUAL", PROPS) and step[2] in {"method_9632", "method_9629"}
                 for step in body), "no literal strength override")
     ops = [op if op[0] == "FLOAT" else ALIASES.get(op, ("?",)) for op in body[1:]]
     require(("?",) not in ops, "unmapped Fabric block operand")
@@ -117,7 +121,33 @@ def service_chain(methods, classes, read, field, getter, helper):
                 ("PUTFIELD", *body[2][1:]), L0, body[2], ("ARETURN",)], "unverified helper dispatch")
     writes = sum(op == body[8] for ops in methods.values() for op in ops)
     require(writes == 1, "ambiguous helper dispatch")
-    return factory
+    return factory, body[2]
+
+
+def verify_helper_writes(inventory, read, field):
+    """Check direct top-level writes and constant setter handles, not reflection."""
+    _, owner, field_name, descriptor = field
+    require(re.fullmatch(r"[A-Za-z_$][A-Za-z0-9_$]*", field_name, re.ASCII)
+            and descriptor.isascii(), "unverified helper field encoding")
+    name_marker, type_marker = field_name.encode("ascii"), descriptor.encode("ascii")
+    selected = Registrations()
+    # A writer outside the registry marker classes must still have the exact
+    # field name/descriptor in its constant pool. Select both (including owner
+    # aliases) rather than looking only for a direct PlatformImpl owner.
+    selected.markers = (type_marker,)
+    for name in inventory.paths:
+        if name.startswith("META-INF/"):
+            continue
+        raw = read(name, "class", MAX_MEMBER)
+        if name_marker in raw and type_marker in raw:
+            selected("class", name, raw)
+    rows, = method_groups([selected], "--settings")
+    # The existing settings reader scans PUTFIELD and constant REF_putField
+    # handles independently of branch/exception-handler normalization.
+    writes = [op for (_owner, name, _descriptor), ops in rows.items() if name == "<writes>"
+              for op in ops if op[0] in {"PUTFIELD", "SETTER"} and op[2:] == (field_name, descriptor)]
+    require(writes == [("PUTFIELD", owner, field_name, descriptor)],
+            "ambiguous helper dispatch across top-level field writes")
 
 
 def forwarding(methods, factory, create, interface):
@@ -167,7 +197,7 @@ def declarations(methods, classes, read, ns):
     interface = saved[3][1:-1]
     fields = set(methods.get((owner, "<fields>", "-"), []))
     require(saved[3] == f"L{interface};" and ("STATIC", *saved[2:]) in fields, "mutable wrapper")
-    factory = service_chain(methods, classes, read, code[1], code[2], create[1])
+    factory, helper_field = service_chain(methods, classes, read, code[1], code[2], create[1])
     wrapper = forwarding(methods, factory, create, interface)
     sources = [key for key, ops in methods.items() if BLOCK_REG in ops]
     require(sources == [reg[4:]], "multiple block registry sources")
@@ -193,7 +223,7 @@ def declarations(methods, classes, read, ns):
         require(key not in rows and target not in seen, "ambiguous block registration")
         rows[key] = supplier[4:]
         seen.add(target)
-    return wrapper, rows
+    return wrapper, rows, helper_field
 
 
 def analyze(release):
@@ -201,41 +231,55 @@ def analyze(release):
     if ("other", FABRIC) not in release.hashes:
         return {}, {}
     checks, review = {}, {}
-    with zipfile.ZipFile(release.source_path) as jar:
-        def read(name, kind="other", limit=65536):
-            try:
-                info = jar.getinfo(name)
-            except KeyError as error:
-                raise ValueError("missing " + name) from error
-            require((kind, name) in release.hashes and info.file_size <= limit, "unknown or oversized " + name)
-            raw = jar.read(name)
-            if hashlib.sha256(raw).hexdigest() != release.hashes[kind, name]:
-                raise ValueError("release changed during material analysis")
-            return raw
+    inventory = class_members(release.hashes)
+    # A versioned member can alter our proof of unique top-level registration.
+    # This reader deliberately does not infer version-dependent service selection.
+    if inventory.conservative_shadows:
+        return {}, {FABRIC: "versioned class members require separate review"}
+    with release.source_path.open("rb") as source:
+        if hashlib.file_digest(source, "sha256").hexdigest() != release.sha256:
+            raise ValueError("release changed before material analysis")
+        source.seek(0)
+        with zipfile.ZipFile(source) as jar:
+            def read(name, kind="other", limit=65536):
+                try:
+                    info = jar.getinfo(name)
+                except KeyError as error:
+                    raise ValueError("missing " + name) from error
+                require((kind, name) in release.hashes and info.orig_filename == name
+                        and info.filename == name and info.file_size <= limit, "unknown or oversized " + name)
+                raw = jar.read(name)
+                if hashlib.sha256(raw).hexdigest() != release.hashes[kind, name]:
+                    raise ValueError("release changed during material analysis")
+                return raw
 
-        manifest, _ = decode(read(FABRIC), FABRIC)
-        deps = manifest.get("depends") if isinstance(manifest, dict) else None
-        if not isinstance(deps, dict) or deps.get("minecraft") != VERSION:
-            return {}, {FABRIC: "expected exact Minecraft 1.20.1"}
-        ns = manifest.get("id")
-        if not isinstance(ns, str) or not MOD_ID.fullmatch(ns) or not identifier(ns) or ns == "minecraft":
-            return {}, {FABRIC: "invalid mod ID"}
-        tables, classes = Registrations(), Registrations()
-        classes.markers = (LOADER.encode(),)
-        tables.markers = (*classes.markers, CREATE.encode(), REGISTER.encode(), PROPS.encode(),
-                          b"getRegistryHelper", BLOCK_KEY[2].encode(), BLOCK_REG[2].encode())
-        for kind, name in release.hashes:
-            if kind == "class" and not name.startswith("META-INF/"):
-                raw = read(name, kind, MAX_MEMBER)
-                tables(kind, name, raw)
-                classes(kind, name, raw)
-        methods = next(method_groups([tables], "--tables"))
-        # Only the straight-line reader preserves the service's Class literal.
-        literals = next(method_groups([classes], "--goals"))
-        try:
-            wrapper, rows = declarations(methods, literals, read, ns)
-        except ValueError as error:
-            return {}, {ns + ":*": str(error)}
+            manifest, _ = decode(read(FABRIC), FABRIC)
+            deps = manifest.get("depends") if isinstance(manifest, dict) else None
+            if not isinstance(deps, dict) or deps.get("minecraft") != VERSION:
+                return {}, {FABRIC: "expected exact Minecraft 1.20.1"}
+            ns = manifest.get("id")
+            if not isinstance(ns, str) or not MOD_ID.fullmatch(ns) or not identifier(ns) or ns == "minecraft":
+                return {}, {FABRIC: "invalid mod ID"}
+            tables, classes = Registrations(), Registrations()
+            classes.markers = (LOADER.encode(),)
+            tables.markers = (*classes.markers, CREATE.encode(), REGISTER.encode(), PROPS.encode(),
+                              b"getRegistryHelper", BLOCK_KEY[2].encode(), BLOCK_REG[2].encode())
+            for name in inventory.paths:
+                if not name.startswith("META-INF/"):
+                    raw = read(name, "class", MAX_MEMBER)
+                    tables("class", name, raw)
+                    classes("class", name, raw)
+            methods, = method_groups([tables], "--tables")
+            # Only the straight-line reader preserves the service's Class literal.
+            literals, = method_groups([classes], "--goals")
+            try:
+                wrapper, rows, helper_field = declarations(methods, literals, read, ns)
+                verify_helper_writes(inventory, read, helper_field)
+            except ValueError as error:
+                return {}, {ns + ":*": str(error)}
+        source.seek(0)
+        if hashlib.file_digest(source, "sha256").hexdigest() != release.sha256:
+            raise ValueError("release changed after material analysis")
     for key, factory in rows.items():
         try:
             expected, overload = literal(methods.get(factory, []))
@@ -244,5 +288,7 @@ def analyze(release):
             continue
         checks[key] = dict(path=key, expected=expected, factory_strength=dict(
             factory=list(factory), constructor=BLOCK, arguments=overload, wrapper=wrapper,
-            basis="Fabric 1.20.1 top-level service declaration only; runtime selection unverified"))
+            mapping_reference=MAPPING_REFERENCE, mapping_reference_sha256=MAPPING_REFERENCE_SHA256,
+            basis=("Fabric 1.20.1 top-level service declaration and direct field writes only; "
+                   "dynamic or runtime selection unverified")))
     return checks, review

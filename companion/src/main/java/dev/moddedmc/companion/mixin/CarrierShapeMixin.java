@@ -23,7 +23,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-/** A partial block on a full-cube carrier must not cull, shade or block like that cube. */
+/** Logical render and movement geometry can differ from the stock wire state's geometry. */
 @Mixin(BlockBehaviour.BlockStateBase.class)
 abstract class CarrierShapeMixin {
     // Use ordinary player mining modifiers and input. The server owns damage, drops and completion.
@@ -129,11 +129,13 @@ abstract class CarrierShapeMixin {
     @Inject(method = {"getFaceOcclusionShape", "getOcclusionShape"}, at = @At("HEAD"), cancellable = true)
     private void moddedmc$occlusion(CallbackInfoReturnable<VoxelShape> result) {
         if (moddedmc$transparent()) result.setReturnValue(Shapes.empty());
+        else if (moddedmc$opaqueLeaf()) result.setReturnValue(Shapes.block());
     }
 
     @Inject(method = {"isSolidRender", "canOcclude"}, at = @At("HEAD"), cancellable = true)
     private void moddedmc$notSolid(CallbackInfoReturnable<Boolean> result) {
         if (moddedmc$transparent()) result.setReturnValue(false);
+        else if (moddedmc$opaqueLeaf()) result.setReturnValue(true);
     }
 
     @Inject(method = "isCollisionShapeFullBlock", at = @At("HEAD"), cancellable = true)
@@ -153,11 +155,13 @@ abstract class CarrierShapeMixin {
     @Inject(method = "propagatesSkylightDown", at = @At("HEAD"), cancellable = true)
     private void moddedmc$skylight(CallbackInfoReturnable<Boolean> result) {
         if (moddedmc$transparent()) result.setReturnValue(true);
+        else if (moddedmc$opaqueLeaf()) result.setReturnValue(false);
     }
 
     @Inject(method = "getLightDampening", at = @At("HEAD"), cancellable = true)
     private void moddedmc$light(CallbackInfoReturnable<Integer> result) {
         if (moddedmc$transparent()) result.setReturnValue(0);
+        else if (moddedmc$opaqueLeaf()) result.setReturnValue(15);
     }
 
     @Inject(method = "getLightEmission", at = @At("RETURN"), cancellable = true)
@@ -175,6 +179,11 @@ abstract class CarrierShapeMixin {
     private void moddedmc$glassFaces(BlockState neighbor, Direction direction, CallbackInfoReturnable<Boolean> result) {
         var skip = Companion.glassSkipRendering((BlockState)(Object)this, neighbor);
         if (skip != null) result.setReturnValue(skip);
+    }
+
+    @Unique
+    private boolean moddedmc$opaqueLeaf() {
+        return Companion.opaqueLeafCarrier((BlockState)(Object)this);
     }
 
     @Unique

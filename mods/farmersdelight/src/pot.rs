@@ -427,8 +427,8 @@ pub(super) fn register(
         },
         Some(crate::place_block),
     )?;
-    // The release uses metal map color and lantern sounds. The dry cauldron
-    // and wet slab are physical templates only, not mining materials.
+    // The dry cauldron and wet slab are physical templates only. The
+    // release's registered material is metal with lantern sounds.
     content.set_block_material(
         registry,
         ID,

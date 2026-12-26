@@ -31,14 +31,15 @@ use crate::{
     release_layouts::{
         ELECTRIC_MOTOR_SCROLL, ELECTRIC_MOTOR_TARGET, ELECTRIC_PUMP_SCROLL, ELECTRIC_PUMP_TARGET,
     },
+    release_saved_fields::SavedFields as Charge,
     wire_graph::{BlockPos, NodeRotation},
 };
 
-pub(crate) const MOTOR: &str = "createaddition:electric_motor";
-pub(crate) const ALTERNATOR: &str = "createaddition:alternator";
-const CREATIVE: &str = "createaddition:creative_energy";
+pub(crate) const MOTOR: &str = crate::release_machine_owners::ELECTRIC_MOTOR[0];
+pub(crate) const ALTERNATOR: &str = crate::release_machine_owners::ALTERNATOR[0];
+const CREATIVE: &str = crate::release_machine_owners::CREATIVE_ENERGY[0];
 pub(crate) const PUMP: &str = crate::release_machine_owners::ELECTRIC_PUMP[0];
-pub(crate) const SERVO: &str = "createaddition:servo_motor";
+pub(crate) const SERVO: &str = crate::release_machine_owners::SERVO_MOTOR[0];
 pub(crate) const MOUNTED_KINETIC_IDS: [&str; 2] = [MOTOR, ALTERNATOR];
 const FACES: [&str; 6] = ["down", "up", "north", "south", "west", "east"];
 const OFFSETS: [[i32; 3]; 6] = [
@@ -320,9 +321,7 @@ impl Machine {
         let mut machine = Self::new(kind, incarnation);
         machine.restore_pending = true;
         if let Ok(data) = fastnbt::from_bytes::<HashMap<String, Value>>(nbt) {
-            if let Some(Value::Int(energy)) = data.get("energy") {
-                machine.energy.energy = *energy;
-            }
+            machine.energy.energy = Charge::read(&data).charge;
             if let Some(Value::Int(rpm)) = data.get("ScrollValue") {
                 machine.rpm = kind.clamp_rpm(*rpm);
             }
@@ -346,7 +345,10 @@ impl Machine {
             self.servo.save(data);
         }
         if !matches!(self.kind, Kind::Creative) {
-            data.insert("energy".into(), Value::Int(self.energy.energy));
+            Charge {
+                charge: self.energy.energy,
+            }
+            .write_to(data);
         }
         if matches!(self.kind, Kind::Motor { .. }) {
             data.insert("ScrollValue".into(), Value::Int(self.rpm));
@@ -2404,6 +2406,54 @@ pub fn command(tag: u64, command: Command<'_>) -> i32 {
 #[cfg(test)]
 mod mounted_tests {
     use super::*;
+
+    #[test]
+    fn released_charge_codec_preserves_machine_native_missing_malformed_and_signed_values() {
+        for kind in [
+            Kind::Motor {
+                facing: 2,
+                powered: false,
+            },
+            Kind::Alternator { facing: 2 },
+            Kind::Pump {
+                facing: 2,
+                powered: false,
+                wet: false,
+            },
+            Kind::Servo {
+                facing: 2,
+                powered: false,
+                roll: 0,
+            },
+            Kind::Creative,
+        ] {
+            for (raw, expected) in [
+                (None, 0),
+                (Some(Value::Long(42)), 0),
+                (Some(Value::Int(-9)), -9),
+                (Some(Value::Int(i32::MAX)), i32::MAX),
+            ] {
+                let source: HashMap<String, Value> =
+                    raw.map(|v| ("energy".into(), v)).into_iter().collect();
+                let restored = Machine::restore(kind, 1, &fastnbt::to_bytes(&source).unwrap());
+                assert_eq!(restored.energy.energy, expected);
+                let mut saved = HashMap::from([
+                    ("energy".into(), Value::Int(91)),
+                    ("unrelated".into(), Value::Int(77)),
+                ]);
+                restored.save_fields(&mut saved);
+                assert_eq!(
+                    saved.get("energy"),
+                    Some(&Value::Int(if kind == Kind::Creative {
+                        91
+                    } else {
+                        expected
+                    }))
+                );
+                assert_eq!(saved.get("unrelated"), Some(&Value::Int(77)));
+            }
+        }
+    }
 
     #[test]
     fn mounted_motor_power_rejects_missing_or_replaced_sources() {

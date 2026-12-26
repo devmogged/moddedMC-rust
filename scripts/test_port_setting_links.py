@@ -100,6 +100,8 @@ class SettingLinksTest(JavaFixture):
         row["triage"] = port_hooks.triage(row, {"target.canUse": dict(candidate="moddedmc:mob_ai.add_vanilla_goal")})
         port_hooks.bind_settings(row)
         selected = dict(feederChance=dict(declaring="demo/Feeder", keys=["chance"], descriptor="STATIC:D"))
+        # A builder key may have the same spelling without identifying a Java field.
+        selected["builderValue"] = dict(declaring="demo/Feeder", keys=["chance"], defaults=[0.25])
         result = dict(port_plan.setting_read_plan(row, selected))[site]
         self.assertEqual(result["activity"], "unknown")
         self.assertEqual(result["targets"], ["target.canUse"])

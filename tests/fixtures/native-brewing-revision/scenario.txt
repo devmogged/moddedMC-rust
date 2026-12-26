@@ -1,0 +1,123 @@
+# Future stock native #616 brewing-index acceptance only; not part of automatic scenario discovery.
+# -Seed 12345 -ViewDistance 3 -SimulationDistance 3
+# A = dynamic nonstandard side input/top reagent; B = exact potion predicate; S = ordinary stand.
+# No mods, no player inventory edits, no runtime/qualified-pin claim from this file alone.
+datapack tests/fixtures/native-brewing-revision/datapack native-brewing-revision
+start
+botstart observer
+await 45 ^\[bot\] joined as observer at .+$
+cmd gamemode spectator observer
+cmd tp observer 1030.5 307 1030.5
+cmd forceload add 1024 1024
+await-cmd 30 ^Seed: \[12345\]$ && execute in minecraft:overworld run seed
+await-cmd 15 ^.*\bBREW_REV_WARM_READY$ && execute if loaded 1028 300 1028 if loaded 1028 301 1028 if loaded 1029 300 1028 if loaded 1032 300 1028 if loaded 1032 301 1028 if loaded 1033 300 1028 if loaded 1036 300 1028 if entity @a[name=observer,gamemode=spectator,x=1030.5,y=307,z=1030.5,distance=..1] run say BREW_REV_WARM_READY
+cmd gamerule minecraft:spawn_mobs false
+cmd tick freeze
+await 10 The game is frozen
+cmd fill 1026 299 1026 1038 299 1030 minecraft:stone
+cmd fill 1026 300 1026 1038 303 1030 minecraft:air
+cmd setblock 1028 300 1028 minecraft:brewing_stand
+cmd setblock 1032 300 1028 minecraft:brewing_stand
+cmd setblock 1036 300 1028 minecraft:brewing_stand
+cmd setblock 1028 301 1028 minecraft:hopper[facing=down]
+cmd setblock 1032 301 1028 minecraft:hopper[facing=down]
+cmd setblock 1029 300 1028 minecraft:hopper[facing=west]
+cmd setblock 1033 300 1028 minecraft:hopper[facing=west]
+await-cmd 15 ^.*\bBREW_REV_GEOMETRY$ && execute if block 1028 300 1028 minecraft:brewing_stand if block 1032 300 1028 minecraft:brewing_stand if block 1036 300 1028 minecraft:brewing_stand if block 1028 301 1028 minecraft:hopper[facing=down] if block 1029 300 1028 minecraft:hopper[facing=west] if block 1032 301 1028 minecraft:hopper[facing=down] if block 1033 300 1028 minecraft:hopper[facing=west] run say BREW_REV_GEOMETRY
+# The actual pack is enabled on this fresh boot, then disabled before any brewing input is offered.
+await-cmd 30 Unlocked 1 recipe|already knows && recipe give observer brewing_revision:sentinel
+cmd datapack disable "file/native-brewing-revision"
+await-cmd 30 Unknown recipe: .*brewing_revision:sentinel$ && recipe take observer brewing_revision:sentinel
+cmd item replace block 1029 300 1028 container.0 with minecraft:paper 1
+cmd item replace block 1028 301 1028 container.0 with minecraft:cobblestone 1
+cmd item replace block 1028 300 1028 container.4 with minecraft:blaze_powder 1
+cmd item replace block 1036 300 1028 container.0 with minecraft:potion[minecraft:potion_contents={potion:"minecraft:water"}] 1
+cmd item replace block 1036 300 1028 container.3 with minecraft:nether_wart 1
+cmd item replace block 1036 300 1028 container.4 with minecraft:blaze_powder 1
+await-cmd 15 ^.*\bBREW_REV_DISABLED_OFFER$ && execute if data block 1029 300 1028 Items[{Slot:0b,id:"minecraft:paper",count:1}] unless data block 1029 300 1028 Items[1] if data block 1028 301 1028 Items[{Slot:0b,id:"minecraft:cobblestone",count:1}] unless data block 1028 301 1028 Items[1] if data block 1028 300 1028 Items[{Slot:4b,id:"minecraft:blaze_powder",count:1}] unless data block 1028 300 1028 Items[{Slot:0b}] unless data block 1028 300 1028 Items[{Slot:3b}] if data block 1036 300 1028 Items[{Slot:0b,id:"minecraft:potion",count:1,components:{"minecraft:potion_contents":{potion:"minecraft:water"}}}] if data block 1036 300 1028 Items[{Slot:3b,id:"minecraft:nether_wart",count:1}] if data block 1036 300 1028 Items[{Slot:4b,id:"minecraft:blaze_powder",count:1}] run say BREW_REV_DISABLED_OFFER
+await-cmd 10 ^The game time is [0-9]+ tick\(s\)$ && execute in minecraft:overworld run time query gametime
+cmd tick sprint 450t
+await 60 ^\[bot\] chat: .*commands\.tick\.sprint\.report
+await-cmd 10 ^The game time is [0-9]+ tick\(s\)$ && execute in minecraft:overworld run time query gametime
+await-cmd 15 ^.*\bBREW_REV_DISABLED_REFUSED$ && execute if data block 1029 300 1028 Items[{Slot:0b,id:"minecraft:paper",count:1}] unless data block 1029 300 1028 Items[1] if data block 1028 301 1028 Items[{Slot:0b,id:"minecraft:cobblestone",count:1}] unless data block 1028 301 1028 Items[1] unless data block 1028 300 1028 Items[0] if data block 1028 300 1028 {BrewTime:0,Fuel:20} run say BREW_REV_DISABLED_REFUSED
+await-cmd 15 ^.*\bBREW_REV_STOCK_AWKWARD$ && execute if data block 1036 300 1028 Items[{Slot:0b,id:"minecraft:potion",count:1,components:{"minecraft:potion_contents":{potion:"minecraft:awkward"}}}] unless data block 1036 300 1028 Items[{Slot:1b}] unless data block 1036 300 1028 Items[{Slot:2b}] unless data block 1036 300 1028 Items[{Slot:3b}] unless data block 1036 300 1028 Items[{Slot:4b}] if data block 1036 300 1028 {BrewTime:0,Fuel:19} run say BREW_REV_STOCK_AWKWARD
+# Warm reload, with A's exact previously refused items still in their actual hoppers.
+cmd datapack enable "file/native-brewing-revision" last
+await-cmd 30 Unlocked 1 recipe|already knows && recipe give observer brewing_revision:sentinel
+cmd item replace block 1032 300 1028 container.0 with minecraft:potion[minecraft:potion_contents={potion:"minecraft:water"}] 1
+cmd item replace block 1032 300 1028 container.1 with minecraft:potion[minecraft:potion_contents={potion:"minecraft:awkward"}] 1
+cmd item replace block 1032 301 1028 container.0 with minecraft:quartz 1
+cmd item replace block 1032 300 1028 container.4 with minecraft:blaze_powder 1
+await-cmd 15 ^.*\bBREW_REV_ENABLED_OFFER$ && execute if data block 1029 300 1028 Items[{Slot:0b,id:"minecraft:paper",count:1}] unless data block 1029 300 1028 Items[1] if data block 1028 301 1028 Items[{Slot:0b,id:"minecraft:cobblestone",count:1}] unless data block 1028 301 1028 Items[1] unless data block 1028 300 1028 Items[0] if data block 1028 300 1028 {BrewTime:0,Fuel:20} if data block 1032 300 1028 Items[{Slot:0b,id:"minecraft:potion",count:1,components:{"minecraft:potion_contents":{potion:"minecraft:water"}}}] if data block 1032 300 1028 Items[{Slot:1b,id:"minecraft:potion",count:1,components:{"minecraft:potion_contents":{potion:"minecraft:awkward"}}}] if data block 1032 301 1028 Items[{Slot:0b,id:"minecraft:quartz",count:1}] if data block 1032 300 1028 Items[{Slot:4b,id:"minecraft:blaze_powder",count:1}] run say BREW_REV_ENABLED_OFFER
+await-cmd 10 ^The game time is [0-9]+ tick\(s\)$ && execute in minecraft:overworld run time query gametime
+cmd tick sprint 20t
+await 60 ^\[bot\] chat: .*commands\.tick\.sprint\.report
+await-cmd 10 ^The game time is [0-9]+ tick\(s\)$ && execute in minecraft:overworld run time query gametime
+await-cmd 10 block data: (?:[1-9]|[1-9][0-9]|[1-3][0-9]{2}|400)$ && data get block 1028 300 1028 BrewTime
+await-cmd 10 block data: (?:[1-9]|[1-9][0-9]|[1-3][0-9]{2}|400)$ && data get block 1032 300 1028 BrewTime
+await-cmd 15 ^.*\bBREW_REV_ENABLED_ADMITTED$ && execute if data block 1028 300 1028 Items[{Slot:0b,id:"minecraft:paper",count:1}] if data block 1028 300 1028 Items[{Slot:3b,id:"minecraft:cobblestone",count:1}] unless data block 1028 300 1028 Items[{Slot:1b}] unless data block 1028 300 1028 Items[{Slot:2b}] unless data block 1028 300 1028 Items[{Slot:4b}] unless data block 1029 300 1028 Items[0] unless data block 1028 301 1028 Items[0] if data block 1032 300 1028 Items[{Slot:0b,id:"minecraft:potion",count:1,components:{"minecraft:potion_contents":{potion:"minecraft:water"}}}] if data block 1032 300 1028 Items[{Slot:1b,id:"minecraft:potion",count:1,components:{"minecraft:potion_contents":{potion:"minecraft:awkward"}}}] unless data block 1032 300 1028 Items[{Slot:2b}] if data block 1032 300 1028 Items[{Slot:3b,id:"minecraft:quartz",count:1}] unless data block 1032 300 1028 Items[{Slot:4b}] unless data block 1032 301 1028 Items[0] if data block 1028 300 1028 {Fuel:19} if data block 1032 300 1028 {Fuel:19} run say BREW_REV_ENABLED_ADMITTED
+await-cmd 10 ^The game time is [0-9]+ tick\(s\)$ && execute in minecraft:overworld run time query gametime
+cmd tick sprint 450t
+await 60 ^\[bot\] chat: .*commands\.tick\.sprint\.report
+await-cmd 10 ^The game time is [0-9]+ tick\(s\)$ && execute in minecraft:overworld run time query gametime
+await-cmd 15 ^.*\bBREW_REV_ENABLED_A_PAID$ && execute if data block 1028 300 1028 Items[{Slot:0b,id:"minecraft:potion",count:1,components:{"minecraft:potion_contents":{potion:"minecraft:water"}}}] unless data block 1028 300 1028 Items[{Slot:1b}] unless data block 1028 300 1028 Items[{Slot:2b}] unless data block 1028 300 1028 Items[{Slot:3b}] unless data block 1028 300 1028 Items[{Slot:4b}] if data block 1028 300 1028 {BrewTime:0,Fuel:19} unless data block 1029 300 1028 Items[0] unless data block 1028 301 1028 Items[0] run say BREW_REV_ENABLED_A_PAID
+await-cmd 15 ^.*\bBREW_REV_ENABLED_B_PAID$ && execute if data block 1032 300 1028 Items[{Slot:0b,id:"minecraft:splash_potion",count:1,components:{"minecraft:potion_contents":{potion:"minecraft:awkward"}}}] if data block 1032 300 1028 Items[{Slot:1b,id:"minecraft:potion",count:1,components:{"minecraft:potion_contents":{potion:"minecraft:awkward"}}}] unless data block 1032 300 1028 Items[{Slot:2b}] unless data block 1032 300 1028 Items[{Slot:3b}] unless data block 1032 300 1028 Items[{Slot:4b}] if data block 1032 300 1028 {BrewTime:0,Fuel:19} unless data block 1032 301 1028 Items[0] unless data block 1033 300 1028 Items[0] run say BREW_REV_ENABLED_B_PAID
+# Reset only the measured A output administratively (not a player-custody test), and start a new real paid cycle.
+cmd item replace block 1028 300 1028 container.0 with minecraft:air
+cmd item replace block 1029 300 1028 container.0 with minecraft:paper 1
+cmd item replace block 1028 301 1028 container.0 with minecraft:cobblestone 1
+await-cmd 15 ^.*\bBREW_REV_CANCEL_OFFER$ && execute if data block 1029 300 1028 Items[{Slot:0b,id:"minecraft:paper",count:1}] unless data block 1029 300 1028 Items[1] if data block 1028 301 1028 Items[{Slot:0b,id:"minecraft:cobblestone",count:1}] unless data block 1028 301 1028 Items[1] unless data block 1028 300 1028 Items[0] if data block 1028 300 1028 {BrewTime:0,Fuel:19} run say BREW_REV_CANCEL_OFFER
+await-cmd 10 ^The game time is [0-9]+ tick\(s\)$ && execute in minecraft:overworld run time query gametime
+cmd tick sprint 20t
+await 60 ^\[bot\] chat: .*commands\.tick\.sprint\.report
+await-cmd 10 ^The game time is [0-9]+ tick\(s\)$ && execute in minecraft:overworld run time query gametime
+await-cmd 10 block data: (?:[1-9]|[1-9][0-9]|[1-3][0-9]{2}|400)$ && data get block 1028 300 1028 BrewTime
+await-cmd 15 ^.*\bBREW_REV_CANCEL_ACTIVE$ && execute if data block 1028 300 1028 Items[{Slot:0b,id:"minecraft:paper",count:1}] if data block 1028 300 1028 Items[{Slot:3b,id:"minecraft:cobblestone",count:1}] unless data block 1028 300 1028 Items[{Slot:1b}] unless data block 1028 300 1028 Items[{Slot:2b}] unless data block 1028 300 1028 Items[{Slot:4b}] unless data block 1029 300 1028 Items[0] unless data block 1028 301 1028 Items[0] if data block 1028 300 1028 {Fuel:18} run say BREW_REV_CANCEL_ACTIVE
+# Disable while the previously admitted batch is actively brewing; do not reinsert any of A's inputs.
+cmd datapack disable "file/native-brewing-revision"
+await-cmd 30 Unknown recipe: .*brewing_revision:sentinel$ && recipe take observer brewing_revision:sentinel
+cmd item replace block 1032 300 1028 container.0 with minecraft:potion[minecraft:potion_contents={potion:"minecraft:water"}] 1
+cmd item replace block 1032 301 1028 container.0 with minecraft:quartz 1
+cmd item replace block 1033 300 1028 container.0 with minecraft:paper 1
+cmd item replace block 1036 300 1028 container.3 with minecraft:magma_cream 1
+await-cmd 15 ^.*\bBREW_REV_DISABLED_AGAIN_OFFER$ && execute if data block 1028 300 1028 Items[{Slot:0b,id:"minecraft:paper",count:1}] if data block 1028 300 1028 Items[{Slot:3b,id:"minecraft:cobblestone",count:1}] unless data block 1028 300 1028 Items[{Slot:1b}] unless data block 1028 300 1028 Items[{Slot:2b}] unless data block 1028 300 1028 Items[{Slot:4b}] unless data block 1029 300 1028 Items[0] unless data block 1028 301 1028 Items[0] if data block 1028 300 1028 {Fuel:18} if data block 1032 300 1028 Items[{Slot:0b,id:"minecraft:potion",count:1,components:{"minecraft:potion_contents":{potion:"minecraft:water"}}}] if data block 1032 300 1028 Items[{Slot:1b,id:"minecraft:potion",count:1,components:{"minecraft:potion_contents":{potion:"minecraft:awkward"}}}] unless data block 1032 300 1028 Items[{Slot:2b}] unless data block 1032 300 1028 Items[{Slot:3b}] unless data block 1032 300 1028 Items[{Slot:4b}] if data block 1032 301 1028 Items[{Slot:0b,id:"minecraft:quartz",count:1}] if data block 1033 300 1028 Items[{Slot:0b,id:"minecraft:paper",count:1}] if data block 1036 300 1028 Items[{Slot:0b,id:"minecraft:potion",count:1,components:{"minecraft:potion_contents":{potion:"minecraft:awkward"}}}] if data block 1036 300 1028 Items[{Slot:3b,id:"minecraft:magma_cream",count:1}] run say BREW_REV_DISABLED_AGAIN_OFFER
+await-cmd 10 ^The game time is [0-9]+ tick\(s\)$ && execute in minecraft:overworld run time query gametime
+cmd tick sprint 450t
+await 60 ^\[bot\] chat: .*commands\.tick\.sprint\.report
+await-cmd 10 ^The game time is [0-9]+ tick\(s\)$ && execute in minecraft:overworld run time query gametime
+await-cmd 15 ^.*\bBREW_REV_CANCELLED_UNSPENT$ && execute if data block 1028 300 1028 Items[{Slot:0b,id:"minecraft:paper",count:1}] if data block 1028 300 1028 Items[{Slot:3b,id:"minecraft:cobblestone",count:1}] unless data block 1028 300 1028 Items[{Slot:1b}] unless data block 1028 300 1028 Items[{Slot:2b}] unless data block 1028 300 1028 Items[{Slot:4b}] unless data block 1029 300 1028 Items[0] unless data block 1028 301 1028 Items[0] if data block 1028 300 1028 {BrewTime:0,Fuel:18} run say BREW_REV_CANCELLED_UNSPENT
+await-cmd 15 ^.*\bBREW_REV_DISABLED_AGAIN_REFUSED$ && execute if data block 1032 300 1028 Items[{Slot:0b,id:"minecraft:potion",count:1,components:{"minecraft:potion_contents":{potion:"minecraft:water"}}}] if data block 1032 300 1028 Items[{Slot:1b,id:"minecraft:potion",count:1,components:{"minecraft:potion_contents":{potion:"minecraft:awkward"}}}] unless data block 1032 300 1028 Items[{Slot:2b}] unless data block 1032 300 1028 Items[{Slot:3b}] unless data block 1032 300 1028 Items[{Slot:4b}] if data block 1032 300 1028 {BrewTime:0,Fuel:19} if data block 1032 301 1028 Items[{Slot:0b,id:"minecraft:quartz",count:1}] unless data block 1032 301 1028 Items[1] if data block 1033 300 1028 Items[{Slot:0b,id:"minecraft:paper",count:1}] unless data block 1033 300 1028 Items[1] run say BREW_REV_DISABLED_AGAIN_REFUSED
+await-cmd 15 ^.*\bBREW_REV_STOCK_FIRE$ && execute if data block 1036 300 1028 Items[{Slot:0b,id:"minecraft:potion",count:1,components:{"minecraft:potion_contents":{potion:"minecraft:fire_resistance"}}}] unless data block 1036 300 1028 Items[{Slot:1b}] unless data block 1036 300 1028 Items[{Slot:2b}] unless data block 1036 300 1028 Items[{Slot:3b}] unless data block 1036 300 1028 Items[{Slot:4b}] if data block 1036 300 1028 {BrewTime:0,Fuel:18} run say BREW_REV_STOCK_FIRE
+cmd save-all flush
+await 25 Saved the game
+bot quit
+await 15 observer left the game
+stop
+# Cold boot must preserve the final disabled recipe selection, the cancelled batch and both unpaid hopper offers. Do not recreate a stand.
+start frozen
+botstart observer
+await 45 ^\[bot\] joined as observer at .+$
+cmd gamemode spectator observer
+cmd tp observer 1030.5 307 1030.5
+cmd forceload add 1024 1024
+await-cmd 30 ^Seed: \[12345\]$ && execute in minecraft:overworld run seed
+await-cmd 15 ^.*\bBREW_REV_COLD_READY$ && execute if loaded 1028 300 1028 if loaded 1028 301 1028 if loaded 1029 300 1028 if loaded 1032 300 1028 if loaded 1032 301 1028 if loaded 1033 300 1028 if loaded 1036 300 1028 if entity @a[name=observer,gamemode=spectator,x=1030.5,y=307,z=1030.5,distance=..1] run say BREW_REV_COLD_READY
+await-cmd 30 Unknown recipe: .*brewing_revision:sentinel$ && recipe take observer brewing_revision:sentinel
+await-cmd 15 ^.*\bBREW_REV_COLD_CANCELLED_UNSPENT$ && execute if data block 1028 300 1028 Items[{Slot:0b,id:"minecraft:paper",count:1}] if data block 1028 300 1028 Items[{Slot:3b,id:"minecraft:cobblestone",count:1}] unless data block 1028 300 1028 Items[{Slot:1b}] unless data block 1028 300 1028 Items[{Slot:2b}] unless data block 1028 300 1028 Items[{Slot:4b}] unless data block 1029 300 1028 Items[0] unless data block 1028 301 1028 Items[0] if data block 1028 300 1028 {BrewTime:0,Fuel:18} run say BREW_REV_COLD_CANCELLED_UNSPENT
+await-cmd 15 ^.*\bBREW_REV_COLD_REFUSED$ && execute if data block 1032 300 1028 Items[{Slot:0b,id:"minecraft:potion",count:1,components:{"minecraft:potion_contents":{potion:"minecraft:water"}}}] if data block 1032 300 1028 Items[{Slot:1b,id:"minecraft:potion",count:1,components:{"minecraft:potion_contents":{potion:"minecraft:awkward"}}}] unless data block 1032 300 1028 Items[{Slot:2b}] unless data block 1032 300 1028 Items[{Slot:3b}] unless data block 1032 300 1028 Items[{Slot:4b}] if data block 1032 300 1028 {BrewTime:0,Fuel:19} if data block 1032 301 1028 Items[{Slot:0b,id:"minecraft:quartz",count:1}] unless data block 1032 301 1028 Items[1] if data block 1033 300 1028 Items[{Slot:0b,id:"minecraft:paper",count:1}] unless data block 1033 300 1028 Items[1] run say BREW_REV_COLD_REFUSED
+await-cmd 15 ^.*\bBREW_REV_COLD_STOCK_FIRE$ && execute if data block 1036 300 1028 Items[{Slot:0b,id:"minecraft:potion",count:1,components:{"minecraft:potion_contents":{potion:"minecraft:fire_resistance"}}}] unless data block 1036 300 1028 Items[{Slot:1b}] unless data block 1036 300 1028 Items[{Slot:2b}] unless data block 1036 300 1028 Items[{Slot:3b}] unless data block 1036 300 1028 Items[{Slot:4b}] if data block 1036 300 1028 {BrewTime:0,Fuel:18} run say BREW_REV_COLD_STOCK_FIRE
+cmd item replace block 1036 300 1028 container.3 with minecraft:redstone 1
+await-cmd 15 ^.*\bBREW_REV_COLD_STOCK_OFFER$ && execute if data block 1036 300 1028 Items[{Slot:0b,id:"minecraft:potion",count:1,components:{"minecraft:potion_contents":{potion:"minecraft:fire_resistance"}}}] if data block 1036 300 1028 Items[{Slot:3b,id:"minecraft:redstone",count:1}] run say BREW_REV_COLD_STOCK_OFFER
+cmd tick freeze
+await 10 The game is frozen
+await-cmd 10 ^The game time is [0-9]+ tick\(s\)$ && execute in minecraft:overworld run time query gametime
+cmd tick sprint 450t
+await 60 ^\[bot\] chat: .*commands\.tick\.sprint\.report
+await-cmd 10 ^The game time is [0-9]+ tick\(s\)$ && execute in minecraft:overworld run time query gametime
+await-cmd 15 ^.*\bBREW_REV_COLD_STILL_UNSPENT$ && execute if data block 1028 300 1028 Items[{Slot:0b,id:"minecraft:paper",count:1}] if data block 1028 300 1028 Items[{Slot:3b,id:"minecraft:cobblestone",count:1}] unless data block 1028 300 1028 Items[{Slot:1b}] unless data block 1028 300 1028 Items[{Slot:2b}] unless data block 1028 300 1028 Items[{Slot:4b}] unless data block 1029 300 1028 Items[0] unless data block 1028 301 1028 Items[0] if data block 1028 300 1028 {BrewTime:0,Fuel:18} run say BREW_REV_COLD_STILL_UNSPENT
+await-cmd 15 ^.*\bBREW_REV_COLD_STILL_REFUSED$ && execute if data block 1032 300 1028 Items[{Slot:0b,id:"minecraft:potion",count:1,components:{"minecraft:potion_contents":{potion:"minecraft:water"}}}] if data block 1032 300 1028 Items[{Slot:1b,id:"minecraft:potion",count:1,components:{"minecraft:potion_contents":{potion:"minecraft:awkward"}}}] unless data block 1032 300 1028 Items[{Slot:2b}] unless data block 1032 300 1028 Items[{Slot:3b}] unless data block 1032 300 1028 Items[{Slot:4b}] if data block 1032 300 1028 {BrewTime:0,Fuel:19} if data block 1032 301 1028 Items[{Slot:0b,id:"minecraft:quartz",count:1}] unless data block 1032 301 1028 Items[1] if data block 1033 300 1028 Items[{Slot:0b,id:"minecraft:paper",count:1}] unless data block 1033 300 1028 Items[1] run say BREW_REV_COLD_STILL_REFUSED
+await-cmd 15 ^.*\bBREW_REV_COLD_STOCK_LONG$ && execute if data block 1036 300 1028 Items[{Slot:0b,id:"minecraft:potion",count:1,components:{"minecraft:potion_contents":{potion:"minecraft:long_fire_resistance"}}}] unless data block 1036 300 1028 Items[{Slot:1b}] unless data block 1036 300 1028 Items[{Slot:2b}] unless data block 1036 300 1028 Items[{Slot:3b}] unless data block 1036 300 1028 Items[{Slot:4b}] if data block 1036 300 1028 {BrewTime:0,Fuel:17} run say BREW_REV_COLD_STOCK_LONG
+bot quit
+await 15 observer left the game
+stop
+reject-log (?i)panicked|failed to register|\[bot\] error|moddedmc: loaded \S+ \S+ from|moddedmc: loaded [1-9]\d* mods in|moddedmc: (?:using local |cannot read local asset JAR)

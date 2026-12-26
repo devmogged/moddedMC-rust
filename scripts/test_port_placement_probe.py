@@ -70,6 +70,10 @@ class PlacementReader(JavaFixture):
                     Wrong(Properties p) { super(p); }
                     public boolean canBeReplaced(BlockPlaceContext ctx) { return false; }
                 }
+                class Private extends Block {
+                    Private(Properties p) { super(p); }
+                    private boolean canBeReplaced(BlockState s, BlockPlaceContext ctx) { return false; }
+                }
                 class Static extends Block {
                     Static(Properties p) { super(p); }
                     public static boolean canBeReplaced(BlockState s, BlockPlaceContext ctx) { return false; }
@@ -94,6 +98,7 @@ class PlacementReader(JavaFixture):
                         B.register("dynamic", () -> new Dynamic(Properties.ofFullCopy(Blocks.GRASS)));
                         B.register("inherited", () -> new Inherited(Properties.ofFullCopy(Blocks.GRASS)));
                         B.register("static", () -> new Static(Properties.ofFullCopy(Blocks.GRASS)));
+                        B.register("private", () -> new Private(Properties.ofFullCopy(Blocks.GRASS)));
                         B.register("wrong", () -> new Wrong(Properties.ofFullCopy(Blocks.GRASS)));
                         B.register("dup", () -> new Closed(Properties.ofFullCopy(Blocks.GRASS)));
                         B.register("dup", () -> new Closed(Properties.ofFullCopy(Blocks.GRASS)));
@@ -115,8 +120,19 @@ class PlacementReader(JavaFixture):
         for key in ("demo:open", "demo:longer", "demo:lossy"):
             self.assertNotIn("flower_constructor", found[key])
         self.assertEqual(found["demo:open"]["copied"], "GRASS")
-        self.assertEqual(set(review), {"demo:dynamic", "demo:dup", "demo:static", "demo:mutated"})
+        self.assertEqual(set(review), {"demo:dynamic", "demo:dup", "demo:static", "demo:mutated", "demo:private"})
+        self.assertIn("private", review["demo:private"])
         self.assertIn("ambiguous", review["demo:dup"])
+
+
+    def test_versioned_classes_require_review_before_jdk(self):
+        path = self.root / "shadow.jar"
+        with zipfile.ZipFile(path, "w") as jar:
+            jar.writestr("META-INF/versions/21/demo/Plant.class", b"not admitted")
+        with patch("port_placement_probe.method_groups") as read:
+            with self.assertRaisesRegex(ValueError, "versioned class members"):
+                probe.index(path)
+            read.assert_not_called()
 
 
 class Selectors(unittest.TestCase):

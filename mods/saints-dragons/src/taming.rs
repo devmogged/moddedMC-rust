@@ -1,7 +1,7 @@
 //! Dragon taming, mounting, following, and rider movement.
 
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     sync::{Mutex, PoisonError},
 };
 
@@ -20,6 +20,7 @@ use crate::{EFFECTS, ENTITIES, MOB_AI, MOBS, STACKS, TAGS, ai::random, appearanc
 
 pub(crate) mod air_follow;
 pub(crate) mod cargo;
+pub(crate) mod grooming;
 mod ground_follow;
 
 pub const RIDE_OR_SIT: u64 = 5;
@@ -81,10 +82,68 @@ impl MountProfile {
 #[derive(Default)]
 struct InteractionTimers {
     brush: HashMap<i32, u64>,
+    brushing: HashSet<i32>,
 }
 
-// Serializes player clicks and keeps the short interaction cooldowns off disk.
+impl InteractionTimers {
+    fn begin_brush(&mut self, id: i32, now: u64) -> bool {
+        self.brush.retain(|_, until| *until > now);
+        !self.brush.contains_key(&id) && self.brushing.insert(id)
+    }
+}
+
+// Serializes state writes and keeps the short interaction cooldowns off disk.
+// Never hold this mutex across the new loot/spawn/retirement callbacks.
 static TIMERS: Mutex<Option<InteractionTimers>> = Mutex::new(None);
+
+struct BrushReservation(i32);
+
+impl BrushReservation {
+    fn claim(id: i32, now: u64) -> Option<Self> {
+        let admitted = TIMERS
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get_or_insert_default()
+            .begin_brush(id, now);
+        if admitted { Some(Self(id)) } else { None }
+    }
+
+    fn completed(&self, now: u64) {
+        TIMERS
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get_or_insert_default()
+            .brush
+            .insert(self.0, now.saturating_add(BRUSH_COOLDOWN));
+    }
+}
+
+impl Drop for BrushReservation {
+    fn drop(&mut self) {
+        if let Some(timers) = TIMERS
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .as_mut()
+        {
+            timers.brushing.remove(&self.0);
+        }
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn brush_claim_blocks_same_actor_without_holding_up_another() {
+    let mut timers = InteractionTimers::default();
+    assert!(timers.begin_brush(1, 10));
+    assert!(!timers.begin_brush(1, 30));
+    assert!(timers.begin_brush(2, 30));
+    timers.brushing.remove(&1);
+    assert!(timers.begin_brush(1, 30));
+    timers.brush.insert(1, 40);
+    timers.brushing.remove(&1);
+    assert!(!timers.begin_brush(1, 39));
+    assert!(timers.begin_brush(1, 40));
+}
 
 pub(crate) fn with_attachment_lock<T>(f: impl FnOnce() -> T) -> T {
     let _guard = TIMERS.lock().unwrap_or_else(PoisonError::into_inner);
@@ -325,6 +384,12 @@ pub fn set_follow(mob: Entity<'_>) {
     }
 }
 
+/// Check the owner in a saved dragon without consulting the live host.
+pub(crate) fn saved_owner(bytes: &[i8]) -> Option<[u8; 16]> {
+    let bytes: Vec<_> = bytes.iter().copied().map(i8::cast_unsigned).collect();
+    Tamed::decode(&bytes).map(|state| state.owner)
+}
+
 pub fn owner(mob: Entity<'_>) -> Option<[u8; 16]> {
     tamed(mob).map(|state| state.owner)
 }
@@ -487,8 +552,8 @@ pub(crate) fn admin_tame(world: World<'_>, mob: Entity<'_>, owner: [u8; 16]) -> 
         && tame_with_order(world, mob, owner, Order::Follow)
 }
 
-/// Grooming loot tables in 0.9.88 each contain one guaranteed species scale.
-fn scale(kind: &str) -> Option<String> {
+/// Only these seven species expose a grooming table and a pluckable scale.
+fn grooming_species(kind: &str) -> Option<&str> {
     let species = kind.strip_prefix("saintsdragons:")?;
     matches!(
         species,
@@ -500,7 +565,7 @@ fn scale(kind: &str) -> Option<String> {
             | "varasuchus"
             | "volitans"
     )
-    .then(|| format!("{kind}_scale"))
+    .then_some(species)
 }
 
 fn brush_target(state: Option<Tamed>, health: Option<(f32, f32)>) -> Option<Tamed> {
@@ -509,42 +574,38 @@ fn brush_target(state: Option<Tamed>, health: Option<(f32, f32)>) -> Option<Tame
 
 /// DragonGroomingComponent.tryBrush.
 fn brush(click: &mut UseMob<'_>, golden: bool) -> UseResult {
-    let (Some(player), Some(mob), Some(mobs), Some(stacks)) =
-        (click.player, click.mob, MOBS.get(), STACKS.get())
-    else {
+    let (Some(player), Some(mob), Some(mobs)) = (click.player, click.mob, MOBS.get()) else {
         return UseResult::Pass;
     };
-    let id = mobs.kind(mob).and_then(scale);
-    let mut guard = TIMERS.lock().unwrap_or_else(PoisonError::into_inner);
-    let timers = &mut guard.get_or_insert_default().brush;
-    let Some(old) = brush_target(tamed(mob), mobs.health(mob)) else {
+    let species = mobs.kind(mob).and_then(grooming_species);
+    let now = tick_count();
+    let Some(reservation) = BrushReservation::claim(mob.id(), now) else {
         return UseResult::Consume;
     };
-    let now = tick_count();
-    timers.retain(|_, until| *until > now);
-    if timers.contains_key(&mob.id()) {
+    let Some(before_state) = mobs.state(mob) else {
         return UseResult::Consume;
-    }
-    if (old.regrowth > 0 || id.is_none()) && old.happiness == 100 {
+    };
+    let Some(old) = brush_target(Tamed::decode(&before_state), mobs.health(mob)) else {
+        return UseResult::Consume;
+    };
+    if (old.regrowth > 0 || species.is_none()) && old.happiness == 100 {
         mobs.message(player, "This dragon's scales are still growing.", true);
         return UseResult::Consume;
     }
     let Some(view) = mob.view() else {
         return UseResult::Fail;
     };
-    let count = if old.regrowth == 0 && id.is_some() {
-        (if golden { 6 } else { 1 }) + random(5) as i32
-    } else {
-        0
-    };
-    let Ok(reward) = fastnbt::to_bytes(&HashMap::from([
-        ("id", Value::String(id.unwrap_or_default())),
-        ("count", Value::Int(count)),
-    ])) else {
-        return UseResult::Fail;
-    };
     let Some(original) = click.stack.read() else {
         return UseResult::Fail;
+    };
+    let (count, rewards) = if let Some(species) = species.filter(|_| old.regrowth == 0) {
+        let count = (if golden { 6 } else { 1 }) + random(5) as i32;
+        let Some(rewards) = grooming::roll(mob, player, species, count) else {
+            return UseResult::Fail;
+        };
+        (count, rewards)
+    } else {
+        (0, Vec::new())
     };
     let mut next = old;
     if crate::config::gameplay("happinessDecayEnabled") {
@@ -554,25 +615,37 @@ fn brush(click: &mut UseMob<'_>, golden: bool) -> UseResult {
         next.regrowth = REGROWTH_TICKS;
         next.plucked = false;
     }
-    if !mobs.set_state(mob, &next.encode()) {
+    let after_state = next.encode();
+    // The loot roll happened outside the global timer lock. Recheck the exact
+    // participant preimages before staging state or wear.
+    if !stage_brush(click, mob, &before_state, &after_state, &original) {
         return UseResult::Fail;
     }
     if !click.creative && !wear_tool(click, &original) {
-        mobs.set_state(mob, &old.encode());
-        return UseResult::Fail;
-    }
-    if count > 0
-        && stacks
-            .spawn(click.world, view.position, [0.0, 0.2, 0.0], &reward)
-            .is_none()
-    {
-        if !click.creative {
-            click.stack.write(&original);
+        let _guard = TIMERS.lock().unwrap_or_else(PoisonError::into_inner);
+        if mobs.state(mob).as_deref() == Some(after_state.as_slice()) {
+            mobs.set_state(mob, &before_state);
         }
-        mobs.set_state(mob, &old.encode());
         return UseResult::Fail;
     }
-    timers.insert(mob.id(), now.saturating_add(BRUSH_COOLDOWN));
+    let after_hand = grooming::hand_witness(&click.stack);
+    let mut drops = grooming::drop_at(click.world, view.position, &rewards);
+    if drops == grooming::Drops::RolledBack {
+        // Every witnessed item has been retired. Refund only the same actual
+        // held stack and state; a nonempty unreadable hand is not a witness.
+        if refund_brush(
+            click,
+            mob,
+            &after_state,
+            &before_state,
+            &original,
+            after_hand.as_deref(),
+        ) {
+            return UseResult::Fail;
+        }
+        drops = grooming::Drops::Partial;
+    }
+    reservation.completed(now);
     if let Some(effects) = EFFECTS.get() {
         if next.happiness > old.happiness {
             let pitch = 1.25 + (random(1024) as f32 / 1024.0) * 0.15;
@@ -592,12 +665,52 @@ fn brush(click: &mut UseMob<'_>, golden: bool) -> UseResult {
         };
         effects.play_sound(click.world, view.position, sound, SOUND_PLAYERS, 1.0, 1.0);
     }
-    if count > 0 {
+    if drops == grooming::Drops::Partial {
+        mobs.message(player, "Some grooming drops were blocked.", true);
+    } else if count > 0 && rewards.is_empty() {
+        mobs.message(player, "The brush yielded no drops.", true);
+    } else if count > 0 {
         mobs.message(player, &format!("Brushed off {count} scales."), true);
     } else {
         mobs.message(player, "Brushing raised the dragon's happiness.", true);
     }
     UseResult::Success
+}
+
+fn stage_brush(
+    click: &UseMob<'_>,
+    mob: Entity<'_>,
+    before: &[u8],
+    after: &[u8],
+    hand: &[u8],
+) -> bool {
+    let _guard = TIMERS.lock().unwrap_or_else(PoisonError::into_inner);
+    MOBS.get().is_some_and(|mobs| {
+        mobs.health(mob).is_some_and(|(hp, _)| hp > 0.0)
+            && mobs.state(mob).as_deref() == Some(before)
+            && click.stack.read().as_deref() == Some(hand)
+            && mobs.set_state(mob, after)
+    })
+}
+
+fn refund_brush(
+    click: &mut UseMob<'_>,
+    mob: Entity<'_>,
+    after: &[u8],
+    before: &[u8],
+    original: &[u8],
+    after_hand: Option<&[u8]>,
+) -> bool {
+    let _guard = TIMERS.lock().unwrap_or_else(PoisonError::into_inner);
+    MOBS.get().is_some_and(|mobs| {
+        mobs.state(mob).as_deref() == Some(after)
+            && (click.creative
+                || after_hand.is_some_and(|expected| {
+                    grooming::hand_witness(&click.stack).as_deref() == Some(expected)
+                }))
+            && (click.creative || click.stack.write(original))
+            && mobs.set_state(mob, before)
+    })
 }
 
 /// DragonGroomingComponent.tryPluck.
@@ -607,11 +720,17 @@ fn pluck(click: &mut UseMob<'_>) -> UseResult {
     else {
         return UseResult::Pass;
     };
-    let _guard = TIMERS.lock().unwrap_or_else(PoisonError::into_inner);
+    let guard = TIMERS.lock().unwrap_or_else(PoisonError::into_inner);
+    if guard
+        .as_ref()
+        .is_some_and(|timers| timers.brushing.contains(&mob.id()))
+    {
+        return UseResult::Consume;
+    }
     let old = tamed(mob);
     let health = mobs.health(mob).map_or(0.0, |(health, _)| health);
     let kind = mobs.kind(mob).unwrap_or_default();
-    let id = scale(kind);
+    let id = grooming_species(kind).map(|_| format!("{kind}_scale"));
     let name = crate::binders::saved_name(mob).unwrap_or_else(|| {
         crate::roster::display(kind.strip_prefix("saintsdragons:").unwrap_or(kind)).to_owned()
     });
@@ -717,7 +836,13 @@ pub fn regrow(mob: Entity<'_>) {
     if !tamed(mob).is_some_and(|state| state.regrowth > 0) {
         return;
     }
-    let _guard = TIMERS.lock().unwrap_or_else(PoisonError::into_inner);
+    let guard = TIMERS.lock().unwrap_or_else(PoisonError::into_inner);
+    if guard
+        .as_ref()
+        .is_some_and(|timers| timers.brushing.contains(&mob.id()))
+    {
+        return;
+    }
     if let (Some(mobs), Some(mut state)) = (MOBS.get(), tamed(mob))
         && state.tick_regrowth()
     {

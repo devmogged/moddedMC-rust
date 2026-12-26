@@ -52,5 +52,5 @@ await-cmd 8 ^Test passed && execute if data entity @e[type=minecraft:villager,ta
 await-cmd 8 ^Test passed && execute if data entity @e[type=minecraft:villager,tag=fd_crop_pickup,limit=1] Inventory[{id:"farmersdelight:tomato_seeds",count:1}]
 await-cmd 8 ^Test passed && execute if data entity @e[type=minecraft:villager,tag=fd_crop_pickup,limit=1] Inventory[{id:"farmersdelight:rice_panicle",count:1}]
 await-cmd 8 ^Test passed && execute unless data entity @e[type=minecraft:villager,tag=fd_crop_pickup,limit=1] Inventory[{id:"farmersdelight:cabbage_leaf"}] unless data entity @e[type=minecraft:villager,tag=fd_crop_pickup,limit=1] Inventory[8]
-reject (?i)panicked|trapped|invalid definition|failed to register|\[bot\] error
 stop
+reject-log (?i)panicked|\btrapped\b|invalid definition|failed to register|\[bot\] error

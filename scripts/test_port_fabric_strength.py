@@ -50,10 +50,18 @@ class FabricStrength(JavaFixture):
             "demo/Platform": "public interface Platform { Helper getRegistryHelper(); }",
             "demo/PlatformImpl": """
                 public class PlatformImpl implements Platform {
-                    private HelperImpl helper;
+                    HelperImpl helper;
                     public Helper getRegistryHelper() {
                         if (helper == null) helper = new HelperImpl();
                         return helper;
+                    }
+                }
+            """,
+            "demo/HiddenWrite": """
+                class HiddenWrite {
+                    static void replace(PlatformImpl holder, HelperImpl value) {
+                        try { holder.helper = value; }
+                        catch (RuntimeException ignored) {}
                     }
                 }
             """,
@@ -124,7 +132,8 @@ class FabricStrength(JavaFixture):
             for name in ("Platform", "Helper"):
                 jar.writestr("META-INF/services/demo." + name, "demo." + name + "Impl\r\n")
             for file in (self.root / "demo").glob("*.class"):
-                jar.write(file, file.relative_to(self.root))
+                if file.name != "HiddenWrite.class":
+                    jar.write(file, file.relative_to(self.root))
         _, plain = next(port_native.analyze_many([path], ("blocks",)))
         self.assertEqual(plain, {"blocks": ({}, {})})
         _, result = next(port_native.analyze_many([path], ("blocks", "factory_strength")))
@@ -133,7 +142,21 @@ class FabricStrength(JavaFixture):
         self.assertEqual(set(checks), {"demo:pair", "demo:single"}, review)
         self.assertEqual(checks["demo:pair"]["expected"], dict(hardness=3., resistance=8.))
         self.assertEqual(checks["demo:single"]["expected"], dict(hardness=.2, resistance=.2))
+        self.assertEqual(checks["demo:pair"]["factory_strength"]["mapping_reference"], fabric.MAPPING_REFERENCE)
+        self.assertEqual(checks["demo:pair"]["factory_strength"]["mapping_reference_sha256"],
+                         fabric.MAPPING_REFERENCE_SHA256)
         self.assertEqual(review, {"demo:inherit": "no literal strength override"})
+
+        # No ordinary registry marker in this method, and a try/catch makes
+        # --tables opaque. The independent direct-write scan must still find it.
+        hidden = self.root / "hidden-writer.jar"
+        with zipfile.ZipFile(path) as source, zipfile.ZipFile(hidden, "w") as target:
+            for name in source.namelist():
+                target.writestr(name, source.read(name))
+            target.write(self.root / "demo/HiddenWrite.class", "demo/HiddenWrite.class")
+        checks_hidden, review_hidden = fabric.analyze(Release(hidden))
+        self.assertEqual(checks_hidden, {})
+        self.assertEqual(review_hidden, {"demo:*": "ambiguous helper dispatch across top-level field writes"})
 
         reg = Registrations()
         reg.markers = (b"demo/",)
@@ -141,7 +164,8 @@ class FabricStrength(JavaFixture):
         methods = next(method_groups([reg], "--tables"))
         classes = next(method_groups([reg], "--goals"))
         with zipfile.ZipFile(path) as jar:
-            wrapper, rows = fabric.declarations(methods, classes, jar.read, "demo")
+            wrapper, rows, field = fabric.declarations(methods, classes, jar.read, "demo")
+            self.assertEqual(field, ("GETFIELD", "demo/PlatformImpl", "helper", "Ldemo/HelperImpl;"))
             self.assertEqual(wrapper, "demo/HelperImpl$Immediate")
             self.assertEqual(set(rows), set(checks) | set(review))
             tests = [
@@ -182,7 +206,7 @@ class FabricStrength(JavaFixture):
                 with self.subTest(operand=index), self.assertRaises(ValueError):
                     fabric.literal(factory[:index] + [(*factory[index][:-1], "wrong")] + factory[index + 1:])
 
-    def test_probe_counts_unresolved_without_erasing_ordinary_reasons(self):
+    def test_probe_keeps_factory_review_separate_from_ordinary_reasons(self):
         checked = {"demo:weak": dict(path="demo:weak", expected=dict(hardness=1., resistance=1.))}
         skipped = {"demo:custom": "not a plain item"}
         unresolved = {"demo:custom": "unknown constructor", "demo:dynamic": "unknown properties"}
@@ -193,7 +217,7 @@ class FabricStrength(JavaFixture):
               patch("port_probe.stage_releases", return_value=staged), patch("port_materials.build")):
             reports, _ = port_materials.prepare([entry], self.root, self.root, [], [], factory_strength=True)
         analyze.assert_called_once_with([entry["jar"]], ("blocks", "factory_strength"))
-        self.assertEqual(reports[0]["review"], {**skipped, "demo:dynamic": "unknown properties"})
+        self.assertEqual(reports[0]["review"], skipped)
         self.assertEqual(reports[0]["factory_strength_review"], unresolved)
         self.assertNotIn("demo:dynamic", skipped)
 
@@ -203,8 +227,9 @@ class FabricStrength(JavaFixture):
         (self.root / "material-rules.json").write_text(json.dumps(policy), encoding="utf-8")
         release = SimpleNamespace(sha256="a" * 64, issues={}, data={})
         factory = dict(path="demo:crop", factory_strength=True, expected={"hardness": 1.0})
+        overlap = dict(path="demo:machine", factory_strength=True, expected={"hardness": 100.0})
         data = {"blocks": ({"demo:ordinary": {"hardness": 2.0}}, {}),
-                "factory_strength": ({"demo:crop": factory}, {})}
+                "factory_strength": ({"demo:crop": factory, "demo:machine": overlap}, {})}
         with (patch("port_native.analyze_many") as analyze,
               patch("port_probe.stage_releases", side_effect=lambda *args: [({}, release, data)]),
               patch("port_registrate.material_specs", return_value={"machine": {"hardness": 3.0}}) as materials,
@@ -230,6 +255,35 @@ class FabricStrength(JavaFixture):
         self.assertEqual(sum(line.endswith("minecraft:stone") for line in commands), 2)
         self.assertEqual(sum(line.endswith("minecraft:dirt") for line in commands), 1)
 
+    def test_ordinary_block_rows_keep_the_existing_factory_reader(self):
+        release = SimpleNamespace(hashes={("other", fabric.FABRIC): "verified"})
+        reg = object()
+        ordinary = {"demo:block": {"hardness": 1.0}}
+        reviewed = {"demo:other": "existing review reason"}
+        default_rows, strength_rows = {"ordinary": "method"}, {"strength": "method"}
+        with (patch("port_native.registration_batches", return_value=[[(release, reg)]]),
+              patch("port_native.method_groups", side_effect=[iter([default_rows]), iter([strength_rows])]),
+              patch("port_native.port_effects.plain_property_bindings", return_value={}),
+              patch("port_native.port_blocks.analyze", return_value=(ordinary, reviewed)),
+              patch("port_factory_strength.analyze", return_value=({}, reviewed)) as normal,
+              patch("port_fabric_strength.analyze") as optional):
+            actual = list(port_native.analyze_many(["synthetic.jar"], ("blocks", "factory_strength")))
+        normal.assert_called_once_with(strength_rows, reviewed)
+        optional.assert_not_called()
+        self.assertEqual(actual, [(release, {"blocks": (ordinary, reviewed),
+                                             "factory_strength": ({}, reviewed)})])
+
+    def test_direct_write_audit_refuses_alias_owner_or_constant_setter(self):
+        field = ("GETFIELD", "demo/PlatformImpl", "helper", "Ldemo/HelperImpl;")
+        direct = ("PUTFIELD", *field[1:])
+        inventory = SimpleNamespace(paths=("demo/Writer.class",))
+        raw = b"helper Ldemo/HelperImpl;"
+        for extra in [("PUTFIELD", "demo/Alias", *field[2:]), ("SETTER", *field[1:])]:
+            rows = {("demo/Writer", "<writes>", "-"): [direct, extra]}
+            with patch("port_fabric_strength.method_groups", return_value=iter([rows])):
+                with self.assertRaisesRegex(ValueError, "ambiguous helper dispatch"):
+                    fabric.verify_helper_writes(inventory, lambda *_: raw, field)
+
     def test_version_pinned_before_any_jdk_read(self):
         path = self.root / "unsupported.jar"
         for version in ["1.20.2", ">=1.20.1", ["1.20.1"], None]:
@@ -238,6 +292,28 @@ class FabricStrength(JavaFixture):
                     jar.writestr(fabric.FABRIC, json.dumps({"id": "demo", "depends": {"minecraft": version}}))
                     jar.writestr("Bad.class", b"getRegistryHelper")
                 self.assertEqual(fabric.analyze(Release(path)), ({}, {fabric.FABRIC: "expected exact Minecraft 1.20.1"}))
+
+    def test_versioned_classes_and_changed_archive_never_enter_jdk(self):
+        path = self.root / "shadow.jar"
+        manifest = json.dumps({"id": "demo", "depends": {"minecraft": "1.20.1"}})
+        with zipfile.ZipFile(path, "w") as jar:
+            jar.writestr(fabric.FABRIC, manifest)
+            jar.writestr("META-INF/versions/21/demo/Blocks.class", b"unreviewed class")
+        with patch("port_fabric_strength.method_groups") as read:
+            self.assertEqual(fabric.analyze(Release(path)),
+                             ({}, {fabric.FABRIC: "versioned class members require separate review"}))
+            read.assert_not_called()
+        with zipfile.ZipFile(path, "w") as jar:
+            jar.writestr(fabric.FABRIC, manifest)
+            jar.writestr("unrelated.txt", "original")
+        original = Release(path)
+        with zipfile.ZipFile(path, "w") as jar:
+            jar.writestr(fabric.FABRIC, manifest)
+            jar.writestr("unrelated.txt", "changed")
+        with patch("port_fabric_strength.method_groups") as read:
+            with self.assertRaisesRegex(ValueError, "release changed before material analysis"):
+                fabric.analyze(original)
+            read.assert_not_called()
 
 
 if __name__ == "__main__":

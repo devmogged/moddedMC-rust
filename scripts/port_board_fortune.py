@@ -32,20 +32,51 @@ def upper_bound(value, tags):
     return dict(case, chances=chances)
 
 
-def explicit_items(spec):
-    """Only flat literal alternatives; no tag expansion or Java predicates."""
-    result = set()
-    for choice in spec if isinstance(spec, list) else [spec]:
-        if isinstance(choice, dict) and choice.keys() == {"item"}:
-            choice = choice["item"]
-        if isinstance(choice, str) and not choice.startswith("#"):
-            result.add(port_crafting.item(choice))
+def explicit_items(spec, tags=None):
+    """Conservative overlap check for literal and observed tag members.
+
+    The tag examples are not the full Java registry. Unknown tag members and
+    Java abilities remain unproven; a test is not proof of a unique recipe ID.
+    Difference bases intentionally overestimate possible overlap.
+    """
+    tags = tags or {}
+    result, budget = set(), 4096
+
+    def visit(value, chain, depth=0):
+        nonlocal budget
+        budget -= 1
+        if budget < 0 or depth > 32:
+            raise ValueError("cutting alternative expansion exceeds review budget")
+        if isinstance(value, list):
+            for child in value:
+                visit(child, chain, depth + 1)
+        elif isinstance(value, dict):
+            if value.keys() == {"item"}:
+                visit(value["item"], chain, depth + 1)
+            elif value.keys() == {"tag"}:
+                visit("#" + port_crafting.item(value["tag"]), chain, depth + 1)
+            elif value.get("type") == "neoforge:compound" and set(value) == {"type", "children"}:
+                visit(value["children"], chain, depth + 1)
+            elif value.get("type") == "neoforge:difference" and set(value) == {"type", "base", "subtracted"}:
+                visit(value["base"], chain, depth + 1)
+        elif isinstance(value, str):
+            if value.startswith("#"):
+                tag = port_crafting.item(value[1:])
+                if tag in chain:
+                    raise ValueError(f"recursive cutting tag {tag}")
+                if tag in tags:
+                    visit(tags[tag], (*chain, tag), depth + 1)
+            else:
+                result.add(port_crafting.item(value))
+
+    visit(spec, ())
     return result
 
 
-def examples(source, tags, provider=None):
-    # Neither the drop nor the board records a recipe ID. Refuse ambiguous
-    # examples, including a competing ordinary recipe in the loaded provider.
+def examples(source, tags, provider=None, *, collision_tags=None):
+    observed_tags = tags if collision_tags is None else collision_tags
+    # Neither the drop nor the board records a recipe ID. Refuse visible
+    # overlap, including a competing ordinary recipe in the loaded provider.
     seen, cases, conditional, ordinary = {}, [], [], []
     provider_conditional, candidates, conditional_pairs = [], [], []
     for release in ([provider, source] if provider else [source]):
@@ -60,7 +91,8 @@ def examples(source, tags, provider=None):
                 (conditional if release is source else provider_conditional).append(path)
                 inputs = value.get("ingredients")
                 if isinstance(inputs, list) and len(inputs) == 1:
-                    conditional_pairs.append((path, explicit_items(inputs[0]), explicit_items(value.get("tool"))))
+                    conditional_pairs.append((path, explicit_items(inputs[0], observed_tags),
+                                              explicit_items(value.get("tool"), observed_tags)))
                 continue
             try:
                 case = upper_bound(value, tags)
@@ -72,8 +104,8 @@ def examples(source, tags, provider=None):
             seen[pair] = path
             record = dict(path=path, **case)
             candidates.append((record,
-                               explicit_items(value["ingredients"][0]) | {case["input"]},
-                               explicit_items(value["tool"]) | {case["tool"]}))
+                               explicit_items(value["ingredients"][0], observed_tags) | {case["input"]},
+                               explicit_items(value["tool"], observed_tags) | {case["tool"]}))
             if release is source:
                 if min(case["chances"]) < 1:
                     cases.append(record)
@@ -115,24 +147,34 @@ def generate(args):
     if provider.sha256 != pinned["sha256"]:
         raise ValueError("use the pinned Farmer's Delight release")
     source = port_jar.Release(args.addon) if args.addon else provider
-    tags = port_crafting.tag_examples(fd, alternatives=True, dependencies=[source])
+    tags = port_crafting.tag_examples(fd, alternatives=True,
+                                       dependencies=[source, provider] if args.addon else [source])
     overrides = {}
     for assignment in args.ingredient:
         tag, _, example = assignment.partition("=")
+        tag = port_crafting.item(tag)
         if tag in overrides:
             raise ValueError(f"duplicate tag example: {tag}")
-        overrides[port_crafting.item(tag)] = port_crafting.item(example)
+        overrides[tag] = port_crafting.item(example)
+    # An explicit representative must not erase an observed alternative when
+    # checking whether another recipe could match that same cut.
+    observed = dict(tags)
+    for tag, representative in overrides.items():
+        members = observed.get(tag, [])
+        observed[tag] = [*(members if isinstance(members, list) else [members]), representative]
     tags.update(overrides)
-    result = examples(source, tags, provider if args.addon else None)
+    result = examples(source, tags, provider if args.addon else None, collision_tags=observed)
     steps.extend(port_board.board_steps(result["cases"], forced_fortune=True))
-    steps.extend([r"reject (?i)panicked|trapped|failed to register|\[bot\] error", "bot quit", "stop"])
+    steps.extend(["bot quit", "stop", r"reject-log (?i)panicked|\btrapped\b|failed to register|\[bot\] error"])
     raw = ("\n".join(steps) + "\n").encode()
     output.parent.mkdir(parents=True, exist_ok=True)
     with output.open("xb") as f:
         f.write(raw)
     return dict(result, release_sha256=source.sha256, provider_sha256=provider.sha256,
                 fixture_sha256=hashlib.sha256(config).hexdigest(), scenario_sha256=hashlib.sha256(raw).hexdigest(),
-                scope="Fortune I, bonus 1.0; excludes conditional recipes, normal odds, abilities and tag variants")
+                scope=("Fortune I, bonus 1.0; one concrete input/tool per unconditional chance recipe; "
+                       "overlap checked for literal and observed tag members only; "
+                       "not a unique recipe-ID, Java ability, all-tag-variant, or default-odds proof"))
 
 
 def main(argv=None):

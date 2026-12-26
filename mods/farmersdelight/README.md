@@ -39,13 +39,19 @@ offline regressions.
 
 Run these stock-server scenarios with one freshly packed Farmer's Delight mod.
 The two mining scenarios check different things, so a headless pass does not replace the client pass.
+The older draft's automatically discovered pot and landing client scenes have
+been superseded by the reviewed opt-in fixtures below (#5087 and #5082); use
+their adjacent instructions and raw-report checkers. The adopted engine pin
+now includes #606, but artifact identity and actual real-client acceptance are
+still required. The prior Linux and Windows results are historical receipts,
+not tests of this reconciled branch.
 
 | Scenario | What it verifies |
 | --- | --- |
 | `tests/scenarios/farmersdelight-bale-orientations.txt` | Paid Survival placement against all six faces, rice facing and straw axis, then the same twelve blocks after restart. |
 | `tests/scenarios/farmersdelight-cooking-pot-mining.txt` | Aborting a pot break leaves it intact. Bare-hand dry mining and waterlogged pickaxe mining each return one pot; the wet block restores source water and the marked tool loses one durability. |
-| `tests/client/farmersdelight-cooking-pot-mining.txt` | A real client targets dry and wet pots; checks mining progress, sounds and drops against a vanilla string control. |
-| `tests/client/farmersdelight-safety-net-landing.txt` | Compares three equal-distance Survival drops: ordinary slab, upright net, and crouched net. A client-only observer records the fall and 28 ticks after landing, while the server independently records health. |
+| `tests/fixtures/farmersdelight-cooking-pot-mining/scenario.txt` (opt-in) | A real client targets dry and wet pots; checks mining progress, sounds and drops against a vanilla string control. |
+| `tests/fixtures/farmersdelight-safety-net-landing/scenario.txt` (opt-in) | Compares three equal-distance Survival drops: ordinary slab, upright net, and crouched net. A client-only observer records the fall and 28 ticks after landing, while the server independently records health. |
 
 The last two need the matching Companion and client-testkit; use the existing isolated
 `scripts/client.ps1` or Linux graphical harness. A cache or pack inspection is not these tests.

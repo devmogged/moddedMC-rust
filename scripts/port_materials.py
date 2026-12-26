@@ -80,7 +80,7 @@ def commands(groups):
         if index < 256:
             steps.append(f"await-cmd 45 ^Test passed && execute if loaded {x} {y} {z}")
         # Factory-derived crop/thin-floor checks need dirt; ordinary probes keep
-        # main's stone support for default-state machine measurements.
+        # the existing stone support for default-state machine measurements.
         floor = "dirt" if "factory_strength" in check else "stone"
         steps.append(f"cmd setblock {x} {y-1} {z} minecraft:{floor}")
         steps.append(f"cmd setblock {x} {y} {z} {key}")
@@ -121,18 +121,20 @@ def prepare(entries, directory, packages, patterns, sources, *, factory_strength
         if rules.is_file():
             from port_registrate import material_specs
             policy, _ = port_jar.decode(port_jar.safe_path(rules).read_bytes(), rules)
-            supplemental_materials = material_specs(source["jar"], policy, release.sha256)
+            extra = material_specs(source["jar"], policy, release.sha256)
             blocks = dict(blocks)
-            for name, spec in supplemental_materials.items():
+            for name, spec in extra.items():
                 key = policy["namespace"] + ":" + name
                 if key in blocks:
                     raise ValueError("duplicate native material owner: " + key)
                 blocks[key] = spec
         factory_rows = {}
         if factory_strength:
-            factory_rows, unresolved = data.get("factory_strength", ({}, {}))
+            factory_rows, unresolved = data["factory_strength"]
             report["factory_strength_review"] = unresolved
-            skipped = unresolved | skipped
+            # A separately reviewed material policy is the ordinary authoritative
+            # check; don't probe the same block twice via a literal factory lead.
+            factory_rows = {key: row for key, row in factory_rows.items() if key not in blocks}
         available = blocks.keys() | factory_rows.keys() if factory_strength else blocks
         ids = set()
         for pattern in patterns or ["*"]:
@@ -155,7 +157,8 @@ def verify(entries, args):
     sources = []
 
     def stage(entries, directory, packages, patterns):
-        return prepare(entries, directory, packages, patterns, sources, factory_strength=args.factory_strength)
+        return prepare(entries, directory, packages, patterns, sources,
+                       factory_strength=getattr(args, "factory_strength", False))
 
     def script(groups, support):
         sources.extend(port_jar.Release(path) for path in support)

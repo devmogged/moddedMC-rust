@@ -1,0 +1,21 @@
+{
+  "bindings": {
+    "interface": {
+      "owner": "com/refinedmods/refinedstorage/common/iface/InterfaceBlock",
+      "super": "com/refinedmods/refinedstorage/common/support/AbstractBaseBlock",
+      "constructor": "()V",
+      "properties": [
+        "active"
+      ],
+      "boolean_constants": true,
+      "virtual": {
+        "namespace": "refinedstorage",
+        "common": "com/refinedmods/refinedstorage/common/AbstractModInitializer",
+        "field": "INTERFACE",
+        "load": "registerContent",
+        "blocks": "registerBlocks",
+        "entities": "registerBlockEntities"
+      }
+    }
+  }
+}

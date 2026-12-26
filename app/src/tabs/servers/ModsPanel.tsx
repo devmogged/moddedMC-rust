@@ -10,8 +10,8 @@ import { cn } from "~/lib/utils";
 
 const inTauri = "__TAURI_INTERNALS__" in window;
 
-/** Add the `.mmc` files at `paths` to a stopped server; returns how many went in. A Fabric `.jar`
- * needs converting first (Jar → Rust), so it's turned away with that explanation. */
+/** Add the `.mmc` files at `paths` to a stopped server; returns how many went in. Java JARs
+ * are refused: supported Fabric conversion requires the separate source checkout and toolchain. */
 export async function addModFiles(device: string, server: string, paths: string[]): Promise<number> {
   let added = 0;
   for (const path of paths) {

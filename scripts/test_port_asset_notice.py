@@ -39,6 +39,21 @@ class AssetNoticeTests(unittest.TestCase):
             with self.subTest(entries=entries), self.assertRaisesRegex(ValueError, "missing exact source notice"):
                 self.check(entries)
 
+    def test_rejects_hidden_alias_in_selected_notice(self):
+        for name, served in ((self.prefix + ".txt", True), ("LICENSE.md", False)):
+            with self.subTest(name=name):
+                buf = BytesIO()
+                alias = name + "Xhidden"
+                with ZipFile(buf, "w") as archive:
+                    archive.writestr(alias, self.license)
+                raw = buf.getvalue()
+                self.assertEqual(raw.count(alias.encode()), 2)
+                raw = raw.replace(alias.encode(), name.encode() + b"\x00hidden")
+                with ZipFile(BytesIO(raw)) as archive:
+                    self.assertEqual(archive.getinfo(name).filename, name)
+                    with self.assertRaisesRegex(ValueError, "noncanonical notice path"):
+                        verify(archive, "example", self.license, served=served)
+
     def test_rejects_ambiguous_notice(self):
         name = self.prefix + ".txt"
         with self.assertRaisesRegex(ValueError, "duplicate notice"):

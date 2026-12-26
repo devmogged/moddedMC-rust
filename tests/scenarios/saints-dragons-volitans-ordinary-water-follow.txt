@@ -1,0 +1,60 @@
+# Independent ordinary owner follow through open water, with no mate or combat target.
+mods target/mods/saints-dragons.mmc
+start
+await 30 moddedmc: loaded saints-dragons
+botstart tester
+await 30 \[bot\] joined as tester
+bot physics off
+cmd op tester
+cmd gamemode creative tester
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:advance_time false
+cmd time set noon
+cmd forceload add 1000 1009 1040 1040
+cmd tp tester 1005.5 200 1027.5
+await 20 \[bot\] teleported to .*1005\.5.*200\.0.*1027\.5
+await-cmd 40 ^Test passed && execute if loaded 1000 199 1009 if loaded 1040 199 1040
+cmd fill 1000 199 1009 1040 199 1040 minecraft:stone
+await 20 Successfully filled|No blocks were filled
+cmd fill 1000 200 1009 1040 207 1040 minecraft:air
+await 20 Successfully filled|No blocks were filled
+cmd fill 1000 208 1009 1040 215 1040 minecraft:air
+await 20 Successfully filled|No blocks were filled
+cmd fill 1010 200 1010 1039 207 1039 minecraft:water
+await 20 Successfully filled
+cmd saintsdragons spawn volitans 1005 200 1024
+await 30 saintsdragons:volitans: spawned
+cmd tag @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:volitans"}}},x=1005.5,y=200,z=1024.5,distance=..8,sort=nearest,limit=1] add stock_swimmer
+await 10 Added tag
+cmd data merge entity @e[tag=stock_swimmer,limit=1] {NoAI:1b}
+await 10 Modified entity data
+cmd tp @e[tag=stock_swimmer,limit=1] 1005.5 200 1024.5
+await 10 Teleported Ravager
+cmd item replace entity tester weapon.offhand with saintsdragons:creative_dragon_tame_meal
+await 10 Replaced a slot on tester with
+# Wait for the actual tracked carrier, rather than trying to click immediately after teleport.
+await-cmd 10 following entity data: 119b$ && data get entity @e[tag=stock_swimmer,limit=1] data.moddedmc.state[0]
+bot expect entity-within 15 minecraft:ravager near 1005.5 200 1024.5 within 1 count 1
+await 20 \[bot\] expect entity ok minecraft:ravager
+bot use-entity ravager 1005.5 200 1024.5 off
+await 30 Dragon tamed\.
+await-cmd 10 following entity data: 1b$ && data get entity @e[tag=stock_swimmer,limit=1] data.moddedmc.state[0]
+await-cmd 10 following entity data: 0b$ && data get entity @e[tag=stock_swimmer,limit=1] data.moddedmc.state[1]
+cmd item replace entity tester weapon.offhand with minecraft:air
+cmd item replace entity tester weapon.mainhand with minecraft:air
+cmd tp tester 1033.5 202 1024.5
+await 20 \[bot\] teleported to .*1033\.5.*202\.0.*1024\.5
+cmd tp @e[tag=stock_swimmer,limit=1] 1016.5 202 1024.5
+await 10 Teleported Ravager
+await-cmd 10 ^Test passed$ && execute if block 1016 202 1024 minecraft:water if block 1033 202 1024 minecraft:water
+await-cmd 10 ^Test passed\. Count: 1$ && execute at tester if entity @e[tag=stock_swimmer,distance=15..20]
+cmd data merge entity @e[tag=stock_swimmer,limit=1] {NoAI:0b}
+await 10 Modified entity data
+cmd tick sprint 220t
+await 45 \[bot\] chat: .*commands\.tick\.sprint\.report
+await-cmd 10 ^Test passed\. Count: 1$ && execute at tester if entity @e[tag=stock_swimmer,distance=..8]
+await-cmd 10 following entity data: "saintsdragons:volitans"$ && data get entity @e[tag=stock_swimmer,limit=1] data.moddedmc.mob
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:volitans"}}}]
+reject-log (?i)panicked|failed to register|\[bot\] error
+bot quit
+stop

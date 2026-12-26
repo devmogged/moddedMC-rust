@@ -72,6 +72,12 @@ struct States {
 }
 static STATES: OnceLock<States> = OnceLock::new();
 
+#[derive(Clone, Copy)]
+enum Neighbor {
+    Unloaded,
+    Loaded(Option<Variant>),
+}
+
 impl Variant {
     fn properties(self) -> String {
         let facing = DIRECTIONS[self.facing];
@@ -103,7 +109,10 @@ impl Variant {
 
     // TatamiBlock and TatamiMatBlock only inspect the changed face. A
     // side update isn't evidence that a partner in another chunk is gone.
-    fn after_neighbor(self, pos: Pos, changed: Pos, neighbor: Option<Self>) -> Option<Self> {
+    fn after_neighbor(self, pos: Pos, changed: Pos, neighbor: Neighbor) -> Option<Self> {
+        let Neighbor::Loaded(neighbor) = neighbor else {
+            return Some(self);
+        };
         if self.at_partner(pos) != changed {
             return Some(self);
         }
@@ -344,14 +353,12 @@ pub(super) fn neighbor_shape(query: &NeighborShape<'_>) -> Option<u32> {
     // The host has already applied can_survive to both mat sizes. Return
     // air for a broken pair so the normal head-only loot rule runs once.
     let part = variant(query.state)?;
-    if query.neighbor_state == moddedmc_api::abi::UNLOADED_STATE {
-        return Some(query.state);
-    }
-    match part.after_neighbor(
-        query.position,
-        query.neighbor_position,
-        variant(query.neighbor_state),
-    ) {
+    let neighbor = if query.neighbor_state == moddedmc_api::abi::UNLOADED_STATE {
+        Neighbor::Unloaded
+    } else {
+        Neighbor::Loaded(variant(query.neighbor_state))
+    };
+    match part.after_neighbor(query.position, query.neighbor_position, neighbor) {
         Some(next) if next != part => next.state(),
         Some(_) => Some(query.state),
         None => states()?.empty[0],
@@ -386,12 +393,22 @@ mod tests {
                 } else {
                     part
                 };
-                assert_eq!(part.after_neighbor(pos, changed, None), Some(expected));
                 assert_eq!(
-                    part.after_neighbor(pos, changed, Some(unpaired)),
+                    part.after_neighbor(pos, changed, Neighbor::Loaded(None)),
+                    Some(expected)
+                );
+                assert_eq!(
+                    part.after_neighbor(pos, changed, Neighbor::Unloaded),
                     Some(part)
                 );
-                assert_eq!(unpaired.after_neighbor(pos, changed, None), Some(unpaired));
+                assert_eq!(
+                    part.after_neighbor(pos, changed, Neighbor::Loaded(Some(unpaired))),
+                    Some(part)
+                );
+                assert_eq!(
+                    unpaired.after_neighbor(pos, changed, Neighbor::Loaded(None)),
+                    Some(unpaired)
+                );
             }
         }
     }
@@ -419,12 +436,38 @@ mod tests {
             ..foot
         };
         for (part, other, partner, side) in [(foot, head, east, west), (head, foot, west, east)] {
-            assert_eq!(part.after_neighbor(pos, side, None), Some(part));
-            assert_eq!(part.after_neighbor(pos, partner, Some(other)), Some(part));
-            assert_eq!(part.after_neighbor(pos, partner, Some(part)), None);
-            assert_eq!(part.after_neighbor(pos, partner, Some(half)), None);
-            assert_eq!(part.after_neighbor(pos, partner, None), None);
+            assert_eq!(
+                part.after_neighbor(pos, side, Neighbor::Loaded(None)),
+                Some(part)
+            );
+            assert_eq!(
+                part.after_neighbor(pos, partner, Neighbor::Unloaded),
+                Some(part)
+            );
+            assert_eq!(
+                part.after_neighbor(pos, partner, Neighbor::Loaded(Some(other))),
+                Some(part)
+            );
+            assert_eq!(
+                part.after_neighbor(pos, partner, Neighbor::Loaded(Some(part))),
+                None
+            );
+            assert_eq!(
+                part.after_neighbor(pos, partner, Neighbor::Loaded(Some(half))),
+                None
+            );
+            assert_eq!(
+                part.after_neighbor(pos, partner, Neighbor::Loaded(None)),
+                None
+            );
         }
-        assert_eq!(half.after_neighbor(pos, east, None), Some(half));
+        assert_eq!(
+            half.after_neighbor(pos, east, Neighbor::Loaded(None)),
+            Some(half)
+        );
+        assert_eq!(
+            half.after_neighbor(pos, east, Neighbor::Unloaded),
+            Some(half)
+        );
     }
 }

@@ -548,6 +548,11 @@ pub(crate) fn insert_from_arm(
         return None;
     }
     let id = crate::processing_recipes::item_id(item)?;
+    // The released creative gesture succeeds without shrinking the item;
+    // a Mechanical Arm sees no consumed offer, unlike a furnace fuel slot.
+    if id == CREATIVE_FUEL {
+        return None;
+    }
     let bytes = fastnbt::to_bytes(item).ok()?;
     let old = burners
         .get(&pos)

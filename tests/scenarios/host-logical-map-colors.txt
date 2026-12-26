@@ -1,0 +1,90 @@
+# Native stock filled-map authority only; no Xaero client.
+# MODDEDMC_BOT_BENCH=1 allows actual packet-52 traffic observations.
+mods target/fixtures/host-logical-map-colors/mods/abi_map_colors.mmc
+start
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:random_tick_speed 0
+cmd forceload add 352 360 415 383
+await-cmd 30 MAP_GALLERY_LOADED$ && execute if loaded 352 300 360 if loaded 368 300 360 if loaded 384 300 360 if loaded 400 300 360 if loaded 352 300 376 if loaded 368 300 376 if loaded 384 300 376 if loaded 400 300 376 run say MAP_GALLERY_LOADED
+cmd fill 352 300 360 415 300 383 minecraft:stone
+cmd fill 352 301 360 415 319 383 minecraft:air
+cmd fill 356 300 365 359 300 368 abi_map_colors:tile[shade=red]
+cmd fill 360 300 365 363 300 368 abi_map_colors:tile[shade=red]
+cmd fill 365 300 365 368 300 368 abi_map_colors:tile[shade=blue]
+cmd fill 370 300 365 373 300 368 minecraft:red_concrete
+cmd fill 375 300 365 378 300 368 minecraft:blue_concrete
+cmd fill 370 300 372 373 300 375 minecraft:jungle_leaves[distance=7,persistent=true,waterlogged=false]
+cmd fill 400 300 365 403 300 368 abi_map_colors:tile[shade=red]
+cmd fill 405 300 365 408 300 368 abi_map_colors:tile[shade=blue]
+botstart MapTester
+await 40 \[bot\] joined as MapTester
+cmd gamemode survival MapTester
+bot physics manual
+cmd tp MapTester 370.5 301 371.5 0 0
+await 15 \[bot\] teleported to .*370\.5.*371\.5
+await-cmd 8 MAP_SURVIVAL$ && execute if entity @a[name=MapTester,gamemode=survival] run say MAP_SURVIVAL
+bot cmd abi_map_colors_before
+await 10 abi map colors phase=0 passed=true
+cmd clear MapTester
+cmd item replace entity MapTester hotbar.0 with minecraft:map
+bot hotbar 0
+await 8 ^\[bot\] did: hotbar 0$
+await-cmd 8 MAP_SELECTED_0$ && execute if data entity MapTester {SelectedItemSlot:0} run say MAP_SELECTED_0
+bot use-item main
+await 8 ^\[bot\] did: use-item main$
+await-cmd 10 MAP_PAID_0$ && execute if data entity MapTester Inventory[{Slot:0b,id:"minecraft:filled_map",count:1,components:{"minecraft:map_id":0}}] run say MAP_PAID_0
+await-cmd 8 No items were found && clear MapTester minecraft:map 0
+wait 3
+bot bytes
+await 10 \[bot\] traffic .*"52":\[[1-9][0-9]*,[1-9][0-9]*\]
+# Stow the exact paid map using an ordinary player-inventory number-key swap.
+# It must not be in either hand on cold join, even if the bot selects a hotbar slot.
+bot expect inventory-within 8 slot 36 minecraft:filled_map 1
+bot expect inventory-within 8 slot 9 minecraft:air 0
+bot inventory-click 9 swap-0
+await 8 ^\[bot\] did: inventory-click 9 swap-0$
+await-cmd 8 MAP_STOWED_0$ && execute if data entity MapTester Inventory[{Slot:9b,id:"minecraft:filled_map",count:1,components:{"minecraft:map_id":0}}] unless data entity MapTester Inventory[{Slot:0b}] unless data entity MapTester Inventory[{Slot:-106b}] run say MAP_STOWED_0
+await-cmd 8 ^Found 1 matching item && clear MapTester minecraft:filled_map 0
+bot hotbar 1
+await 8 ^\[bot\] did: hotbar 1$
+await-cmd 8 MAP_DESELECTED$ && execute if data entity MapTester {SelectedItemSlot:1} unless data entity MapTester Inventory[{Slot:1b}] if data entity MapTester Inventory[{Slot:9b,id:"minecraft:filled_map",count:1,components:{"minecraft:map_id":0}}] run say MAP_DESELECTED
+bot quit
+stop
+
+start
+cmd forceload add 352 360 415 383
+await-cmd 30 MAP_COLD_LOADED$ && execute if loaded 352 300 360 if loaded 368 300 360 if loaded 384 300 360 if loaded 400 300 360 if loaded 352 300 376 if loaded 368 300 376 if loaded 384 300 376 if loaded 400 300 376 run say MAP_COLD_LOADED
+botstart MapTester
+await 40 \[bot\] joined as MapTester
+bot physics manual
+cmd tp MapTester 370.5 301 371.5 0 0
+await 15 \[bot\] teleported to .*370\.5.*371\.5
+await-cmd 8 MAP_COLD_0$ && execute if entity @a[name=MapTester,gamemode=survival] if data entity MapTester Inventory[{Slot:9b,id:"minecraft:filled_map",count:1,components:{"minecraft:map_id":0}}] unless data entity MapTester Inventory[{Slot:0b}] unless data entity MapTester Inventory[{Slot:-106b}] if block 361 300 367 abi_map_colors:tile[shade=red] if block 401 300 367 abi_map_colors:tile[shade=red] run say MAP_COLD_0
+await-cmd 8 ^Found 1 matching item && clear MapTester minecraft:filled_map 0
+bot hotbar 1
+await 8 ^\[bot\] did: hotbar 1$
+await-cmd 8 MAP_COLD_EMPTY_HAND$ && execute if data entity MapTester {SelectedItemSlot:1} unless data entity MapTester Inventory[{Slot:1b}] unless data entity MapTester Inventory[{Slot:-106b}] run say MAP_COLD_EMPTY_HAND
+# Change the world BEFORE the map is first held on the cold boot. A newly
+# recreated map that fully surveys the changed world cannot retain far red.
+cmd fill 360 300 365 363 300 368 abi_map_colors:tile[shade=blue] replace abi_map_colors:tile[shade=red]
+cmd fill 400 300 365 403 300 368 abi_map_colors:tile[shade=blue] replace abi_map_colors:tile[shade=red]
+bot cmd abi_map_colors_after
+await 10 abi map colors phase=1 passed=true
+bot expect inventory-within 8 slot 9 minecraft:filled_map 1
+bot expect inventory-within 8 slot 36 minecraft:air 0
+bot inventory-click 9 swap-0
+await 8 ^\[bot\] did: inventory-click 9 swap-0$
+await-cmd 8 MAP_RETURNED_0$ && execute if data entity MapTester Inventory[{Slot:0b,id:"minecraft:filled_map",count:1,components:{"minecraft:map_id":0}}] unless data entity MapTester Inventory[{Slot:9b}] run say MAP_RETURNED_0
+bot hotbar 0
+await 8 ^\[bot\] did: hotbar 0$
+await-cmd 8 MAP_COLD_SELECTED$ && execute if data entity MapTester {SelectedItemSlot:0} if entity @a[name=MapTester,x=370.5,y=301,z=371.5,distance=..0.2] run say MAP_COLD_SELECTED
+wait 3
+bot bytes
+await 10 \[bot\] traffic .*"52":\[[1-9][0-9]*,[1-9][0-9]*\]
+await-cmd 8 MAP_STILL_PAID_0$ && execute if data entity MapTester Inventory[{Slot:0b,id:"minecraft:filled_map",count:1,components:{"minecraft:map_id":0}}] run say MAP_STILL_PAID_0
+await-cmd 8 No items were found && clear MapTester minecraft:map 0
+await-cmd 8 ^Found 1 matching item && clear MapTester minecraft:filled_map 0
+bot quit
+stop
+reject-log (?i)panicked|\btrapped\b|failed to register|\[bot\] error|Failed to load map

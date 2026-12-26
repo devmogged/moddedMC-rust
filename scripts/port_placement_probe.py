@@ -7,6 +7,7 @@ from pathlib import Path
 
 import port_blocks as blocks
 import port_probe
+from port_classfile import class_members
 from port_factory_strength import VANILLA
 from port_items import method_groups
 from port_jar import Release, identifier
@@ -64,7 +65,13 @@ def declarations(methods, tables):
     """Bind literal instance overrides to unique registered factories. No subclasses inferred."""
     candidates = [(f"{ns}:{key}", factory) for ns, key, factory, _, _ in blocks.block_declarations(methods)]
     counts = Counter(key for key, _ in candidates)
-    parents = {owner: parent for owner, name, parent in tables if name == "<type>"}
+    parents = {}
+    for owner, name, parent in tables:
+        if name != "<type>":
+            continue
+        if owner in parents and parents[owner] != parent:
+            raise ValueError("ambiguous class parent in placement declarations")
+        parents[owner] = parent
     found, review = {}, {}
     for key, factory in candidates:
         code = methods.get(factory, [])
@@ -76,6 +83,8 @@ def declarations(methods, tables):
             continue
         if not valid_id(key) or counts[key] != 1:
             review[key] = "invalid or ambiguous block registration"
+        elif (owner, "<private>", "canBeReplaced" + SIGNATURE) in tables:
+            review[key] = "private canBeReplaced is not an override"
         elif body not in ([("INSTANCE",), ("INT", "0"), ("IRETURN",)],
                           [("INSTANCE",), ("INT", "1"), ("IRETURN",)]):
             review[key] = "nonconstant or unsupported canBeReplaced"
@@ -93,8 +102,11 @@ def declarations(methods, tables):
 def index(path):
     reg = blocks.BlockRegistrations()
     release = Release(path, reg)
-    tables = next(method_groups([reg], "--tables"))
-    return release, declarations(reg.methods(), tables)
+    if class_members(release.hashes).conservative_shadows:
+        raise ValueError("versioned class members require separate placement review")
+    methods, = method_groups([reg])
+    tables, = method_groups([reg], "--tables", "--private-members")
+    return release, declarations(methods, tables)
 
 
 def queries(found, selectors):
@@ -124,7 +136,7 @@ def prepare(entries, directory, packages, selectors):
     if len(entries) != 1:
         raise ValueError("select one release")
     indexed = [index(entries[0]["jar"])]
-    report, _, (found, review) = next(port_probe.stage_releases(entries, directory, packages, PROBE, indexed))
+    (report, _, (found, review)), = port_probe.stage_releases(entries, directory, packages, PROBE, indexed)
     checks = queries(found, selectors)
     port_probe.build_probe(directory, PROBE, "placement", [row["path"] + "\n" for row in checks])
     return [dict(report, checks=checks, review=review)], checks

@@ -1,0 +1,85 @@
+# Registered attribute defaults on a real player; not hit multipliers or live config reload.
+mods target/mods/saints-dragons.mmc
+config-file ../fixtures/saints-dragons-startup-attributes/tools_and_armor.toml saints-dragons/server/tools_and_armor.toml
+start
+botstart tester
+await 30 \[bot\] joined as tester
+cmd item replace entity tester armor.head with saintsdragons:dragonlord_helmet
+await 10 Replaced a slot on tester
+await-cmd 10 ^The value of attribute Armor for entity tester is 23(?:\.0+)?$ && attribute tester minecraft:armor get
+cmd item replace entity tester hotbar.0 with minecraft:diamond_sword
+await 10 Replaced a slot on tester
+await-cmd 10 ^The value of attribute Attack Damage for entity tester is 7(?:\.0+)?$ && attribute tester minecraft:attack_damage get
+await-cmd 10 ^The value of attribute Attack Speed for entity tester is (?:1\.60*|1\.5999999046325684)$ && attribute tester minecraft:attack_speed get
+# sword: main-hand settings apply only here.
+cmd item replace entity tester hotbar.0 with saintsdragons:worldroot_sword
+await 10 Replaced a slot on tester
+await-cmd 10 ^The value of attribute Attack Damage for entity tester is 22\.50*$ && attribute tester minecraft:attack_damage get
+await-cmd 10 ^The value of attribute Attack Speed for entity tester is 2\.750*$ && attribute tester minecraft:attack_speed get
+cmd item replace entity tester hotbar.0 with minecraft:air
+await 10 Replaced a slot on tester
+cmd item replace entity tester weapon.offhand with saintsdragons:worldroot_sword
+await 10 Replaced a slot on tester
+await-cmd 10 ^The value of attribute Attack Damage for entity tester is 1(?:\.0+)?$ && attribute tester minecraft:attack_damage get
+await-cmd 10 ^The value of attribute Attack Speed for entity tester is 4(?:\.0+)?$ && attribute tester minecraft:attack_speed get
+cmd item replace entity tester weapon.offhand with minecraft:air
+await 10 Replaced a slot on tester
+# pickaxe: main-hand settings apply only here.
+cmd item replace entity tester hotbar.0 with saintsdragons:worldroot_pickaxe
+await 10 Replaced a slot on tester
+await-cmd 10 ^The value of attribute Attack Damage for entity tester is 11\.50*$ && attribute tester minecraft:attack_damage get
+await-cmd 10 ^The value of attribute Attack Speed for entity tester is 1\.250*$ && attribute tester minecraft:attack_speed get
+cmd item replace entity tester hotbar.0 with minecraft:air
+await 10 Replaced a slot on tester
+cmd item replace entity tester weapon.offhand with saintsdragons:worldroot_pickaxe
+await 10 Replaced a slot on tester
+await-cmd 10 ^The value of attribute Attack Damage for entity tester is 1(?:\.0+)?$ && attribute tester minecraft:attack_damage get
+await-cmd 10 ^The value of attribute Attack Speed for entity tester is 4(?:\.0+)?$ && attribute tester minecraft:attack_speed get
+cmd item replace entity tester weapon.offhand with minecraft:air
+await 10 Replaced a slot on tester
+# axe: main-hand settings apply only here.
+cmd item replace entity tester hotbar.0 with saintsdragons:worldroot_axe
+await 10 Replaced a slot on tester
+await-cmd 10 ^The value of attribute Attack Damage for entity tester is 12\.250*$ && attribute tester minecraft:attack_damage get
+await-cmd 10 ^The value of attribute Attack Speed for entity tester is 1\.50*$ && attribute tester minecraft:attack_speed get
+cmd item replace entity tester hotbar.0 with minecraft:air
+await 10 Replaced a slot on tester
+cmd item replace entity tester weapon.offhand with saintsdragons:worldroot_axe
+await 10 Replaced a slot on tester
+await-cmd 10 ^The value of attribute Attack Damage for entity tester is 1(?:\.0+)?$ && attribute tester minecraft:attack_damage get
+await-cmd 10 ^The value of attribute Attack Speed for entity tester is 4(?:\.0+)?$ && attribute tester minecraft:attack_speed get
+cmd item replace entity tester weapon.offhand with minecraft:air
+await 10 Replaced a slot on tester
+# shovel: main-hand settings apply only here.
+cmd item replace entity tester hotbar.0 with saintsdragons:worldroot_shovel
+await 10 Replaced a slot on tester
+await-cmd 10 ^The value of attribute Attack Damage for entity tester is 13\.250*$ && attribute tester minecraft:attack_damage get
+await-cmd 10 ^The value of attribute Attack Speed for entity tester is 1\.750*$ && attribute tester minecraft:attack_speed get
+cmd item replace entity tester hotbar.0 with minecraft:air
+await 10 Replaced a slot on tester
+cmd item replace entity tester weapon.offhand with saintsdragons:worldroot_shovel
+await 10 Replaced a slot on tester
+await-cmd 10 ^The value of attribute Attack Damage for entity tester is 1(?:\.0+)?$ && attribute tester minecraft:attack_damage get
+await-cmd 10 ^The value of attribute Attack Speed for entity tester is 4(?:\.0+)?$ && attribute tester minecraft:attack_speed get
+cmd item replace entity tester weapon.offhand with minecraft:air
+await 10 Replaced a slot on tester
+# hoe: main-hand settings apply only here.
+cmd item replace entity tester hotbar.0 with saintsdragons:worldroot_hoe
+await 10 Replaced a slot on tester
+await-cmd 10 ^The value of attribute Attack Damage for entity tester is 14\.50*$ && attribute tester minecraft:attack_damage get
+await-cmd 10 ^The value of attribute Attack Speed for entity tester is 2(?:\.0+)?$ && attribute tester minecraft:attack_speed get
+cmd item replace entity tester hotbar.0 with minecraft:air
+await 10 Replaced a slot on tester
+cmd item replace entity tester weapon.offhand with saintsdragons:worldroot_hoe
+await 10 Replaced a slot on tester
+await-cmd 10 ^The value of attribute Attack Damage for entity tester is 1(?:\.0+)?$ && attribute tester minecraft:attack_damage get
+await-cmd 10 ^The value of attribute Attack Speed for entity tester is 4(?:\.0+)?$ && attribute tester minecraft:attack_speed get
+cmd item replace entity tester weapon.offhand with minecraft:air
+await 10 Replaced a slot on tester
+cmd item replace entity tester hotbar.0 with saintsdragons:blood_tempest_katana
+await 10 Replaced a slot on tester
+await-cmd 10 ^The value of attribute Attack Damage for entity tester is 9(?:\.0+)?$ && attribute tester minecraft:attack_damage get
+await-cmd 10 ^The value of attribute Attack Speed for entity tester is 3(?:\.0+)?$ && attribute tester minecraft:attack_speed get
+bot quit
+stop
+reject-log (?i)panicked|failed to register|\[bot\] error

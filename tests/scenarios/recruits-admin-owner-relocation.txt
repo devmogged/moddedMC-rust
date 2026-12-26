@@ -1,0 +1,192 @@
+# #2317: actual noncombat operator relocation of paid recruits with both mount directions.
+# Existing native player/owner selector, real horse and pig relationships, no new product behavior.
+# Run with the verified stock host, stock bot and exactly one normal Recruits package.
+mods target/mods/recruits.mmc
+start
+await 30 moddedmc: loaded recruits
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024 1087 1055
+await-cmd 70 ^Test passed$ && execute if loaded 1024 221 1024 if loaded 1024 221 1040 if loaded 1040 221 1024 if loaded 1040 221 1040 if loaded 1056 221 1024 if loaded 1056 221 1040 if loaded 1072 221 1024 if loaded 1072 221 1040
+cmd fill 1024 220 1024 1087 220 1055 minecraft:stone
+cmd fill 1024 221 1024 1087 228 1055 minecraft:air
+await-cmd 30 ^Test passed$ && execute if block 1026 220 1028 minecraft:stone if block 1086 220 1054 minecraft:stone if block 1026 221 1028 minecraft:air if block 1086 221 1054 minecraft:air
+cmd setblock 1026 221 1028 recruits:recruit_block
+cmd setblock 1038 221 1028 recruits:recruit_block
+await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute if block 1026 221 1028 recruits:recruit_block if block 1038 221 1028 recruits:recruit_block
+botstart alice
+await 30 \[bot\] joined as alice
+botselect alice
+bot physics manual
+await 10 \[bot\] did: physics manual
+cmd op alice
+cmd gamemode survival alice
+cmd tp alice 1026.5 221 1025.5
+await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute positioned 1026.5 221 1025.5 if entity @a[name=alice,gamemode=survival,distance=..0.35]
+cmd item replace entity alice hotbar.0 with minecraft:emerald 8
+bot hotbar 0
+await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute if data entity alice {SelectedItemSlot:0,Inventory:[{Slot:0b,id:"minecraft:emerald",count:8}]}
+cmd summon minecraft:villager 1027.5 221 1028.5 {NoAI:1b,Age:0}
+await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute positioned 1027.5 221 1028.5 if entity @e[type=minecraft:villager,distance=..1,limit=1]
+bot use 1026 221 1028
+await 25 Recruited a recruits:recruit for 4 (minecraft:emerald|emeralds)
+await-cmd 25 ^Test passed\. Count: 1$ && execute positioned 1027.5 221 1028.5 if entity @e[type=recruits:recruit,distance=..2]
+cmd execute positioned 1027.5 221 1028.5 run tag @e[type=recruits:recruit,distance=..2,limit=1] add qa_reloc_mounted
+await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute if entity @e[type=recruits:recruit,tag=qa_reloc_mounted,limit=1]
+await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute if data entity alice Inventory[{Slot:0b,id:"minecraft:emerald",count:4}]
+cmd data merge entity @e[type=recruits:recruit,tag=qa_reloc_mounted,limit=1] {NoAI:1b}
+await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute if data entity @e[type=recruits:recruit,tag=qa_reloc_mounted,limit=1] {NoAI:1b}
+cmd tp @e[type=recruits:recruit,tag=qa_reloc_mounted,limit=1] 1028.5 221 1032.5
+await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute if entity @e[type=recruits:recruit,tag=qa_reloc_mounted,x=1028.5,y=221,z=1032.5,distance=..0.75,limit=1]
+cmd summon minecraft:villager 1027.5 221 1028.5 {NoAI:1b,Age:0}
+await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute positioned 1027.5 221 1028.5 if entity @e[type=minecraft:villager,distance=..1,limit=1]
+bot use 1026 221 1028
+await 25 Recruited a recruits:recruit for 4 (minecraft:emerald|emeralds)
+await-cmd 25 ^Test passed\. Count: 1$ && execute positioned 1027.5 221 1028.5 if entity @e[type=recruits:recruit,distance=..2]
+cmd execute positioned 1027.5 221 1028.5 run tag @e[type=recruits:recruit,distance=..2,limit=1] add qa_reloc_carrier
+await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute if entity @e[type=recruits:recruit,tag=qa_reloc_carrier,limit=1]
+await-cmd 15 ^No items were found on player alice$ && clear alice minecraft:emerald 0
+cmd data merge entity @e[type=recruits:recruit,tag=qa_reloc_carrier,limit=1] {NoAI:1b}
+await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute if data entity @e[type=recruits:recruit,tag=qa_reloc_carrier,limit=1] {NoAI:1b}
+cmd tp @e[type=recruits:recruit,tag=qa_reloc_carrier,limit=1] 1034.5 221 1032.5
+await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute if entity @e[type=recruits:recruit,tag=qa_reloc_carrier,x=1034.5,y=221,z=1032.5,distance=..0.75,limit=1]
+botselect alice
+bot cmd recruits status
+await 15 Your 2 loaded recruits
+botstart bob
+await 30 \[bot\] joined as bob
+botselect bob
+bot physics manual
+await 10 \[bot\] did: physics manual
+cmd gamemode survival bob
+cmd tp bob 1038.5 221 1025.5
+await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute positioned 1038.5 221 1025.5 if entity @a[name=bob,gamemode=survival,distance=..0.35]
+cmd item replace entity bob hotbar.0 with minecraft:emerald 4
+bot hotbar 0
+await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute if data entity bob {SelectedItemSlot:0,Inventory:[{Slot:0b,id:"minecraft:emerald",count:4}]}
+cmd summon minecraft:villager 1039.5 221 1028.5 {NoAI:1b,Age:0}
+await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute positioned 1039.5 221 1028.5 if entity @e[type=minecraft:villager,distance=..1,limit=1]
+bot use 1038 221 1028
+await 25 Recruited a recruits:recruit for 4 (minecraft:emerald|emeralds)
+await-cmd 25 ^Test passed\. Count: 1$ && execute positioned 1039.5 221 1028.5 if entity @e[type=recruits:recruit,distance=..2]
+cmd execute positioned 1039.5 221 1028.5 run tag @e[type=recruits:recruit,distance=..2,limit=1] add qa_reloc_other
+await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute if entity @e[type=recruits:recruit,tag=qa_reloc_other,limit=1]
+await-cmd 15 ^No items were found on player bob$ && clear bob minecraft:emerald 0
+cmd data merge entity @e[type=recruits:recruit,tag=qa_reloc_other,limit=1] {NoAI:1b}
+await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute if data entity @e[type=recruits:recruit,tag=qa_reloc_other,limit=1] {NoAI:1b}
+cmd tp @e[type=recruits:recruit,tag=qa_reloc_other,limit=1] 1044.5 221 1032.5
+await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute if entity @e[type=recruits:recruit,tag=qa_reloc_other,x=1044.5,y=221,z=1032.5,distance=..0.75,limit=1]
+botselect bob
+bot cmd recruits status
+await 15 Your 1 loaded recruits
+# Real native forced ride relationships. Horse must stay; pig must travel with its recruit.
+cmd summon minecraft:horse 1028.5 221 1032.5 {UUID:[I;2317,1,0,101],Tags:["qa_reloc_horse"],NoAI:1b,PersistenceRequired:1b,Tame:1b}
+cmd summon minecraft:pig 1034.5 221 1032.5 {UUID:[I;2317,2,0,102],Tags:["qa_reloc_pig"],NoAI:1b,PersistenceRequired:1b}
+cmd summon minecraft:villager 1050.5 221 1032.5 {UUID:[I;2317,3,0,103],Tags:["qa_reloc_plain"],NoAI:1b,PersistenceRequired:1b}
+await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute if data entity @e[type=minecraft:horse,tag=qa_reloc_horse,limit=1] {UUID:[I;2317,1,0,101],NoAI:1b}
+await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute if data entity @e[type=minecraft:pig,tag=qa_reloc_pig,limit=1] {UUID:[I;2317,2,0,102],NoAI:1b}
+await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute if data entity @e[type=minecraft:villager,tag=qa_reloc_plain,limit=1] {UUID:[I;2317,3,0,103],NoAI:1b}
+cmd ride @e[type=recruits:recruit,tag=qa_reloc_mounted,limit=1] mount @e[type=minecraft:horse,tag=qa_reloc_horse,limit=1]
+await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute as @e[type=recruits:recruit,tag=qa_reloc_mounted,limit=1] on vehicle if entity @s[type=minecraft:horse,tag=qa_reloc_horse]
+cmd ride @e[type=minecraft:pig,tag=qa_reloc_pig,limit=1] mount @e[type=recruits:recruit,tag=qa_reloc_carrier,limit=1]
+await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute as @e[type=minecraft:pig,tag=qa_reloc_pig,limit=1] on vehicle if entity @s[type=recruits:recruit,tag=qa_reloc_carrier]
+cmd tp alice 1064.5 221 1037.5
+cmd tp bob 1078.5 221 1037.5
+await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute if entity @a[name=alice,x=1064.5,y=221,z=1037.5,distance=..0.35] if entity @a[name=bob,x=1078.5,y=221,z=1037.5,distance=..0.35]
+cmd tick freeze
+await 10 The game is frozen
+await-cmd 15 \bqa_reloc_before$ && execute if entity @e[type=recruits:recruit,tag=qa_reloc_mounted,x=1028.5,y=221,z=1032.5,distance=..3,limit=1] if entity @e[type=recruits:recruit,tag=qa_reloc_carrier,x=1034.5,y=221,z=1032.5,distance=..0.75,limit=1] if entity @e[type=recruits:recruit,tag=qa_reloc_other,x=1044.5,y=221,z=1032.5,distance=..0.75,limit=1] if entity @e[type=minecraft:horse,tag=qa_reloc_horse,x=1028.5,y=221,z=1032.5,distance=..1,limit=1] if entity @e[type=minecraft:pig,tag=qa_reloc_pig,x=1034.5,y=221,z=1032.5,distance=..3,limit=1] if entity @e[type=minecraft:villager,tag=qa_reloc_plain,x=1050.5,y=221,z=1032.5,distance=..1,limit=1] run say qa_reloc_before
+await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute if data entity @e[type=recruits:recruit,tag=qa_reloc_mounted,limit=1] {NoAI:1b}
+await-cmd 15 has the following entity data: \[I; -?\d+, -?\d+, -?\d+, -?\d+\]$ && data get entity @e[type=recruits:recruit,tag=qa_reloc_mounted,limit=1] UUID
+await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute if data entity @e[type=recruits:recruit,tag=qa_reloc_carrier,limit=1] {NoAI:1b}
+await-cmd 15 has the following entity data: \[I; -?\d+, -?\d+, -?\d+, -?\d+\]$ && data get entity @e[type=recruits:recruit,tag=qa_reloc_carrier,limit=1] UUID
+await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute if data entity @e[type=recruits:recruit,tag=qa_reloc_other,limit=1] {NoAI:1b}
+await-cmd 15 has the following entity data: \[I; -?\d+, -?\d+, -?\d+, -?\d+\]$ && data get entity @e[type=recruits:recruit,tag=qa_reloc_other,limit=1] UUID
+# Non-operator Bob cannot invoke the administrative branch at all.
+botselect bob
+bot cmd recruits admin tpRecruitsToOwner alice
+await 15 ^\[bot\] chat: .*command\.unknown\.argument
+await 15 ^\[bot\] chat: (?=.*tpRecruitsToOwner alice)(?=.*command\.context\.here)
+await-cmd 15 \bqa_reloc_unprivileged_unchanged$ && execute if entity @e[type=recruits:recruit,tag=qa_reloc_mounted,x=1028.5,y=221,z=1032.5,distance=..3,limit=1] if entity @e[type=recruits:recruit,tag=qa_reloc_carrier,x=1034.5,y=221,z=1032.5,distance=..0.75,limit=1] if entity @e[type=recruits:recruit,tag=qa_reloc_other,x=1044.5,y=221,z=1032.5,distance=..0.75,limit=1] if entity @e[type=minecraft:horse,tag=qa_reloc_horse,x=1028.5,y=221,z=1032.5,distance=..1,limit=1] if entity @e[type=minecraft:pig,tag=qa_reloc_pig,x=1034.5,y=221,z=1032.5,distance=..3,limit=1] if entity @e[type=minecraft:villager,tag=qa_reloc_plain,x=1050.5,y=221,z=1032.5,distance=..1,limit=1] run say qa_reloc_unprivileged_unchanged
+await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute as @e[type=recruits:recruit,tag=qa_reloc_mounted,limit=1] on vehicle if entity @s[type=minecraft:horse,tag=qa_reloc_horse]
+await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute as @e[type=minecraft:pig,tag=qa_reloc_pig,limit=1] on vehicle if entity @s[type=recruits:recruit,tag=qa_reloc_carrier]
+# Operator selects Alice. Both of her recruits move, the horse and other owner do not.
+botselect alice
+bot cmd recruits admin tpRecruitsToOwner alice
+await 15 ^\[bot\] chat: .*Teleported 2 loaded recruits to their owners
+await-cmd 15 \bqa_reloc_alice_only$ && execute if entity @e[type=recruits:recruit,tag=qa_reloc_mounted,x=1064.5,y=221,z=1037.5,distance=..0.75,limit=1] if entity @e[type=recruits:recruit,tag=qa_reloc_carrier,x=1064.5,y=221,z=1037.5,distance=..0.75,limit=1] if entity @e[type=recruits:recruit,tag=qa_reloc_other,x=1044.5,y=221,z=1032.5,distance=..0.75,limit=1] if entity @e[type=minecraft:horse,tag=qa_reloc_horse,x=1028.5,y=221,z=1032.5,distance=..1,limit=1] if entity @e[type=minecraft:pig,tag=qa_reloc_pig,x=1064.5,y=221,z=1037.5,distance=..3,limit=1] if entity @e[type=minecraft:villager,tag=qa_reloc_plain,x=1050.5,y=221,z=1032.5,distance=..1,limit=1] run say qa_reloc_alice_only
+await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute unless data entity @e[type=minecraft:horse,tag=qa_reloc_horse,limit=1] Passengers if data entity @e[type=recruits:recruit,tag=qa_reloc_carrier,limit=1] Passengers[{UUID:[I;2317,2,0,102]}]
+await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute as @e[type=minecraft:pig,tag=qa_reloc_pig,limit=1] on vehicle if entity @s[type=recruits:recruit,tag=qa_reloc_carrier]
+await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute if data entity @e[type=minecraft:horse,tag=qa_reloc_horse,limit=1] {UUID:[I;2317,1,0,101],NoAI:1b}
+await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute if data entity @e[type=minecraft:pig,tag=qa_reloc_pig,limit=1] {UUID:[I;2317,2,0,102],NoAI:1b}
+await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute if data entity @e[type=minecraft:villager,tag=qa_reloc_plain,limit=1] {UUID:[I;2317,3,0,103],NoAI:1b}
+await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute if data entity @e[type=recruits:recruit,tag=qa_reloc_mounted,limit=1] {NoAI:1b}
+await-cmd 15 has the following entity data: \[I; -?\d+, -?\d+, -?\d+, -?\d+\]$ && data get entity @e[type=recruits:recruit,tag=qa_reloc_mounted,limit=1] UUID
+await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute if data entity @e[type=recruits:recruit,tag=qa_reloc_carrier,limit=1] {NoAI:1b}
+await-cmd 15 has the following entity data: \[I; -?\d+, -?\d+, -?\d+, -?\d+\]$ && data get entity @e[type=recruits:recruit,tag=qa_reloc_carrier,limit=1] UUID
+await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute if data entity @e[type=recruits:recruit,tag=qa_reloc_other,limit=1] {NoAI:1b}
+await-cmd 15 has the following entity data: \[I; -?\d+, -?\d+, -?\d+, -?\d+\]$ && data get entity @e[type=recruits:recruit,tag=qa_reloc_other,limit=1] UUID
+# Explicit second owner selection moves only Bob's separate recruit.
+bot cmd recruits admin tpRecruitsToOwner bob
+await 15 ^\[bot\] chat: .*Teleported 1 loaded recruits to their owners
+await-cmd 15 \bqa_reloc_bob_only$ && execute if entity @e[type=recruits:recruit,tag=qa_reloc_mounted,x=1064.5,y=221,z=1037.5,distance=..0.75,limit=1] if entity @e[type=recruits:recruit,tag=qa_reloc_carrier,x=1064.5,y=221,z=1037.5,distance=..0.75,limit=1] if entity @e[type=recruits:recruit,tag=qa_reloc_other,x=1078.5,y=221,z=1037.5,distance=..0.75,limit=1] if entity @e[type=minecraft:horse,tag=qa_reloc_horse,x=1028.5,y=221,z=1032.5,distance=..1,limit=1] if entity @e[type=minecraft:pig,tag=qa_reloc_pig,x=1064.5,y=221,z=1037.5,distance=..3,limit=1] if entity @e[type=minecraft:villager,tag=qa_reloc_plain,x=1050.5,y=221,z=1032.5,distance=..1,limit=1] run say qa_reloc_bob_only
+await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute unless data entity @e[type=minecraft:horse,tag=qa_reloc_horse,limit=1] Passengers if data entity @e[type=recruits:recruit,tag=qa_reloc_carrier,limit=1] Passengers[{UUID:[I;2317,2,0,102]}]
+await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute as @e[type=minecraft:pig,tag=qa_reloc_pig,limit=1] on vehicle if entity @s[type=recruits:recruit,tag=qa_reloc_carrier]
+await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute if data entity @e[type=minecraft:horse,tag=qa_reloc_horse,limit=1] {UUID:[I;2317,1,0,101],NoAI:1b}
+await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute if data entity @e[type=minecraft:pig,tag=qa_reloc_pig,limit=1] {UUID:[I;2317,2,0,102],NoAI:1b}
+await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute if data entity @e[type=minecraft:villager,tag=qa_reloc_plain,limit=1] {UUID:[I;2317,3,0,103],NoAI:1b}
+await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute if data entity @e[type=recruits:recruit,tag=qa_reloc_mounted,limit=1] {NoAI:1b}
+await-cmd 15 has the following entity data: \[I; -?\d+, -?\d+, -?\d+, -?\d+\]$ && data get entity @e[type=recruits:recruit,tag=qa_reloc_mounted,limit=1] UUID
+await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute if data entity @e[type=recruits:recruit,tag=qa_reloc_carrier,limit=1] {NoAI:1b}
+await-cmd 15 has the following entity data: \[I; -?\d+, -?\d+, -?\d+, -?\d+\]$ && data get entity @e[type=recruits:recruit,tag=qa_reloc_carrier,limit=1] UUID
+await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute if data entity @e[type=recruits:recruit,tag=qa_reloc_other,limit=1] {NoAI:1b}
+await-cmd 15 has the following entity data: \[I; -?\d+, -?\d+, -?\d+, -?\d+\]$ && data get entity @e[type=recruits:recruit,tag=qa_reloc_other,limit=1] UUID
+await-cmd 15 ^Test passed\. Count: 3$ && execute if entity @e[type=recruits:recruit]
+botselect alice
+bot cmd recruits status
+await 15 Your 2 loaded recruits
+botselect bob
+bot cmd recruits status
+await 15 Your 1 loaded recruits
+cmd save-all flush
+await 60 Saved the game
+botselect alice
+bot quit
+botselect bob
+bot quit
+stop
+start frozen
+await 30 moddedmc: loaded recruits
+await-cmd 70 ^Test passed$ && execute if loaded 1024 221 1024 if loaded 1024 221 1040 if loaded 1040 221 1024 if loaded 1040 221 1040 if loaded 1056 221 1024 if loaded 1056 221 1040 if loaded 1072 221 1024 if loaded 1072 221 1040
+# Cold boot: same three paid identities and native passenger relationship, not respawned.
+await-cmd 15 \bqa_reloc_cold$ && execute if entity @e[type=recruits:recruit,tag=qa_reloc_mounted,x=1064.5,y=221,z=1037.5,distance=..0.75,limit=1] if entity @e[type=recruits:recruit,tag=qa_reloc_carrier,x=1064.5,y=221,z=1037.5,distance=..0.75,limit=1] if entity @e[type=recruits:recruit,tag=qa_reloc_other,x=1078.5,y=221,z=1037.5,distance=..0.75,limit=1] if entity @e[type=minecraft:horse,tag=qa_reloc_horse,x=1028.5,y=221,z=1032.5,distance=..1,limit=1] if entity @e[type=minecraft:pig,tag=qa_reloc_pig,x=1064.5,y=221,z=1037.5,distance=..3,limit=1] if entity @e[type=minecraft:villager,tag=qa_reloc_plain,x=1050.5,y=221,z=1032.5,distance=..1,limit=1] run say qa_reloc_cold
+await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute unless data entity @e[type=minecraft:horse,tag=qa_reloc_horse,limit=1] Passengers if data entity @e[type=recruits:recruit,tag=qa_reloc_carrier,limit=1] Passengers[{UUID:[I;2317,2,0,102]}]
+await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute as @e[type=minecraft:pig,tag=qa_reloc_pig,limit=1] on vehicle if entity @s[type=recruits:recruit,tag=qa_reloc_carrier]
+await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute if data entity @e[type=minecraft:horse,tag=qa_reloc_horse,limit=1] {UUID:[I;2317,1,0,101],NoAI:1b}
+await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute if data entity @e[type=minecraft:pig,tag=qa_reloc_pig,limit=1] {UUID:[I;2317,2,0,102],NoAI:1b}
+await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute if data entity @e[type=minecraft:villager,tag=qa_reloc_plain,limit=1] {UUID:[I;2317,3,0,103],NoAI:1b}
+await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute if data entity @e[type=recruits:recruit,tag=qa_reloc_mounted,limit=1] {NoAI:1b}
+await-cmd 15 has the following entity data: \[I; -?\d+, -?\d+, -?\d+, -?\d+\]$ && data get entity @e[type=recruits:recruit,tag=qa_reloc_mounted,limit=1] UUID
+await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute if data entity @e[type=recruits:recruit,tag=qa_reloc_carrier,limit=1] {NoAI:1b}
+await-cmd 15 has the following entity data: \[I; -?\d+, -?\d+, -?\d+, -?\d+\]$ && data get entity @e[type=recruits:recruit,tag=qa_reloc_carrier,limit=1] UUID
+await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute if data entity @e[type=recruits:recruit,tag=qa_reloc_other,limit=1] {NoAI:1b}
+await-cmd 15 has the following entity data: \[I; -?\d+, -?\d+, -?\d+, -?\d+\]$ && data get entity @e[type=recruits:recruit,tag=qa_reloc_other,limit=1] UUID
+await-cmd 15 ^Test passed\. Count: 3$ && execute if entity @e[type=recruits:recruit]
+botstart alice
+await 30 \[bot\] joined as alice
+botstart bob
+await 30 \[bot\] joined as bob
+botselect alice
+bot cmd recruits status
+await 15 Your 2 loaded recruits
+botselect bob
+bot cmd recruits status
+await 15 Your 1 loaded recruits
+await-cmd 15 ^No items were found on player alice$ && clear alice minecraft:emerald 0
+await-cmd 15 ^No items were found on player bob$ && clear bob minecraft:emerald 0
+botselect alice
+bot quit
+botselect bob
+bot quit
+stop
+reject-log (?i)\bpanic(?:ked)?\b|\btrapped\b|failed to register|duplicate.*uuid|\[bot\] error:

@@ -1,9 +1,12 @@
 """Only opt in to exact literal builder strengths; leave material generation closed."""
 
 import io
+import json
 import unittest
 import zipfile
 from contextlib import redirect_stderr
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -142,6 +145,29 @@ class FactoryStrength(JavaFixture):
         self.assertEqual(row["observed"]["map_color"], 13)
         self.assertEqual(row["differences"], ["resistance"])
         self.assertEqual(row["status"], "differs")
+
+    def test_reviewed_material_policy_keeps_one_ordinary_probe(self):
+        with TemporaryDirectory() as directory:
+            port = Path(directory)
+            (port / "material-rules.json").write_text(json.dumps({"namespace": "demo"}))
+            entries = [{"port": str(port), "jar": "fixture.jar"}]
+            release = SimpleNamespace(issues={}, data={}, sha256="0" * 64)
+            literal_row = dict(path="demo:thin", expected=dict(hardness=.2, resistance=.2),
+                               factory_strength={"arguments": "F"})
+            data = {"blocks": ({}, {"demo:thin": "unsupported factory"}),
+                    "factory_strength": ({"demo:thin": literal_row}, {})}
+            spec = {"thin": dict(hardness=.2, resistance=.2)}
+            with (patch("port_native.analyze_many", return_value=()),
+                  patch("port_probe.stage_releases", return_value=[({}, release, data)]),
+                  patch("port_registrate.material_specs", return_value=spec),
+                  patch("port_blocks.mining_members", return_value=(set(), True)),
+                  patch("port_materials.build", side_effect=lambda _, checks: [[row] for row in checks])):
+                reports, groups = port_materials.prepare(entries, port, {}, ["demo:thin"], [],
+                                                          factory_strength=True)
+            self.assertEqual(len(groups), 1)
+            self.assertEqual(groups[0][0]["path"], "demo:thin")
+            self.assertNotIn("factory_strength", groups[0][0])
+            self.assertEqual(reports[0]["review"]["demo:thin"], "unsupported factory")
 
     def test_cli_opt_in_requires_material_probe(self):
         error = io.StringIO()

@@ -256,8 +256,8 @@ fn register_food(
     let profile = food_values::profile(profile_name).ok_or(RegistrationError::InvalidDefinition)?;
     let carrier = "minecraft:paper";
     let mut components = food_components(profile, container)?;
-    // CommonSetup.registerItemSetAdditions assigns these crops one
-    // villager food point each, independent of what a player gets.
+    // CommonSetup.registerItemSetAdditions adds one villager food point for
+    // these three crops, independent of the player's food component.
     if matches!(name, "cabbage" | "tomato" | "onion") {
         let Value::Compound(fields) = &mut components else {
             return Err(RegistrationError::InvalidDefinition);

@@ -3,6 +3,7 @@
 import argparse
 import hashlib
 import json
+import os
 from pathlib import Path
 import sys
 from zipfile import BadZipFile, ZipFile
@@ -26,10 +27,19 @@ SHA256 = {
 }
 
 
+def bounded_bytes(path):
+    path = port_art.safe_path(path)
+    with path.open("rb") as source:
+        data = source.read(port_art.ASSET_LIMIT + 1)
+    if not 0 < len(data) <= port_art.ASSET_LIMIT:
+        raise ValueError(f"empty or oversized local asset: {path}")
+    return data
+
+
 def bundled():
     result = {}
     for face, name in TEXTURES.items():
-        data = (PORT / "resources" / name).read_bytes()
+        data = bounded_bytes(PORT / "resources" / name)
         if hashlib.sha256(data).hexdigest() != SHA256[face]:
             raise ValueError(f"bundled texture differs from the verified 1.3.4 source: {name}")
         result[name] = data
@@ -50,6 +60,8 @@ def require_members(archive, required):
         name = entry.filename
         if name not in required:
             continue
+        if entry.orig_filename != name:
+            raise ValueError(f"noncanonical required path: {name}")
         if name in members:
             duplicate.add(name)
         members[name] = entry
@@ -68,12 +80,23 @@ def require_members(archive, required):
 
 def read_release(jar, expected, required):
     # Inspect the same open file whose digest was verified; no alternate sources.
-    with jar.open("rb") as source:
+    # Check it again after reading the selected members to detect in-place changes.
+    def identity(source):
+        stat = os.fstat(source.fileno())
+        return (stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns)
+
+    with port_art.safe_path(jar).open("rb") as source:
+        initial = identity(source)
         if hashlib.file_digest(source, "sha256").hexdigest() != expected:
             raise ValueError("release input does not match the declared SHA-256")
         with ZipFile(source) as archive:
             members = require_members(archive, required)
-            return {name: archive.read(entry) for name, entry in members.items()}
+            files = {name: archive.read(entry) for name, entry in members.items()}
+        source.seek(0)
+        if (hashlib.file_digest(source, "sha256").hexdigest() != expected
+                or identity(source) != initial):
+            raise ValueError("release input changed while verifying selected members")
+        return files
 
 
 def preflight(jar, expected, required):
@@ -93,17 +116,21 @@ def stage(jar):
         if name in files:
             if local.exists() or files[name] != expected_bytes:
                 raise ValueError(f"unexpected staged texture: {name}")
-        elif not local.is_file() or local.read_bytes() != expected_bytes:
+        elif not local.is_file() or bounded_bytes(local) != expected_bytes:
             raise ValueError(f"bundled texture differs from pinned release: {name}")
     return files
 
 
 def verify(pack, files, *, served):
+    if set(files) != set(TEXTURES.values()):
+        raise ValueError("expected both exact pie textures for verification")
     # A host can replace a missing reference even when the model and the pack both load.
     with ZipFile(pack) as archive:
         members = {}
         for entry in archive.infolist():
             if entry.filename.startswith(PREFIX):
+                if entry.orig_filename != entry.filename:
+                    raise ValueError(f"noncanonical pack member: {entry.filename}")
                 if entry.filename in members:
                     raise ValueError(f"duplicate pack member: {entry.filename}")
                 members[entry.filename] = entry
@@ -127,7 +154,7 @@ def verify(pack, files, *, served):
             if read(name) != expected:
                 raise ValueError(f"{name}: wrong texture bytes")
         return port_asset_notice.verify(
-            archive, "farmersdelight", (PORT / "LICENSE.md").read_bytes(), served=served
+            archive, "farmersdelight", bounded_bytes(PORT / "LICENSE.md"), served=served
         )
 
 

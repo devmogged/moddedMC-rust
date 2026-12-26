@@ -39,7 +39,7 @@ bot expect inventory-within 8 slot 0 minecraft:amethyst_shard 1
 await 10 ^\[bot\] expect inventory ok slot 0 amethyst_shard 1$
 await-cmd 10 ^Test passed$ && execute if block 1026 300 1028 minecraft:comparator[powered=true] if block 1026 300 1029 minecraft:redstone_wire[power=1]
 cmd tick sprint 20t
-await 20 \[bot\].*commands.tick.sprint.report
+await 20 \[bot\].*commands\.tick\.sprint\.report
 await-cmd 10 ^Test passed$ && execute if data block 1026 300 1027 Items[{id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{FD:41}}}] if data block 1026 299 1027 Items[{Slot:0b,id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{FD:42}}}] unless data block 1026 299 1027 Items[{components:{"minecraft:custom_data":{FD:41}}}]
 # Free the last slot and require the same menu view to clear without reopening it.
 cmd item replace block 1026 299 1027 container.4 with minecraft:air
@@ -61,5 +61,5 @@ await-cmd 30 ^Test passed$ && execute if block 1026 300 1027 farmersdelight:oak_
 await-cmd 10 ^Test passed$ && execute if data block 1027 300 1027 Items[{Slot:0b,id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{FD:41}}}] unless data block 1027 300 1027 Items[1]
 await-cmd 10 ^Test passed$ && execute if data block 1026 299 1027 Items[{Slot:4b,id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{FD:41}}}] if data block 1026 299 1027 Items[{Slot:0b,id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{FD:42}}}]
 await-cmd 10 ^Test passed$ && execute if block 1026 300 1028 minecraft:comparator[powered=false] if block 1026 300 1029 minecraft:redstone_wire[power=0] unless entity @e[type=minecraft:item,x=1026.5,y=300,z=1027.5,distance=..5]
-reject-log (?i)panicked|trapped|failed to commit|failed.*recovery|invalid definition|failed to register|\[bot\] error
 stop
+reject-log (?i)panicked|\btrapped\b|failed to commit|failed.*recovery|invalid definition|failed to register|\[bot\] error

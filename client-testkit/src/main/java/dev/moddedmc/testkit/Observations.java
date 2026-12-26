@@ -2,6 +2,9 @@ package dev.moddedmc.testkit;
 
 import com.google.gson.JsonObject;
 import java.util.*;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.resources.Identifier;
 import org.lwjgl.sdl.SDLProperties;
 import org.lwjgl.sdl.SDLVideo;
@@ -29,11 +32,31 @@ public final class Observations {
         && System.getenv("MODDEDMC_TESTKIT_RUN_DIR") != null;
     private static long tick;
     private static LandingObservation landing;
-    static synchronized void armLanding(LandingObservation next) { landing = next; }
-    static synchronized LandingObservation finishedLanding() {
-        return landing != null && landing.done() ? landing : null;
+    private static ClientLevel landingLevel;
+    private static LocalPlayer landingPlayer;
+
+    static synchronized void armLanding(Minecraft client, LandingObservation next) {
+        if (!ENABLED || client.level == null || client.player == null || client.getConnection() == null)
+            throw new IllegalStateException("Landing observation requires a connected test client");
+        if (landing != null) throw new IllegalStateException("Landing observation already armed");
+        landing = next;
+        landingLevel = client.level;
+        landingPlayer = client.player;
     }
-    static synchronized void clearLanding() { landing = null; }
+
+    static synchronized LandingObservation.Snapshot landingSnapshot() {
+        return landing == null ? null : landing.snapshot();
+    }
+
+    static synchronized LandingObservation.Snapshot finishedLanding() {
+        return landing != null && landing.done() ? landing.snapshot() : null;
+    }
+
+    static synchronized void clearLanding() {
+        landing = null;
+        landingLevel = null;
+        landingPlayer = null;
+    }
     private record AmbientSample(long tick, int count) {}
     private static final Map<net.minecraft.world.entity.Entity, AmbientSample> ambient = new IdentityHashMap<>();
     private static boolean sawWindow, unsafeFocus;
@@ -52,13 +75,22 @@ public final class Observations {
     private static long[] intervals;
     private static int frameCount;
 
-    public static synchronized void tick(net.minecraft.client.Minecraft client) {
+    public static synchronized void tick(Minecraft client) {
         if (!ENABLED) return;
         tick++;
         if (landing != null && !landing.done()) {
             var player = client.player;
-            if (player == null) clearLanding();
-            else landing.sample(player.getX(), player.getY(), player.getZ(), player.isShiftKeyDown());
+            if (client.level != landingLevel || player != landingPlayer || client.getConnection() == null) {
+                landing.abort("Client player or level changed");
+            } else {
+                landing.sample(new LandingObservation.Sample(tick, player.getX(), player.getY(), player.getZ(),
+                        player.getDeltaMovement().y, player.onGround(), client.options.keyShift.isDown(),
+                        player.isShiftKeyDown(), player.isCrouching()));
+            }
+            if (landing.done()) {
+                landingLevel = null;
+                landingPlayer = null;
+            }
         }
         ambient.entrySet().removeIf(entry -> entry.getValue().tick() < tick - 1 || entry.getKey().isRemoved());
         events.headMap(tick - HISTORY_TICKS, false).clear();

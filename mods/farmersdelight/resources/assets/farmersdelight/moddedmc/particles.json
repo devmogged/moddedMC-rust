@@ -34,10 +34,12 @@
       "vertical_boost": 0.001,
       "random_sprite": true,
       "tick_drift": {
-        "horizontal_jitter": 0.0002,
-        "rise_jitter": 0.001,
         "fade_before_end_ticks": 60,
-        "fade_duration_ticks": 30,
+        "alpha_step": 0.02,
+        "alpha_floor": 0.01,
+        "horizontal_jitter_divisor": 5000,
+        "launch_rise_divisor": 500,
+        "gravity": 0.000003,
         "collision_size": 0.25
       }
     }

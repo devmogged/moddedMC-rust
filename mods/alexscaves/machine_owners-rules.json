@@ -3,7 +3,9 @@
   "owner": "com/github/alexmodguy/alexscaves/server/block/blockentity/ACBlockEntityRegistry",
   "groups": [
     "NUCLEAR_FURNACE",
-    "CONVERSION_CRUCIBLE"
+    "CONVERSION_CRUCIBLE",
+    "VOLCANIC_CORE",
+    "GOBTHUMPER"
   ],
   "registration": "deferred"
 }

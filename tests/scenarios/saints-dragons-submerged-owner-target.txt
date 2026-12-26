@@ -1,0 +1,68 @@
+# Exact submerged, unmounted owner-follow target for a normal Volitans.
+# The unchanged admission must follow the owner's actual lower body,
+# not the feet. This measures requested targets, not swim convergence.
+mods target/mods/saints-dragons.mmc
+start
+botstart tester
+await 45 \[bot\] joined as tester
+cmd op tester
+cmd gamemode creative tester
+cmd gamerule minecraft:spawn_mobs false
+cmd time set noon
+cmd tp tester 1026.5 200 1035.5
+cmd forceload add 1024 1024 1071 1055
+await-cmd 60 ^Test passed(?:\. Count: 1)?$ && execute if loaded 1024 199 1024 if loaded 1024 199 1040 if loaded 1040 199 1024 if loaded 1040 199 1040 if loaded 1056 199 1024 if loaded 1056 199 1040
+cmd fill 1024 199 1024 1071 199 1055 minecraft:stone
+await 30 Successfully filled|No blocks were filled
+cmd fill 1024 200 1024 1071 215 1055 minecraft:air
+await 30 Successfully filled|No blocks were filled
+cmd fill 1030 200 1027 1068 207 1052 minecraft:water
+await 30 Successfully filled
+await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute if block 1026 199 1032 minecraft:stone if block 1026 200 1032 minecraft:air if block 1036 202 1032 minecraft:water if block 1063 202 1032 minecraft:water if block 1063 203 1032 minecraft:water if block 1063 204 1032 minecraft:water
+cmd summon minecraft:ravager 1026.5 200 1032.5 {UUID:[I;18911,18912,18913,18914],Tags:["swim_owner_probe"],PersistenceRequired:1b,NoAI:1b,data:{moddedmc:{mob:"saintsdragons:volitans"}}}
+await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute if data entity @e[tag=swim_owner_probe,limit=1] {NoAI:1b,UUID:[I;18911,18912,18913,18914],data:{moddedmc:{mob:"saintsdragons:volitans"}}}
+cmd item replace entity tester weapon.offhand with saintsdragons:creative_dragon_tame_meal
+await 10 Replaced a slot on tester with
+cmd tp tester 1026.5 200 1035.5 180 0
+await 15 \[bot\] teleported to Vector3 \{ x: 1026\.5, y: 200\.0, z: 1035\.5 \}
+bot expect entity-within 20 minecraft:ravager near 1026.5 200 1032.5 within 1 count 1
+await 22 \[bot\] expect entity ok minecraft:ravager
+bot use-entity ravager 1026.5 200 1032.5 off
+await 15 Dragon tamed
+cmd item replace entity tester weapon.offhand with minecraft:air
+bot physics manual
+await 10 \[bot\] did: physics manual
+bot fly on
+await 10 \[bot\] did: fly on
+cmd tick freeze
+await 10 The game is frozen
+# Owner fully immersed in still water, with actual Creative flight enabled
+# (standing pose, no sprint/swim/crouch) and no mount. Separate actor over 20 blocks.
+cmd tp tester 1063.5 202 1032.5 0 0
+await 15 \[bot\] teleported to Vector3 \{ x: 1063\.5, y: 202\.0, z: 1032\.5 \}
+bot look 0 0
+await 15 \[bot\] did: look 0 0
+cmd tp @e[tag=swim_owner_probe,limit=1] 1036.5 202 1032.5
+await 15 Teleported Ravager
+await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute if entity @a[name=tester,gamemode=creative,x=1063.5,y=202,z=1032.5,distance=..0.25] if data entity tester {abilities:{flying:1b}} unless data entity tester RootVehicle
+await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute at tester if entity @e[tag=swim_owner_probe,distance=26..28]
+cmd tick sprint 8t
+await 45 commands\.tick\.sprint\.report
+await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute if entity @a[name=tester,gamemode=creative,x=1063.5,y=202,z=1032.5,distance=..0.25] if data entity tester {abilities:{flying:1b}} unless data entity tester RootVehicle
+await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute at tester if entity @e[tag=swim_owner_probe,distance=24..30]
+cmd data merge entity @e[tag=swim_owner_probe,limit=1] {NoAI:0b}
+await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute if data entity @e[tag=swim_owner_probe,limit=1] {UUID:[I;18911,18912,18913,18914],data:{moddedmc:{mob:"saintsdragons:volitans"}}} unless data entity @e[tag=swim_owner_probe,limit=1] NoAI
+bot cmd dragonvision select @e[tag=swim_owner_probe,limit=1]
+await 15 Dragon debug: Volitans
+cmd tick sprint 60t
+await 90 commands\.tick\.sprint\.report
+await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute if entity @a[name=tester,gamemode=creative,x=1063.5,y=202,z=1032.5,distance=..0.25] if data entity tester {abilities:{flying:1b}} unless data entity tester RootVehicle
+await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute if data entity @e[tag=swim_owner_probe,limit=1] {UUID:[I;18911,18912,18913,18914],data:{moddedmc:{mob:"saintsdragons:volitans"}}}
+cmd tellraw tester {"text":"moddedmc_harness_packet_fence_11"}
+await 15 ^\[bot\] moddedmc_harness_packet_fence_11$
+bot cmd dragonvision off
+cmd tick unfreeze
+await 10 The game is running normally
+bot quit
+stop
+reject-log (?i)panicked|failed to register|\[bot\] error

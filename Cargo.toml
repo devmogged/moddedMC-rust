@@ -28,6 +28,15 @@ lto = false
 codegen-units = 256
 incremental = true
 
+# Fast inner-loop mod packing for local dev and agent iteration: skips -O3 LLVM
+# passes while keeping fast runtime and stripping debug symbols.
+[profile.dev-pack]
+inherits = "dev"
+opt-level = 1
+debug = false
+codegen-units = 256
+incremental = true
+
 [profile.release]
 lto = true
 codegen-units = 1

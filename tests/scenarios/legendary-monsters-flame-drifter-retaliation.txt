@@ -1,0 +1,27 @@
+# HurtByTargetGoal uses the released annihilation_team, not the Blaze carrier.
+# The second attacker is the same vanilla carrier without the modded identity.
+mods target\mods\legendary-monsters.mmc
+start
+expect moddedmc: loaded legendary-monsters
+steps legendary-monsters-drifter-arena
+cmd tag @e[type=minecraft:blaze,tag=!drifter,nbt={data:{moddedmc:{mob:"legendary_monsters:flame_drifter"}}},limit=1] add ally
+cmd summon minecraft:blaze 1041.5 160 1025.5 {NoAI:1b,Health:20f,Tags:["neutral"]}
+# Use magic for a precise 1 HP hit regardless of armor. Only the causing
+# entity changes between hits, not the carrier, damage type or amount.
+cmd damage @e[tag=drifter,limit=1] 1 minecraft:magic by @e[tag=ally,limit=1]
+await-cmd 8 following entity data: 59f$ && data get entity @e[tag=drifter,limit=1] Health
+cmd tick sprint 120t
+await 30 \[bot\].*commands.tick.sprint.report
+await-cmd 8 following entity data: 60f$ && data get entity @e[tag=ally,x=1021.5,y=160,z=1025.5,distance=..1,limit=1] Health
+await-cmd 8 following entity data: 20f$ && data get entity @e[tag=neutral,limit=1] Health
+reject-log \[bot\] sound: (?:legendary_monsters:(?:flame_drifter_charge_shoot|cannon_shoot_1)|entity[.]player[.]attack[.]sweep)
+# The ordinary Blaze starts outside the 12-block cast/dash range. Now the very same
+# Drifter must close in and retaliate despite the Blaze not being ambient prey.
+cmd damage @e[tag=drifter,limit=1] 1 minecraft:magic by @e[tag=neutral,limit=1]
+await-cmd 8 following entity data: 58f$ && data get entity @e[tag=drifter,limit=1] Health
+await-cmd 25 ^Test passed[.] Count: 1$ && execute positioned 1041.5 160 1025.5 if entity @e[tag=drifter,distance=..12]
+await-cmd 35 Blaze has the following entity data: 1?[0-9](?:[.][0-9]+)?f$ && data get entity @e[tag=neutral,limit=1] Health
+await-cmd 8 following entity data: 60f$ && data get entity @e[tag=ally,limit=1] Health
+bot quit
+stop
+reject-log (?i)panicked|failed to register|\[bot\] error:|Unknown item|BlockOutOfReach
