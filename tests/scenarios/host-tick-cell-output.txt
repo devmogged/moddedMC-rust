@@ -1,0 +1,46 @@
+# One component-bearing stack is debited from the payer, not synthesized by the scenario after settlement.
+mods target/fixtures/host-tick-cell-output/abi_tick_cell_output.mmc
+start
+cmd gamerule minecraft:spawn_mobs false
+cmd weather clear 100000
+cmd forceload add 8 8
+await-cmd 30 Test passed && execute if loaded 8 150 8
+cmd fill 6 149 6 10 149 10 minecraft:stone
+cmd fill 6 150 6 10 153 10 minecraft:air
+cmd setblock 9 150 8 abi_tick_cell_output:bearing
+await-cmd 10 block data: "abi_tick_cell_output:bearing"$ && data get block 9 150 8 id
+cmd setblock 8 150 8 abi_tick_cell_output:source
+cmd data merge block 8 150 8 {Held:{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{Marker:1824}}}}
+await-cmd 5 Test passed && execute if block 8 150 8 abi_tick_cell_output:source if data block 8 150 8 {Held:{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{Marker:1824}}}}
+await-cmd 5 Test passed && execute unless entity @e[type=minecraft:item,x=8,y=150,z=8,distance=..4]
+cmd tick_cell_bad_destination
+await 10 tick cell output request=1 committed=Some\(false\)
+await-cmd 5 Test passed && execute if block 8 150 8 abi_tick_cell_output:source if data block 8 150 8 {Held:{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{Marker:1824}}}}
+await-cmd 5 Test passed && execute unless entity @e[type=minecraft:item,x=8,y=150,z=8,distance=..4]
+cmd tick_cell_stale
+await 10 tick cell output request=2 committed=Some\(false\)
+await-cmd 5 Test passed && execute if block 8 150 8 abi_tick_cell_output:source if data block 8 150 8 {Held:{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{Marker:1824}}}}
+await-cmd 5 Test passed && execute unless entity @e[type=minecraft:item,x=8,y=150,z=8,distance=..4]
+cmd tick_cell_capture_preimage
+await 10 tick cell output request=4 committed=Some\(true\)
+cmd data merge block 8 150 8 {Revision:2}
+await-cmd 10 block data: 2$ && data get block 8 150 8 Revision
+cmd tick_cell_use_old_preimage
+await 10 tick cell output request=5 committed=Some\(false\)
+await-cmd 5 Test passed && execute if block 8 150 8 abi_tick_cell_output:source if data block 8 150 8 {Revision:2,Held:{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{Marker:1824}}}}
+await-cmd 5 Test passed && execute unless entity @e[type=minecraft:item,x=8,y=150,z=8,distance=..4]
+cmd tick_cell_settle
+await 15 tick cell output request=3 committed=Some\(true\)
+await-cmd 15 Test passed && execute if block 8 150 8 abi_tick_cell_output:result
+await-cmd 5 The target block is not a block entity && data get block 8 150 8
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=8,y=150,z=8,distance=..4,nbt={Item:{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{Marker:1824}}}}]
+await-cmd 5 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=8,y=150,z=8,distance=..4]
+stop
+start
+cmd forceload add 8 8
+await-cmd 15 Test passed && execute if block 8 150 8 abi_tick_cell_output:result
+await-cmd 5 The target block is not a block entity && data get block 8 150 8
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=8,y=150,z=8,distance=..4,nbt={Item:{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{Marker:1824}}}}]
+await-cmd 5 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=8,y=150,z=8,distance=..4]
+reject (?i)panicked|trapped|failed to register|block output requires recovery
+stop
