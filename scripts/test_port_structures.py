@@ -1331,12 +1331,60 @@ class TestStructures(unittest.TestCase):
             self.assertEqual(archive.read("data/" + path),
                              json.dumps(rows["worldgen/processor_list/processors.json"]).encode())
 
+    def test_adopted_nested_caps_preserve_raw_definitions_and_loot_closure(self):
+        rows = data()
+        processor_path = "worldgen/processor_list/processors.json"
+
+        def capped(limit, delegate):
+            return dict(processor_type="minecraft:capped", limit=limit, delegate=delegate)
+
+        def loot_rule(name):
+            return dict(processor_type="minecraft:rule", rules=[
+                dict(input_predicate=dict(predicate_type="minecraft:always_true"),
+                     output_state="minecraft:chest",
+                     block_entity_modifier=dict(type="minecraft:append_loot", loot_table=name))])
+
+        deep = loot_rule("demo:deep_cap")
+        for _ in range(structures.MAX_CAPPED_CHAIN):
+            deep = capped(1, deep)
+        rows[processor_path] = dict(processors=[
+            capped(0, capped(dict(type="minecraft:constant", value=1), loot_rule("demo:nested_cap"))),
+            capped(1, loot_rule("demo:sibling_cap")),
+            deep,
+        ])
+        loot_paths = [f"loot_table/{name}.json" for name in ("nested_cap", "sibling_cap", "deep_cap")]
+        for path in loot_paths:
+            rows[path] = dict(type="minecraft:chest", pools=[])
+        release = self.jar("nested-caps.jar", rows)
+        report, files = structures.inspect(release)
+        row, = report["sets"]
+        self.assertNotIn("review", row)
+        for path in [processor_path, *loot_paths]:
+            self.assertIn("demo/" + path, row["resources"])
+        output = self.root / "nested-caps.zip"
+        structures.stage(output, release, report, files)
+        with zipfile.ZipFile(output) as archive:
+            for path in [processor_path, *loot_paths]:
+                self.assertEqual(archive.read("data/demo/" + path), json.dumps(rows[path]).encode())
+
+        # Even a terminal under a zero limit must have its named definition.
+        del rows[loot_paths[0]]
+        release = self.jar("nested-caps-missing.jar", rows)
+        report, files = structures.inspect(release)
+        row, = report["sets"]
+        self.assertEqual(row["review"]["demo/" + loot_paths[0]], "missing definition")
+        with self.assertRaisesRegex(ValueError, "unresolved"):
+            structures.stage(self.root / "nested-caps-missing.zip", release, report, files)
+
     def test_invalid_raw_processor_scalar_fields_and_providers_require_review(self):
         path = "demo/worldgen/processor_list/processors.json"
         nop = dict(processor_type="minecraft:nop")
         def capped(limit):
             return dict(processor_type="minecraft:capped", limit=limit, delegate=nop)
 
+        too_deep = nop
+        for _ in range(structures.MAX_CAPPED_CHAIN + 1):
+            too_deep = dict(processor_type="minecraft:capped", limit=1, delegate=too_deep)
         invalid = [
             (dict(processor_type="minecraft:block_rot"), "invalid processor integrity probability"),
             (dict(processor_type="minecraft:block_rot", integrity=False), "invalid processor integrity probability"),
@@ -1373,9 +1421,20 @@ class TestStructures(unittest.TestCase):
             (capped(dict(type="minecraft:weighted_list", distribution=[
                 dict(data=1, weight=(1 << 31) - 1), dict(data=2, weight=1)])), "total weight exceeds"),
             (capped(dict(type="minecraft:clamped", min_inclusive=1, max_inclusive=2)), "expected an object"),
+            (too_deep, "capped processor delegate nesting limit"),
+            (dict(processor_type="minecraft:capped", limit=1, delegate=capped(True)),
+             "expected an object"),
             (dict(processor_type="minecraft:capped", limit=1,
-                  delegate=dict(processor_type="minecraft:capped", limit=2, delegate=nop)),
-             "unsupported capped delegate minecraft:capped"),
+                  delegate=dict(processor_type="minecraft:capped", delegate=nop)),
+             "exactly one limit/value"),
+            (dict(processor_type="minecraft:capped", limit=1,
+                  delegate=dict(processor_type="minecraft:capped", limit=2,
+                                delegate=dict(processor_type="demo:unknown"))),
+             "custom processor demo:unknown"),
+            (dict(processor_type="minecraft:capped", limit=1,
+                  delegate=dict(processor_type="minecraft:capped", limit=2,
+                                delegate=dict(processor_type="minecraft:gravity", offset=2))),
+             "unsupported capped delegate minecraft:gravity"),
             (dict(processor_type="minecraft:capped", limit=1,
                   delegate=dict(processor_type="minecraft:gravity", offset=2)),
              "unsupported capped delegate minecraft:gravity"),

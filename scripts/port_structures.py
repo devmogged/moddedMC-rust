@@ -28,6 +28,10 @@ MAX_ALIAS_CONTEXTS = 1024
 MAX_ALIAS_EXPANSIONS = 65536
 MAX_ALIAS_DEPTH = 32
 MAX_NATIVE_I32 = (1 << 31) - 1
+# Bound recursive native RawProcessor conversion, cap collection and execution.
+# A small chain leaves headroom for the existing nested IntProvider budget and
+# serde_json's normal input nesting limit; this is an importer review bound.
+MAX_CAPPED_CHAIN = 16
 # Structure-set selection draws a signed i32 bound in the engine's weighted
 # order. Jigsaw pool elements have a separate narrower per-entry limit.
 MAX_SET_WEIGHT = MAX_NATIVE_I32
@@ -1360,6 +1364,7 @@ def processors(value):
     if isinstance(value, dict):
         value = obj(value).get("processors")
     for processor in entries(value):
+        capped_count = 0
         while True:
             kind = key(obj(processor).get("processor_type"))
             if kind == "moddedmc:position_loot_seed":
@@ -1367,6 +1372,10 @@ def processors(value):
                 break
             if not kind.startswith("minecraft:") or kind[10:] not in PROCESSORS:
                 raise ValueError(f"custom processor {kind}")
+            if kind == "minecraft:capped":
+                capped_count += 1
+                if capped_count > MAX_CAPPED_CHAIN:
+                    raise ValueError("review capped processor delegate nesting limit")
             processor_scalar_fields(kind, processor)
             if kind == "minecraft:rule":
                 for rule in entries(processor.get("rules")):
@@ -1375,10 +1384,11 @@ def processors(value):
                 break
             processor = processor.get("delegate")
             delegate_kind = key(obj(processor).get("processor_type"))
-            # The native flattened cap cursor cannot skip nested cap
-            # slots when an outer cap is exhausted. Gravity also executes
-            # only in the top-level template loop, not inside a cap.
-            if delegate_kind in ("minecraft:capped", "minecraft:gravity"):
+            # Engine #612 preserves nested cap slots when an exhausted cap
+            # skips its delegate. The adopted native path supports bounded
+            # nested cap chains; validate each provider and terminal processor.
+            # Gravity still executes only in the top-level template loop.
+            if delegate_kind == "minecraft:gravity":
                 raise ValueError(f"review unsupported capped delegate {delegate_kind}")
 
 
