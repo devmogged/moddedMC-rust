@@ -218,7 +218,7 @@ pub fn command(command: moddedmc_api::Command<'_>, requested: &str, color: Optio
         "work" => Some(Order::Work),
         "status" | "neutral" | "aggressive" | "raid" | "passive" | "forward" | "backward"
         | "move" | "ungroup" | "assign" | "disband" | "disband-keep-team" | "shields-up"
-        | "shields-down" => None,
+        | "shields-down" | "clear-target" => None,
         _ => {
             command.reply("Unknown Recruits order. Use /recruits for help");
             return 0;
@@ -333,6 +333,13 @@ pub fn command(command: moddedmc_api::Command<'_>, requested: &str, color: Optio
                         let class = recruit.class.profile().id;
                         if requested != "status" && crate::special::delivering(&recruit) {
                             return Some((class, false));
+                        }
+                        // This resets only the selected loaded recruit. Do not journal an order for absent members.
+                        if requested == "clear-target" {
+                            return Some((
+                                class,
+                                recruit.army_leader.is_none() && clear_combat_target(world, mob),
+                            ));
                         }
                         // MessageDisbandGroup.java:44-55 and AbstractRecruitEntity.java:2046-2047
                         // dismiss group members. Apply the existing dismissal to loaded units.
@@ -1931,11 +1938,17 @@ pub(crate) fn advance_distance(world: World<'_>, mob: Entity<'_>, state: &Recrui
 
 // CommandEvents.java:183-190: army movement orders clear the current target.
 pub(crate) fn clear_movement_target(world: World<'_>, mob: Entity<'_>) {
-    if let Some(ai) = MOB_AI.get() {
-        let _ = ai.set_target(world, mob, None);
-        crate::ai::clear_owner_hit(world, mob);
-        let _ = ai.clear_retaliation(mob);
-    }
+    let _ = clear_combat_target(world, mob);
+}
+
+fn clear_combat_target(world: World<'_>, mob: Entity<'_>) -> bool {
+    let Some(ai) = MOB_AI.get() else {
+        return false;
+    };
+    let cleared = ai.set_target(world, mob, None);
+    crate::ai::clear_owner_hit(world, mob);
+    // Forget the incoming attacker as well, or neutral AI immediately reacquires it.
+    ai.clear_retaliation(mob) && cleared
 }
 
 fn order_group(world: World<'_>, leader: Entity<'_>, state: &Recruit, command: Order) -> usize {
