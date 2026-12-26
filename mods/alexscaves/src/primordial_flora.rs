@@ -243,6 +243,7 @@ pub(crate) fn register(
     let mut blocks = vec![
         LEAVES,
         crate::cave_vines::FLYTRAP,
+        crate::cave_vines::POTTED_FLYTRAP,
         crate::cave_vines::VINE,
         crate::cave_vines::VINE_PLANT,
         crate::pewen_tree::SAPLING,

@@ -472,6 +472,30 @@ struct Store {
 
 /// Retain the exact item stack, not just its storage id: the placed wrapper
 /// in the release owns the original component patch and returns it on pickup.
+// Survival Sleeping Bag deployment remembers the physical origin, not a
+// transient entity id. A normal placement or creative copy has no return slot.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+struct PickupReturn {
+    owner: [u8; 16],
+    slot: u8,
+}
+
+#[derive(Clone, Copy)]
+struct PickupRecipient {
+    uuid: [u8; 16],
+    chest_equippable: bool,
+}
+
+impl PickupReturn {
+    fn destination(self, recipient: PickupRecipient, slots: &[Vec<u8>]) -> Option<usize> {
+        let slot = usize::from(self.slot);
+        (self.owner == recipient.uuid
+            && (slot < 36 || slot == 40 || (slot == 38 && recipient.chest_equippable))
+            && slots.get(slot).is_some_and(Vec::is_empty))
+        .then_some(slot)
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 struct PlacedCarrier {
     dimension: String,
@@ -479,6 +503,8 @@ struct PlacedCarrier {
     facing: HorizontalFacing,
     waterlogged: bool,
     stack: Vec<u8>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pickup_return: Option<PickupReturn>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -664,8 +690,9 @@ impl Store {
         Some(root)
     }
 
-    /// Pick up only the exact observed placed wrapper into an empty main hand.
-    /// No inventory page is copied or cleared; the same storage id is returned.
+    /// Pick up only the exact observed placed wrapper with an empty main hand.
+    /// Return the same carrier to an eligible original camp slot, otherwise
+    /// to the selected hand. No inventory page is copied or cleared.
     fn plan_pickup(
         &mut self,
         expected: &PlacedCarrier,
@@ -673,6 +700,7 @@ impl Store {
         selected: usize,
         cursor: &[u8],
         admin: bool,
+        recipient: Option<PickupRecipient>,
     ) -> Option<Vec<Vec<u8>>> {
         let (id, tier) = single_bag(&expected.stack)?;
         if slots.len() != 41
@@ -696,8 +724,13 @@ impl Store {
         {
             return None;
         }
+        let destination = expected
+            .pickup_return
+            .zip(recipient)
+            .and_then(|(origin, recipient)| origin.destination(recipient, slots))
+            .unwrap_or(selected);
         let mut replacement = slots.to_vec();
-        replacement[selected] = expected.stack.clone();
+        replacement[destination] = expected.stack.clone();
         self.placed.remove(&id);
         Some(replacement)
     }
@@ -1225,6 +1258,15 @@ impl Context {
     fn owns_change(self, inventory: u64, player_uuid: [u8; 16]) -> bool {
         self.menu == inventory && self.owner.uuid == player_uuid
     }
+    const fn can_defer_upgrade_redraw(self) -> bool {
+        self.page == UPGRADES
+            && self.placed.is_none()
+            && self.parent.is_none()
+            && self.link.is_none()
+            && self.guest_holder.is_none()
+            && self.infinity == 0
+            && !self.admin
+    }
     fn root(self) -> (u64, u8) {
         // A linked child resolves its own bank, but the one physical lease
         // remains the ordinary parent worn or carried by the consenting player.
@@ -1295,6 +1337,7 @@ static LINKED_PROCESSING: Mutex<(u64, std::collections::BTreeSet<u64>)> =
 static NEXT_MENU: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
 struct ActiveView {
     context: Context,
+    pending_upgrade_redraw: bool,
     screen: Option<moddedmc_api::native_screen::View>,
     selector: Option<Vec<Stack>>,
     bag: Option<Bag>,
@@ -2010,6 +2053,12 @@ fn refresh_capability_views(world: World<'_>, host: &Host, now: u64) {
     };
     let Some(&kind) = KIND.get() else { return };
     for context in contexts {
+        // A deferred upgrade rebuild is serviced once by the ordinary queue.
+        // A capability refresh must not retry it again in this same tick.
+        if pending_upgrade_redraw(context).is_some() {
+            queue_upgrade_redraw(world, context);
+            continue;
+        }
         // Never reopen a closed or replaced menu. Run outside STORE_LOCK and
         // after explicit navigation requests to preserve the native lock order.
         host.entities
@@ -2585,6 +2634,32 @@ fn active(context: Context) -> bool {
         })
 }
 
+// The old inventory slots remain usable while their actual paid cursor is
+// occupied, but none of the old dynamic control actions remain authoritative.
+fn controls_active(context: Context) -> bool {
+    ACTIVE.has_entries()
+        && ACTIVE.lock().is_ok_and(|active| {
+            active
+                .get(&context.root().0)
+                .is_some_and(|view| view.context == context && !view.pending_upgrade_redraw)
+        })
+}
+
+// Capture the actual visible upgrade image so a further archive change
+// between observing the native cursor and acquiring STORE_LOCK cannot be
+// mistaken for the already observed redraw.
+fn pending_upgrade_redraw(context: Context) -> Option<Vec<Stack>> {
+    if !context.can_defer_upgrade_redraw() {
+        return None;
+    }
+    let views = ACTIVE.lock().ok()?;
+    let view = views.get(&context.root().0)?;
+    if view.context != context || !view.pending_upgrade_redraw {
+        return None;
+    }
+    Some(view.bag.as_ref()?.upgrades.clone())
+}
+
 fn authorized_context(world: World<'_>, entity: Entity<'_>, ctx: Context) -> bool {
     if let Some(holder) = ctx.guest_holder {
         let cargo = ctx.page < UPGRADES;
@@ -2881,6 +2956,23 @@ fn displayed_cooking_wrapper(ctx: Context, index: usize, stack: &Stack) -> bool 
             .and_then(|v| v.bag.as_ref()?.upgrades.get(index))
             .is_some_and(|raw| same_stack(raw, stack))
     })
+}
+
+// Only a successful finite singleton removal may first defer the ordinary
+// upgrade-page rebuild. Real inserts, swaps of wrappers and other views retain
+// their existing admission and immediate redraw behavior.
+fn single_upgrade_removed(before: &[Stack], after: &[Stack]) -> bool {
+    if before.len() != after.len() {
+        return false;
+    }
+    let mut changes = before
+        .iter()
+        .zip(after)
+        .filter(|(old, new)| !same_stack(old, new));
+    let Some((Some(raw), None)) = changes.next() else {
+        return false;
+    };
+    single_item_id(raw).is_some_and(|id| upgrade(&id)) && changes.next().is_none()
 }
 
 fn changed(mut event: ManagedChange<'_>) {
@@ -3274,27 +3366,40 @@ fn changed(mut event: ManagedChange<'_>) {
             .iter()
             .zip(&slots)
             .any(|(old, new)| !same_stack(old, new));
+    let defer_redraw = ctx.can_defer_upgrade_redraw() && snapshot.infinity() == 0;
+    let removed_upgrade = defer_redraw && single_upgrade_removed(&before, &slots);
     if let Some(bytes) = store.encode()
         && event.change.commit(key, &bytes)
     {
-        if auto || upgrades_changed {
-            queue(
-                world,
-                ctx.owner,
-                OpenRequest::From {
-                    context: ctx,
-                    destination: Destination::Page(ctx.page),
-                },
-            );
-        }
+        let mut pending_redraw = false;
         if let Ok(mut views) = ACTIVE.lock()
             && let Some(view) = views.get_mut(&ctx.root().0)
             && view.context == ctx
         {
+            // The existing paid transaction already removed the real upgrade.
+            // Keep the old controls inert until the player empties the cursor;
+            // no player edit or returned-stack synthesis is performed here.
+            view.pending_upgrade_redraw =
+                defer_redraw && (view.pending_upgrade_redraw || removed_upgrade);
+            pending_redraw = view.pending_upgrade_redraw;
             view.bag = Some(snapshot);
             view.projection[..ctx.slots].clone_from_slice(&slots);
             if ctx.page == processing::PAGE {
                 view.processing_slots = Some(slots);
+            }
+        }
+        if auto || upgrades_changed {
+            if pending_redraw {
+                queue_upgrade_redraw(world, ctx);
+            } else {
+                queue(
+                    world,
+                    ctx.owner,
+                    OpenRequest::From {
+                        context: ctx,
+                        destination: Destination::Page(ctx.page),
+                    },
+                );
             }
         }
     }
@@ -3353,6 +3458,7 @@ fn action(event: Action<'_>) {
         active
             .values()
             .find(|view| view.context.menu == event.inventory)
+            .filter(|view| !view.pending_upgrade_redraw)
             .map(|view| view.context)
     });
     let Some(ctx) = ctx else {
@@ -4492,6 +4598,23 @@ fn queue(world: World<'_>, owner: Owner, request: OpenRequest) {
         pending.insert((world.id(), owner.entity), (owner, request));
     }
 }
+
+fn queue_upgrade_redraw(world: World<'_>, context: Context) {
+    if let Ok(mut pending) = PENDING.lock() {
+        // An explicit newer physical open or action must win. The ordinary
+        // job drain consumes each key once; holding the cursor requeues only
+        // this same exact context for a later tick.
+        pending
+            .entry((world.id(), context.owner.entity))
+            .or_insert((
+                context.owner,
+                OpenRequest::From {
+                    context,
+                    destination: Destination::Page(UPGRADES),
+                },
+            ));
+    }
+}
 /// Passive work is driven by the carrier, not by the player looking at the
 /// menu. An admitted guest receives updates for the actual worn cooking screen.
 fn cooking_view_of(ctx: Context, carrier: Owner) -> bool {
@@ -5344,6 +5467,10 @@ fn tick(world: World<'_>, now: u64, events: &[content::ContentEvent]) {
                         return xp::exchange(world, e, context, slot, tag);
                     }
                     OpenRequest::ToggleBed { context } => {
+                        if pending_upgrade_redraw(context).is_some() {
+                            queue_upgrade_redraw(world, context);
+                            return false;
+                        }
                         return sleeping::toggle(world, e, context) == Some(true);
                     }
                     OpenRequest::ReleaseMob { context, uuid } => {
@@ -5745,3 +5872,53 @@ fn defaults(
 }
 struct Backpacks;
 moddedmc_api::export_mod!(Backpacks);
+
+#[cfg(test)]
+mod upgrade_redraw_tests {
+    use super::*;
+
+    fn sample(id: &str, count: i32, mark: i32) -> Vec<u8> {
+        fastnbt::to_bytes(&HashMap::from([
+            ("id".to_owned(), Value::String(id.to_owned())),
+            ("count".to_owned(), Value::Int(count)),
+            (
+                "components".to_owned(),
+                Value::Compound(HashMap::from([(
+                    "minecraft:custom_data".to_owned(),
+                    Value::Compound(HashMap::from([("Mark".to_owned(), Value::Int(mark))])),
+                )])),
+            ),
+        ]))
+        .unwrap()
+    }
+
+    #[test]
+    fn only_one_registered_singleton_removal_defers() {
+        let inception = Some(sample(INCEPTION, 1, 1113));
+        let feeding = Some(sample("sophisticatedbackpacks:feeding_upgrade", 1, 1114));
+        let both = [inception.clone(), feeding.clone()];
+        assert!(single_upgrade_removed(&both, &[None, feeding.clone()]));
+        assert!(single_upgrade_removed(&both, &[inception.clone(), None]));
+        assert!(!single_upgrade_removed(&both, &both));
+        assert!(!single_upgrade_removed(&both, &[None, None]));
+        assert!(!single_upgrade_removed(&[None, feeding.clone()], &both));
+        assert!(!single_upgrade_removed(&both, &[feeding.clone(), None]));
+        assert!(!single_upgrade_removed(
+            &both,
+            &[
+                None,
+                Some(sample("sophisticatedbackpacks:feeding_upgrade", 1, 1115)),
+            ],
+        ));
+        assert!(!single_upgrade_removed(
+            &[Some(sample(INCEPTION, 2, 1113))],
+            &[None],
+        ));
+        assert!(!single_upgrade_removed(
+            &[Some(sample("minecraft:diamond", 1, 1113))],
+            &[None],
+        ));
+        assert!(!single_upgrade_removed(&[Some(vec![0])], &[None]));
+        assert!(!single_upgrade_removed(&both, &[None]));
+    }
+}

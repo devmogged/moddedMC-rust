@@ -1,0 +1,25 @@
+{
+  "enums": {
+    "limited_vertical_facing": {
+      "owner": "net/p3pp3rf1y/sophisticatedstorage/block/LimitedBarrelBlock",
+      "field": "VERTICAL_FACING",
+      "property": "vertical_facing",
+      "enum": "net/p3pp3rf1y/sophisticatedstorage/block/VerticalFacing",
+      "serialization": "literal_field",
+      "variants": [
+        "NO",
+        "UP",
+        "DOWN"
+      ],
+      "opaque_directions": {
+        "NO": "NORTH",
+        "UP": "UP",
+        "DOWN": "DOWN"
+      }
+    }
+  },
+  "archive": {
+    "file": "sophisticatedstorage-26.3-1.5.137.2257.jar",
+    "sha256": "a7dfcf7613d6a268c4edee29d9b0ccf53c84fc7c94d983ca034dbe4a8e8b0b49"
+  }
+}

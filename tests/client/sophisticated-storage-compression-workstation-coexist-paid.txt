@@ -1,0 +1,1273 @@
+# Released ordinary Compression coexists with paid Crafting and Stonecutter in either install order.
+# Real logical refill and GUI shift result routing share one existing paid cell/player/recipe transaction. Real cold and no-copy.
+area 1024 99 1024 1039 104 1039
+properties save-player-data=true
+gamerules deterministic
+config-file ../fixtures/sophisticated-storage-compression-width/additional-reverses.json sophisticated-storage/compression.json
+start
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024 1039 1039
+tick 20
+cmd execute if loaded 1024 100 1024 if loaded 1039 100 1024 if loaded 1024 100 1039 if loaded 1039 100 1039 run say WORK_COMP_ARENA_LOADED
+expect \bWORK_COMP_ARENA_LOADED$
+cmd fill 1024 99 1024 1039 99 1039 minecraft:smooth_stone
+cmd fill 1024 100 1024 1039 104 1039 minecraft:air
+cmd setblock 1026 100 1028 sophisticatedstorage:gold_barrel[facing=north]
+cmd setblock 1030 100 1028 sophisticatedstorage:gold_barrel[facing=north]
+cmd setblock 1034 100 1028 sophisticatedstorage:gold_barrel[facing=north]
+cmd data merge block 1026 100 1028 {"sophisticatedstorage:memorySlots":{"1":{id:"minecraft:honeycomb",count:1}}}
+cmd setworldspawn 1026 100 1026
+live 120000
+client join {"timeout_ms":120000}
+freeze
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+cmd tp TestClient 1026.5 100 1025.5 0 25
+client wait_position {"pos":[1026.5,100,1025.5],"tolerance":0.3}
+client wait_chunks
+cmd execute if block 1026 99 1025 minecraft:smooth_stone if block 1030 99 1025 minecraft:smooth_stone if block 1034 99 1025 minecraft:smooth_stone if block 1026 100 1025 minecraft:air if block 1026 101 1025 minecraft:air if entity @a[name=TestClient,x=1026.5,y=100,z=1025.5,distance=..1,gamemode=survival] run say WORK_COMP_ARENA_READY
+expect \bWORK_COMP_ARENA_READY$
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:compression_upgrade[minecraft:custom_data={WorkStation:2100}]
+tick 8
+cmd item replace entity TestClient hotbar.1 with sophisticatedstorage:crafting_upgrade[minecraft:custom_data={WorkStation:2101}]
+tick 8
+cmd item replace entity TestClient hotbar.2 with sophisticatedstorage:stonecutter_upgrade[minecraft:custom_data={WorkStation:2102}]
+tick 8
+cmd item replace entity TestClient hotbar.3 with sophisticatedstorage:compression_upgrade[minecraft:custom_data={WorkStation:2110}]
+tick 8
+cmd item replace entity TestClient hotbar.4 with sophisticatedstorage:crafting_upgrade[minecraft:custom_data={WorkStation:2111}]
+tick 8
+cmd item replace entity TestClient hotbar.5 with sophisticatedstorage:compression_upgrade[minecraft:custom_data={WorkStation:2120}]
+tick 8
+cmd item replace entity TestClient hotbar.6 with sophisticatedstorage:stonecutter_upgrade[minecraft:custom_data={WorkStation:2121}]
+tick 8
+cmd item replace entity TestClient hotbar.7 with minecraft:honeycomb 5
+tick 8
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{WorkStation:2100}}}] if data entity TestClient Inventory[{Slot:1b,id:"sophisticatedstorage:crafting_upgrade",count:1,components:{"minecraft:custom_data":{WorkStation:2101}}}] if data entity TestClient Inventory[{Slot:2b,id:"sophisticatedstorage:stonecutter_upgrade",count:1,components:{"minecraft:custom_data":{WorkStation:2102}}}] if data entity TestClient Inventory[{Slot:3b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{WorkStation:2110}}}] if data entity TestClient Inventory[{Slot:4b,id:"sophisticatedstorage:crafting_upgrade",count:1,components:{"minecraft:custom_data":{WorkStation:2111}}}] if data entity TestClient Inventory[{Slot:5b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{WorkStation:2120}}}] if data entity TestClient Inventory[{Slot:6b,id:"sophisticatedstorage:stonecutter_upgrade",count:1,components:{"minecraft:custom_data":{WorkStation:2121}}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:honeycomb",count:5}] unless data block 1026 100 1028 UpgradeItems[0] unless data block 1030 100 1028 UpgradeItems[0] unless data block 1034 100 1028 UpgradeItems[0] run say WORK_COMP_REAL_WRAPPER_PAYERS
+expect \bWORK_COMP_REAL_WRAPPER_PAYERS$
+client hotbar_select {"slot":0}
+tick 4
+client look_at {"pos":[1026.5,100.48,1028.03]}
+client assert_result {"pointer":"/target/block_pos","equals":[1026,100,1028]}
+client-step 18 use {"ticks":1}
+cmd execute if data block 1026 100 1028 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{WorkStation:2100}}}] unless data entity TestClient Inventory[{Slot:0b}] run say WORK_COMP_A_COMPRESSION_PAID
+expect \bWORK_COMP_A_COMPRESSION_PAID$
+client hotbar_select {"slot":8}
+tick 4
+client look_at {"pos":[1026.5,100.48,1028.03]}
+client assert_result {"pointer":"/target/block_pos","equals":[1026,100,1028]}
+client-step 18 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/89/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/89/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/45/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/45/count","equals":1}
+client assert_result {"pointer":"/slots/45/properties/model","equals":"sophisticatedstorage:compression_upgrade"}
+client read_screen
+client assert_result {"pointer":"/slots/46/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/46/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/47/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/47/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/88/item","equals":"minecraft:honeycomb"}
+client assert_result {"pointer":"/slots/88/count","equals":5}
+client read_screen
+client assert_result {"pointer":"/slots/88/item","equals":"minecraft:honeycomb"}
+client assert_result {"pointer":"/slots/88/count","equals":5}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 18 slot_click {"slot":88,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:honeycomb"}
+client assert_result {"pointer":"/cursor/count","equals":5}
+client-step 18 slot_click {"slot":1,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+cmd execute if data block 1026 100 1028 Items[{Slot:0b,id:"minecraft:honeycomb_block",count:1}] if data block 1026 100 1028 Items[{Slot:1b,id:"minecraft:honeycomb",count:1}] unless data block 1026 100 1028 Items[{Slot:2b}] unless data entity TestClient Inventory[{Slot:7b}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:honeycomb"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:honeycomb_block"}}] run say WORK_COMP_A_PROJECTION_PAID
+expect \bWORK_COMP_A_PROJECTION_PAID$
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:honeycomb"}
+client assert_result {"pointer":"/slots/1/count","equals":5}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/82/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/82/count","equals":1}
+client assert_result {"pointer":"/slots/82/properties/model","equals":"sophisticatedstorage:crafting_upgrade"}
+client read_screen
+client assert_result {"pointer":"/slots/46/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/46/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 18 slot_click {"slot":82,"button":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/cursor/properties/model","equals":"sophisticatedstorage:crafting_upgrade"}
+client-step 18 slot_click {"slot":46,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/46/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/46/count","equals":1}
+client assert_result {"pointer":"/slots/46/properties/model","equals":"sophisticatedstorage:crafting_upgrade"}
+cmd execute if data block 1026 100 1028 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{WorkStation:2100}}}] if data block 1026 100 1028 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:crafting_upgrade",count:1,components:{"minecraft:custom_data":{WorkStation:2101}}}] unless data entity TestClient Inventory[{Slot:1b}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:crafting_upgrade"}}] run say WORK_COMP_A_CRAFT_PAID
+expect \bWORK_COMP_A_CRAFT_PAID$
+client close_screen
+client hotbar_select {"slot":2}
+tick 4
+client look_at {"pos":[1026.5,100.48,1028.03]}
+client assert_result {"pointer":"/target/block_pos","equals":[1026,100,1028]}
+client-step 18 use {"ticks":1}
+cmd execute if data block 1026 100 1028 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{WorkStation:2100}}}] if data block 1026 100 1028 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:crafting_upgrade",count:1,components:{"minecraft:custom_data":{WorkStation:2101}}}] if data block 1026 100 1028 UpgradeItems[{Slot:2b,id:"sophisticatedstorage:stonecutter_upgrade",count:1,components:{"minecraft:custom_data":{WorkStation:2102}}}] unless data entity TestClient Inventory[{Slot:2b}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:stonecutter_upgrade"}}] run say WORK_COMP_A_STONE_PAID
+expect \bWORK_COMP_A_STONE_PAID$
+client hotbar_select {"slot":8}
+tick 4
+client look_at {"pos":[1026.5,100.48,1028.03]}
+client assert_result {"pointer":"/target/block_pos","equals":[1026,100,1028]}
+client-step 18 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/89/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/89/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/52/item","equals":"minecraft:book"}
+client assert_result {"pointer":"/slots/52/count","equals":1}
+client-step 18 slot_click {"slot":52,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/89/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/89/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:barrel"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:arrow"}
+client assert_result {"pointer":"/slots/2/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/5/item","equals":"minecraft:red_dye"}
+client assert_result {"pointer":"/slots/5/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/6/item","equals":"minecraft:barrel"}
+client assert_result {"pointer":"/slots/6/count","equals":1}
+cmd item replace entity TestClient hotbar.7 with minecraft:honeycomb 4
+tick 8
+cmd execute if data entity TestClient Inventory[{Slot:7b,id:"minecraft:honeycomb",count:4}] run say WORK_COMP_A_REAL_GRID_PAYER
+expect \bWORK_COMP_A_REAL_GRID_PAYER$
+client read_screen
+client assert_result {"pointer":"/slots/88/item","equals":"minecraft:honeycomb"}
+client assert_result {"pointer":"/slots/88/count","equals":4}
+client-step 18 slot_click {"slot":88,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:honeycomb"}
+client assert_result {"pointer":"/cursor/count","equals":4}
+client read_screen
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/10/count","equals":0}
+client-step 18 slot_click {"slot":10,"button":1}
+client read_screen
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:honeycomb"}
+client assert_result {"pointer":"/slots/10/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:honeycomb"}
+client assert_result {"pointer":"/cursor/count","equals":3}
+client read_screen
+client assert_result {"pointer":"/slots/11/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/11/count","equals":0}
+client-step 18 slot_click {"slot":11,"button":1}
+client read_screen
+client assert_result {"pointer":"/slots/11/item","equals":"minecraft:honeycomb"}
+client assert_result {"pointer":"/slots/11/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:honeycomb"}
+client assert_result {"pointer":"/cursor/count","equals":2}
+client read_screen
+client assert_result {"pointer":"/slots/19/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/19/count","equals":0}
+client-step 18 slot_click {"slot":19,"button":1}
+client read_screen
+client assert_result {"pointer":"/slots/19/item","equals":"minecraft:honeycomb"}
+client assert_result {"pointer":"/slots/19/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:honeycomb"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/20/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/20/count","equals":0}
+client-step 18 slot_click {"slot":20,"button":1}
+client read_screen
+client assert_result {"pointer":"/slots/20/item","equals":"minecraft:honeycomb"}
+client assert_result {"pointer":"/slots/20/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/14/item","equals":"minecraft:honeycomb_block"}
+client assert_result {"pointer":"/slots/14/count","equals":1}
+client-step 18 slot_click {"slot":5,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/5/item","equals":"minecraft:lime_dye"}
+client assert_result {"pointer":"/slots/5/count","equals":1}
+client-step 18 slot_click {"slot":14,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:honeycomb_block"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:honeycomb"}
+client assert_result {"pointer":"/slots/10/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/11/item","equals":"minecraft:honeycomb"}
+client assert_result {"pointer":"/slots/11/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/19/item","equals":"minecraft:honeycomb"}
+client assert_result {"pointer":"/slots/19/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/20/item","equals":"minecraft:honeycomb"}
+client assert_result {"pointer":"/slots/20/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/82/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/82/count","equals":0}
+client-step 18 slot_click {"slot":82,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+cmd execute if data block 1026 100 1028 Items[{Slot:1b,id:"minecraft:honeycomb",count:1}] unless data block 1026 100 1028 Items[{Slot:0b}] unless data block 1026 100 1028 Items[{Slot:2b}] if data block 1026 100 1028 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:crafting_upgrade",count:1,components:{"minecraft:custom_data":{WorkStation:2101,"sophisticatedstorage:crafting":{refill:1b,input0:{id:"minecraft:honeycomb",count:1},input1:{id:"minecraft:honeycomb",count:1},input3:{id:"minecraft:honeycomb",count:1},input4:{id:"minecraft:honeycomb",count:1}}}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:honeycomb_block",count:1}] unless data entity TestClient Inventory[{Slot:7b}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:honeycomb"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:honeycomb_block"}}] run say WORK_COMP_A_LOGICAL_REFILL_PAID
+expect \bWORK_COMP_A_LOGICAL_REFILL_PAID$
+client-step 18 slot_click {"slot":5,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/5/item","equals":"minecraft:red_dye"}
+client assert_result {"pointer":"/slots/5/count","equals":1}
+client-step 18 slot_click {"slot":14,"button":0,"mode":"quick_move"}
+client read_screen
+client assert_result {"pointer":"/slots/14/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/14/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/10/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/11/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/11/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/19/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/19/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/20/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/20/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+cmd execute if data block 1026 100 1028 Items[{Slot:0b,id:"minecraft:honeycomb_block",count:1}] if data block 1026 100 1028 Items[{Slot:1b,id:"minecraft:honeycomb",count:1}] unless data block 1026 100 1028 Items[{Slot:2b}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:honeycomb_block",count:1}] unless data entity TestClient Inventory[{Slot:7b}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:honeycomb"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:honeycomb_block"}}] run say WORK_COMP_A_SHIFT_RESULT_TO_PROJECTION
+expect \bWORK_COMP_A_SHIFT_RESULT_TO_PROJECTION$
+client-step 18 slot_click {"slot":0,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/89/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/89/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:honeycomb"}
+client assert_result {"pointer":"/slots/1/count","equals":5}
+client read_screen
+client assert_result {"pointer":"/slots/52/item","equals":"minecraft:book"}
+client assert_result {"pointer":"/slots/52/count","equals":1}
+client close_screen
+cmd tp TestClient 1030.5 100 1025.5 0 25
+client wait_position {"pos":[1030.5,100,1025.5],"tolerance":0.3}
+client wait_chunks
+client hotbar_select {"slot":4}
+tick 4
+client look_at {"pos":[1030.5,100.48,1028.03]}
+client assert_result {"pointer":"/target/block_pos","equals":[1030,100,1028]}
+client-step 18 use {"ticks":1}
+cmd execute if data block 1030 100 1028 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:crafting_upgrade",count:1,components:{"minecraft:custom_data":{WorkStation:2111}}}] unless data entity TestClient Inventory[{Slot:4b}] run say WORK_COMP_B_CRAFT_PAID
+expect \bWORK_COMP_B_CRAFT_PAID$
+client hotbar_select {"slot":8}
+tick 4
+client look_at {"pos":[1030.5,100.48,1028.03]}
+client assert_result {"pointer":"/target/block_pos","equals":[1030,100,1028]}
+client-step 18 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/89/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/89/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/45/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/45/count","equals":1}
+client assert_result {"pointer":"/slots/45/properties/model","equals":"sophisticatedstorage:crafting_upgrade"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/84/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/84/count","equals":1}
+client assert_result {"pointer":"/slots/84/properties/model","equals":"sophisticatedstorage:compression_upgrade"}
+client read_screen
+client assert_result {"pointer":"/slots/46/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/46/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 18 slot_click {"slot":84,"button":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/cursor/properties/model","equals":"sophisticatedstorage:compression_upgrade"}
+client-step 18 slot_click {"slot":46,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/46/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/46/count","equals":1}
+client assert_result {"pointer":"/slots/46/properties/model","equals":"sophisticatedstorage:compression_upgrade"}
+cmd execute if data block 1030 100 1028 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:crafting_upgrade",count:1,components:{"minecraft:custom_data":{WorkStation:2111}}}] if data block 1030 100 1028 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{WorkStation:2110}}}] unless data entity TestClient Inventory[{Slot:3b}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:compression_upgrade"}}] run say WORK_COMP_B_COMPRESSION_PAID
+expect \bWORK_COMP_B_COMPRESSION_PAID$
+cmd item replace entity TestClient hotbar.4 with minecraft:oak_log[minecraft:custom_data={WorkStationInput:2112}] 2
+tick 8
+cmd execute if data entity TestClient Inventory[{Slot:4b,id:"minecraft:oak_log",count:2,components:{"minecraft:custom_data":{WorkStationInput:2112}}}] run say WORK_COMP_B_LOG_PAYER
+expect \bWORK_COMP_B_LOG_PAYER$
+client read_screen
+client assert_result {"pointer":"/slots/52/item","equals":"minecraft:book"}
+client assert_result {"pointer":"/slots/52/count","equals":1}
+client-step 18 slot_click {"slot":52,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:barrel"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/5/item","equals":"minecraft:red_dye"}
+client assert_result {"pointer":"/slots/5/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/10/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/85/item","equals":"minecraft:oak_log"}
+client assert_result {"pointer":"/slots/85/count","equals":2}
+client-step 18 slot_click {"slot":85,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:oak_log"}
+client assert_result {"pointer":"/cursor/count","equals":2}
+client-step 18 slot_click {"slot":10,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:oak_log"}
+client assert_result {"pointer":"/slots/10/count","equals":2}
+client read_screen
+client assert_result {"pointer":"/slots/14/item","equals":"minecraft:oak_planks"}
+client assert_result {"pointer":"/slots/14/count","equals":4}
+client-step 18 slot_click {"slot":14,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:oak_planks"}
+client assert_result {"pointer":"/cursor/count","equals":4}
+client read_screen
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:oak_log"}
+client assert_result {"pointer":"/slots/10/count","equals":1}
+client-step 18 slot_click {"slot":85,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+cmd execute if data block 1030 100 1028 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:crafting_upgrade",count:1,components:{"minecraft:custom_data":{WorkStation:2111,"sophisticatedstorage:crafting":{input0:{id:"minecraft:oak_log",count:1,components:{"minecraft:custom_data":{WorkStationInput:2112}}}}}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:oak_planks",count:4}] unless data entity TestClient Inventory[{id:"minecraft:oak_log"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:oak_log"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:oak_planks"}}] run say WORK_COMP_B_CRAFT_RESULT_PAID
+expect \bWORK_COMP_B_CRAFT_RESULT_PAID$
+client read_screen
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:oak_log"}
+client assert_result {"pointer":"/slots/10/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/84/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/84/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 18 slot_click {"slot":10,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:oak_log"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 18 slot_click {"slot":84,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/84/item","equals":"minecraft:oak_log"}
+client assert_result {"pointer":"/slots/84/count","equals":1}
+cmd execute if data entity TestClient Inventory[{Slot:3b,id:"minecraft:oak_log",count:1,components:{"minecraft:custom_data":{WorkStationInput:2112}}}] run say WORK_COMP_B_ORIGINAL_REMAINDER_HELD
+expect \bWORK_COMP_B_ORIGINAL_REMAINDER_HELD$
+client close_screen
+cmd item replace entity TestClient hotbar.7 with minecraft:oak_planks 60
+tick 8
+cmd execute if data entity TestClient Inventory[{Slot:7b,id:"minecraft:oak_planks",count:60}] run say WORK_COMP_B_REAL_RESERVE_PAYER
+expect \bWORK_COMP_B_REAL_RESERVE_PAYER$
+client hotbar_select {"slot":8}
+tick 4
+client look_at {"pos":[1030.5,100.48,1028.03]}
+client assert_result {"pointer":"/target/block_pos","equals":[1030,100,1028]}
+client-step 18 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/89/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/89/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/52/item","equals":"minecraft:book"}
+client assert_result {"pointer":"/slots/52/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/88/item","equals":"minecraft:oak_planks"}
+client assert_result {"pointer":"/slots/88/count","equals":60}
+client read_screen
+client assert_result {"pointer":"/slots/3/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/3/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 18 slot_click {"slot":88,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:oak_planks"}
+client assert_result {"pointer":"/cursor/count","equals":60}
+client-step 18 slot_click {"slot":3,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/3/item","equals":"minecraft:oak_planks"}
+client assert_result {"pointer":"/slots/3/count","equals":60}
+cmd execute if data block 1030 100 1028 Items[{Slot:3b,id:"minecraft:oak_planks",count:60}] unless data entity TestClient Inventory[{Slot:7b}] unless data block 1030 100 1028 Items[{Slot:4b}] run say WORK_COMP_B_RESERVE_PAID
+expect \bWORK_COMP_B_RESERVE_PAID$
+client close_screen
+cmd item replace entity TestClient hotbar.7 with sophisticatedstorage:advanced_void_upgrade[minecraft:custom_data={WorkStation:2113,"sophisticatedstorage:filter_settings":{void_type:"slot_overflow",is_allow_list:1b,match_durability:1b,match_components:1b,should_work_in_gui:0b,filter_items:{"0":{id:"minecraft:oak_planks",count:1}}}}]
+tick 8
+cmd execute if data entity TestClient Inventory[{Slot:7b,id:"sophisticatedstorage:advanced_void_upgrade",count:1,components:{"minecraft:custom_data":{WorkStation:2113,"sophisticatedstorage:filter_settings":{void_type:"slot_overflow",is_allow_list:1b,match_durability:1b,match_components:1b,should_work_in_gui:0b,filter_items:{"0":{id:"minecraft:oak_planks",count:1}}}}}}] run say WORK_COMP_B_REAL_VOID_PAYER
+expect \bWORK_COMP_B_REAL_VOID_PAYER$
+client hotbar_select {"slot":7}
+tick 4
+client look_at {"pos":[1030.5,100.48,1028.03]}
+client assert_result {"pointer":"/target/block_pos","equals":[1030,100,1028]}
+client-step 18 use {"ticks":1}
+cmd execute if data block 1030 100 1028 UpgradeItems[{Slot:2b,id:"sophisticatedstorage:advanced_void_upgrade",count:1,components:{"minecraft:custom_data":{WorkStation:2113,"sophisticatedstorage:filter_settings":{void_type:"slot_overflow",is_allow_list:1b,match_durability:1b,match_components:1b,should_work_in_gui:0b,filter_items:{"0":{id:"minecraft:oak_planks",count:1}}}}}}] unless data entity TestClient Inventory[{Slot:7b}] run say WORK_COMP_B_VOID_PAID
+expect \bWORK_COMP_B_VOID_PAID$
+client hotbar_select {"slot":8}
+tick 4
+client look_at {"pos":[1030.5,100.48,1028.03]}
+client assert_result {"pointer":"/target/block_pos","equals":[1030,100,1028]}
+client-step 18 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/89/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/89/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/52/item","equals":"minecraft:book"}
+client assert_result {"pointer":"/slots/52/count","equals":1}
+client-step 18 slot_click {"slot":52,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/89/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/89/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:barrel"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/5/item","equals":"minecraft:red_dye"}
+client assert_result {"pointer":"/slots/5/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/6/item","equals":"minecraft:barrel"}
+client assert_result {"pointer":"/slots/6/count","equals":1}
+cmd item replace entity TestClient hotbar.7 with minecraft:oak_log[minecraft:custom_data={WorkStationInput:2114}]
+tick 8
+cmd execute if data entity TestClient Inventory[{Slot:7b,id:"minecraft:oak_log",count:1,components:{"minecraft:custom_data":{WorkStationInput:2114}}}] run say WORK_COMP_B_GUI_DISABLED_FILL_PAYER
+expect \bWORK_COMP_B_GUI_DISABLED_FILL_PAYER$
+client read_screen
+client assert_result {"pointer":"/slots/88/item","equals":"minecraft:oak_log"}
+client assert_result {"pointer":"/slots/88/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/10/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 18 slot_click {"slot":88,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:oak_log"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 18 slot_click {"slot":10,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:oak_log"}
+client assert_result {"pointer":"/slots/10/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/14/item","equals":"minecraft:oak_planks"}
+client assert_result {"pointer":"/slots/14/count","equals":4}
+client-step 18 slot_click {"slot":14,"button":0,"mode":"quick_move"}
+client read_screen
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/10/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/14/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/14/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+cmd execute if data block 1030 100 1028 Items[{Slot:3b,id:"minecraft:oak_planks",count:64}] unless data block 1030 100 1028 Items[{Slot:4b}] unless data entity TestClient Inventory[{Slot:7b}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:oak_log",count:1,components:{"minecraft:custom_data":{WorkStationInput:2112}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:oak_planks",count:4}] unless data block 1030 100 1028 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:crafting".input0 unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:oak_log"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:oak_planks"}}] run say WORK_COMP_B_GUI_DISABLED_FILL
+expect \bWORK_COMP_B_GUI_DISABLED_FILL$
+cmd item replace entity TestClient hotbar.7 with minecraft:oak_log[minecraft:custom_data={WorkStationInput:2115}]
+tick 8
+cmd execute if data entity TestClient Inventory[{Slot:7b,id:"minecraft:oak_log",count:1,components:{"minecraft:custom_data":{WorkStationInput:2115}}}] run say WORK_COMP_B_GUI_DISABLED_FULL_STORES_PAYER
+expect \bWORK_COMP_B_GUI_DISABLED_FULL_STORES_PAYER$
+client read_screen
+client assert_result {"pointer":"/slots/88/item","equals":"minecraft:oak_log"}
+client assert_result {"pointer":"/slots/88/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/10/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 18 slot_click {"slot":88,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:oak_log"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 18 slot_click {"slot":10,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:oak_log"}
+client assert_result {"pointer":"/slots/10/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/14/item","equals":"minecraft:oak_planks"}
+client assert_result {"pointer":"/slots/14/count","equals":4}
+client-step 18 slot_click {"slot":14,"button":0,"mode":"quick_move"}
+client read_screen
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/10/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/14/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/14/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+cmd execute if data block 1030 100 1028 Items[{Slot:3b,id:"minecraft:oak_planks",count:64}] if data block 1030 100 1028 Items[{Slot:4b,id:"minecraft:oak_planks",count:4}] unless data entity TestClient Inventory[{Slot:7b}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:oak_log",count:1,components:{"minecraft:custom_data":{WorkStationInput:2112}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:oak_planks",count:4}] unless data block 1030 100 1028 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:crafting".input0 unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:oak_log"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:oak_planks"}}] run say WORK_COMP_B_GUI_DISABLED_FULL_STORES
+expect \bWORK_COMP_B_GUI_DISABLED_FULL_STORES$
+client read_screen
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:arrow"}
+client assert_result {"pointer":"/slots/2/count","equals":1}
+client-step 18 slot_click {"slot":2,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/45/item","equals":"minecraft:chest"}
+client assert_result {"pointer":"/slots/45/count","equals":1}
+client-step 18 slot_click {"slot":45,"button":0}
+cmd execute if data block 1030 100 1028 UpgradeItems[{Slot:2b,id:"sophisticatedstorage:advanced_void_upgrade",count:1,components:{"minecraft:custom_data":{WorkStation:2113,"sophisticatedstorage:filter_settings":{should_work_in_gui:1b,void_type:"slot_overflow"}}}}] run say WORK_COMP_B_GUI_ENABLED
+expect \bWORK_COMP_B_GUI_ENABLED$
+client read_screen
+client assert_result {"pointer":"/slots/37/item","equals":"minecraft:arrow"}
+client assert_result {"pointer":"/slots/37/count","equals":1}
+client-step 18 slot_click {"slot":37,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:barrel"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/6/item","equals":"minecraft:barrel"}
+client assert_result {"pointer":"/slots/6/count","equals":1}
+cmd item replace entity TestClient hotbar.7 with minecraft:oak_log[minecraft:custom_data={WorkStationInput:2116}]
+tick 8
+cmd execute if data entity TestClient Inventory[{Slot:7b,id:"minecraft:oak_log",count:1,components:{"minecraft:custom_data":{WorkStationInput:2116}}}] run say WORK_COMP_B_GUI_FULL_OVERFLOW_PAID_PAYER
+expect \bWORK_COMP_B_GUI_FULL_OVERFLOW_PAID_PAYER$
+client read_screen
+client assert_result {"pointer":"/slots/88/item","equals":"minecraft:oak_log"}
+client assert_result {"pointer":"/slots/88/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/10/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 18 slot_click {"slot":88,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:oak_log"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 18 slot_click {"slot":10,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:oak_log"}
+client assert_result {"pointer":"/slots/10/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/14/item","equals":"minecraft:oak_planks"}
+client assert_result {"pointer":"/slots/14/count","equals":4}
+client-step 18 slot_click {"slot":14,"button":0,"mode":"quick_move"}
+client read_screen
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/10/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/14/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/14/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+cmd execute if data block 1030 100 1028 Items[{Slot:3b,id:"minecraft:oak_planks",count:64}] if data block 1030 100 1028 Items[{Slot:4b,id:"minecraft:oak_planks",count:4}] unless data entity TestClient Inventory[{Slot:7b}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:oak_log",count:1,components:{"minecraft:custom_data":{WorkStationInput:2112}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:oak_planks",count:4}] unless data block 1030 100 1028 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:crafting".input0 unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:oak_log"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:oak_planks"}}] run say WORK_COMP_B_GUI_FULL_OVERFLOW_PAID
+expect \bWORK_COMP_B_GUI_FULL_OVERFLOW_PAID$
+client read_screen
+client assert_result {"pointer":"/slots/84/item","equals":"minecraft:oak_log"}
+client assert_result {"pointer":"/slots/84/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/10/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 18 slot_click {"slot":84,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:oak_log"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 18 slot_click {"slot":10,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:oak_log"}
+client assert_result {"pointer":"/slots/10/count","equals":1}
+cmd execute if data block 1030 100 1028 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:crafting_upgrade",count:1,components:{"minecraft:custom_data":{WorkStation:2111,"sophisticatedstorage:crafting":{input0:{id:"minecraft:oak_log",count:1,components:{"minecraft:custom_data":{WorkStationInput:2112}}}}}}}] unless data entity TestClient Inventory[{Slot:3b}] run say WORK_COMP_B_ORIGINAL_REMAINDER_REPAID
+expect \bWORK_COMP_B_ORIGINAL_REMAINDER_REPAID$
+client close_screen
+cmd tp TestClient 1034.5 100 1025.5 0 25
+client wait_position {"pos":[1034.5,100,1025.5],"tolerance":0.3}
+client wait_chunks
+client hotbar_select {"slot":6}
+tick 4
+client look_at {"pos":[1034.5,100.48,1028.03]}
+client assert_result {"pointer":"/target/block_pos","equals":[1034,100,1028]}
+client-step 18 use {"ticks":1}
+cmd execute if data block 1034 100 1028 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:stonecutter_upgrade",count:1,components:{"minecraft:custom_data":{WorkStation:2121}}}] unless data entity TestClient Inventory[{Slot:6b}] run say WORK_COMP_C_STONE_PAID
+expect \bWORK_COMP_C_STONE_PAID$
+client hotbar_select {"slot":5}
+tick 4
+client look_at {"pos":[1034.5,100.48,1028.03]}
+client assert_result {"pointer":"/target/block_pos","equals":[1034,100,1028]}
+client-step 18 use {"ticks":1}
+cmd execute if data block 1034 100 1028 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:stonecutter_upgrade",count:1,components:{"minecraft:custom_data":{WorkStation:2121}}}] if data block 1034 100 1028 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{WorkStation:2120}}}] unless data entity TestClient Inventory[{Slot:5b}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:compression_upgrade"}}] run say WORK_COMP_C_COMPRESSION_PAID
+expect \bWORK_COMP_C_COMPRESSION_PAID$
+cmd item replace entity TestClient hotbar.5 with minecraft:black_concrete[minecraft:custom_data={WorkStationInput:2122}]
+tick 8
+cmd execute if data entity TestClient Inventory[{Slot:5b,id:"minecraft:black_concrete",count:1,components:{"minecraft:custom_data":{WorkStationInput:2122}}}] run say WORK_COMP_C_REAL_REFILL_PAYER
+expect \bWORK_COMP_C_REAL_REFILL_PAYER$
+client hotbar_select {"slot":8}
+tick 4
+client look_at {"pos":[1034.5,100.48,1028.03]}
+client assert_result {"pointer":"/target/block_pos","equals":[1034,100,1028]}
+client-step 18 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/89/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/89/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/52/item","equals":"minecraft:book"}
+client assert_result {"pointer":"/slots/52/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/86/item","equals":"minecraft:black_concrete"}
+client assert_result {"pointer":"/slots/86/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/3/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/3/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 18 slot_click {"slot":86,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:black_concrete"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 18 slot_click {"slot":3,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/3/item","equals":"minecraft:black_concrete"}
+client assert_result {"pointer":"/slots/3/count","equals":1}
+cmd execute if data block 1034 100 1028 Items[{Slot:3b,id:"minecraft:black_concrete",count:1,components:{"minecraft:custom_data":{WorkStationInput:2122}}}] unless data entity TestClient Inventory[{Slot:5b}] run say WORK_COMP_C_REFILL_RESERVE_PAID
+expect \bWORK_COMP_C_REFILL_RESERVE_PAID$
+cmd item replace entity TestClient hotbar.6 with minecraft:black_concrete[minecraft:custom_data={WorkStationInput:2122}] 2
+tick 8
+cmd execute if data entity TestClient Inventory[{Slot:6b,id:"minecraft:black_concrete",count:2,components:{"minecraft:custom_data":{WorkStationInput:2122}}}] run say WORK_COMP_C_CONCRETE_PAYER
+expect \bWORK_COMP_C_CONCRETE_PAYER$
+client read_screen
+client assert_result {"pointer":"/slots/52/item","equals":"minecraft:book"}
+client assert_result {"pointer":"/slots/52/count","equals":1}
+client-step 18 slot_click {"slot":52,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:barrel"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/5/item","equals":"minecraft:red_dye"}
+client assert_result {"pointer":"/slots/5/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/10/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/87/item","equals":"minecraft:black_concrete"}
+client assert_result {"pointer":"/slots/87/count","equals":2}
+client-step 18 slot_click {"slot":87,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:black_concrete"}
+client assert_result {"pointer":"/cursor/count","equals":2}
+client-step 18 slot_click {"slot":10,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:black_concrete"}
+client assert_result {"pointer":"/slots/10/count","equals":2}
+client read_screen
+client assert_result {"pointer":"/slots/18/item","equals":"minecraft:black_concrete_slab"}
+client assert_result {"pointer":"/slots/18/count","equals":2}
+client-step 18 slot_click {"slot":18,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/14/item","equals":"minecraft:black_concrete_slab"}
+client assert_result {"pointer":"/slots/14/count","equals":2}
+client-step 18 slot_click {"slot":5,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/5/item","equals":"minecraft:lime_dye"}
+client assert_result {"pointer":"/slots/5/count","equals":1}
+client-step 18 slot_click {"slot":14,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:black_concrete_slab"}
+client assert_result {"pointer":"/cursor/count","equals":2}
+client read_screen
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:black_concrete"}
+client assert_result {"pointer":"/slots/10/count","equals":2}
+client read_screen
+client assert_result {"pointer":"/slots/87/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/87/count","equals":0}
+client-step 18 slot_click {"slot":87,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+cmd execute unless data block 1034 100 1028 Items[{Slot:3b}] if data block 1034 100 1028 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:stonecutter_upgrade",count:1,components:{"minecraft:custom_data":{WorkStation:2121,"sophisticatedstorage:stonecutter":{input:{id:"minecraft:black_concrete",count:2,components:{"minecraft:custom_data":{WorkStationInput:2122}}},refill:1b}}}}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:black_concrete_slab",count:2}] unless data entity TestClient Inventory[{Slot:5b}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:black_concrete"}}] run say WORK_COMP_C_LOGICAL_ORDINARY_REFILL_PAID
+expect \bWORK_COMP_C_LOGICAL_ORDINARY_REFILL_PAID$
+client-step 18 slot_click {"slot":5,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/5/item","equals":"minecraft:red_dye"}
+client assert_result {"pointer":"/slots/5/count","equals":1}
+client-step 18 slot_click {"slot":14,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:black_concrete_slab"}
+client assert_result {"pointer":"/cursor/count","equals":2}
+client read_screen
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:black_concrete"}
+client assert_result {"pointer":"/slots/10/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/87/item","equals":"minecraft:black_concrete_slab"}
+client assert_result {"pointer":"/slots/87/count","equals":2}
+client-step 18 slot_click {"slot":87,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+cmd execute if data block 1034 100 1028 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:stonecutter_upgrade",count:1,components:{"minecraft:custom_data":{WorkStation:2121,"sophisticatedstorage:stonecutter":{input:{id:"minecraft:black_concrete",count:1,components:{"minecraft:custom_data":{WorkStationInput:2122}}}}}}}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:black_concrete_slab",count:4}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:black_concrete"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:black_concrete_slab"}}] run say WORK_COMP_C_STONE_REMAINDER_PAID
+expect \bWORK_COMP_C_STONE_REMAINDER_PAID$
+client close_screen
+# Fourth ordinary Barrel: released first general empty has true capacity2; one ordered paid result spills only the exact remainder.
+cmd setblock 1038 100 1028 sophisticatedstorage:gold_barrel[facing=north]
+cmd tp TestClient 1038.5 100 1025.5 0 25
+client wait_position {"pos":[1038.5,100,1025.5],"tolerance":0.3}
+client wait_chunks
+cmd execute if loaded 1038 100 1028 if block 1038 100 1028 sophisticatedstorage:gold_barrel[facing=north] if block 1038 99 1025 minecraft:smooth_stone if block 1038 100 1025 minecraft:air if block 1038 101 1025 minecraft:air if entity @a[name=TestClient,x=1038.5,y=100,z=1025.5,distance=..0.5] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:2b}] unless data entity TestClient Inventory[{Slot:3b}] unless data entity TestClient Inventory[{Slot:5b}] unless data entity TestClient Inventory[{Slot:7b}] unless data block 1038 100 1028 Items[0] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:birch_planks"}}] run say WORK_COMP_D_ARENA_EMPTY
+expect \bWORK_COMP_D_ARENA_EMPTY$
+cmd item replace entity TestClient hotbar.2 with sophisticatedstorage:stack_downgrade_tier_3[minecraft:custom_data={WorkStation:2130}] 1
+cmd item replace entity TestClient hotbar.3 with sophisticatedstorage:compression_upgrade[minecraft:custom_data={WorkStation:2131}] 1
+cmd item replace entity TestClient hotbar.5 with sophisticatedstorage:crafting_upgrade[minecraft:custom_data={WorkStation:2132}] 1
+cmd item replace entity TestClient hotbar.0 with minecraft:honeycomb_block 1
+cmd item replace entity TestClient hotbar.7 with minecraft:birch_log[minecraft:custom_data={WorkStationInput:2133}] 1
+tick 8
+cmd execute if data entity TestClient Inventory[{Slot:2b,id:"sophisticatedstorage:stack_downgrade_tier_3",count:1,components:{"minecraft:custom_data":{WorkStation:2130}}}] if data entity TestClient Inventory[{Slot:3b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{WorkStation:2131}}}] if data entity TestClient Inventory[{Slot:5b,id:"sophisticatedstorage:crafting_upgrade",count:1,components:{"minecraft:custom_data":{WorkStation:2132}}}] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:honeycomb_block",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:birch_log",count:1,components:{"minecraft:custom_data":{WorkStationInput:2133}}}] run say WORK_COMP_D_REAL_PAYERS
+expect \bWORK_COMP_D_REAL_PAYERS$
+client hotbar_select {"slot":2}
+tick 4
+client look_at {"pos":[1038.5,100.48,1028.03]}
+client assert_result {"pointer":"/target/block_pos","equals":[1038,100,1028]}
+client-step 18 use {"ticks":1}
+cmd execute if data block 1038 100 1028 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:stack_downgrade_tier_3",count:1,components:{"minecraft:custom_data":{WorkStation:2130}}}] unless data entity TestClient Inventory[{Slot:2b}] run say WORK_COMP_D_DOWNGRADE_PAID
+expect \bWORK_COMP_D_DOWNGRADE_PAID$
+client hotbar_select {"slot":3}
+tick 4
+client look_at {"pos":[1038.5,100.48,1028.03]}
+client assert_result {"pointer":"/target/block_pos","equals":[1038,100,1028]}
+client-step 18 use {"ticks":1}
+cmd execute if data block 1038 100 1028 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{WorkStation:2131}}}] unless data entity TestClient Inventory[{Slot:3b}] run say WORK_COMP_D_COMPRESSION_PAID
+expect \bWORK_COMP_D_COMPRESSION_PAID$
+client hotbar_select {"slot":5}
+tick 4
+client look_at {"pos":[1038.5,100.48,1028.03]}
+client assert_result {"pointer":"/target/block_pos","equals":[1038,100,1028]}
+client-step 18 use {"ticks":1}
+cmd execute if data block 1038 100 1028 UpgradeItems[{Slot:2b,id:"sophisticatedstorage:crafting_upgrade",count:1,components:{"minecraft:custom_data":{WorkStation:2132}}}] unless data entity TestClient Inventory[{Slot:5b}] run say WORK_COMP_D_CRAFT_PAID
+expect \bWORK_COMP_D_CRAFT_PAID$
+client hotbar_select {"slot":8}
+tick 4
+client look_at {"pos":[1038.5,100.48,1028.03]}
+client assert_result {"pointer":"/target/block_pos","equals":[1038,100,1028]}
+client-step 18 use {"ticks":1}
+client read_screen
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/45/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/45/count","equals":1}
+client assert_result {"pointer":"/slots/45/properties/model","equals":"sophisticatedstorage:stack_downgrade_tier_3"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/46/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/46/count","equals":1}
+client assert_result {"pointer":"/slots/46/properties/model","equals":"sophisticatedstorage:compression_upgrade"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/47/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/47/count","equals":1}
+client assert_result {"pointer":"/slots/47/properties/model","equals":"sophisticatedstorage:crafting_upgrade"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/81/item","equals":"minecraft:honeycomb_block"}
+client assert_result {"pointer":"/slots/81/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/3/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/3/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/4/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/4/count","equals":0}
+client-step 18 slot_click {"slot":81,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:honeycomb_block"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 18 slot_click {"slot":0,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:honeycomb_block"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+cmd execute if data block 1038 100 1028 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:stack_downgrade_tier_3",count:1,components:{"minecraft:custom_data":{WorkStation:2130}}}] if data block 1038 100 1028 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{WorkStation:2131}}}] if data block 1038 100 1028 UpgradeItems[{Slot:2b,id:"sophisticatedstorage:crafting_upgrade",count:1,components:{"minecraft:custom_data":{WorkStation:2132}}}] if data block 1038 100 1028 Items[{Slot:0b,id:"minecraft:honeycomb_block",count:1}] unless data block 1038 100 1028 Items[{Slot:3b}] unless data block 1038 100 1028 Items[{Slot:4b}] unless data entity TestClient Inventory[{Slot:0b}] run say WORK_COMP_D_OTHER_FAMILY_PAID
+expect \bWORK_COMP_D_OTHER_FAMILY_PAID$
+# Prove the physical downgraded ordinary capacity independently of the crafting result.
+cmd execute unless data entity TestClient Inventory[{id:"minecraft:stone"}] unless data entity TestClient Inventory[{Slot:9b}] unless data entity TestClient Inventory[{Slot:0b}] unless data block 1038 100 1028 Items[{Slot:3b}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:stone"}}] run say WORK_COMP_D_LIMIT_EMPTY_PAYER
+expect \bWORK_COMP_D_LIMIT_EMPTY_PAYER$
+cmd item replace entity TestClient hotbar.0 with minecraft:stone[minecraft:custom_data={WorkStationLimit:2134}] 3
+tick 8
+client read_screen
+client assert_result {"pointer":"/slots/81/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/81/count","equals":3}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 18 slot_click {"slot":81,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/cursor/count","equals":3}
+client-step 18 slot_click {"slot":3,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/3/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/3/count","equals":2}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+cmd execute if data block 1038 100 1028 Items[{Slot:3b,id:"minecraft:stone",count:2,components:{"minecraft:custom_data":{WorkStationLimit:2134}}}] unless data entity TestClient Inventory[{Slot:0b}] unless data block 1038 100 1028 Items[{Slot:4b}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:stone"}}] run say WORK_COMP_D_REAL_LIMIT_TWO
+expect \bWORK_COMP_D_REAL_LIMIT_TWO$
+client-step 18 slot_click {"slot":81,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/81/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/81/count","equals":1}
+client-step 18 slot_click {"slot":3,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/cursor/count","equals":2}
+client read_screen
+client assert_result {"pointer":"/slots/3/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/3/count","equals":0}
+client-step 18 slot_click {"slot":81,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/81/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/81/count","equals":3}
+client read_screen
+client assert_result {"pointer":"/slots/54/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/54/count","equals":0}
+client-step 18 slot_click {"slot":81,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/cursor/count","equals":3}
+client-step 18 slot_click {"slot":54,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/54/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/54/count","equals":3}
+client read_screen
+client assert_result {"pointer":"/slots/81/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/81/count","equals":0}
+cmd execute if data entity TestClient Inventory[{Slot:9b,id:"minecraft:stone",count:3,components:{"minecraft:custom_data":{WorkStationLimit:2134}}}] unless data entity TestClient Inventory[{Slot:0b}] unless data block 1038 100 1028 Items[{Slot:3b}] unless data block 1038 100 1028 Items[{Slot:4b}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:stone"}}] run say WORK_COMP_D_LIMIT_PAYER_RETURNED
+expect \bWORK_COMP_D_LIMIT_PAYER_RETURNED$
+client read_screen
+client assert_result {"pointer":"/slots/52/item","equals":"minecraft:book"}
+client assert_result {"pointer":"/slots/52/count","equals":1}
+client-step 18 slot_click {"slot":52,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:barrel"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/5/item","equals":"minecraft:red_dye"}
+client assert_result {"pointer":"/slots/5/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/6/item","equals":"minecraft:barrel"}
+client assert_result {"pointer":"/slots/6/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/10/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/88/item","equals":"minecraft:birch_log"}
+client assert_result {"pointer":"/slots/88/count","equals":1}
+client-step 18 slot_click {"slot":88,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:birch_log"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 18 slot_click {"slot":10,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:birch_log"}
+client assert_result {"pointer":"/slots/10/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/14/item","equals":"minecraft:birch_planks"}
+client assert_result {"pointer":"/slots/14/count","equals":4}
+cmd execute if data block 1038 100 1028 UpgradeItems[{Slot:2b,id:"sophisticatedstorage:crafting_upgrade",count:1,components:{"minecraft:custom_data":{WorkStation:2132,"sophisticatedstorage:crafting":{input0:{id:"minecraft:birch_log",count:1,components:{"minecraft:custom_data":{WorkStationInput:2133}}}}}}}] unless data entity TestClient Inventory[{Slot:7b}] unless data block 1038 100 1028 Items[{Slot:3b}] unless data block 1038 100 1028 Items[{Slot:4b}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:birch_planks"}}] run say WORK_COMP_D_MARKED_GRID_PAID
+expect \bWORK_COMP_D_MARKED_GRID_PAID$
+client-step 18 slot_click {"slot":14,"button":0,"mode":"quick_move"}
+cmd execute if data block 1038 100 1028 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:stack_downgrade_tier_3",count:1,components:{"minecraft:custom_data":{WorkStation:2130}}}] if data block 1038 100 1028 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{WorkStation:2131}}}] if data block 1038 100 1028 UpgradeItems[{Slot:2b,id:"sophisticatedstorage:crafting_upgrade",count:1,components:{"minecraft:custom_data":{WorkStation:2132}}}] if data block 1038 100 1028 Items[{Slot:0b,id:"minecraft:honeycomb_block",count:1}] if data block 1038 100 1028 Items[{Slot:3b,id:"minecraft:birch_planks",count:2}] unless data block 1038 100 1028 Items[{Slot:4b}] unless data block 1038 100 1028 UpgradeItems[2].components."minecraft:custom_data"."sophisticatedstorage:crafting".input0 unless data entity TestClient Inventory[{id:"minecraft:birch_log"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:birch_log"}}] unless data entity TestClient Inventory[{id:"minecraft:birch_planks"}] if entity @e[type=minecraft:item,x=1035,y=99,z=1024,dx=4,dy=6,dz=8,nbt={Item:{id:"minecraft:birch_planks",count:2}}] run say WORK_COMP_D_FIRST_EMPTY_AND_DROP_PAID
+expect \bWORK_COMP_D_FIRST_EMPTY_AND_DROP_PAID$
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/10/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/14/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/14/count","equals":0}
+client close_screen
+cmd tp TestClient 1026.5 100 1025.5 0 25
+client wait_position {"pos":[1026.5,100,1025.5],"tolerance":0.3}
+client wait_chunks
+cmd execute if data block 1038 100 1028 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:stack_downgrade_tier_3",count:1,components:{"minecraft:custom_data":{WorkStation:2130}}}] if data block 1038 100 1028 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{WorkStation:2131}}}] if data block 1038 100 1028 UpgradeItems[{Slot:2b,id:"sophisticatedstorage:crafting_upgrade",count:1,components:{"minecraft:custom_data":{WorkStation:2132}}}] if data block 1038 100 1028 Items[{Slot:0b,id:"minecraft:honeycomb_block",count:1}] if data block 1038 100 1028 Items[{Slot:3b,id:"minecraft:birch_planks",count:2}] unless data block 1038 100 1028 Items[{Slot:4b}] unless data block 1038 100 1028 UpgradeItems[2].components."minecraft:custom_data"."sophisticatedstorage:crafting".input0 unless data entity TestClient Inventory[{id:"minecraft:birch_log"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:birch_log"}}] unless data entity TestClient Inventory[{id:"minecraft:birch_planks"}] if entity @e[type=minecraft:item,x=1035,y=99,z=1024,dx=4,dy=6,dz=8,nbt={Item:{id:"minecraft:birch_planks",count:2}}] run say WORK_COMP_D_WARM_DROP_DURABLE
+expect \bWORK_COMP_D_WARM_DROP_DURABLE$
+cmd execute if data block 1026 100 1028 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{WorkStation:2100}}}] if data block 1026 100 1028 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:crafting_upgrade",count:1,components:{"minecraft:custom_data":{WorkStation:2101}}}] if data block 1026 100 1028 UpgradeItems[{Slot:2b,id:"sophisticatedstorage:stonecutter_upgrade",count:1,components:{"minecraft:custom_data":{WorkStation:2102}}}] if data block 1030 100 1028 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:crafting_upgrade",count:1,components:{"minecraft:custom_data":{WorkStation:2111}}}] if data block 1030 100 1028 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{WorkStation:2110}}}] if data block 1030 100 1028 UpgradeItems[{Slot:2b,id:"sophisticatedstorage:advanced_void_upgrade",count:1,components:{"minecraft:custom_data":{WorkStation:2113}}}] if data block 1034 100 1028 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:stonecutter_upgrade",count:1,components:{"minecraft:custom_data":{WorkStation:2121}}}] if data block 1034 100 1028 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{WorkStation:2120}}}] unless data entity TestClient Inventory[{id:"sophisticatedstorage:compression_upgrade"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:compression_upgrade"}}] unless data entity TestClient Inventory[{id:"sophisticatedstorage:crafting_upgrade"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:crafting_upgrade"}}] unless data entity TestClient Inventory[{id:"sophisticatedstorage:stonecutter_upgrade"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:stonecutter_upgrade"}}] unless data entity TestClient Inventory[{id:"sophisticatedstorage:advanced_void_upgrade"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:advanced_void_upgrade"}}] if data block 1026 100 1028 Items[{Slot:0b,id:"minecraft:honeycomb_block",count:1}] if data block 1026 100 1028 Items[{Slot:1b,id:"minecraft:honeycomb",count:1}] unless data block 1026 100 1028 Items[{Slot:2b}] if data block 1030 100 1028 Items[{Slot:3b,id:"minecraft:oak_planks",count:64}] if data block 1030 100 1028 Items[{Slot:4b,id:"minecraft:oak_planks",count:4}] unless data block 1034 100 1028 Items[{Slot:3b}] if data block 1030 100 1028 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:crafting_upgrade",count:1,components:{"minecraft:custom_data":{WorkStation:2111,"sophisticatedstorage:crafting":{input0:{id:"minecraft:oak_log",count:1,components:{"minecraft:custom_data":{WorkStationInput:2112}}}}}}}] if data block 1034 100 1028 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:stonecutter_upgrade",count:1,components:{"minecraft:custom_data":{WorkStation:2121,"sophisticatedstorage:stonecutter":{input:{id:"minecraft:black_concrete",count:1,components:{"minecraft:custom_data":{WorkStationInput:2122}}}}}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:honeycomb_block",count:1}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:oak_planks",count:4}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:black_concrete_slab",count:4}] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:2b}] unless data entity TestClient Inventory[{Slot:3b}] unless data entity TestClient Inventory[{Slot:5b}] unless data entity TestClient Inventory[{Slot:7b}] run say WORK_COMP_WARM_COEXIST_EXACT
+expect \bWORK_COMP_WARM_COEXIST_EXACT$
+client disconnect
+
+restart
+cmd forceload add 1024 1024 1039 1039
+tick 20
+cmd execute if loaded 1024 100 1024 if loaded 1039 100 1024 if loaded 1024 100 1039 if loaded 1039 100 1039 run say WORK_COMP_COLD_LOADED
+expect \bWORK_COMP_COLD_LOADED$
+live 120000
+client reconnect {"timeout_ms":120000}
+freeze
+client wait_resource_pack
+client wait_chunks
+cmd execute if data block 1026 100 1028 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{WorkStation:2100}}}] if data block 1026 100 1028 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:crafting_upgrade",count:1,components:{"minecraft:custom_data":{WorkStation:2101}}}] if data block 1026 100 1028 UpgradeItems[{Slot:2b,id:"sophisticatedstorage:stonecutter_upgrade",count:1,components:{"minecraft:custom_data":{WorkStation:2102}}}] if data block 1030 100 1028 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:crafting_upgrade",count:1,components:{"minecraft:custom_data":{WorkStation:2111}}}] if data block 1030 100 1028 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{WorkStation:2110}}}] if data block 1030 100 1028 UpgradeItems[{Slot:2b,id:"sophisticatedstorage:advanced_void_upgrade",count:1,components:{"minecraft:custom_data":{WorkStation:2113}}}] if data block 1034 100 1028 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:stonecutter_upgrade",count:1,components:{"minecraft:custom_data":{WorkStation:2121}}}] if data block 1034 100 1028 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{WorkStation:2120}}}] unless data entity TestClient Inventory[{id:"sophisticatedstorage:compression_upgrade"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:compression_upgrade"}}] unless data entity TestClient Inventory[{id:"sophisticatedstorage:crafting_upgrade"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:crafting_upgrade"}}] unless data entity TestClient Inventory[{id:"sophisticatedstorage:stonecutter_upgrade"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:stonecutter_upgrade"}}] unless data entity TestClient Inventory[{id:"sophisticatedstorage:advanced_void_upgrade"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:advanced_void_upgrade"}}] if data block 1026 100 1028 Items[{Slot:0b,id:"minecraft:honeycomb_block",count:1}] if data block 1026 100 1028 Items[{Slot:1b,id:"minecraft:honeycomb",count:1}] unless data block 1026 100 1028 Items[{Slot:2b}] if data block 1030 100 1028 Items[{Slot:3b,id:"minecraft:oak_planks",count:64}] if data block 1030 100 1028 Items[{Slot:4b,id:"minecraft:oak_planks",count:4}] unless data block 1034 100 1028 Items[{Slot:3b}] if data block 1030 100 1028 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:crafting_upgrade",count:1,components:{"minecraft:custom_data":{WorkStation:2111,"sophisticatedstorage:crafting":{input0:{id:"minecraft:oak_log",count:1,components:{"minecraft:custom_data":{WorkStationInput:2112}}}}}}}] if data block 1034 100 1028 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:stonecutter_upgrade",count:1,components:{"minecraft:custom_data":{WorkStation:2121,"sophisticatedstorage:stonecutter":{input:{id:"minecraft:black_concrete",count:1,components:{"minecraft:custom_data":{WorkStationInput:2122}}}}}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:honeycomb_block",count:1}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:oak_planks",count:4}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:black_concrete_slab",count:4}] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:2b}] unless data entity TestClient Inventory[{Slot:3b}] unless data entity TestClient Inventory[{Slot:5b}] unless data entity TestClient Inventory[{Slot:7b}] run say WORK_COMP_COLD_COEXIST_EXACT
+expect \bWORK_COMP_COLD_COEXIST_EXACT$
+cmd tp TestClient 1026.5 100 1025.5 0 25
+client wait_position {"pos":[1026.5,100,1025.5],"tolerance":0.3}
+client wait_chunks
+client hotbar_select {"slot":8}
+tick 4
+client look_at {"pos":[1026.5,100.48,1028.03]}
+client assert_result {"pointer":"/target/block_pos","equals":[1026,100,1028]}
+client-step 18 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/89/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/89/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:honeycomb"}
+client assert_result {"pointer":"/slots/1/count","equals":5}
+client read_screen
+client assert_result {"pointer":"/slots/81/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/81/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:honeycomb"}
+client assert_result {"pointer":"/slots/1/count","equals":5}
+client read_screen
+client assert_result {"pointer":"/slots/81/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/81/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 18 slot_click {"slot":1,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:honeycomb"}
+client assert_result {"pointer":"/cursor/count","equals":5}
+client-step 18 slot_click {"slot":81,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/81/item","equals":"minecraft:honeycomb"}
+client assert_result {"pointer":"/slots/81/count","equals":5}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"minecraft:honeycomb",count:5}] unless data block 1026 100 1028 Items[0] if data block 1026 100 1028 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{WorkStation:2100}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:honeycomb"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:honeycomb_block"}}] run say WORK_COMP_A_COLD_PROJECTION_RETURNED
+expect \bWORK_COMP_A_COLD_PROJECTION_RETURNED$
+client close_screen
+client hotbar_select {"slot":8}
+tick 4
+client look_at {"pos":[1026.5,100.48,1028.03]}
+client assert_result {"pointer":"/target/block_pos","equals":[1026,100,1028]}
+client-step 18 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/89/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/89/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/52/item","equals":"minecraft:book"}
+client assert_result {"pointer":"/slots/52/count","equals":1}
+client-step 18 slot_click {"slot":52,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/89/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/89/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:barrel"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/10/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/14/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/14/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:arrow"}
+client assert_result {"pointer":"/slots/2/count","equals":1}
+client-step 18 slot_click {"slot":2,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:barrel"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/18/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/18/count","equals":0}
+client close_screen
+cmd tp TestClient 1030.5 100 1025.5 0 25
+client wait_position {"pos":[1030.5,100,1025.5],"tolerance":0.3}
+client wait_chunks
+client hotbar_select {"slot":8}
+tick 4
+client look_at {"pos":[1030.5,100.48,1028.03]}
+client assert_result {"pointer":"/target/block_pos","equals":[1030,100,1028]}
+client-step 18 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/89/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/89/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/52/item","equals":"minecraft:book"}
+client assert_result {"pointer":"/slots/52/count","equals":1}
+client-step 18 slot_click {"slot":52,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:barrel"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:oak_log"}
+client assert_result {"pointer":"/slots/10/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/14/item","equals":"minecraft:oak_planks"}
+client assert_result {"pointer":"/slots/14/count","equals":4}
+client-step 18 slot_click {"slot":14,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:oak_planks"}
+client assert_result {"pointer":"/cursor/count","equals":4}
+client read_screen
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/10/count","equals":0}
+client-step 18 slot_click {"slot":85,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/14/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/14/count","equals":0}
+cmd execute if data block 1030 100 1028 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:crafting_upgrade",count:1,components:{"minecraft:custom_data":{WorkStation:2111}}}] unless data block 1030 100 1028 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:crafting".input0 if data entity TestClient Inventory[{Slot:4b,id:"minecraft:oak_planks",count:8}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:oak_log"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:oak_planks"}}] run say WORK_COMP_B_COLD_CRAFT_RETURNED
+expect \bWORK_COMP_B_COLD_CRAFT_RETURNED$
+client-step 18 slot_click {"slot":0,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/89/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/89/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/3/item","equals":"minecraft:oak_planks"}
+client assert_result {"pointer":"/slots/3/count","equals":64}
+client read_screen
+client assert_result {"pointer":"/slots/4/item","equals":"minecraft:oak_planks"}
+client assert_result {"pointer":"/slots/4/count","equals":4}
+client read_screen
+client assert_result {"pointer":"/slots/3/item","equals":"minecraft:oak_planks"}
+client assert_result {"pointer":"/slots/3/count","equals":64}
+client read_screen
+client assert_result {"pointer":"/slots/84/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/84/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 18 slot_click {"slot":3,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:oak_planks"}
+client assert_result {"pointer":"/cursor/count","equals":64}
+client-step 18 slot_click {"slot":84,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/84/item","equals":"minecraft:oak_planks"}
+client assert_result {"pointer":"/slots/84/count","equals":64}
+client read_screen
+client assert_result {"pointer":"/slots/4/item","equals":"minecraft:oak_planks"}
+client assert_result {"pointer":"/slots/4/count","equals":4}
+client read_screen
+client assert_result {"pointer":"/slots/86/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/86/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 18 slot_click {"slot":4,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:oak_planks"}
+client assert_result {"pointer":"/cursor/count","equals":4}
+client-step 18 slot_click {"slot":86,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/86/item","equals":"minecraft:oak_planks"}
+client assert_result {"pointer":"/slots/86/count","equals":4}
+cmd execute unless data block 1030 100 1028 Items[{Slot:3b}] unless data block 1030 100 1028 Items[{Slot:4b}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:oak_planks",count:64}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:oak_planks",count:4}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:oak_planks",count:8}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:oak_planks"}}] run say WORK_COMP_B_COLD_GUI_RESERVE_RETURNED
+expect \bWORK_COMP_B_COLD_GUI_RESERVE_RETURNED$
+client close_screen
+cmd tp TestClient 1034.5 100 1025.5 0 25
+client wait_position {"pos":[1034.5,100,1025.5],"tolerance":0.3}
+client wait_chunks
+client hotbar_select {"slot":8}
+tick 4
+client look_at {"pos":[1034.5,100.48,1028.03]}
+client assert_result {"pointer":"/target/block_pos","equals":[1034,100,1028]}
+client-step 18 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/89/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/89/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/52/item","equals":"minecraft:book"}
+client assert_result {"pointer":"/slots/52/count","equals":1}
+client-step 18 slot_click {"slot":52,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:barrel"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:black_concrete"}
+client assert_result {"pointer":"/slots/10/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/14/item","equals":"minecraft:black_concrete_slab"}
+client assert_result {"pointer":"/slots/14/count","equals":2}
+client-step 18 slot_click {"slot":14,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:black_concrete_slab"}
+client assert_result {"pointer":"/cursor/count","equals":2}
+client read_screen
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/10/count","equals":0}
+client-step 18 slot_click {"slot":87,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/14/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/14/count","equals":0}
+cmd execute if data block 1034 100 1028 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:stonecutter_upgrade",count:1,components:{"minecraft:custom_data":{WorkStation:2121}}}] unless data block 1034 100 1028 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:stonecutter".input if data entity TestClient Inventory[{Slot:6b,id:"minecraft:black_concrete_slab",count:6}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:black_concrete"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:black_concrete_slab"}}] run say WORK_COMP_C_COLD_STONE_RETURNED
+expect \bWORK_COMP_C_COLD_STONE_RETURNED$
+client close_screen
+cmd execute if data block 1026 100 1028 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{WorkStation:2100}}}] if data block 1026 100 1028 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:crafting_upgrade",count:1,components:{"minecraft:custom_data":{WorkStation:2101}}}] if data block 1026 100 1028 UpgradeItems[{Slot:2b,id:"sophisticatedstorage:stonecutter_upgrade",count:1,components:{"minecraft:custom_data":{WorkStation:2102}}}] if data block 1030 100 1028 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:crafting_upgrade",count:1,components:{"minecraft:custom_data":{WorkStation:2111}}}] if data block 1030 100 1028 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{WorkStation:2110}}}] if data block 1030 100 1028 UpgradeItems[{Slot:2b,id:"sophisticatedstorage:advanced_void_upgrade",count:1,components:{"minecraft:custom_data":{WorkStation:2113}}}] if data block 1034 100 1028 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:stonecutter_upgrade",count:1,components:{"minecraft:custom_data":{WorkStation:2121}}}] if data block 1034 100 1028 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{WorkStation:2120}}}] unless data entity TestClient Inventory[{id:"sophisticatedstorage:compression_upgrade"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:compression_upgrade"}}] unless data entity TestClient Inventory[{id:"sophisticatedstorage:crafting_upgrade"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:crafting_upgrade"}}] unless data entity TestClient Inventory[{id:"sophisticatedstorage:stonecutter_upgrade"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:stonecutter_upgrade"}}] unless data entity TestClient Inventory[{id:"sophisticatedstorage:advanced_void_upgrade"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:advanced_void_upgrade"}}] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:honeycomb",count:5}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:honeycomb_block",count:1}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:oak_planks",count:8}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:oak_planks",count:64}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:oak_planks",count:4}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:black_concrete_slab",count:6}] unless data entity TestClient Inventory[{Slot:2b}] unless data entity TestClient Inventory[{Slot:7b}] unless data block 1026 100 1028 Items[0] unless data block 1030 100 1028 Items[0] unless data block 1034 100 1028 Items[0] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:honeycomb"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:honeycomb_block"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:oak_log"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:oak_planks"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:black_concrete"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:black_concrete_slab"}}] run say WORK_COMP_FINAL_COLD_CUSTODY
+expect \bWORK_COMP_FINAL_COLD_CUSTODY$
+cmd clear TestClient minecraft:honeycomb 0
+expect Found 5 matching item\(s\)
+cmd clear TestClient minecraft:honeycomb_block 0
+expect Found 1 matching item\(s\)
+cmd clear TestClient minecraft:oak_planks 0
+expect Found 76 matching item\(s\)
+cmd clear TestClient minecraft:black_concrete_slab 0
+expect Found 6 matching item\(s\)
+# Original A/B/C cold custody and aggregates above remain intact. Now recover the same fourth paid output.
+cmd execute if data block 1038 100 1028 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:stack_downgrade_tier_3",count:1,components:{"minecraft:custom_data":{WorkStation:2130}}}] if data block 1038 100 1028 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{WorkStation:2131}}}] if data block 1038 100 1028 UpgradeItems[{Slot:2b,id:"sophisticatedstorage:crafting_upgrade",count:1,components:{"minecraft:custom_data":{WorkStation:2132}}}] if data block 1038 100 1028 Items[{Slot:0b,id:"minecraft:honeycomb_block",count:1}] if data block 1038 100 1028 Items[{Slot:3b,id:"minecraft:birch_planks",count:2}] unless data block 1038 100 1028 Items[{Slot:4b}] unless data block 1038 100 1028 UpgradeItems[2].components."minecraft:custom_data"."sophisticatedstorage:crafting".input0 unless data entity TestClient Inventory[{id:"minecraft:birch_log"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:birch_log"}}] unless data entity TestClient Inventory[{id:"minecraft:birch_planks"}] if entity @e[type=minecraft:item,x=1035,y=99,z=1024,dx=4,dy=6,dz=8,nbt={Item:{id:"minecraft:birch_planks",count:2}}] run say WORK_COMP_D_COLD_DROP_DURABLE
+expect \bWORK_COMP_D_COLD_DROP_DURABLE$
+cmd execute at @e[type=minecraft:item,x=1035,y=99,z=1024,dx=4,dy=6,dz=8,nbt={Item:{id:"minecraft:birch_planks",count:2}},limit=1] run tp TestClient ~ ~ ~
+client wait_chunks
+tick 50
+cmd execute if data entity TestClient Inventory[{Slot:2b,id:"minecraft:birch_planks",count:2}] unless data entity TestClient Inventory[{Slot:7b}] unless data entity TestClient Inventory[{Slot:8b}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:birch_planks"}}] if data block 1038 100 1028 Items[{Slot:3b,id:"minecraft:birch_planks",count:2}] run say WORK_COMP_D_ACTUAL_GROUND_RETURN
+expect \bWORK_COMP_D_ACTUAL_GROUND_RETURN$
+cmd tp TestClient 1038.5 100 1025.5 0 25
+client wait_position {"pos":[1038.5,100,1025.5],"tolerance":0.3}
+client wait_chunks
+client hotbar_select {"slot":8}
+tick 4
+client look_at {"pos":[1038.5,100.48,1028.03]}
+client assert_result {"pointer":"/target/block_pos","equals":[1038,100,1028]}
+client-step 18 use {"ticks":1}
+client read_screen
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:honeycomb_block"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/3/item","equals":"minecraft:birch_planks"}
+client assert_result {"pointer":"/slots/3/count","equals":2}
+client read_screen
+client assert_result {"pointer":"/slots/4/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/4/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/83/item","equals":"minecraft:birch_planks"}
+client assert_result {"pointer":"/slots/83/count","equals":2}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 18 slot_click {"slot":3,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:birch_planks"}
+client assert_result {"pointer":"/cursor/count","equals":2}
+client read_screen
+client assert_result {"pointer":"/slots/3/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/3/count","equals":0}
+client-step 18 slot_click {"slot":83,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/83/item","equals":"minecraft:birch_planks"}
+client assert_result {"pointer":"/slots/83/count","equals":4}
+client read_screen
+client assert_result {"pointer":"/slots/82/item","equals":"minecraft:honeycomb_block"}
+client assert_result {"pointer":"/slots/82/count","equals":1}
+client-step 18 slot_click {"slot":0,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:honeycomb_block"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client-step 18 slot_click {"slot":82,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/82/item","equals":"minecraft:honeycomb_block"}
+client assert_result {"pointer":"/slots/82/count","equals":2}
+client close_screen
+cmd execute if data block 1038 100 1028 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:stack_downgrade_tier_3",count:1,components:{"minecraft:custom_data":{WorkStation:2130}}}] if data block 1038 100 1028 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{WorkStation:2131}}}] if data block 1038 100 1028 UpgradeItems[{Slot:2b,id:"sophisticatedstorage:crafting_upgrade",count:1,components:{"minecraft:custom_data":{WorkStation:2132}}}] unless data block 1038 100 1028 Items[0] unless data block 1038 100 1028 UpgradeItems[2].components."minecraft:custom_data"."sophisticatedstorage:crafting".input0 if data entity TestClient Inventory[{Slot:2b,id:"minecraft:birch_planks",count:4}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:honeycomb_block",count:2}] unless data entity TestClient Inventory[{id:"minecraft:birch_log"}] unless data entity TestClient Inventory[{id:"sophisticatedstorage:stack_downgrade_tier_3"}] unless data entity TestClient Inventory[{id:"sophisticatedstorage:compression_upgrade"}] unless data entity TestClient Inventory[{id:"sophisticatedstorage:crafting_upgrade"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:birch_planks"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:birch_log"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:honeycomb_block"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:stack_downgrade_tier_3"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:compression_upgrade"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:crafting_upgrade"}}] if data entity TestClient Inventory[{Slot:9b,id:"minecraft:stone",count:3,components:{"minecraft:custom_data":{WorkStationLimit:2134}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:stone"}}] run say WORK_COMP_D_FINAL_COLD_NO_COPY
+expect \bWORK_COMP_D_FINAL_COLD_NO_COPY$
+cmd clear TestClient minecraft:birch_planks 0
+expect Found 4 matching item\(s\)
+cmd clear TestClient minecraft:honeycomb_block 0
+expect Found 2 matching item\(s\)
+cmd clear TestClient minecraft:stone 0
+expect Found 3 matching item\(s\)
+client assert_no_render_errors
+client disconnect
+stop

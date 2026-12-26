@@ -200,20 +200,19 @@ fn slot_path(root: &Path, index: usize) -> PathBuf {
     }
 }
 
+#[cfg(target_os = "linux")]
 fn configured_slot_count() -> usize {
     // Headless Linux Xvfb runs each own an isolated display, Openbox instance,
     // RunDir, and token, so MMC_CLIENT_SLOTS=N allows parallel client checks.
-    #[cfg(target_os = "linux")]
-    {
-        std::env::var("MMC_CLIENT_SLOTS")
-            .ok()
-            .and_then(|value| value.trim().parse::<usize>().ok())
-            .map_or(1, |value| value.clamp(1, 16))
-    }
-    #[cfg(not(target_os = "linux"))]
-    {
-        1
-    }
+    std::env::var("MMC_CLIENT_SLOTS")
+        .ok()
+        .and_then(|value| value.trim().parse::<usize>().ok())
+        .map_or(1, |value| value.clamp(1, 16))
+}
+
+#[cfg(not(target_os = "linux"))]
+const fn configured_slot_count() -> usize {
+    1
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]

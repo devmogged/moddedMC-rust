@@ -13,7 +13,7 @@ use moddedmc_api::{
 use std::collections::HashMap;
 
 type Compound = HashMap<String, Value>;
-pub const HOLDERS: usize = 9;
+pub const HOLDERS: usize = crate::release_layouts::CRADLE_HOLDERS;
 const SHULKER_SLOTS: usize = 27;
 const CONTAINER: &str = "minecraft:container";
 pub type Slots = [Option<Vec<u8>>; HOLDERS];
@@ -69,7 +69,7 @@ pub fn holders(nbt: &[u8]) -> Option<Slots> {
     let root: Compound = fastnbt::from_bytes(nbt).ok()?;
     let stacks = read_slots::<HOLDERS>(root.get("holder"))?;
     for raw in stacks.iter().flatten() {
-        if Stack::parse(raw)?.count != 1 {
+        if Stack::parse(raw)?.count != u32::from(crate::release_layouts::CRADLE_HOLDER_LIMIT) {
             return None;
         }
     }
@@ -106,7 +106,9 @@ pub fn accepts(raw: &[u8]) -> bool {
     let Some(api) = RUNTIME.get().copied() else {
         return false;
     };
-    let Some(item) = Stack::parse(raw).filter(|item| item.count == 1) else {
+    let Some(item) = Stack::parse(raw)
+        .filter(|item| item.count == u32::from(crate::release_layouts::CRADLE_HOLDER_LIMIT))
+    else {
         return false;
     };
     if is_shulker(api, &item) {
@@ -128,7 +130,7 @@ pub struct View {
 
 fn sample(raw: &[u8]) -> Option<Compound> {
     let one = Stack::parse(raw)?;
-    if one.count != 1 {
+    if one.count != u32::from(crate::release_layouts::CRADLE_HOLDER_LIMIT) {
         return None;
     }
     Some(one.key)

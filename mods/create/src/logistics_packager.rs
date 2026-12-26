@@ -684,7 +684,7 @@ pub(super) fn extract_package(
         return None;
     }
     let item = data.held_box.take()?;
-    if count(&item) != 1
+    if count(&item) != i32::from(crate::release_layouts::PACKAGER_SLOT_LIMIT)
         || !item_id(&item).is_some_and(package::is_package)
         || package::contents(&item).is_none()
         || accepts.is_some_and(|accepts| !accepts(&item))
