@@ -110,3 +110,28 @@ pub(crate) mod gobthumper {
         }
     }
 }
+
+pub(crate) mod volcanic_core {
+    use std::collections::HashMap;
+
+    use fastnbt::Value;
+
+    pub(crate) struct SavedFields {
+        pub(crate) cooldown: i32,
+    }
+
+    impl SavedFields {
+        pub(crate) fn read(nbt: &HashMap<String, Value>) -> Self {
+            Self {
+                cooldown: match nbt.get("BossSpawnCooldown") {
+                    Some(Value::Int(value)) => *value,
+                    _ => 0,
+                },
+            }
+        }
+
+        pub(crate) fn write_to(self, nbt: &mut HashMap<String, Value>) {
+            nbt.insert("BossSpawnCooldown".into(), Value::Int(self.cooldown));
+        }
+    }
+}

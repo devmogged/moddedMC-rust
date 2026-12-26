@@ -111,12 +111,18 @@ function Get-CompanionBuildContext([string]$CompanionDir, [string]$JavaHome, [st
             }
         } catch { $cacheable = $false } # uncertainty is never a cache hit
     }
+    # The elapsed prefix of these HotSpot container diagnostics varies across
+    # otherwise identical java -version invocations. Keep both diagnostic
+    # bodies, every path and all version/JVM text in the opaque context key.
+    $versionIdentity = $JavaVersion.Trim() -creplace (
+        '(?m)^\[\d+\.\d{3}s\](?=\[warning\]\[os,container\] Cgroup (?:memory|cpu) controller path at ''[^''\r\n]+'' seems to have moved to ''[^''\r\n]+'', detected limits won''t be accurate\r?$)'
+    ), '[elapsed]'
     # The context key is opaque; an overridden JVM's version output can include
     # its options, and neither those options nor home paths belong in a report.
     $key = Get-CompanionTextHash (([ordered]@{
         schema = 1
         java_home = [IO.Path]::GetFullPath($JavaHome)
-        java_version = $JavaVersion.Trim()
+        java_version = $versionIdentity
         gradle_home = $gradleHome
         offline = $Offline
         cacheable = $cacheable

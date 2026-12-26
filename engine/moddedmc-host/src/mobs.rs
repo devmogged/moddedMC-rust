@@ -184,6 +184,7 @@ pub static MOBS: abi::MobsV1 = abi::MobsV1 {
     can_spawn_falling_block,
     biome_spawn_entries,
     biome_spawner_position,
+    set_persistent,
 };
 
 static ADVANCEMENT_COMPLETED: Mutex<Vec<abi::AdvancementCompletedFn>> = Mutex::new(Vec::new());
@@ -6558,5 +6559,16 @@ unsafe extern "C" fn make_persistent(raw: EntityRef) -> bool {
         return false;
     };
     mob.get_mob_entity().set_persistence_required();
+    true
+}
+
+unsafe extern "C" fn set_persistent(raw: EntityRef, persistent: bool) -> bool {
+    // SAFETY: the entity is live for the callback.
+    let Some(mob) = (unsafe { entity(raw) }).and_then(EntityBase::get_mob) else {
+        return false;
+    };
+    mob.get_mob_entity()
+        .persistence_required
+        .store(persistent, Ordering::Relaxed);
     true
 }

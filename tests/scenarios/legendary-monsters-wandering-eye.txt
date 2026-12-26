@@ -61,10 +61,12 @@ cmd tp alice 1021.5 102 1021.5
 await-cmd 20 Wandering Eye found 1: id=[0-9]+ health=30.0/30.0 && legendary eye find 1025 100 1025
 cmd kill @e[type=minecraft:item]
 cmd damage @e[type=minecraft:blaze,x=1025.5,y=100,z=1025.5,distance=..12,sort=nearest,limit=1] 100 minecraft:generic
+await 10 ^Applied 100 damage to Blaze$
 # Zero health precedes removal; poll the server, not the wall clock.
 await-cmd 15 Wandering Eye found 0: && legendary eye find 1025 100 1025
 cmd execute positioned 1025 100 1025 run data get entity @e[type=minecraft:item,distance=..14,nbt={Item:{id:"legendary_monsters:bottle_of_annihilation"}},limit=1] Item
 await 3 legendary_monsters:bottle_of_annihilation
-reject-log (?i)panic|panicked|\[bot\] error:|Unknown item|BlockOutOfReach
+await-cmd 8 ^Test passed$ && execute positioned 1025 100 1025 unless entity @e[type=minecraft:item,distance=..14,nbt={Item:{id:"minecraft:blaze_rod"}}]
 bot quit
 stop
+reject-log (?i)panic|panicked|\[bot\] error:|Unknown item|BlockOutOfReach

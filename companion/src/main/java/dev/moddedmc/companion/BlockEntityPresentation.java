@@ -93,9 +93,14 @@ public final class BlockEntityPresentation {
     record Resident(Identifier type, Identifier profession, int level, boolean baby, boolean zombified) {}
     record State(BlockPos pos, Identifier kind, Identifier itemModel, Integer cropAge,
                  List<Resident> residents, SignStyle sign, boolean shown, Direction stationFacing, boolean golem,
-                 Marker marker, Brush brush, Boolean potBreak, JsonObject nativeData) {
+                 Marker marker, Brush brush, Boolean potBreak, JsonObject nativeData,
+                 HeldRangeOutlines.Spec rangeOutline) {
         String station() {
             return shown && kind.getNamespace().equals("easy_villagers") ? kind.getPath() : "";
+        }
+        State displayState() {
+            return rangeOutline == null ? this : new State(pos, kind, itemModel, cropAge, residents, sign,
+                    shown, stationFacing, golem, marker, brush, potBreak, nativeData, null);
         }
     }
     private record View(State state, List<Entity> displays) {}
@@ -150,6 +155,7 @@ public final class BlockEntityPresentation {
             }
             GroupedBlockAudio.update(pos, loaded ? state.nativeData() : null);
             TimedBlockModels.update(level, pos, loaded ? state.nativeData() : null);
+            HeldRangeOutlines.update(level, pos, state.kind(), loaded ? state.rangeOutline() : null);
             if (loaded && state.marker() != null) {
                 MARKERS.put(pos, state.marker());
                 if (brushable(state.kind())) BRUSH_TARGETS.put(pos, level.getBlockState(pos));
@@ -162,9 +168,10 @@ public final class BlockEntityPresentation {
             if (loaded && !Objects.equals(before, sign)) {
                 level.setSectionDirtyWithNeighbors(pos.getX() >> 4, pos.getY() >> 4, pos.getZ() >> 4);
             }
+            var displayState = state.displayState();
             var previous = DISPLAYS.get(pos);
             if (previous != null) {
-                if (previous.state().equals(state)) return;
+                if (previous.state().equals(displayState)) return;
                 previous.displays().forEach(Entity::discard);
                 DISPLAYS.remove(pos);
             }
@@ -204,7 +211,7 @@ public final class BlockEntityPresentation {
                     place(visuals, state, new StationGolem(level), new Pose(0, 0, 0.1875, 0, 0.3f));
                 }
             }
-            if (!visuals.isEmpty()) DISPLAYS.put(pos, new View(state, visuals));
+            if (!visuals.isEmpty()) DISPLAYS.put(pos, new View(displayState, visuals));
         });
         ClientChunkEvents.CHUNK_UNLOAD.register((world, chunk) -> {
             if (world != level) return;
@@ -212,6 +219,7 @@ public final class BlockEntityPresentation {
             NativeContainerPresentation.unload(chunk.getPos().x(), chunk.getPos().z());
             GroupedBlockAudio.unload(chunk.getPos().x(), chunk.getPos().z());
             TimedBlockModels.unload(chunk.getPos().x(), chunk.getPos().z());
+            HeldRangeOutlines.unload(chunk.getPos().x(), chunk.getPos().z());
             MARKERS.keySet().removeIf(pos -> inChunk(pos, chunk.getPos().x(), chunk.getPos().z()));
             BRUSH_TARGETS.keySet().removeIf(pos -> inChunk(pos, chunk.getPos().x(), chunk.getPos().z()));
             BRUSHING.entrySet().removeIf(entry -> {
@@ -233,6 +241,7 @@ public final class BlockEntityPresentation {
                 GroupedBlockAudio.tick(client);
                 TimedBlockModels.tick(client);
             }
+            HeldRangeOutlines.tick(client);
         });
         ClientPlayConnectionEvents.DISCONNECT.register((listener, client) -> clear());
     }
@@ -260,6 +269,7 @@ public final class BlockEntityPresentation {
         NativeContainerPresentation.clear();
         GroupedBlockAudio.clear(Minecraft.getInstance());
         TimedBlockModels.clear();
+        HeldRangeOutlines.clear();
         MARKERS.clear();
         BRUSH_TARGETS.clear();
         BRUSHING.values().forEach(view -> view.displays().forEach(Entity::discard));
@@ -586,13 +596,13 @@ public final class BlockEntityPresentation {
             if (kind == null) return null;
             var snapshot = data.get("snapshot");
             if (snapshot.isJsonNull()) {
-                return new State(pos, kind, null, null, List.of(), null, false, null, false, null, null, null, null);
+                return new State(pos, kind, null, null, List.of(), null, false, null, false, null, null, null, null, null);
             }
             var fields = snapshot.getAsJsonObject();
             if (data.has("transient") && bool(data.get("transient"))) {
                 if (kind.getNamespace().equals("lootr") && kind.getPath().equals("decorated_pot")) {
                     return new State(pos, kind, null, null, List.of(), null, false, null, false,
-                            null, null, bool(fields.get("pot_break")), null);
+                            null, null, bool(fields.get("pot_break")), null, null);
                 }
                 if (!brushable(kind)) {
                     return null;
@@ -603,7 +613,7 @@ public final class BlockEntityPresentation {
                 if (face < 0 || face > 5) return null;
                 String item = hits == 0 ? "" : fields.get("brush_item").getAsString();
                 return new State(pos, kind, null, null, List.of(), null, false, null, false, null,
-                        new Brush(hits, Direction.from3DDataValue(face), item), null, null);
+                        new Brush(hits, Direction.from3DDataValue(face), item), null, null, null);
             }
             Marker marker = null;
             if (fields.has("claim_marker")) {
@@ -649,11 +659,17 @@ public final class BlockEntityPresentation {
                     sign = new SignStyle(sprite, editor, brightness);
                 }
             }
+            JsonObject nativeData = (stationFacing == null && fields.has("facing"))
+                    || fields.has("ambient_loop") || fields.has("timed_model") ? fields : null;
+            // Existing display, audio and container comparisons must not see outline-only updates.
+            if (nativeData != null && fields.has("range_outline")) {
+                nativeData = fields.deepCopy();
+                nativeData.remove("range_outline");
+            }
             return new State(pos, kind, model == null || model.isJsonNull() ? null : identifier(model),
                     age, List.copyOf(residents), sign, true,
-                    stationFacing, optionalBool(fields.get("golem")),
-                    marker, null, null, (stationFacing == null && fields.has("facing"))
-                            || fields.has("ambient_loop") || fields.has("timed_model") ? fields : null);
+                    stationFacing, optionalBool(fields.get("golem")), marker, null, null,
+                    nativeData, HeldRangeOutlines.decode(fields));
         } catch (RuntimeException ignored) {
             return null;
         }

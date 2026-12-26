@@ -4,7 +4,6 @@ import concurrent.futures
 import hashlib
 import json
 import os
-import queue
 import re
 import threading
 import subprocess
@@ -18,6 +17,7 @@ from pathlib import Path
 
 import port_actions
 import port_art
+import port_capacity
 import port_checks
 import port_jar
 import port_probe
@@ -182,11 +182,15 @@ def _uses_client_config(row):
         raw = port_jar.safe_path(path).read_bytes().decode("utf-8-sig")
     except OSError:
         return True
-    return bool(re.search(r"(?m)^\s*client-config\s+", raw))
+    return uses_client_config(raw)
+
+
+def uses_client_config(raw):
+    return bool(re.search(r"(?m)^\s*client-config(?:-file)?\s+", raw))
 
 
 def run_batch(rows, root, server, bot, harness, env, port):
-    """Run compatible client scenarios in one warm JVM via moddedmc-harness client-batch."""
+    """Retain diagnostic warm runs; final qualification needs authenticated per-case launch authority."""
     paths = []
     batch_record = root / "reports" / f"batch-{port}.json"
     start = time.monotonic()
@@ -214,8 +218,14 @@ def run_batch(rows, root, server, bot, harness, env, port):
                 raise ValueError(f"{row['scenario']}: client fixture changed during run")
             record = root / "reports" / (row["scenario"] + ".json")
             record.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
-            case_code = 0 if (result.returncode == 0 or data.get("status") == "PASS") else result.returncode
-            row.update(outcome(data, case_code))
+            row.update(outcome(data, result.returncode))
+            row["warm_observation"] = dict(qualification="exploratory",
+                                           aggregate_exit=result.returncode,
+                                           reported_status=data.get("status"))
+            if row["status"] == "passed":
+                row.update(status="failed", first=dict(
+                    step="warm client evidence",
+                    reason="exploratory warm run; authenticated per-case launch and fresh equivalence required"))
             row["seconds"] = elapsed
     except (OSError, ValueError, RuntimeError) as error:
         elapsed = round((time.monotonic() - start) / max(1, len(rows)), 2)
@@ -282,14 +292,36 @@ def verify(entries, args):
     env = dict(os.environ, MODDEDMC_PACKAGED_ASSETS_ONLY="0" if assets else "1",
                MODDEDMC_ASSET_JARS=os.pathsep.join(assets), MMC_CLIENT_WAIT="block")
     save()
-    jobs_raw = getattr(args, "jobs", None)
-    if jobs_raw is None:
-        jobs_raw = os.environ.get("MMC_PORT_JOBS", "").strip() or "1"
-    jobs = int(jobs_raw)
-    if jobs < 1:
-        raise ValueError("jobs must be positive")
-    warm_client = bool(getattr(args, "warm_client", False) or os.environ.get("MMC_PORT_WARM_CLIENT", "").strip() == "1")
     runnable = [row for row in report["cases"] if row["status"] != "blocked"]
+    request = getattr(args, "jobs", None) or 1
+    count = len(runnable)
+    if request == "auto":
+        # Only use graphical slots already approved for this machine.
+        slots = int(env.get("MMC_CLIENT_SLOTS") or 1) if sys.platform.startswith("linux") else 1
+        if not 1 <= slots <= 16:
+            raise ValueError("MMC_CLIENT_SLOTS must be between 1 and 16")
+        count = min(count, slots)
+    with port_capacity.workers(request, count, "client", root) as jobs:
+        _run_cases(report, args, root, server, bot, harness, env, runnable, jobs, save)
+    if (any(port_server.digest(p) != report["inputs"][p.name] for p in files)
+            or any(port_server.digest(Path(r["jar"])) != r["sha256"] for r in report["releases"])):
+        report["reason"] = "client inputs changed during the batch"
+    if any("warm_observation" in row for row in report["cases"]):
+        report["qualification"] = "exploratory-warm"
+    passed = all(row["status"] == "passed" for row in report["cases"]) and "reason" not in report
+    report["status"] = "client checks passed" if passed else "failed"
+    save()
+    if args.json:
+        print(json.dumps(report, sort_keys=True))
+    else:
+        print(report.get("reason", report["status"]))
+    return int(not passed)
+
+
+def _run_cases(report, args, root, server, bot, harness, env, runnable, jobs, save):
+    if jobs > 1 and sys.platform.startswith("linux") and not env.get("MMC_CLIENT_SLOTS"):
+        env["MMC_CLIENT_SLOTS"] = str(min(jobs, 16))
+    warm_client = bool(getattr(args, "warm_client", False) or os.environ.get("MMC_PORT_WARM_CLIENT", "").strip() == "1")
     if warm_client and len(runnable) > 1:
         if not args.json:
             for row in report["cases"]:
@@ -354,39 +386,17 @@ def verify(entries, args):
             if not args.json:
                 port_checks.show_case(row)
     else:
-        workers = min(jobs, len(runnable))
-        if args.port_number + (workers - 1) * 2 + 1 > 65535:
-            raise ValueError("port range exhausted for parallel --jobs")
         if not args.json:
             for row in report["cases"]:
                 if row["status"] == "blocked":
                     port_checks.show_case(row)
-        ports = queue.Queue()
-        for slot in range(workers):
-            ports.put(args.port_number + slot * 2)
         io_lock = threading.Lock()
 
-        def run_one(row):
-            port = ports.get()
-            try:
-                run(row, root, server, bot, harness, env, port)
-            finally:
-                ports.put(port)
+        def run_one(row, port):
+            run(row, root, server, bot, harness, env, port)
             with io_lock:
                 save()
                 if not args.json:
                     port_checks.show_case(row)
 
-        with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as pool:
-            list(pool.map(run_one, runnable))
-    if (any(port_server.digest(p) != report["inputs"][p.name] for p in files)
-            or any(port_server.digest(Path(r["jar"])) != r["sha256"] for r in report["releases"])):
-        report["reason"] = "client inputs changed during the batch"
-    passed = all(r["status"] == "passed" for r in report["cases"]) and "reason" not in report
-    report["status"] = "client checks passed" if passed else "failed"
-    save()
-    if args.json:
-        print(json.dumps(report, sort_keys=True))
-    else:
-        print(report.get("reason", report["status"]))
-    return int(not passed)
+        port_capacity.run_on_ports(runnable, jobs, args.port_number, 2, run_one)

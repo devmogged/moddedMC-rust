@@ -578,6 +578,42 @@ impl PlayerStackData {
     }
 }
 
+/// An opt-in stock-client held-use pose. This does not change native gameplay.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum TimedUsePose {
+    Eat,
+    Bow,
+}
+
+#[derive(Clone, Copy)]
+pub struct TimedUseAnimations(&'static abi::TimedUseAnimationV1);
+
+pub fn require_timed_use_animation() -> Result<TimedUseAnimations, InterfaceUnavailable> {
+    // SAFETY: the full independently named table is validated before use.
+    unsafe { crate::require_interface(abi::TIMED_USE_ANIMATION, 1) }.map(TimedUseAnimations)
+}
+
+impl TimedUseAnimations {
+    /// Set the client presentation only for a staged item owned by this mod.
+    /// The existing server use callback controls timing, custody and results.
+    pub fn register(
+        self,
+        reg: &mut Registry<'_>,
+        item: &str,
+        ticks: u16,
+        pose: TimedUsePose,
+    ) -> Result<(), RegistrationError> {
+        let kind = match pose {
+            TimedUsePose::Eat => abi::TIMED_USE_EAT,
+            TimedUsePose::Bow => abi::TIMED_USE_BOW,
+        };
+        // SAFETY: the complete table is checked; registration and ID are borrowed.
+        RegistrationError::from_code(unsafe {
+            (self.0.register)(reg.reg, crate::s(item), ticks, kind)
+        })
+    }
+}
+
 #[derive(Clone, Copy)]
 pub struct Interaction(InterfacePrefix<abi::InteractionV1>);
 

@@ -2,9 +2,9 @@
 """Verify actual victim health before and after each real owner strike.
 
 Pass the console transcript produced by scripts/scenario.ps1 (tee its stdout),
-not the raw server log. The shared unchanged scenario has one hit; the complete
-candidate has four, including the forbidden same-escort and valid rival-escort
-cases. Every one must damage the selected victim, independent of guard targeting.
+not the raw server log. The shared unchanged scenario has one hit, clear-target
+has two, and the complete escort scenario has four. Every hit must actually
+damage the selected victim, independent of guard targeting.
 """
 from __future__ import annotations
 
@@ -54,7 +54,7 @@ def read_pairs(transcript: str, count: int) -> list[tuple[float, float]]:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("log", type=Path)
-    parser.add_argument("count", type=int, choices=(1, 4))
+    parser.add_argument("count", type=int, choices=(1, 2, 4))
     args = parser.parse_args()
     for index, (before, after) in enumerate(read_pairs(args.log.read_text(), args.count), 1):
         print(f"Confirmed owner hit {index}: victim health {before:g} -> {after:g}")

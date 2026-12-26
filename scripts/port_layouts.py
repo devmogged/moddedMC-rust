@@ -39,9 +39,9 @@ def screen(methods, owner):
     raise ValueError(f"{owner}: expected a single screen constructor with literal width and height")
 
 
-def enum_entries(methods, rule):
+def enum_entries(methods, rule, *, table_factory=Table):
     owner = rule["owner"]
-    table = Table(dict(owner_method_items(methods, owner)))
+    table = table_factory(dict(owner_method_items(methods, owner)))
     desc = f"L{owner};"
     if table.parents.get(owner) != "java/lang/Enum":
         raise ValueError(f"{owner}: expected an enum")
@@ -193,13 +193,25 @@ def logical_empty_list_width(methods, rule):
     body = one_constructor(methods, owner)
     # The logical getContainerSize contract is fixed even though this owner
     # deliberately replaces its backing NonNullList during load/setItems.
-    getter = methods.get((owner, "getContainerSize", "()I"), [])
+    # Selected logical contracts use one complete mapped or Forge SRG 1.20.1
+    # alias tuple. Never combine an allocation from one mapping with another
+    # getter, or accept an ambiguous same-owner declaration.
+    aliases = {
+        "getContainerSize": ("EMPTY", "withSize"),
+        "m_6643_": ("f_41583_", "m_122780_"),
+    }
+    getters = [(name, methods[owner, name, "()I"]) for name in aliases
+               if (owner, name, "()I") in methods]
+    if len(getters) != 1:
+        raise ValueError(f"{owner}: expected one literal logical container size")
+    name, getter = getters[0]
     if len(getter) != 3 or getter[:1] != [("INSTANCE",)] or getter[-1:] != [("IRETURN",)]:
         raise ValueError(f"{owner}: expected literal logical container size")
     logical = bounded_width(getter[1])
+    empty, allocate = aliases[name]
     dest = ("PUTFIELD", owner, field, f"L{MC_LIST};")
-    tail = [("GETSTATIC", MC_ITEM, "EMPTY", f"L{MC_ITEM};"),
-            ("INVOKESTATIC", MC_LIST, "withSize", f"(ILjava/lang/Object;)L{MC_LIST};")]
+    tail = [("GETSTATIC", MC_ITEM, empty, f"L{MC_ITEM};"),
+            ("INVOKESTATIC", MC_LIST, allocate, f"(ILjava/lang/Object;)L{MC_LIST};")]
     allocated = unique_width_assignment(body, dest, [("LOAD", "0")], tail)
     if allocated != logical:
         raise ValueError(f"{owner}: constructor and logical inventory size differ")

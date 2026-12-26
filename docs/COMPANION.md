@@ -215,6 +215,16 @@ component or additional packet. Unregistered items retain their normal bars;
 existing armor air bars retain precedence. The gauge is visual only and
 does not authorize any item transfer or change server-side storage.
 
+A separate optional `item_energy_gauge` profile writes `assets/moddedmc/moddedmc/item_energy_gauges.json`.
+It retains signed long capacities without changing the legacy catalog. Missing charge is zero,
+malformed non-long data suppresses the bar and tooltip, and valid charge is clamped to the declared
+capacity for display only. Zero charge has a visible empty red bar; the width is rounded from
+13 times the fraction and color follows the red–yellow–green hue. The gray tooltip groups long
+stored/capacity in white, uses an infinity mark for the maximum long, and truncates the floating-point percentage. As in the source profile, a value extremely close to
+an enormous capacity may round to 100% in that calculation; the stored/capacity text remains exact.
+A caller that does not require energy omits the declaration; disabled and unrelated items retain
+normal presentation. Older companions ignore the independent catalog.
+
 ## Alternate item-display poses
 
 Fixed transient item displays may also carry `moddedmc:item_display_alternative`
@@ -814,7 +824,12 @@ The play channel `moddedmc:mob_presentation` carries a UTF-8 JSON object up to
 mob ID), `pose`, `variant`, and `age` (elapsed server ticks since the pose or
 variant changed, saturated at u32 maximum), and optional `overlay`. A model's
 `overlay_textures` map selects from its declared textures to draw a second
-translucent layer on the current pose. Overlay changes retain the pose age.
+layer on the current pose. Its optional `overlay_mode` is `translucent`
+(the existing default) or `cutout` (the stock entity cutout render type).
+An explicit mode requires at least one declared overlay texture; unsupported
+modes or non-string values reject that model definition. This does not change
+base material, visibility, geometry, attachments or pose age. Overlay changes
+retain the pose age.
 An optional `overlay_attachments` map selects up to eight baked display parts
 per overlay name (up to 64 names). Each entry names an existing `bone`, a
 `model` item ID under `moddedmc/parts/`, a `translation` in bone-local blocks
@@ -838,6 +853,17 @@ An optional `scatter` object carries `part`, inclusive one-based u32
 the basis and origin. Consecutive samples of the same template and seed
 interpolate over one client tick. The descriptor is constant size regardless
 of instance count; the authored render limit bounds the emitted geometry.
+The optional `actor` object is version 1 of the named nonliving interaction
+actor's visual profile: `orientation` is `motion` or fixed world `upright`,
+`material` is `cutout` or `translucent`, and `argb` is an exact unsigned
+32-bit packed tint (cutout requires alpha 255). Missing actor style preserves
+the current motion-derived yaw/pitch, opaque white and cutout. Upright fixes
+both render rotations to world axes; it does not alter the actor's motion.
+Translucent submission uses the same authored pose, texture and model with the
+specified tint/opacity. Invisible glowing outline remains the original
+outline pass. A style-only change preserves pose age. The mod, not this
+channel, maintains any saved semantic phase and reasserts it after load.
+
 The host sends changed state,
 replays to newly tracking players, and refreshes unchanged entries every 450
 ticks for companions that negotiate capability `0x00000200` (or every 45 ticks
@@ -1139,7 +1165,7 @@ nonlocal item model remains unchanged.
 
 A Creative player using the companion sees **Server Mods** when the connected server supplies a catalog. Entries carry the item names, models, and components sent by the server during normal play. Taking a stack uses the normal Creative inventory action. The server checks the player's game mode.
 
-A pack can include `assets/<namespace>/moddedmc/creative.json` with a JSON array of item paths in display order. For example, `["bucket_of_moop", "dragonlord_sword"]` lists those two registered items within that namespace. The host includes registered block items too, skips missing and repeated entries, and orders namespaces alphabetically. Display models and other internal items stay out of the tab unless listed.
+A pack can include `assets/<namespace>/moddedmc/creative.json` with a JSON array of item paths in display order. For example, `["bucket_of_moop", "dragonlord_sword"]` lists those two registered items within that namespace. The host includes registered block items too, skips missing and repeated entries, and orders namespaces alphabetically. Display models and other internal items stay out of the tab unless listed. An owned standalone item marked with the optional `moddedmc:items.hide_from_creative` operation is always omitted from this catalog, including listed component variants; its model, registration and command access are unaffected.
 
 The host puts a versioned, bounded stack catalog in the verified resource pack. The companion uses it for the current connection and clears it on disconnect. Players can also obtain items through normal gameplay and commands.
 
@@ -1249,6 +1275,40 @@ nonpositive scales. `cloud: true` selects environment cloud color, full-bright
 cloud face shading, cloud particles and rain drips. The projection is discarded
 when the cell changes, the chunk unloads or the snapshot is cleared. The host
 owns the countdown and the underlying block collision and selection shape.
+
+A block entity snapshot can also contain a `range_outline` for client-local
+held-item visibility, independently of the normal block model. Its version 1
+fields are `incarnation` (a public 1–64 character alphanumeric/underscore/hyphen
+identity token stable for this live block entity), `held_items` (1–16 distinct,
+fully namespaced item/model identifiers),
+`fade_ticks` (integer 1–40), and `boxes` (1–2 entries). Each box contains six
+finite block-relative `bounds` coordinates `[minX,minY,minZ,maxX,maxY,maxZ]`
+within ±128, with strictly increasing bounds, and an unsigned packed
+`argb` integer with nonzero alpha. For example:
+
+```json
+{"range_outline":{"version":1,"incarnation":"example-1","held_items":["example:meter"],"fade_ticks":5,"boxes":[{"bounds":[-2,-1,-3,3,2,4],"argb":4278255360},{"bounds":[-3,-1,-4,4,2,5],"argb":1073807104}]}}
+```
+
+Either actual local hand may reveal the boxes. For native items, the predicate
+matches the displayed item-model ID, otherwise the stock item registry ID,
+as with the existing display-visibility catalog. This is a visual-only
+predicate, not payment, gameplay or authorization. The separate fade for each
+cell advances on client ticks and interpolates by the render fraction; each
+box retains its own declared RGB and multiplies its alpha by the fade. A
+same carrier/kind/incarnation bound/color update with the same predicate and duration preserves
+the fade, and new bounds are used immediately. Invalid/missing descriptors
+remove only this effect; ordinary block presentation is unchanged. Existing
+snapshot clear, carrier change, chunk unload, connection and level lifecycle
+discard the projection. An indistinguishable same-kind, same-carrier replacement cannot
+be detected instantly from stock state alone; the producer must retire or change
+its public incarnation token on replacement. There are at most 512 tracked cells and two boxes per
+cell; extra new cells are ignored until room is available. The stock
+depth-tested line submission is used; no client input or server request is sent.
+
+This is a generic outline prerequisite, not the complete #2156 behavior:
+powered static-model translation, mod-owned range calculations and actual
+isolated graphical acceptance remain separate.
 
 Managed stock menus may publish a pack screen with a plain title through
 `inventory_menu::layout_title`. A missing layout falls back to the stock
