@@ -1,0 +1,32 @@
+# Separate normal Recruits village conversion control. No claim or explosion in this world.
+# Verify the marker class does not disable natural conversion globally.
+mods target\mods\recruits.mmc
+start
+expect moddedmc: loaded recruits
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024 1050 1039
+await-cmd 60 ^Test passed$ && execute if loaded 1034 201 1032 if loaded 1036 201 1032
+cmd fill 1028 200 1028 1050 200 1037 minecraft:obsidian
+cmd fill 1028 201 1028 1050 207 1037 minecraft:air
+botstart alice
+await 20 \[bot\] joined as alice
+bot physics manual
+await 10 \[bot\] did: physics manual
+cmd gamemode survival alice
+cmd tp alice 1038.5 201 1035.5
+await-cmd 20 ^Test passed\. Count: 1$ && execute if entity @a[name=alice,x=1038.5,y=201,z=1035.5,distance=..0.2,gamemode=survival]
+cmd tick freeze
+await 15 The game is frozen
+cmd summon minecraft:iron_golem 1034.5 201 1032.5 {NoAI:1b,PersistenceRequired:1b,PlayerCreated:1b,UUID:[I;2707,4,0,1],Tags:["created_control"]}
+cmd summon minecraft:iron_golem 1036.5 201 1032.5 {NoAI:1b,PersistenceRequired:1b,PlayerCreated:0b,UUID:[I;2707,4,0,2],Tags:["natural_control"]}
+cmd summon minecraft:item 1030.5 202 1031.5 {Item:{id:"minecraft:paper",count:1},Age:0s,PickupDelay:32767s,NoGravity:1b,Tags:["conversion_clock"]}
+await-cmd 12 entity data: 0s$ && data get entity @e[type=minecraft:item,tag=conversion_clock,limit=1] Age
+await-cmd 12 ^Test passed$ && execute if entity @e[type=minecraft:iron_golem,tag=created_control,nbt={UUID:[I;2707,4,0,1],PlayerCreated:1b,Health:100.0f}] if entity @e[type=minecraft:iron_golem,tag=natural_control,nbt={UUID:[I;2707,4,0,2],PlayerCreated:0b,Health:100.0f}] unless entity @e[type=recruits:recruit_shieldman,x=1036.5,y=201,z=1032.5,distance=..8]
+# Three actual scans regardless of the host's absolute tick phase.
+cmd tick step 60
+await-cmd 25 entity data: 60s$ && data get entity @e[type=minecraft:item,tag=conversion_clock,limit=1] Age
+await-cmd 15 ^Test passed\. Count: 1$ && execute unless entity @e[type=minecraft:iron_golem,tag=natural_control] if entity @e[type=recruits:recruit_shieldman,x=1036.5,y=201,z=1032.5,distance=..8] if entity @e[type=minecraft:iron_golem,tag=created_control,nbt={UUID:[I;2707,4,0,1],PlayerCreated:1b,Health:100.0f}]
+cmd tick unfreeze
+bot quit
+stop
+reject-log (?i)panicked|actor transfer requires recovery|\[bot\] error|invalid server\.json

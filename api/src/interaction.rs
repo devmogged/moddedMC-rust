@@ -10,6 +10,43 @@ use crate::{
 
 pub use abi::MAX_STACK_DATA;
 
+/// Optional admission before an in-game explosion's effects or presentation.
+#[derive(Clone, Copy)]
+pub struct ExplosionStart(&'static abi::ExplosionStartV1);
+
+/// A world-aware, read-only policy; do not reenter gameplay or change state here.
+pub trait ExplosionStartPolicy {
+    /// Return false to veto. The boolean identifies a direct creative operator, not an indirect cause.
+    fn permits(world: World<'_>, center: [f64; 3], creative_operator: bool) -> bool;
+}
+
+/// Look up the independent, complete v1 table; older hosts retain their prior behavior.
+pub fn require_explosion_start() -> Result<ExplosionStart, InterfaceUnavailable> {
+    // SAFETY: v1 has fixed layout and the host validates the entire table size.
+    unsafe { crate::require_interface(abi::EXPLOSION_START, 1) }.map(ExplosionStart)
+}
+
+impl ExplosionStart {
+    /// Register a policy for this staged mod. All registered policies must agree.
+    pub fn register<P: ExplosionStartPolicy + 'static>(
+        self,
+        reg: &mut Registry<'_>,
+    ) -> Result<(), RegistrationError> {
+        unsafe extern "C" fn decision<P: ExplosionStartPolicy>(
+            raw: abi::WorldRef,
+            center: abi::Vec3,
+            creative_operator: bool,
+        ) -> bool {
+            guard("explosion start", false, || {
+                World::borrowed(raw)
+                    .is_some_and(|world| P::permits(world, center.0, creative_operator))
+            })
+        }
+        // SAFETY: the registration is live and this monomorphized callback is static.
+        RegistrationError::from_code(unsafe { (self.0.on_start)(reg.reg, decision::<P>) })
+    }
+}
+
 /// Require the maximum opaque bytes and serialized NBT needed by a mod's stacks.
 pub fn require_stack_data_capacity(
     mod_bytes: usize,

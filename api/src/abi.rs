@@ -5250,6 +5250,21 @@ pub struct StackDataCapacityV1 {
 
 pub const ITEM_STACKS: &str = "moddedmc:item_stacks";
 
+/// Optional world-aware admission for a whole native in-game explosion before its effects.
+pub const EXPLOSION_START: &str = "moddedmc:explosion_start";
+
+/// Read-only synchronous decision. The world is borrowed for this call only.
+pub type ExplosionStartFn = unsafe extern "C" fn(WorldRef, Vec3, bool) -> bool;
+
+/// Separate fixed-size table; existing explosion and interaction tables are unchanged.
+#[repr(C)]
+pub struct ExplosionStartV1 {
+    /// Byte size of the complete table.
+    pub size: usize,
+    /// Stage one decision callback for this mod; false denies the operation.
+    pub on_start: unsafe extern "C" fn(Reg, ExplosionStartFn) -> i32,
+}
+
 /// Optional finite pickup delay on a newly published item. The ordinary item table is unchanged.
 pub const DELAYED_ITEM_DROP: &str = "moddedmc:delayed_item_drop";
 
