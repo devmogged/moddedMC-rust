@@ -6,7 +6,6 @@ import copy
 import threading
 import hashlib
 import json
-import os
 import re
 import shutil
 import subprocess
@@ -461,8 +460,8 @@ def run(args):
     for first in range(0, len(entries), port_native.MAX_BATCH):
         batch = list(analyze(entries[first:first + port_native.MAX_BATCH], args.basin_bucket, providers))
         live = args.verify or args.verify_installed
-        request = getattr(args, "jobs", None) or (1 if live or args.write else "auto")
-        with port_capacity.workers(request, len(batch), "native" if live else "modules", root) as jobs:
+        default = 1 if live or args.write else "auto"
+        with port_capacity.batch_workers(args, len(batch), "native" if live else "modules", root, default=default) as jobs:
             base = getattr(args, "port_number", 25565)
             port_capacity.run_on_ports(batch, jobs, base, 4, _run_one)
     follow_up(root, results)
@@ -498,7 +497,6 @@ def main(argv=None):
     parser.add_argument("--bin-dir", type=Path, help="directory containing pack-dev and moddedmc-bot")
     parser.add_argument("--port-number", type=int, default=25565)
     parser.add_argument("-j", "--jobs", type=port_capacity.jobs,
-                        default=os.environ.get("MMC_PORT_JOBS", "").strip() or None,
                         help="workers or auto (default auto for generation, 1 for live checks)")
     args = parser.parse_args(argv)
     if args.probe_mixed_repeats and not (args.verify or args.verify_installed):
@@ -520,4 +518,5 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    import port_audit
+    sys.exit(port_audit.run(main, "suite"))

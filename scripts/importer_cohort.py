@@ -17,9 +17,10 @@ import tomllib
 import zipfile
 
 import native_batch as nb
+import port_audit
 import port_capacity
 import port_checks
-from port_clients import outcome
+from port_clients import harness_report, outcome
 from port_server import client_batch_command, client_command
 from port_jar import safe_path
 
@@ -634,6 +635,37 @@ def prune_stock_trial(trial, *, keep=False):
     return reclaimed
 
 
+def native_failures(folder, cases, *, running=False):
+    """Read every unresolved case from this launch, in reviewed order."""
+    for case in cases:
+        name = case["name"]
+        path = safe_path(folder / (name + ".result.json"))
+        if not path.is_file():
+            if not running:
+                yield dict(case=name, status="unconfirmed", reason="missing case receipt")
+            continue
+        detail = read_json(path)
+        if detail["status"] == "passed":
+            continue
+        if first := detail.get("first"):
+            first["step"] = first["step"].removeprefix("> ")
+            first["reason"] = first.pop("error")
+            yield dict(case=name, **first)
+        else:
+            yield dict(case=name, **detail)
+
+
+def record_failures(result, failures):
+    if failures:
+        result.update(first=failures[0], unresolved=[f["case"] for f in failures],
+                      other_failures=failures[1:8])
+
+
+def claimed_native(log, receipt):
+    with log.open(encoding="utf-8", errors="replace") as stream:
+        return stream.readline(4096).strip() == f"Batch: {receipt.parent}"
+
+
 def execute(row, admitted, out, root, revision, stock_slots=1, *, automatic=False):
     kind = row["kind"]
     privacy_gate()
@@ -700,26 +732,12 @@ def execute(row, admitted, out, root, revision, stock_slots=1, *, automatic=Fals
         else:
             # A duplicate launch exits before claiming a directory. Do not
             # attribute a previous attempt's receipts to that failure.
-            with log.open(encoding="utf-8", errors="replace") as stream:
-                claimed = stream.readline(4096).strip() == f"Batch: {receipt.parent}"
-            if claimed and receipt.is_file():
+            if claimed_native(log, receipt) and receipt.is_file():
                 data = read_json(receipt)
                 result["peak_jobs"] = data.get("peak_jobs")
                 result["reason"] = data.get("reason", "native batch failed")
-                for case in m["cases"]:
-                    path = receipt.parent / (case["name"] + ".result.json")
-                    if path.is_file():
-                        detail = read_json(path)
-                        if detail.get("status") != "passed":
-                            result["first"] = dict(case=case["name"], **detail)
-                            if detail.get("status") == "failed":
-                                tests = receipt.parent / "snapshot/tests"
-                                scene = tests / "scenarios" / (case["name"] + ".txt")
-                                _, steps = port_checks.fixture_input(scene, tests)
-                                failure = port_checks.first_failure(receipt.parent / (case["name"] + ".log"),
-                                                                    "see raw runner output", steps=steps)
-                                result["first"] = dict(case=case["name"], **failure)
-                            break
+                if data.get("status") != "not_started":
+                    record_failures(result, list(native_failures(receipt.parent, m["cases"])))
             else:
                 result["reason"] = "no new native receipt, inspect stderr and any earlier claim"
         result["receipt"] = str(receipt)
@@ -728,17 +746,18 @@ def execute(row, admitted, out, root, revision, stock_slots=1, *, automatic=Fals
         if kind == "stock":
             prep(row, root, revision)  # Re-pin actual binaries, assets, package set and fixture.
             try:
-                raw = json.loads(log.read_bytes())
-            except ValueError:
-                if code == 0:
-                    raise
-                tail = [line.strip() for line in err.read_text(encoding="utf-8", errors="replace").splitlines() if line.strip()][-8:]
-                msg = " | ".join(tail) or "empty or non-JSON harness stdout"
-                result.update(ok=False, reason=f"stock harness exited {code}: {msg[:400]}")
+                raw = harness_report(log, err, code)
+            except ValueError as error:
+                result.update(ok=False, reason=str(error))
             else:
                 if "scenarios" in row:
                     reports = stock_batch(raw, code, scenes, trial, row["kit"], row["rig"])
                     result.update(ok=code == 0 and all(r["status"] == "passed" for r in reports), reports=reports)
+                    failures = [dict(case=name, **report["first"])
+                                for name, report in zip(row["scenarios"], reports, strict=True) if "first" in report]
+                    # An aggregate exit invalidates every case. Show the actual failing step first.
+                    failures.sort(key=lambda f: f["step"] == "client launch")
+                    record_failures(result, failures)
                 else:
                     data = outcome(raw, code)
                     if data["status"] == "passed":
@@ -793,12 +812,19 @@ def status(plan, root):
                 child = read_json(process)
                 row["pid"] = child["pid"]
                 row["setup_s"] = round(child["start"] - state["dispatched"], 2)
-        for field in ("first", "reason", "jobs", "peak_jobs", "exit", "receipt"):
+                if row["status"] == "running" and task["kind"] == "native":
+                    manifest = read_json(safe_path(path.with_name("native.json")))
+                    nb.validate(manifest)
+                    receipt = root / "run/native-batches" / digest_obj(manifest) / "result.json"
+                    if claimed_native(safe_path(path.with_name("stdout.log")), receipt):
+                        # Work on observed failures while other servers finish. No interim passes.
+                        record_failures(row, list(native_failures(receipt.parent, manifest["cases"], running=True)))
+        for field in ("first", "other_failures", "unresolved", "reason", "jobs", "peak_jobs", "exit", "receipt"):
             if field in state:
                 row[field] = state[field]
         reports = state.get("reports", [state.get("report", {})])
         for report in reports:
-            if "first" in report:
+            if "first" in report and "first" not in row:
                 row["first"] = report["first"]
                 break
         rows[name] = row
@@ -833,10 +859,16 @@ def dispatch(plan, width, root, overlap_light, stock_slots=1):
             record["dispatched"] = event["at"]
         record.update(event)
         nb.put(out / n / "state.json", record)
+        port_audit.task(out.name, plan["revision"], tasks[n], record)
         detail = event.get("first") or event.get("reason") or event.get("report", {}).get("first")
         if not detail:
             detail = next((r["first"] for r in event.get("reports", []) if "first" in r), None)
-        print(f"{n}: {event['status']}" + (f" {str(detail)[:600]}" if detail else ""), flush=True)
+        if event.get("unresolved"):
+            for failure in [detail, *event["other_failures"]]:
+                print(f"{n}: {event['status']} {failure}", flush=True)
+            print(f"{n}: unresolved {event['unresolved']}", flush=True)
+        else:
+            print(f"{n}: {event['status']}" + (f" {str(detail)[:1000]}" if detail else ""), flush=True)
     # One admission of each independent input. Bad inputs block their own dependents, not the room.
     for n, row in tasks.items():
         (out / n).mkdir()
@@ -969,12 +1001,8 @@ def prepare_native(argv):
         nb.freeze(root, revision, None, cases, manifest["packages"], "importer", runner)
         nb.validate(manifest)
         if not args.pwsh:
-            from fast_scenario import read_strict_scenario
-            for case in cases:
-                try:
-                    read_strict_scenario(root / "tests/scenarios" / (case["name"] + ".txt"))
-                except ValueError as exc:
-                    raise ValueError(f"{case['name']}: {exc}. Review for --pwsh or the ordinary runner") from exc
+            from fast_scenario import validate_scenarios
+            validate_scenarios(root / "tests/scenarios" / (case["name"] + ".txt") for case in cases)
         existing = root / "run/native-batches" / digest_obj(manifest)
         if existing.exists():
             prior = "in_progress"
@@ -1005,6 +1033,7 @@ def prepare_native(argv):
         print(json.dumps(summary))
         return 0
     except (OSError, ValueError, RuntimeError, zipfile.BadZipFile, subprocess.SubprocessError) as error:
+        port_audit.emit("rejected", group=port_audit.failure_group(error, "blocked"))
         parser.exit(1, f"prepare-native: {error}\n")
 
 
@@ -1127,6 +1156,7 @@ def prepare_stock(argv):
         print(json.dumps(summary))
         return 0
     except (OSError, ValueError, RuntimeError, zipfile.BadZipFile, subprocess.SubprocessError) as error:
+        port_audit.emit("rejected", group=port_audit.failure_group(error, "blocked"))
         parser.exit(1, f"prepare-stock: {error}\n")
 
 
@@ -1149,4 +1179,5 @@ def main(argv):
                  if args.stock_slots == "auto" else args.stock_slots)
         return dispatch(plan, args.native_slots, nb.ROOT, args.overlap_modules, stock_slots=slots)
     except (OSError, ValueError, KeyError, RuntimeError, TypeError, subprocess.SubprocessError) as e:
+        port_audit.emit("rejected", group=port_audit.failure_group(e, "blocked"))
         parser.exit(1, f"cohort: {e}\n")

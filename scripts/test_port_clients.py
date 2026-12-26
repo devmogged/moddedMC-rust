@@ -19,6 +19,14 @@ import port_trial
 
 
 class ClientTrials(unittest.TestCase):
+    def test_missing_json_keeps_harness_parser_location_and_rejects_false_success(self):
+        record, stderr = self.root / "report.json", self.root / "stderr.log"
+        record.write_bytes(b"")
+        stderr.write_text("line 51: regex parse error:\nunsupported look-around\n")
+        for code in (1, 0):
+            with self.assertRaisesRegex(ValueError, f"exit {code}.*line 51: regex parse error"):
+                port_clients.harness_report(record, stderr, code)
+
     def setUp(self):
         self.root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
         self.enterContext(patch.object(port_actions, "TESTS", self.root))
