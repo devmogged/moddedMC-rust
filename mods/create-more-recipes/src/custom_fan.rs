@@ -141,6 +141,31 @@ fn block_catalysts(
     Some(items.iter().filter_map(|id| block_item(id)).collect())
 }
 
+// The source's sized fluid ingredient uses a positive signed i32 amount.
+// This catalyst only selects by fluid identity, not by how much to debit.
+fn fluid_catalysts(
+    value: &Json,
+    tags: &impl Fn(&str, &str) -> Option<Vec<String>>,
+) -> Option<HashSet<String>> {
+    if value.as_object()?.len() != 3
+        || !(1..=i32::MAX as u64).contains(&value.get("amount")?.as_u64()?)
+    {
+        return None;
+    }
+    let ids = match value.get("type")?.as_str()? {
+        "neoforge:single" => vec![catalyst_id(value.get("fluid")?.as_str()?)?],
+        "neoforge:tag" => {
+            let tag = value.get("tag")?.as_str()?;
+            // The existing host tag API accepts an optional # prefix. Validate
+            // the actual key, and retain the old resolver spelling/behavior.
+            catalyst_id(tag.strip_prefix('#').unwrap_or(tag))?;
+            tags("fluid", tag).unwrap_or_default()
+        }
+        _ => return None,
+    };
+    Some(ids.iter().map(|id| still_fluid(id)).collect())
+}
+
 struct Recipe {
     inputs: ItemInput,
     blocks: HashSet<String>,
@@ -166,19 +191,11 @@ impl Recipe {
         for ingredient in raw.get("ingredients")?.as_array()? {
             match ingredient.get("type").and_then(Json::as_str) {
                 Some("neoforge:single" | "neoforge:tag") => {
-                    if have_fluid
-                        || ingredient.as_object()?.len() != 3
-                        || ingredient.get("amount")?.as_u64()? == 0
-                    {
+                    if have_fluid {
                         return None;
                     }
                     have_fluid = true;
-                    let ids = if ingredient.get("type")?.as_str()? == "neoforge:single" {
-                        vec![canonical(ingredient.get("fluid")?.as_str()?)]
-                    } else {
-                        tags("fluid", ingredient.get("tag")?.as_str()?).unwrap_or_default()
-                    };
-                    fluids.extend(ids.iter().map(|id| still_fluid(id)));
+                    fluids.extend(fluid_catalysts(ingredient, tags)?);
                 }
                 _ if input.is_none() => {
                     input = Some(ItemInput::parse(
@@ -398,6 +415,81 @@ mod tests {
                 "demo.test:path/a-b".to_owned()
             ]))
         );
+    }
+
+    #[test]
+    fn typed_fluid_catalyst_rejects_invalid_amounts_and_ids_before_tag_lookup() {
+        let lookup = |_: &str, _: &str| panic!("invalid fluid catalyst reached lookup");
+        for amount in [
+            json!(0),
+            json!(-1),
+            json!(2147483648_u64),
+            json!(u64::MAX),
+            json!(1.0),
+            json!(true),
+            json!("1"),
+            Json::Null,
+        ] {
+            for raw in [
+                json!({"type":"neoforge:single","fluid":"water","amount":amount}),
+                json!({"type":"neoforge:tag","tag":"demo:valid","amount":amount}),
+            ] {
+                assert!(fluid_catalysts(&raw, &lookup).is_none(), "{raw}");
+            }
+        }
+        for raw in [
+            json!({"type":"neoforge:single","fluid":"","amount":1}),
+            json!({"type":"neoforge:single","fluid":"#demo:tag","amount":1}),
+            json!({"type":"neoforge:single","fluid":"demo:water:extra","amount":1}),
+            json!({"type":"neoforge:tag","tag":"","amount":1}),
+            json!({"type":"neoforge:tag","tag":"#","amount":1}),
+            json!({"type":"neoforge:tag","tag":"##demo:tag","amount":1}),
+            json!({"type":"neoforge:tag","tag":"demo:UPPER","amount":1}),
+            json!({"type":"neoforge:tag","tag":"demo:tag"}),
+            json!({"type":"neoforge:tag","tag":"demo:tag","amount":1,"extra":true}),
+            json!({"type":"neoforge:components","fluids":"water","amount":1}),
+        ] {
+            assert!(fluid_catalysts(&raw, &lookup).is_none(), "{raw}");
+        }
+    }
+
+    #[test]
+    fn valid_fluid_catalyst_amount_does_not_change_selection_or_flow_normalization() {
+        for amount in [1, 1000, i32::MAX] {
+            for (fluid, expected) in [
+                ("water", "minecraft:water"),
+                ("minecraft:flowing_water", "minecraft:water"),
+                ("flowing_lava", "minecraft:lava"),
+            ] {
+                let raw = json!({"type":"neoforge:single","fluid":fluid,"amount":amount});
+                assert_eq!(
+                    fluid_catalysts(&raw, &|_, _| panic!("direct fluid queried tags")),
+                    Some(HashSet::from([expected.to_owned()]))
+                );
+            }
+            for name in ["demo:coolants", "#demo:coolants", "coolants"] {
+                let raw = json!({"type":"neoforge:tag","tag":name,"amount":amount});
+                let tags = |registry: &str, tag: &str| {
+                    assert_eq!(registry, "fluid");
+                    assert_eq!(tag, name);
+                    Some(vec![
+                        "minecraft:flowing_water".into(),
+                        "minecraft:water".into(),
+                        "minecraft:flowing_lava".into(),
+                    ])
+                };
+                assert_eq!(
+                    fluid_catalysts(&raw, &tags),
+                    Some(HashSet::from([
+                        "minecraft:water".to_owned(),
+                        "minecraft:lava".to_owned()
+                    ]))
+                );
+            }
+        }
+        // A valid absent tag may coexist with a separate valid block catalyst.
+        let raw = json!({"type":"neoforge:tag","tag":"demo:absent","amount":1});
+        assert_eq!(fluid_catalysts(&raw, &|_, _| None), Some(HashSet::new()));
     }
 
     #[test]

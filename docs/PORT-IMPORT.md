@@ -2795,7 +2795,7 @@ Each `--sample PLACED_ID X Y Z` scans a 32-block cube from its minimum corner on
 
 ## Import underground ores
 
-`port_batch.py --plan` follows NeoForge underground ore additions through the placed feature and the configured feature. The JSON plan lists the original and native paths, output block IDs, absolute height range and local file status for supported entries. It reports unsupported selectors, placement steps and configurations for review.
+`port_batch.py --plan` traces NeoForge underground ore modifiers through placed/configured features. Reports give source/native paths, output IDs, local status, absolute `heights` or `height_anchor: "above_bottom"` with `height_offsets`. Unsupported selectors, placements or configs need review.
 
 For a native port with the output blocks already registered, inspect a selected group first.
 
@@ -2805,7 +2805,7 @@ python scripts/port_ores.py cache/release.jar --port mods/legendary-monsters --s
 
 Add `--write` to install the group or `--check` to fail on pending files or review entries. For an update, include `--against cache/previous.jar`. The importer checks all three files even if the modifier did not change. It writes configured features under `worldgen/feature`, the engine's name for the registry. A conflicting local edit, missing link, retired addition or changed output stops the selected group. No file is deleted.
 
-Supported placements use a count or rarity, in-square spread, a uniform absolute height range and a biome filter. Pass `--placement-filter create:config_filter` only when the matching native filter is registered. The importer preserves this filter in the data. Check native output IDs, replacement blocks or tags, other mods' overrides and any enabling config separately.
+Placements need count/rarity, in-square spread, absolute constant or uniform/trapezoid same-anchor heights (absolute or above-bottom offsets -32000..32000), and biome filter. Use `--placement-filter create:config_filter` only for the registered native filter; staged filter stays unchanged. Review native IDs, substrates/tags, mod overrides and enabling config.
 
 Test fresh chunks on a fixed seed. Check the target and a different dimension, then save and reload. The [End ore scenario](../tests/scenarios/legendary-monsters-end-ores.txt) compares each deposit's positions across restart. Existing generated chunks keep their terrain.
 
