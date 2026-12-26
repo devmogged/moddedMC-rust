@@ -1,0 +1,126 @@
+# Original Cindervane-only wild health recovery, using measured native actor ticks.
+# NoAI disables goals, not the actual entity lifecycle. Real tamed/lava/fire/rider controls.
+mods target/mods/saints-dragons.mmc
+start
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:random_tick_speed 0
+cmd difficulty normal
+cmd forceload add 1008 1008 1070 1040
+await-cmd 60 ^Test passed$ && execute if loaded 1012 300 1012 if loaded 1061 300 1025
+cmd fill 1008 299 1008 1070 299 1040 minecraft:stone
+await 30 Successfully filled|No blocks were filled
+cmd fill 1008 300 1008 1039 308 1040 minecraft:air
+await 30 Successfully filled|No blocks were filled
+cmd fill 1040 300 1008 1070 308 1040 minecraft:air
+await 30 Successfully filled|No blocks were filled
+await-cmd 20 ^Test passed$ && execute if block 1021 299 1025 minecraft:stone if block 1021 300 1025 minecraft:air if block 1021 302 1025 minecraft:air if block 1029 299 1025 minecraft:stone if block 1029 300 1025 minecraft:air if block 1029 302 1025 minecraft:air if block 1037 299 1025 minecraft:stone if block 1037 300 1025 minecraft:air if block 1037 302 1025 minecraft:air if block 1045 299 1025 minecraft:stone if block 1045 300 1025 minecraft:air if block 1045 302 1025 minecraft:air if block 1053 299 1025 minecraft:stone if block 1053 300 1025 minecraft:air if block 1053 302 1025 minecraft:air if block 1061 299 1025 minecraft:stone if block 1061 300 1025 minecraft:air if block 1061 302 1025 minecraft:air
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 1029.5 300 1027.5 180 0
+await 15 \[bot\] teleported to Vector3 \{ x: 1029\.5, y: 300\.0, z: 1027\.5 \}
+await-cmd 15 ^Test passed && execute if entity @a[name=tester,gamemode=creative,x=1029.5,y=300,z=1027.5,distance=..0.2]
+cmd summon minecraft:ravager 1021.5 300 1025.5 {Tags:["recovery_wild"],Health:80f,PersistenceRequired:1b,NoAI:1b,NoGravity:1b,data:{moddedmc:{mob:"saintsdragons:cindervane"}}}
+await 15 Summoned new Ravager
+cmd summon minecraft:ravager 1029.5 300 1025.5 {Tags:["recovery_owned"],Health:80f,PersistenceRequired:1b,NoAI:1b,NoGravity:1b,data:{moddedmc:{mob:"saintsdragons:cindervane"}}}
+await 15 Summoned new Ravager
+cmd summon minecraft:ravager 1037.5 300 1025.5 {Tags:["recovery_fire"],Health:80f,PersistenceRequired:1b,NoAI:1b,NoGravity:1b,data:{moddedmc:{mob:"saintsdragons:cindervane"}}}
+await 15 Summoned new Ravager
+cmd summon minecraft:ravager 1045.5 300 1025.5 {Tags:["recovery_lava"],Health:80f,PersistenceRequired:1b,NoAI:1b,NoGravity:1b,data:{moddedmc:{mob:"saintsdragons:cindervane"}}}
+await 15 Summoned new Ravager
+cmd summon minecraft:ravager 1053.5 300 1025.5 {Tags:["recovery_mount"],Health:80f,PersistenceRequired:1b,NoAI:1b,NoGravity:1b,data:{moddedmc:{mob:"saintsdragons:cindervane"}}}
+await 15 Summoned new Ravager
+cmd summon minecraft:ravager 1061.5 300 1025.5 {Tags:["recovery_ordinary"],Health:80f,PersistenceRequired:1b,NoAI:1b,NoGravity:1b}
+await 15 Summoned new Ravager
+cmd item replace entity tester hotbar.0 with saintsdragons:creative_dragon_tame_meal
+bot hotbar 0
+bot expect entity-within 15 minecraft:ravager near 1029.5 200 1025.5 within 1 count 1
+await 20 \[bot\] expect entity ok minecraft:ravager
+bot use-entity ravager 1029.5 200 1025.5 main
+await 15 Dragon tamed
+cmd tp tester 1013.5 305 1013.5
+await 10 Teleported tester
+cmd fill 1043 300 1023 1043 303 1027 minecraft:stone
+await 30 Successfully filled|No blocks were filled
+cmd fill 1047 300 1023 1047 303 1027 minecraft:stone
+await 30 Successfully filled|No blocks were filled
+cmd fill 1043 300 1023 1047 303 1023 minecraft:stone
+await 30 Successfully filled|No blocks were filled
+cmd fill 1043 300 1027 1047 303 1027 minecraft:stone
+await 30 Successfully filled|No blocks were filled
+cmd fill 1044 300 1024 1046 301 1026 minecraft:lava
+await 30 Successfully filled|No blocks were filled
+cmd summon minecraft:pig 1053.5 300 1025.5 {Tags:["recovery_rider"],NoAI:1b,NoGravity:1b,PersistenceRequired:1b}
+await 15 Summoned new Pig
+cmd ride @e[tag=recovery_rider,limit=1] mount @e[tag=recovery_mount,limit=1]
+await-cmd 15 ^Test passed$ && execute if data entity @e[tag=recovery_mount,limit=1] Passengers[{id:"minecraft:pig"}]
+cmd tick freeze
+await 10 The game is frozen
+cmd summon minecraft:item 1012.5 301 1012.5 {Item:{id:"minecraft:stone",count:1},Age:0s,PickupDelay:2000s,NoGravity:1b,Tags:["recovery_clock"]}
+await-cmd 10 following entity data: 0s$ && data get entity @e[tag=recovery_clock,limit=1] Age
+cmd data merge entity @e[tag=recovery_wild,limit=1] {Health:50f}
+cmd data merge entity @e[tag=recovery_owned,limit=1] {Health:50f}
+cmd data merge entity @e[tag=recovery_fire,limit=1] {Health:50f}
+cmd data merge entity @e[tag=recovery_lava,limit=1] {Health:50f}
+cmd data merge entity @e[tag=recovery_mount,limit=1] {Health:50f}
+cmd data merge entity @e[tag=recovery_ordinary,limit=1] {Health:50f}
+await-cmd 10 following entity data: 50(?:\.0+)?f$ && data get entity @e[tag=recovery_wild,limit=1] Health
+await-cmd 10 following entity data: 50(?:\.0+)?f$ && data get entity @e[tag=recovery_owned,limit=1] Health
+await-cmd 10 following entity data: 50(?:\.0+)?f$ && data get entity @e[tag=recovery_fire,limit=1] Health
+await-cmd 10 following entity data: 50(?:\.0+)?f$ && data get entity @e[tag=recovery_lava,limit=1] Health
+await-cmd 10 following entity data: 50(?:\.0+)?f$ && data get entity @e[tag=recovery_mount,limit=1] Health
+await-cmd 10 following entity data: 50(?:\.0+)?f$ && data get entity @e[tag=recovery_ordinary,limit=1] Health
+await-cmd 10 ^Test passed$ && execute at @e[tag=recovery_lava,limit=1] if block ~ ~ ~ minecraft:lava
+cmd data merge entity @e[tag=recovery_fire,limit=1] {Fire:119s}
+await-cmd 10 following entity data: 119s$ && data get entity @e[tag=recovery_fire,limit=1] Fire
+cmd tick step 10
+await-cmd 60 following entity data: 10s$ && data get entity @e[tag=recovery_clock,limit=1] Age
+await-cmd 10 following entity data: 50(?:\.0+)?f$ && data get entity @e[tag=recovery_wild,limit=1] Health
+await-cmd 10 following entity data: 50(?:\.0+)?f$ && data get entity @e[tag=recovery_fire,limit=1] Health
+await-cmd 10 following entity data: [1-9][0-9]*s$ && data get entity @e[tag=recovery_fire,limit=1] Fire
+cmd data merge entity @e[tag=recovery_fire,limit=1] {Fire:0s}
+await-cmd 10 following entity data: 0s$ && data get entity @e[tag=recovery_fire,limit=1] Fire
+cmd tick step 10
+await-cmd 60 following entity data: 20s$ && data get entity @e[tag=recovery_clock,limit=1] Age
+await-cmd 10 following entity data: 51(?:\.0+)?f$ && data get entity @e[tag=recovery_wild,limit=1] Health
+await-cmd 10 following entity data: 50(?:\.0+)?f$ && data get entity @e[tag=recovery_fire,limit=1] Health
+await-cmd 10 following entity data: 50(?:\.0+)?f$ && data get entity @e[tag=recovery_owned,limit=1] Health
+await-cmd 10 following entity data: 50(?:\.0+)?f$ && data get entity @e[tag=recovery_lava,limit=1] Health
+await-cmd 10 following entity data: 50(?:\.0+)?f$ && data get entity @e[tag=recovery_mount,limit=1] Health
+await-cmd 10 following entity data: 50(?:\.0+)?f$ && data get entity @e[tag=recovery_ordinary,limit=1] Health
+await-cmd 10 ^Test passed$ && execute if data entity @e[tag=recovery_mount,limit=1] Passengers[{id:"minecraft:pig"}]
+cmd ride @e[tag=recovery_rider,limit=1] dismount
+await-cmd 10 ^Test passed$ && execute if entity @e[tag=recovery_mount,limit=1] unless data entity @e[tag=recovery_mount,limit=1] Passengers[0]
+cmd tick step 9
+await-cmd 60 following entity data: 29s$ && data get entity @e[tag=recovery_clock,limit=1] Age
+await-cmd 10 following entity data: 51(?:\.0+)?f$ && data get entity @e[tag=recovery_wild,limit=1] Health
+await-cmd 10 following entity data: 50(?:\.0+)?f$ && data get entity @e[tag=recovery_fire,limit=1] Health
+await-cmd 10 following entity data: 50(?:\.0+)?f$ && data get entity @e[tag=recovery_mount,limit=1] Health
+cmd tick step 1
+await-cmd 60 following entity data: 30s$ && data get entity @e[tag=recovery_clock,limit=1] Age
+await-cmd 10 following entity data: 51(?:\.0+)?f$ && data get entity @e[tag=recovery_fire,limit=1] Health
+await-cmd 10 following entity data: 50(?:\.0+)?f$ && data get entity @e[tag=recovery_mount,limit=1] Health
+cmd tick step 9
+await-cmd 60 following entity data: 39s$ && data get entity @e[tag=recovery_clock,limit=1] Age
+await-cmd 10 following entity data: 50(?:\.0+)?f$ && data get entity @e[tag=recovery_mount,limit=1] Health
+cmd tick step 1
+await-cmd 60 following entity data: 40s$ && data get entity @e[tag=recovery_clock,limit=1] Age
+await-cmd 10 following entity data: 52(?:\.0+)?f$ && data get entity @e[tag=recovery_wild,limit=1] Health
+await-cmd 10 following entity data: 51(?:\.0+)?f$ && data get entity @e[tag=recovery_fire,limit=1] Health
+await-cmd 10 following entity data: 51(?:\.0+)?f$ && data get entity @e[tag=recovery_mount,limit=1] Health
+await-cmd 10 following entity data: 50(?:\.0+)?f$ && data get entity @e[tag=recovery_owned,limit=1] Health
+await-cmd 10 following entity data: 50(?:\.0+)?f$ && data get entity @e[tag=recovery_lava,limit=1] Health
+await-cmd 10 following entity data: 50(?:\.0+)?f$ && data get entity @e[tag=recovery_ordinary,limit=1] Health
+await-cmd 10 ^Test passed$ && execute at @e[tag=recovery_lava,limit=1] if block ~ ~ ~ minecraft:lava
+cmd data merge entity @e[tag=recovery_wild,limit=1] {Health:79.5f}
+await-cmd 10 following entity data: 79\.50*f$ && data get entity @e[tag=recovery_wild,limit=1] Health
+cmd tick step 20
+await-cmd 60 following entity data: 60s$ && data get entity @e[tag=recovery_clock,limit=1] Age
+await-cmd 10 following entity data: 80(?:\.0+)?f$ && data get entity @e[tag=recovery_wild,limit=1] Health
+await-cmd 10 following entity data: 50(?:\.0+)?f$ && data get entity @e[tag=recovery_owned,limit=1] Health
+await-cmd 10 following entity data: 50(?:\.0+)?f$ && data get entity @e[tag=recovery_lava,limit=1] Health
+await-cmd 10 following entity data: 50(?:\.0+)?f$ && data get entity @e[tag=recovery_ordinary,limit=1] Health
+cmd tick unfreeze
+bot quit
+stop
+reject-log (?i)panicked|failed to register|\[bot\] error

@@ -3076,6 +3076,21 @@ pub struct FluidWorldV1RetainedSources {
     pub register_retained_source: unsafe extern "C" fn(Reg, Str, Str, Str) -> i32,
 }
 
+/// Read the exact fire state of a borrowed native living actor.
+pub const LIVING_FIRE_STATE: &str = "moddedmc:living_fire_state";
+
+/// Standalone, read-only fire state lookup, including registered logical mobs.
+#[repr(C)]
+pub struct LivingFireStateV1 {
+    pub size: usize,
+    /// -1 for unavailable/removed/nonliving, 0 for clear, 1 for native
+    /// on-fire state or positive remaining native fire ticks.
+    pub burning: unsafe extern "C" fn(EntityRef) -> i32,
+}
+const _: () = {
+    assert!(std::mem::offset_of!(LivingFireStateV1, burning) == std::mem::size_of::<usize>());
+};
+
 /// Apply a short list of ordinary status effects to each other living entity
 /// in the emitter's inflated collision box. Lists and handles are borrowed
 /// only during the call. No change to the existing entities table.

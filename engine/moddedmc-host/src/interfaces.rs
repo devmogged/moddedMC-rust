@@ -772,6 +772,7 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         }
         (abi::STACK_TEXT, 1) => ptr::from_ref(&crate::text_localization::STACK_TABLE).cast(),
         (abi::TEXT_LOCALIZATION, 1) => ptr::from_ref(&crate::text_localization::TABLE).cast(),
+        (abi::LIVING_FIRE_STATE, 1) => ptr::from_ref(&crate::entities::LIVING_FIRE_STATE).cast(),
         (abi::LIVING_AREA_EFFECTS, 1) => {
             ptr::from_ref(&crate::entities::LIVING_AREA_EFFECTS).cast()
         }

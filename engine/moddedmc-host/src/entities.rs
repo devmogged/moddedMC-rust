@@ -3021,6 +3021,24 @@ pub unsafe extern "C" fn game_events(
     cursor
 }
 
+pub static LIVING_FIRE_STATE: abi::LivingFireStateV1 = abi::LivingFireStateV1 {
+    size: std::mem::size_of::<abi::LivingFireStateV1>(),
+    burning: living_fire_state,
+};
+
+unsafe extern "C" fn living_fire_state(raw: abi::EntityRef) -> i32 {
+    // SAFETY: the caller lends a native entity handle for this read.
+    let Some(base) = (unsafe { entity(raw) }) else {
+        return -1;
+    };
+    let actor = base.get_entity();
+    if actor.is_removed() || base.get_living_entity().is_none() {
+        return -1;
+    }
+    // is_on_fire alone deliberately hides fire on immune actors.
+    i32::from(actor.is_on_fire() || actor.fire_ticks.load(Ordering::Relaxed) > 0)
+}
+
 pub static LIVING_AREA_EFFECTS: abi::LivingAreaEffectsV1 = abi::LivingAreaEffectsV1 {
     size: size_of::<abi::LivingAreaEffectsV1>(),
     apply: apply_living_area_effects,
