@@ -279,6 +279,45 @@ jobs:
           export MODDEDMC_ASSET_JARS="$PUMPKIN_MINECRAFT_SERVER_JAR"
           export CARGO_TARGET_DIR="$RUNNER_TEMP/alex-combat-target"
           bash scripts/qualify-alex-combat.sh "$PWD/engine/target/debug/pack-dev" "$PWD/engine/target/debug/moddedmc-bot"
+      - name: Verify client-only timed-use pose on the exact stock host
+        if: github.event_name == 'pull_request' && github.event.pull_request.number == 5028 && github.event.pull_request.draft == true && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'dot/host-timed-use-client-pose'
+        timeout-minutes: 25
+        shell: bash
+        env:
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          product=aef5b0b708fee8c1e66eedd30d5870f04c895b4d
+          pin=876ed03cefe10107e595fd8aafaf137ba7d39b6f
+          [[ "$PR_HEAD" =~ ^[0-9a-f]{40}$ ]]
+          git fetch --no-tags --no-recurse-submodules --depth=2 origin "$PR_HEAD" "$product"
+          merged=$(git rev-parse HEAD)
+          test "$(git cat-file -p "$merged" | sed -n '3p')" = "parent $PR_HEAD"
+          test "$(git rev-parse "$PR_HEAD^")" = "$product"
+          test "$(git diff --name-only "$product" "$PR_HEAD")" = .github/workflows/ci.yml
+          test "$(git rev-parse "$product^{tree}")" = 1579c9dd9244f39a2968ce7ed3dd5f32a1e76dd0
+          test "$(git rev-parse "$product:engine/pumpkin")" = "$pin"
+          test "$(git -C engine/pumpkin rev-parse HEAD)" = "$pin"
+          printf '%s  %s\n' 33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c "$PUMPKIN_MINECRAFT_SERVER_JAR" | sha1sum -c -
+          work=$(mktemp -d "$RUNNER_TEMP/timed-use-animation.XXXXXXXX")
+          mkdir -p run
+          run=$(mktemp -d run/timed-use-animation.XXXXXXXX)
+          trap 'rm -rf -- "$work" "$run"; git checkout --quiet --detach "$merged"' EXIT
+          git checkout --quiet --detach "$product"
+          test "$(git rev-parse HEAD)" = "$product"
+          (cd engine && cargo build --locked -p pack-dev -p moddedmc-bot)
+          export MODDEDMC_ASSET_JARS="$PUMPKIN_MINECRAFT_SERVER_JAR"
+          export CARGO_TARGET_DIR="$work/fixture-target"
+          manifest="$PWD/tests/fixtures/abi-timed-use-animation/Cargo.toml"
+          cargo metadata --locked --manifest-path "$manifest" --no-deps --format-version 1 >/dev/null
+          pwsh -NoProfile -File scripts/pack-mod.ps1 -Crate abi-timed-use-animation -ManifestPath "$manifest" -OutDir "$work/mods"
+          git diff --exit-code -- Cargo.lock engine/Cargo.lock tests/fixtures/abi-timed-use-animation/Cargo.lock
+          host="$PWD/engine/target/debug/pack-dev"
+          bot="$PWD/engine/target/debug/moddedmc-bot"
+          sha256sum "$host" "$bot" "$work/mods/abi-timed-use-animation.mmc"
+          pwsh -NoProfile -File scripts/scenario.ps1 -Scenario "$PWD/tests/scenarios/abi-timed-use-animation.txt" -RunDir "$run" -Port 31875 -Seed 1799152104185914547 -ViewDistance 4 -DefaultSimulationDistance 4 -RequiredMmcCount 1 -NoCache -FailFast -Keep -Exe "$host" -BotExe "$bot" -ModsDirectory "$work/mods" | tee "$work/transcript"
+          cmp -- "$work/mods/abi-timed-use-animation.mmc" "$run/mods/abi-timed-use-animation.mmc"
+          sha256sum "$run/scenario.log" "$work/transcript"
       - name: Prune engine workspace crates before caching
         if: steps.cargo_cache.outputs.cache-hit != 'true'
         working-directory: engine
