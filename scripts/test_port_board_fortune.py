@@ -4,6 +4,7 @@ import copy
 import hashlib
 import json
 from pathlib import Path
+import re
 import tempfile
 from types import SimpleNamespace
 import unittest
@@ -191,8 +192,12 @@ class FortuneBoard(unittest.TestCase):
                     "start",
                 ])
                 self.assertEqual(out.read_text().splitlines()[-3:], [
-                    "bot quit", "stop", r"reject-log (?i)panicked|trapped|failed to register|\[bot\] error",
+                    "bot quit", "stop", r"reject-log (?i)panicked|\btrapped\b|failed to register|\[bot\] error",
                 ])
+                reject = out.read_text().splitlines()[-1].removeprefix("reject-log ")
+                self.assertTrue(re.search(reject, "mod trapped while ticking"))
+                self.assertTrue(re.search(reject, "[bot] error: disconnected"))
+                self.assertFalse(re.search(reject, "picked up minecraft:trapped_chest"))
                 with self.assertRaisesRegex(ValueError, "new .txt"):
                     fortune.generate(args)
                 args.out = root / "tests/tempting.txt"

@@ -165,7 +165,7 @@ def generate(args):
     tags.update(overrides)
     result = examples(source, tags, provider if args.addon else None, collision_tags=observed)
     steps.extend(port_board.board_steps(result["cases"], forced_fortune=True))
-    steps.extend(["bot quit", "stop", r"reject-log (?i)panicked|trapped|failed to register|\[bot\] error"])
+    steps.extend(["bot quit", "stop", r"reject-log (?i)panicked|\btrapped\b|failed to register|\[bot\] error"])
     raw = ("\n".join(steps) + "\n").encode()
     output.parent.mkdir(parents=True, exist_ok=True)
     with output.open("xb") as f:
