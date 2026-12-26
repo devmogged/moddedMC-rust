@@ -559,10 +559,10 @@ def _compiled_reader(reader, source):
 
 
 def _reader_command(reader, source, *options):
-    # HotSpot container diagnostics are useful on stderr, not in the reader's
-    # strict TSV or framed stdout protocol. Do not disable other logging.
-    return [_resolve_jdk_tool("java"), "-Xmx256m", "-Xlog:os+container=off:stdout",
-            "-Xlog:os+container=warning:stderr",
+    # Some JDKs warn on stdout even for the os+container selector itself.
+    # Keep all HotSpot warnings on stderr so framed and JSON output stay clean.
+    return [_resolve_jdk_tool("java"), "-Xmx256m", "-Xlog:all=off:stdout",
+            "-Xlog:all=warning:stderr",
             "--class-path", _compiled_reader(reader, source), reader, *options]
 
 
