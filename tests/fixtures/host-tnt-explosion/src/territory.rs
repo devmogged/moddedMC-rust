@@ -2,7 +2,7 @@
 use moddedmc_api::{
     Command, RegistrationError, Registry,
     commands::{self, Argument, Node},
-    effects, mobs,
+    effects, entities, mobs,
 };
 
 const CENTER: [f64; 3] = [1032.5, 201.1, 1032.5];
@@ -38,9 +38,20 @@ pub(super) fn run(tag: u64, command: &Command<'_>) -> i32 {
     else {
         return 0;
     };
+    // The command visitor only borrows the selected entity after this mod initializes its table.
+    if entities::require().is_err() {
+        moddedmc_api::info("territory probe: the entity interface is unavailable");
+        return 0;
+    }
+    let mut visited = false;
+    let mut identified = false;
     let mut dispatched = false;
     let found = commands.online_player(command, "alice", |world, player, name| {
-        if name != "alice" {
+        visited = true;
+        identified = name == "alice"
+            && player.as_player().is_some()
+            && mobs.uuid(player).is_some_and(|uuid| uuid != [0; 16]);
+        if !identified {
             return;
         }
         dispatched = match tag {
@@ -52,6 +63,9 @@ pub(super) fn run(tag: u64, command: &Command<'_>) -> i32 {
             _ => false,
         };
     });
+    moddedmc_api::info(&format!(
+        "territory identity tag={tag} visited={visited} identified={identified}"
+    ));
     moddedmc_api::info(&format!(
         "territory probe tag={tag} found={found} dispatched={dispatched}"
     ));

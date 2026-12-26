@@ -31,8 +31,20 @@ case_run() {
         return 1
     fi
 }
-# Run the two independent worlds even if a separate control fails; never mask a failed gate.
+# Probe the same native marker lifetime without loading either mod or any previous world.
+# Both tagged and direct UUID receipts distinguish an actor problem from a selector problem.
+# Keep this even if the ordinary protected claim's independent gate fails.
 failed=0
+stock="$tmp/stock-world"
+if ! pwsh -NoProfile -File scripts/scenario.ps1 -Scenario tests/scenarios/recruits-territory-marker-lifetime.txt \
+    -RunDir "$stock" -Port 30824 -Keep -NoCache -FailFast -Seed 1799152104185914547 -Exe "$host" -BotExe "$bot"; then
+    failed=1
+fi
+# A fresh stock run must never stage an archive or shared library.
+if [[ -d "$stock/mods" ]] && [[ -n "$(find "$stock/mods" -mindepth 1 -print -quit)" ]]; then
+    echo "stock marker world unexpectedly contains a staged mod" >&2; failed=1
+fi
+# Run the two independent claimed worlds even if a separate control fails; never mask a failed gate.
 if ! case_run recruits-territory-events "$tmp/base-world" 30816; then failed=1; fi
 if case_run recruits-territory-actors "$tmp/queued-world" 30820; then
     if python3 scripts/check_recruits_territory_job.py "$tmp/queued-world" Start; then
