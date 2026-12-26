@@ -21,6 +21,10 @@ cmd gamemode creative tester
 cmd tp tester 1034.5 300 1029.5
 await 10 Teleported tester
 await-cmd 12 ^Test passed && execute if entity @a[name=tester,gamemode=creative,x=1034.5,y=300,z=1029.5,distance=..0.5]
+# Slow only real native ticks so an accepted hit and its short cooldown are observable.
+cmd tick rate 4
+await 10 (?i)(?:tick.*4\.0|4\.0.*tick)
+wait 0.5
 cmd saintsdragons spawn raevyx 1025 300 1025
 await 30 saintsdragons:raevyx: spawned
 cmd tag @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:raevyx"}}},x=1025.5,y=300,z=1025.5,distance=..2,limit=1] add sd_hunt
@@ -30,11 +34,11 @@ await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute if entity @e[tag=sd_hunt,n
 cmd data merge entity @e[tag=sd_hunt,limit=1] {data:{"saintsdragons:hunger":{Hunger:60}}}
 await-cmd 10 following entity data: 60$ && data get entity @e[tag=sd_hunt,limit=1] data."saintsdragons:hunger".Hunger
 await-cmd 10 ^Test passed(?:\. Count: 1)?$ && execute if entity @e[tag=sd_hunt,x=1025.5,y=300,z=1025.5,distance=..0.5]
-cmd summon minecraft:pig 1025.5 300 1032.5 {NoAI:1b,PersistenceRequired:1b,Tags:["sd_prey"],attributes:[{id:"minecraft:max_health",base:100d},{id:"minecraft:knockback_resistance",base:1d}],Health:100f}
+cmd summon minecraft:pig 1025.5 300 1032.5 {NoAI:1b,PersistenceRequired:1b,Tags:["sd_prey"],attributes:[{id:"minecraft:max_health",base:500d},{id:"minecraft:knockback_resistance",base:1d}],Health:500f}
 await 10 Summoned new Pig
-await-cmd 10 following entity data: 100(?:\.0+)?f$ && data get entity @e[tag=sd_prey,limit=1] Health
+await-cmd 10 following entity data: 500(?:\.0+)?f$ && data get entity @e[tag=sd_prey,limit=1] Health
 # Actual damage must occur; a pose or target selection alone is not sufficient.
-await-cmd 30 following entity data: [1-9][0-9]?(?:\.\d+)?f$ && data get entity @e[tag=sd_prey,limit=1] Health
+await-cmd 65 following entity data: (?:[1-9][0-9]?|[1-4][0-9]{2})(?:\.\d+)?f$ && data get entity @e[tag=sd_prey,limit=1] Health
 # Observe actual closure from the initial 7-block center spacing, then a native bite.
 await-cmd 10 ^Test passed$ && execute positioned 1025.5 300 1032.5 if entity @e[tag=sd_hunt,distance=..4]
 # Its native named bite warmed the bite cooldown, not unrelated pressure moves.
@@ -44,6 +48,7 @@ await-cmd 10 following entity data: 0$ && data get entity @e[tag=sd_hunt,limit=1
 await-cmd 10 following entity data: 0$ && data get entity @e[tag=sd_hunt,limit=1] data."saintsdragons:raevyx_combat".cooldowns[3]
 await-cmd 10 following entity data: 0$ && data get entity @e[tag=sd_hunt,limit=1] data."saintsdragons:raevyx_combat".cooldowns[4]
 await-cmd 10 following entity data: 0$ && data get entity @e[tag=sd_hunt,limit=1] data."saintsdragons:raevyx_combat".cooldowns[5]
+cmd tick rate 20
 bot quit
 stop
 reject-log (?i)panicked|failed to register|\[bot\] error
