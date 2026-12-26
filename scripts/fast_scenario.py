@@ -1282,6 +1282,11 @@ def run_scenario(
             lp = run_dir / "scenario.log"
             lp.write_text("\n".join(stream.slice_from(0)) + "\n", encoding="utf-8")
             log_path_str = str(lp)
+            if not keep_run_dir:
+                for bulky in ("world", "mods"):
+                    target = run_dir / bulky
+                    if target.is_dir() and not target.is_symlink():
+                        shutil.rmtree(target, ignore_errors=True)
             claim.release()
         else:
             claim.release(remove=True)
