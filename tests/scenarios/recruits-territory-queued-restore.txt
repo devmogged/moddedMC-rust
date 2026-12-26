@@ -9,13 +9,15 @@ await 20 \[bot\] joined as alice
 await-cmd 20 ^Test passed\. Count: 1$ && execute if entity @a[name=alice,gamemode=creative]
 bot cmd recruitsclaim inspect
 await 20 Garden: 25 chunks;.*explosion protection true
-await-cmd 15 entity data: 100(?:\.0+)?f$ && data get entity @e[type=minecraft:iron_golem,tag=queued_marker,limit=1] Health
+await-cmd 15 entity data: \[I;\s*2707,\s*2,\s*0,\s*1\]$ && data get entity @e[type=minecraft:iron_golem,tag=queued_marker,limit=1] UUID
+await-cmd 15 entity data: 100(?:\.0+)?f$ && data get entity 00000a93-0000-0002-0000-000000000001 Health
 cmd summon minecraft:item 1045.5 201 1032.5 {Item:{id:"minecraft:stick",count:1},Age:0s,PickupDelay:32767s,Tags:["territory_clock"]}
 await-cmd 12 entity data: 0s$ && data get entity @e[tag=territory_clock,limit=1] Age
 cmd tick step 20
 await-cmd 25 entity data: 20s$ && data get entity @e[tag=territory_clock,limit=1] Age
 await-cmd 15 ^Test passed$ && execute if block 1032 201 1034 minecraft:glass
-await-cmd 15 entity data: 100(?:\.0+)?f$ && data get entity @e[type=minecraft:iron_golem,tag=queued_marker,limit=1] Health
+await-cmd 15 ^Test passed$ && execute if entity @e[type=minecraft:iron_golem,tag=queued_marker,nbt={UUID:[I;2707,2,0,1],Health:100.0f}] if block 1032 201 1034 minecraft:glass
+await-cmd 15 entity data: 100(?:\.0+)?f$ && data get entity 00000a93-0000-0002-0000-000000000001 Health
 bot quit
 stop
 reject-log (?i)panicked|\[bot\] error|invalid server\.json

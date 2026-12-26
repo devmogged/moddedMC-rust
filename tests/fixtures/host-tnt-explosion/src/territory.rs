@@ -58,6 +58,10 @@ pub(super) fn run(tag: u64, command: &Command<'_>) -> i32 {
             10 => world.mob_explosion_from(player, CENTER, 4.0, false) == Some(true),
             11 => effects.mob_explosion(world, CENTER, 4.0, false, Some(player.id())),
             12 => mobs.uuid(player).is_some_and(|owner| {
+                moddedmc_api::info(&format!(
+                    "territory queue source={:032x}",
+                    u128::from_be_bytes(owner)
+                ));
                 effects.queue_mob_explosion(world, JOB, CENTER, 65.0, false, owner)
             }),
             _ => false,

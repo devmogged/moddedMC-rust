@@ -108,6 +108,10 @@ cmd tp alice 1038.5 201 1035.5
 await-cmd 20 ^Test passed\. Count: 1$ && execute if entity @a[name=alice,x=1038.5,y=201,z=1035.5,distance=..0.2]
 bot cmd recruitsclaim inspect
 await 20 Garden: 25 chunks;.*explosion protection false
+# The same-chunk saved clock demonstrates entity activation, not just terrain readiness.
+await-cmd 20 entity data: [1-9][0-9]*s$ && data get entity @e[type=minecraft:item,tag=garden_clock,limit=1] Age
+cmd data get entity 00000a93-0000-0001-0000-000000000001 Health
+cmd data get entity 00000a93-0000-0001-0000-000000000002 Health
 # Read-only observations distinguish tag loss, actor loss and ordinary relocation.
 cmd execute as @e[type=minecraft:iron_golem] run data get entity @s UUID
 cmd execute as @e[type=minecraft:iron_golem] run data get entity @s Tags
@@ -115,6 +119,9 @@ cmd execute as @e[type=minecraft:iron_golem] run data get entity @s Pos
 cmd data get entity @e[nbt={UUID:[I;2707,1,0,1]},limit=1] Health
 cmd data get entity @e[nbt={UUID:[I;2707,1,0,2]},limit=1] Health
 cmd data get entity @e[type=minecraft:item,tag=garden_clock,limit=1] Age
+cmd say ClaimedMarkerColdDiagnosticComplete
+await 12 ClaimedMarkerColdDiagnosticComplete$
+await-cmd 12 ^Test passed$ && execute if entity @e[type=minecraft:iron_golem,tag=garden_marker,nbt={UUID:[I;2707,1,0,1],Health:100.0f}] if entity @e[type=minecraft:iron_golem,tag=garden_control,nbt={UUID:[I;2707,1,0,2],Health:100.0f}] if block 1032 201 1034 minecraft:glass
 await-cmd 12 entity data: \[I;\s*2707,\s*1,\s*0,\s*1\]$ && data get entity @e[type=minecraft:iron_golem,tag=garden_marker,limit=1] UUID
 await-cmd 15 entity data: 100(?:\.0+)?f$ && data get entity @e[type=minecraft:iron_golem,tag=garden_marker,limit=1] Health
 await-cmd 10 ^Test passed$ && execute if block 1032 201 1034 minecraft:glass

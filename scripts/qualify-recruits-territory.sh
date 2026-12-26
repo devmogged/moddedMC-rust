@@ -6,6 +6,7 @@ host=$(realpath "$1")
 bot=$(realpath "$2")
 packages=$(realpath "$3")
 fixture=$(realpath "$4")
+python3 scripts/check_recruits_territory_job.py --self-test
 [[ -x "$host" && -x "$bot" && -s "$packages/recruits.mmc" && -s "$fixture" ]]
 mkdir -p run target/fixtures
 tmp=$(mktemp -d run/territory-case.XXXXXXXX)
@@ -22,7 +23,7 @@ case_run() {
     if [[ "$scenario" == recruits-territory-events ]]; then exact=(-RequiredMmcCount 1); fi
     if ! pwsh -NoProfile -File scripts/scenario.ps1 -Scenario "tests/scenarios/$scenario.txt" \
         -RunDir "$world" -Port "$port" -Keep -NoCache -FailFast -Seed 1799152104185914547 \
-        -Exe "$host" -BotExe "$bot" -ModsDirectory "$(realpath "$tmp/packages")" "${exact[@]}"; then
+        -Exe "$host" -BotExe "$bot" -ModsDirectory "$(realpath "$tmp/packages")" "${exact[@]}" | tee "$tmp/$scenario.transcript"; then
         if [[ -s "$world/scenario.log" ]]; then
             tail -n 230 "$world/scenario.log" | cut -c1-700
             # Only fixture entity replies from the generated test server.
@@ -37,7 +38,10 @@ case_run() {
 failed=0
 stock="$tmp/stock-world"
 if ! pwsh -NoProfile -File scripts/scenario.ps1 -Scenario tests/scenarios/recruits-territory-marker-lifetime.txt \
-    -RunDir "$stock" -Port 30824 -Keep -NoCache -FailFast -Seed 1799152104185914547 -Exe "$host" -BotExe "$bot"; then
+    -RunDir "$stock" -Port 30824 -Keep -NoCache -FailFast -Seed 1799152104185914547 -Exe "$host" -BotExe "$bot" | tee "$tmp/stock.transcript"; then
+    if [[ -s "$stock/scenario.log" ]]; then
+        grep -E 'has the following entity data:|No entity was found|normal-stop exit-code' "$stock/scenario.log" | tail -100 | cut -c1-400 || :
+    fi
     failed=1
 fi
 # A fresh stock run must never stage an archive or shared library.
@@ -47,9 +51,9 @@ fi
 # Run the two independent claimed worlds even if a separate control fails; never mask a failed gate.
 if ! case_run recruits-territory-events "$tmp/base-world" 30816; then failed=1; fi
 if case_run recruits-territory-actors "$tmp/queued-world" 30820; then
-    if python3 scripts/check_recruits_territory_job.py "$tmp/queued-world" Start; then
+    if python3 scripts/check_recruits_territory_job.py "$tmp/queued-world" Start "$tmp/recruits-territory-actors.transcript"; then
         if case_run recruits-territory-queued-restore "$tmp/queued-world" 30820; then
-            if ! python3 scripts/check_recruits_territory_job.py "$tmp/queued-world" Finished; then failed=1; fi
+            if ! python3 scripts/check_recruits_territory_job.py "$tmp/queued-world" Finished "$tmp/recruits-territory-actors.transcript"; then failed=1; fi
         else
             failed=1
         fi

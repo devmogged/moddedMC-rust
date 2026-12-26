@@ -52,5 +52,26 @@ await-cmd 12 entity data: 100(?:\.0+)?f$ && data get entity @e[type=minecraft:ir
 await-cmd 12 ^Test passed$ && execute if block 1032 201 1034 minecraft:glass
 cmd tick unfreeze
 bot quit
+cmd save-all flush
+await 30 Saved the game
+stop
+# Separate native no-event cold control. No replacement marker is created.
+start
+cmd forceload add 1024 1024 1080 1039
+await-cmd 60 ^Test passed$ && execute if loaded 1032 201 1032 if loaded 1069 201 1032
+botstart alice
+await 20 \[bot\] joined as alice
+cmd tp alice 1038.5 201 1035.5
+await-cmd 20 ^Test passed\. Count: 1$ && execute if entity @a[name=alice,x=1038.5,y=201,z=1035.5,distance=..0.2]
+# The same-chunk saved clock demonstrates entity activation, not only terrain.
+await-cmd 20 entity data: [1-9][0-9]*s$ && data get entity @e[type=minecraft:item,tag=garden_clock,limit=1] Age
+cmd data get entity 00000a93-0000-0001-0000-000000000001 Health
+cmd data get entity 00000a93-0000-0001-0000-000000000002 Health
+cmd execute as @e[type=minecraft:iron_golem] run data get entity @s UUID
+cmd execute as @e[type=minecraft:iron_golem] run data get entity @s Tags
+cmd say StockMarkerColdDiagnosticComplete
+await 12 StockMarkerColdDiagnosticComplete$
+await-cmd 12 ^Test passed$ && execute if entity @e[type=minecraft:iron_golem,tag=garden_marker,nbt={UUID:[I;2707,1,0,1],Health:100.0f}] if entity @e[type=minecraft:iron_golem,tag=garden_control,nbt={UUID:[I;2707,1,0,2],Health:100.0f}] if block 1032 201 1034 minecraft:glass
+bot quit
 stop
 reject-log (?i)panicked|\[bot\] error|moddedmc: loaded [1-9][0-9]* mods in
