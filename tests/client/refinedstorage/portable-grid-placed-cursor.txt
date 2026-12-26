@@ -1,104 +1,261 @@
-# A placed Portable Grid has one ordinary left-click destination: the cursor.
-# A differently marked cursor is refused, Shift still pays inventory, and a
-# last powered click must pay the real cursor while hiding unpowered stock.
-seed 46
-area -8 145 -8 8 158 8
+# packages: refinedstorage.mmc
+# Released ordinary placed Portable Grid cursor insertion and empty-cursor extraction; exact paid disk/cargo and live last FE/cold. Separate previous modified-wheel controls retained after first scope.
+seed 12345
+area 1023 95 1023 1040 112 1040
 properties gamemode=survival
 properties save-player-data=true
 gamerules deterministic
 start
 cmd difficulty peaceful
-cmd time set noon
-cmd fill -7 149 -7 7 149 7 minecraft:stone
-cmd fill -7 150 -7 7 155 7 minecraft:air
-cmd setworldspawn 0 150 3
-cmd setblock 0 150 0 refinedstorage:portable_grid
-cmd data merge block 0 150 0 {stored:20L,inv:{id:"refinedstorage:1k_storage_disk",count:1,components:{"minecraft:custom_data":{PortableDisk:99,refinedstorage_disk:{tier:"1k",items:[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{PortableStock:5}}},amount:132L}]}}}}}
-tick 25
-client join
-client wait_resource_pack {"required":true,"timeout_ms":60000}
-client camera {"pos":[0.5,150,2.5],"yaw":180,"pitch":28}
+cmd forceload add 1024 1024 1039 1039
+tick 45
+cmd execute if loaded 1024 100 1024 if loaded 1039 100 1039 run say RF_PORTABLE_CURSOR_RELEASE_LOADED
+expect RF_PORTABLE_CURSOR_RELEASE_LOADED$
+cmd fill 1024 99 1024 1031 99 1031 minecraft:stone
+cmd fill 1024 100 1024 1031 105 1031 minecraft:air
+cmd setblock 1025 100 1025 refinedstorage:portable_grid
+cmd data merge block 1025 100 1025 {stored:50L,PortableCursorCarrier:8299}
+cmd setworldspawn 1025 100 1028
+live 120000
+client join {"timeout_ms":120000}
+freeze
+client wait_resource_pack {"required":true,"timeout_ms":90000}
 client wait_chunks
-client hotbar_select {"slot":0}
-cmd item replace entity TestClient hotbar.1 with minecraft:diamond[minecraft:custom_data={PortableStock:5}] 62
-cmd item replace entity TestClient hotbar.2 with minecraft:diamond[minecraft:custom_data={PortableStock:6}] 1
-client look_at {"pos":[0.5,150.5,0.5]}
-client assert_result {"pointer":"/target/block_pos","equals":[0,150,0]}
-client-step 10 use {"ticks":1}
+cmd tp TestClient 1025.5 100 1027.5 180 25
+client wait_position {"pos":[1025.5,100,1027.5],"tolerance":0.35}
+client wait_chunks
+cmd item replace entity TestClient hotbar.1 with refinedstorage:1k_storage_disk[minecraft:custom_data={PortableCursorDisk:8300}]
+client hotbar_select {"slot":8}
+cmd execute if entity @a[name=TestClient,gamemode=survival] if block 1025 100 1025 refinedstorage:portable_grid if data block 1025 100 1025 {stored:50L,PortableCursorCarrier:8299} unless data block 1025 100 1025 inv if data entity TestClient Inventory[{Slot:1b,id:"refinedstorage:1k_storage_disk",count:1,components:{"minecraft:custom_data":{PortableCursorDisk:8300}}}] run say RF_PORTABLE_CURSOR_RELEASE_EMPTY_REAL_DISK
+expect RF_PORTABLE_CURSOR_RELEASE_EMPTY_REAL_DISK$
+client look_at {"pos":[1025.5,100.5,1025.96]}
+client assert_result {"pointer":"/target/block_pos","equals":[1025,100,1025]}
+client-step 12 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/89/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/47/item","equals":"minecraft:hopper"}
+client assert_result {"pointer":"/slots/47/count","equals":1}
+client-step 12 slot_click {"slot":47,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/slots/89/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"refinedstorage:1k_storage_disk"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client-step 12 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/slots/89/count","equals":0}
+cmd execute if block 1025 100 1025 refinedstorage:portable_grid if data block 1025 100 1025 {stored:45L,PortableCursorCarrier:8299} if data block 1025 100 1025 {inv:{id:"refinedstorage:1k_storage_disk",count:1,components:{"minecraft:custom_data":{PortableCursorDisk:8300}}}} unless data entity TestClient Inventory[{id:"refinedstorage:1k_storage_disk"}] unless data block 1025 100 1025 inv.components."minecraft:custom_data".refinedstorage_disk.items[0] unless data entity TestClient Inventory[0] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"refinedstorage:1k_storage_disk"}}] run say RF_PORTABLE_CURSOR_RELEASE_INSTALLED
+expect RF_PORTABLE_CURSOR_RELEASE_INSTALLED$
+client-step 12 slot_click {"slot":47,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/slots/89/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":0}
+cmd item replace entity TestClient hotbar.1 with minecraft:diamond[minecraft:custom_data={PortableCursorMark:8301}] 7
+cmd item replace entity TestClient hotbar.2 with minecraft:diamond[minecraft:custom_data={PortableCursorMark:8302}] 4
+cmd item replace entity TestClient hotbar.3 with minecraft:diamond[minecraft:custom_data={PortableCursorMark:8301}] 3
+client read_screen
+client assert_result {"pointer":"/slots/82/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/82/count","equals":7}
+client read_screen
+client assert_result {"pointer":"/slots/83/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/83/count","equals":4}
+client read_screen
+client assert_result {"pointer":"/slots/84/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/84/count","equals":3}
+cmd execute if block 1025 100 1025 refinedstorage:portable_grid if data block 1025 100 1025 {stored:45L,PortableCursorCarrier:8299} if data block 1025 100 1025 {inv:{id:"refinedstorage:1k_storage_disk",count:1,components:{"minecraft:custom_data":{PortableCursorDisk:8300}}}} unless data entity TestClient Inventory[{id:"refinedstorage:1k_storage_disk"}] unless data block 1025 100 1025 inv.components."minecraft:custom_data".refinedstorage_disk.items[0] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:diamond",count:7,components:{"minecraft:custom_data":{PortableCursorMark:8301}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:diamond",count:4,components:{"minecraft:custom_data":{PortableCursorMark:8302}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{PortableCursorMark:8301}}}] unless data entity TestClient Inventory[3] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"refinedstorage:1k_storage_disk"}}] run say RF_PORTABLE_CURSOR_RELEASE_PHYSICAL_FUNDS
+expect RF_PORTABLE_CURSOR_RELEASE_PHYSICAL_FUNDS$
+client-step 12 slot_click {"slot":82,"button":0,"mode":"quick_move"}
+client read_screen
+client assert_result {"pointer":"/slots/82/count","equals":0}
 client read_screen
 client assert_result {"pointer":"/slots/0/item","equals":"minecraft:diamond"}
-client assert_result {"pointer":"/slots/0/count","equals":64}
-client-step 10 slot_click {"slot":83,"button":0,"mode":"pickup"}
-client-step 10 slot_click {"slot":0,"button":0,"mode":"pickup"}
-client read_screen
-client assert_result {"pointer":"/cursor/count","equals":1}
-cmd data get block 0 150 0 stored
-expect following block data: 15L$
-cmd data get block 0 150 0 inv.components."minecraft:custom_data".refinedstorage_disk.items[0].amount
-expect following block data: 132L$
-client-step 10 slot_click {"slot":83,"button":0,"mode":"pickup"}
-client-step 10 slot_click {"slot":82,"button":0,"mode":"pickup"}
-client-step 10 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client assert_result {"pointer":"/slots/0/count","equals":7}
+cmd execute if block 1025 100 1025 refinedstorage:portable_grid if data block 1025 100 1025 {stored:40L,PortableCursorCarrier:8299} if data block 1025 100 1025 {inv:{id:"refinedstorage:1k_storage_disk",count:1,components:{"minecraft:custom_data":{PortableCursorDisk:8300}}}} unless data entity TestClient Inventory[{id:"refinedstorage:1k_storage_disk"}] if data block 1025 100 1025 inv.components."minecraft:custom_data".refinedstorage_disk.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{PortableCursorMark:8301}}},amount:7L}] unless data block 1025 100 1025 inv.components."minecraft:custom_data".refinedstorage_disk.items[1] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:diamond",count:4,components:{"minecraft:custom_data":{PortableCursorMark:8302}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{PortableCursorMark:8301}}}] unless data entity TestClient Inventory[2] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"refinedstorage:1k_storage_disk"}}] run say RF_PORTABLE_CURSOR_RELEASE_BANK_PAID
+expect RF_PORTABLE_CURSOR_RELEASE_BANK_PAID$
+client-step 12 slot_click {"slot":84,"button":0,"mode":"pickup"}
 client read_screen
 client assert_result {"pointer":"/cursor/item","equals":"minecraft:diamond"}
-client assert_result {"pointer":"/cursor/count","equals":64}
-cmd data get block 0 150 0 stored
-expect following block data: 10L$
-cmd data get block 0 150 0 inv.components."minecraft:custom_data".refinedstorage_disk.items[0].amount
-expect following block data: 130L$
-cmd execute unless data entity TestClient Inventory[{id:"minecraft:diamond",components:{"minecraft:custom_data":{PortableStock:5}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{PortableStock:6}}}]
-expect Test passed
-client screenshot {"name":"placed-portable-grid-partial-cursor"}
-client-step 10 slot_click {"slot":82,"button":0,"mode":"pickup"}
-client-step 10 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+client assert_result {"pointer":"/cursor/count","equals":3}
+client read_screen
+client assert_result {"pointer":"/slots/84/count","equals":0}
+cmd execute if block 1025 100 1025 refinedstorage:portable_grid if data block 1025 100 1025 {stored:40L,PortableCursorCarrier:8299} if data block 1025 100 1025 {inv:{id:"refinedstorage:1k_storage_disk",count:1,components:{"minecraft:custom_data":{PortableCursorDisk:8300}}}} unless data entity TestClient Inventory[{id:"refinedstorage:1k_storage_disk"}] if data block 1025 100 1025 inv.components."minecraft:custom_data".refinedstorage_disk.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{PortableCursorMark:8301}}},amount:7L}] unless data block 1025 100 1025 inv.components."minecraft:custom_data".refinedstorage_disk.items[1] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:diamond",count:4,components:{"minecraft:custom_data":{PortableCursorMark:8302}}}] unless data entity TestClient Inventory[{id:"minecraft:diamond",components:{"minecraft:custom_data":{PortableCursorMark:8301}}}] unless data entity TestClient Inventory[1] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"refinedstorage:1k_storage_disk"}}] run say RF_PORTABLE_CURSOR_RELEASE_MATCHING_CURSOR_PREIMAGE
+expect RF_PORTABLE_CURSOR_RELEASE_MATCHING_CURSOR_PREIMAGE$
+client-step 12 slot_click {"slot":0,"button":0,"mode":"pickup"}
 client read_screen
 client assert_result {"pointer":"/cursor/count","equals":0}
-cmd execute if data entity TestClient {Inventory:[{Slot:0b,id:"minecraft:diamond",count:64,components:{"minecraft:custom_data":{PortableStock:5}}},{Slot:1b,id:"minecraft:diamond",count:64,components:{"minecraft:custom_data":{PortableStock:5}}},{Slot:2b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{PortableStock:6}}}]}
-expect Test passed
-cmd data get block 0 150 0 stored
-expect following block data: 5L$
-cmd data get block 0 150 0 inv.components."minecraft:custom_data".refinedstorage_disk.items[0].amount
-expect following block data: 66L$
-client-step 10 slot_click {"slot":0,"button":0,"mode":"pickup"}
 client read_screen
-client assert_result {"pointer":"/cursor/count","equals":64}
-client assert_result {"pointer":"/slots/0/count","equals":0}
-cmd data get block 0 150 0 stored
-expect following block data: 0L$
-cmd data get block 0 150 0 inv.components."minecraft:custom_data".refinedstorage_disk.items[0].amount
-expect following block data: 2L$
-client screenshot {"name":"placed-portable-grid-last-paid-cursor"}
-client-step 10 close_screen
-client-step 10 wait_ticks {"ticks":10}
-cmd clear TestClient minecraft:diamond 0
-expect Found 193 matching item
-cmd execute if data entity TestClient {Inventory:[{Slot:0b,id:"minecraft:diamond",count:64,components:{"minecraft:custom_data":{PortableStock:5}}},{Slot:1b,id:"minecraft:diamond",count:64,components:{"minecraft:custom_data":{PortableStock:5}}},{Slot:2b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{PortableStock:6}}},{Slot:3b,id:"minecraft:diamond",count:64,components:{"minecraft:custom_data":{PortableStock:5}}}]}
-expect Test passed
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/0/count","equals":10}
+client assert_result {"pointer":"/title","equals":"Portable Grid - 35 / 1000 FE"}
+cmd execute if block 1025 100 1025 refinedstorage:portable_grid if data block 1025 100 1025 {stored:35L,PortableCursorCarrier:8299} if data block 1025 100 1025 {inv:{id:"refinedstorage:1k_storage_disk",count:1,components:{"minecraft:custom_data":{PortableCursorDisk:8300}}}} unless data entity TestClient Inventory[{id:"refinedstorage:1k_storage_disk"}] if data block 1025 100 1025 inv.components."minecraft:custom_data".refinedstorage_disk.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{PortableCursorMark:8301}}},amount:10L}] unless data block 1025 100 1025 inv.components."minecraft:custom_data".refinedstorage_disk.items[1] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:diamond",count:4,components:{"minecraft:custom_data":{PortableCursorMark:8302}}}] unless data entity TestClient Inventory[{id:"minecraft:diamond",components:{"minecraft:custom_data":{PortableCursorMark:8301}}}] unless data entity TestClient Inventory[1] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"refinedstorage:1k_storage_disk"}}] run say RF_PORTABLE_CURSOR_RELEASE_MATCHING_LEFT_INSERT_PAID
+expect RF_PORTABLE_CURSOR_RELEASE_MATCHING_LEFT_INSERT_PAID$
+client-step 12 slot_click {"slot":83,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/cursor/count","equals":4}
+client read_screen
+client assert_result {"pointer":"/slots/83/count","equals":0}
+client-step 12 slot_click {"slot":0,"button":1,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/cursor/count","equals":3}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/1/count","equals":10}
+client assert_result {"pointer":"/title","equals":"Portable Grid - 30 / 1000 FE"}
+cmd execute if block 1025 100 1025 refinedstorage:portable_grid if data block 1025 100 1025 {stored:30L,PortableCursorCarrier:8299} if data block 1025 100 1025 {inv:{id:"refinedstorage:1k_storage_disk",count:1,components:{"minecraft:custom_data":{PortableCursorDisk:8300}}}} unless data entity TestClient Inventory[{id:"refinedstorage:1k_storage_disk"}] if data block 1025 100 1025 inv.components."minecraft:custom_data".refinedstorage_disk.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{PortableCursorMark:8301}}},amount:10L}] if data block 1025 100 1025 inv.components."minecraft:custom_data".refinedstorage_disk.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{PortableCursorMark:8302}}},amount:1L}] unless data block 1025 100 1025 inv.components."minecraft:custom_data".refinedstorage_disk.items[2] unless data entity TestClient Inventory[{id:"minecraft:diamond",components:{"minecraft:custom_data":{PortableCursorMark:8301}}}] unless data entity TestClient Inventory[{id:"minecraft:diamond",components:{"minecraft:custom_data":{PortableCursorMark:8302}}}] unless data entity TestClient Inventory[0] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"refinedstorage:1k_storage_disk"}}] run say RF_PORTABLE_CURSOR_RELEASE_UNLIKE_RIGHT_ONE_PAID
+expect RF_PORTABLE_CURSOR_RELEASE_UNLIKE_RIGHT_ONE_PAID$
+client-step 12 slot_click {"slot":83,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/83/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/83/count","equals":3}
+cmd execute if block 1025 100 1025 refinedstorage:portable_grid if data block 1025 100 1025 {stored:30L,PortableCursorCarrier:8299} if data block 1025 100 1025 {inv:{id:"refinedstorage:1k_storage_disk",count:1,components:{"minecraft:custom_data":{PortableCursorDisk:8300}}}} unless data entity TestClient Inventory[{id:"refinedstorage:1k_storage_disk"}] if data block 1025 100 1025 inv.components."minecraft:custom_data".refinedstorage_disk.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{PortableCursorMark:8301}}},amount:10L}] if data block 1025 100 1025 inv.components."minecraft:custom_data".refinedstorage_disk.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{PortableCursorMark:8302}}},amount:1L}] unless data block 1025 100 1025 inv.components."minecraft:custom_data".refinedstorage_disk.items[2] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{PortableCursorMark:8302}}}] unless data entity TestClient Inventory[{id:"minecraft:diamond",components:{"minecraft:custom_data":{PortableCursorMark:8301}}}] unless data entity TestClient Inventory[1] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"refinedstorage:1k_storage_disk"}}] run say RF_PORTABLE_CURSOR_RELEASE_UNLIKE_PHYSICAL_REMAINDER
+expect RF_PORTABLE_CURSOR_RELEASE_UNLIKE_PHYSICAL_REMAINDER$
+client close_screen
+client assert_no_render_errors
 client disconnect
 restart
-client reconnect {"timeout_ms":60000}
-client camera {"pos":[0.5,150,2.5],"yaw":180,"pitch":28}
+cmd forceload add 1024 1024 1039 1039
+tick 45
+cmd execute if loaded 1024 100 1024 if loaded 1039 100 1039 run say RF_PORTABLE_CURSOR_RELEASE_FIRST_COLD_LOADED
+expect RF_PORTABLE_CURSOR_RELEASE_FIRST_COLD_LOADED$
+live 120000
+client reconnect {"timeout_ms":120000}
+freeze
+client wait_resource_pack {"required":true,"timeout_ms":90000}
 client wait_chunks
-client look_at {"pos":[0.5,150.5,0.5]}
-client-step 10 use {"ticks":1}
+cmd tp TestClient 1025.5 100 1027.5 180 25
+client wait_position {"pos":[1025.5,100,1027.5],"tolerance":0.35}
+client wait_chunks
+client hotbar_select {"slot":8}
+cmd execute if block 1025 100 1025 refinedstorage:portable_grid if data block 1025 100 1025 {stored:30L,PortableCursorCarrier:8299} if data block 1025 100 1025 {inv:{id:"refinedstorage:1k_storage_disk",count:1,components:{"minecraft:custom_data":{PortableCursorDisk:8300}}}} unless data entity TestClient Inventory[{id:"refinedstorage:1k_storage_disk"}] if data block 1025 100 1025 inv.components."minecraft:custom_data".refinedstorage_disk.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{PortableCursorMark:8301}}},amount:10L}] if data block 1025 100 1025 inv.components."minecraft:custom_data".refinedstorage_disk.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{PortableCursorMark:8302}}},amount:1L}] unless data block 1025 100 1025 inv.components."minecraft:custom_data".refinedstorage_disk.items[2] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{PortableCursorMark:8302}}}] unless data entity TestClient Inventory[{id:"minecraft:diamond",components:{"minecraft:custom_data":{PortableCursorMark:8301}}}] unless data entity TestClient Inventory[1] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"refinedstorage:1k_storage_disk"}}] run say RF_PORTABLE_CURSOR_RELEASE_FIRST_COLD_PREIMAGE
+expect RF_PORTABLE_CURSOR_RELEASE_FIRST_COLD_PREIMAGE$
+client look_at {"pos":[1025.5,100.5,1025.96]}
+client assert_result {"pointer":"/target/block_pos","equals":[1025,100,1025]}
+client-step 12 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/89/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/1/count","equals":10}
+cmd execute if block 1025 100 1025 refinedstorage:portable_grid if data block 1025 100 1025 {stored:25L,PortableCursorCarrier:8299} if data block 1025 100 1025 {inv:{id:"refinedstorage:1k_storage_disk",count:1,components:{"minecraft:custom_data":{PortableCursorDisk:8300}}}} unless data entity TestClient Inventory[{id:"refinedstorage:1k_storage_disk"}] if data block 1025 100 1025 inv.components."minecraft:custom_data".refinedstorage_disk.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{PortableCursorMark:8301}}},amount:10L}] if data block 1025 100 1025 inv.components."minecraft:custom_data".refinedstorage_disk.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{PortableCursorMark:8302}}},amount:1L}] unless data block 1025 100 1025 inv.components."minecraft:custom_data".refinedstorage_disk.items[2] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{PortableCursorMark:8302}}}] unless data entity TestClient Inventory[{id:"minecraft:diamond",components:{"minecraft:custom_data":{PortableCursorMark:8301}}}] unless data entity TestClient Inventory[1] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"refinedstorage:1k_storage_disk"}}] run say RF_PORTABLE_CURSOR_RELEASE_FIRST_COLD_OPEN
+expect RF_PORTABLE_CURSOR_RELEASE_FIRST_COLD_OPEN$
+client-step 12 slot_click {"slot":83,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/cursor/count","equals":3}
+client-step 12 slot_click {"slot":1,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/0/count","equals":4}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/1/count","equals":10}
+client assert_result {"pointer":"/title","equals":"Portable Grid - 20 / 1000 FE"}
+cmd execute if block 1025 100 1025 refinedstorage:portable_grid if data block 1025 100 1025 {stored:20L,PortableCursorCarrier:8299} if data block 1025 100 1025 {inv:{id:"refinedstorage:1k_storage_disk",count:1,components:{"minecraft:custom_data":{PortableCursorDisk:8300}}}} unless data entity TestClient Inventory[{id:"refinedstorage:1k_storage_disk"}] if data block 1025 100 1025 inv.components."minecraft:custom_data".refinedstorage_disk.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{PortableCursorMark:8301}}},amount:10L}] if data block 1025 100 1025 inv.components."minecraft:custom_data".refinedstorage_disk.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{PortableCursorMark:8302}}},amount:4L}] unless data block 1025 100 1025 inv.components."minecraft:custom_data".refinedstorage_disk.items[2] unless data entity TestClient Inventory[{id:"minecraft:diamond",components:{"minecraft:custom_data":{PortableCursorMark:8301}}}] unless data entity TestClient Inventory[{id:"minecraft:diamond",components:{"minecraft:custom_data":{PortableCursorMark:8302}}}] unless data entity TestClient Inventory[0] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"refinedstorage:1k_storage_disk"}}] run say RF_PORTABLE_CURSOR_RELEASE_UNLIKE_LEFT_WHOLE_PAID
+expect RF_PORTABLE_CURSOR_RELEASE_UNLIKE_LEFT_WHOLE_PAID$
+client-step 12 slot_click {"slot":1,"button":1,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/cursor/count","equals":5}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/1/count","equals":5}
+client assert_result {"pointer":"/title","equals":"Portable Grid - 15 / 1000 FE"}
+cmd execute if block 1025 100 1025 refinedstorage:portable_grid if data block 1025 100 1025 {stored:15L,PortableCursorCarrier:8299} if data block 1025 100 1025 {inv:{id:"refinedstorage:1k_storage_disk",count:1,components:{"minecraft:custom_data":{PortableCursorDisk:8300}}}} unless data entity TestClient Inventory[{id:"refinedstorage:1k_storage_disk"}] if data block 1025 100 1025 inv.components."minecraft:custom_data".refinedstorage_disk.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{PortableCursorMark:8301}}},amount:5L}] if data block 1025 100 1025 inv.components."minecraft:custom_data".refinedstorage_disk.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{PortableCursorMark:8302}}},amount:4L}] unless data block 1025 100 1025 inv.components."minecraft:custom_data".refinedstorage_disk.items[2] unless data entity TestClient Inventory[{id:"minecraft:diamond",components:{"minecraft:custom_data":{PortableCursorMark:8301}}}] unless data entity TestClient Inventory[{id:"minecraft:diamond",components:{"minecraft:custom_data":{PortableCursorMark:8302}}}] unless data entity TestClient Inventory[0] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"refinedstorage:1k_storage_disk"}}] run say RF_PORTABLE_CURSOR_RELEASE_EMPTY_CURSOR_HALF_PAID
+expect RF_PORTABLE_CURSOR_RELEASE_EMPTY_CURSOR_HALF_PAID$
+client-step 12 slot_click {"slot":82,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+cmd execute if block 1025 100 1025 refinedstorage:portable_grid if data block 1025 100 1025 {stored:15L,PortableCursorCarrier:8299} if data block 1025 100 1025 {inv:{id:"refinedstorage:1k_storage_disk",count:1,components:{"minecraft:custom_data":{PortableCursorDisk:8300}}}} unless data entity TestClient Inventory[{id:"refinedstorage:1k_storage_disk"}] if data block 1025 100 1025 inv.components."minecraft:custom_data".refinedstorage_disk.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{PortableCursorMark:8301}}},amount:5L}] if data block 1025 100 1025 inv.components."minecraft:custom_data".refinedstorage_disk.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{PortableCursorMark:8302}}},amount:4L}] unless data block 1025 100 1025 inv.components."minecraft:custom_data".refinedstorage_disk.items[2] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:diamond",count:5,components:{"minecraft:custom_data":{PortableCursorMark:8301}}}] unless data entity TestClient Inventory[{id:"minecraft:diamond",components:{"minecraft:custom_data":{PortableCursorMark:8302}}}] unless data entity TestClient Inventory[1] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"refinedstorage:1k_storage_disk"}}] run say RF_PORTABLE_CURSOR_RELEASE_HALF_PHYSICAL_RETURN
+expect RF_PORTABLE_CURSOR_RELEASE_HALF_PHYSICAL_RETURN$
+client-step 12 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client assert_result {"pointer":"/title","equals":"Portable Grid - 10 / 1000 FE"}
+cmd execute if block 1025 100 1025 refinedstorage:portable_grid if data block 1025 100 1025 {stored:10L,PortableCursorCarrier:8299} if data block 1025 100 1025 {inv:{id:"refinedstorage:1k_storage_disk",count:1,components:{"minecraft:custom_data":{PortableCursorDisk:8300}}}} unless data entity TestClient Inventory[{id:"refinedstorage:1k_storage_disk"}] if data block 1025 100 1025 inv.components."minecraft:custom_data".refinedstorage_disk.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{PortableCursorMark:8301}}},amount:5L}] unless data block 1025 100 1025 inv.components."minecraft:custom_data".refinedstorage_disk.items[1] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:diamond",count:4,components:{"minecraft:custom_data":{PortableCursorMark:8302}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:diamond",count:5,components:{"minecraft:custom_data":{PortableCursorMark:8301}}}] unless data entity TestClient Inventory[2] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"refinedstorage:1k_storage_disk"}}] run say RF_PORTABLE_CURSOR_RELEASE_EMPTY_SHIFT_PAID
+expect RF_PORTABLE_CURSOR_RELEASE_EMPTY_SHIFT_PAID$
+client-step 12 slot_click {"slot":82,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/cursor/count","equals":5}
+client-step 12 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/0/count","equals":10}
+client assert_result {"pointer":"/title","equals":"Portable Grid - 5 / 1000 FE"}
+cmd execute if block 1025 100 1025 refinedstorage:portable_grid if data block 1025 100 1025 {stored:5L,PortableCursorCarrier:8299} if data block 1025 100 1025 {inv:{id:"refinedstorage:1k_storage_disk",count:1,components:{"minecraft:custom_data":{PortableCursorDisk:8300}}}} unless data entity TestClient Inventory[{id:"refinedstorage:1k_storage_disk"}] if data block 1025 100 1025 inv.components."minecraft:custom_data".refinedstorage_disk.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{PortableCursorMark:8301}}},amount:10L}] unless data block 1025 100 1025 inv.components."minecraft:custom_data".refinedstorage_disk.items[1] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:diamond",count:4,components:{"minecraft:custom_data":{PortableCursorMark:8302}}}] unless data entity TestClient Inventory[{id:"minecraft:diamond",components:{"minecraft:custom_data":{PortableCursorMark:8301}}}] unless data entity TestClient Inventory[1] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"refinedstorage:1k_storage_disk"}}] run say RF_PORTABLE_CURSOR_RELEASE_MATCHING_RETURN_PAID
+expect RF_PORTABLE_CURSOR_RELEASE_MATCHING_RETURN_PAID$
+client-step 12 slot_click {"slot":0,"button":1,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/cursor/count","equals":5}
 client read_screen
 client assert_result {"pointer":"/slots/0/count","equals":0}
+client assert_result {"pointer":"/title","equals":"Portable Grid - 0 / 1000 FE"}
+cmd execute if block 1025 100 1025 refinedstorage:portable_grid if data block 1025 100 1025 {stored:0L,PortableCursorCarrier:8299} if data block 1025 100 1025 {inv:{id:"refinedstorage:1k_storage_disk",count:1,components:{"minecraft:custom_data":{PortableCursorDisk:8300}}}} unless data entity TestClient Inventory[{id:"refinedstorage:1k_storage_disk"}] if data block 1025 100 1025 inv.components."minecraft:custom_data".refinedstorage_disk.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{PortableCursorMark:8301}}},amount:5L}] unless data block 1025 100 1025 inv.components."minecraft:custom_data".refinedstorage_disk.items[1] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:diamond",count:4,components:{"minecraft:custom_data":{PortableCursorMark:8302}}}] unless data entity TestClient Inventory[{id:"minecraft:diamond",components:{"minecraft:custom_data":{PortableCursorMark:8301}}}] unless data entity TestClient Inventory[1] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"refinedstorage:1k_storage_disk"}}] run say RF_PORTABLE_CURSOR_RELEASE_LAST_CHARGE_PAID
+expect RF_PORTABLE_CURSOR_RELEASE_LAST_CHARGE_PAID$
+client-step 12 slot_click {"slot":82,"button":0,"mode":"pickup"}
+client read_screen
 client assert_result {"pointer":"/cursor/count","equals":0}
-cmd data get block 0 150 0 stored
-expect following block data: 0L$
-cmd data get block 0 150 0 inv.components."minecraft:custom_data".PortableDisk
-expect following block data: 99$
-cmd data get block 0 150 0 inv.components."minecraft:custom_data".refinedstorage_disk.items[0].amount
-expect following block data: 2L$
+cmd execute if block 1025 100 1025 refinedstorage:portable_grid if data block 1025 100 1025 {stored:0L,PortableCursorCarrier:8299} if data block 1025 100 1025 {inv:{id:"refinedstorage:1k_storage_disk",count:1,components:{"minecraft:custom_data":{PortableCursorDisk:8300}}}} unless data entity TestClient Inventory[{id:"refinedstorage:1k_storage_disk"}] if data block 1025 100 1025 inv.components."minecraft:custom_data".refinedstorage_disk.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{PortableCursorMark:8301}}},amount:5L}] unless data block 1025 100 1025 inv.components."minecraft:custom_data".refinedstorage_disk.items[1] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:diamond",count:4,components:{"minecraft:custom_data":{PortableCursorMark:8302}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:diamond",count:5,components:{"minecraft:custom_data":{PortableCursorMark:8301}}}] unless data entity TestClient Inventory[2] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"refinedstorage:1k_storage_disk"}}] run say RF_PORTABLE_CURSOR_RELEASE_LAST_PHYSICAL_RETURN
+expect RF_PORTABLE_CURSOR_RELEASE_LAST_PHYSICAL_RETURN$
+client close_screen
+client assert_no_render_errors
+client disconnect
+restart
+cmd forceload add 1024 1024 1039 1039
+tick 45
+cmd execute if loaded 1024 100 1024 if loaded 1039 100 1039 run say RF_PORTABLE_CURSOR_RELEASE_FINAL_COLD_LOADED
+expect RF_PORTABLE_CURSOR_RELEASE_FINAL_COLD_LOADED$
+live 120000
+client reconnect {"timeout_ms":120000}
+freeze
+client wait_resource_pack {"required":true,"timeout_ms":90000}
+client wait_chunks
+cmd tp TestClient 1025.5 100 1027.5 180 25
+client wait_position {"pos":[1025.5,100,1027.5],"tolerance":0.35}
+client wait_chunks
+client hotbar_select {"slot":8}
+cmd execute if block 1025 100 1025 refinedstorage:portable_grid if data block 1025 100 1025 {stored:0L,PortableCursorCarrier:8299} if data block 1025 100 1025 {inv:{id:"refinedstorage:1k_storage_disk",count:1,components:{"minecraft:custom_data":{PortableCursorDisk:8300}}}} unless data entity TestClient Inventory[{id:"refinedstorage:1k_storage_disk"}] if data block 1025 100 1025 inv.components."minecraft:custom_data".refinedstorage_disk.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{PortableCursorMark:8301}}},amount:5L}] unless data block 1025 100 1025 inv.components."minecraft:custom_data".refinedstorage_disk.items[1] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:diamond",count:4,components:{"minecraft:custom_data":{PortableCursorMark:8302}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:diamond",count:5,components:{"minecraft:custom_data":{PortableCursorMark:8301}}}] unless data entity TestClient Inventory[2] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"refinedstorage:1k_storage_disk"}}] run say RF_PORTABLE_CURSOR_RELEASE_FINAL_COLD_PREIMAGE
+expect RF_PORTABLE_CURSOR_RELEASE_FINAL_COLD_PREIMAGE$
+client look_at {"pos":[1025.5,100.5,1025.96]}
+client assert_result {"pointer":"/target/block_pos","equals":[1025,100,1025]}
+client-step 12 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/89/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/title","equals":"Portable Grid - 0 / 1000 FE"}
+cmd execute if block 1025 100 1025 refinedstorage:portable_grid if data block 1025 100 1025 {stored:0L,PortableCursorCarrier:8299} if data block 1025 100 1025 {inv:{id:"refinedstorage:1k_storage_disk",count:1,components:{"minecraft:custom_data":{PortableCursorDisk:8300}}}} unless data entity TestClient Inventory[{id:"refinedstorage:1k_storage_disk"}] if data block 1025 100 1025 inv.components."minecraft:custom_data".refinedstorage_disk.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{PortableCursorMark:8301}}},amount:5L}] unless data block 1025 100 1025 inv.components."minecraft:custom_data".refinedstorage_disk.items[1] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:diamond",count:4,components:{"minecraft:custom_data":{PortableCursorMark:8302}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:diamond",count:5,components:{"minecraft:custom_data":{PortableCursorMark:8301}}}] unless data entity TestClient Inventory[2] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"refinedstorage:1k_storage_disk"}}] run say RF_PORTABLE_CURSOR_RELEASE_FINAL_UNPOWERED_NO_COPY
+expect RF_PORTABLE_CURSOR_RELEASE_FINAL_UNPOWERED_NO_COPY$
 # A second placed carrier is independent from the exhausted first grid. Four
 # physical notches each move one marked resource and charge only this carrier.
 client close_screen
-cmd setblock 1 150 0 refinedstorage:portable_grid
-cmd data merge block 1 150 0 {stored:30L,inv:{id:"refinedstorage:1k_storage_disk",count:1,components:{"minecraft:custom_data":{PortableDisk:199,refinedstorage_disk:{tier:"1k",items:[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{PortableStock:9}}},amount:17L}]}}}}}
+cmd setblock 1026 100 1025 refinedstorage:portable_grid
+cmd data merge block 1026 100 1025 {stored:30L,inv:{id:"refinedstorage:1k_storage_disk",count:1,components:{"minecraft:custom_data":{PortableDisk:199,refinedstorage_disk:{tier:"1k",items:[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{PortableStock:9}}},amount:17L}]}}}}}
 cmd item replace entity TestClient hotbar.4 with minecraft:diamond[minecraft:custom_data={PortableStock:9}] 2
 tick 20
-client look_at {"pos":[1.5,150.5,0.5]}
-client assert_result {"pointer":"/target/block_pos","equals":[1,150,0]}
+client look_at {"pos":[1026.5,100.5,1025.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1026,100,1025]}
 client-step 12 use {"ticks":1}
 client read_screen
 client assert_result {"pointer":"/slots/0/count","equals":17}
@@ -115,12 +272,12 @@ client assert_result {"pointer":"/title","equals":"Portable Grid - 20 / 1000 FE"
 client sneak {"phase":"hold","ticks":1}
 client scroll {"slot":0,"amount":1}
 client-step 12 wait_ticks {"ticks":5}
-cmd execute if data block 1 150 0 {stored:15L} if data block 1 150 0 inv.components."minecraft:custom_data".refinedstorage_disk.items[{amount:8L}] if data entity TestClient Inventory[{Slot:4b,count:3,components:{"minecraft:custom_data":{PortableStock:9}}}]
+cmd execute if data block 1026 100 1025 {stored:15L} if data block 1026 100 1025 inv.components."minecraft:custom_data".refinedstorage_disk.items[{amount:8L}] if data entity TestClient Inventory[{Slot:4b,count:3,components:{"minecraft:custom_data":{PortableStock:9}}}]
 expect ^Test passed$
 client scroll {"slot":85,"amount":-1}
 client-step 12 wait_ticks {"ticks":5}
 client sneak {"phase":"release","ticks":1}
-cmd execute if data block 1 150 0 {stored:10L} if data block 1 150 0 inv.components."minecraft:custom_data".refinedstorage_disk.items[{amount:9L}] if data entity TestClient Inventory[{Slot:4b,count:2,components:{"minecraft:custom_data":{PortableStock:9}}}]
+cmd execute if data block 1026 100 1025 {stored:10L} if data block 1026 100 1025 inv.components."minecraft:custom_data".refinedstorage_disk.items[{amount:9L}] if data entity TestClient Inventory[{Slot:4b,count:2,components:{"minecraft:custom_data":{PortableStock:9}}}]
 expect ^Test passed$
 client key_press {"mapping":"key.sprint","phase":"hold","ticks":1}
 client scroll {"slot":0,"amount":1}
@@ -137,11 +294,17 @@ client read_screen
 client assert_result {"pointer":"/cursor/count","equals":2}
 client assert_result {"pointer":"/slots/0/count","equals":0}
 client assert_result {"pointer":"/title","equals":"Portable Grid - 0 / 1000 FE"}
+client assert_no_render_errors
 client disconnect
 restart
-client reconnect {"timeout_ms":60000}
+cmd forceload add 1024 1024 1039 1039
+tick 45
+live 120000
+client reconnect {"timeout_ms":120000}
+freeze
+client wait_resource_pack {"required":true,"timeout_ms":90000}
 client wait_chunks
-cmd execute if data block 1 150 0 {stored:0L} if data block 1 150 0 inv.components."minecraft:custom_data".refinedstorage_disk.items[{amount:7L}] if data block 0 150 0 inv.components."minecraft:custom_data".refinedstorage_disk.items[{amount:2L}] if data entity TestClient Inventory[{Slot:4b,count:4,components:{"minecraft:custom_data":{PortableStock:9}}}] if data entity TestClient Inventory[{Slot:5b,count:8,components:{"minecraft:custom_data":{PortableStock:9}}}]
+cmd execute if data block 1026 100 1025 {stored:0L} if data block 1026 100 1025 inv.components."minecraft:custom_data".refinedstorage_disk.items[{amount:7L}] if data block 1025 100 1025 {stored:0L,PortableCursorCarrier:8299} if data block 1025 100 1025 inv.components."minecraft:custom_data".refinedstorage_disk.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{PortableCursorMark:8301}}},amount:5L}] unless data block 1025 100 1025 inv.components."minecraft:custom_data".refinedstorage_disk.items[1] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:diamond",count:4,components:{"minecraft:custom_data":{PortableCursorMark:8302}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:diamond",count:5,components:{"minecraft:custom_data":{PortableCursorMark:8301}}}] if data entity TestClient Inventory[{Slot:4b,count:4,components:{"minecraft:custom_data":{PortableStock:9}}}] if data entity TestClient Inventory[{Slot:5b,count:8,components:{"minecraft:custom_data":{PortableStock:9}}}]
 expect ^Test passed$
 client assert_no_render_errors
 client disconnect

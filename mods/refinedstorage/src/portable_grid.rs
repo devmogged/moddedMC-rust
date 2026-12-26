@@ -448,10 +448,11 @@ impl Grid {
         let source = ctx.player_slot;
         let row = ctx.slot.filter(|&row| row < catalogue::CAPACITY);
         let wheel = wheel::Mode::from_button(ctx.button);
-        // A placed Grid's ordinary result accepts a matching partial cursor. Preserve
-        // that control when the same rows are enrolled for physical scrolling.
+        // Released ItemGridResource only extracts with an empty carried stack.
+        // On either placed or held grids, an ordinary nonempty cursor inserts;
+        // modified wheel modes retain their own explicit direction.
         let insertion = wheel.map_or(
-            source.is_some() || (device.is_some() && !cursor.is_empty()),
+            source.is_some() || !cursor.is_empty(),
             wheel::Mode::inserts,
         );
         let touched = if let Some(mode) = wheel {
@@ -535,21 +536,11 @@ impl Grid {
                 carried_edits = edits;
                 (offered, moved)
             } else {
-                if ctx.kind != GhostClickKind::Pickup {
+                if ctx.kind != GhostClickKind::Pickup || !cursor.is_empty() {
                     return None;
                 }
-                let before = if cursor.is_empty() {
-                    0
-                } else {
-                    let current = Stack::parse(cursor)?;
-                    current.same_item(sample).then_some(current.count)?
-                };
-                let moved = wanted.min(limit.checked_sub(before)?);
-                if moved == 0 {
-                    return None;
-                }
-                cursor_after = sample.with_count(before + moved)?;
-                (sample.clone(), moved)
+                cursor_after = sample.with_count(wanted)?;
+                (sample.clone(), wanted)
             };
             if disk.withdraw(&result, moved) != moved {
                 return None;
