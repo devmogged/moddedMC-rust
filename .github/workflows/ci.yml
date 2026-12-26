@@ -119,42 +119,6 @@ jobs:
             pwsh -NoProfile -File scripts/check.ps1
           fi
         shell: bash
-      - name: Check paid guard attention on the matching official Linux host
-        if: github.event_name == 'pull_request' && github.event.pull_request.number == 4934 && github.event.pull_request.head.repo.full_name == github.repository
-        timeout-minutes: 12
-        shell: bash
-        run: |
-          set -euo pipefail
-          product=f4cbab0a9e248e6fa76c9a9be410006bde714d1f
-          binary=b660944f587ad9a5e0c6c1446f44e84698f8ffa6
-          git fetch --no-tags --depth=1 origin "$product" "$binary"
-          merged=$(git rev-parse HEAD)
-          trap 'git checkout --quiet --detach "$merged"' EXIT
-          git checkout --quiet --detach "$product"
-          test "$(git rev-parse HEAD^{tree})" = 89ded095819a690b0a897690ae4d3fbc0276a438
-          test "$(git rev-parse HEAD:engine/pumpkin)" = 876ed03cefe10107e595fd8aafaf137ba7d39b6f
-          git diff --quiet "$binary" "$product" -- engine api Cargo.toml Cargo.lock rust-toolchain.toml .cargo shared .github/workflows/perf-gate.yml scripts/scenario.ps1 scripts/pack-mod.ps1
-          root="$RUNNER_TEMP/guard-attention"
-          mkdir -p "$root/official" "$root/mods" cache/mc-26.3
-          curl --fail --silent --show-error --location "https://github.com/devmogged/moddedMC-rust/releases/download/linux-binaries/linux-x86_64-$binary.tar.gz" -o "$root/host.tgz"
-          printf '%s  %s\n' fc5032cc49370cd24517f0b73ffb67cf6edc2565e9586e081c063ab4ccbdb6c8 "$root/host.tgz" | sha256sum --check
-          tar -xzf "$root/host.tgz" -C "$root/official" pack-dev moddedmc-bot commit.txt
-          test "$(cat "$root/official/commit.txt")" = "$binary"
-          jar="$PWD/cache/mc-26.3/server.jar"
-          stock=33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c
-          if [[ ! -f "$jar" ]]; then
-            curl --fail --silent --show-error --location "https://piston-data.mojang.com/v1/objects/$stock/server.jar" -o "$jar"
-          fi
-          printf '%s  %s\n' "$stock" "$jar" | sha1sum --check
-          export PUMPKIN_MINECRAFT_SERVER_JAR="$jar" MODDEDMC_ASSET_JARS="$jar"
-          export CARGO_TARGET_DIR="$RUNNER_TEMP/guard-attention-target"
-          pwsh -NoProfile -File scripts/pack-mod.ps1 -Crate recruits -OutDir "$root/mods"
-          sha256sum "$root/official/pack-dev" "$root/official/moddedmc-bot" "$root/mods/recruits.mmc"
-          port=30645
-          for case in idle-attention messenger-attention-release attention-visible-player; do
-            pwsh -NoProfile -File scripts/scenario.ps1 -Scenario "tests/scenarios/recruits-$case.txt" -RunDir "run/guard-attention-$case" -Port "$port" -Seed 1799152104185914547 -RequiredMmcCount 1 -NoCache -FailFast -Exe "$root/official/pack-dev" -BotExe "$root/official/moddedmc-bot" -ModsDirectory "$root/mods"
-            port=$((port + 3))
-          done
       - name: Prune workspace crates before caching
         if: steps.cargo_cache.outputs.cache-hit != 'true'
         shell: bash
