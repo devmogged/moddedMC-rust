@@ -1,5 +1,7 @@
 # Fresh-install smoke only. Run in a fresh disposable Windows Sandbox with networking
 # disabled (or a disposable, offline GitHub-hosted Windows runner), never a normal user profile.
+# Admission checks are indicators, not proof: provision the fresh VM from a trusted host first.
+# The supplied installer, runtime executables and optional mod are trusted code inside that VM.
 # Installs the supplied setup into new scratch storage, serves the supplied runtime files on
 # loopback, checks the agent and server-list response, then uninstalls.
 # This script never deletes the profile's app data; destroy the disposable environment after use.
@@ -80,6 +82,7 @@ foreach ($portToCheck in @($Port, ($Port + 1), 25599, 25601)) {
     $probe = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, $portToCheck)
     try { $probe.Start() } catch { throw "Test port $portToCheck is already occupied." } finally { $probe.Stop() }
 }
+if ($Mod -and [IO.Path]::GetExtension($Mod) -ine '.mmc') { throw 'The optional drop-in package must be an .mmc file.' }
 foreach ($inputFile in @($Installer, $Server, $Agent) + @($Mod | Where-Object { $_ })) {
     if (-not (Test-Path -LiteralPath $inputFile -PathType Leaf)) { throw "Missing supplied candidate file: $inputFile" }
 }
@@ -119,8 +122,28 @@ New-Item -ItemType Directory -Path $root | Out-Null
 try {
     New-Item -ItemType Directory "$root\release", "$root\home" | Out-Null
     # A local copy of the release, laid out like the GitHub one.
-    Copy-Item -LiteralPath $Server "$root\release\moddedmc-server-windows-x86_64.exe"
-    Copy-Item -LiteralPath $Agent "$root\release\moddedmc-agent-windows-x86_64.exe"
+    $installerCopy = "$root\candidate-setup.exe"
+    $copies = @(
+        @{ Source = $Installer; Destination = $installerCopy },
+        @{ Source = $Server; Destination = "$root\release\moddedmc-server-windows-x86_64.exe" },
+        @{ Source = $Agent; Destination = "$root\release\moddedmc-agent-windows-x86_64.exe" }
+    )
+    $modCopy = $null
+    if ($Mod) {
+        New-Item -ItemType Directory "$root\mod-input" | Out-Null
+        $modCopy = Join-Path "$root\mod-input" (Split-Path $Mod -Leaf)
+        $copies += @{ Source = $Mod; Destination = $modCopy }
+    }
+    Check 'Stage exact supplied candidate bytes' {
+        foreach ($copy in $copies) {
+            $expected = (Get-FileHash -LiteralPath $copy.Source -Algorithm SHA256).Hash
+            Copy-Item -LiteralPath $copy.Source -Destination $copy.Destination
+            if ((Get-FileHash -LiteralPath $copy.Destination -Algorithm SHA256).Hash -ne $expected) {
+                throw "Staged candidate differs from supplied $($copy.Source)"
+            }
+        }
+        'all staged candidate copies match their input SHA-256'
+    }
     $base = 'http://127.0.0.1:25601/'
     $files = foreach ($role in 'server', 'agent') {
         $path = "$root\release\moddedmc-$role-windows-x86_64.exe"
@@ -161,14 +184,14 @@ try {
     $env:MODDEDMC_HOME = "$root\home"
     Check 'Installer runs silently' {
         $script:installAttempted = $true
-        $p = Start-Process $Installer -ArgumentList '/S', "/D=$root\app" -PassThru -Wait
+        $p = Start-Process $installerCopy -WorkingDirectory $root -ArgumentList '/S', "/D=$root\app" -PassThru -Wait
         if ($p.ExitCode) { throw "exit code $($p.ExitCode)" }
         if (-not (Test-Path "$root\app\moddedMC.exe")) { throw 'moddedMC.exe not installed' }
         "installed to $root\app"
     }
 
     Check 'First launch installs the server files' {
-        $script:app = Start-Process "$root\app\moddedMC.exe" -PassThru
+        $script:app = Start-Process "$root\app\moddedMC.exe" -WorkingDirectory "$root\app" -PassThru
         Wait-Until { (Get-Content "$appData\runtime\version.txt" -ErrorAction SilentlyContinue) -eq 'v0.0.0-fresh' } 120 'version.txt'
         foreach ($role in 'server', 'agent') {
             $got = (Get-FileHash "$appData\runtime\moddedmc-$role.exe" -Algorithm SHA256).Hash
@@ -205,12 +228,12 @@ try {
         "motd and max players saved"
     }
 
-    if ($Mod) {
+    if ($modCopy) {
         Check 'Add a drop-in mod' {
-            $name = Split-Path $Mod -Leaf
-            Invoke-FreshApi -Method Put "/v1/servers/fresh/mods/$name" -InFile $Mod -ContentType application/octet-stream | Out-Null
+            $name = Split-Path $modCopy -Leaf
+            Invoke-FreshApi -Method Put "/v1/servers/fresh/mods/$name" -InFile $modCopy -ContentType application/octet-stream | Out-Null
             $staged = @(Invoke-FreshApi "/v1/servers/fresh/mods" | Where-Object file -ceq $name)
-            if ($staged.Count -ne 1 -or $staged[0].bytes -ne (Get-Item -LiteralPath $Mod).Length) { throw 'Drop-in mod was not staged exactly once' }
+            if ($staged.Count -ne 1 -or $staged[0].bytes -ne (Get-Item -LiteralPath $modCopy).Length) { throw 'Drop-in mod was not staged exactly once' }
             $staged[0] | ConvertTo-Json -Compress -Depth 3
         }
     }
@@ -268,7 +291,7 @@ try {
         Check 'Uninstaller runs silently' {
             $uninstaller = "$root\app\uninstall.exe"
             if (-not (Test-Path -LiteralPath $uninstaller -PathType Leaf)) { throw 'uninstall.exe not installed' }
-            $p = Start-Process $uninstaller -ArgumentList '/S' -PassThru -Wait
+            $p = Start-Process $uninstaller -WorkingDirectory "$root\app" -ArgumentList '/S' -PassThru -Wait
             if ($p.ExitCode -ne 0) { throw "exit code $($p.ExitCode)" }
             Wait-Until { -not (Test-Path "$root\app\moddedMC.exe") } 30 'files to go'
             "exit code $($p.ExitCode)"

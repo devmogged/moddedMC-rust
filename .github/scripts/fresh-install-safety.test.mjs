@@ -29,7 +29,13 @@ test("fresh-install smoke gates all writes and keeps user app data intact", () =
   assert.doesNotMatch(source, /Rename-Item|Remove-Item[^\n]*\$appData/);
   assert.deepEqual([...source.matchAll(/Remove-Item[^\n]*/g)].map(m => m[0]),
     ["Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue"]);
-  assert.ok(source.indexOf("$script:installAttempted = $true") < source.indexOf("Start-Process $Installer"));
+  assert.ok(source.indexOf("$script:installAttempted = $true") < source.indexOf("Start-Process $installerCopy"));
+  assert.match(source, /Copy-Item -LiteralPath \$copy\.Source -Destination \$copy\.Destination/);
+  assert.match(source, /Get-FileHash -LiteralPath \$copy\.Destination -Algorithm SHA256/);
+  assert.match(source, /Start-Process \$installerCopy -WorkingDirectory \$root/);
+  assert.match(source, /Start-Process "\$root\\app\\moddedMC\.exe" -WorkingDirectory "\$root\\app"/);
+  assert.doesNotMatch(source, /Start-Process \$Installer\b/);
+  assert.match(source, /-InFile \$modCopy -ContentType application\/octet-stream/);
 });
 
 test("fresh-install smoke only sends local requests and stops its identified processes", () => {

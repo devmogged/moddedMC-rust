@@ -69,8 +69,8 @@ function Check($name, [scriptblock] $test, [switch] $NonBlocking) {
     try { $detail = & $test; $results.Add([pscustomobject]@{check=$name; result='PASS'; detail="$detail"}) }
     catch { $results.Add([pscustomobject]@{check=$name; result='FAIL'; detail=$_.Exception.Message}) }
 }
-function Start-Process([string] $FilePath, [string[]] $ArgumentList, [switch] $PassThru, [switch] $Wait) {
-    if (-not $PassThru -or -not $Wait -or ($ArgumentList -join ' ') -ne '/S' -or
+function Start-Process([string] $FilePath, [string] $WorkingDirectory, [string[]] $ArgumentList, [switch] $PassThru, [switch] $Wait) {
+    if (-not $PassThru -or -not $Wait -or (Resolve-Path -LiteralPath $WorkingDirectory).Path -ne (Resolve-Path -LiteralPath $app).Path -or ($ArgumentList -join ' ') -ne '/S' -or
             -not (Test-Path -LiteralPath $FilePath -PathType Leaf)) { throw 'bad stub invocation' }
     $script:launches += 1
     if ($Mode -ne 'lingering') { Remove-Item -LiteralPath $appExecutable }
