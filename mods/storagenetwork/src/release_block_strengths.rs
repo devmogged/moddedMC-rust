@@ -1,0 +1,4 @@
+// Generated from released literal block properties strength arguments.
+// Native material registration and superclass behavior remain caller-owned.
+
+pub(crate) const CABLE_HARDNESS: f32 = f32::from_bits(0x3e4c_cccd);

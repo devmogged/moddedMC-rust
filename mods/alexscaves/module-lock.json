@@ -11,6 +11,13 @@
       },
       "sha256": "5a3b73a2ecf8175253f6fa4c9e1248b0813c7ce8207ae8d474317c7fd4e3c68c"
     },
+    "block_strengths": {
+      "path": "src/release_block_strengths.rs",
+      "rules": {
+        "block_strengths-rules.json": "3f226df769fddbd6b7644db350f43567d7c467989e87feb05ec6e8b23632756e"
+      },
+      "sha256": "2ff5cf458726afe7d4018a849079621c132137dd0b79149a2c5f6e1c7833e365"
+    },
     "book": {
       "path": "src/release_book.rs",
       "rules": {
