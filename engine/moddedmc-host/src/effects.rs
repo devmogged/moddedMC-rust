@@ -3016,9 +3016,6 @@ fn before_victim(
         return false;
     };
     let kind = victim.get_entity().entity_type.resource_name;
-    if crate::mobs::registered_kind(victim).is_some() {
-        return false;
-    }
     let bolt: &dyn EntityBase = bolt;
     for &(registered, callback) in callbacks.iter() {
         if registered != kind {
@@ -3028,6 +3025,7 @@ fn before_victim(
         // this dispatcher, but no second mod should receive that obsolete borrow.
         let entity = victim.get_entity();
         if entity.is_removed()
+            || crate::mobs::registered_kind(victim).is_some()
             || !world
                 .get_entity_by_id(entity.entity_id)
                 .is_some_and(|live| ptr::addr_eq(live.as_ref(), victim))
