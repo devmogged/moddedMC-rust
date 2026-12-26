@@ -254,16 +254,9 @@ jobs:
       - name: Run engine tests if present
         working-directory: engine
         shell: bash
-        env:
-          # Diagnostic draft only: identical tests, retain successful as well as failed samples' output.
-          ARCHIVE_PHASE_DIAGNOSTIC: ${{ github.event_name == 'pull_request' && github.head_ref == 'dot/archive-drop-phase-3085' && github.event.pull_request.head.repo.full_name == github.repository }}
         run: |
           if grep -rqE '#\[([a-zA-Z0-9_]+::)?test\]' moddedmc-host moddedmc-bot harness packs world-converter 2>/dev/null; then
-            if [[ "$ARCHIVE_PHASE_DIAGNOSTIC" == true ]]; then
-              cargo test --workspace --lib --bins --tests -- --nocapture
-            else
-              cargo test --workspace --lib --bins --tests
-            fi
+            cargo test --workspace --lib --bins --tests
           else
             echo "No engine unit/integration tests present; skipping cargo test."
           fi

@@ -8,7 +8,7 @@ use pumpkin_data::{
 };
 use pumpkin_nbt::compound::NbtCompound;
 use pumpkin_util::world_seed::Seed;
-use std::{cell::RefCell, path::Path, sync::Arc};
+use std::{cell::RefCell, io::Write, path::Path, sync::Arc};
 
 thread_local! {
     static PHASE: RefCell<String> = const { RefCell::new(String::new()) };
@@ -31,8 +31,11 @@ struct PhaseTrace;
 impl Drop for PhaseTrace {
     fn drop(&mut self) {
         TRACE.with_borrow(|steps| {
+            let mut output = std::io::stderr().lock();
             for (index, step) in steps.iter().enumerate() {
-                eprintln!("archive diagnostic step={index} phase={step}");
+                if writeln!(output, "archive diagnostic step={index} phase={step}").is_err() {
+                    break;
+                }
             }
         });
     }
@@ -60,10 +63,11 @@ fn guarded_archive_drops_require_the_live_source_and_exact_archive() -> std::io:
         let passed = child.status.success()
             && stdout.contains(&format!("test {child_name} ... ok"))
             && stdout.contains("test result: ok. 1 passed; 0 failed;");
-        println!(
+        writeln!(
+            std::io::stdout().lock(),
             "archive diagnostic sample={sample} passed={passed} status={}\n{stdout}\n{stderr}",
             child.status
-        );
+        )?;
         failed |= !passed;
     }
     assert!(
