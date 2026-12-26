@@ -1,0 +1,128 @@
+name: Saints Raevyx pending family handoff (draft only)
+
+# Exact isolated draft-only verification of saved pending family handoff on the
+# existing stock host. No publishing or required-gate change; remove before merge.
+on:
+  pull_request:
+    types: [synchronize]
+    paths: [".github/workflows/saints-raevyx-family-proof.yml"]
+permissions:
+  contents: read
+jobs:
+  pair:
+    if: github.repository == 'devmogged/moddedMC-rust' && github.event.pull_request.number == 5080 && github.event.pull_request.draft == true && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.base.repo.full_name == github.repository && github.event.pull_request.head.ref == 'dot/saints-raevyx-pending-family' && github.event.pull_request.base.ref == 'main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      MODDEDMC_PACKAGED_ASSETS_ONLY: '1'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Exercise actual three-boot family handoff on the exact stock host
+        run: |
+          set -euo pipefail
+          merge=$(git rev-parse HEAD)
+          head=$(python3 -c 'import json,os; print(json.load(open(os.environ["GITHUB_EVENT_PATH"]))["pull_request"]["head"]["sha"])')
+          product=90c40cc689ffb64a428dcdc606357d432d087462
+          base=7f9d6474fbdba8fe35fd7e8e9d4e74ade72a39c2
+          host_rev=6d135d36149832415b87a4e6645d8ad9ac02a855
+          test "$(git rev-parse "$merge^2")" = "$head"
+          test "$(git rev-parse "$head^")" = "$product"
+          test "$(git rev-parse "$product^")" = "d98657161991dd197114e1add3041e6be3f4abe1"
+          test "$(git rev-parse "$product^^")" = "24aefec1af3401279d0b176a4b1c9099d03e3868"
+          test "$(git rev-parse "$product^^^")" = "$base"
+          test "$(git rev-parse "$product^{tree}")" = "a3bcf933303aa14fcf780195a755fb199d6ab513"
+          test "$(git diff --name-only "$product" "$head")" = ".github/workflows/saints-raevyx-family-proof.yml"
+          test "$(git diff --name-only "$base" "$product")" = "$(printf '%s\n' scripts/qualify-saints-raevyx-family.sh scripts/saints_family_handoff_receipt.py scripts/test_port_saints_family_handoff_receipt.py tests/scenarios/saints-dragons-raevyx-pending-family.txt)"
+          for path in .cargo .gitmodules rust-toolchain.toml Cargo.toml Cargo.lock api shared host packer packs engine engine/.cargo engine/Cargo.toml engine/Cargo.lock engine/moddedmc-host engine/moddedmc-bot engine/packs engine/pumpkin; do
+              test "$(git rev-parse "$host_rev:$path")" = "$(git rev-parse "$base:$path")"
+          done
+          test "$(git rev-parse "$base:engine/pumpkin")" = 876ed03cefe10107e595fd8aafaf137ba7d39b6f
+          trap 'git checkout --detach "$merge"' EXIT
+          pair=$(mktemp -d "$RUNNER_TEMP/saints-raevyx-family-stock.XXXXXXXX")
+          curl --proto '=https' --proto-redir '=https' --fail --silent --show-error --location --max-time 180 --max-filesize 30872584 \
+              "https://github.com/devmogged/moddedMC-rust/releases/download/linux-binaries/linux-x86_64-$host_rev.tar.gz" \
+              --output "$pair/host.tar.gz"
+          test "$(wc -c < "$pair/host.tar.gz" | tr -d '[:space:]')" = 30872584
+          printf '%s  %s\n' 102e02ca3c5ef4c150698de3487931a0745a2ce57c515ca07cab2678f9fd9a20 "$pair/host.tar.gz" | sha256sum -c -
+          python3 - "$pair/host.tar.gz" "$pair/host" "$host_rev" <<'PY'
+          from pathlib import Path
+          import shutil
+          import sys
+          import tarfile
+          
+          destination = Path(sys.argv[2])
+          destination.mkdir()
+          expected = {"pack-dev", "moddedmc-bot", "commit.txt"}
+          with tarfile.open(sys.argv[1], "r:gz") as archive:
+              entries = archive.getmembers()
+              if len(entries) != 3 or {m.name for m in entries} != expected:
+                  raise ValueError("unexpected official host archive")
+              for member in entries:
+                  bound = 128 if member.name == "commit.txt" else 256 * 1024 * 1024
+                  if not member.isfile() or not 0 < member.size <= bound:
+                      raise ValueError("unexpected official member")
+                  path = destination / member.name
+                  with archive.extractfile(member) as source, path.open("xb") as output:
+                      shutil.copyfileobj(source, output)
+                  if path.stat().st_size != member.size:
+                      raise ValueError("truncated official member")
+                  if member.name != "commit.txt":
+                      path.chmod(0o700)
+          if (destination / "commit.txt").read_text(encoding="ascii").strip() != sys.argv[3]:
+              raise ValueError("wrong official build revision")
+          PY
+          sha256sum "$pair/host/pack-dev" "$pair/host/moddedmc-bot"
+          git checkout --detach "$product"
+          test "$(git rev-parse HEAD)" = "$product"
+          test "$(git rev-parse "$product:mods/saints-dragons")" = 38c1c43a3246874612fff31b578227087d27ce2f
+          if git ls-tree -r --name-only "$product" -- mods/saints-dragons | grep -Ei '\.(ogg|wav|mp3|flac|m4a|opus|aac|mid|midi)$'; then
+              echo 'Audio inputs are outside this qualification' >&2
+              exit 1
+          fi
+          export CARGO_TARGET_DIR="$pair/stock-target"
+          cargo build --locked --profile pack -p saints-dragons
+          CARGO_NET_OFFLINE=true pwsh -NoProfile -File scripts/pack-mod.ps1 -Crate saints-dragons -OutDir "$pair/stock"
+          git diff --exit-code -- Cargo.lock
+          sha256sum "$CARGO_TARGET_DIR/pack/libsaints_dragons.so" "$pair/stock/saints-dragons.mmc"
+          python3 - "$pair" <<'PY'
+          from pathlib import Path
+          import hashlib
+          import json
+          import sys
+          import zipfile
+          
+          work = Path(sys.argv[1])
+          library = "linux-x86_64.so"
+          expected_lib = "35174d66290a4346dc1280ef226a2570467d146b3cc811e5e6450b3c1c3bc7a6"
+          expected_meta = "24613d6f32f1f9266338614fe041eda4a55eb672d6a8948de38ca6ddd811fd51"
+          def digest(data):
+              return hashlib.sha256(data).hexdigest()
+          def unique_object(pairs):
+              values = {}
+              for key, value in pairs:
+                  if key in values:
+                      raise ValueError("duplicate manifest key")
+                  values[key] = value
+              return values
+          def nonfinite_constant(value):
+              raise ValueError("nonfinite manifest number")
+          with zipfile.ZipFile(work / "stock" / "saints-dragons.mmc") as archive:
+              names = archive.namelist()
+              if any(i.orig_filename != i.filename for i in archive.infolist()):
+                  raise ValueError("noncanonical package member name")
+              if len(names) != 368 or len(names) != len(set(names)) or library not in names or "mod.json" not in names:
+                  raise ValueError("unexpected Saints package members")
+              if any(Path(n).suffix.lower() in {".ogg", ".wav", ".mp3", ".flac", ".m4a", ".opus", ".aac", ".mid", ".midi"} for n in names):
+                  raise ValueError("audio not permitted in this proof")
+              raw = archive.read("mod.json")
+              metadata = json.loads(raw, object_pairs_hook=unique_object, parse_constant=nonfinite_constant)
+              canonical = digest(json.dumps(metadata, sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False).encode("utf-8"))
+              built = work / "stock-target" / "pack" / "libsaints_dragons.so"
+              if metadata.get("id") != "saints-dragons" or canonical != expected_meta or digest(archive.read(library)) != expected_lib or digest(built.read_bytes()) != expected_lib:
+                  raise ValueError("wrong normal stock Saints artifact")
+              print(f"Exact prior native library and semantic manifest; raw manifest={digest(raw)}; 368 unique members, no audio")
+          PY
+          bash scripts/qualify-saints-raevyx-family.sh "$pair/host/pack-dev" "$pair/host/moddedmc-bot" "$pair/stock/saints-dragons.mmc"
