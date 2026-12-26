@@ -120,8 +120,15 @@ bot inventory-click 82 shift-left
 await 10 \[bot\] did: inventory-click 82 shift-left$
 bot expect inventory-within 12 slot 0 minecraft:paper 1
 await 14 \[bot\] did: expect inventory-within 12 slot 0 minecraft:paper 1$
-bot inventory-click 45 left
-await 10 \[bot\] did: inventory-click 45 left$
+await-cmd 12 \bGUEST_LINK_INCEPTION_PAID_BEFORE_REOPEN$ && execute if entity @a[name=Wearer,gamemode=survival,nbt={SelectedItemSlot:0},limit=1] if data entity Wearer Inventory[{Slot:0b,id:"sophisticatedbackpacks:iron_backpack",count:1,components:{"minecraft:custom_data":{GuestLinkParent:1900}}}].components."minecraft:custom_data"."moddedmc:data" unless data entity Wearer Inventory[{Slot:1b}] run say GUEST_LINK_INCEPTION_PAID_BEFORE_REOPEN
+# The upgrade editor may have a deferred redraw after its real paid install.
+# Close it and reopen the same actual selected parent, requiring a new cargo frame.
+bot inventory-close
+await 10 \[bot\] did: inventory-close$
+bot use-item main
+await 10 \[bot\] did: use-item main$
+bot expect inventory-within 12 menu 90
+await 14 \[bot\] expect inventory ok menu 90$
 bot expect inventory-within 12 slot 47 minecraft:bundle 1
 await 14 \[bot\] did: expect inventory-within 12 slot 47 minecraft:bundle 1$
 bot inventory-click 85 shift-left
