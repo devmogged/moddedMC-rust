@@ -289,6 +289,17 @@ fn native_target_change(
     {
         return crate::confection_oven::oven_born(mob);
     }
+    // Gumbeeper's new direct Revenge goal must respect the release's
+    // actual live Licowitch ownership, without changing its existing searches.
+    if reason == target_reason::RETALIATION
+        && crate::mob_catalog::logical_entity_id(mob) == crate::gumbeeper::ID
+    {
+        return !crate::licowitch::owner_spares(
+            world,
+            crate::licowitch::live_owner(world, mob),
+            candidate,
+        );
+    }
     if !matches!(
         reason,
         target_reason::RETALIATION | target_reason::ALLY_RETALIATION

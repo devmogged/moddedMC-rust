@@ -1,0 +1,146 @@
+# Real paid ordinary Gumbeeper direct retaliation: the initial close quarry is genuinely attacked; a separate farther Survival striker pays one hit.
+# Both exact players remain live; source-owned retaliation may supersede proactive selection. No authored target or possession, no alert/other idle goals claim.
+# -Seed 12345
+mods target/mods/alexscaves.mmc
+start frozen
+cmd difficulty normal
+cmd time set midnight
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd forceload add 1056 1056 1087 1087
+await-cmd 35 GUM_REPRISAL_LOADED$ && execute if loaded 1063 101 1067 if loaded 1076 101 1067 run say GUM_REPRISAL_LOADED
+cmd fill 1058 100 1058 1085 100 1080 minecraft:stone
+cmd fill 1058 101 1058 1085 108 1080 minecraft:air
+cmd setblock 1062 101 1067 minecraft:dispenser[facing=east]
+cmd item replace block 1062 101 1067 container.0 with alexscaves:spawn_egg_gumbeeper[minecraft:custom_data={GumRevengeEgg:911}]
+await-cmd 12 GUM_REPRISAL_EGG_PREIMAGE$ && execute if data block 1062 101 1067 Items[{Slot:0b,id:"alexscaves:spawn_egg_gumbeeper",count:1,components:{"minecraft:custom_data":{GumRevengeEgg:911}}}] unless entity @e[type=alexscaves:gumbeeper] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GumRevengeEgg:911}}}}] run say GUM_REPRISAL_EGG_PREIMAGE
+await-cmd 12 The game time is 0 tick\(s\)$ && time query gametime
+cmd setblock 1062 102 1067 minecraft:redstone_block
+cmd tick step 10
+await-cmd 20 The game time is 10 tick\(s\)$ && time query gametime
+await-cmd 12 ^Test passed\. Count: 1$ && execute positioned 1063.5 101 1067.5 if entity @e[type=alexscaves:gumbeeper,distance=..0.3]
+cmd tag @e[type=alexscaves:gumbeeper,limit=1] add revenge_primary
+await-cmd 12 GUM_REPRISAL_EGG_PAID$ && execute unless data block 1062 101 1067 Items[0] if entity @e[type=alexscaves:gumbeeper,tag=revenge_primary,limit=1] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GumRevengeEgg:911}}}}] unless data entity @e[type=alexscaves:gumbeeper,tag=revenge_primary,limit=1] last_hurt_by_mob run say GUM_REPRISAL_EGG_PAID
+cmd setblock 1062 102 1067 minecraft:air
+cmd setblock 1062 101 1067 minecraft:air
+cmd data merge entity @e[type=alexscaves:gumbeeper,tag=revenge_primary,limit=1] {PersistenceRequired:1b}
+cmd attribute @e[type=alexscaves:gumbeeper,tag=revenge_primary,limit=1] minecraft:movement_speed base set 0
+cmd attribute @e[type=alexscaves:gumbeeper,tag=revenge_primary,limit=1] minecraft:knockback_resistance base set 1
+await-cmd 12 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:gumbeeper,tag=revenge_primary,limit=1] UUID
+await-cmd 12 following entity data: \[.*d\]$ && data get entity @e[type=alexscaves:gumbeeper,tag=revenge_primary,limit=1] Pos
+await-cmd 12 following entity data: 14(?:\.0)?f$ && data get entity @e[type=alexscaves:gumbeeper,tag=revenge_primary,limit=1] Health
+# Hold movement with ordinary zero movement-speed attribute, not NoAI or a fabricated target. This isolates the two real target identities.
+botstart striker
+await 30 \[bot\] joined as striker
+bot physics manual
+botselect striker
+cmd gamemode spectator striker
+cmd tp striker 1066.0 101 1067.5 90 0
+await 20 \[bot\] teleported to .*1066\.0.*1067\.5
+botstart quarry
+await 30 \[bot\] joined as quarry
+bot physics manual
+botselect quarry
+cmd gamemode survival quarry
+cmd tp quarry 1063.5 101 1069.25 180 0
+await 20 \[bot\] teleported to .*1063\.5.*1069\.25
+cmd attribute quarry minecraft:knockback_resistance base set 1
+cmd attribute striker minecraft:knockback_resistance base set 1
+await-cmd 12 GUM_REPRISAL_INITIAL_QUARRY$ && execute at @e[type=alexscaves:gumbeeper,tag=revenge_primary,limit=1] if entity @a[name=quarry,gamemode=survival,distance=1.5..2,limit=1] if entity @a[name=striker,gamemode=spectator,distance=2.25..2.9,limit=1] unless data entity @e[type=alexscaves:gumbeeper,tag=revenge_primary,limit=1] {NoAI:1b} if data entity quarry {Health:20f} if data entity striker {Health:20f} run say GUM_REPRISAL_INITIAL_QUARRY
+await-cmd 12 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:gumbeeper,tag=revenge_primary,limit=1] UUID
+await-cmd 12 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity quarry UUID
+await-cmd 12 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity striker UUID
+cmd tick step 65
+await-cmd 20 The game time is 75 tick\(s\)$ && time query gametime
+await-cmd 12 GUM_REPRISAL_PROACTIVE_REAL$ && execute if entity @e[type=alexscaves:gumbeeper,tag=revenge_primary,limit=1] unless data entity @e[type=alexscaves:gumbeeper,tag=revenge_primary,limit=1] last_hurt_by_mob if data entity quarry last_hurt_by_mob if data entity striker {Health:20f} run say GUM_REPRISAL_PROACTIVE_REAL
+await-cmd 12 following entity data: (?:16|12|8)f$ && data get entity quarry Health
+await-cmd 12 following entity data: 20(?:\.0)?f$ && data get entity striker Health
+await-cmd 12 following entity data: 14(?:\.0)?f$ && data get entity @e[type=alexscaves:gumbeeper,tag=revenge_primary,limit=1] Health
+await-cmd 12 following entity data: [3-5]b$ && data get entity @e[type=alexscaves:gumbeeper,tag=revenge_primary,limit=1] data."alexscaves:gumbeeper_ammo"[0]
+await-cmd 12 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity quarry last_hurt_by_mob
+await-cmd 12 following entity data: \[.*d\]$ && data get entity quarry Pos
+await-cmd 12 following entity data: \[.*d\]$ && data get entity striker Pos
+# Retire only residual already-emitted balls after the real first injury, so a later hit cannot come from that earlier volley.
+cmd execute if entity @e[type=alexscaves:gumball] run kill @e[type=alexscaves:gumball]
+await-cmd 12 ^Test passed$ && execute unless entity @e[type=alexscaves:gumball]
+cmd tp quarry 1063.5 101 1069.25 180 0
+botselect quarry
+await 20 \[bot\] teleported to .*1063\.5.*1069\.25
+cmd gamemode survival striker
+cmd tp striker 1066.0 101 1067.5 90 0
+botselect striker
+await 20 \[bot\] teleported to .*1066\.0.*1067\.5
+cmd item replace entity striker hotbar.0 with minecraft:wooden_sword[minecraft:damage=7,minecraft:custom_data={GumRevengeBlade:912}]
+bot hotbar 0
+await 10 \[bot\] did: hotbar 0$
+bot expect entity-within 15 minecraft:creeper near 1063.5 101 1067.5 within 0.3 count 1
+await 20 ^\[bot\] expect entity ok minecraft:creeper near 1063\.5 101 1067\.5 within 0\.3 count 1 \(1 visible\)$
+await 20 ^\[bot\] did: expect entity-within 15 minecraft:creeper near 1063\.5 101 1067\.5 within 0\.3 count 1$
+await-cmd 12 GUM_REPRISAL_DISTANCE_PREIMAGE$ && execute at @e[type=alexscaves:gumbeeper,tag=revenge_primary,limit=1] if entity @a[name=quarry,gamemode=survival,distance=1.5..2,limit=1] if entity @a[name=striker,gamemode=survival,distance=2.25..2.9,nbt={SelectedItemSlot:0},limit=1] if data entity striker Inventory[{Slot:0b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:damage":7,"minecraft:custom_data":{GumRevengeBlade:912}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GumRevengeBlade:912}}}}] unless entity @e[type=alexscaves:gumball] unless data entity @e[type=alexscaves:gumbeeper,tag=revenge_primary,limit=1] last_hurt_by_mob run say GUM_REPRISAL_DISTANCE_PREIMAGE
+await-cmd 12 following entity data: (?:16|12|8)f$ && data get entity quarry Health
+await-cmd 12 following entity data: 20(?:\.0)?f$ && data get entity striker Health
+await-cmd 12 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:gumbeeper,tag=revenge_primary,limit=1] UUID
+await-cmd 12 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity quarry UUID
+await-cmd 12 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity striker UUID
+await-cmd 12 The game time is 75 tick\(s\)$ && time query gametime
+bot attack minecraft:creeper 1063.5 101 1067.5
+await 10 \[bot\] did: attack minecraft:creeper 1063\.5 101 1067\.5
+await-cmd 12 GUM_REPRISAL_PHYSICAL_STRIKER_PAID$ && execute if entity @a[name=quarry,gamemode=survival,limit=1] if entity @a[name=striker,gamemode=survival,limit=1] if entity @e[type=alexscaves:gumbeeper,tag=revenge_primary,limit=1] unless data entity @e[type=alexscaves:gumbeeper,tag=revenge_primary,limit=1] {NoAI:1b} if data entity @e[type=alexscaves:gumbeeper,tag=revenge_primary,limit=1] {PersistenceRequired:1b} if data entity striker Inventory[{Slot:0b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:damage":8,"minecraft:custom_data":{GumRevengeBlade:912}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GumRevengeBlade:912}}}}] if data entity @e[type=alexscaves:gumbeeper,tag=revenge_primary,limit=1] last_hurt_by_mob run say GUM_REPRISAL_PHYSICAL_STRIKER_PAID
+await-cmd 12 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:gumbeeper,tag=revenge_primary,limit=1] last_hurt_by_mob
+await-cmd 12 following entity data: (?:[1-9]|1[0-3])(?:\.\d+)?f$ && data get entity @e[type=alexscaves:gumbeeper,tag=revenge_primary,limit=1] Health
+await-cmd 12 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:gumbeeper,tag=revenge_primary,limit=1] UUID
+await-cmd 12 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity quarry UUID
+await-cmd 12 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity striker UUID
+await-cmd 12 The game time is 75 tick\(s\)$ && time query gametime
+cmd tick step 30
+await-cmd 20 The game time is 105 tick\(s\)$ && time query gametime
+await-cmd 12 GUM_REPRISAL_FARTHER_RETALIATION$ && execute if entity @a[name=quarry,gamemode=survival,limit=1] if entity @a[name=striker,gamemode=survival,limit=1] if entity @e[type=alexscaves:gumbeeper,tag=revenge_primary,limit=1] unless data entity @e[type=alexscaves:gumbeeper,tag=revenge_primary,limit=1] {NoAI:1b} if data entity @e[type=alexscaves:gumbeeper,tag=revenge_primary,limit=1] {PersistenceRequired:1b} if data entity striker Inventory[{Slot:0b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:damage":8,"minecraft:custom_data":{GumRevengeBlade:912}}}] if data entity striker last_hurt_by_mob unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GumRevengeBlade:912}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GumRevengeEgg:911}}}}] run say GUM_REPRISAL_FARTHER_RETALIATION
+await-cmd 12 following entity data: (?:16|12|8)f$ && data get entity quarry Health
+await-cmd 12 following entity data: (?:16|12)f$ && data get entity striker Health
+await-cmd 12 following entity data: (?:[1-9]|1[0-3])(?:\.\d+)?f$ && data get entity @e[type=alexscaves:gumbeeper,tag=revenge_primary,limit=1] Health
+await-cmd 12 following entity data: [1-4]b$ && data get entity @e[type=alexscaves:gumbeeper,tag=revenge_primary,limit=1] data."alexscaves:gumbeeper_ammo"[0]
+await-cmd 12 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity striker last_hurt_by_mob
+await-cmd 12 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity quarry last_hurt_by_mob
+await-cmd 12 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:gumbeeper,tag=revenge_primary,limit=1] last_hurt_by_mob
+await-cmd 12 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:gumbeeper,tag=revenge_primary,limit=1] UUID
+await-cmd 12 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity quarry UUID
+await-cmd 12 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity striker UUID
+await-cmd 12 following entity data: \[.*d\]$ && data get entity quarry Pos
+await-cmd 12 following entity data: \[.*d\]$ && data get entity striker Pos
+await-cmd 12 following entity data: \[.*d\]$ && data get entity @e[type=alexscaves:gumbeeper,tag=revenge_primary,limit=1] Pos
+# The actual final raw close-quarry health must equal its pre-striker readout, and the farther player's injury and both last-hurt UUIDs must match the same native actors. The regexes alone are not that comparison.
+cmd execute if entity @e[type=alexscaves:gumball] run kill @e[type=alexscaves:gumball]
+await-cmd 12 ^Test passed$ && execute unless entity @e[type=alexscaves:gumball]
+await-cmd 12 The game time is 105 tick\(s\)$ && time query gametime
+botselect quarry
+bot quit
+botselect striker
+bot quit
+stop
+start frozen
+cmd difficulty normal
+cmd forceload add 1056 1056 1087 1087
+botstart striker
+await 30 \[bot\] joined as striker
+bot physics manual
+botstart quarry
+await 30 \[bot\] joined as quarry
+bot physics manual
+await-cmd 35 GUM_REPRISAL_COLD_CUSTODY$ && execute if entity @a[name=quarry,gamemode=survival,limit=1] if entity @a[name=striker,gamemode=survival,limit=1] if entity @e[type=alexscaves:gumbeeper,tag=revenge_primary,limit=1] unless data entity @e[type=alexscaves:gumbeeper,tag=revenge_primary,limit=1] {NoAI:1b} if data entity @e[type=alexscaves:gumbeeper,tag=revenge_primary,limit=1] {PersistenceRequired:1b} if data entity striker Inventory[{Slot:0b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:damage":8,"minecraft:custom_data":{GumRevengeBlade:912}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GumRevengeBlade:912}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GumRevengeEgg:911}}}}] unless entity @e[type=alexscaves:gumball] if loaded 1063 101 1067 run say GUM_REPRISAL_COLD_CUSTODY
+await-cmd 12 following entity data: (?:16|12|8)f$ && data get entity quarry Health
+await-cmd 12 following entity data: (?:16|12)f$ && data get entity striker Health
+await-cmd 12 following entity data: (?:[1-9]|1[0-3])(?:\.\d+)?f$ && data get entity @e[type=alexscaves:gumbeeper,tag=revenge_primary,limit=1] Health
+await-cmd 12 following entity data: [1-4]b$ && data get entity @e[type=alexscaves:gumbeeper,tag=revenge_primary,limit=1] data."alexscaves:gumbeeper_ammo"[0]
+await-cmd 12 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:gumbeeper,tag=revenge_primary,limit=1] UUID
+await-cmd 12 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity quarry UUID
+await-cmd 12 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity striker UUID
+await-cmd 12 following entity data: \[.*d\]$ && data get entity @e[type=alexscaves:gumbeeper,tag=revenge_primary,limit=1] Pos
+await-cmd 12 following entity data: \[.*d\]$ && data get entity quarry Pos
+await-cmd 12 following entity data: \[.*d\]$ && data get entity striker Pos
+await-cmd 12 The game time is 105 tick\(s\)$ && time query gametime
+reject-log (?i)panicked|failed to register|unknown entity|\[bot\] error
+botselect quarry
+bot quit
+botselect striker
+bot quit
+stop
