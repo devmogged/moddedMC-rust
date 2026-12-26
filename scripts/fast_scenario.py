@@ -865,6 +865,10 @@ def run_scenario(
         if required_mmc_count is not None and sum(p.suffix.lower() == ".mmc" for p in archives) != required_mmc_count:
             raise RuntimeError(f"expected {required_mmc_count} .mmc packages in {staged_dir}")
         env = os.environ.copy()
+        # Bound per-server worker pools when unset so concurrent lanes do not
+        # oversubscribe shared hosts (callers can still override explicitly).
+        env.setdefault("RAYON_NUM_THREADS", "2")
+        env.setdefault("TOKIO_WORKER_THREADS", "2")
         if frozen:
             env["MODDEDMC_HARNESS_START_FROZEN"] = "1"
         else:
