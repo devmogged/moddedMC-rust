@@ -14,6 +14,7 @@ bot physics manual
 await 10 \[bot\] did: physics manual
 cmd gamemode survival alice
 cmd tp alice 1032.5 201 1032.5
+await-cmd 20 ^Test passed\. Count: 1$ && execute if entity @a[name=alice,x=1032.5,y=201,z=1032.5,distance=..0.2]
 cmd item replace entity alice hotbar.0 with minecraft:emerald 64
 await-cmd 15 Found 64 matching item && clear alice minecraft:emerald 0
 bot cmd recruitsclaim create Garden

@@ -20,9 +20,12 @@ case_run() {
     local scenario=$1 world=$2 port=$3
     local exact=()
     if [[ "$scenario" == recruits-territory-events ]]; then exact=(-RequiredMmcCount 1); fi
-    pwsh -NoProfile -File scripts/scenario.ps1 -Scenario "tests/scenarios/$scenario.txt" \
+    if ! pwsh -NoProfile -File scripts/scenario.ps1 -Scenario "tests/scenarios/$scenario.txt" \
         -RunDir "$world" -Port "$port" -Keep -NoCache -FailFast -Seed 1799152104185914547 \
-        -Exe "$host" -BotExe "$bot" -ModsDirectory "$(realpath "$tmp/packages")" "${exact[@]}"
+        -Exe "$host" -BotExe "$bot" -ModsDirectory "$(realpath "$tmp/packages")" "${exact[@]}"; then
+        if [[ -s "$world/scenario.log" ]]; then tail -n 180 "$world/scenario.log" | cut -c1-700; fi
+        return 1
+    fi
 }
 case_run recruits-territory-events "$tmp/base-world" 30816
 case_run recruits-territory-actors "$tmp/queued-world" 30820

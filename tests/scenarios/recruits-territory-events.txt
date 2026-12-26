@@ -16,6 +16,7 @@ bot physics manual
 await 10 \[bot\] did: physics manual
 cmd gamemode survival alice
 cmd tp alice 1032.5 201 1032.5
+await-cmd 20 ^Test passed\. Count: 1$ && execute if entity @a[name=alice,x=1032.5,y=201,z=1032.5,distance=..0.2]
 cmd item replace entity alice hotbar.0 with minecraft:emerald 64
 await-cmd 15 Found 64 matching item && clear alice minecraft:emerald 0
 bot cmd recruitsclaim create Garden
@@ -23,17 +24,31 @@ await 20 Created claim #[0-9]+ Garden
 bot cmd recruitsclaim inspect
 await 20 Garden: 25 chunks;.*explosion protection true
 await-cmd 15 No items were found && clear alice minecraft:emerald 0
-cmd tp alice 1038.5 206 1035.5
+cmd tp alice 1038.5 201 1035.5
+await-cmd 20 ^Test passed\. Count: 1$ && execute if entity @a[name=alice,x=1038.5,y=201,z=1035.5,distance=..0.2]
 cmd summon minecraft:iron_golem 1034.5 201 1032.5 {NoAI:1b,PersistenceRequired:1b,Tags:["garden_marker"]}
 await-cmd 15 entity data: 100(?:\.0+)?f$ && data get entity @e[type=minecraft:iron_golem,tag=garden_marker,limit=1] Health
 cmd setblock 1032 201 1034 minecraft:glass
 await-cmd 10 ^Test passed$ && execute if block 1032 201 1034 minecraft:glass
 cmd tick freeze
 await 15 The game is frozen
+# Pure clock control first: both actors and the physical floor must survive ordinary ticks.
+cmd summon minecraft:iron_golem 1069.5 201 1032.5 {NoAI:1b,PersistenceRequired:1b,Tags:["garden_control"]}
+cmd summon minecraft:item 1030.5 202 1031.5 {Item:{id:"minecraft:paper",count:1},Age:0s,PickupDelay:32767s,NoGravity:1b,Tags:["garden_clock"]}
+await-cmd 12 entity data: 0s$ && data get entity @e[type=minecraft:item,tag=garden_clock,limit=1] Age
+await-cmd 12 entity data: 100(?:\.0+)?f$ && data get entity @e[type=minecraft:iron_golem,tag=garden_control,limit=1] Health
+await-cmd 12 ^Test passed$ && execute if loaded 1034 201 1032 if block 1034 200 1032 minecraft:obsidian if loaded 1069 201 1032 if block 1069 200 1032 minecraft:obsidian
+cmd tick step 8
+await-cmd 12 entity data: 8s$ && data get entity @e[type=minecraft:item,tag=garden_clock,limit=1] Age
+await-cmd 12 entity data: 100(?:\.0+)?f$ && data get entity @e[type=minecraft:iron_golem,tag=garden_marker,limit=1] Health
+await-cmd 12 entity data: 100(?:\.0+)?f$ && data get entity @e[type=minecraft:iron_golem,tag=garden_control,limit=1] Health
+await-cmd 12 ^Test passed$ && execute if block 1032 201 1034 minecraft:glass
 cmd summon minecraft:tnt 1032.5 201.1 1032.5 {fuse:1s,explosion_power:4.0f,Tags:["garden_event"]}
 await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:tnt,tag=garden_event]
 cmd tick step 8
 await-cmd 20 ^Test passed$ && execute unless entity @e[type=minecraft:tnt,tag=garden_event]
+await-cmd 12 ^Test passed$ && execute if block 1032 201 1034 minecraft:glass
+await-cmd 12 entity data: 100(?:\.0+)?f$ && data get entity @e[type=minecraft:iron_golem,tag=garden_control,limit=1] Health
 await-cmd 15 entity data: 100(?:\.0+)?f$ && data get entity @e[type=minecraft:iron_golem,tag=garden_marker,limit=1] Health
 await-cmd 10 ^Test passed$ && execute if block 1032 201 1034 minecraft:glass
 cmd tick unfreeze
@@ -57,7 +72,8 @@ cmd forceload add 1024 1024 1080 1039
 await-cmd 60 ^Test passed$ && execute if loaded 1032 201 1032
 botstart alice
 await 20 \[bot\] joined as alice
-cmd tp alice 1038.5 206 1035.5
+cmd tp alice 1038.5 201 1035.5
+await-cmd 20 ^Test passed\. Count: 1$ && execute if entity @a[name=alice,x=1038.5,y=201,z=1035.5,distance=..0.2]
 bot cmd recruitsclaim inspect
 await 20 Garden: 25 chunks;.*explosion protection false
 await-cmd 15 entity data: 100(?:\.0+)?f$ && data get entity @e[type=minecraft:iron_golem,tag=garden_marker,limit=1] Health
