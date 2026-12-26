@@ -63,7 +63,7 @@ client-step 10 slot_click {"slot":81,"button":0,"mode":"quick_move"}
 client read_screen {"include_item_properties":true}
 client assert_result {"pointer":"/slots/81/item","equals":"minecraft:bucket"}
 client assert_result {"pointer":"/cursor/count","equals":0}
-cmd execute if data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1000L}]  if data entity TestClient Inventory[{Slot:0b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{PairedFlowerActor:965}}}] run say RF_PAIR_PAID_MEASURE_1
+cmd execute if data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1000L}] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{PairedFlowerActor:965}}}] run say RF_PAIR_PAID_MEASURE_1
 expect \bRF_PAIR_PAID_MEASURE_1$
 client read_screen {"include_item_properties":true}
 client assert_result {"pointer":"/slots/82/item","equals":"minecraft:water_bucket"}
@@ -71,7 +71,7 @@ client-step 10 slot_click {"slot":82,"button":0,"mode":"quick_move"}
 client read_screen {"include_item_properties":true}
 client assert_result {"pointer":"/slots/82/item","equals":"minecraft:bucket"}
 client assert_result {"pointer":"/cursor/count","equals":0}
-cmd execute if data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:2000L}]  if data entity TestClient Inventory[{Slot:1b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{PairedFlowerActor:965}}}] run say RF_PAIR_PAID_MEASURE_2
+cmd execute if data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:2000L}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{PairedFlowerActor:965}}}] run say RF_PAIR_PAID_MEASURE_2
 expect \bRF_PAIR_PAID_MEASURE_2$
 client read_screen {"include_item_properties":true}
 client assert_result {"pointer":"/slots/83/item","equals":"minecraft:water_bucket"}
@@ -79,7 +79,7 @@ client-step 10 slot_click {"slot":83,"button":0,"mode":"quick_move"}
 client read_screen {"include_item_properties":true}
 client assert_result {"pointer":"/slots/83/item","equals":"minecraft:bucket"}
 client assert_result {"pointer":"/cursor/count","equals":0}
-cmd execute if data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:3000L}]  if data entity TestClient Inventory[{Slot:2b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{PairedFlowerActor:965}}}] run say RF_PAIR_PAID_MEASURE_3
+cmd execute if data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:3000L}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{PairedFlowerActor:965}}}] run say RF_PAIR_PAID_MEASURE_3
 expect \bRF_PAIR_PAID_MEASURE_3$
 client read_screen {"include_item_properties":true}
 client assert_result {"pointer":"/slots/84/item","equals":"minecraft:lava_bucket"}
