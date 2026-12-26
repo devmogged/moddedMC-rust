@@ -314,6 +314,16 @@ def machine_block(index, holder, namespace):
     block = f"(Ljava/lang/String;L{REG_API}/util/nullness/NonNullFunction;)L{BLOCK_BUILDER};"
     if not 5 <= len(chain) <= 200 or chain[-1] != BLOCK_REGISTER:
         return
+    # A first field can follow one ordinary Registrate creative-tab setup.
+    # The discarded result is not a block holder or a substitute builder:
+    # the actual direct chain must reread the exact same registry field.
+    tab = "Lnet/neoforged/neoforge/registries/DeferredHolder;"
+    set_tab = ("INVOKEVIRTUAL", REGISTRATE, "setCreativeTab", f"({tab})L{REGISTRATE};")
+    if (len(chain) >= 9 and chain[0] == chain[4] and len(chain[0]) == 4
+            and chain[0][0] == "GETSTATIC" and chain[0][3] == f"L{REGISTRATE};"
+            and len(chain[1]) == 4 and chain[1][:2] == ("GETSTATIC", chain[0][1])
+            and chain[1][3] == tab and chain[2:4] == [set_tab, ("POP",)]):
+        chain = chain[4:]
     registry = chain[0]
     rest = chain[1:]
     tooltip = ("INVOKEVIRTUAL", REGISTRATE, "setTooltipModifierFactory",

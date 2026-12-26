@@ -46,9 +46,9 @@
     "layouts": {
       "path": "src/release_layouts.rs",
       "rules": {
-        "layouts-rules.json": "4502ceb8e667c1e5026725399f5cf068a851af8ab489f957a25097fda3044dd8"
+        "layouts-rules.json": "c880554ae3b92319e978731a1326bb6176f75c187f7a66bf95200e7056faa281"
       },
-      "sha256": "166fa4361c6102ef3ad40235770c0957c95eb489f704ed8aed8bc74233696514"
+      "sha256": "aa1c1455c062054711dcd4b5bda7ffe171a7e10909b0c43f31fe2cfeb2f2775c"
     },
     "machine": {
       "path": "src/release_machine_recipes.rs",
@@ -82,9 +82,9 @@
     "machine_owners": {
       "path": "src/release_machine_owners.rs",
       "rules": {
-        "machine_owners-rules.json": "741c1684c8d7dbc3b6a071569d692994a7d968573e11c904ca4410ba623063dc"
+        "machine_owners-rules.json": "d8fdf8e4604777b104693f6432c084ad757e00397b3f1f9c22092d65f32d53ec"
       },
-      "sha256": "cc62d2c0f17b1da4fb2dfb78b937f159ed1f8d419e952714b27c449bc4dce1d6"
+      "sha256": "0dfe90eb4bb6aa50474f14bf538e9b62aa3b12283544b1e25dc7b6611938a0b1"
     },
     "maps": {
       "path": "src/release_item_maps.rs",

@@ -34,11 +34,11 @@ use crate::{
     wire_graph::{BlockPos, NodeRotation},
 };
 
-pub(crate) const MOTOR: &str = "createaddition:electric_motor";
-pub(crate) const ALTERNATOR: &str = "createaddition:alternator";
-const CREATIVE: &str = "createaddition:creative_energy";
+pub(crate) const MOTOR: &str = crate::release_machine_owners::ELECTRIC_MOTOR[0];
+pub(crate) const ALTERNATOR: &str = crate::release_machine_owners::ALTERNATOR[0];
+const CREATIVE: &str = crate::release_machine_owners::CREATIVE_ENERGY[0];
 pub(crate) const PUMP: &str = crate::release_machine_owners::ELECTRIC_PUMP[0];
-pub(crate) const SERVO: &str = "createaddition:servo_motor";
+pub(crate) const SERVO: &str = crate::release_machine_owners::SERVO_MOTOR[0];
 pub(crate) const MOUNTED_KINETIC_IDS: [&str; 2] = [MOTOR, ALTERNATOR];
 const FACES: [&str; 6] = ["down", "up", "north", "south", "west", "east"];
 const OFFSETS: [[i32; 3]; 6] = [
