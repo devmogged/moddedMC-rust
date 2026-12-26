@@ -44,6 +44,31 @@ tick 16
 probe data get entity 00000000-0000-0000-0000-00000000bb28 Health
 expect following entity data: 190(?:[.]0)?f$
 client entity_presentation {"entity":"00000000-0000-0000-0000-00000000bb28","expected":{"custom":false,"visible":true,"client_health":190,"client_max_health":190}}
+# Persist a non-maximum value. No heal or hit occurs between this save and
+# the first observed render on the new connection after the clean restart.
+cmd data merge entity 00000000-0000-0000-0000-00000000bb28 {Health:137f}
+tick 16
+probe data get entity 00000000-0000-0000-0000-00000000bb28 Health
+expect following entity data: 137(?:[.]0)?f$
+client entity_presentation {"entity":"00000000-0000-0000-0000-00000000bb28","expected":{"custom":false,"visible":true,"client_health":137,"client_max_health":190}}
+client assert_no_render_errors
+cmd save-all flush
+expect Saved the game
+client disconnect
+restart
+client reconnect
+client camera {"pos":[0.5,102,-8.5],"yaw":0,"pitch":3}
+client wait_chunks
+tick 16
+probe data get entity 00000000-0000-0000-0000-00000000bb28 Health
+expect following entity data: 137(?:[.]0)?f$
+client entity_presentation {"entity":"00000000-0000-0000-0000-00000000bb28","expected":{"custom":false,"visible":true,"client_health":137,"client_max_health":190}}
+# Ordinary live damage still updates the same rendered entity after the load path.
+cmd damage 00000000-0000-0000-0000-00000000bb28 11 minecraft:generic
+tick 16
+probe data get entity 00000000-0000-0000-0000-00000000bb28 Health
+expect following entity data: 126(?:[.]0)?f$
+client entity_presentation {"entity":"00000000-0000-0000-0000-00000000bb28","expected":{"custom":false,"visible":true,"client_health":126,"client_max_health":190}}
 client assert_no_render_errors
 client disconnect
 stop
