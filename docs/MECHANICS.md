@@ -1773,7 +1773,7 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [x] [Inspect the Network Root empty-handed](../tests/client/storagenetwork-network-inspection.txt) to see potential empty linked slots and counts grouped by connected block type, without counting a double chest twice.
 - [ ] Network Root inspection uses the original translated, color-coded chat presentation.
 - [x] [Storage Remote tooltips](../tests/client/storagenetwork-remote-tooltips.txt) report the active bound address after binding or re-binding, the Builder Remote's selected block and the Collector Remote's on/off state, and retain these values after reconnect.
-- [ ] Previously saved Storage Network Remotes that lack tooltip lines show their saved binding and selection without needing to use or rebind them.
+- [x] Previously saved Storage Network Remotes that lack tooltip lines show their saved binding and selection without needing to use or rebind them.
 - [x] [Drawer attack withdrawals](../tests/scenarios/storagenetwork-drawer-attack-custody.txt): tap for one, sneak-tap for up to one stack of the imprinted item, six-tick cooldown per player, and no instant creative break while imprinted.
 - [x] Drawer right-click deposits: deposit the matching held stack, or double-click within ten ticks to deposit matching inventory stacks.
   - [Native timing and linked targets](../tests/scenarios/storagenetwork-drawer-bulk.txt); [stock Survival and cold reconnect](../tests/client/storagenetwork-drawer-bulk.txt).
