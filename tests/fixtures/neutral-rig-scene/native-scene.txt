@@ -44,7 +44,7 @@ await-cmd 10 following entity data: 0$ && data get entity @e[type=minecraft:pig,
 bot expect entity-within 20 minecraft:pig near 1035.5 160 1030.5 within 1 count 1
 await 25 ^\[bot\] expect entity ok minecraft:pig near 1035\.5 160 1030\.5 within 1 count 1 \(1 visible\)$
 cmd neutral_rig_scene_hold
-expect neutral living rig poses ready$
+await 10 neutral living rig poses ready$
 # Leave the first owned loopback pack listener alive for the HTTP receipt.
 wait 10
 bot quit
@@ -82,7 +82,7 @@ await-cmd 10 following entity data: 0$ && data get entity @e[type=minecraft:pig,
 bot expect entity-within 20 minecraft:pig near 1035.5 160 1030.5 within 1 count 1
 await 25 ^\[bot\] expect entity ok minecraft:pig near 1035\.5 160 1030\.5 within 1 count 1 \(1 visible\)$
 cmd neutral_rig_scene_hold
-expect neutral living rig poses ready$
+await 10 neutral living rig poses ready$
 bot quit
 stop
 reject-log (?i)\bpanic(?:ked)?\b|\btrapped\b|failed to register|\[bot\] error:|duplicate named projectile|missing mob texture assets/neutral_rig_scene/
