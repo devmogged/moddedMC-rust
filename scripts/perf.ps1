@@ -59,8 +59,6 @@ function Save-Json($path, $value) {
     [IO.File]::WriteAllText($path, ($value | ConvertTo-Json -Depth 12))
 }
 
-# scenario.ps1 already verified the complete, bounded raw log. Bind its exact
-# single success receipt to the bytes retained by this benchmark wrapper.
 function Get-DeclaredPackagedMods([string]$Directory, [int]$Count) {
     $folder = Get-Item -LiteralPath $Directory -Force -ErrorAction Stop
     if (-not $folder.PSIsContainer -or ($folder.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
@@ -77,6 +75,8 @@ function Get-DeclaredPackagedMods([string]$Directory, [int]$Count) {
     }
 }
 
+# scenario.ps1 already verified the complete, bounded raw log. Bind its exact
+# single success receipt to the bytes retained by this benchmark wrapper.
 function Get-VerifiedPackagedReceipt([string[]]$Receipts, [string]$LogPath, [object[]]$DeclaredMods) {
     if ($Receipts.Count -ne 1) { throw 'Missing, repeated or invalid packaged-only scenario receipt' }
     $match = [regex]::Match($Receipts[0], '^\[scenario\] packaged-assets-only: ([1-9]\d{0,3}) complete normal boots, 0 local asset JAR admission/failure lines, log SHA256=([0-9A-F]{64})$')
@@ -149,7 +149,6 @@ function Assert-PackagedModSet([object[]]$Declared, [object[]]$Staged) {
         }
         [void]$expected.Remove($name)
     }
-}
 }
 
 function Get-FrameDeltas($first, $last, $botName) {

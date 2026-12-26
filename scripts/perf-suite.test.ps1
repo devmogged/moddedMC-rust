@@ -14,6 +14,10 @@ function Write-TestArchive($name, $entry, $json) {
 
 try {
     Copy-Item "$PSScriptRoot/perf.ps1", "$PSScriptRoot/perf-suite.ps1" -Destination $dir
+    $tokens = $null
+    $parseErrors = $null
+    $null = [Management.Automation.Language.Parser]::ParseFile("$dir/perf.ps1", [ref]$tokens, [ref]$parseErrors)
+    if ($parseErrors.Count) { throw "Benchmark wrapper has parse errors: $parseErrors" }
     New-Item -ItemType Directory -Path "$fixture/tests/bench", "$fixture/mods" -Force | Out-Null
     Set-Content "$fixture/tests/bench/perf-boot.txt" 'start'
     New-Item -ItemType Directory -Path "$fixture/tests/bench/suite" | Out-Null
