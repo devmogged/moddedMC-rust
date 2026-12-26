@@ -23,8 +23,13 @@ configuration. It checks the exact canonical asset name, case, uploaded state,
 nonzero size, unique asset identity and corresponding tagged download URL in
 the supplied published stable release metadata. External repository links,
 dynamically constructed URLs and general release-list links are outside this
-literal check. Missing source scope, malformed metadata or ambiguous own URL
-components fail closed. A nonzero exit identifies the missing asset and
+literal check. A URL-only quoted value, inline code span or angle autolink is
+checked through its complete closing delimiter; conventional Markdown link
+destinations also admit an explicitly quoted title, not arbitrary suffix text.
+A malformed suffix inside a URL-only value cannot be truncated into an
+existing asset. Longer prose messages
+use ordinary delimited URL tokens. Missing source scope, malformed metadata
+or ambiguous own URL components fail closed. A nonzero exit identifies the missing asset and
 source line(s).
 
 When qualifying a distribution, explicitly request the companion asset even if

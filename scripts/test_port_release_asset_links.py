@@ -4,6 +4,7 @@ import contextlib
 import copy
 import io
 import json
+import re
 from pathlib import Path
 import tempfile
 import unittest
@@ -114,6 +115,34 @@ class ReleaseAssetLinksTest(unittest.TestCase):
         self.put("engine/moddedmc-host/src/bad.rs", f'const URL: &str = "{PREFIX}runtime.json)other";')
         with self.assertRaisesRegex(ValueError, "bad.rs:1"):
             check.audit(self.root, release("runtime.json"))
+
+    def test_complete_url_only_values_do_not_truncate_to_existing_asset(self):
+        malformed = [
+            ("docs/install.html", f'<a href="{PREFIX}runtime.json)missing.jar">asset</a>'),
+            ("docs/install.md", f'<a href="{PREFIX}runtime.json)missing.jar">asset</a>'),
+            ("docs/install.html", f'<a href={PREFIX}runtime.json)missing.jar>asset</a>'),
+            ("docs/install.md", f"<{PREFIX}runtime.json)missing.jar>"),
+            ("docs/install.md", f"[broken]({PREFIX}runtime.json missing.jar)"),
+            ("docs/install.md", f"{chr(96)}{PREFIX}runtime.json missing.jar{chr(96)}"),
+            ("engine/moddedmc-host/src/bad.rs", f'const URL: &str = "{PREFIX}runtime.json missing.jar";'),
+            ("app/src-tauri/tauri.conf.json", json.dumps({"endpoint": f"{PREFIX}runtime.json missing.jar"})),
+            ("engine/moddedmc-host/src/bad.rs", f'const URL: &str = "{PREFIX}runtime.json'),
+        ]
+        for path, text in malformed:
+            with self.subTest(path=path, text=text):
+                self.put(path, text)
+                with self.assertRaisesRegex(ValueError, re.escape(path) + ":1"):
+                    check.audit(self.root, release("runtime.json"))
+                self.put(path, "")
+
+    def test_valid_delimited_values_and_prose_tokens(self):
+        self.put("README.md", f'[Runtime]({PREFIX}runtime.json "description") and ({PREFIX}runtime.json).\n')
+        self.put("docs/install.html", f'<a href="{PREFIX}runtime.json">asset</a>')
+        self.put("docs/install.md", f"<{PREFIX}runtime.json> and {chr(96)}{PREFIX}runtime.json{chr(96)}")
+        self.put("engine/moddedmc-host/src/companion.rs", f'const MESSAGE: &str = "Use {PREFIX}runtime.json for this server.";')
+        self.put("app/src-tauri/tauri.conf.json", json.dumps({"endpoint": f"{PREFIX}runtime.json"}))
+        _, refs, _ = check.audit(self.root, release("runtime.json"))
+        self.assertEqual(len(refs["runtime.json"]), 7)
 
     def test_identity_stable_publication_and_asset_integrity_shape(self):
         mutations = [

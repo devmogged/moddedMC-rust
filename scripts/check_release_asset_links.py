@@ -23,8 +23,8 @@ LINK = re.compile(
     r"(?P<route>releases/latest/download/)",
     re.IGNORECASE,
 )
-# Markdown closing parentheses delimit link destinations, but an extra
-# parenthesis inside a source/config literal is not part of a canonical asset.
+# Parentheses delimit actual parenthesized prose/Markdown destinations only.
+# A URL-only quoted value or autolink has its own complete closing delimiter.
 MARKUP_END = re.compile(r"""[\s<>"'\x60)]""")
 SOURCE_END = re.compile(r"""[\s<>"'\x60]""")
 DOC_SUFFIXES = {".md", ".mdx", ".html"}
@@ -161,6 +161,31 @@ def source_paths(root):
             yield path
 
 
+def url_component(line, match):
+    # A URL occupying a quoted value, inline-code span, or angle autolink
+    # must be validated through its complete delimiter. Do not truncate it at
+    # whitespace or a parenthesis that occurs *inside* that value. A link in
+    # a longer prose message remains a whitespace-delimited URL token.
+    before = line[:match.start()].rstrip()
+    opener = before[-1:]
+    remainder = line[match.end():]
+    if opener in ('"', "'", "`", "<"):
+        closer = ">" if opener == "<" else opener
+        limit = remainder.find(closer)
+        require(limit >= 0, "unterminated URL literal")
+        return remainder[:limit]
+    if before.endswith("]("):
+        limit = remainder.find(")")
+        require(limit >= 0, "unterminated Markdown link destination")
+        destination = remainder[:limit].rstrip()
+        # Conventional Markdown permits a quoted title after the destination.
+        # Arbitrary remaining text is not a valid URL/title boundary.
+        with_title = re.fullmatch(r"""(\S+)\s+(?:"[^"]*"|'[^']*')""", destination)
+        return with_title.group(1) if with_title else destination
+    end = MARKUP_END if opener == "(" else SOURCE_END
+    return end.split(remainder, maxsplit=1)[0]
+
+
 def references(root):
     root = root.resolve(strict=True)
     require(root.is_dir(), "expected repository directory")
@@ -170,15 +195,13 @@ def references(root):
         data = read_bounded(path)
         total += len(data)
         require(total <= MAX_TOTAL, "release link source byte bound exceeded")
-        end = MARKUP_END if path.suffix.lower() in DOC_SUFFIXES else SOURCE_END
         for number, line in enumerate(data.decode("utf-8").splitlines(), 1):
             location = f"{path.relative_to(root).as_posix()}:{number}"
             for match in LINK.finditer(line):
                 require(match.group("scheme").lower() == "https" and match.group("route") == "releases/latest/download/",
                         f"{location}: noncanonical latest-release URL")
-                token = end.split(line[match.end():], maxsplit=1)[0]
                 try:
-                    name = decode_asset(token)
+                    name = decode_asset(url_component(line, match))
                 except (UnicodeError, ValueError) as error:
                     raise ValueError(f"{location}: {error}") from error
                 refs[name].append(location)
