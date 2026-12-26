@@ -768,6 +768,14 @@ spread_offset, centered on the living carrier each local entity tick. Both
 count and width are bounded to 32.
 `hold_final_poses`
 lists animations whose last transform remains active until the pose changes.
+Optional `loop_poses` is a nonempty list of unique, existing names with
+nonempty keyframe sequences. A pose may not be both looped and held-final.
+For a loop, the first keyframe interpolates from the last authored transform
+(instead of the base pose), making the wrap continuous; the declared tick
+durations repeat on the synchronized pose clock until the pose changes.
+The renderer and animation sample use the same cycle-relative phase, reducing
+whole ticks before float interpolation, while the cumulative elapsed pose age
+is unchanged. Without this declaration the finite/held behavior is unchanged.
 Optional `base_parts` selects which named parts draw their own cubes in the
 base pass (default: all). Up to eight named `materials` specify a declared
 entity `texture`, a `mode` (`cutout`, `translucent`, or `emissive`) and a

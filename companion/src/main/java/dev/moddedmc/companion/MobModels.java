@@ -83,7 +83,17 @@ public final class MobModels {
                         float walk, float speed, float headYaw, float headPitch, boolean baby,
                         Identifier kind, String variant, Map<String, MobPresentation.PartTransform> parts,
                         String material, Frame baseFrame, float gameTime, MobPresentation.ScatterFrame scatter,
-                        List<Attachment> attachments, float entityAge) {
+                        List<Attachment> attachments, float entityAge, float loopAge) {
+        /** Existing callers retain the unmodified elapsed pose age and optional living clock. */
+        public Frame(Definition definition, Identifier texture, Identifier overlay, String pose, float age,
+                     float walk, float speed, float headYaw, float headPitch, boolean baby,
+                     Identifier kind, String variant, Map<String, MobPresentation.PartTransform> parts,
+                     String material, Frame baseFrame, float gameTime, MobPresentation.ScatterFrame scatter,
+                     List<Attachment> attachments, float entityAge) {
+            this(definition, texture, overlay, pose, age, walk, speed, headYaw, headPitch, baby, kind,
+                    variant, parts, material, baseFrame, gameTime, scatter, attachments, entityAge, Float.NaN);
+        }
+
         /** Legacy/nonliving callers do not supply a rendered living-entity clock. */
         public Frame(Definition definition, Identifier texture, Identifier overlay, String pose, float age,
                      float walk, float speed, float headYaw, float headPitch, boolean baby,
@@ -126,7 +136,7 @@ public final class MobModels {
         public Frame forMaterial(String material) {
             return new Frame(definition, texture, overlay, pose, age, walk, speed, headYaw, headPitch,
                     baby, kind, variant, parts, material, baseFrame == null ? this : baseFrame, gameTime,
-                    scatter, List.of(), entityAge);
+                    scatter, List.of(), entityAge, loopAge);
         }
     }
     /** A baked model in block coordinates, relative to a posed native bone. */
@@ -236,7 +246,7 @@ public final class MobModels {
                 state.walkAnimationPos, state.walkAnimationSpeed, state.yRot, state.xRot, state.isBaby,
                 presentation.kind(), presentation.variant(), presentation.sampledParts(delta), "", null, gameTime(delta),
                 presentation.sampledScatter(delta), definition.overlayAttachments().getOrDefault(presentation.overlay(), List.of()),
-                state.ageInTicks);
+                state.ageInTicks, definition.model().cycleAge(presentation.pose(), presentation.age(), delta));
     }
 
     private static float gameTime(float delta) {
@@ -284,7 +294,8 @@ public final class MobModels {
         var texture = definition.variants().getOrDefault(presentation.variant(), definition.texture());
         return new Frame(definition, texture, definition.overlays().get(presentation.overlay()), presentation.pose(), presentation.age() + delta,
                 0, 0, 0, 0, false, presentation.kind(), presentation.variant(), presentation.sampledParts(delta),
-                "", null, gameTime(delta), presentation.sampledScatter(delta));
+                "", null, gameTime(delta), presentation.sampledScatter(delta), List.of(), Float.NaN,
+                definition.model().cycleAge(presentation.pose(), presentation.age(), delta));
     }
 
     private static float finite(float value) {
@@ -471,6 +482,23 @@ public final class MobModels {
                     throw new IllegalArgumentException("invalid held pose");
             }
         }
+        var loopDurations = new HashMap<String, Integer>();
+        if (json.has("loop_poses")) {
+            var value = json.get("loop_poses");
+            if (!value.isJsonArray()) throw new IllegalArgumentException("loop poses must be an array");
+            var poses = value.getAsJsonArray();
+            if (poses.isEmpty() || poses.size() > animations.size())
+                throw new IllegalArgumentException("invalid loop pose count");
+            for (var entry : poses) {
+                if (!entry.isJsonPrimitive() || !entry.getAsJsonPrimitive().isString())
+                    throw new IllegalArgumentException("loop pose must be a string");
+                var pose = name(entry.getAsString());
+                var frames = animations.get(pose);
+                if (frames == null || frames.isEmpty() || holdFinal.contains(pose)
+                        || loopDurations.putIfAbsent(pose, frames.stream().mapToInt(Keyframe::ticks).sum()) != null)
+                    throw new IllegalArgumentException("invalid loop pose");
+            }
+        }
         Set<String> baseParts = json.has("base_parts")
                 ? Set.copyOf(readHidden(json.getAsJsonArray("base_parts"), models)) : Set.copyOf(models.keySet());
         var materials = new LinkedHashMap<String, Material>();
@@ -579,7 +607,7 @@ public final class MobModels {
         }
         return new Definition(new NativeModel(root, models, animations, holdFinal, parents,
                 BabyBoneScales.parse(json, models, scatter == null ? null : scatter.part()),
-                RigCycles.parse(json, models.keySet(), scatter == null ? null : scatter.part())), base,
+                RigCycles.parse(json, models.keySet(), scatter == null ? null : scatter.part()), loopDurations), base,
                 textureKeys(json, textures, "variant_textures"), overlays,
                 scale, hidden, Map.copyOf(variantHidden), baseParts,
                 java.util.Collections.unmodifiableMap(materials), scatter, Map.copyOf(overlayAttachments), shadowRadius, ambient, overlayMode);
@@ -629,6 +657,7 @@ public final class MobModels {
         private final Map<String, ModelPart> parts;
         private final Map<String, List<Keyframe>> animations;
         private final Set<String> holdFinal;
+        private final Map<String, Integer> loopDurations;
         private final List<BabyBoneScales> babyBoneScales;
         private final List<RigCycle> cycles;
         private MobVertexWave vertexWave;
@@ -651,10 +680,17 @@ public final class MobModels {
         NativeModel(ModelPart root, Map<String, ModelPart> parts, Map<String, List<Keyframe>> animations,
                     Set<String> holdFinal, Map<String, String> parents, List<BabyBoneScales> babyBoneScales,
                     List<RigCycle> cycles) {
+            this(root, parts, animations, holdFinal, parents, babyBoneScales, cycles, Map.of());
+        }
+
+        NativeModel(ModelPart root, Map<String, ModelPart> parts, Map<String, List<Keyframe>> animations,
+                    Set<String> holdFinal, Map<String, String> parents, List<BabyBoneScales> babyBoneScales,
+                    List<RigCycle> cycles, Map<String, Integer> loopDurations) {
             super(root, RenderTypes::entityCutout);
             this.parts = Map.copyOf(parts);
             this.animations = Map.copyOf(animations);
             this.holdFinal = Set.copyOf(holdFinal);
+            this.loopDurations = Map.copyOf(loopDurations);
             this.babyBoneScales = List.copyOf(babyBoneScales);
             this.cycles = List.copyOf(cycles);
             this.parents = Map.copyOf(parents);
@@ -669,6 +705,24 @@ public final class MobModels {
             return true;
         }
 
+        private static float wrapAge(float age, int duration) {
+            return Float.isFinite(age) && age >= 0 ? age % duration : 0f;
+        }
+
+        // Reduce the synchronized whole-tick age before converting it to float,
+        // without changing Frame.age() (the cumulative elapsed pose clock).
+        float cycleAge(String pose, long age, float delta) {
+            var duration = loopDurations.get(pose);
+            return duration == null ? Float.NaN : wrapAge(Math.max(0L, age) % duration + delta, duration);
+        }
+
+        private float animationAge(Frame frame) {
+            var duration = loopDurations.get(frame.pose());
+            if (duration == null) return frame.age();
+            float age = Float.isNaN(frame.loopAge()) ? frame.age() : frame.loopAge();
+            return wrapAge(age, duration);
+        }
+
         /** Read-only sample of the exact timeline used by setupAnim for a submitted frame. */
         public record AnimationSample(int index, int duration, float progress, Float keyframeProgress) {}
 
@@ -676,8 +730,8 @@ public final class MobModels {
             var animation = animations.get(frame.pose());
             if (animation == null || animation.isEmpty()) return null;
             int duration = animation.stream().mapToInt(Keyframe::ticks).sum();
-            float progress = Math.clamp(frame.age() / duration, 0, 1);
-            float age = frame.age();
+            float age = animationAge(frame);
+            float progress = Math.clamp(age / duration, 0, 1);
             for (int index = 0; index < animation.size(); index++) {
                 int ticks = animation.get(index).ticks();
                 if (age < ticks) return new AnimationSample(index, duration, progress, Math.max(0, age) / ticks);
@@ -789,8 +843,9 @@ public final class MobModels {
         private void applyAnimation(Frame frame) {
             var animation = animations.get(frame.pose());
             if (animation == null) return;
-            List<Transform> previous = List.of();
-            float age = frame.age();
+            List<Transform> previous = loopDurations.containsKey(frame.pose())
+                    ? animation.getLast().transforms() : List.of();
+            float age = animationAge(frame);
             for (var keyframe : animation) {
                 if (age < keyframe.ticks()) {
                     float t = (float) Math.sin(Math.PI * 0.5 * Math.max(0, age) / keyframe.ticks());
