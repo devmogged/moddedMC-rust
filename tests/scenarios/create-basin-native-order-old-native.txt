@@ -1,0 +1,520 @@
+# The released ordinary Basin machine routing uses exact ordered ingredient alternatives, including the native catalog's original tags. Old native classification leaves three eligible physical programs unpaid; independent ordinary positive and opposite-route controls retain real Survival material custody.
+mods target/mods/create.mmc
+datapack tests/fixtures/create-basin-native-order basin-native-order
+start
+cmd datapack enable "file/basin-native-order" last
+await 15 Loaded datapack 'basin-native-order'
+stop
+start
+cmd difficulty peaceful
+botstart tester
+await 30 \[bot\] joined as tester
+cmd forceload add 0 0 23 14
+await-cmd 30 BasinOrderOldArenaLoaded$ && execute if loaded 0 151 0 if loaded 23 157 0 if loaded 0 151 14 if loaded 23 157 14 run say BasinOrderOldArenaLoaded
+cmd fill 0 151 0 23 151 14 minecraft:stone
+cmd fill 0 152 0 23 157 14 minecraft:air
+await-cmd 15 BasinOrderOldPhysicalFloor$ && execute if block 4 151 4 minecraft:stone if block 4 152 4 minecraft:air if block 4 153 4 minecraft:air if block 8 151 4 minecraft:stone if block 8 152 4 minecraft:air if block 8 153 4 minecraft:air if block 12 151 4 minecraft:stone if block 12 152 4 minecraft:air if block 12 153 4 minecraft:air if block 16 151 4 minecraft:stone if block 16 152 4 minecraft:air if block 16 153 4 minecraft:air if block 4 151 10 minecraft:stone if block 4 152 10 minecraft:air if block 4 153 10 minecraft:air if block 8 151 10 minecraft:stone if block 8 152 10 minecraft:air if block 8 153 10 minecraft:air if block 12 151 10 minecraft:stone if block 12 152 10 minecraft:air if block 12 153 10 minecraft:air if block 16 151 10 minecraft:stone if block 16 152 10 minecraft:air if block 16 153 10 minecraft:air if block 8 151 7 minecraft:stone if block 8 152 7 minecraft:air if block 8 153 7 minecraft:air run say BasinOrderOldPhysicalFloor
+cmd tp tester 8.5 152 7.5 0 35
+await 8 \[bot\] teleported to .*8\.5.*7\.5
+cmd gamemode survival tester
+await-cmd 15 BasinOrderOldFreshSurvival$ && execute if entity @a[name=tester,gamemode=survival] unless data entity tester Inventory[0] unless entity @e[type=minecraft:item,x=0,y=151,z=0,dx=23,dy=8,dz=14] run say BasinOrderOldFreshSurvival
+# A separate actual 2x2 player craft first proves each recipe is registered and payable before testing machine routing; these products remain in distinct real hotbar slots through cold.
+cmd item replace entity tester hotbar.0 with minecraft:oak_planks[minecraft:custom_data={BasinOrderMark:1701}] 2
+await 8 Replaced a slot on tester
+cmd item replace entity tester hotbar.1 with minecraft:birch_planks[minecraft:custom_data={BasinOrderMark:1702}] 2
+await 8 Replaced a slot on tester
+await-cmd 15 BasinOrderOldManualTablePayers$ && execute if entity @a[name=tester,gamemode=survival] if data entity tester Inventory[{Slot:0b,id:"minecraft:oak_planks",count:2,components:{"minecraft:custom_data":{BasinOrderMark:1701}}}] if data entity tester Inventory[{Slot:1b,id:"minecraft:birch_planks",count:2,components:{"minecraft:custom_data":{BasinOrderMark:1702}}}] run say BasinOrderOldManualTablePayers
+bot expect inventory-within 10 slot 36 minecraft:oak_planks 2
+await 12 ^\[bot\] did: expect inventory-within 10 slot 36 minecraft:oak_planks 2$
+bot inventory-click 36 left
+await 8 ^\[bot\] did: inventory-click 36 left$
+bot expect inventory-within 10 cursor minecraft:oak_planks 2
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:oak_planks 2$
+bot inventory-click 1 right
+await 8 ^\[bot\] did: inventory-click 1 right$
+bot expect inventory-within 10 slot 1 minecraft:oak_planks 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 1 minecraft:oak_planks 1$
+bot expect inventory-within 10 cursor minecraft:oak_planks 1
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:oak_planks 1$
+bot inventory-click 2 right
+await 8 ^\[bot\] did: inventory-click 2 right$
+bot expect inventory-within 10 slot 2 minecraft:oak_planks 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 2 minecraft:oak_planks 1$
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:air 0$
+bot expect inventory-within 10 slot 37 minecraft:birch_planks 2
+await 12 ^\[bot\] did: expect inventory-within 10 slot 37 minecraft:birch_planks 2$
+bot inventory-click 37 left
+await 8 ^\[bot\] did: inventory-click 37 left$
+bot expect inventory-within 10 cursor minecraft:birch_planks 2
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:birch_planks 2$
+bot inventory-click 3 right
+await 8 ^\[bot\] did: inventory-click 3 right$
+bot expect inventory-within 10 slot 3 minecraft:birch_planks 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 3 minecraft:birch_planks 1$
+bot expect inventory-within 10 cursor minecraft:birch_planks 1
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:birch_planks 1$
+bot inventory-click 4 right
+await 8 ^\[bot\] did: inventory-click 4 right$
+bot expect inventory-within 10 slot 4 minecraft:birch_planks 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 4 minecraft:birch_planks 1$
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:air 0$
+bot expect inventory-within 10 slot 0 minecraft:crafting_table 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 0 minecraft:crafting_table 1$
+bot inventory-click 0 shift-left
+await 8 ^\[bot\] did: inventory-click 0 shift-left$
+bot expect inventory-within 10 item minecraft:crafting_table
+await 12 ^\[bot\] did: expect inventory-within 10 item minecraft:crafting_table$
+bot inventory-click minecraft:crafting_table swap-5
+await 8 ^\[bot\] did: inventory-click minecraft:crafting_table swap-5$
+bot expect inventory-within 10 slot 41 minecraft:crafting_table 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 41 minecraft:crafting_table 1$
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:air 0$
+bot expect inventory-within 10 slot 1 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 slot 1 minecraft:air 0$
+bot expect inventory-within 10 slot 2 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 slot 2 minecraft:air 0$
+bot expect inventory-within 10 slot 3 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 slot 3 minecraft:air 0$
+bot expect inventory-within 10 slot 4 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 slot 4 minecraft:air 0$
+await-cmd 15 BasinOrderOldManualTableActuallyPaid$ && execute if data entity tester Inventory[{Slot:5b,id:"minecraft:crafting_table",count:1}] unless data entity tester Inventory[{components:{"minecraft:custom_data":{BasinOrderMark:1701}}}] unless data entity tester Inventory[{components:{"minecraft:custom_data":{BasinOrderMark:1702}}}] unless entity @e[type=minecraft:item,x=0,y=151,z=0,dx=23,dy=8,dz=14] run say BasinOrderOldManualTableActuallyPaid
+cmd item replace entity tester hotbar.0 with minecraft:cobblestone[minecraft:custom_data={BasinOrderMark:1703}] 2
+await 8 Replaced a slot on tester
+cmd item replace entity tester hotbar.1 with minecraft:blackstone[minecraft:custom_data={BasinOrderMark:1704}] 2
+await 8 Replaced a slot on tester
+await-cmd 15 BasinOrderOldManualAliasPayers$ && execute if entity @a[name=tester,gamemode=survival] if data entity tester Inventory[{Slot:0b,id:"minecraft:cobblestone",count:2,components:{"minecraft:custom_data":{BasinOrderMark:1703}}}] if data entity tester Inventory[{Slot:1b,id:"minecraft:blackstone",count:2,components:{"minecraft:custom_data":{BasinOrderMark:1704}}}] if data entity tester Inventory[{Slot:5b,id:"minecraft:crafting_table",count:1}] run say BasinOrderOldManualAliasPayers
+bot expect inventory-within 10 slot 36 minecraft:cobblestone 2
+await 12 ^\[bot\] did: expect inventory-within 10 slot 36 minecraft:cobblestone 2$
+bot inventory-click 36 left
+await 8 ^\[bot\] did: inventory-click 36 left$
+bot expect inventory-within 10 cursor minecraft:cobblestone 2
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:cobblestone 2$
+bot inventory-click 1 right
+await 8 ^\[bot\] did: inventory-click 1 right$
+bot expect inventory-within 10 slot 1 minecraft:cobblestone 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 1 minecraft:cobblestone 1$
+bot expect inventory-within 10 cursor minecraft:cobblestone 1
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:cobblestone 1$
+bot inventory-click 2 right
+await 8 ^\[bot\] did: inventory-click 2 right$
+bot expect inventory-within 10 slot 2 minecraft:cobblestone 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 2 minecraft:cobblestone 1$
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:air 0$
+bot expect inventory-within 10 slot 37 minecraft:blackstone 2
+await 12 ^\[bot\] did: expect inventory-within 10 slot 37 minecraft:blackstone 2$
+bot inventory-click 37 left
+await 8 ^\[bot\] did: inventory-click 37 left$
+bot expect inventory-within 10 cursor minecraft:blackstone 2
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:blackstone 2$
+bot inventory-click 3 right
+await 8 ^\[bot\] did: inventory-click 3 right$
+bot expect inventory-within 10 slot 3 minecraft:blackstone 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 3 minecraft:blackstone 1$
+bot expect inventory-within 10 cursor minecraft:blackstone 1
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:blackstone 1$
+bot inventory-click 4 right
+await 8 ^\[bot\] did: inventory-click 4 right$
+bot expect inventory-within 10 slot 4 minecraft:blackstone 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 4 minecraft:blackstone 1$
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:air 0$
+bot expect inventory-within 10 slot 0 minecraft:calcite 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 0 minecraft:calcite 1$
+bot inventory-click 0 shift-left
+await 8 ^\[bot\] did: inventory-click 0 shift-left$
+bot expect inventory-within 10 item minecraft:calcite
+await 12 ^\[bot\] did: expect inventory-within 10 item minecraft:calcite$
+bot inventory-click minecraft:calcite swap-6
+await 8 ^\[bot\] did: inventory-click minecraft:calcite swap-6$
+bot expect inventory-within 10 slot 42 minecraft:calcite 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 42 minecraft:calcite 1$
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:air 0$
+bot expect inventory-within 10 slot 1 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 slot 1 minecraft:air 0$
+bot expect inventory-within 10 slot 2 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 slot 2 minecraft:air 0$
+bot expect inventory-within 10 slot 3 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 slot 3 minecraft:air 0$
+bot expect inventory-within 10 slot 4 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 slot 4 minecraft:air 0$
+await-cmd 15 BasinOrderOldManualAliasActuallyPaid$ && execute if data entity tester Inventory[{Slot:6b,id:"minecraft:calcite",count:1}] unless data entity tester Inventory[{components:{"minecraft:custom_data":{BasinOrderMark:1703}}}] unless data entity tester Inventory[{components:{"minecraft:custom_data":{BasinOrderMark:1704}}}] if data entity tester Inventory[{Slot:5b,id:"minecraft:crafting_table",count:1}] unless entity @e[type=minecraft:item,x=0,y=151,z=0,dx=23,dy=8,dz=14] run say BasinOrderOldManualAliasActuallyPaid
+cmd item replace entity tester hotbar.0 with minecraft:coal[minecraft:custom_data={BasinOrderMark:1705}] 2
+await 8 Replaced a slot on tester
+cmd item replace entity tester hotbar.1 with minecraft:charcoal[minecraft:custom_data={BasinOrderMark:1706}] 2
+await 8 Replaced a slot on tester
+await-cmd 15 BasinOrderOldManualReversePayers$ && execute if entity @a[name=tester,gamemode=survival] if data entity tester Inventory[{Slot:0b,id:"minecraft:coal",count:2,components:{"minecraft:custom_data":{BasinOrderMark:1705}}}] if data entity tester Inventory[{Slot:1b,id:"minecraft:charcoal",count:2,components:{"minecraft:custom_data":{BasinOrderMark:1706}}}] if data entity tester Inventory[{Slot:5b,id:"minecraft:crafting_table",count:1}] if data entity tester Inventory[{Slot:6b,id:"minecraft:calcite",count:1}] run say BasinOrderOldManualReversePayers
+bot expect inventory-within 10 slot 36 minecraft:coal 2
+await 12 ^\[bot\] did: expect inventory-within 10 slot 36 minecraft:coal 2$
+bot inventory-click 36 left
+await 8 ^\[bot\] did: inventory-click 36 left$
+bot expect inventory-within 10 cursor minecraft:coal 2
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:coal 2$
+bot inventory-click 1 right
+await 8 ^\[bot\] did: inventory-click 1 right$
+bot expect inventory-within 10 slot 1 minecraft:coal 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 1 minecraft:coal 1$
+bot expect inventory-within 10 cursor minecraft:coal 1
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:coal 1$
+bot inventory-click 2 right
+await 8 ^\[bot\] did: inventory-click 2 right$
+bot expect inventory-within 10 slot 2 minecraft:coal 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 2 minecraft:coal 1$
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:air 0$
+bot expect inventory-within 10 slot 37 minecraft:charcoal 2
+await 12 ^\[bot\] did: expect inventory-within 10 slot 37 minecraft:charcoal 2$
+bot inventory-click 37 left
+await 8 ^\[bot\] did: inventory-click 37 left$
+bot expect inventory-within 10 cursor minecraft:charcoal 2
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:charcoal 2$
+bot inventory-click 3 right
+await 8 ^\[bot\] did: inventory-click 3 right$
+bot expect inventory-within 10 slot 3 minecraft:charcoal 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 3 minecraft:charcoal 1$
+bot expect inventory-within 10 cursor minecraft:charcoal 1
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:charcoal 1$
+bot inventory-click 4 right
+await 8 ^\[bot\] did: inventory-click 4 right$
+bot expect inventory-within 10 slot 4 minecraft:charcoal 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 4 minecraft:charcoal 1$
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:air 0$
+bot expect inventory-within 10 slot 0 minecraft:ochre_froglight 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 0 minecraft:ochre_froglight 1$
+bot inventory-click 0 shift-left
+await 8 ^\[bot\] did: inventory-click 0 shift-left$
+bot expect inventory-within 10 item minecraft:ochre_froglight
+await 12 ^\[bot\] did: expect inventory-within 10 item minecraft:ochre_froglight$
+bot inventory-click minecraft:ochre_froglight swap-7
+await 8 ^\[bot\] did: inventory-click minecraft:ochre_froglight swap-7$
+bot expect inventory-within 10 slot 43 minecraft:ochre_froglight 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 43 minecraft:ochre_froglight 1$
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:air 0$
+bot expect inventory-within 10 slot 1 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 slot 1 minecraft:air 0$
+bot expect inventory-within 10 slot 2 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 slot 2 minecraft:air 0$
+bot expect inventory-within 10 slot 3 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 slot 3 minecraft:air 0$
+bot expect inventory-within 10 slot 4 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 slot 4 minecraft:air 0$
+await-cmd 15 BasinOrderOldManualReverseActuallyPaid$ && execute if data entity tester Inventory[{Slot:7b,id:"minecraft:ochre_froglight",count:1}] unless data entity tester Inventory[{components:{"minecraft:custom_data":{BasinOrderMark:1705}}}] unless data entity tester Inventory[{components:{"minecraft:custom_data":{BasinOrderMark:1706}}}] if data entity tester Inventory[{Slot:5b,id:"minecraft:crafting_table",count:1}] if data entity tester Inventory[{Slot:6b,id:"minecraft:calcite",count:1}] unless entity @e[type=minecraft:item,x=0,y=151,z=0,dx=23,dy=8,dz=14] run say BasinOrderOldManualReverseActuallyPaid
+# Independent physical Basin funding, no machine output or input bank injected by commands.
+cmd setblock 4 152 4 create:basin
+cmd setblock 8 152 4 create:basin
+cmd setblock 12 152 4 create:basin
+cmd setblock 16 152 4 create:basin
+cmd setblock 4 152 10 create:basin
+cmd setblock 8 152 10 create:basin
+cmd setblock 12 152 10 create:basin
+cmd setblock 16 152 10 create:basin
+await-cmd 30 BasinOrderOldEmptyBasins$ && execute if block 4 152 4 create:basin[facing=down] unless data block 4 152 4 InputItems.Items[0] unless data block 4 152 4 OutputItems.Items[0] if block 8 152 4 create:basin[facing=down] unless data block 8 152 4 InputItems.Items[0] unless data block 8 152 4 OutputItems.Items[0] if block 12 152 4 create:basin[facing=down] unless data block 12 152 4 InputItems.Items[0] unless data block 12 152 4 OutputItems.Items[0] if block 16 152 4 create:basin[facing=down] unless data block 16 152 4 InputItems.Items[0] unless data block 16 152 4 OutputItems.Items[0] if block 4 152 10 create:basin[facing=down] unless data block 4 152 10 InputItems.Items[0] unless data block 4 152 10 OutputItems.Items[0] if block 8 152 10 create:basin[facing=down] unless data block 8 152 10 InputItems.Items[0] unless data block 8 152 10 OutputItems.Items[0] if block 12 152 10 create:basin[facing=down] unless data block 12 152 10 InputItems.Items[0] unless data block 12 152 10 OutputItems.Items[0] if block 16 152 10 create:basin[facing=down] unless data block 16 152 10 InputItems.Items[0] unless data block 16 152 10 OutputItems.Items[0] run say BasinOrderOldEmptyBasins
+cmd tp tester 4.5 154 4.5 0 90
+await 8 \[bot\] teleported to .*4\.5.*4\.5
+cmd item replace entity tester hotbar.0 with minecraft:oak_planks[minecraft:custom_data={BasinOrderMark:1601}] 2
+await 8 Replaced a slot on tester
+bot hotbar 0
+await 8 ^\[bot\] did: hotbar 0$
+await-cmd 15 BasinOrderOldCraftingTablePress1ExactHand$ && execute if data entity tester {SelectedItemSlot:0} if data entity tester Inventory[{Slot:0b,id:"minecraft:oak_planks",count:2,components:{"minecraft:custom_data":{BasinOrderMark:1601}}}] if data entity tester Inventory[{Slot:5b,id:"minecraft:crafting_table",count:1}] if data entity tester Inventory[{Slot:6b,id:"minecraft:calcite",count:1}] if data entity tester Inventory[{Slot:7b,id:"minecraft:ochre_froglight",count:1}] run say BasinOrderOldCraftingTablePress1ExactHand
+bot expect inventory-within 10 slot 36 minecraft:oak_planks 2
+await 12 ^\[bot\] did: expect inventory-within 10 slot 36 minecraft:oak_planks 2$
+wait 0.3
+bot inventory-click 36 drop-stack
+await 8 ^\[bot\] did: inventory-click 36 drop-stack$
+wait 0.3
+cmd tp tester 4.5 152 2.5 0 35
+await 8 \[bot\] teleported to .*4\.5.*2\.5
+await-cmd 20 BasinOrderOldCraftingTablePress1ActuallyPaid$ && execute if data block 4 152 4 InputItems.Items[{id:"minecraft:oak_planks",count:2,components:{"minecraft:custom_data":{BasinOrderMark:1601}}}] unless data entity tester Inventory[{components:{"minecraft:custom_data":{BasinOrderMark:1601}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{BasinOrderMark:1601}}}}] if data entity tester Inventory[{Slot:5b,id:"minecraft:crafting_table",count:1}] if data entity tester Inventory[{Slot:6b,id:"minecraft:calcite",count:1}] if data entity tester Inventory[{Slot:7b,id:"minecraft:ochre_froglight",count:1}] run say BasinOrderOldCraftingTablePress1ActuallyPaid
+cmd tp tester 4.5 154 4.5 0 90
+await 8 \[bot\] teleported to .*4\.5.*4\.5
+cmd item replace entity tester hotbar.0 with minecraft:birch_planks[minecraft:custom_data={BasinOrderMark:1602}] 2
+await 8 Replaced a slot on tester
+bot hotbar 0
+await 8 ^\[bot\] did: hotbar 0$
+await-cmd 15 BasinOrderOldCraftingTablePress2ExactHand$ && execute if data entity tester {SelectedItemSlot:0} if data entity tester Inventory[{Slot:0b,id:"minecraft:birch_planks",count:2,components:{"minecraft:custom_data":{BasinOrderMark:1602}}}] if data entity tester Inventory[{Slot:5b,id:"minecraft:crafting_table",count:1}] if data entity tester Inventory[{Slot:6b,id:"minecraft:calcite",count:1}] if data entity tester Inventory[{Slot:7b,id:"minecraft:ochre_froglight",count:1}] run say BasinOrderOldCraftingTablePress2ExactHand
+bot expect inventory-within 10 slot 36 minecraft:birch_planks 2
+await 12 ^\[bot\] did: expect inventory-within 10 slot 36 minecraft:birch_planks 2$
+wait 0.3
+bot inventory-click 36 drop-stack
+await 8 ^\[bot\] did: inventory-click 36 drop-stack$
+wait 0.3
+cmd tp tester 4.5 152 2.5 0 35
+await 8 \[bot\] teleported to .*4\.5.*2\.5
+await-cmd 20 BasinOrderOldCraftingTablePress2ActuallyPaid$ && execute if data block 4 152 4 InputItems.Items[{id:"minecraft:birch_planks",count:2,components:{"minecraft:custom_data":{BasinOrderMark:1602}}}] unless data entity tester Inventory[{components:{"minecraft:custom_data":{BasinOrderMark:1602}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{BasinOrderMark:1602}}}}] if data entity tester Inventory[{Slot:5b,id:"minecraft:crafting_table",count:1}] if data entity tester Inventory[{Slot:6b,id:"minecraft:calcite",count:1}] if data entity tester Inventory[{Slot:7b,id:"minecraft:ochre_froglight",count:1}] run say BasinOrderOldCraftingTablePress2ActuallyPaid
+cmd tp tester 8.5 154 4.5 0 90
+await 8 \[bot\] teleported to .*8\.5.*4\.5
+cmd item replace entity tester hotbar.0 with minecraft:cobblestone[minecraft:custom_data={BasinOrderMark:1603}] 2
+await 8 Replaced a slot on tester
+bot hotbar 0
+await 8 ^\[bot\] did: hotbar 0$
+await-cmd 15 BasinOrderOldNativeAliasPress1ExactHand$ && execute if data entity tester {SelectedItemSlot:0} if data entity tester Inventory[{Slot:0b,id:"minecraft:cobblestone",count:2,components:{"minecraft:custom_data":{BasinOrderMark:1603}}}] if data entity tester Inventory[{Slot:5b,id:"minecraft:crafting_table",count:1}] if data entity tester Inventory[{Slot:6b,id:"minecraft:calcite",count:1}] if data entity tester Inventory[{Slot:7b,id:"minecraft:ochre_froglight",count:1}] run say BasinOrderOldNativeAliasPress1ExactHand
+bot expect inventory-within 10 slot 36 minecraft:cobblestone 2
+await 12 ^\[bot\] did: expect inventory-within 10 slot 36 minecraft:cobblestone 2$
+wait 0.3
+bot inventory-click 36 drop-stack
+await 8 ^\[bot\] did: inventory-click 36 drop-stack$
+wait 0.3
+cmd tp tester 8.5 152 2.5 0 35
+await 8 \[bot\] teleported to .*8\.5.*2\.5
+await-cmd 20 BasinOrderOldNativeAliasPress1ActuallyPaid$ && execute if data block 8 152 4 InputItems.Items[{id:"minecraft:cobblestone",count:2,components:{"minecraft:custom_data":{BasinOrderMark:1603}}}] unless data entity tester Inventory[{components:{"minecraft:custom_data":{BasinOrderMark:1603}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{BasinOrderMark:1603}}}}] if data entity tester Inventory[{Slot:5b,id:"minecraft:crafting_table",count:1}] if data entity tester Inventory[{Slot:6b,id:"minecraft:calcite",count:1}] if data entity tester Inventory[{Slot:7b,id:"minecraft:ochre_froglight",count:1}] run say BasinOrderOldNativeAliasPress1ActuallyPaid
+cmd tp tester 8.5 154 4.5 0 90
+await 8 \[bot\] teleported to .*8\.5.*4\.5
+cmd item replace entity tester hotbar.0 with minecraft:blackstone[minecraft:custom_data={BasinOrderMark:1604}] 2
+await 8 Replaced a slot on tester
+bot hotbar 0
+await 8 ^\[bot\] did: hotbar 0$
+await-cmd 15 BasinOrderOldNativeAliasPress2ExactHand$ && execute if data entity tester {SelectedItemSlot:0} if data entity tester Inventory[{Slot:0b,id:"minecraft:blackstone",count:2,components:{"minecraft:custom_data":{BasinOrderMark:1604}}}] if data entity tester Inventory[{Slot:5b,id:"minecraft:crafting_table",count:1}] if data entity tester Inventory[{Slot:6b,id:"minecraft:calcite",count:1}] if data entity tester Inventory[{Slot:7b,id:"minecraft:ochre_froglight",count:1}] run say BasinOrderOldNativeAliasPress2ExactHand
+bot expect inventory-within 10 slot 36 minecraft:blackstone 2
+await 12 ^\[bot\] did: expect inventory-within 10 slot 36 minecraft:blackstone 2$
+wait 0.3
+bot inventory-click 36 drop-stack
+await 8 ^\[bot\] did: inventory-click 36 drop-stack$
+wait 0.3
+cmd tp tester 8.5 152 2.5 0 35
+await 8 \[bot\] teleported to .*8\.5.*2\.5
+await-cmd 20 BasinOrderOldNativeAliasPress2ActuallyPaid$ && execute if data block 8 152 4 InputItems.Items[{id:"minecraft:blackstone",count:2,components:{"minecraft:custom_data":{BasinOrderMark:1604}}}] unless data entity tester Inventory[{components:{"minecraft:custom_data":{BasinOrderMark:1604}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{BasinOrderMark:1604}}}}] if data entity tester Inventory[{Slot:5b,id:"minecraft:crafting_table",count:1}] if data entity tester Inventory[{Slot:6b,id:"minecraft:calcite",count:1}] if data entity tester Inventory[{Slot:7b,id:"minecraft:ochre_froglight",count:1}] run say BasinOrderOldNativeAliasPress2ActuallyPaid
+cmd tp tester 12.5 154 4.5 0 90
+await 8 \[bot\] teleported to .*12\.5.*4\.5
+cmd item replace entity tester hotbar.0 with minecraft:coal[minecraft:custom_data={BasinOrderMark:1605}] 2
+await 8 Replaced a slot on tester
+bot hotbar 0
+await 8 ^\[bot\] did: hotbar 0$
+await-cmd 15 BasinOrderOldNativeReverseMixer1ExactHand$ && execute if data entity tester {SelectedItemSlot:0} if data entity tester Inventory[{Slot:0b,id:"minecraft:coal",count:2,components:{"minecraft:custom_data":{BasinOrderMark:1605}}}] if data entity tester Inventory[{Slot:5b,id:"minecraft:crafting_table",count:1}] if data entity tester Inventory[{Slot:6b,id:"minecraft:calcite",count:1}] if data entity tester Inventory[{Slot:7b,id:"minecraft:ochre_froglight",count:1}] run say BasinOrderOldNativeReverseMixer1ExactHand
+bot expect inventory-within 10 slot 36 minecraft:coal 2
+await 12 ^\[bot\] did: expect inventory-within 10 slot 36 minecraft:coal 2$
+wait 0.3
+bot inventory-click 36 drop-stack
+await 8 ^\[bot\] did: inventory-click 36 drop-stack$
+wait 0.3
+cmd tp tester 12.5 152 2.5 0 35
+await 8 \[bot\] teleported to .*12\.5.*2\.5
+await-cmd 20 BasinOrderOldNativeReverseMixer1ActuallyPaid$ && execute if data block 12 152 4 InputItems.Items[{id:"minecraft:coal",count:2,components:{"minecraft:custom_data":{BasinOrderMark:1605}}}] unless data entity tester Inventory[{components:{"minecraft:custom_data":{BasinOrderMark:1605}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{BasinOrderMark:1605}}}}] if data entity tester Inventory[{Slot:5b,id:"minecraft:crafting_table",count:1}] if data entity tester Inventory[{Slot:6b,id:"minecraft:calcite",count:1}] if data entity tester Inventory[{Slot:7b,id:"minecraft:ochre_froglight",count:1}] run say BasinOrderOldNativeReverseMixer1ActuallyPaid
+cmd tp tester 12.5 154 4.5 0 90
+await 8 \[bot\] teleported to .*12\.5.*4\.5
+cmd item replace entity tester hotbar.0 with minecraft:charcoal[minecraft:custom_data={BasinOrderMark:1606}] 2
+await 8 Replaced a slot on tester
+bot hotbar 0
+await 8 ^\[bot\] did: hotbar 0$
+await-cmd 15 BasinOrderOldNativeReverseMixer2ExactHand$ && execute if data entity tester {SelectedItemSlot:0} if data entity tester Inventory[{Slot:0b,id:"minecraft:charcoal",count:2,components:{"minecraft:custom_data":{BasinOrderMark:1606}}}] if data entity tester Inventory[{Slot:5b,id:"minecraft:crafting_table",count:1}] if data entity tester Inventory[{Slot:6b,id:"minecraft:calcite",count:1}] if data entity tester Inventory[{Slot:7b,id:"minecraft:ochre_froglight",count:1}] run say BasinOrderOldNativeReverseMixer2ExactHand
+bot expect inventory-within 10 slot 36 minecraft:charcoal 2
+await 12 ^\[bot\] did: expect inventory-within 10 slot 36 minecraft:charcoal 2$
+wait 0.3
+bot inventory-click 36 drop-stack
+await 8 ^\[bot\] did: inventory-click 36 drop-stack$
+wait 0.3
+cmd tp tester 12.5 152 2.5 0 35
+await 8 \[bot\] teleported to .*12\.5.*2\.5
+await-cmd 20 BasinOrderOldNativeReverseMixer2ActuallyPaid$ && execute if data block 12 152 4 InputItems.Items[{id:"minecraft:charcoal",count:2,components:{"minecraft:custom_data":{BasinOrderMark:1606}}}] unless data entity tester Inventory[{components:{"minecraft:custom_data":{BasinOrderMark:1606}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{BasinOrderMark:1606}}}}] if data entity tester Inventory[{Slot:5b,id:"minecraft:crafting_table",count:1}] if data entity tester Inventory[{Slot:6b,id:"minecraft:calcite",count:1}] if data entity tester Inventory[{Slot:7b,id:"minecraft:ochre_froglight",count:1}] run say BasinOrderOldNativeReverseMixer2ActuallyPaid
+cmd tp tester 16.5 154 4.5 0 90
+await 8 \[bot\] teleported to .*16\.5.*4\.5
+cmd item replace entity tester hotbar.0 with minecraft:bamboo[minecraft:custom_data={BasinOrderMark:1607}] 9
+await 8 Replaced a slot on tester
+bot hotbar 0
+await 8 ^\[bot\] did: hotbar 0$
+await-cmd 15 BasinOrderOldBambooPress1ExactHand$ && execute if data entity tester {SelectedItemSlot:0} if data entity tester Inventory[{Slot:0b,id:"minecraft:bamboo",count:9,components:{"minecraft:custom_data":{BasinOrderMark:1607}}}] if data entity tester Inventory[{Slot:5b,id:"minecraft:crafting_table",count:1}] if data entity tester Inventory[{Slot:6b,id:"minecraft:calcite",count:1}] if data entity tester Inventory[{Slot:7b,id:"minecraft:ochre_froglight",count:1}] run say BasinOrderOldBambooPress1ExactHand
+bot expect inventory-within 10 slot 36 minecraft:bamboo 9
+await 12 ^\[bot\] did: expect inventory-within 10 slot 36 minecraft:bamboo 9$
+wait 0.3
+bot inventory-click 36 drop-stack
+await 8 ^\[bot\] did: inventory-click 36 drop-stack$
+wait 0.3
+cmd tp tester 16.5 152 2.5 0 35
+await 8 \[bot\] teleported to .*16\.5.*2\.5
+await-cmd 20 BasinOrderOldBambooPress1ActuallyPaid$ && execute if data block 16 152 4 InputItems.Items[{id:"minecraft:bamboo",count:9,components:{"minecraft:custom_data":{BasinOrderMark:1607}}}] unless data entity tester Inventory[{components:{"minecraft:custom_data":{BasinOrderMark:1607}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{BasinOrderMark:1607}}}}] if data entity tester Inventory[{Slot:5b,id:"minecraft:crafting_table",count:1}] if data entity tester Inventory[{Slot:6b,id:"minecraft:calcite",count:1}] if data entity tester Inventory[{Slot:7b,id:"minecraft:ochre_froglight",count:1}] run say BasinOrderOldBambooPress1ActuallyPaid
+cmd tp tester 4.5 154 10.5 0 90
+await 8 \[bot\] teleported to .*4\.5.*10\.5
+cmd item replace entity tester hotbar.0 with minecraft:bamboo[minecraft:custom_data={BasinOrderMark:1608}] 9
+await 8 Replaced a slot on tester
+bot hotbar 0
+await 8 ^\[bot\] did: hotbar 0$
+await-cmd 15 BasinOrderOldBambooMixer1ExactHand$ && execute if data entity tester {SelectedItemSlot:0} if data entity tester Inventory[{Slot:0b,id:"minecraft:bamboo",count:9,components:{"minecraft:custom_data":{BasinOrderMark:1608}}}] if data entity tester Inventory[{Slot:5b,id:"minecraft:crafting_table",count:1}] if data entity tester Inventory[{Slot:6b,id:"minecraft:calcite",count:1}] if data entity tester Inventory[{Slot:7b,id:"minecraft:ochre_froglight",count:1}] run say BasinOrderOldBambooMixer1ExactHand
+bot expect inventory-within 10 slot 36 minecraft:bamboo 9
+await 12 ^\[bot\] did: expect inventory-within 10 slot 36 minecraft:bamboo 9$
+wait 0.3
+bot inventory-click 36 drop-stack
+await 8 ^\[bot\] did: inventory-click 36 drop-stack$
+wait 0.3
+cmd tp tester 4.5 152 8.5 0 35
+await 8 \[bot\] teleported to .*4\.5.*8\.5
+await-cmd 20 BasinOrderOldBambooMixer1ActuallyPaid$ && execute if data block 4 152 10 InputItems.Items[{id:"minecraft:bamboo",count:9,components:{"minecraft:custom_data":{BasinOrderMark:1608}}}] unless data entity tester Inventory[{components:{"minecraft:custom_data":{BasinOrderMark:1608}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{BasinOrderMark:1608}}}}] if data entity tester Inventory[{Slot:5b,id:"minecraft:crafting_table",count:1}] if data entity tester Inventory[{Slot:6b,id:"minecraft:calcite",count:1}] if data entity tester Inventory[{Slot:7b,id:"minecraft:ochre_froglight",count:1}] run say BasinOrderOldBambooMixer1ActuallyPaid
+cmd tp tester 8.5 154 10.5 0 90
+await 8 \[bot\] teleported to .*8\.5.*10\.5
+cmd item replace entity tester hotbar.0 with minecraft:red_dye[minecraft:custom_data={BasinOrderMark:1609}] 1
+await 8 Replaced a slot on tester
+bot hotbar 0
+await 8 ^\[bot\] did: hotbar 0$
+await-cmd 15 BasinOrderOldOrdinaryMixer1ExactHand$ && execute if data entity tester {SelectedItemSlot:0} if data entity tester Inventory[{Slot:0b,id:"minecraft:red_dye",count:1,components:{"minecraft:custom_data":{BasinOrderMark:1609}}}] if data entity tester Inventory[{Slot:5b,id:"minecraft:crafting_table",count:1}] if data entity tester Inventory[{Slot:6b,id:"minecraft:calcite",count:1}] if data entity tester Inventory[{Slot:7b,id:"minecraft:ochre_froglight",count:1}] run say BasinOrderOldOrdinaryMixer1ExactHand
+bot expect inventory-within 10 slot 36 minecraft:red_dye 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 36 minecraft:red_dye 1$
+wait 0.3
+bot inventory-click 36 drop-stack
+await 8 ^\[bot\] did: inventory-click 36 drop-stack$
+wait 0.3
+cmd tp tester 8.5 152 8.5 0 35
+await 8 \[bot\] teleported to .*8\.5.*8\.5
+await-cmd 20 BasinOrderOldOrdinaryMixer1ActuallyPaid$ && execute if data block 8 152 10 InputItems.Items[{id:"minecraft:red_dye",count:1,components:{"minecraft:custom_data":{BasinOrderMark:1609}}}] unless data entity tester Inventory[{components:{"minecraft:custom_data":{BasinOrderMark:1609}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{BasinOrderMark:1609}}}}] if data entity tester Inventory[{Slot:5b,id:"minecraft:crafting_table",count:1}] if data entity tester Inventory[{Slot:6b,id:"minecraft:calcite",count:1}] if data entity tester Inventory[{Slot:7b,id:"minecraft:ochre_froglight",count:1}] run say BasinOrderOldOrdinaryMixer1ActuallyPaid
+cmd tp tester 8.5 154 10.5 0 90
+await 8 \[bot\] teleported to .*8\.5.*10\.5
+cmd item replace entity tester hotbar.0 with minecraft:yellow_dye[minecraft:custom_data={BasinOrderMark:1610}] 1
+await 8 Replaced a slot on tester
+bot hotbar 0
+await 8 ^\[bot\] did: hotbar 0$
+await-cmd 15 BasinOrderOldOrdinaryMixer2ExactHand$ && execute if data entity tester {SelectedItemSlot:0} if data entity tester Inventory[{Slot:0b,id:"minecraft:yellow_dye",count:1,components:{"minecraft:custom_data":{BasinOrderMark:1610}}}] if data entity tester Inventory[{Slot:5b,id:"minecraft:crafting_table",count:1}] if data entity tester Inventory[{Slot:6b,id:"minecraft:calcite",count:1}] if data entity tester Inventory[{Slot:7b,id:"minecraft:ochre_froglight",count:1}] run say BasinOrderOldOrdinaryMixer2ExactHand
+bot expect inventory-within 10 slot 36 minecraft:yellow_dye 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 36 minecraft:yellow_dye 1$
+wait 0.3
+bot inventory-click 36 drop-stack
+await 8 ^\[bot\] did: inventory-click 36 drop-stack$
+wait 0.3
+cmd tp tester 8.5 152 8.5 0 35
+await 8 \[bot\] teleported to .*8\.5.*8\.5
+await-cmd 20 BasinOrderOldOrdinaryMixer2ActuallyPaid$ && execute if data block 8 152 10 InputItems.Items[{id:"minecraft:yellow_dye",count:1,components:{"minecraft:custom_data":{BasinOrderMark:1610}}}] unless data entity tester Inventory[{components:{"minecraft:custom_data":{BasinOrderMark:1610}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{BasinOrderMark:1610}}}}] if data entity tester Inventory[{Slot:5b,id:"minecraft:crafting_table",count:1}] if data entity tester Inventory[{Slot:6b,id:"minecraft:calcite",count:1}] if data entity tester Inventory[{Slot:7b,id:"minecraft:ochre_froglight",count:1}] run say BasinOrderOldOrdinaryMixer2ActuallyPaid
+cmd tp tester 12.5 154 10.5 0 90
+await 8 \[bot\] teleported to .*12\.5.*10\.5
+cmd item replace entity tester hotbar.0 with minecraft:coal[minecraft:custom_data={BasinOrderMark:1611}] 2
+await 8 Replaced a slot on tester
+bot hotbar 0
+await 8 ^\[bot\] did: hotbar 0$
+await-cmd 15 BasinOrderOldNativeReversePress1ExactHand$ && execute if data entity tester {SelectedItemSlot:0} if data entity tester Inventory[{Slot:0b,id:"minecraft:coal",count:2,components:{"minecraft:custom_data":{BasinOrderMark:1611}}}] if data entity tester Inventory[{Slot:5b,id:"minecraft:crafting_table",count:1}] if data entity tester Inventory[{Slot:6b,id:"minecraft:calcite",count:1}] if data entity tester Inventory[{Slot:7b,id:"minecraft:ochre_froglight",count:1}] run say BasinOrderOldNativeReversePress1ExactHand
+bot expect inventory-within 10 slot 36 minecraft:coal 2
+await 12 ^\[bot\] did: expect inventory-within 10 slot 36 minecraft:coal 2$
+wait 0.3
+bot inventory-click 36 drop-stack
+await 8 ^\[bot\] did: inventory-click 36 drop-stack$
+wait 0.3
+cmd tp tester 12.5 152 8.5 0 35
+await 8 \[bot\] teleported to .*12\.5.*8\.5
+await-cmd 20 BasinOrderOldNativeReversePress1ActuallyPaid$ && execute if data block 12 152 10 InputItems.Items[{id:"minecraft:coal",count:2,components:{"minecraft:custom_data":{BasinOrderMark:1611}}}] unless data entity tester Inventory[{components:{"minecraft:custom_data":{BasinOrderMark:1611}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{BasinOrderMark:1611}}}}] if data entity tester Inventory[{Slot:5b,id:"minecraft:crafting_table",count:1}] if data entity tester Inventory[{Slot:6b,id:"minecraft:calcite",count:1}] if data entity tester Inventory[{Slot:7b,id:"minecraft:ochre_froglight",count:1}] run say BasinOrderOldNativeReversePress1ActuallyPaid
+cmd tp tester 12.5 154 10.5 0 90
+await 8 \[bot\] teleported to .*12\.5.*10\.5
+cmd item replace entity tester hotbar.0 with minecraft:charcoal[minecraft:custom_data={BasinOrderMark:1612}] 2
+await 8 Replaced a slot on tester
+bot hotbar 0
+await 8 ^\[bot\] did: hotbar 0$
+await-cmd 15 BasinOrderOldNativeReversePress2ExactHand$ && execute if data entity tester {SelectedItemSlot:0} if data entity tester Inventory[{Slot:0b,id:"minecraft:charcoal",count:2,components:{"minecraft:custom_data":{BasinOrderMark:1612}}}] if data entity tester Inventory[{Slot:5b,id:"minecraft:crafting_table",count:1}] if data entity tester Inventory[{Slot:6b,id:"minecraft:calcite",count:1}] if data entity tester Inventory[{Slot:7b,id:"minecraft:ochre_froglight",count:1}] run say BasinOrderOldNativeReversePress2ExactHand
+bot expect inventory-within 10 slot 36 minecraft:charcoal 2
+await 12 ^\[bot\] did: expect inventory-within 10 slot 36 minecraft:charcoal 2$
+wait 0.3
+bot inventory-click 36 drop-stack
+await 8 ^\[bot\] did: inventory-click 36 drop-stack$
+wait 0.3
+cmd tp tester 12.5 152 8.5 0 35
+await 8 \[bot\] teleported to .*12\.5.*8\.5
+await-cmd 20 BasinOrderOldNativeReversePress2ActuallyPaid$ && execute if data block 12 152 10 InputItems.Items[{id:"minecraft:charcoal",count:2,components:{"minecraft:custom_data":{BasinOrderMark:1612}}}] unless data entity tester Inventory[{components:{"minecraft:custom_data":{BasinOrderMark:1612}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{BasinOrderMark:1612}}}}] if data entity tester Inventory[{Slot:5b,id:"minecraft:crafting_table",count:1}] if data entity tester Inventory[{Slot:6b,id:"minecraft:calcite",count:1}] if data entity tester Inventory[{Slot:7b,id:"minecraft:ochre_froglight",count:1}] run say BasinOrderOldNativeReversePress2ActuallyPaid
+cmd tp tester 16.5 154 10.5 0 90
+await 8 \[bot\] teleported to .*16\.5.*10\.5
+cmd item replace entity tester hotbar.0 with minecraft:cobblestone[minecraft:custom_data={BasinOrderMark:1613}] 2
+await 8 Replaced a slot on tester
+bot hotbar 0
+await 8 ^\[bot\] did: hotbar 0$
+await-cmd 15 BasinOrderOldNativeAliasMixer1ExactHand$ && execute if data entity tester {SelectedItemSlot:0} if data entity tester Inventory[{Slot:0b,id:"minecraft:cobblestone",count:2,components:{"minecraft:custom_data":{BasinOrderMark:1613}}}] if data entity tester Inventory[{Slot:5b,id:"minecraft:crafting_table",count:1}] if data entity tester Inventory[{Slot:6b,id:"minecraft:calcite",count:1}] if data entity tester Inventory[{Slot:7b,id:"minecraft:ochre_froglight",count:1}] run say BasinOrderOldNativeAliasMixer1ExactHand
+bot expect inventory-within 10 slot 36 minecraft:cobblestone 2
+await 12 ^\[bot\] did: expect inventory-within 10 slot 36 minecraft:cobblestone 2$
+wait 0.3
+bot inventory-click 36 drop-stack
+await 8 ^\[bot\] did: inventory-click 36 drop-stack$
+wait 0.3
+cmd tp tester 16.5 152 8.5 0 35
+await 8 \[bot\] teleported to .*16\.5.*8\.5
+await-cmd 20 BasinOrderOldNativeAliasMixer1ActuallyPaid$ && execute if data block 16 152 10 InputItems.Items[{id:"minecraft:cobblestone",count:2,components:{"minecraft:custom_data":{BasinOrderMark:1613}}}] unless data entity tester Inventory[{components:{"minecraft:custom_data":{BasinOrderMark:1613}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{BasinOrderMark:1613}}}}] if data entity tester Inventory[{Slot:5b,id:"minecraft:crafting_table",count:1}] if data entity tester Inventory[{Slot:6b,id:"minecraft:calcite",count:1}] if data entity tester Inventory[{Slot:7b,id:"minecraft:ochre_froglight",count:1}] run say BasinOrderOldNativeAliasMixer1ActuallyPaid
+cmd tp tester 16.5 154 10.5 0 90
+await 8 \[bot\] teleported to .*16\.5.*10\.5
+cmd item replace entity tester hotbar.0 with minecraft:blackstone[minecraft:custom_data={BasinOrderMark:1614}] 2
+await 8 Replaced a slot on tester
+bot hotbar 0
+await 8 ^\[bot\] did: hotbar 0$
+await-cmd 15 BasinOrderOldNativeAliasMixer2ExactHand$ && execute if data entity tester {SelectedItemSlot:0} if data entity tester Inventory[{Slot:0b,id:"minecraft:blackstone",count:2,components:{"minecraft:custom_data":{BasinOrderMark:1614}}}] if data entity tester Inventory[{Slot:5b,id:"minecraft:crafting_table",count:1}] if data entity tester Inventory[{Slot:6b,id:"minecraft:calcite",count:1}] if data entity tester Inventory[{Slot:7b,id:"minecraft:ochre_froglight",count:1}] run say BasinOrderOldNativeAliasMixer2ExactHand
+bot expect inventory-within 10 slot 36 minecraft:blackstone 2
+await 12 ^\[bot\] did: expect inventory-within 10 slot 36 minecraft:blackstone 2$
+wait 0.3
+bot inventory-click 36 drop-stack
+await 8 ^\[bot\] did: inventory-click 36 drop-stack$
+wait 0.3
+cmd tp tester 16.5 152 8.5 0 35
+await 8 \[bot\] teleported to .*16\.5.*8\.5
+await-cmd 20 BasinOrderOldNativeAliasMixer2ActuallyPaid$ && execute if data block 16 152 10 InputItems.Items[{id:"minecraft:blackstone",count:2,components:{"minecraft:custom_data":{BasinOrderMark:1614}}}] unless data entity tester Inventory[{components:{"minecraft:custom_data":{BasinOrderMark:1614}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{BasinOrderMark:1614}}}}] if data entity tester Inventory[{Slot:5b,id:"minecraft:crafting_table",count:1}] if data entity tester Inventory[{Slot:6b,id:"minecraft:calcite",count:1}] if data entity tester Inventory[{Slot:7b,id:"minecraft:ochre_froglight",count:1}] run say BasinOrderOldNativeAliasMixer2ActuallyPaid
+await-cmd 30 BasinOrderOldAllExactPreimage$ && execute if data block 4 152 4 InputItems.Items[{id:"minecraft:oak_planks",count:2,components:{"minecraft:custom_data":{BasinOrderMark:1601}}}] if data block 4 152 4 InputItems.Items[{id:"minecraft:birch_planks",count:2,components:{"minecraft:custom_data":{BasinOrderMark:1602}}}] unless data block 4 152 4 OutputItems.Items[0] if data block 8 152 4 InputItems.Items[{id:"minecraft:cobblestone",count:2,components:{"minecraft:custom_data":{BasinOrderMark:1603}}}] if data block 8 152 4 InputItems.Items[{id:"minecraft:blackstone",count:2,components:{"minecraft:custom_data":{BasinOrderMark:1604}}}] unless data block 8 152 4 OutputItems.Items[0] if data block 12 152 4 InputItems.Items[{id:"minecraft:coal",count:2,components:{"minecraft:custom_data":{BasinOrderMark:1605}}}] if data block 12 152 4 InputItems.Items[{id:"minecraft:charcoal",count:2,components:{"minecraft:custom_data":{BasinOrderMark:1606}}}] unless data block 12 152 4 OutputItems.Items[0] if data block 16 152 4 InputItems.Items[{id:"minecraft:bamboo",count:9,components:{"minecraft:custom_data":{BasinOrderMark:1607}}}] unless data block 16 152 4 OutputItems.Items[0] if data block 4 152 10 InputItems.Items[{id:"minecraft:bamboo",count:9,components:{"minecraft:custom_data":{BasinOrderMark:1608}}}] unless data block 4 152 10 OutputItems.Items[0] if data block 8 152 10 InputItems.Items[{id:"minecraft:red_dye",count:1,components:{"minecraft:custom_data":{BasinOrderMark:1609}}}] if data block 8 152 10 InputItems.Items[{id:"minecraft:yellow_dye",count:1,components:{"minecraft:custom_data":{BasinOrderMark:1610}}}] unless data block 8 152 10 OutputItems.Items[0] if data block 12 152 10 InputItems.Items[{id:"minecraft:coal",count:2,components:{"minecraft:custom_data":{BasinOrderMark:1611}}}] if data block 12 152 10 InputItems.Items[{id:"minecraft:charcoal",count:2,components:{"minecraft:custom_data":{BasinOrderMark:1612}}}] unless data block 12 152 10 OutputItems.Items[0] if data block 16 152 10 InputItems.Items[{id:"minecraft:cobblestone",count:2,components:{"minecraft:custom_data":{BasinOrderMark:1613}}}] if data block 16 152 10 InputItems.Items[{id:"minecraft:blackstone",count:2,components:{"minecraft:custom_data":{BasinOrderMark:1614}}}] unless data block 16 152 10 OutputItems.Items[0] if data entity tester Inventory[{Slot:5b,id:"minecraft:crafting_table",count:1}] if data entity tester Inventory[{Slot:6b,id:"minecraft:calcite",count:1}] if data entity tester Inventory[{Slot:7b,id:"minecraft:ochre_froglight",count:1}] unless entity @e[type=minecraft:item,x=0,y=151,z=0,dx=23,dy=8,dz=14] run say BasinOrderOldAllExactPreimage
+# Only now attach each real Press or Mixer and its own actual source. The funded inputs cannot be taken during setup by an unintended machine.
+cmd setblock 4 154 4 create:mechanical_press[facing=east]
+cmd setblock 3 154 4 create:creative_motor[facing=east]
+await-cmd 15 ^create:creative_motor\[facing=east\] at 3 154 4 Speed=128(?:\.0)? Stress= && kinetics 3 154 4 128
+await-cmd 15 ^create:mechanical_press.*4 154 4 Speed=-?128(?:\.0)?(?:[\s,]|$) && kinetics 4 154 4
+cmd setblock 8 154 4 create:mechanical_press[facing=east]
+cmd setblock 7 154 4 create:creative_motor[facing=east]
+await-cmd 15 ^create:creative_motor\[facing=east\] at 7 154 4 Speed=128(?:\.0)? Stress= && kinetics 7 154 4 128
+await-cmd 15 ^create:mechanical_press.*8 154 4 Speed=-?128(?:\.0)?(?:[\s,]|$) && kinetics 8 154 4
+cmd setblock 12 154 4 create:mechanical_mixer
+cmd setblock 11 153 4 create:creative_motor[facing=up]
+cmd setblock 11 154 4 create:cogwheel[axis=y,waterlogged=false]
+await-cmd 15 ^create:creative_motor\[facing=up\] at 11 153 4 Speed=128(?:\.0)? Stress= && kinetics 11 153 4 128
+await-cmd 15 ^create:mechanical_mixer.*12 154 4 Speed=-?128(?:\.0)?(?:[\s,]|$) && kinetics 12 154 4
+cmd setblock 16 154 4 create:mechanical_press[facing=east]
+cmd setblock 15 154 4 create:creative_motor[facing=east]
+await-cmd 15 ^create:creative_motor\[facing=east\] at 15 154 4 Speed=128(?:\.0)? Stress= && kinetics 15 154 4 128
+await-cmd 15 ^create:mechanical_press.*16 154 4 Speed=-?128(?:\.0)?(?:[\s,]|$) && kinetics 16 154 4
+cmd setblock 4 154 10 create:mechanical_mixer
+cmd setblock 3 153 10 create:creative_motor[facing=up]
+cmd setblock 3 154 10 create:cogwheel[axis=y,waterlogged=false]
+await-cmd 15 ^create:creative_motor\[facing=up\] at 3 153 10 Speed=128(?:\.0)? Stress= && kinetics 3 153 10 128
+await-cmd 15 ^create:mechanical_mixer.*4 154 10 Speed=-?128(?:\.0)?(?:[\s,]|$) && kinetics 4 154 10
+cmd setblock 8 154 10 create:mechanical_mixer
+cmd setblock 7 153 10 create:creative_motor[facing=up]
+cmd setblock 7 154 10 create:cogwheel[axis=y,waterlogged=false]
+await-cmd 15 ^create:creative_motor\[facing=up\] at 7 153 10 Speed=128(?:\.0)? Stress= && kinetics 7 153 10 128
+await-cmd 15 ^create:mechanical_mixer.*8 154 10 Speed=-?128(?:\.0)?(?:[\s,]|$) && kinetics 8 154 10
+cmd setblock 12 154 10 create:mechanical_press[facing=east]
+cmd setblock 11 154 10 create:creative_motor[facing=east]
+await-cmd 15 ^create:creative_motor\[facing=east\] at 11 154 10 Speed=128(?:\.0)? Stress= && kinetics 11 154 10 128
+await-cmd 15 ^create:mechanical_press.*12 154 10 Speed=-?128(?:\.0)?(?:[\s,]|$) && kinetics 12 154 10
+cmd setblock 16 154 10 create:mechanical_mixer
+cmd setblock 15 153 10 create:creative_motor[facing=up]
+cmd setblock 15 154 10 create:cogwheel[axis=y,waterlogged=false]
+await-cmd 15 ^create:creative_motor\[facing=up\] at 15 153 10 Speed=128(?:\.0)? Stress= && kinetics 15 153 10 128
+await-cmd 15 ^create:mechanical_mixer.*16 154 10 Speed=-?128(?:\.0)?(?:[\s,]|$) && kinetics 16 154 10
+cmd tick freeze
+await 8 The game is frozen
+cmd time query gametime
+await 8 ^The game time is [0-9]+ tick\(s\)$
+cmd tick sprint 240t
+await 90 \[bot\].*commands.tick.sprint.report
+cmd time query gametime
+await 8 ^The game time is [0-9]+ tick\(s\)$
+await-cmd 20 BasinOrderOldCraftingTablePressPreserved$ && execute if data block 4 152 4 InputItems.Items[{id:"minecraft:oak_planks",count:2,components:{"minecraft:custom_data":{BasinOrderMark:1601}}}] if data block 4 152 4 InputItems.Items[{id:"minecraft:birch_planks",count:2,components:{"minecraft:custom_data":{BasinOrderMark:1602}}}] unless data block 4 152 4 InputItems.Items[2] unless data block 4 152 4 OutputItems.Items[0] if data entity tester Inventory[{Slot:5b,id:"minecraft:crafting_table",count:1}] if data entity tester Inventory[{Slot:6b,id:"minecraft:calcite",count:1}] if data entity tester Inventory[{Slot:7b,id:"minecraft:ochre_froglight",count:1}] unless entity @e[type=minecraft:item,x=0,y=151,z=0,dx=23,dy=8,dz=14] run say BasinOrderOldCraftingTablePressPreserved
+await-cmd 20 BasinOrderOldNativeAliasPressPreserved$ && execute if data block 8 152 4 InputItems.Items[{id:"minecraft:cobblestone",count:2,components:{"minecraft:custom_data":{BasinOrderMark:1603}}}] if data block 8 152 4 InputItems.Items[{id:"minecraft:blackstone",count:2,components:{"minecraft:custom_data":{BasinOrderMark:1604}}}] unless data block 8 152 4 InputItems.Items[2] unless data block 8 152 4 OutputItems.Items[0] if data entity tester Inventory[{Slot:5b,id:"minecraft:crafting_table",count:1}] if data entity tester Inventory[{Slot:6b,id:"minecraft:calcite",count:1}] if data entity tester Inventory[{Slot:7b,id:"minecraft:ochre_froglight",count:1}] unless entity @e[type=minecraft:item,x=0,y=151,z=0,dx=23,dy=8,dz=14] run say BasinOrderOldNativeAliasPressPreserved
+await-cmd 20 BasinOrderOldNativeReverseMixerPreserved$ && execute if data block 12 152 4 InputItems.Items[{id:"minecraft:coal",count:2,components:{"minecraft:custom_data":{BasinOrderMark:1605}}}] if data block 12 152 4 InputItems.Items[{id:"minecraft:charcoal",count:2,components:{"minecraft:custom_data":{BasinOrderMark:1606}}}] unless data block 12 152 4 InputItems.Items[2] unless data block 12 152 4 OutputItems.Items[0] if data entity tester Inventory[{Slot:5b,id:"minecraft:crafting_table",count:1}] if data entity tester Inventory[{Slot:6b,id:"minecraft:calcite",count:1}] if data entity tester Inventory[{Slot:7b,id:"minecraft:ochre_froglight",count:1}] unless entity @e[type=minecraft:item,x=0,y=151,z=0,dx=23,dy=8,dz=14] run say BasinOrderOldNativeReverseMixerPreserved
+await-cmd 20 BasinOrderOldBambooPressPaid$ && execute if data block 16 152 4 OutputItems.Items[{id:"minecraft:bamboo_block",count:1}] unless data block 16 152 4 OutputItems.Items[1] unless data block 16 152 4 InputItems.Items[0] if data entity tester Inventory[{Slot:5b,id:"minecraft:crafting_table",count:1}] if data entity tester Inventory[{Slot:6b,id:"minecraft:calcite",count:1}] if data entity tester Inventory[{Slot:7b,id:"minecraft:ochre_froglight",count:1}] unless entity @e[type=minecraft:item,x=0,y=151,z=0,dx=23,dy=8,dz=14] run say BasinOrderOldBambooPressPaid
+await-cmd 20 BasinOrderOldBambooMixerPreserved$ && execute if data block 4 152 10 InputItems.Items[{id:"minecraft:bamboo",count:9,components:{"minecraft:custom_data":{BasinOrderMark:1608}}}] unless data block 4 152 10 InputItems.Items[1] unless data block 4 152 10 OutputItems.Items[0] if data entity tester Inventory[{Slot:5b,id:"minecraft:crafting_table",count:1}] if data entity tester Inventory[{Slot:6b,id:"minecraft:calcite",count:1}] if data entity tester Inventory[{Slot:7b,id:"minecraft:ochre_froglight",count:1}] unless entity @e[type=minecraft:item,x=0,y=151,z=0,dx=23,dy=8,dz=14] run say BasinOrderOldBambooMixerPreserved
+await-cmd 20 BasinOrderOldOrdinaryMixerPaid$ && execute if data block 8 152 10 OutputItems.Items[{id:"minecraft:orange_dye",count:2}] unless data block 8 152 10 OutputItems.Items[1] unless data block 8 152 10 InputItems.Items[0] if data entity tester Inventory[{Slot:5b,id:"minecraft:crafting_table",count:1}] if data entity tester Inventory[{Slot:6b,id:"minecraft:calcite",count:1}] if data entity tester Inventory[{Slot:7b,id:"minecraft:ochre_froglight",count:1}] unless entity @e[type=minecraft:item,x=0,y=151,z=0,dx=23,dy=8,dz=14] run say BasinOrderOldOrdinaryMixerPaid
+await-cmd 20 BasinOrderOldNativeReversePressPreserved$ && execute if data block 12 152 10 InputItems.Items[{id:"minecraft:coal",count:2,components:{"minecraft:custom_data":{BasinOrderMark:1611}}}] if data block 12 152 10 InputItems.Items[{id:"minecraft:charcoal",count:2,components:{"minecraft:custom_data":{BasinOrderMark:1612}}}] unless data block 12 152 10 InputItems.Items[2] unless data block 12 152 10 OutputItems.Items[0] if data entity tester Inventory[{Slot:5b,id:"minecraft:crafting_table",count:1}] if data entity tester Inventory[{Slot:6b,id:"minecraft:calcite",count:1}] if data entity tester Inventory[{Slot:7b,id:"minecraft:ochre_froglight",count:1}] unless entity @e[type=minecraft:item,x=0,y=151,z=0,dx=23,dy=8,dz=14] run say BasinOrderOldNativeReversePressPreserved
+await-cmd 20 BasinOrderOldNativeAliasMixerPreserved$ && execute if data block 16 152 10 InputItems.Items[{id:"minecraft:cobblestone",count:2,components:{"minecraft:custom_data":{BasinOrderMark:1613}}}] if data block 16 152 10 InputItems.Items[{id:"minecraft:blackstone",count:2,components:{"minecraft:custom_data":{BasinOrderMark:1614}}}] unless data block 16 152 10 InputItems.Items[2] unless data block 16 152 10 OutputItems.Items[0] if data entity tester Inventory[{Slot:5b,id:"minecraft:crafting_table",count:1}] if data entity tester Inventory[{Slot:6b,id:"minecraft:calcite",count:1}] if data entity tester Inventory[{Slot:7b,id:"minecraft:ochre_froglight",count:1}] unless entity @e[type=minecraft:item,x=0,y=151,z=0,dx=23,dy=8,dz=14] run say BasinOrderOldNativeAliasMixerPreserved
+bot quit
+stop
+start frozen
+cmd forceload add 0 0 23 14
+botstart tester
+await 30 \[bot\] joined as tester
+await-cmd 35 BasinOrderOldColdArenaLoaded$ && execute if loaded 0 151 0 if loaded 23 157 0 if loaded 0 151 14 if loaded 23 157 14 if block 8 151 7 minecraft:stone if block 8 152 7 minecraft:air if block 8 153 7 minecraft:air run say BasinOrderOldColdArenaLoaded
+cmd tp tester 8.5 152 7.5 0 35
+await 8 \[bot\] teleported to .*8\.5.*7\.5
+cmd tick sprint 4t
+await 15 \[bot\].*commands.tick.sprint.report
+await-cmd 20 BasinOrderOldColdCraftingTablePressPreserved$ && execute if data block 4 152 4 InputItems.Items[{id:"minecraft:oak_planks",count:2,components:{"minecraft:custom_data":{BasinOrderMark:1601}}}] if data block 4 152 4 InputItems.Items[{id:"minecraft:birch_planks",count:2,components:{"minecraft:custom_data":{BasinOrderMark:1602}}}] unless data block 4 152 4 InputItems.Items[2] unless data block 4 152 4 OutputItems.Items[0] if data entity tester Inventory[{Slot:5b,id:"minecraft:crafting_table",count:1}] if data entity tester Inventory[{Slot:6b,id:"minecraft:calcite",count:1}] if data entity tester Inventory[{Slot:7b,id:"minecraft:ochre_froglight",count:1}] unless entity @e[type=minecraft:item,x=0,y=151,z=0,dx=23,dy=8,dz=14] run say BasinOrderOldColdCraftingTablePressPreserved
+await-cmd 20 BasinOrderOldColdNativeAliasPressPreserved$ && execute if data block 8 152 4 InputItems.Items[{id:"minecraft:cobblestone",count:2,components:{"minecraft:custom_data":{BasinOrderMark:1603}}}] if data block 8 152 4 InputItems.Items[{id:"minecraft:blackstone",count:2,components:{"minecraft:custom_data":{BasinOrderMark:1604}}}] unless data block 8 152 4 InputItems.Items[2] unless data block 8 152 4 OutputItems.Items[0] if data entity tester Inventory[{Slot:5b,id:"minecraft:crafting_table",count:1}] if data entity tester Inventory[{Slot:6b,id:"minecraft:calcite",count:1}] if data entity tester Inventory[{Slot:7b,id:"minecraft:ochre_froglight",count:1}] unless entity @e[type=minecraft:item,x=0,y=151,z=0,dx=23,dy=8,dz=14] run say BasinOrderOldColdNativeAliasPressPreserved
+await-cmd 20 BasinOrderOldColdNativeReverseMixerPreserved$ && execute if data block 12 152 4 InputItems.Items[{id:"minecraft:coal",count:2,components:{"minecraft:custom_data":{BasinOrderMark:1605}}}] if data block 12 152 4 InputItems.Items[{id:"minecraft:charcoal",count:2,components:{"minecraft:custom_data":{BasinOrderMark:1606}}}] unless data block 12 152 4 InputItems.Items[2] unless data block 12 152 4 OutputItems.Items[0] if data entity tester Inventory[{Slot:5b,id:"minecraft:crafting_table",count:1}] if data entity tester Inventory[{Slot:6b,id:"minecraft:calcite",count:1}] if data entity tester Inventory[{Slot:7b,id:"minecraft:ochre_froglight",count:1}] unless entity @e[type=minecraft:item,x=0,y=151,z=0,dx=23,dy=8,dz=14] run say BasinOrderOldColdNativeReverseMixerPreserved
+await-cmd 20 BasinOrderOldColdBambooPressPaid$ && execute if data block 16 152 4 OutputItems.Items[{id:"minecraft:bamboo_block",count:1}] unless data block 16 152 4 OutputItems.Items[1] unless data block 16 152 4 InputItems.Items[0] if data entity tester Inventory[{Slot:5b,id:"minecraft:crafting_table",count:1}] if data entity tester Inventory[{Slot:6b,id:"minecraft:calcite",count:1}] if data entity tester Inventory[{Slot:7b,id:"minecraft:ochre_froglight",count:1}] unless entity @e[type=minecraft:item,x=0,y=151,z=0,dx=23,dy=8,dz=14] run say BasinOrderOldColdBambooPressPaid
+await-cmd 20 BasinOrderOldColdBambooMixerPreserved$ && execute if data block 4 152 10 InputItems.Items[{id:"minecraft:bamboo",count:9,components:{"minecraft:custom_data":{BasinOrderMark:1608}}}] unless data block 4 152 10 InputItems.Items[1] unless data block 4 152 10 OutputItems.Items[0] if data entity tester Inventory[{Slot:5b,id:"minecraft:crafting_table",count:1}] if data entity tester Inventory[{Slot:6b,id:"minecraft:calcite",count:1}] if data entity tester Inventory[{Slot:7b,id:"minecraft:ochre_froglight",count:1}] unless entity @e[type=minecraft:item,x=0,y=151,z=0,dx=23,dy=8,dz=14] run say BasinOrderOldColdBambooMixerPreserved
+await-cmd 20 BasinOrderOldColdOrdinaryMixerPaid$ && execute if data block 8 152 10 OutputItems.Items[{id:"minecraft:orange_dye",count:2}] unless data block 8 152 10 OutputItems.Items[1] unless data block 8 152 10 InputItems.Items[0] if data entity tester Inventory[{Slot:5b,id:"minecraft:crafting_table",count:1}] if data entity tester Inventory[{Slot:6b,id:"minecraft:calcite",count:1}] if data entity tester Inventory[{Slot:7b,id:"minecraft:ochre_froglight",count:1}] unless entity @e[type=minecraft:item,x=0,y=151,z=0,dx=23,dy=8,dz=14] run say BasinOrderOldColdOrdinaryMixerPaid
+await-cmd 20 BasinOrderOldColdNativeReversePressPreserved$ && execute if data block 12 152 10 InputItems.Items[{id:"minecraft:coal",count:2,components:{"minecraft:custom_data":{BasinOrderMark:1611}}}] if data block 12 152 10 InputItems.Items[{id:"minecraft:charcoal",count:2,components:{"minecraft:custom_data":{BasinOrderMark:1612}}}] unless data block 12 152 10 InputItems.Items[2] unless data block 12 152 10 OutputItems.Items[0] if data entity tester Inventory[{Slot:5b,id:"minecraft:crafting_table",count:1}] if data entity tester Inventory[{Slot:6b,id:"minecraft:calcite",count:1}] if data entity tester Inventory[{Slot:7b,id:"minecraft:ochre_froglight",count:1}] unless entity @e[type=minecraft:item,x=0,y=151,z=0,dx=23,dy=8,dz=14] run say BasinOrderOldColdNativeReversePressPreserved
+await-cmd 20 BasinOrderOldColdNativeAliasMixerPreserved$ && execute if data block 16 152 10 InputItems.Items[{id:"minecraft:cobblestone",count:2,components:{"minecraft:custom_data":{BasinOrderMark:1613}}}] if data block 16 152 10 InputItems.Items[{id:"minecraft:blackstone",count:2,components:{"minecraft:custom_data":{BasinOrderMark:1614}}}] unless data block 16 152 10 InputItems.Items[2] unless data block 16 152 10 OutputItems.Items[0] if data entity tester Inventory[{Slot:5b,id:"minecraft:crafting_table",count:1}] if data entity tester Inventory[{Slot:6b,id:"minecraft:calcite",count:1}] if data entity tester Inventory[{Slot:7b,id:"minecraft:ochre_froglight",count:1}] unless entity @e[type=minecraft:item,x=0,y=151,z=0,dx=23,dy=8,dz=14] run say BasinOrderOldColdNativeAliasMixerPreserved
+await-cmd 8 Found 1 matching item && clear tester minecraft:crafting_table 0
+await-cmd 8 Found 1 matching item && clear tester minecraft:calcite 0
+await-cmd 8 Found 1 matching item && clear tester minecraft:ochre_froglight 0
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

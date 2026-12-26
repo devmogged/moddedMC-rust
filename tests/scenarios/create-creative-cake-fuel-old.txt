@@ -1,0 +1,60 @@
+# -Seed 20261210
+# Exact Create 6.0.10 old ordinary furnace fuel menu refuses the real Creative Blaze Cake. The source map is not yet imported.
+mods target/mods/create.mmc
+start frozen
+expect registered content block create:blaze_burner
+botstart tester
+await 15 \[bot\] joined as tester
+cmd difficulty peaceful
+cmd forceload add 1024 1024 1039 1039
+await-cmd 30 ^Test passed$ && execute if loaded 1024 99 1024 if loaded 1039 105 1024 if loaded 1024 105 1039 if loaded 1039 99 1039
+cmd fill 1024 99 1024 1039 99 1039 minecraft:stone
+cmd fill 1024 100 1024 1039 105 1039 minecraft:air
+await-cmd 10 ^Test passed$ && execute if block 1028 99 1025 minecraft:stone if block 1028 100 1025 minecraft:air if block 1028 101 1025 minecraft:air if block 1028 100 1028 minecraft:air
+cmd setblock 1028 100 1028 minecraft:furnace[facing=north]
+await-cmd 10 ^Test passed$ && execute if block 1028 100 1028 minecraft:furnace[facing=north,lit=false] unless data block 1028 100 1028 Items[{Slot:0b}] unless data block 1028 100 1028 Items[{Slot:1b}]
+cmd tp tester 1028.5 100 1025.5 0 20
+await 10 Teleported tester
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with create:creative_blaze_cake[minecraft:custom_data={WideFuelPayment:41}] 1
+await 10 Replaced a slot on tester
+cmd item replace entity tester hotbar.1 with minecraft:raw_iron 1
+await 10 Replaced a slot on tester
+cmd item replace entity tester hotbar.2 with create:creative_blaze_cake[minecraft:custom_data={WideFuelPayment:42}] 1
+await 10 Replaced a slot on tester
+cmd item replace entity tester hotbar.3 with minecraft:raw_iron 1
+await 10 Replaced a slot on tester
+await-cmd 10 ^Test passed$ && execute if data entity tester Inventory[{Slot:0b,id:"create:creative_blaze_cake",count:1,components:{"minecraft:custom_data":{WideFuelPayment:41}}}] if data entity tester Inventory[{Slot:1b,id:"minecraft:raw_iron",count:1}] if data entity tester Inventory[{Slot:2b,id:"create:creative_blaze_cake",count:1,components:{"minecraft:custom_data":{WideFuelPayment:42}}}] if data entity tester Inventory[{Slot:3b,id:"minecraft:raw_iron",count:1}]
+bot use 1028 100 1028 north
+await 10 ^\[bot\] did: use 1028 100 1028 north$
+bot expect inventory-within 8 menu 39
+await 10 ^\[bot\] did: expect inventory-within 8 menu 39$
+bot inventory-click 31 shift-left
+await 10 ^\[bot\] did: inventory-click 31 shift-left$
+bot expect inventory-within 8 slot 0 minecraft:raw_iron 1
+await 10 ^\[bot\] did: expect inventory-within 8 slot 0 minecraft:raw_iron 1$
+bot inventory-click 30 left
+await 10 ^\[bot\] did: inventory-click 30 left$
+bot expect inventory-within 8 cursor create:creative_blaze_cake 1
+await 10 ^\[bot\] did: expect inventory-within 8 cursor create:creative_blaze_cake 1$
+bot inventory-click 1 left
+await 10 ^\[bot\] did: inventory-click 1 left$
+# Actual old physical refusal: same real item stays in the cursor, no paid furnace slot.
+bot expect inventory-within 8 cursor create:creative_blaze_cake 1
+await 10 ^\[bot\] did: expect inventory-within 8 cursor create:creative_blaze_cake 1$
+bot expect inventory-within 8 slot 1 minecraft:air 0
+await 10 ^\[bot\] did: expect inventory-within 8 slot 1 minecraft:air 0$
+bot inventory-click 30 left
+await 10 ^\[bot\] did: inventory-click 30 left$
+bot expect inventory-within 8 cursor minecraft:air 0
+await 10 ^\[bot\] did: expect inventory-within 8 cursor minecraft:air 0$
+bot inventory-close
+await 10 ^\[bot\] did: inventory-close$
+cmd tick sprint 5t
+await 20 commands\.tick\.sprint\.report
+await-cmd 10 ^Test passed$ && execute if block 1028 100 1028 minecraft:furnace[lit=false] if data block 1028 100 1028 {lit_total_time:0s,lit_time_remaining:0s,Items:[{Slot:0b,id:"minecraft:raw_iron",count:1}]} unless data block 1028 100 1028 Items[{Slot:1b}] unless data block 1028 100 1028 Items[{Slot:2b}]
+await-cmd 10 ^Test passed$ && execute if data entity tester Inventory[{Slot:0b,id:"create:creative_blaze_cake",count:1,components:{"minecraft:custom_data":{WideFuelPayment:41}}}] if data entity tester Inventory[{Slot:2b,id:"create:creative_blaze_cake",count:1,components:{"minecraft:custom_data":{WideFuelPayment:42}}}] unless entity @e[type=minecraft:item,x=1024,y=99,z=1024,dx=15,dy=6,dz=15]
+await-cmd 10 ^Found 2 matching item\(s\) on player tester$ && clear tester create:creative_blaze_cake 0
+reject (?i)panicked|trapped|failed to register|carrier slots exhausted|\[bot\] error
+bot quit
+stop
