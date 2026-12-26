@@ -28,19 +28,34 @@ class ReadStructureRefs {
     record TrialFields(Set<String> loot, boolean invalid) {}
     record BlockFields(String id, TextField pool, TextField vaultLoot, TrialFields trialLoot) {}
 
-    static final class TrialScan {
+    static class TrialLoot {
         final TreeSet<String> loot = new TreeSet<>();
-        boolean invalid, normalSeen, ominousSeen, keySeen, namedConfig, inline;
+        boolean invalid;
 
         void add(String name) {
             if (!validRef(name) || (!loot.contains(name) && loot.size() >= MAX_REFS)) invalid = true;
             else loot.add(name);
         }
+    }
+
+    static final class TrialState extends TrialLoot {
+        boolean ejectSeen, spawnSeen;
+    }
+
+    static final class TrialScan extends TrialLoot {
+        boolean normalSeen, ominousSeen, keySeen, namedConfig, inline, stateSeen;
+        final TrialState topState = new TrialState();
+        TrialState nestedState;
 
         TrialFields finish() {
             // A recognized full named key takes precedence over inline modes
             // in native code. We do not resolve that registry key here.
             if (((keySeen || namedConfig) && inline) || (keySeen && namedConfig)) invalid = true;
+            // TrialSpawner::load prefers the nested state compound, even an
+            // empty one. Only the selected state contributes observations.
+            TrialState state = nestedState != null ? nestedState : topState;
+            invalid |= state.invalid;
+            for (String name : state.loot) add(name);
             return loot.isEmpty() && !invalid ? null : new TrialFields(Set.copyOf(loot), invalid);
         }
     }
@@ -162,7 +177,7 @@ class ReadStructureRefs {
     }
 
     void trialLootRef(TextField field) throws IOException {
-        if (field.invalid()) throw new AdmissionReview("malformed or ambiguous trial spawner inline reward configuration");
+        if (field.invalid()) throw new AdmissionReview("malformed or ambiguous trial spawner loot configuration");
         ref("loot", field.value());
     }
 
@@ -191,17 +206,50 @@ class ReadStructureRefs {
         }
     }
 
-    int trialRewardEntry(int depth, TrialScan scan) throws IOException {
+    void trialEquipment(int depth, TrialLoot scan) throws IOException {
         if (depth > 64) throw new IOException();
-        String name = null;
+        boolean lootSeen = false;
+        for (int type; (type = in.readUnsignedByte()) != 0;) {
+            String key = in.readUTF();
+            if (key.equals("loot_table")) {
+                if (lootSeen || type != 8) scan.invalid = true;
+                lootSeen = true;
+                if (type == 8) scan.add(in.readUTF());
+                else value(type, depth + 1, Part.OTHER);
+            } else {
+                value(type, depth + 1, Part.OTHER);
+            }
+        }
+    }
+
+    void trialSpawnData(int depth, TrialLoot scan) throws IOException {
+        if (depth > 64) throw new IOException();
+        boolean equipmentSeen = false;
+        for (int type; (type = in.readUnsignedByte()) != 0;) {
+            String key = in.readUTF();
+            if (key.equals("equipment")) {
+                if (equipmentSeen || type != 10) scan.invalid = true;
+                equipmentSeen = true;
+                if (type == 10) trialEquipment(depth + 1, scan);
+                else value(type, depth + 1, Part.OTHER);
+            } else {
+                // No generic walk of arbitrary entity NBT or custom rules.
+                value(type, depth + 1, Part.OTHER);
+            }
+        }
+    }
+
+    int trialWeightedEntry(int depth, TrialLoot scan, boolean spawn) throws IOException {
+        if (depth > 64) throw new IOException();
         int weight = 1;
         boolean dataSeen = false, weightSeen = false;
         for (int type; (type = in.readUnsignedByte()) != 0;) {
             String key = in.readUTF();
             if (key.equals("data")) {
-                if (dataSeen || type != 8) scan.invalid = true;
+                if (dataSeen || type != (spawn ? 10 : 8)) scan.invalid = true;
                 dataSeen = true;
-                if (type == 8) name = in.readUTF();
+                if (spawn && type == 10) trialSpawnData(depth + 1, scan);
+                else if (!spawn && type == 8) scan.add(in.readUTF());
                 else value(type, depth + 1, Part.OTHER);
             } else if (key.equals("weight")) {
                 if (weightSeen || type != 3) scan.invalid = true;
@@ -212,12 +260,11 @@ class ReadStructureRefs {
                 value(type, depth + 1, Part.OTHER);
             }
         }
-        if (!dataSeen || name == null || weight <= 0) scan.invalid = true;
-        if (name != null) scan.add(name);
+        if (!dataSeen || weight <= 0) scan.invalid = true;
         return Math.max(weight, 1);
     }
 
-    void trialRewardList(int depth, TrialScan scan) throws IOException {
+    void trialWeightedList(int depth, TrialLoot scan, boolean spawn) throws IOException {
         if (depth > 64) throw new IOException();
         int type = in.readUnsignedByte(), length = count();
         if (type > 12 || (length > 0 && type == 0)) throw new IOException();
@@ -226,9 +273,9 @@ class ReadStructureRefs {
         long total = 0;
         for (int i = 0; i < length; i++) {
             if (type == 10) {
-                // Native weighted reward selection accumulates positive i32
-                // weights; refuse overflow rather than silently certify a roll.
-                total += trialRewardEntry(depth + 1, scan);
+                // Both native trial weighted selectors use positive i32
+                // weights and accumulate an i32 total.
+                total += trialWeightedEntry(depth + 1, scan, spawn);
                 if (total > Integer.MAX_VALUE) scan.invalid = true;
             } else {
                 value(type, depth + 1, Part.OTHER);
@@ -238,13 +285,18 @@ class ReadStructureRefs {
 
     void trialInlineRewards(int depth, TrialScan scan) throws IOException {
         if (depth > 64) throw new IOException();
-        boolean rewardsSeen = false, itemsSeen = false;
+        boolean rewardsSeen = false, itemsSeen = false, spawnSeen = false;
         for (int type; (type = in.readUnsignedByte()) != 0;) {
             String key = in.readUTF();
             if (key.equals("loot_tables_to_eject")) {
                 if (rewardsSeen || type != 9) scan.invalid = true;
                 rewardsSeen = true;
-                if (type == 9) trialRewardList(depth + 1, scan);
+                if (type == 9) trialWeightedList(depth + 1, scan, false);
+                else value(type, depth + 1, Part.OTHER);
+            } else if (key.equals("spawn_potentials")) {
+                if (spawnSeen || type != 9) scan.invalid = true;
+                spawnSeen = true;
+                if (type == 9) trialWeightedList(depth + 1, scan, true);
                 else value(type, depth + 1, Part.OTHER);
             } else if (key.equals("items_to_drop_when_ominous")) {
                 if (itemsSeen || type != 8) scan.invalid = true;
@@ -255,6 +307,33 @@ class ReadStructureRefs {
                 value(type, depth + 1, Part.OTHER);
             }
         }
+    }
+
+    void trialStateField(String key, int type, int depth, TrialState scan) throws IOException {
+        if (depth > 64) throw new IOException();
+        if (key.equals("ejecting_loot_table")) {
+            if (scan.ejectSeen || type != 8) scan.invalid = true;
+            scan.ejectSeen = true;
+            if (type == 8) scan.add(in.readUTF());
+            else value(type, depth + 1, Part.OTHER);
+        } else if (key.equals("spawn_data")) {
+            if (scan.spawnSeen || type != 10) scan.invalid = true;
+            scan.spawnSeen = true;
+            if (type == 10) trialSpawnData(depth + 1, scan);
+            else value(type, depth + 1, Part.OTHER);
+        } else {
+            value(type, depth + 1, Part.OTHER);
+        }
+    }
+
+    TrialState trialNestedState(int depth) throws IOException {
+        if (depth > 64) throw new IOException();
+        TrialState state = new TrialState();
+        for (int type; (type = in.readUnsignedByte()) != 0;) {
+            String key = in.readUTF();
+            trialStateField(key, type, depth, state);
+        }
+        return state;
     }
 
     void value(int type, int depth, Part part) throws IOException {
@@ -430,6 +509,15 @@ class ReadStructureRefs {
                     trial.invalid = true;
                     value(type, depth + 1, Part.OTHER);
                 }
+            } else if (part == Part.BLOCK_DATA && key.equals("spawner_data")) {
+                if (trial == null) trial = new TrialScan();
+                if (trial.stateSeen || type != 10) trial.invalid = true;
+                trial.stateSeen = true;
+                if (type == 10) trial.nestedState = trialNestedState(depth + 1);
+                else value(type, depth + 1, Part.OTHER);
+            } else if (part == Part.BLOCK_DATA && (key.equals("ejecting_loot_table") || key.equals("spawn_data"))) {
+                if (trial == null) trial = new TrialScan();
+                trialStateField(key, type, depth, trial.topState);
             } else if (part == Part.VAULT_CONFIG && key.equals("loot_table")) {
                 if (type == 8) {
                     String candidate = in.readUTF();
