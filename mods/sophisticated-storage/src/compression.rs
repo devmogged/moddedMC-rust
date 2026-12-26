@@ -1663,7 +1663,8 @@ pub(crate) fn quote_intrinsic_offer(
         let Some(anchor) = bank_anchor(inventory, part.start, &bank)? else {
             continue;
         };
-        let Some(chain) = resolve(recipes, world, anchor).map(|chain| chain.within(part.len)) else {
+        let Some(chain) = resolve(recipes, world, anchor).map(|chain| chain.within(part.len))
+        else {
             continue;
         };
         let Some(rung) = chain.items.iter().position(|item| item == &wanted) else {
@@ -1688,10 +1689,8 @@ pub(crate) fn quote_intrinsic_offer(
             continue;
         };
         let (_, stored) = plain(&paid)?;
-        let remainder = crate::limited::remainder(
-            incoming,
-            i32::try_from(amount.checked_sub(stored)?).ok()?,
-        )?;
+        let remainder =
+            crate::limited::remainder(incoming, i32::try_from(amount.checked_sub(stored)?).ok()?)?;
         return Some((trial, part.start + rung, remainder));
     }
     None
@@ -2348,7 +2347,11 @@ mod tests {
                 Value::Compound(Compound::from([("marker".into(), Value::Int(1501))])),
             )])),
         );
-        let part = partitions::Part { owner: 0, start: 3, len: 3 };
+        let part = partitions::Part {
+            owner: 0,
+            start: 3,
+            len: 3,
+        };
         let empty = Inventory::read(&fastnbt::to_bytes(&Compound::new()).unwrap(), 9).unwrap();
         assert!(plain(&fastnbt::to_bytes(&marked).unwrap()).is_none());
         for slot in 0..3 {
@@ -2357,11 +2360,16 @@ mod tests {
         assert!(!undefined_hotbar_rung(&empty, part, 3, &marked));
         let mut defined = empty.clone();
         let plain = fastnbt::to_bytes(&template("honeycomb_block", 1)).unwrap();
-        defined.replace_page(3..4, std::iter::once(Some(plain.as_slice()))).unwrap();
+        defined
+            .replace_page(3..4, std::iter::once(Some(plain.as_slice())))
+            .unwrap();
         assert!(!undefined_hotbar_rung(&defined, part, 2, &marked));
         let memory = Compound::from([(
             "sophisticatedstorage:memorySlots".into(),
-            Value::Compound(Compound::from([("4".into(), Value::String("minecraft:honeycomb".into()))])),
+            Value::Compound(Compound::from([(
+                "4".into(),
+                Value::String("minecraft:honeycomb".into()),
+            )])),
         )]);
         let remembered = Inventory::read(&fastnbt::to_bytes(&memory).unwrap(), 9).unwrap();
         assert!(!undefined_hotbar_rung(&remembered, part, 0, &marked));
