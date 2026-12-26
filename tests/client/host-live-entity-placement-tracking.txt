@@ -89,6 +89,9 @@ client entity_bounds {"entity":{"pos":[1032,150,1032],"type":"minecraft:cow"},"e
 # Actual direct teleport across chunks while already tracked; no server steps between source and destination observer.
 cmd time query gametime
 expect The game time is \d+ tick\(s\)$
+# Observe the actual already-loaded destination terrain before placing A there.
+client assert_model {"pos":[1064,149,1032]}
+client assert_result {"pointer":"/block","equals":"minecraft:smooth_stone"}
 cmd tp @e[type=minecraft:cow,tag=placement_seen,limit=1] 1064.5 150 1032.5 0 0
 cmd data get entity @e[type=minecraft:cow,tag=placement_seen,limit=1] UUID
 expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
@@ -98,6 +101,10 @@ cmd data get entity @e[type=minecraft:cow,tag=placement_seen,limit=1] Health
 expect following entity data: 10f$
 cmd data get entity @e[type=minecraft:cow,tag=placement_seen,limit=1] Pos
 expect following entity data: \[\s*1064\.5d,\s*150(?:\.0+)?d,\s*1032\.5d\]$
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+# Observe the same actual body at the destination before moving the viewer.
+client entity_bounds {"entity":{"pos":[1064,150,1032],"type":"minecraft:cow"},"expected":{"carrier_type":"minecraft:cow","logical_type":"minecraft:cow","health":10},"ranges":{"position_x":[1064.491,1064.509],"position_y":[149.991,150.009],"position_z":[1032.491,1032.509]}}
 cmd tp TestClient 1064.5 150 1029.5 0 0
 client wait_position {"pos":[1064.5,150,1029.5],"tolerance":0.2}
 client wait_chunks
