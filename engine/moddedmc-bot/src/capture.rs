@@ -77,10 +77,18 @@ impl Capture {
         if packet.id == p::RECIPE_BOOK_ADD.0
             && let Some(entries) = full_recipe_replacement_count(&packet.payload)
         {
-            println!("[bot] captured full recipe-book replacement: {entries} entries");
+            report_full_recipe_replacement(entries);
         }
         Ok(())
     }
+}
+
+#[expect(
+    clippy::print_stdout,
+    reason = "the capture-mode bot reports the observed receipt to the scenario runner"
+)]
+fn report_full_recipe_replacement(entries: i32) {
+    println!("[bot] captured full recipe-book replacement: {entries} entries");
 }
 
 fn full_recipe_replacement_count(mut payload: &[u8]) -> Option<i32> {
