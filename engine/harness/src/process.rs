@@ -597,6 +597,14 @@ impl Server {
     }
 
     pub fn command(&mut self, command: &str) -> Result<Vec<String>, String> {
+        self.command_with_timeout(command, COMMAND_TIMEOUT)
+    }
+
+    fn command_with_timeout(
+        &mut self,
+        command: &str,
+        timeout: Duration,
+    ) -> Result<Vec<String>, String> {
         self.fence += 1;
         let marker = format!("harness_fence_{}", self.fence);
         self.process.send(command)?;
@@ -605,7 +613,7 @@ impl Server {
         let marker = format!("Found no elements matching {marker}");
         let vanilla = self.vanilla;
         let legacy_console = self.legacy_console;
-        let raw = self.process.until(command, COMMAND_TIMEOUT, |line| {
+        let raw = self.process.until(command, timeout, |line| {
             feedback(line, vanilla, legacy_console).is_some_and(|text| text == marker)
         })?;
         let mut output = Vec::new();
@@ -622,6 +630,65 @@ impl Server {
             self.history.push(line);
         }
         Ok(output)
+    }
+
+    /// Observe the actual selected slot for this run's authenticated stock
+    /// actor. The native server dispatches packets even with game time frozen.
+    /// Each read uses the existing serial, uniquely fenced console command.
+    pub fn await_selected_hotbar(
+        &mut self,
+        username: &str,
+        slot: u8,
+        deadline: Instant,
+    ) -> Result<(), String> {
+        if slot > 8
+            || username.is_empty()
+            || username.len() > 16
+            || !username.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_')
+        {
+            return Err("invalid stock actor or hotbar slot".into());
+        }
+        let query = format!("data get entity {username} SelectedItemSlot");
+        let mut latest = "no fenced selected-slot response".to_owned();
+        loop {
+            let remaining = deadline.saturating_duration_since(Instant::now());
+            if remaining.is_zero() {
+                return Err(format!(
+                    "{username} did not select hotbar slot {slot} before deadline; last: {latest}"
+                ));
+            }
+            let start = self.history.len();
+            let output = self.command_with_timeout(&query, remaining).map_err(|error| {
+                format!("{username} selected-slot observation failed: {error}; last: {latest}")
+            })?;
+            // A real data get generates its own single response or an error.
+            // Never take one matching line from an ambiguous console window.
+            let [receipt] = output.as_slice() else {
+                return Err(format!("ambiguous selected-slot response: {output:?}"));
+            };
+            let Some(observed) = selected_hotbar_response(&output, username) else {
+                return Err(format!("invalid selected-slot response: {output:?}"));
+            };
+            latest.clone_from(receipt);
+            // The complete process log already contains the raw observation.
+            // Do not let this internal probe satisfy a future authored expect.
+            hide_owned_slot_feedback(
+                &mut self.history,
+                start,
+                receipt,
+                self.vanilla,
+                self.legacy_console,
+            );
+            if Instant::now() >= deadline {
+                return Err(format!(
+                    "{username} did not select hotbar slot {slot} before deadline; last: {latest}"
+                ));
+            }
+            if observed == slot {
+                return Ok(());
+            }
+            thread::sleep(POLL.min(deadline.saturating_duration_since(Instant::now())));
+        }
     }
 
     pub fn require(&mut self, command: &str, expected: &str) -> Result<(), String> {
@@ -810,6 +877,31 @@ fn feedback(line: &str, vanilla: bool, legacy_console: bool) -> Option<&str> {
     }
 }
 
+fn selected_hotbar_response(output: &[String], username: &str) -> Option<u8> {
+    let [line] = output else {
+        return None;
+    };
+    let prefix = format!("{username} has the following entity data: ");
+    let [digit] = line.strip_prefix(prefix.as_str())?.as_bytes() else {
+        return None;
+    };
+    (b'0'..=b'8').contains(digit).then(|| *digit - b'0')
+}
+
+fn hide_owned_slot_feedback(
+    history: &mut Vec<String>,
+    start: usize,
+    receipt: &str,
+    vanilla: bool,
+    legacy_console: bool,
+) {
+    let tail = history.split_off(start);
+    history.extend(
+        tail.into_iter()
+            .filter(|line| feedback(line, vanilla, legacy_console) != Some(receipt)),
+    );
+}
+
 #[cfg(windows)]
 fn check_client_player_save(server: &Path) -> Result<(), String> {
     use std::{
@@ -915,8 +1007,65 @@ fn upper_first(text: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{consume_startup, feedback, uses_legacy_console, wait_for_server_ready};
+    use super::{
+        consume_startup, feedback, hide_owned_slot_feedback, selected_hotbar_response, until_log,
+        uses_legacy_console, wait_for_server_ready,
+    };
     use std::{path::Path, sync::mpsc, time::Duration};
+
+    #[test]
+    fn selected_hotbar_uses_single_exact_current_fenced_receipt() -> Result<(), String> {
+        let (send, events) = mpsc::channel();
+        let stale = "TestClient has the following entity data: 1";
+        let current = "TestClient has the following entity data: 0";
+        let end_old = "Found no elements matching harness_fence_1";
+        let end_current = "Found no elements matching harness_fence_2";
+        for line in [stale, end_old, current, end_current] {
+            send.send(line.to_owned()).map_err(|error| error.to_string())?;
+        }
+        let old = until_log(
+            &events,
+            Path::new("stock"),
+            "old",
+            Duration::from_secs(1),
+            |line| line == end_old,
+        )?;
+        let fresh = until_log(
+            &events,
+            Path::new("stock"),
+            "current",
+            Duration::from_secs(1),
+            |line| line == end_current,
+        )?;
+        assert_eq!(selected_hotbar_response(&old, "TestClient"), Some(1));
+        assert_eq!(selected_hotbar_response(&fresh, "TestClient"), Some(0));
+        let eight = ["TestClient has the following entity data: 8".to_owned()];
+        assert_eq!(selected_hotbar_response(&eight, "TestClient"), Some(8));
+        for invalid in [
+            Vec::new(),
+            vec![current.to_owned(), stale.to_owned()],
+            vec![current.to_owned(), current.to_owned()],
+            vec!["Other has the following entity data: 0".to_owned()],
+            vec!["TestClient has the following entity data: 0b".to_owned()],
+            vec!["TestClient has the following entity data: 00".to_owned()],
+            vec!["TestClient has the following entity data: 9".to_owned()],
+            vec!["TestClient has the following entity data: -1".to_owned()],
+            vec!["TestClient has the following entity data: /".to_owned()],
+            vec!["TestClient has the following entity data: ".to_owned()],
+            vec!["No entity was found".to_owned()],
+        ] {
+            assert_eq!(selected_hotbar_response(&invalid, "TestClient"), None);
+        }
+        let mut history = vec![current.to_owned(), "prior authored line".to_owned()];
+        let start = history.len();
+        history.extend([current.to_owned(), "20:10:00 WARN other event".to_owned()]);
+        hide_owned_slot_feedback(&mut history, start, current, false, false);
+        assert_eq!(
+            history,
+            [current, "prior authored line", "20:10:00 WARN other event"]
+        );
+        Ok(())
+    }
 
     #[test]
     fn startup_receipts_are_pre_ready_current_boot_and_consumed_once() -> Result<(), String> {

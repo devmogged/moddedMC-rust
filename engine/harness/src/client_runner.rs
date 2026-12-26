@@ -535,6 +535,7 @@ impl Run<'_> {
         if command == "disconnect" {
             self.client_teardown_failed = true;
         }
+        let action_deadline = Instant::now() + Duration::from_millis(timeout_ms);
         let reply = client.wire.request_with(command, &args, timeout_ms, || {
             if action.server_ticks != 0 {
                 advance(server, &mut self.elapsed, action.server_ticks)?;
@@ -553,6 +554,15 @@ impl Run<'_> {
         };
         if command == "disconnect" && status == Status::ManualReview {
             return Err("client did not acknowledge a disconnected state".into());
+        }
+        if status == Status::Pass
+            && command == "hotbar_select"
+            && matches!(self.options.subject, ServerProgram::Pumpkin(_))
+        {
+            require_native_hotbar_receipt(server, &args, &reply, self.connected, action_deadline)?;
+            if live.is_none() {
+                server.verify_clock(self.elapsed)?;
+            }
         }
         if status == Status::Pass {
             match command {
@@ -575,6 +585,28 @@ impl Run<'_> {
                 .map(|error| format!("{}: {}", error.code, error.message)),
         ))
     }
+}
+
+fn require_native_hotbar_receipt(
+    server: &mut Server,
+    args: &Value,
+    reply: &Reply,
+    connected: bool,
+    action_deadline: Instant,
+) -> Result<(), String> {
+    let slot = args["slot"]
+        .as_u64()
+        .and_then(|slot| u8::try_from(slot).ok())
+        .filter(|slot| *slot <= 8)
+        .ok_or("invalid stock hotbar slot")?;
+    if !connected || reply.result["slot"].as_u64() != Some(u64::from(slot)) {
+        return Err("stock hotbar local receipt or active actor did not match the request".into());
+    }
+    let deadline = action_deadline.min(Instant::now() + Duration::from_secs(5));
+    // A real key selection and its outbound client sync are not a native
+    // acknowledgement. Wait only for the actual read-only server receipt,
+    // without advancing a frozen scenario's game clock.
+    server.await_selected_hotbar(USERNAME, slot, deadline)
 }
 
 fn map_client_ids(value: &mut Value, ids: &BTreeMap<String, String>) {
