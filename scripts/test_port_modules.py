@@ -1135,6 +1135,10 @@ public class StateDefinition<S extends StateHolder<?>> {
     }
 }""",
             "net/minecraft/world/level/ItemLike": "public interface ItemLike {}",
+            "net/minecraft/resources/Identifier": """public class Identifier {
+    public static Identifier fromNamespaceAndPath(String namespace, String path) { return new Identifier(); }
+}""",
+            state + "BlockBehaviour": "public class BlockBehaviour { public static class Properties {} }",
             "net/minecraft/resources/ResourceKey": "public class ResourceKey<T> {}",
             "net/minecraft/world/item/CreativeModeTabs": """public class CreativeModeTabs {
     public static final net.minecraft.resources.ResourceKey<Object> COLORED_BLOCKS = new net.minecraft.resources.ResourceKey<>();
@@ -1142,6 +1146,9 @@ public class StateDefinition<S extends StateHolder<?>> {
             block + "Block": """import net.minecraft.world.level.block.state.*;
 public class Block implements net.minecraft.world.level.ItemLike {
     protected final StateDefinition<BlockState> stateDefinition = new StateDefinition<>();
+    public Block() {}
+    public Block(BlockBehaviour.Properties properties) {}
+    public StateDefinition<BlockState> getStateDefinition() { return stateDefinition; }
     protected final void registerDefaultState(BlockState value) {}
     protected final void m_49959_(BlockState value) {}
     public final BlockState defaultBlockState() { return null; }
@@ -1162,6 +1169,49 @@ public class ZetaBlock extends Block {
 }""",
             "trial/Water": """import net.minecraft.world.level.block.state.properties.*;
 public interface Water { BooleanProperty WATERLOGGED = BlockStateProperties.WATERLOGGED; }""",
+            "trial/VirtualKeys": """import net.minecraft.resources.Identifier;
+public class VirtualKeys {
+    public static final Identifier INTERFACE = Identifier.fromNamespaceAndPath("trial", "interface");
+    public static final Identifier OTHER = Identifier.fromNamespaceAndPath("trial", "other");
+}""",
+            "trial/VirtualProperties": """import net.minecraft.resources.Identifier;
+import net.minecraft.world.level.block.state.BlockBehaviour.Properties;
+public class VirtualProperties {
+    public static Properties stone(Identifier key) { return new Properties(); }
+}""",
+            "trial/VirtualBase": """import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.state.*;
+public class VirtualBase extends Block {
+    protected VirtualBase(BlockBehaviour.Properties properties) {
+        super(properties); registerDefaultState(getDefaultState());
+    }
+    protected BlockState getDefaultState() { return getStateDefinition().any(); }
+}""",
+            "trial/DetachedBase": """import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.state.*;
+public class DetachedBase extends Block {
+    protected DetachedBase(BlockBehaviour.Properties properties) {
+        super(properties); registerDefaultState(getStateDefinition().any());
+    }
+    protected BlockState getDefaultState() { return getStateDefinition().any(); }
+}""",
+            "trial/VirtualRegistrar": """import net.minecraft.resources.Identifier;
+import java.util.function.Supplier;
+public interface VirtualRegistrar { Supplier<?> register(Identifier key, Supplier<?> maker); }""",
+            "trial/VirtualHolder": """import java.util.function.Supplier;
+public class VirtualHolder {
+    public static final VirtualHolder INSTANCE = new VirtualHolder();
+    private Supplier<?> value;
+    public void setInterface(Supplier<?> value) { this.value = value; }
+}""",
+            "trial/VirtualRoute": """public class VirtualRoute {
+    public void onInitialize() { bootstrap(VirtualBlock.class); registerContent(); }
+    private static void bootstrap(Class<?> type) {}
+    public void registerContent() {}
+    public void registerBlocks(VirtualRegistrar callback) {
+        VirtualHolder.INSTANCE.setInterface(callback.register(VirtualKeys.INTERFACE, VirtualBlock::new));
+    }
+}""",
             "trial/BellBase": """import net.minecraft.world.level.block.*;
 import net.minecraft.world.level.block.state.*;
 public class BellBase extends DirectionalBlock {
@@ -1300,6 +1350,23 @@ import net.minecraft.world.level.block.state.properties.*;
     public {name}() {{ super(); {constructor} }}
     protected void {method}(StateDefinition.Builder builder) {{ {builder} }}
 }}"""
+        for name, base, constructor, expression, builder in (
+                ("VirtualBlock", "VirtualBase", "INTERFACE", "super.getDefaultState().setValue(ACTIVE, false)", "builder.add(ACTIVE);"),
+                ("VirtualWrongKey", "VirtualBase", "OTHER", "super.getDefaultState().setValue(ACTIVE, false)", "builder.add(ACTIVE);"),
+                ("VirtualIncomplete", "VirtualBase", "INTERFACE", "super.getDefaultState().setValue(ACTIVE, false)", "builder.add(ACTIVE, OTHER);"),
+                ("VirtualComputed", "VirtualBase", "INTERFACE", "super.getDefaultState().setValue(ACTIVE, Boolean.parseBoolean(\"false\"))", "builder.add(ACTIVE);"),
+                ("VirtualDetached", "DetachedBase", "INTERFACE", "super.getDefaultState().setValue(ACTIVE, false)", "builder.add(ACTIVE);"),
+                ("VirtualShadow", "VirtualBase", "INTERFACE", "super.getDefaultState().setValue(ACTIVE, false)", "builder.add(ACTIVE);")):
+            classes["trial/" + name] = prefix + f"""public class {name} extends {base} {{
+    public static final BooleanProperty ACTIVE = BooleanProperty.create("active");
+    public static final BooleanProperty OTHER = BooleanProperty.create("other");
+    public {name}() {{ super(VirtualProperties.stone(VirtualKeys.{constructor})); }}
+    protected BlockState getDefaultState() {{ return {expression}; }}
+    {"public StateDefinition<BlockState> getStateDefinition() { return super.getStateDefinition(); }" if name == "VirtualShadow" else ""}
+    protected void createBlockStateDefinition(StateDefinition.Builder builder) {{
+        super.createBlockStateDefinition(builder); {builder}
+    }}
+}}"""
         for name, ctor, declare, fields in (
                 ("Missing", "registerDefaultState(defaultBlockState().setValue(WATERLOGGED,false));",
                  "builder.add(WATERLOGGED, POWERED);",
@@ -1361,6 +1428,88 @@ import net.minecraft.world.level.block.state.properties.*;
         self.assertTrue(output.endswith(b"\n"))
         with self.assertRaisesRegex(ValueError, "changed block-default release"):
             port_blocks.block_defaults_module(jar, policy, "0" * 64)
+
+    def test_concrete_virtual_factory_uses_same_actual_supplier_key_and_complete_defaults(self):
+        import port_factory_block_entities as factories
+        jar = self.fixture()
+        digest = Release(jar)
+        with zipfile.ZipFile(jar) as archive:
+            index = port_factory_receivers.ClassIndex(archive, digest.hashes, {"--tables": "<type>"})
+            route = "trial/VirtualRoute"
+            index.require({route})
+            invoke = ("INVOKEVIRTUAL", route, "registerContent", "()V")
+            plain_boot = index.tables["--tables"][(route, "onInitialize", "()V")]
+            self.assertEqual(plain_boot[1], ("?",))
+            self.assertFalse(factories.before_route(plain_boot, plain_boot.index(invoke) - 1, "0", converges=True))
+            body = index.tables["--tables"][(route, "registerBlocks", "(Ltrial/VirtualRegistrar;)V")]
+            rows = factories.supplier_rows(index, body, "trial/VirtualRegistrar")
+            selected = ("INTERFACE", "interface", "trial/VirtualBlock")
+            key = factories.callback_block_registration(index, rows, "trial", selected)
+            self.assertEqual(key, ("trial/VirtualKeys", "INTERFACE", factories.IDENT))
+            for invalid in (("OTHER", "interface", selected[2]),
+                            ("INTERFACE", "other", selected[2]),
+                            ("INTERFACE", "interface", "trial/VirtualWrongKey")):
+                with self.assertRaisesRegex(ValueError, "selected Fabric block"):
+                    factories.callback_block_registration(index, rows, "trial", invalid)
+            with self.assertRaisesRegex(ValueError, "ambiguous selected"):
+                factories.callback_block_registration(index, rows + rows, "trial", selected)
+            proof = port_blocks.ReleasedBlockDefaults(index)
+            self.assertEqual(proof.virtual_constructor(selected[2], "trial/VirtualBase", "()V", key),
+                             {"active": "false"})
+            for name, parent, reason in (
+                    ("VirtualWrongKey", "VirtualBase", "concrete virtual-default constructor"),
+                    ("VirtualIncomplete", "VirtualBase", "complete declared state"),
+                    ("VirtualComputed", "VirtualBase", "nonliteral"),
+                    ("VirtualDetached", "DetachedBase", "parent virtual default registration"),
+                    ("VirtualShadow", "VirtualBase", "shadows native state definition")):
+                with self.subTest(name=name), self.assertRaisesRegex(ValueError, reason):
+                    proof.virtual_constructor("trial/" + name, "trial/" + parent, "()V", key)
+        # The synthetic release exercises the actual compiled route row and
+        # virtual factory above; its outer loader is not a packaged Fabric mod.
+        # The real selected owner must still prove that outer route.
+        rule = dict(self.policy("VirtualBlock", "trial/VirtualBase", ["active"]),
+                    boolean_constants=True,
+                    virtual=dict(namespace="trial", common=route, field="INTERFACE",
+                                 load="registerContent", blocks="registerBlocks", entities="registerEntities"))
+        def prove_routed_index(routed_index, *args, **kwargs):
+            # Observe the actual module-provided typed table while its pinned
+            # release archive is still open inside block_defaults_module.
+            self.assertEqual(routed_index.readers, {"--typed-tables": "<type>"})
+            self.assertIs(routed_index.tables["--tables"], routed_index.tables["--typed-tables"])
+            routed_index.require({route})
+            typed_boot = routed_index.tables["--tables"][(route, "onInitialize", "()V")]
+            self.assertEqual(typed_boot[1], ("CLASS", "Ltrial/VirtualBlock;"))
+            self.assertTrue(factories.before_route(typed_boot, typed_boot.index(invoke) - 1, "0", converges=True))
+            return key
+
+        with patch.object(factories, "fabric_callback", side_effect=prove_routed_index) as registration:
+            output, actual = port_blocks.block_defaults_module(jar, {"bindings": {"interface": rule}}, digest.sha256)
+        self.assertEqual(actual["interface"]["properties"], {"active": "false"})
+        self.assertIn(b"const INTERFACE_ACTIVE: bool = false;", output)
+        self.assertNotIn(b"fn properties(", output)
+        registration.assert_called_once()
+        self.assertEqual(registration.call_args.kwargs["selected_block"], selected)
+
+    def test_boolean_output_is_opt_in_and_refuses_nonboolean_or_colliding_names(self):
+        jar = self.fixture()
+        digest = Release(jar).sha256
+        old = self.policy("Legacy", "net/minecraft/world/level/block/BaseEntityBlock", ["active", "waterlogged"])
+        output, evidence = port_blocks.block_defaults_module(jar, {"bindings": {"legacy": old}}, digest)
+        self.assertIn(b'"legacy" => "active=true,waterlogged=false"', output)
+        self.assertNotIn("boolean_constants", evidence["legacy"])
+        typed = dict(old, boolean_constants=True)
+        output, evidence = port_blocks.block_defaults_module(jar, {"bindings": {"legacy": typed}}, digest)
+        self.assertIn(b"const LEGACY_ACTIVE: bool = true;", output)
+        self.assertIn(b"const LEGACY_WATERLOGGED: bool = false;", output)
+        self.assertNotIn(b"fn properties(", output)
+        self.assertTrue(evidence["legacy"]["boolean_constants"])
+        bad = self.policy("Bell", "trial/BellBase", ["facing", "powered", "waterlogged"])
+        with self.assertRaisesRegex(ValueError, "complete boolean"):
+            port_blocks.block_defaults_module(jar, {"bindings": {"bell": dict(bad, boolean_constants=True)}}, digest)
+        domain = dict(owner="trial/Threshold", field="LEVEL", property="level", count=6, origin="literal")
+        with self.assertRaisesRegex(ValueError, "overlapping generated"):
+            port_blocks.block_defaults_module(jar, {"bindings": {"legacy": typed},
+                                                    "domains": {"legacy_active": domain}}, digest)
 
     def test_refuse_hidden_declared_or_conditional_or_overwritten_defaults(self):
         jar = self.fixture()
@@ -1502,6 +1651,191 @@ class InitialModuleProof(JavaFixture):
             port_modules.initial_modules(port, jar, ["machine"], write=True)
         self.assertEqual(lock.read_bytes(), recorded)
         self.assertEqual(output.read_bytes(), expected)
+
+    def test_initial_batch_three_independent_ports_matches_serial_and_never_writes_receipts(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            entries, outputs, locks = [], [], {}
+            for i, name in enumerate(("pond_initial", "factory_initial", "network_initial"), 1):
+                port = root / "mods" / name
+                (port / "src").mkdir(parents=True)
+                (port / "Cargo.toml").write_text(f'[package]\nname="{name}"\n')
+                (port / "src/lib.rs").write_text("// handwritten port\n")
+                jar = root / f"{name}.jar"
+                with zipfile.ZipFile(jar, "w") as archive:
+                    archive.writestr("fabric.mod.json", json.dumps(dict(id=name, version="1")))
+                    archive.writestr(f"data/{name}/tags/item/woods.json", json.dumps({"values": [name + ":oak"]}))
+                    archive.writestr("data/" + port_item_maps.FUEL, json.dumps({
+                        "values": {"#" + name + ":woods": {"burn_time": i * 100}}, "remove": []}))
+                    archive.writestr(f"assets/{name}/blockstates/oak.json", "{}")
+                    archive.writestr(f"data/{name}/recipe/charging/single.json",
+                                     json.dumps(dict(type=name + ":charging", energy=i * 50)))
+                pin = hashlib.sha256(jar.read_bytes()).hexdigest()
+                (port / "maps-rules.json").write_text(json.dumps(dict(namespace=name, tags=[name + ":woods"])))
+                port_modules.initial_modules(port, jar, ["maps"], expected=pin, write=True)
+                port_modules.refresh([dict(port=str(port), jar=str(jar))], ["maps"], explicit=True, write=True)
+                locks[port / port_modules.LOCK] = (port / port_modules.LOCK).read_bytes()
+                (port / "machine-rules.json").write_text(json.dumps(dict(
+                    rust_module="charging", book="Book", loader="items",
+                    return_generation=True, types=[name + ":charging"])))
+                entries.append(dict(port=str(port), jar=str(jar), sha256=pin))
+                outputs.append(port / port_recipes.MACHINE_MODULE)
+
+            def tree():
+                return {path: path.read_bytes() for path in (root / "mods").rglob("*") if path.is_file()}
+
+            baseline = tree()
+            manifest = root / "initial.json"
+            manifest.write_text(json.dumps(entries))
+            real_pool = port_modules.ProcessPoolExecutor
+            reports = []
+            with patch.object(port_modules, "ROOT", root):
+                for jobs in (1, 3):
+                    with (patch.object(port_modules, "ProcessPoolExecutor", wraps=real_pool) as pool,
+                          redirect_stdout(io.StringIO()) as report):
+                        self.assertEqual(port_batch.main([str(manifest), "--initial-modules", "machine",
+                                                         "--json", "-j", str(jobs)]), 1)
+                        self.assertEqual(pool.call_count, int(jobs == 3))
+                        reports.append(json.loads(report.getvalue()))
+                self.assertEqual(*reports)
+                self.assertTrue(all(row["changes"] == [port_recipes.MACHINE_MODULE]
+                                    and not row["receipt_written"] for row in reports[0]))
+                self.assertEqual(tree(), baseline)
+
+                with patch.object(port_modules, "write_files", wraps=port_modules.write_files) as publish:
+                    self.assertEqual(port_modules.initial_batch(entries, ["machine"], write=True), reports[0])
+                publish.assert_called_once()
+                self.assertTrue(publish.call_args.kwargs["missing_only"])
+                actual = tree()
+                self.assertEqual({path: actual[path] for path in locks}, locks)
+                self.assertEqual(set(actual) - set(baseline), set(outputs))
+                for row, path in zip(reports[0], outputs, strict=True):
+                    self.assertEqual(row["generated_sha256"],
+                                     {port_recipes.MACHINE_MODULE: hashlib.sha256(actual[path]).hexdigest()})
+                for path in outputs:
+                    path.unlink()
+
+                # The final worker's changed local output or release pin is
+                # never permitted to publish the first two generated images.
+                outputs[-1].write_bytes(b"// unreviewed local edit")
+                held = tree()
+                with (patch.object(port_modules, "write_files") as publish,
+                      self.assertRaisesRegex(ValueError, "refuses local edits")):
+                    port_modules.initial_batch(entries, ["machine"], jobs=3, write=True)
+                publish.assert_not_called()
+                self.assertEqual(tree(), held)
+                outputs[-1].unlink()
+                wrong = [*entries[:-1], {**entries[-1], "sha256": "0" * 64}]
+                with (patch.object(port_modules, "write_files") as publish,
+                      self.assertRaisesRegex(ValueError, "explicit pin")):
+                    port_modules.initial_batch(wrong, ["machine"], jobs=3, write=True)
+                publish.assert_not_called()
+                self.assertEqual(tree(), baseline)
+
+                # Real parent observation includes the unchanged existing
+                # receipt and exact policy bytes. A late file/source edit is
+                # rejected after all workers, before any parent publication.
+                prepare = port_modules._initial_prepared
+                policy = Path(entries[-1]["port"]) / "machine-rules.json"
+                original_policy = policy.read_bytes()
+                jar = Path(entries[-1]["jar"])
+                original_jar = jar.read_bytes()
+                source_plan = port_modules._source_plan
+
+                def changed_admission(*args, **kwargs):
+                    plan = source_plan(*args, **kwargs)
+                    policy.write_bytes(original_policy + b" ")
+                    return plan
+
+                with (patch.object(port_modules, "_source_plan", side_effect=changed_admission),
+                      patch.object(port_modules, "write_files") as publish,
+                      self.assertRaisesRegex(ValueError, "inputs changed during admission")):
+                    port_modules.initial_batch(entries, ["machine"], jobs=3, write=True)
+                publish.assert_not_called()
+                policy.write_bytes(original_policy)
+
+                def changed_policy(*args):
+                    yield from prepare(*args)
+                    policy.write_bytes(original_policy + b" ")
+
+                with (patch.object(port_modules, "_initial_prepared", side_effect=changed_policy),
+                      patch.object(port_modules, "write_files") as publish,
+                      self.assertRaisesRegex(ValueError, "inputs changed")):
+                    port_modules.initial_batch(entries, ["machine"], jobs=3, write=True)
+                publish.assert_not_called()
+                policy.write_bytes(original_policy)
+
+                def changed_source(*args):
+                    yield from prepare(*args)
+                    jar.write_bytes(original_jar + b" ")
+
+                with (patch.object(port_modules, "_initial_prepared", side_effect=changed_source),
+                      patch.object(port_modules, "write_files") as publish,
+                      self.assertRaisesRegex(ValueError, "release changed during analysis")):
+                    port_modules.initial_batch(entries, ["machine"], jobs=3, write=True)
+                publish.assert_not_called()
+                jar.write_bytes(original_jar)
+                self.assertEqual(tree(), baseline)
+
+                with (patch.object(port_modules, "write_files", wraps=port_modules.write_files) as publish,
+                      redirect_stdout(io.StringIO()) as report):
+                    self.assertEqual(port_batch.main([str(manifest), "--initial-modules", "machine",
+                                                     "--json", "-j", "3", "--write"]), 0)
+                publish.assert_called_once()
+                self.assertEqual(reports[0], json.loads(report.getvalue()))
+                self.assertEqual(tree(), actual)
+                self.assertTrue(all(not row["changes"] for row in
+                                    port_modules.initial_batch(entries, ["machine"], jobs=3)))
+                line_endings = actual[outputs[0]].replace(b"\n", b"\r\n")
+                self.assertNotEqual(line_endings, actual[outputs[0]])
+                outputs[0].write_bytes(line_endings)
+                with (patch.object(port_modules, "write_files") as publish,
+                      self.assertRaisesRegex(ValueError, "byte-identical generated output")):
+                    port_modules.initial_batch(entries, ["machine"], jobs=3, write=True)
+                publish.assert_not_called()
+                outputs[0].write_bytes(actual[outputs[0]])
+                for invalid in ([entries[0], entries[0]], [{**entries[0], "against": entries[0]["jar"]}],
+                                [{k: v for k, v in entries[0].items() if k != "sha256"}]):
+                    with self.assertRaises(ValueError):
+                        port_modules.initial_batch(invalid, ["machine"], write=True)
+
+    def test_initial_shared_archive_is_serial_and_unreviewed_families_refused(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            jar = root / "shared.jar"
+            with zipfile.ZipFile(jar, "w") as archive:
+                archive.writestr("fabric.mod.json", '{"id":"shared","version":"1"}')
+                archive.writestr("data/shared/recipe/charging/single.json",
+                                 '{"type":"shared:charging","energy":91}')
+            pin = hashlib.sha256(jar.read_bytes()).hexdigest()
+            alias = root / "shared-alias.jar"
+            if os.name == "posix":
+                os.link(jar, alias)
+            else:
+                alias = jar
+            entries = []
+            for i, source in enumerate((jar, alias)):
+                port = root / "mods" / f"shared_{i}"
+                (port / "src").mkdir(parents=True)
+                (port / "Cargo.toml").write_text(f'[package]\nname="shared_{i}"\n')
+                (port / "machine-rules.json").write_text(json.dumps(dict(
+                    rust_module="charging", book="Book", loader="items", return_generation=True,
+                    types=["shared:charging"])))
+                entries.append(dict(port=str(port), jar=str(source), sha256=pin))
+            with (patch.object(port_modules, "ROOT", root),
+                  patch.object(port_modules, "ProcessPoolExecutor") as pool):
+                report = port_modules.initial_batch(entries, ["machine"], jobs=3, write=True)
+            pool.assert_not_called()
+            self.assertTrue(all(row["changes"] == [port_recipes.MACHINE_MODULE] for row in report))
+            self.assertTrue(all(not (Path(entry["port"]) / port_modules.LOCK).exists() for entry in entries))
+            for family in ("egg", "entity", "layouts", "sound", "parts"):
+                with (self.subTest(family=family),
+                      patch.object(port_modules, "_initial_prepared") as prepared,
+                      patch.object(port_modules, "write_files") as publish,
+                      self.assertRaisesRegex(ValueError, "complete reviewed input closure")):
+                    port_modules.initial_batch(entries, ["machine", family], jobs=3, write=True)
+                prepared.assert_not_called()
+                publish.assert_not_called()
 
     def test_actual_separate_block_default_source_initial_stage_keeps_primary_receipt(self):
         port = self.port("alternate-defaults")
@@ -4512,6 +4846,16 @@ class PersistedModules(JavaFixture):
                     void branchScalar(CompoundTag tag) { if (window) tag.putInt("Measure", height); }
                     void computedScalar(CompoundTag tag) { tag.putInt("Measure", height + 1); }
                     void duplicateScalar(CompoundTag tag) { tag.putInt("Measure", height); tag.putInt("Other", height); }
+                    void loadView(CompoundTag nbt) {
+                        height = nbt.getInt("HEIGHT_KEY");
+                        seed = nbt.getLong("Seed");
+                        window = nbt.getBoolean("Window");
+                    }
+                    void saveView(CompoundTag nbt) {
+                        nbt.putInt("HEIGHT_KEY", height);
+                        nbt.putLong("Seed", seed);
+                        nbt.putBoolean("Window", window);
+                    }
                     void load(CompoundTag nbt) {
                         if (controller()) {
                             window = nbt.getBoolean("Window");
@@ -4760,6 +5104,44 @@ class PersistedModules(JavaFixture):
             port_blocks.select_saved_fields(jar, dict(rule, read=["probe", read],
                 scalar_action=["trial/Machine$Mode", "EXECUTE"]), expected=self.sha(jar))
 
+    def test_optional_scalar_reader_preserves_absent_and_malformed_boundaries(self):
+        jar = self.fixture_jar("optional-presence")
+        digest = self.sha(jar)
+        read = "(Ltrial/Machine;Lnet/minecraft/world/level/storage/ValueInput;)V"
+        write = "(Lnet/minecraft/world/level/storage/ValueOutput;J)V"
+        field = {"name": "charge", "missing": "required", "expose_key": True}
+        rule = dict(owner=self.owner, read=["optional", read], write=["store", write], scalar_codec="J",
+                    map="HashMap", fields={"measure": field})
+        base = port_blocks.saved_module(port_blocks.select_saved_fields(jar, rule, expected=digest), rule)
+        optional = dict(rule, fields={"measure": dict(field, optional_read=True)})
+        chosen = port_blocks.select_saved_fields(jar, optional, expected=digest)
+        self.assertTrue(chosen["charge"]["optional_read"])
+        body = port_blocks.saved_module(chosen, optional)
+        extra = (
+            '\n'
+            '    pub(crate) fn read_optional(nbt: &HashMap<String, Value>) -> Option<Option<Self>> {\n'
+            '        if nbt.contains_key(CHARGE_KEY) {\n'
+            '            Self::read(nbt).map(Some)\n'
+            '        } else {\n'
+            '            Some(None)\n'
+            '        }\n'
+            '    }\n'
+        ).encode()
+        self.assertEqual(body.count(extra), 1)
+        self.assertEqual(body.replace(extra, b""), base)
+        invalid = [
+            dict(optional, fields={"measure": dict(field, missing="zero", optional_read=True)}),
+            dict(optional, fields={"measure": dict(field, optional_read="true")}),
+            self.contract(optional_read=True),
+        ]
+        for policy in invalid:
+            with self.subTest(policy=policy), self.assertRaises(ValueError):
+                port_blocks.select_saved_fields(jar, policy, expected=digest)
+        compound = dict(optional, scalar_codec="I", read=["readScalar", self.signature],
+                        write=["writeScalar", self.signature])
+        with self.assertRaisesRegex(ValueError, "released optional input"):
+            port_blocks.select_saved_fields(jar, compound, expected=digest)
+
     def test_named_profiles_preserve_base_codec_and_reject_nested_policy(self):
         jar = self.fixture_jar("profile")
         base = self.contract()
@@ -4775,6 +5157,64 @@ class PersistedModules(JavaFixture):
         for profiles in ({"match": base}, {"nested": options}):
             with self.assertRaises(ValueError):
                 port_blocks.select_saved_fields(jar, dict(base, profiles=profiles), expected=digest)
+
+    def test_serde_record_profile_and_exact_existing_emitter(self):
+        import sys
+
+        jar = self.fixture_jar("serde")
+        digest = self.sha(jar)
+        base = self.contract()
+        serde = dict(owner=self.owner, read=["loadView", self.signature], write=["saveView", self.signature],
+                     map="serde", fields={"height": {"name": "strength", "missing": "zero"},
+                                          "seed": {"name": "timer", "missing": "zero"}})
+        original = port_blocks.saved_module(port_blocks.select_saved_fields(jar, base, expected=digest), base)
+        policy = dict(base, profiles={"lever": serde})
+        generated = port_blocks.saved_module(port_blocks.select_saved_fields(jar, policy, expected=digest), policy)
+        self.assertTrue(generated.startswith(original))
+        self.assertEqual(generated[len(original):], (
+            '\n'
+            'pub(crate) mod lever {\n'
+            '    use serde::{Deserialize, Serialize};\n'
+            '\n'
+            '    #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]\n'
+            '    #[serde(default)]\n'
+            '    pub(crate) struct SavedFields {\n'
+            '        #[serde(rename = "Height")]\n'
+            '        pub(crate) strength: i32,\n'
+            '        #[serde(rename = "Seed")]\n'
+            '        pub(crate) timer: i64,\n'
+            '    }\n'
+            '}\n'
+        ).encode())
+        for replacement in ({"missing": "required"}, {"access": "take"}, {"setter": True}, {"expose_key": True}):
+            fields = {**serde["fields"], "height": {**serde["fields"]["height"], **replacement}}
+            with self.subTest(replacement=replacement), self.assertRaises(ValueError):
+                port_blocks.select_saved_fields(jar, dict(serde, fields=fields), expected=digest)
+        with self.assertRaisesRegex(ValueError, "direct unguarded"):
+            port_blocks.select_saved_fields(jar, dict(serde, guard="controller"), expected=digest)
+        with self.assertRaisesRegex(ValueError, "signed integer wire types"):
+            port_blocks.select_saved_fields(jar, dict(serde, fields={"window": {"name": "window", "missing": "zero"}}),
+                                            expected=digest)
+
+        rule = self.root / "saved-rules.json"
+        rule.write_text(json.dumps(policy), encoding="utf-8")
+        script = str(Path(port_blocks.__file__).resolve())
+        args = [sys.executable, "-B", script, str(jar), "--saved-fields", str(rule)]
+        result = subprocess.run([*args, "--source-sha256", digest], capture_output=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, generated)
+        for invalid in (args, [*args, "--source-sha256", "0" * 64]):
+            result = subprocess.run(invalid, capture_output=True)
+            self.assertEqual(result.returncode, 2, result.stderr)
+            self.assertFalse(result.stdout)
+        output = self.root / "saved.rs"
+        output.write_bytes(generated)
+        result = subprocess.run([*args, "--source-sha256", digest, "--check", str(output)], capture_output=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        output.write_bytes(generated + b"\n")
+        result = subprocess.run([*args, "--source-sha256", digest, "--check", str(output)], capture_output=True)
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertFalse(result.stdout)
 
     def test_machine_only_module_adopts_real_compiled_saved_fields_without_surveying_unowned_rules(self):
         import port_goals
