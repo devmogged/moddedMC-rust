@@ -168,6 +168,7 @@ class TestFastScenario(unittest.TestCase):
             (explicit / "unmentioned.mmc").write_bytes(b"also stages without directive")
             (explicit / "ignored.jar").write_bytes(b"not a bulk mmc")
             (explicit / ".disabled.mmc").write_bytes(b"hidden from ordinary bulk staging")
+            (explicit / "upper.MMC").write_bytes(b"mixed-case extension witness")
             (defaults / "sample.mmc").write_bytes(b"old fixture package")
             (defaults / "extra.mmc").write_bytes(b"explicit fixture addition")
             (defaults / "legacy.jar").write_bytes(b"explicit non-mmc fixture")
@@ -177,7 +178,7 @@ class TestFastScenario(unittest.TestCase):
                 "from pathlib import Path\n"
                 "import sys\n"
                 "files = sorted(p.name for p in Path('mods').iterdir() if p.is_file())\n"
-                "mmc = [f for f in files if f.endswith('.mmc')]\n"
+                "mmc = [f for f in files if f.lower().endswith('.mmc')]\n"
                 "for name in mmc:\n"
                 "    print(f'moddedmc: loaded {Path(name).stem} 1.0 from mods/{name}', flush=True)\n"
                 "print(f'moddedmc: loaded {len(mmc)} mods in 1ms', flush=True)\n"
@@ -189,6 +190,21 @@ class TestFastScenario(unittest.TestCase):
             )
             os.chmod(stub, 0o755)
             inputs = {"sample.mmc": b"explicit replacement", "unmentioned.mmc": b"also stages without directive"}
+            # Ask the actual reference provider which extension casing it
+            # treats as *.mmc here; assert normal lower-case and visibility
+            # independently, then compare the complete staged set.
+            enumerated = subprocess.run(
+                ["pwsh", "-NoProfile", "-Command",
+                 "Get-ChildItem -LiteralPath $env:MMC_TEST_ARCHIVES -File -Filter '*.mmc' | ForEach-Object { $_.Name }"],
+                env=dict(os.environ, MMC_TEST_ARCHIVES=str(explicit)), cwd=repo,
+                capture_output=True, text=True, timeout=20,
+            )
+            self.assertEqual(enumerated.returncode, 0, enumerated.stdout + enumerated.stderr)
+            selection = {line.strip() for line in enumerated.stdout.splitlines() if line.strip()}
+            self.assertEqual(selection - {"upper.MMC"}, set(inputs))
+            if "upper.MMC" in selection:
+                inputs["upper.MMC"] = b"mixed-case extension witness"
+
             def relative(path):
                 return path.relative_to(repo).as_posix()
 
@@ -219,7 +235,7 @@ class TestFastScenario(unittest.TestCase):
                         ["pwsh", "-NoProfile", "-File", str(repo / "scripts/scenario.ps1"),
                          "-Scenario", str(scenario), "-RunDir", relative(ordinary), "-Exe", str(stub),
                          "-BotExe", str(stub), "-ModsDirectory", str(explicit), "-RequiredMmcCount",
-                         str(sum(name.endswith(".mmc") for name in expected)),
+                         str(sum(name.lower().endswith(".mmc") for name in expected)),
                          "-Port", "31981", "-Keep", "-NoCache", "-FailFast"],
                         cwd=repo, env=env, capture_output=True, text=True, timeout=45,
                     )
@@ -234,6 +250,7 @@ class TestFastScenario(unittest.TestCase):
             self.assertEqual((explicit / "sample.mmc").read_bytes(), b"explicit replacement")
             self.assertEqual((defaults / "sample.mmc").read_bytes(), b"old fixture package")
             self.assertEqual((explicit / ".disabled.mmc").read_bytes(), b"hidden from ordinary bulk staging")
+            self.assertEqual((explicit / "upper.MMC").read_bytes(), b"mixed-case extension witness")
 
             hidden = root / "hidden-only"
             hidden.mkdir()
