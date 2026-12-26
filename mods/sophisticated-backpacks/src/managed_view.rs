@@ -183,7 +183,7 @@ pub(super) fn guest_write_allowed(
         && (ctx.parent.is_none() || no_foreign_carrier(world, None, ctx.bag))
 }
 
-fn displayed_cooking_wrapper(ctx: Context, index: usize, stack: &Stack) -> bool {
+pub(super) fn displayed_cooking_wrapper(ctx: Context, index: usize, stack: &Stack) -> bool {
     ACTIVE.lock().ok().is_some_and(|views| {
         views
             .get(&ctx.root().0)

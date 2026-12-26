@@ -62,7 +62,8 @@ use fastnbt::Value;
 #[cfg(test)]
 use managed_view::single_upgrade_removed;
 use managed_view::{
-    accepts, accepts_item, backpack_screen_slots, changed, guest_write_allowed, route, valid,
+    accepts, accepts_item, backpack_screen_slots, changed, displayed_cooking_wrapper,
+    guest_write_allowed, route, valid,
 };
 use menu::open;
 use menu_actions::{action, no_sort_click};
