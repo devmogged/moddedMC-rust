@@ -61,8 +61,10 @@ cmd execute if data block 1026 100 1025 refinedstorage_network_transmitter.card{
 expect RF_WAO_REAL_CARD$
 cmd item replace entity TestClient hotbar.1 with refinedstorage:wireless_grid[minecraft:custom_data={"refinedstorage:energy":40L,WirelessOrderRemote:3904}]
 client hotbar_select {"slot":1}
-client look_at {"pos":[1025.5,100.5,1025.05]}
+# Two banks, a Transmitter and a Grid surround the Controller. Target its unobstructed top.
+client look_at {"pos":[1025.5,100.95,1025.5]}
 client assert_result {"pointer":"/target/block_pos","equals":[1025,100,1025]}
+client assert_result {"pointer":"/target/face","equals":"up"}
 client-step 12 use {"ticks":1}
 cmd execute if data entity TestClient Inventory[{Slot:1b,id:"refinedstorage:wireless_grid",count:1,components:{"minecraft:custom_data":{"refinedstorage:energy":40L,WirelessOrderRemote:3904}}}] if data block 1026 100 1025 refinedstorage_network_transmitter.card{id:"refinedstorage:network_card",components:{"minecraft:custom_data":{WirelessOrderCard:3903}}} run say RF_WAO_FREE_BOUND
 expect RF_WAO_FREE_BOUND$
