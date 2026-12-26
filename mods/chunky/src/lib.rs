@@ -866,6 +866,18 @@ fn parse_task(text: &str) -> Option<SavedTask> {
             .ok()
             .filter(|&rate| rate <= i32::MAX as u32)?,
     };
+    // These iterators traverse a square based on radius X; an unequal active
+    // Z would give them a different total. New tasks use Strip instead, but
+    // keep equal rounded radii and historical inactive Z values as written.
+    if shape.uses_both_radii()
+        && matches!(
+            pattern,
+            Pattern::Ring | Pattern::Spiral | Pattern::Concentric | Pattern::Region
+        )
+        && selection.radius_chunks() != selection.depth_chunks()
+    {
+        return None;
+    }
     let done = value("chunks")?.parse::<u64>().ok()?;
     let owner = value("owner-uuid")
         .filter(|s| s.len() == 32 && s.bytes().all(|b| b.is_ascii_hexdigit()))
@@ -988,6 +1000,119 @@ fn checkpoint_rejects_duplicate_traversal_and_list_snapshot_fields() {
     let snapshot = saved.selection.snapshot.unwrap();
     assert_eq!((saved.done, snapshot.id, snapshot.total), (4, 7, 9));
     assert_eq!(saved.owner, Some([9; 16]));
+}
+
+#[cfg(test)]
+#[test]
+fn checkpoint_rejects_unequal_active_chunk_radii_for_square_traversals() {
+    // At index 3969, a 31-chunk Ring has exhausted its central square.
+    // The malformed 31-by-32 selection reports 4095 positions, so the old
+    // reader allowed release_position(3969) to enter a zero-width band.
+    let checkpoint = |selection, done| {
+        task_text(SavedTask {
+            selection,
+            done,
+            owner: None,
+        })
+    };
+    for shape in [Shape::Rectangle, Shape::Ellipse] {
+        for pattern in [
+            Pattern::Ring,
+            Pattern::Spiral,
+            Pattern::Concentric,
+            Pattern::Region,
+        ] {
+            let unequal = Selection {
+                radius: 496.0,
+                radius_z: Some(512.0),
+                shape,
+                pattern,
+                ..Selection::default()
+            };
+            assert_eq!(unequal.total(), 4095);
+            assert_eq!(unequal.radius_chunks(), 31);
+            assert_eq!(unequal.depth_chunks(), 32);
+            assert!(parse_task(&checkpoint(unequal, 3969)).is_none());
+            assert!(parse_task(&checkpoint(unequal, 0)).is_none());
+            let narrower = Selection {
+                radius_z: Some(480.0),
+                ..unequal
+            };
+            assert!(parse_task(&checkpoint(narrower, 0)).is_none());
+
+            // Raw radii may differ without changing the rounded traversal.
+            let equal = Selection {
+                radius_z: Some(481.0),
+                ..unequal
+            };
+            let saved = parse_task(&checkpoint(equal, 3968)).unwrap();
+            assert_eq!(saved.selection.radius_z, Some(481.0));
+            assert_eq!(saved.selection.pattern, pattern);
+            assert_eq!(saved.selection.total(), 3969);
+            let remaining: Vec<_> = saved
+                .selection
+                .chunks_from(saved.done, saved.selection.total())
+                .collect();
+            assert_eq!(remaining.len(), 1);
+            assert!(saved.selection.in_bounds(remaining[0]));
+        }
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn checkpoint_preserves_supported_two_axis_and_inactive_z_traversals() {
+    let checkpoint = |selection| {
+        parse_task(&task_text(SavedTask {
+            selection,
+            done: 1,
+            owner: None,
+        }))
+        .unwrap()
+    };
+    let selection = Selection {
+        radius: 16.0,
+        radius_z: Some(32.0),
+        shape: Shape::Rectangle,
+        ..Selection::default()
+    };
+    for pattern in [Pattern::Loop, Pattern::Strip] {
+        let saved = checkpoint(Selection {
+            pattern,
+            ..selection
+        });
+        let positions: std::collections::HashSet<_> = saved
+            .selection
+            .chunks_from(saved.done, saved.selection.total())
+            .collect();
+        assert_eq!(saved.selection.total(), 15);
+        assert_eq!(positions.len(), 14);
+        assert!(positions.iter().all(|&pos| saved.selection.contains(pos)));
+    }
+    for pattern in [Pattern::World, Pattern::Csv] {
+        let saved = checkpoint(Selection {
+            pattern,
+            snapshot: Some(Snapshot { id: 7, total: 9 }),
+            ..selection
+        });
+        assert_eq!(saved.selection.snapshot.unwrap().total, 9);
+        assert_eq!(saved.done, 1);
+    }
+    let inactive = checkpoint(Selection {
+        shape: Shape::Circle,
+        pattern: Pattern::Ring,
+        ..selection
+    });
+    assert_eq!(inactive.selection.radius_z, Some(32.0));
+    assert_eq!(inactive.selection.total(), 9);
+    let legacy = checkpoint(Selection {
+        shape: Shape::Square,
+        pattern: Pattern::Legacy,
+        radius_z: None,
+        ..selection
+    });
+    assert_eq!(legacy.selection.total(), 9);
+    assert_eq!(legacy.done, 1);
 }
 
 #[cfg(test)]
