@@ -1532,6 +1532,21 @@ pub struct ItemDefaultsV1Removals {
     pub add_item_with_removals: unsafe extern "C" fn(Reg, *const ContentItemDefinition, Str) -> i32,
 }
 
+/// Append-only registration policy. Earlier prefixes retain their layouts.
+#[repr(C)]
+pub struct ItemDefaultsV1FixedPotion {
+    pub base: ItemDefaultsV1Removals,
+    /// Require registered potion contents and count a use only at this item's native in-hand finish.
+    pub fixed_potion: unsafe extern "C" fn(Reg, Str) -> i32,
+}
+const _: () = {
+    assert!(std::mem::offset_of!(ItemDefaultsV1FixedPotion, base) == 0);
+    assert!(
+        std::mem::offset_of!(ItemDefaultsV1FixedPotion, fixed_potion)
+            == std::mem::size_of::<ItemDefaultsV1Removals>()
+    );
+};
+
 pub const PLAYER_FOOD: &str = "moddedmc:player_food";
 #[repr(C)]
 pub struct PlayerFoodV1 {

@@ -5,8 +5,10 @@ import argparse
 import fnmatch
 import hashlib
 import json
+import os
 import struct
 import sys
+import tempfile
 import zipfile
 from collections import defaultdict
 from pathlib import Path
@@ -99,14 +101,31 @@ def read_batch(names, frames):
     return dict(zip(names, rows, strict=True))
 
 
-def read_templates(release, archive, source, targets):
+def template_entries(archive, names):
+    """Selected source names must remain exact and unambiguous on reopening."""
+    names = set(names)
+    result = {}
+    for entry in archive.infolist():
+        # ZipInfo.filename may truncate an embedded NUL; Release admitted
+        # orig_filename. Do not let a changed member alias the frozen name.
+        if entry.filename not in names:
+            continue
+        if entry.orig_filename != entry.filename or entry.filename in result:
+            raise ValueError(f"ambiguous selected template member {entry.filename}")
+        result[entry.filename] = entry
+    return result
+
+
+def read_templates(release, archive, source, targets, members):
     names, frames = [], bytearray()
     result = {}
     for path in sorted(targets):
         if path not in source:
             result[path] = {"review": ["missing template"]}
             continue
-        info = archive.getinfo(source[path])
+        info = members.get(source[path])
+        if info is None:
+            raise ValueError(f"template changed while reading {path}")
         if not 0 < info.file_size <= MAX_TEMPLATE:
             result[path] = {"review": ["empty template or above the 8 MiB host limit"]}
             continue
@@ -388,19 +407,29 @@ def pool_processors(value):
         raise ValueError("invalid pool processor reference")
 
 
-def elements(row):
+def elements(row, *, nested=False):
     kind = key(obj(row).get("element_type"))
     if kind == "minecraft:empty_pool_element":
         return
     if row.get("projection") not in ("rigid", "terrain_matching"):
         raise ValueError("unsupported projection")
     if kind == "minecraft:list_pool_element":
-        for child in entries(row.get("elements")):
-            yield from elements(child)
+        children = entries(row.get("elements"))
+        if not children:
+            # An empty list has no resolvable template in native placement.
+            # Preserve the explicit empty-pool-element form instead.
+            raise ValueError("review empty Jigsaw list element")
+        for child in children:
+            yield from elements(child, nested=True)
     elif kind in {"minecraft:single_pool_element", "minecraft:legacy_single_pool_element"}:
         yield TEMPLATE, row.get("location")
         yield from pool_processors(row.get("processors"))
     elif kind == "minecraft:feature_pool_element":
+        # Native template traversal walks list children but intentionally
+        # skips Feature leaves. The separate feature placement callback
+        # recognizes only a direct PoolElementKind::Feature.
+        if nested:
+            raise ValueError("review unsupported feature nested in Jigsaw list")
         if not key(row.get("feature")).startswith("minecraft:"):
             raise ValueError(f"custom pool feature {row['feature']}")
         yield FEATURE, row["feature"]
@@ -859,7 +888,7 @@ def inspect(release, *, port=None, patterns=(), package=None):
             raise ValueError(f"no structure set matched {pattern!r}")
     roots = [p for p in roots if not patterns or any(fnmatch.fnmatchcase(p, pattern) for pattern in patterns)]
     edges, issues, metadata, digests = {}, {}, {}, {}
-    files, builtins, engine_edges = {}, {}, defaultdict(set)
+    files, json_raw_hashes, builtins, engine_edges = {}, {}, {}, defaultdict(set)
     start_owners = defaultdict(set)
     values = {}
     # Only pool and template traversal depends on the owning structure's
@@ -868,11 +897,12 @@ def inspect(release, *, port=None, patterns=(), package=None):
     contextual_nodes = 0
     pending = {(root, 0): SET for root in roots}
     with zipfile.ZipFile(release.source_path) as archive:
+        members = template_entries(archive, source.values())
         while pending:
             # One NBT read per distinct template, even across alias contexts.
             targets = {p for (p, _), kind in pending.items() if kind == TEMPLATE and p not in metadata}
             if targets:
-                metadata.update(read_templates(release, archive, source, targets))
+                metadata.update(read_templates(release, archive, source, targets, members))
             batch, pending = pending, {}
             for node, kind in sorted(batch.items()):
                 path, context_id = node
@@ -898,6 +928,7 @@ def inspect(release, *, port=None, patterns=(), package=None):
                             digest = release.hashes["data", path]
                         values[path] = value
                         files[path] = raw
+                        json_raw_hashes[path] = hashlib.sha256(raw).hexdigest()
                         digests[path] = digest
                     selections = pool_alias_contexts(value) if kind == STRUCTURE else (None,)
                     for aliases in selections:
@@ -992,46 +1023,126 @@ def inspect(release, *, port=None, patterns=(), package=None):
         graph.append(row)
     report = dict(sha256=release.sha256, definitions="port" if port else "archive",
                   sets=graph, templates=metadata, hashes=digests,
-                  engine_resources=builtins)
+                  json_raw_hashes=json_raw_hashes, engine_resources=builtins)
     if package:
         report["package_sha256"] = package.sha256
     return report, files
 
 
-def templates(release, report):
-    if report["sha256"] != release.sha256 or not report["sets"] or any("review" in row for row in report["sets"]):
+def resolved_paths(release, report):
+    """The selected graph's local paths must match its data and template receipts."""
+    if (not isinstance(report, dict) or report.get("sha256") != release.sha256
+            or report.get("definitions") not in ("archive", "port")
+            or not isinstance(report.get("sets"), list) or not report["sets"]
+            or not isinstance(report.get("hashes"), dict) or not isinstance(report.get("templates"), dict)
+            or not isinstance(report.get("engine_resources"), dict)):
         raise ValueError("select resolved structure sets before staging")
+    paths, engines, roots = set(), set(), set()
+    for row in report["sets"]:
+        if not isinstance(row, dict) or "review" in row:
+            raise ValueError("select resolved structure sets before staging")
+        root = row.get("root")
+        resources, template_paths, engine_paths = row.get("resources"), row.get("templates"), row.get("engine")
+        if (not isinstance(root, str) or root in roots or not isinstance(resources, list)
+                or not isinstance(template_paths, list) or not isinstance(engine_paths, list)
+                or any(not isinstance(path, str) or canonical(path) != path
+                       or not path.endswith((".json", ".nbt")) for path in resources + engine_paths)
+                or any(not isinstance(path, str) for path in template_paths)):
+            raise ValueError("invalid selected structure closure")
+        members = set(resources)
+        if (len(members) != len(resources) or root not in members or not root.endswith(".json")
+                or len(set(template_paths)) != len(template_paths)
+                or set(template_paths) != {path for path in members if path.endswith(".nbt")}):
+            raise ValueError("invalid selected structure closure")
+        if len(set(engine_paths)) != len(engine_paths):
+            raise ValueError("invalid selected structure engine closure")
+        roots.add(root)
+        paths.update(members)
+        engines.update(engine_paths)
+    template_paths = {path for path in paths if path.endswith(".nbt")}
+    if set(report["hashes"]) != paths or set(report["templates"]) != template_paths:
+        raise ValueError("structure closure does not match dependency receipts")
+    if paths & engines or set(report["engine_resources"]) != engines:
+        raise ValueError("structure engine closure does not match dependency receipts")
+    return paths, template_paths, engines
+
+
+def verify_engine_receipts(report, engine_paths):
+    for path in sorted(engine_paths):
+        asset = safe_path(VANILLA / path)
+        if not asset.is_file() or hashlib.sha256(asset.read_bytes()).hexdigest() != report["engine_resources"][path]:
+            raise ValueError(f"engine dependency changed before staging {path}")
+
+
+def _template_members(release, report, template_paths):
     source = indexed(release)
     with zipfile.ZipFile(release.source_path) as archive:
-        for path in sorted(report["templates"]):
-            member = archive.getinfo(source[path])
+        members = template_entries(archive, (source[path] for path in template_paths if path in source))
+        for path in sorted(template_paths):
+            member = members.get(source.get(path))
+            if member is None:
+                raise ValueError(f"missing selected template {path}")
             if not 0 < member.file_size <= MAX_TEMPLATE:
                 raise ValueError(f"oversized structure {path}")
             raw = archive.read(member)
-            if hashlib.sha256(raw).hexdigest() != report["hashes"][path]:
+            digest = hashlib.sha256(raw).hexdigest()
+            if (digest != report["hashes"][path]
+                    or digest != release.hashes["other", source[path]]):
                 raise ValueError(f"template changed before staging {path}")
             yield "data/" + path, raw
+
+
+def templates(release, report):
+    _, template_paths, engine_paths = resolved_paths(release, report)
+    verify_engine_receipts(report, engine_paths)
+    yield from _template_members(release, report, template_paths)
 
 
 def stage(target, release, report, files):
     """Create a new local ZIP. Never modify a release, native crate or existing archive."""
     if target.suffix != ".zip" or safe_path(target).exists():
         raise ValueError("choose a new local .zip output")
-    if not report["sets"] or any("review" in row for row in report["sets"]):
+    if (not isinstance(report, dict) or not isinstance(report.get("sets"), list)
+            or not report["sets"] or any(not isinstance(row, dict) or "review" in row for row in report["sets"])):
         raise ValueError("unresolved structure sets")
+    paths, template_paths, engine_paths = resolved_paths(release, report)
+    verify_engine_receipts(report, engine_paths)
+    json_paths = paths - template_paths
+    raw_hashes = report.get("json_raw_hashes")
+    if (not isinstance(files, dict) or not isinstance(raw_hashes, dict)
+            or set(raw_hashes) != json_paths):
+        raise ValueError("selected structure JSON files do not match dependency receipts")
+    # --port intentionally stages only original templates; the local port
+    # already owns the selected JSON definitions. A nonempty mapping is
+    # an explicit JSON bundle request and must cover the whole closure.
+    # Templates-only staging does not reread the port's on-disk JSON.
+    templates_only = report["definitions"] == "port" and not files
+    if not templates_only and set(files) != json_paths:
+        raise ValueError("selected structure JSON files do not match dependency receipts")
+    for path, raw in sorted(files.items()):
+        # Keep semantic hashes for comparing releases, but bind staging to
+        # the exact JSON bytes inspected, including local-port formatting.
+        if not isinstance(raw, bytes) or hashlib.sha256(raw).hexdigest() != raw_hashes[path]:
+            raise ValueError(f"structure JSON changed before staging {path}")
+        _, digest = decode(raw, path)
+        if digest != report["hashes"][path]:
+            raise ValueError(f"structure JSON digest differs {path}")
+        if report["definitions"] == "archive":
+            source = release.data.get(path)
+            if source is None or source[1] != raw:
+                raise ValueError(f"structure JSON differs from release {path}")
     target.parent.mkdir(parents=True, exist_ok=True)
-    with target.open("xb") as stream:
-        try:
-            with zipfile.ZipFile(stream, "w", compression=zipfile.ZIP_DEFLATED) as out:
-                if files:
-                    for path, raw in sorted(files.items()):
-                        out.writestr("data/" + path, raw)
-                for name, raw in templates(release, report):
-                    out.writestr(name, raw)
-        except BaseException:
-            stream.close()
-            target.unlink(missing_ok=True)
-            raise
+    # Build privately on the same filesystem. Publish only a closed ZIP;
+    # an existing destination or one created during validation must survive.
+    with tempfile.TemporaryDirectory(prefix=".structure-stage-", dir=target.parent) as directory:
+        temporary = Path(directory) / "pack.zip"
+        with zipfile.ZipFile(temporary, "w", compression=zipfile.ZIP_DEFLATED) as out:
+            for path, raw in sorted(files.items()):
+                out.writestr("data/" + path, raw)
+            for name, raw in _template_members(release, report, template_paths):
+                out.writestr(name, raw)
+        safe_path(target)
+        os.link(temporary, target)
 
 
 def snapshot(path):

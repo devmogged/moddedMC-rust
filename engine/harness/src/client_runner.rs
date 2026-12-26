@@ -11,6 +11,7 @@ use std::{
 use moddedmc_harness::{
     client_process::{OwnedLauncher, ProcessSample, gpu_metrics},
     client_run::{ClientReport, ClientSlot, Metrics, RunArtifacts, Status, StepReport},
+    client_shutdown::shutdown_owned_client,
     client_wire::{Reply, Wire},
 };
 use serde::Deserialize;
@@ -140,29 +141,9 @@ impl Client {
                 .and_then(|initial| sample.cpu_percent_since(initial));
         }
         metrics.gpus = gpu_metrics();
-        if metrics.frames.is_none()
-            && let Ok(reply) = self
-                .wire
-                .request("frame_stats", &json!({"frames":60}), 5000)
-        {
-            record_metrics(metrics, "frame_stats", &reply);
-        }
-        if metrics.heap_used_bytes.is_none()
-            && let Ok(reply) = self.wire.request("jvm_stats", &json!({}), 3000)
-        {
-            record_metrics(metrics, "jvm_stats", &reply);
-        }
-        let _ = self.wire.request("shutdown", &json!({}), 3000);
-        match self.launcher.wait(Duration::from_secs(10)) {
-            Ok(status) if status.success() => Ok(()),
-            Ok(status) => Err(format!("client launcher exited unsuccessfully: {status}")),
-            Err(error) => {
-                self.launcher.terminate()?;
-                Err(format!(
-                    "client launcher did not stop after shutdown and was terminated: {error}"
-                ))
-            }
-        }
+        // Keep deliberate frame_stats/jvm_stats samples from scenario actions.
+        // Another optional wire request here could invalidate the stream during resource reload.
+        shutdown_owned_client(&mut self.launcher, &mut self.wire)
     }
 }
 

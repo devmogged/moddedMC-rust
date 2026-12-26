@@ -155,15 +155,18 @@ pub static ITEMS: abi::ItemsV1 = abi::ItemsV1 {
     item_gauge,
     item_wear_gauge,
 };
-pub static ITEM_DEFAULTS: abi::ItemDefaultsV1Removals = abi::ItemDefaultsV1Removals {
-    base: abi::ItemDefaultsV1Block {
-        base: abi::ItemDefaultsV1 {
-            size: size_of::<abi::ItemDefaultsV1Removals>(),
-            add_item: add_item_defaults,
+pub static ITEM_DEFAULTS: abi::ItemDefaultsV1FixedPotion = abi::ItemDefaultsV1FixedPotion {
+    base: abi::ItemDefaultsV1Removals {
+        base: abi::ItemDefaultsV1Block {
+            base: abi::ItemDefaultsV1 {
+                size: size_of::<abi::ItemDefaultsV1FixedPotion>(),
+                add_item: add_item_defaults,
+            },
+            set_block: set_block_item_defaults,
         },
-        set_block: set_block_item_defaults,
+        add_item_with_removals: add_item_defaults_with_removals,
     },
-    add_item_with_removals: add_item_defaults_with_removals,
+    fixed_potion: register_fixed_potion_finish,
 };
 
 pub static STUCK_MOVEMENT: abi::StuckMovementV1 = abi::StuckMovementV1 {
@@ -2250,6 +2253,7 @@ pub struct ItemRegistration {
     item_tick: Option<(f64, abi::GroundItemTickFn)>,
     carried_item_tick: Option<abi::CarriedItemTickFn>,
     nested_wearer: NestedWearerHooks,
+    fixed_potion_finish: bool,
     mining_overflow: Option<u8>,
     gauge: Option<content_pack::ItemGauge>,
 }
@@ -2846,6 +2850,7 @@ struct Runtime {
     item_owners: ItemOwnerTable,
     dispenser_actions: HashMap<u16, DispenserAction>,
     item_ticks: HashMap<u16, crate::stacks::ItemTick>,
+    fixed_potion_finish: HashSet<u16>,
     carried_item_ticks: HashMap<u16, abi::CarriedItemTickFn>,
     nested_wearers: HashMap<u16, NestedWearerHooks>,
     fluid_reactions: ResidentFluidReactions,
@@ -5742,6 +5747,7 @@ unsafe extern "C" fn add_item(reg: Reg, def: *const abi::ContentItemDefinition) 
         item_tick: None,
         carried_item_tick: None,
         nested_wearer: NestedWearerHooks::default(),
+        fixed_potion_finish: false,
         mining_overflow: None,
         gauge: None,
     });
@@ -5752,6 +5758,43 @@ pub static MINING_OVERFLOW: abi::MiningOverflowV1 = abi::MiningOverflowV1 {
     size: size_of::<abi::MiningOverflowV1>(),
     register: register_mining_overflow,
 };
+
+unsafe extern "C" fn register_fixed_potion_finish(reg: Reg, item: Str) -> i32 {
+    if RUNTIME.get().is_some() {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: the registration and ID are borrowed for this call; only owned, staged items are visible.
+    let (staging, id) = unsafe { (native::staging(reg), item.str()) };
+    let Some(entry) = staging
+        .content_item_index
+        .get(id)
+        .and_then(|&index| staging.content_items.get_mut(index))
+    else {
+        return code::INVALID_DEFINITION;
+    };
+    if entry.fixed_potion_finish {
+        return code::DUPLICATE_ID;
+    }
+    if !entry
+        .components
+        .iter()
+        .any(|(kind, _)| *kind == DataComponent::PotionContents)
+        || !entry
+            .components
+            .iter()
+            .any(|(kind, _)| *kind == DataComponent::Consumable)
+    {
+        return code::INVALID_DEFINITION;
+    }
+    entry.fixed_potion_finish = true;
+    code::OK
+}
+
+pub fn fixed_potion_at_hand_finish(id: u16) -> bool {
+    RUNTIME
+        .get()
+        .is_some_and(|runtime| runtime.fixed_potion_finish.contains(&id))
+}
 
 unsafe extern "C" fn register_mining_overflow(reg: Reg, item: Str, slots: u8) -> i32 {
     if !(1..=54).contains(&slots) || RUNTIME.get().is_some() {
@@ -9518,6 +9561,12 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
                 .map(|(_, block)| (block.id.clone(), block.nested_wearer)),
         )
         .collect();
+    // Names are resolved only after custom item registration allocates final runtime IDs.
+    let fixed_potions: Vec<_> = items
+        .iter()
+        .filter(|(_, item)| item.fixed_potion_finish)
+        .map(|(_, item)| item.id.clone())
+        .collect();
     let mining_overflow: Vec<_> = items
         .iter_mut()
         .filter_map(|(_, item)| {
@@ -9630,6 +9679,7 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
         item_owners: ItemOwnerTable::default(),
         dispenser_actions: HashMap::new(),
         item_ticks: HashMap::new(),
+        fixed_potion_finish: HashSet::new(),
         carried_item_ticks: HashMap::new(),
         nested_wearers: HashMap::new(),
         fluid_reactions: ResidentFluidReactions::default(),
@@ -9724,6 +9774,12 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
             item_id,
             crate::stacks::ItemTick::new(item_id, key, max_y_exclusive, callback),
         );
+    }
+    for key in fixed_potions {
+        let item = Item::from_registry_key(&key).ok_or_else(|| {
+            io::Error::other("registered fixed potion missing after item registration")
+        })?;
+        runtime.fixed_potion_finish.insert(item.id);
     }
     for (key, callback) in carried_item_ticks {
         let item = Item::from_registry_key(&key)
