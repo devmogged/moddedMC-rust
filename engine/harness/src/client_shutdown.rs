@@ -9,6 +9,7 @@ const SHUTDOWN_REQUEST_MS: u64 = 30_000;
 const SHUTDOWN_EXIT_GRACE: Duration = Duration::from_secs(30);
 
 /// This is deliberately the only wire request made during teardown.
+///
 /// An optional metric request that times out can invalidate the control stream.
 /// Never replay an ambiguous shutdown; wait for exit and clean up only the owned launcher.
 pub fn shutdown_owned_client(launcher: &mut OwnedLauncher, wire: &mut Wire) -> Result<(), String> {

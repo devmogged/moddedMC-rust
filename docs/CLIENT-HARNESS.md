@@ -84,8 +84,11 @@ by the harness for cold downloads. B owns the slot even for reference runs;
 manual driving must acquire the same slot or coordinate before launching.
 With `MMC_CLIENT_WAIT=block` the harness waits for the slot instead of reporting
 BLOCKED; start such runs in the background and keep working while they queue.
-Normal shutdown requests `shutdown`, waits for exit, then terminates only owned
-PIDs if needed. `RunDir/game/logs/latest.log`, `game/crash-reports/`,
+Normal shutdown sends one `shutdown` request (30-second deadline), requires its
+acknowledgement and a successful launcher exit within a further 30 seconds, then
+terminates only the owned launcher if needed. Forced cleanup is a failed stop.
+It does not issue automatic frame/JVM requests during teardown, since a timed-out
+request invalidates the control connection. `RunDir/game/logs/latest.log`, `game/crash-reports/`,
 `RunDir/screenshots/` and launcher logs are run artifacts. The harness retains
 the last three completed runs per scenario. No golden images or game files in git.
 
@@ -417,7 +420,8 @@ by the platform path separator. Ivy's rig sound fixture uses GeckoLib 5.5.7
 and the Fabric API for 26.3.
 Frame percentiles use sorted frame intervals and nearest-rank p50/p95/p99;
 FPS is frames divided by summed interval seconds. B collects process CPU/RAM
-and optional GPU/VRAM separately; unavailable metrics are null, not zero.
+and optional GPU/VRAM separately. Request `frame_stats` and `jvm_stats` during
+the scenario when those samples are needed; unavailable metrics are null, not zero.
 Screenshots of licensed assets and reference goldens remain local. Differential
 comparisons use equivalent cameras, semantic assertions, and tolerance rather
 than exact pixel equality. A missing-model negative control must fail.
