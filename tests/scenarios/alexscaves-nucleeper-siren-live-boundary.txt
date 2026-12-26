@@ -59,6 +59,11 @@ await-cmd 10 following entity data: \[.*d\]$ && data get entity @e[type=alexscav
 await-cmd 10 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:nucleeper,tag=siren_traveller,limit=1] UUID
 await-cmd 12 SIREN_REAL_FIRST_PREIMAGE$ && execute if block 1279 150 1030 alexscaves:nuclear_siren[powered=false,waterlogged=false] if block 767 150 1030 alexscaves:nuclear_siren[powered=false,waterlogged=false] if block 1279 150 1032 minecraft:redstone_wire[power=0] if block 767 150 1032 minecraft:redstone_wire[power=0] if entity @a[name=siren_payer,gamemode=survival,nbt={SelectedItemSlot:0},limit=1] if entity @a[name=siren_keeper,gamemode=survival,nbt={SelectedItemSlot:0},limit=1] if data entity siren_payer Inventory[{Slot:0b,id:"minecraft:flint_and_steel",count:1,components:{"minecraft:damage":7,"minecraft:custom_data":{SirenCustody:961}}}] if data entity siren_keeper Inventory[{Slot:0b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:damage":7,"minecraft:custom_data":{SirenCustody:962}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{SirenCustody:961}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{SirenCustody:962}}}}] unless entity @e[type=alexscaves:nuclear_explosion] run say SIREN_REAL_FIRST_PREIMAGE
 await-cmd 10 The game time is \d+ tick\(s\)$ && time query gametime
+botselect siren_keeper
+bot expect entity-within 15 minecraft:creeper near 1024.5 150 1030.5 within 0.3 count 1
+await 20 ^\[bot\] expect entity ok minecraft:creeper near 1024\.5 150 1030\.5 within 0\.3 count 1 \(1 visible\)$
+await 8 ^\[bot\] did: expect entity-within 15 minecraft:creeper near 1024\.5 150 1030\.5 within 0\.3 count 1$
+botselect siren_payer
 bot expect entity-within 15 minecraft:creeper near 1024.5 150 1030.5 within 0.3 count 1
 await 20 ^\[bot\] did: expect entity-within 15 minecraft:creeper near 1024\.5 150 1030\.5 within 0\.3 count 1$
 bot use-entity minecraft:creeper 1024.5 150 1030.5 main
@@ -86,9 +91,10 @@ await-cmd 10 following entity data: \[B; 0b, -?[1-9][0-9]*b, 0b, 0b, 0b\]$ && da
 await-cmd 12 SIREN_ORIGINAL_HELD_NEW_SIREN_REACHED$ && execute if block 1279 150 1030 alexscaves:nuclear_siren[powered=false,waterlogged=false] if block 767 150 1030 alexscaves:nuclear_siren[powered=false,waterlogged=false] if block 1279 150 1032 minecraft:redstone_wire[power=15] if block 767 150 1032 minecraft:redstone_wire[power=15] if entity @e[type=alexscaves:nucleeper,tag=siren_traveller,x=1008.5,y=150,z=1030.5,distance=..0.3,limit=1] if data entity siren_payer Inventory[{Slot:0b,id:"minecraft:flint_and_steel",count:1,components:{"minecraft:damage":8,"minecraft:custom_data":{SirenCustody:961}}}] if data entity siren_keeper Inventory[{Slot:0b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:damage":7,"minecraft:custom_data":{SirenCustody:962}}}] unless entity @e[type=alexscaves:nuclear_explosion] run say SIREN_ORIGINAL_HELD_NEW_SIREN_REACHED
 botselect siren_keeper
 bot expect entity-within 15 minecraft:creeper near 1008.5 150 1030.5 within 0.3 count 1
+await 20 ^\[bot\] expect entity ok minecraft:creeper near 1008\.5 150 1030\.5 within 0\.3 count 1 \(1 visible\)$
 await 20 ^\[bot\] did: expect entity-within 15 minecraft:creeper near 1008\.5 150 1030\.5 within 0\.3 count 1$
-bot attack minecraft:creeper 1008.5 150 1030.5
-await 10 \[bot\] did: attack minecraft:creeper 1008\.5 150 1030\.5
+bot attack minecraft:creeper 1024.5 150 1030.5
+await 10 \[bot\] did: attack minecraft:creeper 1024\.5 150 1030\.5
 cmd tick sprint 30t
 await 30 commands.tick.sprint.report
 cmd tick freeze
