@@ -68,6 +68,8 @@ cmd execute if block 0 189 0 alexscaves:confection_oven[cookstate=2] if data blo
 expect ^Test passed$
 cmd execute if entity @e[type=alexscaves:gingerbread_man,x=0,y=189,z=0,distance=..16]
 expect ^Test passed\. Count: 5$
+cmd tp TestClient 0.5 189 3.0 0 0
+client wait_position {"pos":[0.5,189,3],"tolerance":0.25}
 client look_at {"pos":[1.5,189.18,0.5]}
 client assert_result {"pointer":"/target/block_pos","equals":[1,189,0]}
 client-step 15 use {"ticks":1}
