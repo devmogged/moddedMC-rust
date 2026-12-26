@@ -2930,10 +2930,7 @@ struct Pack {
 
 /// Model admission is the union of registered living and named nonliving IDs,
 /// not a scan of every descriptor in every package or an expansion of namespace assets.
-fn mob_model_kinds<'a>(
-    living: &[&'a str],
-    named: &'a BTreeSet<String>,
-) -> BTreeSet<&'a str> {
+fn mob_model_kinds<'a>(living: &[&'a str], named: &'a BTreeSet<String>) -> BTreeSet<&'a str> {
     living
         .iter()
         .copied()
@@ -2950,11 +2947,26 @@ fn registered_actor_models_require_exact_ids_and_complete_textures() -> io::Resu
     let incomplete: &[u8] = br#"{"version":1,"textures":[
         "neutral_actor:textures/entity/partial.png","neutral_actor:textures/entity/absent.png"]}"#;
     let descriptors = BTreeMap::from([
-        ("assets/neutral_living/moddedmc/mob_models/body.json", living),
-        ("assets/neutral_actor/moddedmc/mob_models/marker.json", marker),
-        ("assets/neutral_actor/moddedmc/mob_models/legacy.json", legacy),
-        ("assets/neutral_actor/moddedmc/mob_models/incomplete.json", incomplete),
-        ("assets/neutral_actor/moddedmc/mob_models/loose.json", marker),
+        (
+            "assets/neutral_living/moddedmc/mob_models/body.json",
+            living,
+        ),
+        (
+            "assets/neutral_actor/moddedmc/mob_models/marker.json",
+            marker,
+        ),
+        (
+            "assets/neutral_actor/moddedmc/mob_models/legacy.json",
+            legacy,
+        ),
+        (
+            "assets/neutral_actor/moddedmc/mob_models/incomplete.json",
+            incomplete,
+        ),
+        (
+            "assets/neutral_actor/moddedmc/mob_models/loose.json",
+            marker,
+        ),
     ]);
     // Opaque authored byte sentinels exercise pack inclusion without decoding or fetching art.
     let body: &[u8] = b"synthetic body";
@@ -2995,9 +3007,18 @@ fn registered_actor_models_require_exact_ids_and_complete_textures() -> io::Resu
         |_, _, path| textures.get(path).map(|bytes| bytes.to_vec()),
     );
     for (path, bytes) in [
-        ("assets/neutral_living/moddedmc/mob_models/body.json", living),
-        ("assets/neutral_actor/moddedmc/mob_models/marker.json", marker),
-        ("assets/neutral_actor/moddedmc/mob_models/legacy.json", legacy),
+        (
+            "assets/neutral_living/moddedmc/mob_models/body.json",
+            living,
+        ),
+        (
+            "assets/neutral_actor/moddedmc/mob_models/marker.json",
+            marker,
+        ),
+        (
+            "assets/neutral_actor/moddedmc/mob_models/legacy.json",
+            legacy,
+        ),
         ("assets/neutral_living/textures/entity/body.png", body),
         ("assets/neutral_actor/textures/entity/check.png", check),
     ] {
