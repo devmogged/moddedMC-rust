@@ -845,6 +845,28 @@ per overlay name (up to 64 names). Each entry names an existing `bone`, a
 The part uses its authored block origin and inherits the full sampled ancestor
 pose, visibility and scale. The overlay selector can select attachments without
 selecting a texture; clearing it removes the parts without restarting animation.
+Optional `equipment_anchors` is a nonempty array of up to two entries for
+living custom models. Each entry contains a unique `slot` (`mainhand` or
+`offhand`), an existing `bone`, a bone-local block `translation` (each
+component within ±4), and XYZ `rotation` in degrees (within ±360).
+For example, an anchor can place the actual main-hand stack at a bone named
+`right_hand`:
+```json
+{"equipment_anchors":[{"slot":"mainhand","bone":"right_hand",
+  "translation":[0,0,0],"rotation":[0,0,0]}]}
+```
+The native tracked stack and its existing component-dependent item model
+are resolved during that living carrier's render-state extraction; empty
+hands emit nothing. The main/offhand slot selects the stack, and the
+carrier's actual dominant arm selects its corresponding third-person left
+or right item-display context. The authored attachment inherits the
+sampled animated bone and visible ancestors (including scale), without
+the baked-display-part origin offset. This draws each declared hand once
+on the visible base custom frame, not in overlay/material passes or on
+scattered copies. It does not enable the suppressed vanilla carrier
+layers, reconstruct items from presentation packets, attach armor, or
+render equipment for nonliving actors. Without the declaration, existing
+custom-model and overlay-attachment behavior is unchanged.
 Optional `parts` holds a complete map of up to 64 named transforms. Each
 entry has three-component `translation` (pixels), `rotation` (radians),
 `scale` (0 to 16), optional two-component `uv_scale` (0 to 16, default
