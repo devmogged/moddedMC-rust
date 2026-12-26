@@ -2100,6 +2100,150 @@ pub(super) fn valid_archive_bucket(edits: &[Edit]) -> bool {
     }
 }
 
+/// A compound machine receipt must carry its exact opposite half, together
+/// with the original changed content source(s). This is the existing V1
+/// cell/publication format, not an independent or caller-selected harvest.
+pub(super) fn valid_paired_flower_sources(edits: &[Edit]) -> bool {
+    edits.iter().enumerate().all(|(index, source)| {
+        let Target::FluidCell { dimension, pos } = &source.target else {
+            return true;
+        };
+        let Some(before) = source
+            .before
+            .as_deref()
+            .and_then(|bytes| CellImage::decode_for(&source.target, *pos, bytes))
+        else {
+            // Reject a recognized malformed paired source, without changing
+            // the existing admission for unrelated legacy cell images.
+            return !source
+                .before
+                .as_deref()
+                .and_then(crate::content::read_nbt)
+                .is_some_and(|tag| {
+                    matches!(
+                        tag.get_compound("state").and_then(|state| state.get_string("Name")),
+                        Some(
+                            "minecraft:sunflower"
+                                | "minecraft:lilac"
+                                | "minecraft:peony"
+                                | "minecraft:rose_bush"
+                        )
+                    )
+                });
+        };
+        if crate::fluid_world::paired_flower_half(before.state).is_none() {
+            return true;
+        }
+        let Some(after) = source
+            .after
+            .as_deref()
+            .and_then(|bytes| CellImage::decode_for(&source.target, *pos, bytes))
+        else {
+            return false;
+        };
+        let Some((other, funds)) = edits[..index].split_last() else {
+            return false;
+        };
+        let Target::Cell {
+            dimension: other_dimension,
+            pos: other_pos,
+        } = &other.target
+        else {
+            return false;
+        };
+        if dimension != other_dimension || before.entity.is_some() || after.entity.is_some() {
+            return false;
+        }
+        let (Some(other_before), Some(other_after)) = (
+            other
+                .before
+                .as_deref()
+                .and_then(|bytes| CellImage::decode(*other_pos, bytes)),
+            other
+                .after
+                .as_deref()
+                .and_then(|bytes| CellImage::decode(*other_pos, bytes)),
+        ) else {
+            return false;
+        };
+        if other_before.entity.is_some()
+            || other_after.entity.is_some()
+            || other_after.state != Block::AIR.default_state.id
+            || !crate::fluid_world::paired_flower_matches(
+                BlockPos::new(pos[0], pos[1], pos[2]),
+                before.state,
+                after.state,
+                BlockPos::new(other_pos[0], other_pos[1], other_pos[2]),
+                other_before.state,
+            )
+        {
+            return false;
+        }
+        !funds.is_empty()
+            && funds.iter().all(|fund| changed_flower_fund(fund, dimension))
+            && edits[index + 1..].iter().all(|output| {
+                let Target::Publication(id) = &output.target else {
+                    return false;
+                };
+                output.before.is_none()
+                    && output
+                        .after
+                        .as_deref()
+                        .and_then(|data| crate::menu_checkpoint::DropPlan::decode(*id, data))
+                        .is_some_and(|drop| {
+                            drop.dimension == dimension.as_str()
+                                && drop.record.get_string("id") == Some("minecraft:item")
+                        })
+            })
+    })
+}
+
+/// Compare the stable saved content names and the exact changed entity, not
+/// a runtime registry index during startup's journal decoding. Live
+/// admission has already checked that every such cell belongs to the mod.
+fn changed_flower_fund(fund: &Edit, dimension: &str) -> bool {
+    let Target::Cell {
+        dimension: fund_dimension,
+        pos,
+    } = &fund.target
+    else {
+        return false;
+    };
+    if fund_dimension != dimension || fund.before == fund.after {
+        return false;
+    }
+    let decode = |data: Option<&[u8]>| {
+        let bytes = data?;
+        let tag = crate::content::read_nbt(bytes)?;
+        if tag.child_tags.len() != 2 || Nbt::from(tag.clone()).write_canonical().as_ref() != bytes {
+            return None;
+        }
+        let state = tag.get_compound("state")?.clone();
+        let entity = tag.get_compound("entity")?.clone();
+        let name = state.get_string("Name")?;
+        let (namespace, path) = name.split_once(':')?;
+        if namespace.is_empty()
+            || namespace == "minecraft"
+            || path.is_empty()
+            || entity.get_string("id")?.is_empty()
+            || [entity.get_int("x")?, entity.get_int("y")?, entity.get_int("z")?] != *pos
+            || entity.get("PumpkinCustomData").is_some()
+            || entity.get("BukkitValues").is_some()
+        {
+            return None;
+        }
+        Some((state, entity))
+    };
+    let (Some((before, old_entity)), Some((after, new_entity))) =
+        (decode(fund.before.as_deref()), decode(fund.after.as_deref()))
+    else {
+        return false;
+    };
+    before == after
+        && old_entity.get_string("id") == new_entity.get_string("id")
+        && old_entity != new_entity
+}
+
 fn valid_bucket_overflow(
     output: &Edit,
     dimension: &str,
@@ -2129,6 +2273,121 @@ fn valid_bucket_overflow(
                                 && stack.are_items_and_components_equal(&ItemStack::new(1, item))
                         })
             })
+}
+
+#[cfg(test)]
+mod paired_flower_receipt_tests {
+    use super::*;
+    use pumpkin_data::block_properties::{DoubleBlockHalf, TallSeagrassLikeProperties};
+
+    #[test]
+    fn paired_flower_receipt_keeps_one_exact_other_cell_and_funds() -> Result<(), &'static str> {
+        let mut properties =
+            TallSeagrassLikeProperties::from_state_id(Block::SUNFLOWER.default_state.id);
+        properties.half = DoubleBlockHalf::Lower;
+        let lower = properties.to_state_id(&Block::SUNFLOWER);
+        properties.half = DoubleBlockHalf::Upper;
+        let upper = properties.to_state_id(&Block::SUNFLOWER);
+        let other_pos = [9, 73, 4];
+        let source_pos = [9, 72, 4];
+        let plain = |pos: [i32; 3], state: BlockStateId| {
+            CellImage {
+                state,
+                entity: None,
+            }
+            .encode(pos)
+        };
+        let source = Edit {
+            target: Target::FluidCell {
+                dimension: String::new(),
+                pos: source_pos,
+            },
+            before: plain(source_pos, lower),
+            after: plain(source_pos, Block::WATER.default_state.id),
+        };
+        let other = Edit {
+            target: Target::Cell {
+                dimension: String::new(),
+                pos: other_pos,
+            },
+            before: plain(other_pos, upper),
+            after: plain(other_pos, Block::AIR.default_state.id),
+        };
+        // Structural receipt test: stable content NBT must be checked before
+        // runtime registrations, and does not itself grant a live owner debit.
+        let fund_pos = [7, 72, 4];
+        let fund_image = |amount: i32| {
+            let mut state = NbtCompound::new();
+            state.put_string("Name", "refinedstorage:64b_fluid_storage_block".to_owned());
+            let mut entity = NbtCompound::new();
+            entity.put_string("id", "refinedstorage:64b_fluid_storage_block".to_owned());
+            entity.put_int("x", fund_pos[0]);
+            entity.put_int("y", fund_pos[1]);
+            entity.put_int("z", fund_pos[2]);
+            entity.put_int("test_measure", amount);
+            let mut image = NbtCompound::new();
+            image.put_compound("state", state);
+            image.put_compound("entity", entity);
+            Nbt::from(image).write_canonical().to_vec()
+        };
+        let funds = Edit {
+            target: Target::Cell {
+                dimension: String::new(),
+                pos: fund_pos,
+            },
+            before: Some(fund_image(1000)),
+            after: Some(fund_image(0)),
+        };
+        let id = uuid::Uuid::new_v4();
+        let receipt = |edits| super::super::Transfer { id, edits };
+        let data = receipt(vec![funds.clone(), other.clone(), source.clone()])
+            .encode()
+            .ok_or("valid paired flower structure")?;
+        assert!(super::super::Transfer::decode(id, &data).is_some());
+        let mut malformed = crate::content::read_nbt(
+            source.before.as_deref().ok_or("paired flower preimage")?,
+        )
+        .ok_or("read paired flower preimage")?;
+        malformed.put_int("unexpected", 1);
+        let malformed = Edit {
+            before: Some(Nbt::from(malformed).write_canonical().to_vec()),
+            ..source.clone()
+        };
+        assert!(
+            receipt(vec![funds.clone(), other.clone(), malformed])
+                .encode()
+                .is_none()
+        );
+        assert!(receipt(vec![other.clone(), source.clone()]).encode().is_none());
+        assert!(receipt(vec![funds.clone(), source.clone()]).encode().is_none());
+        let wrong_half = Edit {
+            before: plain(other_pos, lower),
+            ..other.clone()
+        };
+        assert!(
+            receipt(vec![funds.clone(), wrong_half, source.clone()])
+                .encode()
+                .is_none()
+        );
+        let wrong_dimension = Edit {
+            target: Target::Cell {
+                dimension: "DIM-1".into(),
+                pos: other_pos,
+            },
+            ..other.clone()
+        };
+        assert!(
+            receipt(vec![funds.clone(), wrong_dimension, source.clone()])
+                .encode()
+                .is_none()
+        );
+        let no_debit = Edit {
+            after: funds.before.clone(),
+            ..funds
+        };
+        assert!(receipt(vec![no_debit, other, source]).encode().is_none());
+        Ok(())
+    }
 }
 
 #[cfg(test)]
@@ -2297,8 +2556,12 @@ pub fn settle_fluid_source(
     position: BlockPos,
     before: BlockStateId,
     after: BlockStateId,
+    counterpart: Option<pumpkin_core::block::registry::JournaledPlacementCell>,
     drops: &[crate::menu_checkpoint::DropPlan],
 ) -> Result<Vec<pumpkin_core::world::BlockCellChange>, ReplayError> {
+    if crate::fluid_world::paired_flower_half(before).is_some() != counterpart.is_some() {
+        return Err(ReplayError::Stale);
+    }
     if CampfireBlockEntity::waterlogged_state(before) == Some(after) {
         if !drops.is_empty() || cells.iter().any(|cell| cell.position == position) {
             return Err(ReplayError::Stale);
@@ -2329,17 +2592,30 @@ pub fn settle_fluid_source(
             || {},
         );
     }
-    settle_placement_inner(
-        world,
-        cells,
-        &[pumpkin_core::block::registry::JournaledPlacementCell {
-            position,
-            before,
-            after,
-            entity: None,
-        }],
-        Some(drops),
-    )
+    let source = pumpkin_core::block::registry::JournaledPlacementCell {
+        position,
+        before,
+        after,
+        entity: None,
+    };
+    if let Some(other) = counterpart {
+        if other.after != Block::AIR.default_state.id
+            || other.entity.is_some()
+            || !crate::fluid_world::paired_flower_matches(
+                position,
+                before,
+                after,
+                other.position,
+                other.before,
+            )
+        {
+            return Err(ReplayError::Stale);
+        }
+        // The ordinary counterpart is removed in the very same decision;
+        // the last, actual source cell alone receives native flow seeding.
+        return settle_placement_inner(world, cells, &[other, source], Some(drops));
+    }
+    settle_placement_inner(world, cells, &[source], Some(drops))
 }
 
 /// Commit the complete native-selected destination plan with the source
@@ -2380,7 +2656,8 @@ fn settle_placement_inner(
     let mut cells = content_cells(cells);
     append_placement(&dimension, &mut cells, &mut edits, plan)?;
     if let Some(drops) = fluid_drops {
-        // The fluid entry is always the only placement, following its source edits.
+        // The last destination is the fluid entry. An earlier paired
+        // flower counterpart is an ordinary, exact removal.
         let destination = edits.last_mut().ok_or(ReplayError::Stale)?;
         let (_, pos) = destination
             .target
