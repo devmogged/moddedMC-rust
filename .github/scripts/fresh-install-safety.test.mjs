@@ -46,6 +46,24 @@ test("fresh-install smoke only sends local requests and stops its identified pro
   assert.match(source, /if \(-not \$NonBlocking\) \{ throw \}/);
   assert.match(source, /if \(\$installAttempted\) \{\s*Check 'Uninstaller runs silently'/);
   assert.match(source, /-InputObject \$process -Force/);
-  assert.match(source, /if \(\$name -cin \$allowed\)/);
+  assert.match(source, /if \(\$name -cin \$allowed -and \$context.Request.HttpMethod -ceq 'GET'\)/);
   assert.match(source, /not an actual Minecraft gameplay join|Not an actual Minecraft gameplay join/);
+});
+
+test("fresh-install smoke stages the named candidate and requires its actual gzip transfers", () => {
+  assert.match(source, /Parameter\(Mandatory\)\] \[string\] \$CandidateDirectory/);
+  assert.match(source, /Parameter\(Mandatory\)\] \[string\] \$ReleaseTag/);
+  assert.doesNotMatch(source, /v0\.0\.0-fresh/);
+  assert.match(source, /rehearsal_candidate\.py'\) --source \$CandidateDirectory --destination "\$root\\release" --tag \$ReleaseTag/);
+  assert.ok(source.indexOf("Check 'Stage exact candidate runtime payload'") < source.indexOf("Start-Process $installerCopy"));
+  assert.match(source, /version -ceq \$ReleaseTag/);
+  assert.match(source, /version\.txt" -ErrorAction SilentlyContinue\) -ceq \$ReleaseTag/);
+  assert.match(source, /-ccontains 'moddedmc-server-windows-x86_64\.exe\.gz'/);
+  assert.match(source, /-ccontains 'moddedmc-agent-windows-x86_64\.exe\.gz'/);
+  assert.match(source, /Assert-FreshRuntimeDownloads -Completed \$requests -Attempted/);
+  assert.match(source, /AppendAllText\(\$attempts, "\$name`n"\)/);
+  assert.ok(source.lastIndexOf("Assert-FreshRuntimeDownloads -Completed") > source.indexOf("Stop-Job $listener"));
+  assert.match(source, /Attempted loopback GETs: /);
+  assert.match(source, /Runtime fixture receipt: /);
+  assert.match(source, /Completed loopback GETs: /);
 });

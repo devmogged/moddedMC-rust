@@ -83,6 +83,38 @@ def entity_nbt_fields():
             + string("LootTable", "demo:chests/inn") + b"\0")
 
 
+def compound_field(field, body):
+    return b"\x0a" + name(field) + body + b"\0"
+
+
+def template_palette_metadata(palette_fields, block_fields=(), entity_fields=()):
+    body = b"\x0a\0\0" + coordinate_list("size", 3, "i", (1, 1, 1))
+    body += compounds("palette", palette_fields)
+    block = coordinate_list("pos", 3, "i", (0, 0, 0)) + b"\x03" + name("state") + struct.pack(">i", 0)
+    block += b"".join(compound_field("nbt", fields) for fields in block_fields)
+    body += compounds("blocks", block)
+    if entity_fields:
+        entity = coordinate_list("pos", 6, "d", (0.5, 0.0, 0.5))
+        entity += coordinate_list("blockPos", 3, "i", (0, 0, 0))
+        entity += b"".join(compound_field("nbt", fields) for fields in entity_fields)
+        body += compounds("entities", entity)
+    return gzip.compress(body + b"\0", mtime=0)
+
+
+def template_geometry(size, positions, *, size_last=False):
+    body = b"\x0a\0\0"
+    size_field = coordinate_list("size", 3, "i", size)
+    palette = compounds("palette", string("id", "minecraft:jigsaw"))
+    block_rows = []
+    for pos in positions:
+        row = coordinate_list("pos", 3, "i", pos) + b"\x03" + name("state") + struct.pack(">i", 0)
+        row += compound_field("nbt", string("pool", "demo:inn"))
+        block_rows.append(row)
+    blocks = compounds("blocks", *block_rows)
+    body += palette + blocks + size_field if size_last else size_field + palette + blocks
+    return gzip.compress(body + b"\0", mtime=0)
+
+
 def pool(target):
     element = dict(element_type="minecraft:single_pool_element", location=target, projection="rigid",
                    processors="demo:processors")
@@ -677,8 +709,10 @@ class TestStructures(unittest.TestCase):
                 block = coordinate_list("blockPos", integer_type, integer_fmt, (0, 0, 0))
                 rows = data()
                 # The second entity intentionally omits its optional NBT.
+                # Entity anchors are independent of the block bounding box.
+                outside = coordinate_list("blockPos", integer_type, integer_fmt, (2, -1, 0))
                 rows["structures/square.nbt"] = template_entity_vectors(
-                    integer_type, integer_fmt, [block + pos + entity_nbt_fields(), pos + block])
+                    integer_type, integer_fmt, [block + pos + entity_nbt_fields(), pos + outside])
                 release = self.jar(f"entity-vectors-{integer_type}.jar", rows)
                 report, files = structures.inspect(release)
                 row, = report["sets"]
@@ -1324,6 +1358,209 @@ class TestStructures(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "unresolved"):
                     structures.stage(self.root / "nested-feature.zip", release, report, files)
 
+    def test_structure_archive_stays_private_until_receipt_iteration_finishes(self):
+        release = self.jar("atomic-stage.jar", data())
+        report, files = structures.inspect(release)
+        output = self.root / "atomic-stage.zip"
+        templates = structures._template_members
+
+        def partial(*args):
+            for entry in templates(*args):
+                self.assertFalse(output.exists())
+                yield entry
+                self.assertFalse(output.exists())
+                raise ValueError("later template verification failed")
+
+        with patch.object(structures, "_template_members", partial):
+            with self.assertRaisesRegex(ValueError, "later template"):
+                structures.stage(output, release, report, files)
+        self.assertFalse(output.exists())
+        self.assertFalse(list(self.root.glob(".structure-stage-*")))
+        structures.stage(output, release, report, files)
+        with zipfile.ZipFile(output) as archive:
+            self.assertEqual(set(archive.namelist()),
+                             {"data/" + path for path in set(files) | set(report["templates"])})
+
+    def test_structure_archive_publication_never_overwrites_a_destination_race(self):
+        release = self.jar("atomic-race.jar", data())
+        report, files = structures.inspect(release)
+        output = self.root / "raced.zip"
+        link = structures.os.link
+
+        def appear(source, target):
+            self.assertEqual(target, output)
+            self.assertFalse(output.exists())
+            with zipfile.ZipFile(source) as archive:
+                self.assertIsNone(archive.testzip())
+            output.write_bytes(b"concurrent owner")
+            return link(source, target)
+
+        with patch.object(structures.os, "link", appear):
+            with self.assertRaises(FileExistsError):
+                structures.stage(output, release, report, files)
+        self.assertEqual(output.read_bytes(), b"concurrent owner")
+        self.assertFalse(list(self.root.glob(".structure-stage-*")))
+        with self.assertRaisesRegex(ValueError, "choose a new"):
+            structures.stage(output, release, report, files)
+        self.assertEqual(output.read_bytes(), b"concurrent owner")
+
+    def test_reopened_template_names_remain_exact_and_unambiguous(self):
+        # The original Release is verified once. Reopening a changed archive
+        # may encounter duplicate or NUL-truncated names that getinfo hides.
+        for malformed in (False, True):
+            with self.subTest(malformed=malformed):
+                rows = data()
+                release = self.jar("reopen-template.jar", rows)
+                report, files = structures.inspect(release)
+                source_name = "data/demo/structure/inn.nbt"
+                if malformed:
+                    # Manufacture a ZIP name with a suffix NUL in both local
+                    # and central directory headers; normal ZipInfo writing
+                    # would already truncate it.
+                    rows["structure/inn.nbtX"] = rows.pop("structure/inn.nbt")
+                    self.jar("reopen-template.jar", rows)
+                    raw = release.source_path.read_bytes()
+                    old = (source_name + "X").encode()
+                    self.assertEqual(raw.count(old), 2)
+                    release.source_path.write_bytes(raw.replace(old, source_name.encode() + b"\x00"))
+                else:
+                    with self.assertWarns(UserWarning):
+                        with zipfile.ZipFile(release.source_path, "a") as archive:
+                            archive.writestr(source_name, rows["structure/inn.nbt"])
+                for operation in (
+                        lambda: structures.inspect(release),
+                        lambda: list(structures.templates(release, report)),
+                        lambda: structures.stage(self.root / "ambiguous-member.zip", release, report, files)):
+                    with self.assertRaisesRegex(ValueError, "ambiguous selected template member"):
+                        operation()
+                self.assertFalse((self.root / "ambiguous-member.zip").exists())
+                self.assertFalse(list(self.root.glob(".structure-stage-*")))
+
+    def test_structure_loot_captures_named_predicates_at_native_condition_sites(self):
+        rows = data()
+
+        def ref(name):
+            return {"condition": "minecraft:reference", "name": name}
+
+        leaf = {"condition": "minecraft:random_chance", "chance": 1.0}
+        engine = self.root / "minecraft/predicate/fixture.json"
+        engine.parent.mkdir(parents=True)
+        engine.write_bytes(json.dumps(leaf).encode())
+        rows["predicate/root.json"] = [
+            ref("demo:leaf"),
+            {"condition": "minecraft:any_of",
+             "terms": ["fixture", {"condition": "minecraft:inverted", "term": ref("demo:leaf")}]},
+            {"condition": "minecraft:all_of", "terms": [ref("demo:leaf"), "fixture"]},
+        ]
+        rows["predicate/leaf.json"] = leaf
+        rows["predicate/inline.json"] = "demo:leaf"
+        rows["predicate/function.json"] = leaf
+        inline = {"pools": [{"rolls": 1, "entries": [
+            {"type": "minecraft:empty", "conditions": "demo:inline"}]}]}
+        alternatives = {"type": "minecraft:alternatives", "conditions": [ref("demo:leaf")],
+                        "children": [
+                            {"type": "minecraft:item", "name": "minecraft:stone",
+                             "modifier": {"function": "minecraft:set_count", "count": 1,
+                                          "condition": "demo:function"},
+                             "opaque_payload": {"conditions": "demo:not_referenced"}},
+                            {"type": "minecraft:loot_table", "value": inline}]}
+        rows["loot_tables/chests/inn.json"] = {
+            "type": "minecraft:chest",
+            "functions": [{"function": "minecraft:set_count", "count": 1,
+                           "conditions": ref("demo:function")}],
+            "pools": [{"rolls": 1, "conditions": "demo:root", "entries": [alternatives]}],
+        }
+        release = self.jar("loot-predicate-closure.jar", rows)
+        report, files = structures.inspect(release)
+        row, = report["sets"]
+        self.assertNotIn("review", row)
+        expected = {"demo/predicate/" + name + ".json"
+                    for name in ("root", "leaf", "inline", "function")}
+        self.assertTrue(expected <= set(row["resources"]))
+        self.assertIn("minecraft/predicate/fixture.json", row["engine"])
+        self.assertFalse(any("not_referenced" in path for path in row["resources"]))
+        output = self.root / "loot-predicate-closure.zip"
+        structures.stage(output, release, report, files)
+        with zipfile.ZipFile(output) as archive:
+            for path in expected:
+                self.assertEqual(archive.read("data/" + path), files[path])
+
+    def test_structure_loot_missing_or_cyclic_predicates_refuse_staging(self):
+        rows = data()
+        rows["loot_tables/chests/inn.json"]["pools"] = [
+            {"rolls": 1, "conditions": "demo:parent", "entries": [{"type": "minecraft:empty"}]}]
+        rows["predicate/parent.json"] = "demo:alpha"
+        rows["predicate/alpha.json"] = {"condition": "minecraft:reference", "name": "demo:beta"}
+        for cyclic in (False, True):
+            with self.subTest(cyclic=cyclic):
+                rows["predicate/beta.json"] = "demo:alpha" if cyclic else "demo:unavailable"
+                release = self.jar("loot-predicate-review.jar", rows)
+                report, files = structures.inspect(release)
+                row, = report["sets"]
+                if cyclic:
+                    for name in ("parent", "alpha", "beta"):
+                        self.assertIn("cyclic local loot predicate dependency",
+                                      row["review"]["demo/predicate/" + name + ".json"])
+                else:
+                    self.assertEqual(row["review"]["demo/predicate/unavailable.json"], "missing definition")
+                with self.assertRaisesRegex(ValueError, "unresolved"):
+                    structures.stage(self.root / "loot-predicate-review.zip", release, report, files)
+
+    def test_loot_predicate_depth_includes_named_file_chain_and_local_composite_prefix(self):
+        # The native parser enters the first named predicate at depth 1.
+        # Depth 127 is admissible; entry at 128, even in an otherwise
+        # acyclic chain of individually valid files, is not.
+        for count, prefix, excessive in ((127, False, False), (128, False, True), (127, True, True)):
+            with self.subTest(count=count, prefix=prefix):
+                rows = data()
+                condition = "demo:p000"
+                if prefix:
+                    condition = {"condition": "minecraft:inverted", "term": condition}
+                rows["loot_tables/chests/inn.json"]["pools"] = [
+                    {"rolls": 1, "conditions": condition, "entries": [{"type": "minecraft:empty"}]}]
+                for index in range(count):
+                    rows[f"predicate/p{index:03d}.json"] = (
+                        f"demo:p{index + 1:03d}" if index + 1 < count else
+                        {"condition": "minecraft:random_chance", "chance": 1.0})
+                release = self.jar("loot-predicate-weighted-depth.jar", rows)
+                report, files = structures.inspect(release)
+                row, = report["sets"]
+                loot = "demo/loot_table/chests/inn.json"
+                output = self.root / f"loot-depth-{count}-{prefix}.zip"
+                if excessive:
+                    self.assertIn("cumulative loot predicate nesting exceeds",
+                                  row["review"][loot])
+                    with self.assertRaisesRegex(ValueError, "unresolved"):
+                        structures.stage(output, release, report, files)
+                else:
+                    self.assertNotIn("review", row)
+                    structures.stage(output, release, report, files)
+                self.assertEqual(output.exists(), not excessive)
+
+    def test_loot_predicate_admission_reports_malformed_or_ambiguous_condition_shapes(self):
+        for fields, problem in (
+                ({"conditions": {"condition": "minecraft:reference"}}, "invalid structure reference"),
+                ({"condition": "demo:alpha", "conditions": "demo:beta"}, "ambiguous loot condition fields"),
+                ({"conditions": {"condition": "minecraft:all_of", "terms": "demo:alpha"}}, "expected a list")):
+            with self.subTest(fields=fields):
+                rows = data()
+                rows["loot_tables/chests/inn.json"]["pools"] = [
+                    dict(fields, rolls=1, entries=[{"type": "minecraft:empty"}])]
+                release = self.jar("loot-condition-review.jar", rows)
+                report, files = structures.inspect(release)
+                row, = report["sets"]
+                self.assertIn(problem, row["review"]["demo/loot_table/chests/inn.json"])
+                with self.assertRaisesRegex(ValueError, "unresolved"):
+                    structures.stage(self.root / "loot-condition-review.zip", release, report, files)
+
+        condition = "demo:leaf"
+        for _ in range(structures.MAX_LOOT_CONDITION_DEPTH - 1):
+            condition = {"condition": "minecraft:inverted", "term": condition}
+        self.assertEqual(list(structures.predicate_dependencies(condition)),
+                         [(structures.PREDICATE, "demo:leaf")])
+        with self.assertRaisesRegex(ValueError, "nesting exceeds"):
+            list(structures.predicate_dependencies({"condition": "minecraft:inverted", "term": condition}))
+
     def test_stage_refuses_missing_extra_or_changed_raw_json_and_closure_receipts(self):
         release = self.jar("receipts.jar", data())
         report, files = structures.inspect(release)
@@ -1441,6 +1678,129 @@ class TestStructures(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "JSON files do not match"):
             structures.stage(self.root / "partial-port.zip", release, report, {path: formatted})
         self.assertFalse((self.root / "partial-port.zip").exists())
+
+    def test_palette_properties_and_single_nbt_compounds_preserve_exact_template_bytes(self):
+        for name_key, property_key in (("id", "properties"), ("Name", "Properties")):
+            with self.subTest(name_key=name_key, property_key=property_key):
+                rows = data()
+                raw = template_palette_metadata(
+                    string(name_key, "minecraft:jigsaw") + compound_field(
+                        property_key, string("orientation", "north_up")),
+                    block_fields=(string("id", "minecraft:jigsaw") + string("pool", "demo:inn"),),
+                    entity_fields=(string("id", "minecraft:chest_minecart") + string("LootTable", "demo:chests/inn"),))
+                rows["structures/square.nbt"] = raw
+                release = self.jar("palette-metadata.jar", rows)
+                report, files = structures.inspect(release)
+                row, = report["sets"]
+                self.assertNotIn("review", row)
+                self.assertIn("demo/worldgen/template_pool/inn.json", row["resources"])
+                self.assertIn("demo/loot_table/chests/inn.json", row["resources"])
+                output = self.root / f"palette-metadata-{name_key}.zip"
+                structures.stage(output, release, report, files)
+                with zipfile.ZipFile(output) as archive:
+                    self.assertEqual(archive.read("data/demo/structure/square.nbt"), raw)
+
+    def test_malformed_palette_property_and_duplicate_nbt_shapes_require_review(self):
+        base = string("id", "minecraft:jigsaw")
+        prop = string("orientation", "north_up")
+        valid = compound_field("properties", prop)
+        connector = string("id", "minecraft:jigsaw") + string("pool", "demo:inn")
+        entity = string("id", "minecraft:chest_minecart")
+        loot = string("LootTable", "demo:chests/inn")
+        for palette, block_fields, entity_fields, reason in (
+                (base + string("properties", "wrong"), (connector,), (),
+                 "invalid or duplicate palette properties compound"),
+                (base + compound_field("properties", b"\x03" + name("orientation") + struct.pack(">i", 1)),
+                 (connector,), (), "invalid or duplicate palette property"),
+                (base + compound_field("properties", prop + prop), (connector,), (),
+                 "invalid or duplicate palette property"),
+                (base + valid + compound_field("Properties", prop), (connector,), (),
+                 "invalid or duplicate palette properties compound"),
+                (base + valid, (connector, b""), (), "invalid or duplicate block/entity nbt compound"),
+                (base + valid, (connector,), (entity, b""), "invalid or duplicate block/entity nbt compound"),
+                (base + valid, (connector + loot + loot,), (), "invalid or duplicate LootTable field"),
+                (base + valid, (connector,), (entity + loot + loot,), "invalid or duplicate LootTable field")):
+            with self.subTest(reason=reason, palette=palette, block_fields=block_fields,
+                              entity_fields=entity_fields):
+                rows = data()
+                rows["structures/square.nbt"] = template_palette_metadata(
+                    palette, block_fields=block_fields, entity_fields=entity_fields)
+                release = self.jar("bad-palette-metadata.jar", rows)
+                report, files = structures.inspect(release)
+                row, = report["sets"]
+                self.assertIn(reason, row["review"]["demo/structure/square.nbt"])
+                with self.assertRaisesRegex(ValueError, "unresolved"):
+                    structures.stage(self.root / "bad-palette-metadata.zip", release, report, files)
+
+    def test_structure_entity_passengers_need_review_unless_explicitly_empty(self):
+        palette = string("id", "minecraft:jigsaw")
+        connector = string("pool", "demo:inn")
+        entity = string("id", "minecraft:minecart")
+        empty_lists = [compounds("Passengers"),
+                       b"\x09" + name("Passengers") + struct.pack(">bi", 0, 0)]
+        for index, passengers in enumerate(empty_lists):
+            with self.subTest(index=index):
+                rows = data()
+                raw = template_palette_metadata(palette, block_fields=(connector,),
+                                                entity_fields=(entity + passengers,))
+                rows["structures/square.nbt"] = raw
+                release = self.jar("empty-passengers.jar", rows)
+                report, files = structures.inspect(release)
+                row, = report["sets"]
+                self.assertNotIn("review", row)
+                self.assertEqual(report["templates"]["demo/structure/square.nbt"]["entity"],
+                                 ["minecraft:minecart"])
+                output = self.root / f"empty-passengers-{index}.zip"
+                structures.stage(output, release, report, files)
+                with zipfile.ZipFile(output) as archive:
+                    self.assertEqual(archive.read("data/demo/structure/square.nbt"), raw)
+
+        for passengers, reason in (
+                (compounds("Passengers", string("id", "minecraft:pig")
+                           + string("LootTable", "demo:chests/inn")),
+                 "nonempty entity Passengers needs native behavior review"),
+                (string("Passengers", "missing list"), "invalid or duplicate entity Passengers list"),
+                (empty_lists[0] + empty_lists[1], "invalid or duplicate entity Passengers list")):
+            with self.subTest(passengers=passengers):
+                rows = data()
+                rows["structures/square.nbt"] = template_palette_metadata(
+                    palette, block_fields=(connector,), entity_fields=(entity + passengers,))
+                release = self.jar("passenger-review.jar", rows)
+                report, files = structures.inspect(release)
+                row, = report["sets"]
+                self.assertIn(reason, row["review"]["demo/structure/square.nbt"])
+                with self.assertRaisesRegex(ValueError, "unresolved"):
+                    structures.stage(self.root / "passenger-review.zip", release, report, files)
+
+    def test_template_block_geometry_is_bounded_by_declared_size_in_either_field_order(self):
+        for size_last in (False, True):
+            with self.subTest(size_last=size_last):
+                rows = data()
+                raw = template_geometry((2, 3, 4), [(0, 0, 0), (1, 2, 3)], size_last=size_last)
+                rows["structures/square.nbt"] = raw
+                release = self.jar("geometry.jar", rows)
+                report, files = structures.inspect(release)
+                row, = report["sets"]
+                self.assertNotIn("review", row)
+                output = self.root / f"geometry-{size_last}.zip"
+                structures.stage(output, release, report, files)
+                with zipfile.ZipFile(output) as archive:
+                    self.assertEqual(archive.read("data/demo/structure/square.nbt"), raw)
+
+        positions = [(-1, 0, 0), (0, -1, 0), (0, 0, -1), (2, 0, 0), (0, 3, 0), (0, 0, 4)]
+        for pos in positions:
+            for size_last in (False, True):
+                with self.subTest(pos=pos, size_last=size_last):
+                    rows = data()
+                    rows["structures/square.nbt"] = template_geometry(
+                        (2, 3, 4), [(0, 0, 0), pos], size_last=size_last)
+                    release = self.jar("bad-geometry.jar", rows)
+                    report, files = structures.inspect(release)
+                    row, = report["sets"]
+                    self.assertIn("block position outside declared template size",
+                                  row["review"]["demo/structure/square.nbt"])
+                    with self.assertRaisesRegex(ValueError, "unresolved"):
+                        structures.stage(self.root / "bad-geometry.zip", release, report, files)
 
     def test_jigsaw_pool_retains_existing_per_element_weight_rules(self):
         self.assertEqual(list(structures.weighted([dict(element="x", weight=150)], "element")), ["x"])
