@@ -99,7 +99,9 @@ python3 tests/fixtures/recipe-book-revision/verify.py "$owned_capture_dir" \
   engine/pumpkin/assets/packets.json engine/pumpkin/assets/items.json
 ```
 
-Offline synthetic byte controls are available separately:
+Ordinary Scripts CI runs the offline synthetic controls through
+`scripts/test_port_recipe_book_revision.py`; this does not launch a server.
+They can also be run separately:
 
 ```sh
 python3 -m unittest discover -s tests/fixtures/recipe-book-revision -p 'test_verify.py'
