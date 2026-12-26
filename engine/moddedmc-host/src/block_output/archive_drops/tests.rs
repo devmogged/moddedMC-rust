@@ -119,13 +119,52 @@ impl Source<'_> {
             )
         }
     }
+
+    /// The ticketed chunk writer periodically owns the native entity checkpoint.
+    /// This block-source call's first try-lock refusal is before admission.
+    /// Wait for the actual gate and retry only that known untouched refusal.
+    async fn admitted_call(
+        &self,
+        incarnation: u64,
+        expected: &[u8],
+        stacks: &[Str],
+        origin: [f64; 3],
+        edit: &abi::OutputArchiveEdit,
+    ) -> std::io::Result<bool> {
+        let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(10);
+        let path = saved_data::world_save_path(self.world);
+        let image = || {
+            let exists = path.exists();
+            let data = exists
+                .then(|| saved_data::pickup_archive_image(&path, "fixture:drop_claim"))
+                .flatten();
+            (exists, data, self.world.content_entity_snapshot(&self.pos))
+        };
+        loop {
+            let before = image();
+            let result = self.call(incarnation, expected, stacks, origin, edit);
+            if result || last_phase() != "entity checkpoint" {
+                return Ok(result);
+            }
+            // No plan, durable claim or source mutation can precede this
+            // refusal. Never retry after any actual decision phase.
+            assert_eq!(image(), before, "pre-admission refusal changed custody");
+            if tokio::time::Instant::now() >= deadline {
+                return Err(std::io::Error::other("archive test entity checkpoint remained unavailable"));
+            }
+            let gate = tokio::time::timeout_at(deadline, self.world.level.lock_entity_checkpoint())
+                .await
+                .map_err(|_| std::io::Error::other("archive test entity checkpoint remained unavailable"))?;
+            drop(gate);
+        }
+    }
 }
 
 #[expect(
     clippy::unwrap_used,
     reason = "checks the actual registered source and publication"
 )]
-fn exercise(source: &Source<'_>, incarnation: u64, nbt: &NbtCompound) {
+async fn exercise(source: &Source<'_>, incarnation: u64, nbt: &NbtCompound) -> std::io::Result<()> {
     let path = saved_data::world_save_path(source.world);
     let archive = abi::OutputArchiveEdit {
         key: 1,
@@ -147,27 +186,27 @@ fn exercise(source: &Source<'_>, incarnation: u64, nbt: &NbtCompound) {
     stale.put_int("seed", 43);
     let stale = Nbt::from(stale).write_canonical();
     let origin = [1.5, 64.5, 2.5];
-    assert!(!source.call(incarnation + 1, &bytes, &offer, origin, &archive));
+    assert!(!source.admitted_call(incarnation + 1, &bytes, &offer, origin, &archive).await?);
     assert_eq!(last_phase(), "live source snapshot");
-    assert!(!source.call(incarnation, &stale, &offer, origin, &archive));
+    assert!(!source.admitted_call(incarnation, &stale, &offer, origin, &archive).await?);
     assert_eq!(last_phase(), "live source snapshot");
-    assert!(!source.call(
+    assert!(!source.admitted_call(
         incarnation,
         &bytes,
         &offer,
         [160_001.5, 64.5, 2.5],
         &archive
-    ));
+    ).await?);
     assert_eq!(last_phase(), "loaded origin");
     assert!(!path.exists());
     assert!(
-        source.call(incarnation, &bytes, &[], origin, &archive),
+        source.admitted_call(incarnation, &bytes, &[], origin, &archive).await?,
         "initial archive decision stopped at {}",
         last_phase()
     );
     let image = || saved_data::pickup_archive_image(&path, "fixture:drop_claim");
     assert_eq!(image().as_deref(), Some(b"claimed".as_slice()));
-    assert!(!source.call(incarnation, &bytes, &offer, origin, &archive));
+    assert!(!source.admitted_call(incarnation, &bytes, &offer, origin, &archive).await?);
     assert!(
         last_phase().starts_with("durable archive decision:"),
         "repeated archive claim stopped at {}",
@@ -175,24 +214,25 @@ fn exercise(source: &Source<'_>, incarnation: u64, nbt: &NbtCompound) {
     );
     // An occupied nonblocking checkpoint is a legitimate refusal, not a reason
     // to weaken the source check or retry a partially applied decision.
-    let held = source.world.try_entity_checkpoint().unwrap();
+    let held = source.world.level.lock_entity_checkpoint().await;
     assert!(!source.call(incarnation, &bytes, &offer, origin, &next));
     assert_eq!(last_phase(), "entity checkpoint");
     assert_eq!(image().as_deref(), Some(b"claimed".as_slice()));
     drop(held);
     assert!(
-        source.call(incarnation, &bytes, &offer, origin, &next),
+        source.admitted_call(incarnation, &bytes, &offer, origin, &next).await?,
         "valid nonempty drop stopped at {}",
         last_phase()
     );
     assert_eq!(image().as_deref(), Some(b"published".as_slice()));
-    assert!(!source.call(incarnation, &bytes, &offer, origin, &next));
+    assert!(!source.admitted_call(incarnation, &bytes, &offer, origin, &next).await?);
     assert!(last_phase().starts_with("durable archive decision:"));
     assert_eq!(image().as_deref(), Some(b"published".as_slice()));
     assert_eq!(
         source.world.content_entity_snapshot(&source.pos).unwrap().2,
         *nbt
     );
+    Ok(())
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -253,7 +293,7 @@ async fn guarded_archive_drops_child() -> Result<(), Box<dyn std::error::Error>>
         },
         incarnation,
         &nbt,
-    );
+    ).await?;
     for _ in 0..2 {
         saved_data::publish_drops(&server).await;
     }
