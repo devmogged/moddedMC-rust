@@ -17,13 +17,13 @@ await 20 \[bot\] teleported to .*1025\.5.*100\.0.*1025\.5
 cmd setblock 1025 100 1027 saintsdragons:draconic_crucible[facing=north]
 await-cmd 10 ^Test passed && execute if block 1025 100 1027 saintsdragons:draconic_crucible
 cmd clear tester
-cmd item replace entity tester hotbar.1 with saintsdragons:raw_worldroot 2
+cmd item replace entity tester hotbar.1 with saintsdragons:raw_worldroot 1
 cmd item replace entity tester hotbar.2 with minecraft:blaze_powder
 cmd item replace entity tester hotbar.3 with minecraft:emerald 7
 await-cmd 10 ^Test passed && execute if data entity tester Inventory[{Slot:3b,id:"minecraft:emerald",count:7}]
 bot use 1025 100 1027 north
-bot expect inventory-within 10 slot 55 saintsdragons:raw_worldroot 2
-await 12 \[bot\] expect inventory ok slot 55 saintsdragons:raw_worldroot 2$
+bot expect inventory-within 10 slot 55 saintsdragons:raw_worldroot 1
+await 12 \[bot\] expect inventory ok slot 55 saintsdragons:raw_worldroot 1$
 bot expect inventory-within 10 slot 56 minecraft:blaze_powder 1
 await 12 \[bot\] expect inventory ok slot 56 blaze_powder 1$
 bot expect inventory-within 10 slot 57 minecraft:emerald 7
@@ -34,6 +34,15 @@ await 12 \[bot\] expect inventory ok slot 55 air 0$
 bot inventory-click 56 shift-left
 bot expect inventory-within 10 slot 56 minecraft:air 0
 await 12 \[bot\] expect inventory ok slot 56 air 0$
+# Wait for the live fuel debit, charge and refreshed menu state before testing a separate control.
+await-cmd 10 ^Test passed$ && execute if data block 1025 100 1027 {charge:11}
+bot expect inventory-within 10 slot 4 minecraft:air 0
+await 12 \[bot\] expect inventory ok slot 4 air 0$
+wait 0.3
+bot expect inventory-within 5 slot 57 minecraft:emerald 7
+await 10 \[bot\] expect inventory ok slot 57 emerald 7$
+bot expect inventory-within 5 cursor minecraft:air 0
+await 10 \[bot\] expect inventory ok cursor air 0$
 bot inventory-click 57 left
 bot expect inventory-within 10 cursor minecraft:emerald 7
 await 12 \[bot\] expect inventory ok cursor emerald 7$
