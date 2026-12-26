@@ -389,6 +389,28 @@ impl Run<'_> {
         Ok(json!({"live_ticks":live_ticks}))
     }
 
+    fn assert_client_result(
+        &self,
+        args: &Value,
+    ) -> Result<(Status, Option<Value>, Option<String>), String> {
+        let pointer = args["pointer"]
+            .as_str()
+            .ok_or("assert_result requires a JSON pointer")?;
+        let expected = args.get("equals").ok_or("assert_result requires equals")?;
+        let actual = self.last.as_ref().and_then(|value| value.pointer(pointer));
+        Ok(if actual == Some(expected) {
+            (Status::Pass, actual.cloned(), None)
+        } else {
+            (
+                Status::Fail,
+                actual.cloned(),
+                Some(format!(
+                    "assert_result {pointer}: expected {expected}, observed {actual:?}"
+                )),
+            )
+        })
+    }
+
     fn client_step(
         &mut self,
         action: &ClientAction,
@@ -407,22 +429,7 @@ impl Run<'_> {
             }
         }
         if action.command == "assert_result" {
-            let pointer = args["pointer"]
-                .as_str()
-                .ok_or("assert_result requires a JSON pointer")?;
-            let expected = args.get("equals").ok_or("assert_result requires equals")?;
-            let actual = self.last.as_ref().and_then(|value| value.pointer(pointer));
-            return Ok(if actual == Some(expected) {
-                (Status::Pass, actual.cloned(), None)
-            } else {
-                (
-                    Status::Fail,
-                    actual.cloned(),
-                    Some(format!(
-                        "assert_result {pointer}: expected {expected}, observed {actual:?}"
-                    )),
-                )
-            });
+            return self.assert_client_result(&args);
         }
         let live = self.live;
         let server = self.server.as_mut().ok_or("server is not running")?;
