@@ -94,8 +94,23 @@ client wait_position {"pos":[1029.5,201.5,1028.5],"tolerance":0.25}
 client look_at {"pos":[1029.5,199.99,1030.5]}
 client wait_chunks
 cmd gamemode survival TestClient
-cmd tp TestClient 1029.5 200.0 1028.5 0 37
+cmd tp TestClient 1029.5 200.25 1028.5 0 37
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+tick 10
 client wait_position {"pos":[1029.5,200,1028.5],"tolerance":0.25}
+cmd execute if entity @a[name=TestClient,gamemode=survival,x=1029.5,y=200,z=1028.5,distance=..0.25,nbt={OnGround:1b},limit=1] run say INK_CONTACT_INITIAL_PHYSICAL_GROUND
+expect INK_CONTACT_INITIAL_PHYSICAL_GROUND$
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity TestClient OnGround
+expect following entity data: 1b$
+cmd data get entity TestClient Motion[0]
+expect following entity data: -?0(?:\.0+)?d$
+cmd data get entity TestClient Motion[2]
+expect following entity data: -?0(?:\.0+)?d$
+cmd data get entity TestClient Motion
+expect following entity data: \[.*d\]$
 cmd data get entity TestClient UUID
 expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
 cmd data get entity TestClient Health
@@ -115,6 +130,14 @@ cmd execute if entity @a[name=TestClient,gamemode=survival,x=1029.5,y=200,z=1028
 expect INK_CONTACT_ORDINARY_COW_PAYER$
 cmd time query gametime
 expect The game time is \d+ tick\(s\)$
+cmd data get entity TestClient OnGround
+expect following entity data: 1b$
+cmd data get entity TestClient Motion[0]
+expect following entity data: -?0(?:\.0+)?d$
+cmd data get entity TestClient Motion[2]
+expect following entity data: -?0(?:\.0+)?d$
+cmd data get entity TestClient Motion
+expect following entity data: \[.*d\]$
 client-step 1 use {"ticks":1}
 cmd execute if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:ink_bomb",count:1,components:{"minecraft:custom_data":{InkContact:1001}}}] run say INK_CONTACT_ORDINARY_COW_SPENT
 expect INK_CONTACT_ORDINARY_COW_SPENT$
@@ -150,6 +173,14 @@ cmd execute if entity @a[name=TestClient,gamemode=survival,x=1035.5,y=200,z=1026
 expect INK_CONTACT_VANILLA_BLAZE_PAYER$
 cmd time query gametime
 expect The game time is \d+ tick\(s\)$
+cmd data get entity TestClient OnGround
+expect following entity data: 1b$
+cmd data get entity TestClient Motion[0]
+expect following entity data: -?0(?:\.0+)?d$
+cmd data get entity TestClient Motion[2]
+expect following entity data: -?0(?:\.0+)?d$
+cmd data get entity TestClient Motion
+expect following entity data: \[.*d\]$
 client-step 1 use {"ticks":1}
 cmd execute if data entity TestClient Inventory[{Slot:1b,id:"minecraft:snowball",count:1,components:{"minecraft:custom_data":{InkContact:1002}}}] run say INK_CONTACT_VANILLA_BLAZE_SPENT
 expect INK_CONTACT_VANILLA_BLAZE_SPENT$
@@ -183,6 +214,14 @@ cmd execute if entity @a[name=TestClient,gamemode=survival,x=1041.5,y=200,z=1028
 expect INK_CONTACT_INK_BLAZE_PAYER$
 cmd time query gametime
 expect The game time is \d+ tick\(s\)$
+cmd data get entity TestClient OnGround
+expect following entity data: 1b$
+cmd data get entity TestClient Motion[0]
+expect following entity data: -?0(?:\.0+)?d$
+cmd data get entity TestClient Motion[2]
+expect following entity data: -?0(?:\.0+)?d$
+cmd data get entity TestClient Motion
+expect following entity data: \[.*d\]$
 client-step 1 use {"ticks":1}
 cmd execute if data entity TestClient Inventory[{Slot:2b,id:"alexscaves:ink_bomb",count:1,components:{"minecraft:custom_data":{InkContact:1003}}}] run say INK_CONTACT_INK_BLAZE_SPENT
 expect INK_CONTACT_INK_BLAZE_SPENT$
@@ -218,6 +257,14 @@ cmd execute if entity @a[name=TestClient,gamemode=survival,x=1047.5,y=200,z=1028
 expect INK_CONTACT_INK_INVULNERABLE_PAYER$
 cmd time query gametime
 expect The game time is \d+ tick\(s\)$
+cmd data get entity TestClient OnGround
+expect following entity data: 1b$
+cmd data get entity TestClient Motion[0]
+expect following entity data: -?0(?:\.0+)?d$
+cmd data get entity TestClient Motion[2]
+expect following entity data: -?0(?:\.0+)?d$
+cmd data get entity TestClient Motion
+expect following entity data: \[.*d\]$
 client-step 1 use {"ticks":1}
 cmd execute if data entity TestClient Inventory[{Slot:3b,id:"alexscaves:ink_bomb",count:1,components:{"minecraft:custom_data":{InkContact:1004}}}] run say INK_CONTACT_INK_INVULNERABLE_SPENT
 expect INK_CONTACT_INK_INVULNERABLE_SPENT$
@@ -267,6 +314,14 @@ cmd execute if entity @a[name=TestClient,gamemode=survival,x=1041.5,y=200,z=1035
 expect INK_CONTACT_SHIELD_INK_PAYER$
 cmd time query gametime
 expect The game time is \d+ tick\(s\)$
+cmd data get entity TestClient OnGround
+expect following entity data: 1b$
+cmd data get entity TestClient Motion[0]
+expect following entity data: -?0(?:\.0+)?d$
+cmd data get entity TestClient Motion[2]
+expect following entity data: -?0(?:\.0+)?d$
+cmd data get entity TestClient Motion
+expect following entity data: \[.*d\]$
 client-step 1 use {"ticks":1}
 cmd execute if data entity TestClient Inventory[{Slot:4b,id:"alexscaves:ink_bomb",count:1,components:{"minecraft:custom_data":{InkContact:1005}}}] run say INK_CONTACT_SHIELD_INK_SPENT
 expect INK_CONTACT_SHIELD_INK_SPENT$
@@ -299,6 +354,14 @@ cmd execute if entity @a[name=TestClient,gamemode=survival,x=1052.5,y=200,z=1030
 expect INK_CONTACT_ABSENT_OWNER_PAYER$
 cmd time query gametime
 expect The game time is \d+ tick\(s\)$
+cmd data get entity TestClient OnGround
+expect following entity data: 1b$
+cmd data get entity TestClient Motion[0]
+expect following entity data: -?0(?:\.0+)?d$
+cmd data get entity TestClient Motion[2]
+expect following entity data: -?0(?:\.0+)?d$
+cmd data get entity TestClient Motion
+expect following entity data: \[.*d\]$
 client-step 1 use {"ticks":1}
 cmd execute if data entity TestClient Inventory[{Slot:5b,id:"alexscaves:ink_bomb",count:1,components:{"minecraft:custom_data":{InkContact:1006}}}] run say INK_CONTACT_ABSENT_OWNER_SPENT
 expect INK_CONTACT_ABSENT_OWNER_SPENT$
