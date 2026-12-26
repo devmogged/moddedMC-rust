@@ -428,6 +428,9 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         (abi::GUARDED_ITEM_DEBIT, 1) => {
             ptr::from_ref(&crate::containers::GUARDED_ITEM_DEBIT).cast()
         }
+        (abi::ADJACENT_MIXED_ITEM_BATCH, 1) => {
+            ptr::from_ref(&crate::containers::mixed::batch::ADJACENT_TABLE).cast()
+        }
         (abi::MIXED_ITEM_BATCH, 1) => ptr::from_ref(&crate::containers::mixed::batch::TABLE).cast(),
         (abi::MIXED_ITEM_BATCH, 2) => {
             ptr::from_ref(&crate::containers::mixed::batch::TABLE_V2).cast()

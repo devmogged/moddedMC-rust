@@ -163,6 +163,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:actor_rider_transaction](#native-actor-rider-transactions-moddedmcactor_rider_transaction-v1) | v1 | `compare` |
 | [moddedmc:actor_tool_mining](#actor-owned-tool-mining-moddedmcactor_tool_mining-v1) | v1 | `inspect`, `mine` |
 | `moddedmc:actor_transaction` | v1, v2, v3 | `compare_publish` |
+| [moddedmc:adjacent_mixed_item_batch](#passive-inventory-credits-with-a-separate-receiving-face-moddedmcadjacent_mixed_item_batch-v1) | v1 | `compare` |
 | [moddedmc:admitted_cell_placement](#explicit-admitted-cell-placement-moddedmcadmitted_cell_placement) | v1, v2, v3 | `place_plain` |
 | [moddedmc:anvil_recipes](#anvil-recipes-moddedmcanvil_recipes-v1) | v1 | `register` |
 | [moddedmc:anvil_rules](#anvil-rules-moddedmcanvil_rules) | v1 | `repair_material`, `prevent_wear` |
@@ -1814,6 +1815,18 @@ V3 also accepts a fully discarded offer with one exact unchanged member and a re
 In a serial world tick, a single ordinary Barrel, Chest or Trapped Chest accepts a complete batch through one face together with the connected content block's actual state change. Each positive credit names a distinct logical slot, its exact preimage and the full component-bearing stack being added. All content participants must belong to the module executing the tick. The Host pins the native inventory, checks sided acceptance and capacity, and commits the batch and all participant changes together. When the caller requests an empty machine, all 27 slots must still be empty at commit, including those not receiving a credit. An unloaded, double or unopened loot chest, stale slot, invalid face, or refused input transfers nothing. Do not retry a rejected batch with successive single-slot writes. Single-slot and linked archive services are independently negotiated and unchanged.
 
 Use `containers::require_paired_mixed_item_batch()` for v2. It also accepts either side of one real reciprocal ordinary or trapped double chest as a single 54-slot receiver, with the native right half followed by the left. A full incoming vector uses one decision and all 54 slots must pass an Empty lock. Both halves stay pinned; a broken, unloaded or unopened peer refuses without paying either half. Version 1 and the separate transfer/debit contracts are unchanged.
+
+### Passive inventory credits with a separate receiving face (`moddedmc:adjacent_mixed_item_batch` v1)
+
+Use `containers::require_adjacent_mixed_item_batch()` when a real neighboring block pays for
+insertion through a different side of a receiver. Both directions are measured from the
+receiver: a Capsid below a chest contacts DOWN while requesting the chest's UP inventory.
+Neither argument accepts an unsided value. One of the submitting module's unchanged,
+observed participants must occupy the declared contact position. As in mixed batch v1,
+one decision applies all exact slot credits and participant edits or none. This table
+accepts only a single ordinary chest, trapped chest, or barrel (27 logical slots).
+It does not change `mixed_item_batch` v1/v2, add a generic modded handler, or expose
+double chests through this named operation.
 
 ### Guarded native archive transfers (`moddedmc:guarded_archive_transfer` v1 / v2)
 

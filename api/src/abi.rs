@@ -8273,6 +8273,31 @@ pub struct MixedItemBatchV1 {
 /// ordinary reciprocal double chest. V1 still accepts only a 27-slot receiver.
 pub type MixedItemBatchV2 = MixedItemBatchV1;
 
+/// Optional passive-inventory batch. Contact and container view are separate
+/// directions measured from the receiver. No unsided view is accepted.
+pub const ADJACENT_MIXED_ITEM_BATCH: &str = "moddedmc:adjacent_mixed_item_batch";
+
+/// Atomic credits to one 27-slot vanilla receiver from a physically touching owned payer.
+#[repr(C)]
+pub struct AdjacentMixedItemBatchV1 {
+    /// Byte length of this table.
+    pub size: usize,
+    /// One actual touching payer and one selected receiver face. Match exact
+    /// slot preimages and owned content cells in a single durable decision.
+    pub compare: unsafe extern "C" fn(
+        WorldRef,
+        Pos,
+        u8,
+        u8,
+        u32,
+        bool,
+        *const MixedItemCredit,
+        usize,
+        *const ContentEntityEdit,
+        usize,
+    ) -> bool,
+}
+
 pub const GUARDED_ARCHIVE_TRANSFER: &str = "moddedmc:guarded_archive_transfer";
 
 /// Settle one native inventory slot and a saved archive under a loaded carrier guard.

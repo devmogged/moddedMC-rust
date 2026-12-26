@@ -1,4 +1,6 @@
 //! Capsid and void worm blocks from the 1.22.9 release.
+mod passive_lift;
+
 use fastnbt::Value;
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry, block_output, block_physics,
@@ -998,6 +1000,7 @@ const CAPSID_LIFT_TICKS: u8 = 21;
 enum UpperReceiver {
     Capsid(u64),
     Furnace,
+    PassiveInventory,
 }
 
 #[derive(Default)]
@@ -1244,14 +1247,23 @@ pub fn tick(world: World<'_>, events: &[ContentEvent]) {
                 if let Some(after) = data.replacement(&snapshot) {
                     world.compare_entity(pos, &snapshot, &after);
                 }
-            } else if c.describe_state(state[0]).is_some_and(|name| {
-                matches!(
-                    name.split('[').next(),
-                    Some("minecraft:furnace" | "minecraft:smoker" | "minecraft:blast_furnace")
-                )
-            }) {
-                tick_capsid_furnace(world, rise, (pos, &snapshot, &data), (above, state[0]));
-                continue;
+            } else if let Some(name) = c.describe_state(state[0]) {
+                match name.split('[').next() {
+                    Some("minecraft:furnace" | "minecraft:smoker" | "minecraft:blast_furnace") => {
+                        tick_capsid_furnace(
+                            world,
+                            rise,
+                            (pos, &snapshot, &data),
+                            (above, state[0]),
+                        );
+                        continue;
+                    }
+                    _ if passive_lift::single_inventory(&name) => {
+                        passive_lift::tick(world, rise, (pos, &snapshot, &data), (above, state[0]));
+                        continue;
+                    }
+                    _ => {}
+                }
             }
             *rise = CapsidRise::default();
             continue;

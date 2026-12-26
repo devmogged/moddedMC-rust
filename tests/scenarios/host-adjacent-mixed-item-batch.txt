@@ -1,0 +1,28 @@
+# A real owned ledger is below the named receiver; UP view is not the contact point.
+mods target/fixtures/host-2000/mods/mixed_resource_probe.mmc
+start
+cmd forceload add 0 0
+await-cmd 30 ^Test passed$ && execute if loaded 1 150 1
+cmd fill 0 149 0 4 153 4 minecraft:air
+cmd setblock 1 150 1 mixed_resource_probe:ledger
+cmd data merge block 1 150 1 {ItemsCount:1}
+cmd setblock 1 151 1 minecraft:chest[facing=north,type=right]
+cmd setblock 0 151 1 minecraft:chest[facing=north,type=left]
+await-cmd 15 ^Test passed$ && execute if block 1 151 1 minecraft:chest[facing=north,type=right] if block 0 151 1 minecraft:chest[facing=north,type=left]
+cmd mixed_separate_faces_double
+await 15 mixed resource probe tag=13 passed=true
+await-cmd 15 ^Test passed$ && execute if data block 1 150 1 {ItemsCount:1} unless data block 1 151 1 Items[0] unless data block 0 151 1 Items[0]
+cmd setblock 0 151 1 minecraft:air
+cmd setblock 1 151 1 minecraft:barrel[facing=up]
+await-cmd 15 ^Test passed$ && execute if block 1 151 1 minecraft:barrel
+cmd mixed_separate_faces
+await 15 mixed resource probe tag=12 passed=true
+await-cmd 15 ^Test passed$ && execute if data block 1 150 1 {ItemsCount:0} if data block 1 151 1 Items[{Slot:0b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_name":"Contact Diamond"}}] unless data block 1 151 1 Items[1]
+cmd save-all flush
+await 25 Saved the game
+stop
+start
+cmd forceload add 0 0
+await-cmd 30 ^Test passed$ && execute if loaded 1 150 1 if data block 1 150 1 {ItemsCount:0} if data block 1 151 1 Items[{Slot:0b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_name":"Contact Diamond"}}] unless data block 1 151 1 Items[1]
+reject-log (?i)panicked|trapped|failed to register
+stop

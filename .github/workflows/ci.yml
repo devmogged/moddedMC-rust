@@ -248,7 +248,7 @@ jobs:
           sha256sum "$host" "$bot" "$mods/alexs-mobs.mmc"
           port=30771
           failed=0
-          for case in lobster-health-order lobster-ground-flop-{cod,pupfish,restart,bucket} hawk-sting-{cod,lobster} sting-creature-type moose-wolf-carrier {moose,bison}-retaliation-carrier bison-{charge-speed,charge-restart,charged-strike,winter-coats} catfish-{prey-type,mounted-prey,prey-sight,cargo} squid-{lightning,styled-names} enderiophage-{spawn-eggs,effect-expiry}; do
+          for case in lobster-health-order lobster-ground-flop-{cod,pupfish,restart,bucket} hawk-sting-{cod,lobster} sting-creature-type moose-wolf-carrier {moose,bison}-retaliation-carrier bison-{charge-speed,charge-restart,charged-strike,winter-coats} catfish-{prey-type,mounted-prey,prey-sight,cargo} capsid-{furnace-input,passive-inventory} squid-{lightning,styled-names} enderiophage-{spawn-eggs,effect-expiry}; do
             pwsh -NoProfile -File scripts/scenario.ps1 -Scenario "tests/scenarios/alexs-mobs-$case.txt" -RunDir "run/ci-alex-$case" -Port "$port" -Seed 23410 -ViewDistance 4 -DefaultSimulationDistance 4 -Compression -RequiredMmcCount 1 -NoCache -FailFast -Exe "$host" -BotExe "$bot" -ModsDirectory "$mods" || failed=1
             port=$((port + 2))
           done
@@ -279,6 +279,13 @@ jobs:
             fi
             port=$((port + 2))
           done
+          # Qualify the new separate-face contract independently of the Capsid consumer.
+          fixture=tests/fixtures/host-mixed-resources
+          cargo build --locked --manifest-path "$fixture/Cargo.toml"
+          contact="$RUNNER_TEMP/alex-capsid-contact-probe"
+          pwsh -NoProfile -File "$fixture/pack.ps1" -Library "$CARGO_TARGET_DIR/debug/libhost_mixed_resources_fixture.so" -OutDir "$contact"
+          pwsh -NoProfile -File scripts/scenario.ps1 -Scenario tests/scenarios/host-adjacent-mixed-item-batch.txt -RunDir run/ci-alex-passive-contact -Port "$port" -Seed 23410 -ViewDistance 4 -DefaultSimulationDistance 4 -Compression -RequiredMmcCount 1 -NoCache -FailFast -Exe "$host" -BotExe "$bot" -ModsDirectory "$contact" || failed=1
+          port=$((port + 2))
           # A foreign registered species must continue using its ordinary host classification.
           # Rebuild Recruits from the same tree, not the other PR's changes or an old binary.
           pwsh -NoProfile -File scripts/pack-mod.ps1 -Crate recruits -OutDir "$mods"

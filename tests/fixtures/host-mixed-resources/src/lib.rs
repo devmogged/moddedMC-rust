@@ -1,3 +1,4 @@
+mod adjacent;
 use fastnbt::Value;
 use moddedmc_api::{
     Command, InterfaceUnavailable, Mod, Pos, RegistrationError, Registry, abi,
@@ -118,6 +119,9 @@ static PLAN: PlanTable = PlanTable {
 };
 
 fn run(world: World<'_>, operation: u64) -> Option<bool> {
+    if matches!(operation, 12 | 13) {
+        return adjacent::run(world, operation == 12);
+    }
     let before = world.entity_snapshot(SOURCE)?;
     let mut nbt: Tag = fastnbt::from_bytes(&before.nbt).ok()?;
     let (key, delta) = match operation {
@@ -603,6 +607,8 @@ impl Mod for Fixture {
             ("mixed_source_drain", 9),
             ("mixed_partial_fill", 10),
             ("mixed_partial_drain", 11),
+            ("mixed_separate_faces", 12),
+            ("mixed_separate_faces_double", 13),
         ] {
             reg.add_command(name, "Mixed resource transaction probe", tag)?;
         }
