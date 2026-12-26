@@ -2,7 +2,7 @@
 use moddedmc_api::{
     Pos,
     abi::MobNavigator,
-    content::World,
+    content::{self, World},
     entities::{self, Entity, EntityChange},
     mob_ai::{self, StatefulGoal},
     mobs,
@@ -146,6 +146,30 @@ pub(super) fn travel(
 // Its height band follows the dimension's sea level, not the Overworld constant.
 pub(super) fn surface_spawn_height(y: i32, sea_level: Option<i32>) -> bool {
     sea_level.is_some_and(|sea| (sea.saturating_sub(13)..=sea).contains(&y))
+}
+
+// Surface spawn checks the water fluid at the candidate and below, but the
+// literal WATER block above (not a waterlogged or other water-bearing block).
+fn surface_spawn_candidate(
+    p: Pos,
+    sea_level: Option<i32>,
+    mut is_water: impl FnMut(Pos) -> bool,
+    mut describe: impl FnMut(Pos) -> Option<String>,
+) -> bool {
+    surface_spawn_height(p.y, sea_level)
+        && is_water(p)
+        && is_water(p.offset(0, -1, 0))
+        && describe(p.offset(0, 1, 0))
+            .is_some_and(|state| state.split('[').next() == Some("minecraft:water"))
+}
+
+pub(super) fn surface_spawn(world: World<'_>, p: Pos) -> bool {
+    surface_spawn_candidate(
+        p,
+        world.sea_level(),
+        |q| world.is_water(q),
+        |q| content::require().ok()?.describe_state(world.block_state(q)?),
+    )
 }
 
 pub(super) fn water(world: World<'_>, p: Pos) -> bool {
@@ -354,7 +378,7 @@ impl StatefulGoal for LeaveWater {
 
 #[cfg(test)]
 mod tests {
-    use super::surface_spawn_height;
+    use super::{Pos, surface_spawn_candidate, surface_spawn_height};
 
     #[test]
     fn surface_height_follows_the_actual_sea_level() {
@@ -369,5 +393,86 @@ mod tests {
         // An otherwise valid Overworld height is outside both custom bands.
         assert!(!surface_spawn_height(55, Some(-10)));
         assert!(!surface_spawn_height(55, Some(96)));
+    }
+
+    #[test]
+    fn surface_spawn_uses_literal_upper_block_not_its_fluid() {
+        let p = Pos {
+            x: 1024,
+            y: 57,
+            z: 1032,
+        };
+        for (state, accepted) in [
+            (Some("minecraft:water[level=0]"), true),
+            (Some("minecraft:water[level=7]"), true),
+            (Some("minecraft:water"), true),
+            (Some("minecraft:oak_slab[type=bottom,waterlogged=true]"), false),
+            (Some("minecraft:kelp[age=0]"), false),
+            (Some("minecraft:air"), false),
+            (Some("example:water[level=0]"), false),
+            (None, false),
+        ] {
+            let mut fluid_reads = Vec::new();
+            let mut block_reads = Vec::new();
+            assert_eq!(
+                surface_spawn_candidate(
+                    p,
+                    Some(63),
+                    |q| {
+                        fluid_reads.push(q);
+                        true
+                    },
+                    |q| {
+                        block_reads.push(q);
+                        state.map(str::to_owned)
+                    }
+                ),
+                accepted,
+                "{state:?}"
+            );
+            assert_eq!(fluid_reads, [p, p.offset(0, -1, 0)]);
+            assert_eq!(block_reads, [p.offset(0, 1, 0)]);
+        }
+    }
+
+    #[test]
+    fn surface_spawn_refuses_unavailable_height_or_missing_lower_water_first() {
+        let p = Pos {
+            x: 1024,
+            y: 57,
+            z: 1032,
+        };
+        for sea in [None, Some(-10), Some(96)] {
+            assert!(!surface_spawn_candidate(
+                p,
+                sea,
+                |_| panic!("out-of-band fluid read"),
+                |_| panic!("out-of-band block read")
+            ));
+        }
+
+        let mut fluid_reads = Vec::new();
+        assert!(!surface_spawn_candidate(
+            p,
+            Some(63),
+            |q| {
+                fluid_reads.push(q);
+                false
+            },
+            |_| panic!("dry candidate")
+        ));
+        assert_eq!(fluid_reads, [p]);
+
+        fluid_reads.clear();
+        assert!(!surface_spawn_candidate(
+            p,
+            Some(63),
+            |q| {
+                fluid_reads.push(q);
+                q == p
+            },
+            |_| panic!("dry lower block")
+        ));
+        assert_eq!(fluid_reads, [p, p.offset(0, -1, 0)]);
     }
 }

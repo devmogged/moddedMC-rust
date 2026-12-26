@@ -410,23 +410,7 @@ fn spawned(_: World<'_>, e: Entity<'_>, _: u8, group: u64, claimed: bool) -> boo
     true
 }
 pub fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
-    super::semi_aquatic::surface_spawn_height(check.position.y, world.sea_level())
-        && water(world, check.position)
-        && water(
-            world,
-            Pos {
-                y: check.position.y - 1,
-                ..check.position
-            },
-        )
-        && water(
-            world,
-            Pos {
-                y: check.position.y + 1,
-                ..check.position
-            },
-        )
-        && super::config::spawn_allowed(KIND)
+    super::semi_aquatic::surface_spawn(world, check.position) && super::config::spawn_allowed(KIND)
 }
 fn death(_: World<'_>, e: Entity<'_>) {
     if let Ok(loot) = mobs::require_loot() {
