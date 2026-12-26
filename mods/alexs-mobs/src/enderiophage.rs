@@ -656,6 +656,13 @@ fn flu_tick(world: World<'_>, entity: Entity<'_>, effect: abi::EffectInstance) -
         for _ in 0..count {
             if let Some(id) = m.spawn(world, KIND, v.position) {
                 es.with_entity(world, id, |phage| {
+                    // Original EffectEnderFlu copies its host's position *and* rotation.
+                    phage.change(&EntityChange {
+                        mask: entities::SET_YAW,
+                        yaw: v.yaw,
+                        ..Default::default()
+                    });
+                    phage.set_pitch(v.pitch);
                     State {
                         variant: variant(world),
                         flee: 20,
