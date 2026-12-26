@@ -305,11 +305,16 @@ impl RunArtifacts {
 
     /// Call only once the client is stopped and its evidence has been copied.
     pub fn remove_client_directory(&self) -> Result<(), String> {
-        match fs::remove_dir_all(&self.client_directory) {
-            Ok(()) => Ok(()),
-            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
-            Err(error) => Err(error.to_string()),
-        }
+        self.remove_client_directory_from(&self.client_directory)
+    }
+
+    /// Remove a previous generated warm-client run from the same cache.
+    pub fn remove_client_directory_from(&self, path: &Path) -> Result<(), String> {
+        let cache = self
+            .client_directory
+            .parent()
+            .ok_or("client cache has no parent")?;
+        remove_owned_client_run(cache, path)
     }
 
     /// Retain the latest three run directories. Never delete the scenario root
@@ -347,6 +352,67 @@ fn is_link(metadata: &fs::Metadata) -> bool {
     {
         metadata.file_type().is_symlink()
     }
+}
+
+/// Stop a shared client before its generated run can be removed or replaced.
+pub fn drain_owned_client<T>(
+    shared: &mut Option<(T, PathBuf)>,
+    cache: &Path,
+    stop: impl FnOnce(&mut T) -> Result<(), String>,
+) -> Result<(), String> {
+    if let Some((mut client, path)) = shared.take() {
+        stop(&mut client)
+            .map_err(|error| format!("shared client shutdown failed; cache retained: {error}"))?;
+        remove_owned_client_run(cache, &path)?;
+    }
+    Ok(())
+}
+
+/// Clear the old screenshots only after the preceding report was finalized successfully.
+pub fn prepare_warm_client_reuse(
+    report: &ClientReport,
+    cache: &Path,
+    path: &Path,
+) -> Result<bool, String> {
+    if report.status != Status::Pass || report.error.is_some() {
+        return Ok(false);
+    }
+    validate_owned_client_run(cache, path)?;
+    match fs::symlink_metadata(path) {
+        Ok(metadata) if metadata.is_dir() && !is_link(&metadata) => {}
+        Ok(_) => return Err("refusing to reuse a linked or non-directory client run".into()),
+        Err(error) => return Err(error.to_string()),
+    }
+    remove_plain_directory(&path.join("screenshots"))?;
+    Ok(true)
+}
+
+fn validate_owned_client_run(cache: &Path, path: &Path) -> Result<(), String> {
+    let cache = std::path::absolute(cache).map_err(|error| error.to_string())?;
+    if path.parent() != Some(cache.as_path())
+        || !path
+            .file_name()
+            .and_then(|name| name.to_str())
+            .is_some_and(run_name)
+    {
+        return Err("refusing to remove or reuse a non-owned client run directory".into());
+    }
+    Ok(())
+}
+
+fn remove_plain_directory(path: &Path) -> Result<(), String> {
+    match fs::symlink_metadata(path) {
+        Ok(metadata) if metadata.is_dir() && !is_link(&metadata) => {}
+        Ok(_) => return Err("refusing to remove a linked or non-directory client run".into()),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
+        Err(error) => return Err(error.to_string()),
+    }
+    fs::remove_dir_all(path).map_err(|error| error.to_string())
+}
+
+fn remove_owned_client_run(cache: &Path, path: &Path) -> Result<(), String> {
+    validate_owned_client_run(cache, path)?;
+    remove_plain_directory(path)
 }
 
 fn plain_path(root: &Path, relative: &Path) -> io::Result<bool> {
@@ -449,5 +515,149 @@ mod tests {
             let s4 = ClientSlot::acquire_in(dir.path(), 2, false);
             assert!(s4.is_ok());
         }
+    }
+
+    #[test]
+    fn remove_only_generated_runs_from_the_owned_cache() -> Result<(), Box<dyn std::error::Error>> {
+        let root = tempfile::tempdir()?;
+        let cache = root.path().join("cache");
+        fs::create_dir(&cache)?;
+        let own = cache.join("run-0000000000000001-11111111111111111111111111111111");
+        let shared = cache.join("run-0000000000000002-22222222222222222222222222222222");
+        let unrelated = cache.join("not-a-run");
+        let outside = root
+            .path()
+            .join("run-0000000000000003-33333333333333333333333333333333");
+        for path in [&own, &shared, &unrelated, &outside] {
+            fs::create_dir(path)?;
+            fs::write(path.join("keep"), b"fixture")?;
+        }
+        let artifacts = RunArtifacts {
+            directory: root.path().join("report"),
+            client_directory: own.clone(),
+            scenario_root: root.path().join("scenario"),
+        };
+
+        assert!(artifacts.remove_client_directory_from(&unrelated).is_err());
+        assert!(artifacts.remove_client_directory_from(&outside).is_err());
+        assert!(unrelated.join("keep").is_file());
+        assert!(outside.join("keep").is_file());
+
+        artifacts.remove_client_directory_from(&shared)?;
+        assert!(!shared.exists());
+        assert!(own.join("keep").is_file());
+        artifacts.remove_client_directory()?;
+        artifacts.remove_client_directory()?;
+        assert!(!own.exists());
+        Ok(())
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn linked_client_run_is_not_removed_or_followed() -> Result<(), Box<dyn std::error::Error>> {
+        let root = tempfile::tempdir()?;
+        let cache = root.path().join("cache");
+        let target = root.path().join("target");
+        fs::create_dir(&cache)?;
+        fs::create_dir(&target)?;
+        fs::write(target.join("keep"), b"fixture")?;
+        let own = cache.join("run-0000000000000001-11111111111111111111111111111111");
+        let linked = cache.join("run-0000000000000002-22222222222222222222222222222222");
+        std::os::unix::fs::symlink(&target, &linked)?;
+        let artifacts = RunArtifacts {
+            directory: root.path().join("report"),
+            client_directory: own,
+            scenario_root: root.path().join("scenario"),
+        };
+        assert!(artifacts.remove_client_directory_from(&linked).is_err());
+        assert!(fs::symlink_metadata(&linked)?.file_type().is_symlink());
+        assert!(target.join("keep").is_file());
+        Ok(())
+    }
+
+    #[test]
+    fn failed_shared_shutdown_aborts_fixture_handoff_and_retains_cache()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let root = tempfile::tempdir()?;
+        let cache = root.path().join("cache");
+        fs::create_dir(&cache)?;
+        let old = cache.join("run-0000000000000001-11111111111111111111111111111111");
+        fs::create_dir(&old)?;
+        fs::write(old.join("evidence"), b"keep")?;
+        let mut shared = Some((0u8, old.clone()));
+        let mut attempts = 0;
+        let mut next_started = false;
+
+        let result = (|| -> Result<(), String> {
+            drain_owned_client(&mut shared, &cache, |_| {
+                attempts += 1;
+                Err("synthetic shared shutdown failure".into())
+            })?;
+            next_started = true;
+            Ok(())
+        })();
+        assert!(result.is_err_and(|error| error.contains("cache retained")));
+        assert_eq!(attempts, 1);
+        assert!(!next_started);
+        assert!(shared.is_none());
+        assert!(old.join("evidence").is_file());
+
+        let mut shared = Some((0u8, old.clone()));
+        drain_owned_client(&mut shared, &cache, |_| Ok(()))?;
+        assert!(shared.is_none());
+        assert!(!old.exists());
+        Ok(())
+    }
+
+    #[test]
+    fn failed_or_incomplete_report_preserves_source_screenshots_and_refuses_handoff()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let root = tempfile::tempdir()?;
+        let cache = root.path().join("cache");
+        fs::create_dir(&cache)?;
+        let old = cache.join("run-0000000000000001-11111111111111111111111111111111");
+        let shots = old.join("screenshots");
+        fs::create_dir_all(&shots)?;
+        let image = shots.join("evidence.png");
+        fs::write(&image, b"synthetic placeholder")?;
+        let mut report =
+            ClientReport::new(root.path().join("scenario"), root.path().join("report"));
+
+        assert!(!prepare_warm_client_reuse(&report, &cache, &old)?);
+        assert!(image.is_file());
+        report.status = Status::Fail;
+        assert!(!prepare_warm_client_reuse(&report, &cache, &old)?);
+        assert!(image.is_file());
+        report.status = Status::Pass;
+        report.error = Some("synthetic evidence collection error".into());
+        assert!(!prepare_warm_client_reuse(&report, &cache, &old)?);
+        assert!(image.is_file());
+
+        report.error = None;
+        assert!(prepare_warm_client_reuse(&report, &cache, &old)?);
+        assert!(!shots.exists());
+        assert!(old.is_dir());
+        Ok(())
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn successful_report_cannot_clear_linked_source_screenshot_directory()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let root = tempfile::tempdir()?;
+        let cache = root.path().join("cache");
+        let outside = root.path().join("source");
+        fs::create_dir(&cache)?;
+        fs::create_dir(&outside)?;
+        fs::write(outside.join("evidence.png"), b"keep")?;
+        let old = cache.join("run-0000000000000001-11111111111111111111111111111111");
+        fs::create_dir(&old)?;
+        std::os::unix::fs::symlink(&outside, old.join("screenshots"))?;
+        let mut report =
+            ClientReport::new(root.path().join("scenario"), root.path().join("report"));
+        report.status = Status::Pass;
+        assert!(prepare_warm_client_reuse(&report, &cache, &old).is_err());
+        assert!(outside.join("evidence.png").is_file());
+        Ok(())
     }
 }
