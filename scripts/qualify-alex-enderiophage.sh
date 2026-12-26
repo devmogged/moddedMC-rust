@@ -11,7 +11,23 @@ head=$(git rev-parse HEAD)
 test "$(git rev-parse "$base:api")" = "$(git rev-parse "$head:api")"
 test "$(git rev-parse "$base:engine")" = "$(git rev-parse "$head:engine")"
 test "$(git rev-parse "$base:scripts/pack-mod.ps1")" = "$(git rev-parse "$head:scripts/pack-mod.ps1")"
-test "$(git diff --name-only "$base" "$head" -- mods/alexs-mobs/src)" = mods/alexs-mobs/src/enderiophage.rs
+# No changed workspace input, resource, packaging helper, or lockfile may
+# masquerade as a difference between the two native builds.
+python3 - "$base" "$head" <<'PY'
+import subprocess, sys
+expected = {
+    ".github/workflows/ci.yml",
+    "mods/alexs-mobs/src/enderiophage.rs",
+    "mods/alexs-mobs/tools/enderiophage-eggs.md",
+    "mods/alexs-mobs/tools/enderiophage-effect-expiry.md",
+    "scripts/qualify-alex-enderiophage.sh",
+    "tests/scenarios/alexs-mobs-enderiophage-spawn-eggs.txt",
+    "tests/scenarios/alexs-mobs-enderiophage-effect-expiry.txt",
+}
+changed = set(subprocess.check_output(["git", "diff", "--no-renames", "--name-only", *sys.argv[1:]], text=True).splitlines())
+if changed != expected:
+    raise SystemExit(f"unexpected proof inputs: missing={sorted(expected-changed)}, extra={sorted(changed-expected)}")
+PY
 work=$(mktemp -d "${RUNNER_TEMP:?}/alex-enderiophage.XXXXXX")
 git worktree add --quiet --detach "$work/base" "$base"
 trap 'git worktree remove "$work/base"' EXIT
@@ -52,6 +68,7 @@ for side in base head; do
   # Separate build targets: a shared incremental fingerprint must not make
   # two different source revisions appear to be the same native library.
   (cd "$checkout" && CARGO_TARGET_DIR="$work/target-$side" pwsh -NoProfile -File scripts/pack-mod.ps1 -Crate alexs-mobs -OutDir "$work/mods-$side")
+  git -C "$checkout" diff --exit-code -- Cargo.lock engine/Cargo.lock
 done
 sha256sum "$host" "$bot" "$work"/mods-{base,head}/alexs-mobs.mmc
 # Compare native member bytes, not ZIP timestamps.
@@ -75,10 +92,22 @@ for side in base head; do
   for case in spawn-eggs effect-expiry; do
     fixture="$root/tests/scenarios/alexs-mobs-enderiophage-$case.txt"
     [[ "$side" == base ]] && fixture="$work/before-$case.txt"
+    run="run/ci-alex-phage-$side-$case"
+    if [[ -e "$root/$run" || -L "$root/$run" ]]; then
+      echo "Refusing pre-existing run path: $run" >&2
+      exit 1
+    fi
     pwsh -NoProfile -File scripts/scenario.ps1 -Scenario "$fixture" \
-      -RunDir "run/ci-alex-phage-$side-$case" -Port "$port" -Seed 23410 \
+      -RunDir "$run" -Port "$port" -Seed 23410 \
       -ViewDistance 4 -DefaultSimulationDistance 4 -Compression -RequiredMmcCount 1 \
-      -NoCache -FailFast -Exe "$host" -BotExe "$bot" -ModsDirectory "$work/mods-$side" || failed=1
+      -NoCache -FailFast -Keep -Exe "$host" -BotExe "$bot" -ModsDirectory "$work/mods-$side" || failed=1
+    staged="$root/$run/mods/alexs-mobs.mmc"
+    if [[ -f "$staged" ]] && cmp -s "$work/mods-$side/alexs-mobs.mmc" "$staged"; then
+      sha256sum "$staged"
+    else
+      echo "Missing or mismatched $side $case staged package" >&2
+      failed=1
+    fi
     port=$((port + 2))
   done
 done
