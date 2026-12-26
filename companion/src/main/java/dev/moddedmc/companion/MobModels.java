@@ -564,7 +564,8 @@ public final class MobModels {
                 default -> throw new IllegalArgumentException("overlay mode");
             };
         }
-        return new Definition(new NativeModel(root, models, animations, holdFinal, parents), base,
+        return new Definition(new NativeModel(root, models, animations, holdFinal, parents,
+                BabyBoneScales.parse(json, models, scatter == null ? null : scatter.part())), base,
                 textureKeys(json, textures, "variant_textures"), overlays,
                 scale, hidden, Map.copyOf(variantHidden), baseParts,
                 java.util.Collections.unmodifiableMap(materials), scatter, Map.copyOf(overlayAttachments), shadowRadius, ambient, overlayMode);
@@ -614,6 +615,7 @@ public final class MobModels {
         private final Map<String, ModelPart> parts;
         private final Map<String, List<Keyframe>> animations;
         private final Set<String> holdFinal;
+        private final List<BabyBoneScales> babyBoneScales;
         private MobVertexWave vertexWave;
         private float waveTime;
         private ScatterModel scatterModel;
@@ -623,10 +625,16 @@ public final class MobModels {
 
         NativeModel(ModelPart root, Map<String, ModelPart> parts, Map<String, List<Keyframe>> animations,
                     Set<String> holdFinal, Map<String, String> parents) {
+            this(root, parts, animations, holdFinal, parents, List.of());
+        }
+
+        NativeModel(ModelPart root, Map<String, ModelPart> parts, Map<String, List<Keyframe>> animations,
+                    Set<String> holdFinal, Map<String, String> parents, List<BabyBoneScales> babyBoneScales) {
             super(root, RenderTypes::entityCutout);
             this.parts = Map.copyOf(parts);
             this.animations = Map.copyOf(animations);
             this.holdFinal = Set.copyOf(holdFinal);
+            this.babyBoneScales = List.copyOf(babyBoneScales);
             this.parents = Map.copyOf(parents);
         }
 
@@ -677,6 +685,7 @@ public final class MobModels {
                 parts.get(id).visible = false;
             }
             applyAnimation(frame);
+            if (frame.baby()) for (var scale : babyBoneScales) scale.apply();
             frame.parts().forEach((name, sample) -> {
                 var part = parts.get(name);
                 if (part == null) return;
