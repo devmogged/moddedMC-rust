@@ -461,7 +461,9 @@ fn compare_lights<'a>(mut args: impl Iterator<Item = &'a str>) -> Result<u8, Str
             channel.subject_range[1]
         );
     }
-    Ok(u8::from(report.sky.differences != 0 || report.block.differences != 0))
+    Ok(u8::from(
+        report.sky.differences != 0 || report.block.differences != 0,
+    ))
 }
 
 fn subject_mods_for(

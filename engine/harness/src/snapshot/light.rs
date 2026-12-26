@@ -80,7 +80,9 @@ fn compare(
     // Geometry differences are not evidence of a propagation defect.
     for ((pos, a), (other, b)) in reference.iter().zip(subject) {
         if pos != other {
-            return Err(format!("saved light sample coverage differs at {pos:?} and {other:?}"));
+            return Err(format!(
+                "saved light sample coverage differs at {pos:?} and {other:?}"
+            ));
         }
         if a.state != b.state {
             return Err(format!(
@@ -114,10 +116,8 @@ fn compare(
 fn lights(dir: &Path, area: Area) -> Result<BTreeMap<Position, LightSample>, String> {
     let count = (0..3)
         .try_fold(1usize, |count, axis| {
-            let length = usize::try_from(
-                i64::from(area.max[axis]) - i64::from(area.min[axis]) + 1,
-            )
-            .ok()?;
+            let length =
+                usize::try_from(i64::from(area.max[axis]) - i64::from(area.min[axis]) + 1).ok()?;
             count
                 .checked_mul(length)
                 .filter(|n| (1..=MAX_SAMPLES).contains(n))

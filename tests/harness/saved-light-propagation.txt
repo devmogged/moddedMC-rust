@@ -1,12 +1,15 @@
 # Saved, no-mod light propagation on identical geometry across the x=15/16 chunk boundary.
 # The harness force-loads this padded area before commands; no cold-neighbor timing claim.
 seed 12345
-area -16 288 -16 47 305 31
+area -16 288 -16 47 319 31
 start
 cmd time set noon
 # Separate fills stay under the vanilla 32768-block command limit.
 cmd fill -16 288 -16 47 296 31 minecraft:air
 cmd fill -16 297 -16 47 305 31 minecraft:air
+# Clear to the build ceiling so terrain above the roof cannot shadow the test.
+cmd fill -16 306 -16 47 314 31 minecraft:air
+cmd fill -16 315 -16 47 319 31 minecraft:air
 cmd fill 0 295 0 31 295 15 minecraft:stone
 # A roof spans both target chunks; open sky remains around all four sides.
 cmd fill 8 302 4 24 302 12 minecraft:stone

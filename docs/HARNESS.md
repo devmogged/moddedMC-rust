@@ -416,8 +416,8 @@ Every sampled section must include a valid saved block palette and both
 2,048-byte `SkyLight` and `BlockLight` arrays. Air is read from its actual
 palette, not inferred from a missing section. Missing (including omitted
 uniform arrays), malformed or non-light-ready data is **unverified**, never
-silently interpreted as zero or 15. The reader does not generate terrain,
-save chunks or repair the region.
+silently interpreted as zero or 15. The reader uses the existing Anvil region handle (which requires write permissions),
+but does not generate terrain, save chunks or repair the region.
 
 Only compare light when every sampled voxel's normalized saved block state
 agrees. The tool reports each channel's actual value range and count of
@@ -428,7 +428,7 @@ prove all light propagation, unsampled terrain, runtime packet delivery,
 cold-neighbor convergence, or client rendering.
 
 The no-mod [saved-light fixture](../tests/harness/saved-light-propagation.txt)
-clears a padded, fully loaded high-altitude arena on both servers, constructs
+clears a padded, fully loaded high-altitude arena up to the build ceiling on both servers, constructs
 a roof and two emitters, removes one emitter after measured ticks, and keeps
 the other across a chunk boundary. The single stopped checkpoint compares
 the actual blocks in the entire constructed area. Use an already provisioned,
