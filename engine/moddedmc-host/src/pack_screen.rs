@@ -466,7 +466,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn grid_controls_validate_gesture_and_consume_only_the_matching_token() {
+    fn grid_declaration_rejects_untyped_and_aliased_callbacks() {
         let row = "fixture:stock/opaque-row";
         let legacy = "fixture:legacy";
         let unrestricted = "fixture:name";
@@ -535,6 +535,20 @@ mod tests {
             None,
             None
         ));
+    }
+
+    #[test]
+    fn grid_controls_validate_gesture_and_consume_only_the_matching_token() {
+        let row = "fixture:stock/opaque-row";
+        let legacy = "fixture:legacy";
+        let unrestricted = "fixture:name";
+        let actions = HashMap::from([
+            (row.to_owned(), true),
+            (legacy.to_owned(), false),
+            (unrestricted.to_owned(), true),
+        ]);
+        let grid = HashSet::from([row.to_owned()]);
+        let free_text = HashSet::from([unrestricted.to_owned()]);
         let mut sessions = HashMap::from([(
             7,
             Session {
