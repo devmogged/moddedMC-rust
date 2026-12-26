@@ -75,8 +75,8 @@ await 12 \[bot\] expect inventory ok slot 15 clock 1$
 bot expect inventory-within 5 cursor minecraft:emerald 7
 await 12 \[bot\] expect inventory ok cursor emerald 7$
 bot inventory-close
-cmd clear tester minecraft:emerald 0
-await 10 Found 7 matching item
+await-cmd 12 Found 7 matching item && clear tester minecraft:emerald 0
+await-cmd 10 ^Test passed$ && execute unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald"}}]
 bot use 1025 100 1027 north
 # The original processing time is 200 ticks. Wait for the real output rather than
 # assuming its clock is frozen while the menu is closed.
@@ -86,9 +86,8 @@ bot inventory-click 6 shift-left
 bot expect inventory-within 5 slot 6 minecraft:air 0
 await 10 \[bot\] expect inventory ok slot 6 air 0$
 bot inventory-close
-cmd clear tester minecraft:emerald 0
-await 10 Found 7 matching item
-cmd clear tester saintsdragons:worldroot_ingot 0
-await 10 Found 1 matching item
+await-cmd 12 Found 7 matching item && clear tester minecraft:emerald 0
+await-cmd 10 ^Test passed$ && execute unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald"}}]
+await-cmd 12 Found 1 matching item && clear tester saintsdragons:worldroot_ingot 0
 bot quit
 stop
