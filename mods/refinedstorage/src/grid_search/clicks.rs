@@ -18,6 +18,7 @@ use moddedmc_api::{
 };
 
 mod charged_cohort;
+mod ordinary_item_pair;
 mod relayed;
 
 fn click_inner(api: Runtime, ctx: &GhostClick<'_>, session: &Session) {
@@ -311,6 +312,14 @@ impl Gesture {
             }
             _ => Vec::new(),
         };
+        if local_external.is_empty()
+            && let Some(outcome) = ordinary_item_pair::try_pay(
+                self, backend, ctx, session, &providers, &other_bank,
+            )
+        {
+            self.finish(backend, ctx, session, outcome);
+            return;
+        }
         let key = autocrafting::Resource::Item(self.item.clone());
         let mut moved = 0;
         let mut stored = 0;

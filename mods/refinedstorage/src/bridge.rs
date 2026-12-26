@@ -554,6 +554,102 @@ impl WiredGrid {
         receiver_leaf(api, local, self.receiver, self.leaf_storage)
     }
 
+    /// One deliberately direct ordinary Grid, Receiver and Storage Block on
+    /// this side, with one directly attached Controller, Transmitter and Bank
+    /// at the source. No relays, extra cables, tasks or external providers can
+    /// silently participate in this first item-pair settlement.
+    pub(crate) fn direct_item_pair(
+        self,
+        api: Runtime,
+        local: World<'_>,
+        source: World<'_>,
+        net: &crate::Network,
+        [grid, near, far]: [Pos; 3],
+    ) -> Option<bool> {
+        let role = |nodes: &HashMap<Pos, crate::network::Node>, at, role| {
+            nodes.get(&at).is_some_and(|node| node.role == role)
+        };
+        let adjacent = |a, b| (0..6).any(|side| crate::network::neighbor(a, side) == Some(b));
+        if self.device_role != Role::Grid
+            || self.secured()
+            || net.controller != self.controller
+            || net.nodes.len() != 3
+            || !role(&net.nodes, self.controller, Role::Controller)
+            || !role(&net.nodes, self.sender, Role::NetworkTransmitter)
+            || !role(&net.nodes, far, Role::Storage)
+            || !adjacent(self.sender, self.controller)
+            || !adjacent(self.controller, far)
+            || !net.bridges.is_empty()
+            || !net.external.is_empty()
+        {
+            return Some(false);
+        }
+        let transmitter = settings::load::<Transmitter>(source, self.sender)?;
+        if transmitter.redstone != Redstone::Ignore {
+            return Some(false);
+        }
+        let leaf = self.receiver_nodes(api, local)?;
+        if leaf.len() != 3
+            || !role(&leaf, grid, Role::Grid)
+            || !role(&leaf, self.receiver, Role::NetworkReceiver)
+            || !role(&leaf, near, Role::Storage)
+            || !adjacent(grid, self.receiver)
+            || !adjacent(self.receiver, near)
+        {
+            return Some(false);
+        }
+        let raw = crate::raw_graph(api, source, self.controller).ok()?;
+        let active = crate::graph(api, source, self.sender).ok()?;
+        (raw.nodes == net.nodes
+            && raw.bridges.is_empty()
+            && raw.external.is_empty()
+            && active.controller == net.controller
+            && active.nodes == net.nodes)
+            .then_some(true)
+    }
+
+    pub(crate) fn item_pair_route_witnesses(
+        self,
+        api: Runtime,
+        local: World<'_>,
+        source: World<'_>,
+        grid: Pos,
+    ) -> Option<(
+        [(Pos, EntitySnapshot); 2],
+        [(Pos, EntitySnapshot); 2],
+    )> {
+        if !self.receiver_world.matches(local.dimension_id()?)
+            || !self.source.matches(source.dimension_id()?)
+        {
+            return None;
+        }
+        let local = route_witnesses(local, [grid, self.receiver])?;
+        let remote = route_witnesses(source, self.source_guards())?;
+        let transmitter = Transmitter::decode(&fastnbt::from_bytes(&remote[0].1.nbt).ok()?)?;
+        let expected = Location {
+            dimension: self.receiver_world.name()?,
+            position: self.receiver,
+        };
+        let sender = Location {
+            dimension: self.source.name()?,
+            position: self.sender,
+        };
+        let role = |saved: &(Pos, EntitySnapshot), role| {
+            blocks::node(api.content, saved.1.state).is_some_and(|node| node.role == role)
+        };
+        (role(&local[0], Role::Grid)
+            && role(&local[1], Role::NetworkReceiver)
+            && role(&remote[0], Role::NetworkTransmitter)
+            && role(&remote[1], Role::Controller)
+            && local[1].1.incarnation == self.receiver_incarnation
+            && remote[0].1.incarnation == self.sender_incarnation
+            && remote[1].1.incarnation == self.controller_incarnation
+            && transmitter.redstone == Redstone::Ignore
+            && transmitter.target().as_ref() == Some(&expected)
+            && only_sender(api, &sender, &expected))
+            .then_some((local, remote))
+    }
+
     /// The first paid wireless fluid path selects far owned banks only.
     pub(crate) fn receiver_has_storage(self, api: Runtime, world: World<'_>) -> Option<bool> {
         Some(

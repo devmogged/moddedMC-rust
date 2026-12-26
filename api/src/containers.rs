@@ -1714,6 +1714,71 @@ impl RelayedCatalogue {
     }
 }
 
+/// One ordinary uncharged gesture against an adjacent Storage Block on each side.
+#[derive(Clone, Copy)]
+pub struct LinkedCatalogueItemPair(&'static abi::NativeInventoryTransferV23);
+
+pub fn require_linked_catalogue_item_pair()
+-> Result<LinkedCatalogueItemPair, InterfaceUnavailable> {
+    // SAFETY: version 23 includes the complete appended item-pair operation.
+    unsafe { crate::require_interface(abi::NATIVE_INVENTORY_TRANSFER, 23) }
+        .map(LinkedCatalogueItemPair)
+}
+
+pub struct LinkedCatalogueItemPairPayment<'a> {
+    pub local: &'a [crate::multi_entity_cas::Participant<'a>; 3],
+    pub remote: &'a [crate::multi_entity_cas::Participant<'a>; 3],
+    pub moved: &'a [u8],
+    pub player: CatalogueEnd<'a>,
+}
+
+impl LinkedCatalogueItemPair {
+    /// The first two images on each side are immutable physical route witnesses.
+    /// A Storage Block that contributes zero is still fenced; at least one bank
+    /// pays. Both worlds and the exact live ordinary catalogue action settle
+    /// once, with no device debit, foreign callback or item overflow.
+    pub fn transfer(
+        self,
+        remote: World<'_>,
+        view: CatalogueView<'_>,
+        payment: LinkedCatalogueItemPairPayment<'_>,
+    ) -> bool {
+        let (Some(local), Some(source)) = (
+            crate::multi_entity_cas::encode_participants(payment.local),
+            crate::multi_entity_cas::encode_participants(payment.remote),
+        ) else {
+            return false;
+        };
+        let (Ok(local), Ok(source)) = (local.try_into(), source.try_into()) else {
+            return false;
+        };
+        let (end, expected_slot) = match payment.player {
+            CatalogueEnd::ToCursor => (abi::CATALOGUE_TO_CURSOR, abi::Str::EMPTY),
+            CatalogueEnd::ToInventory => (abi::CATALOGUE_TO_INVENTORY, abi::Str::EMPTY),
+            CatalogueEnd::FromCursor => (abi::CATALOGUE_FROM_CURSOR, abi::Str::EMPTY),
+            CatalogueEnd::FromSlot(slot, stack) => (i32::from(slot), abi::Str::new(stack)),
+        };
+        let offer = abi::LinkedCatalogueItemPairEdit {
+            local,
+            remote: source,
+            moved: abi::Str::new(payment.moved),
+            end,
+            expected_slot,
+        };
+        // SAFETY: the exact images, active view and world remain borrowed through return.
+        unsafe {
+            (self.0.transfer_linked_catalogue_item_pair)(
+                remote.raw(),
+                view.player.raw,
+                view.menu.0.0,
+                view.menu.1,
+                abi::Str::new(view.cursor),
+                &raw const offer,
+            )
+        }
+    }
+}
+
 /// Exact sided resource and amount consumed or supplied by the linked provider.
 pub struct LinkedFluidProvider<'a> {
     pub target: (Pos, u8, &'a crate::content::EntitySnapshot),
