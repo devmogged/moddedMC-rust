@@ -992,7 +992,7 @@ def select_forwarded(row, child, schema):
     for name in schema["fields"]:
         if not isinstance(name, str):
             raise ValueError(f"{child}: expected settings field name")
-        arg = row["forwarded"].get(name)
+        arg = row.get("forwarded", {}).get(name)
         if not arg or arg["group"] != child or len(arg["defaults"]) != len(keys):
             reason = row["review"].get(name, {}).get("reason", "missing or changed settings call")
             raise ValueError(f"{child}.{name}: {reason}")
@@ -1040,7 +1040,7 @@ def select(report, policy, *, proof=None):
     maps = ("groups", "values", "initializers", "literals", "static_specs", "ranged_static_specs",
             "additional_values", "forwarded", "additional_forwarded", "catnip_bools", "startup_scalars",
             "startup_id_lists")
-    if (not isinstance(policy, dict) or set(policy) - {"owner", "blocks", "provider", "startup_reader", *maps}
+    if (not isinstance(policy, dict) or set(policy) - {"owner", "blocks", "provider", "startup_reader", "auto_config", *maps}
             or not isinstance(policy.get("owner"), str)
             or not all(isinstance(policy.get(k, {}), dict) for k in maps)):
         raise ValueError("expected settings owner, groups or values")
@@ -1056,6 +1056,10 @@ def select(report, policy, *, proof=None):
 
     owner = policy["owner"]
     row = builder(owner)
+    if "auto_config" in row or "auto_config" in policy:
+        if (set(policy) != {"owner", "auto_config", "literals"} or "auto_config" not in row
+                or policy["auto_config"] != row["auto_config"]):
+            raise ValueError(f"{owner}: select the exact AutoConfig name and primitive fields")
     chosen = {}
     if "catnip_bools" in row and "catnip_bools" in policy:
         if set(policy) != {"owner", "catnip_bools"} or not policy["catnip_bools"]:
@@ -1074,7 +1078,7 @@ def select(report, policy, *, proof=None):
         for error in row["review"].values():
             if error["type"] == f"L{child};":
                 raise ValueError(error["reason"])
-        group = row["groups"].get(child)
+        group = row.get("groups", {}).get(child)
         if not group or not group["fields"] or not isinstance(schema, list) or len(schema) != 2:
             raise ValueError(f"{child}: expected a reviewed pair of settings")
         keys, types = [], []
@@ -1111,10 +1115,10 @@ def select(report, policy, *, proof=None):
         for name, rule in fields.items():
             if name in chosen:
                 raise ValueError(f"{declaring}.{name}: duplicate settings field")
-            if name not in config[source]:
+            value = config.get(source, {}).get(name)
+            if value is None:
                 reason = config["review"].get(name, {}).get("reason", "missing or unsupported scalar setting")
                 raise ValueError(f"{declaring}.{name}: {reason}")
-            value = config[source][name]
             if type(value["operand"]) is float:
                 if not isinstance(rule, dict) or rule.keys() != {"key", "rule"} or rule["key"] != value["key"]:
                     raise ValueError(f"{declaring}.{name}: review exact setting key")
@@ -1364,6 +1368,8 @@ def module(chosen, *, startup_bindings=None, startup_template=False):
 
 def drafts(report, policy=None):
     """Propose independent settings policies. Only reviewed rules can select a module."""
+    import port_config_fields
+
     selected = set()
     if policy:
         for section in policy.get("sections", [policy]):
@@ -1390,13 +1396,23 @@ def drafts(report, policy=None):
                 if source == "catnip_bools":
                     rule = value[0]
                 elif source == "literals":
-                    if value["descriptor"] != "Z":
+                    if "auto_config" in row:
+                        native = port_config_fields.AUTO_TYPES.get(value["descriptor"])
+                        if not native:
+                            pending[name] = "unsupported AutoConfig primitive"
+                            continue
+                        rule = [native]
+                    elif value["descriptor"] == "Z":
+                        rule = ["bool"]
+                    else:
                         pending[name] = "annotated integer needs reviewed consumer bounds"
                         continue
-                    rule = ["bool"]
                 else:
                     startup = source == "startup_scalars"
                     kind = type(value["operand"])
+                    if kind not in (bool, int, float):
+                        pending[name] = "unsupported scalar type"
+                        continue
                     if kind is int and not startup and (not value["bounds"] or value["bounds"][0] < 0):
                         pending[name] = "integer needs nonnegative bounds or an exact startup path"
                         continue
@@ -1409,6 +1425,8 @@ def drafts(report, policy=None):
                 rules.setdefault(source, {})[name] = rule
                 pending.pop(name, None)
         if rules:
+            if "auto_config" in row:
+                rules["auto_config"] = row["auto_config"]
             # Catnip boolean keys are a separate selection from path-proven scalars.
             if "catnip_bools" in rules and len(rules) > 1:
                 boolean = dict(owner=owner, catnip_bools=rules.pop("catnip_bools"))
@@ -1448,7 +1466,7 @@ def survey(jar, visit):
             return release, {}
         try:
             return release, drafts(analyze(release, sources))
-        except ValueError as error:
+        except (OSError, ValueError, zipfile.BadZipFile) as error:
             refusal = str(error)
     return release, dict(fields=0, suggestions={}, review={"<release>": refusal})
 

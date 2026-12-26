@@ -348,6 +348,10 @@ class Server {
         self.assertEqual(set(pending["settings"]["suggestions"][owner]["startup_scalars"]), {"gain", "maxSlots"})
         self.assertEqual(json.loads(rules.read_text()), policy)
         self.assertFalse((port / port_settings.OUTPUT).exists())
+        rules.write_text(json.dumps({"owner": owner, "startup_scalars": {"enabled": {"rule": [None]}}}))
+        broken = plan(1)
+        self.assertEqual(broken["generated"][0]["status"], "review")
+        self.assertFalse(broken["settings"])
 
     def test_drafts_keep_collisions_and_computed_defaults_for_review(self):
         source = """
@@ -497,6 +501,8 @@ class Redirected extends ConfigBase {
         })
         self.assertEqual(set(port_settings.select(report, {"sections": [recipe, network]})),
                          {"gameVisibleKey", "disableStress"})
+        with self.assertRaisesRegex(ValueError, "missing or unsupported scalar"):
+            port_settings.select(report, {"owner": owner, "values": {"fieldAlias": ["bool"]}})
         for bad in ([recipe, recipe], [recipe, {"sections": [network]}],
                     [recipe, {"owner": other_owner, "catnip_bools": {"stopNetworks": "gameVisibleKey"}}]):
             with self.assertRaises(ValueError):
