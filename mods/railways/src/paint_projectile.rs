@@ -1,4 +1,4 @@
-//! Railways 1.7.3 Paint Pitcher ammunition for Create's Potato Cannon.
+//! Railways Paint Pitcher ammunition for Create's Potato Cannon.
 
 use std::{
     collections::{HashMap, HashSet},
@@ -17,7 +17,9 @@ use super::painting::{self, Stack};
 
 const LEVELS_PER_SHOT: i32 = 8;
 const SPLASH_RADIUS: f64 = 5.0;
-const SPLASH_GRID_RADIUS: i32 = 16;
+// 1.7.4 reduces the sampled cube shell from radius 16 to radius 8 while
+// retaining the actual five-block trace distance and unique hit positions.
+const SPLASH_GRID_RADIUS: i32 = 8;
 const FACE_OFFSETS: [[i32; 3]; 6] = [
     [0, -1, 0],
     [0, 1, 0],
@@ -148,7 +150,6 @@ fn splash(
         }
     }
 
-    let mut targets = HashSet::new();
     let mut blocking = HashMap::new();
     let tags = tags::require().ok();
     let mut is_blocking = |position| {
@@ -170,22 +171,7 @@ fn splash(
             })
         })
     };
-    let r = SPLASH_GRID_RADIUS;
-    for x in -r..=r {
-        for y in -r..=r {
-            for z in -r..=r {
-                if x.abs().max(y.abs()).max(z.abs()) != r {
-                    continue;
-                }
-                if let Some(target) = trace(source, [x, y, z], &mut is_blocking)
-                    && target != hit
-                {
-                    targets.insert(target);
-                }
-            }
-        }
-    }
-    let mut targets = targets
+    let mut targets = splash_targets(source, hit, &mut is_blocking)
         .into_iter()
         .filter(|&target| {
             painting::projectile_color(world, content, target)
@@ -209,6 +195,31 @@ fn splash(
             }
         }
     }
+}
+
+fn visit_splash_directions(mut visit: impl FnMut([i32; 3])) {
+    let r = SPLASH_GRID_RADIUS;
+    for x in -r..=r {
+        for y in -r..=r {
+            for z in -r..=r {
+                if x.abs().max(y.abs()).max(z.abs()) == r {
+                    visit([x, y, z]);
+                }
+            }
+        }
+    }
+}
+
+fn splash_targets(source: Pos, hit: Pos, blocking: &mut impl FnMut(Pos) -> bool) -> HashSet<Pos> {
+    let mut targets = HashSet::new();
+    visit_splash_directions(|direction| {
+        if let Some(target) = trace(source, direction, blocking)
+            && target != hit
+        {
+            targets.insert(target);
+        }
+    });
+    targets
 }
 
 fn trace(source: Pos, direction: [i32; 3], blocking: &mut impl FnMut(Pos) -> bool) -> Option<Pos> {
@@ -241,4 +252,58 @@ fn trace(source: Pos, direction: [i32; 3], blocking: &mut impl FnMut(Pos) -> boo
 
 fn offset(position: Pos, [x, y, z]: [i32; 3]) -> Pos {
     position.offset(x, y, z)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn release_174_samples_the_exact_smaller_cube_surface() {
+        let mut directions = HashSet::new();
+        visit_splash_directions(|direction| {
+            assert_eq!(direction.into_iter().map(i32::abs).max(), Some(8));
+            assert!(directions.insert(direction));
+        });
+        // A cube shell of integral radius r contains 24*r*r + 2 samples.
+        // The previous radius 16 used 6146, not a longer actual splash.
+        assert_eq!(directions.len(), 1538);
+        assert!(directions.contains(&[8, 0, 0]));
+        assert!(directions.contains(&[0, -8, 0]));
+        assert!(directions.contains(&[-8, 8, -8]));
+    }
+
+    #[test]
+    fn native_trace_retains_its_distance_and_first_obstruction() {
+        let start = Pos { x: 0, y: 0, z: 0 };
+        let near = Pos { x: 1, y: 0, z: 0 };
+        let far = Pos { x: 3, y: 0, z: 0 };
+        let limit = Pos { x: 5, y: 0, z: 0 };
+        let beyond = Pos { x: 6, y: 0, z: 0 };
+        assert_eq!(
+            trace(start, [8, 0, 0], &mut |cell| cell == near || cell == far),
+            Some(near)
+        );
+        assert_eq!(
+            trace(start, [8, 0, 0], &mut |cell| cell == limit),
+            Some(limit)
+        );
+        assert_eq!(trace(start, [8, 0, 0], &mut |cell| cell == beyond), None);
+    }
+
+    #[test]
+    fn native_splash_targets_stay_unique_and_exclude_the_direct_hit() {
+        let source = Pos { x: 0, y: 0, z: 0 };
+        let direct = Pos { x: 1, y: 0, z: 0 };
+        let neighbor = Pos { x: -1, y: 0, z: 0 };
+        let mut visits = 0;
+        let targets = splash_targets(source, direct, &mut |cell| {
+            if cell == neighbor {
+                visits += 1;
+            }
+            cell == direct || cell == neighbor
+        });
+        assert!(visits > 1);
+        assert_eq!(targets, HashSet::from([neighbor]));
+    }
 }
