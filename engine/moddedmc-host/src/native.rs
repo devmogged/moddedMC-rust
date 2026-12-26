@@ -1037,7 +1037,7 @@ unsafe extern "C" fn teleport(
 
 // This is intentionally a request scope, not a player lookup. References from world scans,
 // another concurrent player, or retained from a previous interaction disclose nothing.
-pub(crate) struct LocaleRequest(*const std::ffi::c_void);
+pub struct LocaleRequest(*const std::ffi::c_void);
 
 thread_local! {
     static LOCALE_REQUEST: std::cell::Cell<*const std::ffi::c_void> =
@@ -1049,11 +1049,11 @@ impl LocaleRequest {
         Self(LOCALE_REQUEST.replace(raw))
     }
 
-    pub(crate) fn for_player(player: &Player) -> Self {
+    pub fn for_player(player: &Player) -> Self {
         Self::push(std::ptr::from_ref(player).cast())
     }
 
-    pub(crate) fn inactive() -> Self {
+    pub fn inactive() -> Self {
         Self::push(std::ptr::null())
     }
 
@@ -1071,31 +1071,31 @@ impl Drop for LocaleRequest {
 #[cfg(test)]
 #[test]
 fn player_locale_is_only_readable_for_the_active_scoped_player() {
-    let a = 1_u8;
-    let b = 2_u8;
+    let a = 1u8;
+    let b = 2u8;
     let a = std::ptr::from_ref(&a).cast();
     let b = std::ptr::from_ref(&b).cast();
     assert!(!LocaleRequest::matches(a));
-    {
-        let _a = LocaleRequest::push(a);
-        assert!(LocaleRequest::matches(a));
-        assert!(!LocaleRequest::matches(b));
-        assert!(!LocaleRequest::matches(std::ptr::null()));
-        {
-            let _inactive = LocaleRequest::inactive();
-            assert!(!LocaleRequest::matches(a));
-        }
-        assert!(LocaleRequest::matches(a));
-        {
-            let _b = LocaleRequest::push(b);
-            assert!(LocaleRequest::matches(b));
-            assert!(!LocaleRequest::matches(a));
-            std::thread::scope(|scope| {
-                scope.spawn(|| assert!(LOCALE_REQUEST.get().is_null()));
-            });
-        }
-        assert!(LocaleRequest::matches(a));
-    }
+
+    let first = LocaleRequest::push(a);
+    assert!(LocaleRequest::matches(a));
+    assert!(!LocaleRequest::matches(b));
+    assert!(!LocaleRequest::matches(std::ptr::null()));
+
+    let inactive = LocaleRequest::inactive();
+    assert!(!LocaleRequest::matches(a));
+    drop(inactive);
+    assert!(LocaleRequest::matches(a));
+
+    let second = LocaleRequest::push(b);
+    assert!(LocaleRequest::matches(b));
+    assert!(!LocaleRequest::matches(a));
+    std::thread::scope(|scope| {
+        scope.spawn(|| assert!(LOCALE_REQUEST.get().is_null()));
+    });
+    drop(second);
+    assert!(LocaleRequest::matches(a));
+    drop(first);
     assert!(!LocaleRequest::matches(a));
 }
 
