@@ -1019,6 +1019,62 @@ mod tests {
     }
 
     #[test]
+    fn deep_client_run_has_world_open_hint() -> Result<(), Box<dyn std::error::Error>> {
+        let root = tempfile::tempdir()?;
+        let scenario = root.path().join("scenario.txt");
+        std::fs::write(&scenario, "# synthetic startup diagnostic\n")?;
+        let path_length = |path: &Path| path.to_string_lossy().chars().count();
+        let mut target = root.path().join("nested-checkout");
+        while path_length(&target) < 120 {
+            target.push("owned-worktree");
+        }
+        let artifacts = moddedmc_harness::client_run::RunArtifacts::new(
+            &scenario,
+            &target,
+            &root.path().join("client-cache"),
+        )?;
+        let server = artifacts.directory.join("server");
+        let world = server.join("world");
+        std::fs::create_dir(&server)?;
+        std::fs::create_dir(&world)?;
+        // The reported original world directory was 215 characters. Exercise
+        // the real generated paths, but do not start a game or load any save.
+        assert!(world.starts_with(root.path()));
+        assert!(path_length(&world) >= 215);
+        let log = server.join("console.log");
+        let failure = concat!(
+            "registering content\n",
+            "07:42:03 ERROR Could not open world content: ",
+            "The system cannot find the path specified. (os error 3)\n"
+        );
+        let receive = |windows_client| {
+            let text = std::fs::read_to_string(&log).map_err(|error| error.to_string())?;
+            let (send, events) = mpsc::channel();
+            for line in text.lines() {
+                send.send(line.to_owned())
+                    .map_err(|error| error.to_string())?;
+            }
+            drop(send);
+            wait_for_server_ready(&events, &log, Duration::ZERO, false, windows_client)
+        };
+
+        std::fs::write(&log, failure)?;
+        let diagnostic = receive(true).err().ok_or("unexpected readiness")?;
+        let prefix = format!("waiting for server ready in {}:", log.display());
+        assert!(diagnostic.starts_with(&prefix));
+        assert!(diagnostic.ends_with("retry with a shorter isolated --run-root."));
+        let ordinary = receive(false).err().ok_or("unexpected readiness")?;
+        assert!(ordinary.starts_with(&prefix));
+        assert!(!ordinary.contains("--run-root"));
+
+        std::fs::write(&log, format!("{failure}Started server; took 1s\n"))?;
+        let history = receive(true)?;
+        let expected = failure.lines().map(str::to_owned).collect::<Vec<_>>();
+        assert_eq!(history, expected);
+        Ok(())
+    }
+
+    #[test]
     fn neoforge_26_1_fence_comes_from_the_server_logger() {
         let reply = "[17:23:59] [Server thread/INFO] [minecraft/MinecraftServer]: Found no elements matching harness_fence_1";
         for version in ["1.21.1", "26.1", "26.1.2"] {
