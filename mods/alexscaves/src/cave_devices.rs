@@ -791,7 +791,22 @@ pub(crate) fn select(context: &placement::Context<'_>) -> Option<u32> {
 pub(crate) fn update_shape(query: &NeighborShape<'_>) -> Option<u32> {
     let content = CONTENT.get()?;
     let state = content.describe_state(query.state)?;
-    let (id, _) = state.split_once('[')?;
+    let (id, properties) = state.split_once('[')?;
+    if id == "alexscaves:forsaken_idol" {
+        let face = facing(properties.strip_suffix(']')?)?;
+        // The released updateShape checks a lost floor only on the horizontal
+        // neighbor opposite FACING, not when the floor itself changes. Wet
+        // states already schedule water in native placement's neighbor hook.
+        if usize::from(query.direction) == face ^ 1
+            && crate::release_support::FORSAKEN_IDOL.check_shape(query.world, query.position, 0)
+                == Some(false)
+        {
+            // Native air-shaped retirement uses the ordinary break path, which
+            // preserves the contained source fluid and settles the block's loot.
+            return content.state("minecraft:air");
+        }
+        return None;
+    }
     // These lamps follow a boolean redstone input. The rotating emitter and siren
     // playback use their block entity behaviors.
     if !matches!(id, "alexscaves:siren_light" | "alexscaves:nuclear_siren") {
