@@ -2,6 +2,7 @@
 pub(super) mod catalogue;
 mod clicks;
 pub(super) mod deferred;
+mod history;
 pub(super) use clicks::click;
 mod query;
 
@@ -65,6 +66,7 @@ pub(super) struct Grid {
     start: usize,
     capacity: usize,
     scope: StockScope,
+    history_scope: bool,
     pub query: String,
     pub(crate) serial: bool,
 }
@@ -75,6 +77,7 @@ impl Grid {
         start: usize,
         capacity: usize,
         scope: StockScope,
+        history_scope: bool,
         controls: &mut Vec<Control>,
     ) -> Self {
         // Managed controls stay installed through edits, even across an empty result.
@@ -96,6 +99,7 @@ impl Grid {
             start,
             capacity,
             scope,
+            history_scope,
             query: String::new(),
             serial: false,
         }
@@ -124,23 +128,30 @@ impl Grid {
         page: &mut usize,
         slots: &mut [Option<Vec<u8>>],
     ) {
-        if let Some((requests, serial)) =
-            resources(api, world, net, self.preferences, &self.query, self.scope)
-        {
-            self.serial = serial;
+        if let Some(resources) = resources(
+            api,
+            world,
+            net,
+            self.preferences,
+            &self.query,
+            self.scope,
+            self.history_scope,
+        ) {
             let query = std::mem::take(&mut self.query);
-            self.draw(requests, &query, page, slots);
+            self.draw(resources, &query, page, slots);
         }
     }
 
     pub fn draw(
         &mut self,
-        requests: Vec<Request>,
+        resources: Resources,
         input: &str,
         page: &mut usize,
         slots: &mut [Option<Vec<u8>>],
     ) -> (usize, usize) {
         self.query = input.into();
+        self.serial = resources.serial;
+        let requests = resources.requests;
         let count = requests.len();
         let pages = count.max(1).div_ceil(self.capacity);
         *page = (*page).min(pages - 1);
@@ -167,8 +178,19 @@ impl Grid {
         slots[53] = (*page + 1 < pages)
             .then(|| indicator("minecraft:arrow"))
             .flatten();
+        if self.history_scope {
+            // Only this ordinary Grid's existing read-only sorting control.
+            // Never decorate the actual catalogue samples used for payment.
+            slots[51] = history::marker(self.preferences.sort, &self.visible, resources.history);
+        }
         (count, pages)
     }
+}
+
+pub(super) struct Resources {
+    pub requests: Vec<Request>,
+    serial: bool,
+    history: history::ViewHistory,
 }
 
 /// Read fresh stock for every edit and retain only the displayed page in a session.
@@ -179,9 +201,15 @@ pub(super) fn resources(
     preferences: Preferences,
     input: &str,
     scope: StockScope,
-) -> Option<(Vec<Request>, bool)> {
+    history_scope: bool,
+) -> Option<Resources> {
     let owned_only = matches!(scope, StockScope::PaidWireless(..) | StockScope::Relayed(_));
-    let mut stacks = if owned_only {
+    let mut view_history = history::ViewHistory::default();
+    let mut stacks = if history::ordinary(net, scope, history_scope) {
+        let (stocks, observed) = history::owned_stock(api, world, net)?;
+        view_history = observed;
+        stocks
+    } else if owned_only {
         // These guarded catalogue routes advertise only their own digital stock.
         // Do not borrow a foreign handler even to advertise a stock row.
         let mut entries = Vec::new();
@@ -216,6 +244,11 @@ pub(super) fn resources(
         })??;
     }
     let other = scope.targets(api, world, net, false)?;
+    // Even if a future route can resolve extra providers, no local-only
+    // detailed history may claim a row which includes any foreign stock.
+    if !other.digital.is_empty() || !other.external.is_empty() {
+        view_history = history::ViewHistory::default();
+    }
     let serial = (matches!(scope, StockScope::Source) && deferred::local_registered(world, net))
         || (moddedmc_api::containers::require_snapshot_item_plans().is_ok()
             && other.needs_registered_view());
@@ -290,12 +323,24 @@ pub(super) fn resources(
     });
     filter_items(api, &mut requests, input);
     if preferences.sort == stack::Sort::LastModified {
-        for target in storage_policy::targets(api, world, net, true)? {
-            history.extend(target.tracked(world)?);
+        if let Some(local) = view_history.tracked.as_ref() {
+            // Local records and tracker were captured together. The previous
+            // timestamp order is the exact max for each matching sample.
+            sort_items(api, &mut requests, preferences, local);
+        } else {
+            for target in storage_policy::targets(api, world, net, true)? {
+                history.extend(target.tracked(world)?);
+            }
+            sort_items(api, &mut requests, preferences, &history);
         }
+    } else {
+        sort_items(api, &mut requests, preferences, &history);
     }
-    sort_items(api, &mut requests, preferences, &history);
-    Some((requests, serial))
+    Some(Resources {
+        requests,
+        serial,
+        history: view_history,
+    })
 }
 
 pub(super) fn sort_items(
@@ -491,7 +536,7 @@ pub(super) fn refresh(api: Runtime, world: World<'_>, player: &Player<'_>, id: u
         return;
     };
     let relay = grid.relay();
-    let Some((requests, serial)) = crate::with_item_grid_network(
+    let Some(resources) = crate::with_item_grid_network(
         api,
         world,
         session.site,
@@ -509,14 +554,21 @@ pub(super) fn refresh(api: Runtime, world: World<'_>, player: &Player<'_>, id: u
             {
                 return None;
             }
-            resources(api, source, net, grid.preferences, text, grid.scope)
+            resources(
+                api,
+                source,
+                net,
+                grid.preferences,
+                text,
+                grid.scope,
+                grid.history_scope,
+            )
         },
     ) else {
         return;
     };
     session.page = 0;
-    grid.serial = serial;
-    grid.draw(requests, text, &mut session.page, &mut session.shown);
+    grid.draw(resources, text, &mut session.page, &mut session.shown);
     publish(api, world, id, session);
 }
 

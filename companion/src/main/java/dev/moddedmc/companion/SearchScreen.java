@@ -15,6 +15,7 @@ import net.minecraft.world.item.component.CustomData;
 /** A native chest with a search field. The menu keeps all of its original slots and click rules. */
 final class SearchScreen extends ContainerScreen {
     final NativeScreens.Message open;
+    final GridHistory.Cache gridHistory = new GridHistory.Cache();
     private CatalogueSearch search;
     private final boolean statusTitle;
     private long insertToken, insertRows, previewRows, resultPreviewToken, resultRows;
@@ -132,19 +133,28 @@ final class SearchScreen extends ContainerScreen {
         insertPress = null;
         int target = insertTarget(event);
         if (target >= 0) {
-            if (search.isFocused()) setFocused(null);
+            if (search.isFocused()) {
+                search.saveLocalHistory();
+                setFocused(null);
+            }
             insertPress = new Press(target, event.button(), menu.getStateId(),
                     menu.getCarried().copy(), menu.getSlot(target).getItem().copy());
             return true; // no ordinary withdrawal should leak through this press, even when nothing can be inserted
         }
         if (!search.isMouseOver(event.x(), event.y())) {
-            if (search.isFocused()) setFocused(null);
+            if (search.isFocused()) {
+                search.saveLocalHistory();
+                setFocused(null);
+            }
         } else if (event.button() == InputConstants.MOUSE_BUTTON_RIGHT) {
             setFocused(search);
             search.clearSearch();
             return true;
         }
-        return super.mouseClicked(event, doubleClick);
+        boolean focused = search.isFocused();
+        boolean handled = super.mouseClicked(event, doubleClick);
+        if (!focused && search.isFocused()) search.saveLocalHistory();
+        return handled;
     }
 
     @Override public boolean mouseReleased(MouseButtonEvent event) {

@@ -665,6 +665,41 @@ impl Target {
             ),
         }
     }
+    /// The ordinary local Grid reads visible stock and its saved tracker from
+    /// the same current entity image. Do not use this for foreign or Interface
+    /// providers, and do not infer a source actor from stock alone.
+    pub(super) fn records_with_history(
+        &self,
+        world: World<'_>,
+    ) -> Option<(Vec<disk::Record>, Vec<disk::Tracked>)> {
+        if !self.active(world) {
+            return Some((Vec::new(), Vec::new()));
+        }
+        let snapshot = world.entity_snapshot(self.site)?;
+        if !self.matches(&snapshot) {
+            return None;
+        }
+        let root: Compound = fastnbt::from_bytes(&snapshot.nbt).ok()?;
+        let (records, mut tracked) = match self.backend {
+            Backend::Drive => {
+                let drive = disk::Drive::decode(&root)?;
+                (
+                    drive.records().cloned().collect(),
+                    drive.tracked().cloned().collect(),
+                )
+            }
+            Backend::Block(tier) => {
+                let disk = disk::decode_block(&root, tier)?;
+                (disk.items, disk.tracked)
+            }
+            Backend::Interface => return None,
+        };
+        if self.policy.access == Access::Extract {
+            tracked.clear();
+        }
+        Some((records, tracked))
+    }
+
     /// Exact fluid ID/components remain separate from item keys.
     pub fn fluid_records(&self, world: World<'_>) -> Option<Vec<crate::fluid_storage::Record>> {
         if !self.active(world) {

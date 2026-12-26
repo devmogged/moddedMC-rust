@@ -1137,13 +1137,21 @@ pub(super) fn show_view_scoped(
                     tag: fluid_storage::OPEN,
                 });
             }
-            let Some((requests, serial)) = with_item_grid_network(
+            let history_scope = role == Role::Grid
+                && opened == Opened::AtBlock
+                && wired_grid.is_none()
+                && relayed_grid.is_none();
+            let Some(resources) = with_item_grid_network(
                 api,
                 world,
                 site,
                 wired_grid,
                 relayed_grid,
-                |source, net| grid_search::resources(api, source, net, preferences, query, scope),
+                |source, net| {
+                    grid_search::resources(
+                        api, source, net, preferences, query, scope, history_scope,
+                    )
+                },
             ) else {
                 return false;
             };
@@ -1188,17 +1196,17 @@ pub(super) fn show_view_scoped(
             }
             let (count, total_pages) = if alternatives_open {
                 page = 0;
-                (requests.len(), 1)
+                (resources.requests.len(), 1)
             } else {
                 let mut panel = grid_search::Grid::new(
                     preferences,
                     if editor_mode { 18 } else { 0 },
                     per_page,
                     scope,
+                    history_scope,
                     &mut controls,
                 );
-                panel.serial = serial;
-                let counts = panel.draw(requests, query, &mut page, &mut slots);
+                let counts = panel.draw(resources, query, &mut page, &mut slots);
                 grid = Some(panel);
                 counts
             };

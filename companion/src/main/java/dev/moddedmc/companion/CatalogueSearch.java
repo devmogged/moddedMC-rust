@@ -16,6 +16,7 @@ public final class CatalogueSearch extends EditBox {
     private boolean linked;
     private boolean digitsOnly;
     private final long token;
+    private final GridHistory.LocalQueries localHistory;
     private String sent;
     private int sequence;
     private int delay;
@@ -24,6 +25,8 @@ public final class CatalogueSearch extends EditBox {
             CatalogueSearch previous) {
         super(font, x, y, width, height, Component.translatable("gui.recipebook.search_hint"));
         token = open.token();
+        localHistory = previous != null && previous.token == token
+                ? previous.localHistory : new GridHistory.LocalQueries();
         sent = previous == null ? open.input() : previous.sent;
         sequence = previous == null ? 0 : previous.sequence;
         delay = previous == null ? 0 : previous.delay;
@@ -78,10 +81,26 @@ public final class CatalogueSearch extends EditBox {
         if (delay > 0 && --delay == 0) submit();
     }
 
+    private boolean localHistoryActive() {
+        return !digitsOnly && GridHistory.active();
+    }
+
+    void saveLocalHistory() {
+        if (localHistoryActive()) localHistory.save(getValue());
+    }
+
     public boolean capture(KeyEvent event) {
-        if (!isFocused() || event.isEscape()) return false;
+        if (!isFocused()) return false;
+        if (event.isEscape()) {
+            saveLocalHistory();
+            return false;
+        }
         // Typing an inventory binding or a hotbar number must never click the slot under the pointer.
-        if (event.key() == InputConstants.KEY_RETURN || event.key() == InputConstants.KEY_NUMPADENTER) {
+        if (localHistoryActive() && (event.key() == InputConstants.KEY_UP || event.key() == InputConstants.KEY_DOWN)) {
+            setValue(event.key() == InputConstants.KEY_UP ? localHistory.older() : localHistory.newer());
+            submit();
+        } else if (event.key() == InputConstants.KEY_RETURN || event.key() == InputConstants.KEY_NUMPADENTER) {
+            saveLocalHistory();
             submit();
         } else {
             keyPressed(event);
