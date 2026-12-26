@@ -1,0 +1,151 @@
+name: Stove motion paired native proof (draft only)
+
+# Qualify the isolated cooked-motion change against one checksum-verified stock host; remove after proof.
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  stove-motion:
+    name: Stove exact old and fixed native motion
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'dot/farmers-stove-cooked-motion' && github.event.pull_request.draft
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      CARGO_INCREMENTAL: '0'
+      CARGO_BUILD_JOBS: '2'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+          fetch-depth: 8
+      - uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+          key: cargo-v1-root-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml', '.cargo/config.toml') }}
+          restore-keys: cargo-v1-root-${{ runner.os }}-
+      - name: Verify matching host, pack both sources and compare real stove results
+        shell: bash
+        env:
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          BASE: 97ce72c451f4745b47c58a18a85457f92e8c2046
+        run: |
+          set -euo pipefail
+          [[ "$PR_HEAD" =~ ^[0-9a-f]{40}$ ]]
+          test "$(git rev-parse HEAD)" = "$PR_HEAD"
+          git merge-base --is-ancestor "$BASE" "$PR_HEAD"
+          expected_paths=$(printf '%s\n' '.github/workflows/stove-motion-draft.yml' 'mods/farmersdelight/src/stove.rs' 'tests/scenarios/farmersdelight-stove-motion.txt' | sort)
+          test "$(git diff --name-only "$BASE" "$PR_HEAD" | sort)" = "$expected_paths"
+          test "$(git rev-parse "$BASE:mods/farmersdelight/src/stove.rs")" = 386735c263faeeb9f552e2c18f3c639329a34fa7
+          printf 'Exact baseline: %s\nExact candidate: %s\n' "$BASE" "$PR_HEAD"
+          git rev-parse "$PR_HEAD:mods/farmersdelight/src/stove.rs"
+          while read -r path expected; do
+            test "$(git rev-parse "$BASE:$path")" = "$expected"
+            test "$(git rev-parse "$PR_HEAD:$path")" = "$expected"
+            printf 'Matching host input %s %s\n' "$path" "$expected"
+          done <<'INPUTS'
+          .cargo a3f2ba4a5e11a6f4edea1a97206c60812ecfc355
+          Cargo.lock 617575d96ddec6602c31620527d18809617652ef
+          Cargo.toml 92380d011e8b660044f22f27c79396e671557b59
+          api b4f747d47f0d46b3614004b9253ac1739ef177ce
+          engine 0e2650f0785ae6dc98b6019c83dd0730adac95ce
+          host 202bf0b188d9141224e128643741e2cdd4cca903
+          packer 68aa3e9934619b476515d933af99390dbc5a4034
+          recompiler 8fe87d87edc27ae55a0e0ab1d65edb148aa6bc87
+          rust-toolchain.toml c2f94870caf5132c46427436baddfead9d9ad32a
+          shared 6da032c6cc3dd188339aea2229006d3eed134405
+          INPUTS
+          test "$(git rev-parse "$BASE:scripts/pack-mod.ps1")" = "$(git rev-parse "$PR_HEAD:scripts/pack-mod.ps1")"
+          test "$(git rev-parse "$BASE:scripts/scenario.ps1")" = "$(git rev-parse "$PR_HEAD:scripts/scenario.ps1")"
+          work=$(mktemp -d "$RUNNER_TEMP/stove-motion.XXXXXX")
+          trap 'git checkout --quiet --detach "$PR_HEAD" || true; rm -rf -- "$work"' EXIT
+          mkdir -p "$work/host"
+          curl --fail --silent --show-error --location --retry 2 --max-time 120 \
+            --proto '=https' --proto-redir '=https' \
+            'https://github.com/devmogged/moddedMC-rust/releases/download/linux-binaries/linux-x86_64-b660944f587ad9a5e0c6c1446f44e84698f8ffa6.tar.gz' \
+            -o "$work/host.tar.gz"
+          printf '%s  %s\n' fc5032cc49370cd24517f0b73ffb67cf6edc2565e9586e081c063ab4ccbdb6c8 "$work/host.tar.gz" | sha256sum --check
+          tar -xzf "$work/host.tar.gz" -C "$work/host" --no-same-owner pack-dev moddedmc-bot commit.txt
+          test "$(cat "$work/host/commit.txt")" = b660944f587ad9a5e0c6c1446f44e84698f8ffa6
+          printf '%s  %s\n' 497fde0f708f849efece4cfb2aa81c0046a5d588647eb899012f0504e080523d "$work/host/pack-dev" \
+            5c83cb3f1100e4507532d653ae7c1977f1cd97fda1e396329cffb90d1efefed4 "$work/host/moddedmc-bot" | sha256sum --check
+          test -x "$work/host/pack-dev"
+          test -x "$work/host/moddedmc-bot"
+          cp tests/scenarios/farmersdelight-stove-motion.txt "$work/after.txt"
+          python3 - "$work/after.txt" "$work/before.txt" <<'PY'
+          import pathlib, sys
+          source, output = map(pathlib.Path, sys.argv[1:])
+          lines = source.read_text().splitlines(keepends=True)
+          hits = [i for i, line in enumerate(lines) if line.startswith("await-cmd ") and
+                  'Item:{id:"minecraft:cooked_beef",count:1}' in line and line.rstrip().endswith(" Motion")]
+          assert len(hits) == 1, hits
+          i, = hits
+          before = lines.copy()
+          before[i] = (r"await-cmd 10 following entity data: \[-?0(?:\.0+)?d, -?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d, -?0(?:\.0+)?d\]$ && "
+                       + lines[i].split(" && ", 1)[1])
+          assert len(before) == len(lines) and sum(a != b for a,b in zip(lines,before,strict=True)) == 1
+          output.write_text("".join(before))
+          print("Baseline uses identical fixture except the exact cooked horizontal zero assertion.")
+          PY
+          sha256sum "$work/before.txt" "$work/after.txt"
+          export CARGO_TARGET_DIR="$work/target"
+          rustc --version
+          git checkout --quiet --detach "$BASE"
+          pwsh -NoProfile -File scripts/pack-mod.ps1 -Crate farmersdelight -OutDir "$work/before-mods"
+          git diff --exit-code -- Cargo.lock
+          git checkout --quiet --detach "$PR_HEAD"
+          cargo clean -p farmersdelight --profile pack
+          pwsh -NoProfile -File scripts/pack-mod.ps1 -Crate farmersdelight -OutDir "$work/after-mods"
+          git diff --exit-code -- Cargo.lock
+          cargo test --locked --profile pack -p farmersdelight --lib stove::tests | tee "$work/stove-unit.log"
+          grep -F "3 passed; 0 failed" "$work/stove-unit.log"
+          sha256sum "$work/before-mods/farmersdelight.mmc" "$work/after-mods/farmersdelight.mmc"
+          python3 - "$work/before-mods/farmersdelight.mmc" "$work/after-mods/farmersdelight.mmc" <<'PY'
+          import hashlib, json, sys, zipfile
+          with zipfile.ZipFile(sys.argv[1]) as old, zipfile.ZipFile(sys.argv[2]) as new:
+              names = old.namelist()
+              assert len(names) == len(set(names)) and set(names) == set(new.namelist())
+              assert len(new.namelist()) == len(set(new.namelist()))
+              native = "linux-x86_64.so"
+              assert native in names
+              assert json.loads(old.read("mod.json")) == json.loads(new.read("mod.json"))
+              assert old.read(native) != new.read(native)
+              for name in names:
+                  if name not in {native, "mod.json"}:
+                      assert hashlib.sha256(old.read(name)).digest() == hashlib.sha256(new.read(name)).digest(), name
+              print(f"Both normal packages have {len(names)} members; non-native resource bytes and manifest identity match.")
+              for label, archive in [("old", old), ("fixed", new)]:
+                  print(label, "native SHA256", hashlib.sha256(archive.read(native)).hexdigest())
+          PY
+          run_case() {
+            local variant="$1" port="$2" result=0
+            local run="run/ci-stove-$GITHUB_RUN_ID-$variant"
+            echo "Running $variant with fixed seed and isolated port $port"
+            pwsh -NoProfile -File scripts/scenario.ps1 \
+              -Scenario "$work/$variant.txt" -RunDir "$run" -Port "$port" \
+              -Seed 12345 -ViewDistance 4 -DefaultSimulationDistance 4 \
+              -Compression -RequiredMmcCount 1 -NoCache -FailFast -Keep \
+              -Exe "$work/host/pack-dev" -BotExe "$work/host/moddedmc-bot" \
+              -ModsDirectory "$work/$variant-mods" || result=$?
+            if ! cmp "$work/$variant-mods/farmersdelight.mmc" "$run/mods/farmersdelight.mmc"; then
+              echo "Staged package differs for $variant"; result=1
+            fi
+            if [[ -f "$run/scenario.log" ]]; then
+              grep -E 'following (block|entity) data:|Found no elements matching|Test passed|No items were found' "$run/scenario.log" | tail -55 || true
+              if [[ "$result" != 0 ]]; then tail -60 "$run/scenario.log"; fi
+            else
+              echo "Missing scenario transcript for $variant"; result=1
+            fi
+            return "$result"
+          }
+          status=0
+          run_case before 31841 || status=1
+          run_case after 31843 || status=1
+          test "$status" = 0
+          echo "Both exact stove scenarios passed; cooked motion differs and covered raw debit/ejection remains exact. No pickup or GUI claim."
