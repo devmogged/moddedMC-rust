@@ -192,11 +192,6 @@ fn object_id(id: &str) -> bool {
 
 fn command(git_dir: &Path, args: &[&str]) -> Command {
     let mut command = Command::new("git");
-    // Avoid passing Rust's canonicalized extended-length Windows path to Git's
-    // --git-dir parser. Keep the already validated
-    // directory as the child's working directory and specify it explicitly,
-    // without discovery or removing the canonical path's safety guarantees.
-    command.current_dir(git_dir);
     // Never allow an ambient worktree, config override, replacement object or partial-clone
     // lazy fetch to redirect the immutable local object selection.
     for (name, _) in std::env::vars_os() {
@@ -221,10 +216,16 @@ fn command(git_dir: &Path, args: &[&str]) -> Command {
             "protocol.allow=never",
             "-c",
             "protocol.file.allow=never",
-            "--git-dir=.",
-        ])
-        .args(args)
-        .stderr(Stdio::null());
+        ]);
+    // Avoid passing Rust's canonicalized extended-length Windows path through
+    // Git's --git-dir parser. The child starts in the already validated directory,
+    // using an explicit relative Git directory rather than ambient discovery.
+    #[cfg(windows)]
+    command.current_dir(git_dir).arg("--git-dir=.");
+    // Preserve the original launch context on other platforms.
+    #[cfg(not(windows))]
+    command.arg("--git-dir").arg(git_dir);
+    command.args(args).stderr(Stdio::null());
     command
 }
 
