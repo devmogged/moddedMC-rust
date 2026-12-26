@@ -2278,6 +2278,113 @@ class TestStructures(unittest.TestCase):
             structures.stage(output, release, report, files)
             self.assertTrue(output.is_file())
 
+    def test_entity_death_loot_and_native_long_seed_sites_retain_selected_bytes(self):
+        def seed(field, value):
+            return b"\x04" + name(field) + struct.pack(">q", value)
+
+        def entity(fields):
+            return (coordinate_list("pos", 6, "d", (0.5, 0.0, 0.5))
+                    + coordinate_list("blockPos", 3, "i", (0, 0, 0))
+                    + compound_field("nbt", fields))
+
+        rows = data()
+        square = template_entity_vectors(3, "i", [
+            entity(seed("DeathLootTableSeed", -(1 << 63))
+                   + string("DeathLootTable", "demo:death/zombie")
+                   + string("id", "minecraft:zombie")
+                   + compound_field("custom_data", string("DeathLootTable", "demo:ignored_nested"))),
+            entity(string("id", "minecraft:skeleton")
+                   + string("DeathLootTable", "demo:death/skeleton")
+                   + seed("DeathLootTableSeed", (1 << 63) - 1)),
+            entity(string("id", "minecraft:chest_minecart")
+                   + seed("LootTableSeed", 51) + string("LootTable", "demo:chests/cart")),
+            entity(string("id", "minecraft:husk") + seed("DeathLootTableSeed", 0)),
+        ])
+        inn = template_block_data([["minecraft:jigsaw", "minecraft:chest"]],
+                                  [(0, string("pool", "demo:square")),
+                                   (1, seed("LootTableSeed", -(1 << 63)) + string("LootTable", "demo:chests/inn")
+                                       + string("DeathLootTable", "demo:ignored_block")),
+                                   (1, string("LootTableSeed", "ignored without LootTable"))],
+                                  palette_last=True, nbt_first=True)
+        rows["structures/square.nbt"] = square
+        rows["structure/inn.nbt"] = inn
+        for key in ("death/zombie", "death/skeleton", "chests/cart"):
+            rows[f"loot_tables/{key}.json"] = dict(
+                type="minecraft:entity" if key.startswith("death/") else "minecraft:chest", pools=[])
+        release = self.jar("authored-death-loot.jar", rows)
+        report, files = structures.inspect(release)
+        root, = report["sets"]
+        self.assertNotIn("review", root)
+        self.assertEqual(report["templates"]["demo/structure/square.nbt"]["loot"],
+                         ["demo:chests/cart", "demo:death/skeleton", "demo:death/zombie"])
+        self.assertEqual(report["templates"]["demo/structure/inn.nbt"]["loot"],
+                         ["demo:chests/inn"])
+        output = self.root / "authored-death-loot.zip"
+        structures.stage(output, release, report, files)
+        with zipfile.ZipFile(output) as archive:
+            self.assertEqual(archive.read("data/demo/structure/square.nbt"), square)
+            self.assertEqual(archive.read("data/demo/structure/inn.nbt"), inn)
+            for key in ("death/zombie", "death/skeleton", "chests/cart", "chests/inn"):
+                path = f"demo/loot_table/{key}.json"
+                self.assertIn(path, root["resources"])
+                self.assertEqual(archive.read("data/" + path), files[path])
+
+    def test_death_loot_and_seed_shape_or_missing_definition_fail_selected_roots(self):
+        def seed(field, value):
+            return b"\x04" + name(field) + struct.pack(">q", value)
+
+        def entity_template(fields):
+            entity = (coordinate_list("pos", 6, "d", (0.5, 0.0, 0.5))
+                      + coordinate_list("blockPos", 3, "i", (0, 0, 0))
+                      + compound_field("nbt", string("id", "minecraft:zombie") + fields))
+            return template_entity_vectors(3, "i", [entity])
+
+        death_key = string("DeathLootTable", "demo:chests/inn")
+        ordinary_key = string("LootTable", "demo:chests/inn")
+        int_death_seed = b"\x03" + name("DeathLootTableSeed") + struct.pack(">i", 3)
+        int_seed = b"\x03" + name("LootTableSeed") + struct.pack(">i", 3)
+        invalid_death = "invalid or duplicate DeathLootTable field"
+        invalid_death_seed = "invalid or duplicate DeathLootTableSeed field"
+        invalid_seed = "invalid or duplicate LootTableSeed field"
+        cases = [
+            (entity_template(death_key * 2), invalid_death, None),
+            (entity_template(string("DeathLootTable", "")), invalid_death, None),
+            (entity_template(b"\x03" + name("DeathLootTable") + struct.pack(">i", 4)), invalid_death, None),
+            (entity_template(death_key + int_death_seed), invalid_death_seed, None),
+            (entity_template(int_death_seed), invalid_death_seed, None),
+            (entity_template(seed("DeathLootTableSeed", 3) * 2), invalid_death_seed, None),
+            (entity_template(ordinary_key + int_seed), invalid_seed, None),
+            (entity_template(seed("LootTableSeed", 3) * 2 + ordinary_key), invalid_seed, None),
+            (template_block_data([["minecraft:chest"]], [(0, int_seed + ordinary_key)]), invalid_seed, None),
+            (entity_template(string("DeathLootTable", "demo:missing_death")), "missing definition",
+             "demo/loot_table/missing_death.json"),
+        ]
+        rows = data()
+        for index, (raw, _, _) in enumerate(cases):
+            member = f"death_case_{index}"
+            rows[f"worldgen/structure_set/{member}.json"] = dict(
+                rows["worldgen/structure_set/town.json"],
+                structures=[dict(weight=1, structure="demo:" + member)])
+            rows[f"worldgen/structure/{member}.json"] = dict(
+                rows["worldgen/structure/town.json"], start_pool="demo:" + member)
+            rows[f"worldgen/template_pool/{member}.json"] = pool("demo:" + member)
+            rows[f"structures/{member}.nbt"] = raw
+        release = self.jar("death-loot-review.jar", rows)
+        report, files = structures.inspect(
+            release, patterns=("demo/worldgen/structure_set/death_case_*.json",))
+        roots = {row["root"]: row for row in report["sets"]}
+        self.assertEqual(len(roots), len(cases))
+        for index, (_, reason, target) in enumerate(cases):
+            with self.subTest(index=index):
+                member = f"death_case_{index}"
+                root = roots[f"demo/worldgen/structure_set/{member}.json"]
+                path = target or f"demo/structure/{member}.nbt"
+                self.assertIn(reason, root["review"][path])
+        output = self.root / "death-loot-review.zip"
+        with self.assertRaisesRegex(ValueError, "unresolved"):
+            structures.stage(output, release, report, files)
+        self.assertFalse(output.exists())
+
     def test_template_block_geometry_is_bounded_by_declared_size_in_either_field_order(self):
         for size_last in (False, True):
             with self.subTest(size_last=size_last):
