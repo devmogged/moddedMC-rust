@@ -56,6 +56,17 @@ class MobAmbientDefinitionTest {
         assertEquals(MobModels.MaterialMode.TRANSLUCENT, MobModels.parse(json).overlayMode());
     }
 
+    @Test void existingNamedMaterialRenderTypesStayUnchanged() {
+        var texture = Identifier.parse("example:textures/entity/variant.png");
+        var parts = java.util.Set.of("head");
+        assertEquals(net.minecraft.client.renderer.rendertype.RenderTypes.entityTranslucent(texture),
+                new MobModels.Material(texture, MobModels.MaterialMode.TRANSLUCENT, parts, null, null).renderType());
+        assertEquals(net.minecraft.client.renderer.rendertype.RenderTypes.eyes(texture),
+                new MobModels.Material(texture, MobModels.MaterialMode.EMISSIVE, parts, null, null).renderType());
+        assertEquals(net.minecraft.client.renderer.rendertype.RenderTypes.entityCutout(texture),
+                new MobModels.Material(texture, MobModels.MaterialMode.CUTOUT, parts, null, null).renderType());
+    }
+
     @Test void optionalShadowRadiusIsAbsoluteAndBounded() {
         var json = JsonParser.parseString(MODEL).getAsJsonObject();
         assertNull(MobModels.parse(json).shadowRadius());
