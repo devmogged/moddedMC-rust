@@ -61,21 +61,21 @@ bot inventory-click 81 shift-left
 await 12 ^\[bot\] did: inventory-click 81 shift-left$
 bot expect inventory-within 8 slot 81 minecraft:bucket 1
 await 10 ^\[bot\] did: expect inventory-within 8 slot 81 minecraft:bucket 1$
-await-cmd 15 \bRF_PAIR_PAID_MEASURE_1$ && execute if data block 1024 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1000L}]  if data entity tester Inventory[{Slot:0b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:6b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{PairedFlowerActor:965}}}] run say RF_PAIR_PAID_MEASURE_1
+await-cmd 15 \bRF_PAIR_PAID_MEASURE_1$ && execute if data block 1024 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1000L}] if data entity tester Inventory[{Slot:0b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:6b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{PairedFlowerActor:965}}}] run say RF_PAIR_PAID_MEASURE_1
 bot expect inventory-within 8 slot 82 minecraft:water_bucket 1
 await 10 ^\[bot\] did: expect inventory-within 8 slot 82 minecraft:water_bucket 1$
 bot inventory-click 82 shift-left
 await 12 ^\[bot\] did: inventory-click 82 shift-left$
 bot expect inventory-within 8 slot 82 minecraft:bucket 1
 await 10 ^\[bot\] did: expect inventory-within 8 slot 82 minecraft:bucket 1$
-await-cmd 15 \bRF_PAIR_PAID_MEASURE_2$ && execute if data block 1024 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:2000L}]  if data entity tester Inventory[{Slot:1b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:6b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{PairedFlowerActor:965}}}] run say RF_PAIR_PAID_MEASURE_2
+await-cmd 15 \bRF_PAIR_PAID_MEASURE_2$ && execute if data block 1024 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:2000L}] if data entity tester Inventory[{Slot:1b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:6b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{PairedFlowerActor:965}}}] run say RF_PAIR_PAID_MEASURE_2
 bot expect inventory-within 8 slot 83 minecraft:water_bucket 1
 await 10 ^\[bot\] did: expect inventory-within 8 slot 83 minecraft:water_bucket 1$
 bot inventory-click 83 shift-left
 await 12 ^\[bot\] did: inventory-click 83 shift-left$
 bot expect inventory-within 8 slot 83 minecraft:bucket 1
 await 10 ^\[bot\] did: expect inventory-within 8 slot 83 minecraft:bucket 1$
-await-cmd 15 \bRF_PAIR_PAID_MEASURE_3$ && execute if data block 1024 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:3000L}]  if data entity tester Inventory[{Slot:2b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:6b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{PairedFlowerActor:965}}}] run say RF_PAIR_PAID_MEASURE_3
+await-cmd 15 \bRF_PAIR_PAID_MEASURE_3$ && execute if data block 1024 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:3000L}] if data entity tester Inventory[{Slot:2b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:6b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{PairedFlowerActor:965}}}] run say RF_PAIR_PAID_MEASURE_3
 bot expect inventory-within 8 slot 84 minecraft:lava_bucket 1
 await 10 ^\[bot\] did: expect inventory-within 8 slot 84 minecraft:lava_bucket 1$
 bot inventory-click 84 shift-left
