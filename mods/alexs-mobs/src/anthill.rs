@@ -645,7 +645,8 @@ fn grow_fungus(world: World<'_>, hill: Pos) {
         return;
     };
     let bottom = bottom_chamber(world, hill, states);
-    let unfilled = |pos| state_at(world, pos).and_then(|state| unfilled_chamber_level(states, state));
+    let unfilled =
+        |pos| state_at(world, pos).and_then(|state| unfilled_chamber_level(states, state));
     if let Some((pos, level)) = select_fungus_growth(hill, bottom, unfilled, |count| {
         super::random(count as u64) as usize
     }) {

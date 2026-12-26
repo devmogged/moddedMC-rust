@@ -445,7 +445,8 @@ impl StatefulGoal for LeaveWater {
 #[cfg(test)]
 mod tests {
     use super::{
-        CollisionBox, Pos, bottom_motion, floor_contact, surface_spawn_candidate, surface_spawn_height,
+        CollisionBox, Pos, bottom_motion, floor_contact, surface_spawn_candidate,
+        surface_spawn_height,
     };
 
     #[test]
