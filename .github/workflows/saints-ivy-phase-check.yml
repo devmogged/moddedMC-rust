@@ -1,0 +1,128 @@
+name: Exact Saints Ivy downing and recovery phase acceptance
+
+# Temporary draft-only proof of real Ivy downing, revival, and interrupted recovery.
+# Not a required gate, creates no release or externally served asset.
+on:
+  pull_request:
+    types: [synchronize]
+    paths: [.github/workflows/saints-ivy-phase-check.yml]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: saints-ivy-phase-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  gameplay:
+    if: >-
+      github.repository == 'devmogged/moddedMC-rust' && github.event.number == 4953 &&
+      github.event.pull_request.draft == true &&
+      github.event.pull_request.head.repo.full_name == 'devmogged/moddedMC-rust' &&
+      github.event.pull_request.head.ref == 'dot/saints-ivy-phase-target'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 70
+    env:
+      MC_VERSION: '26.3'
+      CARGO_INCREMENTAL: '0'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          submodules: recursive
+          fetch-depth: 20
+          persist-credentials: false
+      - name: Verify the checkout and record the exact pair
+        shell: bash
+        run: |
+          set -euo pipefail
+          expected=$(jq -er '.pull_request.head.sha' "$GITHUB_EVENT_PATH")
+          jq -e --arg sha "$expected" --arg branch 'dot/saints-ivy-phase-target' --argjson number 4953 '.number == $number and .pull_request.draft == true and .pull_request.state == "open" and .pull_request.head.sha == $sha and .pull_request.head.ref == $branch and .pull_request.head.repo.full_name == "devmogged/moddedMC-rust" and .pull_request.base.repo.full_name == "devmogged/moddedMC-rust" and .pull_request.base.ref == "main"' "$GITHUB_EVENT_PATH"
+          test "$(git rev-parse HEAD)" = "$expected"
+          test "$(git rev-parse HEAD^)" = "0026bfa3e16b0585eac6638c73f573b321bc0470"
+          test "$(git diff --name-only HEAD^ HEAD)" = ".github/workflows/saints-ivy-phase-check.yml"
+          git cat-file -e "5ccd49f6a55dd0420231208e0a61a0b6d7a65a96:mods/saints-dragons/src/ivy.rs"
+          engine=$(git rev-parse HEAD:engine/pumpkin)
+          test "$engine" = "876ed03cefe10107e595fd8aafaf137ba7d39b6f"
+          test "$(git -C engine/pumpkin rev-parse HEAD)" = "$engine"
+          printf 'Consumer: %s\n\nEngine: %s\n' "$expected" "$engine" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            engine/target/pack/build
+          key: saints-readonly-${{ runner.os }}-${{ github.sha }}
+          restore-keys: |
+            cargo-v1-perf-gate-pack-${{ runner.os }}-${{ hashFiles('engine/Cargo.lock', 'rust-toolchain.toml', 'engine/.cargo/config.toml') }}-
+            cargo-v1-perf-gate-pack-${{ runner.os }}-
+      - name: Test and package the stock Saints mod
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo test --locked -p moddedmc-api --lib
+          cargo test --locked -p saints-dragons --lib
+          pwsh -NoProfile -File scripts/pack-mod.ps1 -Crate saints-dragons
+          git diff --quiet -- Cargo.lock
+      - name: Prepare the verified Minecraft server data
+        shell: bash
+        run: |
+          set -euo pipefail
+          manifest=$(curl -fsSL --retry 3 https://piston-meta.mojang.com/mc/game/version_manifest_v2.json)
+          version_url=$(jq -er --arg version "$MC_VERSION" '.versions[] | select(.id == $version) | .url' <<< "$manifest")
+          metadata=$(curl -fsSL --retry 3 "$version_url")
+          url=$(jq -er '.downloads.server.url' <<< "$metadata")
+          digest=$(jq -er '.downloads.server.sha1' <<< "$metadata")
+          jar="$RUNNER_TEMP/saints-server.jar"
+          curl -fsSL --retry 3 "$url" -o "$jar"
+          printf '%s  %s\n' "$digest" "$jar" | sha1sum --check
+          echo "PUMPKIN_MINECRAFT_SERVER_JAR=$jar" >> "$GITHUB_ENV"
+      - name: Build the matched host and bot
+        working-directory: engine
+        run: cargo build --locked --profile pack -p pack-dev -p moddedmc-bot
+      - name: Observe the former real revive leaving its old slowness
+        shell: bash
+        run: |
+          set -euo pipefail
+          base="5ccd49f6a55dd0420231208e0a61a0b6d7a65a96"
+          path="mods/saints-dragons/src/ivy.rs"
+          git show "$base:$path" > "$path"
+          test "$(git hash-object "$path")" = "$(git rev-parse "$base:$path")"
+          pwsh -NoProfile -File scripts/pack-mod.ps1 -Crate saints-dragons
+          sha256sum target/mods/saints-dragons.mmc
+          python3 - <<'PY'
+          from pathlib import Path
+          source = Path("tests/scenarios/saints-dragons-ivy-healing.txt")
+          text = source.read_text()
+          old = 'unless data entity @e[tag=ivy_revive,limit=1] active_effects[{id:"minecraft:slowness"}]'
+          assert text.count(old) == 2
+          source.with_name("saints-ivy-before.txt").write_text(text.replace(old, old.replace("unless data", "if data")))
+          PY
+          pwsh -NoProfile -File scripts/scenario.ps1 -Scenario tests/scenarios/saints-ivy-before.txt \
+            -RunDir run/saints-ivy-before -Port 25861 -Seed 7526 -RequiredMmcCount 1 -Fresh -FailFast -NoCache -Keep
+          git show HEAD^:"$path" > "$path"
+          git diff --quiet HEAD -- "$path" Cargo.lock
+      - name: Replay the corrected live revival and interrupted food/milk/friendly controls
+        shell: bash
+        run: |
+          set -euo pipefail
+          pwsh -NoProfile -File scripts/pack-mod.ps1 -Crate saints-dragons
+          sha256sum engine/target/pack/pack-dev engine/target/pack/moddedmc-bot target/mods/saints-dragons.mmc
+          port=25862
+          for scenario in saints-dragons-ivy-healing saints-dragons-ivy-retreat-interrupt saints-dragons-ivy-retreat-food-interrupt saints-dragons-ivy-friendly-hit; do
+            pwsh -NoProfile -File scripts/scenario.ps1 -Scenario "tests/scenarios/$scenario.txt" \
+              -RunDir "run/$scenario" -Port "$port" -Seed 7526 -RequiredMmcCount 1 -Fresh -FailFast -NoCache -Keep
+            port=$((port+1))
+          done
+      - name: Show actual phase and health observations on failure
+        if: failure()
+        shell: bash
+        run: |
+          for path in run/saints-ivy-*/scenario.log run/saints-dragons-ivy-*/scenario.log; do
+            if test -f "$path"; then
+              echo "$path"
+              grep -E 'following entity data|Test passed|Test failed|Retreat|HitPending|Downed|Arise' "$path" | tail -n 55 || :
+            fi
+          done
