@@ -2,7 +2,6 @@
 """Run scripts/test_port_*.py unittest modules in parallel across CPU cores."""
 
 import argparse
-import concurrent.futures
 import os
 import subprocess
 import sys
@@ -52,14 +51,13 @@ def main(argv: list[str] | None = None) -> int:
     timings: list[tuple[float, str]] = []
 
     # Each module already runs in its own interpreter. Only its supervisor waits here.
-    with (port_capacity.workers(args.jobs, len(modules), "tests") as jobs,
-          concurrent.futures.ThreadPoolExecutor(max_workers=jobs) as pool):
-        futures = {pool.submit(run_one_module, mod, SCRIPTS_DIR, ROOT_DIR): mod for mod in modules}
-        for fut in concurrent.futures.as_completed(futures):
-            mod, rc, dt, out = fut.result()
-            timings.append((dt, mod))
-            if rc != 0:
-                failures.append((mod, rc, out))
+    automatic = args.jobs == "auto"
+    results, jobs = port_capacity.run_jobs(modules, lambda mod: run_one_module(mod, SCRIPTS_DIR, ROOT_DIR),
+                                           len(modules) if automatic else args.jobs, "tests", automatic=automatic)
+    for mod, rc, dt, out in results:
+        timings.append((dt, mod))
+        if rc != 0:
+            failures.append((mod, rc, out))
 
     wall = time.monotonic() - t_start
     timings.sort(reverse=True)

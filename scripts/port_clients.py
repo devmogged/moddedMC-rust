@@ -307,6 +307,8 @@ def verify(entries, args):
     if request == "auto":
         # Only use graphical slots already approved for this machine.
         slots = int(env.get("MMC_CLIENT_SLOTS") or 1) if sys.platform.startswith("linux") else 1
+        if not 1 <= slots <= 16:
+            raise ValueError("MMC_CLIENT_SLOTS must be between 1 and 16")
         count = min(count, slots)
     with port_capacity.workers(request, count, "client", root) as jobs:
         _run_cases(report, args, root, server, bot, harness, env, runnable, jobs, save)

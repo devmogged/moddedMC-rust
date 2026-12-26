@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """Run a finite, reviewed Native test matrix from git blobs, without checking out its revision."""
 import argparse
-import concurrent.futures
 import hashlib
 import io
 import json
@@ -18,7 +17,7 @@ import time
 
 import port_capacity
 from port_server import played
-from port_trial import pinned_asset_cache_preflight
+from port_trial import DEFAULT_SEED, pinned_asset_cache_preflight
 
 ROOT = Path(__file__).resolve().parents[1]
 STAMP = re.compile(r"[a-f0-9]{64}")
@@ -26,7 +25,6 @@ CASE = re.compile(r"[a-z0-9][a-z0-9_-]{0,159}")
 MOD = re.compile(r"[a-z][a-z0-9_-]{0,62}\.mmc")
 RUNNER = "scripts/scenario.ps1"
 FAST_RUNNER = "scripts/fast_scenario.py"
-DEFAULT_SEED = 12345
 # Unknown future verbs may read more checkout files. Fall back, never silently omit an input.
 NO_FILES = set(("start start-crash recover-crash cmd botstart botselect bot timer-start timer-stop measure wait "
                 "probe expect expect-all await await-all await-cmd reject reject-log crash await-crash stop").split())
@@ -247,7 +245,7 @@ def put(path, data):
     tmp.replace(path)
 
 
-def run(plan, root, shell, jobs, keep):
+def run(plan, root, shell, jobs, keep, *, automatic=False):
     validate(plan)
     need(type(jobs) is int and jobs >= 1, "jobs must be positive")
     fast_mode = plan["version"] == 3
@@ -403,8 +401,7 @@ def run(plan, root, shell, jobs, keep):
     # On a normal interrupt do not launch the remaining queue. Let owned children flush and exit.
     previous = {sig: signal.signal(sig, lambda *_: stop.set()) for sig in (signal.SIGINT, signal.SIGTERM)}
     try:
-        with concurrent.futures.ThreadPoolExecutor(max_workers=min(jobs, len(plan["cases"]))) as ex:
-            passed = list(ex.map(one, plan["cases"]))
+        passed, peak = port_capacity.run_jobs(plan["cases"], one, jobs, "native", root, automatic=automatic)
         inputs(plan)  # Fail closed if a referenced binary/package/asset was replaced during the batch.
         need(sha(Path(shell)) == (plan["python_sha256"] if fast_mode else plan["pwsh_sha256"]), "Runner interpreter changed during batch")
         if jars:
@@ -412,7 +409,7 @@ def run(plan, root, shell, jobs, keep):
                 pinned_asset_cache_preflight(snap / "run" / row["name"], jars)
         ok = all(passed) and not stop.is_set()
         put(out / "result.json", {"status": "passed" if ok else "not_passed", "passed": sum(passed),
-                                   "cases": len(passed), "interrupted": stop.is_set()})
+                                   "cases": len(passed), "peak_jobs": peak, "interrupted": stop.is_set()})
         return 0 if ok else 1
     except Exception as e:
         put(out / "result.json", {"status": "invalidated", "reason": str(e)})
@@ -428,13 +425,15 @@ if __name__ == "__main__":
     p.add_argument("--pwsh", default="pwsh")
     p.add_argument("--python", default=None, help="explicit Python 3 executable for version 3 plans")
     p.add_argument("--jobs", type=port_capacity.jobs, default="auto", help="parallel case count or auto")
+    p.add_argument("--share-jobs", action="store_true", help="treat a numeric --jobs as an automatic upper bound")
     p.add_argument("--keep", action="store_true", help="retain generated worlds for paid/cold failure diagnosis")
     args = p.parse_args()
     try:
         plan_obj = json.loads(args.plan.read_text(encoding="utf-8"))
         interp = args.python if (plan_obj.get("version") == 3 and args.python) else args.pwsh
         validate(plan_obj)
-        with port_capacity.workers(args.jobs, len(plan_obj["cases"]), "native") as jobs:
-            sys.exit(run(plan_obj, ROOT, interp, jobs, args.keep))
+        automatic = args.jobs == "auto" or args.share_jobs
+        jobs = len(plan_obj["cases"]) if args.jobs == "auto" else args.jobs
+        sys.exit(run(plan_obj, ROOT, interp, jobs, args.keep, automatic=automatic))
     except (OSError, TypeError, ValueError, subprocess.SubprocessError) as exc:
         sys.exit(f"Native batch: {exc}")

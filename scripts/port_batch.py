@@ -318,8 +318,8 @@ def parse_args(argv):
         parser.error("--warm-client requires --verify-client")
     if automatic and args.scenario:
         parser.error("choose generated checks or explicit scenarios")
-    if args.list_scenarios and not (args.scenario or args.pack_boot):
-        parser.error("--list-scenarios requires --scenario or --pack-boot")
+    if args.list_scenarios and not (args.scenario or args.pack_boot or (args.verify_actions and not automatic)):
+        parser.error("--list-scenarios requires --scenario, --pack-boot or a handler selection with --verify-actions")
     if (args.scenario or args.pack_boot) and (args.select or args.against):
         parser.error("use current releases without handler selection for explicit scenarios or --pack-boot")
     if args.goal_adapters and not args.plan:

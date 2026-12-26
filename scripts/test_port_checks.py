@@ -1035,6 +1035,23 @@ class GameplayChecks(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "missing fixture"):
             port_checks.actions(row, True)
 
+    def test_list_handwritten_checks_keeps_missing_links_visible_without_launching(self):
+        self.package("demo")
+        self.package("food")
+        row = dict(**self.entries[0], sha256="a" * 64,
+                   hooks=[dict(owner="demo/Events", method=method) for method in ("use()V", "other()V")],
+                   actions={"demo/Events.use()V": dict(scenarios=["place"], client=["demo-screen"])})
+        with (patch.object(port_checks.port_hooks, "report", return_value={"releases": [row]}),
+              redirect_stdout(io.StringIO()) as output):
+            rc = port_batch.main([str(self.jar), "--port-dir", str(self.root / "demo"), "--verify-actions",
+                                  str(self.root), "--select", "mechanic:*", "--list-scenarios", "--json"])
+        report = json.loads(output.getvalue())
+        self.assertEqual(rc, 1)
+        self.assertEqual(report["releases"][0]["unlinked"], ["demo/Events.other()V"])
+        self.assertEqual(report["client"], ["demo-screen"])
+        self.assertEqual(report["cases"][0]["scenario"], "place")
+        self.assertEqual(report["cases"][0]["status"], "pending")
+
     def test_only_named_native_packages_and_explicit_scenarios_are_admitted(self):
         args = SimpleNamespace(scenario=["place", "place"], with_package=["extra"])
         case, = port_checks.select(self.entries, args)["cases"]

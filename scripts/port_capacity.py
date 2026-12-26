@@ -8,7 +8,7 @@ import shutil
 import sys
 import tempfile
 from contextlib import ExitStack, contextmanager
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from pathlib import Path
 
 
@@ -106,7 +106,13 @@ def workers(request, count, kind, root=ROOT):
         return
     capacity = snapshot(root)
     wanted = min(width(kind, capacity), max(1, count))
-    if not sys.platform.startswith("linux") or not count:
+    with _slots(wanted, capacity["cpus"]) as acquired:
+        yield max(1, acquired)
+
+
+@contextmanager
+def _slots(wanted, cpus):
+    if not sys.platform.startswith("linux"):
         yield wanted
         return
     import fcntl
@@ -119,7 +125,7 @@ def workers(request, count, kind, root=ROOT):
             directory.mkdir(mode=0o700, exist_ok=True)
             if directory.is_symlink() or directory.stat().st_uid != os.getuid():
                 raise OSError("unsafe slot directory")
-            for index in range(capacity["cpus"]):
+            for index in range(cpus):
                 fd = os.open(directory / str(index), os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
                 try:
                     fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -137,7 +143,38 @@ def workers(request, count, kind, root=ROOT):
             held.close()
             acquired = 0
             print(f"Importer sharing unavailable, using one worker: {error}", file=sys.stderr)
-        yield max(1, acquired)
+        yield acquired
+
+
+def run_jobs(items, run, jobs, kind, root=ROOT, *, automatic=False):
+    """Return results and peak concurrency. Reassess shared capacity after each completion."""
+    if not items:
+        return [], 0
+    limit = min(jobs, len(items))
+    if not automatic:
+        with ThreadPoolExecutor(max_workers=limit) as pool:
+            return list(pool.map(run, items)), limit
+    pending = iter(items)
+    results, active = [None] * len(items), {}
+    peak = started = 0
+    with ThreadPoolExecutor(max_workers=limit) as pool:
+        while started < len(items) or active:
+            capacity = snapshot(root)
+            target = min(limit, width(kind, capacity))
+            while started < len(items) and len(active) < target:
+                with ExitStack() as lease:
+                    acquired = lease.enter_context(_slots(1, capacity["cpus"]))
+                    if not acquired and active:
+                        break
+                    # Always make progress, even if all cooperative slots are taken.
+                    future = pool.submit(run, next(pending))
+                    future.add_done_callback(lambda _, held=lease.pop_all(): held.close())
+                    active[future] = started
+                started += 1
+            peak = max(peak, len(active))
+            for future in wait(active, return_when=FIRST_COMPLETED).done:
+                results[active.pop(future)] = future.result()
+    return results, peak
 
 
 def run_on_ports(items, jobs, base, stride, run):

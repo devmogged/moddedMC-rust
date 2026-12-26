@@ -1,8 +1,8 @@
 """Exercise automatic sizing, concurrent importers and port reuse."""
 
-import sys
 import json
 import subprocess
+import sys
 import tempfile
 import threading
 import unittest
@@ -15,6 +15,35 @@ import native_batch
 
 
 class CapacityTests(unittest.TestCase):
+    def test_reclaim_parallelism_after_other_work_finishes(self):
+        low = dict(cpus=8, ram_mib=512, disk_mib=100)
+        high = dict(cpus=8, ram_mib=49523, disk_mib=198099)
+        barrier = threading.Barrier(2, timeout=5)
+
+        def work(index):
+            if index:
+                barrier.wait()
+            return index
+
+        with (tempfile.TemporaryDirectory() as directory,
+              patch.object(tempfile, "gettempdir", return_value=directory),
+              patch.object(capacity, "snapshot", side_effect=[low, high, high, high])):
+            results, peak = capacity.run_jobs([0, 1, 2], work, 2, "native", automatic=True)
+        self.assertEqual(results, [0, 1, 2])
+        self.assertEqual(peak, 2)
+
+    @unittest.skipUnless(sys.platform.startswith("linux"), "Linux audio fallback")
+    def test_headless_audio_is_private_and_preserves_configured_devices(self):
+        with tempfile.TemporaryDirectory() as directory, patch.object(Path, "exists", return_value=False):
+            root = Path(directory)
+            env = {"PULSE_SERVER": "unix:/approved"}
+            self.assertIs(cohort.client_audio(env, root), env)
+            first, second = (cohort.client_audio({}, root) for _ in range(2))
+            self.assertEqual(first["ALSOFT_DRIVERS"], "wave")
+            self.assertNotEqual(first["ALSOFT_CONF"], second["ALSOFT_CONF"])
+            conf = Path(first["ALSOFT_CONF"])
+            self.assertIn(str(conf.with_name("stock-audio.wav")), conf.read_text())
+
     def test_draft_binds_tracked_seeds_and_adapts_without_changing_reviewed_plan(self):
         root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
         repo = root / "repo"

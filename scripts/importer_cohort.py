@@ -12,9 +12,11 @@ import subprocess
 import sys
 import time
 import tomllib
+import zipfile
 
 import native_batch as nb
 import port_capacity
+import port_checks
 from port_clients import client_audio, outcome, uses_client_config
 from port_server import client_batch_command, client_command
 from port_jar import safe_path
@@ -362,7 +364,7 @@ def stock_batch(raw, code, scenes, trial, kit):
     return reports
 
 
-def execute(row, admitted, out, root, revision, stock_slots=1):
+def execute(row, admitted, out, root, revision, stock_slots=1, *, automatic=False):
     kind = row["kind"]
     privacy_gate()
     log, err = out / "stdout.log", out / "stderr.log"
@@ -376,6 +378,8 @@ def execute(row, admitted, out, root, revision, stock_slots=1):
         runner_flag = "--python" if m["version"] == 3 else "--pwsh"
         cmd = [sys.executable, "-B", str(root / "scripts/native_batch.py"), str(frozen),
                runner_flag, str(runner), "--jobs", str(row["jobs"])]
+        if automatic:
+            cmd.append("--share-jobs")
         if row.get("keep", False):
             cmd.append("--keep")
     else:
@@ -422,6 +426,7 @@ def execute(row, admitted, out, root, revision, stock_slots=1):
         receipt = root / "run/native-batches" / digest_obj(m) / "result.json"
         if code == 0:
             data = read_json(receipt)
+            result["peak_jobs"] = data.get("peak_jobs")
             require(data.get("status") == "passed" and data.get("passed") == len(m["cases"])
                     and not data.get("interrupted"), "incomplete native batch")
         else:
@@ -430,13 +435,22 @@ def execute(row, admitted, out, root, revision, stock_slots=1):
             with log.open(encoding="utf-8", errors="replace") as stream:
                 claimed = stream.readline(4096).strip() == f"Batch: {receipt.parent}"
             if claimed and receipt.is_file():
-                result["reason"] = read_json(receipt).get("reason", "native batch failed")
+                data = read_json(receipt)
+                result["peak_jobs"] = data.get("peak_jobs")
+                result["reason"] = data.get("reason", "native batch failed")
                 for case in m["cases"]:
                     path = receipt.parent / (case["name"] + ".result.json")
                     if path.is_file():
                         detail = read_json(path)
                         if detail.get("status") != "passed":
                             result["first"] = dict(case=case["name"], **detail)
+                            if detail.get("status") == "failed":
+                                tests = receipt.parent / "snapshot/tests"
+                                scene = tests / "scenarios" / (case["name"] + ".txt")
+                                _, steps = port_checks.fixture_input(scene, tests)
+                                failure = port_checks.first_failure(receipt.parent / (case["name"] + ".log"),
+                                                                    "see raw runner output", steps=steps)
+                                result["first"] = dict(case=case["name"], **failure)
                             break
             else:
                 result["reason"] = "no new native receipt, inspect stderr and any earlier claim"
@@ -487,7 +501,12 @@ def status(plan, root):
         if "dispatched" in state:
             end = now if row["status"] == "running" else state["at"]
             row["run_s"] = round(end - state["dispatched"], 2)
-        for field in ("first", "reason", "jobs", "exit", "receipt"):
+            process = safe_path(path.with_name("process.json"))
+            if process.is_file():
+                child = read_json(process)
+                row["pid"] = child["pid"]
+                row["setup_s"] = round(child["start"] - state["dispatched"], 2)
+        for field in ("first", "reason", "jobs", "peak_jobs", "exit", "receipt"):
             if field in state:
                 row[field] = state[field]
         reports = state.get("reports", [state.get("report", {})])
@@ -512,7 +531,10 @@ def dispatch(plan, width, root, overlap_light, stock_slots=1):
     out = root / "run/importer-cohorts" / digest_obj(plan)
     require(not (root / "run").is_symlink() and not out.parent.is_symlink(), "redirected cohort root")
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.mkdir()  # Reconnect: inspect the exact plan/PIDs/results; do not double start.
+    try:
+        out.mkdir()
+    except FileExistsError as exc:
+        raise FileExistsError(f"cohort already claimed at {out}. Use --status to inspect the existing run") from exc
     print(f"Cohort: {out}", flush=True)
     nb.put(out / "plan.json", plan)
     admitted, states, initial, operations = {}, {}, {}, set()
@@ -525,6 +547,8 @@ def dispatch(plan, width, root, overlap_light, stock_slots=1):
         record.update(event)
         nb.put(out / n / "state.json", record)
         detail = event.get("first") or event.get("reason") or event.get("report", {}).get("first")
+        if not detail:
+            detail = next((r["first"] for r in event.get("reports", []) if "first" in r), None)
         print(f"{n}: {event['status']}" + (f" {str(detail)[:600]}" if detail else ""), flush=True)
     # One admission of each independent input. Bad inputs block their own dependents, not the room.
     for n, row in tasks.items():
@@ -566,9 +590,8 @@ def dispatch(plan, width, root, overlap_light, stock_slots=1):
         node = out / row["id"]
         try:
             if automatic and row["kind"] == "native":
-                with port_capacity.workers("auto", row["jobs"], "native", root) as jobs:
-                    result = execute(dict(row, jobs=jobs), admitted[row["id"]], node, root, plan["revision"])
-                    return dict(result, jobs=jobs)
+                result = execute(row, admitted[row["id"]], node, root, plan["revision"], automatic=True)
+                return dict(result, jobs=row["jobs"])
             return execute(row, admitted[row["id"]], node, root, plan["revision"], stock_slots=stock_slots)
         except (OSError, ValueError, TypeError, KeyError, RuntimeError, subprocess.SubprocessError) as error:
             return {"ok": False, "no_process": not (node / "process.json").is_file(), "reason": str(error)[:1000]}
@@ -609,9 +632,9 @@ def prepare_native(argv):
     if bool(args.jar) != bool(args.port_dir) or (not args.jar and (args.against or args.select)):
         parser.error("use --jar with --port-dir for --against or --select")
 
-    def file_pin(path):
+    def file_pin(path, *, executable=False):
         path = path.resolve(strict=True)
-        require(path.is_file(), f"not a regular file: {path}")
+        require(path.is_file() and (not executable or os.access(path, os.X_OK)), f"not a usable file: {path}")
         return dict(path=str(path), sha256=nb.sha(path))
 
     try:
@@ -621,22 +644,22 @@ def prepare_native(argv):
         clean(root, revision)
         selection = {}
         if args.jar:
-            import port_checks
             entry = dict(port=args.port_dir, jar=args.jar)
             if args.against:
                 entry["against"] = args.against
             args.with_package = []
             report = port_checks.select([entry], args)
             release, = report["releases"]
-            selection = dict(jar_sha256=release["sha256"], client=report["client"],
-                             unlinked=[site for site, action in release["actions"].items()
-                                       if not (action or {}).get("scenarios")])
+            selection = dict(jar_sha256=release["sha256"], client=report["client"], unlinked=release["unlinked"])
             args.scenario = [case["scenario"] for case in report["cases"]]
             if not args.scenario:
                 print(json.dumps(dict(selection, cases=[], reason="no linked server scenarios")))
                 return 1
         out = safe_path(args.output.absolute(), directory=True)
         require(not out.exists(), "choose a new output directory")
+        if out.is_relative_to(root):
+            ignored = subprocess.run(["git", "-C", str(root), "check-ignore", "-q", "--", str(out / "cohort.json")])
+            require(ignored.returncode == 0, "use an ignored output under cache/ or a directory outside the checkout")
         mods = args.mods_directory.resolve(strict=True)
         files = sorted(p for p in mods.iterdir() if p.suffix.lower() == ".mmc")
         require(files and all(nb.MOD.fullmatch(p.name) and p.is_file() for p in files), "invalid or empty kit")
@@ -644,13 +667,23 @@ def prepare_native(argv):
                  for i, name in enumerate(args.scenario)]
         interpreter = (args.pwsh or Path(sys.executable)).resolve(strict=True)
         kind, runner = ("pwsh", nb.RUNNER) if args.pwsh else ("python", nb.FAST_RUNNER)
+        assets = [file_pin(p) for p in args.asset_jar]
+        paths = [pin["path"] for pin in assets]
+        require(len(paths) == len(set(paths)) and all(os.pathsep not in p for p in paths), "invalid asset path list")
         manifest = dict(version=2 if args.pwsh else 3, profile="importer", revision=revision, cases=cases,
-                        server=file_pin(args.server), bot=file_pin(args.bot), mods_directory=str(mods),
-                        packages={p.name: nb.sha(p) for p in files}, asset_jars=[file_pin(p) for p in args.asset_jar],
-                        **{kind + "_sha256": nb.sha(interpreter)})
+                        server=file_pin(args.server, executable=True), bot=file_pin(args.bot, executable=True),
+                        mods_directory=str(mods), packages={p.name: nb.sha(p) for p in files}, asset_jars=assets,
+                        **{kind + "_sha256": file_pin(interpreter, executable=True)["sha256"]})
         nb.validate(manifest)
         nb.freeze(root, revision, None, cases, manifest["packages"], "importer", runner)
         nb.validate(manifest)
+        if not args.pwsh:
+            from fast_scenario import read_strict_scenario
+            for case in cases:
+                try:
+                    read_strict_scenario(root / "tests/scenarios" / (case["name"] + ".txt"))
+                except ValueError as exc:
+                    raise ValueError(f"{case['name']}: {exc}. Review for --pwsh or the ordinary runner") from exc
         existing = root / "run/native-batches" / digest_obj(manifest)
         require(not existing.exists(), f"batch already claimed, inspect {existing}")
         out.mkdir(parents=True, exist_ok=False)
@@ -662,7 +695,7 @@ def prepare_native(argv):
         print(json.dumps(dict(selection, plan=str(out / "cohort.json"), sha256=nb.sha(out / "cohort.json"),
                               revision=revision, cases=cases, packages=sorted(manifest["packages"]))))
         return 0
-    except (OSError, ValueError, subprocess.SubprocessError) as error:
+    except (OSError, ValueError, RuntimeError, zipfile.BadZipFile, subprocess.SubprocessError) as error:
         parser.exit(1, f"prepare-native: {error}\n")
 
 
