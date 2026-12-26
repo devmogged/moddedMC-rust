@@ -68,6 +68,23 @@ class ClientTrials(unittest.TestCase):
             return importer_cohort.stock_boots(report, trial, kit, scene, headless_audio="pulse",
                                                companion_sha256=expected)
         self.assertEqual(verify(), 2)
+        # The aggregate result and this very case's own launch are distinct.
+        batch, = importer_cohort.stock_batch([report], 0, [scene], trial, kit)
+        self.assertEqual((batch["status"], batch["verified_package_boots"]), ("passed", 2))
+        self.assertEqual(batch["launcher"], str(run / "launcher.log"))
+        failed, = importer_cohort.stock_batch([report], 1, [scene], trial, kit)
+        self.assertEqual(failed["status"], "failed")
+        self.assertNotIn("verified_package_boots", failed)
+        prior = trial / "other-case"
+        prior.mkdir()
+        (prior / "launcher.log").write_text(marker, encoding="utf-8")
+        (run / "launcher.log").unlink()
+        report["artifacts"].remove("launcher.log")
+        (run / "report.json").write_text(json.dumps(report), encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "actual launcher log mismatch"):
+            importer_cohort.stock_batch([report], 0, [scene], trial, kit)
+        report["artifacts"].insert(0, "launcher.log")
+        (run / "launcher.log").write_text(marker, encoding="utf-8")
         with self.assertRaisesRegex(ValueError, "different Companion"):
             verify("b" * 64)
         (run / "server/console-1.log").write_text(raw.replace("Completed save!", "still running"), encoding="utf-8")
@@ -213,7 +230,9 @@ class ClientTrials(unittest.TestCase):
                 port_clients.run(row, trial, Path("server"), Path("bot"), self.jar, {}, 25565)
                 self.assertEqual(row["status"], "passed", row)
                 self.assertIn(self.tests / (row["scenario"] + ".txt"), launch.call_args.args[0])
+                self.assertEqual(launch.call_args.kwargs["env"], {"MODDEDMC_TESTKIT_RIGS": "0"})
                 self.assertTrue(Path(row["directory"]).is_file())
+        self.assertFalse(list(trial.glob("audio-*")))
         self.assertEqual(len({r["directory"] for r in batch["cases"]}), 3)
         saved = self.root / "results.json"
         for row in batch["cases"]:
@@ -225,6 +244,33 @@ class ClientTrials(unittest.TestCase):
         for bad in ("doors//open", "doors/../open", "./open", "/open", "*/open", r"doors\open", "c:/open"):
             with self.subTest(bad=bad), self.assertRaisesRegex(ValueError, "expected client scenario"):
                 port_clients.scenes([bad], {"garden"})
+
+    def test_direct_warm_reports_are_diagnostic_even_with_green_steps(self):
+        self.package("garden-addon", [])
+        names = ["warm-a", "warm-b"]
+        for name in names:
+            (self.tests / f"{name}.txt").write_text("client join\ncmd give @a garden:leaf\nstop\n")
+        self.args.scenario = names
+        raw = dict(status="PASS", steps=[dict(step="client join", status="PASS"),
+                                          dict(step="stop", status="PASS")])
+        for code in (0, 7):
+            rows = port_clients.select(self.entries, self.args)["cases"]
+            trial = self.root / f"warm-{code}"
+            def play(command, *, stdout, **kwargs):
+                self.assertEqual(command[1], "client-batch")
+                self.assertEqual(kwargs["env"], {"MODDEDMC_TESTKIT_RIGS": "0"})
+                stdout.write(json.dumps([raw, raw]).encode())
+                return argparse.Namespace(returncode=code)
+            with patch.object(port_clients.subprocess, "run", side_effect=play):
+                port_clients.run_batch(rows, trial, Path("server"), Path("bot"), self.jar, {}, 25565)
+            self.assertEqual([row["status"] for row in rows], ["failed", "failed"])
+            for row in rows:
+                self.assertEqual(row["warm_observation"], dict(qualification="exploratory",
+                                                               aggregate_exit=code, reported_status="PASS"))
+                self.assertEqual(json.loads((trial / "reports" / (row["scenario"] + ".json")).read_bytes()), raw)
+                self.assertIn("fresh equivalence" if code == 0 else "exited with 7", row["first"]["reason"])
+                self.assertNotIn("verified_package_boots", row)
+            self.assertFalse(list(trial.glob("audio-*")))
 
     def test_selection_refuses_an_indirect_suite_before_scanning(self):
         outside = self.root / "outside"

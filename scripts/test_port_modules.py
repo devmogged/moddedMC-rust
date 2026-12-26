@@ -3014,8 +3014,8 @@ class BatchRegistrationProcessProof(JavaFixture):
             (grouped, ("--index-views", "--tables", "--factory-receivers",
                        "--settings-facades")),
         ]
-        prefix = ["java", "-Xmx256m", "-Xlog:os+container=off:stdout",
-                  "-Xlog:os+container=warning:stderr"]
+        prefix = ["java", "-Xmx256m", "-Xlog:all=off:stdout",
+                  "-Xlog:all=warning:stderr"]
         with patch.object(port_classfile.subprocess, "run",
                           wraps=port_classfile.subprocess.run) as cold_launches:
             expected = [port_classfile.read_classes("ReadRegistrations", frames, *options)

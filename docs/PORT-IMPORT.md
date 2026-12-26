@@ -4,13 +4,39 @@ Use Python 3.11 or newer. Point the importer at a local release you have verifie
 
 ## Dispatch an admitted cohort
 
-Use `python scripts/port_batch.py --run-cohort PLAN --sha256 REVIEWED_PLAN_SHA --native-slots 3` on the single operator machine. Three is a measured example, not a default. A cohort is a **finite data DAG**, not shell, a daemon, a PR reviewer, or a substitute for gameplay evidence. Its v1 JSON has `version: 1`, the full reviewed current checkout `revision`, and an ordered `tasks` list. Every task has a unique `id`, `kind` and `after` list of prerequisite IDs. Order is owner priority among eligible work; a blocked branch never cancels independent work. Producers need not wait for a coordinator to dispatch a second cell. Select the highest-impact actionable original mechanics; track discoveries separately.
+For handwritten behavior, find the affected tests before building. Use a verified JAR and the local Rust bindings. For an update, replace the selector with `--against cache/old.jar` to select handlers affected by the release diff.
+
+```sh
+python -B scripts/port_batch.py --capacity
+python -B scripts/port_batch.py cache/alexscaves-2.0.2.jar --port-dir mods/alexscaves --verify-actions --select 'mechanic:*Geothermal*' --list-scenarios --json
+```
+
+Listing checks package dependencies without building. Check `unlinked` and `client` separately. Missing links and blocked scenarios need attention even if all runnable tests pass. A selector such as `rust:alexscaves/src/formations.rs` works for a changed Rust file.
+
+With a clean, fixed checkout and an exact immutable kit, draft a native batch. Reserve a disjoint range with two ports per case across all worktrees. Use a fresh ignored directory. The command below only prepares files.
+
+```sh
+python -B scripts/port_batch.py --prepare-native cache/geothermal --jar cache/alexscaves-2.0.2.jar --port-dir mods/alexscaves --select 'mechanic:*Geothermal*' --server /kit/pack-dev --bot /kit/moddedmc-bot --mods-directory /kit/mods --port-number 31000
+```
+
+Alternatively replace the JAR, port and selector with repeated `--scenario NAME` arguments for trusted local fixtures. Group cases by exact package set. Each case must explicitly declare the whole kit before boot. Seeds come from tracked fixtures and default to 12345. Repeat `--asset-jar PATH` only for approved original assets. Python v3 checks strict runner compatibility during preparation. Supply `--pwsh /absolute/path/to/pwsh` for a reviewed v2 batch when needed. Unsupported inputs still require the ordinary runner.
+
+Independently review `native.json`, `cohort.json`, the intended cases, revision, ports and pins. The printed file digest identifies the draft. Use the approved digest to run it once. On reconnect use the second command alone.
+
+```sh
+python -B scripts/port_batch.py --run-cohort cache/geothermal/cohort.json --sha256 REVIEWED_PLAN_SHA
+python -B scripts/port_batch.py --run-cohort cache/geothermal/cohort.json --sha256 REVIEWED_PLAN_SHA --status
+```
+
+Status shows the recorded PID, queue time after eligibility, elapsed run time including setup, worker counts, receipts and first failure where available. A recorded PID alone cannot establish liveness. An unconfirmed result needs reconciliation before any retry. Check the original log and change the failing input or environment before preparing another attempt. Work on independent cases while blocked. Record new mechanics as discovered.
+
+The v1 cohort JSON contains `version: 1`, the full reviewed current checkout `revision`, and a finite ordered `tasks` list. Every task has a unique `id`, `kind` and `after` list of prerequisite IDs. Order gives owner priority among eligible work. A blocked branch leaves independent work available.
 
 | kind | Additional fields and effect |
 | --- | --- |
 | `check` | `package`: mod directory; resolves its actual Cargo package and runs only `cargo check --locked -p`. Never a whole-workspace build. |
 | `modules` | `package, release`: check locked importer-generated modules without writing. A file pin is `{"path":"/absolute/file","sha256":"<64 hex>"}`. |
-| `native` | `manifest` file pin, absolute `pwsh`, `jobs`. Uses the actual pinned Native runner and per-case receipts. Native v1 behavior unchanged; v2 adds exactly `"profile":"importer"` for Java compression and default simulation distance 4 and the fixture-authored seed (12345 otherwise). Use the ordinary runner for unsupported fixture inputs. |
+| `native` | `manifest` file pin, absolute `pwsh` for v1/v2 or `python` for v3, and positive `jobs`. v2 and v3 use `"profile":"importer"`, Java compression, default simulation distance 4 and the authored seed. v3 requires strict boot and normal stop evidence. |
 | `stock` | `scenario` (fixture name relative to tests/client without .txt), `port, rigs` (bool), `harness` file pin, `rig` with approved absolute `gradle_home` and exact `java, pwsh, companion` file pins for the actual offline client, `kit` with the same `server, bot, mods_directory, packages, asset_jars` fields as the Native plan. The Linux stock cohort needs an exact packaged-only kit (empty asset_jars); use the approved offline client/audio environment; the harness owns its X display. The ordinary client harness runs; every reported step and a real client action must pass. Retained package digests and each true pre-ready boot log must match; if the qualified rig pins are unavailable, use the established offline launcher rather than guessing. |
 
 Use disjoint server/adjacent port pairs. Native tasks reclaim successful worlds by default; use optional `keep: true` only for bounded physical diagnosis. Each stock run or scoped offline Cargo job occupies the game budget alone; independent small Native jobs can backfill the measured width. No concurrent codegen by default; `--overlap-modules` allows one light read-only generation check beside Native (never stock or Cargo) **only after measurement**. Once eligible, an earlier stock/check reserves the next full budget; later Native cases cannot starve it. No duplicate semantic case with different port/label/manifest filename in the same cohort. Keep the source checkout fixed until each Native child has written admitted.json, and while any source-dependent stock/check/modules is pending or active. Act autonomously within the owner-approved project scope; no new access or publication is implied. Existing per-case, raw client and per-process logs remain authoritative. Node pass is not a protected ledger closure. Inspect `run/importer-cohorts/<plan identity>/<task>/state.json` for eligible/dispatch/finish times, first failure, and original evidence paths. process.json records the actual child PID/start. No full-workspace checks, mutable live kits, automatic authoring, publication, unconditional retries, credential handling or game jobs while owner storage is mounted. On interruption stop new admissions and finish existing work; on reconnection reconcile actual PIDs and missing terminal receipts before any different plan.
@@ -2964,7 +2990,11 @@ A selected property must receive the original look direction and inversion, dire
 
 ## Fast multi-worker inner loop (Linux / WSL)
 
-On multi-core Linux/WSL workers, use the native Python runners and parallel flags to speed up iterative builds and verification without changing test assertions or final release builds:
+`--capacity` reports available CPU, memory and disk and the estimated widths before contention. Independent release scans, eligible module work, read-only suite generation, native batches and importer tests default to automatic sizing. A paired method comparison keeps its shared reader. Live action and client checks and suite writes default to one worker. Use `-j auto` to opt in on the batch and suite commands. An explicit positive count overrides sizing. `MMC_PORT_JOBS` supplies the batch and suite default.
+
+Automatic sizing respects CPU affinity and Linux cgroup v2 limits. Working sets in `scripts/port_capacity.py` are estimates. A foreground worker can always proceed. Linux processes sharing a user and temporary directory borrow spare CPU slots with nonblocking file locks. Native batches and test modules reassess capacity after completions. Other programs and manually sized runs may still compete for resources. Automatic cohort dispatch keeps the reviewed job count as a ceiling. An explicit `--native-slots N` must fit every task's requested width.
+
+Automatic client parallelism uses existing `MMC_CLIENT_SLOTS` on Linux, defaulting to one. For reviewed cohorts, `--stock-slots N` opts into multiple displays and measured overlap with Native tasks. Each qualified case needs its own complete gameplay, retained report and package boot logs; an earlier case's launcher log does not prove a reused client. Warm reuse needs separately qualified per-case launch authority and fresh equivalence. Direct `--warm-client` / `MMC_PORT_WARM_CLIENT=1` multi-case runs retain diagnostics only and return nonzero rather than report a qualified warm pass; singular fresh cases keep their existing authority. For Linux without audio hardware, use the explicit owned [PulseAudio software playback mode](CLIENT-HARNESS.md) on independent fresh stock cases. It checks the live JVM stream without recording. The pinned Linux native mirror is likewise explicit.
 
 - Set `MMC_PORT_CARGO_PROFILE=dev-pack` for fast incremental mod builds (`opt-level = 1`, `debug = false`, `codegen-units = 256`).
 - `port_trial` automatically dispatches `pack-mod.ps1` and `scenario.ps1` to `scripts/pack_mod.py` and `scripts/fast_scenario.py` (set `MMC_PORT_USE_PWSH=1` to opt out) and batches multi-crate workspace mod builds into a single parallel `cargo build`.
