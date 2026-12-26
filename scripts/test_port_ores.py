@@ -64,6 +64,18 @@ class OreImportTest(unittest.TestCase):
         self.assertEqual(rows["demo:metal"]["configured"], SOURCE)
         self.assertEqual(rows["demo:plant"]["configured"], "inline")
         self.assertEqual(rows["demo:plant"]["states"], ["demo:bud"])
+        # Direct simple_block inventory uses the same state codec, including
+        # modern properties; this evidence does not admit an ore output rule.
+        provider = self.data[inline]["feature"]["config"]["to_place"]
+        for state, expected in [
+            ("demo:bud", ["demo:bud"]),
+            ({"id": "demo:bud", "properties": {"age": "2"}}, ["demo:bud[age=2]"]),
+        ]:
+            provider["state"] = state
+            rows = port_worldgen.inventory(port_ores.Release(self.jar()))
+            self.assertEqual(rows["demo:plant"]["states"], expected)
+        provider["state"] = {"id": "demo:bud", "Properties": {"age": "2"}}
+        self.assertIn("review", port_worldgen.inventory(port_ores.Release(self.jar()))["demo:plant"])
         self.data[TARGET] = self.data[SOURCE]
         self.data[inline]["feature"]["type"] = "demo:custom"
         rows = port_worldgen.inventory(port_ores.Release(self.jar()))
@@ -274,6 +286,42 @@ class OreImportTest(unittest.TestCase):
         for target in invalid:
             with self.subTest(target=target):
                 self.target["target"] = target
+                self.assertIn("review", self.run_import("--write", status=1)["ores"][0])
+                self.assertFalse(self.output.exists())
+
+    def test_modern_default_state_forms_preserve_ore_output_and_staged_shape(self):
+        old = self.jar("legacy-state.jar")
+        self.assertEqual(self.run_import("--write")["pending"], 3)
+        for state in ["demo:metal", {"id": "demo:metal"}]:
+            with self.subTest(state=state):
+                previous = (self.output / TARGET).read_bytes()
+                self.target["state"] = state
+                report = self.run_import("--check", "--against", old, status=1)
+                self.assertEqual(report["ores"][0]["blocks"], ["demo:metal"])
+                self.assertEqual(report["ores"][0]["status"][TARGET], "update")
+                self.assertEqual((self.output / TARGET).read_bytes(), previous)
+                self.assertEqual(self.run_import("--write", "--against", old)["pending"], 1)
+                expected = (json.dumps(self.data[SOURCE], indent=2, ensure_ascii=False) + "\n").encode()
+                self.assertEqual((self.output / TARGET).read_bytes(), expected)
+                self.assertEqual(self.run_import("--check")["pending"], 0)
+                rows = port_worldgen.inventory(port_ores.Release(self.jar()))
+                self.assertEqual(rows["demo:metal"]["states"], ["demo:metal"])
+                old = self.jar("next-state.jar")
+
+    def test_default_ore_policy_does_not_admit_properties_or_ambiguous_aliases(self):
+        for state in [
+            {"Name": "demo:metal", "Properties": {}},
+            {"id": "demo:metal", "properties": {"lit": "false"}},
+            {"id": "demo:metal", "properties": {}},
+            {"Name": "demo:metal", "id": "demo:metal"},
+            {"id": "demo:metal", "Properties": {}},
+            {"Name": "demo:metal", "properties": {}},
+            {"id": "demo:metal", "extra": True},
+            {"id": "demo:unknown"}, {"id": "other:metal"},
+            "demo:unknown", "other:metal", "#demo:metal", True, None,
+        ]:
+            with self.subTest(state=state):
+                self.target["state"] = state
                 self.assertIn("review", self.run_import("--write", status=1)["ores"][0])
                 self.assertFalse(self.output.exists())
 
