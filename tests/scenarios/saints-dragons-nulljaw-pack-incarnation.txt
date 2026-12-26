@@ -27,6 +27,8 @@ cmd summon minecraft:spider 1009.5 224 1032.5 {UUID:[I;189,0,0,2],Tags:["pack_a"
 cmd summon minecraft:spider 1055.5 224 1032.5 {UUID:[I;189,0,0,3],Tags:["pack_b"],PersistenceRequired:1b,NoGravity:1b,NoAI:1b,OnGround:0b,Motion:[0.0d,0.0d,0.0d],Rotation:[0.0f,0.0f],data:{moddedmc:{mob:"saintsdragons:nulljaw",state:[B;119b,105b,108b,100b]},"saintsdragons:appearance":{female:0b,variant:0b}}}
 cmd summon minecraft:spider 1032.5 224 1032.5 {UUID:[I;189,0,0,1],Tags:["pack_follower"],PersistenceRequired:1b,NoGravity:1b,NoAI:1b,OnGround:0b,Motion:[0.0d,0.0d,0.0d],data:{moddedmc:{mob:"saintsdragons:nulljaw",state:[B;119b,105b,108b,100b]},"saintsdragons:appearance":{female:1b,variant:0b}}}
 await-cmd 15 ^Test passed$ && execute if entity @e[tag=pack_a,nbt={UUID:[I;189,0,0,2],data:{moddedmc:{mob:"saintsdragons:nulljaw",state:[B;119b,105b,108b,100b]},"saintsdragons:appearance":{female:0b}}}] if entity @e[tag=pack_b,nbt={UUID:[I;189,0,0,3],data:{moddedmc:{mob:"saintsdragons:nulljaw",state:[B;119b,105b,108b,100b]},"saintsdragons:appearance":{female:0b}}}] if entity @e[tag=pack_follower,nbt={UUID:[I;189,0,0,1],data:{moddedmc:{mob:"saintsdragons:nulljaw",state:[B;119b,105b,108b,100b]},"saintsdragons:appearance":{female:1b}}}]
+await-cmd 12 ^Test passed$ && execute if entity @e[tag=pack_a,x=1009.5,y=224,z=1032.5,distance=..0.3,nbt={NoAI:1b,NoGravity:1b}] if entity @e[tag=pack_b,x=1055.5,y=224,z=1032.5,distance=..0.3,nbt={NoAI:1b,NoGravity:1b}]
+await-cmd 12 ^Test passed(?:\. Count: 1)?$ && execute if entity @e[tag=pack_follower,x=1032.5,y=224,z=1032.5,distance=..0.3]
 cmd data merge entity @e[tag=pack_a,limit=1] {Health:60.0f}
 cmd data merge entity @e[tag=pack_b,limit=1] {Health:25.0f}
 await-cmd 10 following entity data: 60(?:\.0+)?f$ && data get entity @e[tag=pack_a,limit=1] Health
@@ -41,6 +43,8 @@ await-cmd 20 ^Test passed(?:\. Count: 1)?$ && execute if entity @e[tag=pack_foll
 # Same actual actor, new health ranking, same starting geometry. Stickiness still wins.
 cmd tp @e[tag=pack_follower,limit=1] 1032.5 224 1032.5
 cmd data merge entity @e[tag=pack_follower,limit=1] {Motion:[0.0d,0.0d,0.0d]}
+await-cmd 12 ^Test passed$ && execute if entity @e[tag=pack_a,x=1009.5,y=224,z=1032.5,distance=..0.3,nbt={NoAI:1b,NoGravity:1b}] if entity @e[tag=pack_b,x=1055.5,y=224,z=1032.5,distance=..0.3,nbt={NoAI:1b,NoGravity:1b}]
+await-cmd 12 ^Test passed(?:\. Count: 1)?$ && execute if entity @e[tag=pack_follower,x=1032.5,y=224,z=1032.5,distance=..0.3]
 cmd data merge entity @e[tag=pack_a,limit=1] {Health:35.0f}
 cmd data merge entity @e[tag=pack_b,limit=1] {Health:65.0f}
 await-cmd 10 following entity data: 35(?:\.0+)?f$ && data get entity @e[tag=pack_a,limit=1] Health
@@ -66,6 +70,8 @@ await-cmd 90 ^Test passed$ && execute if loaded 1009 224 1032 if loaded 1025 224
 await-cmd 60 ^Test passed$ && execute if entity @e[tag=pack_follower,x=1032.5,y=224,z=1032.5,distance=..0.3,nbt={UUID:[I;189,0,0,1],NoAI:1b,data:{"saintsdragons:appearance":{female:1b}}}] if entity @e[tag=pack_a,nbt={UUID:[I;189,0,0,2],NoAI:1b}] if entity @e[tag=pack_b,nbt={UUID:[I;189,0,0,3],NoAI:1b}]
 cmd tick freeze
 await 15 The game is frozen
+await-cmd 12 ^Test passed$ && execute if entity @e[tag=pack_a,x=1009.5,y=224,z=1032.5,distance=..0.3,nbt={NoAI:1b,NoGravity:1b}] if entity @e[tag=pack_b,x=1055.5,y=224,z=1032.5,distance=..0.3,nbt={NoAI:1b,NoGravity:1b}]
+await-cmd 12 ^Test passed(?:\. Count: 1)?$ && execute if entity @e[tag=pack_follower,x=1032.5,y=224,z=1032.5,distance=..0.3]
 await-cmd 10 following entity data: 35(?:\.0+)?f$ && data get entity @e[tag=pack_a,limit=1] Health
 await-cmd 10 following entity data: 65(?:\.0+)?f$ && data get entity @e[tag=pack_b,limit=1] Health
 cmd summon minecraft:item 1033.5 224 1035.5 {Item:{id:"minecraft:stick",count:1},Age:0s,PickupDelay:32767s,NoGravity:1b,Tags:["pack_clock_after"]}
@@ -76,6 +82,6 @@ await-cmd 20 entity data: 45s$ && data get entity @e[tag=pack_clock_after,limit=
 # A newly loaded actor with the same stored UUID must reselect healthier male B.
 await-cmd 20 ^Test passed(?:\. Count: 1)?$ && execute if entity @e[tag=pack_follower,x=1036,y=219,z=1024,dx=21,dy=14,dz=15]
 cmd tick unfreeze
-reject-log (?i)panicked|failed to register|\[bot\] error
 bot quit
 stop
+reject-log (?i)panicked|failed to register|\[bot\] error
