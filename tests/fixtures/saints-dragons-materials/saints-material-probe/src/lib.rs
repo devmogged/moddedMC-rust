@@ -57,11 +57,20 @@ fn observed(
     let [color, reference_color] = colors.as_slice() else {
         return None;
     };
-    if *color < 0 || *reference_color < 0 {
+    // The observed loaded WORLD_SURFACE cell is already exact. Native map
+    // color ID zero deliberately returns -1 (transparent), not an RGB value.
+    let own_color = if *color == -1 {
+        "none".to_owned()
+    } else if (0..=0x00ff_ffff).contains(color) {
+        format!("{color:06x}")
+    } else {
+        return None;
+    };
+    if !(0..=0x00ff_ffff).contains(reference_color) {
         return None;
     }
     Some(format!(
-        "material {name} hardness={hardness} resistance={resistance} template_hardness={reference_hardness} template_resistance={reference_resistance} same_hardness={} same_resistance={} color={color:06x} reference={reference_color:06x} same_color={}",
+        "material {name} hardness={hardness} resistance={resistance} template_hardness={reference_hardness} template_resistance={reference_resistance} same_hardness={} same_resistance={} color={own_color} reference={reference_color:06x} same_color={}",
         hardness == reference_hardness,
         resistance == reference_resistance,
         color == reference_color,
@@ -110,6 +119,17 @@ impl Mod for MaterialProbe {
             };
             let Some(line) = observed(content, world, 1025 + index, row) else {
                 command.reply(&format!("material unavailable {}", row.0));
+                for (name, z) in [(row.0, 1025), (row.1, 1027), (row.2, 1029)] {
+                    let x = 1025 + index;
+                    let pos = Pos { x, y: 300, z };
+                    command.reply(&format!(
+                        "material cell {name} state={:?} surface={:?}",
+                        world
+                            .block_state(pos)
+                            .and_then(|id| content.describe_state(id)),
+                        world.surface_height(x, z, moddedmc_api::abi::heightmap::WORLD_SURFACE),
+                    ));
+                }
                 return 0;
             };
             command.reply(&line);
