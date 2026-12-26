@@ -476,6 +476,20 @@ struct PlacedCarrier {
     facing: HorizontalFacing,
     waterlogged: bool,
     stack: Vec<u8>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pickup_return: Option<PickupReturn>,
+}
+
+/// A carried Survival deployment may restore the same physical inventory
+/// slot to its original player, even after rolling or restarting.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+struct PickupReturn {
+    owner: [u8; 16],
+    slot: u8,
+}
+
+const fn admitted_carrier_slot(slot: usize) -> bool {
+    slot < 36 || slot == 38 || slot == 40
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -518,6 +532,9 @@ impl Store {
             };
             carrier_id == id
                 && !placement.dimension.is_empty()
+                && placement
+                    .pickup_return
+                    .is_none_or(|source| admitted_carrier_slot(usize::from(source.slot)))
                 && self
                     .bags
                     .get(&id)
@@ -549,7 +566,10 @@ impl Store {
         creative: bool,
     ) -> Option<(u64, Vec<Vec<u8>>)> {
         if slots.len() != 41
-            || !(slot < 36 || slot == 38 || slot == 40)
+            || !admitted_carrier_slot(slot)
+            || placement
+                .pickup_return
+                .is_some_and(|source| creative || usize::from(source.slot) != slot)
             || slots.get(slot)? != &placement.stack
             || placement.dimension.is_empty()
             || self.placed.values().any(|existing| {
@@ -661,7 +681,8 @@ impl Store {
         Some(root)
     }
 
-    /// Pick up only the exact observed placed wrapper into an empty main hand.
+    /// Pick up only the exact observed placed wrapper via an empty main hand.
+    /// Prefer the original empty slot for a carried deployment of this player.
     /// No inventory page is copied or cleared; the same storage id is returned.
     fn plan_pickup(
         &mut self,
@@ -670,6 +691,7 @@ impl Store {
         selected: usize,
         cursor: &[u8],
         admin: bool,
+        picker: Option<[u8; 16]>,
     ) -> Option<Vec<Vec<u8>>> {
         let (id, tier) = single_bag(&expected.stack)?;
         if slots.len() != 41
@@ -693,8 +715,14 @@ impl Store {
         {
             return None;
         }
+        let destination = expected
+            .pickup_return
+            .filter(|source| picker == Some(source.owner))
+            .map(|source| usize::from(source.slot))
+            .filter(|&slot| admitted_carrier_slot(slot) && slots[slot].is_empty())
+            .unwrap_or(selected);
         let mut replacement = slots.to_vec();
-        replacement[selected] = expected.stack.clone();
+        replacement[destination] = expected.stack.clone();
         self.placed.remove(&id);
         Some(replacement)
     }

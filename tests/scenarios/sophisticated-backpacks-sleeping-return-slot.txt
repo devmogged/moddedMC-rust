@@ -1,0 +1,214 @@
+# Carried Survival deployment must remember the original paid hotbar slot
+# across cold boots and a physical roll. Actual pickup still needs empty hand.
+mods target\mods\sophisticated-backpacks.mmc
+start
+await 15 sophisticated_backpacks ready
+botstart tester
+await 15 \[bot\] joined as tester
+cmd op tester
+cmd difficulty peaceful
+cmd gamerule minecraft:advance_time false
+cmd time set day
+cmd tp tester 3005.5 300 3007.5 180 -30
+await 10 \[bot\] teleported to .*3005\.5.*3007\.5
+await-cmd 15 ^Test passed$ && execute if loaded 3005 300 3005
+cmd fill 3000 299 3000 3007 299 3007 minecraft:stone
+cmd gamemode survival tester
+cmd spawnpoint tester 3002 300 3002
+cmd item replace entity tester hotbar.0 with sophisticatedbackpacks:netherite_backpack
+cmd item replace entity tester hotbar.2 with minecraft:diamond 3
+cmd item replace entity tester hotbar.1 with sophisticatedbackpacks:sleeping_upgrade
+await-cmd 8 ^Test passed$ && execute if data entity tester Inventory[{Slot:1b,id:"sophisticatedbackpacks:sleeping_upgrade"}]
+bot hotbar 0
+bot use-item main
+bot expect inventory-within 10 menu 90
+bot inventory-click 83 shift-left
+bot expect inventory-within 10 slot 0 minecraft:diamond 3
+await 12 expect inventory ok slot 0 diamond 3
+bot inventory-click 49 left
+bot expect inventory-within 10 slot 45 minecraft:arrow 1
+bot inventory-click 82 shift-left
+bot expect inventory-within 10 slot 0 minecraft:paper 1
+await 12 expect inventory ok slot 0 paper 1
+bot inventory-close
+await-cmd 8 ^Test passed$ && execute unless data entity tester Inventory[{id:"sophisticatedbackpacks:sleeping_upgrade"}]
+bot use-item main
+bot expect inventory-within 10 menu 90
+bot inventory-click 49 left
+bot expect inventory-within 10 slot 10 minecraft:red_bed 1
+await 12 expect inventory ok slot 10 red_bed 1
+bot inventory-click 10 left
+await 10 Look at the ground to deploy the sleeping bag
+await-cmd 8 ^Test passed$ && execute if data entity tester Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack"}]
+bot inventory-close
+# A valid carrier position with no supported bed layout must leave the held bag intact.
+cmd fill 3004 299 3004 3006 299 3006 minecraft:air
+cmd setblock 3005 299 3005 minecraft:stone
+await-cmd 8 ^Test passed$ && execute if block 3005 299 3005 minecraft:stone if block 3005 299 3004 minecraft:air
+cmd tp tester 3005.5 300 3007.5 180 40
+await 10 \[bot\] teleported to .*3005\.5.*3007\.5
+bot use-item main
+bot expect inventory-within 10 menu 90
+bot inventory-click 49 left
+bot expect inventory-within 10 slot 10 minecraft:red_bed 1
+await 12 expect inventory ok slot 10 red_bed 1
+bot inventory-click 10 left
+await 10 No space to deploy the sleeping bag
+await-cmd 8 ^Test passed$ && execute if block 3005 300 3005 minecraft:air if data entity tester Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack"}]
+cmd fill 3004 299 3004 3006 299 3006 minecraft:stone
+await-cmd 8 ^Test passed$ && execute if block 3005 299 3004 minecraft:stone
+bot inventory-click 10 left
+await-cmd 12 ^Test passed$ && execute if block 3005 300 3005 sophisticatedbackpacks:netherite_backpack_block
+await-cmd 8 ^Test passed$ && execute if block 3005 300 3004 sophisticatedbackpacks:sleeping_bag[facing=south,part=head,occupied=false] if block 3005 300 3003 sophisticatedbackpacks:sleeping_bag[facing=south,part=foot,occupied=false]
+await-cmd 8 ^Test passed$ && execute unless data entity tester Inventory[{id:"sophisticatedbackpacks:netherite_backpack"}]
+bot quit
+stop
+start
+await 15 sophisticated_backpacks ready
+botstart tester
+await 15 \[bot\] joined as tester
+await-cmd 15 ^Test passed$ && execute if loaded 3005 300 3005 if block 3005 300 3005 sophisticatedbackpacks:netherite_backpack_block
+await-cmd 8 ^Test passed$ && execute unless data entity tester Inventory[{id:"sophisticatedbackpacks:netherite_backpack"}]
+# Observe the actual reloaded bed and paid carrier before rolling using
+# the live placed menu. The key-ray roll is a separate entrance, not tested here.
+await-cmd 12 ^Test passed$ && execute if block 3005 300 3004 sophisticatedbackpacks:sleeping_bag[facing=south,part=head,occupied=false] if block 3005 300 3003 sophisticatedbackpacks:sleeping_bag[facing=south,part=foot,occupied=false]
+await-cmd 8 ^Test passed$ && execute if data block 3005 300 3004 {color:7308696}
+cmd tp tester 3005.5 300 3007.5 180 40
+await 10 \[bot\] teleported to .*3005\.5.*3007\.5
+bot hotbar 0
+bot use 3005 300 3005 south
+bot expect inventory-within 10 menu 90
+await 12 expect inventory ok menu 90
+bot expect inventory-within 10 slot 0 minecraft:diamond 3
+await 12 expect inventory ok slot 0 diamond 3
+bot inventory-click 49 left
+bot expect inventory-within 10 slot 10 minecraft:red_bed 1
+await 12 expect inventory ok slot 10 red_bed 1
+bot inventory-click 10 left
+await-cmd 12 ^Test passed$ && execute if block 3005 300 3003 minecraft:air if block 3005 300 3004 minecraft:air if block 3005 300 3005 sophisticatedbackpacks:netherite_backpack_block
+await-cmd 8 ^Test passed$ && execute unless data entity tester Inventory[{id:"sophisticatedbackpacks:netherite_backpack"}]
+bot inventory-close
+await 10 did: inventory-close
+bot quit
+stop
+start
+await 15 sophisticated_backpacks ready
+botstart tester
+await 15 \[bot\] joined as tester
+cmd tp tester 3005.5 300 3007.5 180 40
+await 10 \[bot\] teleported to .*3005\.5.*3007\.5
+await-cmd 15 ^Test passed$ && execute if block 3005 300 3005 sophisticatedbackpacks:netherite_backpack_block if block 3005 300 3004 minecraft:air if block 3005 300 3003 minecraft:air
+bot hotbar 3
+bot input sneak
+await 10 did: input sneak
+await-cmd 12 ^Test passed$ && execute if data entity tester {SelectedItemSlot:3} unless data entity tester Inventory[{Slot:0b}] unless data entity tester Inventory[{Slot:3b}]
+wait 0.5
+bot use 3005 300 3005 south
+await 10 did: use 3005 300 3005 south
+await-cmd 10 ^Test passed$ && execute if block 3005 300 3005 minecraft:air if block 3005 300 3004 minecraft:air if block 3005 300 3003 minecraft:air
+await-cmd 8 Found 1 matching item && clear tester sophisticatedbackpacks:netherite_backpack 0
+# RETURN_SLOT_DISCRIMINATOR_START
+await-cmd 12 ^Test passed$ && execute if data entity tester Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack"}] unless data entity tester Inventory[{Slot:3b}]
+bot hotbar 0
+# RETURN_SLOT_DISCRIMINATOR_END
+bot input none
+wait 0.5
+bot use-item main
+bot expect inventory-within 10 menu 90
+await 12 expect inventory ok menu 90
+bot expect inventory-within 10 slot 0 minecraft:diamond 3
+await 12 expect inventory ok slot 0 diamond 3
+bot inventory-click 49 left
+bot expect inventory-within 10 slot 10 minecraft:red_bed 1
+await 12 expect inventory ok slot 10 red_bed 1
+bot inventory-close
+bot quit
+stop
+start
+await 15 sophisticated_backpacks ready
+botstart tester
+await 15 \[bot\] joined as tester
+await-cmd 8 Found 1 matching item && clear tester sophisticatedbackpacks:netherite_backpack 0
+# RETURN_SLOT_DISCRIMINATOR_RESTART_START
+await-cmd 12 ^Test passed$ && execute if data entity tester Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack"}] unless data entity tester Inventory[{Slot:3b}]
+bot hotbar 0
+# RETURN_SLOT_DISCRIMINATOR_RESTART_END
+bot use-item main
+bot expect inventory-within 10 menu 90
+await 12 expect inventory ok menu 90
+bot expect inventory-within 10 slot 0 minecraft:diamond 3
+await 12 expect inventory ok slot 0 diamond 3
+bot inventory-close
+await 10 did: inventory-close
+
+# Move the same marked bag from its proven return slot into native chest
+# equipment using actual inventory actions. Both products now deploy from38.
+# CHEST_RETURN_SOURCE_MOVE_START
+bot inventory-click 36 left
+# CHEST_RETURN_SOURCE_MOVE_END
+bot expect inventory-within 10 cursor sophisticatedbackpacks:netherite_backpack 1
+await 12 expect inventory ok cursor .*netherite_backpack 1
+bot inventory-click 6 left
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 expect inventory ok cursor air 0
+await-cmd 12 ^Test passed$ && execute if data entity tester Inventory[{Slot:102b,id:"sophisticatedbackpacks:netherite_backpack"}] unless data entity tester Inventory[{Slot:0b}] unless data entity tester Inventory[{Slot:3b}]
+bot hotbar 5
+await-cmd 8 ^Test passed$ && execute if data entity tester {SelectedItemSlot:5} if data entity tester Inventory[{Slot:102b,id:"sophisticatedbackpacks:netherite_backpack"}] unless data entity tester Inventory[{Slot:5b}]
+cmd tp tester 3005.5 300 3007.5 180 40
+await 10 \[bot\] teleported to .*3005\.5.*3007\.5
+bot look 180 40
+await 10 did: look 180 40
+await-cmd 10 following entity data: \[-?180(?:\.0+)?f, 40(?:\.0+)?f\]$ && data get entity tester Rotation
+# Real open-backpack action searches the worn/chest inventory. The only bag
+# is at physical slot38 and observed in the resulting cargo menu.
+bot action sophisticatedbackpacks:open_backpack pressed
+bot expect inventory-within 10 menu 90
+await 12 expect inventory ok menu 90
+bot expect inventory-within 10 slot 0 minecraft:diamond 3
+await 12 expect inventory ok slot 0 diamond 3
+bot inventory-click 49 left
+bot expect inventory-within 10 slot 10 minecraft:red_bed 1
+await 12 expect inventory ok slot 10 red_bed 1
+bot inventory-click 10 left
+await-cmd 12 ^Test passed$ && execute if block 3005 300 3005 sophisticatedbackpacks:netherite_backpack_block if block 3005 300 3004 sophisticatedbackpacks:sleeping_bag[part=head] if block 3005 300 3003 sophisticatedbackpacks:sleeping_bag[part=foot] unless data entity tester Inventory[{id:"sophisticatedbackpacks:netherite_backpack"}]
+bot inventory-close
+await 10 did: inventory-close
+cmd tp tester 3005.5 300 3007.5 180 40
+await 10 \[bot\] teleported to .*3005\.5.*3007\.5
+bot input sneak
+await 10 did: input sneak
+await-cmd 12 ^Test passed$ && execute if data entity tester {SelectedItemSlot:5} unless data entity tester Inventory[{Slot:102b}] unless data entity tester Inventory[{Slot:5b}]
+wait 0.5
+bot use 3005 300 3005 south
+await 10 did: use 3005 300 3005 south
+await-cmd 10 ^Test passed$ && execute if block 3005 300 3005 minecraft:air if block 3005 300 3004 minecraft:air if block 3005 300 3003 minecraft:air
+await-cmd 8 Found 1 matching item && clear tester sophisticatedbackpacks:netherite_backpack 0
+# CHEST_RETURN_DISCRIMINATOR_START
+await-cmd 12 ^Test passed$ && execute if data entity tester Inventory[{Slot:102b,id:"sophisticatedbackpacks:netherite_backpack"}] unless data entity tester Inventory[{Slot:5b}]
+# CHEST_RETURN_DISCRIMINATOR_END
+bot input none
+wait 0.5
+# CHEST_RETURN_RECEIPT_MOVE_START
+bot inventory-click 6 left
+# CHEST_RETURN_RECEIPT_MOVE_END
+bot expect inventory-within 10 cursor sophisticatedbackpacks:netherite_backpack 1
+await 12 expect inventory ok cursor .*netherite_backpack 1
+bot inventory-click 43 left
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 expect inventory ok cursor air 0
+await-cmd 12 ^Test passed$ && execute if data entity tester Inventory[{Slot:7b,id:"sophisticatedbackpacks:netherite_backpack"}] unless data entity tester Inventory[{Slot:102b}] unless data entity tester Inventory[{Slot:5b}]
+await-cmd 8 Found 1 matching item && clear tester sophisticatedbackpacks:netherite_backpack 0
+bot hotbar 7
+bot use-item main
+bot expect inventory-within 10 menu 90
+await 12 expect inventory ok menu 90
+bot expect inventory-within 10 slot 0 minecraft:diamond 3
+await 12 expect inventory ok slot 0 diamond 3
+bot inventory-click 49 left
+bot expect inventory-within 10 slot 10 minecraft:red_bed 1
+await 12 expect inventory ok slot 10 red_bed 1
+bot inventory-close
+await 10 did: inventory-close
+bot quit
+stop
+reject-log (?i)panicked|clicked invalid slot|failed to register|\[bot\] error:
