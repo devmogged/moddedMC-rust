@@ -70,6 +70,9 @@ cmd attribute @e[tag=earned,limit=1] minecraft:attack_damage base get
 await 10 is 1\.0[56]
 cmd attribute @e[tag=earned,limit=1] minecraft:movement_speed base get
 await 10 is 0\.25[45]
+# An earned base can coexist with spawn bonuses and active effects.
+cmd data get entity @e[tag=earned,limit=1] attributes[{id:"minecraft:attack_damage"}].base
+await 12 entity data: 1\.0599999[0-9]+d$
 cmd data get entity @e[type=recruits:recruit_shieldman,tag=earned,limit=1] UUID
 await 15 entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]
 cmd save-all flush
@@ -87,8 +90,8 @@ cmd attribute @e[tag=earned,limit=1] minecraft:attack_damage base get
 await 12 The base value of attribute Attack Damage.*is 1\.0599999[0-9]+$
 cmd attribute @e[tag=earned,limit=1] minecraft:movement_speed base get
 await 12 The base value of attribute Speed.*is 0\.255$
-cmd data get entity @e[tag=earned,limit=1] attributes[{id:"minecraft:attack_damage"}]
-await 12 entity data: \{base: 1\.0599999[0-9]+d, id: "minecraft:attack_damage"\}
+cmd data get entity @e[tag=earned,limit=1] attributes[{id:"minecraft:attack_damage"}].base
+await 12 entity data: 1\.0599999[0-9]+d$
 botstart alice
 await 30 \[bot\] joined as alice
 bot physics manual
