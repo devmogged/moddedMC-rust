@@ -518,8 +518,10 @@ The schema is:
   selection, completion, flush and stop), `monitor` (timed samples),
   `coverage` (actual selected before/after count report), and
   `saved_manifest` (retained stopped-save hash inventory). Java additionally
-  has `fabric_launcher` and `java_runtime`. No links, duplicate roles,
-  missing files or fallback paths are accepted.
+  has `fabric_launcher` and `java_runtime`. No symlink/reparse redirects,
+  duplicate path or physical-file roles, missing files or fallback paths
+  are accepted. This is a trusted directory check, not an isolation
+  sandbox against concurrent writers or external hardlink aliases.
 
 ```sh
 python scripts/pregen_receipt.py /approved/local/pair/receipt.json

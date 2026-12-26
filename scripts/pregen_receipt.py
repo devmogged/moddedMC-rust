@@ -285,7 +285,7 @@ def main():
     args = parser.parse_args()
     try:
         result = verify(load_receipt(args.receipt), args.receipt.absolute().parent)
-    except (OSError, ValueError, RecursionError) as exc:
+    except (OSError, ValueError, RuntimeError) as exc:
         print(f"Receipt refused: {exc}", file=sys.stderr)
         return 2
     print(json.dumps(result, indent=2, allow_nan=False))
