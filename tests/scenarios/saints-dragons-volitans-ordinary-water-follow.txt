@@ -32,6 +32,10 @@ cmd tp @e[tag=stock_swimmer,limit=1] 1005.5 200 1024.5
 await 10 Teleported Ravager
 cmd item replace entity tester weapon.offhand with saintsdragons:creative_dragon_tame_meal
 await 10 Replaced a slot on tester with
+# Wait for the actual tracked carrier, rather than trying to click immediately after teleport.
+await-cmd 10 following entity data: 119b$ && data get entity @e[tag=stock_swimmer,limit=1] data.moddedmc.state[0]
+bot expect entity-within 15 minecraft:ravager near 1005.5 200 1024.5 within 1 count 1
+await 20 \[bot\] expect entity ok minecraft:ravager
 bot use-entity ravager 1005.5 200 1024.5 off
 await 30 Dragon tamed\.
 await-cmd 10 following entity data: 1b$ && data get entity @e[tag=stock_swimmer,limit=1] data.moddedmc.state[0]
