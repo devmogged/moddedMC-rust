@@ -133,8 +133,17 @@ MMC_CLIENT_OFFLINE=1 GRADLE_USER_HOME="$APPROVED_GRADLE_HOME" \
     --bot "$BOT" --run-root cache/linux-client --port 25612
 ```
 
-On a test machine without an audio device, the pinned OpenAL Soft native can
-mix to a real PCM file. Use the process-only `ALSOFT_DRIVERS=wave` and point
+On provisioned headless Linux, explicitly select `MMC_CLIENT_HEADLESS_AUDIO=pulse`
+(or `rig.headless_audio: "pulse"` in an importer cohort). The offline launcher
+owns a private foreground PulseAudio socket, cookie and virtual playback sink;
+no ambient audio override, shared Gradle daemon, network listener or recording.
+OpenAL uses its real Pulse backend, not its null driver, and must open an unmuted,
+uncorked stream belonging to the authenticated game JVM. Retain normal sound
+and render assertions. This is software mixer readiness, not a physical audio
+or captured-sound claim. Provision the local `pulseaudio` and `pactl` code tools.
+
+For a separately authorized nonmusical playback diagnostic, the pinned OpenAL Soft
+native can mix to a real PCM file. Use the process-only `ALSOFT_DRIVERS=wave` and point
 `ALSOFT_CONF` to an isolated configuration such as:
 
 ```ini

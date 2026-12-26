@@ -295,7 +295,30 @@ def stock_native_mirror_receipt(log, spec):
     _stock_require(marks and all(line == marker for line in marks), "stock launcher did not verify the planned Linux native mirror")
 
 
-def stock_boots(report, trial, kit, scene, *, launcher_origin=None, companion_sha256=None, linux_natives=None):
+def stock_headless_audio_receipt(origin, mode):
+    if mode is None:
+        return
+    _stock_require(mode == "pulse", "unreviewed software audio mode")
+    ready = port_jar.safe_path(origin / "client/ready.json")
+    with ready.open("rb") as stream:
+        raw = stream.read(4097)
+    _stock_require(len(raw) <= 4096, "oversized actual audio readiness receipt")
+    data = json.loads(raw)
+    _stock_require(isinstance(data, dict) and data.get("protocol") == 1
+                   and data.get("host") == "127.0.0.1" and type(data.get("pid")) is int
+                   and data["pid"] > 0, "invalid actual audio readiness receipt")
+    with port_jar.safe_path(origin / "launcher.log").open("rb") as stream:
+        marks = [line.strip() for line in stream if line.strip().startswith(b"[stock-audio]")]
+    match = re.fullmatch(
+        rb"\[stock-audio\] backend=pulse sink=mmc_stock stream=[0-9]+ game-pid=([0-9]+) "
+        rb"mixer=unmuted-uncorked capture=none", marks[0],
+    ) if len(marks) == 1 else None
+    _stock_require(match is not None and int(match[1]) == data["pid"],
+                   "stock launcher did not verify the actual JVM software audio stream")
+
+
+def stock_boots(report, trial, kit, scene, *, launcher_origin=None, companion_sha256=None,
+                linux_natives=None, headless_audio=None):
     """Verify the current exact package set and normal lifecycle on every retained boot."""
     run = stock_run_directory(report, trial, scene)
     if companion_sha256 is not None:
@@ -303,6 +326,7 @@ def stock_boots(report, trial, kit, scene, *, launcher_origin=None, companion_sh
     origin = run if launcher_origin is None else launcher_origin
     _stock_require(port_jar.safe_path(origin / "launcher.log").is_file(), "actual stock launcher log missing")
     stock_native_mirror_receipt(origin / "launcher.log", linux_natives)
+    stock_headless_audio_receipt(origin, headless_audio)
     if origin == run:
         _stock_require("launcher.log" in report["artifacts"], "actual launcher log not in this report")
     else:
@@ -382,7 +406,8 @@ def warm_report_ready(report, scene):
 _STATUS_EXIT = {"PASS": 0, "FAIL": 1, "BLOCKED": 2, "NOT_RUN": 2, "MANUAL_REVIEW": 2}
 
 
-def batch_outcomes(reports, code, scenes, trial, kit, *, companion_sha256=None, linux_natives=None):
+def batch_outcomes(reports, code, scenes, trial, kit, *, companion_sha256=None,
+                   linux_natives=None, headless_audio=None):
     """Validate the complete harness envelope before crediting any case."""
     _stock_require(isinstance(reports, list) and len(reports) == len(scenes) > 0,
                    "stock batch did not return exactly one report per scenario")
@@ -417,10 +442,12 @@ def batch_outcomes(reports, code, scenes, trial, kit, *, companion_sha256=None, 
             if launch["reused"]:
                 _stock_require(receipt == previous_receipt, "warm JVM Companion receipt changed")
             data.update(verified_package_boots=stock_boots(item, trial, kit, scene, launcher_origin=origin,
-                                                           linux_natives=linux_natives),
+                                                           linux_natives=linux_natives, headless_audio=headless_audio),
                         client_launch=dict(origin=str(origin), pid=launch["pid"], reused=launch["reused"]))
             if linux_natives is not None:
                 data["verified_linux_native_mirror"] = linux_natives["sha256"]
+            if headless_audio is not None:
+                data["verified_headless_audio"] = headless_audio
             previous_launch, previous_receipt = identity, receipt
         else:
             previous_launch = previous_receipt = None

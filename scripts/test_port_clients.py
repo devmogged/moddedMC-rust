@@ -102,10 +102,11 @@ class ClientTrials(unittest.TestCase):
             for report in reports:
                 (Path(report["directory"]) / "report.json").write_text(json.dumps(report), encoding="utf-8")
 
-        def verify(code=0, companion="a" * 64, linux_natives=None):
+        def verify(code=0, companion="a" * 64, linux_natives=None, headless_audio=None):
             save()
             return port_clients.batch_outcomes(reports, code, scenarios, trial, kit,
-                                               companion_sha256=companion, linux_natives=linux_natives)
+                                               companion_sha256=companion, linux_natives=linux_natives,
+                                               headless_audio=headless_audio)
 
         data = verify()
         self.assertEqual([item["verified_package_boots"] for item in data], [1, 1])
@@ -117,6 +118,16 @@ class ClientTrials(unittest.TestCase):
         (first / "launcher.log").write_text("actual launcher\n[stock-runtime] native-mirror-sha256=" + pin
                                             + " files=34\n", encoding="utf-8")
         self.assertEqual([item["verified_linux_native_mirror"] for item in verify(linux_natives=mirror)], [pin, pin])
+        self.assertFalse((trial / "case-1/launcher.log").exists())
+        (first / "client/ready.json").write_text(json.dumps({"protocol": 1, "host": "127.0.0.1", "pid": 123}),
+                                                 encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "actual JVM software audio stream"):
+            verify(headless_audio="pulse")
+        with (first / "launcher.log").open("a", encoding="utf-8") as log:
+            log.write("[stock-audio] backend=pulse sink=mmc_stock stream=1 game-pid=123 "
+                      "mixer=unmuted-uncorked capture=none\n")
+        self.assertEqual([item["verified_headless_audio"] for item in verify(headless_audio="pulse")],
+                         ["pulse", "pulse"])
         self.assertFalse((trial / "case-1/launcher.log").exists())
         with self.assertRaisesRegex(ValueError, "aggregate exit"):
             verify(code=1)
@@ -161,6 +172,34 @@ class ClientTrials(unittest.TestCase):
         launch.assert_not_called()
         self.assertEqual(blocked[0]["status"], "failed")
         self.assertIn("without rigs", blocked[0]["first"]["reason"])
+
+    def test_explicit_headless_audio_plan_and_actual_jvm_marker(self):
+        key = "MMC_CLIENT_HEADLESS_AUDIO"
+        with patch.dict(os.environ, {}, clear=True):
+            self.assertEqual(importer_cohort.stock_headless_audio({}), {})
+            self.assertEqual(importer_cohort.stock_headless_audio({"headless_audio": "pulse"}), {key: "pulse"})
+            with self.assertRaisesRegex(ValueError, "invalid or ambient"):
+                importer_cohort.stock_headless_audio({"headless_audio": "null"})
+            with patch.dict(os.environ, {key: "pulse"}):
+                with self.assertRaisesRegex(ValueError, "explicit rig mode"):
+                    importer_cohort.stock_headless_audio({})
+            for env in ({"PULSE_SERVER": "unix:/foreign"}, {"ALSOFT_DRIVERS": "null"},
+                        {"MMC_CLIENT_GRADLE_DAEMON": "1"}):
+                with patch.dict(os.environ, env), self.assertRaisesRegex(ValueError, "ambient override"):
+                    importer_cohort.stock_headless_audio({"headless_audio": "pulse"})
+        origin = self.root / "audio-origin"
+        (origin / "client").mkdir(parents=True)
+        (origin / "client/ready.json").write_text(json.dumps({"protocol": 1, "host": "127.0.0.1", "pid": 123}),
+                                                   encoding="utf-8")
+        log = origin / "launcher.log"
+        marker = "[stock-audio] backend=pulse sink=mmc_stock stream=1 game-pid=123 mixer=unmuted-uncorked capture=none\n"
+        for raw in ("", marker.replace("pid=123", "pid=124"), marker.replace("unmuted", "muted"), marker + marker):
+            log.write_text(raw, encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "actual JVM software audio stream"):
+                port_clients.stock_headless_audio_receipt(origin, "pulse")
+        log.write_text("normal startup\n" + marker, encoding="utf-8")
+        port_clients.stock_headless_audio_receipt(origin, "pulse")
+        port_clients.stock_headless_audio_receipt(origin, None)
 
     def test_explicit_linux_native_mirror_pin_and_actual_launcher_receipt(self):
         mirror = self.root / "native-mirror"

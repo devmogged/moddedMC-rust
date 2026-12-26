@@ -270,6 +270,21 @@ def stock_native_mirror(rig):
     return selected
 
 
+def stock_headless_audio(rig):
+    name = "MMC_CLIENT_HEADLESS_AUDIO"
+    if "headless_audio" not in rig:
+        require(name not in os.environ, "stock software audio requires an explicit rig mode")
+        return {}
+    require(rig["headless_audio"] == "pulse" and os.environ.get(name, "pulse") == "pulse"
+            and os.environ.get("MMC_CLIENT_GRADLE_DAEMON") != "1"
+            and not any(key in os.environ for key in (
+                "PULSE_SERVER", "PULSE_COOKIE", "PULSE_SINK", "PULSE_CLIENTCONFIG",
+                "ALSOFT_DRIVERS", "ALSOFT_CONF", "ALSOFT_LOCAL_PATH",
+                "PULSE_RUNTIME_PATH", "PULSE_STATE_PATH",
+            )), "invalid or ambient override for owned stock Pulse audio")
+    return {name: "pulse"}
+
+
 def prep(row, root, revision):
     kind = row["kind"]
     if kind == "native":
@@ -292,7 +307,10 @@ def prep(row, root, revision):
         require(not jars, "stock v1 needs packaged-only art; use the ordinary launcher for other asset modes")
         harness = nb.verify_file(row["harness"], executable=True)
         rig = row["rig"]
-        nb.exact_keys(rig, "gradle_home java pwsh companion" + (" linux_natives" if "linux_natives" in rig else ""))
+        nb.exact_keys(rig, "gradle_home java pwsh companion"
+                      + (" linux_natives" if "linux_natives" in rig else "")
+                      + (" headless_audio" if "headless_audio" in rig else ""))
+        audio = stock_headless_audio(rig)
         if stock_native_mirror(rig):
             tracked(root, revision, "client-testkit/settings.gradle")
             tracked(root, revision, "client-testkit/build.gradle")
@@ -322,6 +340,9 @@ def prep(row, root, revision):
                 require(reason is None, f"{name}: {reason}; schedule an ordinary fresh scenario")
             scenes.append(path)
         verified_path = stock_path(pwsh)
+        if audio:
+            require(all(shutil.which(tool, path=verified_path) for tool in ("pulseaudio", "pactl")),
+                    "owned stock Pulse tools must be provisioned")
         tracked(root, revision, "scripts/client.ps1")
         tracked(root, revision, "companion/gradle/wrapper/gradle-wrapper.properties")
         return harness, scenes, server, bot, mods, home, pwsh, verified_path
@@ -367,6 +388,7 @@ def execute(row, admitted, out, root, revision, stock_slots=1):
                        MODDEDMC_TESTKIT_RIGS="1" if row["rigs"] else "0",
                        PATH=verified_path)
             env.update(stock_native_mirror(row["rig"]))
+            env.update(stock_headless_audio(row["rig"]))
             env["MMC_CLIENT_SLOTS"] = str(stock_slots)
         elif kind == "modules":
             release = checked
@@ -399,16 +421,20 @@ def execute(row, admitted, out, root, revision, stock_slots=1):
             if "scenarios" in row:
                 reports = batch_outcomes(raw, code, scenes, trial, row["kit"],
                                          companion_sha256=row["rig"]["companion"]["sha256"],
-                                         linux_natives=row["rig"].get("linux_natives"))
+                                         linux_natives=row["rig"].get("linux_natives"),
+                                         headless_audio=row["rig"].get("headless_audio"))
                 result.update(ok=all(case["status"] == "passed" for case in reports), reports=reports)
             else:
                 data = outcome(raw, code)
                 if data["status"] == "passed":
                     data["verified_package_boots"] = stock_boots(raw, trial, row["kit"], scenes[0],
                                                                  companion_sha256=row["rig"]["companion"]["sha256"],
-                                                                 linux_natives=row["rig"].get("linux_natives"))
+                                                                 linux_natives=row["rig"].get("linux_natives"),
+                                                                 headless_audio=row["rig"].get("headless_audio"))
                     if "linux_natives" in row["rig"]:
                         data["verified_linux_native_mirror"] = row["rig"]["linux_natives"]["sha256"]
+                    if "headless_audio" in row["rig"]:
+                        data["verified_headless_audio"] = row["rig"]["headless_audio"]
                 result.update(ok=data["status"] == "passed", report=data)
         elif kind == "modules":
             pin(row["release"])
