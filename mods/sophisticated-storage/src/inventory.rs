@@ -22,6 +22,9 @@ pub(crate) type Compound = HashMap<String, Value>;
 pub(crate) struct Inventory {
     entity: Compound,
     slots: Vec<Option<Compound>>,
+    // Non-persistent authority: only the real unpaired, unlinked placed
+    // Barrel caller may decode its paid ordinary workstation layout.
+    ordinary_workstation_slots: Option<usize>,
 }
 
 impl Inventory {
@@ -44,7 +47,32 @@ impl Inventory {
 
     fn from_entity(mut entity: Compound, capacity: usize) -> Option<Self> {
         let slots = Self::read_slots(entity.remove("Items"), capacity)?;
-        Some(Self { entity, slots })
+        Some(Self {
+            entity,
+            slots,
+            ordinary_workstation_slots: None,
+        })
+    }
+
+    /// The caller must already hold the actual ordinary block image. Read
+    /// the observed slot declaration before Inventory's legacy recovery ever
+    /// expands it, and never grant this authority to a portable or archive.
+    pub(crate) fn admit_ordinary_workstation_layout(&mut self, storage: &Storage, observed: &[u8]) {
+        self.ordinary_workstation_slots = fastnbt::from_bytes::<Compound>(observed)
+            .ok()
+            .and_then(|data| crate::compression::ordinary_workstation_slot_bound(storage, &data));
+    }
+
+    pub(crate) fn ordinary_workstation_slots(&self) -> Option<usize> {
+        self.ordinary_workstation_slots.filter(|&bound| {
+            crate::compression::ordinary_workstation_data(&self.entity)
+                && crate::compression::paid_workstation_slots(&self.entity, bound)
+                && crate::stack_upgrades::read_slots(&self.entity, bound).is_some()
+        })
+    }
+
+    pub(crate) fn ordinary_workstation_layout(&self) -> bool {
+        self.ordinary_workstation_slots().is_some()
     }
 
     /// A wide bank is two bounded byte-indexed lists, not one physical cell
@@ -172,6 +200,8 @@ impl Inventory {
     }
 
     pub(crate) fn append(&mut self, other: Self) {
+        // Pair formation never inherits ordinary-cell decode authority.
+        self.ordinary_workstation_slots = None;
         crate::memory::append(&mut self.entity, &other.entity, self.slots.len());
         crate::memory::append_no_sort(&mut self.entity, &other.entity, self.slots.len());
         self.slots.extend(other.slots);

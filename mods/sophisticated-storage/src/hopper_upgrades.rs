@@ -742,7 +742,7 @@ fn plan_push(
             if (1..=offered).contains(&accepted) {
                 let mut shadow = inventory.clone();
                 let moved = if projected.is_some()
-                    && compression::protected(inventory.entity_data(), source)
+                    && compression::protected(inventory, source)
                 {
                     let accepted = limited::remainder(&bytes, accepted as i32)?;
                     let Some(paid) = compression::quote_transfer_take(
