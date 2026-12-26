@@ -92,6 +92,8 @@ cmd tick sprint 12t
 await 30 commands.tick.sprint.report
 cmd tick freeze
 await-cmd 8 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 10 following entity data: \{.*\}$ && data get entity @e[type=minecraft:cow,tag=ordinary_cow,limit=1]
+await-cmd 10 ^(?:Test failed|Test passed\. Count: [1-9]\d*)$ && execute if entity @e[type=minecraft:snowball]
 await-cmd 8 INK_CONTACT_ORDINARY_COW_REACTION$ && execute if data entity @e[type=minecraft:cow,tag=ordinary_cow,limit=1] {Health:10f} if data entity @e[type=minecraft:cow,tag=ordinary_cow,limit=1] last_hurt_by_mob if data entity @e[type=minecraft:cow,tag=ordinary_cow,limit=1] active_effects[{id:"minecraft:blindness"}] unless data entity @e[type=minecraft:cow,tag=ordinary_cow,limit=1] active_effects[{id:"minecraft:night_vision"}] unless data entity @e[type=minecraft:cow,tag=ordinary_cow,limit=1] active_effects[{id:"minecraft:conduit_power"}] unless data entity @e[type=minecraft:cow,tag=ordinary_cow,limit=1] active_effects[{id:"minecraft:glowing"}] if data entity ink_caver Inventory[{Slot:0b,id:"alexscaves:ink_bomb",count:1,components:{"minecraft:custom_data":{InkContact:1001}}}] unless entity @e[type=minecraft:snowball] run say INK_CONTACT_ORDINARY_COW_REACTION
 await-cmd 8 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:cow,tag=ordinary_cow,limit=1] UUID
 await-cmd 8 following entity data: \[.*d\]$ && data get entity @e[type=minecraft:cow,tag=ordinary_cow,limit=1] Pos
