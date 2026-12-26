@@ -138,7 +138,9 @@ cmd data get entity TestClient Motion[2]
 expect following entity data: -?0(?:\.0+)?d$
 cmd data get entity TestClient Motion
 expect following entity data: \[.*d\]$
-client-step 1 use {"ticks":1}
+# Submit the same physical throw at the frozen clock. Wait for actual publication before the original paid check and all measured ticks.
+client use {"ticks":1}
+client entity_bounds {"entity":{"pos":[1029,201,1028],"type":"minecraft:snowball"},"expected":{"carrier_type":"minecraft:snowball"},"ranges":{"position_x":[1029.491,1029.509],"position_y":[201.51,201.53],"position_z":[1028.491,1028.509]}}
 cmd execute if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:ink_bomb",count:1,components:{"minecraft:custom_data":{InkContact:1001}}}] run say INK_CONTACT_ORDINARY_COW_SPENT
 expect INK_CONTACT_ORDINARY_COW_SPENT$
 cmd execute if entity @e[type=minecraft:snowball]
@@ -149,6 +151,14 @@ cmd data get entity @e[type=minecraft:snowball,limit=1] UUID
 expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
 cmd data get entity @e[type=minecraft:snowball,limit=1] Owner
 expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:snowball,limit=1] Pos
+expect following entity data: \[.*d\]$
+cmd data get entity @e[type=minecraft:snowball,limit=1] Motion
+expect following entity data: \[.*d\]$
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+# The previous client-step advanced one tick; preserve exactly that step after real publication.
+tick 1
 tick 12
 cmd time query gametime
 expect The game time is \d+ tick\(s\)$
