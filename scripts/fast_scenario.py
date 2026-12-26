@@ -53,6 +53,8 @@ _CLAIMED_PORTS: set[int] = set()
 _DIGEST_LOCK = threading.Lock()
 _DIGEST_CACHE: dict[tuple[str, int, int, int, int, int], str] = {}
 PLUGINS_UNLOADED_RE = re.compile(r"All plugins unloaded successfully|The server has stopped\.")
+_FINAL_REJECT_DRAIN_CACHE = b"final-reject-after-drain-v1\0"
+_FINAL_REJECT_DRAIN_SECONDS = 5.0
 
 
 def _file_sha256(path: Path) -> str:
@@ -82,6 +84,14 @@ def _scenario_cache_dir() -> Path | None:
     return ROOT / "cache" / "fast-scenario-cache"
 
 
+def _trailing_reject_start(lines: list[str]) -> int:
+    """Index of the first final reject-log directive; earlier ones are point-in-time."""
+    end = len(lines)
+    while end and lines[end - 1].split(None, 1)[:1] == ["reject-log"]:
+        end -= 1
+    return end
+
+
 def _compute_scenario_cache_key(
     *,
     server_exe: Path,
@@ -99,6 +109,9 @@ def _compute_scenario_cache_key(
     h = hashlib.sha256()
     # Legacy cache entries are exploratory only, and old weaker runner results must not survive.
     h.update(b"fast-scenario-exploratory-v2\0")
+    if _trailing_reject_start(expanded_lines) < len(expanded_lines):
+        # Preserve the affected-scenario discriminator in addition to runner identity.
+        h.update(_FINAL_REJECT_DRAIN_CACHE)
     h.update(_file_sha256(Path(__file__)).encode())
     h.update(b"\0")
     h.update(_file_sha256(server_exe).encode())
@@ -804,6 +817,7 @@ def run_scenario(
     bots: dict[str, subprocess.Popen[str]] = {}
     current_bot: subprocess.Popen[str] | None = None
     bot_expects: list[str] = []
+    final_log_rejects: list[re.Pattern[str]] = []
     reader_threads: dict[subprocess.Popen[str], list[threading.Thread]] = {}
     cache_dir = (_scenario_cache_dir() if not strict_proof and required_mmc_count is None
                  and not no_cache and not keep_run_dir else None)
@@ -827,7 +841,7 @@ def run_scenario(
 
     def drain_process(proc: subprocess.Popen[str]) -> None:
         for th in reader_threads.pop(proc, []):
-            th.join(timeout=5)
+            th.join(timeout=_FINAL_REJECT_DRAIN_SECONDS)
             if th.is_alive():
                 failures.append("process output did not drain after exit")
 
@@ -984,6 +998,7 @@ def run_scenario(
             return out
 
         expanded = strict_lines if strict_proof else expand_lines(scenario_path)
+        final_reject_start = _trailing_reject_start(expanded)
         if cache_dir is not None:
             cached = False
             try:
@@ -1173,6 +1188,10 @@ def run_scenario(
                 shutil.copytree(dp_src, dp_dst)
             elif verb == "reject-log":
                 rx = _compile_rx(arg)
+                if step_idx >= final_reject_start:
+                    # The completed scenario includes output queued after exit.
+                    final_log_rejects.append(rx)
+                    continue
                 matched = next((l for l in stream.slice_from(0) if rx.search(l)), None)
                 if matched is not None:
                     failures.append(f"reject-log matched forbidden line: {matched}")
@@ -1227,6 +1246,15 @@ def run_scenario(
             failures.append("server had no explicit normal stop or expected exit")
         cleanup_all()
         all_lines = stream.slice_from(0)
+        # Every stopped process is already drained by the common ownership
+        # path, including prior boots and bots. A reader timeout is a failure
+        # even when the forbidden line arrives too late for this final scan.
+        for rx in final_log_rejects:
+            matched = next((line for line in all_lines if rx.search(line)), None)
+            if matched is not None:
+                failures.append(f"reject-log matched forbidden line: {matched}")
+                if fail_fast:
+                    break
         for be in missing_bot_expects(bot_expects, all_lines):
             failures.append(f"bot expect unacknowledged: {be}")
         if strict_proof or required_mmc_count is not None:
