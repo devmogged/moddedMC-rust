@@ -192,7 +192,7 @@ def review_native(report, limit):
 
 def parse_args(argv):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("manifest", type=Path, help="JSON list of {port, jar, [against]} relative to the working directory")
+    parser.add_argument("manifest", type=Path, help="JSON release list of {port, jar, [against]} (initial batch: {port, jar, sha256}) relative to the working directory")
     parser.add_argument("--recipe-type", action="append", default=[], help="allow a reviewed serializer")
     parser.add_argument("--json", action="store_true", help="include exact candidate paths and release digests")
     parser.add_argument("--limit", type=int, default=20, help="maximum number of summary rows")
@@ -206,8 +206,8 @@ def parse_args(argv):
     parser.add_argument("--against", type=Path, help="previous release for a single JAR with --port-dir")
     mode.add_argument("--modules", action="store_true", help="check or refresh reviewed Rust modules in existing ports")
     mode.add_argument("--initial-modules", nargs="+", metavar="FAMILY",
-                      help="generate missing reviewed outputs before separate --modules --adopt")
-    parser.add_argument("--source-sha256", help="exact first release pin for --initial-modules without an existing receipt")
+                      help="generate missing reviewed outputs for one JAR or exact pinned manifest before separate --modules --adopt")
+    parser.add_argument("--source-sha256", help="exact single initial release pin; a batch declares each sha256 in its manifest")
     parser.add_argument("--adopt", nargs="+", metavar="FAMILY", help="record matching policy-generated modules")
     parser.add_argument("--bind-factory", nargs="+", metavar="PATH",
                         help="add reviewed direct constructors to an existing locked factory module")
@@ -295,7 +295,7 @@ def parse_args(argv):
     parser.add_argument("--art-baseline", type=Path, help="retain verified displays from a prior art trial's results.json")
     parser.add_argument("--port-number", type=int, default=25565, help="trial server port")
     parser.add_argument("-j", "--jobs", type=int, default=None,
-                        help="parallel worker count for release scans, independent --modules refresh, --verify-actions and --verify-client (default: MMC_PORT_JOBS or 1)")
+                        help="parallel worker count for release scans, independent --modules refresh and --initial-modules batches, --verify-actions and --verify-client (default: MMC_PORT_JOBS or 1)")
     args = parser.parse_args(argv)
     if args.limit < 1:
         parser.error("--limit must be positive")
@@ -383,8 +383,8 @@ def parse_args(argv):
         parser.error("--write requires --modules or --initial-modules")
     if args.source_sha256 and not args.initial_modules:
         parser.error("--source-sha256 requires --initial-modules")
-    if args.initial_modules and (not args.port_dir or args.against):
-        parser.error("--initial-modules requires one reviewed JAR and --port-dir, without --against")
+    if args.initial_modules and (args.against or (not args.port_dir and args.source_sha256)):
+        parser.error("--initial-modules needs a reviewed JAR with --port-dir or a pinned manifest; no --against or batch --source-sha256")
     if args.against and not args.port_dir:
         parser.error("--against requires a single JAR with --port-dir")
     if args.adopt and (not args.port_dir or args.against):
@@ -414,15 +414,21 @@ def main(argv=None):
                 entries[0]["against"] = str(args.against)
         if args.initial_modules:
             import port_modules
-            row = port_modules.initial_modules(args.port_dir, args.manifest, args.initial_modules,
-                                               expected=args.source_sha256, write=args.write)
+            if args.port_dir:
+                rows = [port_modules.initial_modules(args.port_dir, args.manifest, args.initial_modules,
+                                                     expected=args.source_sha256, write=args.write)]
+            else:
+                entries, _ = decode(args.manifest.read_bytes(), args.manifest)
+                rows = port_modules.initial_batch(entries, args.initial_modules,
+                                                  write=args.write, jobs=_resolve_jobs(args.jobs))
             if args.json:
-                print(json.dumps(row, sort_keys=True, indent=2))
+                print(json.dumps(rows[0] if args.port_dir else rows, sort_keys=True, indent=2))
             else:
                 state = "created" if args.write else "missing"
-                detail = state + " " + ", ".join(row["changes"]) if row["changes"] else "matches"
-                print(f"{row['port']} ({', '.join(row['modules'])}) {detail}; receipt unchanged")
-            return int(not args.write and bool(row["changes"]))
+                for row in rows:
+                    detail = state + " " + ", ".join(row["changes"]) if row["changes"] else "matches"
+                    print(f"{row['port']} ({', '.join(row['modules'])}) {detail}; receipt unchanged")
+            return int(not args.write and any(row["changes"] for row in rows))
         if args.plan or args.modules or args.verify_actions or args.verify_client or args.verify_art:
             if not args.port_dir:
                 entries, _ = decode(args.manifest.read_bytes(), args.manifest)

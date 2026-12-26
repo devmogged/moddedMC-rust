@@ -2054,6 +2054,13 @@ class ReleasedBlockDefaults:
         if len(candidates) != 1:
             raise ValueError("missing or ambiguous this-state default producer")
         start, pos = candidates[0]
+        chosen = self.literal_assignments(body, pos, end)
+        if not chosen or not _default_unconditional(body, edges, predecessors, start, end):
+            raise ValueError("conditional or unreachable default registration")
+        return self.complete_values(owner, chosen)
+
+    def literal_assignments(self, body, pos, end):
+        """Decode only a complete chain of literal writes to the current state."""
         chosen = {}
         while pos < end:
             name, kind, identity = self.field(body[pos])
@@ -2085,13 +2092,66 @@ class ReleasedBlockDefaults:
                 raise ValueError("unproved fluent default state assignment")
             chosen[name] = identity, value
             pos += 2
-        if not chosen or not _default_unconditional(body, edges, predecessors, start, end):
-            raise ValueError("conditional or unreachable default registration")
+        return chosen
+
+    def complete_values(self, owner, chosen):
         declared = self.declarations(owner)
         if (len(declared) != len(chosen) or len(set(declared)) != len(declared)
                 or {(name, identity) for name, _, identity in declared} != {(name, identity) for name, (identity, _) in chosen.items()}):
             raise ValueError("default assignment does not cover the complete declared state")
         return {name: value for name, (_, value) in sorted(chosen.items())}
+
+    def virtual_constructor(self, owner, parent, descriptor, key):
+        """A selected concrete supplier uses one parent-registered virtual default."""
+        props = f"L{BASE}state/BlockBehaviour$Properties;"
+        parent_desc = f"({props})V"
+        block = BASE + "Block"
+        getter = ("getDefaultState", f"()L{STATE};")
+        definition = ("getStateDefinition", f"()L{_DEFAULT_STATE_DEFINITION};")
+        if (descriptor != "()V" or self.type_row(owner)[0] != parent
+                or self.type_row(parent)[0] != block
+                or any(("class", name + ".class") in self.index.hashes or name in self.index.versioned
+                       for name in (block, STATE, _DEFAULT_HOLDER, _DEFAULT_STATE_DEFINITION))):
+            raise ValueError("unproved concrete virtual-default ancestry")
+        if any(len(list(owner_method_items(self.methods, name, "<init>"))) != 1 for name in (owner, parent)):
+            raise ValueError("review virtual-default constructor overloads")
+        if any((name, *definition) in self.methods
+               or (name, "registerDefaultState", f"(L{STATE};)V") in self.methods
+               for name in (owner, parent)):
+            raise ValueError("virtual default shadows native state definition or registration")
+        child = self.methods.get((owner, "<init>", descriptor), [])
+        # The only argument producer is a static properties factory on the
+        # exact selected registry identifier; it never receives this instance.
+        if (len(child) != 6 or child[:3] != [("INSTANCE",), ("LOAD", "0"), ("GETSTATIC", *key)]
+                or len(child[3]) != 4 or child[3][0] != "INVOKESTATIC"
+                or child[3][3] != f"({key[2]}){props}"
+                or child[4:] != [("INVOKESPECIAL", parent, "<init>", parent_desc), ("RETURN",)]):
+            raise ValueError("unproved concrete virtual-default constructor")
+        parent_init = self.methods.get((parent, "<init>", parent_desc), [])
+        if (len(parent_init) != 9 or parent_init[:7] != [
+                ("INSTANCE",), ("LOAD", "0"), ("LOAD", "1"),
+                ("INVOKESPECIAL", block, "<init>", parent_desc),
+                ("LOAD", "0"), ("LOAD", "0"), ("INVOKEVIRTUAL", parent, *getter)]
+                or parent_init[7] not in {("INVOKEVIRTUAL", name, "registerDefaultState", f"(L{STATE};)V")
+                                          for name in (parent, block)}
+                or parent_init[8] != ("RETURN",)):
+            raise ValueError("unproved parent virtual default registration")
+        base_getter = self.methods.get((parent, *getter), [])
+        if (len(base_getter) != 6 or base_getter[:2] != [("INSTANCE",), ("LOAD", "0")]
+                or base_getter[2] not in {("INVOKEVIRTUAL", name, *definition) for name in (parent, block)}
+                or base_getter[3:] != [
+                    ("INVOKEVIRTUAL", _DEFAULT_STATE_DEFINITION, "any", f"()L{_DEFAULT_HOLDER};"),
+                    ("CHECKCAST", STATE), ("ARETURN",)]):
+            raise ValueError("unproved parent virtual default factory")
+        concrete = self.methods.get((owner, *getter), [])
+        if (not 4 < len(concrete) <= 160
+                or concrete[:3] != [("INSTANCE",), ("LOAD", "0"), ("INVOKESPECIAL", parent, *getter)]
+                or concrete[-1] != ("ARETURN",)):
+            raise ValueError("unproved concrete virtual default factory")
+        chosen = self.literal_assignments(concrete, 3, len(concrete) - 1)
+        if not chosen:
+            raise ValueError("empty concrete virtual default factory")
+        return self.complete_values(owner, chosen)
 
     def integer_domain(self, rule):
         owner, field = rule["owner"], rule["field"]
@@ -2198,6 +2258,7 @@ class ReleasedBlockDefaults:
 def block_defaults_module(jar, policy, expected):
     """Emit exact complete source defaults. Native state transitions remain caller-owned."""
     from port_factory_receivers import ClassIndex, OWNER
+    from port_factory_block_entities import fabric_callback
     from port_hooks import reviewed_gameplay_archive
     if (not isinstance(policy, dict) or policy.keys() - {"bindings", "domains", "enums", "archive"}
             or any(not isinstance(policy.get(key, {}), dict) for key in ("bindings", "domains", "enums"))):
@@ -2214,11 +2275,16 @@ def block_defaults_module(jar, policy, expected):
     selected = {}
     with zipfile.ZipFile(jar) as archive:
         mode = "--typed-tables" if enums else "--tables"
-        proof = ReleasedBlockDefaults(ClassIndex(archive, release.hashes, {mode: "<type>"},
+        readers = {mode: "<type>"}
+        if any(isinstance(rule, dict) and "virtual" in rule for rule in bindings.values()):
+            readers["--tables"] = "<type>"
+        proof = ReleasedBlockDefaults(ClassIndex(archive, release.hashes, readers,
                                                 max_classes=64, max_member=MAX_MEMBER), mode)
         for key, rule in sorted(bindings.items()):
+            required = {"owner", "super", "constructor", "properties"}
             if (not re.fullmatch(r"[a-z][a-z0-9_]*", key) or not isinstance(rule, dict)
-                    or set(rule) != {"owner", "super", "constructor", "properties"}
+                    or not required <= rule.keys() or rule.keys() - required - {"boolean_constants", "virtual"}
+                    or ("boolean_constants" in rule and rule["boolean_constants"] is not True)
                     or not all(isinstance(rule[k], str) and OWNER.fullmatch(rule[k]) for k in ("owner", "super"))
                     or not isinstance(rule["constructor"], str) or method_parameters(rule["constructor"]) is None
                     or not rule["constructor"].endswith(")V")
@@ -2226,10 +2292,30 @@ def block_defaults_module(jar, policy, expected):
                     or not all(isinstance(k, str) and re.fullmatch(r"[a-z][a-z0-9_]*", k) for k in rule["properties"])
                     or len(set(rule["properties"])) != len(rule["properties"])):
                 raise ValueError("invalid reviewed block-default binding")
-            values = proof.constructor(rule["owner"], rule["super"], rule["constructor"])
+            if "virtual" in rule:
+                virtual = rule["virtual"]
+                names = {"namespace", "common", "field", "load", "blocks", "entities"}
+                if (not isinstance(virtual, dict) or virtual.keys() != names
+                        or not isinstance(virtual["namespace"], str) or not re.fullmatch(r"[a-z0-9_]+", virtual["namespace"])
+                        or not isinstance(virtual["common"], str) or not OWNER.fullmatch(virtual["common"])
+                        or any(not isinstance(virtual[name], str) or not re.fullmatch(_JAVA_NAME, virtual[name])
+                               for name in ("field", "load", "blocks", "entities"))):
+                    raise ValueError("invalid reviewed virtual-default registration")
+                registry_key = fabric_callback(
+                    proof.index, virtual["namespace"], virtual["common"],
+                    {name: virtual[name] for name in ("load", "blocks", "entities")},
+                    selected_block=(virtual["field"], key, rule["owner"]),
+                )
+                values = proof.virtual_constructor(rule["owner"], rule["super"], rule["constructor"], registry_key)
+            else:
+                values = proof.constructor(rule["owner"], rule["super"], rule["constructor"])
             if set(values) != set(rule["properties"]):
                 raise ValueError(f"{key}: review changed block-default property domain")
             selected[key] = dict(owner=rule["owner"], properties=values)
+            if rule.get("boolean_constants"):
+                if any(value not in {"true", "false"} for value in values.values()):
+                    raise ValueError(f"{key}: expected complete boolean block defaults")
+                selected[key]["boolean_constants"] = True
         for key, rule in sorted(domains.items()):
             if (not re.fullmatch(r"[a-z][a-z0-9_]*", key) or not isinstance(rule, dict)
                     or set(rule) != {"owner", "field", "property", "origin", "count"}
@@ -2260,13 +2346,23 @@ def block_defaults_module(jar, policy, expected):
                 raise ValueError("invalid reviewed block enum-domain binding")
             selected[key] = proof.enum_domain(rule, jar, release)
     lines = ["//! Generated from released block state registration by scripts/port_blocks.py. Do not edit."]
-    if bindings:
+    selectors = [key for key in sorted(bindings) if not selected[key].get("boolean_constants")]
+    if selectors:
         lines += ["", "pub(crate) fn properties(block: &str) -> Option<&'static str> {", "    Some(match block {"]
-        for key in sorted(bindings):
+        for key in selectors:
             row = selected[key]
             selector = ",".join(f"{name}={value}" for name, value in row["properties"].items())
             lines.append(f"        {json.dumps(key)} => {json.dumps(selector)},")
         lines += ["        _ => return None,", "    })", "}"]
+    boolean_rows = [(f"{key}_{name}".upper(), value)
+                    for key in sorted(bindings) if selected[key].get("boolean_constants")
+                    for name, value in selected[key]["properties"].items()]
+    emitted = [key for key, _ in boolean_rows] + [key.upper() for key in domains.keys() | enums.keys()]
+    if len(emitted) != len(set(emitted)):
+        raise ValueError("overlapping generated block-default constant names")
+    if boolean_rows:
+        lines.append("")
+        lines.extend(f"pub(crate) const {key}: bool = {value};" for key, value in boolean_rows)
     if domains:
         lines.append("")
         for key in sorted(domains):

@@ -1,0 +1,13 @@
+{
+  "bindings": {
+    "depot": {
+      "owner": "com/simibubi/create/content/logistics/depot/DepotBlock",
+      "super": "net/minecraft/world/level/block/Block",
+      "constructor": "(Lnet/minecraft/world/level/block/state/BlockBehaviour$Properties;)V",
+      "properties": [
+        "waterlogged"
+      ],
+      "boolean_constants": true
+    }
+  }
+}

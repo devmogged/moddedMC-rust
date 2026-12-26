@@ -1048,7 +1048,20 @@ def fabric_outline_materials(index, namespace, common, ids, rule, bindings, outl
             raise ValueError("unproved native block item material: " + name)
 
 
-def fabric_callback(index, namespace, common, rule):
+def callback_block_registration(index, rows, namespace, selected):
+    """The exact live block callback binds this literal key to this constructor."""
+    field, path, owner = selected
+    matches = [(key, make) for key, _, make in rows if key[1] == field]
+    if len(matches) != 1:
+        raise ValueError("missing or ambiguous selected Fabric block registration")
+    key, make = matches[0]
+    if (make != ("LAMBDA", "get", "()" + SUPPLIER, "CONSTRUCTOR", owner, "<init>", "()V")
+            or field_identifier(index, namespace, key) != path):
+        raise ValueError("unproved selected Fabric block constructor or key")
+    return key
+
+
+def fabric_callback(index, namespace, common, rule, *, selected_block=None):
     required = {"load", "blocks", "entities"}
     extra = {"capabilities", "item_ports"}
     if (not isinstance(rule, dict) or rule.keys() not in (required, required | extra)
@@ -1106,6 +1119,9 @@ def fabric_callback(index, namespace, common, rule):
                                ("INVOKESPECIAL", made, "<init>", f"(L{loader};)V")]
                     or not interface_record_projection(index, made, dispatch) or not (provider := callback_factory(index, made))):
                 raise ValueError("Fabric factory did not forward the original provider and block array")
+
+    if selected_block is not None:
+        return callback_block_registration(index, found["blocks"], namespace, selected_block)
 
     def bind(field):
         selected = [(key, holder, factory) for key, holder, factory in found["entities"] if key[1] == field]
