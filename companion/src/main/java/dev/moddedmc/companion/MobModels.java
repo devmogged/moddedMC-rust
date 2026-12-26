@@ -54,7 +54,30 @@ public final class MobModels {
         void moddedmc$projectileFrame(ProjectileFrame frame);
     }
 
-    public record ProjectileFrame(Frame model, float yaw, float pitch) {}
+    public enum ActorPass { CUTOUT, TRANSLUCENT, OUTLINE }
+
+    public record ProjectileFrame(Frame model, float yaw, float pitch, MobPresentation.ActorStyle style) {
+        public ProjectileFrame(Frame model, float yaw, float pitch) {
+            this(model, yaw, pitch, MobPresentation.ActorStyle.LEGACY);
+        }
+
+        public ProjectileFrame {
+            if (style.orientation() == MobPresentation.ActorOrientation.UPRIGHT) {
+                yaw = 0;
+                pitch = 0;
+            }
+        }
+
+        public ActorPass pass(boolean outline) {
+            if (outline) return ActorPass.OUTLINE;
+            return style.material() == MobPresentation.ActorMaterial.TRANSLUCENT
+                    ? ActorPass.TRANSLUCENT : ActorPass.CUTOUT;
+        }
+
+        public int color(boolean outline) {
+            return outline ? -1 : style.argb();
+        }
+    }
 
     public record Frame(Definition definition, Identifier texture, Identifier overlay, String pose, float age,
                         float walk, float speed, float headYaw, float headPitch, boolean baby,

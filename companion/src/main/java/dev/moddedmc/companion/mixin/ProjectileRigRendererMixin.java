@@ -46,7 +46,8 @@ abstract class ProjectileRigRendererMixin {
         var holder = (MobModels.ProjectileHolder) state;
         holder.moddedmc$projectileFrame(null);
         if (!(entity instanceof Interaction) || state.isInvisible && !state.appearsGlowing()) return;
-        var frame = MobModels.projectileFrame(MobPresentation.state(entity), delta);
+        var presentation = MobPresentation.state(entity);
+        var frame = MobModels.projectileFrame(presentation, delta);
         if (frame == null) return;
         var direction = entity.position().subtract(entity.oldPosition());
         double distance = direction.lengthSqr();
@@ -56,7 +57,7 @@ abstract class ProjectileRigRendererMixin {
             yaw = (float) Math.toDegrees(Math.atan2(-direction.x, direction.z));
             pitch = (float) Math.toDegrees(Math.atan2(-direction.y, Math.hypot(direction.x, direction.z)));
         }
-        holder.moddedmc$projectileFrame(new MobModels.ProjectileFrame(frame, yaw, pitch));
+        holder.moddedmc$projectileFrame(new MobModels.ProjectileFrame(frame, yaw, pitch, presentation.actorStyle()));
     }
 
     @Inject(method = "submit", at = @At("TAIL"))
@@ -70,9 +71,13 @@ abstract class ProjectileRigRendererMixin {
         pose.rotate(Axis.XP.rotationDegrees(projectile.pitch()));
         float scale = frame.definition().scale();
         pose.scale(scale, -scale, -scale);
-        var type = state.isInvisible ? RenderTypes.outline(frame.texture()) : RenderTypes.entityCutout(frame.texture());
+        var type = switch (projectile.pass(state.isInvisible)) {
+            case OUTLINE -> RenderTypes.outline(frame.texture());
+            case TRANSLUCENT -> RenderTypes.entityTranslucent(frame.texture());
+            case CUTOUT -> RenderTypes.entityCutout(frame.texture());
+        };
         collector.submitModel(frame.definition().model(), frame, pose, type, state.lightCoords,
-                OverlayTexture.NO_OVERLAY, -1, null, state.outlineColor);
+                OverlayTexture.NO_OVERLAY, projectile.color(state.isInvisible), null, state.outlineColor);
         pose.popPose();
     }
 }
