@@ -5,6 +5,7 @@ import argparse
 import json
 import math
 import re
+import sys
 import zipfile
 from collections import Counter
 from pathlib import Path
@@ -789,33 +790,54 @@ def nested_profiles(jar, digest, sections):
     return owners
 
 
-def scan(jar, expected=None, *, source_facades=False):
-    import port_config_fields
-    import port_settings_facades
-    facade_owners = set()
-    annotated = Registrations()
-    annotated.markers = port_config_fields.MARKERS
-    sections = Registrations()
-    sections.markers = (b"Ljava/lang/String;I[Ljava/lang/String;)V",)
-    reg = Registrations()
-    reg.markers = tuple((spec + suffix).encode() for spec in SPECS
-                        for suffix in ("$Builder", "$IntValue;", "$BooleanValue;", "$DoubleValue;", "$ConfigValue;")) + (
-                            CATNIP_BOOL.encode(), CATNIP_INT.encode(), CATNIP_GROUP_CALL.encode(), CATNIP_NESTED_CALL.encode())
+class SettingsSources:
+    """Collect the same bounded class evidence during a standalone or shared release visit."""
 
-    def visit(kind, name, raw):
+    MARKERS = tuple((spec + suffix).encode() for spec in SPECS
+                    for suffix in ("$Builder", "$IntValue;", "$BooleanValue;", "$DoubleValue;", "$ConfigValue;")) + (
+                        CATNIP_BOOL.encode(), CATNIP_INT.encode(), CATNIP_GROUP_CALL.encode(), CATNIP_NESTED_CALL.encode())
+
+    def __init__(self, source_facades=False):
+        import port_config_fields
+        self.facades = set() if source_facades else None
+        self.annotated = Registrations()
+        self.annotated.markers = port_config_fields.MARKERS
+        self.sections = Registrations()
+        self.sections.markers = (b"Ljava/lang/String;I[Ljava/lang/String;)V",)
+        self.reg = Registrations()
+        self.reg.markers = self.MARKERS
+
+    def wants_release_member(self, kind, name):
+        return kind == "class"
+
+    def __call__(self, kind, name, raw):
         if kind != "class":
             return
-        if name.startswith("META-INF/") and any(marker in raw for marker in reg.markers + sections.markers + annotated.markers):
+        if name.startswith("META-INF/") and any(marker in raw for marker in
+                                                self.reg.markers + self.sections.markers + self.annotated.markers):
             raise ValueError(f"{name}: review version-specific settings")
-        if source_facades and port_settings_facades.candidate(name, raw):
-            facade_owners.add(name.removesuffix(".class"))
-        reg(kind, name, raw)
-        sections(kind, name, raw)
-        annotated(kind, name, raw)
+        if self.facades is not None:
+            import port_settings_facades
+            if port_settings_facades.candidate(name, raw):
+                self.facades.add(name.removesuffix(".class"))
+        if b"Config" in raw:
+            self.reg(kind, name, raw)
+            self.annotated(kind, name, raw)
+        self.sections(kind, name, raw)
 
-    release = Release(jar, visit, normalize=False)
+
+def scan(jar, expected=None, *, source_facades=False):
+    sources = SettingsSources(source_facades)
+    release = Release(jar, sources, normalize=False)
     if expected and release.sha256 != expected:
         raise ValueError("release changed during settings analysis")
+    return analyze(release, sources)
+
+
+def analyze(release, sources):
+    import port_config_fields
+    jar = release.source_path
+    reg, sections, annotated = sources.reg, sources.sections, sources.annotated
     methods = next(method_groups([reg], "--settings"))
     # The owner of a field reference can be a subclass. Refuse name/type
     # collisions rather than assuming an unexamined inheritance path is safe.
@@ -899,8 +921,9 @@ def scan(jar, expected=None, *, source_facades=False):
     blockstates = sorted(f"{m[1]}:{m[2]}" for kind, path in release.hashes
                          if kind == "assets" and (m := re.fullmatch(r"assets/([^/]+)/blockstates/(.+)\.json", path)))
     report = dict(sha256=release.sha256, owners=owners, blockstates=blockstates)
-    if source_facades:
-        report["source_facade_operands"] = port_settings_facades.resolve(release, facade_owners)
+    if sources.facades is not None:
+        import port_settings_facades
+        report["source_facade_operands"] = port_settings_facades.resolve(release, sources.facades)
     return report
 
 
@@ -1286,7 +1309,7 @@ def module(chosen, *, startup_bindings=None, startup_template=False):
             "}",
             "",
         ))
-    names = set()
+    names = {"STARTUP_DEFAULTS_TOML"} if startup_template else set()
     previous = None
     for field, row in sorted(chosen.items(), key=lambda pair: (pair[1]["group"] or "", pair[0])):
         if row.get("template_only"):
@@ -1339,11 +1362,124 @@ def module(chosen, *, startup_bindings=None, startup_template=False):
     return ("\n".join(lines) + "\n").encode()
 
 
-def main():
+def drafts(report, policy=None):
+    """Propose independent settings policies. Only reviewed rules can select a module."""
+    selected = set()
+    if policy:
+        for section in policy.get("sections", [policy]):
+            for source in ("startup_scalars", "static_specs", "ranged_static_specs", "literals",
+                           "catnip_bools", "values", "initializers"):
+                selected.update((section["owner"], name) for name in section.get(source, {}))
+            for owner, fields in section.get("additional_values", {}).items():
+                selected.update((owner, name) for name in fields)
+            for group in section.get("provider", {}).get("groups", {}).values():
+                selected.update((section["owner"], name) for name in group["fields"])
+
+    suggestions, review, count = {}, {}, 0
+    for owner, row in sorted(report["owners"].items()):
+        pending = {name: reason if isinstance(reason, str) else reason["reason"].removeprefix(f"{name}: ")
+                   for name, reason in row["review"].items() if (owner, name) not in selected}
+        if row.get("startup_review"):
+            pending["<startup>"] = row["startup_review"]
+        rules, seen = {}, set()
+        for source in ("startup_scalars", "literals", "catnip_bools", "values", "initializers"):
+            for name, value in sorted(row.get(source, {}).items()):
+                if (owner, name) in selected or name in seen:
+                    continue
+                seen.add(name)
+                if source == "catnip_bools":
+                    rule = value[0]
+                elif source == "literals":
+                    if value["descriptor"] != "Z":
+                        pending[name] = "annotated integer needs reviewed consumer bounds"
+                        continue
+                    rule = ["bool"]
+                else:
+                    startup = source == "startup_scalars"
+                    kind = type(value["operand"])
+                    if kind is int and not startup and (not value["bounds"] or value["bounds"][0] < 0):
+                        pending[name] = "integer needs nonnegative bounds or an exact startup path"
+                        continue
+                    native = {bool: "bool", float: "f64", int: "i32" if startup else "u32"}[kind]
+                    rule = [native, *value["bounds"]]
+                    if startup:
+                        rule = dict(path=value["path"], rule=rule)
+                    elif kind is float:
+                        rule = dict(key=value["key"], rule=rule)
+                rules.setdefault(source, {})[name] = rule
+                pending.pop(name, None)
+        if rules:
+            # Catnip boolean keys are a separate selection from path-proven scalars.
+            if "catnip_bools" in rules and len(rules) > 1:
+                boolean = dict(owner=owner, catnip_bools=rules.pop("catnip_bools"))
+                draft = dict(sections=[dict(owner=owner, **rules), boolean])
+            else:
+                draft = dict(owner=owner, **rules)
+            try:
+                chosen = select(report, draft)
+                module(chosen)
+            except ValueError as error:
+                pending["<draft>"] = str(error)
+            else:
+                suggestions[owner] = draft
+                count += len(chosen)
+        if pending:
+            review[owner] = pending
+    return dict(fields=count, suggestions=suggestions, review=review)
+
+
+def survey(jar, visit):
+    """Collect draft inputs during the hook pass. A settings refusal must not discard unrelated hooks."""
+    sources = SettingsSources()
+    refusal = None
+
+    def both(kind, name, raw):
+        nonlocal refusal
+        visit(kind, name, raw)
+        if kind == "class" and refusal is None:
+            try:
+                sources(kind, name, raw)
+            except ValueError as error:
+                refusal = str(error)
+
+    release = Release(jar, both)
+    if refusal is None:
+        if not (sources.reg.classes or sources.annotated.classes):
+            return release, {}
+        try:
+            return release, drafts(analyze(release, sources))
+        except ValueError as error:
+            refusal = str(error)
+    return release, dict(fields=0, suggestions={}, review={"<release>": refusal})
+
+
+def toml_draft(report, draft):
+    """Bind each exact scalar to its own same-type field when the port opts into TOML."""
+    sections = draft.get("sections", [draft])
+    scalars = next((s["startup_scalars"] for s in sections if "startup_scalars" in s), None)
+    if not scalars:
+        raise ValueError("no verified startup paths for a TOML reader")
+    rules = [dict(s, startup_reader="toml") if "startup_scalars" in s else s for s in sections]
+    bindings = {rust_setting(name).lower(): dict(type=entry["rule"][0], source=name)
+                for name, entry in scalars.items()}
+    policy = dict(rules[0] if len(rules) == 1 else dict(sections=rules),
+                  startup_template=True, startup_bindings=bindings)
+    chosen = select(report, policy)
+    if len({chosen[name]["spec"] for name in scalars}) != 1:
+        raise ValueError("separate startup specs need independent TOML readers")
+    module(chosen, startup_bindings=bindings, startup_template=True)
+    return policy
+
+
+def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("jar", type=Path)
     destination = parser.add_mutually_exclusive_group()
     destination.add_argument("--port", type=Path, help="select using settings-rules.json")
+    destination.add_argument("--draft", nargs="?", const="", metavar="OWNER",
+                             help="show scalar drafts and refusals, or print one owner's proposed rules")
+    parser.add_argument("--toml", action="store_true",
+                        help="include a TOML template and typed bindings with --draft OWNER")
     destination.add_argument("--source-facades", action="store_true",
                              help="include literal cross-loader arguments in read-only inspection")
     parser.add_argument("--provider", type=Path, help="verify and capture an exact library settings release")
@@ -1351,11 +1487,25 @@ def main():
     mode.add_argument("--write", action="store_true", help="create a new reviewed module")
     mode.add_argument("--check", action="store_true")
     mode.add_argument("--scenario", type=Path, help="create a block settings and restart check")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     if (args.write or args.check or args.scenario or args.provider) and not args.port:
         parser.error("expected --port")
+    if args.toml and not args.draft:
+        parser.error("--toml requires --draft OWNER")
     try:
         report = scan(args.jar, source_facades=args.source_facades)
+        if args.draft is not None:
+            result = dict(sha256=report["sha256"], **drafts(report))
+            if args.draft:
+                if args.draft not in result["suggestions"]:
+                    raise ValueError(f"{args.draft}: no scalar draft available, inspect --draft for refusals")
+                if args.draft in result["review"]:
+                    print("This owner has unresolved settings. Inspect --draft for details.", file=sys.stderr)
+                result = result["suggestions"][args.draft]
+                if args.toml:
+                    result = toml_draft(report, result)
+            print(json.dumps(result, indent=2, sort_keys=True))
+            return 0
         if not args.port:
             del report["blockstates"]
             print(json.dumps(report, indent=2, sort_keys=True))

@@ -54,6 +54,11 @@ class AnnotatedSettingsTest(JavaFixture):
             for file in (self.root / "demo").glob("*.class"):
                 jar.write(file, file.relative_to(self.root))
         report = port_settings.scan(path)
+        drafts = port_settings.drafts(report)
+        self.assertEqual(drafts["suggestions"]["demo/Options"]["literals"],
+                         {"active": ["bool"], "manual": ["bool"]})
+        self.assertIn("distance", drafts["review"]["demo/Options"])
+        self.assertIn("second", drafts["review"]["demo/Options"])
         policy = dict(owner="demo/Options", literals=dict(distance=["u8", 6, 255], active=["bool"],
                                                           manual=["bool"]))
         selection = port_settings.select(report, policy)

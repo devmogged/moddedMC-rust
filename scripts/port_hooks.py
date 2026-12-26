@@ -8,6 +8,7 @@ import re
 import struct
 from collections import Counter, defaultdict, deque
 from fnmatch import fnmatchcase
+from functools import partial
 from pathlib import Path
 
 import port_actions
@@ -454,7 +455,7 @@ def aliases():
     return mapping
 
 
-def scan(entries, trace=()):
+def scan(entries, trace=(), *, draft_settings=False):
     contracts = sorted(target for target, group in aliases().items() if group.get("kind") == "override")
     batches = Batch(False, contracts), Batch(True, contracts)
     rows = []
@@ -464,7 +465,12 @@ def scan(entries, trace=()):
         port = os.path.normpath(entry["port"].replace("\\", "/")).replace("\\", "/")
         row = dict(entry, port=port, sides=defaultdict(set), hooks=[], registrations=[], review=[], raw=[],
                    modules={}, config={}, links={}, edges=0)
-        release = Release(entry["jar"], lambda *args: batch.visit(row, *args))
+        visit = partial(batch.visit, row)
+        if draft_settings and not (Path(port) / "settings-rules.json").exists():
+            import port_settings
+            release, row["settings"] = port_settings.survey(entry["jar"], visit)
+        else:
+            release = Release(entry["jar"], visit)
         if (port, release.sha256) in seen:
             raise ValueError(f"duplicate release for {entry['port']}")
         seen.add((port, release.sha256))
@@ -1228,10 +1234,10 @@ def select(rows, patterns):
         raise ValueError(f"no reviewed handler matches {sorted(missing)}")
 
 
-def report(entries, patterns=(), comparisons=None):
+def report(entries, patterns=(), comparisons=None, *, draft_settings=False):
     trace = {i for i, entry in enumerate(comparisons or [])
              if any(diff["status"] != "normalized" for diff in entry.get("methods", {}).values())}
-    current = scan(entries, trace)
+    current = scan(entries, trace, draft_settings=draft_settings)
     before = [i for i, row in enumerate(current) if "against" in row]
     previous = scan([dict(port=current[i]["port"], jar=current[i]["against"]) for i in before],
                     {j for j, i in enumerate(before) if i in trace})

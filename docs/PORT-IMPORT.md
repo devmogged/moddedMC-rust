@@ -402,6 +402,8 @@ Wire the generated table into the native fluid and item registries, then run the
 
 ## Generate release settings and verify saved slots
 
+For an unconfigured release, `port_batch.py JAR --plan --port-dir mods/demo --json` includes `settings.suggestions` and `settings.review` when the survey finds candidate settings. Existing policies exclude already selected fields from the plan. Run `python -B scripts/port_settings.py JAR --draft` for the independent survey. Add a quoted owner after `--draft` for one proposed policy. Add `--toml` only when its verified startup paths share a spec. Check the consumers, merge reviewed fields into `settings-rules.json` and exercise the generated module. Drafts alone never write a policy or qualify a mechanic.
+
 Inspect a Forge or NeoForge release on JDK 25+. The first command prints the digest, owners, constructor descriptors, assignments, config keys, bounds and refusals. The JDK reads class files without loading the mod.
 
 ```sh

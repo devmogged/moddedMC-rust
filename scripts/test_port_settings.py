@@ -1,9 +1,12 @@
 """Exercise class-file extraction, migration guards and live settings fixtures."""
 
+import io
 import json
 import zipfile
 import unittest
+from contextlib import redirect_stdout
 
+import port_batch
 import port_modules
 import port_settings
 import port_settings_probe
@@ -289,9 +292,104 @@ class StartupPathsTest(unittest.TestCase):
         self.assertIn(b'const STARTUP_DEFAULTS_TOML: &str', rust)
         self.assertIn(b'releasedUnconsumed', rust)
         self.assertNotIn(b'const LEGACY:', rust)
+        with self.assertRaisesRegex(ValueError, "ambiguous settings identifier"):
+            port_settings.module({"startupDefaultsToml": chosen["geiger"]}, startup_template=True)
 
 
 class SettingsTest(JavaFixture):
+    def test_plan_drafts_exact_startup_rules_without_adopting_or_replacing_them(self):
+        source = """
+import net.neoforged.neoforge.common.ModConfigSpec.*;
+class Server {
+    final IntValue maxSlots;
+    final BooleanValue enabled;
+    final DoubleValue gain;
+    Server(Builder b) {
+        b.push("Machine");
+        maxSlots = b.defineInRange("slots", -1, -1, 64);
+        enabled = b.define("toggle", false);
+        gain = b.defineInRange("gain", 1.25, 0.0, 2.0);
+        b.pop();
+    }
+}"""
+        jar, port = self.jar("startup", source), self.root / "prospective"
+        owner = "demo/Server"
+
+        def plan(status):
+            with redirect_stdout(io.StringIO()) as output:
+                self.assertEqual(port_batch.main([jar, "--plan", "--port-dir", str(port), "--json"]), status)
+            return json.loads(output.getvalue())["releases"][0]
+
+        row = plan(0)
+        self.assertFalse(port.exists())
+        self.assertFalse(row["generated"])
+        draft = row["settings"]["suggestions"][owner]
+        self.assertEqual(draft, {"owner": owner, "startup_scalars": {
+            "maxSlots": {"path": ["Machine", "slots"], "rule": ["i32", -1, 64]},
+            "enabled": {"path": ["Machine", "toggle"], "rule": ["bool"]},
+            "gain": {"path": ["Machine", "gain"], "rule": ["f64", 0.0, 2.0]},
+        }})
+        with redirect_stdout(io.StringIO()) as output:
+            self.assertEqual(port_settings.main([jar, "--draft", owner, "--toml"]), 0)
+        startup = json.loads(output.getvalue())
+        self.assertEqual(startup["startup_bindings"]["max_slots"], {"type": "i32", "source": "maxSlots"})
+        chosen = port_settings.select(port_settings.scan(jar), startup)
+        rust = port_settings.module(chosen, startup_bindings=startup["startup_bindings"], startup_template=True)
+        self.assertIn(b"max_slots: MAX_SLOTS.or_default(root)", rust)
+        self.assertIn(b"slots = -1", rust)
+        self.assertIn(b"toggle = false", rust)
+
+        port.mkdir()
+        rules = port / "settings-rules.json"
+        policy = {"owner": owner, "startup_scalars": {"enabled": {"rule": ["bool"]}}}
+        rules.write_text(json.dumps(policy))
+        pending = plan(1)
+        self.assertEqual(pending["generated"][0]["status"], "missing")
+        self.assertEqual(set(pending["settings"]["suggestions"][owner]["startup_scalars"]), {"gain", "maxSlots"})
+        self.assertEqual(json.loads(rules.read_text()), policy)
+        self.assertFalse((port / port_settings.OUTPUT).exists())
+
+    def test_drafts_keep_collisions_and_computed_defaults_for_review(self):
+        source = """
+import net.neoforged.neoforge.common.ModConfigSpec.*;
+class Server {
+    final IntValue rowCount, row_count;
+    Server(Builder b) {
+        rowCount = b.defineInRange("rows", 2, 1, 4);
+        row_count = b.defineInRange("columns", 2, 1, 4);
+    }
+}
+class Other {
+    final IntValue ticks;
+    final BooleanValue active;
+    Other(Builder b) {
+        ticks = b.defineInRange("ticks", Math.max(1, 5), 1, 10);
+        active = b.define("active", true);
+    }
+}"""
+        report = port_settings.scan(self.jar("collision", source))
+        drafts = port_settings.drafts(report)
+        self.assertEqual(drafts["suggestions"], {
+            "demo/Other": {"owner": "demo/Other", "values": {"active": ["bool"]}}
+        })
+        self.assertIn("ticks", drafts["review"]["demo/Other"])
+        self.assertIn("ambiguous", str(drafts["review"]["demo/Server"]))
+        with self.assertRaisesRegex(ValueError, "no verified startup paths"):
+            port_settings.toml_draft(report, drafts["suggestions"]["demo/Other"])
+
+    def test_versioned_settings_refuse_drafts_without_shortening_the_shared_visit(self):
+        path = self.jar("versioned")
+        with zipfile.ZipFile(path, "a") as archive:
+            archive.write(self.root / "demo/Server.class", "META-INF/versions/25/demo/Server.class")
+            archive.writestr("assets/demo/lang/en_us.json", "{}")
+        visited = []
+        _, survey = port_settings.survey(path, lambda kind, name, raw: visited.append(name))
+        self.assertEqual(visited[-1], "assets/demo/lang/en_us.json")
+        self.assertFalse(survey["suggestions"])
+        self.assertIn("version-specific", survey["review"]["<release>"])
+        with self.assertRaisesRegex(ValueError, "version-specific"):
+            port_settings.scan(path)
+
     def test_static_builder_helpers_keep_server_and_client_sinks_separate(self):
         source = """
 import net.neoforged.neoforge.common.ModConfigSpec;
@@ -334,6 +432,13 @@ class Server {
         chosen = port_settings.select(report, scale)["scale"]
         self.assertEqual(chosen["defaults"], [1.25])
         self.assertNotIn("bounds", chosen)
+        draft = port_settings.drafts(report)["suggestions"][owner]
+        self.assertEqual(draft["startup_scalars"]["scale"], scale["startup_scalars"]["scale"])
+        mixed = source.replace("Visuals.enabled", "Presets.enabled").replace(
+            "static IntValue interval;", "static IntValue interval; static BooleanValue enabled;")
+        mixed_report = port_settings.scan(self.jar("mixed", mixed))
+        with self.assertRaisesRegex(ValueError, "separate startup specs"):
+            port_settings.toml_draft(mixed_report, port_settings.drafts(mixed_report)["suggestions"][owner])
         scale["startup_scalars"]["scale"]["rule"] = ["f64", 0.0, 2.0]
         with self.assertRaises(ValueError):
             port_settings.select(report, scale)
@@ -387,6 +492,9 @@ class Redirected extends ConfigBase {
         self.assertNotIn("demo/Redirected", report["owners"])
         recipe = {"owner": owner, "catnip_bools": {"fieldAlias": "gameVisibleKey"}}
         network = {"owner": other_owner, "catnip_bools": {"stopNetworks": "disableStress"}}
+        self.assertEqual(port_settings.drafts(report, recipe)["suggestions"], {
+            owner: {"owner": owner, "catnip_bools": {"muted": "muted"}}, other_owner: network
+        })
         self.assertEqual(set(port_settings.select(report, {"sections": [recipe, network]})),
                          {"gameVisibleKey", "disableStress"})
         for bad in ([recipe, recipe], [recipe, {"sections": [network]}],
