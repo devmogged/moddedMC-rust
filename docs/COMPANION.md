@@ -215,6 +215,16 @@ component or additional packet. Unregistered items retain their normal bars;
 existing armor air bars retain precedence. The gauge is visual only and
 does not authorize any item transfer or change server-side storage.
 
+A separate optional `item_energy_gauge` profile writes `assets/moddedmc/moddedmc/item_energy_gauges.json`.
+It retains signed long capacities without changing the legacy catalog. Missing charge is zero,
+malformed non-long data suppresses the bar and tooltip, and valid charge is clamped to the declared
+capacity for display only. Zero charge has a visible empty red bar; the width is rounded from
+13 times the fraction and color follows the red–yellow–green hue. The gray tooltip groups long
+stored/capacity in white, uses an infinity mark for the maximum long, and truncates the floating-point percentage. As in the source profile, a value extremely close to
+an enormous capacity may round to 100% in that calculation; the stored/capacity text remains exact.
+A caller that does not require energy omits the declaration; disabled and unrelated items retain
+normal presentation. Older companions ignore the independent catalog.
+
 ## Alternate item-display poses
 
 Fixed transient item displays may also carry `moddedmc:item_display_alternative`
