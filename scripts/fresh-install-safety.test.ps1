@@ -50,3 +50,20 @@ foreach ($ports in @(@(25598, 25599, 25599, 25601), @(25599, 25600, 25599, 25601
     if (-not $refused) { throw "Unsafe test port set accepted" }
 }
 Write-Output 'Disposable profile and test port admission fixtures passed'
+
+$serverGz = 'moddedmc-server-windows-x86_64.exe.gz'
+$agentGz = 'moddedmc-agent-windows-x86_64.exe.gz'
+$good = @('runtime.json', $serverGz, $agentGz)
+Assert-FreshRuntimeDownloads -Completed $good -Attempted $good
+foreach ($history in @(
+    @{ Completed = @('runtime.json', $serverGz); Attempted = $good },
+    @{ Completed = $good; Attempted = @('runtime.json', $serverGz) },
+    @{ Completed = $good; Attempted = $good + 'moddedmc-server-windows-x86_64.exe' },
+    @{ Completed = $good; Attempted = $good + 'moddedmc-agent-windows-x86_64.exe.111111111111.zst' },
+    @{ Completed = $good + 'moddedmc-agent-windows-x86_64.exe'; Attempted = $good }
+)) {
+    $refused = $false
+    try { Assert-FreshRuntimeDownloads @history } catch { $refused = $true }
+    if (-not $refused) { throw 'Unsafe runtime request history accepted' }
+}
+Write-Output 'Exact gzip request-history fixtures passed'
