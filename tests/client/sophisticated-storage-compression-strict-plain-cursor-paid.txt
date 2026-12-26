@@ -1,0 +1,252 @@
+# Released strict primary-button cursor on a placed ordinary remembered Compression rung.
+# Both matching flags require a true full exact reserve before empty-target discard.
+# The partial matching physical cursor pays its projection and returns once, then full and different controls.
+# Actual paid warm/cold original no-copy, no number-key or offhand inference.
+area 1024 99 1024 1039 104 1039
+properties save-player-data=true
+gamerules deterministic
+config-file ../fixtures/sophisticated-storage-compression-width/additional-reverses.json sophisticated-storage/compression.json
+start
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024 1039 1039
+tick 20
+cmd execute if loaded 1024 100 1024 if loaded 1039 100 1024 if loaded 1024 100 1039 if loaded 1039 100 1039 run say STRICT_CURSOR_ARENA_LOADED
+expect \bSTRICT_CURSOR_ARENA_LOADED$
+cmd fill 1024 99 1024 1039 99 1039 minecraft:smooth_stone
+cmd fill 1024 100 1024 1039 104 1039 minecraft:air
+cmd setblock 1028 100 1028 sophisticatedstorage:gold_barrel[facing=north]
+cmd data merge block 1028 100 1028 {"sophisticatedstorage:memorySlots":{"1":{id:"minecraft:honeycomb",count:1}}}
+cmd setworldspawn 1028 100 1026
+live 120000
+client join {"timeout_ms":120000}
+freeze
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+cmd tp TestClient 1028.5 100 1025.5 0 25
+client wait_position {"pos":[1028.5,100,1025.5],"tolerance":0.3}
+client wait_chunks
+client look_at {"pos":[1028.5,100.48,1028.03]}
+client assert_result {"pointer":"/target/block_pos","equals":[1028,100,1028]}
+cmd execute if block 1028 99 1025 minecraft:smooth_stone if block 1028 100 1025 minecraft:air if block 1028 101 1025 minecraft:air if entity @a[name=TestClient,x=1028.5,y=100,z=1025.5,distance=..1,gamemode=survival] run say STRICT_CURSOR_ARENA_READY
+expect \bSTRICT_CURSOR_ARENA_READY$
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:compression_upgrade[minecraft:custom_data={StrictCursorUpgrade:1810}]
+tick 8
+cmd item replace entity TestClient hotbar.1 with sophisticatedstorage:advanced_void_upgrade[minecraft:custom_data={StrictCursorUpgrade:1811,"sophisticatedstorage:filter_settings":{void_type:"slot_overflow",is_allow_list:1b,match_durability:1b,match_components:1b,should_work_in_gui:1b,filter_items:{"0":{id:"minecraft:honeycomb",count:1}}}}]
+tick 8
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{StrictCursorUpgrade:1810}}}] if data entity TestClient Inventory[{Slot:1b,id:"sophisticatedstorage:advanced_void_upgrade",count:1,components:{"minecraft:custom_data":{StrictCursorUpgrade:1811,"sophisticatedstorage:filter_settings":{void_type:"slot_overflow",is_allow_list:1b,match_durability:1b,match_components:1b,should_work_in_gui:1b,filter_items:{"0":{id:"minecraft:honeycomb",count:1}}}}}}] unless data block 1028 100 1028 UpgradeItems[0] run say STRICT_CURSOR_WRAPPER_PAYERS
+expect \bSTRICT_CURSOR_WRAPPER_PAYERS$
+client hotbar_select {"slot":0}
+client look_at {"pos":[1028.5,100.48,1028.03]}
+client assert_result {"pointer":"/target/block_pos","equals":[1028,100,1028]}
+client-step 18 use {"ticks":1}
+cmd execute if data block 1028 100 1028 UpgradeItems[{id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{StrictCursorUpgrade:1810}}}] unless data entity TestClient Inventory[{Slot:0b}] run say STRICT_CURSOR_COMPRESSION_PAID
+expect \bSTRICT_CURSOR_COMPRESSION_PAID$
+client hotbar_select {"slot":1}
+client look_at {"pos":[1028.5,100.48,1028.03]}
+client assert_result {"pointer":"/target/block_pos","equals":[1028,100,1028]}
+client-step 18 use {"ticks":1}
+cmd execute if data block 1028 100 1028 UpgradeItems[{id:"sophisticatedstorage:advanced_void_upgrade",count:1,components:{"minecraft:custom_data":{StrictCursorUpgrade:1811,"sophisticatedstorage:filter_settings":{void_type:"slot_overflow",is_allow_list:1b,match_durability:1b,match_components:1b,should_work_in_gui:1b,filter_items:{"0":{id:"minecraft:honeycomb",count:1}}}}}}] unless data entity TestClient Inventory[{Slot:1b}] if data block 1028 100 1028 {"sophisticatedstorage:memorySlots":{"1":{id:"minecraft:honeycomb",count:1}}} run say STRICT_CURSOR_VOID_PAID
+expect \bSTRICT_CURSOR_VOID_PAID$
+cmd item replace entity TestClient hotbar.5 with minecraft:honeycomb 5
+tick 8
+client hotbar_select {"slot":8}
+client look_at {"pos":[1028.5,100.48,1028.03]}
+client assert_result {"pointer":"/target/block_pos","equals":[1028,100,1028]}
+client-step 18 use {"ticks":1}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen"}
+client assert_result {"pointer":"/slots/89/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/89/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/86/item","equals":"minecraft:honeycomb"}
+client assert_result {"pointer":"/slots/86/count","equals":5}
+client-step 18 slot_click {"slot":86,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:honeycomb"}
+client assert_result {"pointer":"/cursor/count","equals":5}
+client-step 18 slot_click {"slot":3,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+cmd execute if data block 1028 100 1028 Items[{Slot:3b,id:"minecraft:honeycomb",count:5}] unless data entity TestClient Inventory[{Slot:5b}] unless data block 1028 100 1028 Items[{Slot:0b}] unless data block 1028 100 1028 Items[{Slot:1b}] unless data block 1028 100 1028 Items[{Slot:2b}] run say STRICT_CURSOR_PARTIAL_RESERVE_PAID
+expect \bSTRICT_CURSOR_PARTIAL_RESERVE_PAID$
+cmd item replace entity TestClient hotbar.2 with minecraft:honeycomb 5
+tick 8
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/83/item","equals":"minecraft:honeycomb"}
+client assert_result {"pointer":"/slots/83/count","equals":5}
+cmd execute if data entity TestClient Inventory[{Slot:2b,id:"minecraft:honeycomb",count:5}] if data block 1028 100 1028 Items[{Slot:3b,id:"minecraft:honeycomb",count:5}] unless data block 1028 100 1028 Items[{Slot:1b}] run say STRICT_CURSOR_PARTIAL_REAL_OFFER
+expect \bSTRICT_CURSOR_PARTIAL_REAL_OFFER$
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 18 slot_click {"slot":83,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:honeycomb"}
+client assert_result {"pointer":"/cursor/count","equals":5}
+client read_screen
+client assert_result {"pointer":"/slots/83/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/83/count","equals":0}
+client-step 18 slot_click {"slot":1,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+cmd execute unless data entity TestClient Inventory[{Slot:2b}] if data block 1028 100 1028 Items[{Slot:0b,id:"minecraft:honeycomb_block",count:1}] if data block 1028 100 1028 Items[{Slot:1b,id:"minecraft:honeycomb",count:1}] if data block 1028 100 1028 Items[{Slot:3b,id:"minecraft:honeycomb",count:5}] unless data block 1028 100 1028 Items[{Slot:2b}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:honeycomb"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:honeycomb_block"}}] run say STRICT_CURSOR_PARTIAL_PROJECTION_PAID
+expect \bSTRICT_CURSOR_PARTIAL_PROJECTION_PAID$
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:honeycomb"}
+client assert_result {"pointer":"/slots/1/count","equals":5}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:honeycomb_block"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/83/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/83/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/87/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/87/count","equals":0}
+cmd execute unless data entity TestClient Inventory[{Slot:6b}] if data block 1028 100 1028 Items[{Slot:0b,id:"minecraft:honeycomb_block",count:1}] if data block 1028 100 1028 Items[{Slot:1b,id:"minecraft:honeycomb",count:1}] if data block 1028 100 1028 Items[{Slot:3b,id:"minecraft:honeycomb",count:5}] run say STRICT_CURSOR_RECIPIENT_EMPTY
+expect \bSTRICT_CURSOR_RECIPIENT_EMPTY$
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 18 slot_click {"slot":1,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:honeycomb"}
+client assert_result {"pointer":"/cursor/count","equals":5}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client-step 18 slot_click {"slot":87,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/87/item","equals":"minecraft:honeycomb"}
+client assert_result {"pointer":"/slots/87/count","equals":5}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+cmd execute if data entity TestClient Inventory[{Slot:6b,id:"minecraft:honeycomb",count:5}] unless data entity TestClient Inventory[{Slot:2b}] if data block 1028 100 1028 Items[{Slot:3b,id:"minecraft:honeycomb",count:5}] unless data block 1028 100 1028 Items[{Slot:0b}] unless data block 1028 100 1028 Items[{Slot:1b}] unless data block 1028 100 1028 Items[{Slot:2b}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:honeycomb"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:honeycomb_block"}}] unless data entity TestClient Inventory[{id:"minecraft:honeycomb_block"}] run say STRICT_CURSOR_PARTIAL_RETURNED
+expect \bSTRICT_CURSOR_PARTIAL_RETURNED$
+# A genuine paid full exact variant must still trigger the released discard.
+cmd item replace entity TestClient hotbar.5 with minecraft:honeycomb 59
+tick 8
+client read_screen
+client assert_result {"pointer":"/slots/86/item","equals":"minecraft:honeycomb"}
+client assert_result {"pointer":"/slots/86/count","equals":59}
+client-step 18 slot_click {"slot":86,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:honeycomb"}
+client assert_result {"pointer":"/cursor/count","equals":59}
+client-step 18 slot_click {"slot":3,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+cmd execute if data block 1028 100 1028 Items[{Slot:3b,id:"minecraft:honeycomb",count:64}] unless data entity TestClient Inventory[{Slot:5b}] unless data block 1028 100 1028 Items[{Slot:1b}] run say STRICT_CURSOR_FULL_RESERVE_PAID
+expect \bSTRICT_CURSOR_FULL_RESERVE_PAID$
+cmd item replace entity TestClient hotbar.2 with minecraft:honeycomb 3
+tick 8
+client read_screen
+client assert_result {"pointer":"/slots/83/item","equals":"minecraft:honeycomb"}
+client assert_result {"pointer":"/slots/83/count","equals":3}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 18 slot_click {"slot":83,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:honeycomb"}
+client assert_result {"pointer":"/cursor/count","equals":3}
+client read_screen
+client assert_result {"pointer":"/slots/83/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/83/count","equals":0}
+client-step 18 slot_click {"slot":1,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+cmd execute unless data entity TestClient Inventory[{Slot:2b}] if data block 1028 100 1028 Items[{Slot:3b,id:"minecraft:honeycomb",count:64}] unless data block 1028 100 1028 Items[{Slot:0b}] unless data block 1028 100 1028 Items[{Slot:1b}] unless data block 1028 100 1028 Items[{Slot:2b}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:honeycomb"}}] run say STRICT_CURSOR_FULL_DISCARDED
+expect \bSTRICT_CURSOR_FULL_DISCARDED$
+cmd item replace entity TestClient hotbar.7 with minecraft:honeycomb[minecraft:custom_data={StrictCursorDifferent:1812}] 3
+tick 8
+client read_screen
+client assert_result {"pointer":"/slots/88/item","equals":"minecraft:honeycomb"}
+client assert_result {"pointer":"/slots/88/count","equals":3}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 18 slot_click {"slot":88,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:honeycomb"}
+client assert_result {"pointer":"/cursor/count","equals":3}
+client read_screen
+client assert_result {"pointer":"/slots/88/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/88/count","equals":0}
+client-step 18 slot_click {"slot":1,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:honeycomb"}
+client assert_result {"pointer":"/cursor/count","equals":3}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client-step 18 slot_click {"slot":88,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/88/item","equals":"minecraft:honeycomb"}
+client assert_result {"pointer":"/slots/88/count","equals":3}
+cmd execute if data entity TestClient Inventory[{Slot:7b,id:"minecraft:honeycomb",count:3,components:{"minecraft:custom_data":{StrictCursorDifferent:1812}}}] if data block 1028 100 1028 Items[{Slot:3b,id:"minecraft:honeycomb",count:64}] unless data block 1028 100 1028 Items[{Slot:1b}] run say STRICT_CURSOR_DIFFERENT_REFUSED
+expect \bSTRICT_CURSOR_DIFFERENT_REFUSED$
+client close_screen
+client disconnect
+
+restart
+cmd forceload add 1024 1024 1039 1039
+tick 20
+live 120000
+client reconnect {"timeout_ms":120000}
+freeze
+client wait_resource_pack
+client wait_chunks
+cmd execute if loaded 1028 100 1028 if loaded 1028 99 1025 if block 1028 99 1025 minecraft:smooth_stone run say STRICT_CURSOR_COLD_LOADED
+expect \bSTRICT_CURSOR_COLD_LOADED$
+cmd tp TestClient 1028.5 100 1025.5 0 25
+client wait_position {"pos":[1028.5,100,1025.5],"tolerance":0.3}
+client wait_chunks
+client look_at {"pos":[1028.5,100.48,1028.03]}
+client assert_result {"pointer":"/target/block_pos","equals":[1028,100,1028]}
+cmd execute if data block 1028 100 1028 {Items:[{Slot:3b,id:"minecraft:honeycomb",count:64}],UpgradeItems:[{id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{StrictCursorUpgrade:1810}}},{id:"sophisticatedstorage:advanced_void_upgrade",count:1,components:{"minecraft:custom_data":{StrictCursorUpgrade:1811,"sophisticatedstorage:filter_settings":{void_type:"slot_overflow",is_allow_list:1b,match_durability:1b,match_components:1b,should_work_in_gui:1b,filter_items:{"0":{id:"minecraft:honeycomb",count:1}}}}}}]} unless data block 1028 100 1028 Items[1] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:honeycomb",count:3,components:{"minecraft:custom_data":{StrictCursorDifferent:1812}}}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:honeycomb",count:5}] unless data entity TestClient Inventory[{Slot:2b}] unless data entity TestClient Inventory[{Slot:5b}] unless data entity TestClient Inventory[{id:"minecraft:honeycomb_block"}] run say STRICT_CURSOR_COLD_CUSTODY
+expect \bSTRICT_CURSOR_COLD_CUSTODY$
+client hotbar_select {"slot":8}
+client look_at {"pos":[1028.5,100.48,1028.03]}
+client assert_result {"pointer":"/target/block_pos","equals":[1028,100,1028]}
+client-step 18 use {"ticks":1}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen"}
+client assert_result {"pointer":"/slots/89/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/89/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/3/item","equals":"minecraft:honeycomb"}
+client assert_result {"pointer":"/slots/3/count","equals":64}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client-step 18 slot_click {"slot":3,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:honeycomb"}
+client assert_result {"pointer":"/cursor/count","equals":64}
+client-step 18 slot_click {"slot":84,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+cmd execute unless data block 1028 100 1028 Items[0] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:honeycomb",count:64}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:honeycomb",count:3,components:{"minecraft:custom_data":{StrictCursorDifferent:1812}}}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:honeycomb",count:5}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:honeycomb"}}] unless data entity TestClient Inventory[{Slot:2b}] unless data entity TestClient Inventory[{Slot:5b}] unless data entity TestClient Inventory[{id:"minecraft:honeycomb_block"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:honeycomb_block"}}] run say STRICT_CURSOR_COLD_PAID_NO_COPY
+expect \bSTRICT_CURSOR_COLD_PAID_NO_COPY$
+cmd clear TestClient minecraft:honeycomb 0
+expect Found 72 matching item\(s\)
+client close_screen
+client assert_no_render_errors
+client disconnect
+stop
