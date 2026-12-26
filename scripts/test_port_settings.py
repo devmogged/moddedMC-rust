@@ -700,6 +700,152 @@ class Extra {
             with self.subTest(bad=bad), self.assertRaises(ValueError):
                 port_settings.select(report, dict(RULES, additional_values=bad))
 
+    def test_additive_settings_extension_preserves_tracked_rules_and_native_defaults(self):
+        import subprocess
+        from unittest.mock import patch
+
+        source = """
+import net.neoforged.neoforge.common.ModConfigSpec.*;
+class Server {
+    final IntValue radius;
+    final BooleanValue enabled;
+    final DoubleValue scale;
+    Server(Builder b) {
+        b.push("common");
+        radius = b.defineInRange("radius", 3, 1, 10);
+        enabled = b.define("enabled", true);
+        scale = b.defineInRange("scale", 0.15, 0.0, 1.0);
+        b.pop();
+    }
+}
+class Extra {
+    final IntValue width;
+    Extra(Builder b) {
+        b.push("extra");
+        width = b.defineInRange("width", 5, 1, 64);
+        b.pop();
+    }
+}
+class Third {
+    final BooleanValue visible;
+    Third(Builder b) {
+        b.push("third");
+        visible = b.define("visible", false);
+        b.pop();
+    }
+}
+"""
+        archive = self.jar("additive_startup", source)
+
+        def section(owner, fields):
+            return {"owner": "demo/" + owner, "startup_reader": "toml", "startup_scalars": fields}
+
+        def scalar(section, key, rule):
+            return {"path": [section, key], "rule": rule}
+
+        radius = scalar("common", "radius", ["i32", 1, 10])
+        enabled = scalar("common", "enabled", ["bool"])
+        scale = scalar("common", "scale", ["f64", 0.0, 1.0])
+        first = section("Server", {"radius": radius})
+        second = section("Extra", {"width": scalar("extra", "width", ["i32", 1, 64])})
+        third = section("Third", {"visible": scalar("third", "visible", ["bool"])})
+        flat = section("Server", {"radius": radius, "enabled": enabled, "scale": scale})
+        sections = {"sections": [first, second]}
+        appended = {"sections": [first, second, third]}
+        self.assertEqual(port_modules.check_settings_extension_policies(first, flat), {"enabled", "scale"})
+        self.assertEqual(port_modules.check_settings_extension_policies(sections, appended), {"visible"})
+        for before, after in (
+            (first, first),
+            (first, section("Server", {"enabled": enabled})),
+            (first, section("Server", {"radius": scalar("common", "radius", ["i32", 0, 10]),
+                                       "enabled": enabled})),
+            (first, section("Extra", flat["startup_scalars"])),
+            (first, dict(flat, startup_template=True)),
+            (first, dict(flat, provider={"unknown": "other"})),
+            (first, dict(flat, startup_bindings={})),
+            (first, section("Server", {"radius": radius, "enabled": {"rule": ["bool"]}})),
+            (sections, {"sections": [second, first, third]}),
+            (sections, {"sections": [flat, second, third]}),
+            (sections, {"sections": [first, second, first]}),
+            (sections, {"sections": [first, second, {"owner": "demo/Third",
+                                                   "values": {"visible": ["bool"]}}]}),
+        ):
+            with self.subTest(after=after), self.assertRaises(ValueError):
+                port_modules.check_settings_extension_policies(before, after)
+
+        root = (self.root / "tracked").resolve()
+        root.mkdir()
+
+        def git(*args):
+            return subprocess.check_output(["git", "-C", str(root), *args], text=True).strip()
+
+        git("init", "-q")
+        evidence = port_settings.scan(archive)
+        records = []
+        entries = []
+        with patch.object(port_modules, "ROOT", root):
+            for name, before, after in (("flat", first, flat), ("sections", sections, appended)):
+                port = root / "mods" / name
+                (port / "src").mkdir(parents=True)
+                (port / "Cargo.toml").write_text('[package]\nname="demo"\n', encoding="utf-8")
+                policy = port / "settings-rules.json"
+                policy.write_text(json.dumps(before), encoding="utf-8")
+                output = port / port_settings.OUTPUT
+                raw = port_settings.module(port_settings.select(evidence, before))
+                output.write_bytes(raw)
+                entry = {"port": str(port), "jar": archive}
+                port_modules.refresh([entry], ["settings"], write=True, explicit=True)
+                locked = (port / port_modules.LOCK).read_bytes()
+                records.append((policy, after, output, raw, locked))
+                entries.append(entry)
+            git("add", "mods")
+            git("-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-qm", "prior")
+            revision = git("rev-parse", "HEAD")
+            # A different tracked blob with identical decoded policy is not the locked rule bytes.
+            policy = records[0][0]
+            policy.write_bytes(policy.read_bytes() + b"\n")
+            git("add", "mods")
+            git("-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-qm", "wrong")
+            wrong = git("rev-parse", "HEAD")
+            for policy, after, _, _, _ in records:
+                policy.write_text(json.dumps(after), encoding="utf-8")
+
+            with self.assertRaisesRegex(ValueError, "exact locked rules"):
+                port_modules.refresh(entries, extend_settings=wrong, write=True)
+            # Even the unchanged primary and exact old proof cannot bless edited local output.
+            output = records[0][2]
+            raw = records[0][3]
+            output.write_bytes(raw + b"// local edit\n")
+            with self.assertRaisesRegex(ValueError, "exact previous settings output"):
+                port_modules.refresh(entries, extend_settings=revision, write=True)
+            output.write_bytes(raw)
+
+            changed = self.root / "changed_settings.jar"
+            changed.write_bytes((self.root / "additive_startup.jar").read_bytes())
+            with zipfile.ZipFile(changed, "a") as jar:
+                jar.writestr("extra.txt", "altered primary")
+            with self.assertRaisesRegex(ValueError, "unchanged primary release"):
+                port_modules.refresh([dict(entries[0], jar=str(changed))], extend_settings=revision, write=True)
+
+            preview = port_modules.refresh(entries, extend_settings=revision, jobs=3)
+            self.assertTrue(all(row["changes"] for row in preview))
+            for _, _, output, raw, locked in records:
+                self.assertEqual(output.read_bytes(), raw)
+                self.assertEqual((output.parent.parent / port_modules.LOCK).read_bytes(), locked)
+            port_modules.refresh(entries, extend_settings=revision, jobs=3, write=True)
+            for _, after, output, _, previous_lock in records:
+                expected = port_settings.module(port_settings.select(evidence, after))
+                self.assertEqual(output.read_bytes(), expected)
+                actual = json.loads((output.parent.parent / port_modules.LOCK).read_bytes())
+                previous = json.loads(previous_lock)
+                del actual["modules"]["settings"]
+                del previous["modules"]["settings"]
+                self.assertEqual(actual, previous)
+            self.assertIn(b"const ENABLED: StartupScalar<bool>", records[0][2].read_bytes())
+            self.assertIn(b"const SCALE: StartupScalar<f64>", records[0][2].read_bytes())
+            self.assertIn(b"const VISIBLE: StartupScalar<bool>", records[1][2].read_bytes())
+            self.assertTrue(all(not row["changes"] for row in port_modules.refresh(entries, jobs=3)))
+
     def test_release_update_replays_profiles_and_never_shrinks_a_saved_capacity(self):
         old = self.jar("old")
         fields = port_settings.select(port_settings.scan(old), RULES)

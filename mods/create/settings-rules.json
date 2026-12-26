@@ -68,6 +68,16 @@
         "maxExtendoGripActions": {"path": ["equipment","maxExtendoGripActions"], "rule": ["i32",0,2147483647]},
         "maxPotatoCannonShots": {"path": ["equipment","maxPotatoCannonShots"], "rule": ["i32",0,2147483647]}
       }
+    },
+    {
+      "owner": "com/simibubi/create/infrastructure/config/CTrains",
+      "startup_reader": "toml",
+      "startup_scalars": {
+        "trainsCauseDamage": {"path": ["trains","trainsCauseDamage"], "rule": ["bool"]},
+        "maxTrackPlacementLength": {"path": ["trains","maxTrackPlacementLength"], "rule": ["i32",16,128]},
+        "maxAssemblyLength": {"path": ["trains","maxAssemblyLength"], "rule": ["i32",5,512]},
+        "maxBogeyCount": {"path": ["trains","maxBogeyCount"], "rule": ["i32",1,200]}
+      }
     }
   ],
   "startup_bindings": {

@@ -1,9 +1,12 @@
+use crate::release_settings as release;
+
 use super::{noise, noise_tables};
 
-const CAVE_BIOME_WIDTH: f64 = 300.0 * 0.25;
-const CAVE_BIOME_SEPARATION: f64 = CAVE_BIOME_WIDTH + 900.0 * 0.25;
-const CAVE_BIOME_WIDTH_RANDOMNESS: f64 = 0.15;
-const CAVE_BIOME_SPACING_RANDOMNESS: f64 = 0.45;
+const CAVE_BIOME_WIDTH: f64 = release::CAVE_BIOME_MEAN_WIDTH.default * 0.25;
+const CAVE_BIOME_SEPARATION: f64 =
+    CAVE_BIOME_WIDTH + release::CAVE_BIOME_MEAN_SEPARATION.default as f64 * 0.25;
+const CAVE_BIOME_WIDTH_RANDOMNESS: f64 = release::CAVE_BIOME_WIDTH_RANDOMNESS.default;
+const CAVE_BIOME_SPACING_RANDOMNESS: f64 = release::CAVE_BIOME_SPACING_RANDOMNESS.default;
 const BIOME_COUNT: f64 = 6.0;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -51,4 +54,19 @@ pub(super) fn rare_biome_cell(seed: u64, quart_x: i32, quart_z: i32) -> Option<B
         }
     }
     best_cell
+}
+
+#[cfg(test)]
+#[test]
+fn released_layout_defaults_preserve_the_fixed_native_noise_operands() {
+    assert_eq!(
+        [
+            CAVE_BIOME_WIDTH,
+            CAVE_BIOME_SEPARATION,
+            CAVE_BIOME_WIDTH_RANDOMNESS,
+            CAVE_BIOME_SPACING_RANDOMNESS,
+        ]
+        .map(f64::to_bits),
+        [300.0 * 0.25, 300.0 * 0.25 + 900.0 * 0.25, 0.15, 0.45].map(f64::to_bits)
+    );
 }

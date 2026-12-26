@@ -296,6 +296,31 @@ written. Adopt each reviewed port separately using the existing command.
 Existing locked generators still use the normal update, `--against` and
 `--regenerate` paths below.
 
+Existing primary startup defaults can grow without hand-writing generated
+Rust or replacing a reviewed lock. For the additive scalar case, use
+`--modules --extend-settings PRIOR_COMMIT` with the full commit containing
+the exact prior tracked settings rules. On an unchanged primary release,
+the generator first reproduces the old rule's selected field proofs and its
+locked output bytes. A flat TOML policy can add explicitly selected scalar
+paths and types; a multi-owner policy can append independent TOML scalar
+sections, retaining the earlier section order, selected fields and typed
+startup bindings.
+Provider-dependent policies, templates, retired fields and edits to any old
+rule are not this path. The parent verifies the old field projection, new
+selected names, all observed inputs and sibling receipts before writing.
+For example, use the pinned release manifest for the three affected owners:
+
+```sh
+python scripts/port_batch.py cache/same-releases.json --modules --extend-settings PRIOR_COMMIT --json -j 1
+python scripts/port_batch.py cache/same-releases.json --modules --extend-settings PRIOR_COMMIT --json -j 3 --write
+python scripts/port_batch.py cache/same-releases.json --modules --json -j 3
+```
+
+The manifest has ordinary `{port, jar}` entries; the existing lock pins the
+primary archive. Review actual generated values and unchanged native
+consumers. A generated default does not by itself add live configuration
+behavior or establish any other gameplay parity.
+
 On updates, supply a single pair or the pack manifest with `against` for every changed release. A preview exits 1 for pending changes. The updater reproduces the recorded release with the checked-in rules, checks for removed spawns and changed egg bindings, then checks every local output before writing. Batch writes require existing ports directly under `mods/`. Run the same update again after an interruption. Each file is replaced separately and the lock is written last for each port.
 
 For a shared generator change, keep each port on its recorded release with unchanged rules. Preview the affected files with `python scripts/port_batch.py cache/releases.json --modules --regenerate motion`. Add `--write` to refresh just the named families and their locks. The manifest can include ports without that family. Run release comparisons separately. Every port must pass the local edit check before any files are written. Review the Rust diff, adapt handwritten callers if needed and rerun the affected gameplay checks.
