@@ -120,9 +120,9 @@
     "persisted": {
       "path": "src/release_saved_fields.rs",
       "rules": {
-        "persisted-rules.json": "9292656790cf8e82eabe5b443a38c6e96b028a6c9373f74e7080cb886e42f4a8"
+        "persisted-rules.json": "ffa9c9174532ac82ed22d8d1c3201e52d90a0fe0157a776dda218050a08d64c2"
       },
-      "sha256": "cf99df552f067220711d13895e49d10521abaddf189f8bf1a2e92c38abdcccad"
+      "sha256": "51690c315fffc24b568a4e7b4dff01f9d1e95100ef37e8230d8da94defd21dcf"
     },
     "scalar_components": {
       "path": "src/release_scalar_components.rs",
