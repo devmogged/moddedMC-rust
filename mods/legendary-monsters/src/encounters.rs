@@ -18,9 +18,9 @@ use moddedmc_api::{
 
 use crate::{
     COMMANDS, CONTENT, ENTITIES, MOB_AI, MOBS, ancient_guardian, dune_sentinel, endersent,
-    flameborn_guard, flameborn_warrior, fractured, fractured_apostle, frostbitten_golem,
-    haunted_guard, haunted_knight, hovering_hurricane, lava_eater, shulker_mimic, skeletosaurus,
-    wandering_eye, warped_fungussus, wilds,
+    flame_drifter, flameborn_guard, flameborn_warrior, fractured, fractured_apostle,
+    frostbitten_golem, haunted_guard, haunted_knight, hovering_hurricane, lava_eater,
+    shulker_mimic, skeletosaurus, wandering_eye, warped_fungussus, wilds,
 };
 
 pub const SPIKY_BUG: &str = "legendary_monsters:spiky_bug";
@@ -608,6 +608,7 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
             }
             matches!(phase, goal_phase::CAN_START | goal_phase::CONTINUE)
         }
+        _ if flame_drifter::owns_goal(key) => flame_drifter::goal(phase, key, world, mob),
         _ if wandering_eye::owns_goal(key) => wandering_eye::goal(phase, key, world, mob),
         _ if warped_fungussus::owns_goal(key) => warped_fungussus::goal(phase, key, world, mob),
         _ if fractured::owns_goal(key) => fractured::goal(phase, key, world, mob),
@@ -709,7 +710,7 @@ pub(crate) fn hurt(world: World<'_>, mob: Entity<'_>, damage: &str, amount: f32)
             damage,
         ),
         Some(SPIKY_BUG) => damage != "minecraft:fall",
-        Some(wandering_eye::ID) => wandering_eye::damage_allowed(damage),
+        Some(wandering_eye::ID | flame_drifter::ID) => wandering_eye::damage_allowed(damage),
         Some(warped_fungussus::ID) => warped_fungussus::damage_allowed(damage),
         Some(fractured::ID) => fractured::damage_allowed(damage),
         Some(flameborn_warrior::ID) => flameborn_warrior::damage_allowed(damage),
@@ -799,6 +800,7 @@ pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
     crate::stratling::register(registry)?;
     wilds::register(registry)?;
     wandering_eye::register(registry)?;
+    flame_drifter::register(registry)?;
     warped_fungussus::register(registry)?;
     fractured::register(registry)?;
     flameborn_warrior::register(registry)?;
@@ -812,6 +814,7 @@ pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
     ai.on_hurt(registry, wilds::CHORUSLING, hurt)?;
     ai.on_hurt(registry, wilds::BOMBER, hurt)?;
     ai.on_hurt(registry, wandering_eye::ID, hurt)?;
+    ai.on_hurt(registry, flame_drifter::ID, hurt)?;
     ai.on_hurt(registry, warped_fungussus::ID, hurt)?;
     ai.on_hurt(registry, fractured::ID, hurt)?;
     ai.on_hurt(registry, flameborn_warrior::ID, hurt)?;
