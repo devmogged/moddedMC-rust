@@ -62,6 +62,8 @@ async fn village_guardian_admission_child() -> FixtureResult<()> {
     let root = std::env::current_dir()?;
     let mut advanced = AdvancedConfiguration::default();
     advanced.networking.bedrock.online_mode = false;
+    advanced.update_checker.enabled = false;
+    advanced.update_checker.notify_ops_on_join = false;
     let server = Server::new(
         BasicConfiguration {
             default_level_name: root.join("world").to_string_lossy().into_owned(),
@@ -72,11 +74,17 @@ async fn village_guardian_admission_child() -> FixtureResult<()> {
             ..BasicConfiguration::default()
         },
         advanced,
-        TelemetryConfig::default(),
+        TelemetryConfig {
+            enabled: false,
+            ..TelemetryConfig::default()
+        },
         VanillaData::default(),
         vec![],
     )
     .await?;
+    assert!(!server.telemetry_config.enabled);
+    assert!(!server.advanced_config.update_checker.enabled);
+    assert!(!server.advanced_config.update_checker.notify_ops_on_join);
     server.set_difficulty(Difficulty::Normal, true);
     assert_eq!(server.get_difficulty(), Difficulty::Normal);
     let world = server

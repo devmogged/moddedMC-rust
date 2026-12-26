@@ -27,7 +27,9 @@ child with its final completion receipt. The child constructs an ordinary
 native iron golem and villager in one fresh, ticketed terrain chunk, waits for
 the genuine scheduler's load notification and verifies the same loaded chunk
 and every floor/air cell. It admits an ephemeral simulated player through
-the engine's own public player path (no network). It directly checks the
+the engine's own public player path (no network client). Telemetry and update
+checking are explicitly disabled, along with the existing external chat-key
+and Bedrock online authentication controls. It directly checks the
 public native goal's admission predicate, without calling its start or tick
 operations, and never advances the server/world ticker.
 
