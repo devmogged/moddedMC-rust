@@ -583,8 +583,8 @@ def _reader_command(reader, source, *options):
     # Some JDKs warn on stdout even for the os+container selector itself.
     # Keep all HotSpot warnings on stderr so framed and JSON output stay clean.
     jit = [] if os.environ.get("MMC_PORT_READER_FULL_JIT") == "1" else ["-XX:TieredStopAtLevel=1"]
-    return [_resolve_jdk_tool("java"), "-Xmx256m", *jit, "-Xlog:all=off:stdout",
-            "-Xlog:all=warning:stderr",
+    return [_resolve_jdk_tool("java"), "-Xmx256m", "-Xlog:all=off:stdout",
+            "-Xlog:all=warning:stderr", *jit,
             "--class-path", _compiled_reader(reader, source), reader, *options]
 
 
