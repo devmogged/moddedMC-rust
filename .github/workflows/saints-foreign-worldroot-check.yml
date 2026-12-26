@@ -1,0 +1,160 @@
+name: Exact foreign Worldroot target ownership acceptance
+
+# Temporary draft-only proof of foreign and same-owner primary melee composition.
+# Not a required gate, creates no release or externally served asset.
+on:
+  pull_request:
+    types: [synchronize]
+    paths: [.github/workflows/saints-foreign-worldroot-check.yml]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: saints-foreign-worldroot-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  gameplay:
+    if: >-
+      github.repository == 'devmogged/moddedMC-rust' && github.event.number == 4937 &&
+      github.event.pull_request.draft == true &&
+      github.event.pull_request.head.repo.full_name == 'devmogged/moddedMC-rust' &&
+      github.event.pull_request.head.ref == 'dot/saints-foreign-worldroot-target'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 85
+    env:
+      MC_VERSION: '26.3'
+      CARGO_INCREMENTAL: '0'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          submodules: recursive
+          fetch-depth: 20
+          persist-credentials: false
+      - name: Verify the checkout and record the exact pair
+        shell: bash
+        run: |
+          set -euo pipefail
+          expected=$(jq -er '.pull_request.head.sha' "$GITHUB_EVENT_PATH")
+          jq -e --arg sha "$expected" --arg branch 'dot/saints-foreign-worldroot-target' --argjson number 4937 '.number == $number and .pull_request.draft == true and .pull_request.state == "open" and .pull_request.head.sha == $sha and .pull_request.head.ref == $branch and .pull_request.head.repo.full_name == "devmogged/moddedMC-rust" and .pull_request.base.repo.full_name == "devmogged/moddedMC-rust" and .pull_request.base.ref == "main"' "$GITHUB_EVENT_PATH"
+          test "$(git rev-parse HEAD)" = "$expected"
+          test "$(git rev-parse HEAD^)" = "dbb41a3d7ab97a3196757a2cd51bff08715c6f82"
+          test "$(git diff --name-only HEAD^ HEAD)" = ".github/workflows/saints-foreign-worldroot-check.yml"
+          git cat-file -e '7c301a69425e154e13f767115452d6825b80959c:mods/saints-dragons/src/lib.rs'
+          git cat-file -e '7c301a69425e154e13f767115452d6825b80959c:mods/saints-dragons/src/worldroot.rs'
+          engine=$(git rev-parse HEAD:engine/pumpkin)
+          test "$engine" = "876ed03cefe10107e595fd8aafaf137ba7d39b6f"
+          test "$(git -C engine/pumpkin rev-parse HEAD)" = "$engine"
+          printf 'Consumer: %s\n\nEngine: %s\n' "$expected" "$engine" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            engine/target/pack/build
+          key: saints-readonly-${{ runner.os }}-${{ github.sha }}
+          restore-keys: |
+            cargo-v1-perf-gate-pack-${{ runner.os }}-${{ hashFiles('engine/Cargo.lock', 'rust-toolchain.toml', 'engine/.cargo/config.toml') }}-
+            cargo-v1-perf-gate-pack-${{ runner.os }}-
+      - name: Test and package the stock Saints mod
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo test --locked -p moddedmc-api --lib
+          cargo test --locked -p saints-dragons --lib
+          pwsh -NoProfile -File scripts/pack-mod.ps1 -Crate saints-dragons
+          git diff --quiet -- Cargo.lock
+      - name: Prepare the verified Minecraft server data
+        shell: bash
+        run: |
+          set -euo pipefail
+          manifest=$(curl -fsSL --retry 3 https://piston-meta.mojang.com/mc/game/version_manifest_v2.json)
+          version_url=$(jq -er --arg version "$MC_VERSION" '.versions[] | select(.id == $version) | .url' <<< "$manifest")
+          metadata=$(curl -fsSL --retry 3 "$version_url")
+          url=$(jq -er '.downloads.server.url' <<< "$metadata")
+          digest=$(jq -er '.downloads.server.sha1' <<< "$metadata")
+          jar="$RUNNER_TEMP/saints-server.jar"
+          curl -fsSL --retry 3 "$url" -o "$jar"
+          printf '%s  %s\n' "$digest" "$jar" | sha1sum --check
+          echo "PUMPKIN_MINECRAFT_SERVER_JAR=$jar" >> "$GITHUB_ENV"
+      - name: Build the matched host and bot
+        working-directory: engine
+        run: cargo build --locked --profile pack -p pack-dev -p moddedmc-bot
+      - name: Build two isolated synthetic ownership modules with locked identity
+        shell: bash
+        run: |
+          set -euo pipefail
+          fixture=tests/fixtures/saints-dragons-combat-config
+          for crate in foreign-order-probe target-only-probe; do
+            manifest="$fixture/$crate/Cargo.toml"
+            cargo metadata --locked --offline --format-version 1 --no-deps --manifest-path "$manifest" >/dev/null
+            pwsh -NoProfile -File scripts/pack-mod.ps1 -Crate "$crate" -ManifestPath "$manifest"
+            git diff --quiet HEAD -- "$fixture/$crate/Cargo.lock"
+          done
+          pwsh -NoProfile -File scripts/pack-mod.ps1 -Crate compasses
+          pwsh -NoProfile -File scripts/pack-mod.ps1 -Crate counter
+      - name: Prove the former vanilla-only Saints module leaves foreign target damage unchanged
+        shell: bash
+        run: |
+          set -euo pipefail
+          base="7c301a69425e154e13f767115452d6825b80959c"
+          paths=(mods/saints-dragons/src/lib.rs mods/saints-dragons/src/worldroot.rs)
+          for path in "${paths[@]}"; do
+            git show "$base:$path" > "$path"
+            test "$(git hash-object "$path")" = "$(git rev-parse "$base:$path")"
+          done
+          pwsh -NoProfile -File scripts/pack-mod.ps1 -Crate saints-dragons
+          sha256sum target/mods/saints-dragons.mmc
+          python3 - <<'PY'
+          from pathlib import Path
+          scopes = [
+              ("foreign-item", {"448": "449"}),
+              ("foreign-order", {"436": "443", "438": "444", "430": "440"}),
+          ]
+          for tail, replacements in scopes:
+              source = Path(f"tests/scenarios/saints-dragons-worldroot-{tail}.txt")
+              body = source.read_text()
+              for old, new in replacements.items():
+                  sentence = rf'following entity data: {old}(?:\.0)?f$ && data get entity @e[tag=sd_wr_target,limit=1] Health'
+                  assert body.count(sentence) == 1, (tail, old)
+                  body = body.replace(sentence, sentence.replace(old, new))
+              source.with_name(f"saints-worldroot-before-{tail}.txt").write_text(body)
+          PY
+          port=25821
+          for scenario in saints-worldroot-before-foreign-item saints-worldroot-before-foreign-order; do
+            pwsh -NoProfile -File scripts/scenario.ps1 -Scenario "tests/scenarios/$scenario.txt" \
+              -RunDir "run/$scenario" -Port "$port" -Seed 7526 -RequiredMmcCount 2 -Fresh -FailFast -NoCache -Keep
+            port=$((port+1))
+          done
+          for path in "${paths[@]}"; do git show HEAD^:"$path" > "$path"; done
+          git diff --quiet HEAD -- "${paths[@]}" Cargo.lock
+      - name: Replay exact foreign, same-owner, vanilla and independent controls
+        shell: bash
+        run: |
+          set -euo pipefail
+          pwsh -NoProfile -File scripts/pack-mod.ps1 -Crate saints-dragons
+          git diff --quiet HEAD -- mods Cargo.lock engine/Cargo.lock tests/fixtures/saints-dragons-combat-config
+          sha256sum engine/target/pack/pack-dev engine/target/pack/moddedmc-bot target/mods/{saints-dragons,counter,compasses,foreign-order-probe,target-only-probe}.mmc
+          port=25823
+          for scenario in saints-dragons-worldroot-foreign-item saints-dragons-worldroot-foreign-order saints-dragons-worldroot-target-only-owner saints-dragons-worldroot-vanilla-double saints-dragons-worldroot-vanilla-zero saints-dragons-worldroot-unrelated-item saints-dragons-worldroot-no-subscriber saints-owned-dragon-weapon-multipliers saints-owned-worldroot-tag-reload saints-mossback-populated-toxin; do
+            count=1
+            case "$scenario" in
+              saints-dragons-worldroot-foreign-item|saints-dragons-worldroot-foreign-order|saints-dragons-worldroot-unrelated-item) count=2;;
+            esac
+            pwsh -NoProfile -File scripts/scenario.ps1 -Scenario "tests/scenarios/$scenario.txt" \
+              -RunDir "run/$scenario" -Port "$port" -Seed 7526 -RequiredMmcCount "$count" -Fresh -FailFast -NoCache -Keep
+            port=$((port+1))
+          done
+      - name: Show recent isolated actor observations on failure
+        if: failure()
+        shell: bash
+        run: |
+          for path in run/saints-*/scenario.log; do
+            if test -f "$path"; then
+              echo "$path"
+              grep -E 'Test passed|Test failed|Count:|following entity data|Attack Damage|Teleported|\[bot\] did: attack' "$path" | tail -n 45 || :
+            fi
+          done
