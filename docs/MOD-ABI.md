@@ -19,6 +19,10 @@ formats retain the existing rate, row and packet bounds.
 
 The optional `moddedmc:fluid_world` v1 suffix registers exact already staged dry and wet states of one owned entityless block with a canonical still fluid. The native server owns the real bucket event, exact state compare, result and placement effects. A wet state reports its actual source to loaded fluid queries without replacing its block identity or receiving an independent inventory payment. This registration does not authorize archive or network automation.
 
+## Timed-use animation (`moddedmc:timed_use_animation` v1)
+
+Optional `register(reg, item, ticks, pose)` sets the stock-client-only held-use presentation for an item already staged by the calling mod. The nonzero duration is in ticks; pose 0 is the legacy Eat animation, pose 1 is the Bow animation. Other codes, missing/foreign items, a second registration (including the existing `interaction.item_use_animation` call), or registration after content startup fail closed. The earlier interaction field retains its original fixed Eat behavior. The projected client consumable remains particle-free and effect-free. This adds no authoritative food, use timer, item consumption, projectile, damage, or other server behavior; the existing server use callback controls admission and completion. Absent or undersized named tables are unavailable, not a different legacy default.
+
 ## Living fire state (`moddedmc:living_fire_state` v1)
 
 Optional read-only `burning(entity)` returns `1` for native on-fire state or positive remaining native fire ticks, `0` when clear, and `-1` for unavailable, removed or nonliving actors. Registered native mobs and fire-immune actors retain their actual raw fire-tick state. The table borrows the current actor synchronously, changes no state and does not reinterpret the older ordinary nonplayer burning flag. Absent or undersized tables are unavailable, not evidence that fire is clear.
@@ -398,6 +402,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:target_primary_melee](#target-primary-melee-moddedmctarget_primary_melee-v1) | v1 | `on_hit` |
 | [moddedmc:temporary_beds](#temporary-beds-moddedmctemporary_beds-v1) | v1 | `safe`, `start`, `occupied`, `wake` |
 | [moddedmc:text_localization](#text-localization-moddedmctext_localization-v1) | v1 | `resolve` |
+| [moddedmc:timed_use_animation](#timed-use-animation-moddedmctimed_use_animation-v1) | v1 | `register` |
 | `moddedmc:vanilla_item_overrides` | v1 | `compost`, `fuel`, `remainder` |
 | [moddedmc:vanilla_mob_advancements](#native-mob-advancement-membership-moddedmcvanilla_mob_advancements-v1) | v1 | `set_membership` |
 | [moddedmc:vanilla_target_melee](#vanilla-target-melee-moddedmcvanilla_target_melee-v1) | v1 | `on_hit` |

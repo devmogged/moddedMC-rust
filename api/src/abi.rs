@@ -3887,6 +3887,22 @@ pub const ENTITY_NONPLAYER_SPRINTING: u32 = 1 << 18;
 
 pub const INTERACTION: &str = "moddedmc:interaction";
 
+pub const TIMED_USE_ANIMATION: &str = "moddedmc:timed_use_animation";
+pub const TIMED_USE_EAT: u8 = 0;
+pub const TIMED_USE_BOW: u8 = 1;
+
+/// Client-only timed-use presentation for an owned registered item.
+/// The server's existing use callback still supplies its timer and result.
+#[repr(C)]
+pub struct TimedUseAnimationV1 {
+    pub size: usize,
+    pub register: unsafe extern "C" fn(Reg, Str, u16, u8) -> i32,
+}
+const _: () = {
+    assert!(std::mem::offset_of!(TimedUseAnimationV1, register) == size_of::<usize>());
+    assert!(size_of::<TimedUseAnimationV1>() == 2 * size_of::<usize>());
+};
+
 /// The player's held stack, borrowed for one callback.
 pub type StackRef = *mut c_void;
 
