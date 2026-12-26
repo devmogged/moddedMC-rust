@@ -115,7 +115,9 @@ impl State {
             }
             // Decode only when requested, so other scenarios can use arbitrary servers.
             p::UPDATE_RECIPES => self.recipe_inputs = payload.to_vec(),
-            p::RECIPE_BOOK_ADD if self.recipe_probe.armed => self.observe_recipe_display(payload)?,
+            p::RECIPE_BOOK_ADD if self.recipe_probe.armed => {
+                self.observe_recipe_display(payload)?
+            }
             p::CONTAINER_CLOSE => {
                 let id = read_id(&mut payload)?.0;
                 if self.window == id {
@@ -703,9 +705,7 @@ mod recipe_probe_tests {
         assert!(state.arm_recipe_book("stonecutter").is_err());
         assert!(state.observe_recipe_display(&[1, 7, 3, 0, 0, 0]).is_err());
         state.arm_recipe_book("shapeless").unwrap();
-        state
-            .observe_recipe_display(&[1, 7, 0, 0, 0, 0])
-            .unwrap();
+        state.observe_recipe_display(&[1, 7, 0, 0, 0, 0]).unwrap();
         assert!(state.arm_recipe_book("furnace").is_err());
         let packet = state.place_observed_recipe().unwrap();
         assert_eq!(packet.container_id, 4);
@@ -714,9 +714,7 @@ mod recipe_probe_tests {
         assert!(state.place_observed_recipe().is_err());
 
         state.arm_recipe_book("shapeless").unwrap();
-        state
-            .observe_recipe_display(&[1, 9, 0, 0, 0, 0])
-            .unwrap();
+        state.observe_recipe_display(&[1, 9, 0, 0, 0, 0]).unwrap();
         state.window = 5;
         assert!(state.place_observed_recipe().is_err());
     }
