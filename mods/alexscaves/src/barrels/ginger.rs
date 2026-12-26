@@ -202,8 +202,12 @@ fn tagged(item: &Nbt) -> bool {
 
 fn eligible(raw: &[u8], oven: bool) -> Option<Nbt> {
     let item = fastnbt::from_bytes(raw).ok()?;
-    (if oven { name(&item).is_some() } else { tagged(&item) })
-        .then_some(crate::workstations::normalize_stack(item))
+    (if oven {
+        name(&item).is_some()
+    } else {
+        tagged(&item)
+    })
+    .then_some(crate::workstations::normalize_stack(item))
 }
 
 fn eligible_ground(world: World<'_>, item: Entity<'_>, raw: &[u8], oven: bool) -> Option<Nbt> {

@@ -310,21 +310,24 @@ pub(crate) fn expire(world: World<'_>, mob: Entity<'_>) -> Option<()> {
     let off = gear.living_held_stack(mob, false).unwrap_or_default();
     // Each exact selected hand is compared against both live native gear and
     // its saved root. A missing SDK image is not evidence of an empty native hand.
-    if !inventory_menu::require_managed_mob_custody().ok()?.release_hands(
-        world,
-        mob,
-        MobHandsRelease {
-            uuid,
-            position,
-            main: Some(&main),
-            off: Some(&off),
-            data: Some(MobCustodyData {
-                key: ACTOR,
-                expected: &raw,
-                replacement: &raw,
-            }),
-        },
-    ) {
+    if !inventory_menu::require_managed_mob_custody()
+        .ok()?
+        .release_hands(
+            world,
+            mob,
+            MobHandsRelease {
+                uuid,
+                position,
+                main: Some(&main),
+                off: Some(&off),
+                data: Some(MobCustodyData {
+                    key: ACTOR,
+                    expected: &raw,
+                    replacement: &raw,
+                }),
+            },
+        )
+    {
         return None;
     }
     // Native generic kill remains an ordinary damage decision. No transaction

@@ -1305,8 +1305,9 @@ pub fn successful_weapon_wear(
             .to_nbt()
             .map(|tag| Nbt::from(tag).write_canonical())
             .filter(|bytes| (1..=abi::MAX_STACK_BYTES).contains(&bytes.len())),
-        MeleeWearOutcome::Broken | MeleeWearOutcome::Unavailable | MeleeWearOutcome::LegacyRegion =>
-            None,
+        MeleeWearOutcome::Broken
+        | MeleeWearOutcome::Unavailable
+        | MeleeWearOutcome::LegacyRegion => None,
     };
     let outcome = match outcome {
         MeleeWearOutcome::Surviving(_) if saved.is_some() => abi::MELEE_WEAR_SURVIVING,

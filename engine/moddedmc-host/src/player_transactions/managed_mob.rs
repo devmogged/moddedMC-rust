@@ -210,9 +210,8 @@ impl HandEdit {
 
 fn serial_owner(raw: WorldRef, mob: &dyn EntityBase) -> Option<&'static str> {
     let owner = mobs::receiver_owner(mob)?;
-    (mobs::selector_kind(mob.get_entity()).is_some()
-        && content::in_named_owner_tick(raw, owner))
-    .then_some(owner)
+    (mobs::selector_kind(mob.get_entity()).is_some() && content::in_named_owner_tick(raw, owner))
+        .then_some(owner)
 }
 
 fn owned_data(owner: &str, data: &abi::ActorDataEdit) -> Option<DataEdit> {
@@ -339,12 +338,11 @@ unsafe fn pick_up(
                 let saved = actor.custom_data().try_lock().ok()?;
                 let admission = Admission::new(kind, living, actor.pos.load());
                 if !actor_matches(
-                        &saved,
-                        PayloadKind::ManagedMob(admission),
-                        None,
-                        std::slice::from_ref(edit),
-                    )
-                {
+                    &saved,
+                    PayloadKind::ManagedMob(admission),
+                    None,
+                    std::slice::from_ref(edit),
+                ) {
                     return None;
                 }
                 Some(guard)
@@ -386,9 +384,9 @@ unsafe extern "C" fn release_hands(
     edit: *const abi::ManagedMobHandsRelease,
 ) -> bool {
     // SAFETY: the real current handles and all exact descriptors are borrowed.
-    let (Some(world), Some(mob), Some(edit)) = (unsafe {
-        (content::world(raw), content::entity(mob), edit.as_ref())
-    }) else {
+    let (Some(world), Some(mob), Some(edit)) =
+        (unsafe { (content::world(raw), content::entity(mob), edit.as_ref()) })
+    else {
         return false;
     };
     let (Some(kind), Some(living), Some(owner)) = (
@@ -443,12 +441,14 @@ unsafe extern "C" fn release_hands(
     }
     drop(gear);
     let mut publications = Vec::new();
-    for hand in hands.iter().flatten().filter(|hand| !hand.expected.is_empty()) {
-        let Some(output) = actor_return_publication(
-            world,
-            abi::Vec3([x, y, z]),
-            hand.expected.clone(),
-        ) else {
+    for hand in hands
+        .iter()
+        .flatten()
+        .filter(|hand| !hand.expected.is_empty())
+    {
+        let Some(output) =
+            actor_return_publication(world, abi::Vec3([x, y, z]), hand.expected.clone())
+        else {
             return false;
         };
         publications.push(output);
@@ -469,7 +469,8 @@ unsafe extern "C" fn release_hands(
         && data[0].expected == data[0].replacement;
     // No unguarded empty transaction; a checked empty retry instead proves the real
     // selected hands and an existing exact owner-state preimage at the normal checkpoint.
-    if publications.is_empty() && !checked_empty && data.iter().all(|e| e.expected == e.replacement) {
+    if publications.is_empty() && !checked_empty && data.iter().all(|e| e.expected == e.replacement)
+    {
         return false;
     }
     let admission = Admission::new(kind, living, position)

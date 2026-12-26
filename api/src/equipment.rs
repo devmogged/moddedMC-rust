@@ -1,5 +1,8 @@
 //! Worn-armor and held-weapon hooks: change or cancel damage a player takes or deals.
-use std::{collections::{BTreeMap, btree_map::Entry}, sync::{Mutex, OnceLock}};
+use std::{
+    collections::{BTreeMap, btree_map::Entry},
+    sync::{Mutex, OnceLock},
+};
 
 use crate::{
     InterfacePrefix, InterfaceUnavailable, RegistrationError, Registry, abi, content::World,
@@ -564,7 +567,10 @@ impl Equipment {
     /// Require the optional post-wear phase, without extending the original equipment prefix.
     pub fn require_successful_weapon_wear(self) -> Result<(), InterfaceUnavailable> {
         self.0
-            .upto(std::mem::offset_of!(abi::EquipmentV1, on_successful_weapon_wear))
+            .upto(std::mem::offset_of!(
+                abi::EquipmentV1,
+                on_successful_weapon_wear
+            ))
             .map(|_| ())
             .ok_or(InterfaceUnavailable {
                 name: "moddedmc:equipment.on_successful_weapon_wear",
@@ -1697,9 +1703,12 @@ mod successful_weapon_wear_tests {
             len: 1,
         }));
         assert!(valid_post_melee_wear_bytes(abi::Str::new(&bytes)));
-        assert!(decode_post_melee_wear(
-            abi::MELEE_WEAR_SURVIVING,
-            &vec![0; abi::MAX_STACK_BYTES + 1],
-        ).is_none());
+        assert!(
+            decode_post_melee_wear(
+                abi::MELEE_WEAR_SURVIVING,
+                &vec![0; abi::MAX_STACK_BYTES + 1],
+            )
+            .is_none()
+        );
     }
 }

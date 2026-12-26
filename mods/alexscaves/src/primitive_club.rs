@@ -44,7 +44,9 @@ fn held_enchantments(equipment: equipment::Equipment, entity: Entity<'_>) -> Clu
     }
     equipment
         .living_held_stack(entity, true)
-        .map_or_else(ClubEnchantments::default, |stack| stack_enchantments(&stack))
+        .map_or_else(ClubEnchantments::default, |stack| {
+            stack_enchantments(&stack)
+        })
 }
 
 fn stack_enchantments(stack: &[u8]) -> ClubEnchantments {

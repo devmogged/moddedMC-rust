@@ -171,13 +171,10 @@ fn test_registration(
 #[test]
 fn flower_pot_states_must_share_the_native_template_and_implicit_entity() {
     let (_, single) = test_registration("test:pot", Block::POTTED_POPPY.default_state, 1, true);
-    let (_, mut multi) =
-        test_registration("test:pot", Block::POTTED_POPPY.default_state, 2, true);
-    let (_, mut empty) =
-        test_registration("test:pot", Block::POTTED_POPPY.default_state, 1, true);
+    let (_, mut multi) = test_registration("test:pot", Block::POTTED_POPPY.default_state, 2, true);
+    let (_, mut empty) = test_registration("test:pot", Block::POTTED_POPPY.default_state, 1, true);
     empty.states.clear();
-    let (_, explicit) =
-        test_registration("test:pot", Block::POTTED_POPPY.default_state, 2, false);
+    let (_, explicit) = test_registration("test:pot", Block::POTTED_POPPY.default_state, 2, false);
     assert!(flower_pot_eligible(&single));
     assert!(flower_pot_eligible(&multi));
     assert!(!flower_pot_eligible(&empty));
