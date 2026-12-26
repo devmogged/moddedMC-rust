@@ -9,12 +9,27 @@ use moddedmc_api::{
     items::{self, Item},
     mobs,
     native_entity::{Event, Phase},
-    stacks,
+    stacks, villager_trades,
 };
 use serde::{Deserialize, Serialize};
 
 pub const ITEM: &str = "alexsmobs:echolocator";
 const CLICK: &str = "alexsmobs:cachalot_whale_click";
+const AMBERGRIS: &str = "alexsmobs:ambergris";
+
+// ServerEvents.onTradeSetup passes 20 as the emerald OUTPUT count to
+// EmeraldsForItemsTrade. The apprentice buys one piece of ambergris.
+const AMBERGRIS_TRADE: villager_trades::Trade<'static> = villager_trades::Trade {
+    profession: "fisherman",
+    level: 2,
+    cost: AMBERGRIS,
+    cost_count: 1,
+    result: "minecraft:emerald",
+    result_count: 20,
+    max_uses: 3,
+    xp: 4,
+    price_multiplier: 0.05,
+};
 
 pub(super) fn factory_payload() -> Option<Vec<u8>> {
     serde_json::to_vec(&Echo::default()).ok()
@@ -314,6 +329,7 @@ pub(super) fn require() -> Result<(), InterfaceUnavailable> {
         content::require()?.require_extension(extension)?;
     }
     stacks::require()?.require_damage()?;
+    villager_trades::require()?;
     Ok(())
 }
 
@@ -342,7 +358,7 @@ pub(super) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
     items::require_defaults().map_err(missing)?.add_item(
         reg,
         &Item {
-            id: "alexsmobs:ambergris",
+            id: AMBERGRIS,
             display_name: "Ambergris",
             carrier: "minecraft:paper",
             model: "minecraft:item/clay_ball",
@@ -350,6 +366,10 @@ pub(super) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
         &fastnbt::to_bytes(&ambergris_defaults())
             .map_err(|_| RegistrationError::InvalidDefinition)?,
     )?;
+    // The native trade registrar checks that the cost item has already been staged.
+    villager_trades::require()
+        .map_err(missing)?
+        .register(reg, &AMBERGRIS_TRADE)?;
     items.add_item(
         reg,
         &Item {
@@ -360,4 +380,23 @@ pub(super) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
         },
     )?;
     items.item_durability(reg, ITEM, 100)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::AMBERGRIS_TRADE;
+
+    #[test]
+    fn apprentice_fisherman_buys_one_ambergris_for_twenty_emeralds() {
+        let trade = AMBERGRIS_TRADE;
+        assert_eq!(trade.profession, "fisherman");
+        assert_eq!(trade.level, 2);
+        assert_eq!(trade.cost, "alexsmobs:ambergris");
+        assert_eq!(trade.cost_count, 1);
+        assert_eq!(trade.result, "minecraft:emerald");
+        assert_eq!(trade.result_count, 20);
+        assert_eq!(trade.max_uses, 3);
+        assert_eq!(trade.xp, 4);
+        assert_eq!(trade.price_multiplier.to_bits(), 0.05_f32.to_bits());
+    }
 }
