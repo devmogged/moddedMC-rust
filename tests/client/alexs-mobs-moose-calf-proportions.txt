@@ -1,0 +1,21 @@
+# Offline stock client, private exact Moose rig; appearance only, not hitbox/world scale.
+seed 3778
+area -8 145 -8 8 160 8
+properties gamemode=survival
+gamerules deterministic
+start
+cmd time set noon
+cmd weather clear
+cmd fill -7 149 -7 7 149 7 minecraft:stone
+cmd fill -7 150 -7 7 157 7 minecraft:air
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,150,-3.5],"yaw":0,"pitch":4}
+client wait_chunks {"timeout_ms":60000}
+cmd summon alexsmobs:moose -0.7 150 1.5 {NoAI:1b,Age:-24000,PersistenceRequired:1b,UUID:[I;0,0,0,3792]}
+cmd summon alexsmobs:moose 1.7 150 1.5 {NoAI:1b,Age:0,PersistenceRequired:1b,UUID:[I;0,0,0,3793]}
+client-step 8 entity_presentation {"entity":"00000000-0000-0000-0000-000000000ed0","expected":{"custom":true,"renderer":"alexsmobs:moose","visible":true,"texture":"alexsmobs:textures/entity/moose.png","part_pose.head":[0,0,-7,0,0,0,1.35,1.35,1.35],"part_pose.left_arm":[4.7,6,-13,0,0,0,1,1.45,1],"part_pose.right_arm":[-4.7,6,-13,0,0,0,1,1.45,1],"part_pose.left_leg":[3.7,6,14,0,0,0,1,1.45,1],"part_pose.right_leg":[-3.7,6,14,0,0,0,1,1.45,1]}}
+client-step 8 entity_presentation {"entity":"00000000-0000-0000-0000-000000000ed1","expected":{"custom":true,"renderer":"alexsmobs:moose","visible":true,"texture":"alexsmobs:textures/entity/moose_antlered.png","part_pose.head":[0,0,-7,0,0,0,1,1,1],"part_pose.left_arm":[4.7,6,-13,0,0,0,1,1,1],"part_pose.right_arm":[-4.7,6,-13,0,0,0,1,1,1],"part_pose.left_leg":[3.7,6,14,0,0,0,1,1,1],"part_pose.right_leg":[-3.7,6,14,0,0,0,1,1,1]}}
+client-step 8 entity_presentation {"entity":"00000000-0000-0000-0000-000000000ed0","expected":{"custom":true,"renderer":"alexsmobs:moose","visible":true,"texture":"alexsmobs:textures/entity/moose.png","part_pose.head":[0,0,-7,0,0,0,1.35,1.35,1.35],"part_pose.left_arm":[4.7,6,-13,0,0,0,1,1.45,1],"part_pose.right_arm":[-4.7,6,-13,0,0,0,1,1.45,1],"part_pose.left_leg":[3.7,6,14,0,0,0,1,1.45,1],"part_pose.right_leg":[-3.7,6,14,0,0,0,1,1.45,1]}}
+client assert_no_render_errors
+stop

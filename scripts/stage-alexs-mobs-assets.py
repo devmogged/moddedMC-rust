@@ -116,13 +116,21 @@ def checked_java(path, digest):
     return data.decode("utf-8")
 
 
-def bind_moose_coat(data):
+def bind_moose_coat(data, model_text):
     # The first texture is the plain base. Snow is a second material, not a replacement.
     _, antlered, snowy, snowy_antlered = data["textures"]
     data["shadow_radius"] = 0.8
     data["variant_textures"] = {"antlered": antlered}
     data["overlay_textures"] = {"snowy": snowy, "snowy_antlered": snowy_antlered}
     data["overlay_mode"] = "cutout"
+    # Only the exact reviewed ModelMoose declares these calf proportions; other supplied
+    # checkouts keep their previous geometry. Factor order is X/Y/Z, local to each joint.
+    if git_blob_id(model_text.encode("utf-8")) == REVIEWED_SOURCE_RIGS["moose"]["model"]:
+        bones = {"head": [1.35, 1.35, 1.35], **{
+            key: [1, 1.45, 1] for key in ("left_arm", "right_arm", "left_leg", "right_leg")}}
+        if not bones.keys() <= {part["name"] for part in data["parts"]}:
+            raise ValueError("reviewed Moose calf joints missing")
+        data["baby_bone_scales"] = bones
 
 
 def emit_variant_rig(kind, rig, output, model, renderer, textures, load_texture, all_assets):
@@ -134,7 +142,7 @@ def emit_variant_rig(kind, rig, output, model, renderer, textures, load_texture,
     if kind == "lobster":
         data["cycles"] = lobster_cycles(data["parts"])
     if kind == "moose":
-        bind_moose_coat(data)
+        bind_moose_coat(data, text)
     else:
         data["shadow_radius"] = rig["shadow"]
         data["variant_textures"] = {
@@ -452,9 +460,10 @@ def stage(jar: Path, destination: Path, source_root: Path | None = None,
                 if source_root is not None:
                     for kind, (class_name, textures) in SOURCE_RIGS.items():
                         model = source_root / SOURCE_MODELS / f"Model{class_name}.java"
-                        data = model_data(model.read_text(encoding="utf-8"), class_name, textures)
+                        text = model.read_text(encoding="utf-8")
+                        data = model_data(text, class_name, textures)
                         if kind == "moose":
-                            bind_moose_coat(data)
+                            bind_moose_coat(data, text)
                         elif kind == "gazelle":
                             data["scale"] = 0.8
                         elif kind == "roadrunner":

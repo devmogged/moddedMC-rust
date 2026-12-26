@@ -46,9 +46,13 @@ class SourceRig(unittest.TestCase):
             root = Path(tmp) / "source"
             total = fixture_module.common.MoosePack().make_inputs(root)
             old_mode = Path(tmp) / "old-mode.zip"
-            stage.stage(total, old_mode, root)
             cls = root / stage.SOURCE_MODELS
             model = cls / "ModelMoose.java"
+            # Minimal synthetic body with the five reviewed joints, not the upstream model.
+            bones = ("head", "left_arm", "right_arm", "left_leg", "right_leg")
+            body = model.read_text().rstrip().removesuffix("}")
+            model.write_text(body + "\n" + "\n".join(
+                f'{n} = new AdvancedModelBox(this, "{n}");\nroot.addChild({n});' for n in bones) + "\n}")
             renderer = cls.parent / "render" / "RenderMoose.java"
             renderer.parent.mkdir()
             renderer.write_bytes(b"synthetic Moose snow renderer")
@@ -63,17 +67,21 @@ class SourceRig(unittest.TestCase):
                     image.write_bytes(data)
                     roles.append((label, stem, stage.git_blob_id(data)))
                     images[path] = image
-            total.unlink()
             reviewed = dict(model=stage.git_blob_id(model.read_bytes()),
                             renderer=stage.git_blob_id(renderer.read_bytes()), textures=roles)
             out = Path(tmp) / "moose.zip"
             rig = stage.PREFIX + "moddedmc/mob_models/moose.json"
             with patch.dict(spec, reviewed):
+                stage.stage(total, old_mode, root)
+                total.unlink()
                 stage.stage_source_rig(root, out, "moose")
                 with ZipFile(out) as current, ZipFile(old_mode) as old:
                     self.assertEqual(set(current.namelist()), set(images) | {rig})
                     self.assertEqual(len(current.namelist()), 5)
-                    self.assertEqual(json.loads(current.read(rig)), json.loads(old.read(rig)))
+                    actual = json.loads(current.read(rig))
+                    self.assertEqual(actual, json.loads(old.read(rig)))
+                    self.assertEqual(actual["baby_bone_scales"], {
+                        "head": [1.35] * 3, **{key: [1, 1.45, 1] for key in bones[1:]}})
                     for path, original in images.items():
                         self.assertEqual(current.read(path), original.read_bytes())
                 good = out.read_bytes()

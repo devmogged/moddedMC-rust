@@ -549,7 +549,8 @@ public final class MobModels {
                 default -> throw new IllegalArgumentException("overlay mode");
             };
         }
-        return new Definition(new NativeModel(root, models, animations, holdFinal, parents, RigCycles.parse(json, models.keySet())), base,
+        return new Definition(new NativeModel(root, models, animations, holdFinal, parents, RigCycles.parse(json, models.keySet()),
+                BabyBoneScales.parse(json, models)), base,
                 textureKeys(json, textures, "variant_textures"), overlays,
                 scale, hidden, Map.copyOf(variantHidden), baseParts,
                 java.util.Collections.unmodifiableMap(materials), scatter, Map.copyOf(overlayAttachments), shadowRadius, ambient, overlayMode);
@@ -600,6 +601,7 @@ public final class MobModels {
         private final Map<String, List<Keyframe>> animations;
         private final Set<String> holdFinal;
         private final List<RigCycle> cycles;
+        private final List<BabyBoneScales> babyBoneScales;
         private MobVertexWave vertexWave;
         private float waveTime;
         private ScatterModel scatterModel;
@@ -608,12 +610,14 @@ public final class MobModels {
         private final Map<String, String> parents;
 
         NativeModel(ModelPart root, Map<String, ModelPart> parts, Map<String, List<Keyframe>> animations,
-                    Set<String> holdFinal, Map<String, String> parents, List<RigCycle> cycles) {
+                    Set<String> holdFinal, Map<String, String> parents, List<RigCycle> cycles,
+                    List<BabyBoneScales> babyBoneScales) {
             super(root, RenderTypes::entityCutout);
             this.parts = Map.copyOf(parts);
             this.animations = Map.copyOf(animations);
             this.holdFinal = Set.copyOf(holdFinal);
             this.cycles = cycles;
+            this.babyBoneScales = babyBoneScales;
             this.parents = Map.copyOf(parents);
         }
 
@@ -665,6 +669,7 @@ public final class MobModels {
             }
             applyAnimation(frame);
             RigCycles.apply(cycles, parts, frame.entityAge(), frame.walk(), frame.speed());
+            if (frame.baby()) for (var scale : babyBoneScales) scale.apply();
             frame.parts().forEach((name, sample) -> {
                 var part = parts.get(name);
                 if (part == null) return;
