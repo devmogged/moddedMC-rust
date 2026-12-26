@@ -53,19 +53,34 @@ pub(crate) fn clear_target(custom: &mut Compound) {
     custom.remove(TARGET);
 }
 
-pub(crate) fn named_target(raw: Vec<u8>, canonical_carrier: &Compound) -> Vec<u8> {
-    let name = (|| {
-        let Value::Compound(parts) = canonical_carrier.get("components")? else {
-            return None;
-        };
-        let json = serde_json::to_string(parts.get("minecraft:custom_name")?).ok()?;
-        let name = text_localization::require().ok()?.resolve(&json)?;
-        (!name.is_empty() && name.chars().count() <= 256).then_some(name)
-    })();
-    let Some(name) = name else { return raw };
+/// A text value is presentation only, never bank identity.
+pub(crate) fn valid_name(name: &str) -> bool {
+    name.chars().count() <= 256
+}
+
+pub(crate) fn resolve_name(value: &Value) -> Option<String> {
+    let json = serde_json::to_string(value).ok()?;
+    let name = text_localization::require().ok()?.resolve(&json)?;
+    valid_name(&name).then_some(name)
+}
+
+/// Preserve the existing physical-carrier craft hint for the BP owner.
+pub(crate) fn carrier_custom_name(carrier: &Compound) -> Option<String> {
+    let Value::Compound(parts) = carrier.get("components")? else {
+        return None;
+    };
+    resolve_name(parts.get("minecraft:custom_name")?)
+        .filter(|name| !name.is_empty())
+}
+
+/// Only a successful blank-key bind supplies a display name. It cannot
+/// affect the already-selected group payload or another physical participant.
+pub(crate) fn named_target(raw: Vec<u8>, name: Option<&str>) -> Vec<u8> {
     decorate(raw, |custom| {
         clear_target(custom);
-        custom.insert(TARGET.into(), Value::String(name));
+        if let Some(name) = name.filter(|name| !name.is_empty() && valid_name(name)) {
+            custom.insert(TARGET.into(), Value::String(name.to_owned()));
+        }
     })
 }
 
@@ -180,5 +195,34 @@ mod tests {
         assert!(!tags.contains_key("moddedmc:data"));
         clear_target(tags);
         assert!(fastnbt::from_bytes::<Compound>(&key).is_ok_and(|paid| paid == scratch));
+    }
+
+    #[test]
+    fn bound_target_presentation_never_keeps_the_previous_name() -> Result<(), &'static str> {
+        let key = fastnbt::to_bytes(&Compound::from([(
+            "components".to_owned(),
+            Value::Compound(Compound::from([(
+                "minecraft:custom_data".to_owned(),
+                Value::Compound(Compound::from([
+                    ("paid".to_owned(), Value::Int(7)),
+                    (PENDING.to_owned(), Value::Byte(1)),
+                    (TARGET.to_owned(), Value::String("Old alias".into())),
+                ])),
+            )])),
+        )]))
+        .map_err(|_| "encode")?;
+        let named = named_target(key, Some("Actual primary"));
+        let mut fields = fastnbt::from_bytes::<Compound>(&named).map_err(|_| "decode")?;
+        let tags = custom_data(&mut fields).ok_or("custom")?;
+        assert_eq!(tags.get(TARGET), Some(&Value::String("Actual primary".into())));
+        assert!(!tags.contains_key(PENDING));
+        assert_eq!(tags.get("paid"), Some(&Value::Int(7)));
+        let mut legacy = fastnbt::from_bytes::<Compound>(&named_target(named, None))
+            .map_err(|_| "legacy")?;
+        let tags = custom_data(&mut legacy).ok_or("custom")?;
+        assert!(!tags.contains_key(TARGET));
+        assert_eq!(tags.get("paid"), Some(&Value::Int(7)));
+        assert!(!valid_name(&"x".repeat(257)));
+        Ok(())
     }
 }

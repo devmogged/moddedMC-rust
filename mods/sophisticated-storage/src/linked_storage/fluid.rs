@@ -68,7 +68,50 @@ pub(super) fn register(registry: &mut Registry<'_>) -> Result<Key, RegistrationE
         .register(registry, "linked_tank_banks")?;
     let _ = FLUID_KEY.set(key);
     crafting::register_inventory(registry, key)?;
+    if let Ok(ticks) = moddedmc_api::carried_item_ticks::require() {
+        for id in tanks::ids() {
+            ticks.register::<CanonicalNameTick>(registry, id)?;
+        }
+    }
     Ok(key)
+}
+
+struct CanonicalNameTick;
+
+impl moddedmc_api::carried_item_ticks::CarriedItem for CanonicalNameTick {
+    fn inventory_tick(event: moddedmc_api::carried_item_ticks::InventoryTick<'_>) {
+        let Some(&key) = FLUID_KEY.get() else {
+            return;
+        };
+        let _ = observe_carried_name::<&str>(&event, key, item_marker, primary_name_authority);
+    }
+}
+
+fn item_marker(carrier: &Compound) -> Option<Mark> {
+    let parts = filters::compound(carrier, "components")?;
+    let custom = filters::compound(parts, "minecraft:custom_data")?;
+    if crate::group_packing::has_group(custom) {
+        return None;
+    }
+    mark(filters::compound(custom, PORTABLE)?)
+}
+
+fn primary_name_authority(
+    archive: &FluidArchive,
+    carrier: &Compound,
+    marker: Mark,
+) -> Option<ObservedName> {
+    if marker.member != marker.group || authorized_carrier(archive, carrier)? != marker {
+        return None;
+    }
+    let bank = archive.banks.get(&marker.group)?;
+    if bank.endpoints.get(&marker.member)?.height != 1 {
+        return None;
+    }
+    Some(ObservedName(crate::names::linked_item_name(
+        carrier,
+        Some(tanks::link_name(bank.profile)?),
+    )))
 }
 
 pub(super) fn mark(data: &Compound) -> Option<Mark> {
@@ -245,6 +288,12 @@ pub(crate) fn tier_tank(
             replacement: Some(shell),
         })
         .collect::<Vec<_>>();
+    if ep.height == 1 {
+        let (_, primary) = upgraded.cells.first()?;
+        let primary: Compound = fastnbt::from_bytes(primary).ok()?;
+        bank.display_name =
+            crate::names::linked_display_name(&primary, Some(tanks::link_name(upgraded.id)?));
+    }
     bank.profile = upgraded.id;
     bank.data = upgraded.data;
     let after = view.archive.encode()?;
@@ -392,7 +441,15 @@ pub(super) fn apply(
                 tanks::clear_admitted_contents(&mut shell);
             }
             marker.write_key(&mut shell, FLUID)?;
-            (marker, pay(&hand, kind, marker.group, WIRE)?)
+            if matches!(kind, Linker::Blank)
+                && archive.banks.get(&marker.group)?.profile == profile
+            {
+                archive.remember_primary_name(
+                    marker,
+                    crate::names::linked_display_name(&shell, Some(tanks::link_name(profile)?)),
+                );
+            }
+            (marker, pay_for_bank(&archive, &hand, kind, marker, WIRE)?)
         }
         Gesture::FluidUpgrade => {
             let marker = existing?;
@@ -1239,13 +1296,12 @@ pub(super) fn relocate(world: World<'_>, pos: Pos, placed: CarriedPlacement) -> 
     let bank = archive.banks.get_mut(&placed.mark.group)?;
     let ep = bank.endpoints.get_mut(&placed.mark.member)?;
     let dest = Endpoint::at(world, pos)?;
-    if *ep == dest {
-        return Some(true);
-    }
+    let current = *ep == dest;
     if ep.height != 1
         || (placed.mark.member == placed.mark.group && filters::item_id(&shell)? != bank.profile)
         || (!crate::resource_id(&ep.dimension) || (!ep.carried && ep.dimension != dest.dimension))
-        || (!ep.carried
+        || (!current
+            && !ep.carried
             && ep.positions().any(|p| {
                 world
                     .entity_snapshot(p)
@@ -1256,7 +1312,17 @@ pub(super) fn relocate(world: World<'_>, pos: Pos, placed: CarriedPlacement) -> 
     {
         return None;
     }
-    *ep = dest;
+    let name = crate::names::linked_display_name(&shell, Some(tanks::link_name(bank.profile)?));
+    let name_changed = placed.mark.member == placed.mark.group && bank.display_name != name;
+    if current && !name_changed {
+        return Some(true);
+    }
+    if !current {
+        *ep = dest;
+    }
+    if name_changed {
+        bank.display_name = name;
+    }
     let after = archive.encode()?;
     let success = multi_entity_cas::require_archive().ok()?.compare_archive(
         world,

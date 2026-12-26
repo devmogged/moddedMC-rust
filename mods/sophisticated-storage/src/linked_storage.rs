@@ -206,6 +206,9 @@ struct Bank<P = &'static Storage> {
     profile: P,
     data: Vec<u8>,
     endpoints: BTreeMap<u64, Endpoint>,
+    // A presentation-only snapshot of the actual canonical primary. Legacy
+    // archives have no such authority and must not copy an alias's name.
+    display_name: Option<String>,
 }
 
 #[derive(Clone, PartialEq, Eq)]
@@ -406,6 +409,9 @@ trait BankProfile: Copy {
     fn resolve(name: &str) -> Option<Self>;
     fn profile_id(self) -> &'static str;
     fn wide(data: &[u8]) -> bool;
+    fn label_supported(self) -> bool {
+        true
+    }
 }
 
 impl BankProfile for &'static Storage {
@@ -417,6 +423,9 @@ impl BankProfile for &'static Storage {
     }
     fn wide(data: &[u8]) -> bool {
         crate::inventory::bank_payload(data).1
+    }
+    fn label_supported(self) -> bool {
+        !self.is_limited()
     }
 }
 
@@ -490,6 +499,14 @@ impl<P: BankProfile> Archive<P> {
                             profile,
                             data,
                             endpoints,
+                            display_name: match fields.get("DisplayName") {
+                                Some(Value::String(name))
+                                    if crate::linker_presentation::valid_name(name) =>
+                                {
+                                    Some(name.clone())
+                                }
+                                _ => None,
+                            },
                         },
                     )
                     .is_some()
@@ -516,10 +533,42 @@ impl<P: BankProfile> Archive<P> {
                 entry.insert("Member".into(), Value::Long(i64::try_from(member).ok()?));
                 endpoints.push(Value::Compound(entry));
             }
-            banks.push(fastnbt::nbt!({"Id": id, "Profile": bank.profile.profile_id(), "Data": data, "Endpoints": endpoints}));
+            let mut fields = Compound::from([
+                ("Id".into(), Value::Long(id)),
+                ("Profile".into(), Value::String(bank.profile.profile_id().into())),
+                ("Data".into(), Value::ByteArray(data)),
+                ("Endpoints".into(), Value::List(endpoints)),
+            ]);
+            if let Some(name) = &bank.display_name {
+                fields.insert("DisplayName".into(), Value::String(name.clone()));
+            }
+            banks.push(Value::Compound(fields));
         }
         let next = i64::try_from(self.next).ok()?;
         fastnbt::to_bytes(&fastnbt::nbt!({"Next": next, "Banks": banks})).ok()
+    }
+
+    /// Callers have already validated the actual physical primary, including
+    /// its current role and carrier identity. A secondary can never set this.
+    fn supports_name(&self, mark: Mark) -> bool {
+        let Some(bank) = self.banks.get(&mark.group) else {
+            return false;
+        };
+        bank.profile.label_supported()
+            && [mark.group, mark.member].into_iter().all(|member| {
+                bank.endpoints
+                    .get(&member)
+                    .is_some_and(|ep| ep.height == 1 && ep.partner.is_none())
+            })
+    }
+
+    fn remember_primary_name(&mut self, mark: Mark, name: Option<String>) {
+        if mark.member == mark.group
+            && self.supports_name(mark)
+            && let Some(bank) = self.banks.get_mut(&mark.group)
+        {
+            bank.display_name = name;
+        }
     }
 
     fn allocate(&mut self) -> Option<u64> {
@@ -535,6 +584,7 @@ impl<P: BankProfile> Archive<P> {
                 profile,
                 data,
                 endpoints: BTreeMap::from([(group, endpoint)]),
+                display_name: None,
             },
         );
         Some(Mark {
@@ -1621,6 +1671,141 @@ fn pay(raw: &Compound, kind: Linker, id: u64, wire: &[u8; 4]) -> Option<HeldPaym
     }
 }
 
+// Project the canonical name only into an actual newly bound singleton.
+// The unchanged blank/charged stack remainder retains its physical components.
+fn pay_for_bank<P: BankProfile>(
+    archive: &Archive<P>,
+    raw: &Compound,
+    kind: Linker,
+    mark: Mark,
+    wire: &[u8; 4],
+) -> Option<HeldPayment> {
+    let mut payment = pay(raw, kind, mark.group, wire)?;
+    if matches!(kind, Linker::Blank) && archive.supports_name(mark) {
+        let name = archive.banks.get(&mark.group)?.display_name.as_deref();
+        let bound = payment.additional.as_mut().unwrap_or(&mut payment.hand);
+        *bound = crate::linker_presentation::named_target(std::mem::take(bound), name);
+    }
+    Some(payment)
+}
+
+/// The inventory tick supplies an ordinary live slot, not an archive shell.
+/// Re-read its complete player image and journal only the canonical descriptor
+/// after checking unique local and foreign custody. No stack is rewritten.
+fn commit_observed_name(
+    event: &moddedmc_api::carried_item_ticks::InventoryTick<'_>,
+    raw: &[u8],
+    key: moddedmc_api::saved_data::Key,
+    before: &[u8],
+    after: &[u8],
+    conflicts: impl Fn(&[u8]) -> bool,
+) -> Option<bool> {
+    use moddedmc_api::player_transactions::{self, ArchiveEdit, SlotEdit, StackEdit};
+
+    if before == after {
+        return Some(false);
+    }
+    let transfers = player_transactions::require_archive_transfers().ok()?;
+    let snapshot = transfers.snapshot(event.player)?;
+    let current = snapshot.slots.get(usize::try_from(event.slot).ok()?)?;
+    if current.as_slice() != raw
+        && fastnbt::from_bytes::<Compound>(current).ok()?
+            != fastnbt::from_bytes::<Compound>(raw).ok()?
+    {
+        return None;
+    }
+    if !conflicts(current)
+        || snapshot
+            .slots
+            .iter()
+            .chain([&snapshot.cursor])
+            .filter(|stack| conflicts(stack))
+            .count()
+            != 1
+        || !player_transactions::require_player_custody()
+            .ok()?
+            .foreign_clear(event.world, Some(event.player.id()), &conflicts)
+    {
+        return None;
+    }
+    let slots: Vec<_> = snapshot
+        .slots
+        .iter()
+        .enumerate()
+        .map(|(slot, stack)| {
+            Some(SlotEdit {
+                slot: u32::try_from(slot).ok()?,
+                expected: stack,
+                replacement: stack,
+            })
+        })
+        .collect::<Option<Vec<_>>>()?;
+    Some(transfers.compare(
+        event.world,
+        event.player,
+        ArchiveEdit {
+            key,
+            expected: Some(before),
+            replacement: after,
+            slots: &slots,
+            selected: Some(snapshot.selected),
+            selected_after: None,
+            cursor: Some(StackEdit {
+                expected: &snapshot.cursor,
+                replacement: &snapshot.cursor,
+            }),
+            item: None,
+        },
+    ))
+}
+
+// A valid owner with an unresolved presentation is distinct from an
+// invalid carrier. It clears an obsolete label without creating authority.
+struct ObservedName(Option<String>);
+
+/// Observe the real ordinary player slot through the existing inventory tick.
+/// Only changed metadata reaches the same archive/player witness transaction.
+fn observe_carried_name<P: BankProfile>(
+    event: &moddedmc_api::carried_item_ticks::InventoryTick<'_>,
+    key: Key,
+    marker: impl Fn(&Compound) -> Option<Mark>,
+    authority: impl Fn(&Archive<P>, &Compound, Mark) -> Option<ObservedName>,
+) -> Option<bool> {
+    if event.count != 1
+        || event.slot > 40
+        || mobs::require().ok()?.game_mode(event.player)? != 0
+    {
+        return None;
+    }
+    let raw = event.player.player_inventory_stack(event.slot)?;
+    let carrier = decode_stack(&raw)?;
+    if count(&carrier)? != 1 || filters::item_id(&carrier) != Some(event.item) {
+        return None;
+    }
+    let mark = marker(&carrier)?;
+    if mark.member != mark.group {
+        return None;
+    }
+    let before = SAVED.get()?.read(&event.world, key)?;
+    let mut archive = Archive::<P>::decode(&before)?;
+    if !archive.supports_name(mark) {
+        return None;
+    }
+    let ObservedName(name) = authority(&archive, &carrier, mark)?;
+    if archive.banks.get(&mark.group)?.display_name == name {
+        return Some(false);
+    }
+    archive.remember_primary_name(mark, name);
+    commit_observed_name(
+        event,
+        &raw,
+        key,
+        &before,
+        &archive.encode()?,
+        |candidate| decode_stack(candidate).as_ref().and_then(&marker) == Some(mark),
+    )
+}
+
 // Core's placed-use cues are presentation of the already paid decision,
 // never part of choosing/claiming a linked bank or dispatching another use.
 enum FieldLinkFeedback<'a> {
@@ -2220,6 +2405,14 @@ fn establish(
         }
         (Linker::Bank(_), Some(_)) => return None,
     };
+    if matches!(kind, Linker::Blank)
+        && archive.banks.get(&mark.group)?.profile.id == container.storage.id
+    {
+        archive.remember_primary_name(
+            mark,
+            crate::names::linked_display_name(&physical, None),
+        );
+    }
     physical.remove("Items");
     physical.remove("UpgradeItems");
     crate::compression::clear_shell_mode(&mut physical);
@@ -2228,7 +2421,7 @@ fn establish(
         physical.insert(PAIRED.into(), Value::Byte(1));
     }
     let physical = fastnbt::to_bytes(&physical).ok()?;
-    let payment = pay(&original, kind, mark.group, WIRE)?;
+    let payment = pay_for_bank(&archive, &original, kind, mark, WIRE)?;
     let mut slots = vec![SlotEdit {
         slot: u32::from(slot),
         expected: &hand_now,
@@ -2411,6 +2604,12 @@ fn grown_bank(
     let mut archive = bank.archive.clone();
     let stored = archive.banks.get_mut(&bank.id)?;
     stored.profile = next;
+    // An observed paid primary tier change can retain an explicit custom
+    // name. An unresolved material-specific default has no label.
+    if cells == 1 && !next.is_limited() {
+        let physical = fastnbt::from_bytes::<Compound>(&container.snapshot.nbt).ok()?;
+        stored.display_name = crate::names::linked_display_name(&physical, None);
+    }
     canonical.set_location(next.id, position);
     stored.data = canonical.encode_bank(next)?;
     Some(GrownBank {
@@ -2535,14 +2734,32 @@ pub(crate) fn placed(event: &BlockItemPlaced<'_>) {
         let custom = filters::compound(components, "minecraft:custom_data")?;
         let payload = filters::compound(custom, PORTABLE)?;
         let cell = event.world.entity_snapshot(event.position)?;
-        let saved = fastnbt::from_bytes(&cell.nbt).ok()?;
+        let mut saved = fastnbt::from_bytes(&cell.nbt).ok()?;
         let is_fluid = crate::tanks::is_state(cell.state);
         let mark = if is_fluid {
             if !event.player.may_build() || mobs::require().ok()?.game_mode(event.player)? != 0 {
                 return None;
             }
             let mark = fluid::mark(payload)?;
-            (fluid::mark(&saved) == Some(mark)).then_some(mark)?
+            if fluid::mark(&saved) != Some(mark) {
+                return None;
+            }
+            // The actual released Tank placement copies the physical item's
+            // custom name. Reuse the paid packed-name projection for this
+            // direct marked singleton, before the existing relocation runs.
+            if let Some(id) = crate::tanks::link_state_profile(cell.state)
+                && filters::item_id(&original) == Some(id)
+                && filters::item_id(payload) == Some(id)
+                && filters::item_id(&saved) == Some(id)
+            {
+                let block = [id];
+                if crate::names::packed(&block).place(id, &original, &mut saved)
+                    && let Ok(bytes) = fastnbt::to_bytes(&saved)
+                {
+                    event.world.compare_entity(event.position, &cell, &bytes);
+                }
+            }
+            mark
         } else {
             let mark = Mark::read(payload)?;
             if Mark::read(&saved)? != mark || compatibility(crate::storage(cell.state)?).is_none() {
@@ -2619,10 +2836,9 @@ fn relocate(world: World<'_>, position: Pos, placement: CarriedPlacement) -> Opt
     }
     let previous = bank.endpoints.get_mut(&mark.member)?;
     let endpoint = Endpoint::at(world, position)?;
-    if previous.admits(world, position) {
-        return Some(true);
-    }
-    if !previous.carried
+    let current = previous.admits(world, position);
+    if !current
+        && !previous.carried
         && (previous.dimension != endpoint.dimension
             || previous
                 .positions()
@@ -2631,7 +2847,22 @@ fn relocate(world: World<'_>, position: Pos, placement: CarriedPlacement) -> Opt
         return None;
     }
     let limited = bank.profile.is_limited();
-    *previous = endpoint;
+    let name = crate::names::linked_display_name(&saved, None);
+    let name_changed = mark.member == mark.group
+        && !bank.profile.is_limited()
+        && bank.profile.id == crate::storage(cell.state)?.id
+        && previous.partner.is_none()
+        && previous.height == 1
+        && bank.display_name != name;
+    if current && !name_changed {
+        return Some(true);
+    }
+    if !current {
+        *previous = endpoint;
+    }
+    if name_changed {
+        bank.display_name = name;
+    }
     let replacement = archive.encode()?;
     let committed = multi_entity_cas::require_archive().ok()?.compare_archive(
         world,
@@ -2752,6 +2983,52 @@ mod tests {
         assert_eq!(bank.data, stored);
         assert!(bank.endpoints[&marker.member] == column);
         assert!(bank.endpoints[&remote] == plain);
+    }
+
+    #[test]
+    fn canonical_name_survives_archive_roundtrip_but_alias_cannot_set_it()
+        -> Result<(), &'static str>
+    {
+        let endpoint = Endpoint {
+            carried: true,
+            dimension: "minecraft:overworld".into(),
+            position: [0; 3],
+            partner: None,
+            height: 1,
+        };
+        let mut archive = Archive::<&'static str>::default();
+        let bank_data = fastnbt::to_bytes(&fastnbt::nbt!({"id":"sophisticatedstorage:tank"}))
+            .map_err(|_| "encode data")?;
+        let primary = archive
+            .add("sophisticatedstorage:tank", bank_data.clone(), endpoint.clone())
+            .ok_or("add")?;
+        let member = archive.allocate().ok_or("alias")?;
+        let alias = Mark {
+            group: primary.group,
+            member,
+        };
+        archive
+            .banks
+            .get_mut(&primary.group)
+            .ok_or("bank")?
+            .endpoints
+            .insert(member, endpoint);
+        let old = Archive::<&'static str>::decode(&archive.encode().ok_or("old encode")?)
+            .ok_or("old decode")?;
+        assert!(old.banks[&primary.group].display_name.is_none());
+        archive.remember_primary_name(primary, Some("Known owner".into()));
+        archive.remember_primary_name(alias, Some("Wrong alias".into()));
+        let mut restored = Archive::<&'static str>::decode(&archive.encode().ok_or("encode")?)
+            .ok_or("decode")?;
+        assert_eq!(
+            restored.banks[&primary.group].display_name.as_deref(),
+            Some("Known owner")
+        );
+        assert_eq!(restored.banks[&primary.group].data, bank_data);
+        assert!(restored.supports_name(alias));
+        restored.remember_primary_name(primary, None);
+        assert!(restored.banks[&primary.group].display_name.is_none());
+        Ok(())
     }
 
     #[test]

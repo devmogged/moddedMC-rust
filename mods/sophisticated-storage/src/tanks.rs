@@ -1117,6 +1117,14 @@ pub(crate) fn link_profile(id: &str) -> Option<&'static str> {
     tier(id).map(|tier| tier.id)
 }
 
+pub(crate) fn link_name(id: &str) -> Option<&'static str> {
+    tier(id).map(|tier| tier.name)
+}
+
+pub(crate) fn link_state_profile(state: u32) -> Option<&'static str> {
+    tier_at(state).map(|tier| tier.id)
+}
+
 pub(crate) fn is_link_bucket(id: &str) -> bool {
     id == EMPTY_BUCKET
         || fluid_world::require_registration()

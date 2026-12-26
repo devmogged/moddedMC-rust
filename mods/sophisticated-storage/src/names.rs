@@ -54,6 +54,38 @@ pub(crate) fn placed(event: &BlockItemPlaced<'_>) {
     }
 }
 
+/// Resolve the current physical item's explicit hover name. Only owners
+/// with a separately known static default may supply it; the wood/material
+/// variants are not interchangeable with a bare registered block title.
+pub(crate) fn linked_item_name(carrier: &Compound, default: Option<&str>) -> Option<String> {
+    match carrier.get("components") {
+        Some(Value::Compound(parts)) => {
+            if parts.contains_key(ITEM_NAME) {
+                return crate::linker_presentation::carrier_custom_name(carrier);
+            }
+            if let Some(name) = parts.get("minecraft:item_name") {
+                return crate::linker_presentation::resolve_name(name);
+            }
+        }
+        Some(_) => return None,
+        None => {}
+    }
+    default
+        .filter(|name| crate::linker_presentation::valid_name(name))
+        .map(str::to_owned)
+}
+
+/// Resolve the actual placed primary's explicit name. Unknown or invalid
+/// presentation never inherits a clicked secondary's title.
+pub(crate) fn linked_display_name(saved: &Compound, default: Option<&str>) -> Option<String> {
+    match saved.get(STORAGE_NAME) {
+        Some(name) => crate::linker_presentation::resolve_name(name),
+        None => default
+            .filter(|name| crate::linker_presentation::valid_name(name))
+            .map(str::to_owned),
+    }
+}
+
 pub(crate) fn menu_name(saved: &[u8]) -> Option<String> {
     let saved: Compound = fastnbt::from_bytes(saved).ok()?;
     let json = serde_json::to_string(saved.get(STORAGE_NAME)?).ok()?;

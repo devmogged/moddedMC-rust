@@ -34,6 +34,11 @@ pub(super) fn register(reg: &mut Registry<'_>, key: Key) -> Result<(), Registrat
     for storage in other {
         register_item(reg, storage.id)?;
     }
+    if let Ok(ticks) = moddedmc_api::carried_item_ticks::require() {
+        for storage in STORAGE.iter().filter(|storage| !storage.is_limited()) {
+            ticks.register::<CanonicalNameTick>(reg, storage.id)?;
+        }
+    }
     if stack_interactions::archive_binding_available() {
         for storage in STORAGE {
             stack_interactions::register_archive_binding::<BlankLink>(reg, storage.id, ITEM, key)?;
@@ -139,21 +144,27 @@ fn craft_take(input: &crafting::PaidCrafting<'_>) -> Option<crafting::PaidCrafti
     }
     let kind = linker(&key)?;
     let shell = item_anchor(&shell)?;
-    let (bound, paid, archive) = enroll(&shell, &key, input.archive, kind)?;
+    let (bound, paid, archive) =
+        enroll(&shell, &key, input.archive, kind, KeyPresentation::Named)?;
     let finished = match kind {
         Linker::Blank => {
             let carrier = decode_stack(&bound)?;
-            let canonical = filters::compound(&carrier, "components")
-                .and_then(|parts| filters::compound(parts, "minecraft:custom_data"))
-                .and_then(|custom| filters::compound(custom, PORTABLE))
-                .and_then(Mark::read)
-                .is_some_and(|mark| mark.group == mark.member);
-            crafting::Finished {
-                result: if canonical {
-                    crate::linker_presentation::named_target(paid, &carrier)
+            let canonical = item_marker(&carrier).is_some_and(|mark| mark.group == mark.member);
+            let limited = STORAGE
+                .iter()
+                .find(|storage| Some(storage.id) == filters::item_id(&carrier))?
+                .is_limited();
+            let result = if canonical && limited {
+                if let Some(name) = crate::linker_presentation::carrier_custom_name(&carrier) {
+                    crate::linker_presentation::named_target(paid, Some(&name))
                 } else {
                     paid
-                },
+                }
+            } else {
+                paid
+            };
+            crafting::Finished {
+                result,
                 remainders: vec![(slot, bound)],
             }
         }
@@ -164,6 +175,43 @@ fn craft_take(input: &crafting::PaidCrafting<'_>) -> Option<crafting::PaidCrafti
         _ => return None,
     };
     Some(crafting::PaidCraftingResult { finished, archive })
+}
+
+struct CanonicalNameTick;
+
+impl moddedmc_api::carried_item_ticks::CarriedItem for CanonicalNameTick {
+    fn inventory_tick(event: moddedmc_api::carried_item_ticks::InventoryTick<'_>) {
+        let Some(&key) = KEY.get() else {
+            return;
+        };
+        let _ = observe_carried_name::<&Storage>(&event, key, item_marker, primary_name_authority);
+    }
+}
+
+fn item_marker(carrier: &Compound) -> Option<Mark> {
+    let parts = filters::compound(carrier, "components")?;
+    let custom = filters::compound(parts, "minecraft:custom_data")?;
+    Mark::read(filters::compound(custom, PORTABLE)?)
+}
+
+fn primary_name_authority(
+    archive: &Archive<&Storage>,
+    carrier: &Compound,
+    marker: Mark,
+) -> Option<ObservedName> {
+    let bank = archive.banks.get(&marker.group)?;
+    let parts = filters::compound(carrier, "components")?;
+    let custom = filters::compound(parts, "minecraft:custom_data")?;
+    let shell = filters::compound(custom, PORTABLE)?;
+    let endpoint = bank.endpoints.get(&marker.member)?;
+    (marker.member == marker.group
+        && filters::item_id(carrier) == Some(bank.profile.id)
+        && stashing_member(bank.profile, shell, count(carrier)?) == Some(marker)
+        && endpoint.carried
+        && crate::resource_id(&endpoint.dimension)
+        && endpoint.partner.is_none()
+        && Inventory::read_bank(&bank.data, bank.profile).is_some())
+        .then(|| ObservedName(crate::names::linked_item_name(carrier, None)))
 }
 
 struct CarriedItem;
@@ -261,7 +309,13 @@ impl SplitArchiveBinding for SplitBlankLink {
             let mut key = key;
             key.insert("count".into(), Value::Int(1));
             let unit = counted(&endpoint, 1)?;
-            let (carrier, peer, archive) = enroll(&unit, &key, press.archive, Linker::Blank)?;
+            let (carrier, peer, archive) = enroll(
+                &unit,
+                &key,
+                press.archive,
+                Linker::Blank,
+                KeyPresentation::Raw,
+            )?;
             Some(ArchiveSplitBindingDecision::Commit {
                 carrier,
                 peer,
@@ -302,7 +356,8 @@ impl SplitArchiveInteraction for SplitLink {
             let unit = counted(&stack, 1)?;
             // Use the exact singleton enrollment checks: family/width, unlinked empty
             // shell, valid group and no private cargo or upgrades on the prospective member.
-            let (output, key, archive) = enroll(&unit, &paid, press.archive, kind)?;
+            let (output, key, archive) =
+                enroll(&unit, &paid, press.archive, kind, KeyPresentation::Raw)?;
             let rest = counted(&stack, amount.checked_sub(1)?)?;
             let (cursor, slot) = if press.registered_on_cursor {
                 (rest, key)
@@ -326,7 +381,9 @@ fn settle_enrollment(
     paid: &Compound,
     kind: Linker,
 ) -> ArchiveDecision {
-    let Some((end, left, archive)) = enroll(end, paid, press.archive, kind) else {
+    let Some((end, left, archive)) =
+        enroll(end, paid, press.archive, kind, KeyPresentation::Raw)
+    else {
         return ArchiveDecision::Refuse;
     };
     let (cursor, slot) = if press.registered_on_cursor {
@@ -502,15 +559,22 @@ fn stash_linked(
     settle().unwrap_or(ArchiveDecision::Refuse)
 }
 
+enum KeyPresentation {
+    Raw,
+    Named,
+}
+
 fn enroll(
     raw: &[u8],
     paid: &Compound,
     prior: Option<&[u8]>,
     kind: Linker,
+    presentation: KeyPresentation,
 ) -> Option<(Vec<u8>, Vec<u8>, Vec<u8>)> {
     let mut end = decode_stack(raw)?;
     let id = filters::item_id(&end)?;
     let storage = STORAGE.iter().find(|s| s.id == id)?;
+    let label = crate::names::linked_item_name(&end, None);
     // A stack of compatible endpoints needs a third physical destination:
     // never bulk-bind the stack or consume a paid Linker without delivering it.
     if count(&end)? != 1 {
@@ -624,7 +688,15 @@ fn enroll(
         }
         (Linker::Bank(_), Some(_)) => return None,
     };
-    let paid = pay(paid, kind, mark.group, WIRE)?;
+    if matches!(kind, Linker::Blank)
+        && archive.banks.get(&mark.group)?.profile.id == storage.id
+    {
+        archive.remember_primary_name(mark, label);
+    }
+    let paid = match presentation {
+        KeyPresentation::Raw => pay(paid, kind, mark.group, WIRE)?,
+        KeyPresentation::Named => pay_for_bank(&archive, paid, kind, mark, WIRE)?,
+    };
     // This gesture owns exactly two slots; a split linker needs a third.
     if paid.additional.is_some() {
         return None;

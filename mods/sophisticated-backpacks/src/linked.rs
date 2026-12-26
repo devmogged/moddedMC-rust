@@ -141,7 +141,12 @@ fn craft_take(input: &crafting::PaidCrafting<'_>) -> Option<crafting::PaidCrafti
             let delivered = paid?;
             let result = match store.group_view(id, 0) {
                 Some(view) if view.canonical == id => {
-                    linker_presentation::named_target(delivered, &stack_fields(bag)?)
+                    let name = linker_presentation::carrier_custom_name(&stack_fields(bag)?);
+                    if let Some(name) = name {
+                        linker_presentation::named_target(delivered, Some(&name))
+                    } else {
+                        delivered
+                    }
                 }
                 _ => delivered,
             };
