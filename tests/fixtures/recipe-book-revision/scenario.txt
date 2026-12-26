@@ -1,0 +1,391 @@
+# FUTURE OPT-IN ONLY: requires an independently qualified Java 26.3 engine pin containing #605 and #616.
+# This is synthetic stock recipe data; no mod, source archive, GUI, or benchmark.
+# Run only in a fresh owned loopback world and capture directory; MODDEDMC_BOT_CAPTURE=1, MODDEDMC_BOT_HARNESS=1.
+# One final packet fence per captured player; ordinary tellraw markers segment the retained frames.
+datapack tests/fixtures/recipe-book-revision/base revision-base
+datapack tests/fixtures/recipe-book-revision/overlay revision-overlay
+start
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+# Initial ordinary file packs may both be enabled. Make A explicit before any captured join.
+cmd datapack disable "file/revision-overlay"
+await-cmd 30 file/revision-overlay && datapack list disabled
+await-cmd 30 file/revision-base && datapack list enabled
+cmd forceload add 1024 1024
+await-cmd 30 ^Test passed(?:\. Count: 1)?$ && execute if loaded 1024 120 1024
+cmd fill 1025 119 1024 1038 119 1038 minecraft:stone
+await 30 Successfully filled|No blocks were filled
+cmd fill 1025 120 1024 1038 125 1038 minecraft:air
+await 30 Successfully filled|No blocks were filled
+cmd setblock 1027 120 1028 minecraft:crafting_table
+cmd setblock 1029 120 1026 minecraft:stonecutter
+await-cmd 10 ^Test passed(?:\. Count: 1)?$ && execute if block 1027 120 1028 minecraft:crafting_table if block 1029 120 1026 minecraft:stonecutter if block 1027 119 1026 minecraft:stone
+botstart revmain
+await-all 60 \[bot\] joined as revmain && revmain joined the game
+# The stock tick advancement sends the known crafting-table startup unlock.
+await-cmd 30 ^Test passed(?:\. Count: 1)?$ && execute if entity @a[name=revmain,advancements={minecraft:recipes/decorations/crafting_table=true}]
+cmd tellraw revmain {"text":"moddedmc_revision_probe_a_ready"}
+await 20 \[bot\] chat: .*moddedmc_revision_probe_a_ready$
+cmd recipe give revmain *
+await 15 Unlocked [1-9][0-9]+ recipes?
+cmd tellraw revmain {"text":"moddedmc_revision_probe_a_all"}
+await 20 \[bot\] chat: .*moddedmc_revision_probe_a_all$
+cmd recipe give revmain moddedmc_revision:00_cut
+await 15 Unlocked 1 recipe
+cmd tellraw revmain {"text":"moddedmc_revision_probe_a_give"}
+await 20 \[bot\] chat: .*moddedmc_revision_probe_a_give$
+cmd recipe take revmain moddedmc_revision:00_cut
+await 15 Took 1 recipe
+cmd tellraw revmain {"text":"moddedmc_revision_probe_a_take"}
+await 20 \[bot\] chat: .*moddedmc_revision_probe_a_take$
+cmd recipe give revmain moddedmc_revision:00_cut
+await 15 Unlocked 1 recipe
+cmd tellraw revmain {"text":"moddedmc_revision_probe_a_regive"}
+await 20 \[bot\] chat: .*moddedmc_revision_probe_a_regive$
+cmd recipe give revmain moddedmc_revision:10_craft
+await 15 Unlocked 1 recipe
+cmd tellraw revmain {"text":"moddedmc_revision_probe_a_craft"}
+await 20 \[bot\] chat: .*moddedmc_revision_probe_a_craft$
+cmd recipe give revmain moddedmc_revision:missing_control
+await 15 Unknown recipe: moddedmc_revision:missing_control
+cmd tellraw revmain {"text":"moddedmc_revision_probe_a_missing"}
+await 20 \[bot\] chat: .*moddedmc_revision_probe_a_missing$
+# Same-version new connection uses both already warmed A replace and append paths.
+botstart revwarm_a
+await-all 60 \[bot\] joined as revwarm_a && revwarm_a joined the game
+# The stock tick advancement sends the known crafting-table startup unlock.
+await-cmd 30 ^Test passed(?:\. Count: 1)?$ && execute if entity @a[name=revwarm_a,advancements={minecraft:recipes/decorations/crafting_table=true}]
+cmd tellraw revwarm_a {"text":"moddedmc_revision_probe_wa_ready"}
+await 20 \[bot\] chat: .*moddedmc_revision_probe_wa_ready$
+cmd recipe give revwarm_a *
+await 15 Unlocked [1-9][0-9]+ recipes?
+cmd tellraw revwarm_a {"text":"moddedmc_revision_probe_wa_all"}
+await 20 \[bot\] chat: .*moddedmc_revision_probe_wa_all$
+cmd tellraw revwarm_a {"text":"moddedmc_harness_packet_fence_1"}
+await 20 ^\[bot\] moddedmc_harness_packet_fence_1$
+bot quit
+botselect revmain
+cmd gamemode survival revmain
+cmd tp revmain 1027.5 120 1026.5 0 25
+await 15 \[bot\] teleported to .*1027\.5.*1026\.5
+cmd clear revmain
+cmd item replace entity revmain hotbar.0 with minecraft:crying_obsidian 2
+cmd item replace entity revmain hotbar.1 with minecraft:amethyst_shard 2
+cmd item replace entity revmain hotbar.2 with minecraft:clay_ball 2
+bot hotbar 8
+await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute if entity @a[name=revmain,gamemode=survival,nbt={SelectedItemSlot:8,Inventory:[{Slot:0b,id:"minecraft:crying_obsidian",count:2},{Slot:1b,id:"minecraft:amethyst_shard",count:2},{Slot:2b,id:"minecraft:clay_ball",count:2}]}] unless data entity revmain Inventory[{Slot:8b}] unless data entity revmain Inventory[{id:"minecraft:yellow_stained_glass"}] unless data entity revmain Inventory[{id:"minecraft:cyan_stained_glass"}] unless data entity revmain Inventory[{id:"minecraft:green_glazed_terracotta"}]
+# A: actual stonecutter choice uses the received current UPDATE_RECIPES inputs.
+bot hotbar 8
+bot look -90 25
+await 15 \[bot\] did: look -90 25$
+bot use 1029 120 1026 west
+await 15 ^\[bot\] block ack 1$
+bot expect inventory-within 12 menu 38
+await 20 ^\[bot\] expect inventory ok menu 38$
+bot expect inventory-within 12 slot 29 minecraft:crying_obsidian 2
+await 20 ^\[bot\] expect inventory ok slot 29 minecraft:crying_obsidian 2$
+bot inventory-click 29 shift-left
+await 20 ^\[bot\] did: inventory-click 29 shift-left$
+bot expect inventory-within 12 slot 0 minecraft:crying_obsidian 2
+await 20 ^\[bot\] expect inventory ok slot 0 minecraft:crying_obsidian 2$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 20 ^\[bot\] expect inventory ok cursor (?:minecraft:)?air 0$
+bot stonecut minecraft:yellow_stained_glass 2
+await 20 ^\[bot\] did: stonecut minecraft:yellow_stained_glass 2$
+bot expect inventory-within 12 slot 1 minecraft:yellow_stained_glass 2
+await 20 ^\[bot\] expect inventory ok slot 1 minecraft:yellow_stained_glass 2$
+bot inventory-click 1 left
+await 20 ^\[bot\] did: inventory-click 1 left$
+bot expect inventory-within 12 cursor minecraft:yellow_stained_glass 2
+await 20 ^\[bot\] expect inventory ok cursor minecraft:yellow_stained_glass 2$
+bot inventory-click 2 left
+await 20 ^\[bot\] did: inventory-click 2 left$
+bot expect inventory-within 12 slot 2 minecraft:yellow_stained_glass 2
+await 20 ^\[bot\] expect inventory ok slot 2 minecraft:yellow_stained_glass 2$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 20 ^\[bot\] expect inventory ok cursor (?:minecraft:)?air 0$
+bot expect inventory-within 12 slot 0 minecraft:crying_obsidian 1
+await 20 ^\[bot\] expect inventory ok slot 0 minecraft:crying_obsidian 1$
+bot inventory-click 0 left
+await 20 ^\[bot\] did: inventory-click 0 left$
+bot expect inventory-within 12 cursor minecraft:crying_obsidian 1
+await 20 ^\[bot\] expect inventory ok cursor minecraft:crying_obsidian 1$
+bot inventory-click 29 left
+await 20 ^\[bot\] did: inventory-click 29 left$
+bot expect inventory-within 12 slot 29 minecraft:crying_obsidian 1
+await 20 ^\[bot\] expect inventory ok slot 29 minecraft:crying_obsidian 1$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 20 ^\[bot\] expect inventory ok cursor (?:minecraft:)?air 0$
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 20 ^\[bot\] expect inventory ok slot 0 (?:minecraft:)?air 0$
+bot inventory-close
+await 20 ^\[bot\] did: inventory-close$
+await-cmd 10 ^Found 1 matching item\(s\) on player revmain$ && clear revmain minecraft:crying_obsidian 0
+await-cmd 10 ^Found 2 matching item\(s\) on player revmain$ && clear revmain minecraft:yellow_stained_glass 0
+# A: unchanged unrelated two-ingredient crafting, not a recipe-book UI assertion.
+bot hotbar 8
+bot look 0 25
+await 15 \[bot\] did: look 0 25$
+bot use 1027 120 1028 north
+await 15 ^\[bot\] block ack 2$
+bot expect inventory-within 12 menu 46
+await 20 ^\[bot\] expect inventory ok menu 46$
+bot expect inventory-within 12 slot 38 minecraft:amethyst_shard 2
+await 20 ^\[bot\] expect inventory ok slot 38 minecraft:amethyst_shard 2$
+bot expect inventory-within 12 slot 39 minecraft:clay_ball 2
+await 20 ^\[bot\] expect inventory ok slot 39 minecraft:clay_ball 2$
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 20 ^\[bot\] expect inventory ok slot 0 (?:minecraft:)?air 0$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 20 ^\[bot\] expect inventory ok cursor (?:minecraft:)?air 0$
+bot inventory-click 38 right
+await 20 ^\[bot\] did: inventory-click 38 right$
+bot expect inventory-within 12 cursor minecraft:amethyst_shard 1
+await 20 ^\[bot\] expect inventory ok cursor minecraft:amethyst_shard 1$
+bot inventory-click 1 left
+await 20 ^\[bot\] did: inventory-click 1 left$
+bot expect inventory-within 12 slot 1 minecraft:amethyst_shard 1
+await 20 ^\[bot\] expect inventory ok slot 1 minecraft:amethyst_shard 1$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 20 ^\[bot\] expect inventory ok cursor (?:minecraft:)?air 0$
+bot inventory-click 39 right
+await 20 ^\[bot\] did: inventory-click 39 right$
+bot expect inventory-within 12 cursor minecraft:clay_ball 1
+await 20 ^\[bot\] expect inventory ok cursor minecraft:clay_ball 1$
+bot inventory-click 2 left
+await 20 ^\[bot\] did: inventory-click 2 left$
+bot expect inventory-within 12 slot 2 minecraft:clay_ball 1
+await 20 ^\[bot\] expect inventory ok slot 2 minecraft:clay_ball 1$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 20 ^\[bot\] expect inventory ok cursor (?:minecraft:)?air 0$
+bot expect inventory-within 12 slot 0 minecraft:green_glazed_terracotta 2
+await 20 ^\[bot\] expect inventory ok slot 0 minecraft:green_glazed_terracotta 2$
+bot inventory-click 0 left
+await 20 ^\[bot\] did: inventory-click 0 left$
+bot expect inventory-within 12 cursor minecraft:green_glazed_terracotta 2
+await 20 ^\[bot\] expect inventory ok cursor minecraft:green_glazed_terracotta 2$
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 20 ^\[bot\] expect inventory ok slot 0 (?:minecraft:)?air 0$
+bot expect inventory-within 12 slot 1 minecraft:air 0
+await 20 ^\[bot\] expect inventory ok slot 1 (?:minecraft:)?air 0$
+bot expect inventory-within 12 slot 2 minecraft:air 0
+await 20 ^\[bot\] expect inventory ok slot 2 (?:minecraft:)?air 0$
+bot inventory-click 12 left
+await 20 ^\[bot\] did: inventory-click 12 left$
+bot expect inventory-within 12 slot 12 minecraft:green_glazed_terracotta 2
+await 20 ^\[bot\] expect inventory ok slot 12 minecraft:green_glazed_terracotta 2$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 20 ^\[bot\] expect inventory ok cursor (?:minecraft:)?air 0$
+bot expect inventory-within 12 slot 38 minecraft:amethyst_shard 1
+await 20 ^\[bot\] expect inventory ok slot 38 minecraft:amethyst_shard 1$
+bot expect inventory-within 12 slot 39 minecraft:clay_ball 1
+await 20 ^\[bot\] expect inventory ok slot 39 minecraft:clay_ball 1$
+bot inventory-close
+await 20 ^\[bot\] did: inventory-close$
+await-cmd 10 ^Found 1 matching item\(s\) on player revmain$ && clear revmain minecraft:amethyst_shard 0
+await-cmd 10 ^Found 1 matching item\(s\) on player revmain$ && clear revmain minecraft:clay_ball 0
+await-cmd 10 ^Found 2 matching item\(s\) on player revmain$ && clear revmain minecraft:green_glazed_terracotta 0
+await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute if entity @a[name=revmain,gamemode=survival,nbt={Inventory:[{Slot:0b,id:"minecraft:crying_obsidian",count:1},{Slot:1b,id:"minecraft:amethyst_shard",count:1},{Slot:2b,id:"minecraft:clay_ball",count:1},{Slot:9b,id:"minecraft:yellow_stained_glass",count:2},{Slot:11b,id:"minecraft:green_glazed_terracotta",count:2}]}] unless data entity revmain Inventory[{id:"minecraft:cyan_stained_glass"}] positioned 1027.5 120 1026.5 unless entity @e[type=minecraft:item,distance=..8]
+cmd tellraw revmain {"text":"moddedmc_revision_probe_a_paid"}
+await 20 \[bot\] chat: .*moddedmc_revision_probe_a_paid$
+# Change the active recipe revision. Overlay replaces the same key with cyan glass x3; total recipe count/keys unchanged.
+cmd datapack enable "file/revision-overlay" last
+await-cmd 30 file/revision-overlay && datapack list enabled
+cmd tellraw revmain {"text":"moddedmc_revision_probe_b_ready"}
+await 20 \[bot\] chat: .*moddedmc_revision_probe_b_ready$
+cmd recipe give revmain *
+await 15 Unlocked [1-9][0-9]+ recipes?
+cmd tellraw revmain {"text":"moddedmc_revision_probe_b_all"}
+await 20 \[bot\] chat: .*moddedmc_revision_probe_b_all$
+cmd recipe give revmain moddedmc_revision:00_cut
+await 15 Unlocked 1 recipe
+cmd tellraw revmain {"text":"moddedmc_revision_probe_b_give"}
+await 20 \[bot\] chat: .*moddedmc_revision_probe_b_give$
+cmd recipe take revmain moddedmc_revision:00_cut
+await 15 Took 1 recipe
+cmd tellraw revmain {"text":"moddedmc_revision_probe_b_take"}
+await 20 \[bot\] chat: .*moddedmc_revision_probe_b_take$
+cmd recipe give revmain moddedmc_revision:00_cut
+await 15 Unlocked 1 recipe
+cmd tellraw revmain {"text":"moddedmc_revision_probe_b_regive"}
+await 20 \[bot\] chat: .*moddedmc_revision_probe_b_regive$
+cmd recipe give revmain moddedmc_revision:10_craft
+await 15 Unlocked 1 recipe
+cmd tellraw revmain {"text":"moddedmc_revision_probe_b_craft"}
+await 20 \[bot\] chat: .*moddedmc_revision_probe_b_craft$
+cmd recipe give revmain moddedmc_revision:missing_control
+await 15 Unknown recipe: moddedmc_revision:missing_control
+cmd tellraw revmain {"text":"moddedmc_revision_probe_b_missing"}
+await 20 \[bot\] chat: .*moddedmc_revision_probe_b_missing$
+# Same-version new connection uses the already warmed B replace and append paths.
+botstart revwarm_b
+await-all 60 \[bot\] joined as revwarm_b && revwarm_b joined the game
+# The stock tick advancement sends the known crafting-table startup unlock.
+await-cmd 30 ^Test passed(?:\. Count: 1)?$ && execute if entity @a[name=revwarm_b,advancements={minecraft:recipes/decorations/crafting_table=true}]
+cmd tellraw revwarm_b {"text":"moddedmc_revision_probe_wb_ready"}
+await 20 \[bot\] chat: .*moddedmc_revision_probe_wb_ready$
+cmd recipe give revwarm_b *
+await 15 Unlocked [1-9][0-9]+ recipes?
+cmd tellraw revwarm_b {"text":"moddedmc_revision_probe_wb_all"}
+await 20 \[bot\] chat: .*moddedmc_revision_probe_wb_all$
+cmd tellraw revwarm_b {"text":"moddedmc_harness_packet_fence_2"}
+await 20 ^\[bot\] moddedmc_harness_packet_fence_2$
+bot quit
+botselect revmain
+# B: actual stonecutter choice uses the received current UPDATE_RECIPES inputs.
+bot hotbar 8
+bot look -90 25
+await 15 \[bot\] did: look -90 25$
+bot use 1029 120 1026 west
+await 15 ^\[bot\] block ack 3$
+bot expect inventory-within 12 menu 38
+await 20 ^\[bot\] expect inventory ok menu 38$
+bot expect inventory-within 12 slot 29 minecraft:crying_obsidian 1
+await 20 ^\[bot\] expect inventory ok slot 29 minecraft:crying_obsidian 1$
+bot inventory-click 29 shift-left
+await 20 ^\[bot\] did: inventory-click 29 shift-left$
+bot expect inventory-within 12 slot 0 minecraft:crying_obsidian 1
+await 20 ^\[bot\] expect inventory ok slot 0 minecraft:crying_obsidian 1$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 20 ^\[bot\] expect inventory ok cursor (?:minecraft:)?air 0$
+bot stonecut minecraft:cyan_stained_glass 3
+await 20 ^\[bot\] did: stonecut minecraft:cyan_stained_glass 3$
+bot expect inventory-within 12 slot 1 minecraft:cyan_stained_glass 3
+await 20 ^\[bot\] expect inventory ok slot 1 minecraft:cyan_stained_glass 3$
+bot inventory-click 1 left
+await 20 ^\[bot\] did: inventory-click 1 left$
+bot expect inventory-within 12 cursor minecraft:cyan_stained_glass 3
+await 20 ^\[bot\] expect inventory ok cursor minecraft:cyan_stained_glass 3$
+bot inventory-click 3 left
+await 20 ^\[bot\] did: inventory-click 3 left$
+bot expect inventory-within 12 slot 3 minecraft:cyan_stained_glass 3
+await 20 ^\[bot\] expect inventory ok slot 3 minecraft:cyan_stained_glass 3$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 20 ^\[bot\] expect inventory ok cursor (?:minecraft:)?air 0$
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 20 ^\[bot\] expect inventory ok slot 0 (?:minecraft:)?air 0$
+bot inventory-close
+await 20 ^\[bot\] did: inventory-close$
+await-cmd 10 No items were found on player revmain && clear revmain minecraft:crying_obsidian 0
+await-cmd 10 ^Found 3 matching item\(s\) on player revmain$ && clear revmain minecraft:cyan_stained_glass 0
+# B: unchanged unrelated two-ingredient crafting, not a recipe-book UI assertion.
+bot hotbar 8
+bot look 0 25
+await 15 \[bot\] did: look 0 25$
+bot use 1027 120 1028 north
+await 15 ^\[bot\] block ack 4$
+bot expect inventory-within 12 menu 46
+await 20 ^\[bot\] expect inventory ok menu 46$
+bot expect inventory-within 12 slot 38 minecraft:amethyst_shard 1
+await 20 ^\[bot\] expect inventory ok slot 38 minecraft:amethyst_shard 1$
+bot expect inventory-within 12 slot 39 minecraft:clay_ball 1
+await 20 ^\[bot\] expect inventory ok slot 39 minecraft:clay_ball 1$
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 20 ^\[bot\] expect inventory ok slot 0 (?:minecraft:)?air 0$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 20 ^\[bot\] expect inventory ok cursor (?:minecraft:)?air 0$
+bot inventory-click 38 right
+await 20 ^\[bot\] did: inventory-click 38 right$
+bot expect inventory-within 12 cursor minecraft:amethyst_shard 1
+await 20 ^\[bot\] expect inventory ok cursor minecraft:amethyst_shard 1$
+bot inventory-click 1 left
+await 20 ^\[bot\] did: inventory-click 1 left$
+bot expect inventory-within 12 slot 1 minecraft:amethyst_shard 1
+await 20 ^\[bot\] expect inventory ok slot 1 minecraft:amethyst_shard 1$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 20 ^\[bot\] expect inventory ok cursor (?:minecraft:)?air 0$
+bot inventory-click 39 right
+await 20 ^\[bot\] did: inventory-click 39 right$
+bot expect inventory-within 12 cursor minecraft:clay_ball 1
+await 20 ^\[bot\] expect inventory ok cursor minecraft:clay_ball 1$
+bot inventory-click 2 left
+await 20 ^\[bot\] did: inventory-click 2 left$
+bot expect inventory-within 12 slot 2 minecraft:clay_ball 1
+await 20 ^\[bot\] expect inventory ok slot 2 minecraft:clay_ball 1$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 20 ^\[bot\] expect inventory ok cursor (?:minecraft:)?air 0$
+bot expect inventory-within 12 slot 0 minecraft:green_glazed_terracotta 2
+await 20 ^\[bot\] expect inventory ok slot 0 minecraft:green_glazed_terracotta 2$
+bot inventory-click 0 left
+await 20 ^\[bot\] did: inventory-click 0 left$
+bot expect inventory-within 12 cursor minecraft:green_glazed_terracotta 2
+await 20 ^\[bot\] expect inventory ok cursor minecraft:green_glazed_terracotta 2$
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 20 ^\[bot\] expect inventory ok slot 0 (?:minecraft:)?air 0$
+bot expect inventory-within 12 slot 1 minecraft:air 0
+await 20 ^\[bot\] expect inventory ok slot 1 (?:minecraft:)?air 0$
+bot expect inventory-within 12 slot 2 minecraft:air 0
+await 20 ^\[bot\] expect inventory ok slot 2 (?:minecraft:)?air 0$
+bot inventory-click 12 left
+await 20 ^\[bot\] did: inventory-click 12 left$
+bot expect inventory-within 12 slot 12 minecraft:green_glazed_terracotta 4
+await 20 ^\[bot\] expect inventory ok slot 12 minecraft:green_glazed_terracotta 4$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 20 ^\[bot\] expect inventory ok cursor (?:minecraft:)?air 0$
+bot expect inventory-within 12 slot 38 minecraft:air 0
+await 20 ^\[bot\] expect inventory ok slot 38 (?:minecraft:)?air 0$
+bot expect inventory-within 12 slot 39 minecraft:air 0
+await 20 ^\[bot\] expect inventory ok slot 39 (?:minecraft:)?air 0$
+bot inventory-close
+await 20 ^\[bot\] did: inventory-close$
+await-cmd 10 No items were found on player revmain && clear revmain minecraft:amethyst_shard 0
+await-cmd 10 No items were found on player revmain && clear revmain minecraft:clay_ball 0
+await-cmd 10 ^Found 4 matching item\(s\) on player revmain$ && clear revmain minecraft:green_glazed_terracotta 0
+await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute if entity @a[name=revmain,gamemode=survival,nbt={Inventory:[{Slot:9b,id:"minecraft:yellow_stained_glass",count:2},{Slot:10b,id:"minecraft:cyan_stained_glass",count:3},{Slot:11b,id:"minecraft:green_glazed_terracotta",count:4}]}] unless data entity revmain Inventory[{id:"minecraft:crying_obsidian"}] unless data entity revmain Inventory[{id:"minecraft:amethyst_shard"}] unless data entity revmain Inventory[{id:"minecraft:clay_ball"}] positioned 1027.5 120 1026.5 unless entity @e[type=minecraft:item,distance=..8]
+await-cmd 10 ^Found 2 matching item\(s\) on player revmain$ && clear revmain minecraft:yellow_stained_glass 0
+await-cmd 10 ^Found 3 matching item\(s\) on player revmain$ && clear revmain minecraft:cyan_stained_glass 0
+await-cmd 10 ^Found 4 matching item\(s\) on player revmain$ && clear revmain minecraft:green_glazed_terracotta 0
+cmd tellraw revmain {"text":"moddedmc_revision_probe_b_paid"}
+await 20 \[bot\] chat: .*moddedmc_revision_probe_b_paid$
+cmd tellraw revmain {"text":"moddedmc_harness_packet_fence_3"}
+await 20 ^\[bot\] moddedmc_harness_packet_fence_3$
+cmd save-all flush
+await 60 Saved the game
+bot quit
+stop
+start
+await-cmd 30 file/revision-overlay && datapack list enabled
+# Original player reopens on the cold world; do not fence this second process (preserve its first capture).
+botstart revmain
+await-all 60 \[bot\] joined as revmain && revmain joined the game
+await-cmd 30 ^Test passed(?:\. Count: 1)?$ && execute if entity @a[name=revmain,gamemode=survival,nbt={Inventory:[{Slot:9b,id:"minecraft:yellow_stained_glass",count:2},{Slot:10b,id:"minecraft:cyan_stained_glass",count:3},{Slot:11b,id:"minecraft:green_glazed_terracotta",count:4}]}] unless data entity revmain Inventory[{id:"minecraft:crying_obsidian"}] unless data entity revmain Inventory[{id:"minecraft:amethyst_shard"}] unless data entity revmain Inventory[{id:"minecraft:clay_ball"}] positioned 1027.5 120 1026.5 unless entity @e[type=minecraft:item,distance=..8]
+await-cmd 10 ^Found 2 matching item\(s\) on player revmain$ && clear revmain minecraft:yellow_stained_glass 0
+await-cmd 10 ^Found 3 matching item\(s\) on player revmain$ && clear revmain minecraft:cyan_stained_glass 0
+await-cmd 10 ^Found 4 matching item\(s\) on player revmain$ && clear revmain minecraft:green_glazed_terracotta 0
+bot quit
+# New connection in the cold B world; cache starts fresh, validate B catalog and command IDs.
+botstart revcold
+await-all 60 \[bot\] joined as revcold && revcold joined the game
+# The stock tick advancement sends the known crafting-table startup unlock.
+await-cmd 30 ^Test passed(?:\. Count: 1)?$ && execute if entity @a[name=revcold,advancements={minecraft:recipes/decorations/crafting_table=true}]
+cmd tellraw revcold {"text":"moddedmc_revision_probe_c_ready"}
+await 20 \[bot\] chat: .*moddedmc_revision_probe_c_ready$
+cmd recipe give revcold *
+await 15 Unlocked [1-9][0-9]+ recipes?
+cmd tellraw revcold {"text":"moddedmc_revision_probe_c_all"}
+await 20 \[bot\] chat: .*moddedmc_revision_probe_c_all$
+cmd recipe give revcold moddedmc_revision:00_cut
+await 15 Unlocked 1 recipe
+cmd tellraw revcold {"text":"moddedmc_revision_probe_c_give"}
+await 20 \[bot\] chat: .*moddedmc_revision_probe_c_give$
+cmd recipe take revcold moddedmc_revision:00_cut
+await 15 Took 1 recipe
+cmd tellraw revcold {"text":"moddedmc_revision_probe_c_take"}
+await 20 \[bot\] chat: .*moddedmc_revision_probe_c_take$
+cmd recipe give revcold moddedmc_revision:00_cut
+await 15 Unlocked 1 recipe
+cmd tellraw revcold {"text":"moddedmc_revision_probe_c_regive"}
+await 20 \[bot\] chat: .*moddedmc_revision_probe_c_regive$
+cmd recipe give revcold moddedmc_revision:10_craft
+await 15 Unlocked 1 recipe
+cmd tellraw revcold {"text":"moddedmc_revision_probe_c_craft"}
+await 20 \[bot\] chat: .*moddedmc_revision_probe_c_craft$
+cmd recipe give revcold moddedmc_revision:missing_control
+await 15 Unknown recipe: moddedmc_revision:missing_control
+cmd tellraw revcold {"text":"moddedmc_revision_probe_c_missing"}
+await 20 \[bot\] chat: .*moddedmc_revision_probe_c_missing$
+cmd tellraw revcold {"text":"moddedmc_harness_packet_fence_4"}
+await 20 ^\[bot\] moddedmc_harness_packet_fence_4$
+bot quit
+stop
+reject-log (?i)panicked|failed to register|carrier slots exhausted|\[bot\] error:|packet capture window exceeds|unknown item
