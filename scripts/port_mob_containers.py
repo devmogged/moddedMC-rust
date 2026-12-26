@@ -195,16 +195,26 @@ await 30 \[bot\] joined as tester"""
         for _ in range(2):
             steps.extend([f"recover-crash {retirement}", "await-crash 45",
                           f"expect injected process termination at {retirement}"])
-        # A recoverable air release may have persisted a one-shot launch
-        # marker. Require its actual consumption on the restored actor,
-        # not just a matching inventory. Do not promise crash-atomic motion.
+        # The deterministic capture target intentionally saves NoAI. Its
+        # deferred launch belongs to the ambient AI start, so an interrupted
+        # release must preserve the marker until that actor really resumes.
         recovered = observe(False)
+        resume = []
         if "air_recovery_key" in row:
-            recovered += (f'\nawait-cmd 10 ^Test passed$ && execute if entity {subject}'
-                          f' unless data entity {subject} data."{row["air_recovery_key"]}"')
+            marker_path = f'data."{row["air_recovery_key"]}"'
+            recovered += (f'\nawait-cmd 10 following entity data: 1b$ && data get entity {subject} NoAI'
+                          f'\nawait-cmd 10 ^Test passed$ && execute if data entity {subject} {marker_path}')
+            consumed = (f'await-cmd 10 ^Test passed$ && execute if entity {subject}'
+                        f' unless data entity {subject} {marker_path}')
+            resume = ["# Restore real AI after verifying the frozen marker survives retirement and a clean restart.",
+                      f"cmd data merge entity {subject} {{NoAI:0b}}",
+                      f"await 10 Modified entity data of {re.escape(name)}",
+                      f"await-cmd 10 ^Test passed$ && execute if entity {subject} unless data entity {subject} NoAI",
+                      "wait 2", consumed, observe(False),
+                      *settle, "start", boot, consumed, observe(False)]
         steps.extend(["start", boot, recovered,
                       "# Retrying an ordinary use of the recovered empty binder must not publish an extra actor.",
-                      "wait 1", release, "wait 1", recovered, *settle, "start", boot, recovered,
+                      "wait 1", release, "wait 1", recovered, *settle, "start", boot, recovered, *resume,
                       r"reject-log (?i)panicked|failed to commit|failed.*recovery|That position is not loaded|\[bot\] error",
                       "bot quit", "stop"])
         return ("\n".join(intro + steps) + "\n").encode()

@@ -38,7 +38,17 @@ class MobContainersTest(unittest.TestCase):
         self.assertEqual(body.count("if block 1027 204 1031 minecraft:air"), 3)
         self.assertIn("if block 1027 204 1031 minecraft:stone", body)
         self.assertIn(r"Could\ not\ release\ Ember\ here", body)
-        self.assertEqual(body.count('unless data entity @e[tag=binder_recovery,limit=1] data."saintsdragons:binder_air_release"'), 3)
+        retained = 'if data entity @e[tag=binder_recovery,limit=1] data."saintsdragons:binder_air_release"'
+        consumed = 'unless data entity @e[tag=binder_recovery,limit=1] data."saintsdragons:binder_air_release"'
+        self.assertEqual(body.count(retained), 3)
+        self.assertEqual(body.count("following entity data: 1b$ && data get entity @e[tag=binder_recovery,limit=1] NoAI"), 3)
+        self.assertEqual(body.count(consumed), 2)
+        resume = "cmd data merge entity @e[tag=binder_recovery,limit=1] {NoAI:0b}"
+        self.assertEqual(body.count(resume), 1)
+        self.assertLess(body.rindex(retained), body.index(resume))
+        self.assertLess(body.index(resume), body.index(consumed))
+        self.assertIn("unless data entity @e[tag=binder_recovery,limit=1] NoAI", body)
+        self.assertIn("await 10 Modified entity data of Ember", body)
         self.assertNotIn("bot use 1027 199 1027 up off", body)
         self.assertIn("CindervaneData.UUID", body)
         self.assertIn('execute if entity @a[name=tester,gamemode=creative]', body)
