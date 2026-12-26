@@ -279,6 +279,50 @@ jobs:
           export MODDEDMC_ASSET_JARS="$PUMPKIN_MINECRAFT_SERVER_JAR"
           export CARGO_TARGET_DIR="$RUNNER_TEMP/alex-combat-target"
           bash scripts/qualify-alex-combat.sh "$PWD/engine/target/debug/pack-dev" "$PWD/engine/target/debug/moddedmc-bot"
+      - name: Verify direct Recruits Follow eye gaze on matching packages
+        if: github.event_name == 'pull_request' && github.event.pull_request.number == 4980 && github.head_ref == 'dot/recruits-follow-owner-eye-angle' && github.event.pull_request.head.repo.full_name == github.repository
+        timeout-minutes: 35
+        shell: bash
+        env:
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          baseline=2e5d59434d0a883ad343fc5944d568d0a3d2b14e
+          product=b55ee2cfefd5568c4911c069002c31bb982412ff
+          pin=876ed03cefe10107e595fd8aafaf137ba7d39b6f
+          [[ "$PR_HEAD" =~ ^[0-9a-f]{40}$ ]]
+          git fetch --no-tags --depth=2 origin "$PR_HEAD" "$product" "$baseline"
+          merged=$(git rev-parse HEAD)
+          # The ordinary checkout is shallow; read its actual commit header.
+          test "$(git cat-file -p "$merged" | sed -n '3p')" = "parent $PR_HEAD"
+          test "$(git rev-parse "$PR_HEAD^")" = "$product"
+          test "$(git diff --name-only "$product" "$PR_HEAD")" = .github/workflows/ci.yml
+          test "$(git rev-parse "$baseline^{tree}")" = fb7139d676c123d4e0adfb47f7bcd2c2145a86ad
+          test "$(git rev-parse "$product^{tree}")" = f03f5e35a89f20acaf6712e40ec808144becac5b
+          for ref in "$baseline" "$product"; do
+            test "$(git rev-parse "$ref:engine/pumpkin")" = "$pin"
+          done
+          test "$(git -C engine/pumpkin rev-parse HEAD)" = "$pin"
+          git diff --exit-code "$baseline" "$product" -- engine api shared Cargo.toml Cargo.lock rust-toolchain.toml scripts/pack-mod.ps1 scripts/mod-dependencies.json
+          test -f "$PUMPKIN_MINECRAFT_SERVER_JAR"
+          printf '%s  %s\n' 33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c "$PUMPKIN_MINECRAFT_SERVER_JAR" | sha1sum -c -
+          pair=$(mktemp -d "$RUNNER_TEMP/recruits-follow-pair.XXXXXXXX")
+          trap 'git checkout --quiet --detach "$merged"; rm -rf -- "$pair"' EXIT
+          git checkout --quiet --detach "$product"
+          test "$(git rev-parse HEAD)" = "$product"
+          (cd engine && cargo build --locked -p pack-dev -p moddedmc-bot)
+          host="$PWD/engine/target/debug/pack-dev"
+          bot="$PWD/engine/target/debug/moddedmc-bot"
+          export MODDEDMC_ASSET_JARS="$PUMPKIN_MINECRAFT_SERVER_JAR"
+          git checkout --quiet --detach "$baseline"
+          test "$(git rev-parse HEAD)" = "$baseline"
+          CARGO_TARGET_DIR="$pair/feet-target" pwsh -NoProfile -File scripts/pack-mod.ps1 -Crate recruits -OutDir "$pair/feet"
+          git diff --exit-code -- Cargo.lock
+          git checkout --quiet --detach "$product"
+          test "$(git rev-parse HEAD)" = "$product"
+          CARGO_TARGET_DIR="$pair/eyes-target" pwsh -NoProfile -File scripts/pack-mod.ps1 -Crate recruits -OutDir "$pair/eyes"
+          git diff --exit-code -- Cargo.lock
+          bash scripts/qualify-recruits-follow-gaze.sh "$host" "$bot" "$pair/feet/recruits.mmc" "$pair/eyes/recruits.mmc"
       - name: Prune engine workspace crates before caching
         if: steps.cargo_cache.outputs.cache-hit != 'true'
         working-directory: engine
