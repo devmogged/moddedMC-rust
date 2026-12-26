@@ -177,6 +177,65 @@ class OreImportTest(unittest.TestCase):
                 self.assertIn("review", report["ores"][0])
                 self.assertFalse(self.output.exists())
 
+    def test_literal_count_providers_stage_exact_shapes_and_update(self):
+        def assert_staged_placement():
+            expected = (json.dumps(self.data[PLACED], indent=2, ensure_ascii=False) + "\n").encode()
+            self.assertEqual((self.output / PLACED).read_bytes(), expected)
+
+        self.steps[0]["count"] = 1
+        old = self.jar("scalar-count.jar")
+        self.assertEqual(self.run_import("--write")["pending"], 3)
+        assert_staged_placement()
+
+        for provider in [
+            dict(type="minecraft:constant", value=4096),
+            dict(type="minecraft:uniform", min_inclusive=1, max_inclusive=4096),
+            dict(type="minecraft:uniform", min_inclusive=7, max_inclusive=7),
+        ]:
+            with self.subTest(provider=provider):
+                previous = (self.output / PLACED).read_bytes()
+                self.steps[0]["count"] = provider
+                report = self.run_import("--check", "--against", old, status=1)
+                self.assertEqual(report["ores"][0]["status"][PLACED], "update")
+                self.assertEqual((self.output / PLACED).read_bytes(), previous)
+                self.assertEqual(self.run_import("--write", "--against", old)["pending"], 1)
+                assert_staged_placement()
+                self.assertEqual(self.run_import("--check")["pending"], 0)
+                old = self.jar("next-count.jar")
+
+        # Rarity remains a positive scalar with its original independent bound.
+        self.steps[0] = dict(type="minecraft:rarity_filter", chance=2**31 - 1)
+        self.assertEqual(self.run_import("--write", "--against", old)["pending"], 1)
+        assert_staged_placement()
+        self.assertEqual(self.run_import("--check")["pending"], 0)
+
+    def test_invalid_count_providers_and_rarity_refuse_all_writes(self):
+        constant = dict(type="minecraft:constant", value=3)
+        uniform = dict(type="minecraft:uniform", min_inclusive=1, max_inclusive=4)
+        for value in [
+            True, 0, -1, 4097, 1.5, "3", None, [3],
+            dict(constant, value=True), dict(constant, value=0), dict(constant, value=4097),
+            dict(constant, value=uniform), dict(constant, extra=1),
+            dict(type="minecraft:constant"),
+            dict(uniform, min_inclusive=0), dict(uniform, max_inclusive=4097),
+            dict(uniform, min_inclusive=5), dict(uniform, min_inclusive=True),
+            dict(uniform, max_inclusive=2.5), dict(uniform, extra=1),
+            dict(type="minecraft:uniform", min_inclusive=1),
+            dict(type="uniform", min_inclusive=1, max_inclusive=4),
+            dict(type="demo:constant", value=3),
+            dict(type="minecraft:weighted_list", distribution=[dict(data=3, weight=1)]),
+            dict(type="minecraft:clamped", source=3, min_inclusive=1, max_inclusive=4),
+        ]:
+            with self.subTest(count=value):
+                self.steps[0] = dict(type="minecraft:count", count=value)
+                self.assertIn("review", self.run_import("--write", status=1)["ores"][0])
+                self.assertFalse(self.output.exists())
+        for value in [constant, uniform, True, 0, -1, 2**31, 1.5]:
+            with self.subTest(chance=value):
+                self.steps[0] = dict(type="minecraft:rarity_filter", chance=value)
+                self.assertIn("review", self.run_import("--write", status=1)["ores"][0])
+                self.assertFalse(self.output.exists())
+
     def test_unsafe_shapes_have_no_partial_writes(self):
         for mapping, key, value in [
             (self.data, SOURCE, None),

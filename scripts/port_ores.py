@@ -76,9 +76,23 @@ def placement(value, filters):
         raise ValueError("review ore placement frequency")
     key = "count" if count["type"] == "minecraft:count" else "chance"
     fields(count, "type", key)
-    # The engine bounds count at 4096. Rarity takes a positive integer.
+    # Native count accepts an IntProvider bounded at 4096. Keep only literal
+    # positive constants and ordered uniform ranges; rarity is still a scalar.
+    frequency = count[key]
     maximum = 4096 if key == "count" else 2**31 - 1
-    if type(count[key]) is not int or not 1 <= count[key] <= maximum:
+    bounds = [frequency]
+    if key == "count" and isinstance(frequency, dict):
+        kind = frequency.get("type")
+        if kind == "minecraft:constant":
+            fields(frequency, "type", "value")
+            bounds = [frequency["value"]]
+        elif kind == "minecraft:uniform":
+            fields(frequency, "type", "min_inclusive", "max_inclusive")
+            bounds = [frequency["min_inclusive"], frequency["max_inclusive"]]
+        else:
+            raise ValueError("review ore count provider")
+    if (any(type(n) is not int or not 1 <= n <= maximum for n in bounds)
+            or bounds[0] > bounds[-1]):
         raise ValueError("invalid ore frequency")
     if square != {"type": "minecraft:in_square"}:
         raise ValueError("review ore spread")
