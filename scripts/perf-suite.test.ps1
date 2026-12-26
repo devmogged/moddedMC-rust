@@ -67,6 +67,14 @@ if ($Vanilla) {
     $overflow = 'WARN moddedmc: 42 custom block states exceed the stock carrier pool and are drawn with display entities'
     if ($Port -eq 32002) { $lines += "10:42:00.003  $overflow", $overflow }
     if ($Port -eq 32004) { $lines += "[bot] $overflow", "10:42:00 $overflow (quoted)" }
+    $displayExhausted = 'WARN moddedmc: stock block display carriers exhausted'
+    if ($Port -eq 33002) { $lines += "10:42:00.003  $displayExhausted", $displayExhausted }
+    if ($Port -eq 33004) {
+        $lines += "[bot] $displayExhausted", "10:42:00 $displayExhausted (quoted)",
+            '10:42:00 INFO moddedmc: stock block display carriers exhausted',
+            '10:42:00 WARN moddedmc: stock block display carriers exhausted elsewhere'
+    }
+    if ($Port -eq 34002) { $lines += $overflow, $displayExhausted }
     $lines += '10:42:00 WARN late tick', '10:42:00 ERROR invalid structure', '[bot] disconnected (os error 10053)'
 }
 $lines += '[perf] window end', 'The game time is 210 ticks', '[probe] items=8750', '[probe] xp_orbs=0'
@@ -126,6 +134,41 @@ $lines | Set-Content "$directory/scenario.log"
     }
     if ($rows[1].subject -ne 'previous' -or !$rows[1].ok -or $rows[1].carrier_overflow_warnings) {
         throw 'full boot rejected non-server lookalikes'
+    }
+    $params.PortBase = 33000
+    & "$dir/perf-suite.ps1" @params
+    $rows = (Get-Content "$fixture/results.json" -Raw | ConvertFrom-Json).results
+    if ($rows.Count -ne 2 -or $rows[0].subject -ne 'main' -or $rows[0].ok -or $rows[0].metrics -or
+        $rows[0].display_carrier_exhaustion_warnings -ne 2 -or $rows[0].carrier_overflow_warnings -or
+        $rows[0].error -cne 'Full pack exhausted the stock block display carriers') {
+        throw 'full boot accepted exact stock block display carrier exhaustion warnings'
+    }
+    if ($rows[1].subject -ne 'previous' -or !$rows[1].ok -or $rows[1].display_carrier_exhaustion_warnings) {
+        throw 'full boot rejected display-carrier warning lookalikes'
+    }
+    $params.PortBase = 34000
+    & "$dir/perf-suite.ps1" @params
+    $rows = (Get-Content "$fixture/results.json" -Raw | ConvertFrom-Json).results
+    if ($rows.Count -ne 2 -or $rows[0].ok -or $rows[0].metrics -or
+        $rows[0].carrier_overflow_warnings -ne 1 -or $rows[0].display_carrier_exhaustion_warnings -ne 1 -or
+        $rows[0].error -cne 'Full pack exceeded the stock carrier pool' -or !$rows[1].ok) {
+        throw 'full boot lost one of two exact exhaustion warnings or changed its existing rejection'
+    }
+    # The same actual warning remains informational outside the full-pack boot qualification.
+    $params.Only = @('full/suite/explore-5')
+    $params.PortBase = 33000
+    & "$dir/perf-suite.ps1" @params
+    $rows = (Get-Content "$fixture/results.json" -Raw | ConvertFrom-Json).results
+    if ($rows.Count -ne 2 -or !$rows[0].ok -or $rows[0].metrics.warn_lines -ne 3 -or !$rows[1].ok) {
+        throw 'display carrier warning changed ordinary full-pack benchmark behavior'
+    }
+    $params.Only = @('none/perf-boot')
+    $params.PortBase = 32998
+    & "$dir/perf-suite.ps1" @params
+    $rows = (Get-Content "$fixture/results.json" -Raw | ConvertFrom-Json).results
+    if ($rows.Count -ne 3 -or $rows[1].subject -ne 'main' -or !$rows[1].ok -or
+        $rows[1].metrics.warn_lines -ne 3 -or !$rows[0].ok -or !$rows[2].ok) {
+        throw 'display carrier warning changed no-mod boot comparison behavior'
     }
     Write-Host 'Performance comparison runner passed'
 } finally {
