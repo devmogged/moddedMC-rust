@@ -1,0 +1,143 @@
+name: Saints wild juvenile nearest-adult swim pair (draft only)
+
+# Exact isolated draft-only noncombat wild juvenile nearest-adult swim qualification on the
+# existing stock host. No publishing or required-gate change; remove before merge.
+on:
+  pull_request:
+    types: [synchronize]
+    paths: [".github/workflows/saints-swim-parent-proof.yml"]
+permissions:
+  contents: read
+jobs:
+  pair:
+    if: github.repository == 'devmogged/moddedMC-rust' && github.event.pull_request.number == 5073 && github.event.pull_request.draft == true && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.base.repo.full_name == github.repository && github.event.pull_request.head.ref == 'dot/saints-wild-juvenile-swim-parent' && github.event.pull_request.base.ref == 'main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      MODDEDMC_PACKAGED_ASSETS_ONLY: '1'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Qualify the exact host and two normal native packages
+        run: |
+          set -euo pipefail
+          merge=$(git rev-parse HEAD)
+          head=$(python3 -c 'import json,os; print(json.load(open(os.environ["GITHUB_EVENT_PATH"]))["pull_request"]["head"]["sha"])')
+          product=2e92e6b49d7ed479f379772c0fab9e34c07e6db9
+          base=c0908fdef3a23eb46848cc79074da50f95ffdb84
+          host_rev=6d135d36149832415b87a4e6645d8ad9ac02a855
+          test "$(git rev-parse "$merge^2")" = "$head"
+          test "$(git rev-parse "$head^")" = "$product"
+          test "$(git rev-parse "$product^")" = "$base"
+          test "$(git rev-parse "$product^{tree}")" = "5eaa9aede9aa5013c05047fffec2e6849d853377"
+          test "$(git diff --name-only "$product" "$head")" = ".github/workflows/saints-swim-parent-proof.yml"
+          test "$(git diff --name-only "$base" "$product")" = "$(printf '%s\n' mods/saints-dragons/src/swim_route.rs scripts/qualify-saints-swim-parent-target.sh scripts/saints_swim_parent_receipt.py scripts/test_port_saints_swim_parent_receipt.py tests/scenarios/saints-dragons-wild-juvenile-swim-parent.txt)"
+          for path in .cargo .gitmodules rust-toolchain.toml Cargo.toml api shared host packer packs engine engine/.cargo engine/Cargo.toml engine/Cargo.lock engine/moddedmc-host engine/moddedmc-bot engine/packs engine/pumpkin; do
+              test "$(git rev-parse "$host_rev:$path")" = "$(git rev-parse "$base:$path")"
+          done
+          test "$(git rev-parse "$base:engine/pumpkin")" = 876ed03cefe10107e595fd8aafaf137ba7d39b6f
+          test "$(git rev-parse "$base:Cargo.lock")" = "$(git rev-parse "$product:Cargo.lock")"
+          test "$(git rev-parse "$host_rev:Cargo.lock")" = "$(git rev-parse "$base:Cargo.lock")"
+          trap 'git checkout --detach "$merge"' EXIT
+          pair=$(mktemp -d "$RUNNER_TEMP/saints-swim-parent-pair.XXXXXXXX")
+          curl --proto '=https' --proto-redir '=https' --fail --silent --show-error --location --max-time 180 --max-filesize 30872584 \
+              "https://github.com/devmogged/moddedMC-rust/releases/download/linux-binaries/linux-x86_64-$host_rev.tar.gz" \
+              --output "$pair/host.tar.gz"
+          test "$(wc -c < "$pair/host.tar.gz" | tr -d '[:space:]')" = 30872584
+          printf '%s  %s\n' 102e02ca3c5ef4c150698de3487931a0745a2ce57c515ca07cab2678f9fd9a20 "$pair/host.tar.gz" | sha256sum -c -
+          python3 - "$pair/host.tar.gz" "$pair/host" "$host_rev" <<'PY'
+          from pathlib import Path
+          import shutil
+          import sys
+          import tarfile
+          
+          destination = Path(sys.argv[2])
+          destination.mkdir()
+          expected = {"pack-dev", "moddedmc-bot", "commit.txt"}
+          with tarfile.open(sys.argv[1], "r:gz") as archive:
+              entries = archive.getmembers()
+              if len(entries) != 3 or {m.name for m in entries} != expected:
+                  raise ValueError("unexpected official host archive")
+              for member in entries:
+                  bound = 128 if member.name == "commit.txt" else 256 * 1024 * 1024
+                  if not member.isfile() or not 0 < member.size <= bound:
+                      raise ValueError("unexpected official member")
+                  path = destination / member.name
+                  with archive.extractfile(member) as source, path.open("xb") as output:
+                      shutil.copyfileobj(source, output)
+                  if path.stat().st_size != member.size:
+                      raise ValueError("truncated official member")
+                  if member.name != "commit.txt":
+                      path.chmod(0o700)
+          if (destination / "commit.txt").read_text(encoding="ascii").strip() != sys.argv[3]:
+              raise ValueError("wrong official build revision")
+          PY
+          sha256sum "$pair/host/pack-dev" "$pair/host/moddedmc-bot"
+          for variant in before after; do
+              rev="$base"
+              if [[ "$variant" == after ]]; then rev="$product"; fi
+              git checkout --detach "$rev"
+              test "$(git rev-parse HEAD)" = "$rev"
+              if git ls-tree -r --name-only "$rev" -- mods/saints-dragons | grep -Ei '\.(ogg|wav|mp3|flac|m4a|opus|aac|mid|midi)$'; then
+                  echo 'Audio inputs are outside this qualification' >&2
+                  exit 1
+              fi
+              export CARGO_TARGET_DIR="$pair/$variant-target"
+              cargo build --locked --profile pack -p saints-dragons
+              CARGO_NET_OFFLINE=true pwsh -NoProfile -File scripts/pack-mod.ps1 -Crate saints-dragons -OutDir "$pair/$variant"
+              git diff --exit-code -- Cargo.lock
+              sha256sum "$CARGO_TARGET_DIR/pack/libsaints_dragons.so" "$pair/$variant/saints-dragons.mmc"
+          done
+          python3 - "$pair" <<'PY'
+          from pathlib import Path
+          import hashlib
+          import json
+          import sys
+          import zipfile
+          
+          work = Path(sys.argv[1])
+          library = "linux-x86_64.so"
+          def digest(data):
+              return hashlib.sha256(data).hexdigest()
+          def unique_object(pairs):
+              values = {}
+              for key, value in pairs:
+                  if key in values:
+                      raise ValueError("duplicate manifest key")
+                  values[key] = value
+              return values
+          def nonfinite_constant(value):
+              raise ValueError("nonfinite manifest number")
+          def package(variant):
+              with zipfile.ZipFile(work / variant / "saints-dragons.mmc") as archive:
+                  names = archive.namelist()
+                  if any(i.orig_filename != i.filename for i in archive.infolist()):
+                      raise ValueError("noncanonical package member name")
+                  if len(names) != len(set(names)) or library not in names or "mod.json" not in names:
+                      raise ValueError("unexpected Saints package")
+                  if any(Path(n).suffix.lower() in {".ogg", ".wav", ".mp3", ".flac", ".m4a", ".opus", ".aac", ".mid", ".midi"} for n in names):
+                      raise ValueError("audio not permitted in this proof")
+                  data = {n: digest(archive.read(n)) for n in names}
+                  raw = archive.read("mod.json")
+                  metadata = json.loads(raw, object_pairs_hook=unique_object, parse_constant=nonfinite_constant)
+                  if not isinstance(metadata, dict) or metadata.get("id") != "saints-dragons":
+                      raise ValueError("wrong package")
+                  canonical = digest(json.dumps(metadata, sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False).encode("utf-8"))
+                  print(f"{variant} mod.json raw={data.pop('mod.json')} canonical={canonical}")
+                  built = work / (variant + "-target") / "pack" / "libsaints_dragons.so"
+                  if data[library] != digest(built.read_bytes()):
+                      raise ValueError("package did not contain the measured library")
+                  return data.pop(library), data, metadata, canonical
+          old, old_assets, old_meta, old_canonical = package("before")
+          new, new_assets, new_meta, new_canonical = package("after")
+          if old == new:
+              raise ValueError("expected distinct exact native libraries")
+          different = sorted(n for n in old_assets.keys() | new_assets.keys() if old_assets.get(n) != new_assets.get(n))
+          print(f"differing ordinary member names ({len(different)}): {different[:16]!r}")
+          if old_meta != new_meta or old_canonical != new_canonical or different:
+              raise ValueError("semantic manifest or other member differed")
+          print(f"Measured distinct native libraries; {len(old_assets)} other byte-identical members and equal semantic manifest; no audio")
+          PY
+          bash scripts/qualify-saints-swim-parent-target.sh "$pair/host/pack-dev" "$pair/host/moddedmc-bot" "$pair/before/saints-dragons.mmc" "$pair/after/saints-dragons.mmc"
