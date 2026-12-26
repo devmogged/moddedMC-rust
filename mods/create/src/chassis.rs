@@ -210,7 +210,17 @@ fn chassis_neighbors(
     Some(neighbors)
 }
 
-fn chassis_group(world: World<'_>, pos: Pos) -> Vec<(Pos, content::EntitySnapshot, PaletteEntry)> {
+type ChassisMember = (Pos, content::EntitySnapshot, PaletteEntry);
+
+fn chassis_group(world: World<'_>, pos: Pos) -> Vec<ChassisMember> {
+    chassis_group_bounded(world, pos, usize::MAX).unwrap_or_default()
+}
+
+fn chassis_group_bounded(
+    world: World<'_>,
+    pos: Pos,
+    limit: usize,
+) -> Option<Vec<ChassisMember>> {
     let mut group = Vec::new();
     let mut frontier = VecDeque::from([pos]);
     let mut seen = HashSet::new();
@@ -229,12 +239,15 @@ fn chassis_group(world: World<'_>, pos: Pos) -> Vec<(Pos, content::EntitySnapsho
         else {
             continue;
         };
+        if group.len() == limit {
+            return None;
+        }
         if let Some(neighbors) = chassis_neighbors(world, pos, &entry, &seen) {
             frontier.extend(neighbors);
         }
         group.push((pos, state, entry));
     }
-    group
+    Some(group)
 }
 
 fn axis(entry: &PaletteEntry) -> Option<u8> {
@@ -683,6 +696,164 @@ pub(crate) fn range_preview(world: World<'_>, pos: Pos, limit: i32) -> Vec<[i32;
         .into_iter()
         .map(|([x, y, z], [single, bulk])| [x, y, z, single, bulk])
         .collect()
+}
+
+// The ordinary Wrench display uses the same terrain walker as the range
+// board, but each member contributes its own current saved range. The
+// companion chooses the single/group image from its actual local Ctrl key.
+const HOVER_GROUP_LIMIT: usize = 128;
+const HOVER_CELL_LIMIT: usize = 256;
+const HOVER_VISIT_LIMIT: usize = 2_048;
+const HOVER_SPAN: i32 = 128;
+const HOVER_PACKET_LIMIT: usize = 4_096;
+
+fn hover_relative(origin: Pos, cell: Pos) -> Option<[i32; 3]> {
+    let relative = [
+        cell.x.checked_sub(origin.x)?,
+        cell.y.checked_sub(origin.y)?,
+        cell.z.checked_sub(origin.z)?,
+    ];
+    relative
+        .iter()
+        .all(|offset| offset.unsigned_abs() <= HOVER_SPAN.unsigned_abs())
+        .then_some(relative)
+}
+
+fn hover_range(snapshot: &content::EntitySnapshot) -> Option<i32> {
+    let tag: crate::filtering::Compound = fastnbt::from_bytes(&snapshot.nbt).ok()?;
+    let range = match tag.get("ScrollValue") {
+        Some(fastnbt::Value::Int(value)) => *value,
+        None => default_range(),
+        _ => return None,
+    };
+    (0..=HOVER_SPAN).contains(&range).then_some(range)
+}
+
+fn hover_image(
+    world: World<'_>,
+    pos: Pos,
+    mut group: Vec<ChassisMember>,
+    grouped: bool,
+) -> Option<String> {
+    let states = crate::states()?;
+    if group.first().is_none_or(|(member, _, _)| *member != pos) {
+        return None;
+    }
+    group.sort_unstable_by_key(|(member, _, _)| [member.x, member.y, member.z]);
+    let mut members = Vec::with_capacity(group.len());
+    // The actual member index preserves each independent saved range. The
+    // client can switch from an admitted group to any member even when frozen.
+    let mut visible = BTreeMap::<[i32; 3], Vec<u8>>::new();
+    let mut visits = 0;
+    for (index, (member, snapshot, entry)) in group.into_iter().enumerate() {
+        let index = u8::try_from(index).ok()?;
+        members.push((
+            hover_relative(pos, member)?,
+            snapshot.incarnation.to_string(),
+            snapshot.state,
+        ));
+        let mut complete = true;
+        walk_terrain(
+            world,
+            &states.contraption_blocks,
+            member,
+            &entry,
+            hover_range(&snapshot)?,
+            None,
+            |cell, _| {
+                let Some(relative) = hover_relative(pos, cell) else {
+                    complete = false;
+                    return false;
+                };
+                visits += 1;
+                let included = visible.entry(relative).or_default();
+                if included.last() != Some(&index) {
+                    included.push(index);
+                }
+                complete = visits <= HOVER_VISIT_LIMIT && visible.len() <= HOVER_CELL_LIMIT;
+                complete
+            },
+        )?;
+        if !complete {
+            return None;
+        }
+    }
+    let cells = visible.into_iter().collect::<Vec<_>>();
+    let packet = serde_json::json!({
+        "chassis_hover": {
+            "version": 1,
+            "available": true,
+            "group_available": grouped,
+            "members": members,
+            "cells": cells,
+        }
+    })
+    .to_string();
+    (packet.len() <= HOVER_PACKET_LIMIT).then_some(packet)
+}
+
+fn hover_snapshot(world: World<'_>, pos: Pos) -> Option<String> {
+    if let Some(packet) = chassis_group_bounded(world, pos, HOVER_GROUP_LIMIT)
+        .and_then(|group| hover_image(world, pos, group, true))
+    {
+        return Some(packet);
+    }
+    // A large/unavailable connected group must never suppress a valid
+    // ordinary selection or be advertised as a smaller complete Ctrl group.
+    let snapshot = world.entity_snapshot(pos)?;
+    let entry = PaletteEntry::parse(&CONTENT.get()?.describe_state(snapshot.state)?);
+    if !is_chassis(&entry.name) {
+        return None;
+    }
+    hover_image(world, pos, vec![(pos, snapshot, entry)], false)
+}
+
+fn hovered_chassis(world: World<'_>, player: moddedmc_api::entities::Entity<'_>) -> Option<Pos> {
+    let slot = player.player_selected_slot()?;
+    if slot >= 9 || player.player_inventory_item(slot).as_deref() != Some("create:wrench") {
+        return None;
+    }
+    let view = player.view()?;
+    let mut eye = view.position;
+    eye[1] += player.eye_height()?;
+    let yaw = f64::from(view.yaw).to_radians();
+    let pitch = f64::from(view.pitch).to_radians();
+    let direction = [
+        -yaw.sin() * pitch.cos(),
+        -pitch.sin(),
+        yaw.cos() * pitch.cos(),
+    ];
+    // Presentation only. The receiver also requires its actual block hit;
+    // this bounded ray cannot extend a player's interaction or load a chunk.
+    let end = std::array::from_fn(|axis| eye[axis] + direction[axis] * 16.0);
+    let hit = world.outline(eye, end)?;
+    if !hit.hit || !read(world, hit.block).is_some_and(|entry| is_chassis(&entry.name)) {
+        return None;
+    }
+    Some(hit.block)
+}
+
+pub(crate) fn tick_hover(world: World<'_>, time: u64) {
+    if !time.is_multiple_of(5) {
+        return;
+    }
+    let (Some(entities), Ok(presentation)) = (
+        crate::ENTITIES.get(),
+        moddedmc_api::block_entity_presentation::require_variants(),
+    ) else {
+        return;
+    };
+    for id in entities.players(world) {
+        let _ = entities.with_entity(world, id, |player| {
+            let Some(pos) = hovered_chassis(world, player) else {
+                return;
+            };
+            let packet = hover_snapshot(world, pos).unwrap_or_else(|| {
+                r#"{"chassis_hover":{"version":1,"available":false}}"#.to_owned()
+            });
+            let _ = presentation.send(world, pos, player, &packet);
+        });
+    }
 }
 
 pub fn apply_rotation(entry: &PaletteEntry, transform: StructureTransform) -> Option<PaletteEntry> {

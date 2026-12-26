@@ -5,6 +5,7 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.SubmitNodeCollector;
@@ -14,12 +15,20 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.LightCoordsUtil;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
 
 /** Terrain selected by the authored Chassis board, relative to its real block. */
 public final class ChassisRangePreview {
     private static final Identifier CHECKER = Identifier.parse("create:textures/special/highlighted_checkerboard.png");
     private static final int MAX_CELLS = 4096;
     private static final float SURFACE = .001f;
+    // The same independently-authored opaque white pixel as the Quill outline.
+    private static final Identifier BLANK = Identifier.parse("moddedmc:textures/misc/quill_outline_white.png");
+    private static final int EXACT_CELLS = 256;
+    private static final double FACE_OFFSET = 1 / 128.0;
+    private static final float EDGE_WIDTH = 1 / 16f;
+    private static final String FRAME_PREFIX = "chassis_range/";
 
     record Cell(BlockPos relative, int single, int bulk) {}
 
@@ -43,7 +52,11 @@ public final class ChassisRangePreview {
 
     record Face(BlockPos cell, Direction side) {}
     record Edge(BlockPos position, Direction direction) {}
-    record Selection(BlockPos origin, List<Edge> edges, List<Face> faces) {}
+    record Selection(BlockPos origin, List<Edge> edges, List<Face> faces,
+                     List<PrivateMeshes.Quad> solidEdges, List<PrivateMeshes.Quad> checkerFaces,
+                     int[][] edgeLight, int[][] faceLight) {
+        boolean exact() { return !solidEdges.isEmpty(); }
+    }
     private static final Direction[] POSITIVE = { Direction.EAST, Direction.UP, Direction.SOUTH };
     private RangeBoard previous;
     private ClientLevel level;
@@ -65,6 +78,12 @@ public final class ChassisRangePreview {
                 terrain.add(cell.relative());
             }
         }
+        selection = select(board.pos(), terrain);
+        return selection;
+    }
+
+    static Selection select(BlockPos origin, Set<BlockPos> terrain) {
+        if (terrain.isEmpty()) return null;
         var faces = new ArrayList<Face>();
         var edges = new HashSet<Edge>();
         for (var cell : terrain) {
@@ -80,26 +99,117 @@ public final class ChassisRangePreview {
                 }
             }
         }
-        selection = terrain.isEmpty() ? null
-                : new Selection(board.pos(), List.copyOf(edges), List.copyOf(faces));
-        return selection;
+        var boundary = List.copyOf(edges);
+        var surface = List.copyOf(faces);
+        // Keep the older bounded board line fallback for very large views;
+        // ordinary previews use the released world-width cuboids below.
+        boolean exact = terrain.size() <= EXACT_CELLS;
+        var solid = exact ? edgeQuads(boundary, 1) : List.<PrivateMeshes.Quad>of();
+        var checker = exact ? faceQuads(surface) : List.<PrivateMeshes.Quad>of();
+        return new Selection(origin, boundary, surface, solid, checker,
+                fullLight(solid.size()), fullLight(checker.size()));
     }
 
-    // Flat neighboring faces share no line. A convex/concave corner (or two
-    // diagonally touching cells) retains its one exposed outline segment.
-    private static boolean boundary(HashSet<BlockPos> terrain, BlockPos pos, Direction u, Direction v) {
+    // Released BlockClusterOutline toggles every included edge, so a convex
+    // or concave corner (odd incidence) survives; even incidence cancels.
+    private static boolean boundary(Set<BlockPos> terrain, BlockPos pos, Direction u, Direction v) {
         int mask = 0;
         for (int i = 0; i < 4; i++) {
             if (terrain.contains(pos.relative(u, -(i & 1)).relative(v, -(i >> 1)))) mask |= 1 << i;
         }
-        return (Integer.bitCount(mask) & 1) != 0 || mask == 6 || mask == 9;
+        return (Integer.bitCount(mask) & 1) != 0;
+    }
+
+    static List<PrivateMeshes.Quad> faceQuads(List<Face> faces) {
+        var quads = new ArrayList<PrivateMeshes.Quad>(faces.size());
+        for (var face : faces) {
+            var side = face.side();
+            var p = face.cell();
+            double x = p.getX() + side.getStepX() * FACE_OFFSET;
+            double y = p.getY() + side.getStepY() * FACE_OFFSET;
+            double z = p.getZ() + side.getStepZ() * FACE_OFFSET;
+            quads.add(SchematicQuillGeometry.face(new AABB(x, y, z, x + 1, y + 1, z + 1), side, false));
+        }
+        return List.copyOf(quads);
+    }
+
+    static List<PrivateMeshes.Quad> edgeQuads(List<Edge> edges, float alpha) {
+        var quads = new ArrayList<PrivateMeshes.Quad>(edges.size() * 6);
+        double half = EDGE_WIDTH * alpha / 2;
+        for (var edge : edges) {
+            var p = edge.position();
+            var d = edge.direction();
+            var box = new AABB(p.getX() - half, p.getY() - half, p.getZ() - half,
+                    p.getX() + d.getStepX() + half, p.getY() + d.getStepY() + half,
+                    p.getZ() + d.getStepZ() + half);
+            for (var side : Direction.values()) {
+                var face = SchematicQuillGeometry.face(box, side, false);
+                // The released chassis cluster explicitly disables line normals.
+                quads.add(new PrivateMeshes.Quad(face.vertices(), 0, 1, 0, null));
+            }
+        }
+        return List.copyOf(quads);
+    }
+
+    static boolean renderedKey(Identifier key) {
+        return key.getNamespace().equals("create") && key.getPath().startsWith(FRAME_PREFIX);
+    }
+
+    static boolean edgeKey(Identifier key) {
+        return renderedKey(key) && key.getPath().endsWith("_edges");
+    }
+
+    static boolean faceKey(Identifier key) {
+        return renderedKey(key) && key.getPath().endsWith("_faces");
+    }
+
+    private static int[][] fullLight(int count) {
+        var light = new int[count][];
+        int[] quad = {LightCoordsUtil.FULL_BRIGHT, LightCoordsUtil.FULL_BRIGHT,
+                LightCoordsUtil.FULL_BRIGHT, LightCoordsUtil.FULL_BRIGHT};
+        java.util.Arrays.fill(light, quad);
+        return light;
+    }
+
+    private static void frame(String key, Identifier texture, Vec3 origin, float alpha,
+                              List<PrivateMeshes.Quad> quads, int[][] light, PoseStack pose,
+                              SubmitNodeCollector collector, CameraRenderState camera) {
+        if (quads.isEmpty()) return;
+        int color = 0xffffff | (Math.clamp(Math.round(alpha * 255), 0, 255) << 24);
+        var geometry = new PrivateMeshes.Geometry(texture, origin, color, 0, quads);
+        new PrivateMeshes.Frame(Identifier.fromNamespaceAndPath("create", FRAME_PREFIX + key),
+                geometry, light, alpha < 1).submit(pose, collector, camera);
+    }
+
+    static void submitExact(String kind, Selection selection, float alpha, PoseStack pose,
+                            SubmitNodeCollector collector, CameraRenderState camera) {
+        var client = Minecraft.getInstance();
+        if (selection == null || !selection.exact() || alpha < 1 / 8f) return;
+        var p = selection.origin();
+        var origin = new Vec3(p.getX(), p.getY(), p.getZ());
+        if (client.getResourceManager().getResource(CHECKER).isPresent()) {
+            frame(kind + "_faces", CHECKER, origin, alpha, selection.checkerFaces(), selection.faceLight(),
+                    pose, collector, camera);
+        }
+        if (client.getResourceManager().getResource(BLANK).isPresent()) {
+            var edges = alpha == 1 ? selection.solidEdges() : edgeQuads(selection.edges(), alpha);
+            frame(kind + "_edges", BLANK, origin, alpha, edges, selection.edgeLight(), pose, collector, camera);
+        }
     }
 
     public static void submit(PoseStack pose, SubmitNodeCollector collector, CameraRenderState camera) {
         var client = Minecraft.getInstance();
-        if (!(client.gui.screen() instanceof RangeBoardScreen board) || camera.pos == null) return;
+        if (camera.pos == null) return;
+        if (!(client.gui.screen() instanceof RangeBoardScreen board)) {
+            ChassisHover.submit(pose, collector, camera);
+            return;
+        }
         var selection = board.terrain();
         if (selection == null) return;
+        if (selection.exact() && client.getResourceManager().getResource(BLANK).isPresent()) {
+            submitExact("board", selection, 1, pose, collector, camera);
+            return;
+        }
         var origin = selection.origin();
         pose.pushPose();
         pose.translate(origin.getX() - camera.pos.x(), origin.getY() - camera.pos.y(), origin.getZ() - camera.pos.z());

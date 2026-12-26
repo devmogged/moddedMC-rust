@@ -17,7 +17,7 @@ use moddedmc_api::{
     player_transactions::{self, SlotEdit},
 };
 
-use super::{KEY, QUILL, SCHEMATIC, template::Template};
+use super::{KEY, QUILL, SCHEMATIC, quill_preview, template::Template};
 const SCREEN: &str = "create:schematic_quill";
 const ACTION: &str = "create:schematic_quill/";
 const DEFAULT_NAME: &str = "My Schematic";
@@ -87,6 +87,7 @@ fn bounds(a: Pos, b: Pos) -> (Pos, Pos) {
 }
 
 pub(super) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
+    quill_preview::init();
     let actions = player_actions::require().map_err(|_| RegistrationError::InvalidDefinition)?;
     for (id, label, gesture) in [
         (
@@ -173,6 +174,7 @@ fn choose(world: World<'_>, player: Entity<'_>, slot: u32, sneaking: bool, targe
             selection.prompt = None;
         }
         drop(all);
+        sync_preview(world, player, owner);
         message(player, "Removed selection.");
         return;
     }
@@ -214,6 +216,7 @@ fn choose(world: World<'_>, player: Entity<'_>, slot: u32, sneaking: bool, targe
         None => "Select a loaded block.",
     };
     drop(all);
+    sync_preview(world, player, owner);
     message(player, status);
 }
 
@@ -247,6 +250,8 @@ fn gesture_input(world: World<'_>, player: Entity<'_>, id: &str, phase: u8) {
         if id != FRACTION {
             selection.range = (selection.range + step).clamp(1, 100);
         }
+        drop(all);
+        sync_preview(world, player, owner);
         return;
     };
     let Some((eye, direction)) = eye_ray(player) else {
@@ -259,6 +264,7 @@ fn gesture_input(world: World<'_>, player: Entity<'_>, id: &str, phase: u8) {
     selection.second = Some(b);
     selection.prompt = None;
     drop(all);
+    sync_preview(world, player, owner);
     message(
         player,
         &format!(
@@ -268,6 +274,70 @@ fn gesture_input(world: World<'_>, player: Entity<'_>, id: &str, phase: u8) {
             i64::from(b.z) - i64::from(a.z) + 1,
         ),
     );
+}
+
+fn holding_quill(player: Entity<'_>) -> bool {
+    player
+        .player_selected_slot()
+        .and_then(|slot| player.player_inventory_item(slot))
+        .as_deref()
+        == Some(QUILL)
+}
+
+/// A preview neither creates nor extends the life of an authoritative
+/// selection. Send the default hover capability for a real held Quill,
+/// or the accepted same-world player corners if a session already exists.
+fn sync_preview(world: World<'_>, player: Entity<'_>, owner: PlayerId) {
+    if !quill_preview::available() {
+        return;
+    }
+    let all = SELECTIONS.lock().unwrap_or_else(PoisonError::into_inner);
+    if !holding_quill(player) {
+        quill_preview::publish(world, player.id(), None);
+        return;
+    }
+    let (first, second, range) = all
+        .get(&owner)
+        .filter(|selection| {
+            selection.world == world.id()
+                && selection.actor == player.id()
+                && selection.expires > moddedmc_api::tick_count()
+        })
+        .map_or((None, None, DEFAULT_RANGE), |selection| {
+            (selection.first, selection.second, selection.range)
+        });
+    let air = if first.is_none() {
+        eye_ray(player).map(|(eye, look)| Pos::from_coords(ray_point(eye, look, f64::from(range))))
+    } else {
+        None
+    };
+    // The Host sends only a private packet synchronously; publish under the
+    // same selection guard so an older frame cannot follow a newer clear.
+    quill_preview::publish(
+        world,
+        player.id(),
+        quill_preview::frame(first, second, range, air),
+    );
+}
+
+/// Refresh only real held Quills, including the prospective cursor
+/// before the first click. No saved selection, custody or world mutation.
+pub(super) fn preview_tick(world: World<'_>, time: u64) {
+    if !quill_preview::available() || !time.is_multiple_of(10) {
+        return;
+    }
+    let Some(entities) = crate::ENTITIES.get() else {
+        return;
+    };
+    for actor in entities.players(world) {
+        let _ = entities.with_entity(world, actor, |player| {
+            if holding_quill(player)
+                && let Some(owner) = uuid(player)
+            {
+                sync_preview(world, player, owner);
+            }
+        });
+    }
 }
 
 /// This is the released Quill's own collider trace, not the ordinary
@@ -516,6 +586,7 @@ pub(crate) fn click(player: &Player<'_>, action: &str) {
                 saved.first = None;
                 saved.second = None;
             }
+            sync_preview(world, entity, owner);
             if !local {
                 message(entity, &format!("Saved as {name}"));
             }

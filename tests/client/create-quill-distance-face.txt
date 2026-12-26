@@ -1,4 +1,5 @@
 # Use the released Ctrl-controlled air range, then widen only the pointed face.
+# packages: create.mmc
 seed 8051
 area -3 147 -4 14 160 32
 gamerules deterministic
@@ -11,7 +12,7 @@ cmd fill -3 151 -4 14 156 32 minecraft:air
 # Only the two-cell west extension includes any printable source block.
 cmd setblock 2 152 13 minecraft:polished_andesite
 client join
-client wait_resource_pack
+client wait_resource_pack {"required":true,"timeout_ms":60000}
 client wait_chunks
 client hotbar_select {"slot":0}
 cmd item replace entity TestClient hotbar.0 with create:schematic_and_quill[minecraft:custom_data={SurveyQuill:408}]
@@ -22,12 +23,16 @@ client-step 8 scroll {"amount":1}
 client-step 8 scroll {"amount":1}
 client-step 8 scroll {"amount":0.25}
 client-step 8 scroll {"amount":-0.25}
-# Range is now 11: a real click marks air in the z=13 plane.
+# Range is now 11: the actual prospective private outline has one air cell before payment.
+client-step 24 wait_ticks {"ticks":20}
+client assert_private_mesh {"key":"create:schematic_quill/preview_faces_outer","count":1,"expected":{"mesh":{"texture":"create:textures/special/checkerboard.png","quads":6,"world_light":false,"strip_light":false,"vertex_bounds_128":[511,19455,1663,641,19585,1793],"uv_max_128":[130,130],"base_alpha":127,"rgb":6850245},"min_sky_light":15,"max_block_light":15}}
 client-step 8 use {"ticks":1}
 client read_action_bar
 client assert_result {"pointer":"/message","equals":"First position set."}
 client camera {"pos":[6.5,151,2.5],"yaw":0,"pitch":0}
 client assert_result {"pointer":"/target","equals":null}
+# First accepted corner plus live local hover: observe a real chasing rendered volume, not an NBT calculation.
+client assert_private_mesh {"key":"create:schematic_quill/preview_faces_outer","count":1,"expected":{"mesh":{"texture":"create:textures/special/checkerboard.png","quads":6,"world_light":false,"strip_light":false,"vertex_bounds_128":[511,19455,1663,897,19585,1793],"uv_max_128":[386,130],"base_alpha":127,"rgb":6850245},"min_sky_light":15,"max_block_light":15,"observed_intermediate":true}}
 client-step 8 use {"ticks":1}
 client read_action_bar
 client assert_result {"pointer":"/message","equals":"Second position set."}
@@ -35,10 +40,25 @@ cmd execute if data entity TestClient Inventory[{Slot:0b,id:"create:schematic_an
 expect ^Test passed$
 # From the west, expand that one face two cells (including a fractional step).
 client camera {"pos":[-0.5,151,13.5],"yaw":-90,"pitch":0}
+client assert_private_mesh {"key":"create:schematic_quill/preview_highlight_outer","count":1,"expected":{"mesh":{"texture":"create:textures/special/checkerboard.png","quads":1,"world_light":false,"strip_light":false,"vertex_bounds_128":[511,19455,1663,511,19585,1793],"uv_max_128":[130,130],"base_alpha":255,"rgb":6850245,"face_normal":[-1,0,0]},"min_sky_light":15,"max_block_light":15}}
 client-step 8 scroll {"amount":1}
 client-step 8 scroll {"amount":0.25}
 client read_action_bar
 client assert_result {"pointer":"/message","equals":"Schematic Size: 5x1x1"}
+client-step 20 wait_ticks {"ticks":16}
+client assert_private_mesh {"key":"create:schematic_quill/preview_highlight_outer","count":1,"expected":{"mesh":{"texture":"create:textures/special/checkerboard.png","quads":1,"world_light":false,"strip_light":false,"vertex_bounds_128":[255,19455,1663,255,19585,1793],"uv_max_128":[130,130],"base_alpha":255,"rgb":6850245,"face_normal":[-1,0,0]},"min_sky_light":15,"max_block_light":15}}
+client assert_private_mesh {"key":"create:schematic_quill/preview_faces_outer","count":1,"expected":{"mesh":{"texture":"create:textures/special/checkerboard.png","quads":5,"world_light":false,"strip_light":false,"vertex_bounds_128":[255,19455,1663,897,19585,1793],"uv_max_128":[642,130],"base_alpha":127,"rgb":6850245},"min_sky_light":15,"max_block_light":15}}
+client assert_private_mesh {"key":"create:schematic_quill/preview_edges","count":1,"expected":{"mesh":{"texture":"moddedmc:textures/misc/quill_outline_white.png","quads":72,"world_light":false,"strip_light":false,"vertex_bounds_128":[251,19451,1659,901,19589,1797],"uv_max_128":[128,128],"base_alpha":255,"rgb":6850245},"min_sky_light":15,"max_block_light":15}}
+# From inside the real volume, the exit EAST face uses the deflated, nonculling outline.
+client camera {"pos":[4.5,151,13.5],"yaw":-90,"pitch":0}
+client assert_private_mesh {"key":"create:schematic_quill/preview_highlight_inside","count":1,"expected":{"mesh":{"texture":"create:textures/special/checkerboard.png","quads":1,"world_light":false,"strip_light":false,"vertex_bounds_128":[895,19457,1665,895,19583,1791],"uv_max_128":[126,126],"base_alpha":255,"rgb":6850245,"face_normal":[1,0,0]},"min_sky_light":15,"max_block_light":15}}
+client assert_private_mesh {"key":"create:schematic_quill/preview_faces_inside","count":1,"expected":{"mesh":{"texture":"create:textures/special/checkerboard.png","quads":5,"world_light":false,"strip_light":false,"vertex_bounds_128":[257,19457,1665,895,19583,1791],"uv_max_128":[638,126],"base_alpha":127,"rgb":6850245},"min_sky_light":15,"max_block_light":15}}
+client camera {"pos":[-0.5,151,13.5],"yaw":-90,"pitch":0}
+# Losing the held tool lets the released outline fade; selecting the same physical Quill restores the accepted volume.
+client-step 16 hotbar_select {"slot":8}
+client assert_private_mesh {"key":"create:schematic_quill/preview_edges","count":0}
+client-step 20 hotbar_select {"slot":0}
+client assert_private_mesh {"key":"create:schematic_quill/preview_edges","count":1,"expected":{"mesh":{"texture":"moddedmc:textures/misc/quill_outline_white.png","quads":72,"world_light":false,"strip_light":false,"vertex_bounds_128":[251,19451,1659,901,19589,1797],"uv_max_128":[128,128],"base_alpha":255,"rgb":6850245},"min_sky_light":15,"max_block_light":15}}
 client set_control_key {"down":false}
 client-step 8 use {"ticks":1}
 client read_screen
@@ -47,6 +67,7 @@ client screen_key {"key":"select_all"}
 client type_text {"text":"Air survey"}
 client screen_key {"key":"enter"}
 client-step 10 wait_ticks {"ticks":8}
+client assert_private_mesh {"key":"create:schematic_quill/preview_edges","count":0}
 cmd execute if data entity TestClient Inventory[{Slot:0b,id:"create:schematic",count:1,components:{"minecraft:custom_data":{"create:schematic":{Name:"Air survey",Bounds:[5,1,1],Deployed:0b}}}}] unless data entity TestClient Inventory[{id:"create:schematic_and_quill"}]
 expect ^Test passed$
 cmd execute if block 2 152 13 minecraft:polished_andesite if block 5 152 13 minecraft:air if block 6 152 13 minecraft:air
@@ -54,7 +75,7 @@ expect ^Test passed$
 client disconnect
 restart
 client reconnect
-client wait_resource_pack
+client wait_resource_pack {"required":true,"timeout_ms":60000}
 client wait_chunks
 cmd execute if data entity TestClient Inventory[{Slot:0b,id:"create:schematic",count:1,components:{"minecraft:custom_data":{"create:schematic":{Name:"Air survey",Bounds:[5,1,1],Deployed:0b}}}}]
 expect ^Test passed$

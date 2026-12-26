@@ -2620,6 +2620,7 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
     extendo_grip::tick(world);
     linked_controller::editor::tick(world);
     toolbox::tick(world);
+    chassis::tick_hover(world, time);
     logistics_stock::tick(world, time, events);
     logistics_factory::tick(world, events);
     logistics_packager::tick(world, time, events);
@@ -2627,6 +2628,7 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
     logistics_table::tick(world, time, events);
     potato_cannon::tick(world);
     schematic::cannon::tick(world, time, events);
+    schematic::tick_preview(world, time);
     mounted_contacts::release_expired(world);
     if events.is_empty()
         && !logistics_port::mail_needs_sync(world, time, events)
