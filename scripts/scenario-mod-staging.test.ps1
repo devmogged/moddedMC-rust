@@ -78,6 +78,178 @@ MODE
     Write-Host 'scenario bot replacement guard test passed'
 }
 
+# The receipt consumes the actual raw-log reader, not a test reimplementation.
+function Test-PackagedAssetReceipt([string]$Folder) {
+    $tokens = $null
+    $errors = $null
+    $ast = [Management.Automation.Language.Parser]::ParseFile((Join-Path $PSScriptRoot 'scenario.ps1'), [ref]$tokens, [ref]$errors)
+    if ($errors.Count -ne 0) { throw "Runner has parse errors: $errors" }
+    $functions = @($ast.FindAll({
+        param($node)
+        $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -ceq 'Get-PackagedAssetReceipt'
+    }, $true))
+    if ($functions.Count -ne 1) { throw 'Expected one raw-log receipt reader' }
+    . ([scriptblock]::Create($functions[0].Extent.Text))
+
+    $log = Join-Path $Folder 'receipt.log'
+    $first = @('[scenario] packaged-assets-only=1 boot=1',
+               '12:34:56  INFO Started server; took 0.5s',
+               'moddedmc: skipped 3 optional release-jar asset(s) across 1 namespace(s) without local asset jars',
+               '[scenario] normal-stop exit-code=0')
+    $second = @('[scenario] packaged-assets-only=1 boot=2', 'Started server; took 0s', '[scenario] normal-stop exit-code=0')
+    ($first + $second) | Set-Content -LiteralPath $log -Encoding utf8
+    $receipt = Get-PackagedAssetReceipt $log 2
+    if ($receipt.Boots -ne 2 -or $receipt.LogSha256 -cne (Get-FileHash -LiteralPath $log).Hash) {
+        throw 'Receipt does not identify the exact complete raw log'
+    }
+    $negatives = @{
+        empty = @()
+        missing_mode = $first[1..3] + $second
+        duplicate_mode = @($first[0]) + $first + $second
+        wrong_mode = @('[scenario] packaged-assets-only=0 boot=1') + $first[1..3] + $second
+        wrong_number = $first + @('[scenario] packaged-assets-only=1 boot=3') + $second[1..2]
+        missing_ready = @($first[0], $first[2], $first[3]) + $second
+        duplicate_ready = @($first[0], $first[1], $first[1], $first[2], $first[3]) + $second
+        vanilla_ready = @($first[0], 'Done (1s)!', $first[3]) + $second
+        missing_stop = $first[0..2] + $second
+        nonzero_stop = $first + $second[0..1] + @('[scenario] normal-stop exit-code=7')
+        missing_boot = $first
+        extra_boot = $first + $second + @('[scenario] packaged-assets-only=1 boot=3')
+        filtered = @('  ok: moddedmc: loaded 2 mods in 1ms', 'all checks passed')
+        admitted = @('12:34:55  INFO moddedmc: using local fixture-private-marker.jar resource assets') + $first + $second
+        failed = $first + $second + @('12:34:57  WARN moddedmc: cannot read local asset JAR fixture-private-marker.jar')
+    }
+    foreach ($name in $negatives.Keys) {
+        [IO.File]::WriteAllText($log, [string]($negatives[$name] -join [Environment]::NewLine))
+        $failure = $null
+        try { $null = Get-PackagedAssetReceipt $log 2 }
+        catch { $failure = $_.Exception.Message }
+        if (-not $failure) { throw "Raw-log reader accepted $name receipt" }
+        if ($name -in 'admitted', 'failed' -and ($failure -notmatch 'Local asset JAR admission or failure' -or
+              $failure -match 'fixture-private-marker')) { throw "Unexpected fallback diagnostic: $failure" }
+    }
+    ($first + $second) | Set-Content -LiteralPath $log -Encoding utf8
+    $failure = $null
+    try { $null = Get-PackagedAssetReceipt $log 2 -MaxBytes 8 }
+    catch { $failure = $_.Exception.Message }
+    if ($failure -notmatch 'outside the receipt bound') { throw 'Raw-log size bound did not fail' }
+    [IO.File]::WriteAllBytes($log, [byte[]]@(0xff, 0xfe, 0xff))
+    $failure = $null
+    try { $null = Get-PackagedAssetReceipt $log 1 }
+    catch { $failure = $_.Exception.Message }
+    if (-not $failure) { throw 'Raw-log reader accepted invalid UTF-8' }
+    Write-Host 'scenario packaged asset receipt reader test passed'
+}
+
+# Actual runner subprocesses carry no game or media bytes, and deliberately put
+# a forbidden fallback line on the second boot's last output (stderr).
+function Test-PackagedAssetsOnly([string]$Folder, [string]$Defaults, [string]$Scenario, [string]$Shell) {
+    @('start', 'expect moddedmc: loaded sample ', 'stop') * 2 | Set-Content -LiteralPath $Scenario
+    $stub = @'
+if ($env:MODDEDMC_PACKAGED_ASSETS_ONLY -cne '1' -or $env:MODDEDMC_ASSET_JARS -or $env:RUST_LOG -cne 'info') { exit 41 }
+$second = Test-Path -LiteralPath 'booted'
+'yes' | Set-Content -LiteralPath 'booted'
+[Console]::WriteLine('moddedmc: loaded sample 1.0 from mods/sample.mmc')
+[Console]::WriteLine('moddedmc: loaded extra 1.0 from mods/extra.mmc')
+[Console]::WriteLine('moddedmc: loaded 2 mods in 1ms')
+[Console]::WriteLine('moddedmc: skipped 3 optional release-jar asset(s) across 1 namespace(s) without local asset jars')
+[Console]::WriteLine('12:34:56  INFO Started server; took 0s')
+if ([Console]::ReadLine() -cne 'stop') { exit 42 }
+if ($second) {
+    switch ('MODE') {
+        'admitted' { [Console]::Error.WriteLine('moddedmc: using local fixture-private-marker.jar resource assets') }
+        'failed' { [Console]::Error.WriteLine('moddedmc: cannot read local asset JAR fixture-private-marker.jar') }
+    }
+}
+exit 0
+'@
+    $oldJars = $env:MODDEDMC_ASSET_JARS
+    $oldMode = $env:MODDEDMC_PACKAGED_ASSETS_ONLY
+    $oldLog = $env:RUST_LOG
+    try {
+        $env:MODDEDMC_ASSET_JARS = 'stock-provenance-test-never-open.jar'
+        $env:MODDEDMC_PACKAGED_ASSETS_ONLY = 'parent-sentinel'
+        $env:RUST_LOG = 'error'
+        foreach ($mode in 'pass', 'admitted', 'failed') {
+            $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($stub.Replace('MODE', $mode)))
+            $options = @{
+                Scenario = $Scenario; RunDir = "$relative/stock-$mode"; Exe = $Shell
+                ExeArgs = "-NoProfile -EncodedCommand $encoded"; ModsDirectory = $Defaults
+                RequiredMmcCount = 2; PackagedAssetsOnly = $true; Keep = $true
+            }
+            $report = @(& (Join-Path $PSScriptRoot 'scenario.ps1') @options 6>&1)
+            $code = $LASTEXITCODE
+            if ($env:MODDEDMC_ASSET_JARS -cne 'stock-provenance-test-never-open.jar' -or
+                $env:MODDEDMC_PACKAGED_ASSETS_ONLY -cne 'parent-sentinel' -or $env:RUST_LOG -cne 'error') {
+                throw 'Packaged-only runner changed the parent environment'
+            }
+            $raw = Join-Path (Join-Path $Folder "stock-$mode") 'scenario.log'
+            $rawLines = Get-Content -LiteralPath $raw
+            if (@($rawLines -match '^\[scenario\] packaged-assets-only=1 boot=').Count -ne 2 -or
+                @($rawLines -cmatch '^\[scenario\] normal-stop exit-code=0$').Count -ne 2) {
+                throw "Missing native boot/stop raw receipt in $mode"
+            }
+            if ($report -match 'fixture-private-marker' -or $report -match '\[scenario\] cached ') {
+                throw "Packaged-only runner exposed an asset path or reused a cached receipt"
+            }
+            if ($mode -eq 'pass') {
+                $hash = (Get-FileHash -LiteralPath $raw).Hash
+                $expected = "[scenario] packaged-assets-only: 2 complete normal boots, 0 local asset JAR admission/failure lines, log SHA256=$hash"
+                if ($code -ne 0 -or @($report | ForEach-Object { "$_" } | Where-Object { $_ -ceq $expected }).Count -ne 1) {
+                    throw "Missing exact successful packaged-only receipt: $report"
+                }
+            } elseif ($code -ne 1 -or -not ($report -match 'FAIL: packaged asset receipt: Local asset JAR admission or failure') -or
+                      -not ($rawLines -match 'fixture-private-marker.jar')) {
+                throw "Expected raw-log fallback rejection for $mode"
+            }
+        }
+
+        # The runner must reject non-.mmc staging before starting or copying it;
+        # this is a text stub, not a real archive.
+        $jar = Join-Path $Folder 'not-an-archive.jar'
+        [IO.File]::WriteAllText($jar, 'synthetic text stub')
+        @("mods $relative/not-an-archive.jar", 'start', 'stop') | Set-Content -LiteralPath $Scenario
+        $options.RunDir = "$relative/stock-reject-input"
+        $failure = $null
+        try { & (Join-Path $PSScriptRoot 'scenario.ps1') @options 6>&1 | Out-Null }
+        catch { $failure = $_.Exception.Message }
+        if ($failure -notmatch 'refuses non-regular or non-.mmc mod inputs' -or
+            (Test-Path -LiteralPath (Join-Path $Folder 'stock-reject-input/mods/not-an-archive.jar'))) {
+            throw 'Packaged-only runner admitted a non-.mmc mod input'
+        }
+
+        # Crash paths and unbalanced boot declarations cannot yield a receipt.
+        foreach ($kind in 'crash', 'unbalanced') {
+            $options.RunDir = "$relative/stock-$kind"
+            $steps = if ($kind -eq 'crash') { @('start-crash host_before_durable_commit', 'await-crash') } else { @('start') }
+            $steps | Set-Content -LiteralPath $Scenario
+            $failure = $null
+            try { & (Join-Path $PSScriptRoot 'scenario.ps1') @options 6>&1 | Out-Null }
+            catch { $failure = $_.Exception.Message }
+            if ($failure -notmatch 'requires.*normal start' -or
+                  (Test-Path -LiteralPath (Join-Path $Folder "stock-$kind"))) {
+                throw "Packaged-only runner admitted $kind boot declarations"
+            }
+        }
+
+        # Existing worlds/cached receipts are never admitted, even with -Fresh.
+        $options.RunDir = "$relative/stock-pass"
+        $options.Fresh = $true
+        $failure = $null
+        try { & (Join-Path $PSScriptRoot 'scenario.ps1') @options 6>&1 | Out-Null }
+        catch { $failure = $_.Exception.Message }
+        if ($failure -notmatch 'fresh, absent RunDir' -or
+            -not (Test-Path -LiteralPath (Join-Path $Folder 'stock-pass/scenario.log') -PathType Leaf)) {
+            throw 'Packaged-only runner admitted or wiped an existing run'
+        }
+    } finally {
+        $env:MODDEDMC_ASSET_JARS = $oldJars
+        $env:MODDEDMC_PACKAGED_ASSETS_ONLY = $oldMode
+        $env:RUST_LOG = $oldLog
+    }
+    Write-Host 'scenario packaged-only child environment and raw-log refusal test passed'
+}
+
 Test-BotReplacement
 
 try {
@@ -195,6 +367,8 @@ if ($mode -eq 'inactive') { [Console]::WriteLine('moddedmc: extra failed to regi
         if ($mode -ne 'pass' -and $LASTEXITCODE -eq 1 -and ($report -match "FAIL: $($failures[$mode])")) { continue }
         throw "Unexpected registration result for ${mode}: $report"
     }
+    Test-PackagedAssetReceipt $scratch
+    Test-PackagedAssetsOnly $scratch $defaults $scenario $shell
     Write-Host 'scenario mod staging test passed'
 } finally {
     if (Test-Path -LiteralPath $scratch) { Remove-Item -LiteralPath $scratch -Recurse -Force }

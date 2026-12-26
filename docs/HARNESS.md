@@ -60,6 +60,41 @@ Steps:
 2. **Players.** Position, rotation, health, food, XP, effects and inventory for every bot, from the saved player data.
 3. **Packets.** Optional (`snapshot <name> packets`): the normalized packet stream each bot received since the previous snapshot, compared by kind and payload, with entity ids remapped. Use this for things only the client sees (particles, sounds, block events).
 
+## Packaged-only native scenario receipts
+
+For a fresh native run that must not use the host's optional local release-JAR
+resource fallback, use the console scenario runner with an explicitly pinned
+host that implements `MODDEDMC_PACKAGED_ASSETS_ONLY=1` and an exact set of
+prebuilt `.mmc` inputs:
+
+```powershell
+pwsh -NoProfile -File scripts/scenario.ps1 -Scenario tests/scenarios/m1-counter.txt `
+    -RunDir run/packaged-only-new -Exe path/to/verified-pack-dev `
+    -ModsDirectory path/to/prebuilt-one-package -RequiredMmcCount 1 `
+    -PackagedAssetsOnly -Keep
+```
+
+Choose a scenario and package count that actually match. The run directory
+must not exist, even with `-Fresh`. This mode never uses the scenario result
+cache or discovers/hashes ancestor asset JARs, accepts only the declared
+regular `.mmc` inputs at each normal boot, removes inherited
+`MODDEDMC_ASSET_JARS` from the child server environment, enables the
+packaged-only host mode and preserves INFO/WARN logging in that child.
+Do not use crash/recovery or a vanilla/reference server in this mode.
+
+After ordinary scenario checks pass, the runner verifies the complete retained
+`scenario.log` (the nonempty stdout/stderr lines with existing ANSI color
+normalization), not the selected console expectations. Each observed boot
+must have its own mode marker, native readiness and successful normal stop.
+Any host local asset JAR admission or read-failure line anywhere in the log
+fails the run. A successful receipt reports the complete boot count and
+SHA-256 of those exact log bytes. Use `-Keep` to retain the log for inspection.
+
+This is an opt-in provenance check for the **pinned host's local fallback
+path** and the actual scenario log, not an audit of the package contents,
+licenses, external behavior of arbitrary executables or graphical playback.
+It never fetches original resources, and does not affect ordinary scenarios.
+
 ## Mod oracles
 
 The original mod runs on its own MC version (Create 6.0.10 on NeoForge 1.21.1, Saints Dragons on 1.20.1), so world diffs against vanilla 26.3 aren't meaningful there. Port scenarios compare **mod behavior** instead:
