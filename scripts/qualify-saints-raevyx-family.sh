@@ -28,5 +28,5 @@ if ! (
     exit 1
 fi
 cmp -- "$case_dir/mods/saints-dragons.mmc" "$world/mods/saints-dragons.mmc"
-python3 "$root/scripts/saints_family_handoff_receipt.py" "$case_dir/transcript" "$world/scenario.log"
+python3 "$root/scripts/saints_family_handoff_receipt.py" "$case_dir/transcript" "$world/scenario.log" "$package"
 sha256sum "$world/scenario.log" "$case_dir/transcript"

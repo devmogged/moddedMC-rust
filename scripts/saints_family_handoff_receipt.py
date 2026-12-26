@@ -25,7 +25,29 @@ ANSI = re.compile(r"\x1b\[[0-9;]*m")
 LIMIT = 64 << 20
 
 
-def verify(transcript, log):
+def verify_package_boots(log, expected):
+    """Bind each actual boot to the same built source archive, not just final cmp."""
+    if re.fullmatch(r"[a-f0-9]{64}", expected) is None:
+        raise ValueError("invalid expected package digest")
+    pending = False
+    boots = 0
+    for line in log.decode("utf-8-sig").splitlines():
+        if line.startswith("[mods] SHA256 "):
+            match = re.fullmatch(r"\[mods\] SHA256 ([a-fA-F0-9]{64}) saints-dragons\.mmc", line)
+            if pending or match is None or match[1].lower() != expected:
+                raise ValueError("wrong or repeated actual boot package digest")
+            pending = True
+        elif line.startswith("[scenario] packaged-assets-only="):
+            boots += 1
+            if not pending or line != f"[scenario] packaged-assets-only=1 boot={boots}":
+                raise ValueError("missing or misplaced package digest for actual boot")
+            pending = False
+    if pending or boots != 3:
+        raise ValueError("expected three exact actual boot packages")
+
+
+def verify(transcript, log, expected_package):
+    verify_package_boots(log, expected_package)
     identity = {name: [] for name in CHILDREN}
     ages = {}
     markers = []
@@ -128,8 +150,11 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("transcript", type=Path)
     p.add_argument("log", type=Path)
+    p.add_argument("package", type=Path)
     args = p.parse_args()
-    actual, ages = verify(read(args.transcript).decode("utf-8-sig"), read(args.log))
+    package_sha = hashlib.sha256(read(args.package)).hexdigest()
+    actual, ages = verify(read(args.transcript).decode("utf-8-sig"), read(args.log), package_sha)
+    print(f"All three actual boot package SHA256={package_sha}")
     print("Actual Raevyx pending-family receipt: five distinct child UUIDs created once "
           "after cold pending 2/3 and identical on active cold replay")
     for child in CHILDREN:
