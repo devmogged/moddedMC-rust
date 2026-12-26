@@ -124,6 +124,20 @@ class WarmStockBatchOriginTests(unittest.TestCase):
         fresh = self.case("fresh", 5555)
         self.assertEqual([r["status"] for r in self.check([first, fresh])], ["passed", "passed"])
 
+    def test_strict_stock_rejects_actual_owner_save_failures_even_with_completion(self):
+        fresh = self.case("fresh", 4242)
+        console = Path(fresh[1]["directory"]) / "server/console.log"
+        original = console.read_text(encoding="utf-8")
+        self.assertEqual(self.check([fresh])[0]["verified_package_boots"], 1)
+        for message in ("Failed flushing chunk data:", "Failed flushing entity data:",
+                        "Failed flushing due regions:", "Failed writing region file:"):
+            with self.subTest(message=message), self.assertRaisesRegex(ValueError, "stock: save/flush failure"):
+                console.write_text(original.replace("Completed save!", message + " I/O error\nCompleted save!"),
+                                   encoding="utf-8")
+                self.check([fresh])
+        console.write_text(original, encoding="utf-8")
+        self.assertEqual(self.check([fresh])[0]["verified_package_boots"], 1)
+
     def test_warm_origin_rejects_log_outside_trial(self):
         first = self.case("first", 4242)
         last = self.case("last", 4242, Path(first[1]["directory"]))

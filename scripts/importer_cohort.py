@@ -4,6 +4,7 @@ from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 import graphlib
 import hashlib
 import json
+import math
 import os
 from pathlib import Path
 import re
@@ -280,11 +281,29 @@ def stock_path(pwsh):
     return path
 
 
-def stock_fixture_inputs(root, revision, scene):
-    # The harness remains the grammar authority. Pin only its four explicit file-bearing verbs.
-    for line in scene.read_text(encoding="utf-8-sig").splitlines():
-        words = line.strip().split()
-        if not words or words[0] not in {"world-file", "config-file", "client-config-file", "config-update"}:
+def stock_fixture_inputs(root, revision, scene, packages):
+    # The harness remains the gameplay grammar authority. A reviewed optional
+    # leading package declaration binds the exact supplied immutable kit, not
+    # inferred namespaces, item strings or transitive dependency guesses.
+    declared = None
+    leading = True
+    for raw_line in scene.read_text(encoding="utf-8-sig").splitlines():
+        line = raw_line.strip()
+        if re.match(r"^#\s*packages\s*:", line):
+            require(leading and declared is None, "duplicate or late stock package declaration")
+            match = re.fullmatch(r"# packages: (\S+(?: \S+)*)", line)
+            require(match is not None, "invalid stock package declaration")
+            declared = match[1].split(" ")
+            require(all(nb.MOD.fullmatch(name) for name in declared) and len(set(declared)) == len(declared),
+                    "invalid or duplicate declared stock package")
+            require(set(declared) == set(packages),
+                    f"stock fixture kit mismatch: declared {sorted(declared)}, selected {sorted(packages)}")
+            continue
+        if not line or line.startswith("#"):
+            continue
+        leading = False
+        words = line.split()
+        if words[0] not in {"world-file", "config-file", "client-config-file", "config-update"}:
             continue
         require(len(words) == 3 and not Path(words[1]).is_absolute(), "invalid stock fixture source")
         raw = scene.parent / words[1]
@@ -398,9 +417,14 @@ def prep(row, root, revision):
         scenes = []
         for name in names:
             path = tracked(root, revision, "tests/client/" + name + ".txt")
-            stock_fixture_inputs(root, revision, path)
+            stock_fixture_inputs(root, revision, path, kit["packages"])
             scenes.append(path)
         stock_syntax(harness, scenes, root)
+        if len(scenes) > 1:
+            for index, scene in enumerate(scenes):
+                mode = stock_warm_admission(scene)
+                require(mode != "single" and (index == 0 or mode == "reuse"),
+                        "stock warm task requires single-boot reusable fixtures or a fresh first case")
         verified_path = stock_path(pwsh)
         if audio:
             require(all(shutil.which(tool, path=verified_path) for tool in ("pulseaudio", "pactl")),
@@ -432,6 +456,108 @@ def stock_headless_audio_receipt(origin, mode, expected_pid=None):
 
 
 _STOCK_LIFECYCLE = re.compile(r"^(start|restart|stop)(?:\s+#(?:\s.*)?|\s*)$")
+
+
+def stock_warm_admission(scene):
+    """Classify only explicit cold/absolute client requirements; the harness still parses actions."""
+    lifecycle = []
+    fresh = False
+
+    def absolute_tick(value):
+        if isinstance(value, dict):
+            return "since_tick" in value or any(absolute_tick(child) for child in value.values())
+        if isinstance(value, list):
+            return any(absolute_tick(child) for child in value)
+        return False
+
+    def invalid_constant(value):
+        raise ValueError(f"invalid client JSON constant: {value}")
+
+    def finite_float(value):
+        result = float(value)
+        if not math.isfinite(result):
+            invalid_constant(value)
+        return result
+
+    def unique_object(pairs):
+        result = dict(pairs)
+        if len(result) != len(pairs):
+            raise ValueError("ambiguous client JSON keys")
+        return result
+
+    for raw in safe_path(scene).read_text(encoding="utf-8-sig").splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
+        verb = line.split(None, 1)[0]
+        if verb in {"restart", "crash", "start-crash", "client-config-file"}:
+            return "single"
+        if verb in {"start", "stop"}:
+            match = _STOCK_LIFECYCLE.fullmatch(line)
+            if not match:
+                return "single"
+            lifecycle.append(match[1])
+        if verb not in {"client", "client-step"}:
+            continue
+        try:
+            if verb == "client-step":
+                pieces = line.split(None, 3)
+                if len(pieces) < 3 or not re.fullmatch(r"[0-9]+", pieces[1]) or not 1 <= int(pieces[1]) <= 10000:
+                    return "single"
+                command = pieces[2]
+                payload = pieces[3] if len(pieces) == 4 else ""
+            else:
+                pieces = line.split(None, 2)
+                if len(pieces) < 2:
+                    return "single"
+                command = pieces[1]
+                payload = pieces[2] if len(pieces) == 3 else ""
+            if not re.fullmatch(r"[a-z_]+", command) or command in {"hello", "shutdown"}:
+                return "single"
+            # Disconnect clears held keys and scoped landing/audio observations,
+            # not the process-global options or static HUD flag changed here.
+            if command in {"bind_key", "set_subtitles", "set_hud_hidden"}:
+                return "single"
+            # These observers can read a preceding JVM's own log, HUD/chat
+            # history or global process metrics. Do not borrow such a launch.
+            fresh = fresh or command in {"log_tail", "assert_chat", "read_action_bar", "jvm_stats"}
+            if not payload or re.fullmatch(r"#(?:\s.*)?", payload):
+                continue
+            args, end = json.JSONDecoder(parse_constant=invalid_constant, parse_float=finite_float,
+                                         object_pairs_hook=unique_object).raw_decode(payload)
+            tail = payload[end:]
+            if (not isinstance(args, dict)
+                    or tail.strip() and not re.fullmatch(r"\s+#(?:\s.*)?\s*", tail)):
+                return "single"
+            fresh = fresh or absolute_tick(args)
+        except (ValueError, RecursionError):
+            return "single"
+    if lifecycle != ["start", "stop"]:
+        return "single"
+    return "fresh" if fresh else "reuse"
+
+
+def stock_warm_chunks(names, root, revision, batch_size):
+    """Keep selected order and let cold/unknown cases use their own fresh task."""
+    require(all(isinstance(name, str) and CLIENT.fullmatch(name) for name in names)
+            and len(set(names)) == len(names), "invalid or duplicate stock fixture selection")
+    if batch_size == 1:
+        return [[name] for name in names]
+    chunks = []
+    pending = []
+    for name in names:
+        scene = tracked(root, revision, "tests/client/" + name + ".txt")
+        mode = stock_warm_admission(scene)
+        if pending and (mode != "reuse" or len(pending) == batch_size):
+            chunks.append(pending)
+            pending = []
+        if mode == "single":
+            chunks.append([name])
+        else:
+            pending.append(name)
+    if pending:
+        chunks.append(pending)
+    return chunks
 
 
 def stock_explicit_lifecycle(report, scene):
@@ -541,7 +667,9 @@ def stock_boots(report, trial, kit, scene, linux_natives=None, headless_audio=No
                         "stock: late mod registration failure")
                 if strict:
                     require(not any(error in line for error in ("Failed to save", "Failed to flush",
-                                "Failed to write chunk", "Failed to write region")), "stock: save/flush failure")
+                                "Failed to write chunk", "Failed to write region", "Failed flushing chunk data",
+                                "Failed flushing entity data", "Failed flushing due regions",
+                                "Failed writing region file")), "stock: save/flush failure")
                 if "Started server; took" in line:
                     ready = True
                 if ready:
@@ -585,6 +713,8 @@ def stock_batch(raw, code, scenes, trial, kit, rig=None):
                     require(active_origin == origin[:3],
                             "warm batch origin is not the current preceding authenticated launch")
                     require(not configured, "fixture requires its own configured client launch")
+                    require(stock_warm_admission(scene) == "reuse",
+                            "fixture requires a fresh client launch, not borrowed warm origin")
             # Older ordinary batches may prove independent fresh launches, never
             # reuse without both the originating and the current typed receipt.
             data["verified_package_boots"] = stock_boots(
@@ -979,7 +1109,7 @@ def prepare_stock(argv):
                         help="optional explicit Linux headless software audio mode")
     parser.add_argument("--asset-jar", action="append", type=Path, default=[])
     parser.add_argument("--batch-size", type=int, default=6,
-                        help="max scenarios per warm client-batch task (default: 6; pass 1 for cold per-scenario)")
+                        help="max scenarios per warm client-batch task (default: 6; cold cases are fresh; pass 1 for all fresh)")
     args = parser.parse_args(argv)
 
     def file_pin(path, *, executable=False):
@@ -1022,7 +1152,7 @@ def prepare_stock(argv):
             rig["headless_audio"] = args.headless_audio
         harness = file_pin(args.harness, executable=True)
         require(args.batch_size >= 1, "batch-size must be >= 1")
-        chunks = [args.scenario[i:i + args.batch_size] for i in range(0, len(args.scenario), args.batch_size)]
+        chunks = stock_warm_chunks(args.scenario, root, revision, args.batch_size)
         base_port = args.port_number if args.port_number is not None else pick_free_port_base(len(args.scenario))
         tasks = []
         used_ids = set()
