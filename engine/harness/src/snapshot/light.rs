@@ -246,13 +246,14 @@ mod tests {
         states.put_list("palette", vec![NbtTag::String("minecraft:air".into())]);
         section.put_compound("block_states", states);
         // Signed bytes exercise low/high nibble order and the y/z stride.
+        let yz_byte = 136; // y=1, z=1, x=0/1
         let mut sky = vec![0; LIGHT_BYTES];
         sky[0] = 0xe3u8 as i8;
-        sky[(256 + 16) >> 1] = 0xb4u8 as i8;
+        sky[yz_byte] = 0xb4u8 as i8;
         section.put("SkyLight", NbtTag::ByteArray(sky.into_boxed_slice()));
         let mut block = vec![0; LIGHT_BYTES];
         block[0] = 0x21;
-        block[(256 + 16) >> 1] = 0x75;
+        block[yz_byte] = 0x75;
         section.put("BlockLight", NbtTag::ByteArray(block.into_boxed_slice()));
         section
     }
