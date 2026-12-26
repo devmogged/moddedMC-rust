@@ -1,0 +1,268 @@
+# Stock Survival: genuine ordinary and geometry-controlled Brainiac eggs, original command-loaded pickup, actual credited drum drop/return and cold custody.
+# Required exact stock kit: alexscaves.mmc.
+seed 12345
+area 1024 149 1024 1095 156 1035
+gamerules deterministic
+properties save-player-data=true
+properties gamemode=survival
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:mob_drops true
+cmd gamerule minecraft:natural_health_regeneration false
+cmd gamerule minecraft:random_tick_speed 0
+cmd gamerule minecraft:advance_time false
+cmd time set midnight
+cmd forceload add 1024 1024 1119 1039
+tick 35
+cmd execute if loaded 1024 150 1024 if loaded 1039 150 1024 if loaded 1055 150 1024 if loaded 1071 150 1024 if loaded 1087 150 1024 if loaded 1095 150 1024 run say BRAINIAC_BIRTH_LOADED
+expect \bBRAINIAC_BIRTH_LOADED$
+cmd fill 1024 149 1024 1095 149 1035 minecraft:smooth_stone
+cmd fill 1024 150 1024 1095 156 1035 minecraft:air
+cmd fill 1044 150 1024 1044 154 1035 minecraft:smooth_stone
+cmd fill 1068 150 1024 1068 154 1035 minecraft:smooth_stone
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd gamemode spectator TestClient
+cmd tp TestClient 1032.5 150 1025.5 0 0
+client wait_position {"pos":[1032.5,150,1025.5],"tolerance":0.25}
+client look_at {"pos":[1032.5,149.99,1028.5]}
+client wait_chunks
+cmd gamemode survival TestClient
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd item replace entity TestClient hotbar.0 with alexscaves:spawn_egg_brainiac[minecraft:custom_data={BirthEgg:1201}]
+cmd item replace entity TestClient hotbar.1 with alexscaves:spawn_egg_brainiac[minecraft:custom_data={BirthEgg:1202},minecraft:entity_data={id:"minecraft:husk",NoAI:1b,PersistenceRequired:1b,Tags:["born_b"]}]
+cmd item replace entity TestClient hotbar.2 with alexscaves:waste_drum[minecraft:custom_data={BirthDrum:1203}]
+cmd item replace entity TestClient hotbar.3 with minecraft:netherite_sword[minecraft:damage=7,minecraft:custom_data={BirthBlade:1204}]
+# The first egg is ordinary, no entity data. The second only fixes its physical attack geometry; it provides no carried-barrel flag.
+cmd tp TestClient 1032.5 150.0 1025.5 0 0
+client wait_position {"pos":[1032.5,150,1025.5],"tolerance":0.25}
+client hotbar_select {"slot":0}
+client-step 5 wait_ticks {"ticks":3}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {SelectedItemSlot:0} if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:spawn_egg_brainiac",count:1,components:{"minecraft:custom_data":{BirthEgg:1201}}}] unless entity @e[type=alexscaves:brainiac] if block 1032 150 1028 minecraft:air unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:waste_drum"}}] run say BRAINIAC_BIRTH_ORDINARY_REAL_PAYER
+expect \bBRAINIAC_BIRTH_ORDINARY_REAL_PAYER$
+client look_at {"pos":[1032.5,149.99,1028.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1032,149,1028],"face":"up"}}
+client-step 5 use {"phase":"tap"}
+client-step 5 wait_ticks {"ticks":3}
+cmd execute if entity @e[type=alexscaves:brainiac,x=1032,y=150,z=1028,distance=..4]
+expect ^Test passed\. Count: 1$
+cmd tag @e[type=alexscaves:brainiac,x=1032,y=150,z=1028,distance=..4,limit=1] add born_a
+cmd execute if entity @e[type=alexscaves:brainiac,tag=born_a,limit=1] if data entity @e[type=alexscaves:brainiac,tag=born_a,limit=1] data."alexscaves:brainiac_barrel" unless data entity TestClient Inventory[{Slot:0b}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:waste_drum"}}] run say BRAINIAC_BIRTH_ORDINARY_REAL_PAID
+expect \bBRAINIAC_BIRTH_ORDINARY_REAL_PAID$
+cmd data get entity @e[type=alexscaves:brainiac,tag=born_a,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:brainiac,tag=born_a,limit=1] data."alexscaves:brainiac_barrel"
+expect entity data: \[B; 1b\]$
+cmd data get entity @e[type=alexscaves:brainiac,tag=born_a,limit=1] Health
+expect entity data: 40(?:\.0)?f$
+cmd data get entity @e[type=alexscaves:brainiac,tag=born_a,limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd data merge entity @e[type=alexscaves:brainiac,tag=born_a,limit=1] {NoAI:1b,PersistenceRequired:1b}
+cmd execute if entity @e[type=alexscaves:brainiac,tag=born_a,limit=1] if data entity @e[type=alexscaves:brainiac,tag=born_a,limit=1] {NoAI:1b,PersistenceRequired:1b} if data entity @e[type=alexscaves:brainiac,tag=born_a,limit=1] data."alexscaves:brainiac_barrel" run say BRAINIAC_BIRTH_ORDINARY_FIXED_AFTER_PROOF
+expect \bBRAINIAC_BIRTH_ORDINARY_FIXED_AFTER_PROOF$
+cmd tp TestClient 1056.5 150.0 1025.5 0 0
+client wait_position {"pos":[1056.5,150,1025.5],"tolerance":0.25}
+client hotbar_select {"slot":1}
+client-step 5 wait_ticks {"ticks":3}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {SelectedItemSlot:1} if data entity TestClient Inventory[{Slot:1b,id:"alexscaves:spawn_egg_brainiac",count:1,components:{"minecraft:custom_data":{BirthEgg:1202}}}] unless entity @e[type=alexscaves:brainiac,tag=born_b,limit=1] if block 1056 150 1028 minecraft:air unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:waste_drum"}}] run say BRAINIAC_BIRTH_SECOND_REAL_PAYER
+expect \bBRAINIAC_BIRTH_SECOND_REAL_PAYER$
+client look_at {"pos":[1056.5,149.99,1028.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1056,149,1028],"face":"up"}}
+client-step 5 use {"phase":"tap"}
+client-step 5 wait_ticks {"ticks":3}
+cmd execute if entity @e[type=alexscaves:brainiac,tag=born_b,limit=1] if data entity @e[type=alexscaves:brainiac,tag=born_b,limit=1] {NoAI:1b,PersistenceRequired:1b} if data entity @e[type=alexscaves:brainiac,tag=born_b,limit=1] data."alexscaves:brainiac_barrel" unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{id:"alexscaves:spawn_egg_brainiac"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:waste_drum"}}] run say BRAINIAC_BIRTH_SECOND_REAL_PAID
+expect \bBRAINIAC_BIRTH_SECOND_REAL_PAID$
+cmd data get entity @e[type=alexscaves:brainiac,tag=born_b,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:brainiac,tag=born_b,limit=1] data."alexscaves:brainiac_barrel"
+expect entity data: \[B; 1b\]$
+cmd data get entity @e[type=alexscaves:brainiac,tag=born_b,limit=1] Health
+expect entity data: 40(?:\.0)?f$
+cmd data get entity @e[type=alexscaves:brainiac,tag=born_b,limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+# A separately marked ordinary block is paid in the distant command-spawn pen. Neither birth carries this authored item. The command actor starts with missing carry, just as original NBT hydration does.
+cmd tp TestClient 1080.5 150.0 1025.5 0 0
+client wait_position {"pos":[1080.5,150,1025.5],"tolerance":0.25}
+client hotbar_select {"slot":2}
+client-step 5 wait_ticks {"ticks":3}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {SelectedItemSlot:2} if data entity TestClient Inventory[{Slot:2b,id:"alexscaves:waste_drum",count:1,components:{"minecraft:custom_data":{BirthDrum:1203}}}] if block 1080 150 1028 minecraft:air unless entity @e[type=alexscaves:brainiac,tag=born_command,limit=1] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:waste_drum"}}] run say BRAINIAC_BIRTH_PICKUP_REAL_PAYER
+expect \bBRAINIAC_BIRTH_PICKUP_REAL_PAYER$
+client look_at {"pos":[1080.5,149.99,1028.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1080,149,1028],"face":"up"}}
+client-step 5 use {"phase":"tap"}
+client-step 5 wait_ticks {"ticks":3}
+cmd execute if block 1080 150 1028 alexscaves:waste_drum unless data entity TestClient Inventory[{id:"alexscaves:waste_drum"}] unless data entity TestClient Inventory[{id:"alexscaves:spawn_egg_brainiac"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:waste_drum"}}] run say BRAINIAC_BIRTH_PICKUP_REAL_PLACED
+expect \bBRAINIAC_BIRTH_PICKUP_REAL_PLACED$
+cmd gamemode spectator TestClient
+cmd tp TestClient 1025.5 153.0 1025.5 0 35
+client wait_position {"pos":[1025.5,153,1025.5],"tolerance":0.25}
+cmd summon alexscaves:brainiac 1082.5 150 1028.5 {PersistenceRequired:1b,Tags:["born_command"]}
+cmd execute if entity @e[type=alexscaves:brainiac,tag=born_command,limit=1] unless data entity @e[type=alexscaves:brainiac,tag=born_command,limit=1] data."alexscaves:brainiac_barrel" if block 1080 150 1028 alexscaves:waste_drum if data entity @e[type=alexscaves:brainiac,tag=born_a,limit=1] data."alexscaves:brainiac_barrel" if data entity @e[type=alexscaves:brainiac,tag=born_b,limit=1] data."alexscaves:brainiac_barrel" unless data entity TestClient Inventory[{id:"alexscaves:spawn_egg_brainiac"}] unless data entity TestClient Inventory[{id:"alexscaves:waste_drum"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:waste_drum"}}] run say BRAINIAC_BIRTH_COMMAND_MISSING_CARRY
+expect \bBRAINIAC_BIRTH_COMMAND_MISSING_CARRY$
+cmd data get entity @e[type=alexscaves:brainiac,tag=born_command,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:brainiac,tag=born_command,limit=1] Health
+expect entity data: 40(?:\.0)?f$
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+tick 250
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if entity @e[type=alexscaves:brainiac,tag=born_a,limit=1] if data entity @e[type=alexscaves:brainiac,tag=born_a,limit=1] data."alexscaves:brainiac_barrel" if entity @e[type=alexscaves:brainiac,tag=born_b,limit=1] if data entity @e[type=alexscaves:brainiac,tag=born_b,limit=1] data."alexscaves:brainiac_barrel" if entity @e[type=alexscaves:brainiac,tag=born_command,limit=1] if data entity @e[type=alexscaves:brainiac,tag=born_command,limit=1] data."alexscaves:brainiac_barrel" if block 1080 150 1028 minecraft:air unless data entity TestClient Inventory[{id:"alexscaves:spawn_egg_brainiac"}] unless data entity TestClient Inventory[{id:"alexscaves:waste_drum"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:waste_drum"}}] run say BRAINIAC_BIRTH_COMMAND_ACTUAL_PICKUP
+expect \bBRAINIAC_BIRTH_COMMAND_ACTUAL_PICKUP$
+cmd data get entity @e[type=alexscaves:brainiac,tag=born_command,limit=1] data."alexscaves:brainiac_barrel"
+expect entity data: \[B; 1b\]$
+cmd data get entity @e[type=alexscaves:brainiac,tag=born_command,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:brainiac,tag=born_command,limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd data merge entity @e[type=alexscaves:brainiac,tag=born_command,limit=1] {NoAI:1b}
+cmd execute if entity @e[type=alexscaves:brainiac,tag=born_a,limit=1] if data entity @e[type=alexscaves:brainiac,tag=born_a,limit=1] data."alexscaves:brainiac_barrel" if entity @e[type=alexscaves:brainiac,tag=born_b,limit=1] if data entity @e[type=alexscaves:brainiac,tag=born_b,limit=1] data."alexscaves:brainiac_barrel" if entity @e[type=alexscaves:brainiac,tag=born_command,limit=1] if data entity @e[type=alexscaves:brainiac,tag=born_command,limit=1] data."alexscaves:brainiac_barrel" if block 1080 150 1028 minecraft:air unless data entity TestClient Inventory[{id:"alexscaves:spawn_egg_brainiac"}] unless data entity TestClient Inventory[{id:"alexscaves:waste_drum"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:waste_drum"}}] run say BRAINIAC_BIRTH_WARM_THREE
+expect \bBRAINIAC_BIRTH_WARM_THREE$
+cmd data get entity @e[type=alexscaves:brainiac,tag=born_a,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:brainiac,tag=born_a,limit=1] data."alexscaves:brainiac_barrel"
+expect entity data: \[B; 1b\]$
+cmd data get entity @e[type=alexscaves:brainiac,tag=born_a,limit=1] Health
+expect entity data: 40(?:\.0)?f$
+cmd data get entity @e[type=alexscaves:brainiac,tag=born_b,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:brainiac,tag=born_b,limit=1] data."alexscaves:brainiac_barrel"
+expect entity data: \[B; 1b\]$
+cmd data get entity @e[type=alexscaves:brainiac,tag=born_b,limit=1] Health
+expect entity data: 40(?:\.0)?f$
+cmd data get entity @e[type=alexscaves:brainiac,tag=born_command,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:brainiac,tag=born_command,limit=1] data."alexscaves:brainiac_barrel"
+expect entity data: \[B; 1b\]$
+cmd data get entity @e[type=alexscaves:brainiac,tag=born_command,limit=1] Health
+expect entity data: 40(?:\.0)?f$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+client assert_no_render_errors
+client disconnect
+restart
+cmd forceload add 1024 1024 1119 1039
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_position {"pos":[1025.5,153,1025.5],"tolerance":0.25}
+client look_at {"pos":[1032.5,149.99,1028.5]}
+client wait_chunks
+cmd execute if loaded 1024 150 1024 if loaded 1039 150 1024 if loaded 1055 150 1024 if loaded 1071 150 1024 if loaded 1087 150 1024 if loaded 1095 150 1024 run say BRAINIAC_BIRTH_COLD_LOADED
+expect \bBRAINIAC_BIRTH_COLD_LOADED$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if entity @e[type=alexscaves:brainiac,tag=born_a,limit=1] if data entity @e[type=alexscaves:brainiac,tag=born_a,limit=1] data."alexscaves:brainiac_barrel" if entity @e[type=alexscaves:brainiac,tag=born_b,limit=1] if data entity @e[type=alexscaves:brainiac,tag=born_b,limit=1] data."alexscaves:brainiac_barrel" if entity @e[type=alexscaves:brainiac,tag=born_command,limit=1] if data entity @e[type=alexscaves:brainiac,tag=born_command,limit=1] data."alexscaves:brainiac_barrel" if block 1080 150 1028 minecraft:air unless data entity TestClient Inventory[{id:"alexscaves:spawn_egg_brainiac"}] unless data entity TestClient Inventory[{id:"alexscaves:waste_drum"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:waste_drum"}}] run say BRAINIAC_BIRTH_COLD_THREE
+expect \bBRAINIAC_BIRTH_COLD_THREE$
+cmd data get entity @e[type=alexscaves:brainiac,tag=born_a,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:brainiac,tag=born_a,limit=1] data."alexscaves:brainiac_barrel"
+expect entity data: \[B; 1b\]$
+cmd data get entity @e[type=alexscaves:brainiac,tag=born_a,limit=1] Health
+expect entity data: 40(?:\.0)?f$
+cmd data get entity @e[type=alexscaves:brainiac,tag=born_b,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:brainiac,tag=born_b,limit=1] data."alexscaves:brainiac_barrel"
+expect entity data: \[B; 1b\]$
+cmd data get entity @e[type=alexscaves:brainiac,tag=born_b,limit=1] Health
+expect entity data: 40(?:\.0)?f$
+cmd data get entity @e[type=alexscaves:brainiac,tag=born_command,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:brainiac,tag=born_command,limit=1] data."alexscaves:brainiac_barrel"
+expect entity data: \[B; 1b\]$
+cmd data get entity @e[type=alexscaves:brainiac,tag=born_command,limit=1] Health
+expect entity data: 40(?:\.0)?f$
+# The ordinary birth is never hit by a player and is killed by source-less native fall damage; it must not create a carried drum drop.
+cmd damage @e[type=alexscaves:brainiac,tag=born_a,limit=1] 100 minecraft:fall
+tick 30
+cmd execute unless entity @e[type=alexscaves:brainiac,tag=born_a,limit=1] if entity @e[type=alexscaves:brainiac,tag=born_b,limit=1] if data entity @e[type=alexscaves:brainiac,tag=born_b,limit=1] data."alexscaves:brainiac_barrel" if entity @e[type=alexscaves:brainiac,tag=born_command,limit=1] if data entity @e[type=alexscaves:brainiac,tag=born_command,limit=1] data."alexscaves:brainiac_barrel" unless data entity TestClient Inventory[{id:"alexscaves:waste_drum"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:waste_drum"}}] run say BRAINIAC_BIRTH_SOURCELESS_NO_DRUM
+expect \bBRAINIAC_BIRTH_SOURCELESS_NO_DRUM$
+# The second birth is the actual selected physical target. Fixture attack attribute only ensures one decisive genuine marked Survival sword hit; the sword's wear and original credited drop are required.
+cmd gamemode survival TestClient
+cmd attribute TestClient minecraft:attack_damage base set 100
+cmd tp TestClient 1056.5 150.0 1025.5 0 0
+client wait_position {"pos":[1056.5,150,1025.5],"tolerance":0.25}
+client hotbar_select {"slot":3}
+client-step 5 wait_ticks {"ticks":3}
+tick 24
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd attribute TestClient minecraft:attack_damage base get
+expect ^The base value of attribute .* is 100(?:\.0)?$
+cmd data get entity TestClient Health
+expect entity data: (?:[1-9]\d*(?:\.\d+)?|0\.[0-9]*[1-9][0-9]*)f$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {SelectedItemSlot:3} if data entity TestClient Inventory[{Slot:3b,id:"minecraft:netherite_sword",count:1,components:{"minecraft:custom_data":{BirthBlade:1204}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:netherite_sword",count:1,components:{"minecraft:damage":7}}] if entity @e[type=alexscaves:brainiac,tag=born_b,limit=1] if data entity @e[type=alexscaves:brainiac,tag=born_b,limit=1] data."alexscaves:brainiac_barrel" if entity @e[type=alexscaves:brainiac,tag=born_b,x=1056.5,y=150,z=1028.5,distance=..0.35,nbt={Health:40f},limit=1] if entity @e[type=alexscaves:brainiac,tag=born_command,limit=1] if data entity @e[type=alexscaves:brainiac,tag=born_command,limit=1] data."alexscaves:brainiac_barrel" unless data entity TestClient Inventory[{id:"alexscaves:waste_drum"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:waste_drum"}}] run say BRAINIAC_BIRTH_BLADE_REAL_PAYER
+expect \bBRAINIAC_BIRTH_BLADE_REAL_PAYER$
+cmd data get entity @e[type=alexscaves:brainiac,tag=born_b,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:brainiac,tag=born_b,limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+client look_at {"pos":[1056.5,151.1,1028.5]}
+client assert_pick {"expected":{"type":"entity","face":null},"ranges":{"distance":[0.5,3.8]}}
+client-step 3 attack {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:3b,id:"minecraft:netherite_sword",count:1,components:{"minecraft:damage":8,"minecraft:custom_data":{BirthBlade:1204}}}] unless data entity TestClient Inventory[{id:"alexscaves:waste_drum"}] run say BRAINIAC_BIRTH_STRIKE_WEAR_BEFORE_MOVE
+expect \bBRAINIAC_BIRTH_STRIKE_WEAR_BEFORE_MOVE$
+cmd tp TestClient 1048.5 150.0 1024.5 0 0
+client wait_position {"pos":[1048.5,150,1024.5],"tolerance":0.25}
+tick 30
+cmd execute unless entity @e[type=alexscaves:brainiac,tag=born_b,limit=1] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:netherite_sword",count:1,components:{"minecraft:damage":8,"minecraft:custom_data":{BirthBlade:1204}}}] if entity @e[type=alexscaves:brainiac,tag=born_command,limit=1] if data entity @e[type=alexscaves:brainiac,tag=born_command,limit=1] data."alexscaves:brainiac_barrel" unless data entity TestClient Inventory[{id:"alexscaves:waste_drum"}] run say BRAINIAC_BIRTH_BLADE_REAL_PAID
+expect \bBRAINIAC_BIRTH_BLADE_REAL_PAID$
+cmd execute if entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:waste_drum"}}]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @e[type=minecraft:item,x=1056,y=150,z=1028,distance=..3,nbt={Item:{id:"alexscaves:waste_drum",count:1}}]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=minecraft:item,x=1056,y=150,z=1028,distance=..3,nbt={Item:{id:"alexscaves:waste_drum",count:1}},limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:item,x=1056,y=150,z=1028,distance=..3,nbt={Item:{id:"alexscaves:waste_drum",count:1}},limit=1] Item
+expect entity data: .*alexscaves:waste_drum.*$
+cmd data get entity @e[type=minecraft:item,x=1056,y=150,z=1028,distance=..3,nbt={Item:{id:"alexscaves:waste_drum",count:1}},limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+# The real loose paid-death result is collected by the same Survival player. Place the witness at the already uniquely observed physical item; do not author a replacement.
+cmd execute at @e[type=minecraft:item,x=1056,y=150,z=1028,distance=..3,nbt={Item:{id:"alexscaves:waste_drum",count:1}},limit=1] run tp TestClient ~ ~ ~
+tick 40
+cmd execute if data entity TestClient Inventory[{id:"alexscaves:waste_drum",count:1}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:netherite_sword",count:1,components:{"minecraft:damage":8,"minecraft:custom_data":{BirthBlade:1204}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:waste_drum"}}] unless data entity TestClient Inventory[{id:"alexscaves:spawn_egg_brainiac"}] if entity @e[type=alexscaves:brainiac,tag=born_command,limit=1] if data entity @e[type=alexscaves:brainiac,tag=born_command,limit=1] data."alexscaves:brainiac_barrel" unless entity @e[type=alexscaves:brainiac,tag=born_a,limit=1] unless entity @e[type=alexscaves:brainiac,tag=born_b,limit=1] if block 1080 150 1028 minecraft:air run say BRAINIAC_BIRTH_REAL_RETURN
+expect \bBRAINIAC_BIRTH_REAL_RETURN$
+cmd clear TestClient alexscaves:waste_drum 0
+expect ^Found 1 matching item
+cmd tp TestClient 1056.5 150.0 1028.5 0 0
+client wait_position {"pos":[1056.5,150,1028.5],"tolerance":0.25}
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:brainiac,tag=born_command,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:brainiac,tag=born_command,limit=1] data."alexscaves:brainiac_barrel"
+expect entity data: \[B; 1b\]$
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+client assert_no_render_errors
+client disconnect
+restart
+cmd forceload add 1024 1024 1119 1039
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_position {"pos":[1056.5,150,1028.5],"tolerance":0.25}
+client look_at {"pos":[1056.5,149.99,1029.5]}
+client wait_chunks
+cmd execute if loaded 1024 150 1024 if loaded 1039 150 1024 if loaded 1055 150 1024 if loaded 1071 150 1024 if loaded 1087 150 1024 if loaded 1095 150 1024 run say BRAINIAC_BIRTH_FINAL_COLD_LOADED
+expect \bBRAINIAC_BIRTH_FINAL_COLD_LOADED$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:brainiac,tag=born_command,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:brainiac,tag=born_command,limit=1] data."alexscaves:brainiac_barrel"
+expect entity data: \[B; 1b\]$
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if data entity TestClient Inventory[{id:"alexscaves:waste_drum",count:1}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:netherite_sword",count:1,components:{"minecraft:damage":8,"minecraft:custom_data":{BirthBlade:1204}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:waste_drum"}}] unless data entity TestClient Inventory[{id:"alexscaves:spawn_egg_brainiac"}] if entity @e[type=alexscaves:brainiac,tag=born_command,limit=1] if data entity @e[type=alexscaves:brainiac,tag=born_command,limit=1] data."alexscaves:brainiac_barrel" unless entity @e[type=alexscaves:brainiac,tag=born_a,limit=1] unless entity @e[type=alexscaves:brainiac,tag=born_b,limit=1] if block 1080 150 1028 minecraft:air run say BRAINIAC_BIRTH_RETURN_FINAL_COLD
+expect \bBRAINIAC_BIRTH_RETURN_FINAL_COLD$
+cmd clear TestClient alexscaves:waste_drum 0
+expect ^Found 1 matching item
+client assert_no_render_errors
+client disconnect
+stop
