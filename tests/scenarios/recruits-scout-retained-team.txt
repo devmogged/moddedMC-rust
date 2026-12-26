@@ -1,6 +1,7 @@
 # -Seed 1799152104185914547
 # The lookout and both hired villagers are real. The original Scout groups visible
 # recruits by their scoreboard team, not by whether they still have an owner.
+# Check both actual team member UUIDs across boots with scripts/check_recruits_scout_roster.py <runner-log>.
 mods target\mods\recruits.mmc
 start
 steps recruits-scout-hire
