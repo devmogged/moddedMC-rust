@@ -1,0 +1,57 @@
+name: Placement probe SDK compile (draft only)
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  placement-sdk-compile:
+    name: Placement probe exact SDK compile
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'dot/placement-carrier-probe' && github.event.pull_request.draft
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+          fetch-depth: 1
+      - name: Compile the actual generated Rust template
+        shell: bash
+        env:
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          CARGO_INCREMENTAL: '0'
+        run: |
+          set -euo pipefail
+          [[ "$PR_HEAD" =~ ^[0-9a-f]{40}$ ]]
+          test "$(git rev-parse HEAD)" = "$PR_HEAD"
+          printf 'Exact head: %s\n' "$PR_HEAD"
+          printf 'Exact SDK tree: %s\n' "$(git rev-parse HEAD:api)"
+          sha256sum scripts/port_placement.rs.in
+          work=$(mktemp -d "$RUNNER_TEMP/placement-sdk.XXXXXX")
+          trap 'rm -rf -- "$work"' EXIT
+          mkdir -p "$work/src"
+          cp scripts/port_placement.rs.in "$work/src/lib.rs"
+          printf '%s\n' 'minecraft:stone' 'minecraft:oak_log[axis=y]' > "$work/src/placement.tsv"
+          cat > "$work/Cargo.toml" <<EOF
+          [package]
+          name = "placement-template-compile"
+          version = "0.0.0"
+          edition = "2024"
+          publish = false
+
+          [workspace]
+
+          [lib]
+          crate-type = ["cdylib"]
+
+          [dependencies]
+          moddedmc-api = { path = "$GITHUB_WORKSPACE/api" }
+          EOF
+          export CARGO_TARGET_DIR="$work/target"
+          rustc +1.100.0 --version
+          cargo +1.100.0 generate-lockfile --offline --manifest-path "$work/Cargo.toml"
+          cargo +1.100.0 check --offline --locked --manifest-path "$work/Cargo.toml"
+          echo "Placement template compiles against the exact SDK; no server or game launched."
