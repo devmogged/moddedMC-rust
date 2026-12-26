@@ -427,7 +427,8 @@ def machine_module(rows):
         value = "[" + ", ".join(map(json.dumps, ids)) + "];"
         if len(prefix) + 1 + len(value) <= 100:
             lines.append(prefix + " " + value)
-        elif len(ids) == 1:
+        elif len(ids) == 1 or len(value) - 1 <= 60:
+            # A short array literal fits rustfmt's default array_width on the continuation.
             lines.extend([prefix, "    " + value])
         else:
             lines.extend([prefix + " [", *(f"    {json.dumps(ident)}," for ident in ids), "];"])
