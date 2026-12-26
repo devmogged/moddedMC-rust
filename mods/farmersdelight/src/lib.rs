@@ -330,6 +330,7 @@ impl Mod for FarmersDelight {
         wild_generation::start()?;
         stove::start(content)?;
         decor::start()?;
+        content.require_neighbor_shape()?;
         tatami::start()?;
         drinks::start()?;
         nourishment::start()?;
@@ -483,6 +484,7 @@ impl Mod for FarmersDelight {
         stove::register(*content, registry)?;
         content.on_replaced(registry, replaced)?;
         content.on_can_survive(registry, can_survive)?;
+        content.on_neighbor_shape(registry, tatami::neighbor_shape)?;
         let automation = item_input::require().map_err(|_| RegistrationError::InvalidDefinition)?;
         let storage: Vec<_> = cabinet::IDS
             .into_iter()

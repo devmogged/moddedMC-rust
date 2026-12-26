@@ -2,10 +2,10 @@ use std::{collections::HashMap, sync::OnceLock};
 
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry,
-    abi::{NEIGHBOR_CHANGED, ShapeBox},
+    abi::ShapeBox,
     block_fire,
     block_physics::{self, PistonReaction, StatePredicates},
-    content::{Block, Content, ContentEvent, Placement, State, World},
+    content::{Block, Content, NeighborShape, Placement, State, World},
     fluid_world::{self, FluidWorld},
     interaction::{self, BlockItemPlaced, InteractionExtension, PlayerWillDestroy},
 };
@@ -59,7 +59,7 @@ struct Model {
     y: i16,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Variant {
     block: &'static str,
     facing: usize,
@@ -71,6 +71,12 @@ struct States {
     empty: [Option<u32>; 3],
 }
 static STATES: OnceLock<States> = OnceLock::new();
+
+#[derive(Clone, Copy)]
+enum Neighbor {
+    Unloaded,
+    Loaded(Option<Variant>),
+}
 
 impl Variant {
     fn properties(self) -> String {
@@ -99,6 +105,31 @@ impl Variant {
         };
         let [x, y, z] = OFFSETS[facing];
         offset(pos, x, y, z)
+    }
+
+    // TatamiBlock and TatamiMatBlock only inspect the changed face. A
+    // side update isn't evidence that a partner in another chunk is gone.
+    fn after_neighbor(self, pos: Pos, changed: Pos, neighbor: Neighbor) -> Option<Self> {
+        let Neighbor::Loaded(neighbor) = neighbor else {
+            return Some(self);
+        };
+        if self.at_partner(pos) != changed {
+            return Some(self);
+        }
+        match self.block {
+            SOLID if self.secondary && neighbor.is_none_or(|other| other.block != SOLID) => {
+                Some(Self {
+                    secondary: false,
+                    ..self
+                })
+            }
+            FULL if neighbor
+                .is_none_or(|other| other.block != FULL || other.secondary == self.secondary) =>
+            {
+                None
+            }
+            _ => Some(self),
+        }
     }
 }
 
@@ -318,35 +349,122 @@ fn creative_break(args: &PlayerWillDestroy<'_>) {
     }
 }
 
-pub(super) fn tick(world: World<'_>, events: &[ContentEvent]) {
-    for event in events {
-        if event.reason != NEIGHBOR_CHANGED {
-            continue;
-        }
-        let Some(part) = variant(event.state) else {
-            continue;
+pub(super) fn neighbor_shape(query: &NeighborShape<'_>) -> Option<u32> {
+    // The host has already applied can_survive to both mat sizes. Return
+    // air for a broken pair so the normal head-only loot rule runs once.
+    let part = variant(query.state)?;
+    let neighbor = if query.neighbor_state == moddedmc_api::abi::UNLOADED_STATE {
+        Neighbor::Unloaded
+    } else {
+        Neighbor::Loaded(variant(query.neighbor_state))
+    };
+    match part.after_neighbor(query.position, query.neighbor_position, neighbor) {
+        Some(next) if next != part => next.state(),
+        Some(_) => Some(query.state),
+        None => states()?.empty[0],
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn paired_blocks_only_unpair_on_the_partner_face() {
+        let pos = Pos {
+            x: 15,
+            y: 66,
+            z: 15,
         };
-        if at(world, event.position) != Some(event.state) {
-            continue;
-        }
-        let partner = at(world, part.at_partner(event.position)).and_then(variant);
-        if part.block == SOLID {
-            if part.secondary
-                && partner.is_none_or(|other| other.block != SOLID)
-                && let Some(next) = (Variant {
-                    secondary: false,
-                    ..part
-                })
-                .state()
-            {
-                world.compare_state(event.position, event.state, next);
+        for facing in 0..6 {
+            let part = Variant {
+                block: SOLID,
+                facing,
+                secondary: true,
+            };
+            let unpaired = Variant {
+                secondary: false,
+                ..part
+            };
+            for [x, y, z] in OFFSETS {
+                let changed = offset(pos, x, y, z);
+                let expected = if changed == part.at_partner(pos) {
+                    unpaired
+                } else {
+                    part
+                };
+                assert_eq!(
+                    part.after_neighbor(pos, changed, Neighbor::Loaded(None)),
+                    Some(expected)
+                );
+                assert_eq!(
+                    part.after_neighbor(pos, changed, Neighbor::Unloaded),
+                    Some(part)
+                );
+                assert_eq!(
+                    part.after_neighbor(pos, changed, Neighbor::Loaded(Some(unpaired))),
+                    Some(part)
+                );
+                assert_eq!(
+                    unpaired.after_neighbor(pos, changed, Neighbor::Loaded(None)),
+                    Some(unpaired)
+                );
             }
-        } else if supported(world, event.position) == Some(false)
-            || part.block == FULL
-                && partner
-                    .is_none_or(|other| other.block != FULL || other.secondary == part.secondary)
-        {
-            world.destroy(event.position, true);
         }
+    }
+
+    #[test]
+    fn a_full_mat_checks_only_the_opposite_part_in_its_own_direction() {
+        let pos = Pos {
+            x: 15,
+            y: 66,
+            z: 15,
+        };
+        let east = pos.offset(1, 0, 0);
+        let west = pos.offset(-1, 0, 0);
+        let foot = Variant {
+            block: FULL,
+            facing: 3,
+            secondary: false,
+        };
+        let head = Variant {
+            secondary: true,
+            ..foot
+        };
+        let half = Variant {
+            block: HALF,
+            ..foot
+        };
+        for (part, other, partner, side) in [(foot, head, east, west), (head, foot, west, east)] {
+            assert_eq!(
+                part.after_neighbor(pos, side, Neighbor::Loaded(None)),
+                Some(part)
+            );
+            assert_eq!(
+                part.after_neighbor(pos, partner, Neighbor::Unloaded),
+                Some(part)
+            );
+            assert_eq!(
+                part.after_neighbor(pos, partner, Neighbor::Loaded(Some(other))),
+                Some(part)
+            );
+            assert_eq!(
+                part.after_neighbor(pos, partner, Neighbor::Loaded(Some(part))),
+                None
+            );
+            assert_eq!(
+                part.after_neighbor(pos, partner, Neighbor::Loaded(Some(half))),
+                None
+            );
+            assert_eq!(
+                part.after_neighbor(pos, partner, Neighbor::Loaded(None)),
+                None
+            );
+        }
+        assert_eq!(
+            half.after_neighbor(pos, east, Neighbor::Loaded(None)),
+            Some(half)
+        );
+        assert_eq!(half.after_neighbor(pos, east, Neighbor::Unloaded), Some(half));
     }
 }
