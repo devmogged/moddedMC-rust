@@ -61,6 +61,7 @@ fn cli(args: &[String]) -> Result<u8, String> {
         "compare-biomes" => return compare_biomes(args),
         "compare-blocks" => return compare_blocks(args),
         "compare-lights" => return compare_lights(args),
+        "canonical-terrain" => return snapshot::canonical_cli(args),
         "compare-portal-materials" => return compare_portal_materials(args),
         "world-metrics" => return world_metrics_cli(args),
         "client" => return client_cli(args),
@@ -599,7 +600,10 @@ struct Output<'a> {
 
 #[expect(clippy::print_stdout, reason = "CLI usage text")]
 fn print_help() {
-    println!("{USAGE}\n{WORLD_METRICS_USAGE}");
+    println!(
+        "{USAGE}\n{WORLD_METRICS_USAGE}\n{}",
+        snapshot::CANONICAL_TERRAIN_USAGE
+    );
 }
 
 #[expect(clippy::print_stdout, reason = "CLI diff and summaries")]
