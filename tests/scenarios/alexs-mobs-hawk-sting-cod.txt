@@ -1,0 +1,11 @@
+# A real retaliating Hawk applies the sting itself. Only injury is seeded; no target or effect is set.
+mods target/mods/alexs-mobs.mmc
+start
+steps alexs-mobs-hawk-sting-arena
+cmd summon minecraft:cod 1030.4 186.0 1030.5 {NoAI:1b,PersistenceRequired:1b,Tags:["Victim"]}
+steps alexs-mobs-hawk-sting-retaliation
+await-cmd 8 duration: 5[5-9][0-9], id: "alexsmobs:debilitating_sting" && data get entity @e[tag=Victim,limit=1] active_effects
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error
+cmd tick unfreeze
+bot quit
+stop

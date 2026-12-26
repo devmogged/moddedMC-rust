@@ -4,7 +4,7 @@
 //! chunks never imply missing parts. Energy settlement guards both the
 //! controller and the exposed member of the multiblock.
 
-use crate::energy_storage::EnergyStore;
+use crate::{energy_storage::EnergyStore, release_saved_fields::SavedFields as Charge};
 use fastnbt::{IntArray, Value};
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry,
@@ -98,7 +98,10 @@ impl Accumulator {
             Some(Value::Compound(data)) => data,
             _ => Tag::new(),
         };
-        content.insert("energy".into(), Value::Int(self.energy));
+        Charge {
+            charge: self.energy,
+        }
+        .write_to(&mut content);
         tag.insert("EnergyContent".into(), Value::Compound(content));
     }
     fn transfer(&mut self, amount: i32, receive: bool, simulate: bool) -> i32 {
@@ -1230,6 +1233,33 @@ pub(crate) fn transfer(
 #[cfg(test)]
 mod comparator_tests {
     use super::*;
+
+    #[test]
+    fn released_nested_charge_writer_keeps_strict_accumulator_decoder_and_other_keys() {
+        let mut tag = Tag::from([(
+            "EnergyContent".into(),
+            Value::Compound(Tag::from([
+                ("energy".into(), Value::Int(9)),
+                ("unrelated".into(), Value::Int(77)),
+            ])),
+        )]);
+        let expected = Accumulator::single(1);
+        expected.write(&mut tag);
+        let Some(Value::Compound(content)) = tag.get("EnergyContent") else {
+            panic!("missing accumulator energy");
+        };
+        assert_eq!(content.get("energy"), Some(&Value::Int(1)));
+        assert_eq!(content.get("unrelated"), Some(&Value::Int(77)));
+        assert_eq!(Accumulator::from_tag(&tag), Some(expected));
+
+        let mut malformed = content.clone();
+        malformed.insert("energy".into(), Value::Long(1));
+        tag.insert("EnergyContent".into(), Value::Compound(malformed.clone()));
+        assert!(Accumulator::from_tag(&tag).is_none());
+        malformed.remove("energy");
+        tag.insert("EnergyContent".into(), Value::Compound(malformed));
+        assert_eq!(Accumulator::from_tag(&tag), Some(Accumulator::single(0)));
+    }
 
     #[test]
     fn outlets_claim_the_upward_face_first_without_opening_middle_faces() {

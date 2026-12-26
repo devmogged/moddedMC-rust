@@ -25,7 +25,16 @@
       "rise_acceleration": -0.000003,
       "rise_limit": 0.017,
       "vertical_boost": 0.001,
-      "random_sprite": true
+      "random_sprite": true,
+      "tick_drift": {
+        "fade_before_end_ticks": 60,
+        "alpha_step": 0.02,
+        "alpha_floor": 0.01,
+        "horizontal_jitter_divisor": 5000,
+        "launch_rise_divisor": 500,
+        "gravity": 0.000003,
+        "collision_size": 0.25
+      }
     }
   }
 }

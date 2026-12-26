@@ -53,7 +53,7 @@ import java.util.*;
 /** One long-lived Fabric gametest; its own thread drives only Fabric's in-client input. */
 public final class Testkit implements FabricClientGameTest {
     private static final List<String> CAPABILITIES = List.of("hello", "ping", "join",
-        "disconnect", "reconnect", "wait_ticks", "wait_position", "look_at", "camera", "wait_chunks", "move",
+        "disconnect", "reconnect", "wait_ticks", "wait_position", "arm_landing", "landing_trace", "assert_landing", "look_at", "camera", "wait_chunks", "move",
         "jump", "sneak", "use", "attack", "hotbar_select", "key_press", "bind_key", "set_control_key", "open_screen",
         "close_screen", "read_screen", "screen_key", "screen_click", "screen_move", "type_text", "slot_click", "slot_drag", "scroll", "screenshot", "assert_screenshot_pixels", "assert_model", "assert_item_tint",
         "assert_display_cycle", "assert_block_part", "assert_map_waypoint",
@@ -155,6 +155,7 @@ public final class Testkit implements FabricClientGameTest {
     private void disconnect() {
         ctx.runOnClient(mc -> {
             ControlKey.clear();
+            Observations.clearLanding();
             MovingAudioObservation.clear();
             if (mc.level != null || mc.getConnection() != null) mc.disconnect(new TitleScreen(), false);
             else mc.gui.setScreen(new TitleScreen());
@@ -426,7 +427,7 @@ public final class Testkit implements FabricClientGameTest {
         while (stable < 3) {
             checkActive(r);
             if (System.nanoTime() >= r.deadline())
-                throw fail("TIMEOUT", "Terrain did not become ready: " + observed);
+                throw fail("TIMEOUT", "Terrain did not become ready: " + observed + ", camera=" + camera());
             observed = ctx.computeOnClient(CaptureState::terrain);
             stable = observed.get("ready").getAsBoolean() ? stable + 1 : 0;
             if (stable < 3) tick();
@@ -649,7 +650,9 @@ public final class Testkit implements FabricClientGameTest {
         if (index < 0 || index >= screen.getMenu().slots.size())
             throw new IllegalArgumentException("Slot index out of range");
         Slot slot = screen.getMenu().slots.get(index);
-        if (!slot.isActive()) throw blocked("PREREQUISITE", "Slot is not active");
+        if (!slot.isActive()) throw blocked("PREREQUISITE", "Slot is not active: " + Wire.object(
+            "index", index, "container_id", screen.getMenu().containerId, "screen", screen.getClass().getSimpleName(),
+            "slots", screen.getMenu().slots.size(), "stack", stack(slot.getItem())));
         return slot;
     }
     private JsonObject slotClick(Wire.Request r) {
@@ -1863,7 +1866,11 @@ public final class Testkit implements FabricClientGameTest {
             }
             tick();
         }
-        if (observed == null) throw blocked("PREREQUISITE", "Requested entity is not tracked by the client");
+        if (observed == null) {
+            if (pos != null) throw blocked("PREREQUISITE", "No unique tracked " + type + " in requested cell: "
+                + ctx.computeOnClient(mc -> SpatialProbes.cellDiagnostic(mc, pos, type)));
+            throw blocked("PREREQUISITE", "Requested entity is not tracked by the client: " + key);
+        }
         throw fail("ASSERTION", "Entity bounds did not match " + expected + " / " + ranges + "; observed " + observed);
     }
 
@@ -1940,6 +1947,45 @@ public final class Testkit implements FabricClientGameTest {
                 int n = Wire.integer(a, "ticks", 0, 100000); waitTicks(r, n);
                 yield Wire.object("elapsed_ticks", n);
             }
+            case "arm_landing" -> {
+                requireConnected();
+                if (!a.has("pos") || !a.get("pos").isJsonArray() || !a.has("crouching"))
+                    throw new IllegalArgumentException("Expected landing pad and crouching");
+                Vec3 pad = position(a);
+                var landing = new LandingObservation(pad.x, pad.y, pad.z, bool(a, "crouching", false));
+                ctx.runOnClient(mc -> Observations.armLanding(mc, landing));
+                yield Wire.object("armed", true);
+            }
+            case "landing_trace" -> {
+                var trace = Observations.landingSnapshot();
+                if (trace == null) throw new IllegalStateException("No landing observation armed");
+                yield trace.evidence();
+            }
+            case "assert_landing" -> {
+                requireConnected();
+                double min = number(a.get("min_rise")), max = number(a.get("max_rise"));
+                if (min < 0 || max < min || max > 16) throw new IllegalArgumentException("Invalid rebound range");
+                if (Observations.landingSnapshot() == null)
+                    throw new IllegalStateException("No landing observation armed");
+                try {
+                    LandingObservation.Snapshot trace;
+                    while ((trace = Observations.finishedLanding()) == null) {
+                        checkActive(r);
+                        if (System.nanoTime() >= r.deadline())
+                            throw fail("ASSERTION", "Landing observation did not finish");
+                        tick();
+                    }
+                    if (trace.error() != null) throw fail("ASSERTION", trace.error());
+                    double rise = trace.peakRise();
+                    if (rise < min || rise > max)
+                        throw fail("ASSERTION", "Measured rebound " + rise + " outside [" + min + ", " + max + "]");
+                    if (min > 0 && trace.peakUpwardVelocity() <= 0)
+                        throw fail("ASSERTION", "No positive observed vertical velocity during rebound");
+                    yield trace.evidence();
+                } finally {
+                    Observations.clearLanding();
+                }
+            }
             case "wait_position" -> {
                 requireConnected();
                 Vec3 target = position(a);
@@ -1947,7 +1993,8 @@ public final class Testkit implements FabricClientGameTest {
                 if (tolerance < 0) throw new IllegalArgumentException("Invalid tolerance");
                 while (!ctx.computeOnClient(mc -> mc.player != null && mc.player.position().distanceTo(target) <= tolerance)) {
                     checkActive(r);
-                    if (System.nanoTime() >= r.deadline()) throw fail("ASSERTION", "Position did not match");
+                    if (System.nanoTime() >= r.deadline()) throw fail("ASSERTION",
+                        "Position did not match " + target + " within " + tolerance + ", observed " + playerPosition());
                     tick();
                 }
                 yield playerPosition();

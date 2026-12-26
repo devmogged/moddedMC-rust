@@ -789,18 +789,29 @@ fn slot_overflow_match(
     gui: bool,
 ) -> bool {
     crate::voiding::slot_overflow_match_with(inventory, storage, resource, gui, |settings, id| {
-        live_layout(inventory).is_some_and(|parts| {
-            parts.0.into_iter().any(|part| {
-                projection(world, inventory, base, part.range(), false).is_some_and(|stacks| {
-                    stacks
-                        .into_iter()
-                        .flatten()
-                        .filter_map(|raw| decode_stack(&raw))
-                        .any(|sample| {
-                            crate::filters::item_id(&sample) == Some(id)
-                                && crate::filters::matches_sample(settings, resource, id, &sample)
-                        })
-                })
+        projected_overflow_match(world, inventory, base, resource, settings, id)
+    })
+}
+
+fn projected_overflow_match(
+    world: World<'_>,
+    inventory: &Inventory,
+    base: u32,
+    resource: &Compound,
+    settings: &Compound,
+    id: &str,
+) -> bool {
+    live_layout(inventory).is_some_and(|parts| {
+        parts.0.into_iter().any(|part| {
+            projection(world, inventory, base, part.range(), false).is_some_and(|stacks| {
+                stacks
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|raw| decode_stack(&raw))
+                    .any(|sample| {
+                        crate::filters::item_id(&sample) == Some(id)
+                            && crate::filters::matches_sample(settings, resource, id, &sample)
+                    })
             })
         })
     })
@@ -877,15 +888,101 @@ fn rung_offer(chain: &Chain, slot: usize, amount: u32) -> Option<Vec<u8>> {
     fastnbt::to_bytes(&stack).ok()
 }
 
-fn offer_projected_hotbar(
+/// An unformed range has no calculated ItemResource at any of its reserved
+/// rungs. Core checks mayPlace first, then the GUI Slot Overflow response
+/// before ever trying to form a compression family. This only authorizes a
+/// complete discard, never storage of a marked resource in a plain bank.
+fn undefined_hotbar_rung(
+    inventory: &Inventory,
+    part: partitions::Part,
+    slot: usize,
+    resource: &Compound,
+) -> bool {
+    let Some(absolute) = part.start.checked_add(slot) else {
+        return false;
+    };
+    if slot >= part.len
+        || crate::locking::is_locked(inventory.entity_data())
+        || part
+            .range()
+            .any(|index| crate::locking::reserved(inventory.entity_data(), index).is_some())
+        || !crate::memory::allows(inventory.entity_data(), absolute, resource)
+    {
+        return false;
+    }
+    inventory
+        .page_stacks(part.range())
+        .is_some_and(|bank| bank_anchor(inventory, part.start, &bank) == Some(None))
+}
+
+fn undefined_hotbar_overflow(
     world: World<'_>,
-    inventory: &mut Inventory,
+    inventory: &Inventory,
     storage: &crate::blocks::Storage,
     base: u32,
     part: partitions::Part,
     slot: usize,
     source: &[u8],
+) -> bool {
+    let Some(resource) = decode_stack(source) else {
+        return false;
+    };
+    let Some(id) = crate::filters::item_id(&resource) else {
+        return false;
+    };
+    let Some(Value::Int(count)) = resource.get("count") else {
+        return false;
+    };
+    let Some(info) = crate::API.get().and_then(|api| api.stacks.info(source)) else {
+        return false;
+    };
+    if id == "minecraft:air"
+        || !crate::resource_id(id)
+        || u32::try_from(*count).ok() != Some(info.count)
+        || info.count == 0
+        || info.count > info.max_count
+        || !crate::shulkers::accepts(storage, source)
+        || !undefined_hotbar_rung(inventory, part, slot, &resource)
+    {
+        return false;
+    }
+    // Both matching flags select the released exact full-stack tracker.
+    // Never use a clipped projected display or a partial ordinary reserve
+    // as proof of fullness. The existing cumulative typed quote is exact.
+    let limit = stack_limit(base, source, info.max_count);
+    empty_hotbar_overflow_match(world, inventory, storage, base, limit, source, &resource)
+}
+
+/// Share Core's one-wrapper empty-target tracker for undefined and defined
+/// rungs, using the true native physical/projected capacity for strict flags.
+fn empty_hotbar_overflow_match(
+    world: World<'_>,
+    inventory: &Inventory,
+    storage: &crate::blocks::Storage,
+    base: u32,
+    limit: u32,
+    source: &[u8],
+    resource: &Compound,
+) -> bool {
+    crate::voiding::empty_hotbar_slot_overflow(
+        inventory,
+        storage,
+        resource,
+        || full_variant(world, inventory, base, limit, source, resource).unwrap_or(false),
+        |settings, id| projected_overflow_match(world, inventory, base, resource, settings, id),
+    )
+}
+
+fn offer_projected_hotbar(
+    world: World<'_>,
+    inventory: &mut Inventory,
+    storage: &crate::blocks::Storage,
+    base: u32,
+    target: (partitions::Part, usize),
+    source: &[u8],
+    ordinary_number_key: bool,
 ) -> Option<Vec<u8>> {
+    let (part, slot) = target;
     let (item, amount) = plain(source)?;
     let bank = inventory.page_stacks(part.range())?;
     let anchor = bank_anchor(inventory, part.start, &bank)?;
@@ -908,7 +1005,19 @@ fn offer_projected_hotbar(
     let (counts, rungs) = projected(&chain, &bank, base)?;
     let count = *counts.get(slot)?;
     if count == 0 {
-        if slot_overflow_match(world, inventory, storage, base, &item, true) {
+        let discard = if ordinary_number_key {
+            let resource = decode_stack(source)?;
+            let info = crate::API.get()?.stacks.info(source)?;
+            if info.count != amount || info.count == 0 || info.count > info.max_count {
+                return None;
+            }
+            let limit = stack_limit(base, source, info.max_count);
+            empty_hotbar_overflow_match(world, inventory, storage, base, limit, source, &resource)
+        } else {
+            // Offhand, paired and linked routes retain their existing tracker.
+            slot_overflow_match(world, inventory, storage, base, &item, true)
+        };
+        if discard {
             return Some(Vec::new());
         }
         let inserted = apply_chain(
@@ -1063,16 +1172,34 @@ pub(crate) fn exchange(
             (slot, &exact),
             Direction::Extract,
         )?
-    } else if hotbar.is_some() {
-        offer_projected_hotbar(
-            world,
-            &mut inventory,
-            container.storage,
-            view.base_limit,
-            part,
-            slot,
-            source,
-        )?
+    } else if let Some((press, _)) = hotbar {
+        let ordinary_number_key =
+            press.slot < 9 && container.other.is_none() && container.shared_bank().is_none();
+        if ordinary_number_key
+            && undefined_hotbar_overflow(
+                world,
+                &inventory,
+                container.storage,
+                view.base_limit,
+                part,
+                slot,
+                source,
+            )
+        {
+            // Only the already admitted physical hotbar offer is consumed.
+            // No chain, memory slot or backing item is created.
+            Vec::new()
+        } else {
+            offer_projected_hotbar(
+                world,
+                &mut inventory,
+                container.storage,
+                view.base_limit,
+                (part, slot),
+                source,
+                ordinary_number_key,
+            )?
+        }
     } else {
         offer_projected_cursor(
             world,
@@ -1545,6 +1672,55 @@ pub(crate) fn quote_transfer_offer(
     incoming: &[u8],
 ) -> Option<(usize, Vec<u8>)> {
     quote_input(world, inventory, base_limit, incoming, false)
+}
+
+/// An established compression family contributes intrinsic item filters even
+/// when an accessible denomination has a zero calculated amount. Quote only
+/// that exact anchored rung, never an unrelated empty range or ordinary slot.
+pub(crate) fn quote_intrinsic_offer(
+    world: World<'_>,
+    inventory: &Inventory,
+    base_limit: u32,
+    incoming: &[u8],
+) -> Option<(Inventory, usize, Vec<u8>)> {
+    let (wanted, amount) = plain(incoming)?;
+    let recipes = crafting::require().ok()?;
+    for part in live_layout(inventory)?.0 {
+        let bank = inventory.page_stacks(part.range())?;
+        let Some(anchor) = bank_anchor(inventory, part.start, &bank)? else {
+            continue;
+        };
+        let Some(chain) = resolve(recipes, world, anchor).map(|chain| chain.within(part.len))
+        else {
+            continue;
+        };
+        let Some(rung) = chain.items.iter().position(|item| item == &wanted) else {
+            continue;
+        };
+        validate_memory(inventory, &chain, part.start, part.len)?;
+        let (counts, _) = projected(&chain, &bank, base_limit)?;
+        // Positive stock already belongs to the earlier Controller ranks.
+        if counts[rung] != 0 {
+            continue;
+        }
+        let mut trial = inventory.clone();
+        let Some(paid) = apply_chain(
+            &mut trial,
+            part.start,
+            &chain,
+            &bank,
+            base_limit,
+            (rung, incoming),
+            Direction::Insert,
+        ) else {
+            continue;
+        };
+        let (_, stored) = plain(&paid)?;
+        let remainder =
+            crate::limited::remainder(incoming, i32::try_from(amount.checked_sub(stored)?).ok()?)?;
+        return Some((trial, part.start + rung, remainder));
+    }
+    None
 }
 
 pub(crate) fn has_projected_stock(
@@ -2186,6 +2362,45 @@ mod tests {
         assert_eq!(chain.items, [blue.clone(), packed, ice]);
         assert_eq!(chain.ratios, [1, 9, 9]);
         assert!(resolve_with(blue.clone(), |_| Some(blue.clone()), |_| None).is_none());
+    }
+
+    #[test]
+    fn only_completely_undefined_rungs_admit_preinsert_overflow() {
+        let mut marked = template("honeycomb", 5);
+        marked.insert(
+            "components".into(),
+            Value::Compound(Compound::from([(
+                "minecraft:custom_data".into(),
+                Value::Compound(Compound::from([("marker".into(), Value::Int(1501))])),
+            )])),
+        );
+        let part = partitions::Part {
+            owner: 0,
+            start: 3,
+            len: 3,
+        };
+        let empty = Inventory::read(&fastnbt::to_bytes(&Compound::new()).unwrap(), 9).unwrap();
+        assert!(plain(&fastnbt::to_bytes(&marked).unwrap()).is_none());
+        for slot in 0..3 {
+            assert!(undefined_hotbar_rung(&empty, part, slot, &marked));
+        }
+        assert!(!undefined_hotbar_rung(&empty, part, 3, &marked));
+        let mut defined = empty.clone();
+        let plain = fastnbt::to_bytes(&template("honeycomb_block", 1)).unwrap();
+        defined
+            .replace_page(3..4, std::iter::once(Some(plain.as_slice())))
+            .unwrap();
+        assert!(!undefined_hotbar_rung(&defined, part, 2, &marked));
+        let memory = Compound::from([(
+            "sophisticatedstorage:memorySlots".into(),
+            Value::Compound(Compound::from([(
+                "4".into(),
+                Value::String("minecraft:honeycomb".into()),
+            )])),
+        )]);
+        let remembered = Inventory::read(&fastnbt::to_bytes(&memory).unwrap(), 9).unwrap();
+        assert!(!undefined_hotbar_rung(&remembered, part, 0, &marked));
+        assert!(!undefined_hotbar_rung(&remembered, part, 2, &marked));
     }
 
     #[test]

@@ -1,6 +1,6 @@
 # Recompiler (M3)
 
-Goal: take an unchanged Fabric 26.3 mod JAR and produce a native moddedMC-rust mod, AOT. Server owners just drop the JAR into `mods/`; the server runs this pipeline on the first start with that JAR and caches the result in `mods/.cache/<name>-<hash>.dll`.
+Goal: take an unchanged, supported Fabric 26.3 mod JAR and produce a native moddedMC-rust mod, AOT. This experimental converter is not bundled with released servers, and the desktop app installs compatible `.mmc` files rather than Java JARs. From a server with the source checkout and converter toolchain configured, put a supported JAR into `mods/`; the server runs this pipeline on the first start and caches the resulting platform-native library in `mods/.cache/`.
 
 ## Pipeline
 
@@ -37,7 +37,8 @@ per client tick and kicks otherwise).
 
 ## Fabric JAR on Pumpkin (done for the fixture)
 
-    # Either drop the JAR into the server's mods\ (converted on first start), or convert ahead of time:
+    # With the source checkout and converter toolchain on the server,
+    # either drop a supported JAR into mods\ (converted on first start) or convert ahead of time:
     recompiler\build-mod.ps1 -Jar recompiler\fixtures\sethome\build\libs\sethome-1.0.0.jar
     # -> target\fabric-mods\sethome.dll, which also loads from mods\
 

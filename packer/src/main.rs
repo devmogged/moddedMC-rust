@@ -5,6 +5,7 @@
 
 mod build;
 mod catalog;
+mod git_source;
 mod manifest;
 
 use std::{path::PathBuf, process::ExitCode};
@@ -21,7 +22,7 @@ fn main() -> ExitCode {
 
 const USAGE: &str = concat!(
     "usage: moddedmc-pack build <pack.toml> [--target <name>]... [--profile pack|release] [--force]",
-    "\n    [--public-index-dir <dir> --public-index-sha256 <hex>]",
+    "\n    [--public-index-dir <dir> --public-index-sha256 <hex>] [--git-source-dir <dir>]",
 );
 
 fn run(args: Vec<String>) -> Result<(), String> {
@@ -40,6 +41,7 @@ fn parse(args: Vec<String>) -> Result<build::Options, String> {
     let mut force = false;
     let mut index_dir = None;
     let mut index_pin = None;
+    let mut git_source_dir = None;
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "--target" => targets.push(args.next().ok_or(USAGE)?),
@@ -50,6 +52,13 @@ fn parse(args: Vec<String>) -> Result<build::Options, String> {
             }
             "--public-index-sha256" if index_pin.is_none() => {
                 index_pin = Some(args.next().ok_or(USAGE)?);
+            }
+            "--git-source-dir" if git_source_dir.is_none() => {
+                git_source_dir = Some(PathBuf::from(
+                    args.next()
+                        .filter(|v| !v.is_empty() && !v.starts_with("--"))
+                        .ok_or(USAGE)?,
+                ));
             }
             _ if pack_file.is_none() && !arg.starts_with("--") => {
                 pack_file = Some(PathBuf::from(arg))
@@ -75,6 +84,7 @@ fn parse(args: Vec<String>) -> Result<build::Options, String> {
         profile,
         force,
         public_index,
+        git_source_dir,
     })
 }
 
@@ -90,6 +100,20 @@ mod option_tests {
                 .map(str::to_string)
                 .collect(),
         )
+    }
+
+    #[test]
+    fn git_source_is_explicit_and_unique() {
+        assert!(fixture(&[]).unwrap().git_source_dir.is_none());
+        assert!(fixture(&["--git-source-dir"]).is_err());
+        assert!(fixture(&["--git-source-dir", "--force"]).is_err());
+        assert!(fixture(&["--git-source-dir", "one", "--git-source-dir", "two"]).is_err());
+        assert_eq!(
+            fixture(&["--git-source-dir", "one"])
+                .unwrap()
+                .git_source_dir,
+            Some(PathBuf::from("one"))
+        );
     }
 
     #[test]

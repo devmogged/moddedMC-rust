@@ -64,12 +64,13 @@ if ($Mode -ne 'missing') {
 
 $results = [Collections.Generic.List[object]]::new()
 $script:launches = 0
-function Check($name, [scriptblock] $test) {
+$installAttempted = $Mode -ne 'not-attempted'
+function Check($name, [scriptblock] $test, [switch] $NonBlocking) {
     try { $detail = & $test; $results.Add([pscustomobject]@{check=$name; result='PASS'; detail="$detail"}) }
     catch { $results.Add([pscustomobject]@{check=$name; result='FAIL'; detail=$_.Exception.Message}) }
 }
-function Start-Process([string] $FilePath, [string[]] $ArgumentList, [switch] $PassThru, [switch] $Wait) {
-    if (-not $PassThru -or -not $Wait -or ($ArgumentList -join ' ') -ne '/S' -or
+function Start-Process([string] $FilePath, [string] $WorkingDirectory, [string[]] $ArgumentList, [switch] $PassThru, [switch] $Wait) {
+    if (-not $PassThru -or -not $Wait -or (Resolve-Path -LiteralPath $WorkingDirectory).Path -ne (Resolve-Path -LiteralPath $app).Path -or ($ArgumentList -join ' ') -ne '/S' -or
             -not (Test-Path -LiteralPath $FilePath -PathType Leaf)) { throw 'bad stub invocation' }
     $script:launches += 1
     if ($Mode -ne 'lingering') { Remove-Item -LiteralPath $appExecutable }
@@ -139,6 +140,13 @@ test('fresh install smoke reports a missing uninstaller instead of silently skip
   assert.equal(report.checks.length, 1, 'missing uninstaller must produce a check result');
   assert.equal(report.checks[0].result, 'FAIL');
   assert.match(report.checks[0].detail, /uninstall\.exe not installed/);
+});
+
+test('fresh install smoke never launches an uninstaller before an install was attempted', t => {
+  const report = run(t, 'not-attempted');
+  assert.equal(report.attempted, 0);
+  assert.equal(report.appExists, true);
+  assert.deepEqual(report.checks, []);
 });
 
 test('fresh install smoke fails a nonzero uninstall even if the app disappeared', t => {

@@ -55,7 +55,8 @@ param(
     [switch]$NoCache,       # rerun even if this exact experiment already passed (see Get-ScenarioKey)
     [long]$DefaultSeed,     # deterministic fallback for trials without a fixture seed
     [ValidateRange(3, 32)] [int]$DefaultSimulationDistance,
-    [ValidateRange(1, 65535)] [int]$RequiredMmcCount # verify each staged .mmc on every normal boot
+    [ValidateRange(1, 65535)] [int]$RequiredMmcCount, # verify each staged .mmc on every normal boot
+    [Parameter(ParameterSetName='Scenario')] [switch]$PackagedAssetsOnly # fresh native-only receipt; no local asset JAR fallback
 )
 $ErrorActionPreference = 'Stop'
 
@@ -72,6 +73,86 @@ function Get-UnacknowledgedBotExpects([string[]]$Expected, [string[]]$Lines) {
         }
     }
     foreach ($command in $pending) { $command }
+}
+
+# Only an explicitly quitting client may delay a reconnect. Never wait on (or replace)
+# another still-running client with the same name.
+function Wait-PreviousBot([Diagnostics.Process]$Prior, [bool]$RequestedQuit, [string]$Name, [int]$TimeoutMs = 10000) {
+    if (-not $Prior.HasExited) {
+        if (-not $RequestedQuit) { throw "bot $Name is already running" }
+        if (-not $Prior.WaitForExit($TimeoutMs)) { throw "bot $Name did not exit after quit" }
+    }
+    $Prior.WaitForExit() # drain asynchronous output before reusing the client name
+    if ($RequestedQuit -and $Prior.ExitCode -ne 0) {
+        throw "bot $Name exited with code $($Prior.ExitCode) after quit"
+    }
+}
+
+# The successful console transcript only prints selected expectations. Verify the
+# actual retained raw log, including unselected startup and shutdown messages.
+# Do not read any reported asset path or print it in the receipt.
+function Get-PackagedAssetReceipt(
+    [string]$LogPath,
+    [ValidateRange(1, 1024)] [int]$ExpectedBoots,
+    [ValidateRange(1, 67108864)] [int]$MaxBytes = 67108864
+) {
+    $item = Get-Item -LiteralPath $LogPath -ErrorAction Stop
+    if ($item.PSIsContainer -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+        throw 'Expected a regular raw scenario log'
+    }
+    $stream = [IO.File]::Open($LogPath, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::Read)
+    try {
+        $size = $stream.Length
+        if ($size -le 0 -or $size -gt $MaxBytes) { throw 'Raw scenario log size is outside the receipt bound' }
+        $bytes = [byte[]]::new([int]$size)
+        $read = 0
+        while ($read -lt $bytes.Length) {
+            $n = $stream.Read($bytes, $read, $bytes.Length - $read)
+            if ($n -le 0) { throw 'Raw scenario log was truncated' }
+            $read += $n
+        }
+        if ($stream.ReadByte() -ne -1) { throw 'Raw scenario log grew during receipt' }
+    } finally { $stream.Dispose() }
+
+    $text = ([Text.UTF8Encoding]::new($false, $true)).GetString($bytes)
+    if ($text.Length -and $text[0] -eq [char]0xFEFF) { $text = $text.Substring(1) }
+    $reader = [IO.StringReader]::new($text)
+    $boots = 0
+    $state = 0 # closed -> configured -> ready -> normal stop
+    try {
+        while ($null -ne ($line = $reader.ReadLine())) {
+            $ignoreCase = [StringComparison]::OrdinalIgnoreCase
+            # The pinned host has exactly one "using local" message. Match
+            # its prefix too, so a line break inside a path cannot hide admission.
+            if ($line.IndexOf('moddedmc: cannot read local asset JAR', $ignoreCase) -ge 0 -or
+                $line.IndexOf('moddedmc: using local ', $ignoreCase) -ge 0) {
+                throw 'Local asset JAR admission or failure reported in raw scenario log'
+            }
+            if ($line.StartsWith('[scenario] packaged-assets-only=', [StringComparison]::Ordinal)) {
+                $boots++
+                if ($state -ne 0 -or $boots -gt $ExpectedBoots -or
+                    $line -cne "[scenario] packaged-assets-only=1 boot=$boots") {
+                    throw 'Missing, repeated or invalid packaged-assets-only boot marker'
+                }
+                $state = 1
+            } elseif ($line -cmatch '^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Started server; took(?:\s|$)') {
+                if ($state -ne 1) { throw 'Native readiness without one packaged-assets-only boot marker' }
+                $state = 2
+            } elseif ($line.StartsWith('[scenario] normal-stop exit-code=', [StringComparison]::Ordinal)) {
+                if ($state -ne 2 -or $line -cne '[scenario] normal-stop exit-code=0') {
+                    throw 'Packaged-assets-only boot did not have one successful normal stop'
+                }
+                $state = 0
+            }
+        }
+    } finally { $reader.Dispose() }
+    if ($state -ne 0 -or $boots -ne $ExpectedBoots) {
+        throw 'Raw scenario log lacks the expected complete packaged-assets-only boots'
+    }
+    $sha = [Security.Cryptography.SHA256]::Create()
+    try { $hash = [BitConverter]::ToString($sha.ComputeHash($bytes)).Replace('-', '') }
+    finally { $sha.Dispose() }
+    [pscustomobject]@{ Boots = $boots; LogSha256 = $hash }
 }
 
 if ($SelfTest) {
@@ -94,6 +175,9 @@ if ($Vanilla -and (-not $Benchmark -or -not $Fresh -or $ModsDirectory)) {
     throw '-Vanilla requires -Benchmark and -Fresh with no mods directory'
 }
 if ($Vanilla -and -not $SimulationDistance) { throw '-Vanilla requires -SimulationDistance' }
+if ($PackagedAssetsOnly -and ($Vanilla -or -not $RequiredMmcCount)) {
+    throw '-PackagedAssetsOnly requires a native scenario and -RequiredMmcCount'
+}
 
 $root = Split-Path $PSScriptRoot -Parent
 $sep = [IO.Path]::DirectorySeparatorChar
@@ -183,15 +267,37 @@ function Resolve-ConfigDestination([string]$Path) {
 }
 
 $newRunDir = -not (Test-Path -LiteralPath $RunDir)
+if ($PackagedAssetsOnly -and -not $newRunDir) { throw '-PackagedAssetsOnly requires a fresh, absent RunDir' }
+$declaredBoots = 0
+if ($PackagedAssetsOnly) {
+    if ($script:scenarioLines -match '^\s*(?:start-crash|recover-crash|await-crash|crash)(?:\s|$)') {
+        throw '-PackagedAssetsOnly requires normal starts and stops, not crash steps'
+    }
+    $declaredBoots = @($script:scenarioLines | Where-Object { $_ -match '^\s*start(?:\s|$)' }).Count
+    $declaredStops = @($script:scenarioLines | Where-Object { $_ -match '^\s*stop(?:\s|$)' }).Count
+    if ($declaredBoots -lt 1 -or $declaredBoots -gt 1024 -or $declaredBoots -ne $declaredStops) {
+        throw '-PackagedAssetsOnly requires 1 to 1024 declared normal start/stop pairs'
+    }
+}
 $startsEmpty = $Fresh -or -not (Get-ChildItem $RunDir -Force -ErrorAction SilentlyContinue | Where-Object Name -ne 'mods')
-if ($Fresh -and (Test-Path $RunDir)) { Get-ChildItem $RunDir | Remove-Item -Recurse -Force }
+if (-not $PackagedAssetsOnly -and $Fresh -and (Test-Path $RunDir)) { Get-ChildItem $RunDir | Remove-Item -Recurse -Force }
 $modsPath = Join-Path $RunDir 'mods'
-New-Item -ItemType Directory -Force $modsPath | Out-Null
+if ($PackagedAssetsOnly) {
+    # No -Force or destructive Fresh branch: a directory appearing after the
+    # absent-path preflight must refuse, not silently reuse or wipe its world.
+    New-Item -ItemType Directory -Path $RunDir -ErrorAction Stop | Out-Null
+    New-Item -ItemType Directory -Path $modsPath -ErrorAction Stop | Out-Null
+} else {
+    New-Item -ItemType Directory -Force $modsPath | Out-Null
+}
 $nameComparer = if ($pathCmp -eq [StringComparison]::OrdinalIgnoreCase) { [StringComparer]::OrdinalIgnoreCase } else { [StringComparer]::Ordinal }
 $explicitArchives = [Collections.Generic.HashSet[string]]::new($nameComparer)
 if ($ModsDirectory) {
     $archives = @(Get-ChildItem -LiteralPath $ModsDirectory -File -Filter '*.mmc')
     if (-not $archives) { throw "No .mmc archives in $ModsDirectory" }
+    if ($PackagedAssetsOnly -and @($archives | Where-Object {
+        $_.Extension -cne '.mmc' -or ($_.Attributes -band [IO.FileAttributes]::ReparsePoint)
+    }).Count) { throw '-PackagedAssetsOnly refuses linked or noncanonical .mmc inputs' }
     foreach ($archive in $archives) {
         Copy-Item -LiteralPath $archive.FullName -Destination $modsPath -Force
         [void]$explicitArchives.Add($archive.Name)
@@ -203,14 +309,16 @@ function Get-StagedModFiles {
 }
 [Console]::InputEncoding = [Text.UTF8Encoding]::new($false)
 # A worktree's cache/ has no release jars, so point the host at the main checkout's (#59).
-$useScenarioCache = $startsEmpty -and -not $Benchmark -and -not $NoCache -and $env:MMC_SCENARIO_CACHE -ne 'off'
+$useScenarioCache = $startsEmpty -and -not $Benchmark -and -not $NoCache -and -not $PackagedAssetsOnly -and $env:MMC_SCENARIO_CACHE -ne 'off'
 $mainCache = $null
-if (-not $env:MODDEDMC_ASSET_JARS -or $useScenarioCache) {
-    $mainCache = Join-Path (Split-Path (git -C $root rev-parse --path-format=absolute --git-common-dir) -Parent) 'cache'
-}
-if (-not $env:MODDEDMC_ASSET_JARS) {
-    $jars = @(Get-ChildItem $mainCache -Filter '*.jar' -File -ErrorAction SilentlyContinue | ForEach-Object FullName)
-    if ($jars) { $env:MODDEDMC_ASSET_JARS = $jars -join [IO.Path]::PathSeparator }
+if (-not $PackagedAssetsOnly) {
+    if (-not $env:MODDEDMC_ASSET_JARS -or $useScenarioCache) {
+        $mainCache = Join-Path (Split-Path (git -C $root rev-parse --path-format=absolute --git-common-dir) -Parent) 'cache'
+    }
+    if (-not $env:MODDEDMC_ASSET_JARS) {
+        $jars = @(Get-ChildItem $mainCache -Filter '*.jar' -File -ErrorAction SilentlyContinue | ForEach-Object FullName)
+        if ($jars) { $env:MODDEDMC_ASSET_JARS = $jars -join [IO.Path]::PathSeparator }
+    }
 }
 
 # A passing run is remembered under a hash of everything it read: binaries, the scenario, the mods and
@@ -302,6 +410,7 @@ $script:all = [Collections.Generic.List[string]]::new()
 $script:cursor = 0
 $script:p = $null
 $script:started = $false
+$script:packagedAssetBoots = 0
 $script:configDestinations = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
 $failures = 0
 $botExpects = [Collections.Generic.List[string]]::new()
@@ -371,7 +480,7 @@ function Resolve-RepoPath([string]$Path) {
     if ([IO.Path]::IsPathRooted($Path)) { $Path } else { Join-Path $root $Path }
 }
 
-if ($Benchmark -and -not ('ScenarioBootObserver' -as [type])) {
+if (($Benchmark -or $PackagedAssetsOnly) -and -not ('ScenarioBootObserver' -as [type])) {
     Add-Type -TypeDefinition @'
 using System;
 using System.Collections.Concurrent;
@@ -431,7 +540,28 @@ function Assert-LoadedPackages($Archives, $Lines) {
 }
 
 function Start-Server([string]$CrashBoundary = '', [switch]$DuringRecovery, [switch]$Frozen) {
-    $archives = @(Get-StagedModFiles)
+    if ($PackagedAssetsOnly) {
+        if ($script:p -and -not $script:p.HasExited) { throw '-PackagedAssetsOnly refuses overlapping server boots' }
+        if ($CrashBoundary -or $DuringRecovery -or $script:packagedAssetBoots -ge 1024) {
+            throw '-PackagedAssetsOnly requires at most 1024 normal boots'
+        }
+        $folder = Get-Item -LiteralPath $modsPath -Force
+        if (-not $folder.PSIsContainer -or ($folder.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+            throw '-PackagedAssetsOnly refuses a redirected mods directory'
+        }
+        # The pinned host creates mods/.cache for native extraction and package
+        # keys. Admit that real directory only on later boots; inspect every
+        # other direct entry, including raw native libraries and hidden files.
+        $archives = @(Get-ChildItem -LiteralPath $modsPath -Force | Where-Object {
+            -not ($script:packagedAssetBoots -gt 0 -and $_.Name -ceq '.cache' -and $_.PSIsContainer -and
+                -not ($_.Attributes -band [IO.FileAttributes]::ReparsePoint))
+        } | Sort-Object Name)
+        if ($archives.Count -ne $RequiredMmcCount -or @($archives | Where-Object {
+            $_.PSIsContainer -or $_.Extension -cne '.mmc' -or ($_.Attributes -band [IO.FileAttributes]::ReparsePoint)
+        }).Count) { throw '-PackagedAssetsOnly requires exactly the declared regular .mmc archives' }
+    } else {
+        $archives = @(Get-StagedModFiles)
+    }
     foreach ($archive in $archives) {
         $hash = (Get-FileHash -LiteralPath $archive.FullName -Algorithm SHA256).Hash
         $entry = "[mods] SHA256 $hash $($archive.Name)"
@@ -445,6 +575,12 @@ function Start-Server([string]$CrashBoundary = '', [switch]$DuringRecovery, [swi
     $psi.RedirectStandardInput = $true
     $psi.RedirectStandardOutput = $true
     $psi.RedirectStandardError = $true
+    if ($PackagedAssetsOnly) {
+        $psi.EnvironmentVariables['MODDEDMC_PACKAGED_ASSETS_ONLY'] = '1'
+        $psi.EnvironmentVariables.Remove('MODDEDMC_ASSET_JARS')
+        # Preserve INFO admission and WARN refusal logging even if the parent filters it.
+        $psi.EnvironmentVariables['RUST_LOG'] = 'info'
+    }
     if ($Frozen) {
         $psi.EnvironmentVariables['MODDEDMC_HARNESS_START_FROZEN'] = '1'
     }
@@ -455,7 +591,8 @@ function Start-Server([string]$CrashBoundary = '', [switch]$DuringRecovery, [swi
     }
     $script:p = [Diagnostics.Process]::new()
     $script:p.StartInfo = $psi
-    if ($Benchmark) {
+    if ($Benchmark -or $PackagedAssetsOnly) {
+        # For the full receipt, enqueue directly in the process reader callback.
         $bootObserver = [ScenarioBootObserver]::new($script:p, $script:log)
     } else {
         $handler = { if ($EventArgs.Data) { $Event.MessageData.Enqueue($EventArgs.Data) } }
@@ -467,6 +604,10 @@ function Start-Server([string]$CrashBoundary = '', [switch]$DuringRecovery, [swi
     # Expectations after a start search from its first line: mods may register before "Started server".
     $first = $script:all.Count
     $script:cursor = $first
+    if ($PackagedAssetsOnly) {
+        $script:packagedAssetBoots++
+        $script:log.Enqueue("[scenario] packaged-assets-only=1 boot=$($script:packagedAssetBoots)")
+    }
     $startedAt = [Diagnostics.Stopwatch]::GetTimestamp()
     if ($CrashBoundary -and [Environment]::OSVersion.Platform -eq [PlatformID]::Win32NT) {
         # Windows normally shows a crash-reporting dialog after abort(). An
@@ -619,6 +760,10 @@ try {
                         continue
                     }
                     foreach ($source in Get-Item -Path (Join-Path $root $m) -Force) {
+                        if ($PackagedAssetsOnly -and ($source.PSIsContainer -or $source.Extension -cne '.mmc' -or
+                            ($source.Attributes -band [IO.FileAttributes]::ReparsePoint))) {
+                            throw '-PackagedAssetsOnly refuses non-regular or non-.mmc mod inputs'
+                        }
                         if ($explicitArchives.Contains($source.Name)) {
                             Write-Host "  keeping -ModsDirectory archive $($source.Name)"
                             continue
@@ -694,12 +839,10 @@ try {
             }
             'cmd' { $script:p.StandardInput.WriteLine($arg) }
             'botstart' {
-                if ($bots.ContainsKey($arg) -and -not $bots[$arg].HasExited) {
-                    throw "bot $arg is already running"
-                }
                 if ($bots.ContainsKey($arg)) {
-                    $bots[$arg].WaitForExit()
-                    $null = $quitBots.Remove($bots[$arg])
+                    $prior = $bots[$arg]
+                    Wait-PreviousBot $prior ($quitBots.Contains($prior)) $arg
+                    $null = $quitBots.Remove($prior)
                 }
                 $psi = [Diagnostics.ProcessStartInfo]::new((Resolve-RepoPath $BotExe), "127.0.0.1:${Port} $arg")
                 $psi.UseShellExecute = $false
@@ -709,7 +852,7 @@ try {
                 if ($Benchmark -or $ViewDistance -ne 4) { $psi.EnvironmentVariables['MODDEDMC_BOT_VIEW_DISTANCE'] = "$ViewDistance" }
                 $script:bot = [Diagnostics.Process]::new()
                 $script:bot.StartInfo = $psi
-                if ($Benchmark) {
+                if ($Benchmark -or $PackagedAssetsOnly) {
                     # Drain each bot's output on the reader threads, even while PowerShell is
                     # handling another bot. A backed-up pipe can delay a flight acknowledgement.
                     $null = [ScenarioBootObserver]::new($script:bot, $script:log)
@@ -952,6 +1095,15 @@ if ($RequiredMmcCount) {
 foreach ($command in (Get-UnacknowledgedBotExpects $botExpects.ToArray() $script:all.ToArray())) {
     Write-Host "  FAIL: bot $command (no successful acknowledgement)" -ForegroundColor Red
     $failures++
+}
+if ($PackagedAssetsOnly -and -not $failures) {
+    try {
+        $receipt = Get-PackagedAssetReceipt (Join-Path $RunDir 'scenario.log') $declaredBoots
+        Write-Host "[scenario] packaged-assets-only: $($receipt.Boots) complete normal boots, 0 local asset JAR admission/failure lines, log SHA256=$($receipt.LogSha256)"
+    } catch {
+        Write-Host "  FAIL: packaged asset receipt: $($_.Exception.Message)" -ForegroundColor Red
+        $failures++
+    }
 }
 if ($failures) {
     $world = Join-Path $RunDir 'world'

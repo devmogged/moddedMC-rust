@@ -1,0 +1,20 @@
+# Deferred matching graphical Companion; requires the two exact packages listed
+# in tests/fixtures/abi-item-creative/README.md, on a host supporting the suffix.
+mods target/mods/alexs-mobs.mmc
+mods target/mods/abi_creative_visibility.mmc
+seed 42
+area -6 145 -6 6 158 6
+properties gamemode=creative
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client-step 10 open_screen {"screen":"inventory"}
+client-step 10 wait_ticks {"ticks":10}
+client read_screen {"creative_tab":"moddedmc:server_mods"}
+client assert_result {"pointer":"/creative_tab/models","equals":["abi_creative_visibility:visible","abi_creative_visibility:visible","alexsmobs:dimensional_carver","alexsmobs:falconry_glove","alexsmobs:animal_dictionary","alexsmobs:falconry_glove"]}
+client close_screen
+client disconnect
+stop

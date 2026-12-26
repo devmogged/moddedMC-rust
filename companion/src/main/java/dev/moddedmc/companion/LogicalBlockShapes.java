@@ -306,6 +306,7 @@ public final class LogicalBlockShapes {
             var mining = miningIds(catalog, "chest_mining", entries.size());
             var woodMining = miningWires(catalog, "dual_tool_wood_mining", entries.size());
             var dispenserMining = miningWires(catalog, "dispenser_mining", entries.size());
+            var brewingMining = miningWires(catalog, "brewing_stand_mining", entries.size());
             var result = new HashMap<Integer, Shape>();
             var miningCarriers = new HashSet<BlockState>();
             for (var indexed : entries.entrySet()) {
@@ -320,21 +321,21 @@ public final class LogicalBlockShapes {
                     throw new IOException("Invalid logical shape identity");
                 }
                 var shape = pairs[shapeIndex];
-                boolean minesAsChest = mining.remove(id);
-                if (minesAsChest && !chestCarrier(carrier)) throw new IOException("Invalid mining carrier");
-                Integer woodWire = woodMining.remove(id);
-                Integer dispenserWire = dispenserMining.remove(id);
-                if (woodWire != null && (minesAsChest || woodWire != carrierId || dispenserWire != null)
-                        || dispenserWire != null && (minesAsChest || dispenserWire != carrierId
-                        || carrier.is(Blocks.DISPENSER)))
-                    throw new IOException("Mismatched logical mining reservation");
-                Block material = minesAsChest ? Blocks.CHEST : woodWire != null ? Blocks.STRIPPED_SPRUCE_WOOD
-                        : dispenserWire != null ? Blocks.DISPENSER : null;
+                var reservation = MiningReservation.select(carrierId, mining.remove(id), chestCarrier(carrier),
+                        carrier.is(Blocks.DISPENSER), carrier.is(Blocks.TRIPWIRE),
+                        woodMining.remove(id), dispenserMining.remove(id), brewingMining.remove(id));
+                Block material = switch (reservation) {
+                    case CHEST -> Blocks.CHEST;
+                    case WOOD -> Blocks.STRIPPED_SPRUCE_WOOD;
+                    case DISPENSER -> Blocks.DISPENSER;
+                    case BREWING_STAND -> Blocks.BREWING_STAND;
+                    case NONE -> null;
+                };
                 if (material != null) miningCarriers.add(carrier);
                 result.put(id, new Shape(carrier, shape.outline, shape.collision, shape.playerCollision,
                         material, shape.playerRestitution));
             }
-            if (!mining.isEmpty() || !woodMining.isEmpty() || !dispenserMining.isEmpty())
+            if (!mining.isEmpty() || !woodMining.isEmpty() || !dispenserMining.isEmpty() || !brewingMining.isEmpty())
                 throw new IOException("Unknown logical mining state");
             var hidden = new HashMap<Integer, BlockState>();
             if (catalog.has("hidden_carriers")) {

@@ -10,7 +10,7 @@ from port_classfile import control_edges, control_predecessors, control_reachabl
 from port_crafting import item
 from port_goals import GoalMethods, species_classes
 from port_items import MAX_REGISTRATION_BYTES, method_groups
-from port_jar import Release, changed_files, decode, safe_path, write_files
+from port_jar import Release, changed_files, decode, identifier, safe_path, write_files
 from port_spawns import resource
 
 SOUND = "net/minecraft/sounds/SoundEvent"
@@ -72,19 +72,76 @@ class VoiceMethods(GoalMethods):
         self.paths.add(name.removesuffix(".class"))
 
 
-def available(event, catalog, hashes):
-    data = catalog.get(event)
-    if not resource(event) or not isinstance(data, dict) or not isinstance(data.get("sounds"), list) or not data["sounds"]:
+# Bounds constrain the metadata proof, not the original game's playback rules.
+MAX_SOUND_ALIAS_HOPS = 16
+MAX_SOUND_ALIAS_EVENTS = 256
+MAX_SOUND_ALIAS_REFS = 4096
+
+
+def _sound_resource(value):
+    # Match the native pack's valid resource spelling, not a path that can
+    # traverse out of its declared asset root or silently default to vanilla.
+    if not isinstance(value, str) or len(value) > 1024 or not resource(value):
         return False
-    for sound in data["sounds"]:
-        if isinstance(sound, dict) and sound.get("type", "file") == "file":
-            sound = sound.get("name")
-        if not resource(sound):
-            return False
-        namespace, path = sound.split(":")
-        if ("assets", f"assets/{namespace}/sounds/{path}.ogg") not in hashes:
-            return False
-    return True
+    namespace, path = value.split(":")
+    return all(identifier(part) for part in (namespace, *path.split("/")))
+
+
+def available(event, catalog, hashes):
+    """Prove metadata and terminal file membership only, never read audio.
+
+    The host follows selected aliases in local_sounds and serves all event
+    definitions in a registered namespace. Admit a complete same-namespace
+    closure from the one verified release. Keep cross-namespace event/stock
+    inference for review; direct explicit files still require exact membership.
+    This is not decoding, playback, licensing or a served-archive witness.
+    """
+    if not _sound_resource(event):
+        return False
+    event_namespace = event.split(":")[0]
+    active, verified = set(), {}
+    references = 0
+
+    def visit(key, hops):
+        nonlocal references
+
+        if hops > MAX_SOUND_ALIAS_HOPS or key in active:
+            return None
+        if key in verified:
+            height = verified[key]
+            return height if hops + height <= MAX_SOUND_ALIAS_HOPS else None
+        if len(active) + len(verified) >= MAX_SOUND_ALIAS_EVENTS:
+            return None
+        node = catalog.get(key)
+        sounds = node.get("sounds") if isinstance(node, dict) else None
+        if not isinstance(sounds, list) or not sounds or references + len(sounds) > MAX_SOUND_ALIAS_REFS:
+            return None
+        references += len(sounds)
+        active.add(key)
+        height = 0
+        try:
+            for sound in sounds:
+                kind = "file"
+                if isinstance(sound, dict):
+                    kind, sound = sound.get("type", "file"), sound.get("name")
+                if not _sound_resource(sound):
+                    return None
+                namespace, path = sound.split(":")
+                if kind == "event":
+                    if namespace != event_namespace:
+                        return None
+                    child = visit(sound, hops + 1)
+                    if child is None:
+                        return None
+                    height = max(height, child + 1)
+                elif kind != "file" or ("assets", f"assets/{namespace}/sounds/{path}.ogg") not in hashes:
+                    return None
+        finally:
+            active.remove(key)
+        verified[key] = height
+        return height
+
+    return visit(event, 0) is not None
 
 
 def factory(methods, register, namespace, holder, call):

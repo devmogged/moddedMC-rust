@@ -269,6 +269,14 @@ pub fn register(
                     Value::String(description.into()),
                 ]),
             );
+        } else if item.id == MOOP_BUCKET {
+            // ModItems supplies only stacksTo(1). The current 26.3 cod bucket
+            // carrier independently has a FOOD default; don't transfer that
+            // metadata to the original non-food mob container.
+            components.insert(
+                "!minecraft:food".to_owned(),
+                Value::Compound(HashMap::new()),
+            );
         } else if item.id == crate::mossback::KIND {
             components.insert("minecraft:max_stack_size".to_owned(), Value::Int(16));
         }
@@ -278,7 +286,13 @@ pub fn register(
                 ("components", Value::Compound(components)),
             ]))
             .map_err(|_| RegistrationError::InvalidDefinition)?;
-            defaults.add_item(registry, &item, &stack)?;
+            if item.id == MOOP_BUCKET {
+                moddedmc_api::items::require_defaults_with_removals()
+                    .map_err(|_| RegistrationError::InvalidDefinition)?
+                    .add_item(registry, &item, &stack)?;
+            } else {
+                defaults.add_item(registry, &item, &stack)?;
+            }
         } else {
             items.add_item(registry, &item)?;
         }

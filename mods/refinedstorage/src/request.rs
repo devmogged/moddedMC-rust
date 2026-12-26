@@ -13,23 +13,72 @@ pub(super) fn with_owner<R>(
     site: Pos,
     player: &Player<'_>,
     wired: Option<super::bridge::WiredGrid>,
-    visit: impl FnOnce(World<'_>, Pos) -> Option<R>,
+    opened: super::Opened,
+    visit: impl FnOnce(World<'_>, Pos, Option<&super::bridge::WirelessOrders>) -> Option<R>,
 ) -> Option<R> {
     let Some(link) = wired else {
-        return visit(local, site);
+        return visit(local, site, None);
     };
-    super::bridge::with_wired_grid(api, local, site, Some(link), |source, net, _| {
-        use super::security_manager::{self, Permission};
-        if ![Permission::Open, Permission::Autocrafting]
-            .into_iter()
-            .all(|permission| {
-                security_manager::allowed(api, source, net.controller, player, permission)
-            })
-        {
+    if link.wireless() {
+        // The real paid device and exact source route are re-admitted on
+        // every preview, edit, Max and Start; do not lend another graph.
+        if !wireless_session_current(api, local, site, player, link, opened) {
             return None;
         }
-        visit(source, net.controller)
+        return super::bridge::with_receiver_device(
+            api,
+            local,
+            site,
+            super::Role::Wireless,
+            Some(link),
+            |source, net, current| {
+                let orders = current.ordinary_wireless_orders(api, local, source, net)?;
+                if !order_permissions(api, source, net.controller, player) {
+                    return None;
+                }
+                visit(source, net.controller, Some(&orders))
+            },
+        );
+    }
+    super::bridge::with_wired_grid(api, local, site, Some(link), |source, net, _| {
+        if !order_permissions(api, source, net.controller, player) {
+            return None;
+        }
+        visit(source, net.controller, None)
     })
+}
+
+pub(super) fn wireless_session_current(
+    api: Runtime,
+    local: World<'_>,
+    site: Pos,
+    player: &Player<'_>,
+    link: super::bridge::WiredGrid,
+    opened: super::Opened,
+) -> bool {
+    let super::Opened::WirelessGrid(remote) = opened else {
+        return false;
+    };
+    let Some(dimension) = local.dimension_id() else {
+        return false;
+    };
+    !remote.is_opening()
+        && !link.secured()
+        && opened.valid(player, dimension, site)
+        && super::current_wireless_site(api, local, player, opened)
+            .is_some_and(|access| access.site == site && access.wired == Some(link))
+}
+
+pub(super) fn order_permissions(
+    api: Runtime,
+    source: World<'_>,
+    root: Pos,
+    player: &Player<'_>,
+) -> bool {
+    use super::security_manager::{self, Permission};
+    [Permission::Open, Permission::Autocrafting]
+        .into_iter()
+        .all(|permission| security_manager::allowed(api, source, root, player, permission))
 }
 
 /// `withIncrementsBottom(-1, -10, -64)` and `withIncrementsTop(1, 10, 64)`.
@@ -156,6 +205,44 @@ fn network<'w>(
     }
     .stored()?;
     Some((repository, stored))
+}
+
+pub(super) type OwnerScope<'a> = (Pos, Option<&'a super::bridge::WirelessOrders>);
+
+fn scoped_network<'w>(
+    api: Runtime,
+    world: World<'w>,
+    (site, admitted): OwnerScope<'_>,
+) -> Option<(super::Patterns<'w>, task::List<autocrafting::Resource>)> {
+    let Some(orders) = admitted else {
+        return network(api, world, site);
+    };
+    let repository = super::patterns_admitted(api, world, orders, true);
+    let stored = Digital {
+        api,
+        world,
+        net: &orders.net,
+    }
+    .stored()?;
+    Some((repository, stored))
+}
+
+fn supports_wireless_task(created: &task::Task<autocrafting::Resource>) -> bool {
+    if !crate::fluid_processing::uses_fluid(created) {
+        return true;
+    }
+    matches!(created.patterns.as_slice(), [only] if only.root && only.layout.external)
+        && crate::fluid_processing::supports(created)
+}
+
+fn supports_wireless_plan(
+    repository: &super::Patterns<'_>,
+    stored: &task::List<autocrafting::Resource>,
+    resource: &autocrafting::Resource,
+    units: u64,
+) -> bool {
+    task::calculate_plan(repository, stored, resource, units)
+        .is_some_and(|plan| supports_wireless_task(&task::Task::new(repository, plan)))
 }
 
 fn shown(
@@ -429,14 +516,14 @@ fn graph_nodes(root: &Node) -> Option<Vec<moddedmc_api::native_screen::TreeNode>
 pub(super) fn build(
     api: Runtime,
     world: World<'_>,
-    site: Pos,
+    scope: OwnerScope<'_>,
     request: (&autocrafting::Resource, Quantity),
     browser: &mut Browser,
     slots: &mut [Option<Vec<u8>>],
     controls: &mut Vec<Control>,
 ) -> Option<BuiltPreview> {
     let (resource, amount) = request;
-    let (repository, stored) = network(api, world, site)?;
+    let (repository, stored) = scoped_network(api, world, scope)?;
     let fluid = resource.item().is_none();
     let units = amount.planning_units(fluid);
     let (preview, tree) = if browser.tree {
@@ -458,6 +545,12 @@ pub(super) fn build(
         tag: MAX,
     });
     let start = match preview.kind {
+        task::PreviewType::Success
+            if scope.1.is_some()
+                && !supports_wireless_plan(&repository, &stored, resource, units) =>
+        {
+            Some("This wireless fluid order needs one direct ordinary machine pattern.")
+        }
         task::PreviewType::Success => None,
         task::PreviewType::MissingResources => Some("There are missing resources."),
         task::PreviewType::CycleDetected => Some("A pattern cycle was detected!"),
@@ -483,18 +576,20 @@ pub(super) fn build(
 }
 
 /// The amount an increment or Max sets; `None` for other tags.
-pub fn amount(
+pub(super) fn amount(
     api: Runtime,
     world: World<'_>,
-    site: Pos,
+    scope: OwnerScope<'_>,
     resource: &autocrafting::Resource,
     amount: Quantity,
     tag: u64,
 ) -> Option<Quantity> {
     if tag == MAX {
-        let (repository, stored) = network(api, world, site)?;
+        let (repository, stored) = scoped_network(api, world, scope)?;
         let max = task::max_amount(&repository, &stored, resource);
-        return if max == 0 {
+        return if max == 0
+            || (scope.1.is_some() && !supports_wireless_plan(&repository, &stored, resource, max))
+        {
             Some(Quantity(1))
         } else {
             Quantity::from_storage(max, resource.item().is_none())
@@ -636,11 +731,12 @@ fn quote(
         session.site,
         player,
         session.wired_grid,
-        |source, owner| {
+        session.opened,
+        |source, owner, admitted| {
             build(
                 api,
                 source,
-                owner,
+                (owner, admitted),
                 (key, amount),
                 &mut browser,
                 &mut slots,
@@ -745,6 +841,32 @@ pub(crate) fn start_resource(
     .ok_or("Autocrafter task list is full")
 }
 
+/// Publish only the direct ordinary task from the admitted source graph and
+/// exact cards. No second network discovery can introduce a different planner.
+pub(super) fn start_wireless(
+    api: Runtime,
+    world: World<'_>,
+    orders: &super::bridge::WirelessOrders,
+    resource: autocrafting::Resource,
+    amount: u64,
+    verify: impl FnOnce() -> bool,
+) -> Result<(), &'static str> {
+    let (repository, stored) = scoped_network(api, world, (orders.net.controller, Some(orders)))
+        .ok_or("Autocrafter unavailable")?;
+    let plan = task::calculate_plan(&repository, &stored, &resource, amount)
+        .ok_or("Missing resources for this craft")?;
+    let provider = repository.providers[plan.root_pattern];
+    let mut created = task::Task::new(&repository, plan);
+    if !supports_wireless_task(&created) {
+        return Err("This wireless fluid order needs one direct ordinary machine pattern.");
+    }
+    created.id = autocrafting::new_task_id();
+    created.started = autocrafting::now_millis();
+    orders
+        .publish(world, provider, created, verify)
+        .ok_or("Autocrafter or its network changed; try again.")
+}
+
 /// Result of a typed automation request. An existing quantity sufficient for
 /// this request is equivalent to making a new task for the status indicator.
 #[derive(Clone, Copy)]
@@ -834,6 +956,66 @@ pub(crate) fn ensure_resource(
 #[cfg(test)]
 mod quantity_tests {
     use super::Quantity;
+
+    #[test]
+    fn wireless_fluid_order_only_admits_one_direct_root_pattern() -> Result<(), &'static str> {
+        use crate::{
+            autocrafting::Resource,
+            fluid_storage,
+            task::{self, Ingredient, Layout, List, Repository},
+        };
+        struct Graph(Vec<Layout<Resource>>);
+        impl Repository<Resource> for Graph {
+            fn layout(&self, index: usize) -> &Layout<Resource> {
+                &self.0[index]
+            }
+
+            fn by_output(&self, resource: &Resource) -> Vec<usize> {
+                self.0
+                    .iter()
+                    .enumerate()
+                    .filter_map(|(index, layout)| {
+                        layout
+                            .outputs
+                            .iter()
+                            .any(|(key, _)| key == resource)
+                            .then_some(index)
+                    })
+                    .collect()
+            }
+        }
+        let fluid = |id| Resource::Fluid(fluid_storage::Resource::vanilla(id));
+        let stage = |input, output| Layout {
+            ingredients: vec![Ingredient {
+                inputs: vec![input],
+                amount: 1000,
+            }],
+            outputs: vec![(output, 1000)],
+            byproducts: vec![],
+            external: true,
+        };
+        let water = fluid("minecraft:water");
+        let lava = fluid("minecraft:lava");
+        let honey = fluid("create:honey");
+        let root = stage(lava.clone(), water.clone());
+        let direct = Graph(vec![root.clone()]);
+        let mut stored = List::default();
+        stored.add(&lava, 1000);
+        let direct_plan =
+            task::calculate_plan(&direct, &stored, &water, 1000).ok_or("direct plan missing")?;
+        let direct_task = task::Task::new(&direct, direct_plan);
+        assert!(super::supports_wireless_task(&direct_task));
+
+        let chain = Graph(vec![root, stage(honey.clone(), lava)]);
+        let mut stored = List::default();
+        stored.add(&honey, 1000);
+        let chained_plan =
+            task::calculate_plan(&chain, &stored, &water, 1000).ok_or("chained plan missing")?;
+        let chained_task = task::Task::new(&chain, chained_plan);
+        assert!(crate::fluid_processing::supports(&chained_task));
+        assert!(!super::supports_wireless_task(&chained_task));
+        Ok(())
+    }
 
     #[test]
     fn published_pages_and_max_are_independent_of_amount_edits() -> Result<(), &'static str> {

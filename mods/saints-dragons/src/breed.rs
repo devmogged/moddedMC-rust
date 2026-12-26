@@ -604,6 +604,7 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             if let Some(ai) = MOB_AI.get() {
                 ai.stop(mob);
             }
+            stop_route(mob, breeder);
             // VolitansUnderwaterBreedBehaviour.stop damps residual swim motion.
             if breeder.name == "volitans"
                 && mob.water_contact().is_some_and(|(water, _, _)| water)
@@ -618,6 +619,14 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             false
         }
         _ => false,
+    }
+}
+
+fn stop_route(mob: Entity<'_>, breeder: &Breeder) {
+    match breeder.name {
+        "nulljaw" => crate::flight_route::forget(mob.id()),
+        "volitans" => crate::swim_route::forget(mob.id()),
+        _ => {}
     }
 }
 
@@ -644,43 +653,24 @@ fn tick(world: World<'_>, mob: Entity<'_>, breeder: &Breeder, now: u64) {
     ai.look_at(mob, other);
     if close {
         ai.stop(mob);
-        if matches!(breeder.name, "volitans" | "nulljaw") {
+        if breeder.breeds_off_ground() {
+            stop_route(mob, breeder);
             mob.change(&EntityChange {
                 mask: SET_MOTION,
                 motion: [0.0; 3],
                 ..EntityChange::default()
             });
         }
-    } else if matches!(breeder.name, "volitans" | "nulljaw") {
-        // shortcut: direct collision-checked motion until the shared dragon waypoint planner is ported.
-        let speed = if breeder.name == "nulljaw" {
-            0.22
+    } else if breeder.breeds_off_ground() {
+        let height = other_body.max[1] - other_body.min[1];
+        if breeder.name == "nulljaw" {
+            // NulljawBreedBehaviour.tick requests strict air at mid-body.
+            let target = crate::flight::add(other, [0.0, height * 0.5, 0.0]);
+            crate::combat_nulljaw::courtship(world, mob, at, target);
         } else {
-            1.42 * 0.20
-        };
-        // Nulljaw courts toward the middle of its partner's body, not its feet.
-        let destination = if breeder.name == "nulljaw" {
-            [
-                other[0],
-                other[1] + (other_body.max[1] - other_body.min[1]) * 0.5,
-                other[2],
-            ]
-        } else {
-            other
-        };
-        let delta = crate::flight::offset(destination, at);
-        let motion =
-            delta.map(|v| v * speed / crate::flight::length_squared(delta).sqrt().max(speed));
-        if mob
-            .body()
-            .is_some_and(|body| crate::flight::clear_body(world, body, motion))
-        {
-            mob.reset_fall_distance();
-            mob.change(&EntityChange {
-                mask: SET_MOTION,
-                motion,
-                ..EntityChange::default()
-            });
+            // DragonAIMovementController.resolveTargetPosition in water.
+            let target = crate::flight::add(other, [0.0, height * 0.35, 0.0]);
+            crate::swim_route::volitans_courtship(world, mob, target);
         }
     } else if (now + mob.id() as u64).is_multiple_of(10) {
         ai.walk_to(mob, other, ground_courtship_speed(1.0));

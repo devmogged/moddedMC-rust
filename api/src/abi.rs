@@ -99,6 +99,18 @@ pub struct MenuButton {
     pub action: Str,
 }
 
+/// Language folder requested by the player in this callback, if well-formed.
+pub const PLAYER_LOCALE: &str = "moddedmc:player_locale";
+
+/// Independent optional query; does not extend any already published table.
+#[repr(C)]
+pub struct PlayerLocaleV1 {
+    /// Size in bytes of this named v1 table.
+    pub size: usize,
+    /// Copies at most 16 canonical ASCII bytes to the caller; zero means unavailable.
+    pub read: unsafe extern "C" fn(PlayerRef, *mut [u8; 16]) -> u8,
+}
+
 /// Optional layout for vanilla menu dialogs.
 pub const MENU_LAYOUT: &str = "moddedmc:menu_layout";
 
@@ -1532,6 +1544,21 @@ pub struct ItemDefaultsV1Removals {
     pub add_item_with_removals: unsafe extern "C" fn(Reg, *const ContentItemDefinition, Str) -> i32,
 }
 
+/// Append-only registration policy. Earlier prefixes retain their layouts.
+#[repr(C)]
+pub struct ItemDefaultsV1FixedPotion {
+    pub base: ItemDefaultsV1Removals,
+    /// Require registered potion contents and count a use only at this item's native in-hand finish.
+    pub fixed_potion: unsafe extern "C" fn(Reg, Str) -> i32,
+}
+const _: () = {
+    assert!(std::mem::offset_of!(ItemDefaultsV1FixedPotion, base) == 0);
+    assert!(
+        std::mem::offset_of!(ItemDefaultsV1FixedPotion, fixed_potion)
+            == std::mem::size_of::<ItemDefaultsV1Removals>()
+    );
+};
+
 pub const PLAYER_FOOD: &str = "moddedmc:player_food";
 #[repr(C)]
 pub struct PlayerFoodV1 {
@@ -2278,6 +2305,15 @@ pub struct ItemWearGaugeDefinition {
     pub offset: u16,
 }
 
+/// Presentation-only long energy value and positive configuration capacity.
+#[repr(C)]
+pub struct ItemEnergyGaugeDefinition {
+    pub data_key: Str,
+    pub capacity: i64,
+    /// Optional caller-owned translation key; empty uses the built-in fallback.
+    pub tooltip_key: Str,
+}
+
 #[repr(C)]
 pub struct ItemsV1 {
     pub size: usize,
@@ -2297,6 +2333,14 @@ pub struct ItemsV1 {
         reg: Reg,
         item: Str,
         definition: *const ItemWearGaugeDefinition,
+    ) -> i32,
+    /// Omit an owned standalone item from the server's Creative catalog.
+    pub hide_from_creative: unsafe extern "C" fn(reg: Reg, item: Str) -> i32,
+    /// Read-only long energy presentation, distinct from legacy compact and wear gauges.
+    pub item_energy_gauge: unsafe extern "C" fn(
+        reg: Reg,
+        item: Str,
+        definition: *const ItemEnergyGaugeDefinition,
     ) -> i32,
 }
 
@@ -3047,6 +3091,45 @@ pub struct FluidWorldV1RetainedSources {
     pub base: FluidWorldV1Placement,
     /// Declare an owner's dry/wet state pair and its canonical still fluid.
     pub register_retained_source: unsafe extern "C" fn(Reg, Str, Str, Str) -> i32,
+}
+
+/// Read the exact fire state of a borrowed native living actor.
+pub const LIVING_FIRE_STATE: &str = "moddedmc:living_fire_state";
+
+/// Standalone, read-only fire state lookup, including registered logical mobs.
+#[repr(C)]
+pub struct LivingFireStateV1 {
+    pub size: usize,
+    /// -1 for unavailable/removed/nonliving, 0 for clear, 1 for native
+    /// on-fire state or positive remaining native fire ticks.
+    pub burning: unsafe extern "C" fn(EntityRef) -> i32,
+}
+const _: () = {
+    assert!(std::mem::offset_of!(LivingFireStateV1, burning) == std::mem::size_of::<usize>());
+};
+
+/// Apply a short list of ordinary status effects to each other living entity
+/// in the emitter's inflated collision box. Lists and handles are borrowed
+/// only during the call. No change to the existing entities table.
+pub const LIVING_AREA_EFFECTS: &str = "moddedmc:living_area_effects";
+pub const MAX_LIVING_AREA_EFFECTS: usize = 8;
+pub const MAX_LIVING_EFFECT_INFLATION: f64 = 16.0;
+
+/// A standalone sized table for a single validated living-actor pulse.
+#[repr(C)]
+pub struct LivingAreaEffectsV1 {
+    pub size: usize,
+    /// True when the whole request was admitted, even if no living body was in range.
+    pub apply: unsafe extern "C" fn(
+        emitter: EntityRef,
+        expansion: Vec3,
+        names: *const Str,
+        count: usize,
+        duration: i32,
+        amplifier: u8,
+        ambient: bool,
+        visible: bool,
+    ) -> bool,
 }
 
 pub const ENTITIES: &str = "moddedmc:entities";
@@ -3804,6 +3887,22 @@ pub const ENTITY_NONPLAYER_SPRINTING: u32 = 1 << 18;
 
 pub const INTERACTION: &str = "moddedmc:interaction";
 
+pub const TIMED_USE_ANIMATION: &str = "moddedmc:timed_use_animation";
+pub const TIMED_USE_EAT: u8 = 0;
+pub const TIMED_USE_BOW: u8 = 1;
+
+/// Client-only timed-use presentation for an owned registered item.
+/// The server's existing use callback still supplies its timer and result.
+#[repr(C)]
+pub struct TimedUseAnimationV1 {
+    pub size: usize,
+    pub register: unsafe extern "C" fn(Reg, Str, u16, u8) -> i32,
+}
+const _: () = {
+    assert!(std::mem::offset_of!(TimedUseAnimationV1, register) == size_of::<usize>());
+    assert!(size_of::<TimedUseAnimationV1>() == 2 * size_of::<usize>());
+};
+
 /// The player's held stack, borrowed for one callback.
 pub type StackRef = *mut c_void;
 
@@ -4395,6 +4494,31 @@ pub type UseItemFn = unsafe extern "C" fn(
 
 /// Returns replacement damage before defenses. Empty `target_kind` means a vanilla entity.
 pub type MeleeDamageFn = unsafe extern "C" fn(item: Str, target_kind: Str, damage: f32) -> f32;
+
+pub const VANILLA_TARGET_MELEE: &str = "moddedmc:vanilla_target_melee";
+
+/// Optional target-owner modifier for direct primary hits with a nonempty vanilla item.
+#[repr(C)]
+pub struct VanillaTargetMeleeV1 {
+    pub size: usize,
+    /// The kind must be a mob staged by this mod. At most one callback per kind.
+    pub on_hit: unsafe extern "C" fn(reg: Reg, kind: Str, callback: MeleeDamageFn) -> i32,
+}
+
+/// Optional target-owner modifier for direct primary hits with any nonempty
+/// item. Existing generic item-owner and equipment modifiers run first;
+/// an already-invoked generic modifier owned by this same module is not duplicated.
+pub const TARGET_PRIMARY_MELEE: &str = "moddedmc:target_primary_melee";
+
+/// Optional target-owner modifier for direct primary hits with a nonempty item.
+/// Shares the registered callback slot with the older vanilla-only interface.
+#[repr(C)]
+pub struct TargetPrimaryMeleeV1 {
+    pub size: usize,
+    /// The kind must be staged by this mod. Shares the single callback slot
+    /// with the older vanilla-only interface.
+    pub on_hit: unsafe extern "C" fn(reg: Reg, kind: Str, callback: MeleeDamageFn) -> i32,
+}
 
 pub const SEEDED_BLOCK_BIOME: &str = "moddedmc:seeded_block_biome";
 
@@ -5141,6 +5265,19 @@ pub struct StackDataCapacityV1 {
 }
 
 pub const ITEM_STACKS: &str = "moddedmc:item_stacks";
+
+/// Optional finite pickup delay on a newly published item. The ordinary item table is unchanged.
+pub const DELAYED_ITEM_DROP: &str = "moddedmc:delayed_item_drop";
+
+/// Optional spawn operation for one saved ground stack with a finite pickup delay.
+#[repr(C)]
+pub struct DelayedItemDropV1 {
+    /// Byte length of this table.
+    pub size: usize,
+    /// Publish a single saved stack with the supplied motion and a 0–255 tick delay.
+    /// Returns the new item entity ID, or zero if validation or publication fails.
+    pub spawn: unsafe extern "C" fn(WorldRef, Vec3, Vec3, Str, u8) -> i32,
+}
 
 pub const GROUND_ENTITIES: &str = "moddedmc:ground_entities";
 
@@ -5912,6 +6049,15 @@ pub type CraftingFinishFn = unsafe extern "C" fn(
 /// Size of the crafting table before `enumerate_recipes` was appended.
 pub const CRAFTING_V1_BASE_SIZE: usize = std::mem::offset_of!(CraftingV1, enumerate_recipes);
 pub const RECIPE_CATALOG_OUTPUT_KEY: u64 = 256;
+/// Optional fixed crafting catalog provenance and ordered ingredient proof.
+/// Old sinks ignore this key (legacy ingredient keys are at most 255).
+/// Version 1: version, source (0 compiled, 1 native dynamic), cell count,
+/// then each cell's LE u16 item count (0 empty, MAX unavailable) and that
+/// many length-prefixed UTF-8 item identifiers (LE u16 length).
+pub const RECIPE_CATALOG_ORDERED_SOURCE_KEY: u64 = 257;
+pub const RECIPE_CATALOG_ORDER_MAX_BYTES: usize = 1024 * 1024;
+pub const RECIPE_CATALOG_ORDER_MAX_MEMBERS: usize = 4096;
+pub const RECIPE_CATALOG_ORDER_MAX_ID_BYTES: usize = 256;
 pub const CRAFTING_PLACEMENT_VANILLA_SOURCE_KEY: u64 = 256;
 
 /// Bounded, opt-in exclusions for a packaged mod's own recipes, re-evaluated on datapack load.
@@ -9867,6 +10013,30 @@ pub struct NamedProjectilesV3 {
     pub assign: unsafe extern "C" fn(EntityRef, Str) -> bool,
 }
 
+/// Optional visual-only presentation of a named, registered nonliving actor.
+pub const NAMED_ACTOR_PRESENTATION: &str = "moddedmc:named_actor_presentation";
+
+/// Borrowed visual fields for the complete replacement profile. No actor physics is changed.
+#[repr(C)]
+pub struct NamedActorVisual {
+    pub pose: Str,
+    pub variant: Str,
+    /// -1 links no fallback; otherwise the live stock block-display entity ID.
+    pub fallback: i32,
+    /// 0 preserves motion-oriented rendering; 1 fixes the rig upright in world axes.
+    pub orientation: u8,
+    /// 0 cutout (opaque tint only); 1 translucent (any alpha).
+    pub material: u8,
+    pub argb: u32,
+}
+
+/// Independently named optional visual-only presentation table.
+#[repr(C)]
+pub struct NamedActorPresentationV1 {
+    pub size: usize,
+    pub set: unsafe extern "C" fn(EntityRef, *const NamedActorVisual) -> bool,
+}
+
 /// The saved stack is borrowed for the callback; return the exact count consumed.
 pub type DispenseItemFn = unsafe extern "C" fn(WorldRef, Pos, u8, Str) -> u8;
 
@@ -10940,6 +11110,9 @@ pub struct MobsV1 {
     /// Validate the same owned candidate's native placement and spawner check
     /// at a loaded destination without doing a natural spawn or publishing it.
     pub biome_spawner_position: unsafe extern "C" fn(WorldRef, Pos, Pos, Str, Str) -> bool,
+    /// Set or clear the native saved PersistenceRequired flag. Does not override other
+    /// reasons a mob cannot naturally despawn. False for a non-mob.
+    pub set_persistent: unsafe extern "C" fn(EntityRef, bool) -> bool,
 }
 
 pub mod villager_poi_kind {
@@ -11526,6 +11699,16 @@ const _: () = {
 
 pub const MOB_CONTAINERS: &str = "moddedmc:mob_containers";
 
+/// Active held-slot mob release. Returns 1 for main hand, 0 for offhand and -1 on failure.
+pub type MobContainerReleaseFn = unsafe extern "C" fn(
+    player: EntityRef,
+    hand: StackRef,
+    kind: Str,
+    saved: Str,
+    at: Vec3,
+    empty_container: Str,
+) -> i32;
+
 /// Capture a mob into one held container or release it and return the empty container.
 #[repr(C)]
 pub struct MobContainersV1 {
@@ -11548,6 +11731,14 @@ pub struct MobContainersV1 {
     ) -> i32,
 }
 
+/// Optional v1 tail: transform a unique filled item and restore its original saved actor,
+/// even in Creative. The original v1 release retains its renewable Creative semantics.
+#[repr(C)]
+pub struct MobContainersV1SingleUse {
+    pub base: MobContainersV1,
+    pub release_single_use: MobContainerReleaseFn,
+}
+
 #[test]
 fn mob_containers_v1_layout() {
     use std::mem::offset_of;
@@ -11555,6 +11746,15 @@ fn mob_containers_v1_layout() {
     assert_eq!(offset_of!(MobContainersV1, capture), 8);
     assert_eq!(offset_of!(MobContainersV1, release), 16);
     assert_eq!(size_of::<MobContainersV1>(), 24);
+    assert_eq!(offset_of!(MobContainersV1SingleUse, base), 0);
+    assert_eq!(
+        offset_of!(MobContainersV1SingleUse, release_single_use),
+        size_of::<MobContainersV1>()
+    );
+    assert_eq!(
+        size_of::<MobContainersV1SingleUse>(),
+        size_of::<MobContainersV1>() + size_of::<MobContainerReleaseFn>()
+    );
 }
 
 pub const MOB_REPLACEMENT: &str = "moddedmc:mob_replacement";

@@ -1,0 +1,20 @@
+# Optional one-shot observation in a fresh world; normal CI must not depend on weather luck.
+# No summon, artificial strike, host lightning command or external source belongs in this scenario.
+mods target/fixtures/host-lightning/abi_lightning.mmc
+start
+cmd difficulty peaceful
+cmd weather clear
+botstart witness
+await 30 \[bot\] joined as witness
+cmd gamemode creative witness
+cmd tp witness 1000.5 110 1000.5
+await-cmd 45 ^Test passed && execute if loaded 1000 110 1000
+cmd weather thunder 1000
+bot cmd abi_lightning_watch
+await 15 abi lightning tag=3 passed=true
+# Run weather ticks, do not synthesize a bolt. The first observed unmarked callback is the witness.
+cmd tick sprint 12000
+await 150 abi lightning weather first strike marker=None position=\[
+cmd weather clear
+stop
+reject-log abi lightning weather first strike marker=Some|panicked at|failed to register

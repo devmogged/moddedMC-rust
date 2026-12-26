@@ -1,4 +1,4 @@
-# Stock Java spends an ordinary Poison splash and real sword durability against released Caramel Cubes.
+# Stock Java spends ordinary Poison and an explicit Hunger V splash plus actual sword durability against released Caramel Cubes.
 seed 12345
 area 1025 148 1025 1045 156 1045
 properties gamemode=survival
@@ -25,14 +25,69 @@ cmd data modify entity @e[tag=stock_caramel_parent,limit=1] data.moddedmc.state 
 tick 5
 cmd attribute @e[tag=stock_caramel_parent,limit=1] minecraft:max_health get
 expect 16(?:\.0+)?$
-cmd summon minecraft:pig 1034.9 150 1032.8 {NoAI:1b,Tags:["stock_poison_control"]}
+cmd summon minecraft:pig 1034.9 150 1032.8 {NoAI:1b,PersistenceRequired:1b,Tags:["stock_poison_control"]}
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=stock_caramel_parent,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=stock_poison_control,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
 cmd item replace entity TestClient hotbar.1 with minecraft:splash_potion[minecraft:potion_contents={potion:"minecraft:poison"},minecraft:custom_data={CaramelPaid:1}]
 client hotbar_select {"slot":1}
+client-step 5 wait_ticks {"ticks":3}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {SelectedItemSlot:1} if data entity TestClient Inventory[{Slot:1b,id:"minecraft:splash_potion",count:1,components:{"minecraft:custom_data":{CaramelPaid:1},"minecraft:potion_contents":{potion:"minecraft:poison"}}}] unless data entity @e[tag=stock_caramel_parent,limit=1] active_effects[{id:"minecraft:poison"}] unless data entity @e[tag=stock_poison_control,limit=1] active_effects[{id:"minecraft:poison"}] run say CARAMEL_POISON_REAL_PAYER
+expect CARAMEL_POISON_REAL_PAYER$
 client look_at {"pos":[1034.3,150.15,1032.7]}
 client-step 6 use {"phase":"tap"}
 tick 45
-cmd execute if data entity @e[tag=stock_poison_control,limit=1] active_effects[{id:"minecraft:poison"}] unless data entity @e[tag=stock_caramel_parent,limit=1] active_effects[{id:"minecraft:poison"}] unless data entity TestClient Inventory[{id:"minecraft:splash_potion",components:{"minecraft:custom_data":{CaramelPaid:1}}}]
-expect ^Test passed$
+cmd execute if data entity @e[tag=stock_poison_control,limit=1] active_effects[{id:"minecraft:poison"}] if data entity @e[tag=stock_caramel_parent,limit=1] active_effects[{id:"minecraft:poison"}] unless data entity TestClient Inventory[{id:"minecraft:splash_potion",components:{"minecraft:custom_data":{CaramelPaid:1}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:splash_potion",components:{"minecraft:custom_data":{CaramelPaid:1}}}}] run say CARAMEL_POISON_REAL_PAID
+expect CARAMEL_POISON_REAL_PAID$
+# Explicit released Hunger V splash contents, not a brewing or random acquisition claim.
+cmd item replace entity TestClient hotbar.2 with minecraft:splash_potion[minecraft:potion_contents={custom_effects:[{id:"minecraft:hunger",duration:1800,amplifier:4}]},minecraft:custom_data={CaramelPaid:2}]
+client hotbar_select {"slot":2}
+client-step 5 wait_ticks {"ticks":3}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {SelectedItemSlot:2} if data entity TestClient Inventory[{Slot:2b,id:"minecraft:splash_potion",count:1,components:{"minecraft:custom_data":{CaramelPaid:2},"minecraft:potion_contents":{custom_effects:[{id:"minecraft:hunger",duration:1800}]}}}] unless data entity @e[tag=stock_caramel_parent,limit=1] active_effects[{id:"minecraft:hunger"}] unless data entity @e[tag=stock_poison_control,limit=1] active_effects[{id:"minecraft:hunger"}] run say CARAMEL_HUNGER_REAL_PAYER
+expect CARAMEL_HUNGER_REAL_PAYER$
+client look_at {"pos":[1034.3,150.15,1032.7]}
+client-step 6 use {"phase":"tap"}
+tick 45
+cmd execute if data entity @e[tag=stock_poison_control,limit=1] active_effects[{id:"minecraft:hunger",amplifier:4b}] unless data entity @e[tag=stock_caramel_parent,limit=1] active_effects[{id:"minecraft:hunger"}] unless data entity TestClient Inventory[{id:"minecraft:splash_potion",components:{"minecraft:custom_data":{CaramelPaid:2}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:splash_potion",components:{"minecraft:custom_data":{CaramelPaid:2}}}}] run say CARAMEL_HUNGER_REAL_PAID
+expect CARAMEL_HUNGER_REAL_PAID$
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if data entity @e[tag=stock_poison_control,limit=1] active_effects[{id:"minecraft:poison"}] if data entity @e[tag=stock_caramel_parent,limit=1] active_effects[{id:"minecraft:poison"}] unless data entity TestClient Inventory[{id:"minecraft:splash_potion",components:{"minecraft:custom_data":{CaramelPaid:1}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:splash_potion",components:{"minecraft:custom_data":{CaramelPaid:1}}}}] if data entity @e[tag=stock_poison_control,limit=1] active_effects[{id:"minecraft:hunger",amplifier:4b}] unless data entity @e[tag=stock_caramel_parent,limit=1] active_effects[{id:"minecraft:hunger"}] unless data entity TestClient Inventory[{id:"minecraft:splash_potion",components:{"minecraft:custom_data":{CaramelPaid:2}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:splash_potion",components:{"minecraft:custom_data":{CaramelPaid:2}}}}] run say CARAMEL_BOTH_REAL_EFFECTS_WARM
+expect CARAMEL_BOTH_REAL_EFFECTS_WARM$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=stock_caramel_parent,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=stock_poison_control,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=stock_caramel_parent,limit=1] Health
+expect following entity data: (?:[0-9]+(?:\.\d+)?)f$
+cmd data get entity @e[tag=stock_poison_control,limit=1] Health
+expect following entity data: (?:[0-9]+(?:\.\d+)?)f$
+client disconnect
+restart
+cmd forceload add 1024 1024 1055 1055
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_position {"pos":[1033.5,150,1035.1],"tolerance":0.2}
+client wait_chunks
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if data entity @e[tag=stock_poison_control,limit=1] active_effects[{id:"minecraft:poison"}] if data entity @e[tag=stock_caramel_parent,limit=1] active_effects[{id:"minecraft:poison"}] unless data entity TestClient Inventory[{id:"minecraft:splash_potion",components:{"minecraft:custom_data":{CaramelPaid:1}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:splash_potion",components:{"minecraft:custom_data":{CaramelPaid:1}}}}] if data entity @e[tag=stock_poison_control,limit=1] active_effects[{id:"minecraft:hunger",amplifier:4b}] unless data entity @e[tag=stock_caramel_parent,limit=1] active_effects[{id:"minecraft:hunger"}] unless data entity TestClient Inventory[{id:"minecraft:splash_potion",components:{"minecraft:custom_data":{CaramelPaid:2}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:splash_potion",components:{"minecraft:custom_data":{CaramelPaid:2}}}}] run say CARAMEL_BOTH_REAL_EFFECTS_COLD
+expect CARAMEL_BOTH_REAL_EFFECTS_COLD$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=stock_caramel_parent,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=stock_poison_control,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=stock_caramel_parent,limit=1] Health
+expect following entity data: (?:[0-9]+(?:\.\d+)?)f$
+cmd data get entity @e[tag=stock_poison_control,limit=1] Health
+expect following entity data: (?:[0-9]+(?:\.\d+)?)f$
 cmd data merge entity @e[tag=stock_caramel_parent,limit=1] {Health:1f}
 cmd item replace entity TestClient hotbar.0 with minecraft:netherite_sword[minecraft:custom_data={CaramelWitness:1}]
 client hotbar_select {"slot":0}
