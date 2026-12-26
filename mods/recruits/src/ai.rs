@@ -43,9 +43,10 @@ const STRATEGIC_FIRE: u64 = 8;
 const SHIELD: u64 = 9;
 const PROVISION_HORSE: u64 = 10;
 const UPKEEP: u64 = 11;
-const NOBLE_REST: u64 = 12;
+const REST: u64 = 12;
 const FLEE_FIRE: u64 = 13;
 const FLOAT: u64 = 14;
+const QUAFF: u64 = 15;
 const WATCH_PLAYER: u64 = 16;
 const LOOK_AROUND: u64 = 17;
 
@@ -74,6 +75,7 @@ struct RecruitAiRuntime {
     hold_retry: u8,
     move_retry: u64,
     follow_retry: u64,
+    protected: Option<ProtectedTarget>,
     face_rotation: Option<FaceRotation>,
     look: Option<watch::Look>,
     cavalry_charge: Option<ChargeRun>,
@@ -354,20 +356,10 @@ pub fn register(ai: MobAi, reg: &mut Registry<'_>, kind: &str) -> Result<(), Reg
             },
         )?;
     }
-    if Class::from_id(kind) == Some(Class::Noble) {
-        ai.add_goal(
-            reg,
-            &Goal {
-                kind,
-                key: NOBLE_REST,
-                priority: 4,
-                controls: goal_control::MOVE | goal_control::LOOK,
-            },
-        )?;
-    }
     for (key, priority, controls) in [
         (FLOAT, 0, goal_control::JUMP),
         (GUARD_TARGET, 1, goal_control::TARGET),
+        (QUAFF, 1, 0),
         (FLEE_FIRE, 1, goal_control::REDUCED_TICK),
         (FIGHT, 2, goal_control::MOVE | goal_control::LOOK),
         (SHIELD, 2, 0),
@@ -376,6 +368,7 @@ pub fn register(ai: MobAi, reg: &mut Registry<'_>, kind: &str) -> Result<(), Reg
         (STRATEGIC_FIRE, 3, goal_control::LOOK),
         (MOVE_TO, 3, goal_control::MOVE),
         (PATROL, 3, goal_control::MOVE),
+        (REST, 4, goal_control::MOVE | goal_control::LOOK),
         (FOLLOW, 4, goal_control::MOVE),
         (WANDER, 8, goal_control::MOVE),
         (
@@ -1367,15 +1360,16 @@ fn guard(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
                     changed = false;
                 }
                 let eaten = if !next.food_reserve.is_empty()
+                    && crate::shield::idle_hands(mob)
                     && mobs.health(mob).is_some_and(|(health, maximum)| {
                         next.needs_to_eat(health, maximum, ai.target(mob).is_some())
                     }) {
-                    crate::units::eat_reserved(&mut next)
+                    crate::units::eat_reserved(mob, &mut next)
                 } else {
                     None
                 };
-                if (!changed && eaten.is_none()) || mobs.set_state(mob, &next.encode()) {
-                    if (morale_due && state.class != Class::Noble) || eaten.is_some() {
+                if eaten.is_some() || !changed || mobs.set_state(mob, &next.encode()) {
+                    if morale_due && state.class != Class::Noble {
                         apply_morale_effects(mob, &next);
                     }
                     if let Some(amount) = eaten {
@@ -1473,6 +1467,14 @@ fn guard(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
     }
 }
 
+// Mob::server_ai_step only asks CAN_START on alternate *entity* ticks.
+// The server clock can be on either parity when a mob spawns. Leave both
+// phases an opening in the staggered second; running goals keep their own
+// tick cadence, including the once-per-second bed search.
+pub(crate) fn idle_start_due(now: u64, id: i32) -> bool {
+    (now % 20 + id.rem_euclid(20) as u64) % 20 < 2
+}
+
 // RecruitFollowOwnerGoal.java:27–30 checks eligibility at most every 10 ticks.
 // shortcut: stagger by entity ID instead of retaining a per-goal timestamp.
 // Pumpkin checks goal starts on alternate entity ticks, so each slot spans
@@ -1494,6 +1496,81 @@ fn follow_retry_due(id: i32, now: u64, starting: bool) -> bool {
         now,
         starting,
     )
+}
+
+// RecruitFollowOwnerGoal.tick requests adjustedTickDelay(5) when riding and
+// adjustedTickDelay(10) on foot. Its original selector ticks every other game
+// tick; this shared native FOLLOW goal also handles protect orders and ticks
+// every game tick, so convert those 3 or 5 selector updates back to game ticks.
+fn advance_owner_follow_retry(next: &mut u64, now: u64, starting: bool, mounted: bool) -> bool {
+    let java_delay: u64 = if mounted { 5 } else { 10 };
+    move_retry_due_at(next, now, starting, 2 * java_delay.div_ceil(2))
+}
+
+/// Java keeps a living-entity reference after the initial 32-block search.
+/// Keep the equivalent cache transient and scoped to the order's owner and tenure.
+#[derive(Clone, Copy, Eq, PartialEq)]
+struct ProtectedTarget {
+    owner: [u8; 16],
+    epoch: u64,
+    target: [u8; 16],
+}
+
+fn reconcile_protect_target(world: World<'_>, mob: Entity<'_>, state: &Recruit) -> Option<Recruit> {
+    let key = match (
+        state.owner,
+        state.order,
+        state.target_order,
+        state.army_leader,
+    ) {
+        (Some(owner), Order::Protect, Some(crate::orders::TargetOrder::Protect(target)), None) => {
+            ProtectedTarget {
+                owner,
+                epoch: state.ownership_epoch,
+                target,
+            }
+        }
+        _ => {
+            // Patrol leaders are assigned by the roster, not this goal.
+            if let Some(rt) = runtime().get_mut(&mob.id()) {
+                rt.protected = None;
+            }
+            return None;
+        }
+    };
+    if let Some(rt) = runtime().get_mut(&mob.id()) {
+        if rt.protected == Some(key) {
+            return None;
+        }
+        // A different owner, tenure or target cannot inherit the old reference,
+        // even if the new target is not loaded yet.
+        rt.protected = None;
+    }
+    let mobs = MOBS.get()?;
+    let target = mobs.by_uuid(world, &key.target)?;
+    let source_box = mob.body()?;
+    let target_box = ENTITIES.get()?.with_entity(world, target, |e| {
+        // The existing death path informs the owner; absence is not evidence of death.
+        (e.flags() & ENTITY_ALIVE != 0).then(|| e.body()).flatten()
+    })??;
+    if overlaps_recruit_search(source_box, target_box) {
+        runtime().entry(mob.id()).or_default().protected = Some(key);
+        return None;
+    }
+    // The UUID resolves to a live but never acquired target outside the search.
+    // Vanilla clears protection without sending the target-death message.
+    let mut next = state.clone();
+    crate::units::set_hold_post(&mut next, mob.view()?.position);
+    if !mobs.set_state(mob, &next.encode()) {
+        return None;
+    }
+    if let Some(ai) = MOB_AI.get() {
+        ai.stop(mob);
+    }
+    if let Some(rt) = runtime().get_mut(&mob.id()) {
+        rt.protected = None;
+    }
+    Some(next)
 }
 
 // RecruitProtectEntityGoal.java:36–41,55–63: ground guards move at
@@ -1776,10 +1853,19 @@ fn follow(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> boo
             distance_squared(position, target) > FOLLOW_STOP_SQUARED && ai.navigating(mob)
         }
         goal_phase::START | goal_phase::TICK => {
-            if follow_retry_due(mob.id(), tick_count(), phase == goal_phase::START) {
+            let mounted = mob.vehicle().is_some();
+            let now = tick_count();
+            let id = mob.id();
+            let due = advance_owner_follow_retry(
+                &mut runtime().entry(id).or_default().follow_retry,
+                now,
+                phase == goal_phase::START,
+                mounted,
+            );
+            if due {
                 // Preserve existing mounted and assigned-leader steering. This change
                 // is only for an on-foot recruit following its own living player.
-                if follow_target != owner || companion.is_some() || mob.vehicle().is_some() {
+                if follow_target != owner || companion.is_some() || mounted {
                     ai.look_at(mob, owner_pos);
                 } else if let (Some(mobs), Some(entities)) = (MOBS.get(), ENTITIES.get())
                     && let Some(eyes) = entities
@@ -1806,6 +1892,35 @@ fn follow(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> boo
     }
 }
 
+// Both native goal searches use the recruit collision box inflated by 32, not a sphere.
+fn overlaps_recruit_search(
+    recruit: moddedmc_api::abi::EntityBody,
+    candidate: moddedmc_api::abi::EntityBody,
+) -> bool {
+    (0..3).all(|axis| {
+        candidate.max[axis] > recruit.min[axis] - 32.0
+            && candidate.min[axis] < recruit.max[axis] + 32.0
+    })
+}
+
+pub(crate) fn in_mount_search(
+    world: World<'_>,
+    mob: Entity<'_>,
+    target: i32,
+    position: [f64; 3],
+    target_pos: [f64; 3],
+) -> bool {
+    let boxes = mob.body().zip(
+        ENTITIES
+            .get()
+            .and_then(|entities| entities.with_entity(world, target, |mount| mount.body())?),
+    );
+    boxes.map_or_else(
+        || near(position, target_pos, 32.0),
+        |(recruit, mount)| overlaps_recruit_search(recruit, mount),
+    )
+}
+
 fn mount(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool {
     let (Some(ai), Some(mobs), Some(owner)) = (MOB_AI.get(), MOBS.get(), state.owner) else {
         return false;
@@ -1827,7 +1942,7 @@ fn mount(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
                 && let Some((id, target_pos)) =
                     crate::orders::mount_position(world, target, owner, state.class)
                 && let Some(view) = mob.view()
-                && near(view.position, target_pos, 32.)
+                && in_mount_search(world, mob, id, view.position, target_pos)
             {
                 if distance_squared(view.position, target_pos) < 50. {
                     ai.stop(mob);
@@ -2676,7 +2791,7 @@ fn clear_hold_retry(id: i32) {
 
 // RecruitHoldPosGoal.java:20–23,38–46: reset on start and count only ticks
 // spent away from the post.
-fn hold_retry_due(id: i32, phase: u32, needs_move: bool) -> bool {
+fn hold_retry_due(id: i32, phase: u32, needs_move: bool, mounted: bool) -> bool {
     if phase == goal_phase::START {
         clear_hold_retry(id);
         return false;
@@ -2685,13 +2800,61 @@ fn hold_retry_due(id: i32, phase: u32, needs_move: bool) -> bool {
         return false;
     }
     let mut map = runtime();
-    let remaining = &mut map.entry(id).or_default().hold_retry;
+    advance_hold_retry(&mut map.entry(id).or_default().hold_retry, mounted)
+}
+
+fn advance_hold_retry(remaining: &mut u8, mounted: bool) -> bool {
     *remaining = remaining.saturating_sub(1);
     if *remaining != 0 {
         return false;
     }
-    *remaining = 10;
+    *remaining = if mounted { 5 } else { 10 };
     true
+}
+
+// The host's ordinary walk_to may finish one block short of the requested
+// cell. This leaves a guard retrying forever next to its post after a detour.
+// On the final approach only, ask for a path ending inside the hold radius.
+// Keep the normal route for a blocked post, a mount or a distant approach.
+fn finish_hold(ai: MobAi, mob: Entity<'_>, state: &Recruit, current: [f64; 3]) -> bool {
+    if state.order == Order::Return || !near(current, state.anchor, 2.0) || mob.vehicle().is_some()
+    {
+        return false;
+    }
+    let query = moddedmc_api::abi::NavigationQuery {
+        target: moddedmc_api::abi::Vec3(state.anchor),
+        max_nodes: 8,
+        avoid_water: false,
+    };
+    ai.navigation_route(mob, query).is_some_and(|route| {
+        at_order_anchor(state, route.endpoint.0)
+            && ai.follow_navigation_route(mob, query, route.endpoint.0, 1.0)
+    })
+}
+
+// RecruitWanderGoal.tick only jumps while navigation is not done. Keep
+// this to the ordinary on-foot wander, not a route or another active order.
+fn ordinary_wander_jump(
+    state: &Recruit,
+    phase: u32,
+    mounted: impl FnOnce() -> bool,
+    has_target: impl FnOnce() -> bool,
+    navigating: impl FnOnce() -> bool,
+    horizontal_collision: impl FnOnce() -> Option<bool>,
+) -> bool {
+    phase == goal_phase::TICK
+        && state.order == Order::Wander
+        && !state.rest_requested
+        && state.move_target.is_none()
+        && state.target_order.is_none()
+        && state.route.is_none()
+        && state.army_leader.is_none()
+        && state.patrol.is_none()
+        && state.mission.is_none()
+        && !mounted()
+        && !has_target()
+        && navigating()
+        && horizontal_collision() == Some(true)
 }
 
 fn wander(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool {
@@ -2718,6 +2881,9 @@ fn wander(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> boo
         return false;
     };
     if state.order == Order::Wander {
+        if state.rest_requested {
+            return false;
+        }
         clear_hold_retry(mob.id());
         if matches!(phase, goal_phase::CAN_START | goal_phase::CONTINUE) {
             let target = ai.target(mob).and_then(|id| {
@@ -2733,9 +2899,19 @@ fn wander(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> boo
             }
         }
         return match phase {
-            goal_phase::CAN_START => tick_count().is_multiple_of(20),
+            goal_phase::CAN_START => idle_start_due(tick_count(), mob.id()),
             goal_phase::CONTINUE => true,
             goal_phase::START | goal_phase::TICK => {
+                if ordinary_wander_jump(
+                    state,
+                    phase,
+                    || mob.vehicle().is_some(),
+                    || ai.target(mob).is_some(),
+                    || ai.navigating(mob),
+                    || mob.horizontal_collision(),
+                ) {
+                    ai.request_jump(mob);
+                }
                 let now = tick_count();
                 let search = {
                     let mut map = runtime();
@@ -2804,10 +2980,15 @@ fn wander(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> boo
                 clear_hold_retry(mob.id());
                 phase == goal_phase::START || tick_count().is_multiple_of(10)
             } else {
-                hold_retry_due(mob.id(), phase, needs_move)
+                hold_retry_due(mob.id(), phase, needs_move, mob.vehicle().is_some())
             };
             if needs_move {
-                if due {
+                // RecruitHoldPosGoal jumps on horizontal collision while returning
+                // to its post, independently of the navigation refresh timer.
+                if state.order != Order::Return && mob.horizontal_collision() == Some(true) {
+                    ai.request_jump(mob);
+                }
+                if due && !finish_hold(*ai, mob, state, current) {
                     let _ = ai.walk_to(mob, home, 1.0);
                 }
                 return false;
@@ -2846,8 +3027,39 @@ fn move_retry_due_at(next: &mut u64, now: u64, starting: bool, interval: u64) ->
     true
 }
 
-// RecruitMoveToPosGoal.java:23-48: retry navigation every ten ticks and
-// switch to holding the actual arrival position within squared XZ distance 10.
+// The original MoveTo goal uses reduced selector updates (3 mounted or 5
+// on foot). Native MOVE_TO runs each game tick, so refresh at 6 or 10.
+fn explicit_move_retry_due(next: &mut u64, now: u64, starting: bool, mounted: bool) -> bool {
+    move_retry_due_at(next, now, starting, if mounted { 6 } else { 10 })
+}
+
+// Only a due, unfinished MoveTo step requests navigation and checks collision.
+// At arrival return the actual updated Hold state for the existing save path.
+fn move_to_retry_step(
+    due: bool,
+    state: &Recruit,
+    position: impl FnOnce() -> Option<[f64; 3]>,
+    walk: impl FnOnce(),
+    horizontal_collision: impl FnOnce() -> Option<bool>,
+    jump: impl FnOnce(),
+) -> Option<Recruit> {
+    if !due {
+        return None;
+    }
+    let current = position()?;
+    let mut next = state.clone();
+    if next.finish_move(current) {
+        return Some(next);
+    }
+    walk();
+    if horizontal_collision() == Some(true) {
+        jump();
+    }
+    None
+}
+
+// RecruitMoveToPosGoal.java:23-48: refresh navigation and jump only on a
+// due path retry, then hold the actual arrival within squared XZ distance 10.
 fn move_to(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool {
     let Some(ai) = MOB_AI.get() else {
         return false;
@@ -2871,31 +3083,31 @@ fn move_to(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bo
     match phase {
         goal_phase::CAN_START | goal_phase::CONTINUE => true,
         goal_phase::START | goal_phase::TICK => {
-            let due = move_retry_due_at(
+            let due = explicit_move_retry_due(
                 &mut runtime().entry(mob.id()).or_default().move_retry,
                 tick_count(),
                 phase == goal_phase::START,
-                if mob.vehicle().is_some() { 5 } else { 10 },
+                mob.vehicle().is_some(),
             );
-            if mob.horizontal_collision() == Some(true) {
-                ai.request_jump(mob);
-            }
-            if due {
-                let Some(current) = navigation_position(world, mob) else {
-                    return false;
-                };
-                let mut next = state.clone();
-                if next.finish_move(current) {
-                    if MOBS
-                        .get()
-                        .is_some_and(|mobs| mobs.set_state(mob, &next.encode()))
-                    {
-                        clear_move_retry(mob.id());
-                        ai.stop(mob);
-                    }
-                } else {
+            let arrived = move_to_retry_step(
+                due,
+                state,
+                || navigation_position(world, mob),
+                || {
                     let _ = ai.walk_to(mob, target.map(f64::from), 1.05);
-                }
+                },
+                || mob.horizontal_collision(),
+                || {
+                    ai.request_jump(mob);
+                },
+            );
+            if let Some(next) = arrived
+                && MOBS
+                    .get()
+                    .is_some_and(|mobs| mobs.set_state(mob, &next.encode()))
+            {
+                clear_move_retry(mob.id());
+                ai.stop(mob);
             }
             false
         }
@@ -2922,8 +3134,14 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     let Some(mut state) = state(mob) else {
         return false;
     };
-    // The release checks the transient fleeing flag on both Hold and Follow.
-    // Do not let a held-post STOP cancel the escape navigation just issued.
+    if ((key == GUARD_TARGET && phase == goal_phase::TICK)
+        || (key == FOLLOW && phase == goal_phase::CAN_START))
+        && let Some(next) = reconcile_protect_target(world, mob, &state)
+    {
+        state = next;
+    }
+    // These source goals consult getFleeing(). In particular, do not let a
+    // standing hold order cancel the escape path on TICK or STOP.
     if (key == WANDER || (key == FOLLOW && state.order == Order::Follow))
         && runtime().get(&mob.id()).is_some_and(|rt| rt.fleeing)
     {
@@ -2954,9 +3172,16 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     if key == PROVISION_HORSE {
         return provision_horse(phase, world, mob, &state);
     }
+    if key == QUAFF {
+        return crate::shield::quaff::goal(phase, world, mob, &state);
+    }
     if key == SHIELD {
         return match phase {
             goal_phase::CAN_START | goal_phase::CONTINUE => true,
+            goal_phase::START => {
+                crate::shield::consumption::recover(mob, &state);
+                false
+            }
             goal_phase::TICK => {
                 crate::shield::tick(world, mob, &state);
                 false
@@ -3025,7 +3250,7 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
             result
         }
         FIGHT => fight(phase, world, mob, &state),
-        NOBLE_REST => crate::noble::rest(phase, world, mob, &state),
+        REST => crate::noble::rest(phase, world, mob, &state),
         UPKEEP => crate::upkeep::goal(phase, world, mob, &state),
         MOUNT => mount(phase, world, mob, &state),
         STRATEGIC_FIRE => strategic_fire(phase, world, mob, &state),
@@ -3035,5 +3260,330 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
         PATROL if state.route.is_some() => crate::routes::goal(phase, world, mob, &state),
         PATROL => crate::patrols::goal(phase, world, mob, &state),
         _ => false,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::idle_start_due;
+
+    #[test]
+    fn idle_goals_have_one_start_opportunity_per_second_for_either_selector_phase() {
+        for id in 0..20 {
+            for spawned in 0..20_u64 {
+                let chances = (20..40)
+                    .filter(|age| (age + id as u64).is_multiple_of(2))
+                    .filter(|age| idle_start_due(spawned + age, id))
+                    .count();
+                assert_eq!(chances, 1, "entity {id}, spawn tick {spawned}");
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod hold_retry_tests {
+    use super::{advance_hold_retry, advance_owner_follow_retry};
+
+    #[test]
+    fn owner_follow_refresh_changes_when_riding_without_shortening_other_orders() {
+        let mut next = 0;
+        assert!(advance_owner_follow_retry(&mut next, 91, true, false));
+        assert_eq!(next, 101);
+        assert!(!advance_owner_follow_retry(&mut next, 100, false, true));
+        assert!(advance_owner_follow_retry(&mut next, 101, false, true));
+        assert_eq!(next, 107);
+        assert!(!advance_owner_follow_retry(&mut next, 106, false, true));
+        assert!(advance_owner_follow_retry(&mut next, 107, false, false));
+        assert_eq!(next, 117);
+        assert!(advance_owner_follow_retry(&mut next, 110, true, true));
+        assert_eq!(next, 116);
+    }
+
+    #[test]
+    fn mounted_hold_refreshes_in_half_the_walk_interval() {
+        for (mounted, interval) in [(false, 10), (true, 5)] {
+            let mut remaining = 0;
+            assert!(advance_hold_retry(&mut remaining, mounted));
+            assert_eq!(remaining, interval);
+            for _ in 1..interval {
+                assert!(!advance_hold_retry(&mut remaining, mounted));
+            }
+            assert!(advance_hold_retry(&mut remaining, mounted));
+        }
+    }
+}
+
+#[cfg(test)]
+mod mount_search_tests {
+    use moddedmc_api::abi::EntityBody;
+
+    use super::overlaps_recruit_search;
+
+    #[test]
+    fn mount_discovery_uses_inflated_boxes_not_center_distance() {
+        let body = |min, max| EntityBody {
+            min,
+            max,
+            ..EntityBody::default()
+        };
+        let recruit = body([-0.3, 0.0, -0.3], [0.3, 1.8, 0.3]);
+        assert!(overlaps_recruit_search(
+            recruit,
+            body([29.5, 0.0, 29.5], [30.5, 1.6, 30.5])
+        ));
+        assert!(overlaps_recruit_search(
+            recruit,
+            body([32.2, 0.0, -0.5], [33.2, 1.6, 0.5])
+        ));
+        assert!(!overlaps_recruit_search(
+            recruit,
+            body([32.3, 0.0, -0.5], [33.3, 1.6, 0.5])
+        ));
+        assert!(!overlaps_recruit_search(
+            recruit,
+            body([-0.5, 34.0, -0.5], [0.5, 35.6, 0.5])
+        ));
+    }
+}
+
+#[cfg(test)]
+mod shared_escort_tests {
+    use super::{Aggression, Class, Factions, Order, Recruit, can_attack_recruit};
+    use crate::orders::TargetOrder::Protect;
+
+    #[test]
+    fn different_owners_cannot_attack_another_recruit_protecting_the_same_target() {
+        let factions = Factions::default();
+        let mut first = Recruit::new(Class::Recruit, [0.; 3]);
+        let mut second = Recruit::new(Class::Recruit, [0.; 3]);
+        first.owner = Some([1; 16]);
+        second.owner = Some([2; 16]);
+        first.aggression = Aggression::Aggressive;
+        second.aggression = Aggression::Aggressive;
+        assert!(can_attack_recruit(&first, &second, &factions, 0, false));
+
+        first.order = Order::Protect;
+        first.target_order = Some(Protect([3; 16]));
+        second.order = Order::Protect;
+        second.target_order = Some(Protect([3; 16]));
+        assert!(!can_attack_recruit(&first, &second, &factions, 0, false));
+        assert!(!can_attack_recruit(&second, &first, &factions, 0, true));
+
+        second.target_order = Some(Protect([4; 16]));
+        assert!(can_attack_recruit(&first, &second, &factions, 0, false));
+        second.order = Order::Wander;
+        second.target_order = None;
+        assert!(can_attack_recruit(&first, &second, &factions, 0, true));
+    }
+}
+
+#[cfg(test)]
+mod move_retry_tests {
+    use super::{Class, Order, Recruit, explicit_move_retry_due, move_to_retry_step};
+    use std::cell::RefCell;
+
+    #[test]
+    fn explicit_move_retry_uses_six_mounted_and_ten_on_foot_ticks() {
+        let mut next = 0;
+        assert!(explicit_move_retry_due(&mut next, 91, true, false));
+        assert_eq!(next, 101);
+        assert!(!explicit_move_retry_due(&mut next, 100, false, true));
+        assert!(explicit_move_retry_due(&mut next, 101, false, true));
+        assert_eq!(next, 107);
+        assert!(!explicit_move_retry_due(&mut next, 106, false, true));
+        assert!(explicit_move_retry_due(&mut next, 107, false, false));
+        assert_eq!(next, 117);
+        assert!(explicit_move_retry_due(&mut next, 110, true, true));
+        assert_eq!(next, 116);
+    }
+
+    #[test]
+    fn explicit_move_only_jumps_during_due_unfinished_navigation() {
+        let mut recruit = Recruit::new(Class::Shieldman, [0.; 3]);
+        recruit.owner = Some([1; 16]);
+        recruit.move_to([10, 64, 10]);
+        // The live arrival test uses horizontal distance only: 3^2 + 1^2
+        // exactly 10 still moves, 3^2 is already within the post radius.
+        let far = Some([13., 80., 11.]);
+        let arrived = Some([13., 80., 10.]);
+        for (due, position, touch, expected, steps) in [
+            (false, far, Some(true), false, &[][..]),
+            (false, arrived, Some(true), false, &[][..]),
+            (true, None, Some(true), false, &["position"][..]),
+            (
+                true,
+                far,
+                Some(true),
+                false,
+                &["position", "walk", "collision", "jump"][..],
+            ),
+            (
+                true,
+                far,
+                Some(false),
+                false,
+                &["position", "walk", "collision"][..],
+            ),
+            (
+                true,
+                far,
+                None,
+                false,
+                &["position", "walk", "collision"][..],
+            ),
+            (true, arrived, Some(true), true, &["position"][..]),
+        ] {
+            let calls = RefCell::new(Vec::new());
+            let result = move_to_retry_step(
+                due,
+                &recruit,
+                || {
+                    calls.borrow_mut().push("position");
+                    position
+                },
+                || calls.borrow_mut().push("walk"),
+                || {
+                    calls.borrow_mut().push("collision");
+                    touch
+                },
+                || calls.borrow_mut().push("jump"),
+            );
+            assert_eq!(calls.into_inner(), steps);
+            assert_eq!(result.is_some(), expected);
+            if let Some(result) = result {
+                assert_eq!(result.order, Order::Hold);
+                assert_eq!(result.move_target, None);
+                assert_eq!(
+                    result.anchor.map(f64::to_bits),
+                    [13., 80., 10.].map(f64::to_bits)
+                );
+                assert_eq!(result.owner, recruit.owner);
+            }
+            assert_eq!(recruit.move_target, Some([10, 64, 10]));
+            assert_eq!(recruit.order, Order::Wander);
+        }
+    }
+}
+
+#[cfg(test)]
+mod wander_jump_tests {
+    use super::{Class, Order, Recruit, goal_phase, ordinary_wander_jump};
+    use std::cell::RefCell;
+
+    #[test]
+    fn ordinary_wander_jump_requires_a_tick_without_mount_target_or_idle_path() {
+        let mut recruit = Recruit::new(Class::Recruit, [0.; 3]);
+        recruit.order = Order::Wander;
+        assert!(!ordinary_wander_jump(
+            &recruit,
+            goal_phase::START,
+            || panic!("non-tick mount read"),
+            || panic!("non-tick target read"),
+            || panic!("non-tick path read"),
+            || panic!("non-tick collision read"),
+        ));
+        for (mounted, target, navigating, reads) in [
+            (true, false, true, &["mount"][..]),
+            (false, true, true, &["mount", "target"][..]),
+            (false, false, false, &["mount", "target", "path"][..]),
+        ] {
+            let seen = RefCell::new(Vec::new());
+            assert!(!ordinary_wander_jump(
+                &recruit,
+                goal_phase::TICK,
+                || {
+                    seen.borrow_mut().push("mount");
+                    mounted
+                },
+                || {
+                    seen.borrow_mut().push("target");
+                    target
+                },
+                || {
+                    seen.borrow_mut().push("path");
+                    navigating
+                },
+                || panic!("ineligible path collision read"),
+            ));
+            assert_eq!(seen.into_inner(), reads);
+        }
+    }
+
+    #[test]
+    fn ordinary_wander_jump_requires_positive_contact_on_the_actual_path() {
+        let mut recruit = Recruit::new(Class::Recruit, [0.; 3]);
+        recruit.order = Order::Wander;
+        for collision in [None, Some(false), Some(true)] {
+            let seen = RefCell::new(Vec::new());
+            assert_eq!(
+                ordinary_wander_jump(
+                    &recruit,
+                    goal_phase::TICK,
+                    || {
+                        seen.borrow_mut().push("mount");
+                        false
+                    },
+                    || {
+                        seen.borrow_mut().push("target");
+                        false
+                    },
+                    || {
+                        seen.borrow_mut().push("path");
+                        true
+                    },
+                    || {
+                        seen.borrow_mut().push("collision");
+                        collision
+                    },
+                ),
+                collision == Some(true)
+            );
+            assert_eq!(seen.into_inner(), ["mount", "target", "path", "collision"]);
+        }
+    }
+
+    #[test]
+    fn ordinary_wander_jump_does_not_observe_other_orders_and_active_roles() {
+        let mut recruit = Recruit::new(Class::Recruit, [0.; 3]);
+        recruit.order = Order::Wander;
+        let mut states = Vec::new();
+
+        let mut hold = recruit.clone();
+        hold.order = Order::Hold;
+        states.push(hold);
+        let mut rest = recruit.clone();
+        rest.rest_requested = true;
+        states.push(rest);
+        let mut move_to = recruit.clone();
+        move_to.move_to([10, 60, 10]);
+        states.push(move_to);
+        let mut mount = recruit.clone();
+        mount.target_order = Some(crate::orders::TargetOrder::Mount([1; 16], 20));
+        states.push(mount);
+        let mut route = recruit.clone();
+        route.route = crate::routes::ActiveRoute::decode(&[0; 18]);
+        assert!(route.route.is_some());
+        states.push(route);
+        let mut army = recruit.clone();
+        army.army_leader = Some(([2; 16], 1));
+        states.push(army);
+        let mut patrol = recruit.clone();
+        patrol.patrol = crate::patrols::Patrol::decode(&[1, 0, 0, 0, 0, 0, 0]);
+        assert!(patrol.patrol.is_some());
+        states.push(patrol);
+        recruit.mission = Some(crate::special::Mission::Scout { seconds: 10 });
+        states.push(recruit);
+
+        for state in states {
+            assert!(!ordinary_wander_jump(
+                &state,
+                goal_phase::TICK,
+                || panic!("ineligible wander mount read"),
+                || panic!("ineligible wander target read"),
+                || panic!("ineligible wander navigation read"),
+                || panic!("ineligible wander collision read"),
+            ));
+        }
     }
 }

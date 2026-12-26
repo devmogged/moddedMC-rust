@@ -8,7 +8,7 @@ use fastnbt::Value;
 use moddedmc_api::{
     InterfaceUnavailable,
     content::World,
-    entities::{ENTITY_ALIVE, Entity},
+    entities::{ENTITY_ALIVE, Entity, EntityBody},
     mobs::{self, VillagerReputation},
     tick_count,
 };
@@ -123,15 +123,74 @@ fn defender_class(roll: u8) -> Class {
     }
 }
 
-fn counts(world: World<'_>, at: [f64; 3], radius: f64) -> (usize, usize, usize) {
+/// The source village conversions inflate the actual candidate AABB, not
+/// its feet position. A point-centered census can omit an existing actor
+/// just inside the expanded upper or side face.
+fn inflated_body(body: Option<EntityBody>, radius: f64) -> Option<([f64; 3], [f64; 3])> {
+    let body = body?;
+    if body
+        .min
+        .iter()
+        .zip(&body.max)
+        .any(|(min, max)| !min.is_finite() || !max.is_finite() || min > max)
+    {
+        return None;
+    }
+    Some((body.min.map(|n| n - radius), body.max.map(|n| n + radius)))
+}
+
+fn noble_neighborhood_allows(
+    body: Option<EntityBody>,
+    census: impl FnOnce([f64; 3], [f64; 3]) -> (usize, usize, usize),
+) -> bool {
+    let Some((min, max)) = inflated_body(body, 100.) else {
+        return false;
+    };
+    let (villagers, nobles, _) = census(min, max);
+    villagers >= 7 && nobles == 0
+}
+
+fn golem_neighborhood_count(
+    body: Option<EntityBody>,
+    census: impl FnOnce([f64; 3], [f64; 3]) -> (usize, usize, usize),
+) -> Option<usize> {
+    let (min, max) = inflated_body(body, 32.)?;
+    Some(census(min, max).2)
+}
+
+fn current_body(world: World<'_>, id: i32, uuid: [u8; 16]) -> Option<EntityBody> {
+    let (entities, mobs) = (ENTITIES.get()?, MOBS.get()?);
+    entities
+        .with_entity(world, id, |mob| {
+            if mobs.uuid(mob) != Some(uuid) {
+                return None;
+            }
+            mob.body()
+        })
+        .flatten()
+}
+
+fn current_noble_neighborhood_allows(world: World<'_>, id: i32, uuid: [u8; 16]) -> bool {
+    noble_neighborhood_allows(current_body(world, id, uuid), |min, max| {
+        counts(world, min, max)
+    })
+}
+
+fn current_golem_neighborhood_count(world: World<'_>, id: i32, uuid: [u8; 16]) -> Option<usize> {
+    golem_neighborhood_count(current_body(world, id, uuid), |min, max| {
+        counts(world, min, max)
+    })
+}
+
+fn counts(world: World<'_>, min: [f64; 3], max: [f64; 3]) -> (usize, usize, usize) {
     let (Some(entities), Some(mobs)) = (ENTITIES.get(), MOBS.get()) else {
         return (0, 0, 0);
     };
     let mut count = (0, 0, 0);
     for id in entities.entities_matching(
         world,
-        at.map(|n| n - radius),
-        at.map(|n| n + radius),
+        min,
+        max,
         -1,
         moddedmc_api::entities::ENTITY_HANGING
             | moddedmc_api::entities::ENTITY_PUSH_IGNORED
@@ -222,16 +281,14 @@ pub(crate) fn tick(world: World<'_>) {
                     now,
                 )
             };
-            if ready {
-                let (villagers, nobles, _) = counts(world, at, 100.);
-                if villagers >= 7 && nobles == 0 {
-                    let state = Recruit::new_in_world(Class::Noble, at, world);
-                    let _ =
-                        units::spawn_natural_replacement(world, id, uuid, state, snapshot, true);
-                }
+            if ready && current_noble_neighborhood_allows(world, id, uuid) {
+                let state = Recruit::new_in_world(Class::Noble, at, world);
+                let _ = units::spawn_natural_replacement(world, id, uuid, state, snapshot, true);
             }
         } else {
-            let (_, _, recruits) = counts(world, at, 32.);
+            let Some(recruits) = current_golem_neighborhood_count(world, id, uuid) else {
+                continue;
+            };
             if recruits >= config::max_village_recruits() {
                 let _ = entities.with_entity(world, id, |mob| {
                     if mobs.uuid(mob) == Some(uuid)
@@ -255,5 +312,110 @@ pub(crate) fn tick(world: World<'_>) {
         && let Some(timers) = timers.as_mut()
     {
         timers.retain(|_, (_, last)| now.saturating_sub(*last) <= SCAN_INTERVAL);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{EntityBody, golem_neighborhood_count, noble_neighborhood_allows};
+
+    #[test]
+    fn noble_census_inflates_the_candidate_body_not_its_feet() {
+        let body = EntityBody {
+            min: [-0.25, 64., 9.75],
+            max: [0.25, 65.75, 10.25],
+            ..Default::default()
+        };
+        let assert_bounds = |min, max| {
+            assert_eq!(min, [-100.25, -36., -90.25]);
+            assert_eq!(max, [100.25, 165.75, 110.25]);
+        };
+        // The other noble intersects the expanded upper face but not the
+        // previous feet-centered census (whose upper face was at y=164).
+        let existing_noble = EntityBody {
+            min: [-0.25, 164.5, 9.75],
+            max: [0.25, 166.25, 10.25],
+            ..Default::default()
+        };
+        assert!(!noble_neighborhood_allows(Some(body), |min, max| {
+            assert_bounds(min, max);
+            let overlaps = (0..3).all(|axis| {
+                existing_noble.min[axis] < max[axis] && existing_noble.max[axis] > min[axis]
+            });
+            assert!(overlaps);
+            (7, usize::from(overlaps), 0)
+        }));
+        assert!(noble_neighborhood_allows(Some(body), |min, max| {
+            assert_bounds(min, max);
+            (7, 0, 0)
+        }));
+        assert!(!noble_neighborhood_allows(Some(body), |min, max| {
+            assert_bounds(min, max);
+            (6, 0, 0)
+        }));
+    }
+
+    #[test]
+    fn noble_census_does_not_query_without_a_valid_body() {
+        let never_query = |_, _| panic!("missing or invalid candidate body must not query");
+        assert!(!noble_neighborhood_allows(None, never_query));
+        for body in [
+            EntityBody {
+                min: [f64::NAN, 64., 10.],
+                max: [1., 65., 11.],
+                ..Default::default()
+            },
+            EntityBody {
+                min: [0., 64., 10.],
+                max: [f64::INFINITY, 65., 11.],
+                ..Default::default()
+            },
+            EntityBody {
+                min: [0., 64., 10.],
+                max: [1., 63., 11.],
+                ..Default::default()
+            },
+        ] {
+            assert!(!noble_neighborhood_allows(Some(body), never_query));
+        }
+    }
+
+    #[test]
+    fn golem_census_inflates_the_actual_body_and_counts_only_recruits() {
+        let body = EntityBody {
+            min: [-0.75, 64., 9.25],
+            max: [0.75, 66.625, 10.75],
+            ..Default::default()
+        };
+        // A recruit in this side sliver intersects the source's actual
+        // expanded box but not the old 32-block cube around the feet.
+        let recruit = EntityBody {
+            min: [32.25, 64., 9.75],
+            max: [32.75, 65.75, 10.25],
+            ..Default::default()
+        };
+        assert_eq!(
+            golem_neighborhood_count(Some(body), |min, max| {
+                assert_eq!(min, [-32.75, 32., -22.75]);
+                assert_eq!(max, [32.75, 98.625, 42.75]);
+                let overlaps = (0..3)
+                    .all(|axis| recruit.min[axis] < max[axis] && recruit.max[axis] > min[axis]);
+                assert!(overlaps);
+                (8, 3, usize::from(overlaps))
+            }),
+            Some(1)
+        );
+        assert_eq!(
+            golem_neighborhood_count(Some(body), |_, _| (8, 3, 0)),
+            Some(0)
+        );
+        let never_query = |_, _| panic!("missing or invalid golem body must not query");
+        assert_eq!(golem_neighborhood_count(None, never_query), None);
+        let invalid = EntityBody {
+            min: [0., 64., 10.],
+            max: [f64::NAN, 65., 11.],
+            ..Default::default()
+        };
+        assert_eq!(golem_neighborhood_count(Some(invalid), never_query), None);
     }
 }

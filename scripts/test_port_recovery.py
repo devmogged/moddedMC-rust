@@ -37,6 +37,80 @@ class RecoveryTest(unittest.TestCase):
                     self.assertIn("Marker:47", boot)
                     self.assertIn(r"block data: \[\]", boot)
 
+    def test_two_party_handoff_observes_owner_and_ledger_on_both_boots(self):
+        spec = TESTS / "fixtures/recruits-unit-handoff.toml"
+        self.assertEqual(port_recovery.generate(spec, TESTS / "scenarios", False), [])
+        row = tomllib.loads(spec.read_text(encoding="utf-8"))
+        cases = port_recovery.render(row)
+        self.assertEqual(len(cases), 4)
+        for name, raw in cases.items():
+            script = raw.decode()
+            self.assertEqual(script.count("bot cmd recruits transfer @e[tag=charge,limit=1] bob"), 1)
+            before = name.endswith("-before-transfer-commit.txt")
+            for boot in script.rsplit("\nstart\n", 2)[1:]:
+                for player, count in (("alice", int(before)), ("bob", int(not before))):
+                    self.assertEqual(boot.count(f"botstart {player}\n"), 1)
+                    session = boot.split(f"botselect {player}\n", 1)[1].split("\nbotselect ", 1)[0]
+                    self.assertIn(f"bot cmd recruits status\nawait 15 Your {count} loaded recruits", session)
+                    self.assertIn(f"getUnitsCount {player}\n", boot)
+                    self.assertIn(rf"{player}\ has\ {count}\ recruits$", boot)
+                self.assertEqual(boot.count("bot quit\n"), 2)
+
+    def test_handoff_computes_nonempty_recipient_and_escapes_literal_reply(self):
+        row = tomllib.loads((TESTS / "fixtures/recruits-unit-handoff.toml").read_text(encoding="utf-8"))
+        handoff = row["handoff"] | {"totals": [9, 3], "amount": 4, "reply": "{player}: {count} unit(s)."}
+        cases = port_recovery.render(row | {"handoff": handoff})
+        script = cases["recruits-unit-handoff-normal.txt"].decode()
+        self.assertIn(r"alice:\ 5\ unit\(s\)\.$", script)
+        self.assertIn(r"bob:\ 7\ unit\(s\)\.$", script)
+
+    def test_handoff_refuses_aliases_unobservable_balances_and_extra_triggers(self):
+        row = tomllib.loads((TESTS / "fixtures/recruits-unit-handoff.toml").read_text(encoding="utf-8"))
+        for invalid in ({"recipient": "ALICE"}, {"source": "alice\nstop"}, {"source": "a" * 17},
+                        {"totals": [True, 0]}, {"totals": [1]}, {"totals": [1, -1]},
+                        {"totals": [1, 2**31 - 1]}, {"amount": 0}, {"amount": False}, {"amount": 2},
+                        {"reply": "{player} has units"}, {"reply": "{player} {count} {unknown}"},
+                        {"reply": "{player} has {count}\tunits"}, {"query": "get\nstop"},
+                        {"query": "get " + "a" * 125}, {"extra": 0}):
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                port_recovery.render(row | {"handoff": row["handoff"] | invalid})
+        for invalid in ({"trigger": "bot cmd transfer bob"}, {"trigger": row["trigger"] + "\nstop"},
+                        {"before": "cmd say OK"}, {"after": "botstart bob\nawait 10 joined as bob"},
+                        {"after": row["after"] + row["trigger"].replace("{recipient}", "bob")},
+                        {"load": "start-crash host_before_transfer_commit"}, {"drop": False}):
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                port_recovery.render(row | invalid)
+
+    def test_manual_visit_checks_frozen_decision_then_live_retry_without_reissue(self):
+        spec = TESTS / "fixtures/recruits-upkeep-split.toml"
+        self.assertEqual(port_recovery.generate(spec, TESTS / "scenarios", False), [])
+        row = tomllib.loads(spec.read_text(encoding="utf-8"))
+        cases = port_recovery.render(row)
+        self.assertEqual(len(cases), 4)
+        for name, raw in cases.items():
+            script = raw.decode()
+            self.assertEqual(script.count("bot cmd recruits upkeep "), 1)
+            self.assertEqual(script.count("cmd tick unfreeze"), 1)
+            frozen, live = script.split("\nstart frozen\n")[1].split("cmd tick unfreeze\n")
+            first = ("settled" if name.endswith("-normal.txt") else
+                     "before" if name.endswith("-before-transfer-commit.txt") else "after")
+            self.assertEqual(frozen.strip(), row[first].strip())
+            self.assertEqual(live.count(row["settled"].strip()), 2)
+            self.assertIn("\nstart\n" + row["settled"].strip() + "\nstop\n", live)
+
+    def test_manual_retry_rejects_other_modes_and_uncontrolled_ticks(self):
+        row = tomllib.loads((TESTS / "fixtures/recruits-upkeep-split.toml").read_text(encoding="utf-8"))
+        for extra in ({"resume": True}, {"drop": True}, {"machine": {}}, {"handoff": {}},
+                      {"before": "cmd tick unfreeze\nawait 15 OK"}, {"settled": []},
+                      {"settled": "cmd say OK"}, {"settled": "start\nawait 10 OK"},
+                      {"settled": "config-file a.json b.json\nawait 10 OK"}, {"mods": ["../bad"]}):
+            with self.subTest(extra=extra), self.assertRaises(ValueError):
+                port_recovery.render(row | extra)
+        with self.assertRaises(ValueError):
+            port_recovery.render(row, settled="await 15 ignored")
+        with self.assertRaises(ValueError):
+            port_recovery.render(row, automatic=True)
+
     def test_overflow_fixtures_match(self):
         spec = TESTS / "fixtures/storagenetwork-overflow.toml"
         self.assertEqual(port_recovery.generate(spec, TESTS / "scenarios", False), [])

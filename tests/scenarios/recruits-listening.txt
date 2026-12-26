@@ -1,0 +1,110 @@
+# -Seed 1799152104185914547
+# Recruits 1.15.2 MessageListen: a muted guard remains owned, stays at its
+# post through restart and ignores broadcasts until re-enabled by its owner.
+mods target\mods\recruits.mmc
+start
+expect moddedmc: loaded recruits
+cmd forceload add 1020 1020 1036 1036
+await-cmd 60 ^Test passed$ && execute if loaded 1020 101 1020 if loaded 1020 101 1036 if loaded 1036 101 1020 if loaded 1036 101 1036
+cmd difficulty peaceful
+cmd fill 1020 101 1020 1036 108 1036 minecraft:air
+cmd fill 1020 100 1020 1036 100 1036 minecraft:stone
+cmd setblock 1025 101 1028 recruits:recruit_block
+await 20 Changed the block
+botstart alice
+await 30 \[bot\] joined as alice
+bot physics manual
+await 10 \[bot\] did: physics manual
+cmd op alice
+cmd gamemode survival alice
+cmd tp alice 1026.5 101 1025.5
+await-cmd 30 ^Test passed\. Count: 1$ && execute positioned 1026.5 101 1025.5 if entity @a[name=alice,distance=..0.5]
+cmd summon minecraft:villager 1026.5 101 1026.5 {NoAI:1b,Age:0}
+cmd item replace entity alice hotbar.0 with minecraft:emerald 4
+await 15 Replaced a slot on alice
+bot hotbar 0
+bot use 1025 101 1028
+await 25 Recruited a recruits:recruit for 4 minecraft:emerald
+await-cmd 30 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:recruit"}}},limit=1]
+cmd tag @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:recruit"}}},limit=1] add post_guard
+await 15 Added tag 'post_guard'
+bot cmd recruits group blue assign
+await 15 Order assign: updated 1/1
+bot cmd recruits group blue hold-here
+await 15 Order hold-here: updated 1/1
+cmd tp alice 1034.5 101 1025.5
+await-cmd 30 ^Test passed\. Count: 1$ && execute positioned 1026.5 101 1025.5 if entity @e[tag=post_guard,distance=..1]
+botstart bob
+await 30 \[bot\] joined as bob
+bot physics manual
+await 10 \[bot\] did: physics manual
+cmd op bob
+cmd gamemode survival bob
+cmd tp bob 1031.5 101 1025.5
+await-cmd 30 ^Test passed\. Count: 1$ && execute positioned 1031.5 101 1025.5 if entity @a[name=bob,distance=..1]
+botselect bob
+bot cmd recruits ignore-orders @e[tag=post_guard,limit=1]
+await 15 Updated 0 owned recruits
+botselect alice
+bot cmd recruits group blue neutral
+await 15 Order neutral: updated 1/1
+bot cmd recruits ignore-orders @e[tag=post_guard,limit=1]
+await 15 Updated 1 owned recruits
+botselect bob
+bot cmd recruits listen @e[tag=post_guard,limit=1]
+await 15 Updated 0 owned recruits
+bot quit
+botselect alice
+bot cmd recruits group blue status
+await 15 Your 1 loaded recruits
+bot cmd recruits follow
+await 15 Order follow: updated 0/0
+bot cmd recruits group blue clear-target
+await 15 Order clear-target: updated 0/0
+bot cmd recruits group blue protect-entity alice
+await 15 Updated 0 owned recruits
+bot cmd recruits group blue formation-follow line
+await 15 Formation line: updated 0, queued 0 for unloaded recruits \(0 selected\)
+cmd save-all flush
+await 60 Saved the game
+cmd tp alice 1536.5 160 1536.5
+await-cmd 60 ^Test passed && execute if entity @a[name=alice,x=1536.5,y=160,z=1536.5,distance=..1]
+# The guard is still loaded here, but outside the 100-block command box.
+cmd execute if entity @e[tag=post_guard]
+await 15 ^Test passed\. Count: 1$
+bot cmd recruits listen @e[tag=post_guard,limit=1]
+await 15 Updated 0 owned recruits
+cmd forceload remove 1020 1020 1036 1036
+await 20 Unmarked 4 chunks
+bot quit
+stop
+start
+botstart alice
+await 30 \[bot\] joined as alice
+bot physics manual
+await 10 \[bot\] did: physics manual
+await-cmd 60 ^Test passed && execute if entity @a[name=alice,x=1536.5,y=160,z=1536.5,distance=..2]
+await-cmd 60 ^Test passed$ && execute unless loaded 1026 101 1025
+bot cmd recruits group blue formation-follow line
+await 15 Formation line: updated 0, queued 0 for unloaded recruits \(0 selected\)
+bot cmd recruits group blue follow
+await 15 Order follow: updated 0/0
+cmd forceload add 1020 1020 1036 1036
+await-cmd 60 ^Test passed$ && execute if loaded 1020 101 1020 if loaded 1020 101 1036 if loaded 1036 101 1020 if loaded 1036 101 1036
+cmd tp alice 1034.5 101 1025.5
+await-cmd 30 ^Test passed\. Count: 1$ && execute positioned 1034.5 101 1025.5 if entity @a[name=alice,distance=..1]
+await-cmd 60 ^Test passed\. Count: 1$ && execute positioned 1026.5 101 1025.5 if entity @e[tag=post_guard,distance=..1]
+bot cmd recruits group blue status
+await 15 Your 1 loaded recruits
+bot cmd recruits group blue follow
+await 15 Order follow: updated 0/0
+cmd tp @e[tag=post_guard,limit=1] 1029.5 101 1025.5
+await-cmd 30 ^Test passed\. Count: 1$ && execute positioned 1026.5 101 1025.5 if entity @e[tag=post_guard,distance=..1]
+bot cmd recruits listen @e[tag=post_guard,limit=1]
+await 15 Updated 1 owned recruits
+bot cmd recruits group blue follow
+await 15 Order follow: updated 1/1
+await-cmd 30 ^Test passed\. Count: 1$ && execute at alice if entity @e[tag=post_guard,distance=..5]
+bot quit
+reject-log (?i)panic|panicked|duplicate.*uuid|\[bot\] error|Queued for \d+ additional group members
+stop

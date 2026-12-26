@@ -216,6 +216,23 @@ unsafe extern "C" fn request_jump(raw: EntityRef) -> bool {
     true
 }
 
+pub static PACK_ANIMAL: abi::PackAnimalV1 = abi::PackAnimalV1 {
+    size: size_of::<abi::PackAnimalV1>(),
+    chest_state: pack_animal_chest_state,
+};
+
+unsafe extern "C" fn pack_animal_chest_state(raw: EntityRef) -> i32 {
+    // SAFETY: the caller borrows an entity from the current game callback.
+    let Some(horse) = (unsafe { entity(raw) })
+        .and_then(EntityBase::get_mob)
+        .and_then(|mob| mob.as_abstract_horse())
+        .filter(|horse| horse.can_carry_chest())
+    else {
+        return -1;
+    };
+    i32::from(horse.has_chest())
+}
+
 unsafe extern "C" fn prepare_pack_animal(
     raw: EntityRef,
     holder: i32,

@@ -907,8 +907,93 @@ def machine_cases(row):
                   settled=f"{load}\n{done}", automatic=True)
 
 
+def handoff_cases(row):
+    """Verify a named source and recipient in the same decision as an ownership change."""
+    steps = ("load", "prepare", "trigger", "success", "before", "after")
+    if (set(row) != {"name", "mods", "handoff", *steps}
+            or any(not isinstance(row[k], str) or not row[k].strip() for k in steps)):
+        raise ValueError("expected handoff packages, setup, action and both owner observations")
+    handoff = row["handoff"]
+    if not isinstance(handoff, dict) or set(handoff) != {"source", "recipient", "totals", "amount", "query", "reply"}:
+        raise ValueError("invalid handoff fields")
+    source, recipient = handoff["source"], handoff["recipient"]
+    if (not all(isinstance(name, str) and re.fullmatch(r"[a-zA-Z0-9_]{1,16}", name)
+                for name in (source, recipient)) or source.lower() == recipient.lower()):
+        raise ValueError("expected two distinct player names")
+    totals, amount = handoff["totals"], handoff["amount"]
+    if (not isinstance(totals, list) or len(totals) != 2
+            or any(type(n) is not int or not 0 <= n < 2**31 for n in totals)
+            or type(amount) is not int or not 0 < amount <= totals[0] or totals[1] + amount >= 2**31):
+        raise ValueError("handoff must conserve two nonnegative account totals")
+    query, reply = handoff["query"], handoff["reply"]
+    if (not isinstance(query, str) or len(query) > 128
+            or not re.fullmatch(r"[a-zA-Z0-9_:-]+(?: [a-zA-Z0-9_-]+){0,7}", query)
+            or not isinstance(reply, str) or len(reply) > 128 or not reply.isprintable()
+            or reply.count("{player}") != 1 or reply.count("{count}") != 1
+            or re.search(r"[{}]", reply.replace("{player}", "").replace("{count}", ""))):
+        raise ValueError("expected a count command and literal {player} and {count} reply")
+    trigger = row["trigger"].strip()
+    if (not trigger.isprintable() or not re.fullmatch(r"bot cmd \S.* \{recipient\}", trigger)
+            or trigger.count("{recipient}") != 1):
+        raise ValueError("handoff requires one local command ending in {recipient}")
+    action = trigger.replace("{recipient}", recipient)
+    for field in steps:
+        if re.search(r"^\s*(?:botstart|bot\s+quit)\b", row[field], re.I | re.M):
+            raise ValueError("the handoff generator manages both player sessions")
+        if any(line.split() == action.split() for line in row[field].splitlines()):
+            raise ValueError("the handoff action belongs only in the trigger")
+    for field in ("before", "after", "success"):
+        if not re.search(r"^\s*(?:await-cmd|await|expect|bot expect)\s", row[field], re.M):
+            raise ValueError(f"{field}: expected a gameplay observation in addition to the counts")
+
+    def accounts(counts):
+        result = [f"botselect {source}"]
+        for name, count in zip((source, recipient), counts):
+            message = reply.replace("{player}", name).replace("{count}", str(count))
+            result += [f"bot cmd {query} {name}", rf"await 15 ^\[bot\] chat: {re.escape(message)}$"]
+        return "\n".join(result)
+
+    load = [row["load"].strip()]
+    for name in (source, recipient):
+        load += [f"botstart {name}", rf"await 45 \[bot\] joined as {name}\b",
+                 "bot physics manual", r"await 10 \[bot\] did: physics manual"]
+    load.append(f"botselect {source}")
+    start = "\n".join(load)
+    finish = f"botselect {recipient}\nbot quit\nbotselect {source}\nbot quit"
+    before = accounts(totals)
+    after = accounts([totals[0] - amount, totals[1] + amount])
+    # The trigger is issued once. In particular, never repeat it on a recovery boot.
+    return render(dict(
+        name=row["name"], mods=row["mods"],
+        prepare="\n".join((start, row["prepare"].strip(), before, finish)),
+        trigger="\n".join((start, row["before"].strip(), before, action)),
+        success="\n".join((row["success"].strip(), after, finish)),
+        before="\n".join((start, row["before"].strip(), before, finish)),
+        after="\n".join((start, row["after"].strip(), after, finish)),
+    ))
+
+
 def render(row, *, settled=None, automatic=False):
     """Only local fixtures supply commands. Never take executable steps from release metadata."""
+    if "unattended" in row:
+        from port_unattended_recovery import unattended
+        case = dict(row)
+        options = case.pop("unattended")
+        if set(case) != {"name", "mods", "prepare", "trigger", "before", "after", "settled", "success"}:
+            raise ValueError("unattended recovery requires a plain manual transfer with settled observations")
+        cases = render(case, settled=settled, automatic=automatic)  # Validate all ordinary phases first.
+        cases[f"{case['name']}-unattended-before-transfer-commit.txt"] = encode_steps(
+            unattended(case, options, package_line(case)))
+        return cases
+    manual_retry = "settled" in row
+    observations = ("before", "after", "success")
+    if manual_retry:
+        if (automatic or settled is not None
+                or set(row) != {"name", "mods", "prepare", "trigger", *observations, "settled"}):
+            raise ValueError("settled steps require one plain, manually triggered transfer")
+        observations += ("settled",)
+    if "handoff" in row:
+        return handoff_cases(row)
     if "menu" in row:
         return menu_cases(row)
     if "trade" in row:
@@ -939,7 +1024,7 @@ def render(row, *, settled=None, automatic=False):
     if "machine" in row:
         return machine_cases(row)
     if (set(row) - {"name", "mods", "prepare", "trigger", "before", "after", "success", "drop",
-                    "names", "balances", "cells", "player_items", "load", "resume", "reverse_trigger"}
+                    "names", "balances", "cells", "player_items", "load", "resume", "reverse_trigger", "settled"}
             or type(row.get("drop", False)) is not bool):
         raise ValueError("expected a case name and native packages")
     mods = package_line(row)
@@ -968,7 +1053,7 @@ def render(row, *, settled=None, automatic=False):
         quit_player = "bot quit"
 
     blocks = {}
-    for field in ("prepare", "trigger", "before", "after", "success"):
+    for field in ("prepare", "trigger", *observations):
         if automatic and field == "trigger":
             continue
         source = row.get(field, "")
@@ -984,9 +1069,13 @@ def render(row, *, settled=None, automatic=False):
             else:
                 source = join(load, source, checks[field])
         blocks[field] = fixture_steps(field, source)
-    for field in ("before", "after", "success"):
+        if manual_retry and re.search(r"^\s*cmd\s+/?tick\b", source, re.I | re.M):
+            raise ValueError(f"{field}: the generator controls the frozen observation")
+    for field in observations:
         if not re.search(r"^\s*(?:await-cmd|await|expect|bot expect)\s", blocks[field], re.M):
             raise ValueError(f"{field}: expected an observation")
+    if manual_retry:
+        settled = blocks["settled"]
     result = {}
     for point in points:
         suffix = names.get(point, point.removeprefix("host_").replace("_", "-"))
@@ -1009,6 +1098,11 @@ def render(row, *, settled=None, automatic=False):
             steps.extend([f"start-crash {point}", blocks["trigger"], "await-crash",
                           f"expect injected process termination at {point}"])
         outcome = blocks["before" if point == TRANSFER[0] else "after"]
+        if manual_retry:
+            # A player can start a visit whose first journal decision is only
+            # part of the action. Inspect that decision before a live retry.
+            frozen = settled if point == "normal" else outcome
+            outcome = join(frozen, "cmd tick unfreeze", settled)
         # The second boot detects a decision or ground output replayed after acknowledgement.
         for boot in range(2):
             # Auto-transfers may resume before the first console command.

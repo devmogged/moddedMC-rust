@@ -41,6 +41,14 @@ pub(crate) fn initialize() -> Result<(), InterfaceUnavailable> {
     Ok(())
 }
 
+// Reuse the configured ticket provider. A disabled loader must not be
+// bypassed by the map, and the destination needs no simulated neighbors.
+pub(crate) fn map_ticket(dimension: &str, x: i32, z: i32) -> Option<ChunkTicket> {
+    TICKETS
+        .get()?
+        .acquire(dimension, x.div_euclid(16), z.div_euclid(16), 0, false)
+}
+
 // AbstractChunkLoaderEntity is the superclass of Messenger and AbstractLeader
 // (Commander/PatrolLeader and Captain), not every ICompanion implementation.
 fn loads_chunks(class: Class) -> bool {

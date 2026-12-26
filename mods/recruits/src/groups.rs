@@ -103,6 +103,12 @@ struct Member {
     dismiss_keep_team: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     formation_index: Option<u16>,
+    #[serde(default, skip_serializing_if = "is_false")]
+    ignores_orders: bool,
+}
+
+fn is_false(value: &bool) -> bool {
+    !value
 }
 
 impl Member {
@@ -116,6 +122,7 @@ impl Member {
             orders: [None; 3],
             dismiss_keep_team: None,
             formation_index: state.formation_index,
+            ignores_orders: !state.listens_to_owner(),
         })
     }
 
@@ -187,6 +194,17 @@ pub(crate) enum ArmyOrder {
 }
 
 impl ArmyOrder {
+    // MessageDisbandGroup and MessageApplyNoGroup edit the roster, not
+    // the army's current movement or combat order. A leader resupply is
+    // also an existing assignment, not a new player broadcast.
+    fn accepts(self, listening: bool) -> bool {
+        listening
+            || matches!(
+                self,
+                Self::Disband { .. } | Self::Ungroup | Self::Resupply { .. }
+            )
+    }
+
     fn slot(self) -> usize {
         match self {
             Self::Aggression(_) => 1,
@@ -245,7 +263,8 @@ impl ArmyOrder {
     }
 
     fn update(self, world: World<'_>, mob: Entity<'_>, state: &mut Recruit) -> Option<bool> {
-        if crate::special::delivering(state)
+        if !self.accepts(state.listening)
+            || crate::special::delivering(state)
             || (state.army_leader.is_some()
                 && !matches!(self, Self::Ungroup | Self::Resupply { .. }))
         {
@@ -338,6 +357,7 @@ impl ArmyOrder {
                         dimension: world.dimension_id()?.to_owned(),
                         cooldown: 0,
                         forced: true,
+                        food_collected: 0,
                         entity,
                     },
                 );
@@ -568,6 +588,7 @@ pub(crate) fn queue_order(
     let mut queued = 0;
     for (uuid, member) in &mut groups.members {
         if member.owner == owner
+            && order.accepts(!member.ignores_orders)
             && selection.contains(member.group)
             && member.dimension == dimension
         {
@@ -595,6 +616,7 @@ pub(crate) fn formation_members(
             .filter(|(_, member)| {
                 member.owner == owner
                     && member.dimension == dimension
+                    && !member.ignores_orders
                     && selection.contains(member.group)
                     && member.dismiss_keep_team.is_none()
             })
@@ -634,6 +656,7 @@ pub(crate) fn queue_formation(
         if let Some(member) = groups.members.get_mut(&crate::unit_counts::id(*uuid))
             && member.owner == owner
             && member.dimension == dimension
+            && !member.ignores_orders
             && selection.contains(member.group)
             && member.dismiss_keep_team.is_none()
         {
@@ -687,6 +710,7 @@ pub(crate) fn needs_reconcile(world: World<'_>, mob: Entity<'_>, state: &Recruit
                 || member.group != group
                 || member.epoch != state.ownership_epoch
                 || member.formation_index != state.formation_index
+                || member.ignores_orders == state.listens_to_owner()
                 || world.dimension_id() != Some(member.dimension.as_str())
                 || member.dismiss_keep_team.is_some()
                 || member.orders.iter().any(Option::is_some)
@@ -1026,6 +1050,43 @@ fn assign_one(
         .unwrap_or(false)
 }
 
+// Keep the group record and entity image in the same transaction. Otherwise
+// an unloaded, muted recruit could receive a queued order on its next load.
+pub(crate) fn set_listening(
+    world: World<'_>,
+    mob: Entity<'_>,
+    mut state: Recruit,
+    listening: bool,
+) -> bool {
+    if state.listening == listening {
+        return true;
+    }
+    let _edit = EDIT.lock().unwrap_or_else(PoisonError::into_inner);
+    let (Some(mobs), Some(saved), Some(key), Some(uuid)) =
+        (MOBS.get(), SAVED.get(), KEY.get(), member_key(mob))
+    else {
+        return false;
+    };
+    let Some(expected) = mobs.state(mob) else {
+        return false;
+    };
+    if Recruit::decode(&expected).as_ref() != Some(&state) {
+        return false;
+    }
+    state.listening = listening;
+    let before = saved.read(&world, *key);
+    let Some(mut groups) = before.as_ref().map_or_else(
+        || Some(Groups::default()),
+        |bytes| serde_json::from_slice::<Groups>(bytes).ok(),
+    ) else {
+        return false;
+    };
+    if !record(&mut groups, uuid, Member::from_state(world, &state)) {
+        return mobs.set_state(mob, &state.encode());
+    }
+    commit_state(world, mob, &groups, &state, &expected, before.as_deref())
+}
+
 fn commit_state(
     world: World<'_>,
     mob: Entity<'_>,
@@ -1363,4 +1424,97 @@ pub(crate) fn menu_click(player: &moddedmc_api::Player<'_>, action: &str) {
         show_editor(player, &groups, owner, id, feedback);
         Some(())
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{ArmyOrder, Groups, Member, Selection};
+
+    #[test]
+    fn chained_group_merge_keeps_owner_scoped_aliases_on_reload() {
+        let owner = [17; 16];
+        let foreign_owner = [29; 16];
+        let mut groups = Groups::default();
+        let a = groups.create(owner, "scouts").unwrap().id;
+        let b = groups.create(owner, "supply").unwrap().id;
+        let c = groups.create(owner, "vanguard").unwrap().id;
+        let foreign = groups.create(foreign_owner, "scouts").unwrap().id;
+
+        assert_eq!(groups.merge(owner, "scouts", "supply").unwrap().id, b);
+        assert_eq!(groups.merge(owner, "supply", "vanguard").unwrap().id, c);
+
+        let bytes = serde_json::to_vec(&groups).unwrap();
+        let mut reloaded: Groups = serde_json::from_slice(&bytes).unwrap();
+        let selection = Selection::named(reloaded.get(owner, "vanguard").unwrap());
+        assert_eq!(selection.id, c);
+        assert_eq!(selection.aliases, [b, a]);
+        assert!([a, b, c].into_iter().all(|id| selection.contains(id)));
+        assert!(!selection.contains(foreign));
+        assert!(reloaded.get(owner, "scouts").is_none());
+        assert!(reloaded.get(owner, "supply").is_none());
+        assert_eq!(reloaded.get(foreign_owner, "scouts").unwrap().id, foreign);
+
+        assert!(reloaded.merge(owner, "vanguard", "vanguard").is_none());
+        assert!(reloaded.merge(owner, "scouts", "vanguard").is_none());
+        assert!(
+            reloaded
+                .merge(foreign_owner, "scouts", "vanguard")
+                .is_none()
+        );
+        assert_eq!(serde_json::to_vec(&reloaded).unwrap(), bytes);
+    }
+
+    #[test]
+    fn delayed_member_orders_reload_without_admitting_stale_ownership() {
+        let original = Member {
+            owner: [17; 16],
+            epoch: 23,
+            dimension: "minecraft:overworld".to_owned(),
+            group: [1; 16],
+            previous_group: None,
+            orders: [None; 3],
+            dismiss_keep_team: None,
+            formation_index: None,
+            ignores_orders: false,
+        };
+        let mut pending = original.clone();
+        pending.move_to([2; 16]);
+        pending.move_to([3; 16]);
+        pending.queue(ArmyOrder::Move([8, 64, -8]));
+        pending.queue(ArmyOrder::Aggression(1));
+        pending.queue(ArmyOrder::Shield(true));
+        pending.queue(ArmyOrder::Move([16, 64, -16]));
+
+        let key = crate::unit_counts::id([97; 16]);
+        let mut groups = Groups::default();
+        groups.members.insert(key.clone(), pending);
+        let bytes = serde_json::to_vec(&groups).unwrap();
+        let reloaded: Groups = serde_json::from_slice(&bytes).unwrap();
+        let member = reloaded.members.get(&key).unwrap();
+
+        assert_eq!(member.group, [3; 16]);
+        assert_eq!(member.previous_group, Some(original.group));
+        assert_eq!(
+            member.orders,
+            [
+                Some(ArmyOrder::Aggression(1)),
+                Some(ArmyOrder::Shield(true)),
+                Some(ArmyOrder::Move([16, 64, -16])),
+            ]
+        );
+        assert!(member.matches(&original));
+        let mut candidate = original.clone();
+        candidate.group = [3; 16];
+        assert!(member.matches(&candidate));
+        for group in [[2; 16], [4; 16]] {
+            candidate.group = group;
+            assert!(!member.matches(&candidate));
+        }
+        candidate.group = original.group;
+        candidate.epoch += 1;
+        assert!(!member.matches(&candidate));
+        candidate.epoch = original.epoch;
+        candidate.owner = [29; 16];
+        assert!(!member.matches(&candidate));
+    }
 }

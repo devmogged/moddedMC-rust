@@ -1,0 +1,140 @@
+# -Seed 1799152104185914547
+# A claim centered at chunk x=66 covers x=1024..1103. A nonmember must
+# not empty a bucket across its west edge by targeting the outside column.
+config-file ../fixtures/recruits-claims.json recruits/server.json
+mods target\mods\recruits.mmc
+start
+expect moddedmc: loaded recruits
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1016 1024 1059 1035
+await-cmd 60 ^Test passed$ && execute if loaded 1016 101 1024 if loaded 1024 101 1024 if loaded 1040 101 1024 if loaded 1056 101 1024
+cmd fill 1016 101 1024 1059 106 1035 minecraft:air
+cmd fill 1016 100 1024 1059 100 1035 minecraft:stone
+cmd setblock 1022 101 1032 minecraft:stone
+await 15 Changed the block
+cmd setblock 1023 101 1025 minecraft:stone
+await 15 Changed the block
+botstart alice
+await 30 \[bot\] joined as alice
+bot physics manual
+await 10 \[bot\] did: physics manual
+cmd gamemode survival alice
+cmd tp alice 1056.5 101 1025.5
+await-cmd 30 ^Test passed\. Count: 1$ && execute positioned 1056.5 101 1025.5 if entity @a[name=alice,distance=..1]
+cmd item replace entity alice hotbar.0 with minecraft:gold_ingot 2
+await 15 Replaced a slot on alice
+bot expect inventory-within 10 slot 36 minecraft:gold_ingot 2
+cmd save-all flush
+await 60 Saved the game
+bot cmd recruitsclaim create home
+await 15 Need 3 minecraft:gold_ingot
+bot cmd recruitsclaim list
+await 15 No claims
+cmd clear alice minecraft:gold_ingot 0
+await 15 Found 2 matching item
+cmd item replace entity alice hotbar.1 with minecraft:gold_ingot 2
+await 15 Replaced a slot on alice
+bot expect inventory-within 10 slot 37 minecraft:gold_ingot 2
+cmd save-all flush
+await 60 Saved the game
+bot cmd recruitsclaim create home
+await 15 Created claim #1 home; paid 3 minecraft:gold_ingot
+cmd clear alice minecraft:gold_ingot 0
+await 15 Found 1 matching item
+cmd save-all flush
+await 60 Saved the game
+bot quit
+stop
+start
+cmd forceload add 1016 1024 1059 1035
+await-cmd 60 ^Test passed$ && execute if loaded 1016 101 1024 if loaded 1024 101 1024 if loaded 1040 101 1024 if loaded 1056 101 1024
+botstart bob
+await 30 \[bot\] joined as bob
+bot physics manual
+await 10 \[bot\] did: physics manual
+cmd gamemode survival bob
+cmd tp bob 1025.5 101 1032.5 90 25
+await-cmd 30 ^Test passed\. Count: 1$ && execute positioned 1025.5 101 1032.5 if entity @a[name=bob,distance=..1]
+bot cmd recruitsclaim inspect
+await 15 #1 home: 25 chunks; .*explosion protection true
+bot cmd recruitsclaim flags 1 1 1 1
+await 15 Only the owner can edit a non-admin claim
+# Control: a block face and bucket destination wholly outside the claim.
+cmd item replace entity bob hotbar.0 with minecraft:water_bucket
+await 15 Replaced a slot on bob
+bot hotbar 0
+bot look 90 25
+bot use-item main
+await-cmd 20 ^Test passed$ && execute if block 1023 101 1032 minecraft:water[level=0]
+cmd setblock 1023 101 1032 minecraft:air
+await 15 Changed the block
+cmd clear bob minecraft:bucket 0
+await 15 Found 1 matching item
+# A dry slab outside the claim can hold its own water. This must not be
+# mistaken for placing a source in the claimed column next to it.
+cmd setblock 1023 101 1032 minecraft:stone_slab[type=bottom,waterlogged=false]
+await 15 Changed the block
+cmd tp bob 1026.5 101 1032.5 90 25
+await-cmd 30 ^Test passed\. Count: 1$ && execute positioned 1026.5 101 1032.5 if entity @a[name=bob,distance=..1]
+cmd item replace entity bob hotbar.0 with minecraft:water_bucket
+await 15 Replaced a slot on bob
+bot look 90 25
+bot use-item main
+await-cmd 20 ^Test passed$ && execute if block 1023 101 1032 minecraft:stone_slab[type=bottom,waterlogged=true]
+cmd clear bob minecraft:bucket 0
+await 15 Found 1 matching item
+cmd setblock 1023 101 1032 minecraft:stone
+await 15 Changed the block
+# Targeting the next column would create a source inside the claimed chunk.
+cmd tp bob 1026.5 101 1025.5 90 25
+await-cmd 30 ^Test passed\. Count: 1$ && execute positioned 1026.5 101 1025.5 if entity @a[name=bob,distance=..1]
+cmd item replace entity bob hotbar.0 with minecraft:water_bucket
+await 15 Replaced a slot on bob
+bot look 90 25
+bot use-item main
+bot cmd recruitsclaim inspect
+await 15 #1 home: 25 chunks
+cmd execute if block 1024 101 1025 minecraft:air
+await 10 ^Test passed$
+cmd clear bob minecraft:water_bucket 0
+await 10 Found 1 matching item
+bot quit
+botstart alice
+await 30 \[bot\] joined as alice
+bot physics manual
+await 10 \[bot\] did: physics manual
+cmd clear alice minecraft:gold_ingot 0
+await 15 Found 1 matching item
+cmd tp alice 1026.5 101 1025.5 90 25
+await-cmd 30 ^Test passed\. Count: 1$ && execute positioned 1026.5 101 1025.5 if entity @a[name=alice,distance=..1]
+cmd item replace entity alice hotbar.2 with minecraft:water_bucket
+await 15 Replaced a slot on alice
+bot hotbar 2
+bot look 90 25
+bot use-item main
+await-cmd 20 ^Test passed$ && execute if block 1024 101 1025 minecraft:water[level=0]
+cmd clear alice minecraft:bucket 0
+await 15 Found 1 matching item
+bot quit
+# An empty bucket must check the source, not the unclaimed wall behind it.
+botstart bob
+await 30 \[bot\] joined as bob
+bot physics manual
+await 10 \[bot\] did: physics manual
+cmd tp bob 1026.5 101 1025.5 90 25
+await-cmd 30 ^Test passed\. Count: 1$ && execute positioned 1026.5 101 1025.5 if entity @a[name=bob,distance=..1]
+cmd item replace entity bob hotbar.0 with minecraft:bucket
+await 15 Replaced a slot on bob
+bot hotbar 0
+bot look 90 25
+bot use-item main
+bot cmd recruitsclaim inspect
+await 15 #1 home: 25 chunks
+cmd execute if block 1024 101 1025 minecraft:water[level=0]
+await 10 ^Test passed$
+cmd clear bob minecraft:bucket 0
+await 10 Found 1 matching item
+bot quit
+reject-log (?i)panic|panicked|duplicate.*uuid|\[bot\] error|invalid server.json
+stop

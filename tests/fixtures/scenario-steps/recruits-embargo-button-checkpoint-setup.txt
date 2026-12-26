@@ -1,0 +1,28 @@
+# Authored fixture setup; no saved world is imported.
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+botstart PeerBlue
+await 30 (?-i:\[bot\] joined as PeerBlue\b)
+cmd gamemode survival PeerBlue
+cmd item replace entity PeerBlue hotbar.0 with minecraft:emerald 64
+await 15 Replaced a slot on PeerBlue
+bot cmd recruits-faction create blue
+await 15 \[bot\] chat: .*Faction created$
+botstart PeerRed
+await 30 (?-i:\[bot\] joined as PeerRed\b)
+cmd gamemode survival PeerRed
+cmd item replace entity PeerRed hotbar.0 with minecraft:emerald 64
+await 15 Replaced a slot on PeerRed
+bot cmd recruits-faction create red
+await 15 \[bot\] chat: .*Faction created$
+botstart TestClient
+await 30 (?-i:\[bot\] joined as TestClient\b)
+cmd gamemode survival TestClient
+botselect PeerBlue
+bot cmd recruits-faction invite TestClient
+await 15 \[bot\] chat: .*Invitation sent$
+botselect TestClient
+bot cmd recruits-faction join blue
+await 15 \[bot\] chat: .*Joined faction$
+bot cmd recruits-faction status
+await 15 \[bot\] chat: .*blue: members \[PeerBlue, TestClient\]; requests \[\]; leader PeerBlue;

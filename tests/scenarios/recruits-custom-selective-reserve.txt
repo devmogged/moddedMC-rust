@@ -1,0 +1,29 @@
+# Custom drink: remove Night Vision, leave Poison and grant Haste II. Ordinary honey does not do this.
+# Consume exactly one dose and recover the paid-for remainder, shield, and original custom payload after restart.
+mods target\mods\recruits.mmc
+start
+steps recruits-reserve-drink-setup
+cmd item replace entity alice hotbar.0 with minecraft:honey_bottle[minecraft:consumable={consume_seconds:1.6f,animation:"drink",sound:"minecraft:entity.generic.drink",has_consume_particles:0b,on_consume_effects:[{type:"remove_effects",effects:["minecraft:night_vision"]},{type:"apply_effects",effects:[{id:"minecraft:haste",duration:6000,amplifier:1,ambient:0b,show_particles:0b,show_icon:1b}],probability:1.0f}]},minecraft:custom_data={honey:744}] 2
+await-cmd 15 ^Test passed && execute if entity @a[name=alice,nbt={Inventory:[{id:"minecraft:honey_bottle",components:{"minecraft:consumable":{on_consume_effects:[{type:"remove_effects"},{type:"apply_effects",effects:[{id:"minecraft:haste",amplifier:1}]}]}}}]}]
+steps recruits-reserve-drink-handoff
+cmd tick step 40
+await-cmd 15 has the following entity data: 60s$ && data get entity @e[tag=clock,limit=1] Age
+cmd data get entity @e[tag=medic,limit=1] active_effects
+await 10 Villager has the following entity data: .*minecraft:haste
+await-cmd 15 ^Test passed && execute if entity @e[tag=medic,nbt={active_effects:[{id:"minecraft:poison"},{id:"minecraft:haste",amplifier:1b}]}] unless entity @e[tag=medic,nbt={active_effects:[{id:"minecraft:night_vision"}]}]
+await-cmd 12 has the following entity data: 17$ && data get entity @e[tag=medic,limit=1] equipment.offhand.components."minecraft:damage"
+cmd tick unfreeze
+cmd save-all flush
+await 60 Saved the game
+reject (?i)panic|panicked|duplicate.*uuid|\[bot\] error
+bot quit
+stop
+start
+steps recruits-reserve-drink-recovery
+await-cmd 15 ^Test passed && execute if entity @e[tag=medic,nbt={active_effects:[{id:"minecraft:poison"},{id:"minecraft:haste",amplifier:1b}]}] unless entity @e[tag=medic,nbt={active_effects:[{id:"minecraft:night_vision"}]}]
+await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @a[name=alice,nbt={Inventory:[{id:"minecraft:honey_bottle",count:1,components:{"minecraft:custom_data":{honey:744},"minecraft:consumable":{on_consume_effects:[{type:"remove_effects"},{type:"apply_effects",effects:[{id:"minecraft:haste",amplifier:1}]}]}}}]}]
+cmd execute unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:honey_bottle"}}]
+await 10 ^Test passed$
+reject (?i)panic|panicked|duplicate.*uuid|\[bot\] error
+bot quit
+stop

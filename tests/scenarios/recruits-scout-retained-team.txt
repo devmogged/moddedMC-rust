@@ -1,0 +1,76 @@
+# -Seed 1799152104185914547
+# The lookout and both hired villagers are real. The original Scout groups visible
+# recruits by their scoreboard team, not by whether they still have an owner.
+# Check both actual team member UUIDs across boots with scripts/check_recruits_scout_roster.py <runner-log>.
+mods target\mods\recruits.mmc
+start
+steps recruits-scout-hire
+stop
+start
+steps recruits-scout-lookout
+steps recruits-scout-observed-squad
+botselect bob
+cmd gamemode survival bob
+bot cmd recruits-faction create copper
+await 20 Faction created
+bot cmd recruits group red assign
+await 20 Order assign: updated 2/2
+bot cmd recruits group red status
+await 15 Your 2 loaded recruits.*recruit: 2
+cmd gamemode spectator bob
+cmd tp bob 1047.5 105 1021.5
+cmd tp @e[tag=candidate] 1054.5 101 1028.5
+cmd fill 1049 101 1030 1051 101 1032 minecraft:stone
+cmd setblock 1050 101 1031 minecraft:air
+cmd fill 1049 103 1030 1051 103 1032 minecraft:stone
+cmd tp @e[tag=north_guard,limit=1] 1050.5 101 1031.5
+cmd fill 1049 101 1034 1051 101 1036 minecraft:stone
+cmd setblock 1050 101 1035 minecraft:air
+cmd fill 1049 103 1034 1051 103 1036 minecraft:stone
+cmd tp @e[tag=south_guard,limit=1] 1050.5 101 1035.5
+cmd fill 1050 101 1033 1050 110 1033 minecraft:stone
+await-cmd 30 ^Test passed$ && execute if block 1050 110 1033 minecraft:stone if block 1050 111 1033 minecraft:air
+botselect alice
+bot cmd recruits group blue aggressive
+await 15 Order aggressive: updated 1/1
+cmd tick unfreeze
+cmd tick sprint 1240t
+await 120 Scout: 2 recruits \(copper\) 22 blocks southeast$
+await-cmd 120 ^Target tick rate: [0-9.]+ per second\.$ && tick query
+cmd tick freeze
+await 15 The game is frozen
+botselect bob
+cmd gamemode survival bob
+bot cmd recruits group red disband-keep-team
+await 20 Order disband-keep-team: updated 2/2
+bot cmd recruits status
+await 15 Your 0 loaded recruits
+cmd gamemode spectator bob
+cmd tick unfreeze
+cmd tick sprint 1240t
+await 120 Scout: 2 recruits \(copper\) 22 blocks southeast$
+await-cmd 120 ^Target tick rate: [0-9.]+ per second\.$ && tick query
+await-cmd 15 ^Team copper has 3 member\(s\): && team list copper
+await-cmd 15 ^Villager has the following entity data: \[I; && data get entity @e[tag=north_guard,limit=1] UUID
+await-cmd 15 ^Villager has the following entity data: \[I; && data get entity @e[tag=south_guard,limit=1] UUID
+bot quit
+botselect alice
+bot quit
+stop
+start
+# Only the Scout's owner comes back. No live sender can supply the released troops' team.
+cmd forceload add 1020 1020 1054 1035
+botstart alice
+await 30 \[bot\] joined as alice
+bot physics manual
+await 10 \[bot\] did: physics manual
+await-cmd 60 ^Test passed\. Count: 1$ && execute unless entity @a[name=bob] if entity @e[tag=hired_scout] if entity @e[tag=north_guard] if entity @e[tag=south_guard]
+await-cmd 20 ^Team copper has 3 member\(s\): && team list copper
+cmd tick sprint 1240t
+await 120 Scout: 2 recruits \(copper\) 22 blocks southeast$
+await-cmd 120 ^Target tick rate: [0-9.]+ per second\.$ && tick query
+await-cmd 15 ^Villager has the following entity data: \[I; && data get entity @e[tag=north_guard,limit=1] UUID
+await-cmd 15 ^Villager has the following entity data: \[I; && data get entity @e[tag=south_guard,limit=1] UUID
+bot quit
+reject-log (?i)panic|panicked|duplicate.*uuid|\[bot\] error
+stop

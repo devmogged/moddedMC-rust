@@ -1,0 +1,100 @@
+# -Seed 1799152104185914547
+# Two visible recruits, one inaccessible group midpoint. Surface height must only be used
+# while that chunk is loaded. A cold restart and a second load distinguish reevaluation from caching.
+mods target\mods\recruits.mmc
+start
+steps recruits-scout-hire
+stop
+start
+steps recruits-scout-lookout
+steps recruits-scout-observed-squad
+# These two physical units share a distant centroid, not a sightline through it.
+cmd tp bob 1024.5 104 1019.5
+cmd forceload add 1033 967 1142 1082
+await-cmd 90 ^Test passed$ && execute if loaded 1033 101 967 if loaded 1142 101 967 if loaded 1033 101 1082 if loaded 1142 101 1082 if loaded 1140 101 1025
+cmd fill 1033 101 967 1058 107 1082 minecraft:air
+await 30 Successfully filled|No blocks were filled
+cmd fill 1059 101 967 1084 107 1082 minecraft:air
+await 30 Successfully filled|No blocks were filled
+cmd fill 1085 101 967 1110 107 1082 minecraft:air
+await 30 Successfully filled|No blocks were filled
+cmd fill 1111 101 967 1136 107 1082 minecraft:air
+await 30 Successfully filled|No blocks were filled
+cmd fill 1137 101 967 1142 107 1082 minecraft:air
+await 30 Successfully filled|No blocks were filled
+cmd fill 1139 100 969 1141 101 971 minecraft:stone
+cmd setblock 1140 101 970 minecraft:air
+cmd fill 1139 103 969 1141 103 971 minecraft:stone
+cmd tp @e[tag=north_guard,limit=1] 1140.5 101 970.5
+await-cmd 20 ^Test passed\. Count: 1$ && execute positioned 1140.5 101 970.5 if entity @e[tag=north_guard,distance=..0.1]
+cmd fill 1139 100 1079 1141 101 1081 minecraft:stone
+cmd setblock 1140 101 1080 minecraft:air
+cmd fill 1139 103 1079 1141 103 1081 minecraft:stone
+cmd tp @e[tag=south_guard,limit=1] 1140.5 101 1080.5
+await-cmd 20 ^Test passed\. Count: 1$ && execute positioned 1140.5 101 1080.5 if entity @e[tag=south_guard,distance=..0.1]
+cmd fill 1140 101 1025 1140 154 1025 minecraft:stone
+await-cmd 30 ^Test passed$ && execute if block 1140 154 1025 minecraft:stone if block 1140 155 1025 minecraft:air
+botselect alice
+bot cmd recruits group blue aggressive
+await 15 Order aggressive: updated 1/1
+cmd tick unfreeze
+cmd tick sprint 1240t
+# Loaded midpoint surface at 155: floor(sqrt(109 squared + 54 squared)) = 121.
+await 120 Scout: 2 recruits \(No Team\) 121 blocks east$
+await-cmd 120 ^Target tick rate: [0-9.]+ per second\.$ && tick query
+botselect bob
+bot quit
+botselect alice
+cmd forceload remove 1033 967 1142 1082
+# Keep each endpoint and its sightline loaded without forcing the corridor between endpoints.
+cmd forceload add 1031 1025
+cmd forceload add 1035 1023
+cmd forceload add 1043 1019
+cmd forceload add 1059 1011
+cmd forceload add 1067 1007
+cmd forceload add 1075 1003
+cmd forceload add 1091 995
+cmd forceload add 1099 991
+cmd forceload add 1107 987
+cmd forceload add 1123 979
+cmd forceload add 1131 975
+cmd forceload add 1139 971
+cmd forceload add 1043 1031
+cmd forceload add 1059 1039
+cmd forceload add 1063 1041
+cmd forceload add 1075 1047
+cmd forceload add 1091 1055
+cmd forceload add 1095 1057
+cmd forceload add 1107 1063
+cmd forceload add 1123 1071
+cmd forceload add 1127 1073
+cmd forceload add 1139 1079
+cmd forceload add 1140 970
+cmd forceload add 1140 1080
+cmd forceload add 1031 1025
+cmd save-all flush
+await 90 Saved the game
+bot quit
+stop
+start
+botstart alice
+await 30 \[bot\] joined as alice
+bot physics manual
+await 10 \[bot\] did: physics manual
+# Prove the unloaded centroid and two loaded physical units before and after the report.
+await-cmd 120 ^Test passed\. Count: 1$ && execute unless loaded 1140 101 1025 if loaded 1140 101 970 if loaded 1140 101 1080 if entity @e[tag=north_guard] if entity @e[tag=south_guard] if entity @e[tag=hired_scout]
+cmd tick sprint 1240t
+# No centroid sample available: mean Y=101 gives distance 109, not the stored pillar height.
+await 120 Scout: 2 recruits \(No Team\) 109 blocks east$
+await-cmd 120 ^Target tick rate: [0-9.]+ per second\.$ && tick query
+await-cmd 15 ^Test passed\. Count: 1$ && execute unless loaded 1140 101 1025 if entity @e[tag=north_guard] if entity @e[tag=south_guard] if entity @e[tag=hired_scout]
+cmd forceload add 1140 1025
+await-cmd 60 ^Test passed$ && execute if loaded 1140 101 1025 if block 1140 154 1025 minecraft:stone
+cmd tick sprint 1240t
+await 120 Scout: 2 recruits \(No Team\) 121 blocks east$
+await-cmd 120 ^Target tick rate: [0-9.]+ per second\.$ && tick query
+bot cmd recruits scout @e[tag=hired_scout,limit=1] stop
+await 15 Companion mission updated
+bot quit
+reject-log (?i)panic|panicked|duplicate.*uuid|\[bot\] error
+stop

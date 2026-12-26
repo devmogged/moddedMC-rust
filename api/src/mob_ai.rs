@@ -14,6 +14,139 @@ pub use stateful::{StatefulGoal, StatefulGoals, require_stateful_goals};
 pub use abi::{SmoothSwimming, target_reason};
 pub use abi::{goal_control, goal_phase, native_goal_kind, native_target_predicate};
 
+/// Optional access to policy-controlled daytime bed rest for registered mobs.
+#[derive(Clone, Copy)]
+pub struct OrderedBedRest(&'static abi::OrderedBedRestV1);
+
+/// Negotiate the separately named ordered-bed table without changing ordinary sleep.
+pub fn ordered_bed_rest() -> Result<OrderedBedRest, InterfaceUnavailable> {
+    // SAFETY: the separately named v1 table includes both operations.
+    unsafe { crate::require_interface(abi::ORDERED_BED_REST, 1) }.map(OrderedBedRest)
+}
+
+/// A policy is selected by type at registration; its function address is never compared.
+pub trait OrderedBedPolicy: 'static {
+    /// Decide for this actual mob now. The engine can ask again while it rests.
+    fn permits(world: World<'_>, mob: Entity<'_>) -> bool;
+}
+
+unsafe extern "C" fn ordered_bed_permit<P: OrderedBedPolicy>(
+    world: abi::WorldRef,
+    mob: abi::EntityRef,
+) -> bool {
+    guard("ordered bed rest", false, || {
+        if world.is_null() || mob.is_null() {
+            return false;
+        }
+        let (Some(world), Some(mob)) = (World::borrowed(world), Entity::borrowed(mob)) else {
+            return false;
+        };
+        P::permits(world, mob)
+    })
+}
+
+impl OrderedBedRest {
+    /// Register a read-only policy for a kind defined during this package's registration.
+    /// Each kind may use its own policy type without sharing a callback slot.
+    pub fn register<P: OrderedBedPolicy>(
+        self,
+        reg: &mut Registry<'_>,
+        kind: &str,
+    ) -> Result<(), RegistrationError> {
+        // SAFETY: registration and kind are live; this policy's trampoline stays in the module.
+        RegistrationError::from_code(unsafe {
+            (self.0.register)(reg.reg, s(kind), ordered_bed_permit::<P>)
+        })
+    }
+
+    /// The registered owner revalidates this specific mob both now and throughout rest.
+    pub fn start(self, mob: Entity<'_>, bed: abi::Pos) -> bool {
+        // SAFETY: the entity handle is borrowed for this call.
+        unsafe { (self.0.start)(mob.raw(), bed) }
+    }
+}
+
+#[cfg(test)]
+mod ordered_bed_registration_tests {
+    use super::*;
+    use std::collections::BTreeMap;
+
+    struct Policy<const ALLOW: bool>;
+    impl<const ALLOW: bool> OrderedBedPolicy for Policy<ALLOW> {
+        fn permits(_: World<'_>, _: Entity<'_>) -> bool {
+            ALLOW
+        }
+    }
+
+    type Registered = BTreeMap<String, abi::OrderedBedPermit>;
+    unsafe extern "C" fn register(
+        reg: abi::Reg,
+        kind: abi::Str,
+        callback: abi::OrderedBedPermit,
+    ) -> i32 {
+        // SAFETY: this test supplies its live, exclusively accessible map and a borrowed kind.
+        let (registered, kind) = unsafe { (&mut *reg.cast::<Registered>(), kind.str()) };
+        if registered.contains_key(kind) {
+            return abi::code::DUPLICATE_ID;
+        }
+        registered.insert(kind.to_owned(), callback);
+        abi::code::OK
+    }
+    unsafe extern "C" fn start(_: abi::EntityRef, _: abi::Pos) -> bool {
+        false
+    }
+    static TABLE: abi::OrderedBedRestV1 = abi::OrderedBedRestV1 {
+        size: size_of::<abi::OrderedBedRestV1>(),
+        register,
+        start,
+    };
+
+    #[test]
+    fn different_policy_types_can_register_without_sharing_a_slot() {
+        let mut map = Registered::new();
+        let mut reg = Registry {
+            reg: std::ptr::from_mut(&mut map).cast(),
+            _call: std::marker::PhantomData,
+        };
+        let rest = OrderedBedRest(&TABLE);
+        rest.register::<Policy<true>>(&mut reg, "test:first")
+            .unwrap();
+        rest.register::<Policy<false>>(&mut reg, "test:second")
+            .unwrap();
+        rest.register::<Policy<true>>(&mut reg, "test:third")
+            .unwrap();
+        assert!(matches!(
+            rest.register::<Policy<false>>(&mut reg, "test:first"),
+            Err(RegistrationError::DuplicateId)
+        ));
+        assert_eq!(map.len(), 3);
+        for callback in map.values() {
+            // SAFETY: nulls exercise the explicitly rejected missing-handle path.
+            assert!(!unsafe { callback(std::ptr::null(), std::ptr::null()) });
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+pub struct PackAnimal(&'static abi::PackAnimalV1);
+
+pub fn require_pack_animal_state() -> Result<PackAnimal, InterfaceUnavailable> {
+    // SAFETY: this is the complete separately named v1 table.
+    unsafe { crate::require_interface(abi::PACK_ANIMAL, 1) }.map(PackAnimal)
+}
+
+impl PackAnimal {
+    /// State at the time of this call; None for entities that cannot carry a chest.
+    pub fn has_chest(self, animal: Entity<'_>) -> Option<bool> {
+        // SAFETY: the entity is borrowed only for this synchronous read.
+        match unsafe { (self.0.chest_state)(animal.raw()) } {
+            1 => Some(true),
+            0 => Some(false),
+            _ => None,
+        }
+    }
+}
+
 #[derive(Clone, Copy)]
 pub struct GroundSteering(&'static abi::MobSteeringV3);
 

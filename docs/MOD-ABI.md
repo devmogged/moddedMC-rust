@@ -351,6 +351,8 @@ Calls are the functions in the newest version's table.
 | [moddedmc:native_screen_text](#managed-view-text-input-moddedmcnative_screen_text-v1) | v1, v2 | `preview_available`, `attach_preview` |
 | [moddedmc:nested_wearer_observers](#nested-wearer-observers-moddedmcnested_wearer_observers-v1) | v1 | `register_observer`, `register_container` |
 | [moddedmc:non_player_break_split](#non-player-secondary-split-moddedmcnon_player_break_split-v1) | v1 | `split` |
+| [moddedmc:ordered_bed_rest](#ordered-bed-rest-moddedmcordered_bed_rest-v1) | v1 | `register`, `start` |
+| [moddedmc:pack_animal](#pack-animal-chest-state-moddedmcpack_animal-v1) | v1 | `chest_state` |
 | [moddedmc:pack_recipe_reload](#reloadable-package-recipes-moddedmcpack_recipe_reload-v1) | v1 | `register` |
 | [moddedmc:pig_litters](#pig-litters-moddedmcpig_litters-v1) | v1 | `set_litter` |
 | [moddedmc:placed_consumable](#placed-consumables-moddedmcplaced_consumable) | v1, v2, v3 | `finish_archive_cells` |
@@ -435,6 +437,15 @@ Calls are the functions in the newest version's table.
 | [moddedmc:worn_cargo_menu](#acknowledged-worn-player-cargo-moddedmcworn_cargo_menu-v1) | v1 | `register`, `request` |
 | [moddedmc:worn_fluid_motion](#worn-fluid-motion-moddedmcworn_fluid_motion-v1) | v1 | `adjust` |
 <!-- interface-index:end -->
+
+## Pack animal chest state (`moddedmc:pack_animal` v1)
+
+`mob_ai::require_pack_animal_state()` obtains an optional, read-only table.
+`has_chest(entity)` returns `Some(true)` for a fitted chest, `Some(false)` for
+a chest-capable equine without one, and `None` for other entities. It reads
+current state without opening or serializing the inventory. An older host may
+omit the table; existing mob-AI callers and table layouts are unchanged.
+
 
 ### Seeded block biome (`moddedmc:seeded_block_biome` v1)
 
@@ -1971,6 +1982,10 @@ distance must be finite, nonnegative and less than the start distance.
 Unknown classes and invalid required parameters fail registration. Use a
 carrier with the matching native capabilities, such as a tamable animal for
 sitting. The registration does not give the mob an owner or tame it.
+
+### Ordered bed rest (`moddedmc:ordered_bed_rest` v1)
+
+The package that defines a mob can register a permit for that species. A caller may request a free bed for a borrowed live mob; the engine starts and maintains ordered rest only while the owner’s permit allows that mob. Without a permit, ordinary sleeping rules are unchanged. Rust packages implement `mob_ai::OrderedBedPolicy` and call `rest.register::<TheirPolicy>(reg, kind)`. Different species can use different policy types; no function-address comparison or process-global policy slot is used.
 
 ### Mob steering (`moddedmc:mob_steering` v1)
 

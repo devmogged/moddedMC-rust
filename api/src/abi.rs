@@ -12300,6 +12300,39 @@ pub const PLAYER_INPUT_SPRINT: i32 = 64;
 
 pub const MOB_AI: &str = "moddedmc:mob_ai";
 
+/// Read-only live state of a native chest-capable equine. Independent of the mob AI table.
+pub const PACK_ANIMAL: &str = "moddedmc:pack_animal";
+
+/// Daytime bed rest is an opt-in registered by a mob's own package. No existing table grows.
+pub const ORDERED_BED_REST: &str = "moddedmc:ordered_bed_rest";
+pub type OrderedBedPermit = unsafe extern "C" fn(WorldRef, EntityRef) -> bool;
+
+/// Optional table for registering daytime bed permission and asking a mob to rest.
+#[repr(C)]
+pub struct OrderedBedRestV1 {
+    /// Size of this named ABI table in bytes.
+    pub size: usize,
+    /// Register a read-only permit while staging the named mob in its owning package.
+    pub register: unsafe extern "C" fn(Reg, Str, OrderedBedPermit) -> i32,
+    /// Request a nearby free bed for a live mob, subject to its registered permit.
+    pub start: unsafe extern "C" fn(EntityRef, Pos) -> bool,
+}
+
+/// Optional read-only access to the chest state of a live llama, donkey, or mule.
+#[repr(C)]
+pub struct PackAnimalV1 {
+    /// Byte size of this interface table, including its leading size field.
+    pub size: usize,
+    /// 1 = chest fitted, 0 = not fitted, -1 = not a chest-capable equine.
+    pub chest_state: unsafe extern "C" fn(EntityRef) -> i32,
+}
+
+const _: () = {
+    assert!(std::mem::offset_of!(PackAnimalV1, size) == 0);
+    assert!(std::mem::offset_of!(PackAnimalV1, chest_state) == size_of::<usize>());
+    assert!(size_of::<PackAnimalV1>() == 2 * size_of::<usize>());
+};
+
 /// What a goal callback is asked: vanilla `Goal.canUse`, `canContinueToUse`, `start`, `stop`
 /// and `tick`. Only the answer to `CAN_START` and `CONTINUE` is read.
 pub mod goal_phase {

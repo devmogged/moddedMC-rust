@@ -1,0 +1,99 @@
+# -Seed 1799152104185914547
+# RecruitEatGoal (1.15.2) should play the native use, preserve reserve components
+# and restore the offhand without dropping a second copy of the food.
+mods target\mods\recruits.mmc
+start
+expect moddedmc: loaded recruits
+cmd forceload add 1020 1020 1035 1035
+await-cmd 45 ^Test passed$ && execute if loaded 1020 101 1020 if loaded 1020 101 1035 if loaded 1035 101 1020 if loaded 1035 101 1035
+cmd difficulty peaceful
+cmd fill 1020 101 1020 1035 108 1035 minecraft:air
+await 30 Successfully filled|No blocks were filled
+cmd fill 1020 100 1020 1035 100 1035 minecraft:stone
+await-cmd 45 ^Test passed$ && execute if block 1025 100 1025 minecraft:stone
+cmd setblock 1027 101 1025 recruits:recruit_shield_block
+await 20 Changed the block
+botstart alice
+await 20 \[bot\] joined as alice
+bot physics manual
+await 5 \[bot\] did: physics manual
+cmd op alice
+cmd gamemode survival alice
+cmd tp alice 1025.5 101 1024.5
+await-cmd 30 ^Test passed && execute if entity @a[name=alice,x=1025.5,y=101,z=1024.5,distance=..1]
+cmd summon minecraft:villager 1025.5 101 1025.5 {NoAI:1b,Age:0,VillagerData:{type:"minecraft:plains",profession:"minecraft:armorer",level:1}}
+wait 1
+cmd item replace entity alice hotbar.0 with minecraft:emerald 10
+wait 1
+bot hotbar 0
+bot use 1027 101 1025
+await 20 Recruited a recruits:recruit_shieldman for 10 (minecraft:emerald|emeralds)
+bot cmd recruits hold
+await 15 Order hold: updated 1/1
+cmd tag @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:recruit_shieldman"}}},limit=1] add medic
+cmd tp @e[tag=medic,limit=1] 1025.5 101 1025.5
+cmd item replace entity alice hotbar.0 with minecraft:shield[minecraft:damage=17]
+wait 1
+bot use-entity villager 1025.5 101 1025.5 main
+await 15 Equipped minecraft:shield
+bot cmd recruits shields-down
+await 15 Updated 1|updated 1/1
+cmd tick freeze
+await 15 The game is frozen
+cmd item replace entity alice hotbar.0 with minecraft:golden_apple[minecraft:custom_data={ration:741}] 2
+bot cmd recruits inventory @e[tag=medic,limit=1]
+bot expect inventory-within 10 slot 45 minecraft:golden_apple 2
+await 15 \[bot\] did: expect inventory-within 10 slot 45 minecraft:golden_apple 2
+bot inventory-click 45 shift-left
+bot expect inventory-within 10 slot 6 minecraft:golden_apple 2
+await 15 \[bot\] did: expect inventory-within 10 slot 6 minecraft:golden_apple 2
+bot inventory-close
+await-cmd 15 No items were found on player alice && clear alice minecraft:golden_apple 0
+# Read a distant item's age rather than guessing how many ticks fit in a wall-clock wait.
+cmd summon minecraft:item 1033.5 101.2 1033.5 {Item:{id:"minecraft:stone",count:1},Age:0s,PickupDelay:2000s,Tags:["clock"]}
+await-cmd 10 has the following entity data: 0s$ && data get entity @e[tag=clock,limit=1] Age
+cmd tick step 20
+await-cmd 15 has the following entity data: 20s$ && data get entity @e[tag=clock,limit=1] Age
+cmd data get entity @e[tag=medic,limit=1] equipment.offhand.id
+await 10 has the following entity data: "minecraft:golden_apple"$
+bot cmd recruits inventory @e[tag=medic,limit=1]
+bot expect inventory-within 10 slot 6 minecraft:golden_apple 1
+await 15 \[bot\] did: expect inventory-within 10 slot 6 minecraft:golden_apple 1
+bot inventory-close
+cmd tick step 40
+await-cmd 15 has the following entity data: 60s$ && data get entity @e[tag=clock,limit=1] Age
+cmd data get entity @e[tag=medic,limit=1] active_effects
+await 10 Villager has the following entity data: (?=.*minecraft:regeneration)(?=.*minecraft:absorption)
+await-cmd 12 has the following entity data: 17$ && data get entity @e[tag=medic,limit=1] equipment.offhand.components."minecraft:damage"
+cmd tick unfreeze
+cmd save-all flush
+await 60 Saved the game
+reject (?i)panic|panicked|duplicate.*uuid|\[bot\] error
+bot quit
+stop
+start
+await 20 moddedmc: loaded recruits
+cmd forceload add 1020 1020 1035 1035
+botstart alice
+await 20 \[bot\] joined as alice
+bot physics manual
+await 10 \[bot\] did: physics manual
+cmd tp alice 1025.5 101 1024.5
+await-cmd 45 ^Test passed && execute if entity @e[tag=medic,limit=1]
+await-cmd 15 has the following entity data: 17$ && data get entity @e[tag=medic,limit=1] equipment.offhand.components."minecraft:damage"
+bot cmd recruits inventory @e[tag=medic,limit=1]
+bot expect inventory-within 10 slot 1 minecraft:shield 1
+await 15 \[bot\] did: expect inventory-within 10 slot 1 minecraft:shield 1
+bot expect inventory-within 10 slot 6 minecraft:golden_apple 1
+await 15 \[bot\] did: expect inventory-within 10 slot 6 minecraft:golden_apple 1
+bot inventory-click 6 shift-left
+bot expect inventory-within 10 slot 6 minecraft:air 0
+await 15 \[bot\] did: expect inventory-within 10 slot 6 minecraft:air 0
+bot inventory-close
+await-cmd 15 Found 1 matching item && clear alice minecraft:golden_apple 0
+await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @a[name=alice,nbt={Inventory:[{id:"minecraft:golden_apple",count:1,components:{"minecraft:custom_data":{ration:741}}}]}]
+cmd execute unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:golden_apple"}}]
+await 10 ^Test passed$
+reject (?i)panic|panicked|duplicate.*uuid|\[bot\] error
+bot quit
+stop

@@ -106,6 +106,9 @@ fn restored(
     };
     if let Some(owner) = id("OwnerUUID").filter(|_| get("isOwned").is_none() || flag("isOwned")) {
         state.owner = Some(owner);
+        // Older native eggs have no Listen tag. Restore an explicit mute
+        // only for owned soldiers, matching the live roster invariant.
+        state.listening = get("Listen") != Some(0.);
     }
     state.group = id("Group");
     if state.owner.is_none()
@@ -163,6 +166,7 @@ fn restored(
                 .or_else(|| int("upkeepTimer", 3000))
                 .unwrap_or_default() as u16,
             forced: false,
+            food_collected: 0,
             entity: id("UpkeepUUID"),
         });
     }
@@ -268,6 +272,7 @@ fn written_egg(state: &Recruit, name: String, team: Option<String>) -> Option<Ve
         ("Kills".into(), Value::Long(i64::from(state.kills))),
         ("Hunger".into(), Value::Float(state.hunger_value())),
         ("Moral".into(), Value::Float(state.morale_value())),
+        ("Listen".into(), Value::Byte(i8::from(state.listening))),
         ("Cost".into(), Value::Int(i32::from(state.cost))),
         ("Color".into(), Value::Int(i32::from(state.color))),
         (
@@ -607,6 +612,41 @@ pub(crate) fn command(command: moddedmc_api::Command<'_>, commands: Commands) ->
         None => {
             command.reply("Hold a Recruits spawn egg");
             0
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn decode_egg(raw: &[u8]) -> Recruit {
+        restored(Class::Recruit, raw, None, |class| {
+            Recruit::new(class, [0.; 3])
+        })
+        .0
+    }
+
+    #[test]
+    fn tagged_egg_round_trips_listen_and_keeps_legacy_defaults() {
+        let mut soldier = Recruit::new(Class::Recruit, [0.; 3]);
+        assert!(soldier.hire([1; 16], [0.; 3]));
+        for listening in [false, true] {
+            soldier.listening = listening;
+            let egg = written_egg(&soldier, "Guard".into(), None).unwrap();
+            let restored = decode_egg(&egg);
+            assert_eq!(restored.owner, soldier.owner);
+            assert_eq!(restored.listening, listening);
+        }
+
+        let legacy = Nbt::from([(
+            "OwnerUUID".into(),
+            Value::IntArray(fastnbt::IntArray::new(vec![1; 4])),
+        )]);
+        let unowned = Nbt::from([("Listen".into(), Value::Byte(0))]);
+        for fields in [legacy, unowned] {
+            let egg = Nbt::from([("EntityTag".into(), Value::Compound(fields))]);
+            assert!(decode_egg(&fastnbt::to_bytes(&egg).unwrap()).listening);
         }
     }
 }

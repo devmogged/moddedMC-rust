@@ -4,6 +4,9 @@
     "title": "Recruits editor",
     "width": 304,
     "height": 228,
+    "texture": "textures/gui/text_editor.png",
+    "textureWidth": 304,
+    "textureHeight": 228,
     "color": -15125729,
     "atlases": {},
     "tabs": [],
@@ -21,7 +24,7 @@
     "layers": [],
     "controls": [],
     "input": {
-      "x": 8, "y": 32, "width": 288, "height": 20, "maxLength": 128, "visibleWhen": "editing"
+      "x": 8, "y": 32, "width": 288, "height": 20, "maxLength": 64, "visibleWhen": "editing"
     }
   },
   "route_map": {
@@ -29,6 +32,9 @@
     "title": "Patrol route",
     "width": 304,
     "height": 252,
+    "texture": "textures/gui/route_map.png",
+    "textureWidth": 304,
+    "textureHeight": 252,
     "color": -15125729,
     "atlases": {},
     "tabs": [],

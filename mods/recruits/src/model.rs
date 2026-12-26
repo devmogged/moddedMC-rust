@@ -383,6 +383,10 @@ pub struct Recruit {
     /// Horizontal offset in the owner's local formation frame.
     pub(crate) formation: Option<[f64; 2]>,
     pub(crate) hold_formation: bool,
+    /// MessageListen controls broadcast orders, not group or owner identity.
+    pub(crate) listening: bool,
+    /// MessageRest persists separately from FollowState (0 = free to rest).
+    pub(crate) rest_requested: bool,
     /// Remembered index shared by the upstream non-V formation layouts.
     pub(crate) formation_index: Option<u16>,
     pub(crate) target_order: Option<crate::orders::TargetOrder>,
@@ -396,6 +400,12 @@ pub struct Recruit {
 }
 
 impl Recruit {
+    /// Neither a commander's escort nor an active Messenger is available
+    /// for owner broadcasts. A direct Listen packet must not detach either.
+    pub(crate) fn listens_to_owner(&self) -> bool {
+        self.listening && self.army_leader.is_none() && !crate::special::delivering(self)
+    }
+
     pub fn new(class: Class, anchor: [f64; 3]) -> Self {
         Self::with_spawn_seed(class, anchor, anchor[0].to_bits() ^ anchor[2].to_bits())
     }
@@ -502,6 +512,8 @@ impl Recruit {
             route: None,
             formation: None,
             hold_formation: false,
+            listening: true,
+            rest_requested: false,
             formation_index: None,
             target_order: None,
             remembered_mount: None,
@@ -620,6 +632,8 @@ impl Recruit {
             return false;
         }
         self.owner = Some(owner);
+        self.listening = true;
+        self.rest_requested = false;
         self.army_leader = None;
         self.village_guard = false;
         self.retained_faction = None;
@@ -651,6 +665,8 @@ impl Recruit {
         };
         self.ownership_epoch = epoch;
         self.owner = Some(recipient);
+        self.listening = true;
+        self.rest_requested = false;
         self.army_leader = None;
         self.retained_faction = None;
         self.force_shield = false;
@@ -689,6 +705,8 @@ impl Recruit {
         self.ownership_epoch = epoch;
         self.recalculate_cost();
         self.owner = None;
+        self.listening = true;
+        self.rest_requested = false;
         self.army_leader = None;
         self.upkeep = None;
         self.retained_faction = faction;
@@ -1027,7 +1045,9 @@ impl Recruit {
                 break;
             }
             room -= next.len() + 2;
-            self.food_reserve.push(next);
+            if !crate::inventory::Reserve::Food.insert(self, next) {
+                break;
+            }
             remaining -= accepted;
         }
         count - remaining
@@ -1041,7 +1061,32 @@ impl Recruit {
         {
             return false;
         }
-        self.spare_equipment.push(item);
+        crate::inventory::Reserve::Supply.insert(self, item)
+    }
+
+    /// A meal may try a later food only when the compact reserve has no
+    /// free slot and cannot merge this valid remainder without another slot.
+    pub(crate) fn remainder_slots_provably_full(&self, item: &[u8], limit: u32) -> bool {
+        let Some(count) = stack_count(item) else {
+            return false;
+        };
+        if self.reserve_layout.is_some()
+            || self.food_reserve.len() + self.spare_equipment.len() != 9
+        {
+            return false;
+        }
+        for existing in &self.spare_equipment {
+            let Some(existing_count) = stack_count(existing) else {
+                return false;
+            };
+            if same_stack_components(existing, item)
+                && existing_count
+                    .checked_add(count)
+                    .is_none_or(|total| total <= limit)
+            {
+                return false;
+            }
+        }
         true
     }
 
@@ -1070,10 +1115,14 @@ impl Recruit {
     }
 
     /// RecruitEatGoal.java:79–100. Hunger is rounded to sixtieths.
-    pub fn eat(&mut self, nutrition: i32, saturation: f32) {
+    pub(crate) fn nourish(&mut self, nutrition: i32, saturation: f32) {
         if self.hunger < 90 {
             self.adjust_hunger(((nutrition as f32 * 5.0 + saturation) * 60.0).round() as i16);
         }
+    }
+
+    pub fn eat(&mut self, nutrition: i32, saturation: f32) {
+        self.nourish(nutrition, saturation);
         self.adjust_morale(10);
     }
 
@@ -1279,14 +1328,45 @@ impl Recruit {
             bytes.push(bytes[2]);
             bytes[2] = 28;
         }
+        // Version 29 represents Listen=false. Keep old images unchanged
+        // for the default, including records with an existing trailer.
+        if !self.listening {
+            bytes.push(bytes[2]);
+            bytes[2] = 29;
+        }
+        if self.rest_requested {
+            bytes.push(bytes[2]);
+            bytes[2] = 30;
+        }
         bytes
     }
 
     pub fn decode(raw: &[u8]) -> Option<Self> {
-        if raw.len() < 85 || &raw[..2] != b"RC" || !matches!(raw[2], 2..=28) {
+        if raw.len() < 85 || &raw[..2] != b"RC" || !matches!(raw[2], 2..=30) {
             return None;
         }
-        let hold_formation = raw[2] == 28;
+        // Old records and automatic nighttime rest need no extra bytes.
+        let rest_requested = raw[2] == 30;
+        let (raw, version) = if rest_requested {
+            let (&version, base) = raw.split_last()?;
+            if base.len() < 85 || !matches!(version, 2..=29) {
+                return None;
+            }
+            (base, version)
+        } else {
+            (raw, raw[2])
+        };
+        let listening = version != 29;
+        let (raw, version) = if listening {
+            (raw, version)
+        } else {
+            let (&version, base) = raw.split_last()?;
+            if base.len() < 85 || !matches!(version, 2..=28) {
+                return None;
+            }
+            (base, version)
+        };
+        let hold_formation = version == 28;
         let (raw, version) = if hold_formation {
             let (&version, base) = raw.split_last()?;
             if base.len() < 85 || !matches!(version, 2..=27) {
@@ -1294,7 +1374,7 @@ impl Recruit {
             }
             (base, version)
         } else {
-            (raw, raw[2])
+            (raw, version)
         };
         let (raw, version, spawn_bonuses) = if version == 27 {
             let (base, trailer) = raw.split_at(raw.len().checked_sub(33)?);
@@ -1577,6 +1657,9 @@ impl Recruit {
         if formation.is_some() && (owner.is_none() || order != Order::Follow) {
             return None;
         }
+        if (!listening || rest_requested) && owner.is_none() {
+            return None;
+        }
         if hold_formation && (owner.is_none() || order != Order::HoldHere) {
             return None;
         }
@@ -1710,11 +1793,12 @@ impl Recruit {
                     cursor = raw.len();
                 }
             }
+            // A leader hired from a noble normally has an adult villager
+            // snapshot. Its length-prefixed bytes precede the route trailer.
             if version == 11 {
                 if !matches!(class, Class::PatrolLeader | Class::Captain)
                     || owner.is_none()
                     || order != Order::Wander
-                    || original_villager.is_some()
                 {
                     return None;
                 }
@@ -1771,6 +1855,8 @@ impl Recruit {
             route,
             formation,
             hold_formation,
+            listening,
+            rest_requested,
             formation_index,
             target_order,
             remembered_mount,
@@ -1822,4 +1908,68 @@ pub(crate) fn armor_piece(id: &str, slot: usize) -> (f64, f64) {
         _ => 0.0,
     };
     (points, if points > 0.0 { toughness } else { 0.0 })
+}
+
+#[cfg(test)]
+mod command_state_tests {
+    use super::*;
+
+    #[test]
+    fn listening_defaults_to_true_and_composes_with_a_saved_formation() {
+        let mut unit = Recruit::new(Class::Shieldman, [0.; 3]);
+        assert!(unit.hire([1; 16], [1., 2., 3.]));
+        unit.group = Some([2; 16]);
+        unit.order = Order::HoldHere;
+        unit.hold_formation = true;
+        let previous = unit.encode();
+        assert_eq!(previous[2], 28);
+        assert_eq!(Recruit::decode(&previous), Some(unit.clone()));
+        unit.listening = false;
+        let mut saved = unit.encode();
+        assert_eq!(saved[2], 29);
+        assert_eq!(Recruit::decode(&saved), Some(unit.clone()));
+        *saved.last_mut().unwrap() = 29;
+        assert!(Recruit::decode(&saved).is_none());
+        unit.listening = true;
+        assert_eq!(unit.encode(), previous);
+    }
+
+    #[test]
+    fn requested_rest_survives_restart_but_not_a_new_commander() {
+        let mut unit = Recruit::new(Class::Recruit, [0.; 3]);
+        unit.rest_requested = true;
+        assert!(Recruit::decode(&unit.encode()).is_none());
+        assert!(unit.hire([1; 16], [0.; 3]));
+        assert!(!unit.rest_requested);
+        unit.order = Order::Wander;
+        unit.listening = false;
+        let muted = unit.encode();
+        assert!(!Recruit::decode(&muted).unwrap().rest_requested);
+        unit.rest_requested = true;
+        let mut resting = unit.encode();
+        assert_eq!(resting[2], 30);
+        assert_eq!(Recruit::decode(&resting), Some(unit.clone()));
+        *resting.last_mut().unwrap() = 30;
+        assert!(Recruit::decode(&resting).is_none());
+        assert!(unit.transfer([1; 16], [2; 16]));
+        assert!(!unit.rest_requested);
+        unit.rest_requested = true;
+        assert!(unit.dismiss());
+        assert!(!unit.rest_requested);
+    }
+
+    #[test]
+    fn listening_is_scoped_to_the_current_owner() {
+        let mut unit = Recruit::new(Class::Shieldman, [0.; 3]);
+        unit.listening = false;
+        assert!(Recruit::decode(&unit.encode()).is_none());
+        assert!(unit.hire([1; 16], [0.; 3]));
+        assert!(unit.listening);
+        unit.listening = false;
+        assert!(unit.transfer([1; 16], [2; 16]));
+        assert!(unit.listening);
+        unit.listening = false;
+        assert!(unit.dismiss());
+        assert!(unit.listening);
+    }
 }

@@ -1,0 +1,7 @@
+{
+  "RecruitCurrency": "minecraft:gold_ingot",
+  "ClaimingCost": 3,
+  "ChunkCost": 2,
+  "MaxClaimChunks": 25,
+  "ExplosionBreaksBlocksInClaims": true
+}

@@ -780,6 +780,7 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         (abi::LIVING_AREA_EFFECTS, 1) => {
             ptr::from_ref(&crate::entities::LIVING_AREA_EFFECTS).cast()
         }
+        (abi::PACK_ANIMAL, 1) => ptr::from_ref(&crate::mob_ai::PACK_ANIMAL).cast(),
         (abi::MOB_AI, 1) => ptr::from_ref(&crate::mob_ai::MOB_AI).cast(),
         (abi::MOB_GOALS, 1) => ptr::from_ref(&crate::mob_ai::REGISTERED_GOALS).cast(),
         (abi::MOB_GOALS, 2) => ptr::from_ref(&crate::mob_ai::TIMED_GOALS).cast(),

@@ -107,7 +107,7 @@ pub(crate) fn debit(state: &mut Recruit, required: bool, infinity: bool) -> Opti
             let stack = &state.spare_equipment[slot];
             let count = stack_count(stack)?;
             if count == 1 {
-                state.spare_equipment.remove(slot);
+                crate::inventory::take_supply_stack(state, slot)?;
             } else {
                 state.spare_equipment[slot] = with_stack_count(stack, count - 1)?;
             }

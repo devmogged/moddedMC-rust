@@ -1,0 +1,167 @@
+# -Seed 1799152104185914547
+# MessageAssignRecruitToPlayer: transfer a muted guard and its ownership
+# account once, even if the process exits on either side of the commit.
+mods target\mods\recruits.mmc
+start
+expect moddedmc: loaded recruits
+cmd forceload add 1020 1020 1036 1036
+await-cmd 60 ^Test passed$ && execute if loaded 1020 101 1020 if loaded 1020 101 1036 if loaded 1036 101 1020 if loaded 1036 101 1036
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:advance_time false
+cmd time set noon
+cmd fill 1020 101 1020 1036 108 1036 minecraft:air
+cmd fill 1020 100 1020 1036 100 1036 minecraft:stone
+cmd setblock 1025 101 1028 recruits:recruit_block
+await 20 Changed the block
+botstart alice
+await 30 \[bot\] joined as alice
+bot physics manual
+await 10 \[bot\] did: physics manual
+cmd op alice
+cmd gamemode survival alice
+cmd tp alice 1026.5 101 1025.5
+await-cmd 30 ^Test passed\. Count: 1$ && execute positioned 1026.5 101 1025.5 if entity @a[name=alice,distance=..0.5]
+cmd summon minecraft:villager 1026.5 101 1026.5 {NoAI:1b,Age:0,Tags:["source_adult"],Xp:40,Inventory:[{id:"minecraft:bread",count:3}]}
+cmd item replace entity alice hotbar.0 with minecraft:emerald 4
+await 15 Replaced a slot on alice
+bot hotbar 0
+bot use 1025 101 1028
+await 25 Recruited a recruits:recruit for 4 minecraft:emerald
+await-cmd 30 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:recruit"}}},limit=1]
+cmd tag @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:recruit"}}},limit=1] add handoff
+await 15 Added tag 'handoff'
+bot cmd recruits group blue assign
+await 15 Order assign: updated 1/1
+bot cmd recruits group blue hold-here
+await 15 Order hold-here: updated 1/1
+cmd tp alice 1034.5 101 1025.5
+await-cmd 30 ^Test passed\. Count: 1$ && execute positioned 1026.5 101 1025.5 if entity @e[tag=handoff,distance=..1]
+botstart bob
+await 30 \[bot\] joined as bob
+bot physics manual
+await 10 \[bot\] did: physics manual
+cmd op bob
+cmd gamemode survival bob
+cmd tp bob 1021.5 101 1025.5
+await-cmd 30 ^Test passed\. Count: 1$ && execute positioned 1021.5 101 1025.5 if entity @a[name=bob,distance=..1]
+botselect bob
+bot cmd recruits transfer @e[tag=handoff,limit=1] alice
+await 15 Select your own loaded recruit
+botselect alice
+bot cmd recruits transfer @e[tag=handoff,limit=1] alice
+await 15 Select your own loaded recruit
+# Fill Bob's admission quota without creating a hundred mobs.
+bot cmd recruits admin unitsManager setUnitsCount bob 100
+await 15 bob has 100 recruits
+bot cmd recruits transfer @e[tag=handoff,limit=1] bob
+await 15 Recruit transfer failed. Check the recipient's recruit limit or try again.
+bot cmd recruits admin unitsManager getUnitsCount bob
+await 15 bob has 100 recruits
+bot cmd recruits admin unitsManager getUnitsCount alice
+await 15 alice has 1 recruits
+bot cmd recruits admin unitsManager setUnitsCount bob 0
+await 15 bob has 0 recruits
+bot cmd recruits ignore-orders @e[tag=handoff,limit=1]
+await 15 Updated 1 owned recruits
+cmd save-all flush
+await 60 Saved the game
+crash
+start-crash host_before_transfer_commit
+cmd forceload add 1020 1020 1036 1036
+botstart alice
+await 45 \[bot\] joined as alice
+bot physics manual
+await 10 \[bot\] did: physics manual
+botstart bob
+await 45 \[bot\] joined as bob
+bot physics manual
+await 10 \[bot\] did: physics manual
+await-cmd 60 ^Test passed\. Count: 1$ && execute if entity @e[tag=handoff]
+botselect alice
+bot cmd recruits group blue status
+await 15 Your 1 loaded recruits
+bot cmd recruits hold
+await 15 Order hold: updated 0/0
+bot cmd recruits admin unitsManager getUnitsCount alice
+await 15 alice has 1 recruits
+bot cmd recruits admin unitsManager getUnitsCount bob
+await 15 bob has 0 recruits
+bot cmd recruits transfer @e[tag=handoff,limit=1] bob
+await-crash 30
+expect injected process termination at host_before_transfer_commit
+start-crash host_after_transfer_commit
+cmd forceload add 1020 1020 1036 1036
+botstart alice
+await 45 \[bot\] joined as alice
+bot physics manual
+await 10 \[bot\] did: physics manual
+botstart bob
+await 45 \[bot\] joined as bob
+bot physics manual
+await 10 \[bot\] did: physics manual
+await-cmd 60 ^Test passed\. Count: 1$ && execute if entity @e[tag=handoff]
+botselect alice
+bot cmd recruits group blue status
+await 15 Your 1 loaded recruits
+bot cmd recruits hold
+await 15 Order hold: updated 0/0
+bot cmd recruits admin unitsManager getUnitsCount alice
+await 15 alice has 1 recruits
+bot cmd recruits admin unitsManager getUnitsCount bob
+await 15 bob has 0 recruits
+bot cmd recruits transfer @e[tag=handoff,limit=1] bob
+await-crash 30
+expect injected process termination at host_after_transfer_commit
+start
+cmd forceload add 1020 1020 1036 1036
+botstart alice
+await 45 \[bot\] joined as alice
+bot physics manual
+await 10 \[bot\] did: physics manual
+botstart bob
+await 45 \[bot\] joined as bob
+bot physics manual
+await 10 \[bot\] did: physics manual
+await-cmd 60 ^Test passed\. Count: 1$ && execute if entity @e[tag=handoff]
+botselect alice
+bot cmd recruits admin unitsManager getUnitsCount alice
+await 15 alice has 0 recruits
+bot cmd recruits admin unitsManager getUnitsCount bob
+await 15 bob has 1 recruits
+bot cmd recruits group blue status
+await 15 Your 0 loaded recruits
+bot cmd recruits transfer @e[tag=handoff,limit=1] bob
+await 15 Select your own loaded recruit
+bot cmd recruits listen @e[tag=handoff,limit=1]
+await 15 Updated 0 owned recruits
+botselect bob
+bot cmd recruits group blue status
+await 15 Your 0 loaded recruits
+bot cmd recruits status
+await 15 Your 1 loaded recruits
+# Follow is automatic on transfer. Move farther than the normal follow radius.
+cmd tp bob 1021.5 101 1035.5
+await-cmd 40 ^Test passed\. Count: 1$ && execute at bob if entity @e[tag=handoff,distance=..4]
+bot cmd recruits hold
+await 15 Order hold: updated 1/1
+cmd execute at @e[tag=handoff,limit=1] run tp bob ~1 ~ ~
+await-cmd 30 ^Test passed\. Count: 1$ && execute at bob if entity @e[tag=handoff,distance=..1.5]
+cmd item replace entity bob hotbar.0 with minecraft:bell
+await 15 Replaced a slot on bob
+bot hotbar 0
+bot input sneak
+wait 1
+bot use-entity villager 1021.5 101 1035.5 main
+await 15 Unit dismissed; original villager restored
+bot input none
+await-cmd 30 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:villager,tag=source_adult,nbt={Xp:40}]
+cmd data get entity @e[tag=source_adult,limit=1] Inventory[{id:"minecraft:bread"}].count
+await 15 has the following entity data: 3$
+bot cmd recruits admin unitsManager getUnitsCount bob
+await 15 bob has 0 recruits
+bot quit
+botselect alice
+bot quit
+reject-log (?i)panic|panicked|duplicate.*uuid|\[bot\] error|failed to restore
+stop

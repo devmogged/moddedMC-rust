@@ -1,0 +1,45 @@
+cmd tp bob 1050.98 101 1033.01
+await-cmd 30 ^Test passed\. Count: 1$ && execute positioned 1050.98 101 1033.01 if entity @a[name=bob,distance=..0.05]
+cmd clear bob minecraft:emerald 0
+await 10 Found 32 matching item
+botselect alice
+bot cmd recruits group blue aggressive
+await 15 Order aggressive: updated 1/1
+cmd tick unfreeze
+cmd tick sprint 1240t
+await 120 Scout: bob, 0 recruits, 20 blocks southeast$
+await-cmd 120 ^Target tick rate: [0-9.]+ per second\.$ && tick query
+await-cmd 15 ^Test passed\. Count: 1$ && execute positioned 1031.5 101 1025.5 if entity @e[tag=hired_scout,distance=..0.45]
+bot cmd recruits group blue neutral
+await 15 Order neutral: updated 1/1
+# Buy two real recruits for Bob, hold them for the terrain scenario, then spectate.
+botselect bob
+cmd fill 1046 101 1027 1054 113 1037 minecraft:air
+cmd fill 1046 100 1027 1054 100 1037 minecraft:stone
+cmd tp @e[tag=candidate] 1051.5 101 1033.5
+await-cmd 30 ^Test passed\. Count: 3$ && execute positioned 1051.5 101 1033.5 if entity @e[tag=candidate,distance=..1]
+cmd setblock 1052 101 1031 recruits:recruit_block
+await 20 Changed the block
+cmd tp bob 1050.5 101 1031.5
+await-cmd 30 ^Test passed\. Count: 1$ && execute positioned 1050.5 101 1031.5 if entity @a[name=bob,distance=..0.1]
+bot expect inventory-within 10 slot 36 minecraft:emerald 32
+bot hotbar 0
+bot use 1052 101 1031
+await 25 Recruited a recruits:recruit for 4 minecraft:emerald
+await-cmd 30 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:recruit"}}}]
+cmd tag @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:recruit"}}},limit=1] add north_guard
+await 15 Added tag 'north_guard'
+bot expect inventory-within 10 slot 36 minecraft:emerald 28
+bot use 1052 101 1031
+await 25 Recruited a recruits:recruit for 4 minecraft:emerald
+await-cmd 30 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:villager,tag=!north_guard,nbt={data:{moddedmc:{mob:"recruits:recruit"}}}]
+cmd tag @e[type=minecraft:villager,tag=!north_guard,nbt={data:{moddedmc:{mob:"recruits:recruit"}}},limit=1] add south_guard
+await 15 Added tag 'south_guard'
+bot expect inventory-within 10 slot 36 minecraft:emerald 24
+bot cmd recruits passive
+await 15 Order passive: updated 2/2
+bot cmd recruits hold
+await 15 Order hold: updated 2/2
+cmd tick freeze
+await 15 The game is frozen
+cmd gamemode spectator bob

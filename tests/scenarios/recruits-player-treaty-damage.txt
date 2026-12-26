@@ -9,18 +9,29 @@ cmd gamemode survival alice
 cmd gamemode survival bob
 cmd gamerule minecraft:spawn_mobs false
 cmd gamerule minecraft:natural_health_regeneration false
-cmd give alice minecraft:emerald 32
-cmd give bob minecraft:emerald 32
+# The command and player packet paths are independent. Confirm both players
+# actually hold the funds before billing; verify the 10-emerald charge once.
+cmd item replace entity alice hotbar.0 with minecraft:emerald 32
+await 15 Replaced a slot on alice
+cmd item replace entity bob hotbar.0 with minecraft:emerald 32
+await 15 Replaced a slot on bob
+botselect bob
+bot expect inventory-within 10 slot 36 minecraft:emerald 32
 botselect alice
+bot expect inventory-within 10 slot 36 minecraft:emerald 32
 bot cmd recruits-faction create red
 await 10 Faction created
+bot expect inventory-within 10 slot 36 minecraft:emerald 22
 botselect bob
 bot cmd recruits-faction create blue
 await 10 Faction created
+bot expect inventory-within 10 slot 36 minecraft:emerald 22
 botselect alice
 bot cmd recruits-faction treaty-offer blue 1
 await 10 Treaty offered
 botselect bob
+bot cmd recruits-faction diplomacy
+await 10 red: Neutral; treaty 0s; incoming offer 1h$
 bot cmd recruits-faction treaty-accept red
 await 10 Treaty accepted
 cmd forceload add 1022 1022 1030 1030
@@ -39,7 +50,7 @@ cmd damage bob 6 minecraft:arrow by @e[tag=treaty_indirect,limit=1] from alice
 await 10 Target is invulnerable to the given damage type
 await-cmd 5 bob has the following entity data: 20(?:\.0)?f$ && data get entity bob Health
 bot cmd recruits-faction diplomacy
-await 10 red: Neutral; treaty [1-9][0-9]+s
+await 10 red: Neutral; treaty [1-9][0-9]+s; no incoming offer$
 cmd op alice
 await 10 Made alice a server operator
 botselect alice

@@ -6,7 +6,7 @@ use moddedmc_api::{
     commands::{Argument, Commands, Node},
     containers::{self, Container, Containers, EntityMobExtract, MobExtract, NO_FACE},
     content::World,
-    entities::{ENTITY_ALIVE, Entity},
+    entities::{ENTITY_ALIVE, Entity, EntityBody},
     mob_ai::goal_phase,
     stacks,
 };
@@ -20,6 +20,11 @@ use crate::{
 const FIRST: u64 = 1290;
 const COOLDOWN: u16 = 3000;
 const FORCED_FLAG: u16 = 1 << 15;
+// RecruitUpkeepPosGoal.tick takes at most three items per visit. Each
+// extraction journals one stack, so a crash can split that visit.
+const FOOD_PER_VISIT: u8 = 3;
+const FOOD_SHIFT: u32 = 13;
+const FOOD_MASK: u16 = 0b11 << FOOD_SHIFT;
 static CONTAINERS: OnceLock<Containers> = OnceLock::new();
 static EXTRACT: OnceLock<MobExtract> = OnceLock::new();
 static ENTITY_EXTRACT: OnceLock<EntityMobExtract> = OnceLock::new();
@@ -30,6 +35,7 @@ pub(crate) struct Upkeep {
     pub dimension: String,
     pub cooldown: u16,
     pub forced: bool,
+    pub food_collected: u8,
     pub entity: Option<[u8; 16]>,
 }
 
@@ -37,13 +43,43 @@ impl Upkeep {
     pub(crate) fn finish_visit(&mut self) {
         self.cooldown = COOLDOWN;
         self.forced = false;
+        self.food_collected = 0;
+    }
+
+    fn remaining_food(&self) -> u32 {
+        u32::from(FOOD_PER_VISIT - self.food_collected)
+    }
+
+    fn deferred_food(&self, remaining: u32, resumed: bool) -> Option<Box<Self>> {
+        if resumed || remaining == 0 || remaining > self.remaining_food() {
+            return None;
+        }
+        let mut pending = Box::new(self.clone());
+        pending.food_collected = FOOD_PER_VISIT - remaining as u8;
+        Some(pending)
+    }
+
+    fn record_food(&mut self, amount: u32) -> bool {
+        if amount == 0 || amount > self.remaining_food() {
+            return false;
+        }
+        self.food_collected += amount as u8;
+        if self.food_collected == FOOD_PER_VISIT {
+            // Publish completion in the very same image as the last debit.
+            self.finish_visit();
+        }
+        true
     }
 
     pub fn encode(&self, bytes: &mut Vec<u8>) {
         for value in [self.position.x, self.position.y, self.position.z] {
             bytes.extend_from_slice(&value.to_le_bytes());
         }
-        let flags = self.cooldown | if self.forced { FORCED_FLAG } else { 0 };
+        // Existing saves used only 0..=3000 and the forced flag. Their
+        // representation stays identical until a partial visit is committed.
+        let flags = self.cooldown
+            | (u16::from(self.food_collected) << FOOD_SHIFT)
+            | if self.forced { FORCED_FLAG } else { 0 };
         bytes.extend_from_slice(&flags.to_le_bytes());
         bytes.extend_from_slice(self.dimension.as_bytes());
         if let Some(entity) = self.entity {
@@ -64,7 +100,8 @@ impl Upkeep {
             z: coordinate(8)?,
         };
         let flags = u16::from_le_bytes(bytes.get(12..14)?.try_into().ok()?);
-        let cooldown = flags & !FORCED_FLAG;
+        let cooldown = flags & !(FORCED_FLAG | FOOD_MASK);
+        let food_collected = ((flags & FOOD_MASK) >> FOOD_SHIFT) as u8;
         let tail = bytes.get(14..)?;
         let (dimension, entity) = match tail.iter().position(|byte| *byte == 0) {
             Some(index) => (
@@ -74,6 +111,7 @@ impl Upkeep {
             None => (std::str::from_utf8(tail).ok()?, None),
         };
         if cooldown > COOLDOWN
+            || food_collected >= FOOD_PER_VISIT
             || dimension.is_empty()
             || dimension.len() > 128
             || !dimension.contains(':')
@@ -91,6 +129,7 @@ impl Upkeep {
             dimension: dimension.to_owned(),
             cooldown,
             forced: flags & FORCED_FLAG != 0,
+            food_collected,
             entity,
         })
     }
@@ -160,6 +199,15 @@ fn distance(a: [f64; 3], b: [f64; 3]) -> f64 {
     a.into_iter().zip(b).map(|(a, b)| (a - b).powi(2)).sum()
 }
 
+fn within_visit_radius(distance_squared: f64, mobile: bool) -> bool {
+    if mobile {
+        // RecruitUpkeepEntityGoal.tick uses a strict squared radius.
+        distance_squared < 50.0
+    } else {
+        distance_squared <= 9.0
+    }
+}
+
 fn block_at(at: [f64; 3]) -> Pos {
     Pos {
         x: at[0].floor() as i32,
@@ -172,17 +220,41 @@ fn mobile_id(world: World<'_>, uuid: &[u8; 16]) -> Option<i32> {
     MOBS.get()?.by_uuid(world, uuid)
 }
 
-fn target_position(world: World<'_>, target: &Upkeep) -> Option<[f64; 3]> {
+// RecruitUpkeepEntityGoal.findEntity searches the recruit's collision box
+// inflated by 100 on each axis. This is not the stationary goal's sphere.
+fn mobile_in_range(observer: EntityBody, source: EntityBody) -> bool {
+    let (min, max) = units::army_command_bounds(observer.min, observer.max);
+    (0..3).all(|axis| source.max[axis] > min[axis] && source.min[axis] < max[axis])
+}
+
+// The command and the visiting recruit each search from their own body.
+// The commander's waypoint check supplies its own stricter range instead.
+fn target_position(
+    world: World<'_>,
+    target: &Upkeep,
+    observer: Option<Entity<'_>>,
+) -> Option<[f64; 3]> {
     if world.dimension_id() != Some(target.dimension.as_str()) {
         return None;
     }
     let Some(uuid) = &target.entity else {
-        return Some(center(target.position));
+        let location = center(target.position);
+        if let Some(actor) = observer
+            && distance(actor.view()?.position, location) > 10000.0
+        {
+            return None;
+        }
+        return Some(location);
     };
     ENTITIES
         .get()?
         .with_entity(world, mobile_id(world, uuid)?, |source| {
             if ENTITY_EXTRACT.get()?.slots(source) == 0 {
+                return None;
+            }
+            if let Some(actor) = observer
+                && !mobile_in_range(actor.body()?, source.body()?)
+            {
                 return None;
             }
             Some(source.view()?.position)
@@ -215,7 +287,32 @@ fn native_container(world: World<'_>, pos: Pos) -> bool {
 // A double chest exposes both halves through the native container interface.
 // Fail closed if either half is unavailable or outside the owner's access.
 fn block_upkeep_allowed(world: World<'_>, owner: [u8; 16], pos: Pos) -> bool {
-    if !claim_protection::upkeep_allowed(world, owner, pos) {
+    check_upkeep_block(
+        world,
+        pos,
+        |part| claim_protection::upkeep_allowed(world, owner, part),
+        false,
+    )
+}
+
+/// Use the host's vanilla lid predicate for each chest half, independent of
+/// claim authorization. Automation inventories need not enforce lid use.
+fn upkeep_lid_clear(world: World<'_>, pos: Pos) -> bool {
+    check_upkeep_block(
+        world,
+        pos,
+        |part| world.chest_blocked(part) == Some(false),
+        true,
+    )
+}
+
+fn check_upkeep_block(
+    world: World<'_>,
+    pos: Pos,
+    check: impl Fn(Pos) -> bool,
+    chest_only: bool,
+) -> bool {
+    if !chest_only && !check(pos) {
         return false;
     }
     let Some(content) = crate::CONTENT.get() else {
@@ -229,10 +326,16 @@ fn block_upkeep_allowed(world: World<'_>, owner: [u8; 16], pos: Pos) -> bool {
         return false;
     };
     let Some((id, properties)) = description.split_once('[') else {
-        return true;
+        return !matches!(
+            description.as_str(),
+            "minecraft:chest" | "minecraft:trapped_chest"
+        );
     };
     if !matches!(id, "minecraft:chest" | "minecraft:trapped_chest") {
         return true;
+    }
+    if chest_only && !check(pos) {
+        return false;
     }
     let property = |key: &str| {
         properties
@@ -261,7 +364,7 @@ fn block_upkeep_allowed(world: World<'_>, owner: [u8; 16], pos: Pos) -> bool {
         y: pos.y,
         z: pos.z + dz * sign,
     };
-    claim_protection::upkeep_allowed(world, owner, other) && world.read(&[other], &mut state)
+    world.read(&[other], &mut state) && check(other)
 }
 
 fn target_allowed(world: World<'_>, owner: [u8; 16], target: &Upkeep, location: [f64; 3]) -> bool {
@@ -279,7 +382,7 @@ pub(crate) fn commander_target(
     target: &Upkeep,
     at: [f64; 3],
 ) -> Option<Upkeep> {
-    let location = target_position(world, target)?;
+    let location = target_position(world, target, None)?;
     if distance(at, location) >= 5000.0
         || !target_allowed(world, owner, target, location)
         || (target.entity.is_none() && !native_container(world, target.position))
@@ -289,6 +392,7 @@ pub(crate) fn commander_target(
     let mut target = target.clone();
     target.cooldown = 0;
     target.forced = true;
+    target.food_collected = 0;
     Some(target)
 }
 
@@ -355,6 +459,7 @@ pub fn command(tag: u64, command: Command<'_>, commands: Commands) -> i32 {
                     dimension: world.dimension_id()?.to_owned(),
                     cooldown: 0,
                     forced: true,
+                    food_collected: 0,
                     entity: None,
                 })
             } else if let Some(uuid) = mobile {
@@ -363,23 +468,26 @@ pub fn command(tag: u64, command: Command<'_>, commands: Commands) -> i32 {
                     dimension: world.dimension_id()?.to_owned(),
                     cooldown: 0,
                     forced: true,
+                    food_collected: 0,
                     entity: Some(uuid),
                 };
-                let location = target_position(world, &target)?;
+                let location = target_position(world, &target, Some(sender))?;
                 target.position = block_at(location);
-                if distance(at, location) > 10000.0
-                    || !claim_protection::upkeep_allowed(world, owner, target.position)
-                {
+                if !claim_protection::upkeep_allowed(world, owner, target.position) {
                     return None;
                 }
                 Some(target)
             } else {
                 None
             };
+            // Both MessageUpkeepPos and MessageUpkeepEntity select recruits
+            // using the player's expanded body, including its outer edges.
+            let body = sender.body()?;
+            let (min, max) = units::army_command_bounds(body.min, body.max);
             let nearby = entities.entities_matching(
                 world,
-                at.map(|n| n - 100.),
-                at.map(|n| n + 100.),
+                min,
+                max,
                 -1,
                 moddedmc_api::entities::ENTITY_HANGING
                     | moddedmc_api::entities::ENTITY_PUSH_IGNORED
@@ -395,8 +503,8 @@ pub fn command(tag: u64, command: Command<'_>, commands: Commands) -> i32 {
                                 return false;
                             };
                             if state.owner != Some(owner)
+                                || !state.listens_to_owner()
                                 || mob.flags() & ENTITY_ALIVE == 0
-                                || crate::special::delivering(&state)
                                 || selection
                                     .as_ref()
                                     .is_some_and(|group| !group.matches(&state, owner))
@@ -456,14 +564,10 @@ pub fn advance(world: World<'_>, mob: Entity<'_>) {
     let Some(upkeep) = &mut state.upkeep else {
         return;
     };
-    let Some(at) = mob.view().map(|v| v.position) else {
-        return;
-    };
-    if target_position(world, upkeep).is_none_or(|location| {
-        distance(at, location) > 10000.0
-            || state
-                .owner
-                .is_none_or(|owner| !target_allowed(world, owner, upkeep, location))
+    if target_position(world, upkeep, Some(mob)).is_none_or(|location| {
+        state
+            .owner
+            .is_none_or(|owner| !target_allowed(world, owner, upkeep, location))
     }) {
         let message = if upkeep.entity.is_some() {
             "Cannot reach the assigned upkeep entity"
@@ -490,6 +594,7 @@ pub(crate) fn needs_visit(world: World<'_>, mob: Entity<'_>, state: &Recruit) ->
         return false;
     }
     let requested = target.forced
+        || target.food_collected != 0
         || wages_due(state)
         || (target.cooldown == 0
             && state.food_reserve.is_empty()
@@ -497,11 +602,8 @@ pub(crate) fn needs_visit(world: World<'_>, mob: Entity<'_>, state: &Recruit) ->
                 state.needs_to_eat(health, maximum, api.target(mob).is_some())
             }));
     requested
-        && target_position(world, target).is_some_and(|location| {
-            mob.view()
-                .is_some_and(|v| distance(v.position, location) <= 10000.0)
-                && target_allowed(world, owner, target, location)
-        })
+        && target_position(world, target, Some(mob))
+            .is_some_and(|location| target_allowed(world, owner, target, location))
 }
 
 fn plain(stack: &[u8]) -> bool {
@@ -596,6 +698,29 @@ enum Supply {
     Food(u32),
 }
 
+// AbstractInventoryEntity.wantsToPickUp checks for armor, an empty slot and
+// absence of that item type in the reserve. A wearable head or elytra that
+// the owner may place manually is not an automatic upkeep pickup.
+fn accepts_armor(state: &Recruit, stack: &[u8], id: &str, slot: usize) -> bool {
+    let (tag, suffix) = match slot {
+        2 => ("minecraft:foot_armor", "_boots"),
+        3 => ("minecraft:leg_armor", "_leggings"),
+        4 => ("minecraft:chest_armor", "_chestplate"),
+        5 => ("minecraft:head_armor", "_helmet"),
+        _ => return false,
+    };
+    let armor = stacks::require()
+        .ok()
+        .and_then(|api| api.in_tag(stack, tag))
+        .unwrap_or_else(|| id.ends_with(suffix));
+    armor
+        && !state
+            .spare_equipment
+            .iter()
+            .chain(&state.food_reserve)
+            .any(|held| item_id(held).as_deref() == Some(id))
+}
+
 fn credit(state: &mut Recruit, stack: &[u8], info: stacks::StackInfo, supply: Supply) -> u32 {
     let Some(id) = item_id(stack) else {
         return 0;
@@ -627,12 +752,13 @@ fn credit(state: &mut Recruit, stack: &[u8], info: stacks::StackInfo, supply: Su
             let Some(slot) = units::spare_slot(state.class, &item) else {
                 return 0;
             };
-            if state.equipment[slot].is_none() {
-                state.equipment[slot] = Some(item);
-                1
-            } else {
-                0
+            if state.equipment[slot].is_some()
+                || (slot >= 2 && !accepts_armor(state, stack, &id, slot))
+            {
+                return 0;
             }
+            state.equipment[slot] = Some(item);
+            1
         }
         _ => 0,
     }
@@ -732,6 +858,8 @@ impl Source<'_> {
     }
 }
 
+// Some(0) is an ineligible stack or a full reserve. None means the actor
+// could accept it, but the guarded source+actor transaction did not commit.
 fn debit(
     world: World<'_>,
     mob: Entity<'_>,
@@ -739,35 +867,53 @@ fn debit(
     slot: u32,
     stack: &[u8],
     supply: Supply,
-) -> u32 {
+) -> Option<u32> {
     let (Some(mobs), Ok(stacks)) = (MOBS.get(), stacks::require()) else {
-        return 0;
+        return Some(0);
     };
     let (Some(before), Some(info)) = (mobs.state(mob), stacks.info(stack)) else {
-        return 0;
+        return Some(0);
     };
     let Some(mut next) = Recruit::decode(&before) else {
-        return 0;
+        return Some(0);
     };
     let amount = credit(&mut next, stack, info, supply);
-    if amount == 0 || !source.extract(mob, slot, stack, amount, &before, &next.encode()) {
-        return 0;
+    if matches!(supply, Supply::Food(_))
+        && !next
+            .upkeep
+            .as_mut()
+            .is_some_and(|visit| visit.record_food(amount))
+    {
+        return Some(0);
+    }
+    if amount == 0 {
+        return Some(0);
+    }
+    if !source.extract(mob, slot, stack, amount, &before, &next.encode()) {
+        return None;
     }
     if matches!(supply, Supply::Equipment) {
         let _ = units::sync_equipment_attributes(mob, &next);
         units::play_equipment_sound(world, mob, stack);
     }
-    amount
+    Some(amount)
 }
 
-fn visit(world: World<'_>, mob: Entity<'_>, state: &Recruit, source: &Source<'_>) {
+fn visit(
+    world: World<'_>,
+    mob: Entity<'_>,
+    state: &Recruit,
+    source: &Source<'_>,
+    resumed_food: bool,
+) {
     let Some(mobs) = MOBS.get() else {
         return;
     };
     let Some(slots) = source.slots().filter(|slots| *slots != 0) else {
         // An unavailable inventory (for example a passenger-carrying source)
         // must not monopolize the movement goal indefinitely.
-        if wages_due(state) && units::tick_payment(world, mob, state.clone(), true) {
+        if !resumed_food && wages_due(state) && units::tick_payment(world, mob, state.clone(), true)
+        {
             return;
         }
         if let Some(mut current) = ai::state(mob)
@@ -785,7 +931,7 @@ fn visit(world: World<'_>, mob: Entity<'_>, state: &Recruit, source: &Source<'_>
         }
         return;
     };
-    if wages_due(state) {
+    if !resumed_food && wages_due(state) {
         // Each extraction journals its credit with the source debit. After
         // a crash or an interrupted visit, only collect the unpaid balance.
         let required = wage_shortfall(state, config::payment().amount);
@@ -803,14 +949,10 @@ fn visit(world: World<'_>, mob: Entity<'_>, state: &Recruit, source: &Source<'_>
                     break;
                 }
                 if let Some(stack) = source.stack(slot) {
-                    remaining = remaining.saturating_sub(debit(
-                        world,
-                        mob,
-                        source,
-                        slot,
-                        &stack,
-                        Supply::Wages(remaining),
-                    ));
+                    remaining = remaining.saturating_sub(
+                        debit(world, mob, source, slot, &stack, Supply::Wages(remaining))
+                            .unwrap_or(0),
+                    );
                 }
             }
         }
@@ -820,13 +962,19 @@ fn visit(world: World<'_>, mob: Entity<'_>, state: &Recruit, source: &Source<'_>
             return;
         }
     }
-    for slot in 0..slots {
-        if let Some(stack) = source.stack(slot) {
-            let _ = debit(world, mob, source, slot, &stack, Supply::Equipment);
+    if !resumed_food {
+        for slot in 0..slots {
+            if let Some(stack) = source.stack(slot) {
+                let _ = debit(world, mob, source, slot, &stack, Supply::Equipment);
+            }
         }
     }
-    let mut remaining = 3u32;
-    let mut found_food = false;
+    let Some(visit) = state.upkeep.as_ref() else {
+        return;
+    };
+    let mut remaining = visit.remaining_food();
+    let mut found_food = visit.food_collected != 0;
+    let mut refused = false;
     for slot in 0..slots {
         if remaining == 0 {
             break;
@@ -843,25 +991,32 @@ fn visit(world: World<'_>, mob: Entity<'_>, state: &Recruit, source: &Source<'_>
                 }
                 found_food = true;
             }
-            remaining = remaining.saturating_sub(debit(
-                world,
-                mob,
-                source,
-                slot,
-                &stack,
-                Supply::Food(remaining),
-            ));
+            match debit(world, mob, source, slot, &stack, Supply::Food(remaining)) {
+                Some(moved) => remaining = remaining.saturating_sub(moved),
+                None => {
+                    // Never replay a stack edit. Re-read both sides after this
+                    // tick's fences release, for the unfilled quota only.
+                    if let Some(pending) = visit.deferred_food(remaining, resumed_food) {
+                        crate::maintenance::defer_food(world, mob, state, pending);
+                        return;
+                    }
+                    refused = true;
+                    break;
+                }
+            }
         }
     }
     if remaining != 0 {
-        let message = if !found_food {
+        let message = if refused {
+            "Could not complete the food transfer from the upkeep inventory".to_owned()
+        } else if !found_food {
             "No edible food in the upkeep inventory".to_owned()
-        } else if remaining == 3 {
+        } else if remaining == u32::from(FOOD_PER_VISIT) {
             "Could not store food from the upkeep inventory".to_owned()
         } else {
             format!(
                 "Could only collect {} of 3 food items from the upkeep inventory",
-                3 - remaining
+                u32::from(FOOD_PER_VISIT) - remaining
             )
         };
         notify_owner(world, mob, state.owner, &message);
@@ -891,11 +1046,10 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> b
     let (Some(upkeep), Some(at)) = (&state.upkeep, mob.view().map(|v| v.position)) else {
         return false;
     };
-    let Some(target) = target_position(world, upkeep) else {
+    let Some(target) = target_position(world, upkeep, Some(mob)) else {
         return false;
     };
-    let radius = if upkeep.entity.is_some() { 50.0 } else { 9.0 };
-    if distance(at, target) <= radius {
+    if within_visit_radius(distance(at, target), upkeep.entity.is_some()) {
         api.stop(mob);
         let _ = api.look_at(mob, [target[0], target[1] + 1.0, target[2]]);
         if let Some(vehicle) = mob.vehicle() {
@@ -935,23 +1089,31 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> b
     false
 }
 
-pub(crate) fn complete_visit(world: World<'_>, mob: Entity<'_>) {
+pub(crate) fn complete_visit(world: World<'_>, mob: Entity<'_>, deferred_food: Option<&Upkeep>) {
     let Some(mut state) = ai::state(mob).filter(|state| needs_visit(world, mob, state)) else {
         return;
     };
     let (Some(upkeep), Some(at)) = (&state.upkeep, mob.view().map(|view| view.position)) else {
         return;
     };
-    let radius = if upkeep.entity.is_some() { 50. } else { 9. };
-    if mob.vehicle().is_some()
-        || target_position(world, upkeep).is_none_or(|target| distance(at, target) > radius)
+    if deferred_food.is_some_and(|pending| pending != upkeep)
+        || mob.vehicle().is_some()
+        || target_position(world, upkeep, Some(mob)).is_none_or(|target| {
+            !within_visit_radius(distance(at, target), upkeep.entity.is_some())
+        })
     {
         return;
     }
     if let Some(uuid) = &upkeep.entity {
         if let (Some(entities), Some(id)) = (ENTITIES.get(), mobile_id(world, uuid)) {
             let _ = entities.with_entity(world, id, |entity| {
-                visit(world, mob, &state, &Source::Entity(entity));
+                visit(
+                    world,
+                    mob,
+                    &state,
+                    &Source::Entity(entity),
+                    deferred_food.is_some(),
+                );
             });
         }
     } else if let Some(container) = CONTAINERS
@@ -959,11 +1121,15 @@ pub(crate) fn complete_visit(world: World<'_>, mob: Entity<'_>) {
         .filter(|_| native_container(world, upkeep.position))
         .and_then(|api| api.at(world, upkeep.position, NO_FACE))
     {
+        if !upkeep_lid_clear(world, upkeep.position) {
+            return;
+        }
         visit(
             world,
             mob,
             &state,
             &Source::Block(upkeep.position, container),
+            deferred_food.is_some(),
         );
     } else if let (Some(mobs), Some(owner)) = (MOBS.get(), state.owner) {
         let seed = moddedmc_api::tick_count() ^ u64::from(mob.id().unsigned_abs());
@@ -977,6 +1143,189 @@ pub(crate) fn complete_visit(world: World<'_>, mob: Entity<'_>) {
         }
         if mobs.set_state(mob, &state.encode()) && replacement.is_none() {
             notify_owner(world, mob, state.owner, "The upkeep container is missing");
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn mobile_visit_excludes_the_exact_squared_boundary() {
+        let origin = [0.0; 3];
+        assert!(within_visit_radius(distance(origin, [7.0, 0.0, 0.0]), true));
+        assert!(!within_visit_radius(
+            distance(origin, [5.0, 0.0, 5.0]),
+            true
+        ));
+        assert!(!within_visit_radius(
+            distance(origin, [7.0, 1.0, 1.0]),
+            true
+        ));
+        assert!(within_visit_radius(
+            distance(origin, [3.0, 0.0, 0.0]),
+            false
+        ));
+    }
+
+    #[test]
+    fn upkeep_skips_a_reserved_armor_type_but_not_the_next_eligible_stack() {
+        use crate::model::{Class, stack};
+        let mut guard = Recruit::new(Class::Recruit, [0.; 3]);
+        let same_type = stack("minecraft:iron_chestplate").unwrap();
+        let mut fields: std::collections::HashMap<String, fastnbt::Value> =
+            fastnbt::from_bytes(&same_type).unwrap();
+        fields.insert(
+            "components".into(),
+            fastnbt::Value::Compound(std::collections::HashMap::from([(
+                "minecraft:damage".into(),
+                fastnbt::Value::Int(17),
+            )])),
+        );
+        let spare = fastnbt::to_bytes(&fields).unwrap();
+        assert!(guard.stock_equipment(spare.clone()));
+        let mut guard = Recruit::decode(&guard.encode()).unwrap();
+        let offer = |guard: &mut Recruit, item: &[u8]| {
+            credit(
+                guard,
+                item,
+                stacks::StackInfo {
+                    count: 1,
+                    max_count: 1,
+                    block: false,
+                },
+                Supply::Equipment,
+            )
+        };
+        for id in [
+            "minecraft:carved_pumpkin",
+            "minecraft:elytra",
+            "minecraft:skeleton_skull",
+        ] {
+            assert_eq!(offer(&mut guard, &stack(id).unwrap()), 0);
+        }
+        assert_eq!(offer(&mut guard, &same_type), 0);
+        assert!(guard.equipment[4].is_none());
+        let alternate = stack("minecraft:golden_chestplate").unwrap();
+        assert_eq!(offer(&mut guard, &alternate), 1);
+        assert_eq!(offer(&mut guard, &alternate), 0);
+        assert_eq!(guard.spare_equipment, [spare]);
+        assert_eq!(
+            item_id(guard.equipment[4].as_ref().unwrap()).as_deref(),
+            Some("minecraft:golden_chestplate")
+        );
+    }
+
+    fn source(entity: Option<[u8; 16]>) -> Upkeep {
+        Upkeep {
+            position: Pos {
+                x: -11,
+                y: 65,
+                z: 404,
+            },
+            dimension: "minecraft:overworld".to_owned(),
+            cooldown: 0,
+            forced: true,
+            food_collected: 0,
+            entity,
+        }
+    }
+
+    fn encoded(visit: &Upkeep) -> Vec<u8> {
+        let mut bytes = Vec::new();
+        visit.encode(&mut bytes);
+        bytes
+    }
+
+    #[test]
+    fn partial_visit_resumes_its_quota_and_finishes_with_the_last_debit() {
+        for entity in [None, Some([4; 16])] {
+            for first in 1..=3 {
+                let mut visit = source(entity);
+                assert!(visit.record_food(first));
+                let mut resumed = Upkeep::decode(&encoded(&visit)).unwrap();
+                assert_eq!(resumed, visit);
+                if first < 3 {
+                    assert_eq!(resumed.remaining_food(), 3 - first);
+                    assert!(!resumed.record_food(4 - first));
+                    assert_eq!(resumed, visit);
+                    assert!(resumed.record_food(3 - first));
+                }
+                let mut finished = source(entity);
+                finished.finish_visit();
+                assert_eq!(Upkeep::decode(&encoded(&resumed)), Some(finished));
+                assert_eq!(resumed.remaining_food(), 3);
+            }
+        }
+    }
+
+    #[test]
+    fn mobile_search_uses_overlapping_bodies_not_a_sphere_or_a_point() {
+        let observer = EntityBody {
+            min: [-0.3, 0., -0.3],
+            max: [0.3, 1.8, 0.3],
+            ..Default::default()
+        };
+        let mut source = EntityBody {
+            min: [79., 0., 79.],
+            max: [81., 2., 81.],
+            ..Default::default()
+        };
+        assert!(mobile_in_range(observer, source));
+        source.min[0] = 100.2;
+        source.max[0] = 101.2;
+        assert!(mobile_in_range(observer, source));
+        // Touching a face without overlap does not count as an intersection.
+        source.min[0] = 100.3;
+        assert!(!mobile_in_range(observer, source));
+        source.min[0] = -101.3;
+        source.max[0] = -100.3;
+        assert!(!mobile_in_range(observer, source));
+        source.max[0] = -100.2;
+        assert!(mobile_in_range(observer, source));
+        source.min[1] = 102.;
+        source.max[1] = 104.;
+        assert!(!mobile_in_range(observer, source));
+    }
+
+    #[test]
+    fn refused_food_can_defer_only_the_same_unfilled_quota_once() {
+        for entity in [None, Some([41; 16])] {
+            let mut visit = source(entity);
+            assert_eq!(*visit.deferred_food(3, false).unwrap(), visit);
+            // A split debit of one apple is already durable when the bread
+            // compare fails. The next request must match that exact image.
+            let pending = visit.deferred_food(2, false).unwrap();
+            assert_ne!(*pending, visit);
+            assert!(visit.record_food(1));
+            assert_eq!(*pending, visit);
+            assert!(visit.deferred_food(3, false).is_none());
+            assert!(visit.deferred_food(2, true).is_none());
+            assert!(visit.deferred_food(0, false).is_none());
+            let mut changed = visit.clone();
+            changed.position.x += 1;
+            assert_ne!(*pending, changed);
+            assert!(visit.record_food(2));
+            assert_ne!(*pending, visit);
+        }
+    }
+
+    #[test]
+    fn legacy_upkeep_keeps_its_layout_and_invalid_progress_is_rejected() {
+        let mut visit = source(None);
+        visit.cooldown = COOLDOWN;
+        let mut legacy = Vec::new();
+        for value in [-11_i32, 65, 404] {
+            legacy.extend_from_slice(&value.to_le_bytes());
+        }
+        legacy.extend_from_slice(&(3000_u16 | 0x8000).to_le_bytes());
+        legacy.extend_from_slice(b"minecraft:overworld");
+        assert_eq!(encoded(&visit), legacy);
+        assert_eq!(Upkeep::decode(&legacy), Some(visit));
+        for invalid in [COOLDOWN + 1, 1 << 12, FOOD_MASK, FOOD_MASK | FORCED_FLAG] {
+            legacy[12..14].copy_from_slice(&invalid.to_le_bytes());
+            assert!(Upkeep::decode(&legacy).is_none());
         }
     }
 }

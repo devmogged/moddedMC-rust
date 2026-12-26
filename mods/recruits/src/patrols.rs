@@ -21,6 +21,61 @@ use moddedmc_api::{
 const CARAVAN_FOLLOW: u64 = 103;
 const CARAVAN_DATA: &str = "recruits:caravan";
 
+const PACK_MARKER: &str = "recruits:caravan_pack";
+static PACK_STATE: OnceLock<moddedmc_api::mob_ai::PackAnimal> = OnceLock::new();
+
+pub(crate) fn init_pack_protection() {
+    if let Ok(state) = moddedmc_api::mob_ai::require_pack_animal_state() {
+        let _ = PACK_STATE.set(state);
+    } else {
+        moddedmc_api::warn(
+            "Recruits: caravan chest guards require a host with moddedmc:pack_animal v1",
+        );
+    }
+}
+
+pub(crate) fn before_living_use(
+    ctx: &mut moddedmc_api::interaction::UseMob<'_>,
+) -> moddedmc_api::interaction::UseResult {
+    if let (Some(pack), Some(player), Some(chests)) = (ctx.mob, ctx.player, PACK_STATE.get())
+        && chests.has_chest(pack) == Some(true)
+        && pack.data(PACK_MARKER).is_some()
+        && let (Some(entities), Some(ai), Some(body)) =
+            (ENTITIES.get(), MOB_AI.get(), player.body())
+    {
+        // RecruitEvents.onPlayerInteractWithCaravan scans the player's inflated
+        // box, not the animal's center or a 64-block sphere. It does not claim the use.
+        let min = body.min.map(|n| n - 64.0);
+        let max = body.max.map(|n| n + 64.0);
+        for id in entities.entities_matching(
+            ctx.world,
+            min,
+            max,
+            player.id(),
+            moddedmc_api::abi::ENTITY_NON_LIVING | moddedmc_api::abi::ENTITY_IS_PLAYER,
+        ) {
+            let _ = entities.with_entity(ctx.world, id, |guard| {
+                if guard.flags() & ENTITY_ALIVE != 0
+                    && MOBS
+                        .get()
+                        .and_then(|mobs| mobs.kind(guard))
+                        .and_then(Class::from_id)
+                        .is_some()
+                    && matches!(
+                        guard.display_name().as_deref(),
+                        Some("Caravan Guard" | "Caravan Leader")
+                    )
+                    && crate::ai::state(guard).is_some_and(|state| state.owner.is_none())
+                {
+                    ai.set_target(ctx.world, guard, Some(player.id()));
+                }
+            });
+        }
+    }
+    // Do not cancel the vanilla pack-animal interaction or bypass villager embargoes.
+    crate::factions::villager_embargo(ctx)
+}
+
 #[derive(serde::Serialize, serde::Deserialize)]
 struct CaravanFollower {
     leader: [i8; 16],
@@ -185,7 +240,11 @@ fn spawn_caravan_civilians(world: World<'_>, position: [f64; 3], leader: [u8; 16
                 };
                 let cargo = caravan_cargo(animal, seed);
                 let _ = entities.with_entity(world, pack, |mob| {
-                    if !mobs.make_persistent(mob) || !ai.prepare_pack_animal(mob, id, &cargo) {
+                    if !mobs.make_persistent(mob)
+                        || !ai.prepare_pack_animal(mob, id, &cargo)
+                        || (matches!(animal, "minecraft:mule" | "minecraft:llama")
+                            && !mob.set_data(PACK_MARKER, &data))
+                    {
                         mob.discard();
                     }
                 });

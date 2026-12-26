@@ -1,0 +1,81 @@
+# -Seed 1799152104185914547
+# Recruit pathing through a closed wooden door: enclosed two-room fixture, one opening.
+mods target\mods\recruits.mmc
+start
+await 30 moddedmc: loaded recruits
+cmd forceload add 1016 1016 1100 1036
+await-cmd 70 ^Test passed$ && execute if loaded 1016 221 1016 if loaded 1100 221 1036
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd fill 1016 221 1016 1100 229 1036 minecraft:air
+await 20 Successfully filled|No blocks were filled
+cmd fill 1016 220 1016 1100 220 1036 minecraft:stone
+await-cmd 30 ^Test passed$ && execute if block 1019 220 1023 minecraft:stone
+cmd fill 1019 222 1023 1019 319 1023 minecraft:air
+await 20 Successfully filled|No blocks were filled
+cmd setblock 1025 221 1028 recruits:recruit_block
+await 20 Changed the block
+botstart alice
+await 30 \[bot\] joined as alice
+bot physics manual
+await 10 \[bot\] did: physics manual
+cmd op alice
+cmd gamemode survival alice
+cmd tp alice 1026.5 221 1025.5
+await-cmd 30 ^Test passed && execute positioned 1026.5 221 1025.5 if entity @a[name=alice,distance=..0.5]
+cmd summon minecraft:villager 1026.5 221 1026.5 {NoAI:1b,Age:0}
+cmd item replace entity alice hotbar.0 with minecraft:emerald 4
+await 15 Replaced a slot on alice
+bot hotbar 0
+bot use 1025 221 1028
+await 25 Recruited a recruits:recruit for 4 (minecraft:emerald|emeralds)
+await-cmd 20 ^Test passed && execute if entity @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:recruit"}}},limit=1]
+cmd tag @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:recruit"}}},limit=1] add door_guard
+await 15 Added tag 'door_guard'
+bot cmd recruits hold
+await 15 Order hold: updated 1/1
+cmd tp @e[tag=door_guard,limit=1] 1027.5 221 1027.5
+# Wall the rooms in and cover them. Going around or jumping over the door is not an alternative.
+cmd fill 1021 221 1021 1055 224 1021 minecraft:stone
+cmd fill 1021 221 1033 1055 224 1033 minecraft:stone
+cmd fill 1021 221 1021 1021 224 1033 minecraft:stone
+cmd fill 1055 221 1021 1055 224 1033 minecraft:stone
+cmd fill 1021 224 1021 1055 224 1033 minecraft:stone
+cmd fill 1038 221 1021 1038 223 1033 minecraft:stone
+cmd setblock 1038 221 1027 minecraft:air
+cmd setblock 1038 222 1027 minecraft:air
+# First prove a following guard physically reaches the far room through this exact opening.
+bot cmd recruits follow
+await 20 Order follow: updated 1/1
+cmd tp alice 1049.5 221 1027.5
+await-cmd 35 ^Test passed && execute positioned 1049.5 221 1027.5 if entity @e[tag=door_guard,distance=..4]
+bot cmd recruits hold
+await 20 Order hold: updated 1/1
+cmd tp alice 1027.5 221 1027.5
+# With the path and follow order otherwise unchanged, an iron door must remain closed.
+cmd tick freeze
+await 10 The game is frozen
+cmd setblock 1038 221 1027 minecraft:iron_door[facing=east,half=lower,hinge=left,open=false,powered=false]
+cmd setblock 1038 222 1027 minecraft:iron_door[facing=east,half=upper,hinge=left,open=false,powered=false]
+await-cmd 15 ^Test passed && execute if block 1038 221 1027 minecraft:iron_door[open=false] if block 1038 222 1027 minecraft:iron_door[open=false]
+# Establish a fixed world clock while frozen; it is independent of a new item first ticking.
+cmd gamerule minecraft:advance_time true
+cmd time set 1000
+await-cmd 15 ^(?:Timeline minecraft:day is at 1000 tick\(s\))$ && time query daytime
+bot cmd recruits follow
+await 20 Order follow: updated 1/1
+# Only inspect the iron-door refusal once the full 120 world ticks have advanced.
+cmd tick step 120
+await 15 ^Stepping 120 tick\(s\)$
+await-cmd 30 ^(?:Timeline minecraft:day is at 1120 tick\(s\))$ && time query daytime
+await-cmd 10 ^Test passed && execute if block 1038 221 1027 minecraft:iron_door[open=false] if entity @e[tag=door_guard,x=1039,y=220,z=1021,dx=16,dy=4,dz=13]
+cmd setblock 1038 221 1027 minecraft:oak_door[facing=east,half=lower,hinge=left,open=false,powered=false]
+cmd setblock 1038 222 1027 minecraft:oak_door[facing=east,half=upper,hinge=left,open=false,powered=false]
+await-cmd 15 ^Test passed && execute if block 1038 221 1027 minecraft:oak_door[open=false] if block 1038 222 1027 minecraft:oak_door[open=false]
+cmd tick unfreeze
+await-cmd 40 ^Test passed && execute if block 1038 221 1027 minecraft:oak_door[open=true]
+await-cmd 40 ^Test passed && execute positioned 1027.5 221 1027.5 if entity @e[tag=door_guard,distance=..4]
+await-cmd 15 ^Test passed && execute if block 1038 221 1027 minecraft:oak_door[open=false] if block 1038 222 1027 minecraft:oak_door[open=false]
+bot quit
+reject-log (?i)panicked at|duplicate.*uuid
+stop

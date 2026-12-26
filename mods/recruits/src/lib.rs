@@ -39,6 +39,7 @@ mod units;
 mod upkeep;
 mod villages;
 mod water_route;
+mod world_map;
 
 use std::sync::OnceLock;
 
@@ -64,7 +65,7 @@ pub static MOB_HEALTH: OnceLock<MobHealth> = OnceLock::new();
 static EFFECTS: OnceLock<Effects> = OnceLock::new();
 static COMMANDS: OnceLock<Commands> = OnceLock::new();
 
-const ORDERS: [&str; 23] = [
+const ORDERS: [&str; 25] = [
     "status",
     "follow",
     "hold",
@@ -88,6 +89,8 @@ const ORDERS: [&str; 23] = [
     "shields-down",
     "disband-keep-team",
     "clear-target",
+    "rest",
+    "stop-rest",
 ];
 const GROUP_TAG: u64 = 100;
 const TRANSFER_TAG: u64 = 900;
@@ -195,10 +198,16 @@ impl Mod for Recruits {
         let ai = mob_ai::require()?;
         ai.require_request_jump()?;
         ai.require_pack_animal()?;
+        if let Ok(api) = mob_ai::ordered_bed_rest() {
+            let _ = noble::ORDERED_REST.set(api);
+        }
+        patrols::init_pack_protection();
         ai.require_extension(MobAiExtension::Combat)?;
         ai.require_extension(MobAiExtension::DamageSource)?;
         ai.require_extension(MobAiExtension::MountedMobControl)?;
+        ai.require_extension(MobAiExtension::NavigationGoals)?;
         ai.require_extension(MobAiExtension::NavigationQueries)?;
+        ai.require_extension(MobAiExtension::BoundedRoutes)?;
         pillagers::initialize(ai)?;
         let mob_health = mobs::require_health()?;
         mob_health.require_attributes()?;
@@ -296,6 +305,11 @@ impl Mod for Recruits {
                 .get()
                 .ok_or(RegistrationError::InvalidDefinition)?
                 .on_damage_accepted(reg, profile.id, units::wear_armor)?;
+            if class != model::Class::Noble
+                && let Some(rest) = noble::ORDERED_REST.get()
+            {
+                rest.register::<noble::RecruitOrderedRest>(reg, profile.id)?;
+            }
             ai.replace_goals(reg, profile.id)?;
             ai::register(ai, reg, profile.id)?;
             ai.on_hurt(reg, profile.id, shield::hurt)?;
@@ -346,12 +360,13 @@ impl Mod for Recruits {
         interaction.on_use_block(reg, units::used_worksite)?;
         claim_protection::register(interaction, reg)?;
         ai.on_hurt(reg, "minecraft:player", shield::hurt)?;
-        interaction.on_pre_use_living(reg, factions::villager_embargo)?;
+        interaction.on_pre_use_living(reg, patrols::before_living_use)?;
         content.on_tick(reg, |world, time, events| {
             siege::tick_supplies(world);
             captain::tick_fire(world);
             maintenance::tick(world);
             chunk_loading::sweep(moddedmc_api::tick_count());
+            world_map::tick(world);
             if config::arrow_cleaning()
                 && moddedmc_api::tick_count().is_multiple_of(100)
                 && let Some(entities) = ENTITIES.get()
@@ -369,6 +384,7 @@ impl Mod for Recruits {
         factions::register(reg, *commands)?;
         unit_counts::register(reg)?;
         claim_commands::register(reg, *commands)?;
+        world_map::register(reg, *commands)?;
         let mut nodes = Vec::new();
         for (index, name) in ORDERS.iter().enumerate() {
             if matches!(
@@ -638,6 +654,11 @@ impl Mod for Recruits {
             return COMMANDS
                 .get()
                 .map_or(0, |commands| units::admin_teleport(command, *commands));
+        }
+        if tag == world_map::TELEPORT {
+            return COMMANDS
+                .get()
+                .map_or(0, |commands| world_map::teleport(command, *commands));
         }
         if factions::handles_admin(tag) {
             return COMMANDS.get().map_or(0, |commands| {

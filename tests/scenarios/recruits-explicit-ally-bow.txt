@@ -1,0 +1,102 @@
+# Actual survival bow release: treaty versus Enemy, same unobstructed geometry, shot inventory and target health.
+mods target\mods\recruits.mmc
+start
+botstart alice
+await 20 \[bot\] joined as alice
+botstart bob
+await 20 \[bot\] joined as bob
+cmd gamemode survival alice
+cmd gamemode survival bob
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+# The command and player packet paths are independent. Confirm both players
+# actually hold the funds before billing; verify the 10-emerald charge once.
+cmd item replace entity alice hotbar.0 with minecraft:emerald 32
+await 15 Replaced a slot on alice
+cmd item replace entity bob hotbar.0 with minecraft:emerald 32
+await 15 Replaced a slot on bob
+botselect bob
+bot expect inventory-within 10 slot 36 minecraft:emerald 32
+botselect alice
+bot expect inventory-within 10 slot 36 minecraft:emerald 32
+bot cmd recruits-faction create red
+await 10 Faction created
+bot expect inventory-within 10 slot 36 minecraft:emerald 22
+botselect bob
+bot cmd recruits-faction create blue
+await 10 Faction created
+bot expect inventory-within 10 slot 36 minecraft:emerald 22
+cmd op alice
+await 10 Made alice a server operator
+botselect alice
+bot cmd recruits admin diplomacyManager setRelations red blue ally
+await 10 Diplomatic relations updated
+bot cmd recruits-faction diplomacy
+await 10 blue: Ally; treaty 0s
+botselect bob
+bot cmd recruits-faction diplomacy
+await 10 red: Ally; treaty 0s
+cmd forceload add 1022 1022 1030 1030
+await-cmd 30 ^Test passed && execute if loaded 1022 104 1022 if loaded 1030 104 1022 if loaded 1022 104 1030 if loaded 1030 104 1030
+cmd fill 1022 104 1022 1030 104 1030 minecraft:stone
+await 10 Successfully filled|No blocks were filled
+cmd fill 1022 105 1022 1030 109 1030 minecraft:air
+await 10 Successfully filled|No blocks were filled
+botselect alice
+bot physics manual
+await 10 \[bot\] did: physics manual
+botselect bob
+bot physics manual
+await 10 \[bot\] did: physics manual
+cmd tp alice 1024.5 105 1025.5
+cmd tp bob 1029.5 105 1025.5
+await-cmd 20 ^Test passed\. Count: 1$ && execute if entity @a[name=alice,x=1024.5,y=105,z=1025.5,distance=..0.4] if entity @a[name=bob,x=1029.5,y=105,z=1025.5,distance=..0.4]
+cmd item replace entity alice hotbar.0 with minecraft:bow
+cmd item replace entity alice hotbar.1 with minecraft:arrow 3
+botselect alice
+bot expect inventory-within 10 slot 37 minecraft:arrow 3
+await 15 \[bot\] did: expect inventory-within 10 slot 37 minecraft:arrow 3
+botselect alice
+bot look -90 0
+bot hotbar 0
+bot use-item main
+await 10 \[bot\] did: use-item main
+wait 2
+cmd tick freeze
+await 10 The game is frozen
+bot release-item
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:arrow,x=1024.5,y=106.5,z=1025.5,distance=..1.5]
+cmd tick unfreeze
+bot expect inventory-within 10 slot 37 minecraft:arrow 2
+await 15 \[bot\] did: expect inventory-within 10 slot 37 minecraft:arrow 2
+wait 2
+cmd data get entity bob Health
+await 10 bob has the following entity data: 20(?:\.0)?f$
+bot cmd recruits admin diplomacyManager setRelations red blue enemy
+await 10 Diplomatic relations updated
+bot cmd recruits-faction diplomacy
+await 10 blue: Enemy; treaty 0s
+cmd tp bob 1029.5 105 1025.5
+await-cmd 20 ^Test passed\. Count: 1$ && execute if entity @a[name=alice,x=1024.5,y=105,z=1025.5,distance=..0.4] if entity @a[name=bob,x=1029.5,y=105,z=1025.5,distance=..0.4]
+botselect alice
+bot look -90 0
+bot hotbar 0
+bot use-item main
+await 10 \[bot\] did: use-item main
+wait 2
+cmd tick freeze
+await 10 The game is frozen
+bot release-item
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:arrow,x=1024.5,y=106.5,z=1025.5,distance=..1.5]
+cmd tick unfreeze
+bot expect inventory-within 10 slot 37 minecraft:arrow 1
+await 15 \[bot\] did: expect inventory-within 10 slot 37 minecraft:arrow 1
+wait 2
+await-cmd 10 bob has the following entity data: (?:[1-9]|1[0-9])(?:\.\d+)?f$ && data get entity bob Health
+bot cmd recruits-faction diplomacy
+await 10 blue: Enemy; treaty 0s
+botselect bob
+bot quit
+botselect alice
+bot quit
+stop

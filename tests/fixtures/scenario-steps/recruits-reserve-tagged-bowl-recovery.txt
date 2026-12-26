@@ -1,0 +1,28 @@
+# Collect the paid dose and its exact single bowl from a real recruit inventory after reboot.
+await 20 moddedmc: loaded recruits
+cmd forceload add 1020 1020 1035 1035
+botstart alice
+await 20 \[bot\] joined as alice
+bot physics manual
+await 10 \[bot\] did: physics manual
+cmd tp alice 1025.5 101 1024.5
+await-cmd 45 ^Test passed && execute if entity @e[tag=medic,limit=1]
+await-cmd 15 has the following entity data: 17$ && data get entity @e[tag=medic,limit=1] equipment.offhand.components."minecraft:damage"
+bot cmd recruits inventory @e[tag=medic,limit=1]
+bot expect inventory-within 10 slot 1 minecraft:shield 1
+await 15 \[bot\] did: expect inventory-within 10 slot 1 minecraft:shield 1
+bot expect inventory-within 10 slot 6 minecraft:honey_bottle 1
+await 15 \[bot\] did: expect inventory-within 10 slot 6 minecraft:honey_bottle 1
+bot expect inventory-within 10 slot 7 minecraft:bowl 1
+await 15 \[bot\] did: expect inventory-within 10 slot 7 minecraft:bowl 1
+bot inventory-click 7 shift-left
+bot expect inventory-within 10 slot 7 minecraft:air 0
+await 15 \[bot\] did: expect inventory-within 10 slot 7 minecraft:air 0
+bot inventory-click 6 shift-left
+bot expect inventory-within 10 slot 6 minecraft:air 0
+await 15 \[bot\] did: expect inventory-within 10 slot 6 minecraft:air 0
+bot inventory-close
+await-cmd 15 Found 1 matching item && clear alice minecraft:honey_bottle 0
+await-cmd 15 Found 1 matching item && clear alice minecraft:bowl 0
+await-cmd 15 ^Test passed && execute if entity @a[name=alice,nbt={Inventory:[{id:"minecraft:bowl",count:1,components:{"minecraft:custom_data":{cup:745}}}]}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:bowl"}}]
+await-cmd 15 No items were found on player alice && clear alice minecraft:glass_bottle 0

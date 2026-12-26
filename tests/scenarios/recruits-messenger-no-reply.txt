@@ -1,0 +1,87 @@
+# -Seed 1799152104185914547
+# A hired messenger distinguishes an unopened delivery from an opened, unanswered one.
+# Neither transfers the parcel; the real final acceptance delivers its three marked diamonds.
+mods target\mods\recruits.mmc
+start
+steps recruits-messenger-survival-hire-cargo
+bot cmd recruits messenger @e[tag=courier,limit=1] send bob unopened
+await 15 Companion mission updated
+cmd tick sprint 300t
+await 90 Messenger from alice: unopened
+await-cmd 90 ^Target tick rate: [0-9.]+ per second\.$ && tick query
+# No one opens the answer screen. The unopened timeout returns the still-loaded parcel.
+cmd tick sprint 2100t
+await 100 Messenger is returning: the recipient did not open the delivery\.
+await-cmd 100 ^Target tick rate: [0-9.]+ per second\.$ && tick query
+await-cmd 30 ^Test passed\. Count: 1$ && execute at alice if entity @e[tag=courier,distance=..5]
+cmd clear bob minecraft:diamond 0
+await 10 No items were found on player bob
+bot cmd recruits group blue hold
+await 15 Order hold: updated 1/1
+bot cmd recruits messenger @e[tag=courier,limit=1] send bob opened
+await 15 Companion mission updated
+cmd tick sprint 300t
+await 90 Messenger from alice: opened
+await-cmd 90 ^Target tick rate: [0-9.]+ per second\.$ && tick query
+cmd execute at @e[tag=courier,limit=1] run tp bob ~1 ~ ~
+await-cmd 30 ^Test passed\. Count: 1$ && execute at bob if entity @e[tag=courier,distance=..1.5]
+botselect bob
+bot use-entity villager 1050.5 101 1025.5 main
+await 15 \[bot\] dialog button: Acknowledge
+# Do not click the button. Save, restart and allow the opened deadline to expire.
+cmd save-all flush
+await 40 Saved the game
+bot quit
+botselect alice
+bot quit
+stop
+start
+botstart alice
+await 30 \[bot\] joined as alice
+bot physics manual
+await 10 \[bot\] did: physics manual
+cmd forceload add 1020 1020 1054 1035
+await-cmd 30 ^Test passed\. Count: 1$ && execute if entity @e[tag=courier]
+cmd tick sprint 2000t
+await-cmd 120 ^Target tick rate: [0-9.]+ per second\.$ && tick query
+bot cmd recruits group blue assign
+await 20 Order assign: updated 0/0
+cmd tick sprint 4600t
+await 180 Messenger is returning: the recipient opened the delivery but did not reply\.
+await-cmd 180 ^Target tick rate: [0-9.]+ per second\.$ && tick query
+await-cmd 30 ^Test passed\. Count: 1$ && execute at alice if entity @e[tag=courier,distance=..5]
+bot cmd recruits group blue hold
+await 15 Order hold: updated 1/1
+# The same parcel is still present after both non-answers and can be delivered exactly once.
+botstart bob
+await 30 \[bot\] joined as bob
+bot physics manual
+await 10 \[bot\] did: physics manual
+cmd tp bob 1050.5 101 1025.5
+await-cmd 30 ^Test passed\. Count: 1$ && execute positioned 1050.5 101 1025.5 if entity @a[name=bob,distance=..1]
+cmd clear bob minecraft:diamond 0
+await 10 No items were found on player bob
+botselect alice
+bot cmd recruits messenger @e[tag=courier,limit=1] send bob completed
+await 15 Companion mission updated
+cmd tick sprint 300t
+await 90 Messenger from alice: completed
+await-cmd 90 ^Target tick rate: [0-9.]+ per second\.$ && tick query
+cmd execute at @e[tag=courier,limit=1] run tp bob ~1 ~ ~
+await-cmd 30 ^Test passed\. Count: 1$ && execute at bob if entity @e[tag=courier,distance=..1.5]
+botselect bob
+bot use-entity villager 1050.5 101 1025.5 main
+await 15 \[bot\] dialog button: Acknowledge
+bot click-match recruits:messenger/ /accept
+await 20 Messenger acknowledged
+cmd clear bob minecraft:diamond[minecraft:custom_data={dispatch:421}] 0
+await 15 Found 3 matching item
+cmd clear bob minecraft:diamond 0
+await 15 Found 3 matching item
+cmd execute unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}}]
+await 15 ^Test passed$
+bot quit
+botselect alice
+bot quit
+reject-log (?i)panicked|duplicate.*uuid|\[bot\] error
+stop

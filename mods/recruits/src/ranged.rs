@@ -266,6 +266,12 @@ pub(crate) fn fire(world: World<'_>, shooter: Entity<'_>, target: i32, state: &R
     fire_at(world, shooter, state, to, reference, false);
 }
 
+// BowmanEntity's ordinary shots honor Infinity, but its coordinate-shot
+// overload always consumes an arrow when the server requires ammunition.
+fn preserves_ammunition(strategic: bool, infinity: bool) -> bool {
+    !strategic && infinity
+}
+
 pub(crate) fn strategic_fire(
     world: World<'_>,
     shooter: Entity<'_>,
@@ -347,7 +353,11 @@ fn fire_at(
     let infinity = state.equipment[0]
         .as_deref()
         .is_some_and(|stack| enchantment_level(stack, "minecraft:infinity") > 0);
-    let Some(consumed) = ammo::debit(&mut next, crate::config::require_arrows(), infinity) else {
+    let Some(consumed) = ammo::debit(
+        &mut next,
+        crate::config::require_arrows(),
+        preserves_ammunition(strategic, infinity),
+    ) else {
         return;
     };
     let Some((worn, broken)) = crate::units::wear_main_hand(&mut next) else {
@@ -641,5 +651,18 @@ pub(crate) fn tick(world: World<'_>, _time: u64, _events: &[ContentEvent]) {
             .or_default()
             .extend(active);
         HAS_FLIGHTS.store(true, std::sync::atomic::Ordering::Relaxed);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn infinity_only_preserves_arrows_for_ordinary_shots() {
+        use super::preserves_ammunition;
+
+        assert!(preserves_ammunition(false, true));
+        assert!(!preserves_ammunition(true, true));
+        assert!(!preserves_ammunition(false, false));
+        assert!(!preserves_ammunition(true, false));
     }
 }

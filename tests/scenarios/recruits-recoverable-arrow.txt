@@ -1,19 +1,20 @@
-# Seed the run directory with config/recruits/server.json containing
-# {"RangedRecruitsNeedArrowsToShoot":true} before running. Use a new run
-# directory and omit -Fresh so the runner retains this configuration.
+# Require a real arrow stack: the same custom item must survive impact,
+# a restart and a pickup rather than being generated for free.
+config-file ../fixtures/recruits-recoverable-arrow.json recruits/server.json
 mods target\mods\recruits.mmc
 start
 expect moddedmc: loaded recruits
 cmd forceload add 1020 1020 1047 1035
-wait 2
+await-cmd 60 ^Test passed$ && execute if loaded 1020 101 1020 if loaded 1020 101 1024 if loaded 1024 101 1020 if loaded 1024 101 1024 if loaded 1040 101 1020 if loaded 1040 101 1024
 cmd difficulty peaceful
 cmd gamerule minecraft:spawn_mobs false
 cmd fill 1020 101 1020 1047 109 1035 minecraft:air
 cmd fill 1020 100 1020 1047 100 1035 minecraft:stone
 cmd fill 1020 106 1020 1047 106 1035 minecraft:stone
 cmd setblock 1027 101 1025 recruits:bowman_block
+await 15 Changed the block
 botstart alice
-wait 3
+await 30 \[bot\] joined as alice
 cmd gamemode survival alice
 cmd tp alice 1024.5 101 1024.5
 cmd summon minecraft:villager 1025.5 101 1025.5 {NoAI:1b,Age:0}
