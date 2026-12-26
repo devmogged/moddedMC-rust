@@ -1,4 +1,4 @@
-//! Shared release movement for the AquaticMoveController species.
+//! Shared release movement and surface-spawn height for aquatic species.
 use moddedmc_api::{
     Pos,
     abi::MobNavigator,
@@ -140,6 +140,12 @@ pub(super) fn travel(
     lava: bool,
 ) -> bool {
     !sitting && super::release_motion::swim(mob, input, stopped, lava, [0.9; 3], -0.005)
+}
+
+// AMEntityRegistry uses the 1.20.1 surface-water rule for Flying Fish and Triops.
+// Its height band follows the dimension's sea level, not the Overworld constant.
+pub(super) fn surface_spawn_height(y: i32, sea_level: Option<i32>) -> bool {
+    sea_level.is_some_and(|sea| (sea.saturating_sub(13)..=sea).contains(&y))
 }
 
 pub(super) fn water(world: World<'_>, p: Pos) -> bool {
@@ -343,5 +349,25 @@ impl StatefulGoal for LeaveWater {
                 ..Default::default()
             });
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::surface_spawn_height;
+
+    #[test]
+    fn surface_height_follows_the_actual_sea_level() {
+        for sea in [-10, 63, 96] {
+            for y in [sea - 13, sea - 6, sea] {
+                assert!(surface_spawn_height(y, Some(sea)));
+            }
+            assert!(!surface_spawn_height(sea - 14, Some(sea)));
+            assert!(!surface_spawn_height(sea + 1, Some(sea)));
+        }
+        assert!(!surface_spawn_height(55, None));
+        // An otherwise valid Overworld height is outside both custom bands.
+        assert!(!surface_spawn_height(55, Some(-10)));
+        assert!(!surface_spawn_height(55, Some(96)));
     }
 }
