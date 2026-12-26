@@ -321,6 +321,17 @@ fn standable(
 }
 
 pub fn register(ai: MobAi, reg: &mut Registry<'_>, kind: &str) -> Result<(), RegistrationError> {
+    // AbstractRecruitEntity registers door interaction at priority 6. Reuse
+    // native wooden-door handling; this does not implement the original's
+    // fence-gate or neighboring-door behavior.
+    ai.add_navigation_goal(
+        reg,
+        kind,
+        moddedmc_api::mob_ai::native_goal_kind::OPEN_DOOR,
+        6,
+        1.0,
+    )?;
+
     if matches!(Class::from_id(kind), Some(Class::Horseman | Class::Nomad)) {
         ai.add_goal(
             reg,
