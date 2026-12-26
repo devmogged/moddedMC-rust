@@ -168,7 +168,11 @@ pub(super) fn surface_spawn(world: World<'_>, p: Pos) -> bool {
         p,
         world.sea_level(),
         |q| world.is_water(q),
-        |q| content::require().ok()?.describe_state(world.block_state(q)?),
+        |q| {
+            content::require()
+                .ok()?
+                .describe_state(world.block_state(q)?)
+        },
     )
 }
 
@@ -406,7 +410,10 @@ mod tests {
             (Some("minecraft:water[level=0]"), true),
             (Some("minecraft:water[level=7]"), true),
             (Some("minecraft:water"), true),
-            (Some("minecraft:oak_slab[type=bottom,waterlogged=true]"), false),
+            (
+                Some("minecraft:oak_slab[type=bottom,waterlogged=true]"),
+                false,
+            ),
             (Some("minecraft:kelp[age=0]"), false),
             (Some("minecraft:air"), false),
             (Some("example:water[level=0]"), false),
