@@ -2121,7 +2121,8 @@ pub(super) fn valid_paired_flower_sources(edits: &[Edit]) -> bool {
                 .and_then(crate::content::read_nbt)
                 .is_some_and(|tag| {
                     matches!(
-                        tag.get_compound("state").and_then(|state| state.get_string("Name")),
+                        tag.get_compound("state")
+                            .and_then(|state| state.get_string("Name")),
                         Some(
                             "minecraft:sunflower"
                                 | "minecraft:lilac"
@@ -2180,7 +2181,9 @@ pub(super) fn valid_paired_flower_sources(edits: &[Edit]) -> bool {
             return false;
         }
         !funds.is_empty()
-            && funds.iter().all(|fund| changed_flower_fund(fund, dimension))
+            && funds
+                .iter()
+                .all(|fund| changed_flower_fund(fund, dimension))
             && edits[index + 1..].iter().all(|output| {
                 let Target::Publication(id) = &output.target else {
                     return false;
@@ -2226,7 +2229,11 @@ fn changed_flower_fund(fund: &Edit, dimension: &str) -> bool {
             || namespace == "minecraft"
             || path.is_empty()
             || entity.get_string("id")?.is_empty()
-            || [entity.get_int("x")?, entity.get_int("y")?, entity.get_int("z")?] != *pos
+            || [
+                entity.get_int("x")?,
+                entity.get_int("y")?,
+                entity.get_int("z")?,
+            ] != *pos
             || entity.get("PumpkinCustomData").is_some()
             || entity.get("BukkitValues").is_some()
         {
@@ -2234,9 +2241,10 @@ fn changed_flower_fund(fund: &Edit, dimension: &str) -> bool {
         }
         Some((state, entity))
     };
-    let (Some((before, old_entity)), Some((after, new_entity))) =
-        (decode(fund.before.as_deref()), decode(fund.after.as_deref()))
-    else {
+    let (Some((before, old_entity)), Some((after, new_entity))) = (
+        decode(fund.before.as_deref()),
+        decode(fund.after.as_deref()),
+    ) else {
         return false;
     };
     before == after
@@ -2344,10 +2352,9 @@ mod paired_flower_receipt_tests {
             .encode()
             .ok_or("valid paired flower structure")?;
         assert!(super::super::Transfer::decode(id, &data).is_some());
-        let mut malformed = crate::content::read_nbt(
-            source.before.as_deref().ok_or("paired flower preimage")?,
-        )
-        .ok_or("read paired flower preimage")?;
+        let mut malformed =
+            crate::content::read_nbt(source.before.as_deref().ok_or("paired flower preimage")?)
+                .ok_or("read paired flower preimage")?;
         malformed.put_int("unexpected", 1);
         let malformed = Edit {
             before: Some(Nbt::from(malformed).write_canonical().to_vec()),
@@ -2358,8 +2365,16 @@ mod paired_flower_receipt_tests {
                 .encode()
                 .is_none()
         );
-        assert!(receipt(vec![other.clone(), source.clone()]).encode().is_none());
-        assert!(receipt(vec![funds.clone(), source.clone()]).encode().is_none());
+        assert!(
+            receipt(vec![other.clone(), source.clone()])
+                .encode()
+                .is_none()
+        );
+        assert!(
+            receipt(vec![funds.clone(), source.clone()])
+                .encode()
+                .is_none()
+        );
         let wrong_half = Edit {
             before: plain(other_pos, lower),
             ..other.clone()
