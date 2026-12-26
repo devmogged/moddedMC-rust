@@ -24,9 +24,9 @@ await-cmd 10 ^Test passed && execute if entity @e[tag=night_burn,nbt={data:{modd
 cmd item replace entity @e[tag=night_safe,limit=1] armor.head with minecraft:air
 cmd item replace entity @e[tag=night_burn,limit=1] armor.head with minecraft:air
 cmd item replace entity @e[tag=night_vanilla,limit=1] armor.head with minecraft:air
-await-cmd 5 ^Found no elements matching equipment\.head$ && data get entity @e[tag=night_safe,limit=1] equipment.head
-await-cmd 5 ^Found no elements matching equipment\.head$ && data get entity @e[tag=night_burn,limit=1] equipment.head
-await-cmd 5 ^Found no elements matching equipment\.head$ && data get entity @e[tag=night_vanilla,limit=1] equipment.head
+await-cmd 5 ^Found no elements matching equipment(?:\.head)?$ && data get entity @e[tag=night_safe,limit=1] equipment.head
+await-cmd 5 ^Found no elements matching equipment(?:\.head)?$ && data get entity @e[tag=night_burn,limit=1] equipment.head
+await-cmd 5 ^Found no elements matching equipment(?:\.head)?$ && data get entity @e[tag=night_vanilla,limit=1] equipment.head
 # With the same open sky and terrain, neither configuration nor vanilla burns at midnight.
 wait 6
 await-cmd 5 NightSafe has the following entity data: (0|-[0-9]+)s$ && data get entity @e[tag=night_safe,limit=1] Fire
