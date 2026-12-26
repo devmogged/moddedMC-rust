@@ -174,6 +174,17 @@ bot expect inventory-within 12 slot 47 minecraft:bundle 1
 await 14 \[bot\] did: expect inventory-within 12 slot 47 minecraft:bundle 1$
 bot inventory-click 47 left
 await 10 \[bot\] did: inventory-click 47 left$
+# The real root cargo and read-only nested selector both show paper in slot0.
+# Require the new selector's unique control and absence of actual cargo before
+# sending the child control click. Outbound acknowledgements are not rebuilds.
+bot expect inventory-within 12 slot 47 minecraft:air 0
+await 14 \[bot\] did: expect inventory-within 12 slot 47 minecraft:air 0$
+bot expect inventory-within 12 slot 45 minecraft:arrow 1
+await 14 \[bot\] did: expect inventory-within 12 slot 45 minecraft:arrow 1$
+bot expect inventory-within 12 slot 1 minecraft:air 0
+await 14 \[bot\] did: expect inventory-within 12 slot 1 minecraft:air 0$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 14 \[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
 bot expect inventory-within 12 slot 0 minecraft:paper 1
 await 14 \[bot\] did: expect inventory-within 12 slot 0 minecraft:paper 1$
 bot inventory-click 0 left
@@ -182,6 +193,9 @@ bot expect inventory-within 12 slot 0 minecraft:gold_ingot 5
 await 14 \[bot\] did: expect inventory-within 12 slot 0 minecraft:gold_ingot 5$
 bot expect inventory-within 12 slot 47 minecraft:arrow 1
 await 14 \[bot\] did: expect inventory-within 12 slot 47 minecraft:arrow 1$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 14 \[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+await-cmd 12 \bGUEST_LINK_CHILD_VIEW_NO_CUSTODY_CHANGE$ && execute if entity @a[name=Guest,gamemode=survival,nbt={SelectedItemSlot:8},limit=1] if data entity Wearer Inventory[{Slot:102b,id:"sophisticatedbackpacks:iron_backpack",count:1,components:{"minecraft:custom_data":{GuestLinkParent:1900}}}].components."minecraft:custom_data"."moddedmc:data" if data entity Wearer Inventory[{Slot:2b,id:"sophisticatedbackpacks:diamond_backpack",count:1,components:{"minecraft:custom_data":{GuestLinkPrimary:1902}}}].components."minecraft:custom_data"."moddedmc:data" unless data entity Guest Inventory[{id:"sophisticatedbackpacks:backpack",components:{"minecraft:custom_data":{GuestLinkAlias:1904}}}] unless data entity Wearer Inventory[{id:"sophisticatedbackpacks:backpack",components:{"minecraft:custom_data":{GuestLinkAlias:1904}}}] unless data entity Guest Inventory[{id:"minecraft:gold_ingot",components:{"minecraft:custom_data":{GuestLinkCargo:1903}}}] run say GUEST_LINK_CHILD_VIEW_NO_CUSTODY_CHANGE
 bot inventory-click 50 left
 await 10 \[bot\] did: inventory-click 50 left$
 bot expect inventory-within 12 slot 48 minecraft:air 0
