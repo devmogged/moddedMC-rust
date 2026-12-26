@@ -1,0 +1,64 @@
+name: Exact fast scenario final log drain
+# Temporary test-only proof; no game, mod archive or native host build.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  final-log:
+    name: Deterministic late-output before and after
+    if: github.head_ref == 'fix/fast-scenario-final-log-drain' && github.event.pull_request.draft == true && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    env:
+      PR_HEAD: ${{ github.event.pull_request.head.sha }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 3
+          persist-credentials: false
+          submodules: false
+      - name: Observe old false passes and qualify exact corrected runner
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$PR_HEAD"
+          test "$(git rev-parse HEAD^)" = "f3b1ee4f9c1497dcb29de900cae4a68667d6734c"
+          test "$(git rev-parse HEAD^^)" = "9f63faa291ded3d5166f0a7553db2b667c7d5d00"
+          test "$(git diff --name-only HEAD^ HEAD)" = ".github/workflows/dot-fast-reject-drain-proof.yml"
+          test "$(git rev-parse HEAD:scripts/fast_scenario.py)" = "50d1fcee2bf5838683296dc5c62b50f6f8b1afdc"
+          test "$(git rev-parse HEAD:scripts/test_port_fast_scenario.py)" = "f597f1bf74a78f9894ab1d190ddeadc4387a40ee"
+          test "$(git rev-parse HEAD^^:scripts/fast_scenario.py)" = "703be565b13e5336336ef37c02efe6830ae92f57"
+          work=$(mktemp -d "$RUNNER_TEMP/fast-final-log.XXXXXX")
+          cleanup() {
+            git checkout -- scripts/fast_scenario.py
+            rm -rf -- "$work"
+          }
+          trap cleanup EXIT
+          git show "9f63faa291ded3d5166f0a7553db2b667c7d5d00:scripts/fast_scenario.py" > scripts/fast_scenario.py
+          set +e
+          PYTHONPATH=scripts python3 -B -m unittest -v \
+            test_port_fast_scenario.TestFastScenario.test_trailing_reject_log_drains_server_and_bot \
+            > "$work/before.log" 2>&1
+          rc=$?
+          set -e
+          cat "$work/before.log"
+          test "$rc" = 1
+          grep -F 'server late forbidden tail was accepted' "$work/before.log"
+          grep -F 'bot late forbidden tail was accepted' "$work/before.log"
+          grep -F 'FAILED (failures=2)' "$work/before.log"
+          if grep -E '^ERROR:' "$work/before.log"; then exit 1; fi
+          sha256sum "$work/before.log"
+          git checkout -- scripts/fast_scenario.py
+          git diff --exit-code -- scripts/fast_scenario.py
+          PYTHONPATH=scripts python3 -B -m unittest -v \
+            test_port_fast_scenario.TestFastScenario.test_trailing_reject_log_drains_server_and_bot \
+            test_port_fast_scenario.TestFastScenario.test_nonterminal_reject_log_remains_point_in_time \
+            test_port_fast_scenario.TestFastScenario.test_final_reject_log_fails_closed_if_reader_remains_alive \
+            test_port_fast_scenario.TestFastScenario.test_final_reject_cache_only_invalidates_affected_scenarios \
+            2>&1 | tee "$work/after.log"
+          sha256sum "$work/after.log"
+          echo "Exact old runner falsely passed both forbidden tails; corrected actual mock runner passed all regression cases."
