@@ -1,0 +1,238 @@
+# Ordinary local SSN Processing: same real five paid physical marks, phases, two cold boots and no-copy checks as the Native case.
+seed 12345
+area -5 145 -5 14 158 6
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add -5 -5 14 6
+tick 40
+cmd execute if loaded -5 150 -5 if loaded 14 150 -5 if loaded -5 150 6 if loaded 14 150 6 run say SSN_ALT_LOADED
+expect SSN_ALT_LOADED$
+cmd fill -5 149 -5 14 149 6 minecraft:stone
+cmd fill -5 150 -5 14 155 6 minecraft:air
+cmd setblock 0 150 0 storagenetwork:master
+cmd setblock 0 150 -1 storagenetwork:storage_kabel[north=inventory,south=cable]
+cmd setblock 0 150 -2 minecraft:barrel[facing=north]
+cmd setblock 1 150 0 storagenetwork:process_kabel[west=cable,south=inventory]
+cmd setblock 1 150 1 minecraft:barrel[facing=south]
+cmd data merge block 1 150 0 {storagenetwork_filter:{allowlist:0b,nbt:1b,needsRedstone:1b,patterns:[{id:"minecraft:iron_ingot",count:2}],process:{outputs:[{id:"minecraft:lapis_lazuli",count:1}],phase:"exporting",index:0,progress:0,pending:1,always:0b,inputFace:1b,outputFace:0b}},ProcessOwner:781}
+cmd setblock 8 150 0 storagenetwork:master
+cmd setblock 8 150 -1 storagenetwork:storage_kabel[north=inventory,south=cable]
+cmd setblock 8 150 -2 minecraft:barrel[facing=north]
+cmd setblock 9 150 0 storagenetwork:process_kabel[west=cable,south=inventory]
+cmd setblock 9 150 1 minecraft:barrel[facing=south]
+cmd data merge block 9 150 0 {storagenetwork_filter:{allowlist:0b,nbt:1b,needsRedstone:1b,patterns:[{id:"minecraft:gold_ingot",count:1}],process:{outputs:[{id:"minecraft:emerald",count:2}],phase:"exporting",index:0,progress:0,pending:1,always:0b,inputFace:1b,outputFace:0b}},ProcessOwner:782}
+cmd execute if block 0 150 0 storagenetwork:master if block 8 150 0 storagenetwork:master if block 0 150 -1 storagenetwork:storage_kabel[north=inventory,south=cable] if block 8 150 -1 storagenetwork:storage_kabel[north=inventory,south=cable] if block 1 150 0 storagenetwork:process_kabel[west=cable,south=inventory] if block 9 150 0 storagenetwork:process_kabel[west=cable,south=inventory] unless data block 0 150 -2 Items[0] unless data block 8 150 -2 Items[0] unless data block 1 150 1 Items[0] unless data block 9 150 1 Items[0] if data block 1 150 0 {ProcessOwner:781} if data block 9 150 0 {ProcessOwner:782} run say SSN_ALT_EMPTY
+expect SSN_ALT_EMPTY$
+cmd setworldspawn 0 150 -4
+client join {"timeout_ms":120000}
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd gamemode survival TestClient
+cmd item replace entity TestClient hotbar.0 with minecraft:iron_ingot[minecraft:custom_data={ActualInput:783}] 2
+cmd item replace entity TestClient hotbar.1 with minecraft:gold_ingot
+cmd item replace entity TestClient hotbar.2 with minecraft:emerald[minecraft:custom_data={ActualOutput:784}] 2
+cmd item replace entity TestClient hotbar.3 with minecraft:diamond[minecraft:custom_data={Unrelated:785}]
+cmd item replace entity TestClient hotbar.4 with minecraft:lapis_lazuli[minecraft:custom_data={ActualReturn:786}]
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"minecraft:iron_ingot",count:2,components:{"minecraft:custom_data":{ActualInput:783}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:gold_ingot",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{ActualOutput:784}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{Unrelated:785}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:lapis_lazuli",count:1,components:{"minecraft:custom_data":{ActualReturn:786}}}] unless data entity TestClient Inventory[5] run say SSN_ALT_REAL_PAYERS
+expect SSN_ALT_REAL_PAYERS$
+# All real stock starts with this player, and the marked future return remains with that player until the positive input dispatch.
+client camera {"pos":[0.5,150,-3.5],"yaw":0,"pitch":25}
+client hotbar_select {"slot":8}
+client look_at {"pos":[0.5,150.5,-1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,150,-2]}
+client-step 12 use {"ticks":1}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen"}
+client assert_result {"pointer":"/slots/62/index","equals":62}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen"}
+client assert_result {"pointer":"/slots/54/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/slots/54/count","equals":2}
+client-step 12 slot_click {"slot":54,"button":0,"mode":"quick_move"}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen"}
+client assert_result {"pointer":"/slots/54/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/54/count","equals":0}
+cmd execute if data block 0 150 -2 Items[{Slot:0b,id:"minecraft:iron_ingot",count:2,components:{"minecraft:custom_data":{ActualInput:783}}}] unless data block 0 150 -2 Items[1] unless data entity TestClient Inventory[{id:"minecraft:iron_ingot"}] run say SSN_ALT_INPUT_PAID
+expect SSN_ALT_INPUT_PAID$
+client close_screen
+client camera {"pos":[8.5,150,-3.5],"yaw":0,"pitch":25}
+client look_at {"pos":[8.5,150.5,-1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[8,150,-2]}
+client-step 12 use {"ticks":1}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen"}
+client assert_result {"pointer":"/slots/62/index","equals":62}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen"}
+client assert_result {"pointer":"/slots/55/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/slots/55/count","equals":1}
+client-step 12 slot_click {"slot":55,"button":0,"mode":"quick_move"}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen"}
+client assert_result {"pointer":"/slots/55/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/55/count","equals":0}
+cmd execute if data block 8 150 -2 Items[{Slot:0b,id:"minecraft:gold_ingot",count:1}] unless data block 8 150 -2 Items[1] unless data entity TestClient Inventory[{id:"minecraft:gold_ingot"}] run say SSN_ALT_CONTROL_INPUT_PAID
+expect SSN_ALT_CONTROL_INPUT_PAID$
+client close_screen
+# Both genuine same-interval cable updates. B proves the ordinary paid input route; A must preserve the explicitly NBT-mismatched alternate.
+cmd setblock 1 151 0 minecraft:redstone_block
+cmd setblock 9 151 0 minecraft:redstone_block
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+tick 90
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if data block 0 150 -2 Items[{Slot:0b,id:"minecraft:iron_ingot",count:2,components:{"minecraft:custom_data":{ActualInput:783}}}] unless data block 0 150 -2 Items[1] unless data block 1 150 1 Items[0] if data block 1 150 0 storagenetwork_filter{nbt:1b,process:{phase:"exporting",index:0,progress:0,pending:1}} unless data block 1 150 0 storagenetwork_filter.process.escrow unless data block 8 150 -2 Items[0] if data block 9 150 1 Items[{Slot:0b,id:"minecraft:gold_ingot",count:1}] unless data block 9 150 1 Items[1] if data block 9 150 0 storagenetwork_filter{nbt:1b,process:{phase:"importing",index:0,progress:0,pending:1}} unless data block 9 150 0 storagenetwork_filter.process.escrow if data entity TestClient Inventory[{Slot:2b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{ActualOutput:784}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:lapis_lazuli",count:1,components:{"minecraft:custom_data":{ActualReturn:786}}}] run say SSN_ALT_EXACT_INPUT_REFUSED_CONTROL_PAID
+expect SSN_ALT_EXACT_INPUT_REFUSED_CONTROL_PAID$
+cmd setblock 1 151 0 minecraft:air
+cmd setblock 9 151 0 minecraft:air
+# Only the original matching policy changes. B's real external result is paid through the actual native machine menu, not authored into the bank or machine.
+cmd data modify block 1 150 0 storagenetwork_filter.nbt set value 0b
+client camera {"pos":[9.5,150,3.5],"yaw":180,"pitch":25}
+client look_at {"pos":[9.5,150.5,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[9,150,1]}
+client-step 12 use {"ticks":1}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen"}
+client assert_result {"pointer":"/slots/62/index","equals":62}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen"}
+client assert_result {"pointer":"/slots/56/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/56/count","equals":2}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen"}
+client assert_result {"pointer":"/slots/57/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/57/count","equals":1}
+client-step 12 slot_click {"slot":56,"button":0,"mode":"quick_move"}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen"}
+client assert_result {"pointer":"/slots/56/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/56/count","equals":0}
+client-step 12 slot_click {"slot":57,"button":0,"mode":"quick_move"}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen"}
+client assert_result {"pointer":"/slots/57/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/57/count","equals":0}
+cmd execute if data block 9 150 1 Items[{Slot:0b,id:"minecraft:gold_ingot",count:1}] if data block 9 150 1 Items[{Slot:1b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{ActualOutput:784}}}] if data block 9 150 1 Items[{Slot:2b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{Unrelated:785}}}] unless data block 9 150 1 Items[3] unless data entity TestClient Inventory[{id:"minecraft:emerald"}] unless data entity TestClient Inventory[{id:"minecraft:diamond"}] run say SSN_ALT_REAL_OUTPUT_PAID
+expect SSN_ALT_REAL_OUTPUT_PAID$
+client close_screen
+cmd setblock 1 151 0 minecraft:redstone_block
+cmd setblock 9 151 0 minecraft:redstone_block
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+tick 90
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if block 0 150 0 storagenetwork:master if block 8 150 0 storagenetwork:master if block 0 150 -1 storagenetwork:storage_kabel[north=inventory,south=cable] if block 8 150 -1 storagenetwork:storage_kabel[north=inventory,south=cable] if block 1 150 0 storagenetwork:process_kabel[west=cable,south=inventory] if block 9 150 0 storagenetwork:process_kabel[west=cable,south=inventory] unless data block 1 150 0 storagenetwork_filter.process.escrow unless data block 9 150 0 storagenetwork_filter.process.escrow if data block 1 150 1 Items[{Slot:0b,id:"minecraft:iron_ingot",count:2,components:{"minecraft:custom_data":{ActualInput:783}}}] unless data block 1 150 1 Items[1] if data block 9 150 1 Items[{Slot:0b,id:"minecraft:gold_ingot",count:1}] if data block 9 150 1 Items[{Slot:2b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{Unrelated:785}}}] unless data block 9 150 1 Items[2] if block 1 151 0 minecraft:redstone_block if block 9 151 0 minecraft:redstone_block if data block 1 150 0 {ProcessOwner:781,storagenetwork_filter:{nbt:0b,needsRedstone:1b,patterns:[{id:"minecraft:iron_ingot",count:2}],process:{phase:"importing",index:0,progress:0,pending:1}}} if data block 9 150 0 {ProcessOwner:782,storagenetwork_filter:{nbt:1b,needsRedstone:1b,process:{outputs:[{id:"minecraft:emerald",count:2}],phase:"exporting",index:0,progress:0,pending:0}}} unless data block 0 150 -2 Items[0] if data block 8 150 -2 Items[{Slot:0b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{ActualOutput:784}}}] unless data block 8 150 -2 Items[1] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:lapis_lazuli",count:1,components:{"minecraft:custom_data":{ActualReturn:786}}}] unless data entity TestClient Inventory[1] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:iron_ingot"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:gold_ingot"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:lapis_lazuli"}}] run say SSN_ALT_WARM_PAID
+expect SSN_ALT_WARM_PAID$
+cmd save-all flush
+expect Saved the game
+client assert_no_render_errors
+client disconnect
+restart
+cmd forceload add -5 -5 14 6
+tick 40
+cmd execute if loaded -5 150 -5 if loaded 14 150 -5 if loaded -5 150 6 if loaded 14 150 6 run say SSN_ALT_COLD_LOADED
+expect SSN_ALT_COLD_LOADED$
+client reconnect {"timeout_ms":120000}
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+tick 90
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if block 0 150 0 storagenetwork:master if block 8 150 0 storagenetwork:master if block 0 150 -1 storagenetwork:storage_kabel[north=inventory,south=cable] if block 8 150 -1 storagenetwork:storage_kabel[north=inventory,south=cable] if block 1 150 0 storagenetwork:process_kabel[west=cable,south=inventory] if block 9 150 0 storagenetwork:process_kabel[west=cable,south=inventory] unless data block 1 150 0 storagenetwork_filter.process.escrow unless data block 9 150 0 storagenetwork_filter.process.escrow if data block 1 150 1 Items[{Slot:0b,id:"minecraft:iron_ingot",count:2,components:{"minecraft:custom_data":{ActualInput:783}}}] unless data block 1 150 1 Items[1] if data block 9 150 1 Items[{Slot:0b,id:"minecraft:gold_ingot",count:1}] if data block 9 150 1 Items[{Slot:2b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{Unrelated:785}}}] unless data block 9 150 1 Items[2] if block 1 151 0 minecraft:redstone_block if block 9 151 0 minecraft:redstone_block if data block 1 150 0 {ProcessOwner:781,storagenetwork_filter:{nbt:0b,needsRedstone:1b,patterns:[{id:"minecraft:iron_ingot",count:2}],process:{phase:"importing",index:0,progress:0,pending:1}}} if data block 9 150 0 {ProcessOwner:782,storagenetwork_filter:{nbt:1b,needsRedstone:1b,process:{outputs:[{id:"minecraft:emerald",count:2}],phase:"exporting",index:0,progress:0,pending:0}}} unless data block 0 150 -2 Items[0] if data block 8 150 -2 Items[{Slot:0b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{ActualOutput:784}}}] unless data block 8 150 -2 Items[1] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:lapis_lazuli",count:1,components:{"minecraft:custom_data":{ActualReturn:786}}}] unless data entity TestClient Inventory[1] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:iron_ingot"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:gold_ingot"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:lapis_lazuli"}}] run say SSN_ALT_FIRST_COLD_PAID
+expect SSN_ALT_FIRST_COLD_PAID$
+# A was still in its real importing stage across the first cold restart. Pay the remaining previously held marked output into A through the native Barrel, with both machines stopped.
+cmd setblock 1 151 0 minecraft:air
+cmd setblock 9 151 0 minecraft:air
+client camera {"pos":[1.5,150,3.5],"yaw":180,"pitch":25}
+client hotbar_select {"slot":8}
+client look_at {"pos":[1.5,150.5,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1,150,1]}
+client-step 12 use {"ticks":1}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen"}
+client assert_result {"pointer":"/slots/62/index","equals":62}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen"}
+client assert_result {"pointer":"/slots/58/item","equals":"minecraft:lapis_lazuli"}
+client assert_result {"pointer":"/slots/58/count","equals":1}
+client-step 12 slot_click {"slot":58,"button":0,"mode":"quick_move"}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen"}
+client assert_result {"pointer":"/slots/58/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/58/count","equals":0}
+cmd execute if block 0 150 0 storagenetwork:master if block 8 150 0 storagenetwork:master if block 0 150 -1 storagenetwork:storage_kabel[north=inventory,south=cable] if block 8 150 -1 storagenetwork:storage_kabel[north=inventory,south=cable] if block 1 150 0 storagenetwork:process_kabel[west=cable,south=inventory] if block 9 150 0 storagenetwork:process_kabel[west=cable,south=inventory] unless data block 1 150 0 storagenetwork_filter.process.escrow unless data block 9 150 0 storagenetwork_filter.process.escrow if data block 1 150 1 Items[{Slot:0b,id:"minecraft:iron_ingot",count:2,components:{"minecraft:custom_data":{ActualInput:783}}}] if data block 9 150 1 Items[{Slot:0b,id:"minecraft:gold_ingot",count:1}] if data block 9 150 1 Items[{Slot:2b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{Unrelated:785}}}] unless data block 9 150 1 Items[2] if block 1 151 0 minecraft:air if block 9 151 0 minecraft:air if data block 1 150 0 {ProcessOwner:781,storagenetwork_filter:{nbt:0b,needsRedstone:1b,patterns:[{id:"minecraft:iron_ingot",count:2}],process:{phase:"importing",index:0,progress:0,pending:1}}} if data block 9 150 0 {ProcessOwner:782,storagenetwork_filter:{nbt:1b,needsRedstone:1b,process:{outputs:[{id:"minecraft:emerald",count:2}],phase:"exporting",index:0,progress:0,pending:0}}} unless data block 0 150 -2 Items[0] if data block 1 150 1 Items[{Slot:1b,id:"minecraft:lapis_lazuli",count:1,components:{"minecraft:custom_data":{ActualReturn:786}}}] unless data block 1 150 1 Items[2] if data block 8 150 -2 Items[{Slot:0b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{ActualOutput:784}}}] unless data block 8 150 -2 Items[1] unless data entity TestClient Inventory[0] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:iron_ingot"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:gold_ingot"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:lapis_lazuli"}}] run say SSN_ALT_REAL_A_OUTPUT_PAID
+expect SSN_ALT_REAL_A_OUTPUT_PAID$
+client close_screen
+cmd setblock 1 151 0 minecraft:redstone_block
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+tick 90
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if block 0 150 0 storagenetwork:master if block 8 150 0 storagenetwork:master if block 0 150 -1 storagenetwork:storage_kabel[north=inventory,south=cable] if block 8 150 -1 storagenetwork:storage_kabel[north=inventory,south=cable] if block 1 150 0 storagenetwork:process_kabel[west=cable,south=inventory] if block 9 150 0 storagenetwork:process_kabel[west=cable,south=inventory] unless data block 1 150 0 storagenetwork_filter.process.escrow unless data block 9 150 0 storagenetwork_filter.process.escrow if data block 1 150 1 Items[{Slot:0b,id:"minecraft:iron_ingot",count:2,components:{"minecraft:custom_data":{ActualInput:783}}}] unless data block 1 150 1 Items[1] if data block 9 150 1 Items[{Slot:0b,id:"minecraft:gold_ingot",count:1}] if data block 9 150 1 Items[{Slot:2b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{Unrelated:785}}}] unless data block 9 150 1 Items[2] if block 1 151 0 minecraft:redstone_block if block 9 151 0 minecraft:air if data block 1 150 0 {ProcessOwner:781,storagenetwork_filter:{nbt:0b,needsRedstone:1b,patterns:[{id:"minecraft:iron_ingot",count:2}],process:{phase:"exporting",index:0,progress:0,pending:0}}} if data block 9 150 0 {ProcessOwner:782,storagenetwork_filter:{nbt:1b,needsRedstone:1b,process:{outputs:[{id:"minecraft:emerald",count:2}],phase:"exporting",index:0,progress:0,pending:0}}} if data block 0 150 -2 Items[{Slot:0b,id:"minecraft:lapis_lazuli",count:1,components:{"minecraft:custom_data":{ActualReturn:786}}}] unless data block 0 150 -2 Items[1] if data block 8 150 -2 Items[{Slot:0b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{ActualOutput:784}}}] unless data block 8 150 -2 Items[1] unless data entity TestClient Inventory[0] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:iron_ingot"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:gold_ingot"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:lapis_lazuli"}}] run say SSN_ALT_BOTH_COMPLETE
+expect SSN_ALT_BOTH_COMPLETE$
+cmd save-all flush
+expect Saved the game
+client assert_no_render_errors
+client disconnect
+restart
+cmd forceload add -5 -5 14 6
+tick 40
+cmd execute if loaded -5 150 -5 if loaded 14 150 -5 if loaded -5 150 6 if loaded 14 150 6 run say SSN_ALT_FINAL_LOADED
+expect SSN_ALT_FINAL_LOADED$
+client reconnect {"timeout_ms":120000}
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+tick 90
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if block 0 150 0 storagenetwork:master if block 8 150 0 storagenetwork:master if block 0 150 -1 storagenetwork:storage_kabel[north=inventory,south=cable] if block 8 150 -1 storagenetwork:storage_kabel[north=inventory,south=cable] if block 1 150 0 storagenetwork:process_kabel[west=cable,south=inventory] if block 9 150 0 storagenetwork:process_kabel[west=cable,south=inventory] unless data block 1 150 0 storagenetwork_filter.process.escrow unless data block 9 150 0 storagenetwork_filter.process.escrow if data block 1 150 1 Items[{Slot:0b,id:"minecraft:iron_ingot",count:2,components:{"minecraft:custom_data":{ActualInput:783}}}] unless data block 1 150 1 Items[1] if data block 9 150 1 Items[{Slot:0b,id:"minecraft:gold_ingot",count:1}] if data block 9 150 1 Items[{Slot:2b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{Unrelated:785}}}] unless data block 9 150 1 Items[2] if block 1 151 0 minecraft:redstone_block if block 9 151 0 minecraft:air if data block 1 150 0 {ProcessOwner:781,storagenetwork_filter:{nbt:0b,needsRedstone:1b,patterns:[{id:"minecraft:iron_ingot",count:2}],process:{phase:"exporting",index:0,progress:0,pending:0}}} if data block 9 150 0 {ProcessOwner:782,storagenetwork_filter:{nbt:1b,needsRedstone:1b,process:{outputs:[{id:"minecraft:emerald",count:2}],phase:"exporting",index:0,progress:0,pending:0}}} if data block 0 150 -2 Items[{Slot:0b,id:"minecraft:lapis_lazuli",count:1,components:{"minecraft:custom_data":{ActualReturn:786}}}] unless data block 0 150 -2 Items[1] if data block 8 150 -2 Items[{Slot:0b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{ActualOutput:784}}}] unless data block 8 150 -2 Items[1] unless data entity TestClient Inventory[0] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:iron_ingot"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:gold_ingot"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:lapis_lazuli"}}] run say SSN_ALT_FINAL_COLD_BANKS
+expect SSN_ALT_FINAL_COLD_BANKS$
+# Retrieve each actual marked result through its native inventory; no authored output or duplicated sample.
+client camera {"pos":[0.5,150,-3.5],"yaw":0,"pitch":25}
+client hotbar_select {"slot":8}
+client look_at {"pos":[0.5,150.5,-1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,150,-2]}
+client-step 12 use {"ticks":1}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen"}
+client assert_result {"pointer":"/slots/62/index","equals":62}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen"}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:lapis_lazuli"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client-step 12 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen"}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:lapis_lazuli"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 12 slot_click {"slot":54,"button":0,"mode":"pickup"}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen"}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen"}
+client assert_result {"pointer":"/slots/54/item","equals":"minecraft:lapis_lazuli"}
+client assert_result {"pointer":"/slots/54/count","equals":1}
+client close_screen
+client camera {"pos":[8.5,150,-3.5],"yaw":0,"pitch":25}
+client look_at {"pos":[8.5,150.5,-1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[8,150,-2]}
+client-step 12 use {"ticks":1}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen"}
+client assert_result {"pointer":"/slots/62/index","equals":62}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen"}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/0/count","equals":2}
+client-step 12 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen"}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/cursor/count","equals":2}
+client-step 12 slot_click {"slot":55,"button":0,"mode":"pickup"}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen"}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen"}
+client assert_result {"pointer":"/slots/55/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/55/count","equals":2}
+client close_screen
+cmd execute if block 0 150 0 storagenetwork:master if block 8 150 0 storagenetwork:master if block 0 150 -1 storagenetwork:storage_kabel[north=inventory,south=cable] if block 8 150 -1 storagenetwork:storage_kabel[north=inventory,south=cable] if block 1 150 0 storagenetwork:process_kabel[west=cable,south=inventory] if block 9 150 0 storagenetwork:process_kabel[west=cable,south=inventory] unless data block 1 150 0 storagenetwork_filter.process.escrow unless data block 9 150 0 storagenetwork_filter.process.escrow if data block 1 150 1 Items[{Slot:0b,id:"minecraft:iron_ingot",count:2,components:{"minecraft:custom_data":{ActualInput:783}}}] unless data block 1 150 1 Items[1] if data block 9 150 1 Items[{Slot:0b,id:"minecraft:gold_ingot",count:1}] if data block 9 150 1 Items[{Slot:2b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{Unrelated:785}}}] unless data block 9 150 1 Items[2] if block 1 151 0 minecraft:redstone_block if block 9 151 0 minecraft:air if data block 1 150 0 {ProcessOwner:781,storagenetwork_filter:{nbt:0b,needsRedstone:1b,patterns:[{id:"minecraft:iron_ingot",count:2}],process:{phase:"exporting",index:0,progress:0,pending:0}}} if data block 9 150 0 {ProcessOwner:782,storagenetwork_filter:{nbt:1b,needsRedstone:1b,process:{outputs:[{id:"minecraft:emerald",count:2}],phase:"exporting",index:0,progress:0,pending:0}}} unless data block 0 150 -2 Items[0] unless data block 8 150 -2 Items[0] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:lapis_lazuli",count:1,components:{"minecraft:custom_data":{ActualReturn:786}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{ActualOutput:784}}}] unless data entity TestClient Inventory[2] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:iron_ingot"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:gold_ingot"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:lapis_lazuli"}}] run say SSN_ALT_FINAL_PHYSICAL_NO_COPY
+expect SSN_ALT_FINAL_PHYSICAL_NO_COPY$
+cmd save-all flush
+expect Saved the game
+client assert_no_render_errors
+client disconnect
+stop

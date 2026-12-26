@@ -95,6 +95,19 @@ pub enum ProcessPhase {
     Importing,
 }
 
+impl ProcessPhase {
+    /// The released output matcher ignores NBT; input does not when NBT is enabled.
+    /// Only a single ordinary, component-bearing vanilla alternate is admitted
+    /// by the live Processing Cable. An exact input/output remains unchanged.
+    pub(crate) fn component_alternate(self, nbt: bool, sample: &Stack, paid: &Stack) -> bool {
+        (self == Self::Importing || !nbt)
+            && paid.id == sample.id
+            && paid.id.starts_with("minecraft:")
+            && !sample.same_item(paid)
+            && matches!(paid.key.get("components"), Some(Value::Compound(data)) if !data.is_empty())
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct EscrowSource {
     pub position: Pos,
@@ -240,7 +253,7 @@ impl ProcessPlan {
     /// progress count already equal to the required amount would otherwise
     /// let the next transfer reinterpret prior machine input as another job.
     /// Newly placed / partially configured idle cables have no input yet.
-    pub fn valid_stage(&self, inputs: &[Stack]) -> bool {
+    pub fn valid_stage(&self, inputs: &[Stack], nbt: bool, ordinary_process: bool) -> bool {
         if self.input_face >= 6
             || self.output_face >= 6
             || !self.input_slots.valid(inputs.len())
@@ -290,9 +303,14 @@ impl ProcessPlan {
             };
             if source.face >= 6
                 || !required.is_some_and(|item| {
-                    item.same_item(escrow)
-                        && escrow.count > 0
-                        && escrow.count <= item.count.saturating_sub(self.progress)
+                    let remaining = item.count.saturating_sub(self.progress);
+                    escrow.count > 0
+                        && (item.same_item(escrow) && escrow.count <= remaining
+                            || ordinary_process
+                                && source.dimension.is_none()
+                                && (self.phase == ProcessPhase::Exporting || source.face == self.output_face)
+                                && escrow.count == remaining
+                                && self.phase.component_alternate(nbt, item, escrow))
                 })
             {
                 return false;
@@ -887,7 +905,7 @@ impl Filter {
         let filter_slots = SampleSlots::decode(saved.get("filterSlots"))?;
         if (block == "storagenetwork:process_kabel" && (patterns.len() > 9 || filter_slots.0 != 0))
             || !filter_slots.valid(patterns.len())
-            || !process.valid_stage(&patterns)
+            || !process.valid_stage(&patterns, nbt, block == "storagenetwork:process_kabel")
         {
             return None;
         }
@@ -938,7 +956,7 @@ impl Filter {
             || self.upgrades.len() > CABLE_UPGRADE_SLOTS
             || !self.upgrade_slots.valid(self.upgrades.len())
             || self.process.outputs.len() > 9
-            || !self.process.valid_stage(&self.patterns)
+            || !self.process.valid_stage(&self.patterns, self.nbt, true)
         {
             return None;
         }
@@ -1201,6 +1219,86 @@ pub fn transaction_replacement(
     }
     replacement.encode(&mut root)?;
     fastnbt::to_bytes(&root).ok()
+}
+
+#[test]
+fn ordinary_processing_alternate_escrow_round_trips_paid_components_only()
+-> Result<(), &'static str> {
+    const BLOCK: &str = "storagenetwork:process_kabel";
+    let stack = |id: &str, count: i32, marked: bool| -> Result<Stack, &'static str> {
+        let tag = if marked {
+            fastnbt::nbt!({"id": id, "count": count,
+                "components": {"minecraft:custom_data": {"Actual": 784}}})
+        } else {
+            fastnbt::nbt!({"id": id, "count": count})
+        };
+        Stack::parse(&fastnbt::to_bytes(&tag).map_err(|_| "encode stack")?).ok_or("stack")
+    };
+    let mut filter = Filter::defaults(BLOCK);
+    filter.patterns.push(stack("minecraft:iron_ingot", 2, false)?);
+    filter.process.outputs.push(stack("minecraft:emerald", 2, false)?);
+    let input = stack("minecraft:iron_ingot", 2, true)?;
+    filter.process.escrow = Some(input.clone());
+    filter.process.escrow_source = Some(EscrowSource {
+        position: Pos { x: 1, y: 2, z: 3 },
+        face: 3,
+        dimension: None,
+    });
+    let mut root = Compound::new();
+    filter.encode(&mut root).ok_or("alternate input stage")?;
+    let decoded = Filter::decode(BLOCK, &root).ok_or("cold input")?;
+    assert!(decoded.process.escrow.as_ref().is_some_and(|item| {
+        item.same_item(&input) && item.count == 2
+    }));
+    assert!(Filter::decode("storagenetwork:import_kabel", &root).is_none());
+    filter.nbt = true;
+    assert!(filter.encode(&mut Compound::new()).is_none());
+    filter.nbt = false;
+    filter.process.escrow = Some(stack("minecraft:iron_ingot", 1, true)?);
+    assert!(filter.encode(&mut Compound::new()).is_none()); // Not the complete remaining row.
+    filter.process.escrow = Some(input);
+    filter.process.escrow_source.as_mut().ok_or("source")?.dimension = Some("minecraft:nether".into());
+    assert!(filter.encode(&mut Compound::new()).is_none());
+    // The existing exact remote stage remains valid under the NBT flag.
+    let exact = filter.patterns.first().ok_or("exact sample")?.clone();
+    filter.process.escrow = Some(exact.clone());
+    filter.nbt = true;
+    filter.encode(&mut root).ok_or("old exact foreign stage")?;
+    let restored = Filter::decode(BLOCK, &root).ok_or("old exact foreign cold")?;
+    assert!(restored.process.escrow.as_ref().is_some_and(|item| {
+        item.same_item(&exact) && item.count == 2
+    }));
+    filter.process.escrow_source.as_mut().ok_or("source")?.dimension = None;
+
+    // A paid exact alternate output is independent of the input NBT flag.
+    filter.nbt = true;
+    filter.process.phase = ProcessPhase::Importing;
+    filter.process.escrow_source.as_mut().ok_or("source")?.face = filter.process.output_face;
+    let output = stack("minecraft:emerald", 2, true)?;
+    filter.process.escrow = Some(output.clone());
+    filter.encode(&mut root).ok_or("alternate output stage")?;
+    let restored = Filter::decode(BLOCK, &root).ok_or("cold output")?;
+    assert!(restored.process.escrow.as_ref().is_some_and(|item| {
+        item.same_item(&output) && item.count == 2
+    }));
+    filter.process.progress = 1;
+    let remainder = stack("minecraft:emerald", 1, true)?;
+    filter.process.escrow = Some(remainder.clone());
+    filter.encode(&mut root).ok_or("paid remainder")?;
+    let restored = Filter::decode(BLOCK, &root).ok_or("cold remainder")?;
+    assert!(restored.process.escrow.as_ref().is_some_and(|item| {
+        item.same_item(&remainder) && item.count == 1
+    }));
+    // Cable removal may refund the paid remainder, never the ghost sample.
+    let drops = Filter::contents(BLOCK, &fastnbt::to_bytes(&root).map_err(|_| "saved")?)
+        .ok_or("paid drops")?;
+    assert_eq!(drops.len(), 1);
+    assert!(Stack::parse(drops.first().ok_or("paid drop")?).is_some_and(|item| {
+        item.same_item(&remainder) && item.count == 1
+    }));
+    filter.process.escrow = Some(stack("minecraft:diamond", 1, true)?);
+    assert!(filter.encode(&mut Compound::new()).is_none());
+    Ok(())
 }
 
 #[test]
