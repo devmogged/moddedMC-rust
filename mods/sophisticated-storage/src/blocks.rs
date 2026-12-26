@@ -336,19 +336,17 @@ pub(crate) fn register(content: Content, reg: &mut Registry<'_>) -> Result<(), R
             Family::Barrel if storage.is_limited() => HORIZONTAL
                 .into_iter()
                 .flat_map(|(horizontal, y)| {
-                    [
-                        ("no", horizontal, 90),
-                        ("up", "up", 0),
-                        ("down", "down", 180),
-                    ]
-                    .map(move |(vertical, face, x)| {
-                        (
-                            format!("facing={horizontal},vertical_facing={vertical}"),
-                            format!("{template}[facing={face},open=false]"),
-                            x,
-                            y,
-                        )
-                    })
+                    let [no, up, down] = crate::release_block_defaults::LIMITED_VERTICAL_FACING;
+                    [(no, horizontal, 90), (up, "up", 0), (down, "down", 180)].map(
+                        move |(vertical, face, x)| {
+                            (
+                                format!("facing={horizontal},vertical_facing={vertical}"),
+                                format!("{template}[facing={face},open=false]"),
+                                x,
+                                y,
+                            )
+                        },
+                    )
                 })
                 .collect(),
             Family::Barrel | Family::Shulker => if storage.family == Family::Barrel {
@@ -636,13 +634,14 @@ pub(crate) fn place(p: Placement<'_>) -> Option<u32> {
     let horizontal = HORIZONTAL[horizontal_facing(p.yaw)].0;
     let properties = match storage.family {
         Family::Barrel if storage.is_limited() => {
+            let [no, up, down] = crate::release_block_defaults::LIMITED_VERTICAL_FACING;
             let vertical = match crate::release_placement::LIMITED_VERTICAL
                 .project(p.yaw, p.pitch)?
                 .face()
             {
-                1 => "up",
-                0 => "down",
-                _ => "no",
+                1 => up,
+                0 => down,
+                _ => no,
             };
             format!("facing={horizontal},vertical_facing={vertical}")
         }
@@ -662,6 +661,15 @@ pub(crate) fn place(p: Placement<'_>) -> Option<u32> {
     API.get()?
         .content
         .state(&format!("{}[{properties}]", storage.id))
+}
+
+#[cfg(test)]
+#[test]
+fn released_limited_vertical_domain_keeps_existing_state_order() {
+    assert_eq!(
+        crate::release_block_defaults::LIMITED_VERTICAL_FACING,
+        ["no", "up", "down"]
+    );
 }
 
 fn barrel_face(yaw: f32, pitch: f32) -> Option<&'static str> {
