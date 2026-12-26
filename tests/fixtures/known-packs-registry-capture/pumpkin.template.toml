@@ -23,11 +23,20 @@ max_players = 4
 [networking.java.compression]
 enabled = true
 
+[networking.java.authentication]
+enabled = false
+
+[networking.java.authentication.textures]
+enabled = false
+
 [networking.bedrock]
 enabled = false
 online_mode = false
 
 [networking.bedrock.authentication]
+enabled = false
+
+[networking.proxy]
 enabled = false
 
 [networking.lan_broadcast]
