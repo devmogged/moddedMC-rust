@@ -5,6 +5,8 @@ import hashlib
 import io
 import json
 from pathlib import Path
+import subprocess
+import sys
 from unittest.mock import patch
 import zipfile
 
@@ -14,13 +16,14 @@ import mmc_port
 import port_actions
 import port_context
 import port_failure
+import port_trial
 from port_test_fixture import JavaFixture
 
 
 class PortAssistantTest(JavaFixture):
     def setUp(self):
         super().setUp()
-        for module in (port_context, fast_scenario):
+        for module in (port_context, fast_scenario, port_trial):
             self.enterContext(patch.object(module, "ROOT", self.root))
         self.enterContext(patch.object(port_actions, "TESTS", self.root / "tests"))
         self.write("mods/demo/Cargo.toml", '[package]\nname="demo"\n')
@@ -99,7 +102,6 @@ impl Items {
         self.run_cli("slice", "demo", "mill", "--limit", "0", error="--limit")
 
     def test_only_explicit_harness_parses_the_selected_client_files(self):
-        import sys
         path = self.write("tests/client/demo/paid-mill.txt", "start\nrestart\nstop\n")
         self.write("tests/client/demo-grain.txt", "start\nstop\n")
         args = ("slice", "demo", "excess", "--limit", "1", "--harness", str(Path(sys.executable).resolve()))
@@ -112,6 +114,95 @@ impl Items {
             report = self.run_cli(*args)
             self.assertIn("line 2", report["checks"]["client"]["syntax_issue"])
             self.assertNotIn("syntax_checked", report["checks"]["client"])
+
+    def test_checks_keep_kits_separate_and_reject_only_bad_cases(self):
+        self.write("tests/scenarios/paid-mill.txt", "# -Seed 42\nmods target/mods/demo.mmc\nstart\nstop\n")
+        self.write("tests/scenarios/other.txt", "mods target/mods/peer.mmc\nstart\nstop\n")
+        self.write("tests/scenarios/demo-grain.txt", "start\nstop\n")
+        self.write("tests/client/demo/paid-mill.txt", "start\ncmd give player peer:grain\nclient join\nstop\n")
+        self.write("tests/client/broken.txt", "start\nclient unsupported\nstop\n")
+        self.write("mods/peer/Cargo.toml", '[package]\nname="peer"\n')
+        self.write("mods/peer/resources/assets/peer/lang/en_us.json", "{}")
+        args = ["checks", "demo", "excess", "--native", "other", "--stock", "broken"]
+        def validate(_, paths, root):
+            if any(p.name == "broken.txt" for p in paths):
+                raise ValueError("invalid client action")
+        with patch.object(importer_cohort, "stock_syntax", side_effect=validate):
+            report = self.run_cli(*args, "--harness", str(Path(sys.executable).resolve()))
+        self.assertEqual((report["selected"], report["issues"], report["batch_count"]), (4, 1, 2))
+        rows = {c["name"]: c for c in report["cases"]}
+        self.assertNotIn("demo-grain", rows)
+        self.assertEqual(rows["paid-mill"]["seed"], "42")
+        self.assertTrue(rows["demo/paid-mill"]["syntax_checked"])
+        self.assertTrue(rows["demo/paid-mill"]["needs_kit"])
+        self.assertEqual(rows["demo/paid-mill"]["setup_leads"]["peer"]["line"], 2)
+        self.assertIn("invalid client action", rows["broken"]["issue"])
+        self.assertTrue(all(b["selection_args"][0] == "--scenario" for b in report["batches"]))
+        self.run_cli("checks", "demo", "mill", error="expected one checklist row")
+        self.run_cli("checks", "demo", "--native", "../elsewhere", error="fixture name")
+        kit = self.root / "kit"
+        kit.mkdir()
+        with zipfile.ZipFile(kit / "demo.mmc", "w") as package:
+            package.writestr("mod.json", '{"id":"demo"}')
+        checked = self.run_cli("checks", "demo", "excess", "--native", "other", "--mods-directory", str(kit))
+        self.assertEqual(checked["issues"], 2)
+        self.assertEqual(checked["cases"][2]["missing"], ["peer.mmc"])
+        self.assertEqual(checked["batches"][0]["selection_args"], ["--scenario", "paid-mill"])
+        self.write("tests/client/demo/paid-mill.txt", "config-file missing.txt input.txt\nstart\nclient join\nstop\n")
+        self.assertIn("missing", self.run_cli("checks", "demo", "excess")["cases"][1]["issue"])
+
+    def test_checks_route_alternate_profiles_and_never_offer_a_partial_page(self):
+        header = "mods target/mods/demo.mmc\n"
+        for name, body in (("one", "start\nstop"), ("two", "start\nstop"),
+                           ("cold", "start-crash host_after_transfer_commit\nawait-crash"),
+                           ("keep", "start\nstop keep"), ("data", "datapack tests/fixtures/demo data\nstart\nstop"),
+                           ("typo", "start\nstop later"), ("bad", "start-crash other\nunknown\nawait-crash")):
+            self.write(f"tests/scenarios/{name}.txt", header + body + "\n")
+        self.write("tests/scenarios/implicit.txt", "start\nstop\n")
+        names = ["one", "two", "cold", "keep", "data", "typo", "bad", "implicit"]
+        args = ["checks", "demo", *(word for name in names for word in ("--native", name))]
+        page = self.run_cli(*args, "--limit", "1")
+        self.assertEqual((page["omitted"], page["next_offset"]), (7, 1))
+        self.assertNotIn("selection_args", page["batches"][0])
+        report = self.run_cli(*args, "--limit", "10")
+        self.assertEqual((report["standalone"], report["issues"], report["needs_kit"]), (2, 2, 1))
+        normal, cold = report["batches"]
+        self.assertEqual((normal["runner"], cold["runner"]), ("python-v3", "pwsh-v2"))
+        self.assertIn("--pwsh", cold["requires"])
+        self.assertEqual(cold["selection_args"], ["--scenario", "cold", "--scenario", "keep"])
+        self.assertIn("unsupported capsule operation", report["cases"][6]["issue"])
+        self.assertEqual(report["cases"][4]["runner"], "scenario.ps1")
+
+    def test_mechanic_selector_prepares_exact_tracked_cases_and_rejects_stale_links(self):
+        self.write("tests/scenarios/paid-mill.txt", "# -Seed 42\nmods target/mods/demo.mmc\nstart\nstop\n")
+        self.write("tests/scenarios/demo-grain.txt", "start\nstop\n")
+        self.write("tests/client/demo/paid-mill.txt", "# packages: demo.mmc\nstart\nclient join\nstop\n")
+        self.write("scripts/fast_scenario.py", "# fixture\n")
+        self.write(".gitignore", "/cache/\n")
+        self.write("kit/demo.mmc", "local package")
+        for args in (["init", "-q"], ["add", "."], ["-c", "user.name=Test", "-c", "user.email=test@example.invalid",
+                                                     "commit", "-qm", "inputs"]):
+            subprocess.run(["git", *args], cwd=self.root, check=True)
+        revision = importer_cohort.nb.git(self.root, "rev-parse", "HEAD").decode().strip()
+        preview = self.run_cli("checks", "demo", "excess")
+        native, stock = preview["batches"]
+        self.assertEqual(native["selection_args"], stock["selection_args"])
+        self.assertEqual(stock["packages"], ["demo.mmc"])
+        key = preview["mechanic"]["key"]
+        out = self.root / "cache/draft"
+        with patch.object(importer_cohort.nb, "ROOT", self.root), redirect_stdout(io.StringIO()):
+            rc = importer_cohort.prepare_native([str(out), "--server", sys.executable, "--bot", sys.executable,
+                                                "--mods-directory", str(self.root / "kit"), "--mechanic", "demo", key])
+        self.assertEqual(rc, 0)
+        actual, = json.loads((out / "native.json").read_bytes())["cases"]
+        self.assertEqual((actual["name"], actual["seed"]), ("paid-mill", 42))
+        selected, _ = importer_cohort.mechanic_selection(self.root, revision, ["demo", key], "client")
+        self.assertEqual(selected, ["demo/paid-mill"])
+        with self.assertRaisesRegex(ValueError, "quoted @key"):
+            importer_cohort.mechanic_selection(self.root, revision, ["demo", "excess"], "client")
+        self.checklist.write_text(self.checklist.read_text().replace("paid-mill.txt", "demo-grain.txt"))
+        with self.assertRaisesRegex(ValueError, "approved regular file"):
+            importer_cohort.mechanic_selection(self.root, revision, ["demo", key], "scenarios")
 
     def test_no_guess_between_similar_mechanics_or_stale_binding(self):
         self.write("mods/demo/hook-checks.json", json.dumps({

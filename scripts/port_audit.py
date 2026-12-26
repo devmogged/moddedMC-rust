@@ -22,7 +22,7 @@ PREVIEWS = ("modules-preview", "initial-modules-preview")
 LINK_ERRORS = ("NoSuchMethodError", "NoSuchFieldError", "NoClassDefFoundError", "AbstractMethodError",
                "IncompatibleClassChangeError", "UnsupportedClassVersionError", "IllegalAccessError")
 LAUNCH_ERRORS = (*LINK_ERRORS, "OutOfMemoryError")
-MODES_EXTRA = ("prepare-native-run", "prepare-stock-run", "next", "slice", "method", "callers", *PREVIEWS)
+MODES_EXTRA = ("prepare-native-run", "prepare-stock-run", "next", "slice", "method", "callers", "checks", *PREVIEWS)
 HINTS = {
     "linkage": "Inspect the launcher exception and check testkit classes, Companion and dependency versions before rerunning.",
     "client-memory": "Inspect JVM heap and process memory pressure in the failed client run.",

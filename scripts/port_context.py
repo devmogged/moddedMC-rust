@@ -105,11 +105,96 @@ def local_links(port, rows):
     return sources, handlers, rust, stale
 
 
-def checks(tokens, port, mod, sources, limit):
-    import fast_scenario
-    import importer_cohort
+def mechanic_links(heading, port, topic):
+    rows = select(checklist(heading), topic)
+    if len(rows) != 1:
+        raise ValueError(f"expected one checklist row, found {len(rows)}. Use a quoted @key from next")
+    links, _, _, _ = local_links(port, rows)
+    return rows[0], links
+
+
+def native_inputs(name, packages):
+    """Preview only the inputs. Native preparation will verify all blobs against Git."""
     import native_batch
 
+    files = {}
+    total = 0
+
+    def stage(path):
+        nonlocal total
+        if path in files:
+            return
+        if not native_batch.allowed(path):
+            raise ValueError(f"invalid capsule path {path}")
+        file = safe_path(ROOT / path)
+        size = file.stat().st_size
+        total += size
+        if size > 8 << 20 or total > 32 << 20:
+            raise ValueError(f"oversized capsule fixture {path}")
+        raw = file.read_bytes()
+        if b"\0" in raw:
+            raise ValueError(f"expected text fixture {path}")
+        files[path] = raw.decode("utf-8-sig").splitlines()
+
+    stage(f"tests/scenarios/{name}.txt")
+    native_batch.inspect_inputs([dict(name=name)], packages, files.__getitem__, stage,
+                                profile="importer", infer_seeds=True)
+
+
+def fixture(kind, name, source):
+    import fast_scenario
+    import importer_cohort
+    import port_checks
+
+    file = safe_path(ROOT / "tests" / kind / (name + ".txt"))
+    result = dict(name=name, source=source, exists=file.is_file())
+    if not result["exists"]:
+        return result
+    if kind == "client":
+        result["stock_mode"] = importer_cohort.stock_warm_admission(file)
+        try:
+            declared, inputs = importer_cohort.stock_fixture_sources(ROOT, file)
+            if declared:
+                result["declared_packages"] = sorted(declared)
+            for relative in inputs:
+                dep = safe_path(ROOT / relative)
+                if not dep.is_file() or dep.stat().st_size > 64 << 20:
+                    raise ValueError(f"missing or oversized stock fixture input {relative}")
+        except (OSError, ValueError) as error:
+            result["kit_issue"] = str(error)[:240]
+        return result
+    try:
+        steps, settings = fast_scenario.read_strict_scenario(file)
+    except (ValueError, OSError) as error:
+        result["v3_issue"] = str(error)[:200]
+        if not isinstance(error, fast_scenario.OtherProfile):
+            return result
+        if error.directive == "datapack":
+            result.update(runner="scenario.ps1", standalone="Review the datapack directories outside a cohort.")
+        else:
+            result["runner"] = "pwsh-v2"
+        steps = [line.strip() for line in file.read_text(encoding="utf-8-sig").splitlines() if line.strip()]
+        settings = fast_scenario.authored_settings(file)
+    else:
+        result["runner"] = "python-v3"
+        result["v3_syntax"] = "accepted"
+    result["boots"] = sum(line.split()[0] in {"start", "start-crash", "recover-crash"} for line in steps)
+    if "seed" in settings:
+        result["seed"] = settings["seed"]
+    if not any(line.split()[0] == "mods" for line in steps):
+        result.update(runner="scenario.ps1", standalone="Supply a reviewed kit or declare exact packages before boot.",
+                      needs_kit=True)
+        return result
+    try:
+        packages = result["declared_packages"] = sorted(f"{p}.mmc" for p in port_checks.packages(file))
+        if "standalone" not in result:
+            native_inputs(name, packages)
+    except (OSError, ValueError) as error:
+        result["kit_issue"] = str(error)[:240]
+    return result
+
+
+def checks(tokens, port, mod, sources, limit):
     tests = {}
     for kind in ("scenarios", "client"):
         folder = safe_path(ROOT / "tests" / kind, directory=True)
@@ -138,28 +223,7 @@ def checks(tokens, port, mod, sources, limit):
         results = []
         for name, source in sorted(selected.items(), key=lambda pair: (
                 pair[1] == "filename", -score(tokens, pair[0])))[:limit]:
-            file = safe_path(folder / (name + ".txt"))
-            result = dict(name=name, source=source, exists=file.is_file())
-            if kind == "scenarios" and result["exists"]:
-                try:
-                    steps, settings = fast_scenario.read_strict_scenario(file)
-                except (ValueError, OSError) as error:
-                    result["v3_issue"] = str(error)[:200]
-                else:
-                    result["v3_syntax"] = "accepted"
-                    result["boots"] = sum(line.split()[0] == "start" for line in steps)
-                    if "seed" in settings:
-                        result["seed"] = settings["seed"]
-                    paths = {p.replace("\\", "/") for line in steps if line.split()[0] == "mods"
-                             for p in line.split()[1:]}
-                    packages = {p.removeprefix("target/mods/") for p in paths if p.startswith("target/mods/")}
-                    if paths and len(packages) == len(paths) and all(map(native_batch.MOD.fullmatch, packages)):
-                        result["declared_packages"] = sorted(packages)
-                    else:
-                        result["kit_issue"] = "No complete target/mods/*.mmc declaration for a Native cohort."
-            elif kind == "client" and result["exists"]:
-                result["stock_mode"] = importer_cohort.stock_warm_admission(file)
-            results.append(result)
+            results.append(fixture(kind, name, source))
         tests[kind] = dict(linked=linked, matches=results)
     return tests
 

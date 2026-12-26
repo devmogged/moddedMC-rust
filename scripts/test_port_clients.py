@@ -425,14 +425,14 @@ class ClientTrials(unittest.TestCase):
         files[1].write_text("client disconnect")
         harness = self.root / "harness"
         with patch.object(importer_cohort, "stock_syntax") as parse:
-            port_clients._preflight_syntax(rows, harness)
+            port_clients.preflight_syntax(rows, harness)
         parse.assert_called_once_with(harness, [files[0], files[2]], port_trial.ROOT)
         self.assertEqual([row["status"] for row in rows], ["pending", "blocked", "pending"])
         self.assertIn("changed after selection", rows[1]["reason"])
         unsupported = ValueError("stock parser preflight failed: unknown subcommand validate-client")
         with patch.object(importer_cohort, "stock_syntax", side_effect=unsupported) as parse:
             with self.assertRaisesRegex(ValueError, "update .*validate-client"):
-                port_clients._preflight_syntax(rows, harness)
+                port_clients.preflight_syntax(rows, harness)
             parse.assert_called_once()
 
     def test_first_failed_step_and_launch_failure_are_distinct(self):

@@ -1,6 +1,8 @@
 """Find a mechanic, inspect a release, or diagnose an existing importer run. Read only."""
 
 import argparse
+from collections import Counter, defaultdict
+import hashlib
 import json
 import math
 import os
@@ -24,6 +26,138 @@ def next_rows(args):
                 matches=len(hits), rows=[context.short(row) for row in hits[args.offset:end]],
                 next_offset=end if end < len(hits) else None,
                 next="Use slice with a quoted @key or a topic. Source order indicates no priority.")
+
+
+def trusted_harness(path):
+    harness = safe_path(Path(os.path.abspath(path)))
+    if not harness.is_file() or not os.access(harness, os.X_OK):
+        raise ValueError("supply the trusted moddedmc-harness executable")
+    return harness
+
+
+def check_selection(args):
+    """Preflight authored links or explicit cases on the working tree without preparing a launch."""
+    import native_batch
+    import port_actions
+    import port_checks
+    import port_clients
+
+    heading, port, _ = context.port_info(args.mod)
+    report = dict(port=port.name)
+    sources = {}
+    if args.topic:
+        row, sources = context.mechanic_links(heading, port, args.topic)
+        report["mechanic"] = context.short(row)
+    for kind, names, pattern in (("scenarios", args.native, native_batch.CASE),
+                                 ("client", args.stock, port_actions.CLIENT_SCENARIO)):
+        for name in names:
+            if not pattern.fullmatch(name):
+                raise ValueError(f"expected a fixture name relative to tests/{kind} without .txt")
+            sources.setdefault((kind, name), "explicit")
+    if not args.topic and not sources:
+        raise ValueError("supply one mechanic or explicit --native or --stock fixtures")
+
+    kit = directory = None
+    installed = []
+    if args.mods_directory:
+        directory = safe_path(Path(os.path.abspath(args.mods_directory)), directory=True)
+        files = sorted(p for p in directory.iterdir() if p.suffix.lower() == ".mmc")
+        if not files or any(not native_batch.MOD.fullmatch(p.name) for p in files):
+            raise ValueError("expected a kit of named .mmc files")
+        kit = report["packages"] = [p.name for p in files]
+        installed = [p.stem for p in files]
+        port_checks.boot_dependencies(directory, installed)
+
+    cases, stock = [], []
+    for (kind, name), source in sources.items():
+        lane = "native" if kind == "scenarios" else "stock"
+        case = dict(lane=lane, name=name, source=source)
+        cases.append(case)
+        try:
+            case.update(context.fixture(kind, name, source))
+            if not case.pop("exists"):
+                case["issue"] = f"missing tests/{kind}/{name}.txt"
+            elif problem := case.pop("kit_issue", None):
+                case["issue"] = problem
+            elif "v3_issue" in case and "runner" not in case:
+                case["issue"] = case["v3_issue"]
+            elif kit and (declared := case.get("declared_packages")) and kit != declared:
+                case["issue"] = "Kit differs from the declared packages."
+                case["missing"] = sorted(set(declared) - set(kit))
+                case["extra"] = sorted(set(kit) - set(declared))
+            if lane == "stock" and "issue" not in case:
+                path = safe_path(context.ROOT / "tests/client" / (name + ".txt"))
+                raw = path.read_bytes()
+                lines = raw.decode("utf-8-sig").splitlines()
+                setup = port_clients.setup_resources(lines)
+                if not any(re.match(r"^\s*client(?:-step)?\s+", line) for line in lines):
+                    case["issue"] = "A stock result requires a client or client-step interaction."
+                    continue
+                if any(re.search(r'"rig"\s*:\s*true\b', line) for line in lines if not line.lstrip().startswith("#")):
+                    case["check_rigs"] = True
+                stock.append(dict(scenario=name, sha256=hashlib.sha256(raw).hexdigest(), setup=setup,
+                                  status="pending", case=case))
+        except (OSError, RuntimeError, ValueError) as error:
+            case["issue"] = str(error)[:300]
+    for row, missing in port_clients.setup_packages(stock, installed, directory):
+        case = row["case"]
+        case["setup_leads"] = missing
+        if kit:
+            case["issue"] = "Check missing setup resources against the selected kit."
+    if args.harness:
+        port_clients.preflight_syntax([r for r in stock if r["status"] == "pending"], trusted_harness(args.harness))
+    for row in stock:
+        case = row["case"]
+        if row["status"] == "blocked":
+            case["issue"] = row["reason"][:300]
+        elif args.harness:
+            case["syntax_checked"] = True
+        if not (kit or case.get("declared_packages")):
+            case["needs_kit"] = True
+
+    return group_checks(args, report, cases, kit)
+
+
+def group_checks(args, report, cases, kit):
+    """Suggest only complete, compatible selections. Never batch a guessed kit."""
+    totals = Counter(case["lane"] for case in cases)
+    groups = defaultdict(list)
+    for case in cases:
+        if "issue" in case or "standalone" in case or case.get("needs_kit"):
+            continue
+        packages = tuple(case.get("declared_packages") or kit)
+        groups[case["lane"], case.get("runner", "stock"), packages].append(case)
+    batches = []
+    end = args.offset + args.limit
+    page = cases[args.offset:end]
+    for (lane, runner, packages), group in groups.items():
+        shown = [case for case in group if case in page]
+        if not shown:
+            continue
+        batch = dict(lane=lane, runner=runner, count=len(group), packages=list(packages))
+        if runner == "pwsh-v2":
+            batch["requires"] = "--pwsh PATH to trusted PowerShell 7. Check the full script before use."
+        if lane == "stock" and not args.harness:
+            batch["requires"] = "--harness PATH to trusted moddedmc-harness for parser preflight."
+        if len(shown) < len(group):
+            batch["omitted"] = len(group) - len(shown)
+        if args.topic and len(group) == totals[lane] and all(case["source"] != "explicit" for case in group):
+            batch["selection_args"] = ["--mechanic", args.mod, report["mechanic"]["key"]]
+        elif len(shown) == len(group):
+            batch["selection_args"] = [word for case in shown for word in ("--scenario", case["name"])]
+        else:
+            batch["review"] = "Collect every scenario in this group across pages before preparing the batch."
+        batches.append(batch)
+    report.update(selected=len(cases), issues=sum("issue" in case for case in cases),
+                  unlinked=[lane for lane in ("native", "stock") if not totals[lane]],
+                  batches=batches, batch_count=len(groups), needs_kit=sum(bool(c.get("needs_kit")) for c in cases),
+                  standalone=sum("standalone" in c for c in cases),
+                  unchecked_stock_syntax=sum(c["lane"] == "stock" and not c.get("syntax_checked")
+                                             and "issue" not in c for c in cases),
+                  omitted=len(cases) - len(page),
+                  cases=page, next_offset=end if end < len(cases) else None,
+                  scope="Working tree only. Verify every group, kit, asset and rig. Prepare on a clean commit.")
+    return report
 
 
 def slice_port(args):
@@ -80,9 +214,7 @@ def slice_port(args):
     report["checks"] = context.checks(tokens, port, mod, sources, limit)
     if args.harness:
         from importer_cohort import stock_syntax
-        harness = safe_path(Path(os.path.abspath(args.harness)))
-        if not harness.is_file() or not os.access(harness, os.X_OK):
-            raise ValueError("supply the trusted moddedmc-harness executable")
+        harness = trusted_harness(args.harness)
         clients = report["checks"]["client"]
         scenes = [safe_path(context.ROOT / "tests/client" / (item["name"] + ".txt"))
                   for item in clients["matches"] if item["exists"]]
@@ -263,17 +395,23 @@ def main(argv=None):
     for name, function, summary in (
             ("next", next_rows, "list open checklist entries and stable keys"),
             ("slice", slice_port, "find local evidence and optional JAR method details"),
+            ("checks", check_selection, "preflight exact linked or explicitly named fixtures"),
             ("diagnose", diagnose, "explain a cohort claim without replay"),
             ("guide", guide, "read one matching importer guide section")):
         sub = commands.add_parser(name, help=summary, allow_abbrev=False)
         sub.set_defaults(run=function)
         sub.add_argument("--limit", type=int, default=5, help="matches per section (1..12)")
         sub.add_argument("--offset", type=int, default=0, help="skip matches, method operations or guide lines")
-        if name in ("next", "slice"):
+        if name in ("next", "slice", "checks"):
             sub.add_argument("mod", help="port directory name, mod ID or exact checklist heading")
             sub.add_argument("topic", nargs="?", default="", help="quoted topic or @key")
         if name == "next":
             sub.add_argument("--all", action="store_true", help="include checked entries")
+        elif name == "checks":
+            sub.add_argument("--native", action="append", default=[], help="include a named Native fixture")
+            sub.add_argument("--stock", action="append", default=[], help="include a named client fixture")
+            sub.add_argument("--mods-directory", type=Path, help="compare a local kit and check package dependencies")
+            sub.add_argument("--harness", type=Path, help="trusted moddedmc-harness for stock parser preflight")
         elif name == "slice":
             sub.add_argument("--jar", type=Path, help="verified local release")
             sub.add_argument("--harness", type=Path, help="trusted moddedmc-harness to parse displayed client fixtures")
@@ -301,6 +439,6 @@ if __name__ == "__main__":
     if sys.argv[1:2] == ["slice"]:
         mode = "callers" if "--callers" in sys.argv else "method" if "--method" in sys.argv else "slice"
         sys.exit(port_audit.run(main, mode))
-    if sys.argv[1:2] == ["next"]:
-        sys.exit(port_audit.run(main, "next"))
+    if sys.argv[1:2] in (["next"], ["checks"]):
+        sys.exit(port_audit.run(main, sys.argv[1]))
     sys.exit(main())

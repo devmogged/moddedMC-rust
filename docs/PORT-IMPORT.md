@@ -9,6 +9,7 @@ For an existing port, start from a question about the player's experience. For e
 ```sh
 python -B scripts/mmc_port.py next alexscaves gauntlet
 python -B scripts/mmc_port.py slice alexscaves 'Galena Gauntlet absent' --jar cache/alexscaves-2.0.2.jar
+python -B scripts/mmc_port.py checks alexscaves 'Galena Gauntlet absent'
 python -B scripts/mmc_port.py slice alexscaves --jar cache/alexscaves-2.0.2.jar --owner MagneticWeaponEntity --method m_8119_ --callers
 python -B scripts/mmc_port.py guide 'menu dimensions'
 ```
@@ -21,9 +22,15 @@ python -B scripts/mmc_port.py guide 'menu dimensions'
 
 Read `java.work.helpers_first` before translating a large method. Follow `caller` and `at` back to the selected method (ID 0). Read `needs` in dependency order and review cycles together. A lambda or reference can be stored without being invoked. Branches, writes and nearby operands are instruction locations. Confirm control flow, stack values and the actual target of virtual calls separately. Check `omitted`, `limits` and unresolved or opaque bodies before assuming the picture is complete.
 
-Before building, compare the Native fixture's `declared_packages`, seed and boot count with the intended kit. Investigate any `kit_issue`. For stock cases, `stock_mode` summarizes the lifecycle constraints. A `single` case needs its own run, `fresh` needs a new client, and `reuse` still requires warm qualification. Add `--harness PATH` to `slice` with a trusted local `moddedmc-harness` executable to run its `validate-client` parser on the displayed, existing client fixtures. Look for `syntax_checked` or `syntax_issue`. This checks grammar only. Verify the complete selection through normal cohort admission.
+For a long method, pass a topic alongside `--owner` and `--method`. Inspect `java.method.topic_sites` for matching members, then pass an instruction index to `--offset` to focus the operation window and helper search there. Names and nearby writes can suggest a path to inspect. Check the actual branch and earlier returns.
 
-Use `--limit 1..12` to control the number of hits per section. For `next` and `diagnose`, `--offset` skips results. For `guide` it skips lines within the best matching section of this guide. The commands use the checkout containing the script. Explicit file arguments resolve from your working directory.
+Before building, run `checks MOD '@key'` on the working tree. It uses all explicit checklist and hook links for the row. Add or supply your own exact `--native NAME` or `--stock DIR/NAME` arguments without the extension. Filename guesses never enroll cases. Check every page, `unlinked` lane, issue and omitted case. Missing links call for a coverage review. Add `--mods-directory KIT` for package and dependency checks. A stock case without a declared kit needs an explicit kit before grouping. `setup_leads` points to possible owners of resources used by setup commands. Verify the actual providers before selecting the kit.
+
+Add `--harness PATH` with a trusted local `moddedmc-harness` to parse all selected client fixtures. Check `unchecked_stock_syntax`. The same option on `slice` covers only displayed links and suggestions. Direct client verification runs the parser before building mods and separates refused cases. A `single` case needs its own run, `fresh` needs a new client, and `reuse` still requires warm qualification. Review rig and asset requirements separately.
+
+Use each group's `selection_args` in [cohort preparation](#dispatch-an-admitted-cohort). `--mechanic MOD '@key'` resolves the full linked lane on the clean revision even when the preview spans pages. Mixed groups need separate `--scenario NAME` lists. Compare package sets, authored seeds and boots. For `pwsh-v2` add `--pwsh PATH` to Native preparation and check the full PowerShell script. Only the capsule inputs were inspected. Datapacks and implicit kits need the ordinary `scenario.ps1` path or revised fixtures. The preview cannot prove gameplay.
+
+Use `--limit 1..12` to control the number of hits per section. For `next`, `checks` and `diagnose`, `--offset` skips results. For `guide` it skips lines within the best matching section of this guide. The commands use the checkout containing the script. Explicit file arguments resolve from your working directory.
 
 ## Reclaim verification scratch space
 
@@ -33,7 +40,7 @@ Direct server checks drop their per-case package copies after measuring the resu
 
 ## Audit importer work
 
-`port_batch.py`, `port_suite.py` and the `next` and `slice` commands automatically append small events to the checkout's ignored `run/importer-audit/YYYY-MM-DD.jsonl` (UTC). No daemon or upload is required. Inspect one checkout or combine all participating checkouts from a single machine.
+`port_batch.py`, `port_suite.py` and the `next`, `checks` and `slice` commands automatically append small events to the checkout's ignored `run/importer-audit/YYYY-MM-DD.jsonl` (UTC). No daemon or upload is required. Inspect one checkout or combine all participating checkouts from a single machine.
 
 ```sh
 python -B scripts/port_batch.py --audit --hours 2
@@ -525,7 +532,7 @@ For `groups`, a profile constructor must receive the builder, a literal label an
 
 Use `values` for final scalar fields. [Curios](../mods/curios/settings-rules.json) opts into `initializers` for non-final fields. A direct literal assignment may include literal builder comments and translations. The reader counts writes throughout the release, including helper methods and setter handles. A second writer or an ambiguous field name and type stops generation. This proves the selected constructor default only. Runtime overrides, reflection and code in other releases remain outside this check.
 
-For Cloth AutoConfig, the draft pins the `@Config` name and the declared primitive types of supported public mutable instance fields on a `ConfigData` class. These are direct constructor defaults. Check actual registration, side, consumers and runtime overrides before adopting them. A bundled library can include example settings that the mod never reads.
+For Forge, preserve the literal key and section path in the draft. Spaces, aliases and a dot inside a quoted key can distinguish settings. For Cloth AutoConfig, the draft pins the `@Config` name and the declared primitive types of supported public mutable instance fields on a `ConfigData` class. These are direct constructor defaults. Check actual registration, side, consumers and runtime overrides before adopting them. A bundled library can include example settings that the mod never reads.
 
 For mutable Zeta `@Config` booleans and integers, select `literals` on a [reviewed class](../mods/quark/settings-rules.json). The reader requires a direct assignment in the static initializer or a single no-argument constructor. It also checks for conflicting writes and setter handles elsewhere in the JAR. The numeric limits here come from the Rust consumer, not an inferred Java UI range. This does not cover runtime overrides, reflection or separate dependencies.
 

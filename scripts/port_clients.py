@@ -43,8 +43,8 @@ def setup_resources(lines):
     return needed
 
 
-def preflight(cases, selected, directory):
-    """Only identify unambiguous workspace owners. Never enable a package on a fixture's behalf."""
+def setup_packages(cases, selected=(), directory=None):
+    """Yield unambiguous workspace owners of setup commands, without enabling packages."""
     wanted = {ns for row in cases for ns in row["setup"]}
     if directory is not None:
         for name in selected:
@@ -69,9 +69,14 @@ def preflight(cases, selected, directory):
             if name not in selected and re.sub("[-_]", "", name) == re.sub("[-_]", "", ns):
                 missing[name] = evidence
         if missing:
-            reason = "; ".join(f"line {m['line']} uses {m['resource']}, add --with-package {name}"
-                               for name, m in sorted(missing.items()))
-            row.update(status="blocked", reason=reason, missing=missing)
+            yield row, missing
+
+
+def preflight(cases, selected, directory):
+    for row, missing in setup_packages(cases, selected, directory):
+        reason = "; ".join(f"line {m['line']} uses {m['resource']}, add --with-package {name}"
+                           for name, m in sorted(missing.items()))
+        row.update(status="blocked", reason=reason, missing=missing)
 
 
 def fixtures(patterns):
@@ -413,7 +418,7 @@ def run_batch(rows, root, server, bot, harness, env, port):
                            seconds=elapsed)
 
 
-def _preflight_syntax(rows, harness):
+def preflight_syntax(rows, harness):
     """A late parser error in client-batch discards the entire batch's stdout report."""
     from importer_cohort import stock_syntax
     selected = []
@@ -477,7 +482,7 @@ def verify(entries, args):
                 raise ValueError(f"missing client input {path}")
         if not 1024 <= args.port_number < 65535:
             raise ValueError("client harness requires --port-number from 1024 to 65534")
-        _preflight_syntax(runnable, harness)
+        preflight_syntax(runnable, harness)
         runnable = [row for row in runnable if row["status"] != "blocked"]
     parent = port_trial.ROOT / "cache/port-trials"
     parent.mkdir(parents=True, exist_ok=True)
