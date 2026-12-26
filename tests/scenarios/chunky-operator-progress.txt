@@ -1,0 +1,48 @@
+# The bot decodes vanilla boss-event packets. This checks delivery and
+# permission changes, not the rendered bar, color or screen placement.
+mods target/mods/port-chunky.mmc
+start
+expect moddedmc: loaded port-chunky
+botstart tester
+await 45 \[bot\] joined as tester
+bot cmd chunky progress
+await 10 \[bot\] chat: .*Unknown
+cmd op tester
+await 10 Made tester a server operator
+bot cmd chunky limit 1
+await 10 \[bot\] chat: .*Rate limit for minecraft:overworld: 1 chunks/s
+bot cmd chunky start minecraft:overworld square 20000 24000 128
+await-all 30 \[bot\] chat: .*Task started for minecraft:overworld && \[bot\] boss bar add: .*minecraft:overworld.*%
+await 60 \[bot\] boss bar progress: 0\.[0-9]*[1-9]
+cmd chunky reload tasks
+await 10 Wait for running tasks before reloading checkpoints
+cmd deop tester
+await 15 \[bot\] boss bar remove
+wait 2
+reject \[bot\] boss bar (add|title|progress)
+cmd op tester
+await 15 \[bot\] boss bar add: .*minecraft:overworld
+bot cmd chunky silent
+await-all 15 \[bot\] chat: .*Silent mode: true && \[bot\] boss bar remove
+bot cmd chunky silent
+await-all 15 \[bot\] chat: .*Silent mode: false && \[bot\] boss bar add: .*minecraft:overworld
+bot cmd chunky pause
+await-all 15 \[bot\] chat: .*Task paused for minecraft:overworld && \[bot\] boss bar remove
+bot cmd chunky continue
+await-all 15 \[bot\] chat: .*Task continuing for minecraft:overworld && \[bot\] boss bar add: .*minecraft:overworld
+# The console cannot consume the operator's pending cancellation.
+bot cmd chunky cancel
+await 10 \[bot\] chat: .*Use /chunky confirm to cancel
+cmd chunky confirm
+await 10 No current action to confirm
+bot cmd chunky confirm
+await-all 60 \[bot\] chat: .*Cancelling the task for minecraft:overworld && Task cancelled for minecraft:overworld && \[bot\] boss bar remove
+cmd chunky reload tasks
+await 10 Checkpoints reloaded
+bot quit
+stop
+start
+cmd chunky progress
+await 10 No task is running
+reject-log (?i)panicked|\[bot\] error:|Task started for minecraft:the_(nether|end)
+stop

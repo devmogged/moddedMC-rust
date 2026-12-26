@@ -1,0 +1,42 @@
+# Seven valid rows, including a duplicate and an out-of-selection coordinate.
+# The five selected coordinates form a cross. World generation may also
+# populate neighboring chunks, so inspect its complete three-chunk center row.
+mods target/mods/port-chunky.mmc
+config-file chunky-fixtures/cross.csv port-chunky/data/cross.csv
+start
+expect moddedmc: loaded port-chunky
+cmd chunky pattern csv cross
+await 5 Pattern for minecraft:overworld: csv
+cmd chunky limit 1
+cmd chunky start minecraft:overworld square 20000 24000 16
+await 30 Task running for minecraft:overworld. Processed: [1-6] chunks
+cmd chunky pause
+await 5 Task paused for minecraft:overworld
+stop
+start
+cmd chunky progress
+await 5 Saved task for minecraft:overworld.*of 7 chunks.*Rate limit: 1 chunks/s
+cmd chunky continue
+await 5 Task continuing for minecraft:overworld
+cmd chunky limit 0
+await 120 Task finished for minecraft:overworld. Processed: 7 chunks
+stop
+start
+cmd chunky pattern world
+await 5 Pattern for minecraft:overworld: world
+cmd chunky start minecraft:overworld rectangle 20000 24000 16 0
+await 120 Task finished for minecraft:overworld. Processed: 3 chunks
+cmd chunky debug map
+await 120 Generation map for minecraft:overworld: .*Full: 3, Incomplete: 0, Unknown: 0, Not generated: 0
+# The world scan should also have produced a CSV that can be reused.
+cmd chunky pattern csv overworld
+await 5 Pattern for minecraft:overworld: csv
+cmd chunky start minecraft:overworld square 20000 24000 16
+await 120 Task finished for minecraft:overworld. Processed: 3 chunks
+# The far-away CSV row was counted, not generated.
+cmd chunky center 19200 24000
+cmd chunky radius 0
+cmd chunky debug map
+await 120 Generation map for minecraft:overworld: .*Full: 0, Incomplete: 0, Unknown: 0, Not generated: 1
+reject-log (?i)panicked|Could not prepare selection
+stop

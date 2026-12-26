@@ -1,0 +1,22 @@
+# The one-minute prompt expires in real time, independently of game ticks.
+# A fresh prompt must still find and remove the generated chunk exactly once.
+mods target/mods/port-chunky.mmc
+start
+await 10 moddedmc: loaded port-chunky
+cmd chunky start minecraft:overworld square 20000 24000 0 0
+await 25 Task finished for minecraft:overworld. Processed: 1 chunks
+stop
+start
+cmd chunky trim minecraft:overworld square 20000 24000 0 0 inside
+await 5 Use /chunky confirm to delete saved chunks inside
+wait 61
+cmd chunky confirm
+await 5 No current action to confirm
+cmd chunky trim minecraft:overworld square 20000 24000 0 0 inside
+await 5 Use /chunky confirm to delete saved chunks inside
+cmd chunky confirm
+await 20 Trim removed 1 chunks in minecraft:overworld
+cmd chunky confirm
+await 5 No current action to confirm
+reject-log (?i)panicked
+stop

@@ -1,0 +1,55 @@
+# A completion packet goes to the requesting operator, even with the HUD
+# suppressed. No routing from a borrowed player handle or global selection.
+mods target/mods/port-chunky.mmc
+start
+expect moddedmc: loaded port-chunky
+botstart tester
+await 45 \[bot\] joined as tester
+cmd op tester
+bot cmd chunky silent
+await 12 \[bot\] chat: .*Silent mode: true
+bot cmd chunky start minecraft:overworld square 20000 24000 0
+await 15 \[bot\] chat: .*Task started for minecraft:overworld
+await 60 \[bot\] chat: .*Task finished for minecraft:overworld.*Processed: 1 chunks.*100.00%
+# Console work must not inherit the previous player's notification.
+cmd chunky start minecraft:overworld square 24500 28500 16
+await 100 Task finished for minecraft:overworld.*Processed: 9 chunks
+wait 2
+reject-log \[bot\] chat: .*Task finished for minecraft:overworld.*Processed: 9 chunks
+# Console resume retains the operator saved in the checkpoint.
+bot cmd chunky limit 1
+await 12 \[bot\] chat: .*Rate limit for minecraft:overworld: 1 chunks/s
+bot cmd chunky start minecraft:overworld square 22500 26500 32
+await 15 \[bot\] chat: .*Task started for minecraft:overworld
+bot cmd chunky pause minecraft:overworld
+await 12 \[bot\] chat: .*Task paused for minecraft:overworld
+bot quit
+stop
+start
+expect moddedmc: loaded port-chunky
+botstart tester
+await 45 \[bot\] joined as tester
+cmd op tester
+cmd chunky silent
+await 10 Silent mode: true
+cmd chunky progress minecraft:overworld
+await 12 Saved task for minecraft:overworld.*of 25 chunks.*Rate limit: 1 chunks/s
+cmd chunky limit 0
+await 12 Rate limit disabled for minecraft:overworld
+cmd chunky continue minecraft:overworld
+await 12 Task continuing for minecraft:overworld
+await 180 \[bot\] chat: .*Task finished for minecraft:overworld.*Processed: 25 chunks.*100.00%
+# A console task continued by a player now reports back to that player.
+cmd chunky limit 1
+cmd chunky start minecraft:overworld square 24500 28500 16
+await 15 Task started for minecraft:overworld
+cmd chunky pause minecraft:overworld
+await 15 Task paused for minecraft:overworld
+bot cmd chunky continue minecraft:overworld
+await 12 \[bot\] chat: .*Task continuing for minecraft:overworld
+cmd chunky limit 0
+await 12 Rate limit disabled for minecraft:overworld
+await 90 \[bot\] chat: .*Task finished for minecraft:overworld.*Processed: 9 chunks.*100.00%
+bot quit
+reject-log (?i)panicked|\[bot\] error:|\[bot\] boss bar add
+stop

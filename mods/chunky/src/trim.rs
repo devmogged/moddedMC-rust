@@ -126,6 +126,11 @@ fn timed_amount(value: &str, units_per_second: u64) -> Option<u64> {
 }
 
 fn unsigned_amount(value: &str, scale: u64) -> Option<u64> {
+    // TrimFilters.parseAmount requires a final digit. Rust would otherwise
+    // accept "0." and arm an immediate trim for a mistyped "unmodified=0.s".
+    if !value.as_bytes().last()?.is_ascii_digit() {
+        return None;
+    }
     let count = value.parse::<f64>().ok()? * scale as f64;
     (count.is_finite() && (0.0..=i64::MAX as f64).contains(&count)).then(|| count.round() as u64)
 }
@@ -169,7 +174,11 @@ pub(super) fn filters(input: &str, now: SystemTime) -> Option<ChunkTrim> {
                 } else {
                     &token[..token.len() - 1]
                 };
-                inhabited = Some((0, digits.parse::<u64>().ok()?.checked_mul(scale)?));
+                // The shorthand uses Input.tryIntegerSuffixed, not the long
+                // tick parser. Reject overflow rather than wrapping a bound
+                // or silently widening the set of eligible chunks.
+                let ticks = digits.parse::<i32>().ok()?.checked_mul(scale)?;
+                inhabited = Some((0, u64::try_from(ticks).ok()?));
             }
             _ => return None,
         }
@@ -180,4 +189,32 @@ pub(super) fn filters(input: &str, now: SystemTime) -> Option<ChunkTrim> {
         max_inhabited_ticks,
         modified_at_or_before: cutoff.unwrap_or(0),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn accepts_fractional_durations_but_not_a_missing_final_digit() {
+        let now = UNIX_EPOCH + std::time::Duration::from_secs(100);
+        let trim = filters("inhabited=.5S..1.5m unmodified=1.5s", now).unwrap();
+        assert_eq!(trim.min_inhabited_ticks, 10);
+        assert_eq!(trim.max_inhabited_ticks, 1800);
+        assert_eq!(trim.modified_at_or_before, 98);
+        for malformed in ["inhabited=0.", "inhabited=..0.s", "unmodified=0.s"] {
+            assert!(filters(malformed, now).is_none(), "{malformed}");
+        }
+    }
+
+    #[test]
+    fn distinguishes_legacy_integer_thresholds_from_explicit_long_ticks() {
+        let legacy = filters("4194303r", UNIX_EPOCH).unwrap();
+        assert_eq!(legacy.max_inhabited_ticks, 2_147_483_136);
+        for overflow in ["4194304r", "2147483648", "-1"] {
+            assert!(filters(overflow, UNIX_EPOCH).is_none(), "{overflow}");
+        }
+        let explicit = filters("inhabited=2147483648", UNIX_EPOCH).unwrap();
+        assert_eq!(explicit.max_inhabited_ticks, 2_147_483_648);
+    }
 }

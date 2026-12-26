@@ -1,0 +1,41 @@
+# An online player suspends generation; a manual pause outlives that player.
+mods target/mods/port-chunky.mmc
+config-file chunky-fixtures/player-pause.json port-chunky/chunky.json
+start
+expect moddedmc: loaded port-chunky
+botstart tester
+await 45 \[bot\] joined as tester
+cmd chunky limit 1
+cmd chunky start minecraft:overworld square 20000 24000 16
+await 8 Task started for minecraft:overworld
+await-cmd 15 Task paused for minecraft:overworld. Processed: 0 chunks && chunky progress
+cmd chunky pause minecraft:overworld
+await 8 Task paused for minecraft:overworld
+bot quit
+wait 5
+cmd chunky progress minecraft:overworld
+await 8 Task paused for minecraft:overworld. Processed: 0 chunks
+stop
+start
+cmd chunky progress minecraft:overworld
+await 8 Saved task for minecraft:overworld.*0 of 9 chunks.*Rate limit: 1 chunks/s
+cmd chunky start minecraft:overworld square 24000 26000 0
+await 8 minecraft:overworld has a saved task
+# A different operator might have changed this checkpoint in the meantime.
+cmd chunky limit 2
+await 8 Rate limit for minecraft:overworld: 2 chunks/s
+cmd chunky confirm
+await 8 The task for minecraft:overworld changed
+cmd chunky progress minecraft:overworld
+await 8 Saved task for minecraft:overworld.*0 of 9 chunks.*Rate limit: 2 chunks/s
+cmd chunky start minecraft:overworld square 24000 26000 0
+await 8 minecraft:overworld has a saved task
+cmd chunky confirm
+await 8 Task started for minecraft:overworld at 24000, 26000 with radius 0
+await 60 Task finished for minecraft:overworld. Processed: 1 chunks
+stop
+start
+cmd chunky progress minecraft:overworld
+await 8 No task is running for minecraft:overworld
+reject-log (?i)panicked|\[bot\] error:
+stop
