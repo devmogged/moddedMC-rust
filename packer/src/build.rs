@@ -576,7 +576,8 @@ fn build_drop_in(
     } else {
         None
     };
-    String::from_utf8_lossy(&output.stdout)
+    let cargo_output = String::from_utf8_lossy(&output.stdout);
+    let candidates = cargo_output
         .lines()
         .filter_map(|line| serde_json::from_str::<serde_json::Value>(line).ok())
         .filter(|message| message["reason"] == "compiler-artifact")
@@ -592,7 +593,53 @@ fn build_drop_in(
         .filter_map(|message| message["filenames"].as_array().cloned())
         .flatten()
         .filter_map(|name| name.as_str().map(PathBuf::from))
-        .find(|path| path.file_name().is_some_and(|name| name == file.as_str()))
+        .filter(|path| path.file_name().is_some_and(|name| name == file.as_str()));
+    if !locked {
+        return candidates
+            .into_iter()
+            .next()
+            .ok_or_else(|| format!("{package} built, but Cargo reported no {file}"));
+    }
+    selected_git_library(dir, candidates, package, &file)
+}
+
+/// The locked crate's compiler artifact must actually be a unique regular file inside
+/// the build-owned target directory. Do not trust a reported basename alone.
+fn selected_git_library(
+    source: &Path,
+    candidates: impl Iterator<Item = PathBuf>,
+    package: &str,
+    file: &str,
+) -> Result<PathBuf, String> {
+    let source = source.canonicalize().map_err(|e| e.to_string())?;
+    let expected = source.join("target");
+    let target = expected.canonicalize().map_err(|e| e.to_string())?;
+    if target != expected || !fs::symlink_metadata(&expected).is_ok_and(|m| m.is_dir()) {
+        return Err(format!(
+            "{package}: the Git build target directory is not isolated"
+        ));
+    }
+    let mut found = BTreeSet::new();
+    for candidate in candidates {
+        let actual = candidate.canonicalize().map_err(|e| e.to_string())?;
+        if !actual.starts_with(&target)
+            || !fs::symlink_metadata(&candidate).is_ok_and(|m| m.is_file())
+            || !actual.is_file()
+        {
+            return Err(format!(
+                "{package}: Cargo reported a non-regular or external Git library"
+            ));
+        }
+        found.insert(actual);
+    }
+    if found.len() != 1 {
+        return Err(format!(
+            "{package}: Cargo did not report one unique staged {file}"
+        ));
+    }
+    found
+        .into_iter()
+        .next()
         .ok_or_else(|| format!("{package} built, but Cargo reported no {file}"))
 }
 
@@ -721,6 +768,51 @@ mod public_preflight_tests {
     impl Drop for Scratch {
         fn drop(&mut self) {
             let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+
+    #[test]
+    fn git_library_must_be_unique_regular_and_inside_the_staged_target() {
+        let (_holder, repo, _) = crate::git_source::tests::fixture();
+        let root = repo.parent().unwrap();
+        let target = root.join("target");
+        fs::create_dir_all(target.join("release")).unwrap();
+        let inside = target.join("release/libfixture.so");
+        let outside = root.join("libfixture.so");
+        fs::write(&inside, b"fixture").unwrap();
+        fs::write(&outside, b"unrelated").unwrap();
+        assert_eq!(
+            selected_git_library(
+                root,
+                [inside.clone()].into_iter(),
+                "fixture",
+                "libfixture.so"
+            )
+            .unwrap(),
+            inside.canonicalize().unwrap()
+        );
+        assert!(
+            selected_git_library(root, [outside].into_iter(), "fixture", "libfixture.so").is_err()
+        );
+        let second = target.join("libfixture.so");
+        fs::write(&second, b"other").unwrap();
+        assert!(
+            selected_git_library(
+                root,
+                [inside.clone(), second].into_iter(),
+                "fixture",
+                "libfixture.so"
+            )
+            .is_err()
+        );
+        #[cfg(unix)]
+        {
+            let symlink = target.join("release/link.so");
+            std::os::unix::fs::symlink(&inside, &symlink).unwrap();
+            assert!(
+                selected_git_library(root, [symlink].into_iter(), "fixture", "libfixture.so")
+                    .is_err()
+            );
         }
     }
 

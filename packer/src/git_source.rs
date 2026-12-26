@@ -4,11 +4,11 @@
 //! worktree. The selected ordinary Git blobs are copied into build-owned scratch space.
 
 use std::{
-    collections::BTreeMap,
+    collections::BTreeSet,
     fs,
     io::{BufRead, BufReader, Read, Write},
     path::{Path, PathBuf},
-    process::{Child, Command, Stdio},
+    process::{Child, ChildStdin, ChildStdout, Command, Stdio},
     time::{SystemTime, UNIX_EPOCH},
 };
 
@@ -17,7 +17,10 @@ use sha2::{Digest, Sha256};
 use crate::manifest::{self, ModDependencies, Resolved};
 
 const MAX_FILES: usize = 4_096;
-const MAX_TREE_BYTES: usize = 4 * 1024 * 1024;
+const MAX_TREE_BYTES: u64 = 4 * 1024 * 1024;
+const MAX_TREE_ENTRIES: usize = 8_192;
+const MAX_TREE_DEPTH: usize = 64;
+const MAX_COMMIT_BYTES: u64 = 1024 * 1024;
 const MAX_BLOB_BYTES: u64 = 32 * 1024 * 1024;
 const MAX_SOURCE_BYTES: u64 = 128 * 1024 * 1024;
 
@@ -116,11 +119,8 @@ impl StagedSources {
                 "{id}: Git revision is not the selected commit object"
             ));
         }
-        let tree = output(
-            command(&git_dir, &["ls-tree", "-r", "-z", "--full-tree", rev]),
-            MAX_TREE_BYTES,
-        )?;
-        let files = tree_files(&tree, rev.len())?;
+        let mut batch = GitBatch::new(&git_dir)?;
+        let files = collect_files(&mut batch, rev)?;
         if !files.iter().any(|file| file.path == "Cargo.toml")
             || !files.iter().any(|file| file.path == "Cargo.lock")
         {
@@ -130,7 +130,8 @@ impl StagedSources {
         }
         let directory = self.directory.join(id);
         fs::create_dir(&directory).map_err(|e| format!("{id}: can't stage Git source: {e}"))?;
-        let hash = materialize(&git_dir, &directory, &files, &mut self.remaining)?;
+        let hash = materialize(&mut batch, &directory, &files, &mut self.remaining)?;
+        batch.finish()?;
         let mut resolved = manifest::resolve_crate(id, &directory, declarations)?;
         if !matches!(&resolved.kind, manifest::Kind::DropIn { package, .. } if package == id) {
             return Err(format!(
@@ -273,7 +274,10 @@ fn safe_component(s: &str) -> bool {
         )
         && !s.starts_with(' ')
         && !s.ends_with(['.', ' '])
-        && !matches!(stem.as_str(), "CON" | "PRN" | "AUX" | "NUL")
+        && !matches!(
+            stem.as_str(),
+            "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$"
+        )
         && !["COM", "LPT"].iter().any(|&prefix| {
             stem.strip_prefix(prefix)
                 .is_some_and(|n| n.len() == 1 && matches!(n.as_bytes()[0], b'1'..=b'9'))
@@ -287,95 +291,209 @@ fn safe_component(s: &str) -> bool {
         })
 }
 
-fn tree_files(tree: &[u8], object_length: usize) -> Result<Vec<SourceFile>, String> {
-    let tree = std::str::from_utf8(tree).map_err(|_| "non-UTF-8 Git tree path")?;
-    if !tree.ends_with('\0') {
-        return Err("missing or truncated Git source tree".into());
+// Rehash unfiltered raw commit, tree and blob objects, rather than trusting the
+// filename in a locally corrupted object database or a derived checkout listing.
+fn verify_object(id: &str, kind: &str, bytes: &[u8]) -> Result<(), String> {
+    let header = format!("{kind} {}\0", bytes.len());
+    let actual = if id.len() == 40 {
+        let mut hash = <sha1::Sha1 as sha1::Digest>::new();
+        sha1::Digest::update(&mut hash, header.as_bytes());
+        sha1::Digest::update(&mut hash, bytes);
+        manifest::hex(&sha1::Digest::finalize(hash))
+    } else {
+        let mut hash = Sha256::new();
+        hash.update(header.as_bytes());
+        hash.update(bytes);
+        manifest::hex(&hash.finalize())
+    };
+    if actual != id {
+        return Err(format!(
+            "selected Git {kind} object digest does not match its ID"
+        ));
     }
-    let mut files = Vec::new();
-    let mut paths = BTreeMap::<String, (String, bool)>::new();
-    for record in tree[..tree.len() - 1].split('\0') {
-        if files.len() == MAX_FILES {
-            return Err("Git source exceeds the supported file count".into());
-        }
-        let (metadata, path) = record.split_once('\t').ok_or("invalid Git tree record")?;
-        let mut fields = metadata.split(' ');
-        let mode = fields.next().ok_or("missing Git tree mode")?;
-        if !matches!(mode, "100644" | "100755") || fields.next() != Some("blob") {
-            return Err("Git sources cannot contain symlinks, submodules or special files".into());
-        }
-        let object = fields.next().ok_or("missing Git tree object")?;
-        if fields.next().is_some() || object.len() != object_length || !object_id(object) {
-            return Err("invalid Git tree object ID".into());
-        }
-        if path.len() > 480 || !path.split('/').all(safe_component) {
-            return Err(format!("unsafe or unsupported Git source path: {path:?}"));
-        }
-        // Catch duplicate paths, file/directory conflicts and case-fold collisions on Windows.
-        for end in path
-            .match_indices('/')
-            .map(|(i, _)| i)
-            .chain(std::iter::once(path.len()))
-        {
-            let prefix = &path[..end];
-            let leaf = end == path.len();
-            if let Some((known, was_file)) = paths.get(&prefix.to_ascii_lowercase()) {
-                if known != prefix || leaf || *was_file {
-                    return Err(format!("colliding Git source path: {path:?}"));
-                }
-            } else {
-                paths.insert(prefix.to_ascii_lowercase(), (prefix.to_owned(), leaf));
-            }
-        }
-        files.push(SourceFile {
-            path: path.to_owned(),
-            object: object.to_owned(),
-            executable: mode == "100755",
-        });
-    }
-    files.sort_unstable_by(|left, right| left.path.cmp(&right.path));
-    Ok(files)
+    Ok(())
 }
 
-fn materialize(
-    git_dir: &Path,
-    directory: &Path,
-    files: &[SourceFile],
-    remaining: &mut u64,
-) -> Result<String, String> {
-    let mut child = GitChild(
-        command(git_dir, &["cat-file", "--batch"])
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .spawn()
-            .map_err(|e| format!("can't read Git blobs: {e}"))?,
-    );
-    let mut input = child.0.stdin.take().ok_or("missing Git input")?;
-    let mut output = BufReader::new(child.0.stdout.take().ok_or("missing Git output")?);
-    let mut hash = Sha256::new();
-    for file in files {
-        writeln!(input, "{}", file.object).map_err(|e| e.to_string())?;
+struct GitBatch {
+    child: GitChild,
+    input: ChildStdin,
+    output: BufReader<ChildStdout>,
+}
+
+impl GitBatch {
+    fn new(git_dir: &Path) -> Result<Self, String> {
+        let mut child = GitChild(
+            command(git_dir, &["cat-file", "--batch"])
+                .stdin(Stdio::piped())
+                .stdout(Stdio::piped())
+                .spawn()
+                .map_err(|e| format!("can't read Git objects: {e}"))?,
+        );
+        let input = child.0.stdin.take().ok_or("missing Git input")?;
+        let output = BufReader::new(child.0.stdout.take().ok_or("missing Git output")?);
+        Ok(Self {
+            child,
+            input,
+            output,
+        })
+    }
+
+    fn object(&mut self, id: &str, kind: &str, maximum: u64) -> Result<Vec<u8>, String> {
+        writeln!(self.input, "{id}").map_err(|e| e.to_string())?;
         let mut header = String::new();
-        output
+        self.output
             .by_ref()
             .take(192)
             .read_line(&mut header)
             .map_err(|e| e.to_string())?;
         let mut fields = header
             .strip_suffix('\n')
-            .ok_or("truncated Git blob header")?
+            .ok_or("truncated Git object header")?
             .split(' ');
-        if fields.next() != Some(file.object.as_str()) || fields.next() != Some("blob") {
-            return Err("selected Git blob is missing or changed".into());
+        if fields.next() != Some(id) || fields.next() != Some(kind) {
+            return Err(format!(
+                "selected Git {kind} object is missing or has the wrong type"
+            ));
         }
         let size: u64 = fields
             .next()
-            .ok_or("missing Git blob size")?
+            .ok_or("missing Git object size")?
             .parse()
-            .map_err(|_| "invalid Git blob size")?;
-        if fields.next().is_some() || size > MAX_BLOB_BYTES || size > *remaining {
+            .map_err(|_| "invalid Git object size")?;
+        if fields.next().is_some() || size > maximum {
             return Err("selected Git sources exceed the supported byte budget".into());
         }
+        let mut bytes = vec![0; usize::try_from(size).map_err(|_| "Git object is too large")?];
+        self.output
+            .read_exact(&mut bytes)
+            .map_err(|e| e.to_string())?;
+        let mut delimiter = [0_u8];
+        self.output
+            .read_exact(&mut delimiter)
+            .map_err(|e| e.to_string())?;
+        if delimiter != *b"\n" {
+            return Err("invalid Git object boundary".into());
+        }
+        verify_object(id, kind, &bytes)?;
+        Ok(bytes)
+    }
+
+    fn finish(mut self) -> Result<(), String> {
+        drop(self.input);
+        if !self.child.0.wait().map_err(|e| e.to_string())?.success() {
+            return Err("reading the selected Git sources failed".into());
+        }
+        Ok(())
+    }
+}
+
+struct TreeEntry {
+    name: String,
+    object: String,
+    directory: bool,
+    executable: bool,
+}
+
+// A raw Git tree stores mode, SP, one filename, NUL and the binary object ID.
+fn tree_entries(mut bytes: &[u8], object_bytes: usize) -> Result<Vec<TreeEntry>, String> {
+    let mut entries = Vec::new();
+    let mut names = BTreeSet::new();
+    while !bytes.is_empty() {
+        if entries.len() == MAX_TREE_ENTRIES {
+            return Err("Git source exceeds the supported tree entry count".into());
+        }
+        let mode_end = bytes
+            .iter()
+            .position(|&b| b == b' ')
+            .ok_or("invalid Git tree mode")?;
+        let mode = &bytes[..mode_end];
+        if !matches!(mode, b"40000" | b"100644" | b"100755") {
+            return Err("Git sources cannot contain symlinks, submodules or special files".into());
+        }
+        bytes = &bytes[mode_end + 1..];
+        let name_end = bytes
+            .iter()
+            .position(|&b| b == 0)
+            .ok_or("truncated Git tree name")?;
+        let name =
+            std::str::from_utf8(&bytes[..name_end]).map_err(|_| "non-UTF-8 Git tree path")?;
+        if !safe_component(name) || name.contains('/') || !names.insert(name.to_ascii_lowercase()) {
+            return Err(format!("unsafe or colliding Git source path: {name:?}"));
+        }
+        bytes = &bytes[name_end + 1..];
+        let object = bytes
+            .get(..object_bytes)
+            .ok_or("truncated Git tree object ID")?;
+        entries.push(TreeEntry {
+            name: name.to_owned(),
+            object: manifest::hex(object),
+            directory: mode == b"40000",
+            executable: mode == b"100755",
+        });
+        bytes = &bytes[object_bytes..];
+    }
+    Ok(entries)
+}
+
+fn collect_files(batch: &mut GitBatch, rev: &str) -> Result<Vec<SourceFile>, String> {
+    let commit = batch.object(rev, "commit", MAX_COMMIT_BYTES)?;
+    let tree = commit
+        .split(|&b| b == b'\n')
+        .next()
+        .and_then(|line| line.strip_prefix(b"tree "))
+        .and_then(|id| std::str::from_utf8(id).ok())
+        .filter(|id| id.len() == rev.len() && object_id(id))
+        .ok_or("Git commit lacks a valid root tree ID")?;
+    let mut trees = vec![(String::new(), tree.to_owned(), 0)];
+    let (mut remaining, mut count) = (MAX_TREE_BYTES, 0);
+    let mut files = Vec::new();
+    while let Some((prefix, object, depth)) = trees.pop() {
+        if depth > MAX_TREE_DEPTH {
+            return Err("Git source exceeds supported tree depth".into());
+        }
+        let raw = batch.object(&object, "tree", remaining)?;
+        remaining -= raw.len() as u64;
+        for entry in tree_entries(&raw, rev.len() / 2)? {
+            count += 1;
+            if count > MAX_TREE_ENTRIES {
+                return Err("Git source exceeds the supported tree entry count".into());
+            }
+            let path = if prefix.is_empty() {
+                entry.name
+            } else {
+                format!("{prefix}/{}", entry.name)
+            };
+            if path.len() > 480 {
+                return Err(format!("Git source path too long: {path:?}"));
+            }
+            if entry.directory {
+                trees.push((path, entry.object, depth + 1));
+            } else {
+                if files.len() == MAX_FILES {
+                    return Err("Git source exceeds the supported file count".into());
+                }
+                files.push(SourceFile {
+                    path,
+                    object: entry.object,
+                    executable: entry.executable,
+                });
+            }
+        }
+    }
+    files.sort_unstable_by(|left, right| left.path.cmp(&right.path));
+    Ok(files)
+}
+
+fn materialize(
+    batch: &mut GitBatch,
+    directory: &Path,
+    files: &[SourceFile],
+    remaining: &mut u64,
+) -> Result<String, String> {
+    let mut hash = Sha256::new();
+    for file in files {
+        let bytes = batch.object(&file.object, "blob", MAX_BLOB_BYTES.min(*remaining))?;
+        let size = bytes.len() as u64;
         *remaining -= size;
         let path = directory.join(&file.path);
         fs::create_dir_all(path.parent().ok_or("missing Git source parent")?)
@@ -388,17 +506,8 @@ fn materialize(
         hash.update(file.path.as_bytes());
         hash.update([0, u8::from(file.executable)]);
         hash.update(size.to_le_bytes());
-        let mut left = size;
-        let mut buffer = [0_u8; 16 * 1024];
-        while left != 0 {
-            let n = left.min(buffer.len() as u64) as usize;
-            output
-                .read_exact(&mut buffer[..n])
-                .map_err(|e| e.to_string())?;
-            target.write_all(&buffer[..n]).map_err(|e| e.to_string())?;
-            hash.update(&buffer[..n]);
-            left -= n as u64;
-        }
+        hash.update(&bytes);
+        target.write_all(&bytes).map_err(|e| e.to_string())?;
         #[cfg(unix)]
         if file.executable {
             use std::os::unix::fs::PermissionsExt;
@@ -406,17 +515,6 @@ fn materialize(
                 .set_permissions(fs::Permissions::from_mode(0o755))
                 .map_err(|e| e.to_string())?;
         }
-        let mut delimiter = [0_u8];
-        output
-            .read_exact(&mut delimiter)
-            .map_err(|e| e.to_string())?;
-        if delimiter != *b"\n" {
-            return Err("invalid Git blob boundary".into());
-        }
-    }
-    drop(input);
-    if !child.0.wait().map_err(|e| e.to_string())?.success() {
-        return Err("reading the selected Git sources failed".into());
     }
     Ok(manifest::hex(&hash.finalize()))
 }
@@ -425,6 +523,7 @@ fn materialize(
 pub(crate) mod tests {
     use super::*;
     use crate::manifest::{Kind, ModSpec};
+    use std::collections::BTreeMap;
 
     pub(crate) const ID: &str = "fixture-mod";
     pub(crate) const URL: &str = "https://example.org/native/fixture-mod.git";
@@ -603,38 +702,69 @@ pub(crate) mod tests {
 
     #[test]
     fn bounded_tree_reader_keeps_exact_normal_files_and_refuses_unsafe_trees() {
-        let sha = "1".repeat(40);
-        let row = |path: &str| format!("100644 blob {sha}\t{path}\0");
-        let normal = format!("{}{}", row("src/lib.rs"), row(".cargo/config.toml"));
-        assert_eq!(tree_files(normal.as_bytes(), 40).unwrap().len(), 2);
-        for path in [
+        fn row(mode: &str, name: &str) -> Vec<u8> {
+            let mut raw = format!("{mode} {name}\0").into_bytes();
+            raw.extend([1; 20]);
+            raw
+        }
+        let normal = [row("40000", "src"), row("100644", ".gitignore")].concat();
+        assert_eq!(tree_entries(&normal, 20).unwrap().len(), 2);
+        for name in [
             "../outside",
             "/absolute",
             "AUX.txt",
             "CON .txt",
-            ".git/config",
+            "CONIN$",
+            "CONOUT$.txt",
+            ".git",
             "bad\\path",
             "x:stream",
             "path.",
-            "dir//file",
-            "target/artifact",
+            "dir/file",
+            "target",
         ] {
-            assert!(tree_files(row(path).as_bytes(), 40).is_err(), "{path}");
+            assert!(tree_entries(&row("100644", name), 20).is_err(), "{name}");
         }
         for bad in [
-            format!("120000 blob {sha}\tlink\0"),
-            format!("160000 commit {sha}\tsubmodule\0"),
-            format!("{}{}", row("src/file"), row("SRC/File")),
-            format!("{}{}", row("a"), row("a/b")),
-            format!("{}{}", row("x"), row("x")),
+            row("120000", "link"),
+            row("160000", "submodule"),
+            [row("40000", "src"), row("100644", "SRC")].concat(),
+            [row("100644", "x"), row("100644", "x")].concat(),
         ] {
-            assert!(tree_files(bad.as_bytes(), 40).is_err());
+            assert!(tree_entries(&bad, 20).is_err());
         }
-        let too_many = (0..=MAX_FILES)
-            .map(|i| row(&format!("file-{i}")))
-            .collect::<String>();
-        assert!(tree_files(too_many.as_bytes(), 40).is_err());
-        assert!(tree_files(b"invalid truncated record", 40).is_err());
+        let too_many = (0..=MAX_TREE_ENTRIES)
+            .flat_map(|i| row("100644", &format!("file-{i}")))
+            .collect::<Vec<_>>();
+        assert!(tree_entries(&too_many, 20).is_err());
+        assert!(tree_entries(b"100644 truncated\0", 20).is_err());
+    }
+
+    #[test]
+    fn independently_rejects_corrupt_selected_git_objects() {
+        // Git's empty blob digest is independent of the filename or checkout.
+        assert!(verify_object("e69de29bb2d1d6434b8b29ae775ad8c2e48c5391", "blob", b"").is_ok());
+        assert!(
+            verify_object(
+                "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+                "blob",
+                b"different bytes"
+            )
+            .is_err()
+        );
+        let (holder, repo, rev) = fixture();
+        let object = checked_git(&repo, &["rev-parse", "HEAD:src/lib.rs"]);
+        fs::write(repo.join("replacement.bin"), b"not the committed source").unwrap();
+        let wrong = checked_git(&repo, &["hash-object", "-w", "replacement.bin"]);
+        let loose = |id: &str| repo.join(".git/objects").join(&id[..2]).join(&id[2..]);
+        fs::remove_file(loose(&object)).unwrap();
+        fs::copy(loose(&wrong), loose(&object)).unwrap();
+        assert!(
+            StagedSources::new()
+                .unwrap()
+                .resolve(&holder.directory, ID, URL, &rev, &BTreeMap::new())
+                .is_err()
+        );
     }
 
     #[test]

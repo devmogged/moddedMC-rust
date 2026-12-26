@@ -86,16 +86,16 @@ cargo run -p moddedmc-pack -- build path/to/pack.toml --git-source-dir path/to/s
 ```
 
 Only explicit `git` entries use this option. No clone, fetch, tag resolution or
-checkout is performed by the packer. It copies ordinary tracked blobs at the
+checkout is performed by the packer. It independently re-hashes the raw selected commit, each tree and each blob against its Git object ID, then copies ordinary tracked blobs at the
 pinned commit into private scratch space before changing pack outputs, including
 hidden Cargo configuration. Symlinks, submodules, ambiguous paths, and sources
-beyond 4,096 files per mod, 32 MiB per file or 128 MiB total are refused. This route
+beyond 4,096 files per mod, 8,192 tree entries, 64 tree levels, 4 MiB of tree metadata per mod, 32 MiB per file or 128 MiB total are refused. This route
 requires a root `cdylib` Cargo package with an explicit matching mod name/version,
 a committed `Cargo.lock`, and the requested Cargo profile. Cargo builds with
 `--locked`. As with local path mods, the selected crate and its build scripts and
 dependencies execute on the build machine; use only trusted code. This is not a
 network or execution sandbox, and Cargo may resolve its locked dependencies by
-its normal means. The lock binds the Git origin, full commit and all staged
+its normal means. The matching origin is a local clone configuration receipt, not a fresh remote authentication. The lock binds the Git origin, full commit and all staged
 tracked file bytes/modes. Online Git fetching and non-HTTPS/private authentication
 are intentionally not provided.
 
