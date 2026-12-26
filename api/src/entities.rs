@@ -19,6 +19,27 @@ pub use abi::{
     SET_YAW,
 };
 
+/// Exact native fire state of a living actor, independent of its registered kind.
+#[derive(Clone, Copy)]
+pub struct LivingFireState(&'static abi::LivingFireStateV1);
+
+pub fn require_living_fire_state() -> Result<LivingFireState, InterfaceUnavailable> {
+    // SAFETY: this standalone name/version describes the full-sized table.
+    unsafe { crate::require_interface(abi::LIVING_FIRE_STATE, 1) }.map(LivingFireState)
+}
+
+impl LivingFireState {
+    /// Includes positive remaining fire ticks even for a fire-immune actor.
+    pub fn burning(self, entity: Entity<'_>) -> Option<bool> {
+        // SAFETY: the entity is borrowed for this synchronous read.
+        match unsafe { (self.0.burning)(entity.raw()) } {
+            0 => Some(false),
+            1 => Some(true),
+            _ => None,
+        }
+    }
+}
+
 /// A finite-radius pulse attached to a current actor, not an unbounded world query.
 #[derive(Clone, Copy)]
 pub struct LivingAreaEffects(&'static abi::LivingAreaEffectsV1);

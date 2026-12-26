@@ -19,6 +19,10 @@ formats retain the existing rate, row and packet bounds.
 
 The optional `moddedmc:fluid_world` v1 suffix registers exact already staged dry and wet states of one owned entityless block with a canonical still fluid. The native server owns the real bucket event, exact state compare, result and placement effects. A wet state reports its actual source to loaded fluid queries without replacing its block identity or receiving an independent inventory payment. This registration does not authorize archive or network automation.
 
+## Living fire state (`moddedmc:living_fire_state` v1)
+
+Optional read-only `burning(entity)` returns `1` for native on-fire state or positive remaining native fire ticks, `0` when clear, and `-1` for unavailable, removed or nonliving actors. Registered native mobs and fire-immune actors retain their actual raw fire-tick state. The table borrows the current actor synchronously, changes no state and does not reinterpret the older ordinary nonplayer burning flag. Absent or undersized tables are unavailable, not evidence that fire is clear.
+
 ## Living area effects (`moddedmc:living_area_effects` v1)
 
 Optional `apply(emitter, expansion, names, count, duration, amplifier, ambient, visible)` applies an ordered list of 1–8 distinct registered status effects to each other living actor, including players, whose body intersects the emitter’s box expanded by 0–16 blocks per axis. Non-finite geometry, oversized emitters (>32 blocks per axis), invalid or duplicate effect IDs, and duration outside 1–1,000,000 ticks are refused before any effects are issued.
@@ -291,6 +295,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:living_area_effects](#living-area-effects-moddedmcliving_area_effects-v1) | v1 | `apply` |
 | [moddedmc:living_death](#living-death-observers-moddedmcliving_death-v1-v2) | v1, v2 | `charged_creeper_head` |
 | [moddedmc:living_falls](#living-falls-moddedmcliving_falls-v1) | v1 | `register` |
+| [moddedmc:living_fire_state](#living-fire-state-moddedmcliving_fire_state-v1) | v1 | `burning` |
 | [moddedmc:living_knockback](#living-knockback-moddedmcliving_knockback-v1) | v1 | `on_strength` |
 | `moddedmc:loaded_cell_replace` | v1 | `replace` |
 | `moddedmc:loaded_volume` | v1, v2, v3 | `inspect`, `inspect_rotated`, `block_collisions` |
