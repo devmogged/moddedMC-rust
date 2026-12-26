@@ -1317,6 +1317,44 @@ pub const SMELTING_PAGE: u8 = 94;
 const SMOKING_PAGE: u8 = 95;
 const BLASTING_PAGE: u8 = 96;
 const SMELTING_DATA: &str = "sophisticatedbackpacks:smelting";
+const MAX_MANUAL_RECIPE_IDS: usize = 4096;
+
+// The existing Host cooking award interface accepts non-vanilla resource IDs.
+// Do not let an unsupported ID invalidate the complete genuine paid award.
+fn manual_award_id(id: &str) -> bool {
+    let Some((namespace, path)) = id.split_once(':') else {
+        return false;
+    };
+    let ordinary = |c: u8| c.is_ascii_lowercase() || c.is_ascii_digit() || b"_.-".contains(&c);
+    id.len() <= 256
+        && namespace != "minecraft"
+        && !namespace.is_empty()
+        && !path.is_empty()
+        && namespace.bytes().all(ordinary)
+        && path.bytes().all(|c| ordinary(c) || c == b'/')
+}
+
+fn deserialize_manual_recipes<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<BTreeMap<String, u32>, D::Error> {
+    // A malformed new proof field cannot hide otherwise valid paid cargo
+    // or XP. Only syntactically valid JSON field data reaches this point.
+    let value = serde_json::Value::deserialize(deserializer)?;
+    Ok(serde_json::from_value(value).unwrap_or_default())
+}
+
+fn remember_manual_recipe(recipes: &mut BTreeMap<String, u32>, id: &str) {
+    if manual_award_id(id) && (recipes.len() < MAX_MANUAL_RECIPE_IDS || recipes.contains_key(id)) {
+        let count = recipes.entry(id.to_owned()).or_default();
+        *count = count.saturating_add(1);
+    }
+}
+
+pub(super) struct CookingTake {
+    pub(super) xp: u32,
+    pub(super) result_taken: bool,
+    pub(super) recipes: BTreeMap<String, u32>,
+}
 
 pub fn cooking_page_kind(page: u8) -> Option<crafting::CookingKind> {
     use crafting::CookingKind::*;
@@ -1730,6 +1768,14 @@ pub struct Smelting {
     progress: u32,
     recipe: String,
     experience: f32,
+    // Only completed, observed manual recipe identities can be settled later.
+    // A legacy wrapper without this field keeps its existing XP and cargo.
+    #[serde(
+        default,
+        deserialize_with = "deserialize_manual_recipes",
+        skip_serializing_if = "BTreeMap::is_empty"
+    )]
+    manual_recipes: BTreeMap<String, u32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub automatic: Option<AutoCooking>,
 }
@@ -1758,8 +1804,18 @@ impl Smelting {
         if let Some(kind) = auto_cooking_kind(raw) {
             let auto = state.automatic.get_or_insert_with(AutoCooking::default);
             auto.resize_filters(cooking_config(kind, true))?;
+            state.manual_recipes.clear();
         } else {
             state.automatic = None;
+            if state.manual_recipes.len() > MAX_MANUAL_RECIPE_IDS
+                || state
+                    .manual_recipes
+                    .iter()
+                    .any(|(id, count)| !manual_award_id(id) || *count == 0)
+            {
+                // Do not infer or repair invalid recipe provenance from XP.
+                state.manual_recipes.clear();
+            }
         }
         (state.experience.is_finite()
             && state.experience >= 0.0
@@ -1795,13 +1851,13 @@ impl Smelting {
         (slot_cooking_kind(bag.upgrades[index].as_deref()?) == Some(kind)).then_some((index, state))
     }
 
-    pub fn replace_slots(
+    pub(super) fn replace_slots(
         &mut self,
         world: World<'_>,
         kind: crafting::CookingKind,
         before: &[Stack],
         slots: &[Stack],
-    ) -> Option<u32> {
+    ) -> Option<CookingTake> {
         let craft = crafting::require().ok()?;
         let native = stacks::require().ok()?;
         let auto = self.automatic.clone();
@@ -1829,7 +1885,7 @@ impl Smelting {
         slots: &[Stack],
         input: impl Fn(&[u8]) -> bool,
         fuel: impl Fn(&[u8]) -> bool,
-    ) -> Option<u32> {
+    ) -> Option<CookingTake> {
         if before.len() != 3
             || slots.len() != 3
             || before
@@ -1868,13 +1924,28 @@ impl Smelting {
         } else {
             crafting::take_cooking_experience(&mut self.experience)
         };
+        let result_taken = before[2].as_deref().and_then(amount).is_some_and(|n| {
+            slots[2].as_deref().and_then(amount).unwrap_or(0) < n
+        });
+        // One real removal settles this exact completed ledger, even if a
+        // later context cannot publish player-specific recipe awards.
+        let recipes = if result_taken {
+            std::mem::take(&mut self.manual_recipes)
+        } else {
+            BTreeMap::new()
+        };
         self.slots.clone_from_slice(slots);
-        Some(xp)
+        Some(CookingTake {
+            xp,
+            result_taken,
+            recipes,
+        })
     }
 
     fn advance(
         &mut self,
         ticks: u32,
+        record_manual: bool,
         recipe: impl Fn(&[u8]) -> Option<crafting::CookingRecipe>,
         fuel: impl Fn(&[u8]) -> Option<(u32, Vec<u8>)>,
         max: impl Fn(&[u8]) -> Option<u32>,
@@ -1932,6 +2003,9 @@ impl Smelting {
                             .and_then(|n| with_amount(&input, n - 1));
                         self.slots[2] = output;
                         self.experience += recipe.experience;
+                        if record_manual {
+                            remember_manual_recipe(&mut self.manual_recipes, &recipe.id);
+                        }
                         self.progress = 0;
                     }
                 }
@@ -1946,6 +2020,7 @@ impl Smelting {
         &mut self,
         kind: crafting::CookingKind,
         ticks: u32,
+        record_manual: bool,
         config: CookingConfig,
         recipe: impl Fn(crafting::CookingKind, &[u8]) -> Option<crafting::CookingRecipe>,
         fuel: impl Fn(crafting::CookingKind, &[u8]) -> Option<(u32, Vec<u8>)>,
@@ -1954,6 +2029,7 @@ impl Smelting {
     ) {
         self.advance(
             ticks,
+            record_manual,
             |raw| {
                 let mut recipe = recipe(kind, raw)?;
                 // Java CookingLogic applies the wrapper's 0.5 modifier to
@@ -1977,6 +2053,123 @@ impl Smelting {
             max,
             matches,
         );
+    }
+}
+
+#[cfg(test)]
+mod manual_cooking_award_tests {
+    use super::*;
+
+    #[test]
+    fn records_completed_manual_recipes_and_settles_once() -> Result<(), String> {
+        let potato = marker("minecraft:potato").ok_or("potato")?;
+        let carrot = marker("minecraft:carrot").ok_or("carrot")?;
+        let gold = marker("minecraft:gold_ingot").ok_or("gold")?;
+        let plank = marker("minecraft:oak_planks").ok_or("fuel")?;
+        let recipe = |raw: &[u8]| {
+            let (id, experience) = match item_id(raw)?.as_str() {
+                "minecraft:potato" => ("xp_fixture:paid", 1.0),
+                "minecraft:carrot" => ("xp_fixture:retired", 128.0),
+                _ => return None,
+            };
+            Some(crafting::CookingRecipe {
+                result: gold.clone(),
+                id: id.to_owned(),
+                ticks: 1,
+                experience,
+            })
+        };
+        let max = |_: &[u8]| Some(64);
+        let fuel = |_: &[u8]| Some((10, Vec::new()));
+        let accept = |_: &[u8]| true;
+        let mut state = Smelting::default();
+        state.slots[0] = with_amount(&potato, 2);
+        state.slots[1] = Some(plank.clone());
+        state.advance(2, true, recipe, fuel, max, same_item);
+        state.slots[0] = Some(carrot);
+        state.advance(1, true, recipe, fuel, max, same_item);
+        assert_eq!(state.slots[2].as_deref().and_then(amount), Some(3));
+        assert_eq!(state.manual_recipes.get("xp_fixture:paid"), Some(&2));
+        assert_eq!(state.manual_recipes.get("xp_fixture:retired"), Some(&1));
+        let wrapper = marker("sophisticatedbackpacks:blasting_upgrade").ok_or("wrapper")?;
+        let encoded = state.encode(&wrapper).ok_or("encoded")?;
+        state = Smelting::decode(&encoded).ok_or("decoded")?;
+        let before = state.slots.clone();
+        let unchanged = state
+            .replace_with(&before, &before, accept, accept)
+            .ok_or("unchanged")?;
+        assert!(!unchanged.result_taken);
+        assert!(unchanged.recipes.is_empty());
+        assert_eq!(state.manual_recipes.len(), 2);
+        let mut after = before.clone();
+        after[2] = with_amount(&gold, 1);
+        let first = state
+            .replace_with(&before, &after, accept, accept)
+            .ok_or("paid partial")?;
+        assert_eq!(first.xp, 130);
+        assert!(first.result_taken);
+        assert_eq!(first.recipes.get("xp_fixture:paid"), Some(&2));
+        assert_eq!(first.recipes.get("xp_fixture:retired"), Some(&1));
+        assert!(state.manual_recipes.is_empty());
+        let before = after.clone();
+        after[2] = None;
+        let second = state
+            .replace_with(&before, &after, accept, accept)
+            .ok_or("paid remainder")?;
+        assert_eq!(second.xp, 0);
+        assert!(second.result_taken);
+        assert!(second.recipes.is_empty());
+        assert!(state.manual_recipes.is_empty());
+        let mut automatic = Smelting::default();
+        automatic.slots[0] = Some(potato);
+        automatic.slots[1] = Some(plank);
+        automatic.advance(1, false, recipe, fuel, max, same_item);
+        assert_eq!(automatic.slots[2].as_deref().and_then(amount), Some(1));
+        assert!(automatic.manual_recipes.is_empty());
+        Ok(())
+    }
+
+    #[test]
+    fn legacy_and_unsupported_provenance_never_become_recipe_awards() -> Result<(), String> {
+        let mut state = Smelting::default();
+        for id in ["minecraft:blasting", "Invalid:no", "missing_namespace", "xp_fixture:"] {
+            remember_manual_recipe(&mut state.manual_recipes, id);
+        }
+        assert!(state.manual_recipes.is_empty());
+        let wrapper = marker("sophisticatedbackpacks:blasting_upgrade").ok_or("wrapper")?;
+        state.slots[2] = marker("minecraft:gold_ingot");
+        state.experience = 7.0;
+        let old = state.encode(&wrapper).ok_or("old wrapper")?;
+        let legacy = Smelting::decode(&old).ok_or("legacy decode")?;
+        assert_eq!(legacy.slots, state.slots);
+        assert_eq!(legacy.experience.to_bits(), state.experience.to_bits());
+        assert!(legacy.manual_recipes.is_empty());
+        for malformed in [
+            serde_json::json!([]),
+            serde_json::json!({"xp_fixture:paid": -1}),
+            serde_json::json!("invalid"),
+            serde_json::json!({"xp_fixture:forged_zero": 0}),
+        ] {
+            let mut image = serde_json::to_value(&state).map_err(|e| e.to_string())?;
+            image
+                .as_object_mut()
+                .ok_or("saved cooking image")?
+                .insert("manual_recipes".into(), malformed);
+            let payload = serde_json::to_vec(&image).map_err(|e| e.to_string())?;
+            let invalid = tank::set_field(
+                &wrapper,
+                SMELTING_DATA,
+                Value::ByteArray(fastnbt::ByteArray::new(
+                    payload.into_iter().map(|v| v as i8).collect(),
+                )),
+            )
+            .ok_or("malformed proof wrapper")?;
+            let decoded = Smelting::decode(&invalid).ok_or("malformed proof decode")?;
+            assert_eq!(decoded.slots, state.slots);
+            assert_eq!(decoded.experience.to_bits(), state.experience.to_bits());
+            assert!(decoded.manual_recipes.is_empty());
+        }
+        Ok(())
     }
 }
 
@@ -2165,7 +2358,7 @@ impl Smelting {
                     moved = true;
                 }
             }
-            self.advance_kind(kind, 1, config, &recipe, &fuel, &max, |a, b| {
+            self.advance_kind(kind, 1, false, config, &recipe, &fuel, &max, |a, b| {
                 native.components(a, b, true, true) == Some(true)
             });
         }
@@ -2313,9 +2506,11 @@ fn smelting_tick_inventory(
             push_cooking_xp(inventories, owner, use_tanks, &mut state.experience);
         }
     } else {
+        let record_manual = bag.infinity() == 0 && !bag.has_inception() && !bag.has_children();
         state.advance_kind(
             kind,
             ticks,
+            record_manual,
             config,
             |kind, raw| craft.cooking_recipe(world, kind, raw),
             |kind, raw| craft.cooking_fuel(kind, raw),
