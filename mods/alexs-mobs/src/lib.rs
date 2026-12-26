@@ -61,6 +61,7 @@ mod maned_wolf;
 mod mantis_shrimp;
 mod mimic_octopus;
 mod mimicube;
+mod mob_type;
 mod moose;
 mod mud_ball;
 mod mudskipper;
