@@ -256,6 +256,124 @@ class TestStructures(unittest.TestCase):
         self.assertIn("unavailable engine resource", row["review"]["demo/tags/worldgen/biome/temperate.json"])
         self.assertEqual(row["review"]["demo/loot_table/missing.json"], "missing definition")
 
+    def test_generated_static_template_leaf_is_hashed_and_dynamic_override_wins(self):
+        relative = Path("crates/pumpkin-data/src/generated/structure_template.rs")
+        raw = (structures.ASSETS.parent / relative).read_bytes()
+        asset = self.root / "engine" / relative
+        asset.parent.mkdir(parents=True)
+        assets = self.root / "engine/assets"
+        assets.mkdir()
+        member = "minecraft/structure/ruined_portal/portal_1.nbt"
+        loc = "minecraft:ruined_portal/portal_1"
+        rows = data()
+        rows["worldgen/template_pool/square.json"]["elements"].extend(pool(loc)["elements"])
+        release = self.jar("static-template-leaf.jar", rows)
+        with patch.object(structures, "ASSETS", assets):
+            missing, _ = structures.inspect(release)
+            self.assertIn("unavailable pinned engine static template registry",
+                          missing["sets"][0]["review"]["demo/worldgen/template_pool/square.json"])
+            asset.write_bytes(raw)
+            names, digest = structures.native_template_registry()
+            self.assertIn(loc, names)
+            self.assertEqual(digest, hashlib.sha256(raw).hexdigest())
+            report, files = structures.inspect(release)
+            row, = report["sets"]
+            self.assertNotIn("review", row)
+            self.assertIn(member, row["engine"])
+            self.assertNotIn(member, row["templates"])
+            self.assertEqual(report["engine_resources"][member], digest)
+            output = self.root / "static-template-leaf.zip"
+            structures.stage(output, release, report, files)
+            with zipfile.ZipFile(output) as archive:
+                self.assertNotIn("data/" + member, archive.namelist())
+                self.assertEqual(archive.read("data/demo/structure/square.nbt"),
+                                 rows["structures/square.nbt"])
+            asset.write_bytes(raw.replace(b"\r\n", b"\n").replace(b"\n", b"\r\n"))
+            windows_report, windows_files = structures.inspect(release)
+            self.assertNotIn("review", windows_report["sets"][0])
+            self.assertEqual(windows_report["engine_resources"][member],
+                             hashlib.sha256(asset.read_bytes()).hexdigest())
+            windows_dest = self.root / "static-template-crlf.zip"
+            structures.stage(windows_dest, release, windows_report, windows_files)
+            asset.write_bytes(raw + b"\n")
+            drift = self.root / "static-template-drift.zip"
+            with self.assertRaisesRegex(ValueError, "engine dependency changed"):
+                structures.stage(drift, release, report, files)
+            self.assertFalse(drift.exists())
+
+            marker = b'"minecraft:ruined_portal/portal_1",'
+            self.assertIn(marker, raw)
+            for mutated in (raw.replace(marker, b'"minecraft:ruined_portal/portal_10",', 1),
+                            raw.replace(b".map(|i| &TEMPLATES[i])",
+                                        b".map(|i| &TEMPLATES[0])", 1),
+                            raw.replace(b"    StaticStructureTemplate {",
+                                        b"    UnknownStructureTemplate {", 1),
+                            raw.replace(b'static PACKED_BLOCKS : & [u8] = b"',
+                                        b'static PACKED_BLOCKS : & [u8] = include_bytes!("', 1)):
+                asset.write_bytes(mutated)
+                invalid, _ = structures.inspect(release)
+                self.assertIn("invalid pinned engine static template registry",
+                              invalid["sets"][0]["review"]["demo/worldgen/template_pool/square.json"])
+            asset.write_bytes(raw)
+            rows["worldgen/template_pool/square.json"]["elements"][-1]["element"]["location"] += "_unknown"
+            unknown, _ = structures.inspect(self.jar("unknown-static-template.jar", rows))
+            self.assertIn("unavailable engine resource",
+                          unknown["sets"][0]["review"]["demo/worldgen/template_pool/square.json"])
+            rows["worldgen/template_pool/square.json"]["elements"][-1]["element"]["location"] = loc
+            port = self.root / "static-template-port"
+            for path, (_, data_bytes) in release.data.items():
+                dest = port / "resources/data" / path
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                dest.write_bytes(data_bytes)
+            for local_member in (member, member.replace("/structure/", "/structures/", 1)):
+                local_template = port / "resources/data" / local_member
+                local_template.parent.mkdir(parents=True, exist_ok=True)
+                local_template.write_bytes(template("demo:inn"))
+                local, local_files = structures.inspect(release, port=port)
+                self.assertIn("local template absent from verified release",
+                              local["sets"][0]["review"]["demo/worldgen/template_pool/square.json"])
+                self.assertNotIn(member, local["sets"][0]["engine"])
+                rejected = self.root / "local-only-template.zip"
+                with self.assertRaisesRegex(ValueError, "unresolved"):
+                    structures.stage(rejected, release, local, local_files)
+                self.assertFalse(rejected.exists())
+                local_template.unlink()
+            restored, _ = structures.inspect(release, port=port)
+            self.assertNotIn("review", restored["sets"][0])
+            self.assertIn(member, restored["sets"][0]["engine"])
+
+            # A present exact authored template must be traversed and staged,
+            # even when the pinned native registry has the same key.
+            override_path = self.root / "dynamic-template-override.jar"
+            override = template("demo:inn")
+            with zipfile.ZipFile(override_path, "w") as archive:
+                for path, value in rows.items():
+                    archive.writestr("data/demo/" + path, value if isinstance(value, bytes) else json.dumps(value))
+                archive.writestr("data/" + member, override)
+            replacement = Release(override_path, normalize=False)
+            replaced, files = structures.inspect(replacement)
+            row, = replaced["sets"]
+            self.assertNotIn("review", row)
+            self.assertIn(member, row["templates"])
+            self.assertNotIn(member, row["engine"])
+            output = self.root / "dynamic-template-replacement.zip"
+            structures.stage(output, replacement, replaced, files)
+            with zipfile.ZipFile(output) as archive:
+                self.assertEqual(archive.read("data/" + member), override)
+            # The malformed override cannot quietly fall back to compiled data.
+            with zipfile.ZipFile(override_path, "w") as archive:
+                for path, value in rows.items():
+                    archive.writestr("data/demo/" + path, value if isinstance(value, bytes) else json.dumps(value))
+                archive.writestr("data/" + member, b"invalid NBT")
+            broken, files = structures.inspect(Release(override_path, normalize=False))
+            row, = broken["sets"]
+            self.assertIn(member, row["review"])
+            self.assertNotIn(member, row["engine"])
+            output = self.root / "broken-dynamic-template.zip"
+            with self.assertRaisesRegex(ValueError, "unresolved"):
+                structures.stage(output, Release(override_path, normalize=False), broken, files)
+            self.assertFalse(output.exists())
+
     def test_minecraft_update_and_shared_dependency_reassignment(self):
         rows = data()
         rows["worldgen/structure_set/second.json"] = dict(

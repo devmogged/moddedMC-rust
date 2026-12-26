@@ -78,6 +78,84 @@ def native_entity_registry():
     return set(value), hashlib.sha256(raw).hexdigest()
 
 
+def native_template_registry():
+    """Read the exact generated lookup, not a guessed raw datapack path."""
+    asset = safe_path(ASSETS.parent / "crates/pumpkin-data/src/generated/structure_template.rs")
+    if not asset.is_file() or not 0 < asset.stat().st_size <= MAX_TEMPLATE:
+        raise ValueError("unavailable pinned engine static template registry")
+    with asset.open("rb") as source:
+        raw = source.read(MAX_TEMPLATE + 1)
+    if not 0 < len(raw) <= MAX_TEMPLATE:
+        raise ValueError("unavailable pinned engine static template registry")
+    source = raw.decode("utf-8")
+    names = re.search(r"^static TEMPLATE_NAMES: \[&str; ([0-9]+)usize\] = \[\r?\n(.*?)^\];\s*$",
+                      source, re.M | re.S)
+    templates = re.search(r"^static TEMPLATES: \[StaticStructureTemplate; ([0-9]+)usize\] = \[\r?\n(.*?)^\];\s*$",
+                          source, re.M | re.S)
+    # The cache canonicalizes its input; the namespaced branch's exact
+    # ordered names-to-template lookup is the relevant native admission.
+    lookup = re.search(r"^pub fn get_structure_template\(path: &str\)"
+                       r" -> Option<&'static StaticStructureTemplate> \{\s*"
+                       r"if path\.contains\(':'\) \{\s*TEMPLATE_NAMES\s*"
+                       r"\.binary_search\(&path\)\s*\.ok\(\)\s*\.map\(\|i\| &TEMPLATES\[i\]\)\s*\}",
+                       source, re.M)
+    # Current generated tables embed compressed blocks and NBT in this
+    # file. Do not promote a future externally stored representation on
+    # the strength of the source text's name hash alone.
+    if (names is None or templates is None or lookup is None
+            or len(re.findall(r"^static TEMPLATE_NAMES:", source, re.M)) != 1
+            or len(re.findall(r"^static TEMPLATES:", source, re.M)) != 1
+            or source.count("pub fn get_structure_template(") != 1
+            or re.search(r"\binclude(?:_bytes|_str)?!\s*\(", source)
+            or any(re.search(r'^static ' + data + r'\s*:\s*&\s*\[u8\]\s*=\s*b"', source, re.M) is None
+                   for data in ("PACKED_BLOCKS", "NBT_BLOB_DATA"))):
+        raise ValueError("invalid pinned engine static template registry")
+    # Consume the whole fixed generated table, not just its declared
+    # length, before pairing each name with its same-index record.
+    template_record = re.compile(
+        r"\s*StaticStructureTemplate \{\s*size: \[-?[0-9]+i32, -?[0-9]+i32, -?[0-9]+i32\],"
+        + "".join(r"\s*" + field + r": [0-9]+" + suffix + "," for field, suffix in (
+            ("block_count", "u32"), ("blocks_start", "u32"), ("blocks_len", "u32"),
+            ("palettes_start", "u32"), ("block_entities_start", "u32"), ("entities_start", "u32"),
+            ("author_idx", "u16"), ("palettes_len", "u16"), ("block_entities_len", "u16"),
+            ("entities_len", "u16")))
+        + r"\s*\},")
+    offset, count = 0, 0
+    body = templates[2]
+    while offset < len(body):
+        record = template_record.match(body, offset)
+        if record is None:
+            if body[offset:].strip():
+                raise ValueError("invalid pinned engine static template registry")
+            break
+        count += 1
+        offset = record.end()
+    if count != int(templates[1]):
+        raise ValueError("invalid pinned engine static template registry")
+    rows = []
+    for row in names[2].splitlines():
+        entry = re.fullmatch(r'\s*"([a-z0-9_.-]+:[a-z0-9_./-]+)",\s*', row)
+        if entry is None or key(entry[1]) != entry[1]:
+            raise ValueError("invalid pinned engine static template registry")
+        rows.append(entry[1])
+    if (not rows or len(rows) != int(names[1]) or len(rows) != int(templates[1])
+            or rows != sorted(set(rows))):
+        raise ValueError("invalid pinned engine static template registry")
+    return set(rows), hashlib.sha256(raw).hexdigest()
+
+
+def engine_template_digest(path, registry):
+    if not path.startswith("minecraft/structure/") or not path.endswith(".nbt"):
+        raise ValueError(f"unavailable engine resource {path}")
+    name = "minecraft:" + path[len("minecraft/structure/"):-len(".nbt")]
+    names, digest = registry
+    if name not in names:
+        raise ValueError(f"unavailable engine resource {path}")
+    # Opaque static leaf: the source digest binds the packed blocks,
+    # palette, and embedded NBT data as well as the actual name table.
+    return digest
+
+
 def native_trial_registry_details():
     """Read exact generated match arms and their actual named loot lookup sites."""
     asset = safe_path(ASSETS.parent / "crates/pumpkin-data/src/generated/trial_spawner.rs")
@@ -1214,6 +1292,7 @@ def inspect(release, *, port=None, patterns=(), package=None):
     native_entities = None
     native_trial = None
     native_trial_fallback = None
+    static_templates = None
     # Only pool and template traversal depends on the owning structure's
     # selected terminal alias map. Share raw parsing/hash receipts across all contexts.
     contexts, context_ids = [{}], {(): 0}
@@ -1326,9 +1405,24 @@ def inspect(release, *, port=None, patterns=(), package=None):
                                     continue
                                 if target not in builtins:
                                     asset = VANILLA / target
-                                    if not asset.is_file():
+                                    if asset.is_file():
+                                        builtins[target] = hashlib.sha256(asset.read_bytes()).hexdigest()
+                                    elif child == TEMPLATE:
+                                        # --port binds local JSON to verified
+                                        # release NBT. A local-only template
+                                        # does not authorize replacing it with
+                                        # a different compiled engine leaf.
+                                        if port:
+                                            directory = Path(port) / "resources/data"
+                                            legacy = target.replace("/structure/", "/structures/", 1)
+                                            if any(safe_path(directory / candidate).exists()
+                                                   for candidate in (target, legacy)):
+                                                raise ValueError(f"local template absent from verified release {target}")
+                                        if static_templates is None:
+                                            static_templates = native_template_registry()
+                                        builtins[target] = engine_template_digest(target, static_templates)
+                                    else:
                                         raise ValueError(f"unavailable engine resource {target}")
-                                    builtins[target] = hashlib.sha256(asset.read_bytes()).hexdigest()
                                 engine_edges[node].add(target)
                                 continue
                             target_context = context_id if child in (POOL, TEMPLATE) else 0
@@ -1444,6 +1538,7 @@ def resolved_paths(release, report):
 
 
 def verify_engine_receipts(report, engine_paths):
+    static_templates = None
     for path in sorted(engine_paths):
         if path == NATIVE_ENTITY_REGISTRY:
             try:
@@ -1462,9 +1557,17 @@ def verify_engine_receipts(report, engine_paths):
                 raise ValueError(f"engine dependency changed before staging {path}") from error
         else:
             asset = safe_path(VANILLA / path)
-            if not asset.is_file():
+            if asset.is_file():
+                digest = hashlib.sha256(asset.read_bytes()).hexdigest()
+            elif path.startswith("minecraft/structure/") and path.endswith(".nbt"):
+                try:
+                    if static_templates is None:
+                        static_templates = native_template_registry()
+                    digest = engine_template_digest(path, static_templates)
+                except (OSError, ValueError) as error:
+                    raise ValueError(f"engine dependency changed before staging {path}") from error
+            else:
                 raise ValueError(f"engine dependency changed before staging {path}")
-            digest = hashlib.sha256(asset.read_bytes()).hexdigest()
         if digest != report["engine_resources"][path]:
             raise ValueError(f"engine dependency changed before staging {path}")
 
