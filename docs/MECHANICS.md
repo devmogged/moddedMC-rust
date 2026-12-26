@@ -1788,7 +1788,7 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [x] A Silk Touch Drawer item shows its saved imprint in the inventory tooltip.
 - [x] Drawer count polling supports the released drawerPollInterval setting (default 10 ticks, range 1-4096).
   In the native server, set `drawerPollInterval` in the `[storagenetwork]` table of `config/storagenetwork/server.toml` and restart.
-- [ ] The Drawer casing shows the release model and its original front, side and top textures.
+- [x] The Drawer casing shows the release model and its original front, side and top textures.
 - [x] [Craft and read the Network Guide Book](../tests/client/storagenetwork-network-guide.txt) from one Network Cable and one book, browse its five sections, and reopen it after a restart.
 - [ ] Network Guide Book presents the original Patchouli layout, artwork, localized pages and embedded recipe widgets.
 - [x] A Drawer placed from an item faces the player, not the clicked support face.

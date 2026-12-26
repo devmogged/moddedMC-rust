@@ -29,5 +29,14 @@
       ],
       "boolean_constants": true
     }
+  },
+  "domains": {
+    "confection_oven_cookstate": {
+      "owner": "com/github/alexmodguy/alexscaves/server/block/ConfectionOvenBlock",
+      "field": "COOKSTATE",
+      "property": "cookstate",
+      "origin": "literal",
+      "count": 3
+    }
   }
 }
