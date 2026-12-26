@@ -115,6 +115,28 @@ def template_geometry(size, positions, *, size_last=False):
     return gzip.compress(body + b"\0", mtime=0)
 
 
+def template_block_data(palettes, block_fields, *, palette_last=False, nbt_first=False):
+    """Compressed NBT with exact authored or absent IDs and flexible field order."""
+    body = b"\x0a\0\0" + coordinate_list("size", 3, "i", (max(len(block_fields), 1), 1, 1))
+    if len(palettes) == 1:
+        palette = compounds("palette", *(string("id", block) for block in palettes[0]))
+    else:
+        palette = b"\x09" + name("palettes") + struct.pack(">bi", 9, len(palettes))
+        for index, variant in enumerate(palettes):
+            palette += struct.pack(">bi", 10, len(variant))
+            palette += b"".join(string("Name" if index == 0 else "id", block) + b"\0"
+                                for block in variant)
+    records = []
+    for index, (state, fields) in enumerate(block_fields):
+        pos = coordinate_list("pos", 3, "i", (index, 0, 0))
+        state_tag = b"\x03" + name("state") + struct.pack(">i", state)
+        nbt = compound_field("nbt", fields) if fields is not None else b""
+        records.append(nbt + pos + state_tag if nbt_first else pos + state_tag + nbt)
+    blocks = compounds("blocks", *records)
+    body += blocks + palette if palette_last else palette + blocks
+    return gzip.compress(body + b"\0", mtime=0)
+
+
 def pool(target):
     element = dict(element_type="minecraft:single_pool_element", location=target, projection="rigid",
                    processors="demo:processors")
@@ -1771,6 +1793,95 @@ class TestStructures(unittest.TestCase):
                 self.assertIn(reason, row["review"]["demo/structure/square.nbt"])
                 with self.assertRaisesRegex(ValueError, "unresolved"):
                     structures.stage(self.root / "passenger-review.zip", release, report, files)
+
+    def test_vault_nested_loot_uses_authored_id_or_any_palette_fallback_not_unrelated_config(self):
+        def config(loot):
+            return compound_field("config", string("loot_table", loot))
+
+        palettes = [
+            ["minecraft:jigsaw", "minecraft:stone", "minecraft:vault", "minecraft:stone"],
+            ["minecraft:jigsaw", "vault", "minecraft:vault", "minecraft:stone"],
+        ]
+        block_fields = [
+            (0, string("pool", "demo:inn")),
+            (1, config("demo:chests/vault_fallback")),  # No id, second palette is vault.
+            (2, config("demo:chests/vault_authored") + string("id", "minecraft:vault")),
+            # Authored NBT id is the runtime factory input, even when the
+            # raw palette is not a vault (e.g. a later processor may replace it).
+            (3, config("demo:chests/vault_explicit_nonpalette") + string("id", "minecraft:vault")),
+            (3, string("config", "unrelated malformed shape")),  # Not a vault.
+            (3, config("demo:not_a_vault")),
+            (2, config("demo:overridden_non_vault") + string("id", "minecraft:barrel")),
+            (2, compound_field("config", b"")),  # Native default reward.
+            (2, None),  # No authored block entity data.
+        ]
+        for palette_last in (False, True):
+            with self.subTest(palette_last=palette_last):
+                rows = data()
+                raw = template_block_data(palettes, block_fields,
+                                          palette_last=palette_last, nbt_first=palette_last)
+                rows["structures/square.nbt"] = raw
+                rows["loot_tables/chests/vault_fallback.json"] = dict(type="minecraft:chest", pools=[])
+                rows["loot_tables/chests/vault_explicit_nonpalette.json"] = dict(type="minecraft:chest", pools=[])
+                rows["loot_tables/chests/vault_authored.json"] = {
+                    "type": "minecraft:chest", "pools": [
+                        {"rolls": 1, "conditions": "demo:vault_rule",
+                         "entries": [{"type": "minecraft:empty"}]}]}
+                rows["predicate/vault_rule.json"] = {"condition": "minecraft:random_chance", "chance": 1.0}
+                release = self.jar("vault-config.jar", rows)
+                report, files = structures.inspect(release)
+                row, = report["sets"]
+                self.assertNotIn("review", row)
+                self.assertEqual(report["templates"]["demo/structure/square.nbt"]["loot"],
+                                 ["demo:chests/vault_authored", "demo:chests/vault_explicit_nonpalette",
+                                  "demo:chests/vault_fallback"])
+                expected = {"demo/loot_table/chests/vault_authored.json",
+                            "demo/loot_table/chests/vault_explicit_nonpalette.json",
+                            "demo/loot_table/chests/vault_fallback.json",
+                            "demo/predicate/vault_rule.json"}
+                self.assertTrue(expected <= set(row["resources"]))
+                output = self.root / f"vault-config-{palette_last}.zip"
+                structures.stage(output, release, report, files)
+                with zipfile.ZipFile(output) as archive:
+                    self.assertEqual(archive.read("data/demo/structure/square.nbt"), raw)
+                    for path in expected:
+                        self.assertEqual(archive.read("data/" + path), files[path])
+
+    def test_invalid_vault_reward_config_and_missing_custom_loot_require_review(self):
+        loot = string("loot_table", "demo:chests/reward")
+        invalid = [
+            string("config", "wrong"),
+            compound_field("config", b"") + compound_field("config", loot),
+            compound_field("config", loot + loot),
+            compound_field("config", b"\x03" + name("loot_table") + struct.pack(">i", 1)),
+            compound_field("config", string("loot_table", "")),
+        ]
+        for index, config in enumerate(invalid):
+            for authored in (False, True):
+                with self.subTest(index=index, authored=authored):
+                    rows = data()
+                    fields = config + (string("id", "minecraft:vault") if authored else b"")
+                    rows["structures/square.nbt"] = template_block_data(
+                        [["minecraft:jigsaw", "minecraft:vault"]],
+                        [(0, string("pool", "demo:inn")), (1, fields)],
+                        palette_last=True, nbt_first=True)
+                    release = self.jar("invalid-vault-config.jar", rows)
+                    report, files = structures.inspect(release)
+                    row, = report["sets"]
+                    self.assertIn("invalid or duplicate vault config loot_table",
+                                  row["review"]["demo/structure/square.nbt"])
+                    with self.assertRaisesRegex(ValueError, "unresolved"):
+                        structures.stage(self.root / "invalid-vault-config.zip", release, report, files)
+        rows = data()
+        rows["structures/square.nbt"] = template_block_data(
+            [["minecraft:jigsaw", "minecraft:vault"]],
+            [(0, string("pool", "demo:inn")), (1, compound_field("config", loot))])
+        release = self.jar("missing-vault-loot.jar", rows)
+        report, files = structures.inspect(release)
+        row, = report["sets"]
+        self.assertEqual(row["review"]["demo/loot_table/chests/reward.json"], "missing definition")
+        with self.assertRaisesRegex(ValueError, "unresolved"):
+            structures.stage(self.root / "missing-vault-loot.zip", release, report, files)
 
     def test_template_block_geometry_is_bounded_by_declared_size_in_either_field_order(self):
         for size_last in (False, True):
