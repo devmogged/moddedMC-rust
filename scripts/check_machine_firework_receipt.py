@@ -16,6 +16,7 @@ LIFETIME = re.compile(PREFIX + r"(\d+)\s*")
 def verify(transcript: str) -> tuple[tuple[int, ...], int]:
     identities = []
     lifetimes = []
+    ages = []
     pending = None
     for raw in transcript.splitlines():
         line = ANSI.sub("", raw)
@@ -23,7 +24,7 @@ def verify(transcript: str) -> tuple[tuple[int, ...], int]:
             pending = None
             if line.startswith("> await-cmd ") and " && data get entity " in line:
                 field = line.rsplit(" ", 1)[-1]
-                pending = field if field in {"UUID", "LifeTime"} else None
+                pending = field if field in {"UUID", "LifeTime", "Life"} else None
             continue
         if match := UUID.fullmatch(line):
             if pending != "UUID":
@@ -31,9 +32,12 @@ def verify(transcript: str) -> tuple[tuple[int, ...], int]:
             identities.append(tuple(map(int, match.groups())))
             pending = None
         elif match := LIFETIME.fullmatch(line):
-            if pending != "LifeTime":
-                raise ValueError("lifetime observation was not the named scenario query")
-            lifetimes.append(int(match.group(1)))
+            if pending == "LifeTime":
+                lifetimes.append(int(match.group(1)))
+            elif pending == "Life":
+                ages.append(int(match.group(1)))
+            else:
+                raise ValueError("numeric observation was not the named scenario query")
             pending = None
     if (
         len(identities) != 2
@@ -44,6 +48,8 @@ def verify(transcript: str) -> tuple[tuple[int, ...], int]:
         raise ValueError(f"expected the same single native UUID across both frozen boots: {identities}")
     if len(lifetimes) != 2 or lifetimes[0] != lifetimes[1] or not 40 <= lifetimes[0] <= 51:
         raise ValueError(f"expected the same native flight-duration-three lifetime: {lifetimes}")
+    if len(ages) != 1 or not 20 <= ages[0] <= 29:
+        raise ValueError(f"expected a separate actual midflight Life observation: {ages}")
     return identities[0], lifetimes[0]
 
 
@@ -52,7 +58,9 @@ def self_test() -> None:
     life = "  ok: Firework Rocket has the following entity data: 46"
     uuid_query = "> await-cmd 10 UUID && data get entity @e[type=minecraft:firework_rocket,limit=1] UUID"
     life_query = "> await-cmd 10 lifetime && data get entity @e[type=minecraft:firework_rocket,limit=1] LifeTime"
-    control = "\n".join([uuid_query, uuid, life_query, life, uuid_query, uuid, life_query, life])
+    age_query = "> await-cmd 10 age && data get entity @e[type=minecraft:firework_rocket,limit=1] Life"
+    age = "  ok: Firework Rocket has the following entity data: 23"
+    control = "\n".join([uuid_query, uuid, life_query, life, uuid_query, uuid, life_query, life, age_query, age])
     if verify(control) != ((-1, 2, -3, 4), 46):
         raise RuntimeError("valid two-boot receipt not recognized")
     for malformed in (
@@ -61,6 +69,8 @@ def self_test() -> None:
         control.replace(uuid, uuid.replace("-3", "-9"), 1),
         control.replace(life, life.replace("46", "47"), 1),
         control.replace("46", "52"),
+        control.replace(age, "", 1),
+        control.replace(age, age.replace("23", "8"), 1),
         control.replace("  ok:", "  observed:"),
     ):
         try:

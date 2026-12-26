@@ -5,10 +5,11 @@ set -euo pipefail
 host=$(realpath "$1"); bot=$(realpath "$2"); fixture=$(realpath "$3")
 [[ -x "$host" && -x "$bot" && -s "$fixture" ]]
 mkdir -p run
-work=$(mktemp -d "$PWD/run/qa-machine-fireworks.XXXXXXXX")
+work=$(mktemp -d run/qa-machine-fireworks.XXXXXXXX)
 trap 'rm -rf -- "$work"' EXIT
 mkdir "$work/mods"
 cp -- "$fixture" "$work/mods/abi_machine_fireworks.mmc"
+inputs=$(realpath "$work/mods")
 python3 scripts/check_machine_firework_receipt.py --self-test
 sha256sum "$host" "$bot" "$work/mods/abi_machine_fireworks.mmc"
 port=31682
@@ -20,7 +21,7 @@ for kind in stationary mounted; do
         -Scenario "tests/scenarios/host-machine-fireworks-$kind.txt" \
         -RunDir "$world" -Port "$port" -Seed 2057 -ViewDistance 4 -DefaultSimulationDistance 4 \
         -Compression -RequiredMmcCount 1 -NoCache -FailFast -Keep \
-        -Exe "$host" -BotExe "$bot" -ModsDirectory "$work/mods" | tee "$work/$kind.transcript"; then
+        -Exe "$host" -BotExe "$bot" -ModsDirectory "$inputs" | tee "$work/$kind.transcript"; then
         if [[ -s "$world/scenario.log" ]]; then
             tail -100 "$world/scenario.log" | cut -c1-800
         fi
