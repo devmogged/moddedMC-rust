@@ -25,6 +25,12 @@ Before building, compare the Native fixture's `declared_packages`, seed and boot
 
 Use `--limit 1..12` to control the number of hits per section. For `next` and `diagnose`, `--offset` skips results. For `guide` it skips lines within the best matching section of this guide. The commands use the checkout containing the script. Explicit file arguments resolve from your working directory.
 
+## Reclaim verification scratch space
+
+Use `python -B scripts/port_batch.py --prune --dry-run --json` first. Omit `--dry-run` to remove the listed kinds of disposable payloads. Bytes refer to file lengths. A shared filesystem can free a different amount of space.
+
+Direct server checks drop their per-case package copies after measuring the result. Successful client batches drop disposable runtime data. For older direct batches, pruning only inspects recognized `actions-*` and `client-*` trials with a terminal `results.json`. Keep any failed client world you still need outside the trial before pruning. The original kit, reports, screenshots, scenario logs and generated projects remain. In the separate cohort and scenario directories, `--full` can also remove old completed runs, including evidence beyond `--keep-recent`. Archive the receipts first if you need them.
+
 ## Audit importer work
 
 `port_batch.py`, `port_suite.py` and the `next` and `slice` commands automatically append small events to the checkout's ignored `run/importer-audit/YYYY-MM-DD.jsonl` (UTC). No daemon or upload is required. Inspect one checkout or combine all participating checkouts from a single machine.

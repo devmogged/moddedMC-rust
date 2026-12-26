@@ -771,39 +771,10 @@ def stock_batch(raw, code, scenes, trial, kit, rig=None):
 
 
 
-STOCK_BULKY_DIRS = ("world", "mods", "game", "x11")
-
-
 def prune_stock_trial(trial, *, keep=False):
-    """Remove bulky disposable world/mods/game/x11/jar payloads after receipt verification."""
-    if keep or not trial.is_dir() or trial.is_symlink():
-        return 0
-    reclaimed = 0
-    for current, dirs, files in os.walk(trial, topdown=False, followlinks=False):
-        cur = Path(current)
-        for name in dirs:
-            if name in STOCK_BULKY_DIRS:
-                target = cur / name
-                if target.is_dir() and not target.is_symlink():
-                    for sub_root, _, sub_files in os.walk(target, followlinks=False):
-                        for fn in sub_files:
-                            p = Path(sub_root) / fn
-                            try:
-                                if not p.is_symlink():
-                                    reclaimed += p.stat().st_size
-                            except OSError:
-                                pass
-                    shutil.rmtree(target, ignore_errors=True)
-        for name in files:
-            if name.lower().endswith(".jar"):
-                target = cur / name
-                if target.is_file() and not target.is_symlink():
-                    try:
-                        reclaimed += target.stat().st_size
-                        target.unlink()
-                    except OSError:
-                        pass
-    return reclaimed
+    """Remove disposable runtime payloads after receipt verification."""
+    from port_prune import prune_payloads
+    return 0 if keep else prune_payloads(trial)[0]
 
 
 def native_failures(folder, cases, *, running=False):

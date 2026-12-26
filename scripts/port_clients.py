@@ -22,6 +22,7 @@ import port_capacity
 import port_checks
 import port_jar
 import port_probe
+import port_prune
 import port_server
 import port_trial
 
@@ -525,6 +526,8 @@ def verify(entries, args):
     passed = all(row["status"] == "passed" for row in report["cases"]) and "reason" not in report
     report["status"] = "client checks passed" if passed else "failed"
     save()
+    if passed:
+        port_prune.prune_payloads(root / "runs")
     if args.json:
         print(json.dumps(report, sort_keys=True))
     else:
