@@ -251,32 +251,6 @@ jobs:
           (cd engine && cargo build --locked -p pack-dev -p moddedmc-bot)
           export MODDEDMC_ASSET_JARS="$PUMPKIN_MINECRAFT_SERVER_JAR"
           bash scripts/qualify-alex-enderiophage.sh "$before" "$PWD/engine/target/debug/pack-dev" "$PWD/engine/target/debug/moddedmc-bot"
-      - name: Qualify read-only fluid policy and ordinary paid transfers on the matching host
-        if: github.event_name == 'pull_request' && github.event.pull_request.number == 4998 && github.head_ref == 'dot/guarded-fluid-source-debit-2081' && github.event.pull_request.head.repo.full_name == github.repository
-        timeout-minutes: 40
-        shell: bash
-        env:
-          PR_HEAD: ${{ github.event.pull_request.head.sha }}
-        run: |
-          set -euo pipefail
-          [[ "$PR_HEAD" =~ ^[0-9a-f]{40}$ ]]
-          candidate=37ac70ab77f1e0ab1d1207bbb107f1b109abe925
-          before=16b76026f8258b278436cac7a238d21113b8e220
-          merged=$(git rev-parse HEAD)
-          git fetch --no-tags --depth=2 origin "$PR_HEAD" "$candidate" "$before"
-          test "$(git rev-parse "$PR_HEAD^")" = "$candidate"
-          test "$(git rev-parse "$candidate^")" = "2a9b356700ffc2772aff1fd74f6afddc7d85abfe"
-          test "$(git diff --name-only "$candidate" "$PR_HEAD")" = "$(printf '%s\n' .github/workflows/ci.yml scripts/qualify-guarded-fluid-source.sh)"
-          proofcase=$(mktemp "$RUNNER_TEMP/source-debit.XXXXXX.sh")
-          git show "$PR_HEAD:scripts/qualify-guarded-fluid-source.sh" > "$proofcase"
-          test "$(git hash-object "$proofcase")" = "$(git rev-parse "$PR_HEAD:scripts/qualify-guarded-fluid-source.sh")"
-          trap 'git checkout --quiet --detach "$merged"' EXIT
-          git checkout --quiet --detach "$candidate"
-          test "$(git rev-parse HEAD)" = "$candidate"
-          test "$(git -C engine/pumpkin rev-parse HEAD)" = "$(git rev-parse "$candidate:engine/pumpkin")"
-          (cd engine && cargo build --locked -p pack-dev -p moddedmc-bot)
-          export MODDEDMC_ASSET_JARS="$PUMPKIN_MINECRAFT_SERVER_JAR"
-          bash "$proofcase" "$PWD/engine/target/debug/pack-dev" "$PWD/engine/target/debug/moddedmc-bot"
       - name: Run engine tests if present
         working-directory: engine
         shell: bash
