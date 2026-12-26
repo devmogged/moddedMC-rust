@@ -1,4 +1,4 @@
-"""Only opt in to exact literal builder strengths; leave material generation closed."""
+"""Exact literal strength probes and separately locked released argument generation."""
 
 import io
 import json
@@ -103,6 +103,204 @@ class FactoryStrength(JavaFixture):
             "helper_dynamic", "helper_nested", "helper_mutated")})
         self.assertEqual(review["demo:dup"], "ambiguous registration")
         self.assertEqual(skipped.keys(), checks.keys() | review.keys())
+
+    def test_locked_literal_strength_arguments_and_initial_generation(self):
+        import hashlib
+        import port_modules
+
+        self.compile_fixture({
+            "net/minecraft/world/level/block/state/BlockBehaviour": """
+                import net.minecraft.core.registries.Registries;
+                import net.minecraft.resources.ResourceKey;
+                import net.minecraft.world.level.material.MapColor;
+                import net.minecraft.world.level.block.SoundType;
+                public class BlockBehaviour {
+                    public static class Properties {
+                        public static Properties of() { return new Properties(); }
+                        public static Properties ofFullCopy(BlockBehaviour b) { return of(); }
+                        public Properties strength(float a) { return this; }
+                        public Properties strength(float a, float b) { return this; }
+                        public Properties mapColor(MapColor color) { return this; }
+                        public Properties sound(SoundType sound) { return this; }
+                        public Properties requiresCorrectToolForDrops() { return this; }
+                        public Properties setId(ResourceKey key) { return this; }
+                    }
+                }
+            """,
+            "net/minecraft/world/level/block/Block": """
+                public class Block extends net.minecraft.world.level.block.state.BlockBehaviour {
+                    public Block(Properties p) {}
+                }
+            """,
+            "net/minecraft/world/level/material/MapColor": "public enum MapColor { YELLOW }",
+            "net/minecraft/world/level/block/SoundType": "public enum SoundType { STONE }",
+            "net/minecraft/resources/Identifier": "public class Identifier {}",
+            "net/minecraft/resources/ResourceKey": """
+                public class ResourceKey {
+                    public static ResourceKey create(ResourceKey registry, Identifier id) { return new ResourceKey(); }
+                }
+            """,
+            "net/minecraft/core/registries/Registries": """
+                import net.minecraft.resources.ResourceKey;
+                public class Registries { public static final ResourceKey BLOCK = new ResourceKey(); }
+            """,
+            "demo/Strengths": """
+                import net.minecraft.core.registries.Registries;
+                import net.minecraft.resources.Identifier;
+                import net.minecraft.resources.ResourceKey;
+                import net.minecraft.world.level.block.Block;
+                import net.minecraft.world.level.block.SoundType;
+                import net.minecraft.world.level.block.state.BlockBehaviour.Properties;
+                import net.minecraft.world.level.material.MapColor;
+                class Paint extends Block {
+                    Paint() {
+                        super(Properties.of().mapColor(MapColor.YELLOW).requiresCorrectToolForDrops()
+                            .strength(1.2f, 4.5f).sound(SoundType.STONE));
+                    }
+                }
+                class Cable extends Block {
+                    Cable(Identifier id) {
+                        super(Properties.of().strength(.2f).setId(ResourceKey.create(Registries.BLOCK, id)));
+                    }
+                }
+                class Link extends Cable { Link(Identifier id) { super(id); } }
+                class Helpers {
+                    static boolean toggle;
+                    static float value;
+                    static Properties stone(Identifier id) {
+                        return Properties.of().strength(2f, 6f).sound(SoundType.STONE)
+                            .setId(ResourceKey.create(Registries.BLOCK, id));
+                    }
+                    static Properties dynamic(Identifier id) {
+                        return Properties.of().strength(value).setId(ResourceKey.create(Registries.BLOCK, id));
+                    }
+                    static Properties conditional(Identifier id) {
+                        return Properties.of().strength(toggle ? 2f : 6f).setId(ResourceKey.create(Registries.BLOCK, id));
+                    }
+                }
+                class Color {}
+                class Name {}
+                class ColoredBlock extends Block {
+                    ColoredBlock(Properties properties, Color color, Name name) { super(properties); }
+                }
+                class Relay extends ColoredBlock {
+                    Relay(Identifier id, Color color, Name name) { super(Helpers.stone(id), color, name); }
+                }
+                enum Kind { NORMAL, OTHER }
+                class Ids {
+                    static final Identifier NORMAL = new Identifier(), OTHER = new Identifier();
+                }
+                class Provider {}
+                class Portable extends Block {
+                    Portable(Kind type, Provider provider) {
+                        super(Helpers.stone(type == Kind.NORMAL ? Ids.NORMAL : Ids.OTHER));
+                    }
+                }
+                class BadForward extends Cable { BadForward(Identifier id) { super(new Identifier()); } }
+                class BadConsumer extends ColoredBlock {
+                    BadConsumer(Identifier id, Color color, Name name) {
+                        super(Helpers.stone(id).strength(9f), color, name);
+                    }
+                }
+                class BadTwice extends Block {
+                    BadTwice() { super(Properties.of().strength(1f).strength(2f)); }
+                }
+                class BadId extends Block {
+                    BadId(Identifier id) {
+                        super(Properties.of().strength(.2f).setId(ResourceKey.create(Registries.BLOCK, Ids.OTHER)));
+                    }
+                }
+            """,
+        })
+        path = self.root / "strength.jar"
+        with zipfile.ZipFile(path, "w") as jar:
+            for file in sorted((self.root / "demo").glob("*.class")):
+                jar.write(file, file.relative_to(self.root))
+            jar.writestr("META-INF/neoforge.mods.toml", '[[mods]]\nmodId="demo"\n')
+        digest = hashlib.sha256(path.read_bytes()).hexdigest()
+        ident = strength.IDENTIFIER
+        constructor = f"({ident})V"
+        helper = f"({ident}){strength.PROPERTIES}"
+        consumer = f"({ident}Ldemo/Color;Ldemo/Name;)V"
+
+        def binding(owner, name, descriptor, parent, emit, consumers=()):
+            return dict(owner=owner, method=name, descriptor=descriptor, parent=parent,
+                        emit=emit, consumers=list(consumers))
+
+        def child(owner, parent, descriptor, identifier):
+            return dict(owner=owner, parent=parent, descriptor=descriptor, identifier=identifier)
+
+        def policy(bindings):
+            owners = {row["owner"] for row in bindings.values()}
+            owners.update(child["owner"] for row in bindings.values() for child in row["consumers"])
+            classes = {owner: hashlib.sha256((self.root / (owner + ".class")).read_bytes()).hexdigest()
+                       for owner in sorted(owners)}
+            return dict(namespace="demo", classes=classes, bindings=bindings)
+
+        rules = policy({
+            "painting": binding("demo/Paint", "<init>", "()V", port_blocks.BLOCK, ["hardness", "resistance"]),
+            "cable": binding("demo/Cable", "<init>", constructor, port_blocks.BLOCK, ["hardness"],
+                             [child("demo/Link", "demo/Cable", constructor, "forward")]),
+            "stone": binding("demo/Helpers", "stone", helper, None, ["hardness"], [
+                child("demo/Relay", "demo/ColoredBlock", consumer, "parameter"),
+                child("demo/Portable", port_blocks.BLOCK, "(Ldemo/Kind;Ldemo/Provider;)V",
+                      dict(enum="demo/Kind", field="NORMAL", ids="demo/Ids", normal="NORMAL", other="OTHER")),
+            ]),
+        })
+        generated, values = strength.released_strength_module(path, rules, digest)
+        self.assertEqual(values["painting"]["bits"], {"hardness": "3f99999a", "resistance": "40900000"})
+        self.assertEqual(values["cable"]["bits"], {"hardness": "3e4ccccd"})
+        self.assertEqual(values["stone"]["bits"], {"hardness": "40000000"})
+        self.assertIn(b"PAINTING_HARDNESS: f32 = f32::from_bits(0x3f99_999a);", generated)
+        self.assertNotIn(b"STONE_RESISTANCE", generated)
+        self.assertNotIn(b"CABLE_RESISTANCE", generated)
+
+        port = self.root / "demo-port"
+        (port / "src").mkdir(parents=True)
+        (port / "Cargo.toml").write_text('[package]\nname="demo"\nversion="1.0.0"\n', encoding="utf-8")
+        (port / "block_strengths-rules.json").write_text(json.dumps(rules), encoding="utf-8")
+        preview = port_modules.initial_modules(port, path, ["block_strengths"], expected=digest)
+        self.assertEqual(preview["changes"], [strength.OUTPUT])
+        self.assertFalse((port / strength.OUTPUT).exists())
+        applied = port_modules.initial_modules(port, path, ["block_strengths"], expected=digest, write=True)
+        self.assertEqual(applied, preview)
+        self.assertEqual((port / strength.OUTPUT).read_bytes(), generated)
+        self.assertFalse((port / port_modules.LOCK).exists())
+        self.assertEqual(port_modules.initial_modules(port, path, ["block_strengths"], expected=digest)["changes"], [])
+        (port / strength.OUTPUT).write_text("// manual edit", encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "refuses local edits"):
+            port_modules.initial_modules(port, path, ["block_strengths"], expected=digest, write=True)
+
+        failures = [
+            binding("demo/BadTwice", "<init>", "()V", port_blocks.BLOCK, ["hardness"]),
+            binding("demo/BadId", "<init>", constructor, port_blocks.BLOCK, ["hardness"]),
+            binding("demo/Cable", "<init>", constructor, port_blocks.BLOCK, ["hardness"],
+                    [child("demo/BadForward", "demo/Cable", constructor, "forward")]),
+            binding("demo/Helpers", "stone", helper, None, ["hardness"],
+                    [child("demo/BadConsumer", "demo/ColoredBlock", consumer, "parameter")]),
+            binding("demo/Helpers", "dynamic", helper, None, ["hardness"],
+                    [child("demo/Relay", "demo/ColoredBlock", consumer, "parameter")]),
+            binding("demo/Helpers", "conditional", helper, None, ["hardness"],
+                    [child("demo/Relay", "demo/ColoredBlock", consumer, "parameter")]),
+        ]
+        for rule in failures:
+            with self.subTest(rule=rule), self.assertRaises(ValueError):
+                strength.released_strength_module(path, policy({"bad": rule}), digest)
+        broken = policy({"paint": rules["bindings"]["painting"]})
+        broken["classes"]["demo/Paint"] = "0" * 64
+        with self.assertRaisesRegex(ValueError, "class pin"):
+            strength.released_strength_module(path, broken, digest)
+        with self.assertRaisesRegex(ValueError, "source or namespace"):
+            strength.released_strength_module(path, rules, "0" * 64)
+
+        shadow = self.root / "shadow-strength.jar"
+        with zipfile.ZipFile(path) as source, zipfile.ZipFile(shadow, "w") as output:
+            for info in source.infolist():
+                output.writestr(info, source.read(info))
+            name = strength.P + ".class"
+            output.write(self.root / name, name)
+        with self.assertRaisesRegex(ValueError, "shadows reviewed vanilla"):
+            strength.released_strength_module(shadow, rules, hashlib.sha256(shadow.read_bytes()).hexdigest())
 
     def test_invalid_constant_or_signature_is_not_an_override(self):
         p = strength.P

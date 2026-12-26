@@ -68,6 +68,14 @@ def literal(code, methods, *, factory_owner=None):
         # At most one same-owner hop. The original allowlisted parser validates
         # the entire expanded stack, so nested helpers/branches cannot resolve.
         ops = [blocks.named(op) for op in helper[:-1]] + ops[1:]
+    result = _literal_chain(ops)
+    if not forwarded(code[-2], methods):
+        raise ValueError("unverified properties forwarding")
+    return result
+
+
+def _literal_chain(ops):
+    """Shared closed properties-chain reader, independent of the receiving object."""
     if not ops:
         raise ValueError("unresolved properties source")
     if ops[0] == ("INVOKESTATIC", P, "of", f"()L{P};"):
@@ -99,8 +107,6 @@ def literal(code, methods, *, factory_owner=None):
             raise ValueError("unresolved or repeated properties mutation")
     if strength is None:
         raise ValueError("no literal strength override")
-    if not forwarded(code[-2], methods):
-        raise ValueError("unverified properties forwarding")
     return dict(hardness=strength[0], resistance=strength[-1]), "F" * len(strength)
 
 
@@ -125,3 +131,228 @@ def analyze(methods, skipped):
         except ValueError as error:
             review[key] = str(error)
     return checks, review
+
+
+
+# This opted-in locked family emits only literal constructor/factory
+# arguments, not final inherited block material or executed Java behavior.
+OUTPUT = "src/release_block_strengths.rs"
+IDENTIFIER = "Lnet/minecraft/resources/Identifier;"
+KEY = "Lnet/minecraft/resources/ResourceKey;"
+PROPERTIES = f"L{P};"
+
+
+def _released_method(index, owner, name, descriptor, mode):
+    from port_classfile import owner_method_items
+
+    index.require({owner})
+    methods = index.tables["--typed-tables"]
+    declared = list(owner_method_items(methods, owner, name))
+    if len(declared) != 1 or declared[0][0][2] != descriptor:
+        raise ValueError("missing or ambiguous released strength method")
+    body = declared[0][1]
+    if not 2 <= len(body) <= 512 or body[0] != (mode,) or any("?" in op for op in body):
+        raise ValueError("missing or opaque released strength method")
+    return methods, body[1:]
+
+
+def _released_parent(index, methods, owner, parent):
+    from port_classfile import owner_method_items
+
+    rows = list(owner_method_items(methods, owner, "<type>"))
+    if len(rows) != 1 or rows[0][0][2] != parent:
+        raise ValueError("released strength constructor parent changed")
+    if parent.startswith("net/minecraft/") and (
+            ("class", parent + ".class") in index.hashes or parent in index.versioned):
+        raise ValueError("release shadows reviewed vanilla strength parent")
+
+
+def _literal_argument_body(ops, identifier_slot):
+    ops = [blocks.named(op) for op in ops]
+    if not ops or ops[0] != ("INVOKESTATIC", P, "of", f"(){PROPERTIES}"):
+        raise ValueError("released strength must start from fresh properties")
+    if identifier_slot is not None:
+        suffix = [("GETSTATIC", "net/minecraft/core/registries/Registries", "BLOCK", KEY),
+                  ("LOAD", str(identifier_slot)),
+                  ("INVOKESTATIC", "net/minecraft/resources/ResourceKey", "create", f"({KEY}{IDENTIFIER}){KEY}"),
+                  ("INVOKEVIRTUAL", P, "setId", f"({KEY}){PROPERTIES}")]
+        if ops[-len(suffix):] != suffix:
+            raise ValueError("unproved released strength identifier suffix")
+        ops = ops[:-len(suffix)]
+    return _literal_chain(ops)
+
+
+def _constructor_argument(index, owner, descriptor, parent):
+    if descriptor not in {"()V", f"({IDENTIFIER})V"}:
+        raise ValueError("unsupported literal strength constructor descriptor")
+    methods, body = _released_method(index, owner, "<init>", descriptor, "INSTANCE")
+    _released_parent(index, methods, owner, parent)
+    supers = [i for i, op in enumerate(body) if op[:3] == ("INVOKESPECIAL", parent, "<init>")]
+    if (len(supers) != 1 or body[:1] != [("LOAD", "0")] or body[-1:] != [("RETURN",)]
+            or body[supers[0]] != ("INVOKESPECIAL", parent, "<init>", CTOR)):
+        raise ValueError("unproved literal strength superclass argument")
+    # Decode this initial argument only, never infer final superclass behavior.
+    return _literal_argument_body(body[1:supers[0]], 1 if descriptor != "()V" else None)
+
+
+def _helper_argument(index, owner, name, descriptor):
+    if descriptor != f"({IDENTIFIER}){PROPERTIES}":
+        raise ValueError("unsupported static strength factory descriptor")
+    _, body = _released_method(index, owner, name, descriptor, "STATIC")
+    if body[-1:] != [("ARETURN",)]:
+        raise ValueError("unproved returned literal strength properties")
+    return _literal_argument_body(body[:-1], 0)
+
+
+def _forwarded_constructor(index, rule, producer):
+    if (rule["parent"] != producer["owner"] or rule["descriptor"] != producer["descriptor"]
+            or rule["descriptor"] != f"({IDENTIFIER})V" or rule["identifier"] != "forward"):
+        raise ValueError("unproved released strength forwarding selection")
+    methods, body = _released_method(index, rule["owner"], "<init>", rule["descriptor"], "INSTANCE")
+    _released_parent(index, methods, rule["owner"], rule["parent"])
+    if body != [("LOAD", "0"), ("LOAD", "1"),
+                ("INVOKESPECIAL", rule["parent"], "<init>", rule["descriptor"]), ("RETURN",)]:
+        raise ValueError("unproved direct released strength forwarding constructor")
+
+
+def _helper_consumer_prefix(rule, params):
+    from port_classfile import parameter_slots
+    from port_factory_receivers import OWNER
+    from re import fullmatch
+
+    identifier = rule["identifier"]
+    if identifier == "parameter":
+        if not params or params[0] != IDENTIFIER:
+            raise ValueError("strength helper identifier is not the first parameter")
+        return [("LOAD", "0"), ("LOAD", "1")], [
+            ("LOAD", str(slot)) for slot in parameter_slots(params, 1)[1:]], params[1:]
+    if not isinstance(identifier, dict) or set(identifier) != {"enum", "field", "ids", "normal", "other"}:
+        raise ValueError("invalid strength helper identifier choice")
+    enum, field, ids = identifier["enum"], identifier["field"], identifier["ids"]
+    if (not all(isinstance(value, str) and OWNER.fullmatch(value) for value in (enum, ids))
+            or not all(isinstance(identifier[key], str) and fullmatch(r"[A-Za-z_$][A-Za-z0-9_$]*", identifier[key])
+                       for key in ("field", "normal", "other"))
+            or identifier["normal"] == identifier["other"] or not params or params[0] != f"L{enum};"):
+        raise ValueError("unproved strength helper identifier choice")
+    # Both exact ternary branches supply one Identifier to the same helper;
+    # the identifier operand is never a material parameter.
+    return [("LOAD", "0"), ("LOAD", "1"), ("GETSTATIC", enum, field, f"L{enum};"),
+            ("IF_ACMPNE", "6"), ("GETSTATIC", ids, identifier["normal"], IDENTIFIER),
+            ("GOTO", "7"), ("GETSTATIC", ids, identifier["other"], IDENTIFIER)], [], []
+
+
+def _helper_consumer(index, rule, producer):
+    from port_classfile import method_parameters
+
+    methods, body = _released_method(index, rule["owner"], "<init>", rule["descriptor"], "INSTANCE")
+    _released_parent(index, methods, rule["owner"], rule["parent"])
+    params = method_parameters(rule["descriptor"])
+    if params is None or any(not param.startswith("L") for param in params):
+        raise ValueError("unsupported released strength helper consumer parameters")
+    prefix, tail, inherited = _helper_consumer_prefix(rule, params)
+    call = ("INVOKESTATIC", producer["owner"], producer["method"], producer["descriptor"])
+    super_call = ("INVOKESPECIAL", rule["parent"], "<init>", f"({PROPERTIES}{''.join(inherited)})V")
+    expected = [*prefix, call, *tail, super_call]
+    if (body[:len(expected)] != expected or body.count(call) != 1 or body[-1:] != [("RETURN",)]
+            or sum(op[:3] == super_call[:3] for op in body) != 1):
+        raise ValueError("unproved released strength helper consumer constructor")
+
+
+
+def _strength_policy(policy):
+    import re
+    from port_factory_receivers import OWNER
+
+    if (not isinstance(policy, dict) or policy.keys() != {"namespace", "classes", "bindings"}
+            or not isinstance(policy["namespace"], str) or not re.fullmatch(r"[a-z][a-z0-9_.-]*", policy["namespace"])
+            or not isinstance(policy["classes"], dict) or not isinstance(policy["bindings"], dict)
+            or not 1 <= len(policy["bindings"]) <= 16 or not 1 <= len(policy["classes"]) <= 32):
+        raise ValueError("invalid released strength policy")
+    owners, producers = set(), set()
+    for key, rule in policy["bindings"].items():
+        if (not isinstance(key, str) or not re.fullmatch(r"[a-z][a-z0-9_]*", key) or not isinstance(rule, dict)
+                or rule.keys() != {"owner", "method", "descriptor", "parent", "emit", "consumers"}
+                or not isinstance(rule["owner"], str) or not OWNER.fullmatch(rule["owner"])
+                or not isinstance(rule["method"], str) or not isinstance(rule["descriptor"], str)
+                or rule["emit"] not in [["hardness"], ["resistance"], ["hardness", "resistance"]]
+                or not isinstance(rule["consumers"], list) or len(rule["consumers"]) > 16):
+            raise ValueError("invalid released strength binding")
+        producer = rule["owner"], rule["method"], rule["descriptor"]
+        if producer in producers:
+            raise ValueError("repeated literal strength producer")
+        producers.add(producer)
+        owners.add(rule["owner"])
+        if rule["method"] == "<init>":
+            if not isinstance(rule["parent"], str) or not OWNER.fullmatch(rule["parent"]):
+                raise ValueError("invalid released strength constructor parent")
+        elif (rule["parent"] is not None or not re.fullmatch(r"[A-Za-z_$][A-Za-z0-9_$]*", rule["method"])
+              or not rule["consumers"]):
+            raise ValueError("invalid released strength helper binding")
+        consumers = set()
+        for row in rule["consumers"]:
+            if (not isinstance(row, dict) or row.keys() != {"owner", "parent", "descriptor", "identifier"}
+                    or not all(isinstance(row[name], str) and OWNER.fullmatch(row[name]) for name in ("owner", "parent"))
+                    or not isinstance(row["descriptor"], str) or not row["descriptor"].endswith(")V")
+                    or row["owner"] == rule["owner"] or row["owner"] in consumers):
+                raise ValueError("invalid released strength consumer")
+            consumers.add(row["owner"])
+        owners.update(consumers)
+    if owners != policy["classes"].keys() or any(
+            not isinstance(value, str) or not re.fullmatch(r"[0-9a-f]{64}", value)
+            for value in policy["classes"].values()):
+        raise ValueError("released strength classes must exactly cover selected declarations")
+
+
+def released_strength_module(jar, policy, expected):
+    """Render only opted-in exact-source strength arguments as finite f32 bits."""
+    import struct
+    import zipfile
+    from port_factory_receivers import ClassIndex
+    from port_jar import Release, MAX_MEMBER
+    from port_probe import java_ids
+
+    _strength_policy(policy)
+    release = Release(jar, normalize=False)
+    if release.sha256 != expected or policy["namespace"] not in java_ids(jar):
+        raise ValueError("changed released strength source or namespace")
+    if any(release.hashes.get(("class", owner + ".class")) != digest
+           for owner, digest in policy["classes"].items()):
+        raise ValueError("changed released strength class pin")
+    lines = ["// Generated from released literal block properties strength arguments.",
+             "// Native material registration and superclass behavior remain caller-owned.", ""]
+    selected = {}
+    with zipfile.ZipFile(jar) as archive:
+        index = ClassIndex(archive, release.hashes, {"--typed-tables": "<type>"},
+                           max_classes=32, max_member=MAX_MEMBER)
+        if any(("class", owner + ".class") in index.hashes or owner in index.versioned
+               for owner in (P, blocks.BEHAVIOUR, blocks.BLOCK, *DECORATORS,
+                             "net/minecraft/resources/Identifier", "net/minecraft/resources/ResourceKey",
+                             "net/minecraft/core/registries/Registries")):
+            raise ValueError("release shadows reviewed vanilla strength operands")
+        # One bounded grouped reader call across all explicitly selected classes.
+        index.require(policy["classes"])
+        for key, rule in sorted(policy["bindings"].items()):
+            owner = rule["owner"]
+            if rule["method"] == "<init>":
+                values, overload = _constructor_argument(index, owner, rule["descriptor"], rule["parent"])
+                for row in rule["consumers"]:
+                    _forwarded_constructor(index, row, rule)
+            else:
+                values, overload = _helper_argument(index, owner, rule["method"], rule["descriptor"])
+                for row in rule["consumers"]:
+                    _helper_consumer(index, row, rule)
+            bits = {}
+            for component in rule["emit"]:
+                try:
+                    raw = struct.pack(">f", values[component])
+                except OverflowError as error:
+                    raise ValueError("released strength is not a finite f32") from error
+                if not math.isfinite(struct.unpack(">f", raw)[0]):
+                    raise ValueError("released strength is not a finite f32")
+                exact = raw.hex()
+                bits[component] = exact
+                lines.append(f"pub(crate) const {key.upper()}_{component.upper()}: f32 = "
+                             f"f32::from_bits(0x{exact[:4]}_{exact[4:]});")
+            selected[key] = dict(owner=owner, method=rule["method"], descriptor=rule["descriptor"],
+                                 arguments=overload, bits=bits)
+    return ("\n".join(lines) + "\n").encode(), selected
