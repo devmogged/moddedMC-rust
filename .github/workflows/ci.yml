@@ -275,7 +275,9 @@ jobs:
           git fetch --no-tags --depth=3 origin "$PR_HEAD"
           merged=$(git rev-parse HEAD)
           trap 'git checkout --quiet --detach "$merged"' EXIT
-          test "$(git show -s --format=%P "$PR_HEAD")" = "$product"
+          previous_proof=fdc1b72ab88f7650b285a9f6dcbfd8dec4da3e61
+          test "$(git show -s --format=%P "$PR_HEAD")" = "$previous_proof"
+          test "$(git show -s --format=%P "$previous_proof")" = "$product"
           test "$(git show -s --format=%P "$product")" = "$base"
           test "$(git rev-parse "$product^{tree}")" = 8cb07ce558f52342a39976d354bfff53edf48403
           test "$(git diff --name-only "$product" "$PR_HEAD")" = ".github/workflows/ci.yml"
@@ -309,7 +311,7 @@ jobs:
           [[ ! -e "$run" && ! -L "$run" ]]
           status=0
           (cd "$work/captures" && pwsh -NoProfile -File "$repo/scripts/scenario.ps1" \
-            -Scenario "$repo/tests/scenarios/host-named-actor-visual.txt" -RunDir "$repo/$run" \
+            -Scenario "$repo/tests/scenarios/host-named-actor-visual.txt" -RunDir "$run" \
             -Port 31095 -Seed 20261226 -ViewDistance 4 -DefaultSimulationDistance 4 \
             -Compression -NoCache -FailFast -Keep -RequiredMmcCount 1 \
             -Exe "$repo/engine/target/debug/pack-dev" -BotExe "$repo/engine/target/debug/moddedmc-bot" \
