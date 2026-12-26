@@ -305,11 +305,28 @@ impl RunArtifacts {
 
     /// Call only once the client is stopped and its evidence has been copied.
     pub fn remove_client_directory(&self) -> Result<(), String> {
-        match fs::remove_dir_all(&self.client_directory) {
-            Ok(()) => Ok(()),
-            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
-            Err(error) => Err(error.to_string()),
+        self.remove_client_directory_from(&self.client_directory)
+    }
+
+    /// Remove a previous generated warm-client run from the same cache.
+    ///
+    /// Never remove any other directory, a link, or a non-directory.
+    pub fn remove_client_directory_from(&self, path: &Path) -> Result<(), String> {
+        if path.parent() != self.client_directory.parent()
+            || !path
+                .file_name()
+                .and_then(|name| name.to_str())
+                .is_some_and(run_name)
+        {
+            return Err("refusing to remove a non-owned client run directory".into());
         }
+        match fs::symlink_metadata(path) {
+            Ok(metadata) if metadata.is_dir() && !is_link(&metadata) => {}
+            Ok(_) => return Err("refusing to remove a linked or non-directory client run".into()),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
+            Err(error) => return Err(error.to_string()),
+        }
+        fs::remove_dir_all(path).map_err(|error| error.to_string())
     }
 
     /// Retain the latest three run directories. Never delete the scenario root
@@ -449,5 +466,63 @@ mod tests {
             let s4 = ClientSlot::acquire_in(dir.path(), 2, false);
             assert!(s4.is_ok());
         }
+    }
+
+    #[test]
+    fn remove_only_generated_runs_from_the_owned_cache() -> Result<(), Box<dyn std::error::Error>> {
+        let root = tempfile::tempdir()?;
+        let cache = root.path().join("cache");
+        fs::create_dir(&cache)?;
+        let own = cache.join("run-0000000000000001-11111111111111111111111111111111");
+        let shared = cache.join("run-0000000000000002-22222222222222222222222222222222");
+        let unrelated = cache.join("not-a-run");
+        let outside = root
+            .path()
+            .join("run-0000000000000003-33333333333333333333333333333333");
+        for path in [&own, &shared, &unrelated, &outside] {
+            fs::create_dir(path)?;
+            fs::write(path.join("keep"), b"fixture")?;
+        }
+        let artifacts = RunArtifacts {
+            directory: root.path().join("report"),
+            client_directory: own.clone(),
+            scenario_root: root.path().join("scenario"),
+        };
+
+        assert!(artifacts.remove_client_directory_from(&unrelated).is_err());
+        assert!(artifacts.remove_client_directory_from(&outside).is_err());
+        assert!(unrelated.join("keep").is_file());
+        assert!(outside.join("keep").is_file());
+
+        artifacts.remove_client_directory_from(&shared)?;
+        assert!(!shared.exists());
+        assert!(own.join("keep").is_file());
+        artifacts.remove_client_directory()?;
+        artifacts.remove_client_directory()?;
+        assert!(!own.exists());
+        Ok(())
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn linked_client_run_is_not_removed_or_followed() -> Result<(), Box<dyn std::error::Error>> {
+        let root = tempfile::tempdir()?;
+        let cache = root.path().join("cache");
+        let target = root.path().join("target");
+        fs::create_dir(&cache)?;
+        fs::create_dir(&target)?;
+        fs::write(target.join("keep"), b"fixture")?;
+        let own = cache.join("run-0000000000000001-11111111111111111111111111111111");
+        let linked = cache.join("run-0000000000000002-22222222222222222222222222222222");
+        std::os::unix::fs::symlink(&target, &linked)?;
+        let artifacts = RunArtifacts {
+            directory: root.path().join("report"),
+            client_directory: own,
+            scenario_root: root.path().join("scenario"),
+        };
+        assert!(artifacts.remove_client_directory_from(&linked).is_err());
+        assert!(fs::symlink_metadata(&linked)?.file_type().is_symlink());
+        assert!(target.join("keep").is_file());
+        Ok(())
     }
 }
