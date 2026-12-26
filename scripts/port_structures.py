@@ -1068,15 +1068,17 @@ def inspect(release, *, port=None, patterns=(), package=None):
                         if "review" in value:
                             raise ValueError(value["review"][0])
                         digests[path] = release.hashes["other", source[path]]
-                        if spawner_types := value.get("spawner_entity"):
-                            if native_entities is None:
-                                native_entities, registry_hash = native_entity_registry()
-                            for name in spawner_types:
-                                namespace, entity = key(name).split(":")
-                                if namespace != "minecraft" or entity not in native_entities:
-                                    raise ValueError(f"ordinary spawner physical entity not in pinned engine registry: {name}")
-                            builtins[NATIVE_ENTITY_REGISTRY] = registry_hash
-                            engine_edges[node].add(NATIVE_ENTITY_REGISTRY)
+                        for field, label in (("spawner_entity", "ordinary spawner"),
+                                             ("trial_spawner_entity", "trial spawner")):
+                            if spawner_types := value.get(field):
+                                if native_entities is None:
+                                    native_entities, registry_hash = native_entity_registry()
+                                for name in spawner_types:
+                                    namespace, entity = key(name).split(":")
+                                    if namespace != "minecraft" or entity not in native_entities:
+                                        raise ValueError(f"{label} physical entity not in pinned engine registry: {name}")
+                                builtins[NATIVE_ENTITY_REGISTRY] = registry_hash
+                                engine_edges[node].add(NATIVE_ENTITY_REGISTRY)
                     elif path in values:
                         value = values[path]
                     else:
