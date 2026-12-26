@@ -33,7 +33,7 @@ cmd data get entity @e[tag=GripStockBaseline,limit=1] Health
 expect following entity data: (?:[0-9]|[1-3][0-9])(?:\.\d+)?f$
 tick 20
 cmd execute positioned 0.5 150 2.5 if entity @e[tag=GripStockBaseline,distance=..3]
-expect ^Test passed$
+expect ^Test passed\. Count: 1$
 cmd execute if data entity TestClient Inventory[{Slot:1b,id:"minecraft:wooden_sword",components:{"minecraft:custom_data":{GripSword:51},"minecraft:damage":1}}] run say GripStockBaselinePaid
 expect GripStockBaselinePaid$
 cmd kill @e[tag=GripStockBaseline,limit=1]
@@ -45,6 +45,19 @@ tick 20
 cmd item replace entity TestClient hotbar.0 with create:extendo_grip[minecraft:custom_data={GripMain:61}]
 cmd item replace entity TestClient weapon.offhand with create:extendo_grip[minecraft:custom_data={GripOff:62}]
 client hotbar_select {"slot":0}
+# Read-only real server receipt after local key selection; no new gesture or server game step.
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd data get entity TestClient SelectedItemSlot
+expect ^TestClient has the following entity data: [0-8]$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[.*\]$
+cmd data get entity TestClient equipment.offhand
+expect ^(?:TestClient has the following entity data: \{.*\}|Can't get equipment\.offhand; tag doesn't exist|Found no elements matching equipment(?:\.offhand)?)$
+cmd data get entity TestClient SelectedItemSlot
+expect ^TestClient has the following entity data: [0-8]$
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
 cmd execute if data entity TestClient {SelectedItemSlot:0} if data entity TestClient Inventory[{Slot:0b,id:"create:extendo_grip",count:1,components:{"minecraft:custom_data":{GripMain:61}}}] unless data entity TestClient Inventory[{Slot:0b}].components."minecraft:damage" if data entity TestClient equipment.offhand{id:"create:extendo_grip",count:1,components:{"minecraft:custom_data":{GripOff:62}}} unless data entity TestClient equipment.offhand.components."minecraft:damage" run say GripStockDualOffer
 expect GripStockDualOffer$
 cmd summon minecraft:cow 0.5 150 2.5 {Tags:["GripStockDual"],UUID:[I;0,0,0,502],PersistenceRequired:1b}
@@ -61,7 +74,7 @@ cmd data get entity @e[tag=GripStockDual,limit=1] Health
 expect following entity data: (?:[0-9]|[1-3][0-9])(?:\.\d+)?f$
 tick 20
 cmd execute positioned 0.5 150 2.5 if entity @e[tag=GripStockDual,distance=3..]
-expect ^Test passed$
+expect ^Test passed\. Count: 1$
 cmd execute if data entity TestClient Inventory[{Slot:0b,id:"create:extendo_grip",count:1,components:{"minecraft:custom_data":{GripMain:61},"minecraft:damage":1}}] if data entity TestClient equipment.offhand{id:"create:extendo_grip",count:1,components:{"minecraft:custom_data":{GripOff:62}}} unless data entity TestClient equipment.offhand.components."minecraft:damage" run say GripStockDualPaid
 expect GripStockDualPaid$
 cmd kill @e[tag=GripStockDual,limit=1]
@@ -86,7 +99,7 @@ cmd data get entity @e[tag=GripStockOff,limit=1] Health
 expect following entity data: (?:[0-9]|[1-3][0-9])(?:\.\d+)?f$
 tick 20
 cmd execute positioned 0.5 150 2.5 if entity @e[tag=GripStockOff,distance=3..]
-expect ^Test passed$
+expect ^Test passed\. Count: 1$
 cmd execute if data entity TestClient Inventory[{Slot:0b,id:"create:extendo_grip",count:1,components:{"minecraft:custom_data":{GripMain:61},"minecraft:damage":1}}] if data entity TestClient equipment.offhand{id:"create:extendo_grip",count:1,components:{"minecraft:custom_data":{GripOff:62}}} unless data entity TestClient equipment.offhand.components."minecraft:damage" if data entity TestClient equipment.chest{id:"create:copper_backtank",count:1,components:{"minecraft:custom_data":{"create:banktank_air":90,GripTank:63}}} run say GripStockOffPaid
 expect GripStockOffPaid$
 cmd kill @e[tag=GripStockOff,limit=1]
@@ -135,7 +148,7 @@ cmd data get entity @e[tag=GripStockCold,limit=1] Health
 expect following entity data: (?:[0-9]|[1-3][0-9])(?:\.\d+)?f$
 tick 20
 cmd execute positioned 0.5 150 2.5 if entity @e[tag=GripStockCold,distance=3..]
-expect ^Test passed$
+expect ^Test passed\. Count: 1$
 cmd execute if data entity TestClient Inventory[{Slot:0b,id:"create:extendo_grip",count:1,components:{"minecraft:custom_data":{GripMain:61},"minecraft:damage":1}}] if data entity TestClient equipment.offhand{id:"create:extendo_grip",count:1,components:{"minecraft:custom_data":{GripOff:62}}} unless data entity TestClient equipment.offhand.components."minecraft:damage" if data entity TestClient equipment.chest{id:"create:copper_backtank",count:1,components:{"minecraft:custom_data":{"create:banktank_air":89,GripTank:63}}} unless entity @e[type=minecraft:item,nbt={Item:{id:"create:extendo_grip"}}] run say GripStockColdPaidOnce
 expect GripStockColdPaidOnce$
 client assert_no_render_errors

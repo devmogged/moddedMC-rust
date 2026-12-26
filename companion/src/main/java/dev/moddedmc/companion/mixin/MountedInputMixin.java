@@ -9,18 +9,25 @@ import dev.moddedmc.companion.MusketPresentation;
 import dev.moddedmc.companion.MultipartTargeting;
 import dev.moddedmc.companion.SlidingDoorShapes;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.HitResult;
 import org.objectweb.asm.Opcodes;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.ModifyVariable;
+import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Mixin(Minecraft.class)
 abstract class MountedInputMixin {
+    @Unique private EntityHitResult moddedmc$extendedUseHit;
+
     @Inject(method = "pick", at = @At(value = "FIELD", opcode = Opcodes.PUTFIELD,
             target = "Lnet/minecraft/client/Minecraft;hitResult:Lnet/minecraft/world/phys/HitResult;",
             shift = At.Shift.AFTER))
@@ -47,6 +54,7 @@ abstract class MountedInputMixin {
 
     @Inject(method = "startUseItem", at = @At("HEAD"), cancellable = true)
     private void moddedmc$use(CallbackInfo ci) {
+        moddedmc$extendedUseHit = null;
         Minecraft client = (Minecraft) (Object) this;
         if (PlayerActions.suppressUse(client) || MusketPresentation.scoped(client.player)
                 || PlayerActions.controlUseHeldItem(client)) {
@@ -58,6 +66,7 @@ abstract class MountedInputMixin {
 
     @Inject(method = "startUseItem", at = @At("RETURN"))
     private void moddedmc$endUse(CallbackInfo ci) {
+        moddedmc$extendedUseHit = null;
         PlayerActions.preUseGesture((Minecraft) (Object) this, false);
     }
 
@@ -71,7 +80,7 @@ abstract class MountedInputMixin {
             ci.cancel();
             return;
         }
-        ExtendoGripTargeting.pickOnClick(client);
+        moddedmc$extendedUseHit = ExtendoGripTargeting.pickOnClick(client);
         // Vanilla skips both hands entirely on an empty-hand miss. Send one
         // ordinary predicted use packet only on servers advertising this hook.
         if (Companion.canUsePreUseRay() && client.player != null && client.gameMode != null
@@ -82,5 +91,15 @@ abstract class MountedInputMixin {
             PlayerActions.preUseGesture(client, false);
             ci.cancel();
         }
+    }
+
+    // In 26.3 startUseItem applies its own vanilla range check after the
+    // click ray and world-border test. Leave ordinary accepted uses intact.
+    @Redirect(method = "startUseItem", at = @At(value = "INVOKE", ordinal = 0,
+            target = "Lnet/minecraft/client/player/LocalPlayer;isWithinEntityInteractionRange(Lnet/minecraft/world/entity/Entity;D)Z"))
+    private boolean moddedmc$useExtendedGripRange(LocalPlayer player, Entity target, double extra) {
+        return player.isWithinEntityInteractionRange(target, extra)
+                || ExtendoGripTargeting.acceptsUseRange((Minecraft) (Object) this, player, target,
+                        moddedmc$extendedUseHit);
     }
 }

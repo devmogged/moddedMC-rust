@@ -41,6 +41,26 @@ cmd data get entity @e[tag=ReachStockOrdinary,limit=1] Health
 expect following entity data: 40(?:\.0)?f$
 cmd execute if data entity TestClient Inventory[{Slot:0b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:custom_data":{ReachSword:71}}}] unless data entity TestClient Inventory[{Slot:0b}].components."minecraft:damage" run say ReachStockOrdinaryNoWear
 expect ReachStockOrdinaryNoWear$
+# Same genuine dye later used positively; both paid grips remain stowed.
+client hotbar_select {"slot":3}
+cmd execute if data entity TestClient {SelectedItemSlot:3,Inventory:[{Slot:3b,id:"minecraft:red_dye",count:2,components:{"minecraft:custom_data":{ReachDye:74}}}]} unless data entity TestClient equipment.offhand run say ReachStockOrdinaryUseOffer
+expect ReachStockOrdinaryUseOffer$
+cmd summon minecraft:sheep 2.5 150 6.5 {Tags:["ReachStockSheepNoGrip"],UUID:[I;0,0,0,616],Color:0b,Sheared:0b,PersistenceRequired:1b}
+cmd attribute @e[tag=ReachStockSheepNoGrip,limit=1] minecraft:movement_speed base set 0
+cmd data merge entity @e[tag=ReachStockSheepNoGrip,limit=1] {Color:0b,Sheared:0b}
+cmd data get entity @e[tag=ReachStockSheepNoGrip,limit=1] Color
+expect following entity data: 0b$
+client-step 2 wait_ticks {"ticks":2}
+client look_at {"pos":[2.5,150.9,6.5]}
+client assert_pick {"expected":null}
+client-step 2 use {"phase":"tap"}
+tick 3
+cmd data get entity @e[tag=ReachStockSheepNoGrip,limit=1] Color
+expect following entity data: 0b$
+cmd execute if data entity TestClient {SelectedItemSlot:3,Inventory:[{Slot:3b,id:"minecraft:red_dye",count:2,components:{"minecraft:custom_data":{ReachDye:74}}}]} if data entity TestClient Inventory[{Slot:1b,id:"create:extendo_grip",count:1,components:{"minecraft:custom_data":{ReachOff:72}}}] unless data entity TestClient Inventory[{Slot:1b}].components."minecraft:damage" if data entity TestClient Inventory[{Slot:2b,id:"create:extendo_grip",count:1,components:{"minecraft:custom_data":{ReachMain:73}}}] unless data entity TestClient Inventory[{Slot:2b}].components."minecraft:damage" unless data entity TestClient equipment.offhand unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:red_dye"}}] run say ReachStockNoGripUseUnpaid
+expect ReachStockNoGripUseUnpaid$
+cmd kill @e[tag=ReachStockSheepNoGrip,limit=1]
+client look_at {"yaw":0,"pitch":5}
 client hotbar_select {"slot":1}
 client-step 2 key_press {"mapping":"key.swapOffhand","ticks":1}
 client hotbar_select {"slot":0}
@@ -94,6 +114,27 @@ cmd data get entity @e[tag=ReachStockOccluded,limit=1] Health
 expect following entity data: 40(?:\.0)?f$
 cmd execute if block 0 151 4 minecraft:bedrock if data entity TestClient Inventory[{Slot:0b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:custom_data":{ReachSword:71},"minecraft:damage":1}}] if data entity TestClient equipment.offhand{id:"create:extendo_grip",count:1,components:{"minecraft:custom_data":{ReachOff:72},"minecraft:damage":1}} if data entity TestClient Inventory[{Slot:2b,id:"create:extendo_grip",count:1,components:{"minecraft:custom_data":{ReachMain:73}}}] unless data entity TestClient Inventory[{Slot:2b}].components."minecraft:damage" run say ReachStockBlockPriorityUnpaid
 expect ReachStockBlockPriorityUnpaid$
+# Same paid offhand grip and dye, actual complete solid occluder during use.
+client hotbar_select {"slot":3}
+cmd execute if data entity TestClient {SelectedItemSlot:3,Inventory:[{Slot:3b,id:"minecraft:red_dye",count:2,components:{"minecraft:custom_data":{ReachDye:74}}}]} if data entity TestClient equipment.offhand{id:"create:extendo_grip",count:1,components:{"minecraft:custom_data":{ReachOff:72},"minecraft:damage":1}} run say ReachStockOccludedUseOffer
+expect ReachStockOccludedUseOffer$
+cmd summon minecraft:sheep 1.5 150 6.5 {Tags:["ReachStockSheepOccluded"],UUID:[I;0,0,0,617],Color:0b,Sheared:0b,PersistenceRequired:1b}
+cmd attribute @e[tag=ReachStockSheepOccluded,limit=1] minecraft:movement_speed base set 0
+cmd data merge entity @e[tag=ReachStockSheepOccluded,limit=1] {Color:0b,Sheared:0b}
+cmd data get entity @e[tag=ReachStockSheepOccluded,limit=1] Color
+expect following entity data: 0b$
+client-step 2 wait_ticks {"ticks":2}
+client look_at {"pos":[1.5,150.9,6.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1,151,4],"face":"north"}}
+client-step 2 use {"phase":"tap"}
+tick 3
+cmd data get entity @e[tag=ReachStockSheepOccluded,limit=1] Color
+expect following entity data: 0b$
+cmd execute if block 1 151 4 minecraft:bedrock if data entity TestClient {SelectedItemSlot:3,Inventory:[{Slot:3b,id:"minecraft:red_dye",count:2,components:{"minecraft:custom_data":{ReachDye:74}}}]} if data entity TestClient Inventory[{Slot:0b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:custom_data":{ReachSword:71},"minecraft:damage":1}}] if data entity TestClient equipment.offhand{id:"create:extendo_grip",count:1,components:{"minecraft:custom_data":{ReachOff:72},"minecraft:damage":1}} if data entity TestClient Inventory[{Slot:2b,id:"create:extendo_grip",count:1,components:{"minecraft:custom_data":{ReachMain:73}}}] unless data entity TestClient Inventory[{Slot:2b}].components."minecraft:damage" unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:red_dye"}}] run say ReachStockOccludedUseUnpaid
+expect ReachStockOccludedUseUnpaid$
+cmd kill @e[tag=ReachStockSheepOccluded,limit=1]
+client hotbar_select {"slot":0}
+client look_at {"yaw":0,"pitch":5}
 cmd kill @e[tag=ReachStockOccluded,limit=1]
 tick 25
 cmd execute unless entity @e[tag=ReachStockOccluded]

@@ -38,6 +38,7 @@ import net.minecraft.world.inventory.ChestMenu;
 import net.minecraft.world.inventory.EnchantmentMenu;
 import net.minecraft.world.inventory.Slot;
 import dev.moddedmc.testkit.mixin.ContainerScreenAccess;
+import dev.moddedmc.testkit.mixin.GameModeAccess;
 import dev.moddedmc.companion.ManagedRecipeProbe;
 import dev.moddedmc.testkit.mixin.ChatComponentAccess;
 import dev.moddedmc.testkit.mixin.HudOverlayAccess;
@@ -2104,8 +2105,18 @@ public final class Testkit implements FabricClientGameTest {
                 requireConnected();
                 int slot = Wire.integer(a, "slot", 0, 8);
                 hold(r, ctx.computeOnClient(mc -> mc.options.keyHotbarSlots[slot]), 1);
-                int selected = ctx.computeOnClient(mc -> mc.player.getInventory().getSelectedSlot());
-                if (selected != slot) throw fail("ASSERTION", "Hotbar selection did not change");
+                int selected = ctx.computeOnClient(mc -> {
+                    if (mc.player == null || mc.gameMode == null || mc.getConnection() == null) {
+                        throw blocked("NOT_CONNECTED", "No play connection");
+                    }
+                    int actual = mc.player.getInventory().getSelectedSlot();
+                    if (actual != slot) throw fail("ASSERTION", "Hotbar selection did not change");
+                    // The key can be reflected locally before the ordinary carried sync. Flush
+                    // only vanilla's own method, not another game tick or synthetic slot packet.
+                    // This is an outbound, not server, receipt.
+                    ((GameModeAccess) (Object) mc.gameMode).testkitSyncCarriedItem();
+                    return actual;
+                });
                 yield Wire.object("slot", selected);
             }
             case "open_screen" -> {

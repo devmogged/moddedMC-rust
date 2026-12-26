@@ -47,6 +47,19 @@ client camera {"pos":[8.5,150,4.5],"yaw":0,"pitch":0}
 cmd item replace entity TestClient hotbar.2 with create:potato_cannon[minecraft:custom_data={FallbackCannon:98}]
 cmd item replace entity TestClient weapon.offhand with minecraft:suspicious_stew[minecraft:custom_data={FallbackStew:99}] 1
 client hotbar_select {"slot":2}
+# Read-only real server receipt after local key selection; no new gesture or server game step.
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd data get entity TestClient SelectedItemSlot
+expect ^TestClient has the following entity data: [0-8]$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[.*\]$
+cmd data get entity TestClient equipment.offhand
+expect ^(?:TestClient has the following entity data: \{.*\}|Can't get equipment\.offhand; tag doesn't exist|Found no elements matching equipment(?:\.offhand)?)$
+cmd data get entity TestClient SelectedItemSlot
+expect ^TestClient has the following entity data: [0-8]$
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
 cmd execute if data entity TestClient {SelectedItemSlot:2} if data entity TestClient Inventory[{Slot:0b,id:"create:potato_cannon",components:{"minecraft:damage":1}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:sweet_berries",count:2,components:{"minecraft:custom_data":{Recovery:97}}}] if data entity TestClient Inventory[{Slot:2b,id:"create:potato_cannon",count:1,components:{"minecraft:custom_data":{FallbackCannon:98}}}] unless data entity TestClient Inventory[{Slot:2b}].components."minecraft:enchantments" if data entity TestClient equipment.offhand{id:"minecraft:suspicious_stew",count:1,components:{"minecraft:custom_data":{FallbackStew:99}}} unless data entity TestClient Inventory[{id:"minecraft:bowl"}] run say FallbackOffer
 expect ^.*\bFallbackOffer$
 client-step 2 use {"ticks":1}
