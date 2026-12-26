@@ -1,16 +1,19 @@
 """Read a bounded set of release classes and optional reverse edges, without loading them."""
 
 from collections import Counter
+import re
 import zipfile
 
 import port_hooks
 from port_classfile import CLASS_OWNER, class_members
 from port_context import score
 from port_factory_receivers import ClassIndex
-from port_jar import Release
+from port_jar import Release, ReleaseMembers
 
 VIEW = "--typed-tables"
 OP_WINDOW = 24
+# Unlike typed tables, the hook reader's trace can include raw classfile names.
+TRACE_SYMBOL = re.compile(r"[A-Za-z0-9_$/.<>();:\[\]-]{1,1024}")
 
 
 def owners_for(names, tokens, handlers, owner):
@@ -61,22 +64,39 @@ def method_window(methods, method, offset):
                 window=rows, next_offset=offset + len(rows) if offset + len(rows) < len(ops) else None)
 
 
-def reverse_edges(port, path, digest, target, limit):
-    row, = port_hooks.scan([dict(port=str(port), jar=str(path))], trace={0})
-    if row["sha256"] != digest:
-        raise ValueError("release changed during caller analysis")
+def reverse_edges(row, target, body, limit):
     links = row["links"]
-    readers = {ref[1:] for ref in links.get(target, ()) if ref.startswith("<")}
-    callers = sorted(site for site, refs in links.items() if target in refs)
-    writers = sorted((ref[1:], site) for site, refs in links.items() for ref in refs
-                     if ref.startswith(">") and ref[1:] in readers)
+    readers = {ref[1:] for ref in links.get(target, ()) if ref.startswith("<") and TRACE_SYMBOL.fullmatch(ref)}
+    # A long method can outgrow the hook reader's per-method link budget.
+    readers.update(f"{op[1]}.{op[2]}:{op[3]}" for op in body if op[0] in ("GETFIELD", "GETSTATIC") and "?" not in op)
+    callers, writers = [], []
+    hidden = 0
+    for site, refs in links.items():
+        fields = [ref[1:] for ref in refs if ref.startswith(">") and ref[1:] in readers]
+        if not fields and target not in refs:
+            continue
+        if not TRACE_SYMBOL.fullmatch(site):
+            hidden += 1
+            continue
+        if target in refs:
+            callers.append(site)
+        writers.extend((field, site) for field in fields)
+    callers.sort()
+    owner = target.partition(".")[0]
+    # Show other gameplay writers before self-writes and registry initializers.
+    writers.sort(key=lambda pair: (".<clinit>" in pair[1], pair[1] == target,
+                                   ".<init>" in pair[1], pair[0].partition(".")[0] != owner, pair))
     return dict(callers=callers[:limit], caller_count=len(callers), field_writers=writers[:limit],
-                field_writer_count=len(writers), review_count=len(row["review"]),
-                graph_truncated=any("truncated" in issue for issue in row["review"]))
+                field_writer_count=len(writers), review_count=len(row["review"]) + hidden,
+                graph_truncated=bool(hidden) or any("truncated" in issue for issue in row["review"]))
 
 
 def evidence(port, path, tokens, handlers, pin, args):
-    members = Release.members(path)
+    if args.callers:
+        trace, = port_hooks.scan([dict(port=str(port), jar=str(path))], trace={0}, include_members=True)
+        members = ReleaseMembers(path, trace["sha256"], trace.pop("members"))
+    else:
+        members = Release.members(path)
     if any(name.startswith("/") or ".." in name.split("/") for _, name in members.hashes):
         raise ValueError(f"{path.name}: invalid release member path")
     classes = class_members(members.hashes)
@@ -107,8 +127,7 @@ def evidence(port, path, tokens, handlers, pin, args):
         detail = report["method"] = method_window(methods, args.method, args.offset)
         methods = [(key, body) for key, body in methods if key[1] + key[2] == detail["signature"]]
         if args.callers:
-            report["graph"] = reverse_edges(port, path, members.sha256,
-                                            chosen[0] + "." + detail["signature"], limit)
+            report["graph"] = reverse_edges(trace, chosen[0] + "." + detail["signature"], methods[0][1], limit)
     aliases = port_hooks.aliases()
     related, ranked_methods = Counter(), []
     for (owner, name, desc), body in methods:

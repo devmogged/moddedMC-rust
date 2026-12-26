@@ -455,7 +455,7 @@ def aliases():
     return mapping
 
 
-def scan(entries, trace=(), *, draft_settings=False):
+def scan(entries, trace=(), *, draft_settings=False, include_members=False):
     contracts = sorted(target for target, group in aliases().items() if group.get("kind") == "override")
     batches = Batch(False, contracts), Batch(True, contracts)
     rows = []
@@ -475,6 +475,8 @@ def scan(entries, trace=(), *, draft_settings=False):
             raise ValueError(f"duplicate release for {entry['port']}")
         seen.add((port, release.sha256))
         row["sha256"] = release.sha256
+        if include_members:
+            row["members"] = release.hashes
         row["owners"] = {name.removesuffix(".class") for kind, name in release.hashes if kind == "class"}
         row["classes"] = len(row["owners"])
         # A version-specific class can invalidate a base final declaration.
