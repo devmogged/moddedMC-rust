@@ -4,6 +4,8 @@
 //! The original NeoForge target selector and formation code are far larger;
 //! host capabilities are described in INTEGRATION.md.
 
+mod float;
+
 use std::{
     collections::HashMap,
     sync::{LazyLock, Mutex, PoisonError},
@@ -37,6 +39,7 @@ const SHIELD: u64 = 9;
 const PROVISION_HORSE: u64 = 10;
 const UPKEEP: u64 = 11;
 const NOBLE_REST: u64 = 12;
+const FLOAT: u64 = 14;
 
 // RecruitWanderGoal restricts ground wandering to 20 blocks from goal start.
 const PATROL_DISTANCE: f64 = 20.0;
@@ -52,6 +55,7 @@ const MELEE_TARGET_RETENTION: f64 = 36.0;
 
 #[derive(Default)]
 struct RecruitAiRuntime {
+    last_float_check: i64,
     next_attack: Option<u64>,
     melee_pathing: u64,
     bow_draw: Option<BowDraw>,
@@ -340,6 +344,7 @@ pub fn register(ai: MobAi, reg: &mut Registry<'_>, kind: &str) -> Result<(), Reg
         )?;
     }
     for (key, priority, controls) in [
+        (FLOAT, 0, goal_control::JUMP),
         (GUARD_TARGET, 1, goal_control::TARGET),
         (FIGHT, 2, goal_control::MOVE | goal_control::LOOK),
         (SHIELD, 2, 0),
@@ -2812,6 +2817,9 @@ fn move_to(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bo
 }
 
 pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
+    if key == FLOAT {
+        return float::goal(phase, world, mob);
+    }
     if let Some(result) = crate::pillagers::goal(key, phase, world, mob) {
         return result;
     }
