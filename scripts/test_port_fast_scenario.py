@@ -26,6 +26,19 @@ class TestFastScenario(unittest.TestCase):
         # a previous exploratory result or fast disposable exit.
         self.enterContext(patch.dict(os.environ, {"MMC_SCENARIO_CACHE": "off", "MMC_FAST_SHUTDOWN": "0"}))
 
+    def test_preflight_reports_all_bad_fixtures_and_shared_step_locations(self):
+        root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        helpers = root / "tests/fixtures/scenario-steps"
+        helpers.mkdir(parents=True)
+        (helpers / "guest.txt").write_text("# shared\nbotselect guest\n")
+        a, b = root / "a.txt", root / "b.txt"
+        a.write_text("start\nbotstart owner\nsteps guest\nstop\n")
+        b.write_text("start\nbot-await 8 ready\nstop\n")
+        with patch.object(fast_scenario, "ROOT", root), self.assertRaises(ValueError) as error:
+            fast_scenario.validate_scenarios([a, b])
+        self.assertIn("scenario-steps/guest.txt:2: botselect guest", str(error.exception))
+        self.assertIn("b.txt:2: unknown bot-await", str(error.exception))
+
     def test_line_stream_wakeup(self):
         stream = fast_scenario.LineStream()
         t0 = time.monotonic()

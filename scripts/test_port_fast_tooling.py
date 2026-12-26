@@ -62,6 +62,272 @@ class PackModTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 pack_mod.resolve_dependencies("demo", ["demo"], root)
 
+    @staticmethod
+    def sdk_worktree(root: Path):
+        (root / "api/src").mkdir(parents=True)
+        (root / "api/Cargo.toml").write_text(
+            '[package]\nname="moddedmc-api"\nversion="1.0.0"\nedition.workspace=true\n',
+            encoding="utf-8")
+        (root / "api/src/lib.rs").write_text("pub fn x() -> u32 { 1 }\n", encoding="utf-8")
+        (root / "api/src/abi.rs").write_text("pub const ABI_VERSION: u32 = 1;\n", encoding="utf-8")
+        (root / "Cargo.toml").write_text(
+            '[workspace]\nmembers=["api"]\n[workspace.package]\nedition="2024"\n'
+            '[workspace.dependencies]\nmoddedmc-api={path="api"}\n'
+            '[profile.pack]\ninherits="release"\n[profile.release]\nlto=false\n', encoding="utf-8")
+        (root / "rust-toolchain.toml").write_text('[toolchain]\nchannel="1.100.0"\n', encoding="utf-8")
+
+    def sdk_commands(self, target, calls, on_clean=None, wrong_build=False, *, environments=None):
+        def run(cmd, *, cwd, env, **kwargs):
+            calls.append(cmd)
+            if environments is not None:
+                environments.append(dict(env))
+            if cmd == ["cargo", "metadata", "--locked", "--offline", "--no-deps", "--format-version", "1"]:
+                package = dict(name="moddedmc-api", version="1.0.0", edition="2024", features={},
+                               dependencies=[], source=None, manifest_path=str(cwd / "api/Cargo.toml"),
+                               targets=[dict(kind=["lib"], src_path=str(cwd / "api/src/lib.rs"))])
+                info = dict(workspace_root=str(cwd), target_directory=str(target),
+                            build_directory=str(target / "other") if wrong_build else str(target),
+                            packages=[package])
+                return mock.Mock(stdout=json.dumps(info), stderr="", returncode=0)
+            if cmd == ["cargo", "--version"]:
+                return mock.Mock(stdout="cargo 1.100.0 (test)\n", stderr="", returncode=0)
+            if cmd == ["rustc", "-vV"]:
+                return mock.Mock(stdout="rustc 1.100.0 (test)\n", stderr="", returncode=0)
+            if cmd == ["cargo", "+1.100.0", "clean", "--profile", "pack", "-p", "moddedmc-api"]:
+                if on_clean:
+                    on_clean()
+                return mock.Mock(stdout="", stderr="synthetic package clean", returncode=0)
+            if cmd[:3] == ["cargo", "build", "--profile"]:
+                return mock.Mock(stdout="", stderr="", returncode=0)
+            self.fail(f"unexpected Cargo call: {cmd}")
+        return run
+
+    def test_shared_sdk_guard_content_hit_across_worktrees_and_exact_package_miss(self):
+        base = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        a, b, target = base / "first", base / "second", base / "target-app"
+        self.sdk_worktree(a)
+        self.sdk_worktree(b)
+        (target / "pack").mkdir(parents=True)
+        unrelated = target / "pack/unrelated.rlib"
+        unrelated.write_bytes(b"preserve")
+        env = {"CARGO_TARGET_DIR": str(target)}
+        calls = []
+        with mock.patch.object(pack_mod.subprocess, "run", side_effect=self.sdk_commands(target, calls)):
+            first = pack_mod.guard_shared_sdk_cache(a, "pack", env, explicit=True)
+            self.assertEqual(first["cache"], "cleaned")
+            (b / "docs.txt").write_text("other lane", encoding="utf-8")
+            with (b / "Cargo.toml").open("a", encoding="utf-8") as manifest:
+                manifest.write('[profile.release.package.other]\nopt-level=1\n')
+            second = pack_mod.guard_shared_sdk_cache(b, "pack", env)
+            self.assertEqual(second["cache"], "hit")
+            self.assertEqual(first["source_sha256"], second["source_sha256"])
+            self.assertEqual(first["build_context_sha256"], second["build_context_sha256"])
+            flag_only = pack_mod.guard_shared_sdk_cache(
+                b, "pack", dict(env, RUSTFLAGS="-C link-arg=-fuse-ld=mold"))
+            self.assertEqual(flag_only["cache"], "hit")
+            self.assertEqual(flag_only["source_sha256"], second["source_sha256"])
+            self.assertNotEqual(flag_only["build_context_sha256"], second["build_context_sha256"])
+
+            changed = b / "api/src/lib.rs"
+            changed.write_text("pub fn x() -> u32 { 2 }\n", encoding="utf-8")
+            os.utime(changed, (1, 1))  # Reproduce an older mtime despite different current bytes.
+            third = pack_mod.guard_shared_sdk_cache(b, "pack", env)
+            self.assertEqual(third["cache"], "cleaned")
+            self.assertNotEqual(third["source_sha256"], second["source_sha256"])
+            self.assertEqual(pack_mod.guard_shared_sdk_cache(b, "pack", env)["cache"], "hit")
+            before = len(calls)
+            self.assertIsNone(pack_mod.guard_shared_sdk_cache(a, "pack", {"CARGO_TARGET_DIR": str(a / "target")}))
+            self.assertIsNone(pack_mod.guard_shared_sdk_cache(a, "dev-pack", env))
+            self.assertEqual(len(calls), before)
+        self.assertEqual([cmd for cmd in calls if "clean" in cmd],
+                         [["cargo", "+1.100.0", "clean", "--profile", "pack", "-p", "moddedmc-api"]] * 2)
+        self.assertEqual(unrelated.read_bytes(), b"preserve")
+        self.assertFalse((target / pack_mod._SDK_LEASE).exists())
+        empty = base / "fresh-target"
+        empty_calls = []
+        with mock.patch.object(pack_mod.subprocess, "run", side_effect=self.sdk_commands(empty, empty_calls)):
+            receipt = pack_mod.guard_shared_sdk_cache(a, "pack", {"CARGO_TARGET_DIR": str(empty)})
+            self.assertEqual(receipt["cache"], "empty")
+        self.assertFalse(any("clean" in cmd for cmd in empty_calls))
+
+    def test_shared_sdk_guard_rejects_missing_source_wrong_target_and_publication_race(self):
+        base = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        root, target = base / "checkout", base / "target-app"
+        self.sdk_worktree(root)
+        (target / "pack").mkdir(parents=True)
+        env = {"CARGO_TARGET_DIR": str(target)}
+        calls = []
+        stamp = target / pack_mod._SDK_STAMP
+        source = root / "api/src/lib.rs"
+        with mock.patch.object(pack_mod.subprocess, "run", side_effect=self.sdk_commands(target, calls, wrong_build=True)):
+            with self.assertRaisesRegex(ValueError, "target/build directory"):
+                pack_mod.guard_shared_sdk_cache(root, "pack", env)
+        original = source.read_bytes()
+        source.unlink()
+        with mock.patch.object(pack_mod.subprocess, "run", side_effect=self.sdk_commands(target, calls)):
+            with self.assertRaisesRegex(ValueError, "dependency-free shared SDK source"):
+                pack_mod.guard_shared_sdk_cache(root, "pack", env)
+        self.assertFalse(any("clean" in cmd for cmd in calls))
+        source.write_bytes(original)
+
+        def mutate_source():
+            source.write_text("pub fn x() -> u32 { 3 }\n", encoding="utf-8")
+        with mock.patch.object(pack_mod.subprocess, "run", side_effect=self.sdk_commands(target, calls, mutate_source)):
+            with self.assertRaisesRegex(ValueError, "changed during targeted invalidation"):
+                pack_mod.guard_shared_sdk_cache(root, "pack", env)
+        self.assertFalse(stamp.exists())
+        self.assertFalse((target / pack_mod._SDK_LEASE).exists())
+        with mock.patch.object(pack_mod.subprocess, "run", side_effect=self.sdk_commands(target, calls)):
+            self.assertEqual(pack_mod.guard_shared_sdk_cache(root, "pack", env)["cache"], "cleaned")
+        canonical = stamp.read_bytes()
+        for invalid in (b" " + canonical, canonical.replace(b'"format":1', b'"format":1,"format":1')):
+            stamp.write_bytes(invalid)
+            with mock.patch.object(pack_mod.subprocess, "run", side_effect=self.sdk_commands(target, calls)):
+                before = sum("clean" in cmd for cmd in calls)
+                with self.assertRaisesRegex(ValueError, "noncanonical shared SDK source receipt"):
+                    pack_mod.guard_shared_sdk_cache(root, "pack", env)
+                self.assertEqual(sum("clean" in cmd for cmd in calls), before)
+            self.assertEqual(stamp.read_bytes(), invalid)
+        stamp.write_bytes(canonical)
+
+        source.write_text("pub fn x() -> u32 { 4 }\n", encoding="utf-8")
+        replace = os.replace
+
+        def remove_after_publication(old, destination):
+            replace(old, destination)
+            if destination == stamp:
+                source.unlink()
+
+        with (mock.patch.object(pack_mod.subprocess, "run", side_effect=self.sdk_commands(target, calls)),
+              mock.patch.object(pack_mod.os, "replace", side_effect=remove_after_publication)):
+            with self.assertRaisesRegex(ValueError, "missing or linked shared SDK source"):
+                pack_mod.guard_shared_sdk_cache(root, "pack", env)
+        self.assertFalse(stamp.exists())
+        self.assertFalse((target / pack_mod._SDK_LEASE).exists())
+        source.write_text("pub fn x() -> u32 { 4 }\n", encoding="utf-8")
+        with mock.patch.object(pack_mod.subprocess, "run", side_effect=self.sdk_commands(target, calls)):
+            self.assertEqual(pack_mod.guard_shared_sdk_cache(root, "pack", env)["cache"], "cleaned")
+        source.write_text("pub fn x() -> u32 { 5 }\n", encoding="utf-8")
+
+        def mutate_receipt():
+            stamp.write_bytes(b"another writer")
+        with mock.patch.object(pack_mod.subprocess, "run", side_effect=self.sdk_commands(target, calls, mutate_receipt)):
+            with self.assertRaisesRegex(ValueError, "changed during targeted invalidation"):
+                pack_mod.guard_shared_sdk_cache(root, "pack", env)
+        self.assertEqual(stamp.read_bytes(), b"another writer")
+
+        lease = target / pack_mod._SDK_LEASE
+        lease.write_bytes(b"existing writer")
+        with mock.patch.object(pack_mod.subprocess, "run", side_effect=self.sdk_commands(target, calls)):
+            before = sum("clean" in cmd for cmd in calls)
+            with self.assertRaises(FileExistsError):
+                pack_mod.guard_shared_sdk_cache(root, "pack", env)
+            self.assertEqual(sum("clean" in cmd for cmd in calls), before)
+        self.assertEqual(lease.read_bytes(), b"existing writer")
+
+    def test_shared_three_crate_pack_guards_once_and_no_build_never_changes_receipt(self):
+        import io
+
+        base = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        root, target = base / "checkout", base / "target-app"
+        self.sdk_worktree(root)
+        (target / "pack").mkdir(parents=True)
+        _, _, pattern = pack_mod.host_lib_spec()
+        for name in ("alpha", "beta", "gamma"):
+            mod = root / "mods" / name
+            mod.mkdir(parents=True)
+            (mod / "Cargo.toml").write_text(f'[package]\nname="{name}"\nversion="1.0.0"\n', encoding="utf-8")
+            (target / "pack" / pattern.format(stem=name)).write_bytes(name.encode())
+        calls, environments = [], []
+        settings = {"CARGO_TARGET_DIR": str(target), "MMC_PORT_FAST_LINKER": "1", "CARGO_BUILD_JOBS": "2"}
+        with (mock.patch.dict(os.environ, settings, clear=True),
+              mock.patch.object(pack_mod.shutil, "which",
+                                side_effect=lambda name: "/usr/bin/mold" if name == "mold" else None)):
+            effective = pack_mod._fast_linker_env()
+            if os.name != "nt":
+                self.assertEqual(effective["RUSTFLAGS"], "-C link-arg=-fuse-ld=mold")
+            with (mock.patch.object(pack_mod.subprocess, "run",
+                                    side_effect=self.sdk_commands(target, calls, environments=environments)),
+                  mock.patch.object(pack_mod.sys, "stderr", io.StringIO()) as normal_log):
+                outputs = pack_mod.pack_crates(crates=["alpha", "beta", "gamma"], root=root,
+                                                out_dir=root / "out", profile="pack")
+            normal = json.loads(normal_log.getvalue())
+            self.assertEqual(normal["cache"], "cleaned")
+            self.assertTrue(all(env == effective for env in environments))
+            self.assertEqual(len(outputs), 3)
+            self.assertEqual([cmd for cmd in calls if "clean" in cmd],
+                             [["cargo", "+1.100.0", "clean", "--profile", "pack", "-p", "moddedmc-api"]])
+            self.assertEqual([cmd for cmd in calls if cmd[:2] == ["cargo", "build"]],
+                             [["cargo", "build", "--profile", "pack", "-p", "alpha", "-p", "beta", "-p", "gamma"]])
+            receipt = target / pack_mod._SDK_STAMP
+            before = receipt.read_bytes()
+
+            # The explicit guard must inspect the raw caller environment, just
+            # as a subsequent manually issued Cargo command would use it.
+            direct_calls, direct_envs = [], []
+            with (mock.patch.object(pack_mod, "ROOT", root),
+                  mock.patch.object(pack_mod.subprocess, "run",
+                                    side_effect=self.sdk_commands(target, direct_calls, environments=direct_envs)),
+                  mock.patch.object(pack_mod.sys, "stdout", io.StringIO()) as direct_log):
+                self.assertEqual(pack_mod.main(["--guard-shared-sdk-cache", "--profile", "pack"]), 0)
+            direct = json.loads(direct_log.getvalue())
+            self.assertEqual(direct["cache"], "hit")
+            self.assertEqual(direct["source_sha256"], normal["source_sha256"])
+            self.assertTrue(all(env == settings for env in direct_envs))
+            self.assertNotIn("RUSTFLAGS", os.environ)
+            if os.name != "nt":
+                self.assertNotEqual(direct["build_context_sha256"], normal["build_context_sha256"])
+            self.assertFalse(any("clean" in cmd for cmd in direct_calls))
+            self.assertEqual(receipt.read_bytes(), before)
+
+            with mock.patch.object(pack_mod.subprocess, "run") as run:
+                pack_mod.pack_crate(crate="alpha", root=root, out_dir=root / "repack", profile="pack", no_build=True)
+                run.assert_not_called()
+            self.assertEqual(receipt.read_bytes(), before)
+
+            # The existing multi-port trial path uses the same guard and the
+            # already-built libraries, not an additional Cargo build per mod.
+            import port_trial
+            trial = root / "trial"
+            trial.mkdir()
+            trial_calls, trial_envs, packed = [], [], []
+
+            def pack_script(shell, script, params, log, env):
+                packed.append(params)
+
+            with (mock.patch.object(port_trial, "ROOT", root),
+                  mock.patch.object(port_trial, "run_script", pack_script),
+                  mock.patch.object(port_trial, "_DEFAULT_RUN_SCRIPT", pack_script),
+                  mock.patch.object(pack_mod.subprocess, "run",
+                                    side_effect=self.sdk_commands(target, trial_calls, environments=trial_envs))):
+                self.assertEqual(port_trial.build_workspace_mods(trial, ["alpha", "beta", "gamma"]), {})
+            self.assertTrue(all(env == effective for env in trial_envs))
+            self.assertEqual([cmd for cmd in trial_calls if "clean" in cmd], [])
+            self.assertEqual([cmd for cmd in trial_calls if cmd[:2] == ["cargo", "build"]],
+                             [["cargo", "build", "--profile", "pack", "-p", "alpha", "-p", "beta", "-p", "gamma"]])
+            self.assertEqual([params[1] for params in packed], ["alpha", "beta", "gamma"])
+            self.assertTrue(all("-NoBuild" in params for params in packed))
+            trial_receipt = json.loads((trial / "_batch_cargo_build.log").read_text(encoding="utf-8"))
+            self.assertEqual(trial_receipt["cache"], "hit")
+            self.assertEqual(trial_receipt["source_sha256"], normal["source_sha256"])
+            self.assertEqual(trial_receipt["build_context_sha256"], normal["build_context_sha256"])
+            self.assertEqual(receipt.read_bytes(), before)
+
+            local = root / "local-trial"
+            local.mkdir()
+            local_calls, local_envs = [], []
+            with (mock.patch.dict(os.environ, {"CARGO_TARGET_DIR": str(root / "target")}),
+                  mock.patch.object(port_trial, "ROOT", root),
+                  mock.patch.object(port_trial, "run_script", pack_script),
+                  mock.patch.object(port_trial, "_DEFAULT_RUN_SCRIPT", pack_script),
+                  mock.patch.object(pack_mod.subprocess, "run",
+                                    side_effect=self.sdk_commands(target, local_calls, environments=local_envs))):
+                self.assertEqual(port_trial.build_workspace_mods(local, ["alpha", "beta", "gamma"]), {})
+                self.assertEqual(local_calls, [
+                    ["cargo", "build", "--profile", "pack", "-p", "alpha", "-p", "beta", "-p", "gamma"]])
+                self.assertEqual(local_envs, [dict(os.environ)])
+            self.assertEqual(receipt.read_bytes(), before)
+
 
 class RunPortTestsTests(unittest.TestCase):
     def test_discover_modules_finds_self(self) -> None:

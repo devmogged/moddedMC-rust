@@ -44,6 +44,26 @@ public final class SpatialProbes {
         return found;
     }
 
+    static JsonObject cellDiagnostic(Minecraft mc, BlockPos pos, String type) {
+        if (mc.level == null) return Wire.object("level", false);
+        int matches = 0;
+        Entity nearest = null;
+        double distance = Double.POSITIVE_INFINITY;
+        for (Entity entity : mc.level.entitiesForRendering()) {
+            if (entity.isRemoved() || !type.equals(BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType()).toString()))
+                continue;
+            if (entity.blockPosition().equals(pos)) matches++;
+            double d = entity.position().distanceToSqr(Vec3.atCenterOf(pos));
+            if (d < distance) {
+                distance = d;
+                nearest = entity;
+            }
+        }
+        return Wire.object("cell", pos.toShortString(), "chunk_loaded", mc.level.hasChunkAt(pos),
+            "matches", matches, "nearest_of_type", nearest == null ? null : vector(nearest.position()),
+            "player", mc.player == null ? null : vector(mc.player.position()));
+    }
+
     static JsonObject bounds(Minecraft mc, Entity entity) {
         AABB b = entity.getBoundingBox();
         float partial = mc.getDeltaTracker().getGameTimeDeltaPartialTick(!mc.level.tickRateManager().isEntityFrozen(entity));

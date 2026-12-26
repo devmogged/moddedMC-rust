@@ -302,19 +302,25 @@ pub(super) fn show_view_scoped(
             let Some((resource, amount)) = &request else {
                 return false;
             };
-            let Some(built) =
-                request::with_owner(api, world, site, player, wired_grid, |source, owner| {
+            let Some(built) = request::with_owner(
+                api,
+                world,
+                site,
+                player,
+                wired_grid,
+                opened,
+                |source, owner, admitted| {
                     request::build(
                         api,
                         source,
-                        owner,
+                        (owner, admitted),
                         (resource, *amount),
                         &mut preview_browser,
                         &mut slots,
                         &mut controls,
                     )
-                })
-            else {
+                },
+            ) else {
                 return false;
             };
             if moddedmc_api::native_screen::live_preview_available(player) {
@@ -1101,7 +1107,10 @@ pub(super) fn show_view_scoped(
         Role::Grid | Role::CraftingGrid | Role::PatternGrid | Role::Controller => {
             let preferences = grid_preferences::get(world, player);
             let scope = if let Some(link) = wireless_wired {
-                grid_search::StockScope::PaidWireless(link)
+                grid_search::StockScope::PaidWireless(
+                    link,
+                    matches!(opened, Opened::WirelessGrid(_)),
+                )
             } else if let Some(link) = wired_grid {
                 grid_search::StockScope::Receiver(link)
             } else if let Some(route) = relayed_grid {

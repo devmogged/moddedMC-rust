@@ -40,24 +40,14 @@ function New-TestCompanionJar([string]$Path, [string]$Version = '0.1.0', [string
     } finally { $zip.Dispose() }
 }
 
-# Execute the actual launcher argv assignments, without starting a JVM or
-# loading the launcher (which would create a stock client run). In particular
-# a scalar string on the left of '+' silently concatenates the entire argv.
-$tokens = $null
-$errors = $null
-$launcher = [System.Management.Automation.Language.Parser]::ParseFile(
-    (Join-Path $PSScriptRoot 'client.ps1'), [ref]$tokens, [ref]$errors)
-Assert-That ($errors.Count -eq 0) 'stock launcher must parse'
-$assignments = @($launcher.FindAll({
-    param($node)
-    $node -is [System.Management.Automation.Language.AssignmentStatementAst] -and
-        $node.Operator -eq [System.Management.Automation.Language.TokenKind]::Equals -and
-        $node.Left -is [System.Management.Automation.Language.VariableExpressionAst] -and
-        $node.Left.VariablePath.UserPath -in @('daemonFlag', 'jitFlag', 'base')
-}, $true) | Sort-Object { $_.Extent.StartOffset })
-Assert-That ($assignments.Count -eq 3 -and
-    ($assignments.Left.VariablePath.UserPath -join ',') -ceq 'daemonFlag,jitFlag,base') 'actual stock argv assignments changed'
-$actualArgs = [scriptblock]::Create((($assignments.Extent.Text) -join [char]10) + [char]10 + '$base')
+# Exercise the exact Gradle arguments shared by the stock launcher and cohort preparation.
+foreach ($script in @('client.ps1', 'prepare-stock-companion.ps1')) {
+    $tokens = $null
+    $errors = $null
+    $null = [System.Management.Automation.Language.Parser]::ParseFile(
+        (Join-Path $PSScriptRoot $script), [ref]$tokens, [ref]$errors)
+    Assert-That ($errors.Count -eq 0) "$script must parse"
+}
 $wrapper = 'fixture path with spaces/gradle-wrapper.jar'
 $offlineGradleArgs = @('--gradle-user-home', 'another fixture path with spaces', '--offline', '-Dorg.gradle.java.installations.auto-download=false')
 $previousFlags = @{}
@@ -73,7 +63,7 @@ try {
     )) {
         [Environment]::SetEnvironmentVariable('MMC_CLIENT_GRADLE_DAEMON', $case.Daemon, 'Process')
         [Environment]::SetEnvironmentVariable('MMC_CLIENT_FULL_JIT', $case.Full, 'Process')
-        $observed = @(& $actualArgs)
+        $observed = @(Get-StockGradleArgs $wrapper $offlineGradleArgs)
         $expectedArgs = @()
         if ($case.Jit) { $expectedArgs += '-XX:TieredStopAtLevel=1' }
         $expectedArgs += @('-classpath', $wrapper, 'org.gradle.wrapper.GradleWrapperMain', $case.Mode)
@@ -233,6 +223,29 @@ try {
     $freshRecord = Get-CompanionArtifactRecord $paths.Jar $sha $expected
     Write-CompanionReceipt $paths.Receipt $freshRecord
     Assert-That ($freshRecord.jar_sha256 -ceq (Get-VerifiedCompanionReceipt $paths $sha $expected $true).jar_sha256) 'atomic receipt replacement must identify new artifact'
+    $build = {
+        param($Tasks)
+        Assert-That (($Tasks -join '|') -ceq "--rerun-tasks|--no-build-cache|-p|$project|jar") 'unexpected build arguments'
+        New-TestCompanionJar $paths.Jar -Content 'a new offline build'
+        return 0
+    }
+    [IO.File]::Delete($paths.Jar)
+    $prepared = Get-StockCompanionBuild $project $directory 'synthetic-java-version' $true $build
+    Assert-That ($prepared.Origin -ceq 'gradle-build' -and $prepared.Record.jar_sha256 -cne $freshRecord.jar_sha256) 'prepare must pin the new bytes'
+    $noBuild = { throw 'unexpected second build' }
+    $verified = Get-StockCompanionBuild $project $directory 'synthetic-java-version' $true $noBuild $prepared.Record.jar_sha256
+    Assert-That ($verified.Origin -ceq 'local-cache') 'the actual launcher must reuse a valid prepared jar'
+    Assert-Throws {
+        Get-StockCompanionBuild $project $directory 'synthetic-java-version' $true $noBuild $freshRecord.jar_sha256
+    } 'an older plan must fail before a game starts'
+    Write-TestText $source 'changed after the plan'
+    Assert-Throws {
+        Get-StockCompanionBuild $project $directory 'synthetic-java-version' $true {
+            Write-TestText $source 'changed again during the build'
+            return 0
+        }
+    } 'a changing source must invalidate the build'
+    Write-TestText $source 'source bytes'
     New-TestCompanionJar $paths.Jar -Version '0.1.1'
     Assert-Throws { Get-CompanionArtifactRecord $paths.Jar $sha $expected } 'wrong generated version must fail'
     New-TestCompanionJar $paths.Jar -Minecraft '26.4'

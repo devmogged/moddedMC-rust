@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { comparePackets, evaluateGate, formatMarkdown, median } from './perf-gate.mjs';
+import { buildPerfGateReceipt, comparePackets, evaluateGate, formatMarkdown, median } from './perf-gate.mjs';
 
 function makeSummary(overrides = {}) {
   const base = {
@@ -185,4 +185,132 @@ test('top packets rank by KiB/min summed over bots, with custom payload channels
   assert.deepEqual(comparePackets([bots(0, 0)], [bots(0, 0)]).find((r) => r.name === '0x70'), { name: '0x70', base: 1, head: 1 });
   const md = formatMarkdown({ ...evaluateGate([makeSummary(bots(10240, 512))], [makeSummary(bots(5120, 512))], { partial: true }), partial: true, pairs: 1 });
   assert.match(md, /\| level_chunk_with_light \| 20\.0 \| 10\.0 \| -50\.0% \|/);
+});
+
+function receiptFixture(server = 'a', overrides = {}) {
+  const input = {
+    exe: { path: 'PRIVATE-PATH', bytes: 1001, sha256: server.repeat(64) },
+    bot: { path: 'PRIVATE-PATH', bytes: 1002, sha256: 'c'.repeat(64) },
+    scenario: { path: 'PRIVATE-PATH', bytes: 1003, sha256: 'd'.repeat(64) },
+    asset_jars: [{ path: 'PRIVATE-ASSET', sha256: 'e'.repeat(64) }],
+    credential: 'PRIVATE-TOKEN',
+    mods: [], server_commit: '012345678', harness_commit: 'f'.repeat(40),
+    cpu: 'Intel(R) Xeon(R) CPU @ 2.80GHz', os: 'Unix 6.11.0.1018',
+    logical_processors: 4, started_utc: '2026-12-26T20:47:42.1234567Z',
+    port: 26161, seed: 20261126, view_distance: 10, simulation_distance: 10,
+    bot_companion_flags: 131071,
+    ...overrides,
+  };
+  return makeSummary({ inputs: input });
+}
+
+test('final performance receipt projects only measured per-run data and bounded provenance', () => {
+  const a = receiptFixture();
+  const b = receiptFixture('b', { port: 26163 });
+  b.tick_windows = [{ ticks: 50, mean_ms: 6, p99_ms: 7 }];
+  b.windows = [{ seconds: 24, cpu_seconds: 12, steady_rss_bytes: 190 * 1024 * 1024, tps: 19.25 }];
+  const cacheKey = 'perf-gate-base-ubuntu-24.04-' + '1'.repeat(40);
+  const baselineMatch = 'same build inputs as ' + '1'.repeat(40);
+  const receipt = buildPerfGateReceipt([a, a], [b, b], {
+    baseSha: '1'.repeat(40), headSha: '2'.repeat(40),
+    runId: '52006493201', runAttempt: '1', cacheKey, baselineMatch,
+  });
+  assert.deepEqual(receipt.baseline_cache, { restored_key: cacheKey, resolution: baselineMatch });
+  assert.equal(receipt.base_sha, '1'.repeat(40));
+  assert.equal(receipt.head_sha, '2'.repeat(40));
+  assert.deepEqual(receipt.pairs.map(p => p.pair), [1, 2]);
+  const { base, head } = receipt.pairs[0];
+  assert.deepEqual(base.server, { sha256: 'a'.repeat(64), bytes: 1001 });
+  assert.deepEqual(head.server, { sha256: 'b'.repeat(64), bytes: 1001 });
+  assert.deepEqual(head.bot, { sha256: 'c'.repeat(64), bytes: 1002 });
+  assert.deepEqual(head.scenario, { sha256: 'd'.repeat(64), bytes: 1003 });
+  assert.equal(base.cpu, a.inputs.cpu);
+  assert.equal(base.os, a.inputs.os);
+  assert.equal(base.logical_processors, 4);
+  assert.equal(base.server_commit_argument, '012345678');
+  assert.equal(base.tick_reports, 2);
+  assert.equal(base.measured_ticks, 200);
+  assert.equal(head.port, 26163);
+  assert.equal(head.measured_ticks, 50);
+  assert.equal(head.last_window_tps, 19.25);
+  assert.equal(head.metrics.tick_mean_ms, 6);
+  assert.equal(head.metrics.tick_p99_ms, 7);
+  assert.equal(head.metrics.cpu_seconds, 12);
+  assert.equal(head.metrics.steady_rss_mb, 190);
+  assert.equal(head.staged_mod_count, 0);
+  assert.doesNotMatch(JSON.stringify(receipt), /PRIVATE-|asset_jars|credential|"path"/);
+
+  const invalid = receiptFixture('a', {
+    exe: { sha256: 'a'.repeat(64) + '\n', bytes: 1001 }, cpu: 'AMD /PRIVATE-PATH',
+    os: 'Unix 6.11.0\n', server_commit: 'PRIVATE-TOKEN',
+    port: 70000, logical_processors: -1,
+  });
+  invalid.tick_windows = [{ mean_ms: 10, p99_ms: 15 }];
+  const malformed = buildPerfGateReceipt([invalid], [], {
+    cacheKey: 'PRIVATE-PATH', baselineMatch: 'exact\n', runId: 'PRIVATE-TOKEN',
+  });
+  assert.deepEqual(malformed.baseline_cache, { restored_key: null, resolution: null });
+  assert.equal(malformed.run_id, null);
+  for (const key of ['server', 'cpu', 'os', 'port', 'server_commit_argument',
+    'logical_processors', 'measured_ticks']) assert.equal(malformed.pairs[0].base[key], null, key);
+  assert.equal(malformed.pairs[0].head, null);
+  assert.doesNotMatch(JSON.stringify(malformed), /PRIVATE-/);
+});
+
+test('CI receipt is final-comparison only and does not change pass/fail or Pages sample', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'perf-gate-receipt-test-'));
+  try {
+    const base = join(dir, 'base.json');
+    const pass = join(dir, 'pass.json');
+    const fail = join(dir, 'fail.json');
+    const missing = join(dir, 'missing.json');
+    const markdown = join(dir, 'summary.md');
+    const sample = join(dir, 'sample.json');
+    const a = receiptFixture();
+    const b = receiptFixture('b', { port: 26163 });
+    writeFileSync(base, JSON.stringify(a));
+    writeFileSync(pass, JSON.stringify(b));
+    writeFileSync(fail, JSON.stringify({ ...b, peak_rss_bytes: 220 * 1024 * 1024 }));
+    writeFileSync(missing, JSON.stringify({ ...b, tick_windows: [] }));
+    const env = { ...process.env, MODDEDMC_PERF_GATE_RECEIPT: '1',
+      BASE: '1'.repeat(40), GITHUB_SHA: '2'.repeat(40),
+      PERF_GATE_CACHE_MATCHED_KEY: 'perf-gate-base-ubuntu-24.04-' + '3'.repeat(40),
+      PERF_GATE_BASELINE_MATCH: 'rebuilt (cache had ' + '3'.repeat(40) + ')' };
+    const call = (args) => spawnSync(process.execPath, ['scripts/perf-gate.mjs', ...args],
+      { env, encoding: 'utf8' });
+    const comparison = (head, extra = []) => call(['--base', base, '--head', head, ...extra]);
+    const readReceipt = (result) => JSON.parse(result.stdout.match(/^Perf gate receipt: (.+)$/m)[1]);
+
+    const intermediate = comparison(fail);
+    assert.equal(intermediate.status, 1);
+    assert.doesNotMatch(intermediate.stdout, /Perf gate receipt:/);
+
+    const finalArgs = ['--summary-out', markdown, '--json-out', sample];
+    const accepted = comparison(pass, finalArgs);
+    assert.equal(accepted.status, 0);
+    assert.equal(readReceipt(accepted).pairs[0].head.server.sha256, 'b'.repeat(64));
+    assert.match(readFileSync(markdown, 'utf8'), /Per-run performance diagnostic \(informational\)/);
+    const pages = readFileSync(sample, 'utf8');
+    assert.doesNotMatch(pages, /baseline_cache|sha256|logical_processors/);
+
+    const rejected = comparison(fail, finalArgs);
+    assert.equal(rejected.status, 1);
+    assert.equal(readReceipt(rejected).pairs[0].head.metrics.peak_rss_mb, 220);
+    assert.equal(readFileSync(sample, 'utf8'), pages);
+    const incomplete = comparison(missing, finalArgs);
+    assert.equal(incomplete.status, 1);
+    assert.equal(readReceipt(incomplete).pairs[0].head.metrics.tick_p99_ms, null);
+    const aa = comparison(fail, [...finalArgs, '--report-only']);
+    assert.equal(aa.status, 0);
+    assert.equal(readReceipt(aa).comparison, 'report-only');
+    assert.equal(readFileSync(sample, 'utf8'), pages);
+
+    // An unavailable diagnostic is informational even with a successful gate comparison.
+    const tooMany = call(['--base', ...Array(5).fill(base), '--head', ...Array(5).fill(pass),
+      '--summary-out', markdown]);
+    assert.equal(tooMany.status, 0);
+    assert.match(tooMany.stderr, /Could not retain optional per-run performance receipt/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

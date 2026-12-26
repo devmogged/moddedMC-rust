@@ -24,8 +24,8 @@ use moddedmc_api::{
 const KEY: &str = "refinedstorage_disk_interface";
 const MODE: u64 = 1860;
 const FILTER_RESOURCE: u64 = 1861;
-const INPUTS: usize = 3;
-const SLOTS: usize = 6;
+const SLOTS: usize = crate::release_layouts::DISK_INTERFACE_SLOTS;
+const INPUTS: usize = SLOTS / 2;
 
 /// Released processResult: a failed input does not monopolize the ticker.
 /// Success (including a full output tray) or partial transfer ends the tick.

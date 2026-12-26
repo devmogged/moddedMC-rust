@@ -3,6 +3,8 @@ use super::*;
 use moddedmc_api::stacks::{FoodInfo, StacksExtension};
 use moddedmc_api::{Pos, interaction::FoodArchiveResult};
 
+mod registered_food;
+
 type Schedule = HashMap<(usize, u64, usize), u64>;
 static NEXT: LazyLock<Mutex<Schedule>> = LazyLock::new(|| Mutex::new(HashMap::new()));
 
@@ -12,7 +14,7 @@ fn candidate(
     health: f32,
     max_health: f32,
     policy: player_upgrades::Feeding,
-    inspect: impl Fn(&[u8]) -> Option<FoodInfo>,
+    inspect: impl Fn(&[u8], &[u8]) -> Option<FoodInfo>,
 ) -> Option<(usize, FoodInfo, Stack)> {
     items.iter().enumerate().find_map(|(slot, stack)| {
         let raw = stack.as_deref()?;
@@ -21,7 +23,7 @@ fn candidate(
         let count = stack_count(raw)?;
         fields.insert("count".into(), Value::Int(1));
         let single = fastnbt::to_bytes(&fields).ok()?;
-        let food = inspect(&single)?;
+        let food = inspect(raw, &single)?;
         if !(1..=255).contains(&food.nutrition)
             || !food.saturation.is_finite()
             || food.saturation < 0.0
@@ -137,7 +139,7 @@ pub(super) fn tick(world: World<'_>, entity: Entity<'_>, id: u64, tier: u8, now:
             let hungry = feed(
                 world,
                 entity,
-                (upgrade, &sources),
+                (id, upgrade, &sources),
                 &mut store,
                 &filter,
                 &mut expected,
@@ -153,13 +155,23 @@ pub(super) fn tick(world: World<'_>, entity: Entity<'_>, id: u64, tier: u8, now:
 fn feed(
     world: World<'_>,
     entity: Entity<'_>,
-    route: (u64, &[u64]),
+    route: (u64, u64, &[u64]),
     store: &mut Store,
     filter: &filters::Filter,
     image: &mut Vec<u8>,
     placed: Option<(Pos, &moddedmc_api::content::EntitySnapshot)>,
 ) -> bool {
-    let (upgrade_owner, sources) = route;
+    let (root, upgrade_owner, sources) = route;
+    // New registered meals are bounded to one ordinary finite unlinked root.
+    // Existing nested/linked/vanilla feeding retains its exact admission.
+    let ordinary_registered = root == upgrade_owner
+        && matches!(sources, [member] if *member == root)
+        && store.bags.get(&root).is_some_and(|bag| {
+            bag.infinity() == 0
+                && store.canonical(root) == root
+                && store.group_view(root, bag.tier).is_none()
+                && !bag.upgrades.iter().flatten().any(|raw| is_inception(raw))
+        });
     // Only the ordinary carried Inception route is changed. The source list
     // is already the admitted, ordered physical parent/child membership.
     let combined_remainder = placed.is_none()
@@ -203,13 +215,29 @@ fn feed(
                     health,
                     max_health,
                     filter.feeding,
-                    |raw| {
-                        (processing::consumable_dose(raw)
-                            && host.stacks.component(raw, "minecraft:consumable").is_some()
-                            && filter.matches(raw, &bag.items, &bag.settings, &host.stacks)
-                                == Some(true))
-                        .then(|| inspection.food(raw))
-                        .flatten()
+                    |raw, single| {
+                        // Preserve the original vanilla food/filter route.
+                        if processing::consumable_dose(single) {
+                            return (host
+                                .stacks
+                                .component(single, "minecraft:consumable")
+                                .is_some()
+                                && filter.matches(
+                                    single,
+                                    &bag.items,
+                                    &bag.settings,
+                                    &host.stacks,
+                                ) == Some(true))
+                            .then(|| inspection.food(single))
+                            .flatten();
+                        }
+                        if !ordinary_registered || host.mobs.game_mode(entity) != Some(0) {
+                            return None;
+                        }
+                        let food = registered_food::inspect(raw, single, host.stacks, inspection)?;
+                        (filter.matches(single, &bag.items, &bag.settings, &host.stacks)
+                            == Some(true))
+                        .then_some(food)
                     },
                 )
             },
@@ -440,7 +468,7 @@ pub(super) fn tick_placed(world: World<'_>, now: u64) {
                             && feed(
                                 world,
                                 entity,
-                                (upgrade, &sources),
+                                (id, upgrade, &sources),
                                 &mut store,
                                 &filter,
                                 &mut image,

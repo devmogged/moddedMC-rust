@@ -102,6 +102,26 @@ def jobs(value):
     return number
 
 
+def batch_workers(args, count, kind, root=ROOT, *, default="auto"):
+    """Only a number on the command line opts out of sharing."""
+    request = getattr(args, "jobs", None)
+    if request is None and (value := os.environ.get("MMC_PORT_JOBS", "").strip()):
+        try:
+            ceiling = jobs(value)
+        except argparse.ArgumentTypeError as error:
+            raise ValueError(f"MMC_PORT_JOBS: {error}") from error
+        if ceiling != "auto":
+            count = min(count, ceiling)
+        request = "auto"
+    request = request or default
+    if kind == "client" and request == "auto":
+        slots = int(os.environ.get("MMC_CLIENT_SLOTS") or 1) if sys.platform.startswith("linux") else 1
+        if not 1 <= slots <= 16:
+            raise ValueError("MMC_CLIENT_SLOTS must be between 1 and 16")
+        count = min(count, slots)
+    return workers(request, count, kind, root)
+
+
 @contextmanager
 def workers(request, count, kind, root=ROOT):
     """Borrow spare CPU slots across checkouts. Never queue the foreground worker."""
