@@ -1,4 +1,4 @@
-mods target/mods/alex_lightning_cow_probe.mmc
+mods target/mods/alex_lightning_cow_probe.mmc target/mods/alex_lightning_after_probe.mmc
 # Real Survival channeling trident under open sky; no console grant ever qualifies.
 datapack tests/fixtures/alexs-mobs-bolt-attribution bolt_attribution
 start
@@ -37,6 +37,7 @@ await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:squ
 cmd tick sprint 24t
 await 20 commands\.tick\.sprint\.report
 await-cmd 12 bolt cow callbacks ordinary=1 removed=0 && bolt_probe_counts
+await-cmd 12 bolt follower deliveries=1 && bolt_follower_counts
 bot quit
 reject-log (?i)panicked|trapped|failed to register
 stop

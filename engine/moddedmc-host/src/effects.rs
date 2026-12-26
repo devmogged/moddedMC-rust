@@ -3020,17 +3020,32 @@ fn before_victim(
         return false;
     }
     let bolt: &dyn EntityBase = bolt;
-    callbacks.iter().any(|&(registered, callback)| {
-        // SAFETY: only this entity's registered species subscribers get live synchronous borrows.
-        registered == kind
-            && unsafe {
-                callback(
-                    ptr::from_ref(world).cast(),
-                    ptr::from_ref(&victim).cast(),
-                    ptr::from_ref(&bolt).cast(),
-                )
-            }
-    })
+    for &(registered, callback) in callbacks.iter() {
+        if registered != kind {
+            continue;
+        }
+        // One mod may retire the actor then decline. The engine revalidates after
+        // this dispatcher, but no second mod should receive that obsolete borrow.
+        let entity = victim.get_entity();
+        if entity.is_removed()
+            || !world
+                .get_entity_by_id(entity.entity_id)
+                .is_some_and(|live| ptr::addr_eq(live.as_ref(), victim))
+        {
+            return false;
+        }
+        // SAFETY: this matching subscriber receives synchronous live borrows.
+        if unsafe {
+            callback(
+                ptr::from_ref(world).cast(),
+                ptr::from_ref(&victim).cast(),
+                ptr::from_ref(&bolt).cast(),
+            )
+        } {
+            return true;
+        }
+    }
+    false
 }
 
 pub static LIGHTNING: abi::LightningV1 = abi::LightningV1 {
