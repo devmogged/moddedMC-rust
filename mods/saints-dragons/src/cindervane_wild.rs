@@ -865,7 +865,7 @@ mod parent_search_tests {
         let sample = |id| {
             let (female, x) = match id {
                 697 => (false, 1.0), // closer male is not a fallback
-                698 => return None, // wrong kind, juvenile, dead or unavailable
+                698 => return None,  // wrong kind, juvenile, dead or unavailable
                 699 => (true, 3.0),
                 700 => (false, 15.0), // far assigned adult wins, regardless of sex
                 _ => (true, 10.0),
