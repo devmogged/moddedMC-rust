@@ -380,6 +380,7 @@ impl Server {
                     )
                 })?;
         }
+        scenario.stage_datapacks(&dir)?;
         let pack_fixture = if scenario.one_tunnel_pack {
             PackFixture::RefusedLoopback
         } else {

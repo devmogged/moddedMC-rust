@@ -8,6 +8,8 @@ use regex::Regex;
 
 use crate::oracle;
 
+mod datapack;
+
 pub type Position = [i32; 3];
 
 #[derive(Clone, Copy, Debug)]
@@ -90,6 +92,7 @@ pub struct Scenario {
     pub ids: BTreeMap<String, String>,
     pub server_fixtures: Vec<Fixture>,
     pub client_fixtures: Vec<Fixture>,
+    datapack_fixtures: Vec<datapack::DatapackFixture>,
     pub steps: Vec<Step>,
     pub allows: Vec<Allow>,
 }
@@ -104,6 +107,7 @@ struct Parser {
     ids: BTreeMap<String, String>,
     server_fixtures: Vec<Fixture>,
     client_fixtures: Vec<Fixture>,
+    datapack_fixtures: Vec<datapack::DatapackFixture>,
     explicit_rules: bool,
     started: bool,
     stopped: bool,
@@ -151,6 +155,7 @@ fn parse_mode(text: &str, client_mode: bool) -> Result<Scenario, String> {
     }) {
         return Err("scenario must contain at least one snapshot, probe, or assertion".into());
     }
+    datapack::validate_layout(&parser.datapack_fixtures)?;
     Ok(Scenario {
         seed: parser.seed.unwrap_or(12345),
         area: parser.area.ok_or("scenario requires an area")?,
@@ -159,6 +164,7 @@ fn parse_mode(text: &str, client_mode: bool) -> Result<Scenario, String> {
         ids: parser.ids,
         server_fixtures: parser.server_fixtures,
         client_fixtures: parser.client_fixtures,
+        datapack_fixtures: parser.datapack_fixtures,
         steps: parser.steps,
         allows: parser.allows,
     })
@@ -301,6 +307,9 @@ impl Parser {
                     return Err("idmap entries must be one to one".into());
                 }
                 self.ids.insert(subject.into(), reference.into());
+            }
+            "datapack-file" if !self.client_mode => {
+                datapack::add(&mut self.datapack_fixtures, rest)?;
             }
             "world-file" | "config-file" | "client-config-file" if self.client_mode => {
                 let root = if verb == "world-file" {
