@@ -1,0 +1,70 @@
+# Paid saved claim and whole-event admission. Run only in a fresh isolated test world.
+# Vanilla marker actors differentiate denying the whole event from a block-only filter.
+mods target\mods\recruits.mmc
+config-file ../fixtures/recruits-territory-events/protected.json recruits/server.json
+start
+expect moddedmc: loaded recruits
+cmd forceload add 1024 1024 1080 1039
+await-cmd 60 ^Test passed$ && execute if loaded 1032 201 1032 if loaded 1074 201 1032
+cmd fill 1028 200 1029 1038 200 1036 minecraft:obsidian
+cmd fill 1067 200 1029 1078 200 1036 minecraft:obsidian
+cmd fill 1028 201 1029 1038 207 1036 minecraft:air
+cmd fill 1067 201 1029 1078 207 1036 minecraft:air
+botstart alice
+await 20 \[bot\] joined as alice
+bot physics manual
+await 10 \[bot\] did: physics manual
+cmd gamemode survival alice
+cmd tp alice 1032.5 201 1032.5
+cmd item replace entity alice hotbar.0 with minecraft:emerald 64
+await-cmd 15 Found 64 matching item && clear alice minecraft:emerald 0
+bot cmd recruitsclaim create Garden
+await 20 Created claim #[0-9]+ Garden
+bot cmd recruitsclaim inspect
+await 20 Garden: 25 chunks;.*explosion protection true
+await-cmd 15 No items were found && clear alice minecraft:emerald 0
+cmd tp alice 1038.5 206 1035.5
+cmd summon minecraft:iron_golem 1034.5 201 1032.5 {NoAI:1b,PersistenceRequired:1b,Tags:["garden_marker"]}
+await-cmd 15 entity data: 100\.0f$ && data get entity @e[type=minecraft:iron_golem,tag=garden_marker,limit=1] Health
+cmd setblock 1032 201 1034 minecraft:glass
+await-cmd 10 ^Test passed$ && execute if block 1032 201 1034 minecraft:glass
+cmd tick freeze
+await 15 The game is frozen
+cmd summon minecraft:tnt 1032.5 201.1 1032.5 {fuse:1s,explosion_power:4.0f,Tags:["garden_event"]}
+await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:tnt,tag=garden_event]
+cmd tick step 8
+await-cmd 20 ^Test passed$ && execute unless entity @e[type=minecraft:tnt,tag=garden_event]
+await-cmd 15 entity data: 100\.0f$ && data get entity @e[type=minecraft:iron_golem,tag=garden_marker,limit=1] Health
+await-cmd 10 ^Test passed$ && execute if block 1032 201 1034 minecraft:glass
+cmd tick unfreeze
+# Center in the adjacent unclaimed chunk: actual effects run, but the prior per-cell protection stays.
+cmd summon minecraft:iron_golem 1074.5 201 1032.5 {NoAI:1b,PersistenceRequired:1b,Tags:["edge_marker"]}
+await-cmd 15 entity data: 100\.0f$ && data get entity @e[type=minecraft:iron_golem,tag=edge_marker,limit=1] Health
+cmd setblock 1071 201 1034 minecraft:glass
+cmd setblock 1073 201 1034 minecraft:glass
+await-cmd 15 ^Test passed$ && execute if block 1071 201 1034 minecraft:glass if block 1073 201 1034 minecraft:glass
+cmd summon minecraft:tnt 1072.5 201.1 1032.5 {fuse:1s,explosion_power:4.0f}
+await-cmd 20 ^Test passed$ && execute if block 1071 201 1034 minecraft:glass if block 1073 201 1034 minecraft:air
+await-cmd 20 ^Test passed$ && execute if entity @e[type=minecraft:iron_golem,tag=edge_marker,limit=1] unless entity @e[type=minecraft:iron_golem,tag=edge_marker,nbt={Health:100.0f}]
+cmd save-all flush
+await 40 Saved the game
+config-update ../fixtures/recruits-territory-events/defaults.json recruits/server.json
+bot quit
+stop
+start
+expect moddedmc: loaded recruits
+cmd forceload add 1024 1024 1080 1039
+await-cmd 60 ^Test passed$ && execute if loaded 1032 201 1032
+botstart alice
+await 20 \[bot\] joined as alice
+cmd tp alice 1038.5 206 1035.5
+bot cmd recruitsclaim inspect
+await 20 Garden: 25 chunks;.*explosion protection false
+await-cmd 15 entity data: 100\.0f$ && data get entity @e[type=minecraft:iron_golem,tag=garden_marker,limit=1] Health
+await-cmd 10 ^Test passed$ && execute if block 1032 201 1034 minecraft:glass
+cmd summon minecraft:tnt 1032.5 201.1 1032.5 {fuse:1s,explosion_power:4.0f}
+await-cmd 20 ^Test passed$ && execute if block 1032 201 1034 minecraft:air
+await-cmd 20 ^Test passed$ && execute if entity @e[type=minecraft:iron_golem,tag=garden_marker,limit=1] unless entity @e[type=minecraft:iron_golem,tag=garden_marker,nbt={Health:100.0f}]
+bot quit
+stop
+reject-log (?i)panicked|\[bot\] error|invalid server\.json

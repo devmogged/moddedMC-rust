@@ -1,3 +1,5 @@
+mod territory;
+
 use moddedmc_api::{
     Command, InterfaceUnavailable, Mod, Pos, RegistrationError, Registry,
     content::{self, WorldExtension},
@@ -10,9 +12,13 @@ impl Mod for Fixture {
     }
     fn register(&self, registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
         registry.add_command("abi_tnt_test", "Check TNT fire and destruction", 0)?;
-        registry.add_command("abi_tnt_persisted", "Check saved explosion damage", 1)
+        registry.add_command("abi_tnt_persisted", "Check saved explosion damage", 1)?;
+        territory::register(registry)
     }
     fn command(&self, tag: u64, command: Command<'_>) -> i32 {
+        if (10..=12).contains(&tag) {
+            return territory::run(tag, &command);
+        }
         let passed = content::require()
             .ok()
             .and_then(|api| {
