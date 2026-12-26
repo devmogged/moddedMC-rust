@@ -143,6 +143,7 @@ pub static EQUIPMENT: abi::EquipmentV1 = abi::EquipmentV1 {
     on_player_equipment_admission,
     living_slot_stack,
     wear_armor_slot,
+    on_successful_weapon_wear,
 };
 
 unsafe extern "C" fn powder_snow_boot_marker(reg: Reg, marker: Str) -> i32 {
@@ -445,6 +446,7 @@ pub enum Hook {
     Worn(abi::WornHurtFn),
     Weapon(abi::WeaponHitFn),
     SuccessfulWeapon(abi::SuccessfulWeaponHitFn),
+    SuccessfulWeaponWear(abi::SuccessfulWeaponWearFn),
     Blocking(abi::BlockingHurtFn),
     CausingWeapon(abi::WeaponHitFn),
     BlockingDuration(i32),
@@ -464,6 +466,7 @@ struct Hooks {
     worn: HashMap<String, abi::WornHurtFn>,
     weapon: HashMap<String, abi::WeaponHitFn>,
     successful_weapon: HashMap<String, abi::SuccessfulWeaponHitFn>,
+    successful_weapon_wear: HashMap<String, abi::SuccessfulWeaponWearFn>,
     blocking: HashMap<String, abi::BlockingHurtFn>,
     causing_weapon: HashMap<String, abi::WeaponHitFn>,
     spawn: HashMap<String, Vec<abi::SpawnEquipmentFn>>,
@@ -479,6 +482,27 @@ struct Hooks {
 
 static HOOKS: Mutex<Option<Hooks>> = Mutex::new(None);
 
+fn duplicate_item_hook(id: &str, staged: Hook, item: &str, hook: Hook) -> bool {
+    id == item
+        && matches!(
+            (staged, hook),
+            (Hook::Worn(_), Hook::Worn(_))
+                | (Hook::Weapon(_), Hook::Weapon(_))
+                | (
+                    Hook::SuccessfulWeapon(_) | Hook::SuccessfulWeaponWear(_),
+                    Hook::SuccessfulWeapon(_) | Hook::SuccessfulWeaponWear(_)
+                )
+                | (Hook::Blocking(_), Hook::Blocking(_))
+                | (Hook::CausingWeapon(_), Hook::CausingWeapon(_))
+                | (Hook::BlockingDuration(_), Hook::BlockingDuration(_))
+                | (Hook::BlockingItem(_), Hook::BlockingItem(_))
+                | (Hook::EquipmentDrop(_), Hook::EquipmentDrop(_))
+                | (Hook::EquipmentDropChance(_), Hook::EquipmentDropChance(_))
+                | (Hook::EquipmentConversion(_), Hook::EquipmentConversion(_))
+                | (Hook::PlayerAdmission(_), Hook::PlayerAdmission(_))
+        )
+}
+
 /// Stage `hook` for one of the registering mod's own content items.
 unsafe fn stage(reg: Reg, item: Str, hook: Hook) -> i32 {
     // SAFETY: the host owns staging and the item id is borrowed for this call.
@@ -488,23 +512,10 @@ unsafe fn stage(reg: Reg, item: Str, hook: Hook) -> i32 {
     {
         return code::INVALID_DEFINITION;
     }
-    let duplicate = staging.equipment.iter().any(|(id, staged)| {
-        id == item
-            && matches!(
-                (staged, hook),
-                (Hook::Worn(_), Hook::Worn(_))
-                    | (Hook::Weapon(_), Hook::Weapon(_))
-                    | (Hook::SuccessfulWeapon(_), Hook::SuccessfulWeapon(_))
-                    | (Hook::Blocking(_), Hook::Blocking(_))
-                    | (Hook::CausingWeapon(_), Hook::CausingWeapon(_))
-                    | (Hook::BlockingDuration(_), Hook::BlockingDuration(_))
-                    | (Hook::BlockingItem(_), Hook::BlockingItem(_))
-                    | (Hook::EquipmentDrop(_), Hook::EquipmentDrop(_))
-                    | (Hook::EquipmentDropChance(_), Hook::EquipmentDropChance(_))
-                    | (Hook::EquipmentConversion(_), Hook::EquipmentConversion(_))
-                    | (Hook::PlayerAdmission(_), Hook::PlayerAdmission(_))
-            )
-    });
+    let duplicate = staging
+        .equipment
+        .iter()
+        .any(|(id, staged)| duplicate_item_hook(id, *staged, item, hook));
     if duplicate {
         return code::DUPLICATE_ID;
     }
@@ -676,6 +687,15 @@ unsafe extern "C" fn on_successful_weapon_hit(
 ) -> i32 {
     // SAFETY: forwarded from the caller.
     unsafe { stage(reg, item, Hook::SuccessfulWeapon(callback)) }
+}
+
+unsafe extern "C" fn on_successful_weapon_wear(
+    reg: Reg,
+    item: Str,
+    callback: abi::SuccessfulWeaponWearFn,
+) -> i32 {
+    // SAFETY: forwarded from the caller.
+    unsafe { stage(reg, item, Hook::SuccessfulWeaponWear(callback)) }
 }
 
 unsafe extern "C" fn on_blocking_hit_with_damage(
@@ -1025,6 +1045,9 @@ pub fn register(staged: Vec<(String, Hook)>) {
             Hook::SuccessfulWeapon(callback) => {
                 hooks.successful_weapon.insert(item, callback);
             }
+            Hook::SuccessfulWeaponWear(callback) => {
+                hooks.successful_weapon_wear.insert(item, callback);
+            }
             Hook::Blocking(callback) => {
                 hooks.blocking.insert(item, callback);
             }
@@ -1244,6 +1267,69 @@ pub fn successful_weapon_hit(item: &str, attacker: &Player, target: &dyn EntityB
             ptr::from_ref(&attacker).cast(),
             ptr::from_ref(&target).cast(),
             damage,
+        );
+    }
+}
+
+pub fn observes_successful_weapon_wear(item: &str) -> bool {
+    lock(&HOOKS)
+        .as_ref()
+        .is_some_and(|hooks| hooks.successful_weapon_wear.contains_key(item))
+}
+
+pub fn successful_weapon_wear(
+    item: &str,
+    attacker: &Player,
+    target: &dyn EntityBase,
+    damage: f32,
+    outcome: &pumpkin_core::item::MeleeWearOutcome,
+    accepted_world: &Arc<World>,
+) {
+    use pumpkin_core::item::MeleeWearOutcome;
+
+    let Some(callback) = lock(&HOOKS)
+        .as_ref()
+        .and_then(|hooks| hooks.successful_weapon_wear.get(item).copied())
+    else {
+        return;
+    };
+    if !Arc::ptr_eq(accepted_world, &attacker.world())
+        || !Arc::ptr_eq(accepted_world, &target.get_entity().world.load_full())
+        || attacker.living_entity.entity.is_removed()
+        || target.get_entity().is_removed()
+    {
+        return;
+    }
+    let saved = match outcome {
+        MeleeWearOutcome::Surviving(stack) => stack
+            .to_nbt()
+            .map(|tag| Nbt::from(tag).write_canonical())
+            .filter(|bytes| (1..=abi::MAX_STACK_BYTES).contains(&bytes.len())),
+        MeleeWearOutcome::Broken
+        | MeleeWearOutcome::Unavailable
+        | MeleeWearOutcome::LegacyRegion => None,
+    };
+    let outcome = match outcome {
+        MeleeWearOutcome::Surviving(_) if saved.is_some() => abi::MELEE_WEAR_SURVIVING,
+        MeleeWearOutcome::Broken => abi::MELEE_WEAR_BROKEN,
+        MeleeWearOutcome::LegacyRegion => abi::MELEE_WEAR_LEGACY_REGION,
+        _ => abi::MELEE_WEAR_UNAVAILABLE,
+    };
+    let bytes = saved
+        .as_ref()
+        .map_or(Str::EMPTY, |value| Str::new(value.as_ref()));
+    let attacker: &dyn EntityBase = attacker;
+    // SAFETY: world, actual entities, item id and the native committed snapshot
+    // are borrowed for this synchronous observation, not retained by the host.
+    unsafe {
+        callback(
+            ptr::from_ref(accepted_world.as_ref()).cast(),
+            Str::new(item.as_bytes()),
+            ptr::from_ref(&attacker).cast(),
+            ptr::from_ref(&target).cast(),
+            damage,
+            outcome,
+            bytes,
         );
     }
 }
@@ -1923,5 +2009,40 @@ impl EventRwHandler<EntityDamageEvent> for WornHurtHandler {
                 }
             }
         })
+    }
+}
+
+#[cfg(test)]
+mod successful_weapon_wear_tests {
+    use super::*;
+
+    unsafe extern "C" fn legacy(
+        _: abi::WorldRef,
+        _: Str,
+        _: abi::EntityRef,
+        _: abi::EntityRef,
+        _: f32,
+    ) {
+    }
+
+    unsafe extern "C" fn post(
+        _: abi::WorldRef,
+        _: Str,
+        _: abi::EntityRef,
+        _: abi::EntityRef,
+        _: f32,
+        _: u8,
+        _: Str,
+    ) {
+    }
+
+    #[test]
+    fn same_owned_weapon_cannot_register_both_success_phases() {
+        let old = Hook::SuccessfulWeapon(legacy);
+        let new = Hook::SuccessfulWeaponWear(post);
+        assert!(duplicate_item_hook("demo:club", old, "demo:club", new));
+        assert!(duplicate_item_hook("demo:club", new, "demo:club", old));
+        assert!(duplicate_item_hook("demo:club", new, "demo:club", new));
+        assert!(!duplicate_item_hook("demo:club", old, "demo:spear", new));
     }
 }

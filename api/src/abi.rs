@@ -15313,6 +15313,24 @@ pub type SuccessfulWeaponHitFn = unsafe extern "C" fn(
     damage_dealt: f32,
 );
 
+pub const MELEE_WEAR_SURVIVING: u8 = 0;
+pub const MELEE_WEAR_BROKEN: u8 = 1;
+pub const MELEE_WEAR_UNAVAILABLE: u8 = 2;
+pub const MELEE_WEAR_LEGACY_REGION: u8 = 3;
+
+/// An accepted living hit: direct post-wear, or legacy multipart pre-wear.
+/// A surviving stack is the committed or verified untouched canonical stack.
+/// All other outcomes lend empty bytes. The snapshot is read-only.
+pub type SuccessfulWeaponWearFn = unsafe extern "C" fn(
+    world: WorldRef,
+    item: Str,
+    attacker: EntityRef,
+    target: EntityRef,
+    damage_dealt: f32,
+    outcome: u8,
+    surviving_stack: Str,
+);
+
 /// A living entity is blocking with the registered item when damage arrives.
 /// Attacker is nullable; direct reports whether cause and direct source coincide.
 /// Return additional durability damage for the active item, before native blocking.
@@ -15421,6 +15439,8 @@ pub struct EquipmentV1 {
     pub living_slot_stack: unsafe extern "C" fn(EntityRef, i32, Sink) -> bool,
     /// Apply native durability only to the same four-slot armor stack the caller observed.
     pub wear_armor_slot: unsafe extern "C" fn(EntityRef, i32, Str, u32) -> bool,
+    /// Observe direct post-wear or the original accepted multipart pre-wear phase.
+    pub on_successful_weapon_wear: unsafe extern "C" fn(Reg, Str, SuccessfulWeaponWearFn) -> i32,
 }
 
 /// Borrowed profile name, UUID, exact stack NBT and stable equipment slot index.
