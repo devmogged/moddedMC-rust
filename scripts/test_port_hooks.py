@@ -124,6 +124,89 @@ class BindingSelectionTest(unittest.TestCase):
         for owner in ("Client", "Truncated", "Overload"):
             self.assertNotIn("effect_candidates", result[f"demo/{owner}.use()V"])
 
+    def test_exact_helper_effects_do_not_change_registration_or_claim_runtime(self):
+        root = "demo/Hook.apply()V"
+        helper = "demo/Helper.apply()V"
+        client = "demo/Client.apply()V"
+        disabled = "demo/Disabled.apply()V"
+        effect = "net/minecraft/server/level/ServerPlayer.clearFire()V"
+        exhaustion = "net/minecraft/server/level/ServerPlayer.causeFoodExhaustion(F)V"
+        hook = dict(owner="demo/Hook", method="apply()V", kind="override", targets=["event"])
+        row = dict(hooks=[hook], modules={"demo/Disabled": {"enabledByDefault": False}},
+                   _effect_access={
+                       root: dict(refs=[helper, client, disabled], owner="demo/Hook", client_only=False),
+                       helper: dict(refs=[effect, root], owner="demo/Helper", client_only=False),
+                       client: dict(refs=[exhaustion], owner="demo/Client", client_only=True),
+                       disabled: dict(refs=[exhaustion], owner="demo/Disabled", client_only=False),
+                   })
+        row["triage"] = port_hooks.triage(row, {"event": dict(candidate="sdk.hook")})
+        port_hooks.bind_helper_effects(row)
+        info = row["triage"][root]
+        self.assertEqual(info["operations"], ["sdk.hook"])
+        self.assertEqual(info["evidence"], "unobserved")
+        self.assertEqual(info["effect_candidates"], ["moddedmc:mobs.set_on_fire"])
+        self.assertEqual(info["effect_helper_paths"]["moddedmc:mobs.set_on_fire"],
+                         dict(via=[helper], call=effect))
+        # Effects remain candidates even when a general hook scenario is linked.
+        row["actions"] = {root: dict(mechanic={"heading": "Demo", "label": "Damage"},
+                                     scenarios=["ordinary-hook"])}
+        row["triage"][root]["evidence"] = "linked"
+        plan = dict(port_plan.body_effect_plan(row))[root]
+        self.assertEqual(plan["evidence"], "candidate_only")
+        self.assertEqual(plan["hook_scenarios"], ["ordinary-hook"])
+        self.assertEqual(plan["helper_paths"], info["effect_helper_paths"])
+
+    def test_static_callback_effect_is_not_attributed_to_registration_or_sibling_listener(self):
+        root = "demo/Registration.setup()V"
+        callback = "demo/Registration.allowed(Ljava/lang/String;)Z"
+        hint = "Ldemo/Registration;allowed(Ljava/lang/String;)Z"
+        helper = "demo/Helper.check()Z"
+        effect = "net/minecraft/server/level/ServerPlayer.clearFire()V"
+        hooks = [
+            dict(owner="demo/Registration", method="setup()V", kind="listener",
+                 targets=["allow"], callback_hint=hint),
+            dict(owner="demo/Registration", method="setup()V", kind="listener",
+                 targets=["other"], callback_hint="Ldemo/Registration;other()V"),
+        ]
+        row = dict(port="demo", hooks=hooks, registrations=[],
+                   _effect_access={
+                       callback: dict(refs=[helper], owner="demo/Registration", client_only=False),
+                       helper: dict(refs=[effect], owner="demo/Helper", client_only=False),
+                   },
+                   _listener_effect_access={
+                       root: [dict(target="allow", callback=callback, hint=hint, client_only=False)],
+                   })
+        row["triage"] = port_hooks.triage(row, {})
+        port_hooks.bind_helper_effects(row)
+        entry = row["triage"][root]
+        self.assertNotIn("effect_candidates", entry)
+        link, = entry["listener_effects"]
+        self.assertEqual(link["sdk"], ["moddedmc:mobs.set_on_fire"])
+        self.assertEqual(link["paths"]["moddedmc:mobs.set_on_fire"],
+                         dict(via=[callback, helper], call=effect))
+        self.assertEqual(link["evidence"], "candidate_only")
+        self.assertEqual(entry["evidence"], "unobserved")
+        plan = dict(port_plan.body_effect_plan(row))[root]
+        self.assertEqual(plan["sdk"], [])
+        self.assertEqual(plan["listener_callbacks"], [link])
+        port_hooks.select([row], ["moddedmc:mobs.set_on_fire"])
+        self.assertEqual(row["hooks"], [hooks[0]])
+
+    def test_helper_effect_depth_limit_never_manufactures_a_complete_path(self):
+        root = "demo/Hook.apply()V"
+        nodes = [f"demo/Helper{i}.apply()V" for i in range(5)]
+        effect = "net/minecraft/server/level/ServerPlayer.clearFire()V"
+        owner = lambda m: m.partition(".")[0]
+        graph = {a: dict(refs=[b], owner=owner(a), client_only=False)
+                 for a, b in zip([root, *nodes], [*nodes, effect])}
+        row = dict(hooks=[dict(owner="demo/Hook", method="apply()V", kind="override", targets=["event"])],
+                   _effect_access=graph)
+        row["triage"] = port_hooks.triage(row, {"event": dict(candidate="sdk.hook")})
+        port_hooks.bind_helper_effects(row)
+        info = row["triage"][root]
+        self.assertEqual(info["effect_helper_review"], "incomplete")
+        self.assertNotIn("effect_candidates", info)
+
     def test_triage_separates_release_defaults_from_review_and_live_proof(self):
         hooks = [dict(owner="demo/" + owner, method="apply()V", targets=["event"], phase="play")
                  for owner in ("On", "Off", "Overlap", "Ordinary", "Client", "Stale", "Mixed")]
@@ -338,6 +421,88 @@ class BindingSelectionTest(unittest.TestCase):
 
 
 class HookTest(JavaFixture):
+    def test_helper_effect_reader_resolves_static_and_private_not_virtual_calls(self):
+        sources = dict(SOURCES)
+        sources.update({
+            "net/minecraft/server/level/ServerPlayer": """public class ServerPlayer {
+                public void clearFire() {}
+                public void causeFoodExhaustion(float amount) {}
+            }""",
+            "net/minecraftforge/eventbus/api/IEventBus": """
+                public interface IEventBus {
+                    <T> void addListener(java.util.function.Consumer<T> callback);
+                    <T> void addListener(java.util.function.Consumer<T> callback, String note);
+                    void register(Object listener);
+                }""",
+            "demo/EffectLeaf": """public class EffectLeaf {
+                static void clear(net.minecraft.server.level.ServerPlayer player) {
+                    player.clearFire();
+                }
+                void unrelated(net.minecraft.server.level.ServerPlayer player) {
+                    player.causeFoodExhaustion(1.0f);
+                }
+            }""",
+            "demo/EffectHook": """
+                import net.neoforged.bus.api.SubscribeEvent;
+                import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent.RightClickBlock;
+                import net.minecraft.server.level.ServerPlayer;
+                class EffectHook {
+                    @SubscribeEvent(receiveCanceled=false) public void apply(RightClickBlock event) {
+                        exact(new ServerPlayer());
+                        new EffectLeaf().unrelated(new ServerPlayer());
+                    }
+                    private void exact(ServerPlayer player) { EffectLeaf.clear(player); }
+                    static void listener(String text) { EffectLeaf.clear(new ServerPlayer()); }
+                    void setup() {
+                        net.fabricmc.fabric.api.event.player.UseBlockCallback.EVENT.register(EffectHook::listener);
+                    }
+                    static void commands(net.minecraftforge.event.RegisterCommandsEvent event) {
+                        EffectLeaf.clear(new ServerPlayer());
+                    }
+                    void trailing(net.minecraftforge.eventbus.api.IEventBus bus, String note) {
+                        bus.addListener(EffectHook::commands, note);
+                    }
+                    void captured(String note) {
+                        net.fabricmc.fabric.api.event.player.UseBlockCallback.EVENT.register(text -> {
+                            if (note.equals(text)) EffectLeaf.clear(new ServerPlayer());
+                        });
+                    }
+                }""",
+        })
+        self.compile_fixture(sources)
+        jar = self.root / "helper-effects.jar"
+        with zipfile.ZipFile(jar, "w") as archive:
+            for path in (self.root / "demo").glob("Effect*.class"):
+                archive.write(path, "demo/" + path.name)
+        row, = port_hooks.report([dict(port="demo", jar=str(jar))])["releases"]
+        site = ("demo/EffectHook.apply("
+                "Lnet/neoforged/neoforge/event/entity/player/PlayerInteractEvent$RightClickBlock;)V")
+        info = row["triage"][site]
+        self.assertEqual(info["effect_candidates"], ["moddedmc:mobs.set_on_fire"])
+        self.assertEqual(info["effect_helper_paths"]["moddedmc:mobs.set_on_fire"]["via"], [
+            "demo/EffectHook.exact(Lnet/minecraft/server/level/ServerPlayer;)V",
+            "demo/EffectLeaf.clear(Lnet/minecraft/server/level/ServerPlayer;)V",
+        ])
+        self.assertEqual(info["evidence"], "unobserved")
+        setup = "demo/EffectHook.setup()V"
+        registered, = row["triage"][setup]["listener_effects"]
+        self.assertEqual(registered["target"], FABRIC + ".EVENT")
+        self.assertEqual(registered["paths"]["moddedmc:mobs.set_on_fire"]["via"], [
+            "demo/EffectHook.listener(Ljava/lang/String;)V",
+            "demo/EffectLeaf.clear(Lnet/minecraft/server/level/ServerPlayer;)V",
+        ])
+        self.assertNotIn("effect_candidates", row["triage"][setup])
+        # The legacy registration hints stay visible; neither an intervening
+        # load/non-final callback nor a captured receiver is a stronger proof.
+        trailing = "demo/EffectHook.trailing(Lnet/minecraftforge/eventbus/api/IEventBus;Ljava/lang/String;)V"
+        captured = "demo/EffectHook.captured(Ljava/lang/String;)V"
+        for uncertain in (trailing, captured):
+            self.assertIn(uncertain, row["triage"])
+            self.assertNotIn("listener_effects", row["triage"][uncertain])
+        # Filtering by a body-effect hint must not create a new hook declaration.
+        port_hooks.select([row], ["moddedmc:mobs.set_on_fire"])
+        self.assertEqual(set(port_actions.key(hook) for hook in row["hooks"]), {site, setup})
+
     def test_override_contract_binds_only_the_exact_parent_and_signature(self):
         self.compile_fixture({
             "demo/Wait": "public abstract class Wait { protected abstract boolean matches(int count); }",

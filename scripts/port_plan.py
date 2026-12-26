@@ -430,6 +430,30 @@ def generated(entry, goals, *, products=None, peers=None, settings_bindings=None
         yield row
 
 
+def body_effect_plan(events):
+    """A candidate path and existing hook evidence are independent facts."""
+    for site, triage in sorted(events.get("triage", {}).items()):
+        if not any(triage.get(key) for key in ("effect_candidates", "effect_helper_review", "listener_effects")):
+            continue
+        entry = dict(activity=triage["activity"], hook_evidence=triage["evidence"],
+                     evidence="candidate_only", sdk=triage.get("effect_candidates", []))
+        if paths := triage.get("effect_helper_paths"):
+            entry["helper_paths"] = paths
+        if review := triage.get("effect_helper_review"):
+            entry["helper_review"] = review
+        if listeners := triage.get("listener_effects"):
+            entry["listener_callbacks"] = listeners
+        # These are linked to the hook, never evidence that the candidate effect
+        # was observed in the linked scenario.
+        if triage["evidence"] != "stale":
+            action = events.get("actions", {}).get(site, {})
+            if mechanic := action.get("mechanic"):
+                entry["hook_mechanic"] = mechanic
+            if scenarios := action.get("scenarios"):
+                entry["hook_scenarios"] = scenarios
+        yield site, entry
+
+
 def item_ray_plan(events):
     """A review queue, not a list of verified vanilla behaviour."""
     for site, entry in events.get("triage", {}).items():
@@ -652,6 +676,8 @@ def _build(data, native, entries):
             drift.append(dict(problem, port=port))
             outputs.append(problem)
         event_counts["client_only"] = sum(hook["client_only"] for hook in events["hooks"])
+        if body_effects := dict(body_effect_plan(events)):
+            event_counts["body_effects"] = body_effects
         if rays := dict(item_ray_plan(events)):
             event_counts["item_rays"] = rays
         bindings = dict(setting_read_plan(events, settings))
