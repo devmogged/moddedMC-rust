@@ -11,7 +11,8 @@ from unittest.mock import patch
 from zipfile import ZipFile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from stage_release_assets import PIES, PORT, PREFIX, SUFFIXES, TEXTURES, bundled, preflight, stage, verify
+from stage_release_assets import (PIES, PORT, PREFIX, SUFFIXES, TEXTURES, bundled,
+                                  preflight, read_release, require_members, stage, verify)
 
 
 class PieAssetsTest(unittest.TestCase):
@@ -56,6 +57,39 @@ class PieAssetsTest(unittest.TestCase):
             digest = hashlib.sha256(jar.read_bytes()).hexdigest()
             with self.assertRaisesRegex(ValueError, "duplicate: .*pie_side.png; empty or oversized: .*pie_bottom.png"):
                 preflight(jar, digest, TEXTURES.values())
+
+    def test_preflight_rejects_hidden_required_path_alias(self):
+        side = TEXTURES["side"]
+        alias = side + "Xhidden"
+        raw = self.pack({TEXTURES["bottom"]: b"bottom", alias: b"side"}).getvalue()
+        self.assertEqual(raw.count(alias.encode()), 2)
+        raw = raw.replace(alias.encode(), side.encode() + b"\x00hidden")
+        with TemporaryDirectory() as directory:
+            jar = Path(directory) / "synthetic.jar"
+            jar.write_bytes(raw)
+            with self.assertRaisesRegex(ValueError, "noncanonical required path"):
+                preflight(jar, hashlib.sha256(raw).hexdigest(), TEXTURES.values())
+        with self.assertRaisesRegex(ValueError, "noncanonical pack member"):
+            verify(BytesIO(raw), self.files, served=True)
+
+    def test_release_changed_in_place_during_selected_reads_is_rejected(self):
+        with TemporaryDirectory() as directory:
+            jar = Path(directory) / "synthetic.jar"
+            jar.write_bytes(self.pack(self.files).getvalue())
+            with ZipFile(jar, "a") as archive:
+                archive.comment = b"old-comment"
+            digest = hashlib.sha256(jar.read_bytes()).hexdigest()
+
+            def mutate(archive, required):
+                members = require_members(archive, required)
+                with jar.open("r+b") as source:
+                    source.seek(-len(b"old-comment"), 2)
+                    source.write(b"new-comment")
+                return members
+
+            with patch("stage_release_assets.require_members", side_effect=mutate):
+                with self.assertRaisesRegex(ValueError, "changed while verifying"):
+                    read_release(jar, digest, TEXTURES.values())
 
     def test_staging_agrees_with_preflight_without_alternate_sources(self):
         png = {name: b"\x89PNG\r\n\x1a\n" + blob for name, blob in self.files.items()}
@@ -144,6 +178,8 @@ class PieAssetsTest(unittest.TestCase):
             verify(native, self.files, served=True)
 
     def test_rejects_missing_and_replaced_art(self):
+        with self.assertRaisesRegex(ValueError, "expected both exact pie textures"):
+            verify(self.pack(self.files), {TEXTURES["side"]: self.files[TEXTURES["side"]]}, served=True)
         with self.assertRaisesRegex(ValueError, "missing"):
             verify(self.pack({}), self.files, served=True)
         with self.assertRaisesRegex(ValueError, "wrong texture bytes"):

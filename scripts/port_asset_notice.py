@@ -18,6 +18,8 @@ def verify(archive, mod_id, expected, *, served):
         if counts[name] != 1:
             raise ValueError(f"duplicate notice: {name}")
         entry = archive.getinfo(name)
+        if entry.orig_filename != entry.filename:
+            raise ValueError(f"noncanonical notice path: {name}")
         if entry.file_size == len(expected) and archive.read(entry) == expected:
             return name
         if not served:
