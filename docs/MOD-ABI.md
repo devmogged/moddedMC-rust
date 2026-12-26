@@ -10461,6 +10461,16 @@ Request `interaction::require_mob_containers()` during initialization.
   The SDK returns the physical hand for follow-up effects on success.
   The ABI result is 1 for main hand, 0 for offhand and -1 on failure.
 
+A unique filled pet container can opt into `interaction::require_single_use_mob_containers()`.
+It size-checks the optional appended `release_single_use` field; the old table and renewable
+Creative bucket route remain intact. The opted-in release requires nonempty saved root bytes,
+restores the original saved identity and transforms the same single held container in all supported
+game modes, including Creative. A canonically unchanged held replacement is refused; the caller
+must supply the genuinely cleared container. Both policies also support the actual borrowed air-use hand
+through `release_in_air`; callers still choose permitted destination and species. Older hosts
+without the tail report this optional capability unavailable. The container capture encoder
+may carry click-local context in a synchronous `FnOnce`; do not call the host inside it.
+
 Both operations require player saves. On success return `UseResult::Consume`
 and leave the hand alone. On failure neither participant changes. The mod
 chooses the eligible mobs and container items and handles feedback.

@@ -11587,6 +11587,16 @@ const _: () = {
 
 pub const MOB_CONTAINERS: &str = "moddedmc:mob_containers";
 
+/// Active held-slot mob release. Returns 1 for main hand, 0 for offhand and -1 on failure.
+pub type MobContainerReleaseFn = unsafe extern "C" fn(
+    player: EntityRef,
+    hand: StackRef,
+    kind: Str,
+    saved: Str,
+    at: Vec3,
+    empty_container: Str,
+) -> i32;
+
 /// Capture a mob into one held container or release it and return the empty container.
 #[repr(C)]
 pub struct MobContainersV1 {
@@ -11609,6 +11619,14 @@ pub struct MobContainersV1 {
     ) -> i32,
 }
 
+/// Optional v1 tail: transform a unique filled item and restore its original saved actor,
+/// even in Creative. The original v1 release retains its renewable Creative semantics.
+#[repr(C)]
+pub struct MobContainersV1SingleUse {
+    pub base: MobContainersV1,
+    pub release_single_use: MobContainerReleaseFn,
+}
+
 #[test]
 fn mob_containers_v1_layout() {
     use std::mem::offset_of;
@@ -11616,6 +11634,15 @@ fn mob_containers_v1_layout() {
     assert_eq!(offset_of!(MobContainersV1, capture), 8);
     assert_eq!(offset_of!(MobContainersV1, release), 16);
     assert_eq!(size_of::<MobContainersV1>(), 24);
+    assert_eq!(offset_of!(MobContainersV1SingleUse, base), 0);
+    assert_eq!(
+        offset_of!(MobContainersV1SingleUse, release_single_use),
+        size_of::<MobContainersV1>()
+    );
+    assert_eq!(
+        size_of::<MobContainersV1SingleUse>(),
+        size_of::<MobContainersV1>() + size_of::<MobContainerReleaseFn>()
+    );
 }
 
 pub const MOB_REPLACEMENT: &str = "moddedmc:mob_replacement";

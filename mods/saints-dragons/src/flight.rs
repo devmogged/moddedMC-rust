@@ -210,23 +210,38 @@ pub(crate) fn autonomous_takeoff(id: i32) -> bool {
 }
 
 pub fn released(mob: Entity<'_>) {
-    if let Some(view) = mob.view() {
-        FLIGHTS
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .get_or_insert_default()
-            .entry(mob.id())
-            .or_default()
-            .active = Some(Flight {
-            home: view.position,
-            heading: f64::from(view.yaw).to_radians(),
-            start: tick_count(),
-            landing: false,
-            takeoff: false,
-            released: true,
-            cruise: None,
-        });
+    let _ = install_release(mob, false);
+}
+
+/// Preserve an already installed binder launch if clearing its durable marker
+/// was refused. No view means the marker must remain for a later load.
+pub(crate) fn ensure_binder_release(mob: Entity<'_>) -> bool {
+    install_release(mob, true)
+}
+
+fn install_release(mob: Entity<'_>, keep_existing: bool) -> bool {
+    let Some(view) = mob.view() else {
+        return false;
+    };
+    let mut flights = FLIGHTS.lock().unwrap_or_else(PoisonError::into_inner);
+    let active = &mut flights
+        .get_or_insert_default()
+        .entry(mob.id())
+        .or_default()
+        .active;
+    if keep_existing && active.as_ref().is_some_and(|flight| flight.released) {
+        return true;
     }
+    *active = Some(Flight {
+        home: view.position,
+        heading: f64::from(view.yaw).to_radians(),
+        start: tick_count(),
+        landing: false,
+        takeoff: false,
+        released: true,
+        cruise: None,
+    });
+    true
 }
 
 pub fn released_active(id: i32) -> bool {
