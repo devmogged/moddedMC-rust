@@ -261,8 +261,8 @@ async fn guarded_archive_drops_child() -> Result<(), Box<dyn std::error::Error>>
         assert_eq!(
             records[0].get_compound("Item"),
             ItemStack::new(3, &Item::DIAMOND).to_nbt().as_ref()
-        );
-    }
+        )
+    };
     drop(ticket);
     server.shutdown().await;
     Ok(())
