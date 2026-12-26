@@ -75,8 +75,56 @@ await 10 \[bot\] teleported to .*1025\.5.*1025\.5
 await-cmd 15 \bplough_all_attached_cold$ && execute if block 1028 120 1027 create:mechanical_plough[facing=north,waterlogged=false] if block 1033 120 1028 create:mechanical_plough[facing=east,waterlogged=false] if block 1032 120 1033 create:mechanical_plough[facing=south,waterlogged=false] if block 1027 120 1032 create:mechanical_plough[facing=west,waterlogged=false] if block 1035 120 1036 create:mechanical_plough[facing=west,waterlogged=true] run say plough_all_attached_cold
 await-cmd 5 Found 2 matching item && clear tester create:mechanical_plough 0
 await-cmd 5 \bplough_no_early_drop$ && execute unless entity @e[type=minecraft:item,x=1035.5,y=120.5,z=1036.5,distance=..8] run say plough_no_early_drop
+await-cmd 5 \bplough_probe_preimage$ && execute if block 1036 120 1036 minecraft:stone if block 1035 120 1036 create:mechanical_plough[facing=west,waterlogged=true] run say plough_probe_preimage
 cmd setblock 1036 120 1036 minecraft:air
+await-cmd 5 \bplough_probe_support_removed$ && execute if block 1036 120 1036 minecraft:air run say plough_probe_support_removed
+cmd say plough_probe_immediate_begin
+cmd execute if block 1036 120 1036 minecraft:air run say plough_probe_immediate_support_air
+cmd execute if block 1035 120 1036 create:mechanical_plough[facing=west,waterlogged=true] run say plough_probe_immediate_target_plough_west_true
+cmd execute if block 1035 120 1036 create:mechanical_plough[facing=west,waterlogged=false] run say plough_probe_immediate_target_plough_west_false
+cmd execute if block 1035 120 1036 minecraft:air run say plough_probe_immediate_target_air
+cmd execute if block 1035 120 1036 minecraft:water[level=0] run say plough_probe_immediate_water_level_0
+cmd execute if block 1035 120 1036 minecraft:water unless block 1035 120 1036 minecraft:water[level=0] run say plough_probe_immediate_target_flowing
+cmd execute unless block 1035 120 1036 create:mechanical_plough unless block 1035 120 1036 minecraft:air unless block 1035 120 1036 minecraft:water run say plough_probe_immediate_target_other
+cmd execute if entity @e[type=minecraft:item,x=1035.5,y=120.5,z=1036.5,distance=..8]
+cmd data get block 1035 120 1036
+cmd data get entity @e[type=minecraft:item,x=1035.5,y=120.5,z=1036.5,distance=..8,limit=1,sort=nearest] Item
+cmd say plough_probe_immediate_end
+await 5 \bplough_probe_immediate_end$
 await-cmd 10 \bplough_restored_water$ && execute if block 1035 120 1036 minecraft:water[level=0] run say plough_restored_water
+cmd say plough_probe_after_gate_begin
+cmd execute if block 1036 120 1036 minecraft:air run say plough_probe_after_gate_support_air
+cmd execute if block 1035 120 1036 create:mechanical_plough[facing=north,waterlogged=true] run say plough_probe_after_gate_target_plough_north_true
+cmd execute if block 1035 120 1036 create:mechanical_plough[facing=north,waterlogged=false] run say plough_probe_after_gate_target_plough_north_false
+cmd execute if block 1035 120 1036 create:mechanical_plough[facing=east,waterlogged=true] run say plough_probe_after_gate_target_plough_east_true
+cmd execute if block 1035 120 1036 create:mechanical_plough[facing=east,waterlogged=false] run say plough_probe_after_gate_target_plough_east_false
+cmd execute if block 1035 120 1036 create:mechanical_plough[facing=south,waterlogged=true] run say plough_probe_after_gate_target_plough_south_true
+cmd execute if block 1035 120 1036 create:mechanical_plough[facing=south,waterlogged=false] run say plough_probe_after_gate_target_plough_south_false
+cmd execute if block 1035 120 1036 create:mechanical_plough[facing=west,waterlogged=true] run say plough_probe_after_gate_target_plough_west_true
+cmd execute if block 1035 120 1036 create:mechanical_plough[facing=west,waterlogged=false] run say plough_probe_after_gate_target_plough_west_false
+cmd execute if block 1035 120 1036 minecraft:air run say plough_probe_after_gate_target_air
+cmd execute if block 1035 120 1036 minecraft:water[level=0] run say plough_probe_after_gate_water_level_0
+cmd execute if block 1035 120 1036 minecraft:water[level=1] run say plough_probe_after_gate_water_level_1
+cmd execute if block 1035 120 1036 minecraft:water[level=2] run say plough_probe_after_gate_water_level_2
+cmd execute if block 1035 120 1036 minecraft:water[level=3] run say plough_probe_after_gate_water_level_3
+cmd execute if block 1035 120 1036 minecraft:water[level=4] run say plough_probe_after_gate_water_level_4
+cmd execute if block 1035 120 1036 minecraft:water[level=5] run say plough_probe_after_gate_water_level_5
+cmd execute if block 1035 120 1036 minecraft:water[level=6] run say plough_probe_after_gate_water_level_6
+cmd execute if block 1035 120 1036 minecraft:water[level=7] run say plough_probe_after_gate_water_level_7
+cmd execute if block 1035 120 1036 minecraft:water[level=8] run say plough_probe_after_gate_water_level_8
+cmd execute if block 1035 120 1036 minecraft:water[level=9] run say plough_probe_after_gate_water_level_9
+cmd execute if block 1035 120 1036 minecraft:water[level=10] run say plough_probe_after_gate_water_level_10
+cmd execute if block 1035 120 1036 minecraft:water[level=11] run say plough_probe_after_gate_water_level_11
+cmd execute if block 1035 120 1036 minecraft:water[level=12] run say plough_probe_after_gate_water_level_12
+cmd execute if block 1035 120 1036 minecraft:water[level=13] run say plough_probe_after_gate_water_level_13
+cmd execute if block 1035 120 1036 minecraft:water[level=14] run say plough_probe_after_gate_water_level_14
+cmd execute if block 1035 120 1036 minecraft:water[level=15] run say plough_probe_after_gate_water_level_15
+cmd execute unless block 1035 120 1036 create:mechanical_plough unless block 1035 120 1036 minecraft:air unless block 1035 120 1036 minecraft:water run say plough_probe_after_gate_target_other
+cmd execute if entity @e[type=minecraft:item,x=1035.5,y=120.5,z=1036.5,distance=..8]
+cmd data get block 1035 120 1036
+cmd data get entity @e[type=minecraft:item,x=1035.5,y=120.5,z=1036.5,distance=..8,limit=1,sort=nearest] Item
+cmd say plough_probe_after_gate_end
+await 5 \bplough_probe_after_gate_end$
 await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=1035.5,y=120.5,z=1036.5,distance=..8,nbt={Item:{id:"create:mechanical_plough",count:1}}]
 cmd say plough_one_item_control
 await 5 \bplough_one_item_control$
