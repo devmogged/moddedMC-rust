@@ -170,6 +170,47 @@ await-cmd 10 ^(?:The game time is [0-9]+ tick\(s\)|The time is [0-9]+)$ && time 
 cmd tick sprint 80t
 await 25 commands\.tick\.sprint\.report
 await-cmd 10 ^(?:The game time is [0-9]+ tick\(s\)|The time is [0-9]+)$ && time query gametime
+# Read-only old failure localization; no state change or elapsed tick. Keep the original strict combined marker below.
+await-cmd 10 (?i)(?:following block data:|commands\.data\.block\.query).*\{ && data get block 1027 100 1028
+await-cmd 10 (?i)(?:following block data:|commands\.data\.block\.query).*\{ && data get block 1027 101 1028
+await-cmd 10 (?i)(?:following block data:|commands\.data\.block\.query).*\{ && data get block 1034 100 1028
+await-cmd 10 (?i)(?:following block data:|commands\.data\.block\.query).*\{ && data get block 1034 101 1028
+await-cmd 10 (?i)(?:following block data:|commands\.data\.block\.query).*\{ && data get block 1041 100 1028
+await-cmd 10 (?i)(?:following block data:|commands\.data\.block\.query).*\{ && data get block 1041 101 1028
+# Diagnostic 1: Enabled A. Accept either real test outcome; the unchanged combined marker remains strict.
+await-cmd 10 ^(?:Test (?:passed|failed)(?:\. Count: [0-9]+)?|commands\.execute\.conditional\.(?:pass|fail)(?:_count)?)$ && execute if block 1027 101 1028 minecraft:hopper[facing=down,enabled=true]
+# Diagnostic 2: Enabled B. Accept either real test outcome; the unchanged combined marker remains strict.
+await-cmd 10 ^(?:Test (?:passed|failed)(?:\. Count: [0-9]+)?|commands\.execute\.conditional\.(?:pass|fail)(?:_count)?)$ && execute if block 1034 101 1028 minecraft:hopper[facing=down,enabled=true]
+# Diagnostic 3: Enabled C. Accept either real test outcome; the unchanged combined marker remains strict.
+await-cmd 10 ^(?:Test (?:passed|failed)(?:\. Count: [0-9]+)?|commands\.execute\.conditional\.(?:pass|fail)(?:_count)?)$ && execute if block 1041 101 1028 minecraft:hopper[facing=down,enabled=true]
+# Diagnostic 4: A target empty. Accept either real test outcome; the unchanged combined marker remains strict.
+await-cmd 10 ^(?:Test (?:passed|failed)(?:\. Count: [0-9]+)?|commands\.execute\.conditional\.(?:pass|fail)(?:_count)?)$ && execute unless data block 1027 100 1028 Items[0]
+# Diagnostic 5: A source exact. Accept either real test outcome; the unchanged combined marker remains strict.
+await-cmd 10 ^(?:Test (?:passed|failed)(?:\. Count: [0-9]+)?|commands\.execute\.conditional\.(?:pass|fail)(?:_count)?)$ && execute if data block 1027 101 1028 Items[{Slot:0b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{RememberHopper:3101}}}]
+# Diagnostic 6: B partial full. Accept either real test outcome; the unchanged combined marker remains strict.
+await-cmd 10 ^(?:Test (?:passed|failed)(?:\. Count: [0-9]+)?|commands\.execute\.conditional\.(?:pass|fail)(?:_count)?)$ && execute if data block 1034 100 1028 Items[{Slot:0b,id:"minecraft:iron_ingot",count:64,components:{"minecraft:custom_data":{RememberHopper:3102}}}]
+# Diagnostic 7: B remembered slot. Accept either real test outcome; the unchanged combined marker remains strict.
+await-cmd 10 ^(?:Test (?:passed|failed)(?:\. Count: [0-9]+)?|commands\.execute\.conditional\.(?:pass|fail)(?:_count)?)$ && execute if data block 1034 100 1028 Items[{Slot:1b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{RememberHopper:3102}}}]
+# Diagnostic 8: B source iron absent. Accept either real test outcome; the unchanged combined marker remains strict.
+await-cmd 10 ^(?:Test (?:passed|failed)(?:\. Count: [0-9]+)?|commands\.execute\.conditional\.(?:pass|fail)(?:_count)?)$ && execute unless data block 1034 101 1028 Items[{id:"minecraft:iron_ingot"}]
+# Diagnostic 9: B wrong emerald retained. Accept either real test outcome; the unchanged combined marker remains strict.
+await-cmd 10 ^(?:Test (?:passed|failed)(?:\. Count: [0-9]+)?|commands\.execute\.conditional\.(?:pass|fail)(?:_count)?)$ && execute if data block 1034 101 1028 Items[{Slot:1b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{RememberHopper:3192}}}]
+# Diagnostic 10: B target no emerald. Accept either real test outcome; the unchanged combined marker remains strict.
+await-cmd 10 ^(?:Test (?:passed|failed)(?:\. Count: [0-9]+)?|commands\.execute\.conditional\.(?:pass|fail)(?:_count)?)$ && execute unless data block 1034 100 1028 Items[{id:"minecraft:emerald"}]
+# Diagnostic 11: C target empty. Accept either real test outcome; the unchanged combined marker remains strict.
+await-cmd 10 ^(?:Test (?:passed|failed)(?:\. Count: [0-9]+)?|commands\.execute\.conditional\.(?:pass|fail)(?:_count)?)$ && execute unless data block 1041 100 1028 Items[0]
+# Diagnostic 12: C source wrong exact. Accept either real test outcome; the unchanged combined marker remains strict.
+await-cmd 10 ^(?:Test (?:passed|failed)(?:\. Count: [0-9]+)?|commands\.execute\.conditional\.(?:pass|fail)(?:_count)?)$ && execute if data block 1041 101 1028 Items[{Slot:0b,id:"minecraft:gold_ingot",count:2,components:{"minecraft:custom_data":{RememberHopper:3193}}}]
+# Diagnostic 13: A saved lock/memory. Accept either real test outcome; the unchanged combined marker remains strict.
+await-cmd 10 ^(?:Test (?:passed|failed)(?:\. Count: [0-9]+)?|commands\.execute\.conditional\.(?:pass|fail)(?:_count)?)$ && execute if data block 1027 100 1028 {locked:1b,"sophisticatedstorage:memorySlots":{"0":{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{RememberHopper:3101}}}},"sophisticatedstorage:memoryExact":1b}
+# Diagnostic 14: C saved lock/memory. Accept either real test outcome; the unchanged combined marker remains strict.
+await-cmd 10 ^(?:Test (?:passed|failed)(?:\. Count: [0-9]+)?|commands\.execute\.conditional\.(?:pass|fail)(?:_count)?)$ && execute if data block 1041 100 1028 {locked:1b,"sophisticatedstorage:memorySlots":{"0":{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{RememberHopper:3103}}}},"sophisticatedstorage:memoryExact":1b}
+# Diagnostic 15: B saved lock/memory. Accept either real test outcome; the unchanged combined marker remains strict.
+await-cmd 10 ^(?:Test (?:passed|failed)(?:\. Count: [0-9]+)?|commands\.execute\.conditional\.(?:pass|fail)(?:_count)?)$ && execute if data block 1034 100 1028 {locked:1b,"sophisticatedstorage:memorySlots":{"1":{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{RememberHopper:3102}}}},"sophisticatedstorage:memoryExact":1b}
+# Diagnostic 16: B physical filter. Accept either real test outcome; the unchanged combined marker remains strict.
+await-cmd 10 ^(?:Test (?:passed|failed)(?:\. Count: [0-9]+)?|commands\.execute\.conditional\.(?:pass|fail)(?:_count)?)$ && execute if data block 1034 100 1028 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:filter_upgrade",count:1,components:{"minecraft:custom_data":{RememberHopper:3110}}}]
+# Diagnostic 17: No loose item. Accept either real test outcome; the unchanged combined marker remains strict.
+await-cmd 10 ^(?:Test (?:passed|failed)(?:\. Count: [0-9]+)?|commands\.execute\.conditional\.(?:pass|fail)(?:_count)?)$ && execute unless entity @e[type=minecraft:item]
 await-cmd 20 \bMEM_HOP_OLD_LOCKED_MEMORY_REFUSED$ && execute if block 1027 101 1028 minecraft:hopper[facing=down,enabled=true] if block 1034 101 1028 minecraft:hopper[facing=down,enabled=true] if block 1041 101 1028 minecraft:hopper[facing=down,enabled=true] unless data block 1027 100 1028 Items[0] if data block 1027 101 1028 Items[{Slot:0b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{RememberHopper:3101}}}] if data block 1034 100 1028 Items[{Slot:0b,id:"minecraft:iron_ingot",count:64,components:{"minecraft:custom_data":{RememberHopper:3102}}}] if data block 1034 100 1028 Items[{Slot:1b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{RememberHopper:3102}}}] unless data block 1034 101 1028 Items[{id:"minecraft:iron_ingot"}] if data block 1034 101 1028 Items[{Slot:1b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{RememberHopper:3192}}}] unless data block 1034 100 1028 Items[{id:"minecraft:emerald"}] unless data block 1041 100 1028 Items[0] if data block 1041 101 1028 Items[{Slot:0b,id:"minecraft:gold_ingot",count:2,components:{"minecraft:custom_data":{RememberHopper:3193}}}] if data block 1027 100 1028 {locked:1b,"sophisticatedstorage:memorySlots":{"0":{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{RememberHopper:3101}}}},"sophisticatedstorage:memoryExact":1b} if data block 1041 100 1028 {locked:1b,"sophisticatedstorage:memorySlots":{"0":{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{RememberHopper:3103}}}},"sophisticatedstorage:memoryExact":1b} if data block 1034 100 1028 {locked:1b,"sophisticatedstorage:memorySlots":{"1":{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{RememberHopper:3102}}}},"sophisticatedstorage:memoryExact":1b} if data block 1034 100 1028 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:filter_upgrade",count:1,components:{"minecraft:custom_data":{RememberHopper:3110}}}] unless entity @e[type=minecraft:item] run say MEM_HOP_OLD_LOCKED_MEMORY_REFUSED
 cmd tick unfreeze
 await 10 The game is running normally
