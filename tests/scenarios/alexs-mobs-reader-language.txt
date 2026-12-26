@@ -41,16 +41,27 @@ await 15 \[bot\] dialog: (?=.*Oso de prueba)(?=.*Control page with no Spanish pr
 bot click alexsmobs:dictionary/entry/roadrunner
 await 15 \[bot\] dialog: (?=.*Roadrunner)(?=.*Una pagina sin titulo traducido)
 # An ordinary Survival click on an actual registered creature takes the same scoped-language path.
+cmd gamerule minecraft:spawn_mobs false
 cmd forceload add 1025 1025
 cmd tp cote 1027.5 185 1028.5
 await-cmd 20 ^Test passed && execute if loaded 1029 184 1028
 cmd fill 1024 184 1024 1039 184 1039 minecraft:stone
 await 15 Successfully filled|No blocks were filled
+cmd fill 1026 185 1027 1031 188 1030 minecraft:air
+await 15 Successfully filled|No blocks were filled
+cmd tick freeze
+cmd setblock 1029 185 1028 minecraft:water
 cmd gamemode survival cote
-cmd summon alexsmobs:lobster 1029.5 185 1028.5 {NoAI:1b,PersistenceRequired:1b,Tags:["dictionaryTarget"]}
+# The first teleport only loaded terrain. Place the reader again after the floor exists.
+cmd tp cote 1027.5 185 1028.5
+await-cmd 10 ^Test passed && execute positioned 1027.5 185 1028.5 if entity @a[name=cote,distance=..0.7,gamemode=survival]
+cmd summon alexsmobs:lobster 1029.5 185 1028.5 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Tags:["dictionaryTarget"]}
 await-cmd 15 ^Test passed && execute if entity @e[type=alexsmobs:lobster,tag=dictionaryTarget,limit=1]
 bot hotbar 0
+await-cmd 10 ^Test passed && execute if items entity cote weapon.mainhand alexsmobs:animal_dictionary at cote if entity @e[type=alexsmobs:lobster,tag=dictionaryTarget,distance=..2.9,limit=1]
 wait 1
+bot expect entity minecraft:cod near 1029.5 185 1028.5 within 1.1 count 1
+await 8 \[bot\] expect entity ok minecraft:cod
 bot use-entity cod 1029.5 185 1028.5 main
 await 15 \[bot\] dialog: (?=.*Libro de prueba)(?=.*La poza contiene arena)
 reject-log (?i)panicked|trapped|\[bot\] error
