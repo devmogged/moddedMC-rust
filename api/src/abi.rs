@@ -99,6 +99,18 @@ pub struct MenuButton {
     pub action: Str,
 }
 
+/// Language folder requested by the player in this callback, if well-formed.
+pub const PLAYER_LOCALE: &str = "moddedmc:player_locale";
+
+/// Independent optional query; does not extend any already published table.
+#[repr(C)]
+pub struct PlayerLocaleV1 {
+    /// Size in bytes of this named v1 table.
+    pub size: usize,
+    /// Copies at most 16 canonical ASCII bytes to the caller; zero means unavailable.
+    pub read: unsafe extern "C" fn(PlayerRef, *mut [u8; 16]) -> u8,
+}
+
 /// Optional layout for vanilla menu dialogs.
 pub const MENU_LAYOUT: &str = "moddedmc:menu_layout";
 

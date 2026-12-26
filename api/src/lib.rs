@@ -567,6 +567,19 @@ impl<'a> Player<'a> {
         })
     }
 
+    /// Normalized language of this player's active client, not an account or country lookup.
+    /// Older hosts or unsupported client codes return None.
+    pub fn locale(&self) -> Option<String> {
+        // SAFETY: host-owned, complete named v1 table; the player lives for this callback.
+        let api =
+            unsafe { require_interface::<abi::PlayerLocaleV1>(abi::PLAYER_LOCALE, 1) }.ok()?;
+        let mut buf = [0; 16];
+        // SAFETY: the host receives only this live player and a writable, fixed-size array.
+        let n = usize::from(unsafe { (api.read)(self.raw, &raw mut buf) });
+        let text = std::str::from_utf8(buf.get(..n)?).ok()?;
+        guide::locale_key(text)
+    }
+
     pub fn name(&self) -> &'a str {
         // SAFETY: the name lives as long as the player reference.
         unsafe { (host_field!(player_name))(self.raw).str() }

@@ -592,9 +592,15 @@ def analyze_many(paths, kinds, *, basin_bucket=None, providers=None):
                 result["blocks"] = port_blocks.analyze(
                     reg, methods, release, provider_properties=port_effects.plain_property_bindings(providers, release))
             if strength_methods is not None:
-                import port_factory_strength
-                result["factory_strength"] = port_factory_strength.analyze(
-                    strength_methods, result["blocks"][1])
+                # A separate, narrowly versioned Fabric declaration reader is
+                # used only when ordinary block analysis has no known rows.
+                if not any(result["blocks"]) and ("other", "fabric.mod.json") in release.hashes:
+                    import port_fabric_strength
+                    result["factory_strength"] = port_fabric_strength.analyze(release)
+                else:
+                    import port_factory_strength
+                    result["factory_strength"] = port_factory_strength.analyze(
+                        strength_methods, result["blocks"][1])
             if "crops" in kinds:
                 port_crops.attach(reg, methods, release, result, holders)
             yield release, result

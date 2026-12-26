@@ -180,6 +180,29 @@ jobs:
         working-directory: engine
       - run: cargo clippy --workspace --all-targets -- -D warnings
         working-directory: engine
+      - name: Test the Animal Dictionary with three clients on the matching server
+        if: github.event_name == 'pull_request' && github.head_ref == 'dot/alex-dictionary-reader-language' && github.event.pull_request.head.repo.full_name == github.repository
+        timeout-minutes: 20
+        shell: bash
+        env:
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          [[ "$PR_HEAD" =~ ^[0-9a-f]{40}$ ]]
+          git fetch --no-tags --depth=1 origin "$PR_HEAD"
+          merged=$(git rev-parse HEAD)
+          trap 'git checkout --quiet --detach "$merged"' EXIT
+          git checkout --quiet --detach "$PR_HEAD"
+          test "$(git rev-parse HEAD)" = "$PR_HEAD"
+          test "$(git rev-parse 'HEAD:engine/pumpkin')" = "$(git -C engine/pumpkin rev-parse HEAD)"
+          (cd engine && cargo build --locked -p pack-dev -p moddedmc-bot)
+          export MODDEDMC_ASSET_JARS="$PUMPKIN_MINECRAFT_SERVER_JAR"
+          export CARGO_TARGET_DIR="$RUNNER_TEMP/alex-reader-language-target"
+          mods="$RUNNER_TEMP/alex-reader-language-mods"
+          pwsh -NoProfile -File scripts/pack-mod.ps1 -Crate alexs-mobs -OutDir "$mods"
+          sha256sum engine/target/debug/{pack-dev,moddedmc-bot} "$mods/alexs-mobs.mmc"
+          export MATCHED_BOT="$PWD/engine/target/debug/moddedmc-bot"
+          pwsh -NoProfile -File scripts/scenario.ps1 -Scenario tests/scenarios/alexs-mobs-reader-language.txt -RunDir run/ci-alex-reader-language -Port 31073 -Seed 23410 -ViewDistance 4 -DefaultSimulationDistance 4 -Compression -RequiredMmcCount 1 -NoCache -FailFast -Exe "$PWD/engine/target/debug/pack-dev" -BotExe "$PWD/scripts/test-alex-reader-language-client.sh" -ModsDirectory "$mods"
       - name: Check Alex's Mobs collision, snowfall and player-handedness host calls
         if: github.event_name == 'pull_request' && github.head_ref == 'dot/alex-use-native-host-calls' && github.event.pull_request.head.repo.full_name == github.repository
         timeout-minutes: 20
