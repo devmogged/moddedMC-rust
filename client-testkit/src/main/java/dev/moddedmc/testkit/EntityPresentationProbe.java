@@ -92,6 +92,7 @@ public final class EntityPresentationProbe {
             if (target instanceof LivingEntity tracked) {
                 recordClientHealth(result, tracked.getHealth(), tracked.getMaxHealth());
             }
+            recordLivingRotation(result, living.bodyRot, living.yRot, living.xRot);
             try {
                 Class<?> holder = Class.forName("dev.moddedmc.companion.MobModels$Holder");
                 if (holder.isInstance(state)) {
@@ -110,6 +111,16 @@ public final class EntityPresentationProbe {
     static void recordClientHealth(JsonObject result, float health, float maxHealth) {
         result.addProperty("client_health", health);
         result.addProperty("client_max_health", maxHealth);
+    }
+
+    // Values from the submitted living render state, not a second entity or server query.
+    // Its head yaw is relative to the body; the raw body yaw itself is in world degrees.
+    static void recordLivingRotation(JsonObject result, float bodyYaw, float headYaw, float pitch) {
+        result.addProperty("render_body_yaw_deg", bodyYaw);
+        // 180 and -180 describe the same heading, as do 0 and 360.
+        result.addProperty("render_body_from_south_deg", Math.abs(Math.IEEEremainder(bodyYaw, 360.0)));
+        result.addProperty("render_head_relative_yaw_deg", headYaw);
+        result.addProperty("render_head_pitch_deg", pitch);
     }
 
     private static Object value(Object object, String field) throws ReflectiveOperationException {

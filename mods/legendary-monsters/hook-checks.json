@@ -1,0 +1,90 @@
+{
+  "net/miauczel/legendary_monsters/entity/ai/AmbusherHurtEvent.onEntityAttacked(Lnet/neoforged/neoforge/event/entity/living/LivingIncomingDamageEvent;)V": {
+    "rust": "src/encounters.rs",
+    "scenarios": [
+      "legendary-monsters-incoming-damage"
+    ],
+    "review": "Check the moddedmc:mob_ai.on_hurt dispatcher reflects 4 points onto the causing entity, not the direct one. The frozen test measures the amount, not the 50% distribution. Ordinary spiders must not retaliate.",
+    "mechanic": [
+      "Legendary Monsters",
+      "Missing mobs and their AI"
+    ]
+  },
+  "net/miauczel/legendary_monsters/entity/ai/AncientGuardianHurtEvent.onEntityAttacked(Lnet/neoforged/neoforge/event/entity/living/LivingIncomingDamageEvent;)V": {
+    "rust": "src/encounters.rs",
+    "scenarios": [
+      "legendary-monsters-incoming-damage"
+    ],
+    "review": "Trace the moddedmc:mob_ai.on_hurt dispatcher through ancient_guardian.rs to reflect_cactus. Verify a 6-point reflection onto the causing entity, not the direct one. The frozen test measures the amount, not the 50% distribution.",
+    "mechanic": [
+      "Legendary Monsters",
+      "Missing mobs and their AI"
+    ]
+  },
+  "net/miauczel/legendary_monsters/item/custom/FrostbittenShieldHurtEvent.onEntityAttacked(Lnet/neoforged/neoforge/event/entity/living/LivingIncomingDamageEvent;)V": {
+    "rust": "src/equipment.rs",
+    "scenarios": [
+      "legendary-monsters-reactive-shields"
+    ],
+    "review": "Use moddedmc:equipment.on_blocking_hurt, not the generic mob callback inferred from the event type. Check Frostbitten Shield freeze in either hand and verify offhand persistence across restart.",
+    "mechanic": [
+      "Legendary Monsters",
+      "Encounter block, equipment, recipes and tags"
+    ]
+  },
+  "net/miauczel/legendary_monsters/item/custom/MossyChestplateItem.onPlayerTick(Lnet/neoforged/neoforge/event/tick/PlayerTickEvent$Pre;)V": {
+    "rust": "src/lib.rs",
+    "scenarios": [
+      "legendary-monsters-armor-event-order"
+    ],
+    "review": "Trace moddedmc:content.on_tick into equipment::tick for the worn poison cure. Verify a carried piece does not count, pre-damage alone does not cure and both consecutive worn ticks do.",
+    "mechanic": [
+      "Legendary Monsters",
+      "Encounter block, equipment, recipes and tags"
+    ]
+  },
+  "net/miauczel/legendary_monsters/item/custom/ShulkerHelmetItem.onLivingDamage(Lnet/neoforged/neoforge/event/entity/living/LivingDamageEvent$Pre;)V": {
+    "rust": "src/equipment.rs",
+    "scenarios": [
+      "legendary-monsters-armor-event-order"
+    ],
+    "review": "Check moddedmc:equipment.on_worn_hurt clears levitation on a worn helmet while the clock is frozen. Reapply to prove the tick path independently.",
+    "mechanic": [
+      "Legendary Monsters",
+      "Encounter block, equipment, recipes and tags"
+    ]
+  },
+  "net/miauczel/legendary_monsters/item/custom/ShulkerHelmetItem.onPlayerTick(Lnet/neoforged/neoforge/event/tick/PlayerTickEvent$Pre;)V": {
+    "rust": "src/lib.rs",
+    "scenarios": [
+      "legendary-monsters-armor-event-order"
+    ],
+    "review": "Trace moddedmc:content.on_tick into equipment::tick for the worn levitation cure. Reapply after the independent damage callback and advance a single tick without taking another hit.",
+    "mechanic": [
+      "Legendary Monsters",
+      "Encounter block, equipment, recipes and tags"
+    ]
+  },
+  "net/miauczel/legendary_monsters/item/custom/ShulkerShieldHurtEvent.onEntityAttacked(Lnet/neoforged/neoforge/event/entity/living/LivingIncomingDamageEvent;)V": {
+    "rust": "src/equipment.rs",
+    "scenarios": [
+      "legendary-monsters-shulker-shield"
+    ],
+    "review": "Use moddedmc:equipment.on_blocking_hurt, not the generic mob callback inferred from the event type. Check Shulker Shield hidden Levitation II for 40 ticks on the causing attacker, not the direct entity. The scenario does not measure the 60% roll rate.",
+    "mechanic": [
+      "Legendary Monsters",
+      "Encounter block, equipment, recipes and tags"
+    ]
+  },
+  "net/miauczel/legendary_monsters/item/custom/WitheredRibcageItem.onPlayerTick(Lnet/neoforged/neoforge/event/tick/PlayerTickEvent$Pre;)V": {
+    "rust": "src/lib.rs",
+    "scenarios": [
+      "legendary-monsters-armor-event-order"
+    ],
+    "review": "Trace moddedmc:content.on_tick into equipment::tick for the worn wither cure. The release helper is named removePoisonEffect but reads WITHER. Verify the chest tick removes wither, not poison. The ModArmorItem pre-damage guard is false.",
+    "mechanic": [
+      "Legendary Monsters",
+      "Encounter block, equipment, recipes and tags"
+    ]
+  }
+}

@@ -1,0 +1,46 @@
+# Test the released server removal boundary and conditional-free source loot.
+# This is the authored synthetic platform, seed 42, no art/render/XP/game-event check.
+mods target/mods/legendary-monsters.mmc
+datapack tests/fixtures/legendary-resurrected-knight/beheaded-datapack beheaded-probe
+start
+expect moddedmc: loaded legendary-monsters
+cmd gamerule minecraft:spawn_mobs false
+cmd weather clear
+botstart watcher
+await 20 \[bot\] joined as watcher
+cmd gamemode creative watcher
+cmd tp watcher 0.5 175 0.5
+cmd forceload add -32 -32 32 32
+await-cmd 45 ^Test passed$ && execute if loaded -16 165 -16 if loaded 16 165 16
+await-cmd 20 ^Test passed[.] Count: 1$ && execute positioned -3.5 164 -3.5 if entity @e[type=minecraft:wither_skeleton,distance=..1,nbt={data:{moddedmc:{mob:"legendary_monsters:beheaded_knight",state:[B;76B,77B,66B,1B,1B,1B,0B,0B,0B]}}}]
+cmd execute positioned -3.5 164 -3.5 run tag @e[type=minecraft:wither_skeleton,distance=..1,limit=1,nbt={data:{moddedmc:{mob:"legendary_monsters:beheaded_knight"}}}] add death_knight
+cmd fill -10 163 -9 20 163 5 minecraft:stone
+cmd fill -10 164 -9 20 170 5 minecraft:air
+cmd tp watcher 4.5 164 -3.5
+cmd tick freeze
+await 8 The game is frozen
+cmd gamemode survival watcher
+cmd tick sprint 160t
+await 30 \[bot\].*commands.tick.sprint.report
+await-cmd 8 ^Test passed[.] Count: 1$ && execute if entity @e[tag=death_knight,nbt={data:{moddedmc:{mob:"legendary_monsters:beheaded_knight",state:[B;76B,77B,66B,1B,0B,1B,0B,0B,0B]}}}]
+cmd gamemode creative watcher
+cmd summon minecraft:pig -1.5 168 0.5 {NoAI:1b,NoGravity:1b,Invulnerable:1b,Tags:["death_clock_witness"]}
+cmd effect give @e[tag=death_clock_witness,limit=1] minecraft:glowing 10 0 true
+await-cmd 8 following entity data: 200$ && data get entity @e[tag=death_clock_witness,limit=1] active_effects[0].duration
+cmd damage @e[tag=death_knight,limit=1] 1000 minecraft:out_of_world
+await-cmd 8 following entity data: 0f$ && data get entity @e[tag=death_knight,limit=1] Health
+cmd tick sprint 59t
+await 30 \[bot\].*commands.tick.sprint.report
+await-cmd 8 following entity data: 141$ && data get entity @e[tag=death_clock_witness,limit=1] active_effects[0].duration
+await-cmd 8 ^Test passed[.] Count: 1$ && execute if entity @e[tag=death_knight,nbt={Health:0f}]
+cmd tick sprint 1t
+await 30 \[bot\].*commands.tick.sprint.report
+await-cmd 8 following entity data: 140$ && data get entity @e[tag=death_clock_witness,limit=1] active_effects[0].duration
+await-cmd 8 ^Test passed$ && execute unless entity @e[tag=death_knight]
+await-cmd 8 ^Test passed[.] Count: 1$ && execute positioned -3.5 164 -3.5 if entity @e[type=minecraft:item,distance=..8,nbt={Item:{id:"legendary_monsters:metal_debris",count:1}}]
+await-cmd 8 ^Test passed[.] Count: 1$ && execute positioned -3.5 164 -3.5 if entity @e[type=minecraft:item,distance=..8,nbt={Item:{id:"legendary_monsters:somber_key_blade",count:1}}]
+await-cmd 8 ^Test passed$ && execute positioned -3.5 164 -3.5 unless entity @e[type=minecraft:item,distance=..8,nbt={Item:{id:"legendary_monsters:somber_key_ring"}}]
+await-cmd 8 ^Test passed$ && execute positioned -3.5 164 -3.5 unless entity @e[type=minecraft:item,distance=..8,nbt={Item:{id:"minecraft:bone"}}] unless entity @e[type=minecraft:item,distance=..8,nbt={Item:{id:"minecraft:coal"}}]
+bot quit
+stop
+reject-log (?i)panicked|failed to register|\[bot\] error:|Unknown item

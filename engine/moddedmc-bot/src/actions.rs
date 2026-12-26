@@ -21,6 +21,15 @@ use crate::{
     Writer, bot::send_framed_packet, inventory::Inventory, movement::Player, send, worn_cargo,
 };
 
+/// Test-only observation of a real single incremental recipe-book add.
+#[derive(Default)]
+struct RecipeProbe {
+    window: i32,
+    armed: bool,
+    expected_type: i32,
+    display: Option<i32>,
+}
+
 #[derive(Default)]
 pub struct State {
     window: i32,
@@ -33,6 +42,8 @@ pub struct State {
     marked_generation: Option<u64>,
     stonecutter: bool,
     chest_slots: Option<i16>,
+    recipe_menu: bool,
+    recipe_probe: RecipeProbe,
     recipe_inputs: Vec<u8>,
     worn: worn_cargo::Session,
 }
@@ -60,6 +71,8 @@ impl State {
                 self.complete_generation = None;
                 self.stonecutter = false;
                 self.chest_slots = None;
+                self.recipe_menu = false;
+                self.recipe_probe = RecipeProbe::default();
                 self.revisions.remove(&window);
                 self.inventory.open_worn(window);
                 // The real following CONTAINER_SET_CONTENT establishes 73
@@ -113,6 +126,9 @@ impl State {
                 ]
                 .into_iter()
                 .find_map(|(kind, slots)| (menu_type == Some(kind as i32)).then_some(slots));
+                self.recipe_menu = menu_type == Some(WindowType::Crafting as i32)
+                    || menu_type == Some(WindowType::Furnace as i32);
+                self.recipe_probe = RecipeProbe::default();
                 self.revisions.remove(&self.window);
                 self.complete_generation = None;
                 self.open_generation = if PacketId(kind) == p::OPEN_SCREEN && self.window > 0 {
@@ -127,6 +143,9 @@ impl State {
             }
             // Decode only when requested, so other scenarios can use arbitrary servers.
             p::UPDATE_RECIPES => self.recipe_inputs = payload.to_vec(),
+            p::RECIPE_BOOK_ADD if self.recipe_probe.armed => {
+                self.observe_recipe_display(payload)?;
+            }
             p::CONTAINER_CLOSE => {
                 let id = read_id(&mut payload)?.0;
                 if self.window == id {
@@ -135,6 +154,8 @@ impl State {
                     self.chest_slots = None;
                     self.open_generation = None;
                     self.complete_generation = None;
+                    self.recipe_menu = false;
+                    self.recipe_probe = RecipeProbe::default();
                 }
                 self.revisions.remove(&id);
             }
@@ -156,6 +177,8 @@ impl State {
                 self.worn = worn_cargo::Session::default();
                 self.window = 0;
                 self.chest_slots = None;
+                self.recipe_menu = false;
+                self.recipe_probe = RecipeProbe::default();
                 self.revisions.clear();
                 self.inventory_error = None;
                 self.open_generation = None;
@@ -315,6 +338,69 @@ impl State {
         })
     }
 
+    fn arm_recipe_book(&mut self, kind: &str) -> Result<(), String> {
+        let expected_type = match kind {
+            "shapeless" => 0,
+            "shaped" => 1,
+            "furnace" => 2,
+            "stonecutter" => 3,
+            _ => return Err("unsupported recipe display probe type".into()),
+        };
+        if self.recipe_probe.armed || self.recipe_probe.display.is_some() {
+            return Err("previous recipe receipt was not consumed".into());
+        }
+        if self.window == 0
+            || !self.recipe_menu
+            || self.inventory.is_worn(self.window)
+            || self.inventory_error.is_some()
+            || !self.revisions.contains_key(&self.window)
+        {
+            return Err("no observed ordinary crafting or furnace screen".into());
+        }
+        self.recipe_probe = RecipeProbe {
+            window: self.window,
+            armed: true,
+            expected_type,
+            display: None,
+        };
+        Ok(())
+    }
+
+    fn observe_recipe_display(&mut self, payload: &[u8]) -> Result<(), String> {
+        self.recipe_probe.armed = false;
+        if self.recipe_probe.window != self.window || !self.recipe_menu {
+            return Err("recipe-book screen changed during observation".into());
+        }
+        let (display, display_type) = single_recipe_display(payload)?;
+        if display_type != self.recipe_probe.expected_type {
+            return Err(format!("unexpected recipe display type {display_type}"));
+        }
+        self.recipe_probe.display = Some(display);
+        report_observed_recipe_display(display, display_type);
+        Ok(())
+    }
+
+    fn place_observed_recipe(&mut self) -> Result<SPlaceRecipe, String> {
+        let display = self
+            .recipe_probe
+            .display
+            .take()
+            .ok_or("no unconsumed observed recipe display")?;
+        if self.recipe_probe.window != self.window
+            || !self.recipe_menu
+            || self.inventory.is_worn(self.window)
+            || self.inventory_error.is_some()
+            || !self.revisions.contains_key(&self.window)
+        {
+            return Err("recipe-book screen changed before placement".into());
+        }
+        Ok(SPlaceRecipe {
+            container_id: i8::try_from(self.window).map_err(|_| "invalid recipe window")?,
+            recipe_display_id: VarInt(display),
+            use_max_items: false,
+        })
+    }
+
     /// Exercise the actual native `RecipeBook` packet with a real vanilla
     /// display index from the same protocol catalog as the current server.
     /// The bot does not synthesize a grid/result or credit any inventory.
@@ -394,6 +480,8 @@ impl State {
         }
         self.window = 0;
         self.chest_slots = None;
+        self.recipe_menu = false;
+        self.recipe_probe = RecipeProbe::default();
         self.revisions.remove(&id);
         self.worn.closed(id);
         if !self.inventory.close_worn(id) {
@@ -405,13 +493,36 @@ impl State {
     }
 }
 
-async fn worn_test_action(
+fn harness_inventory_verb(verb: &str) -> bool {
+    matches!(
+        verb,
+        "worn-cargo-stale-base-close"
+            | "worn-cargo-stale-pickup"
+            | "worn-cargo-recipe-book"
+            | "recipe-book-arm"
+            | "recipe-book-place"
+    )
+}
+
+pub fn harness_inventory_command(verb: &str, args: &str) -> bool {
+    match verb {
+        "worn-cargo-stale-base-close" | "recipe-book-place" => args.is_empty(),
+        _ => harness_inventory_verb(verb),
+    }
+}
+
+async fn harness_inventory_action(
     state: &Mutex<State>,
     writer: &Writer,
     verb: &str,
     parts: &[&str],
 ) -> Result<(), String> {
     match (verb, parts) {
+        ("recipe-book-arm", [kind]) => state.lock().await.arm_recipe_book(kind),
+        ("recipe-book-place", []) => {
+            let packet = state.lock().await.place_observed_recipe()?;
+            send(writer, &packet).await
+        }
         ("worn-cargo-stale-base-close", []) => {
             let packet = state.lock().await.stale_worn_base_close()?;
             send(writer, &packet).await
@@ -520,10 +631,9 @@ pub async fn perform(
             let packet = state.lock().await.close()?;
             send(writer, &packet).await
         }
-        (
-            "worn-cargo-stale-base-close" | "worn-cargo-stale-pickup" | "worn-cargo-recipe-book",
-            _,
-        ) => worn_test_action(state, writer, verb, parts.as_slice()).await,
+        (verb, _) if harness_inventory_verb(verb) => {
+            harness_inventory_action(state, writer, verb, parts.as_slice()).await
+        }
         ("respawn", []) => {
             send(
                 writer,
@@ -634,6 +744,33 @@ fn hotbar_slot(value: &str) -> Result<i16, String> {
         .ok()
         .filter(|slot| (0..=8).contains(slot))
         .ok_or_else(|| format!("invalid hotbar slot {value}"))
+}
+
+#[expect(
+    clippy::print_stdout,
+    reason = "the harness reports the actual recipe receipt to the scenario runner"
+)]
+fn report_observed_recipe_display(display: i32, display_type: i32) {
+    println!("[bot] observed incremental recipe display {display} type {display_type}");
+}
+
+/// The wire packet has count, display ID/entry, then a replace flag.
+/// This probe reads the actual single incremental display ID and kind; it does
+/// not decode or predict the recipe's ingredients, result, or server action.
+fn single_recipe_display(mut payload: &[u8]) -> Result<(i32, i32), String> {
+    if read_id(&mut payload)?.0 != 1 {
+        return Err("expected one incremental recipe-book entry".into());
+    }
+    let display = read_id(&mut payload)?.0;
+    let display_type = read_id(&mut payload)?.0;
+    if display < 0
+        || !(0..=3).contains(&display_type)
+        || payload.len() < 3
+        || payload.last() != Some(&0)
+    {
+        return Err("invalid incremental recipe display receipt".into());
+    }
+    Ok((display, display_type))
 }
 
 fn read_id(payload: &mut &[u8]) -> Result<VarInt, String> {
@@ -867,6 +1004,66 @@ mod menu_observation_tests {
         incomplete_base.truncate(3);
         state.observe(p::CONTAINER_SET_CONTENT.0, &incomplete_base)?;
         assert!(state.mark_closed_menu().is_err());
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod recipe_probe_tests {
+    use super::*;
+
+    #[test]
+    fn harness_inventory_dispatch_retains_empty_argument_guards() {
+        for verb in ["recipe-book-place", "worn-cargo-stale-base-close"] {
+            assert!(harness_inventory_command(verb, ""));
+            assert!(!harness_inventory_command(verb, "unexpected"));
+        }
+        for verb in [
+            "recipe-book-arm",
+            "worn-cargo-stale-pickup",
+            "worn-cargo-recipe-book",
+        ] {
+            assert!(harness_inventory_command(verb, "fixture"));
+        }
+        assert!(!harness_inventory_command("inventory-close", ""));
+        assert!(!harness_inventory_command("unknown", ""));
+    }
+
+    #[test]
+    fn observes_one_incremental_wire_id_and_rejects_full_or_multiple_entries() {
+        // Header-only synthetic receipts: these are not valid full recipe displays.
+        assert_eq!(single_recipe_display(&[1, 7, 3, 0, 0, 0]), Ok((7, 3)));
+        assert!(single_recipe_display(&[2, 7, 3, 0, 0, 0]).is_err());
+        assert!(single_recipe_display(&[1, 7, 3, 0, 0, 1]).is_err());
+        assert!(single_recipe_display(&[1, 7, 3, 0]).is_err());
+        assert!(single_recipe_display(&[1, 7, 4, 0, 0, 0]).is_err());
+        assert!(single_recipe_display(&[1, 255, 255, 255, 255, 15, 0, 0, 0, 0]).is_err());
+    }
+
+    #[test]
+    fn recipe_probe_is_single_use_and_bound_to_the_observed_window() -> Result<(), String> {
+        let mut state = State {
+            window: 4,
+            recipe_menu: true,
+            ..Default::default()
+        };
+        state.revisions.insert(4, VarInt(1));
+        state.arm_recipe_book("shapeless")?;
+        assert!(state.arm_recipe_book("stonecutter").is_err());
+        assert!(state.observe_recipe_display(&[1, 7, 3, 0, 0, 0]).is_err());
+        state.arm_recipe_book("shapeless")?;
+        state.observe_recipe_display(&[1, 7, 0, 0, 0, 0])?;
+        assert!(state.arm_recipe_book("furnace").is_err());
+        let packet = state.place_observed_recipe()?;
+        assert_eq!(packet.container_id, 4);
+        assert_eq!(packet.recipe_display_id.0, 7);
+        assert!(!packet.use_max_items);
+        assert!(state.place_observed_recipe().is_err());
+
+        state.arm_recipe_book("shapeless")?;
+        state.observe_recipe_display(&[1, 9, 0, 0, 0, 0])?;
+        state.window = 5;
+        assert!(state.place_observed_recipe().is_err());
         Ok(())
     }
 }

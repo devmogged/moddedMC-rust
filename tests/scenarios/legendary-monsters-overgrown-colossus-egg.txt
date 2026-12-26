@@ -1,0 +1,53 @@
+# Legendary Monsters 2.2.4: the Overgrown Colossus egg is not inert paper.
+# Its 2.6-block tall actor needs three free blocks. Check both sides, the
+# actual modded identity (not just an Iron Golem), count and health across restart.
+mods target\mods\legendary-monsters.mmc
+start
+expect moddedmc: loaded legendary-monsters
+cmd gamerule minecraft:spawn_mobs false
+cmd weather clear
+botstart keeper
+await 15 \[bot\] joined as keeper
+cmd gamemode creative keeper
+cmd tp keeper 1025.5 105 1023.5
+await 15 \[bot\] teleported to .*1025\.5.*1023\.5
+await-cmd 30 ^Test passed$ && execute if loaded 1019 104 1019 if loaded 1031 104 1019 if loaded 1019 104 1031 if loaded 1031 104 1031
+cmd fill 1019 104 1019 1031 104 1031 minecraft:stone
+cmd fill 1019 105 1019 1031 113 1031 minecraft:air
+cmd setblock 1025 107 1025 minecraft:stone
+await-cmd 5 ^Test passed$ && execute if block 1025 106 1025 minecraft:air if block 1025 107 1025 minecraft:stone
+cmd tp keeper 1025.5 105 1023.5
+cmd gamemode survival keeper
+cmd effect give keeper minecraft:resistance 120 4 true
+cmd item replace entity keeper hotbar.0 with legendary_monsters:overgrown_colossus_spawn_egg 2
+await-cmd 10 ^Found 2 matching item\(s\) on player keeper$ && clear keeper legendary_monsters:overgrown_colossus_spawn_egg 0
+bot hotbar 0
+bot expect inventory-within 8 slot 36 minecraft:iron_golem_spawn_egg 2
+await 12 \[bot\] expect inventory ok slot 36 iron_golem_spawn_egg 2
+bot use 1025 104 1025 up
+wait 1
+await-cmd 5 ^Found 2 matching item\(s\) on player keeper$ && clear keeper legendary_monsters:overgrown_colossus_spawn_egg 0
+await-cmd 5 colossus-blocked && execute positioned 1025.5 105 1025.5 unless entity @e[type=minecraft:iron_golem,distance=..12] if block 1025 107 1025 minecraft:stone run say colossus-blocked
+cmd setblock 1025 107 1025 minecraft:air
+await-cmd 5 colossus-clear && execute if block 1025 107 1025 minecraft:air run say colossus-clear
+bot use 1025 104 1025 up
+await-cmd 10 ^Found 1 matching item\(s\) on player keeper$ && clear keeper legendary_monsters:overgrown_colossus_spawn_egg 0
+bot expect inventory-within 8 slot 36 minecraft:iron_golem_spawn_egg 1
+await 12 \[bot\] expect inventory ok slot 36 iron_golem_spawn_egg 1
+await-cmd 10 following entity data: 170f$ && data get entity @e[type=minecraft:iron_golem,limit=1,nbt={data:{moddedmc:{mob:"legendary_monsters:overgrown_colossus"}}}] Health
+cmd gamemode creative keeper
+cmd save-all flush
+await 15 Saved the game
+bot quit
+stop
+start
+botstart keeper
+await 15 \[bot\] joined as keeper
+await-cmd 15 ^Test passed[.] Count: 1$ && execute positioned 1025.5 105 1025.5 if entity @e[type=minecraft:iron_golem,distance=..16,nbt={data:{moddedmc:{mob:"legendary_monsters:overgrown_colossus"}}}]
+await-cmd 10 following entity data: 170f$ && data get entity @e[type=minecraft:iron_golem,limit=1,nbt={data:{moddedmc:{mob:"legendary_monsters:overgrown_colossus"}}}] Health
+await-cmd 5 ^Found 1 matching item\(s\) on player keeper$ && clear keeper legendary_monsters:overgrown_colossus_spawn_egg 0
+bot expect inventory-within 8 slot 36 minecraft:iron_golem_spawn_egg 1
+await 12 \[bot\] expect inventory ok slot 36 iron_golem_spawn_egg 1
+bot quit
+stop
+reject-log (?i)panicked|failed to register|\[bot\] error:|Unknown item

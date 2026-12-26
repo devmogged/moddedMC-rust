@@ -385,10 +385,70 @@ class GoalTest(JavaFixture):
         port_targets.apply_results(log, cases)
         self.assertEqual(cases[1]["observed"][1], {"mode": "creative", "target": "none"})
 
+    def test_class_operands_do_not_enable_target_or_avoid_goals(self):
+        owner = "demo/Stalker"
+        cls = ("CLASS", "Ldemo/AbstractRival;")
+        avoid = AI + "AvoidEntityGoal"
+        nearest = AI + goals.NEAREST
+        avoid_desc = f"({goals.PATHFINDER}{goals.CLASS}FDD)V"
+        near_desc = f"({goals.MOB}{goals.CLASS}IZZ{goals.PREDICATE})V"
+
+        def row(goal, descriptor, args, *, selector=None, constructor=None):
+            field = selector or ("targetSelector" if goal == nearest else "goalSelector")
+            code = [("ALOAD_0",), ("GETFIELD", owner, field, f"L{goals.SELECTOR};"),
+                    ("INT", "4"), ("NEW", goal), ("DUP",), ("ALOAD_0",), *args,
+                    ("INVOKESPECIAL", constructor or goal, "<init>", descriptor), next(iter(goals.ADD))]
+            return goals.registration(owner, code, {})
+
+        flags = [cls, ("INT", "20"), ("INT", "0"), ("INT", "1"), ("ACONST_NULL",)]
+        speeds = [cls, ("FLOAT", "10.0"), ("DOUBLE", "0.8"), ("DOUBLE", "1.3")]
+        near = row(nearest, near_desc, flags)
+        flee = row(avoid, avoid_desc, speeds)
+        self.assertEqual(near["class_operand"], dict(descriptor=near_desc, target=cls[1],
+                                                     check_interval=20, check_visibility=False,
+                                                     check_can_navigate=True))
+        self.assertEqual(flee["class_operand"], dict(descriptor=avoid_desc, target=cls[1],
+                                                     distance=10.0, speeds=[0.8, 1.3]))
+        for goal in (near, flee):
+            self.assertIn("review", goal)
+            self.assertNotIn("sdk", goal)
+            self.assertNotIn("literal", goal)
+        plan = goals.target_plans(dict(classes={owner: [near, flee]},
+                                       entities={"supported": {"demo:hunter": {"class": owner}}}))
+        self.assertIn("review", plan["demo:hunter"])
+        self.assertNotIn("draft", plan["demo:hunter"])
+        self.assertNotIn("AvoidEntityGoal", goals.SIGNATURES)
+        for name in (goals.NEAREST, "AvoidEntityGoal"):
+            with self.assertRaisesRegex(ValueError, "invalid goal selection|unsupported"):
+                goals.select({owner: [near, flee]}, {"demo:hunter": {"class": owner, "goals": [name]}})
+        for bad in (row(nearest, near_desc, flags[:-1] + [("?",)]),
+                    row(nearest, near_desc, [cls, ("INT", "?"), *flags[2:]]),
+                    row(nearest, near_desc, [cls, ("INT", "65536"), *flags[2:]]),
+                    row(nearest, near_desc, [cls, ("INT", "1"), ("INT", "2"), *flags[3:]]),
+                    row(nearest, near_desc, [("CLASS", "Ldemo//Rival;"), *flags[1:]]),
+                    row(avoid, avoid_desc, speeds, selector="targetSelector"),
+                    row(avoid, avoid_desc, speeds, constructor=nearest),
+                    row(avoid, avoid_desc.replace("FDD", "DDD"), speeds),
+                    row(avoid, avoid_desc, speeds + [("?",)]),
+                    row(avoid, avoid_desc, [("GETSTATIC", "demo/Static", "TARGET", goals.CLASS), *speeds[1:]]),
+                    row(avoid, avoid_desc, [cls, ("FLOAT", "inf"), *speeds[2:]]),
+                    row(avoid, avoid_desc, [cls, ("FLOAT", "?"), *speeds[2:]]),
+                    row(avoid, avoid_desc, [*speeds[:2], ("LOAD", "0"), speeds[-1]])):
+            with self.subTest(bad=bad):
+                self.assertNotIn("class_operand", bad)
+                self.assertNotIn("sdk", bad)
+
     def test_timed_targets_preserve_flags_and_reject_predicates(self):
         self.compile_fixture({
             **SOURCES,
             ENTITY + "animal/IronGolem": "public class IronGolem {}",
+            AI + "AvoidEntityGoal": """
+                import net.minecraft.world.entity.PathfinderMob;
+                public class AvoidEntityGoal extends Goal {
+                    public AvoidEntityGoal(PathfinderMob m, Class<?> c, float r, double a, double b) {}
+                    public AvoidEntityGoal(PathfinderMob m, Class<?> c, float r, double a, double b,
+                                           java.util.function.Predicate<?> p) {}
+                }""",
             AI + "RandomStrollGoal": """public class RandomStrollGoal extends Goal {
                 public RandomStrollGoal(net.minecraft.world.entity.PathfinderMob m, double speed, int interval) {}
             }""",
@@ -424,6 +484,12 @@ class GoalTest(JavaFixture):
                         targetSelector.addGoal(2, new NearestAttackableTargetGoal(this, Player.class, true));
                     }
                 }
+                class Prey extends PathfinderMob {
+                    protected void registerGoals() {
+                        goalSelector.addGoal(3, new AvoidEntityGoal(this, Player.class, 8.0F, 1.4, 1.2));
+                        goalSelector.addGoal(4, new AvoidEntityGoal(this, Mob.class, 6.0F, 1.1, 1.0, e -> true));
+                    }
+                }
                 class Uncertain extends PathfinderMob {
                     protected void registerGoals() {
                         goalSelector.addGoal(5, new RandomStrollGoal(this, 0.8, 0));
@@ -436,7 +502,7 @@ class GoalTest(JavaFixture):
         })
         jar = self.root / "hunters.jar"
         with zipfile.ZipFile(jar, "w") as archive:
-            for name in ("Hunter", "Uncertain", "Rival"):
+            for name in ("Hunter", "Uncertain", "Rival", "Prey"):
                 archive.write(self.root / f"demo/{name}.class", f"demo/{name}.class")
         _, classes, _, _ = goals.extract(jar)
         rows = classes["demo/Hunter"]
@@ -446,7 +512,15 @@ class GoalTest(JavaFixture):
                                               check_visibility=False, check_can_navigate=True))
         self.assertEqual(rows[3]["sdk"]["check_interval"], 0)
         self.assertEqual(rows[4]["sdk"], rows[1]["sdk"])
-        self.assertEqual(["sdk" in row for row in classes["demo/Uncertain"]], [False] * 4 + [True])
+        uncertain = classes["demo/Uncertain"]
+        self.assertEqual(["sdk" in row for row in uncertain], [False] * 4 + [True])
+        self.assertEqual(["class_operand" in row for row in uncertain], [False, False, True, False, False])
+        self.assertEqual(uncertain[2]["class_operand"]["target"], goals.MOB)
+        plain, filtered = classes["demo/Prey"]
+        self.assertEqual(plain["class_operand"]["speeds"], [1.4, 1.2])
+        self.assertEqual(plain["class_operand"]["target"], goals.PLAYER)
+        self.assertNotIn("class_operand", filtered)
+        self.assertNotIn("sdk", plain)
         entities = {"supported": {"demo:" + cls.lower(): {"class": "demo/" + cls}
                                   for cls in ("Hunter", "Uncertain", "Rival")}}
         plans = goals.target_plans(dict(classes=classes, entities=entities))

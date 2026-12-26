@@ -15270,6 +15270,22 @@ const _: () = {
     assert!(size_of::<SecondaryBlockUseV1>() == 2 * word);
 };
 
+pub const PLAYER_USE_CANCEL: &str = "moddedmc:player_use_cancel";
+
+/// Interrupt only the indicated physical hand's matching current use.
+#[repr(C)]
+pub struct PlayerUseCancelV1 {
+    pub size: usize,
+    pub cancel_matching: unsafe extern "C" fn(EntityRef, bool, Str, u16) -> bool,
+}
+
+const _: () = {
+    let word = size_of::<usize>();
+    assert!(std::mem::offset_of!(PlayerUseCancelV1, size) == 0);
+    assert!(std::mem::offset_of!(PlayerUseCancelV1, cancel_matching) == word);
+    assert!(size_of::<PlayerUseCancelV1>() == 2 * word);
+};
+
 pub const PLAYER_HAND_WEAR: &str = "moddedmc:player_hand_wear";
 
 /// Apply native durability wear to a player's matching live hand stack.

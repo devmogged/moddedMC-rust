@@ -1,0 +1,74 @@
+# Authored synthetic beheaded structure, dedicated seed 42. No release artwork or temple.
+# Damage and capped HP are native. Does not test graphical effects, natural generation or config overrides.
+mods target\mods\legendary-monsters.mmc
+datapack tests/fixtures/legendary-resurrected-knight/beheaded-datapack beheaded-probe
+start
+expect moddedmc: loaded legendary-monsters
+cmd gamerule minecraft:spawn_mobs false
+cmd weather clear
+botstart watcher
+await 20 \[bot\] joined as watcher
+cmd gamemode creative watcher
+cmd tp watcher 0.5 175 0.5
+cmd forceload add -32 -32 32 32
+await-cmd 45 ^Test passed$ && execute if loaded -16 165 -16 if loaded 16 165 16
+await-cmd 25 ^Test passed[.] Count: 1$ && execute positioned 0 164 0 if entity @e[type=minecraft:wither_skeleton,distance=..64,nbt={Health:195f,data:{moddedmc:{mob:"legendary_monsters:beheaded_knight",state:[B;76B,77B,66B,1B,1B,1B,0B,0B,0B]}}}]
+cmd tag @e[type=minecraft:wither_skeleton,limit=1,nbt={data:{moddedmc:{mob:"legendary_monsters:beheaded_knight",state:[B;76B,77B,66B,1B,1B,1B,0B,0B,0B]}}}] add idle_knight
+cmd execute at @e[tag=idle_knight,limit=1] run fill ~-4 ~-1 ~-4 ~14 ~-1 ~4 minecraft:stone
+cmd execute at @e[tag=idle_knight,limit=1] run fill ~-4 ~ ~-4 ~14 ~5 ~4 minecraft:air
+cmd execute at @e[tag=idle_knight,limit=1] run tp watcher ~8 ~ ~
+cmd tick freeze
+await 8 The game is frozen
+# Lower Health without damaging or waking the sleeping mob.
+cmd data merge entity @e[tag=idle_knight,limit=1] {Health:150f}
+await-cmd 8 ^Test passed[.] Count: 1$ && execute if entity @e[tag=idle_knight,nbt={data:{moddedmc:{mob:"legendary_monsters:beheaded_knight",state:[B;76B,77B,66B,1B,1B,1B,0B,0B,0B]}}}]
+await-cmd 8 following entity data: 150f$ && data get entity @e[tag=idle_knight,limit=1] Health
+cmd tick sprint 90t
+await 30 \[bot\].*commands.tick.sprint.report
+await-cmd 8 following entity data: 150f$ && data get entity @e[tag=idle_knight,limit=1] Health
+await-cmd 8 ^Test passed[.] Count: 1$ && execute if entity @e[tag=idle_knight,nbt={data:{moddedmc:{mob:"legendary_monsters:beheaded_knight",state:[B;76B,77B,66B,1B,1B,1B,0B,0B,0B]}}}]
+cmd gamemode survival watcher
+# Allow randomized target selection before the independently tested 45-tick wake.
+cmd tick sprint 160t
+await 30 \[bot\].*commands.tick.sprint.report
+await-cmd 8 ^Test passed[.] Count: 1$ && execute if entity @e[tag=idle_knight,nbt={data:{moddedmc:{mob:"legendary_monsters:beheaded_knight",state:[B;76B,77B,66B,1B,0B,1B,0B,0B,0B]}}}]
+# Moving a selected Survival target to the exact upper damage denial boundary
+# distinguishes being engaged from merely having a player in the vicinity.
+cmd execute at @e[tag=idle_knight,limit=1] run tp watcher ~8 ~4 ~
+cmd damage @e[tag=idle_knight,limit=1] 10 minecraft:generic
+await 8 Target is invulnerable to the given damage type
+cmd execute at @e[tag=idle_knight,limit=1] run tp watcher ~8 ~ ~
+cmd tick sprint 85t
+await 30 \[bot\].*commands.tick.sprint.report
+await-cmd 8 following entity data: 150f$ && data get entity @e[tag=idle_knight,limit=1] Health
+cmd gamemode creative watcher
+cmd tick sprint 55t
+await 30 \[bot\].*commands.tick.sprint.report
+await-cmd 8 following entity data: 150f$ && data get entity @e[tag=idle_knight,limit=1] Health
+# Target invalidation can take a tick. The second interval bounds a genuine
+# 20 HP cadence (possibly two at the exact upper boundary), not its exact phase.
+cmd tick sprint 20t
+await 30 \[bot\].*commands.tick.sprint.report
+await-cmd 8 following entity data: (?:170|190)f$ && data get entity @e[tag=idle_knight,limit=1] Health
+# A clean restart preserves wake state and Health, not an expired heal clock.
+cmd data merge entity @e[tag=idle_knight,limit=1] {Health:120f}
+await-cmd 8 following entity data: 120f$ && data get entity @e[tag=idle_knight,limit=1] Health
+cmd save-all flush
+await 60 Saved the game
+bot quit
+stop
+start frozen
+expect moddedmc: loaded legendary-monsters
+botstart watcher
+await 20 \[bot\] joined as watcher
+await-cmd 8 ^Test passed[.] Count: 1$ && execute if entity @e[tag=idle_knight,nbt={data:{moddedmc:{mob:"legendary_monsters:beheaded_knight",state:[B;76B,77B,66B,1B,0B,1B,0B,0B,0B]}}}]
+await-cmd 8 following entity data: 120f$ && data get entity @e[tag=idle_knight,limit=1] Health
+cmd tick sprint 40t
+await 30 \[bot\].*commands.tick.sprint.report
+await-cmd 8 following entity data: 120f$ && data get entity @e[tag=idle_knight,limit=1] Health
+cmd tick sprint 40t
+await 30 \[bot\].*commands.tick.sprint.report
+await-cmd 8 following entity data: (?:140|160)f$ && data get entity @e[tag=idle_knight,limit=1] Health
+bot quit
+stop
+reject-log (?i)panicked|failed to register|\[bot\] error:|Unknown item

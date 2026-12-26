@@ -28,11 +28,16 @@ mod frostbitten_golem;
 mod haunted_guard;
 mod haunted_knight;
 mod hovering_hurricane;
+mod knight_settings;
 mod lava_eater;
+mod mini_boss;
 mod mossy_golem;
+mod overgrown_colossus;
 mod release_eggs;
 mod release_entities;
+mod release_settings;
 mod release_spawns;
+mod resurrected_knight;
 mod sand_cannon;
 mod shulker_mimic;
 mod skeletosaurus;
@@ -216,6 +221,7 @@ impl Mod for LegendaryMonsters {
         equipment::start()?;
         let content = moddedmc_api::content::require()?;
         content.require_block_material()?;
+        content.require_state_map_color()?;
         content.require_block_entityless()?;
         content.require_state_shapes()?;
         content.require_extension(moddedmc_api::content::WorldExtension::Dimension)?;
@@ -275,6 +281,7 @@ impl Mod for LegendaryMonsters {
         sand_cannon::require()?;
         companions::require()?;
         skeletosaurus_egg::start()?;
+        mini_boss::require()?;
         flame_drifter::require()?;
         ancient_guardian::require()?;
         endersent::require()?;
@@ -288,6 +295,7 @@ impl Mod for LegendaryMonsters {
     }
 
     fn register(&self, registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
+        knight_settings::configure()?;
         let items = ITEMS.get().ok_or(RegistrationError::InvalidDefinition)?;
         for &(id, display_name, carrier) in PASSIVE_MATERIALS {
             items.add_item(

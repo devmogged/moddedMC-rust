@@ -181,10 +181,7 @@ async fn main() -> Result<(), String> {
                 .map(|mark| println!("[bot] menu mark ok {mark}")),
             "action" => companion_action(&writer, rest).await,
             "worn-cargo-open" => worn_cargo_open(&writer, &actions, rest).await,
-            "worn-cargo-stale-base-close" if harness && rest.is_empty() => {
-                actions::perform(&actions, &player, &writer, verb, rest).await
-            }
-            "worn-cargo-stale-pickup" | "worn-cargo-recipe-book" if harness => {
+            _ if harness && actions::harness_inventory_command(verb, rest) => {
                 actions::perform(&actions, &player, &writer, verb, rest).await
             }
             "rig-bone" => {

@@ -450,6 +450,159 @@ class Server {
             with self.assertRaises(ValueError):
                 port_settings.select(report, {"owner": owner, "values": {"chance": bad}})
 
+    def test_literal_leaf_keys_and_double_ranges_are_review_only(self):
+        source = """
+import net.neoforged.neoforge.common.ModConfigSpec.*;
+class Server {
+    final BooleanValue enabled;
+    final IntValue rows;
+    final DoubleValue ratio, scale;
+    Server(Builder b) {
+        enabled = b.comment("Not the key").define("Enable harvesting", false);
+        rows = b.translation("gui.rows").defineInRange("Row count", 7, 1, 16);
+        ratio = b.comment("Not its name").defineInRange("Loss per step", 0.625, -0.5, 2.25);
+        scale = b.defineInRange("scale", 1.0, 0.0, 2.0);
+    }
+}
+class Other {
+    final BooleanValue otherEnabled;
+    Other(Builder b) { otherEnabled = b.define("Enable harvesting", true); }
+}"""
+        scan = port_settings.scan(self.jar("aliases", source))
+        owner = scan["owners"]["demo/Server"]
+        builder = port_settings.SPECS[0] + "$Builder"
+        self.assertEqual(owner["descriptor"], f"(L{builder};)V")
+        self.assertEqual(set(owner["values"]), {"scale"})
+        self.assertFalse(owner["initializers"])
+        values = {field: row["literal"] for field, row in owner["review"].items()}
+        self.assertEqual(values["ratio"], dict(
+            key="Loss per step", operand=0.625, bounds=[-0.5, 2.25],
+            factory=[builder, "defineInRange", f"(Ljava/lang/String;DDD)L{port_settings.SPECS[0]}$DoubleValue;"]))
+        self.assertEqual(owner["values"]["scale"]["key"], "scale")
+        with self.assertRaisesRegex(ValueError, "review exact setting key"):
+            port_settings.select(scan, {"owner": "demo/Server", "values": {"scale": ["u8", 0, 2]}})
+        self.assertEqual(values["enabled"]["key"], "Enable harvesting")
+        self.assertIs(values["enabled"]["operand"], False)
+        self.assertIs(scan["owners"]["demo/Other"]["review"]["otherEnabled"]["literal"]["operand"], True)
+        self.assertEqual(values["rows"]["key"], "Row count")
+        self.assertEqual(values["rows"]["bounds"], [1, 16])
+        for name, rule in {"enabled": ["bool"], "rows": ["u8", 1, 16]}.items():
+            for selector_kind in ("values", "initializers"):
+                with self.subTest(name=name, selector_kind=selector_kind), self.assertRaisesRegex(ValueError, "expected key"):
+                    port_settings.select(scan, {"owner": "demo/Server", selector_kind: {name: rule}})
+
+        collision = port_settings.scan(self.jar("aliases-collision", source.replace("otherEnabled", "enabled")))
+        for name in ("demo/Server", "demo/Other"):
+            with self.subTest(owner=name):
+                self.assertNotIn("literal", collision["owners"][name]["review"]["enabled"])
+
+    def test_reviewed_display_leaf_requires_exact_owner_factory_and_boolean_default(self):
+        source = SERVER.replace('define("enabled", true)', 'define("Enable unrelated feature", true)')
+        scan = port_settings.scan(self.jar("display-key", source))
+        spec = port_settings.SPECS[0]
+        rule = dict(key="Enable unrelated feature", expected=True,
+                    factory=[f"{spec}$Builder", "define", f"(Ljava/lang/String;Z)L{spec}$BooleanValue;"])
+        policy = dict(owner="demo/Server", reviewed_leaves={"enabled": rule})
+        selected = port_settings.select(scan, policy)
+        self.assertEqual(selected["enabled"]["defaults"], [True])
+        self.assertEqual(selected["enabled"]["label"], rule["key"])
+        self.assertIn(b"const ENABLED: bool = true;", port_settings.module(selected))
+        for edit in (dict(expected=False), dict(expected=1), dict(key="Enable other feature"),
+                     dict(factory=[f"{spec}$Builder", "define", "(Ljava/lang/String;I)V"])):
+            with self.subTest(edit=edit), self.assertRaises(ValueError):
+                port_settings.select(scan, dict(policy, reviewed_leaves={"enabled": rule | edit}))
+        for owner in ("demo/Other", "demo/Server$Box"):
+            with self.assertRaises(ValueError):
+                port_settings.select(scan, dict(policy, owner=owner))
+        with self.assertRaisesRegex(ValueError, "missing or changed"):
+            port_settings.select(port_settings.scan(self.jar("field-key", SERVER)), policy)
+        duplicate = source.replace('final BooleanValue enabled;', 'final BooleanValue enabled, alias;')
+        duplicate = duplicate.replace('        crate =', '        alias = b.define("Enable unrelated feature", false);\n        crate =')
+        with self.assertRaisesRegex(ValueError, "missing or changed"):
+            port_settings.select(port_settings.scan(self.jar("shared-display-key", duplicate)), policy)
+        # Existing field-key strict path and resulting source remain unchanged.
+        radius = dict(owner="demo/Server", values={"radius": ["u8", 1, 10]})
+        self.assertEqual(port_settings.module(port_settings.select(scan, radius)),
+                         port_settings.module(port_settings.select(scan, radius | {"reviewed_leaves": {}})))
+
+    def test_reviewed_key_collisions_do_not_change_legacy_selection(self):
+        source = """
+import net.neoforged.neoforge.common.ModConfigSpec.*;
+class Server {
+    final BooleanValue strictFlag, strictAlias, mutableAlias, displayOne, displayTwo, free;
+    BooleanValue mutableFlag;
+    Server(Builder b) {
+        strictFlag = b.define("strictFlag", true);
+        mutableFlag = b.define("mutableFlag", true);
+        strictAlias = b.define("strictFlag", false);
+        mutableAlias = b.define("mutableFlag", false);
+        displayOne = b.define("Same display key", false);
+        displayTwo = b.define("Same display key", false);
+        free = b.define("Unique display key", false);
+    }
+}"""
+        legacy = dict(owner="demo/Server", values={"strictFlag": ["bool"]},
+                      initializers={"mutableFlag": ["bool"]})
+        report = port_settings.scan(self.jar("reviewed-key-collisions", source))
+        row = report["owners"][legacy["owner"]]
+        expected = port_settings.scan(self.jar("reviewed-key-control", source.replace(
+            'strictAlias = b.define("strictFlag", false);', 'strictAlias = b.define("Free strict alias", false);'
+        ).replace(
+            'mutableAlias = b.define("mutableFlag", false);', 'mutableAlias = b.define("Free mutable alias", false);'
+        )))
+        for key in ("values", "initializers"):
+            self.assertEqual(row[key], expected["owners"][legacy["owner"]][key])
+        self.assertEqual(port_settings.module(port_settings.select(report, legacy)),
+                         port_settings.module(port_settings.select(expected, legacy)))
+        spec = port_settings.SPECS[0]
+        rule = dict(expected=False, factory=[
+            f"{spec}$Builder", "define", f"(Ljava/lang/String;Z)L{spec}$BooleanValue;"
+        ])
+        for field, key in (("strictAlias", "strictFlag"), ("mutableAlias", "mutableFlag"),
+                           ("displayOne", "Same display key"), ("displayTwo", "Same display key")):
+            with self.subTest(field=field):
+                self.assertNotIn("literal", row["review"][field])
+                self.assertIn("ambiguous settings key", row["review"][field]["reviewed_blocker"])
+                with self.assertRaisesRegex(ValueError, "missing or changed"):
+                    port_settings.select(report, legacy | {"reviewed_leaves": {field: rule | {"key": key}}})
+        selected = port_settings.select(report, legacy | {
+            "reviewed_leaves": {"free": rule | {"key": "Unique display key"}}
+        })
+        self.assertEqual(selected["free"]["defaults"], [False])
+
+    def test_opaque_keys_computed_operands_and_duplicate_leaf_names_stay_unresolved(self):
+        scan = port_settings.scan(self.jar("unsafe-keys", """
+import net.neoforged.neoforge.common.ModConfigSpec.*;
+class Server {
+    final BooleanValue known, alias, dynamic, opaque, receiver, generated;
+    final DoubleValue range, computed, limit, infinite;
+    Server(Builder b) {
+        known = b.define("known", true);
+        alias = b.define("known", false);
+        dynamic = b.define(key(), true);
+        opaque = b.define("Key  with two spaces", false);
+        receiver = other(b).define("Other builder", true);
+        generated = b.comment(key()).define("Computed metadata", true);
+        range = b.defineInRange("Not in range", 2.0, 0.25, 1.25);
+        computed = b.defineInRange("Dynamic value", Math.random(), 0.0, 1.0);
+        limit = b.defineInRange("Dynamic limit", 1.0, 0.0, Math.max(2.0, 4.0));
+        infinite = b.defineInRange("No ceiling", 1.0, 0.0, Double.POSITIVE_INFINITY);
+    }
+    static String key() { return "Dynamic key"; }
+    static Builder other(Builder b) { return b; }
+}"""))
+        row = scan["owners"]["demo/Server"]
+        self.assertEqual(row["values"], {"known": dict(key="known", operand=True, bounds=[])})
+        self.assertFalse(row["initializers"])
+        self.assertEqual(len(row["review"]), 9)
+        for entry in row["review"].values():
+            self.assertNotIn("literal", entry)
+        self.assertIn("expected key", row["review"]["alias"]["reason"])
+        self.assertIn("ambiguous settings key", row["review"]["alias"]["reviewed_blocker"])
+        changed = SERVER.replace('defineInRange("size"', 'defineInRange("Box size"')
+        with self.assertRaisesRegex(ValueError, "expected key"):
+            port_settings.select(port_settings.scan(self.jar("group-key", changed)), RULES)
+
     def test_reviewed_constructor_arguments_and_transparent_factories(self):
         source = """
 import net.neoforged.neoforge.common.ModConfigSpec.Builder;

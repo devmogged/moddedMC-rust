@@ -1,0 +1,50 @@
+# Real item model and input, not a summon. This checks the stock carrier,
+# not the optional upstream tint layers or a custom mob renderer.
+seed 4267
+area -8 96 -8 8 116 8
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty normal
+cmd time set noon
+cmd weather clear
+cmd fill -8 100 -8 8 100 8 minecraft:smooth_stone
+cmd fill -8 101 -8 8 107 8 minecraft:air
+client join
+client wait_resource_pack {"required":true,"timeout_ms":120000}
+client camera {"pos":[0.5,101,-3.5],"yaw":0,"pitch":28}
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with legendary_monsters:flame_drifter_spawn_egg 2
+client hotbar_select {"slot":0}
+client-step 8 wait_ticks {"ticks":8}
+client assert_item_context {"slot":"hand","item":"legendary_monsters:flame_drifter_spawn_egg","context":"gui","expected":"legendary_monsters:flame_drifter_spawn_egg","different":"minecraft:paper"}
+client look_at {"pos":[0.5,100.999,-0.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[0,100,-1],"face":"up"}}
+client-step 8 use {"ticks":1}
+cmd gamemode creative TestClient
+probe data get entity @e[type=minecraft:blaze,limit=1] data.moddedmc.mob
+expect following entity data: "legendary_monsters:flame_drifter"$
+probe data get entity @e[type=minecraft:blaze,limit=1] Health
+expect following entity data: 60(?:[.]0)?f$
+cmd clear TestClient legendary_monsters:flame_drifter_spawn_egg 0
+expect ^Found 1 matching item\(s\) on player TestClient$
+client camera {"pos":[0.5,101,-4.5],"yaw":0,"pitch":11}
+client-step 8 wait_ticks {"ticks":8}
+client screenshot {"name":"flame-drifter-spawn"}
+client assert_no_render_errors
+client disconnect
+restart
+client join
+client wait_resource_pack {"required":true,"timeout_ms":120000}
+client camera {"pos":[0.5,101,-4.5],"yaw":0,"pitch":11}
+client wait_chunks
+probe data get entity @e[type=minecraft:blaze,limit=1] data.moddedmc.mob
+expect following entity data: "legendary_monsters:flame_drifter"$
+cmd clear TestClient legendary_monsters:flame_drifter_spawn_egg 0
+expect ^Found 1 matching item\(s\) on player TestClient$
+client hotbar_select {"slot":0}
+client-step 8 wait_ticks {"ticks":8}
+client assert_item_context {"slot":"hand","item":"legendary_monsters:flame_drifter_spawn_egg","context":"gui","expected":"legendary_monsters:flame_drifter_spawn_egg","different":"minecraft:paper"}
+client assert_no_render_errors
+stop

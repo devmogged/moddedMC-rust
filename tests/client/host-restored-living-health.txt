@@ -1,0 +1,74 @@
+# #4793: compare the authoritative NBT and the living entity a normal Java render actually used.
+# No private mod art is needed for this vanilla control. This is not the Withered texture gate.
+seed 42
+area -12 95 -12 12 119 12
+properties gamemode=creative
+gamerules deterministic
+start
+cmd gamerule minecraft:spawn_mobs false
+cmd time set noon
+cmd weather clear
+cmd fill -9 100 -10 9 100 10 minecraft:glowstone
+cmd fill -9 101 -10 9 116 10 minecraft:air
+client join
+client camera {"pos":[0.5,102,-8.5],"yaw":0,"pitch":3}
+client wait_chunks
+cmd summon minecraft:iron_golem 0.5 101 3.5 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,UUID:[I;0,0,0,47912]}
+tick 16
+probe data get entity 00000000-0000-0000-0000-00000000bb28 Health
+expect following entity data: 100(?:[.]0)?f$
+client entity_presentation {"entity":"00000000-0000-0000-0000-00000000bb28","expected":{"custom":false,"visible":true,"client_health":100,"client_max_health":100}}
+cmd damage 00000000-0000-0000-0000-00000000bb28 6 minecraft:generic
+tick 16
+probe data get entity 00000000-0000-0000-0000-00000000bb28 Health
+expect following entity data: 94(?:[.]0)?f$
+client entity_presentation {"entity":"00000000-0000-0000-0000-00000000bb28","expected":{"custom":false,"visible":true,"client_health":94,"client_max_health":100}}
+cmd data merge entity 00000000-0000-0000-0000-00000000bb28 {Health:42f}
+tick 16
+probe data get entity 00000000-0000-0000-0000-00000000bb28 Health
+expect following entity data: 42(?:[.]0)?f$
+client entity_presentation {"entity":"00000000-0000-0000-0000-00000000bb28","expected":{"custom":false,"visible":true,"client_health":42,"client_max_health":100}}
+cmd data merge entity 00000000-0000-0000-0000-00000000bb28 {Health:250f}
+tick 16
+probe data get entity 00000000-0000-0000-0000-00000000bb28 Health
+expect following entity data: 100(?:[.]0)?f$
+client entity_presentation {"entity":"00000000-0000-0000-0000-00000000bb28","expected":{"custom":false,"visible":true,"client_health":100,"client_max_health":100}}
+cmd attribute 00000000-0000-0000-0000-00000000bb28 minecraft:max_health base set 190
+cmd data merge entity 00000000-0000-0000-0000-00000000bb28 {Health:141f}
+tick 16
+probe data get entity 00000000-0000-0000-0000-00000000bb28 Health
+expect following entity data: 141(?:[.]0)?f$
+client entity_presentation {"entity":"00000000-0000-0000-0000-00000000bb28","expected":{"custom":false,"visible":true,"client_health":141,"client_max_health":190}}
+cmd data merge entity 00000000-0000-0000-0000-00000000bb28 {Health:250f}
+tick 16
+probe data get entity 00000000-0000-0000-0000-00000000bb28 Health
+expect following entity data: 190(?:[.]0)?f$
+client entity_presentation {"entity":"00000000-0000-0000-0000-00000000bb28","expected":{"custom":false,"visible":true,"client_health":190,"client_max_health":190}}
+# Persist a non-maximum value. No heal or hit occurs between this save and
+# the first observed render on the new connection after the clean restart.
+cmd data merge entity 00000000-0000-0000-0000-00000000bb28 {Health:137f}
+tick 16
+probe data get entity 00000000-0000-0000-0000-00000000bb28 Health
+expect following entity data: 137(?:[.]0)?f$
+client entity_presentation {"entity":"00000000-0000-0000-0000-00000000bb28","expected":{"custom":false,"visible":true,"client_health":137,"client_max_health":190}}
+client assert_no_render_errors
+cmd save-all flush
+expect Saved the game
+client disconnect
+restart
+client reconnect
+client camera {"pos":[0.5,102,-8.5],"yaw":0,"pitch":3}
+client wait_chunks
+tick 16
+probe data get entity 00000000-0000-0000-0000-00000000bb28 Health
+expect following entity data: 137(?:[.]0)?f$
+client entity_presentation {"entity":"00000000-0000-0000-0000-00000000bb28","expected":{"custom":false,"visible":true,"client_health":137,"client_max_health":190}}
+# Ordinary live damage still updates the same rendered entity after the load path.
+cmd damage 00000000-0000-0000-0000-00000000bb28 11 minecraft:generic
+tick 16
+probe data get entity 00000000-0000-0000-0000-00000000bb28 Health
+expect following entity data: 126(?:[.]0)?f$
+client entity_presentation {"entity":"00000000-0000-0000-0000-00000000bb28","expected":{"custom":false,"visible":true,"client_health":126,"client_max_health":190}}
+client assert_no_render_errors
+client disconnect
+stop

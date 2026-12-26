@@ -371,6 +371,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:player_slot_outputs](#physical-player-slot-outputs-moddedmcplayer_slot_outputs-v1) | v1 | `replace` |
 | `moddedmc:player_stack_data` | v1, v2 | `compare_lodestone_debit` |
 | [moddedmc:player_swing](#player-hand-swings-moddedmcplayer_swing-v1) | v1 | `swing` |
+| [moddedmc:player_use_cancel](#interrupting-a-players-active-item-use-moddedmcplayer_use_cancel-v1) | v1 | `cancel_matching` |
 | [moddedmc:portal_travel](#portal-travel-moddedmcportal_travel-v1) | v1 | `enter` |
 | [moddedmc:private_containers](#moddedmcprivate_containers) | v1 | `register`, `inspect`, `claim_drops` |
 | [moddedmc:private_item_frames](#private-item-frames-moddedmcprivate_item_frames-v1) | v1 | `spawn` |
@@ -3109,6 +3110,17 @@ The host checks the same player, world and hand, border, spawn protection and bl
 permissions. Native dispatch uses the live hand at the block center facing up, including
 the cancellable interaction event and normal item fallback. It neither offers another
 pre-use ray nor counts another physical click. Only a consumed action returns true.
+
+## Interrupting a player’s active item use (`moddedmc:player_use_cancel` v1)
+
+`equipment::require_player_use_cancel().cancel_matching(player, main_hand, expected, ticks)`
+uses the complete canonical hand-stack snapshot and checks it against both the held and
+actively used item. A wrong hand, stale stack, expired timer, spectator, or staged hand
+use is not changed. The normal cancellation path does not consume the item. Positive
+`ticks` replace the cooldown of the matching stack’s own cooldown group; zero leaves it
+unchanged. This is a separate opt-in player interface: `Equipment::stop_living_use`
+continues to accept non-player living entities only. A caller that means “food” must
+check the effective food component before requesting cancellation.
 
 ## Player hand wear (`moddedmc:player_hand_wear` v1)
 

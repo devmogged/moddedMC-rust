@@ -204,6 +204,42 @@ class BindingSelectionTest(unittest.TestCase):
         self.assertEqual(info["effect_helper_review"], "incomplete")
         self.assertNotIn("effect_candidates", info)
 
+    def test_exact_player_stop_is_only_a_possible_body_effect(self):
+        owner = "net/minecraft/world/entity/player/Player"
+        stop = owner + ".stopUsingItem()V"
+        server = "net/minecraft/server/level/ServerPlayer.stopUsingItem()V"
+        operation = "moddedmc:player_use_cancel.cancel_matching"
+        def hook(name, call=stop, **kwargs):
+            return dict(owner="demo/" + name, method="strike()V", kind="subscriber",
+                        targets=["event"], calls=[call], **kwargs)
+
+        cases = [hook("Food", phase="play"), hook("Server", server), hook("Potion", phase="play"),
+                 hook("Disabled", phase="play"), hook("Client", client_only=True),
+                 hook("Mixed", phase="play"), hook("Mixed", phase="load"), hook("Setup", phase="load"),
+                 hook("Partial", truncated_calls=True), hook("WrongReceiver", "other/Player.stopUsingItem()V"),
+                 hook("AnyLiving", "net/minecraft/world/entity/LivingEntity.stopUsingItem()V"),
+                 hook("Release", stop.replace("stopUsing", "releaseUsing")),
+                 hook("Overload", stop.replace("()V", "(I)V"))]
+        gap = {"heading": "Example", "label": "Conditional attacks"}
+        action = {"mechanic": gap, "scenarios": ["existing-generic-attack"]}
+        row = dict(hooks=cases, modules={"demo/Food": {"enabledByDefault": True}, "demo/Potion": {},
+                                        "demo/Mixed": {}, "demo/Disabled": {"enabledByDefault": False}},
+                   actions={"demo/Food.strike()V": action, "demo/Potion.strike()V": action},
+                   stale=["demo/Potion.strike()V: scenario changed"])
+        row["triage"] = port_hooks.triage(row, {"event": {"candidate": "sdk.event"}})
+        # Use the shared body-effect plan: a linked handler is not a verified effect.
+        review = dict(port_plan.body_effect_plan(row))
+        self.assertEqual(set(review), {"demo/" + name + ".strike()V" for name in ["Food", "Server", "Potion"]})
+        self.assertEqual(review["demo/Food.strike()V"], dict(sdk=[operation],
+                         activity="default_on", hook_mechanic=gap, hook_evidence="linked",
+                         hook_scenarios=["existing-generic-attack"], evidence="candidate_only"))
+        self.assertNotIn("hook_mechanic", review["demo/Potion.strike()V"])
+        self.assertNotIn("hook_scenarios", review["demo/Potion.strike()V"])
+        self.assertEqual(review["demo/Potion.strike()V"]["hook_evidence"], "stale")
+        self.assertEqual(review["demo/Server.strike()V"]["hook_evidence"], "unobserved")
+        self.assertTrue(all(entry["evidence"] == "candidate_only" for entry in review.values()))
+        self.assertEqual(row["triage"]["demo/Food.strike()V"]["operations"], ["sdk.event"])
+
     def test_triage_separates_release_defaults_from_review_and_live_proof(self):
         hooks = [dict(owner="demo/" + owner, method="apply()V", targets=["event"], phase="play")
                  for owner in ("On", "Off", "Overlap", "Ordinary", "Client", "Stale", "Mixed")]
@@ -603,6 +639,87 @@ class HookTest(JavaFixture):
         self.assertEqual(selected["candidates"], [block])
         self.assertFalse(selected["unmapped"])
         self.assertFalse(selected["registration_shapes"])
+
+
+    def test_mixin_plugin_admission_tracks_exact_declarations_and_side(self):
+        self.compile_fixture(SOURCES)
+
+        def release(name, *configs):
+            jar = self.root / (name + ".jar")
+            with zipfile.ZipFile(jar, "w") as archive:
+                for stem in ("Logic", "Handlers"):
+                    path = "demo/" + stem + ".class"
+                    archive.write(self.root / path, path)
+                for index, config in enumerate(configs):
+                    archive.writestr(f"demo-{index}.mixins.json",
+                                     json.dumps(dict(package="demo", **config)))
+            return str(jar)
+
+        site = "demo/Logic.before(I)V"
+        plain = dict(mixins=["Logic"])
+        gated = dict(plain, plugin="demo.Plugin")
+        old = release("plain", plain)
+        new = release("gated", gated)
+        row, = port_hooks.report([dict(port="mods/demo", jar=new, against=old)])["releases"]
+        admission = row["triage"][site]
+        self.assertEqual(admission["activity"], "conditional")
+        self.assertEqual(admission["evidence"], "unobserved")
+        self.assertEqual(admission["operations"], [])
+        self.assertEqual(row["changes"]["added"][0]["mixin_admission"], "conditional")
+        self.assertNotIn("mixin_admission", row["changes"]["removed"][0])
+        self.assertTrue(any("conditional mixin plugin" in warning for warning in row["review"]))
+        self.assertTrue(all(value["activity"] == "unknown" for key, value in row["triage"].items()
+                            if key.startswith("demo/Handlers.") and value["activity"] != "client_only"))
+        chosen, = port_hooks.report([dict(port="mods/demo", jar=new, against=old)],
+                                    ("triage:conditional/unobserved",))["releases"]
+        self.assertEqual(list(chosen["triage"]), [site])
+        self.assertEqual(len(chosen["changes"]["removed"]), 1)
+        self.assertEqual(len(chosen["changes"]["added"]), 1)
+
+        # A separately declared ungated copy means the plugin gate is not
+        # sufficient to characterize this site's effective admission.
+        mixed = release("mixed", gated, plain)
+        row, = port_hooks.report([dict(port="mods/demo", jar=mixed)])["releases"]
+        self.assertEqual(row["triage"][site]["activity"], "ambiguous")
+        self.assertEqual(row["triage"][site]["evidence"], "unobserved")
+        client = release("client", dict(client=["Logic"], plugin="demo.Plugin"))
+        row, = port_hooks.report([dict(port="mods/demo", jar=client)])["releases"]
+        self.assertEqual(row["triage"][site]["activity"], "client_only")
+
+    def test_malformed_mixin_config_cannot_partially_publish_side_or_plugin(self):
+        self.compile_fixture(SOURCES)
+        jar = self.root / "bad-mixin.jar"
+
+        def read(*configs):
+            with zipfile.ZipFile(jar, "w") as archive:
+                archive.write(self.root / "demo/Logic.class", "demo/Logic.class")
+                for index, config in enumerate(configs):
+                    archive.writestr(f"demo-{index}.mixins.json",
+                                     json.dumps(dict(package="demo", **config)))
+            row, = port_hooks.report([dict(port="mods/demo", jar=str(jar))])["releases"]
+            hook, = row["hooks"]
+            return row, hook
+
+        site = "demo/Logic.before(I)V"
+        # The invalid server entry appears after the otherwise valid client
+        # declaration. No part of that malformed config is evidence.
+        row, hook = read(dict(client=["Logic"], server=[42], plugin="demo.Plugin"))
+        self.assertFalse(hook["client_only"])
+        self.assertNotIn("mixin_admission", hook)
+        self.assertEqual(row["triage"][site]["activity"], "unknown")
+        self.assertEqual(row["review"], ["demo-0.mixins.json: unreadable mixin configuration"])
+
+        # Earlier good evidence from an independent config must survive.
+        row, hook = read(dict(client=["Logic"]), dict(mixins=["Logic"], server=[42], plugin="demo.Plugin"))
+        self.assertTrue(hook["client_only"])
+        self.assertNotIn("mixin_admission", hook)
+        self.assertEqual(row["triage"][site]["activity"], "client_only")
+        for bad_plugin in (True, [], "not a.class", "demo/Plugin"):
+            with self.subTest(plugin=bad_plugin):
+                row, hook = read(dict(client=["Logic"], plugin=bad_plugin))
+                self.assertFalse(hook["client_only"])
+                self.assertNotIn("mixin_admission", hook)
+                self.assertEqual(row["triage"][site]["activity"], "unknown")
 
     def test_corpus_verifies_the_cached_file_and_accounts_for_missing_releases(self):
         jar = self.root / "sample.jar"

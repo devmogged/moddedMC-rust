@@ -1,0 +1,76 @@
+# Original synthetic platform and pinned seed 42, no reference templates or artwork.
+# A harmless effect independently counts actual entity ticks; server sprint is not enough.
+mods target/mods/legendary-monsters.mmc
+datapack tests/fixtures/legendary-resurrected-knight/beheaded-datapack beheaded-probe
+start
+expect moddedmc: loaded legendary-monsters
+cmd gamerule minecraft:spawn_mobs false
+cmd weather clear
+botstart watcher
+await 20 \[bot\] joined as watcher
+cmd gamemode creative watcher
+cmd tp watcher 0.5 175 0.5
+cmd forceload add -32 -32 32 32
+await-cmd 45 ^Test passed$ && execute if loaded -16 165 -16 if loaded 16 165 16
+await-cmd 20 ^Test passed[.] Count: 1$ && execute positioned -3.5 164 -3.5 if entity @e[type=minecraft:wither_skeleton,distance=..1,nbt={data:{moddedmc:{mob:"legendary_monsters:beheaded_knight",state:[B;76B,77B,66B,1B,1B,1B,0B,0B,0B]}}}]
+cmd execute positioned -3.5 164 -3.5 run tag @e[type=minecraft:wither_skeleton,distance=..1,limit=1,nbt={data:{moddedmc:{mob:"legendary_monsters:beheaded_knight"}}}] add guarded_home
+await-cmd 8 following entity data: \[-4, 164, -4\]$ && data get entity @e[tag=guarded_home,limit=1] data."legendary_monsters:knight_home".pos
+cmd fill -10 163 -9 20 163 5 minecraft:stone
+cmd fill -10 164 -9 20 170 5 minecraft:air
+cmd tp watcher 4.5 164 -3.5
+cmd tick freeze
+await 8 The game is frozen
+cmd gamemode survival watcher
+cmd tick sprint 160t
+await 30 \[bot\].*commands.tick.sprint.report
+await-cmd 8 ^Test passed[.] Count: 1$ && execute if entity @e[tag=guarded_home,nbt={data:{moddedmc:{mob:"legendary_monsters:beheaded_knight",state:[B;76B,77B,66B,1B,0B,1B,0B,0B,0B]}}}]
+# The boundary refusal while awake proves an active Survival target, not idle time.
+cmd tp watcher 4.5 168 -3.5
+cmd damage @e[tag=guarded_home,limit=1] 10 minecraft:generic
+await 8 Target is invulnerable to the given damage type
+cmd gamemode creative watcher
+cmd tp @e[tag=guarded_home,limit=1] 10.5 164 -3.5
+cmd effect give @e[tag=guarded_home,limit=1] minecraft:glowing 45 0 true
+await-cmd 8 following entity data: 900$ && data get entity @e[tag=guarded_home,limit=1] active_effects[0].duration
+# 14 blocks away never consumes the second countdown, even after inactivity expires.
+cmd tick sprint 255t
+await 30 \[bot\].*commands.tick.sprint.report
+await-cmd 8 following entity data: 645$ && data get entity @e[tag=guarded_home,limit=1] active_effects[0].duration
+await-cmd 8 ^Test passed[.] Count: 1$ && execute positioned 10.5 164 -3.5 if entity @e[tag=guarded_home,distance=..0.5]
+cmd tp @e[tag=guarded_home,limit=1] 12.5 164 -3.5
+cmd tick sprint 99t
+await 30 \[bot\].*commands.tick.sprint.report
+await-cmd 8 following entity data: 546$ && data get entity @e[tag=guarded_home,limit=1] active_effects[0].duration
+await-cmd 8 ^Test passed[.] Count: 1$ && execute positioned 12.5 164 -3.5 if entity @e[tag=guarded_home,distance=..0.5]
+# The extra tick is the source deadline; the async native move is observed after it.
+cmd tick sprint 1t
+await 30 \[bot\].*commands.tick.sprint.report
+await-cmd 8 following entity data: 545$ && data get entity @e[tag=guarded_home,limit=1] active_effects[0].duration
+await-cmd 8 ^Test passed[.] Count: 1$ && execute positioned -3.5 164 -3.5 if entity @e[tag=guarded_home,distance=..0.5]
+cmd tp @e[tag=guarded_home,limit=1] 12.5 164 -3.5
+cmd save-all flush
+await 60 Saved the game
+bot quit
+stop
+start frozen
+expect moddedmc: loaded legendary-monsters
+botstart watcher
+await 20 \[bot\] joined as watcher
+cmd forceload add -32 -32 32 32
+await-cmd 45 ^Test passed$ && execute if loaded -16 165 -16 if loaded 16 165 16
+await-cmd 8 following entity data: \[-4, 164, -4\]$ && data get entity @e[tag=guarded_home,limit=1] data."legendary_monsters:knight_home".pos
+await-cmd 8 ^Test passed[.] Count: 1$ && execute positioned 12.5 164 -3.5 if entity @e[tag=guarded_home,distance=..0.5]
+cmd effect give @e[tag=guarded_home,limit=1] minecraft:glowing 40 0 true
+await-cmd 8 following entity data: 800$ && data get entity @e[tag=guarded_home,limit=1] active_effects[0].duration
+# Same saved anchor but a fresh unsaved return clock: no immediate teleport.
+cmd tick sprint 225t
+await 30 \[bot\].*commands.tick.sprint.report
+await-cmd 8 following entity data: 575$ && data get entity @e[tag=guarded_home,limit=1] active_effects[0].duration
+await-cmd 8 ^Test passed[.] Count: 1$ && execute positioned 12.5 164 -3.5 if entity @e[tag=guarded_home,distance=..0.5]
+cmd tick sprint 12t
+await 30 \[bot\].*commands.tick.sprint.report
+await-cmd 8 following entity data: 563$ && data get entity @e[tag=guarded_home,limit=1] active_effects[0].duration
+await-cmd 8 ^Test passed[.] Count: 1$ && execute positioned -3.5 164 -3.5 if entity @e[tag=guarded_home,distance=..0.5,nbt={data:{moddedmc:{mob:"legendary_monsters:beheaded_knight",state:[B;76B,77B,66B,1B,0B,1B,0B,0B,0B]}}}]
+bot quit
+stop
+reject-log (?i)panicked|failed to register|\[bot\] error:|Unknown item

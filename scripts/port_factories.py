@@ -9,9 +9,9 @@ import zipfile
 from collections import Counter
 from pathlib import Path
 
-from port_classfile import straight_line as straight
+from port_classfile import constructor, straight_line as straight
 from port_crafting import item
-from port_items import NEO, PROPS, Registrations, method_groups, registries
+from port_items import NEO, PROPS, Registrations, method_groups, properties, registries
 from port_jar import Release, changed_files, decode, safe_path, write_files
 from port_native import literal
 
@@ -33,6 +33,114 @@ def deferred(method):
 def inputs(body):
     """Keep exact field reads so a settings change can be traced back to sibling factories."""
     return sorted({op[1:] for op in body if op[0] in {"GETSTATIC", "GETFIELD"}})
+
+
+# Descriptors and operands are evidence, not values obtained by running the
+# mod. A field can change on every invocation; never turn it into a constant.
+PARAMETER = re.compile(r"[IZFD]|L[A-Za-z0-9_$]+(?:/[A-Za-z0-9_$]+)*;")
+CONSTANTS = {"I": "INT", "Z": "INT", "F": "FLOAT", "D": "DOUBLE", "Ljava/lang/String;": "STRING"}
+GETTERS = {"java/util/function/Supplier": "INVOKEINTERFACE",
+           **{NEO.rsplit("/", 1)[0] + "/Deferred" + kind: "INVOKEVIRTUAL"
+              for kind in ("Holder", "Block", "Item")}}
+
+
+def trailing_item_components(code):
+    """Only literal setters on the fresh builder passed to a custom constructor."""
+    tail = code[3:]
+    # stacksTo and rarity take one operand each; fireResistant takes none.
+    arity = {"INT": 2, "GETSTATIC": 4, "INVOKEVIRTUAL": 4}
+    if len(tail) > 5 or any(not op or len(op) != arity.get(op[0]) for op in tail):
+        return None
+    try:
+        components, _ = properties(code, {}, {})
+    except ValueError:
+        return None
+    # Never infer last-write-wins for a repeated setter, or silently expand
+    # the supported surface when the general item reader gains new features.
+    if (len(components) != sum(op[0] == "INVOKEVIRTUAL" for op in tail)
+            or components.keys() - {"minecraft:rarity", "minecraft:max_stack_size", "minecraft:damage_resistant"}):
+        return None
+    return components
+
+
+def constructor_arguments(code, descriptor):
+    """Require a complete, in-order stack of simple operands for one direct new."""
+    types = PARAMETER.findall(descriptor)
+    if (not types or len(types) > 32 or "(" + "".join(types) + ")V" != descriptor
+            or not len(types) <= len(code) <= 3 * len(types) + 5 or any(not op or "?" in op for op in code)):
+        return None
+    result = []
+    i = 0
+    for index, expected in enumerate(types):
+        if i >= len(code):
+            return None
+        op = code[i]
+        value = dict(descriptor=expected)
+        if len(op) == 2 and op[0] == CONSTANTS.get(expected):
+            # ReadRegistrations emits finite JVM constants, not expressions.
+            if expected == "Z" and op[1] not in ("0", "1"):
+                return None
+            value["literal"] = op[1]
+        elif expected.startswith("L") and op == ("ACONST_NULL",):
+            # An explicit null argument is distinct from an unreadable one.
+            value["literal"] = None
+        elif expected.startswith("L") and code[i:i+3] == constructor(expected[1:-1]):
+            value["new"] = expected[1:-1]
+            if expected == f"L{PROPS};" and index == len(types) - 1 and i + 3 < len(code):
+                if not (components := trailing_item_components(code[i:])):
+                    return None
+                value["components"] = components
+                return result + [value]
+            i += 2
+        elif expected.startswith("L") and op[0] == "GETSTATIC" and len(op) == 4:
+            holder = op[3][1:-1]
+            if op[3] == expected:
+                value["field"] = op[1:]
+            elif (holder in GETTERS and op[3] == f"L{holder};"
+                  and code[i+1:i+3] == [(GETTERS[holder], holder, "get", "()Ljava/lang/Object;"),
+                                        ("CHECKCAST", expected[1:-1])]):
+                value["supplier"] = op[1:]
+                i += 2
+            else:
+                return None
+        else:
+            return None
+        result.append(value)
+        i += 1
+    return result if i == len(code) else None
+
+
+def builder_operand(code, descriptor):
+    """Report one opaque fluent operand. No mappings, defaults or components are implied."""
+    # Require one to three distinct unary calls on the final, freshly
+    # constructed argument. The bytecode can prove their order, not whether
+    # they mutate the receiver or even return the same instance.
+    end = len(code)
+    calls = []
+    while end >= 2 and code[end - 1] and code[end - 1][0] == "INVOKEVIRTUAL":
+        argument, call = code[end - 2:end]
+        if (len(calls) == 3 or len(call) != 4 or len(argument) != 2 or argument[0] != "INT"
+                or not isinstance(argument[1], str)
+                or not re.fullmatch(r"-?(?:0|[1-9][0-9]{0,9})", argument[1])
+                or not -(2 ** 31) <= int(argument[1]) < 2 ** 31):
+            return None
+        _, owner, name, method = call
+        if (not isinstance(name, str) or not re.fullmatch(r"[A-Za-z_$][A-Za-z0-9_$]*", name)
+                or method != f"(I)L{owner};" or any(c["method"] == name for c in calls)):
+            return None
+        calls.append(dict(owner=owner, method=name, descriptor=method,
+                          argument=dict(descriptor="I", literal=argument[1])))
+        end -= 2
+    if not calls or not (args := constructor_arguments(code[:end], descriptor)):
+        return None
+    last = args[-1]
+    # Do not reinterpret rejected known Properties setters, static builders,
+    # superclass methods, conversions or a nonliteral operand prefix.
+    if ("new" not in last or last["new"] == PROPS
+            or any("literal" not in earlier for earlier in args[:-1])
+            or any(c["owner"] != last["new"] for c in calls)):
+        return None
+    return dict(index=len(args) - 1, **last, calls=calls[::-1])
 
 
 def implementation(handle, methods):
@@ -57,7 +165,12 @@ def implementation(handle, methods):
                         parameter=parameter[1], reads=inputs(body),
                         code_sha256=hashlib.sha256(json.dumps(body, separators=(",", ":")).encode()).hexdigest(),
                         review="review properties and constructor arguments")
-        return dict(constructor=body[1][1], descriptor=body[-2][3], shape="supplier")
+        row = dict(constructor=body[1][1], descriptor=body[-2][3], shape="supplier")
+        if body[1][1] != "?" and (args := constructor_arguments(body[3:-2], row["descriptor"])):
+            row["arguments"] = args
+        elif body[1][1] != "?" and (builder := builder_operand(body[3:-2], row["descriptor"])):
+            row["builder_operand"] = builder
+        return row
     # A builder can capture an entity or block-entity constructor. Keep the
     # distinction from construction of the registry entry itself.
     nested = [op for op in body if op[0] == "LAMBDA" and op[3] == "CONSTRUCTOR"]
@@ -131,6 +244,7 @@ def discover(methods):
                 row["namespace"] = namespace
             if caller[1:] != ("<clinit>", "()V") or not straight(code):
                 row["review"] = "outside an unconditional class initializer"
+                row.pop("builder_operand", None)
             yield row
 
 
@@ -521,7 +635,9 @@ def main(argv=None):
                 if guarded := report.get("guarded_compost"):
                     print(entry.get("port", entry["jar"]), f"{len(guarded)} platform-guarded compost calls (review only)")
                 counts = Counter(row.get("shape", "unresolved") for row in report["factories"])
-                print(entry.get("port", entry["jar"]), dict(counts))
+                typed = sum("arguments" in row for row in report["factories"])
+                print(entry.get("port", entry["jar"]), dict(counts),
+                      f"{typed}/{counts['supplier']} suppliers with typed arguments (review only)")
         if args.json:
             print(json.dumps(reports, sort_keys=True, indent=2))
         return 0

@@ -1,6 +1,7 @@
 """Translate direct Java goal registrations into reviewed native SDK calls."""
 
 import json
+import math
 import re
 import struct
 from collections import Counter
@@ -117,10 +118,7 @@ def positive(op, literal):
     return op[0] == literal and float(op[1]) > 0
 
 
-def nearest(args, signature):
-    if not args or args[0][0] != "CLASS" or not (target := TARGETS.get(args[0][1])):
-        return None
-    flags = args[1:]
+def nearest_flags(flags, signature):
     # The shorter vanilla constructors pass 10, mustSee, false, null.
     interval = 10
     if signature.endswith(PREDICATE):
@@ -128,7 +126,8 @@ def nearest(args, signature):
             return None
         flags = flags[:-1]
     if signature.endswith("IZZ" + PREDICATE):
-        if not flags or flags[0][0] != "INT":
+        if (not flags or len(flags[0]) != 2 or flags[0][0] != "INT"
+                or not re.fullmatch(r"[0-9]{1,5}", flags[0][1])):
             return None
         interval = int(flags[0][1])
         if not 0 <= interval <= 65535:
@@ -137,8 +136,37 @@ def nearest(args, signature):
     flag_count = 2 if signature.removesuffix(PREDICATE).endswith("ZZ") else 1
     if len(flags) != flag_count or any(flag not in BOOL for flag in flags):
         return None
-    return dict(nearest=target, check_interval=interval, check_visibility=BOOL[flags[0]],
+    return dict(check_interval=interval, check_visibility=BOOL[flags[0]],
                 check_can_navigate=len(flags) == 2 and BOOL[flags[1]])
+
+
+def class_literal(op):
+    if len(op) == 2 and op[0] == "CLASS" and re.fullmatch(r"L[A-Za-z0-9_$]+(?:/[A-Za-z0-9_$]+)*;", op[1]):
+        return op[1]
+    return None
+
+
+def nearest(args, signature):
+    if (args and (target := TARGETS.get(class_literal(args[0])))
+            and (flags := nearest_flags(args[1:], signature))):
+        return dict(nearest=target, **flags)
+    return None
+
+
+def avoidance_operand(body):
+    """Keep the exact overload and ordered values, not a binding to a native goal."""
+    descriptor = f"({PATHFINDER}{CLASS}FDD)V"
+    if (len(body) != 5 or body[-1] != ("INVOKESPECIAL", AI + "AvoidEntityGoal", "<init>", descriptor)
+            or not (target := class_literal(body[0]))
+            or any(len(op) != 2 or op[0] != kind for op, kind in zip(body[1:4], ("FLOAT", "DOUBLE", "DOUBLE")))):
+        return None
+    try:
+        values = [float(op[1]) for op in body[1:4]]
+    except ValueError:
+        return None
+    if not all(math.isfinite(v) and v > 0 for v in values):
+        return None
+    return dict(descriptor=descriptor, target=target, distance=values[0], speeds=values[1:])
 
 
 def arguments(name, args, alert, signature, items):
@@ -222,6 +250,9 @@ def registration(owner, code, items):
     row["priority"] = int(code[2][1])
     name = new.removeprefix(AI)
     if not new.startswith(AI) or name not in SIGNATURES:
+        # Keep avoidance outside SIGNATURES: that table also gates policy selection.
+        if new == AI + "AvoidEntityGoal" and selector == "goals" and (operand := avoidance_operand(code[6:-1])):
+            row["class_operand"] = operand
         if not new.startswith(AI) and (args := port_goal_bindings.literal(new, code[6:-1], owner)):
             row["literal"] = args
         # Keep the constructor descriptor only for calls passing the mob itself,
@@ -255,6 +286,11 @@ def registration(owner, code, items):
                     review="symbolic ingredient needs a tag-aware callback")
     sdk = arguments(name, body[:-1], alert, signature, items)
     if not sdk:
+        # A class literal can denote an abstract family, not a registry ID. Preserve
+        # review evidence but never make this a target plan or an SDK operation.
+        if (name == NEAREST and (target := class_literal(body[0])) and target not in TARGETS
+                and (flags := nearest_flags(body[1:-1], signature))):
+            row["class_operand"] = dict(descriptor=body[-1][3], target=target, **flags)
         return dict(row, review="nonliteral or unsupported goal arguments")
     return dict(row, sdk=sdk)
 

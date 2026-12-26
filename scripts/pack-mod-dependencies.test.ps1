@@ -36,10 +36,46 @@ function Assert-Dependencies($case, $crate, [string[]] $expected, [hashtable] $p
     Write-Host "$case verified $crate.mmc mod.json dependencies [$($expected -join ',')]"
 }
 
+function Get-UniqueZipEntryHash($archive, [string] $name) {
+    $entries = @($archive.Entries | Where-Object { $_.FullName -ceq $name })
+    if ($entries.Count -ne 1) { throw "Expected one physical ZIP member '$name', got $($entries.Count)" }
+    $stream = $entries[0].Open()
+    $sha = [Security.Cryptography.SHA256]::Create()
+    try { return [Convert]::ToHexString($sha.ComputeHash($stream)) }
+    finally { $sha.Dispose(); $stream.Dispose() }
+}
+
+function Assert-LegendaryProvenance {
+    # No release JAR, art or audio is needed: exercise the actual Python stager
+    # with synthetic fixtures, then the ordinary real pack-mod.ps1 archive path.
+    $assets = Join-Path $scratch 'legendary-provenance.zip'
+    $python = if (Get-Command python3 -ErrorAction SilentlyContinue) { 'python3' } else { 'python' }
+    & $python -B (Join-Path $PSScriptRoot 'test_port_legendary_asset_staging.py') --packer-fixture $assets
+    if ($LASTEXITCODE) { throw "Legendary synthetic asset staging failed ($LASTEXITCODE)" }
+    $out = Join-Path $scratch 'legendary-provenance'
+    & $packer -Crate 'legendary-monsters' -AssetPack $assets -OutDir $out
+    $source = [IO.Compression.ZipFile]::OpenRead($assets)
+    try {
+        $package = [IO.Compression.ZipFile]::OpenRead((Join-Path $out 'legendary-monsters.mmc'))
+        try {
+            $notice = 'assets/legendary_monsters/moddedmc/notices/legendary-monsters-2.2.4.txt'
+            $stagedHash = Get-UniqueZipEntryHash $source $notice
+            if ((Get-UniqueZipEntryHash $package $notice) -cne $stagedHash) {
+                throw 'Legendary source provenance bytes changed during normal pack-mod staging'
+            }
+            $licensePath = Join-Path $root 'mods/legendary-monsters/LICENSE.md'
+            if ((Get-UniqueZipEntryHash $package 'LICENSE.md') -cne (Get-FileHash -LiteralPath $licensePath -Algorithm SHA256).Hash) {
+                throw 'Legendary native source license was not preserved independently'
+            }
+        } finally { $package.Dispose() }
+    } finally { $source.Dispose() }
+    Write-Host 'Legendary synthetic staged source receipt and independent root license survived real pack-mod byte for byte.'
+}
+
 try {
     $profile = New-Item -ItemType Directory (Join-Path $scratch 'pack') -Force
     $prefix, $ext = if ($IsLinux) { 'lib', 'so' } elseif ($IsMacOS) { 'lib', 'dylib' } else { '', 'dll' }
-    foreach ($name in 'create_new_age', 'counter') { Set-Content (Join-Path $profile.FullName "$prefix$name.$ext") 'fixture' }
+    foreach ($name in 'create_new_age', 'counter', 'legendary_monsters') { Set-Content (Join-Path $profile.FullName "$prefix$name.$ext") 'fixture' }
     $packer = Join-Path $PSScriptRoot 'pack-mod.ps1'
 
     Assert-Dependencies 'declared-default' 'create-new-age' @('create')
@@ -53,7 +89,8 @@ try {
     } catch {
         if ($_.Exception.Message -ne 'Invalid, self or duplicate dependency: create') { throw }
     }
-    Write-Host 'Pack-Mod dependency checks passed.'
+    Assert-LegendaryProvenance
+    Write-Host 'Pack-Mod dependency and asset provenance checks passed.'
 } finally {
     $env:PATH = $previousPath
     if (Test-Path -LiteralPath $scratch) {

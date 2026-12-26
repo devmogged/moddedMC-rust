@@ -1,0 +1,90 @@
+# Authored synthetic platform. Not natural Collapsed Kingdom generation.
+# The texture variant is a saved-data sentinel, not a visual test.
+# Deliberately bypass the still-unbound egg: actual structure mob registration.
+mods target\mods\legendary-monsters.mmc
+datapack tests/fixtures/legendary-resurrected-knight/datapack resurrected-probe
+start
+expect moddedmc: loaded legendary-monsters
+cmd gamerule minecraft:spawn_mobs false
+cmd weather clear
+botstart keeper
+await 20 \[bot\] joined as keeper
+cmd gamemode creative keeper
+cmd tp keeper 0.5 175 0.5
+cmd forceload add -32 -32 32 32
+await-cmd 45 ^Test passed$ && execute if loaded -16 165 -16 if loaded 16 165 16
+await-cmd 25 ^Test passed[.] Count: 1$ && execute positioned 0 164 0 if entity @e[type=minecraft:wither_skeleton,distance=..64,nbt={data:{moddedmc:{mob:"legendary_monsters:resurrected_knight",state:[B;76B,77B,82B,1B,1B,2B,0B,0B,0B]}}}]
+cmd tag @e[type=minecraft:wither_skeleton,limit=1,nbt={data:{moddedmc:{mob:"legendary_monsters:resurrected_knight"}}}] add sleeper
+await-cmd 8 ^Test passed$ && execute at @e[tag=sleeper,limit=1] if block ~ ~-1 ~ minecraft:polished_deepslate
+cmd damage @e[tag=sleeper,limit=1] 10 minecraft:generic
+await 10 Target is invulnerable to the given damage type
+cmd damage @e[tag=sleeper,limit=1] 10 minecraft:out_of_world
+await 10 Target is invulnerable to the given damage type
+await-cmd 8 following entity data: 190f$ && data get entity @e[tag=sleeper,limit=1] Health
+# A naked carrier does not inherit the mod's fall refusal.
+cmd execute at @e[tag=sleeper,limit=1] run summon minecraft:wither_skeleton ~2 ~ ~ {NoAI:1b,Tags:["carrier_control"]}
+cmd damage @e[tag=carrier_control,limit=1] 10 minecraft:fall
+await-cmd 8 following entity data: 10f$ && data get entity @e[tag=carrier_control,limit=1] Health
+cmd kill @e[tag=carrier_control]
+cmd save-all flush
+await 60 Saved the game
+bot quit
+stop
+start
+botstart keeper
+await 20 \[bot\] joined as keeper
+await-cmd 20 ^Test passed[.] Count: 1$ && execute if entity @e[tag=sleeper,nbt={data:{moddedmc:{mob:"legendary_monsters:resurrected_knight",state:[B;76B,77B,82B,1B,1B,2B,0B,0B,0B]}}}]
+cmd execute at @e[tag=sleeper,limit=1] run fill ~-4 ~-1 ~-4 ~14 ~-1 ~4 minecraft:stone
+cmd execute at @e[tag=sleeper,limit=1] run fill ~-4 ~ ~-4 ~14 ~4 ~4 minecraft:air
+cmd execute at @e[tag=sleeper,limit=1] run tp keeper ~12 ~ ~
+cmd tick freeze
+await 10 The game is frozen
+cmd gamemode survival keeper
+cmd tick sprint 65t
+await 30 \[bot\].*commands.tick.sprint.report
+# 12 blocks is within target follow range but outside the wake gate.
+await-cmd 8 ^Test passed[.] Count: 1$ && execute if entity @e[tag=sleeper,nbt={data:{moddedmc:{state:[B;76B,77B,82B,1B,1B,2B,0B,0B,0B]}}}]
+cmd execute at @e[tag=sleeper,limit=1] run tp keeper ~8 ~ ~
+cmd tick sprint 12t
+await 30 \[bot\].*commands.tick.sprint.report
+await-cmd 8 ^Test passed[.] Count: 1$ && execute if entity @e[tag=sleeper,nbt={data:{moddedmc:{state:[B;76B,77B,82B,1B,1B,2B,0B,0B,0B]}}}]
+cmd damage @e[tag=sleeper,limit=1] 10 minecraft:out_of_world
+await 10 Target is invulnerable to the given damage type
+cmd tick sprint 55t
+await 30 \[bot\].*commands.tick.sprint.report
+await-cmd 8 ^Test passed[.] Count: 1$ && execute if entity @e[tag=sleeper,nbt={data:{moddedmc:{state:[B;76B,77B,82B,1B,0B,2B,0B,0B,0B]}}}]
+cmd damage @e[tag=sleeper,limit=1] 10 minecraft:fall
+await 10 Target is invulnerable to the given damage type
+# Freeze preserves the selected Survival target while moving it vertically.
+# Both exact boundaries refuse a hit, rather than reducing its amount.
+cmd execute at @e[tag=sleeper,limit=1] run tp keeper ~8 ~4 ~
+cmd damage @e[tag=sleeper,limit=1] 100 minecraft:generic
+await 10 Target is invulnerable to the given damage type
+cmd execute at @e[tag=sleeper,limit=1] run tp keeper ~8 ~-4 ~
+cmd damage @e[tag=sleeper,limit=1] 100 minecraft:generic
+await 10 Target is invulnerable to the given damage type
+await-cmd 8 following entity data: 190f$ && data get entity @e[tag=sleeper,limit=1] Health
+# Just inside the lower boundary, the same ordinary hit is capped, not denied.
+cmd execute at @e[tag=sleeper,limit=1] run tp keeper ~8 ~-3.75 ~
+cmd attribute @e[tag=sleeper,limit=1] minecraft:armor base set 0
+cmd damage @e[tag=sleeper,limit=1] 100 minecraft:generic
+await-cmd 8 following entity data: 169f$ && data get entity @e[tag=sleeper,limit=1] Health
+cmd gamemode creative keeper
+cmd tick sprint 25t
+await 30 \[bot\].*commands.tick.sprint.report
+cmd damage @e[tag=sleeper,limit=1] 22 minecraft:out_of_world
+await-cmd 8 following entity data: 147f$ && data get entity @e[tag=sleeper,limit=1] Health
+# Save the exact post-hit state. Unfreezing here or ticking during rejoin lets
+# the targetless Knight heal normally before the saved Health can be inspected.
+cmd save-all flush
+await 60 Saved the game
+bot quit
+stop
+start frozen
+botstart keeper
+await 20 \[bot\] joined as keeper
+await-cmd 20 ^Test passed[.] Count: 1$ && execute if entity @e[tag=sleeper,nbt={data:{moddedmc:{mob:"legendary_monsters:resurrected_knight",state:[B;76B,77B,82B,1B,0B,2B,0B,0B,0B]}}}]
+await-cmd 8 following entity data: 147f$ && data get entity @e[tag=sleeper,limit=1] Health
+bot quit
+stop
+reject-log (?i)panicked|failed to register|\[bot\] error:|Unknown item

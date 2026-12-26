@@ -1,0 +1,48 @@
+# A normal target at 5..8 blocks can provoke roots or a windup.
+# A low glass wall keeps a charge from closing into the swing range.
+mods target\mods\legendary-monsters.mmc
+start
+expect moddedmc: loaded legendary-monsters
+steps legendary-monsters-colossus-arena
+cmd gamerule minecraft:mob_griefing false
+cmd attribute @e[tag=colossus,limit=1] minecraft:movement_speed base set 0
+await 8 The base value for attribute .* set to 0
+cmd attribute @e[tag=colossus,limit=1] minecraft:armor base set 0
+await 8 The base value for attribute .* set to 0
+cmd fill 1027 160 1023 1027 161 1027 minecraft:glass
+cmd summon minecraft:iron_golem 1031.5 160 1025.5 {NoAI:1b,Tags:["focus"]}
+cmd summon minecraft:cow 1030 160 1025.5 {NoAI:1b,Tags:["inside"]}
+cmd summon minecraft:cow 1036.5 160 1025.5 {NoAI:1b,Tags:["outside"]}
+cmd effect give @e[tag=focus] minecraft:resistance 180 4 true
+cmd effect give @e[type=minecraft:cow] minecraft:resistance 180 4 true
+cmd tick unfreeze
+await 25 \[bot\] sound: block.fire.extinguish
+cmd tick freeze
+await 10 The game is frozen
+cmd data get entity @e[tag=colossus,limit=1] Pos
+cmd damage @e[tag=colossus,limit=1] 21 minecraft:generic
+await-cmd 8 following entity data: 149f$ && data get entity @e[tag=colossus,limit=1] Health
+# Passive recovery is at most +1 in 12 ticks while engaged. A root
+# contact heals +2 even with Resistance V on the victim.
+cmd tick sprint 12t
+await 35 \[bot\].*commands.tick.sprint.report
+cmd data get entity @e[tag=inside,limit=1] active_effects
+cmd data get entity @e[tag=outside,limit=1] active_effects
+await-cmd 8 following entity data: (15[1-9]|16[0-9]|170)f$ && data get entity @e[tag=colossus,limit=1] Health
+await-cmd 8 ^Test passed[.] Count: 1$ && execute if entity @e[tag=inside,nbt={active_effects:[{id:"minecraft:poison",amplifier:2b}]}]
+await-cmd 8 ^Test passed[.] Count: 1$ && execute if entity @e[tag=outside,nbt=!{active_effects:[{id:"minecraft:poison"}]}]
+await-cmd 8 ^Test passed[.] Count: 1$ && execute if entity @a[name=keeper,nbt=!{active_effects:[{id:"minecraft:poison"}]}]
+# Save during combat, not after the goal has expired. Check that the
+# original tagged boss survives; this does not assert frame continuity.
+cmd save-all flush
+await 60 Saved the game
+bot quit
+stop
+start
+expect moddedmc: loaded legendary-monsters
+botstart keeper
+await 20 \[bot\] joined as keeper
+await-cmd 20 ^Test passed[.] Count: 1$ && execute if entity @e[tag=colossus,nbt={data:{moddedmc:{mob:"legendary_monsters:overgrown_colossus"}}}]
+bot quit
+stop
+reject-log (?i)panicked|failed to register|\[bot\] error:|Unknown item|BlockOutOfReach
