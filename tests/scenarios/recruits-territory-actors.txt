@@ -26,13 +26,13 @@ await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @a[name=alice,x=1048.
 cmd op alice
 await 20 Made alice a server operator
 cmd gamerule minecraft:mob_griefing true
-cmd summon minecraft:iron_golem 1034.5 201 1032.5 {NoAI:1b,PersistenceRequired:1b,Tags:["authority_marker"]}
+cmd summon minecraft:iron_golem 1034.5 201 1032.5 {NoAI:1b,PersistenceRequired:1b,PlayerCreated:1b,UUID:[I;2707,3,0,1],Tags:["authority_marker"]}
 cmd setblock 1032 201 1034 minecraft:glass
+await-cmd 12 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:iron_golem,tag=authority_marker,nbt={UUID:[I;2707,3,0,1],PlayerCreated:1b,Health:100.0f}]
 await-cmd 15 entity data: 100(?:\.0+)?f$ && data get entity @e[type=minecraft:iron_golem,tag=authority_marker,limit=1] Health
 # Permission level 2+ alone is not enough in Survival.
-cmd abi_territory_probe direct
-await 15 territory identity tag=10 visited=true identified=true
-await 15 territory probe tag=10 found=true dispatched=true
+cmd abi_territory_probe direct_survival
+await 15 territory probe tag=10 found=true visited=true identified=true dispatched=true
 await-cmd 15 entity data: 100(?:\.0+)?f$ && data get entity @e[type=minecraft:iron_golem,tag=authority_marker,limit=1] Health
 await-cmd 15 ^Test passed$ && execute if block 1032 201 1034 minecraft:glass
 cmd gamemode creative alice
@@ -40,27 +40,25 @@ await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @a[name=alice,gamemod
 cmd deop alice
 await 20 (?:Made alice no longer a server operator|Removed .*alice|Revoked .*alice|alice.*not.*operator|Took server operator status from alice)
 # Creative mode alone is not enough either.
-cmd abi_territory_probe direct
-await 15 territory identity tag=10 visited=true identified=true
-await 15 territory probe tag=10 found=true dispatched=true
+cmd abi_territory_probe direct_creative_guest
+await 15 territory probe tag=13 found=true visited=true identified=true dispatched=true
 await-cmd 15 entity data: 100(?:\.0+)?f$ && data get entity @e[type=minecraft:iron_golem,tag=authority_marker,limit=1] Health
 cmd op alice
 await 20 Made alice a server operator
 # Credit alone is not a privileged direct player. This console-only sample
 # deliberately uses the legacy attribution API; it cannot select another player or position.
 cmd abi_territory_probe attributed
-await 15 territory identity tag=11 visited=true identified=true
-await 15 territory probe tag=11 found=true dispatched=true
+await 15 territory probe tag=11 found=true visited=true identified=true dispatched=true
 await-cmd 15 entity data: 100(?:\.0+)?f$ && data get entity @e[type=minecraft:iron_golem,tag=authority_marker,limit=1] Health
 await-cmd 15 ^Test passed$ && execute if block 1032 201 1034 minecraft:glass
 # Actual known direct source in Creative with operator permission: existing vanilla effects run.
-cmd abi_territory_probe direct
-await 15 territory identity tag=10 visited=true identified=true
-await 15 territory probe tag=10 found=true dispatched=true
+cmd abi_territory_probe direct_creative_operator
+await 15 territory probe tag=14 found=true visited=true identified=true dispatched=true
 await-cmd 15 ^Test passed$ && execute if block 1032 201 1034 minecraft:air
-await-cmd 15 ^Test passed$ && execute if entity @e[type=minecraft:iron_golem,tag=authority_marker] unless entity @e[type=minecraft:iron_golem,tag=authority_marker,nbt={Health:100.0f}]
-cmd summon minecraft:iron_golem 1034.5 201 1032.5 {NoAI:1b,PersistenceRequired:1b,UUID:[I;2707,2,0,1],Tags:["queued_marker"]}
+await-cmd 15 ^Test passed$ && execute if entity @e[type=minecraft:iron_golem,tag=authority_marker,nbt={UUID:[I;2707,3,0,1],PlayerCreated:1b}] unless entity @e[type=minecraft:iron_golem,tag=authority_marker,nbt={Health:100.0f}]
+cmd summon minecraft:iron_golem 1034.5 201 1032.5 {NoAI:1b,PersistenceRequired:1b,PlayerCreated:1b,UUID:[I;2707,2,0,1],Tags:["queued_marker"]}
 cmd setblock 1032 201 1034 minecraft:glass
+await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:iron_golem,tag=queued_marker,nbt={UUID:[I;2707,2,0,1],PlayerCreated:1b,Health:100.0f}]
 await-cmd 15 entity data: 100(?:\.0+)?f$ && data get entity @e[type=minecraft:iron_golem,tag=queued_marker,limit=1] Health
 await-cmd 12 entity data: \\[I;\\s*2707,\\s*2,\\s*0,\\s*1\\]$ && data get entity @e[type=minecraft:iron_golem,tag=queued_marker,limit=1] UUID
 cmd save-all flush
@@ -69,8 +67,7 @@ cmd tick freeze
 await 15 The game is frozen
 cmd abi_territory_probe queued
 await 15 territory queue source=[0-9a-f]{32}$
-await 15 territory identity tag=12 visited=true identified=true
-await 15 territory probe tag=12 found=true dispatched=true
+await 15 territory probe tag=12 found=true visited=true identified=true dispatched=true
 # The paired verifier requires the saved pending Start, not just this acknowledgement.
 stop
 reject-log (?i)panicked|\[bot\] error|invalid server\.json

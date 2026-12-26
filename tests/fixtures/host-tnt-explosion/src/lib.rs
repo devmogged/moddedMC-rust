@@ -16,7 +16,7 @@ impl Mod for Fixture {
         territory::register(registry)
     }
     fn command(&self, tag: u64, command: Command<'_>) -> i32 {
-        if (10..=12).contains(&tag) {
+        if (10..=14).contains(&tag) {
             return territory::run(tag, &command);
         }
         let passed = content::require()

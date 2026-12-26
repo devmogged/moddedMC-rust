@@ -13,7 +13,14 @@ pub(super) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
     let Ok(commands) = commands::require() else {
         return Ok(());
     };
-    let nodes = [("direct", 10), ("attributed", 11), ("queued", 12)].map(|(name, tag)| Node {
+    let nodes = [
+        ("direct_survival", 10),
+        ("attributed", 11),
+        ("queued", 12),
+        ("direct_creative_guest", 13),
+        ("direct_creative_operator", 14),
+    ]
+    .map(|(name, tag)| Node {
         parent: None,
         name,
         argument: Argument::Literal,
@@ -55,7 +62,7 @@ pub(super) fn run(tag: u64, command: &Command<'_>) -> i32 {
             return;
         }
         dispatched = match tag {
-            10 => world.mob_explosion_from(player, CENTER, 4.0, false) == Some(true),
+            10 | 13 | 14 => world.mob_explosion_from(player, CENTER, 4.0, false) == Some(true),
             11 => effects.mob_explosion(world, CENTER, 4.0, false, Some(player.id())),
             12 => mobs.uuid(player).is_some_and(|owner| {
                 moddedmc_api::info(&format!(
@@ -67,11 +74,10 @@ pub(super) fn run(tag: u64, command: &Command<'_>) -> i32 {
             _ => false,
         };
     });
+    // One unique receipt per requested case; do not split identity and dispatch
+    // across two independently delivered console lines.
     moddedmc_api::info(&format!(
-        "territory identity tag={tag} visited={visited} identified={identified}"
-    ));
-    moddedmc_api::info(&format!(
-        "territory probe tag={tag} found={found} dispatched={dispatched}"
+        "territory probe tag={tag} found={found} visited={visited} identified={identified} dispatched={dispatched}"
     ));
     i32::from(found && dispatched)
 }

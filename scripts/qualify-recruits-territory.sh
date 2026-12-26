@@ -20,7 +20,7 @@ cp -- "$packages/recruits.mmc" "$tmp/packages/"
 case_run() {
     local scenario=$1 world=$2 port=$3
     local exact=()
-    if [[ "$scenario" == recruits-territory-events ]]; then exact=(-RequiredMmcCount 1); fi
+    if [[ "$scenario" == recruits-territory-events || "$scenario" == recruits-territory-natural-conversion ]]; then exact=(-RequiredMmcCount 1); fi
     if ! pwsh -NoProfile -File scripts/scenario.ps1 -Scenario "tests/scenarios/$scenario.txt" \
         -RunDir "$world" -Port "$port" -Keep -NoCache -FailFast -Seed 1799152104185914547 \
         -Exe "$host" -BotExe "$bot" -ModsDirectory "$(realpath "$tmp/packages")" "${exact[@]}" | tee "$tmp/$scenario.transcript"; then
@@ -49,6 +49,7 @@ if [[ -d "$stock/mods" ]] && [[ -n "$(find "$stock/mods" -mindepth 1 -print -qui
     echo "stock marker world unexpectedly contains a staged mod" >&2; failed=1
 fi
 # Run the two independent claimed worlds even if a separate control fails; never mask a failed gate.
+if ! case_run recruits-territory-natural-conversion "$tmp/conversion-world" 30828; then failed=1; fi
 if ! case_run recruits-territory-events "$tmp/base-world" 30816; then failed=1; fi
 if case_run recruits-territory-actors "$tmp/queued-world" 30820; then
     if python3 scripts/check_recruits_territory_job.py "$tmp/queued-world" Start "$tmp/recruits-territory-actors.transcript"; then
