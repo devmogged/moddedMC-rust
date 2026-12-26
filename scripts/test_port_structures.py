@@ -1883,6 +1883,110 @@ class TestStructures(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "unresolved"):
             structures.stage(self.root / "missing-vault-loot.zip", release, report, files)
 
+    def test_trial_spawner_inline_reward_tables_follow_typed_config_and_palette_fallback(self):
+        def reward(table, weight=None):
+            return string("data", table) + (
+                b"\x03" + name("weight") + struct.pack(">i", weight) if weight is not None else b"")
+
+        def mode(field, *rewards, items=None):
+            data = compounds("loot_tables_to_eject", *rewards)
+            if items is not None:
+                data += string("items_to_drop_when_ominous", items)
+            return compound_field(field, data)
+
+        normal = mode("normal_config", reward("demo:trial_a", (1 << 31) - 2), reward("demo:trial_b"))
+        ominous = mode("ominous_config", reward("demo:trial_c", 2), items="demo:trial_items")
+        palettes = [
+            ["minecraft:jigsaw", "minecraft:stone", "minecraft:trial_spawner", "minecraft:stone"],
+            ["minecraft:jigsaw", "trial_spawner", "minecraft:trial_spawner", "minecraft:stone"],
+        ]
+        block_fields = [
+            (0, string("pool", "demo:inn")),
+            (1, normal + ominous),
+            (3, mode("normal_config", reward("demo:trial_explicit")) + string("id", "minecraft:trial_spawner")),
+            (3, string("normal_config", "unrelated invalid syntax!")),
+            (2, mode("normal_config", reward("demo:not_trial")) + string("id", "minecraft:barrel")),
+            # String registry modes are preserved, not resolved or certified by this pass.
+            (2, string("normal_config", "minecraft:trial_chamber/breeze/normal")),
+            (2, string("key", "minecraft:trial_chamber/breeze")),
+            (2, string("config", "trial_chamber/breeze")),
+            (2, mode("normal_config")),
+            (2, None),
+        ]
+        for palette_last in (False, True):
+            with self.subTest(palette_last=palette_last):
+                rows = data()
+                raw = template_block_data(palettes, block_fields,
+                                          palette_last=palette_last, nbt_first=palette_last)
+                rows["structures/square.nbt"] = raw
+                rewards = ("trial_a", "trial_b", "trial_c", "trial_items", "trial_explicit")
+                for key in rewards:
+                    rows[f"loot_tables/{key}.json"] = dict(type="minecraft:chest", pools=[])
+                release = self.jar("trial-inline-rewards.jar", rows)
+                report, files = structures.inspect(release)
+                row, = report["sets"]
+                self.assertNotIn("review", row)
+                self.assertEqual(report["templates"]["demo/structure/square.nbt"]["loot"],
+                                 sorted("demo:" + key for key in rewards))
+                expected = {"demo/loot_table/" + key + ".json" for key in rewards}
+                self.assertTrue(expected <= set(row["resources"]))
+                output = self.root / f"trial-inline-rewards-{palette_last}.zip"
+                structures.stage(output, release, report, files)
+                with zipfile.ZipFile(output) as archive:
+                    self.assertEqual(archive.read("data/demo/structure/square.nbt"), raw)
+                    for path in expected:
+                        self.assertEqual(archive.read("data/" + path), files[path])
+
+    def test_trial_inline_reward_invalid_weights_shapes_and_named_mix_require_review(self):
+        reward_data = string("data", "demo:reward")
+
+        def weight(n):
+            return b"\x03" + name("weight") + struct.pack(">i", n)
+
+        def mode(*entries):
+            return compound_field("normal_config", compounds("loot_tables_to_eject", *entries))
+
+        invalid = [
+            mode(reward_data + weight(0)),
+            mode(reward_data + weight(-1)),
+            mode(reward_data + weight((1 << 31) - 1), reward_data + weight(1)),
+            mode(reward_data + string("weight", "wrong")),
+            mode(weight(1)),
+            mode(reward_data + reward_data),
+            compound_field("normal_config", b"\x09" + name("loot_tables_to_eject")
+                           + struct.pack(">bi", 8, 1) + name("demo:reward")),
+            compound_field("normal_config", string("items_to_drop_when_ominous", "")),
+            mode(reward_data) + mode(reward_data),
+            mode(reward_data) + string("key", "minecraft:trial_chamber/breeze"),
+            mode(reward_data) + string("config", "minecraft:trial_chamber/breeze"),
+            mode(reward_data) + compound_field("config", string("loot_table", "demo:other")),
+            b"\x03" + name("config") + struct.pack(">i", 2),
+        ]
+        for index, fields in enumerate(invalid):
+            with self.subTest(index=index):
+                rows = data()
+                rows["structures/square.nbt"] = template_block_data(
+                    [["minecraft:jigsaw", "minecraft:trial_spawner"]],
+                    [(0, string("pool", "demo:inn")), (1, fields)],
+                    palette_last=True, nbt_first=True)
+                release = self.jar("trial-reward-review.jar", rows)
+                report, files = structures.inspect(release)
+                row, = report["sets"]
+                self.assertIn("malformed or ambiguous trial spawner inline reward configuration",
+                              row["review"]["demo/structure/square.nbt"])
+                with self.assertRaisesRegex(ValueError, "unresolved"):
+                    structures.stage(self.root / "trial-reward-review.zip", release, report, files)
+        rows = data()
+        rows["structures/square.nbt"] = template_block_data(
+            [["minecraft:jigsaw", "minecraft:trial_spawner"]],
+            [(0, string("pool", "demo:inn")), (1, mode(reward_data))])
+        release = self.jar("missing-trial-reward.jar", rows)
+        report, files = structures.inspect(release)
+        row, = report["sets"]
+        self.assertEqual(row["review"]["demo/loot_table/reward.json"], "missing definition")
+        with self.assertRaisesRegex(ValueError, "unresolved"):
+            structures.stage(self.root / "missing-trial-reward.zip", release, report, files)
+
     def test_template_block_geometry_is_bounded_by_declared_size_in_either_field_order(self):
         for size_last in (False, True):
             with self.subTest(size_last=size_last):
