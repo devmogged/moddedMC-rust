@@ -1,6 +1,8 @@
 //! `moddedmc:mobs`: mod mob types carried by vanilla mobs. A spawned mob's custom data
 //! (`data.moddedmc`) names its type and holds the mod's state, so both are saved with it.
 
+#[cfg(test)]
+mod attribute_restore_tests;
 mod vanilla_target_melee;
 mod village_lifecycle;
 
@@ -2424,13 +2426,14 @@ pub fn restore_from_container(
     kind: &str,
     saved: &[u8],
     at: [f64; 3],
+    copy_in_creative: bool,
 ) -> bool {
     let (Ok(_lock), Some(carrier)) = (TRANSFER.try_lock(), snapshot_carrier(kind)) else {
         return false;
     };
     let world = player.world();
     let mode = RestoreMode::Container {
-        creative: player.is_creative(),
+        creative: copy_in_creative,
     };
     let Some((mob, _)) = prepare_mob_restore(&world, kind, carrier, saved, at, mode) else {
         return false;
@@ -3326,6 +3329,38 @@ pub struct Registration {
     advancement_membership: Option<MobAdvancementMembership>,
 }
 
+impl Registration {
+    fn new(
+        id: &'static str,
+        carrier: &'static EntityType,
+        attributes: Vec<(&'static Attributes, f64)>,
+    ) -> Self {
+        Self {
+            id,
+            owner: "",
+            carrier,
+            attributes,
+            structure_init: None,
+            effect_veto: None,
+            vanilla_melee: None,
+            include_foreign_melee: false,
+            spawns: Vec::new(),
+            spawned: None,
+            spawn_context: None,
+            bred: None,
+            geometry: None,
+            sounds: None,
+            fish_air: None,
+            lifecycle: None,
+            push_exclusions: Vec::new(),
+            egg_lay_table: None,
+            killer_looting_bonus: None,
+            fast_idx: u32::MAX,
+            advancement_membership: None,
+        }
+    }
+}
+
 #[derive(Clone, Copy)]
 struct FishAir {
     submerged: i16,
@@ -3580,6 +3615,24 @@ fn apply_geometry(entity: &pumpkin_core::entity::Entity, geometry: &Geometry) {
             .map(|block| block.id.as_u16()),
     );
     entity.set_native_dimensions(geometry.dimensions);
+}
+
+/// Restore only slots declared by this exact logical type. Never overwrite an
+/// existing instance: vanilla hydration owns the saved base and modifiers.
+fn prepare_attributes(living: &pumpkin_core::entity::living::LivingEntity, kind: &str) {
+    let types = types();
+    let Some(registration) = types.get(kind) else {
+        return;
+    };
+    if registration.attributes.is_empty() || living.entity.entity_type != registration.carrier {
+        return;
+    }
+    let mut attributes = living.attributes.write_ignore_poison();
+    for (attribute, base) in &registration.attributes {
+        attributes
+            .entry(attribute.id)
+            .or_insert_with(|| pumpkin_core::entity::attributes::AttributeInstance::new(*base));
+    }
 }
 
 pub fn restore_geometry(entity: &pumpkin_core::entity::Entity, kind: &str) {
@@ -3887,29 +3940,11 @@ unsafe extern "C" fn add_mob(reg: Reg, def: *const abi::MobDefinition) -> i32 {
     if crate::native_entity::name_taken(staging, id) {
         return code::DUPLICATE_ID;
     }
-    staging.mobs.push(Registration {
-        id: String::leak(id.to_owned()),
-        owner: "",
+    staging.mobs.push(Registration::new(
+        String::leak(id.to_owned()),
         carrier,
         attributes,
-        structure_init: None,
-        effect_veto: None,
-        vanilla_melee: None,
-        include_foreign_melee: false,
-        spawns: Vec::new(),
-        spawned: None,
-        spawn_context: None,
-        bred: None,
-        geometry: None,
-        sounds: None,
-        fish_air: None,
-        lifecycle: None,
-        push_exclusions: Vec::new(),
-        egg_lay_table: None,
-        killer_looting_bonus: None,
-        fast_idx: u32::MAX,
-        advancement_membership: None,
-    });
+    ));
     code::OK
 }
 
@@ -3919,6 +3954,11 @@ pub fn register(owner: &'static str, mobs: Vec<Registration>) {
         return;
     }
     let mut types = types_mut();
+    // Leave the engine's stock hydration path alone unless a committed mod needs extra slots.
+    // Publish the callback before its first named factory, while the registry is write-locked.
+    if mobs.iter().any(|mob| !mob.attributes.is_empty()) {
+        let _ = pumpkin_core::entity::named_entity::install_attribute_restore(prepare_attributes);
+    }
     for mut mob in mobs {
         mob.owner = owner;
         mob.spawns.retain_mut(|spawn| {

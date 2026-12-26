@@ -1,0 +1,60 @@
+# A closer player below an opaque wall cannot be selected through it; the farther visible player above is eligible.
+mods target\mods\recruits.mmc
+start
+expect moddedmc: loaded recruits
+cmd forceload add 1020 1020 1035 1035
+await-cmd 45 ^Test passed$ && execute if loaded 1020 101 1020 if loaded 1020 101 1035 if loaded 1035 101 1020 if loaded 1035 101 1035
+cmd difficulty peaceful
+cmd fill 1020 101 1020 1035 108 1035 minecraft:air
+await 30 Successfully filled|No blocks were filled
+cmd fill 1020 100 1020 1035 100 1035 minecraft:stone
+await-cmd 45 ^Test passed$ && execute if block 1025 100 1025 minecraft:stone
+cmd setblock 1027 101 1025 recruits:recruit_shield_block
+await 20 Changed the block
+botstart alice
+await 20 \[bot\] joined as alice
+bot physics manual
+await 5 \[bot\] did: physics manual
+cmd op alice
+cmd gamemode survival alice
+cmd tp alice 1025.5 101 1024.5
+await-cmd 30 ^Test passed && execute if entity @a[name=alice,x=1025.5,y=101,z=1024.5,distance=..1]
+cmd summon minecraft:villager 1025.5 101 1025.5 {NoAI:1b,Age:0,VillagerData:{type:"minecraft:plains",profession:"minecraft:armorer",level:1}}
+wait 1
+cmd item replace entity alice hotbar.0 with minecraft:emerald 10
+wait 1
+bot hotbar 0
+bot use 1027 101 1025
+await 20 Recruited a recruits:recruit_shieldman for 10 (minecraft:emerald|emeralds)
+bot cmd recruits hold
+await 15 Order hold: updated 1/1
+cmd tag @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:recruit_shieldman"}}},limit=1] add guard
+cmd tp @e[tag=guard,limit=1] 1025.5 101 1025.5
+cmd gamemode creative alice
+cmd fill 1020 96 1020 1025 99 1030 minecraft:air
+cmd fill 1020 95 1020 1025 95 1030 minecraft:stone
+cmd setblock 1023 96 1025 minecraft:stone
+cmd tp alice 1023.5 97 1025.5
+cmd fill 1024 97 1023 1024 104 1027 minecraft:stone
+await-cmd 20 ^Test passed && execute if block 1024 101 1025 minecraft:stone at @e[tag=guard,limit=1] if entity @a[name=alice,distance=..5]
+botstart bob
+await 20 \[bot\] joined as bob
+bot physics manual
+await 10 \[bot\] did: physics manual
+cmd gamemode creative bob
+cmd setblock 1029 104 1025 minecraft:stone
+cmd tp bob 1029.5 105 1025.5
+await-cmd 20 ^Test passed && execute at @e[tag=guard,limit=1] if entity @a[name=bob,distance=5..7] if entity @a[name=alice,distance=..5]
+await-cmd 80 ^Test passed && execute if entity @e[tag=guard,x_rotation=-90..-22]
+# Remove both the vertical barrier and the floor between their eyes. Alice is closer but lower.
+cmd fill 1024 97 1023 1024 104 1027 minecraft:air
+cmd fill 1023 100 1025 1024 100 1025 minecraft:air
+await-cmd 20 ^Test passed && execute if block 1024 101 1025 minecraft:air at @e[tag=guard,limit=1] if entity @a[name=bob,distance=5..7] if entity @a[name=alice,distance=..5]
+await-cmd 80 ^Test passed && execute if entity @e[tag=guard,x_rotation=22..90]
+cmd data get entity @e[tag=guard,limit=1] Rotation
+await 10 Villager has the following entity data: \[
+bot quit
+botselect alice
+bot quit
+reject-log (?i)panicked|duplicate.*uuid|\[bot\] error
+stop

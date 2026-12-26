@@ -1,0 +1,80 @@
+# Use exact compiled host, bot, and package. Three players remain connected concurrently.
+mods target/mods/alexs-mobs.mmc
+datapack tests/fixtures/alexs-mobs-reader-language dictionaryFixture
+start
+botstart cote
+await 30 \[bot\] joined as cote
+await-cmd 15 Found 1 matching item && clear cote alexsmobs:animal_dictionary 0
+bot hotbar 0
+wait 1
+bot use-item main
+await 10 \[bot\] dialog: .*Animal Dictionary
+botstart cedar
+await 30 \[bot\] joined as cedar
+await-cmd 15 Found 1 matching item && clear cedar alexsmobs:animal_dictionary 0
+bot hotbar 0
+wait 1
+bot use-item main
+await 10 \[bot\] dialog: .*Animal Dictionary
+botstart pine
+await 30 \[bot\] joined as pine
+await-cmd 15 Found 1 matching item && clear pine alexsmobs:animal_dictionary 0
+bot hotbar 0
+wait 1
+bot use-item main
+await 10 \[bot\] dialog: .*Animal Dictionary
+botselect cote
+bot click alexsmobs:dictionary/entry/lobster
+await 15 \[bot\] dialog: (?=.*Libro de prueba)(?=.*La poza contiene arena)
+botselect cedar
+bot click alexsmobs:dictionary/entry/lobster
+await 15 \[bot\] dialog: (?=.*Lobster)(?=.*Synthetic English tidepool page)
+botselect pine
+bot click alexsmobs:dictionary/entry/lobster
+await 15 \[bot\] dialog: (?=.*Lobster)(?=.*Synthetic English tidepool page)
+botselect cote
+bot click alexsmobs:dictionary/entry/lobster
+await 15 \[bot\] dialog: (?=.*Libro de prueba)(?=.*La poza contiene arena)
+botselect cote
+bot click alexsmobs:dictionary/entry/grizzly_bear
+await 15 \[bot\] dialog: (?=.*Oso de prueba)(?=.*Control page with no Spanish prose)
+bot click alexsmobs:dictionary/entry/roadrunner
+await 15 \[bot\] dialog: (?=.*Roadrunner)(?=.*Una pagina sin titulo traducido)
+# An ordinary Survival click on an actual registered creature takes the same scoped-language path.
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1025 1025
+cmd tp cote 1027.5 185 1028.5
+await-cmd 20 ^Test passed && execute if loaded 1029 184 1028
+cmd fill 1024 184 1024 1039 184 1039 minecraft:stone
+await 15 Successfully filled|No blocks were filled
+cmd fill 1026 185 1027 1031 188 1030 minecraft:air
+await 15 Successfully filled|No blocks were filled
+cmd tick freeze
+cmd setblock 1029 185 1028 minecraft:water
+cmd gamemode survival cote
+# The first teleport only loaded terrain. Place the reader again after the floor exists.
+cmd tp cote 1027.5 185 1028.5
+await-cmd 10 ^Test passed && execute positioned 1027.5 185 1028.5 if entity @a[name=cote,distance=..0.7,gamemode=survival]
+cmd summon alexsmobs:lobster 1029.5 185 1028.5 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Tags:["dictionaryTarget"]}
+await-cmd 15 ^Test passed && execute if entity @e[type=alexsmobs:lobster,tag=dictionaryTarget,limit=1]
+bot hotbar 0
+await-cmd 10 following entity data: 0$ && data get entity cote SelectedItemSlot
+await-cmd 10 following entity data: "alexsmobs:animal_dictionary" && data get entity cote Inventory[{Slot:0b}].id
+await-cmd 10 ^Test passed && execute at cote if entity @e[type=alexsmobs:lobster,tag=dictionaryTarget,distance=..2.9,limit=1]
+cmd advancement revoke cote only alexsmobs:alexsmobs/root
+await-cmd 8 ^Test passed && execute unless entity @a[name=cote,advancements={alexsmobs:alexsmobs/root=true}]
+cmd tick sprint 3t
+await 45 commands\.tick\.sprint\.report
+bot expect entity-within 12 minecraft:cod near 1029.5 185 1028.5 within 1.1 count 1
+await 15 ^\[bot\] expect entity ok minecraft:cod .*\(1 visible\)
+bot use-entity cod 1029.5 185 1028.5 main
+await 15 \[bot\] dialog: (?=.*Libro de prueba)(?=.*La poza contiene arena)
+await-cmd 8 ^Test passed && execute if entity @a[name=cote,advancements={alexsmobs:alexsmobs/root=true}]
+reject-log (?i)panicked|trapped|\[bot\] error
+botselect cote
+bot quit
+botselect cedar
+bot quit
+botselect pine
+bot quit
+stop

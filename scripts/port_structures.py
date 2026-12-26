@@ -6,11 +6,13 @@ import fnmatch
 import hashlib
 import json
 import os
+import re
 import struct
 import sys
 import tempfile
 import zipfile
 from collections import defaultdict
+from itertools import chain
 from pathlib import Path
 
 from port_classfile import read_classes
@@ -45,6 +47,9 @@ TEMPLATE = "structure"
 # Engine-only receipt: the generated EntityType::from_name table is built
 # from assets/entities.json, not a dynamically staged datapack definition.
 NATIVE_ENTITY_REGISTRY = "minecraft/engine_registry/entities.json"
+# Receipt key only: this static registry is generated Rust, not staged JSON.
+NATIVE_TRIAL_REGISTRY = "minecraft/engine_registry/trial_spawner_configs.json"
+NATIVE_TRIAL_DEFAULT_LOOT = "minecraft/engine_registry/trial_spawner_ominous_default.json"
 
 
 def key(value):
@@ -71,6 +76,167 @@ def native_entity_registry():
             or any(not isinstance(entry, dict) for entry in value.values())):
         raise ValueError("invalid pinned engine entity registry")
     return set(value), hashlib.sha256(raw).hexdigest()
+
+
+def native_trial_registry_details():
+    """Read exact generated match arms and their actual named loot lookup sites."""
+    asset = safe_path(ASSETS.parent / "crates/pumpkin-data/src/generated/trial_spawner.rs")
+    if not asset.is_file() or not 0 < asset.stat().st_size <= MAX_TEMPLATE:
+        raise ValueError("unavailable pinned engine trial spawner registry")
+    with asset.open("rb") as source:
+        raw = source.read(MAX_TEMPLATE + 1)
+    if not 0 < len(raw) <= MAX_TEMPLATE:
+        raise ValueError("unavailable pinned engine trial spawner registry")
+    source = raw.decode("utf-8")
+
+    def arms(signature, argument, target):
+        # The generated source has one exact match table for each resolver.
+        # Consume the whole arm list and fail closed on a new/unparsed shape.
+        match = re.search(re.escape(signature) + r"\s*\{\s*match\s+" + argument
+                          + r"\s*\{(.*?)\s*_\s*=>\s*None,\s*\}\s*\}", source, re.S)
+        if match is None or source.count(signature) != 1:
+            raise ValueError("invalid pinned engine trial spawner registry")
+        pattern = re.compile(r'\s*"([a-z0-9_./-]+)"\s*\|\s*"minecraft:([a-z0-9_./-]+)"'
+                             r"\s*=>\s*(?:\{\s*Some\(" + target + r"\)\s*\}\s*,?"
+                             r"|Some\(" + target + r"\)\s*,)")
+        offset, names = 0, {}
+        body = match[1]
+        while offset < len(body):
+            arm = pattern.match(body, offset)
+            if arm is None:
+                if body[offset:].strip():
+                    raise ValueError("invalid pinned engine trial spawner registry")
+                break
+            first, second, braced, plain = arm.groups()
+            if first != second or first in names:
+                raise ValueError("invalid pinned engine trial spawner registry")
+            names[first] = braced or plain
+            offset = arm.end()
+        if not names:
+            raise ValueError("invalid pinned engine trial spawner registry")
+        return names
+
+    modes = arms("pub fn get_trial_spawner_config(key: &str) -> Option<&'static TrialSpawnerConfigData>",
+                 "key", r"&([A-Z0-9_]+)")
+    full = arms("pub fn from_name(name: &str) -> Option<Self>", "name", r"Self::([A-Za-z0-9_]+)")
+    def variant_arms(signature, target):
+        # A full-key result is an enum variant, not the mode constant.
+        # Consume each actual dispatch table and verify its exact association.
+        match = re.search(re.escape(signature) + r"\s*\{\s*match\s+self\s*\{(.*?)\s*\}\s*\}",
+                          source, re.S)
+        if match is None or source.count(signature) != 1:
+            raise ValueError("invalid pinned engine trial spawner registry")
+        pattern = re.compile(r"\s*Self::([A-Za-z0-9_]+)\s*=>\s*" + target + r"\s*,")
+        offset, names = 0, {}
+        body = match[1]
+        while offset < len(body):
+            arm = pattern.match(body, offset)
+            if arm is None:
+                if body[offset:].strip():
+                    raise ValueError("invalid pinned engine trial spawner registry")
+                break
+            variant, value = arm.groups()
+            if variant in names:
+                raise ValueError("invalid pinned engine trial spawner registry")
+            names[variant] = value
+            offset = arm.end()
+        if not names:
+            raise ValueError("invalid pinned engine trial spawner registry")
+        return names
+
+    canonical_names = variant_arms("pub const fn name(&self) -> &'static str", r'"([a-z0-9_./-]+)"')
+    normal = variant_arms("pub const fn normal_config(&self) -> &'static TrialSpawnerConfigData",
+                          r"&([A-Z0-9_]+)")
+    ominous = variant_arms("pub const fn ominous_config(&self) -> &'static TrialSpawnerConfigData",
+                           r"&([A-Z0-9_]+)")
+    enum = re.search(r"^pub enum TrialSpawnerKey\s*\{([^{}]*)\}", source, re.M)
+    if (enum is None or source.count("pub enum TrialSpawnerKey") != 1
+            or not re.fullmatch(r"(?:\s*[A-Za-z0-9_]+\s*,)+\s*", enum[1])):
+        raise ValueError("invalid pinned engine trial spawner registry")
+    variants = re.findall(r"[A-Za-z0-9_]+", enum[1])
+    declared = set(variants)
+    constants = re.findall(r"^pub const ([A-Z0-9_]+): TrialSpawnerConfigData\s*=", source, re.M)
+    if (len(variants) != len(declared) or len(full) != len(declared)
+            or set(full.values()) != declared or set(canonical_names) != declared
+            or set(normal) != declared or set(ominous) != declared
+            or len(constants) != len(set(constants))
+            or any(target not in constants for target in modes.values())
+            or any(canonical_names[variant] != name
+                   or modes.get(name + "/normal") != normal[variant]
+                   or modes.get(name + "/ominous") != ominous[variant]
+                   for name, variant in full.items())):
+        raise ValueError("invalid pinned engine trial spawner registry")
+    # Each exact compiled config constant can reference named reward and
+    # equipment loot. Count all generated sites and refuse an unfamiliar
+    # expression rather than silently miss a lookup. The engine's default
+    # ominous item table is applied separately for the actual role.
+    constants_body = re.findall(
+        r"^pub const ([A-Z0-9_]+): TrialSpawnerConfigData\s*=\s*TrialSpawnerConfigData\s*\{(.*?)^ {0,4}\};$",
+        source, re.M | re.S)
+    if len(constants_body) != len(constants) or {name for name, _ in constants_body} != set(constants):
+        raise ValueError("invalid pinned engine trial spawner constants")
+    loot = {}
+    for name, body in constants_body:
+        equipment_fields = re.findall(
+            r'^\s*equipment_loot_table:\s*(?:None|Some\("([^"]+)"\))\s*,\s*$', body, re.M)
+        reward_fields = re.findall(r'^\s*loot_table:\s*"([^"]+)"\s*,\s*$', body, re.M)
+        item_fields = re.findall(
+            r'^\s*items_to_drop_when_ominous:\s*(?:None|Some\("([^"]+)"\))\s*,\s*$', body, re.M)
+        if (len(equipment_fields) != len(re.findall(r"\bWeightedSpawnData\s*\{", body))
+                or len(reward_fields) != len(re.findall(r"\bWeightedLootTable\s*\{", body))
+                or len(item_fields) != 1
+                or len(equipment_fields) != body.count("equipment_loot_table:")
+                or len(reward_fields) != len(re.findall(r"(?m)^\s*loot_table:", body))
+                or body.count("items_to_drop_when_ominous:") != 1):
+            raise ValueError("invalid pinned engine trial spawner loot fields")
+        common = {key(value) for value in equipment_fields + reward_fields if value}
+        items = key(item_fields[0]) if item_fields[0] else None
+        loot[name] = (common, items)
+    return full, modes, loot, hashlib.sha256(raw).hexdigest()
+
+
+def native_trial_default_item_loot():
+    """Bind the native fallback key separately from generated mode constants."""
+    asset = safe_path(ASSETS.parent / "crates/pumpkin-core/src/block/entities/trial_spawner.rs")
+    if not asset.is_file() or not 0 < asset.stat().st_size <= MAX_TEMPLATE:
+        raise ValueError("unavailable pinned engine trial spawner default loot")
+    with asset.open("rb") as source:
+        raw = source.read(MAX_TEMPLATE + 1)
+    if not 0 < len(raw) <= MAX_TEMPLATE:
+        raise ValueError("unavailable pinned engine trial spawner default loot")
+    source = raw.decode("utf-8")
+    names = re.findall(r'pub const DEFAULT_ITEMS_TO_DROP_WHEN_OMINOUS:\s*&\'static str\s*=\s*"([^"]+)";',
+                       source)
+    use = re.findall(r"\bconfig\s*\.items_to_drop_when_ominous\s*\.as_deref\(\)"
+                     r"\s*\.unwrap_or\(TrialSpawnerConfig::DEFAULT_ITEMS_TO_DROP_WHEN_OMINOUS\)", source)
+    if len(names) != 1 or len(use) != 1:
+        raise ValueError("invalid pinned engine trial spawner default loot")
+    return key(names[0]), hashlib.sha256(raw).hexdigest()
+
+
+def native_trial_registry():
+    """Return the existing public receipt shape with full source validation."""
+    full, modes, _, digest = native_trial_registry_details()
+    return set(full), set(modes), digest
+
+
+def trial_named_targets(field, name, full, modes):
+    namespace, path = key(name).split(":")
+    if namespace != "minecraft":
+        raise ValueError(f"trial spawner named config not in pinned engine registry: {name}")
+    if field == "trial_full_config":
+        if path not in full:
+            raise ValueError(f"trial spawner full config not in pinned engine registry: {name}")
+        return (path, path + "/normal", path + "/ominous"), ((path + "/normal", False), (path + "/ominous", True))
+    # The native normal and ominous resolvers first try the exact mode,
+    # then a full key's respective mode, then the corresponding suffix.
+    ominous = field == "trial_ominous_config"
+    suffix = "/ominous" if ominous else "/normal"
+    if path in modes:
+        return (path,), ((path, ominous),)
+    if path in full or path + suffix in modes:
+        return (path, path + suffix), ((path + suffix, ominous),)
+    raise ValueError(f"trial spawner named mode not in pinned engine registry: {name}")
 
 
 def indexed(release):
@@ -1046,6 +1212,8 @@ def inspect(release, *, port=None, patterns=(), package=None):
     start_owners = defaultdict(set)
     values, predicate_receipts = {}, {}
     native_entities = None
+    native_trial = None
+    native_trial_fallback = None
     # Only pool and template traversal depends on the owning structure's
     # selected terminal alias map. Share raw parsing/hash receipts across all contexts.
     contexts, context_ids = [{}], {(): 0}
@@ -1062,21 +1230,54 @@ def inspect(release, *, port=None, patterns=(), package=None):
             for node, kind in sorted(batch.items()):
                 path, context_id = node
                 edges[node] = {}
+                named_loot_overrides = set()
                 try:
                     if kind == TEMPLATE:
                         value = metadata[path]
                         if "review" in value:
                             raise ValueError(value["review"][0])
                         digests[path] = release.hashes["other", source[path]]
-                        if spawner_types := value.get("spawner_entity"):
-                            if native_entities is None:
-                                native_entities, registry_hash = native_entity_registry()
-                            for name in spawner_types:
-                                namespace, entity = key(name).split(":")
-                                if namespace != "minecraft" or entity not in native_entities:
-                                    raise ValueError(f"ordinary spawner physical entity not in pinned engine registry: {name}")
-                            builtins[NATIVE_ENTITY_REGISTRY] = registry_hash
-                            engine_edges[node].add(NATIVE_ENTITY_REGISTRY)
+                        for field, label in (("spawner_entity", "ordinary spawner"),
+                                             ("trial_spawner_entity", "trial spawner")):
+                            if spawner_types := value.get(field):
+                                if native_entities is None:
+                                    native_entities, registry_hash = native_entity_registry()
+                                for name in spawner_types:
+                                    namespace, entity = key(name).split(":")
+                                    if namespace != "minecraft" or entity not in native_entities:
+                                        raise ValueError(f"{label} physical entity not in pinned engine registry: {name}")
+                                builtins[NATIVE_ENTITY_REGISTRY] = registry_hash
+                                engine_edges[node].add(NATIVE_ENTITY_REGISTRY)
+                        for field in ("trial_full_config", "trial_normal_config", "trial_ominous_config"):
+                            for name in value.get(field, ()):
+                                if native_trial is None:
+                                    native_trial = native_trial_registry_details()
+                                full, modes, mode_loot, trial_hash = native_trial
+                                targets, selected = trial_named_targets(field, name, full, modes)
+                                for target_name in targets:
+                                    target = resource("trial_spawner", "minecraft:" + target_name)
+                                    if target in data or release_defines(target):
+                                        raise ValueError(f"trial spawner config override needs native registry support: {target}")
+                                for mode, ominous in selected:
+                                    common, items = mode_loot[modes[mode]]
+                                    if ominous and items is None:
+                                        if native_trial_fallback is None:
+                                            native_trial_fallback = native_trial_default_item_loot()
+                                        items, fallback_hash = native_trial_fallback
+                                        builtins[NATIVE_TRIAL_DEFAULT_LOOT] = fallback_hash
+                                        engine_edges[node].add(NATIVE_TRIAL_DEFAULT_LOOT)
+                                    candidates = common | {items} if ominous else common
+                                    for loot_name in candidates:
+                                        target = resource(LOOT, loot_name)
+                                        # Native defaults remain opaque engine
+                                        # behavior. Only a present source/local
+                                        # override creates a staged edge here.
+                                        if target in data or release_defines(target):
+                                            named_loot_overrides.add(loot_name)
+                                builtins[NATIVE_TRIAL_REGISTRY] = trial_hash
+                                engine_edges[node].add(NATIVE_TRIAL_REGISTRY)
+                        if named_loot_overrides:
+                            value["trial_named_loot_overrides"] = sorted(named_loot_overrides)
                     elif path in values:
                         value = values[path]
                     else:
@@ -1104,9 +1305,10 @@ def inspect(release, *, port=None, patterns=(), package=None):
                                 context_ids[aliases] = len(contexts)
                                 contexts.append(dict(aliases))
                             context_id = context_ids[aliases]
-                        for index, (child, name) in enumerate(children(
+                        for index, (child, name) in enumerate(chain(children(
                                 kind, value, known_optional=known_optional, aliases=aliases,
-                                predicate_receipt=receipt)):
+                                predicate_receipt=receipt),
+                                ((LOOT, loot_name) for loot_name in sorted(named_loot_overrides)))):
                             if child == POOL and context_id:
                                 name = key(name)
                                 name = contexts[context_id].get(name, name)
@@ -1246,6 +1448,16 @@ def verify_engine_receipts(report, engine_paths):
         if path == NATIVE_ENTITY_REGISTRY:
             try:
                 _, digest = native_entity_registry()
+            except (OSError, ValueError) as error:
+                raise ValueError(f"engine dependency changed before staging {path}") from error
+        elif path == NATIVE_TRIAL_REGISTRY:
+            try:
+                _, _, digest = native_trial_registry()
+            except (OSError, ValueError) as error:
+                raise ValueError(f"engine dependency changed before staging {path}") from error
+        elif path == NATIVE_TRIAL_DEFAULT_LOOT:
+            try:
+                _, digest = native_trial_default_item_loot()
             except (OSError, ValueError) as error:
                 raise ValueError(f"engine dependency changed before staging {path}") from error
         else:

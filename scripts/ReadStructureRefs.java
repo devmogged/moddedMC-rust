@@ -25,12 +25,16 @@ class ReadStructureRefs {
     // block list, so retain only bounded, deduplicated deferred observations.
     record TextField(String value, boolean invalid) {}
     record DeferredField(int state, TextField field) {}
-    record TrialFields(Set<String> loot, boolean invalid) {}
+    record TrialFields(Set<String> loot, Set<String> entities, Set<String> kinds,
+                       String fullConfig, String normalConfig, String ominousConfig,
+                       boolean invalid, boolean identityInvalid) {}
+    record DeferredTrialRef(int state, String kind, TextField field) {}
+    record HiveFields(Set<String> loot, boolean invalid) {}
     record SpawnTarget(String entity, String customKind, boolean invalid) {}
     record SpawnerFields(SpawnTarget target, boolean invalid) {}
     record DeferredSpawner(int state, SpawnerFields fields) {}
-    record BlockFields(String id, TextField pool, TextField vaultLoot, TrialFields trialLoot,
-                       SpawnerFields spawner) {}
+    record BlockFields(String id, TextField pool, TextField finalState, TextField vaultLoot, TrialFields trialLoot,
+                       SpawnerFields spawner, HiveFields hiveLoot) {}
 
     static final class SpawnerScan {
         SpawnTarget data, potential;
@@ -60,12 +64,40 @@ class ReadStructureRefs {
     }
 
     static class TrialLoot {
-        final TreeSet<String> loot = new TreeSet<>();
-        boolean invalid;
+        final TreeSet<String> loot = new TreeSet<>(), entities = new TreeSet<>(), kinds = new TreeSet<>();
+        boolean invalid, identityInvalid;
+
+        boolean addBounded(Set<String> target, String name) {
+            if (!validRef(name) || (!target.contains(name)
+                    && loot.size() + entities.size() + kinds.size() >= MAX_REFS)) return false;
+            target.add(name);
+            return true;
+        }
 
         void add(String name) {
-            if (!validRef(name) || (!loot.contains(name) && loot.size() >= MAX_REFS)) invalid = true;
-            else loot.add(name);
+            if (!addBounded(loot, name)) invalid = true;
+        }
+
+        void addEntity(String name) {
+            if (!addBounded(entities, name)) identityInvalid = true;
+        }
+
+        void addKind(String name) {
+            if (!addBounded(kinds, name)) identityInvalid = true;
+        }
+    }
+
+    static final class HiveScan {
+        final TreeSet<String> loot = new TreeSet<>();
+        boolean invalid, occupantsSeen;
+
+        void add(String key) {
+            if (!validRef(key) || (!loot.contains(key) && loot.size() >= MAX_REFS)) invalid = true;
+            else loot.add(key);
+        }
+
+        HiveFields finish() {
+            return loot.isEmpty() && !invalid ? null : new HiveFields(Set.copyOf(loot), invalid);
         }
     }
 
@@ -75,27 +107,37 @@ class ReadStructureRefs {
 
     static final class TrialScan extends TrialLoot {
         boolean normalSeen, ominousSeen, keySeen, namedConfig, inline, stateSeen;
+        String fullConfig, normalConfig, ominousConfig;
         final TrialState topState = new TrialState();
         TrialState nestedState;
 
         TrialFields finish() {
             // A recognized full named key takes precedence over inline modes
             // in native code. We do not resolve that registry key here.
-            if (((keySeen || namedConfig) && inline) || (keySeen && namedConfig)) invalid = true;
+            if (((keySeen || namedConfig) && (inline || normalSeen || ominousSeen))
+                    || (keySeen && namedConfig)) invalid = true;
             // TrialSpawner::load prefers the nested state compound, even an
             // empty one. Only the selected state contributes observations.
             TrialState state = nestedState != null ? nestedState : topState;
             invalid |= state.invalid;
+            identityInvalid |= state.identityInvalid;
             for (String name : state.loot) add(name);
-            return loot.isEmpty() && !invalid ? null : new TrialFields(Set.copyOf(loot), invalid);
+            for (String name : state.entities) addEntity(name);
+            for (String name : state.kinds) addKind(name);
+            return loot.isEmpty() && entities.isEmpty() && kinds.isEmpty()
+                    && fullConfig == null && normalConfig == null && ominousConfig == null
+                    && !invalid && !identityInvalid ? null :
+                new TrialFields(Set.copyOf(loot), Set.copyOf(entities), Set.copyOf(kinds),
+                    fullConfig, normalConfig, ominousConfig, invalid, identityInvalid);
         }
     }
 
     final TreeSet<String> refs = new TreeSet<>();
     final BitSet jigsawStates = new BitSet(), vaultStates = new BitSet(), trialStates = new BitSet(),
-        spawnerStates = new BitSet();
+        spawnerStates = new BitSet(), hiveStates = new BitSet();
     final HashSet<DeferredField> deferredPools = new HashSet<>(), deferredVaults = new HashSet<>(),
-        deferredTrials = new HashSet<>();
+        deferredHives = new HashSet<>(), deferredFinalStates = new HashSet<>();
+    final HashSet<DeferredTrialRef> deferredTrials = new HashSet<>();
     final HashSet<DeferredSpawner> deferredSpawners = new HashSet<>();
     final DataInputStream in;
     boolean palette, blocks, size, entities;
@@ -184,14 +226,56 @@ class ReadStructureRefs {
         if (refs.size() > MAX_REFS) throw new IOException();
     }
 
+    int deferredCount() {
+        return deferredPools.size() + deferredVaults.size() + deferredTrials.size()
+            + deferredSpawners.size() + deferredHives.size() + deferredFinalStates.size();
+    }
+
     void poolRef(int state, TextField field) throws IOException {
         if (!palette) {
             deferredPools.add(new DeferredField(state, field));
-            if (deferredPools.size() + deferredVaults.size() + deferredTrials.size() + deferredSpawners.size() > MAX_REFS) throw new IOException();
+            if (deferredCount() > MAX_REFS) throw new IOException();
         } else if (jigsawStates.get(state)) {
             if (field.invalid()) throw new IOException();
             // An empty/absent pool is terminal in native placement.
             if (field.value() != null && !field.value().isEmpty()) ref("pool", field.value());
+        }
+    }
+
+    static String finalStateBlock(String state) {
+        if (state.length() > 4096) return null;
+        int open = state.indexOf('['), close = state.indexOf(']');
+        String name = open < 0 ? state : state.substring(0, open);
+        if (!validRef(name) || !name.matches("(?:[a-z0-9_.-]+:)?[a-z0-9_./-]+")) return null;
+        if (open < 0) return close < 0 ? name : null;
+        // The native parser takes the last closing bracket without checking
+        // its order relative to the first opening bracket. Reject malformed
+        // bounds and ambiguous properties before admitting this template.
+        if (close != state.length() - 1 || open >= close || state.indexOf('[', open + 1) >= 0)
+            return null;
+        String properties = state.substring(open + 1, close);
+        if (properties.isEmpty()) return name;
+        if (!properties.matches("[a-z0-9_ \\t=,-]+")) return null;
+        HashSet<String> seen = new HashSet<>();
+        for (String pair : properties.split(",", -1)) {
+            String[] parts = pair.split("=", -1);
+            if (parts.length != 2) return null;
+            String key = parts[0].trim(), value = parts[1].trim();
+            if (!key.matches("[a-z0-9_]+") || !value.matches("[a-z0-9_-]+") || !seen.add(key))
+                return null;
+        }
+        return name;
+    }
+
+    void finalStateRef(int state, TextField field) throws IOException {
+        if (!palette) {
+            deferredFinalStates.add(new DeferredField(state, field));
+            if (deferredCount() > MAX_REFS) throw new IOException();
+        } else if (jigsawStates.get(state)) {
+            if (field.invalid()) throw new AdmissionReview("malformed or duplicate jigsaw final_state");
+            // Record the same block identity observation as a normal palette
+            // entry. Actual block/property registry resolution is not proven.
+            ref("block", field.value());
         }
     }
 
@@ -203,39 +287,145 @@ class ReadStructureRefs {
     void fallbackVaultLoot(int state, TextField field) throws IOException {
         if (!palette) {
             deferredVaults.add(new DeferredField(state, field));
-            if (deferredPools.size() + deferredVaults.size() + deferredTrials.size() + deferredSpawners.size() > MAX_REFS) throw new IOException();
+            if (deferredCount() > MAX_REFS) throw new IOException();
         } else if (vaultStates.get(state)) {
             vaultLootRef(field);
         }
     }
 
-    void trialLootRef(TextField field) throws IOException {
-        if (field.invalid()) throw new AdmissionReview("malformed or ambiguous trial spawner loot configuration");
-        ref("loot", field.value());
+    void trialRef(String kind, TextField field) throws IOException {
+        if (field.invalid()) {
+            if (kind.equals("trial_spawner_entity"))
+                throw new AdmissionReview("invalid or missing trial spawner entity identity");
+            throw new AdmissionReview("malformed or ambiguous trial spawner loot configuration");
+        }
+        ref(kind, field.value());
     }
 
-    void fallbackTrialLoot(int state, TextField field) throws IOException {
+    void fallbackTrialRef(int state, String kind, TextField field) throws IOException {
         if (!palette) {
-            deferredTrials.add(new DeferredField(state, field));
-            if (deferredPools.size() + deferredVaults.size() + deferredTrials.size() + deferredSpawners.size() > MAX_REFS)
-                throw new IOException();
+            deferredTrials.add(new DeferredTrialRef(state, kind, field));
+            if (deferredCount() > MAX_REFS) throw new IOException();
         } else if (trialStates.get(state)) {
-            trialLootRef(field);
+            trialRef(kind, field);
         }
+    }
+
+    void blockTrialRef(int state, String id, String kind, TextField field) throws IOException {
+        if (id == null) fallbackTrialRef(state, kind, field);
+        else trialRef(kind, field);
     }
 
     void blockTrialLoot(int state, String id, TrialFields fields) throws IOException {
         if (fields == null || (id != null && !id.equals("minecraft:trial_spawner"))) return;
         if (fields.invalid()) {
-            TextField invalid = new TextField(null, true);
-            if (id == null) fallbackTrialLoot(state, invalid);
-            else trialLootRef(invalid);
+            blockTrialRef(state, id, "loot", new TextField(null, true));
             return;
         }
-        for (String name : fields.loot()) {
-            TextField field = new TextField(name, false);
-            if (id == null) fallbackTrialLoot(state, field);
-            else trialLootRef(field);
+        if (fields.identityInvalid()) {
+            blockTrialRef(state, id, "trial_spawner_entity", new TextField(null, true));
+            return;
+        }
+        for (String name : fields.loot())
+            blockTrialRef(state, id, "loot", new TextField(name, false));
+        for (String name : fields.entities())
+            blockTrialRef(state, id, "trial_spawner_entity", new TextField(name, false));
+        for (String name : fields.kinds())
+            blockTrialRef(state, id, "trial_spawner_kind", new TextField(name, false));
+        if (fields.fullConfig() != null)
+            blockTrialRef(state, id, "trial_full_config", new TextField(fields.fullConfig(), false));
+        if (fields.normalConfig() != null)
+            blockTrialRef(state, id, "trial_normal_config", new TextField(fields.normalConfig(), false));
+        if (fields.ominousConfig() != null)
+            blockTrialRef(state, id, "trial_ominous_config", new TextField(fields.ominousConfig(), false));
+    }
+
+    void hiveLootRef(TextField field) throws IOException {
+        if (field.invalid()) throw new AdmissionReview("malformed or ambiguous authored hive occupant loot");
+        ref("loot", field.value());
+    }
+
+    void fallbackHiveLoot(int state, TextField field) throws IOException {
+        if (!palette) {
+            deferredHives.add(new DeferredField(state, field));
+            if (deferredCount() > MAX_REFS) throw new IOException();
+        } else if (hiveStates.get(state)) {
+            hiveLootRef(field);
+        }
+    }
+
+    void blockHiveLoot(int state, String id, HiveFields fields) throws IOException {
+        if (fields == null || (id != null && !id.equals("minecraft:beehive"))) return;
+        if (fields.invalid()) {
+            TextField invalid = new TextField(null, true);
+            if (id == null) fallbackHiveLoot(state, invalid);
+            else hiveLootRef(invalid);
+            return;
+        }
+        for (String key : fields.loot()) {
+            TextField field = new TextField(key, false);
+            if (id == null) fallbackHiveLoot(state, field);
+            else hiveLootRef(field);
+        }
+    }
+
+    void hiveOccupantData(int depth, HiveScan scan) throws IOException {
+        if (depth > 64) throw new IOException();
+        boolean idSeen = false, lootSeen = false, seedSeen = false;
+        for (int type; (type = in.readUnsignedByte()) != 0;) {
+            String key = in.readUTF();
+            if (key.equals("id")) {
+                if (idSeen || type != 8) scan.invalid = true;
+                idSeen = true;
+                if (type == 8) {
+                    String id = in.readUTF();
+                    // Beehive restores only BeeEntity; a missing id defaults
+                    // to bee. Other identity or malformed authored data is review.
+                    if (!id.equals("minecraft:bee") && !id.equals("bee")) scan.invalid = true;
+                } else value(type, depth + 1, Part.OTHER);
+            } else if (key.equals("DeathLootTable")) {
+                if (lootSeen || type != 8) scan.invalid = true;
+                lootSeen = true;
+                if (type == 8) scan.add(in.readUTF());
+                else value(type, depth + 1, Part.OTHER);
+            } else if (key.equals("DeathLootTableSeed")) {
+                if (seedSeen || type != 4) scan.invalid = true;
+                seedSeen = true;
+                if (type == 4) in.readLong();
+                else value(type, depth + 1, Part.OTHER);
+            } else {
+                // The restoration path strips equipment and passengers.
+                // Do not infer dependencies from arbitrary nested fields.
+                value(type, depth + 1, Part.OTHER);
+            }
+        }
+    }
+
+    void hiveOccupant(int depth, HiveScan scan) throws IOException {
+        if (depth > 64) throw new IOException();
+        boolean dataSeen = false;
+        for (int type; (type = in.readUnsignedByte()) != 0;) {
+            String key = in.readUTF();
+            if (key.equals("entity_data") || key.equals("EntityData")) {
+                // Native chooses the modern compound first, then the legacy
+                // alias. An authored mix is conservatively manual review.
+                if (dataSeen || type != 10) scan.invalid = true;
+                dataSeen = true;
+                if (type == 10) hiveOccupantData(depth + 1, scan);
+                else value(type, depth + 1, Part.OTHER);
+            } else value(type, depth + 1, Part.OTHER);
+        }
+        if (!dataSeen) scan.invalid = true;
+    }
+
+    void hiveOccupants(int depth, HiveScan scan) throws IOException {
+        if (depth > 64) throw new IOException();
+        int type = in.readUnsignedByte(), length = count();
+        if (type > 12 || (length > 0 && type == 0)) throw new IOException();
+        if ((length > 0 && type != 10) || length > MAX_REFS) scan.invalid = true;
+        for (int i = 0; i < length; i++) {
+            if (type == 10 && i < MAX_REFS) hiveOccupant(depth + 1, scan);
+            else value(type, depth + 1, Part.OTHER);
         }
     }
 
@@ -395,7 +585,7 @@ class ReadStructureRefs {
     void fallbackSpawner(int state, SpawnerFields fields) throws IOException {
         if (!palette) {
             deferredSpawners.add(new DeferredSpawner(state, fields));
-            if (deferredPools.size() + deferredVaults.size() + deferredTrials.size() + deferredSpawners.size() > MAX_REFS)
+            if (deferredCount() > MAX_REFS)
                 throw new IOException();
         } else if (spawnerStates.get(state)) {
             ordinarySpawnerRef(fields);
@@ -424,9 +614,38 @@ class ReadStructureRefs {
         }
     }
 
+    SpawnTarget trialSpawnEntity(int depth) throws IOException {
+        if (depth > 64) throw new IOException();
+        String entity = null, custom = null;
+        boolean idSeen = false, customSeen = false, invalid = false;
+        for (int type; (type = in.readUnsignedByte()) != 0;) {
+            String key = in.readUTF();
+            if (key.equals("id")) {
+                if (idSeen || type != 8) invalid = true;
+                idSeen = true;
+                if (type == 8) {
+                    String name = in.readUTF();
+                    if (!validRef(name)) invalid = true;
+                    else entity = canonicalEntity(name);
+                } else value(type, depth + 1, Part.OTHER);
+            } else if (key.equals("pumpkin:custom_spawn_kind")) {
+                if (customSeen || type != 8) invalid = true;
+                customSeen = true;
+                if (type == 8) {
+                    String name = in.readUTF();
+                    if (!validRef(name)) invalid = true;
+                    else custom = name;
+                } else value(type, depth + 1, Part.OTHER);
+            } else value(type, depth + 1, Part.OTHER);
+        }
+        return new SpawnTarget(entity, custom, invalid);
+    }
+
     void trialSpawnData(int depth, TrialLoot scan) throws IOException {
         if (depth > 64) throw new IOException();
-        boolean equipmentSeen = false;
+        boolean equipmentSeen = false, entitySeen = false, idSeen = false;
+        SpawnTarget nested = null;
+        String direct = null;
         for (int type; (type = in.readUnsignedByte()) != 0;) {
             String key = in.readUTF();
             if (key.equals("equipment")) {
@@ -434,11 +653,34 @@ class ReadStructureRefs {
                 equipmentSeen = true;
                 if (type == 10) trialEquipment(depth + 1, scan);
                 else value(type, depth + 1, Part.OTHER);
+            } else if (key.equals("entity")) {
+                if (entitySeen || type != 10) scan.identityInvalid = true;
+                entitySeen = true;
+                if (type == 10) nested = trialSpawnEntity(depth + 1);
+                else value(type, depth + 1, Part.OTHER);
+            } else if (key.equals("id")) {
+                if (idSeen || type != 8) scan.identityInvalid = true;
+                idSeen = true;
+                if (type == 8) {
+                    String name = in.readUTF();
+                    if (!validRef(name)) scan.identityInvalid = true;
+                    else direct = canonicalEntity(name);
+                } else value(type, depth + 1, Part.OTHER);
             } else {
                 // No generic walk of arbitrary entity NBT or custom rules.
                 value(type, depth + 1, Part.OTHER);
             }
         }
+        // Native takes the nested physical id first, falling back to a direct
+        // legacy id. A present SpawnData with neither cannot spawn anything.
+        // Preserve the exact declared logical kind, not a guessed carrier.
+        String entity = nested == null ? null : nested.entity();
+        if (nested != null) scan.identityInvalid |= nested.invalid();
+        if (entity == null) entity = direct;
+        else if (direct != null && !entity.equals(direct)) scan.identityInvalid = true;
+        if (entity == null) scan.identityInvalid = true;
+        else scan.addEntity(entity);
+        if (nested != null && nested.customKind() != null) scan.addKind(nested.customKind());
     }
 
     int trialWeightedEntry(int depth, TrialLoot scan, boolean spawn) throws IOException {
@@ -573,7 +815,9 @@ class ReadStructureRefs {
         String id = null, pool = null, vaultLoot = null;
         boolean pos = false, blockPos = false, state = false, poolSeen = false, poolInvalid = false;
         boolean nbtSeen = false, propertiesSeen = false, lootSeen = false, passengersSeen = false;
-        boolean configSeen = false, vaultLootInvalid = false;
+        boolean lootSeedSeen = false, lootSeedInvalid = false, deathLootSeen = false, deathSeedSeen = false;
+        boolean configSeen = false, vaultLootInvalid = false, finalSeen = false, finalInvalid = false;
+        String finalBlock = null;
         // The native block palette accepts string properties and otherwise
         // silently loses the malformed values. Shape validation only; the
         // exact registry still owns property-name/value resolution.
@@ -583,6 +827,7 @@ class ReadStructureRefs {
         TextField vaultConfig = null;
         TrialScan trial = null;
         SpawnerScan spawner = null;
+        HiveScan hive = null;
         for (int type; (type = in.readUnsignedByte()) != 0;) {
             String key = in.readUTF();
             if (part == Part.PROPERTIES) {
@@ -603,12 +848,17 @@ class ReadStructureRefs {
                 value(type, depth + 1, key.equals("palettes") ? Part.PALETTES : Part.PALETTE);
                 for (var observation : deferredPools) poolRef(observation.state(), observation.field());
                 deferredPools.clear();
+                for (var observation : deferredFinalStates) finalStateRef(observation.state(), observation.field());
+                deferredFinalStates.clear();
                 for (var observation : deferredVaults) fallbackVaultLoot(observation.state(), observation.field());
                 deferredVaults.clear();
-                for (var observation : deferredTrials) fallbackTrialLoot(observation.state(), observation.field());
+                for (var observation : deferredTrials)
+                    fallbackTrialRef(observation.state(), observation.kind(), observation.field());
                 deferredTrials.clear();
                 for (var observation : deferredSpawners) fallbackSpawner(observation.state(), observation.fields());
                 deferredSpawners.clear();
+                for (var observation : deferredHives) fallbackHiveLoot(observation.state(), observation.field());
+                deferredHives.clear();
             } else if (part == Part.ROOT && key.equals("blocks")) {
                 if (blocks || type != 9) throw new IOException();
                 blocks = true;
@@ -660,6 +910,14 @@ class ReadStructureRefs {
                     value(type, depth + 1, Part.OTHER);
                 }
                 poolSeen = true;
+            } else if (part == Part.BLOCK_DATA && key.equals("final_state")) {
+                if (finalSeen || type != 8) finalInvalid = true;
+                finalSeen = true;
+                if (type == 8) {
+                    String block = finalStateBlock(in.readUTF());
+                    if (block == null) finalInvalid = true;
+                    else finalBlock = block;
+                } else value(type, depth + 1, Part.OTHER);
             } else if (part == Part.BLOCK_DATA && key.equals("config")) {
                 // Only an actual vault uses this nested loot field as a
                 // reward lookup. Capture its shape without interpreting
@@ -678,6 +936,7 @@ class ReadStructureRefs {
                         if (trial == null) trial = new TrialScan();
                         String name = in.readUTF();
                         if (configSeen || trial.namedConfig || !validRef(name)) trial.invalid = true;
+                        else trial.fullConfig = name;
                         trial.namedConfig = true;
                     } else {
                         value(type, depth + 1, Part.OTHER);
@@ -690,7 +949,9 @@ class ReadStructureRefs {
                 if (trial.keySeen || type != 8) trial.invalid = true;
                 trial.keySeen = true;
                 if (type == 8) {
-                    if (!validRef(in.readUTF())) trial.invalid = true;
+                    String name = in.readUTF();
+                    if (!validRef(name)) trial.invalid = true;
+                    else trial.fullConfig = name;
                 } else {
                     value(type, depth + 1, Part.OTHER);
                 }
@@ -707,13 +968,24 @@ class ReadStructureRefs {
                     trial.inline = true;
                     trialInlineRewards(depth + 1, trial);
                 } else if (type == 8) {
-                    // Registry-backed mode identifiers are opaque in this
-                    // inline-reward pass; preserve well-formed string data.
-                    if (!validRef(in.readUTF())) trial.invalid = true;
+                    // Retain exact named mode selectors. The host's generated
+                    // registry owns resolution, including full-key fallback.
+                    String name = in.readUTF();
+                    if (!validRef(name)) trial.invalid = true;
+                    else if (key.equals("normal_config")) trial.normalConfig = name;
+                    else trial.ominousConfig = name;
                 } else {
                     trial.invalid = true;
                     value(type, depth + 1, Part.OTHER);
                 }
+            } else if (part == Part.BLOCK_DATA && (key.equals("bees") || key.equals("Bees"))) {
+                if (hive == null) hive = new HiveScan();
+                // The ordinary hive loader prefers the modern list, then
+                // its legacy alias. Admitting both would hide authored data.
+                if (hive.occupantsSeen || type != 9) hive.invalid = true;
+                hive.occupantsSeen = true;
+                if (type == 9) hiveOccupants(depth + 1, hive);
+                else value(type, depth + 1, Part.OTHER);
             } else if (part == Part.BLOCK_DATA && key.equals("SpawnData")) {
                 if (spawner == null) spawner = new SpawnerScan();
                 if (spawner.dataSeen || type != 10) spawner.invalid = true;
@@ -771,14 +1043,36 @@ class ReadStructureRefs {
                 if (lootSeen || type != 8) throw new AdmissionReview("invalid or duplicate LootTable field");
                 lootSeen = true;
                 ref("loot", in.readUTF());
+            } else if ((part == Part.BLOCK_DATA || part == Part.ENTITY_DATA) && key.equals("LootTableSeed")) {
+                // The native container loot slot reads a Long only when a
+                // direct LootTable is present. Field order does not matter.
+                if (lootSeedSeen || type != 4) lootSeedInvalid = true;
+                lootSeedSeen = true;
+                if (type == 4) in.readLong();
+                else value(type, depth + 1, Part.OTHER);
+            } else if (part == Part.ENTITY_DATA && key.equals("DeathLootTable")) {
+                if (deathLootSeen || type != 8) throw new AdmissionReview("invalid or duplicate DeathLootTable field");
+                deathLootSeen = true;
+                String table = in.readUTF();
+                if (!validRef(table)) throw new AdmissionReview("invalid or duplicate DeathLootTable field");
+                ref("loot", table);
+            } else if (part == Part.ENTITY_DATA && key.equals("DeathLootTableSeed")) {
+                // MobEntity reads this Long independently of the override
+                // table; it can select a seed for the default death loot too.
+                if (deathSeedSeen || type != 4) throw new AdmissionReview("invalid or duplicate DeathLootTableSeed field");
+                deathSeedSeen = true;
+                in.readLong();
             } else {
                 value(type, depth + 1, Part.OTHER);
             }
         }
+        if ((part == Part.BLOCK_DATA || part == Part.ENTITY_DATA) && lootSeen && lootSeedInvalid)
+            throw new AdmissionReview("invalid or duplicate LootTableSeed field");
         if (part == Part.BLOCK) {
             if (!pos || !state) throw new IOException();
             if (blockFields != null) {
                 if (blockFields.pool() != null) poolRef(stateIndex, blockFields.pool());
+                if (blockFields.finalState() != null) finalStateRef(stateIndex, blockFields.finalState());
                 if (blockFields.vaultLoot() != null) {
                     // Native placement seeds the block entity ID from the
                     // final block, then an authored NBT id overrides it.
@@ -788,6 +1082,7 @@ class ReadStructureRefs {
                 }
                 blockTrialLoot(stateIndex, blockFields.id(), blockFields.trialLoot());
                 blockSpawner(stateIndex, blockFields.id(), blockFields.spawner());
+                blockHiveLoot(stateIndex, blockFields.id(), blockFields.hiveLoot());
             }
         }
         if (part == Part.ENTITY && (!pos || !blockPos)) throw new IOException();
@@ -800,17 +1095,21 @@ class ReadStructureRefs {
             if (id.equals("minecraft:vault") || id.equals("vault")) vaultStates.set(paletteIndex);
             if (id.equals("minecraft:trial_spawner") || id.equals("trial_spawner")) trialStates.set(paletteIndex);
             if (id.equals("minecraft:spawner") || id.equals("spawner")) spawnerStates.set(paletteIndex);
+            if (id.equals("minecraft:beehive") || id.equals("beehive")
+                    || id.equals("minecraft:bee_nest") || id.equals("bee_nest")) hiveStates.set(paletteIndex);
         }
         if (part == Part.ENTITY_DATA && id != null) ref("entity", id);
         if (part == Part.BLOCK_DATA) {
             TrialFields trialFields = trial == null ? null : trial.finish();
             SpawnerFields spawnerFields = spawner == null ? null : spawner.finish();
-            if (poolSeen || vaultConfig != null || trialFields != null || spawnerFields != null)
+            HiveFields hiveFields = hive == null ? null : hive.finish();
+            if (poolSeen || finalSeen || vaultConfig != null || trialFields != null || spawnerFields != null || hiveFields != null)
                 return new BlockFields(id, poolSeen ? new TextField(pool, poolInvalid) : null,
-                    vaultConfig, trialFields, spawnerFields);
+                    finalSeen ? new TextField(finalBlock, finalInvalid) : null,
+                    vaultConfig, trialFields, spawnerFields, hiveFields);
         }
         if (part == Part.VAULT_CONFIG) {
-            return new BlockFields(null, null, lootSeen ? new TextField(vaultLoot, vaultLootInvalid) : null, null, null);
+            return new BlockFields(null, null, null, lootSeen ? new TextField(vaultLoot, vaultLootInvalid) : null, null, null, null);
         }
         return null;
     }
