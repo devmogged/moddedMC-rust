@@ -127,14 +127,14 @@ enum RecipeBookReceipt {
 // retained captures as well; it is not safe to infer packet absence from a
 // missing incremental log when MODDEDMC_BOT_CAPTURE_RETAIN is unset.
 fn recipe_book_receipt(payload: &[u8], retain_fences: bool) -> Option<RecipeBookReceipt> {
-    if let Some(entries) = full_recipe_replacement_count(payload) {
-        Some(RecipeBookReceipt::Full(entries))
-    } else if retain_fences {
+    let full = full_recipe_replacement_count(payload).map(RecipeBookReceipt::Full);
+    if !retain_fences {
+        return full;
+    }
+    full.or_else(|| {
         single_recipe_book_add(payload)
             .map(|(display, kind)| RecipeBookReceipt::Incremental(display, kind))
-    } else {
-        None
-    }
+    })
 }
 
 fn single_recipe_book_add(mut payload: &[u8]) -> Option<(i32, i32)> {
