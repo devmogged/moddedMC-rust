@@ -932,3 +932,97 @@ mod one_tunnel_scenario_tests {
         Ok(())
     }
 }
+
+#[cfg(test)]
+mod safety_net_scenario_tests {
+    use super::{Action, parse, parse_client};
+    use serde_json::json;
+
+    #[test]
+    fn opt_in_safety_net_fixture_uses_the_actual_client_parser() -> Result<(), String> {
+        let source =
+            include_str!("../../../tests/fixtures/farmersdelight-safety-net-landing/scenario.txt");
+        let parsed = parse_client(source)?;
+        assert!(parse(source).is_err());
+        assert_eq!(
+            parsed.properties.get("gamemode").map(String::as_str),
+            Some("survival")
+        );
+        assert!(matches!(&parsed.steps[0].action, Action::Start));
+        assert!(matches!(
+            parsed.steps.last().map(|s| &s.action),
+            Some(Action::Stop)
+        ));
+
+        let observers: Vec<_> = parsed
+            .steps
+            .iter()
+            .filter_map(|step| match &step.action {
+                Action::Client(action)
+                    if matches!(
+                        action.command.as_str(),
+                        "arm_landing" | "landing_trace" | "assert_landing"
+                    ) =>
+                {
+                    Some(action)
+                }
+                _ => None,
+            })
+            .collect();
+        assert_eq!(observers.len(), 9);
+        for (cohort, (pad, crouching, range)) in [
+            (
+                json!([0.5, 151.5, 0.5]),
+                false,
+                json!({"min_rise":0,"max_rise":0.04}),
+            ),
+            (
+                json!([5.5, 151.5625, 0.5]),
+                false,
+                json!({"min_rise":0.4,"max_rise":6.0}),
+            ),
+            (
+                json!([10.5, 151.5625, 0.5]),
+                true,
+                json!({"min_rise":0,"max_rise":0.04}),
+            ),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let commands = &observers[cohort * 3..cohort * 3 + 3];
+            assert_eq!(commands[0].command, "arm_landing");
+            assert_eq!(commands[0].args, json!({"pos":pad,"crouching":crouching}));
+            assert_eq!(commands[1].command, "landing_trace");
+            assert_eq!(commands[1].args, json!({}));
+            assert_eq!(commands[2].command, "assert_landing");
+            assert_eq!(commands[2].args, range);
+            assert!(commands.iter().all(|action| action.server_ticks == 0));
+        }
+        assert_eq!(
+            parsed
+                .steps
+                .iter()
+                .filter(|step| matches!(&step.action, Action::Client(action)
+                if action.command == "wait_ticks" && action.server_ticks == 72
+                    && action.args == json!({"ticks":70})))
+                .count(),
+            3
+        );
+        for (command, expected) in [
+            ("data get entity TestClient Health", 6),
+            ("data get entity TestClient Pos[1]", 3),
+        ] {
+            assert_eq!(
+                parsed
+                    .steps
+                    .iter()
+                    .filter(|step| matches!(&step.action, Action::Command(actual)
+                    if actual == command))
+                    .count(),
+                expected
+            );
+        }
+        Ok(())
+    }
+}
