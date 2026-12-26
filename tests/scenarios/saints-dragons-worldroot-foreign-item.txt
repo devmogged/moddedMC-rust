@@ -48,7 +48,7 @@ cmd item replace entity tester hotbar.1 with saintsdragons:worldroot_sword
 await 10 Replaced a slot on tester
 bot hotbar 1
 await 10 \[bot\] did: hotbar 1
-await-cmd 10 ^Test passed$ && execute if entity @a[name=tester,nbt={SelectedItemSlot:1,Inventory:[{Slot:1b,id:"saintsdragons:worldroot_sword",count:1}]}]
+await-cmd 10 ^Test passed(?:\. Count: 1)?$ && execute if entity @a[name=tester,nbt={SelectedItemSlot:1,Inventory:[{Slot:1b,id:"saintsdragons:worldroot_sword",count:1}]}]
 await-cmd 10 ^Test passed$ && execute if data entity tester Inventory[{Slot:0b,id:"naturescompass:naturescompass",count:1,components:{"minecraft:custom_data":{sd_foreign_probe:1b}}}]
 await-cmd 10 ^The value of attribute Attack Damage for entity tester is 8(?:\.0+)?$ && attribute tester minecraft:attack_damage get
 await-cmd 10 Found 2 matching item && clear tester #saintsdragons:worldroot_tools 0
