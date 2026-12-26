@@ -465,6 +465,9 @@ mod tests {
             half.after_neighbor(pos, east, Neighbor::Loaded(None)),
             Some(half)
         );
-        assert_eq!(half.after_neighbor(pos, east, Neighbor::Unloaded), Some(half));
+        assert_eq!(
+            half.after_neighbor(pos, east, Neighbor::Unloaded),
+            Some(half)
+        );
     }
 }
