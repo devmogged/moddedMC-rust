@@ -1,0 +1,171 @@
+"""Size independent importer work on the current host, including shared Linux VMs."""
+
+import argparse
+import json
+import os
+import queue
+import shutil
+import sys
+import tempfile
+from contextlib import ExitStack, contextmanager
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+
+# Advisory working sets in MiB, not minimum requirements for launching a job.
+# Scans read JARs in memory. Module workers also own Java readers and caches.
+# Native trials write disposable worlds. A client includes a JVM and server.
+COST = {"scan": (512, 0), "modules": (1024, 32), "native": (1024, 256),
+        "client": (4096, 512), "tests": (768, 64)}
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def _read(path):
+    try:
+        return path.read_text(encoding="ascii").strip()
+    except (OSError, UnicodeError):
+        return ""
+
+
+def _linux_limits(cpus, proc=Path("/proc"), cgroup=Path("/sys/fs/cgroup")):
+    available = []
+    for line in _read(proc / "meminfo").splitlines():
+        parts = line.split()
+        if len(parts) >= 2 and parts[0] == "MemAvailable:" and parts[1].isdigit():
+            available.append(int(parts[1]) * 1024)
+    # A nested v2 job may have an unlimited leaf and a constrained parent.
+    scopes = [cgroup]
+    for line in _read(proc / "self/cgroup").splitlines():
+        if line.startswith("0::/"):
+            for part in Path(line[4:]).parts:
+                if part in ("/", ".."):
+                    break
+                scopes.append(scopes[-1] / part)
+    for scope in scopes:
+        quota = _read(scope / "cpu.max").split()
+        if len(quota) == 2 and all(x.isdigit() for x in quota) and int(quota[1]):
+            cpus = min(cpus, max(1, int(quota[0]) // int(quota[1])))
+        limit, used = (_read(scope / key) for key in ("memory.max", "memory.current"))
+        if limit.isdigit() and used.isdigit():
+            # Reclaimable file cache should not serialize a warm JAR scan.
+            reclaim = next((int(v) for k, v in (s.split() for s in _read(scope / "memory.stat").splitlines())
+                            if k == "inactive_file" and v.isdigit()), 0)
+            available.append(max(0, int(limit) - max(0, int(used) - reclaim)))
+    return cpus, min(available, default=None)
+
+
+def snapshot(root=ROOT):
+    cpus = getattr(os, "process_cpu_count", os.cpu_count)() or 1
+    memory = None
+    if hasattr(os, "sched_getaffinity"):
+        cpus = min(cpus, len(os.sched_getaffinity(0)))
+    if sys.platform.startswith("linux"):
+        cpus, memory = _linux_limits(cpus)
+    elif os.name == "nt":
+        import ctypes
+        class MemoryStatus(ctypes.Structure):
+            _fields_ = [("length", ctypes.c_uint32), ("load", ctypes.c_uint32),
+                        ("total", ctypes.c_uint64), ("available", ctypes.c_uint64),
+                        ("rest", ctypes.c_uint64 * 5)]
+        status = MemoryStatus()
+        status.length = ctypes.sizeof(status)
+        if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(status)):
+            memory = status.available
+        cpus = min(cpus, 61)  # ProcessPoolExecutor limit on Windows.
+    return dict(cpus=max(1, cpus), ram_mib=None if memory is None else memory >> 20,
+                disk_mib=shutil.disk_usage(root).free >> 20)
+
+
+def width(kind, capacity):
+    ram, disk = COST[kind]
+    limits = [capacity["cpus"]]
+    if capacity["ram_mib"] is not None:
+        limits.append(capacity["ram_mib"] // ram)
+    if disk:
+        limits.append(capacity["disk_mib"] // disk)
+    return max(1, min(limits))
+
+
+def jobs(value):
+    if value == "auto":
+        return value
+    try:
+        number = int(value)
+    except (ValueError, TypeError):
+        number = 0
+    if number < 1:
+        raise argparse.ArgumentTypeError("jobs must be positive or auto")
+    return number
+
+
+@contextmanager
+def workers(request, count, kind, root=ROOT):
+    """Borrow spare CPU slots across checkouts. Never queue the foreground worker."""
+    if request != "auto":
+        yield min(request, max(1, count))
+        return
+    capacity = snapshot(root)
+    wanted = min(width(kind, capacity), max(1, count))
+    if not sys.platform.startswith("linux") or not count:
+        yield wanted
+        return
+    import fcntl
+    # Locks live only as long as the owner. No coordinator, PID files or stale
+    # reservations after a notebook interruption. Explicit widths stay manual.
+    directory = Path(tempfile.gettempdir()) / f"mmc-port-{os.getuid()}"
+    with ExitStack() as held:
+        acquired = 0
+        try:
+            directory.mkdir(mode=0o700, exist_ok=True)
+            if directory.is_symlink() or directory.stat().st_uid != os.getuid():
+                raise OSError("unsafe slot directory")
+            for index in range(capacity["cpus"]):
+                fd = os.open(directory / str(index), os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
+                try:
+                    fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                except BlockingIOError:
+                    os.close(fd)
+                    continue
+                except OSError:
+                    os.close(fd)
+                    raise
+                held.callback(os.close, fd)
+                acquired += 1
+                if acquired == wanted:
+                    break
+        except OSError as error:
+            held.close()
+            acquired = 0
+            print(f"Importer sharing unavailable, using one worker: {error}", file=sys.stderr)
+        yield max(1, acquired)
+
+
+def run_on_ports(items, jobs, base, stride, run):
+    """Assign one disjoint server/pack port pair per active worker, including later waves."""
+    count = min(jobs, len(items))
+    if not count:
+        return
+    if not 1 <= base <= 65534 - (count - 1) * stride:
+        raise ValueError("port range exhausted for parallel --jobs")
+    if count == 1:
+        for item in items:
+            run(item, base)
+        return
+    ports = queue.SimpleQueue()
+    for slot in range(count):
+        ports.put(base + slot * stride)
+
+    def one(item):
+        port = ports.get()
+        try:
+            run(item, port)
+        finally:
+            ports.put(port)
+
+    with ThreadPoolExecutor(max_workers=count) as pool:
+        list(pool.map(one, items))
+
+
+def describe():
+    capacity = snapshot()
+    print(json.dumps(dict(**capacity, auto={kind: width(kind, capacity) for kind in COST}), sort_keys=True))

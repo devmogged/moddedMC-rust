@@ -15,6 +15,7 @@ import sys
 import threading
 import time
 
+import port_capacity
 from port_server import played
 from port_trial import pinned_asset_cache_preflight
 
@@ -24,6 +25,7 @@ CASE = re.compile(r"[a-z0-9][a-z0-9_-]{0,159}")
 MOD = re.compile(r"[a-z][a-z0-9_-]{0,62}\.mmc")
 RUNNER = "scripts/scenario.ps1"
 FAST_RUNNER = "scripts/fast_scenario.py"
+DEFAULT_SEED = 12345
 # Unknown future verbs may read more checkout files. Fall back, never silently omit an input.
 NO_FILES = set(("start start-crash recover-crash cmd botstart botselect bot timer-start timer-stop measure wait "
                 "probe expect expect-all await await-all await-cmd reject reject-log crash await-crash stop").split())
@@ -110,9 +112,9 @@ def allowed(path):
 
 
 def freeze(repo, rev, folder, cases, packages, profile=None, runner=RUNNER):
-    """Select only regular tracked input blobs. Unhandled file-bearing directives fail closed."""
+    """Verify tracked input blobs. With no destination, infer seeds for a draft without staging files."""
     need(git(repo, "rev-parse", "--verify", rev + "^{commit}").decode().strip() == rev, "not a local commit")
-    seen = {}
+    seen, preview = {}, {}
     total = 0
 
     def stage(path):
@@ -131,12 +133,19 @@ def freeze(repo, rev, folder, cases, packages, profile=None, runner=RUNNER):
         need(size <= 8 << 20 and total <= 32 << 20, "capsule exceeds text-fixture scope; use ordinary runner")
         data = git(repo, "cat-file", "blob", oid)
         need(len(data) == size and b"\0" not in data, f"not a complete text fixture: {path}")
-        dest = folder / path
-        dest.parent.mkdir(exist_ok=True, parents=True)
-        with dest.open("xb") as f:
-            f.write(data)
-        dest.chmod(0o555 if mode == "100755" else 0o444)
+        if folder is None:
+            preview[path] = data
+        else:
+            dest = folder / path
+            dest.parent.mkdir(exist_ok=True, parents=True)
+            with dest.open("xb") as f:
+                f.write(data)
+            dest.chmod(0o555 if mode == "100755" else 0o444)
         seen[path] = oid
+
+    def lines(path):
+        data = preview[path] if folder is None else (folder / path).read_bytes()
+        return data.decode("utf-8-sig").splitlines()
 
     stage(runner)
     for row in cases:
@@ -145,12 +154,11 @@ def freeze(repo, rev, folder, cases, packages, profile=None, runner=RUNNER):
         configs, declared = {}, set()
         booted = running = False
         authored_seed = None
-        for line in (folder / path).read_text(encoding="utf-8-sig").splitlines():
+        for line in lines(path):
             # Match the first literal seed directive the underlying runner would otherwise honor.
             if authored_seed is None and line.lstrip().startswith("#"):
                 if m := re.search(r"\s-Seed\s+(-?\d+)\b", line, re.I):
                     authored_seed = int(m[1])
-                    need(authored_seed == row["seed"], f"{path}: plan seed differs from authored {authored_seed}")
             words = line.strip().split()
             if not words or words[0].startswith("#"):
                 continue
@@ -159,7 +167,7 @@ def freeze(repo, rev, folder, cases, packages, profile=None, runner=RUNNER):
                 need(len(words) == 2 and re.fullmatch(r"[a-z][a-z0-9_-]{0,79}", words[1]), f"bad steps: {line}")
                 helper = f"tests/fixtures/scenario-steps/{words[1]}.txt"
                 stage(helper)
-                for step in (folder / helper).read_text(encoding="utf-8-sig").splitlines():
+                for step in lines(helper):
                     step = step.strip()
                     if step and not step.startswith("#"):
                         need(step.split()[0] in {"cmd", "wait", "expect", "expect-all", "await", "await-all",
@@ -202,8 +210,12 @@ def freeze(repo, rev, folder, cases, packages, profile=None, runner=RUNNER):
                     booted = running = True
                 elif op in {"stop", "crash", "await-crash"}:
                     running = False
-        if profile == "importer" and authored_seed is None:
-            need(row["seed"] == 12345, f"{path}: importer default seed is 12345")
+        if folder is None:
+            row["seed"] = DEFAULT_SEED if authored_seed is None else authored_seed
+        elif authored_seed is not None:
+            need(authored_seed == row["seed"], f"{path}: plan seed differs from authored {authored_seed}")
+        elif profile == "importer":
+            need(row["seed"] == DEFAULT_SEED, f"{path}: importer default seed is {DEFAULT_SEED}")
         need(booted and declared == set(packages),
              f"{path}: declare the exact kit before boot; use ordinary runner for implicit dependencies")
     return seen
@@ -395,12 +407,14 @@ if __name__ == "__main__":
     p.add_argument("plan", type=Path, help="local reviewed JSON manifest; never a shell program")
     p.add_argument("--pwsh", default="pwsh")
     p.add_argument("--python", default=None, help="explicit Python 3 executable for version 3 plans")
-    p.add_argument("--jobs", type=int, default=1, help="measured compatible parallelism on this machine")
+    p.add_argument("--jobs", type=port_capacity.jobs, default="auto", help="parallel case count or auto")
     p.add_argument("--keep", action="store_true", help="retain generated worlds for paid/cold failure diagnosis")
     args = p.parse_args()
     try:
         plan_obj = json.loads(args.plan.read_text(encoding="utf-8"))
         interp = args.python if (plan_obj.get("version") == 3 and args.python) else args.pwsh
-        sys.exit(run(plan_obj, ROOT, interp, args.jobs, args.keep))
+        validate(plan_obj)
+        with port_capacity.workers(args.jobs, len(plan_obj["cases"]), "native") as jobs:
+            sys.exit(run(plan_obj, ROOT, interp, jobs, args.keep))
     except (OSError, TypeError, ValueError, subprocess.SubprocessError) as exc:
         sys.exit(f"Native batch: {exc}")

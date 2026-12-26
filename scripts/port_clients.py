@@ -4,7 +4,6 @@ import concurrent.futures
 import hashlib
 import json
 import os
-import queue
 import re
 import threading
 import subprocess
@@ -18,6 +17,7 @@ from pathlib import Path
 
 import port_actions
 import port_art
+import port_capacity
 import port_checks
 import port_jar
 import port_probe
@@ -155,6 +155,21 @@ def outcome(data, code):
     return result
 
 
+def client_audio(env, root):
+    """Give headless Linux clients a real OpenAL output without changing the operator's environment."""
+    if not sys.platform.startswith("linux") or any(env.get(k) for k in
+            ("ALSOFT_DRIVERS", "ALSOFT_CONF", "PULSE_SERVER", "PIPEWIRE_REMOTE", "PULSE_RUNTIME_PATH")):
+        return env
+    runtime = Path(env.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}")
+    if any(p.exists() for p in (Path("/dev/snd"), runtime / "pulse/native", runtime / "pipewire-0")):
+        return env
+    audio = Path(tempfile.mkdtemp(prefix="audio-", dir=root)).resolve()
+    config = audio / "alsoft.conf"
+    config.write_text(f"[general]\nsample-type = int16\n[wave]\nfile = {audio / 'stock-audio.wav'}\n",
+                      encoding="utf-8")
+    return dict(env, ALSOFT_DRIVERS="wave", ALSOFT_CONF=str(config))
+
+
 def run(row, root, server, bot, harness, env, port):
     path = port_actions.TESTS / "client" / (row["scenario"] + ".txt")
     record = root / "reports" / (row["scenario"] + ".json")
@@ -166,7 +181,7 @@ def run(row, root, server, bot, harness, env, port):
         port_jar.safe_path(record.parent, directory=True).mkdir(parents=True, exist_ok=True)
         command = port_server.client_command(harness, path, server, bot, root / "mods", port, root / "runs")
         with record.open("xb") as output, record.with_suffix(".log").open("xb") as stderr:
-            result = subprocess.run(command, env=dict(env, MODDEDMC_TESTKIT_RIGS="1" if row["rigs"] else "0"),
+            result = subprocess.run(command, env=dict(client_audio(env, root), MODDEDMC_TESTKIT_RIGS="1" if row["rigs"] else "0"),
                                     cwd=port_trial.ROOT, stdout=output, stderr=stderr)
         if port_server.digest(path) != row["sha256"]:
             raise ValueError("client fixture changed during run")
@@ -182,7 +197,11 @@ def _uses_client_config(row):
         raw = port_jar.safe_path(path).read_bytes().decode("utf-8-sig")
     except OSError:
         return True
-    return bool(re.search(r"(?m)^\s*client-config\s+", raw))
+    return uses_client_config(raw)
+
+
+def uses_client_config(raw):
+    return bool(re.search(r"(?m)^\s*client-config(?:-file)?\s+", raw))
 
 
 def run_batch(rows, root, server, bot, harness, env, port):
@@ -203,7 +222,7 @@ def run_batch(rows, root, server, bot, harness, env, port):
         command = port_server.client_batch_command(harness, paths, server, bot, root / "mods", port, root / "runs")
         rigs_flag = "1" if rows[0]["rigs"] else "0"
         with batch_record.open("xb") as output, batch_record.with_suffix(".log").open("xb") as stderr:
-            result = subprocess.run(command, env=dict(env, MODDEDMC_TESTKIT_RIGS=rigs_flag),
+            result = subprocess.run(command, env=dict(client_audio(env, root), MODDEDMC_TESTKIT_RIGS=rigs_flag),
                                     cwd=port_trial.ROOT, stdout=output, stderr=stderr)
         reports = json.loads(batch_record.read_bytes())
         if not isinstance(reports, list) or len(reports) != len(rows):
@@ -282,16 +301,32 @@ def verify(entries, args):
     env = dict(os.environ, MODDEDMC_PACKAGED_ASSETS_ONLY="0" if assets else "1",
                MODDEDMC_ASSET_JARS=os.pathsep.join(assets), MMC_CLIENT_WAIT="block")
     save()
-    jobs_raw = getattr(args, "jobs", None)
-    if jobs_raw is None:
-        jobs_raw = os.environ.get("MMC_PORT_JOBS", "").strip() or "1"
-    jobs = int(jobs_raw)
-    if jobs < 1:
-        raise ValueError("jobs must be positive")
+    runnable = [row for row in report["cases"] if row["status"] != "blocked"]
+    request = getattr(args, "jobs", None) or 1
+    count = len(runnable)
+    if request == "auto":
+        # Only use graphical slots already approved for this machine.
+        slots = int(env.get("MMC_CLIENT_SLOTS") or 1) if sys.platform.startswith("linux") else 1
+        count = min(count, slots)
+    with port_capacity.workers(request, count, "client", root) as jobs:
+        _run_cases(report, args, root, server, bot, harness, env, runnable, jobs, save)
+    if (any(port_server.digest(p) != report["inputs"][p.name] for p in files)
+            or any(port_server.digest(Path(r["jar"])) != r["sha256"] for r in report["releases"])):
+        report["reason"] = "client inputs changed during the batch"
+    passed = all(row["status"] == "passed" for row in report["cases"]) and "reason" not in report
+    report["status"] = "client checks passed" if passed else "failed"
+    save()
+    if args.json:
+        print(json.dumps(report, sort_keys=True))
+    else:
+        print(report.get("reason", report["status"]))
+    return int(not passed)
+
+
+def _run_cases(report, args, root, server, bot, harness, env, runnable, jobs, save):
     if jobs > 1 and sys.platform.startswith("linux") and not env.get("MMC_CLIENT_SLOTS"):
         env["MMC_CLIENT_SLOTS"] = str(min(jobs, 16))
     warm_client = bool(getattr(args, "warm_client", False) or os.environ.get("MMC_PORT_WARM_CLIENT", "").strip() == "1")
-    runnable = [row for row in report["cases"] if row["status"] != "blocked"]
     if warm_client and len(runnable) > 1:
         if not args.json:
             for row in report["cases"]:
@@ -356,39 +391,17 @@ def verify(entries, args):
             if not args.json:
                 port_checks.show_case(row)
     else:
-        workers = min(jobs, len(runnable))
-        if args.port_number + (workers - 1) * 2 + 1 > 65535:
-            raise ValueError("port range exhausted for parallel --jobs")
         if not args.json:
             for row in report["cases"]:
                 if row["status"] == "blocked":
                     port_checks.show_case(row)
-        ports = queue.Queue()
-        for slot in range(workers):
-            ports.put(args.port_number + slot * 2)
         io_lock = threading.Lock()
 
-        def run_one(row):
-            port = ports.get()
-            try:
-                run(row, root, server, bot, harness, env, port)
-            finally:
-                ports.put(port)
+        def run_one(row, port):
+            run(row, root, server, bot, harness, env, port)
             with io_lock:
                 save()
                 if not args.json:
                     port_checks.show_case(row)
 
-        with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as pool:
-            list(pool.map(run_one, runnable))
-    if (any(port_server.digest(p) != report["inputs"][p.name] for p in files)
-            or any(port_server.digest(Path(r["jar"])) != r["sha256"] for r in report["releases"])):
-        report["reason"] = "client inputs changed during the batch"
-    passed = all(r["status"] == "passed" for r in report["cases"]) and "reason" not in report
-    report["status"] = "client checks passed" if passed else "failed"
-    save()
-    if args.json:
-        print(json.dumps(report, sort_keys=True))
-    else:
-        print(report.get("reason", report["status"]))
-    return int(not passed)
+        port_capacity.run_on_ports(runnable, jobs, args.port_number, 2, run_one)

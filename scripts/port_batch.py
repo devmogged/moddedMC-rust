@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Rank shared work, test generated ports and refresh reviewed modules. See --run-cohort --help for dispatch."""
+"""Rank port work and verify modules. See --capacity, --prepare-native --help and --run-cohort --help."""
 
 import argparse
 from concurrent.futures import ProcessPoolExecutor
@@ -11,6 +11,7 @@ import zipfile
 from collections import Counter, defaultdict
 from pathlib import Path
 
+import port_capacity
 import port_classfile
 import port_data_maps
 import port_ores
@@ -83,18 +84,6 @@ def inspect(entry, allowed, methods=None, *, allow_new=False):
     if methods and before:
         report["methods"] = methods.collect(entry["against"], entry["jar"], before, release, changes)
     return report
-
-
-def _resolve_jobs(value):
-    if value is not None:
-        return max(1, int(value))
-    env = os.environ.get("MMC_PORT_JOBS", "").strip()
-    if env:
-        try:
-            return max(1, int(env))
-        except ValueError:
-            return 1
-    return 1
 
 
 def _inspect_worker(args):
@@ -294,13 +283,12 @@ def parse_args(argv):
     parser.add_argument("--client-jar", type=Path, help="check stock resources for --verify-art against a local client")
     parser.add_argument("--art-baseline", type=Path, help="retain verified displays from a prior art trial's results.json")
     parser.add_argument("--port-number", type=int, default=25565, help="trial server port")
-    parser.add_argument("-j", "--jobs", type=int, default=None,
-                        help="parallel worker count for release scans, independent --modules refresh, --verify-actions and --verify-client (default: MMC_PORT_JOBS or 1)")
+    parser.add_argument("-j", "--jobs", type=port_capacity.jobs,
+                        default=os.environ.get("MMC_PORT_JOBS", "").strip() or None,
+                        help="worker count or auto (default auto for scans and modules, 1 for live checks)")
     args = parser.parse_args(argv)
     if args.limit < 1:
         parser.error("--limit must be positive")
-    if args.jobs is not None and args.jobs < 1:
-        parser.error("--jobs must be positive")
     if args.factory_strength and not args.verify_materials:
         parser.error("--factory-strength requires --verify-blocks")
     if (args.blocks or args.eat) and not args.trial:
@@ -400,6 +388,12 @@ def parse_args(argv):
 
 def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
+    if argv == ["--capacity"]:
+        port_capacity.describe()
+        return 0
+    if argv[:1] == ["--prepare-native"]:
+        from importer_cohort import prepare_native
+        return prepare_native(argv[1:])
     if argv[:1] == ["--run-cohort"]:
         from importer_cohort import main as cohort
         return cohort(argv[1:])
@@ -446,10 +440,10 @@ def main(argv=None):
                 return port_clients.verify(entries, args)
             if args.modules:
                 import port_modules
-                rows = port_modules.refresh(entries, args.adopt or (), regenerate=args.regenerate or (),
-                                            bind_factory=args.bind_factory or (), factory_group=args.factory_group or (),
-                                            write=args.write,
-                                            explicit=bool(args.port_dir), jobs=_resolve_jobs(args.jobs))
+                with port_capacity.workers(args.jobs or "auto", len(entries), "modules") as jobs:
+                    rows = port_modules.refresh(entries, args.adopt or (), regenerate=args.regenerate or (),
+                                                bind_factory=args.bind_factory or (), factory_group=args.factory_group or (),
+                                                write=args.write, explicit=bool(args.port_dir), jobs=jobs)
                 if args.json:
                     print(json.dumps(rows, sort_keys=True, indent=2))
                 else:
@@ -539,7 +533,11 @@ def main(argv=None):
                 return verify(entries, args)
             from port_trial import trial
             return trial(entries, args)
-        report = scan(entries, set(args.recipe_type), methods=args.methods, jobs=_resolve_jobs(args.jobs))
+        if not isinstance(entries, list) or not entries:
+            raise ValueError("expected a nonempty JSON array of releases")
+        paired = args.methods and any(isinstance(e, dict) and "against" in e for e in entries)
+        with port_capacity.workers(args.jobs or "auto", 1 if paired else len(entries), "scan") as jobs:
+            report = scan(entries, set(args.recipe_type), methods=args.methods, jobs=jobs)
     except (OSError, ValueError, zipfile.BadZipFile, RuntimeError, subprocess.SubprocessError) as error:
         parser.error(str(error))
     if args.json:
