@@ -58,18 +58,22 @@ cmd item replace block 1032 187 1028 container.24 with minecraft:stone 64
 cmd item replace block 1032 187 1028 container.25 with minecraft:stone 64
 cmd item replace block 1032 187 1028 container.26 with minecraft:stone 64
 await-cmd 8 following block data: 64$ && data get block 1032 187 1028 Items[{Slot:26b}].count
-cmd tick sprint 20t
-await 20 \[bot\].*commands.tick.sprint.report
+# Use a paused world clock. Starting a sprint briefly unfreezes the server.
+cmd gamerule minecraft:advance_time true
+cmd time set 6000
+await-cmd 5 ^Timeline minecraft:day is at 6000 tick\(s\)$ && time query daytime
+cmd tick step 20
+await-cmd 12 ^Timeline minecraft:day is at 6020 tick\(s\)$ && time query daytime
 await-cmd 8 ^Test passed && execute if block 1028 186 1028 alexsmobs:capsid if block 1032 186 1028 alexsmobs:capsid unless entity @e[type=alexsmobs:enderiophage]
 cmd setblock 1028 187 1028 minecraft:air
 cmd setblock 1028 187 1028 minecraft:barrel[facing=up]
-cmd tick sprint 1t
-await 20 \[bot\].*commands.tick.sprint.report
+cmd tick step 1
+await-cmd 12 ^Timeline minecraft:day is at 6021 tick\(s\)$ && time query daytime
 await-cmd 8 following block data: 31$ && data get block 1028 187 1028 Items[{Slot:0b}].components."minecraft:custom_data".EyeRod
 await-cmd 8 ^Test passed && execute if block 1028 186 1028 alexsmobs:capsid if block 1032 186 1028 alexsmobs:capsid unless entity @e[type=alexsmobs:enderiophage]
 await-cmd 8 following block data: 32$ && data get block 1032 186 1028 stack.components."minecraft:custom_data".EyeRod
-cmd tick sprint 1t
-await 20 \[bot\].*commands.tick.sprint.report
+cmd tick step 1
+await-cmd 12 ^Timeline minecraft:day is at 6022 tick\(s\)$ && time query daytime
 await-cmd 8 ^Test passed && execute if block 1028 186 1028 alexsmobs:capsid if block 1028 185 1028 minecraft:end_rod if block 1032 186 1028 minecraft:air if block 1032 185 1028 minecraft:air if block 1032 187 1028 minecraft:barrel
 await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=alexsmobs:enderiophage,x=1032.5,y=185,z=1028.5,distance=..2]
 await-cmd 8 ^Test passed && execute unless entity @e[type=minecraft:item,x=1030.5,y=185,z=1028.5,distance=..8]

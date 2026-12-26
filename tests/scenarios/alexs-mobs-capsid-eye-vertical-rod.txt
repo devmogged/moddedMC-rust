@@ -44,11 +44,15 @@ bot use 1036 186 1028 west
 await-cmd 8 following entity data: 1$ && data get entity tester Inventory[{Slot:0b}].count
 await-cmd 8 following block data: 3$ && data get block 1036 186 1028 stack.components."minecraft:custom_data".EyeRod
 # Java checks the prior transformTime (>20) and increments after evaluation.
-cmd tick sprint 21t
-await 20 \[bot\].*commands.tick.sprint.report
+# Use a paused world clock. Starting a sprint briefly unfreezes the server.
+cmd gamerule minecraft:advance_time true
+cmd time set 6000
+await-cmd 5 ^Timeline minecraft:day is at 6000 tick\(s\)$ && time query daytime
+cmd tick step 21
+await-cmd 12 ^Timeline minecraft:day is at 6021 tick\(s\)$ && time query daytime
 await-cmd 8 ^Test passed && execute if block 1028 185 1028 minecraft:end_rod[facing=up] if block 1028 186 1028 alexsmobs:capsid if block 1032 185 1028 minecraft:end_rod[facing=down] if block 1032 186 1028 alexsmobs:capsid unless entity @e[type=alexsmobs:enderiophage]
-cmd tick sprint 1t
-await 20 \[bot\].*commands.tick.sprint.report
+cmd tick step 1
+await-cmd 12 ^Timeline minecraft:day is at 6022 tick\(s\)$ && time query daytime
 await-cmd 8 ^Test passed && execute if block 1028 185 1028 minecraft:air if block 1028 186 1028 minecraft:air if block 1032 185 1028 minecraft:air if block 1032 186 1028 minecraft:air
 await-cmd 8 ^Test passed\. Count: 2$ && execute if entity @e[type=alexsmobs:enderiophage,x=1030.5,y=185,z=1028.5,distance=..9]
 cmd tag @e[type=alexsmobs:enderiophage,x=1028.5,y=185,z=1028.5,distance=..1.2,limit=1] add UpCapsidBorn
@@ -76,18 +80,22 @@ await-cmd 8 following block data: 3$ && data get block 1036 186 1028 stack.compo
 # Remove the final control's eligibility for one full tick. Its paid Eye remains,
 # and returning the vertical rod must not inherit those twenty prior ticks.
 cmd setblock 1036 185 1028 minecraft:end_rod[facing=up]
-cmd tick sprint 20t
-await 20 \[bot\].*commands.tick.sprint.report
+# Use a paused world clock. Starting a sprint briefly unfreezes the server.
+cmd gamerule minecraft:advance_time true
+cmd time set 6000
+await-cmd 5 ^Timeline minecraft:day is at 6000 tick\(s\)$ && time query daytime
+cmd tick step 20
+await-cmd 12 ^Timeline minecraft:day is at 6020 tick\(s\)$ && time query daytime
 await-cmd 8 following block data: 3$ && data get block 1036 186 1028 stack.components."minecraft:custom_data".EyeRod
 cmd setblock 1036 185 1028 minecraft:end_rod[facing=east]
-cmd tick sprint 1t
-await 20 \[bot\].*commands.tick.sprint.report
+cmd tick step 1
+await-cmd 12 ^Timeline minecraft:day is at 6021 tick\(s\)$ && time query daytime
 cmd setblock 1036 185 1028 minecraft:end_rod[facing=up]
-cmd tick sprint 2t
-await 20 \[bot\].*commands.tick.sprint.report
+cmd tick step 2
+await-cmd 12 ^Timeline minecraft:day is at 6023 tick\(s\)$ && time query daytime
 await-cmd 8 following block data: 3$ && data get block 1036 186 1028 stack.components."minecraft:custom_data".EyeRod
-cmd tick sprint 18t
-await 20 \[bot\].*commands.tick.sprint.report
+cmd tick step 18
+await-cmd 12 ^Timeline minecraft:day is at 6041 tick\(s\)$ && time query daytime
 await-cmd 8 following block data: 3$ && data get block 1036 186 1028 stack.components."minecraft:custom_data".EyeRod
 # Source save/load stores the inventory but not transformTime. Restart after
 # twenty valid ticks: the paid Eye and rod survive, and require a fresh 22 ticks.
@@ -101,12 +109,16 @@ await 30 \[bot\] joined as tester
 cmd forceload add 1024 1024
 await-cmd 30 ^Test passed && execute if loaded 1036 186 1028
 await-cmd 8 following block data: 3$ && data get block 1036 186 1028 stack.components."minecraft:custom_data".EyeRod
-cmd tick sprint 21t
-await 20 \[bot\].*commands.tick.sprint.report
+# Use a paused world clock. Starting a sprint briefly unfreezes the server.
+cmd gamerule minecraft:advance_time true
+cmd time set 6000
+await-cmd 5 ^Timeline minecraft:day is at 6000 tick\(s\)$ && time query daytime
+cmd tick step 21
+await-cmd 12 ^Timeline minecraft:day is at 6021 tick\(s\)$ && time query daytime
 await-cmd 8 ^Test passed && execute if block 1036 185 1028 minecraft:end_rod[facing=up] if block 1036 186 1028 alexsmobs:capsid
 await-cmd 8 following block data: 3$ && data get block 1036 186 1028 stack.components."minecraft:custom_data".EyeRod
-cmd tick sprint 1t
-await 20 \[bot\].*commands.tick.sprint.report
+cmd tick step 1
+await-cmd 12 ^Timeline minecraft:day is at 6022 tick\(s\)$ && time query daytime
 await-cmd 8 ^Test passed && execute if block 1036 185 1028 minecraft:air if block 1036 186 1028 minecraft:air
 await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=alexsmobs:enderiophage,tag=!UpCapsidBorn,tag=!DownCapsidBorn,x=1036.5,y=185,z=1028.5,distance=..2]
 await-cmd 8 following entity data: 1$ && data get entity tester Inventory[{Slot:0b}].count
