@@ -109,6 +109,32 @@ class PackTest(unittest.TestCase):
         self.assertEqual(port_recipe_choices.lower(path, recipe(["minecraft:stick", "#demo:branches"])),
                          (target, additions))
 
+    def test_literal_item_wrapper_cannot_create_a_live_recipe_union(self):
+        good = "addon/recipe/vegetable.json"
+        bad = "addon/recipe/malformed.json"
+        tag = "addon/tags/item/greens.json"
+        valid = recipe([{"tag": "addon:greens"}, "minecraft:beetroot"])
+        malformed = recipe(["minecraft:beetroot", {"item": "#addon:greens"}], count=2)
+        for invalid in (malformed, recipe([{"item": "#addon:greens"}])):
+            with self.assertRaises(ValueError):
+                port_recipe_choices.lower(bad, invalid)
+        self.add("addon", {good[:-5]: valid, bad[:-5]: malformed,
+                           tag[:-5]: {"values": ["minecraft:carrot"]}})
+        _, reports, members, shared, _ = port_pack.generate(
+            self.root, port_pack.catalog(self.entries, None), [], {})
+        resources = members["generated-addon"][1]
+        self.assertIn(good, resources)
+        self.assertIn(tag, resources)
+        self.assertNotIn(bad, resources)
+        unions = reports["generated-addon"]["recipe_unions"]
+        self.assertEqual(set(unions), {good})
+        self.assertEqual(shared["recipe_unions"], unions)
+        self.assertEqual(set(resources), {good, tag, *unions[good]})
+        row, = (r for r in reports["generated-addon"]["review"] if r["path"] == bad)
+        self.assertIn("expected a namespaced item", row["reason"])
+        self.assertIn("#addon:greens", row["reason"])
+        self.assertNotIn(bad, [r["path"] for r in shared["recipes"]])
+
     def test_refuse_a_generated_union_if_a_sibling_already_declares_the_path(self):
         path = "addon/recipe/snack.json"
         source = recipe(["#leaves:green", "minecraft:beetroot"])
