@@ -4,6 +4,7 @@ const SLICE_REQUEST_SIZE: usize = REQUEST_SIZE + 4;
 pub(super) const CHUNK_SIZE: usize = 64 * 1024;
 pub(super) const ARCHIVE_SLICE_SIZE: u64 = 4 * 1024 * 1024;
 pub(super) const MAX_ARCHIVE_SIZE: u64 = 64 * 1024 * 1024;
+pub(super) const MAX_WHOLE_ZIP_SIZE: u64 = 128 * 1024 * 1024;
 const HEADER: usize = 12;
 
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
@@ -11,6 +12,7 @@ pub(super) enum Kind {
     Manifest,
     Asset,
     ArchiveSlice(u32),
+    WholeZipSlice(u32),
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -36,6 +38,13 @@ impl Request {
                 }
                 Kind::ArchiveSlice(slice)
             }
+            (3, SLICE_REQUEST_SIZE) => {
+                let slice = u32::from_be_bytes(bytes.get(REQUEST_SIZE..)?.try_into().ok()?);
+                if u64::from(slice) >= MAX_WHOLE_ZIP_SIZE / ARCHIVE_SLICE_SIZE {
+                    return None;
+                }
+                Kind::WholeZipSlice(slice)
+            }
             _ => return None,
         };
         Some(Self {
@@ -48,16 +57,20 @@ impl Request {
     // The engine grants disk time only for previously unseen content. A
     // fixed archive slice has an immutable identity independent of request ID.
     pub(super) fn object_identity(self) -> [u8; 32] {
-        if let Kind::ArchiveSlice(index) = self.kind {
-            use sha2::{Digest, Sha256};
-            let mut hash = Sha256::new();
-            hash.update(b"moddedmc-game-pack-archive-slice-v1");
-            hash.update(self.digest);
-            hash.update(index.to_be_bytes());
-            hash.finalize().into()
-        } else {
-            self.digest
-        }
+        use sha2::{Digest, Sha256};
+
+        let (tag, index) = match self.kind {
+            Kind::ArchiveSlice(index) => (b"moddedmc-game-pack-archive-slice-v1".as_slice(), index),
+            Kind::WholeZipSlice(index) => {
+                (b"moddedmc-game-pack-whole-zip-slice-v1".as_slice(), index)
+            }
+            _ => return self.digest,
+        };
+        let mut hash = Sha256::new();
+        hash.update(tag);
+        hash.update(self.digest);
+        hash.update(index.to_be_bytes());
+        hash.finalize().into()
     }
 }
 
@@ -123,6 +136,34 @@ mod tests {
         bytes[REQUEST_SIZE..].copy_from_slice(&16u32.to_be_bytes());
         assert!(Request::decode(&bytes).is_none());
         bytes[4] = 1;
+        assert!(Request::decode(&bytes).is_none());
+        Ok(())
+    }
+
+    #[test]
+    fn whole_zip_slices_are_separate_and_bounded() -> Result<(), &'static str> {
+        let mut bytes = [3u8; super::SLICE_REQUEST_SIZE];
+        bytes[..4].copy_from_slice(&7u32.to_be_bytes());
+        bytes[4] = 3;
+        bytes[REQUEST_SIZE..].copy_from_slice(&31u32.to_be_bytes());
+        let full = Request::decode(&bytes).ok_or("whole archive final slice")?;
+        assert_eq!(full.kind, Kind::WholeZipSlice(31));
+        assert!(Request::decode(&bytes[..REQUEST_SIZE]).is_none());
+        bytes[..4].copy_from_slice(&8u32.to_be_bytes());
+        assert_eq!(
+            Request::decode(&bytes).ok_or("retry")?.object_identity(),
+            full.object_identity()
+        );
+        bytes[REQUEST_SIZE..].copy_from_slice(&32u32.to_be_bytes());
+        assert!(Request::decode(&bytes).is_none());
+        bytes[4] = 3;
+        bytes[REQUEST_SIZE..].copy_from_slice(&15u32.to_be_bytes());
+        let whole = Request::decode(&bytes).ok_or("whole 15")?;
+        assert_ne!(whole.object_identity(), full.object_identity());
+        bytes[4] = 2;
+        let existing = Request::decode(&bytes).ok_or("old 15")?;
+        assert_ne!(whole.object_identity(), existing.object_identity());
+        bytes[REQUEST_SIZE..].copy_from_slice(&16u32.to_be_bytes());
         assert!(Request::decode(&bytes).is_none());
         Ok(())
     }

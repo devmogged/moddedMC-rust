@@ -48,6 +48,7 @@ mod opaque_leaves;
 mod pack_frames;
 mod ponder;
 mod snapshot;
+mod whole_zip;
 
 pub use snapshot::{OverlayModelRef, OverlayTable};
 
@@ -1316,6 +1317,9 @@ pub fn configure(
     let offered_manifest = catalog
         .map(|cat| attach_catalog_routes(&mut app, &asset_zip, &cat, &resource))
         .transpose()?;
+    if offered_manifest.is_none() {
+        game_pack::configure_whole_zip(&asset_zip, &resource);
+    }
     let logical_block_models = blocks
         .iter()
         .any(|block| block.states.iter().any(|state| state.logical_model));

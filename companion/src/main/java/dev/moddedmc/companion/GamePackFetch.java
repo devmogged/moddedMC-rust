@@ -126,6 +126,22 @@ final class GamePackFetch {
         };
     }
 
+    WholePackZip.Slices wholeWindow(long deadline, WholePackZip.Offer offer) {
+        var transfer = new TransferBudget(deadline, NO_PROGRESS_NANOS);
+        return new WholePackZip.Slices() {
+            public InputStream open(String digest, int index, int expectedSize) throws IOException {
+                if (!offer.sha256().equals(digest) || index < 0
+                        || index >= PackFrames.MAX_WHOLE_ZIP_BYTES / PackFrames.ARCHIVE_SLICE_BYTES)
+                    throw new IOException("Unnegotiated whole ZIP slice");
+                int remaining = offer.bytes() - index * PackFrames.ARCHIVE_SLICE_BYTES;
+                if (remaining <= 0 || expectedSize != Math.min(remaining, PackFrames.ARCHIVE_SLICE_BYTES))
+                    throw new IOException("Invalid whole ZIP slice size");
+                return fetch("whole/" + digest + "/" + index, transfer, expectedSize);
+            }
+            public void close() { discardWindow(); }
+        };
+    }
+
     private void discardWindow() {
         synchronized (this) {
             for (var item : byId.values()) {

@@ -1,0 +1,10 @@
+# Same catalog-ineligible synthetic mod, ordinary older peer without game transfer.
+# Leave MODDEDMC_PACK_URL / MODDEDMC_PACK_TRANSPORT unset and request only
+# ZIP assets (8) plus logical block model capability (8192), with no new feature.
+mods target/mods/host-whole-zip-fixture.mmc
+start
+botstart tester
+await 150 ^\[bot\] fetched content resource pack SHA-1 [0-9a-f]{40}$
+await 30 \[bot\] joined as tester
+bot quit
+stop

@@ -35,6 +35,7 @@ mod particles;
 mod stonecutting;
 mod terrain;
 mod vehicles;
+mod whole_zip;
 mod world_mesh;
 mod worn_cargo;
 

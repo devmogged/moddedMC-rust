@@ -1,0 +1,27 @@
+{
+  "criteria": {
+    "never": {
+      "trigger": "minecraft:impossible"
+    }
+  },
+  "display": {
+    "announce_to_chat": false,
+    "description": {
+      "text": "Synthetic archive fixture"
+    },
+    "icon": {
+      "id": "minecraft:stone",
+      "count": 1
+    },
+    "show_toast": false,
+    "title": {
+      "translate": "advancements.whole_zip_probe.witness.title"
+    }
+  },
+  "requirements": [
+    [
+      "never"
+    ]
+  ],
+  "sends_telemetry_event": false
+}

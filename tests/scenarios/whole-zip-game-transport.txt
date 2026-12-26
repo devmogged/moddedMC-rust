@@ -1,0 +1,19 @@
+# Explicit loopback game-channel probe; set these only for this isolated run:
+# MODDEDMC_BOT_COMPANION_FLAGS=2236424
+# MODDEDMC_BOT_WHOLE_ZIP_CACHE=<existing absolute private cache directory>
+# MODDEDMC_PACK_TRANSPORT=game
+# MODDEDMC_PACK_URL=http://127.0.0.1:1/dead.zip
+# Supply the staged host-whole-zip-fixture.mmc from stage-whole-zip-witness.py.
+mods target/mods/host-whole-zip-fixture.mmc
+start
+botstart tester
+await 150 ^\[bot\] whole ZIP game transfer verified requests=[1-9][0-9]* bytes=[1-9][0-9]* HTTP refused$
+await 30 \[bot\] joined as tester
+bot quit
+stop
+start
+botstart tester
+await 150 ^\[bot\] whole ZIP game transfer verified requests=0 bytes=0 HTTP refused$
+await 30 \[bot\] joined as tester
+bot quit
+stop

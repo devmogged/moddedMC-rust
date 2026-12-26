@@ -392,19 +392,10 @@ impl HeadlessBot {
             .and_then(|value| value.parse::<u16>().ok());
         // Default to the companion, but allow protocol probes and vanilla-client tests.
         let companion_version = companion_override.unwrap_or(1);
-        let companion_flags = match std::env::var("MODDEDMC_BOT_COMPANION_FLAGS") {
-            Ok(flags) => flags.parse::<u32>().map_err(|error| error.to_string())?,
-            Err(std::env::VarError::NotPresent) => {
-                if self.traffic.is_some() {
-                    BENCH_COMPANION_FLAGS
-                } else {
-                    DEFAULT_COMPANION_FLAGS
-                }
-            }
-            Err(error) => return Err(error.to_string()),
-        };
+        let companion_flags = requested_companion_flags(self.traffic.is_some())?;
         let mut challenged = false;
         let mut active_flags: Option<u32> = None;
+        let mut whole_offer = None;
         loop {
             let pkt = self.next_packet().await?;
             if let Some(capture) = &mut self.capture {
@@ -421,15 +412,18 @@ impl HeadlessBot {
                 if data.get_str_borrowed().map_err(|error| error.to_string())? == COMPANION_CHANNEL
                 {
                     challenged = true;
-                    if let Some(flags) = self
+                    if let Some((flags, whole)) = self
                         .companion_message(data, companion_version, companion_flags)
                         .await?
                     {
                         active_flags = Some(flags);
+                        whole_offer = whole;
                     }
                 }
             } else if pkt.id == pack_id {
-                let (uuid, bytes) = download_pack(&pkt.payload, host).await?;
+                let (uuid, bytes) =
+                    download_config_pack(self, &pkt.payload, host, companion_flags, whole_offer)
+                        .await?;
                 if let Some(traffic) = &self.traffic {
                     traffic.resource_pack_bytes.fetch_add(bytes, Relaxed);
                 }
@@ -492,7 +486,7 @@ impl HeadlessBot {
         data: &[u8],
         version: u16,
         requested: u32,
-    ) -> Result<Option<u32>, String> {
+    ) -> Result<Option<(u32, Option<crate::whole_zip::Offer>)>, String> {
         if data.is_empty() {
             let mut hello = version.to_be_bytes().to_vec();
             hello.extend_from_slice(&requested.to_be_bytes());
@@ -510,6 +504,7 @@ impl HeadlessBot {
         let expected_details = match flags & (HASHED_ASSETS | ZIP_ASSETS) {
             0 => 0,
             HASHED_ASSETS => 52,
+            ZIP_ASSETS if flags & crate::whole_zip::WHOLE_ZIP != 0 => 56,
             ZIP_ASSETS => 20,
             _ => return Err(format!("Conflicting companion asset capabilities {flags}")),
         };
@@ -531,7 +526,17 @@ impl HeadlessBot {
         } else {
             println!("[bot] companion protocol 1, active capabilities {flags}");
         }
-        Ok(Some(flags))
+        let whole = if flags & crate::whole_zip::WHOLE_ZIP != 0 {
+            if flags & (HASHED_ASSETS | ZIP_ASSETS | crate::whole_zip::GAME_PACK)
+                != (ZIP_ASSETS | crate::whole_zip::GAME_PACK)
+            {
+                return Err("invalid whole ZIP companion flags".into());
+            }
+            Some(crate::whole_zip::Offer::parse(details)?)
+        } else {
+            None
+        };
+        Ok(Some((flags, whole)))
     }
 }
 
@@ -562,6 +567,35 @@ pub async fn send_framed_packet<P: ClientPacket + MultiVersionJavaPacket, W: Asy
         .flush()
         .await
         .map_err(|err| format!("Failed to flush socket: {err}"))
+}
+
+fn requested_companion_flags(benchmark: bool) -> Result<u32, String> {
+    match std::env::var("MODDEDMC_BOT_COMPANION_FLAGS") {
+        Ok(flags) => flags.parse::<u32>().map_err(|error| error.to_string()),
+        Err(std::env::VarError::NotPresent) => Ok(if benchmark {
+            BENCH_COMPANION_FLAGS
+        } else {
+            DEFAULT_COMPANION_FLAGS
+        }),
+        Err(error) => Err(error.to_string()),
+    }
+}
+
+async fn download_config_pack(
+    bot: &mut HeadlessBot,
+    payload: &[u8],
+    host: &str,
+    requested: u32,
+    offer: Option<crate::whole_zip::Offer>,
+) -> Result<(Uuid, u64), String> {
+    if requested & crate::whole_zip::WHOLE_ZIP != 0 {
+        let offer = offer.ok_or("whole ZIP probe capability was not negotiated")?;
+        let cache = std::env::var_os("MODDEDMC_BOT_WHOLE_ZIP_CACHE")
+            .ok_or("whole ZIP probe cache directory is required")?;
+        crate::whole_zip::receive(bot, payload, offer, cache.into(), host).await
+    } else {
+        download_pack(payload, host).await
+    }
 }
 
 #[expect(

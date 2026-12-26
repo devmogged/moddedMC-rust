@@ -432,6 +432,70 @@ final class GamePackFetchTest {
         }
     }
 
+    private static WholePackZip.Offer wholeOffer(ArchiveFixture fixture) {
+        return new WholePackZip.Offer(fixture.zip().length, fixture.zipHash(), fixture.sha1());
+    }
+
+    private static Path fetchWhole(Path cache, Path downloads, WholePackZip.Offer offer,
+            GamePackFetch peer) throws IOException {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(30);
+        return PackCache.materializeWhole(cache, downloads, offer, WholePackZip.LIMITS.zip(),
+                deadline, peer.wholeWindow(deadline, offer));
+    }
+
+    @Test
+    void wholeZipColdWarmChangedAndCorruptCacheUseOnlyWholeSlices() throws Exception {
+        // The archive-only unit intentionally supplies no manifest. Real host
+        // negotiation has separate tests and a catalog-ineligible witness.
+        var first = archiveFixture(false, false);
+        Path cache = dir.resolve("whole-cache"), downloads = dir.resolve("whole-downloads");
+        int[] requests = new int[4];
+        var offer = wholeOffer(first);
+        Path cold = fetchWhole(cache, downloads, offer, archivePeer(first, requests, ""));
+        try {
+            assertArrayEquals(new int[]{0, 0, 0, 2}, requests);
+            assertEquals(first.zipHash(), digest(Files.readAllBytes(cold)));
+            assertFalse(Files.exists(cache.resolve("assets")));
+            Arrays.fill(requests, 0);
+            Path warm = fetchWhole(cache, downloads, offer, archivePeer(first, requests, ""));
+            try { assertArrayEquals(new int[]{0, 0, 0, 0}, requests); }
+            finally { PackCache.releaseDownload(warm); }
+            Path retained = cache.resolve("pack-" + first.zipHash() + ".zip");
+            byte[] wrong = Files.readAllBytes(retained);
+            wrong[0] ^= 1;
+            Files.write(retained, wrong);
+            Path repaired = fetchWhole(cache, downloads, offer, archivePeer(first, requests, ""));
+            try { assertArrayEquals(new int[]{0, 0, 0, 2}, requests); }
+            finally { PackCache.releaseDownload(repaired); }
+            Arrays.fill(requests, 0);
+            var changed = archiveFixture(true, false);
+            Path replacement = fetchWhole(cache, downloads, wholeOffer(changed), archivePeer(changed, requests, ""));
+            try {
+                assertArrayEquals(new int[]{0, 0, 0, 2}, requests);
+                assertEquals(changed.zipHash(), digest(Files.readAllBytes(replacement)));
+            } finally { PackCache.releaseDownload(replacement); }
+        } finally { PackCache.releaseDownload(cold); }
+        try (var files = Files.list(downloads)) { assertEquals(0, files.count()); }
+    }
+
+    @Test
+    void incompleteOrInvalidWholeZipNeverPublishesAndDoesNotFallBackToObjects() throws Exception {
+        for (String fault : List.of("digest", "size", "disconnect", "sha1", "path")) {
+            var fixture = fault.equals("path") ? archiveFixture(1300, false, "path") : archiveFixture(false, false);
+            var offer = fault.equals("sha1")
+                    ? new WholePackZip.Offer(fixture.zip().length, fixture.zipHash(), "ab".repeat(20))
+                    : wholeOffer(fixture);
+            int[] requests = new int[4];
+            Path cache = dir.resolve("whole-cache-" + fault), downloads = dir.resolve("whole-downloads-" + fault);
+            assertThrows(IOException.class, () -> fetchWhole(cache, downloads, offer, archivePeer(fixture, requests, fault)));
+            assertEquals(0, requests[0] + requests[1] + requests[2]);
+            assertEquals(fault.equals("size") || fault.equals("disconnect") ? 1 : 2, requests[3]);
+            try (var files = Files.list(downloads)) { assertEquals(0, files.count()); }
+            assertFalse(Files.exists(cache.resolve("pack-" + fixture.zipHash() + ".zip")));
+            assertFalse(Files.exists(cache.resolve("assets")));
+        }
+    }
+
     @Test
     void archiveWindowIsReleasedEvenWhenTemporaryCleanupFails() throws IOException {
         Path temporary = Files.createDirectory(dir.resolve("nonempty"));
