@@ -36,28 +36,28 @@ await-cmd 10 ^Test passed && execute if data entity tester {SelectedItemSlot:1}
 bot hotbar 0
 await 10 \[bot\] did: hotbar 0
 await-cmd 10 ^Test passed && execute if entity @a[name=tester,nbt={SelectedItemSlot:0,Inventory:[{Slot:0b,id:"naturescompass:naturescompass",count:1}]}]
+await-cmd 10 ^Test passed$ && execute if data entity tester Inventory[{Slot:0b,id:"naturescompass:naturescompass",count:1,components:{"minecraft:custom_data":{sd_foreign_probe:1b}}}]
 await-cmd 10 Found 1 matching item && clear tester #saintsdragons:worldroot_tools 0
 await-cmd 10 ^The value of attribute Attack Damage for entity tester is 1(?:\.0+)?$ && attribute tester minecraft:attack_damage get
 steps saints-worldroot-grounded-sword-hit
 await-cmd 10 following entity data: 448(?:\.0)?f$ && data get entity @e[tag=sd_wr_target,limit=1] Health
 # Same module owns this sword and the dragon. The owner applies the double
 # multiplier exactly once, not twice (450 - 8 * 2 = 434, not 418).
-cmd item replace entity tester hotbar.1 from entity tester hotbar.0
-await-cmd 10 ^Test passed && execute if data entity tester Inventory[{Slot:1b,id:"naturescompass:naturescompass",count:1,components:{"minecraft:custom_data":{sd_foreign_probe:1b}}}]
-cmd item replace entity tester hotbar.0 with saintsdragons:worldroot_sword
+# Preserve the *actual* marked compass in slot zero, rather than reconstructing it.
+cmd item replace entity tester hotbar.1 with saintsdragons:worldroot_sword
 await 10 Replaced a slot on tester
 bot hotbar 1
 await 10 \[bot\] did: hotbar 1
-await-cmd 10 ^Test passed && execute if data entity tester {SelectedItemSlot:1}
-bot hotbar 0
-await 10 \[bot\] did: hotbar 0
-await-cmd 10 ^Test passed && execute if entity @a[name=tester,nbt={SelectedItemSlot:0,Inventory:[{Slot:0b,id:"saintsdragons:worldroot_sword",count:1}]}]
+await-cmd 10 ^Test passed$ && execute if entity @a[name=tester,nbt={SelectedItemSlot:1,Inventory:[{Slot:1b,id:"saintsdragons:worldroot_sword",count:1}]}]
+await-cmd 10 ^Test passed$ && execute if data entity tester Inventory[{Slot:0b,id:"naturescompass:naturescompass",count:1,components:{"minecraft:custom_data":{sd_foreign_probe:1b}}}]
 await-cmd 10 ^The value of attribute Attack Damage for entity tester is 8(?:\.0+)?$ && attribute tester minecraft:attack_damage get
 await-cmd 10 Found 2 matching item && clear tester #saintsdragons:worldroot_tools 0
 steps saints-worldroot-grounded-sword-hit
 await-cmd 10 following entity data: 434(?:\.0)?f$ && data get entity @e[tag=sd_wr_target,limit=1] Health
-cmd item replace entity tester hotbar.0 from entity tester hotbar.1
-await-cmd 10 ^Test passed && execute if data entity tester Inventory[{Slot:0b,id:"naturescompass:naturescompass",count:1,components:{"minecraft:custom_data":{sd_foreign_probe:1b}}}]
+bot hotbar 0
+await 10 \[bot\] did: hotbar 0
+await-cmd 10 ^Test passed$ && execute if data entity tester {SelectedItemSlot:0}
+await-cmd 10 ^Test passed$ && execute if data entity tester Inventory[{Slot:0b,id:"naturescompass:naturescompass",count:1,components:{"minecraft:custom_data":{sd_foreign_probe:1b}}}]
 cmd item replace entity tester hotbar.1 with minecraft:air
 await-cmd 10 ^Test passed$ && execute unless data entity tester Inventory[{Slot:1b}]
 bot quit
@@ -68,6 +68,7 @@ start
 botstart tester
 await 30 \[bot\] joined as tester
 bot physics on
+await-cmd 10 ^Test passed$ && execute if data entity tester Inventory[{Slot:0b,id:"naturescompass:naturescompass",count:1,components:{"minecraft:custom_data":{sd_foreign_probe:1b}}}]
 await-cmd 10 Found 1 matching item && clear tester naturescompass:naturescompass[minecraft:custom_data={sd_foreign_probe:1b}] 0
 bot hotbar 1
 await 10 \[bot\] did: hotbar 1
