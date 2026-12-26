@@ -1,4 +1,5 @@
 """Source-only rig staging never needs a JAR or unrelated media."""
+import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
@@ -39,6 +40,51 @@ class SourceRig(unittest.TestCase):
                 for label, stem, _ in spec["textures"]:
                     self.assertEqual(z.read(stage.PREFIX + f"textures/entity/{stem}.png"),
                                      ("synthetic-" + label).encode())
+
+    def test_jar_free_moose_preserves_base_snow_and_prior_output(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp) / "source"
+            total = fixture_module.common.MoosePack().make_inputs(root)
+            old_mode = Path(tmp) / "old-mode.zip"
+            stage.stage(total, old_mode, root)
+            cls = root / stage.SOURCE_MODELS
+            model = cls / "ModelMoose.java"
+            renderer = cls.parent / "render" / "RenderMoose.java"
+            renderer.parent.mkdir()
+            renderer.write_bytes(b"synthetic Moose snow renderer")
+            spec = stage.REVIEWED_SOURCE_RIGS["moose"]
+            roles, images = [], {}
+            with ZipFile(total) as jar:
+                for label, stem, _ in spec["textures"]:
+                    path = stage.PREFIX + f"textures/entity/{stem}.png"
+                    data = jar.read(path)
+                    image = root / "src/main/resources" / path
+                    image.parent.mkdir(exist_ok=True, parents=True)
+                    image.write_bytes(data)
+                    roles.append((label, stem, stage.git_blob_id(data)))
+                    images[path] = image
+            total.unlink()
+            reviewed = dict(model=stage.git_blob_id(model.read_bytes()),
+                            renderer=stage.git_blob_id(renderer.read_bytes()), textures=roles)
+            out = Path(tmp) / "moose.zip"
+            rig = stage.PREFIX + "moddedmc/mob_models/moose.json"
+            with patch.dict(spec, reviewed):
+                stage.stage_source_rig(root, out, "moose")
+                with ZipFile(out) as current, ZipFile(old_mode) as old:
+                    self.assertEqual(set(current.namelist()), set(images) | {rig})
+                    self.assertEqual(len(current.namelist()), 5)
+                    self.assertEqual(json.loads(current.read(rig)), json.loads(old.read(rig)))
+                    for path, original in images.items():
+                        self.assertEqual(current.read(path), original.read_bytes())
+                good = out.read_bytes()
+                for original in (model, renderer, *images.values()):
+                    with self.subTest(input=original.name):
+                        prior = original.read_bytes()
+                        original.write_bytes(prior + b"wrong version")
+                        with self.assertRaisesRegex(ValueError, "wrong release"):
+                            stage.stage_source_rig(root, out, "moose")
+                        self.assertEqual(out.read_bytes(), good)
+                        original.write_bytes(prior)
 
     def test_bad_or_missing_input_never_replaces_pack(self):
         for why in ("changed", "absent", "escape", "big", "source"):

@@ -72,6 +72,21 @@ REVIEWED_VARIANT_RIGS = {
         ),
     },
 }
+# The older JAR mode already stages the Moose via SOURCE_RIGS. Source-only mode
+# verifies all six individual inputs without opening that JAR or unrelated files.
+REVIEWED_SOURCE_RIGS = {
+    **REVIEWED_VARIANT_RIGS,
+    "moose": {
+        "class": "Moose", "model": "8c173e45dffc1a7ed60ffd96bb08444d7b628da8",
+        "renderer": "80e90e3b6b69a24ce7230a341c03f94c9932bad5",
+        "textures": (
+            ("base", "moose", "4bc81cd1c6e6d4fdf5f5dc34f989986823f8cbcb"),
+            ("antlered", "moose_antlered", "542fefe939e594b59004d465dd127017b457e0fd"),
+            ("snowy", "moose_snowy", "fd25da84eebbaf8270f990fe6844f394dd37d60f"),
+            ("snowy_antlered", "moose_snowy_antlered", "36aef9566b6cb725d450ac6c5a08e4abd53dd9e6"),
+        ),
+    },
+}
 RESOURCE_PATH = re.compile(r"[a-z0-9_.-]+(?:/[a-z0-9_.-]+)*")
 
 
@@ -101,6 +116,14 @@ def checked_java(path, digest):
     return data.decode("utf-8")
 
 
+def bind_moose_coat(data):
+    # The first texture is the plain base. Snow is a second material, not a replacement.
+    _, antlered, snowy, snowy_antlered = data["textures"]
+    data["shadow_radius"] = 0.8
+    data["variant_textures"] = {"antlered": antlered}
+    data["overlay_textures"] = {"snowy": snowy, "snowy_antlered": snowy_antlered}
+
+
 def emit_variant_rig(kind, rig, output, model, renderer, textures, load_texture, all_assets):
     """Generate one descriptor from verified source roles without traversing unrelated assets."""
     cls = rig["class"]
@@ -109,10 +132,13 @@ def emit_variant_rig(kind, rig, output, model, renderer, textures, load_texture,
     data = model_data(text, cls, tuple(stem for _, stem, _ in rig["textures"]))
     if kind == "lobster":
         data["cycles"] = lobster_cycles(data["parts"])
-    data["shadow_radius"] = rig["shadow"]
-    data["variant_textures"] = {
-        label: path for (label, _, _), path in zip(rig["textures"], data["textures"], strict=True)
-    }
+    if kind == "moose":
+        bind_moose_coat(data)
+    else:
+        data["shadow_radius"] = rig["shadow"]
+        data["variant_textures"] = {
+            label: path for (label, _, _), path in zip(rig["textures"], data["textures"], strict=True)
+        }
     for path, (_, _, digest) in zip(textures, rig["textures"], strict=True):
         texture = load_texture(path)
         if git_blob_id(texture) != digest:
@@ -145,9 +171,9 @@ def stage_variant_rigs(source, output, names, source_root, all_assets):
 def stage_source_rig(source_root: Path, destination: Path, kind: str) -> None:
     """Read only the reviewed species' source files and PNGs, without requiring a JAR."""
     root = source_root.resolve(strict=True)
-    if kind not in REVIEWED_VARIANT_RIGS:
+    if kind not in REVIEWED_SOURCE_RIGS:
         raise ValueError("unreviewed species")
-    rig = REVIEWED_VARIANT_RIGS[kind]
+    rig = REVIEWED_SOURCE_RIGS[kind]
     cls = rig["class"]
 
     def input_file(relative, limit):
@@ -427,11 +453,7 @@ def stage(jar: Path, destination: Path, source_root: Path | None = None,
                         model = source_root / SOURCE_MODELS / f"Model{class_name}.java"
                         data = model_data(model.read_text(encoding="utf-8"), class_name, textures)
                         if kind == "moose":
-                            # RenderMoose 1.22.9 draws snow over the selected base texture.
-                            data["shadow_radius"] = 0.8
-                            data["variant_textures"] = {"antlered": data["textures"][1]}
-                            data["overlay_textures"] = dict(zip(("snowy", "snowy_antlered"),
-                                                                data["textures"][2:], strict=True))
+                            bind_moose_coat(data)
                         elif kind == "gazelle":
                             data["scale"] = 0.8
                         elif kind == "roadrunner":
@@ -470,7 +492,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--jar", type=Path, help="matching original release JAR")
-    mode.add_argument("--rig-only", choices=sorted(REVIEWED_VARIANT_RIGS),
+    mode.add_argument("--rig-only", choices=sorted(REVIEWED_SOURCE_RIGS),
                       help="stage only this reviewed rig and its textures from --source, without reading a JAR")
     parser.add_argument("--out", required=True, type=Path)
     parser.add_argument("--source", type=Path, help="matching 1.22.9 source checkout for model data")
