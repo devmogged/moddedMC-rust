@@ -93,6 +93,15 @@ impl ClientSlot {
     }
 }
 
+impl Drop for ClientSlot {
+    fn drop(&mut self) {
+        // Unix flock belongs to the shared open-file description; a concurrently spawned
+        // process or cloned descriptor can keep it alive briefly after this File closes.
+        // Release the slot at the actual owning guard's lifetime, not the last FD close.
+        let _ = self._file.unlock();
+    }
+}
+
 fn slot_path(root: &Path, index: usize) -> PathBuf {
     if index == 0 {
         root.join(SLOT_FILE)
@@ -505,6 +514,26 @@ mod tests {
             let third = ClientSlot::acquire_in(dir.path(), 1, false);
             assert!(third.is_ok());
         }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn releasing_client_slot_unlocks_even_while_an_inherited_descriptor_remains()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let dir = tempfile::tempdir()?;
+        let first = ClientSlot::acquire_in(dir.path(), 1, false).map_err(io::Error::other)?;
+        // dup/fork can share the original open-file description, even if CLOEXEC closes
+        // the inherited descriptor shortly afterward. This is a deterministic control.
+        let inherited = first._file.try_clone()?;
+        assert!(ClientSlot::acquire_in(dir.path(), 1, false).is_err());
+        drop(first);
+        let second = ClientSlot::acquire_in(dir.path(), 1, false).map_err(io::Error::other)?;
+        assert!(inherited.metadata()?.is_file());
+        drop(inherited);
+        assert!(ClientSlot::acquire_in(dir.path(), 1, false).is_err());
+        drop(second);
+        assert!(ClientSlot::acquire_in(dir.path(), 1, false).is_ok());
+        Ok(())
     }
 
     #[test]
