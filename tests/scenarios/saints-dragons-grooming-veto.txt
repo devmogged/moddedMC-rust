@@ -1,0 +1,50 @@
+# Requires the non-shipping pack-dev example saints_grooming_veto as -Exe.
+# Do not run on a production server; it intentionally vetoes a named drop in one fixture pen.
+# 0.9.88 DragonLootTables.dropGroomingLoot rolls once and replaces the
+# count of every result with the same brush yield. Plucking is independent.
+mods target/mods/saints-dragons.mmc
+datapack tests/scenarios/saints-dragons-fixtures/grooming grooming
+start
+cmd datapack enable "file/grooming" last
+await 10 Loaded datapack 'grooming'
+stop
+start
+await 30 moddedmc: loaded saints-dragons
+cmd difficulty normal
+cmd time set midnight
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024 1034 1034
+await-cmd 40 ^Test passed$ && execute if loaded 1025 200 1025
+cmd fill 1024 199 1024 1034 199 1034 minecraft:stone
+cmd fill 1024 200 1024 1034 208 1034 minecraft:air
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 1027.5 200 1029.5 180 0
+await 10 Teleported tester
+cmd summon minecraft:ravager 1027.5 200 1027.5 {UUID:[I;114,225,336,447],Tags:["grooming"],CustomName:"Ember",Health:63f,PersistenceRequired:1b,NoAI:1b,data:{moddedmc:{mob:"saintsdragons:cindervane"}}}
+cmd item replace entity tester hotbar.0 with saintsdragons:creative_dragon_tame_meal
+bot hotbar 0
+bot expect entity-within 15 minecraft:ravager near 1027.5 200 1027.5 within 1 count 1
+await 20 \[bot\] expect entity ok minecraft:ravager
+bot use-entity ravager 1027.5 200 1027.5 main
+await 10 Dragon tamed
+cmd gamemode survival tester
+cmd item replace entity tester weapon.offhand with saintsdragons:golden_dragon_brush[minecraft:damage=4,minecraft:custom_data={Marker:3783}]
+await-cmd 10 ^Test passed && execute if data entity tester Inventory[{Slot:-106b,id:"saintsdragons:golden_dragon_brush"}]
+bot use-entity ravager 1027.5 200 1027.5 off
+await 12 SAINTS_FIXTURE diamond spawn reached listener
+await 12 SAINTS_FIXTURE veto one emerald after first output
+# Both previously emitted diamond and refused emerald must be absent from world and inventory.
+await-cmd 8 ^Test passed && execute unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald"}}] unless data entity tester Inventory[{id:"minecraft:diamond"}] unless data entity tester Inventory[{id:"minecraft:emerald"}]
+await-cmd 8 following entity data: 4($|\s) && data get entity tester Inventory[{Slot:-106b}].components."minecraft:damage"
+await-cmd 8 following entity data: 3783($|\s) && data get entity tester Inventory[{Slot:-106b}].components."minecraft:custom_data".Marker
+# Same actor and same offhand brush, no resets/commands: immediate retry can pay exactly once.
+bot use-entity ravager 1027.5 200 1027.5 off
+await 10 Brushed off (6|7|8|9|10) scales\.
+await-cmd 8 ^Test passed && execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}}] if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald"}}]
+await-cmd 8 following entity data: 5($|\s) && data get entity tester Inventory[{Slot:-106b}].components."minecraft:damage"
+await-cmd 8 following entity data: 3783($|\s) && data get entity tester Inventory[{Slot:-106b}].components."minecraft:custom_data".Marker
+reject-log (?i)panicked|failed to register|\[bot\] error|Some grooming drops were blocked
+bot quit
+stop
