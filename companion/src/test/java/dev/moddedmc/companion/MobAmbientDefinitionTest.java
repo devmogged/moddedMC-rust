@@ -31,6 +31,11 @@ class MobAmbientDefinitionTest {
         assertEquals(MobModels.MaterialMode.TRANSLUCENT, legacy.overlayMode());
         assertEquals(net.minecraft.client.renderer.rendertype.RenderTypes.entityTranslucent(texture),
                 legacy.overlayMode().renderType(texture));
+        var previousConstructor = new MobModels.Definition(legacy.model(), legacy.texture(), legacy.variants(),
+                legacy.overlays(), legacy.scale(), legacy.hidden(), legacy.variantHidden(), legacy.baseParts(),
+                legacy.materials(), legacy.scatter(), legacy.overlayAttachments(), legacy.shadowRadius(),
+                legacy.ambientParticles());
+        assertEquals(MobModels.MaterialMode.TRANSLUCENT, previousConstructor.overlayMode());
         json.addProperty("overlay_mode", "cutout");
         var cutout = MobModels.parse(json);
         assertEquals(texture, cutout.overlays().get("markings"));
@@ -45,6 +50,21 @@ class MobAmbientDefinitionTest {
         json.addProperty("overlay_mode", "cutout");
         json.remove("overlay_textures");
         assertThrows(IllegalArgumentException.class, () -> MobModels.parse(json));
+        json.add("overlay_textures", JsonParser.parseString("{}"));
+        assertThrows(IllegalArgumentException.class, () -> MobModels.parse(json));
+        json.remove("overlay_mode");
+        assertEquals(MobModels.MaterialMode.TRANSLUCENT, MobModels.parse(json).overlayMode());
+    }
+
+    @Test void existingNamedMaterialRenderTypesStayUnchanged() {
+        var texture = Identifier.parse("example:textures/entity/variant.png");
+        var parts = java.util.Set.of("head");
+        assertEquals(net.minecraft.client.renderer.rendertype.RenderTypes.entityTranslucent(texture),
+                new MobModels.Material(texture, MobModels.MaterialMode.TRANSLUCENT, parts, null, null).renderType());
+        assertEquals(net.minecraft.client.renderer.rendertype.RenderTypes.eyes(texture),
+                new MobModels.Material(texture, MobModels.MaterialMode.EMISSIVE, parts, null, null).renderType());
+        assertEquals(net.minecraft.client.renderer.rendertype.RenderTypes.entityCutout(texture),
+                new MobModels.Material(texture, MobModels.MaterialMode.CUTOUT, parts, null, null).renderType());
     }
 
     @Test void optionalShadowRadiusIsAbsoluteAndBounded() {

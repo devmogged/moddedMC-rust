@@ -1,0 +1,144 @@
+# Actual registered components on a Survival player and one genuine out-of-old-range hit.
+# Startup only; source config reload, critical bonus and UI are separate.
+mods target/mods/saints-dragons.mmc
+config-file ../fixtures/saints-dragons-dragonheart-startup/tools_and_armor.toml saints-dragons/server/tools_and_armor.toml
+start
+expect loaded saints-dragons
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024 1055 1039
+await-cmd 40 ^Test passed$ && execute if loaded 1027 120 1037
+cmd fill 1024 119 1024 1041 119 1039 minecraft:stone
+await 30 Successfully filled|No blocks were filled
+cmd fill 1024 120 1024 1041 125 1039 minecraft:air
+await 30 Successfully filled|No blocks were filled
+botstart tester
+await 30 \[bot\] joined as tester
+bot physics on
+cmd gamemode survival tester
+cmd tp tester 1027.5 120 1027.5 0 0
+await 10 Teleported tester
+await-cmd 20 ^Test passed(?:\. Count: 1)?$ && execute if entity @a[name=tester,gamemode=survival,nbt={OnGround:1b}]
+cmd effect clear tester
+await-cmd 10 ^Test passed$ && execute unless data entity tester active_effects[0]
+await-cmd 10 ^The base value of attribute Attack Damage for entity tester is 1(?:\.0+)?$ && attribute tester minecraft:attack_damage base get
+await-cmd 10 ^The base value of attribute Attack Speed for entity tester is 4(?:\.0+)?$ && attribute tester minecraft:attack_speed base get
+await-cmd 10 ^The base value of attribute Entity Interaction Range for entity tester is 3(?:\.0+)?$ && attribute tester minecraft:entity_interaction_range base get
+cmd item replace entity tester hotbar.0 with saintsdragons:blood_tempest_katana
+await 10 Replaced a slot on tester
+bot hotbar 1
+await 10 \[bot\] did: hotbar 1
+bot hotbar 0
+await 10 \[bot\] did: hotbar 0
+await-cmd 10 ^Test passed$ && execute if data entity tester {SelectedItemSlot:0}
+await-cmd 10 ^Test passed(?:\. Count: 1)?$ && execute if entity @a[name=tester,nbt={SelectedItemSlot:0,Inventory:[{Slot:0b,id:"saintsdragons:blood_tempest_katana",count:1}]}]
+await-cmd 10 ^The value of attribute Attack Damage for entity tester is 6\.50*$ && attribute tester minecraft:attack_damage get
+await-cmd 10 ^The value of attribute Attack Speed for entity tester is 2(?:\.0+)?$ && attribute tester minecraft:attack_speed get
+await-cmd 10 ^The value of attribute Entity Interaction Range for entity tester is 2\.50*$ && attribute tester minecraft:entity_interaction_range get
+cmd item replace entity tester hotbar.0 with minecraft:air
+await 10 Replaced a slot on tester
+cmd item replace entity tester weapon.offhand with saintsdragons:blood_tempest_katana
+await 10 Replaced a slot on tester
+bot hotbar 1
+await 10 \[bot\] did: hotbar 1
+bot hotbar 0
+await 10 \[bot\] did: hotbar 0
+await-cmd 10 ^Test passed$ && execute if data entity tester {SelectedItemSlot:0}
+await-cmd 10 ^Test passed(?:\. Count: 1)?$ && execute if entity @a[name=tester,nbt={SelectedItemSlot:0,Inventory:[{Slot:-106b,id:"saintsdragons:blood_tempest_katana",count:1}],equipment:{offhand:{id:"saintsdragons:blood_tempest_katana",count:1}}}] unless entity @a[name=tester,nbt={Inventory:[{Slot:0b}]}]
+await-cmd 10 ^The value of attribute Attack Damage for entity tester is 1(?:\.0+)?$ && attribute tester minecraft:attack_damage get
+await-cmd 10 ^The value of attribute Attack Speed for entity tester is 4(?:\.0+)?$ && attribute tester minecraft:attack_speed get
+await-cmd 10 ^The value of attribute Entity Interaction Range for entity tester is 3(?:\.0+)?$ && attribute tester minecraft:entity_interaction_range get
+cmd item replace entity tester weapon.offhand with minecraft:air
+await 10 Replaced a slot on tester
+cmd item replace entity tester hotbar.0 with saintsdragons:dragonlord_sword
+await 10 Replaced a slot on tester
+bot hotbar 1
+await 10 \[bot\] did: hotbar 1
+bot hotbar 0
+await 10 \[bot\] did: hotbar 0
+await-cmd 10 ^Test passed$ && execute if data entity tester {SelectedItemSlot:0}
+await-cmd 10 ^Test passed(?:\. Count: 1)?$ && execute if entity @a[name=tester,nbt={SelectedItemSlot:0,Inventory:[{Slot:0b,id:"saintsdragons:dragonlord_sword",count:1}]}]
+await-cmd 10 ^The value of attribute Attack Damage for entity tester is 11\.250*$ && attribute tester minecraft:attack_damage get
+await-cmd 10 ^The value of attribute Attack Speed for entity tester is 2\.250*$ && attribute tester minecraft:attack_speed get
+await-cmd 10 ^The value of attribute Entity Interaction Range for entity tester is 10\.50*$ && attribute tester minecraft:entity_interaction_range get
+cmd item replace entity tester hotbar.0 with minecraft:air
+await 10 Replaced a slot on tester
+cmd item replace entity tester weapon.offhand with saintsdragons:dragonlord_sword
+await 10 Replaced a slot on tester
+bot hotbar 1
+await 10 \[bot\] did: hotbar 1
+bot hotbar 0
+await 10 \[bot\] did: hotbar 0
+await-cmd 10 ^Test passed$ && execute if data entity tester {SelectedItemSlot:0}
+await-cmd 10 ^Test passed(?:\. Count: 1)?$ && execute if entity @a[name=tester,nbt={SelectedItemSlot:0,Inventory:[{Slot:-106b,id:"saintsdragons:dragonlord_sword",count:1}],equipment:{offhand:{id:"saintsdragons:dragonlord_sword",count:1}}}] unless entity @a[name=tester,nbt={Inventory:[{Slot:0b}]}]
+await-cmd 10 ^The value of attribute Attack Damage for entity tester is 1(?:\.0+)?$ && attribute tester minecraft:attack_damage get
+await-cmd 10 ^The value of attribute Attack Speed for entity tester is 4(?:\.0+)?$ && attribute tester minecraft:attack_speed get
+await-cmd 10 ^The value of attribute Entity Interaction Range for entity tester is 3(?:\.0+)?$ && attribute tester minecraft:entity_interaction_range get
+cmd item replace entity tester weapon.offhand with minecraft:air
+await 10 Replaced a slot on tester
+# Existing Worldroot settings remain separate and ordinary Diamond unchanged.
+cmd item replace entity tester hotbar.0 with saintsdragons:worldroot_sword
+await 10 Replaced a slot on tester
+bot hotbar 1
+await 10 \[bot\] did: hotbar 1
+bot hotbar 0
+await 10 \[bot\] did: hotbar 0
+await-cmd 10 ^Test passed$ && execute if data entity tester {SelectedItemSlot:0}
+await-cmd 10 ^The value of attribute Attack Damage for entity tester is 18\.50*$ && attribute tester minecraft:attack_damage get
+await-cmd 10 ^The value of attribute Entity Interaction Range for entity tester is 3(?:\.0+)?$ && attribute tester minecraft:entity_interaction_range get
+cmd item replace entity tester hotbar.0 with minecraft:diamond_sword
+await 10 Replaced a slot on tester
+bot hotbar 1
+await 10 \[bot\] did: hotbar 1
+bot hotbar 0
+await 10 \[bot\] did: hotbar 0
+await-cmd 10 ^Test passed$ && execute if data entity tester {SelectedItemSlot:0}
+await-cmd 10 ^The value of attribute Attack Damage for entity tester is 7(?:\.0+)?$ && attribute tester minecraft:attack_damage get
+await-cmd 10 ^The value of attribute Entity Interaction Range for entity tester is 3(?:\.0+)?$ && attribute tester minecraft:entity_interaction_range get
+# The Golem is outside the former effective 7+1 reach including its hitbox,
+# but within the configured 10.5+1. Fire resistance keeps the hit isolated.
+cmd summon minecraft:iron_golem 1027.5 120 1037.5 {NoAI:1b,PersistenceRequired:1b,Tags:["sd_reach_target"]}
+await 10 Summoned new Iron Golem
+cmd effect give @e[tag=sd_reach_target,limit=1] minecraft:fire_resistance 30 0 true
+cmd attribute @e[tag=sd_reach_target,limit=1] minecraft:armor base set 0
+cmd attribute @e[tag=sd_reach_target,limit=1] minecraft:knockback_resistance base set 1
+await-cmd 10 following entity data: 100(?:\.0+)?f$ && data get entity @e[tag=sd_reach_target,limit=1] Health
+await-cmd 10 ^Test passed(?:\. Count: 1)?$ && execute if entity @e[tag=sd_reach_target,x=1027.5,y=120,z=1037.5,distance=..0.2]
+await-cmd 10 ^Test passed(?:\. Count: 1)?$ && execute if entity @a[name=tester,x=1027.5,y=120,z=1027.5,distance=..0.2,nbt={OnGround:1b}]
+cmd item replace entity tester hotbar.0 with saintsdragons:dragonlord_sword
+await 10 Replaced a slot on tester
+bot hotbar 1
+await 10 \[bot\] did: hotbar 1
+bot hotbar 0
+await 10 \[bot\] did: hotbar 0
+await-cmd 10 ^Test passed$ && execute if data entity tester {SelectedItemSlot:0}
+await-cmd 10 ^The value of attribute Attack Damage for entity tester is 11\.250*$ && attribute tester minecraft:attack_damage get
+await-cmd 10 ^The value of attribute Entity Interaction Range for entity tester is 10\.50*$ && attribute tester minecraft:entity_interaction_range get
+bot expect entity-within 20 minecraft:iron_golem near 1027.5 120 1037.5 within 0.5 count 1
+await 25 \[bot\] expect entity ok
+wait 1.5
+bot attack iron_golem 1027.5 120 1037.5
+await 10 \[bot\] did: attack
+wait 0.65
+await-cmd 10 following entity data: 88\.750*f$ && data get entity @e[tag=sd_reach_target,limit=1] Health
+# The old server must still make a genuine ordinary close hit with this weapon.
+# Remove the first witness and use another fresh fire-resistant stationary target.
+cmd kill @e[tag=sd_reach_target,limit=1]
+await 10 Killed
+cmd summon minecraft:iron_golem 1027.5 120 1030.5 {NoAI:1b,PersistenceRequired:1b,Tags:["sd_near_target"]}
+await 10 Summoned new Iron Golem
+cmd effect give @e[tag=sd_near_target,limit=1] minecraft:fire_resistance 30 0 true
+cmd attribute @e[tag=sd_near_target,limit=1] minecraft:armor base set 0
+cmd attribute @e[tag=sd_near_target,limit=1] minecraft:knockback_resistance base set 1
+await-cmd 10 following entity data: 100(?:\.0+)?f$ && data get entity @e[tag=sd_near_target,limit=1] Health
+await-cmd 10 ^Test passed(?:\. Count: 1)?$ && execute if entity @a[name=tester,x=1027.5,y=120,z=1027.5,distance=..0.2,nbt={OnGround:1b}]
+bot expect entity-within 20 minecraft:iron_golem near 1027.5 120 1030.5 within 0.5 count 1
+await 25 \[bot\] expect entity ok
+wait 1.5
+bot attack iron_golem 1027.5 120 1030.5
+await 10 \[bot\] did: attack
+wait 0.65
+await-cmd 10 following entity data: 88\.750*f$ && data get entity @e[tag=sd_near_target,limit=1] Health
+bot quit
+stop
+reject-log (?i)panicked|failed to register|\[bot\] error

@@ -152,6 +152,7 @@ fn states() -> Option<&'static States> {
 }
 
 pub fn start(content: Content) -> Result<(), InterfaceUnavailable> {
+    moddedmc_api::items::require_block_defaults()?;
     content.require_state_shapes()?;
     content.require_block_entityless()?;
     content.require_block_itemless()?;
@@ -225,6 +226,19 @@ pub fn register(content: Content, registry: &mut Registry<'_>) -> Result<(), Reg
             },
             None,
         )?;
+        if kind == RICE {
+            // Rice is the owned block item and supplies two villager food points.
+            // Rice panicles can be picked up, but provide no food component.
+            let defaults = fastnbt::nbt!({
+                "id": "minecraft:paper", "count": 1i32,
+                "components": {"minecraft:villager_food": {"nutrition": 2i32}}
+            });
+            let bytes =
+                fastnbt::to_bytes(&defaults).map_err(|_| RegistrationError::InvalidDefinition)?;
+            moddedmc_api::items::require_block_defaults()
+                .map_err(|_| RegistrationError::InvalidDefinition)?
+                .set(registry, NAMES[RICE], &bytes)?;
+        }
         // Age, rope and support are block state properties. No crop stores a block entity.
         content.set_block_entityless(registry, NAMES[kind])?;
         // Rice already has the same block and item ID.
@@ -648,7 +662,6 @@ fn check_support(world: World<'_>, tick: u64, events: &[ContentEvent]) {
     crate::rope_fence::tick(world, events);
     crate::soil::tick(world, events);
     crate::pies::tick(world, events);
-    crate::tatami::tick(world, events);
     crate::decor::update_signal_smoke(world, events);
     crate::wild::tick(world, events);
     crate::board::tick(world, events);

@@ -256,6 +256,288 @@ class TestStructures(unittest.TestCase):
         self.assertIn("unavailable engine resource", row["review"]["demo/tags/worldgen/biome/temperate.json"])
         self.assertEqual(row["review"]["demo/loot_table/missing.json"], "missing definition")
 
+    def test_generated_static_template_leaf_is_hashed_and_dynamic_override_wins(self):
+        relative = Path("crates/pumpkin-data/src/generated/structure_template.rs")
+        raw = (structures.ASSETS.parent / relative).read_bytes()
+        asset = self.root / "engine" / relative
+        asset.parent.mkdir(parents=True)
+        assets = self.root / "engine/assets"
+        assets.mkdir()
+        member = "minecraft/structure/ruined_portal/portal_1.nbt"
+        loc = "minecraft:ruined_portal/portal_1"
+        rows = data()
+        rows["worldgen/template_pool/square.json"]["elements"].extend(pool(loc)["elements"])
+        release = self.jar("static-template-leaf.jar", rows)
+        with patch.object(structures, "ASSETS", assets):
+            missing, _ = structures.inspect(release)
+            self.assertIn("unavailable pinned engine static template registry",
+                          missing["sets"][0]["review"]["demo/worldgen/template_pool/square.json"])
+            asset.write_bytes(raw)
+            names, digest = structures.native_template_registry()
+            self.assertIn(loc, names)
+            self.assertEqual(digest, hashlib.sha256(raw).hexdigest())
+            report, files = structures.inspect(release)
+            row, = report["sets"]
+            self.assertNotIn("review", row)
+            self.assertIn(member, row["engine"])
+            self.assertNotIn(member, row["templates"])
+            self.assertEqual(report["engine_resources"][member], digest)
+            output = self.root / "static-template-leaf.zip"
+            structures.stage(output, release, report, files)
+            with zipfile.ZipFile(output) as archive:
+                self.assertNotIn("data/" + member, archive.namelist())
+                self.assertEqual(archive.read("data/demo/structure/square.nbt"),
+                                 rows["structures/square.nbt"])
+            asset.write_bytes(raw.replace(b"\r\n", b"\n").replace(b"\n", b"\r\n"))
+            windows_report, windows_files = structures.inspect(release)
+            self.assertNotIn("review", windows_report["sets"][0])
+            self.assertEqual(windows_report["engine_resources"][member],
+                             hashlib.sha256(asset.read_bytes()).hexdigest())
+            windows_dest = self.root / "static-template-crlf.zip"
+            structures.stage(windows_dest, release, windows_report, windows_files)
+            asset.write_bytes(raw + b"\n")
+            drift = self.root / "static-template-drift.zip"
+            with self.assertRaisesRegex(ValueError, "engine dependency changed"):
+                structures.stage(drift, release, report, files)
+            self.assertFalse(drift.exists())
+
+            marker = b'"minecraft:ruined_portal/portal_1",'
+            self.assertIn(marker, raw)
+            for mutated in (raw.replace(marker, b'"minecraft:ruined_portal/portal_10",', 1),
+                            raw.replace(b".map(|i| &TEMPLATES[i])",
+                                        b".map(|i| &TEMPLATES[0])", 1),
+                            raw.replace(b"    StaticStructureTemplate {",
+                                        b"    UnknownStructureTemplate {", 1),
+                            raw.replace(b'static PACKED_BLOCKS : & [u8] = b"',
+                                        b'static PACKED_BLOCKS : & [u8] = include_bytes!("', 1)):
+                asset.write_bytes(mutated)
+                invalid, _ = structures.inspect(release)
+                self.assertIn("invalid pinned engine static template registry",
+                              invalid["sets"][0]["review"]["demo/worldgen/template_pool/square.json"])
+            asset.write_bytes(raw)
+            rows["worldgen/template_pool/square.json"]["elements"][-1]["element"]["location"] += "_unknown"
+            unknown, _ = structures.inspect(self.jar("unknown-static-template.jar", rows))
+            self.assertIn("unavailable engine resource",
+                          unknown["sets"][0]["review"]["demo/worldgen/template_pool/square.json"])
+            rows["worldgen/template_pool/square.json"]["elements"][-1]["element"]["location"] = loc
+            port = self.root / "static-template-port"
+            for path, (_, data_bytes) in release.data.items():
+                dest = port / "resources/data" / path
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                dest.write_bytes(data_bytes)
+            for local_member in (member, member.replace("/structure/", "/structures/", 1)):
+                local_template = port / "resources/data" / local_member
+                local_template.parent.mkdir(parents=True, exist_ok=True)
+                local_template.write_bytes(template("demo:inn"))
+                local, local_files = structures.inspect(release, port=port)
+                self.assertIn("local template absent from verified release",
+                              local["sets"][0]["review"]["demo/worldgen/template_pool/square.json"])
+                self.assertNotIn(member, local["sets"][0]["engine"])
+                rejected = self.root / "local-only-template.zip"
+                with self.assertRaisesRegex(ValueError, "unresolved"):
+                    structures.stage(rejected, release, local, local_files)
+                self.assertFalse(rejected.exists())
+                local_template.unlink()
+            restored, _ = structures.inspect(release, port=port)
+            self.assertNotIn("review", restored["sets"][0])
+            self.assertIn(member, restored["sets"][0]["engine"])
+
+            # A present exact authored template must be traversed and staged,
+            # even when the pinned native registry has the same key.
+            override_path = self.root / "dynamic-template-override.jar"
+            override = template("demo:inn")
+            with zipfile.ZipFile(override_path, "w") as archive:
+                for path, value in rows.items():
+                    archive.writestr("data/demo/" + path, value if isinstance(value, bytes) else json.dumps(value))
+                archive.writestr("data/" + member, override)
+            replacement = Release(override_path, normalize=False)
+            replaced, files = structures.inspect(replacement)
+            row, = replaced["sets"]
+            self.assertNotIn("review", row)
+            self.assertIn(member, row["templates"])
+            self.assertNotIn(member, row["engine"])
+            output = self.root / "dynamic-template-replacement.zip"
+            structures.stage(output, replacement, replaced, files)
+            with zipfile.ZipFile(output) as archive:
+                self.assertEqual(archive.read("data/" + member), override)
+            # The malformed override cannot quietly fall back to compiled data.
+            with zipfile.ZipFile(override_path, "w") as archive:
+                for path, value in rows.items():
+                    archive.writestr("data/demo/" + path, value if isinstance(value, bytes) else json.dumps(value))
+                archive.writestr("data/" + member, b"invalid NBT")
+            broken, files = structures.inspect(Release(override_path, normalize=False))
+            row, = broken["sets"]
+            self.assertIn(member, row["review"])
+            self.assertNotIn(member, row["engine"])
+            output = self.root / "broken-dynamic-template.zip"
+            with self.assertRaisesRegex(ValueError, "unresolved"):
+                structures.stage(output, Release(override_path, normalize=False), broken, files)
+            self.assertFalse(output.exists())
+
+    def test_generated_static_biomes_and_tags_are_exact_optional_and_required_leaves(self):
+        biome_rel = Path("crates/pumpkin-data/src/generated/biome.rs")
+        tag_rel = Path("crates/pumpkin-data/src/generated/tag.rs")
+        biome_bytes = (structures.ASSETS.parent / biome_rel).read_bytes()
+        tag_bytes = (structures.ASSETS.parent / tag_rel).read_bytes()
+        loader_rel = Path("crates/pumpkin-world/src/generation/worldgen_overrides.rs")
+        loader_bytes = (structures.ASSETS.parent / loader_rel).read_bytes()
+        fake = self.root / "engine"
+        assets = fake / "assets"
+        assets.mkdir(parents=True)
+        biome_source, tag_source = fake / biome_rel, fake / tag_rel
+        biome_source.parent.mkdir(parents=True)
+        biome_source.write_bytes(biome_bytes)
+        tag_source.write_bytes(tag_bytes)
+        loader_source = fake / loader_rel
+        loader_source.parent.mkdir(parents=True)
+        loader_source.write_bytes(loader_bytes)
+        # Unlike a raw data dump, a tracked generated engine does not need
+        # standalone Minecraft biome files in assets/datapack.
+        (self.root / "minecraft/worldgen/biome/plains.json").unlink()
+        rows = data()
+        members = [
+            "minecraft:plains", "#minecraft:has_structure/ruined_portal_standard",
+            dict(id="minecraft:desert", required=False),
+            dict(id="#c:is_floral", required=False),
+            dict(id="minecraft:not_a_biome", required=False),
+            dict(id="#c:not_a_biome_tag", required=False),
+            dict(id="demo:absent", required=False),
+        ]
+        rows["tags/worldgen/biome/temperate.json"]["values"] = members
+        release = self.jar("generated-biomes.jar", rows)
+        plains = "minecraft/worldgen/biome/plains.json"
+        desert = "minecraft/worldgen/biome/desert.json"
+        portal = "minecraft/tags/worldgen/biome/has_structure/ruined_portal_standard.json"
+        floral = "c/tags/worldgen/biome/is_floral.json"
+        with patch.object(structures, "ASSETS", assets):
+            biomes = structures.native_biome_registry()
+            tags, tag_digest = structures.native_biome_tag_registry(biomes)
+            self.assertIn("minecraft:plains", biomes[0])
+            self.assertIn("minecraft:desert", biomes[0])
+            self.assertIn("minecraft:has_structure/ruined_portal_standard", tags)
+            self.assertIn("c:is_floral", tags)
+            report, files = structures.inspect(release)
+            row, = report["sets"]
+            self.assertNotIn("review", row)
+            self.assertEqual(set(row["engine"]), {plains, desert, portal, floral})
+            provenance = hashlib.sha256(biome_bytes).digest() + hashlib.sha256(loader_bytes).digest()
+            for path in (plains, desert):
+                self.assertEqual(report["engine_resources"][path], hashlib.sha256(provenance).hexdigest())
+            for path in (portal, floral):
+                self.assertEqual(report["engine_resources"][path], tag_digest)
+            dest = self.root / "generated-biomes.zip"
+            structures.stage(dest, release, report, files)
+            with zipfile.ZipFile(dest) as archive:
+                self.assertTrue(all("data/" + path not in archive.namelist()
+                                    for path in row["engine"]))
+            # Actual generated lookup grammar is line-ending independent,
+            # while the receipt still binds exact source bytes.
+            pinned_sources = ((biome_source, biome_bytes), (tag_source, tag_bytes),
+                              (loader_source, loader_bytes))
+            for source, original in pinned_sources:
+                source.write_bytes(original.replace(b"\r\n", b"\n").replace(b"\n", b"\r\n"))
+            crlf, crlf_files = structures.inspect(release)
+            self.assertNotIn("review", crlf["sets"][0])
+            self.assertEqual(set(crlf["sets"][0]["engine"]), {plains, desert, portal, floral})
+            structures.stage(self.root / "generated-biomes-crlf.zip", release, crlf, crlf_files)
+            for source, original in pinned_sources:
+                source.write_bytes(original)
+            # Each generated data file belongs to the typed tag receipt.
+            for source, original in pinned_sources:
+                source.write_bytes(original + b"\n")
+                dest = self.root / ("changed-" + source.name + ".zip")
+                with self.assertRaisesRegex(ValueError, "engine dependency changed"):
+                    structures.stage(dest, release, report, files)
+                self.assertFalse(dest.exists())
+                source.write_bytes(original)
+
+            # A present authored override is traversed, not replaced by a
+            # generated tag even when it is also a known native tag.
+            override = json.dumps(dict(values=["minecraft:plains"])).encode()
+            override_path = self.root / "overridden-generated-tag.jar"
+            with zipfile.ZipFile(override_path, "w") as archive:
+                for path, value in rows.items():
+                    archive.writestr("data/demo/" + path, value if isinstance(value, bytes) else json.dumps(value))
+                archive.writestr("data/" + floral, override)
+            replacement = Release(override_path, normalize=False)
+            replaced, files = structures.inspect(replacement)
+            row, = replaced["sets"]
+            self.assertNotIn("review", row)
+            self.assertIn(floral, row["resources"])
+            self.assertNotIn(floral, row["engine"])
+            dest = self.root / "authored-generated-tag.zip"
+            structures.stage(dest, replacement, replaced, files)
+            with zipfile.ZipFile(dest) as archive:
+                self.assertEqual(archive.read("data/" + floral), override)
+
+            # Optional known source override missing from --port is review,
+            # not permission to substitute its generated default.
+            port = self.root / "generated-biome-port"
+            for path, (_, data_bytes) in replacement.data.items():
+                if path == floral:
+                    continue
+                local = port / "resources/data" / path
+                local.parent.mkdir(parents=True, exist_ok=True)
+                local.write_bytes(data_bytes)
+            omitted, _ = structures.inspect(replacement, port=port)
+            row, = omitted["sets"]
+            self.assertEqual(row["review"][floral], "missing definition")
+            self.assertNotIn(floral, row["engine"])
+            local = port / "resources/data" / floral
+            local.parent.mkdir(parents=True, exist_ok=True)
+            local.write_bytes(override)
+            restored, _ = structures.inspect(replacement, port=port)
+            self.assertNotIn("review", restored["sets"][0])
+            self.assertIn(floral, restored["sets"][0]["resources"])
+
+            members.append("#minecraft:not_a_biome_tag")
+            unknown, _ = structures.inspect(self.jar("required-unknown-generated-tag.jar", rows))
+            self.assertIn("unavailable engine resource",
+                          unknown["sets"][0]["review"]["demo/tags/worldgen/biome/temperate.json"])
+            members.pop()
+            # A changed lookup or internally inconsistent ID table cannot
+            # attest even the optional generated membership.
+            self.assertIn(b".map(|idx| Self::ALL[idx])", biome_bytes)
+            biome_source.write_bytes(biome_bytes.replace(
+                b".map(|idx| Self::ALL[idx])", b".map(|idx| Self::ALL[0])", 1))
+            invalid, _ = structures.inspect(release)
+            self.assertIn("invalid pinned engine static biome registry",
+                          invalid["sets"][0]["review"]["demo/tags/worldgen/biome/temperate.json"])
+            biome_source.write_bytes(biome_bytes)
+            self.assertIn(b"Biome::from_name(entry)", loader_bytes)
+            loader_source.write_bytes(loader_bytes.replace(b"Biome::from_name(entry)",
+                                                            b'Biome::from_name("plains")', 1))
+            invalid, _ = structures.inspect(release)
+            self.assertIn("invalid pinned engine static biome fallback",
+                          invalid["sets"][0]["review"]["demo/tags/worldgen/biome/temperate.json"])
+            loader_source.write_bytes(loader_bytes)
+            self.assertIn(b"biome_ids(&structure.biomes)", loader_bytes)
+            loader_source.write_bytes(loader_bytes.replace(
+                b"biome_ids(&structure.biomes)", b"biome_ids(&HolderSetJson::Many(Vec::new()))", 1))
+            invalid, _ = structures.inspect(release)
+            self.assertIn("invalid pinned engine static biome fallback",
+                          invalid["sets"][0]["review"]["demo/tags/worldgen/biome/temperate.json"])
+            loader_source.write_bytes(loader_bytes)
+            self.assertIn(b"RegistryKey::WorldgenBiome => &WORLDGENBIOME_TAGS,", tag_bytes)
+            tag_source.write_bytes(tag_bytes.replace(
+                b"RegistryKey::WorldgenBiome => &WORLDGENBIOME_TAGS,",
+                b"RegistryKey::WorldgenBiome => &WORLDGENSTRUCTURE_TAGS,", 1))
+            invalid, _ = structures.inspect(release)
+            self.assertIn("invalid pinned engine static biome tag registry",
+                          invalid["sets"][0]["review"]["demo/tags/worldgen/biome/temperate.json"])
+            tag_source.write_bytes(tag_bytes)
+            marker = b"pub const MINECRAFT_HAS_STRUCTURE_RUINED_PORTAL_STANDARD: Tag = ("
+            offset = tag_bytes.index(marker)
+            end = tag_bytes.index(b"pub const ", offset + len(marker))
+            definition = tag_bytes[offset:end]
+            self.assertIn(b"3u16, 4u16", definition)
+            tag_source.write_bytes(tag_bytes[:offset] + definition.replace(
+                b"3u16, 4u16", b"2u16, 4u16", 1) + tag_bytes[end:])
+            invalid, _ = structures.inspect(release)
+            self.assertIn("invalid pinned engine static biome tag registry",
+                          invalid["sets"][0]["review"]["demo/tags/worldgen/biome/temperate.json"])
+            tag_source.write_bytes(tag_bytes)
+
     def test_minecraft_update_and_shared_dependency_reassignment(self):
         rows = data()
         rows["worldgen/structure_set/second.json"] = dict(
@@ -2683,6 +2965,139 @@ class TestStructures(unittest.TestCase):
             structures.stage(output, release, report, files)
         self.assertFalse(output.exists())
 
+    def test_connector_labels_and_deferred_unrelated_state_storage_keep_scope(self):
+        rows = data()
+        long_labels = (string("name", "a" * 300) + string("target", "demo:" + "b" * 600)
+                       + string("joint", "aligned"))
+        # Ordinary UTF-8 supplementary characters are unrelated block data,
+        # not a Java modified-UTF decoding requirement for connector labels.
+        unrelated_utf8 = b"\x08" + name("name") + struct.pack(">H", 4) + b"\xf0\x9f\x98\x80"
+        bad_label = string("name", "INVALID")
+        large_states = 8193  # beyond the Java reader's 8,192 reference limit
+        for index, (palette, fields) in enumerate((
+                (["minecraft:jigsaw"], [(0, long_labels)]),
+                (["minecraft:stone"], [(0, unrelated_utf8)]),
+                (["minecraft:stone"] * large_states, [(i, bad_label) for i in range(large_states)]))):
+            for palette_last in (False, True):
+                with self.subTest(index=index, palette_last=palette_last):
+                    raw = template_block_data([palette], fields, palette_last=palette_last, nbt_first=True)
+                    rows["structures/square.nbt"] = raw
+                    release = self.jar(f"connector-scope-{index}-{palette_last}.jar", rows)
+                    report, files = structures.inspect(release)
+                    self.assertNotIn("review", report["sets"][0])
+                    output = self.root / f"connector-scope-{index}-{palette_last}.zip"
+                    structures.stage(output, release, report, files)
+                    with zipfile.ZipFile(output) as archive:
+                        self.assertEqual(archive.read("data/demo/structure/square.nbt"), raw)
+
+        # The large deferred mask must still reject a later actual alternate
+        # Jigsaw state; malformed raw UTF-8 is never accepted as its label.
+        large = ["minecraft:stone"] * large_states
+        cases = (
+            ([large, large[:-1] + ["minecraft:jigsaw"]],
+             [(i, bad_label) for i in range(large_states)], "malformed or duplicate jigsaw connector metadata"),
+            ([["minecraft:jigsaw"]], [(0, unrelated_utf8)], "malformed or duplicate jigsaw connector metadata"),
+            ([["minecraft:stone"]], [((1 << 31) - 1, bad_label)], "invalid or oversized structure NBT"),
+        )
+        for index, (palettes, fields, reason) in enumerate(cases):
+            with self.subTest(index=index):
+                rows["structures/square.nbt"] = template_block_data(
+                    palettes, fields, palette_last=True, nbt_first=True)
+                release = self.jar(f"connector-scope-blocked-{index}.jar", rows)
+                report, files = structures.inspect(release)
+                self.assertIn(reason, report["sets"][0]["review"]["demo/structure/square.nbt"])
+                output = self.root / f"connector-scope-blocked-{index}.zip"
+                with self.assertRaisesRegex(ValueError, "unresolved"):
+                    structures.stage(output, release, report, files)
+                self.assertFalse(output.exists())
+
+    def test_jigsaw_authored_connector_metadata_keeps_exact_priorities_and_defaults(self):
+        def integer(field, value):
+            return b"\x03" + name(field) + struct.pack(">i", value)
+
+        palettes = [
+            ["minecraft:jigsaw", "minecraft:stone", "minecraft:chest"],
+            ["minecraft:jigsaw", "minecraft:jigsaw", "minecraft:chest"],
+        ]
+        fields = [
+            (0, string("pool", "demo:inn") + string("name", "demo:connector")
+                + string("target", "demo:next") + string("joint", "aligned")
+                + integer("selection_priority", (1 << 31) - 1)
+                + integer("placement_priority", -(1 << 31))),
+            (1, string("name", "bare") + string("target", "bare")
+                + string("joint", "rollable") + integer("selection_priority", 0)
+                + integer("placement_priority", 4)),
+            (0, string("name", "") + string("target", "")),
+            (0, None),
+            (2, string("name", "Invalid text") * 2 + string("joint", "foreign")
+                + b"\x04" + name("placement_priority") + struct.pack(">q", 5)),
+            (0, compound_field("nested", string("joint", "ignored nested")
+                               + string("name", "ignored nested"))),
+        ]
+        for palette_last in (False, True):
+            with self.subTest(palette_last=palette_last):
+                rows = data()
+                raw = template_block_data(palettes, fields,
+                                          palette_last=palette_last, nbt_first=palette_last)
+                rows["structures/square.nbt"] = raw
+                release = self.jar(f"jigsaw-connector-metadata-{palette_last}.jar", rows)
+                report, files = structures.inspect(release)
+                root, = report["sets"]
+                self.assertNotIn("review", root)
+                output = self.root / f"jigsaw-connector-metadata-{palette_last}.zip"
+                structures.stage(output, release, report, files)
+                with zipfile.ZipFile(output) as archive:
+                    self.assertEqual(archive.read("data/demo/structure/square.nbt"), raw)
+
+    def test_jigsaw_malformed_direct_connectors_require_selected_template_review(self):
+        def integer(field, value):
+            return b"\x03" + name(field) + struct.pack(">i", value)
+
+        invalid = [
+            string("name", "demo:a") * 2,
+            string("target", "demo:b") * 2,
+            string("name", "invalid name"),
+            string("target", "demo::bad"),
+            integer("name", 1),
+            integer("target", 2),
+            string("joint", "ALIGNED"),
+            string("joint", ""),
+            string("joint", "rollable") * 2,
+            integer("joint", 0),
+            b"\x01" + name("selection_priority") + b"\x05",
+            b"\x02" + name("placement_priority") + struct.pack(">h", 5),
+            b"\x04" + name("placement_priority") + struct.pack(">q", 5),
+            string("selection_priority", "3"),
+            integer("selection_priority", 2) * 2,
+            integer("placement_priority", -2) * 2,
+        ]
+        rows = data()
+        for index, fields in enumerate(invalid):
+            member = f"connector_metadata_case_{index}"
+            rows[f"worldgen/structure_set/{member}.json"] = dict(
+                rows["worldgen/structure_set/town.json"],
+                structures=[dict(weight=1, structure="demo:" + member)])
+            rows[f"worldgen/structure/{member}.json"] = dict(
+                rows["worldgen/structure/town.json"], start_pool="demo:" + member)
+            rows[f"worldgen/template_pool/{member}.json"] = pool("demo:" + member)
+            rows[f"structures/{member}.nbt"] = template_block_data(
+                [["minecraft:jigsaw"]], [(0, fields)], palette_last=True, nbt_first=True)
+        release = self.jar("jigsaw-connector-review.jar", rows)
+        report, files = structures.inspect(
+            release, patterns=("demo/worldgen/structure_set/connector_metadata_case_*.json",))
+        roots = {row["root"]: row for row in report["sets"]}
+        self.assertEqual(len(roots), len(invalid))
+        for index in range(len(invalid)):
+            with self.subTest(index=index):
+                member = f"connector_metadata_case_{index}"
+                root = roots[f"demo/worldgen/structure_set/{member}.json"]
+                self.assertIn("malformed or duplicate jigsaw connector metadata",
+                              root["review"][f"demo/structure/{member}.nbt"])
+        output = self.root / "jigsaw-connector-review.zip"
+        with self.assertRaisesRegex(ValueError, "unresolved"):
+            structures.stage(output, release, report, files)
+        self.assertFalse(output.exists())
+
     def test_authored_hive_occupant_death_loot_tracks_only_actual_hive_shapes(self):
         def seed(value):
             return b"\x04" + name("DeathLootTableSeed") + struct.pack(">q", value)
@@ -3172,6 +3587,413 @@ class TestStructures(unittest.TestCase):
         self.assertNotIn("review", row)
         self.assertIn(override, row["resources"])
         self.assertNotIn(override, row["engine"])
+
+    def test_generated_static_loot_bundle_membership_and_receipts(self):
+        relative = Path("crates/pumpkin-data/src/generated")
+        loader_raw = (structures.ASSETS.parent / relative / "loot_table.rs").read_bytes()
+        fallback_relative = Path("crates/pumpkin-core/src/data/datapack/loot_modifier_loader.rs")
+        fallback_raw = (structures.ASSETS.parent / fallback_relative).read_bytes()
+        fake = self.root / "engine"
+        assets = fake / "assets"
+        assets.mkdir(parents=True)
+        vanilla = assets / "datapack/data"
+        plains = vanilla / "minecraft/worldgen/biome/plains.json"
+        plains.parent.mkdir(parents=True)
+        plains.write_text("{}", encoding="utf-8")
+        generated = fake / relative
+        generated.mkdir(parents=True)
+        loader, bundle = generated / "loot_table.rs", generated / "loot_table_bundle.bin.gz"
+        loader.write_bytes(loader_raw)
+        fallback = fake / fallback_relative
+        fallback.parent.mkdir(parents=True)
+        fallback.write_bytes(fallback_raw)
+
+        def archive(rows):
+            framed = bytearray(struct.pack("<I", len(rows)))
+            for name, value in rows:
+                key_bytes = name.encode("utf-8")
+                json_bytes = value if isinstance(value, bytes) else json.dumps(value).encode("utf-8")
+                framed.extend(struct.pack("<HI", len(key_bytes), len(json_bytes)))
+                framed.extend(key_bytes)
+                framed.extend(json_bytes)
+            return gzip.compress(framed, mtime=0)
+
+        base_entries = [
+            ("chests/alpha", dict(type="minecraft:chest", pools=[])),
+            ("chests/beta", dict(type="minecraft:chest", pools=[])),
+        ]
+        original_bundle = archive(base_entries)
+        bundle.write_bytes(original_bundle)
+        rows = data()
+        rows["structure/inn.nbt"] = template("demo:square", "minecraft:chests/alpha")
+        rows["worldgen/processor_list/processors.json"]["processors"] = [
+            dict(processor_type="minecraft:rule", rules=[
+                dict(input_predicate=dict(predicate_type="minecraft:always_true"),
+                     output_state="minecraft:chest",
+                     block_entity_modifier=dict(type="minecraft:append_loot", loot_table="demo:extra"))])]
+        rows["loot_table/extra.json"] = dict(pools=[dict(
+            entries=[dict(type="minecraft:loot_table", value="minecraft:chests/beta")],
+            conditions=[dict(condition="minecraft:reference", name="minecraft:tool/can_shear")])])
+        release = self.jar("generated-loot.jar", rows)
+        alpha = "minecraft/loot_table/chests/alpha.json"
+        beta = "minecraft/loot_table/chests/beta.json"
+        predicate = "minecraft/predicate/tool/can_shear.json"
+        with (patch.object(structures, "ASSETS", assets),
+              patch.object(structures, "VANILLA", vanilla)):
+            names, keys, bundle_digest, source_digest = structures.native_loot_registry()
+            self.assertEqual(names, {"minecraft:chests/alpha", "minecraft:chests/beta"})
+            self.assertIn("minecraft:tool/can_shear", keys)
+            self.assertNotIn("minecraft:fixture/missing", keys)
+            with self.assertRaisesRegex(ValueError, "unavailable engine resource"):
+                structures.engine_loot_digest("minecraft/loot_table/chests/missing.json",
+                                              (names, keys, bundle_digest, source_digest))
+            with self.assertRaisesRegex(ValueError, "unavailable engine resource"):
+                structures.engine_loot_digest("minecraft/predicate/tool/missing.json",
+                                              (names, keys, bundle_digest, source_digest))
+            provenance = hashlib.sha256(loader_raw).digest() + hashlib.sha256(fallback_raw).digest()
+            self.assertEqual(source_digest, hashlib.sha256(provenance).hexdigest())
+            self.assertEqual(bundle_digest, hashlib.sha256(provenance + original_bundle).hexdigest())
+            report, files = structures.inspect(release)
+            row, = report["sets"]
+            self.assertNotIn("review", row)
+            self.assertTrue({alpha, beta, predicate}.issubset(row["engine"]))
+            self.assertEqual(report["engine_resources"][alpha], bundle_digest)
+            self.assertEqual(report["engine_resources"][beta], bundle_digest)
+            self.assertEqual(report["engine_resources"][predicate], source_digest)
+            output = self.root / "generated-loot.zip"
+            structures.stage(output, release, report, files)
+            with zipfile.ZipFile(output) as archive_file:
+                self.assertTrue(all("data/" + path not in archive_file.namelist()
+                                    for path in (alpha, beta, predicate)))
+
+            # A complete valid changed archive still invalidates the exact
+            # old receipt. Extra members, trailing/concatenated streams,
+            # aliases, duplicate/unsorted keys and malformed payloads fail
+            # the bounded generated membership proof itself.
+            bundle.write_bytes(archive(base_entries + [("chests/gamma", dict(pools=[]))]))
+            changed = self.root / "generated-loot-drift.zip"
+            with self.assertRaisesRegex(ValueError, "engine dependency changed"):
+                structures.stage(changed, release, report, files)
+            self.assertFalse(changed.exists())
+            for malformed in (
+                    original_bundle + original_bundle, original_bundle + b"tail",
+                    original_bundle[:-1], archive([]), archive(list(reversed(base_entries))),
+                    archive(base_entries + [base_entries[-1]]),
+                    archive([("minecraft:chests/alpha", dict(pools=[]))]),
+                    archive([("chests/alpha", b"not json")]),
+                    archive([("chests/alpha", b"\xef\xbb\xbf{}")])):
+                bundle.write_bytes(malformed)
+                with self.assertRaises(ValueError):
+                    structures.native_loot_registry()
+            bundle.write_bytes(original_bundle)
+            loader.write_bytes(loader_raw.replace(b"entry_key.cmp(key)", b"entry_key.cmp(\"unknown\")", 1))
+            with self.assertRaisesRegex(ValueError, "invalid pinned engine static loot registry"):
+                structures.native_loot_registry()
+            loader.write_bytes(loader_raw.replace(
+                b"Some(Arc::clone(guard.entry(index).or_insert(parsed)))", b"None", 1))
+            with self.assertRaisesRegex(ValueError, "invalid pinned engine static loot registry"):
+                structures.native_loot_registry()
+            loader.write_bytes(loader_raw)
+            # The loader receipt also binds LF vs CRLF bytes, while the
+            # actual syntax remains readable under either checkout.
+            loader.write_bytes(loader_raw.replace(b"\n", b"\r\n"))
+            fallback.write_bytes(fallback_raw.replace(b"\n", b"\r\n"))
+            crlf = structures.native_loot_registry()
+            self.assertEqual(crlf[:2], (names, keys))
+            self.assertNotEqual(crlf[2:], (bundle_digest, source_digest))
+            with self.assertRaisesRegex(ValueError, "engine dependency changed"):
+                structures.stage(changed, release, report, files)
+            self.assertFalse(changed.exists())
+            loader.write_bytes(loader_raw)
+            fallback.write_bytes(fallback_raw)
+            self.assertIn(b"pumpkin_data::loot_table::get_loot_table(key)", fallback_raw)
+            fallback.write_bytes(fallback_raw.replace(
+                b"pumpkin_data::loot_table::get_loot_table(key)",
+                b'pumpkin_data::loot_table::get_loot_table("wrong")', 1))
+            with self.assertRaisesRegex(ValueError, "invalid pinned engine static loot fallback path"):
+                structures.native_loot_registry()
+            fallback.write_bytes(fallback_raw)
+
+            # Source overrides must win. A malformed present override still
+            # requires review, rather than falling back to compiled loot.
+            override_path = self.root / "generated-loot-override.jar"
+            override = json.dumps(dict(pools=[])).encode()
+            for raw, valid in ((override, True), (b"not valid JSON", False)):
+                with zipfile.ZipFile(override_path, "w") as archive_file:
+                    for path, value in rows.items():
+                        archive_file.writestr("data/demo/" + path, value if isinstance(value, bytes) else json.dumps(value))
+                    archive_file.writestr("data/" + alpha, raw)
+                replacement = Release(override_path, normalize=False)
+                replaced, files = structures.inspect(replacement)
+                row, = replaced["sets"]
+                self.assertNotIn(alpha, row["engine"])
+                if valid:
+                    self.assertNotIn("review", row)
+                    self.assertIn(alpha, row["resources"])
+                    output = self.root / "generated-loot-dynamic.zip"
+                    structures.stage(output, replacement, replaced, files)
+                    with zipfile.ZipFile(output) as archive_file:
+                        self.assertEqual(archive_file.read("data/" + alpha), raw)
+                else:
+                    self.assertIn(alpha, row["review"])
+
+            # Required unknown names remain unresolved rather than being
+            # certified merely because some bundled table or predicate exists.
+            missing = data()
+            missing["structure/inn.nbt"] = template("demo:square", "minecraft:chests/missing")
+            found, _ = structures.inspect(self.jar("generated-loot-missing.jar", missing))
+            self.assertIn("unavailable engine resource minecraft/loot_table/chests/missing.json",
+                          str(found["sets"][0]["review"]))
+            missing["structure/inn.nbt"] = template("demo:square", "demo:chests/inn")
+            missing["loot_tables/chests/inn.json"]["pools"] = [
+                dict(entries=[], conditions=[dict(condition="minecraft:reference",
+                                                  name="minecraft:tool/missing")])]
+            found, _ = structures.inspect(self.jar("generated-predicate-missing.jar", missing))
+            self.assertIn("unavailable engine resource minecraft/predicate/tool/missing.json",
+                          str(found["sets"][0]["review"]))
+
+    def test_pinned_static_loot_lookup_contains_expected_native_keys(self):
+        # Ordinary checked-out engine input: assert the real bundled format
+        # can be consumed without printing or exporting any bundle contents.
+        names, predicates, bundle_digest, source_digest = structures.native_loot_registry()
+        self.assertIn("minecraft:chests/ruined_portal", names)
+        self.assertIn("minecraft:tool/can_shear", predicates)
+        self.assertRegex(bundle_digest, r"^[0-9a-f]{64}$")
+        self.assertRegex(source_digest, r"^[0-9a-f]{64}$")
+
+
+    def test_generated_static_processor_lookup_and_stage_receipt(self):
+        relative = Path("crates/pumpkin-data/src/generated/processor_list.rs")
+        loader_relative = Path("crates/pumpkin-world/src/generation/structure/template/processor.rs")
+        generated_raw = (structures.ASSETS.parent / relative).read_bytes()
+        loader_raw = (structures.ASSETS.parent / loader_relative).read_bytes()
+        # Assert the ordinary pinned generated lookup is recognized before
+        # deriving synthetic source-negative controls.
+        actual, digest = structures.native_processor_registry()
+        self.assertIn("minecraft:mossify_10_percent", actual)
+        self.assertIn("minecraft:trail_ruins_houses_archaeology", actual)
+        self.assertRegex(digest, r"^[0-9a-f]{64}$")
+
+        fake = self.root / "processor-engine"
+        assets = fake / "assets"
+        vanilla = assets / "datapack/data"
+        plains = vanilla / "minecraft/worldgen/biome/plains.json"
+        plains.parent.mkdir(parents=True)
+        plains.write_text("{}", encoding="utf-8")
+        generated, loader = fake / relative, fake / loader_relative
+        generated.parent.mkdir(parents=True)
+        loader.parent.mkdir(parents=True)
+        generated.write_bytes(generated_raw)
+        loader.write_bytes(loader_raw)
+        rows = data()
+        for name in ("square", "inn"):
+            rows[f"worldgen/template_pool/{name}.json"]["elements"][0]["element"]["processors"] = (
+                "minecraft:mossify_10_percent")
+        path = "minecraft/worldgen/processor_list/mossify_10_percent.json"
+        release = self.jar("compiled-processor.jar", rows)
+
+        with (patch.object(structures, "ASSETS", assets),
+              patch.object(structures, "VANILLA", vanilla)):
+            found, files = structures.inspect(release)
+            self.assertNotIn("review", found["sets"][0])
+            self.assertIn(path, found["sets"][0]["engine"])
+            self.assertEqual(found["engine_resources"][path], digest)
+            output = self.root / "compiled-processor.zip"
+            structures.stage(output, release, found, files)
+            with zipfile.ZipFile(output) as archive:
+                self.assertNotIn("data/" + path, archive.namelist())
+
+            generated.write_bytes(generated_raw.replace(b"\n", b"\r\n"))
+            loader.write_bytes(loader_raw.replace(b"\n", b"\r\n"))
+            names, changed = structures.native_processor_registry()
+            self.assertEqual(names, actual)
+            self.assertNotEqual(changed, digest)
+            refused = self.root / "processor-drift.zip"
+            with self.assertRaisesRegex(ValueError, "engine dependency changed"):
+                structures.stage(refused, release, found, files)
+            self.assertFalse(refused.exists())
+            generated.write_bytes(generated_raw)
+            loader.write_bytes(loader_raw)
+
+            for bad in (
+                    generated_raw.replace(b"Some(Self::MOSSIFY_10_PERCENT)",
+                                          b"Some(Self::MOSSIFY_70_PERCENT)", 1),
+                    generated_raw.replace(b'"minecraft:mossify_10_percent",\n',
+                                          b'"minecraft:mossify_70_percent",\n', 1)):
+                self.assertNotEqual(bad, generated_raw)
+                generated.write_bytes(bad)
+                with self.assertRaisesRegex(ValueError, "invalid pinned engine processor registry"):
+                    structures.native_processor_registry()
+            generated.write_bytes(generated_raw)
+            bad_loader = loader_raw.replace(b"StaticProcessorList::get(name_key)",
+                                            b'StaticProcessorList::get("empty")', 1)
+            self.assertNotEqual(bad_loader, loader_raw)
+            loader.write_bytes(bad_loader)
+            with self.assertRaisesRegex(ValueError, "invalid pinned engine processor fallback"):
+                structures.native_processor_registry()
+            loader.write_bytes(loader_raw)
+
+            override = self.root / "processor-override.jar"
+            exact = json.dumps(dict(processors=[dict(processor_type="minecraft:nop")])).encode()
+            for raw, valid in ((exact, True), (b"not JSON", False)):
+                with zipfile.ZipFile(override, "w") as archive:
+                    for member, value in rows.items():
+                        archive.writestr("data/demo/" + member,
+                                         value if isinstance(value, bytes) else json.dumps(value))
+                    archive.writestr("data/" + path, raw)
+                selected = Release(override, normalize=False)
+                report, files = structures.inspect(selected)
+                row = report["sets"][0]
+                self.assertNotIn(path, row["engine"])
+                if valid:
+                    self.assertNotIn("review", row)
+                    self.assertIn(path, row["resources"])
+                    staged = self.root / "processor-override.zip"
+                    structures.stage(staged, selected, report, files)
+                    with zipfile.ZipFile(staged) as archive:
+                        self.assertEqual(archive.read("data/" + path), raw)
+                else:
+                    self.assertIn(path, row["review"])
+
+            rows["worldgen/template_pool/inn.json"]["elements"][0]["element"]["processors"] = (
+                "minecraft:fixture_missing")
+            report, _ = structures.inspect(self.jar("missing-compiled-processor.jar", rows))
+            self.assertIn("unavailable engine resource minecraft/worldgen/processor_list/fixture_missing.json",
+                          str(report["sets"][0]["review"]))
+
+    def test_generated_static_pool_membership_and_start_guard(self):
+        relative = Path("crates/pumpkin-data/src/generated")
+        loader_relative = Path("crates/pumpkin-world/src/generation/structure/structures/jigsaw.rs")
+        generated_raw = (structures.ASSETS.parent / relative / "template_pool.rs").read_bytes()
+        loader_raw = (structures.ASSETS.parent / loader_relative).read_bytes()
+        # The actual tracked native bundle is read by ordinary tests only;
+        # expose no bundle data, just known membership and digest shape.
+        actual, digest = structures.native_pool_registry()
+        self.assertGreater(actual["minecraft:village/plains/town_centers"], 0)
+        self.assertRegex(digest, r"^[0-9a-f]{64}$")
+
+        fake = self.root / "pool-engine"
+        assets = fake / "assets"
+        vanilla = assets / "datapack/data"
+        plains = vanilla / "minecraft/worldgen/biome/plains.json"
+        plains.parent.mkdir(parents=True)
+        plains.write_text("{}", encoding="utf-8")
+        generated = fake / relative
+        generated.mkdir(parents=True)
+        source, bundle = generated / "template_pool.rs", generated / "template_pools.bin.gz"
+        loader = fake / loader_relative
+        loader.parent.mkdir(parents=True)
+        source.write_bytes(generated_raw)
+        loader.write_bytes(loader_raw)
+
+        strings = ["minecraft:empty", "minecraft:fixture_empty", "minecraft:fixture_fallback",
+                   "minecraft:fixture_house", "minecraft:fixture_list", "minecraft:fixture_feature"]
+        encoded = [name.encode("utf-8") for name in strings]
+        header = (struct.pack("<II", len(strings), sum(map(len, encoded)))
+                  + b"".join(struct.pack("<H", len(value)) for value in encoded)
+                  + b"".join(encoded))
+
+        def frame(records, suffix=b""):
+            return gzip.compress(header + struct.pack("<I", len(records))
+                                 + b"".join(records) + suffix, mtime=0)
+
+        empty = struct.pack("<HHH", 1, 0, 0)
+        # One weighted rigid single element, indexed names and legacy byte.
+        single = struct.pack("<HHHIBBHHB", 2, 0, 1, 3, 0, 1, 3, 0, 0)
+        # The generated frame also admits list/feature encoding as opaque
+        # membership; this does not assert native nested placement behavior.
+        listed = struct.pack("<HHHIBBHB", 4, 0, 1, 1, 1, 2, 2, 0) + struct.pack("<BH", 3, 5)
+        original = frame([empty, single, listed])
+        bundle.write_bytes(original)
+        rows = data()
+        rows["worldgen/template_pool/square.json"]["fallback"] = "minecraft:fixture_fallback"
+        release = self.jar("compiled-pool.jar", rows)
+        path = "minecraft/worldgen/template_pool/fixture_fallback.json"
+
+        with (patch.object(structures, "ASSETS", assets),
+              patch.object(structures, "VANILLA", vanilla)):
+            known, receipt = structures.native_pool_registry()
+            self.assertEqual(known, {"minecraft:fixture_empty": 0, "minecraft:fixture_fallback": 1,
+                                     "minecraft:fixture_list": 1})
+            report, files = structures.inspect(release)
+            self.assertNotIn("review", report["sets"][0])
+            self.assertIn(path, report["sets"][0]["engine"])
+            self.assertEqual(report["engine_resources"][path], receipt)
+            output = self.root / "compiled-pool.zip"
+            structures.stage(output, release, report, files)
+            with zipfile.ZipFile(output) as archive:
+                self.assertNotIn("data/" + path, archive.namelist())
+
+            # Same valid member and different bytes cannot satisfy the old receipt.
+            changed_single = single[:6] + struct.pack("<I", 4) + single[10:]
+            bundle.write_bytes(frame([empty, changed_single, listed]))
+            refused = self.root / "pool-drift.zip"
+            with self.assertRaisesRegex(ValueError, "engine dependency changed"):
+                structures.stage(refused, release, report, files)
+            self.assertFalse(refused.exists())
+            for malformed in (original + original, original[:-1], frame([single, empty]),
+                              frame([empty, empty]), frame([empty, single, listed], b"trailing"),
+                              frame([empty, single[:10] + b"\xff" + single[11:]]),
+                              frame([empty, single[:11] + b"\xff" + single[12:]]),
+                              frame([empty, single[:12] + b"\xff\xff" + single[14:]])):
+                bundle.write_bytes(malformed)
+                with self.assertRaises(ValueError):
+                    structures.native_pool_registry()
+            bundle.write_bytes(original)
+            source.write_bytes(generated_raw.replace(b"\n", b"\r\n"))
+            loader.write_bytes(loader_raw.replace(b"\n", b"\r\n"))
+            names, changed = structures.native_pool_registry()
+            self.assertEqual(names, known)
+            self.assertNotEqual(changed, receipt)
+            with self.assertRaisesRegex(ValueError, "engine dependency changed"):
+                structures.stage(refused, release, report, files)
+            self.assertFalse(refused.exists())
+            source.write_bytes(generated_raw)
+            loader.write_bytes(loader_raw)
+            bad_source = generated_raw.replace(b"map(|idx| &pools[idx])",
+                                               b"map(|_| &pools[0])", 1)
+            self.assertNotEqual(bad_source, generated_raw)
+            source.write_bytes(bad_source)
+            with self.assertRaisesRegex(ValueError, "invalid pinned engine template pool get path"):
+                structures.native_pool_registry()
+            source.write_bytes(generated_raw)
+
+            # A present named override wins over generated membership,
+            # even if malformed. An empty local fallback is legal.
+            selected = self.root / "compiled-pool-override.jar"
+            exact = json.dumps(dict(fallback="minecraft:empty", elements=[])).encode()
+            for raw, valid in ((exact, True), (b"not JSON", False)):
+                with zipfile.ZipFile(selected, "w") as archive:
+                    for member, value in rows.items():
+                        archive.writestr("data/demo/" + member,
+                                         value if isinstance(value, bytes) else json.dumps(value))
+                    archive.writestr("data/" + path, raw)
+                local = Release(selected, normalize=False)
+                override, staged_files = structures.inspect(local)
+                row, = override["sets"]
+                self.assertNotIn(path, row["engine"])
+                if valid:
+                    self.assertNotIn("review", row)
+                    target = self.root / "compiled-pool-override.zip"
+                    structures.stage(target, local, override, staged_files)
+                    with zipfile.ZipFile(target) as archive:
+                        self.assertEqual(archive.read("data/" + path), raw)
+                else:
+                    self.assertIn(path, row["review"])
+
+            rows["worldgen/structure/empty_start.json"] = dict(
+                rows["worldgen/structure/town.json"], start_pool="minecraft:fixture_empty")
+            rows["worldgen/structure_set/town.json"]["structures"].append(
+                dict(weight=1, structure="demo:empty_start"))
+            bad, _ = structures.inspect(self.jar("compiled-pool-empty-start.jar", rows))
+            self.assertIn("empty start pool minecraft/worldgen/template_pool/fixture_empty.json",
+                          bad["sets"][0]["review"]["demo/worldgen/structure/empty_start.json"])
+            # The same zero-element pool remains a legal opaque fallback.
+            rows.pop("worldgen/structure/empty_start.json")
+            rows["worldgen/structure_set/town.json"]["structures"].pop()
+            rows["worldgen/template_pool/square.json"]["fallback"] = "minecraft:fixture_empty"
+            healthy, _ = structures.inspect(self.jar("compiled-pool-empty-fallback.jar", rows))
+            self.assertNotIn("review", healthy["sets"][0])
 
     def test_missing_invalid_or_conflicting_inputs_cannot_emit_an_archive(self):
         rows = data()

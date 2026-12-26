@@ -1,0 +1,10 @@
+# Shared odd-seed final checks. Both load orders must observe the same
+# registered winner, surface, vertical cutoff, control world and saved edit.
+cmd execute in abi_biomes:control run forceload add 0 0 63 15
+await-cmd 45 Test passed && execute in abi_biomes:target if loaded 24 -59 8 if loaded 40 -59 8 if loaded 56 -59 8 if biome 24 -59 8 abi_biomes:marker if biome 40 -59 8 abi_biomes:marker if biome 56 -59 8 abi_biomes:marker unless biome 8 -59 8 abi_biomes:marker unless biome 8 -59 8 abi_biomes:alternate unless biome 24 64 8 abi_biomes:marker unless biome 24 64 8 abi_biomes:alternate
+await-cmd 45 Test passed && execute in abi_biomes:target if block 24 -59 8 minecraft:gold_block if block 24 -64 8 minecraft:bedrock
+await-cmd 45 Test passed && execute in abi_biomes:control if loaded 24 -59 8 unless biome 24 -59 8 abi_biomes:marker unless biome 24 -59 8 abi_biomes:alternate unless block 24 -59 8 minecraft:gold_block unless block 24 -59 8 minecraft:iron_block
+cmd execute in abi_biomes:target positioned 24 -59 8 run locate biome abi_biomes:marker
+await 20 abi_biomes:marker.* is at
+cmd execute in abi_biomes:target run setblock 24 -59 8 minecraft:glass
+await-cmd 15 Test passed && execute in abi_biomes:target if block 24 -59 8 minecraft:glass

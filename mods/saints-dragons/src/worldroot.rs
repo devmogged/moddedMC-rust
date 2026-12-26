@@ -25,6 +25,14 @@ struct DragonheartWeapon {
     reach: f64,
     rarity: &'static str,
     fire_resistant: bool,
+    settings: WeaponAttributeKeys,
+}
+
+struct WeaponAttributeKeys {
+    section: &'static str,
+    damage: &'static str,
+    speed: &'static str,
+    reach: &'static str,
 }
 
 // Defaults from 0.9.88 ToolsArmorConfig.
@@ -91,6 +99,12 @@ const TOOLS: &[Tool] = &[
             reach: 5.0,
             rarity: "rare",
             fire_resistant: false,
+            settings: WeaponAttributeKeys {
+                section: "blood_tempest",
+                damage: "bloodTempestKatanaAttackDamage",
+                speed: "bloodTempestKatanaAttackSpeed",
+                reach: "bloodTempestKatanaEntityReach",
+            },
         }),
     },
     Tool {
@@ -107,6 +121,12 @@ const TOOLS: &[Tool] = &[
             reach: 7.0,
             rarity: "epic",
             fire_resistant: true,
+            settings: WeaponAttributeKeys {
+                section: "dragonlord",
+                damage: "dragonlordSwordAttackDamage",
+                speed: "dragonlordSwordAttackSpeed",
+                reach: "dragonlordSwordEntityReach",
+            },
         }),
     },
 ];
@@ -128,11 +148,32 @@ fn tool_attributes_from(tool: &Tool, root: Option<&toml::Value>) -> (f64, f64) {
     }
 }
 
-pub fn melee_damage(item: &str, target: &str, damage: f32) -> f32 {
-    runtime_melee_damage(item, target, damage, "saintsdragons:")
+// Both released Dragonheart weapons use their own armor settings group.
+// These effective components are fixed during package registration.
+fn dragonheart_attributes_from(
+    tool: &Tool,
+    weapon: &DragonheartWeapon,
+    root: Option<&toml::Value>,
+) -> (f64, f64, f64) {
+    let clamped = |key: &str, default: f64, max: f64| {
+        root.and_then(|root| root.get(key))
+            .and_then(|v| v.as_float().or_else(|| v.as_integer().map(|n| n as f64)))
+            .filter(|v| v.is_finite())
+            .map(|v| v.clamp(0.0, max))
+            .unwrap_or(default)
+    };
+    (
+        clamped(weapon.settings.damage, tool.damage, 100_000.0),
+        clamped(weapon.settings.speed, tool.speed, 100.0),
+        clamped(weapon.settings.reach, weapon.reach, 100.0),
+    )
 }
 
-fn runtime_melee_damage(item: &str, target: &str, damage: f32, namespace: &str) -> f32 {
+pub fn melee_damage(item: &str, target: &str, damage: f32) -> f32 {
+    runtime_melee_damage(item, target, damage, Some("saintsdragons:"))
+}
+
+fn runtime_melee_damage(item: &str, target: &str, damage: f32, namespace: Option<&str>) -> f32 {
     scoped_melee_damage_with(
         item,
         target,
@@ -149,20 +190,26 @@ fn runtime_melee_damage(item: &str, target: &str, damage: f32, namespace: &str) 
     )
 }
 
-struct VanillaWorldroot;
+struct TaggedWorldroot;
 
-impl moddedmc_api::vanilla_target_melee::Modifier for VanillaWorldroot {
+impl moddedmc_api::target_primary_melee::Modifier for TaggedWorldroot {
     fn damage(item: &str, target_kind: &str, damage: f32) -> f32 {
-        runtime_melee_damage(item, target_kind, damage, "minecraft:")
+        // The target-owner route sees the effective tag for any registered
+        // or vanilla item; the host deduplicates our own item-owner callback.
+        runtime_melee_damage(item, target_kind, damage, None)
     }
 }
 
-/// Older hosts retain the existing item-owner rule and omit only vanilla-sword overrides.
-pub fn register_vanilla_hits(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
-    let Ok(api) = moddedmc_api::vanilla_target_melee::require() else {
-        return Ok(());
-    };
-    for kind in [
+impl moddedmc_api::vanilla_target_melee::Modifier for TaggedWorldroot {
+    fn damage(item: &str, target_kind: &str, damage: f32) -> f32 {
+        runtime_melee_damage(item, target_kind, damage, Some("minecraft:"))
+    }
+}
+
+/// Prefer the broader named capability while keeping the earlier vanilla
+/// target-owner path usable on hosts that do not provide it.
+pub fn register_target_hits(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
+    let kinds = [
         crate::CINDERVANE,
         "saintsdragons:raevyx",
         "saintsdragons:stegonaut",
@@ -171,8 +218,15 @@ pub fn register_vanilla_hits(registry: &mut Registry<'_>) -> Result<(), Registra
         "saintsdragons:volitans",
         "saintsdragons:nulljaw",
         "saintsdragons:atroxiia",
-    ] {
-        api.on_hit::<VanillaWorldroot>(registry, kind)?;
+    ];
+    if let Ok(api) = moddedmc_api::target_primary_melee::require() {
+        for kind in kinds {
+            api.on_hit::<TaggedWorldroot>(registry, kind)?;
+        }
+    } else if let Ok(api) = moddedmc_api::vanilla_target_melee::require() {
+        for kind in kinds {
+            api.on_hit::<TaggedWorldroot>(registry, kind)?;
+        }
     }
     Ok(())
 }
@@ -194,23 +248,23 @@ fn melee_damage_with(
         item,
         target,
         damage,
-        "saintsdragons:",
+        Some("saintsdragons:"),
         worldroot_tagged,
         read_multiplier,
     )
 }
 
-// The caller's exclusive namespace distinguishes native item-owner hits from
-// opted-in vanilla primary target hits; unrelated modded items stay unhandled.
+// The earlier routes keep their exclusive namespace; only the new target
+// subscription admits foreign items, and non-members still remain unchanged.
 fn scoped_melee_damage_with(
     item: &str,
     target: &str,
     damage: f32,
-    namespace: &str,
+    namespace: Option<&str>,
     worldroot_tagged: impl FnOnce(&str) -> bool,
     read_multiplier: impl FnOnce(&str, &str, f64) -> f64,
 ) -> f32 {
-    if damage <= 0.0 || !item.starts_with(namespace) {
+    if damage <= 0.0 || namespace.is_some_and(|ns| !item.starts_with(ns)) {
         return damage;
     }
     let Some(kind) = target.strip_prefix("saintsdragons:") else {
@@ -332,9 +386,17 @@ pub fn register(
             .as_ref()
             .map_or("#saintsdragons:worldroot_repair", |weapon| weapon.repair);
         // Item components are registered once at startup, unlike the live melee multiplier.
-        let (damage, speed) = crate::config::with_armor_settings("worldroot_tools", |root| {
-            tool_attributes_from(tool, root)
-        });
+        let (damage, speed, reach) = if let Some(weapon) = &tool.weapon {
+            crate::config::with_armor_settings(weapon.settings.section, |root| {
+                let (damage, speed, reach) = dragonheart_attributes_from(tool, weapon, root);
+                (damage, speed, Some(reach))
+            })
+        } else {
+            crate::config::with_armor_settings("worldroot_tools", |root| {
+                let (damage, speed) = tool_attributes_from(tool, root);
+                (damage, speed, None)
+            })
+        };
         let mut attributes = vec![
             modifier("attack_damage", damage - 1.0),
             modifier("attack_speed", speed - 4.0),
@@ -351,8 +413,8 @@ pub fn register(
             ),
             ("minecraft:tool".to_owned(), mining_rules(tool.kind)),
         ]);
-        if let Some(weapon) = &tool.weapon {
-            attributes.push(modifier("entity_interaction_range", weapon.reach - 3.0));
+        if let (Some(weapon), Some(reach)) = (&tool.weapon, reach) {
+            attributes.push(modifier("entity_interaction_range", reach - 3.0));
             let lore: &[&str] = if tool.path == "blood_tempest_katana" {
                 &[
                     "",
@@ -679,7 +741,14 @@ mod melee_config_tests {
     #[test]
     fn vanilla_target_path_has_its_own_namespace_and_uses_only_the_active_tag() {
         let hit = |item, target, tagged: bool| {
-            scoped_melee_damage_with(item, target, 6.0, "minecraft:", |_| tagged, |_, _, _| 2.0)
+            scoped_melee_damage_with(
+                item,
+                target,
+                6.0,
+                Some("minecraft:"),
+                |_| tagged,
+                |_, _, _| 2.0,
+            )
         };
         assert_eq!(
             hit("minecraft:iron_sword", "saintsdragons:ignivorus", true),
@@ -708,6 +777,27 @@ mod melee_config_tests {
     }
 
     #[test]
+    fn broad_target_path_applies_foreign_membership_without_expanding_targets() {
+        let hit = |item, target, tagged| {
+            scoped_melee_damage_with(item, target, 6.0, None, |_| tagged, |_, _, _| 2.0)
+        };
+        assert_eq!(
+            hit("othermod:marked", "saintsdragons:ignivorus", true),
+            12.0
+        );
+        assert_eq!(
+            hit("othermod:marked", "saintsdragons:ignivorus", false),
+            6.0
+        );
+        assert_eq!(hit("othermod:marked", "minecraft:ravager", true), 6.0);
+        assert_eq!(hit("othermod:marked", "saintsdragons:ivy", true), 6.0);
+        assert_eq!(
+            hit("minecraft:iron_sword", "saintsdragons:ignivorus", true),
+            12.0
+        );
+    }
+
+    #[test]
     fn malformed_and_missing_melee_multipliers_keep_existing_defaults() {
         for value in ["-0.1", "1000.1", "nan", "inf", "\"2.0\"", "true"] {
             let settings: toml::Value = toml::from_str(&format!("value = {value}")).unwrap();
@@ -715,5 +805,63 @@ mod melee_config_tests {
         }
         assert_eq!(multiplier_from(None, "value", 3.0), 3.0);
         assert_eq!(multiplier_from(None, "value", 1.5), 1.5);
+    }
+}
+
+#[cfg(test)]
+mod dragonheart_weapon_settings_tests {
+    use super::*;
+
+    #[test]
+    fn weapons_read_only_their_release_section_and_clamp_finite_values()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let root: toml::Value = toml::from_str(
+            r#"
+            [blood_tempest]
+            bloodTempestKatanaAttackDamage = 6.5
+            bloodTempestKatanaAttackSpeed = 2
+            bloodTempestKatanaEntityReach = 2.5
+            dragonlordSwordAttackDamage = 999
+            [dragonlord]
+            dragonlordSwordAttackDamage = 11.25
+            dragonlordSwordAttackSpeed = 2.25
+            dragonlordSwordEntityReach = 10.5
+            bloodTempestKatanaAttackDamage = 999
+        "#,
+        )?;
+        let mut checked = 0;
+        for tool in TOOLS {
+            let Some(weapon) = &tool.weapon else {
+                continue;
+            };
+            let expected = match tool.path {
+                "blood_tempest_katana" => (6.5, 2.0, 2.5),
+                "dragonlord_sword" => (11.25, 2.25, 10.5),
+                _ => return Err("unexpected Dragonheart weapon".into()),
+            };
+            assert_eq!(
+                dragonheart_attributes_from(tool, weapon, root.get(weapon.settings.section)),
+                expected
+            );
+            assert_eq!(
+                dragonheart_attributes_from(tool, weapon, None),
+                (tool.damage, tool.speed, weapon.reach)
+            );
+            checked += 1;
+        }
+        assert_eq!(checked, 2);
+        let sword = TOOLS
+            .iter()
+            .find(|tool| tool.path == "dragonlord_sword")
+            .ok_or("missing sword")?;
+        let weapon = sword.weapon.as_ref().ok_or("missing weapon")?;
+        let invalid: toml::Value = toml::from_str(
+            "dragonlordSwordAttackDamage = -2\ndragonlordSwordAttackSpeed = 101.0\ndragonlordSwordEntityReach = nan",
+        )?;
+        assert_eq!(
+            dragonheart_attributes_from(sword, weapon, Some(&invalid)),
+            (0.0, 100.0, 7.0)
+        );
+        Ok(())
     }
 }

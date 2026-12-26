@@ -58,7 +58,7 @@ fn hawk_sting_tick(world: World<'_>, victim: Entity<'_>, effect: effects::Effect
     let Ok(mobs) = mobs::require() else {
         return true;
     };
-    let kind = mobs.kind(victim).unwrap_or_else(|| victim.registry_id());
+    let kind = super::mob_type::logical_kind(mobs, victim);
     if !super::mob_type::arthropod(kind, victim) {
         if mobs.health(victim).is_some_and(|(hp, max)| hp > max * 0.5) {
             victim.hurt("minecraft:magic", 1.);
@@ -665,7 +665,7 @@ fn hawk_melee(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                     ..Default::default()
                 };
             }
-            let kind = mobs.kind(target).unwrap_or_else(|| target.registry_id());
+            let kind = super::mob_type::logical_kind(mobs, target);
             let arthropod = super::mob_type::arthropod(kind, target);
             let distance = (0..3)
                 .map(|i| (other.position[i] - view.position[i]).powi(2))

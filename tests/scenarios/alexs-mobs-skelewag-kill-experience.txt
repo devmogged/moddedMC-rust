@@ -6,6 +6,11 @@ cmd gamerule minecraft:spawn_mobs false
 cmd gamerule minecraft:advance_time false
 cmd time set midnight
 cmd forceload add 1024 1024 1039 1039
+# Put optional vanilla riders beyond the bot’s four-chunk tracking area without killing them.
+cmd forceload add 1248 1248
+await-cmd 30 ^Test passed && execute if loaded 1248 185 1248
+cmd fill 1248 185 1248 1251 185 1251 minecraft:stone
+cmd fill 1248 186 1248 1251 189 1251 minecraft:air
 botstart tester
 await 40 \[bot\] joined as tester
 bot physics manual
@@ -23,8 +28,9 @@ cmd experience set tester 0 points
 await-cmd 8 tester has 0 experience levels && experience query tester levels
 await-cmd 8 tester has 0 experience points && experience query tester points
 cmd tp tester 1031.5 186 1029.5 0 0
-cmd summon minecraft:drowned 1031.5 186 1031.5 {NoAI:1b,NoGravity:0b,PersistenceRequired:1b,IsBaby:0b,Health:1f,Tags:["XpVanilla"]}
+cmd summon minecraft:drowned 1031.5 186 1031.5 {NoAI:1b,NoGravity:0b,PersistenceRequired:1b,IsBaby:0b,Health:1f,UUID:[I;477,4966,33,1],Tags:["XpVanilla"]}
 await-cmd 10 ^Test passed && execute if entity @e[tag=XpVanilla,type=minecraft:drowned,nbt={Health:1f}]
+await-cmd 8 following entity data: \[I; 477, 4966, 33, 1\]$ && data get entity @e[tag=XpVanilla,limit=1] UUID
 cmd item replace entity @e[tag=XpVanilla,limit=1] armor.head with minecraft:air
 cmd item replace entity @e[tag=XpVanilla,limit=1] armor.chest with minecraft:air
 cmd item replace entity @e[tag=XpVanilla,limit=1] armor.legs with minecraft:air
@@ -32,8 +38,15 @@ cmd item replace entity @e[tag=XpVanilla,limit=1] armor.feet with minecraft:air
 cmd item replace entity @e[tag=XpVanilla,limit=1] weapon.mainhand with minecraft:air
 cmd item replace entity @e[tag=XpVanilla,limit=1] weapon.offhand with minecraft:air
 wait 1.5
+# Verify the exact armed actor and a single tracked carrier before emitting the real attack packet.
+await-cmd 8 ^Test passed && execute as @e[tag=XpVanilla,limit=1] at @s if entity @a[name=tester,gamemode=survival,distance=..2.5] if entity @s[nbt={Health:1f}]
+bot expect entity-within 20 minecraft:drowned near 1031.5 186 1031.5 within 2.4 count 1
+await 24 ^\[bot\] expect entity ok minecraft:drowned .*\(1 visible\)
+bot expect pos 1031.5 186 1029.5 within 0.3
+await 6 ^\[bot\] expect pos ok
 bot attack minecraft:drowned 1031.5 186 1031.5
-await-cmd 12 ^Test passed && execute unless entity @e[tag=XpVanilla]
+await 10 ^\[bot\] did: attack minecraft:drowned 1031\.5 186 1031\.5$
+await-cmd 12 ^Test passed && execute unless entity @e[tag=XpVanilla] unless entity @e[nbt={UUID:[I;477,4966,33,1]}]
 cmd tp tester 1031.5 186 1031.5
 await-cmd 15 tester has 0 experience level && experience query tester levels
 await-cmd 15 tester has 5 experience point && experience query tester points
@@ -43,11 +56,11 @@ await-cmd 8 tester has 5 experience point && experience query tester points
 cmd experience set tester 0 levels
 cmd experience set tester 0 points
 cmd tp tester 1027.5 186 1029.5 0 0
-cmd summon alexsmobs:skelewag 1027.5 186 1031.5 {NoAI:1b,NoGravity:0b,PersistenceRequired:1b,IsBaby:0b,Health:1f,Tags:["XpBareFish"]}
+cmd summon alexsmobs:skelewag 1027.5 186 1031.5 {NoAI:1b,NoGravity:0b,PersistenceRequired:1b,IsBaby:0b,Health:1f,UUID:[I;477,4966,33,2],Tags:["XpBareFish"]}
 await-cmd 10 ^Test passed && execute if entity @e[tag=XpBareFish,type=alexsmobs:skelewag,nbt={Health:1f}]
-cmd execute as @e[tag=XpBareFish,limit=1] on passengers run tag @s add XpExtraRider
-cmd kill @e[tag=XpExtraRider]
-await-cmd 10 ^Test passed && execute unless entity @e[tag=XpExtraRider]
+await-cmd 8 following entity data: \[I; 477, 4966, 33, 2\]$ && data get entity @e[tag=XpBareFish,limit=1] UUID
+# This is a real species, not a preinitialized carrier. Its first callback may legitimately seat a Drowned.
+await-cmd 12 123b, 34b, 105b, 110b, 105b, 116b, 105b, 97b, 108b, 105b, 122b, 101b, 100b, 34b, 58b, 116b, 114b, 117b, 101b, 44b && data get entity @e[tag=XpBareFish,limit=1] data.moddedmc.state
 cmd item replace entity @e[tag=XpBareFish,limit=1] armor.head with minecraft:air
 cmd item replace entity @e[tag=XpBareFish,limit=1] armor.chest with minecraft:air
 cmd item replace entity @e[tag=XpBareFish,limit=1] armor.legs with minecraft:air
@@ -55,8 +68,21 @@ cmd item replace entity @e[tag=XpBareFish,limit=1] armor.feet with minecraft:air
 cmd item replace entity @e[tag=XpBareFish,limit=1] weapon.mainhand with minecraft:air
 cmd item replace entity @e[tag=XpBareFish,limit=1] weapon.offhand with minecraft:air
 wait 1.5
+# Verify the exact armed actor and a single tracked carrier before emitting the real attack packet.
+await-cmd 8 ^Test passed && execute as @e[tag=XpBareFish,limit=1] at @s if entity @a[name=tester,gamemode=survival,distance=..2.5] if entity @s[nbt={Health:1f}]
+cmd execute as @e[tag=XpBareFish,limit=1] on passengers run tag @s add XpBareRider
+cmd execute as @e[tag=XpBareRider] run ride @s dismount
+cmd execute as @e[tag=XpBareRider] run tp @s 1248.5 186 1248.5
+await-cmd 10 ^Test passed && execute unless entity @e[tag=XpBareRider,x=1031,y=186,z=1031,distance=..128]
+cmd execute as @e[tag=XpBareFish,limit=1] on passengers run tag @s add XpAttackPassenger
+await-cmd 8 ^Test passed && execute unless entity @e[tag=XpAttackPassenger]
+bot expect entity-within 20 minecraft:drowned near 1027.5 186 1031.5 within 2.4 count 1
+await 24 ^\[bot\] expect entity ok minecraft:drowned .*\(1 visible\)
+bot expect pos 1027.5 186 1029.5 within 0.3
+await 6 ^\[bot\] expect pos ok
 bot attack minecraft:drowned 1027.5 186 1031.5
-await-cmd 12 ^Test passed && execute unless entity @e[tag=XpBareFish]
+await 10 ^\[bot\] did: attack minecraft:drowned 1027\.5 186 1031\.5$
+await-cmd 12 ^Test passed && execute unless entity @e[tag=XpBareFish] unless entity @e[nbt={UUID:[I;477,4966,33,2]}]
 cmd tp tester 1027.5 186 1031.5
 await-cmd 15 tester has 1 experience level && experience query tester levels
 await-cmd 15 tester has 3 experience point && experience query tester points
@@ -68,11 +94,11 @@ await-cmd 8 tester has 3 experience point && experience query tester points
 cmd experience set tester 0 levels
 cmd experience set tester 0 points
 cmd tp tester 1034.5 186 1029.5 0 0
-cmd summon alexsmobs:skelewag 1034.5 186 1031.5 {NoAI:1b,NoGravity:0b,PersistenceRequired:1b,IsBaby:0b,Health:1f,Tags:["XpGuaranteeFish"]}
+cmd summon alexsmobs:skelewag 1034.5 186 1031.5 {NoAI:1b,NoGravity:0b,PersistenceRequired:1b,IsBaby:0b,Health:1f,drop_chances:{offhand:2.0f},UUID:[I;477,4966,33,3],Tags:["XpGuaranteeFish"]}
 await-cmd 10 ^Test passed && execute if entity @e[tag=XpGuaranteeFish,type=alexsmobs:skelewag,nbt={Health:1f}]
-cmd execute as @e[tag=XpGuaranteeFish,limit=1] on passengers run tag @s add XpExtraRider
-cmd kill @e[tag=XpExtraRider]
-await-cmd 10 ^Test passed && execute unless entity @e[tag=XpExtraRider]
+await-cmd 8 following entity data: \[I; 477, 4966, 33, 3\]$ && data get entity @e[tag=XpGuaranteeFish,limit=1] UUID
+# This is a real species, not a preinitialized carrier. Its first callback may legitimately seat a Drowned.
+await-cmd 12 123b, 34b, 105b, 110b, 105b, 116b, 105b, 97b, 108b, 105b, 122b, 101b, 100b, 34b, 58b, 116b, 114b, 117b, 101b, 44b && data get entity @e[tag=XpGuaranteeFish,limit=1] data.moddedmc.state
 cmd item replace entity @e[tag=XpGuaranteeFish,limit=1] armor.head with minecraft:air
 cmd item replace entity @e[tag=XpGuaranteeFish,limit=1] armor.chest with minecraft:air
 cmd item replace entity @e[tag=XpGuaranteeFish,limit=1] armor.legs with minecraft:air
@@ -80,11 +106,31 @@ cmd item replace entity @e[tag=XpGuaranteeFish,limit=1] armor.feet with minecraf
 cmd item replace entity @e[tag=XpGuaranteeFish,limit=1] weapon.mainhand with minecraft:air
 cmd item replace entity @e[tag=XpGuaranteeFish,limit=1] weapon.offhand with minecraft:air
 cmd item replace entity @e[tag=XpGuaranteeFish,limit=1] weapon.offhand with minecraft:arrow
-cmd data merge entity @e[tag=XpGuaranteeFish,limit=1] {drop_chances:{offhand:2.0f}}
 await-cmd 8 has the following entity data: "minecraft:arrow"$ && data get entity @e[tag=XpGuaranteeFish,limit=1] equipment.offhand.id
 wait 1.5
+# Verify the exact armed actor and a single tracked carrier before emitting the real attack packet.
+await-cmd 8 ^Test passed && execute as @e[tag=XpGuaranteeFish,limit=1] at @s if entity @a[name=tester,gamemode=survival,distance=..2.5] if entity @s[nbt={Health:1f}]
+await-cmd 8 following entity data: 2(?:\.0+)?f$ && data get entity @e[tag=XpGuaranteeFish,limit=1] drop_chances.offhand
+# Exercise cleanup even if the species’s 1-in-5 native rider did not appear this time.
+cmd execute as @e[tag=XpGuaranteeFish,limit=1] on passengers run tag @s add XpInitialGuaranteeRider
+cmd execute unless entity @e[tag=XpInitialGuaranteeRider] run summon minecraft:drowned 1034.5 186 1031.5 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Tags:["XpDeclaredRider"]}
+cmd execute as @e[tag=XpDeclaredRider] run ride @s mount @e[tag=XpGuaranteeFish,limit=1]
+cmd execute as @e[tag=XpGuaranteeFish,limit=1] on passengers run tag @s add XpGuaranteeRider
+await-cmd 10 ^Test passed && execute if entity @e[tag=XpGuaranteeRider,type=minecraft:drowned]
+bot expect entity-within 20 minecraft:drowned near 1034.5 186 1031.5 within 2.4 count 2
+await 24 ^\[bot\] expect entity ok minecraft:drowned .*\(2 visible\)
+cmd execute as @e[tag=XpGuaranteeRider] run ride @s dismount
+cmd execute as @e[tag=XpGuaranteeRider] run tp @s 1248.5 186 1248.5
+await-cmd 10 ^Test passed && execute unless entity @e[tag=XpGuaranteeRider,x=1031,y=186,z=1031,distance=..128]
+cmd execute as @e[tag=XpGuaranteeFish,limit=1] on passengers run tag @s add XpAttackPassenger
+await-cmd 8 ^Test passed && execute unless entity @e[tag=XpAttackPassenger]
+bot expect entity-within 20 minecraft:drowned near 1034.5 186 1031.5 within 2.4 count 1
+await 24 ^\[bot\] expect entity ok minecraft:drowned .*\(1 visible\)
+bot expect pos 1034.5 186 1029.5 within 0.3
+await 6 ^\[bot\] expect pos ok
 bot attack minecraft:drowned 1034.5 186 1031.5
-await-cmd 12 ^Test passed && execute unless entity @e[tag=XpGuaranteeFish]
+await 10 ^\[bot\] did: attack minecraft:drowned 1034\.5 186 1031\.5$
+await-cmd 12 ^Test passed && execute unless entity @e[tag=XpGuaranteeFish] unless entity @e[nbt={UUID:[I;477,4966,33,3]}]
 cmd tp tester 1034.5 186 1031.5
 await-cmd 15 tester has 1 experience level && experience query tester levels
 await-cmd 15 tester has 3 experience point && experience query tester points
@@ -96,11 +142,11 @@ await-cmd 8 tester has 3 experience point && experience query tester points
 cmd experience set tester 0 levels
 cmd experience set tester 0 points
 cmd tp tester 1037.5 186 1029.5 0 0
-cmd summon alexsmobs:skelewag 1037.5 186 1031.5 {NoAI:1b,NoGravity:0b,PersistenceRequired:1b,IsBaby:0b,Health:1f,Tags:["XpBonusFish"]}
+cmd summon alexsmobs:skelewag 1037.5 186 1031.5 {NoAI:1b,NoGravity:0b,PersistenceRequired:1b,IsBaby:0b,Health:1f,drop_chances:{offhand:2.0f,mainhand:0.5f},UUID:[I;477,4966,33,4],Tags:["XpBonusFish"]}
 await-cmd 10 ^Test passed && execute if entity @e[tag=XpBonusFish,type=alexsmobs:skelewag,nbt={Health:1f}]
-cmd execute as @e[tag=XpBonusFish,limit=1] on passengers run tag @s add XpExtraRider
-cmd kill @e[tag=XpExtraRider]
-await-cmd 10 ^Test passed && execute unless entity @e[tag=XpExtraRider]
+await-cmd 8 following entity data: \[I; 477, 4966, 33, 4\]$ && data get entity @e[tag=XpBonusFish,limit=1] UUID
+# This is a real species, not a preinitialized carrier. Its first callback may legitimately seat a Drowned.
+await-cmd 12 123b, 34b, 105b, 110b, 105b, 116b, 105b, 97b, 108b, 105b, 122b, 101b, 100b, 34b, 58b, 116b, 114b, 117b, 101b, 44b && data get entity @e[tag=XpBonusFish,limit=1] data.moddedmc.state
 cmd item replace entity @e[tag=XpBonusFish,limit=1] armor.head with minecraft:air
 cmd item replace entity @e[tag=XpBonusFish,limit=1] armor.chest with minecraft:air
 cmd item replace entity @e[tag=XpBonusFish,limit=1] armor.legs with minecraft:air
@@ -108,14 +154,27 @@ cmd item replace entity @e[tag=XpBonusFish,limit=1] armor.feet with minecraft:ai
 cmd item replace entity @e[tag=XpBonusFish,limit=1] weapon.mainhand with minecraft:air
 cmd item replace entity @e[tag=XpBonusFish,limit=1] weapon.offhand with minecraft:air
 cmd item replace entity @e[tag=XpBonusFish,limit=1] weapon.offhand with minecraft:arrow
-cmd data merge entity @e[tag=XpBonusFish,limit=1] {drop_chances:{offhand:2.0f}}
 await-cmd 8 has the following entity data: "minecraft:arrow"$ && data get entity @e[tag=XpBonusFish,limit=1] equipment.offhand.id
 cmd item replace entity @e[tag=XpBonusFish,limit=1] weapon.mainhand with minecraft:stick
-cmd data merge entity @e[tag=XpBonusFish,limit=1] {drop_chances:{offhand:2.0f,mainhand:0.5f}}
 await-cmd 8 has the following entity data: "minecraft:stick"$ && data get entity @e[tag=XpBonusFish,limit=1] equipment.mainhand.id
 wait 1.5
+# Verify the exact armed actor and a single tracked carrier before emitting the real attack packet.
+await-cmd 8 ^Test passed && execute as @e[tag=XpBonusFish,limit=1] at @s if entity @a[name=tester,gamemode=survival,distance=..2.5] if entity @s[nbt={Health:1f}]
+await-cmd 8 following entity data: 2(?:\.0+)?f$ && data get entity @e[tag=XpBonusFish,limit=1] drop_chances.offhand
+await-cmd 8 following entity data: 0\.5f$ && data get entity @e[tag=XpBonusFish,limit=1] drop_chances.mainhand
+cmd execute as @e[tag=XpBonusFish,limit=1] on passengers run tag @s add XpBonusRider
+cmd execute as @e[tag=XpBonusRider] run ride @s dismount
+cmd execute as @e[tag=XpBonusRider] run tp @s 1248.5 186 1248.5
+await-cmd 10 ^Test passed && execute unless entity @e[tag=XpBonusRider,x=1031,y=186,z=1031,distance=..128]
+cmd execute as @e[tag=XpBonusFish,limit=1] on passengers run tag @s add XpAttackPassenger
+await-cmd 8 ^Test passed && execute unless entity @e[tag=XpAttackPassenger]
+bot expect entity-within 20 minecraft:drowned near 1037.5 186 1031.5 within 2.4 count 1
+await 24 ^\[bot\] expect entity ok minecraft:drowned .*\(1 visible\)
+bot expect pos 1037.5 186 1029.5 within 0.3
+await 6 ^\[bot\] expect pos ok
 bot attack minecraft:drowned 1037.5 186 1031.5
-await-cmd 12 ^Test passed && execute unless entity @e[tag=XpBonusFish]
+await 10 ^\[bot\] did: attack minecraft:drowned 1037\.5 186 1031\.5$
+await-cmd 12 ^Test passed && execute unless entity @e[tag=XpBonusFish] unless entity @e[nbt={UUID:[I;477,4966,33,4]}]
 cmd tp tester 1037.5 186 1031.5
 await-cmd 15 tester has 1 experience level && experience query tester levels
 await-cmd 15 tester has [4-6] experience point && experience query tester points
@@ -125,10 +184,11 @@ await-cmd 8 tester has [4-6] experience point && experience query tester points
 # A fall with no recent player damage must not issue kill XP.
 cmd experience set tester 0 levels
 cmd experience set tester 0 points
-cmd summon alexsmobs:skelewag 1026.5 186 1034.5 {NoAI:1b,NoGravity:0b,PersistenceRequired:1b,Health:1f,Tags:["XpUncredited"]}
+cmd summon alexsmobs:skelewag 1026.5 186 1034.5 {NoAI:1b,NoGravity:0b,PersistenceRequired:1b,Health:1f,UUID:[I;477,4966,33,5],Tags:["XpUncredited"]}
 await-cmd 8 ^Test passed && execute if entity @e[tag=XpUncredited,type=alexsmobs:skelewag,nbt={Health:1f}]
+await-cmd 8 following entity data: \[I; 477, 4966, 33, 5\]$ && data get entity @e[tag=XpUncredited,limit=1] UUID
 cmd damage @e[tag=XpUncredited,limit=1] 20 minecraft:fall
-await-cmd 12 ^Test passed && execute unless entity @e[tag=XpUncredited]
+await-cmd 12 ^Test passed && execute unless entity @e[tag=XpUncredited] unless entity @e[nbt={UUID:[I;477,4966,33,5]}]
 await-cmd 8 ^Test passed && execute unless entity @e[type=minecraft:experience_orb,x=1026,y=186,z=1034,distance=..7]
 await-cmd 8 tester has 0 experience levels && experience query tester levels
 await-cmd 8 tester has 0 experience points && experience query tester points

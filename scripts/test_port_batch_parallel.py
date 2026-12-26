@@ -1,6 +1,7 @@
 """Tests for parallel --jobs execution in port_checks and port_clients."""
 
 import argparse
+import os
 import json
 import sys
 import tempfile
@@ -105,11 +106,13 @@ class ParallelVerifyTests(unittest.TestCase):
             }
             barrier = threading.Barrier(2, timeout=5.0)
             seen_ports = []
+            seen_slots = []
             lock = threading.Lock()
 
             def fake_run(row, run_root, srv, b, h, env, port):
                 with lock:
                     seen_ports.append(port)
+                    seen_slots.append(env.get("MMC_CLIENT_SLOTS"))
                 barrier.wait()
                 row.update(status="passed", steps=1, total_steps=1, seconds=0.01)
 
@@ -135,6 +138,8 @@ class ParallelVerifyTests(unittest.TestCase):
 
             self.assertEqual(rc, 0)
             self.assertEqual(sorted(seen_ports), [27100, 27102])
+            if sys.platform.startswith("linux") and not os.environ.get("MMC_CLIENT_SLOTS"):
+                self.assertEqual(seen_slots, ["2", "2"])
             self.assertEqual(fake_report["status"], "client checks passed")
 
 
@@ -209,3 +214,30 @@ class WarmClientBatchTests(unittest.TestCase):
             self.assertEqual(batched, [(["c-a", "c-b"], 28100)])
             self.assertEqual(solos, [("c-cfg", 28104), ("c-rig", 28106)])
             self.assertEqual(fake_report["status"], "client checks passed")
+
+
+class TestPortBatchParallelScan(unittest.TestCase):
+    def test_scan_parallel_matches_serial_and_preserves_order(self):
+        import json
+        import zipfile
+        import port_batch
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            entries = []
+            for i in range(4):
+                mod_id = f"mod_{i}"
+                jar = root / f"{mod_id}.jar"
+                with zipfile.ZipFile(jar, "w") as zf:
+                    zf.writestr(
+                        f"data/{mod_id}/recipe/item_{i}.json",
+                        json.dumps({
+                            "type": "minecraft:crafting_shapeless",
+                            "ingredients": ["minecraft:stick"],
+                            "result": {"id": "minecraft:torch", "count": 1},
+                        }),
+                    )
+                entries.append({"port": str(root / f"port_{i}"), "jar": str(jar)})
+            serial = port_batch.scan(entries, set(), allow_new=True, jobs=1)
+            parallel = port_batch.scan(entries, set(), allow_new=True, jobs=4)
+            self.assertEqual(serial, parallel)
+            self.assertEqual([r["port"] for r in parallel["releases"]], [e["port"] for e in entries])

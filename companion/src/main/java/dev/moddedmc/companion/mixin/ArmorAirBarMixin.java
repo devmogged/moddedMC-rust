@@ -23,8 +23,10 @@ abstract class ArmorAirBarMixin {
         if (ArmorCatalog.airBar(stack) != null || ArmorCatalog.toolAirBar(stack) != null) {
             result.setReturnValue(true);
         } else {
+            var energy = Companion.itemEnergyGauge(stack);
             var gauge = Companion.itemGauge(stack);
-            if (gauge != null) result.setReturnValue(gauge.amount(stack) > 0);
+            if (energy != null) result.setReturnValue(energy.amount(stack).isPresent());
+            else if (gauge != null) result.setReturnValue(gauge.amount(stack) > 0);
         }
     }
 
@@ -38,8 +40,12 @@ abstract class ArmorAirBarMixin {
         } else if (tool != null) {
             result.setReturnValue(tool.width());
         } else {
+            var energy = Companion.itemEnergyGauge(stack);
             var gauge = Companion.itemGauge(stack);
-            if (gauge != null) result.setReturnValue(gauge.width(gauge.amount(stack)));
+            if (energy != null) {
+                var amount = energy.amount(stack);
+                result.setReturnValue(amount.isPresent() ? energy.width(amount.getAsLong()) : 0);
+            } else if (gauge != null) result.setReturnValue(gauge.width(gauge.amount(stack)));
         }
     }
 
@@ -53,8 +59,12 @@ abstract class ArmorAirBarMixin {
         } else if (tool != null) {
             result.setReturnValue(tool.color());
         } else {
+            var energy = Companion.itemEnergyGauge(stack);
             var gauge = Companion.itemGauge(stack);
-            if (gauge != null) result.setReturnValue(gauge.color(gauge.amount(stack)));
+            if (energy != null) {
+                var amount = energy.amount(stack);
+                result.setReturnValue(amount.isPresent() ? energy.color(amount.getAsLong()) : 0);
+            } else if (gauge != null) result.setReturnValue(gauge.color(gauge.amount(stack)));
         }
     }
 
@@ -62,7 +72,12 @@ abstract class ArmorAirBarMixin {
     private void moddedmc$gaugeTooltip(Item.TooltipContext context, TooltipDisplay display,
             Player player, TooltipFlag flag, Consumer<Component> tooltip, CallbackInfo ci) {
         ItemStack stack = (ItemStack) (Object) this;
+        var energy = Companion.itemEnergyGauge(stack);
         var gauge = Companion.itemGauge(stack);
-        if (gauge != null && gauge.wear() == null) tooltip.accept(gauge.tooltip(gauge.amount(stack)));
+        if (energy != null) {
+            energy.amount(stack).ifPresent(amount -> tooltip.accept(energy.tooltip(amount)));
+        } else if (gauge != null && gauge.wear() == null) {
+            tooltip.accept(gauge.tooltip(gauge.amount(stack)));
+        }
     }
 }

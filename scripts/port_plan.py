@@ -470,7 +470,7 @@ def item_ray_plan(events):
 def setting_read_plan(events, chosen):
     """Relate inspected field reads to generated values. Never credit a sibling hook."""
     selected = {f"{row['declaring']}.{row['keys'][0]}:{row['descriptor'].partition(':')[2]}": name
-                for name, row in chosen.items() if "declaring" in row}
+                for name, row in chosen.items() if "declaring" in row and "descriptor" in row}
     for site, entry in events.get("triage", {}).items():
         if "settings_reads" not in entry and "settings_review" not in entry:
             continue

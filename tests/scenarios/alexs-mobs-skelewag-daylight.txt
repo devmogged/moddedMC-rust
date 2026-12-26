@@ -13,6 +13,10 @@ cmd fill 1030 248 1032 1036 248 1038 minecraft:stone
 cmd summon minecraft:drowned 1027.5 245 1027.5 {Tags:["SunVanilla"],CustomName:"CarrierSun",NoAI:1b,NoGravity:1b,PersistenceRequired:1b}
 cmd summon alexsmobs:skelewag 1031.5 245 1027.5 {Tags:["SunFish"],CustomName:"SkelewagSun",NoAI:1b,NoGravity:1b,PersistenceRequired:1b}
 cmd summon alexsmobs:skelewag 1033.5 245 1035.5 {Tags:["ShadeFish"],CustomName:"SkelewagShade",NoAI:1b,NoGravity:1b,PersistenceRequired:1b}
+cmd execute as @e[tag=SunFish,limit=1] on passengers run tag @s add SunExtraRider
+cmd execute as @e[tag=ShadeFish,limit=1] on passengers run tag @s add SunExtraRider
+cmd kill @e[tag=SunExtraRider]
+await-cmd 5 ^Test passed && execute unless entity @e[tag=SunExtraRider]
 cmd item replace entity @e[tag=SunVanilla,limit=1] armor.head with minecraft:air
 cmd item replace entity @e[tag=SunFish,limit=1] armor.head with minecraft:air
 cmd item replace entity @e[tag=ShadeFish,limit=1] armor.head with minecraft:air

@@ -8,8 +8,8 @@
   "com/github/alexmodguy/alexscaves/server/block/GeothermalVentBlock.m_6227_(Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/world/level/Level;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/entity/player/Player;Lnet/minecraft/world/InteractionHand;Lnet/minecraft/world/phys/BlockHitResult;)Lnet/minecraft/world/InteractionResult;": {
     "mechanic": ["Alex's Caves", "Geothermal vent Radon bottling"],
     "rust": "src/formations.rs",
-    "scenarios": ["alexscaves-vent-radon-exchange"],
-    "review": "Pinned release tries to give or drop one Radon bottle before shrinking the actual glass bottle hand, and creative skips shrink. Other items/states fall through. Verified real main/offhand, closed and wrong smoke, unrelated target, denied adventure, exact counts and positive full-inventory overflow. Sound, Radon chemistry and crash recovery are separate."
+    "scenarios": ["alexscaves-vent-radon-exchange", "alexscaves-vent-radon-crouched"],
+    "review": "Pinned release tries to give or drop one Radon bottle before shrinking the actual glass bottle hand, and creative skips shrink. Other items/states fall through. Verified real main/offhand, closed and wrong smoke, unrelated target, ordinary Adventure admission, occupied crouch refusal, all three plume widths, exact counts and positive full-inventory overflow. Stock Java also observed four distinct vanilla fill events. Radon chemistry, neighbor-derived smoke, original visual art and crash recovery are separate."
   },
   "com/github/alexmodguy/alexscaves/server/block/GeothermalVentBlock.m_7417_(Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/core/Direction;Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/world/level/LevelAccessor;Lnet/minecraft/core/BlockPos;Lnet/minecraft/core/BlockPos;)Lnet/minecraft/world/level/block/state/BlockState;": {
     "mechanic": ["Alex's Caves", "Geothermal vent neighbor-derived smoke state"],
@@ -20,8 +20,8 @@
   "com/github/alexmodguy/alexscaves/server/block/PurpleSodaBlock.m_7892_(Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/world/level/Level;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/entity/Entity;)V": {
     "mechanic": ["Alex's Caves", "Purple Soda resets accumulated fall distance on living contact"],
     "rust": "src/cave_fluids/reactions.rs",
-    "scenarios": ["alexscaves-purple-soda-living-fall"],
-    "review": "Alex's Caves 2.0.2 resets Entity fall distance before the living/fish sound branches. SDK reset_fall_distance applies only to living entities; nonliving state and swim audio remain review-only."
+    "scenarios": ["alexscaves-purple-soda-living-fall", "alexscaves-purple-soda-physical-fall"],
+    "review": "Alex's Caves 2.0.2 resets Entity fall distance before the living/fish sound branches. SDK reset_fall_distance applies only to living entities. The paid physical Native and stock Java cases observe real positive airborne fall distance and its direct Soda reset, with an airborne dry control and cold persistence. Nonliving state, retained fluid, natural flow, landing damage and swim audio remain separate."
   },
   "com/github/alexmodguy/alexscaves/server/block/AcidBlock.m_7892_(Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/world/level/Level;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/entity/Entity;)V": {
     "mechanic": ["Alex's Caves", "Acid contact armor attenuation, corrosion and related effects"],

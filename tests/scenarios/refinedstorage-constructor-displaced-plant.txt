@@ -70,15 +70,15 @@ await-cmd 12 ^Test passed$ && execute if data entity harvester Inventory[{id:"mi
 # liquid without mining it. Keep feeding the target from above throughout.
 cmd tp harvester 1025.5 100 1028.5
 cmd setblock 1025 100 1025 minecraft:stone
-# A two-block sunflower is not a one-cell harvest. This facing side touches
-# its upper half; neither half, either balance or native drops may change.
+# The same paid machine now admits the exact native paired sunflower.
+# Striking the upper half removes both cells, but the native upper loot is empty.
 cmd setblock 1027 98 1025 minecraft:grass_block
 cmd setblock 1027 99 1025 minecraft:sunflower[half=lower]
 cmd setblock 1027 100 1025 minecraft:sunflower[half=upper]
 cmd data merge block 1024 100 1025 {refinedstorage_storage_block:{tier:"64b",fluids:[{id:"minecraft:water",amount:1700L},{id:"minecraft:lava",amount:1000L}]}}
 cmd setblock 1025 100 1025 refinedstorage:creative_controller
 wait 1.5
-await-cmd 8 ^Test passed$ && execute if block 1027 99 1025 minecraft:sunflower[half=lower] if block 1027 100 1025 minecraft:sunflower[half=upper] if data block 1024 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1700L}] if data block 1024 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1000L}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:sunflower"}}]
+await-cmd 8 \bRS_CONSTRUCTOR_UPPER_SUNFLOWER_PAID$ && execute if block 1027 100 1025 minecraft:water[level=0] if block 1027 99 1025 minecraft:water unless block 1027 99 1025 minecraft:water[level=0] if data block 1024 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:700L}] if data block 1024 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1000L}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:sunflower"}}] run say RS_CONSTRUCTOR_UPPER_SUNFLOWER_PAID
 cmd setblock 1025 100 1025 minecraft:stone
 cmd setblock 1027 100 1025 minecraft:air
 cmd setblock 1027 99 1025 minecraft:grass_block

@@ -1,22 +1,28 @@
-# What a large Catfish can safely swallow
+# Large Catfish prey
 
-The [1.22.9 food goal](https://github.com/AlexModGuy/AlexsMobs/blob/4733c6f994a3aaa266168045c3dba7d69018d471/src/main/java/com/github/alexthe666/alexsmobs/entity/EntityCatfish.java#L530-L536) checks a small mob’s actual type against the ignore tag. A Banana Slug does not become a pig just because players see a pig-shaped network actor. The [approach and feeding code](https://github.com/AlexModGuy/AlexsMobs/blob/4733c6f994a3aaa266168045c3dba7d69018d471/src/main/java/com/github/alexthe666/alexsmobs/entity/EntityCatfish.java#L596-L619) checks that the fish can see its target. The port now uses the host's entity sight check rather than starting a ray at the fish's feet on the floor.
+The [1.22.9 food goal](https://github.com/AlexModGuy/AlexsMobs/blob/4733c6f994a3aaa266168045c3dba7d69018d471/src/main/java/com/github/alexthe666/alexsmobs/entity/EntityCatfish.java#L530-L536) excludes a small mob by its actual species, not by the vanilla shape other clients see. The [feeding code](https://github.com/AlexModGuy/AlexsMobs/blob/4733c6f994a3aaa266168045c3dba7d69018d471/src/main/java/com/github/alexthe666/alexsmobs/entity/EntityCatfish.java#L596-L619) checks whether the fish can see its target.
 
-The existing storage interface can restore registered mobs and ordinary villagers. The port deliberately leaves other vanilla mobs alone, and does not swallow a vehicle or rider: the stored record does not preserve a whole riding group. The same exclusions apply while chasing and before committing custody. If the host refuses to return an occupied mouth position, the Catfish keeps its stored prey. No new host interface or engine pin is needed.
+The port checks the registered species and uses the host’s sight test for both living prey and loose food, just as the original goal does. It deliberately refuses prey that is riding or carrying another actor. The host’s existing single-mob save/restore does not preserve a whole riding group. It also continues to refuse vanilla prey other than villagers, which this restore interface cannot reconstruct. Smaller Catfish still store loose item stacks with their count and components.
 
-## Real server controls
+## Reproduce the gameplay checks
 
-| Scenario | What it proves |
+Run the named scenario using an ordinary package built from the same checkout, a matching server and test client, and one fresh world per case.
+
+| Scenario under `tests/scenarios/` | What to observe |
 | --- | --- |
-| `alexs-mobs-catfish-prey-type` | The test pack excludes vanilla pigs and actual Cockroaches. A large Catfish swallows the eligible registered Banana Slug but leaves the other two actors. A Survival sea-pickle use facing a solid wall cannot publish the slug there; after removing the wall, another use returns one slug with its original UUID, gold custom name and 2 health. |
-| `alexs-mobs-catfish-mounted-prey` | The slug can carry an armor stand, or ride it, without either being removed. Once dismounted, the same slug is edible and can be restored with its original UUID. |
-| `alexs-mobs-catfish-prey-sight` | The slug survives a feeding window behind a solid glass partition. Removing the barrier allows a real capture and return. |
-| `alexs-mobs-catfish-cargo` | The existing small-fish regression still transfers an exact custom-data diamond stack through capture, bucket, server restart and return. |
+| `alexs-mobs-catfish-prey-type` | The datapack ignores pigs and registered Cockroaches. An eligible Banana Slug with a pig carrier is swallowed; the piglet and Cockroach remain. Block the mouth once, then release the same UUID and gold name at 2 health with a Survival sea pickle. |
+| `alexs-mobs-catfish-mounted-prey` | Both actors remain while the slug carries an armor stand and while it rides the stand. After dismount the same slug can be swallowed and restored. |
+| `alexs-mobs-catfish-prey-sight` | A glass wall blocks feeding. Removing the wall and bringing the actors within reach permits swallowing and release. |
+| `alexs-mobs-catfish-small-prey-control` | A small fish eats one stack of three marked diamonds. Two ordinary uses return only one matching stack; the sea pickle is not consumed. |
 
-Each scenario starts with a fresh world, an ordinary Alex’s Mobs package, and a player using the real bucket. The two pre-fix controls failed in different ways: the old fish avoided the slug when its carrier was tagged, and removed the slug even while it carried the armor stand when that tag was absent. This coverage does not qualify other vanilla prey, arbitrary third-party save formats, or graphical animation.
+These prey tests do not establish support for every mod’s save format, a pickup delay, bucket hand placement, or rendered animation.
 
-## Small Catfish: returning a stored item
+## Time before a returned item can be picked up
 
-The [same release's spit method](https://github.com/AlexModGuy/AlexsMobs/blob/4733c6f994a3aaa266168045c3dba7d69018d471/src/main/java/com/github/alexthe666/alexsmobs/entity/EntityCatfish.java#L491-L520) publishes the first stored stack with zero initial motion and a pickup delay of 30 ticks. The optional `moddedmc:delayed_item_drop` host call sets that delay at creation. It uses the same validation, plugin spawn event and refusal path as ordinary item drops. A refusal retains the stored stack; only a host without the optional interface uses its old 10-tick default. This is not a new transactional guarantee across process crashes.
+The [1.22.9 Catfish spit method](https://github.com/AlexModGuy/AlexsMobs/blob/4733c6f994a3aaa266168045c3dba7d69018d471/src/main/java/com/github/alexthe666/alexsmobs/entity/EntityCatfish.java#L491-L520) returns the first stored item with zero initial motion and a 30-tick pickup delay. The port uses the optional `moddedmc:delayed_item_drop` table to set this when the item is created. A host without the table keeps the old delay. A host that refuses a drop keeps the cargo: the mod must not retry using the old call. This is not a crash-atomic transaction.
 
-The cargo scenario puts three custom-data diamonds through capture, bucketing and a cold restart. A Survival player calls the Catfish, stands on its returned stack and cannot take it with one tick still remaining. The test observes the first eligible tick separately before moving the player onto it and checking that the player receives exactly three tagged diamonds. In the same world, unrelated Bison shearing must still drop fur with the ordinary 10-tick pickup delay. A separate old-host control confirms the compatibility path. No client rendering or original media are involved.
+Run `alexs-mobs-catfish-pickup-delay` with a matching server, regular Alex’s Mobs package, one Survival player and a fresh world. The small Catfish must actually swallow and return one stack of three marked diamonds. Read age, remaining delay, daytime and absolute game time at creation, just before eligibility and on the first eligible tick. Check the player has no diamonds early, then obtains all three once. Shear a Bison in the same world: its fur must still start at 10 ticks. The separate prey scenarios above cover the unchanged targeting and riding behavior. No rendering or media is needed.
+
+## Additional historical draft cargo coverage
+
+The separate `alexs-mobs-catfish-cargo` fixture also took the exact marked three-diamond stack through capture, bucket, server restart and return, with the measured ordinary Bison 10-tick drop control. The earlier draft controls specifically distinguished a carrier-tag avoidance error from swallowed rider/vehicle custody. These are separate historical results; the current combined tree requires its own qualification.

@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "coordinates": "citadel_model_pixels_radians",
+  "texture_size": [64,32],
+  "textures": ["neutral_rig_scene:textures/entity/checker.png"],
+  "scale": 1,
+  "parts": [
+    {"name":"body","pivot":[0,16,0],"rotation":[0,0,0],"cubes":[{"uv":[28,8],"origin":[-3,-3,-3],"size":[6,6,6],"inflate":0,"mirror":false}]},
+    {"name":"scale_bone","pivot":[-5,14,0],"rotation":[0,0,0],"cubes":[{"uv":[0,0],"origin":[-1,-6,-1],"size":[2,6,2],"inflate":0,"mirror":false}]},
+    {"name":"accent","parent":"scale_bone","pivot":[0,-6,0],"rotation":[0,0,0],"cubes":[{"uv":[0,0],"origin":[-1.5,-1,-1.5],"size":[3,1,3],"inflate":0,"mirror":false}]},
+    {"name":"idle_constant","pivot":[5,12,0],"rotation":[0,0,0],"cubes":[{"uv":[0,0],"origin":[-1,-1,0],"size":[2,2,6],"inflate":0,"mirror":false}]},
+    {"name":"idle_swing","pivot":[0,8,-3],"rotation":[0,0,0],"cubes":[{"uv":[0,0],"origin":[0,-1,-1],"size":[6,2,2],"inflate":0,"mirror":false}]},
+    {"name":"stride_indicator","pivot":[0,18,0],"rotation":[0,0,0],"cubes":[{"uv":[0,0],"origin":[-1,0,-2],"size":[2,4,4],"inflate":0,"mirror":false}]}
+  ],
+  "keyframes": {"hold":[{"ticks":4,"transforms":[{"operation":"scale","part":"scale_bone","value":[1,1.5,1]},{"operation":"rotate","part":"idle_constant","value":[0,0.125,0]}]}]},
+  "hold_final_poses": ["hold"],
+  "base_parts": ["body","idle_constant","idle_swing","scale_bone","stride_indicator"],
+  "materials": {"accent":{"texture":"neutral_rig_scene:textures/entity/checker.png","mode":"cutout","parts":["accent"]}},
+  "baby_bone_scales": {"scale_bone":[1,2,1]},
+  "cycles": [
+    {"part":"idle_constant","axis":"yaw","clock":"entity","frequency":0,"amplitude":0.5,"phase":0,"bias":0,"inverted":false},
+    {"part":"idle_swing","axis":"pitch","clock":"entity","frequency":0.25,"amplitude":0.5,"phase":0,"bias":0,"inverted":false},
+    {"part":"stride_indicator","axis":"roll","clock":"stride","frequency":1,"amplitude":0.5,"phase":0,"bias":0,"inverted":false}
+  ]
+}

@@ -615,6 +615,7 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, e: Entity<'_>) -> bool {
                         ai.walk_to(e, at, 1.);
                         let reach = dimensions(s.size)[0] * 0.65 + b.max[0] - b.min[0];
                         let d = distance(v.position, o.position);
+                        // The released food goal applies the same sight test to every target.
                         if d < reach + 3. && ai.can_see(e, other) {
                             pull(other, mouth(v, s.size));
                             if d < reach && food_kind(&s, other) {

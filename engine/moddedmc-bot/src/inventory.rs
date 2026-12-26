@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 
 use pumpkin_data::{
-    data_component_impl::{ItemModelImpl, LodestoneTrackerImpl, Rarity},
+    data_component_impl::{ConsumableImpl, ItemModelImpl, LodestoneTrackerImpl, Rarity},
     item::Item,
     packet::{CURRENT_MC_VERSION, PacketId, clientbound::play as p},
 };
@@ -17,6 +17,7 @@ struct Stack {
     count: u8,
     rarity: Rarity,
     tracker: Option<LodestoneTrackerImpl>,
+    use_animation: Option<(&'static str, i32)>,
 }
 
 impl Stack {
@@ -57,7 +58,10 @@ impl Inventory {
         packet: i32,
         mut bytes: &[u8],
         window: i32,
-    ) -> Result<(), ReadingError> {
+    ) -> Result<bool, ReadingError> {
+        // True only for a fully decoded, exact ordinary current menu frame.
+        // Existing partial/foreign/worn inventory handling stays unchanged.
+        let mut complete_menu = false;
         match PacketId(packet) {
             p::OPEN_SCREEN | p::MOUNT_SCREEN_OPEN => self.close_menu(),
             p::CONTAINER_CLOSE => {
@@ -99,7 +103,7 @@ impl Inventory {
                             self.insert(id, slot, item);
                         }
                         self.cursor = Some(cursor);
-                        return Ok(());
+                        return Ok(false);
                     }
                     self.slots(id).clear();
                     if id != 0 {
@@ -111,6 +115,7 @@ impl Inventory {
                     let cursor = stack(&mut bytes)?;
                     if id == window {
                         self.cursor = Some(cursor);
+                        complete_menu = id != 0 && bytes.is_empty();
                     }
                 }
             }
@@ -134,7 +139,7 @@ impl Inventory {
                     9..=35 => raw,
                     36..=39 => 44 - raw,
                     40 => 45,
-                    _ => return Ok(()),
+                    _ => return Ok(false),
                 };
                 let stack = stack(&mut bytes)?;
                 self.player.insert(slot as i16, stack.clone());
@@ -152,7 +157,7 @@ impl Inventory {
             p::RESPAWN => *self = Self::default(),
             _ => {}
         }
-        Ok(())
+        Ok(complete_menu)
     }
 
     pub const fn select(&mut self, slot: i16) {
@@ -254,6 +259,7 @@ impl Inventory {
             count: 0,
             rarity: Rarity::Common,
             tracker: None,
+            use_animation: None,
         });
     }
 
@@ -299,9 +305,61 @@ impl Inventory {
         Ok(format!("menu {count}"))
     }
 
+    fn check_use_animation(
+        &self,
+        slot: &str,
+        item: &str,
+        count: &str,
+        pose: &str,
+        ticks: &str,
+        window: i32,
+    ) -> Result<String, String> {
+        let slot = slot
+            .parse::<i16>()
+            .ok()
+            .filter(|&slot| (0..4096).contains(&slot))
+            .ok_or("invalid inventory slot")?;
+        let slots = if window == 0 {
+            &self.player
+        } else {
+            &self.menu
+        };
+        let actual = slots
+            .get(&slot)
+            .ok_or("server did not send animation slot")?;
+        let count = count
+            .parse::<u8>()
+            .map_err(|_| "invalid expected item count")?;
+        let ticks = ticks
+            .parse::<i32>()
+            .map_err(|_| "invalid animation duration")?;
+        let item = actual.check(&format!("slot {slot}"), item, count)?;
+        let expected = if pose == "absent" && ticks == 0 {
+            None
+        } else if pose != "absent" && ticks > 0 {
+            Some((pose, ticks))
+        } else {
+            return Err("invalid animation expectation".into());
+        };
+        if actual.use_animation != expected {
+            return Err(format!(
+                "expected {item} use-animation {pose} {ticks}, got {:?}",
+                actual.use_animation
+            ));
+        }
+        Ok(format!("{item} use-animation {pose} {ticks}"))
+    }
+
     pub fn check(&self, args: &str, window: i32) -> Result<String, String> {
         let args = args.split_whitespace().collect::<Vec<_>>();
-        if let ["tracker", slot, expected @ ..] = args.as_slice() {
+        if let ["slot", slot, item, count, "use-animation", pose, ticks] = args.as_slice() {
+            return self.check_use_animation(slot, item, count, pose, ticks, window);
+        }
+        self.check_inventory_args(&args, window)
+    }
+
+    fn check_inventory_args(&self, args: &[&str], window: i32) -> Result<String, String> {
+        if let ["tracker", slot, expected @ ..] = args {
             let slot = slot.parse::<i16>().map_err(|_| "invalid tracker slot")?;
             let stack = self
                 .player
@@ -353,7 +411,7 @@ impl Inventory {
                 stack.tracker
             ));
         }
-        let (args, rarity) = match args.as_slice() {
+        let (args, rarity) = match args {
             [args @ .., "rarity", value] => (
                 args,
                 Some(Rarity::from_name(value).ok_or("invalid rarity")?),
@@ -413,6 +471,9 @@ fn stack(bytes: &mut &[u8]) -> Result<Stack, ReadingError> {
         count: stack.item_count,
         rarity: stack.get_rarity(),
         tracker: stack.get_data_component::<LodestoneTrackerImpl>().cloned(),
+        use_animation: stack
+            .get_data_component::<ConsumableImpl>()
+            .map(|value| (value.animation.to_str(), value.consume_ticks())),
     })
 }
 
@@ -427,7 +488,36 @@ mod tests {
             count,
             rarity: Rarity::Common,
             tracker: None,
+            use_animation: None,
         }
+    }
+
+    #[test]
+    fn use_animation_requires_received_slot_identity_count_and_pose() {
+        let mut inventory = Inventory::default();
+        let bow = "slot 36 minecraft:paper 2 use-animation bow 100";
+        assert!(inventory.check(bow, 0).is_err());
+        let mut item = observed(&Item::PAPER, None, 2);
+        item.use_animation = Some(("bow", 100));
+        inventory.player.insert(36, item);
+        assert!(inventory.check(bow, 0).is_ok());
+        for wrong in [
+            "slot 36 minecraft:paper 1 use-animation bow 100",
+            "slot 36 minecraft:stick 2 use-animation bow 100",
+            "slot 36 minecraft:paper 2 use-animation eat 100",
+            "slot 36 minecraft:paper 2 use-animation bow 99",
+            "slot 36 minecraft:paper 2 use-animation absent 0",
+        ] {
+            assert!(inventory.check(wrong, 0).is_err());
+        }
+        let plain = observed(&Item::PAPER, None, 2);
+        inventory.player.insert(36, plain);
+        assert!(
+            inventory
+                .check("slot 36 minecraft:paper 2 use-animation absent 0", 0)
+                .is_ok()
+        );
+        assert!(inventory.check(bow, 0).is_err());
     }
 
     #[test]

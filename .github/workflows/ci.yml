@@ -260,90 +260,6 @@ jobs:
           else
             echo "No engine unit/integration tests present; skipping cargo test."
           fi
-      - name: Test fish movement, Lobster claws, Hawk sting, and squid conversions on the exact draft host
-        if: github.event_name == 'pull_request' && github.event.pull_request.number == 3778 && github.event.pull_request.head.repo.full_name == github.repository
-        timeout-minutes: 24
-        shell: bash
-        env:
-          PR_HEAD: ${{ github.event.pull_request.head.sha }}
-        run: |
-          set -euo pipefail
-          [[ "$PR_HEAD" =~ ^[0-9a-f]{40}$ ]]
-          git fetch --no-tags --depth=1 origin "$PR_HEAD"
-          merged_checkout=$(git rev-parse HEAD)
-          # The normal job above tests GitHub's synthetic merge. This scoped acceptance
-          # builds the exact PR tree even when unrelated commits have landed on main.
-          git diff --quiet --ignore-submodules=all
-          test "$(git rev-parse FETCH_HEAD)" = "$PR_HEAD"
-          trap 'git checkout --quiet --detach "$merged_checkout"' EXIT
-          git checkout --quiet --detach "$PR_HEAD"
-          test "$(git rev-parse HEAD)" = "$PR_HEAD"
-          test "$(git rev-parse 'HEAD:engine/pumpkin')" = "$(git -C engine/pumpkin rev-parse HEAD)"
-          echo "Alex head=$PR_HEAD tree=$(git rev-parse 'HEAD^{tree}') engine=$(git -C engine/pumpkin rev-parse HEAD)"
-          (cd engine && cargo build --locked -p pack-dev -p moddedmc-bot)
-          export CARGO_TARGET_DIR="$RUNNER_TEMP/alex-lobster-candidate-target"
-          export MODDEDMC_ASSET_JARS="$PUMPKIN_MINECRAFT_SERVER_JAR"
-          mods="$RUNNER_TEMP/alex-lobster-candidate-mods"
-          pwsh -NoProfile -File scripts/pack-mod.ps1 -Crate alexs-mobs -OutDir "$mods"
-          host="$PWD/engine/target/debug/pack-dev"
-          bot="$PWD/engine/target/debug/moddedmc-bot"
-          sha256sum "$host" "$bot" "$mods/alexs-mobs.mmc"
-          port=30771
-          failed=0
-          for case in lobster-health-order lobster-ground-flop-{cod,pupfish,restart,bucket} hawk-sting-{cod,lobster} sting-creature-type moose-wolf-carrier {moose,bison}-retaliation-carrier bison-{charge-speed,charge-restart,charged-strike,winter-coats} catfish-{prey-type,mounted-prey,prey-sight,cargo} capsid-{furnace-input,passive-inventory,eye-vertical-rod,eye-upper-priority,eye-rod-publication-crash} squid-{lightning,styled-names} enderiophage-{spawn-eggs,effect-expiry}; do
-            pwsh -NoProfile -File scripts/scenario.ps1 -Scenario "tests/scenarios/alexs-mobs-$case.txt" -RunDir "run/ci-alex-$case" -Port "$port" -Seed 23410 -ViewDistance 4 -DefaultSimulationDistance 4 -Compression -RequiredMmcCount 1 -NoCache -FailFast -Exe "$host" -BotExe "$bot" -ModsDirectory "$mods" || failed=1
-            port=$((port + 2))
-          done
-          repo="$PWD"
-          # Capture at the actual joining clients, not just the server console. Each
-          # case has its own packet directory and pair of server/pack ports.
-          for claw_case in ordinary removed noai restart reenable late-after; do
-            packet_dir=$(mktemp -d "$RUNNER_TEMP/alex-claws-$claw_case.XXXXXX")
-            if ! (
-              set -e
-              cd "$packet_dir"
-              export MODDEDMC_BOT_CAPTURE=1
-              pwsh -NoProfile -File "$repo/scripts/scenario.ps1" -Scenario "$repo/tests/scenarios/alexs-mobs-lobster-pinch-$claw_case.txt" -RunDir "run/ci-alex-pinch-$claw_case" -Port "$port" -Seed 23410 -ViewDistance 4 -DefaultSimulationDistance 4 -Compression -RequiredMmcCount 1 -NoCache -FailFast -Exe "$host" -BotExe "$bot" -ModsDirectory "$mods" || exit 1
-              check="$repo/scripts/check_alex_lobster_pinch_packets.py"
-              if [[ "$claw_case" == restart ]]; then
-                python3 -B "$check" interrupted bot-pinchwitness.packets --snap silent || exit 1
-                python3 -B "$check" restored bot-rewatch.packets --snap silent || exit 1
-              else
-                python3 -B "$check" ordinary bot-pinchwitness.packets --snap timed || exit 1
-                if [[ "$claw_case" != ordinary ]]; then
-                  snap=nearby
-                  if [[ "$claw_case" == late-after ]]; then snap=silent; fi
-                  python3 -B "$check" late bot-latepinch.packets --snap "$snap" || exit 1
-                fi
-              fi
-            ); then
-              failed=1
-            fi
-            port=$((port + 2))
-          done
-          # Qualify the new separate-face contract independently of the Capsid consumer.
-          fixture=tests/fixtures/host-mixed-resources
-          cargo build --locked --manifest-path "$fixture/Cargo.toml"
-          contact="$RUNNER_TEMP/alex-capsid-contact-probe"
-          pwsh -NoProfile -File "$fixture/pack.ps1" -Library "$CARGO_TARGET_DIR/debug/libhost_mixed_resources_fixture.so" -OutDir "$contact"
-          pwsh -NoProfile -File scripts/scenario.ps1 -Scenario tests/scenarios/host-adjacent-mixed-item-batch.txt -RunDir run/ci-alex-passive-contact -Port "$port" -Seed 23410 -ViewDistance 4 -DefaultSimulationDistance 4 -Compression -RequiredMmcCount 1 -NoCache -FailFast -Exe "$host" -BotExe "$bot" -ModsDirectory "$contact" || failed=1
-          port=$((port + 2))
-          # A foreign registered species must continue using its ordinary host classification.
-          # Rebuild Recruits from the same tree, not the other PR's changes or an old binary.
-          pwsh -NoProfile -File scripts/pack-mod.ps1 -Crate recruits -OutDir "$mods"
-          sha256sum "$mods/recruits.mmc"
-          pwsh -NoProfile -File scripts/scenario.ps1 -Scenario tests/scenarios/alexs-mobs-hawk-sting-recruit.txt -RunDir run/ci-alex-hawk-sting-recruit -Port "$port" -Seed 23410 -ViewDistance 4 -DefaultSimulationDistance 4 -Compression -RequiredMmcCount 2 -NoCache -FailFast -Exe "$host" -BotExe "$bot" -ModsDirectory "$mods" || failed=1
-          # Watcher shares a vanilla Enderman carrier but is not an EnderMan in its release.
-          cross="$RUNNER_TEMP/alex-phage-caves-mods"
-          mkdir -p "$cross"
-          cp "$mods/alexs-mobs.mmc" "$cross/"
-          pwsh -NoProfile -File scripts/pack-mod.ps1 -Crate alexscaves -OutDir "$cross"
-          sha256sum "$cross/alexscaves.mmc"
-          for case in foreign-carrier foreign-feeding; do
-            port=$((port + 2))
-            pwsh -NoProfile -File scripts/scenario.ps1 -Scenario "tests/scenarios/alexs-mobs-enderiophage-$case.txt" -RunDir "run/ci-alex-phage-$case" -Port "$port" -Seed 23410 -ViewDistance 4 -DefaultSimulationDistance 4 -Compression -RequiredMmcCount 2 -NoCache -FailFast -Exe "$host" -BotExe "$bot" -ModsDirectory "$cross" || failed=1
-          done
-          exit "$failed"
       - name: Verify Alex's Mobs combat against the matching server
         if: github.event_name == 'pull_request' && github.head_ref == 'dot/alex-combat-carrier-parity' && github.event.pull_request.head.repo.full_name == github.repository
         timeout-minutes: 20
@@ -484,7 +400,11 @@ jobs:
         with:
           distribution: temurin
           java-version: "25"
-      - run: python3 -m unittest discover -s scripts -p 'test_port_*.py'
+      - name: Test importer scripts with the pinned screen compositor dependency
+        run: |
+          python3 -m venv --system-site-packages "$RUNNER_TEMP/mmc-importer-python"
+          "$RUNNER_TEMP/mmc-importer-python/bin/python" -m pip --isolated --disable-pip-version-check install --only-binary=:all: --no-deps "Pillow==13.0.0"
+          PATH="$RUNNER_TEMP/mmc-importer-python/bin:$PATH" python3 -m unittest discover -s scripts -p 'test_port_*.py'
       - run: pwsh -NoProfile -File scripts/pack-mod-dependencies.test.ps1
       - run: pwsh -NoProfile -File scripts/scenario-mod-staging.test.ps1
       - run: pwsh -NoProfile -File scripts/perf-suite.test.ps1

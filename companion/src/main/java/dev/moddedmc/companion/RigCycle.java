@@ -1,6 +1,6 @@
 package dev.moddedmc.companion;
 
-/** Bounded additive motion on a single source-model bone. No script execution or world clock. */
+/** Bounded additive local visual motion on a baked bone, using only sampled animation clocks. */
 record RigCycle(String part, Axis axis, Clock clock, float frequency, float amplitude,
                 float phase, float bias, boolean inverted) {
     enum Axis { PITCH, YAW, ROLL, BOUNCE_Y }
@@ -23,10 +23,16 @@ record RigCycle(String part, Axis axis, Clock clock, float frequency, float ampl
     float sample(float entityAge, float stride, float strideAmount, Cosine cosine) {
         float time = clock == Clock.ENTITY ? entityAge : stride;
         float amount = clock == Clock.ENTITY ? 1 : strideAmount;
-        if (!Float.isFinite(time) || !Float.isFinite(amount) || amount < 0) return 0;
+        if (!Float.isFinite(time) || !Float.isFinite(amount) || amount <= 0) return 0;
         float angle = time * frequency;
-        if (axis == Axis.BOUNCE_Y) return (float) -Math.abs(Math.sin(angle) * amount * amplitude);
-        float rotation = cosine.at(angle + phase) * amplitude * amount + bias * amount;
-        return inverted ? -rotation : rotation;
+        if (!Float.isFinite(angle)) return 0;
+        float delta;
+        if (axis == Axis.BOUNCE_Y) {
+            delta = (float) -Math.abs(Math.sin(angle) * amount * amplitude);
+        } else {
+            float rotation = cosine.at(angle + phase) * amplitude * amount + bias * amount;
+            delta = inverted ? -rotation : rotation;
+        }
+        return Float.isFinite(delta) ? delta : 0;
     }
 }

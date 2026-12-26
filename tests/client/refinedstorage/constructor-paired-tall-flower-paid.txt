@@ -1,0 +1,212 @@
+# Paid ordinary Constructor native two-half flower displacement; an actual source and exact neighbor share the same debit and one native loot decision.
+# No authored fluid bank or harvested output. Actual physical flowers, paid Grid water/lava and true cold custody.
+seed 46
+area -8 145 -8 8 158 8
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd gamerule minecraft:block_drops true
+cmd forceload add -5 -5 6 6
+tick 30
+cmd execute if loaded -4 149 -4 if loaded 6 149 -4 if loaded -4 149 5 if loaded 6 149 5 run say RF_PAIR_LOADED
+expect \bRF_PAIR_LOADED$
+cmd fill -4 149 -4 6 149 5 minecraft:stone
+cmd fill -4 156 -4 6 156 5 minecraft:glass
+cmd fill -4 150 -4 6 155 5 minecraft:air
+tick 10
+cmd execute if loaded -4 149 -4 if loaded 6 149 -4 if loaded -4 149 5 if loaded 6 149 5 if block 0 149 -3 minecraft:stone if block 0 150 -3 minecraft:air if block 0 151 -3 minecraft:air run say RF_PAIR_ARENA
+expect \bRF_PAIR_ARENA$
+cmd setworldspawn 0 150 -3
+cmd setblock 0 150 0 refinedstorage:creative_controller
+cmd setblock -1 150 0 refinedstorage:64b_fluid_storage_block
+cmd setblock 0 150 -1 refinedstorage:grid[facing=north]
+cmd setblock 0 151 0 refinedstorage:cable
+cmd setblock 1 150 0 refinedstorage:constructor[facing=east]
+cmd data merge block 1 150 0 {refinedstorage_constructor:{signal:1b,fuzzy:0b,drop:0b,schedule:0b,index:0,filters:[],fluid_filters:[{id:"minecraft:water",amount:1000L},{},{},{},{},{},{},{},{}],fluid_edit:1b,upgrades:[]}}
+cmd setblock 0 151 1 refinedstorage:constructor[facing=south]
+cmd data merge block 0 151 1 {refinedstorage_constructor:{signal:1b,fuzzy:0b,drop:0b,schedule:0b,index:0,filters:[],fluid_filters:[{id:"minecraft:water",amount:1000L},{},{},{},{},{},{},{},{}],fluid_edit:1b,upgrades:[]}}
+cmd setblock 2 149 0 minecraft:grass_block
+cmd setblock 0 149 2 minecraft:grass_block
+tick 20
+cmd execute if block 0 150 -1 refinedstorage:grid[active=true] if data block 1 150 0 refinedstorage_constructor{signal:1b} if data block 0 151 1 refinedstorage_constructor{signal:1b} unless data block -1 150 0 refinedstorage_storage_block.fluids[0] if block 2 156 0 minecraft:glass if block 0 156 2 minecraft:glass if block 2 150 0 minecraft:air if block 2 151 0 minecraft:air if block 0 150 2 minecraft:air if block 0 151 2 minecraft:air if block 0 151 0 refinedstorage:cable if block 0 151 1 refinedstorage:constructor[facing=south] if block 1 150 0 refinedstorage:constructor[facing=east] run say RF_PAIR_EMPTY_DISABLED
+expect \bRF_PAIR_EMPTY_DISABLED$
+live 120000
+client join {"timeout_ms":120000}
+freeze
+client wait_resource_pack {"required":true,"timeout_ms":120000}
+client camera {"pos":[0.5,150,-3.5],"yaw":180,"pitch":15}
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with minecraft:water_bucket
+cmd item replace entity TestClient hotbar.1 with minecraft:water_bucket
+cmd item replace entity TestClient hotbar.2 with minecraft:water_bucket
+cmd item replace entity TestClient hotbar.3 with minecraft:lava_bucket
+cmd item replace entity TestClient hotbar.4 with minecraft:sunflower 2
+cmd item replace entity TestClient hotbar.5 with minecraft:lilac
+cmd item replace entity TestClient hotbar.6 with minecraft:diamond[minecraft:custom_data={PairedFlowerActor:965}]
+client hotbar_select {"slot":8}
+client-step 5 wait_ticks {"ticks":3}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:lava_bucket",count:1}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:sunflower",count:2}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:lilac",count:1}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{PairedFlowerActor:965}}}] if data entity TestClient {SelectedItemSlot:8} unless data entity TestClient Inventory[{Slot:8b}] run say RF_PAIR_REAL_FUNDS
+expect \bRF_PAIR_REAL_FUNDS$
+client look_at {"pos":[0.5,150.5,-0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,150,-1]}
+client-step 10 use {"ticks":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/slots/48/item","equals":"minecraft:water_bucket"}
+client-step 10 slot_click {"slot":48,"button":0,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:chest"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/81/item","equals":"minecraft:water_bucket"}
+client-step 10 slot_click {"slot":81,"button":0,"mode":"quick_move"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/81/item","equals":"minecraft:bucket"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+cmd execute if data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1000L}] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{PairedFlowerActor:965}}}] run say RF_PAIR_PAID_MEASURE_1
+expect \bRF_PAIR_PAID_MEASURE_1$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/82/item","equals":"minecraft:water_bucket"}
+client-step 10 slot_click {"slot":82,"button":0,"mode":"quick_move"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/82/item","equals":"minecraft:bucket"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+cmd execute if data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:2000L}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{PairedFlowerActor:965}}}] run say RF_PAIR_PAID_MEASURE_2
+expect \bRF_PAIR_PAID_MEASURE_2$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/83/item","equals":"minecraft:water_bucket"}
+client-step 10 slot_click {"slot":83,"button":0,"mode":"quick_move"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/83/item","equals":"minecraft:bucket"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+cmd execute if data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:3000L}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{PairedFlowerActor:965}}}] run say RF_PAIR_PAID_MEASURE_3
+expect \bRF_PAIR_PAID_MEASURE_3$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/84/item","equals":"minecraft:lava_bucket"}
+client-step 10 slot_click {"slot":84,"button":0,"mode":"quick_move"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/84/item","equals":"minecraft:bucket"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+cmd execute if data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:3000L}] if data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1000L}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{PairedFlowerActor:965}}}] run say RF_PAIR_PAID_MEASURE_4
+expect \bRF_PAIR_PAID_MEASURE_4$
+client-step 10 close_screen
+cmd execute if data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:3000L}] if data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1000L}] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:bucket",count:1}] unless data entity TestClient Inventory[{id:"minecraft:water_bucket"}] unless data entity TestClient Inventory[{id:"minecraft:lava_bucket"}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{PairedFlowerActor:965}}}] run say RF_PAIR_PAID_BANK
+expect \bRF_PAIR_PAID_BANK$
+client camera {"pos":[2.5,150,-1.5],"yaw":180,"pitch":15}
+client wait_chunks
+client hotbar_select {"slot":4}
+client-step 5 wait_ticks {"ticks":3}
+cmd execute if data entity TestClient {SelectedItemSlot:4} if data entity TestClient Inventory[{Slot:4b,id:"minecraft:sunflower",count:2}] if block 2 149 0 minecraft:grass_block if block 2 150 0 minecraft:air if block 2 151 0 minecraft:air run say RF_PAIR_LOWER_PLANT_READY
+expect \bRF_PAIR_LOWER_PLANT_READY$
+client look_at {"pos":[2.5,149.9,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[2,149,0]}
+client-step 10 use {"ticks":1}
+cmd execute if block 2 150 0 minecraft:sunflower[half=lower] if block 2 151 0 minecraft:sunflower[half=upper] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:sunflower",count:1}] if data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:3000L}] if data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1000L}] run say RF_PAIR_LOWER_PLANT_PAID
+expect \bRF_PAIR_LOWER_PLANT_PAID$
+client camera {"pos":[0.5,150,4.5],"yaw":180,"pitch":15}
+client wait_chunks
+client hotbar_select {"slot":4}
+client-step 5 wait_ticks {"ticks":3}
+cmd execute if data entity TestClient {SelectedItemSlot:4} if data entity TestClient Inventory[{Slot:4b,id:"minecraft:sunflower",count:1}] if block 0 149 2 minecraft:grass_block if block 0 150 2 minecraft:air if block 0 151 2 minecraft:air run say RF_PAIR_UPPER_PLANT_READY
+expect \bRF_PAIR_UPPER_PLANT_READY$
+client look_at {"pos":[0.5,149.9,2.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,149,2]}
+client-step 10 use {"ticks":1}
+cmd execute if block 2 150 0 minecraft:sunflower[half=lower] if block 2 151 0 minecraft:sunflower[half=upper] if block 0 150 2 minecraft:sunflower[half=lower] if block 0 151 2 minecraft:sunflower[half=upper] unless data entity TestClient Inventory[{id:"minecraft:sunflower"}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:lilac",count:1}] if data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:3000L}] if data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1000L}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{PairedFlowerActor:965}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:sunflower"}}] run say RF_PAIR_TWO_REAL_PLANTS
+expect \bRF_PAIR_TWO_REAL_PLANTS$
+cmd setblock 2 150 -1 minecraft:stone
+cmd setblock 2 150 1 minecraft:stone
+cmd setblock 3 150 0 minecraft:stone
+cmd setblock 0 150 1 minecraft:stone
+cmd setblock 0 150 3 minecraft:stone
+cmd setblock -1 150 2 minecraft:stone
+cmd setblock 1 150 2 minecraft:stone
+cmd setblock 0 151 3 minecraft:stone
+cmd setblock -1 151 2 minecraft:stone
+cmd setblock 1 151 2 minecraft:stone
+client camera {"pos":[0.5,150,-3.5],"yaw":180,"pitch":15}
+client wait_chunks
+client hotbar_select {"slot":8}
+client-step 5 wait_ticks {"ticks":3}
+cmd execute if block 2 150 0 minecraft:sunflower[half=lower] if block 2 151 0 minecraft:sunflower[half=upper] if block 0 150 2 minecraft:sunflower[half=lower] if block 0 151 2 minecraft:sunflower[half=upper] if data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:3000L}] if data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1000L}] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:lilac",count:1}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{PairedFlowerActor:965}}}] unless data entity TestClient Inventory[{id:"minecraft:sunflower"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:sunflower"}}] if block 1 150 -1 minecraft:air if block 1 151 1 minecraft:air if block 0 151 0 refinedstorage:cable if block 0 151 1 refinedstorage:constructor[facing=south] if block 1 150 0 refinedstorage:constructor[facing=east] run say RF_PAIR_WARM_PREIMAGE
+expect \bRF_PAIR_WARM_PREIMAGE$
+cmd setblock 1 150 -1 minecraft:redstone_block
+tick 45
+cmd execute if block 2 150 0 minecraft:water[level=0] if block 2 151 0 minecraft:air if block 0 150 2 minecraft:sunflower[half=lower] if block 0 151 2 minecraft:sunflower[half=upper] if data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:2000L}] if data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1000L}] if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:sunflower",count:1}}] unless data entity TestClient Inventory[{id:"minecraft:sunflower"}] run say RF_PAIR_LOWER_PAID
+expect \bRF_PAIR_LOWER_PAID$
+client assert_sound {"id":"minecraft:item.bucket.empty","since_tick":0}
+client assert_sound {"id":"minecraft:block.grass.break","since_tick":0}
+client disconnect
+restart
+cmd forceload add -5 -5 6 6
+live 120000
+client reconnect {"timeout_ms":120000}
+freeze
+client wait_resource_pack {"required":true,"timeout_ms":120000}
+client camera {"pos":[0.5,150,-3.5],"yaw":180,"pitch":15}
+client wait_chunks
+tick 10
+cmd execute if loaded -4 149 -4 if loaded 6 149 -4 if loaded -4 149 5 if loaded 6 149 5 if block 0 149 -3 minecraft:stone if block 0 150 -3 minecraft:air if block 0 151 -3 minecraft:air run say RF_PAIR_LOWER_COLD_ARENA
+expect \bRF_PAIR_LOWER_COLD_ARENA$
+cmd execute if block 2 150 0 minecraft:water[level=0] if block 2 151 0 minecraft:air if block 0 150 2 minecraft:sunflower[half=lower] if block 0 151 2 minecraft:sunflower[half=upper] if data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:2000L}] if data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1000L}] if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:sunflower",count:1}}] unless data entity TestClient Inventory[{id:"minecraft:sunflower"}] run say RF_PAIR_LOWER_DURABLE
+expect \bRF_PAIR_LOWER_DURABLE$
+cmd setblock 1 150 -1 minecraft:air
+cmd tp TestClient @e[type=minecraft:item,nbt={Item:{id:"minecraft:sunflower"}},sort=nearest,limit=1]
+client-step 20 wait_ticks {"ticks":10}
+cmd clear TestClient minecraft:sunflower 0
+expect Found 1 matching item
+cmd execute if block 2 150 0 minecraft:water[level=0] if block 2 151 0 minecraft:air if block 0 150 2 minecraft:sunflower[half=lower] if block 0 151 2 minecraft:sunflower[half=upper] if data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:2000L}] if data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1000L}] if data entity TestClient Inventory[{id:"minecraft:sunflower",count:1}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:sunflower"}}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{PairedFlowerActor:965}}}] run say RF_PAIR_LOWER_PICKED
+expect \bRF_PAIR_LOWER_PICKED$
+client camera {"pos":[0.5,150,-3.5],"yaw":180,"pitch":15}
+client wait_chunks
+cmd setblock 1 151 1 minecraft:redstone_block
+tick 45
+cmd execute if block 2 150 0 minecraft:water[level=0] if block 2 151 0 minecraft:air if block 0 151 2 minecraft:water[level=0] if block 0 150 2 minecraft:water unless block 0 150 2 minecraft:water[level=0] if data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1000L}] if data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1000L}] if data entity TestClient Inventory[{id:"minecraft:sunflower",count:1}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:sunflower"}}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{PairedFlowerActor:965}}}] run say RF_PAIR_UPPER_PAID_NO_LOOT
+expect \bRF_PAIR_UPPER_PAID_NO_LOOT$
+cmd setblock 1 151 1 minecraft:air
+cmd gamerule minecraft:block_drops false
+client camera {"pos":[3.5,151,0.5],"yaw":180,"pitch":15}
+client wait_chunks
+client hotbar_select {"slot":0}
+client-step 5 wait_ticks {"ticks":3}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"minecraft:bucket",count:1}] if data entity TestClient {SelectedItemSlot:0} if block 2 150 0 minecraft:water[level=0] if block 2 151 0 minecraft:air if block 0 151 2 minecraft:water[level=0] if block 0 150 2 minecraft:water unless block 0 150 2 minecraft:water[level=0] if data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1000L}] if data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1000L}] run say RF_PAIR_SCOOP_READY
+expect \bRF_PAIR_SCOOP_READY$
+client look_at {"pos":[2.5,150.7,0.5]}
+client-step 10 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"minecraft:water_bucket",count:1}] if block 2 150 0 minecraft:air if block 0 151 2 minecraft:water[level=0] if block 0 150 2 minecraft:water unless block 0 150 2 minecraft:water[level=0] if data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1000L}] if data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1000L}] run say RF_PAIR_REAL_SCOOP
+expect \bRF_PAIR_REAL_SCOOP$
+client hotbar_select {"slot":5}
+client-step 5 wait_ticks {"ticks":3}
+cmd execute if data entity TestClient Inventory[{Slot:5b,id:"minecraft:lilac",count:1}] if data entity TestClient {SelectedItemSlot:5} if block 2 149 0 minecraft:grass_block if block 2 150 0 minecraft:air if block 2 151 0 minecraft:air run say RF_PAIR_LILAC_REAL_READY
+expect \bRF_PAIR_LILAC_REAL_READY$
+client look_at {"pos":[2.5,149.9,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[2,149,0]}
+client-step 10 use {"ticks":1}
+cmd execute if block 2 150 0 minecraft:lilac[half=lower] if block 2 151 0 minecraft:lilac[half=upper] unless data entity TestClient Inventory[{id:"minecraft:lilac"}] if data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1000L}] if data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1000L}] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:water_bucket",count:1}] run say RF_PAIR_LILAC_PLACED
+expect \bRF_PAIR_LILAC_PLACED$
+cmd setblock 1 150 -1 minecraft:redstone_block
+tick 45
+cmd execute if block 2 150 0 minecraft:water[level=0] if block 2 151 0 minecraft:air if block 0 151 2 minecraft:water[level=0] if block 0 150 2 minecraft:water unless block 0 150 2 minecraft:water[level=0] unless data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:water"}] if data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1000L}] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{PairedFlowerActor:965}}}] unless data entity TestClient Inventory[{id:"minecraft:lilac"}] if data entity TestClient Inventory[{id:"minecraft:sunflower",count:1}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:sunflower"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:lilac"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:bucket"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:water_bucket"}}] run say RF_PAIR_NO_DROPS_PAID
+expect \bRF_PAIR_NO_DROPS_PAID$
+cmd setblock 1 150 -1 minecraft:air
+cmd gamerule minecraft:block_drops true
+client camera {"pos":[0.5,150,-3.5],"yaw":180,"pitch":15}
+client wait_chunks
+client disconnect
+restart
+cmd forceload add -5 -5 6 6
+live 120000
+client reconnect {"timeout_ms":120000}
+freeze
+client wait_resource_pack {"required":true,"timeout_ms":120000}
+client camera {"pos":[0.5,150,-3.5],"yaw":180,"pitch":15}
+client wait_chunks
+tick 10
+cmd execute if loaded -4 149 -4 if loaded 6 149 -4 if loaded -4 149 5 if loaded 6 149 5 if block 0 149 -3 minecraft:stone if block 0 150 -3 minecraft:air if block 0 151 -3 minecraft:air run say RF_PAIR_FINAL_COLD_ARENA
+expect \bRF_PAIR_FINAL_COLD_ARENA$
+cmd execute if block 2 150 0 minecraft:water[level=0] if block 2 151 0 minecraft:air if block 0 151 2 minecraft:water[level=0] if block 0 150 2 minecraft:water unless block 0 150 2 minecraft:water[level=0] unless data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:water"}] if data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1000L}] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{PairedFlowerActor:965}}}] unless data entity TestClient Inventory[{id:"minecraft:lilac"}] if data entity TestClient Inventory[{id:"minecraft:sunflower",count:1}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:sunflower"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:lilac"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:bucket"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:water_bucket"}}] run say RF_PAIR_FINAL_COLD
+expect \bRF_PAIR_FINAL_COLD$
+client assert_no_render_errors
+client disconnect
+stop

@@ -97,24 +97,39 @@ const DOUGH: [&str; 8] = [
 
 fn finish_dough(matched: &Finish<'_>) -> Option<Finished> {
     let tags = *TAGS.get()?;
+    Some(Finished {
+        result: matched.result.to_vec(),
+        remainders: dough_remainders(&matched.grid, |id| {
+            tags.contains("item", "c:buckets/water", id)
+        })?,
+    })
+}
+
+type DoughRemainders = Vec<(usize, Vec<u8>)>;
+
+fn dough_remainders(
+    grid: &[&[u8]],
+    is_water_bucket: impl Fn(&str) -> bool,
+) -> Option<DoughRemainders> {
     let mut wheat = false;
     let mut remainders = Vec::new();
-    for (slot, bytes) in matched.grid.iter().copied().enumerate() {
+    for (slot, bytes) in grid.iter().copied().enumerate() {
         let Some(ingredient) = crate::pot::Stack::read(bytes) else {
             continue;
         };
-        if ingredient.id == "minecraft:wheat" && !wheat {
+        if ingredient.id == "minecraft:wheat" {
+            // The Java matcher checks exact wheat before consulting the water-bucket tag.
+            if wheat {
+                return None;
+            }
             wheat = true;
-        } else if tags.contains("item", "c:buckets/water", &ingredient.id) {
+        } else if is_water_bucket(&ingredient.id) {
             remainders.push((slot, ingredient.with_count(1).bytes()?));
         } else {
             return None;
         }
     }
-    (wheat && !remainders.is_empty()).then(|| Finished {
-        result: matched.result.to_vec(),
-        remainders,
-    })
+    (wheat && !remainders.is_empty()).then_some(remainders)
 }
 
 fn finish_serving(matched: &Finish<'_>) -> Option<Finished> {
@@ -141,4 +156,61 @@ fn finish_serving(matched: &Finish<'_>) -> Option<Finished> {
         remainders.push((container_slot, container));
     }
     Some(Finished { result, remainders })
+}
+
+#[cfg(test)]
+mod dough_tests {
+    use super::dough_remainders;
+    use crate::pot::Stack;
+
+    fn saved(id: &str) -> Vec<u8> {
+        Stack::plain(id).bytes().expect("serializable ingredient")
+    }
+
+    fn widened_water_tag(id: &str) -> bool {
+        matches!(id, "minecraft:wheat" | "minecraft:water_bucket")
+    }
+
+    #[test]
+    fn duplicate_wheat_is_not_a_water_catalyst_even_in_widened_tag() {
+        let wheat = saved("minecraft:wheat");
+        let water = saved("minecraft:water_bucket");
+        assert!(dough_remainders(&[&wheat, &wheat], widened_water_tag).is_none());
+        assert!(dough_remainders(&[&wheat, &water, &wheat], widened_water_tag).is_none());
+    }
+
+    #[test]
+    fn only_water_returns_to_its_original_slot() {
+        let wheat = saved("minecraft:wheat");
+        let water = saved("minecraft:water_bucket");
+        use fastnbt::Value;
+        use std::collections::HashMap;
+        let marker = HashMap::from([
+            ("id", Value::String("minecraft:water_bucket".into())),
+            ("count", Value::Int(1)),
+            (
+                "components",
+                Value::Compound(HashMap::from([(
+                    "minecraft:custom_data".into(),
+                    Value::Compound(HashMap::from([("fixture_marker".into(), Value::Int(47))])),
+                )])),
+            ),
+        ]);
+        let marked = fastnbt::to_bytes(&marker).expect("serializable marker");
+        let returned = dough_remainders(&[&[], &marked, &wheat, &water], widened_water_tag)
+            .expect("single wheat and valid tagged water");
+        assert_eq!(
+            returned.iter().map(|(slot, _)| *slot).collect::<Vec<_>>(),
+            [1, 3]
+        );
+        let retained = Stack::read(&returned[0].1).expect("decodable water");
+        assert_eq!(retained.id, "minecraft:water_bucket");
+        assert_eq!(retained.count, 1);
+        assert_eq!(
+            retained.custom_field("fixture_marker"),
+            Some(&fastnbt::Value::Int(47))
+        );
+        assert!(dough_remainders(&[&wheat], widened_water_tag).is_none());
+        assert!(dough_remainders(&[&water], widened_water_tag).is_none());
+    }
 }

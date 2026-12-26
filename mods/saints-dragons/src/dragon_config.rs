@@ -192,6 +192,17 @@ pub fn extra(species: &str, key: &str, fallback: f64) -> f64 {
     })
 }
 
+/// Volitans.java#getRiderSwimSpeed: the finite configured total is bounded.
+pub fn volitans_rider_swim_speed() -> f64 {
+    with_profile("volitans", volitans_rider_swim_speed_from)
+}
+
+fn volitans_rider_swim_speed_from(root: Option<&Value>) -> f64 {
+    finite(root.and_then(|r| r.get("extra")?.get("rider_swim_speed")))
+        .unwrap_or(1.42)
+        .clamp(0.1, 5.0)
+}
+
 pub fn food_chance(species: &str, food: &str, fallback: f64) -> f64 {
     extra(species, &format!("taming_chance_{food}"), fallback).clamp(0.0, 100.0)
 }
@@ -461,5 +472,40 @@ pub fn apply(mob: Entity<'_>, species: &str, defaults: &[(&str, f64)]) {
     }) && mob.set_data(APPLIED_KEY, &bytes)
     {
         applied.insert(uuid, values);
+    }
+}
+
+#[cfg(test)]
+mod volitans_rider_swim_tests {
+    use super::volitans_rider_swim_speed_from;
+    use serde_json::json;
+
+    #[test]
+    fn finite_rider_swim_config_preserves_default_and_release_bounds() {
+        assert_eq!(volitans_rider_swim_speed_from(None), 1.42);
+        for root in [
+            json!({}),
+            json!({"extra": {"other": 4}}),
+            json!({"extra": {"rider_swim_speed": null}}),
+            json!({"extra": {"rider_swim_speed": "0"}}),
+            json!({"extra": {"rider_swim_speed": true}}),
+        ] {
+            assert_eq!(volitans_rider_swim_speed_from(Some(&root)), 1.42);
+        }
+        for (configured, expected) in [
+            (-1e100, 0.1),
+            (-1.0, 0.1),
+            (0.0, 0.1),
+            (0.099, 0.1),
+            (0.1, 0.1),
+            (1.42, 1.42),
+            (2.5, 2.5),
+            (5.0, 5.0),
+            (5.001, 5.0),
+            (1e100, 5.0),
+        ] {
+            let root = json!({"extra": {"rider_swim_speed": configured}});
+            assert_eq!(volitans_rider_swim_speed_from(Some(&root)), expected);
+        }
     }
 }

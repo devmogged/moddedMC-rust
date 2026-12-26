@@ -39,6 +39,7 @@ pub mod linked_managed_slots;
 pub mod managed_mob;
 pub mod menu_cells;
 pub mod mob_replacement;
+mod mounted_hand;
 pub mod paid_crafting;
 pub mod portable_cart;
 
@@ -6191,6 +6192,7 @@ enum PayloadKind<'a> {
     Actor,
     ActorRider(&'a RiderEdit<'a>),
     SeatedActor(&'a RiderEdit<'a>),
+    MountedHand(&'a mounted_hand::Witness),
     Mob,
     ManagedMob(managed_mob::Admission<'a>),
     ReplaceVillager(managed_mob::Admission<'a>, &'a Entity, &'a NbtCompound),
@@ -6203,14 +6205,17 @@ impl<'a> PayloadKind<'a> {
             Self::Actor | Self::ActorRider(_) | Self::SeatedActor(_) => {
                 ("native_actor", "native_actor_data")
             }
-            Self::Mob | Self::ManagedMob(_) | Self::ReplaceVillager(..) | Self::RemoveRoot(_) => {
-                ("mob", "state")
-            }
+            Self::Mob
+            | Self::MountedHand(_)
+            | Self::ManagedMob(_)
+            | Self::ReplaceVillager(..)
+            | Self::RemoveRoot(_) => ("mob", "state"),
         }
     }
 
     const fn registered_kind(self) -> Option<&'static str> {
         match self {
+            Self::MountedHand(witness) => Some(witness.kind),
             Self::ManagedMob(admission) | Self::ReplaceVillager(admission, ..) => {
                 Some(admission.kind)
             }
@@ -6866,21 +6871,25 @@ fn durable_actor_compare(
 ) -> Option<()> {
     let server = world.server.upgrade()?;
     let gate = world.try_entity_checkpoint()?;
-    let _mutation = actor.try_checkpoint_mutation()?;
-    if actor.is_removed()
-        || !std::ptr::eq(world, actor.world.load().as_ref())
-        || actor.get_vehicle().is_some()
+    let owner = match kind {
+        PayloadKind::MountedHand(witness) => witness.root(),
+        _ => actor,
+    };
+    let _mutation = owner.try_checkpoint_mutation()?;
+    if owner.is_removed()
+        || !std::ptr::eq(world, owner.world.load().as_ref())
+        || owner.get_vehicle().is_some()
         || matches!(kind, PayloadKind::ManagedMob(guard) | PayloadKind::ReplaceVillager(guard, ..)
             if !guard.matches(actor))
     {
         return None;
     }
-    let riders = serialized_passengers(actor)?;
+    let riders = serialized_passengers(owner)?;
     let _rider_mutations = riders
         .iter()
         .map(|(_, rider)| rider.get_entity().try_checkpoint_mutation())
         .collect::<Option<Vec<_>>>()?;
-    let current_riders = serialized_passengers(actor)?;
+    let current_riders = serialized_passengers(owner)?;
     if riders.len() != current_riders.len()
         || !riders.iter().zip(&current_riders).all(
             |((parent, rider), (current_parent, current))| {
@@ -6890,8 +6899,13 @@ fn durable_actor_compare(
     {
         return None;
     }
-    let id = actor.entity_uuid;
-    let pos = actor.chunk_pos.load();
+    if let PayloadKind::MountedHand(witness) = kind
+        && !witness.unchanged(world)
+    {
+        return None;
+    }
+    let id = owner.entity_uuid;
+    let pos = owner.chunk_pos.load();
     let rider = if let Some((edit, rider_kind)) = kind.rider() {
         let rider = edit.rider;
         if !riders
@@ -6920,20 +6934,31 @@ fn durable_actor_compare(
         .iter()
         .filter(|candidate| candidate.level.level_folder.root_folder == *root)
     {
-        let (live, dormant) = candidate.entity_uuid_locations(id)?;
-        if !dormant.is_empty()
-            || if std::ptr::eq(world, candidate.as_ref()) {
-                live.as_slice() != [pos]
-            } else {
-                !live.is_empty()
+        let unique = |entity: &Entity| -> Option<()> {
+            let (live, dormant) = candidate.entity_uuid_locations(entity.entity_uuid)?;
+            (dormant.is_empty()
+                && if std::ptr::eq(world, candidate.as_ref()) {
+                    live.as_slice() == [entity.chunk_pos.load()]
+                } else {
+                    live.is_empty()
+                })
+            .then_some(())
+        };
+        unique(owner)?;
+        if matches!(kind, PayloadKind::MountedHand(_)) {
+            for (_, object) in &riders {
+                unique(object.get_entity())?;
             }
-        {
-            return None;
         }
     }
     menu_checkpoint::transfer::block::wait(&server, world.flush_entity_checkpoint(&gate, pos))
         .ok()?;
     let record = world.checkpointed_entity_record(&gate, pos, id)?;
+    let mounted_leaf = if let PayloadKind::MountedHand(witness) = kind {
+        Some(witness.leaf_path(world, &record)?)
+    } else {
+        None
+    };
     let secondary = match kind {
         PayloadKind::ReplaceVillager(_, source, expected) => {
             let mutation = source.try_checkpoint_mutation()?;
@@ -7019,7 +7044,9 @@ fn durable_actor_compare(
             after: None,
         });
     } else {
-        let mut after_record = if let Some((id, current, next)) = &rider_state {
+        let mut after_record = if let Some(leaf) = &mounted_leaf {
+            mounted_hand::edit_record(&record, leaf, actor.entity_uuid, &saved, &replacement)?
+        } else if let Some((id, current, next)) = &rider_state {
             mounted_record_after(&record, (&saved, &replacement), (*id, current, next))?
         } else {
             actor_record_after(&record, &saved, &replacement)?
@@ -8047,6 +8074,15 @@ pub fn compare_callback_entity(
         return false;
     }
     let actor = target.get_entity();
+    let mounted = if matches!(kind, PayloadKind::Mob) && actor.has_vehicle() {
+        let Some(witness) = mounted_hand::Witness::capture(world, target) else {
+            return false;
+        };
+        Some(witness)
+    } else {
+        None
+    };
+    let kind = mounted.as_ref().map_or(kind, PayloadKind::MountedHand);
     let seated_pickup = matches!(kind, PayloadKind::Actor)
         && edit.expected.is_empty()
         && !edit.replacement.is_empty()
@@ -9505,212 +9541,4 @@ fn compare_impl(
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
-mod contact_tests {
-    use super::*;
-    use pumpkin_data::item::Item;
-
-    fn stack(count: u8) -> ItemStack {
-        ItemStack::new(count, &Item::DIAMOND)
-    }
-
-    #[test]
-    fn menu_journal_compares_both_preimages_and_advances_one_revision() {
-        let mut image = Image {
-            player: Uuid::new_v4(),
-            selected: 1,
-            revision: 11,
-            cursor: stack(3),
-            slots: vec![ItemStack::EMPTY.clone(); 41],
-            paid_grid: Vec::new(),
-        };
-        image.slots[1] = stack(5);
-        let slots = [Edit::new(1, stack(5), stack(4))];
-        let cursor = Some((&stack(3), &stack(4)));
-        assert!(player_slot_images(&mut image, &slots, Some((&stack(2), &stack(4)))).is_none());
-        assert!(
-            player_slot_images(&mut image, &[Edit::new(1, stack(6), stack(4))], cursor).is_none()
-        );
-        let (before, after) = player_slot_images(&mut image, &slots, cursor).unwrap();
-        let before = Image::decode(image.player, &before).unwrap();
-        let after = Image::decode(image.player, &after).unwrap();
-        assert_eq!(
-            (
-                before.revision,
-                before.cursor.item_count,
-                before.slots[1].item_count
-            ),
-            (11, 3, 5)
-        );
-        assert_eq!(
-            (
-                after.revision,
-                after.cursor.item_count,
-                after.slots[1].item_count
-            ),
-            (12, 4, 4)
-        );
-    }
-
-    #[test]
-    fn result_batch_coalesces_shared_slots_and_spills_only_the_unpaid_remainder() {
-        let mut image = Image {
-            player: Uuid::new_v4(),
-            selected: 1,
-            revision: 0,
-            cursor: ItemStack::EMPTY.clone(),
-            slots: vec![ItemStack::new(64, &Item::PAPER); 41],
-            paid_grid: Vec::new(),
-        };
-        image.slots[1] = stack(61);
-        image.slots[PlayerInventory::OFF_HAND_SLOT] = stack(63);
-        let inputs = [stack(2), stack(4)];
-        let mut excess = Vec::new();
-        let edits = give_batch(&image, &inputs, |_, count| {
-            excess.push(count);
-            Some(())
-        })
-        .unwrap();
-        assert_eq!(excess, [2]);
-        assert_eq!(edits.len(), 2);
-        assert_eq!(edits[0].slot, 1);
-        assert_eq!(edits[0].expected.item_count, 61);
-        assert_eq!(edits[0].replacement.item_count, 64);
-        assert_eq!(edits[1].slot, PlayerInventory::OFF_HAND_SLOT);
-        assert_eq!(edits[1].replacement.item_count, 64);
-        assert!(give_batch(&image, &inputs, |_, _| None).is_none());
-        assert_eq!(image.slots[1].item_count, 61);
-        assert!(native_cursor_credit(&stack(61), &stack(4)).is_none());
-        assert!(native_cursor_credit(&image.slots[0], &stack(1)).is_none());
-    }
-
-    #[test]
-    fn linked_bucket_requires_room_after_payment_and_keeps_the_other_hand() {
-        let plain = |count| ItemStack::new(count, &Item::BUCKET);
-        let filled = ItemStack::new(1, &Item::WATER_BUCKET);
-        let offhand = PlayerInventory::OFF_HAND_SLOT;
-        let mut image = Image {
-            player: Uuid::new_v4(),
-            selected: 0,
-            revision: 0,
-            cursor: ItemStack::EMPTY.clone(),
-            slots: vec![stack(1); 41],
-            paid_grid: Vec::new(),
-        };
-        image.slots[1] = plain(2);
-        image.slots[offhand] = plain(1);
-
-        assert!(plan_linked_bucket_result(&image, &filled, true, true).is_none());
-        let (edits, cursor) = plan_linked_bucket_result(&image, &filled, false, true).unwrap();
-        assert_eq!(edits.len(), 1);
-        let paid = &edits[0];
-        assert_eq!(paid.slot, 1);
-        assert_eq!(paid.expected.item_count, 2);
-        assert_eq!(paid.replacement.item_count, 1);
-        assert!(same(&cursor, &filled));
-
-        image.slots[1] = plain(1);
-        let (edits, cursor) = plan_linked_bucket_result(&image, &filled, true, true).unwrap();
-        assert_eq!(edits.len(), 1);
-        let paid_and_replaced = &edits[0];
-        assert_eq!(paid_and_replaced.slot, 1);
-        assert!(same(&paid_and_replaced.replacement, &filled));
-        assert!(cursor.is_empty());
-
-        image.slots[1] = stack(1);
-        image.slots[17] = ItemStack::EMPTY.clone();
-        let (edits, cursor) = plan_linked_bucket_result(&image, &filled, true, true).unwrap();
-        assert_eq!(
-            edits.iter().map(|edit| edit.slot).collect::<Vec<_>>(),
-            [offhand, 17]
-        );
-        assert!(edits[0].replacement.is_empty());
-        assert!(same(&edits[1].replacement, &filled));
-        assert!(cursor.is_empty());
-        image.cursor = stack(1);
-        assert!(plan_linked_bucket_result(&image, &filled, false, true).is_none());
-    }
-
-    #[test]
-    fn linked_network_bucket_never_displaces_carried_payment_or_spills() {
-        let filled = ItemStack::new(1, &Item::WATER_BUCKET);
-        let empty = ItemStack::new(1, &Item::BUCKET);
-        let offhand = PlayerInventory::OFF_HAND_SLOT;
-        let mut image = Image {
-            player: Uuid::new_v4(),
-            selected: 0,
-            revision: 0,
-            cursor: ItemStack::EMPTY.clone(),
-            slots: vec![stack(1); 41],
-            paid_grid: Vec::new(),
-        };
-        assert!(plan_linked_bucket_result(&image, &filled, true, false).is_none());
-        let (edits, cursor) = plan_linked_bucket_result(&image, &filled, false, false).unwrap();
-        assert!(edits.is_empty());
-        assert!(same(&cursor, &filled));
-
-        image.slots[7] = ItemStack::EMPTY.clone();
-        let (edits, cursor) = plan_linked_bucket_result(&image, &filled, true, false).unwrap();
-        assert_eq!(edits.len(), 1);
-        assert_eq!(edits[0].slot, 7);
-        assert!(edits[0].expected.is_empty());
-        assert!(same(&edits[0].replacement, &filled));
-        assert!(cursor.is_empty());
-
-        image.slots[offhand] = empty;
-        assert!(plan_linked_bucket_result(&image, &filled, true, false).is_none());
-        assert!(plan_linked_bucket_result(&image, &filled, false, false).is_none());
-        assert!(plan_linked_bucket_result(&image, &filled, false, true).is_some());
-        image.slots[offhand] = ItemStack::EMPTY.clone();
-        image.cursor = stack(1);
-        assert!(plan_linked_bucket_result(&image, &filled, false, false).is_none());
-    }
-
-    #[test]
-    fn transfer_device_cannot_overwrite_delivery_or_change_stack_identity() {
-        let mut slots = vec![Edit::new(2, stack(1), stack(5))];
-        assert!(append_device(&mut slots, Edit::new(2, stack(1), stack(1))).is_none());
-        assert!(append_device(&mut slots, Edit::new(3, stack(2), stack(1))).is_none());
-        let other = ItemStack::new(1, &Item::EMERALD);
-        assert!(append_device(&mut slots, Edit::new(3, stack(1), other)).is_none());
-        assert!(append_device(&mut slots, Edit::new(3, stack(1), stack(1))).is_some());
-        assert_eq!(slots.len(), 2);
-    }
-
-    #[test]
-    fn contact_debit_keeps_exact_never_pickup_record_and_rejects_stale_input() {
-        let id = Uuid::new_v4();
-        let before = stack(5);
-        let mut record = NbtCompound::new();
-        record.put_uuid("UUID", id);
-        record.put_string("id", "minecraft:item".to_owned());
-        record.put_short("PickupDelay", i16::MAX);
-        record.put_int("Age", 37);
-        record.put_compound("Item", before.to_nbt().unwrap());
-        assert!(debit_record(&record, id, &before, &stack(2), false).is_err());
-        assert!(debit_record(&record, id, &before, &stack(2), true).is_err());
-        let debit = |expected: &ItemStack, remaining: &ItemStack| {
-            debit_record_with_policy(&record, id, expected, remaining, PickupDelayPolicy::Contact)
-        };
-        let mut expected = record.clone();
-        expected.put_compound("Item", stack(2).to_nbt().unwrap());
-        assert_eq!(debit(&before, &stack(2)), Ok(Some(expected)));
-        assert_eq!(debit(&before, ItemStack::EMPTY), Ok(None));
-        assert!(debit(&stack(4), &stack(2)).is_err());
-        assert!(debit(&before, &stack(6)).is_err());
-        assert!(
-            debit_record_with_policy(
-                &record,
-                Uuid::new_v4(),
-                &before,
-                &stack(2),
-                PickupDelayPolicy::Contact,
-            )
-            .is_err()
-        );
-        record.child_tags.remove("PickupDelay");
-        assert!(
-            debit_record_with_policy(&record, id, &before, &stack(2), PickupDelayPolicy::Contact,)
-                .is_err()
-        );
-    }
-}
+mod contact_tests;

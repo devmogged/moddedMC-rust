@@ -37,7 +37,8 @@ fn item_target_veto(_: World<'_>, mob: Entity<'_>, candidate: Entity<'_>, _: u32
         .ok()
         .and_then(|m| m.kind(mob))
         .unwrap_or_else(|| mob.registry_id());
-    if super::mob_type::arthropod(kind, mob)
+    let arthropod = super::mob_type::arthropod(kind, mob);
+    if arthropod
         && effects::require()
             .is_ok_and(|fx| fx.has_effect(candidate, super::brewing::BUG_PHEROMONES) == Some(true))
         && !mobs::require()

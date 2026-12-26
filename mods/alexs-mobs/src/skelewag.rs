@@ -530,6 +530,7 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     mobs::require()?.require_extension(mobs::MobsExtension::ProjectileImpactActions)?;
     mobs::require_loot()?.require_select_default()?;
     mobs::require_presentation()?;
+    mobs::require_policies()?;
     mobs::require_environment()?;
     effects::require()?.require_mob_sounds()?;
     Ok(())
@@ -552,14 +553,10 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
             ],
         },
     )?;
-    // EntitySkelewag sets Monster.xpReward to 10 in its constructor. Keep the
-    // normal player-kill and equipment rules, not a forced ten-orb payout.
+    // Match this registered species, not its Drowned network carrier.
     let policies = mobs::require_policies().map_err(missing)?;
     policies.set_base_experience_reward(reg, KIND, 10)?;
-    // EntitySkelewag extends Monster, not Drowned or Zombie. Being undead
-    // does not by itself make it ignite in sunlight; ordinary fire still burns.
     policies.set_daylight_burning(reg, KIND, false)?;
-    // The original swims under its own power, never from passive fluid pushes.
     mobs::require_environment()
         .map_err(missing)?
         .set_pushed_by_fluids(reg, KIND, false)?;
