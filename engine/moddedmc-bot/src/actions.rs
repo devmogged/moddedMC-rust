@@ -173,6 +173,17 @@ impl State {
         Ok(format!("window {} generation {generation}", self.window))
     }
 
+    /// Mark the latest observed ordinary-open generation while locally
+    /// closed. This is not evidence of a server close or a new frame:
+    /// `menu-after` still requires a later actual `OPEN_SCREEN` and contents.
+    pub fn mark_closed_menu(&mut self) -> Result<String, String> {
+        if self.window != 0 || self.inventory_error.is_some() || !self.worn.can_click(0) {
+            return Err("ordinary menu must be locally closed and decoded before marking".into());
+        }
+        self.marked_generation = Some(self.menu_generation);
+        Ok(format!("closed generation {}", self.menu_generation))
+    }
+
     pub fn check_inventory(&self, args: &str) -> Result<String, String> {
         if let Some(error) = &self.inventory_error {
             return Err(format!("could not decode inventory: {error}"));
@@ -681,6 +692,48 @@ mod menu_observation_tests {
         assert!(state.check_inventory("menu-after 90").is_ok());
         state.observe(p::RESPAWN.0, &[])?;
         assert!(state.check_inventory("menu-after 90").is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn closed_marker_needs_new_ordinary_open_and_complete_frame() -> Result<(), String> {
+        let mut state = State::default();
+        assert!(state.mark_menu().is_err());
+        assert_eq!(state.mark_closed_menu()?, "closed generation 0");
+        assert!(state.check_inventory("menu-after 90").is_err());
+        state.observe(p::CONTAINER_SET_CONTENT.0, &contents(0, 46))?;
+        assert!(state.check_inventory("menu-after 90").is_err());
+
+        open(&mut state, 7)?;
+        assert!(state.mark_closed_menu().is_err());
+        state.observe(p::CONTAINER_SET_CONTENT.0, &contents(8, 90))?;
+        assert!(state.check_inventory("menu-after 90").is_err());
+        state.observe(p::CONTAINER_SET_CONTENT.0, &contents(7, 63))?;
+        assert_eq!(
+            state.check_inventory("menu-after 63")?,
+            "menu 63 after generation 0: window 7 generation 1"
+        );
+        assert!(state.check_inventory("menu-after 90").is_err());
+
+        let closed = state.close()?;
+        assert_eq!(closed.window_id.0, 7);
+        assert!(state.mark_menu().is_err());
+        assert_eq!(state.mark_closed_menu()?, "closed generation 1");
+        state.observe(p::CONTAINER_SET_CONTENT.0, &contents(7, 63))?;
+        assert!(state.check_inventory("menu-after 63").is_err());
+        open(&mut state, 7)?;
+        assert!(state.check_inventory("menu-after 90").is_err());
+        state.observe(p::CONTAINER_SET_CONTENT.0, &contents(7, 90))?;
+        assert_eq!(
+            state.check_inventory("menu-after 90")?,
+            "menu 90 after generation 1: window 7 generation 2"
+        );
+
+        state.observe(p::CONTAINER_CLOSE.0, &[7])?;
+        let mut incomplete_base = contents(0, 46);
+        incomplete_base.truncate(3);
+        state.observe(p::CONTAINER_SET_CONTENT.0, &incomplete_base)?;
+        assert!(state.mark_closed_menu().is_err());
         Ok(())
     }
 }
