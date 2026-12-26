@@ -209,6 +209,7 @@ pub(super) fn set_template(
     filter: &mut filters::Filter,
     slot: usize,
     raw: &[u8],
+    allow_vesper: bool,
     inspect: impl FnOnce(&[u8]) -> Option<Vec<PotionEffect>>,
 ) -> bool {
     let Some(previous) = filter.templates.get(slot) else {
@@ -220,6 +221,9 @@ pub(super) fn set_template(
         let Some(kind) = Kind::of(raw) else {
             return false;
         };
+        if kind == Kind::Vesper && !allow_vesper {
+            return false;
+        }
         if previous.is_none() {
             let condition = match kind {
                 Kind::Potion | Kind::Splash => {
@@ -230,7 +234,7 @@ pub(super) fn set_template(
                 }
                 Kind::Ominous => Condition::Always,
                 Kind::Milk => Condition::NegativeEffect,
-                Kind::Effects => {
+                Kind::Effects | Kind::Vesper => {
                     let Some(effects) = HOST.get().and_then(|host| consumable_filter(host, raw))
                     else {
                         return false;
@@ -410,7 +414,10 @@ pub(super) fn edit(filter: &mut filters::Filter, tag: u64, placed: bool, advance
 
 #[derive(Clone, Copy)]
 enum Carrier {
-    Held(Owner),
+    Held {
+        owner: Owner,
+        selected_root: bool,
+    },
     Placed(placed_transfer::Session),
 }
 
@@ -459,14 +466,19 @@ enum Kind {
     Ominous,
     Milk,
     Effects,
+    Vesper,
 }
 
 impl Kind {
     fn of(raw: &[u8]) -> Option<Self> {
+        let id = item_id(raw)?;
+        if id == feeding::VESPER_STEW {
+            return feeding::plain_vesper(HOST.get()?, raw).then_some(Self::Vesper);
+        }
         if !processing::consumable_dose(raw) {
             return None;
         }
-        match item_id(raw)?.as_str() {
+        match id.as_str() {
             "minecraft:potion" => Some(Self::Potion),
             "minecraft:ominous_bottle" => Some(Self::Ominous),
             "minecraft:milk_bucket" => Some(Self::Milk),
@@ -506,6 +518,32 @@ impl ConsumableFilter {
 fn consumable_filter(host: &Host, stack: &[u8]) -> Option<ConsumableFilter> {
     let raw = host.stacks.component(stack, "minecraft:consumable")?;
     first_effect(&raw, true).map(ConsumableFilter)
+}
+
+/// Exact finite direct root only. A registered sample must not extend
+/// the existing placed, guest, linked, nested or equipment routes.
+pub(super) fn ordinary_vesper_root(store: &Store, root: (u64, u8)) -> bool {
+    store.canonical(root.0) == root.0
+        && store.group_view(root.0, root.1).is_none()
+        && store.root_lockout(root.0, root.1).is_none()
+        && store.bags.get(&root.0).is_some_and(|bag| {
+            bag.valid()
+                && bag.tier == root.1
+                && bag.infinity() == 0
+                && !bag.has_inception()
+                && !bag.has_children()
+        })
+}
+
+fn selected_vesper_root(
+    snapshot: &player_transactions::InventorySnapshot,
+    root: (u64, u8),
+) -> bool {
+    snapshot
+        .slots
+        .get(usize::from(snapshot.selected))
+        .and_then(|raw| single_bag(raw))
+        == Some(root)
 }
 
 fn living_state(host: &Host, entity: Entity<'_>) -> Option<LivingState> {
@@ -655,6 +693,14 @@ fn select_route(
             .is_some_and(|effects| effects.iter().any(|(category, _)| *category == 1));
     }
     let creative = host.mobs.game_mode(entity) == Some(1);
+    let vesper_allowed = || {
+        matches!(carrier, Carrier::Held { selected_root: true, .. })
+            && player
+            && host.mobs.game_mode(entity) == Some(0)
+            && single_item_id(upgrade).as_deref() == Some(ID)
+            && sources == [root.0]
+            && ordinary_vesper_root(store, root)
+    };
     let (source, slot, raw, ticks) =
         filter
             .templates
@@ -667,7 +713,8 @@ fn select_route(
                     && item_id(template).as_deref() == Some("minecraft:golden_apple")
                     && entity.type_id() == "minecraft:zombie_villager";
                 if !rule.matches(state)
-                    || matches!(kind, Kind::Milk | Kind::Effects) && !player && !cures
+                    || matches!(kind, Kind::Milk | Kind::Effects | Kind::Vesper) && !player && !cures
+                    || kind == Kind::Vesper && !vesper_allowed()
                 {
                     return None;
                 }
@@ -693,7 +740,7 @@ fn select_route(
                         .iter()
                         .any(|(_, id)| id == "minecraft:weakness")
                         .then(Vec::new)?,
-                    Kind::Effects => consumable_filter(host, template)?
+                    Kind::Effects | Kind::Vesper => consumable_filter(host, template)?
                         .applies(host, entity, settings.matching)?
                         .then(Vec::new)?,
                 };
@@ -708,7 +755,7 @@ fn select_route(
                             &wanted,
                         ),
                         Kind::Ominous => true,
-                        Kind::Milk | Kind::Effects => {
+                        Kind::Milk | Kind::Effects | Kind::Vesper => {
                             host.stacks.components(template, candidate, true, true) == Some(true)
                         }
                     };
@@ -795,7 +842,10 @@ pub(super) fn tick(world: World<'_>, entity: Entity<'_>, id: u64, tier: u8, now:
                     &store,
                     (id, tier),
                     &sources,
-                    Carrier::Held(owner),
+                    Carrier::Held {
+                        owner,
+                        selected_root: selected_vesper_root(&snapshot, (id, tier)),
+                    },
                     upgrade,
                 ),
             );
@@ -897,7 +947,7 @@ fn finish(world: World<'_>, host: &Host, id: u64, upgrade_slot: usize, drink: Dr
         if host.mobs.uuid(entity) != Some(drink.uuid) || living_state(host, entity).is_none() {
             return;
         }
-        if let Carrier::Held(owner) = drink.carrier
+        if let Carrier::Held { owner, .. } = drink.carrier
             && (!owner.matches(entity)
                 || !has_unique_loaded_carrier(world, entity, drink.root, drink.tier)
                 || !nerfs::active_carrier(world, entity, drink.root, drink.tier))
@@ -919,9 +969,22 @@ fn finish(world: World<'_>, host: &Host, id: u64, upgrade_slot: usize, drink: Dr
         {
             return;
         }
+        let vesper = item_id(&drink.original).as_deref() == Some(feeding::VESPER_STEW);
+        if vesper
+            && (!matches!(drink.carrier, Carrier::Held { selected_root: true, .. })
+                || entity.as_player().is_none()
+                || host.mobs.game_mode(entity) != Some(0)
+                || id != drink.root
+                || drink.source != drink.root
+                || drink.link.is_some()
+                || single_item_id(&drink.upgrade).as_deref() != Some(ID)
+                || !ordinary_vesper_root(&store, (drink.root, drink.tier)))
+        {
+            return;
+        }
         let mut placed_snapshot = None;
         let members = match drink.carrier {
-            Carrier::Held(_) => {
+            Carrier::Held { .. } => {
                 if store.root_lockout(drink.root, drink.tier).is_some() {
                     return;
                 }
@@ -930,6 +993,7 @@ fn finish(world: World<'_>, host: &Host, id: u64, upgrade_slot: usize, drink: Dr
                 };
                 if !worn::unique(world, entity, &snapshot.slots, drink.root, drink.tier)
                     || stack_bag(&snapshot.cursor).is_some_and(|(other, _)| other == drink.root)
+                    || vesper && !selected_vesper_root(&snapshot, (drink.root, drink.tier))
                 {
                     return;
                 }

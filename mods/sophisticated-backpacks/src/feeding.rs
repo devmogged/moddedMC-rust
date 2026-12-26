@@ -5,6 +5,54 @@ use moddedmc_api::{Pos, interaction::FoodArchiveResult};
 
 mod registered_food;
 
+pub(super) const VESPER_STEW: &str = "alexscaves:vesper_stew";
+
+fn plain_vesper_offer(raw: &[u8]) -> bool {
+    stack_fields(raw).is_some_and(|fields| {
+        matches!(fields.get("id"), Some(Value::String(id)) if id == VESPER_STEW)
+            && fields.get("count") == Some(&Value::Int(1))
+            && fields
+                .keys()
+                .all(|key| matches!(key.as_str(), "id" | "count" | "components"))
+            && fields
+                .get("components")
+                .is_none_or(|patch| matches!(patch, Value::Compound(parts) if parts.is_empty()))
+    })
+}
+
+/// Alchemy's sole new registered sample is the real unmodified maximum-one
+/// Vesper Stew. Reuse the release-backed canonical native food, effect,
+/// duration and exact bowl authority, not a general Feeding admission.
+pub(super) fn plain_vesper(host: &Host, raw: &[u8]) -> bool {
+    plain_vesper_offer(raw)
+        && moddedmc_api::stacks::require_inspection()
+            .is_ok_and(|inspection| registered_food::inspect(raw, raw, host.stacks, inspection).is_some())
+}
+
+#[cfg(test)]
+mod plain_vesper_tests {
+    use super::*;
+
+    #[test]
+    fn only_plain_singleton_vesper_reaches_native_proof() -> Result<(), Box<dyn std::error::Error>> {
+        let raw = fastnbt::to_bytes(&fastnbt::nbt!({"id": VESPER_STEW, "count": 1i32}))?;
+        let empty = fastnbt::to_bytes(&fastnbt::nbt!({"id": VESPER_STEW, "count": 1i32, "components": {}}))?;
+        assert!(plain_vesper_offer(&raw));
+        assert!(plain_vesper_offer(&empty));
+        for raw in [
+            fastnbt::to_bytes(&fastnbt::nbt!({"id": VESPER_STEW, "count": 2i32}))?,
+            fastnbt::to_bytes(&fastnbt::nbt!({"id": "alexscaves:cooked_mussel", "count": 1i32}))?,
+            fastnbt::to_bytes(&fastnbt::nbt!({"id": VESPER_STEW, "count": 1i32,
+                "components": {"minecraft:custom_data": {"Marker": 1i32}}}))?,
+            fastnbt::to_bytes(&fastnbt::nbt!({"id": VESPER_STEW, "count": 1i32,
+                "components": {"minecraft:consumable": {}}}))?,
+        ] {
+            assert!(!plain_vesper_offer(&raw));
+        }
+        Ok(())
+    }
+}
+
 type Schedule = HashMap<(usize, u64, usize), u64>;
 static NEXT: LazyLock<Mutex<Schedule>> = LazyLock::new(|| Mutex::new(HashMap::new()));
 

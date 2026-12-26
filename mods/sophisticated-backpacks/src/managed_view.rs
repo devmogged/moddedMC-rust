@@ -292,8 +292,32 @@ pub(super) fn changed(mut event: ManagedChange<'_>) {
         if ctx.parent.is_some() && !displayed_cooking_wrapper(ctx, index, &bag.upgrades[index]) {
             return;
         }
-        let Some(xp) = state.replace_slots(world, kind, &before, &slots) else {
+        let ordinary_manual = state.automatic.is_none()
+            && ctx.parent.is_none()
+            && ctx.placed.is_none()
+            && ctx.link.is_none()
+            && ctx.guest_holder.is_none()
+            && !ctx.admin
+            && ctx.infinity == 0
+            && bag.infinity() == 0
+            && !bag.has_inception()
+            && !bag.has_children();
+        let Some(take) = state.replace_slots(world, kind, &before, &slots) else {
             return;
+        };
+        let manual_result = ordinary_manual
+            && take.result_taken
+            && inventory_menu::require_return_slot().is_ok_and(|slot| slot.slot(&event).is_none());
+        let live_recipes: Vec<_> = if manual_result {
+            crafting::require().ok().map_or_else(Vec::new, |craft| {
+                take.recipes
+                    .keys()
+                    .filter(|id| craft.cooking_experience_by_id(world, id).is_some())
+                    .map(String::as_str)
+                    .collect()
+            })
+        } else {
+            Vec::new()
         };
         let Some(raw) = bag.upgrades[index]
             .as_deref()
@@ -305,13 +329,21 @@ pub(super) fn changed(mut event: ManagedChange<'_>) {
         let snapshot = bag.clone();
         if let Some(&key) = KEY.get()
             && let Some(bytes) = store.encode()
-            && event.change.commit_experience(key, &bytes, xp)
-            && let Ok(mut views) = ACTIVE.lock()
-            && let Some(view) = views.get_mut(&ctx.root().0)
-            && view.context == ctx
+            && event.change.commit_experience(key, &bytes, take.xp)
         {
-            view.bag = Some(snapshot);
-            view.projection[..3].clone_from_slice(&slots);
+            if manual_result && !live_recipes.is_empty() {
+                // The existing Host derives actual paid removed counts from
+                // this committed change, then publishes after the native
+                // menu installs its live player image and releases its lock.
+                event.record_cooking_result(&[2], &live_recipes);
+            }
+            if let Ok(mut views) = ACTIVE.lock()
+                && let Some(view) = views.get_mut(&ctx.root().0)
+                && view.context == ctx
+            {
+                view.bag = Some(snapshot);
+                view.projection[..3].clone_from_slice(&slots);
+            }
         }
         return;
     }
