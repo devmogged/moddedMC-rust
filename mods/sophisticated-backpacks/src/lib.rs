@@ -1266,11 +1266,20 @@ impl Context {
     fn owns_change(self, inventory: u64, player_uuid: [u8; 16]) -> bool {
         self.menu == inventory && self.owner.uuid == player_uuid
     }
+    // A linked canonical root has the same physical owner and backing tier
+    // in this view. Aliases and all other linked contexts retain immediate
+    // redraw and their existing admission rules.
+    const fn direct_linked_primary_redraw(self) -> bool {
+        match self.link {
+            Some(link) => link.canonical == self.bag && link.carrier_tier == self.tier,
+            None => false,
+        }
+    }
     const fn can_defer_upgrade_redraw(self) -> bool {
         self.page == UPGRADES
             && self.placed.is_none()
             && self.parent.is_none()
-            && self.link.is_none()
+            && (self.link.is_none() || self.direct_linked_primary_redraw())
             && self.guest_holder.is_none()
             && self.infinity == 0
             && !self.admin
@@ -3063,7 +3072,13 @@ fn changed(mut event: ManagedChange<'_>) {
     let Ok(_lock) = STORE_LOCK.lock() else {
         return;
     };
-    if !active(ctx) {
+    if !active(ctx)
+        || (ctx.direct_linked_primary_redraw() && pending_upgrade_redraw(ctx).is_some())
+    {
+        // The existing paid linked upgrade removal already owns the real
+        // cursor. Player-only returns bypass this callback in the managed
+        // host. Retire old upgrade edits as well as old dynamic controls
+        // until that cursor is empty and the same context is rebuilt.
         return;
     }
     let world = event.change.world;
@@ -5992,6 +6007,78 @@ mod upgrade_redraw_tests {
         };
         assert!(store.any_view_uses_bank(1, [primary]));
         assert!(!store.any_view_uses_bank(1, []));
+        Ok(())
+    }
+
+    #[test]
+    fn only_direct_canonical_linked_upgrade_view_can_defer() -> Result<(), &'static str> {
+        let mut store = Store::default();
+        let group: linked::Group = serde_json::from_value(serde_json::json!({
+            "owner": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
+            "primary": 1,
+            "endpoints": [1, 3],
+            "generation": 7,
+        }))
+        .map_err(|_| "linked group")?;
+        store.groups.insert(2, group);
+        store.bags.insert(1, Bag::new(4));
+        store.bags.insert(3, Bag::new(0));
+        let owner = Owner {
+            entity: 10,
+            uuid: [1; 16],
+        };
+        let link = store.group_view(1, 4).ok_or("primary link")?;
+        let primary = Context {
+            bag: 1,
+            owner,
+            tier: 4,
+            page: UPGRADES,
+            menu: 9,
+            slots: 5,
+            inception: false,
+            infinity: 0,
+            admin: false,
+            parent: None,
+            link: Some(link),
+            placed: None,
+            guest_holder: None,
+        };
+        assert!(store.valid_context(primary));
+        assert!(primary.can_defer_upgrade_redraw());
+        assert!(primary.direct_linked_primary_redraw());
+        let ordinary = Context { link: None, ..primary };
+        assert!(ordinary.can_defer_upgrade_redraw());
+        assert!(!ordinary.direct_linked_primary_redraw());
+        let alias = Context {
+            bag: 3,
+            link: store.group_view(3, 0),
+            ..primary
+        };
+        assert!(!alias.can_defer_upgrade_redraw());
+        let wrong_tier = Context {
+            link: Some(linked::View { carrier_tier: 3, ..link }),
+            ..primary
+        };
+        assert!(!wrong_tier.can_defer_upgrade_redraw());
+        assert!(!store.valid_context(wrong_tier));
+        let stale_epoch = Context {
+            link: Some(linked::View { generation: 6, ..link }),
+            ..primary
+        };
+        assert!(!store.valid_context(stale_epoch));
+        assert!(!Context { page: 0, ..primary }.can_defer_upgrade_redraw());
+        assert!(!Context { admin: true, ..primary }.can_defer_upgrade_redraw());
+        assert!(!Context { infinity: 1, ..primary }.can_defer_upgrade_redraw());
+        assert!(!Context { infinity: 2, ..primary }.can_defer_upgrade_redraw());
+        assert!(!Context { guest_holder: Some(owner), ..primary }.can_defer_upgrade_redraw());
+        assert!(!Context {
+            parent: Some(Parent { bag: 4, tier: 2, slot: 0, link: None }),
+            ..primary
+        }.can_defer_upgrade_redraw());
+        assert!(!Context {
+            placed: Some(placed_transfer::Session { position: [1, 2, 3], state: 4, incarnation: 5 }),
+            ..primary
+        }.can_defer_upgrade_redraw());
         Ok(())
     }
 
