@@ -815,8 +815,15 @@ pub fn tick(world: World<'_>, time: u64, kinetics: &mut Kinetics) -> Vec<NativeA
                 if has_transport || deployer.mode != Mode::Use {
                     return None;
                 }
-                let ingredient = deployer.held_item.as_ref().and_then(item_id)?;
-                manual_application::recipe_at(world, target, recipes.as_deref()?, ingredient)
+                let held = deployer.held_item.as_ref()?;
+                let ingredient = item_id(held)?;
+                manual_application::recipe_at(
+                    world,
+                    target,
+                    recipes.as_deref()?,
+                    ingredient,
+                    || fastnbt::to_bytes(held).ok(),
+                )
             };
             match deployer.phase {
                 Phase::Waiting => {

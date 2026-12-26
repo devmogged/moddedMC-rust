@@ -1,0 +1,27 @@
+{
+  "type": "create:item_application",
+  "ingredients": [
+    {
+      "type": "neoforge:components",
+      "items": "minecraft:stone",
+      "components": {},
+      "strict": true
+    },
+    {
+      "type": "neoforge:components",
+      "items": "minecraft:amethyst_shard",
+      "components": {
+        "minecraft:custom_data": {
+          "TypedManual": 31
+        }
+      },
+      "strict": true
+    }
+  ],
+  "results": [
+    {
+      "id": "create:andesite_casing",
+      "count": 1
+    }
+  ]
+}

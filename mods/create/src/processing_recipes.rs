@@ -7,6 +7,7 @@ fn guide_recipe_id(resource: &str) -> Option<String> {
 }
 
 use std::{
+    cell::LazyCell,
     collections::{HashMap, HashSet},
     sync::{Arc, OnceLock, Weak},
 };
@@ -351,7 +352,7 @@ pub struct RecipeBook {
     filling: Candidates<FillingRecipe>,
     emptying: Vec<addon_emptying::EmptyingRecipe>,
     assemblies: Vec<Assembly>,
-    applications: HashMap<String, Vec<ItemApplication>>,
+    applications: Candidates<ItemApplication>,
     deploying: Vec<DeployingRecipe>,
     mechanical: Vec<MechanicalRecipe>,
 }
@@ -573,14 +574,14 @@ impl BasinRecipe {
 }
 
 pub struct ItemApplication {
-    blocks: HashSet<String>,
+    blocks: RecipeInput,
     pub result: String,
     pub keep_held_item: bool,
 }
 
 impl ItemApplication {
-    pub fn matches(&self, block_item: &str) -> bool {
-        self.blocks.contains(block_item)
+    fn matches(&self, block_item: &str, saved: impl FnOnce() -> Option<Vec<u8>>) -> bool {
+        self.blocks.matches_stack(block_item, saved)
     }
 }
 
@@ -590,8 +591,8 @@ struct FillingRecipe {
 }
 
 struct DeployingRecipe {
-    inputs: HashSet<String>,
-    held: HashSet<String>,
+    inputs: RecipeInput,
+    held: RecipeInput,
     recipe: Recipe,
     tool: DeployerTool,
 }
@@ -1050,10 +1051,15 @@ impl RecipeBook {
         {
             return;
         }
-        let mut blocks = HashSet::new();
-        read_ingredient(block, tags, &mut blocks);
+        let (Some(blocks), Some(held)) = (
+            crate::release_machine_recipes::recipe_input(block, tags),
+            crate::release_machine_recipes::recipe_input(held, tags),
+        ) else {
+            return;
+        };
         let result = canonical_id(&result.id);
         if blocks.is_empty()
+            || held.is_empty()
             || crate::CONTENT
                 .get()
                 .and_then(|content| content.state(&result))
@@ -1061,37 +1067,47 @@ impl RecipeBook {
         {
             return;
         }
-        let mut held_items = HashSet::new();
-        read_ingredient(held, tags, &mut held_items);
-        for held in held_items {
-            self.applications
-                .entry(held)
-                .or_default()
-                .push(ItemApplication {
-                    blocks: blocks.clone(),
-                    result: result.clone(),
-                    keep_held_item: raw.keep_held_item,
-                });
-        }
+        self.applications.insert(
+            held,
+            ItemApplication {
+                blocks,
+                result,
+                keep_held_item: raw.keep_held_item,
+            },
+        );
     }
 
-    pub fn applications(&self, held: &str) -> &[ItemApplication] {
-        if held.contains(':') {
-            self.applications.get(held)
-        } else {
-            self.applications.get(&canonical_id(held))
-        }
-        .map_or(&[], Vec::as_slice)
+    /// Match both released ItemApplication ingredients in their original
+    /// order, using complete physical stacks only when a predicate needs one.
+    pub fn application(
+        &self,
+        held: &str,
+        held_saved: impl FnOnce() -> Option<Vec<u8>>,
+        input: impl FnOnce() -> Option<String>,
+        input_saved: impl FnOnce(&str) -> Option<Vec<u8>>,
+    ) -> Option<&ItemApplication> {
+        let held = canonical_id(held);
+        let mut candidates = self.applications.matching(&held, || held_saved().map(Into::into));
+        let first = candidates.next()?;
+        // Irrelevant clicks do not even read their target cell; actual typed
+        // operands are encoded lazily at most once per physical offer.
+        let input = canonical_id(&input()?);
+        let saved = LazyCell::new(|| input_saved(&input));
+        std::iter::once(first)
+            .chain(candidates)
+            .find(|recipe| recipe.matches(&input, || (*saved).clone()))
     }
 
     fn add_deploying(&mut self, raw: RawRecipe, tags: &mut impl FnMut(&str) -> Vec<String>) {
         let [input, held] = raw.ingredients.as_slice() else {
             return;
         };
-        let mut inputs = HashSet::new();
-        let mut held_items = HashSet::new();
-        read_ingredient(input, tags, &mut inputs);
-        read_ingredient(held, tags, &mut held_items);
+        let (Some(inputs), Some(held)) = (
+            crate::release_machine_recipes::recipe_input(input, tags),
+            crate::release_machine_recipes::recipe_input(held, tags),
+        ) else {
+            return;
+        };
         let chances = raw.results.iter().map(|result| result.chance).collect();
         let Some(outputs) = raw
             .results
@@ -1101,10 +1117,10 @@ impl RecipeBook {
         else {
             return;
         };
-        if !inputs.is_empty() && !held_items.is_empty() && !outputs.is_empty() {
+        if !inputs.is_empty() && !held.is_empty() && !outputs.is_empty() {
             self.deploying.push(DeployingRecipe {
                 inputs,
-                held: held_items,
+                held,
                 recipe: Recipe {
                     outputs,
                     chances,
@@ -1142,17 +1158,21 @@ impl RecipeBook {
             }
         }
         let id = item_id(item)?;
-        if let Some(recipe) = self
-            .deploying
-            .iter()
-            .find(|recipe| recipe.inputs.contains(id) && recipe.held.contains(held_item))
-        {
+        let saved_item = LazyCell::new(|| fastnbt::to_bytes(item).ok());
+        let saved_tool = LazyCell::new(|| fastnbt::to_bytes(physical_tool).ok());
+        if let Some(recipe) = self.deploying.iter().find(|recipe| {
+            recipe.inputs.matches_stack(id, || (*saved_item).clone())
+                && recipe.held.matches_stack(held_item, || (*saved_tool).clone())
+        }) {
             return Some(Deployment::Recipe(&recipe.recipe, recipe.tool));
         }
-        self.applications(held_item)
-            .iter()
-            .find(|recipe| recipe.matches(id))
-            .map(Deployment::Application)
+        self.application(
+            held_item,
+            || (*saved_tool).clone(),
+            || Some(id.to_owned()),
+            |_| (*saved_item).clone(),
+        )
+        .map(Deployment::Application)
     }
 
     pub fn can_fill(&self, item: &Value) -> bool {
@@ -1452,6 +1472,73 @@ pub(crate) use moddedmc_processing_results::json_to_nbt;
 #[cfg(test)]
 mod ingredient_tests {
     use super::*;
+
+    #[test]
+    fn ordinary_application_keeps_both_operands_precedence_and_lazy_physical_reads() {
+        let mut book = RecipeBook::default();
+        for result in ["minecraft:andesite", "minecraft:granite"] {
+            book.applications.insert(
+                RecipeInput::plain(["minecraft:iron_nugget".to_owned()]),
+                ItemApplication {
+                    blocks: RecipeInput::plain(["minecraft:stone".to_owned()]),
+                    result: result.to_owned(),
+                    keep_held_item: false,
+                },
+            );
+        }
+        let result = book.application(
+            "minecraft:iron_nugget",
+            || panic!("ordinary held input encoded"),
+            || Some("minecraft:stone".to_owned()),
+            |_| panic!("ordinary block input encoded"),
+        );
+        assert_eq!(result.map(|recipe| recipe.result.as_str()), Some("minecraft:andesite"));
+        assert!(book.application(
+            "minecraft:paper",
+            || panic!("unrelated held input encoded"),
+            || panic!("unrelated click read the world"),
+            |_| panic!("unrelated block input encoded"),
+        ).is_none());
+        assert!(book.application(
+            "minecraft:iron_nugget",
+            || panic!("ordinary held input encoded"),
+            || Some("minecraft:calcite".to_owned()),
+            |_| panic!("ordinary block input encoded"),
+        ).is_none());
+    }
+
+    #[test]
+    fn ordinary_deployer_uses_explicit_first_then_matching_application() {
+        let mut book = RecipeBook::default();
+        book.deploying.push(DeployingRecipe {
+            inputs: RecipeInput::plain(["minecraft:stone".to_owned()]),
+            held: RecipeInput::plain(["minecraft:iron_nugget".to_owned()]),
+            recipe: Recipe {
+                outputs: vec![],
+                chances: vec![],
+                duration: 0,
+            },
+            tool: DeployerTool::Keep,
+        });
+        book.applications.insert(
+            RecipeInput::plain(["minecraft:iron_nugget".to_owned()]),
+            ItemApplication {
+                blocks: RecipeInput::plain(["minecraft:stone".to_owned()]),
+                result: "minecraft:andesite".to_owned(),
+                keep_held_item: false,
+            },
+        );
+        let stack = |id: &str| Value::Compound(HashMap::from([
+            ("id".to_owned(), Value::String(id.to_owned())),
+            ("count".to_owned(), Value::Int(1)),
+        ]));
+        let input = stack("minecraft:stone");
+        let held = stack("minecraft:iron_nugget");
+        assert!(matches!(book.deploy(&input, &held), Some(Deployment::Recipe(_, DeployerTool::Keep))));
+        assert!(book.deploy(&input, &stack("minecraft:paper")).is_none());
+        book.deploying.clear();
+        assert!(matches!(book.deploy(&input, &held), Some(Deployment::Application(_))));
+    }
 
     #[test]
     fn processing_rolls_each_unit_per_input_before_stacking_and_capacity() {

@@ -1,0 +1,31 @@
+{
+  "type": "create:item_application",
+  "ingredients": [
+    {
+      "type": "neoforge:components",
+      "items": "minecraft:stone",
+      "components": {
+        "minecraft:custom_data": {
+          "TypedWorldBlock": 44
+        }
+      },
+      "strict": false
+    },
+    {
+      "type": "neoforge:components",
+      "items": "minecraft:echo_shard",
+      "components": {
+        "minecraft:custom_data": {
+          "TypedHeldSelected": 42
+        }
+      },
+      "strict": false
+    }
+  ],
+  "results": [
+    {
+      "id": "create:brass_casing",
+      "count": 1
+    }
+  ]
+}
