@@ -1,15 +1,17 @@
-# Drink two Hot Cocoas with one positive and two harmful effects.
+# Actual Survival cocoa cures only harmful categories; milk keeps its existing scope.
 mods target\mods\farmersdelight.mmc
 start
 cmd gamerule minecraft:spawn_mobs false
 cmd forceload add 1024 1024
+await-cmd 30 Test passed && execute if loaded 1025 104 1025
+cmd fill 1024 105 1024 1030 109 1030 minecraft:air
+cmd fill 1024 104 1024 1030 104 1030 minecraft:stone
+await-cmd 8 Test passed && execute if block 1025 104 1025 minecraft:stone
 botstart tester
 await 30 \[bot\] joined as tester
 cmd gamemode survival tester
 cmd tp tester 1025.5 105 1025.5
-wait 2
-cmd fill 1020 105 1020 1030 109 1030 minecraft:air
-cmd fill 1020 104 1020 1030 104 1030 minecraft:stone
+await 15 \[bot\] teleported to .*1025\.5.*1025\.5
 cmd item replace entity tester hotbar.0 with farmersdelight:hot_cocoa 2
 cmd effect give tester minecraft:speed 120
 cmd effect give tester minecraft:weakness 120
@@ -33,6 +35,36 @@ await-cmd 10 has the following entity data: "minecraft:glass_bottle" && data get
 await-cmd 5 Found no elements matching active_effects && data get entity tester active_effects[1]
 await-cmd 5 has the following entity data: .*minecraft:speed && data get entity tester active_effects[0]
 await-cmd 5 Found 2 matching item && clear tester minecraft:glass_bottle 0
-reject (?i)panicked|trapped|failed to register|\[bot\] error
+
+# Neutral-only repeat: the exact host marks Trial Omen neutral, not harmful.
+cmd effect give tester minecraft:trial_omen 120
+await-cmd 5 has the following entity data: .*minecraft:trial_omen && data get entity tester active_effects[{id:"minecraft:trial_omen"}]
+cmd item replace entity tester hotbar.0 with farmersdelight:hot_cocoa 1
+await-cmd 5 has the following entity data: "farmersdelight:hot_cocoa" && data get entity tester Inventory[{Slot:0b}].id
+bot use-item main
+await-cmd 10 has the following entity data: "minecraft:glass_bottle" && data get entity tester Inventory[{Slot:0b}].id
+await-cmd 5 has the following entity data: .*minecraft:trial_omen && data get entity tester active_effects[{id:"minecraft:trial_omen"}]
+await-cmd 5 has the following entity data: .*minecraft:speed && data get entity tester active_effects[{id:"minecraft:speed"}]
+
+# Milk control: isolate neutral, then beneficial. Both still remove one effect
+# and return exactly two glass bottles, independent of Cocoa's category filter.
+cmd clear tester
+cmd effect clear tester
+await-cmd 5 No items were found && clear tester minecraft:glass_bottle 0
+await-cmd 5 Found no elements matching active_effects && data get entity tester active_effects
+cmd item replace entity tester hotbar.0 with farmersdelight:milk_bottle 2
+cmd effect give tester minecraft:trial_omen 120
+await-cmd 5 has the following entity data: .*minecraft:trial_omen && data get entity tester active_effects[{id:"minecraft:trial_omen"}]
+bot use-item main
+await-cmd 10 has the following entity data: 1$ && data get entity tester Inventory[{Slot:0b}].count
+await-cmd 5 Found no elements matching active_effects && data get entity tester active_effects
+await-cmd 5 Found 1 matching item && clear tester minecraft:glass_bottle 0
+cmd effect give tester minecraft:speed 120
+await-cmd 5 has the following entity data: .*minecraft:speed && data get entity tester active_effects[{id:"minecraft:speed"}]
+bot use-item main
+await-cmd 10 has the following entity data: "minecraft:glass_bottle" && data get entity tester Inventory[{Slot:0b}].id
+await-cmd 5 Found no elements matching active_effects && data get entity tester active_effects
+await-cmd 5 Found 2 matching item && clear tester minecraft:glass_bottle 0
 bot quit
 stop
+reject-log (?i)panicked|\btrapped\b|failed to register|\[bot\] error

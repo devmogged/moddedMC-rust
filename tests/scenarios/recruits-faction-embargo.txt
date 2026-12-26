@@ -1,7 +1,8 @@
 # -Seed 1799152104185914547
 # Match MessageAddEmbargoFaction: snapshot a roster, including an offline
-# member. Block an existing selection without charging the buyer. After
-# restart, lift only Bob's embargo and hire from the same red noble.
+# member. Deny an already selected purchase without touching its payment.
+# After restart the departed member stays blocked, a new member can buy,
+# and lifting Bob alone restores his access to the same red noble.
 mods target\mods\recruits.mmc
 start
 expect moddedmc: loaded recruits
@@ -27,10 +28,10 @@ bot use 1025 100 1025
 await-cmd 10 Test passed && execute positioned 1025.5 101 1025.5 if entity @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:villager_noble"}}},distance=..5]
 cmd tag @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:villager_noble"}}},limit=1] add merchant
 await 15 Added tag 'merchant'
-bot cmd recruits admin nobleVillagerManager addNobleTrade messenger 1 @e[tag=merchant,limit=1]
+bot cmd recruits admin nobleVillagerManager addNobleTrade messenger 2 @e[tag=merchant,limit=1]
 await 20 Noble trades updated
 bot cmd recruits noble @e[tag=merchant,limit=1]
-await 15 recruits:messenger: 32 minecraft:emerald \(1/1 available\)
+await 15 recruits:messenger: 32 minecraft:emerald \(2/2 available\)
 cmd item replace entity alice hotbar.0 with minecraft:emerald 32
 bot expect inventory-within 10 slot 36 minecraft:emerald 32
 await 15 \[bot\] did: expect inventory-within 10 slot 36 minecraft:emerald 32
@@ -56,7 +57,7 @@ await 15 Faction created
 bot expect inventory-within 10 slot 36 minecraft:emerald 32
 await 15 \[bot\] did: expect inventory-within 10 slot 36 minecraft:emerald 32
 bot cmd recruits noble @e[tag=merchant,limit=1]
-await 15 recruits:messenger: 32 minecraft:emerald \(1/1 available\)
+await 15 recruits:messenger: 32 minecraft:emerald \(2/2 available\)
 botstart carol
 await 20 \[bot\] joined as carol
 cmd op carol
@@ -76,7 +77,9 @@ await 15 Unknown faction
 cmd summon minecraft:villager 1030.5 101 1027.5 {NoAI:1b,Age:0,Xp:40,Tags:["candidate"]}
 cmd summon minecraft:villager 1031.5 101 1027.5 {NoAI:1b,Age:0,Xp:40,Tags:["candidate"]}
 cmd summon minecraft:villager 1032.5 101 1027.5 {NoAI:1b,Age:0,Xp:40,Tags:["candidate"]}
-await-cmd 30 ^Test passed\. Count: 3$ && execute if entity @e[tag=candidate]
+# Each successful hire requires at least three eligible villagers before its debit.
+cmd summon minecraft:villager 1033.5 101 1027.5 {NoAI:1b,Age:0,Xp:40,Tags:["candidate"]}
+await-cmd 30 ^Test passed\. Count: 4$ && execute if entity @e[tag=candidate]
 botselect bob
 bot hotbar 0
 bot cmd recruits noble @e[tag=merchant,limit=1] select messenger blue
@@ -91,7 +94,7 @@ bot use-entity villager 1025.5 101 1025.5 main
 await 15 Faction embargo prevents trading with this noble
 bot expect inventory-within 10 slot 36 minecraft:emerald 32
 await 15 \[bot\] did: expect inventory-within 10 slot 36 minecraft:emerald 32
-await-cmd 10 ^Test passed\. Count: 3$ && execute if entity @e[tag=candidate]
+await-cmd 10 ^Test passed\. Count: 4$ && execute if entity @e[tag=candidate]
 await-cmd 10 ^Test passed && execute unless entity @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:messenger"}}}]
 cmd save-all flush
 await 60 Saved the game
@@ -113,9 +116,6 @@ cmd tp @e[tag=merchant,limit=1] 1025.5 101 1025.5
 await-cmd 20 ^Test passed\. Count: 1$ && execute positioned 1025.5 101 1025.5 if entity @e[tag=merchant,distance=..0.5]
 bot cmd recruits noble @e[tag=merchant,limit=1]
 await 15 Faction embargo prevents trading with this noble
-botselect alice
-bot cmd recruits-faction unembargo bob
-await 15 Embargo updated
 botstart carol
 await 20 \[bot\] joined as carol
 botselect carol
@@ -129,12 +129,58 @@ cmd tp @e[tag=merchant,limit=1] 1025.5 101 1025.5
 await-cmd 20 ^Test passed && execute positioned 1025.5 101 1025.5 if entity @a[name=carol,distance=..3] if entity @e[tag=merchant,distance=..3]
 bot cmd recruits noble @e[tag=merchant,limit=1]
 await 15 Faction embargo prevents trading with this noble
+# Carol was offline when the list was captured. Leaving blue must not free her.
+bot cmd recruits-faction leave
+await 15 Left faction
+bot cmd recruits noble @e[tag=merchant,limit=1]
+await 15 Faction embargo prevents trading with this noble
+# Dave joins the same blue faction after the snapshot. He can actually buy before the lift.
+botstart dave
+await 20 \[bot\] joined as dave
+botselect dave
+bot physics manual
+await 10 \[bot\] did: physics manual
+cmd op dave
+cmd gamemode survival dave
+botselect bob
+bot cmd recruits-faction invite dave
+await 15 Invitation sent
+botselect dave
+bot cmd recruits-faction join blue
+await 15 Joined faction
+bot cmd recruits-faction status
+await 15 blue: members \[bob, dave\]
+cmd tp dave 1026.5 101 1025.5
+await 15 Teleported dave
+cmd item replace entity dave hotbar.0 with minecraft:emerald 39
+bot hotbar 0
+bot expect inventory-within 10 slot 36 minecraft:emerald 39
+await 15 \[bot\] did: expect inventory-within 10 slot 36 minecraft:emerald 39
+bot cmd recruits noble @e[tag=merchant,limit=1] select messenger blue
+await 15 Offer selected
+cmd tp @e[tag=merchant,limit=1] 1025.5 101 1025.5
+await-cmd 20 ^Test passed\. Count: 1$ && execute positioned 1025.5 101 1025.5 if entity @e[tag=merchant,distance=..0.5]
+bot use-entity villager 1025.5 101 1025.5 main
+await 20 Noble hired recruits:messenger for 32 minecraft:emerald
+bot expect inventory-within 10 slot 36 minecraft:emerald 7
+await 15 \[bot\] did: expect inventory-within 10 slot 36 minecraft:emerald 7
+await-cmd 20 ^Test passed\. Count: 3$ && execute if entity @e[tag=candidate]
+await-cmd 20 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:messenger"}}}]
+botselect bob
+bot cmd recruits noble @e[tag=merchant,limit=1]
+await 15 Faction embargo prevents trading with this noble
+botselect alice
+bot cmd recruits-faction unembargo bob
+await 15 Embargo updated
+botselect carol
+bot cmd recruits noble @e[tag=merchant,limit=1]
+await 15 Faction embargo prevents trading with this noble
 botselect bob
 bot hotbar 0
 bot expect inventory-within 10 slot 36 minecraft:emerald 32
 await 15 \[bot\] did: expect inventory-within 10 slot 36 minecraft:emerald 32
 bot cmd recruits noble @e[tag=merchant,limit=1]
-await 15 recruits:messenger: 32 minecraft:emerald \(1/1 available\)
+await 15 recruits:messenger: 32 minecraft:emerald \([12]/2 available\)
 bot cmd recruits noble @e[tag=merchant,limit=1] select messenger blue
 await 15 Offer selected
 cmd tp @e[tag=merchant,limit=1] 1025.5 101 1025.5
@@ -144,11 +190,13 @@ await 20 Noble hired recruits:messenger for 32 minecraft:emerald
 bot expect inventory-within 10 slot 36 air 0
 await 15 \[bot\] did: expect inventory-within 10 slot 36 air 0
 await-cmd 20 ^Test passed\. Count: 2$ && execute if entity @e[tag=candidate]
-await-cmd 20 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:messenger"}}}]
+await-cmd 20 ^Test passed\. Count: 2$ && execute if entity @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:messenger"}}}]
 bot quit
 botselect alice
 bot quit
 botselect carol
+bot quit
+botselect dave
 bot quit
 stop
 reject-log (?i)panic|panicked|\[bot\] error

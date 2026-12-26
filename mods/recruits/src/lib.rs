@@ -273,6 +273,7 @@ impl Mod for Recruits {
                         ("minecraft:max_health", profile.health),
                         ("minecraft:movement_speed", profile.speed),
                         ("minecraft:attack_damage", f64::from(profile.damage)),
+                        // Java requests the attack-speed registry default but sets range explicitly.
                         ("minecraft:attack_speed", 4.0),
                         ("minecraft:entity_interaction_range", 0.0),
                         ("minecraft:follow_range", profile.follow_range),

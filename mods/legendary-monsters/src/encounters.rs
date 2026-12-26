@@ -693,7 +693,15 @@ pub(crate) fn hurt(world: World<'_>, mob: Entity<'_>, damage: &str, amount: f32)
     // by persisted mob identity; registering a second Rust function for
     // Ambusher previously silently reused Spiky Bug's fall-only immunity.
     match MOBS.get().and_then(|mobs| mobs.kind(mob)) {
-        Some(AMBUSHER) => ambusher_hurt(damage),
+        Some(AMBUSHER) => {
+            if !ambusher_hurt(damage) {
+                return false;
+            }
+            if let Some((attacker, _)) = MOB_AI.get().and_then(|ai| ai.damage_source()) {
+                reflect_cactus(world, attacker, 4.0);
+            }
+            true
+        }
         Some(wilds::CHORUSLING | wilds::BOMBER) => wilds::damage_allowed(
             MOBS.get()
                 .and_then(|mobs| mobs.kind(mob))
@@ -718,6 +726,20 @@ pub(crate) fn hurt(world: World<'_>, mob: Entity<'_>, damage: &str, amount: f32)
         Some(haunted_knight::ID) => haunted_knight::damage_allowed(world, mob),
         Some(flameborn_guard::ID) => flameborn_guard::damage_allowed(world, mob, damage, amount),
         _ => true,
+    }
+}
+
+// Both released incoming-damage subscribers roll against getSource().getEntity()
+// (the causing entity, not the projectile). Cactus damage is unattributed:
+// two retaliating mobs must not bounce the hit back and forth.
+pub(super) fn reflect_cactus(world: World<'_>, attacker: i32, amount: f32) {
+    if attacker >= 0
+        && world.random_int(2) == Some(0)
+        && let Some(entities) = ENTITIES.get()
+    {
+        entities.with_entity(world, attacker, |source| {
+            source.hurt("minecraft:cactus", amount)
+        });
     }
 }
 
