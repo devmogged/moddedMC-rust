@@ -12,7 +12,10 @@ const TEST: &str = "mobs::attribute_restore_tests::install_only_after_a_declared
 #[test]
 fn install_only_after_a_declared_attribute() {
     if let Ok(case) = env::var(CASE) {
-        assert!(matches!(case.as_str(), "empty" | "plain" | "later-declared"));
+        assert!(matches!(
+            case.as_str(),
+            "empty" | "plain" | "later-declared"
+        ));
         register("probe", Vec::new());
         if case != "empty" {
             let plain = Registration::new("probe:plain", &EntityType::VILLAGER, Vec::new());
