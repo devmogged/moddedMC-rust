@@ -1356,8 +1356,12 @@ pub(crate) struct Grid {
 
 /// Actual installed processing outputs; buckets stay distinct item outputs.
 pub(super) fn pattern_fluids(api: Runtime, world: World<'_>, net: &Network) -> Vec<Resource> {
+    pattern_fluid_outputs(crate::patterns(api, world, net, false))
+}
+
+fn pattern_fluid_outputs(repository: crate::Patterns<'_>) -> Vec<Resource> {
     let mut resources = Vec::new();
-    for layout in crate::patterns(api, world, net, false).layouts {
+    for layout in repository.layouts {
         for (key, _) in layout.outputs {
             if let crate::autocrafting::Resource::Fluid(fluid) = key
                 && !resources.contains(&fluid)
@@ -2062,10 +2066,22 @@ impl Grid {
                     }
                 }
                 if let Some(link) = self.wired.filter(|link| link.wireless()) {
-                    // The paid antenna boundary is only owned liquid stock.
-                    // Do not dispatch remote provider or crafting preview callbacks.
+                    // Ordinary paid roots may show their owned bucket outputs
+                    // without dispatching a foreign provider or warming a cache.
                     let records = charged_bucket::records(api, world, source, net, link)?;
-                    return Some((records, history, Vec::new()));
+                    let craftable = if charged_receiver_available(self.opened, Some(link)) {
+                        link.ordinary_wireless_orders(api, world, source, net)
+                            .map(|orders| {
+                                pattern_fluid_outputs(crate::patterns_admitted(api, source, &orders, false))
+                                    .into_iter()
+                                    .filter(Resource::plain_bucket_fluid)
+                                    .collect()
+                            })
+                            .unwrap_or_default()
+                    } else {
+                        Vec::new()
+                    };
+                    return Some((records, history, craftable));
                 }
                 if self.wired.is_none() || containers::require_linked_registered_bucket().is_ok() {
                     crate::fluid_processing::warm(api, source, net);
@@ -2557,14 +2573,26 @@ impl Grid {
             self.site,
             &ctx.player,
             self.wired,
-            |source, owner| {
-                let net = crate::graph(api, source, owner).ok()?;
-                let current = if self.wired.is_some() {
+            self.opened,
+            |source, owner, admitted| {
+                let net = if let Some(orders) = admitted {
+                    orders.net.clone()
+                } else {
+                    crate::graph(api, source, owner).ok()?
+                };
+                let current = if let Some(link) = self.wired.filter(|link| link.wireless()) {
+                    charged_bucket::records(api, ctx.world, source, &net, link)?
+                } else if self.wired.is_some() {
                     aggregate_linked_catalogue(api, source, &net)?
                 } else {
                     aggregate_network(api, source, &net)?
                 };
-                (pattern_fluids(api, source, &net).contains(&shown.resource)
+                let craftable = if let Some(orders) = admitted {
+                    pattern_fluid_outputs(crate::patterns_admitted(api, source, orders, false))
+                } else {
+                    pattern_fluids(api, source, &net)
+                };
+                (craftable.contains(&shown.resource)
                     && current
                         .iter()
                         .find(|r| r.resource == shown.resource)
