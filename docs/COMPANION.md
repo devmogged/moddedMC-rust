@@ -1271,6 +1271,40 @@ cloud face shading, cloud particles and rain drips. The projection is discarded
 when the cell changes, the chunk unloads or the snapshot is cleared. The host
 owns the countdown and the underlying block collision and selection shape.
 
+A block entity snapshot can also contain a `range_outline` for client-local
+held-item visibility, independently of the normal block model. Its version 1
+fields are `incarnation` (a public 1–64 character alphanumeric/underscore/hyphen
+identity token stable for this live block entity), `held_items` (1–16 distinct,
+fully namespaced item/model identifiers),
+`fade_ticks` (integer 1–40), and `boxes` (1–2 entries). Each box contains six
+finite block-relative `bounds` coordinates `[minX,minY,minZ,maxX,maxY,maxZ]`
+within ±128, with strictly increasing bounds, and an unsigned packed
+`argb` integer with nonzero alpha. For example:
+
+```json
+{"range_outline":{"version":1,"incarnation":"example-1","held_items":["example:meter"],"fade_ticks":5,"boxes":[{"bounds":[-2,-1,-3,3,2,4],"argb":4278255360},{"bounds":[-3,-1,-4,4,2,5],"argb":1073807104}]}}
+```
+
+Either actual local hand may reveal the boxes. For native items, the predicate
+matches the displayed item-model ID, otherwise the stock item registry ID,
+as with the existing display-visibility catalog. This is a visual-only
+predicate, not payment, gameplay or authorization. The separate fade for each
+cell advances on client ticks and interpolates by the render fraction; each
+box retains its own declared RGB and multiplies its alpha by the fade. A
+same carrier/kind/incarnation bound/color update with the same predicate and duration preserves
+the fade, and new bounds are used immediately. Invalid/missing descriptors
+remove only this effect; ordinary block presentation is unchanged. Existing
+snapshot clear, carrier change, chunk unload, connection and level lifecycle
+discard the projection. An indistinguishable same-kind, same-carrier replacement cannot
+be detected instantly from stock state alone; the producer must retire or change
+its public incarnation token on replacement. There are at most 512 tracked cells and two boxes per
+cell; extra new cells are ignored until room is available. The stock
+depth-tested line submission is used; no client input or server request is sent.
+
+This is a generic outline prerequisite, not the complete #2156 behavior:
+powered static-model translation, mod-owned range calculations and actual
+isolated graphical acceptance remain separate.
+
 Managed stock menus may publish a pack screen with a plain title through
 `inventory_menu::layout_title`. A missing layout falls back to the stock
 screen. A layout without a hidden state slot uses `stateSlot: -1`.
