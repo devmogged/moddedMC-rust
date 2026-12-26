@@ -902,7 +902,10 @@ mod tests {
         let alias = store.reserve(0).unwrap();
         let parent = store.reserve(2).unwrap();
         let ordinary = store.reserve(1).unwrap();
-        let key = store.enroll(linked, [0; 16], &blank(1), None).unwrap().unwrap();
+        let key = store
+            .enroll(linked, [0; 16], &blank(1), None)
+            .unwrap()
+            .unwrap();
         assert!(store.enroll(alias, [0; 16], &key, None).unwrap().is_none());
 
         let copper = marker("sophisticatedbackpacks:copper_backpack").unwrap();
@@ -969,8 +972,14 @@ mod tests {
         let reopened = Store::decode(&store.encode().unwrap()).unwrap();
         assert!(reopened.bags[&copy].items[0].is_none());
         assert_eq!(reopened.bags[&copy].items[2].as_ref(), Some(&emeralds));
-        assert_eq!(reopened.bags[&copied_child].items[0].as_ref(), Some(&diamonds));
-        assert_eq!(reopened.bags[&parent].items[0].as_ref(), Some(&linked_stack));
+        assert_eq!(
+            reopened.bags[&copied_child].items[0].as_ref(),
+            Some(&diamonds)
+        );
+        assert_eq!(
+            reopened.bags[&parent].items[0].as_ref(),
+            Some(&linked_stack)
+        );
         assert_eq!(reopened.bags[&linked].items[0].as_ref(), Some(&gold));
         assert_eq!(reopened.group_view(alias, 0), Some(alias_view));
     }
