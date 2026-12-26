@@ -1,3 +1,6 @@
 # Default packaged Volitans rider-swim speed (1.42).
 mods target/mods/saints-dragons.mmc
+start
 steps saints-volitans-rider-swim
+stop
+reject-log (?i)panicked|failed to register|\[bot\] error

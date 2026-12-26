@@ -1,5 +1,4 @@
 # Neutral mounted Volitans still-water steering: same live setup for both config arms.
-start
 botstart tester
 await 45 \[bot\] joined as tester
 cmd op tester
@@ -78,5 +77,3 @@ await-cmd 15 following entity data: [-+0-9.eE]+d$ && data get entity @e[tag=vol_
 await-cmd 15 following entity data: [-+0-9.eE]+d$ && data get entity @e[tag=vol_rider_probe,limit=1] Motion[2]
 await-cmd 15 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
 bot quit
-stop
-reject-log (?i)panicked|failed to register|\[bot\] error
