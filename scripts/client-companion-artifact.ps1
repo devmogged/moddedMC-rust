@@ -1,4 +1,4 @@
-# Local freshness and immutable per-run Companion artifact receipts.
+# Local freshness and isolated per-run Companion artifact receipts.
 # This is not a signature or authorization to trust a downloaded JAR.
 function Get-CompanionTextHash([string]$Text) {
     $sha = [Security.Cryptography.SHA256]::Create()
@@ -11,8 +11,13 @@ function Get-CompanionFileHash([string]$Path) {
     return (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash.ToLowerInvariant()
 }
 
+function Get-OptionalCompanionItem([string]$Path) {
+    try { return (Get-Item -LiteralPath $Path -Force -ErrorAction Stop) }
+    catch [System.Management.Automation.ItemNotFoundException] { return $null }
+}
+
 function Assert-CompanionPlainItem([string]$Path, [bool]$Directory, [switch]$Optional) {
-    $item = Get-Item -LiteralPath $Path -Force -ErrorAction SilentlyContinue
+    $item = Get-OptionalCompanionItem $Path
     if ($null -eq $item) {
         if ($Optional) { return }
         throw "Missing Companion input: $Path"
@@ -23,7 +28,56 @@ function Assert-CompanionPlainItem([string]$Path, [bool]$Directory, [switch]$Opt
     }
 }
 
-function Get-CompanionBuildContext([string]$JavaHome, [string]$JavaVersion, [bool]$Offline) {
+function Test-CompanionStockDistributionContext([string]$CompanionDir, [string]$GradleHome) {
+    $gradle = Join-Path $CompanionDir 'gradle'
+    $wrapper = Join-Path $gradle 'wrapper'
+    $properties = Join-Path $wrapper 'gradle-wrapper.properties'
+    Assert-CompanionPlainItem $gradle $true
+    Assert-CompanionPlainItem $wrapper $true
+    Assert-CompanionPlainItem $properties $false
+    $lines = @(Get-Content -LiteralPath $properties)
+    foreach ($setting in @('distributionBase=GRADLE_USER_HOME', 'distributionPath=wrapper/dists',
+            'zipStoreBase=GRADLE_USER_HOME', 'zipStorePath=wrapper/dists')) {
+        $prefix = $setting.Split('=')[0] + '='
+        $entries = @($lines | Where-Object { $_.StartsWith($prefix, [StringComparison]::Ordinal) })
+        if ($entries.Count -ne 1 -or $entries[0] -cne $setting) { return $false }
+    }
+    $urls = @($lines | Where-Object { $_.StartsWith('distributionUrl=', [StringComparison]::Ordinal) })
+    if ($urls.Count -ne 1) { return $false }
+    $archive = [regex]::Match($urls[0], '^distributionUrl=https\\://downloads\.gradle\.org/distributions/(gradle-[0-9][A-Za-z0-9.-]*-(?:bin|all))\.zip$')
+    if (-not $archive.Success) { return $false }
+    $checksums = @($lines | Where-Object { $_.StartsWith('distributionSha256Sum=', [StringComparison]::Ordinal) })
+    if ($checksums.Count -ne 1 -or $checksums[0] -cnotmatch '^distributionSha256Sum=[0-9a-fA-F]{64}$') { return $false }
+    # Check only installations for this declared wrapper distribution. A
+    # stock Gradle init.d directory may contain a README, not executable scripts.
+    $cursor = $GradleHome
+    foreach ($part in @('wrapper', 'dists', $archive.Groups[1].Value)) {
+        $cursor = Join-Path $cursor $part
+        $item = Get-OptionalCompanionItem $cursor
+        if ($null -eq $item) { return $true } # not installed yet
+        if (-not $item.PSIsContainer -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+            return $false
+        }
+    }
+    foreach ($distribution in Get-ChildItem -LiteralPath $cursor -Directory -Force) {
+        if ($distribution.Attributes -band [IO.FileAttributes]::ReparsePoint) { return $false }
+        foreach ($installed in Get-ChildItem -LiteralPath $distribution.FullName -Directory -Force) {
+            if ($installed.Attributes -band [IO.FileAttributes]::ReparsePoint) { return $false }
+            $init = Get-OptionalCompanionItem (Join-Path $installed.FullName 'init.d')
+            if ($null -eq $init) { continue }
+            if (-not $init.PSIsContainer -or ($init.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+                return $false
+            }
+            foreach ($script in Get-ChildItem -LiteralPath $init.FullName -Force) {
+                if (($script.Attributes -band [IO.FileAttributes]::ReparsePoint) -or
+                        $script.Name -match '\.gradle(?:\.kts)?$') { return $false }
+            }
+        }
+    }
+    return $true
+}
+
+function Get-CompanionBuildContext([string]$CompanionDir, [string]$JavaHome, [string]$JavaVersion, [bool]$Offline) {
     $gradleHome = $env:GRADLE_USER_HOME
     if (-not $gradleHome) {
         $gradleHome = Join-Path ([Environment]::GetFolderPath('UserProfile')) '.gradle'
@@ -33,11 +87,11 @@ function Get-CompanionBuildContext([string]$JavaHome, [string]$JavaVersion, [boo
         $gradleHome = [IO.Path]::GetFullPath($gradleHome)
         # Do not read personal Gradle configuration or environment override values.
         # Any of these can change the effective build independently of the checkout.
-        foreach ($config in @('gradle.properties', 'init.gradle', 'init.gradle.kts', 'init.d')) {
-            if (Get-Item -LiteralPath (Join-Path $gradleHome $config) -Force -ErrorAction SilentlyContinue) {
-                $cacheable = $false
+        try {
+            foreach ($config in @('gradle.properties', 'init.gradle', 'init.gradle.kts', 'init.d')) {
+                if (Get-OptionalCompanionItem (Join-Path $gradleHome $config)) { $cacheable = $false }
             }
-        }
+        } catch { $cacheable = $false }
     }
     foreach ($name in [Environment]::GetEnvironmentVariables().Keys) {
         if ($name.StartsWith('ORG_GRADLE_PROJECT_', [StringComparison]::OrdinalIgnoreCase) -or
@@ -45,9 +99,17 @@ function Get-CompanionBuildContext([string]$JavaHome, [string]$JavaVersion, [boo
             $cacheable = $false
         }
     }
-    $homeItem = Get-Item -LiteralPath $gradleHome -Force -ErrorAction SilentlyContinue
-    if ($homeItem -and ($homeItem.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
-        $cacheable = $false
+    if ($cacheable) {
+        try {
+            $homeItem = Get-OptionalCompanionItem $gradleHome
+            if ($homeItem -and (-not $homeItem.PSIsContainer -or
+                    ($homeItem.Attributes -band [IO.FileAttributes]::ReparsePoint))) {
+                $cacheable = $false
+            }
+            if ($cacheable -and -not (Test-CompanionStockDistributionContext $CompanionDir $gradleHome)) {
+                $cacheable = $false
+            }
+        } catch { $cacheable = $false } # uncertainty is never a cache hit
     }
     # The context key is opaque; an overridden JVM's version output can include
     # its options, and neither those options nor home paths belong in a report.
@@ -99,7 +161,7 @@ function Get-CompanionInputFingerprint([string]$CompanionDir, [string]$ContextKe
     }
     [string[]]$ordered = $records.ToArray()
     [Array]::Sort($ordered, [StringComparer]::Ordinal)
-    return Get-CompanionTextHash ($ordered -join [char]10)
+    return (Get-CompanionTextHash ($ordered -join [char]10))
 }
 
 function Get-CompanionProjectProperty([string[]]$Lines, [string]$Name) {

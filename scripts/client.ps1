@@ -315,7 +315,7 @@ function Get-StockCompanionJar {
             throw 'Cannot identify the Companion source checkout.'
         }
         $offline = $env:MMC_CLIENT_OFFLINE -eq '1'
-        $context = Get-CompanionBuildContext $jdk $version $offline
+        $context = Get-CompanionBuildContext $companion $jdk $version $offline
         $inputSha = Get-CompanionInputFingerprint $companion $context.Key
         $expected = Get-CompanionExpectedMetadata $companion
         $paths = Get-CompanionArtifactPaths $companion $expected
@@ -328,7 +328,7 @@ function Get-StockCompanionJar {
             $paths = Get-CompanionArtifactPaths $companion $expected
             $code = Invoke-StockJava ($base + @('--rerun-tasks', '--no-build-cache', '-p', $companion, 'jar'))
             if ($code -ne 0) { throw "Companion Gradle jar build failed with exit code $code." }
-            $afterContext = Get-CompanionBuildContext $jdk $version $offline
+            $afterContext = Get-CompanionBuildContext $companion $jdk $version $offline
             if ((Get-CompanionInputFingerprint $companion $afterContext.Key) -cne $inputSha) {
                 throw 'Companion source or build context changed during the jar build.'
             }
@@ -339,7 +339,7 @@ function Get-StockCompanionJar {
         $runJar = Copy-CompanionArtifactForRun $paths.Jar $RunDir $record
         [string]$finalCommit = & git -C $root rev-parse --verify HEAD
         $finalGitCode = $LASTEXITCODE
-        $finalContext = Get-CompanionBuildContext $jdk $version $offline
+        $finalContext = Get-CompanionBuildContext $companion $jdk $version $offline
         if ($finalGitCode -ne 0 -or $finalCommit -cne $commit -or
                 (Get-CompanionInputFingerprint $companion $finalContext.Key) -cne $inputSha) {
             throw 'Companion source or build context changed while staging the client artifact.'

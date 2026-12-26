@@ -60,15 +60,34 @@ try {
         }
     }
     $env:GRADLE_USER_HOME = $gradle
-    $context = Get-CompanionBuildContext $directory 'synthetic-java-version' $true
+    $wrapperProperties = Join-Path $project 'gradle/wrapper/gradle-wrapper.properties'
+    Write-TestText $wrapperProperties (@(
+        'distributionBase=GRADLE_USER_HOME',
+        'distributionPath=wrapper/dists',
+        'distributionUrl=https\://downloads.gradle.org/distributions/gradle-9.9.1-bin.zip',
+        'zipStoreBase=GRADLE_USER_HOME',
+        'zipStorePath=wrapper/dists',
+        ('distributionSha256Sum=' + ('1' * 64))
+    ) -join [char]10)
+    $context = Get-CompanionBuildContext $project $directory 'synthetic-java-version' $true
     Assert-That $context.Cacheable 'known test context must be cacheable'
     Write-TestText (Join-Path $gradle 'gradle.properties') 'synthetic override'
-    $overridden = Get-CompanionBuildContext $directory 'synthetic-java-version' $true
+    $overridden = Get-CompanionBuildContext $project $directory 'synthetic-java-version' $true
     Assert-That (-not $overridden.Cacheable) 'external Gradle properties must disable reuse'
     [IO.File]::Delete((Join-Path $gradle 'gradle.properties'))
     $env:ORG_GRADLE_PROJECT_version = 'synthetic-override'
-    Assert-That (-not (Get-CompanionBuildContext $directory 'synthetic-java-version' $true).Cacheable) 'environment property override must disable reuse'
+    Assert-That (-not (Get-CompanionBuildContext $project $directory 'synthetic-java-version' $true).Cacheable) 'environment property override must disable reuse'
     Remove-Item Env:ORG_GRADLE_PROJECT_version
+    $distributionInit = Join-Path $gradle 'wrapper/dists/gradle-9.9.1-bin/hash/gradle-9.9.1/init.d'
+    Write-TestText (Join-Path $distributionInit 'readme.txt') 'stock README fixture'
+    Assert-That (Get-CompanionBuildContext $project $directory 'synthetic-java-version' $true).Cacheable 'stock distribution README must not disable reuse'
+    Write-TestText (Join-Path $distributionInit 'custom.gradle.kts') 'synthetic distribution init script'
+    Assert-That (-not (Get-CompanionBuildContext $project $directory 'synthetic-java-version' $true).Cacheable) 'distribution init script must disable reuse'
+    [IO.File]::Delete((Join-Path $distributionInit 'custom.gradle.kts'))
+    $originalWrapperProperties = [IO.File]::ReadAllText($wrapperProperties)
+    Write-TestText $wrapperProperties ($originalWrapperProperties.Replace('downloads.gradle.org', 'example.invalid'))
+    Assert-That (-not (Get-CompanionBuildContext $project $directory 'synthetic-java-version' $true).Cacheable) 'unmodeled distribution URL must disable reuse'
+    Write-TestText $wrapperProperties $originalWrapperProperties
 
     $props = Join-Path $project 'gradle.properties'
     Write-TestText $props (@('version=0.1.0','minecraft_version=26.3','loader_version=0.20.1') -join [char]10)
@@ -76,7 +95,6 @@ try {
     Write-TestText (Join-Path $project 'settings.gradle') 'synthetic settings'
     $wrapper = Join-Path $project 'gradle/wrapper/gradle-wrapper.jar'
     Write-TestText $wrapper 'wrapper bytes'
-    Write-TestText (Join-Path $project 'gradle/wrapper/gradle-wrapper.properties') 'distributionSha256Sum=fixture'
     $source = Join-Path $project 'src/main/java/Foo.java'
     Write-TestText $source 'source bytes'
     $metadataPath = Join-Path $project 'src/main/resources/fabric.mod.json'
@@ -88,6 +106,10 @@ try {
     }) | ConvertTo-Json -Depth 5 -Compress)
     $expected = Get-CompanionExpectedMetadata $project
     Assert-That ($expected.version -ceq '0.1.0' -and $expected.minecraft -ceq '26.3') 'expected source metadata'
+    $originalMetadata = [IO.File]::ReadAllText($metadataPath)
+    Write-TestText $metadataPath ($originalMetadata.Replace('26.3', '26.4'))
+    Assert-Throws { Get-CompanionExpectedMetadata $project } 'source metadata and build Minecraft property must agree'
+    Write-TestText $metadataPath $originalMetadata
     $sha = Get-CompanionInputFingerprint $project $context.Key
     Assert-That ($sha -ceq (Get-CompanionInputFingerprint $project $context.Key)) 'stable fingerprint'
     [IO.File]::SetLastWriteTimeUtc($source, [datetime]'2000-01-01T00:00:00Z')
@@ -102,6 +124,9 @@ try {
     Write-TestText $wrapper 'changed wrapper bytes'
     Assert-That ($sha -cne (Get-CompanionInputFingerprint $project $context.Key)) 'wrapper bytes must invalidate'
     Write-TestText $wrapper 'wrapper bytes'
+    Write-TestText $wrapperProperties ($originalWrapperProperties + [char]10 + 'networkTimeout=5000')
+    Assert-That ($sha -cne (Get-CompanionInputFingerprint $project $context.Key)) 'wrapper configuration must invalidate even when version unchanged'
+    Write-TestText $wrapperProperties $originalWrapperProperties
     $extra = Join-Path $project 'buildSrc/config.gradle'
     Write-TestText $extra 'untracked build configuration'
     Assert-That ($sha -cne (Get-CompanionInputFingerprint $project $context.Key)) 'additional build config must invalidate'
@@ -110,7 +135,13 @@ try {
     Assert-That ($sha -ceq (Get-CompanionInputFingerprint $project $context.Key)) 'reverting bytes/paths should recover fingerprint'
 
     $lock = Enter-CompanionArtifactLock $project 100
-    Assert-Throws { $contender = Enter-CompanionArtifactLock $project 0; $contender.Dispose() } 'same-checkout second build must not enter held lock'
+    $wait = [Diagnostics.Stopwatch]::StartNew()
+    $contention = $null
+    try {
+        $contender = Enter-CompanionArtifactLock $project 150
+        $contender.Dispose()
+    } catch { $contention = $_.Exception.Message }
+    Assert-That ($contention -like '*Timed out waiting for the shared Companion build*' -and $wait.ElapsedMilliseconds -ge 100) 'same-checkout second build must report bounded contention, not enter the held lock'
     $paths = Get-CompanionArtifactPaths $project $expected
     New-TestCompanionJar $paths.Jar
     Assert-That ($sha -ceq (Get-CompanionInputFingerprint $project $context.Key)) 'generated build output must not fingerprint itself'
