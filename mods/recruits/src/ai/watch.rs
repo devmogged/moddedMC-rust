@@ -24,6 +24,8 @@ enum Target {
 pub(super) struct Look {
     target: Target,
     remaining: u8,
+    // Only couriers can begin a delivery while a glance is in progress.
+    courier: bool,
 }
 
 impl Look {
@@ -86,6 +88,11 @@ fn glance_updates(offset: u8) -> u8 {
 }
 
 fn begin(key: u64, world: World<'_>, mob: Entity<'_>) -> Option<Look> {
+    let state = super::state(mob)?;
+    if crate::special::delivering(&state) {
+        return None;
+    }
+    let courier = state.class == crate::model::Class::Messenger;
     if key == WATCH_PLAYER {
         let id = nearest(world, mob)?;
         // LookAtPlayerGoal uses adjustedTickDelay, not server ticks.
@@ -93,6 +100,7 @@ fn begin(key: u64, world: World<'_>, mob: Entity<'_>) -> Option<Look> {
         Some(Look {
             target: Target::Player(id),
             remaining: glance_updates(offset),
+            courier,
         })
     } else {
         let angle = f64::from(mob.combat_random_float()?) * std::f64::consts::TAU;
@@ -100,6 +108,7 @@ fn begin(key: u64, world: World<'_>, mob: Entity<'_>) -> Option<Look> {
         Some(Look {
             target: Target::Direction(angle.cos(), angle.sin()),
             remaining: 21 + u8::try_from(mob.combat_random_int(20)?).ok()?,
+            courier,
         })
     }
 }
@@ -141,6 +150,13 @@ pub(super) fn goal(key: u64, phase: u32, world: World<'_>, mob: Entity<'_>) -> b
                 *look
             };
 
+            // A dispatch may reach an already-glancing Messenger. Stop turning toward
+            // the previous bystander once the delivery owns the actor.
+            if current.courier
+                && super::state(mob).is_none_or(|state| crate::special::delivering(&state))
+            {
+                return false;
+            }
             let Some(point) = current.point(world, mob) else {
                 return false;
             };
@@ -176,12 +192,14 @@ mod tests {
         );
         let player = Look {
             target: Target::Player(8),
+            courier: true,
             remaining: 20,
         };
         assert!(player.belongs_to(WATCH_PLAYER));
         assert!(!player.belongs_to(LOOK_AROUND));
         let roam = Look {
             target: Target::Direction(1.0, 0.0),
+            courier: false,
             remaining: 20,
         };
         assert!(roam.belongs_to(LOOK_AROUND));

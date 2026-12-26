@@ -2,6 +2,7 @@
 import java.io.*;
 import java.util.BitSet;
 import java.util.HashSet;
+import java.util.Set;
 import java.util.TreeSet;
 import java.util.zip.GZIPInputStream;
 
@@ -24,11 +25,78 @@ class ReadStructureRefs {
     // block list, so retain only bounded, deduplicated deferred observations.
     record TextField(String value, boolean invalid) {}
     record DeferredField(int state, TextField field) {}
-    record BlockFields(String id, TextField pool, TextField vaultLoot) {}
+    record TrialFields(Set<String> loot, boolean invalid) {}
+    record SpawnTarget(String entity, String customKind, boolean invalid) {}
+    record SpawnerFields(SpawnTarget target, boolean invalid) {}
+    record DeferredSpawner(int state, SpawnerFields fields) {}
+    record BlockFields(String id, TextField pool, TextField vaultLoot, TrialFields trialLoot,
+                       SpawnerFields spawner) {}
+
+    static final class SpawnerScan {
+        SpawnTarget data, potential;
+        String legacy;
+        final HashSet<String> numbers = new HashSet<>();
+        boolean invalid, dataSeen, potentialSeen, legacySeen;
+
+        SpawnerFields finish() {
+            if (data != null) invalid |= data.invalid();
+            if (potential != null) invalid |= potential.invalid();
+            String entity = data == null ? null : data.entity();
+            String custom = data == null ? null : data.customKind();
+            if (potential != null) {
+                // Native retains only SpawnData/the first potential identity.
+                // A different subsequent pool, or a logical kind that cannot
+                // be reconstructed from a potential, needs explicit porting.
+                if (custom != null || potential.customKind() != null) invalid = true;
+                if (entity == null) entity = potential.entity();
+                else if (potential.entity() != null && !entity.equals(potential.entity())) invalid = true;
+            }
+            if (entity == null) entity = legacy;
+            else if (legacy != null && !entity.equals(legacy)) invalid = true;
+            if (custom != null && entity == null) invalid = true;
+            return entity == null && !invalid ? null :
+                new SpawnerFields(new SpawnTarget(entity, custom, false), invalid);
+        }
+    }
+
+    static class TrialLoot {
+        final TreeSet<String> loot = new TreeSet<>();
+        boolean invalid;
+
+        void add(String name) {
+            if (!validRef(name) || (!loot.contains(name) && loot.size() >= MAX_REFS)) invalid = true;
+            else loot.add(name);
+        }
+    }
+
+    static final class TrialState extends TrialLoot {
+        boolean ejectSeen, spawnSeen;
+    }
+
+    static final class TrialScan extends TrialLoot {
+        boolean normalSeen, ominousSeen, keySeen, namedConfig, inline, stateSeen;
+        final TrialState topState = new TrialState();
+        TrialState nestedState;
+
+        TrialFields finish() {
+            // A recognized full named key takes precedence over inline modes
+            // in native code. We do not resolve that registry key here.
+            if (((keySeen || namedConfig) && inline) || (keySeen && namedConfig)) invalid = true;
+            // TrialSpawner::load prefers the nested state compound, even an
+            // empty one. Only the selected state contributes observations.
+            TrialState state = nestedState != null ? nestedState : topState;
+            invalid |= state.invalid;
+            for (String name : state.loot) add(name);
+            return loot.isEmpty() && !invalid ? null : new TrialFields(Set.copyOf(loot), invalid);
+        }
+    }
 
     final TreeSet<String> refs = new TreeSet<>();
-    final BitSet jigsawStates = new BitSet(), vaultStates = new BitSet();
-    final HashSet<DeferredField> deferredPools = new HashSet<>(), deferredVaults = new HashSet<>();
+    final BitSet jigsawStates = new BitSet(), vaultStates = new BitSet(), trialStates = new BitSet(),
+        spawnerStates = new BitSet();
+    final HashSet<DeferredField> deferredPools = new HashSet<>(), deferredVaults = new HashSet<>(),
+        deferredTrials = new HashSet<>();
+    final HashSet<DeferredSpawner> deferredSpawners = new HashSet<>();
     final DataInputStream in;
     boolean palette, blocks, size, entities;
     int paletteLimit = Integer.MAX_VALUE, maxState = -1, paletteIndex;
@@ -119,7 +187,7 @@ class ReadStructureRefs {
     void poolRef(int state, TextField field) throws IOException {
         if (!palette) {
             deferredPools.add(new DeferredField(state, field));
-            if (deferredPools.size() + deferredVaults.size() > MAX_REFS) throw new IOException();
+            if (deferredPools.size() + deferredVaults.size() + deferredTrials.size() + deferredSpawners.size() > MAX_REFS) throw new IOException();
         } else if (jigsawStates.get(state)) {
             if (field.invalid()) throw new IOException();
             // An empty/absent pool is terminal in native placement.
@@ -135,10 +203,339 @@ class ReadStructureRefs {
     void fallbackVaultLoot(int state, TextField field) throws IOException {
         if (!palette) {
             deferredVaults.add(new DeferredField(state, field));
-            if (deferredPools.size() + deferredVaults.size() > MAX_REFS) throw new IOException();
+            if (deferredPools.size() + deferredVaults.size() + deferredTrials.size() + deferredSpawners.size() > MAX_REFS) throw new IOException();
         } else if (vaultStates.get(state)) {
             vaultLootRef(field);
         }
+    }
+
+    void trialLootRef(TextField field) throws IOException {
+        if (field.invalid()) throw new AdmissionReview("malformed or ambiguous trial spawner loot configuration");
+        ref("loot", field.value());
+    }
+
+    void fallbackTrialLoot(int state, TextField field) throws IOException {
+        if (!palette) {
+            deferredTrials.add(new DeferredField(state, field));
+            if (deferredPools.size() + deferredVaults.size() + deferredTrials.size() + deferredSpawners.size() > MAX_REFS)
+                throw new IOException();
+        } else if (trialStates.get(state)) {
+            trialLootRef(field);
+        }
+    }
+
+    void blockTrialLoot(int state, String id, TrialFields fields) throws IOException {
+        if (fields == null || (id != null && !id.equals("minecraft:trial_spawner"))) return;
+        if (fields.invalid()) {
+            TextField invalid = new TextField(null, true);
+            if (id == null) fallbackTrialLoot(state, invalid);
+            else trialLootRef(invalid);
+            return;
+        }
+        for (String name : fields.loot()) {
+            TextField field = new TextField(name, false);
+            if (id == null) fallbackTrialLoot(state, field);
+            else trialLootRef(field);
+        }
+    }
+
+    static boolean spawnerNumber(String key) {
+        return switch (key) {
+            case "Delay", "MinSpawnDelay", "MaxSpawnDelay", "SpawnCount", "SpawnRange",
+                 "MaxNearbyEntities", "RequiredPlayerRange" -> true;
+            default -> false;
+        };
+    }
+
+    void spawnerNumber(String key, int type, int depth, SpawnerScan scan) throws IOException {
+        if (!scan.numbers.add(key)) scan.invalid = true;
+        int number;
+        switch (type) {
+            case 1 -> number = in.readByte();
+            case 2 -> number = in.readShort();
+            case 3 -> number = in.readInt();
+            default -> {
+                scan.invalid = true;
+                value(type, depth + 1, Part.OTHER);
+                return;
+            }
+        }
+        // parse_spawner_nbt accepts all three types, but the native save
+        // writes seven signed shorts. Wider Ints cannot survive a restart.
+        if (number < Short.MIN_VALUE || number > Short.MAX_VALUE) scan.invalid = true;
+    }
+
+    static String canonicalEntity(String id) {
+        return id.indexOf(':') < 0 ? "minecraft:" + id : id;
+    }
+
+    SpawnTarget spawnerEntity(int depth) throws IOException {
+        if (depth > 64) throw new IOException();
+        String entity = null, custom = null;
+        boolean idSeen = false, customSeen = false, invalid = false;
+        for (int type; (type = in.readUnsignedByte()) != 0;) {
+            String key = in.readUTF();
+            if (key.equals("id")) {
+                if (idSeen || type != 8) invalid = true;
+                idSeen = true;
+                if (type == 8) {
+                    String id = in.readUTF();
+                    if (!validRef(id)) invalid = true;
+                    else entity = canonicalEntity(id);
+                } else value(type, depth + 1, Part.OTHER);
+            } else if (key.equals("pumpkin:custom_spawn_kind")) {
+                if (customSeen || type != 8) invalid = true;
+                customSeen = true;
+                if (type == 8) {
+                    String name = in.readUTF();
+                    if (!validRef(name)) invalid = true;
+                    else custom = name;
+                } else value(type, depth + 1, Part.OTHER);
+            } else {
+                // The ordinary spawner only reconstructs the physical and
+                // optional logical identity, not arbitrary authored entity NBT.
+                invalid = true;
+                value(type, depth + 1, Part.OTHER);
+            }
+        }
+        return new SpawnTarget(entity, custom, invalid);
+    }
+
+    SpawnTarget spawnerData(int depth) throws IOException {
+        if (depth > 64) throw new IOException();
+        SpawnTarget nested = null;
+        String direct = null;
+        boolean idSeen = false, entitySeen = false, invalid = false;
+        for (int type; (type = in.readUnsignedByte()) != 0;) {
+            String key = in.readUTF();
+            if (key.equals("entity")) {
+                if (entitySeen || type != 10) invalid = true;
+                entitySeen = true;
+                if (type == 10) nested = spawnerEntity(depth + 1);
+                else value(type, depth + 1, Part.OTHER);
+            } else if (key.equals("id")) {
+                if (idSeen || type != 8) invalid = true;
+                idSeen = true;
+                if (type == 8) {
+                    String id = in.readUTF();
+                    if (!validRef(id)) invalid = true;
+                    else direct = canonicalEntity(id);
+                } else value(type, depth + 1, Part.OTHER);
+            } else {
+                // Equipment, spawn rules and other data are not applied by
+                // MobSpawnerBlockEntity; require a real port rather than drop them.
+                invalid = true;
+                value(type, depth + 1, Part.OTHER);
+            }
+        }
+        String entity = nested == null ? null : nested.entity();
+        String custom = nested == null ? null : nested.customKind();
+        if (nested != null) invalid |= nested.invalid();
+        if (entity == null) entity = direct;
+        else if (direct != null && !entity.equals(direct)) invalid = true;
+        if (custom != null && entity == null) invalid = true;
+        return new SpawnTarget(entity, custom, invalid);
+    }
+
+    SpawnTarget spawnerPotential(int depth) throws IOException {
+        if (depth > 64) throw new IOException();
+        SpawnTarget modern = null, legacy = null;
+        boolean dataSeen = false, entitySeen = false, weightSeen = false, invalid = false;
+        for (int type; (type = in.readUnsignedByte()) != 0;) {
+            String key = in.readUTF();
+            if (key.equals("data")) {
+                if (dataSeen || type != 10) invalid = true;
+                dataSeen = true;
+                if (type == 10) modern = spawnerData(depth + 1);
+                else value(type, depth + 1, Part.OTHER);
+            } else if (key.equals("entity")) {
+                if (entitySeen || type != 10) invalid = true;
+                entitySeen = true;
+                if (type == 10) legacy = spawnerEntity(depth + 1);
+                else value(type, depth + 1, Part.OTHER);
+            } else if (key.equals("weight")) {
+                if (weightSeen || type != 3) invalid = true;
+                weightSeen = true;
+                if (type == 3) {
+                    if (in.readInt() <= 0) invalid = true;
+                } else value(type, depth + 1, Part.OTHER);
+            } else {
+                invalid = true;
+                value(type, depth + 1, Part.OTHER);
+            }
+        }
+        if (modern != null && legacy != null) invalid = true;
+        SpawnTarget selected = modern != null ? modern : legacy;
+        // Current native fallback reads only an entity ID, not custom_kind.
+        if (selected == null || selected.entity() == null || selected.customKind() != null)
+            return new SpawnTarget(null, null, true);
+        return new SpawnTarget(selected.entity(), null, invalid || selected.invalid());
+    }
+
+    SpawnTarget spawnerPotentials(int depth) throws IOException {
+        if (depth > 64) throw new IOException();
+        int type = in.readUnsignedByte(), length = count();
+        if (type > 12 || (length > 0 && type == 0)) throw new IOException();
+        if (length == 0) return null;
+        SpawnTarget selected = null;
+        for (int i = 0; i < length; i++) {
+            if (i == 0 && type == 10) selected = spawnerPotential(depth + 1);
+            else value(type, depth + 1, Part.OTHER);
+        }
+        if (selected == null || length != 1) return new SpawnTarget(null, null, true);
+        return selected;
+    }
+
+    void ordinarySpawnerRef(SpawnerFields fields) throws IOException {
+        if (fields.invalid()) throw new AdmissionReview("ordinary spawner has unsupported or ambiguous authored spawn data");
+        if (fields.target().entity() != null) ref("spawner_entity", fields.target().entity());
+        if (fields.target().customKind() != null) ref("spawner_kind", fields.target().customKind());
+    }
+
+    void fallbackSpawner(int state, SpawnerFields fields) throws IOException {
+        if (!palette) {
+            deferredSpawners.add(new DeferredSpawner(state, fields));
+            if (deferredPools.size() + deferredVaults.size() + deferredTrials.size() + deferredSpawners.size() > MAX_REFS)
+                throw new IOException();
+        } else if (spawnerStates.get(state)) {
+            ordinarySpawnerRef(fields);
+        }
+    }
+
+    void blockSpawner(int state, String id, SpawnerFields fields) throws IOException {
+        if (fields == null || (id != null && !id.equals("minecraft:mob_spawner"))) return;
+        if (id == null) fallbackSpawner(state, fields);
+        else ordinarySpawnerRef(fields);
+    }
+
+    void trialEquipment(int depth, TrialLoot scan) throws IOException {
+        if (depth > 64) throw new IOException();
+        boolean lootSeen = false;
+        for (int type; (type = in.readUnsignedByte()) != 0;) {
+            String key = in.readUTF();
+            if (key.equals("loot_table")) {
+                if (lootSeen || type != 8) scan.invalid = true;
+                lootSeen = true;
+                if (type == 8) scan.add(in.readUTF());
+                else value(type, depth + 1, Part.OTHER);
+            } else {
+                value(type, depth + 1, Part.OTHER);
+            }
+        }
+    }
+
+    void trialSpawnData(int depth, TrialLoot scan) throws IOException {
+        if (depth > 64) throw new IOException();
+        boolean equipmentSeen = false;
+        for (int type; (type = in.readUnsignedByte()) != 0;) {
+            String key = in.readUTF();
+            if (key.equals("equipment")) {
+                if (equipmentSeen || type != 10) scan.invalid = true;
+                equipmentSeen = true;
+                if (type == 10) trialEquipment(depth + 1, scan);
+                else value(type, depth + 1, Part.OTHER);
+            } else {
+                // No generic walk of arbitrary entity NBT or custom rules.
+                value(type, depth + 1, Part.OTHER);
+            }
+        }
+    }
+
+    int trialWeightedEntry(int depth, TrialLoot scan, boolean spawn) throws IOException {
+        if (depth > 64) throw new IOException();
+        int weight = 1;
+        boolean dataSeen = false, weightSeen = false;
+        for (int type; (type = in.readUnsignedByte()) != 0;) {
+            String key = in.readUTF();
+            if (key.equals("data")) {
+                if (dataSeen || type != (spawn ? 10 : 8)) scan.invalid = true;
+                dataSeen = true;
+                if (spawn && type == 10) trialSpawnData(depth + 1, scan);
+                else if (!spawn && type == 8) scan.add(in.readUTF());
+                else value(type, depth + 1, Part.OTHER);
+            } else if (key.equals("weight")) {
+                if (weightSeen || type != 3) scan.invalid = true;
+                weightSeen = true;
+                if (type == 3) weight = in.readInt();
+                else value(type, depth + 1, Part.OTHER);
+            } else {
+                value(type, depth + 1, Part.OTHER);
+            }
+        }
+        if (!dataSeen || weight <= 0) scan.invalid = true;
+        return Math.max(weight, 1);
+    }
+
+    void trialWeightedList(int depth, TrialLoot scan, boolean spawn) throws IOException {
+        if (depth > 64) throw new IOException();
+        int type = in.readUnsignedByte(), length = count();
+        if (type > 12 || (length > 0 && type == 0)) throw new IOException();
+        if (length > 0 && type != 10) scan.invalid = true;
+        if (length > MAX_REFS) scan.invalid = true;
+        long total = 0;
+        for (int i = 0; i < length; i++) {
+            if (type == 10) {
+                // Both native trial weighted selectors use positive i32
+                // weights and accumulate an i32 total.
+                total += trialWeightedEntry(depth + 1, scan, spawn);
+                if (total > Integer.MAX_VALUE) scan.invalid = true;
+            } else {
+                value(type, depth + 1, Part.OTHER);
+            }
+        }
+    }
+
+    void trialInlineRewards(int depth, TrialScan scan) throws IOException {
+        if (depth > 64) throw new IOException();
+        boolean rewardsSeen = false, itemsSeen = false, spawnSeen = false;
+        for (int type; (type = in.readUnsignedByte()) != 0;) {
+            String key = in.readUTF();
+            if (key.equals("loot_tables_to_eject")) {
+                if (rewardsSeen || type != 9) scan.invalid = true;
+                rewardsSeen = true;
+                if (type == 9) trialWeightedList(depth + 1, scan, false);
+                else value(type, depth + 1, Part.OTHER);
+            } else if (key.equals("spawn_potentials")) {
+                if (spawnSeen || type != 9) scan.invalid = true;
+                spawnSeen = true;
+                if (type == 9) trialWeightedList(depth + 1, scan, true);
+                else value(type, depth + 1, Part.OTHER);
+            } else if (key.equals("items_to_drop_when_ominous")) {
+                if (itemsSeen || type != 8) scan.invalid = true;
+                itemsSeen = true;
+                if (type == 8) scan.add(in.readUTF());
+                else value(type, depth + 1, Part.OTHER);
+            } else {
+                value(type, depth + 1, Part.OTHER);
+            }
+        }
+    }
+
+    void trialStateField(String key, int type, int depth, TrialState scan) throws IOException {
+        if (depth > 64) throw new IOException();
+        if (key.equals("ejecting_loot_table")) {
+            if (scan.ejectSeen || type != 8) scan.invalid = true;
+            scan.ejectSeen = true;
+            if (type == 8) scan.add(in.readUTF());
+            else value(type, depth + 1, Part.OTHER);
+        } else if (key.equals("spawn_data")) {
+            if (scan.spawnSeen || type != 10) scan.invalid = true;
+            scan.spawnSeen = true;
+            if (type == 10) trialSpawnData(depth + 1, scan);
+            else value(type, depth + 1, Part.OTHER);
+        } else {
+            value(type, depth + 1, Part.OTHER);
+        }
+    }
+
+    TrialState trialNestedState(int depth) throws IOException {
+        if (depth > 64) throw new IOException();
+        TrialState state = new TrialState();
+        for (int type; (type = in.readUnsignedByte()) != 0;) {
+            String key = in.readUTF();
+            trialStateField(key, type, depth, state);
+        }
+        return state;
     }
 
     void value(int type, int depth, Part part) throws IOException {
@@ -184,6 +581,8 @@ class ReadStructureRefs {
         int stateIndex = -1;
         BlockFields blockFields = null;
         TextField vaultConfig = null;
+        TrialScan trial = null;
+        SpawnerScan spawner = null;
         for (int type; (type = in.readUnsignedByte()) != 0;) {
             String key = in.readUTF();
             if (part == Part.PROPERTIES) {
@@ -206,6 +605,10 @@ class ReadStructureRefs {
                 deferredPools.clear();
                 for (var observation : deferredVaults) fallbackVaultLoot(observation.state(), observation.field());
                 deferredVaults.clear();
+                for (var observation : deferredTrials) fallbackTrialLoot(observation.state(), observation.field());
+                deferredTrials.clear();
+                for (var observation : deferredSpawners) fallbackSpawner(observation.state(), observation.fields());
+                deferredSpawners.clear();
             } else if (part == Part.ROOT && key.equals("blocks")) {
                 if (blocks || type != 9) throw new IOException();
                 blocks = true;
@@ -261,13 +664,89 @@ class ReadStructureRefs {
                 // Only an actual vault uses this nested loot field as a
                 // reward lookup. Capture its shape without interpreting
                 // unrelated block entity config payloads.
+                if (configSeen || type != 8) {
+                    // A trial spawner's direct config is a full registry key,
+                    // unlike the vault compound. Only a trial ID/fallback
+                    // will consume this observation.
+                    if (trial == null) trial = new TrialScan();
+                    trial.invalid = true;
+                }
                 if (!configSeen && type == 10) {
                     vaultConfig = compound(depth + 1, Part.VAULT_CONFIG).vaultLoot();
                 } else {
-                    value(type, depth + 1, Part.OTHER);
+                    if (type == 8) {
+                        if (trial == null) trial = new TrialScan();
+                        String name = in.readUTF();
+                        if (configSeen || trial.namedConfig || !validRef(name)) trial.invalid = true;
+                        trial.namedConfig = true;
+                    } else {
+                        value(type, depth + 1, Part.OTHER);
+                    }
                     vaultConfig = new TextField(null, true);
                 }
                 configSeen = true;
+            } else if (part == Part.BLOCK_DATA && key.equals("key")) {
+                if (trial == null) trial = new TrialScan();
+                if (trial.keySeen || type != 8) trial.invalid = true;
+                trial.keySeen = true;
+                if (type == 8) {
+                    if (!validRef(in.readUTF())) trial.invalid = true;
+                } else {
+                    value(type, depth + 1, Part.OTHER);
+                }
+            } else if (part == Part.BLOCK_DATA && (key.equals("normal_config") || key.equals("ominous_config"))) {
+                if (trial == null) trial = new TrialScan();
+                if (key.equals("normal_config")) {
+                    if (trial.normalSeen) trial.invalid = true;
+                    trial.normalSeen = true;
+                } else {
+                    if (trial.ominousSeen) trial.invalid = true;
+                    trial.ominousSeen = true;
+                }
+                if (type == 10) {
+                    trial.inline = true;
+                    trialInlineRewards(depth + 1, trial);
+                } else if (type == 8) {
+                    // Registry-backed mode identifiers are opaque in this
+                    // inline-reward pass; preserve well-formed string data.
+                    if (!validRef(in.readUTF())) trial.invalid = true;
+                } else {
+                    trial.invalid = true;
+                    value(type, depth + 1, Part.OTHER);
+                }
+            } else if (part == Part.BLOCK_DATA && key.equals("SpawnData")) {
+                if (spawner == null) spawner = new SpawnerScan();
+                if (spawner.dataSeen || type != 10) spawner.invalid = true;
+                spawner.dataSeen = true;
+                if (type == 10) spawner.data = spawnerData(depth + 1);
+                else value(type, depth + 1, Part.OTHER);
+            } else if (part == Part.BLOCK_DATA && key.equals("SpawnPotentials")) {
+                if (spawner == null) spawner = new SpawnerScan();
+                if (spawner.potentialSeen || type != 9) spawner.invalid = true;
+                spawner.potentialSeen = true;
+                if (type == 9) spawner.potential = spawnerPotentials(depth + 1);
+                else value(type, depth + 1, Part.OTHER);
+            } else if (part == Part.BLOCK_DATA && key.equals("EntityId")) {
+                if (spawner == null) spawner = new SpawnerScan();
+                if (spawner.legacySeen || type != 8) spawner.invalid = true;
+                spawner.legacySeen = true;
+                if (type == 8) {
+                    String name = in.readUTF();
+                    if (!validRef(name)) spawner.invalid = true;
+                    else spawner.legacy = canonicalEntity(name);
+                } else value(type, depth + 1, Part.OTHER);
+            } else if (part == Part.BLOCK_DATA && spawnerNumber(key)) {
+                if (spawner == null) spawner = new SpawnerScan();
+                spawnerNumber(key, type, depth, spawner);
+            } else if (part == Part.BLOCK_DATA && key.equals("spawner_data")) {
+                if (trial == null) trial = new TrialScan();
+                if (trial.stateSeen || type != 10) trial.invalid = true;
+                trial.stateSeen = true;
+                if (type == 10) trial.nestedState = trialNestedState(depth + 1);
+                else value(type, depth + 1, Part.OTHER);
+            } else if (part == Part.BLOCK_DATA && (key.equals("ejecting_loot_table") || key.equals("spawn_data"))) {
+                if (trial == null) trial = new TrialScan();
+                trialStateField(key, type, depth, trial.topState);
             } else if (part == Part.VAULT_CONFIG && key.equals("loot_table")) {
                 if (type == 8) {
                     String candidate = in.readUTF();
@@ -307,6 +786,8 @@ class ReadStructureRefs {
                     if ("minecraft:vault".equals(blockFields.id())) vaultLootRef(blockFields.vaultLoot());
                     else if (blockFields.id() == null) fallbackVaultLoot(stateIndex, blockFields.vaultLoot());
                 }
+                blockTrialLoot(stateIndex, blockFields.id(), blockFields.trialLoot());
+                blockSpawner(stateIndex, blockFields.id(), blockFields.spawner());
             }
         }
         if (part == Part.ENTITY && (!pos || !blockPos)) throw new IOException();
@@ -317,13 +798,19 @@ class ReadStructureRefs {
             // marks this block-state index as a jigsaw.
             if (id.equals("minecraft:jigsaw")) jigsawStates.set(paletteIndex);
             if (id.equals("minecraft:vault") || id.equals("vault")) vaultStates.set(paletteIndex);
+            if (id.equals("minecraft:trial_spawner") || id.equals("trial_spawner")) trialStates.set(paletteIndex);
+            if (id.equals("minecraft:spawner") || id.equals("spawner")) spawnerStates.set(paletteIndex);
         }
         if (part == Part.ENTITY_DATA && id != null) ref("entity", id);
-        if (part == Part.BLOCK_DATA && (poolSeen || vaultConfig != null)) {
-            return new BlockFields(id, poolSeen ? new TextField(pool, poolInvalid) : null, vaultConfig);
+        if (part == Part.BLOCK_DATA) {
+            TrialFields trialFields = trial == null ? null : trial.finish();
+            SpawnerFields spawnerFields = spawner == null ? null : spawner.finish();
+            if (poolSeen || vaultConfig != null || trialFields != null || spawnerFields != null)
+                return new BlockFields(id, poolSeen ? new TextField(pool, poolInvalid) : null,
+                    vaultConfig, trialFields, spawnerFields);
         }
         if (part == Part.VAULT_CONFIG) {
-            return new BlockFields(null, null, lootSeen ? new TextField(vaultLoot, vaultLootInvalid) : null);
+            return new BlockFields(null, null, lootSeen ? new TextField(vaultLoot, vaultLootInvalid) : null, null, null);
         }
         return null;
     }
