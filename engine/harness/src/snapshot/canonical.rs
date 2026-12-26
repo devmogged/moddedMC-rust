@@ -57,7 +57,9 @@ pub fn cli<'a>(mut args: impl Iterator<Item = &'a str>) -> Result<u8, String> {
         return Err(USAGE.into());
     }
     let chunks = coordinates
-        .chunks_exact(2)
+        .as_chunks::<2>()
+        .0
+        .iter()
         .map(|pair| {
             let x = pair[0].parse::<i32>().map_err(|_| "invalid chunk x")?;
             let z = pair[1].parse::<i32>().map_err(|_| "invalid chunk z")?;
