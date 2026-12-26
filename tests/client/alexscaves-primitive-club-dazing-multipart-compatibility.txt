@@ -17,7 +17,6 @@ client wait_resource_pack {"required":true,"timeout_ms":60000}
 cmd gamemode spectator TestClient
 cmd tp TestClient 1032.5 202 1028.8 0 30
 client wait_position {"pos":[1032.5,202,1028.8],"tolerance":0.25}
-client wait_chunks
 cmd execute if loaded 1024 203 1024 if loaded 1040 203 1024 if loaded 1056 203 1024 if loaded 1072 203 1024 run say dazing-region-real-arena-loaded
 expect dazing-region-real-arena-loaded$
 cmd fill 1025 199 1025 1039 207 1039 minecraft:glass hollow
@@ -32,6 +31,8 @@ cmd setblock 1064 201 1028 minecraft:stone
 cmd fill 1073 199 1025 1087 207 1039 minecraft:glass hollow
 cmd fill 1074 200 1026 1086 206 1038 minecraft:water
 cmd setblock 1080 201 1028 minecraft:stone
+client look_at {"pos":[1032.5,201.99,1028.5]}
+client wait_chunks
 cmd scoreboard objectives add dazing_region dummy
 cmd scoreboard players set DazingRegionHits dazing_region 0
 cmd execute if score DazingRegionHits dazing_region matches 0 run say dazing-region-initial-score-zero

@@ -44,7 +44,7 @@ cmd summon minecraft:cow 1035.5 150 1032.5 {NoAI:1b,PersistenceRequired:1b,Tags:
 cmd attribute @e[tag=dazing_surviving_ally_1,limit=1] minecraft:knockback_resistance base set 1
 cmd team join dazing_herd @e[tag=dazing_surviving_ally_1,limit=1]
 cmd team list dazing_herd
-expect (?i)\bdazing_herd\b[^:\r\n]*\b2\b[^:\r\n]*:\s*(?=(?:[^,\r\n]*,\s*)*TestClient(?:,|$))(?:(?:[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}|TestClient)\s*,\s*){1}(?:[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}|TestClient)\s*$
+expect (?i)\bdazing_herd\b[^:\r\n]*\b2\b[^:\r\n]*:\s*(?:TestClient,\s*(?:[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}|TestClient)\s*$|(?:(?:[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}|TestClient)\s*,\s*){1}TestClient$)
 cmd item replace entity TestClient hotbar.0 with alexscaves:primitive_club[minecraft:damage=119,minecraft:enchantments={"alexscaves:swiftwood":3,"alexscaves:dazing_sweep":2},minecraft:unbreakable={},minecraft:custom_data={DazingSurvivedClub:906}]
 cmd clear TestClient alexscaves:primitive_club 0
 expect Found 1 matching item
@@ -107,7 +107,7 @@ cmd summon minecraft:cow 1051.5 150 1032.5 {NoAI:1b,PersistenceRequired:1b,Tags:
 cmd attribute @e[tag=dazing_surviving_ally_2,limit=1] minecraft:knockback_resistance base set 1
 cmd team join dazing_herd @e[tag=dazing_surviving_ally_2,limit=1]
 cmd team list dazing_herd
-expect (?i)\bdazing_herd\b[^:\r\n]*\b3\b[^:\r\n]*:\s*(?=(?:[^,\r\n]*,\s*)*TestClient(?:,|$))(?:(?:[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}|TestClient)\s*,\s*){2}(?:[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}|TestClient)\s*$
+expect (?i)\bdazing_herd\b[^:\r\n]*\b3\b[^:\r\n]*:\s*(?:TestClient,\s*(?:(?:[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}|TestClient)\s*,\s*){1}(?:[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}|TestClient)\s*$|(?:(?:[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}|TestClient)\s*,\s*){1}TestClient,\s*(?:[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}|TestClient)\s*$|(?:(?:[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}|TestClient)\s*,\s*){2}TestClient$)
 client hotbar_select {"slot":0}
 client-step 5 wait_ticks {"ticks":3}
 client entity_bounds {"entity":{"pos":[1050.5,150,1032.5],"type":"minecraft:iron_golem"},"expected":{"pickable":true,"carrier_type":"minecraft:iron_golem"}}
@@ -167,7 +167,7 @@ cmd summon minecraft:cow 1067.5 150 1032.5 {NoAI:1b,PersistenceRequired:1b,Tags:
 cmd attribute @e[tag=dazing_surviving_ally_3,limit=1] minecraft:knockback_resistance base set 1
 cmd team join dazing_herd @e[tag=dazing_surviving_ally_3,limit=1]
 cmd team list dazing_herd
-expect (?i)\bdazing_herd\b[^:\r\n]*\b4\b[^:\r\n]*:\s*(?=(?:[^,\r\n]*,\s*)*TestClient(?:,|$))(?:(?:[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}|TestClient)\s*,\s*){3}(?:[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}|TestClient)\s*$
+expect (?i)\bdazing_herd\b[^:\r\n]*\b4\b[^:\r\n]*:\s*(?:TestClient,\s*(?:(?:[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}|TestClient)\s*,\s*){2}(?:[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}|TestClient)\s*$|(?:(?:[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}|TestClient)\s*,\s*){1}TestClient,\s*(?:(?:[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}|TestClient)\s*,\s*){1}(?:[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}|TestClient)\s*$|(?:(?:[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}|TestClient)\s*,\s*){2}TestClient,\s*(?:[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}|TestClient)\s*$|(?:(?:[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}|TestClient)\s*,\s*){3}TestClient$)
 client hotbar_select {"slot":0}
 client-step 5 wait_ticks {"ticks":3}
 client entity_bounds {"entity":{"pos":[1066.5,150,1032.5],"type":"minecraft:iron_golem"},"expected":{"pickable":true,"carrier_type":"minecraft:iron_golem"}}
@@ -227,7 +227,7 @@ cmd summon minecraft:cow 1083.5 150 1032.5 {NoAI:1b,PersistenceRequired:1b,Tags:
 cmd attribute @e[tag=dazing_surviving_ally_4,limit=1] minecraft:knockback_resistance base set 1
 cmd team join dazing_herd @e[tag=dazing_surviving_ally_4,limit=1]
 cmd team list dazing_herd
-expect (?i)\bdazing_herd\b[^:\r\n]*\b5\b[^:\r\n]*:\s*(?=(?:[^,\r\n]*,\s*)*TestClient(?:,|$))(?:(?:[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}|TestClient)\s*,\s*){4}(?:[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}|TestClient)\s*$
+expect (?i)\bdazing_herd\b[^:\r\n]*\b5\b[^:\r\n]*:\s*(?:TestClient,\s*(?:(?:[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}|TestClient)\s*,\s*){3}(?:[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}|TestClient)\s*$|(?:(?:[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}|TestClient)\s*,\s*){1}TestClient,\s*(?:(?:[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}|TestClient)\s*,\s*){2}(?:[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}|TestClient)\s*$|(?:(?:[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}|TestClient)\s*,\s*){2}TestClient,\s*(?:(?:[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}|TestClient)\s*,\s*){1}(?:[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}|TestClient)\s*$|(?:(?:[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}|TestClient)\s*,\s*){3}TestClient,\s*(?:[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}|TestClient)\s*$|(?:(?:[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}|TestClient)\s*,\s*){4}TestClient$)
 client hotbar_select {"slot":0}
 client-step 5 wait_ticks {"ticks":3}
 client entity_bounds {"entity":{"pos":[1082.5,150,1032.5],"type":"minecraft:iron_golem"},"expected":{"pickable":true,"carrier_type":"minecraft:iron_golem"}}
@@ -359,7 +359,7 @@ expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
 cmd data get entity @e[tag=dazing_surviving_ally_4,limit=1] UUID
 expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
 cmd team list dazing_herd
-expect (?i)\bdazing_herd\b[^:\r\n]*\b5\b[^:\r\n]*:\s*(?=(?:[^,\r\n]*,\s*)*TestClient(?:,|$))(?:(?:[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}|TestClient)\s*,\s*){4}(?:[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}|TestClient)\s*$
+expect (?i)\bdazing_herd\b[^:\r\n]*\b5\b[^:\r\n]*:\s*(?:TestClient,\s*(?:(?:[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}|TestClient)\s*,\s*){3}(?:[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}|TestClient)\s*$|(?:(?:[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}|TestClient)\s*,\s*){1}TestClient,\s*(?:(?:[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}|TestClient)\s*,\s*){2}(?:[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}|TestClient)\s*$|(?:(?:[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}|TestClient)\s*,\s*){2}TestClient,\s*(?:(?:[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}|TestClient)\s*,\s*){1}(?:[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}|TestClient)\s*$|(?:(?:[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}|TestClient)\s*,\s*){3}TestClient,\s*(?:[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}|TestClient)\s*$|(?:(?:[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}|TestClient)\s*,\s*){4}TestClient$)
 cmd execute if entity @e[tag=dazing_surviving_side,nbt={Health:9f}] if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:primitive_club",count:1,components:{"minecraft:damage":119,"minecraft:enchantments":{"alexscaves:swiftwood":3,"alexscaves:dazing_sweep":2},"minecraft:unbreakable":{},"minecraft:custom_data":{DazingSurvivedClub:906}}}] unless entity @e[type=minecraft:item,x=1028,y=149,z=1028,dx=58,dy=9,dz=8,nbt={Item:{id:"alexscaves:primitive_club"}}] run say dazing-surviving-cold-actual-retained-no-copy-and-released-sweep
 expect dazing-surviving-cold-actual-retained-no-copy-and-released-sweep$
 cmd data get entity TestClient Inventory[{Slot:0b}]
