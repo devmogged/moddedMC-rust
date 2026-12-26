@@ -28,4 +28,4 @@ If an adapter is missing, mark the check **BLOCKED**, file an issue linked from 
 
 Own blockers through resolution. Coordinate with affected owners, land unrelated fixes in separate scoped PRs and rerun the full affected checks. Never weaken tests, bypass checks or merge over a developer’s change request. Leave `outside-contributor` review and merging to the coordinator. Never add `reviewed` or enable auto-merge on those PRs.
 
-Agents may commit, push, open PRs and merge authorized changes on devmogged repositories. Use the configured Git identity and the [PR template](.github/pull_request_template.md). Only write a bare `@login` if you intend to notify someone.
+Agents may commit, push, open PRs and merge on devmogged as authorized. Use the [PR template](.github/pull_request_template.md). Bare `@login` sends a notification.
