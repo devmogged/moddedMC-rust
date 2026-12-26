@@ -109,7 +109,9 @@ fn report_recipe_book_receipt(payload: &[u8], retain_fences: bool) {
             println!("[bot] captured full recipe-book replacement: {entries} entries");
         }
         Some(RecipeBookReceipt::Incremental(display, kind)) => {
-            println!("[bot] captured incremental recipe-book receipt: display {display} type {kind}");
+            println!(
+                "[bot] captured incremental recipe-book receipt: display {display} type {kind}"
+            );
         }
         None => {}
     }
