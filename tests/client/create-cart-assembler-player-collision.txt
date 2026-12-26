@@ -1,0 +1,115 @@
+# Create 6.0.10 ordinary Cart Assembler player channel on both horizontal axes.
+# Real stock player movement and the actual server position are the witnesses.
+# The native mover geometry case separately tests minecarts and loose items.
+seed 20261210
+area -7 149 -7 13 159 9
+gamerules deterministic
+properties gamemode=survival
+properties save-player-data=true
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd fill -7 151 -7 13 159 9 minecraft:air
+cmd fill -7 150 -7 13 150 9 minecraft:smooth_stone
+cmd setblock 0 151 1 minecraft:rail[shape=east_west,waterlogged=false]
+cmd setblock 7 151 1 minecraft:rail[shape=north_south,waterlogged=false]
+cmd setblock 0 151 5 minecraft:stone
+client join
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+cmd item replace entity TestClient hotbar.0 with create:cart_assembler[minecraft:custom_data={CartShellPayment:47}] 2
+client hotbar_select {"slot":0}
+client camera {"pos":[0.5,151,-0.5],"yaw":0,"pitch":35}
+client look_at {"pos":[0.5,151.05,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,151,1]}
+client-step 8 use {"ticks":1}
+cmd execute if block 0 151 1 create:cart_assembler[rail_type=regular,shape=east_west] if data entity TestClient Inventory[{Slot:0b,id:"create:cart_assembler",count:1,components:{"minecraft:custom_data":{CartShellPayment:47}}}]
+expect ^Test passed$
+client camera {"pos":[7.5,151,-0.5],"yaw":0,"pitch":35}
+client look_at {"pos":[7.5,151.05,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[7,151,1]}
+client-step 8 use {"ticks":1}
+cmd execute if block 7 151 1 create:cart_assembler[rail_type=regular,shape=north_south] unless data entity TestClient Inventory[{id:"create:cart_assembler"}]
+expect ^Test passed$
+# A 0.6-wide local player reaches 1/16 inside the previous full-block contact
+# plane when walking along the installed rail's axis. Cross-axis remains full.
+client camera {"pos":[-2.5,151,1.5],"yaw":270,"pitch":0}
+client-step 24 move {"direction":"forward","ticks":20}
+client wait_position {"pos":[-0.2375,151,1.5],"tolerance":0.012}
+cmd data get entity TestClient Pos
+expect TestClient has the following entity data: \[.*\]$
+cmd execute positioned -0.2375 151.0 1.5 if entity @a[name=TestClient,distance=..0.015]
+expect ^Test passed\. Count: 1$
+client camera {"pos":[0.5,151,-2.5],"yaw":0,"pitch":0}
+client-step 24 move {"direction":"forward","ticks":20}
+client wait_position {"pos":[0.5,151,0.7],"tolerance":0.012}
+cmd data get entity TestClient Pos
+expect TestClient has the following entity data: \[.*\]$
+cmd execute positioned 0.5 151.0 0.7 if entity @a[name=TestClient,distance=..0.015]
+expect ^Test passed\. Count: 1$
+client camera {"pos":[7.5,151,-2.5],"yaw":0,"pitch":0}
+client-step 24 move {"direction":"forward","ticks":20}
+client wait_position {"pos":[7.5,151,0.7625],"tolerance":0.012}
+cmd data get entity TestClient Pos
+expect TestClient has the following entity data: \[.*\]$
+cmd execute positioned 7.5 151.0 0.7625 if entity @a[name=TestClient,distance=..0.015]
+expect ^Test passed\. Count: 1$
+client camera {"pos":[4.5,151,1.5],"yaw":270,"pitch":0}
+client-step 24 move {"direction":"forward","ticks":20}
+client wait_position {"pos":[6.7,151,1.5],"tolerance":0.012}
+cmd data get entity TestClient Pos
+expect TestClient has the following entity data: \[.*\]$
+cmd execute positioned 6.7 151.0 1.5 if entity @a[name=TestClient,distance=..0.015]
+expect ^Test passed\. Count: 1$
+# A nearby full stone remains an independent ordinary collision control.
+client camera {"pos":[-2.5,151,5.5],"yaw":270,"pitch":0}
+client-step 24 move {"direction":"forward","ticks":20}
+client wait_position {"pos":[-0.3,151,5.5],"tolerance":0.012}
+cmd data get entity TestClient Pos
+expect TestClient has the following entity data: \[.*\]$
+cmd execute positioned -0.3 151.0 5.5 if entity @a[name=TestClient,distance=..0.015]
+expect ^Test passed\. Count: 1$
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+cmd execute if block 0 151 1 create:cart_assembler[rail_type=regular,shape=east_west] if block 7 151 1 create:cart_assembler[rail_type=regular,shape=north_south] if block 0 151 5 minecraft:stone unless data entity TestClient Inventory[{id:"create:cart_assembler"}] unless entity @e[type=minecraft:item,x=3.5,y=151,z=1.5,distance=..8,nbt={Item:{id:"create:cart_assembler"}}]
+expect ^Test passed$
+# Fresh login gets both installed state projections again, rather than reusing
+# a pre-restart local shape. Both actual walking axes must still reach 1/16.
+client camera {"pos":[-2.5,151,1.5],"yaw":270,"pitch":0}
+client-step 24 move {"direction":"forward","ticks":20}
+client wait_position {"pos":[-0.2375,151,1.5],"tolerance":0.012}
+cmd data get entity TestClient Pos
+expect TestClient has the following entity data: \[.*\]$
+cmd execute positioned -0.2375 151.0 1.5 if entity @a[name=TestClient,distance=..0.015]
+expect ^Test passed\. Count: 1$
+client camera {"pos":[7.5,151,-2.5],"yaw":0,"pitch":0}
+client-step 24 move {"direction":"forward","ticks":20}
+client wait_position {"pos":[7.5,151,0.7625],"tolerance":0.012}
+cmd data get entity TestClient Pos
+expect TestClient has the following entity data: \[.*\]$
+cmd execute positioned 7.5 151.0 0.7625 if entity @a[name=TestClient,distance=..0.015]
+expect ^Test passed\. Count: 1$
+# The real paid casings remain recoverable once, with their own rail left.
+cmd item replace entity TestClient hotbar.1 with create:wrench
+client hotbar_select {"slot":1}
+client camera {"pos":[0.5,151,-0.5],"yaw":0,"pitch":35}
+client look_at {"pos":[0.5,151.25,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,151,1]}
+client-step 8 use {"ticks":1,"sneaking":true}
+cmd execute if block 0 151 1 minecraft:rail[shape=east_west] if data entity TestClient Inventory[{id:"create:cart_assembler",count:1}]
+expect ^Test passed$
+client camera {"pos":[7.5,151,-0.5],"yaw":0,"pitch":35}
+client look_at {"pos":[7.5,151.25,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[7,151,1]}
+client-step 8 use {"ticks":1,"sneaking":true}
+cmd execute if block 7 151 1 minecraft:rail[shape=north_south] if data entity TestClient Inventory[{id:"create:cart_assembler",count:2}] unless entity @e[type=minecraft:item,x=3.5,y=151,z=1.5,distance=..8,nbt={Item:{id:"create:cart_assembler"}}]
+expect ^Test passed$
+cmd clear TestClient create:cart_assembler 0
+expect Found 2 matching item\(s\) on player TestClient$
+client assert_no_render_errors
+client disconnect
+stop

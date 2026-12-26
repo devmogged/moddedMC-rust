@@ -22,6 +22,7 @@ use moddedmc_api::{
 use serde::{Deserialize, Serialize};
 
 mod physics;
+mod visual;
 
 type CartId = [u8; 16];
 const MAX_WALK: usize = 1_000;
@@ -36,7 +37,7 @@ struct Registered {
     checked: Option<ArchiveTransfers>,
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Selection {
     world: usize,
     cart: CartId,
@@ -49,7 +50,22 @@ struct ClickState {
     // A successful actual pre-destroy remains excluded until native retirement.
     retiring: HashMap<(usize, CartId), u8>,
 }
+impl ClickState {
+    /// An ordinary repeat click on the same cart keeps the first endpoint selected.
+    /// Only a distinct second endpoint in the same world consumes that selection.
+    fn select(&mut self, player: CartId, endpoint: Selection) -> Option<Selection> {
+        let first = self.selections.remove(&player).filter(|first| {
+            first.world == endpoint.world && first.cart != endpoint.cart
+        });
+        if first.is_none() {
+            self.selections.insert(player, endpoint);
+        }
+        first
+    }
+}
+
 static SELECTIONS: Mutex<Option<ClickState>> = Mutex::new(None);
+static HAS_SELECTIONS: AtomicBool = AtomicBool::new(false);
 static HAS_RETIRING: AtomicBool = AtomicBool::new(false);
 type ActiveWorlds = HashMap<usize, (u64, Arc<[Link]>)>;
 static ACTIVE: Mutex<Option<ActiveWorlds>> = Mutex::new(None);
@@ -321,11 +337,19 @@ fn cart_click(click: CartClick<'_>) -> bool {
     if click.item != ITEM {
         return false;
     }
-    if let Some(first) = selection
-        .selections
-        .remove(&player)
-        .filter(|entry| entry.world == world)
-    {
+    // The released tool refuses a fully coupled clicked target before its
+    // selection handler runs. Keep the actual first endpoint in that case.
+    let Some((_, mut graph)) = read(click.world, reg) else {
+        return true;
+    };
+    graph.observe_structures(click.world, dimension);
+    if graph.neighbors(dimension, clicked).count() >= 2 {
+        JoinError::Full.notify(click.player);
+        return true;
+    }
+    let first = selection.select(player, Selection { world, cart: clicked });
+    HAS_SELECTIONS.store(!selection.selections.is_empty(), Ordering::Release);
+    if let Some(first) = first {
         if selection.retiring.contains_key(&(world, first.cart)) {
             JoinError::MissingNeighbor.notify(click.player);
             return true;
@@ -333,19 +357,6 @@ fn cart_click(click: CartClick<'_>) -> bool {
         if buy_link(reg, click, dimension, first.cart, clicked).is_some() {
             REVISION.fetch_add(1, Ordering::Release);
         }
-    } else if read(click.world, reg).is_some_and(|(_, mut graph)| {
-        graph.observe_structures(click.world, dimension);
-        graph.neighbors(dimension, clicked).count() >= 2
-    }) {
-        JoinError::Full.notify(click.player);
-    } else {
-        selection.selections.insert(
-            player,
-            Selection {
-                world,
-                cart: clicked,
-            },
-        );
     }
     true
 }
@@ -413,6 +424,7 @@ fn ordinary_removal(world: World<'_>, cart: Entity<'_>) -> bool {
     selection
         .selections
         .retain(|_, selected| selected.world != world_id || selected.cart != id);
+    HAS_SELECTIONS.store(!selection.selections.is_empty(), Ordering::Release);
     true
 }
 
@@ -451,8 +463,15 @@ fn link_subsets(
     Some(replacements)
 }
 
-fn forget_retired(world: World<'_>) {
-    if !HAS_RETIRING.load(Ordering::Acquire) {
+fn holds_coupling(player: Entity<'_>) -> bool {
+    player.as_player().is_some()
+        && (player.player_selected_slot().is_some_and(|slot| {
+            player.player_inventory_item(slot).as_deref() == Some(ITEM)
+        }) || player.player_inventory_item(40).as_deref() == Some(ITEM))
+}
+
+fn maintain_click_state(world: World<'_>) {
+    if !HAS_RETIRING.load(Ordering::Acquire) && !HAS_SELECTIONS.load(Ordering::Acquire) {
         return;
     }
     let Ok(entities) = entities::require() else {
@@ -460,6 +479,21 @@ fn forget_retired(world: World<'_>) {
     };
     let mut selection = SELECTIONS.lock().unwrap_or_else(PoisonError::into_inner);
     if let Some(selection) = selection.as_mut() {
+        // Selection is transient. A world/player that no longer contains the
+        // actor, an unavailable selected cart, or putting away both coupling
+        // hands cannot authorize a later paid click from the old endpoint.
+        selection.selections.retain(|player, selected| {
+            if selected.world != world.id() {
+                return true;
+            }
+            entities.with_entity_uuid(world, *player, |actual, actor| {
+                actual.id() == world.id() && holds_coupling(actor)
+            }) == Some(true)
+                && entities.with_entity_uuid(world, selected.cart, |actual, cart| {
+                    actual.id() == world.id() && live_cart(cart)
+                }) == Some(true)
+        });
+        HAS_SELECTIONS.store(!selection.selections.is_empty(), Ordering::Release);
         selection.retiring.retain(|(world_id, id), misses| {
             if *world_id != world.id() {
                 return true;
@@ -570,19 +604,24 @@ pub(crate) fn tick_structure(world: World<'_>, carts: [Entity<'_>; 2], length: f
 }
 
 pub(crate) fn tick(world: World<'_>) {
-    forget_retired(world);
+    maintain_click_state(world);
     let Some(reg) = REGISTERED.get() else {
+        visual::retain(world, &HashSet::new());
         return;
     };
     let Some(links) = active(world, reg) else {
+        visual::retain(world, &HashSet::new());
         return;
     };
     if links.is_empty() {
+        visual::retain(world, &HashSet::new());
         return;
     }
     let Ok(entities) = entities::require() else {
+        visual::retain(world, &HashSet::new());
         return;
     };
+    let mut visible = HashSet::new();
     for link in links.iter() {
         entities.with_entity_uuid(world, link.first, |first_world, first| {
             if first_world.id() != world.id() || !live_cart(first) {
@@ -591,10 +630,14 @@ pub(crate) fn tick(world: World<'_>) {
             entities.with_entity_uuid(first_world, link.second, |second_world, second| {
                 if second_world.id() == world.id() && live_cart(second) {
                     tick_pair(second_world, reg, [first, second], f64::from(link.length));
+                    if !link.structure && visual::show(second_world, link, [first, second]) {
+                        visible.insert((link.first, link.second));
+                    }
                 }
             });
         });
     }
+    visual::retain(world, &visible);
 }
 
 #[derive(Clone, Deserialize, Serialize)]
@@ -756,6 +799,23 @@ mod tests {
     const A: CartId = [1; 16];
     const B: CartId = [2; 16];
     const C: CartId = [3; 16];
+
+    #[test]
+    fn transient_cart_selection_repeats_and_never_crosses_worlds() {
+        let mut clicks = ClickState::default();
+        let player = [9; 16];
+        let first = Selection { world: 1, cart: A };
+        let second = Selection { world: 1, cart: B };
+        let other = Selection { world: 2, cart: C };
+        assert_eq!(clicks.select(player, first), None);
+        assert_eq!(clicks.select(player, first), None);
+        assert_eq!(clicks.selections.get(&player), Some(&first));
+        assert_eq!(clicks.select(player, other), None);
+        assert_eq!(clicks.selections.get(&player), Some(&other));
+        assert_eq!(clicks.select(player, first), None);
+        assert_eq!(clicks.select(player, second), Some(first));
+        assert!(!clicks.selections.contains_key(&player));
+    }
 
     #[test]
     fn paid_links_allow_either_end_without_joining_a_loop_or_an_unloaded_chain() {

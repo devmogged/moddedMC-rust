@@ -1,5 +1,7 @@
 # Stock Survival pays for two real Minecarts and one coupling, then observes
 # the rear roll from its idle rail and the Wrench refund exactly once.
+# Physical selected-hand controls and actual extracted attachment, ring and
+# nonuniform connector pose before movement, during motion and after cold.
 seed 20261210
 area -8 149 -6 22 158 8
 gamerules deterministic
@@ -28,19 +30,59 @@ cmd clear TestClient minecraft:minecart 0
 expect No items were found
 cmd tag @e[type=minecraft:minecart,x=0.5,y=151,z=1.5,distance=..1,limit=1] add stock_link_rear
 cmd tag @e[type=minecraft:minecart,x=2.5,y=151,z=1.5,distance=..1,limit=1] add stock_link_lead
-cmd item replace entity TestClient hotbar.0 with create:minecart_coupling 2
+cmd item replace entity TestClient hotbar.0 with create:minecart_coupling[minecraft:custom_data={CouplingSelectionStock:371}] 2
 client camera {"pos":[0.5,151,-0.8],"yaw":0,"pitch":28}
 client look_at {"pos":[0.5,151.36,1.5]}
 client assert_result {"pointer":"/target/type","equals":"entity"}
 client-step 8 use {"ticks":1}
 cmd clear TestClient create:minecart_coupling 0
 expect Found 2 matching item
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"create:minecart_coupling",count:2,components:{"minecraft:custom_data":{CouplingSelectionStock:371}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"create:minecart_coupling"}}] run say StockCouplingFirstSelected
+expect StockCouplingFirstSelected$
+client hotbar_select {"slot":1}
+tick 2
+cmd execute if data entity TestClient {SelectedItemSlot:1} unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:-106b,id:"create:minecart_coupling"}] run say StockCouplingFirstPutAway
+expect StockCouplingFirstPutAway$
+client hotbar_select {"slot":0}
+client camera {"pos":[2.5,151,-0.8],"yaw":0,"pitch":28}
+client look_at {"pos":[2.5,151.36,1.5]}
+client assert_result {"pointer":"/target/type","equals":"entity"}
+client-step 8 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"create:minecart_coupling",count:2,components:{"minecraft:custom_data":{CouplingSelectionStock:371}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"create:minecart_coupling"}}] run say StockCouplingPutAwayClearedFirst
+expect StockCouplingPutAwayClearedFirst$
+client hotbar_select {"slot":1}
+tick 2
+cmd execute if data entity TestClient {SelectedItemSlot:1} unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:-106b,id:"create:minecart_coupling"}] run say StockCouplingSecondPutAway
+expect StockCouplingSecondPutAway$
+client hotbar_select {"slot":0}
+client camera {"pos":[0.5,151,-0.8],"yaw":0,"pitch":28}
+client look_at {"pos":[0.5,151.36,1.5]}
+client assert_result {"pointer":"/target/type","equals":"entity"}
+client-step 8 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"create:minecart_coupling",count:2,components:{"minecraft:custom_data":{CouplingSelectionStock:371}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"create:minecart_coupling"}}] run say StockCouplingFirstReselected
+expect StockCouplingFirstReselected$
+client-step 8 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"create:minecart_coupling",count:2,components:{"minecraft:custom_data":{CouplingSelectionStock:371}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"create:minecart_coupling"}}] run say StockCouplingSameCartStillSelected
+expect StockCouplingSameCartStillSelected$
 client camera {"pos":[2.5,151,-0.8],"yaw":0,"pitch":28}
 client look_at {"pos":[2.5,151.36,1.5]}
 client assert_result {"pointer":"/target/type","equals":"entity"}
 client-step 8 use {"ticks":1}
 cmd clear TestClient create:minecart_coupling 0
 expect Found 1 matching item
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"create:minecart_coupling",count:1,components:{"minecraft:custom_data":{CouplingSelectionStock:371}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"create:minecart_coupling"}}] run say StockCouplingDistinctSecondPaidOnce
+expect StockCouplingDistinctSecondPaidOnce$
+client assert_item_displays {"pos":[1,151,1],"display_radius":8,"model":"create:moddedmc/parts/minecart_coupling/attachment","count":2,"pose":true,"sprites":["create:entity/coupling"]}
+client assert_result {"pointer":"/poses/0/scale","equals":[1.0,1.0,1.0]}
+client assert_result {"pointer":"/poses/1/scale","equals":[1.0,1.0,1.0]}
+client assert_item_displays {"pos":[1,151,1],"display_radius":8,"model":"create:moddedmc/parts/minecart_coupling/ring","count":2,"pose":true,"sprites":["create:entity/coupling"]}
+client assert_result {"pointer":"/poses/0/scale","equals":[1.0,1.0,1.0]}
+client assert_result {"pointer":"/poses/1/scale","equals":[1.0,1.0,1.0]}
+client assert_item_displays {"pos":[1,151,1],"display_radius":8,"model":"create:moddedmc/parts/minecart_coupling/connector","count":1,"pose":true,"sprites":["create:entity/coupling"]}
+client assert_result {"pointer":"/poses/0/scale/1","equals":1.0}
+client assert_result {"pointer":"/poses/0/scale/2","equals":1.0}
+client assert_model {"pos":[1,151,1],"display_radius":8,"expected":"create:moddedmc/parts/minecart_coupling/connector","display_edges":true}
+client assert_result {"pointer":"/particle_sprite","equals":"create:entity/coupling"}
 client camera {"pos":[0.5,151,-0.8],"yaw":0,"pitch":28}
 client look_at {"pos":[0.5,151.36,1.5]}
 client assert_result {"pointer":"/target/type","equals":"entity"}
@@ -51,8 +93,26 @@ client assert_result {"pointer":"/target/type","equals":"entity"}
 client-step 8 use {"ticks":1}
 cmd clear TestClient create:minecart_coupling 0
 expect Found 1 matching item
+# Keep the original total 46 physical movement ticks. The intermediate raw
+# positions and actual poses must show real motion and the same five models.
+cmd data get entity @e[type=minecraft:minecart,tag=stock_link_rear,limit=1] Pos
+cmd data get entity @e[type=minecraft:minecart,tag=stock_link_lead,limit=1] Pos
 cmd data merge entity @e[type=minecraft:minecart,tag=stock_link_lead,limit=1] {Motion:[0.4d,0.0d,0.0d]}
-tick 46
+tick 4
+cmd data get entity @e[type=minecraft:minecart,tag=stock_link_rear,limit=1] Pos
+cmd data get entity @e[type=minecraft:minecart,tag=stock_link_lead,limit=1] Pos
+client assert_item_displays {"pos":[1,151,1],"display_radius":8,"model":"create:moddedmc/parts/minecart_coupling/attachment","count":2,"pose":true,"sprites":["create:entity/coupling"]}
+client assert_result {"pointer":"/poses/0/scale","equals":[1.0,1.0,1.0]}
+client assert_result {"pointer":"/poses/1/scale","equals":[1.0,1.0,1.0]}
+client assert_item_displays {"pos":[1,151,1],"display_radius":8,"model":"create:moddedmc/parts/minecart_coupling/ring","count":2,"pose":true,"sprites":["create:entity/coupling"]}
+client assert_result {"pointer":"/poses/0/scale","equals":[1.0,1.0,1.0]}
+client assert_result {"pointer":"/poses/1/scale","equals":[1.0,1.0,1.0]}
+client assert_item_displays {"pos":[1,151,1],"display_radius":8,"model":"create:moddedmc/parts/minecart_coupling/connector","count":1,"pose":true,"sprites":["create:entity/coupling"]}
+client assert_result {"pointer":"/poses/0/scale/1","equals":1.0}
+client assert_result {"pointer":"/poses/0/scale/2","equals":1.0}
+client assert_model {"pos":[1,151,1],"display_radius":8,"expected":"create:moddedmc/parts/minecart_coupling/connector","display_edges":true}
+client assert_result {"pointer":"/particle_sprite","equals":"create:entity/coupling"}
+tick 42
 cmd execute if entity @e[type=minecraft:minecart,tag=stock_link_rear,x=3,y=151,z=1,dx=16,dy=1,dz=1] if entity @e[type=minecraft:minecart,tag=stock_link_lead,x=5,y=151,z=1,dx=15,dy=1,dz=1]
 expect ^Test passed\. Count: 1$
 cmd tp @e[type=minecraft:minecart,tag=stock_link_rear,limit=1] 0.5 151.0625 1.5
@@ -63,6 +123,43 @@ cmd data merge entity @e[type=minecraft:minecart,tag=stock_link_lead,limit=1] {M
 tick 10
 cmd execute if entity @e[type=minecraft:minecart,tag=stock_link_rear,x=0,y=151,z=1,dx=1,dy=1,dz=1] if entity @e[type=minecraft:minecart,tag=stock_link_lead,x=2,y=151,z=1,dx=1,dy=1,dz=1]
 expect ^Test passed\. Count: 1$
+# Stop with the actual paid graph and stationary pair, not with manufactured
+# replacement carts; the five transient parts must be recreated only once.
+client assert_item_displays {"pos":[1,151,1],"display_radius":8,"model":"create:moddedmc/parts/minecart_coupling/attachment","count":2,"pose":true,"sprites":["create:entity/coupling"]}
+client assert_result {"pointer":"/poses/0/scale","equals":[1.0,1.0,1.0]}
+client assert_result {"pointer":"/poses/1/scale","equals":[1.0,1.0,1.0]}
+client assert_item_displays {"pos":[1,151,1],"display_radius":8,"model":"create:moddedmc/parts/minecart_coupling/ring","count":2,"pose":true,"sprites":["create:entity/coupling"]}
+client assert_result {"pointer":"/poses/0/scale","equals":[1.0,1.0,1.0]}
+client assert_result {"pointer":"/poses/1/scale","equals":[1.0,1.0,1.0]}
+client assert_item_displays {"pos":[1,151,1],"display_radius":8,"model":"create:moddedmc/parts/minecart_coupling/connector","count":1,"pose":true,"sprites":["create:entity/coupling"]}
+client assert_result {"pointer":"/poses/0/scale/1","equals":1.0}
+client assert_result {"pointer":"/poses/0/scale/2","equals":1.0}
+client assert_model {"pos":[1,151,1],"display_radius":8,"expected":"create:moddedmc/parts/minecart_coupling/connector","display_edges":true}
+client assert_result {"pointer":"/particle_sprite","equals":"create:entity/coupling"}
+client assert_no_render_errors
+client disconnect
+stop
+
+start
+client join
+client wait_resource_pack
+client wait_chunks
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"create:minecart_coupling",count:1,components:{"minecraft:custom_data":{CouplingSelectionStock:371}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"create:minecart_coupling"}}] run say StockCouplingColdSpare
+expect StockCouplingColdSpare$
+cmd execute if entity @e[type=minecraft:minecart,tag=stock_link_rear,x=0,y=151,z=1,dx=1,dy=1,dz=1] if entity @e[type=minecraft:minecart,tag=stock_link_lead,x=2,y=151,z=1,dx=1,dy=1,dz=1]
+expect ^Test passed\. Count: 1$
+tick 4
+client assert_item_displays {"pos":[1,151,1],"display_radius":8,"model":"create:moddedmc/parts/minecart_coupling/attachment","count":2,"pose":true,"sprites":["create:entity/coupling"]}
+client assert_result {"pointer":"/poses/0/scale","equals":[1.0,1.0,1.0]}
+client assert_result {"pointer":"/poses/1/scale","equals":[1.0,1.0,1.0]}
+client assert_item_displays {"pos":[1,151,1],"display_radius":8,"model":"create:moddedmc/parts/minecart_coupling/ring","count":2,"pose":true,"sprites":["create:entity/coupling"]}
+client assert_result {"pointer":"/poses/0/scale","equals":[1.0,1.0,1.0]}
+client assert_result {"pointer":"/poses/1/scale","equals":[1.0,1.0,1.0]}
+client assert_item_displays {"pos":[1,151,1],"display_radius":8,"model":"create:moddedmc/parts/minecart_coupling/connector","count":1,"pose":true,"sprites":["create:entity/coupling"]}
+client assert_result {"pointer":"/poses/0/scale/1","equals":1.0}
+client assert_result {"pointer":"/poses/0/scale/2","equals":1.0}
+client assert_model {"pos":[1,151,1],"display_radius":8,"expected":"create:moddedmc/parts/minecart_coupling/connector","display_edges":true}
+client assert_result {"pointer":"/particle_sprite","equals":"create:entity/coupling"}
 cmd item replace entity TestClient hotbar.1 with create:wrench
 client hotbar_select {"slot":1}
 client camera {"pos":[0.5,151,-0.8],"yaw":0,"pitch":28}
@@ -71,9 +168,15 @@ client assert_result {"pointer":"/target/type","equals":"entity"}
 client-step 8 use {"ticks":1}
 cmd clear TestClient create:minecart_coupling 0
 expect Found 2 matching item
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"create:minecart_coupling",count:1,components:{"minecraft:custom_data":{CouplingSelectionStock:371}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"create:minecart_coupling"}}] run say StockCouplingMarkedSpareAndRefund
+expect StockCouplingMarkedSpareAndRefund$
+client assert_item_displays {"pos":[1,151,1],"display_radius":8,"model":"create:moddedmc/parts/minecart_coupling/attachment","count":0}
+client assert_item_displays {"pos":[1,151,1],"display_radius":8,"model":"create:moddedmc/parts/minecart_coupling/ring","count":0}
+client assert_item_displays {"pos":[1,151,1],"display_radius":8,"model":"create:moddedmc/parts/minecart_coupling/connector","count":0}
 cmd data merge entity @e[type=minecraft:minecart,tag=stock_link_lead,limit=1] {Motion:[0.4d,0.0d,0.0d]}
 tick 38
 cmd execute if entity @e[type=minecraft:minecart,tag=stock_link_rear,x=0,y=151,z=1,dx=1,dy=1,dz=1] if entity @e[type=minecraft:minecart,tag=stock_link_lead,x=5,y=151,z=1,dx=15,dy=1,dz=1]
 expect ^Test passed\. Count: 1$
 client assert_no_render_errors
+client disconnect
 stop

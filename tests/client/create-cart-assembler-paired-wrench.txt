@@ -61,6 +61,10 @@ cmd data merge entity @e[type=minecraft:minecart,tag=paired_stock_owner,limit=1]
 cmd data merge entity @e[type=minecraft:minecart,tag=paired_stock_peer,limit=1] {Motion:[0.0d,0.0d,0.0d]}
 cmd setblock 8 153 1 minecraft:stone
 tick 10
+# Structural connection has the real carried body but no paid ordinary connector.
+client assert_item_displays {"pos":[10,151,1],"display_radius":8,"model":"create:moddedmc/parts/minecart_coupling/attachment","count":0}
+client assert_item_displays {"pos":[10,151,1],"display_radius":8,"model":"create:moddedmc/parts/minecart_coupling/ring","count":0}
+client assert_item_displays {"pos":[10,151,1],"display_radius":8,"model":"create:moddedmc/parts/minecart_coupling/connector","count":0}
 cmd item replace entity TestClient hotbar.1 with create:wrench
 client hotbar_select {"slot":1}
 client camera {"pos":[12.5,151,-0.8],"yaw":0,"pitch":28}

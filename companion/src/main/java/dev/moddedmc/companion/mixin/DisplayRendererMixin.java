@@ -6,6 +6,7 @@ import dev.moddedmc.companion.Companion;
 import dev.moddedmc.companion.DisplayMotion;
 import dev.moddedmc.companion.DisplaySpin;
 import dev.moddedmc.companion.DisplayVisibility;
+import dev.moddedmc.companion.MinecartCouplingPresentation;
 import dev.moddedmc.companion.TinyPotatoArt;
 import dev.moddedmc.companion.rig.DisplayRigs;
 import dev.moddedmc.companion.rig.DisplayMeshes;
@@ -71,6 +72,11 @@ abstract class DisplayRendererMixin {
             }
             var custom = itemState == null ? null : itemState.itemStack().get(DataComponents.CUSTOM_DATA);
             var tag = custom == null ? null : custom.copyTag();
+            if (itemState != null && MinecartCouplingPresentation.owns(itemState.itemStack(), tag)) {
+                boolean visible = MinecartCouplingPresentation.apply(item, state, itemState.itemStack(), tag, delta);
+                ((RigFrame.Holder) state).moddedmc$rigFrame(visible ? null : DisplayVisibility.HIDDEN);
+                return;
+            }
             if (itemState != null) {
                 if (tag != null && tag.contains("moddedmc:display_tick_window")
                         && !tag.getIntArray("moddedmc:display_tick_window").map(DisplayVisibility::inWindow).orElse(true)) {

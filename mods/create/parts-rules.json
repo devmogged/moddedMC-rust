@@ -2,6 +2,19 @@
   "namespace": "create",
   "owner": "com/simibubi/create/AllPartialModels",
   "groups": {
+    "minecart_coupling": {
+      "mode": "attachments",
+      "fields": {
+        "attachment": "COUPLING_ATTACHMENT",
+        "ring": "COUPLING_RING",
+        "connector": "COUPLING_CONNECTOR"
+      },
+      "aliases": {
+        "attachment": "minecart_coupling/attachment",
+        "ring": "minecart_coupling/ring",
+        "connector": "minecart_coupling/connector"
+      }
+    },
     "portable_fluid_interface": {
       "mode": "renderer",
       "fields": {
@@ -22,6 +35,7 @@
   "collar": {
     "controller": "com/simibubi/create/content/contraptions/actors/psi/PortableStorageInterfaceBlockEntity",
     "renderer": "com/simibubi/create/content/contraptions/actors/psi/PortableStorageInterfaceRenderer",
-    "movement": "com/simibubi/create/content/contraptions/actors/psi/PortableStorageInterfaceMovement"
+    "movement": "com/simibubi/create/content/contraptions/actors/psi/PortableStorageInterfaceMovement",
+    "groups": ["portable_fluid_interface", "portable_storage_interface"]
   }
 }

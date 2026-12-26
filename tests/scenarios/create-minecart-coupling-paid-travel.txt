@@ -1,6 +1,9 @@
 # Real Survival right-clicks on native Minecarts: one paid link, no loop,
 # the rear follows a real moving cart; cold reload retains the link and
 # Wrench release pays back exactly one coupling.
+# New exact selection controls: putting away both hands clears the first cart,
+# clicking the same cart again retains it, and a fully coupled target refuses
+# before taking the selected endpoint. Ordinary link presentation is transient.
 mods target/mods/create.mmc
 start
 cmd difficulty peaceful
@@ -16,16 +19,55 @@ cmd gamemode survival tester
 cmd summon minecraft:minecart 2569.5 101.0625 2570.5 {Tags:["link_rear"]}
 cmd summon minecraft:minecart 2571.5 101.0625 2570.5 {Tags:["link_lead"]}
 wait 1.4
-cmd item replace entity tester hotbar.0 with create:minecart_coupling 2
+cmd item replace entity tester hotbar.0 with create:minecart_coupling[minecraft:custom_data={CouplingSelection:371}] 2
 bot hotbar 0
 bot look-at 2569.5 101.35 2570.5
 wait 0.4
 bot use-entity minecraft:minecart 2569.5 101.0625 2570.5 main
+await 8 ^\[bot\] did: use-entity minecraft:minecart 2569\.5 101\.0625 2570\.5 main$
 await-cmd 8 Found 2 matching item && clear tester create:minecart_coupling 0
+await-cmd 8 CouplingFirstSelected$ && execute if data entity tester Inventory[{Slot:0b,id:"create:minecart_coupling",count:2,components:{"minecraft:custom_data":{CouplingSelection:371}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"create:minecart_coupling"}}] run say CouplingFirstSelected
+# The actual two gametime receipts around each put-away must advance.
+bot hotbar 1
+await 8 ^\[bot\] did: hotbar 1$
+cmd time query gametime
+await 8 ^The game time is [0-9]+ tick\(s\)$
+wait 0.6
+cmd time query gametime
+await 8 ^The game time is [0-9]+ tick\(s\)$
+bot hotbar 0
+await 8 ^\[bot\] did: hotbar 0$
 bot look-at 2571.5 101.35 2570.5
 wait 0.4
 bot use-entity minecraft:minecart 2571.5 101.0625 2570.5 main
+await 8 ^\[bot\] did: use-entity minecraft:minecart 2571\.5 101\.0625 2570\.5 main$
+await-cmd 8 CouplingPutAwayClearedFirst$ && execute if data entity tester Inventory[{Slot:0b,id:"create:minecart_coupling",count:2,components:{"minecraft:custom_data":{CouplingSelection:371}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"create:minecart_coupling"}}] run say CouplingPutAwayClearedFirst
+bot hotbar 1
+await 8 ^\[bot\] did: hotbar 1$
+cmd time query gametime
+await 8 ^The game time is [0-9]+ tick\(s\)$
+wait 0.6
+cmd time query gametime
+await 8 ^The game time is [0-9]+ tick\(s\)$
+bot hotbar 0
+await 8 ^\[bot\] did: hotbar 0$
+bot look-at 2569.5 101.35 2570.5
+wait 0.4
+bot use-entity minecraft:minecart 2569.5 101.0625 2570.5 main
+await 8 ^\[bot\] did: use-entity minecraft:minecart 2569\.5 101\.0625 2570\.5 main$
+await-cmd 8 CouplingFirstReselected$ && execute if data entity tester Inventory[{Slot:0b,id:"create:minecart_coupling",count:2,components:{"minecraft:custom_data":{CouplingSelection:371}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"create:minecart_coupling"}}] run say CouplingFirstReselected
+bot use-entity minecraft:minecart 2569.5 101.0625 2570.5 main
+await 8 ^\[bot\] did: use-entity minecraft:minecart 2569\.5 101\.0625 2570\.5 main$
+await-cmd 8 CouplingSameCartStillSelected$ && execute if data entity tester Inventory[{Slot:0b,id:"create:minecart_coupling",count:2,components:{"minecraft:custom_data":{CouplingSelection:371}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"create:minecart_coupling"}}] run say CouplingSameCartStillSelected
+bot look-at 2571.5 101.35 2570.5
+wait 0.4
+bot use-entity minecraft:minecart 2571.5 101.0625 2570.5 main
+await 8 ^\[bot\] did: use-entity minecraft:minecart 2571\.5 101\.0625 2570\.5 main$
 await-cmd 8 Found 1 matching item && clear tester create:minecart_coupling 0
+await-cmd 8 CouplingDistinctSecondPaidOnce$ && execute if data entity tester Inventory[{Slot:0b,id:"create:minecart_coupling",count:1,components:{"minecraft:custom_data":{CouplingSelection:371}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"create:minecart_coupling"}}] run say CouplingDistinctSecondPaidOnce
+await-cmd 8 ^Test passed\. Count: 2$ && execute if entity @e[type=minecraft:item_display,x=2565,y=100,z=2568,dx=23,dy=5,dz=4,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/minecart_coupling/attachment"}}}]
+await-cmd 8 ^Test passed\. Count: 2$ && execute if entity @e[type=minecraft:item_display,x=2565,y=100,z=2568,dx=23,dy=5,dz=4,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/minecart_coupling/ring"}}}]
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=2565,y=100,z=2568,dx=23,dy=5,dz=4,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/minecart_coupling/connector"}}}]
 bot look-at 2569.5 101.35 2570.5
 wait 0.4
 bot use-entity minecraft:minecart 2569.5 101.0625 2570.5 main
@@ -51,6 +93,9 @@ cmd data merge entity @e[type=minecraft:minecart,tag=link_lead,limit=1] {Motion:
 cmd tick step 36
 wait 2.1
 await-cmd 6 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:minecart,tag=link_rear,x=2572,y=101,z=2570,dx=12,dy=1,dz=1]
+await-cmd 8 ^Test passed\. Count: 2$ && execute if entity @e[type=minecraft:item_display,x=2565,y=100,z=2568,dx=23,dy=5,dz=4,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/minecart_coupling/attachment"}}}]
+await-cmd 8 ^Test passed\. Count: 2$ && execute if entity @e[type=minecraft:item_display,x=2565,y=100,z=2568,dx=23,dy=5,dz=4,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/minecart_coupling/ring"}}}]
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=2565,y=100,z=2568,dx=23,dy=5,dz=4,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/minecart_coupling/connector"}}}]
 cmd tp @e[type=minecraft:minecart,tag=link_rear,limit=1] 2569.5 101.0625 2570.5
 cmd tp @e[type=minecraft:minecart,tag=link_lead,limit=1] 2571.5 101.0625 2570.5
 cmd tp tester 2570.5 101 2568.5
@@ -68,6 +113,9 @@ cmd data merge entity @e[type=minecraft:minecart,tag=link_lead,limit=1] {Motion:
 cmd tick step 32
 wait 1.9
 await-cmd 6 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:minecart,tag=link_lead,x=2575,y=101,z=2570,dx=12,dy=1,dz=1] if entity @e[type=minecraft:minecart,tag=link_rear,x=2569,y=101,z=2570,dx=1,dy=1,dz=1]
+await-cmd 8 ^Test passed$ && execute unless entity @e[type=minecraft:item_display,x=2565,y=100,z=2568,dx=23,dy=5,dz=4,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/minecart_coupling/attachment"}}}]
+await-cmd 8 ^Test passed$ && execute unless entity @e[type=minecraft:item_display,x=2565,y=100,z=2568,dx=23,dy=5,dz=4,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/minecart_coupling/ring"}}}]
+await-cmd 8 ^Test passed$ && execute unless entity @e[type=minecraft:item_display,x=2565,y=100,z=2568,dx=23,dy=5,dz=4,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/minecart_coupling/connector"}}}]
 # Distinct fresh carts isolate the released two-ended capacity and two refunds.
 cmd fill 2565 100 2573 2578 100 2575 minecraft:stone
 cmd fill 2565 101 2573 2578 105 2575 minecraft:air
@@ -78,7 +126,7 @@ cmd summon minecraft:minecart 2569.5 101.0625 2574.5 {Tags:["capacity_middle"]}
 cmd summon minecraft:minecart 2571.5 101.0625 2574.5 {Tags:["capacity_right"]}
 cmd summon minecraft:minecart 2573.5 101.0625 2574.5 {Tags:["capacity_excluded"]}
 wait 1.4
-cmd item replace entity tester hotbar.0 with create:minecart_coupling 3
+cmd item replace entity tester hotbar.0 with create:minecart_coupling[minecraft:custom_data={CouplingCapacity:372}] 3
 bot hotbar 0
 bot look-at 2567.5 101.35 2574.5
 wait 0.4
@@ -100,8 +148,23 @@ bot use-entity minecraft:minecart 2573.5 101.0625 2574.5 main
 bot look-at 2569.5 101.35 2574.5
 wait 0.4
 bot use-entity minecraft:minecart 2569.5 101.0625 2574.5 main
+await 8 ^\[bot\] did: use-entity minecraft:minecart 2569\.5 101\.0625 2574\.5 main$
 await-cmd 8 Found 1 matching item && clear tester create:minecart_coupling 0
+await-cmd 8 CouplingFullTargetNoPayment$ && execute if data entity tester Inventory[{Slot:0b,id:"create:minecart_coupling",count:1,components:{"minecraft:custom_data":{CouplingCapacity:372}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"create:minecart_coupling"}}] run say CouplingFullTargetNoPayment
+# The excluded cart remained selected when the full middle cart refused it.
+bot look-at 2571.5 101.35 2574.5
+wait 0.4
+bot use-entity minecraft:minecart 2571.5 101.0625 2574.5 main
+await 8 ^\[bot\] did: use-entity minecraft:minecart 2571\.5 101\.0625 2574\.5 main$
+await-cmd 8 No items were found && clear tester create:minecart_coupling 0
 bot hotbar 1
+bot look-at 2573.5 101.35 2574.5
+wait 0.4
+bot use-entity minecraft:minecart 2573.5 101.0625 2574.5 main
+await 8 ^\[bot\] did: use-entity minecraft:minecart 2573\.5 101\.0625 2574\.5 main$
+await-cmd 8 Found 1 matching item && clear tester create:minecart_coupling 0
+bot look-at 2569.5 101.35 2574.5
+wait 0.4
 bot use-entity minecraft:minecart 2569.5 101.0625 2574.5 main
 await-cmd 8 Found 3 matching item && clear tester create:minecart_coupling 0
 bot use-entity minecraft:minecart 2569.5 101.0625 2574.5 main

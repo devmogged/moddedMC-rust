@@ -36,6 +36,11 @@ const fn rail_box([x0, y0, z0]: [i16; 3], [x1, y1, z1]: [i16; 3], east_west: boo
     }
 }
 
+/// The player's narrow rail-channel collision is also projected to the stock client.
+const fn player_collision(east_west: bool) -> CollisionBox {
+    rail_box([0, 0, 1], [16, 16, 15], east_west)
+}
+
 /// Create 6.0.10 AllShapes.CART_ASSEMBLER, authored along the north-south axis.
 pub(super) fn register_shape(
     content: Content,
@@ -52,13 +57,12 @@ pub(super) fn register_shape(
     } else {
         movement_shape::<false>
     };
-    content.set_state_shapes(
-        registry,
-        &format!("{ID}[{properties}]"),
-        &[UNIT_CUBE],
-        &outline,
-        Some(callback),
-    )
+    let selector = format!("{ID}[{properties}]");
+    content.set_state_shapes(registry, &selector, &[UNIT_CUBE], &outline, Some(callback))?;
+    if content.client_player_collision_available() {
+        content.set_client_player_collision(registry, &selector, &[player_collision(east_west)])?;
+    }
+    Ok(())
 }
 
 unsafe extern "C" fn movement_shape<const EAST_WEST: bool>(
@@ -73,7 +77,7 @@ unsafe extern "C" fn movement_shape<const EAST_WEST: bool>(
     if context.is_player {
         if capacity != 0 && !out.is_null() {
             // SAFETY: this call has supplied at least one output box.
-            unsafe { out.write(rail_box([0, 0, 1], [16, 16, 15], EAST_WEST)) };
+            unsafe { out.write(player_collision(EAST_WEST)) };
         }
         return 1;
     }
@@ -887,6 +891,18 @@ pub(crate) fn event(world: World<'_>, event: &ContentEvent) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn player_collision_uses_the_narrow_channel_on_the_installed_rail_axis() {
+        let east_west = player_collision(true);
+        assert_eq!(east_west.min, [0.0625, 0.0, 0.0]);
+        assert_eq!(east_west.max, [0.9375, 1.0, 1.0]);
+        let north_south = player_collision(false);
+        assert_eq!(north_south.min, [0.0, 0.0, 0.0625]);
+        assert_eq!(north_south.max, [1.0, 1.0, 0.9375]);
+        assert_eq!(UNIT_CUBE.min, [0.0; 3]);
+        assert_eq!(UNIT_CUBE.max, [1.0; 3]);
+    }
 
     #[test]
     fn fitted_rail_selects_the_release_action_whenever_a_cart_passes() {
