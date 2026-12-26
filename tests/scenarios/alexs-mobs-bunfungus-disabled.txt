@@ -1,0 +1,26 @@
+# With bunfungusTransformation disabled a spore leaves both the rabbit and stack alone.
+# Single-chunk arena. -ViewDistance 3 -SimulationDistance 3
+mods target/mods/alexs-mobs.mmc
+config-file ../fixtures/alexs-mobs-settings/no-bunfungus.json alexs-mobs/settings.json
+start
+steps alexs-mobs-keeper-room
+cmd summon minecraft:rabbit 1028.5 185 1028.5 {CustomName:{text:"Mica"},Tags:["mica"],PersistenceRequired:1b}
+cmd tick sprint 2t
+await 45 commands\.tick\.sprint\.report
+cmd tp @e[tag=mica,limit=1] 1028.5 185 1028.5 136 9
+bot expect entity-within 20 minecraft:rabbit near 1028.5 185 1028.5 within 1 count 1
+await 25 ^\[bot\] expect entity ok minecraft:rabbit .*\(1 visible\)
+await-cmd 8 following entity data: .*Mica && data get entity @e[tag=mica,limit=1] CustomName
+cmd item replace entity keeper hotbar.0 with alexsmobs:mungal_spores 8
+await-cmd 10 following entity data: "alexsmobs:mungal_spores" && data get entity keeper Inventory[{Slot:0b}].id
+bot expect inventory-within 20 slot 36 alexsmobs:mungal_spores 8
+await 25 ^\[bot\] expect inventory ok slot 36
+bot use-entity rabbit 1028.5 185 1028.5 main
+bot hotbar 1
+await-cmd 10 following entity data: 1$ && data get entity keeper SelectedItemSlot
+await-cmd 8 ^Found 8 matching item && clear keeper alexsmobs:mungal_spores 0
+await-cmd 8 ^Test passed && execute if entity @e[type=minecraft:rabbit,tag=mica,name=Mica]
+await-cmd 8 ^Test passed && execute unless entity @e[type=alexsmobs:bunfungus]
+reject-log (?i)panic|trapped|failed to register|\[bot\] error
+bot quit
+stop

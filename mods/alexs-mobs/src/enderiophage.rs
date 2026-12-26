@@ -73,6 +73,11 @@ impl State {
         crate::save_mob_state(mob, self);
     }
 }
+/// Capsid hatches, unlike dimension-selected eggs, start on the original variant zero.
+pub(super) fn capsid_hatch_state() -> Option<Vec<u8>> {
+    serde_json::to_vec(&State::default()).ok()
+}
+
 fn unit() -> f64 {
     random(1 << 24) as f64 / (1 << 24) as f64
 }
@@ -586,9 +591,7 @@ fn ride(world: World<'_>, mob: Entity<'_>, s: &mut State, id: i32) {
     }
 }
 pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
-    let (Ok(m), Some(v)) = (mobs::require(), mob.view()) else {
-        return;
-    };
+    let Some(v) = mob.view() else { return };
     if mob.age() == Some(1)
         && let Ok(g) = mob_ai::require_goal_control()
     {
@@ -633,15 +636,15 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
         if v.on_ground && s.time_flying > 100 {
             s.flying = false;
         }
-        // The host reports a movement collision without its axis.
-        if !v.on_ground && m.movement_collided(mob) == Some(true) {
-            motion[1] += 0.2;
-        }
     } else {
         s.time_flying = 0;
     }
     if !v.on_ground && motion[1] < 0. {
         motion[1] *= 0.6;
+    }
+    // EntityEnderiophage applies wall lift after damping a descent.
+    if s.flying && mob.horizontal_collision() == Some(true) {
+        motion[1] += f64::from(0.2_f32);
     }
     if motion != v.motion {
         mob.change(&EntityChange {
@@ -687,7 +690,6 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
         MobsExtension::Taming,
         MobsExtension::SuccessfulSpawns,
         MobsExtension::SpawnContext,
-        MobsExtension::MovementCollision,
     ] {
         m.require_extension(ext)?;
     }

@@ -1,0 +1,32 @@
+# Straddler.floatStrider: a partly immersed creature on exposed lava is
+# grounded, but a creature submerged through a column receives lift.
+mods target/mods/alexs-mobs.mmc
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+botstart ranger
+await 30 \[bot\] joined as ranger
+cmd gamemode creative ranger
+cmd tp ranger 1025.5 150 1025.5
+cmd forceload add 1025 1025
+await-cmd 30 ^Test passed && execute if loaded 1030 150 1030
+cmd fill 1024 149 1024 1039 149 1039 minecraft:stone
+cmd fill 1024 150 1024 1039 156 1039 minecraft:air
+cmd tick freeze
+await 10 The game is frozen
+cmd fill 1026 150 1029 1028 150 1031 minecraft:lava
+cmd fill 1033 150 1029 1035 153 1031 minecraft:lava
+# Start just inside the lava with downward motion. At the end of the
+# movement step the actual immersion is below half a block.
+cmd summon alexsmobs:straddler 1027.5 150.64 1030.5 {Tags:["shallow"],Motion:[0d,-0.2d,0d],NoGravity:1b,PersistenceRequired:1b,NoAI:1b}
+cmd summon alexsmobs:straddler 1034.5 150.42 1030.5 {Tags:["deep"],NoGravity:1b,PersistenceRequired:1b,NoAI:1b}
+cmd tick sprint 1t
+await 25 commands\.tick\.sprint\.report
+await-cmd 5 following entity data: 1b$ && data get entity @e[tag=shallow,limit=1] OnGround
+await-cmd 5 following entity data: 0d$ && data get entity @e[tag=shallow,limit=1] Motion[1]
+await-cmd 5 following entity data: 0b$ && data get entity @e[tag=deep,limit=1] OnGround
+await-cmd 5 following entity data: 0\.2\d*d$ && data get entity @e[tag=deep,limit=1] Motion[1]
+cmd tick unfreeze
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

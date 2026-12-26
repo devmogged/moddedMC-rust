@@ -408,7 +408,7 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
         s.flying_ticks = 0;
     }
     m.set_no_gravity(mob, s.flying);
-    if m.movement_collided(mob) == Some(true)
+    if mob.horizontal_collision() == Some(true)
         && m.boolean_gamerule(world, "minecraft:mob_griefing") == Some(true)
         && let (Some(b), Ok(c), Ok(t)) = (mob.body(), content::require(), tags::require())
     {
@@ -711,7 +711,7 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
             if s.flight_target {
                 s.flying
                     && s.destination.is_some_and(|p| dist2(v.position, p) > 20.)
-                    && m.movement_collided(mob) != Some(true)
+                    && mob.horizontal_collision() != Some(true)
             } else {
                 ai.navigating(mob)
             }
@@ -725,7 +725,6 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     for extension in [
         MobsExtension::Taming,
         MobsExtension::PetsSeats,
-        MobsExtension::MovementCollision,
         MobsExtension::ControlledProjectiles,
     ] {
         m.require_extension(extension)?;

@@ -732,7 +732,7 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
                     let target = center(block_pos(leap));
                     if s.airtime > 5
                         && (v.on_ground
-                            || m.movement_collided(mob) == Some(true)
+                            || mob.horizontal_collision() == Some(true)
                             || items::distance(v.position, target) < 1.1)
                     {
                         s.gliding = false;
@@ -819,11 +819,7 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
         c.require_extension(ext)?;
     }
     let m = mobs::require()?;
-    for ext in [
-        MobsExtension::Taming,
-        MobsExtension::LogicalBreeding,
-        MobsExtension::MovementCollision,
-    ] {
+    for ext in [MobsExtension::Taming, MobsExtension::LogicalBreeding] {
         m.require_extension(ext)?;
     }
     let e = entities::require()?;

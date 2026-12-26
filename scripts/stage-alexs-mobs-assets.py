@@ -5,15 +5,19 @@ unless the original asset license permits that distribution.
 """
 
 import argparse
+import hashlib
 import json
 import math
 import os
 from pathlib import Path
+import stat
 import re
 import sys
 import tempfile
 from zipfile import ZipFile, ZIP_DEFLATED, ZIP_STORED
 
+from alexs_mobs_rig_cycles import lobster_cycles
+from port_item_context import hand_or_sprite
 from legacy_spawn_eggs import egg_assets, release_colors
 
 
@@ -46,12 +50,44 @@ BANNER_TEXTURES = tuple(
     for surface in ("banner", "shield")
     for pattern in ("australia_0", "australia_1", "bear", "brazil", "new_mexico")
 )
-DESERT_MODELS = {
+SOURCE_RIGS = {
+    "moose": ("Moose", ("moose", "moose_antlered", "moose_snowy", "moose_snowy_antlered")),
     "gazelle": ("Gazelle", ("gazelle",)),
     "roadrunner": ("Roadrunner", ("roadrunner", "roadrunner_meep")),
     "rattlesnake": ("Rattlesnake", ("rattlesnake",)),
 }
 SOURCE_MODELS = Path("src/main/java/com/github/alexthe666/alexsmobs/client/model")
+# Git blob IDs in Alex's Mobs 1.22.9 (4733c6f9). The release only selects a texture
+# here. The numbers and labels are the same ones sent by the native Lobster.
+REVIEWED_VARIANT_RIGS = {
+    "lobster": {
+        "class": "Lobster", "model": "a3f2f7d64d3b2bfcff9ed65a02a73011a7894425",
+        "renderer": "4354cc5d14ba2bc4d2d618c1092d4a33a595cb50", "shadow": 0.25,
+        "textures": (
+            ("red", "lobster_red", "ae2bb788902d3abcc018615cff5859c39337982f"),
+            ("blue", "lobster_blue", "6374c572cc17ebfb3810d8ff50bd03f57c76f3ce"),
+            ("yellow", "lobster_yellow", "41d333687984c55f6bc024475ee0d97c50d75f2f"),
+            ("redblue", "lobster_redblue", "65fadb21e416bb465ab409fa5d00c4067867ccc6"),
+            ("black", "lobster_black", "4c946dfec77c1fbc608195d46d0fb745f7bf06be"),
+            ("white", "lobster_white", "a5564e6f9aad61e0af8564469e324193fa3fe1dc"),
+        ),
+    },
+}
+# The older JAR mode already stages the Moose via SOURCE_RIGS. Source-only mode
+# verifies all six individual inputs without opening that JAR or unrelated files.
+REVIEWED_SOURCE_RIGS = {
+    **REVIEWED_VARIANT_RIGS,
+    "moose": {
+        "class": "Moose", "model": "8c173e45dffc1a7ed60ffd96bb08444d7b628da8",
+        "renderer": "80e90e3b6b69a24ce7230a341c03f94c9932bad5",
+        "textures": (
+            ("base", "moose", "4bc81cd1c6e6d4fdf5f5dc34f989986823f8cbcb"),
+            ("antlered", "moose_antlered", "542fefe939e594b59004d465dd127017b457e0fd"),
+            ("snowy", "moose_snowy", "fd25da84eebbaf8270f990fe6844f394dd37d60f"),
+            ("snowy_antlered", "moose_snowy_antlered", "36aef9566b6cb725d450ac6c5a08e4abd53dd9e6"),
+        ),
+    },
+}
 RESOURCE_PATH = re.compile(r"[a-z0-9_.-]+(?:/[a-z0-9_.-]+)*")
 
 
@@ -64,6 +100,127 @@ def read_asset(source: ZipFile, path: str) -> bytes:
     if len(data) > MAX_ASSET:
         raise ValueError(f"Oversized asset: {path}")
     return data
+
+
+def git_blob_id(data):
+    """Compare supplied files to the release Git objects without executing the model."""
+    return hashlib.sha1(b"blob " + str(len(data)).encode() + b"\0" + data,
+                        usedforsecurity=False).hexdigest()
+
+
+def checked_java(path, digest):
+    if not path.is_file() or path.stat().st_size > 1 << 20:
+        raise ValueError(f"missing or oversized reviewed source: {path.name}")
+    data = path.read_bytes().replace(b"\r\n", b"\n")
+    if git_blob_id(data) != digest:
+        raise ValueError(f"wrong release source: {path.name}")
+    return data.decode("utf-8")
+
+
+def bind_moose_coat(data, model_text):
+    # The first texture is the plain base. Snow is a second material, not a replacement.
+    _, antlered, snowy, snowy_antlered = data["textures"]
+    data["shadow_radius"] = 0.8
+    data["variant_textures"] = {"antlered": antlered}
+    data["overlay_textures"] = {"snowy": snowy, "snowy_antlered": snowy_antlered}
+    data["overlay_mode"] = "cutout"
+    # Only the exact reviewed ModelMoose declares these calf proportions; other supplied
+    # checkouts keep their previous geometry. Factor order is X/Y/Z, local to each joint.
+    if git_blob_id(model_text.encode("utf-8")) == REVIEWED_SOURCE_RIGS["moose"]["model"]:
+        bones = {"head": [1.35, 1.35, 1.35], **{
+            key: [1, 1.45, 1] for key in ("left_arm", "right_arm", "left_leg", "right_leg")}}
+        if not bones.keys() <= {part["name"] for part in data["parts"]}:
+            raise ValueError("reviewed Moose calf joints missing")
+        data["baby_bone_scales"] = bones
+
+
+def emit_variant_rig(kind, rig, output, model, renderer, textures, load_texture, all_assets):
+    """Generate one descriptor from verified source roles without traversing unrelated assets."""
+    cls = rig["class"]
+    text = checked_java(model, rig["model"])
+    checked_java(renderer, rig["renderer"])
+    data = model_data(text, cls, tuple(stem for _, stem, _ in rig["textures"]))
+    if kind == "lobster":
+        data["cycles"] = lobster_cycles(data["parts"])
+    if kind == "moose":
+        bind_moose_coat(data, text)
+    else:
+        data["shadow_radius"] = rig["shadow"]
+        data["variant_textures"] = {
+            label: path for (label, _, _), path in zip(rig["textures"], data["textures"], strict=True)
+        }
+    for path, (_, _, digest) in zip(textures, rig["textures"], strict=True):
+        texture = load_texture(path)
+        if git_blob_id(texture) != digest:
+            raise ValueError(f"wrong release texture: {path}")
+        if all_assets:
+            output.getinfo(path)
+        else:
+            output.writestr(path, texture, compress_type=ZIP_STORED)
+    target = PREFIX + f"moddedmc/mob_models/{kind}.json"
+    if target in output.namelist():
+        raise ValueError(f"duplicate source rig: {target}")
+    output.writestr(target, json.dumps(data, separators=(",", ":")))
+
+
+
+def stage_variant_rigs(source, output, names, source_root, all_assets):
+    for kind, rig in REVIEWED_VARIANT_RIGS.items():
+        cls = rig["class"]
+        model = source_root / SOURCE_MODELS / f"Model{cls}.java"
+        renderer = source_root / SOURCE_MODELS.parent / "render" / f"Render{cls}.java"
+        textures = [PREFIX + f"textures/entity/{stem}.png" for _, stem, _ in rig["textures"]]
+        # Old narrow staging fixtures without this species need not supply its sources.
+        if not model.exists() and not renderer.exists() and not any(path in names for path in textures):
+            continue
+        emit_variant_rig(kind, rig, output, model, renderer, textures,
+                         lambda path: read_asset(source, path), all_assets)
+
+
+
+def stage_source_rig(source_root: Path, destination: Path, kind: str) -> None:
+    """Read only the reviewed species' source files and PNGs, without requiring a JAR."""
+    root = source_root.resolve(strict=True)
+    if kind not in REVIEWED_SOURCE_RIGS:
+        raise ValueError("unreviewed species")
+    rig = REVIEWED_SOURCE_RIGS[kind]
+    cls = rig["class"]
+
+    def input_file(relative, limit):
+        path = (root / relative).resolve(strict=True)
+        if not path.is_relative_to(root):
+            raise ValueError(f"source path escapes the supplied directory: {relative}")
+        info = path.stat()
+        if not stat.S_ISREG(info.st_mode) or info.st_size > limit:
+            raise ValueError(f"invalid or oversized source file: {relative}")
+        return path
+
+    model = input_file(SOURCE_MODELS / f"Model{cls}.java", 1 << 20)
+    renderer = input_file(SOURCE_MODELS.parent / "render" / f"Render{cls}.java", 1 << 20)
+    sources = {
+        PREFIX + f"textures/entity/{stem}.png": input_file(
+            f"src/main/resources/{PREFIX}textures/entity/{stem}.png", MAX_ASSET)
+        for _, stem, _ in rig["textures"]
+    }
+    if destination.resolve() in (model, renderer, *sources.values()):
+        raise ValueError("output must not replace supplied source or texture")
+
+    def read_texture(name):
+        with sources[name].open("rb") as stream:
+            data = stream.read(MAX_ASSET + 1)
+        if len(data) > MAX_ASSET:
+            raise ValueError(f"oversized texture: {name}")
+        return data
+
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(dir=destination.parent, prefix=destination.name + ".", delete=False) as tmp:
+        staged = Path(tmp.name)
+    try:
+        with ZipFile(staged, "w", compression=ZIP_DEFLATED) as output:
+            emit_variant_rig(kind, rig, output, model, renderer, tuple(sources), read_texture, False)
+        os.replace(staged, destination)
+    finally:
+        staged.unlink(missing_ok=True)
 
 
 def sound_path(identifier: str) -> str:
@@ -200,6 +357,99 @@ def model_data(source: str, class_name: str, textures: tuple[str, ...]) -> dict:
     }
 
 
+
+# This reviewed branch selects one model for the four hand views, another in every other
+# context. The remaining BEWLR branches require different state, geometry or animation.
+ITEM_RENDERER_SHA = "9afd8e324c98219587fa5b223d12a5f8a1e1bf3f"
+ITEM_RENDERER_PATH = Path("src/main/java/com/github/alexthe666/alexsmobs/client/render/AMItemstackRenderer.java")
+REVIEWED_ITEM_ARCHIVE_SHA256 = "16bc5bcc19db9029c24f951346ec71098e6f5b0afef96e61894a2e9407aad37c"
+CONTEXT_MODEL_BLOBS = {
+    "falconry_glove": (
+        "8cc4c9724fe9999409f2918e0900cf2446317a63",
+        "c5ce2a8e32a47f406113dc5e36c100a0bdbaa2d1",
+        "83d67b35e5568cb13946be2d03e7ff869fcc9073",
+    ),
+}
+
+
+def verify_item_archive(source):
+    names = set()
+    for member in source.infolist():
+        if member.orig_filename != member.filename or member.filename in names:
+            raise ValueError("ambiguous release member name")
+        names.add(member.filename)
+    # Hash the handle actually used for the ZIP, not a pathname that can be replaced.
+    stream = source.fp
+    start = stream.tell()
+    try:
+        stream.seek(0)
+        if hashlib.file_digest(stream, "sha256").hexdigest() != REVIEWED_ITEM_ARCHIVE_SHA256:
+            raise ValueError("wrong release archive for the reviewed item selector")
+    finally:
+        stream.seek(start)
+
+
+def verify_context_dependencies(source, selector):
+    """Validate the authored models' concrete local parents and textures, not stock assets."""
+    from port_art import item_models, location, references
+
+    done, active = set(), set()
+
+    def visit(path):
+        if path in active:
+            raise ValueError(f"cycle in item model dependencies: {path}")
+        if path in done:
+            return
+        if len(active) + len(done) >= 64 or not path.startswith(PREFIX):
+            raise ValueError(f"unsupported item model dependency: {path}")
+        active.add(path)
+        if path not in source.NameToInfo:
+            raise ValueError(f"missing item model dependency: {path}")
+        raw = read_asset(source, path)
+        if path.endswith(".json"):
+            model = json.loads(raw)
+            if "overrides" in model or "loader" in model:
+                raise ValueError(f"unhandled item model behavior: {path}")
+            for target in references(model):
+                visit(target)
+            for element in model.get("elements", []):
+                for face in element.get("faces", {}).values():
+                    texture = face.get("texture")
+                    if isinstance(texture, str) and not texture.startswith("#"):
+                        if target := location(texture, "textures", ".png"):
+                            visit(target)
+        active.remove(path)
+        done.add(path)
+    # Traverse the generated descriptor with the same selector validator as the pack audit.
+    for path in item_models(selector["model"]):
+        visit(path)
+
+
+def stage_context_models(source, output, source_root):
+    """Only emit a selector when the supplied renderer and its three supplied models agree."""
+    root = source_root.resolve(strict=True)
+    renderer = (root / ITEM_RENDERER_PATH).resolve(strict=True)
+    if not renderer.is_relative_to(root):
+        raise ValueError("item renderer escapes supplied source")
+    checked_java(renderer, ITEM_RENDERER_SHA)
+    verify_item_archive(source)
+    definitions = {}
+    for name, receipts in CONTEXT_MODEL_BLOBS.items():
+        held, sprite = name + "_hand", name + "_inventory"
+        for stem, digest in zip((name, held, sprite), receipts, strict=True):
+            path = PREFIX + f"models/item/{stem}.json"
+            if git_blob_id(read_asset(source, path)) != digest:
+                raise ValueError(f"wrong reviewed item model: {stem}")
+        selector = hand_or_sprite(NAMESPACE, held, sprite)
+        verify_context_dependencies(source, selector)
+        key = PREFIX + f"moddedmc/item_definitions/{name}.json"
+        if key in source.NameToInfo or key in output.NameToInfo:
+            raise ValueError(f"duplicate reviewed item definition: {name}")
+        definitions[key] = selector
+    for key, value in definitions.items():
+        output.writestr(key, json.dumps(value, separators=(",", ":")))
+
+
 def stage_release_assets(source: ZipFile, output: ZipFile) -> None:
     """Copy the original namespaced resources and bridge ordinary 1.20 item models."""
     for entry in sorted(source.infolist(), key=lambda entry: entry.filename):
@@ -242,7 +492,10 @@ def stage_release_assets(source: ZipFile, output: ZipFile) -> None:
 
 
 def stage(jar: Path, destination: Path, source_root: Path | None = None,
-          *, all_assets: bool = False, legacy_client: Path | None = None) -> None:
+          *, all_assets: bool = False, legacy_client: Path | None = None,
+          reviewed_items: bool = False) -> None:
+    if reviewed_items and (not all_assets or source_root is None):
+        raise ValueError("reviewed item selection requires --all-assets and --source")
     if jar.name != RELEASE:
         raise ValueError(f"Expected the original {RELEASE}")
     if jar.resolve() == destination.resolve():
@@ -251,6 +504,8 @@ def stage(jar: Path, destination: Path, source_root: Path | None = None,
         raise ValueError("Output must not replace the client JAR")
     destination.parent.mkdir(parents=True, exist_ok=True)
     with ZipFile(jar) as source:
+        if reviewed_items:
+            verify_item_archive(source)
         names = source.namelist()
         if len(names) != len(set(names)):
             raise ValueError("Duplicate paths in the source JAR")
@@ -282,6 +537,8 @@ def stage(jar: Path, destination: Path, source_root: Path | None = None,
                     for path in paths:
                         read_asset(source, path)
                     stage_release_assets(source, output)
+                    if reviewed_items:
+                        stage_context_models(source, output, source_root)
                 else:
                     output.writestr(PREFIX + "sounds.json", json.dumps(events, separators=(",", ":")))
                     for path in sorted(paths):
@@ -302,10 +559,13 @@ def stage(jar: Path, destination: Path, source_root: Path | None = None,
                             raise ValueError(f"Duplicate staged asset: {name}")
                         output.writestr(name, data)
                 if source_root is not None:
-                    for kind, (class_name, textures) in DESERT_MODELS.items():
+                    for kind, (class_name, textures) in SOURCE_RIGS.items():
                         model = source_root / SOURCE_MODELS / f"Model{class_name}.java"
-                        data = model_data(model.read_text(encoding="utf-8"), class_name, textures)
-                        if kind == "gazelle":
+                        text = model.read_text(encoding="utf-8")
+                        data = model_data(text, class_name, textures)
+                        if kind == "moose":
+                            bind_moose_coat(data, text)
+                        elif kind == "gazelle":
                             data["scale"] = 0.8
                         elif kind == "roadrunner":
                             data["variant_textures"] = {"meep": f"{NAMESPACE}:textures/entity/roadrunner_meep.png"}
@@ -314,9 +574,14 @@ def stage(jar: Path, destination: Path, source_root: Path | None = None,
                             data["hidden"] = ["tongue"]
                         output.writestr(PREFIX + f"moddedmc/mob_models/{kind}.json",
                                         json.dumps(data, separators=(",", ":")))
-                        for texture in (() if all_assets else textures):
+                        for texture in textures:
                             path = PREFIX + f"textures/entity/{texture}.png"
-                            output.writestr(path, read_asset(source, path), compress_type=ZIP_STORED)
+                            if all_assets:
+                                # Never emit a rig whose base or optional layer wasn't packed.
+                                output.getinfo(path)
+                            else:
+                                output.writestr(path, read_asset(source, path), compress_type=ZIP_STORED)
+                    stage_variant_rigs(source, output, set(names), source_root, all_assets)
                 # Keep only the subtitle translations referenced by these events.
                 for path in ([] if all_assets else sorted(names)):
                     if not re.fullmatch(PREFIX + r"lang/[a-z0-9_]+\.json", path):
@@ -329,6 +594,8 @@ def stage(jar: Path, destination: Path, source_root: Path | None = None,
                     selected = {key: language[key] for key in sorted(subtitles) if key in language}
                     if selected:
                         output.writestr(path, json.dumps(selected, ensure_ascii=False, separators=(",", ":")))
+            if reviewed_items:
+                verify_item_archive(source)
             os.replace(scratch, destination)
         finally:
             scratch.unlink(missing_ok=True)
@@ -336,10 +603,20 @@ def stage(jar: Path, destination: Path, source_root: Path | None = None,
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--jar", required=True, type=Path)
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--jar", type=Path, help="matching original release JAR")
+    mode.add_argument("--rig-only", choices=sorted(REVIEWED_SOURCE_RIGS),
+                      help="stage only this reviewed rig and its textures from --source, without reading a JAR")
     parser.add_argument("--out", required=True, type=Path)
     parser.add_argument("--source", type=Path, help="matching 1.22.9 source checkout for model data")
     parser.add_argument("--legacy-client", type=Path, help="local Minecraft 1.20.1 client JAR for spawn egg layers")
     parser.add_argument("--all-assets", action="store_true", help="stage all release resources and ordinary item definitions")
+    parser.add_argument("--reviewed-items", action="store_true", help="apply source-verified item context selectors")
     args = parser.parse_args()
-    stage(args.jar, args.out, args.source, all_assets=args.all_assets, legacy_client=args.legacy_client)
+    if args.rig_only:
+        if not args.source or args.all_assets or args.legacy_client or args.reviewed_items:
+            parser.error("--rig-only requires --source and cannot be combined with --all-assets or --legacy-client")
+        stage_source_rig(args.source, args.out, args.rig_only)
+    else:
+        stage(args.jar, args.out, args.source, all_assets=args.all_assets, legacy_client=args.legacy_client,
+              reviewed_items=args.reviewed_items)

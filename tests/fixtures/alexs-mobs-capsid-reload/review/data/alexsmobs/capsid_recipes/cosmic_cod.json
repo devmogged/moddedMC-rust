@@ -1,0 +1,12 @@
+{
+  "ingredients": [
+    {
+      "item": "minecraft:cod"
+    }
+  ],
+  "result": {
+    "item": "minecraft:salmon",
+    "count": 2
+  },
+  "time": 40
+}

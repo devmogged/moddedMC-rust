@@ -18,6 +18,7 @@ mod bunfungus;
 mod cachalot_echo;
 mod cachalot_whale;
 mod caiman;
+mod capsid_recipes;
 mod carver;
 mod catfish;
 mod centipede;
@@ -59,6 +60,7 @@ mod jerboa;
 mod laviathan;
 mod maned_wolf;
 mod mantis_shrimp;
+mod manual_bucket;
 mod mimic_octopus;
 mod mimicube;
 mod mob_type;
@@ -137,6 +139,7 @@ mod tendon_whip;
 mod terrapin;
 mod tiger;
 mod toucan;
+mod trade_spawns;
 mod transmutation;
 mod triops;
 mod tusklin;
@@ -1151,13 +1154,16 @@ struct AlexsMobs;
 fn hurt_veto(world: World<'_>, mob: Entity<'_>, damage: &str, amount: f32) -> bool {
     let kind = mobs::require().ok().and_then(|m| m.kind(mob));
     match kind {
+        None if mob.registry_id() == "minecraft:player" => {
+            mimic_octopus::player_hurt_allowed(world, mob)
+        }
         Some(mimicube::KIND) => mimicube::hurt(world, mob),
         Some(moose::KIND) => moose::hurt(world, mob, amount),
         Some(centipede::KIND | pack5::ANACONDA) => damage != "minecraft:in_wall",
         Some(rain_frog::KIND) => rain_frog::hurt(world, mob, damage, amount),
         Some(anteater::KIND) => anteater::hurt_allowed(world),
         Some(cachalot_whale::KIND) => cachalot_whale::hurt_allowed(damage),
-        Some(giant_squid::KIND) => damage != "minecraft:in_wall",
+        Some(giant_squid::KIND) => giant_squid::hurt_allowed(world, mob, damage),
         Some(enderiophage::KIND) => enderiophage::hurt_allowed(world, mob, damage, amount),
         Some(dropbear::KIND) => dropbear::hurt_allowed(damage),
         Some(skreecher::KIND) => skreecher::hurt(mob, damage),
@@ -1244,6 +1250,7 @@ impl Mod for AlexsMobs {
         moddedmc_api::resources::require()?;
         items::require()?;
         items::require_defaults()?;
+        items::require_defaults_with_removals()?;
         moddedmc_api::block_light::require()?;
         moddedmc_api::block_path::require()?;
         let content = content::require()?;
@@ -1299,6 +1306,9 @@ impl Mod for AlexsMobs {
         entities.require_extension(EntitiesExtension::Carriers)?;
         entities.require_extension(EntitiesExtension::CombatRandom)?;
         entities.require_extension(EntitiesExtension::Movement)?;
+        // The entity prefix through vertical collision also contains the
+        // horizontal query. Both are needed: a landing is not a wall hit.
+        entities.require_extension(EntitiesExtension::VerticalCollision)?;
         entities.require_extension(EntitiesExtension::MobGeometry)?;
         entities.require_extension(EntitiesExtension::DamageAccepted)?;
         entities.require_extension(EntitiesExtension::Arthropod)?;
@@ -1327,6 +1337,7 @@ impl Mod for AlexsMobs {
         shoebill::require()?;
         alligator_snapping_turtle::require()?;
         mantis_shrimp::require()?;
+        manual_bucket::require()?;
         mudskipper::require()?;
         guster::require()?;
         gust::require()?;
@@ -1523,6 +1534,7 @@ impl Mod for AlexsMobs {
         frilled_shark::register(reg)?;
         giant_squid::register(reg)?;
         caiman::register(reg)?;
+        comb_jelly::register(reg)?;
         let physics = mobs::require_physics().map_err(missing)?;
         let behavior = mobs::require_behavior().map_err(missing)?;
         for kind in [pack5::ANACONDA, terrapin::KIND] {
@@ -1530,7 +1542,10 @@ impl Mod for AlexsMobs {
             physics.configure(reg, kind, travel_override)?;
         }
         for kind in [
+            straddler::KIND,
             pack6a::SUNBIRD,
+            comb_jelly::KIND,
+            pack6a::LOBSTER,
             alligator_snapping_turtle::KIND,
             pack5::SERPENT,
             pack2::CROCODILE,
@@ -1545,7 +1560,6 @@ impl Mod for AlexsMobs {
         skunk::register(reg)?;
         skelewag::register(reg)?;
         rain_frog::register(reg)?;
-        comb_jelly::register(reg)?;
         blobfish::register(reg)?;
         flying_fish::register(reg)?;
         release_goals::register_replacements(reg)?;
@@ -1567,6 +1581,10 @@ impl Mod for AlexsMobs {
             alligator_snapping_turtle::KIND,
             MobNavigator::Amphibious,
         )?;
+        // shortcut: the release's anonymous SemiAquaticPathNavigator additionally
+        // wants dry destination cells. The feeding goal checks this itself, but
+        // the native ground sampler cannot override that predicate on land.
+        ai.configure_navigator(reg, pack6a::LOBSTER, MobNavigator::AmphibiousSwimmer)?;
         ai.configure_navigator(reg, pack6a::ORCA, MobNavigator::BreachingSwimmer)?;
         ai.configure_navigator(reg, flying_fish::KIND, MobNavigator::BreachingSwimmer)?;
         ai.configure_navigator(reg, pack5::SERPENT, MobNavigator::LiquidBreachingSwimmer)?;
@@ -1771,8 +1789,13 @@ fn travel_override(world: World<'_>, mob: Entity<'_>, input: [f64; 3]) -> bool {
         return false;
     };
     match mobs.kind(mob) {
+        Some(straddler::KIND) => straddler::travel(mob, input),
         Some(pack6a::SUNBIRD) => sunbird::travel(world, mob, input),
-        Some(alligator_snapping_turtle::KIND) => alligator_snapping_turtle::travel(mob, input),
+        Some(alligator_snapping_turtle::KIND) => semi_aquatic::bottom_travel(mob, input, 1.),
+        Some(pack6a::LOBSTER) => semi_aquatic::bottom_travel(mob, input, 1.4),
+        Some(comb_jelly::KIND) => {
+            release_motion::swim(mob, input, false, false, [0.9, 0.6, 0.9], 0.)
+        }
         Some(pack5::SERPENT) => bone_serpent::travel(mob),
         Some(pack5::ANACONDA | terrapin::KIND) => semi_aquatic::sink_travel(mob),
         Some(pack2::CROCODILE) => crocodile::water_travel(mob, input),

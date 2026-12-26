@@ -1,0 +1,142 @@
+# Single-chunk arena. -ViewDistance 3 -SimulationDistance 3
+# Both sides of a Survival bucket transfer use the physical offhand journal.
+# The water source predates the exchange: this test covers the animal and hand,
+# not crash recovery of a separate water placement.
+mods target/mods/alexs-mobs.mmc
+start
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1028 1028
+await-cmd 30 ^Test passed && execute if loaded 1028 184 1028
+cmd fill 1024 184 1024 1039 184 1039 minecraft:stone
+cmd fill 1024 185 1024 1039 191 1039 minecraft:air
+cmd setblock 1028 185 1028 minecraft:water
+cmd tick freeze
+await 10 The game is frozen
+cmd summon minecraft:frog 1028.5 185 1028.5 {NoAI:1b,Health:5f,UUID:[I;12,34,56,78],CustomName:{text:"Muddy",color:"aqua"},PersistenceRequired:1b,data:{moddedmc:{mob:"alexsmobs:mudskipper"}}}
+botstart keeper
+await-all 40 \[bot\] joined as keeper && keeper joined the game
+bot physics manual
+cmd gamemode survival keeper
+cmd tp keeper 1028.5 185 1026.5
+await 15 \[bot\] teleported to .*1028\.5.*185\.0.*1026\.5
+cmd clear keeper
+cmd item replace entity keeper weapon.offhand with minecraft:water_bucket
+cmd give keeper minecraft:cobblestone 2304
+await-cmd 10 Found 2304 matching item && clear keeper minecraft:cobblestone 0
+cmd save-all flush
+await 30 Saved the game
+bot quit
+stop
+
+start-crash host_before_transfer_commit
+cmd tick freeze
+cmd forceload add 1028 1028
+await-cmd 30 ^Test passed && execute if block 1028 185 1028 minecraft:water
+botstart keeper
+await-all 40 \[bot\] joined as keeper && keeper joined the game
+bot physics manual
+await-cmd 10 following entity data: "minecraft:water_bucket" && data get entity keeper Inventory[{Slot:-106b}].id
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=alexsmobs:mudskipper]
+await-cmd 5 following entity data: \[I; 12, 34, 56, 78\]$ && data get entity @e[type=alexsmobs:mudskipper,limit=1] UUID
+bot expect entity-within 15 minecraft:frog near 1028.5 185 1028.5 within 4 count 1
+await 20 ^\[bot\] expect entity ok minecraft:frog .*\(1 visible\)
+bot use-entity frog 1028.5 185 1028.5 off
+await-crash 60
+expect injected process termination at host_before_transfer_commit
+
+start-crash host_after_transfer_commit
+cmd tick freeze
+cmd forceload add 1028 1028
+await-cmd 30 ^Test passed && execute if block 1028 185 1028 minecraft:water
+botstart keeper
+await-all 40 \[bot\] joined as keeper && keeper joined the game
+bot physics manual
+await-cmd 10 following entity data: "minecraft:water_bucket" && data get entity keeper Inventory[{Slot:-106b}].id
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=alexsmobs:mudskipper]
+await-cmd 5 following entity data: \[I; 12, 34, 56, 78\]$ && data get entity @e[type=alexsmobs:mudskipper,limit=1] UUID
+bot expect entity-within 15 minecraft:frog near 1028.5 185 1028.5 within 4 count 1
+await 20 ^\[bot\] expect entity ok minecraft:frog .*\(1 visible\)
+bot use-entity frog 1028.5 185 1028.5 off
+await-crash 60
+expect injected process termination at host_after_transfer_commit
+
+recover-crash host_before_transfer_retirement
+await-crash 60
+# Drain the async startup log before looking for this recovery marker.
+wait 0.5
+expect injected process termination at host_before_transfer_retirement
+recover-crash host_before_transfer_retirement
+await-crash 60
+# Drain the async startup log before looking for this recovery marker.
+wait 0.5
+expect injected process termination at host_before_transfer_retirement
+
+start-crash host_before_transfer_commit
+cmd tick freeze
+cmd forceload add 1028 1028
+await-cmd 30 ^Test passed && execute if block 1028 185 1028 minecraft:water
+botstart keeper
+await-all 40 \[bot\] joined as keeper && keeper joined the game
+bot physics manual
+await-cmd 10 following entity data: "alexsmobs:mudskipper_bucket" && data get entity keeper Inventory[{Slot:-106b}].id
+await-cmd 5 following entity data: "aqua"$ && data get entity keeper Inventory[{Slot:-106b}].components."minecraft:custom_name".color
+await-cmd 5 following entity data: \[I; 12, 34, 56, 78\]$ && data get entity keeper Inventory[{Slot:-106b}].components."minecraft:bucket_entity_data".UUID
+await-cmd 5 ^Test passed && execute positioned 1028.5 185 1028.5 unless entity @e[type=alexsmobs:mudskipper] unless entity @e[type=minecraft:item,distance=..8] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexsmobs:mudskipper_bucket"}}]
+await-cmd 5 Found 2304 matching item && clear keeper minecraft:cobblestone 0
+bot expect block-within 25 1028 184 1028 minecraft:stone
+await 30 ^\[bot\] expect block ok 1028 184 1028
+bot expect inventory-within 20 slot 45 alexsmobs:mudskipper_bucket 1
+await 25 ^\[bot\] expect inventory ok slot 45
+bot use 1028 184 1028 up off
+await-crash 60
+expect injected process termination at host_before_transfer_commit
+
+start-crash host_after_transfer_commit
+cmd tick freeze
+cmd forceload add 1028 1028
+await-cmd 30 ^Test passed && execute if block 1028 185 1028 minecraft:water
+botstart keeper
+await-all 40 \[bot\] joined as keeper && keeper joined the game
+bot physics manual
+await-cmd 10 following entity data: "alexsmobs:mudskipper_bucket" && data get entity keeper Inventory[{Slot:-106b}].id
+await-cmd 5 following entity data: "aqua"$ && data get entity keeper Inventory[{Slot:-106b}].components."minecraft:custom_name".color
+await-cmd 5 following entity data: \[I; 12, 34, 56, 78\]$ && data get entity keeper Inventory[{Slot:-106b}].components."minecraft:bucket_entity_data".UUID
+await-cmd 5 ^Test passed && execute positioned 1028.5 185 1028.5 unless entity @e[type=alexsmobs:mudskipper] unless entity @e[type=minecraft:item,distance=..8] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexsmobs:mudskipper_bucket"}}]
+await-cmd 5 Found 2304 matching item && clear keeper minecraft:cobblestone 0
+bot expect block-within 25 1028 184 1028 minecraft:stone
+await 30 ^\[bot\] expect block ok 1028 184 1028
+bot expect inventory-within 20 slot 45 alexsmobs:mudskipper_bucket 1
+await 25 ^\[bot\] expect inventory ok slot 45
+bot use 1028 184 1028 up off
+await-crash 60
+expect injected process termination at host_after_transfer_commit
+
+recover-crash host_before_transfer_retirement
+await-crash 60
+# Drain the async startup log before looking for this recovery marker.
+wait 0.5
+expect injected process termination at host_before_transfer_retirement
+recover-crash host_before_transfer_retirement
+await-crash 60
+# Drain the async startup log before looking for this recovery marker.
+wait 0.5
+expect injected process termination at host_before_transfer_retirement
+
+start
+cmd tick freeze
+cmd forceload add 1028 1028
+await-cmd 30 ^Test passed && execute if block 1028 185 1028 minecraft:water
+botstart keeper
+await-all 40 \[bot\] joined as keeper && keeper joined the game
+bot physics manual
+await-cmd 10 following entity data: "minecraft:bucket" && data get entity keeper Inventory[{Slot:-106b}].id
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=alexsmobs:mudskipper]
+await-cmd 5 following entity data: \[I; 12, 34, 56, 78\]$ && data get entity @e[type=alexsmobs:mudskipper,limit=1] UUID
+await-cmd 5 following entity data: "aqua"$ && data get entity @e[type=alexsmobs:mudskipper,limit=1] CustomName.color
+await-cmd 5 following entity data: 5f$ && data get entity @e[type=alexsmobs:mudskipper,limit=1] Health
+await-cmd 5 Found 2304 matching item && clear keeper minecraft:cobblestone 0
+await-cmd 5 No items were found && clear keeper alexsmobs:mudskipper_bucket 0
+await-cmd 5 ^Test passed && execute positioned 1028.5 185 1028.5 unless entity @e[type=minecraft:item,distance=..8] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexsmobs:mudskipper_bucket"}}]
+reject-log (?i)panic|trapped|failed to register|\[bot\] error
+bot quit
+stop

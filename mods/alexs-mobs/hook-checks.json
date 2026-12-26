@@ -1,0 +1,216 @@
+{
+  "com/github/alexthe666/alexsmobs/event/ServerEvents.onEntityDrops(Lnet/minecraftforge/event/entity/living/LivingDropsEvent;)V": {
+    "rust": "src/pack6h_lasso.rs",
+    "scenarios": [
+      "alexs-mobs-vine-lasso-death",
+      "alexs-mobs-vine-lasso"
+    ],
+    "review": "1.22.9 releases a tether and adds one Vine Lasso to drops. Here gust.rs registers a native actor tick; tether and release_target handle death or an absent non-player, not a mob_loot.append_death subscriber. The offhand throw drops one lasso when the cow dies; killing a detached cow adds none. Unloaded actors and offline players are not covered by these checks.",
+    "mechanic": [
+      "Alex's Mobs",
+      "Equipment and special items"
+    ]
+  },
+  "com/github/alexthe666/alexsmobs/event/ServerEvents.onInteractWithEntity(Lnet/minecraftforge/event/entity/player/PlayerInteractEvent$EntityInteract;)V": {
+    "rust": "src/pack6_ingredients.rs",
+    "native_operation": "moddedmc:interaction.on_pre_use_living",
+    "scenarios": [
+      "alexs-mobs-vine-lasso",
+      "alexs-mobs-vine-lasso-restart",
+      "alexs-mobs-vine-lasso-miss",
+      "alexs-mobs-rainbow-sponge",
+      "alexs-mobs-rainbow-sponge-full",
+      "alexs-mobs-bunfungus-conversion",
+      "alexs-mobs-bunfungus-disabled",
+      "alexs-mobs-bunfungus-restart"
+    ],
+    "review": "The first branch of ServerEvents.onInteractWithEntity releases a living target on a non-sneaking click and drops one Vine Lasso. use_special_item dispatches pack6h_lasso::interact before held-item handling, including empty-hand use on a vanilla cow. Check sneak, copied marker, restart and wall-miss controls. Also routes to comb_jelly::remove_rainbow. Wash after restart, in Creative and with the last or a stacked dry sponge in a full inventory. feed_rabbit uses the release's 15% spore roll only when enabled. convert_rabbit preserves the plain name and yaw/pitch, holds travel and complex goals during the 50-tick form, then permits a carrot chase. Check one conversion and a normal restart with no extra debits; disabled settings leave the source and stack intact. Not a probability measurement, crash-atomic conversion, styled-name, client animation or Ender Flu cure claim. Saving mid-transformation restores travel on restart without replaying the timer.",
+    "mechanic": [
+      "Alex's Mobs",
+      "Equipment and special items"
+    ]
+  },
+  "com/github/alexthe666/alexsmobs/event/ServerEvents.onLivingAttack(Lnet/minecraftforge/event/entity/living/LivingAttackEvent;)V": {
+    "rust": "src/pack6f_extras.rs",
+    "native_operation": "moddedmc:equipment.on_blocking_hurt",
+    "scenarios": [
+      "alexs-mobs-shield-of-the-deep"
+    ],
+    "review": "Check a raised Shield of the Deep against nearby, distant and already bleeding attackers. Verify three bleed pulses, one extra wear, offhand durability across restart, then air restoration and its cap from the main hand underwater. Tests use a living source and native blocking, not an animation assertion.",
+    "mechanic": [
+      "Alex's Mobs",
+      "Equipment and special items"
+    ]
+  },
+  "com/github/alexthe666/alexsmobs/event/ServerEvents.onLivingDamageEvent(Lnet/minecraftforge/event/entity/living/LivingDamageEvent;)V": {
+    "rust": "src/mimic_octopus.rs",
+    "native_operation": "moddedmc:mob_ai.on_hurt",
+    "scenarios": [
+      "alexs-mobs-mimic-owner",
+      "alexs-mobs-spiked-shell",
+      "alexs-mobs-emu-leggings-never",
+      "alexs-mobs-emu-leggings-always",
+      "alexs-mobs-soulsteal"
+    ],
+    "review": "Primary registration: veto a hit caused by the player's own Mimic Octopus through the shared src/lib.rs handler. Verify both sides of a bucket transfer; a second player, source-free damage and a plain cod still hurt. Other branches use equipment.on_worn_hurt (src/equipment.rs and src/pack3.rs) for Spiked Turtle Shell range and Emu Leggings projectile-only config controls, and entities.on_any_damage_accepted (src/brewing.rs) for Soulsteal III healing caps and rejected hits. These are named server cases, not a claim of matching event order, default probabilities or explosion physics.",
+    "mechanic": [
+      "Alex's Mobs",
+      "Equipment and special items"
+    ]
+  },
+  "com/github/alexthe666/alexsmobs/event/ServerEvents.onLivingSetTargetEvent(Lnet/minecraftforge/event/entity/living/LivingChangeTargetEvent;)V": {
+    "rust": "src/murmur.rs",
+    "scenarios": [
+      "alexs-mobs-bug-pheromones",
+      "alexs-mobs-bug-pheromones-cleared",
+      "w1-alexs-mobs-kimono-target",
+      "alexs-mobs-kimono-reload"
+    ],
+    "review": "ServerEvents 1.22.9 cancels a new arthropod target with Bug Pheromones and an undead target wearing the Unsettling Kimono unless the target was the last attacker; ignores_kimono exempts some undead. item_target_veto uses mob_ai::require_target_veto().register (moddedmc:mob_target_veto.register; the table shares mob_ai.rs). The same spider retaliates through the effect or attacks after it clears, and the same zombie retaliates through a worn kimono. Enabling a test ignores_kimono tag also lets the same unprovoked zombie attack without re-equipping. Not all species or stock exceptions are covered.",
+    "mechanic": [
+      "Alex's Mobs",
+      "Equipment and special items"
+    ]
+  },
+  "com/github/alexthe666/alexsmobs/event/ServerEvents.onLivingUpdateEvent(Lnet/minecraftforge/event/entity/living/LivingEvent$LivingTickEvent;)V": {
+    "rust": "src/equipment.rs",
+    "scenarios": [
+      "alexs-mobs-gear-cadence"
+    ],
+    "review": "Release 1.22.9 maintains Roadrunner Boots and Frontier Cap additive movement speed modifiers in this Forge handler. The selected paths use the existing attribute modifier SDK with Entity::age for the player's own 25-tick removal. The independent two-player witness separates leaving sand from taking off the boots and observes distinct phases; the bot crouch/release controls check the cap. Other effects in this Java handler are not covered.",
+    "mechanic": [
+      "Alex's Mobs",
+      "Equipment and special items"
+    ]
+  },
+  "com/github/alexthe666/alexsmobs/event/ServerEvents.onLootLevelEvent(Lnet/minecraftforge/event/entity/living/LootingLevelEvent;)V": {
+    "rust": "src/snow_leopard.rs",
+    "scenarios": [
+      "alexs-mobs-snow-leopard-looting"
+    ],
+    "review": "1.22.9 adds two levels when a Snow Leopard delivers the killing blow. The host table moddedmc:mob_loot.killer_looting_bonus is exposed by mobs::require_loot() in mobs.rs. A deterministic cow table gives one shard per level above its base: ordinary cat 1 vs leopard 3, then Looting I gives 2 vs 4. Controls the bonus, not natural drop probabilities.",
+    "mechanic": [
+      "Alex's Mobs",
+      "Equipment and special items"
+    ]
+  },
+  "com/github/alexthe666/alexsmobs/event/ServerEvents.onPlayerAttackEntityEvent(Lnet/minecraftforge/event/entity/player/AttackEntityEvent;)V": {
+    "rust": "src/equipment.rs",
+    "native_operation": "moddedmc:interaction.on_pre_attack",
+    "scenarios": [
+      "alexs-mobs-moose-headgear",
+      "alexs-mobs-tiger-rally"
+    ],
+    "review": "Distinguish the strength-one Moose Headgear shove on an invulnerable cow from ordinary damage, full knockback resistance and the passive two-point attack modifier. The same callback dispatches to src/tiger.rs: punch a husk without and with Tiger\u2019s Blessing, wake the cub, then wake the nearby adult and observe fear and actual health loss. Controlled server actions, not an assertion about every team or range boundary.",
+    "mechanic": [
+      "Alex's Mobs",
+      "Equipment and special items"
+    ]
+  },
+  "com/github/alexthe666/alexsmobs/event/ServerEvents.onPlayerLoggedIn(Lnet/minecraftforge/event/entity/player/PlayerEvent$PlayerLoggedInEvent;)V": {
+    "rust": "src/pack6n_items.rs",
+    "native_operation": "moddedmc:lifecycle.on_player_join",
+    "scenarios": [
+      "w1-alexs-mobs-animal-dictionary",
+      "alexs-mobs-dictionary-opt-out"
+    ],
+    "review": "Check the ordinary first-login dictionary gift, restart without duplication, and giveBookOnStartup=false. No assertion about contributor-specific gifts or client rendering.",
+    "mechanic": [
+      "Alex's Mobs",
+      "Equipment and special items"
+    ]
+  },
+  "com/github/alexthe666/alexsmobs/event/ServerEvents.onProjectileHit(Lnet/minecraftforge/event/entity/ProjectileImpactEvent;)V": {
+    "rust": "src/pack3_emu.rs",
+    "native_operation": "moddedmc:mobs.on_projectile_impact",
+    "scenarios": [
+      "alexs-mobs-emu-ground-step",
+      "w1-alexs-mobs-emu-dodge-advancement"
+    ],
+    "review": "Verify the first sidestep on level ground, zero arrow piercing and the owner-only dodge advancement after restart. This does not prove wall or animation parity.",
+    "mechanic": [
+      "Alex's Mobs",
+      "Remaining overworld species"
+    ]
+  },
+  "com/github/alexthe666/alexsmobs/event/ServerEvents.onStruckByLightning(Lnet/minecraftforge/event/entity/EntityStruckByLightningEvent;)V": {
+    "rust": "src/giant_squid.rs",
+    "native_operation": "moddedmc:lightning.on_first_strike",
+    "scenarios": [
+      "alexs-mobs-squid-lightning",
+      "alexs-mobs-squid-styled-names"
+    ],
+    "review": "The first real strike converts only an ordinary vanilla squid to a persistent blue Giant Squid. The original first-strike, later independent bolt, and restart controls remain. The additional matching-host scenario compares two forced-visible styles, a normally displayed styled name, an unnamed squid and an unchanged glow squid over restart. The previous host loses formatting/visibility and treats the literal name Squid as unnamed; it fails that new acceptance. Neither scenario qualifies later flashes of the same bolt or on-screen nameplate rendering.",
+    "mechanic": [
+      "Alex's Mobs",
+      "Aquatic species"
+    ]
+  },
+  "com/github/alexthe666/alexsmobs/event/ServerEvents.onTradeSetup(Lnet/minecraftforge/event/village/VillagerTradesEvent;)V": {
+    "rust": "src/cachalot_echo.rs",
+    "native_operation": "moddedmc:villager_trades.register",
+    "scenarios": [
+      "alexs-mobs-ambergris-trade"
+    ],
+    "review": "Open novice and apprentice fisherman menus. Only the apprentice buys one ambergris for twenty emeralds, with three uses and four XP. Take the result in Survival, then recheck the use counter, payment and payout after restart.",
+    "mechanic": [
+      "Alex's Mobs",
+      "Equipment and special items"
+    ]
+  },
+  "com/github/alexthe666/alexsmobs/event/ServerEvents.onUseItem(Lnet/minecraftforge/event/entity/player/PlayerInteractEvent$RightClickItem;)V": {
+    "rust": "src/pack6_ingredients.rs",
+    "native_operation": "moddedmc:interaction.on_pre_use_ray",
+    "scenarios": [
+      "alexs-mobs-lava-bottle",
+      "alexs-mobs-lava-bottle-disabled",
+      "alexs-mobs-elephant-charge"
+    ],
+    "review": "Both vanilla items use this pre-use dispatch. Check obstructed, flowing and source lava, Survival fire and debit, one overflow drop across reboot, Creative offhand, opt-out and water. Also check wheat via pack3_elephant::use_charge: owner riding, tusks, two hands, charge speed, healing, repeat-use gates and Creative. These are server interactions, not taming or animation evidence.",
+    "mechanic": [
+      "Alex's Mobs",
+      "Equipment and special items"
+    ]
+  },
+  "com/github/alexthe666/alexsmobs/event/ServerEvents.onUseItemAir(Lnet/minecraftforge/event/entity/player/PlayerInteractEvent$RightClickEmpty;)V": {
+    "rust": "src/pack6_ingredients.rs",
+    "native_operation": "moddedmc:interaction.on_pre_use_ray",
+    "scenarios": [
+      "alexs-mobs-sponge-air",
+      "alexs-mobs-sponge-air-offhand",
+      "alexs-mobs-sponge-air-restart",
+      "alexs-mobs-sponge-air-creative"
+    ],
+    "review": "RightClickEmpty in ServerEvents 1.22.9 resolves an empty offhand to the selected hand. vanilla_use forwards native air misses to comb_jelly::wash_self. Eat a named jelly, wash once with a dry sponge, reject a block hit and unrelated offhand, preserve remaining stack components, and check Creative and restart. These are server packet scenarios, not evidence of a Forge client event, animation or model.",
+    "mechanic": [
+      "Alex's Mobs",
+      "Equipment and special items"
+    ]
+  },
+  "com/github/alexthe666/alexsmobs/event/ServerEvents.onUseItemOnBlock(Lnet/minecraftforge/event/entity/player/PlayerInteractEvent$RightClickBlock;)V": {
+    "rust": "src/pack6j_blocks.rs",
+    "native_operation": "moddedmc:interaction.on_vanilla_use_on_block",
+    "scenarios": [
+      "alexs-mobs-sand-circles"
+    ],
+    "review": "ServerEvents 1.22.9 checks the seasonal switch, a stick and its 30-tick cooldown. use_stick handles the vanilla registry key, not only the qualified NBT id. With superSecretSettings enabled, verify gravel and a bone do nothing, two quick uses honor a common cooldown, both kinds of sand convert with sound, and both circles survive restart. Not a calendar or client rendering check.",
+    "mechanic": [
+      "Alex's Mobs",
+      "Equipment and special items"
+    ]
+  },
+  "com/github/alexthe666/alexsmobs/event/ServerEvents.onWanderingTradeSetup(Lnet/minecraftforge/event/village/WandererTradesEvent;)V": {
+    "rust": "src/food.rs",
+    "native_operation": "moddedmc:wandering_trades.register",
+    "scenarios": [
+      "alexs-mobs-wandering-trades",
+      "alexs-mobs-wandering-trades-weights",
+      "alexs-mobs-wandering-trades-disabled"
+    ],
+    "review": "Check startup offers in the live trader's offer data using deterministic pool sizes. Verify item, price, quantity, uses and XP for nine common and three uncommon trades (banana peel is registered by src/pack3.rs). Zero source weights suppress only the ootheca, bucket and egg; the master setting suppresses all twelve. No live merchant refresh claim.",
+    "mechanic": [
+      "Alex's Mobs",
+      "Equipment and special items"
+    ]
+  }
+}

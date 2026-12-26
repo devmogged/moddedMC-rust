@@ -2473,6 +2473,60 @@ impl MixedItemBatch {
 }
 
 #[derive(Clone, Copy)]
+pub struct AdjacentMixedItemBatch(&'static abi::AdjacentMixedItemBatchV1);
+
+pub fn require_adjacent_mixed_item_batch() -> Result<AdjacentMixedItemBatch, InterfaceUnavailable> {
+    // SAFETY: this is the complete optional table under its distinct name.
+    unsafe { crate::require_interface(abi::ADJACENT_MIXED_ITEM_BATCH, 1) }
+        .map(AdjacentMixedItemBatch)
+}
+
+impl AdjacentMixedItemBatch {
+    /// The payer must actually touch the receiver on contact_face. Only
+    /// handler_face selects the vanilla inventory view in which credits land.
+    #[allow(clippy::too_many_arguments)]
+    pub fn credit(
+        self,
+        world: World<'_>,
+        position: Pos,
+        contact_face: u8,
+        handler_face: u8,
+        state: u32,
+        require_empty: bool,
+        credits: &[BatchCredit<'_>],
+        participants: &[crate::multi_entity_cas::Participant<'_>],
+    ) -> bool {
+        let offered: Vec<_> = credits
+            .iter()
+            .map(|credit| abi::MixedItemCredit {
+                slot: credit.slot,
+                expected: abi::Str::new(credit.expected),
+                offered: abi::Str::new(credit.offered),
+            })
+            .collect();
+        let cells: Vec<_> = participants
+            .iter()
+            .map(crate::multi_entity_cas::Participant::raw)
+            .collect();
+        // SAFETY: both arrays and every referenced byte slice remain borrowed for this call.
+        unsafe {
+            (self.0.compare)(
+                world.raw(),
+                position,
+                contact_face,
+                handler_face,
+                state,
+                require_empty,
+                offered.as_ptr(),
+                offered.len(),
+                cells.as_ptr(),
+                cells.len(),
+            )
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
 pub struct MixedItemTransfer(abi::MixedItemCompare);
 
 pub fn require_mixed_item_transfer() -> Result<MixedItemTransfer, InterfaceUnavailable> {

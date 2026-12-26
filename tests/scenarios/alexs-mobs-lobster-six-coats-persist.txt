@@ -1,0 +1,64 @@
+# Six fixed witnesses isolate the selectors; this is not a natural colour probability or graphical result.
+mods target/mods/alexs-mobs.mmc
+start
+botstart tester
+await 20 \[bot\] joined as tester
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 0 0 15 15
+await-cmd 20 ^Test passed && execute if loaded 6 155 6
+cmd fill 4 151 4 14 156 14 minecraft:water
+cmd summon alexsmobs:lobster 5.5 155 6.5 {NoAI:1b,PersistenceRequired:1b,UUID:[I;0,0,0,17152],Tags:["Coat0"],data:{"alexsmobs:lobster_variant":{variant:0b}}}
+cmd summon alexsmobs:lobster 6.5 155 6.5 {NoAI:1b,PersistenceRequired:1b,UUID:[I;0,0,0,17153],Tags:["Coat1"],data:{"alexsmobs:lobster_variant":{variant:1b}}}
+cmd summon alexsmobs:lobster 7.5 155 6.5 {NoAI:1b,PersistenceRequired:1b,UUID:[I;0,0,0,17154],Tags:["Coat2"],data:{"alexsmobs:lobster_variant":{variant:2b}}}
+cmd summon alexsmobs:lobster 8.5 155 6.5 {NoAI:1b,PersistenceRequired:1b,UUID:[I;0,0,0,17155],Tags:["Coat3"],data:{"alexsmobs:lobster_variant":{variant:3b}}}
+cmd summon alexsmobs:lobster 9.5 155 6.5 {NoAI:1b,PersistenceRequired:1b,UUID:[I;0,0,0,17156],Tags:["Coat4"],data:{"alexsmobs:lobster_variant":{variant:4b}}}
+cmd summon alexsmobs:lobster 10.5 155 6.5 {NoAI:1b,PersistenceRequired:1b,UUID:[I;0,0,0,17157],Tags:["Coat5"],data:{"alexsmobs:lobster_variant":{variant:5b}}}
+cmd summon minecraft:cod 10.5 155 8.5 {NoAI:1b,PersistenceRequired:1b,Tags:["OrdinaryCod"]}
+await-cmd 12 ^Test passed && execute if entity @e[type=alexsmobs:lobster,tag=Coat0,nbt={UUID:[I;0,0,0,17152],data:{"alexsmobs:lobster_variant":{variant:0b}}}]
+cmd attribute 00000000-0000-0000-0000-000000004300 minecraft:max_health get
+await 10 attribute Max Health for entity .+ is 5(?:\.0)?$
+await-cmd 12 ^Test passed && execute if entity @e[type=alexsmobs:lobster,tag=Coat1,nbt={UUID:[I;0,0,0,17153],data:{"alexsmobs:lobster_variant":{variant:1b}}}]
+cmd attribute 00000000-0000-0000-0000-000000004301 minecraft:max_health get
+await 10 attribute Max Health for entity .+ is 5(?:\.0)?$
+await-cmd 12 ^Test passed && execute if entity @e[type=alexsmobs:lobster,tag=Coat2,nbt={UUID:[I;0,0,0,17154],data:{"alexsmobs:lobster_variant":{variant:2b}}}]
+cmd attribute 00000000-0000-0000-0000-000000004302 minecraft:max_health get
+await 10 attribute Max Health for entity .+ is 5(?:\.0)?$
+await-cmd 12 ^Test passed && execute if entity @e[type=alexsmobs:lobster,tag=Coat3,nbt={UUID:[I;0,0,0,17155],data:{"alexsmobs:lobster_variant":{variant:3b}}}]
+cmd attribute 00000000-0000-0000-0000-000000004303 minecraft:max_health get
+await 10 attribute Max Health for entity .+ is 5(?:\.0)?$
+await-cmd 12 ^Test passed && execute if entity @e[type=alexsmobs:lobster,tag=Coat4,nbt={UUID:[I;0,0,0,17156],data:{"alexsmobs:lobster_variant":{variant:4b}}}]
+cmd attribute 00000000-0000-0000-0000-000000004304 minecraft:max_health get
+await 10 attribute Max Health for entity .+ is 5(?:\.0)?$
+await-cmd 12 ^Test passed && execute if entity @e[type=alexsmobs:lobster,tag=Coat5,nbt={UUID:[I;0,0,0,17157],data:{"alexsmobs:lobster_variant":{variant:5b}}}]
+cmd attribute 00000000-0000-0000-0000-000000004305 minecraft:max_health get
+await 10 attribute Max Health for entity .+ is 5(?:\.0)?$
+await-cmd 12 ^Test passed && execute if entity @e[type=minecraft:cod,tag=OrdinaryCod] unless entity @e[type=alexsmobs:lobster,tag=OrdinaryCod]
+bot quit
+stop
+start
+botstart tester
+await 20 \[bot\] joined as tester
+cmd forceload add 0 0 15 15
+await-cmd 20 ^Test passed && execute if loaded 6 155 6
+await-cmd 12 ^Test passed && execute if entity @e[type=alexsmobs:lobster,tag=Coat0,nbt={UUID:[I;0,0,0,17152],data:{"alexsmobs:lobster_variant":{variant:0b}}}]
+cmd attribute 00000000-0000-0000-0000-000000004300 minecraft:max_health get
+await 10 attribute Max Health for entity .+ is 5(?:\.0)?$
+await-cmd 12 ^Test passed && execute if entity @e[type=alexsmobs:lobster,tag=Coat1,nbt={UUID:[I;0,0,0,17153],data:{"alexsmobs:lobster_variant":{variant:1b}}}]
+cmd attribute 00000000-0000-0000-0000-000000004301 minecraft:max_health get
+await 10 attribute Max Health for entity .+ is 5(?:\.0)?$
+await-cmd 12 ^Test passed && execute if entity @e[type=alexsmobs:lobster,tag=Coat2,nbt={UUID:[I;0,0,0,17154],data:{"alexsmobs:lobster_variant":{variant:2b}}}]
+cmd attribute 00000000-0000-0000-0000-000000004302 minecraft:max_health get
+await 10 attribute Max Health for entity .+ is 5(?:\.0)?$
+await-cmd 12 ^Test passed && execute if entity @e[type=alexsmobs:lobster,tag=Coat3,nbt={UUID:[I;0,0,0,17155],data:{"alexsmobs:lobster_variant":{variant:3b}}}]
+cmd attribute 00000000-0000-0000-0000-000000004303 minecraft:max_health get
+await 10 attribute Max Health for entity .+ is 5(?:\.0)?$
+await-cmd 12 ^Test passed && execute if entity @e[type=alexsmobs:lobster,tag=Coat4,nbt={UUID:[I;0,0,0,17156],data:{"alexsmobs:lobster_variant":{variant:4b}}}]
+cmd attribute 00000000-0000-0000-0000-000000004304 minecraft:max_health get
+await 10 attribute Max Health for entity .+ is 5(?:\.0)?$
+await-cmd 12 ^Test passed && execute if entity @e[type=alexsmobs:lobster,tag=Coat5,nbt={UUID:[I;0,0,0,17157],data:{"alexsmobs:lobster_variant":{variant:5b}}}]
+cmd attribute 00000000-0000-0000-0000-000000004305 minecraft:max_health get
+await 10 attribute Max Health for entity .+ is 5(?:\.0)?$
+await-cmd 12 ^Test passed && execute if entity @e[type=minecraft:cod,tag=OrdinaryCod] unless entity @e[type=alexsmobs:lobster,tag=OrdinaryCod]
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

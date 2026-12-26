@@ -1,0 +1,23 @@
+# A creative player still receives a wet sponge but keeps the dry one.
+# Native use-item packets. Single-chunk arena. -ViewDistance 3 -SimulationDistance 3
+mods target/mods/alexs-mobs.mmc
+start
+steps alexs-mobs-keeper-room
+steps alexs-mobs-eat-rainbow
+cmd gamemode creative keeper
+await-cmd 10 ^Test passed && execute if entity @a[name=keeper,gamemode=creative]
+cmd item replace entity keeper hotbar.0 with minecraft:sponge 1
+await-cmd 10 following entity data: "minecraft:sponge" && data get entity keeper Inventory[{Slot:0b}].id
+bot expect inventory-within 20 slot 36 minecraft:sponge 1
+await 25 ^\[bot\] expect inventory ok slot 36
+bot use-item main
+await 10 \[bot\] did: use-item main
+bot hotbar 1
+await-cmd 10 following entity data: 1$ && data get entity keeper SelectedItemSlot
+await-cmd 8 following entity data: 0$ && data get entity keeper data."alexsmobs:rainbow_type".Type
+await-cmd 8 ^Found 1 matching item && clear keeper minecraft:sponge 0
+await-cmd 8 ^Found 1 matching item && clear keeper minecraft:wet_sponge 0
+await-cmd 8 ^Test passed && execute unless entity @e[type=minecraft:item]
+reject-log (?i)panic|trapped|failed to register|\[bot\] error
+bot quit
+stop

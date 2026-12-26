@@ -1,0 +1,49 @@
+# ServerEvents.onStruckByLightning: replace an ordinary struck squid, not
+# glow squids, unstruck neighbors, or a registered mob using the squid carrier.
+mods target/mods/alexs-mobs.mmc
+start
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024
+await-cmd 30 ^Test passed && execute if loaded 1028 290 1028
+cmd tp tester 1030.5 302 1030.5
+cmd fill 1024 285 1024 1039 300 1039 minecraft:water
+await-cmd 5 ^Test passed && execute if block 1028 290 1028 minecraft:water
+cmd tick freeze
+cmd summon minecraft:squid 1028.5 290 1028.5 {NoAI:1b,Tags:["ordinary"],CustomName:{text:"Ink"},Rotation:[68f,10f]}
+cmd summon minecraft:glow_squid 1030.5 290 1028.5 {NoAI:1b,Tags:["glowing"]}
+cmd summon minecraft:squid 1035.5 290 1028.5 {NoAI:1b,Tags:["outside"]}
+await-cmd 5 ^Test passed && execute if entity @e[type=minecraft:squid,tag=ordinary] if entity @e[type=minecraft:glow_squid,tag=glowing] if entity @e[type=minecraft:squid,tag=outside] unless entity @e[nbt={data:{moddedmc:{mob:"alexsmobs:giant_squid"}}}]
+cmd summon minecraft:lightning_bolt 1028.5 290 1028.5
+cmd tick sprint 1t
+await 20 \[bot\].*commands.tick.sprint.report
+await-cmd 5 ^Test passed && execute if entity @e[type=minecraft:squid,nbt={data:{moddedmc:{mob:"alexsmobs:giant_squid"}}}] unless entity @e[tag=ordinary]
+cmd tag @e[type=minecraft:squid,nbt={data:{moddedmc:{mob:"alexsmobs:giant_squid"}}},limit=1] add converted
+await-cmd 5 ^Test passed && execute if entity @e[tag=converted,name=Ink,nbt={PersistenceRequired:1b}] unless entity @e[tag=!converted,nbt={data:{moddedmc:{mob:"alexsmobs:giant_squid"}}}]
+await-cmd 5 ^Test passed && execute if entity @e[type=minecraft:glow_squid,tag=glowing] if entity @e[type=minecraft:squid,tag=outside]
+await-cmd 5 following entity data: 1b$ && data get entity @e[tag=converted,limit=1] data."alexsmobs:giant_squid".Blue
+await-cmd 5 following entity data: 38(?:\.0)?f$ && data get entity @e[tag=converted,limit=1] Health
+cmd summon minecraft:squid 1027.5 290 1028.5 {NoAI:1b,Tags:["second"]}
+await-cmd 5 ^Test passed && execute if entity @e[type=minecraft:squid,tag=second]
+cmd summon minecraft:lightning_bolt 1028.5 290 1028.5
+cmd tick sprint 1t
+await 20 \[bot\].*commands.tick.sprint.report
+# A second bolt must not replace the converted entity with a new carrier.
+await-cmd 5 ^Test passed && execute if entity @e[tag=converted,name=Ink] unless entity @e[tag=second]
+await-cmd 5 following entity data: 33(?:\.0)?f$ && data get entity @e[tag=converted,limit=1] Health
+await-cmd 5 ^Test passed\. Count: 1$ && execute if entity @e[tag=!converted,nbt={PersistenceRequired:1b,data:{moddedmc:{mob:"alexsmobs:giant_squid"}}}]
+cmd tag @e[tag=!converted,nbt={data:{moddedmc:{mob:"alexsmobs:giant_squid"}}},limit=1] add unnamed
+await-cmd 5 following entity data: 1b$ && data get entity @e[tag=unnamed,limit=1] data."alexsmobs:giant_squid".Blue
+await-cmd 5 Found no elements matching && data get entity @e[tag=unnamed,limit=1] CustomName
+bot quit
+stop
+start
+cmd forceload add 1024 1024
+await-cmd 30 ^Test passed && execute if loaded 1028 290 1028
+await-cmd 15 ^Test passed && execute if entity @e[tag=converted,name=Ink,nbt={PersistenceRequired:1b,data:{moddedmc:{mob:"alexsmobs:giant_squid"}}}] unless entity @e[tag=ordinary]
+await-cmd 5 following entity data: 1b$ && data get entity @e[tag=converted,limit=1] data."alexsmobs:giant_squid".Blue
+await-cmd 5 following entity data: 1b$ && data get entity @e[tag=unnamed,limit=1] data."alexsmobs:giant_squid".Blue
+reject (?i)panic|panicked|failed to register|\[bot\] error
+stop

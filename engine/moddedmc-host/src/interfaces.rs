@@ -428,6 +428,9 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         (abi::GUARDED_ITEM_DEBIT, 1) => {
             ptr::from_ref(&crate::containers::GUARDED_ITEM_DEBIT).cast()
         }
+        (abi::ADJACENT_MIXED_ITEM_BATCH, 1) => {
+            ptr::from_ref(&crate::containers::mixed::batch::ADJACENT_TABLE).cast()
+        }
         (abi::MIXED_ITEM_BATCH, 1) => ptr::from_ref(&crate::containers::mixed::batch::TABLE).cast(),
         (abi::MIXED_ITEM_BATCH, 2) => {
             ptr::from_ref(&crate::containers::mixed::batch::TABLE_V2).cast()
@@ -702,11 +705,15 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         (abi::WORLD_MESH, 1) => ptr::from_ref(&crate::world_mesh::TABLE).cast(),
         (abi::WORLD_MESH, 2) => ptr::from_ref(&crate::world_mesh::TABLE_V2).cast(),
         (abi::LIGHTNING, 1) => ptr::from_ref(&crate::effects::LIGHTNING).cast(),
+        (abi::NAMED_MOB_CONVERSIONS, 1) => {
+            ptr::from_ref(&crate::mobs::NAMED_MOB_CONVERSIONS).cast()
+        }
         (abi::MOBS, 1) => ptr::from_ref(&crate::mobs::MOBS).cast(),
         (abi::VANILLA_MOB_ADVANCEMENTS, 1) => {
             native::request_pre_world();
             ptr::from_ref(&crate::mobs::VANILLA_MOB_ADVANCEMENTS).cast()
         }
+        (abi::FISH_GROUND_FLOP, 1) => ptr::from_ref(&crate::mobs::FISH_GROUND_FLOP).cast(),
         (abi::FISH_BUCKETS, 1) => ptr::from_ref(&crate::content::FISH_BUCKETS).cast(),
         (abi::FISH_BUCKETS, 2) => ptr::from_ref(&crate::content::NATIVE_FISH_BUCKETS).cast(),
         (abi::SPAWN_EGGS, 1) => ptr::from_ref(&crate::content::SPAWN_EGGS).cast(),
@@ -948,6 +955,9 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         (abi::ATOMIC_GIVE, 3) => ptr::from_ref(&crate::player_transactions::ATOMIC_GIVE_V3).cast(),
         (abi::ATOMIC_GIVE, 4) => ptr::from_ref(&crate::player_transactions::ATOMIC_GIVE_V4).cast(),
         (abi::ATOMIC_GIVE, 5) => ptr::from_ref(&crate::player_transactions::ATOMIC_GIVE_V5).cast(),
+        (abi::VERTICAL_CATALYST_HATCH, 1) => {
+            ptr::from_ref(&crate::block_output::registered_cell_hatch::TABLE).cast()
+        }
         (abi::ARCHIVE_DROPS, 1) => ptr::from_ref(&crate::block_output::ARCHIVE_DROPS).cast(),
         (abi::ARCHIVE_DROPS, 2) => ptr::from_ref(&crate::block_output::ARCHIVE_DROPS_V2).cast(),
         (abi::ARCHIVE_DROPS, 3) => ptr::from_ref(&crate::block_output::ARCHIVE_DROPS_V3).cast(),

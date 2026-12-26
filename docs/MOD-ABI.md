@@ -179,6 +179,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:actor_rider_transaction](#native-actor-rider-transactions-moddedmcactor_rider_transaction-v1) | v1 | `compare` |
 | [moddedmc:actor_tool_mining](#actor-owned-tool-mining-moddedmcactor_tool_mining-v1) | v1 | `inspect`, `mine` |
 | `moddedmc:actor_transaction` | v1, v2, v3 | `compare_publish` |
+| [moddedmc:adjacent_mixed_item_batch](#passive-inventory-credits-with-a-separate-receiving-face-moddedmcadjacent_mixed_item_batch-v1) | v1 | `compare` |
 | [moddedmc:admitted_cell_placement](#explicit-admitted-cell-placement-moddedmcadmitted_cell_placement) | v1, v2, v3 | `place_plain` |
 | [moddedmc:anvil_recipes](#anvil-recipes-moddedmcanvil_recipes-v1) | v1 | `register` |
 | [moddedmc:anvil_rules](#anvil-rules-moddedmcanvil_rules) | v1 | `repair_material`, `prevent_wear` |
@@ -253,6 +254,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:equipment](#worn-and-held-equipment-moddedmcequipment-v1) | v1 | `on_worn_hurt`, `on_weapon_hit`, `worn_armor`, `on_successful_weapon_hit`, `living_armor`, `stack_slot`, `stack_prevents_armor_change`, `living_held_item`, `living_held_stack`, `set_living_equipment`, `start_living_use`, `stop_living_use`, `swing_living_arm`, `living_use_state`, `on_spawn_equipment`, `roll_spawn_equipment`, `on_vanilla_spawn`, `living_use_details`, `on_blocking_hit`, `attack_strength`, `damage_after_absorb`, `on_blocking_hurt`, `on_causing_weapon_hurt`, `blocking_use_duration`, `player_attack_aimed`, `player_stack_cooldown`, `damage_active_shield`, `on_death_drop`, `regional_difficulty`, `on_blocking_hit_with_damage`, `on_equipment_drop`, `on_equipment_conversion`, `inherit_max_health`, `disable_active_shield`, `record_held_item_use`, `powder_snow_boot_marker`, `on_player_equipment_admission`, `living_slot_stack`, `wear_armor_slot` |
 | `moddedmc:equipped_archive_transaction` | v1 | `compare`, `compare_item_use` |
 | [moddedmc:fish_buckets](#fish-buckets-moddedmcfish_buckets-v1) | v1, v2 | `bind_native`, `air_supply` |
+| [moddedmc:fish_ground_flop](#fish-on-dry-ground-moddedmcfish_ground_flop-v1) | v1 | `disable_carrier_flop` |
 | [moddedmc:fluid_reactions](#resident-fluid-reactions-moddedmcfluid_reactions-v1) | v1, v2 | `register_by_state` |
 | [moddedmc:fluid_stock_view](#exact-loaded-fluid-stock-moddedmcfluid_stock_view-v1) | v1, v2 | `variants` |
 | `moddedmc:fluid_world` | v1 | `inspect`, `schedule_tick`, `would_regenerate_source`, `water_evaporates` |
@@ -334,6 +336,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:mounted_native_dispensing](#mounted-native-dispenser-outputs-moddedmcmounted_native_dispensing-v1) | v1, v2 | `is_spawn_egg`, `spawn_egg` |
 | `moddedmc:multi_entity_cas` | v1, v2, v3, v4, v5, v6, v7, v8, v9, v10, v11, v12, v13 | `allow_menu_offhand`, `action_menu_offhand`, `compare_menu_offhand_debit` |
 | [moddedmc:named_actor_presentation](#named-actor-presentation-moddedmcnamed_actor_presentation-v1) | v1 | `set` |
+| [moddedmc:named_mob_conversions](#named-mob-conversions-moddedmcnamed_mob_conversions-v1) | v1 | `spawn_with_source_name` |
 | [moddedmc:named_natural_spawns](#named-natural-spawn-populations-moddedmcnamed_natural_spawns-v1) | v1 | `add` |
 | [moddedmc:named_projectiles](#named-projectiles-moddedmcnamed_projectiles-v1) | v1, v2, v3 | `register_physical`, `assign` |
 | [moddedmc:native_actor_identity](#native-actor-identity-moddedmcnative_actor_identity-v1) | v1 | `bind` |
@@ -407,6 +410,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:vanilla_item_overrides` | v1 | `compost`, `fuel`, `remainder` |
 | [moddedmc:vanilla_mob_advancements](#native-mob-advancement-membership-moddedmcvanilla_mob_advancements-v1) | v1 | `set_membership` |
 | [moddedmc:vanilla_target_melee](#vanilla-target-melee-moddedmcvanilla_target_melee-v1) | v1 | `on_hit` |
+| [moddedmc:vertical_catalyst_hatch](#vertical-catalyst-mob-hatch-moddedmcvertical_catalyst_hatch-v1) | v1 | `settle` |
 | `moddedmc:villager_reputation` | v1 | `reputation` |
 | `moddedmc:villager_trades` | v1 | `register` |
 | `moddedmc:volume_contacts` | v1 | `blocks`, `entities` |
@@ -1548,6 +1552,7 @@ the effective value when a recipe needs it.
 | `moddedmc:block_displays` v1 static offset extension | `set_static_offset(world, position, expected_state, offset)` | Move a placed block's existing complete static item overlay vertically, in blocks (finite, from -4 to 4). Zero restores its normal pose. The host checks the exact loaded content state and rejects states without a compatible static item overlay. The offset is transient and cleared on state change, replacement or unload; reapply it when restoring the mod's persisted state. No second display or carrier mutation is needed. Require `block_displays::require_static_offsets()` at startup. |
 | `moddedmc:ground_container_insert` v1 | `native(world, position, face, slot, source, expected, receiver, amount)`, `custom(world, position, face, slot, source, expected, amount)` | Atomically debit exactly the requested positive count from a ground item's exact saved stack image and credit a native slot or a registered pure mod insertion plan. A full debit removes the entity. Native insertion requires an exact receiver stack preimage (empty bytes for an empty slot), and supports the same stable native inventory types as archive insertion. Custom insertion applies the existing one-item plan to successive private images; any rejection aborts the entire request. The journal commits both owners before live publication, and recovers partial or full debits after restart. False means no decision committed; do not separately debit the source. Require `containers::require_ground_insert()`. |
 | `moddedmc:ground_container_insert` v1 | `block_entity(world, source, expected_stack, amount, edit)` | Credit an owned custom block entity in the same journal as an exact ground item debit. The edit compares the loaded state, incarnation and complete saved NBT. Call from the owning mod's serial world tick and account for the credited items in the replacement. Require `containers::require_ground_block_entity_insert()`. |
+| `moddedmc:delayed_item_drop` v1 | `spawn(world, position, motion, stack, ticks)` | Publishes one saved stack through the ordinary validated item-spawn event with a finite pickup delay (0–255 ticks, no sentinel). Returns the new entity ID, or zero on refusal. Existing item-spawn calls keep their normal delay. |
 | `moddedmc:item_stacks` v1 | `entity_stack`, `set_entity_stack` | Read an item entity's stack, or replace it; an empty stack discards the entity. Stacks are vanilla saved `ItemStack` NBT (`id`, `count`, `components`) as Java named-root binary, at most 160 KiB, so mods can keep them in their own block entity data. These legacy calls alone do not journal a separate receiver mutation; use the ground container insert interface for durable transfers. |
 | | `next_click_with_player(world, id)` | Read the same queue with the server entity ID of the player who sent the click. A mod can use it to address a dialog to the clicking player after checking the current hit. The SDK returns player ID zero when the host supplies only the original click data. |
 | `moddedmc:journaled_ground_take` v1 | `take_one(entity, destination_key, expected, expected_destination)` | Debit exactly one item from a live item entity matching the full canonical stack NBT and credit the registered saved-data stack key. Initialize and durably save the destination key first (empty bytes for an empty slot); otherwise its canonical stack must match the expected destination, have identical item/components and space for one. The host journals the entity UUID and both exact images, including removal when exhausted, and recovers before startup admission. False means no decision was committed; a failed apply after commit requires restart. Read the credited key after success; do not increment it again. Infinite pickup delay, stale images and unavailable checkpoints are rejected. Require `stacks::require_journaled_ground_take()`. Legacy `take_one` remains live-only. |
@@ -1864,6 +1869,32 @@ V3 also accepts a fully discarded offer with one exact unchanged member and a re
 In a serial world tick, a single ordinary Barrel, Chest or Trapped Chest accepts a complete batch through one face together with the connected content block's actual state change. Each positive credit names a distinct logical slot, its exact preimage and the full component-bearing stack being added. All content participants must belong to the module executing the tick. The Host pins the native inventory, checks sided acceptance and capacity, and commits the batch and all participant changes together. When the caller requests an empty machine, all 27 slots must still be empty at commit, including those not receiving a credit. An unloaded, double or unopened loot chest, stale slot, invalid face, or refused input transfers nothing. Do not retry a rejected batch with successive single-slot writes. Single-slot and linked archive services are independently negotiated and unchanged.
 
 Use `containers::require_paired_mixed_item_batch()` for v2. It also accepts either side of one real reciprocal ordinary or trapped double chest as a single 54-slot receiver, with the native right half followed by the left. A full incoming vector uses one decision and all 54 slots must pass an Empty lock. Both halves stay pinned; a broken, unloaded or unopened peer refuses without paying either half. Version 1 and the separate transfer/debit contracts are unchanged.
+
+### Vertical-catalyst mob hatch (`moddedmc:vertical_catalyst_hatch` v1)
+
+This optional operation is valid only during the submitting module's serial content tick.
+It compares the exact owned machine block, its live incarnation and complete saved NBT,
+plus a loaded vanilla End Rod immediately below it with a vertical facing. The two cells
+and one new, same-package registered living mob share a single native journal decision.
+The caller chooses the registered kind and bounded private state, but not a position,
+UUID, arbitrary neighbor, player or foreign species. The spawn position is the center of
+the lower cell at its block Y. No cell or mob is published on an ordinary refusal.
+
+The host declines protected cells, a crossed border, an active foreign checkpoint, or
+an entity spawn listener, a plugin block-break listener, or a legacy managed cell. A missing table leaves old hosts on their previous
+machine behavior. This is not a general world-edit, dimension transfer, or mob factory.
+
+### Passive inventory credits with a separate receiving face (`moddedmc:adjacent_mixed_item_batch` v1)
+
+Use `containers::require_adjacent_mixed_item_batch()` when a real neighboring block pays for
+insertion through a different side of a receiver. Both directions are measured from the
+receiver: a Capsid below a chest contacts DOWN while requesting the chest's UP inventory.
+Neither argument accepts an unsided value. One of the submitting module's unchanged,
+observed participants must occupy the declared contact position. As in mixed batch v1,
+one decision applies all exact slot credits and participant edits or none. This table
+accepts only a single ordinary chest, trapped chest, or barrel (27 logical slots).
+It does not change `mixed_item_batch` v1/v2, add a generic modded handler, or expose
+double chests through this named operation.
 
 ### Guarded native archive transfers (`moddedmc:guarded_archive_transfer` v1 / v2)
 
@@ -3316,6 +3347,10 @@ One unit of the actual selected or offhand stack pays for the whole change. Crea
 The caller chooses the pattern and handles only successful uses as completed. No arbitrary slot,
 block entity, archive, drop, or new save record is accepted; rollback uses the existing block and
 player checkpoint. Older hosts do not expose this optional operation.
+
+## Fish on dry ground (`moddedmc:fish_ground_flop` v1)
+
+A mod registering a species with a vanilla fish carrier can call `disable_carrier_flop` for that species during registration. On dry ground, the carrier no longer supplies the involuntary upward impulse or plays its flop sound. The host reapplies the policy on load and bucket release. It does not change gravity, unrelated knockback, water travel, breathing, ordinary fish or another mod’s species. A missing interface means the host still uses ordinary carrier behavior.
 
 ## Fish buckets (`moddedmc:fish_buckets` v1)
 
@@ -5151,6 +5186,19 @@ borrows the real player and the exact body bytes only after a successful
 portable pickup has committed. A refused Wrench gesture or restoration
 does not call it. The callback is suited to earned progression and
 feedback, not to funding or replacing the cart again.
+
+## Named mob conversions (`moddedmc:named_mob_conversions` v1)
+
+`mobs::require_named_conversions()` is optional. Its `spawn_with_source_name`
+call creates a registered mob at a live, non-player source mob's actual position
+in the same world. If the source has a custom name, the host copies the full
+text component and its visibility before the replacement is shown. An unnamed
+source stays unnamed; the host does not copy its default display name.
+
+The caller chooses the eligible source and registered destination. This is not
+an atomic exchange: success returns the new entity ID and leaves the original
+alone. Finish the mod-specific setup before discarding the original. Refusal
+does not create a replacement and is distinct from an unavailable interface.
 
 ## Native actor identity (`moddedmc:native_actor_identity` v1)
 

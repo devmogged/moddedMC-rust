@@ -1,0 +1,46 @@
+# EntityFlyingFish.tick decrements glideIn even between glide goal evaluations.
+mods target/mods/alexs-mobs.mmc
+start
+botstart tester
+await 20 \[bot\] joined as tester
+cmd gamerule minecraft:spawn_mobs false
+cmd gamemode creative tester
+cmd tp tester 1025.5 105 1025.5
+cmd forceload add 1025 1025
+await-cmd 30 ^Test passed && execute if loaded 1025 105 1025
+cmd fill 1024 104 1024 1028 104 1029 minecraft:stone
+await 15 Successfully filled|No blocks were filled
+cmd fill 1024 105 1024 1028 108 1029 minecraft:air
+await 15 Successfully filled|No blocks were filled
+bot expect block-within 15 1025 104 1027 minecraft:stone
+await 20 ^\[bot\] expect block ok 1025 104 1027
+cmd tick freeze
+await 10 The game is frozen
+cmd setblock 1025 105 1027 minecraft:water
+cmd summon minecraft:cod 1025.5 105 1027.5 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Health:5f,data:{moddedmc:{mob:"alexsmobs:flying_fish"},"alexsmobs:flying_fish":{state:'{"cooldown":199,"variant":2,"gliding":false,"surface":[17.5,64.5,17.5],"glide":[32.5,64.5,32.5],"swim_target":null}'}}}
+await-cmd 10 cooldown\\?":199 && data get entity @e[type=alexsmobs:flying_fish,limit=1] data."alexsmobs:flying_fish".state
+# The first active ticks also deliver the suspended spawn packet to the bot.
+cmd tick sprint 40t
+await 40 commands\.tick\.sprint\.report
+await-cmd 5 cooldown\\?":159 && data get entity @e[type=alexsmobs:flying_fish,limit=1] data."alexsmobs:flying_fish".state
+cmd gamemode survival tester
+bot hotbar 0
+cmd item replace entity tester hotbar.0 with minecraft:water_bucket
+await-cmd 10 following entity data: "minecraft:water_bucket" && data get entity tester Inventory[{Slot:0b}].id
+# A server-side selector can match before the bot has received the spawn.
+bot expect entity-within 15 minecraft:cod near 1025.5 105 1027.5 within 5 count 1
+await 20 ^\[bot\] expect entity ok minecraft:cod .*\(1 visible\)
+bot use-entity cod 1025.5 105 1027.5 main
+await-cmd 10 following entity data: "alexsmobs:flying_fish_bucket" && data get entity tester Inventory[{Slot:0b}].id
+await-cmd 10 ^Test passed && execute unless entity @e[type=alexsmobs:flying_fish]
+cmd setblock 1025 105 1027 minecraft:air
+bot look 0 39
+bot use-item main
+await-cmd 10 following entity data: "minecraft:bucket" && data get entity tester Inventory[{Slot:0b}].id
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=alexsmobs:flying_fish]
+# The colour survives capture, the old route and cooldown do not.
+await-cmd 5 cooldown\\?":(?:[5-9][0-9]|1[01][0-9]|12[0-4]),.*variant\\?":2,.*gliding\\?":false,.*surface\\?":null,.*glide\\?":null,.*swim_target\\?":null && data get entity @e[type=alexsmobs:flying_fish,limit=1] data."alexsmobs:flying_fish".state
+cmd tick unfreeze
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

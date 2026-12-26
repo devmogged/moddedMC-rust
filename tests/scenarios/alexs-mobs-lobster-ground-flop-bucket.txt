@@ -1,0 +1,33 @@
+# EntityLobster.saveToBucketTag/loadFromBucketTag: rare white lobster must not reroll.
+# Seed variant 5 (one in ~100,000 naturally); use actual Survival clicks for both transfers.
+mods target/mods/alexs-mobs.mmc
+datapack tests/fixtures/alexs-mobs-dry-fish-observer fish-flop-controls
+start
+steps alexs-mobs-lobster-bucket-arena
+cmd setblock 1025 105 1027 minecraft:water
+cmd summon alexsmobs:lobster 1025.5 105 1027.5 {PersistenceRequired:1b,Health:4f,CustomName:{text:"Pearl"},data:{"alexsmobs:lobster_variant":{variant:5b}}}
+steps alexs-mobs-lobster-fill-bucket
+reject (?i)panic|panicked|\[bot\] error
+bot quit
+stop
+start
+steps alexs-mobs-lobster-release-bucket
+# Move only the bucket-released actor to the dry pen; do not set its motion, groundedness or AI.
+cmd tag @e[nbt={data:{moddedmc:{mob:"alexsmobs:lobster"}}},limit=1] add GroundFish
+cmd gamemode spectator tester
+cmd tp tester 1033.5 186 1031.5
+await 20 \[bot\] teleported to .*1033\.5.*1031\.5
+await-cmd 20 ^Test passed && execute if loaded 1030 185 1030
+cmd fill 1025 185 1025 1038 185 1038 minecraft:stone
+cmd fill 1025 186 1025 1038 191 1038 minecraft:air
+cmd fill 1027 186 1027 1033 188 1033 minecraft:glass hollow
+cmd tick freeze
+await 10 The game is frozen
+cmd tp @e[tag=GroundFish,limit=1] 1030.5 187.0 1030.5
+cmd attribute @e[tag=GroundFish,limit=1] minecraft:movement_speed base set 0
+await-cmd 10 ^Test passed && execute as @e[tag=GroundFish,nbt={FromBucket:1b},limit=1] at @s if block ~ ~ ~ minecraft:air if block ~ ~-1 ~ minecraft:glass
+cmd scoreboard objectives add flp dummy
+steps alexs-mobs-lobster-ground-observation
+cmd tick unfreeze
+bot quit
+stop

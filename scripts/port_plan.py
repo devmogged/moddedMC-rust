@@ -611,9 +611,25 @@ def factory_checks(outputs, events):
             action = (events.get("actions", {}).get(handler, {})
                       if evidence != "stale" and status != "ambiguous" and not sdk_review else {})
             module = events.get("modules", {}).get(hook["owner"])
+            default = port_hooks.module_default(module)
+            native = triage.get("native_operation")
+            if native or "native_operation" in action:
+                # A named source assertion may refine a positive exact link,
+                # but must not bypass the shared activity/evidence/SDK gates.
+                if (status == "linked" and evidence == "linked"
+                        and activity in {"default_on", "unknown"}
+                        and default in {"default_on", "unknown"}
+                        and triage["kinds"] == ["override"] and not sdk_review
+                        and native and native == action.get("native_operation")
+                        and action.get("scenarios")):
+                    sdk = [native]
+                else:
+                    # Do not attach checks for an unproven named operation to a generic alias.
+                    action = {}
+                    if status == "linked":
+                        status = "unlinked"
             checks[key] = dict(status=status, handler=handler, sdk=[] if sdk_review else sdk,
-                               activity=activity, evidence=evidence,
-                               module_default=port_hooks.module_default(module), **action)
+                               activity=activity, evidence=evidence, module_default=default, **action)
             if sdk_review:
                 checks[key]["sdk_review"] = sdk_review
         output["checks"] = checks
@@ -650,6 +666,7 @@ def _build(data, native, entries):
         event_counts = Counter(hook["kind"] for hook in events["hooks"])
         event_counts.update(hook["phase"] for hook in events["hooks"] if "phase" in hook)
         event_counts["triage"] = port_hooks.triage_counts(events)
+        event_counts["sites"] = events["triage"]
         event_counts["modules"] = len(events["modules"])
         event_counts["config"] = sum(map(len, events["config"].values()))
         if "actions" in events:
@@ -759,6 +776,22 @@ def summary(report, limit):
         print(f"{len(row['items']['supported']):5} {len(row['blocks']['supported']):6} {len(row['crops']['supported']):5} "
               f"{len(row['entities']['supported']):4} {len(row['entities']['eggs']):4} {row['goals']['supported']:5} "
               f"{ready:5} {data.total()-ready:6}  {source} -> {port}")
+        tasks = [(site, task) for site, task in row["hooks"].get("sites", {}).items()
+                 if (task.get("mechanic") and not task["mechanic"]["checked"]) or task.get("name_only_scenarios")]
+        if tasks:
+            print(f"    {len(tasks)} handler review leads (not test results).")
+            for site, task in tasks[:limit]:
+                print(f"      {site} [{task['activity']}/{task['evidence']}]")
+                if gap := task.get("mechanic"):
+                    print(f"        MECHANICS.md:{gap['line']} {gap['heading']} / {gap['label']}")
+                if native := task.get("native_operation"):
+                    print("        Reviewed SDK operation: " + native)
+                elif task["operations"]:
+                    print("        SDK candidates: " + ", ".join(task["operations"]))
+                if task.get("scenarios"):
+                    print("        Linked scenarios: " + ", ".join(task["scenarios"]))
+                if task.get("name_only_scenarios"):
+                    print("        Name matches only: " + ", ".join(task["name_only_scenarios"]))
         refs = row["registry_references"]
         if refs and refs["missing"]:
             print(f"    {len(refs['missing'])} native references need review against the engine registries.")

@@ -1,0 +1,75 @@
+# Cold reload with three genuinely registered Bison. All see the same snowfall.
+# The port stores its coat flags in UTF-8 JSON, exposed by /data as NBT bytes.
+# Below, the byte sequences are the literal fields "snowy":true or false
+# and "permanent_snow":true, not an assumed vanilla cow skin.
+mods target/mods/alexs-mobs.mmc
+start frozen
+cmd gamerule minecraft:spawn_mobs false
+botstart ranger
+await 30 \[bot\] joined as ranger
+cmd gamemode creative ranger
+cmd tp ranger 1030.5 260 1028.5
+cmd forceload add 1030 1030
+await-cmd 35 ^Test passed && execute if loaded 1030 260 1030
+cmd fill 1024 259 1024 1039 259 1039 minecraft:stone
+cmd fill 1024 260 1024 1039 278 1039 minecraft:air
+cmd fillbiome 1024 248 1024 1039 271 1039 minecraft:taiga
+cmd gamerule minecraft:advance_weather false
+cmd weather rain 99999
+cmd tick sprint 40t
+await 25 commands\.tick\.sprint\.report
+cmd fill 1034 265 1034 1038 265 1038 minecraft:stone
+cmd summon alexsmobs:bison 1036.5 260 1036.5 {NoAI:1b,PersistenceRequired:1b,Tags:["PlayerCoat"]}
+cmd summon alexsmobs:bison 1030.5 260 1030.5 {NoAI:1b,PersistenceRequired:1b,Tags:["HotBison"]}
+cmd summon alexsmobs:bison 1036.5 260 1030.5 {NoAI:1b,PersistenceRequired:1b,Tags:["ColdBison"]}
+cmd tick sprint 2t
+await 25 commands\.tick\.sprint\.report
+await-cmd 6 34b, 115b, 110b, 111b, 119b, 121b, 34b, 58b, 116b, 114b, 117b, 101b && data get entity @e[tag=HotBison,limit=1] data.moddedmc.state
+await-cmd 6 34b, 115b, 110b, 111b, 119b, 121b, 34b, 58b, 116b, 114b, 117b, 101b && data get entity @e[tag=ColdBison,limit=1] data.moddedmc.state
+# A third Bison stays dry below a small roof. In Survival, apply snow by hand.
+await-cmd 5 34b, 115b, 110b, 111b, 119b, 121b, 34b, 58b, 102b, 97b, 108b, 115b, 101b && data get entity @e[tag=PlayerCoat,limit=1] data.moddedmc.state
+cmd tp ranger 1036.5 260 1034.25
+bot expect entity-within 15 minecraft:cow near 1036.5 260 1036.5 within 1 count 1
+await 20 ^\[bot\] expect entity ok minecraft:cow
+cmd gamemode survival ranger
+bot hotbar 0
+cmd item replace entity ranger hotbar.0 with minecraft:snow 2
+await-cmd 6 following entity data: 2$ && data get entity ranger Inventory[{Slot:0b}].count
+bot use-entity cow 1036.5 260 1036.5 main
+await-cmd 6 following entity data: 1$ && data get entity ranger Inventory[{Slot:0b}].count
+await-cmd 6 34b, 112b, 101b, 114b, 109b, 97b, 110b, 101b, 110b, 116b, 95b, 115b, 110b, 111b, 119b, 34b, 58b, 116b, 114b, 117b, 101b && data get entity @e[tag=PlayerCoat,limit=1] data.moddedmc.state
+cmd fill 1034 265 1034 1038 265 1038 minecraft:air
+cmd data merge entity @e[tag=PlayerCoat,limit=1] {Fire:199s}
+await-cmd 6 following entity data: 199s$ && data get entity @e[tag=PlayerCoat,limit=1] Fire
+cmd gamemode creative ranger
+cmd data merge entity @e[tag=HotBison,limit=1] {Fire:199s}
+await-cmd 6 following entity data: 199s$ && data get entity @e[tag=HotBison,limit=1] Fire
+# Move the observer away before saving. Let weather settle on the new server
+# before the animals load; otherwise even the snow-only control can lose its coat.
+cmd forceload remove 1030 1030
+cmd tp ranger 0.5 260 0.5
+await-cmd 10 following entity data: 0.5d$ && data get entity ranger Pos[0]
+bot quit
+stop
+start frozen
+botstart ranger
+await 30 \[bot\] joined as ranger
+await-cmd 5 following entity data: 0.5d$ && data get entity ranger Pos[0]
+cmd weather rain 99999
+cmd tick sprint 80t
+await 30 commands\.tick\.sprint\.report
+cmd tp ranger 1030.5 260 1028.5
+await-cmd 30 ^Test passed && execute if entity @e[tag=HotBison,type=alexsmobs:bison] if entity @e[tag=ColdBison,type=alexsmobs:bison]
+await-cmd 6 following entity data: 199s$ && data get entity @e[tag=HotBison,limit=1] Fire
+# Returning entities can be visible before their chunk ticks. Require real fire progress
+# from 199 while still burning, within this bounded twelve-step window.
+cmd tick step 12
+wait 1
+await-cmd 6 following entity data: (?:18[7-9]|19[0-8])s$ && data get entity @e[tag=HotBison,limit=1] Fire
+await-cmd 6 following entity data: (?:18[7-9]|19[0-8])s$ && data get entity @e[tag=PlayerCoat,limit=1] Fire
+await-cmd 6 34b, 115b, 110b, 111b, 119b, 121b, 34b, 58b, 116b, 114b, 117b, 101b && data get entity @e[tag=PlayerCoat,limit=1] data.moddedmc.state
+await-cmd 6 34b, 115b, 110b, 111b, 119b, 121b, 34b, 58b, 116b, 114b, 117b, 101b && data get entity @e[tag=ColdBison,limit=1] data.moddedmc.state
+await-cmd 6 34b, 115b, 110b, 111b, 119b, 121b, 34b, 58b, 102b, 97b, 108b, 115b, 101b && data get entity @e[tag=HotBison,limit=1] data.moddedmc.state
+reject-log (?i)panicked|failed to register|\[bot\] error
+bot quit
+stop

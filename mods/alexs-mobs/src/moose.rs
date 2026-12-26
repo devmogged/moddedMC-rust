@@ -273,6 +273,25 @@ fn push(e: Entity<'_>, from: [f64; 3], strength: f64, vertical: f64) {
         });
     }
 }
+// MooseAIJostle: only the approach uses navigation. At close range the
+// movement controller works in local coordinates, relative to the opponent.
+#[derive(Debug, PartialEq)]
+enum JostleMotion {
+    Approach,
+    BackOff,
+    Strafe(f32),
+}
+
+fn jostle_motion(distance: f64, direction: bool) -> JostleMotion {
+    if distance < 4. {
+        JostleMotion::BackOff
+    } else if distance > 4.5 {
+        JostleMotion::Approach
+    } else {
+        JostleMotion::Strafe(if direction { -0.2 } else { 0.2 })
+    }
+}
+
 fn eligible(mob: Entity<'_>, s: &State) -> bool {
     !baby(mob)
         && s.jostle_ready()
@@ -456,36 +475,20 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
                     return false;
                 };
                 if phase == goal_phase::TICK {
-                    // MooseAIJostle.java:77-132. Navigation substitutes for native MoveControl.strafe.
                     ai.look_at(mob, t.position);
                     let dx = v.position[0] - t.position[0];
                     let dz = v.position[2] - t.position[2];
-                    let d = dx.hypot(dz);
-                    if d > 4.5 {
-                        ai.walk_to(mob, t.position, 1.);
-                    } else if d > 0. {
-                        ai.stop(mob);
-                        if d < 4. {
-                            ai.walk_to(
-                                mob,
-                                [
-                                    v.position[0] + dx / d,
-                                    v.position[1],
-                                    v.position[2] + dz / d,
-                                ],
-                                0.5,
-                            );
-                        } else {
-                            let side = if s.direction { -1. } else { 1. };
-                            ai.walk_to(
-                                mob,
-                                [
-                                    v.position[0] - dz / d * side,
-                                    v.position[1],
-                                    v.position[2] + dx / d * side,
-                                ],
-                                0.2,
-                            );
+                    match jostle_motion(dx.hypot(dz), s.direction) {
+                        JostleMotion::Approach => {
+                            ai.walk_to(mob, t.position, 1.);
+                        }
+                        JostleMotion::BackOff => {
+                            ai.stop(mob);
+                            ai.strafe(mob, -0.5, 0.);
+                        }
+                        JostleMotion::Strafe(side) => {
+                            ai.stop(mob);
+                            ai.strafe(mob, 0., side);
                             if random(55) == 0 && v.on_ground {
                                 push(mob, t.position, 0.2, 0.3);
                             }
@@ -559,6 +562,34 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     })
     .unwrap_or(false)
 }
+// RenderMoose uses the same adult-antler predicate independently for the
+// base and the optional snow layer. A calf never wears the antlered textures.
+fn coat_keys(antlered: bool, snowy: bool, calf: bool) -> (&'static str, &'static str) {
+    match (antlered && !calf, snowy) {
+        (true, true) => ("antlered", "snowy_antlered"),
+        (true, false) => ("antlered", ""),
+        (false, true) => ("", "snowy"),
+        (false, false) => ("", ""),
+    }
+}
+
+fn publish_visual(world: World<'_>, mob: Entity<'_>, state: &State) {
+    let (variant, overlay) = coat_keys(state.antlered, state.snowy, baby(mob));
+    let pose = if state.attack_frame > 0 {
+        "attack"
+    } else if state.grass_frame > 0 {
+        "eat_grass"
+    } else {
+        ""
+    };
+    if let Ok(presentation) = mobs::require_presentation() {
+        presentation.set(world, mob, pose, variant);
+    }
+    if let Ok(client) = moddedmc_api::client_presentation::require() {
+        client.set_mob_overlay(world, mob, overlay);
+    }
+}
+
 pub fn tick(world: World<'_>, mob: Entity<'_>) {
     let (Ok(ai), Ok(es), Some(v)) = (mob_ai::require(), entities::require(), mob.view()) else {
         return;
@@ -675,6 +706,7 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
         }
     }
     s.save(mob);
+    publish_visual(world, mob, &s);
 }
 pub fn interact(click: &mut UseMob<'_>) -> UseResult {
     let (Some(mob), Some(player), Ok(m), Some(raw)) =
@@ -743,6 +775,7 @@ pub fn interact(click: &mut UseMob<'_>) -> UseResult {
     } else {
         return UseResult::Pass;
     };
+    publish_visual(click.world, mob, &s);
     if let Ok(fx) = effects::require() {
         fx.play_sound(click.world, v.position, sound, 0, 1., 1.);
         fx.emit_game_event(
@@ -760,6 +793,8 @@ fn death(_: World<'_>, mob: Entity<'_>) {
     }
 }
 pub fn require() -> Result<(), InterfaceUnavailable> {
+    mobs::require_presentation()?;
+    moddedmc_api::client_presentation::require()?;
     content::require()?.require_extension(content::WorldExtension::LocalSnow)?;
     entities::require()?.require_extension(entities::EntitiesExtension::IncomingDamage)?;
     entities::require()?.require_extension(entities::EntitiesExtension::PlayerInventory)?;
@@ -848,4 +883,29 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         "alexsmobs:moose_hurt",
         "minecraft:entity.cow.step",
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{JostleMotion::*, jostle_motion};
+
+    #[test]
+    fn snowy_coat_is_an_overlay_and_calves_never_show_antlers() {
+        use super::coat_keys;
+        assert_eq!(coat_keys(true, true, false), ("antlered", "snowy_antlered"));
+        assert_eq!(coat_keys(true, false, false), ("antlered", ""));
+        for (antlered, calf) in [(false, false), (true, true), (false, true)] {
+            assert_eq!(coat_keys(antlered, true, calf), ("", "snowy"));
+            assert_eq!(coat_keys(antlered, false, calf), ("", ""));
+        }
+    }
+
+    #[test]
+    fn jostling_strafes_inclusively_at_both_spacing_limits() {
+        assert_eq!(jostle_motion(0., false), BackOff);
+        assert_eq!(jostle_motion(3.99, true), BackOff);
+        assert_eq!(jostle_motion(4., false), Strafe(0.2));
+        assert_eq!(jostle_motion(4.5, true), Strafe(-0.2));
+        assert_eq!(jostle_motion(4.51, false), Approach);
+    }
 }

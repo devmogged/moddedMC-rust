@@ -9,11 +9,12 @@ use moddedmc_api::{
     items::{self, Item},
     mobs,
     native_entity::{Event, Phase},
-    stacks,
+    stacks, villager_trades,
 };
 use serde::{Deserialize, Serialize};
 
 pub const ITEM: &str = "alexsmobs:echolocator";
+const AMBERGRIS: &str = "alexsmobs:ambergris";
 const CLICK: &str = "alexsmobs:cachalot_whale_click";
 
 pub(super) fn factory_payload() -> Option<Vec<u8>> {
@@ -314,6 +315,7 @@ pub(super) fn require() -> Result<(), InterfaceUnavailable> {
         content::require()?.require_extension(extension)?;
     }
     stacks::require()?.require_damage()?;
+    villager_trades::require()?;
     Ok(())
 }
 
@@ -342,13 +344,29 @@ pub(super) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
     items::require_defaults().map_err(missing)?.add_item(
         reg,
         &Item {
-            id: "alexsmobs:ambergris",
+            id: AMBERGRIS,
             display_name: "Ambergris",
             carrier: "minecraft:paper",
             model: "minecraft:item/clay_ball",
         },
         &fastnbt::to_bytes(&ambergris_defaults())
             .map_err(|_| RegistrationError::InvalidDefinition)?,
+    )?;
+    // ServerEvents.onTradeSetup passes 20 as the emerald OUTPUT count
+    // to EmeraldsForItemsTrade. The apprentice buys one piece of ambergris.
+    villager_trades::require().map_err(missing)?.register(
+        reg,
+        &villager_trades::Trade {
+            profession: "fisherman",
+            level: 2,
+            cost: AMBERGRIS,
+            cost_count: 1,
+            result: "minecraft:emerald",
+            result_count: 20,
+            max_uses: 3,
+            xp: 4,
+            price_multiplier: 0.05,
+        },
     )?;
     items.add_item(
         reg,

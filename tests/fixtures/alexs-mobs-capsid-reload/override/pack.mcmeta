@@ -1,0 +1,13 @@
+{
+  "pack": {
+    "description": "Reviewed Capsid same-ID recipe override",
+    "min_format": [
+      97,
+      1
+    ],
+    "max_format": [
+      97,
+      1
+    ]
+  }
+}

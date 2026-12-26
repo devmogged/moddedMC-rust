@@ -8367,6 +8367,31 @@ pub struct MixedItemBatchV1 {
 /// ordinary reciprocal double chest. V1 still accepts only a 27-slot receiver.
 pub type MixedItemBatchV2 = MixedItemBatchV1;
 
+/// Optional passive-inventory batch. Contact and container view are separate
+/// directions measured from the receiver. No unsided view is accepted.
+pub const ADJACENT_MIXED_ITEM_BATCH: &str = "moddedmc:adjacent_mixed_item_batch";
+
+/// Atomic credits to one 27-slot vanilla receiver from a physically touching owned payer.
+#[repr(C)]
+pub struct AdjacentMixedItemBatchV1 {
+    /// Byte length of this table.
+    pub size: usize,
+    /// One actual touching payer and one selected receiver face. Match exact
+    /// slot preimages and owned content cells in a single durable decision.
+    pub compare: unsafe extern "C" fn(
+        WorldRef,
+        Pos,
+        u8,
+        u8,
+        u32,
+        bool,
+        *const MixedItemCredit,
+        usize,
+        *const ContentEntityEdit,
+        usize,
+    ) -> bool,
+}
+
 pub const GUARDED_ARCHIVE_TRANSFER: &str = "moddedmc:guarded_archive_transfer";
 
 /// Settle one native inventory slot and a saved archive under a loaded carrier guard.
@@ -9269,6 +9294,18 @@ pub struct PlayerItemTransactionV1 {
 }
 
 pub const ATOMIC_GIVE: &str = "moddedmc:atomic_give";
+
+/// Optional serial-machine recipe for one owned cell and the vertical End Rod below it.
+pub const VERTICAL_CATALYST_HATCH: &str = "moddedmc:vertical_catalyst_hatch";
+
+/// Version-one table for one exact owned block and adjacent catalyst payment.
+#[repr(C)]
+pub struct VerticalCatalystHatchV1 {
+    /// Complete table size in bytes.
+    pub size: usize,
+    /// Compare before-images and atomically publish the submitting package's registered mob.
+    pub settle: unsafe extern "C" fn(WorldRef, *const OutputCellGuard, u32, Str, Str) -> bool,
+}
 
 pub const ARCHIVE_DROPS: &str = "moddedmc:archive_drops";
 
@@ -10743,6 +10780,19 @@ pub struct BlockDisplaysV1Offset {
 
 pub const MOBS: &str = "moddedmc:mobs";
 
+/// Optional: create a registered conversion target while preserving the source's authored name.
+pub const NAMED_MOB_CONVERSIONS: &str = "moddedmc:named_mob_conversions";
+
+/// Optional v1 table for spawning a registered mob with the source mob’s current
+/// name component and name visibility, without changing or removing the source.
+#[repr(C)]
+pub struct NamedMobConversionsV1 {
+    pub size: usize,
+    /// The source must be a live non-player mob in the supplied world. The fresh
+    /// registered mob is created at its actual position. Nothing removes the source.
+    pub spawn_with_source_name: unsafe extern "C" fn(WorldRef, Str, EntityRef) -> i32,
+}
+
 /// A base attribute value for a mod mob, such as `minecraft:max_health` 40.
 #[repr(C)]
 #[derive(Clone, Copy, Debug)]
@@ -11613,6 +11663,18 @@ pub struct MobStorageV2 {
     /// Queue one collision-checked living entity with the archive edit in one durable decision.
     pub restore_archive:
         unsafe extern "C" fn(WorldRef, Str, Str, Vec3, f32, *const OutputArchiveEdit) -> bool,
+}
+
+/// Optional per-species opt-out from a fish carrier's dry-ground impulse.
+pub const FISH_GROUND_FLOP: &str = "moddedmc:fish_ground_flop";
+
+/// Registration-only overrides of an owned species' inherited dry-land fish behavior.
+#[repr(C)]
+pub struct FishGroundFlopV1 {
+    /// Number of bytes in this interface table.
+    pub size: usize,
+    /// During registration only. The named fish-carried mob must belong to the caller.
+    pub disable_carrier_flop: unsafe extern "C" fn(Reg, Str) -> i32,
 }
 
 pub const FISH_BUCKETS: &str = "moddedmc:fish_buckets";

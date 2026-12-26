@@ -101,6 +101,106 @@ impl StatefulGoal for Bottom {
     }
 }
 
+// BottomFeederAIWander targets the *floor*, not a random water cell
+// above it like AnimalAISwimBottom. The turtle uses the same floor test.
+fn floor_cell(
+    mut p: Pos,
+    air: impl Fn(Pos) -> bool,
+    water: impl Fn(Pos) -> bool,
+    dry: impl Fn(Pos) -> bool,
+    occludes: impl Fn(Pos) -> bool,
+) -> Option<[f64; 3]> {
+    while p.y > 1 && (air(p) || water(p)) {
+        p.y -= 1;
+    }
+    (water(p.offset(0, 1, 0)) && dry(p) && occludes(p)).then(|| p.center())
+}
+
+pub(super) fn seafloor(world: World<'_>, at: Pos) -> Option<[f64; 3]> {
+    floor_cell(
+        at,
+        |p| {
+            matches!(
+                super::pack5::block_at(world, p).as_deref(),
+                Some("minecraft:air" | "minecraft:cave_air" | "minecraft:void_air")
+            )
+        },
+        |p| world.is_water(p),
+        |p| world.fluid_id(p).as_deref() == Some("minecraft:empty"),
+        |p| world.block_can_occlude(p) == Some(true),
+    )
+}
+
+fn feeding_target(
+    origin: Pos,
+    mut draw: impl FnMut(i32) -> Option<i32>,
+    floor: impl Fn(Pos) -> Option<[f64; 3]>,
+) -> Option<[f64; 3]> {
+    let mut selected = None;
+    // Four-argument BottomFeederAIWander defaults to range five. The release
+    // makes all 15 attempts even after a success and keeps the last valid one.
+    for _ in 0..15 {
+        let p = origin.offset(draw(5)? - 2, 3, draw(5)? - 2);
+        if let Some(target) = floor(p) {
+            selected = Some(target);
+        }
+    }
+    selected
+}
+
+#[derive(Default)]
+pub(crate) struct BottomFeeder(Bottom);
+
+impl StatefulGoal for BottomFeeder {
+    fn can_start(&mut self, world: World<'_>, mob: Entity<'_>) -> bool {
+        let (Ok(m), Ok(ai)) = (mobs::require(), mob_ai::require()) else {
+            return false;
+        };
+        let Some((speed, wet_interval, dry_interval)) =
+            m.kind(mob).and_then(Self::release_parameters)
+        else {
+            return false;
+        };
+        let wet = mob.flags() & abi::ENTITY_IN_WATER != 0;
+        let interval = if wet { wet_interval } else { dry_interval };
+        if !m.passengers(mob).is_empty()
+            || ai.idle_ticks(mob).is_none_or(|ticks| ticks >= 100)
+            || mob.combat_random_int((interval + 1) / 2) != Some(0)
+        {
+            return false;
+        }
+        let destination = if wet {
+            let Some(view) = mob.view() else {
+                return false;
+            };
+            feeding_target(
+                Pos::from_coords(view.position),
+                |n| mob.combat_random_int(n),
+                |p| seafloor(world, p),
+            )
+        } else {
+            ai.random_ground_position(mob, 10, 7, false)
+        };
+        let Some(destination) = destination else {
+            return false;
+        };
+        self.0 = Bottom { destination, speed };
+        true
+    }
+
+    fn should_continue(&mut self, world: World<'_>, mob: Entity<'_>) -> bool {
+        self.0.should_continue(world, mob)
+    }
+
+    fn start(&mut self, world: World<'_>, mob: Entity<'_>) {
+        self.0.start(world, mob);
+    }
+
+    fn stop(&mut self, world: World<'_>, mob: Entity<'_>) {
+        self.0.stop(world, mob);
+    }
+}
+
 #[derive(Default)]
 pub(crate) struct Ranged {
     destination: [f64; 3],
@@ -186,6 +286,44 @@ impl StatefulGoal for Ranged {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn bottom_feeders_need_water_over_an_occluding_fluid_free_floor() {
+        let start = Pos { x: 2, y: 13, z: -5 };
+        let sample = |wet: bool, dry: bool, opaque: bool| {
+            floor_cell(
+                start,
+                |p| p.y > 10,
+                |p| wet && (4..=10).contains(&p.y),
+                |_| dry,
+                |_| opaque,
+            )
+        };
+        assert_eq!(sample(true, true, true), Some([2.5, 3.5, -4.5]));
+        assert_eq!(sample(false, true, true), None);
+        assert_eq!(sample(true, false, true), None);
+        assert_eq!(sample(true, true, false), None);
+    }
+
+    #[test]
+    fn lobster_samples_all_columns_and_keeps_last_valid_floor() {
+        let mut draws = 0;
+        let target = feeding_target(
+            Pos { x: -3, y: 27, z: 2 },
+            |bound| {
+                assert_eq!(bound, 5);
+                draws += 1;
+                Some(match draws {
+                    1 | 2 => 0,
+                    27 | 28 => 4,
+                    _ => 2,
+                })
+            },
+            |p| (p.x != -3).then(|| p.center()),
+        );
+        assert_eq!(draws, 30);
+        assert_eq!(target, Some([-0.5, 30.5, 4.5]));
+    }
 
     #[test]
     fn swimming_stops_at_the_first_blocked_water_cell() {

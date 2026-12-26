@@ -1,0 +1,102 @@
+# Capsid below furnace uses the upstairs block's UP input (not its DOWN output).
+# Positive, partial-fit, wrong-face fuel, and active-recipe controls.
+mods target/mods/alexs-mobs.mmc
+start
+botstart tester
+await 30 \[bot\] joined as tester
+cmd op tester
+cmd gamemode survival tester
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:random_tick_speed 0
+cmd tp tester 1025.5 185 1037.5
+cmd forceload add 1024 1024 1039 1039
+await-cmd 40 ^Test passed$ && execute if loaded 1024 184 1024 if loaded 1039 184 1039
+cmd fill 1024 184 1024 1039 184 1039 minecraft:stone
+cmd setblock 1030 185 1026 alexsmobs:capsid[facing=west]
+cmd setblock 1030 186 1026 minecraft:blast_furnace
+cmd setblock 1030 185 1029 alexsmobs:capsid[facing=west]
+cmd setblock 1030 186 1029 minecraft:furnace{Items:[{Slot:0b,id:"minecraft:raw_iron",count:63,components:{"minecraft:custom_data":{CapsidFurnace:72}}}]}
+cmd setblock 1030 185 1032 alexsmobs:capsid[facing=west]
+cmd setblock 1030 186 1032 minecraft:smoker{Items:[{Slot:0b,id:"minecraft:potato",count:1}]}
+cmd setblock 1030 185 1035 alexsmobs:capsid[facing=west]
+cmd setblock 1030 186 1035 minecraft:furnace
+cmd tick freeze
+await 15 The game is frozen
+bot hotbar 0
+cmd tp tester 1028.5 185 1026.5
+cmd execute positioned 1028.5 185 1026.5 if entity @a[name=tester,distance=..0.25]
+await-all 20 \[bot\] teleported to .*x: 1028\.5, y: 185(?:\.0)?, z: 1026\.5 && ^Test passed\. Count: 1$
+bot expect block-within 15 1030 184 1026 minecraft:stone
+await 18 \[bot\] expect block ok 1030 184 1026
+cmd item replace entity tester hotbar.0 with minecraft:raw_iron[minecraft:custom_data={CapsidFurnace:71}] 2
+await-cmd 15 ^Test passed$ && execute if data entity tester {SelectedItemSlot:0} if data entity tester Inventory[{Slot:0b,id:"minecraft:raw_iron",count:2,components:{"minecraft:custom_data":{CapsidFurnace:71}}}]
+bot use 1030 185 1026 west
+await-cmd 15 ^Test passed$ && execute if data entity tester Inventory[{Slot:0b,id:"minecraft:raw_iron",count:1,components:{"minecraft:custom_data":{CapsidFurnace:71}}}] if data block 1030 185 1026 {stack:{id:"minecraft:raw_iron",count:1,components:{"minecraft:custom_data":{CapsidFurnace:71}}}}
+bot use 1030 185 1026 west
+await-cmd 15 ^Test passed$ && execute unless data entity tester Inventory[{Slot:0b}] if data block 1030 185 1026 {stack:{id:"minecraft:raw_iron",count:2,components:{"minecraft:custom_data":{CapsidFurnace:71}}}}
+cmd tp tester 1028.5 185 1029.5
+cmd execute positioned 1028.5 185 1029.5 if entity @a[name=tester,distance=..0.25]
+await-all 20 \[bot\] teleported to .*x: 1028\.5, y: 185(?:\.0)?, z: 1029\.5 && ^Test passed\. Count: 1$
+bot expect block-within 15 1030 184 1029 minecraft:stone
+await 18 \[bot\] expect block ok 1030 184 1029
+cmd item replace entity tester hotbar.0 with minecraft:raw_iron[minecraft:custom_data={CapsidFurnace:72}] 2
+await-cmd 15 ^Test passed$ && execute if data entity tester {SelectedItemSlot:0} if data entity tester Inventory[{Slot:0b,id:"minecraft:raw_iron",count:2,components:{"minecraft:custom_data":{CapsidFurnace:72}}}]
+bot use 1030 185 1029 west
+await-cmd 15 ^Test passed$ && execute if data entity tester Inventory[{Slot:0b,id:"minecraft:raw_iron",count:1,components:{"minecraft:custom_data":{CapsidFurnace:72}}}] if data block 1030 185 1029 {stack:{id:"minecraft:raw_iron",count:1,components:{"minecraft:custom_data":{CapsidFurnace:72}}}}
+bot use 1030 185 1029 west
+await-cmd 15 ^Test passed$ && execute unless data entity tester Inventory[{Slot:0b}] if data block 1030 185 1029 {stack:{id:"minecraft:raw_iron",count:2,components:{"minecraft:custom_data":{CapsidFurnace:72}}}}
+cmd tp tester 1028.5 185 1032.5
+cmd execute positioned 1028.5 185 1032.5 if entity @a[name=tester,distance=..0.25]
+await-all 20 \[bot\] teleported to .*x: 1028\.5, y: 185(?:\.0)?, z: 1032\.5 && ^Test passed\. Count: 1$
+bot expect block-within 15 1030 184 1032 minecraft:stone
+await 18 \[bot\] expect block ok 1030 184 1032
+cmd item replace entity tester hotbar.0 with minecraft:coal[minecraft:custom_data={CapsidFurnace:73}] 1
+await-cmd 15 ^Test passed$ && execute if data entity tester {SelectedItemSlot:0} if data entity tester Inventory[{Slot:0b,id:"minecraft:coal",count:1,components:{"minecraft:custom_data":{CapsidFurnace:73}}}]
+bot use 1030 185 1032 west
+await-cmd 15 ^Test passed$ && execute unless data entity tester Inventory[{Slot:0b}] if data block 1030 185 1032 {stack:{id:"minecraft:coal",count:1,components:{"minecraft:custom_data":{CapsidFurnace:73}}}}
+cmd tp tester 1028.5 185 1035.5
+cmd execute positioned 1028.5 185 1035.5 if entity @a[name=tester,distance=..0.25]
+await-all 20 \[bot\] teleported to .*x: 1028\.5, y: 185(?:\.0)?, z: 1035\.5 && ^Test passed\. Count: 1$
+bot expect block-within 15 1030 184 1035 minecraft:stone
+await 18 \[bot\] expect block ok 1030 184 1035
+cmd item replace entity tester hotbar.0 with minecraft:cod[minecraft:custom_data={CapsidFurnace:74}] 1
+await-cmd 15 ^Test passed$ && execute if data entity tester {SelectedItemSlot:0} if data entity tester Inventory[{Slot:0b,id:"minecraft:cod",count:1,components:{"minecraft:custom_data":{CapsidFurnace:74}}}]
+bot use 1030 185 1035 west
+await-cmd 15 ^Test passed$ && execute unless data entity tester Inventory[{Slot:0b}] if data block 1030 185 1035 {stack:{id:"minecraft:cod",count:1,components:{"minecraft:custom_data":{CapsidFurnace:74}}}}
+cmd tp tester 1025.5 185 1037.5
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 15 ^Test passed$ && execute if data block 1030 185 1026 {stack:{id:"minecraft:raw_iron",count:2,components:{"minecraft:custom_data":{CapsidFurnace:71}}}} unless data block 1030 186 1026 Items[0]
+# The upper block stays a furnace; rotating it must not reset the rise.
+cmd setblock 1030 186 1026 minecraft:blast_furnace[facing=east]
+await-cmd 15 ^Test passed$ && execute if block 1030 186 1026 minecraft:blast_furnace[facing=east]
+cmd tick sprint 1t
+await 45 commands\.tick\.sprint\.report
+await-cmd 15 ^Test passed$ && execute unless data block 1030 185 1026 stack if data block 1030 186 1026 Items[{Slot:0b,id:"minecraft:raw_iron",count:2,components:{"minecraft:custom_data":{CapsidFurnace:71}}}]
+await-cmd 15 ^Test passed$ && execute if data block 1030 185 1029 {stack:{id:"minecraft:raw_iron",count:2,components:{"minecraft:custom_data":{CapsidFurnace:72}}}} if data block 1030 186 1029 Items[{Slot:0b,id:"minecraft:raw_iron",count:63,components:{"minecraft:custom_data":{CapsidFurnace:72}}}]
+await-cmd 15 ^Test passed$ && execute if data block 1030 185 1032 {stack:{id:"minecraft:coal",count:1,components:{"minecraft:custom_data":{CapsidFurnace:73}}}} if data block 1030 186 1032 Items[{Slot:0b,id:"minecraft:potato",count:1}] unless data block 1030 186 1032 Items[{Slot:1b}]
+await-cmd 15 ^Test passed$ && execute if data block 1030 185 1035 {stack:{id:"minecraft:cod",count:1,components:{"minecraft:custom_data":{CapsidFurnace:74}}}} unless data block 1030 186 1035 Items[0]
+await-cmd 15 ^Test passed$ && execute if block 1030 186 1026 minecraft:blast_furnace unless data block 1030 186 1026 Items[{Slot:2b}] unless entity @e[type=minecraft:item,x=1024,y=184,z=1024,dx=15,dy=5,dz=15]
+cmd tick sprint 21t
+await 45 commands\.tick\.sprint\.report
+await-cmd 15 ^Test passed$ && execute unless data block 1030 185 1026 stack if data block 1030 186 1026 Items[{Slot:0b,id:"minecraft:raw_iron",count:2,components:{"minecraft:custom_data":{CapsidFurnace:71}}}]
+await-cmd 15 ^Test passed$ && execute if data block 1030 185 1029 {stack:{id:"minecraft:raw_iron",count:2,components:{"minecraft:custom_data":{CapsidFurnace:72}}}} if data block 1030 186 1029 Items[{Slot:0b,id:"minecraft:raw_iron",count:63,components:{"minecraft:custom_data":{CapsidFurnace:72}}}]
+await-cmd 15 ^Test passed$ && execute if data block 1030 185 1032 {stack:{id:"minecraft:coal",count:1,components:{"minecraft:custom_data":{CapsidFurnace:73}}}} if data block 1030 186 1032 Items[{Slot:0b,id:"minecraft:potato",count:1}] unless data block 1030 186 1032 Items[{Slot:1b}]
+await-cmd 15 ^Test passed$ && execute if data block 1030 185 1035 {stack:{id:"minecraft:cod",count:1,components:{"minecraft:custom_data":{CapsidFurnace:74}}}} unless data block 1030 186 1035 Items[0]
+await-cmd 15 ^Test passed$ && execute if block 1030 186 1026 minecraft:blast_furnace unless data block 1030 186 1026 Items[{Slot:2b}] unless entity @e[type=minecraft:item,x=1024,y=184,z=1024,dx=15,dy=5,dz=15]
+cmd save-all flush
+await 60 Saved the game
+bot quit
+stop
+start frozen
+botstart tester
+await 30 \[bot\] joined as tester
+await-cmd 15 ^Test passed$ && execute if loaded 1030 185 1035 unless data entity tester Inventory[{Slot:0b}]
+await-cmd 15 ^Test passed$ && execute unless data block 1030 185 1026 stack if data block 1030 186 1026 Items[{Slot:0b,id:"minecraft:raw_iron",count:2,components:{"minecraft:custom_data":{CapsidFurnace:71}}}]
+await-cmd 15 ^Test passed$ && execute if data block 1030 185 1029 {stack:{id:"minecraft:raw_iron",count:2,components:{"minecraft:custom_data":{CapsidFurnace:72}}}} if data block 1030 186 1029 Items[{Slot:0b,id:"minecraft:raw_iron",count:63,components:{"minecraft:custom_data":{CapsidFurnace:72}}}]
+await-cmd 15 ^Test passed$ && execute if data block 1030 185 1032 {stack:{id:"minecraft:coal",count:1,components:{"minecraft:custom_data":{CapsidFurnace:73}}}} if data block 1030 186 1032 Items[{Slot:0b,id:"minecraft:potato",count:1}] unless data block 1030 186 1032 Items[{Slot:1b}]
+await-cmd 15 ^Test passed$ && execute if data block 1030 185 1035 {stack:{id:"minecraft:cod",count:1,components:{"minecraft:custom_data":{CapsidFurnace:74}}}} unless data block 1030 186 1035 Items[0]
+await-cmd 15 ^Test passed$ && execute if block 1030 186 1026 minecraft:blast_furnace unless data block 1030 186 1026 Items[{Slot:2b}] unless entity @e[type=minecraft:item,x=1024,y=184,z=1024,dx=15,dy=5,dz=15]
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

@@ -1824,6 +1824,25 @@ still owned by their native gameplay callbacks, not inferred from registration.
 
 Zeta play handlers use the declaring module's annotation. `default_on` assumes the release default, `disabled` is explicitly off and `conditional` has an overlap rule. Category requirements, installed mods, settings and runtime subscriptions can still change activation. Load events, client-only hooks, ambiguous declarations and handlers without a known gate have separate groups (`load`, `client_only`, `ambiguous`, `unknown`). On updates the selector keeps the same site on both sides so a change of default does not manufacture a removed handler.
 
+Use `--plan --json` and look up the exact JVM handler under `releases[].hooks.sites`
+for targets, module flags, SDK candidates and any reviewed Rust path, `MECHANICS.md`
+checkbox and scenario files. Links are not passing tests or a completed checkbox.
+Keep disabled, client-only and ambiguous declarations separate from active server
+work. For unobserved sites with `default_on` or `unknown` activity and an unambiguous
+SDK candidate, `name_only_scenarios` may list up to five same-port scenario filenames
+matching the owning class. These hints do not create bindings, select runnable checks
+or change evidence.
+
+A reviewed `hook-checks.json` entry may name a `native_operation` such as
+`moddedmc:equipment.on_blocking_hurt`. Key it by the full JVM owner, method and
+descriptor; include a review note, Rust path and at least one local server or client
+scenario. The importer checks SDK module, ABI, method and visible source-call spelling,
+not receiver types, activation, runtime control flow or execution. Event-class hints
+remain under `operations`, and reviewed calls rank separately. Use
+`--select 'native:moddedmc:equipment.on_blocking_hurt'` to select reviewed source sites.
+An unmatched handler, missing SDK method or source call, or missing reviewed scenario
+file makes the binding stale. A present scenario is not evidence that it passed.
+
 ### Find checks affected by an update
 
 ```console

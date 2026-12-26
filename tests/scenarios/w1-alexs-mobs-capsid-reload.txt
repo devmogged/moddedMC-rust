@@ -1,0 +1,171 @@
+# -Seed 23410
+# Disjoint loaded marker blocks below the arena latch the read-only branch and each exact verdict.
+# Wait for the next host publication heartbeat while ticks stay frozen; item Age must still be exact.
+# A stored Capsid keeps its old recipe on reload; replenishment binds to the merged recipe.
+# Observe both legal ordinary/rare windows; the isolated witness block never changes a Capsid timer or its recipe.
+mods target/mods/alexs-mobs.mmc
+datapack tests/fixtures/alexs-mobs-capsid-reload/override capsid-recipe-override
+datapack tests/fixtures/alexs-mobs-capsid-reload/review capsid-recipe-review
+start
+botstart tester
+await 30 \[bot\] joined as tester
+cmd op tester
+cmd gamemode survival tester
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:random_tick_speed 0
+cmd tp tester 1027.5 185 1025.5
+cmd forceload add 1024 1024 1039 1039
+await-cmd 40 ^Test passed$ && execute if loaded 1027 184 1025 if loaded 1030 184 1034
+cmd fill 1024 184 1024 1039 184 1039 minecraft:stone
+await-cmd 20 ^Test passed$ && execute if block 1030 184 1025 minecraft:stone if block 1030 184 1034 minecraft:stone
+cmd setblock 1030 185 1025 alexsmobs:capsid[facing=west]
+cmd setblock 1030 185 1028 alexsmobs:capsid[facing=west]
+cmd setblock 1030 185 1031 alexsmobs:capsid[facing=west]
+cmd setblock 1030 185 1034 alexsmobs:capsid[facing=west]
+await-cmd 20 ^Test passed$ && execute if block 1030 185 1025 alexsmobs:capsid if block 1030 185 1028 alexsmobs:capsid if block 1030 185 1031 alexsmobs:capsid if block 1030 185 1034 alexsmobs:capsid
+cmd datapack disable "file/capsid-recipe-review"
+await 60 Disabling data pack.*capsid-recipe-review
+cmd datapack disable "file/capsid-recipe-override"
+await 60 Disabling data pack.*capsid-recipe-override
+cmd tick freeze
+await 15 The game is frozen
+cmd item replace entity tester hotbar.0 with minecraft:cod[minecraft:custom_data={CapsidInput:730}] 4
+bot hotbar 0
+await-cmd 15 ^Test passed$ && execute if data entity tester {SelectedItemSlot:0,Inventory:[{Slot:0b,id:"minecraft:cod",count:4}]}
+bot expect block-within 15 1030 184 1025 minecraft:stone
+await 17 \[bot\] expect block ok 1030 184 1025
+bot use 1030 185 1025 west
+await-cmd 15 ^Test passed$ && execute if data entity tester Inventory[{Slot:0b,id:"minecraft:cod",count:3}] if data block 1030 185 1025 {stack:{id:"minecraft:cod",count:1,components:{"minecraft:custom_data":{CapsidInput:730}}},transform:0s,capsid_recipe:{recipe:{result:"alexsmobs:cosmic_cod",count:1,duration:120s}}}
+cmd tick sprint 20t
+await 60 commands\.tick\.sprint\.report
+wait 1
+await-cmd 15 ^Test passed$ && execute if data block 1030 185 1025 {stack:{id:"minecraft:cod"},transform:20s}
+# Change the existing resource ID, not another recipe with a competing ingredient.
+cmd datapack enable "file/capsid-recipe-override" last
+await 60 Enabling data pack.*capsid-recipe-override
+cmd tp tester 1027.5 185 1028.5
+await-cmd 15 ^Test passed\. Count: 1$ && execute positioned 1027.5 185 1028.5 if entity @a[name=tester,distance=..1]
+await-all 15 \[bot\] teleported to .*x: 1027\.5, y: 185(?:\.0)?, z: 1028\.5
+bot use 1030 185 1028 west
+await-cmd 15 ^Test passed$ && execute if data entity tester Inventory[{Slot:0b,id:"minecraft:cod",count:2}] if data block 1030 185 1028 {stack:{id:"minecraft:cod",count:1},transform:0s,capsid_recipe:{recipe:{result:"minecraft:salmon",count:1,duration:40s}}} if data block 1030 185 1025 {stack:{id:"minecraft:cod"},transform:20s,capsid_recipe:{recipe:{result:"alexsmobs:cosmic_cod",count:1,duration:120s}}}
+cmd tick sprint 41t
+await 60 commands\.tick\.sprint\.report
+wait 1
+await-cmd 20 ^Test passed$ && execute if data block 1030 185 1028 {stack:{id:"minecraft:cod",count:1,components:{"minecraft:custom_data":{CapsidInput:730}}},transform:41s} if data block 1030 185 1025 {stack:{id:"minecraft:cod",count:1,components:{"minecraft:custom_data":{CapsidInput:730}}},transform:61s} unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CapsidInput:730}}}}]
+cmd setblock 1037 182 1029 minecraft:red_concrete
+await-cmd 15 ^Test passed$ && execute if block 1037 182 1029 minecraft:red_concrete
+cmd execute if data block 1030 185 1028 {scare:1b} run setblock 1037 182 1029 minecraft:emerald_block
+cmd setblock 1037 182 1030 minecraft:red_concrete
+await-cmd 15 ^Test passed$ && execute if block 1037 182 1030 minecraft:red_concrete
+cmd execute if data block 1030 185 1025 {scare:1b} run setblock 1037 182 1030 minecraft:emerald_block
+cmd tick sprint 1t
+await 60 commands\.tick\.sprint\.report
+wait 1
+cmd setblock 1037 182 1032 minecraft:red_concrete
+await-cmd 15 ^Test passed$ && execute if block 1037 182 1032 minecraft:red_concrete
+cmd execute if block 1037 182 1029 minecraft:red_concrete if data block 1030 185 1028 {stack:{id:"minecraft:salmon",count:1},transform:0s} unless data block 1030 185 1028 stack.components."minecraft:custom_data".CapsidInput run setblock 1037 182 1032 minecraft:emerald_block
+cmd execute if block 1037 182 1029 minecraft:emerald_block if data block 1030 185 1028 {stack:{id:"minecraft:cod",count:1,components:{"minecraft:custom_data":{CapsidInput:730}}},transform:42s,scare:1b} run setblock 1037 182 1032 minecraft:emerald_block
+await-cmd 20 ^Test passed$ && execute if block 1037 182 1032 minecraft:emerald_block
+await-cmd 20 ^Test passed$ && execute if data block 1030 185 1025 {stack:{id:"minecraft:cod",count:1,components:{"minecraft:custom_data":{CapsidInput:730}}},transform:62s} unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CapsidInput:730}}}}]
+# An unsupported higher-priority multi-unit winner must not silently reactivate the stock or override recipe.
+cmd datapack enable "file/capsid-recipe-review" last
+await 60 Enabling data pack.*capsid-recipe-review
+cmd tp tester 1027.5 185 1031.5
+await-cmd 15 ^Test passed\. Count: 1$ && execute positioned 1027.5 185 1031.5 if entity @a[name=tester,distance=..1]
+await-all 15 \[bot\] teleported to .*x: 1027\.5, y: 185(?:\.0)?, z: 1031\.5
+bot use 1030 185 1031 west
+await-cmd 15 ^Test passed$ && execute if data entity tester Inventory[{Slot:0b,id:"minecraft:cod",count:1}] if data block 1030 185 1031 {stack:{id:"minecraft:cod",count:1,components:{"minecraft:custom_data":{CapsidInput:730}}},transform:0s} unless data block 1030 185 1031 capsid_recipe.recipe
+cmd datapack disable "file/capsid-recipe-review"
+await 60 Disabling data pack.*capsid-recipe-review
+cmd datapack disable "file/capsid-recipe-override"
+await 60 Disabling data pack.*capsid-recipe-override
+cmd tp tester 1027.5 185 1034.5
+await-cmd 15 ^Test passed\. Count: 1$ && execute positioned 1027.5 185 1034.5 if entity @a[name=tester,distance=..1]
+await-all 15 \[bot\] teleported to .*x: 1027\.5, y: 185(?:\.0)?, z: 1034\.5
+bot use 1030 185 1034 west
+await-cmd 15 ^Test passed$ && execute unless data entity tester Inventory[{Slot:0b,id:"minecraft:cod"}] if data block 1030 185 1034 {stack:{id:"minecraft:cod",count:1},transform:0s,capsid_recipe:{recipe:{result:"alexsmobs:cosmic_cod",count:1,duration:120s}}}
+cmd tick sprint 59t
+await 60 commands\.tick\.sprint\.report
+wait 1
+await-cmd 20 ^Test passed$ && execute if data block 1030 185 1025 {stack:{id:"minecraft:cod",count:1,components:{"minecraft:custom_data":{CapsidInput:730}}},transform:121s} if data block 1030 185 1034 {stack:{id:"minecraft:cod",count:1,components:{"minecraft:custom_data":{CapsidInput:730}}},transform:59s} if data block 1030 185 1031 {stack:{id:"minecraft:cod",count:1,components:{"minecraft:custom_data":{CapsidInput:730}}},transform:0s} unless data block 1030 185 1031 capsid_recipe.recipe unless data block 1030 185 1031 scare unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CapsidInput:730}}}}]
+cmd setblock 1037 182 1031 minecraft:red_concrete
+await-cmd 15 ^Test passed$ && execute if block 1037 182 1031 minecraft:red_concrete
+cmd execute if data block 1030 185 1034 {scare:1b} run setblock 1037 182 1031 minecraft:emerald_block
+cmd tick sprint 1t
+await 60 commands\.tick\.sprint\.report
+wait 1
+cmd setblock 1037 182 1032 minecraft:red_concrete
+await-cmd 15 ^Test passed$ && execute if block 1037 182 1032 minecraft:red_concrete
+cmd execute if block 1037 182 1030 minecraft:red_concrete if data block 1030 185 1025 {stack:{id:"alexsmobs:cosmic_cod",count:1},transform:0s} unless data block 1030 185 1025 stack.components."minecraft:custom_data".CapsidInput run setblock 1037 182 1032 minecraft:emerald_block
+cmd execute if block 1037 182 1030 minecraft:emerald_block if data block 1030 185 1025 {stack:{id:"minecraft:cod",count:1,components:{"minecraft:custom_data":{CapsidInput:730}}},transform:122s,scare:1b} run setblock 1037 182 1032 minecraft:emerald_block
+await-cmd 20 ^Test passed$ && execute if block 1037 182 1032 minecraft:emerald_block
+cmd setblock 1037 182 1032 minecraft:red_concrete
+await-cmd 15 ^Test passed$ && execute if block 1037 182 1032 minecraft:red_concrete
+cmd execute if block 1037 182 1029 minecraft:red_concrete if data block 1030 185 1028 {stack:{id:"minecraft:salmon",count:1},transform:0s} unless data block 1030 185 1028 stack.components."minecraft:custom_data".CapsidInput run setblock 1037 182 1032 minecraft:emerald_block
+cmd execute if block 1037 182 1029 minecraft:emerald_block if data block 1030 185 1028 {stack:{id:"minecraft:cod",count:1,components:{"minecraft:custom_data":{CapsidInput:730}}},transform:102s,scare:1b} run setblock 1037 182 1032 minecraft:emerald_block
+await-cmd 20 ^Test passed$ && execute if block 1037 182 1032 minecraft:emerald_block
+await-cmd 20 ^Test passed$ && execute if data block 1030 185 1034 {stack:{id:"minecraft:cod",count:1,components:{"minecraft:custom_data":{CapsidInput:730}}},transform:60s} if data block 1030 185 1031 {stack:{id:"minecraft:cod",count:1,components:{"minecraft:custom_data":{CapsidInput:730}}},transform:0s} unless data block 1030 185 1031 capsid_recipe.recipe unless data block 1030 185 1031 scare unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CapsidInput:730}}}}]
+cmd tick sprint 39t
+await 60 commands\.tick\.sprint\.report
+wait 1
+cmd setblock 1037 182 1032 minecraft:red_concrete
+await-cmd 15 ^Test passed$ && execute if block 1037 182 1032 minecraft:red_concrete
+cmd execute if block 1037 182 1030 minecraft:red_concrete if data block 1030 185 1025 {stack:{id:"alexsmobs:cosmic_cod",count:1},transform:0s} unless data block 1030 185 1025 stack.components."minecraft:custom_data".CapsidInput run setblock 1037 182 1032 minecraft:emerald_block
+cmd execute if block 1037 182 1030 minecraft:emerald_block if data block 1030 185 1025 {stack:{id:"minecraft:cod",count:1,components:{"minecraft:custom_data":{CapsidInput:730}}},transform:161s,scare:1b} run setblock 1037 182 1032 minecraft:emerald_block
+await-cmd 20 ^Test passed$ && execute if block 1037 182 1032 minecraft:emerald_block
+cmd setblock 1037 182 1032 minecraft:red_concrete
+await-cmd 15 ^Test passed$ && execute if block 1037 182 1032 minecraft:red_concrete
+cmd execute if block 1037 182 1029 minecraft:red_concrete if data block 1030 185 1028 {stack:{id:"minecraft:salmon",count:1},transform:0s} unless data block 1030 185 1028 stack.components."minecraft:custom_data".CapsidInput run setblock 1037 182 1032 minecraft:emerald_block
+cmd execute if block 1037 182 1029 minecraft:emerald_block if data block 1030 185 1028 {stack:{id:"minecraft:cod",count:1,components:{"minecraft:custom_data":{CapsidInput:730}}},transform:141s,scare:1b} run setblock 1037 182 1032 minecraft:emerald_block
+await-cmd 20 ^Test passed$ && execute if block 1037 182 1032 minecraft:emerald_block
+await-cmd 20 ^Test passed$ && execute if data block 1030 185 1034 {stack:{id:"minecraft:cod",count:1,components:{"minecraft:custom_data":{CapsidInput:730}}},transform:99s} if data block 1030 185 1031 {stack:{id:"minecraft:cod",count:1,components:{"minecraft:custom_data":{CapsidInput:730}}},transform:0s} unless data block 1030 185 1031 capsid_recipe.recipe unless data block 1030 185 1031 scare unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CapsidInput:730}}}}]
+cmd tick sprint 1t
+await 60 commands\.tick\.sprint\.report
+wait 1
+await-cmd 20 ^Test passed$ && execute if data block 1030 185 1025 {stack:{id:"alexsmobs:cosmic_cod",count:1},transform:0s} unless data block 1030 185 1025 stack.components."minecraft:custom_data".CapsidInput if data block 1030 185 1034 {stack:{id:"minecraft:cod",count:1,components:{"minecraft:custom_data":{CapsidInput:730}}},transform:100s} if data block 1030 185 1031 {stack:{id:"minecraft:cod",count:1,components:{"minecraft:custom_data":{CapsidInput:730}}},transform:0s} unless data block 1030 185 1031 capsid_recipe.recipe unless data block 1030 185 1031 scare unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CapsidInput:730}}}}]
+cmd setblock 1037 182 1032 minecraft:red_concrete
+await-cmd 15 ^Test passed$ && execute if block 1037 182 1032 minecraft:red_concrete
+cmd execute if block 1037 182 1029 minecraft:red_concrete if data block 1030 185 1028 {stack:{id:"minecraft:salmon",count:1},transform:0s} unless data block 1030 185 1028 stack.components."minecraft:custom_data".CapsidInput run setblock 1037 182 1032 minecraft:emerald_block
+cmd execute if block 1037 182 1029 minecraft:emerald_block if data block 1030 185 1028 {stack:{id:"minecraft:cod",count:1,components:{"minecraft:custom_data":{CapsidInput:730}}},transform:142s,scare:1b} run setblock 1037 182 1032 minecraft:emerald_block
+await-cmd 20 ^Test passed$ && execute if block 1037 182 1032 minecraft:emerald_block
+cmd tick sprint 19t
+await 60 commands\.tick\.sprint\.report
+wait 1
+cmd setblock 1037 182 1032 minecraft:red_concrete
+await-cmd 15 ^Test passed$ && execute if block 1037 182 1032 minecraft:red_concrete
+cmd execute if block 1037 182 1029 minecraft:red_concrete if data block 1030 185 1028 {stack:{id:"minecraft:salmon",count:1},transform:0s} unless data block 1030 185 1028 stack.components."minecraft:custom_data".CapsidInput run setblock 1037 182 1032 minecraft:emerald_block
+cmd execute if block 1037 182 1029 minecraft:emerald_block if data block 1030 185 1028 {stack:{id:"minecraft:cod",count:1,components:{"minecraft:custom_data":{CapsidInput:730}}},transform:161s,scare:1b} run setblock 1037 182 1032 minecraft:emerald_block
+await-cmd 20 ^Test passed$ && execute if block 1037 182 1032 minecraft:emerald_block
+await-cmd 20 ^Test passed$ && execute if data block 1030 185 1025 {stack:{id:"alexsmobs:cosmic_cod",count:1},transform:0s} unless data block 1030 185 1025 stack.components."minecraft:custom_data".CapsidInput if data block 1030 185 1034 {stack:{id:"minecraft:cod",count:1,components:{"minecraft:custom_data":{CapsidInput:730}}},transform:119s} if data block 1030 185 1031 {stack:{id:"minecraft:cod",count:1,components:{"minecraft:custom_data":{CapsidInput:730}}},transform:0s} unless data block 1030 185 1031 capsid_recipe.recipe unless data block 1030 185 1031 scare unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CapsidInput:730}}}}]
+cmd tick sprint 1t
+await 60 commands\.tick\.sprint\.report
+wait 1
+await-cmd 20 ^Test passed$ && execute if data block 1030 185 1028 {stack:{id:"minecraft:salmon",count:1},transform:0s} unless data block 1030 185 1028 stack.components."minecraft:custom_data".CapsidInput if data block 1030 185 1025 {stack:{id:"alexsmobs:cosmic_cod",count:1},transform:0s} unless data block 1030 185 1025 stack.components."minecraft:custom_data".CapsidInput if data block 1030 185 1034 {stack:{id:"minecraft:cod",count:1,components:{"minecraft:custom_data":{CapsidInput:730}}},transform:120s} if data block 1030 185 1031 {stack:{id:"minecraft:cod",count:1,components:{"minecraft:custom_data":{CapsidInput:730}}},transform:0s} unless data block 1030 185 1031 capsid_recipe.recipe unless data block 1030 185 1031 scare unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CapsidInput:730}}}}]
+cmd tick sprint 1t
+await 60 commands\.tick\.sprint\.report
+wait 1
+await-cmd 20 ^Test passed$ && execute if data block 1030 185 1028 {stack:{id:"minecraft:salmon",count:1},transform:0s} unless data block 1030 185 1028 stack.components."minecraft:custom_data".CapsidInput if data block 1030 185 1025 {stack:{id:"alexsmobs:cosmic_cod",count:1},transform:0s} unless data block 1030 185 1025 stack.components."minecraft:custom_data".CapsidInput if data block 1030 185 1034 {stack:{id:"minecraft:cod",count:1,components:{"minecraft:custom_data":{CapsidInput:730}}},transform:121s} if data block 1030 185 1031 {stack:{id:"minecraft:cod",count:1,components:{"minecraft:custom_data":{CapsidInput:730}}},transform:0s} unless data block 1030 185 1031 capsid_recipe.recipe unless data block 1030 185 1031 scare unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CapsidInput:730}}}}]
+cmd tick sprint 1t
+await 60 commands\.tick\.sprint\.report
+wait 1
+cmd setblock 1037 182 1032 minecraft:red_concrete
+await-cmd 15 ^Test passed$ && execute if block 1037 182 1032 minecraft:red_concrete
+cmd execute if block 1037 182 1031 minecraft:red_concrete if data block 1030 185 1034 {stack:{id:"alexsmobs:cosmic_cod",count:1},transform:0s} unless data block 1030 185 1034 stack.components."minecraft:custom_data".CapsidInput run setblock 1037 182 1032 minecraft:emerald_block
+cmd execute if block 1037 182 1031 minecraft:emerald_block if data block 1030 185 1034 {stack:{id:"minecraft:cod",count:1,components:{"minecraft:custom_data":{CapsidInput:730}}},transform:122s,scare:1b} run setblock 1037 182 1032 minecraft:emerald_block
+await-cmd 20 ^Test passed$ && execute if block 1037 182 1032 minecraft:emerald_block
+await-cmd 20 ^Test passed$ && execute if data block 1030 185 1028 {stack:{id:"minecraft:salmon",count:1},transform:0s} unless data block 1030 185 1028 stack.components."minecraft:custom_data".CapsidInput if data block 1030 185 1025 {stack:{id:"alexsmobs:cosmic_cod",count:1},transform:0s} unless data block 1030 185 1025 stack.components."minecraft:custom_data".CapsidInput if data block 1030 185 1031 {stack:{id:"minecraft:cod",count:1,components:{"minecraft:custom_data":{CapsidInput:730}}},transform:0s} unless data block 1030 185 1031 capsid_recipe.recipe unless data block 1030 185 1031 scare unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CapsidInput:730}}}}]
+cmd tick sprint 39t
+await 60 commands\.tick\.sprint\.report
+wait 1
+cmd setblock 1037 182 1032 minecraft:red_concrete
+await-cmd 15 ^Test passed$ && execute if block 1037 182 1032 minecraft:red_concrete
+cmd execute if block 1037 182 1031 minecraft:red_concrete if data block 1030 185 1034 {stack:{id:"alexsmobs:cosmic_cod",count:1},transform:0s} unless data block 1030 185 1034 stack.components."minecraft:custom_data".CapsidInput run setblock 1037 182 1032 minecraft:emerald_block
+cmd execute if block 1037 182 1031 minecraft:emerald_block if data block 1030 185 1034 {stack:{id:"minecraft:cod",count:1,components:{"minecraft:custom_data":{CapsidInput:730}}},transform:161s,scare:1b} run setblock 1037 182 1032 minecraft:emerald_block
+await-cmd 20 ^Test passed$ && execute if block 1037 182 1032 minecraft:emerald_block
+cmd tick sprint 1t
+await 60 commands\.tick\.sprint\.report
+wait 1
+await-cmd 20 ^Test passed$ && execute if data block 1030 185 1028 {stack:{id:"minecraft:salmon",count:1},transform:0s} unless data block 1030 185 1028 stack.components."minecraft:custom_data".CapsidInput if data block 1030 185 1025 {stack:{id:"alexsmobs:cosmic_cod",count:1},transform:0s} unless data block 1030 185 1025 stack.components."minecraft:custom_data".CapsidInput if data block 1030 185 1034 {stack:{id:"alexsmobs:cosmic_cod",count:1},transform:0s} unless data block 1030 185 1034 stack.components."minecraft:custom_data".CapsidInput if data block 1030 185 1031 {stack:{id:"minecraft:cod",count:1,components:{"minecraft:custom_data":{CapsidInput:730}}},transform:0s} unless data block 1030 185 1031 capsid_recipe.recipe unless data block 1030 185 1031 scare unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CapsidInput:730}}}}]
+reject-log (?i)panic|panicked|\[bot\] error|registration failed
+bot quit
+stop

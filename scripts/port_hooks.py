@@ -501,6 +501,7 @@ def rank(rows):
     candidates = defaultdict(lambda: defaultdict(set))
     shapes = defaultdict(lambda: defaultdict(set))
     matched = defaultdict(set)
+    reviewed = defaultdict(lambda: defaultdict(set))
     counts = Counter(mixin=0, listener=0, subscriber=0, client_only=0, unresolved=0)
     load = defaultdict(lambda: defaultdict(set))
     for row in rows:
@@ -516,6 +517,7 @@ def rank(rows):
                 counts["unresolved"] += 1
                 continue
             site = (hook["owner"], hook["method"])
+            native = row.get("triage", {}).get(port_actions.key(hook), {}).get("native_operation")
             kind = hook["kind"] if hook["kind"] in ("mixin", "override") else "event"
             for target in hook["targets"]:
                 if client_target(target):
@@ -524,7 +526,9 @@ def rank(rows):
                     load[target][port].add(site)
                     continue
                 targets[kind, target][port].add(site)
-                if group := mapping.get(target):
+                if native:
+                    reviewed[native][port].add(site)
+                elif group := mapping.get(target):
                     candidate = group["candidate"]
                     if operation := ray_operation(row, port_actions.key(hook)):
                         candidate = operation
@@ -544,6 +548,7 @@ def rank(rows):
     counts.update(releases=len(rows), ports=len({r["port"] for r in rows}),
                   review=sum(len(r["review"]) for r in rows), nested=sum(len(r["nested"]) for r in rows))
     return {"totals": dict(counts), "targets": members, "candidates": capabilities,
+            "reviewed_operations": group_rows(reviewed, "native_operation"),
             "load_targets": group_rows(load, "target"),
             "unmapped": [m for m in members if not m["candidate"]],
             "registration_shapes": group_rows(shapes, "call")}
@@ -579,8 +584,46 @@ def module_default(module):
     return "conditional" if module.get("antiOverlap") else "default_on"
 
 
+def scenario_names(row):
+    """Index local test names, never paths supplied by the release. Hints are not bindings."""
+    tests = port_actions.TESTS
+    if row.get("port") is None:
+        return {}
+    port = Path(row["port"]).absolute()
+    if port.parent != tests.parent / "mods" or not port.is_dir() or port.is_symlink():
+        return {}
+    directory = safe_path(tests / "scenarios", directory=True)
+    names = defaultdict(list)
+    prefix = port.name + "-"
+    for path in sorted(directory.glob("*.txt")):
+        name = path.stem.removeprefix("w1-")
+        if not name.startswith(prefix) or not port_actions.SCENARIO.fullmatch(path.stem):
+            continue
+        if not path.is_symlink() and path.is_file():
+            # Require two complete, ordered words after the port prefix. Never
+            # match a generic handler such as ServerEvents.onLivingDamage.
+            words = name[len(prefix):].split("-")
+            if len(words) > 1:
+                names[tuple(words[:2])].append((words, path.stem))
+    return names
+
+
+def scenario_hints(hook, names):
+    """Suggest same-port names for an owning class, not evidence of target or check execution."""
+    owner = hook["owner"].rsplit("/", 1)[-1]
+    if not re.fullmatch(r"[A-Z][A-Za-z0-9]{2,127}", owner):
+        return []
+    stem = re.sub(r"(?:(?:Hurt|Interact|Use|Tick|Attack|Damage|Spawn|Death)?Event|Module|Mixin|Entity|Block)$", "", owner)
+    stem = re.sub(r"^(?:Entity|Block|Item)(?=[A-Z])", "", stem)
+    words = re.sub(r"(?<=[a-z0-9])(?=[A-Z])", "-", stem).lower().split("-")
+    if len(words) < 2:
+        return []
+    return [name for tokens, name in names.get(tuple(words[:2]), ()) if tokens[:len(words)] == words][:5]
+
+
 def triage(row, mapping):
     """One row per exact JVM site. Keep registration, SDK and local test evidence independent."""
+    names = None
     sites = defaultdict(list)
     for hook in row["hooks"]:
         sites[port_actions.key(hook)].append(hook)
@@ -609,6 +652,23 @@ def triage(row, mapping):
                 entry["effect_candidates"] = effects
         if category := row.get("modules", {}).get(hooks[0]["owner"], {}).get("category"):
             entry["category"] = category
+        module = row.get("modules", {}).get(hooks[0]["owner"], {})
+        if flags := {k: module[k] for k in ("enabledByDefault", "clientReplacement", "antiOverlap") if k in module}:
+            entry["module"] = flags
+        if action and evidence != "stale":
+            # bind() validates the paths and resolves unique checklist labels.
+            # Do not pass through an unresolved label pair or stale check.
+            if isinstance(gap := action.get("mechanic"), dict):
+                entry["mechanic"] = gap
+            for field in ("rust", "scenarios", "client", "native_operation"):
+                if action.get(field):
+                    entry[field] = action[field]
+        elif (evidence == "unobserved" and "sdk_review" not in entry
+              and entry["activity"] in {"default_on", "unknown"}):
+            if names is None:
+                names = scenario_names(row)
+            if hints := scenario_hints(hooks[0], names):
+                entry["name_only_scenarios"] = hints
         result[key] = entry
     return result
 
@@ -1175,7 +1235,7 @@ def select(rows, patterns):
     """Choose the same reviewed JVM sites on both sides of an update."""
     mapping = aliases()
     reviewed = defaultdict(list)
-    linked = {p for p in patterns if p.startswith(("mechanic:", "rust:", "scenario:", "triage:"))}
+    linked = {p for p in patterns if p.startswith(("mechanic:", "rust:", "scenario:", "triage:", "native:"))}
     matched = set()
     for row in rows:
         # Current sites come first. Retain the same sites on the old side of a diff.
@@ -1183,7 +1243,11 @@ def select(rows, patterns):
             names = reviewed[row["port"], site]
             if not names:
                 names.append(f"triage:{item['activity']}/{item['evidence']}")
+                if op := item.get("native_operation"):
+                    names.append("native:" + op)
         for site, action in row.get("actions", {}).items():
+            if row.get("triage", {}).get(site, {}).get("evidence") == "stale":
+                continue
             names = reviewed[row["port"], site]
             if isinstance(gap := action.get("mechanic"), dict):
                 names.append(f"mechanic:{gap['heading']}/{gap['label']}")
@@ -1205,12 +1269,18 @@ def select(rows, patterns):
         if hits:
             matched.update(hits)
             return True
-        if operation := ray_operation(row, site):
-            return any(fnmatchcase(name, p)
-                       for name in (row["port"], hook["owner"], site, *targets, operation, *effects)
-                       for p in patterns)
         names = [row["port"], hook["owner"], site, *targets]
-        names.extend(mapping[t]["candidate"] for t in targets if t in mapping)
+        # Keep the same priority as rank(): reviewed operation, inferred ray,
+        # then broad event aliases. Carry an exact review to the old side only
+        # for the same port and JVM site.
+        operations = [name.removeprefix("native:") for name in local if name.startswith("native:")]
+        if not operations:
+            if inferred := ray_operation(row, site):
+                operations = [inferred]
+            else:
+                operations = [mapping[t]["candidate"] for t in targets if t in mapping]
+        names.extend(operations)
+        # Effects are separate candidate evidence for exact helper/listener paths.
         names.extend(effects)
         return any(fnmatchcase(name, pattern) for name in names for pattern in patterns)
 
@@ -1286,13 +1356,14 @@ def summary(result, limit):
         if delta := row.get("changes"):
             print(f"{Path(row['jar']).name}: +{len(delta['added'])} / -{len(delta['removed'])} hook changes")
     for section, field, title in (("candidates", "candidate", "ABI candidate for review"),
+                                  ("reviewed_operations", "native_operation", "Reviewed SDK operation"),
                                   ("unmapped", "target", "Unmapped Java target"),
                                   ("registration_shapes", "call", "Registration call")):
         print(f"Ports  Methods  {title}")
         for group in result[section][:limit]:
             print(f"{len(group['ports']):5}  {group['methods']:7}  {group[field]}")
     if result["selection"]:
-        include_client = any(p.startswith("triage:") for p in result["selection"])
+        include_client = any(p.startswith(("triage:", "native:")) for p in result["selection"])
         print("Matching hooks" if include_client else "Matching server hooks")
         sites = [(row, hook) for row in result["releases"] for hook in row["hooks"]
                  if include_client or not hook["client_only"]]
@@ -1308,8 +1379,12 @@ def summary(result, limit):
             evidence = row["triage"][site]
             status = f"{evidence['activity']}/{evidence['evidence']}"
             print(f"{row['port']}  {site}  [{operation}, {status}]")
-            if evidence["operations"]:
+            if native := evidence.get("native_operation"):
+                print("  Reviewed SDK operation: " + native)
+            elif evidence["operations"]:
                 print("  SDK candidates: " + ", ".join(evidence["operations"]))
+            if evidence.get("name_only_scenarios"):
+                print("  Name matches only: " + ", ".join(evidence["name_only_scenarios"]))
             if evidence.get("effect_candidates"):
                 print("  SDK body effects (check guards): " + ", ".join(evidence["effect_candidates"]))
             if binding := row.get("actions", {}).get(port_actions.key(hook)):

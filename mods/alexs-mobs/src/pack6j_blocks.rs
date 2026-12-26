@@ -108,7 +108,9 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
 }
 
 fn use_stick(ctx: &mut UseOnBlock<'_>) -> UseResult {
-    if ctx.item != "minecraft:stick" || !super::config::seasons().april_fools {
+    // The vanilla-use callback receives the registry key ("stick") while
+    // stack NBT uses the qualified id. Keep the cooldown on the supplied key.
+    if !matches!(ctx.item, "stick" | "minecraft:stick") || !super::config::seasons().april_fools {
         return UseResult::Pass;
     }
     let (Some(player), Ok(c)) = (ctx.player, content::require()) else {

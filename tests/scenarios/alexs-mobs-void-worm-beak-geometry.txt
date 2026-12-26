@@ -1,0 +1,42 @@
+# Independent live geometry witness for Alex's Mobs 1.22.9 on an isolated server.
+# Stage the checked-in alexs-mobs-beak-geometry test fixture beside the owned mod.
+mods target/mods/alexs-mobs.mmc target/mods/alexs-mobs-beak-geometry.mmc
+start
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:random_tick_speed 0
+cmd tp tester 1025.5 186 1025.5
+cmd execute positioned 1025.5 186 1025.5 if entity @a[name=tester,distance=..0.25]
+await-all 25 \[bot\] teleported to .*x: 1025\.5, y: 186(?:\.0)?, z: 1025\.5 && ^Test passed\. Count: 1$
+cmd forceload add 1024 1024 1039 1039
+await-cmd 40 ^Test passed$ && execute if loaded 1024 185 1024 if loaded 1039 185 1039
+cmd fill 1026 184 1025 1036 186 1038 minecraft:air
+cmd setblock 1031 185 1025 minecraft:stone
+await-cmd 15 ^Test passed$ && execute if block 1031 185 1025 minecraft:stone if block 1031 185 1026 minecraft:air
+# Separate the powered and unpowered lanes; no conducting material transfers power between them.
+cmd setblock 1034 184 1027 minecraft:redstone_block
+cmd setblock 1028 185 1027 alexsmobs:void_worm_beak[facing=north,powered=false]
+cmd setblock 1034 185 1027 alexsmobs:void_worm_beak[facing=north,powered=true]
+cmd setblock 1034 184 1029 minecraft:redstone_block
+cmd setblock 1028 185 1029 alexsmobs:void_worm_beak[facing=south,powered=false]
+cmd setblock 1034 185 1029 alexsmobs:void_worm_beak[facing=south,powered=true]
+cmd setblock 1034 184 1031 minecraft:redstone_block
+cmd setblock 1028 185 1031 alexsmobs:void_worm_beak[facing=east,powered=false]
+cmd setblock 1034 185 1031 alexsmobs:void_worm_beak[facing=east,powered=true]
+cmd setblock 1034 184 1033 minecraft:redstone_block
+cmd setblock 1028 185 1033 alexsmobs:void_worm_beak[facing=west,powered=false]
+cmd setblock 1034 185 1033 alexsmobs:void_worm_beak[facing=west,powered=true]
+cmd setblock 1034 184 1035 minecraft:redstone_block
+cmd setblock 1028 185 1035 alexsmobs:void_worm_beak[facing=up,powered=false]
+cmd setblock 1034 185 1035 alexsmobs:void_worm_beak[facing=up,powered=true]
+cmd setblock 1034 184 1037 minecraft:redstone_block
+cmd setblock 1028 185 1037 alexsmobs:void_worm_beak[facing=down,powered=false]
+cmd setblock 1034 185 1037 alexsmobs:void_worm_beak[facing=down,powered=true]
+await-cmd 15 ^Test passed$ && execute if block 1028 185 1027 alexsmobs:void_worm_beak[facing=north,powered=false] if block 1034 185 1027 alexsmobs:void_worm_beak[facing=north,powered=true] if block 1028 185 1029 alexsmobs:void_worm_beak[facing=south,powered=false] if block 1034 185 1029 alexsmobs:void_worm_beak[facing=south,powered=true]
+await-cmd 15 ^Test passed$ && execute if block 1028 185 1031 alexsmobs:void_worm_beak[facing=east,powered=false] if block 1034 185 1031 alexsmobs:void_worm_beak[facing=east,powered=true] if block 1028 185 1033 alexsmobs:void_worm_beak[facing=west,powered=false] if block 1034 185 1033 alexsmobs:void_worm_beak[facing=west,powered=true]
+await-cmd 15 ^Test passed$ && execute if block 1028 185 1035 alexsmobs:void_worm_beak[facing=up,powered=false] if block 1034 185 1035 alexsmobs:void_worm_beak[facing=up,powered=true] if block 1028 185 1037 alexsmobs:void_worm_beak[facing=down,powered=false] if block 1034 185 1037 alexsmobs:void_worm_beak[facing=down,powered=true]
+await-cmd 15 ^am_beak geometry 12/12 controls 2/2$ && am_beak_geometry_check
+reject-log (?i)panicked|\[bot\] error|registration failed|api\.minecraftservices\.com|discovery\.minecraft-services\.net
+bot quit
+stop

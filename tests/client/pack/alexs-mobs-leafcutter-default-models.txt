@@ -1,0 +1,37 @@
+# Synthetic fallback candidate: exact native content, authored vanilla-ID map, stock Java 26.3.
+seed 12345
+area -5 148 -6 11 157 8
+properties gamemode=survival
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd fill -5 149 -6 11 149 8 minecraft:stone
+cmd fill -5 150 -6 11 157 8 minecraft:air
+cmd setblock 0 150 0 alexsmobs:leafcutter_anthill[starting_ants=0]
+cmd setblock 3 150 0 alexsmobs:leafcutter_ant_chamber[fungus=0]
+cmd setblock 6 150 0 alexsmobs:leafcutter_ant_chamber[fungus=5]
+cmd execute if block 0 150 0 alexsmobs:leafcutter_anthill[starting_ants=0]
+expect ^Test passed
+cmd execute if block 3 150 0 alexsmobs:leafcutter_ant_chamber[fungus=0]
+expect ^Test passed
+cmd execute if block 6 150 0 alexsmobs:leafcutter_ant_chamber[fungus=5]
+expect ^Test passed
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,150,-2.5],"yaw":0,"pitch":26}
+client wait_chunks {"timeout_ms":60000}
+client assert_model {"pos":[0,150,0],"expected":"minecraft:block/rooted_dirt"}
+client assert_model {"pos":[3,150,0],"expected":"minecraft:block/packed_mud"}
+client assert_model {"pos":[6,150,0],"expected":"minecraft:block/brown_mushroom_block"}
+client assert_pick {"expected":{"type":"block","block_pos":[0,150,0],"face":"north"}}
+client camera {"pos":[3.5,150,-2.5],"yaw":0,"pitch":26}
+client assert_pick {"expected":{"type":"block","block_pos":[3,150,0],"face":"north"}}
+client camera {"pos":[6.5,150,-2.5],"yaw":0,"pitch":26}
+client assert_pick {"expected":{"type":"block","block_pos":[6,150,0],"face":"north"}}
+client camera {"pos":[5.5,150,-2.5],"yaw":0,"pitch":0}
+client assert_pick {"expected":null}
+client screenshot {"name":"leafcutter-default-fallbacks"}
+client assert_no_render_errors
+client disconnect
+stop

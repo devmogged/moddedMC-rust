@@ -1,0 +1,46 @@
+# ServerEvents.onLivingSetTargetEvent: Bug Pheromones stop an unprovoked
+# spider in the dark, but they do not suppress the same spider's retaliation.
+# Single-chunk arena. -ViewDistance 3 -SimulationDistance 3
+mods target/mods/alexs-mobs.mmc
+start
+cmd gamerule minecraft:spawn_mobs false
+botstart keeper
+await-all 40 \[bot\] joined as keeper && keeper joined the game
+bot physics manual
+cmd gamemode creative keeper
+cmd tp keeper 1028.5 185 1026.5
+await 15 \[bot\] teleported to .*1028\.5.*185\.0.*1026\.5
+cmd forceload add 1028 1028
+await-cmd 25 ^Test passed && execute if loaded 1028 184 1028
+cmd fill 1024 184 1024 1039 184 1039 minecraft:stone
+cmd fill 1024 185 1024 1039 191 1039 minecraft:air
+bot expect block-within 25 1028 184 1028 minecraft:stone
+await 30 ^\[bot\] expect block ok 1028 184 1028
+cmd tick freeze
+await 10 The game is frozen
+cmd gamemode survival keeper
+cmd clear keeper
+bot hotbar 0
+await-cmd 10 ^Test passed && execute if entity @a[name=keeper,gamemode=survival]
+cmd difficulty normal
+cmd gamerule minecraft:natural_health_regeneration false
+cmd time set midnight
+cmd fill 1025 184 1024 1031 187 1030 minecraft:stone hollow
+await-cmd 10 ^Test passed && execute if block 1028 187 1028 minecraft:stone if block 1028 185 1028 minecraft:air
+cmd effect give keeper alexsmobs:bug_pheromones 90 0 true
+await-cmd 5 alexsmobs:bug_pheromones && data get entity keeper active_effects
+cmd summon minecraft:spider 1028.5 185 1028.5 {PersistenceRequired:1b,Tags:["arthropod"]}
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:spider,tag=arthropod]
+cmd tick sprint 120t
+await 45 commands\.tick\.sprint\.report
+await-cmd 8 following entity data: 20f$ && data get entity keeper Health
+await-cmd 5 alexsmobs:bug_pheromones && data get entity keeper active_effects
+cmd damage @e[tag=arthropod,limit=1] 1 minecraft:player_attack by keeper
+await 10 Applied 1 damage to Spider
+cmd tick sprint 60t
+await 45 commands\.tick\.sprint\.report
+await-cmd 8 following entity data: (?:[1-9]|1[0-9])(?:\.\d+)?f$ && data get entity keeper Health
+await-cmd 5 alexsmobs:bug_pheromones && data get entity keeper active_effects
+reject-log (?i)panic|trapped|failed to register|\[bot\] error
+bot quit
+stop

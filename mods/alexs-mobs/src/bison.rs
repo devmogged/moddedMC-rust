@@ -102,10 +102,10 @@ impl State {
         self.sheared = true;
         self.feedings = 0;
     }
-    fn check_snow(&mut self, snowing: bool, wet: bool) {
+    fn check_snow(&mut self, snowing: bool, melts: bool) {
         self.snow_checked = true;
         if self.snowy {
-            if !self.permanent_snow && (wet || !snowing) {
+            if !self.permanent_snow && (melts || !snowing) {
                 self.snowy = false;
             }
         } else {
@@ -650,7 +650,9 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
     // In 1.22.9 snowTimer is set but never decremented; check once per entity load.
     if !s.snow_checked || mob.age() == Some(1) {
         let snow_pos = if s.snowy { Pos { y: p.y + 1, ..p } } else { p };
-        s.check_snow(snowing_at(world, snow_pos), wet(mob));
+        // Fire only matters when rechecking an existing, naturally accumulated coat.
+        let melts = s.snowy && !s.permanent_snow && (wet(mob) || super::burning(mob));
+        s.check_snow(snowing_at(world, snow_pos), melts);
     }
     if s.charging != s.charged_speed_applied
         && let Ok(health) = mobs::require_health()

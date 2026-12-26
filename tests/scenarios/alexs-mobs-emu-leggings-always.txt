@@ -1,0 +1,41 @@
+# Exercise the release's projectile-only test at a deterministic config endpoint.
+# Single-chunk arena. -ViewDistance 3 -SimulationDistance 3
+mods target/mods/alexs-mobs.mmc
+config-file ../fixtures/alexs-mobs-settings/emu-dodge-always.json alexs-mobs/settings.json
+start
+cmd gamerule minecraft:spawn_mobs false
+botstart keeper
+await-all 40 \[bot\] joined as keeper && keeper joined the game
+bot physics manual
+cmd gamemode creative keeper
+cmd tp keeper 1028.5 185 1026.5
+await 15 \[bot\] teleported to .*1028\.5.*185\.0.*1026\.5
+cmd forceload add 1028 1028
+await-cmd 25 ^Test passed && execute if loaded 1028 184 1028
+cmd fill 1024 184 1024 1039 184 1039 minecraft:stone
+cmd fill 1024 185 1024 1039 191 1039 minecraft:air
+bot expect block-within 25 1028 184 1028 minecraft:stone
+await 30 ^\[bot\] expect block ok 1028 184 1028
+cmd tick freeze
+await 10 The game is frozen
+cmd gamemode survival keeper
+cmd clear keeper
+bot hotbar 0
+await-cmd 10 ^Test passed && execute if entity @a[name=keeper,gamemode=survival]
+cmd gamerule minecraft:natural_health_regeneration false
+cmd summon minecraft:skeleton 1031.5 185 1028.5 {NoAI:1b,Invulnerable:1b,PersistenceRequired:1b,Tags:["shooter"]}
+cmd item replace entity keeper armor.legs with alexsmobs:emu_leggings
+await-cmd 8 following entity data: "alexsmobs:emu_leggings" && data get entity keeper Inventory[{Slot:101b}].id
+cmd tick sprint 15t
+await 45 commands\.tick\.sprint\.report
+await-cmd 8 following entity data: 20f$ && data get entity keeper Health
+cmd damage keeper 4 minecraft:arrow by @e[tag=shooter,limit=1]
+# At 100% dodge, a projectile is vetoed; a melee hit still hurts.
+await-cmd 8 following entity data: 20f$ && data get entity keeper Health
+cmd tick sprint 15t
+await 45 commands\.tick\.sprint\.report
+cmd damage keeper 4 minecraft:mob_attack by @e[tag=shooter,limit=1]
+await-cmd 8 following entity data: 16\.\d+f$ && data get entity keeper Health
+reject-log (?i)panic|trapped|failed to register|\[bot\] error
+bot quit
+stop

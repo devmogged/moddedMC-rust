@@ -74,6 +74,8 @@ struct State {
     jumping: bool,
     jump_in_water: bool,
     block_break_cooldown: u8,
+    // Only true on hosts without a usable actor clock or if the cosmetic queue is full.
+    pinch_sound_fallback: bool,
 }
 
 impl Default for State {
@@ -92,6 +94,7 @@ impl Default for State {
             jumping: false,
             jump_in_water: false,
             block_break_cooldown: 0,
+            pinch_sound_fallback: false,
         }
     }
 }
@@ -103,7 +106,7 @@ impl State {
     fn read(mobs: mobs::Mobs, mob: Entity<'_>) -> Self {
         let Some(b) = mobs
             .state(mob)
-            .filter(|b| matches!(b.len(), 34 | 38 | 39 | 40))
+            .filter(|b| matches!(b.len(), 34 | 38 | 39 | 40 | 41))
         else {
             return Self::default();
         };
@@ -124,6 +127,7 @@ impl State {
             jumping: b.get(36).copied() == Some(1),
             jump_in_water: b.get(37).copied() == Some(1),
             block_break_cooldown: b.get(38).copied().unwrap_or(0),
+            pinch_sound_fallback: b.get(40).copied() == Some(1),
         };
         if !(5.0..=10.0).contains(&state.radius) || state.limit > 439 {
             return Self::default();
@@ -132,7 +136,7 @@ impl State {
     }
 
     fn save(self, mobs: mobs::Mobs, mob: Entity<'_>) {
-        let mut b = [0; 40];
+        let mut b = [0; 41];
         b[0..4].copy_from_slice(&self.target.to_le_bytes());
         b[4..20].copy_from_slice(&self.uuid);
         b[20..24].copy_from_slice(&self.last_hit.to_le_bytes());
@@ -148,7 +152,13 @@ impl State {
         b[37] = u8::from(self.jump_in_water);
         b[38] = self.block_break_cooldown;
         b[39] = hi;
-        mobs.set_state(mob, &b);
+        if self.pinch_sound_fallback {
+            b[40] = 1;
+            mobs.set_state(mob, &b);
+        } else {
+            // The normal state remains byte-for-byte compatible with the old 40-byte format.
+            mobs.set_state(mob, &b[..40]);
+        }
     }
 
     fn begin_circle(&mut self) {
@@ -474,17 +484,174 @@ fn advance_pinch(cooldown: &mut u8) -> bool {
     *cooldown == 16
 }
 
-fn pinch(world: World<'_>, lobster: Entity<'_>, state: &mut State) {
-    let strike = advance_pinch(&mut state.cooldown);
-    if strike && let (Ok(effects), Some(view)) = (effects::require(), lobster.view()) {
+// EntityLobster raises attackProgress for five ticks and lowers it for five.
+// ModelLobster uses those samples as offsets from the authored arms and claws.
+fn pinch_progress(cooldown: u8) -> Option<u8> {
+    match cooldown {
+        15..=20 => Some(20 - cooldown),
+        10..=14 => Some(cooldown - 10),
+        _ => None,
+    }
+}
+
+fn pinch_parts(progress: u8) -> [mobs::MobPart<'static>; 4] {
+    const JOINTS: [(&str, f32); 4] = [
+        ("arm_left", 45.),
+        ("arm_right", -45.),
+        ("hand_left", -30.),
+        ("hand_right", 30.),
+    ];
+    JOINTS.map(|(name, degrees)| {
+        let mut part = mobs::MobPart::new(name);
+        part.rotation[1] = degrees.to_radians() * f32::from(progress) / 5.;
+        part
+    })
+}
+
+// A render pulse follows the tracked actor's own tick age, not the goal scheduler.
+// Target loss, NoAI, or a late observer must not freeze a pair of pincers mid-gesture.
+// Runtime only: no pulse is written to an entity, bucket, or saved world.
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct ClawPulse {
+    uuid: [u8; 16],
+    start_age: i32,
+    snap_played: bool,
+}
+impl ClawPulse {
+    // An observer can miss a sampling tick; never replay a finished pulse or
+    // take ownership of a newer attack by a reused entity ID.
+    fn claim_snap(&mut self, expected: Self, elapsed: i32) -> bool {
+        if self.uuid != expected.uuid
+            || self.start_age != expected.start_age
+            || self.snap_played
+            || !(4..=10).contains(&elapsed)
+        {
+            return false;
+        }
+        self.snap_played = true;
+        true
+    }
+}
+
+type ClawPulseMap = std::collections::BTreeMap<(usize, i32), ClawPulse>;
+static CLAW_PULSES: std::sync::Mutex<ClawPulseMap> =
+    std::sync::Mutex::new(std::collections::BTreeMap::new());
+
+fn start_pinch_pulse(world: World<'_>, mob: Entity<'_>) -> bool {
+    let (Ok(mobs), Some(age)) = (mobs::require(), mob.age()) else {
+        return false;
+    };
+    let Some(uuid) = mobs.uuid(mob) else {
+        return false;
+    };
+    let key = (world.id(), mob.id());
+    let mut pulses = CLAW_PULSES
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    // Only in-flight ten-tick gestures are tracked. Overflow omits the new
+    // cosmetic gesture, not an active gesture's reset or any gameplay effect.
+    if pulses.len() >= 4096 && !pulses.contains_key(&key) {
+        return false;
+    }
+    pulses.insert(
+        key,
+        ClawPulse {
+            uuid,
+            start_age: age,
+            snap_played: false,
+        },
+    );
+    drop(pulses);
+    if let Ok(visual) = mobs::require_presentation() {
+        visual.set_parts(world, mob, &pinch_parts(0));
+    }
+    true
+}
+
+fn play_pinch_sound(world: World<'_>, mob: Entity<'_>) {
+    if let (Ok(effects), Some(view)) = (effects::require(), mob.view()) {
         effects.play_sound(
             world,
             view.position,
             "alexsmobs:lobster_attack",
             effects::SOUND_NEUTRAL,
-            1.0,
-            1.0,
+            1.,
+            1.,
         );
+    }
+}
+
+pub(super) fn tick_pinch_pulses(world: World<'_>) {
+    let wid = world.id();
+    let pulses: Vec<_> = {
+        let state = CLAW_PULSES
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if state.is_empty() {
+            return;
+        }
+        state
+            .range((wid, i32::MIN)..=(wid, i32::MAX))
+            .map(|(&(w, id), &pulse)| ((w, id), pulse))
+            .collect()
+    };
+    let (Ok(entities), Ok(mobs)) = (entities::require(), mobs::require()) else {
+        return;
+    };
+    let visual = mobs::require_presentation().ok();
+    for (key, pulse) in pulses {
+        let active = entities
+            .with_entity(world, key.1, |mob| {
+                if mobs.uuid(mob) != Some(pulse.uuid) || mobs.kind(mob) != Some(LOBSTER) {
+                    return false;
+                }
+                let elapsed = mob.age().and_then(|now| now.checked_sub(pulse.start_age));
+                if let Some(t @ 0..=10) = elapsed {
+                    let progress = pinch_progress(20 - t as u8).unwrap_or(0);
+                    if let Some(visual) = visual {
+                        visual.set_parts(world, mob, &pinch_parts(progress));
+                    }
+                    // EntityLobster.tick plays the snap on its fourth actor tick, even
+                    // if the AI goal stopped. Mark it consumed before notifying the world.
+                    if t >= 4 && !pulse.snap_played {
+                        let claimed = {
+                            let mut state = CLAW_PULSES
+                                .lock()
+                                .unwrap_or_else(std::sync::PoisonError::into_inner);
+                            state
+                                .get_mut(&key)
+                                .is_some_and(|current| current.claim_snap(pulse, t))
+                        };
+                        if claimed {
+                            play_pinch_sound(world, mob);
+                        }
+                    }
+                    true
+                } else {
+                    // Lobster is the sole publisher of per-entity part transforms for this species.
+                    if let Some(visual) = visual {
+                        visual.set_parts(world, mob, &[]);
+                    }
+                    false
+                }
+            })
+            .unwrap_or(false);
+        if !active {
+            let mut state = CLAW_PULSES
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            if state.get(&key) == Some(&pulse) {
+                state.remove(&key);
+            }
+        }
+    }
+}
+
+fn pinch(world: World<'_>, lobster: Entity<'_>, state: &mut State) {
+    let strike = advance_pinch(&mut state.cooldown);
+    if strike && state.pinch_sound_fallback {
+        play_pinch_sound(world, lobster);
+        state.pinch_sound_fallback = false;
     }
     let (Ok(ai), Some(view), Some(target)) = (
         mob_ai::require(),
@@ -508,6 +675,7 @@ fn pinch(world: World<'_>, lobster: Entity<'_>, state: &mut State) {
                 .unwrap_or(2.0) as f32,
         );
         state.cooldown = 20;
+        state.pinch_sound_fallback = !start_pinch_pulse(world, lobster);
     }
 }
 
@@ -1096,4 +1264,66 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     }
     state.save(mobs, mob);
     false
+}
+
+#[cfg(test)]
+mod lobster_pinch_pose_tests {
+    use super::*;
+
+    #[test]
+    fn snap_is_claimed_once_per_live_pulse_even_if_a_tick_was_not_sampled() {
+        let first = ClawPulse {
+            uuid: [7; 16],
+            start_age: 20,
+            snap_played: false,
+        };
+        let mut current = first;
+        assert!(!current.claim_snap(first, 3));
+        assert!(current.claim_snap(first, 4));
+        assert!(!current.claim_snap(first, 4));
+        assert!(!current.claim_snap(first, 7));
+        let replacement = ClawPulse {
+            start_age: 40,
+            ..first
+        };
+        let mut resumed = replacement;
+        assert!(!resumed.claim_snap(first, 5));
+        assert!(!resumed.claim_snap(
+            ClawPulse {
+                uuid: [8; 16],
+                ..replacement
+            },
+            5
+        ));
+        assert!(resumed.claim_snap(replacement, 5));
+        let mut expired = first;
+        assert!(!expired.claim_snap(first, 11));
+    }
+
+    #[test]
+    fn original_five_tick_close_and_open_moves_only_four_joint_yaws() {
+        assert_eq!(
+            (10..=20)
+                .rev()
+                .filter_map(pinch_progress)
+                .collect::<Vec<_>>(),
+            [0, 1, 2, 3, 4, 5, 4, 3, 2, 1, 0]
+        );
+        assert_eq!(pinch_progress(9), None);
+        assert_eq!(pinch_progress(0), None);
+        let f = pinch_parts(5);
+        for (p, (name, degrees)) in f.iter().zip([
+            ("arm_left", 45_f32),
+            ("arm_right", -45.),
+            ("hand_left", -30.),
+            ("hand_right", 30.),
+        ]) {
+            assert_eq!(p.name, name);
+            assert_eq!(p.rotation, [0., degrees.to_radians(), 0.]);
+            assert_eq!(p.translation, [0.; 3]);
+            assert_eq!(p.scale, [1.; 3]);
+            assert!(p.visible);
+        }
+        assert!(pinch_parts(0).iter().all(|p| p.rotation == [0.; 3]));
+    }
 }

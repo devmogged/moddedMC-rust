@@ -1,0 +1,83 @@
+# Two marked Eyes: real preempting transfer vs positively full receiver, zero duplicate output.
+mods target/mods/alexs-mobs.mmc
+start
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024
+await-cmd 30 ^Test passed && execute if loaded 1032 186 1028
+cmd fill 1024 184 1024 1039 184 1039 minecraft:stone
+cmd fill 1024 185 1024 1039 190 1039 minecraft:air
+cmd tick freeze
+cmd gamemode survival tester
+cmd setblock 1028 185 1028 minecraft:end_rod[facing=up]
+cmd setblock 1028 186 1028 alexsmobs:capsid[facing=west]
+cmd setblock 1028 187 1028 minecraft:barrel[facing=up]
+cmd tp tester 1025.5 185 1028.5
+cmd item replace entity tester hotbar.0 with minecraft:ender_eye[minecraft:custom_data={EyeRod:31}] 2
+bot hotbar 0
+wait 0.4
+bot use 1028 186 1028 west
+await-cmd 8 following entity data: 1$ && data get entity tester Inventory[{Slot:0b}].count
+await-cmd 8 following block data: 31$ && data get block 1028 186 1028 stack.components."minecraft:custom_data".EyeRod
+cmd setblock 1032 185 1028 minecraft:end_rod[facing=up]
+cmd setblock 1032 186 1028 alexsmobs:capsid[facing=west]
+cmd setblock 1032 187 1028 minecraft:barrel[facing=up]
+cmd tp tester 1029.5 185 1028.5
+cmd item replace entity tester hotbar.0 with minecraft:ender_eye[minecraft:custom_data={EyeRod:32}] 2
+bot hotbar 0
+wait 0.4
+bot use 1032 186 1028 west
+await-cmd 8 following entity data: 1$ && data get entity tester Inventory[{Slot:0b}].count
+await-cmd 8 following block data: 32$ && data get block 1032 186 1028 stack.components."minecraft:custom_data".EyeRod
+cmd item replace block 1032 187 1028 container.0 with minecraft:stone 64
+cmd item replace block 1032 187 1028 container.1 with minecraft:stone 64
+cmd item replace block 1032 187 1028 container.2 with minecraft:stone 64
+cmd item replace block 1032 187 1028 container.3 with minecraft:stone 64
+cmd item replace block 1032 187 1028 container.4 with minecraft:stone 64
+cmd item replace block 1032 187 1028 container.5 with minecraft:stone 64
+cmd item replace block 1032 187 1028 container.6 with minecraft:stone 64
+cmd item replace block 1032 187 1028 container.7 with minecraft:stone 64
+cmd item replace block 1032 187 1028 container.8 with minecraft:stone 64
+cmd item replace block 1032 187 1028 container.9 with minecraft:stone 64
+cmd item replace block 1032 187 1028 container.10 with minecraft:stone 64
+cmd item replace block 1032 187 1028 container.11 with minecraft:stone 64
+cmd item replace block 1032 187 1028 container.12 with minecraft:stone 64
+cmd item replace block 1032 187 1028 container.13 with minecraft:stone 64
+cmd item replace block 1032 187 1028 container.14 with minecraft:stone 64
+cmd item replace block 1032 187 1028 container.15 with minecraft:stone 64
+cmd item replace block 1032 187 1028 container.16 with minecraft:stone 64
+cmd item replace block 1032 187 1028 container.17 with minecraft:stone 64
+cmd item replace block 1032 187 1028 container.18 with minecraft:stone 64
+cmd item replace block 1032 187 1028 container.19 with minecraft:stone 64
+cmd item replace block 1032 187 1028 container.20 with minecraft:stone 64
+cmd item replace block 1032 187 1028 container.21 with minecraft:stone 64
+cmd item replace block 1032 187 1028 container.22 with minecraft:stone 64
+cmd item replace block 1032 187 1028 container.23 with minecraft:stone 64
+cmd item replace block 1032 187 1028 container.24 with minecraft:stone 64
+cmd item replace block 1032 187 1028 container.25 with minecraft:stone 64
+cmd item replace block 1032 187 1028 container.26 with minecraft:stone 64
+await-cmd 8 following block data: 64$ && data get block 1032 187 1028 Items[{Slot:26b}].count
+# Use a paused world clock. Starting a sprint briefly unfreezes the server.
+cmd gamerule minecraft:advance_time true
+cmd time set 6000
+await-cmd 5 ^Timeline minecraft:day is at 6000 tick\(s\)$ && time query daytime
+cmd tick step 20
+await-cmd 12 ^Timeline minecraft:day is at 6020 tick\(s\)$ && time query daytime
+await-cmd 8 ^Test passed && execute if block 1028 186 1028 alexsmobs:capsid if block 1032 186 1028 alexsmobs:capsid unless entity @e[type=alexsmobs:enderiophage]
+cmd setblock 1028 187 1028 minecraft:air
+cmd setblock 1028 187 1028 minecraft:barrel[facing=up]
+cmd tick step 1
+await-cmd 12 ^Timeline minecraft:day is at 6021 tick\(s\)$ && time query daytime
+await-cmd 8 following block data: 31$ && data get block 1028 187 1028 Items[{Slot:0b}].components."minecraft:custom_data".EyeRod
+await-cmd 8 ^Test passed && execute if block 1028 186 1028 alexsmobs:capsid if block 1032 186 1028 alexsmobs:capsid unless entity @e[type=alexsmobs:enderiophage]
+await-cmd 8 following block data: 32$ && data get block 1032 186 1028 stack.components."minecraft:custom_data".EyeRod
+cmd tick step 1
+await-cmd 12 ^Timeline minecraft:day is at 6022 tick\(s\)$ && time query daytime
+await-cmd 8 ^Test passed && execute if block 1028 186 1028 alexsmobs:capsid if block 1028 185 1028 minecraft:end_rod if block 1032 186 1028 minecraft:air if block 1032 185 1028 minecraft:air if block 1032 187 1028 minecraft:barrel
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=alexsmobs:enderiophage,x=1032.5,y=185,z=1028.5,distance=..2]
+await-cmd 8 ^Test passed && execute unless entity @e[type=minecraft:item,x=1030.5,y=185,z=1028.5,distance=..8]
+await-cmd 8 following block data: 31$ && data get block 1028 187 1028 Items[{Slot:0b}].components."minecraft:custom_data".EyeRod
+bot quit
+reject-log (?i)panicked|failed to register
+stop

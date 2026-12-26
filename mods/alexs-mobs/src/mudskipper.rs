@@ -12,6 +12,18 @@ use moddedmc_api::{
 };
 
 pub const KIND: &str = "alexsmobs:mudskipper";
+const SPECIES: Mob<'static> = Mob {
+    id: KIND,
+    carrier: "minecraft:frog",
+    attributes: &[
+        ("minecraft:max_health", 12.),
+        ("minecraft:attack_damage", 2.),
+        ("minecraft:movement_speed", 0.2_f32 as f64),
+        ("minecraft:follow_range", 32.),
+        ("minecraft:armor", 0.),
+    ],
+};
+const BUCKET_DATA: &str = "MudskipperData";
 pub const SIT: u64 = 0x4d53_1001;
 pub const FOLLOW: u64 = 0x4d53_1002;
 pub const ATTACK: u64 = 0x4d53_1003;
@@ -793,41 +805,34 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
         _ => false,
     }
 }
-fn stack(id: &str) -> super::MobNbt {
-    super::MobNbt::from([
-        ("id".into(), Value::String(id.into())),
-        ("count".into(), Value::Int(1)),
-    ])
+fn portable(s: &State) -> Option<State> {
+    (s.command < 3).then_some(State {
+        owner: s.owner,
+        command: s.command,
+        cooldown: s.cooldown,
+        initialized: true,
+        from_bucket: true,
+        ..Default::default()
+    })
 }
-fn bucket_bytes(s: &State) -> Option<Vec<u8>> {
-    let mut b = stack(BUCKET);
-    let saved = serde_json::to_string(s).ok()?;
-    b.insert(
-        "components".into(),
-        Value::Compound(super::MobNbt::from([(
-            "minecraft:custom_data".into(),
-            Value::Compound(super::MobNbt::from([(
-                "MudskipperData".into(),
-                Value::String(saved),
-            )])),
-        )])),
-    );
-    fastnbt::to_bytes(&b).ok()
+
+fn fill_bucket(record: &[u8]) -> Option<Vec<u8>> {
+    super::manual_bucket::filled(record, &SPECIES, BUCKET_DATA, |state: State| {
+        Some((BUCKET, portable(&state)?))
+    })
 }
-fn bucket_state(b: &[u8]) -> Option<State> {
-    let n = fastnbt::from_bytes::<super::MobNbt>(b).ok()?;
-    let Value::Compound(c) = n.get("components")? else {
-        return None;
-    };
-    let Value::Compound(d) = c.get("minecraft:custom_data")? else {
-        return None;
-    };
-    let Value::String(s) = d.get("MudskipperData")? else {
-        return None;
-    };
-    serde_json::from_str::<State>(s)
-        .ok()
-        .filter(|s| s.command < 3)
+
+fn release_data(state: &mut State, root: &mut super::MobNbt) -> Option<()> {
+    // Older buckets kept their health and age in the species data.
+    if let Some(age) = state.bucket_age {
+        root.entry("Age".into()).or_insert(Value::Int(age));
+    }
+    if let Some(health) = state.bucket_health {
+        root.entry("Health".into()).or_insert(Value::Float(health));
+    }
+    // Never reinstate in-flight shots, display partners or pending damage.
+    *state = portable(state)?;
+    Some(())
 }
 pub fn interact(click: &mut UseMob<'_>) -> UseResult {
     let (Some(mob), Some(player), Ok(m)) = (click.mob, click.player, mobs::require()) else {
@@ -840,22 +845,8 @@ pub fn interact(click: &mut UseMob<'_>) -> UseResult {
         .and_then(|b| items::item(&b))
         .unwrap_or_default();
     if id == "minecraft:water_bucket" {
-        let mut saved = State {
-            owner: s.owner,
-            command: s.command,
-            cooldown: s.cooldown,
-            initialized: true,
-            from_bucket: true,
-            bucket_health: m.health(mob).map(|(h, _)| h),
-            bucket_age: m.age(mob),
-            ..Default::default()
-        };
-        saved.clear_display();
-        if bucket_bytes(&saved).is_none_or(|b| !click.give(&b)) {
+        if !super::manual_bucket::capture(click, fill_bucket) {
             return UseResult::Fail;
-        }
-        if !click.creative {
-            click.stack.shrink(1);
         }
         if let Ok(es) = entities::require() {
             for shot in s.shots {
@@ -866,9 +857,7 @@ pub fn interact(click: &mut UseMob<'_>) -> UseResult {
                 });
             }
         }
-        sound(click.world, mob, "minecraft:item.bucket.fill_fish", 1.);
-        mob.discard();
-        return UseResult::Success;
+        return UseResult::Consume;
     }
     // The base animal eats first. A remaining lobster tail can also tame it.
     let breeding_food = items::tagged(BREED, &id);
@@ -918,96 +907,15 @@ pub fn interact(click: &mut UseMob<'_>) -> UseResult {
     UseResult::Pass
 }
 pub fn empty_bucket(click: &mut UseOnBlock<'_>) -> UseResult {
-    let (Ok(m), Ok(es), Ok(c)) = (mobs::require(), entities::require(), content::require()) else {
-        return UseResult::Fail;
-    };
-    let Some(&[dx, dy, dz]) = [
-        [0, -1, 0],
-        [0, 1, 0],
-        [0, 0, -1],
-        [0, 0, 1],
-        [-1, 0, 0],
-        [1, 0, 0],
-    ]
-    .get(click.face as usize) else {
-        return UseResult::Fail;
-    };
-    let p = offset(click.position, dx, dy, dz);
-    if click.stack.count() == 0
-        || (!water(click.world, p)
-            && !block(click.world, p).is_some_and(|b| {
-                matches!(
-                    b.as_str(),
-                    "minecraft:air" | "minecraft:cave_air" | "minecraft:void_air"
-                )
-            }))
-    {
-        return UseResult::Fail;
-    }
-    let mut before = [content::UNLOADED_STATE];
-    let Some(water) = c.state("minecraft:water[level=0]") else {
-        return UseResult::Fail;
-    };
-    if !click.world.read(&[p], &mut before) || before[0] == content::UNLOADED_STATE {
-        return UseResult::Fail;
-    }
-    let changed = before[0] != water;
-    if changed && !super::replace_block(click.world, p, before[0], water) {
-        return UseResult::Fail;
-    }
-    let Some(id) = m.spawn(click.world, KIND, center(p)) else {
-        if changed {
-            super::replace_block(click.world, p, water, before[0]);
-        }
-        return UseResult::Fail;
-    };
-    let mut s = click
-        .stack
-        .read()
-        .and_then(|b| bucket_state(&b))
-        .unwrap_or_default();
-    s.from_bucket = true;
-    let restored = es
-        .with_entity(click.world, id, |e| {
-            m.make_persistent(e);
-            if let Some(age) = s.bucket_age.take() {
-                m.set_age(e, age);
-            }
-            if let Some(h) = s.bucket_health.take()
-                && let Ok(health) = mobs::require_health()
-            {
-                health.set(e, h);
-            }
-            s.save(e)
-        })
-        .unwrap_or(false);
-    if !restored
-        || (!click.creative
-            && fastnbt::to_bytes(&stack("minecraft:bucket"))
-                .ok()
-                .is_none_or(|b| !click.give(&b)))
-    {
-        es.with_entity(click.world, id, |e| e.discard());
-        if changed {
-            super::replace_block(click.world, p, water, before[0]);
-        }
-        return UseResult::Fail;
-    }
-    if !click.creative {
-        click.stack.shrink(1);
-    }
-    if let Ok(f) = effects::require() {
-        f.play_sound(
-            click.world,
-            center(p),
-            "minecraft:item.bucket.empty_fish",
-            6,
-            1.,
-            1.,
-        );
-    }
-    UseResult::Success
+    super::manual_bucket::release(
+        click,
+        &SPECIES,
+        BUCKET_DATA,
+        super::manual_bucket::Medium::Water,
+        release_data,
+    )
 }
+
 fn death(world: World<'_>, mob: Entity<'_>) {
     if let Ok(l) = mobs::require_loot() {
         l.select_default(mob, "alexsmobs:entities/mudskipper");
@@ -1066,20 +974,7 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
 pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let missing = |_| RegistrationError::InvalidDefinition;
     let m = mobs::require().map_err(missing)?;
-    m.add_mob(
-        reg,
-        &Mob {
-            id: KIND,
-            carrier: "minecraft:frog",
-            attributes: &[
-                ("minecraft:max_health", 12.),
-                ("minecraft:attack_damage", 2.),
-                ("minecraft:movement_speed", 0.2_f32 as f64),
-                ("minecraft:follow_range", 32.),
-                ("minecraft:armor", 0.),
-            ],
-        },
-    )?;
+    m.add_mob(reg, &SPECIES)?;
     entities::require()
         .map_err(missing)?
         .mob_geometry(reg, KIND, [0.7, 0.44, 0.374], false, "")?;
@@ -1132,15 +1027,7 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         "alexsmobs:mudskipper_hurt",
         "alexsmobs:mudskipper_walk",
     )?;
-    moddedmc_api::items::require().map_err(missing)?.add_item(
-        reg,
-        &moddedmc_api::items::Item {
-            id: BUCKET,
-            display_name: "Bucket of Mudskipper",
-            carrier: "minecraft:cod_bucket",
-            model: "minecraft:item/cod_bucket",
-        },
-    )?;
+    super::fish_bucket::register_cod_carrier(reg, BUCKET, "Bucket of Mudskipper")?;
     interaction::require()
         .map_err(missing)?
         .on_use_mob(reg, KIND, super::pack2::use_mob)?;
@@ -1152,4 +1039,83 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         Some(super::pack5::lifecycle_travel),
     )?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use fastnbt::{ByteArray, IntArray};
+
+    fn record(mob: &str, state: &[u8]) -> Vec<u8> {
+        let saved = ByteArray::new(state.iter().map(|b| *b as i8).collect());
+        fastnbt::to_bytes(&fastnbt::nbt!({
+            "id": SPECIES.carrier,
+            "UUID": Value::IntArray(IntArray::new(vec![1,2,3,4])),
+            "Health": 5.0_f32,
+            "Age": -200,
+            "NoAI": 1_i8,
+            "CustomName": {"text":"Skippy","color":"blue"},
+            "Passengers": [{"id":"minecraft:chicken"}],
+            "data": {"moddedmc":{"mob":mob,"state":Value::ByteArray(saved)}}
+        }))
+        .unwrap()
+    }
+
+    #[test]
+    fn only_the_pet_and_durable_orders_travel() {
+        let s = State {
+            owner: Some([17; 16]),
+            command: 2,
+            cooldown: 97,
+            partner: Some([8; 16]),
+            display_ticks: 21,
+            destination: Some([2., 3., 4.]),
+            owner_hit: Some(58),
+            shoot: 12,
+            ..Default::default()
+        };
+        let item = fill_bucket(&record(KIND, &serde_json::to_vec(&s).unwrap())).unwrap();
+        let bytes =
+            crate::manual_bucket::restored(&item, &SPECIES, BUCKET_DATA, release_data).unwrap();
+        let restored: crate::MobNbt = fastnbt::from_bytes(&bytes).unwrap();
+        assert_eq!(restored["Health"], Value::Float(5.0));
+        assert_eq!(
+            restored["UUID"],
+            Value::IntArray(IntArray::new(vec![1, 2, 3, 4]))
+        );
+        assert_eq!(restored["Age"], Value::Int(-200));
+        assert_eq!(restored["NoAI"], Value::Byte(1));
+        assert!(!restored.contains_key("Passengers"));
+        let Value::Compound(name) = &restored["CustomName"] else {
+            panic!("styled name missing")
+        };
+        assert_eq!(name["color"], Value::String("blue".into()));
+        let Value::Compound(data) = &restored["data"] else {
+            panic!("missing data")
+        };
+        let Value::Compound(mmc) = &data["moddedmc"] else {
+            panic!("missing namespace")
+        };
+        let Value::ByteArray(payload) = &mmc["state"] else {
+            panic!("missing state")
+        };
+        let state: State =
+            serde_json::from_slice(&payload.iter().map(|b| *b as u8).collect::<Vec<_>>()).unwrap();
+        assert_eq!(
+            (state.owner, state.command, state.cooldown),
+            (s.owner, 2, 97)
+        );
+        assert!(state.initialized && state.from_bucket);
+        assert!(
+            state.partner.is_none() && state.destination.is_none() && state.owner_hit.is_none()
+        );
+        assert_eq!((state.display_ticks, state.shoot), (0, 0));
+    }
+
+    #[test]
+    fn do_not_transfer_another_species_or_reinvent_malformed_pet_data() {
+        assert!(fill_bucket(&record("alexsmobs:mimic_octopus", b"{}")).is_none());
+        assert!(fill_bucket(&record(KIND, b"!")).is_none());
+        assert!(fill_bucket(&record(KIND, br#"{"command":3}"#)).is_none());
+    }
 }

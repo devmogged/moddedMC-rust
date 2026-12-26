@@ -1,0 +1,29 @@
+# Verify the 50-tick transformation before a normal save and restart.
+# -ViewDistance 3 -SimulationDistance 3
+mods target/mods/alexs-mobs.mmc
+start
+steps alexs-mobs-keeper-room
+steps alexs-mobs-convert-rabbit
+cmd tick sprint 49t
+await 45 commands\.tick\.sprint\.report
+await-cmd 8 ^Test passed && execute positioned 1028.5 185 1028.5 if entity @e[type=alexsmobs:bunfungus,distance=..0.3]
+# The form has now ended and the same lure must work.
+cmd tick sprint 45t
+await 45 commands\.tick\.sprint\.report
+await-cmd 8 ^Test passed && execute at keeper if entity @e[type=alexsmobs:bunfungus,distance=..4]
+cmd save-all flush
+await 30 Saved the game
+bot quit
+stop
+start
+botstart keeper
+await-all 40 \[bot\] joined as keeper && keeper joined the game
+bot physics manual
+cmd tick freeze
+await 10 The game is frozen
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=alexsmobs:bunfungus,name=Mica]
+await-cmd 8 ^Test passed && execute unless entity @e[type=minecraft:rabbit,tag=mica]
+await-cmd 8 ^Found 4 matching item && clear keeper alexsmobs:mungal_spores 0
+reject-log (?i)panic|trapped|failed to register|\[bot\] error
+bot quit
+stop

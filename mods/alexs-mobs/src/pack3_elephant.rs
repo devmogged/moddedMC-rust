@@ -4,8 +4,9 @@ use fastnbt::Value;
 use moddedmc_api::{
     content::World,
     entities::{self, Entity},
-    interaction::{UseItem, UseMob, UseResult},
+    interaction::{PreUseRay, UseMob, UseResult},
     mob_ai, mobs,
+    player_transactions::{self, SlotEdit},
 };
 
 pub const KIND: &str = "alexsmobs:elephant";
@@ -33,17 +34,17 @@ fn mounted_charge_elapsed(mob: Entity<'_>, now: i64) -> Option<i64> {
     charge_elapsed(timestamp(&state, "Prepare")?, now)
 }
 
-pub(super) fn use_charge(click: &mut UseItem<'_>) -> UseResult {
-    let (Some(player), Ok(mobs), Ok(entities), Some(now)) = (
-        click.player,
+pub(super) fn use_charge(click: &PreUseRay<'_>, stack: super::MobNbt) -> bool {
+    let player = click.player;
+    let (Ok(mobs), Ok(entities), Some(now)) = (
         mobs::require(),
         entities::require(),
         click.world.game_time(),
     ) else {
-        return UseResult::Pass;
+        return false;
     };
     let Some(vehicle) = player.vehicle() else {
-        return UseResult::Pass;
+        return false;
     };
     entities
         .with_entity(click.world, vehicle, |mob| {
@@ -52,9 +53,16 @@ pub(super) fn use_charge(click: &mut UseItem<'_>) -> UseResult {
                 || owner(mob).is_none_or(|uuid| mobs.uuid(player) != Some(uuid))
                 || mobs.passengers(mob).first() != Some(&player.id())
             {
-                return UseResult::Pass;
+                return false;
             }
-            let mut state = read_state(mob, ELEPHANT_CHARGE).unwrap_or_default();
+            let previous = mob.data(ELEPHANT_CHARGE).unwrap_or_default();
+            let mut state = if previous.is_empty() {
+                super::MobNbt::new()
+            } else if let Ok(saved) = fastnbt::from_bytes(&previous) {
+                saved
+            } else {
+                return false;
+            };
             let attacking = read_state(mob, ELEPHANT_ATTACK).is_some_and(|attack| {
                 timestamp(&attack, "Start").is_some_and(|start| {
                     let duration = if attack.get("Fling") == Some(&Value::Byte(1)) {
@@ -69,17 +77,47 @@ pub(super) fn use_charge(click: &mut UseItem<'_>) -> UseResult {
                 || timestamp(&state, "Cooldown").is_some_and(|until| now < until)
                 || attacking
                 || super::pack3::has_meal(mob)
-                || click.stack.count() == 0
             {
-                return UseResult::Pass;
+                return false;
             }
+            let Some(remaining) = super::pack2_items::debit_one(stack) else {
+                return false;
+            };
+            let slot = if click.main_hand {
+                let Some(slot) = player.player_selected_slot() else {
+                    return false;
+                };
+                slot
+            } else {
+                40
+            };
+            let Some(mode @ (0..=2)) = mobs.game_mode(player) else {
+                return false;
+            };
+            // The ray lends a snapshot, not a mutable item. Stage the short-lived
+            // animation first and undo it if the exact held stack cannot settle.
+            // No healing, sound or game event before accepting the debit.
             state.insert("Prepare".into(), Value::Long(now));
             state.insert("Ridden".into(), Value::Byte(1));
             if !write_state(mob, ELEPHANT_CHARGE, &state) {
-                return UseResult::Fail;
+                return false;
             }
-            if mobs.game_mode(player) != Some(1) {
-                click.stack.shrink(1);
+            if mode != 1
+                && !player_transactions::require().is_ok_and(|tx| {
+                    tx.compare(
+                        click.world,
+                        player,
+                        &[SlotEdit {
+                            slot,
+                            expected: click.stack_nbt,
+                            replacement: &remaining,
+                        }],
+                        None,
+                    )
+                })
+            {
+                mob.set_data(ELEPHANT_CHARGE, &previous);
+                return false;
             }
             mobs.heal(mob, 2.);
             if let Some(view) = mob.view() {
@@ -88,9 +126,9 @@ pub(super) fn use_charge(click: &mut UseItem<'_>) -> UseResult {
                     .emit_game_event("minecraft:eat", view.position, Some(mob.id()));
             }
             super::desert::mob_sound(click.world, mob, "minecraft:entity.strider.eat", 1.);
-            UseResult::Success
+            true
         })
-        .unwrap_or(UseResult::Pass)
+        .unwrap_or(false)
 }
 
 fn grounded_launch(world: World<'_>, mob: Entity<'_>, target: i32, huge: bool) {
@@ -350,4 +388,34 @@ pub(super) fn rider_movement(
             Some(input)
         })
         .flatten()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Value;
+    use crate::pack2_items::debit_one;
+
+    #[test]
+    fn mounted_wheat_debits_one_preserving_components_and_rejects_empty_stacks() {
+        let mut wheat = crate::MobNbt::from([
+            ("id".into(), Value::String("minecraft:wheat".into())),
+            ("count".into(), Value::Int(2)),
+            (
+                "components".into(),
+                Value::Compound(crate::MobNbt::from([(
+                    "minecraft:custom_name".into(),
+                    Value::String("Rider".into()),
+                )])),
+            ),
+        ]);
+        let remaining = debit_one(wheat.clone()).unwrap();
+        wheat.insert("count".into(), Value::Int(1));
+        assert_eq!(
+            fastnbt::from_bytes::<crate::MobNbt>(&remaining).unwrap(),
+            wheat
+        );
+        assert_eq!(debit_one(wheat.clone()), Some(Vec::new()));
+        wheat.insert("count".into(), Value::Int(0));
+        assert_eq!(debit_one(wheat), None);
+    }
 }

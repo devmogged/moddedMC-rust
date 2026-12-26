@@ -24,6 +24,7 @@ const GRADE_BREED: u64 = 6033;
 const GRADE_WANDER: u64 = 6034;
 pub const SHARK: &str = "alexsmobs:hammerhead_shark";
 pub const LOBSTER: &str = "alexsmobs:lobster";
+const LOBSTER_BUCKET: &str = "alexsmobs:lobster_bucket";
 const LOBSTER_VARIANT: &str = "alexsmobs:lobster_variant";
 const LOBSTER_VARIANTS: [&str; 6] = ["red", "blue", "yellow", "redblue", "black", "white"];
 #[derive(serde::Serialize, serde::Deserialize)]
@@ -49,6 +50,11 @@ fn lobster_variant(roll: u64) -> u8 {
 }
 
 pub(super) fn lobster_tick(world: World<'_>, mob: Entity<'_>) {
+    // 1.22.9 EntityLobster.handleAirSupply is a no-op. The cod carrier
+    // also drains air on dry land, independently of the dry_out hurt hook.
+    if mob.air_supply().is_some_and(|air| air < 300) {
+        mob.set_air_supply(300);
+    }
     let saved = mob
         .data(LOBSTER_VARIANT)
         .and_then(|data| fastnbt::from_bytes::<LobsterVariant>(&data).ok())
@@ -233,12 +239,13 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     content::require()?.require_extension(WorldExtension::Destroy)?;
     content::require()?.require_extension(WorldExtension::CollisionShape)?;
     content::require()?.require_extension(WorldExtension::CompareState)?;
-    mobs::require_fish_buckets()?;
+    mobs::require_fish_buckets()?.require_preserved_data()?;
     items::require_arrow_ammo()?.require_post_hit()?;
     items::require_defaults()?;
     items::require()?.require_crafting_remainder()?;
     effects::require()?.require_custom_effects()?;
     entities::require()?.require_extension(EntitiesExtension::WaterContact)?;
+    mob_ai::require_ground_steering()?;
     content::require()?.require_extension(WorldExtension::LocalRain)?;
     content::require()?.require_extension(WorldExtension::Surface)?;
     entities::require()?.require_extension(EntitiesExtension::PlayerFlight)?;
@@ -312,6 +319,16 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     mob_ai::require()
         .map_err(missing)?
         .on_hurt(reg, LOBSTER, super::hurt_veto)?;
+    // Older hosts retain the existing carrier behavior; don't prevent the
+    // rest of Alex's Mobs from loading because this one optional policy is absent.
+    if let Ok(policy) = mobs::require_fish_ground_flop() {
+        policy.disable_carrier_flop(reg, LOBSTER)?;
+    }
+    // EntityLobster is a walking WaterAnimal, not an AbstractFish. Use ordinary
+    // move control on land; its underwater travel override still owns swimming.
+    mob_ai::require_ground_steering()
+        .map_err(missing)?
+        .register(reg, LOBSTER)?;
     super::sunbird::register(reg)?;
     let lifecycle = mobs::require_lifecycle().map_err(missing)?;
     for kind in [LOBSTER, SUNBIRD, ENDERGRADE, SHARK] {
@@ -427,12 +444,6 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
             "minecraft:arrow",
             "minecraft:item/arrow",
         ),
-        (
-            "alexsmobs:lobster_bucket",
-            "Bucket of Lobster",
-            "minecraft:cod_bucket",
-            "minecraft:item/cod_bucket",
-        ),
     ] {
         items.add_item(
             reg,
@@ -444,6 +455,7 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
             },
         )?;
     }
+    super::fish_bucket::register_cod_carrier(reg, LOBSTER_BUCKET, "Bucket of Lobster")?;
     // The released item is an ordinary, nondamageable stack of size one.
     let defaults = fastnbt::to_bytes(&std::collections::HashMap::from([
         ("id", fastnbt::Value::String("minecraft:paper".into())),
@@ -466,11 +478,11 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         },
         &defaults,
     )?;
-    mobs::require_fish_buckets().map_err(missing)?.bind(
-        reg,
-        "alexsmobs:lobster_bucket",
-        LOBSTER,
-    )?;
+    let buckets = mobs::require_fish_buckets().map_err(missing)?;
+    buckets.bind(reg, LOBSTER_BUCKET, LOBSTER)?;
+    // EntityLobster saves BucketVariantTag. The host restores our existing variant
+    // compound before publication; it contains no transient fields to reset.
+    buckets.preserve_data(reg, LOBSTER_BUCKET, LOBSTER_VARIANT, |_| {})?;
     // The source Arrow.isInWater always returns false, retaining ordinary
     // air drag in water. The native binding retains pickup item identity.
     items::require_arrow_ammo().map_err(missing)?.bind(
@@ -1116,7 +1128,7 @@ fn endergrade_wander(phase: u32, world: World<'_>, grade: Entity<'_>) -> bool {
     };
     if phase == goal_phase::CONTINUE {
         return super::pack2_items::distance(view.position, target).powi(2) > 2.4
-            && mobs.movement_collided(grade) != Some(true);
+            && grade.horizontal_collision() != Some(true);
     }
     if phase == goal_phase::TICK {
         endergrade_fly_toward(grade, view, target, mobs.passengers(grade).is_empty());

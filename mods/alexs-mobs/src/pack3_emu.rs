@@ -185,7 +185,7 @@ fn projectile_impact(hit: ProjectileImpact<'_>) -> bool {
     mob.set_data(SCRATCH, &[]);
     mob.set_data(IDLE, &[]);
     let step = [vector[0] * 0.25, 0.1, vector[2] * 0.25];
-    if mobs.movement_collided(mob) == Some(false) {
+    if mob.horizontal_collision() == Some(false) {
         mob.move_by(step);
     }
     mob.change(&entities::EntityChange {

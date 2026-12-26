@@ -234,6 +234,52 @@ impl MobPolicies {
 }
 
 #[derive(Clone, Copy)]
+pub struct NamedMobConversions(&'static abi::NamedMobConversionsV1);
+
+pub fn require_named_conversions() -> Result<NamedMobConversions, InterfaceUnavailable> {
+    // SAFETY: the name/version identify the full size-checked v1 table.
+    unsafe { crate::require_interface(abi::NAMED_MOB_CONVERSIONS, 1) }.map(NamedMobConversions)
+}
+
+impl NamedMobConversions {
+    /// Create a new registered target at the source's position. Its custom name,
+    /// if one exists, remains an exact text component with its visibility flag.
+    /// The target must be registered, but this generic operation does not check
+    /// species or package ownership. The caller validates both, then discards the
+    /// source only after the replacement is ready. This is not an atomic exchange.
+    pub fn spawn_with_source_name(
+        self,
+        world: World<'_>,
+        kind: &str,
+        source: Entity<'_>,
+    ) -> Option<i32> {
+        // SAFETY: handles and kind are borrowed for this synchronous call.
+        let id = unsafe { (self.0.spawn_with_source_name)(world.raw(), s(kind), source.raw()) };
+        (id >= 0).then_some(id)
+    }
+}
+
+#[derive(Clone, Copy)]
+pub struct FishGroundFlop(&'static abi::FishGroundFlopV1);
+
+pub fn require_fish_ground_flop() -> Result<FishGroundFlop, InterfaceUnavailable> {
+    // SAFETY: this asks for the full v1 table, including its size field.
+    unsafe { crate::require_interface(abi::FISH_GROUND_FLOP, 1) }.map(FishGroundFlop)
+}
+
+impl FishGroundFlop {
+    /// Suppress only the dry collision hop and its sound, not ordinary movement.
+    pub fn disable_carrier_flop(
+        self,
+        reg: &mut Registry<'_>,
+        kind: &str,
+    ) -> Result<(), RegistrationError> {
+        // SAFETY: both registration and kind are borrowed for the synchronous call.
+        RegistrationError::from_code(unsafe { (self.0.disable_carrier_flop)(reg.reg, s(kind)) })
+    }
+}
+
+#[derive(Clone, Copy)]
 pub struct MobEnvironment(&'static abi::MobLifecycleV1Environment);
 
 pub fn require_environment() -> Result<MobEnvironment, InterfaceUnavailable> {

@@ -1,0 +1,75 @@
+# A blessed Survival punch recruits a nearby adult Tiger against a non-prey target.
+# Single-chunk arena. -ViewDistance 3 -SimulationDistance 3
+mods target/mods/alexs-mobs.mmc
+start
+cmd gamerule minecraft:spawn_mobs false
+botstart keeper
+await-all 40 \[bot\] joined as keeper && keeper joined the game
+bot physics manual
+cmd gamemode creative keeper
+cmd tp keeper 1028.5 185 1026.5
+await 15 \[bot\] teleported to .*1028\.5.*185\.0.*1026\.5
+cmd forceload add 1028 1028
+await-cmd 25 ^Test passed && execute if loaded 1028 184 1028
+cmd fill 1024 184 1024 1039 184 1039 minecraft:stone
+cmd fill 1024 185 1024 1039 191 1039 minecraft:air
+bot expect block-within 25 1028 184 1028 minecraft:stone
+await 30 ^\[bot\] expect block ok 1028 184 1028
+cmd tick freeze
+await 10 The game is frozen
+cmd gamemode survival keeper
+cmd clear keeper
+bot hotbar 0
+await-cmd 10 ^Test passed && execute if entity @a[name=keeper,gamemode=survival]
+cmd summon minecraft:cat 1030.5 185 1028.5 {PersistenceRequired:1b,NoAI:1b,Tags:["adult"],data:{moddedmc:{mob:"alexsmobs:tiger"}}}
+cmd summon minecraft:cat 1034.5 185 1028.5 {PersistenceRequired:1b,NoAI:1b,Tags:["cub"],Age:-22000,data:{moddedmc:{mob:"alexsmobs:tiger"}}}
+cmd summon minecraft:husk 1028.5 185 1028.5 {NoAI:1b,PersistenceRequired:1b,Tags:["enemy"],UUID:[I;1,2,3,4]}
+await-cmd 5 following entity data: \[I; 1, 2, 3, 4\]$ && data get entity @e[tag=enemy,limit=1] UUID
+await-cmd 5 following entity data: -22000$ && data get entity @e[tag=cub,limit=1] Age
+cmd tick sprint 15t
+await 45 commands\.tick\.sprint\.report
+bot expect entity-within 20 minecraft:husk near 1028.5 185 1028.5 within 1 count 1
+await 25 ^\[bot\] expect entity ok minecraft:husk .*\(1 visible\)
+bot look 0 0
+bot attack husk 1028.5 185 1028.5
+bot hotbar 1
+await-cmd 10 following entity data: 1$ && data get entity keeper SelectedItemSlot
+await-cmd 5 following entity data: 19\.0\d+f$ && data get entity @e[tag=enemy,limit=1] Health
+# Wake the adult without a blessing. A husk is not one of its natural prey.
+cmd data merge entity @e[tag=adult,limit=1] {NoAI:0b}
+cmd tick sprint 8t
+await 45 commands\.tick\.sprint\.report
+await-cmd 5 ^Test passed && execute unless data entity @e[tag=enemy,limit=1] active_effects[{id:"alexsmobs:fear"}]
+cmd data merge entity @e[tag=adult,limit=1] {NoAI:1b,Motion:[0d,0d,0d]}
+cmd tp @e[tag=adult,limit=1] 1030.5 185 1028.5
+cmd effect give keeper alexsmobs:tigers_blessing 90 0 true
+await-cmd 8 alexsmobs:tigers_blessing && data get entity keeper active_effects
+cmd data merge entity @e[tag=enemy,limit=1] {Motion:[0d,0d,0d]}
+cmd tick sprint 18t
+await 45 commands\.tick\.sprint\.report
+cmd tp @e[tag=enemy,limit=1] 1028.5 185 1028.5
+bot expect entity-within 20 minecraft:husk near 1028.5 185 1028.5 within 1 count 1
+await 25 ^\[bot\] expect entity ok minecraft:husk .*\(1 visible\)
+bot attack husk 1028.5 185 1028.5
+bot hotbar 2
+await-cmd 10 following entity data: 2$ && data get entity keeper SelectedItemSlot
+await-cmd 5 following entity data: 18\.1\d+f$ && data get entity @e[tag=enemy,limit=1] Health
+# Isolate the cub's reaction first: no fear and no further damage.
+cmd data merge entity @e[tag=cub,limit=1] {NoAI:0b}
+cmd tick sprint 9t
+await 45 commands\.tick\.sprint\.report
+await-cmd 5 ^Test passed && execute unless data entity @e[tag=enemy,limit=1] active_effects[{id:"alexsmobs:fear"}]
+await-cmd 5 following entity data: 18\.1\d+f$ && data get entity @e[tag=enemy,limit=1] Health
+# The same adult now has a target from the blessed attack. No direct damage commands.
+cmd data merge entity @e[tag=adult,limit=1] {NoAI:0b}
+cmd tick sprint 8t
+await 45 commands\.tick\.sprint\.report
+await-cmd 8 alexsmobs:fear && data get entity @e[tag=enemy,limit=1] active_effects
+cmd tick sprint 40t
+await 45 commands\.tick\.sprint\.report
+await-cmd 5 following entity data: [1-9](?:\.\d+)?f$ && data get entity @e[tag=enemy,limit=1] Health
+await-cmd 8 alexsmobs:fear && data get entity @e[tag=enemy,limit=1] active_effects
+await-cmd 8 ^Test passed && execute if entity @e[tag=adult]
+reject-log (?i)panic|trapped|failed to register|\[bot\] error
+bot quit
+stop

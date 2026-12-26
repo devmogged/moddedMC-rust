@@ -49,6 +49,7 @@ struct State {
     charging: bool,
     land_progress: u8,
     last_hurt: Option<i32>,
+    revenge_target: Option<[u8; 16]>,
     destination: Option<[f64; 3]>,
 }
 impl State {
@@ -175,6 +176,18 @@ fn prey_priority(kind: &str) -> Option<u8> {
         _ => None,
     }
 }
+fn retained_priority(kind: &str, revenge: bool) -> u8 {
+    if revenge {
+        1
+    } else {
+        prey_priority(kind).unwrap_or(1)
+    }
+}
+
+fn can_preempt(candidate: u8, retained: Option<u8>) -> bool {
+    retained.is_none_or(|priority| candidate < priority)
+}
+
 fn choose_target(world: World<'_>, e: Entity<'_>, s: &mut State) {
     let (Ok(ai), Ok(es), Ok(m), Ok(g), Some(v)) = (
         mob_ai::require(),
@@ -203,19 +216,30 @@ fn choose_target(world: World<'_>, e: Entity<'_>, s: &mut State) {
         if es.with_entity(world, id, |other| {
             revenge_allowed(kind(other)) && valid(other)
         }) == Some(true)
+            && ai.set_target(world, e, Some(id))
         {
-            ai.set_target(world, e, Some(id));
+            s.revenge_target = es.with_entity(world, id, |other| m.uuid(other)).flatten();
             return;
         }
     }
-    if ai
-        .target(e)
-        .is_some_and(|id| es.with_entity(world, id, valid) == Some(true))
-    {
-        return;
+    // The release gives revenge, player prey and dolphin prey distinct
+    // priorities. A lower-priority lock must not block a newly eligible player.
+    let retained = ai.target(e).and_then(|id| {
+        es.with_entity(world, id, |other| {
+            valid(other).then(|| {
+                let revenge = s
+                    .revenge_target
+                    .is_some_and(|uuid| m.uuid(other) == Some(uuid));
+                retained_priority(kind(other), revenge)
+            })
+        })
+        .flatten()
+    });
+    if retained.is_none() {
+        s.revenge_target = None;
+        ai.set_target(world, e, None);
     }
-    ai.set_target(world, e, None);
-    let rolls = [super::random(10) == 0, super::random(10) == 0];
+    let rolls = [2, 3].map(|priority| can_preempt(priority, retained) && super::random(10) == 0);
     if !rolls.iter().any(|&r| r) {
         return;
     }
@@ -242,8 +266,10 @@ fn choose_target(world: World<'_>, e: Entity<'_>, s: &mut State) {
             .flatten()
         })
         .min_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.total_cmp(&b.1)));
-    if let Some((_, _, id)) = best {
-        ai.set_target(world, e, Some(id));
+    if let Some((_, _, id)) = best
+        && ai.set_target(world, e, Some(id))
+    {
+        s.revenge_target = None;
     }
 }
 
@@ -259,22 +285,6 @@ fn target(world: World<'_>, e: Entity<'_>) -> Option<(i32, [f64; 3], f64)> {
             Some((id, other.view()?.position, b.max[0] - b.min[0]))
         })
         .flatten()
-}
-fn knockback(motion: [f64; 3], dx: f64, dz: f64, resistance: f64, grounded: bool) -> [f64; 3] {
-    let strength = 1. - resistance.clamp(0., 1.);
-    let length = dx.hypot(dz);
-    if strength == 0. || length < 1e-6 {
-        return motion;
-    }
-    [
-        motion[0] * 0.5 + dx / length * strength,
-        if grounded {
-            (motion[1] * 0.5 + strength).min(0.4)
-        } else {
-            motion[1]
-        },
-        motion[2] * 0.5 + dz / length * strength,
-    ]
 }
 fn attack_hit(world: World<'_>, e: Entity<'_>, animation: Animation, target: i32) {
     let (Ok(ai), Ok(es), Ok(m), Some(v)) = (
@@ -302,19 +312,15 @@ fn attack_hit(world: World<'_>, e: Entity<'_>, animation: Animation, target: i32
         });
         es.with_entity(world, target, |other| {
             if let Some(t) = other.view() {
-                other.change(&abi::EntityChange {
-                    mask: abi::SET_MOTION,
-                    motion: knockback(
-                        t.motion,
-                        t.position[0] - v.position[0],
-                        t.position[2] - v.position[2],
-                        other
-                            .attribute_value("minecraft:knockback_resistance")
-                            .unwrap_or(0.),
-                        t.on_ground,
-                    ),
-                    ..Default::default()
-                });
+                // EntitySkelewag calls vanilla knockback with (target - fish).
+                // Vanilla subtracts that vector; the SDK takes the direction
+                // of travel. Pull toward the fish, then apply normal hit damage.
+                m.projectile_knockback(
+                    other,
+                    1.,
+                    [v.position[0] - t.position[0], v.position[2] - t.position[2]],
+                    None,
+                );
             }
         });
         ai.attack(world, e, target, damage);
@@ -473,7 +479,6 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, e: Entity<'_>) -> bool {
             goal_phase::STOP => {
                 s.charging = false;
                 s.save(e);
-                ai.stop(e);
                 false
             }
             _ => false,
@@ -522,6 +527,7 @@ fn death(_: World<'_>, e: Entity<'_>) {
 }
 pub fn require() -> Result<(), InterfaceUnavailable> {
     content::require()?.require_extension(WorldExtension::MonsterSpawnDark)?;
+    mobs::require()?.require_extension(mobs::MobsExtension::ProjectileImpactActions)?;
     mobs::require_loot()?.require_select_default()?;
     mobs::require_presentation()?;
     mobs::require_policies()?;
@@ -576,14 +582,19 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     m.on_spawned(reg, KIND, spawned)?;
     m.on_death(reg, KIND, death)?;
     let ai = mob_ai::require().map_err(missing)?;
-    for (key, priority) in [(ATTACK, 2), (SWIM, 3)] {
+    // The original AttackGoal calls navigation itself but never sets MOVE.
+    // A controlling passenger may disable MOVE goals without disabling this one.
+    for (key, priority, controls) in [
+        (ATTACK, 2, goal_control::REDUCED_TICK),
+        (SWIM, 3, goal_control::MOVE),
+    ] {
         ai.add_goal(
             reg,
             &Goal {
                 kind: KIND,
                 key,
                 priority,
-                controls: goal_control::MOVE,
+                controls,
             },
         )?;
     }
@@ -603,4 +614,38 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         "",
     )?;
     Ok(())
+}
+
+#[cfg(test)]
+mod priority_tests {
+    use super::*;
+
+    #[test]
+    fn eligible_player_can_replace_dolphin_but_not_revenge_or_equal_priority() {
+        assert!(can_preempt(
+            2,
+            Some(retained_priority("minecraft:dolphin", false))
+        ));
+        assert!(!can_preempt(
+            2,
+            Some(retained_priority("minecraft:dolphin", true))
+        ));
+        assert!(!can_preempt(
+            2,
+            Some(retained_priority("minecraft:player", false))
+        ));
+        assert!(!can_preempt(
+            3,
+            Some(retained_priority("minecraft:player", false))
+        ));
+        assert!(!can_preempt(
+            3,
+            Some(retained_priority("minecraft:dolphin", false))
+        ));
+        assert!(!can_preempt(
+            2,
+            Some(retained_priority("minecraft:pig", false))
+        ));
+        assert!(can_preempt(3, None));
+    }
 }

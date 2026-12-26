@@ -1,0 +1,96 @@
+# ServerEvents.onLivingAttack + EffectExsanguination. A one-damage hit is
+# below normal shield wear. A source inside four blocks qualifies; farther does not.
+mods target/mods/alexs-mobs.mmc
+start
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd forceload add 1024 1024
+await-cmd 30 ^Test passed && execute if loaded 1027 299 1027
+cmd fill 1024 299 1024 1035 299 1035 minecraft:stone
+await-cmd 10 ^Test passed && execute if block 1027 299 1027 minecraft:stone
+cmd summon minecraft:cow 1027.5 300 1031.0 {NoAI:1b,PersistenceRequired:1b,Tags:["attacker"]}
+cmd summon minecraft:cow 1027.5 300 1033.5 {NoAI:1b,PersistenceRequired:1b,Tags:["far"]}
+botstart tester
+await 30 \[bot\] joined as tester
+cmd tp tester 1027.5 300 1027.5 0 0
+cmd gamemode survival tester
+cmd item replace entity tester weapon.offhand with alexsmobs:shield_of_the_deep
+await-cmd 8 following entity data: "alexsmobs:shield_of_the_deep" && data get entity tester Inventory[{Slot:-106b}].id
+bot hotbar 1
+bot look 0 0
+await-cmd 10 ^Test passed && execute if entity @e[tag=attacker,distance=..4,x=1027.5,y=300,z=1027.5]
+cmd tick freeze
+await 10 The game is frozen
+bot use-item off
+await 10 \[bot\] did: use-item off
+cmd tick sprint 20t
+await 20 \[bot\].*commands.tick.sprint.report
+cmd damage tester 1 minecraft:mob_attack by @e[tag=far,limit=1]
+await-cmd 5 ^Test passed && execute unless data entity @e[tag=far,limit=1] active_effects[{id:"alexsmobs:exsanguination"}]
+await-cmd 5 following entity data: 20(?:\.0)?f$ && data get entity tester Health
+cmd tick sprint 15t
+await 20 \[bot\].*commands.tick.sprint.report
+cmd damage tester 1 minecraft:mob_attack by @e[tag=attacker,limit=1]
+await-cmd 5 following entity data: "alexsmobs:exsanguination" && data get entity @e[tag=attacker,limit=1] active_effects[0].id
+await-cmd 5 following entity data: 2(?:b)?$ && data get entity @e[tag=attacker,limit=1] active_effects[0].amplifier
+await-cmd 5 following entity data: 60$ && data get entity @e[tag=attacker,limit=1] active_effects[0].duration
+await-cmd 5 following entity data: 1$ && data get entity tester Inventory[{Slot:-106b}].components."minecraft:damage"
+# A sprint can advance a boundary tick before it reports back. Step the
+# frozen mob clock and wait for the exact tick before the second hit.
+cmd tick step 15
+await-cmd 15 following entity data: 45$ && data get entity @e[tag=attacker,limit=1] active_effects[0].duration
+await-cmd 5 following entity data: 7(?:\.0)?f$ && data get entity @e[tag=attacker,limit=1] Health
+# An already bleeding attacker must not refresh the effect or incur extra wear.
+cmd damage tester 1 minecraft:mob_attack by @e[tag=attacker,limit=1]
+await-cmd 5 following entity data: 45$ && data get entity @e[tag=attacker,limit=1] active_effects[0].duration
+await-cmd 5 following entity data: 1$ && data get entity tester Inventory[{Slot:-106b}].components."minecraft:damage"
+cmd tick sprint 46t
+await 20 \[bot\].*commands.tick.sprint.report
+await-cmd 5 following entity data: 4(?:\.0)?f$ && data get entity @e[tag=attacker,limit=1] Health
+await-cmd 5 ^Test passed && execute unless data entity @e[tag=attacker,limit=1] active_effects[{id:"alexsmobs:exsanguination"}]
+await-cmd 5 following entity data: 20(?:\.0)?f$ && data get entity tester Health
+bot release-item
+cmd tick unfreeze
+bot quit
+stop
+# After restart use the other hand underwater. Keep the attacker beyond the
+# four-block bleed radius to isolate air replenishment and its single wear.
+start
+botstart tester
+await 30 \[bot\] joined as tester
+await-cmd 10 following entity data: 1$ && data get entity tester Inventory[{Slot:-106b}].components."minecraft:damage"
+cmd item replace entity tester weapon.offhand with minecraft:air
+bot hotbar 2
+cmd item replace entity tester hotbar.2 with alexsmobs:shield_of_the_deep
+await 10 Replaced a slot on tester with \[Shield Of The Deep\]
+cmd tp tester 1027.5 300 1027.5 0 0
+bot look 0 0
+cmd tick freeze
+await 10 The game is frozen
+# Players keep ticking even while mobs are frozen. Slow only the live
+# clock between sprints; issue damage and the air read back to back.
+cmd tick rate 2
+cmd fill 1026 302 1026 1028 302 1028 minecraft:stone
+cmd fill 1026 300 1026 1028 301 1028 minecraft:water
+bot use-item main
+await 10 \[bot\] did: use-item main
+cmd tick sprint 180t
+await 25 \[bot\].*commands.tick.sprint.report
+await-cmd 5 following entity data: 1(?:1[5-9]|2[0-2])s$ && data get entity tester Air
+cmd damage tester 1 minecraft:mob_attack by @e[tag=far,limit=1]
+cmd data get entity tester Air
+await 8 following entity data: 2(?:6[5-9]|7[0-2])s$
+await-cmd 5 ^Test passed && execute unless data entity @e[tag=far,limit=1] active_effects[{id:"alexsmobs:exsanguination"}]
+await-cmd 5 following entity data: 1$ && data get entity tester Inventory[{Slot:2b}].components."minecraft:damage"
+cmd tick sprint 15t
+await 20 \[bot\].*commands.tick.sprint.report
+cmd damage tester 1 minecraft:mob_attack by @e[tag=far,limit=1]
+cmd data get entity tester Air
+await 8 following entity data: 300s$
+await-cmd 5 following entity data: 2$ && data get entity tester Inventory[{Slot:2b}].components."minecraft:damage"
+bot release-item
+cmd tick rate 20
+cmd tick unfreeze
+reject (?i)panic|panicked|failed to register|\[bot\] error
+bot quit
+stop

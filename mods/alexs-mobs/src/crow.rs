@@ -657,7 +657,7 @@ fn deposit(world: World<'_>, mob: Entity<'_>, view: EntityView, state: &mut Held
         ai.stop(mob);
         mobs.set_no_gravity(mob, true);
         let mut destination = position;
-        if mobs.movement_collided(mob) == Some(true) {
+        if mob.horizontal_collision() == Some(true) {
             destination[1] = view.position[1] + 1.;
         }
         fly_toward(mob, view, destination, 1.);

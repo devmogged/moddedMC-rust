@@ -3,8 +3,11 @@
 import hashlib
 import json
 import re
+import tempfile
 import unittest
 import zipfile
+from contextlib import redirect_stdout
+from io import StringIO
 from pathlib import Path
 from unittest.mock import patch
 
@@ -228,6 +231,173 @@ class BindingSelectionTest(unittest.TestCase):
         port_hooks.select([row, old], ["triage:default_on/linked"])
         self.assertEqual(row["hooks"], old["hooks"])
         self.assertEqual(set(row["triage"]), {"demo/On.apply()V"})
+
+    def test_candidate_names_do_not_create_reviewed_or_runnable_evidence(self):
+        hooks = [dict(owner="demo/StoneBeetleHurtEvent", method=f"apply{index}()V",
+                      kind=kind, targets=["event"], phase="play")
+                 for index, kind in enumerate(["subscriber", "override", "mixin", "subscriber", "override"])]
+        hooks[1]["targets"].append("unmapped")
+        hooks[2]["client_only"] = True
+        hooks[3]["owner"] = "demo/StoneBeetleModule"
+        actions = {port_actions.key(hooks[4]): dict(scenarios=["removed"])}
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder).resolve()
+            port = root / "mods" / "demo"
+            port.mkdir(parents=True)
+            tests = root / "tests"
+            (tests / "scenarios").mkdir(parents=True)
+            for name in ["demo-stone-beetle-defense", "w1-demo-stone-beetle", "other-stone-beetle",
+                         "demo-stone-beetles", "demo-stone-roll", "demo-stone-beetle.BAD"]:
+                (tests / "scenarios" / (name + ".txt")).touch()
+            row = dict(port=str(port), hooks=hooks, registrations=[], actions=actions,
+                       modules={hooks[3]["owner"]: dict(enabledByDefault=False)},
+                       stale=[port_actions.key(hooks[4]) + ": missing scenario"])
+            with patch.object(port_actions, "TESTS", tests):
+                row["triage"] = sites = port_hooks.triage(row, {"event": dict(candidate="sdk.hurt")})
+        first = sites[port_actions.key(hooks[0])]
+        self.assertEqual(first["name_only_scenarios"], ["demo-stone-beetle-defense", "w1-demo-stone-beetle"])
+        self.assertEqual((first["activity"], first["evidence"]), ("unknown", "unobserved"))
+        for hook in hooks[1:]:
+            self.assertNotIn("name_only_scenarios", sites[port_actions.key(hook)])
+        self.assertEqual(sites[port_actions.key(hooks[3])]["module"], {"enabledByDefault": False})
+        self.assertNotIn("scenarios", sites[port_actions.key(hooks[4])])
+        self.assertEqual(sites[port_actions.key(hooks[1])]["sdk_review"], "ambiguous")
+        with self.assertRaisesRegex(ValueError, "no reviewed handler"):
+            port_hooks.select([row], ["scenario:demo-stone-beetle-defense"])
+
+    def test_native_operations_are_exact_reviewed_calls_not_event_class_defaults(self):
+        event = "net/neoforged/neoforge/event/entity/living/LivingIncomingDamageEvent"
+        shield = dict(owner="demo/Shield", method=f"onHit(L{event};)V", targets=[event],
+                      kind="subscriber", client_only=False)
+        other = dict(shield, owner="demo/Other")
+        changed = dict(shield, method=f"onHit(L{event};I)V")
+        site = port_actions.key(shield)
+        native = "moddedmc:equipment.on_blocking_hurt"
+        generic = "moddedmc:mob_ai.on_hurt"
+        action = dict(rust="src/equipment.rs", scenarios=["guard"], review="Block incoming damage",
+                      native_operation=native)
+        aliases = port_hooks.aliases()
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            port = root / "mods/demo"
+            tests = root / "tests"
+            (tests / "scenarios").mkdir(parents=True)
+            (tests / "scenarios/guard.txt").touch()
+            (port / "src").mkdir(parents=True)
+            rust = port / action["rust"]
+            rust.write_text("equipment.on_blocking_hurt(reg, shield, blocked)?;", encoding="utf-8")
+
+            def current(rule=action, hooks=(shield, other, changed)):
+                (port / "hook-checks.json").write_text(json.dumps({site: rule}), encoding="utf-8")
+                row = dict(port=str(port), hooks=list(hooks), registrations=[])
+                with patch.object(port_actions, "TESTS", tests):
+                    port_actions.bind(row)
+                    row["triage"] = port_hooks.triage(row, aliases)
+                return row
+
+            row = current()
+            self.assertNotIn("stale", row)
+            self.assertEqual(row["triage"][site]["operations"], [generic])
+            self.assertEqual(row["triage"][site]["native_operation"], native)
+            self.assertEqual(row["triage"][port_actions.key(other)]["evidence"], "unobserved")
+            ranking = port_hooks.rank([dict(row, review=[], nested=[])])
+            self.assertEqual([(r["candidate"], r["methods"]) for r in ranking["candidates"]], [(generic, 2)])
+            reviewed, = ranking["reviewed_operations"]
+            self.assertEqual((reviewed["native_operation"], reviewed["methods"]), (native, 1))
+            previous = dict(port=str(port), hooks=[shield, other], registrations=[])
+            port_hooks.select([row, previous], ["native:" + native])
+            self.assertEqual((row["hooks"], previous["hooks"]), ([shield], [shield]))
+            row = current()
+            port_hooks.select([row], [generic])
+            self.assertEqual(row["hooks"], [other, changed])
+            changed_only = current(hooks=[changed])
+            self.assertIn("handler not found", changed_only["stale"][0])
+            with self.assertRaisesRegex(ValueError, "no reviewed handler"):
+                port_hooks.select([changed_only], ["native:" + native])
+
+            for invalid in (dict(action, native_operation="moddedmc:../../outside.fn"),
+                            dict(action, native_operation=None), dict(action, scenarios=[]),
+                            {k: v for k, v in action.items() if k != "rust"}):
+                with self.assertRaisesRegex(ValueError, "native_operation"):
+                    current(invalid)
+            wrong = current(dict(action, native_operation="moddedmc:mobs.on_blocking_hurt"))
+            self.assertIn("no installed SDK method", wrong["stale"][0])
+            rust.write_text('/* /* nested */ eq.on_blocking_hurt(); */\n'
+                            'let s = ".on_blocking_hurt("; // x.on_blocking_hurt();', encoding="utf-8")
+            stale = current()
+            self.assertIn("no call", stale["stale"][0])
+            self.assertEqual(stale["triage"][site]["evidence"], "stale")
+            self.assertNotIn("native_operation", stale["triage"][site])
+            for pattern in ["native:" + native, "scenario:guard"]:
+                with self.assertRaisesRegex(ValueError, "no reviewed handler"):
+                    port_hooks.select([current()], [pattern])
+
+    def test_reviewed_inferred_and_generic_operations_have_the_same_priority_in_rank_and_select(self):
+        event = NEO + "$RightClickItem"
+        generic = port_hooks.aliases()[event]["candidate"]
+        ray = "moddedmc:native_item_use.on_use"
+        native = "moddedmc:interaction.on_pre_use_on_block"
+        hooks = [dict(owner="demo/" + owner, method="use()V", kind="subscriber",
+                      targets=[event], client_only=False)
+                 for owner in ("Reviewed", "Inferred", "Generic")]
+        sites = list(map(port_actions.key, hooks))
+
+        def release():
+            evidence = {
+                sites[0]: dict(activity="unknown", evidence="linked", native_operation=native,
+                               item_ray={"fluid": "NONE"}, operations=[ray]),
+                sites[1]: dict(activity="unknown", evidence="unobserved",
+                               item_ray={"fluid": "NONE"}, operations=[ray]),
+                sites[2]: dict(activity="unknown", evidence="unobserved", operations=[generic]),
+            }
+            return dict(port="mods/demo", hooks=list(hooks), triage=evidence, registrations=[],
+                        review=[], nested=[])
+
+        ranking = port_hooks.rank([release()])
+        self.assertEqual([(r["native_operation"], r["methods"]) for r in ranking["reviewed_operations"]],
+                         [(native, 1)])
+        self.assertEqual({r["candidate"]: r["methods"] for r in ranking["candidates"]},
+                         {ray: 1, generic: 1})
+        for candidate, hook in zip((native, ray, generic), hooks, strict=True):
+            row = release()
+            port_hooks.select([row], [candidate])
+            self.assertEqual(row["hooks"], [hook])
+
+    def test_summary_distinguishes_body_effects_from_name_hints(self):
+        event = NEO + "$RightClickItem"
+        hook = dict(owner="demo/DustMite", method="use()V", kind="subscriber",
+                    targets=[event], client_only=False)
+        row = dict(port="mods/demo", hooks=[hook], registrations=[], review=[], nested=[],
+                   modules={}, config={})
+        site = port_actions.key(hook)
+        row["triage"] = port_hooks.triage(row, port_hooks.aliases())
+        row["triage"][site].update(name_only_scenarios=["demo-dust-mite-interaction"],
+                                  effect_candidates=["moddedmc:interaction.add_exhaustion"])
+        result = dict(port_hooks.rank([row]), releases=[row], selection=["demo/DustMite"])
+        out = StringIO()
+        with redirect_stdout(out):
+            port_hooks.summary(result, 8)
+        text = out.getvalue()
+        self.assertIn("Name matches only: demo-dust-mite-interaction", text)
+        self.assertIn("SDK body effects (check guards): moddedmc:interaction.add_exhaustion", text)
+        self.assertIn("unknown/unobserved", text)
+
+    def test_shared_register_operation_needs_the_correct_abi_lookup(self):
+        aliases = port_hooks.aliases()
+        base = "net/minecraftforge/event/village/"
+        villager = aliases[base + "VillagerTradesEvent"]["candidate"]
+        wandering = aliases[base + "WandererTradesEvent"]["candidate"]
+        self.assertEqual(villager, "moddedmc:villager_trades.register")
+        self.assertEqual(wandering, "moddedmc:wandering_trades.register")
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / "src").mkdir()
+            (root / "src/trades.rs").write_text("villager_trades::require()?.register(reg, &offer)?;"
+                                               " // wandering_trades::require()")
+            action = dict(rust="src/trades.rs", scenarios=["offer"], native_operation=villager)
+            self.assertIsNone(port_actions.operation_evidence(action, root, {}, "handler"))
+            action["native_operation"] = wandering
+            self.assertIn("no lookup", port_actions.operation_evidence(action, root, {}, "handler"))
 
     def test_reviewed_selectors_cover_previous_release_without_crossing_ports(self):
         hook = dict(owner="demo/Handler", method="apply()V", targets=[])
@@ -454,12 +624,62 @@ class HookTest(JavaFixture):
             hook, = row["hooks"]
             self.assertEqual(port_actions.key(hook), site)
             self.assertEqual(hook["targets"], [contract])
+            task = row["triage"][site]
+            self.assertEqual((task["kinds"], task["targets"]), (["override"], [contract]))
+            self.assertEqual(task["operations"], ["test:checks.register"])
+            self.assertEqual(task["mechanic"]["line"], 2)
+            self.assertFalse(task["mechanic"]["checked"])
+            self.assertEqual(task["scenarios"], ["cargo"])
             port_plan.factory_checks([output], row)
             checks = output["checks"]
             self.assertEqual(checks["limit"]["status"], "linked")
             self.assertEqual(checks["limit"]["mechanic"]["line"], 2)
             self.assertFalse(checks["limit"]["mechanic"]["checked"])
             self.assertEqual(checks["other"]["status"], "unobserved")
+            # A partially known target list still needs review, even if the
+            # known targets happen to have a single alias between them.
+            native = "moddedmc:mob_ai.on_hurt"
+            with (patch.dict(task, native_operation=native),
+                  patch.dict(row["actions"][site], native_operation=native)):
+                # An already validated name refines a positive exact link,
+                # not a partial, mixed, or otherwise unusable mapping.
+                port_plan.factory_checks([output], row)
+                self.assertEqual(output["checks"]["limit"]["sdk"], [native])
+                self.assertEqual(output["checks"]["limit"]["status"], "linked")
+                self.assertEqual(output["checks"]["limit"]["scenarios"], ["cargo"])
+                for fields, status in [
+                    ({"sdk_review": "ambiguous"}, "ambiguous"),
+                    ({"kinds": ["override", "subscriber"]}, "ambiguous"),
+                    ({"activity": "disabled"}, "disabled"),
+                    ({"activity": "client_only"}, "client_only"),
+                    ({"activity": "load"}, "load"),
+                    ({"evidence": "stale"}, "stale"),
+                    ({"evidence": "unobserved"}, "unlinked"),
+                ]:
+                    with self.subTest(fields=fields), patch.dict(task, fields):
+                        port_plan.factory_checks([output], row)
+                        self.assertEqual(output["checks"]["limit"]["status"], status)
+                        self.assertNotIn(native, output["checks"]["limit"]["sdk"])
+                        self.assertNotIn("native_operation", output["checks"]["limit"])
+                        self.assertNotIn("scenarios", output["checks"]["limit"])
+                with patch.dict(row["modules"], {hook["owner"]: {"enabledByDefault": False}}):
+                    port_plan.factory_checks([output], row)
+                    self.assertEqual(output["checks"]["limit"]["status"], "unlinked")
+                    self.assertEqual(output["checks"]["limit"]["module_default"], "disabled")
+                    self.assertNotIn("scenarios", output["checks"]["limit"])
+                with patch.dict(row["actions"][site], native_operation="moddedmc:other.hook"):
+                    port_plan.factory_checks([output], row)
+                    self.assertEqual(output["checks"]["limit"]["status"], "unlinked")
+                    self.assertNotIn("scenarios", output["checks"]["limit"])
+                with patch.dict(row["actions"][site], scenarios=[]):
+                    port_plan.factory_checks([output], row)
+                    self.assertEqual(output["checks"]["limit"]["status"], "unlinked")
+                    self.assertNotIn("native_operation", output["checks"]["limit"])
+                    self.assertNotIn("scenarios", output["checks"]["limit"])
+            with patch.dict(task, evidence="stale"):
+                port_plan.factory_checks([output], row)
+                self.assertEqual(output["checks"]["limit"]["status"], "stale")
+                self.assertNotIn("scenarios", output["checks"]["limit"])
             hook["client_only"] = True
             port_plan.factory_checks([output], row)
             self.assertEqual(output["checks"]["limit"]["status"], "client_only")

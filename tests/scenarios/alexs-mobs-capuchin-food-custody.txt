@@ -1,0 +1,45 @@
+# One natural bite from a three-egg stack; the tick observer ONLY separates the
+# remaining stack. No test command changes stack counts, health after setup,
+# or custom data. The marked stone is in reach for the entire test.
+mods target/mods/alexs-mobs.mmc
+datapack tests/fixtures/alexs-mobs-capuchin-custody capuchin-custody
+start
+botstart observer
+await 20 \[bot\] joined as observer
+cmd gamerule minecraft:spawn_mobs false
+cmd gamemode creative observer
+cmd tp observer 1027.5 185 1027.5
+cmd forceload add 1025 1025 1055 1039
+await-cmd 30 ^Test passed && execute if loaded 1034 185 1034 if loaded 1054 185 1034
+cmd fill 1024 184 1024 1055 184 1039 minecraft:stone
+cmd fill 1024 185 1024 1055 190 1039 minecraft:air
+cmd tick freeze
+await 10 The game is frozen
+cmd alexsmobs capuchin_monkey 1034 185 1034
+await 10 Capuchin Monkey spawned:
+cmd tag @e[x=1034.5,y=185,z=1034.5,distance=..2,nbt={data:{moddedmc:{mob:"alexsmobs:capuchin_monkey"}}},limit=1] add custody_capuchin
+await 10 Added tag 'custody_capuchin'
+cmd data merge entity @e[tag=custody_capuchin,limit=1] {PersistenceRequired:1b,Health:3.0f}
+cmd attribute @e[tag=custody_capuchin,limit=1] minecraft:movement_speed modifier add moddedmc:custody_control -1 add_multiplied_total
+cmd summon minecraft:item 1034.5 185 1034.5 {Tags:["capuchin_control"],PickupDelay:32767s,Item:{id:"minecraft:stone",count:3,components:{"minecraft:custom_data":{CapuchinControl:44}}}}
+cmd tick sprint 60t
+await 25 commands\.tick\.sprint\.report
+await-cmd 5 following entity data: 3(?:\.0)?f$ && data get entity @e[tag=custody_capuchin,limit=1] Health
+await-cmd 5 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,tag=capuchin_control,nbt={Item:{id:"minecraft:stone",count:3,components:{"minecraft:custom_data":{CapuchinControl:44}}}}]
+cmd summon minecraft:item 1034.5 185 1034.5 {Tags:["capuchin_stack"],PickupDelay:32767s,Item:{id:"minecraft:egg",count:3,components:{"minecraft:custom_data":{CapuchinEgg:77,"nested":{sequence:[4,1,9]}}}}}
+await-cmd 5 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,tag=capuchin_stack,nbt={Item:{count:3}}]
+cmd tick sprint 100t
+await 25 commands\.tick\.sprint\.report
+steps alexs-mobs-capuchin-custody
+cmd tick unfreeze
+bot quit
+stop
+start
+botstart observer
+await 20 \[bot\] joined as observer
+cmd forceload add 1025 1025 1055 1039
+await-cmd 30 ^Test passed && execute if loaded 1034 185 1034 if loaded 1054 185 1034
+steps alexs-mobs-capuchin-custody
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

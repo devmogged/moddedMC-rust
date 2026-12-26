@@ -1,0 +1,35 @@
+# Stand just above an adult's eyes for two active ticks to hide then spin it.
+# The floor must not cause a ricochet. A north-facing wall must.
+mods target/mods/alexs-mobs.mmc
+start
+botstart ranger
+await 30 \[bot\] joined as ranger
+cmd gamerule minecraft:spawn_mobs false
+cmd gamemode creative ranger
+cmd tp ranger 1025.5 150 1025.5
+cmd forceload add 1025 1025
+await-cmd 30 ^Test passed && execute if loaded 1030 150 1030
+cmd fill 1024 149 1024 1039 149 1039 minecraft:stone
+cmd fill 1024 150 1024 1039 155 1039 minecraft:air
+cmd fill 1024 150 1035 1039 153 1035 minecraft:stone
+cmd tick freeze
+await 10 The game is frozen
+cmd summon alexsmobs:terrapin 1030.5 150 1026.5 {PersistenceRequired:1b,OnGround:1b}
+cmd tp ranger 1030.5 150.52 1026.5 0 0
+await 10 \[bot\] teleported to .*1030\.5.*150\.52.*1026\.5
+cmd tick sprint 2t
+await 30 commands\.tick\.sprint\.report
+# UTF-8 JSON bytes for "limit":1xx,
+await-cmd 5 34b, 108b, 105b, 109b, 105b, 116b, 34b, 58b, 49b, (?:4[89]|5[0-7])b, (?:4[89]|5[0-7])b, 44b && data get entity @e[type=alexsmobs:terrapin,limit=1] data.moddedmc.state
+cmd tp ranger 1025.5 150 1025.5
+cmd tick sprint 12t
+await 30 commands\.tick\.sprint\.report
+await-cmd 5 ^Test passed && execute if entity @e[type=alexsmobs:terrapin,x=1030.5,y=150,z=1032,distance=..2]
+await-cmd 5 following entity data: 0\.5d$ && data get entity @e[type=alexsmobs:terrapin,limit=1] Motion[2]
+cmd tick sprint 10t
+await 30 commands\.tick\.sprint\.report
+await-cmd 5 following entity data: -0\.[45]\d*d$ && data get entity @e[type=alexsmobs:terrapin,limit=1] Motion[2]
+cmd tick unfreeze
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

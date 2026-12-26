@@ -1,0 +1,54 @@
+# ServerEvents.onLootLevelEvent: one guaranteed shard + one per Looting level.
+# The +2 belongs to the logical snow leopard, not its cat carrier or the victim.
+# Single-chunk arena. -ViewDistance 3 -SimulationDistance 3
+mods target/mods/alexs-mobs.mmc
+datapack tests/fixtures/alexs-mobs-looting looting-meter
+start
+steps alexs-mobs-keeper-room
+cmd summon minecraft:cat 1026.5 185 1030.5 {NoAI:1b,PersistenceRequired:1b,Tags:["ordinary"]}
+cmd summon minecraft:cat 1030.5 185 1030.5 {NoAI:1b,PersistenceRequired:1b,Tags:["snow"],data:{moddedmc:{mob:"alexsmobs:snow_leopard"}}}
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=alexsmobs:snow_leopard,tag=snow]
+cmd summon minecraft:cow 1028.5 185 1032.5 {NoAI:1b,PersistenceRequired:1b,Tags:["prey1"]}
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[tag=prey1]
+cmd damage @e[tag=prey1,limit=1] 40 minecraft:mob_attack by @e[tag=ordinary,limit=1]
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:amethyst_shard"}}]
+await-cmd 8 following entity data: 1$ && data get entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:amethyst_shard"}},limit=1] Item.count
+cmd kill @e[type=minecraft:item]
+await-cmd 8 ^Test passed && execute unless entity @e[type=minecraft:item]
+cmd summon minecraft:cow 1028.5 185 1032.5 {NoAI:1b,PersistenceRequired:1b,Tags:["prey3"]}
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[tag=prey3]
+cmd damage @e[tag=prey3,limit=1] 40 minecraft:mob_attack by @e[tag=snow,limit=1]
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:amethyst_shard"}}]
+await-cmd 8 following entity data: 3$ && data get entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:amethyst_shard"}},limit=1] Item.count
+cmd kill @e[type=minecraft:item]
+await-cmd 8 ^Test passed && execute unless entity @e[type=minecraft:item]
+# Check addition, not replacement: real Looting I should result in levels I and III.
+cmd item replace entity @e[tag=ordinary,limit=1] weapon.mainhand with minecraft:diamond_sword[minecraft:enchantments={"minecraft:looting":1}]
+await-cmd 8 following entity data: 1$ && data get entity @e[tag=ordinary,limit=1] equipment.mainhand.components."minecraft:enchantments"."minecraft:looting"
+cmd summon minecraft:cow 1028.5 185 1032.5 {NoAI:1b,PersistenceRequired:1b,Tags:["prey2"]}
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[tag=prey2]
+cmd damage @e[tag=prey2,limit=1] 40 minecraft:mob_attack by @e[tag=ordinary,limit=1]
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:amethyst_shard"}}]
+await-cmd 8 following entity data: 2$ && data get entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:amethyst_shard"}},limit=1] Item.count
+cmd kill @e[type=minecraft:item]
+await-cmd 8 ^Test passed && execute unless entity @e[type=minecraft:item]
+cmd item replace entity @e[tag=snow,limit=1] weapon.mainhand with minecraft:diamond_sword[minecraft:enchantments={"minecraft:looting":1}]
+await-cmd 8 following entity data: 1$ && data get entity @e[tag=snow,limit=1] equipment.mainhand.components."minecraft:enchantments"."minecraft:looting"
+cmd summon minecraft:cow 1028.5 185 1032.5 {NoAI:1b,PersistenceRequired:1b,Tags:["prey4"]}
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[tag=prey4]
+cmd damage @e[tag=prey4,limit=1] 40 minecraft:mob_attack by @e[tag=snow,limit=1]
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:amethyst_shard"}}]
+await-cmd 8 following entity data: 4$ && data get entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:amethyst_shard"}},limit=1] Item.count
+cmd kill @e[type=minecraft:item]
+await-cmd 8 ^Test passed && execute unless entity @e[type=minecraft:item]
+reject-log (?i)panic|trapped|failed to register|\[bot\] error
+bot quit
+stop

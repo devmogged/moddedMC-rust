@@ -4,6 +4,7 @@ param(
     [string] $ReleaseSource,
     [string] $OutDir,
     [string] $LegacyClient,
+    [switch] $ReviewedItemContexts,
     [switch] $Release
 )
 
@@ -20,7 +21,8 @@ $root = Split-Path $PSScriptRoot -Parent
 $assetPack = Join-Path $root "target\alexs-mobs-release-$([Guid]::NewGuid()).zip"
 try {
     $extra = @()
-    if ($LegacyClient) { $extra = @('--legacy-client', $LegacyClient) }
+    if ($LegacyClient) { $extra += @('--legacy-client', $LegacyClient) }
+    if ($ReviewedItemContexts) { $extra += '--reviewed-items' }
     python -B (Join-Path $PSScriptRoot 'stage-alexs-mobs-assets.py') --all-assets --jar $ReleaseJar --source $ReleaseSource --out $assetPack @extra
     if ($LASTEXITCODE) { throw "Alex's Mobs release asset staging failed ($LASTEXITCODE)" }
 

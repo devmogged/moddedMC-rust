@@ -13,6 +13,28 @@ use moddedmc_api::{
 
 pub(super) const STATE: &str = "alexsmobs:mimic_octopus";
 
+// ServerEvents.onLivingDamageEvent (1.22.9) checks the causing entity,
+// not the direct projectile. Only an exact match vetoes the hit; ordinary
+// environmental damage and players other than the pet's owner are unaffected.
+pub(super) fn player_hurt_allowed(world: World<'_>, player: Entity<'_>) -> bool {
+    let Some((attacker, _)) = mob_ai::require().ok().and_then(|ai| ai.damage_source()) else {
+        return true;
+    };
+    if attacker < 0 || attacker == player.id() {
+        return true;
+    }
+    let (Ok(es), Ok(m)) = (entities::require(), mobs::require()) else {
+        return true;
+    };
+    es.with_entity(world, attacker, |mob| {
+        m.kind(mob) != Some(OCTOPUS)
+            || State::load(mob)
+                .owner
+                .is_none_or(|id| m.uuid(player) != Some(id))
+    })
+    .unwrap_or(true)
+}
+
 pub(super) fn bucket_released(mob: Entity<'_>) {
     let mut state = State::load(mob);
     state.air = 300;
@@ -816,5 +838,8 @@ pub(super) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
     effects::require()
         .and_then(|fx| fx.require_custom_explosion())
         .map_err(|_| RegistrationError::InvalidDefinition)?;
+    mob_ai::require()
+        .map_err(|_| RegistrationError::InvalidDefinition)?
+        .on_hurt(reg, "minecraft:player", super::hurt_veto)?;
     items::register_lifecycle(reg, OCTOPUS)
 }

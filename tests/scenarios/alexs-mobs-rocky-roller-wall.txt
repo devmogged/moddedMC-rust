@@ -1,0 +1,37 @@
+# A roll includes a small hop. Landing on the floor is not what triggers
+# the earthquake: only the later, horizontal collision can shake the witness.
+mods target/mods/alexs-mobs.mmc
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+botstart ranger
+await 30 \[bot\] joined as ranger
+cmd gamemode creative ranger
+cmd tp ranger 1025.5 150 1025.5
+cmd forceload add 1025 1025
+await-cmd 30 ^Test passed && execute if loaded 1030 150 1030
+cmd fill 1024 149 1024 1039 149 1039 minecraft:stone
+cmd fill 1024 150 1024 1039 156 1039 minecraft:air
+cmd tick freeze
+await 10 The game is frozen
+cmd summon alexsmobs:rocky_roller 1026.5 150 1030.5 {PersistenceRequired:1b,OnGround:1b}
+cmd summon minecraft:pig 1038.5 150 1030.5 {NoAI:1b,Tags:["threat"]}
+cmd summon minecraft:pig 1029.5 150 1034.5 {NoAI:1b,Tags:["witness"]}
+cmd attribute @e[type=alexsmobs:rocky_roller,limit=1] minecraft:knockback_resistance modifier add moddedmc:hold 1 add_value
+await-cmd 10 is 1(\.0+)?$ && attribute @e[type=alexsmobs:rocky_roller,limit=1] minecraft:knockback_resistance get
+cmd tick sprint 1t
+await 25 commands\.tick\.sprint\.report
+cmd damage @e[type=alexsmobs:rocky_roller,limit=1] 1 minecraft:mob_attack by @e[tag=threat,limit=1]
+cmd tick sprint 15t
+await 25 commands\.tick\.sprint\.report
+await-cmd 5 ^Test passed && execute if entity @e[type=alexsmobs:rocky_roller,x=1031,y=150,z=1030.5,distance=..1.9]
+await-cmd 5 goals alexsmobs:rocky_roller .*running=\[(?:[^,\]]+,)*custom:1380913155[,\]].*grounded=true && moddedmc goals alexsmobs:rocky_roller
+await-cmd 5 ^Test passed && execute if entity @e[tag=witness,nbt=!{active_effects:[{id:"alexsmobs:earthquake"}]}]
+cmd fill 1033 150 1024 1033 153 1039 minecraft:stone
+cmd tick sprint 12t
+await 25 commands\.tick\.sprint\.report
+await-cmd 5 ^Test passed && execute if entity @e[tag=witness,nbt={active_effects:[{id:"alexsmobs:earthquake"}]}]
+cmd tick unfreeze
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

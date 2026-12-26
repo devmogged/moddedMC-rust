@@ -1,0 +1,31 @@
+# Alex-only default-pack Animal Dictionary read, with real first link interaction.
+seed 12345
+area -6 148 -8 6 157 8
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd fill -6 149 -8 6 149 8 minecraft:stone
+cmd fill -6 150 -8 6 157 8 minecraft:air
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,150,-4.5],"yaw":0,"pitch":-10}
+client wait_chunks {"timeout_ms":60000}
+cmd item replace entity TestClient hotbar.0 with alexsmobs:animal_dictionary
+client hotbar_select {"slot":0}
+client-step 8 wait_ticks {"ticks":8}
+client-step 10 use {"ticks":1}
+client read_screen {"button_label":"Grizzly Bear"}
+client assert_result {"pointer":"/title","equals":"Animal Dictionary"}
+client assert_result {"pointer":"/button/clickable","equals":true}
+client screenshot {"name":"animal-index"}
+client-step 10 screen_click {"label":"Grizzly Bear"}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Grizzly Bear"}
+client screenshot {"name":"animal-entry"}
+client close_screen
+client assert_no_render_errors
+client disconnect
+stop

@@ -1,0 +1,60 @@
+# EntityCombJelly saves BucketScale and BucketVariantTag, not pitch, beaching or an old swim target.
+mods target/mods/alexs-mobs.mmc
+start
+botstart tester
+await 20 \[bot\] joined as tester
+cmd gamerule minecraft:spawn_mobs false
+cmd gamemode creative tester
+cmd tp tester 1025.5 105 1025.5
+cmd forceload add 1025 1025
+await-cmd 30 ^Test passed && execute if loaded 1025 105 1025
+cmd fill 1024 104 1024 1028 104 1029 minecraft:stone
+await 15 Successfully filled|No blocks were filled
+cmd fill 1024 105 1024 1028 108 1029 minecraft:air
+await 15 Successfully filled|No blocks were filled
+bot expect block-within 15 1025 104 1027 minecraft:stone
+await 20 ^\[bot\] expect block ok 1025 104 1027
+cmd tick freeze
+await 10 The game is frozen
+cmd setblock 1025 105 1027 minecraft:water
+cmd summon minecraft:cod 1025.5 105 1027.5 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Health:4f,data:{moddedmc:{mob:"alexsmobs:comb_jelly"}}}
+cmd tick sprint 5t
+await 30 commands\.tick\.sprint\.report
+# Start the transfer between two ticks so there is no intervening path update.
+cmd data modify entity @e[type=alexsmobs:comb_jelly,limit=1] data."alexsmobs:comb_jelly".state set value '{"variant":2,"scale":1.125,"pitch":61.0,"land_progress":4,"target":[75.0,64.0,75.0]}'
+await-cmd 5 variant\\?":2,.*scale\\?":1\.125,.*pitch\\?":61\.0,.*land_progress\\?":4,.*target\\?":\[75 && data get entity @e[type=alexsmobs:comb_jelly,limit=1] data."alexsmobs:comb_jelly".state
+cmd gamemode survival tester
+bot hotbar 0
+cmd item replace entity tester hotbar.0 with minecraft:water_bucket
+await-cmd 10 following entity data: "minecraft:water_bucket" && data get entity tester Inventory[{Slot:0b}].id
+# A server-side selector can match before the bot has received the spawn.
+bot expect entity-within 15 minecraft:cod near 1025.5 105 1027.5 within 5 count 1
+await 20 ^\[bot\] expect entity ok minecraft:cod .*\(1 visible\)
+bot use-entity cod 1025.5 105 1027.5 main
+await-cmd 10 following entity data: "alexsmobs:comb_jelly_bucket" && data get entity tester Inventory[{Slot:0b}].id
+await-cmd 10 ^Test passed && execute unless entity @e[type=alexsmobs:comb_jelly]
+await-cmd 5 variant\\?":2,.*scale\\?":1\.125,.*pitch\\?":61\.0,.*land_progress\\?":4,.*target\\?":\[75 && data get entity tester Inventory[{Slot:0b}].components."minecraft:bucket_entity_data"."moddedmc:fish_state".state
+cmd setblock 1025 105 1027 minecraft:air
+cmd tick unfreeze
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop
+start
+botstart tester
+await 20 \[bot\] joined as tester
+bot hotbar 0
+await-cmd 10 following entity data: "alexsmobs:comb_jelly_bucket" && data get entity tester Inventory[{Slot:0b}].id
+await-cmd 5 variant\\?":2,.*scale\\?":1\.125,.*pitch\\?":61\.0,.*land_progress\\?":4,.*target\\?":\[75 && data get entity tester Inventory[{Slot:0b}].components."minecraft:bucket_entity_data"."moddedmc:fish_state".state
+cmd tick freeze
+await 10 The game is frozen
+bot look 0 39
+bot use-item main
+await-cmd 10 following entity data: "minecraft:bucket" && data get entity tester Inventory[{Slot:0b}].id
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=alexsmobs:comb_jelly]
+await-cmd 5 variant\\?":2,.*scale\\?":1\.125,.*pitch\\?":0\.0,.*land_progress\\?":0,.*target\\?":null && data get entity @e[type=alexsmobs:comb_jelly,limit=1] data."alexsmobs:comb_jelly".state
+await-cmd 5 following entity data: 4(\.0)?f$ && data get entity @e[type=alexsmobs:comb_jelly,limit=1] Health
+await-cmd 5 following entity data: 1b$ && data get entity @e[type=alexsmobs:comb_jelly,limit=1] FromBucket
+cmd tick unfreeze
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

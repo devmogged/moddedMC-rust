@@ -135,6 +135,23 @@ pub fn item(b: &[u8]) -> Option<String> {
         _ => None,
     }
 }
+
+/// Preserve the complete stack, including custom components, when spending one.
+/// Empty bytes mean an exhausted slot; None means the image was invalid.
+pub(super) fn debit_one(mut stack: MobNbt) -> Option<Vec<u8>> {
+    let Value::Int(count) = stack.get_mut("count")? else {
+        return None;
+    };
+    match *count {
+        1 => Some(Vec::new()),
+        2.. => {
+            *count -= 1;
+            fastnbt::to_bytes(&stack).ok()
+        }
+        _ => None,
+    }
+}
+
 pub fn tagged(tag: &str, item: &str) -> bool {
     tags::require().is_ok_and(|tags| tags.contains("item", tag, item))
 }

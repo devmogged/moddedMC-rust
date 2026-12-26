@@ -1,0 +1,141 @@
+# A living small catfish swallows a real tagged stack. Bucket it, reboot, then recover exactly one payload.
+# Single-chunk arena. -ViewDistance 3 -SimulationDistance 3
+mods target/mods/alexs-mobs.mmc
+start
+cmd gamerule minecraft:spawn_mobs false
+botstart keeper
+await-all 40 \[bot\] joined as keeper && keeper joined the game
+bot physics manual
+cmd gamemode creative keeper
+cmd tp keeper 1028.5 185 1026.5
+await 15 \[bot\] teleported to .*1028\.5.*185\.0.*1026\.5
+cmd forceload add 1028 1028
+await-cmd 25 ^Test passed && execute if loaded 1028 184 1028
+cmd fill 1024 184 1024 1039 184 1039 minecraft:stone
+cmd fill 1024 185 1024 1039 191 1039 minecraft:air
+bot expect block-within 25 1028 184 1028 minecraft:stone
+await 30 ^\[bot\] expect block ok 1028 184 1028
+cmd tick freeze
+await 10 The game is frozen
+cmd gamemode survival keeper
+cmd clear keeper
+bot hotbar 0
+await-cmd 10 ^Test passed && execute if entity @a[name=keeper,gamemode=survival]
+cmd item replace entity keeper hotbar.0 with alexsmobs:small_catfish_bucket 1
+await-cmd 10 following entity data: "alexsmobs:small_catfish_bucket" && data get entity keeper Inventory[{Slot:0b}].id
+bot expect inventory-within 20 slot 36 alexsmobs:small_catfish_bucket 1
+await 25 ^\[bot\] expect inventory ok slot 36
+bot use 1028 184 1028 up main
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=alexsmobs:catfish]
+await-cmd 5 ^Test passed && execute if block 1028 185 1028 minecraft:water
+cmd setblock 1027 185 1028 minecraft:stone
+cmd setblock 1029 185 1028 minecraft:stone
+cmd setblock 1028 185 1027 minecraft:stone
+cmd setblock 1028 185 1029 minecraft:stone
+cmd summon minecraft:item 1028.5 185.1 1028.5 {Age:40s,PickupDelay:32767s,Item:{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{test_treasure:17}}}}
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",count:3}}]
+cmd tick sprint 210t
+await 90 commands\.tick\.sprint\.report
+await-cmd 8 ^Test passed && execute unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}}]
+cmd setblock 1028 185 1027 minecraft:air
+bot expect entity-within 20 minecraft:cod near 1028.5 185 1028.5 within 1 count 1
+await 25 ^\[bot\] expect entity ok minecraft:cod .*\(1 visible\)
+cmd item replace entity keeper hotbar.0 with minecraft:water_bucket 1
+await-cmd 10 following entity data: "minecraft:water_bucket" && data get entity keeper Inventory[{Slot:0b}].id
+bot expect inventory-within 20 slot 36 minecraft:water_bucket 1
+await 25 ^\[bot\] expect inventory ok slot 36
+bot use-entity cod 1028.5 185 1028.5 main
+await-cmd 10 ^Test passed && execute unless entity @e[type=alexsmobs:catfish]
+await-cmd 5 following entity data: "alexsmobs:small_catfish_bucket" && data get entity keeper Inventory[{Slot:0b}].id
+await-cmd 5 items.{1,4}\[\[ && data get entity keeper Inventory[{Slot:0b}].components."minecraft:custom_data".CatfishData
+cmd save-all flush
+await 30 Saved the game
+bot quit
+stop
+
+start frozen
+cmd forceload add 1028 1028
+await-cmd 30 ^Test passed && execute if block 1028 185 1028 minecraft:water
+botstart keeper
+await-all 40 \[bot\] joined as keeper && keeper joined the game
+bot physics manual
+bot hotbar 0
+bot expect block-within 25 1028 184 1028 minecraft:stone
+await 30 ^\[bot\] expect block ok 1028 184 1028
+# Calibration: record actual absolute times before/after each nominal 29-tick sprint.
+# These anchored replies are diagnostics, not assertions that sprinting advances exactly 29 ticks.
+await-cmd 5 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+cmd tick sprint 29t
+await 15 commands\.tick\.sprint\.report
+await-cmd 5 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+cmd tick sprint 29t
+await 15 commands\.tick\.sprint\.report
+await-cmd 5 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+cmd tick sprint 29t
+await 15 commands\.tick\.sprint\.report
+await-cmd 5 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+cmd tick sprint 29t
+await 15 commands\.tick\.sprint\.report
+await-cmd 5 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+bot expect inventory-within 20 slot 36 alexsmobs:small_catfish_bucket 1
+await 25 ^\[bot\] expect inventory ok slot 36
+bot use 1028 184 1028 up main
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=alexsmobs:catfish]
+await-cmd 5 following entity data: "minecraft:bucket" && data get entity keeper Inventory[{Slot:0b}].id
+bot expect entity-within 20 minecraft:cod near 1028.5 185 1028.5 within 1 count 1
+await 25 ^\[bot\] expect entity ok minecraft:cod .*\(1 visible\)
+cmd item replace entity keeper hotbar.0 with minecraft:sea_pickle 1
+await-cmd 10 following entity data: "minecraft:sea_pickle" && data get entity keeper Inventory[{Slot:0b}].id
+bot expect inventory-within 20 slot 36 minecraft:sea_pickle 1
+await 25 ^\[bot\] expect inventory ok slot 36
+bot use-entity cod 1028.5 185 1028.5 main
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{test_treasure:17}}}}]
+bot use-entity cod 1028.5 185 1028.5 main
+bot hotbar 1
+await-cmd 10 following entity data: 1$ && data get entity keeper SelectedItemSlot
+await-cmd 5 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",count:3}}]
+await-cmd 5 Found 1 matching item && clear keeper minecraft:sea_pickle 0
+# Time starts with a genuine Survival spit after the stored custom-data stack crossed restart.
+await-cmd 5 following entity data: 30s$ && data get entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}},limit=1] PickupDelay
+cmd execute at @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}},limit=1] run tp keeper ~ ~ ~
+await-cmd 5 ^Test passed && execute at keeper if entity @e[type=minecraft:item,distance=..1.0,nbt={Item:{id:"minecraft:diamond"}}]
+# Take the clock and delay readings after the teleport has finished, while still frozen.
+cmd gamerule minecraft:advance_time true
+cmd time set 6000
+await-cmd 5 ^Timeline minecraft:day is at 6000 tick\(s\)$ && time query daytime
+await-cmd 5 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 5 following entity data: 0s$ && data get entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{test_treasure:17}}}},limit=1] Age
+await-cmd 5 following entity data: 30s$ && data get entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}},limit=1] PickupDelay
+cmd tick step 29
+await-cmd 10 ^Timeline minecraft:day is at 6029 tick\(s\)$ && time query daytime
+await-cmd 5 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 5 following entity data: 29s$ && data get entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{test_treasure:17}}}},limit=1] Age
+await-cmd 5 following entity data: 1s$ && data get entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}},limit=1] PickupDelay
+await-cmd 5 No items were found && clear keeper minecraft:diamond 0
+# Move away for the transition so the actor's exact first eligible tick remains observable.
+cmd tp keeper 1034.5 185 1034.5
+await-cmd 5 ^Test passed && execute at keeper unless entity @e[type=minecraft:item,distance=..2]
+cmd tick step 1
+await-cmd 10 ^Timeline minecraft:day is at 6030 tick\(s\)$ && time query daytime
+await-cmd 5 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 5 following entity data: 30s$ && data get entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{test_treasure:17}}}},limit=1] Age
+await-cmd 5 following entity data: 0s$ && data get entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}},limit=1] PickupDelay
+cmd execute at @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}},limit=1] run tp keeper ~ ~ ~
+cmd tick step 2
+await-cmd 10 ^Timeline minecraft:day is at 6032 tick\(s\)$ && time query daytime
+await-cmd 5 Found 3 matching item && clear keeper minecraft:diamond[minecraft:custom_data={test_treasure:17}] 0
+await-cmd 5 ^Test passed && execute unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}}]
+# Independent ordinary spawn: a Survival Bison shearing in the same host must retain the 10-tick default.
+cmd tp keeper 1030.5 185 1030.5
+cmd summon alexsmobs:bison 1030.5 185 1032.5 {NoAI:1b,PersistenceRequired:1b}
+bot expect entity-within 20 minecraft:cow near 1030.5 185 1032.5 within 1 count 1
+await 25 ^\[bot\] expect entity ok minecraft:cow
+cmd item replace entity keeper hotbar.0 with minecraft:shears 1
+bot hotbar 0
+bot expect inventory-within 20 slot 36 minecraft:shears 1
+await 25 ^\[bot\] expect inventory ok slot 36
+bot use-entity cow 1030.5 185 1032.5 main
+await-cmd 10 following entity data: 10s$ && data get entity @e[type=minecraft:item,nbt={Item:{id:"alexsmobs:bison_fur"}},limit=1] PickupDelay
+reject-log (?i)panic|trapped|failed to register|\[bot\] error
+bot quit
+stop

@@ -7,7 +7,7 @@ use moddedmc_api::{
     interaction::{self, ItemUse, ItemUseResult, ItemUseStagePhase, UseMob, UseResult},
     items::{self, Item},
     mob_ai, mobs,
-    native_entity::{Event, Phase},
+    native_entity::{self, Event, Phase},
     player_transactions, stacks,
 };
 use serde::{Deserialize, Serialize};
@@ -277,11 +277,21 @@ pub(super) fn interact(click: &UseMob<'_>) -> UseResult {
             let (Ok(es), Ok(m)) = (entities::require(), mobs::require()) else {
                 return false;
             };
-            let Some(id) = m.by_uuid(click.world, &uuid) else {
+            let (Some(id), Some(target_id), Ok(actors)) = (
+                m.by_uuid(click.world, &uuid),
+                m.uuid(target),
+                native_entity::require(),
+            ) else {
                 return false;
             };
             es.with_entity(click.world, id, |proxy| {
-                if release_target(click.world, target, uuid) {
+                // A copied or stale marker must not discard an unrelated
+                // entity or let a second animal return the same lasso.
+                let attached = actors
+                    .data(proxy)
+                    .and_then(|data| serde_json::from_slice::<Lasso>(&data).ok())
+                    .is_some_and(|shot| shot.target == Some(target_id));
+                if attached && release_target(click.world, target, uuid) {
                     proxy.discard();
                     true
                 } else {

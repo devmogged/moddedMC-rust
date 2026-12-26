@@ -1,0 +1,116 @@
+# -Seed 23410 -SimulationDistance 4
+# Disjoint loaded marker blocks below the arena latch the read-only branch and each exact verdict.
+# Wait for the next host publication heartbeat while ticks stay frozen; item Age must still be exact.
+# A real stock two-click conversion: observe the first frozen publication,
+# then track the tagged unit in a sealed arena through an ordinary save/reboot.
+# At publication the Java constructor requires X/Z in [-0.1,0.1) and Y = 0.2.
+# Cover exact base and rare windows by reading the committed scare flag. This never turns off the real roll.
+mods target/mods/alexs-mobs.mmc
+start
+botstart tester
+await 30 \[bot\] joined as tester
+cmd op tester
+cmd gamemode survival tester
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:random_tick_speed 0
+cmd tp tester 1025.5 185 1037.5
+cmd forceload add 1024 1024 1039 1039
+await-cmd 35 ^Test passed$ && execute if loaded 1027 184 1026 if loaded 1033 189 1032
+cmd fill 1024 184 1024 1039 184 1039 minecraft:stone
+cmd fill 1027 184 1026 1033 189 1032 minecraft:stone hollow
+cmd setblock 1030 185 1029 alexsmobs:capsid[facing=west]
+await-cmd 20 ^Test passed$ && execute if block 1030 184 1029 minecraft:stone if block 1030 189 1029 minecraft:stone if block 1027 186 1029 minecraft:stone if block 1033 186 1029 minecraft:stone if block 1030 186 1026 minecraft:stone if block 1030 186 1032 minecraft:stone if block 1029 185 1029 minecraft:air if block 1030 185 1029 alexsmobs:capsid
+cmd tp tester 1028.5 185 1029.5
+cmd execute positioned 1028.5 185 1029.5 if entity @a[name=tester,distance=..0.25]
+await-all 20 \[bot\] teleported to .*x: 1028\.5, y: 185(?:\.0)?, z: 1029\.5 && ^Test passed\. Count: 1$
+bot expect block-within 15 1030 184 1029 minecraft:stone
+await 17 \[bot\] expect block ok 1030 184 1029
+cmd tick freeze
+await 15 The game is frozen
+cmd item replace entity tester hotbar.0 with minecraft:cod[minecraft:custom_data={CapsidSpawnCustody:95}] 2
+bot hotbar 0
+await-cmd 10 ^Test passed$ && execute if data entity tester {SelectedItemSlot:0,Inventory:[{Slot:0b,id:"minecraft:cod",count:2,components:{"minecraft:custom_data":{CapsidSpawnCustody:95}}}]} unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CapsidSpawnCustody:95}}}}]
+bot use 1030 185 1029 west
+await-cmd 15 ^Test passed$ && execute if data entity tester Inventory[{Slot:0b,id:"minecraft:cod",count:1,components:{"minecraft:custom_data":{CapsidSpawnCustody:95}}}] if data block 1030 185 1029 {stack:{id:"minecraft:cod",count:1,components:{"minecraft:custom_data":{CapsidSpawnCustody:95}}},transform:0s}
+bot use 1030 185 1029 west
+await-cmd 15 ^Test passed$ && execute unless data entity tester Inventory[{Slot:0b}] if data block 1030 185 1029 {stack:{id:"minecraft:cod",count:2,components:{"minecraft:custom_data":{CapsidSpawnCustody:95}}},transform:0s,capsid_recipe:{recipe:{result:"alexsmobs:cosmic_cod",count:1,duration:120s}}}
+cmd tp tester 1025.5 185 1037.5
+await-cmd 15 ^Test passed\. Count: 1$ && execute positioned 1025.5 185 1037.5 if entity @a[name=tester,distance=..0.25]
+cmd tick sprint 121t
+await 60 commands\.tick\.sprint\.report
+wait 1
+await-cmd 15 ^Test passed$ && execute if data block 1030 185 1029 {stack:{id:"minecraft:cod",count:2},transform:121s} unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CapsidSpawnCustody:95}}}}]
+cmd setblock 1037 182 1025 minecraft:red_concrete
+await-cmd 15 ^Test passed$ && execute if block 1037 182 1025 minecraft:red_concrete
+cmd execute if data block 1030 185 1029 {scare:1b} run setblock 1037 182 1025 minecraft:emerald_block
+cmd tick sprint 1t
+await 60 commands\.tick\.sprint\.report
+wait 1
+cmd setblock 1037 182 1032 minecraft:red_concrete
+await-cmd 15 ^Test passed$ && execute if block 1037 182 1032 minecraft:red_concrete
+cmd execute if block 1037 182 1025 minecraft:red_concrete if data block 1030 185 1029 {stack:{id:"alexsmobs:cosmic_cod",count:1},transform:0s} unless data block 1030 185 1029 stack.components."minecraft:custom_data".CapsidSpawnCustody positioned 1030.5 185.5 1029.5 if entity @e[type=minecraft:item,distance=..0.001,nbt={Age:0s,Item:{id:"minecraft:cod",count:1,components:{"minecraft:custom_data":{CapsidSpawnCustody:95}}}}] run setblock 1037 182 1032 minecraft:emerald_block
+cmd execute if block 1037 182 1025 minecraft:emerald_block if data block 1030 185 1029 {stack:{id:"minecraft:cod",count:2,components:{"minecraft:custom_data":{CapsidSpawnCustody:95}}},transform:122s,scare:1b} unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CapsidSpawnCustody:95}}}}] run setblock 1037 182 1032 minecraft:emerald_block
+await-cmd 20 ^Test passed$ && execute if block 1037 182 1032 minecraft:emerald_block
+cmd execute if block 1037 182 1025 minecraft:red_concrete run data get entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CapsidSpawnCustody:95}}}},limit=1] Pos
+cmd execute if block 1037 182 1025 minecraft:emerald_block run say CAPSIDAUDIT-POSITION-NOT-DUE
+await 15 following entity data: \[1030\.5d, 185\.5d, 1029\.5d\]$|CAPSIDAUDIT-POSITION-NOT-DUE
+cmd execute if block 1037 182 1025 minecraft:red_concrete run data get entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CapsidSpawnCustody:95}}}},limit=1] Motion
+cmd execute if block 1037 182 1025 minecraft:emerald_block run say CAPSIDAUDIT-SAMPLE-NOT-DUE
+await 15 following entity data: \[(?:-0\.1|-?0(?:\.0[0-9]*)?|-?[1-9](?:\.[0-9]+)?[eE]-(?:[2-9][0-9]*|1[0-9]+))d, 0\.2d, (?:-0\.1|-?0(?:\.0[0-9]*)?|-?[1-9](?:\.[0-9]+)?[eE]-(?:[2-9][0-9]*|1[0-9]+))d\]$|CAPSIDAUDIT-SAMPLE-NOT-DUE
+cmd execute if block 1037 182 1025 minecraft:red_concrete run data get entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CapsidSpawnCustody:95}}}},limit=1] UUID
+cmd execute if block 1037 182 1025 minecraft:emerald_block run say CAPSIDAUDIT-SAMPLE-NOT-DUE
+await 15 following entity data: \[I; -?\d+, -?\d+, -?\d+, -?\d+\]$|CAPSIDAUDIT-SAMPLE-NOT-DUE
+cmd tick sprint 39t
+await 60 commands\.tick\.sprint\.report
+wait 1
+cmd setblock 1037 182 1032 minecraft:red_concrete
+await-cmd 15 ^Test passed$ && execute if block 1037 182 1032 minecraft:red_concrete
+cmd execute if block 1037 182 1025 minecraft:red_concrete if data block 1030 185 1029 {stack:{id:"alexsmobs:cosmic_cod",count:1},transform:0s} unless data block 1030 185 1029 stack.components."minecraft:custom_data".CapsidSpawnCustody if entity @e[type=minecraft:item,x=1028,y=185,z=1027,dx=4,dy=3,dz=4,nbt={Age:39s,Item:{id:"minecraft:cod",count:1,components:{"minecraft:custom_data":{CapsidSpawnCustody:95}}}}] run setblock 1037 182 1032 minecraft:emerald_block
+cmd execute if block 1037 182 1025 minecraft:emerald_block if data block 1030 185 1029 {stack:{id:"minecraft:cod",count:2,components:{"minecraft:custom_data":{CapsidSpawnCustody:95}}},transform:161s,scare:1b} unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CapsidSpawnCustody:95}}}}] run setblock 1037 182 1032 minecraft:emerald_block
+await-cmd 20 ^Test passed$ && execute if block 1037 182 1032 minecraft:emerald_block
+cmd tick sprint 1t
+await 60 commands\.tick\.sprint\.report
+wait 1
+cmd setblock 1037 182 1032 minecraft:red_concrete
+await-cmd 15 ^Test passed$ && execute if block 1037 182 1032 minecraft:red_concrete
+cmd execute if block 1037 182 1025 minecraft:red_concrete if data block 1030 185 1029 {stack:{id:"alexsmobs:cosmic_cod",count:1},transform:0s} unless data block 1030 185 1029 stack.components."minecraft:custom_data".CapsidSpawnCustody if entity @e[type=minecraft:item,x=1028,y=185,z=1027,dx=4,dy=3,dz=4,nbt={Age:40s,Item:{id:"minecraft:cod",count:1,components:{"minecraft:custom_data":{CapsidSpawnCustody:95}}}}] run setblock 1037 182 1032 minecraft:emerald_block
+cmd execute if block 1037 182 1025 minecraft:emerald_block if data block 1030 185 1029 {stack:{id:"alexsmobs:cosmic_cod",count:1},transform:0s} unless data block 1030 185 1029 stack.components."minecraft:custom_data".CapsidSpawnCustody positioned 1030.5 185.5 1029.5 if entity @e[type=minecraft:item,distance=..0.001,nbt={Age:0s,Item:{id:"minecraft:cod",count:1,components:{"minecraft:custom_data":{CapsidSpawnCustody:95}}}}] run setblock 1037 182 1032 minecraft:emerald_block
+await-cmd 20 ^Test passed$ && execute if block 1037 182 1032 minecraft:emerald_block
+cmd execute if block 1037 182 1025 minecraft:emerald_block run data get entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CapsidSpawnCustody:95}}}},limit=1] Pos
+cmd execute if block 1037 182 1025 minecraft:red_concrete run say CAPSIDAUDIT-POSITION-NOT-DUE
+await 15 following entity data: \[1030\.5d, 185\.5d, 1029\.5d\]$|CAPSIDAUDIT-POSITION-NOT-DUE
+cmd execute if block 1037 182 1025 minecraft:emerald_block run data get entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CapsidSpawnCustody:95}}}},limit=1] Motion
+cmd execute if block 1037 182 1025 minecraft:red_concrete run say CAPSIDAUDIT-SAMPLE-NOT-DUE
+await 15 following entity data: \[(?:-0\.1|-?0(?:\.0[0-9]*)?|-?[1-9](?:\.[0-9]+)?[eE]-(?:[2-9][0-9]*|1[0-9]+))d, 0\.2d, (?:-0\.1|-?0(?:\.0[0-9]*)?|-?[1-9](?:\.[0-9]+)?[eE]-(?:[2-9][0-9]*|1[0-9]+))d\]$|CAPSIDAUDIT-SAMPLE-NOT-DUE
+cmd execute if block 1037 182 1025 minecraft:emerald_block run data get entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CapsidSpawnCustody:95}}}},limit=1] UUID
+cmd execute if block 1037 182 1025 minecraft:red_concrete run say CAPSIDAUDIT-SAMPLE-NOT-DUE
+await 15 following entity data: \[I; -?\d+, -?\d+, -?\d+, -?\d+\]$|CAPSIDAUDIT-SAMPLE-NOT-DUE
+cmd tick sprint 60t
+await 60 commands\.tick\.sprint\.report
+wait 1
+await-cmd 20 ^Test passed$ && execute if data block 1030 185 1029 {stack:{id:"alexsmobs:cosmic_cod",count:1},transform:0s} unless data block 1030 185 1029 stack.components."minecraft:custom_data".CapsidSpawnCustody
+await-cmd 20 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CapsidSpawnCustody:95}}}}]
+cmd setblock 1037 182 1032 minecraft:red_concrete
+await-cmd 15 ^Test passed$ && execute if block 1037 182 1032 minecraft:red_concrete
+cmd execute if block 1037 182 1025 minecraft:red_concrete if entity @e[type=minecraft:item,x=1028,y=185,z=1027,dx=4,dy=3,dz=4,nbt={Age:100s,Item:{id:"minecraft:cod",count:1,components:{"minecraft:custom_data":{CapsidSpawnCustody:95}}}}] run setblock 1037 182 1032 minecraft:emerald_block
+cmd execute if block 1037 182 1025 minecraft:emerald_block if entity @e[type=minecraft:item,x=1028,y=185,z=1027,dx=4,dy=3,dz=4,nbt={Age:60s,Item:{id:"minecraft:cod",count:1,components:{"minecraft:custom_data":{CapsidSpawnCustody:95}}}}] run setblock 1037 182 1032 minecraft:emerald_block
+await-cmd 20 ^Test passed$ && execute if block 1037 182 1032 minecraft:emerald_block
+await-cmd 10 following entity data: \[I; -?\d+, -?\d+, -?\d+, -?\d+\]$ && data get entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CapsidSpawnCustody:95}}}},limit=1] UUID
+cmd save-all flush
+await 60 Saved the game
+bot quit
+stop
+start frozen
+botstart tester
+await 30 \[bot\] joined as tester
+await-cmd 20 ^Test passed$ && execute if loaded 1030 185 1029 if block 1030 184 1029 minecraft:stone if data block 1030 185 1029 {stack:{id:"alexsmobs:cosmic_cod",count:1},transform:0s} unless data block 1030 185 1029 stack.components."minecraft:custom_data".CapsidSpawnCustody unless data entity tester Inventory[{Slot:0b}]
+await-cmd 20 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CapsidSpawnCustody:95}}}}]
+cmd setblock 1037 182 1032 minecraft:red_concrete
+await-cmd 15 ^Test passed$ && execute if block 1037 182 1032 minecraft:red_concrete
+cmd execute if block 1037 182 1025 minecraft:red_concrete if entity @e[type=minecraft:item,x=1028,y=185,z=1027,dx=4,dy=3,dz=4,nbt={Age:100s,Item:{id:"minecraft:cod",count:1,components:{"minecraft:custom_data":{CapsidSpawnCustody:95}}}}] run setblock 1037 182 1032 minecraft:emerald_block
+cmd execute if block 1037 182 1025 minecraft:emerald_block if entity @e[type=minecraft:item,x=1028,y=185,z=1027,dx=4,dy=3,dz=4,nbt={Age:60s,Item:{id:"minecraft:cod",count:1,components:{"minecraft:custom_data":{CapsidSpawnCustody:95}}}}] run setblock 1037 182 1032 minecraft:emerald_block
+await-cmd 20 ^Test passed$ && execute if block 1037 182 1032 minecraft:emerald_block
+await-cmd 10 following entity data: \[I; -?\d+, -?\d+, -?\d+, -?\d+\]$ && data get entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CapsidSpawnCustody:95}}}},limit=1] UUID
+reject-log (?i)panic|panicked|\[bot\] error|registration failed|oidc|api\.minecraftservices\.com|discovery\.minecraft-services\.net
+bot quit
+stop

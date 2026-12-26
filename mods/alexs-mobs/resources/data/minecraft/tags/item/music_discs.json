@@ -1,6 +1,7 @@
 {
   "replace": false,
   "values": [
+    "#c:music_discs",
     "alexsmobs:music_disc_daze",
     "alexsmobs:music_disc_thime"
   ]

@@ -34,6 +34,35 @@ struct Species {
     biomes: &'static [&'static str],
 }
 
+fn natural_spawns(s: &'static Species) -> impl Iterator<Item = Spawn<'static>> {
+    let aquatic = s.id == OCTOPUS;
+    s.biomes.iter().map(move |&biome| Spawn {
+        kind: s.id,
+        biomes: biome,
+        category: if aquatic {
+            SpawnCategory::WaterCreature
+        } else {
+            SpawnCategory::Creature
+        },
+        weight: s.weight,
+        min_count: s.group.0,
+        max_count: s.group.1,
+        location: if aquatic {
+            SpawnLocation::InWater
+        } else {
+            SpawnLocation::OnGround
+        },
+        carrier_rules: false,
+    })
+}
+
+pub(super) fn crocodile_spawns() -> impl Iterator<Item = Spawn<'static>> {
+    SPECIES
+        .iter()
+        .filter(|s| s.id == CROCODILE)
+        .flat_map(natural_spawns)
+}
+
 const FORESTS: &[&str] = &[
     "#minecraft:is_forest",
     "#minecraft:is_taiga",
@@ -227,9 +256,6 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
 
 // The SDK installs one interaction callback per library, not per species.
 pub(super) fn use_mob(click: &mut UseMob<'_>) -> UseResult {
-    if super::pack6h_lasso::interact(click) == UseResult::Success {
-        return UseResult::Success;
-    }
     let kind = click.mob.and_then(|mob| mobs::require().ok()?.kind(mob));
     let result = match kind {
         Some(super::GAZELLE) => super::gazelle_interact(click),
@@ -536,12 +562,6 @@ fn register_items(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
             "minecraft:rabbit_foot",
             "minecraft:item/rabbit_foot",
         ),
-        (
-            BUCKET,
-            "Bucket of Mimic Octopus",
-            "minecraft:cod_bucket",
-            "minecraft:item/cod_bucket",
-        ),
     ] {
         items.add_item(
             reg,
@@ -553,6 +573,7 @@ fn register_items(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
             },
         )?;
     }
+    super::fish_bucket::register_cod_carrier(reg, BUCKET, "Bucket of Mimic Octopus")?;
     let defaults = items::require_defaults().map_err(missing)?;
     let dust = fastnbt::to_bytes(&HashMap::from([
         ("id", string("minecraft:paper")),
@@ -661,30 +682,8 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         entities::require()
             .map_err(missing)?
             .mob_geometry(reg, s.id, s.dimensions, false, "")?;
-        for biome in s.biomes {
-            let aquatic = s.id == OCTOPUS;
-            mobs.add_spawn(
-                reg,
-                &Spawn {
-                    kind: s.id,
-                    biomes: biome,
-                    category: if aquatic {
-                        SpawnCategory::WaterCreature
-                    } else {
-                        SpawnCategory::Creature
-                    },
-                    weight: s.weight,
-                    min_count: s.group.0,
-                    max_count: s.group.1,
-                    location: if aquatic {
-                        SpawnLocation::InWater
-                    } else {
-                        SpawnLocation::OnGround
-                    },
-                    carrier_rules: false,
-                },
-                super::spawn_rule,
-            )?;
+        for spawn in natural_spawns(s) {
+            mobs.add_spawn(reg, &spawn, super::spawn_rule)?;
         }
     }
     let buckets = mobs::require_fish_buckets().map_err(missing)?;

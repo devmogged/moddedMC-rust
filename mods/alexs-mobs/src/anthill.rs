@@ -1,4 +1,6 @@
 //! Leafcutter anthill and fungus chamber interactions.
+pub(super) mod raid;
+
 use fastnbt::Value;
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry, block_physics,
@@ -11,7 +13,7 @@ use moddedmc_api::{
     mob_ai, mobs, stacks, tags,
 };
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     sync::{
         LazyLock, Mutex, OnceLock,
         atomic::{AtomicBool, Ordering},
@@ -32,7 +34,13 @@ const NEIGHBORS: [[i32; 3]; 6] = [
     [-1, 0, 0],
     [1, 0, 0],
 ];
-type HillSchedule = HashMap<&'static str, HashMap<Pos, i64>>;
+#[derive(Default)]
+struct Nests {
+    hills: HashMap<Pos, i64>,
+    chambers: HashSet<Pos>,
+}
+
+type HillSchedule = HashMap<&'static str, Nests>;
 static HILLS: LazyLock<Mutex<HillSchedule>> = LazyLock::new(|| Mutex::new(HashMap::new()));
 static HAS_HILLS: AtomicBool = AtomicBool::new(false);
 static HILL_STATES: OnceLock<[(u32, i32); 4]> = OnceLock::new();
@@ -266,6 +274,7 @@ fn schedule(world: World<'_>, pos: Pos, next: i64) {
             .unwrap_or_else(|error| error.into_inner())
             .entry(dimension)
             .or_default()
+            .hills
             .insert(pos, next);
         HAS_HILLS.store(true, Ordering::Release);
     }
@@ -416,6 +425,7 @@ pub(super) fn neighboring_hill(world: World<'_>, at: [f64; 3]) -> Option<Pos> {
         .lock()
         .unwrap_or_else(|error| error.into_inner())
         .get(dimension)?
+        .hills
         .keys()
         .copied()
         .filter_map(|pos| {
@@ -424,6 +434,44 @@ pub(super) fn neighboring_hill(world: World<'_>, at: [f64; 3]) -> Option<Pos> {
         })
         .min_by(|a, b| a.1.total_cmp(&b.1))
         .map(|(pos, _)| pos)
+}
+
+pub(super) fn loaded_hill(world: World<'_>, pos: Pos) -> bool {
+    state_at(world, pos).is_some_and(is_hill)
+}
+
+fn wolf_hill_distance(origin: Pos, hill: Pos) -> Option<i64> {
+    let delta = [
+        i64::from(hill.x) - i64::from(origin.x),
+        i64::from(hill.y) - i64::from(origin.y),
+        i64::from(hill.z) - i64::from(origin.z),
+    ];
+    if delta.iter().any(|x| x.abs() >= 10) {
+        return None;
+    }
+    let squared: i64 = delta.into_iter().map(|x| x * x).sum();
+    (squared < 100).then_some(squared)
+}
+
+pub(super) fn wolf_pollination_hill(world: World<'_>, origin: Pos) -> Option<Pos> {
+    if !HAS_HILLS.load(Ordering::Acquire) {
+        return None;
+    }
+    let dimension = world.dimension_id()?;
+    let mut nearby: Vec<_> = HILLS
+        .lock()
+        .unwrap_or_else(|error| error.into_inner())
+        .get(dimension)?
+        .hills
+        .keys()
+        .copied()
+        .filter_map(|pos| wolf_hill_distance(origin, pos).map(|distance| (distance, pos)))
+        .collect();
+    nearby.sort_unstable_by_key(|(distance, pos)| (*distance, pos.y, pos.z, pos.x));
+    nearby
+        .into_iter()
+        .map(|(_, pos)| pos)
+        .find(|&pos| loaded_hill(world, pos))
 }
 
 pub(super) fn return_ant(
@@ -533,43 +581,82 @@ fn active_workers(world: World<'_>, pos: Pos) -> usize {
         .count()
 }
 
-fn grow_fungus(world: World<'_>, hill: Pos) {
-    let Ok(content) = content::require() else {
-        return;
-    };
-    let Some(states) = (0..=5)
-        .map(|level| content.state(&format!("{CHAMBER}[fungus={level}]")))
-        .collect::<Option<Vec<_>>>()
-    else {
-        return;
-    };
+fn chamber_states() -> Option<&'static [u32; 6]> {
+    static STATES: OnceLock<[u32; 6]> = OnceLock::new();
+    if let Some(states) = STATES.get() {
+        return Some(states);
+    }
+    let content = content::require().ok()?;
+    let mut states = [0; 6];
+    for (level, state) in states.iter_mut().enumerate() {
+        *state = content.state(&format!("{CHAMBER}[fungus={level}]"))?;
+    }
+    Some(STATES.get_or_init(|| states))
+}
+
+fn bottom_chamber(world: World<'_>, hill: Pos, states: &[u32; 6]) -> Pos {
     let mut bottom = offset(hill, [0, -1, 0]);
     while bottom.y > 0
         && state_at(world, offset(bottom, [0, -1, 0])).is_some_and(|state| states.contains(&state))
     {
         bottom.y -= 1;
     }
-    for y in bottom.y..hill.y {
+    bottom
+}
+
+fn select_fungus_growth(
+    hill: Pos,
+    bottom: Pos,
+    mut unfilled: impl FnMut(Pos) -> Option<usize>,
+    mut pick: impl FnMut(usize) -> usize,
+) -> Option<(Pos, usize)> {
+    if let Some(level) = unfilled(bottom) {
+        return Some((bottom, level));
+    }
+    for y in bottom.y..=hill.y {
         let mut available = Vec::new();
-        for dx in -4..=4 {
-            for dz in -4..=4 {
+        for dz in -4..=4 {
+            for dx in -4..=4 {
                 let pos = Pos {
                     x: hill.x + dx,
                     y,
                     z: hill.z + dz,
                 };
-                if let Some(level) = state_at(world, pos)
-                    .and_then(|state| states[..5].iter().position(|&id| id == state))
-                {
+                if let Some(level) = unfilled(pos) {
                     available.push((pos, level));
                 }
             }
         }
         if !available.is_empty() {
-            let (pos, level) = available[super::random(available.len() as u64) as usize];
-            world.compare_state(pos, states[level], states[level + 1]);
-            break;
+            return available.get(pick(available.len())).copied();
         }
+    }
+    None
+}
+
+fn grow_fungus(world: World<'_>, hill: Pos) {
+    let Some(states) = chamber_states() else {
+        return;
+    };
+    let bottom = bottom_chamber(world, hill, states);
+    let unfilled =
+        |pos| state_at(world, pos).and_then(|state| states[..5].iter().position(|&id| id == state));
+    if let Some((pos, level)) = select_fungus_growth(hill, bottom, unfilled, |count| {
+        super::random(count as u64) as usize
+    }) {
+        world.compare_state(pos, states[level], states[level + 1]);
+    }
+}
+
+pub(super) fn pollinate_fungus(world: World<'_>, hill: Pos) {
+    let Some(snapshot) = world.entity_snapshot(hill) else {
+        return;
+    };
+    if is_hill(snapshot.state)
+        && fastnbt::from_bytes::<Colony>(&snapshot.nbt)
+            .is_ok_and(|colony| !colony.occupants.is_empty())
+    {
+        grow_fungus(world, hill);
     }
 }
 
@@ -641,27 +728,40 @@ pub fn use_block(
     if click.state != full {
         return Some(BlockUseResult::Fail);
     }
-    let (Some(empty), Ok(stacks)) = (content.state(CHAMBER), stacks::require()) else {
+    let Some(empty) = content.state(CHAMBER) else {
         return Some(BlockUseResult::Fail);
+    };
+    if reward_fungus(click.world, click.position, full, empty, click.position) {
+        harvest_chamber(click.world, click.position, content, empty);
+        return Some(BlockUseResult::Success);
+    }
+    Some(BlockUseResult::Fail)
+}
+
+// A chamber can be eaten by an anteater or harvested by a player. Claim
+// exactly the observed mature state before paying, and roll back on failure.
+fn reward_fungus(world: World<'_>, pos: Pos, full: u32, next: u32, drop_at: Pos) -> bool {
+    let Ok(stacks) = stacks::require() else {
+        return false;
     };
     let drop = super::MobNbt::from([
         ("id".into(), Value::String(GONGYLIDIA.into())),
         ("count".into(), Value::Int(1)),
     ]);
-    if let Ok(bytes) = fastnbt::to_bytes(&drop)
-        && click.world.compare_state(click.position, full, empty)
-    {
-        if stacks
-            .spawn(click.world, center(click.position), [0.; 3], &bytes)
-            .is_none()
-        {
-            click.world.compare_state(click.position, empty, full);
-            return Some(BlockUseResult::Fail);
-        }
-        harvest_chamber(click.world, click.position, content, empty);
-        return Some(BlockUseResult::Success);
+    let Ok(bytes) = fastnbt::to_bytes(&drop) else {
+        return false;
+    };
+    if !replace(world, pos, full, next) {
+        return false;
     }
-    Some(BlockUseResult::Fail)
+    if stacks
+        .spawn(world, center(drop_at), [0.; 3], &bytes)
+        .is_none()
+    {
+        replace(world, pos, next, full);
+        return false;
+    }
+    true
 }
 
 fn harvest_chamber(world: World<'_>, pos: Pos, content: content::Content, empty: u32) {
@@ -738,15 +838,22 @@ pub fn tick(world: World<'_>, now: u64, events: &[ContentEvent]) {
     if events.is_empty() && !index.contains_key(&dimension) {
         return;
     }
-    let due = index.entry(dimension).or_default();
+    let nests = index.entry(dimension).or_default();
+    let chambers = chamber_states();
     for event in events {
-        if event.reason != content::UNLOADED && is_hill(event.state) {
-            due.entry(event.position).or_insert(game_time);
+        let loaded = event.reason != content::UNLOADED;
+        if loaded && is_hill(event.state) {
+            nests.hills.entry(event.position).or_insert(game_time);
         } else {
-            due.remove(&event.position);
+            nests.hills.remove(&event.position);
+        }
+        if loaded && chambers.is_some_and(|ids| ids.contains(&event.state)) {
+            nests.chambers.insert(event.position);
+        } else {
+            nests.chambers.remove(&event.position);
         }
     }
-    if due.is_empty() {
+    if nests.hills.is_empty() && nests.chambers.is_empty() {
         index.remove(&dimension);
         HAS_HILLS.store(!index.is_empty(), Ordering::Release);
         return;
@@ -755,7 +862,8 @@ pub fn tick(world: World<'_>, now: u64, events: &[ContentEvent]) {
     if !now.is_multiple_of(10) {
         return;
     }
-    let ready: Vec<_> = due
+    let ready: Vec<_> = nests
+        .hills
         .iter()
         .filter_map(|(&pos, &time)| (time <= game_time).then_some(pos))
         .collect();
@@ -791,6 +899,66 @@ pub fn tick(world: World<'_>, now: u64, events: &[ContentEvent]) {
             } else {
                 next
             },
+        );
+    }
+}
+
+#[cfg(test)]
+mod pollination_tests {
+    use super::*;
+
+    #[test]
+    fn search_uses_strict_three_dimensional_ten_block_radius() {
+        let origin = Pos { x: 0, y: 100, z: 0 };
+        assert_eq!(
+            wolf_hill_distance(origin, Pos { x: 6, y: 106, z: 4 }),
+            Some(88)
+        );
+        assert_eq!(wolf_hill_distance(origin, Pos { x: 6, y: 108, z: 0 }), None);
+        assert_eq!(wolf_hill_distance(origin, Pos { x: 0, y: 110, z: 0 }), None);
+        assert_eq!(
+            wolf_hill_distance(
+                origin,
+                Pos {
+                    x: i32::MIN,
+                    y: 100,
+                    z: 0
+                }
+            ),
+            None
+        );
+    }
+
+    #[test]
+    fn direct_bottom_wins_and_fallback_can_use_hill_level() {
+        let hill = Pos { x: 3, y: 14, z: 5 };
+        let bottom = Pos { y: 11, ..hill };
+        let sibling = Pos { x: 4, ..bottom };
+        let highest = Pos { z: 9, ..hill };
+        let direct = |p| {
+            if p == bottom {
+                Some(3)
+            } else if p == sibling {
+                Some(4)
+            } else {
+                None
+            }
+        };
+        assert_eq!(
+            select_fungus_growth(hill, bottom, direct, |_| panic!("bottom needs no draw")),
+            Some((bottom, 3))
+        );
+        let fallback = |p| (p == highest).then_some(2);
+        assert_eq!(
+            select_fungus_growth(hill, bottom, fallback, |n| {
+                assert_eq!(n, 1);
+                0
+            }),
+            Some((highest, 2))
+        );
+        assert_eq!(
+            select_fungus_growth(hill, bottom, |_| None, |_| panic!("no eligible chamber")),
+            None
         );
     }
 }

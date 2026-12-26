@@ -2927,12 +2927,13 @@ pub fn restore_lifecycle(base: &dyn EntityBase, kind: &str) {
     let Some(registration) = types.get(kind) else {
         return;
     };
-    if let Some(air) = registration.fish_air
-        && let Some(fish) = mob.as_fish()
-    {
-        fish.fish_data()
-            .wet_air_supply
-            .store(i32::from(air.submerged), Ordering::Relaxed);
+    if let Some(fish) = mob.as_fish() {
+        let data = fish.fish_data();
+        data.set_dry_flop_enabled(!registration.disable_carrier_flop);
+        if let Some(air) = registration.fish_air {
+            data.wet_air_supply
+                .store(i32::from(air.submerged), Ordering::Relaxed);
+        }
     }
     // Entity.fireImmune overrides only add immunity; the carrier type flag still applies.
     if registration
@@ -3326,6 +3327,7 @@ pub struct Registration {
     push_exclusions: Vec<&'static str>,
     sounds: Option<Arc<MobSoundOverrides>>,
     fish_air: Option<FishAir>,
+    disable_carrier_flop: bool,
     fast_idx: u32,
     advancement_membership: Option<MobAdvancementMembership>,
 }
@@ -3352,6 +3354,7 @@ impl Registration {
             geometry: None,
             sounds: None,
             fish_air: None,
+            disable_carrier_flop: false,
             lifecycle: None,
             push_exclusions: Vec::new(),
             egg_lay_table: None,
@@ -3366,6 +3369,26 @@ impl Registration {
 struct FishAir {
     submerged: i16,
     released: i16,
+}
+
+pub static FISH_GROUND_FLOP: abi::FishGroundFlopV1 = abi::FishGroundFlopV1 {
+    size: std::mem::size_of::<abi::FishGroundFlopV1>(),
+    disable_carrier_flop,
+};
+
+unsafe extern "C" fn disable_carrier_flop(reg: Reg, kind: Str) -> i32 {
+    // SAFETY: staging is the current registration's private set; kind is borrowed.
+    let (staging, kind) = unsafe { (native::staging(reg), kind.str()) };
+    if !staged_fish(&staging.mobs, kind) {
+        return code::INVALID_DEFINITION;
+    }
+    let Some(mob) = staging.mobs.iter_mut().find(|mob| mob.id == kind) else {
+        return code::INVALID_DEFINITION;
+    };
+    if std::mem::replace(&mut mob.disable_carrier_flop, true) {
+        return code::DUPLICATE_ID;
+    }
+    code::OK
 }
 
 pub unsafe extern "C" fn configure_fish_air(
@@ -4180,11 +4203,62 @@ unsafe extern "C" fn spawn_conversion(raw: WorldRef, kind: Str, position: Vec3) 
     }) else {
         return -1;
     };
+    spawn_converted_mob(&world, kind, position, None)
+}
+
+pub static NAMED_MOB_CONVERSIONS: abi::NamedMobConversionsV1 = abi::NamedMobConversionsV1 {
+    size: size_of::<abi::NamedMobConversionsV1>(),
+    spawn_with_source_name,
+};
+
+unsafe extern "C" fn spawn_with_source_name(raw: WorldRef, kind: Str, source: EntityRef) -> i32 {
+    // SAFETY: the world, source and kind are borrowed only during this mob callback.
+    let (Some(world), Some(source), kind) = (
+        unsafe { world(raw) }.and_then(shared),
+        unsafe { entity(source) },
+        unsafe { kind.str() },
+    ) else {
+        return -1;
+    };
+    let Some(mob) = source.get_mob() else {
+        return -1;
+    };
+    // Entity::is_alive only means "not removed". A dying mob can remain indexed
+    // for several ticks; do not turn it into a fresh replacement in that window.
+    if source.get_player().is_some() || !mob.get_mob_entity().living_entity.is_alive() {
+        return -1;
+    }
+    let original = source.get_entity();
+    if !Arc::ptr_eq(&world, &original.world.load()) {
+        return -1;
+    }
+    let Some(live) = world.get_entity_by_id(original.entity_id) else {
+        return -1;
+    };
+    if !ptr::eq(live.get_entity(), original) {
+        return -1;
+    }
+    let name = original
+        .custom_name
+        .load()
+        .as_ref()
+        .clone()
+        .map(|name| (name, original.custom_name_visible.load(Ordering::Relaxed)));
+    let pos = original.pos.load();
+    spawn_converted_mob(&world, kind, Vec3([pos.x, pos.y, pos.z]), name)
+}
+
+fn spawn_converted_mob(
+    world: &Arc<World>,
+    kind: &str,
+    position: Vec3,
+    name: Option<(TextComponent, bool)>,
+) -> i32 {
     let abi::Vec3([x, y, z]) = position;
     if ![x, y, z].into_iter().all(f64::is_finite) || !types().contains_key(kind) {
         return -1;
     }
-    let Some(mob) = create(kind, &world, Vector3::new(x, y, z)) else {
+    let Some(mob) = create(kind, world, Vector3::new(x, y, z)) else {
         return -1;
     };
     let Some(native) = mob.get_mob() else {
@@ -4194,6 +4268,11 @@ unsafe extern "C" fn spawn_conversion(raw: WorldRef, kind: Str, position: Vec3) 
     // such as spider jockeys or status effects.
     native.get_mob_entity().finalize_spawn_base();
     pumpkin_core::entity::mob::spawn::mark_spawn(mob.as_ref(), EntitySpawnReason::Conversion);
+    if let Some((name, visible)) = name {
+        let actor = mob.get_entity();
+        actor.set_custom_name(name);
+        actor.set_custom_name_visible(visible);
+    }
     let id = mob.get_entity().entity_id;
     if world.spawn_entity(mob) { id } else { -1 }
 }
@@ -5314,6 +5393,11 @@ pub fn default_loot(mob: &pumpkin_core::entity::mob::MobEntity, kind: &str) {
             .unwrap_or_else(PoisonError::into_inner)
             .get_or_insert_with(|| format!("{namespace}:entities/{path}"));
     }
+}
+
+/// Runtime package identity of a genuinely registered kind, never its vanilla carrier.
+pub fn registration_owner(kind: &str) -> Option<&'static str> {
+    types().get(kind).map(|mob| mob.owner)
 }
 
 /// The registered type a mob's custom data names, if that type is still registered.

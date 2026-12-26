@@ -1,0 +1,45 @@
+# Natural grounded movement in a dry glass pen. No injected velocity or OnGround flag.
+mods target/mods/alexs-mobs.mmc
+datapack tests/fixtures/alexs-mobs-dry-fish-observer fish-flop-controls
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:advance_time false
+cmd time set midnight
+cmd weather clear 100000
+cmd forceload add 1024 1024 1039 1039
+botstart listener
+await 35 \[bot\] joined as listener
+bot physics manual
+cmd gamemode spectator listener
+cmd tp listener 1033.5 186 1031.5
+await 20 \[bot\] teleported to .*1033\.5.*1031\.5
+await-cmd 25 ^Test passed && execute if loaded 1030 185 1030
+cmd fill 1025 185 1025 1038 185 1038 minecraft:stone
+cmd fill 1025 186 1025 1038 191 1038 minecraft:air
+cmd fill 1027 186 1027 1033 188 1033 minecraft:glass hollow
+cmd tick freeze
+await 10 The game is frozen
+cmd summon alexsmobs:lobster 1030.5 187.0 1030.5 {UUID:[I;60351,11,3,87],PersistenceRequired:1b,Tags:["GroundFish"],CustomName:"GroundFish"}
+cmd attribute @e[tag=GroundFish,limit=1] minecraft:movement_speed base set 0
+await-cmd 10 ^Test passed && execute as @e[tag=GroundFish,limit=1] at @s if block ~ ~ ~ minecraft:air if block ~ ~-1 ~ minecraft:glass
+cmd scoreboard objectives add flp dummy
+steps alexs-mobs-lobster-ground-observation
+cmd tick unfreeze
+cmd save-all flush
+bot quit
+stop
+start
+botstart listener
+await 35 \[bot\] joined as listener
+bot physics manual
+cmd gamemode spectator listener
+cmd tp listener 1033.5 186 1031.5
+await 20 \[bot\] teleported to .*1033\.5.*1031\.5
+await-cmd 20 ^Test passed && execute if entity @e[tag=GroundFish,nbt={UUID:[I;60351,11,3,87]},limit=1]
+cmd tick freeze
+await 10 The game is frozen
+steps alexs-mobs-lobster-ground-observation
+cmd tick unfreeze
+bot quit
+stop

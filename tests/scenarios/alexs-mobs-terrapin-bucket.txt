@@ -1,0 +1,56 @@
+# Terrapin genetic colors and egg stay portable, unlike a stale launch/spin in legacy data.
+# Single-chunk arena. -ViewDistance 3 -SimulationDistance 3
+mods target/mods/alexs-mobs.mmc
+start
+cmd gamerule minecraft:spawn_mobs false
+botstart keeper
+await-all 40 \[bot\] joined as keeper && keeper joined the game
+bot physics manual
+cmd gamemode creative keeper
+cmd tp keeper 1028.5 185 1026.5
+await 15 \[bot\] teleported to .*1028\.5.*185\.0.*1026\.5
+cmd forceload add 1028 1028
+await-cmd 25 ^Test passed && execute if loaded 1028 184 1028
+cmd fill 1024 184 1024 1039 184 1039 minecraft:stone
+cmd fill 1024 185 1024 1039 191 1039 minecraft:air
+bot expect block-within 25 1028 184 1028 minecraft:stone
+await 30 ^\[bot\] expect block ok 1028 184 1028
+cmd tick freeze
+await 10 The game is frozen
+cmd gamemode survival keeper
+cmd clear keeper
+bot hotbar 0
+await-cmd 10 ^Test passed && execute if entity @a[name=keeper,gamemode=survival]
+cmd item replace entity keeper hotbar.0 with alexsmobs:terrapin_bucket[minecraft:custom_data={TerrapinData:'{"variant":6,"shell":5,"skin":3,"colors":[101,202,303],"swim":30,"hide":25,"roll":7,"limit":24,"yaw":20,"delta":[1,2],"bounce":5,"launcher":279,"egg":true,"partner":{"variant":1,"shell":3,"skin":2,"colors":[400,500,600]},"from_bucket":false,"courtship":12}'},minecraft:custom_name={text:"Polly",color:"green"},minecraft:bucket_entity_data={Health:6f,Age:-60,NoAI:1b}] 1
+await-cmd 10 following entity data: "alexsmobs:terrapin_bucket" && data get entity keeper Inventory[{Slot:0b}].id
+bot expect inventory-within 20 slot 36 alexsmobs:terrapin_bucket 1
+await 25 ^\[bot\] expect inventory ok slot 36
+bot use 1028 184 1028 up main
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=alexsmobs:terrapin,name=Polly]
+await-cmd 5 following entity data: 6f$ && data get entity @e[type=alexsmobs:terrapin,limit=1] Health
+await-cmd 5 following entity data: -60$ && data get entity @e[type=alexsmobs:terrapin,limit=1] Age
+await-cmd 5 following entity data: "minecraft:bucket" && data get entity keeper Inventory[{Slot:0b}].id
+bot expect entity-within 20 minecraft:turtle near 1028.5 185 1028.5 within 1 count 1
+await 25 ^\[bot\] expect entity ok minecraft:turtle .*\(1 visible\)
+cmd item replace entity keeper hotbar.0 with minecraft:water_bucket 1
+await-cmd 10 following entity data: "minecraft:water_bucket" && data get entity keeper Inventory[{Slot:0b}].id
+bot expect inventory-within 20 slot 36 minecraft:water_bucket 1
+await 25 ^\[bot\] expect inventory ok slot 36
+bot use-entity turtle 1028.5 185 1028.5 main
+await-cmd 10 ^Test passed && execute unless entity @e[type=alexsmobs:terrapin]
+await-cmd 5 following entity data: "alexsmobs:terrapin_bucket" && data get entity keeper Inventory[{Slot:0b}].id
+await-cmd 5 following entity data: "green"$ && data get entity keeper Inventory[{Slot:0b}].components."minecraft:custom_name".color
+await-cmd 5 variant.{1,4}6,.*shell.{1,4}5,.*skin.{1,4}3,.*colors.{1,4}\[101,202,303\] && data get entity keeper Inventory[{Slot:0b}].components."minecraft:custom_data".TerrapinData
+await-cmd 5 roll.{1,4}0,.*launcher.{1,4}null,.*egg.{1,4}true,.*partner.*\[400,500,600\].*courtship.{1,4}0 && data get entity keeper Inventory[{Slot:0b}].components."minecraft:custom_data".TerrapinData
+bot expect inventory-within 20 slot 36 alexsmobs:terrapin_bucket 1
+await 25 ^\[bot\] expect inventory ok slot 36
+bot use 1030 184 1028 up main
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=alexsmobs:terrapin,name=Polly]
+await-cmd 5 following entity data: "green"$ && data get entity @e[type=alexsmobs:terrapin,limit=1] CustomName.color
+await-cmd 5 following entity data: 6f$ && data get entity @e[type=alexsmobs:terrapin,limit=1] Health
+await-cmd 5 following entity data: -60$ && data get entity @e[type=alexsmobs:terrapin,limit=1] Age
+await-cmd 5 ^Test passed && execute if block 1030 185 1028 minecraft:water
+await-cmd 5 following entity data: "minecraft:bucket" && data get entity keeper Inventory[{Slot:0b}].id
+reject-log (?i)panic|trapped|failed to register|\[bot\] error
+bot quit
+stop

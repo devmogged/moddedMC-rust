@@ -17,6 +17,17 @@ use moddedmc_api::{
 };
 use serde::{Deserialize, Serialize};
 
+const SPECIES: Mob<'static> = Mob {
+    id: KIND,
+    carrier: "minecraft:turtle",
+    attributes: &[
+        ("minecraft:max_health", 10.),
+        ("minecraft:armor", 10.),
+        ("minecraft:movement_speed", 0.1_f32 as f64),
+        ("minecraft:attack_damage", 2.),
+        ("minecraft:follow_range", 16.),
+    ],
+};
 pub const KIND: &str = "alexsmobs:terrapin";
 pub const BUCKET: &str = "alexsmobs:terrapin_bucket";
 pub const EGG: &str = "alexsmobs:terrapin_egg";
@@ -352,16 +363,12 @@ impl State {
         true
     }
     fn collision(&mut self, x_axis: bool, jitter: i32) {
-        if self.bounce == 0 {
-            self.bounce = 10;
-            self.yaw = (if x_axis {
-                self.yaw - 180.
-            } else {
-                180. - self.yaw
-            }) + jitter as f32;
+        self.bounce = 10;
+        self.yaw = (if x_axis {
+            self.yaw - 180.
         } else {
-            self.limit -= 30;
-        }
+            180. - self.yaw
+        }) + jitter as f32;
     }
 }
 fn spin_delta(yaw: f32, baby: bool, motion: [f64; 2]) -> [f64; 2] {
@@ -447,14 +454,6 @@ fn sound(world: World<'_>, at: [f64; 3], id: &str, volume: f32, pitch: f32) {
         fx.play_sound(world, at, id, 5, volume, pitch);
     }
 }
-fn write(world: World<'_>, p: Pos, state: u32) -> bool {
-    world.write(&[abi::BlockUpdate {
-        position: p,
-        state,
-        flags: abi::UPDATE_ALL,
-    }]) == 1
-}
-
 pub(super) fn tick(world: World<'_>, e: Entity<'_>) {
     let (Ok(m), Ok(ai), Ok(es), Some(v), Some(body)) = (
         mobs::require(),
@@ -492,33 +491,34 @@ pub(super) fn tick(world: World<'_>, e: Entity<'_>) {
     if s.limit != 0 || s.roll != 0 {
         ai.stop(e);
         if s.spin_tick(random(30)) {
+            let mut vertical = v.motion[1];
             if s.roll == 1 {
                 s.delta = spin_delta(s.yaw, baby, [v.motion[0], v.motion[2]]);
-            } else if m.movement_collided(e) == Some(true) {
-                // shortcut: the collision flag has no contact normal. Probe along X
-                // to distinguish the two horizontal reflection axes.
-                let x = [
-                    v.position[0] + s.delta[0],
-                    v.position[1] + 0.2,
-                    v.position[2],
-                ];
-                let x_axis = world
-                    .raycast(v.position, x, Some(e.id()))
-                    .is_some_and(|(b, _)| b.is_some());
-                let reflect = s.bounce == 0;
-                s.collision(x_axis, random(40) as i32 - 20);
-                if reflect {
+                vertical = 0.;
+            }
+            if e.horizontal_collision() == Some(true) {
+                // EntityTerrapin.collideDirectionAndSound uses a collider trace
+                // over the full spin vector. An ordinary landing is not a wall.
+                if s.bounce == 0 {
+                    let to = [
+                        v.position[0] + s.delta[0],
+                        v.position[1] + vertical,
+                        v.position[2] + s.delta[1],
+                    ];
+                    let x_axis = world
+                        .clip_colliders(v.position, to)
+                        .is_some_and(|hit| matches!(hit.face, 4 | 5));
+                    s.collision(x_axis, random(40) as i32 - 20);
                     s.delta = spin_delta(s.yaw, baby, [0.; 2]);
+                    vertical = 0.;
+                } else {
+                    s.limit -= 30;
                 }
             }
             s.bounce = s.bounce.saturating_sub(1);
             e.change(&abi::EntityChange {
                 mask: abi::SET_MOTION | abi::SET_YAW | abi::SET_HEAD_YAW | abi::SET_BODY_YAW,
-                motion: [
-                    s.delta[0],
-                    if s.roll == 1 { 0. } else { v.motion[1] },
-                    s.delta[1],
-                ],
+                motion: [s.delta[0], vertical, s.delta[1]],
                 yaw: s.yaw,
                 head_yaw: s.yaw,
                 body_yaw: s.yaw,
@@ -848,64 +848,34 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, e: Entity<'_>) -> bool {
         }
     }
 }
-fn stack(id: &str) -> super::MobNbt {
-    use fastnbt::Value;
-    [
-        ("id".into(), Value::String(id.into())),
-        ("count".into(), Value::Int(1)),
-    ]
-    .into_iter()
-    .collect()
+const BUCKET_DATA: &str = "TerrapinData";
+fn portable(s: &mut State) -> Option<()> {
+    if s.variant >= WEIGHTS.len() || s.shell >= 7 || s.skin >= 4 {
+        return None;
+    }
+    // Preserve the egg and parental genes, not active spinning/courtship targets.
+    s.roll = 0;
+    s.limit = 0;
+    s.hide = 0;
+    s.yaw = 0.;
+    s.delta = [0.; 2];
+    s.launcher = None;
+    s.swim = -1000;
+    s.swim_progress = 0;
+    s.courtship = 0;
+    s.bounce = 0;
+    s.tempt_cooldown = 0;
+    s.lay_destination = None;
+    s.wander_destination = None;
+    s.land_destination = None;
+    s.from_bucket = true;
+    Some(())
 }
-fn bucket_bytes(s: &State) -> Option<Vec<u8>> {
-    use fastnbt::Value;
-    let mut n = stack(BUCKET);
-    let mut stored = s.clone();
-    stored.roll = 0;
-    stored.limit = 0;
-    stored.hide = 0;
-    stored.bounce = 0;
-    stored.launcher = None;
-    stored.swim = -1000;
-    stored.lay_destination = None;
-    stored.wander_destination = None;
-    stored.land_destination = None;
-    stored.swim_progress = 0;
-    stored.tempt_cooldown = 0;
-    stored.courtship = 0;
-    n.insert(
-        "components".into(),
-        Value::Compound(
-            [(
-                "minecraft:custom_data".into(),
-                Value::Compound(
-                    [(
-                        "TerrapinData".into(),
-                        Value::String(serde_json::to_string(&stored).ok()?),
-                    )]
-                    .into_iter()
-                    .collect(),
-                ),
-            )]
-            .into_iter()
-            .collect(),
-        ),
-    );
-    fastnbt::to_bytes(&n).ok()
-}
-fn bucket_state(bytes: &[u8]) -> Option<State> {
-    use fastnbt::Value;
-    let n = fastnbt::from_bytes::<super::MobNbt>(bytes).ok()?;
-    let Value::Compound(c) = n.get("components")? else {
-        return None;
-    };
-    let Value::Compound(d) = c.get("minecraft:custom_data")? else {
-        return None;
-    };
-    let Value::String(s) = d.get("TerrapinData")? else {
-        return None;
-    };
-    serde_json::from_str(s).ok()
+fn fill_bucket(record: &[u8]) -> Option<Vec<u8>> {
+    super::manual_bucket::filled(record, &SPECIES, BUCKET_DATA, |mut s: State| {
+        portable(&mut s)?;
+        Some((BUCKET, s))
+    })
 }
 pub(super) fn interact(click: &mut UseMob<'_>) -> UseResult {
     let (Some(e), Some(player), Ok(m)) = (click.mob, click.player, mobs::require()) else {
@@ -924,23 +894,11 @@ pub(super) fn interact(click: &mut UseMob<'_>) -> UseResult {
         return UseResult::Pass;
     }
     if id == "minecraft:water_bucket" {
-        if bucket_bytes(&State::load(m, e)).is_none_or(|b| !click.give(&b)) {
-            return UseResult::Fail;
+        if super::manual_bucket::capture(click, fill_bucket) {
+            UseResult::Consume
+        } else {
+            UseResult::Fail
         }
-        if !click.creative {
-            click.stack.shrink(1);
-        }
-        if let Some(v) = e.view() {
-            sound(
-                click.world,
-                v.position,
-                "minecraft:item.bucket.fill_fish",
-                1.,
-                1.,
-            );
-        }
-        e.discard();
-        UseResult::Success
     } else if tagged("item", BREED, id) {
         m.make_persistent(e);
         if m.feed_breeding(e, player, &mut click.stack) {
@@ -953,76 +911,13 @@ pub(super) fn interact(click: &mut UseMob<'_>) -> UseResult {
     }
 }
 pub(super) fn empty_bucket(click: &mut UseOnBlock<'_>) -> UseResult {
-    let (Ok(m), Ok(es), Ok(c)) = (mobs::require(), entities::require(), content::require()) else {
-        return UseResult::Fail;
-    };
-    let Some(&[dx, dy, dz]) = [
-        [0, -1, 0],
-        [0, 1, 0],
-        [0, 0, -1],
-        [0, 0, 1],
-        [-1, 0, 0],
-        [1, 0, 0],
-    ]
-    .get(usize::from(click.face)) else {
-        return UseResult::Fail;
-    };
-    let p = Pos {
-        x: click.position.x + dx,
-        y: click.position.y + dy,
-        z: click.position.z + dz,
-    };
-    if click.stack.count() == 0 || (!air(click.world, p) && !water(click.world, p)) {
-        return UseResult::Fail;
-    }
-    let mut before = [0];
-    let Some(water) = c.state("minecraft:water[level=0]") else {
-        return UseResult::Fail;
-    };
-    if !click.world.read(&[p], &mut before) {
-        return UseResult::Fail;
-    }
-    let changed = before[0] != water;
-    if changed && !write(click.world, p, water) {
-        return UseResult::Fail;
-    }
-    let Some(id) = m.spawn(click.world, KIND, center(p)) else {
-        if changed {
-            write(click.world, p, before[0]);
-        }
-        return UseResult::Fail;
-    };
-    es.with_entity(click.world, id, |e| {
-        m.make_persistent(e);
-        let mut s = click
-            .stack
-            .read()
-            .and_then(|b| bucket_state(&b))
-            .unwrap_or_default();
-        s.from_bucket = true;
-        s.save(m, e);
-    });
-    if !click.creative {
-        if fastnbt::to_bytes(&stack("minecraft:bucket"))
-            .ok()
-            .is_none_or(|b| !click.give(&b))
-        {
-            es.with_entity(click.world, id, |e| e.discard());
-            if changed {
-                write(click.world, p, before[0]);
-            }
-            return UseResult::Fail;
-        }
-        click.stack.shrink(1);
-    }
-    sound(
-        click.world,
-        center(p),
-        "minecraft:item.bucket.empty_fish",
-        1.,
-        1.,
-    );
-    UseResult::Success
+    super::manual_bucket::release(
+        click,
+        &SPECIES,
+        BUCKET_DATA,
+        super::manual_bucket::Medium::Water,
+        |s, _| portable(s),
+    )
 }
 fn lay(world: World<'_>, p: Pos, parent: &State) -> bool {
     let Ok(content) = content::require() else {
@@ -1145,6 +1040,7 @@ pub fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
 }
 pub fn require() -> Result<(), InterfaceUnavailable> {
     content::require()?.require_native_block_loot()?;
+    content::require()?.require_extension(content::WorldExtension::ClipColliders)?;
     interaction::require()?.require_extension(InteractionExtension::BlockItemPlaced)?;
     interaction::require()?.require_extension(InteractionExtension::HandBlockStateTransaction)?;
     mobs::require_loot()?;
@@ -1160,20 +1056,7 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
 pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let missing = |_| RegistrationError::InvalidDefinition;
     let m = mobs::require().map_err(missing)?;
-    m.add_mob(
-        reg,
-        &Mob {
-            id: KIND,
-            carrier: "minecraft:turtle",
-            attributes: &[
-                ("minecraft:max_health", 10.),
-                ("minecraft:armor", 10.),
-                ("minecraft:movement_speed", 0.1_f32 as f64),
-                ("minecraft:attack_damage", 2.),
-                ("minecraft:follow_range", 16.),
-            ],
-        },
-    )?;
+    m.add_mob(reg, &SPECIES)?;
     entities::require().map_err(missing)?.mob_geometry(
         reg,
         KIND,
@@ -1294,4 +1177,52 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
             map_color: Some("sand"),
         },
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_bucket_carries_genes_and_egg_but_not_a_launch_or_target() {
+        let mut s = State {
+            variant: 6,
+            shell: 4,
+            skin: 2,
+            colors: [1, 2, 3],
+            egg: true,
+            partner: Some(Genes {
+                variant: 3,
+                shell: 5,
+                skin: 0,
+                colors: [4, 5, 6],
+            }),
+            launcher: Some(377),
+            roll: 30,
+            yaw: 73.,
+            delta: [0.1, 1.],
+            lay_destination: Some([1., 2., 3.]),
+            ..Default::default()
+        };
+        portable(&mut s).unwrap();
+        assert_eq!((s.variant, s.shell, s.skin, s.colors), (6, 4, 2, [1, 2, 3]));
+        assert!(s.egg && s.from_bucket && s.launcher.is_none() && s.lay_destination.is_none());
+        assert_eq!(s.partner.unwrap().colors, [4, 5, 6]);
+        assert_eq!((s.roll, s.yaw, s.delta), (0, 0., [0.; 2]));
+        s.variant = VARIANTS.len();
+        assert!(portable(&mut s).is_none());
+    }
+
+    #[test]
+    fn wall_axes_apply_the_release_turn_before_random_deflection() {
+        let mut state = State {
+            yaw: 45.,
+            ..Default::default()
+        };
+        state.collision(true, 19);
+        assert_eq!((state.yaw, state.bounce), (-116., 10));
+        state.yaw = 45.;
+        state.collision(false, -20);
+        assert_eq!(state.yaw, 115.);
+    }
 }

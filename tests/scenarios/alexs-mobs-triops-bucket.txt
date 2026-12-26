@@ -1,0 +1,53 @@
+# Legacy Triops state {"scale":0.9375,"baby_age":-9300,"cooldown":4200}.
+# Keep the old JSON wrapper here to verify migration, not just new-world saves.
+mods target/mods/alexs-mobs.mmc
+start
+botstart tester
+await 20 \[bot\] joined as tester
+cmd gamerule minecraft:spawn_mobs false
+cmd gamemode creative tester
+cmd tp tester 1025.5 105 1025.5
+cmd forceload add 1025 1025
+await-cmd 30 ^Test passed && execute if loaded 1025 105 1025
+cmd fill 1024 104 1024 1028 104 1029 minecraft:stone
+await 15 Successfully filled|No blocks were filled
+cmd fill 1024 105 1024 1028 108 1029 minecraft:air
+await 15 Successfully filled|No blocks were filled
+cmd summon minecraft:cod 1025.5 105 1027.5 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Health:3f,data:{moddedmc:{mob:"alexsmobs:triops",state:[B;123b,34b,115b,99b,97b,108b,101b,34b,58b,48b,46b,57b,51b,55b,53b,44b,34b,98b,97b,98b,121b,95b,97b,103b,101b,34b,58b,45b,57b,51b,48b,48b,44b,34b,99b,111b,111b,108b,100b,111b,119b,110b,34b,58b,52b,50b,48b,48b,125b]}}}
+await 20 \[bot\] entity dimensions cod
+await-cmd 10 0\.46875 && attribute @e[nbt={data:{moddedmc:{mob:"alexsmobs:triops"}}},limit=1] minecraft:scale base get
+cmd gamemode survival tester
+bot hotbar 0
+cmd item replace entity tester hotbar.0 with minecraft:carrot 2
+await-cmd 10 following entity data: "minecraft:carrot" && data get entity tester Inventory[{Slot:0b}].id
+bot use-entity cod 1025.5 105 1027.5 main
+await-cmd 5 Found 1 matching item && clear tester minecraft:carrot 0
+await-cmd 5 following entity data: 1b$ && data get entity @e[nbt={data:{moddedmc:{mob:"alexsmobs:triops"}}},limit=1] data."alexsmobs:triops".FedCarrot
+cmd item replace entity tester hotbar.0 with minecraft:water_bucket
+await-cmd 10 following entity data: "minecraft:water_bucket" && data get entity tester Inventory[{Slot:0b}].id
+bot use-entity cod 1025.5 105 1027.5 main
+await-cmd 10 following entity data: "alexsmobs:triops_bucket" && data get entity tester Inventory[{Slot:0b}].id
+await-cmd 5 following entity data: 1b$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:bucket_entity_data"."moddedmc:fish_state".FedCarrot
+await-cmd 5 following entity data: 0\.9375f$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:bucket_entity_data"."moddedmc:fish_state".TriopsScale
+await-cmd 5 following entity data: -[89][0-9]{3}$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:bucket_entity_data"."moddedmc:fish_state".BabyAge
+await-cmd 5 following entity data: [34][0-9]{3}$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:bucket_entity_data"."moddedmc:fish_state".BreedCooldown
+await-cmd 5 ^Test passed && execute unless entity @e[nbt={data:{moddedmc:{mob:"alexsmobs:triops"}}}]
+reject (?i)panic|panicked|\[bot\] error
+bot quit
+stop
+start
+botstart tester
+await 20 \[bot\] joined as tester
+bot hotbar 0
+await-cmd 10 following entity data: "alexsmobs:triops_bucket" && data get entity tester Inventory[{Slot:0b}].id
+bot look 0 39
+bot use-item main
+await-cmd 10 following entity data: "minecraft:bucket" && data get entity tester Inventory[{Slot:0b}].id
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[nbt={data:{moddedmc:{mob:"alexsmobs:triops"}}}]
+await-cmd 10 0\.46875 && attribute @e[nbt={data:{moddedmc:{mob:"alexsmobs:triops"}}},limit=1] minecraft:scale base get
+await-cmd 5 following entity data: 1b$ && data get entity @e[nbt={data:{moddedmc:{mob:"alexsmobs:triops"}}},limit=1] data."alexsmobs:triops".FedCarrot
+await-cmd 5 following entity data: -[89][0-9]{3}$ && data get entity @e[nbt={data:{moddedmc:{mob:"alexsmobs:triops"}}},limit=1] data."alexsmobs:triops".BabyAge
+await-cmd 5 following entity data: [34][0-9]{3}$ && data get entity @e[nbt={data:{moddedmc:{mob:"alexsmobs:triops"}}},limit=1] data."alexsmobs:triops".BreedCooldown
+reject (?i)panic|panicked|\[bot\] error
+bot quit
+stop
