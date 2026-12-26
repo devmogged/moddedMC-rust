@@ -1173,9 +1173,8 @@ pub(crate) fn exchange(
             Direction::Extract,
         )?
     } else if let Some((press, _)) = hotbar {
-        let ordinary_number_key = press.slot < 9
-            && container.other.is_none()
-            && container.shared_bank().is_none();
+        let ordinary_number_key =
+            press.slot < 9 && container.other.is_none() && container.shared_bank().is_none();
         if ordinary_number_key
             && undefined_hotbar_overflow(
                 world,
