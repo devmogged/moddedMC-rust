@@ -344,6 +344,97 @@ class ClientTrials(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, f"invalid {kind}"):
                     port_actions.bind(row)
 
+    def client_binaries(self):
+        self.enterContext(patch.object(port_trial, "ROOT", self.root))
+        self.args.bin_dir = self.root / "bin"
+        self.args.bin_dir.mkdir()
+        self.args.port_number = 25565
+        self.args.list_scenarios = False
+        self.args.json = True
+        for name in ("pack-dev", "moddedmc-bot", "moddedmc-harness"):
+            (self.args.bin_dir / (name + (".exe" if os.name == "nt" else ""))).write_bytes(b"stub")
+        (self.root / "scripts").mkdir()
+        (self.root / "scripts/client.ps1").touch()
+
+    def test_parser_refusal_precedes_workspace_build_and_is_retryable(self):
+        self.client_binaries()
+        self.args.verify_client = None
+        self.args.scenario = ["malformed"]
+        fixture = self.tests / "malformed.txt"
+        fixture.write_text("start\nclient join\nfreeze\nstop\n")
+        self.enterContext(patch.object(port_checks, "workspace_dependencies", return_value={"garden-addon": []}))
+        build = self.enterContext(patch.object(port_trial, "build_workspace_mods", side_effect=AssertionError))
+        launch = self.enterContext(patch.object(port_clients, "run"))
+        error = ValueError(f"stock parser preflight failed: {fixture}: line 3: invalid step 'freeze'\n"
+                           "moddedmc-harness run <scenario> | run-all <directory>")
+        parse = self.enterContext(patch.object(importer_cohort, "stock_syntax", side_effect=error))
+        with contextlib.redirect_stdout(io.StringIO()) as log:
+            self.assertEqual(port_clients.verify(self.entries, self.args), 1)
+        report = json.loads(log.getvalue())
+        self.assertEqual(report["status"], "failed")
+        self.assertEqual(report["cases"][0]["status"], "blocked")
+        self.assertIn("line 3: invalid step", report["cases"][0]["reason"])
+        self.assertNotIn("run-all", report["cases"][0]["reason"])
+        server, _ = port_trial.binaries(self.args)
+        parse.assert_called_once_with(server.with_name("moddedmc-harness" + server.suffix), [fixture], self.root)
+        self.args.retry_from, = (self.root / "cache/port-trials").glob("client-*/results.json")
+        fixture.write_text("start\nclient join\nclient assert_model\nstop\n")
+        self.args.list_scenarios = True
+        with contextlib.redirect_stdout(io.StringIO()) as log:
+            self.assertEqual(port_clients.verify(self.entries, self.args), 0)
+        self.assertEqual(json.loads(log.getvalue())["cases"][0]["retry_of"],
+                         dict(status="blocked", fixture_changed=True))
+        parse.assert_called_once()
+        build.assert_not_called()
+        launch.assert_not_called()
+
+    def test_direct_parser_blocks_only_invalid_cases_and_runs_the_valid_selection(self):
+        self.client_binaries()
+        self.package("garden-addon", [])
+        self.args.scenario = ["first", "second"]
+        self.args.warm_client = True
+        for name in self.args.scenario:
+            (self.tests / f"{name}.txt").write_text("start\nclient join\nclient assert_model\nstop\n")
+
+        def parse(harness, scenes, root):
+            if self.tests / "second.txt" in scenes:
+                raise ValueError("stock parser preflight failed: line 1: missing fixture")
+
+        def launch(command, *, stdout, **kwargs):
+            self.assertEqual(command[1:3], ["client", self.tests / "first.txt"])
+            data = dict(status="PASS", steps=[dict(step="client join", status="PASS")])
+            stdout.write(json.dumps(data).encode())
+            return argparse.Namespace(returncode=0)
+
+        with (patch.object(importer_cohort, "stock_syntax", side_effect=parse),
+              patch.object(port_clients.subprocess, "run", side_effect=launch) as play,
+              contextlib.redirect_stdout(io.StringIO()) as log):
+            self.assertEqual(port_clients.verify(self.entries, self.args), 1)
+        play.assert_called_once()
+        report = json.loads(log.getvalue())
+        self.assertEqual(report["status"], "failed")
+        self.assertEqual([r["status"] for r in report["cases"]], ["passed", "blocked"])
+        self.assertIn("missing fixture", report["cases"][1]["reason"])
+
+    def test_parser_groups_unchanged_inputs_and_does_not_retry_an_old_harness(self):
+        names = ["first", "second", "third"]
+        files = [self.tests / f"{name}.txt" for name in names]
+        for path in files:
+            path.write_text("client join")
+        rows = port_clients.scenes(names, set())
+        files[1].write_text("client disconnect")
+        harness = self.root / "harness"
+        with patch.object(importer_cohort, "stock_syntax") as parse:
+            port_clients._preflight_syntax(rows, harness)
+        parse.assert_called_once_with(harness, [files[0], files[2]], port_trial.ROOT)
+        self.assertEqual([row["status"] for row in rows], ["pending", "blocked", "pending"])
+        self.assertIn("changed after selection", rows[1]["reason"])
+        unsupported = ValueError("stock parser preflight failed: unknown subcommand validate-client")
+        with patch.object(importer_cohort, "stock_syntax", side_effect=unsupported) as parse:
+            with self.assertRaisesRegex(ValueError, "update .*validate-client"):
+                port_clients._preflight_syntax(rows, harness)
+            parse.assert_called_once()
+
     def test_first_failed_step_and_launch_failure_are_distinct(self):
         data = dict(status="PASS", steps=[dict(step="start", status="PASS")])
         self.assertEqual(port_clients.outcome(data, 0)["status"], "failed")

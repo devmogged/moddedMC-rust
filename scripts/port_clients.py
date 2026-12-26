@@ -412,6 +412,44 @@ def run_batch(rows, root, server, bot, harness, env, port):
                            seconds=elapsed)
 
 
+def _preflight_syntax(rows, harness):
+    """A late parser error in client-batch discards the entire batch's stdout report."""
+    from importer_cohort import stock_syntax
+    selected = []
+    for row in rows:
+        path = port_actions.TESTS / "client" / (row["scenario"] + ".txt")
+        try:
+            if port_server.digest(port_jar.safe_path(path)) != row["sha256"]:
+                raise ValueError("client fixture changed after selection")
+            selected.append((row, path))
+        except (OSError, ValueError, RuntimeError) as error:
+            row.update(status="blocked", reason=str(error)[:800])
+
+    def validate(group):
+        try:
+            stock_syntax(harness, [path for _, path in group], port_trial.ROOT)
+        except PermissionError:
+            raise
+        except (OSError, ValueError, subprocess.TimeoutExpired) as error:
+            message = str(error).partition("\nmoddedmc-harness run ")[0]
+            if message.endswith("unknown subcommand validate-client"):
+                raise ValueError(f"update {harness} to support validate-client") from error
+            # The parser stops at the first error. Split only rejected groups,
+            # including command lines too long for the host, until each case is known.
+            if len(group) > 1:
+                middle = len(group) // 2
+                validate(group[:middle])
+                validate(group[middle:])
+                return
+            if _PRIVATE.search(message):
+                message = "Check this fixture locally with moddedmc-harness validate-client"
+            row, _ = group[0]
+            row.update(status="blocked", reason=message[:800])
+
+    if selected:
+        validate(selected)
+
+
 def verify(entries, args):
     report = select(entries, args)
     port_checks.retry_cases(report, getattr(args, "retry_from", None))
@@ -428,6 +466,18 @@ def verify(entries, args):
                 print(row["scenario"], row.get("reason") or ", ".join(row["namespaces"]) or "explicit")
             print(f"{counts['pending']} available, {counts['blocked']} blocked with {', '.join(report['dependencies'])}")
         return int(bool(counts["blocked"]))
+    runnable = [row for row in report["cases"] if row["status"] != "blocked"]
+    if runnable:
+        server, bot = port_trial.binaries(args)
+        harness = server.with_name("moddedmc-harness" + server.suffix)
+        launcher = port_trial.ROOT / "scripts/client.ps1"
+        for path in (harness, launcher):
+            if not path.is_file():
+                raise ValueError(f"missing client input {path}")
+        if not 1024 <= args.port_number < 65535:
+            raise ValueError("client harness requires --port-number from 1024 to 65534")
+        _preflight_syntax(runnable, harness)
+        runnable = [row for row in runnable if row["status"] != "blocked"]
     parent = port_trial.ROOT / "cache/port-trials"
     parent.mkdir(parents=True, exist_ok=True)
     root = Path(tempfile.mkdtemp(prefix="client-", dir=parent))
@@ -437,7 +487,7 @@ def verify(entries, args):
         path.write_text(json.dumps(report, sort_keys=True, indent=2) + "\n", encoding="utf-8")
 
     print(f"Client results: {path}", flush=True, file=sys.stderr if args.json else sys.stdout)
-    if all(row["status"] == "blocked" for row in report["cases"]):
+    if not runnable:
         report["status"] = "failed"
         save()
         if args.json:
@@ -446,9 +496,6 @@ def verify(entries, args):
             for row in report["cases"]:
                 port_checks.show_case(row)
         return 1
-    server, bot = port_trial.binaries(args)
-    harness = server.with_name("moddedmc-harness" + server.suffix)
-    files = [server, bot, harness, port_trial.ROOT / "scripts/client.ps1"]
     if args.verify_client is None:
         failures = port_trial.build_workspace_mods(root, report["dependencies"])
         if failures:
@@ -458,6 +505,7 @@ def verify(entries, args):
         (root / "mods").mkdir()
         for name in report["dependencies"]:
             port_probe.stage_package(name, root, args.verify_client, None)
+    files = [server, bot, harness, launcher]
     files.extend(root / "mods" / f"{name}.mmc" for name in report["dependencies"])
     if port_checks.boot_dependencies(root / "mods", report["dependencies"]) != report["dependencies"]:
         raise ValueError("client package dependencies changed after preflight")
@@ -467,7 +515,6 @@ def verify(entries, args):
     env = dict(os.environ, MODDEDMC_PACKAGED_ASSETS_ONLY="0" if assets else "1",
                MODDEDMC_ASSET_JARS=os.pathsep.join(assets), MMC_CLIENT_WAIT="block")
     save()
-    runnable = [row for row in report["cases"] if row["status"] != "blocked"]
     with port_capacity.batch_workers(args, len(runnable), "client", root, default=1) as jobs:
         _run_cases(report, args, root, server, bot, harness, env, runnable, jobs, save)
     if (any(port_server.digest(p) != report["inputs"][p.name] for p in files)
