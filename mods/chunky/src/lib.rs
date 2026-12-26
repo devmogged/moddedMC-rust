@@ -1208,10 +1208,15 @@ fn in_flight() -> usize {
         .clamp(4, 50)
 }
 
-fn save_task(task: &Task, prefix: u64) {
+fn save_task_with(
+    task: &Task,
+    prefix: u64,
+    write: impl FnOnce(&str, SavedTask) -> std::io::Result<()>,
+    report_error: impl FnOnce(&std::io::Error),
+) -> bool {
     let _checkpoint = lock(&task.checkpoint);
     if task.cancelled.load(Relaxed) {
-        return;
+        return true;
     }
     let selection = Selection {
         rate_limit: task.rate_limit.load(Relaxed),
@@ -1219,19 +1224,33 @@ fn save_task(task: &Task, prefix: u64) {
         ..task.selection
     };
     if selection.pattern.is_list() && selection.snapshot.is_none() {
-        return;
+        return true;
     }
     let saved = SavedTask {
         selection,
         done: prefix,
         owner: *lock(&task.owner),
     };
-    if let Err(err) = write_checkpoint(&task.world, saved) {
+    if let Err(err) = write(&task.world, saved) {
+        report_error(&err);
+        return false;
+    }
+    true
+}
+
+fn save_task(task: &Task, prefix: u64) -> bool {
+    save_task_with(task, prefix, write_checkpoint, |err| {
         moddedmc_api::warn(&format!(
             "[Chunky] can't save the task for {}: {err}",
             task.world
         ));
-    }
+    })
+}
+
+fn initial_checkpoint_ready(task: &Task, save: impl FnOnce() -> bool) -> bool {
+    // An already-cancelled task still enters the normal drain/cleanup path;
+    // it cannot submit work. Only an admitted initial write starts generation.
+    save() || task.cancelled.load(Relaxed)
 }
 
 fn write_checkpoint(world: &str, saved: SavedTask) -> std::io::Result<()> {
@@ -1245,6 +1264,100 @@ fn write_checkpoint_file(file: PathBuf, saved: SavedTask) -> std::io::Result<()>
     }
     fs::write(&temp, task_text(saved))?;
     fs::rename(temp, file)
+}
+
+#[cfg(test)]
+#[test]
+fn initial_checkpoint_write_failure_refuses_work_and_preserves_previous_file() {
+    use std::cell::Cell;
+
+    let root = std::env::temp_dir().join(format!(
+        "chunky-initial-checkpoint-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
+    fs::create_dir(&root).unwrap();
+    let file = root.join("task.properties");
+    let previous = SavedTask {
+        selection: Selection {
+            radius: 64.0,
+            ..Selection::default()
+        },
+        done: 3,
+        owner: Some([4; 16]),
+    };
+    write_checkpoint_file(file.clone(), previous).unwrap();
+    let previous_bytes = fs::read(&file).unwrap();
+    let selection = Selection {
+        radius: 16.0,
+        ..Selection::default()
+    };
+    let (events, _receive) = mpsc::channel();
+    let task = Task {
+        world: "minecraft:overworld".to_owned(),
+        selection,
+        total: AtomicU64::new(selection.total()),
+        rate_limit: AtomicU32::new(7),
+        done: AtomicU64::new(2),
+        resumed_at: 2,
+        paused: AtomicBool::new(false),
+        paused_for_players: AtomicBool::new(false),
+        cancelled: AtomicBool::new(false),
+        stopping: AtomicBool::new(false),
+        events,
+        checkpoint: Mutex::new(()),
+        owner: Mutex::new(Some([9; 16])),
+        snapshot: OnceLock::new(),
+        started: Instant::now(),
+        current: Mutex::new(ChunkPos(0, 0)),
+    };
+    let writes = Cell::new(0);
+    let errors = Cell::new(0);
+    let requests = Cell::new(0);
+    let attempt = || {
+        let ready = initial_checkpoint_ready(&task, || {
+            save_task_with(
+                &task,
+                2,
+                |world, saved| {
+                    assert_eq!(world, "minecraft:overworld");
+                    writes.set(writes.get() + 1);
+                    write_checkpoint_file(file.clone(), saved)
+                },
+                |_| errors.set(errors.get() + 1),
+            )
+        });
+        // Synthetic continuation witness, not a native generation request.
+        if ready && !task.cancelled.load(Relaxed) {
+            requests.set(requests.get() + 1);
+        }
+        ready
+    };
+    // The temporary path is an actual directory, not a writable checkpoint.
+    // No permission assumptions or destructive changes to an existing save.
+    let obstruction = file.with_extension("tmp");
+    fs::create_dir(&obstruction).unwrap();
+    assert!(!attempt());
+    assert_eq!((writes.get(), errors.get(), requests.get()), (1, 1, 0));
+    assert_eq!(fs::read(&file).unwrap(), previous_bytes);
+
+    fs::remove_dir(&obstruction).unwrap();
+    assert!(attempt());
+    assert_eq!((writes.get(), errors.get(), requests.get()), (2, 1, 1));
+    let saved = parse_task(&fs::read_to_string(&file).unwrap()).unwrap();
+    assert_eq!(saved.done, 2);
+    assert_eq!(saved.selection.radius, 16.0);
+    assert_eq!(saved.selection.rate_limit, 7);
+    assert_eq!(saved.owner, Some([9; 16]));
+
+    task.cancelled.store(true, Relaxed);
+    assert!(attempt());
+    assert!(initial_checkpoint_ready(&task, || false));
+    assert_eq!((writes.get(), errors.get(), requests.get()), (2, 1, 1));
+    fs::remove_dir_all(root).unwrap();
 }
 
 const RATE_WINDOW_MS: u64 = 30_000;
@@ -1393,7 +1506,9 @@ fn run(
     let mut rate = CompletionRate::new(Instant::now());
     // Replace a previous selection's checkpoint before submitting new work.
     // A stop before the first periodic report must still retain this task.
-    save_task(task, sent);
+    if !initial_checkpoint_ready(task, || save_task(task, sent)) {
+        return;
+    }
     loop {
         let now = Instant::now();
         let config = config::get();
@@ -1498,7 +1613,7 @@ fn run(
         }
         if now >= checkpoint_at {
             // Only a completed prefix can be skipped on resume.
-            save_task(task, completed_prefix(&pending, sent, failed_at));
+            let _ = save_task(task, completed_prefix(&pending, sent, failed_at));
             checkpoint_at = now + PROGRESS_EVERY;
         }
         let next_periodic = checkpoint_at.min(report_at).min(player_check_at);
@@ -1532,7 +1647,7 @@ fn run(
             }
             Ok(Event::Checkpoint) => {
                 let prefix = completed_prefix(&pending, sent, failed_at);
-                save_task(task, prefix);
+                let _ = save_task(task, prefix);
                 checkpoint_at = Instant::now() + PROGRESS_EVERY;
             }
             Ok(Event::Wake) | Err(mpsc::RecvTimeoutError::Timeout) => {}
@@ -1541,7 +1656,7 @@ fn run(
     }
 
     if task.stopping.load(Relaxed) && !task.cancelled.load(Relaxed) {
-        save_task(task, completed_prefix(&pending, sent, failed_at));
+        let _ = save_task(task, completed_prefix(&pending, sent, failed_at));
         moddedmc_api::info(&format!(
             "[Chunky] Task stopped for {}; /chunky continue resumes it.",
             task.world
