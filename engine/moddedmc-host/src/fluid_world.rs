@@ -152,7 +152,7 @@ fn replaceable_machine_flow(before: BlockStateId, source: BlockStateId) -> bool 
 
 /// Only the ordinary native two-half flowers with the known counterpart rule.
 /// The half is read from the actual state, never from a caller's replacement.
-pub(crate) fn paired_flower_half(state: BlockStateId) -> Option<DoubleBlockHalf> {
+pub fn paired_flower_half(state: BlockStateId) -> Option<DoubleBlockHalf> {
     use pumpkin_data::BlockId;
     (state.is_vanilla()
         && matches!(
@@ -172,7 +172,7 @@ fn paired_flower_position(position: BlockPos, before: BlockStateId) -> Option<Bl
 
 /// The same exact compound admission is used for the live destination and
 /// the saved journal shape. Neither half can name another plant or cell.
-pub(crate) fn paired_flower_matches(
+pub fn paired_flower_matches(
     position: BlockPos,
     before: BlockStateId,
     source: BlockStateId,
@@ -328,45 +328,6 @@ fn displaced_block_drops(
         },
     );
     crate::block_output::native_block_drops(world, &pos, loot)
-}
-
-#[cfg(test)]
-mod paired_flower_tests {
-    use super::*;
-
-    #[test]
-    fn admits_only_an_exact_opposite_half_of_the_same_flower() {
-        let position = BlockPos::new(8, 72, 9);
-        let other = BlockPos::new(8, 73, 9);
-        let mut properties =
-            TallSeagrassLikeProperties::from_state_id(Block::SUNFLOWER.default_state.id);
-        properties.half = DoubleBlockHalf::Lower;
-        let lower = properties.to_state_id(&Block::SUNFLOWER);
-        properties.half = DoubleBlockHalf::Upper;
-        let upper = properties.to_state_id(&Block::SUNFLOWER);
-        let different = properties.to_state_id(&Block::LILAC);
-        let source = Block::WATER.default_state.id;
-        assert!(paired_flower_matches(position, lower, source, other, upper));
-        assert!(paired_flower_matches(other, upper, source, position, lower));
-        assert!(!paired_flower_matches(
-            position, lower, source, other, lower
-        ));
-        assert!(!paired_flower_matches(
-            position, lower, source, other, different
-        ));
-        assert!(!paired_flower_matches(
-            position, lower, source, position, upper
-        ));
-        assert!(!paired_flower_matches(
-            position,
-            lower,
-            Block::STONE.default_state.id,
-            other,
-            upper
-        ));
-        assert!(paired_flower_half(Block::DANDELION.default_state.id).is_none());
-        assert!(paired_flower_position(BlockPos::new(8, i32::MAX, 9), lower).is_none());
-    }
 }
 
 fn plain_source(before: BlockStateId, after: BlockStateId) -> bool {
@@ -1649,4 +1610,43 @@ unsafe extern "C" fn water_evaporates(raw: WorldRef, pos: Pos) -> bool {
                 .get_block_state_id_if_loaded(&block_pos(pos))
                 .is_some()
     })
+}
+
+#[cfg(test)]
+mod paired_flower_tests {
+    use super::*;
+
+    #[test]
+    fn admits_only_an_exact_opposite_half_of_the_same_flower() {
+        let position = BlockPos::new(8, 72, 9);
+        let other = BlockPos::new(8, 73, 9);
+        let mut properties =
+            TallSeagrassLikeProperties::from_state_id(Block::SUNFLOWER.default_state.id);
+        properties.half = DoubleBlockHalf::Lower;
+        let lower = properties.to_state_id(&Block::SUNFLOWER);
+        properties.half = DoubleBlockHalf::Upper;
+        let upper = properties.to_state_id(&Block::SUNFLOWER);
+        let different = properties.to_state_id(&Block::LILAC);
+        let source = Block::WATER.default_state.id;
+        assert!(paired_flower_matches(position, lower, source, other, upper));
+        assert!(paired_flower_matches(other, upper, source, position, lower));
+        assert!(!paired_flower_matches(
+            position, lower, source, other, lower
+        ));
+        assert!(!paired_flower_matches(
+            position, lower, source, other, different
+        ));
+        assert!(!paired_flower_matches(
+            position, lower, source, position, upper
+        ));
+        assert!(!paired_flower_matches(
+            position,
+            lower,
+            Block::STONE.default_state.id,
+            other,
+            upper
+        ));
+        assert!(paired_flower_half(Block::DANDELION.default_state.id).is_none());
+        assert!(paired_flower_position(BlockPos::new(8, i32::MAX, 9), lower).is_none());
+    }
 }

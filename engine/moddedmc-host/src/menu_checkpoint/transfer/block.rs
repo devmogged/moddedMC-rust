@@ -2288,6 +2288,33 @@ mod paired_flower_receipt_tests {
     use super::*;
     use pumpkin_data::block_properties::{DoubleBlockHalf, TallSeagrassLikeProperties};
 
+    fn paired_flower_funds(fund_pos: [i32; 3]) -> Edit {
+        // Structural receipt test: stable content NBT must be checked before
+        // runtime registrations, and does not itself grant a live owner debit.
+        let fund_image = |amount: i32| {
+            let mut state = NbtCompound::new();
+            state.put_string("Name", "refinedstorage:64b_fluid_storage_block".to_owned());
+            let mut entity = NbtCompound::new();
+            entity.put_string("id", "refinedstorage:64b_fluid_storage_block".to_owned());
+            entity.put_int("x", fund_pos[0]);
+            entity.put_int("y", fund_pos[1]);
+            entity.put_int("z", fund_pos[2]);
+            entity.put_int("test_measure", amount);
+            let mut image = NbtCompound::new();
+            image.put_compound("state", state);
+            image.put_compound("entity", entity);
+            Nbt::from(image).write_canonical().to_vec()
+        };
+        Edit {
+            target: Target::Cell {
+                dimension: String::new(),
+                pos: fund_pos,
+            },
+            before: Some(fund_image(1000)),
+            after: Some(fund_image(0)),
+        }
+    }
+
     #[test]
     fn paired_flower_receipt_keeps_one_exact_other_cell_and_funds() -> Result<(), &'static str> {
         let mut properties =
@@ -2321,31 +2348,7 @@ mod paired_flower_receipt_tests {
             before: plain(other_pos, upper),
             after: plain(other_pos, Block::AIR.default_state.id),
         };
-        // Structural receipt test: stable content NBT must be checked before
-        // runtime registrations, and does not itself grant a live owner debit.
-        let fund_pos = [7, 72, 4];
-        let fund_image = |amount: i32| {
-            let mut state = NbtCompound::new();
-            state.put_string("Name", "refinedstorage:64b_fluid_storage_block".to_owned());
-            let mut entity = NbtCompound::new();
-            entity.put_string("id", "refinedstorage:64b_fluid_storage_block".to_owned());
-            entity.put_int("x", fund_pos[0]);
-            entity.put_int("y", fund_pos[1]);
-            entity.put_int("z", fund_pos[2]);
-            entity.put_int("test_measure", amount);
-            let mut image = NbtCompound::new();
-            image.put_compound("state", state);
-            image.put_compound("entity", entity);
-            Nbt::from(image).write_canonical().to_vec()
-        };
-        let funds = Edit {
-            target: Target::Cell {
-                dimension: String::new(),
-                pos: fund_pos,
-            },
-            before: Some(fund_image(1000)),
-            after: Some(fund_image(0)),
-        };
+        let funds = paired_flower_funds([7, 72, 4]);
         let id = uuid::Uuid::new_v4();
         let receipt = |edits| super::super::Transfer { id, edits };
         let data = receipt(vec![funds.clone(), other.clone(), source.clone()])
