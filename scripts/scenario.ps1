@@ -74,6 +74,19 @@ function Get-UnacknowledgedBotExpects([string[]]$Expected, [string[]]$Lines) {
     foreach ($command in $pending) { $command }
 }
 
+# Only an explicitly quitting client may delay a reconnect. Never wait on (or replace)
+# another still-running client with the same name.
+function Wait-PreviousBot([Diagnostics.Process]$Prior, [bool]$RequestedQuit, [string]$Name, [int]$TimeoutMs = 10000) {
+    if (-not $Prior.HasExited) {
+        if (-not $RequestedQuit) { throw "bot $Name is already running" }
+        if (-not $Prior.WaitForExit($TimeoutMs)) { throw "bot $Name did not exit after quit" }
+    }
+    $Prior.WaitForExit() # drain asynchronous output before reusing the client name
+    if ($RequestedQuit -and $Prior.ExitCode -ne 0) {
+        throw "bot $Name exited with code $($Prior.ExitCode) after quit"
+    }
+}
+
 if ($SelfTest) {
     $inventory = 'expect slot 36 minecraft:air 0'
     $riding = 'expect riding ravager'
@@ -694,12 +707,10 @@ try {
             }
             'cmd' { $script:p.StandardInput.WriteLine($arg) }
             'botstart' {
-                if ($bots.ContainsKey($arg) -and -not $bots[$arg].HasExited) {
-                    throw "bot $arg is already running"
-                }
                 if ($bots.ContainsKey($arg)) {
-                    $bots[$arg].WaitForExit()
-                    $null = $quitBots.Remove($bots[$arg])
+                    $prior = $bots[$arg]
+                    Wait-PreviousBot $prior ($quitBots.Contains($prior)) $arg
+                    $null = $quitBots.Remove($prior)
                 }
                 $psi = [Diagnostics.ProcessStartInfo]::new((Resolve-RepoPath $BotExe), "127.0.0.1:${Port} $arg")
                 $psi.UseShellExecute = $false
