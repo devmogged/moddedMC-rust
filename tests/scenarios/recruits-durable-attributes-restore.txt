@@ -41,6 +41,25 @@ cmd data get entity @e[tag=cold_hired,limit=1] UUID
 await 15 entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]
 cmd attribute @e[type=recruits:recruit_shieldman,tag=cold_hired,limit=1] minecraft:attack_damage base get
 await 12 Attack Damage.*is 1(?:\.0+)?\b
+cmd summon minecraft:villager 1030.5 101 1025.5 {NoAI:1b,PersistenceRequired:1b,UUID:[I;625,1991,972,82],Tags:["unmodified_profile"]}
+await 12 Summoned
+await-cmd 15 ^Test passed && execute if entity @e[type=minecraft:villager,tag=unmodified_profile,nbt={UUID:[I;625,1991,972,82]}]
+cmd attribute @e[type=minecraft:villager,tag=unmodified_profile,limit=1] minecraft:attack_speed base get
+await 12 has no attribute Attack Speed
+cmd attribute @e[type=minecraft:villager,tag=unmodified_profile,limit=1] minecraft:entity_interaction_range base get
+await 12 Entity Interaction Range.*is 3(?:\.0+)?\b
+cmd attribute @e[type=recruits:recruit_shieldman,tag=cold_hired,limit=1] minecraft:attack_speed base get
+await 12 Attack Speed.*is 4(?:\.0+)?\b
+cmd attribute @e[type=recruits:recruit_shieldman,tag=cold_hired,limit=1] minecraft:entity_interaction_range base get
+await 12 Entity Interaction Range.*is 0(?:\.0+)?\b
+cmd attribute @e[type=recruits:recruit_shieldman,tag=cold_hired,limit=1] minecraft:attack_speed base set 6.5
+cmd attribute @e[type=recruits:recruit_shieldman,tag=cold_hired,limit=1] minecraft:attack_speed modifier add recruits:class_hire_witness 0.25 add_value
+cmd attribute @e[type=recruits:recruit_shieldman,tag=cold_hired,limit=1] minecraft:attack_speed base get
+await 12 Attack Speed.*is 6\.5\b
+cmd attribute @e[type=recruits:recruit_shieldman,tag=cold_hired,limit=1] minecraft:attack_speed get
+await 12 Attack Speed.*is 6\.75\b
+cmd attribute @e[type=recruits:recruit_shieldman,tag=cold_hired,limit=1] minecraft:entity_interaction_range base get
+await 12 Entity Interaction Range.*is 0(?:\.0+)?\b
 cmd save-all flush
 await 60 Saved the game
 crash
@@ -51,5 +70,16 @@ cmd data get entity @e[tag=cold_hired,limit=1] UUID
 await 15 entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]
 cmd attribute @e[type=recruits:recruit_shieldman,tag=cold_hired,limit=1] minecraft:attack_damage base get
 await 12 Attack Damage.*is 1(?:\.0+)?\b
+await-cmd 15 ^Test passed && execute if entity @e[type=minecraft:villager,tag=unmodified_profile,nbt={UUID:[I;625,1991,972,82]}]
+cmd attribute @e[type=minecraft:villager,tag=unmodified_profile,limit=1] minecraft:attack_speed base get
+await 12 has no attribute Attack Speed
+cmd attribute @e[type=minecraft:villager,tag=unmodified_profile,limit=1] minecraft:entity_interaction_range base get
+await 12 Entity Interaction Range.*is 3(?:\.0+)?\b
+cmd attribute @e[type=recruits:recruit_shieldman,tag=cold_hired,limit=1] minecraft:attack_speed base get
+await 12 Attack Speed.*is 6\.5\b
+cmd attribute @e[type=recruits:recruit_shieldman,tag=cold_hired,limit=1] minecraft:attack_speed get
+await 12 Attack Speed.*is 6\.75\b
+cmd attribute @e[type=recruits:recruit_shieldman,tag=cold_hired,limit=1] minecraft:entity_interaction_range base get
+await 12 Entity Interaction Range.*is 0(?:\.0+)?\b
 reject-log (?i)panicked|duplicate.*uuid|\[bot\] error
 stop
