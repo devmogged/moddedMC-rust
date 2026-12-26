@@ -85,14 +85,32 @@ impl Items {
         self.assertEqual(report["sdk_search"][0]["owner"], "Items")
         tests = report["checks"]
         self.assertEqual(tests["client"]["matches"][0]["name"], "demo/paid-mill")
+        self.assertEqual(tests["client"]["matches"][0]["stock_mode"], "reuse")
+        self.assertNotIn("syntax_checked", tests["client"])
         paid, nearby = tests["scenarios"]["matches"]
         self.assertEqual((paid["name"], paid["seed"], paid["boots"]), ("paid-mill", "987", 1))
+        self.assertEqual(paid["declared_packages"], ["demo.mmc"])
         self.assertEqual(nearby["source"], "filename")
         self.assertIn("unknown bot-await", nearby["v3_issue"])
         self.checklist.write_text(original.replace("returns excess", "deposits"))
         self.run_cli("slice", "demo", key, error="stale or ambiguous")
         self.run_cli("next", "../demo", error="local port")
         self.run_cli("slice", "demo", "mill", "--limit", "0", error="--limit")
+
+    def test_only_explicit_harness_parses_the_selected_client_files(self):
+        import sys
+        path = self.write("tests/client/demo/paid-mill.txt", "start\nrestart\nstop\n")
+        self.write("tests/client/demo-grain.txt", "start\nstop\n")
+        args = ("slice", "demo", "excess", "--limit", "1", "--harness", str(Path(sys.executable).resolve()))
+        with patch.object(importer_cohort, "stock_syntax") as parse:
+            tests = self.run_cli(*args)["checks"]["client"]
+            self.assertEqual(tests["matches"][0]["stock_mode"], "single")
+            self.assertEqual(tests["syntax_checked"], 1)
+            parse.assert_called_once_with(Path(sys.executable).resolve(), [path], self.root)
+            parse.side_effect = ValueError("invalid fixture on line 2")
+            report = self.run_cli(*args)
+            self.assertIn("line 2", report["checks"]["client"]["syntax_issue"])
+            self.assertNotIn("syntax_checked", report["checks"]["client"])
 
     def test_no_guess_between_similar_mechanics_or_stale_binding(self):
         self.write("mods/demo/hook-checks.json", json.dumps({

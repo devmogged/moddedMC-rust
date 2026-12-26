@@ -78,11 +78,29 @@ def slice_port(args):
         report["linked_generated"] = owned[:limit]
     report["sdk_search"] = context.sdk_leads(tokens, calls, candidates, limit)
     report["checks"] = context.checks(tokens, port, mod, sources, limit)
+    if args.harness:
+        from importer_cohort import stock_syntax
+        harness = safe_path(Path(os.path.abspath(args.harness)))
+        if not harness.is_file() or not os.access(harness, os.X_OK):
+            raise ValueError("supply the trusted moddedmc-harness executable")
+        clients = report["checks"]["client"]
+        scenes = [safe_path(context.ROOT / "tests/client" / (item["name"] + ".txt"))
+                  for item in clients["matches"] if item["exists"]]
+        if scenes:
+            try:
+                stock_syntax(harness, scenes, context.ROOT)
+            except (ValueError, subprocess.TimeoutExpired) as exc:
+                clients["syntax_issue"] = str(exc)[:500]
+                gaps.append("Stock parser rejected the selection or timed out. Check the reported fixture and harness.")
+            else:
+                clients["syntax_checked"] = len(scenes)
     for kind, tests in report["checks"].items():
         if not tests["linked"]:
             gaps.append(f"No direct {kind} link for this selection.")
         if tests["linked"] > limit:
             gaps.append(f"More {kind} links in the checklist or hook notes.")
+        if any(not row["exists"] for row in tests["matches"]):
+            gaps.append(f"A linked {kind} fixture is missing from the checkout.")
     if any(row.get("v3_issue") for row in report["checks"]["scenarios"]["matches"]):
         gaps.append("Inspect v3 syntax issues. Crash and datapack cases can require a different runner.")
     report["gaps"] = gaps
@@ -245,6 +263,7 @@ def main(argv=None):
             sub.add_argument("--all", action="store_true", help="include checked entries")
         elif name == "slice":
             sub.add_argument("--jar", type=Path, help="verified local release")
+            sub.add_argument("--harness", type=Path, help="trusted moddedmc-harness to parse displayed client fixtures")
             sub.add_argument("--owner", help="unique class name or internal class path")
             sub.add_argument("--method", help="exact method name or name and JVM descriptor")
             sub.add_argument("--callers", action="store_true", help="also trace incoming edges across the JAR")

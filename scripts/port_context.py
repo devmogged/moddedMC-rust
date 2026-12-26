@@ -107,6 +107,8 @@ def local_links(port, rows):
 
 def checks(tokens, port, mod, sources, limit):
     import fast_scenario
+    import importer_cohort
+    import native_batch
 
     tests = {}
     for kind in ("scenarios", "client"):
@@ -148,6 +150,15 @@ def checks(tokens, port, mod, sources, limit):
                     result["boots"] = sum(line.split()[0] == "start" for line in steps)
                     if "seed" in settings:
                         result["seed"] = settings["seed"]
+                    paths = {p.replace("\\", "/") for line in steps if line.split()[0] == "mods"
+                             for p in line.split()[1:]}
+                    packages = {p.removeprefix("target/mods/") for p in paths if p.startswith("target/mods/")}
+                    if paths and len(packages) == len(paths) and all(map(native_batch.MOD.fullmatch, packages)):
+                        result["declared_packages"] = sorted(packages)
+                    else:
+                        result["kit_issue"] = "No complete target/mods/*.mmc declaration for a Native cohort."
+            elif kind == "client" and result["exists"]:
+                result["stock_mode"] = importer_cohort.stock_warm_admission(file)
             results.append(result)
         tests[kind] = dict(linked=linked, matches=results)
     return tests

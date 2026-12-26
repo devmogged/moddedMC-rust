@@ -85,6 +85,81 @@ class AuditTest(unittest.TestCase):
         self.assertEqual(report["group_run_s"], {"inventory": 6})
         self.assertNotIn("private", "".join(p.read_text() for p in self.files()))
 
+    def test_repeat_cost_and_evidence_follow_completion_order_across_workers(self):
+        other = self.root / "second"
+
+        def fail(root, key, at, elapsed, replies, case="feed"):
+            first = dict(case=case, step="expect inventory 2", line=at, reason="FAIL: private", replies=replies)
+            state = dict(status="failed", at=at, dispatched=at - elapsed, eligible=0, first=first)
+            with (patch.object(audit, "ROOT", root), patch.object(audit, "_current", key * 32),
+                  patch.object(audit.time, "time", return_value=at)):
+                audit.task(key * 64, key * 40, dict(kind="native", id="native"), state)
+
+        fail(other, "a", 100, 90, ["private slot 1"])
+        fail(self.root, "b", 112, 5, ["private slot 2"])
+        fail(self.root, "c", 140, 25, ["private slot 1"])
+        fail(self.root, "d", 110, 70, ["private slot 3"], "take")
+        fail(other, "e", 150, 35, ["private slot 4"], "take")
+        with patch.object(audit.time, "time", return_value=155):
+            code, out, err = self.cli("--audit", "--root", str(self.root), "--root", str(other))
+        self.assertEqual((code, err), (0, ""))
+        report = json.loads(out)
+        self.assertEqual(report["task_outcomes"], {"native.failed": 5})
+        take, feed = report["repeats"]
+        self.assertEqual((feed["count"], feed["after_first_run_s"], take["after_first_run_s"]), (3, 30, 35))
+        self.assertEqual(feed["comparison"], "same_reason_and_replies")
+        self.assertEqual((feed["compare_with"]["line"], feed["latest"]["line"]), (100, 140))
+        self.assertEqual((feed["compare_with"]["root"], feed["latest"]["root"]), (2, 1))
+        self.assertEqual(take["comparison"], "different_evidence")
+        self.assertEqual((take["compare_with"]["root"], take["latest"]["root"]), (1, 2))
+        for text in [out, *(p.read_text() for p in self.root.rglob("*.jsonl"))]:
+            self.assertNotIn("private", text)
+            self.assertNotIn(self.root.name, text)
+
+    def test_legacy_stock_repeats_compare_local_receipts_without_replay(self):
+        import importer_cohort as cohort
+
+        # Older events have a step signature but no observation digest.
+        task = dict(kind="stock", scenario="potato", id="stock-potato")
+        key = json.dumps(["stock", "potato", "expect count", "assertion"])
+        signature = hashlib.sha256(key.encode()).hexdigest()[:16]
+        for n, prefix in enumerate("ab"):
+            plan = dict(version=1, revision=prefix * 40, tasks=[task])
+            claim = cohort.digest_obj(plan)
+            folder = self.root / "run/importer-cohorts" / claim
+            (folder / task["id"]).mkdir(parents=True)
+            cohort.nb.put(folder / "plan.json", plan)
+            first = dict(step="expect count", line=51 + n, reason="console did not match private")
+            state = folder / task["id"] / "state.json"
+            cohort.nb.put(state, dict(status="failed", report=dict(first=first)))
+            with patch.object(audit, "_current", prefix * 32):
+                audit.emit("task", kind="stock", task=task["id"], plan=claim, revision=plan["revision"],
+                           status="failed", group="assertion", line=first["line"], signature=signature)
+
+        def repeat():
+            code, out, err = self.cli("--audit")
+            self.assertEqual((code, err), (0, ""))
+            self.assertNotIn("private", out)
+            report = json.loads(out)
+            self.assertEqual(report["task_outcomes"], {"stock.failed": 2})
+            return report["repeats"][0]
+
+        before = {p: p.read_bytes() for p in self.root.rglob("*") if p.is_file()}
+        match = repeat()
+        self.assertEqual(match["comparison"], "same_reason_no_replies")
+        self.assertIn("result.output", match["advice"])
+        self.assertEqual(before, {p: p.read_bytes() for p in self.root.rglob("*") if p.is_file()})
+        first["reason"] = "console did not match another private message"
+        cohort.nb.put(state, dict(status="failed", report=dict(first=first)))
+        self.assertEqual(repeat()["comparison"], "different_evidence")
+        first["step"] = "expect a different check"
+        cohort.nb.put(state, dict(status="failed", report=dict(first=first)))
+        self.assertEqual(repeat()["comparison"], "unavailable")
+        state.write_text("{")
+        self.assertEqual(repeat()["comparison"], "unavailable")
+        state.unlink()
+        self.assertEqual(repeat()["comparison"], "unavailable")
+
     def test_stock_pin_drift_is_distinct_from_gameplay_and_other_kit_failures(self):
         for reason in ("input hash mismatch: /private/moddedmc-companion-0.1.0.jar",
                        "Companion pin changed before client launch", "stock case selected a different Companion"):
