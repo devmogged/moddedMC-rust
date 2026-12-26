@@ -19,8 +19,8 @@ use moddedmc_api::{
 use crate::{
     COMMANDS, CONTENT, ENTITIES, MOB_AI, MOBS, ancient_guardian, dune_sentinel, endersent,
     flame_drifter, flameborn_guard, flameborn_warrior, fractured, fractured_apostle,
-    frostbitten_golem, haunted_guard, haunted_knight, hovering_hurricane, lava_eater, shulker_mimic,
-    skeletosaurus, wandering_eye, warped_fungussus, wilds,
+    frostbitten_golem, haunted_guard, haunted_knight, hovering_hurricane, lava_eater,
+    shulker_mimic, skeletosaurus, wandering_eye, warped_fungussus, wilds,
 };
 
 pub const SPIKY_BUG: &str = "legendary_monsters:spiky_bug";
