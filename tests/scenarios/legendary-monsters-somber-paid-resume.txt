@@ -1,0 +1,176 @@
+# Neutral distinct Survival paid pending-resume check; no combat, no key grant, no second use.
+# MODDEDMC_BOT_HARNESS=1; exact measured game ticks 0/5, then cold frozen 5/22/23.
+mods target/mods/legendary-monsters.mmc
+start
+expect moddedmc: loaded legendary-monsters
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024
+await-cmd 60 ^Test passed(?:[.,]\s*[Cc]ount: 1)?$ && execute if loaded 1025 120 1025 if loaded 1038 120 1038
+cmd fill 1025 119 1024 1038 119 1038 minecraft:stone
+await 30 Successfully filled|No blocks were filled
+cmd fill 1025 120 1024 1038 125 1038 minecraft:air
+await 30 Successfully filled|No blocks were filled
+cmd setblock 1027 120 1028 minecraft:crafting_table
+await-cmd 10 ^Test passed(?:[.,]\s*[Cc]ount: 1)?$ && execute if block 1027 120 1028 minecraft:crafting_table if block 1033 119 1033 minecraft:stone if block 1033 120 1033 minecraft:air
+botstart tester
+await 30 ^\[bot\] joined as tester at .+$
+cmd gamemode survival tester
+cmd tp tester 1027.5 120 1026.5 0 25
+await 15 \[bot\] teleported to .*1027\.5.*1026\.5
+cmd clear tester
+cmd item replace entity tester hotbar.0 with legendary_monsters:somber_key_blade 2
+cmd item replace entity tester hotbar.1 with legendary_monsters:somber_key_ring 2
+cmd item replace entity tester hotbar.2 with legendary_monsters:somber_trapdoor
+bot hotbar 8
+await-cmd 15 \bsomber_paid_inputs$ && execute if entity @a[name=tester,gamemode=survival,nbt={SelectedItemSlot:8,Inventory:[{Slot:0b,id:"legendary_monsters:somber_key_blade",count:2},{Slot:1b,id:"legendary_monsters:somber_key_ring",count:2},{Slot:2b,id:"legendary_monsters:somber_trapdoor",count:1}]}] unless data entity tester Inventory[{Slot:8b}] unless data entity tester Inventory[{id:"legendary_monsters:somber_key"}] run say somber_paid_inputs
+await-cmd 10 ^Test passed(?:[.,]\s*[Cc]ount: 1)?$ && execute positioned 1027.5 120 1026.5 unless entity @e[type=minecraft:item,distance=..16]
+bot look 0 25
+await 15 ^\[bot\] did: look 0 25$
+bot use 1027 120 1028 north
+await 10 ^\[bot\] block ack 1$
+bot expect inventory-within 12 menu 46
+await 20 ^\[bot\] expect inventory ok menu 46$
+bot expect inventory-within 12 slot 37 legendary_monsters:somber_key_blade 2
+await 20 ^\[bot\] expect inventory ok slot 37 legendary_monsters:somber_key_blade 2$
+bot expect inventory-within 12 slot 38 legendary_monsters:somber_key_ring 2
+await 20 ^\[bot\] expect inventory ok slot 38 legendary_monsters:somber_key_ring 2$
+bot expect inventory-within 12 slot 39 legendary_monsters:somber_trapdoor 1
+await 20 ^\[bot\] expect inventory ok slot 39 legendary_monsters:somber_trapdoor 1$
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 20 ^\[bot\] expect inventory ok slot 0 (?:minecraft:)?air 0$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 20 ^\[bot\] expect inventory ok cursor (?:minecraft:)?air 0$
+bot inventory-click 37 left
+await 20 ^\[bot\] did: inventory-click 37 left$
+bot expect inventory-within 12 cursor legendary_monsters:somber_key_blade 2
+await 20 ^\[bot\] expect inventory ok cursor legendary_monsters:somber_key_blade 2$
+bot inventory-click 1 left
+await 20 ^\[bot\] did: inventory-click 1 left$
+bot expect inventory-within 12 slot 1 legendary_monsters:somber_key_blade 2
+await 20 ^\[bot\] expect inventory ok slot 1 legendary_monsters:somber_key_blade 2$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 20 ^\[bot\] expect inventory ok cursor (?:minecraft:)?air 0$
+bot inventory-click 38 left
+await 20 ^\[bot\] did: inventory-click 38 left$
+bot expect inventory-within 12 cursor legendary_monsters:somber_key_ring 2
+await 20 ^\[bot\] expect inventory ok cursor legendary_monsters:somber_key_ring 2$
+bot inventory-click 4 left
+await 20 ^\[bot\] did: inventory-click 4 left$
+bot expect inventory-within 12 slot 4 legendary_monsters:somber_key_ring 2
+await 20 ^\[bot\] expect inventory ok slot 4 legendary_monsters:somber_key_ring 2$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 20 ^\[bot\] expect inventory ok cursor (?:minecraft:)?air 0$
+bot expect inventory-within 12 slot 0 legendary_monsters:somber_key 1
+await 20 ^\[bot\] expect inventory ok slot 0 legendary_monsters:somber_key 1$
+bot inventory-click 0 left
+await 20 ^\[bot\] did: inventory-click 0 left$
+bot expect inventory-within 12 cursor legendary_monsters:somber_key 1
+await 20 ^\[bot\] expect inventory ok cursor legendary_monsters:somber_key 1$
+bot expect inventory-within 12 slot 1 legendary_monsters:somber_key_blade 1
+await 20 ^\[bot\] expect inventory ok slot 1 legendary_monsters:somber_key_blade 1$
+bot expect inventory-within 12 slot 4 legendary_monsters:somber_key_ring 1
+await 20 ^\[bot\] expect inventory ok slot 4 legendary_monsters:somber_key_ring 1$
+bot inventory-click 37 left
+await 20 ^\[bot\] did: inventory-click 37 left$
+bot expect inventory-within 12 slot 37 legendary_monsters:somber_key 1
+await 20 ^\[bot\] expect inventory ok slot 37 legendary_monsters:somber_key 1$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 20 ^\[bot\] expect inventory ok cursor (?:minecraft:)?air 0$
+bot expect inventory-within 12 slot 0 legendary_monsters:somber_key 1
+await 20 ^\[bot\] expect inventory ok slot 0 legendary_monsters:somber_key 1$
+bot inventory-click 0 left
+await 20 ^\[bot\] did: inventory-click 0 left$
+bot expect inventory-within 12 cursor legendary_monsters:somber_key 1
+await 20 ^\[bot\] expect inventory ok cursor legendary_monsters:somber_key 1$
+bot expect inventory-within 12 slot 1 minecraft:air 0
+await 20 ^\[bot\] expect inventory ok slot 1 (?:minecraft:)?air 0$
+bot expect inventory-within 12 slot 4 minecraft:air 0
+await 20 ^\[bot\] expect inventory ok slot 4 (?:minecraft:)?air 0$
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 20 ^\[bot\] expect inventory ok slot 0 (?:minecraft:)?air 0$
+bot inventory-click 38 left
+await 20 ^\[bot\] did: inventory-click 38 left$
+bot expect inventory-within 12 slot 38 legendary_monsters:somber_key 1
+await 20 ^\[bot\] expect inventory ok slot 38 legendary_monsters:somber_key 1$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 20 ^\[bot\] expect inventory ok cursor (?:minecraft:)?air 0$
+await-cmd 10 ^No items were found on player tester$ && clear tester legendary_monsters:somber_key_blade 0
+await-cmd 10 ^No items were found on player tester$ && clear tester legendary_monsters:somber_key_ring 0
+await-cmd 10 ^Found 2 matching item\(s\) on player tester$ && clear tester legendary_monsters:somber_key 0
+await-cmd 20 \bsomber_paid_crafted$ && execute if entity @a[name=tester,gamemode=survival,nbt={Inventory:[{Slot:0b,id:"legendary_monsters:somber_key",count:1},{Slot:1b,id:"legendary_monsters:somber_key",count:1},{Slot:2b,id:"legendary_monsters:somber_trapdoor",count:1}]}] unless data entity tester Inventory[{id:"legendary_monsters:somber_key_blade"}] unless data entity tester Inventory[{id:"legendary_monsters:somber_key_ring"}] run say somber_paid_crafted
+bot inventory-close
+await 20 ^\[bot\] did: inventory-close$
+bot expect inventory-within 12 slot 36 legendary_monsters:somber_key 1
+await 20 ^\[bot\] expect inventory ok slot 36 legendary_monsters:somber_key 1$
+bot expect inventory-within 12 slot 37 legendary_monsters:somber_key 1
+await 20 ^\[bot\] expect inventory ok slot 37 legendary_monsters:somber_key 1$
+bot expect inventory-within 12 slot 38 legendary_monsters:somber_trapdoor 1
+await 20 ^\[bot\] expect inventory ok slot 38 legendary_monsters:somber_trapdoor 1$
+cmd tp tester 1033.5 120 1036.5 180 28
+await 15 \[bot\] teleported to .*1033\.5.*1036\.5
+bot hotbar 2
+await-cmd 10 ^Test passed(?:[.,]\s*[Cc]ount: 1)?$ && execute if entity @a[name=tester,gamemode=survival,nbt={SelectedItemSlot:2}]
+bot look 180 28
+await 15 ^\[bot\] did: look 180 28$
+bot place 1033 119 1033 up
+await 10 ^\[bot\] block ack 2$
+await-cmd 20 \bsomber_paid_placed$ && execute if block 1033 120 1033 legendary_monsters:somber_trapdoor[facing=east,locks_unlocked=0,occupied=false,open=false,part=middle] if block 1032 120 1032 legendary_monsters:somber_trapdoor[facing=east,locks_unlocked=0,occupied=false,open=false,part=up] if block 1033 120 1032 legendary_monsters:somber_trapdoor[facing=east,locks_unlocked=0,occupied=false,open=false,part=up] if block 1034 120 1032 legendary_monsters:somber_trapdoor[facing=east,locks_unlocked=0,occupied=false,open=false,part=up] if block 1032 120 1033 legendary_monsters:somber_trapdoor[facing=east,locks_unlocked=0,occupied=false,open=false,part=up] if block 1034 120 1033 legendary_monsters:somber_trapdoor[facing=east,locks_unlocked=0,occupied=false,open=false,part=up] if block 1032 120 1034 legendary_monsters:somber_trapdoor[facing=east,locks_unlocked=0,occupied=false,open=false,part=up] if block 1033 120 1034 legendary_monsters:somber_trapdoor[facing=east,locks_unlocked=0,occupied=false,open=false,part=up] if block 1034 120 1034 legendary_monsters:somber_trapdoor[facing=east,locks_unlocked=0,occupied=false,open=false,part=up] if entity @a[name=tester,gamemode=survival,nbt={SelectedItemSlot:2,Inventory:[{Slot:0b,id:"legendary_monsters:somber_key",count:1},{Slot:1b,id:"legendary_monsters:somber_key",count:1}]}] unless data entity tester Inventory[{id:"legendary_monsters:somber_key_blade"}] unless data entity tester Inventory[{id:"legendary_monsters:somber_key_ring"}] unless data entity tester Inventory[{id:"legendary_monsters:somber_trapdoor"}] run say somber_paid_placed
+await-cmd 10 ^No items were found on player tester$ && clear tester legendary_monsters:somber_trapdoor 0
+await-cmd 10 ^Found 2 matching item\(s\) on player tester$ && clear tester legendary_monsters:somber_key 0
+bot hotbar 0
+await-cmd 10 ^Test passed(?:[.,]\s*[Cc]ount: 1)?$ && execute if entity @a[name=tester,gamemode=survival,nbt={SelectedItemSlot:0}]
+bot look 180 12
+await 15 ^\[bot\] did: look 180 12$
+cmd tick freeze
+await 10 (?i)frozen
+await-cmd 10 ^The game time is [0-9]+ tick\(s\)$ && execute in minecraft:overworld run time query gametime
+# Sole center use: native Survival payment must happen before opening advances.
+bot use 1033 120 1033 up
+await 10 ^\[bot\] block ack 3$
+await-cmd 20 \bsomber_paid_pending$ && execute if block 1033 120 1033 legendary_monsters:somber_trapdoor[facing=east,locks_unlocked=1,occupied=false,open=false,part=middle] if block 1032 120 1032 legendary_monsters:somber_trapdoor[facing=east,locks_unlocked=1,occupied=false,open=false,part=up] if block 1033 120 1032 legendary_monsters:somber_trapdoor[facing=east,locks_unlocked=1,occupied=false,open=false,part=up] if block 1034 120 1032 legendary_monsters:somber_trapdoor[facing=east,locks_unlocked=1,occupied=false,open=false,part=up] if block 1032 120 1033 legendary_monsters:somber_trapdoor[facing=east,locks_unlocked=1,occupied=false,open=false,part=up] if block 1034 120 1033 legendary_monsters:somber_trapdoor[facing=east,locks_unlocked=1,occupied=false,open=false,part=up] if block 1032 120 1034 legendary_monsters:somber_trapdoor[facing=east,locks_unlocked=1,occupied=false,open=false,part=up] if block 1033 120 1034 legendary_monsters:somber_trapdoor[facing=east,locks_unlocked=1,occupied=false,open=false,part=up] if block 1034 120 1034 legendary_monsters:somber_trapdoor[facing=east,locks_unlocked=1,occupied=false,open=false,part=up] if entity @a[name=tester,gamemode=survival,nbt={SelectedItemSlot:0,Inventory:[{Slot:1b,id:"legendary_monsters:somber_key",count:1}]}] unless data entity tester Inventory[{Slot:0b}] unless data entity tester Inventory[{id:"legendary_monsters:somber_key_blade"}] unless data entity tester Inventory[{id:"legendary_monsters:somber_key_ring"}] unless data entity tester Inventory[{id:"legendary_monsters:somber_trapdoor"}] run say somber_paid_pending
+await-cmd 10 ^Found 1 matching item\(s\) on player tester$ && clear tester legendary_monsters:somber_key 0
+bot expect inventory-within 12 slot 36 minecraft:air 0
+await 20 ^\[bot\] expect inventory ok slot 36 (?:minecraft:)?air 0$
+bot expect inventory-within 12 slot 37 legendary_monsters:somber_key 1
+await 20 ^\[bot\] expect inventory ok slot 37 legendary_monsters:somber_key 1$
+cmd tick sprint 5t
+await 30 ^\[bot\] chat: .*commands\.tick\.sprint\.report
+await-cmd 10 ^The game time is [0-9]+ tick\(s\)$ && execute in minecraft:overworld run time query gametime
+await-cmd 20 \bsomber_paid_saved5$ && execute if block 1033 120 1033 legendary_monsters:somber_trapdoor[facing=east,locks_unlocked=1,occupied=false,open=false,part=middle] if block 1032 120 1032 legendary_monsters:somber_trapdoor[facing=east,locks_unlocked=1,occupied=false,open=false,part=up] if block 1033 120 1032 legendary_monsters:somber_trapdoor[facing=east,locks_unlocked=1,occupied=false,open=false,part=up] if block 1034 120 1032 legendary_monsters:somber_trapdoor[facing=east,locks_unlocked=1,occupied=false,open=false,part=up] if block 1032 120 1033 legendary_monsters:somber_trapdoor[facing=east,locks_unlocked=1,occupied=false,open=false,part=up] if block 1034 120 1033 legendary_monsters:somber_trapdoor[facing=east,locks_unlocked=1,occupied=false,open=false,part=up] if block 1032 120 1034 legendary_monsters:somber_trapdoor[facing=east,locks_unlocked=1,occupied=false,open=false,part=up] if block 1033 120 1034 legendary_monsters:somber_trapdoor[facing=east,locks_unlocked=1,occupied=false,open=false,part=up] if block 1034 120 1034 legendary_monsters:somber_trapdoor[facing=east,locks_unlocked=1,occupied=false,open=false,part=up] if entity @a[name=tester,gamemode=survival,nbt={SelectedItemSlot:0,Inventory:[{Slot:1b,id:"legendary_monsters:somber_key",count:1}]}] unless data entity tester Inventory[{Slot:0b}] unless data entity tester Inventory[{id:"legendary_monsters:somber_key_blade"}] unless data entity tester Inventory[{id:"legendary_monsters:somber_key_ring"}] unless data entity tester Inventory[{id:"legendary_monsters:somber_trapdoor"}] run say somber_paid_saved5
+await-cmd 10 ^Found 1 matching item\(s\) on player tester$ && clear tester legendary_monsters:somber_key 0
+cmd save-all flush
+await 60 Saved the game
+bot quit
+stop
+
+# Start frozen: preserve the actual paid pending save before any additional tick, then finish only remaining native ticks.
+start frozen
+botstart tester
+await 30 ^\[bot\] joined as tester at .+$
+await-cmd 60 ^Test passed(?:[.,]\s*[Cc]ount: 1)?$ && execute if loaded 1033 120 1033
+await-cmd 10 ^The game time is [0-9]+ tick\(s\)$ && execute in minecraft:overworld run time query gametime
+await-cmd 20 \bsomber_paid_cold_pending$ && execute if block 1033 120 1033 legendary_monsters:somber_trapdoor[facing=east,locks_unlocked=1,occupied=false,open=false,part=middle] if block 1032 120 1032 legendary_monsters:somber_trapdoor[facing=east,locks_unlocked=1,occupied=false,open=false,part=up] if block 1033 120 1032 legendary_monsters:somber_trapdoor[facing=east,locks_unlocked=1,occupied=false,open=false,part=up] if block 1034 120 1032 legendary_monsters:somber_trapdoor[facing=east,locks_unlocked=1,occupied=false,open=false,part=up] if block 1032 120 1033 legendary_monsters:somber_trapdoor[facing=east,locks_unlocked=1,occupied=false,open=false,part=up] if block 1034 120 1033 legendary_monsters:somber_trapdoor[facing=east,locks_unlocked=1,occupied=false,open=false,part=up] if block 1032 120 1034 legendary_monsters:somber_trapdoor[facing=east,locks_unlocked=1,occupied=false,open=false,part=up] if block 1033 120 1034 legendary_monsters:somber_trapdoor[facing=east,locks_unlocked=1,occupied=false,open=false,part=up] if block 1034 120 1034 legendary_monsters:somber_trapdoor[facing=east,locks_unlocked=1,occupied=false,open=false,part=up] if entity @a[name=tester,gamemode=survival,nbt={SelectedItemSlot:0,Inventory:[{Slot:1b,id:"legendary_monsters:somber_key",count:1}]}] unless data entity tester Inventory[{Slot:0b}] unless data entity tester Inventory[{id:"legendary_monsters:somber_key_blade"}] unless data entity tester Inventory[{id:"legendary_monsters:somber_key_ring"}] unless data entity tester Inventory[{id:"legendary_monsters:somber_trapdoor"}] run say somber_paid_cold_pending
+await-cmd 10 ^Found 1 matching item\(s\) on player tester$ && clear tester legendary_monsters:somber_key 0
+bot expect inventory-within 12 slot 36 minecraft:air 0
+await 20 ^\[bot\] expect inventory ok slot 36 (?:minecraft:)?air 0$
+bot expect inventory-within 12 slot 37 legendary_monsters:somber_key 1
+await 20 ^\[bot\] expect inventory ok slot 37 legendary_monsters:somber_key 1$
+cmd tick sprint 17t
+await 30 ^\[bot\] chat: .*commands\.tick\.sprint\.report
+await-cmd 10 ^The game time is [0-9]+ tick\(s\)$ && execute in minecraft:overworld run time query gametime
+await-cmd 20 \bsomber_paid_cold22$ && execute if block 1033 120 1033 legendary_monsters:somber_trapdoor[facing=east,locks_unlocked=1,occupied=false,open=false,part=middle] if block 1032 120 1032 legendary_monsters:somber_trapdoor[facing=east,locks_unlocked=1,occupied=false,open=false,part=up] if block 1033 120 1032 legendary_monsters:somber_trapdoor[facing=east,locks_unlocked=1,occupied=false,open=false,part=up] if block 1034 120 1032 legendary_monsters:somber_trapdoor[facing=east,locks_unlocked=1,occupied=false,open=false,part=up] if block 1032 120 1033 legendary_monsters:somber_trapdoor[facing=east,locks_unlocked=1,occupied=false,open=false,part=up] if block 1034 120 1033 legendary_monsters:somber_trapdoor[facing=east,locks_unlocked=1,occupied=false,open=false,part=up] if block 1032 120 1034 legendary_monsters:somber_trapdoor[facing=east,locks_unlocked=1,occupied=false,open=false,part=up] if block 1033 120 1034 legendary_monsters:somber_trapdoor[facing=east,locks_unlocked=1,occupied=false,open=false,part=up] if block 1034 120 1034 legendary_monsters:somber_trapdoor[facing=east,locks_unlocked=1,occupied=false,open=false,part=up] if entity @a[name=tester,gamemode=survival,nbt={SelectedItemSlot:0,Inventory:[{Slot:1b,id:"legendary_monsters:somber_key",count:1}]}] unless data entity tester Inventory[{Slot:0b}] unless data entity tester Inventory[{id:"legendary_monsters:somber_key_blade"}] unless data entity tester Inventory[{id:"legendary_monsters:somber_key_ring"}] unless data entity tester Inventory[{id:"legendary_monsters:somber_trapdoor"}] run say somber_paid_cold22
+await-cmd 10 ^Found 1 matching item\(s\) on player tester$ && clear tester legendary_monsters:somber_key 0
+cmd tick sprint 1t
+await 30 ^\[bot\] chat: .*commands\.tick\.sprint\.report
+await-cmd 10 ^The game time is [0-9]+ tick\(s\)$ && execute in minecraft:overworld run time query gametime
+await-cmd 20 \bsomber_paid_cold23$ && execute if block 1033 120 1033 legendary_monsters:somber_trapdoor[facing=east,locks_unlocked=2,occupied=false,open=true,part=middle] if block 1032 120 1032 legendary_monsters:somber_trapdoor[facing=east,locks_unlocked=2,occupied=false,open=true,part=up] if block 1033 120 1032 legendary_monsters:somber_trapdoor[facing=east,locks_unlocked=2,occupied=false,open=true,part=up] if block 1034 120 1032 legendary_monsters:somber_trapdoor[facing=east,locks_unlocked=2,occupied=false,open=true,part=up] if block 1032 120 1033 legendary_monsters:somber_trapdoor[facing=east,locks_unlocked=2,occupied=false,open=true,part=up] if block 1034 120 1033 legendary_monsters:somber_trapdoor[facing=east,locks_unlocked=2,occupied=false,open=true,part=up] if block 1032 120 1034 legendary_monsters:somber_trapdoor[facing=east,locks_unlocked=2,occupied=false,open=true,part=up] if block 1033 120 1034 legendary_monsters:somber_trapdoor[facing=east,locks_unlocked=2,occupied=false,open=true,part=up] if block 1034 120 1034 legendary_monsters:somber_trapdoor[facing=east,locks_unlocked=2,occupied=false,open=true,part=up] if entity @a[name=tester,gamemode=survival,nbt={SelectedItemSlot:0,Inventory:[{Slot:1b,id:"legendary_monsters:somber_key",count:1}]}] unless data entity tester Inventory[{Slot:0b}] unless data entity tester Inventory[{id:"legendary_monsters:somber_key_blade"}] unless data entity tester Inventory[{id:"legendary_monsters:somber_key_ring"}] unless data entity tester Inventory[{id:"legendary_monsters:somber_trapdoor"}] run say somber_paid_cold23
+await-cmd 10 ^Found 1 matching item\(s\) on player tester$ && clear tester legendary_monsters:somber_key 0
+bot expect inventory-within 12 slot 36 minecraft:air 0
+await 20 ^\[bot\] expect inventory ok slot 36 (?:minecraft:)?air 0$
+bot expect inventory-within 12 slot 37 legendary_monsters:somber_key 1
+await 20 ^\[bot\] expect inventory ok slot 37 legendary_monsters:somber_key 1$
+await-cmd 20 \bsomber_paid_no_loose$ && execute positioned 1033.5 120 1033.5 unless entity @e[type=minecraft:item,distance=..12] run say somber_paid_no_loose
+bot quit
+stop
+reject-log (?i)panicked|failed to register|carrier slots exhausted|\[bot\] error:|unknown item
