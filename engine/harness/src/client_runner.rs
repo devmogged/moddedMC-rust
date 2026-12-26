@@ -54,6 +54,7 @@ struct Ready {
 
 struct Client {
     launcher: OwnedLauncher,
+    launcher_log: PathBuf,
     wire: Wire,
     pid: u32,
     initial_sample: Option<ProcessSample>,
@@ -98,8 +99,8 @@ impl Client {
         if let Some(dir) = &fixtures {
             command.arg("-ConfigFixtureDir").arg(dir.path());
         }
-        let mut launcher =
-            OwnedLauncher::spawn_client(command, &artifacts.directory.join("launcher.log"))?;
+        let launcher_log = artifacts.directory.join("launcher.log");
+        let mut launcher = OwnedLauncher::spawn_client(command, &launcher_log)?;
         let deadline = Instant::now() + options.startup_timeout;
         let ready = loop {
             if let Some(status) = launcher.exited()? {
@@ -134,6 +135,7 @@ impl Client {
         wire.hello(&token)?;
         Ok(Self {
             launcher,
+            launcher_log,
             wire,
             pid: ready.pid,
             initial_sample: ProcessSample::capture(ready.pid),
@@ -877,6 +879,10 @@ fn finish_batch_item(
     keep_alive: bool,
     shared: &mut Option<(Client, PathBuf)>,
 ) -> Result<(), String> {
+    let warm_origin = state
+        .client
+        .as_ref()
+        .map(|c| (c.launcher_log.clone(), c.pid));
     let mut can_keep = keep_alive
         && !state.client_teardown_failed
         && report.error.is_none()
@@ -894,9 +900,15 @@ fn finish_batch_item(
     }
     if can_keep {
         let mut client = state.client.take().ok_or("warm client is missing")?;
-        if let Err(error) =
-            finish_run_with_client_dir(artifacts, active_client_dir, state, report, prune, false)
-        {
+        if let Err(error) = finish_run_with_client_dir(
+            artifacts,
+            active_client_dir,
+            warm_origin.as_ref().map(|(log, pid)| (log.as_path(), *pid)),
+            state,
+            report,
+            prune,
+            false,
+        ) {
             return match client.stop(&mut report.metrics) {
                 Ok(()) => Err(error),
                 Err(cleanup) => Err(format!("{error}; client shutdown failed: {cleanup}")),
@@ -920,7 +932,15 @@ fn finish_batch_item(
         report.save()?;
         stopped?;
     } else {
-        finish_run_with_client_dir(artifacts, active_client_dir, state, report, prune, true)?;
+        finish_run_with_client_dir(
+            artifacts,
+            active_client_dir,
+            warm_origin.as_ref().map(|(log, pid)| (log.as_path(), *pid)),
+            state,
+            report,
+            prune,
+            true,
+        )?;
         if state.client_shutdown_failed {
             return Err("client shutdown failed; batch stopped and owned cache retained".into());
         }
@@ -994,6 +1014,7 @@ fn finish_run(
     finish_run_with_client_dir(
         artifacts,
         &artifacts.client_directory,
+        None,
         state,
         report,
         prune,
@@ -1013,6 +1034,7 @@ fn append_cleanup_error(report: &mut ClientReport, error: String) {
 fn finish_run_with_client_dir(
     artifacts: &RunArtifacts,
     client_directory: &Path,
+    warm_origin: Option<(&Path, u32)>,
     state: &mut Run<'_>,
     report: &mut ClientReport,
     prune: bool,
@@ -1057,6 +1079,32 @@ fn finish_run_with_client_dir(
         {
             step.status = Status::Fail;
             step.detail = Some("expected screenshot was not collected".into());
+        }
+    }
+    if !artifacts.directory.join("launcher.log").is_file()
+        && let Some((origin_log, game_pid)) = warm_origin
+    {
+        let receipt_rel = PathBuf::from("client/warm-origin.json");
+        let receipt_path = artifacts.directory.join(&receipt_rel);
+        if let Some(parent) = receipt_path.parent()
+            && let Err(error) = fs::create_dir_all(parent)
+        {
+            append_cleanup_error(report, format!("creating warm-origin receipt dir: {error}"));
+        } else {
+            let payload = serde_json::json!({
+                "schema": 1,
+                "origin_launcher_log": origin_log,
+                "game_pid": game_pid,
+            });
+            match serde_json::to_vec(&payload)
+                .map_err(|error| error.to_string())
+                .and_then(|bytes| fs::write(&receipt_path, bytes).map_err(|e| e.to_string()))
+            {
+                Ok(()) => report.artifacts.push(receipt_rel),
+                Err(error) => {
+                    append_cleanup_error(report, format!("writing warm-origin receipt: {error}"));
+                }
+            }
         }
     }
     for path in std::iter::once(PathBuf::from("launcher.log"))
