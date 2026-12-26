@@ -5342,6 +5342,11 @@ pub fn default_loot(mob: &pumpkin_core::entity::mob::MobEntity, kind: &str) {
     }
 }
 
+/// Runtime package identity of a genuinely registered kind, never its vanilla carrier.
+pub fn registration_owner(kind: &str) -> Option<&'static str> {
+    types().get(kind).map(|mob| mob.owner)
+}
+
 /// The registered type a mob's custom data names, if that type is still registered.
 pub fn registered_kind(base: &dyn EntityBase) -> Option<&'static str> {
     registered_native_kind(base.get_entity())

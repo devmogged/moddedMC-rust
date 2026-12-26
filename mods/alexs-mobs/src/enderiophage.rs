@@ -73,6 +73,11 @@ impl State {
         crate::save_mob_state(mob, self);
     }
 }
+/// Capsid hatches, unlike dimension-selected eggs, start on the original variant zero.
+pub(super) fn capsid_hatch_state() -> Option<Vec<u8>> {
+    serde_json::to_vec(&State::default()).ok()
+}
+
 fn unit() -> f64 {
     random(1 << 24) as f64 / (1 << 24) as f64
 }

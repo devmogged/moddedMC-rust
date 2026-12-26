@@ -1,0 +1,115 @@
+# Real Survival deposits into three Capsids; two vertical rods and one horizontal control.
+mods target/mods/alexs-mobs.mmc
+start
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024
+await-cmd 30 ^Test passed && execute if loaded 1036 186 1028
+cmd fill 1024 184 1024 1039 184 1039 minecraft:stone
+cmd fill 1024 185 1024 1039 190 1039 minecraft:air
+cmd tick freeze
+cmd setblock 1028 185 1028 minecraft:end_rod[facing=up]
+cmd setblock 1028 186 1028 alexsmobs:capsid[facing=west]
+cmd tp tester 1025.5 185 1028.5
+cmd item replace entity tester hotbar.0 with minecraft:ender_eye[minecraft:custom_data={EyeRod:1}] 3
+bot hotbar 0
+wait 0.4
+# Pay two identical marked Eyes into the same cell. A stack still makes one actor.
+bot use 1028 186 1028 west
+await-cmd 8 following entity data: 2$ && data get entity tester Inventory[{Slot:0b}].count
+await-cmd 8 following block data: 1$ && data get block 1028 186 1028 stack.count
+wait 0.4
+bot use 1028 186 1028 west
+await-cmd 8 following entity data: 1$ && data get entity tester Inventory[{Slot:0b}].count
+await-cmd 8 following block data: 2$ && data get block 1028 186 1028 stack.count
+await-cmd 8 following block data: 1$ && data get block 1028 186 1028 stack.components."minecraft:custom_data".EyeRod
+cmd setblock 1032 185 1028 minecraft:end_rod[facing=down]
+cmd setblock 1032 186 1028 alexsmobs:capsid[facing=west]
+cmd tp tester 1029.5 185 1028.5
+cmd item replace entity tester hotbar.0 with minecraft:ender_eye[minecraft:custom_data={EyeRod:2}] 2
+bot hotbar 0
+wait 0.4
+bot use 1032 186 1028 west
+await-cmd 8 following entity data: 1$ && data get entity tester Inventory[{Slot:0b}].count
+await-cmd 8 following block data: 2$ && data get block 1032 186 1028 stack.components."minecraft:custom_data".EyeRod
+cmd setblock 1036 185 1028 minecraft:end_rod[facing=east]
+cmd setblock 1036 186 1028 alexsmobs:capsid[facing=west]
+cmd tp tester 1033.5 185 1028.5
+cmd item replace entity tester hotbar.0 with minecraft:ender_eye[minecraft:custom_data={EyeRod:3}] 2
+bot hotbar 0
+wait 0.4
+bot use 1036 186 1028 west
+await-cmd 8 following entity data: 1$ && data get entity tester Inventory[{Slot:0b}].count
+await-cmd 8 following block data: 3$ && data get block 1036 186 1028 stack.components."minecraft:custom_data".EyeRod
+# Java checks the prior transformTime (>20) and increments after evaluation.
+cmd tick sprint 21t
+await 20 \[bot\].*commands.tick.sprint.report
+await-cmd 8 ^Test passed && execute if block 1028 185 1028 minecraft:end_rod[facing=up] if block 1028 186 1028 alexsmobs:capsid if block 1032 185 1028 minecraft:end_rod[facing=down] if block 1032 186 1028 alexsmobs:capsid unless entity @e[type=alexsmobs:enderiophage]
+cmd tick sprint 1t
+await 20 \[bot\].*commands.tick.sprint.report
+await-cmd 8 ^Test passed && execute if block 1028 185 1028 minecraft:air if block 1028 186 1028 minecraft:air if block 1032 185 1028 minecraft:air if block 1032 186 1028 minecraft:air
+await-cmd 8 ^Test passed\. Count: 2$ && execute if entity @e[type=alexsmobs:enderiophage,x=1030.5,y=185,z=1028.5,distance=..9]
+cmd tag @e[type=alexsmobs:enderiophage,x=1028.5,y=185,z=1028.5,distance=..1.2,limit=1] add UpCapsidBorn
+cmd tag @e[type=alexsmobs:enderiophage,x=1032.5,y=185,z=1028.5,distance=..1.2,limit=1] add DownCapsidBorn
+await-cmd 8 ^Test passed && execute if entity @e[tag=UpCapsidBorn] if entity @e[tag=DownCapsidBorn] unless entity @e[type=minecraft:item,x=1030.5,y=185,z=1028.5,distance=..10]
+await-cmd 8 34b, 118b, 97b, 114b, 105b, 97b, 110b, 116b, 34b, 58b, 48b, 44b && data get entity @e[tag=UpCapsidBorn,limit=1] data.moddedmc.state
+await-cmd 8 34b, 118b, 97b, 114b, 105b, 97b, 110b, 116b, 34b, 58b, 48b, 44b && data get entity @e[tag=DownCapsidBorn,limit=1] data.moddedmc.state
+await-cmd 8 ^Test passed && execute if block 1036 185 1028 minecraft:end_rod[facing=east] if block 1036 186 1028 alexsmobs:capsid
+await-cmd 8 following block data: 3$ && data get block 1036 186 1028 stack.components."minecraft:custom_data".EyeRod
+await-cmd 8 following entity data: 1$ && data get entity tester Inventory[{Slot:0b}].count
+cmd save-all flush
+bot quit
+reject-log (?i)panicked|failed to register
+stop
+start frozen
+botstart tester
+await 30 \[bot\] joined as tester
+cmd tick freeze
+cmd forceload add 1024 1024
+await-cmd 30 ^Test passed && execute if loaded 1036 186 1028
+await-cmd 10 ^Test passed && execute if block 1028 185 1028 minecraft:air if block 1028 186 1028 minecraft:air if block 1032 185 1028 minecraft:air if block 1032 186 1028 minecraft:air if block 1036 185 1028 minecraft:end_rod[facing=east] if block 1036 186 1028 alexsmobs:capsid
+await-cmd 10 ^Test passed && execute if entity @e[tag=UpCapsidBorn] if entity @e[tag=DownCapsidBorn] unless entity @e[type=minecraft:item,x=1030.5,y=185,z=1028.5,distance=..10]
+await-cmd 10 ^Test passed\. Count: 2$ && execute if entity @e[type=alexsmobs:enderiophage,x=1030.5,y=185,z=1028.5,distance=..16]
+await-cmd 8 following block data: 3$ && data get block 1036 186 1028 stack.components."minecraft:custom_data".EyeRod
+# Remove the final control's eligibility for one full tick. Its paid Eye remains,
+# and returning the vertical rod must not inherit those twenty prior ticks.
+cmd setblock 1036 185 1028 minecraft:end_rod[facing=up]
+cmd tick sprint 20t
+await 20 \[bot\].*commands.tick.sprint.report
+await-cmd 8 following block data: 3$ && data get block 1036 186 1028 stack.components."minecraft:custom_data".EyeRod
+cmd setblock 1036 185 1028 minecraft:end_rod[facing=east]
+cmd tick sprint 1t
+await 20 \[bot\].*commands.tick.sprint.report
+cmd setblock 1036 185 1028 minecraft:end_rod[facing=up]
+cmd tick sprint 2t
+await 20 \[bot\].*commands.tick.sprint.report
+await-cmd 8 following block data: 3$ && data get block 1036 186 1028 stack.components."minecraft:custom_data".EyeRod
+cmd tick sprint 18t
+await 20 \[bot\].*commands.tick.sprint.report
+await-cmd 8 following block data: 3$ && data get block 1036 186 1028 stack.components."minecraft:custom_data".EyeRod
+# Source save/load stores the inventory but not transformTime. Restart after
+# twenty valid ticks: the paid Eye and rod survive, and require a fresh 22 ticks.
+cmd save-all flush
+bot quit
+reject-log (?i)panicked|failed to register
+stop
+start frozen
+botstart tester
+await 30 \[bot\] joined as tester
+cmd forceload add 1024 1024
+await-cmd 30 ^Test passed && execute if loaded 1036 186 1028
+await-cmd 8 following block data: 3$ && data get block 1036 186 1028 stack.components."minecraft:custom_data".EyeRod
+cmd tick sprint 21t
+await 20 \[bot\].*commands.tick.sprint.report
+await-cmd 8 ^Test passed && execute if block 1036 185 1028 minecraft:end_rod[facing=up] if block 1036 186 1028 alexsmobs:capsid
+await-cmd 8 following block data: 3$ && data get block 1036 186 1028 stack.components."minecraft:custom_data".EyeRod
+cmd tick sprint 1t
+await 20 \[bot\].*commands.tick.sprint.report
+await-cmd 8 ^Test passed && execute if block 1036 185 1028 minecraft:air if block 1036 186 1028 minecraft:air
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=alexsmobs:enderiophage,tag=!UpCapsidBorn,tag=!DownCapsidBorn,x=1036.5,y=185,z=1028.5,distance=..2]
+await-cmd 8 following entity data: 1$ && data get entity tester Inventory[{Slot:0b}].count
+bot quit
+reject-log (?i)panicked|failed to register
+stop

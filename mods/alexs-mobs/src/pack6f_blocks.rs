@@ -1,4 +1,5 @@
 //! Capsid and void worm blocks from the 1.22.9 release.
+mod eye_rod;
 mod passive_lift;
 
 use fastnbt::Value;
@@ -943,7 +944,12 @@ fn replaced(world: World<'_>, event: &ContentEvent) {
     }
 }
 
-type CapsidColumns = HashMap<Pos, CapsidRise>;
+#[derive(Default)]
+struct CapsidTrack {
+    rise: CapsidRise,
+    eye: eye_rod::Phase,
+}
+type CapsidColumns = HashMap<Pos, CapsidTrack>;
 static LOADED: LazyLock<Mutex<HashMap<usize, CapsidColumns>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 static HAS_LOADED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
@@ -1188,21 +1194,21 @@ pub fn tick(world: World<'_>, events: &[ContentEvent]) {
             positions.remove(&event.position);
         }
     }
-    for (&pos, rise) in &mut positions {
+    for (&pos, track) in &mut positions {
         let Some(snapshot) = world.entity_snapshot(pos) else {
-            *rise = CapsidRise::default();
+            *track = CapsidTrack::default();
             continue;
         };
         if !is_block(c, snapshot.state, CAPSID) {
-            *rise = CapsidRise::default();
+            *track = CapsidTrack::default();
             continue;
         }
         let Ok(mut data) = fastnbt::from_bytes::<Capsid>(&snapshot.nbt) else {
-            *rise = CapsidRise::default();
+            *track = CapsidTrack::default();
             continue;
         };
         if data.item_id().is_none() {
-            *rise = CapsidRise::default();
+            *track = CapsidTrack::default();
             continue;
         }
         let above = Pos {
@@ -1211,9 +1217,14 @@ pub fn tick(world: World<'_>, events: &[ContentEvent]) {
         };
         let mut state = [0];
         if !world.read(&[above], &mut state) {
-            *rise = CapsidRise::default();
+            *track = CapsidTrack::default();
             continue;
         }
+        if eye_rod::tick(world, c, track, (pos, &snapshot, &data), (above, state[0])) {
+            continue;
+        }
+        track.eye = eye_rod::Phase::default();
+        let rise = &mut track.rise;
         if is_block(c, state[0], CAPSID) {
             tick_capsid_lift(world, rise, (pos, &snapshot, &data), (above, state[0]));
             continue;

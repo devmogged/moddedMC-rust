@@ -9201,6 +9201,18 @@ pub struct PlayerItemTransactionV1 {
 
 pub const ATOMIC_GIVE: &str = "moddedmc:atomic_give";
 
+/// Optional serial-machine recipe for one owned cell and the vertical End Rod below it.
+pub const VERTICAL_CATALYST_HATCH: &str = "moddedmc:vertical_catalyst_hatch";
+
+/// Version-one table for one exact owned block and adjacent catalyst payment.
+#[repr(C)]
+pub struct VerticalCatalystHatchV1 {
+    /// Complete table size in bytes.
+    pub size: usize,
+    /// Compare before-images and atomically publish the submitting package's registered mob.
+    pub settle: unsafe extern "C" fn(WorldRef, *const OutputCellGuard, u32, Str, Str) -> bool,
+}
+
 pub const ARCHIVE_DROPS: &str = "moddedmc:archive_drops";
 
 #[repr(C)]

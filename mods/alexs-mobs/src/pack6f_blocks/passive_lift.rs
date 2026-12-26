@@ -22,19 +22,19 @@ struct Piece {
 
 /// Plan in handler order, retaining all custody unless every unit fits. The
 /// caller only simulates during planning; it commits the resulting credits once.
-fn plan(
+fn try_plan(
     count: u32,
     slots: u32,
     mut simulate: impl FnMut(u32, u32) -> Option<(Vec<u8>, u32)>,
-) -> Option<Vec<Piece>> {
+) -> Result<Option<Vec<Piece>>, ()> {
     if count == 0 || slots != 27 {
-        return None;
+        return Err(());
     }
     let mut left = count;
     let mut pieces = Vec::new();
     for slot in 0..slots {
-        let (expected, remainder) = simulate(slot, left)?;
-        let accepted = left.checked_sub(remainder)?;
+        let (expected, remainder) = simulate(slot, left).ok_or(())?;
+        let accepted = left.checked_sub(remainder).ok_or(())?;
         if accepted != 0 {
             pieces.push(Piece {
                 slot,
@@ -44,10 +44,19 @@ fn plan(
         }
         left = remainder;
         if left == 0 {
-            return Some(pieces);
+            return Ok(Some(pieces));
         }
     }
-    None
+    Ok(None)
+}
+
+#[cfg(test)]
+fn plan(
+    count: u32,
+    slots: u32,
+    simulate: impl FnMut(u32, u32) -> Option<(Vec<u8>, u32)>,
+) -> Option<Vec<Piece>> {
+    try_plan(count, slots, simulate).ok().flatten()
 }
 
 fn counted(original: &MobNbt, count: u32) -> Option<Vec<u8>> {
@@ -62,35 +71,44 @@ pub(super) fn tick(
     (pos, lower, source): (Pos, &EntitySnapshot, &Capsid),
     (above, state): (Pos, u32),
 ) {
+    if rise.advance(lower.incarnation, UpperReceiver::PassiveInventory) {
+        let _outcome = offer(world, (pos, lower, source), (above, state));
+    }
+}
+
+/// Ok(true) is a committed full payment, Ok(false) an actual capacity refusal.
+/// An unavailable/changed receiver or rejected commit is not evidence of a full inventory.
+pub(super) fn offer(
+    world: World<'_>,
+    (pos, lower, source): (Pos, &EntitySnapshot, &Capsid),
+    (above, state): (Pos, u32),
+) -> Result<bool, ()> {
     const DOWN: u8 = 0;
     const UP: u8 = 1;
-    if !rise.advance(lower.incarnation, UpperReceiver::PassiveInventory) {
-        return;
-    }
     let (Some(original), Ok(items), Ok(inventories), Ok(batch)) = (
         source.stack.as_ref(),
         stacks::require(),
         containers::require(),
         containers::require_adjacent_mixed_item_batch(),
     ) else {
-        return;
+        return Err(());
     };
     let Some(handler) = inventories.at(world, above, UP) else {
-        return;
+        return Err(());
     };
     let Some(slots) = handler.slots().filter(|&slots| slots == 27) else {
-        return;
+        return Err(());
     };
     let Some(info) = fastnbt::to_bytes(original)
         .ok()
         .and_then(|bytes| items.info(&bytes))
     else {
-        return;
+        return Err(());
     };
-    if info.count > info.max_count {
-        return;
+    if info.count == 0 || info.count > info.max_count {
+        return Err(());
     }
-    let Some(plan) = plan(info.count, slots, |slot, left| {
+    let Some(plan) = try_plan(info.count, slots, |slot, left| {
         let offered = counted(original, left)?;
         let expected = handler.stack(slot).unwrap_or_default();
         let rest = handler.insert(slot, &offered, true)?;
@@ -103,15 +121,16 @@ pub(super) fn tick(
             items.info(&rest)?.count
         };
         Some((expected, count))
-    }) else {
-        return;
+    })?
+    else {
+        return Ok(false);
     };
     let Some(stacks) = plan
         .iter()
         .map(|piece| counted(original, piece.accepted))
         .collect::<Option<Vec<_>>>()
     else {
-        return;
+        return Err(());
     };
     let credits: Vec<_> = plan
         .iter()
@@ -127,9 +146,9 @@ pub(super) fn tick(
         ..Capsid::default()
     };
     let Some(debit) = cleared.replacement(lower) else {
-        return;
+        return Err(());
     };
-    batch.credit(
+    if batch.credit(
         world,
         above,
         DOWN,
@@ -142,7 +161,11 @@ pub(super) fn tick(
             expected: lower,
             replacement: &debit,
         }],
-    );
+    ) {
+        Ok(true)
+    } else {
+        Err(())
+    }
 }
 
 #[cfg(test)]
@@ -158,6 +181,17 @@ mod tests {
         assert!(!single_inventory("minecraft:chest[facing=east,type=left]"));
         assert!(!single_inventory("minecraft:chest"));
         assert!(!single_inventory("example:chest[type=single]"));
+    }
+
+    #[test]
+    fn an_unavailable_handler_is_not_a_proved_capacity_refusal() {
+        assert!(
+            super::try_plan(3, 27, |_, left| Some((vec![], left)))
+                .unwrap()
+                .is_none()
+        );
+        assert!(super::try_plan(3, 27, |_, _| None).is_err());
+        assert!(super::try_plan(3, 27, |_, left| Some((vec![], left + 1))).is_err());
     }
 
     #[test]

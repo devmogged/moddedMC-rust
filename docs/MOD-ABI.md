@@ -388,6 +388,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:text_localization](#text-localization-moddedmctext_localization-v1) | v1 | `resolve` |
 | `moddedmc:vanilla_item_overrides` | v1 | `compost`, `fuel`, `remainder` |
 | [moddedmc:vanilla_mob_advancements](#native-mob-advancement-membership-moddedmcvanilla_mob_advancements-v1) | v1 | `set_membership` |
+| [moddedmc:vertical_catalyst_hatch](#vertical-catalyst-mob-hatch-moddedmcvertical_catalyst_hatch-v1) | v1 | `settle` |
 | `moddedmc:villager_reputation` | v1 | `reputation` |
 | `moddedmc:villager_trades` | v1 | `register` |
 | `moddedmc:volume_contacts` | v1 | `blocks`, `entities` |
@@ -1815,6 +1816,20 @@ V3 also accepts a fully discarded offer with one exact unchanged member and a re
 In a serial world tick, a single ordinary Barrel, Chest or Trapped Chest accepts a complete batch through one face together with the connected content block's actual state change. Each positive credit names a distinct logical slot, its exact preimage and the full component-bearing stack being added. All content participants must belong to the module executing the tick. The Host pins the native inventory, checks sided acceptance and capacity, and commits the batch and all participant changes together. When the caller requests an empty machine, all 27 slots must still be empty at commit, including those not receiving a credit. An unloaded, double or unopened loot chest, stale slot, invalid face, or refused input transfers nothing. Do not retry a rejected batch with successive single-slot writes. Single-slot and linked archive services are independently negotiated and unchanged.
 
 Use `containers::require_paired_mixed_item_batch()` for v2. It also accepts either side of one real reciprocal ordinary or trapped double chest as a single 54-slot receiver, with the native right half followed by the left. A full incoming vector uses one decision and all 54 slots must pass an Empty lock. Both halves stay pinned; a broken, unloaded or unopened peer refuses without paying either half. Version 1 and the separate transfer/debit contracts are unchanged.
+
+### Vertical-catalyst mob hatch (`moddedmc:vertical_catalyst_hatch` v1)
+
+This optional operation is valid only during the submitting module's serial content tick.
+It compares the exact owned machine block, its live incarnation and complete saved NBT,
+plus a loaded vanilla End Rod immediately below it with a vertical facing. The two cells
+and one new, same-package registered living mob share a single native journal decision.
+The caller chooses the registered kind and bounded private state, but not a position,
+UUID, arbitrary neighbor, player or foreign species. The spawn position is the center of
+the lower cell at its block Y. No cell or mob is published on an ordinary refusal.
+
+The host declines protected cells, a crossed border, an active foreign checkpoint, or
+an entity spawn listener, a plugin block-break listener, or a legacy managed cell. A missing table leaves old hosts on their previous
+machine behavior. This is not a general world-edit, dimension transfer, or mob factory.
 
 ### Passive inventory credits with a separate receiving face (`moddedmc:adjacent_mixed_item_batch` v1)
 

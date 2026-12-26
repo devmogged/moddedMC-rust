@@ -849,3 +849,42 @@ impl BlockOutputs {
         }
     }
 }
+
+/// Optional machine-tick operation; unavailable on an older host.
+pub struct VerticalCatalystHatch(&'static abi::VerticalCatalystHatchV1);
+
+pub fn require_vertical_catalyst_hatch() -> Result<VerticalCatalystHatch, InterfaceUnavailable> {
+    // SAFETY: the published name and version identify the complete v1 table.
+    unsafe { crate::require_interface(abi::VERTICAL_CATALYST_HATCH, 1) }.map(VerticalCatalystHatch)
+}
+
+impl VerticalCatalystHatch {
+    /// Consume the exact owned machine and an unchanged vertical End Rod directly below it.
+    /// A refusal cannot leave the block or the registered actor only partly paid.
+    pub fn settle(
+        self,
+        world: World<'_>,
+        position: Pos,
+        expected: &crate::content::EntitySnapshot,
+        catalyst: u32,
+        kind: &str,
+        initial_state: &[u8],
+    ) -> bool {
+        let source = abi::OutputCellGuard {
+            position,
+            state: expected.state,
+            incarnation: expected.incarnation,
+            expected: abi::Str::new(&expected.nbt),
+        };
+        // SAFETY: all buffers and the world borrow live only for the synchronous settlement.
+        unsafe {
+            (self.0.settle)(
+                world.raw(),
+                &raw const source,
+                catalyst,
+                abi::Str::new(kind.as_bytes()),
+                abi::Str::new(initial_state),
+            )
+        }
+    }
+}
