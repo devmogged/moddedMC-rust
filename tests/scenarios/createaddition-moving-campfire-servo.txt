@@ -1,0 +1,109 @@
+# -Seed 20261210
+# The existing CAA Servo manual click cannot capture or release a paid
+# native ticking Campfire from a parallel player callback. A checked request
+# remains inert while frozen, commits in its real next content tick, and
+# keeps the same physical Campfire and paid cooking item across cold.
+mods target/mods/create.mmc target/mods/createaddition.mmc
+start
+cmd difficulty peaceful
+botstart tester
+await 25 \[bot\] joined as tester
+cmd op tester
+cmd forceload add 1020 1018 1033 1033
+await-cmd 30 ServoCampfireArenaLoaded$ && execute if loaded 1020 99 1018 if loaded 1033 99 1018 if loaded 1020 99 1033 if loaded 1033 99 1033 run say ServoCampfireArenaLoaded
+cmd fill 1020 100 1018 1033 108 1033 minecraft:air
+cmd fill 1020 99 1018 1033 99 1033 minecraft:stone
+cmd setblock 1025 100 1025 createaddition:servo_motor[facing=up,powered=false]
+cmd setblock 1025 101 1025 minecraft:slime_block
+cmd setblock 1027 101 1025 minecraft:stone
+await-cmd 15 ServoCampfireBaseReady$ && execute if block 1025 100 1025 createaddition:servo_motor[facing=up] if block 1025 101 1025 minecraft:slime_block if block 1025 102 1025 minecraft:air if data block 1025 100 1025 {Running:0b} run say ServoCampfireBaseReady
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with minecraft:campfire 2
+cmd item replace entity tester hotbar.1 with minecraft:beef[minecraft:custom_data={ServoCampfireFood:51}]
+bot hotbar 0
+cmd tp tester 1027.5 102 1025.5 90 35
+await 8 \[bot\] teleported to .*1027\.5.*102.*1025\.5
+await-cmd 8 ServoCampfireRealBlockPayer$ && execute if data entity tester {SelectedItemSlot:0} if data entity tester Inventory[{Slot:0b,id:"minecraft:campfire",count:2}] run say ServoCampfireRealBlockPayer
+bot use 1025 101 1025 up
+await 8 ^\[bot\] did: use 1025 101 1025 up$
+await-cmd 8 ServoCampfireBlockActuallyPaid$ && execute if block 1025 102 1025 minecraft:campfire[lit=true,waterlogged=false] if data entity tester Inventory[{Slot:0b,id:"minecraft:campfire",count:1}] run say ServoCampfireBlockActuallyPaid
+cmd tick freeze
+await 8 The game is frozen
+bot hotbar 1
+await-cmd 8 ServoCampfireRealFoodPayer$ && execute if data entity tester {SelectedItemSlot:1} if data entity tester Inventory[{Slot:1b,id:"minecraft:beef",count:1,components:{"minecraft:custom_data":{ServoCampfireFood:51}}}] run say ServoCampfireRealFoodPayer
+bot use 1025 102 1025 east
+await 8 ^\[bot\] did: use 1025 102 1025 east$
+await-cmd 8 ServoCampfireFoodActuallyPaid$ && execute if data block 1025 102 1025 Items[{Slot:0b,id:"minecraft:beef",count:1,components:{"minecraft:custom_data":{ServoCampfireFood:51}}}] unless data entity tester Inventory[{Slot:1b}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:beef"}}] run say ServoCampfireFoodActuallyPaid
+cmd data get block 1025 102 1025 CookingTimes
+await 8 following block data: \[I; 0, 0, 0, 0\]$
+cmd setblock 1027 101 1025 minecraft:air
+cmd tp tester 1027.5 100 1025.5 90 35
+await 8 \[bot\] teleported to .*1027\.5.*100.*1025\.5
+bot hotbar 2
+await-cmd 8 ServoCampfireRealEmptyHand$ && execute if data entity tester {SelectedItemSlot:2} unless data entity tester Inventory[{Slot:2b}] run say ServoCampfireRealEmptyHand
+bot use 1025 100 1025 east
+await-all 10 ^\[bot\] did: use 1025 100 1025 east$ && Servo action queued for the next game tick
+await-cmd 8 ServoCampfireQueueNoCapture$ && execute if data block 1025 100 1025 {Running:0b} unless data block 1025 100 1025 CreateExternalBearing if block 1025 102 1025 minecraft:campfire[lit=true] if data block 1025 102 1025 Items[{Slot:0b,id:"minecraft:beef",count:1,components:{"minecraft:custom_data":{ServoCampfireFood:51}}}] run say ServoCampfireQueueNoCapture
+cmd time query gametime
+await 8 ^The game time is [0-9]+ tick\(s\)$
+cmd tick sprint 1t
+await-all 15 \[bot\].*commands.tick.sprint.report && Servo action completed
+cmd time query gametime
+await 8 ^The game time is [0-9]+ tick\(s\)$
+await-cmd 12 ServoCampfireCapturedOnce$ && execute if data block 1025 100 1025 {Running:1b} if data block 1025 100 1025 CreateExternalBearing.Bearing.Contraption.Blocks.BlockList[{Data:{Items:[{Slot:0b,id:"minecraft:beef",count:1,components:{"minecraft:custom_data":{ServoCampfireFood:51}}}],CookingTimes:[I;0,0,0,0],CookingTotalTimes:[I;600,0,0,0]}}] if block 1025 102 1025 minecraft:air if block 1025 101 1025 minecraft:air if data entity tester Inventory[{Slot:0b,id:"minecraft:campfire",count:1}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:beef"}}] run say ServoCampfireCapturedOnce
+cmd time query gametime
+await 8 ^The game time is [0-9]+ tick\(s\)$
+bot quit
+stop
+
+start frozen
+botstart tester
+await 25 \[bot\] joined as tester
+cmd forceload add 1020 1018 1033 1033
+await-cmd 30 ServoCampfireColdArenaLoaded$ && execute if loaded 1020 99 1018 if loaded 1033 99 1018 if loaded 1020 99 1033 if loaded 1033 99 1033 run say ServoCampfireColdArenaLoaded
+cmd time query gametime
+await 8 ^The game time is [0-9]+ tick\(s\)$
+await-cmd 10 ServoCampfireColdSavedBody$ && execute if data block 1025 100 1025 {Running:1b} if data block 1025 100 1025 CreateExternalBearing.Bearing.Contraption.Blocks.BlockList[{Data:{Items:[{Slot:0b,id:"minecraft:beef",count:1,components:{"minecraft:custom_data":{ServoCampfireFood:51}}}],CookingTimes:[I;0,0,0,0],CookingTotalTimes:[I;600,0,0,0]}}] if block 1025 102 1025 minecraft:air if data entity tester Inventory[{Slot:0b,id:"minecraft:campfire",count:1}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:beef"}}] run say ServoCampfireColdSavedBody
+cmd tp tester 1027.5 100 1025.5 90 35
+await 8 \[bot\] teleported to .*1027\.5.*100.*1025\.5
+cmd tick sprint 1t
+await 15 \[bot\].*commands.tick.sprint.report
+cmd time query gametime
+await 8 ^The game time is [0-9]+ tick\(s\)$
+await-cmd 12 ServoCampfireColdLiveBody$ && execute if data block 1025 100 1025 {Running:1b} if data block 1025 100 1025 CreateExternalBearing.Bearing.Contraption.Blocks.BlockList[{Data:{Items:[{Slot:0b,id:"minecraft:beef",count:1,components:{"minecraft:custom_data":{ServoCampfireFood:51}}}],CookingTimes:[I;0,0,0,0]}}] if block 1025 102 1025 minecraft:air run say ServoCampfireColdLiveBody
+bot hotbar 2
+await-cmd 8 ServoCampfireColdEmptyHand$ && execute if data entity tester {SelectedItemSlot:2} unless data entity tester Inventory[{Slot:2b}] run say ServoCampfireColdEmptyHand
+bot use 1025 100 1025 east
+await-all 10 ^\[bot\] did: use 1025 100 1025 east$ && Servo action queued for the next game tick
+await-cmd 8 ServoCampfireQueueNoRelease$ && execute if data block 1025 100 1025 {Running:1b} if data block 1025 100 1025 CreateExternalBearing.Bearing.Contraption.Blocks.BlockList[{Data:{Items:[{Slot:0b,id:"minecraft:beef",count:1,components:{"minecraft:custom_data":{ServoCampfireFood:51}}}]}}] if block 1025 102 1025 minecraft:air run say ServoCampfireQueueNoRelease
+cmd time query gametime
+await 8 ^The game time is [0-9]+ tick\(s\)$
+cmd tick sprint 1t
+await-all 15 \[bot\].*commands.tick.sprint.report && Servo action completed
+cmd time query gametime
+await 8 ^The game time is [0-9]+ tick\(s\)$
+await-cmd 12 ServoCampfireReleasedOnce$ && execute if data block 1025 100 1025 {Running:0b} unless data block 1025 100 1025 CreateExternalBearing if block 1025 101 1025 minecraft:slime_block if block 1025 102 1025 minecraft:campfire[lit=true,waterlogged=false] if data block 1025 102 1025 Items[{Slot:0b,id:"minecraft:beef",count:1,components:{"minecraft:custom_data":{ServoCampfireFood:51}}}] if data entity tester Inventory[{Slot:0b,id:"minecraft:campfire",count:1}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:beef"}}] run say ServoCampfireReleasedOnce
+cmd data get block 1025 102 1025 CookingTimes
+await 8 following block data: \[I; [0-9]+, 0, 0, 0\]$
+cmd data get block 1025 102 1025 CookingTotalTimes
+await 8 following block data: \[I; 600, 0, 0, 0\]$
+cmd tick sprint 620t
+await 45 \[bot\].*commands.tick.sprint.report
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=1025.5,y=102.5,z=1025.5,distance=..3,nbt={Item:{id:"minecraft:cooked_beef",count:1}}]
+cmd execute positioned 1025.5 102.5 1025.5 run tp tester @e[type=minecraft:item,distance=..3,sort=nearest,limit=1,nbt={Item:{id:"minecraft:cooked_beef"}}]
+await 8 \[bot\] teleported to
+cmd tick sprint 18t
+await 15 \[bot\].*commands.tick.sprint.report
+await-cmd 10 ServoCampfireMealActuallyPicked$ && execute if data entity tester Inventory[{id:"minecraft:cooked_beef",count:1}] if data entity tester Inventory[{Slot:0b,id:"minecraft:campfire",count:1}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:cooked_beef"}}] unless data block 1025 102 1025 Items[{id:"minecraft:beef"}] run say ServoCampfireMealActuallyPicked
+bot quit
+stop
+
+start frozen
+botstart tester
+await 25 \[bot\] joined as tester
+cmd forceload add 1020 1018 1033 1033
+await-cmd 30 ServoCampfireFinalColdLoaded$ && execute if loaded 1020 99 1018 if loaded 1033 99 1018 if loaded 1020 99 1033 if loaded 1033 99 1033 run say ServoCampfireFinalColdLoaded
+await-cmd 12 ServoCampfireFinalExactPaidCustody$ && execute if block 1025 102 1025 minecraft:campfire[lit=true,waterlogged=false] if data block 1025 100 1025 {Running:0b} unless data block 1025 100 1025 CreateExternalBearing unless data block 1025 102 1025 Items[{id:"minecraft:beef"}] if data entity tester Inventory[{Slot:0b,id:"minecraft:campfire",count:1}] if data entity tester Inventory[{id:"minecraft:cooked_beef",count:1}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:cooked_beef"}}] run say ServoCampfireFinalExactPaidCustody
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

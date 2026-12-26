@@ -333,6 +333,7 @@ pub static WORLD: abi::BlockWorldV1 = abi::BlockWorldV1 {
     entity_ticking,
     state_light_emission,
     bottle_full_beehive,
+    in_serial_content_tick,
 };
 
 unsafe extern "C" fn random_int(raw: WorldRef, bound: i32) -> i32 {
@@ -12537,12 +12538,62 @@ fn queue(world: &World, pos: BlockPos, old: BlockStateId, state: BlockStateId, r
 thread_local! {
     static TICK_WORLD: Cell<WorldRef> = const { Cell::new(ptr::null()) };
     static TICK_OWNER: Cell<Option<usize>> = const { Cell::new(None) };
+    static ORDINARY_TICK_WORLD: Cell<WorldRef> = const { Cell::new(ptr::null()) };
     static REPLACED_ENTITY: Cell<Option<(WorldRef, BlockPos)>> = const { Cell::new(None) };
 }
 
 /// Whether this thread is dispatching the serial content tick for this world.
 pub fn in_world_tick(world: WorldRef) -> bool {
     TICK_WORLD.with(|current| current.get() == world && !world.is_null())
+}
+
+// The pre-existing world/owner guard is also used by queued menus, native
+// actors and read-only owner-lent lookups. For physical multi-block movement,
+// lend the stricter scope only to the actual ordinary content callback.
+struct OrdinaryTickScope(WorldRef);
+impl OrdinaryTickScope {
+    fn enter(world: WorldRef) -> Self {
+        Self(ORDINARY_TICK_WORLD.replace(world))
+    }
+}
+impl Drop for OrdinaryTickScope {
+    fn drop(&mut self) {
+        ORDINARY_TICK_WORLD.set(self.0);
+    }
+}
+
+pub fn strict_serial_content_tick(world: WorldRef) -> bool {
+    in_world_tick(world) && ORDINARY_TICK_WORLD.get() == world
+}
+
+unsafe extern "C" fn in_serial_content_tick(world: WorldRef) -> bool {
+    strict_serial_content_tick(world)
+}
+
+#[test]
+fn ordinary_content_tick_is_not_a_lent_owner_or_pure_callback() {
+    // Distinct addresses are only compared, never dereferenced.
+    let a = 1u8;
+    let b = 2u8;
+    let raw: WorldRef = ptr::from_ref(&a).cast();
+    let other: WorldRef = ptr::from_ref(&b).cast();
+    assert!(!strict_serial_content_tick(raw));
+    with_tick_owner(raw, 1, || {
+        assert!(in_world_tick(raw));
+        assert!(!strict_serial_content_tick(raw));
+        let _ordinary = OrdinaryTickScope::enter(raw);
+        assert!(strict_serial_content_tick(raw));
+        assert!(!strict_serial_content_tick(other));
+        without_tick_owner(|| {
+            assert!(!strict_serial_content_tick(raw));
+            with_tick_owner(raw, 1, || assert!(!strict_serial_content_tick(raw)));
+        });
+        assert!(strict_serial_content_tick(raw));
+        with_tick_owner(raw, 1, || assert!(!strict_serial_content_tick(raw)));
+        assert!(strict_serial_content_tick(raw));
+    });
+    assert!(!strict_serial_content_tick(raw));
+    assert!(!strict_serial_content_tick(ptr::null()));
 }
 
 /// True only for this module's ordinary serial callback in the exact world.
@@ -12590,6 +12641,7 @@ pub fn owns_block_in_tick(world: WorldRef, state: BlockStateId) -> bool {
 
 /// Lend a pure foreign proposal without inheriting the calling machine's authority.
 pub fn without_tick_owner<R>(call: impl FnOnce() -> R) -> R {
+    let _ordinary = OrdinaryTickScope::enter(ptr::null());
     struct Restore(WorldRef, Option<usize>);
     impl Drop for Restore {
         fn drop(&mut self) {
@@ -12605,6 +12657,7 @@ pub fn without_tick_owner<R>(call: impl FnOnce() -> R) -> R {
 /// Set the same owner and dimension guards for a queued menu callback
 /// as for that mod's ordinary content tick.
 pub fn with_tick_owner(world: WorldRef, owner: usize, run: impl FnOnce()) {
+    let _ordinary = OrdinaryTickScope::enter(ptr::null());
     let previous_world = TICK_WORLD.with(|current| current.replace(world));
     let previous_owner = TICK_OWNER.with(|current| current.replace(Some(owner)));
     run();
@@ -12676,6 +12729,7 @@ pub fn tick(server: &Arc<Server>, time: u64) {
             };
             let raw = ptr::from_ref(world.as_ref()).cast();
             with_tick_owner(raw, *owner, || {
+                let _ordinary = OrdinaryTickScope::enter(raw);
                 // SAFETY: the world and event array are live for this synchronous callback.
                 unsafe { callback(raw, time, events.as_ptr(), events.len()) };
             });

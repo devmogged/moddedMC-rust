@@ -1,0 +1,152 @@
+# -Seed 20261210
+# Actual native ordinary cart captures and releases the exact paid Campfire
+# cooking image. Both 128-tick parked actor windows retain the same cooking
+# ingredient and real moving visual; the original paid Barrel remains separate.
+mods target/mods/create.mmc
+start
+steps create-cart-assembler-paid-barrel
+cmd forceload add 2564 2567 2586 2578
+await-cmd 30 CartCampfireArenaLoaded$ && execute if loaded 2564 100 2567 if loaded 2586 100 2567 if loaded 2564 105 2578 if loaded 2586 105 2578 run say CartCampfireArenaLoaded
+cmd setblock 2571 102 2569 minecraft:slime_block
+cmd setblock 2571 102 2567 minecraft:stone
+cmd tp tester 2571.5 103 2567.5 0 25
+await 8 \[bot\] teleported to .*2571\.5.*2567\.5
+cmd item replace entity tester hotbar.0 with minecraft:campfire
+await 8 Replaced a slot on tester
+bot hotbar 0
+await-cmd 10 CartCampfireRealShellPayer$ && execute if entity @a[name=tester,gamemode=survival] if data entity tester {SelectedItemSlot:0} if data entity tester Inventory[{Slot:0b,id:"minecraft:campfire",count:1}] if block 2571 102 2569 minecraft:slime_block if block 2571 103 2569 minecraft:air run say CartCampfireRealShellPayer
+bot use 2571 102 2569 up
+await 8 ^\[bot\] did: use 2571 102 2569 up$
+await-cmd 10 CartCampfirePlacedBySurvival$ && execute if block 2571 103 2569 minecraft:campfire[lit=true,signal_fire=false,waterlogged=false] unless data entity tester Inventory[{id:"minecraft:campfire"}] unless data block 2571 103 2569 Items[0] run say CartCampfirePlacedBySurvival
+cmd tick freeze
+await 8 The game is frozen
+cmd item replace entity tester hotbar.1 with minecraft:beef[minecraft:custom_data={CartCampfireFood:81}]
+await 8 Replaced a slot on tester
+bot hotbar 1
+await-cmd 10 CartCampfireExactFoodPayer$ && execute if data entity tester {SelectedItemSlot:1} if data entity tester Inventory[{Slot:1b,id:"minecraft:beef",count:1,components:{"minecraft:custom_data":{CartCampfireFood:81}}}] run say CartCampfireExactFoodPayer
+bot use 2571 103 2569 north
+await 8 ^\[bot\] did: use 2571 103 2569 north$
+await-cmd 10 CartCampfireFoodPaid$ && execute if data block 2571 103 2569 Items[{Slot:0b,id:"minecraft:beef",count:1,components:{"minecraft:custom_data":{CartCampfireFood:81}}}] unless data entity tester Inventory[{id:"minecraft:beef"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:beef"}},x=2564,y=100,z=2567,dx=22,dy=6,dz=11] run say CartCampfireFoodPaid
+cmd data get block 2571 103 2569 CookingTimes
+await 8 following block data: \[I; 0, 0, 0, 0\]$
+cmd data get block 2571 103 2569 CookingTotalTimes
+await 8 following block data: \[I; 600, 0, 0, 0\]$
+cmd setblock 2571 102 2567 minecraft:air
+cmd tp tester 2575.5 101 2573.5 180 0
+await 8 \[bot\] teleported to .*2575\.5.*2573\.5
+cmd summon minecraft:minecart 2569.5 101.1 2576.5 {Tags:["cart_control"],Motion:[0.4d,0.0d,0.0d]}
+cmd summon minecraft:minecart 2569.5 101.1 2570.5 {Tags:["cart_candidate"],Motion:[0.4d,0.0d,0.0d]}
+cmd time query gametime
+await 8 ^The game time is [0-9]+ tick\(s\)$
+cmd tick unfreeze
+await-cmd 8 ^Test passed && execute if entity @e[type=minecraft:minecart,tag=cart_control,x=2573,y=101,z=2576,dx=12,dy=2,dz=1]
+await-cmd 8 CartCampfireRealBodyMounted$ && execute if block 2571 102 2570 minecraft:air if block 2571 103 2570 minecraft:air if block 2571 102 2569 minecraft:air if block 2571 103 2569 minecraft:air if entity @e[type=minecraft:minecart,tag=cart_candidate,x=2573,y=101,z=2570,dx=12,dy=2,dz=1] if entity @e[type=minecraft:block_display,x=2573,y=102,z=2569,dx=12,dy=2,dz=2] run say CartCampfireRealBodyMounted
+await-cmd 8 CartCampfireParkedForCold$ && execute if entity @e[type=minecraft:minecart,tag=cart_candidate,x=2575,y=101,z=2570,dx=1,dy=1,dz=1] run say CartCampfireParkedForCold
+cmd tick freeze
+await 8 The game is frozen
+cmd data get entity @e[type=minecraft:minecart,tag=cart_candidate,limit=1] UUID
+await 8 following entity data: \[I; -?[0-9]+, -?[0-9]+, -?[0-9]+, -?[0-9]+\]$
+cmd data get entity @e[type=minecraft:minecart,tag=cart_candidate,limit=1] Pos
+await 8 following entity data: \[.*\]$
+await-cmd 8 ^Test passed\. Count: 4$ && execute if entity @e[type=minecraft:block_display,x=2574.5,y=102,z=2569,dx=2,dy=2,dz=2]
+bot particles-clear
+await 8 ^\[bot\] did: particles-clear$
+cmd time query gametime
+await 8 ^The game time is [0-9]+ tick\(s\)$
+cmd tick sprint 128t
+await 30 \[bot\].*commands.tick.sprint.report
+cmd time query gametime
+await 8 ^The game time is [0-9]+ tick\(s\)$
+bot expect particle minecraft:campfire_cosy_smoke near 2575.5 104.5 2569.5 within 2.25 count 0 offset 0 0.07 0 speed 1 1 1 within 0.0001
+await 8 ^\[bot\] did: expect particle minecraft:campfire_cosy_smoke near 2575\.5 104\.5 2569\.5 within 2\.25 count 0 offset 0 0\.07 0 speed 1 1 1 within 0\.0001$
+bot expect particle minecraft:campfire_signal_smoke near 2575.5 104.5 2569.5 within 2.25 count 0 packets 0
+await 8 ^\[bot\] did: expect particle minecraft:campfire_signal_smoke near 2575\.5 104\.5 2569\.5 within 2\.25 count 0 packets 0$
+bot expect particle minecraft:campfire_cosy_smoke near 2571.5 104.5 2569.5 within 2.25 count 0 packets 0
+await 8 ^\[bot\] did: expect particle minecraft:campfire_cosy_smoke near 2571\.5 104\.5 2569\.5 within 2\.25 count 0 packets 0$
+await-cmd 10 CartCampfireWarmNoLoose$ && execute if block 2571 103 2569 minecraft:air unless data entity tester Inventory[{id:"minecraft:beef"}] unless data entity tester Inventory[{id:"minecraft:cooked_beef"}] unless entity @e[type=minecraft:item,x=2564,y=100,z=2567,dx=22,dy=6,dz=11,nbt={Item:{id:"minecraft:beef"}}] unless entity @e[type=minecraft:item,x=2564,y=100,z=2567,dx=22,dy=6,dz=11,nbt={Item:{id:"minecraft:cooked_beef"}}] run say CartCampfireWarmNoLoose
+# Install the unpowered recovery shell on the exit rail as a paid action.
+cmd tp tester 2578.5 102 2569.5
+await 8 \[bot\] teleported to .*2578\.5.*2569\.5
+cmd item replace entity tester hotbar.0 with create:cart_assembler
+bot hotbar 0
+bot look-at 2578.5 101.07 2570.5
+wait 0.4
+bot use 2578 101 2570 up main 0.5 0.13 0.5
+await-cmd 8 ^Test passed && execute if block 2578 101 2570 create:cart_assembler[rail_type=regular,shape=east_west,powered=false]
+await-cmd 8 No items were found && clear tester create:cart_assembler 0
+cmd setblock 2578 102 2570 minecraft:stone
+cmd tp tester 2581.5 102 2569.5
+await 8 \[bot\] teleported to .*2581\.5.*2569\.5
+cmd item replace entity tester hotbar.0 with create:cart_assembler
+bot hotbar 0
+bot look-at 2581.5 101.07 2570.5
+wait 0.4
+bot use 2581 101 2570 up main 0.5 0.13 0.5
+await-cmd 8 ^Test passed && execute if block 2581 101 2570 create:cart_assembler[rail_type=regular,shape=east_west,powered=false]
+await-cmd 8 No items were found && clear tester create:cart_assembler 0
+cmd tp tester 2575.5 101 2573.5 180 0
+await 8 \[bot\] teleported to .*2575\.5.*2573\.5
+bot quit
+stop
+
+start frozen
+botstart tester
+await 25 \[bot\] joined as tester
+cmd forceload add 2564 2567 2586 2578
+await-cmd 30 CartCampfireColdArenaLoaded$ && execute if loaded 2564 100 2567 if loaded 2586 100 2567 if loaded 2564 105 2578 if loaded 2586 105 2578 run say CartCampfireColdArenaLoaded
+await-cmd 8 CartCampfireSameMountedCold$ && execute if block 2571 102 2570 minecraft:air if block 2571 103 2570 minecraft:air if block 2571 102 2569 minecraft:air if block 2571 103 2569 minecraft:air if entity @e[type=minecraft:minecart,tag=cart_candidate,x=2575,y=101,z=2570,dx=1,dy=1,dz=1] run say CartCampfireSameMountedCold
+cmd data get entity @e[type=minecraft:minecart,tag=cart_candidate,limit=1] UUID
+await 8 following entity data: \[I; -?[0-9]+, -?[0-9]+, -?[0-9]+, -?[0-9]+\]$
+cmd data get entity @e[type=minecraft:minecart,tag=cart_candidate,limit=1] Pos
+await 8 following entity data: \[.*\]$
+bot particles-clear
+await 8 ^\[bot\] did: particles-clear$
+cmd time query gametime
+await 8 ^The game time is [0-9]+ tick\(s\)$
+cmd tick sprint 128t
+await 30 \[bot\].*commands.tick.sprint.report
+cmd time query gametime
+await 8 ^The game time is [0-9]+ tick\(s\)$
+await-cmd 8 ^Test passed\. Count: 4$ && execute if entity @e[type=minecraft:block_display,x=2574.5,y=102,z=2569,dx=2,dy=2,dz=2]
+bot expect particle minecraft:campfire_cosy_smoke near 2575.5 104.5 2569.5 within 2.25 count 0 offset 0 0.07 0 speed 1 1 1 within 0.0001
+await 8 ^\[bot\] did: expect particle minecraft:campfire_cosy_smoke near 2575\.5 104\.5 2569\.5 within 2\.25 count 0 offset 0 0\.07 0 speed 1 1 1 within 0\.0001$
+bot expect particle minecraft:campfire_signal_smoke near 2575.5 104.5 2569.5 within 2.25 count 0 packets 0
+await 8 ^\[bot\] did: expect particle minecraft:campfire_signal_smoke near 2575\.5 104\.5 2569\.5 within 2\.25 count 0 packets 0$
+bot expect particle minecraft:campfire_cosy_smoke near 2571.5 104.5 2569.5 within 2.25 count 0 packets 0
+await 8 ^\[bot\] did: expect particle minecraft:campfire_cosy_smoke near 2571\.5 104\.5 2569\.5 within 2\.25 count 0 packets 0$
+await-cmd 10 CartCampfireColdNoLoose$ && execute if block 2571 103 2569 minecraft:air unless data entity tester Inventory[{id:"minecraft:beef"}] unless data entity tester Inventory[{id:"minecraft:cooked_beef"}] unless entity @e[type=minecraft:item,x=2564,y=100,z=2567,dx=22,dy=6,dz=11,nbt={Item:{id:"minecraft:beef"}}] unless entity @e[type=minecraft:item,x=2564,y=100,z=2567,dx=22,dy=6,dz=11,nbt={Item:{id:"minecraft:cooked_beef"}}] run say CartCampfireColdNoLoose
+cmd setblock 2575 101 2571 minecraft:redstone_block
+cmd data merge entity @e[type=minecraft:minecart,tag=cart_candidate,limit=1] {Motion:[0.4d,0.0d,0.0d]}
+cmd time query gametime
+await 8 ^The game time is [0-9]+ tick\(s\)$
+cmd tick unfreeze
+await-cmd 12 CartCampfireRealPaidLanding$ && execute if block 2578 102 2570 minecraft:stone if block 2578 103 2570 minecraft:air if block 2581 102 2570 minecraft:slime_block if block 2581 103 2570 minecraft:barrel[facing=up,open=false] if data block 2581 103 2570 Items[{id:"minecraft:copper_ingot",count:3,components:{"minecraft:custom_data":{CartOriginal:81}}}] if block 2581 102 2569 minecraft:slime_block if block 2581 103 2569 minecraft:campfire[lit=true,signal_fire=false,waterlogged=false] if data block 2581 103 2569 Items[{Slot:0b,id:"minecraft:beef",count:1,components:{"minecraft:custom_data":{CartCampfireFood:81}}}] if block 2571 103 2569 minecraft:air run say CartCampfireRealPaidLanding
+cmd tick freeze
+await 8 The game is frozen
+cmd time query gametime
+await 8 ^The game time is [0-9]+ tick\(s\)$
+cmd data get block 2581 103 2569 CookingTimes
+await 8 following block data: \[I; [0-9]+, 0, 0, 0\]$
+cmd data get block 2581 103 2569 CookingTotalTimes
+await 8 following block data: \[I; 600, 0, 0, 0\]$
+await-cmd 8 CartCampfireNoDuplicateAfterLanding$ && execute unless entity @e[type=minecraft:block_display,x=2571,y=102,z=2569,dx=14,dy=2,dz=2] unless entity @e[type=minecraft:item,x=2564,y=100,z=2567,dx=22,dy=6,dz=11,nbt={Item:{id:"minecraft:beef"}}] unless entity @e[type=minecraft:item,x=2564,y=100,z=2567,dx=22,dy=6,dz=11,nbt={Item:{id:"minecraft:copper_ingot"}}] run say CartCampfireNoDuplicateAfterLanding
+cmd tick sprint 620t
+await 45 \[bot\].*commands.tick.sprint.report
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=2581.5,y=103.5,z=2569.5,distance=..3,nbt={Item:{id:"minecraft:cooked_beef",count:1}}]
+cmd execute positioned 2581.5 103.5 2569.5 run tp tester @e[type=minecraft:item,distance=..3,sort=nearest,limit=1,nbt={Item:{id:"minecraft:cooked_beef"}}]
+await 8 \[bot\] teleported to
+cmd tick sprint 18t
+await 15 \[bot\].*commands.tick.sprint.report
+await-cmd 10 CartCampfireOneMealActuallyPicked$ && execute if data entity tester Inventory[{id:"minecraft:cooked_beef",count:1}] unless data block 2581 103 2569 Items[{id:"minecraft:beef"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:cooked_beef"}}] run say CartCampfireOneMealActuallyPicked
+bot quit
+stop
+
+start frozen
+botstart tester
+await 25 \[bot\] joined as tester
+cmd forceload add 2564 2567 2586 2578
+await-cmd 30 CartCampfireFinalColdLoaded$ && execute if loaded 2564 100 2567 if loaded 2586 100 2567 if loaded 2564 105 2578 if loaded 2586 105 2578 run say CartCampfireFinalColdLoaded
+await-cmd 10 CartCampfireFinalCustody$ && execute if block 2581 103 2569 minecraft:campfire[lit=true,signal_fire=false] unless data block 2581 103 2569 Items[{id:"minecraft:beef"}] if data entity tester Inventory[{id:"minecraft:cooked_beef",count:1}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:cooked_beef"}}] if data block 2581 103 2570 Items[{id:"minecraft:copper_ingot",count:3,components:{"minecraft:custom_data":{CartOriginal:81}}}] if block 2571 103 2569 minecraft:air unless entity @e[type=minecraft:block_display,x=2571,y=102,z=2569,dx=14,dy=2,dz=2] run say CartCampfireFinalCustody
+reject-log (?i)panicked|trapped|could not save|\[bot\] error
+bot quit
+stop

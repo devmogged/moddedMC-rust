@@ -487,10 +487,12 @@ impl GantryContraption {
         let anchor = self.anchor();
         let translation = FACES[usize::from(self.gantry_axis)]
             .map(|axis| f64::from(axis) * f64::from(self.offset));
+        let frame = collider::Frame::translated(anchor, translation);
+        self.blocks.tick_campfires(world, frame);
         self.blocks.tick_moving_contacts(
             world,
             crate::mounted_contacts::Owner::Gantry(anchor),
-            collider::Frame::translated(anchor, translation),
+            frame,
             cancelled,
         )
     }
@@ -628,7 +630,7 @@ fn try_assemble(
     if blocks.is_colliding_with_world(world, at(pos, direction, 1), direction, &sources, None) {
         return None;
     }
-    let remove: Vec<_> = blocks.removals(pos, checks)?.collect();
+    let remove: Vec<_> = blocks.removals(world, pos, checks)?.collect();
     let be = kinetics.get_mut(shaft_pos)?;
     be.gantries.push(GantryContraption {
         anchor: [pos.x, pos.y, pos.z],

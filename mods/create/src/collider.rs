@@ -521,6 +521,7 @@ pub fn collide_entities(
     let before = Frame::translated(anchor, before);
     let after = Frame::translated(anchor, after);
     blocks.tick_bells(world, before, after, None);
+    blocks.tick_campfires(world, after);
     collide(world, blocks, before, after);
 }
 
@@ -550,6 +551,7 @@ pub fn collide_rotating(
     let before = Frame::rotating(anchor, axis, before);
     let after = Frame::rotating(anchor, axis, after);
     blocks.tick_bells(world, before, after, None);
+    blocks.tick_campfires(world, after);
     collide(world, blocks, before, after);
 }
 

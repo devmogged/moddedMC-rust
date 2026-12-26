@@ -1,0 +1,256 @@
+# Real survival Schematicannon ultrawarm intrinsic-water output, normal cold in flight, dry normalized controls, live block-drop rule.
+seed 20261210
+area 0 149 0 24 175 45
+gamerules deterministic
+properties save-player-data=true
+config-file ../fixtures/create-cannon/server.toml create/server.toml
+start
+cmd difficulty peaceful
+cmd gamerule minecraft:block_drops true
+cmd gamerule minecraft:random_tick_speed 0
+cmd fill 0 150 0 24 150 45 minecraft:smooth_stone
+cmd fill 0 151 0 24 157 45 minecraft:air
+cmd fill 4 151 6 4 152 6 minecraft:smooth_stone
+cmd fill 10 151 6 10 152 6 minecraft:smooth_stone
+cmd fill 5 151 5 9 152 5 minecraft:glass
+cmd fill 5 151 7 9 152 7 minecraft:glass
+cmd fill 5 151 6 9 152 6 minecraft:water
+cmd setblock 5 151 6 minecraft:kelp[age=7]
+cmd setblock 6 151 6 minecraft:seagrass
+cmd setblock 7 151 6 minecraft:sea_pickle[pickles=2,waterlogged=true]
+cmd setblock 8 151 6 minecraft:oak_stairs[facing=north,half=bottom,shape=straight,waterlogged=true]
+cmd setblock 9 151 6 minecraft:kelp[age=9]
+cmd execute if block 5 151 6 minecraft:kelp[age=7] if block 6 151 6 minecraft:seagrass if block 7 151 6 minecraft:sea_pickle[pickles=2,waterlogged=true] if block 8 151 6 minecraft:oak_stairs[facing=north,half=bottom,shape=straight,waterlogged=true] if block 9 151 6 minecraft:kelp[age=9]
+expect ^Test passed$
+client join
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+cmd item replace entity TestClient hotbar.0 with create:schematic_and_quill[minecraft:custom_data={CannonEvap:1}] 1
+client hotbar_select {"slot":0}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"create:schematic_and_quill",count:1,components:{"minecraft:custom_data":{CannonEvap:1}}}]
+expect ^Test passed$
+client camera {"pos":[4.5,151,3.5],"yaw":0,"pitch":12}
+client look_at {"pos":[4.5,151.5,6.03]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,151,6]}
+client-step 8 use {"ticks":1}
+client camera {"pos":[10.5,151,3.5],"yaw":0,"pitch":12}
+client look_at {"pos":[10.5,151.5,6.03]}
+client assert_result {"pointer":"/target/block_pos","equals":[10,151,6]}
+client-step 8 use {"ticks":1}
+client-step 8 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Schematic Name:"}
+client screen_key {"key":"select_all"}
+client type_text {"text":"Ultrawarm Paid"}
+client screen_key {"key":"enter"}
+client-step 10 wait_ticks {"ticks":8}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"create:schematic",count:1,components:{"minecraft:custom_data":{"create:schematic":{Name:"Ultrawarm Paid",Bounds:[7,1,1],Deployed:0b}}}}] unless data entity TestClient Inventory[{id:"create:schematic_and_quill"}]
+expect ^Test passed$
+cmd execute in minecraft:the_nether run forceload add 0 0 24 45
+tick 2
+cmd execute in minecraft:the_nether if loaded 10 151 41 if loaded 15 151 12
+expect ^Test passed$
+cmd execute in minecraft:the_nether run fill 0 150 0 24 150 45 minecraft:smooth_stone
+cmd execute in minecraft:the_nether run fill 0 151 0 24 157 45 minecraft:air
+cmd execute in minecraft:the_nether run setblock 10 151 41 minecraft:smooth_stone
+cmd execute in minecraft:the_nether run setblock 16 151 41 minecraft:smooth_stone
+cmd execute in minecraft:the_nether run setblock 15 151 41 minecraft:iron_block
+cmd execute in minecraft:the_nether run setblock 15 151 12 minecraft:barrel[facing=north,open=false]
+cmd execute in minecraft:the_nether run tp TestClient 13.5 151 38.5 0 25
+client wait_position {"pos":[13.5,151,38.5],"tolerance":0.2}
+client wait_chunks
+client look_at {"pos":[13.5,150.99,41.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[13,150,41]}
+client assert_result {"pointer":"/target/face","equals":"up"}
+client-step 8 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"create:schematic",count:1,components:{"minecraft:custom_data":{"create:schematic":{Name:"Ultrawarm Paid",Bounds:[7,1,1],Deployed:1b,Anchor:[10,151,41]}}}}]
+expect ^Test passed$
+cmd item replace entity TestClient hotbar.1 with create:schematicannon[minecraft:custom_data={CannonEvap:2}] 1
+client hotbar_select {"slot":1}
+cmd execute in minecraft:the_nether run tp TestClient 14.5 151 9.5 0 20
+client wait_position {"pos":[14.5,151,9.5],"tolerance":0.2}
+client look_at {"pos":[14.5,150.99,12.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[14,150,12]}
+client assert_result {"pointer":"/target/face","equals":"up"}
+client-step 8 use {"ticks":1}
+cmd execute in minecraft:the_nether if block 14 151 12 create:schematicannon unless data entity TestClient Inventory[{id:"create:schematicannon"}]
+expect ^Test passed$
+cmd item replace entity TestClient hotbar.2 with minecraft:kelp[minecraft:custom_data={CannonEvap:11}] 2
+cmd item replace entity TestClient hotbar.6 with minecraft:gunpowder[minecraft:custom_data={CannonEvap:12}] 4
+cmd execute if data entity TestClient Inventory[{Slot:2b,id:"minecraft:kelp",count:2,components:{"minecraft:custom_data":{CannonEvap:11}}}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:gunpowder",count:4,components:{"minecraft:custom_data":{CannonEvap:12}}}]
+expect ^Test passed$
+client hotbar_select {"slot":0}
+cmd execute in minecraft:the_nether run tp TestClient 15.5 151 9.5 0 20
+client wait_position {"pos":[15.5,151,9.5],"tolerance":0.2}
+client look_at {"pos":[15.5,151.5,12.12]}
+client assert_result {"pointer":"/target/block_pos","equals":[15,151,12]}
+client-step 8 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Barrel"}
+client-step 4 slot_click {"slot":56,"button":0}
+client-step 4 slot_click {"slot":1,"button":0}
+client close_screen
+cmd execute in minecraft:the_nether if data block 15 151 12 Items[{Slot:1b,id:"minecraft:kelp",count:2,components:{"minecraft:custom_data":{CannonEvap:11}}}] unless data entity TestClient Inventory[{Slot:2b}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:gunpowder",count:4,components:{"minecraft:custom_data":{CannonEvap:12}}}]
+expect ^Test passed$
+cmd execute in minecraft:the_nether run tp TestClient 14.5 151 9.5 0 20
+client wait_position {"pos":[14.5,151,9.5],"tolerance":0.2}
+client look_at {"pos":[14.5,151.5,12.12]}
+client assert_result {"pointer":"/target/block_pos","equals":[14,151,12]}
+client-step 8 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Schematicannon"}
+client-step 8 screen_click {"label":"Load Held Schematic"}
+cmd execute in minecraft:the_nether if data block 14 151 12 Schematicannon.Schematic unless data entity TestClient Inventory[{id:"create:schematic"}]
+expect ^Test passed$
+client-step 8 screen_click {"label":"Play"}
+client close_screen
+cmd execute in minecraft:the_nether if data block 14 151 12 Schematicannon{Running:1b} if data block 15 151 12 Items[{Slot:1b,id:"minecraft:kelp",count:2,components:{"minecraft:custom_data":{CannonEvap:11}}}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:gunpowder",count:4,components:{"minecraft:custom_data":{CannonEvap:12}}}]
+expect ^Test passed$
+cmd execute in minecraft:the_nether run tp TestClient 15.5 151 9.5 0 20
+client wait_position {"pos":[15.5,151,9.5],"tolerance":0.2}
+client look_at {"pos":[15.5,151.5,12.12]}
+client assert_result {"pointer":"/target/block_pos","equals":[15,151,12]}
+client-step 8 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Barrel"}
+client-step 4 slot_click {"slot":60,"button":0}
+client-step 4 slot_click {"slot":0,"button":0}
+client close_screen
+tick 8
+cmd execute in minecraft:the_nether if data block 15 151 12 Items[{Slot:1b,id:"minecraft:kelp",count:1,components:{"minecraft:custom_data":{CannonEvap:11}}}] if data block 15 151 12 Items[{Slot:0b,id:"minecraft:gunpowder",count:3,components:{"minecraft:custom_data":{CannonEvap:12}}}] if block 11 151 41 minecraft:air unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=24,dy=20,dz=45,nbt={Item:{id:"minecraft:kelp"}}] unless data entity TestClient Inventory[{Slot:6b}] run say KelpFlightActuallyPaid
+expect ^.*KelpFlightActuallyPaid$
+cmd execute in minecraft:the_nether if entity @e[type=minecraft:block_display,x=7,y=151,z=13,dx=12,dy=24,dz=28]
+expect ^Test passed\. Count: 1$
+# Normal cold while the already-paid Kelp has not landed.
+client disconnect
+restart
+cmd execute in minecraft:the_nether run forceload add 0 0 24 45
+client reconnect
+client wait_resource_pack
+client wait_chunks
+tick 40
+cmd execute in minecraft:the_nether if loaded 10 151 41 if loaded 15 151 12
+expect ^Test passed$
+cmd execute in minecraft:the_nether if block 11 151 41 minecraft:air if data block 15 151 12 Items[{Slot:1b,id:"minecraft:kelp",count:1,components:{"minecraft:custom_data":{CannonEvap:11}}}] if data block 15 151 12 Items[{Slot:0b,id:"minecraft:gunpowder",count:3,components:{"minecraft:custom_data":{CannonEvap:12}}}] if entity @e[type=minecraft:item,x=9,y=150,z=39,dx=4,dy=5,dz=4,nbt={Item:{id:"minecraft:kelp",count:1}}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=24,dy=20,dz=45,nbt={Item:{id:"minecraft:kelp",components:{"minecraft:custom_data":{CannonEvap:11}}}}] run say ColdKelpEvaporatedOnce
+expect ^.*ColdKelpEvaporatedOnce$
+cmd execute in minecraft:the_nether if entity @e[type=minecraft:item,x=0,y=149,z=0,dx=24,dy=20,dz=45,nbt={Item:{id:"minecraft:kelp"}}]
+expect ^Test passed\. Count: 1$
+cmd execute in minecraft:the_nether run tp TestClient 11.5 151 41.5 0 20
+client wait_position {"pos":[11.5,151,41.5],"tolerance":0.2}
+client-step 20 wait_ticks {"ticks":18}
+cmd execute if data entity TestClient Inventory[{id:"minecraft:kelp",count:1}] unless data entity TestClient Inventory[{id:"minecraft:kelp",components:{"minecraft:custom_data":{CannonEvap:11}}}]
+expect ^Test passed$
+cmd execute in minecraft:the_nether unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=24,dy=20,dz=45,nbt={Item:{id:"minecraft:kelp"}}]
+expect ^Test passed$
+client hotbar_select {"slot":0}
+cmd execute in minecraft:the_nether run tp TestClient 14.5 151 9.5 0 20
+client wait_position {"pos":[14.5,151,9.5],"tolerance":0.2}
+client look_at {"pos":[14.5,151.5,12.12]}
+client assert_result {"pointer":"/target/block_pos","equals":[14,151,12]}
+client-step 8 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Schematicannon"}
+client-step 8 screen_click {"label":"Pause"}
+client close_screen
+cmd execute in minecraft:the_nether if data block 14 151 12 Schematicannon{Running:0b}
+expect ^Test passed$
+cmd item replace entity TestClient hotbar.3 with minecraft:seagrass[minecraft:custom_data={CannonEvap:22}] 2
+cmd execute in minecraft:the_nether run tp TestClient 15.5 151 9.5 0 20
+client wait_position {"pos":[15.5,151,9.5],"tolerance":0.2}
+client look_at {"pos":[15.5,151.5,12.12]}
+client assert_result {"pointer":"/target/block_pos","equals":[15,151,12]}
+client-step 8 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Barrel"}
+client-step 4 slot_click {"slot":1,"button":0}
+client-step 4 slot_click {"slot":56,"button":0}
+client-step 4 slot_click {"slot":57,"button":0}
+client-step 4 slot_click {"slot":2,"button":0}
+client close_screen
+cmd execute in minecraft:the_nether if data entity TestClient Inventory[{Slot:2b,id:"minecraft:kelp",count:1,components:{"minecraft:custom_data":{CannonEvap:11}}}] if data block 15 151 12 Items[{Slot:2b,id:"minecraft:seagrass",count:2,components:{"minecraft:custom_data":{CannonEvap:22}}}] unless data block 15 151 12 Items[{Slot:1b}] run say MarkedKelpReserveAndSeagrassDeposit
+expect ^.*MarkedKelpReserveAndSeagrassDeposit$
+cmd execute in minecraft:the_nether run tp TestClient 14.5 151 9.5 0 20
+client wait_position {"pos":[14.5,151,9.5],"tolerance":0.2}
+client look_at {"pos":[14.5,151.5,12.12]}
+client assert_result {"pointer":"/target/block_pos","equals":[14,151,12]}
+client-step 8 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Schematicannon"}
+client-step 8 screen_click {"label":"Play"}
+client close_screen
+cmd execute in minecraft:the_nether run tp TestClient 12.5 151 39.5 0 20
+client wait_position {"pos":[12.5,151,39.5],"tolerance":0.2}
+client-step 35 wait_ticks {"ticks":33}
+client assert_sound {"id":"minecraft:block.fire.extinguish"}
+client assert_result {"pointer":"/count","equals":1}
+cmd execute in minecraft:the_nether if block 12 151 41 minecraft:air if data block 15 151 12 Items[{Slot:2b,id:"minecraft:seagrass",count:1,components:{"minecraft:custom_data":{CannonEvap:22}}}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=24,dy=20,dz=45,nbt={Item:{id:"minecraft:seagrass"}}] unless entity @e[type=minecraft:block_display,x=7,y=151,z=13,dx=12,dy=24,dz=28] run say ShearsOnlySeagrassEvaporates
+expect ^.*ShearsOnlySeagrassEvaporates$
+cmd item replace entity TestClient hotbar.4 with minecraft:sea_pickle[minecraft:custom_data={CannonEvap:33}] 3
+cmd item replace entity TestClient hotbar.5 with minecraft:oak_stairs[minecraft:custom_data={CannonEvap:44}] 2
+cmd execute in minecraft:the_nether run tp TestClient 15.5 151 9.5 0 20
+client wait_position {"pos":[15.5,151,9.5],"tolerance":0.2}
+client look_at {"pos":[15.5,151.5,12.12]}
+client assert_result {"pointer":"/target/block_pos","equals":[15,151,12]}
+client-step 8 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Barrel"}
+client-step 4 slot_click {"slot":58,"button":0}
+client-step 4 slot_click {"slot":3,"button":0}
+client-step 4 slot_click {"slot":59,"button":0}
+client-step 4 slot_click {"slot":4,"button":0}
+client close_screen
+tick 55
+cmd execute in minecraft:the_nether if block 13 151 41 minecraft:sea_pickle[pickles=2,waterlogged=false] if block 14 151 41 minecraft:oak_stairs[facing=north,half=bottom,shape=straight,waterlogged=false] if data block 15 151 12 Items[{Slot:3b,id:"minecraft:sea_pickle",count:1,components:{"minecraft:custom_data":{CannonEvap:33}}}] if data block 15 151 12 Items[{Slot:4b,id:"minecraft:oak_stairs",count:1,components:{"minecraft:custom_data":{CannonEvap:44}}}] if block 15 151 41 minecraft:iron_block run say DryNormalizedControlsPaid
+expect ^.*DryNormalizedControlsPaid$
+cmd gamerule minecraft:block_drops false
+cmd gamerule minecraft:block_drops
+expect ^Game rule block_drops is currently set to false$
+cmd item replace entity TestClient hotbar.7 with minecraft:kelp[minecraft:custom_data={CannonEvap:55}] 2
+cmd execute in minecraft:the_nether run tp TestClient 15.5 151 9.5 0 20
+client wait_position {"pos":[15.5,151,9.5],"tolerance":0.2}
+client look_at {"pos":[15.5,151.5,12.12]}
+client assert_result {"pointer":"/target/block_pos","equals":[15,151,12]}
+client-step 8 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Barrel"}
+client-step 4 slot_click {"slot":61,"button":0}
+client-step 4 slot_click {"slot":1,"button":0}
+client close_screen
+cmd execute in minecraft:the_nether run tp TestClient 15.5 151 39.5 0 20
+client wait_position {"pos":[15.5,151,39.5],"tolerance":0.2}
+client-step 40 wait_ticks {"ticks":38}
+client assert_sound {"id":"minecraft:block.fire.extinguish"}
+client assert_result {"pointer":"/count","equals":1}
+cmd execute in minecraft:the_nether if block 11 151 41 minecraft:air if block 12 151 41 minecraft:air if block 13 151 41 minecraft:sea_pickle[pickles=2,waterlogged=false] if block 14 151 41 minecraft:oak_stairs[facing=north,half=bottom,shape=straight,waterlogged=false] if data block 15 151 12 Items[{Slot:3b,id:"minecraft:sea_pickle",count:1,components:{"minecraft:custom_data":{CannonEvap:33}}}] if data block 15 151 12 Items[{Slot:4b,id:"minecraft:oak_stairs",count:1,components:{"minecraft:custom_data":{CannonEvap:44}}}] if block 15 151 41 minecraft:iron_block if data block 15 151 12 Items[{Slot:1b,id:"minecraft:kelp",count:1,components:{"minecraft:custom_data":{CannonEvap:55}}}] if data block 15 151 12 Items[{Slot:2b,id:"minecraft:seagrass",count:1,components:{"minecraft:custom_data":{CannonEvap:22}}}] if data block 15 151 12 Items[{Slot:0b,id:"minecraft:gunpowder",count:1,components:{"minecraft:custom_data":{CannonEvap:12}}}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=24,dy=20,dz=45,nbt={Item:{id:"minecraft:kelp"}}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=24,dy=20,dz=45,nbt={Item:{id:"minecraft:seagrass"}}] unless entity @e[type=minecraft:block_display,x=7,y=151,z=13,dx=12,dy=24,dz=28] if data block 14 151 12 Schematicannon{Finished:1b,Running:0b,EmptySchematics:1} run say NoDropsRulePaid
+expect ^.*NoDropsRulePaid$
+cmd gamerule minecraft:block_drops true
+cmd gamerule minecraft:block_drops
+expect ^Game rule block_drops is currently set to true$
+cmd execute in minecraft:the_nether run tp TestClient 14.5 151 9.5 0 20
+client wait_position {"pos":[14.5,151,9.5],"tolerance":0.2}
+client look_at {"pos":[14.5,151.5,12.12]}
+client assert_result {"pointer":"/target/block_pos","equals":[14,151,12]}
+client-step 8 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Schematicannon"}
+client-step 8 screen_click {"label":"Take Empty Schematic"}
+client close_screen
+cmd execute in minecraft:the_nether if data entity TestClient Inventory[{id:"create:empty_schematic",count:1}] if data block 14 151 12 Schematicannon{EmptySchematics:0}
+expect ^Test passed$
+client disconnect
+restart
+cmd execute in minecraft:the_nether run forceload add 0 0 24 45
+client reconnect
+client wait_resource_pack
+client wait_chunks
+tick 20
+cmd execute in minecraft:the_nether if block 11 151 41 minecraft:air if block 12 151 41 minecraft:air if block 13 151 41 minecraft:sea_pickle[pickles=2,waterlogged=false] if block 14 151 41 minecraft:oak_stairs[facing=north,half=bottom,shape=straight,waterlogged=false] if data block 15 151 12 Items[{Slot:3b,id:"minecraft:sea_pickle",count:1,components:{"minecraft:custom_data":{CannonEvap:33}}}] if data block 15 151 12 Items[{Slot:4b,id:"minecraft:oak_stairs",count:1,components:{"minecraft:custom_data":{CannonEvap:44}}}] if block 15 151 41 minecraft:iron_block if data block 15 151 12 Items[{Slot:1b,id:"minecraft:kelp",count:1,components:{"minecraft:custom_data":{CannonEvap:55}}}] if data block 15 151 12 Items[{Slot:2b,id:"minecraft:seagrass",count:1,components:{"minecraft:custom_data":{CannonEvap:22}}}] if data block 15 151 12 Items[{Slot:0b,id:"minecraft:gunpowder",count:1,components:{"minecraft:custom_data":{CannonEvap:12}}}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=24,dy=20,dz=45,nbt={Item:{id:"minecraft:kelp"}}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=24,dy=20,dz=45,nbt={Item:{id:"minecraft:seagrass"}}] unless entity @e[type=minecraft:block_display,x=7,y=151,z=13,dx=12,dy=24,dz=28] if data block 14 151 12 Schematicannon{Finished:1b,Running:0b,EmptySchematics:0} run say FinalColdNoSecondEvaporation
+expect ^.*FinalColdNoSecondEvaporation$
+cmd execute if data entity TestClient Inventory[{Slot:2b,id:"minecraft:kelp",count:1,components:{"minecraft:custom_data":{CannonEvap:11}}}] if data entity TestClient Inventory[{id:"minecraft:kelp",count:1}] if data entity TestClient Inventory[{id:"create:empty_schematic",count:1}]
+expect ^Test passed$
+cmd clear TestClient minecraft:kelp 0
+expect ^Found 2 matching item\(s\) on player TestClient$
+client assert_no_render_errors
+client disconnect
+stop

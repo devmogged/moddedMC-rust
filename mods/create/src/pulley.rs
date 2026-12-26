@@ -370,7 +370,7 @@ impl RopePulley {
         ) else {
             return false;
         };
-        let Some(removals) = blocks.removals(anchor, checks) else {
+        let Some(removals) = blocks.removals(world, anchor, checks) else {
             return false;
         };
         let rope_length = if is_elevator { 0 } else { initial };
@@ -633,10 +633,13 @@ impl RopePulley {
     }
 
     fn update_moving_contacts(&mut self, world: World<'_>, pos: Pos, cancelled: bool) -> bool {
+        let frame =
+            collider::Frame::translated(below(pos, 1), [0.0, -f64::from(self.data.offset), 0.0]);
+        self.data.blocks.tick_campfires(world, frame);
         self.data.blocks.tick_moving_contacts(
             world,
             crate::mounted_contacts::Owner::RopePulley(pos),
-            collider::Frame::translated(below(pos, 1), [0.0, -f64::from(self.data.offset), 0.0]),
+            frame,
             cancelled,
         )
     }
@@ -763,10 +766,13 @@ impl RopePulley {
             motion.trigger_contact(world, states, arrival_floor, true);
         }
         let floor_changed = motion.report_floor(world, states, floor_y, links);
+        let frame =
+            collider::Frame::translated(below(pos, 1), [0.0, -f64::from(self.data.offset), 0.0]);
+        self.data.blocks.tick_campfires(world, frame);
         let bell_changed = self.data.blocks.tick_bells(
             world,
             collider::Frame::translated(below(pos, 1), [0.0, -f64::from(before), 0.0]),
-            collider::Frame::translated(below(pos, 1), [0.0, -f64::from(self.data.offset), 0.0]),
+            frame,
             Some(!motion.arrived),
         );
         let crossed_block = (0.5 - before).floor() != (0.5 - self.data.offset).floor();

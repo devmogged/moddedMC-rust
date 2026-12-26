@@ -703,7 +703,7 @@ impl MechanicalPiston {
             return false;
         }
         let anchor = piston.at(base, initial);
-        let Some(removals) = contraption.blocks.removals(anchor, checks) else {
+        let Some(removals) = contraption.blocks.removals(world, anchor, checks) else {
             return false;
         };
         let remove: Vec<_> = removals

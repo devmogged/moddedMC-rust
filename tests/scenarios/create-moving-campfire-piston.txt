@@ -1,0 +1,126 @@
+# -Seed 20261210
+# Actual translated ordinary Campfire actor with real paid native cooking image.
+# Move away from the source, retain that image over warm and cold slow motion,
+# then land into real source water with the release's lit=false wet state.
+mods target/mods/create.mmc
+start
+cmd difficulty peaceful
+botstart tester
+await 25 \[bot\] joined as tester
+cmd forceload add 2330 2336 2355 2346
+await-cmd 30 CampfirePistonArenaLoaded$ && execute if loaded 2330 98 2336 if loaded 2355 106 2336 if loaded 2330 98 2346 if loaded 2355 106 2346 run say CampfirePistonArenaLoaded
+cmd fill 2330 99 2336 2355 106 2346 minecraft:air
+cmd fill 2330 98 2336 2355 98 2346 minecraft:stone
+cmd setblock 2340 100 2340 create:creative_motor[facing=up]
+await-cmd 8 at 2340 100 2340 Speed=16\b && kinetics 2340 100 2340
+cmd kinetics 2340 100 2340 0
+await-cmd 8 at 2340 100 2340 Speed=0\b && kinetics 2340 100 2340
+cmd setblock 2340 101 2340 create:sticky_mechanical_piston[axis_along_first=true,facing=east,state=retracted]
+cmd fill 2332 101 2340 2339 101 2340 create:piston_extension_pole[facing=east,waterlogged=false]
+cmd setblock 2341 101 2340 minecraft:slime_block
+cmd setblock 2341 101 2342 minecraft:stone
+cmd setblock 2346 99 2342 minecraft:stone
+cmd tp tester 2341.5 102 2342.5 180 35
+await 8 \[bot\] teleported to .*2341\.5.*2342\.5
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with minecraft:campfire
+await 8 Replaced a slot on tester
+bot hotbar 0
+await-cmd 10 CampfirePistonActualShellPayer$ && execute if entity @a[name=tester,gamemode=survival] if data entity tester {SelectedItemSlot:0} if data entity tester Inventory[{Slot:0b,id:"minecraft:campfire",count:1}] if block 2341 101 2340 minecraft:slime_block if block 2341 102 2340 minecraft:air run say CampfirePistonActualShellPayer
+bot use 2341 101 2340 up
+await 8 ^\[bot\] did: use 2341 101 2340 up$
+await-cmd 10 CampfirePistonPlacedBySurvival$ && execute if block 2341 102 2340 minecraft:campfire[lit=true,signal_fire=false,waterlogged=false] unless data entity tester Inventory[{id:"minecraft:campfire"}] unless data block 2341 102 2340 Items[0] run say CampfirePistonPlacedBySurvival
+cmd tick freeze
+await 8 The game is frozen
+cmd item replace entity tester hotbar.1 with minecraft:beef[minecraft:custom_data={PistonCampfireFood:91}]
+await 8 Replaced a slot on tester
+bot hotbar 1
+await-cmd 10 CampfirePistonActualFoodPayer$ && execute if data entity tester {SelectedItemSlot:1} if data entity tester Inventory[{Slot:1b,id:"minecraft:beef",count:1,components:{"minecraft:custom_data":{PistonCampfireFood:91}}}] run say CampfirePistonActualFoodPayer
+bot use 2341 102 2340 south
+await 8 ^\[bot\] did: use 2341 102 2340 south$
+await-cmd 10 CampfirePistonFoodActuallyPaid$ && execute if data block 2341 102 2340 Items[{Slot:0b,id:"minecraft:beef",count:1,components:{"minecraft:custom_data":{PistonCampfireFood:91}}}] unless data entity tester Inventory[{id:"minecraft:beef"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:beef"}}] run say CampfirePistonFoodActuallyPaid
+cmd data get block 2341 102 2340 CookingTimes
+await 8 following block data: \[I; 0, 0, 0, 0\]$
+cmd tp tester 2346.5 100 2342.5 180 0
+await 8 \[bot\] teleported to .*2346\.5.*2342\.5
+cmd setblock 2341 101 2342 minecraft:air
+cmd kinetics 2340 100 2340 -32
+await-cmd 8 at 2340 100 2340 Speed=-32\b && kinetics 2340 100 2340
+cmd time query gametime
+await 8 ^The game time is [0-9]+ tick\(s\)$
+cmd tick sprint 80t
+await 30 \[bot\].*commands.tick.sprint.report
+cmd time query gametime
+await 8 ^The game time is [0-9]+ tick\(s\)$
+await-cmd 15 CampfirePistonActuallyTranslated$ && execute if block 2340 101 2340 create:sticky_mechanical_piston[facing=east,state=moving] if block 2341 102 2340 minecraft:air if entity @e[type=minecraft:block_display,x=2344,y=101,z=2340,dx=3,dy=2,dz=1] if data block 2340 101 2340 Piston.Contraption.Blocks.BlockList[{Data:{Items:[{Slot:0b,id:"minecraft:beef",count:1,components:{"minecraft:custom_data":{PistonCampfireFood:91}}}]}}] run say CampfirePistonActuallyTranslated
+cmd data get block 2340 101 2340 Piston.Contraption.Blocks.BlockList[{Data:{Items:[{id:"minecraft:beef"}]}}].Data.CookingTimes
+await 8 following block data: \[I; [0-9]+, 0, 0, 0\]$
+cmd data get block 2340 101 2340 Piston.Contraption.Blocks.BlockList[{Data:{Items:[{id:"minecraft:beef"}]}}].Data.CookingTotalTimes
+await 8 following block data: \[I; 600, 0, 0, 0\]$
+cmd kinetics 2340 100 2340 -1
+await-cmd 8 at 2340 100 2340 Speed=-1\b && kinetics 2340 100 2340
+bot particles-clear
+await 8 ^\[bot\] did: particles-clear$
+cmd time query gametime
+await 8 ^The game time is [0-9]+ tick\(s\)$
+cmd tick sprint 128t
+await 30 \[bot\].*commands.tick.sprint.report
+cmd time query gametime
+await 8 ^The game time is [0-9]+ tick\(s\)$
+bot expect particle minecraft:campfire_cosy_smoke near 2346.5 103.5 2340.5 within 2.25 count 0 offset 0 0.07 0 speed 1 1 1 within 0.0001
+await 8 ^\[bot\] did: expect particle minecraft:campfire_cosy_smoke near 2346\.5 103\.5 2340\.5 within 2\.25 count 0 offset 0 0\.07 0 speed 1 1 1 within 0\.0001$
+bot expect particle minecraft:campfire_signal_smoke near 2346.5 103.5 2340.5 within 2.25 count 0 packets 0
+await 8 ^\[bot\] did: expect particle minecraft:campfire_signal_smoke near 2346\.5 103\.5 2340\.5 within 2\.25 count 0 packets 0$
+bot expect particle minecraft:campfire_cosy_smoke near 2341.5 103.5 2340.5 within 2.25 count 0 packets 0
+await 8 ^\[bot\] did: expect particle minecraft:campfire_cosy_smoke near 2341\.5 103\.5 2340\.5 within 2\.25 count 0 packets 0$
+cmd data get block 2340 101 2340 Piston.Contraption.Blocks.BlockList[{Data:{Items:[{id:"minecraft:beef"}]}}].Data.CookingTimes
+await 8 following block data: \[I; [0-9]+, 0, 0, 0\]$
+bot quit
+stop
+
+start frozen
+botstart tester
+await 25 \[bot\] joined as tester
+cmd forceload add 2330 2336 2355 2346
+await-cmd 30 CampfirePistonColdLoaded$ && execute if loaded 2330 98 2336 if loaded 2355 106 2336 if loaded 2330 98 2346 if loaded 2355 106 2346 run say CampfirePistonColdLoaded
+await-cmd 12 CampfirePistonColdExactImage$ && execute if block 2340 101 2340 create:sticky_mechanical_piston[facing=east,state=moving] if block 2341 102 2340 minecraft:air if data block 2340 101 2340 Piston.Contraption.Blocks.BlockList[{Data:{Items:[{Slot:0b,id:"minecraft:beef",count:1,components:{"minecraft:custom_data":{PistonCampfireFood:91}}}]}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:beef"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:cooked_beef"}}] run say CampfirePistonColdExactImage
+cmd data get block 2340 101 2340 Piston.Contraption.Blocks.BlockList[{Data:{Items:[{id:"minecraft:beef"}]}}].Data.CookingTimes
+await 8 following block data: \[I; [0-9]+, 0, 0, 0\]$
+bot particles-clear
+await 8 ^\[bot\] did: particles-clear$
+cmd time query gametime
+await 8 ^The game time is [0-9]+ tick\(s\)$
+cmd tick sprint 128t
+await 30 \[bot\].*commands.tick.sprint.report
+cmd time query gametime
+await 8 ^The game time is [0-9]+ tick\(s\)$
+bot expect particle minecraft:campfire_cosy_smoke near 2346.5 103.5 2340.5 within 2.25 count 0 offset 0 0.07 0 speed 1 1 1 within 0.0001
+await 8 ^\[bot\] did: expect particle minecraft:campfire_cosy_smoke near 2346\.5 103\.5 2340\.5 within 2\.25 count 0 offset 0 0\.07 0 speed 1 1 1 within 0\.0001$
+bot expect particle minecraft:campfire_signal_smoke near 2346.5 103.5 2340.5 within 2.25 count 0 packets 0
+await 8 ^\[bot\] did: expect particle minecraft:campfire_signal_smoke near 2346\.5 103\.5 2340\.5 within 2\.25 count 0 packets 0$
+cmd data get block 2340 101 2340 Piston.Contraption.Blocks.BlockList[{Data:{Items:[{id:"minecraft:beef"}]}}].Data.CookingTimes
+await 8 following block data: \[I; [0-9]+, 0, 0, 0\]$
+cmd setblock 2349 102 2340 minecraft:water[level=0]
+await-cmd 8 CampfirePistonActualSourceWater$ && execute if block 2349 102 2340 minecraft:water[level=0] if block 2340 101 2340 create:sticky_mechanical_piston[facing=east,state=moving] run say CampfirePistonActualSourceWater
+cmd kinetics 2340 100 2340 -128
+await-cmd 8 at 2340 100 2340 Speed=-128\b && kinetics 2340 100 2340
+cmd tick sprint 16t
+await 15 \[bot\].*commands.tick.sprint.report
+await-cmd 15 CampfirePistonWaterloggedLanding$ && execute if block 2340 101 2340 create:sticky_mechanical_piston[facing=east,state=extended] if block 2341 102 2340 minecraft:air if block 2349 101 2340 minecraft:slime_block if block 2349 102 2340 minecraft:campfire[lit=false,signal_fire=false,waterlogged=true] if data block 2349 102 2340 Items[{Slot:0b,id:"minecraft:beef",count:1,components:{"minecraft:custom_data":{PistonCampfireFood:91}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:beef"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:cooked_beef"}}] run say CampfirePistonWaterloggedLanding
+cmd data get block 2349 102 2340 CookingTimes
+await 8 following block data: \[I; [0-9]+, 0, 0, 0\]$
+cmd tick sprint 200t
+await 30 \[bot\].*commands.tick.sprint.report
+await-cmd 10 CampfirePistonDousedDidNotCook$ && execute if block 2349 102 2340 minecraft:campfire[lit=false,waterlogged=true] if data block 2349 102 2340 Items[{Slot:0b,id:"minecraft:beef",count:1,components:{"minecraft:custom_data":{PistonCampfireFood:91}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:cooked_beef"}}] unless data entity tester Inventory[{id:"minecraft:beef"}] run say CampfirePistonDousedDidNotCook
+bot quit
+stop
+
+start frozen
+botstart tester
+await 25 \[bot\] joined as tester
+cmd forceload add 2330 2336 2355 2346
+await-cmd 30 CampfirePistonFinalColdLoaded$ && execute if loaded 2330 98 2336 if loaded 2355 106 2336 if loaded 2330 98 2346 if loaded 2355 106 2346 run say CampfirePistonFinalColdLoaded
+await-cmd 10 CampfirePistonFinalWetPaidCustody$ && execute if block 2349 102 2340 minecraft:campfire[lit=false,waterlogged=true] if data block 2349 102 2340 Items[{Slot:0b,id:"minecraft:beef",count:1,components:{"minecraft:custom_data":{PistonCampfireFood:91}}}] if block 2341 102 2340 minecraft:air unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:beef"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:cooked_beef"}}] unless data entity tester Inventory[{id:"minecraft:beef"}] run say CampfirePistonFinalWetPaidCustody
+reject-log (?i)panicked|trapped|could not save|\[bot\] error
+bot quit
+stop

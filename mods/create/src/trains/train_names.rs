@@ -271,7 +271,10 @@ pub(crate) fn click(player: &Player<'_>, action: &str) {
                     edit,
                     session.train.as_ref().map(|(id, _)| *id),
                 ) {
-                    Ok(()) => return true,
+                    // Consume acknowledges a queued gesture, not a finished assembly.
+                    Ok(moddedmc_api::interaction::BlockUseResult::Success
+                        | moddedmc_api::interaction::BlockUseResult::Consume) => return true,
+                    Ok(_) => return false,
                     Err(reason) => {
                         player.action_bar(reason);
                         return false;

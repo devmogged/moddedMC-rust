@@ -1,0 +1,239 @@
+# Same paid active Campfire body as Native. Actual stock Survival placement,
+# raw cooking payment and cold recovery; a real peer operates the released
+# filter while TestClient observes genuine rendered particle events.
+seed 20261210
+area -8 147 -8 10 175 8
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd forceload add -7 -7 9 7
+tick 4
+cmd execute if loaded -7 149 -7 if loaded 9 149 -7 if loaded -7 149 7 if loaded 9 149 7 run say CampfireStockLoaded
+expect \bCampfireStockLoaded$
+cmd fill -7 150 -7 9 174 7 minecraft:air
+cmd fill -7 149 -7 9 149 7 minecraft:smooth_stone
+cmd setblock 0 149 0 create:creative_motor[facing=up]
+tick 10
+cmd kinetics 0 149 0 0
+expect ^create:creative_motor.*at 0 149 0 Speed=0\b
+cmd setblock 0 150 0 create:mechanical_bearing[facing=up]
+cmd fill -3 151 0 3 151 0 minecraft:slime_block
+cmd fill 0 151 1 0 151 3 minecraft:slime_block
+cmd fill -3 152 0 -3 154 0 minecraft:slime_block
+cmd setblock -3 155 0 minecraft:hay_block[axis=y]
+cmd fill 0 152 3 0 163 3 minecraft:slime_block
+cmd setblock 0 152 0 create:contraption_controls[facing=north,open=false,virtual=false,waterlogged=false]
+cmd setblock 5 151 0 minecraft:stone
+cmd setblock -6 155 0 minecraft:stone
+cmd setblock 0 163 6 minecraft:stone
+client join
+client wait_resource_pack
+cmd tp TestClient 5.5 152 0.5 90 30
+client wait_position {"pos":[5.5,152,0.5],"tolerance":0.4}
+client wait_chunks
+cmd gamemode survival TestClient
+cmd item replace entity TestClient hotbar.0 with minecraft:campfire 3
+cmd item replace entity TestClient hotbar.1 with minecraft:soul_campfire
+cmd item replace entity TestClient hotbar.2 with minecraft:diamond_shovel
+cmd item replace entity TestClient hotbar.3 with minecraft:beef[minecraft:custom_data={CampfireActorProof:41}]
+client hotbar_select {"slot":0}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"minecraft:campfire",count:3}] run say CampfireStockRegularPayer
+expect \bCampfireStockRegularPayer$
+client look_at {"pos":[3.5,151.99,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[3,151,0]}
+client-step 8 use {"ticks":1}
+cmd execute if block 3 152 0 minecraft:campfire[lit=true,signal_fire=false,waterlogged=false] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:campfire",count:2}] run say CampfireStockNormalPaid
+expect \bCampfireStockNormalPaid$
+cmd tp TestClient 0.5 164 6.5 180 30
+client wait_position {"pos":[0.5,164,6.5],"tolerance":0.4}
+client wait_chunks
+client look_at {"pos":[0.5,163.99,3.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,163,3]}
+client-step 8 use {"ticks":1}
+cmd execute if block 0 164 3 minecraft:campfire[lit=true,signal_fire=false,waterlogged=false] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:campfire",count:1}] run say CampfireStockSecondPaid
+expect \bCampfireStockSecondPaid$
+client hotbar_select {"slot":2}
+client look_at {"pos":[0.5,164.28,3.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,164,3]}
+client-step 8 use {"ticks":1}
+cmd execute if block 0 164 3 minecraft:campfire[lit=false] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:diamond_shovel",components:{"minecraft:damage":1}}] run say CampfireStockDoused
+expect \bCampfireStockDoused$
+cmd tp TestClient -5.5 156 0.5 -90 30
+client wait_position {"pos":[-5.5,156,0.5],"tolerance":0.4}
+client wait_chunks
+client hotbar_select {"slot":1}
+client look_at {"pos":[-2.5,155.99,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[-3,155,0]}
+client-step 8 use {"ticks":1}
+cmd execute if block -3 156 0 minecraft:soul_campfire[lit=true,signal_fire=true,waterlogged=false] unless data entity TestClient Inventory[{Slot:1b}] run say CampfireStockSignalPaid
+expect \bCampfireStockSignalPaid$
+bot join Builder
+cmd gamemode survival Builder
+cmd tp Builder 0.5 152 2.5 180 5
+bot Builder await-teleport
+cmd item replace entity Builder hotbar.0 with minecraft:campfire
+bot Builder hotbar 0
+bot Builder use 0 152 0 up main 0.5 0.875 0.34375
+cmd data get block 0 152 0 Filter.id
+expect following block data: "minecraft:campfire"$
+cmd execute if data entity Builder Inventory[{Slot:0b,id:"minecraft:campfire",count:1}] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:campfire",count:1}] run say CampfireStockFilterUnspent
+expect \bCampfireStockFilterUnspent$
+bot Builder hotbar 1
+bot Builder use 0 152 0 south
+cmd data get block 0 152 0 Disabled
+expect following block data: 1b$
+cmd tp TestClient 5.5 152 0.5 90 10
+client wait_position {"pos":[5.5,152,0.5],"tolerance":0.4}
+client wait_chunks
+client hotbar_select {"slot":3}
+client look_at {"pos":[3.5,152.3,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[3,152,0]}
+client-step 8 use {"ticks":1}
+cmd execute if data block 3 152 0 Items[{Slot:0b,id:"minecraft:beef",count:1,components:{"minecraft:custom_data":{CampfireActorProof:41}}}] unless data entity TestClient Inventory[{Slot:3b}] run say CampfireStockFoodPaid
+expect \bCampfireStockFoodPaid$
+cmd data get block 3 152 0 CookingTimes
+expect following block data: \[I; [0-9]+, 0, 0, 0\]$
+cmd tp TestClient 6.5 150 0.5 90 -18
+client wait_position {"pos":[6.5,150,0.5],"tolerance":0.4}
+client look_at {"pos":[0.5,155.5,0.5]}
+cmd tp Builder 6.5 150 1.5 90 0
+bot Builder await-teleport
+cmd setblock 5 151 0 minecraft:air
+cmd setblock -6 155 0 minecraft:air
+cmd setblock 0 163 6 minecraft:air
+cmd kinetics 0 149 0 16
+expect ^create:creative_motor.*at 0 149 0 Speed=16\b
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+tick 1
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if block 3 152 0 minecraft:air if block -3 156 0 minecraft:air if block 0 164 3 minecraft:air if block 0 152 0 minecraft:air if data block 0 150 0 Bearing{Running:1b} run say CampfireStockCaptured
+expect \bCampfireStockCaptured$
+cmd execute if data block 0 150 0 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:campfire",Items:[{Slot:0b,id:"minecraft:beef",count:1,components:{"minecraft:custom_data":{CampfireActorProof:41}}}],CookingTotalTimes:[I;600,0,0,0]}}] run say CampfireStockCookingWarm
+expect \bCampfireStockCookingWarm$
+cmd data get block 0 150 0 Bearing.Contraption.Blocks.BlockList[{Data:{Items:[{id:"minecraft:beef"}]}}].Data.CookingTimes
+expect following block data: \[I; [0-9]+, 0, 0, 0\]$
+client wait_ticks {"ticks":2}
+bot Builder particles-clear
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client-step 75 wait_ticks {"ticks":75}
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client assert_particle {"id":"minecraft:campfire_cosy_smoke","count":0}
+bot Builder expect particle minecraft:campfire_cosy_smoke near 0.5 153.5 0.5 within 4.2 count 0 packets 0
+bot Builder particles-clear
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client wait_ticks {"ticks":1}
+tick 375
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client assert_particle {"id":"minecraft:campfire_signal_smoke"}
+bot Builder expect particle minecraft:campfire_signal_smoke near 3.5 157.5 0.5 within 2.25 count 0 offset 0 0.07 0 speed 1 1 1 within 0.0001
+bot Builder expect particle minecraft:campfire_signal_smoke near 0.5 165.5 0.5 within 4.2 count 0 packets 0
+client screenshot {"name":"moving-signal-campfire","hide_hud":true}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+cmd forceload add -7 -7 9 7
+cmd tp TestClient 6.5 150 0.5 90 -18
+client wait_position {"pos":[6.5,150,0.5],"tolerance":0.4}
+client wait_chunks
+client look_at {"pos":[0.5,155.5,0.5]}
+cmd execute if loaded -7 149 -7 if loaded 9 149 -7 if loaded -7 149 7 if loaded 9 149 7 if block 3 152 0 minecraft:air if block -3 156 0 minecraft:air if block 0 164 3 minecraft:air if data block 0 150 0 Bearing{Running:1b} if data block 0 150 0 Bearing.Contraption.Blocks.BlockList[{Data:{Items:[{id:"minecraft:beef",count:1,components:{"minecraft:custom_data":{CampfireActorProof:41}}}]}}] run say CampfireStockColdLoaded
+expect \bCampfireStockColdLoaded$
+cmd data get block 0 150 0 Bearing.Contraption.Blocks.BlockList[{Data:{Items:[{id:"minecraft:beef"}]}}].Data.CookingTimes
+expect following block data: \[I; [0-9]+, 0, 0, 0\]$
+cmd data get block 0 150 0 Bearing.Contraption.Blocks.DisabledActors[0].id
+expect following block data: "minecraft:campfire"$
+bot join Builder
+cmd tp Builder 6.5 150 1.5 90 0
+bot Builder await-teleport
+bot Builder particles-clear
+client wait_ticks {"ticks":2}
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client-step 75 wait_ticks {"ticks":75}
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client assert_particle {"id":"minecraft:campfire_cosy_smoke","count":0}
+bot Builder expect particle minecraft:campfire_cosy_smoke near 0.5 153.5 0.5 within 4.2 count 0 packets 0
+bot Builder particles-clear
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client wait_ticks {"ticks":1}
+tick 375
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client assert_particle {"id":"minecraft:campfire_signal_smoke"}
+bot Builder expect particle minecraft:campfire_signal_smoke near 3.5 157.5 0.5 within 2.25 count 0 offset 0 0.07 0 speed 1 1 1 within 0.0001
+cmd tp Builder 0.5 154 0.5 0 90
+bot Builder await-teleport
+bot Builder hotbar 1
+cmd execute if entity Builder[nbt={SelectedItemSlot:1}] unless data entity Builder Inventory[{Slot:1b}] run say CampfireStockColdEmptyHand
+expect \bCampfireStockColdEmptyHand$
+bot Builder expect entity minecraft:block_display near 0.5 152.5 0.5 within 0.05
+bot Builder use-display 0.5 152.5 0.5
+cmd data get block 0 150 0 Bearing.Contraption.Blocks.DisabledActors
+expect Found no elements matching Bearing.Contraption.Blocks.DisabledActors
+cmd tp Builder 6.5 150 1.5 90 0
+bot Builder await-teleport
+bot Builder particles-clear
+client wait_ticks {"ticks":2}
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client wait_ticks {"ticks":1}
+tick 375
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client assert_particle {"id":"minecraft:campfire_cosy_smoke"}
+bot Builder expect particle minecraft:campfire_cosy_smoke near -2.5 153.5 0.5 within 2.25 count 0 offset 0 0.07 0 speed 1 1 1 within 0.0001
+bot Builder expect particle minecraft:campfire_signal_smoke near 3.5 157.5 0.5 within 2.25 count 0 offset 0 0.07 0 speed 1 1 1 within 0.0001
+bot Builder expect particle minecraft:campfire_cosy_smoke near 0.5 165.5 0.5 within 4.2 count 0 packets 0
+bot Builder expect particle minecraft:campfire_signal_smoke near 0.5 165.5 0.5 within 4.2 count 0 packets 0
+client screenshot {"name":"moving-both-smoke-types","hide_hud":true}
+cmd data get block 0 150 0 Bearing.Contraption.Blocks.BlockList[{Data:{Items:[{id:"minecraft:beef"}]}}].Data.CookingTimes
+expect following block data: \[I; [0-9]+, 0, 0, 0\]$
+cmd kinetics 0 149 0 0
+expect ^create:creative_motor.*at 0 149 0 Speed=0\b
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+tick 1
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if block 3 152 0 minecraft:campfire[lit=true,signal_fire=false] if block -3 156 0 minecraft:soul_campfire[lit=true,signal_fire=true] if block 0 164 3 minecraft:campfire[lit=false] if data block 3 152 0 Items[{Slot:0b,id:"minecraft:beef",count:1,components:{"minecraft:custom_data":{CampfireActorProof:41}}}] if data block 0 150 0 Bearing{Running:0b} unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:beef"}}] run say CampfireStockLandedPaid
+expect \bCampfireStockLandedPaid$
+cmd data get block 3 152 0 CookingTimes
+expect following block data: \[I; [0-9]+, 0, 0, 0\]$
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+tick 620
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute positioned 3.5 152.5 0.5 if entity @e[type=minecraft:item,distance=..3,nbt={Item:{id:"minecraft:cooked_beef",count:1}}]
+expect ^Test passed\. Count: 1$
+cmd execute positioned 3.5 152.5 0.5 run tp TestClient @e[type=minecraft:item,distance=..3,sort=nearest,limit=1,nbt={Item:{id:"minecraft:cooked_beef"}}]
+client-step 18 wait_ticks {"ticks":18}
+cmd execute if data entity TestClient Inventory[{id:"minecraft:cooked_beef",count:1}] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:campfire",count:1}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:cooked_beef"}}] unless data block 3 152 0 Items[{id:"minecraft:beef"}] run say CampfireStockPickedMeal
+expect \bCampfireStockPickedMeal$
+client assert_no_render_errors
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+cmd forceload add -7 -7 9 7
+cmd tp TestClient 6.5 150 0.5 90 -18
+client wait_position {"pos":[6.5,150,0.5],"tolerance":0.4}
+client wait_chunks
+cmd execute if loaded -7 149 -7 if loaded 9 149 -7 if loaded -7 149 7 if loaded 9 149 7 if data entity TestClient Inventory[{id:"minecraft:cooked_beef",count:1}] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:campfire",count:1}] if block 3 152 0 minecraft:campfire[lit=true,signal_fire=false] if block -3 156 0 minecraft:soul_campfire[lit=true,signal_fire=true] if block 0 164 3 minecraft:campfire[lit=false] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:cooked_beef"}}] run say CampfireStockFinalCustody
+expect \bCampfireStockFinalCustody$
+client assert_no_render_errors
+client disconnect
+stop

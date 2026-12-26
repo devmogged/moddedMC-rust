@@ -2706,6 +2706,9 @@ pub struct BlockWorldV1 {
     /// Its existing occupants are released normally without a raider after payment.
     pub bottle_full_beehive:
         unsafe extern "C" fn(WorldRef, Pos, u32, HiveBottlePayment, *mut std::ffi::c_void) -> bool,
+    /// Read-only identity of the host's ordinary serial content tick, excluding
+    /// owner-lent nested callbacks and pure foreign proposals.
+    pub in_serial_content_tick: unsafe extern "C" fn(WorldRef) -> bool,
 }
 
 /// Synchronous local container payment; false refuses the world action.
@@ -2716,6 +2719,8 @@ fn block_world_entity_ticking_layout() {
     use std::mem::offset_of;
     assert_eq!(offset_of!(BlockWorldV1, ring_bell), 840);
     assert_eq!(offset_of!(BlockWorldV1, entity_ticking), 848);
+    assert_eq!(offset_of!(BlockWorldV1, bottle_full_beehive), 864);
+    assert_eq!(offset_of!(BlockWorldV1, in_serial_content_tick), 872);
 }
 
 pub const MAX_SURFACE_MAP_COLORS: usize = 512;
@@ -9293,6 +9298,45 @@ pub struct ArchiveDropsV1 {
         *const OutputCellGuard,
     ) -> bool,
 }
+
+/// A paid machine's proposed block that will evaporate, not replace its target.
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct EvaporatedBlockSite {
+    pub carrier: Pos,
+    pub target: Pos,
+    pub expected: u32,
+    pub proposed: u32,
+}
+
+/// Optional extension of archive-drops v1; v2 and v3 retain their original layouts.
+#[repr(C)]
+pub struct ArchiveDropsV1Evaporation {
+    pub base: ArchiveDropsV1,
+    /// Read-only admission, before the machine pays. Only ordinary same-owner
+    /// serial content ticks and loaded, eligible vanilla intrinsic-water states.
+    pub admit_evaporation: unsafe extern "C" fn(WorldRef, *const EvaporatedBlockSite) -> bool,
+    /// Retire the paid archive with actorless native evaporation loot, respecting
+    /// the live block-drop rule. Both target and carrier are exact unchanged
+    /// preimages; no caller-supplied drops, terrain write or half settlement.
+    pub settle_evaporation: unsafe extern "C" fn(
+        WorldRef,
+        *const EvaporatedBlockSite,
+        *const OutputArchiveEdit,
+        *const OutputCellGuard,
+    ) -> bool,
+}
+
+const _: () = {
+    assert!(
+        std::mem::offset_of!(ArchiveDropsV1Evaporation, admit_evaporation)
+            == std::mem::size_of::<ArchiveDropsV1>()
+    );
+    assert!(
+        std::mem::offset_of!(ArchiveDropsV1Evaporation, settle_evaporation)
+            == std::mem::size_of::<ArchiveDropsV1>() + std::mem::size_of::<usize>()
+    );
+};
 
 #[repr(C)]
 pub struct ArchiveDropsV2 {

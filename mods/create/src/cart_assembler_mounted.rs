@@ -582,6 +582,12 @@ impl Ride {
             offset,
             turning && mode == Mode::PauseActors,
         );
+        if !(turning && mode == Mode::PauseActors) {
+            self.load.blocks.tick_campfires(
+                world,
+                crate::collider::Frame::rotating(anchor, 1, angle).with_offset(offset),
+            );
+        }
         if self.position == Some(point) && self.orientation == Some(orientation) && !pair_turned {
             return;
         }

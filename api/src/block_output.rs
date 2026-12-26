@@ -338,6 +338,49 @@ pub fn require_archive_drops() -> Result<ArchiveDrops, InterfaceUnavailable> {
     unsafe { crate::require_interface(abi::ARCHIVE_DROPS, 1) }.map(ArchiveDrops)
 }
 
+pub use abi::EvaporatedBlockSite;
+
+#[derive(Clone, Copy)]
+pub struct EvaporationDrops(&'static abi::ArchiveDropsV1Evaporation);
+
+/// Require the optional native evaporation settlement without changing the
+/// original v1 spawn or independently versioned v2/v3 archive operations.
+pub fn require_evaporation_drops() -> Result<EvaporationDrops, InterfaceUnavailable> {
+    // SAFETY: require the whole appended v1 table; older hosts fail closed.
+    unsafe { crate::require_interface(abi::ARCHIVE_DROPS, 1) }.map(EvaporationDrops)
+}
+
+impl EvaporationDrops {
+    /// Check the exact currently loaded proposed evaporation before payment.
+    /// This neither rolls loot nor changes the archive or world.
+    pub fn admits(self, world: World<'_>, site: EvaporatedBlockSite) -> bool {
+        // SAFETY: the world and descriptor live through this synchronous query.
+        unsafe { (self.0.admit_evaporation)(world.raw(), &raw const site) }
+    }
+
+    /// Settle the paid archive and native loot from the same guarded decision.
+    /// Neither the carrier nor the destination is placed, removed or replaced.
+    pub fn settle(
+        self,
+        world: World<'_>,
+        site: EvaporatedBlockSite,
+        archive: ArchiveEdit<'_>,
+        source: &crate::content::EntitySnapshot,
+    ) -> bool {
+        let archive = raw_archive(archive);
+        let source = raw_source((site.carrier, source));
+        // SAFETY: the world, exact descriptor and borrowed images stay live.
+        unsafe {
+            (self.0.settle_evaporation)(
+                world.raw(),
+                &raw const site,
+                &raw const archive,
+                &raw const source,
+            )
+        }
+    }
+}
+
 #[derive(Clone, Copy)]
 pub struct ArchiveDiscard(&'static abi::ArchiveDropsV2);
 

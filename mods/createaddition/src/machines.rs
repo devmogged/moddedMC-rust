@@ -16,6 +16,7 @@ use moddedmc_api::{
         State, World,
     },
     multi_entity_cas::{self, Participant},
+    services::create_bearings::{Action as BearingAction, ActionResult as BearingResult},
     services::create_contraption,
     services::create_fluid_pumps::{self, Pumps},
     services::create_kinetics::{self, Drive, Kinetics},
@@ -451,10 +452,17 @@ impl Machine {
     }
 }
 
+struct DeferredServo {
+    token: u64,
+    action: BearingAction,
+    hand: content::DeferredBlockHand,
+}
+
 #[derive(Default)]
 struct Machines {
     by_pos: HashMap<Pos, Machine>,
     order: Vec<(Pos, u64)>,
+    pending_actions: content::DeferredBlockActions<DeferredServo>,
 }
 
 impl Machines {
@@ -622,7 +630,7 @@ fn with_world<T>(world: World<'_>, f: impl FnOnce(&mut Machines) -> T) -> T {
     let all = worlds.get_or_insert_with(HashMap::new);
     let out = f(all.entry(world.id()).or_default());
     HAS_MACHINES.store(
-        all.values().any(|m| !m.by_pos.is_empty()),
+        all.values().any(|m| !m.by_pos.is_empty() || !m.pending_actions.is_empty()),
         std::sync::atomic::Ordering::Relaxed,
     );
     out
@@ -1514,22 +1522,69 @@ pub(crate) fn use_servo(
             }
             machine.kind = next;
             machine.servo.last_signal = None;
-        } else if let Some(angle) = angle {
-            if !bearings.disassemble(args.world, args.position, angle) {
-                return BlockUseResult::Fail;
-            }
-            machine.servo.running = false;
-            machine.servo.angle = 0.0;
-        } else if bearings.assemble(args.world, args.position, facing) {
-            machine.servo.assembled();
         } else {
-            return BlockUseResult::Fail;
+            let action = angle.map_or(BearingAction::Assemble(facing), BearingAction::Disassemble);
+            match bearings.action(args.world, args.position, action) {
+                BearingResult::Completed => finish_servo_action(machine, action),
+                BearingResult::Rejected => return BlockUseResult::Fail,
+                BearingResult::NeedsTick(token) => {
+                    let pending = args.player.and_then(|actor| {
+                        let hand = content::DeferredBlockHand::capture(actor, args.main_hand)?;
+                        let actor = content::DeferredBlockActor::capture(args.world, args.position, actor)?;
+                        Some((actor, DeferredServo { token, action, hand }))
+                    });
+                    if !pending.is_some_and(|(actor, request)| machines.pending_actions.push(actor, request)) {
+                        bearings.cancel(args.world, args.position, token);
+                        args.action_bar("The servo action could not be queued");
+                        return BlockUseResult::Fail;
+                    }
+                    args.action_bar("Servo action queued for the next game tick");
+                    return BlockUseResult::Consume;
+                }
+            }
         }
         machine.dirty = true;
         flush(args.world, args.position, machine);
         BlockUseResult::Success
     })
 }
+fn finish_servo_action(machine: &mut Machine, action: BearingAction) {
+    match action {
+        BearingAction::Assemble(_) => machine.servo.assembled(),
+        BearingAction::Disassemble(_) => {
+            machine.servo.running = false;
+            machine.servo.angle = 0.0;
+        }
+    }
+    machine.dirty = true;
+}
+
+fn tick_servo_actions(world: World<'_>, machines: &mut Machines) {
+    let Some(bearings) = BEARINGS.get() else { return };
+    for (actor, request) in machines.pending_actions.take() {
+        let position = actor.position();
+        let completed = actor.visit(world, |actor| {
+            let mut completed = false;
+            if request.hand.unchanged(actor)
+                && let Some(machine) = machines.by_pos.get_mut(&position)
+                && matches!(machine.kind, Kind::Servo { .. })
+                && bearings.commit(world, position, request.token)
+            {
+                finish_servo_action(machine, request.action);
+                completed = flush_checked(world, position, machine);
+            }
+            if let Some(player) = actor.as_player() {
+                player.action_bar(if completed { "Servo action completed" }
+                    else { "The queued servo action could not be confirmed" });
+            }
+            completed
+        });
+        if completed != Some(true) {
+            bearings.cancel(world, position, request.token);
+        }
+    }
+}
+
 fn detach(world: World<'_>, pos: Pos, kind: Kind, incarnation: u64, unload: bool) {
     if matches!(kind, Kind::Servo { .. }) {
         if let Some(bearings) = BEARINGS.get() {
@@ -1637,6 +1692,7 @@ fn tick_machines(world: World<'_>, events: &[ContentEvent], kinetics: &Kinetics)
                 _ => {}
             }
         }
+        tick_servo_actions(world, machines);
         let mut order = std::mem::take(&mut machines.order);
         order.retain(|(pos, incarnation)| {
             machines
@@ -1734,7 +1790,7 @@ fn tick_machines(world: World<'_>, events: &[ContentEvent], kinetics: &Kinetics)
                         world.signal(offset(pos, top), top),
                         world.signal(offset(pos, top ^ 1), top ^ 1),
                     );
-                    if assemble && bearings.assemble(world, pos, facing) {
+                    if assemble && bearings.in_tick_action(world, pos, BearingAction::Assemble(facing)) {
                         machine.servo.assembled();
                     }
                     if machine.servo.running {
@@ -1749,10 +1805,10 @@ fn tick_machines(world: World<'_>, events: &[ContentEvent], kinetics: &Kinetics)
                             .map(|angle| crate::servo::native_angle(facing, angle))
                             .unwrap_or(previous);
                         if let Some(angle) = machine.servo.placement_angle()
-                            && bearings.disassemble(
+                            && bearings.in_tick_action(
                                 world,
                                 pos,
-                                crate::servo::native_angle(facing, angle),
+                                BearingAction::Disassemble(crate::servo::native_angle(facing, angle)),
                             )
                         {
                             machine.servo.running = false;

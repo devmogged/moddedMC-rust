@@ -17,8 +17,12 @@ use moddedmc_api::abi::{self, Str, WorldRef};
 use pumpkin_core::entity::{
     EntityBase, decoration::item_frame::ItemFrameEntity, vehicle::minecart::AbstractMinecart,
 };
-use pumpkin_core::world::{BlockCellSnapshot, World};
-use pumpkin_data::BlockStateId;
+use pumpkin_core::plugin::{
+    api::events::entity::{entity_spawn::EntitySpawnEvent, item_spawn::ItemSpawnEvent},
+    block::block_drop_item::BlockDropItemEvent,
+};
+use pumpkin_core::world::{BlockCellSnapshot, World, loot::LootContextParameters};
+use pumpkin_data::{BlockStateId, fluid::Fluid};
 use pumpkin_data::{data_component_impl::CustomNameImpl, item::Item, item_stack::ItemStack};
 use pumpkin_nbt::Nbt;
 use pumpkin_util::math::{position::BlockPos, vector3::Vector3};
@@ -36,9 +40,13 @@ macro_rules! phase {
     };
 }
 
-pub static TABLE: abi::ArchiveDropsV1 = abi::ArchiveDropsV1 {
-    size: size_of::<abi::ArchiveDropsV1>(),
-    spawn,
+pub static TABLE: abi::ArchiveDropsV1Evaporation = abi::ArchiveDropsV1Evaporation {
+    base: abi::ArchiveDropsV1 {
+        size: size_of::<abi::ArchiveDropsV1Evaporation>(),
+        spawn,
+    },
+    admit_evaporation,
+    settle_evaporation,
 };
 
 pub static TABLE_V2: abi::ArchiveDropsV2Actor = abi::ArchiveDropsV2Actor {
@@ -426,6 +434,219 @@ unsafe extern "C" fn spawn(
     commit(world, Vector3::new(x, y, z), stacks, archive, guard, None).is_some()
 }
 
+struct Evaporation {
+    carrier: BlockPos,
+    target: BlockPos,
+    before: BlockStateId,
+    proposed: BlockStateId,
+}
+
+fn evaporation_states(before: BlockStateId, proposed: BlockStateId) -> bool {
+    let old = before.to_state();
+    let after = proposed.to_state();
+    before != proposed
+        && before.is_vanilla()
+        && proposed.is_vanilla()
+        && old.hardness >= 0.0
+        && !old.has_block_entity()
+        && !old.is_liquid()
+        && !old.is_waterlogged()
+        && after.is_liquid()
+        && !after.is_waterlogged()
+        && !after.has_block_entity()
+        && Item::from_id(proposed.to_block().item_id).is_some_and(|item| item != &Item::AIR)
+        && Fluid::of_block_state(proposed).matches_type(&Fluid::WATER)
+}
+
+/// Side-effect-free admission used both before machine payment and at the
+/// arrival of that exact paid plan. No native loot is rolled here.
+fn evaporation_site(
+    world: &World,
+    raw: WorldRef,
+    site: &abi::EvaporatedBlockSite,
+) -> Option<Evaporation> {
+    if !content::strict_serial_content_tick(raw) || !world.dimension.water_evaporates {
+        return None;
+    }
+    let carrier = content::block_pos(site.carrier);
+    let target = content::block_pos(site.target);
+    let before = BlockStateId::from_runtime_id(site.expected)?;
+    let proposed = BlockStateId::from_runtime_id(site.proposed)?;
+    let carrier_state = world.get_block_state_id_if_loaded(&carrier)?;
+    if carrier == target
+        || !content::owns_block_in_tick(raw, carrier_state)
+        || world.content_entity_snapshot(&carrier).is_none()
+        || !world.is_in_build_limit(target)
+        || world.get_block_state_id_if_loaded(&target) != Some(before)
+        || !evaporation_states(before, proposed)
+        || pumpkin_core::world::is_protected_cell(before)
+        || world.get_block_entity(&target).is_some()
+        || crate::read_block_id(world, &target).is_some()
+        || world
+            .custom_block_entity_data
+            .get(&target)
+            .is_some_and(|data| !data.is_empty())
+    {
+        return None;
+    }
+    let server = world.server.upgrade()?;
+    // A speculative roll must never call an external cancellable handler
+    // and then attempt the already-scheduled paid output a second time.
+    if server.plugin_manager.has_handlers::<BlockDropItemEvent>()
+        || server.plugin_manager.has_handlers::<EntitySpawnEvent>()
+        || server.plugin_manager.has_handlers::<ItemSpawnEvent>()
+    {
+        return None;
+    }
+    Some(Evaporation {
+        carrier,
+        target,
+        before,
+        proposed,
+    })
+}
+
+unsafe extern "C" fn admit_evaporation(
+    raw: WorldRef,
+    site: *const abi::EvaporatedBlockSite,
+) -> bool {
+    // SAFETY: both the world and initialized site are borrowed for this call.
+    let (Some(world), Some(site)) = (unsafe { content::world(raw) }, unsafe { site.as_ref() }) else {
+        return false;
+    };
+    evaporation_site(world, raw, site).is_some()
+}
+
+unsafe extern "C" fn settle_evaporation(
+    raw: WorldRef,
+    site: *const abi::EvaporatedBlockSite,
+    archive: *const abi::OutputArchiveEdit,
+    guard: *const abi::OutputCellGuard,
+) -> bool {
+    // SAFETY: all handles and exact input descriptors are borrowed synchronously.
+    let (Some(world), Some(site), Some(archive), Some(guard)) = (unsafe {
+        (
+            content::world(raw),
+            site.as_ref(),
+            archive.as_ref(),
+            guard.as_ref(),
+        )
+    }) else {
+        return false;
+    };
+    settle_evaporation_inner(world, raw, site, archive, guard).is_some()
+}
+
+fn settle_evaporation_inner(
+    world: &World,
+    raw: WorldRef,
+    site: &abi::EvaporatedBlockSite,
+    archive: &abi::OutputArchiveEdit,
+    guard: &abi::OutputCellGuard,
+) -> Option<()> {
+    if saved_data::external_checkpoint().is_some() {
+        return None;
+    }
+    let admitted = evaporation_site(world, raw, site)?;
+    let (carrier, expected) = source(guard)?;
+    if carrier != admitted.carrier {
+        return None;
+    }
+    let (state, identity, nbt) = world.content_entity_snapshot(&carrier)?;
+    if state != expected.state
+        || identity != expected.incarnation
+        || Some(&nbt) != expected.entity.as_ref()
+    {
+        return None;
+    }
+    let source_cell = crate::menu_checkpoint::transfer::block::ContentEntitySettlement {
+        position: carrier,
+        expected: expected.clone(),
+        replacement: expected.entity.clone()?,
+    };
+    let archive = super::owned_guarded_archive(raw, &[source_cell], archive)?;
+    let proposed = admitted.proposed;
+    // This is a proposed state's ordinary no-tool loot, with no live
+    // destination entity or player attributed to it. Existing native
+    // transforms run without borrowing the machine's content-tick authority.
+    let block_drops = world.level_info.load().game_rules.block_drops;
+    let loot = if block_drops {
+        let shared = content::shared(world)?;
+        let params = LootContextParameters {
+            world: Some(shared.as_ref()),
+            block_state: Some(proposed.to_state()),
+            position: Some(admitted.target.to_centered_f64()),
+            killed_by_player: Some(false),
+            ..Default::default()
+        };
+        content::without_tick_owner(|| {
+            pumpkin_core::block::collect_loot(&shared, proposed.to_block(), &admitted.target, &params)
+        })
+    } else {
+        Vec::new()
+    };
+    if world.level_info.load().game_rules.block_drops != block_drops {
+        return None;
+    }
+    let plans = super::native_block_drops(world, &admitted.target, loot)?;
+    settle_evaporation_plans(world, admitted, expected, archive, &plans)
+}
+
+fn settle_evaporation_plans(
+    world: &World,
+    admitted: Evaporation,
+    expected: BlockCellSnapshot,
+    archive: Edit,
+    plans: &[DropPlan],
+) -> Option<()> {
+    let target = BlockCellSnapshot {
+        state: admitted.before,
+        incarnation: 0,
+        entity: None,
+    };
+    let ids = plans.iter().map(DropPlan::id).collect::<Option<Vec<_>>>()?;
+    let transfer = transfer(archive, plans)?;
+    let server = world.server.upgrade()?;
+    let gate = world.try_entity_checkpoint()?;
+    let positions = [admitted.carrier, admitted.target];
+    let (result, changes) = world.with_block_checkpoints(&gate, &positions, |checkpoints| {
+        let [carrier, destination] = checkpoints else {
+            return None;
+        };
+        if carrier.snapshot().as_ref() != Some(&expected)
+            || destination.snapshot().as_ref() != Some(&target)
+        {
+            return None;
+        }
+        // Both read-only preimages are pinned. One durable chunk flush covers
+        // both when they share a chunk; no terrain mutation is journaled.
+        wait(&server, carrier.flush()).ok()?;
+        if admitted.carrier.chunk_position() != admitted.target.chunk_position() {
+            wait(&server, destination.flush()).ok()?;
+        }
+        let mut storage = OutputAbsence {
+            server: &server,
+            world,
+            ids: &ids,
+        };
+        match saved_data::commit_persisted_archive_transfer(
+            &saved_data::world_save_path(world),
+            &transfer,
+            &mut storage,
+        ) {
+            TransferOutcome::Rejected(_) => None,
+            TransferOutcome::Applied => Some(()),
+            TransferOutcome::CommittedPending(_) => {
+                saved_data::fail_stop("evaporated block archive requires recovery")
+            }
+        }
+    })?;
+    if !changes.is_empty() {
+        saved_data::fail_stop("evaporated block changed a guarded cell");
+    }
+    result
+}
+
 pub fn commit_frame(
     frame: &ItemFrameEntity,
     owner: &str,
@@ -463,4 +684,29 @@ pub fn commit_cart(
         Some(&NativeSource::Cart(cart, owner, expected, mode)),
     )
     .is_some()
+}
+
+#[cfg(test)]
+mod evaporation_tests {
+    use super::*;
+    use pumpkin_data::Block;
+
+    #[test]
+    fn evaporation_admits_only_paid_intrinsic_water_states_at_dry_native_cells() {
+        let air = Block::AIR.default_state.id;
+        let gold = Block::GOLD_BLOCK.default_state.id;
+        let kelp = Block::KELP.default_state.id;
+        let seagrass = Block::SEAGRASS.default_state.id;
+        assert!(evaporation_states(gold, kelp));
+        assert!(evaporation_states(air, seagrass));
+        assert!(!evaporation_states(air, Block::KELP_PLANT.default_state.id));
+        assert!(!evaporation_states(air, Block::TALL_SEAGRASS.default_state.id));
+        assert!(!evaporation_states(air, Block::WATER.default_state.id));
+        assert!(!evaporation_states(air, Block::SEA_PICKLE.default_state.id));
+        assert!(!evaporation_states(air, Block::OAK_STAIRS.default_state.id));
+        assert!(!evaporation_states(Block::WATER.default_state.id, kelp));
+        assert!(!evaporation_states(Block::CHEST.default_state.id, kelp));
+        assert!(!evaporation_states(Block::BEDROCK.default_state.id, kelp));
+        assert!(!evaporation_states(kelp, kelp));
+    }
 }

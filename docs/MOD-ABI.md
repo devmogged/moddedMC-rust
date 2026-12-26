@@ -183,7 +183,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:anvil_recipes](#anvil-recipes-moddedmcanvil_recipes-v1) | v1 | `register` |
 | [moddedmc:anvil_rules](#anvil-rules-moddedmcanvil_rules) | v1 | `repair_material`, `prevent_wear` |
 | [moddedmc:archive_bucket](#funded-vanilla-bucket-cells-moddedmcarchive_bucket-v1) | v1, v2 | `compare_source` |
-| [moddedmc:archive_drops](#moddedmcarchive_drops) | v1, v2, v3 | `spawn_with_held` |
+| [moddedmc:archive_drops](#moddedmcarchive_drops) | v1, v2, v3 | optional v1 evaporation; `spawn_with_held` |
 | `moddedmc:archive_item_transfer` | v1, v2, v3, v4, v5, v6 | `compare_levels`, `compare_points` |
 | [moddedmc:archived_cell_transition](#archived-cell-transitions-moddedmcarchived_cell_transition-v1-and-v2) | v1, v2, v3, v4 | `compare_owned_cell` |
 | [moddedmc:armor_set_fire_immunity](#armor-set-fire-immunity-moddedmcarmor_set_fire_immunity-v1) | v1 | `qualify` |
@@ -207,7 +207,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:block_selection_shape](#block-selection-boxes-moddedmcblock_selection_shape-v1) | v1 | `read` |
 | [moddedmc:block_state_properties](#block-state-properties-moddedmcblock_state_properties-v1-and-v2) | v1, v2 | `redstone_conductor` |
 | [moddedmc:block_ticks](#scheduled-native-block-ticks-moddedmcblock_ticks-v1) | v1 | `register`, `schedule`, `register_neighbor`, `schedule_with_priority` |
-| `moddedmc:block_world` | v1 | `read`, `write`, `command_world`, `read_entity`, `write_entity`, `rotate`, `has_neighbor_signal`, `destroy`, `face_sturdy`, `collision_shape`, `describe_state`, `fluid_id`, `read_block_entity`, `restore_block_entity`, `block_drops`, `day_time`, `destroy_speed`, `can_survive`, `block_item`, `dimension_id`, `is_thundering`, `best_neighbor_signal`, `raw_brightness`, `apply_block_transformer`, `redstone_conductor`, `block_drops_with_player_actor`, `write_with_neighbor_shapes`, `chest_blocked`, `content_entity_snapshot`, `compare_content_entity`, `game_time`, `compare_replace_content_entity`, `in_biome`, `surface_height`, `can_see_sky`, `set_weather`, `raycast`, `weather_state`, `set_weather_state`, `signal`, `update_neighbors`, `compare_state`, `lightning_interact`, `block_solid`, `monster_spawn_dark`, `playing_jukebox_nearby`, `set_door_open`, `block_movement_properties`, `sky_light`, `sky_darken`, `blast_resistance`, `tnt_explosion`, `fall_block`, `filtered_outline`, `biome_water_color`, `mob_explosion_from`, `bonemeal`, `has_structure_piece_at`, `set_biome_section`, `safe_landing_y`, `block_solid_render`, `break_block_as_entity`, `compare_content_entity_archive`, `compare_replace_content_entity_archive`, `write_entity_archive`, `has_named_structure_piece_at`, `difficulty`, `sea_level`, `block_can_occlude`, `safe_landing_y_loaded`, `lectern_book_snapshot`, `compare_lectern_book`, `structure_bounds_at`, `compare_transition`, `update_comparator_output`, `outline`, `native_block_metadata_snapshot`, `compare_native_block_metadata`, `native_sign_line_snapshot`, `compare_native_sign_line`, `place_block_item`, `place_block_item_journaled`, `place_block_item_plan_journaled`, `min_y`, `safe_landing_near_loaded`, `random_int`, `random_double`, `can_transform_block`, `support_face_shape`, `center_support`, `can_support_center`, `harvest_replant`, `random_float`, `random_gaussian`, `outline_with_fluids`, `raining_at`, `fall_block_upward`, `clip_colliders`, `harvest_beehive`, `noise_column_top`, `generation_seed`, `surface_map_colors`, `replace_for_entity`, `snowing_at`, `ring_bell`, `entity_ticking`, `state_light_emission`, `bottle_full_beehive` |
+| `moddedmc:block_world` | v1 | `read`, `write`, `command_world`, `read_entity`, `write_entity`, `rotate`, `has_neighbor_signal`, `destroy`, `face_sturdy`, `collision_shape`, `describe_state`, `fluid_id`, `read_block_entity`, `restore_block_entity`, `block_drops`, `day_time`, `destroy_speed`, `can_survive`, `block_item`, `dimension_id`, `is_thundering`, `best_neighbor_signal`, `raw_brightness`, `apply_block_transformer`, `redstone_conductor`, `block_drops_with_player_actor`, `write_with_neighbor_shapes`, `chest_blocked`, `content_entity_snapshot`, `compare_content_entity`, `game_time`, `compare_replace_content_entity`, `in_biome`, `surface_height`, `can_see_sky`, `set_weather`, `raycast`, `weather_state`, `set_weather_state`, `signal`, `update_neighbors`, `compare_state`, `lightning_interact`, `block_solid`, `monster_spawn_dark`, `playing_jukebox_nearby`, `set_door_open`, `block_movement_properties`, `sky_light`, `sky_darken`, `blast_resistance`, `tnt_explosion`, `fall_block`, `filtered_outline`, `biome_water_color`, `mob_explosion_from`, `bonemeal`, `has_structure_piece_at`, `set_biome_section`, `safe_landing_y`, `block_solid_render`, `break_block_as_entity`, `compare_content_entity_archive`, `compare_replace_content_entity_archive`, `write_entity_archive`, `has_named_structure_piece_at`, `difficulty`, `sea_level`, `block_can_occlude`, `safe_landing_y_loaded`, `lectern_book_snapshot`, `compare_lectern_book`, `structure_bounds_at`, `compare_transition`, `update_comparator_output`, `outline`, `native_block_metadata_snapshot`, `compare_native_block_metadata`, `native_sign_line_snapshot`, `compare_native_sign_line`, `place_block_item`, `place_block_item_journaled`, `place_block_item_plan_journaled`, `min_y`, `safe_landing_near_loaded`, `random_int`, `random_double`, `can_transform_block`, `support_face_shape`, `center_support`, `can_support_center`, `harvest_replant`, `random_float`, `random_gaussian`, `outline_with_fluids`, `raining_at`, `fall_block_upward`, `clip_colliders`, `harvest_beehive`, `noise_column_top`, `generation_seed`, `surface_map_colors`, `replace_for_entity`, `snowing_at`, `ring_bell`, `entity_ticking`, `state_light_emission`, `bottle_full_beehive`, `in_serial_content_tick` |
 | [moddedmc:boat_physics](#passive-boat-movement-moddedmcboat_physics-v1) | v1 | `step` |
 | [moddedmc:borrowed_camera](#borrowed-java-camera-moddedmcborrowed_camera-v1) | v1 | `begin`, `movement_keys`, `end` |
 | [moddedmc:brewing](#native-brewing-moddedmcbrewing-v1) | v1, v2 | `vanilla_result` |
@@ -5421,6 +5421,20 @@ The serial world tick must own a live, uniquely indexed root without
 passengers. The host journals the archive change, root removal and deferred
 drop records together; outputs cannot publish before source retirement.
 The planner must be pure, and the caller must account for every output.
+
+An optional size-checked v1 extension has `admit_evaporation` at byte 16
+and `settle_evaporation` at byte 24 (32-byte table; SDK
+`block_output::require_evaporation_drops()`). Version 2 and 3 are
+unchanged. Admission precedes payment and requires the exact owning
+ordinary serial content tick, loaded unchanged dry vanilla target and
+registered vanilla intrinsic-water proposed state without a block entity,
+in a water-evaporating dimension. No terrain replacement is performed.
+Settlement requires the exact unchanged carrier and target guards and
+one archive replacement. It derives actorless no-tool loot through native
+loot and the live block-drop rule; unsupported state, plugin-event or
+guard contexts fail closed. Both cells remain unchanged through the
+durable archive decision. No caller-provided drops or arbitrary loot
+query is exposed.
 
 Version 3 uses the original version 2 prefix and adds `spawn_with_held` at byte 24
 (32-byte table; SDK `block_output::require_held_archive_drops()`).
@@ -10657,6 +10671,29 @@ release bees and restores the original state if the same hive still owns the
 cell. A paid harvest attempts the normal unblocked, weather-appropriate
 release without delivering nectar or setting an anger target. The callback
 owns one funded input and output and must not reenter or mutate the hive.
+
+`WorldExtension::SerialContentTick` appends a read-only
+`World::in_content_tick()` at byte 872. Only the ordinary host-dispatched
+serial content callback for the exact borrowed world returns true. A
+nested owner-lent lookup, pure foreign proposal, player interaction or
+missing suffix returns false; querying the field grants no write capability.
+
+### Create external bearings
+
+The unchanged `create:bearings` v1 synchronous bool prefix retains its
+meaning. Its optional size-checked suffix adds `begin`, `commit` and
+`cancel`. A supported action returns completed, rejected or a process-local
+nonzero pending token. Pending stores only controller identity and body
+geometry, not a second paid inventory. The SDK checks the same actor,
+controller, physical reach and actual clicked hand before a queued use
+(and both matching wrench hands when unspecified, or the selected
+schedule-return hand when relevant). The provider compares the token and
+current geometry and requires the real ordinary content tick before capture
+or placement. Admission and cancellation do not perform the queued action.
+Completion requires the provider save and, for a queued servo action, its
+local state save. An unconfirmed save retains existing runtime ownership
+and dirty-state retry without performing the movement again. Old callers
+use the unchanged prefix without treating a pending request as completion.
 
 ### Create package unpacking
 

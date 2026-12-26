@@ -108,6 +108,7 @@ mod lectern_controller;
 mod linked_controller;
 mod mounted_bells;
 mod mounted_burners;
+mod mounted_campfires;
 mod mounted_contacts;
 mod mounted_dispensing;
 mod nixie_tube;
@@ -347,6 +348,7 @@ impl Mod for Create {
         content.require_extension(WorldExtension::NeighborSignal)?;
         content.require_extension(WorldExtension::GameTime)?;
         content.require_extension(WorldExtension::EntityTicking)?;
+        content.require_extension(WorldExtension::SerialContentTick)?;
         content.require_extension(WorldExtension::BestNeighborSignal)?;
         content.require_extension(WorldExtension::Signal)?;
         content.require_extension(WorldExtension::Destroy)?;
@@ -3024,6 +3026,7 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
             kinetics
                 .signal_updates
                 .tick(world, content, time, events, rails_changed);
+            mounted_campfires::tick_actions(world, kinetics);
             if trains::station::tick(world, content, events, time, &mut kinetics.train_runtime) {
                 kinetics.signal_updates.trains_changed();
             }

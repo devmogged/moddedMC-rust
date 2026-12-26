@@ -7,30 +7,61 @@ use moddedmc_api::{
     multi_entity_cas::Participant,
     services::{
         self, Services,
-        create_bearings::{NAME, Table, VERSION},
+        create_bearings::{ACTION_ASSEMBLE, ACTION_COMPLETED, ACTION_NEEDS_TICK,
+            ACTION_DISASSEMBLE, ACTION_REJECTED, Action, CheckedTable, NAME, Table, VERSION},
         stationary_energy::{StoreQuote, settlement},
     },
 };
 use std::{
     collections::HashMap,
-    sync::{Mutex, OnceLock},
+    sync::{Mutex, OnceLock, atomic::{AtomicU64, Ordering}},
 };
 
 const KEY: &str = "CreateExternalBearing";
 static HOST: OnceLock<Services> = OnceLock::new();
-static TABLE: Table = Table {
-    size: size_of::<Table>(),
-    assemble,
-    rotate,
-    disassemble,
-    read,
-    detach,
+static TABLE: CheckedTable = CheckedTable {
+    base: Table {
+        size: size_of::<CheckedTable>(),
+        assemble, rotate, disassemble, read, detach,
+    },
+    begin: begin_checked,
+    commit: commit_checked,
+    cancel: cancel_checked,
 };
+static NEXT_ACTION: AtomicU64 = AtomicU64::new(1);
+
+enum PendingKind {
+    Assemble { facing: u8, geometry: crate::mounted_campfires::Geometry },
+    Disassemble {
+        angle: f32,
+        current: u32,
+        geometry: Vec<crate::mounted_campfires::MountedGeometry>,
+    },
+}
+
+struct Pending {
+    token: u64,
+    kind: PendingKind,
+}
+
 struct Entry {
     incarnation: u64,
     facing: u8,
     bearing: MechanicalBearing,
     pending_save: bool,
+    pending_action: Option<Pending>,
+}
+
+impl Entry {
+    fn admit(&mut self, kind: PendingKind) -> Option<u64> {
+        if self.pending_action.is_some() {
+            return None;
+        }
+        let token = NEXT_ACTION.fetch_update(Ordering::Relaxed, Ordering::Relaxed,
+            |token| token.checked_add(1)).ok()?;
+        self.pending_action = Some(Pending { token, kind });
+        Some(token)
+    }
 }
 
 fn docked_owner(entries: &mut Entries, world: World<'_>, target: Pos) -> Option<(usize, Pos)> {
@@ -434,6 +465,7 @@ fn with_entry(
             facing: face,
             bearing,
             pending_save: false,
+            pending_action: None,
         });
     }
     let entry = entries.get_mut(&key).unwrap();
@@ -452,7 +484,7 @@ unsafe extern "C" fn assemble(raw: abi::WorldRef, pos: Pos, facing: u8) -> bool 
             return false;
         };
         with_entry(world, pos, Some(facing), |entry| {
-            if entry.bearing.controlled_angle().is_some() {
+            if entry.pending_action.is_some() || entry.bearing.controlled_angle().is_some() {
                 return false;
             }
             entry.facing = facing;
@@ -475,6 +507,9 @@ unsafe extern "C" fn rotate(raw: abi::WorldRef, pos: Pos, angle: f32, out: *mut 
     }
     crate::addon_kinetics::guarded(raw, |world| {
         with_entry(world, pos, None, |entry| {
+            if entry.pending_action.is_some() {
+                return false;
+            }
             let Some(actual) = entry.bearing.controlled_rotate(world, entry.facing, angle) else {
                 return false;
             };
@@ -497,6 +532,9 @@ unsafe extern "C" fn disassemble(raw: abi::WorldRef, pos: Pos, angle: f32) -> bo
             return false;
         };
         with_entry(world, pos, None, |entry| {
+            if entry.pending_action.is_some() {
+                return false;
+            }
             entry.bearing.controlled_disassemble(
                 world,
                 &states.contraption_blocks,
@@ -505,6 +543,180 @@ unsafe extern "C" fn disassemble(raw: abi::WorldRef, pos: Pos, angle: f32) -> bo
             ) && flush(world, pos, entry)
         })
     })
+}
+
+// The checked provider only stores pure geometry, never a second copy of
+// the paid cooking inventory. A later serial call re-scans the real blocks.
+unsafe extern "C" fn begin_checked(
+    raw: abi::WorldRef,
+    pos: Pos,
+    kind: u8,
+    facing: u8,
+    angle: f32,
+    token_out: *mut u64,
+) -> u8 {
+    if token_out.is_null() {
+        return ACTION_REJECTED;
+    }
+    let action = match kind {
+        ACTION_ASSEMBLE if facing < 6 => Action::Assemble(facing),
+        ACTION_DISASSEMBLE if angle.is_finite() => Action::Disassemble(angle),
+        _ => return ACTION_REJECTED,
+    };
+    let mut result = ACTION_REJECTED;
+    let mut token = 0;
+    let success = crate::addon_kinetics::guarded(raw, |world| {
+        let Some(states) = crate::states() else {
+            return false;
+        };
+        let checks = &states.contraption_blocks;
+        let face = match action {
+            Action::Assemble(facing) => Some(facing),
+            Action::Disassemble(_) => None,
+        };
+        with_entry(world, pos, face, |entry| {
+            if entry.pending_action.is_some() {
+                return false;
+            }
+            match action {
+                Action::Assemble(facing) => {
+                    if entry.bearing.controlled_angle().is_some() {
+                        return false;
+                    }
+                    crate::with_world(world, |kinetics| {
+                        let Some(body) = checks.scan(world, pos, facing, kinetics) else {
+                            return false;
+                        };
+                        if body.blocks.contains_campfire() && !crate::mounted_campfires::serial(world) {
+                            let Some(geometry) = body.anchor().and_then(|anchor|
+                                body.blocks.source_geometry(world, anchor)) else {
+                                return false;
+                            };
+                            let Some(admitted) = entry.admit(PendingKind::Assemble { facing, geometry }) else {
+                                return false;
+                            };
+                            token = admitted;
+                            result = ACTION_NEEDS_TICK;
+                            return true;
+                        }
+                        entry.facing = facing;
+                        if entry.bearing.controlled_assemble_scanned(world, checks, pos,
+                            facing, kinetics, body) && flush(world, pos, entry) {
+                            result = ACTION_COMPLETED;
+                            true
+                        } else {
+                            false
+                        }
+                    })
+                }
+                Action::Disassemble(angle) => {
+                    let Some(current) = entry.bearing.controlled_angle() else {
+                        return false;
+                    };
+                    if entry.bearing.data.contains_campfire() && !crate::mounted_campfires::serial(world) {
+                        let axis = crate::kinetics::face_axis(entry.facing);
+                        let Some(geometry) = entry.bearing.data.release_geometry(axis) else {
+                            return false;
+                        };
+                        let Some(admitted) = entry.admit(PendingKind::Disassemble {
+                            angle, current: current.to_bits(), geometry,
+                        }) else {
+                            return false;
+                        };
+                        token = admitted;
+                        result = ACTION_NEEDS_TICK;
+                        return true;
+                    }
+                    if entry.bearing.controlled_disassemble(world, checks, entry.facing, angle)
+                        && flush(world, pos, entry) {
+                        result = ACTION_COMPLETED;
+                        true
+                    } else {
+                        false
+                    }
+                }
+            }
+        })
+    });
+    if !success {
+        if token != 0 {
+            // SAFETY: the same live callback world and our own admitted
+            // token are still borrowed. A failed begin must not strand it.
+            unsafe { cancel_checked(raw, pos, token) };
+        }
+        return ACTION_REJECTED;
+    }
+    // SAFETY: caller provides the live output for this synchronous call.
+    unsafe { token_out.write(token) };
+    result
+}
+
+unsafe extern "C" fn commit_checked(raw: abi::WorldRef, pos: Pos, token: u64) -> bool {
+    if token == 0 {
+        return false;
+    }
+    crate::addon_kinetics::guarded(raw, |world| {
+        // Even an unsafe raw caller cannot substitute a phase flag.
+        if !crate::mounted_campfires::serial(world) {
+            return false;
+        }
+        let Some(states) = crate::states() else {
+            return false;
+        };
+        let checks = &states.contraption_blocks;
+        with_entry(world, pos, None, |entry| {
+            let Some(pending) = entry.pending_action.take_if(|pending| pending.token == token) else {
+                return false;
+            };
+            match pending.kind {
+                PendingKind::Assemble { facing, geometry } => {
+                    if entry.bearing.controlled_angle().is_some() {
+                        return false;
+                    }
+                    crate::with_world(world, |kinetics| {
+                        let Some(body) = checks.scan(world, pos, facing, kinetics) else {
+                            return false;
+                        };
+                        if !body.blocks.contains_campfire()
+                            || body.anchor().and_then(|anchor|
+                                body.blocks.source_geometry(world, anchor)).as_ref() != Some(&geometry)
+                        {
+                            return false;
+                        }
+                        entry.facing = facing;
+                        entry.bearing.controlled_assemble_scanned(world, checks, pos,
+                            facing, kinetics, body) && flush(world, pos, entry)
+                    })
+                }
+                PendingKind::Disassemble { angle, current, geometry } => {
+                    let axis = crate::kinetics::face_axis(entry.facing);
+                    if entry.bearing.controlled_angle().map(f32::to_bits) != Some(current)
+                        || !entry.bearing.data.contains_campfire()
+                        || entry.bearing.data.release_geometry(axis).as_ref() != Some(&geometry)
+                    {
+                        return false;
+                    }
+                    entry.bearing.controlled_disassemble(world, checks, entry.facing, angle)
+                        && flush(world, pos, entry)
+                }
+            }
+        })
+    })
+}
+
+unsafe extern "C" fn cancel_checked(raw: abi::WorldRef, pos: Pos, token: u64) {
+    if token == 0 {
+        return;
+    }
+    crate::addon_kinetics::guarded(raw, |world| {
+        let mut lock = ENTRIES.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        if let Some(entry) = lock.as_mut().and_then(|entries| entries.get_mut(&(world.id(), pos)))
+            && entry.pending_action.as_ref().is_some_and(|pending| pending.token == token)
+        {
+            entry.pending_action = None;
+        }
+        true
+    });
 }
 
 unsafe extern "C" fn read(raw: abi::WorldRef, pos: Pos, out: *mut f32) -> bool {
@@ -537,6 +749,14 @@ unsafe extern "C" fn detach(raw: abi::WorldRef, pos: Pos, incarnation: u64, unlo
                 .get(&key)
                 .is_some_and(|entry| entry.incarnation == incarnation)
             {
+                if !unload
+                    && !crate::mounted_campfires::serial(world)
+                    && entries.get(&key).is_some_and(|entry| entry.bearing.data.contains_campfire())
+                {
+                    // Legacy synchronous callers cannot silently queue or
+                    // drop this paid body. Its matching serial detach can.
+                    return None;
+                }
                 if unload {
                     let entry = entries.get_mut(&key)?;
                     if entry.pending_save && !flush(world, pos, entry) {

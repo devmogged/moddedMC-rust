@@ -137,6 +137,39 @@ impl BearingData {
             .map(|body| &mut body.blocks)
     }
 
+    pub(crate) fn contains_campfire(&self) -> bool {
+        self.contraption.iter()
+            .chain(self.clockwork.iter().filter_map(|clock| clock.minute_hand.as_ref()))
+            .any(|body| body.blocks.contains_campfire())
+    }
+
+    pub(crate) fn release_geometry(
+        &self,
+        axis: u8,
+    ) -> Option<Vec<crate::mounted_campfires::MountedGeometry>> {
+        let mut result = Vec::new();
+        let body = self.contraption.as_ref()?;
+        let origin = body.anchor()?;
+        let transform = StructureTransform {
+            incline: None, anchor: origin, axis, angle: self.data_release_angle(),
+        };
+        result.push(body.blocks.placed_geometry(transform, [0.0; 3])?);
+        if let Some(minute) = self.clockwork.as_ref().and_then(|clock| clock.minute_hand.as_ref()) {
+            let transform = StructureTransform { anchor: minute.anchor()?, ..transform };
+            result.push(minute.blocks.placed_geometry(transform, [0.0; 3])?);
+        }
+        Some(result)
+    }
+
+    fn motion_image(&self) -> [u32; 2] {
+        [self.angle.to_bits(),
+            self.clockwork.as_ref().map_or(0.0, |clock| clock.minute_angle).to_bits()]
+    }
+
+    fn data_release_angle(&self) -> f32 {
+        if self.clockwork.is_some() { 0.0 } else { self.angle }
+    }
+
     pub(crate) fn valid_external_body(&self) -> bool {
         self.running
             && self.angle.is_finite()
@@ -260,6 +293,20 @@ impl MechanicalBearing {
             && self.assemble(world, checks, pos, facing, Kind::Bearing(facing), kinetics)
     }
 
+    pub(crate) fn controlled_assemble_scanned(
+        &mut self,
+        world: World<'_>,
+        checks: &BlockMovementChecks,
+        pos: Pos,
+        facing: u8,
+        kinetics: &mut Kinetics,
+        contraption: Contraption,
+    ) -> bool {
+        !self.data.running && self.assemble_scanned(
+            world, checks, (pos, facing, Kind::Bearing(facing)), kinetics, contraption,
+        )
+    }
+
     pub(crate) fn controlled_disassemble(
         &mut self,
         world: World<'_>,
@@ -312,13 +359,25 @@ impl MechanicalBearing {
         let Some(contraption) = blocks.scan(world, pos, facing, kinetics) else {
             return false;
         };
+        self.assemble_scanned(world, blocks, (pos, facing, kind), kinetics, contraption)
+    }
+
+    fn assemble_scanned(
+        &mut self,
+        world: World<'_>,
+        blocks: &BlockMovementChecks,
+        site: (Pos, u8, Kind),
+        kinetics: &mut Kinetics,
+        contraption: Contraption,
+    ) -> bool {
+        let (pos, facing, kind) = site;
         if matches!(kind, Kind::Windmill(_)) && contraption.sails < MINIMUM_SAIL_COUNT {
             return false;
         }
         let Some(origin) = contraption.anchor() else {
             return false;
         };
-        let Some(removals) = contraption.blocks.removals(origin, blocks) else {
+        let Some(removals) = contraption.blocks.removals(world, origin, blocks) else {
             return false;
         };
         let mut remove: Vec<_> = removals.collect();
@@ -334,7 +393,7 @@ impl MechanicalBearing {
             if let Some(minute) = &clockwork.minute_hand {
                 let Some(removals) = minute
                     .anchor()
-                    .and_then(|pos| minute.blocks.removals(pos, blocks))
+                    .and_then(|pos| minute.blocks.removals(world, pos, blocks))
                 else {
                     return false;
                 };
@@ -405,6 +464,17 @@ impl MechanicalBearing {
         axis: u8,
         angle: f32,
     ) -> bool {
+        self.disassemble_at_with_auxiliary(world, blocks, axis, angle, &[])
+    }
+
+    fn disassemble_at_with_auxiliary(
+        &mut self,
+        world: World<'_>,
+        blocks: &BlockMovementChecks,
+        axis: u8,
+        angle: f32,
+        auxiliary: &[moddedmc_api::content::BlockUpdate],
+    ) -> bool {
         let Some(contraption) = &self.data.contraption else {
             return false;
         };
@@ -430,7 +500,7 @@ impl MechanicalBearing {
             };
             let mut both_hands = contraption.blocks.clone();
             both_hands.append_at(anchor, minute_anchor, &minute.blocks);
-            if !both_hands.place_structure(world, blocks, transform, None) {
+            if !both_hands.place_structure_with_auxiliary(world, blocks, transform, None, auxiliary) {
                 return false;
             }
             contraption.blocks.settle_seats(world, transform, previous);
@@ -444,7 +514,7 @@ impl MechanicalBearing {
             );
         } else if !contraption
             .blocks
-            .place(world, blocks, transform, None, previous)
+            .place_with_auxiliary(world, blocks, transform, None, previous, auxiliary)
         {
             return false;
         }
@@ -684,6 +754,154 @@ impl MechanicalBearing {
     }
 }
 
+enum DeferredHand {
+    One(moddedmc_api::content::DeferredBlockHand),
+    Both {
+        main: moddedmc_api::content::DeferredBlockHand,
+        off: moddedmc_api::content::DeferredBlockHand,
+    },
+}
+impl DeferredHand {
+    fn wrench(actor: moddedmc_api::entities::Entity<'_>, held: &[u8]) -> Option<Self> {
+        let main = moddedmc_api::content::DeferredBlockHand::capture(actor, true)?;
+        let off = moddedmc_api::content::DeferredBlockHand::capture(actor, false)?;
+        let held: fastnbt::Value = fastnbt::from_bytes(held).ok()?;
+        let matches = |hand: &moddedmc_api::content::DeferredBlockHand| {
+            hand.saved_stack().and_then(|stack| fastnbt::from_bytes::<fastnbt::Value>(stack).ok())
+                .as_ref() == Some(&held)
+        };
+        match (matches(&main), matches(&off)) {
+            // UseOnBlock has no actual hand selector. If both live stacks
+            // match its exact image, pin both instead of guessing a hand.
+            (true, true) => Some(Self::Both { main, off }),
+            (true, false) => Some(Self::One(main)),
+            (false, true) => Some(Self::One(off)),
+            (false, false) => None,
+        }
+    }
+
+    fn unchanged(&self, actor: moddedmc_api::entities::Entity<'_>) -> bool {
+        match self {
+            Self::One(hand) => hand.unchanged(actor),
+            Self::Both { main, off } => main.unchanged(actor) && off.unchanged(actor),
+        }
+    }
+}
+
+pub(crate) struct DeferredDisassembly {
+    axis: u8,
+    geometry: Vec<crate::mounted_campfires::MountedGeometry>,
+    motion: [u32; 2],
+    hand: DeferredHand,
+    rotation: Option<(u32, u32)>,
+}
+impl DeferredDisassembly {
+    fn new(
+        bearing: &BearingData,
+        axis: u8,
+        hand: DeferredHand,
+    ) -> Option<Self> {
+        Some(Self {
+            axis,
+            geometry: bearing.release_geometry(axis)?,
+            motion: bearing.motion_image(),
+            hand,
+            rotation: None,
+        })
+    }
+
+    pub(crate) fn run(
+        self,
+        world: World<'_>,
+        position: Pos,
+        actor: moddedmc_api::entities::Entity<'_>,
+        kinetics: &mut Kinetics,
+    ) -> Result<(), &'static str> {
+        if !self.hand.unchanged(actor) {
+            return Err("The hand used for the queued bearing changed");
+        }
+        let states = crate::states().ok_or("Create is unavailable")?;
+        let checks = &states.contraption_blocks;
+        let mut auxiliary = None;
+        let mut controller_incarnation = None;
+        if let Some((original, rotated)) = self.rotation {
+            let same_bearing = matches!((states.kind(original), states.kind(rotated)),
+                (Some(Kind::Bearing(_)), Some(Kind::Bearing(_)))
+                    | (Some(Kind::Windmill(_)), Some(Kind::Windmill(_)))
+                    | (Some(Kind::Clockwork(_)), Some(Kind::Clockwork(_))));
+            if !same_bearing || world.block_state(position) != Some(original)
+                || world.can_survive(position, rotated) != Some(true)
+            {
+                return Err("The queued bearing rotation changed");
+            }
+            if original != rotated {
+                controller_incarnation = Some(world.entity_snapshot(position)
+                    .ok_or("The bearing controller is unavailable")?.incarnation);
+                auxiliary = Some(moddedmc_api::content::BlockUpdate {
+                    position, state: rotated,
+                    flags: moddedmc_api::content::UPDATE_ALL | moddedmc_api::content::UPDATE_FROM_NEIGHBOR_SHAPES,
+                });
+            }
+        }
+        let be = kinetics.get_mut(position).ok_or("The bearing is unavailable")?;
+        let bearing = be.bearing.as_mut().ok_or("The bearing is unavailable")?;
+        if be.kind.axis() != self.axis
+            || !bearing.data.running
+            || !bearing.data.contains_campfire()
+            || bearing.data.motion_image() != self.motion
+            || bearing.data.release_geometry(self.axis).as_ref() != Some(&self.geometry)
+        {
+            return Err("The queued moving bearing changed");
+        }
+        if !bearing.disassemble_at_with_auxiliary(
+            world, checks, self.axis, bearing.data.angle, auxiliary.as_slice(),
+        ) {
+            return Err("Clear the space around the moving bearing");
+        }
+        be.dirty = true;
+        if let Some(update) = auxiliary {
+            if world.entity_snapshot(position).is_none_or(|snapshot|
+                Some(snapshot.incarnation) != controller_incarnation || snapshot.state != update.state)
+            {
+                return Err("The bearing disassembled but its rotation could not be applied");
+            }
+            crate::wrench_rotate::play_rotate_sound_at(world, position);
+        }
+        Ok(())
+    }
+}
+
+pub(crate) fn queue_wrench(
+    kinetics: &mut Kinetics,
+    context: &moddedmc_api::interaction::UseOnBlock<'_>,
+    axis: u8,
+    original: u32,
+    rotated: u32,
+) -> Option<moddedmc_api::interaction::UseResult> {
+    use moddedmc_api::interaction::UseResult;
+    let bearing = kinetics.get(context.position)?.bearing.as_ref()?;
+    if !bearing.data.running || !bearing.data.contains_campfire() {
+        return None;
+    }
+    let Some(actor) = context.player else { return Some(UseResult::Fail) };
+    let Some(hand) = context.stack.read().and_then(|held| DeferredHand::wrench(actor, &held)) else {
+        return Some(UseResult::Fail);
+    };
+    let Some(mut request) = DeferredDisassembly::new(&bearing.data, axis, hand) else {
+        return Some(UseResult::Fail);
+    };
+    request.rotation = Some((original, rotated));
+    if !crate::mounted_campfires::queue(
+        context.world, context.position, actor,
+        crate::mounted_campfires::DeferredAction::Bearing(request), kinetics,
+    ) {
+        context.action_bar("The contraption action could not be queued");
+        return Some(UseResult::Fail);
+    }
+    context.action_bar("Contraption action queued for the next game tick");
+    Some(UseResult::Consume)
+}
+
 pub fn use_item_on(
     kinetics: &mut Kinetics,
     checks: &BlockMovementChecks,
@@ -720,6 +938,27 @@ pub fn use_item_on(
         return BlockUseResult::Pass;
     };
     if bearing.data.running {
+        if bearing.data.contains_campfire() && !crate::mounted_campfires::serial(context.world) {
+            let Some(actor) = context.player else {
+                return BlockUseResult::Fail;
+            };
+            let Some(hand) = moddedmc_api::content::DeferredBlockHand::capture(actor, context.main_hand) else {
+                return BlockUseResult::Fail;
+            };
+            let Some(request) = DeferredDisassembly::new(&bearing.data, be.kind.axis(), DeferredHand::One(hand)) else {
+                return BlockUseResult::Fail;
+            };
+            if !crate::mounted_campfires::queue(
+                context.world, context.position, actor,
+                crate::mounted_campfires::DeferredAction::Bearing(request),
+                kinetics,
+            ) {
+                context.action_bar("The contraption action could not be queued");
+                return BlockUseResult::Fail;
+            }
+            context.action_bar("Contraption action queued for the next game tick");
+            return BlockUseResult::Consume;
+        }
         be.dirty |= bearing.disassemble(context.world, checks, be.kind.axis());
     } else {
         bearing.assemble_next_tick = true;

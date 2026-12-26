@@ -52,6 +52,186 @@ pub struct EntitySnapshot {
     pub nbt: Vec<u8>,
 }
 
+/// A real actor's deferred content-block gesture. No entity, stack or world
+/// reference is retained across callbacks. A changed controller, actor, build
+/// permission or distance cancels the queued action before it may mutate.
+#[derive(Clone, Copy)]
+pub struct DeferredBlockActor {
+    world: usize,
+    position: Pos,
+    state: u32,
+    incarnation: u64,
+    id: i32,
+    uuid: [u8; 16],
+    distance_sq: f64,
+    permission_level: Option<u8>,
+}
+
+impl DeferredBlockActor {
+    fn same_world(actor: crate::entities::Entity<'_>, world: World<'_>) -> bool {
+        actor.as_player().and_then(|player| player.with_entity_context(|current, live|
+            current.id() == world.id() && live.id() == actor.id())).unwrap_or(false)
+    }
+
+    fn authorized_distance(actor: crate::entities::Entity<'_>, pos: Pos) -> Option<f64> {
+        let player = actor.as_player()?;
+        let at = player.position();
+        let distance = [
+            at.x - f64::from(pos.x) - 0.5,
+            at.y + 1.62 - f64::from(pos.y) - 0.5,
+            at.z - f64::from(pos.z) - 0.5,
+        ];
+        let distance_sq = distance.into_iter().map(|n| n * n).sum::<f64>();
+        (actor.may_build()
+            && actor.flags() & crate::entities::ENTITY_ALIVE != 0
+            && distance_sq <= 36.0).then_some(distance_sq)
+    }
+
+    pub fn capture(world: World<'_>, position: Pos, actor: crate::entities::Entity<'_>) -> Option<Self> {
+        let distance_sq = Self::authorized_distance(actor, position)?;
+        if actor.id() == 0 || !Self::same_world(actor, world) {
+            return None;
+        }
+        let permission_level = actor.as_player()?.permission_level();
+        let snapshot = world.entity_snapshot(position)?;
+        let uuid = crate::mobs::require().ok()?.uuid(actor)?;
+        (snapshot.incarnation != 0).then_some(Self {
+            world: world.id(),
+            position,
+            state: snapshot.state,
+            incarnation: snapshot.incarnation,
+            id: actor.id(),
+            uuid,
+            distance_sq,
+            permission_level,
+        })
+    }
+
+    pub fn position(self) -> Pos {
+        self.position
+    }
+
+    /// Visit the same loaded, still-authorized actor and controller, only
+    /// during the current content tick. The callback may not retain handles.
+    pub fn visit<T>(
+        self,
+        world: World<'_>,
+        visit: impl FnOnce(crate::entities::Entity<'_>) -> T,
+    ) -> Option<T> {
+        if !world.in_content_tick() || world.id() != self.world {
+            return None;
+        }
+        let mobs = crate::mobs::require().ok()?;
+        crate::entities::require().ok()?.with_entity(world, self.id, |actor| {
+            if mobs.uuid(actor) != Some(self.uuid) || !Self::same_world(actor, world) {
+                return None;
+            }
+            // Never extend the reach of the already accepted real gesture.
+            if Self::authorized_distance(actor, self.position).is_none_or(|distance|
+                distance > self.distance_sq + 1e-6)
+                || actor.as_player().and_then(|player| player.permission_level()) != self.permission_level
+                || world.entity_snapshot(self.position).is_none_or(|snapshot|
+                    snapshot.incarnation != self.incarnation || snapshot.state != self.state)
+            {
+                if let Some(player) = actor.as_player() {
+                    player.action_bar("The queued block action was cancelled");
+                }
+                return None;
+            }
+            Some(visit(actor))
+        })?
+    }
+}
+
+/// The physical hand that supplied a deferred interaction. Main hand pins
+/// the actual selected slot and entire saved stack; offhand pins native
+/// PlayerInventory slot 40 and never borrows the unrelated main selection.
+pub struct DeferredBlockHand {
+    slot: u32,
+    stack: Option<Vec<u8>>,
+}
+
+impl DeferredBlockHand {
+    pub fn capture(actor: crate::entities::Entity<'_>, main_hand: bool) -> Option<Self> {
+        crate::entities::require().ok()?.require_extension(
+            crate::entities::EntitiesExtension::PlayerInventory
+        ).ok()?;
+        actor.as_player()?;
+        let slot = if main_hand {
+            actor.player_selected_slot().filter(|slot| *slot < 9)?
+        } else {
+            40
+        };
+        Some(Self { slot, stack: actor.player_inventory_stack(slot) })
+    }
+
+    pub fn saved_stack(&self) -> Option<&[u8]> {
+        self.stack.as_deref()
+    }
+
+    pub fn unchanged(&self, actor: crate::entities::Entity<'_>) -> bool {
+        (self.slot == 40 || actor.player_selected_slot() == Some(self.slot))
+            && actor.player_inventory_stack(self.slot).as_ref() == self.stack.as_ref()
+    }
+}
+
+/// Bounded process-local requests; one outstanding action per actual block
+/// or actor in this queue. Dropping a queue does not replay gestures on load.
+pub struct DeferredBlockActions<T>(Vec<(DeferredBlockActor, T)>);
+
+impl<T> Default for DeferredBlockActions<T> {
+    fn default() -> Self {
+        Self(Vec::new())
+    }
+}
+
+impl<T> DeferredBlockActions<T> {
+    pub fn push(&mut self, actor: DeferredBlockActor, action: T) -> bool {
+        if self.0.len() >= 64
+            || self.0.iter().any(|(pending, _)| {
+                pending.position == actor.position || pending.uuid == actor.uuid
+            })
+        {
+            return false;
+        }
+        self.0.push((actor, action));
+        true
+    }
+
+    pub fn take(&mut self) -> Vec<(DeferredBlockActor, T)> {
+        std::mem::take(&mut self.0)
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+}
+
+#[test]
+fn deferred_block_actions_are_bounded_per_actor_and_controller() {
+    let actor = |id: i32, x: i32| DeferredBlockActor {
+        world: 1,
+        position: Pos { x, y: 0, z: 0 },
+        state: 2,
+        incarnation: u64::from(x.unsigned_abs()) + 1,
+        id,
+        uuid: [u8::try_from(id).unwrap_or(0); 16],
+        distance_sq: 1.0,
+        permission_level: None,
+    };
+    let mut pending = DeferredBlockActions::default();
+    assert!(pending.push(actor(1, 1), 1));
+    assert!(!pending.push(actor(1, 2), 2));
+    assert!(!pending.push(actor(2, 1), 2));
+    for i in 2..=64 {
+        assert!(pending.push(actor(i, i), i));
+    }
+    assert!(!pending.push(actor(65, 65), 65));
+    let actions = pending.take();
+    assert!(pending.is_empty());
+    assert_eq!(actions.into_iter().map(|(_, n)| n).collect::<Vec<_>>(), (1..=64).collect::<Vec<_>>());
+}
+
 /// Exact preimage of an occupied lectern, valid only for the live entity that supplied it.
 pub struct LecternBookSnapshot {
     pub state: u32,
@@ -228,6 +408,7 @@ pub enum WorldExtension {
     RingBell,
     EntityTicking,
     StateLightEmission,
+    SerialContentTick,
 }
 
 /// The result of checking an already loaded column for a nearby landing.
@@ -477,6 +658,10 @@ impl WorldExtension {
             Self::StateLightEmission => (
                 std::mem::offset_of!(abi::BlockWorldV1, state_light_emission),
                 "moddedmc:block_world.state_light_emission",
+            ),
+            Self::SerialContentTick => (
+                std::mem::offset_of!(abi::BlockWorldV1, in_serial_content_tick),
+                "moddedmc:block_world.in_serial_content_tick",
             ),
             Self::EntityTicking => (
                 std::mem::offset_of!(abi::BlockWorldV1, entity_ticking),
@@ -3655,6 +3840,17 @@ impl World<'_> {
             .upto(std::mem::offset_of!(abi::BlockWorldV1, entity_ticking))?;
         // SAFETY: the field is size-checked and the world is borrowed for this call.
         Some(unsafe { ((&raw const (*table).entity_ticking).read())(self.raw, pos) })
+    }
+
+    /// True only in the host's ordinary serial content callback for this
+    /// exact world. Nested owner-lent or pure callbacks do not grant it.
+    /// An older host without this size-checked suffix returns false.
+    pub fn in_content_tick(self) -> bool {
+        if !WorldExtension::SerialContentTick.available(self.api) {
+            return false;
+        }
+        // SAFETY: the suffix is size checked; World borrows the current callback.
+        unsafe { ((&raw const (*self.api.ptr).in_serial_content_tick).read())(self.raw) }
     }
 
     pub fn id(self) -> usize {

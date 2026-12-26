@@ -1004,19 +1004,20 @@ pub fn decode_mounted_cell(
         return None;
     }
     let replacement = crate::block_output::optional_entity(edit.replacement)?;
-    // Native cargo admits only an exact unborrowed Barrel or private
-    // Dispenser/Dropper inventory, not arbitrary block entity payloads.
+    let position = crate::content::block_pos(edit.position);
+    // Native cargo admits only the existing unborrowed native inventories and
+    // an exact Campfire cooking snapshot, not arbitrary block entity payloads.
     if (before.is_vanilla()
         && original.is_some()
-        && !mounted_native_inventory(before, original.as_ref()))
+        && !mounted_native_inventory(before, position, original.as_ref()))
         || (after.is_vanilla()
             && replacement.is_some()
-            && !mounted_native_inventory(after, replacement.as_ref()))
+            && !mounted_native_inventory(after, position, replacement.as_ref()))
     {
         return None;
     }
     Some(CellSettlement {
-        position: crate::content::block_pos(edit.position),
+        position,
         expected: BlockCellSnapshot {
             state: before,
             incarnation: edit.incarnation,
@@ -1029,7 +1030,17 @@ pub fn decode_mounted_cell(
     })
 }
 
-fn mounted_native_inventory(state: BlockStateId, image: Option<&NbtCompound>) -> bool {
+fn mounted_native_inventory(
+    state: BlockStateId,
+    position: BlockPos,
+    image: Option<&NbtCompound>,
+) -> bool {
+    if CampfireBlockEntity::is_campfire(state) {
+        return !state.is_waterlogged()
+            && image.is_some_and(|image| {
+                CampfireBlockEntity::valid_waterlogging_image(state, position, image)
+            });
+    }
     let block = Block::from_state_id(state);
     let id = if block == &Block::BARREL {
         "minecraft:barrel"
@@ -1067,6 +1078,10 @@ pub fn settle_mounted_cargo(
     let mut edits = vec![archive];
     let bulk = cells.len() > abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS;
     append_cell_edits(&dimension, cells, &mut edits, bulk)?;
+    let campfire_release = !capture
+        && cells
+            .iter()
+            .any(|cell| CampfireBlockEntity::is_campfire(cell.replacement.state));
     settle_cells(
         world,
         &dimension,
@@ -1074,7 +1089,11 @@ pub fn settle_mounted_cargo(
         edits,
         false,
         None,
-        Settlement::MountedCargo { gate, capture },
+        Settlement::MountedCargo {
+            gate,
+            capture,
+            campfire_release,
+        },
         || {},
     )
 }
@@ -2413,6 +2432,48 @@ mod archive_bucket_receipt_tests {
     use super::*;
 
     #[test]
+    fn mounted_campfire_accepts_only_the_native_complete_cooking_image() -> Result<(), &'static str> {
+        use pumpkin_core::block::entities::BlockEntity;
+        use std::sync::atomic::Ordering;
+
+        let pos = BlockPos::new(2, 70, 4);
+        let campfire = CampfireBlockEntity::new(pos);
+        let beef = pumpkin_data::item::Item::from_registry_key("minecraft:beef").ok_or("beef")?;
+        *campfire.items[2].lock().map_err(|_| "cooking slot")? = ItemStack::new(1, beef);
+        campfire.cooking_times[2].store(17, Ordering::Relaxed);
+        campfire.cooking_total_times[2].store(600, Ordering::Relaxed);
+        let mut image = NbtCompound::new();
+        campfire.write_internal(&mut image);
+        let state = Block::CAMPFIRE.default_state.id;
+        assert!(mounted_native_inventory(state, pos, Some(&image)));
+        assert!(mounted_native_inventory(
+            Block::SOUL_CAMPFIRE.default_state.id,
+            pos,
+            Some(&image)
+        ));
+        for dry in [state, Block::SOUL_CAMPFIRE.default_state.id] {
+            let wet = CampfireBlockEntity::waterlogged_state(dry).ok_or("wet campfire state")?;
+            assert!(wet.is_waterlogged());
+            assert!(CampfireBlockEntity::valid_waterlogging_image(wet, pos, &image));
+            assert!(!mounted_native_inventory(wet, pos, Some(&image)));
+        }
+        assert!(!mounted_native_inventory(state, pos, None));
+        assert!(!mounted_native_inventory(
+            state,
+            BlockPos::new(3, 70, 4),
+            Some(&image)
+        ));
+        assert!(!mounted_native_inventory(
+            Block::BARREL.default_state.id,
+            pos,
+            Some(&image)
+        ));
+        image.put_int("opaque", 1);
+        assert!(!mounted_native_inventory(state, pos, Some(&image)));
+        Ok(())
+    }
+
+    #[test]
     fn persisted_bucket_rejects_orphan_malformed_and_extra_participants() -> Result<(), &'static str>
     {
         use pumpkin_data::Block;
@@ -3147,6 +3208,7 @@ enum Settlement<'a> {
     MountedCargo {
         gate: &'a tokio::sync::MutexGuard<'a, ()>,
         capture: bool,
+        campfire_release: bool,
     },
     TerrainCapture(&'a tokio::sync::MutexGuard<'a, ()>),
 }
@@ -3159,9 +3221,14 @@ fn with_settlement_checkpoints(
     mode: Settlement<'_>,
     settle: impl FnOnce(&mut [BlockCellCheckpoint<'_>]) -> Result<(), ReplayError>,
 ) -> Result<Vec<pumpkin_core::world::BlockCellChange>, ReplayError> {
-    if let Settlement::MountedCargo { gate, capture } = mode {
-        let decision = if capture {
-            world.with_mounted_capture_checkpoints(gate, positions, settle)
+    if let Settlement::MountedCargo {
+        gate,
+        capture,
+        campfire_release,
+    } = mode
+    {
+        let decision = if capture || campfire_release {
+            world.with_mounted_cargo_checkpoints(gate, positions, capture, settle)
         } else {
             world.with_block_checkpoints(gate, positions, settle)
         };

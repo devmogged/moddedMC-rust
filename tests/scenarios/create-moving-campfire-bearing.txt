@@ -1,0 +1,280 @@
+# -Seed 20261210
+# Both released Campfire actor types move with a paid Survival build. A real
+# filter disables the normal Campfire, its doused sibling stays dark after
+# enabling, and the native cooking slot keeps the marked food through cold.
+mods target/mods/create.mmc
+start
+cmd difficulty peaceful
+botstart tester
+await 25 \[bot\] joined as tester
+cmd op tester
+cmd forceload add -7 -7 9 7
+await-cmd 30 CampfireArenaLoaded$ && execute if loaded -7 149 -7 if loaded 9 149 -7 if loaded -7 149 7 if loaded 9 149 7 run say CampfireArenaLoaded
+cmd fill -7 150 -7 9 174 7 minecraft:air
+cmd fill -7 149 -7 9 149 7 minecraft:stone
+cmd setblock 0 149 0 create:creative_motor[facing=up]
+await-cmd 8 Speed=16\b && kinetics 0 149 0
+cmd kinetics 0 149 0 0
+await-cmd 8 Speed=0\b && kinetics 0 149 0
+cmd setblock 0 150 0 create:mechanical_bearing[facing=up]
+cmd fill -3 151 0 3 151 0 minecraft:slime_block
+cmd fill 0 151 1 0 151 3 minecraft:slime_block
+cmd fill -3 152 0 -3 154 0 minecraft:slime_block
+cmd setblock -3 155 0 minecraft:hay_block[axis=y]
+cmd fill 0 152 3 0 163 3 minecraft:slime_block
+cmd setblock 0 152 0 create:contraption_controls[facing=north,open=false,virtual=false,waterlogged=false]
+cmd setblock 5 151 0 minecraft:stone
+cmd setblock -6 155 0 minecraft:stone
+cmd setblock 0 163 6 minecraft:stone
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with minecraft:campfire 3
+cmd item replace entity tester hotbar.1 with minecraft:soul_campfire
+cmd item replace entity tester hotbar.2 with minecraft:diamond_shovel
+cmd item replace entity tester hotbar.3 with minecraft:beef[minecraft:custom_data={CampfireActorProof:41}]
+bot hotbar 0
+await-cmd 8 CampfireActualFirstPayer$ && execute if data entity tester Inventory[{Slot:0b,id:"minecraft:campfire",count:3}] run say CampfireActualFirstPayer
+cmd tp tester 5.5 152 0.5 90 30
+await 8 \[bot\] teleported to .*5\.5.*152.*0\.5
+bot use 3 151 0 up
+await 8 ^\[bot\] did: use 3 151 0 up$
+await-cmd 8 CampfireNormalPaid$ && execute if block 3 152 0 minecraft:campfire[lit=true,signal_fire=false,waterlogged=false] if data entity tester Inventory[{Slot:0b,id:"minecraft:campfire",count:2}] run say CampfireNormalPaid
+cmd tp tester 0.5 164 6.5 180 30
+await 8 \[bot\] teleported to .*0\.5.*164.*6\.5
+bot use 0 163 3 up
+await 8 ^\[bot\] did: use 0 163 3 up$
+await-cmd 8 CampfireSecondPaid$ && execute if block 0 164 3 minecraft:campfire[lit=true,signal_fire=false,waterlogged=false] if data entity tester Inventory[{Slot:0b,id:"minecraft:campfire",count:1}] run say CampfireSecondPaid
+bot hotbar 2
+await-cmd 8 CampfireShovelSelected$ && execute if entity tester[nbt={SelectedItemSlot:2}] run say CampfireShovelSelected
+bot use 0 164 3 south
+await 8 ^\[bot\] did: use 0 164 3 south$
+await-cmd 8 CampfireDousedByRealTool$ && execute if block 0 164 3 minecraft:campfire[lit=false] if data entity tester Inventory[{Slot:2b,id:"minecraft:diamond_shovel",components:{"minecraft:damage":1}}] run say CampfireDousedByRealTool
+cmd tp tester -5.5 156 0.5 -90 30
+await 8 \[bot\] teleported to .*-5\.5.*156.*0\.5
+bot hotbar 1
+await-cmd 8 CampfireSoulSelected$ && execute if entity tester[nbt={SelectedItemSlot:1}] run say CampfireSoulSelected
+bot use -3 155 0 up
+await 8 ^\[bot\] did: use -3 155 0 up$
+await-cmd 10 CampfireSignalPaid$ && execute if block -3 156 0 minecraft:soul_campfire[lit=true,signal_fire=true,waterlogged=false] unless data entity tester Inventory[{Slot:1b}] run say CampfireSignalPaid
+cmd tp tester 0.5 152 2.5 180 5
+await 8 \[bot\] teleported to .*0\.5.*152.*2\.5
+bot hotbar 0
+await-cmd 8 CampfireFilterSelected$ && execute if entity tester[nbt={SelectedItemSlot:0}] run say CampfireFilterSelected
+bot use 0 152 0 up main 0.5 0.875 0.34375
+await-cmd 8 following block data: "minecraft:campfire"$ && data get block 0 152 0 Filter.id
+await-cmd 8 CampfireFilterNotSpent$ && execute if data entity tester Inventory[{Slot:0b,id:"minecraft:campfire",count:1}] run say CampfireFilterNotSpent
+bot hotbar 1
+await-cmd 8 CampfireEmptyControlHand$ && execute if entity tester[nbt={SelectedItemSlot:1}] unless data entity tester Inventory[{Slot:1b}] run say CampfireEmptyControlHand
+bot use 0 152 0 south
+await-cmd 8 following block data: 1b$ && data get block 0 152 0 Disabled
+cmd tp tester 5.5 152 0.5 90 0
+await 8 \[bot\] teleported to .*5\.5.*152.*0\.5
+cmd tick freeze
+await 8 The game is frozen
+bot hotbar 3
+await-cmd 8 CampfireMarkedFoodSelected$ && execute if entity tester[nbt={SelectedItemSlot:3}] if data entity tester Inventory[{Slot:3b,id:"minecraft:beef",components:{"minecraft:custom_data":{CampfireActorProof:41}}}] run say CampfireMarkedFoodSelected
+bot use 3 152 0 east
+await 8 ^\[bot\] did: use 3 152 0 east$
+await-cmd 10 CampfireFoodActuallyPaid$ && execute if data block 3 152 0 Items[{Slot:0b,id:"minecraft:beef",count:1,components:{"minecraft:custom_data":{CampfireActorProof:41}}}] unless data entity tester Inventory[{Slot:3b}] run say CampfireFoodActuallyPaid
+cmd data get block 3 152 0 CookingTimes
+await 8 following block data: \[I; 0, 0, 0, 0\]$
+cmd tp tester 6.5 150 0.5 90 0
+await 8 \[bot\] teleported to .*6\.5.*150.*0\.5
+cmd setblock 5 151 0 minecraft:air
+cmd setblock -6 155 0 minecraft:air
+cmd setblock 0 163 6 minecraft:air
+cmd kinetics 0 149 0 16
+await-cmd 8 Speed=16\b && kinetics 0 149 0
+cmd time query gametime
+await 8 ^The game time is [0-9]+ tick\(s\)$
+cmd tick sprint 1t
+await 10 \[bot\].*commands.tick.sprint.report
+cmd time query gametime
+await 8 ^The game time is [0-9]+ tick\(s\)$
+await-cmd 10 CampfireThreeBodiesCaptured$ && execute if block 3 152 0 minecraft:air if block -3 156 0 minecraft:air if block 0 164 3 minecraft:air if block 0 152 0 minecraft:air if data block 0 150 0 Bearing{Running:1b} run say CampfireThreeBodiesCaptured
+await-cmd 10 CampfireCookingCargoWarm$ && execute if data block 0 150 0 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:campfire",Items:[{Slot:0b,id:"minecraft:beef",count:1,components:{"minecraft:custom_data":{CampfireActorProof:41}}}],CookingTotalTimes:[I;600,0,0,0]}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:beef"}}] run say CampfireCookingCargoWarm
+cmd data get block 0 150 0 Bearing.Contraption.Blocks.BlockList[{Data:{Items:[{id:"minecraft:beef"}]}}].Data.CookingTimes
+await 8 following block data: \[I; [0-9]+, 0, 0, 0\]$
+await-cmd 8 following block data: "minecraft:campfire"$ && data get block 0 150 0 Bearing.Contraption.Blocks.DisabledActors[0].id
+bot particles-clear
+await 8 ^\[bot\] did: particles-clear$
+cmd time query gametime
+await 8 ^The game time is [0-9]+ tick\(s\)$
+cmd tick sprint 375t
+await 30 \[bot\].*commands.tick.sprint.report
+cmd time query gametime
+await 8 ^The game time is [0-9]+ tick\(s\)$
+# The transformed signal fire must reach the opposite side, where there was
+# never a stationary campfire. The exact packet motion is world-up.
+bot expect particle minecraft:campfire_signal_smoke near 3.5 157.5 0.5 within 2.25 count 0 offset 0 0.07 0 speed 1 1 1 within 0.0001
+await 8 ^\[bot\] did: expect particle minecraft:campfire_signal_smoke near 3\.5 157\.5 0\.5 within 2\.25 count 0 offset 0 0\.07 0 speed 1 1 1 within 0\.0001$
+bot expect particle minecraft:campfire_cosy_smoke near 0.5 153.5 0.5 within 4.2 count 0 packets 0
+await 8 ^\[bot\] did: expect particle minecraft:campfire_cosy_smoke near 0\.5 153\.5 0\.5 within 4\.2 count 0 packets 0$
+bot expect particle minecraft:campfire_signal_smoke near 0.5 165.5 0.5 within 4.2 count 0 packets 0
+await 8 ^\[bot\] did: expect particle minecraft:campfire_signal_smoke near 0\.5 165\.5 0\.5 within 4\.2 count 0 packets 0$
+cmd data get block 0 150 0 Bearing.Contraption.Blocks.BlockList[{Data:{Items:[{id:"minecraft:beef"}]}}].Data.CookingTimes
+await 8 following block data: \[I; [0-9]+, 0, 0, 0\]$
+bot quit
+stop
+
+start frozen
+botstart tester
+await 25 \[bot\] joined as tester
+cmd forceload add -7 -7 9 7
+await-cmd 30 CampfireColdArenaLoaded$ && execute if loaded -7 149 -7 if loaded 9 149 -7 if loaded -7 149 7 if loaded 9 149 7 run say CampfireColdArenaLoaded
+cmd tp tester 6.5 150 0.5 90 0
+await 8 \[bot\] teleported to .*6\.5.*150.*0\.5
+await-cmd 10 CampfireColdCargo$ && execute if block 3 152 0 minecraft:air if block -3 156 0 minecraft:air if block 0 164 3 minecraft:air if data block 0 150 0 Bearing{Running:1b} if data block 0 150 0 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:campfire",Items:[{Slot:0b,id:"minecraft:beef",count:1,components:{"minecraft:custom_data":{CampfireActorProof:41}}}],CookingTotalTimes:[I;600,0,0,0]}}] run say CampfireColdCargo
+cmd data get block 0 150 0 Bearing.Contraption.Blocks.BlockList[{Data:{Items:[{id:"minecraft:beef"}]}}].Data.CookingTimes
+await 8 following block data: \[I; [0-9]+, 0, 0, 0\]$
+await-cmd 8 following block data: "minecraft:campfire"$ && data get block 0 150 0 Bearing.Contraption.Blocks.DisabledActors[0].id
+bot particles-clear
+await 8 ^\[bot\] did: particles-clear$
+cmd time query gametime
+await 8 ^The game time is [0-9]+ tick\(s\)$
+cmd tick sprint 375t
+await 30 \[bot\].*commands.tick.sprint.report
+cmd time query gametime
+await 8 ^The game time is [0-9]+ tick\(s\)$
+bot expect particle minecraft:campfire_signal_smoke near 3.5 157.5 0.5 within 2.25 count 0 offset 0 0.07 0 speed 1 1 1 within 0.0001
+await 8 ^\[bot\] did: expect particle minecraft:campfire_signal_smoke near 3\.5 157\.5 0\.5 within 2\.25 count 0 offset 0 0\.07 0 speed 1 1 1 within 0\.0001$
+bot expect particle minecraft:campfire_cosy_smoke near 0.5 153.5 0.5 within 4.2 count 0 packets 0
+await 8 ^\[bot\] did: expect particle minecraft:campfire_cosy_smoke near 0\.5 153\.5 0\.5 within 4\.2 count 0 packets 0$
+cmd tp tester 0.5 154 0.5 0 90
+await 8 \[bot\] teleported to .*0\.5.*154.*0\.5
+bot hotbar 1
+await-cmd 8 CampfireColdControlHand$ && execute if entity tester[nbt={SelectedItemSlot:1}] unless data entity tester Inventory[{Slot:1b}] run say CampfireColdControlHand
+bot expect entity minecraft:block_display near 0.5 152.5 0.5 within 0.05
+bot use-display 0.5 152.5 0.5
+await-cmd 10 Found no elements matching Bearing.Contraption.Blocks.DisabledActors && data get block 0 150 0 Bearing.Contraption.Blocks.DisabledActors
+cmd tp tester 6.5 150 0.5 90 0
+await 8 \[bot\] teleported to .*6\.5.*150.*0\.5
+bot particles-clear
+await 8 ^\[bot\] did: particles-clear$
+cmd time query gametime
+await 8 ^The game time is [0-9]+ tick\(s\)$
+cmd tick sprint 375t
+await 30 \[bot\].*commands.tick.sprint.report
+cmd time query gametime
+await 8 ^The game time is [0-9]+ tick\(s\)$
+bot expect particle minecraft:campfire_cosy_smoke near -2.5 153.5 0.5 within 2.25 count 0 offset 0 0.07 0 speed 1 1 1 within 0.0001
+await 8 ^\[bot\] did: expect particle minecraft:campfire_cosy_smoke near -2\.5 153\.5 0\.5 within 2\.25 count 0 offset 0 0\.07 0 speed 1 1 1 within 0\.0001$
+bot expect particle minecraft:campfire_signal_smoke near 3.5 157.5 0.5 within 2.25 count 0 offset 0 0.07 0 speed 1 1 1 within 0.0001
+await 8 ^\[bot\] did: expect particle minecraft:campfire_signal_smoke near 3\.5 157\.5 0\.5 within 2\.25 count 0 offset 0 0\.07 0 speed 1 1 1 within 0\.0001$
+bot expect particle minecraft:campfire_cosy_smoke near 0.5 165.5 0.5 within 4.2 count 0 packets 0
+await 8 ^\[bot\] did: expect particle minecraft:campfire_cosy_smoke near 0\.5 165\.5 0\.5 within 4\.2 count 0 packets 0$
+bot expect particle minecraft:campfire_signal_smoke near 0.5 165.5 0.5 within 4.2 count 0 packets 0
+await 8 ^\[bot\] did: expect particle minecraft:campfire_signal_smoke near 0\.5 165\.5 0\.5 within 4\.2 count 0 packets 0$
+cmd data get block 0 150 0 Bearing.Contraption.Blocks.BlockList[{Data:{Items:[{id:"minecraft:beef"}]}}].Data.CookingTimes
+await 8 following block data: \[I; [0-9]+, 0, 0, 0\]$
+# A real empty-hand release while frozen must not move paid cargo yet.
+# The first queued actor leaves reach before the tick and has no authority.
+bot hotbar 1
+cmd tp tester 2.5 150 0.5 90 35
+await 8 \[bot\] teleported to .*2\.5.*150.*0\.5
+await-cmd 8 CampfireDeferredRealHand$ && execute if data entity tester {SelectedItemSlot:1} unless data entity tester Inventory[{Slot:1b}] if block 0 150 0 create:mechanical_bearing[facing=up] run say CampfireDeferredRealHand
+bot use 0 150 0 east
+await-all 8 ^\[bot\] did: use 0 150 0 east$ && Contraption action queued for the next game tick
+await-cmd 8 CampfireDeferredStillMounted$ && execute if data block 0 150 0 Bearing{Running:1b} if block 3 152 0 minecraft:air unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:beef"}}] run say CampfireDeferredStillMounted
+cmd tp tester 8.5 150 0.5 90 35
+await 8 \[bot\] teleported to .*8\.5.*150.*0\.5
+cmd time query gametime
+await 8 ^The game time is [0-9]+ tick\(s\)$
+cmd tick sprint 1t
+await-all 15 \[bot\].*commands.tick.sprint.report && The queued block action was cancelled
+cmd time query gametime
+await 8 ^The game time is [0-9]+ tick\(s\)$
+await-cmd 8 CampfireCancelledKeptPaidBody$ && execute if data block 0 150 0 Bearing.Contraption.Blocks.BlockList[{Data:{Items:[{Slot:0b,id:"minecraft:beef",count:1,components:{"minecraft:custom_data":{CampfireActorProof:41}}}]}}] if block 3 152 0 minecraft:air unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:beef"}}] run say CampfireCancelledKeptPaidBody
+# A real offhand gesture is rejected if that hand changes before its tick,
+# even though the original empty main-hand selection has not changed.
+cmd tp tester 2.5 150 0.5 90 35
+await 8 \[bot\] teleported to .*2\.5.*150.*0\.5
+cmd item replace entity tester weapon.offhand with minecraft:air
+await-cmd 8 CampfireDeferredOffhandEmpty$ && execute if data entity tester {SelectedItemSlot:1} unless data entity tester Inventory[{Slot:1b}] unless data entity tester Inventory[{Slot:-106b}] if data block 0 150 0 Bearing.Contraption.Blocks.BlockList[{Data:{Items:[{Slot:0b,id:"minecraft:beef",count:1,components:{"minecraft:custom_data":{CampfireActorProof:41}}}]}}] run say CampfireDeferredOffhandEmpty
+bot use 0 150 0 east off
+await-all 8 ^\[bot\] did: use 0 150 0 east off$ && Contraption action queued for the next game tick
+cmd item replace entity tester weapon.offhand with minecraft:stick[minecraft:custom_data={CampfireDeferredOffhand:44}]
+await-cmd 8 CampfireDeferredOffhandChanged$ && execute if data entity tester {SelectedItemSlot:1} unless data entity tester Inventory[{Slot:1b}] if data entity tester Inventory[{Slot:-106b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{CampfireDeferredOffhand:44}}}] if data block 0 150 0 Bearing{Running:1b} if block 3 152 0 minecraft:air run say CampfireDeferredOffhandChanged
+cmd time query gametime
+await 8 ^The game time is [0-9]+ tick\(s\)$
+cmd tick sprint 1t
+await-all 15 \[bot\].*commands.tick.sprint.report && The hand used for the queued bearing changed
+cmd time query gametime
+await 8 ^The game time is [0-9]+ tick\(s\)$
+await-cmd 8 CampfireRejectedOffhandKeptCargo$ && execute if data entity tester {SelectedItemSlot:1} unless data entity tester Inventory[{Slot:1b}] if data entity tester Inventory[{Slot:-106b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{CampfireDeferredOffhand:44}}}] if data block 0 150 0 Bearing.Contraption.Blocks.BlockList[{Data:{Items:[{Slot:0b,id:"minecraft:beef",count:1,components:{"minecraft:custom_data":{CampfireActorProof:41}}}]}}] if block 3 152 0 minecraft:air unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:beef"}}] run say CampfireRejectedOffhandKeptCargo
+# Retire only the fixture-authored marked stick, not the paid body.
+cmd item replace entity tester weapon.offhand with minecraft:air
+await-cmd 8 CampfireDeferredOffhandCleared$ && execute unless data entity tester Inventory[{Slot:-106b}] if data entity tester {SelectedItemSlot:1} unless data entity tester Inventory[{Slot:1b}] run say CampfireDeferredOffhandCleared
+# A new real in-range gesture commits once, even at unchanged motor speed.
+bot use 0 150 0 east
+await-all 8 ^\[bot\] did: use 0 150 0 east$ && Contraption action queued for the next game tick
+await-cmd 8 CampfireSecondQueuedNoPlacement$ && execute if data block 0 150 0 Bearing{Running:1b} if block 3 152 0 minecraft:air run say CampfireSecondQueuedNoPlacement
+cmd time query gametime
+await 8 ^The game time is [0-9]+ tick\(s\)$
+cmd tick sprint 1t
+await-all 15 \[bot\].*commands.tick.sprint.report && Contraption action completed
+cmd time query gametime
+await 8 ^The game time is [0-9]+ tick\(s\)$
+await-cmd 15 CampfireAllThreeLanded$ && execute if block 3 152 0 minecraft:campfire[lit=true,signal_fire=false] if block -3 156 0 minecraft:soul_campfire[lit=true,signal_fire=true] if block 0 164 3 minecraft:campfire[lit=false] if data block 3 152 0 Items[{Slot:0b,id:"minecraft:beef",count:1,components:{"minecraft:custom_data":{CampfireActorProof:41}}}] if data block 0 150 0 Bearing{Running:0b} unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:beef"}}] run say CampfireAllThreeLanded
+cmd data get block 3 152 0 CookingTimes
+await 8 following block data: \[I; [0-9]+, 0, 0, 0\]$
+# The same paid returned body is assembled again by its real controller.
+# A wrench gesture rotates that controller and releases its exact old frame.
+bot use 0 150 0 east
+await 8 ^\[bot\] did: use 0 150 0 east$
+cmd time query gametime
+await 8 ^The game time is [0-9]+ tick\(s\)$
+cmd tick sprint 1t
+await 15 \[bot\].*commands.tick.sprint.report
+cmd time query gametime
+await 8 ^The game time is [0-9]+ tick\(s\)$
+await-cmd 8 CampfireRealBearingRecaptured$ && execute if data block 0 150 0 Bearing{Running:1b} if data block 0 150 0 Bearing.Contraption.Blocks.BlockList[{Data:{Items:[{Slot:0b,id:"minecraft:beef",count:1,components:{"minecraft:custom_data":{CampfireActorProof:41}}}]}}] if block 3 152 0 minecraft:air if block -3 156 0 minecraft:air if block 0 164 3 minecraft:air unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:beef"}}] run say CampfireRealBearingRecaptured
+cmd data get block 0 150 0 Bearing.Contraption.Blocks.BlockList[{Data:{Items:[{id:"minecraft:beef"}]}}].Data.CookingTimes
+await 8 following block data: \[I; [0-9]+, 0, 0, 0\]$
+cmd item replace entity tester hotbar.4 with create:wrench[minecraft:custom_data={CampfireWrench:42}]
+bot hotbar 4
+cmd tp tester 0.5 150 -2.5 0 35
+await 8 \[bot\] teleported to .*0\.5.*150.*-2\.5
+await-cmd 8 CampfireWrenchRealHand$ && execute if data entity tester {SelectedItemSlot:4} if data entity tester Inventory[{Slot:4b,id:"create:wrench",count:1,components:{"minecraft:custom_data":{CampfireWrench:42}}}] if block 0 150 0 create:mechanical_bearing[facing=up] run say CampfireWrenchRealHand
+bot use 0 150 0 north
+await-all 10 ^\[bot\] did: use 0 150 0 north$ && Contraption action queued for the next game tick
+await-cmd 8 CampfireQueuedWrenchUnchanged$ && execute if block 0 150 0 create:mechanical_bearing[facing=up] if data block 0 150 0 Bearing{Running:1b} if block 3 152 0 minecraft:air run say CampfireQueuedWrenchUnchanged
+cmd time query gametime
+await 8 ^The game time is [0-9]+ tick\(s\)$
+cmd tick sprint 1t
+await-all 15 \[bot\].*commands.tick.sprint.report && Contraption action completed
+cmd time query gametime
+await 8 ^The game time is [0-9]+ tick\(s\)$
+await-cmd 15 CampfireWrenchPaidRelease$ && execute if block 0 150 0 create:mechanical_bearing[facing=east] if block 3 152 0 minecraft:campfire[lit=true,signal_fire=false] if block -3 156 0 minecraft:soul_campfire[lit=true,signal_fire=true] if block 0 164 3 minecraft:campfire[lit=false] if data block 3 152 0 Items[{Slot:0b,id:"minecraft:beef",count:1,components:{"minecraft:custom_data":{CampfireActorProof:41}}}] if data block 0 150 0 Bearing{Running:0b} if data entity tester Inventory[{Slot:4b,id:"create:wrench",count:1,components:{"minecraft:custom_data":{CampfireWrench:42}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:beef"}}] run say CampfireWrenchPaidRelease
+cmd data get block 3 152 0 CookingTimes
+await 8 following block data: \[I; [0-9]+, 0, 0, 0\]$
+cmd kinetics 0 149 0 0
+await-cmd 8 Speed=0\b && kinetics 0 149 0
+cmd time query gametime
+await 8 ^The game time is [0-9]+ tick\(s\)$
+cmd tick sprint 620t
+await 45 \[bot\].*commands.tick.sprint.report
+cmd time query gametime
+await 8 ^The game time is [0-9]+ tick\(s\)$
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:cooked_beef",count:1}},x=3.5,y=152.5,z=0.5,distance=..2]
+await-cmd 8 CampfireSingleReturnedMeal$ && execute unless data block 3 152 0 Items[{id:"minecraft:beef"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:beef"}}] if data entity tester Inventory[{Slot:0b,id:"minecraft:campfire",count:1}] run say CampfireSingleReturnedMeal
+cmd execute positioned 3.5 152.5 0.5 run tp tester @e[type=minecraft:item,distance=..3,sort=nearest,limit=1,nbt={Item:{id:"minecraft:cooked_beef"}}]
+await 8 \[bot\] teleported to
+cmd time query gametime
+await 8 ^The game time is [0-9]+ tick\(s\)$
+cmd tick sprint 18t
+await 15 \[bot\].*commands.tick.sprint.report
+cmd time query gametime
+await 8 ^The game time is [0-9]+ tick\(s\)$
+await-cmd 10 CampfireOneMealActuallyPicked$ && execute if data entity tester Inventory[{id:"minecraft:cooked_beef",count:1}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:cooked_beef"}}] run say CampfireOneMealActuallyPicked
+bot quit
+stop
+
+start frozen
+botstart tester
+await 25 \[bot\] joined as tester
+cmd forceload add -7 -7 9 7
+await-cmd 30 CampfireFinalColdLoaded$ && execute if loaded -7 149 -7 if loaded 9 149 -7 if loaded -7 149 7 if loaded 9 149 7 run say CampfireFinalColdLoaded
+await-cmd 10 CampfireFinalExactCustody$ && execute if data entity tester Inventory[{Slot:0b,id:"minecraft:campfire",count:1}] if data entity tester Inventory[{Slot:4b,id:"create:wrench",count:1,components:{"minecraft:custom_data":{CampfireWrench:42}}}] if data entity tester Inventory[{id:"minecraft:cooked_beef",count:1}] if block 0 150 0 create:mechanical_bearing[facing=east] if block 3 152 0 minecraft:campfire[lit=true,signal_fire=false] if block -3 156 0 minecraft:soul_campfire[lit=true,signal_fire=true] if block 0 164 3 minecraft:campfire[lit=false] unless data block 3 152 0 Items[{id:"minecraft:beef"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:cooked_beef"}}] run say CampfireFinalExactCustody
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

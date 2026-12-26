@@ -1,0 +1,180 @@
+# -Seed 20261210
+# Same released automatic physical forward-cab setup; a Survival-paid native
+# Campfire on the separate west support travels to the destination, remains
+# active in the real cold mounted carriage, and returns its one paid meal.
+mods target/mods/create.mmc
+start
+steps create-track-and-bogey
+cmd forceload add 2434 2442 2459 2455
+await-cmd 30 TrainCampfireArenaLoaded$ && execute if loaded 2434 99 2442 if loaded 2459 108 2442 if loaded 2434 99 2455 if loaded 2459 108 2455 run say TrainCampfireArenaLoaded
+await-cmd 10 TrainCampfireSeparatePhysicalPreimage$ && execute if block 2450 101 2449 create:small_bogey[axis=x] if block 2450 102 2449 create:controls[facing=east,open=false,waterlogged=false] if block 2451 101 2449 minecraft:air if block 2451 102 2449 minecraft:air if block 2449 101 2449 minecraft:air if block 2449 102 2449 minecraft:air run say TrainCampfireSeparatePhysicalPreimage
+cmd setblock 2451 101 2449 minecraft:oak_planks
+cmd setblock 2451 102 2449 create:blaze_burner[blaze=smouldering,facing=east]
+cmd setblock 2449 101 2449 minecraft:slime_block
+cmd setblock 2449 101 2452 minecraft:stone
+cmd gamemode survival tester
+cmd tp tester 2449.5 102 2452.5 180 35
+await 8 \[bot\] teleported to .*2449\.5.*2452\.5
+cmd item replace entity tester hotbar.0 with minecraft:campfire
+await 8 Replaced a slot on tester
+bot hotbar 0
+await-cmd 10 TrainCampfireActualShellPayer$ && execute if entity @a[name=tester,gamemode=survival] if data entity tester {SelectedItemSlot:0} if data entity tester Inventory[{Slot:0b,id:"minecraft:campfire",count:1}] run say TrainCampfireActualShellPayer
+bot use 2449 101 2449 up
+await 8 ^\[bot\] did: use 2449 101 2449 up$
+await-cmd 10 TrainCampfirePhysicalShellPaid$ && execute if block 2449 102 2449 minecraft:campfire[lit=true,signal_fire=false,waterlogged=false] unless data entity tester Inventory[{id:"minecraft:campfire"}] unless data block 2449 102 2449 Items[0] run say TrainCampfirePhysicalShellPaid
+cmd tick freeze
+await 8 The game is frozen
+cmd item replace entity tester hotbar.1 with minecraft:beef[minecraft:custom_data={TrainCampfireFood:91}]
+await 8 Replaced a slot on tester
+bot hotbar 1
+await-cmd 10 TrainCampfireActualFoodPayer$ && execute if data entity tester {SelectedItemSlot:1} if data entity tester Inventory[{Slot:1b,id:"minecraft:beef",count:1,components:{"minecraft:custom_data":{TrainCampfireFood:91}}}] run say TrainCampfireActualFoodPayer
+bot use 2449 102 2449 south
+await 8 ^\[bot\] did: use 2449 102 2449 south$
+await-cmd 10 TrainCampfireFoodActuallyPaid$ && execute if data block 2449 102 2449 Items[{Slot:0b,id:"minecraft:beef",count:1,components:{"minecraft:custom_data":{TrainCampfireFood:91}}}] unless data entity tester Inventory[{id:"minecraft:beef"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:beef"}}] run say TrainCampfireFoodActuallyPaid
+cmd data get block 2449 102 2449 CookingTimes
+await 8 following block data: \[I; 0, 0, 0, 0\]$
+cmd tp tester 2450.5 101 2451.5 180 35
+await 8 \[bot\] teleported to .*2450\.5.*2451\.5
+cmd setblock 2450 100 2451 minecraft:stone
+cmd setblock 2451 100 2451 minecraft:stone
+cmd setblock 2440 100 2451 minecraft:stone
+cmd item replace entity tester hotbar.0 with create:super_glue
+await 8 Replaced a slot on tester
+bot hotbar 0
+await-cmd 10 TrainCampfireGlueRealHand$ && execute if data entity tester {SelectedItemSlot:0} if data entity tester Inventory[{Slot:0b,id:"create:super_glue",count:1}] run say TrainCampfireGlueRealHand
+# Existing actual two-cell diagonal cab glue, plus a separate same-shaped span
+# across the actual paid west Campfire body and the original vertical controls.
+bot use 2451 101 2449 south
+await 8 ^\[bot\] did: use 2451 101 2449 south$
+await-cmd 10 TrainCampfireEastGlueSelected$ && execute if data entity tester Inventory[{id:"create:super_glue"}].components."minecraft:custom_data"."moddedmc:data" run say TrainCampfireEastGlueSelected
+bot use 2450 102 2449 south
+await 8 ^\[bot\] did: use 2450 102 2449 south$
+await-cmd 10 TrainCampfireEastCabGlued$ && execute if entity @e[type=minecraft:marker,x=2451,y=101,z=2449.5,distance=..0.2] unless data entity tester Inventory[{id:"create:super_glue"}].components."minecraft:custom_data"."moddedmc:data" run say TrainCampfireEastCabGlued
+bot use 2449 101 2449 south
+await 8 ^\[bot\] did: use 2449 101 2449 south$
+await-cmd 10 TrainCampfireWestGlueSelected$ && execute if data entity tester Inventory[{id:"create:super_glue"}].components."minecraft:custom_data"."moddedmc:data" run say TrainCampfireWestGlueSelected
+bot use 2450 102 2449 south
+await 8 ^\[bot\] did: use 2450 102 2449 south$
+await-cmd 10 TrainCampfireWestShellGlued$ && execute if entity @e[type=minecraft:marker,x=2450,y=101,z=2449.5,distance=..0.2] unless data entity tester Inventory[{id:"create:super_glue"}].components."minecraft:custom_data"."moddedmc:data" run say TrainCampfireWestShellGlued
+bot use 2450 101 2449 south
+await 8 ^\[bot\] did: use 2450 101 2449 south$
+await-cmd 10 TrainCampfireControlsGlueSelected$ && execute if data entity tester Inventory[{id:"create:super_glue"}].components."minecraft:custom_data"."moddedmc:data" run say TrainCampfireControlsGlueSelected
+bot use 2450 102 2449 south
+await 8 ^\[bot\] did: use 2450 102 2449 south$
+await-cmd 10 TrainCampfirePhysicalControlsGlued$ && execute if entity @e[type=minecraft:marker,x=2450.5,y=101,z=2449.5,distance=..0.2] unless data entity tester Inventory[{id:"create:super_glue"}].components."minecraft:custom_data"."moddedmc:data" run say TrainCampfirePhysicalControlsGlued
+cmd setblock 2449 101 2452 minecraft:air
+cmd tp tester 2451.5 101 2451.5 180 35
+await 8 \[bot\] teleported to .*2451\.5.*2451\.5
+bot hotbar 2
+await-cmd 10 TrainCampfireAssemblyEmptyHand$ && execute if data entity tester {SelectedItemSlot:2} unless data entity tester Inventory[{Slot:2b}] if data block 2449 102 2449 Items[{id:"minecraft:beef",count:1,components:{"minecraft:custom_data":{TrainCampfireFood:91}}}] run say TrainCampfireAssemblyEmptyHand
+cmd tick unfreeze
+bot input sneak
+wait 0.5
+bot use 2451 100 2450
+await-all 10 ^\[bot\] did: use 2451 100 2450$ && Contraption action queued for the next game tick && Contraption action completed
+await-cmd 10 Docked Carriages=1 WheelPoints=2$ && station 2451 100 2450
+bot input none
+await-cmd 10 TrainCampfirePaidBodyMounted$ && execute if block 2449 101 2449 minecraft:air if block 2449 102 2449 minecraft:air if block 2450 101 2449 minecraft:air if block 2450 102 2449 minecraft:air if block 2451 101 2449 minecraft:air if block 2451 102 2449 minecraft:air unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:beef"}}] run say TrainCampfirePaidBodyMounted
+cmd item replace entity tester hotbar.3 with create:schedule
+await 8 Replaced a slot on tester
+bot hotbar 3
+await-cmd 10 TrainCampfireRealSchedulePayer$ && execute if data entity tester {SelectedItemSlot:3} if data entity tester Inventory[{Slot:3b,id:"create:schedule",count:1}] run say TrainCampfireRealSchedulePayer
+cmd tp tester 2440.5 101 2451.5 180 35
+await 8 \[bot\] teleported to .*2440\.5.*2451\.5
+bot use 2440 100 2450
+await 8 Destination selected
+cmd tp tester 2451.5 101 2451.5 180 35
+await 8 \[bot\] teleported to .*2451\.5.*2451\.5
+bot particles-clear
+await 8 ^\[bot\] did: particles-clear$
+bot use 2451 100 2450
+await 8 ^\[bot\] did: use 2451 100 2450$
+await-cmd 10 No items were found && clear tester create:schedule 0
+await-cmd 25 Docked Carriages=1 WheelPoints=2 Schedule complete$ && station 2440 100 2450
+cmd tick freeze
+await 8 The game is frozen
+cmd tp tester 2440.5 101 2451.5 180 35
+await 8 \[bot\] teleported to .*2440\.5.*2451\.5
+await-cmd 10 TrainCampfireFarBodyStillMounted$ && execute if block 2449 102 2449 minecraft:air if block 2439 102 2449 minecraft:air if entity @e[type=minecraft:block_display,x=2438,y=101,z=2449,dx=5,dy=3,dz=1] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:beef"}}] run say TrainCampfireFarBodyStillMounted
+bot particles-clear
+await 8 ^\[bot\] did: particles-clear$
+cmd time query gametime
+await 8 ^The game time is [0-9]+ tick\(s\)$
+cmd tick sprint 128t
+await 30 \[bot\].*commands.tick.sprint.report
+cmd time query gametime
+await 8 ^The game time is [0-9]+ tick\(s\)$
+bot expect particle minecraft:campfire_cosy_smoke near 2439.5 103.5 2449.5 within 2.25 count 0 offset 0 0.07 0 speed 1 1 1 within 0.0001
+await 8 ^\[bot\] did: expect particle minecraft:campfire_cosy_smoke near 2439\.5 103\.5 2449\.5 within 2\.25 count 0 offset 0 0\.07 0 speed 1 1 1 within 0\.0001$
+bot expect particle minecraft:campfire_signal_smoke near 2439.5 103.5 2449.5 within 2.25 count 0 packets 0
+await 8 ^\[bot\] did: expect particle minecraft:campfire_signal_smoke near 2439\.5 103\.5 2449\.5 within 2\.25 count 0 packets 0$
+bot expect particle minecraft:campfire_cosy_smoke near 2449.5 103.5 2449.5 within 2.25 count 0 packets 0
+await 8 ^\[bot\] did: expect particle minecraft:campfire_cosy_smoke near 2449\.5 103\.5 2449\.5 within 2\.25 count 0 packets 0$
+bot quit
+stop
+
+start frozen
+botstart tester
+await 25 \[bot\] joined as tester
+cmd forceload add 2434 2442 2459 2455
+await-cmd 30 TrainCampfireColdArenaLoaded$ && execute if loaded 2434 99 2442 if loaded 2459 108 2442 if loaded 2434 99 2455 if loaded 2459 108 2455 run say TrainCampfireColdArenaLoaded
+await-cmd 10 Docked Carriages=1 WheelPoints=2 Schedule complete$ && station 2440 100 2450
+await-cmd 10 TrainCampfireColdStillMounted$ && execute if block 2449 102 2449 minecraft:air if block 2439 102 2449 minecraft:air unless data entity tester Inventory[{id:"create:schedule"}] unless data entity tester Inventory[{id:"minecraft:beef"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:beef"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:cooked_beef"}}] run say TrainCampfireColdStillMounted
+cmd tp tester 2440.5 101 2451.5 180 35
+await 8 \[bot\] teleported to .*2440\.5.*2451\.5
+bot particles-clear
+await 8 ^\[bot\] did: particles-clear$
+cmd time query gametime
+await 8 ^The game time is [0-9]+ tick\(s\)$
+cmd tick sprint 128t
+await 30 \[bot\].*commands.tick.sprint.report
+cmd time query gametime
+await 8 ^The game time is [0-9]+ tick\(s\)$
+bot expect particle minecraft:campfire_cosy_smoke near 2439.5 103.5 2449.5 within 2.25 count 0 offset 0 0.07 0 speed 1 1 1 within 0.0001
+await 8 ^\[bot\] did: expect particle minecraft:campfire_cosy_smoke near 2439\.5 103\.5 2449\.5 within 2\.25 count 0 offset 0 0\.07 0 speed 1 1 1 within 0\.0001$
+bot expect particle minecraft:campfire_signal_smoke near 2439.5 103.5 2449.5 within 2.25 count 0 packets 0
+await 8 ^\[bot\] did: expect particle minecraft:campfire_signal_smoke near 2439\.5 103\.5 2449\.5 within 2\.25 count 0 packets 0$
+bot hotbar 2
+await-cmd 8 TrainCampfireRealReclaimEmpty$ && execute if data entity tester {SelectedItemSlot:2} unless data entity tester Inventory[{Slot:2b}] run say TrainCampfireRealReclaimEmpty
+bot input sneak
+bot use 2440 100 2450
+await 8 Reclaimed the Train Schedule
+bot input none
+await-cmd 8 Found 1 matching item && clear tester create:schedule 0
+bot hotbar 4
+await-cmd 8 TrainCampfireRealDisassemblyEmpty$ && execute if data entity tester {SelectedItemSlot:4} unless data entity tester Inventory[{Slot:4b}] run say TrainCampfireRealDisassemblyEmpty
+bot input sneak
+bot use 2440 100 2450
+await-all 10 ^\[bot\] did: use 2440 100 2450$ && Contraption action queued for the next game tick
+bot input none
+await-cmd 8 Docked Carriages=1 WheelPoints=2$ && station 2440 100 2450
+await-cmd 8 TrainCampfireQueuedStillMounted$ && execute if block 2439 102 2449 minecraft:air if block 2449 102 2449 minecraft:air unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:beef"}}] run say TrainCampfireQueuedStillMounted
+cmd time query gametime
+await 8 ^The game time is [0-9]+ tick\(s\)$
+cmd tick sprint 1t
+await-all 15 \[bot\].*commands.tick.sprint.report && Contraption action completed
+cmd time query gametime
+await 8 ^The game time is [0-9]+ tick\(s\)$
+await-cmd 15 TrainCampfirePaidLandedAtFarStation$ && execute if block 2439 101 2449 minecraft:slime_block if block 2439 102 2449 minecraft:campfire[lit=true,signal_fire=false,waterlogged=false] if data block 2439 102 2449 Items[{Slot:0b,id:"minecraft:beef",count:1,components:{"minecraft:custom_data":{TrainCampfireFood:91}}}] if block 2440 102 2449 create:controls[facing=east,open=false,waterlogged=false] if block 2441 102 2449 create:blaze_burner[blaze=smouldering] if block 2449 102 2449 minecraft:air unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:beef"}}] run say TrainCampfirePaidLandedAtFarStation
+cmd data get block 2439 102 2449 CookingTotalTimes
+await 8 following block data: \[I; 600, 0, 0, 0\]$
+cmd tick sprint 620t
+await 45 \[bot\].*commands.tick.sprint.report
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=2439.5,y=102.5,z=2449.5,distance=..3,nbt={Item:{id:"minecraft:cooked_beef",count:1}}]
+cmd execute positioned 2439.5 102.5 2449.5 run tp tester @e[type=minecraft:item,distance=..3,sort=nearest,limit=1,nbt={Item:{id:"minecraft:cooked_beef"}}]
+await 8 \[bot\] teleported to
+cmd tick sprint 18t
+await 15 \[bot\].*commands.tick.sprint.report
+await-cmd 10 TrainCampfireOneMealActuallyPicked$ && execute if data entity tester Inventory[{id:"minecraft:cooked_beef",count:1}] unless data block 2439 102 2449 Items[{id:"minecraft:beef"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:cooked_beef"}}] run say TrainCampfireOneMealActuallyPicked
+bot quit
+stop
+
+start frozen
+botstart tester
+await 25 \[bot\] joined as tester
+cmd forceload add 2434 2442 2459 2455
+await-cmd 30 TrainCampfireFinalLoaded$ && execute if loaded 2434 99 2442 if loaded 2459 108 2442 if loaded 2434 99 2455 if loaded 2459 108 2455 run say TrainCampfireFinalLoaded
+await-cmd 10 TrainCampfireFinalPaidCustody$ && execute if block 2439 102 2449 minecraft:campfire[lit=true,signal_fire=false] unless data block 2439 102 2449 Items[{id:"minecraft:beef"}] if block 2449 102 2449 minecraft:air if data entity tester Inventory[{id:"minecraft:cooked_beef",count:1}] if data entity tester Inventory[{id:"create:schedule",count:1}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:cooked_beef"}}] run say TrainCampfireFinalPaidCustody
+reject-log (?i)panicked|trapped|failed to save|\[bot\] error
+bot quit
+stop

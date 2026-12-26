@@ -264,6 +264,20 @@ impl BlockMovementChecks {
             {
                 return Some(BlockMovement::Immovable);
             }
+            // Both released Campfire actors own native cooking data. The
+            // capture below admits their exact image rather than arbitrary BEs.
+            if crate::mounted_campfires::is_campfire(&entry.name) {
+                if crate::server_settings::movement_setting(
+                    &entry.name,
+                    crate::server_settings::contraptions(),
+                ) == Some("UNMOVABLE")
+                {
+                    return Some(BlockMovement::Immovable);
+                }
+                if properties.has_block_entity && !properties.replaceable {
+                    return Some(BlockMovement::Movable(entry));
+                }
+            }
             // Create's movement rules refuse only BLOCK for this registered
             // original full cube. Its vanilla DESTROY reaction is not NO_PICKUP:
             // it may travel on the cart while remaining impossible to wrench.
@@ -462,6 +476,8 @@ pub struct Blocks {
     #[serde(skip)]
     pub(crate) movement_effects: Option<Vec<crate::addon_contraption::MovingBlock>>,
     #[serde(skip)]
+    campfires: crate::mounted_campfires::Actors,
+    #[serde(skip)]
     pub(crate) docks: HashMap<usize, crate::addon_mounted_energy::Dock>,
     #[serde(default, rename = "Superglue", skip_serializing_if = "Vec::is_empty")]
     superglue: Vec<GlueBox>,
@@ -511,6 +527,39 @@ impl NativeCellEdit {
 }
 
 impl Blocks {
+    pub(crate) fn contains_campfire(&self) -> bool {
+        self.block_list.iter().any(|block| {
+            self.palette.get(block.palette_index()).is_some_and(|entry|
+                crate::mounted_campfires::is_campfire(&entry.name))
+        })
+    }
+
+    // Compare the body that the player actually selected, not stale cooking
+    // data. A fresh serial scan reads each real live native inventory just
+    // before committing, and any changed geometry cancels the gesture.
+    pub(crate) fn source_geometry(
+        &self,
+        world: World<'_>,
+        anchor: Pos,
+    ) -> Option<crate::mounted_campfires::Geometry> {
+        self.positions(anchor)
+            .map(|position| Some((position, world.block_state(position)?)))
+            .collect()
+    }
+
+    pub(crate) fn placed_geometry(
+        &self,
+        transform: StructureTransform,
+        translation: [f32; 3],
+    ) -> Option<crate::mounted_campfires::MountedGeometry> {
+        let cells = self.block_list.iter().map(|block| {
+            let entry = self.palette.get(block.palette_index())?;
+            let state = transform.block_state(entry).state()?;
+            Some((transform.apply(block.local_pos()), state))
+        }).collect::<Option<_>>()?;
+        Some(crate::mounted_campfires::MountedGeometry::new(transform, translation, cells))
+    }
+
     fn native_cell_payload(&self) -> bool {
         let mut dispensing = std::collections::HashSet::new();
         self.superglue.is_empty()
@@ -520,6 +569,20 @@ impl Blocks {
                 let Some(entry) = self.palette.get(block.palette_index()) else {
                     return false;
                 };
+                if crate::mounted_campfires::is_campfire(&entry.name) {
+                    // The existing native cart settlement captures and lands
+                    // only dry clear cells; generic moved bodies still preserve
+                    // stationary waterlogging and extinguish on a wet landing.
+                    return entry.can_ride_native_cart(false)
+                        && entry
+                            .properties
+                            .get("waterlogged")
+                            .is_some_and(|wet| wet == "false")
+                        && block
+                            .nbt
+                            .as_ref()
+                            .is_some_and(crate::mounted_campfires::valid_payload);
+                }
                 if !crate::mounted_dispensing::is_dispensing_storage(&entry.name) {
                     return entry.can_ride_native_cart(block.nbt.is_some());
                 }
@@ -576,7 +639,8 @@ impl Blocks {
         }
         self.block_list
             .iter()
-            .zip(self.removals(anchor, checks)?)
+            // Native carts have their own exact cell compare/checkpoint.
+            .zip(self.removal_updates(anchor, checks)?)
             .map(|(block, removal)| {
                 let entry = self.palette.get(block.palette_index())?;
                 let state = entry.state()?;
@@ -788,6 +852,12 @@ impl Blocks {
             elevator,
             &self.disabled_actors,
         )
+    }
+
+    pub(crate) fn tick_campfires(&mut self, world: World<'_>, frame: Frame) {
+        let mut actors = std::mem::take(&mut self.campfires);
+        actors.tick(world, self, frame);
+        self.campfires = actors;
     }
 
     pub(crate) fn has_dispensing_actors(&self) -> bool {
@@ -1423,6 +1493,18 @@ impl Blocks {
 
     pub fn removals(
         &self,
+        world: World<'_>,
+        anchor: Pos,
+        checks: &BlockMovementChecks,
+    ) -> Option<impl Iterator<Item = BlockUpdate>> {
+        if self.contains_campfire() && !crate::mounted_campfires::serial(world) {
+            return None;
+        }
+        self.removal_updates(anchor, checks)
+    }
+
+    fn removal_updates(
+        &self,
         anchor: Pos,
         checks: &BlockMovementChecks,
     ) -> Option<impl Iterator<Item = BlockUpdate>> {
@@ -1496,6 +1578,7 @@ impl Blocks {
         let mut moving_doors = Vec::new();
         self.disabled_actors = Default::default();
         self.dispensing_actors.clear();
+        self.campfires = Default::default();
         for (index, block) in self.block_list.iter_mut().enumerate() {
             let entry = &self.palette[block.palette_index()];
             let position = offset(anchor, block.local_pos());
@@ -1601,6 +1684,8 @@ impl Blocks {
                 block.nbt = Some(crate::mounted_dispensing::capture(world, position, entry)?);
                 self.dispensing_actors
                     .push(crate::mounted_dispensing::Actor::new(index as u32));
+            } else if crate::mounted_campfires::is_campfire(&entry.name) {
+                block.nbt = Some(crate::mounted_campfires::capture(world, position)?);
             } else if entry.has_storage()
                 || matches!(
                     entry.name.as_str(),
@@ -1769,8 +1854,10 @@ impl Blocks {
         self.place_with_auxiliary(world, checks, transform, controller, previous, &[])
     }
 
-    /// Place the body and its already-validated, entityless actuator cells in
-    /// the same host block-write batch. Auxiliary cells must not overlap cargo.
+    /// Place the body and its already-validated actuator cells in one block
+    /// write batch. A same-block controller transition may retain its live
+    /// native entity; no auxiliary cargo NBT is restored. Cells cannot overlap
+    /// cargo, and the caller must validate any such same-type transition.
     pub(crate) fn place_with_auxiliary(
         &self,
         world: World<'_>,
@@ -1808,6 +1895,9 @@ impl Blocks {
         controller: Option<Pos>,
         auxiliary: &[BlockUpdate],
     ) -> bool {
+        if self.contains_campfire() && !crate::mounted_campfires::serial(world) {
+            return false;
+        }
         let mut targets: Vec<_> = self
             .block_list
             .iter()
@@ -1956,6 +2046,9 @@ impl Blocks {
                     state
                         .properties
                         .insert("waterlogged".into(), still_water.to_string());
+                    if still_water && crate::mounted_campfires::is_campfire(&entry.name) {
+                        state.properties.insert("lit".into(), "false".into());
+                    }
                 }
                 let mut flags = content::UPDATE_ALL;
                 if sliding_door::is_door(&entry.name) {
@@ -3553,6 +3646,7 @@ impl PaletteEntry {
             || bogey::is_bogey(&self.name)
             || decor::is_palette_partial(&self.name)
             || self.name == "minecraft:ladder"
+            || crate::mounted_campfires::is_campfire(&self.name)
             || self.is_vanilla_waterloggable_building_block()
             || self.is_pane_or_bars()
             || train_trapdoor::is_trapdoor(&self.name)

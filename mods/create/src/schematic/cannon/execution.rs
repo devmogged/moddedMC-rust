@@ -1,5 +1,5 @@
 use super::{
-    FUEL,
+    FUEL, evaporation,
     flight::{self, Flight},
     plan::{self, Plan},
     storage::{Feed, Machine, SavedFeed, settings},
@@ -283,9 +283,30 @@ pub(super) fn tick_flights(world: World<'_>, pos: Pos, now: i64) -> Option<bool>
     let at = shot.position();
     let before = world.block_state(at)?;
     let after = content.state(&shot.after)?;
-    let mut can_place = content.describe_state(before).as_deref() == Some(shot.before.as_str())
-        && world.block_entity(at).is_none()
-        && (shot.after == "minecraft:air" || world.can_survive(at, after) == Some(true));
+    let exact = content.describe_state(before).as_deref() == Some(shot.before.as_str())
+        && world.block_entity(at).is_none();
+    if exact {
+        match evaporation::required(world, pos, &shot.after) {
+            Some(true) => {
+                if shot.other.is_some() || shot.assembler_mode.is_some() {
+                    return Some(true);
+                }
+                saved.set(feed);
+                let bytes = saved.bytes()?;
+                let committed = evaporation::settle(
+                    world,
+                    evaporation::site(pos, at, before, after),
+                    saved.edit(&bytes),
+                    &machine.before,
+                );
+                return Some(!committed || !saved.feed().flights.is_empty());
+            }
+            Some(false) => (),
+            None => return Some(true),
+        }
+    }
+    let mut can_place =
+        exact && (shot.after == "minecraft:air" || world.can_survive(at, after) == Some(true));
     let other = if let Some(other) = &shot.other {
         let position = other.position();
         let old = world.block_state(position)?;
@@ -338,12 +359,17 @@ pub(super) fn tick_flights(world: World<'_>, pos: Pos, now: i64) -> Option<bool>
 pub(super) enum Choice {
     Skip,
     Wait,
+    WaitEvaporation,
     Shoot((u32, Option<u32>)),
 }
 
 pub(super) fn target(world: World<'_>, pos: Pos, shot: &plan::Shot, mode: plan::Replace) -> Choice {
     let Some(before) = world.block_state(shot.at) else {
-        return Choice::Wait;
+        return if evaporation::required_state(world, pos, shot.state) == Some(false) {
+            Choice::Wait
+        } else {
+            Choice::WaitEvaporation
+        };
     };
     // The released printer skips an already-correct primary before
     // consulting the other half's replacement constraints.
@@ -367,13 +393,25 @@ pub(super) fn target(world: World<'_>, pos: Pos, shot: &plan::Shot, mode: plan::
     } else {
         None
     };
+    let evaporates = evaporation::required_state(world, pos, shot.state);
     match replacement_allowed(world, shot, mode) {
+        None if evaporates != Some(false) => Choice::WaitEvaporation,
         None => Choice::Wait,
         Some(false) => Choice::Skip,
-        Some(true) if !shot.air && world.can_survive(shot.at, shot.state) != Some(true) => {
-            Choice::Skip
-        }
-        Some(true) => Choice::Shoot((before, other_before)),
+        Some(true) => match evaporates {
+            Some(true)
+                if shot.other.is_none()
+                    && shot.assembler_mode.is_none()
+                    && evaporation::admits(world, evaporation::site(pos, shot.at, before, shot.state)) =>
+            {
+                Choice::Shoot((before, other_before))
+            }
+            Some(true) | None => Choice::WaitEvaporation,
+            Some(false) if !shot.air && world.can_survive(shot.at, shot.state) != Some(true) => {
+                Choice::Skip
+            }
+            Some(false) => Choice::Shoot((before, other_before)),
+        },
     }
 }
 
@@ -447,6 +485,54 @@ fn pay_supplies(
     })
 }
 
+// Preserve ordinary prefill. Only an intrinsic-water schematic in an
+// evaporating (or unavailable) dimension must inspect its next bounded page
+// before a fresh powder debit. An entirely skipped page may advance without
+// fuel, never speculatively buying the first unsupported evaporation.
+#[derive(PartialEq, Eq)]
+enum RefillGate {
+    Allow,
+    Wait,
+    ProgressOnly,
+}
+
+fn evaporation_refill_gate(world: World<'_>, pos: Pos, machine: &Machine, feed: &Feed) -> RefillGate {
+    if !machine.data.running
+        || moddedmc_api::fluid_world::require()
+            .is_ok_and(|fluid| !fluid.water_evaporates(world, pos))
+    {
+        return RefillGate::Allow;
+    }
+    let Some(plan) = machine.data.schematic.as_ref().and_then(Plan::read) else {
+        return RefillGate::Allow;
+    };
+    if plan.world_empty()
+        || !plan.near(pos)
+        || !plan.template.palette.iter().any(|block| evaporation::intrinsic_water(&block.id))
+    {
+        return RefillGate::Allow;
+    }
+    let (Some(content), Ok(tags), Ok(start)) = (
+        crate::CONTENT.get(),
+        moddedmc_api::tags::require(),
+        usize::try_from(feed.index),
+    ) else {
+        return RefillGate::Wait;
+    };
+    let end = plan.size().min(start.saturating_add(SEARCH_LIMIT));
+    for index in start..end {
+        let Some(shot) = plan.shot_in_phase(*content, index, tags, feed.finishing) else {
+            continue;
+        };
+        match target(world, pos, &shot, machine.data.replace) {
+            Choice::Skip => (),
+            Choice::WaitEvaporation => return RefillGate::Wait,
+            Choice::Wait | Choice::Shoot(_) => return RefillGate::Allow,
+        }
+    }
+    RefillGate::ProgressOnly
+}
+
 fn run(world: World<'_>, pos: Pos, now: i64) -> Option<()> {
     let mut machine = Machine::read(world, pos)?;
     if !machine.data.running && machine.data.powder.is_none() {
@@ -460,7 +546,15 @@ fn run(world: World<'_>, pos: Pos, now: i64) -> Option<()> {
         // flights must actually arrive before starting it.
         return None;
     }
-    if !creative && feed.fuel == 0 {
+    let refill = if !creative && feed.fuel == 0 {
+        evaporation_refill_gate(world, pos, &machine, &feed)
+    } else {
+        RefillGate::ProgressOnly
+    };
+    if refill == RefillGate::Wait {
+        return None;
+    }
+    if refill == RefillGate::Allow {
         let shots = settings().shots;
         if let Some(powder) = machine.data.powder.take() {
             let units = count(&powder);
@@ -509,7 +603,7 @@ fn run(world: World<'_>, pos: Pos, now: i64) -> Option<()> {
                 }
                 continue;
             }
-            Choice::Wait => {
+            Choice::Wait | Choice::WaitEvaporation => {
                 feed.aim_at(shot?.at);
                 if commit_progress(world, pos, &machine, &mut saved, feed)? {
                     super::visual::draw(world, pos, now, &saved.feed());
@@ -524,6 +618,11 @@ fn run(world: World<'_>, pos: Pos, now: i64) -> Option<()> {
             return None;
         }
         if !creative {
+            // A progress-only skipped page must never pay if a new actual
+            // target unexpectedly becomes actionable on the second read.
+            if feed.fuel == 0 {
+                return None;
+            }
             match pay_supplies(world, pos, &shot, &machine, &mut saved, &mut feed)? {
                 Supplies::Ready => (),
                 Supplies::More => {

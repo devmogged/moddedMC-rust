@@ -1,5 +1,6 @@
 //! Material-fed printing from an ordinary deployed Survival Schematic.
 mod checklist;
+mod evaporation;
 mod execution;
 mod flight;
 mod menu;

@@ -164,6 +164,7 @@ impl ConductorSites {
 struct MountedWorldActors {
     contacts: bool,
     bells: bool,
+    campfires: bool,
     dispensing: bool,
 }
 
@@ -455,10 +456,32 @@ impl Train {
             .sum()
     }
 
-    pub(super) fn removals(&self, checks: &BlockMovementChecks) -> Option<Vec<BlockUpdate>> {
+    pub(super) fn contains_campfire(&self) -> bool {
+        self.carriages.iter().any(|carriage| carriage.blocks.contains_campfire())
+    }
+
+    pub(super) fn capture_geometry(&self, world: World<'_>) -> Option<crate::mounted_campfires::Geometry> {
+        let parts = self.carriages.iter().map(|carriage| {
+            carriage.blocks.source_geometry(world, pos(carriage.anchor))
+        }).collect::<Option<Vec<_>>>()?;
+        Some(crate::mounted_campfires::Geometry::merge(parts))
+    }
+
+    pub(super) fn release_geometry(&self) -> Option<Vec<crate::mounted_campfires::MountedGeometry>> {
+        self.carriages.iter().map(|carriage| {
+            let (transform, translation) = carriage.transform();
+            carriage.blocks.placed_geometry(transform, translation)
+        }).collect()
+    }
+
+    pub(super) fn removals(
+        &self,
+        world: World<'_>,
+        checks: &BlockMovementChecks,
+    ) -> Option<Vec<BlockUpdate>> {
         let mut removals = Vec::new();
         for carriage in &self.carriages {
-            removals.extend(carriage.blocks.removals(pos(carriage.anchor), checks)?);
+            removals.extend(carriage.blocks.removals(world, pos(carriage.anchor), checks)?);
         }
         Some(removals)
     }
@@ -1235,6 +1258,7 @@ impl Carriage {
             for entry in &self.blocks.palette {
                 actors.contacts |= entry.name == crate::elevator::CONTACT;
                 actors.bells |= crate::mounted_bells::is_moving_bell(&entry.name);
+                actors.campfires |= crate::mounted_campfires::is_campfire(&entry.name);
             }
             actors
         })
@@ -1256,7 +1280,7 @@ impl Carriage {
         cancelled: bool,
     ) -> MountedWorldChanges {
         let actors = self.mounted_world_actors();
-        if !actors.contacts && !actors.bells && !actors.dispensing {
+        if !actors.contacts && !actors.bells && !actors.campfires && !actors.dispensing {
             return MountedWorldChanges::default();
         }
         let (transform, translation) = self.transform();
@@ -1272,6 +1296,9 @@ impl Carriage {
                 .tick_moving_contacts(world, owner, frame, cancelled);
         let bells_changed =
             actors.bells && !cancelled && self.blocks.tick_bells(world, before, frame, None);
+        if actors.campfires && !cancelled {
+            self.blocks.tick_campfires(world, frame);
+        }
         MountedWorldChanges {
             owns_contact: actors.contacts && !cancelled,
             actor_state: contact_changed || bells_changed,

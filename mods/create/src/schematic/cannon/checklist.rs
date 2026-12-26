@@ -250,7 +250,7 @@ fn requirements(
             continue;
         };
         match execution::target(world, cannon, &shot, machine.data.replace) {
-            execution::Choice::Wait => unloaded = true,
+            execution::Choice::Wait | execution::Choice::WaitEvaporation => unloaded = true,
             execution::Choice::Shoot(_) => {
                 for (item, n) in shot.items {
                     let total = required.entry(item).or_default();

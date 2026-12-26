@@ -418,6 +418,14 @@ pub(crate) fn use_on_block(context: &UseOnBlock<'_>, states: &StateIds) -> Optio
     if world.can_survive(pos, rotated) != Some(true) {
         return Some(UseResult::Pass);
     }
+    if rule == Rule::Bearing && !crate::mounted_campfires::serial(world) {
+        let axis = state.direction("facing").map_or(Y, face_axis);
+        if let Some(result) = crate::with_world(world, |kinetics| {
+            crate::bearing::queue_wrench(kinetics, context, axis, original, rotated)
+        }) {
+            return Some(result);
+        }
+    }
     if rotated != original {
         write(context, rotated, rule != Rule::Fan);
     }
@@ -492,13 +500,16 @@ fn deployer_front(state: &Described, hit: [f32; 3]) -> bool {
 /// `IWrenchable.playRotateSound`: WRENCH_ROTATE plays the wooden trapdoor close at a quarter
 /// volume and 1.25 times a random pitch from 0.5 to 1.5.
 pub(crate) fn play_rotate_sound(context: &UseOnBlock<'_>) {
+    play_rotate_sound_at(context.world, context.position);
+}
+
+pub(crate) fn play_rotate_sound_at(world: moddedmc_api::content::World<'_>, pos: moddedmc_api::Pos) {
     let Some(effects) = EFFECTS.get() else {
         return;
     };
-    let pos = context.position;
     let coords = [pos.x, pos.y, pos.z];
     effects.play_sound(
-        context.world,
+        world,
         coords.map(|coord| f64::from(coord) + 0.5),
         "minecraft:block.wooden_trapdoor.close",
         SOUND_BLOCKS,

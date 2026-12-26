@@ -14,7 +14,7 @@ use super::{
 use moddedmc_api::entities::Entity;
 use moddedmc_api::{
     Pos, RegistrationError, Registry,
-    content::{self, Block, BlockUpdate, Content, ContentEvent, ShapeBox, State, World},
+    content::{self, Block, BlockUpdate, Content, ContentEvent, DeferredBlockHand, ShapeBox, State, World},
     interaction::{BlockUseResult, ItemUse, ItemUseResult, UseBlock, UseOnBlock, UseResult},
     player_transactions::require_atomic_give,
     saved_data::{Key, SavedData},
@@ -1195,8 +1195,7 @@ pub(crate) fn use_station(context: &UseBlock<'_>, content: Content) -> Option<Bl
                 context.position,
                 context.player,
                 content,
-                row,
-                None,
+                AssemblyAttempt::direct(row, None, Some(context.main_hand)),
                 kinetics,
             ) {
                 Ok(result) => result,
@@ -1448,7 +1447,7 @@ pub(super) fn edit_assembly(
     actor: Entity<'_>,
     wanted: AssemblyEdit,
     docked: Option<i32>,
-) -> Result<(), &'static str> {
+) -> Result<BlockUseResult, &'static str> {
     let content = *crate::CONTENT.get().ok_or("Station unavailable")?;
     let current = state_at(world, position).ok_or("Station unavailable")?;
     let states = station_states(content);
@@ -1469,9 +1468,8 @@ pub(super) fn edit_assembly(
     match (wanted, row >= 2) {
         (AssemblyEdit::Finish, true) if train.is_none() => {
             return crate::with_world(world, |k| {
-                use_assembly(world, position, Some(actor), content, row, None, k)
-            })
-            .map(|_| ());
+                use_assembly(world, position, Some(actor), content, AssemblyAttempt::direct(row, None, None), k)
+            });
         }
         (AssemblyEdit::Enter, false) => {
             if !can_enter_assembly(world, content, station) {
@@ -1486,9 +1484,8 @@ pub(super) fn edit_assembly(
                     flags: content::UPDATE_ALL,
                 };
                 return crate::with_world(world, |k| {
-                    use_assembly(world, position, Some(actor), content, row, Some(flag), k)
-                })
-                .map(|_| ());
+                    use_assembly(world, position, Some(actor), content, AssemblyAttempt::direct(row, Some(flag), None), k)
+                });
             }
         }
         (AssemblyEdit::Leave, true) => {}
@@ -1504,7 +1501,92 @@ pub(super) fn edit_assembly(
         return Err("Could not change the assembly flag");
     }
     sound(world, position, "minecraft:block.lever.click", 1.0);
-    Ok(())
+    Ok(BlockUseResult::Success)
+}
+
+enum DeferredAssemblyKind {
+    Capture(crate::mounted_campfires::Geometry),
+    Release {
+        geometry: Vec<crate::mounted_campfires::MountedGeometry>,
+        schedule: Option<fastnbt::Value>,
+    },
+}
+
+pub(crate) struct DeferredAssembly {
+    selection: Selection,
+    docked: Option<i32>,
+    row: usize,
+    docked_flag: Option<BlockUpdate>,
+    kind: DeferredAssemblyKind,
+    payout_hand: Option<DeferredBlockHand>,
+    physical_hand: Option<DeferredBlockHand>,
+}
+
+impl DeferredAssembly {
+    pub(crate) fn run(
+        self,
+        world: World<'_>,
+        position: Pos,
+        actor: Entity<'_>,
+        kinetics: &mut crate::Kinetics,
+    ) -> Result<(), &'static str> {
+        if self.payout_hand.as_ref().is_none_or(|hand| !hand.unchanged(actor))
+            || self.physical_hand.as_ref().is_some_and(|hand| !hand.unchanged(actor))
+        {
+            return Err("The hand used for the queued assembly changed");
+        }
+        let content = *crate::CONTENT.get().ok_or("Create is unavailable")?;
+        (use_assembly(
+            world, position, Some(actor), content,
+            AssemblyAttempt { row: self.row, docked_flag: self.docked_flag, expected: Some(&self), physical_main: None },
+            kinetics,
+        )? == BlockUseResult::Success)
+            .then_some(())
+            .ok_or("The queued assembly no longer matches")
+    }
+
+    fn queue(
+        mut self,
+        world: World<'_>,
+        position: Pos,
+        player: Option<Entity<'_>>,
+        physical_main: Option<bool>,
+        kinetics: &mut crate::Kinetics,
+    ) -> Result<BlockUseResult, &'static str> {
+        let actor = player.ok_or("A player must request the assembly")?;
+        self.payout_hand = Some(DeferredBlockHand::capture(actor, true)
+            .ok_or("Could not read the original schedule-return hand")?);
+        self.physical_hand = match physical_main {
+            Some(main) => Some(DeferredBlockHand::capture(actor, main)
+                .ok_or("Could not read the actual assembly hand")?),
+            // A station-menu edit has no clicked item hand. Its selected
+            // schedule-return hand remains pinned independently.
+            None => None,
+        };
+        if !crate::mounted_campfires::queue(
+            world, position, actor,
+            crate::mounted_campfires::DeferredAction::Station(self),
+            kinetics,
+        ) {
+            return Err("The contraption action could not be queued");
+        }
+        if let Some(player) = actor.as_player() {
+            player.action_bar("Contraption action queued for the next game tick");
+        }
+        Ok(BlockUseResult::Consume)
+    }
+}
+
+struct AssemblyAttempt<'a> {
+    row: usize,
+    docked_flag: Option<BlockUpdate>,
+    expected: Option<&'a DeferredAssembly>,
+    physical_main: Option<bool>,
+}
+impl AssemblyAttempt<'_> {
+    fn direct(row: usize, docked_flag: Option<BlockUpdate>, physical_main: Option<bool>) -> Self {
+        Self { row, docked_flag, expected: None, physical_main }
+    }
 }
 
 fn use_assembly(
@@ -1512,10 +1594,10 @@ fn use_assembly(
     position: Pos,
     player: Option<Entity<'_>>,
     content: Content,
-    row: usize,
-    docked_flag: Option<BlockUpdate>,
+    attempt: AssemblyAttempt<'_>,
     kinetics: &mut crate::Kinetics,
 ) -> Result<BlockUseResult, &'static str> {
+    let AssemblyAttempt { row, docked_flag, expected, physical_main } = attempt;
     let dimension = world
         .dimension_id()
         .ok_or("The station's dimension is unknown")?;
@@ -1527,16 +1609,31 @@ fn use_assembly(
     let checks = &crate::states()
         .ok_or("Could not load Create's block states")?
         .contraption_blocks;
-    if let Some(index) = data
-        .trains
-        .iter()
-        .position(|train| train.dock() == Some(&selection))
-    {
+    let docked_index = data.trains.iter().position(|train| train.dock() == Some(&selection));
+    if expected.is_some_and(|pending| {
+        pending.selection != selection
+            || pending.docked != docked_index.map(|index| data.trains[index].id)
+    }) {
+        return Err("The station or its docked train changed");
+    }
+    if let Some(index) = docked_index {
         if kinetics
             .train_runtime
             .has_driver(world, data.trains[index].id)
         {
             return Err("The driver must leave the train before disassembly");
+        }
+        if let Some(pending) = expected {
+            let train = &data.trains[index];
+            let actual_schedule = train.schedule.as_ref().map(fastnbt::to_value).transpose()
+                .map_err(|_| "Could not describe the Train Schedule")?;
+            if !train.contains_campfire()
+                || !matches!(&pending.kind, DeferredAssemblyKind::Release { geometry, schedule }
+                    if train.release_geometry().as_ref() == Some(geometry)
+                        && &actual_schedule == schedule)
+            {
+                return Err("The queued train or its schedule changed");
+            }
         }
         // Keep the port's separate crouch-use pickup: the explicit assembly
         // button, unlike this shortcut, must return the schedule after placement.
@@ -1571,6 +1668,17 @@ fn use_assembly(
                 player.action_bar("Reclaimed the Train Schedule");
             }
             return Ok(BlockUseResult::Success);
+        }
+        let train = &data.trains[index];
+        if train.contains_campfire() && !crate::mounted_campfires::serial(world) {
+            let geometry = train.release_geometry().ok_or("Could not describe the carriage blocks")?;
+            let schedule = train.schedule.as_ref().map(fastnbt::to_value).transpose()
+                .map_err(|_| "Could not describe the Train Schedule")?;
+            return DeferredAssembly {
+                selection, docked: Some(train.id), row, docked_flag,
+                kind: DeferredAssemblyKind::Release { geometry, schedule },
+                payout_hand: None, physical_hand: None,
+            }.queue(world, position, player, physical_main, kinetics);
         }
         let returned = data.trains[index]
             .schedule
@@ -1647,8 +1755,23 @@ fn use_assembly(
             kinetics,
             &data.trains,
         )?;
+        if let Some(pending) = expected
+            && (!train.contains_campfire()
+                || !matches!(&pending.kind, DeferredAssemblyKind::Capture(geometry)
+                    if train.capture_geometry(world).as_ref() == Some(geometry)))
+        {
+            return Err("The queued carriage blocks changed");
+        }
+        if train.contains_campfire() && !crate::mounted_campfires::serial(world) {
+            let geometry = train.capture_geometry(world).ok_or("The carriage blocks must all be loaded")?;
+            return DeferredAssembly {
+                selection: train.station.clone(), docked: None, row, docked_flag,
+                kind: DeferredAssemblyKind::Capture(geometry),
+                payout_hand: None, physical_hand: None,
+            }.queue(world, position, player, physical_main, kinetics);
+        }
         let mut removals = train
-            .removals(checks)
+            .removals(world, checks)
             .ok_or("Could not prepare the carriage blocks")?;
         removals.push(BlockUpdate {
             position,
