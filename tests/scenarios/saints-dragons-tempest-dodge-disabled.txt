@@ -1,0 +1,94 @@
+# Actual bot vanilla input packets, slowed to two server ticks/second for release edges.
+# No local physics, original media or fabricated input/state.
+mods target/mods/saints-dragons.mmc
+config-file ../fixtures/saints-dragons-tempest-dodge/default.toml saints-dragons/server/tools_and_armor.toml
+start
+expect loaded saints-dragons
+botstart tester
+await 30 \[bot\] joined as tester
+bot physics manual
+await 10 \[bot\] did: physics manual
+cmd gamerule minecraft:spawn_mobs false
+cmd difficulty normal
+cmd gamerule minecraft:natural_health_regeneration false
+cmd forceload add 1024 1024
+await-cmd 30 ^Test passed$ && execute if loaded 1027 120 1027
+cmd fill 1024 119 1039 119 1039 minecraft:stone
+cmd fill 1024 120 1039 124 1039 minecraft:air
+cmd tp tester 1027.5 120 1027.5 0 0
+await 10 \[bot\] teleported to Vector3 .*y: 120\.0
+cmd item replace entity tester armor.head with saintsdragons:blood_tempest_helmet
+cmd item replace entity tester armor.chest with saintsdragons:blood_tempest_chestplate
+cmd item replace entity tester armor.legs with saintsdragons:blood_tempest_leggings
+cmd item replace entity tester armor.feet with saintsdragons:blood_tempest_boots
+await 10 Replaced a slot on tester with \[Blood Tempest Boots\]
+cmd gamemode survival tester
+await-cmd 10 ^Test passed(?:\. Count: 1)?$ && execute if entity @a[name=tester,gamemode=survival]
+await-cmd 10 ^The value of attribute Armor for entity tester is 24(?:\.0+)?$ && attribute tester minecraft:armor get
+await-cmd 10 following entity data: 20(?:\.0+)?f$ && data get entity tester Health
+cmd tick rate 1
+wait 2.2
+# Start with legacy defaults and prove an actual dodge before any config change.
+bot input forward
+wait 1.15
+bot input none
+wait 1.15
+bot input forward
+wait 1.15
+await-cmd 3 following entity data: 4(?:\.0+)?d$ && data get entity tester Motion[2]
+bot expect vel 0 0 4 within 0.4
+# The actual accepted dodge is still within its eight-tick damage window.
+cmd damage tester 4 minecraft:magic
+await-cmd 3 following entity data: 20(?:\.0+)?f$ && data get entity tester Health
+config-update ../fixtures/saints-dragons-tempest-dodge/disabled.toml saints-dragons/server/tools_and_armor.toml
+cmd moddedmc reload
+await 10 moddedmc: saints-dragons configuration reloaded
+# Disabled must stop the existing veto immediately, not wait for old immunity to expire.
+cmd damage tester 4 minecraft:magic
+await-cmd 3 following entity data: 16(?:\.0+)?f$ && data get entity tester Health
+bot input none
+# Observe disabled ticks before re-enabling, while the former 30-tick cooldown is still active.
+wait 2.2
+config-update ../fixtures/saints-dragons-tempest-dodge/default.toml saints-dragons/server/tools_and_armor.toml
+cmd moddedmc reload
+await 10 moddedmc: saints-dragons configuration reloaded
+bot input left
+wait 1.15
+bot input none
+wait 1.15
+bot input left
+wait 1.15
+await-cmd 3 following entity data: 4(?:\.0+)?d$ && data get entity tester Motion[0]
+bot expect vel 4 0 0 within 0.4
+bot input none
+wait 1.15
+config-update ../fixtures/saints-dragons-tempest-dodge/disabled.toml saints-dragons/server/tools_and_armor.toml
+cmd moddedmc reload
+await 10 moddedmc: saints-dragons configuration reloaded
+# Allow the former cooldown and ordinary damage invulnerability to expire under both builds.
+wait 34
+bot input back
+wait 1.15
+bot input none
+wait 1.15
+bot input back
+wait 1.15
+await-cmd 3 following entity data: -?0(?:\.0+)?d$ && data get entity tester Motion[2]
+
+# The same real new attempt cannot create disabled immunity.
+cmd damage tester 4 minecraft:magic
+await-cmd 3 following entity data: 12(?:\.0+)?f$ && data get entity tester Health
+bot input none
+# Unrelated Dragonlord set retains its ordinary fire-damage veto.
+cmd item replace entity tester armor.head with saintsdragons:dragonlord_helmet
+cmd item replace entity tester armor.chest with saintsdragons:dragonlord_chestplate
+cmd item replace entity tester armor.legs with saintsdragons:dragonlord_leggings
+cmd item replace entity tester armor.feet with saintsdragons:dragonlord_boots
+await 10 Replaced a slot on tester with \[Dragonlord Boots\]
+wait 12
+cmd damage tester 4 minecraft:in_fire
+await-cmd 3 following entity data: 12(?:\.0+)?f$ && data get entity tester Health
+cmd tick rate 20
+reject-log (?i)panic|panicked|\[bot\] error
+bot quit
+stop

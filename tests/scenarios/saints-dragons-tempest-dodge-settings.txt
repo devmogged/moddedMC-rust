@@ -1,0 +1,93 @@
+# Actual bot vanilla input packets, slowed to two server ticks/second for release edges.
+# No local physics, original media or fabricated input/state.
+mods target/mods/saints-dragons.mmc
+config-file ../fixtures/saints-dragons-tempest-dodge/settings.toml saints-dragons/server/tools_and_armor.toml
+start
+expect loaded saints-dragons
+botstart tester
+await 30 \[bot\] joined as tester
+bot physics manual
+await 10 \[bot\] did: physics manual
+cmd gamerule minecraft:spawn_mobs false
+cmd difficulty normal
+cmd gamerule minecraft:natural_health_regeneration false
+cmd forceload add 1024 1024
+await-cmd 30 ^Test passed$ && execute if loaded 1027 120 1027
+cmd fill 1024 119 1039 119 1039 minecraft:stone
+cmd fill 1024 120 1039 124 1039 minecraft:air
+cmd tp tester 1027.5 120 1027.5 0 0
+await 10 \[bot\] teleported to Vector3 .*y: 120\.0
+cmd item replace entity tester armor.head with saintsdragons:blood_tempest_helmet
+cmd item replace entity tester armor.chest with saintsdragons:blood_tempest_chestplate
+cmd item replace entity tester armor.legs with saintsdragons:blood_tempest_leggings
+cmd item replace entity tester armor.feet with saintsdragons:blood_tempest_boots
+await 10 Replaced a slot on tester with \[Blood Tempest Boots\]
+cmd gamemode survival tester
+await-cmd 10 ^Test passed(?:\. Count: 1)?$ && execute if entity @a[name=tester,gamemode=survival]
+await-cmd 10 ^The value of attribute Armor for entity tester is 24(?:\.0+)?$ && attribute tester minecraft:armor get
+await-cmd 10 following entity data: 20(?:\.0+)?f$ && data get entity tester Health
+cmd tick rate 2
+wait 1.2
+# First tap must not itself apply an impulse.
+bot input forward
+wait 0.65
+await-cmd 3 following entity data: -?0(?:\.0+)?d$ && data get entity tester Motion[2]
+bot input none
+wait 0.65
+bot input forward
+wait 0.65
+await-cmd 3 following entity data: 1\.25(?:0*)d$ && data get entity tester Motion[2]
+bot expect vel 0 0 1.25 within 0.3
+bot input none
+wait 0.65
+# The next distinct side double-tap is still inside the configured 12-tick cooldown.
+bot input left
+wait 0.65
+bot input none
+wait 0.65
+bot input left
+wait 0.65
+await-cmd 3 following entity data: -?0(?:\.0+)?d$ && data get entity tester Motion[0]
+bot input none
+wait 0.65
+# Wait eight more ticks; this is after the new cooldown but before the old 30.
+wait 4
+bot input left
+wait 0.65
+bot input none
+wait 0.65
+bot input left
+wait 0.65
+await-cmd 3 following entity data: 0\.50*d$ && data get entity tester Motion[0]
+bot expect vel 0.5 0 0 within 0.3
+bot input none
+wait 0.65
+# Cooldown=0 and alternate back speed are admitted, while the direction still needs two taps.
+config-update ../fixtures/saints-dragons-tempest-dodge/zero.toml saints-dragons/server/tools_and_armor.toml
+cmd moddedmc reload
+await 10 moddedmc: saints-dragons configuration reloaded
+# Let the previous admitted cooldown finish; later zero-length cooldown allows both quickly.
+wait 7
+bot input back
+wait 0.65
+bot input none
+wait 0.65
+bot input back
+wait 0.65
+await-cmd 3 following entity data: -0\.50*d$ && data get entity tester Motion[2]
+bot expect vel 0 0 -0.5 within 0.3
+bot input none
+wait 0.65
+bot input right
+wait 0.65
+bot input none
+wait 0.65
+bot input right
+wait 0.65
+await-cmd 3 following entity data: -0\.50*d$ && data get entity tester Motion[0]
+bot expect vel -0.5 0 0 within 0.3
+bot input none
+cmd tick rate 20
+reject-log (?i)panic|panicked|\[bot\] error
+bot quit
+stop
