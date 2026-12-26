@@ -34,9 +34,9 @@ cmd summon minecraft:ravager 1061.5 300 1025.5 {Tags:["recovery_ordinary"],Healt
 await 15 Summoned new Ravager
 cmd item replace entity tester hotbar.0 with saintsdragons:creative_dragon_tame_meal
 bot hotbar 0
-bot expect entity-within 15 minecraft:ravager near 1029.5 200 1025.5 within 1 count 1
+bot expect entity-within 15 minecraft:ravager near 1029.5 300 1025.5 within 1 count 1
 await 20 \[bot\] expect entity ok minecraft:ravager
-bot use-entity ravager 1029.5 200 1025.5 main
+bot use-entity ravager 1029.5 300 1025.5 main
 await 15 Dragon tamed
 cmd tp tester 1013.5 305 1013.5
 await 10 Teleported tester
