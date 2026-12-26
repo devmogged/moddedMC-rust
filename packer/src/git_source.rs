@@ -784,6 +784,7 @@ pub(crate) mod tests {
         let (holder, _, _) = fixture();
         let root = &holder.directory;
         fs::create_dir_all(root.join("engine")).unwrap();
+        fs::create_dir_all(root.join("api")).unwrap();
         fs::create_dir_all(root.join("scripts")).unwrap();
         fs::write(root.join("engine/Cargo.toml"), b"").unwrap();
         fs::write(root.join("scripts/mod-dependencies.json"), b"{}").unwrap();
@@ -809,7 +810,16 @@ linux = "x86_64-unknown-linux-gnu"
             ),
         )
         .unwrap();
-        for source in [None, Some(root.clone())] {
+        for (source, expected) in [
+            (
+                None,
+                "fixture-mod: stage the exact Git checkout and supply --git-source-dir",
+            ),
+            (
+                Some(root.clone()),
+                "fixture-mod: Git sources require a safe mod ID, a credential-free HTTPS origin, and a full lowercase commit SHA",
+            ),
+        ] {
             let err = crate::build::build(&crate::build::Options {
                 pack_file: pack_file.clone(),
                 targets: Vec::new(),
@@ -819,7 +829,7 @@ linux = "x86_64-unknown-linux-gnu"
                 git_source_dir: source,
             })
             .unwrap_err();
-            assert!(err.contains("Git") || err.contains("git-source-dir"));
+            assert_eq!(err, expected);
             assert_eq!(fs::read(output.join(".build-key")).unwrap(), b"old key");
             assert_eq!(
                 fs::read(output.join("mods/fixture-mod.mmc")).unwrap(),
