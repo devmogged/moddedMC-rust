@@ -358,14 +358,18 @@ def definition(code, i, spec, *, parameter=False, receiver=None, review_key=Fals
         bounds = [parse(code[i-3][1]), parse(code[i-2][1])]
     else:
         raise ValueError(f"{name}: unsupported type {kind}")
-    if (start < minimum or code[i-1] != call or len(code[start]) != 2 or code[start][0] != "STRING"
+    if (start < minimum or code[i-1] != call or code[start][0] != "STRING"
+            or not review_key and len(code[start]) != 2
             or receiver is None and not review_key and not double and code[start][1] != name
             or len(code[start+1]) != 2
             or code[start+1][0] != ("LOAD" if parameter else literal)):
         raise ValueError(f"{name}: expected key and direct default for {call[2]}")
-    key, value = code[start][1], (float if double else int)(code[start+1][1])
+    # ReadRegistrations emits STRING only for exact single-space separators. Other text is opaque.
+    key, value = " ".join(code[start][1:]), (float if double else int)(code[start+1][1])
+    if review_key and not re.fullmatch(r"[A-Za-z0-9_-]+(?:[ .][A-Za-z0-9_-]+)*", key):
+        raise ValueError(f"{name}: unsupported literal setting key")
     if double and (not all(math.isfinite(n) for n in (value, *bounds))
-                   or not re.fullmatch(r"[A-Za-z_][A-Za-z_0-9]*", key)):
+                   or not review_key and not port_config_static.ID.fullmatch(key)):
         raise ValueError(f"{name}: expected finite bounds and a literal key")
     while start >= 2:
         if code[start-1] in (
@@ -643,13 +647,16 @@ def profiles(methods, owner, spec, writes):
             if scalar and ("MUTABLE", name, kind) in methods[owner, "<fields>", "-"]:
                 if writes[name, kind] != 1:
                     raise ValueError(f"{name}: additional or ambiguous settings writer")
-                result["initializers"][name] = definition(code, i, spec)
+                result["initializers"][name] = definition(code, i, spec, review_key=True, comment_varargs=True)
                 continue
             if fields.get(name) != kind or (scalar and kind in (f"L{spec}$DoubleValue;", f"L{spec}$ConfigValue;")
                                             and writes[name, kind] != 1):
                 raise ValueError(f"{name}: expected one final assignment")
             if scalar:
-                result["values"][name] = definition(code, i, spec)
+                value = definition(code, i, spec, review_key=True, comment_varargs=True)
+                if value["key"] != name and writes[name, kind] != 1:
+                    raise ValueError(f"{name}: additional or ambiguous settings writer")
+                result["values"][name] = value
                 continue
             if child not in result["groups"]:
                 result["groups"][child] = group(methods, child, spec, pair)
@@ -1119,12 +1126,12 @@ def select(report, policy, *, proof=None):
             if value is None:
                 reason = config["review"].get(name, {}).get("reason", "missing or unsupported scalar setting")
                 raise ValueError(f"{declaring}.{name}: {reason}")
-            if type(value["operand"]) is float:
+            if type(value["operand"]) is float or value["key"] != name:
                 if not isinstance(rule, dict) or rule.keys() != {"key", "rule"} or rule["key"] != value["key"]:
                     raise ValueError(f"{declaring}.{name}: review exact setting key")
                 kind = native_type(value, rule["rule"])
                 chosen[name] = dict(group=None, keys=[value["key"]], types=[kind], defaults=[value["operand"]],
-                                    bounds=value["bounds"], declaring=declaring)
+                                    declaring=declaring, **({"bounds": value["bounds"]} if value["bounds"] else {}))
                 continue
             chosen[name] = dict(group=None, keys=[name], types=[native_type(value, rule)], defaults=[value["operand"]])
     for source in ("static_specs", "ranged_static_specs"):
@@ -1174,11 +1181,11 @@ def check_update(before, after):
             raise ValueError(f"review new or retired settings field {name}")
         provider.check_lists(name, before[name], after[name])
         old, new = before[name], after[name]
-        identity = ("group", "label", "descriptor", "factory", "parameters")
+        identity = ("group", "label", "descriptor", "factory", "parameters", "keys")
         if "config_path" in old or "config_path" in new:
-            identity += ("declaring", "keys", "types", "config_path", "builder", "spec", "startup", "template_only")
+            identity += ("declaring", "types", "config_path", "builder", "spec", "startup", "template_only")
         if "bounds" in old or "bounds" in new:
-            identity += ("declaring", "keys", "types", "bounds")
+            identity += ("declaring", "types", "bounds")
         if any(old.get(key) != new.get(key) for key in identity):
             raise ValueError(f"review reclassified settings field {name}")
         if old["group"] and any(a > b for a, b in zip(old["defaults"], new["defaults"], strict=True)):
@@ -1387,6 +1394,8 @@ def drafts(report, policy=None):
                    for name, reason in row["review"].items() if (owner, name) not in selected}
         if row.get("startup_review"):
             pending["<startup>"] = row["startup_review"]
+        keys = Counter(value["key"] for source in ("values", "initializers")
+                       for value in row.get(source, {}).values())
         rules, seen = {}, set()
         for source in ("startup_scalars", "literals", "catnip_bools", "values", "initializers"):
             for name, value in sorted(row.get(source, {}).items()):
@@ -1413,6 +1422,9 @@ def drafts(report, policy=None):
                     if kind not in (bool, int, float):
                         pending[name] = "unsupported scalar type"
                         continue
+                    if not startup and keys[value["key"]] != 1:
+                        pending[name] = "repeated key without a verified startup path"
+                        continue
                     if kind is int and not startup and (not value["bounds"] or value["bounds"][0] < 0):
                         pending[name] = "integer needs nonnegative bounds or an exact startup path"
                         continue
@@ -1420,7 +1432,7 @@ def drafts(report, policy=None):
                     rule = [native, *value["bounds"]]
                     if startup:
                         rule = dict(path=value["path"], rule=rule)
-                    elif kind is float:
+                    elif kind is float or value["key"] != name:
                         rule = dict(key=value["key"], rule=rule)
                 rules.setdefault(source, {})[name] = rule
                 pending.pop(name, None)

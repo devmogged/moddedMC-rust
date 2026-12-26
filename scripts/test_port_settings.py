@@ -381,6 +381,49 @@ class Other {
         with self.assertRaisesRegex(ValueError, "no verified startup paths"):
             port_settings.toml_draft(report, drafts["suggestions"]["demo/Other"])
 
+    def test_direct_aliases_pin_the_key_when_the_whole_startup_path_is_unproved(self):
+        source = """
+import net.neoforged.neoforge.common.ModConfigSpec.*;
+class Server {
+    final IntValue count;
+    final DoubleValue speed;
+    final BooleanValue visible, unknown, repeated, duplicate;
+    BooleanValue enabled, changed;
+    Server(Builder b) {
+        b.push("Tuning");
+        count = b.comment("a", "b").defineInRange("machine.item_count", 6, 2, 32);
+        speed = b.defineInRange("Movement Speed Multiplier", 1.5, 0.0, 2.5);
+        visible = b.define("Show Radius", false);
+        enabled = b.define("feature.enabled", true);
+        changed = b.define("feature.changed", true);
+        unknown = b.define("two  spaces", true);
+        repeated = b.define("same key", false);
+        duplicate = b.define("same key", true);
+    }
+    void change() { changed = null; }
+}"""
+        report = port_settings.scan(self.jar("aliased", source))
+        owner = "demo/Server"
+        drafts = port_settings.drafts(report)
+        policy = drafts["suggestions"][owner]
+        self.assertEqual(policy, {"owner": owner, "values": {
+            "count": {"key": "machine.item_count", "rule": ["u32", 2, 32]},
+            "speed": {"key": "Movement Speed Multiplier", "rule": ["f64", 0.0, 2.5]},
+            "visible": {"key": "Show Radius", "rule": ["bool"]},
+        }, "initializers": {"enabled": {"key": "feature.enabled", "rule": ["bool"]}}})
+        self.assertEqual(set(drafts["review"][owner]), {"<startup>", "changed", "unknown", "repeated", "duplicate"})
+        chosen = port_settings.select(report, policy)
+        self.assertEqual(chosen["count"]["defaults"], [6])
+        self.assertEqual(chosen["visible"]["keys"], ["Show Radius"])
+        self.assertIn(b"const SPEED: f64 = 1.5;", port_settings.module(chosen))
+        with self.assertRaisesRegex(ValueError, "reclassified"):
+            port_settings.check_update(chosen, chosen | {"visible": chosen["visible"] | {"keys": ["Hide Radius"]}})
+        with self.assertRaisesRegex(ValueError, "no verified startup paths"):
+            port_settings.toml_draft(report, policy)
+        for rule in (["bool"], {"key": "visible", "rule": ["bool"]}):
+            with self.assertRaisesRegex(ValueError, "exact setting key"):
+                port_settings.select(report, {"owner": owner, "values": {"visible": rule}})
+
     def test_versioned_settings_refuse_drafts_without_shortening_the_shared_visit(self):
         path = self.jar("versioned")
         with zipfile.ZipFile(path, "a") as archive:
