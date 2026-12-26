@@ -521,12 +521,12 @@ mod tests {
             None,
             Some(&callback)
         ));
-        let mut aliases = actions.clone();
+        let mut aliases = actions;
         aliases.insert(callback, false);
         assert!(!valid_grid_actions(&aliases, &free_text, &grid, None, None));
         let _ = aliases.remove(&format!("{row}/wheel-up"));
         aliases.insert("fixture:stock".into(), true);
-        let mut text_aliases = free_text.clone();
+        let mut text_aliases = free_text;
         text_aliases.insert("fixture:stock".into());
         assert!(!valid_grid_actions(
             &aliases,
