@@ -11,12 +11,29 @@ import verify_villager_diet as verifier
 
 
 class FarmerProbeTests(unittest.TestCase):
-    def test_unpinned_input_is_not_opened_as_archive(self):
+    def test_unpinned_input_is_refused(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "demo.jar"
             path.write_bytes(b"not the pinned release")
             with self.assertRaisesRegex(ValueError, "pinned"):
                 verifier.index(path)
+
+    def test_later_unrecognized_supplier_write_invalidates_earlier_registration(self):
+        field = ("PUTSTATIC", verifier.ITEMS, "GRAIN", verifier.SUPPLIER)
+        factory = ("SUPPLIER", verifier.ITEMS, "grain", "()Lnet/minecraft/world/item/Item;")
+        call = ("INVOKESTATIC", verifier.ITEMS, "registerWithTab",
+                f"(Ljava/lang/String;{verifier.SUPPLIER}){verifier.SUPPLIER}")
+        key = (verifier.ITEMS, "<clinit>", "()V")
+        initial = [("STATIC",), ("STRING", "grain"), factory, call, field]
+        declared = [("farmersdelight", "grain", factory[1:], [])]
+        expected = {("GETSTATIC", *field[1:]): "farmersdelight:grain"}
+        with patch.object(verifier.port_items, "declarations", return_value=declared):
+            self.assertEqual(verifier.item_fields({key: initial + [("RETURN",)]}), expected)
+            # This second direct PUTSTATIC is not registration-adjacent and
+            # would otherwise be ignored, despite replacing the saved field.
+            later = initial + [("ACONST_NULL",), field, ("RETURN",)]
+            with self.assertRaisesRegex(ValueError, "ambiguous item field"):
+                verifier.item_fields({key: later})
 
     def test_non_food_pickups_require_absent_nutrition(self):
         values = {"demo:grain": {"nutrition": 2}, "demo:seed": None}

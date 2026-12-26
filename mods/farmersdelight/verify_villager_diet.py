@@ -1,6 +1,7 @@
 """Audit the pinned CommonSetup villager additions against a trusted Farmer's Delight package."""
 
 import argparse
+from collections import Counter
 import json
 from pathlib import Path
 import sys
@@ -18,22 +19,31 @@ SETUP = SOURCE + "CommonSetup"
 SUPPLIER = "Ljava/util/function/Supplier;"
 
 
-def index(jar):
-    digest = json.loads((PORT / "module-lock.json").read_text(encoding="utf-8"))["sha256"]
-    release, reg = selected_classes(jar, digest, (ITEMS, SETUP))
-    methods = reg.methods()
+def item_fields(methods):
     declared = {(name, factory) for ns, name, factory, _ in port_items.declarations(methods) if ns == "farmersdelight"}
     code = methods.get((ITEMS, "<clinit>", "()V"), [])
     call = ("INVOKESTATIC", ITEMS, "registerWithTab", f"(Ljava/lang/String;{SUPPLIER}){SUPPLIER}")
+    writes = Counter(op for op in code if op[:2] == ("PUTSTATIC", ITEMS) and op[3:] == (SUPPLIER,))
     fields = {}
     for i, op in enumerate(code):
         if i >= 3 and op[:2] == ("PUTSTATIC", ITEMS) and op[3:] == (SUPPLIER,) and code[i - 1] == call:
             key, factory = code[i - 3:i - 1]
             if key[0] == "STRING" and factory[0] == "SUPPLIER" and (key[1], factory[1:]) in declared:
                 field = ("GETSTATIC", *op[1:])
-                if field in fields:
+                # Do not infer a supplier from the earlier recognized
+                # registration if this same decoded initializer also writes
+                # the field by an unrecognized path. Other methods/classes
+                # and dynamic initialization remain outside this source proof.
+                if writes[op] != 1 or field in fields:
                     raise ValueError("ambiguous item field")
                 fields[field] = "farmersdelight:" + key[1]
+    return fields
+
+
+def index(jar):
+    digest = json.loads((PORT / "module-lock.json").read_text(encoding="utf-8"))["sha256"]
+    release, reg = selected_classes(jar, digest, (ITEMS, SETUP))
+    fields = item_fields(reg.methods())
     tables = next(port_items.method_groups([reg], "--tables"))
     owners = {ITEMS, SETUP}
     if (any(key[0] not in owners for key in tables)
