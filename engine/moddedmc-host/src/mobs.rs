@@ -2945,7 +2945,7 @@ pub fn restore_lifecycle(base: &dyn EntityBase, kind: &str) {
 
 pub fn mob_profile(entity: &pumpkin_core::entity::Entity) -> Option<EmbeddedMobProfile> {
     if let Some((idx, meta)) = fast_meta(entity) {
-        return FAST_PROFILES[idx]
+        return fast_profiles_table()[idx]
             .get_or_init(|| profile_for_kind(meta.id))
             .as_ref()
             .map(|p| EmbeddedMobProfile {
@@ -3799,10 +3799,28 @@ struct FastMobMeta {
 }
 
 static FAST_META_LEN: AtomicU32 = AtomicU32::new(0);
-static FAST_META: [OnceLock<FastMobMeta>; FAST_META_CAP] =
-    [const { OnceLock::new() }; FAST_META_CAP];
-static FAST_PROFILES: [OnceLock<Option<EmbeddedMobProfile>>; FAST_META_CAP] =
-    [const { OnceLock::new() }; FAST_META_CAP];
+static FAST_META: OnceLock<Box<[OnceLock<FastMobMeta>]>> = OnceLock::new();
+static FAST_PROFILES: OnceLock<Box<[OnceLock<Option<EmbeddedMobProfile>>]>> = OnceLock::new();
+
+#[inline]
+fn fast_meta_table() -> &'static [OnceLock<FastMobMeta>] {
+    FAST_META.get_or_init(|| {
+        std::iter::repeat_with(OnceLock::new)
+            .take(FAST_META_CAP)
+            .collect::<Vec<_>>()
+            .into_boxed_slice()
+    })
+}
+
+#[inline]
+fn fast_profiles_table() -> &'static [OnceLock<Option<EmbeddedMobProfile>>] {
+    FAST_PROFILES.get_or_init(|| {
+        std::iter::repeat_with(OnceLock::new)
+            .take(FAST_META_CAP)
+            .collect::<Vec<_>>()
+            .into_boxed_slice()
+    })
+}
 
 #[inline]
 fn fast_meta(entity: &pumpkin_core::entity::Entity) -> Option<(usize, &'static FastMobMeta)> {
@@ -3815,7 +3833,11 @@ fn fast_meta(entity: &pumpkin_core::entity::Entity) -> Option<(usize, &'static F
     }
     if tag >= HOST_TAG_MOB_BASE {
         let idx = (tag - HOST_TAG_MOB_BASE) as usize;
-        if let Some(meta) = FAST_META.get(idx).and_then(OnceLock::get) {
+        if let Some(meta) = FAST_META
+            .get()
+            .and_then(|t| t.get(idx))
+            .and_then(OnceLock::get)
+        {
             return Some((idx, meta));
         }
     }
@@ -3830,7 +3852,10 @@ fn fast_meta(entity: &pumpkin_core::entity::Entity) -> Option<(usize, &'static F
     let idx_usize = idx as usize;
     if idx_usize < FAST_META_CAP {
         entity.set_host_tag(HOST_TAG_MOB_BASE + idx);
-        return FAST_META[idx_usize].get().map(|meta| (idx_usize, meta));
+        return FAST_META
+            .get()
+            .and_then(|t| t[idx_usize].get())
+            .map(|meta| (idx_usize, meta));
     }
     None
 }
@@ -3998,7 +4023,7 @@ pub fn register(owner: &'static str, mobs: Vec<Registration>) {
         });
         let idx = FAST_META_LEN.load(Ordering::Relaxed);
         if (idx as usize) < FAST_META_CAP {
-            let _ = FAST_META[idx as usize].set(FastMobMeta {
+            let _ = fast_meta_table()[idx as usize].set(FastMobMeta {
                 id: mob.id,
                 carrier: mob.carrier,
                 lifecycle: mob.lifecycle,
