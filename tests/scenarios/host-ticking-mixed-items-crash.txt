@@ -1,5 +1,6 @@
 # Issue #2088: genuine before/after mixed commit and interrupted retirement for both ticking native kinds.
-# No fuel and a redstone-disabled hopper isolate record settlement from subsequent ordinary ticking.
+# No fuel and a redstone-disabled hopper isolate subsequent ordinary ticking. The live scenario independently proves active timer progression.
+# Each failing arm uses one explicitly observed frozen world step, so the selected native transaction reaches its actual journal boundary without relying on an uncontrolled concurrent checkpoint admission.
 mods target/fixtures/host-ticking-mixed-items/mods/ticking_mixed_probe.mmc
 start
 cmd gamerule minecraft:spawn_mobs false
@@ -31,7 +32,10 @@ await-cmd 10 block data: 4$ && data get block 1025 300 1025 Ore
 await-cmd 10 block data: 0$ && data get block 1025 300 1026 Transfers
 await-cmd 10 block data: \[\]$ && data get block 1027 300 1025 Items
 
+cmd tick freeze
+await 10 The game is frozen
 cmd tm_ore
+cmd tick step 1
 await-crash
 expect injected process termination at host_before_transfer_commit
 start-crash host_after_transfer_commit
@@ -40,7 +44,10 @@ await-cmd 10 block data: 4$ && data get block 1025 300 1025 Ore
 await-cmd 10 block data: 0$ && data get block 1025 300 1026 Transfers
 await-cmd 10 block data: \[\]$ && data get block 1027 300 1025 Items
 
+cmd tick freeze
+await 10 The game is frozen
 cmd tm_ore
+cmd tick step 1
 await-crash
 expect injected process termination at host_after_transfer_commit
 recover-crash host_before_transfer_retirement
@@ -71,7 +78,10 @@ await-cmd 10 block data: \[\]$ && data get block 1029 300 1025 Items
 await-cmd 10 block data: \[\]$ && data get block 1030 300 1025 Items
 
 await-cmd 10 ^Test passed(?:\. Count: 1)?$ && execute if block 1029 300 1025 minecraft:hopper[facing=east,enabled=false]
+cmd tick freeze
+await 10 The game is frozen
 cmd tm_hopper_insert
+cmd tick step 1
 await-crash
 expect injected process termination at host_before_transfer_commit
 start-crash host_after_transfer_commit
@@ -80,7 +90,10 @@ await-cmd 10 block data: 4$ && data get block 1025 300 1025 Diamonds
 await-cmd 10 block data: 1$ && data get block 1025 300 1026 Transfers
 await-cmd 10 block data: \[\]$ && data get block 1029 300 1025 Items
 
+cmd tick freeze
+await 10 The game is frozen
 cmd tm_hopper_insert
+cmd tick step 1
 await-crash
 expect injected process termination at host_after_transfer_commit
 recover-crash host_before_transfer_retirement
