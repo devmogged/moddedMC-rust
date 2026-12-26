@@ -10576,6 +10576,8 @@ pub const MOBS: &str = "moddedmc:mobs";
 /// Optional: create a registered conversion target while preserving the source's authored name.
 pub const NAMED_MOB_CONVERSIONS: &str = "moddedmc:named_mob_conversions";
 
+/// Optional v1 table for spawning a registered mob with the source mob’s current
+/// name component and name visibility, without changing or removing the source.
 #[repr(C)]
 pub struct NamedMobConversionsV1 {
     pub size: usize,
