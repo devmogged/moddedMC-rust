@@ -38,3 +38,9 @@ pub(crate) const RECIPEMAXTAGS: StartupScalar<i64> = StartupScalar {
     default: 64,
     bounds: Some((5, 128)),
 };
+pub(crate) const ENABLE_FACADES: StartupScalar<bool> = StartupScalar {
+    section: &["storagenetwork", "facades"],
+    key: "enabled",
+    default: true,
+    bounds: None,
+};
