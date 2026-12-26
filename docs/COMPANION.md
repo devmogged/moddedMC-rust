@@ -626,12 +626,12 @@ Click and wheel gestures use one of eight fixed strings:
 `wheel-up`, `wheel-down`, `wheel-shift-up`, `wheel-shift-down`.
 The server declares each actionable opaque row ID as text-enabled in
 `actions` and lists it in the optional `grid_actions` array (not in
-`free_text_actions`). The host admits only these fixed gesture strings with
+`free_text_actions` or as the screen\'s `close_action`). The host admits only these fixed gesture strings with
 the current one-use session token. It does not accept a client quantity,
 item ID or inventory edit as an adjustment. The mod still resolves and
 validates its opaque row, ownership/session and exact quantity/payment.
 The companion waits for the server reply before another action; local
-selection/search/scroll never edits inventory state. Existing version-2 text
+selection/search/scroll never edits inventory state. Both sides need the matching grid-capable build. Existing version-2 text
 screens work unchanged; a pack supporting old companions should provide a
 conventional text-only fallback for users without this grid.
 

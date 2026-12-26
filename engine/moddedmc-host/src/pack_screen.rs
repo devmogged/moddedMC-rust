@@ -144,6 +144,7 @@ pub fn show(player: &Player, json: &str) -> bool {
             &definition.actions,
             &definition.free_text_actions,
             &definition.grid_actions,
+            definition.close_action.as_deref(),
         )
         || definition.upload.as_ref().is_some_and(|upload| {
             !valid_upload(&definition.id, upload) || definition.actions.contains_key(&upload.action)
@@ -203,9 +204,13 @@ fn valid_grid_actions(
     actions: &HashMap<String, bool>,
     free_text: &HashSet<String>,
     grid: &HashSet<String>,
+    close_action: Option<&str>,
 ) -> bool {
-    grid.iter()
-        .all(|action| actions.get(action) == Some(&true) && !free_text.contains(action))
+    grid.iter().all(|action| {
+        actions.get(action) == Some(&true)
+            && !free_text.contains(action)
+            && close_action != Some(action.as_str())
+    })
 }
 
 fn valid_grid_gesture(text: &str) -> bool {
@@ -451,21 +456,25 @@ mod tests {
         ]);
         let grid = HashSet::from([row.to_owned()]);
         let free_text = HashSet::from([unrestricted.to_owned()]);
-        assert!(valid_grid_actions(&actions, &free_text, &grid));
+        assert!(valid_grid_actions(&actions, &free_text, &grid, None));
+        assert!(!valid_grid_actions(&actions, &free_text, &grid, Some(row)));
         assert!(!valid_grid_actions(
             &actions,
             &free_text,
-            &HashSet::from([legacy.to_owned()])
+            &HashSet::from([legacy.to_owned()]),
+            None,
         ));
         assert!(!valid_grid_actions(
             &actions,
             &free_text,
-            &HashSet::from([unrestricted.to_owned()])
+            &HashSet::from([unrestricted.to_owned()]),
+            None,
         ));
         assert!(!valid_grid_actions(
             &actions,
             &free_text,
-            &HashSet::from(["fixture:unknown".to_owned()])
+            &HashSet::from(["fixture:unknown".to_owned()]),
+            None,
         ));
         let mut sessions = HashMap::from([(
             7,
