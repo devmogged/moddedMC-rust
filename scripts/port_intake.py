@@ -196,7 +196,7 @@ def frozen(path):
     if path.stat().st_size > MAX_MEMBER:
         raise ValueError("oversized intake lock")
     data = decode(path.read_bytes(), path)[0]
-    if not isinstance(data, dict) or data.get("format") != 1:
+    if not isinstance(data, dict) or type(data.get("format")) is not int or data["format"] != 1:
         raise ValueError(f"{path}: expected an intake lock")
     return data
 
@@ -268,7 +268,8 @@ def main(argv=None):
         save(document, args)
     except (OSError, ValueError, TypeError, KeyError, IndexError, AttributeError,
             zipfile.BadZipFile, subprocess.CalledProcessError) as error:
-        print(f"port_intake: {error}", file=sys.stderr)
+        detail = " ".join(str(error)[:512].splitlines())
+        print(f"port_intake: {detail}", file=sys.stderr)
         return 1
     return 0
 

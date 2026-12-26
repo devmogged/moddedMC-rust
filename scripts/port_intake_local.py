@@ -14,12 +14,16 @@ from collections import Counter, defaultdict
 from pathlib import Path
 
 from port_conditions import MOD_ID
+from port_goals import GoalMethods
 from port_hooks import LOADERS
-from port_jar import MAX_ENTRIES, MAX_MEMBER, MAX_TOTAL, canonical, category, decode, identifier, safe_path, write_files
+from port_jar import (MAX_ENTRIES, MAX_MEMBER, MAX_TOTAL, canonical, category, decode, identifier, lang, safe_path,
+                      write_files)
 from port_native import MAX_BATCH
 from port_updates import progress
 
 MAX_DESCRIPTOR = 1 << 20
+MAX_IDS = 64
+MAX_DEPENDENCIES = 512
 PLATFORM = {"minecraft", "java", "fabricloader", "neoforge", "forge"}
 ARCHIVE_ERRORS = (OSError, ValueError, RuntimeError, OverflowError, EOFError, struct.error, zlib.error,
                   zipfile.BadZipFile)
@@ -45,6 +49,11 @@ def sources(paths, limit):
     return sorted(files, key=lambda p: p.as_posix())
 
 
+def valid_filename(name):
+    return (isinstance(name, str) and name.lower().endswith(".jar") and len(name) <= 512
+            and name.isprintable() and not any(c in name for c in "/\\:"))
+
+
 def cached(digest):
     if not isinstance(digest, str) or not re.fullmatch("[a-f0-9]{64}", digest):
         raise ValueError("invalid local SHA-256 pin")
@@ -60,13 +69,16 @@ def checksum(path):
         return hashlib.file_digest(stream, "sha256").hexdigest(), size
 
 
-def snapshot(source, digest, size):
-    """Never link a mutable input file into a lock or overwrite an existing pin."""
-    path = cached(digest)
+def checked(path, digest, size):
+    if checksum(path) != (digest, size):
+        raise ValueError(f"cached SHA-256 mismatch for {digest}")
+    return inventory(path)
+
+
+def snapshot(source, path, digest, size):
+    """Publish only complete, admitted bytes independent of the mutable source."""
     if path.exists():
-        if checksum(path) != (digest, size):
-            raise ValueError(f"cached SHA-256 mismatch for {digest}")
-        return path
+        return checked(path, digest, size)
     path.parent.mkdir(parents=True, exist_ok=True)
     temp = tempfile.NamedTemporaryFile(dir=path.parent, delete=False)
     try:
@@ -79,12 +91,15 @@ def snapshot(source, digest, size):
                 temp.write(chunk)
             if temp.tell() != size or copied.hexdigest() != digest:
                 raise ValueError("JAR changed during intake")
+        row = inventory(temp.name)
         try:
             os.link(temp.name, path)
         except FileExistsError:
             if checksum(path) != (digest, size):
                 raise ValueError(f"cached SHA-256 mismatch for {digest}") from None
-        return path
+        except OSError as error:
+            raise ValueError(f"cannot publish local snapshot with a hard link: {error}") from error
+        return row
     finally:
         Path(temp.name).unlink(missing_ok=True)
 
@@ -104,7 +119,7 @@ def descriptor(raw, path, loader):
         environment = data.get("environment", "*")
         provides, depends = data.get("provides", []), data.get("depends", {})
         if (environment not in ("*", "server", "client") or not isinstance(provides, list)
-                or not isinstance(depends, dict) or len(provides) + len(depends) > 512):
+                or not isinstance(depends, dict) or len(provides) + len(depends) > MAX_DEPENDENCIES):
             raise ValueError("invalid Fabric environment, aliases or dependencies")
         required = []
         for key, versions in depends.items():
@@ -117,16 +132,18 @@ def descriptor(raw, path, loader):
 
     data = tomllib.loads(raw.decode("utf-8-sig"))
     records, dependencies = data.get("mods"), data.get("dependencies", {})
-    if (not isinstance(records, list) or not 1 <= len(records) <= 64
+    if (not isinstance(records, list) or not 1 <= len(records) <= MAX_IDS
             or not all(isinstance(r, dict) for r in records) or not isinstance(dependencies, dict)):
         raise ValueError(f"invalid {path} declarations")
     mods = sorted(mod_id(r.get("modId")) for r in records)
     if len(set(mods)) != len(mods):
         raise ValueError(f"duplicate mod ID in {path}")
     required, client = set(), set()
+    remaining = MAX_DEPENDENCIES
     for owner, entries in dependencies.items():
-        if owner not in mods or not isinstance(entries, list) or len(entries) > 512:
+        if owner not in mods or not isinstance(entries, list) or len(entries) > remaining:
             raise ValueError(f"invalid {path} dependency group")
+        remaining -= len(entries)
         for entry in entries:
             if not isinstance(entry, dict):
                 raise ValueError(f"invalid {path} dependency")
@@ -162,6 +179,9 @@ def inventory(path):
             counts[kind] += 1
             if kind == "data":
                 canonical(name[5:])
+            # Registration and goal scans both parse these before per-port planning.
+            if GoalMethods.LANG.fullmatch(name):
+                lang(archive.read(member), name)
             if loader := LOADERS.get(name):
                 if member.file_size > MAX_DESCRIPTOR:
                     raise ValueError(f"oversized {name}")
@@ -171,6 +191,8 @@ def inventory(path):
         if broken := archive.testzip():
             raise ValueError(f"corrupt archive member {broken!r}")
     mods = sorted({mod for meta in loaders.values() for mod in meta["mods"]})
+    if len(mods) > MAX_IDS:
+        raise ValueError("too many loader IDs for one release")
     return dict(mods=mods, loaders=loaders, members=len(entries), expanded=expanded,
                 classes=counts["class"], data=counts["data"], nested=counts["nested"])
 
@@ -191,48 +213,67 @@ def scan(paths, limit, report):
     rows = {}
     for source in sources(paths, limit):
         try:
+            if not valid_filename(source.name):
+                raise ValueError("invalid local JAR filename")
             digest, size = checksum(source)
             if digest in rows:
                 report["duplicates"].append(dict(path=source.as_posix(), sha256=digest))
                 continue
-            path = snapshot(source, digest, size)
-            row = inventory(path)
-            rows[digest] = dict(row, filename=source.name, size=size, sha256=digest, port=port_for(row["mods"]))
+            path = cached(digest)
+            row = snapshot(source, path, digest, size)
+            rows[digest] = dict(row, filename=source.name, path=source.as_posix(), size=size, sha256=digest,
+                                port=port_for(row["mods"]), jar=path.as_posix())
         except ARCHIVE_ERRORS as error:
             report["rejected"].append(dict(path=source.as_posix(), reason=str(error)[:512]))
     return rows
 
 
-def replay(document, limit):
+def replay(document, limit, verified=None):
     pins = document.get("releases")
-    if (document.get("source") != "local" or type(document["format"]) is not int
+    if (document.keys() != {"source", "format", "releases"} or document["source"] != "local"
             or not isinstance(pins, list) or not 1 <= len(pins) <= limit):
         raise ValueError("expected a nonempty local intake lock")
     rows = {}
     for pin in pins:
+        if not isinstance(pin, dict) or pin.keys() != {"filename", "size", "sha256", "mods"}:
+            raise ValueError("expected a local JAR pin")
         digest, size, filename = pin["sha256"], pin["size"], pin["filename"]
         path = cached(digest)
-        if (digest in rows or type(size) is not int or not isinstance(filename, str)
-                or len(filename) > 512 or not filename.lower().endswith(".jar")
-                or not filename.isprintable() or any(c in filename for c in "/\\:")
-                or checksum(path) != (digest, size)):
-            raise ValueError(f"invalid or mismatched local pin {digest}")
-        row = inventory(path)
+        if (digest in rows or type(size) is not int or not 0 < size <= MAX_TOTAL or not valid_filename(filename)
+                or not isinstance(pin["mods"], list) or not 1 <= len(pin["mods"]) <= MAX_IDS
+                or not all(isinstance(m, str) and MOD_ID.fullmatch(m) for m in pin["mods"])):
+            raise ValueError(f"invalid local pin {digest}")
+        if verified and digest in verified:
+            row = verified[digest]
+            if row["size"] != size:
+                raise ValueError(f"size differs from local pin {digest}")
+        else:
+            try:
+                row = checked(path, digest, size)
+            except ARCHIVE_ERRORS as error:
+                raise ValueError(f"cannot replay local pin {digest}: {error}") from error
+            row.update(filename=filename, size=size, sha256=digest, port=port_for(row["mods"]), jar=path.as_posix())
         if row["mods"] != pin["mods"]:
             raise ValueError(f"mod identity differs from local pin {digest}")
-        rows[digest] = dict(row, filename=filename, size=size, sha256=digest, port=port_for(row["mods"]))
+        rows[digest] = row
     return rows
 
 
+def library(row):
+    return Path(row["port"]).name.replace("-", "_")
+
+
 def order(rows, report):
-    owners, providers = defaultdict(set), defaultdict(set)
+    owners, providers, libraries = defaultdict(set), defaultdict(set), defaultdict(set)
     for digest, row in rows.items():
+        libraries[library(row)].add(digest)
         for mod in row["mods"]:
             owners[mod].add(digest)
         for loader, meta in row["loaders"].items():
             for mod in [*meta["mods"], *meta.get("provides", [])]:
                 providers[loader, mod].add(digest)
     report["conflicts"] = {key: sorted(values) for key, values in owners.items() if len(values) > 1}
+    report["shared_libraries"] = {key: sorted(values) for key, values in libraries.items() if len(values) > 1}
     conflicts = {digest for values in report["conflicts"].values() for digest in values}
     graph, consumers = {}, Counter()
     for digest, row in rows.items():
@@ -269,21 +310,21 @@ def order(rows, report):
 
 
 def batches(outputs, rows, entries, directory):
-    files, batch, libraries = [], [], set()
+    files, batch, libraries, mods = [], [], set(), set()
     members = expanded = 0
     for entry in entries:
         row = rows[Path(entry["jar"]).stem]
-        library = Path(entry["port"]).name.replace("-", "_")
-        if batch and (len(batch) >= MAX_BATCH or library in libraries or members + row["members"] > MAX_ENTRIES
-                      or expanded + row["expanded"] > MAX_TOTAL):
-            batch, libraries = [], set()
+        if batch and (len(batch) >= MAX_BATCH or library(row) in libraries or not mods.isdisjoint(row["mods"])
+                      or members + row["members"] > MAX_ENTRIES or expanded + row["expanded"] > MAX_TOTAL):
+            batch, libraries, mods = [], set(), set()
             members = expanded = 0
         if not batch:
             name = f"{directory}/{len(files) + 1:04}.json"
             files.append(name)
             outputs[name] = batch
         batch.append(entry)
-        libraries.add(library)
+        libraries.add(library(row))
+        mods.update(row["mods"])
         members += row["members"]
         expanded += row["expanded"]
     return files
@@ -292,7 +333,7 @@ def batches(outputs, rows, entries, directory):
 def save(out, paths, locked, previous, limit):
     report = dict(format=1, rejected=[], duplicates=[], missing_dependencies=[])
     rows = replay(locked, limit) if locked else scan(paths, limit, report)
-    before = replay(previous, limit) if previous else {}
+    before = replay(previous, limit, rows) if previous else {}
     old = defaultdict(list)
     for digest, row in before.items():
         old[tuple(row["mods"])].append(digest)
@@ -301,7 +342,7 @@ def save(out, paths, locked, previous, limit):
     for digest in ordered:
         row = rows[digest]
         prior = old.get(tuple(row["mods"]), [])
-        entry = dict(port=row["port"], jar=cached(digest).as_posix())
+        entry = dict(port=row["port"], jar=row["jar"])
         row["change"] = "unchanged" if digest in before else "changed" if prior else "new"
         if row["conflict"] or (len(prior) > 1 and digest not in before):
             row["review"] = "select one release" if row["conflict"] else "select one baseline"
@@ -311,7 +352,7 @@ def save(out, paths, locked, previous, limit):
         if row["change"] == "unchanged":
             continue
         if prior:
-            entry = dict(entry, against=cached(prior[0]).as_posix())
+            entry = dict(entry, against=before[prior[0]]["jar"])
         changes.append(entry)
     current_ids = {tuple(row["mods"]) for row in rows.values()}
     report["removed"] = sorted(digest for ids, pins in old.items() if ids not in current_ids for digest in pins)
@@ -324,8 +365,9 @@ def save(out, paths, locked, previous, limit):
     report["counts"] = dict(releases=len(rows), queued=len(changes), alternatives=len(alternatives),
                             duplicates=len(report["duplicates"]), rejected=len(report["rejected"]),
                             removed=len(report["removed"]), batches=len(report["batches"]))
+    out.mkdir(parents=True)
     write_files({out / name: (json.dumps(value, sort_keys=True, indent=2) + "\n").encode()
-                 for name, value in outputs.items()}, missing_only=True)
+                 for name, value in outputs.items()})
     print(f"{len(rows)} distinct local releases, {len(changes)} queued in {len(report['batches'])} batches, "
           f"{len(alternatives)} alternatives, {len(report['duplicates'])} duplicates, "
           f"{len(report['rejected'])} rejected. See {out / 'work.json'}.")

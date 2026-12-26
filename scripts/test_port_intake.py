@@ -197,6 +197,7 @@ class IntakeTest(unittest.TestCase):
         self.local_jar("missing.jar", members={"other": "no mod ID"})
         self.local_jar("traversal.jar", dict(id="bad"), {"../bad": "no"})
         self.local_jar("data.jar", dict(id="bad"), {"data/example/invalid.json": "{}"})
+        self.local_jar("lang.jar", dict(id="bad"), {"assets/example/lang/en_us.json": "{ // comment"})
         self.local_jar("huge.jar", members={"fabric.mod.json": b" " * ((1 << 20) + 1)})
         self.local_jar("duplicate.jar", members={"fabric.mod.json": '{"id":"one","id":"two"}'})
         self.local_jar("bad-deps.jar", dict(id="bad", depends={"demo": True}))
@@ -208,8 +209,9 @@ class IntakeTest(unittest.TestCase):
         path = Path("incoming/crc.jar")
         path.write_bytes(path.read_bytes().replace(b"intact", b"broken"))
         out, report = self.local("mixed")
-        self.assertEqual(len(report["rejected"]), 9)
+        self.assertEqual(len(report["rejected"]), 10)
         self.assertTrue(all(r["reason"] for r in report["rejected"]))
+        self.assertEqual(len(list(Path("cache/port-jars/local").iterdir())), 1)
         self.assertEqual([e["port"] for e in port_suite.inputs([out / "changed.json"])], ["mods/valid"])
         self.assertEqual(intake.main(["--local", "incoming", "--fetch", "--out", "cache/network"]), 1)
         self.get.assert_not_called()
@@ -239,6 +241,43 @@ class IntakeTest(unittest.TestCase):
         self.assertEqual(intake.main(["--locked", str(lock), "--out", "cache/tampered"]), 1)
         self.assertFalse(Path("cache/tampered").exists())
         self.get.assert_not_called()
+
+    def test_local_lock_never_supplies_paths_or_unverified_identity(self):
+        self.local_jar("local.jar", dict(id="correct"))
+        before, _ = self.local("before")
+        lock = before / "intake.lock.json"
+        doc = json.loads(lock.read_bytes())
+        pin, = doc["releases"]
+        invalid = [dict(doc, format=True), dict(doc, releases={}), dict(doc, releases=[pin, pin])]
+        for entry in [None, 3, [], {}, dict(pin, size=True), dict(pin, filename="../local.jar"),
+                      dict(pin, sha256="../../x"), dict(pin, mods=[[]]), dict(pin, mods=["wrong"]),
+                      dict(pin, jar="incoming/local.jar")]:
+            invalid.append(dict(doc, releases=[entry]))
+        for item in invalid:
+            lock.write_text(json.dumps(item), encoding="utf-8")
+            with self.subTest(document=item):
+                self.assertEqual(intake.main(["--locked", str(lock), "--out", "cache/denied"]), 1)
+                self.assertFalse(Path("cache/denied").exists())
+        self.get.assert_not_called()
+
+    def test_local_publication_failure_leaves_no_partial_snapshot(self):
+        self.local_jar("local.jar", dict(id="example"))
+        with patch("os.link", side_effect=OSError("unsupported " + "x" * 1000)):
+            _, report = self.local("failed", status=1)
+        reason = report["rejected"][0]["reason"]
+        self.assertIn("hard link", reason)
+        self.assertLessEqual(len(reason), 512)
+        self.assertFalse(list(Path("cache/port-jars/local").iterdir()))
+
+    def test_overlapping_multi_id_alternatives_and_native_aliases_never_share_a_batch(self):
+        self.local_jar("base.jar", dict(id="shared"))
+        self.local_jar("multi.jar", dict(id="shared"), {"META-INF/mods.toml": '[[mods]]\nmodId = "different"'})
+        self.local_jar("one.jar", dict(id="one_mod"))
+        self.local_jar("two.jar", dict(id="one-mod"))
+        _, report = self.local("split")
+        self.assertEqual(len(report["shared_libraries"]["one_mod"]), 2)
+        self.assertEqual(len(report["batches"]), 2)
+        self.assertEqual(len(report["alternatives"]), 2)
 
     def test_batch_boundaries_shared_crate_and_cycles(self):
         limit = port_suite.port_native.MAX_BATCH
