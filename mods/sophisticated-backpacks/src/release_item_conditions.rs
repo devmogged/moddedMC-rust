@@ -1,4 +1,5 @@
-//! Exact item-enabled conditions for Sophisticated Backpacks 26.3-3.26.24.2271.
+//! Item-enabled recipe aliases for Sophisticated Backpacks.
+//! Existing 26.3-3.26.24.2271 map plus the selected locked .2294 sleeping dye condition.
 //! The operand is the released item ID; the locator is the actual packaged recipe namespace.
 
 use moddedmc_recipe_conditions::sophisticated::GateSet;
@@ -79,10 +80,31 @@ const NATIVE_CRAFTING_NAMESPACE: &[(&str, &[&str])] = &[
     ("sophisticatedbackpacks:gold_backpack", &["gold_backpack"]),
     ("sophisticatedbackpacks:iron_backpack", &["iron_backpack", "iron_backpack_from_copper"]),
     ("sophisticatedbackpacks:magnet_upgrade", &["magnet_upgrade"]),
-    ("sophisticatedbackpacks:sleeping_upgrade", &["sleeping_upgrade"]),
+    ("sophisticatedbackpacks:sleeping_upgrade", &["dye_sleeping_upgrade", "sleeping_upgrade"]),
 ];
 
 pub(crate) const ITEM_ENABLED: &[GateSet<'_>] = &[
     GateSet::new("sophisticatedbackpacks", RELEASE_NAMESPACE),
     GateSet::new("sophisticated-backpacks", NATIVE_CRAFTING_NAMESPACE),
 ];
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sleeping_dye_is_gated_by_the_existing_upgrade_operand() {
+        let aliases = NATIVE_CRAFTING_NAMESPACE.iter().find_map(|(id, recipes)| {
+            (*id == "sophisticatedbackpacks:sleeping_upgrade").then_some(*recipes)
+        });
+        assert_eq!(
+            aliases,
+            Some(&["dye_sleeping_upgrade", "sleeping_upgrade"][..])
+        );
+        assert!(
+            RELEASE_NAMESPACE
+                .iter()
+                .all(|(_, names)| !names.contains(&"dye_sleeping_upgrade"))
+        );
+    }
+}

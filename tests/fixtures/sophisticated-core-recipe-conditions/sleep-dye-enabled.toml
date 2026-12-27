@@ -1,0 +1,5 @@
+# Live re-enable of the same real item, independent Filter remains enabled.
+enabledItems = [
+    "sophisticatedbackpacks:sleeping_upgrade|true",
+    "sophisticatedbackpacks:filter_upgrade|true",
+]

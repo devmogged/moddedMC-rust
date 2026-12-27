@@ -1,0 +1,5 @@
+# The exact locked sleeping upgrade condition also gates its native dye alias.
+enabledItems = [
+    "sophisticatedbackpacks:sleeping_upgrade|false",
+    "sophisticatedbackpacks:filter_upgrade|true",
+]
