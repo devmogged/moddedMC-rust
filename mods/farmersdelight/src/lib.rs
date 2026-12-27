@@ -358,13 +358,7 @@ impl Mod for FarmersDelight {
                 carrier: "minecraft:iron_ingot",
                 model: &model,
             };
-            if let Some(ticks) = release_item_maps::item_fuel(&id) {
-                let data = fastnbt::nbt!({
-                    "id": item.carrier,
-                    "components": {"minecraft:cooking_fuel": {"burn_time": ticks}}
-                });
-                let bytes =
-                    fastnbt::to_bytes(&data).map_err(|_| RegistrationError::InvalidDefinition)?;
+            if let Some(bytes) = release_item_maps::item_fuel_defaults(&id, item.carrier)? {
                 defaults.add_item(registry, &item, &bytes)?;
             } else {
                 items.add_item(registry, &item)?;
@@ -521,3 +515,37 @@ impl Mod for FarmersDelight {
 }
 
 moddedmc_api::export_mod!(FarmersDelight);
+
+#[cfg(test)]
+mod fuel_default_tests {
+    use super::*;
+    use fastnbt::nbt;
+    use release_item_maps::{item_fuel, item_fuel_component, item_fuel_defaults};
+
+    #[test]
+    fn generated_fuel_defaults_preserve_ingredient_registration() -> Result<(), &'static str> {
+        for (id, ticks) in [
+            ("farmersdelight:canvas", 400),
+            ("farmersdelight:straw", 100),
+            ("farmersdelight:tree_bark", 200),
+        ] {
+            let carrier = "minecraft:iron_ingot";
+            assert_eq!(item_fuel(id), Some(ticks));
+            assert_eq!(
+                item_fuel_component(id),
+                Some(("minecraft:cooking_fuel", nbt!({"burn_time": ticks}))),
+            );
+            let bytes = item_fuel_defaults(id, carrier)
+                .map_err(|_| "fuel encode")?
+                .ok_or("fuel absent")?;
+            let actual: Value = fastnbt::from_bytes(&bytes).map_err(|_| "fuel decode")?;
+            assert_eq!(actual, nbt!({"id": carrier, "components": {
+                "minecraft:cooking_fuel": {"burn_time": ticks}
+            }}));
+        }
+        assert_eq!(item_fuel_component("farmersdelight:rice_panicle"), None);
+        assert!(item_fuel_defaults("farmersdelight:rice_panicle", "minecraft:iron_ingot")
+            .map_err(|_| "ordinary encode")?.is_none());
+        Ok(())
+    }
+}

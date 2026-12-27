@@ -421,6 +421,7 @@ def parse_args(argv):
 def locked_binding_main(argv, family):
     modes = {
         "settings": ("render-locked-json-settings", "settings"),
+        "maps": ("render-locked-native-item-fuel-defaults", "native item fuel defaults"),
         "machine": ("render-locked-machine-results", "machine results"),
         "models": ("render-locked-native-pose-rows", "native pose rows"),
         "layouts": ("render-locked-saved-banks", "fixed saved banks"),
@@ -449,6 +450,7 @@ def locked_binding_main(argv, family):
         entries = decode(raw, args.manifest)[0]
         render = {
             "settings": port_modules.render_locked_json_settings,
+            "maps": port_modules.render_locked_native_item_fuel_defaults,
             "machine": port_modules.render_locked_machine_results,
             "models": port_modules.render_locked_native_pose_rows,
             "layouts": port_modules.render_locked_saved_banks,
@@ -492,6 +494,8 @@ def main(argv=None):
         return cohort(argv[1:])
     if argv[:1] == ["--render-locked-json-settings"]:
         return locked_json_settings_main(argv[1:])
+    if argv[:1] == ["--render-locked-native-item-fuel-defaults"]:
+        return locked_binding_main(argv[1:], "maps")
     if argv[:1] == ["--render-locked-machine-results"]:
         return locked_binding_main(argv[1:], "machine")
     if argv[:1] == ["--render-locked-native-pose-rows"]:

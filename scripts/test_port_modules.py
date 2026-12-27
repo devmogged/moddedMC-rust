@@ -3752,6 +3752,144 @@ class ReleasedFuels(unittest.TestCase):
                     port_item_maps.reviewed(release, policy)
             release.data[port_item_maps.FUEL] = (data, raw)
 
+    def test_retained_native_fuel_defaults_preserve_old_maps_and_ordinary_generation(self):
+        from test_port_fast_tooling import PackModTests
+
+        PackModTests()._with_isolated_git_fixture(self._exercise_native_fuel_defaults)
+
+    def _exercise_native_fuel_defaults(self, root):
+        def raw(value):
+            return json.dumps(value).encode()
+
+        def git(*args):
+            return subprocess.check_output(["git", "-C", str(root), *args], text=True).strip()
+
+        def commit(message):
+            git("add", "mods")
+            git("-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-qm", message)
+            return git("rev-parse", "HEAD")
+
+        git("init", "-q")
+        originals, entries = [], []
+        with patch.object(port_modules, "ROOT", root):
+            for wide in (False, True):
+                name = "wide" if wide else "narrow"
+                jar = root / f"{name}.jar"
+                values = {"demo:pellet": {"burn_time": 6400}, "demo:oak": {"burn_time": 300}}
+                selected = ["demo:pellet"]
+                before = dict(namespace="demo", item_fuels=selected)
+                if wide:
+                    values.update({"demo:maximum": {"burn_time": 2147483647},
+                                   "demo:held": {"burn_time": 65536}})
+                    selected.extend(["demo:maximum", "demo:held"])
+                    before.update(release_fuels={"neoforge_map": port_item_maps.FUEL},
+                                  admitted_above_u16=["demo:maximum"], held_above_u16=["demo:held"])
+                else:
+                    values["demo:straw"] = {"burn_time": 100}
+                    selected.append("demo:straw")
+                with zipfile.ZipFile(jar, "w") as archive:
+                    archive.writestr("META-INF/neoforge.mods.toml",
+                                     'modLoader="javafml"\n[[mods]]\nmodId="demo"\nversion="1"\n')
+                    archive.writestr("data/" + port_item_maps.FUEL, raw({"values": values}))
+                    archive.writestr("assets/demo/blockstates/oak.json", raw({
+                        "variants": {"": {"model": "minecraft:block/stone"}}}))
+                release = Release(jar, normalize=False)
+                after = dict(before, native_item_fuel_defaults=True)
+                old_maps = port_item_maps.reviewed(release, before)
+                new_maps = port_item_maps.reviewed(release, after)
+                self.assertEqual(new_maps, old_maps)
+                old_rust = port_item_maps.module(old_maps, standalone=True)
+                new_rust = port_item_maps.module(new_maps, standalone=True, native_item_fuel_defaults=True)
+                self.assertEqual(new_rust, port_item_maps.render_locked_native_item_fuel_defaults(
+                    old_rust, before, after))
+                self.assertTrue(new_rust.startswith(old_rust))
+                suffix = new_rust[len(old_rust):]
+                self.assertIn(b'item_fuel(id).map(|burn_time|', suffix)
+                self.assertIn(b'"minecraft:cooking_fuel", fastnbt::nbt!({"burn_time": burn_time})', suffix)
+                self.assertIn(b'return Ok(None);', suffix)
+                self.assertNotIn(b'"count"', suffix)
+                self.assertIn(b'"id", fastnbt::Value::String(carrier.into())', suffix)
+                if wide:
+                    self.assertIn(b'"demo:maximum" => Some(2147483647)', old_rust)
+                    self.assertNotIn(b'"demo:held" => Some(', old_rust)
+                self.assertEqual(list(port_item_maps.steps(old_maps)), list(port_item_maps.steps(new_maps)))
+                for invalid in (dict(after, native_item_fuel_defaults=False),
+                                dict(after, native_item_fuel_defaults="true"),
+                                dict(after, item_fuels=["demo:oak"])):
+                    with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                        port_item_maps.render_locked_native_item_fuel_defaults(old_rust, before, invalid)
+                bad = old_rust.replace(b'"demo:pellet" => Some(6400)', b'"demo:pellet" => Some(0)', 1)
+                self.assertNotEqual(bad, old_rust)
+                with self.assertRaises(ValueError):
+                    port_item_maps.render_locked_native_item_fuel_defaults(bad, before, after)
+                with self.assertRaises(ValueError):
+                    port_item_maps.render_locked_native_item_fuel_defaults(new_rust, before, after)
+                with self.assertRaises(ValueError):
+                    port_item_maps.module(new_maps, standalone=False, native_item_fuel_defaults=True)
+                with self.assertRaises(ValueError):
+                    port_item_maps.reviewed(release, dict(before, native_item_fuel_defaults=1))
+                port = root / "mods" / name
+                (port / "src").mkdir(parents=True)
+                (port / "Cargo.toml").write_text(f'[package]\nname="{name}"\n', encoding="utf-8")
+                rule = port / "maps-rules.json"
+                rule.write_bytes(raw(before))
+                (port / "models-rules.json").write_bytes(raw({"demo:oak": [""]}))
+                port_modules.initial_modules(port, jar, ["maps", "models"], expected=release.sha256, write=True)
+                entry = {"port": str(port), "jar": str(jar)}
+                port_modules.refresh([entry], ["maps", "models"], write=True, explicit=True)
+                output, lock = port / port_item_maps.OUTPUT, port / port_modules.LOCK
+                self.assertEqual(output.read_bytes(), old_rust)
+                prior_lock = lock.read_bytes()
+                model = port / json.loads(prior_lock)["modules"]["models"]["path"]
+                originals.append(dict(port=port, rule=rule, output=output, lock=lock, old=old_rust,
+                                      new=new_rust, prior_lock=prior_lock, after=after, sibling=model,
+                                      sibling_raw=model.read_bytes(), entry=entry))
+                entries.append({"port": str(port)})
+            revision = commit("protected old item maps")
+            git("update-ref", "refs/remotes/origin/main", revision)
+            for row in originals:
+                row["rule"].write_bytes(raw(row["after"]))
+            commit("reviewed standalone native fuel wire binding")
+            render = port_modules.render_locked_native_item_fuel_defaults
+            last = originals[-1]
+            for path, prior in ((last["sibling"], last["sibling_raw"]),
+                                (last["rule"], last["rule"].read_bytes())):
+                path.write_bytes(prior + b"\n")
+                with self.assertRaises(ValueError):
+                    render(entries, revision, write=True)
+                path.write_bytes(prior)
+            last["output"].write_bytes(last["new"])
+            with self.assertRaisesRegex(ValueError, "exact old or complete rendered pair"):
+                render(entries, revision, write=True)
+            last["output"].write_bytes(last["old"])
+            for row in originals:
+                self.assertEqual((row["output"].read_bytes(), row["lock"].read_bytes()),
+                                 (row["old"], row["prior_lock"]))
+            manifest = root / "native-fuel-ports.json"
+            manifest.write_bytes(raw(entries))
+            argv = ["--render-locked-native-item-fuel-defaults", str(manifest), "--prior-commit",
+                    revision, "--json"]
+            reports = []
+            for args, status in ((argv, 1), ([*argv, "--write"], 0), (argv, 0)):
+                with redirect_stdout(io.StringIO()) as report:
+                    self.assertEqual(port_batch.main(args), status)
+                reports.append(json.loads(report.getvalue()))
+            self.assertEqual(reports[0], reports[1])
+            self.assertFalse(reports[1]["fresh_archive_verified"])
+            self.assertTrue(all(row["changes"] == [] for row in reports[2]["ports"]))
+            for row, result in zip(originals, reports[1]["ports"], strict=True):
+                self.assertEqual(result["changes"], [port_item_maps.OUTPUT, port_modules.LOCK])
+                self.assertEqual(row["output"].read_bytes(), row["new"])
+                self.assertEqual(row["sibling"].read_bytes(), row["sibling_raw"])
+                prior = json.loads(row["prior_lock"])
+                actual = json.loads(row["lock"].read_bytes())
+                self.assertEqual(actual, {**prior, "modules": {**prior["modules"], "maps": {
+                    **prior["modules"]["maps"], "sha256": hashlib.sha256(row["new"]).hexdigest(),
+                    "rules": {"maps-rules.json": hashlib.sha256(row["rule"].read_bytes()).hexdigest()},
+                }}})
+                self.assertEqual(port_modules.refresh([row["entry"]])[0]["changes"], [])
+
+
     def test_forge_tag_fuel_never_treats_nonflammable_or_conditional_wood_as_positive(self):
         with tempfile.TemporaryDirectory() as root:
             path=Path(root)/"woods.jar"
