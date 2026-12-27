@@ -1,0 +1,22 @@
+{
+  "display": {
+    "icon": {
+      "id": "minecraft:netherrack"
+    },
+    "title": {
+      "translate": "advancements.alexscaves.convert_nether_biome.title",
+      "fallback": "Welcome Back, Nether Reactor"
+    },
+    "description": {
+      "translate": "advancements.alexscaves.convert_nether_biome.desc",
+      "fallback": "Create a Nether Biome in the Overworld using a Conversion Crucible"
+    },
+    "frame": "challenge"
+  },
+  "parent": "alexscaves:alexscaves/convert_biome",
+  "criteria": {
+    "convert_biome": {
+      "trigger": "alexscaves:convert_nether_biome"
+    }
+  }
+}

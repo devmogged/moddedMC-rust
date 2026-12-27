@@ -1,0 +1,30 @@
+{
+  "display": {
+    "icon": {
+      "id": "alexscaves:licoroot_sprout"
+    },
+    "title": {
+      "translate": "advancements.alexscaves.licowitch_tower.title",
+      "fallback": "The Dark (Chocolate) Tower"
+    },
+    "description": {
+      "translate": "advancements.alexscaves.licowitch_tower.desc",
+      "fallback": "Discover a Licowitch Tower atop a huge Licoroot tree"
+    }
+  },
+  "parent": "alexscaves:alexscaves/walk_on_rock_candy",
+  "criteria": {
+    "licowitch_tower": {
+      "trigger": "minecraft:location",
+      "conditions": {
+        "player": {
+          "predicate": {
+            "minecraft:location": {
+              "structures": "alexscaves:licowitch_tower"
+            }
+          }
+        }
+      }
+    }
+  }
+}

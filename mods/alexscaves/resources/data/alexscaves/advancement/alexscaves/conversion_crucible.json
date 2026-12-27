@@ -1,0 +1,30 @@
+{
+  "display": {
+    "icon": {
+      "id": "alexscaves:conversion_crucible"
+    },
+    "title": {
+      "translate": "advancements.alexscaves.conversion_crucible.title",
+      "fallback": "Biome Reactors"
+    },
+    "description": {
+      "translate": "advancements.alexscaves.conversion_crucible.desc",
+      "fallback": "Obtain a Conversion Crucible"
+    }
+  },
+  "parent": "alexscaves:alexscaves/radiant_essence",
+  "criteria": {
+    "mussel": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": [
+              "alexscaves:conversion_crucible"
+            ]
+          }
+        ]
+      }
+    }
+  }
+}

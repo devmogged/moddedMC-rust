@@ -1,0 +1,22 @@
+{
+  "display": {
+    "icon": {
+      "id": "alexscaves:biome_treat"
+    },
+    "title": {
+      "translate": "advancements.alexscaves.convert_biome.title",
+      "fallback": "Look Mom, No World Edit!"
+    },
+    "description": {
+      "translate": "advancements.alexscaves.convert_biome.desc",
+      "fallback": "Use a Conversion Crucible to convert one biome to another"
+    },
+    "frame": "goal"
+  },
+  "parent": "alexscaves:alexscaves/conversion_crucible",
+  "criteria": {
+    "convert_biome": {
+      "trigger": "alexscaves:convert_biome"
+    }
+  }
+}

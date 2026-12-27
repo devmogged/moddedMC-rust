@@ -5,9 +5,12 @@ use moddedmc_api::{
     abi::SOUND_BLOCKS,
     containers,
     content::{EntitySnapshot, World},
+    entities,
     interaction::{BlockUseResult, ItemUse, ItemUseControl, ItemUseStagePhase, UseBlock},
+    mobs,
     player_transactions::{self, BlockEntityEdit},
     stacks::{self, GroundItemTick},
+    tags,
 };
 
 use super::{BIOME, LEVEL, MODE, Nbt, SPLASH, WANT, cue, number, snapshot, watch};
@@ -20,8 +23,41 @@ const CONVERSION_TICKS: i32 = 100;
 const FINAL_REAGENT: i32 = 9;
 const START_CUE: &str = "alexscaves:conversion_crucible_activate";
 const CONVERT_CUE: &str = "alexscaves:conversion_crucible_convert";
+const CONVERT_BIOME: &str = "alexscaves:convert_biome";
+const CONVERT_NETHER_BIOME: &str = "alexscaves:convert_nether_biome";
 
 mod terrain;
+
+pub(super) fn register_progress(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
+    let mobs = mobs::require().map_err(|_| RegistrationError::InvalidDefinition)?;
+    mobs.register_criterion_trigger(reg, CONVERT_BIOME)?;
+    mobs.register_criterion_trigger(reg, CONVERT_NETHER_BIOME)
+}
+
+fn award_conversion(world: World<'_>, pos: Pos, biome: &str) {
+    let (Ok(entities), Ok(mobs), Ok(tags)) = (entities::require(), mobs::require(), tags::require())
+    else {
+        return;
+    };
+    // The release selects Player bounding boxes intersecting the exact box
+    // between the two integer offsets, not a radius about the bowl center.
+    let min = [pos.x, pos.y, pos.z].map(|coord| f64::from(coord) - 32.0);
+    let max = [pos.x, pos.y, pos.z].map(|coord| f64::from(coord) + 32.0);
+    // Only the ordinary Overworld's bed-supporting dimension is selected.
+    // The dimension ID is not a general custom dimension-type bed rule.
+    let nether = world.dimension_id() == Some("minecraft:overworld")
+        && tags.contains("worldgen/biome", "minecraft:is_nether", biome);
+    for id in entities.entities_matching(world, min, max, -1, 0) {
+        entities.with_entity(world, id, |player| {
+            if matches!(mobs.game_mode(player), Some(0..=2)) {
+                mobs.fire_criterion_trigger(player, CONVERT_BIOME, "{}");
+                if nether {
+                    mobs.fire_criterion_trigger(player, CONVERT_NETHER_BIOME, "{}");
+                }
+            }
+        });
+    }
+}
 
 pub(super) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let missing = |_| RegistrationError::InvalidDefinition;
@@ -261,6 +297,7 @@ pub(super) fn step(world: World<'_>, pos: Pos, before: &EntitySnapshot, mut bowl
         return;
     };
     let time = number(&bowl, TIME);
+    let mut finished = false;
     if time == 0 {
         play(world, pos, CONVERT_CUE);
     }
@@ -273,9 +310,15 @@ pub(super) fn step(world: World<'_>, pos: Pos, before: &EntitySnapshot, mut bowl
             bowl.remove(key);
         }
         bowl.insert(LEVEL.into(), Value::Int(0));
+        finished = true;
     }
-    if let Ok(replacement) = fastnbt::to_bytes(&bowl) {
-        world.compare_entity(pos, before, &replacement);
+    if let Ok(replacement) = fastnbt::to_bytes(&bowl)
+        && world.compare_entity(pos, before, &replacement)
+        && finished
+    {
+        // Credit only an actual completed conversion and its accepted live
+        // bowl transition, never an incomplete or refused terrain operation.
+        award_conversion(world, pos, &biome);
     }
     if is_active(&bowl) {
         watch(world, pos);

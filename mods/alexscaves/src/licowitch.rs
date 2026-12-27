@@ -40,7 +40,9 @@ pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
     relocation::require(content)?;
     content.require_extension(WorldExtension::Random)?;
     content.require_extension(WorldExtension::ClipColliders)?;
+    content.require_extension(WorldExtension::Dimension)?;
     let entities = entities::require()?;
+    entities.require_extension(EntitiesExtension::Carriers)?;
     entities.require_extension(EntitiesExtension::WorldRandom)?;
     entities.require_extension(EntitiesExtension::Data)?;
     let ai = mob_ai::require()?;
@@ -51,7 +53,9 @@ pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
     mob_ai::require_stateful_goals()?;
     mob_ai::require_timed_goals()?;
     mobs::require_lifecycle()?;
-    mobs::require()?.require_extension(MobsExtension::Taming)?;
+    let mobs = mobs::require()?;
+    mobs.require_extension(MobsExtension::Taming)?;
+    mobs.require_extension(MobsExtension::CriterionTriggers)?;
     effects::require()?.require_entity_sound()
 }
 

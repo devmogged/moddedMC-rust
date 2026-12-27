@@ -39,6 +39,9 @@ const LEASE: i32 = 10;
 
 pub(super) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let missing = |_| RegistrationError::InvalidDefinition;
+    // The progression resources have native triggers even if an older host
+    // cannot support the optional owned ground-item route.
+    conversion::register_progress(reg)?;
     if !world_points::require().is_ok_and(|points| points.require_loaded_block_matching().is_ok())
         || containers::require_ground_block_entity_insert().is_err()
     {

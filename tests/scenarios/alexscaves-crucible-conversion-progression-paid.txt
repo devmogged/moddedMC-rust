@@ -1,0 +1,472 @@
+# packages: alexscaves.mmc
+# Two real paid Conversion Crucible rituals: ordinary and actual Nether-tag target in the ordinary Overworld. Only fixture ingredient budgets and isolated biome cells are staged; no advancement grant, fake actor or bowl NBT.
+# Separate real Adventure corner observer (outside radius32 but body intersects the released AABB), Survival outside and Spectator inside. Actual UUID/position/body and exact clock responses must be checked, and both real awards must be absent before a completed paid conversion.
+# Actual first bowl craft uses a physically picked fixture Radiant Essence, not a natural Licowitch loot claim. The separate tower location advancement is authored but naturally generated entry is held.
+mods target/mods/alexscaves.mmc
+start
+cmd tick freeze
+await 12 The game is frozen
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd gamerule minecraft:random_tick_speed 0
+cmd forceload add 1024 1024 1135 1071
+botstart conv_corner
+await 30 \[bot\] joined as conv_corner
+botstart conv_spec
+await 30 \[bot\] joined as conv_spec
+botstart conv_out
+await 30 \[bot\] joined as conv_out
+botstart conv_payer
+await 30 \[bot\] joined as conv_payer
+bot physics manual
+cmd gamemode survival conv_payer
+cmd gamemode adventure conv_corner
+cmd gamemode spectator conv_spec
+cmd gamemode survival conv_out
+cmd tick sprint 25t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 45 ^Completed overworld game time 961101: [0-9]+ tick\(s\)$ && tick query completed 961101
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 \bCRUCIBLE_PROGRESS_ARENA_LOADED$ && execute if loaded 1024 150 1024 if loaded 1135 150 1024 if loaded 1024 150 1071 if loaded 1135 150 1071 if loaded 1032 150 1032 if loaded 1096 150 1032 if loaded 1048 150 1032 if loaded 1112 150 1032 run say CRUCIBLE_PROGRESS_ARENA_LOADED
+cmd fill 1026 149 1026 1038 149 1038 minecraft:smooth_stone
+cmd fill 1026 150 1026 1038 158 1038 minecraft:air
+cmd fillbiome 1024 144 1024 1039 159 1039 minecraft:plains
+cmd setblock 1031 149 1032 minecraft:bedrock
+cmd setblock 1033 149 1032 minecraft:chest
+cmd item replace block 1033 149 1032 container.0 with minecraft:gold_ingot 3
+cmd fill 1061 149 1061 1066 149 1065 minecraft:smooth_stone
+cmd fill 1061 150 1061 1066 154 1065 minecraft:air
+cmd fill 1062 149 1030 1067 149 1035 minecraft:smooth_stone
+cmd fill 1062 150 1030 1067 154 1035 minecraft:air
+cmd fill 1090 149 1026 1102 149 1038 minecraft:smooth_stone
+cmd fill 1090 150 1026 1102 158 1038 minecraft:air
+cmd fillbiome 1088 144 1024 1103 159 1039 minecraft:plains
+cmd setblock 1095 149 1032 minecraft:bedrock
+cmd setblock 1097 149 1032 minecraft:chest
+cmd item replace block 1097 149 1032 container.0 with minecraft:gold_ingot 3
+cmd fill 1125 149 1061 1130 149 1065 minecraft:smooth_stone
+cmd fill 1125 150 1061 1130 154 1065 minecraft:air
+cmd fill 1126 149 1030 1131 149 1035 minecraft:smooth_stone
+cmd fill 1126 150 1030 1131 154 1035 minecraft:air
+cmd fill 1041 149 1026 1054 149 1038 minecraft:smooth_stone
+cmd fill 1041 150 1026 1054 158 1038 minecraft:air
+cmd fillbiome 1040 144 1024 1055 159 1039 alexscaves:candy_cavity
+cmd fill 1105 149 1026 1118 149 1038 minecraft:smooth_stone
+cmd fill 1105 150 1026 1118 158 1038 minecraft:air
+cmd fillbiome 1104 144 1024 1119 159 1039 minecraft:nether_wastes
+cmd setblock 1042 150 1028 minecraft:crafting_table
+cmd tp conv_corner 1063.5 150 1063.5 0 0
+cmd tp conv_out 1065.5 150 1032.5 0 0
+cmd tp conv_spec 1034.5 150 1034.5 0 0
+await-cmd 30 following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$ && data get entity conv_corner Pos
+await-cmd 30 following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$ && data get entity conv_spec Pos
+await-cmd 30 following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$ && data get entity conv_out Pos
+cmd tp conv_payer 1042.5 150 1030.5 180 25
+await 12 \[bot\] teleported
+bot expect block-within 25 1042 150 1028 minecraft:crafting_table
+await 30 ^\[bot\] expect block ok
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity conv_payer UUID
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity conv_corner UUID
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity conv_spec UUID
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity conv_out UUID
+await-cmd 30 \bCRUCIBLE_PROGRESS_ALL_INITIAL_UNEARNED$ && execute if entity @a[name=conv_payer,gamemode=survival,advancements={alexscaves:alexscaves/convert_biome=false,alexscaves:alexscaves/convert_nether_biome=false},limit=1] if entity @a[name=conv_corner,gamemode=adventure,advancements={alexscaves:alexscaves/convert_biome=false,alexscaves:alexscaves/convert_nether_biome=false},limit=1] if entity @a[name=conv_spec,gamemode=spectator,advancements={alexscaves:alexscaves/convert_biome=false,alexscaves:alexscaves/convert_nether_biome=false},limit=1] if entity @a[name=conv_out,gamemode=survival,advancements={alexscaves:alexscaves/convert_biome=false,alexscaves:alexscaves/convert_nether_biome=false},limit=1] if entity @a[name=conv_payer,advancements={alexscaves:alexscaves/radiant_essence=false,alexscaves:alexscaves/conversion_crucible=false},limit=1] if dimension minecraft:overworld run say CRUCIBLE_PROGRESS_ALL_INITIAL_UNEARNED
+cmd item replace entity conv_payer hotbar.0 with minecraft:gold_block[minecraft:custom_data={CrucibleProgress:2101}] 7
+cmd item replace entity conv_payer hotbar.1 with minecraft:cauldron[minecraft:custom_data={CrucibleProgress:2102}]
+cmd summon minecraft:item 1042.5 150.05 1030.5 {PickupDelay:0s,Item:{id:"alexscaves:radiant_essence",count:1,components:{"minecraft:custom_data":{CrucibleProgress:2103}}}}
+await-cmd 30 \bCRUCIBLE_PROGRESS_ACTUAL_ESSENCE_PREIMAGE$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:radiant_essence",components:{"minecraft:custom_data":{CrucibleProgress:2103}}}},limit=1] unless data entity conv_payer Inventory[{id:"alexscaves:radiant_essence"}] run say CRUCIBLE_PROGRESS_ACTUAL_ESSENCE_PREIMAGE
+cmd tick sprint 10t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 45 ^Completed overworld game time 961102: [0-9]+ tick\(s\)$ && tick query completed 961102
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 \bCRUCIBLE_PROGRESS_REAL_ESSENCE_PICKUP$ && execute if data entity conv_payer Inventory[{Slot:0b,id:"minecraft:gold_block",count:7,components:{"minecraft:custom_data":{CrucibleProgress:2101}}}] if data entity conv_payer Inventory[{Slot:1b,id:"minecraft:cauldron",count:1,components:{"minecraft:custom_data":{CrucibleProgress:2102}}}] if data entity conv_payer Inventory[{Slot:2b,id:"alexscaves:radiant_essence",count:1,components:{"minecraft:custom_data":{CrucibleProgress:2103}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CrucibleProgress:2103}}}}] if entity @a[name=conv_payer,advancements={alexscaves:alexscaves/radiant_essence=true,alexscaves:alexscaves/conversion_crucible=false},limit=1] run say CRUCIBLE_PROGRESS_REAL_ESSENCE_PICKUP
+bot hotbar 8
+await 8 ^\[bot\] did: hotbar 8$
+bot look-at 1042.5 150.5 1028.5
+await 8 ^\[bot\] did: look-at
+bot use 1042 150 1028 south
+await 12 ^\[bot\] did: use
+bot expect slot 37 minecraft:gold_block 7
+bot inventory-click 37 left
+await 12 ^\[bot\] did: inventory-click 37 left$
+bot inventory-click 1 right
+await 12 ^\[bot\] did: inventory-click 1 right$
+bot inventory-click 3 right
+await 12 ^\[bot\] did: inventory-click 3 right$
+bot inventory-click 4 right
+await 12 ^\[bot\] did: inventory-click 4 right$
+bot inventory-click 6 right
+await 12 ^\[bot\] did: inventory-click 6 right$
+bot inventory-click 7 right
+await 12 ^\[bot\] did: inventory-click 7 right$
+bot inventory-click 8 right
+await 12 ^\[bot\] did: inventory-click 8 right$
+bot inventory-click 9 right
+await 12 ^\[bot\] did: inventory-click 9 right$
+bot inventory-click 38 left
+await 12 ^\[bot\] did: inventory-click 38 left$
+bot inventory-click 2 left
+await 12 ^\[bot\] did: inventory-click 2 left$
+bot inventory-click 39 left
+await 12 ^\[bot\] did: inventory-click 39 left$
+bot inventory-click 5 left
+await 12 ^\[bot\] did: inventory-click 5 left$
+bot expect slot 0 alexscaves:conversion_crucible 1
+bot inventory-click 0 left
+await 12 ^\[bot\] did: inventory-click 0 left$
+bot inventory-click 37 left
+await 12 ^\[bot\] did: inventory-click 37 left$
+bot inventory-close
+await 12 ^\[bot\] did: inventory-close$
+await-cmd 30 \bCRUCIBLE_PROGRESS_REAL_CRAFT_PAID$ && execute if data entity conv_payer Inventory[{Slot:0b,id:"alexscaves:conversion_crucible",count:1}] unless data entity conv_payer Inventory[{components:{"minecraft:custom_data":{CrucibleProgress:2101}}}] unless data entity conv_payer Inventory[{components:{"minecraft:custom_data":{CrucibleProgress:2102}}}] unless data entity conv_payer Inventory[{components:{"minecraft:custom_data":{CrucibleProgress:2103}}}] if entity @a[name=conv_payer,advancements={alexscaves:alexscaves/radiant_essence=true,alexscaves:alexscaves/conversion_crucible=true},limit=1] run say CRUCIBLE_PROGRESS_REAL_CRAFT_PAID
+cmd tp conv_payer 1032.5 150 1029.5 0 0
+await 12 \[bot\] teleported
+bot expect block-within 25 1032 149 1032 minecraft:smooth_stone
+await 30 ^\[bot\] expect block ok
+bot hotbar 0
+await 8 ^\[bot\] did: hotbar 0$
+bot look-at 1032.5 149.99 1032.5
+await 8 ^\[bot\] did: look-at
+bot use 1032 149 1032 up
+await 12 ^\[bot\] did: use
+await-cmd 30 \bCRUCIBLE_PROGRESS_FIRST_PHYSICAL_BOWL_PAID$ && execute if block 1032 150 1032 alexscaves:conversion_crucible if data block 1032 150 1032 {FilledLevel:0} unless data entity conv_payer Inventory[{id:"alexscaves:conversion_crucible"}] if entity @a[name=conv_payer,gamemode=survival,advancements={alexscaves:alexscaves/convert_biome=false,alexscaves:alexscaves/convert_nether_biome=false},limit=1] if entity @a[name=conv_corner,gamemode=adventure,advancements={alexscaves:alexscaves/convert_biome=false,alexscaves:alexscaves/convert_nether_biome=false},limit=1] if entity @a[name=conv_spec,gamemode=spectator,advancements={alexscaves:alexscaves/convert_biome=false,alexscaves:alexscaves/convert_nether_biome=false},limit=1] if entity @a[name=conv_out,gamemode=survival,advancements={alexscaves:alexscaves/convert_biome=false,alexscaves:alexscaves/convert_nether_biome=false},limit=1] run say CRUCIBLE_PROGRESS_FIRST_PHYSICAL_BOWL_PAID
+cmd item replace entity conv_payer hotbar.5 with minecraft:gold_ingot[minecraft:custom_data={CrucibleProgress:2104}] 3
+cmd tp conv_payer 1048.5 150 1032.5 0 0
+await 12 \[bot\] teleported
+bot expect block-within 25 1048 149 1032 minecraft:smooth_stone
+await 30 ^\[bot\] expect block ok
+await-cmd 30 ^Test passed$ && execute at conv_payer if biome ~ ~ ~ alexscaves:candy_cavity
+cmd effect give conv_payer minecraft:hunger 30 255 true
+cmd tick sprint 210t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 45 ^Completed overworld game time 961103: [0-9]+ tick\(s\)$ && tick query completed 961103
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 entity data: 0$ && data get entity conv_payer foodLevel
+cmd effect clear conv_payer minecraft:hunger
+cmd item replace entity conv_payer hotbar.0 with alexscaves:biome_treat
+bot hotbar 0
+await 8 ^\[bot\] did: hotbar 0$
+bot use-item main
+await 12 ^\[bot\] did: use-item main$
+cmd tick sprint 40t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 45 ^Completed overworld game time 961104: [0-9]+ tick\(s\)$ && tick query completed 961104
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 \bCRUCIBLE_PROGRESS_ORDINARY_REAL_BOUND_TREAT$ && execute if data entity conv_payer Inventory[{Slot:0b,id:"alexscaves:biome_treat",count:1}] if data entity conv_payer Inventory[{Slot:0b,components:{"minecraft:custom_data":{CaveBiome:"alexscaves:candy_cavity"}}}] run say CRUCIBLE_PROGRESS_ORDINARY_REAL_BOUND_TREAT
+await-cmd 30 following entity data: "alexscaves:candy_cavity"$ && data get entity conv_payer Inventory[{Slot:0b}].components."minecraft:custom_data".CaveBiome
+cmd tp conv_payer 1032.5 151.1 1032.5 0 90
+await 12 \[bot\] teleported
+bot expect block-within 25 1032 150 1032 alexscaves:conversion_crucible
+await 30 ^\[bot\] expect block ok
+bot look 0 90
+await 12 ^\[bot\] did: look 0 90$
+bot drop-item
+await 12 ^\[bot\] did: drop-item$
+cmd tick sprint 20t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 45 ^Completed overworld game time 961105: [0-9]+ tick\(s\)$ && tick query completed 961105
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 \bCRUCIBLE_PROGRESS_ORDINARY_REAL_TOSSED_TREAT_PAID$ && execute if data block 1032 150 1032 {FilledLevel:1} if data block 1032 150 1032 {ConvertingToBiome:"alexscaves:candy_cavity"} unless data entity conv_payer Inventory[{id:"alexscaves:biome_treat"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:biome_treat"}}] if entity @a[name=conv_payer,gamemode=survival,advancements={alexscaves:alexscaves/convert_biome=false,alexscaves:alexscaves/convert_nether_biome=false},limit=1] if entity @a[name=conv_corner,gamemode=adventure,advancements={alexscaves:alexscaves/convert_biome=false,alexscaves:alexscaves/convert_nether_biome=false},limit=1] if entity @a[name=conv_spec,gamemode=spectator,advancements={alexscaves:alexscaves/convert_biome=false,alexscaves:alexscaves/convert_nether_biome=false},limit=1] if entity @a[name=conv_out,gamemode=survival,advancements={alexscaves:alexscaves/convert_biome=false,alexscaves:alexscaves/convert_nether_biome=false},limit=1] run say CRUCIBLE_PROGRESS_ORDINARY_REAL_TOSSED_TREAT_PAID
+cmd tp conv_payer 1032.5 150 1034.5 180 26
+await 12 \[bot\] teleported
+bot expect block-within 25 1032 150 1032 alexscaves:conversion_crucible
+await 30 ^\[bot\] expect block ok
+bot look-at 1032.5 150.55 1032.5
+await 8 ^\[bot\] did: look-at
+bot hotbar 5
+await 8 ^\[bot\] did: hotbar 5$
+bot use 1032 150 1032 up
+await 12 ^\[bot\] did: use
+await-cmd 30 \bCRUCIBLE_PROGRESS_WRONG_REAGENT_NO_CREDIT$ && execute if data block 1032 150 1032 {FilledLevel:1} if data block 1032 150 1032 {ConvertingToBiome:"alexscaves:candy_cavity"} if data entity conv_payer Inventory[{Slot:5b,id:"minecraft:gold_ingot",count:3,components:{"minecraft:custom_data":{CrucibleProgress:2104}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CrucibleProgress:2104}}}}] if entity @a[name=conv_payer,gamemode=survival,advancements={alexscaves:alexscaves/convert_biome=false,alexscaves:alexscaves/convert_nether_biome=false},limit=1] if entity @a[name=conv_corner,gamemode=adventure,advancements={alexscaves:alexscaves/convert_biome=false,alexscaves:alexscaves/convert_nether_biome=false},limit=1] if entity @a[name=conv_spec,gamemode=spectator,advancements={alexscaves:alexscaves/convert_biome=false,alexscaves:alexscaves/convert_nether_biome=false},limit=1] if entity @a[name=conv_out,gamemode=survival,advancements={alexscaves:alexscaves/convert_biome=false,alexscaves:alexscaves/convert_nether_biome=false},limit=1] run say CRUCIBLE_PROGRESS_WRONG_REAGENT_NO_CREDIT
+bot hotbar 0
+await 8 ^\[bot\] did: hotbar 0$
+cmd execute if data block 1032 150 1032 {WantStack:{id:"alexscaves:block_of_frosted_chocolate"}} run item replace entity conv_payer hotbar.0 with alexscaves:block_of_frosted_chocolate[minecraft:custom_data={CrucibleProgress:2110}]
+cmd execute if data block 1032 150 1032 {WantStack:{id:"alexscaves:block_of_chocolate"}} run item replace entity conv_payer hotbar.0 with alexscaves:block_of_chocolate[minecraft:custom_data={CrucibleProgress:2110}]
+await-cmd 30 \bCRUCIBLE_PROGRESS_ORDINARY_OFFER_1$ && execute if data entity conv_payer Inventory[{Slot:0b,count:1,components:{"minecraft:custom_data":{CrucibleProgress:2110}}}] if data block 1032 150 1032 {FilledLevel:1} if data block 1032 150 1032 {ConvertingToBiome:"alexscaves:candy_cavity"} unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CrucibleProgress:2110}}}}] run say CRUCIBLE_PROGRESS_ORDINARY_OFFER_1
+bot use 1032 150 1032 up
+await 12 ^\[bot\] did: use
+await-cmd 30 \bCRUCIBLE_PROGRESS_ORDINARY_PAID_1$ && execute if data block 1032 150 1032 {FilledLevel:2} unless data entity conv_payer Inventory[{components:{"minecraft:custom_data":{CrucibleProgress:2110}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CrucibleProgress:2110}}}}] run say CRUCIBLE_PROGRESS_ORDINARY_PAID_1
+cmd execute if data block 1032 150 1032 {WantStack:{id:"alexscaves:block_of_frosted_chocolate"}} run item replace entity conv_payer hotbar.0 with alexscaves:block_of_frosted_chocolate[minecraft:custom_data={CrucibleProgress:2111}]
+cmd execute if data block 1032 150 1032 {WantStack:{id:"alexscaves:block_of_chocolate"}} run item replace entity conv_payer hotbar.0 with alexscaves:block_of_chocolate[minecraft:custom_data={CrucibleProgress:2111}]
+await-cmd 30 \bCRUCIBLE_PROGRESS_ORDINARY_OFFER_2$ && execute if data entity conv_payer Inventory[{Slot:0b,count:1,components:{"minecraft:custom_data":{CrucibleProgress:2111}}}] if data block 1032 150 1032 {FilledLevel:2} if data block 1032 150 1032 {ConvertingToBiome:"alexscaves:candy_cavity"} unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CrucibleProgress:2111}}}}] run say CRUCIBLE_PROGRESS_ORDINARY_OFFER_2
+bot use 1032 150 1032 up
+await 12 ^\[bot\] did: use
+await-cmd 30 \bCRUCIBLE_PROGRESS_ORDINARY_PAID_2$ && execute if data block 1032 150 1032 {FilledLevel:3} unless data entity conv_payer Inventory[{components:{"minecraft:custom_data":{CrucibleProgress:2111}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CrucibleProgress:2111}}}}] run say CRUCIBLE_PROGRESS_ORDINARY_PAID_2
+cmd execute if data block 1032 150 1032 {WantStack:{id:"alexscaves:block_of_frosted_chocolate"}} run item replace entity conv_payer hotbar.0 with alexscaves:block_of_frosted_chocolate[minecraft:custom_data={CrucibleProgress:2112}]
+cmd execute if data block 1032 150 1032 {WantStack:{id:"alexscaves:block_of_chocolate"}} run item replace entity conv_payer hotbar.0 with alexscaves:block_of_chocolate[minecraft:custom_data={CrucibleProgress:2112}]
+await-cmd 30 \bCRUCIBLE_PROGRESS_ORDINARY_OFFER_3$ && execute if data entity conv_payer Inventory[{Slot:0b,count:1,components:{"minecraft:custom_data":{CrucibleProgress:2112}}}] if data block 1032 150 1032 {FilledLevel:3} if data block 1032 150 1032 {ConvertingToBiome:"alexscaves:candy_cavity"} unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CrucibleProgress:2112}}}}] run say CRUCIBLE_PROGRESS_ORDINARY_OFFER_3
+bot use 1032 150 1032 up
+await 12 ^\[bot\] did: use
+await-cmd 30 \bCRUCIBLE_PROGRESS_ORDINARY_PAID_3$ && execute if data block 1032 150 1032 {FilledLevel:4} unless data entity conv_payer Inventory[{components:{"minecraft:custom_data":{CrucibleProgress:2112}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CrucibleProgress:2112}}}}] run say CRUCIBLE_PROGRESS_ORDINARY_PAID_3
+cmd execute if data block 1032 150 1032 {WantStack:{id:"alexscaves:block_of_frosted_chocolate"}} run item replace entity conv_payer hotbar.0 with alexscaves:block_of_frosted_chocolate[minecraft:custom_data={CrucibleProgress:2113}]
+cmd execute if data block 1032 150 1032 {WantStack:{id:"alexscaves:block_of_chocolate"}} run item replace entity conv_payer hotbar.0 with alexscaves:block_of_chocolate[minecraft:custom_data={CrucibleProgress:2113}]
+await-cmd 30 \bCRUCIBLE_PROGRESS_ORDINARY_OFFER_4$ && execute if data entity conv_payer Inventory[{Slot:0b,count:1,components:{"minecraft:custom_data":{CrucibleProgress:2113}}}] if data block 1032 150 1032 {FilledLevel:4} if data block 1032 150 1032 {ConvertingToBiome:"alexscaves:candy_cavity"} unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CrucibleProgress:2113}}}}] run say CRUCIBLE_PROGRESS_ORDINARY_OFFER_4
+bot use 1032 150 1032 up
+await 12 ^\[bot\] did: use
+await-cmd 30 \bCRUCIBLE_PROGRESS_ORDINARY_PAID_4$ && execute if data block 1032 150 1032 {FilledLevel:5} unless data entity conv_payer Inventory[{components:{"minecraft:custom_data":{CrucibleProgress:2113}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CrucibleProgress:2113}}}}] run say CRUCIBLE_PROGRESS_ORDINARY_PAID_4
+cmd execute if data block 1032 150 1032 {WantStack:{id:"alexscaves:block_of_frosted_chocolate"}} run item replace entity conv_payer hotbar.0 with alexscaves:block_of_frosted_chocolate[minecraft:custom_data={CrucibleProgress:2114}]
+cmd execute if data block 1032 150 1032 {WantStack:{id:"alexscaves:block_of_chocolate"}} run item replace entity conv_payer hotbar.0 with alexscaves:block_of_chocolate[minecraft:custom_data={CrucibleProgress:2114}]
+await-cmd 30 \bCRUCIBLE_PROGRESS_ORDINARY_OFFER_5$ && execute if data entity conv_payer Inventory[{Slot:0b,count:1,components:{"minecraft:custom_data":{CrucibleProgress:2114}}}] if data block 1032 150 1032 {FilledLevel:5} if data block 1032 150 1032 {ConvertingToBiome:"alexscaves:candy_cavity"} unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CrucibleProgress:2114}}}}] run say CRUCIBLE_PROGRESS_ORDINARY_OFFER_5
+bot use 1032 150 1032 up
+await 12 ^\[bot\] did: use
+await-cmd 30 \bCRUCIBLE_PROGRESS_ORDINARY_PAID_5$ && execute if data block 1032 150 1032 {FilledLevel:6} unless data entity conv_payer Inventory[{components:{"minecraft:custom_data":{CrucibleProgress:2114}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CrucibleProgress:2114}}}}] run say CRUCIBLE_PROGRESS_ORDINARY_PAID_5
+cmd execute if data block 1032 150 1032 {WantStack:{id:"alexscaves:block_of_frosted_chocolate"}} run item replace entity conv_payer hotbar.0 with alexscaves:block_of_frosted_chocolate[minecraft:custom_data={CrucibleProgress:2115}]
+cmd execute if data block 1032 150 1032 {WantStack:{id:"alexscaves:block_of_chocolate"}} run item replace entity conv_payer hotbar.0 with alexscaves:block_of_chocolate[minecraft:custom_data={CrucibleProgress:2115}]
+await-cmd 30 \bCRUCIBLE_PROGRESS_ORDINARY_OFFER_6$ && execute if data entity conv_payer Inventory[{Slot:0b,count:1,components:{"minecraft:custom_data":{CrucibleProgress:2115}}}] if data block 1032 150 1032 {FilledLevel:6} if data block 1032 150 1032 {ConvertingToBiome:"alexscaves:candy_cavity"} unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CrucibleProgress:2115}}}}] run say CRUCIBLE_PROGRESS_ORDINARY_OFFER_6
+bot use 1032 150 1032 up
+await 12 ^\[bot\] did: use
+await-cmd 30 \bCRUCIBLE_PROGRESS_ORDINARY_PAID_6$ && execute if data block 1032 150 1032 {FilledLevel:7} unless data entity conv_payer Inventory[{components:{"minecraft:custom_data":{CrucibleProgress:2115}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CrucibleProgress:2115}}}}] run say CRUCIBLE_PROGRESS_ORDINARY_PAID_6
+cmd execute if data block 1032 150 1032 {WantStack:{id:"alexscaves:block_of_frosted_chocolate"}} run item replace entity conv_payer hotbar.0 with alexscaves:block_of_frosted_chocolate[minecraft:custom_data={CrucibleProgress:2116}]
+cmd execute if data block 1032 150 1032 {WantStack:{id:"alexscaves:block_of_chocolate"}} run item replace entity conv_payer hotbar.0 with alexscaves:block_of_chocolate[minecraft:custom_data={CrucibleProgress:2116}]
+await-cmd 30 \bCRUCIBLE_PROGRESS_ORDINARY_OFFER_7$ && execute if data entity conv_payer Inventory[{Slot:0b,count:1,components:{"minecraft:custom_data":{CrucibleProgress:2116}}}] if data block 1032 150 1032 {FilledLevel:7} if data block 1032 150 1032 {ConvertingToBiome:"alexscaves:candy_cavity"} unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CrucibleProgress:2116}}}}] run say CRUCIBLE_PROGRESS_ORDINARY_OFFER_7
+bot use 1032 150 1032 up
+await 12 ^\[bot\] did: use
+await-cmd 30 \bCRUCIBLE_PROGRESS_ORDINARY_PAID_7$ && execute if data block 1032 150 1032 {FilledLevel:8} unless data entity conv_payer Inventory[{components:{"minecraft:custom_data":{CrucibleProgress:2116}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CrucibleProgress:2116}}}}] run say CRUCIBLE_PROGRESS_ORDINARY_PAID_7
+cmd execute if data block 1032 150 1032 {WantStack:{id:"alexscaves:block_of_frosted_chocolate"}} run item replace entity conv_payer hotbar.0 with alexscaves:block_of_frosted_chocolate[minecraft:custom_data={CrucibleProgress:2117}]
+cmd execute if data block 1032 150 1032 {WantStack:{id:"alexscaves:block_of_chocolate"}} run item replace entity conv_payer hotbar.0 with alexscaves:block_of_chocolate[minecraft:custom_data={CrucibleProgress:2117}]
+await-cmd 30 \bCRUCIBLE_PROGRESS_ORDINARY_OFFER_8$ && execute if data entity conv_payer Inventory[{Slot:0b,count:1,components:{"minecraft:custom_data":{CrucibleProgress:2117}}}] if data block 1032 150 1032 {FilledLevel:8} if data block 1032 150 1032 {ConvertingToBiome:"alexscaves:candy_cavity"} unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CrucibleProgress:2117}}}}] run say CRUCIBLE_PROGRESS_ORDINARY_OFFER_8
+bot use 1032 150 1032 up
+await 12 ^\[bot\] did: use
+await-cmd 30 \bCRUCIBLE_PROGRESS_ORDINARY_PAID_8$ && execute if data block 1032 150 1032 {FilledLevel:9} unless data entity conv_payer Inventory[{components:{"minecraft:custom_data":{CrucibleProgress:2117}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CrucibleProgress:2117}}}}] run say CRUCIBLE_PROGRESS_ORDINARY_PAID_8
+await-cmd 30 following block data: "alexscaves:sweet_tooth"$ && data get block 1032 150 1032 WantStack.id
+await-cmd 30 \bCRUCIBLE_PROGRESS_ORDINARY_EIGHT_PAID_NO_CREDIT$ && execute if data block 1032 150 1032 {FilledLevel:9} if biome 1032 149 1032 minecraft:plains if entity @a[name=conv_payer,gamemode=survival,advancements={alexscaves:alexscaves/convert_biome=false,alexscaves:alexscaves/convert_nether_biome=false},limit=1] if entity @a[name=conv_corner,gamemode=adventure,advancements={alexscaves:alexscaves/convert_biome=false,alexscaves:alexscaves/convert_nether_biome=false},limit=1] if entity @a[name=conv_spec,gamemode=spectator,advancements={alexscaves:alexscaves/convert_biome=false,alexscaves:alexscaves/convert_nether_biome=false},limit=1] if entity @a[name=conv_out,gamemode=survival,advancements={alexscaves:alexscaves/convert_biome=false,alexscaves:alexscaves/convert_nether_biome=false},limit=1] run say CRUCIBLE_PROGRESS_ORDINARY_EIGHT_PAID_NO_CREDIT
+cmd item replace entity conv_payer hotbar.0 with alexscaves:sweet_tooth[minecraft:custom_data={CrucibleProgress:2118}]
+bot use 1032 150 1032 up
+await 12 ^\[bot\] did: use
+await-cmd 30 \bCRUCIBLE_PROGRESS_ORDINARY_SACRIFICE_PAID_BEFORE_TIME$ && execute if data block 1032 150 1032 {FilledLevel:10} if data block 1032 150 1032 {ConvertingToBiome:"alexscaves:candy_cavity"} if data block 1032 150 1032 {ConversionTime:0} unless data entity conv_payer Inventory[{components:{"minecraft:custom_data":{CrucibleProgress:2118}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CrucibleProgress:2118}}}}] if entity @a[name=conv_payer,gamemode=survival,advancements={alexscaves:alexscaves/convert_biome=false,alexscaves:alexscaves/convert_nether_biome=false},limit=1] if entity @a[name=conv_corner,gamemode=adventure,advancements={alexscaves:alexscaves/convert_biome=false,alexscaves:alexscaves/convert_nether_biome=false},limit=1] if entity @a[name=conv_spec,gamemode=spectator,advancements={alexscaves:alexscaves/convert_biome=false,alexscaves:alexscaves/convert_nether_biome=false},limit=1] if entity @a[name=conv_out,gamemode=survival,advancements={alexscaves:alexscaves/convert_biome=false,alexscaves:alexscaves/convert_nether_biome=false},limit=1] run say CRUCIBLE_PROGRESS_ORDINARY_SACRIFICE_PAID_BEFORE_TIME
+await-cmd 45 ^Completed overworld game time 961106: [0-9]+ tick\(s\)$ && tick query completed 961106
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$ && data get entity conv_payer Pos
+await-cmd 30 following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$ && data get entity conv_corner Pos
+await-cmd 30 following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$ && data get entity conv_spec Pos
+await-cmd 30 following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$ && data get entity conv_out Pos
+cmd tick sprint 99t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 45 ^Completed overworld game time 961107: [0-9]+ tick\(s\)$ && tick query completed 961107
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 \bCRUCIBLE_PROGRESS_ORDINARY_99_NO_CREDIT$ && execute if data block 1032 150 1032 {FilledLevel:10} if data block 1032 150 1032 {ConversionTime:99} if biome 1032 149 1032 minecraft:plains if entity @a[name=conv_payer,gamemode=survival,advancements={alexscaves:alexscaves/convert_biome=false,alexscaves:alexscaves/convert_nether_biome=false},limit=1] if entity @a[name=conv_corner,gamemode=adventure,advancements={alexscaves:alexscaves/convert_biome=false,alexscaves:alexscaves/convert_nether_biome=false},limit=1] if entity @a[name=conv_spec,gamemode=spectator,advancements={alexscaves:alexscaves/convert_biome=false,alexscaves:alexscaves/convert_nether_biome=false},limit=1] if entity @a[name=conv_out,gamemode=survival,advancements={alexscaves:alexscaves/convert_biome=false,alexscaves:alexscaves/convert_nether_biome=false},limit=1] run say CRUCIBLE_PROGRESS_ORDINARY_99_NO_CREDIT
+cmd tick sprint 1t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 45 ^Completed overworld game time 961108: [0-9]+ tick\(s\)$ && tick query completed 961108
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 \bCRUCIBLE_PROGRESS_ORDINARY_100_NO_CREDIT$ && execute if data block 1032 150 1032 {FilledLevel:10} if data block 1032 150 1032 {ConversionTime:100} if biome 1032 149 1032 minecraft:plains if entity @a[name=conv_payer,gamemode=survival,advancements={alexscaves:alexscaves/convert_biome=false,alexscaves:alexscaves/convert_nether_biome=false},limit=1] if entity @a[name=conv_corner,gamemode=adventure,advancements={alexscaves:alexscaves/convert_biome=false,alexscaves:alexscaves/convert_nether_biome=false},limit=1] if entity @a[name=conv_spec,gamemode=spectator,advancements={alexscaves:alexscaves/convert_biome=false,alexscaves:alexscaves/convert_nether_biome=false},limit=1] if entity @a[name=conv_out,gamemode=survival,advancements={alexscaves:alexscaves/convert_biome=false,alexscaves:alexscaves/convert_nether_biome=false},limit=1] run say CRUCIBLE_PROGRESS_ORDINARY_100_NO_CREDIT
+cmd tick sprint 1t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 45 ^Completed overworld game time 961109: [0-9]+ tick\(s\)$ && tick query completed 961109
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 \bCRUCIBLE_PROGRESS_ORDINARY_ACTUAL_CONVERSION_CREDIT$ && execute if data block 1032 150 1032 {FilledLevel:0} if biome 1032 149 1032 alexscaves:candy_cavity if block 1031 149 1032 minecraft:bedrock if block 1033 149 1032 minecraft:chest if data block 1033 149 1032 {Items:[{Slot:0b,id:"minecraft:gold_ingot",count:3}]} if entity @a[name=conv_payer,gamemode=survival,advancements={alexscaves:alexscaves/convert_biome=true,alexscaves:alexscaves/convert_nether_biome=false},limit=1] if entity @a[name=conv_corner,gamemode=adventure,advancements={alexscaves:alexscaves/convert_biome=true,alexscaves:alexscaves/convert_nether_biome=false},limit=1] if entity @a[name=conv_spec,gamemode=spectator,advancements={alexscaves:alexscaves/convert_biome=false,alexscaves:alexscaves/convert_nether_biome=false},limit=1] if entity @a[name=conv_out,gamemode=survival,advancements={alexscaves:alexscaves/convert_biome=false,alexscaves:alexscaves/convert_nether_biome=false},limit=1] if dimension minecraft:overworld run say CRUCIBLE_PROGRESS_ORDINARY_ACTUAL_CONVERSION_CREDIT
+await-cmd 30 following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$ && data get entity conv_payer Pos
+await-cmd 30 following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$ && data get entity conv_corner Pos
+await-cmd 30 following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$ && data get entity conv_spec Pos
+await-cmd 30 following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$ && data get entity conv_out Pos
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity conv_payer UUID
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity conv_corner UUID
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity conv_spec UUID
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity conv_out UUID
+cmd tp conv_corner 1127.5 150 1063.5 0 0
+cmd tp conv_out 1129.5 150 1032.5 0 0
+cmd tp conv_spec 1098.5 150 1034.5 0 0
+await-cmd 30 following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$ && data get entity conv_corner Pos
+await-cmd 30 following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$ && data get entity conv_spec Pos
+await-cmd 30 following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$ && data get entity conv_out Pos
+cmd tp conv_payer 1096.5 150 1029.5 0 0
+await 12 \[bot\] teleported
+bot expect block-within 25 1096 149 1032 minecraft:smooth_stone
+await 30 ^\[bot\] expect block ok
+cmd item replace entity conv_payer hotbar.0 with alexscaves:conversion_crucible[minecraft:custom_data={CrucibleProgress:2120}]
+bot hotbar 0
+await 8 ^\[bot\] did: hotbar 0$
+bot look-at 1096.5 149.99 1032.5
+await 8 ^\[bot\] did: look-at
+bot use 1096 149 1032 up
+await 12 ^\[bot\] did: use
+await-cmd 30 \bCRUCIBLE_PROGRESS_SECOND_PHYSICAL_BOWL_PAID$ && execute if block 1096 150 1032 alexscaves:conversion_crucible if data block 1096 150 1032 {FilledLevel:0} unless data entity conv_payer Inventory[{components:{"minecraft:custom_data":{CrucibleProgress:2120}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CrucibleProgress:2120}}}}] if entity @a[name=conv_payer,gamemode=survival,advancements={alexscaves:alexscaves/convert_biome=true,alexscaves:alexscaves/convert_nether_biome=false},limit=1] if entity @a[name=conv_corner,gamemode=adventure,advancements={alexscaves:alexscaves/convert_biome=true,alexscaves:alexscaves/convert_nether_biome=false},limit=1] if entity @a[name=conv_spec,gamemode=spectator,advancements={alexscaves:alexscaves/convert_biome=false,alexscaves:alexscaves/convert_nether_biome=false},limit=1] if entity @a[name=conv_out,gamemode=survival,advancements={alexscaves:alexscaves/convert_biome=false,alexscaves:alexscaves/convert_nether_biome=false},limit=1] run say CRUCIBLE_PROGRESS_SECOND_PHYSICAL_BOWL_PAID
+cmd tp conv_payer 1112.5 150 1032.5 0 0
+await 12 \[bot\] teleported
+bot expect block-within 25 1112 149 1032 minecraft:smooth_stone
+await 30 ^\[bot\] expect block ok
+await-cmd 30 ^Test passed$ && execute at conv_payer if biome ~ ~ ~ minecraft:nether_wastes
+await-cmd 30 entity data: 0$ && data get entity conv_payer foodLevel
+cmd item replace entity conv_payer hotbar.0 with alexscaves:biome_treat
+bot hotbar 0
+await 8 ^\[bot\] did: hotbar 0$
+bot use-item main
+await 12 ^\[bot\] did: use-item main$
+cmd tick sprint 40t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 45 ^Completed overworld game time 961110: [0-9]+ tick\(s\)$ && tick query completed 961110
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 \bCRUCIBLE_PROGRESS_NETHER_REAL_BOUND_TREAT$ && execute if data entity conv_payer Inventory[{Slot:0b,id:"alexscaves:biome_treat",count:1}] if data entity conv_payer Inventory[{Slot:0b,components:{"minecraft:custom_data":{CaveBiome:"minecraft:nether_wastes"}}}] run say CRUCIBLE_PROGRESS_NETHER_REAL_BOUND_TREAT
+await-cmd 30 following entity data: "minecraft:nether_wastes"$ && data get entity conv_payer Inventory[{Slot:0b}].components."minecraft:custom_data".CaveBiome
+cmd tp conv_payer 1096.5 151.1 1032.5 0 90
+await 12 \[bot\] teleported
+bot expect block-within 25 1096 150 1032 alexscaves:conversion_crucible
+await 30 ^\[bot\] expect block ok
+bot look 0 90
+await 12 ^\[bot\] did: look 0 90$
+bot drop-item
+await 12 ^\[bot\] did: drop-item$
+cmd tick sprint 20t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 45 ^Completed overworld game time 961111: [0-9]+ tick\(s\)$ && tick query completed 961111
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 \bCRUCIBLE_PROGRESS_NETHER_REAL_TOSSED_TREAT_PAID$ && execute if data block 1096 150 1032 {FilledLevel:1} if data block 1096 150 1032 {ConvertingToBiome:"minecraft:nether_wastes"} unless data entity conv_payer Inventory[{id:"alexscaves:biome_treat"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:biome_treat"}}] if entity @a[name=conv_payer,gamemode=survival,advancements={alexscaves:alexscaves/convert_biome=true,alexscaves:alexscaves/convert_nether_biome=false},limit=1] if entity @a[name=conv_corner,gamemode=adventure,advancements={alexscaves:alexscaves/convert_biome=true,alexscaves:alexscaves/convert_nether_biome=false},limit=1] if entity @a[name=conv_spec,gamemode=spectator,advancements={alexscaves:alexscaves/convert_biome=false,alexscaves:alexscaves/convert_nether_biome=false},limit=1] if entity @a[name=conv_out,gamemode=survival,advancements={alexscaves:alexscaves/convert_biome=false,alexscaves:alexscaves/convert_nether_biome=false},limit=1] run say CRUCIBLE_PROGRESS_NETHER_REAL_TOSSED_TREAT_PAID
+cmd tp conv_payer 1096.5 150 1034.5 180 26
+await 12 \[bot\] teleported
+bot expect block-within 25 1096 150 1032 alexscaves:conversion_crucible
+await 30 ^\[bot\] expect block ok
+bot look-at 1096.5 150.55 1032.5
+await 8 ^\[bot\] did: look-at
+bot hotbar 0
+await 8 ^\[bot\] did: hotbar 0$
+cmd execute if data block 1096 150 1032 {WantStack:{id:"minecraft:netherrack"}} run item replace entity conv_payer hotbar.0 with minecraft:netherrack[minecraft:custom_data={CrucibleProgress:2130}]
+await-cmd 30 \bCRUCIBLE_PROGRESS_NETHER_OFFER_1$ && execute if data entity conv_payer Inventory[{Slot:0b,count:1,components:{"minecraft:custom_data":{CrucibleProgress:2130}}}] if data block 1096 150 1032 {FilledLevel:1} if data block 1096 150 1032 {ConvertingToBiome:"minecraft:nether_wastes"} unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CrucibleProgress:2130}}}}] run say CRUCIBLE_PROGRESS_NETHER_OFFER_1
+bot use 1096 150 1032 up
+await 12 ^\[bot\] did: use
+await-cmd 30 \bCRUCIBLE_PROGRESS_NETHER_PAID_1$ && execute if data block 1096 150 1032 {FilledLevel:2} unless data entity conv_payer Inventory[{components:{"minecraft:custom_data":{CrucibleProgress:2130}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CrucibleProgress:2130}}}}] run say CRUCIBLE_PROGRESS_NETHER_PAID_1
+cmd execute if data block 1096 150 1032 {WantStack:{id:"minecraft:netherrack"}} run item replace entity conv_payer hotbar.0 with minecraft:netherrack[minecraft:custom_data={CrucibleProgress:2131}]
+await-cmd 30 \bCRUCIBLE_PROGRESS_NETHER_OFFER_2$ && execute if data entity conv_payer Inventory[{Slot:0b,count:1,components:{"minecraft:custom_data":{CrucibleProgress:2131}}}] if data block 1096 150 1032 {FilledLevel:2} if data block 1096 150 1032 {ConvertingToBiome:"minecraft:nether_wastes"} unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CrucibleProgress:2131}}}}] run say CRUCIBLE_PROGRESS_NETHER_OFFER_2
+bot use 1096 150 1032 up
+await 12 ^\[bot\] did: use
+await-cmd 30 \bCRUCIBLE_PROGRESS_NETHER_PAID_2$ && execute if data block 1096 150 1032 {FilledLevel:3} unless data entity conv_payer Inventory[{components:{"minecraft:custom_data":{CrucibleProgress:2131}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CrucibleProgress:2131}}}}] run say CRUCIBLE_PROGRESS_NETHER_PAID_2
+cmd execute if data block 1096 150 1032 {WantStack:{id:"minecraft:netherrack"}} run item replace entity conv_payer hotbar.0 with minecraft:netherrack[minecraft:custom_data={CrucibleProgress:2132}]
+await-cmd 30 \bCRUCIBLE_PROGRESS_NETHER_OFFER_3$ && execute if data entity conv_payer Inventory[{Slot:0b,count:1,components:{"minecraft:custom_data":{CrucibleProgress:2132}}}] if data block 1096 150 1032 {FilledLevel:3} if data block 1096 150 1032 {ConvertingToBiome:"minecraft:nether_wastes"} unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CrucibleProgress:2132}}}}] run say CRUCIBLE_PROGRESS_NETHER_OFFER_3
+bot use 1096 150 1032 up
+await 12 ^\[bot\] did: use
+await-cmd 30 \bCRUCIBLE_PROGRESS_NETHER_PAID_3$ && execute if data block 1096 150 1032 {FilledLevel:4} unless data entity conv_payer Inventory[{components:{"minecraft:custom_data":{CrucibleProgress:2132}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CrucibleProgress:2132}}}}] run say CRUCIBLE_PROGRESS_NETHER_PAID_3
+cmd execute if data block 1096 150 1032 {WantStack:{id:"minecraft:netherrack"}} run item replace entity conv_payer hotbar.0 with minecraft:netherrack[minecraft:custom_data={CrucibleProgress:2133}]
+await-cmd 30 \bCRUCIBLE_PROGRESS_NETHER_OFFER_4$ && execute if data entity conv_payer Inventory[{Slot:0b,count:1,components:{"minecraft:custom_data":{CrucibleProgress:2133}}}] if data block 1096 150 1032 {FilledLevel:4} if data block 1096 150 1032 {ConvertingToBiome:"minecraft:nether_wastes"} unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CrucibleProgress:2133}}}}] run say CRUCIBLE_PROGRESS_NETHER_OFFER_4
+bot use 1096 150 1032 up
+await 12 ^\[bot\] did: use
+await-cmd 30 \bCRUCIBLE_PROGRESS_NETHER_PAID_4$ && execute if data block 1096 150 1032 {FilledLevel:5} unless data entity conv_payer Inventory[{components:{"minecraft:custom_data":{CrucibleProgress:2133}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CrucibleProgress:2133}}}}] run say CRUCIBLE_PROGRESS_NETHER_PAID_4
+cmd execute if data block 1096 150 1032 {WantStack:{id:"minecraft:netherrack"}} run item replace entity conv_payer hotbar.0 with minecraft:netherrack[minecraft:custom_data={CrucibleProgress:2134}]
+await-cmd 30 \bCRUCIBLE_PROGRESS_NETHER_OFFER_5$ && execute if data entity conv_payer Inventory[{Slot:0b,count:1,components:{"minecraft:custom_data":{CrucibleProgress:2134}}}] if data block 1096 150 1032 {FilledLevel:5} if data block 1096 150 1032 {ConvertingToBiome:"minecraft:nether_wastes"} unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CrucibleProgress:2134}}}}] run say CRUCIBLE_PROGRESS_NETHER_OFFER_5
+bot use 1096 150 1032 up
+await 12 ^\[bot\] did: use
+await-cmd 30 \bCRUCIBLE_PROGRESS_NETHER_PAID_5$ && execute if data block 1096 150 1032 {FilledLevel:6} unless data entity conv_payer Inventory[{components:{"minecraft:custom_data":{CrucibleProgress:2134}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CrucibleProgress:2134}}}}] run say CRUCIBLE_PROGRESS_NETHER_PAID_5
+cmd execute if data block 1096 150 1032 {WantStack:{id:"minecraft:netherrack"}} run item replace entity conv_payer hotbar.0 with minecraft:netherrack[minecraft:custom_data={CrucibleProgress:2135}]
+await-cmd 30 \bCRUCIBLE_PROGRESS_NETHER_OFFER_6$ && execute if data entity conv_payer Inventory[{Slot:0b,count:1,components:{"minecraft:custom_data":{CrucibleProgress:2135}}}] if data block 1096 150 1032 {FilledLevel:6} if data block 1096 150 1032 {ConvertingToBiome:"minecraft:nether_wastes"} unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CrucibleProgress:2135}}}}] run say CRUCIBLE_PROGRESS_NETHER_OFFER_6
+bot use 1096 150 1032 up
+await 12 ^\[bot\] did: use
+await-cmd 30 \bCRUCIBLE_PROGRESS_NETHER_PAID_6$ && execute if data block 1096 150 1032 {FilledLevel:7} unless data entity conv_payer Inventory[{components:{"minecraft:custom_data":{CrucibleProgress:2135}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CrucibleProgress:2135}}}}] run say CRUCIBLE_PROGRESS_NETHER_PAID_6
+cmd execute if data block 1096 150 1032 {WantStack:{id:"minecraft:netherrack"}} run item replace entity conv_payer hotbar.0 with minecraft:netherrack[minecraft:custom_data={CrucibleProgress:2136}]
+await-cmd 30 \bCRUCIBLE_PROGRESS_NETHER_OFFER_7$ && execute if data entity conv_payer Inventory[{Slot:0b,count:1,components:{"minecraft:custom_data":{CrucibleProgress:2136}}}] if data block 1096 150 1032 {FilledLevel:7} if data block 1096 150 1032 {ConvertingToBiome:"minecraft:nether_wastes"} unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CrucibleProgress:2136}}}}] run say CRUCIBLE_PROGRESS_NETHER_OFFER_7
+bot use 1096 150 1032 up
+await 12 ^\[bot\] did: use
+await-cmd 30 \bCRUCIBLE_PROGRESS_NETHER_PAID_7$ && execute if data block 1096 150 1032 {FilledLevel:8} unless data entity conv_payer Inventory[{components:{"minecraft:custom_data":{CrucibleProgress:2136}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CrucibleProgress:2136}}}}] run say CRUCIBLE_PROGRESS_NETHER_PAID_7
+cmd execute if data block 1096 150 1032 {WantStack:{id:"minecraft:netherrack"}} run item replace entity conv_payer hotbar.0 with minecraft:netherrack[minecraft:custom_data={CrucibleProgress:2137}]
+await-cmd 30 \bCRUCIBLE_PROGRESS_NETHER_OFFER_8$ && execute if data entity conv_payer Inventory[{Slot:0b,count:1,components:{"minecraft:custom_data":{CrucibleProgress:2137}}}] if data block 1096 150 1032 {FilledLevel:8} if data block 1096 150 1032 {ConvertingToBiome:"minecraft:nether_wastes"} unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CrucibleProgress:2137}}}}] run say CRUCIBLE_PROGRESS_NETHER_OFFER_8
+bot use 1096 150 1032 up
+await 12 ^\[bot\] did: use
+await-cmd 30 \bCRUCIBLE_PROGRESS_NETHER_PAID_8$ && execute if data block 1096 150 1032 {FilledLevel:9} unless data entity conv_payer Inventory[{components:{"minecraft:custom_data":{CrucibleProgress:2137}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CrucibleProgress:2137}}}}] run say CRUCIBLE_PROGRESS_NETHER_PAID_8
+await-cmd 30 following block data: "minecraft:netherite_ingot"$ && data get block 1096 150 1032 WantStack.id
+await-cmd 30 \bCRUCIBLE_PROGRESS_NETHER_EIGHT_PAID_NO_CREDIT$ && execute if data block 1096 150 1032 {FilledLevel:9} if biome 1096 149 1032 minecraft:plains if entity @a[name=conv_payer,gamemode=survival,advancements={alexscaves:alexscaves/convert_biome=true,alexscaves:alexscaves/convert_nether_biome=false},limit=1] if entity @a[name=conv_corner,gamemode=adventure,advancements={alexscaves:alexscaves/convert_biome=true,alexscaves:alexscaves/convert_nether_biome=false},limit=1] if entity @a[name=conv_spec,gamemode=spectator,advancements={alexscaves:alexscaves/convert_biome=false,alexscaves:alexscaves/convert_nether_biome=false},limit=1] if entity @a[name=conv_out,gamemode=survival,advancements={alexscaves:alexscaves/convert_biome=false,alexscaves:alexscaves/convert_nether_biome=false},limit=1] run say CRUCIBLE_PROGRESS_NETHER_EIGHT_PAID_NO_CREDIT
+cmd item replace entity conv_payer hotbar.0 with minecraft:netherite_ingot[minecraft:custom_data={CrucibleProgress:2138}]
+bot use 1096 150 1032 up
+await 12 ^\[bot\] did: use
+await-cmd 30 \bCRUCIBLE_PROGRESS_NETHER_SACRIFICE_PAID_BEFORE_TIME$ && execute if data block 1096 150 1032 {FilledLevel:10} if data block 1096 150 1032 {ConvertingToBiome:"minecraft:nether_wastes"} if data block 1096 150 1032 {ConversionTime:0} unless data entity conv_payer Inventory[{components:{"minecraft:custom_data":{CrucibleProgress:2138}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{CrucibleProgress:2138}}}}] if entity @a[name=conv_payer,gamemode=survival,advancements={alexscaves:alexscaves/convert_biome=true,alexscaves:alexscaves/convert_nether_biome=false},limit=1] if entity @a[name=conv_corner,gamemode=adventure,advancements={alexscaves:alexscaves/convert_biome=true,alexscaves:alexscaves/convert_nether_biome=false},limit=1] if entity @a[name=conv_spec,gamemode=spectator,advancements={alexscaves:alexscaves/convert_biome=false,alexscaves:alexscaves/convert_nether_biome=false},limit=1] if entity @a[name=conv_out,gamemode=survival,advancements={alexscaves:alexscaves/convert_biome=false,alexscaves:alexscaves/convert_nether_biome=false},limit=1] run say CRUCIBLE_PROGRESS_NETHER_SACRIFICE_PAID_BEFORE_TIME
+await-cmd 45 ^Completed overworld game time 961112: [0-9]+ tick\(s\)$ && tick query completed 961112
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$ && data get entity conv_payer Pos
+await-cmd 30 following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$ && data get entity conv_corner Pos
+await-cmd 30 following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$ && data get entity conv_spec Pos
+await-cmd 30 following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$ && data get entity conv_out Pos
+cmd tick sprint 99t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 45 ^Completed overworld game time 961113: [0-9]+ tick\(s\)$ && tick query completed 961113
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 \bCRUCIBLE_PROGRESS_NETHER_99_NO_CREDIT$ && execute if data block 1096 150 1032 {FilledLevel:10} if data block 1096 150 1032 {ConversionTime:99} if biome 1096 149 1032 minecraft:plains if entity @a[name=conv_payer,gamemode=survival,advancements={alexscaves:alexscaves/convert_biome=true,alexscaves:alexscaves/convert_nether_biome=false},limit=1] if entity @a[name=conv_corner,gamemode=adventure,advancements={alexscaves:alexscaves/convert_biome=true,alexscaves:alexscaves/convert_nether_biome=false},limit=1] if entity @a[name=conv_spec,gamemode=spectator,advancements={alexscaves:alexscaves/convert_biome=false,alexscaves:alexscaves/convert_nether_biome=false},limit=1] if entity @a[name=conv_out,gamemode=survival,advancements={alexscaves:alexscaves/convert_biome=false,alexscaves:alexscaves/convert_nether_biome=false},limit=1] run say CRUCIBLE_PROGRESS_NETHER_99_NO_CREDIT
+cmd tick sprint 1t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 45 ^Completed overworld game time 961114: [0-9]+ tick\(s\)$ && tick query completed 961114
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 \bCRUCIBLE_PROGRESS_NETHER_100_NO_CREDIT$ && execute if data block 1096 150 1032 {FilledLevel:10} if data block 1096 150 1032 {ConversionTime:100} if biome 1096 149 1032 minecraft:plains if entity @a[name=conv_payer,gamemode=survival,advancements={alexscaves:alexscaves/convert_biome=true,alexscaves:alexscaves/convert_nether_biome=false},limit=1] if entity @a[name=conv_corner,gamemode=adventure,advancements={alexscaves:alexscaves/convert_biome=true,alexscaves:alexscaves/convert_nether_biome=false},limit=1] if entity @a[name=conv_spec,gamemode=spectator,advancements={alexscaves:alexscaves/convert_biome=false,alexscaves:alexscaves/convert_nether_biome=false},limit=1] if entity @a[name=conv_out,gamemode=survival,advancements={alexscaves:alexscaves/convert_biome=false,alexscaves:alexscaves/convert_nether_biome=false},limit=1] run say CRUCIBLE_PROGRESS_NETHER_100_NO_CREDIT
+cmd tick sprint 1t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 45 ^Completed overworld game time 961115: [0-9]+ tick\(s\)$ && tick query completed 961115
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 \bCRUCIBLE_PROGRESS_NETHER_ACTUAL_CONVERSION_CREDIT$ && execute if data block 1096 150 1032 {FilledLevel:0} if biome 1096 149 1032 minecraft:nether_wastes if block 1095 149 1032 minecraft:bedrock if block 1097 149 1032 minecraft:chest if data block 1097 149 1032 {Items:[{Slot:0b,id:"minecraft:gold_ingot",count:3}]} if entity @a[name=conv_payer,gamemode=survival,advancements={alexscaves:alexscaves/convert_biome=true,alexscaves:alexscaves/convert_nether_biome=true},limit=1] if entity @a[name=conv_corner,gamemode=adventure,advancements={alexscaves:alexscaves/convert_biome=true,alexscaves:alexscaves/convert_nether_biome=true},limit=1] if entity @a[name=conv_spec,gamemode=spectator,advancements={alexscaves:alexscaves/convert_biome=false,alexscaves:alexscaves/convert_nether_biome=false},limit=1] if entity @a[name=conv_out,gamemode=survival,advancements={alexscaves:alexscaves/convert_biome=false,alexscaves:alexscaves/convert_nether_biome=false},limit=1] if dimension minecraft:overworld run say CRUCIBLE_PROGRESS_NETHER_ACTUAL_CONVERSION_CREDIT
+await-cmd 30 following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$ && data get entity conv_payer Pos
+await-cmd 30 following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$ && data get entity conv_corner Pos
+await-cmd 30 following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$ && data get entity conv_spec Pos
+await-cmd 30 following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$ && data get entity conv_out Pos
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity conv_payer UUID
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity conv_corner UUID
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity conv_spec UUID
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity conv_out UUID
+await-cmd 30 \bCRUCIBLE_PROGRESS_WARM_PAID_CUSTODY$ && execute if entity @a[name=conv_payer,gamemode=survival,advancements={alexscaves:alexscaves/convert_biome=true,alexscaves:alexscaves/convert_nether_biome=true},limit=1] if entity @a[name=conv_corner,gamemode=adventure,advancements={alexscaves:alexscaves/convert_biome=true,alexscaves:alexscaves/convert_nether_biome=true},limit=1] if entity @a[name=conv_spec,gamemode=spectator,advancements={alexscaves:alexscaves/convert_biome=false,alexscaves:alexscaves/convert_nether_biome=false},limit=1] if entity @a[name=conv_out,gamemode=survival,advancements={alexscaves:alexscaves/convert_biome=false,alexscaves:alexscaves/convert_nether_biome=false},limit=1] if data block 1032 150 1032 {FilledLevel:0} if data block 1096 150 1032 {FilledLevel:0} if biome 1032 149 1032 alexscaves:candy_cavity if biome 1096 149 1032 minecraft:nether_wastes if data entity conv_payer Inventory[{Slot:5b,id:"minecraft:gold_ingot",count:3,components:{"minecraft:custom_data":{CrucibleProgress:2104}}}] unless data entity conv_payer Inventory[{id:"alexscaves:biome_treat"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:biome_treat"}}] unless data entity conv_payer Inventory[1] unless entity @e[type=minecraft:item,x=1024,y=144,z=1024,dx=111,dy=20,dz=47] run say CRUCIBLE_PROGRESS_WARM_PAID_CUSTODY
+await-cmd 45 ^Completed overworld game time 961116: [0-9]+ tick\(s\)$ && tick query completed 961116
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+cmd save-all flush
+await 30 Saved the game
+botselect conv_payer
+bot quit
+botselect conv_corner
+bot quit
+botselect conv_spec
+bot quit
+botselect conv_out
+bot quit
+stop
+start
+cmd tick freeze
+await 12 The game is frozen
+cmd forceload add 1024 1024 1135 1071
+botstart conv_corner
+await 30 \[bot\] joined as conv_corner
+botstart conv_spec
+await 30 \[bot\] joined as conv_spec
+botstart conv_out
+await 30 \[bot\] joined as conv_out
+botstart conv_payer
+await 30 \[bot\] joined as conv_payer
+bot physics manual
+await-cmd 30 \bCRUCIBLE_PROGRESS_COLD_LOADED$ && execute if loaded 1032 150 1032 if loaded 1096 150 1032 run say CRUCIBLE_PROGRESS_COLD_LOADED
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity conv_payer UUID
+await-cmd 30 following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$ && data get entity conv_payer Pos
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity conv_corner UUID
+await-cmd 30 following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$ && data get entity conv_corner Pos
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity conv_spec UUID
+await-cmd 30 following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$ && data get entity conv_spec Pos
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity conv_out UUID
+await-cmd 30 following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$ && data get entity conv_out Pos
+await-cmd 45 ^Completed overworld game time 961117: [0-9]+ tick\(s\)$ && tick query completed 961117
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 \bCRUCIBLE_PROGRESS_COLD_SAME_PAID_AND_CREDIT$ && execute if entity @a[name=conv_payer,gamemode=survival,advancements={alexscaves:alexscaves/convert_biome=true,alexscaves:alexscaves/convert_nether_biome=true},limit=1] if entity @a[name=conv_corner,gamemode=adventure,advancements={alexscaves:alexscaves/convert_biome=true,alexscaves:alexscaves/convert_nether_biome=true},limit=1] if entity @a[name=conv_spec,gamemode=spectator,advancements={alexscaves:alexscaves/convert_biome=false,alexscaves:alexscaves/convert_nether_biome=false},limit=1] if entity @a[name=conv_out,gamemode=survival,advancements={alexscaves:alexscaves/convert_biome=false,alexscaves:alexscaves/convert_nether_biome=false},limit=1] if data block 1032 150 1032 {FilledLevel:0} if data block 1096 150 1032 {FilledLevel:0} if biome 1032 149 1032 alexscaves:candy_cavity if biome 1096 149 1032 minecraft:nether_wastes if data entity conv_payer Inventory[{Slot:5b,id:"minecraft:gold_ingot",count:3,components:{"minecraft:custom_data":{CrucibleProgress:2104}}}] unless data entity conv_payer Inventory[{id:"alexscaves:biome_treat"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:biome_treat"}}] unless data entity conv_payer Inventory[1] unless entity @e[type=minecraft:item,x=1024,y=144,z=1024,dx=111,dy=20,dz=47] run say CRUCIBLE_PROGRESS_COLD_SAME_PAID_AND_CREDIT
+cmd save-all flush
+await 30 Saved the game
+botselect conv_payer
+bot quit
+botselect conv_corner
+bot quit
+botselect conv_spec
+bot quit
+botselect conv_out
+bot quit
+stop
