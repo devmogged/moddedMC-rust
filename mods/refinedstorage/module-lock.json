@@ -35,9 +35,9 @@
     "item_stack_limits": {
       "path": "src/release_item_stack_limits.rs",
       "rules": {
-        "item_stack_limits-rules.json": "901c44e1d52de5c6f722c2470c51d9fcbd72544386d79ee4c012c0f95ccce3e0"
+        "item_stack_limits-rules.json": "b8629201cfa9a39c8dd2ea34437995d47ed7747b97bb607e0e39032112d09168"
       },
-      "sha256": "1bd6304469ffa70d0e8a70a09e965da6c352a059f9cfc4d90757099657f3f183"
+      "sha256": "402b15e8ed1bc6fd539e46f9e718ea58a20d191db1724828804183b1fb770017"
     },
     "layouts": {
       "path": "src/release_layouts.rs",
