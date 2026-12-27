@@ -1,0 +1,835 @@
+# packages: alexscaves.mmc
+# Actual open-air winged spirit ascent, target post-move height and paid spear return only. Actor counts and every raw position/UUID must be compared to the released f32 recurrence, not generic named assertions.
+mods target/mods/alexscaves.mmc
+start
+cmd tick freeze
+await 12 The game is frozen
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd gamerule minecraft:random_tick_speed 0
+cmd forceload add 1024 1024 1087 1055
+botstart ferry_payer
+await 30 \[bot\] joined as ferry_payer
+bot physics manual
+cmd gamemode survival ferry_payer
+cmd tick sprint 25t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 45 ^Completed overworld game time 975101: [0-9]+ tick\(s\)$ && tick query completed 975101
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 \bFERRY_ARENA_LOADED$ && execute if loaded 1024 150 1024 if loaded 1087 150 1024 if loaded 1024 150 1055 if loaded 1087 150 1055 if loaded 1036 150 1032 if loaded 1068 150 1032 run say FERRY_ARENA_LOADED
+cmd fill 1026 149 1026 1044 149 1045 minecraft:smooth_stone
+cmd fill 1026 150 1026 1044 180 1045 minecraft:air
+cmd fill 1026 181 1026 1044 220 1045 minecraft:air
+cmd fill 1058 149 1026 1076 149 1045 minecraft:smooth_stone
+cmd fill 1058 150 1026 1076 180 1045 minecraft:air
+cmd fill 1058 181 1026 1076 220 1045 minecraft:air
+cmd tp ferry_payer 1033.5 150 1032.5 0 0
+await 12 \[bot\] teleported to .*
+bot expect pos 1033.5 150 1032.5 within 0.01
+bot expect block-within 25 1033 149 1032 minecraft:smooth_stone
+await 30 ^\[bot\] expect block ok
+cmd item replace entity ferry_payer hotbar.2 with minecraft:iron_golem_spawn_egg[minecraft:custom_data={FerryWitness:3111}]
+bot hotbar 2
+await 12 ^\[bot\] did: hotbar 2$
+await-cmd 30 \bFERRY_PLAIN_TARGET_EGG_PREIMAGE$ && execute if data entity ferry_payer Inventory[{Slot:2b,id:"minecraft:iron_golem_spawn_egg",count:1,components:{"minecraft:custom_data":{FerryWitness:3111}}}] unless entity @e[type=minecraft:iron_golem,x=1035,y=149,z=1031,dx=2,dy=4,dz=2] run say FERRY_PLAIN_TARGET_EGG_PREIMAGE
+bot look-at 1036.5 149.99 1032.5
+await 12 ^\[bot\] did: look-at
+bot use 1036 149 1032 up
+await 12 ^\[bot\] did: use
+await-cmd 30 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:iron_golem,x=1035,y=149,z=1031,dx=2,dy=4,dz=2]
+cmd tag @e[type=minecraft:iron_golem,x=1035,y=149,z=1031,dx=2,dy=4,dz=2] add ferry_plain_target
+cmd data merge entity @e[tag=ferry_plain_target,limit=1] {NoAI:1b,PersistenceRequired:1b}
+await-cmd 30 \bFERRY_PLAIN_TARGET_REAL_EGG_PAID$ && execute if entity @e[tag=ferry_plain_target,nbt={Health:100f,NoAI:1b}] unless data entity ferry_payer Inventory[{components:{"minecraft:custom_data":{FerryWitness:3111}}}] unless entity @e[type=minecraft:item,x=1024,y=145,z=1024,dx=63,dy=100,dz=31] run say FERRY_PLAIN_TARGET_REAL_EGG_PAID
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[tag=ferry_plain_target,limit=1] UUID
+await-cmd 30 following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$ && data get entity @e[tag=ferry_plain_target,limit=1] Pos
+cmd tp ferry_payer 1033.5 150 1040.5 0 0
+await 12 \[bot\] teleported to .*
+bot expect pos 1033.5 150 1040.5 within 0.01
+bot expect block-within 25 1033 149 1040 minecraft:smooth_stone
+await 30 ^\[bot\] expect block ok
+cmd item replace entity ferry_payer hotbar.2 with minecraft:iron_golem_spawn_egg[minecraft:custom_data={FerryWitness:3112}]
+bot hotbar 2
+await 12 ^\[bot\] did: hotbar 2$
+await-cmd 30 \bFERRY_PLAIN_CONTROL_EGG_PREIMAGE$ && execute if data entity ferry_payer Inventory[{Slot:2b,id:"minecraft:iron_golem_spawn_egg",count:1,components:{"minecraft:custom_data":{FerryWitness:3112}}}] unless entity @e[type=minecraft:iron_golem,x=1035,y=149,z=1039,dx=2,dy=4,dz=2] run say FERRY_PLAIN_CONTROL_EGG_PREIMAGE
+bot look-at 1036.5 149.99 1040.5
+await 12 ^\[bot\] did: look-at
+bot use 1036 149 1040 up
+await 12 ^\[bot\] did: use
+await-cmd 30 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:iron_golem,x=1035,y=149,z=1039,dx=2,dy=4,dz=2]
+cmd tag @e[type=minecraft:iron_golem,x=1035,y=149,z=1039,dx=2,dy=4,dz=2] add ferry_plain_control
+cmd data merge entity @e[tag=ferry_plain_control,limit=1] {NoAI:1b,PersistenceRequired:1b}
+await-cmd 30 \bFERRY_PLAIN_CONTROL_REAL_EGG_PAID$ && execute if entity @e[tag=ferry_plain_control,nbt={Health:100f,NoAI:1b}] unless data entity ferry_payer Inventory[{components:{"minecraft:custom_data":{FerryWitness:3112}}}] unless entity @e[type=minecraft:item,x=1024,y=145,z=1024,dx=63,dy=100,dz=31] run say FERRY_PLAIN_CONTROL_REAL_EGG_PAID
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[tag=ferry_plain_control,limit=1] UUID
+await-cmd 30 following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$ && data get entity @e[tag=ferry_plain_control,limit=1] Pos
+cmd tp ferry_payer 1030.5 150 1032.5 -90 0
+await 12 \[bot\] teleported to .*
+bot expect pos 1030.5 150 1032.5 within 0.01
+bot expect block-within 25 1030 149 1032 minecraft:smooth_stone
+await 30 ^\[bot\] expect block ok
+cmd item replace entity ferry_payer hotbar.0 with alexscaves:extinction_spear[minecraft:damage=19,minecraft:custom_data={FerryWitness:3101}]
+bot hotbar 0
+await 12 ^\[bot\] did: hotbar 0$
+await-cmd 30 \bFERRY_PLAIN_ACTUAL_OPEN_SHAFT_BEFORE$ && execute if block 1040 150 1036 minecraft:air if block 1040 151 1036 minecraft:air if block 1040 152 1036 minecraft:air if block 1040 153 1036 minecraft:air if block 1040 154 1036 minecraft:air if block 1040 155 1036 minecraft:air if block 1040 156 1036 minecraft:air if block 1040 157 1036 minecraft:air if block 1040 158 1036 minecraft:air if block 1040 159 1036 minecraft:air if block 1040 160 1036 minecraft:air if block 1040 161 1036 minecraft:air if block 1040 162 1036 minecraft:air if block 1040 163 1036 minecraft:air if block 1040 164 1036 minecraft:air if block 1040 165 1036 minecraft:air if block 1040 166 1036 minecraft:air if block 1040 167 1036 minecraft:air if block 1040 168 1036 minecraft:air if block 1040 169 1036 minecraft:air if block 1040 170 1036 minecraft:air if block 1040 171 1036 minecraft:air if block 1040 172 1036 minecraft:air if block 1040 173 1036 minecraft:air if block 1040 174 1036 minecraft:air if block 1040 175 1036 minecraft:air if block 1040 176 1036 minecraft:air if block 1040 177 1036 minecraft:air if block 1040 178 1036 minecraft:air if block 1040 179 1036 minecraft:air if block 1040 180 1036 minecraft:air if block 1040 181 1036 minecraft:air if block 1040 182 1036 minecraft:air if block 1040 183 1036 minecraft:air if blocks 1035 150 1031 1035 183 1031 1040 150 1036 all if blocks 1035 150 1032 1035 183 1032 1040 150 1036 all if blocks 1035 150 1033 1035 183 1033 1040 150 1036 all if blocks 1036 150 1031 1036 183 1031 1040 150 1036 all if blocks 1036 150 1032 1036 183 1032 1040 150 1036 all if blocks 1036 150 1033 1036 183 1033 1040 150 1036 all if blocks 1037 150 1031 1037 183 1031 1040 150 1036 all if blocks 1037 150 1032 1037 183 1032 1040 150 1036 all if blocks 1037 150 1033 1037 183 1033 1040 150 1036 all run say FERRY_PLAIN_ACTUAL_OPEN_SHAFT_BEFORE
+await-cmd 30 \bFERRY_PLAIN_REAL_MARKED_SPEAR_PREIMAGE$ && execute if data entity ferry_payer Inventory[{Slot:0b,id:"alexscaves:extinction_spear",count:1,components:{"minecraft:damage":19,"minecraft:custom_data":{FerryWitness:3101}}}] if entity @e[tag=ferry_plain_target,nbt={Health:100f,NoAI:1b}] if entity @e[tag=ferry_plain_control,nbt={Health:100f,NoAI:1b}] unless entity @e[type=alexscaves:extinction_spear] unless entity @e[type=alexscaves:dinosaur_spirit] unless data entity ferry_payer Inventory[{Slot:0b}].components."minecraft:enchantments"."alexscaves:plummeting_flight" run say FERRY_PLAIN_REAL_MARKED_SPEAR_PREIMAGE
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity ferry_payer UUID
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[tag=ferry_plain_target,limit=1] UUID
+await-cmd 30 following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$ && data get entity @e[tag=ferry_plain_target,limit=1] Pos
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[tag=ferry_plain_control,limit=1] UUID
+await-cmd 30 following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$ && data get entity @e[tag=ferry_plain_control,limit=1] Pos
+bot look-at 1036.5 151.35 1032.5
+await 12 ^\[bot\] did: look-at
+bot use-item main
+await 12 ^\[bot\] did: use-item main$
+cmd tick sprint 25t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 45 ^Completed overworld game time 975102: [0-9]+ tick\(s\)$ && tick query completed 975102
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 ^Test passed\. Count: 3$ && execute if entity @e[type=alexscaves:dinosaur_spirit]
+await-cmd 30 \bFERRY_PLAIN_REAL_CHARGED_PREIMAGE$ && execute if data entity ferry_payer Inventory[{Slot:0b,id:"alexscaves:extinction_spear",count:1,components:{"minecraft:damage":19,"minecraft:custom_data":{FerryWitness:3101}}}] if entity @e[tag=ferry_plain_target,nbt={Health:100f}] unless data entity ferry_payer Inventory[{Slot:0b}].components."minecraft:enchantments"."alexscaves:plummeting_flight" run say FERRY_PLAIN_REAL_CHARGED_PREIMAGE
+await-cmd 30 ^Test passed$ && execute unless entity @e[type=alexscaves:dinosaur_spirit,x=1035,y=149,z=1030,dx=3,dy=90,dz=5]
+bot release-item
+await 12 ^\[bot\] did: release-item$
+cmd tick sprint 1t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 45 ^Completed overworld game time 975103: [0-9]+ tick\(s\)$ && tick query completed 975103
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 \bFERRY_PLAIN_REAL_THROW_DEBIT$ && execute unless data entity ferry_payer Inventory[{components:{"minecraft:custom_data":{FerryWitness:3101}}}] if entity @e[type=alexscaves:extinction_spear] run say FERRY_PLAIN_REAL_THROW_DEBIT
+await-cmd 30 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:extinction_spear]
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:extinction_spear,limit=1] UUID
+await-cmd 30 ^(?:Test failed|Test passed\. Count: 1)$ && execute if entity @e[type=alexscaves:dinosaur_spirit,x=1035,y=149,z=1030,dx=3,dy=90,dz=5]
+await-cmd 30 following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$ && data get entity @e[tag=ferry_plain_target,limit=1] Pos
+cmd tick sprint 1t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 45 ^Completed overworld game time 975104: [0-9]+ tick\(s\)$ && tick query completed 975104
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 ^(?:Test failed|Test passed\. Count: 1)$ && execute if entity @e[type=alexscaves:dinosaur_spirit,x=1035,y=149,z=1030,dx=3,dy=90,dz=5]
+await-cmd 30 following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$ && data get entity @e[tag=ferry_plain_target,limit=1] Pos
+cmd tick sprint 1t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 45 ^Completed overworld game time 975105: [0-9]+ tick\(s\)$ && tick query completed 975105
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 ^(?:Test failed|Test passed\. Count: 1)$ && execute if entity @e[type=alexscaves:dinosaur_spirit,x=1035,y=149,z=1030,dx=3,dy=90,dz=5]
+await-cmd 30 following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$ && data get entity @e[tag=ferry_plain_target,limit=1] Pos
+cmd tick sprint 1t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 45 ^Completed overworld game time 975106: [0-9]+ tick\(s\)$ && tick query completed 975106
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 ^(?:Test failed|Test passed\. Count: 1)$ && execute if entity @e[type=alexscaves:dinosaur_spirit,x=1035,y=149,z=1030,dx=3,dy=90,dz=5]
+await-cmd 30 following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$ && data get entity @e[tag=ferry_plain_target,limit=1] Pos
+cmd tick sprint 1t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 45 ^Completed overworld game time 975107: [0-9]+ tick\(s\)$ && tick query completed 975107
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 ^(?:Test failed|Test passed\. Count: 1)$ && execute if entity @e[type=alexscaves:dinosaur_spirit,x=1035,y=149,z=1030,dx=3,dy=90,dz=5]
+await-cmd 30 following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$ && data get entity @e[tag=ferry_plain_target,limit=1] Pos
+cmd tick sprint 1t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 45 ^Completed overworld game time 975108: [0-9]+ tick\(s\)$ && tick query completed 975108
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 ^(?:Test failed|Test passed\. Count: 1)$ && execute if entity @e[type=alexscaves:dinosaur_spirit,x=1035,y=149,z=1030,dx=3,dy=90,dz=5]
+await-cmd 30 following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$ && data get entity @e[tag=ferry_plain_target,limit=1] Pos
+cmd tick sprint 1t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 45 ^Completed overworld game time 975109: [0-9]+ tick\(s\)$ && tick query completed 975109
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 ^(?:Test failed|Test passed\. Count: 1)$ && execute if entity @e[type=alexscaves:dinosaur_spirit,x=1035,y=149,z=1030,dx=3,dy=90,dz=5]
+await-cmd 30 following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$ && data get entity @e[tag=ferry_plain_target,limit=1] Pos
+cmd tick sprint 1t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 45 ^Completed overworld game time 975110: [0-9]+ tick\(s\)$ && tick query completed 975110
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 ^(?:Test failed|Test passed\. Count: 1)$ && execute if entity @e[type=alexscaves:dinosaur_spirit,x=1035,y=149,z=1030,dx=3,dy=90,dz=5]
+await-cmd 30 following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$ && data get entity @e[tag=ferry_plain_target,limit=1] Pos
+await-cmd 30 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:dinosaur_spirit,x=1035,y=149,z=1030,dx=3,dy=90,dz=5]
+cmd tag @e[type=alexscaves:dinosaur_spirit,x=1035,y=149,z=1030,dx=3,dy=90,dz=5] add ferry_plain_spirit
+await-cmd 30 \bFERRY_PLAIN_ACTUAL_HIT_ONE_SPIRIT$ && execute if entity @e[tag=ferry_plain_target,nbt=!{Health:100f}] if entity @e[tag=ferry_plain_spirit] if entity @e[tag=ferry_plain_control,nbt={Health:100f}] run say FERRY_PLAIN_ACTUAL_HIT_ONE_SPIRIT
+await-cmd 30 following entity data: \{.*\}$ && data get entity @e[tag=ferry_plain_target,limit=1]
+await-cmd 30 following entity data: \{.*\}$ && data get entity @e[tag=ferry_plain_control,limit=1]
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[tag=ferry_plain_spirit,limit=1] UUID
+await-cmd 30 following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$ && data get entity @e[tag=ferry_plain_spirit,limit=1] Pos
+await-cmd 30 following entity data: \{.*\}$ && data get entity @e[tag=ferry_plain_target,limit=1]
+cmd tick sprint 1t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 45 ^Completed overworld game time 975111: [0-9]+ tick\(s\)$ && tick query completed 975111
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[tag=ferry_plain_spirit,limit=1] UUID
+await-cmd 30 following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$ && data get entity @e[tag=ferry_plain_spirit,limit=1] Pos
+await-cmd 30 following entity data: \{.*\}$ && data get entity @e[tag=ferry_plain_target,limit=1]
+cmd tick sprint 10t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 45 ^Completed overworld game time 975112: [0-9]+ tick\(s\)$ && tick query completed 975112
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[tag=ferry_plain_spirit,limit=1] UUID
+await-cmd 30 following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$ && data get entity @e[tag=ferry_plain_spirit,limit=1] Pos
+await-cmd 30 following entity data: \{.*\}$ && data get entity @e[tag=ferry_plain_target,limit=1]
+cmd tick sprint 10t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 45 ^Completed overworld game time 975113: [0-9]+ tick\(s\)$ && tick query completed 975113
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[tag=ferry_plain_spirit,limit=1] UUID
+await-cmd 30 following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$ && data get entity @e[tag=ferry_plain_spirit,limit=1] Pos
+await-cmd 30 following entity data: \{.*\}$ && data get entity @e[tag=ferry_plain_target,limit=1]
+cmd tick sprint 10t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 45 ^Completed overworld game time 975114: [0-9]+ tick\(s\)$ && tick query completed 975114
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[tag=ferry_plain_spirit,limit=1] UUID
+await-cmd 30 following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$ && data get entity @e[tag=ferry_plain_spirit,limit=1] Pos
+await-cmd 30 following entity data: \{.*\}$ && data get entity @e[tag=ferry_plain_target,limit=1]
+cmd tick sprint 1t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 45 ^Completed overworld game time 975115: [0-9]+ tick\(s\)$ && tick query completed 975115
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[tag=ferry_plain_spirit,limit=1] UUID
+await-cmd 30 following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$ && data get entity @e[tag=ferry_plain_spirit,limit=1] Pos
+await-cmd 30 following entity data: \{.*\}$ && data get entity @e[tag=ferry_plain_target,limit=1]
+cmd tick sprint 1t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 45 ^Completed overworld game time 975116: [0-9]+ tick\(s\)$ && tick query completed 975116
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[tag=ferry_plain_spirit,limit=1] UUID
+await-cmd 30 following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$ && data get entity @e[tag=ferry_plain_spirit,limit=1] Pos
+await-cmd 30 following entity data: \{.*\}$ && data get entity @e[tag=ferry_plain_target,limit=1]
+cmd tick sprint 1t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 45 ^Completed overworld game time 975117: [0-9]+ tick\(s\)$ && tick query completed 975117
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[tag=ferry_plain_spirit,limit=1] UUID
+await-cmd 30 following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$ && data get entity @e[tag=ferry_plain_spirit,limit=1] Pos
+await-cmd 30 following entity data: \{.*\}$ && data get entity @e[tag=ferry_plain_target,limit=1]
+cmd tick sprint 1t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 45 ^Completed overworld game time 975118: [0-9]+ tick\(s\)$ && tick query completed 975118
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[tag=ferry_plain_spirit,limit=1] UUID
+await-cmd 30 following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$ && data get entity @e[tag=ferry_plain_spirit,limit=1] Pos
+await-cmd 30 following entity data: \{.*\}$ && data get entity @e[tag=ferry_plain_target,limit=1]
+cmd tick sprint 1t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 45 ^Completed overworld game time 975119: [0-9]+ tick\(s\)$ && tick query completed 975119
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[tag=ferry_plain_spirit,limit=1] UUID
+await-cmd 30 following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$ && data get entity @e[tag=ferry_plain_spirit,limit=1] Pos
+await-cmd 30 following entity data: \{.*\}$ && data get entity @e[tag=ferry_plain_target,limit=1]
+cmd tick sprint 1t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 45 ^Completed overworld game time 975120: [0-9]+ tick\(s\)$ && tick query completed 975120
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[tag=ferry_plain_spirit,limit=1] UUID
+await-cmd 30 following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$ && data get entity @e[tag=ferry_plain_spirit,limit=1] Pos
+await-cmd 30 following entity data: \{.*\}$ && data get entity @e[tag=ferry_plain_target,limit=1]
+cmd tick sprint 1t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 45 ^Completed overworld game time 975121: [0-9]+ tick\(s\)$ && tick query completed 975121
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[tag=ferry_plain_spirit,limit=1] UUID
+await-cmd 30 following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$ && data get entity @e[tag=ferry_plain_spirit,limit=1] Pos
+await-cmd 30 following entity data: \{.*\}$ && data get entity @e[tag=ferry_plain_target,limit=1]
+cmd tick sprint 1t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 45 ^Completed overworld game time 975122: [0-9]+ tick\(s\)$ && tick query completed 975122
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[tag=ferry_plain_spirit,limit=1] UUID
+await-cmd 30 following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$ && data get entity @e[tag=ferry_plain_spirit,limit=1] Pos
+await-cmd 30 following entity data: \{.*\}$ && data get entity @e[tag=ferry_plain_target,limit=1]
+cmd tick sprint 1t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 45 ^Completed overworld game time 975123: [0-9]+ tick\(s\)$ && tick query completed 975123
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[tag=ferry_plain_spirit,limit=1] UUID
+await-cmd 30 following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$ && data get entity @e[tag=ferry_plain_spirit,limit=1] Pos
+await-cmd 30 following entity data: \{.*\}$ && data get entity @e[tag=ferry_plain_target,limit=1]
+await-cmd 30 \bFERRY_PLAIN_ACTUAL_CARRY_AND_FADE_TRACKED$ && execute if entity @e[tag=ferry_plain_spirit] if entity @e[tag=ferry_plain_target,nbt=!{Health:100f}] if entity @e[tag=ferry_plain_control,nbt={Health:100f}] run say FERRY_PLAIN_ACTUAL_CARRY_AND_FADE_TRACKED
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[tag=ferry_plain_control,limit=1] UUID
+await-cmd 30 following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$ && data get entity @e[tag=ferry_plain_control,limit=1] Pos
+await-cmd 30 following entity data: [0-9.]+f$ && data get entity @e[tag=ferry_plain_control,limit=1] Health
+cmd tick sprint 1t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 45 ^Completed overworld game time 975124: [0-9]+ tick\(s\)$ && tick query completed 975124
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 ^(?:Test failed|Test passed\. Count: 1)$ && execute if entity @e[tag=ferry_plain_spirit]
+await-cmd 30 following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$ && data get entity @e[tag=ferry_plain_target,limit=1] Pos
+cmd tick sprint 1t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 45 ^Completed overworld game time 975125: [0-9]+ tick\(s\)$ && tick query completed 975125
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 ^(?:Test failed|Test passed\. Count: 1)$ && execute if entity @e[tag=ferry_plain_spirit]
+await-cmd 30 following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$ && data get entity @e[tag=ferry_plain_target,limit=1] Pos
+cmd tick sprint 1t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 45 ^Completed overworld game time 975126: [0-9]+ tick\(s\)$ && tick query completed 975126
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 ^(?:Test failed|Test passed\. Count: 1)$ && execute if entity @e[tag=ferry_plain_spirit]
+await-cmd 30 following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$ && data get entity @e[tag=ferry_plain_target,limit=1] Pos
+cmd tick sprint 1t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 45 ^Completed overworld game time 975127: [0-9]+ tick\(s\)$ && tick query completed 975127
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 ^(?:Test failed|Test passed\. Count: 1)$ && execute if entity @e[tag=ferry_plain_spirit]
+await-cmd 30 following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$ && data get entity @e[tag=ferry_plain_target,limit=1] Pos
+cmd tick sprint 1t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 45 ^Completed overworld game time 975128: [0-9]+ tick\(s\)$ && tick query completed 975128
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 ^(?:Test failed|Test passed\. Count: 1)$ && execute if entity @e[tag=ferry_plain_spirit]
+await-cmd 30 following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$ && data get entity @e[tag=ferry_plain_target,limit=1] Pos
+cmd tick sprint 1t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 45 ^Completed overworld game time 975129: [0-9]+ tick\(s\)$ && tick query completed 975129
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 ^(?:Test failed|Test passed\. Count: 1)$ && execute if entity @e[tag=ferry_plain_spirit]
+await-cmd 30 following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$ && data get entity @e[tag=ferry_plain_target,limit=1] Pos
+cmd tick sprint 1t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 45 ^Completed overworld game time 975130: [0-9]+ tick\(s\)$ && tick query completed 975130
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 ^(?:Test failed|Test passed\. Count: 1)$ && execute if entity @e[tag=ferry_plain_spirit]
+await-cmd 30 following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$ && data get entity @e[tag=ferry_plain_target,limit=1] Pos
+cmd tick sprint 1t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 45 ^Completed overworld game time 975131: [0-9]+ tick\(s\)$ && tick query completed 975131
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 ^(?:Test failed|Test passed\. Count: 1)$ && execute if entity @e[tag=ferry_plain_spirit]
+await-cmd 30 following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$ && data get entity @e[tag=ferry_plain_target,limit=1] Pos
+cmd tick sprint 1t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 45 ^Completed overworld game time 975132: [0-9]+ tick\(s\)$ && tick query completed 975132
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 ^(?:Test failed|Test passed\. Count: 1)$ && execute if entity @e[tag=ferry_plain_spirit]
+await-cmd 30 following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$ && data get entity @e[tag=ferry_plain_target,limit=1] Pos
+cmd tick sprint 1t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 45 ^Completed overworld game time 975133: [0-9]+ tick\(s\)$ && tick query completed 975133
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 ^(?:Test failed|Test passed\. Count: 1)$ && execute if entity @e[tag=ferry_plain_spirit]
+await-cmd 30 following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$ && data get entity @e[tag=ferry_plain_target,limit=1] Pos
+cmd tick sprint 1t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 45 ^Completed overworld game time 975134: [0-9]+ tick\(s\)$ && tick query completed 975134
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 ^(?:Test failed|Test passed\. Count: 1)$ && execute if entity @e[tag=ferry_plain_spirit]
+await-cmd 30 following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$ && data get entity @e[tag=ferry_plain_target,limit=1] Pos
+cmd tick sprint 1t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 45 ^Completed overworld game time 975135: [0-9]+ tick\(s\)$ && tick query completed 975135
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 \bFERRY_PLAIN_ACTUAL_EXPIRED_ONE_TARGET$ && execute unless entity @e[tag=ferry_plain_spirit] unless entity @e[type=alexscaves:dinosaur_spirit,x=1035,y=149,z=1030,dx=3,dy=90,dz=5] if entity @e[tag=ferry_plain_target] if entity @e[tag=ferry_plain_control,nbt={Health:100f}] run say FERRY_PLAIN_ACTUAL_EXPIRED_ONE_TARGET
+await-cmd 30 following entity data: \{.*\}$ && data get entity @e[tag=ferry_plain_target,limit=1]
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[tag=ferry_plain_control,limit=1] UUID
+await-cmd 30 following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$ && data get entity @e[tag=ferry_plain_control,limit=1] Pos
+await-cmd 30 following entity data: [0-9.]+f$ && data get entity @e[tag=ferry_plain_control,limit=1] Health
+cmd tick sprint 20t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 45 ^Completed overworld game time 975136: [0-9]+ tick\(s\)$ && tick query completed 975136
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 \bFERRY_PLAIN_ACTUAL_OPEN_SHAFT_AFTER$ && execute if block 1040 150 1036 minecraft:air if block 1040 151 1036 minecraft:air if block 1040 152 1036 minecraft:air if block 1040 153 1036 minecraft:air if block 1040 154 1036 minecraft:air if block 1040 155 1036 minecraft:air if block 1040 156 1036 minecraft:air if block 1040 157 1036 minecraft:air if block 1040 158 1036 minecraft:air if block 1040 159 1036 minecraft:air if block 1040 160 1036 minecraft:air if block 1040 161 1036 minecraft:air if block 1040 162 1036 minecraft:air if block 1040 163 1036 minecraft:air if block 1040 164 1036 minecraft:air if block 1040 165 1036 minecraft:air if block 1040 166 1036 minecraft:air if block 1040 167 1036 minecraft:air if block 1040 168 1036 minecraft:air if block 1040 169 1036 minecraft:air if block 1040 170 1036 minecraft:air if block 1040 171 1036 minecraft:air if block 1040 172 1036 minecraft:air if block 1040 173 1036 minecraft:air if block 1040 174 1036 minecraft:air if block 1040 175 1036 minecraft:air if block 1040 176 1036 minecraft:air if block 1040 177 1036 minecraft:air if block 1040 178 1036 minecraft:air if block 1040 179 1036 minecraft:air if block 1040 180 1036 minecraft:air if block 1040 181 1036 minecraft:air if block 1040 182 1036 minecraft:air if block 1040 183 1036 minecraft:air if blocks 1035 150 1031 1035 183 1031 1040 150 1036 all if blocks 1035 150 1032 1035 183 1032 1040 150 1036 all if blocks 1035 150 1033 1035 183 1033 1040 150 1036 all if blocks 1036 150 1031 1036 183 1031 1040 150 1036 all if blocks 1036 150 1032 1036 183 1032 1040 150 1036 all if blocks 1036 150 1033 1036 183 1033 1040 150 1036 all if blocks 1037 150 1031 1037 183 1031 1040 150 1036 all if blocks 1037 150 1032 1037 183 1032 1040 150 1036 all if blocks 1037 150 1033 1037 183 1033 1040 150 1036 all run say FERRY_PLAIN_ACTUAL_OPEN_SHAFT_AFTER
+await-cmd 30 \bFERRY_PLAIN_REAL_MARKED_SPEAR_RETURNED$ && execute if data entity ferry_payer Inventory[{Slot:0b,id:"alexscaves:extinction_spear",count:1,components:{"minecraft:damage":20,"minecraft:custom_data":{FerryWitness:3101}}}] unless entity @e[type=alexscaves:extinction_spear] unless entity @e[type=alexscaves:dinosaur_spirit] unless entity @e[type=minecraft:item,x=1024,y=145,z=1024,dx=63,dy=100,dz=31] unless data entity ferry_payer Inventory[{Slot:0b}].components."minecraft:enchantments"."alexscaves:plummeting_flight" run say FERRY_PLAIN_REAL_MARKED_SPEAR_RETURNED
+await-cmd 30 following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$ && data get entity @e[tag=ferry_plain_target,limit=1] Pos
+await-cmd 30 following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$ && data get entity @e[tag=ferry_plain_control,limit=1] Pos
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity ferry_payer UUID
+cmd tp ferry_payer 1065.5 150 1032.5 0 0
+await 12 \[bot\] teleported to .*
+bot expect pos 1065.5 150 1032.5 within 0.01
+bot expect block-within 25 1065 149 1032 minecraft:smooth_stone
+await 30 ^\[bot\] expect block ok
+cmd item replace entity ferry_payer hotbar.2 with minecraft:iron_golem_spawn_egg[minecraft:custom_data={FerryWitness:3113}]
+bot hotbar 2
+await 12 ^\[bot\] did: hotbar 2$
+await-cmd 30 \bFERRY_ENCHANTED_TARGET_EGG_PREIMAGE$ && execute if data entity ferry_payer Inventory[{Slot:2b,id:"minecraft:iron_golem_spawn_egg",count:1,components:{"minecraft:custom_data":{FerryWitness:3113}}}] unless entity @e[type=minecraft:iron_golem,x=1067,y=149,z=1031,dx=2,dy=4,dz=2] run say FERRY_ENCHANTED_TARGET_EGG_PREIMAGE
+bot look-at 1068.5 149.99 1032.5
+await 12 ^\[bot\] did: look-at
+bot use 1068 149 1032 up
+await 12 ^\[bot\] did: use
+await-cmd 30 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:iron_golem,x=1067,y=149,z=1031,dx=2,dy=4,dz=2]
+cmd tag @e[type=minecraft:iron_golem,x=1067,y=149,z=1031,dx=2,dy=4,dz=2] add ferry_enchanted_target
+cmd data merge entity @e[tag=ferry_enchanted_target,limit=1] {NoAI:1b,PersistenceRequired:1b}
+await-cmd 30 \bFERRY_ENCHANTED_TARGET_REAL_EGG_PAID$ && execute if entity @e[tag=ferry_enchanted_target,nbt={Health:100f,NoAI:1b}] unless data entity ferry_payer Inventory[{components:{"minecraft:custom_data":{FerryWitness:3113}}}] unless entity @e[type=minecraft:item,x=1024,y=145,z=1024,dx=63,dy=100,dz=31] run say FERRY_ENCHANTED_TARGET_REAL_EGG_PAID
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[tag=ferry_enchanted_target,limit=1] UUID
+await-cmd 30 following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$ && data get entity @e[tag=ferry_enchanted_target,limit=1] Pos
+cmd tp ferry_payer 1065.5 150 1040.5 0 0
+await 12 \[bot\] teleported to .*
+bot expect pos 1065.5 150 1040.5 within 0.01
+bot expect block-within 25 1065 149 1040 minecraft:smooth_stone
+await 30 ^\[bot\] expect block ok
+cmd item replace entity ferry_payer hotbar.2 with minecraft:iron_golem_spawn_egg[minecraft:custom_data={FerryWitness:3114}]
+bot hotbar 2
+await 12 ^\[bot\] did: hotbar 2$
+await-cmd 30 \bFERRY_ENCHANTED_CONTROL_EGG_PREIMAGE$ && execute if data entity ferry_payer Inventory[{Slot:2b,id:"minecraft:iron_golem_spawn_egg",count:1,components:{"minecraft:custom_data":{FerryWitness:3114}}}] unless entity @e[type=minecraft:iron_golem,x=1067,y=149,z=1039,dx=2,dy=4,dz=2] run say FERRY_ENCHANTED_CONTROL_EGG_PREIMAGE
+bot look-at 1068.5 149.99 1040.5
+await 12 ^\[bot\] did: look-at
+bot use 1068 149 1040 up
+await 12 ^\[bot\] did: use
+await-cmd 30 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:iron_golem,x=1067,y=149,z=1039,dx=2,dy=4,dz=2]
+cmd tag @e[type=minecraft:iron_golem,x=1067,y=149,z=1039,dx=2,dy=4,dz=2] add ferry_enchanted_control
+cmd data merge entity @e[tag=ferry_enchanted_control,limit=1] {NoAI:1b,PersistenceRequired:1b}
+await-cmd 30 \bFERRY_ENCHANTED_CONTROL_REAL_EGG_PAID$ && execute if entity @e[tag=ferry_enchanted_control,nbt={Health:100f,NoAI:1b}] unless data entity ferry_payer Inventory[{components:{"minecraft:custom_data":{FerryWitness:3114}}}] unless entity @e[type=minecraft:item,x=1024,y=145,z=1024,dx=63,dy=100,dz=31] run say FERRY_ENCHANTED_CONTROL_REAL_EGG_PAID
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[tag=ferry_enchanted_control,limit=1] UUID
+await-cmd 30 following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$ && data get entity @e[tag=ferry_enchanted_control,limit=1] Pos
+cmd tp ferry_payer 1062.5 150 1032.5 -90 0
+await 12 \[bot\] teleported to .*
+bot expect pos 1062.5 150 1032.5 within 0.01
+bot expect block-within 25 1062 149 1032 minecraft:smooth_stone
+await 30 ^\[bot\] expect block ok
+cmd item replace entity ferry_payer hotbar.1 with alexscaves:extinction_spear[minecraft:damage=19,minecraft:custom_data={FerryWitness:3102}]
+bot hotbar 1
+await 12 ^\[bot\] did: hotbar 1$
+cmd enchant ferry_payer alexscaves:plummeting_flight 3
+await-cmd 30 \bFERRY_ENCHANTED_ACTUAL_OPEN_SHAFT_BEFORE$ && execute if block 1072 150 1036 minecraft:air if block 1072 151 1036 minecraft:air if block 1072 152 1036 minecraft:air if block 1072 153 1036 minecraft:air if block 1072 154 1036 minecraft:air if block 1072 155 1036 minecraft:air if block 1072 156 1036 minecraft:air if block 1072 157 1036 minecraft:air if block 1072 158 1036 minecraft:air if block 1072 159 1036 minecraft:air if block 1072 160 1036 minecraft:air if block 1072 161 1036 minecraft:air if block 1072 162 1036 minecraft:air if block 1072 163 1036 minecraft:air if block 1072 164 1036 minecraft:air if block 1072 165 1036 minecraft:air if block 1072 166 1036 minecraft:air if block 1072 167 1036 minecraft:air if block 1072 168 1036 minecraft:air if block 1072 169 1036 minecraft:air if block 1072 170 1036 minecraft:air if block 1072 171 1036 minecraft:air if block 1072 172 1036 minecraft:air if block 1072 173 1036 minecraft:air if block 1072 174 1036 minecraft:air if block 1072 175 1036 minecraft:air if block 1072 176 1036 minecraft:air if block 1072 177 1036 minecraft:air if block 1072 178 1036 minecraft:air if block 1072 179 1036 minecraft:air if block 1072 180 1036 minecraft:air if block 1072 181 1036 minecraft:air if block 1072 182 1036 minecraft:air if block 1072 183 1036 minecraft:air if blocks 1067 150 1031 1067 183 1031 1072 150 1036 all if blocks 1067 150 1032 1067 183 1032 1072 150 1036 all if blocks 1067 150 1033 1067 183 1033 1072 150 1036 all if blocks 1068 150 1031 1068 183 1031 1072 150 1036 all if blocks 1068 150 1032 1068 183 1032 1072 150 1036 all if blocks 1068 150 1033 1068 183 1033 1072 150 1036 all if blocks 1069 150 1031 1069 183 1031 1072 150 1036 all if blocks 1069 150 1032 1069 183 1032 1072 150 1036 all if blocks 1069 150 1033 1069 183 1033 1072 150 1036 all run say FERRY_ENCHANTED_ACTUAL_OPEN_SHAFT_BEFORE
+await-cmd 30 \bFERRY_ENCHANTED_REAL_MARKED_SPEAR_PREIMAGE$ && execute if data entity ferry_payer Inventory[{Slot:1b,id:"alexscaves:extinction_spear",count:1,components:{"minecraft:damage":19,"minecraft:custom_data":{FerryWitness:3102}}}] if entity @e[tag=ferry_enchanted_target,nbt={Health:100f,NoAI:1b}] if entity @e[tag=ferry_enchanted_control,nbt={Health:100f,NoAI:1b}] unless entity @e[type=alexscaves:extinction_spear] unless entity @e[type=alexscaves:dinosaur_spirit] if data entity ferry_payer Inventory[{Slot:1b,components:{"minecraft:enchantments":{"alexscaves:plummeting_flight":3}}}] run say FERRY_ENCHANTED_REAL_MARKED_SPEAR_PREIMAGE
+await-cmd 30 following entity data: \{.*alexscaves:plummeting_flight.*3.*\}$ && data get entity ferry_payer Inventory[{Slot:1b}].components."minecraft:enchantments"
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity ferry_payer UUID
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[tag=ferry_enchanted_target,limit=1] UUID
+await-cmd 30 following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$ && data get entity @e[tag=ferry_enchanted_target,limit=1] Pos
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[tag=ferry_enchanted_control,limit=1] UUID
+await-cmd 30 following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$ && data get entity @e[tag=ferry_enchanted_control,limit=1] Pos
+bot look-at 1068.5 151.35 1032.5
+await 12 ^\[bot\] did: look-at
+bot use-item main
+await 12 ^\[bot\] did: use-item main$
+cmd tick sprint 25t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 45 ^Completed overworld game time 975137: [0-9]+ tick\(s\)$ && tick query completed 975137
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 ^Test passed\. Count: 3$ && execute if entity @e[type=alexscaves:dinosaur_spirit]
+await-cmd 30 \bFERRY_ENCHANTED_REAL_CHARGED_PREIMAGE$ && execute if data entity ferry_payer Inventory[{Slot:1b,id:"alexscaves:extinction_spear",count:1,components:{"minecraft:damage":19,"minecraft:custom_data":{FerryWitness:3102}}}] if entity @e[tag=ferry_enchanted_target,nbt={Health:100f}] if data entity ferry_payer Inventory[{Slot:1b,components:{"minecraft:enchantments":{"alexscaves:plummeting_flight":3}}}] run say FERRY_ENCHANTED_REAL_CHARGED_PREIMAGE
+await-cmd 30 ^Test passed$ && execute unless entity @e[type=alexscaves:dinosaur_spirit,x=1067,y=149,z=1030,dx=3,dy=90,dz=5]
+bot release-item
+await 12 ^\[bot\] did: release-item$
+cmd tick sprint 1t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 45 ^Completed overworld game time 975138: [0-9]+ tick\(s\)$ && tick query completed 975138
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 \bFERRY_ENCHANTED_REAL_THROW_DEBIT$ && execute unless data entity ferry_payer Inventory[{components:{"minecraft:custom_data":{FerryWitness:3102}}}] if entity @e[type=alexscaves:extinction_spear] run say FERRY_ENCHANTED_REAL_THROW_DEBIT
+await-cmd 30 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:extinction_spear]
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:extinction_spear,limit=1] UUID
+await-cmd 30 ^(?:Test failed|Test passed\. Count: 1)$ && execute if entity @e[type=alexscaves:dinosaur_spirit,x=1067,y=149,z=1030,dx=3,dy=90,dz=5]
+await-cmd 30 following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$ && data get entity @e[tag=ferry_enchanted_target,limit=1] Pos
+cmd tick sprint 1t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 45 ^Completed overworld game time 975139: [0-9]+ tick\(s\)$ && tick query completed 975139
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 ^(?:Test failed|Test passed\. Count: 1)$ && execute if entity @e[type=alexscaves:dinosaur_spirit,x=1067,y=149,z=1030,dx=3,dy=90,dz=5]
+await-cmd 30 following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$ && data get entity @e[tag=ferry_enchanted_target,limit=1] Pos
+cmd tick sprint 1t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 45 ^Completed overworld game time 975140: [0-9]+ tick\(s\)$ && tick query completed 975140
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 ^(?:Test failed|Test passed\. Count: 1)$ && execute if entity @e[type=alexscaves:dinosaur_spirit,x=1067,y=149,z=1030,dx=3,dy=90,dz=5]
+await-cmd 30 following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$ && data get entity @e[tag=ferry_enchanted_target,limit=1] Pos
+cmd tick sprint 1t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 45 ^Completed overworld game time 975141: [0-9]+ tick\(s\)$ && tick query completed 975141
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 ^(?:Test failed|Test passed\. Count: 1)$ && execute if entity @e[type=alexscaves:dinosaur_spirit,x=1067,y=149,z=1030,dx=3,dy=90,dz=5]
+await-cmd 30 following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$ && data get entity @e[tag=ferry_enchanted_target,limit=1] Pos
+cmd tick sprint 1t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 45 ^Completed overworld game time 975142: [0-9]+ tick\(s\)$ && tick query completed 975142
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 ^(?:Test failed|Test passed\. Count: 1)$ && execute if entity @e[type=alexscaves:dinosaur_spirit,x=1067,y=149,z=1030,dx=3,dy=90,dz=5]
+await-cmd 30 following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$ && data get entity @e[tag=ferry_enchanted_target,limit=1] Pos
+cmd tick sprint 1t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 45 ^Completed overworld game time 975143: [0-9]+ tick\(s\)$ && tick query completed 975143
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 ^(?:Test failed|Test passed\. Count: 1)$ && execute if entity @e[type=alexscaves:dinosaur_spirit,x=1067,y=149,z=1030,dx=3,dy=90,dz=5]
+await-cmd 30 following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$ && data get entity @e[tag=ferry_enchanted_target,limit=1] Pos
+cmd tick sprint 1t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 45 ^Completed overworld game time 975144: [0-9]+ tick\(s\)$ && tick query completed 975144
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 ^(?:Test failed|Test passed\. Count: 1)$ && execute if entity @e[type=alexscaves:dinosaur_spirit,x=1067,y=149,z=1030,dx=3,dy=90,dz=5]
+await-cmd 30 following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$ && data get entity @e[tag=ferry_enchanted_target,limit=1] Pos
+cmd tick sprint 1t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 45 ^Completed overworld game time 975145: [0-9]+ tick\(s\)$ && tick query completed 975145
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 ^(?:Test failed|Test passed\. Count: 1)$ && execute if entity @e[type=alexscaves:dinosaur_spirit,x=1067,y=149,z=1030,dx=3,dy=90,dz=5]
+await-cmd 30 following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$ && data get entity @e[tag=ferry_enchanted_target,limit=1] Pos
+await-cmd 30 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:dinosaur_spirit,x=1067,y=149,z=1030,dx=3,dy=90,dz=5]
+cmd tag @e[type=alexscaves:dinosaur_spirit,x=1067,y=149,z=1030,dx=3,dy=90,dz=5] add ferry_enchanted_spirit
+await-cmd 30 \bFERRY_ENCHANTED_ACTUAL_HIT_ONE_SPIRIT$ && execute if entity @e[tag=ferry_enchanted_target,nbt=!{Health:100f}] if entity @e[tag=ferry_enchanted_spirit] if entity @e[tag=ferry_enchanted_control,nbt={Health:100f}] run say FERRY_ENCHANTED_ACTUAL_HIT_ONE_SPIRIT
+await-cmd 30 following entity data: \{.*\}$ && data get entity @e[tag=ferry_enchanted_target,limit=1]
+await-cmd 30 following entity data: \{.*\}$ && data get entity @e[tag=ferry_enchanted_control,limit=1]
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[tag=ferry_enchanted_spirit,limit=1] UUID
+await-cmd 30 following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$ && data get entity @e[tag=ferry_enchanted_spirit,limit=1] Pos
+await-cmd 30 following entity data: \{.*\}$ && data get entity @e[tag=ferry_enchanted_target,limit=1]
+cmd tick sprint 1t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 45 ^Completed overworld game time 975146: [0-9]+ tick\(s\)$ && tick query completed 975146
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[tag=ferry_enchanted_spirit,limit=1] UUID
+await-cmd 30 following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$ && data get entity @e[tag=ferry_enchanted_spirit,limit=1] Pos
+await-cmd 30 following entity data: \{.*\}$ && data get entity @e[tag=ferry_enchanted_target,limit=1]
+cmd tick sprint 10t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 45 ^Completed overworld game time 975147: [0-9]+ tick\(s\)$ && tick query completed 975147
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[tag=ferry_enchanted_spirit,limit=1] UUID
+await-cmd 30 following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$ && data get entity @e[tag=ferry_enchanted_spirit,limit=1] Pos
+await-cmd 30 following entity data: \{.*\}$ && data get entity @e[tag=ferry_enchanted_target,limit=1]
+cmd tick sprint 10t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 45 ^Completed overworld game time 975148: [0-9]+ tick\(s\)$ && tick query completed 975148
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[tag=ferry_enchanted_spirit,limit=1] UUID
+await-cmd 30 following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$ && data get entity @e[tag=ferry_enchanted_spirit,limit=1] Pos
+await-cmd 30 following entity data: \{.*\}$ && data get entity @e[tag=ferry_enchanted_target,limit=1]
+cmd tick sprint 25t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 45 ^Completed overworld game time 975149: [0-9]+ tick\(s\)$ && tick query completed 975149
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[tag=ferry_enchanted_spirit,limit=1] UUID
+await-cmd 30 following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$ && data get entity @e[tag=ferry_enchanted_spirit,limit=1] Pos
+await-cmd 30 following entity data: \{.*\}$ && data get entity @e[tag=ferry_enchanted_target,limit=1]
+cmd tick sprint 1t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 45 ^Completed overworld game time 975150: [0-9]+ tick\(s\)$ && tick query completed 975150
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[tag=ferry_enchanted_spirit,limit=1] UUID
+await-cmd 30 following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$ && data get entity @e[tag=ferry_enchanted_spirit,limit=1] Pos
+await-cmd 30 following entity data: \{.*\}$ && data get entity @e[tag=ferry_enchanted_target,limit=1]
+cmd tick sprint 1t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 45 ^Completed overworld game time 975151: [0-9]+ tick\(s\)$ && tick query completed 975151
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[tag=ferry_enchanted_spirit,limit=1] UUID
+await-cmd 30 following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$ && data get entity @e[tag=ferry_enchanted_spirit,limit=1] Pos
+await-cmd 30 following entity data: \{.*\}$ && data get entity @e[tag=ferry_enchanted_target,limit=1]
+cmd tick sprint 1t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 45 ^Completed overworld game time 975152: [0-9]+ tick\(s\)$ && tick query completed 975152
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[tag=ferry_enchanted_spirit,limit=1] UUID
+await-cmd 30 following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$ && data get entity @e[tag=ferry_enchanted_spirit,limit=1] Pos
+await-cmd 30 following entity data: \{.*\}$ && data get entity @e[tag=ferry_enchanted_target,limit=1]
+cmd tick sprint 1t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 45 ^Completed overworld game time 975153: [0-9]+ tick\(s\)$ && tick query completed 975153
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[tag=ferry_enchanted_spirit,limit=1] UUID
+await-cmd 30 following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$ && data get entity @e[tag=ferry_enchanted_spirit,limit=1] Pos
+await-cmd 30 following entity data: \{.*\}$ && data get entity @e[tag=ferry_enchanted_target,limit=1]
+cmd tick sprint 1t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 45 ^Completed overworld game time 975154: [0-9]+ tick\(s\)$ && tick query completed 975154
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[tag=ferry_enchanted_spirit,limit=1] UUID
+await-cmd 30 following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$ && data get entity @e[tag=ferry_enchanted_spirit,limit=1] Pos
+await-cmd 30 following entity data: \{.*\}$ && data get entity @e[tag=ferry_enchanted_target,limit=1]
+cmd tick sprint 1t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 45 ^Completed overworld game time 975155: [0-9]+ tick\(s\)$ && tick query completed 975155
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[tag=ferry_enchanted_spirit,limit=1] UUID
+await-cmd 30 following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$ && data get entity @e[tag=ferry_enchanted_spirit,limit=1] Pos
+await-cmd 30 following entity data: \{.*\}$ && data get entity @e[tag=ferry_enchanted_target,limit=1]
+cmd tick sprint 1t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 45 ^Completed overworld game time 975156: [0-9]+ tick\(s\)$ && tick query completed 975156
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[tag=ferry_enchanted_spirit,limit=1] UUID
+await-cmd 30 following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$ && data get entity @e[tag=ferry_enchanted_spirit,limit=1] Pos
+await-cmd 30 following entity data: \{.*\}$ && data get entity @e[tag=ferry_enchanted_target,limit=1]
+cmd tick sprint 1t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 45 ^Completed overworld game time 975157: [0-9]+ tick\(s\)$ && tick query completed 975157
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[tag=ferry_enchanted_spirit,limit=1] UUID
+await-cmd 30 following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$ && data get entity @e[tag=ferry_enchanted_spirit,limit=1] Pos
+await-cmd 30 following entity data: \{.*\}$ && data get entity @e[tag=ferry_enchanted_target,limit=1]
+cmd tick sprint 1t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 45 ^Completed overworld game time 975158: [0-9]+ tick\(s\)$ && tick query completed 975158
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[tag=ferry_enchanted_spirit,limit=1] UUID
+await-cmd 30 following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$ && data get entity @e[tag=ferry_enchanted_spirit,limit=1] Pos
+await-cmd 30 following entity data: \{.*\}$ && data get entity @e[tag=ferry_enchanted_target,limit=1]
+await-cmd 30 \bFERRY_ENCHANTED_ACTUAL_CARRY_AND_FADE_TRACKED$ && execute if entity @e[tag=ferry_enchanted_spirit] if entity @e[tag=ferry_enchanted_target,nbt=!{Health:100f}] if entity @e[tag=ferry_enchanted_control,nbt={Health:100f}] run say FERRY_ENCHANTED_ACTUAL_CARRY_AND_FADE_TRACKED
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[tag=ferry_enchanted_control,limit=1] UUID
+await-cmd 30 following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$ && data get entity @e[tag=ferry_enchanted_control,limit=1] Pos
+await-cmd 30 following entity data: [0-9.]+f$ && data get entity @e[tag=ferry_enchanted_control,limit=1] Health
+cmd tick sprint 1t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 45 ^Completed overworld game time 975159: [0-9]+ tick\(s\)$ && tick query completed 975159
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 ^(?:Test failed|Test passed\. Count: 1)$ && execute if entity @e[tag=ferry_enchanted_spirit]
+await-cmd 30 following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$ && data get entity @e[tag=ferry_enchanted_target,limit=1] Pos
+cmd tick sprint 1t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 45 ^Completed overworld game time 975160: [0-9]+ tick\(s\)$ && tick query completed 975160
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 ^(?:Test failed|Test passed\. Count: 1)$ && execute if entity @e[tag=ferry_enchanted_spirit]
+await-cmd 30 following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$ && data get entity @e[tag=ferry_enchanted_target,limit=1] Pos
+cmd tick sprint 1t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 45 ^Completed overworld game time 975161: [0-9]+ tick\(s\)$ && tick query completed 975161
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 ^(?:Test failed|Test passed\. Count: 1)$ && execute if entity @e[tag=ferry_enchanted_spirit]
+await-cmd 30 following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$ && data get entity @e[tag=ferry_enchanted_target,limit=1] Pos
+cmd tick sprint 1t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 45 ^Completed overworld game time 975162: [0-9]+ tick\(s\)$ && tick query completed 975162
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 ^(?:Test failed|Test passed\. Count: 1)$ && execute if entity @e[tag=ferry_enchanted_spirit]
+await-cmd 30 following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$ && data get entity @e[tag=ferry_enchanted_target,limit=1] Pos
+cmd tick sprint 1t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 45 ^Completed overworld game time 975163: [0-9]+ tick\(s\)$ && tick query completed 975163
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 ^(?:Test failed|Test passed\. Count: 1)$ && execute if entity @e[tag=ferry_enchanted_spirit]
+await-cmd 30 following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$ && data get entity @e[tag=ferry_enchanted_target,limit=1] Pos
+cmd tick sprint 1t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 45 ^Completed overworld game time 975164: [0-9]+ tick\(s\)$ && tick query completed 975164
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 ^(?:Test failed|Test passed\. Count: 1)$ && execute if entity @e[tag=ferry_enchanted_spirit]
+await-cmd 30 following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$ && data get entity @e[tag=ferry_enchanted_target,limit=1] Pos
+cmd tick sprint 1t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 45 ^Completed overworld game time 975165: [0-9]+ tick\(s\)$ && tick query completed 975165
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 ^(?:Test failed|Test passed\. Count: 1)$ && execute if entity @e[tag=ferry_enchanted_spirit]
+await-cmd 30 following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$ && data get entity @e[tag=ferry_enchanted_target,limit=1] Pos
+cmd tick sprint 1t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 45 ^Completed overworld game time 975166: [0-9]+ tick\(s\)$ && tick query completed 975166
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 ^(?:Test failed|Test passed\. Count: 1)$ && execute if entity @e[tag=ferry_enchanted_spirit]
+await-cmd 30 following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$ && data get entity @e[tag=ferry_enchanted_target,limit=1] Pos
+cmd tick sprint 1t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 45 ^Completed overworld game time 975167: [0-9]+ tick\(s\)$ && tick query completed 975167
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 ^(?:Test failed|Test passed\. Count: 1)$ && execute if entity @e[tag=ferry_enchanted_spirit]
+await-cmd 30 following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$ && data get entity @e[tag=ferry_enchanted_target,limit=1] Pos
+cmd tick sprint 1t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 45 ^Completed overworld game time 975168: [0-9]+ tick\(s\)$ && tick query completed 975168
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 ^(?:Test failed|Test passed\. Count: 1)$ && execute if entity @e[tag=ferry_enchanted_spirit]
+await-cmd 30 following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$ && data get entity @e[tag=ferry_enchanted_target,limit=1] Pos
+cmd tick sprint 1t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 45 ^Completed overworld game time 975169: [0-9]+ tick\(s\)$ && tick query completed 975169
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 ^(?:Test failed|Test passed\. Count: 1)$ && execute if entity @e[tag=ferry_enchanted_spirit]
+await-cmd 30 following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$ && data get entity @e[tag=ferry_enchanted_target,limit=1] Pos
+cmd tick sprint 1t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 45 ^Completed overworld game time 975170: [0-9]+ tick\(s\)$ && tick query completed 975170
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 \bFERRY_ENCHANTED_ACTUAL_EXPIRED_ONE_TARGET$ && execute unless entity @e[tag=ferry_enchanted_spirit] unless entity @e[type=alexscaves:dinosaur_spirit,x=1067,y=149,z=1030,dx=3,dy=90,dz=5] if entity @e[tag=ferry_enchanted_target] if entity @e[tag=ferry_enchanted_control,nbt={Health:100f}] run say FERRY_ENCHANTED_ACTUAL_EXPIRED_ONE_TARGET
+await-cmd 30 following entity data: \{.*\}$ && data get entity @e[tag=ferry_enchanted_target,limit=1]
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[tag=ferry_enchanted_control,limit=1] UUID
+await-cmd 30 following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$ && data get entity @e[tag=ferry_enchanted_control,limit=1] Pos
+await-cmd 30 following entity data: [0-9.]+f$ && data get entity @e[tag=ferry_enchanted_control,limit=1] Health
+cmd tick sprint 20t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 45 ^Completed overworld game time 975171: [0-9]+ tick\(s\)$ && tick query completed 975171
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 \bFERRY_ENCHANTED_ACTUAL_OPEN_SHAFT_AFTER$ && execute if block 1072 150 1036 minecraft:air if block 1072 151 1036 minecraft:air if block 1072 152 1036 minecraft:air if block 1072 153 1036 minecraft:air if block 1072 154 1036 minecraft:air if block 1072 155 1036 minecraft:air if block 1072 156 1036 minecraft:air if block 1072 157 1036 minecraft:air if block 1072 158 1036 minecraft:air if block 1072 159 1036 minecraft:air if block 1072 160 1036 minecraft:air if block 1072 161 1036 minecraft:air if block 1072 162 1036 minecraft:air if block 1072 163 1036 minecraft:air if block 1072 164 1036 minecraft:air if block 1072 165 1036 minecraft:air if block 1072 166 1036 minecraft:air if block 1072 167 1036 minecraft:air if block 1072 168 1036 minecraft:air if block 1072 169 1036 minecraft:air if block 1072 170 1036 minecraft:air if block 1072 171 1036 minecraft:air if block 1072 172 1036 minecraft:air if block 1072 173 1036 minecraft:air if block 1072 174 1036 minecraft:air if block 1072 175 1036 minecraft:air if block 1072 176 1036 minecraft:air if block 1072 177 1036 minecraft:air if block 1072 178 1036 minecraft:air if block 1072 179 1036 minecraft:air if block 1072 180 1036 minecraft:air if block 1072 181 1036 minecraft:air if block 1072 182 1036 minecraft:air if block 1072 183 1036 minecraft:air if blocks 1067 150 1031 1067 183 1031 1072 150 1036 all if blocks 1067 150 1032 1067 183 1032 1072 150 1036 all if blocks 1067 150 1033 1067 183 1033 1072 150 1036 all if blocks 1068 150 1031 1068 183 1031 1072 150 1036 all if blocks 1068 150 1032 1068 183 1032 1072 150 1036 all if blocks 1068 150 1033 1068 183 1033 1072 150 1036 all if blocks 1069 150 1031 1069 183 1031 1072 150 1036 all if blocks 1069 150 1032 1069 183 1032 1072 150 1036 all if blocks 1069 150 1033 1069 183 1033 1072 150 1036 all run say FERRY_ENCHANTED_ACTUAL_OPEN_SHAFT_AFTER
+await-cmd 30 \bFERRY_ENCHANTED_REAL_MARKED_SPEAR_RETURNED$ && execute if data entity ferry_payer Inventory[{Slot:1b,id:"alexscaves:extinction_spear",count:1,components:{"minecraft:damage":20,"minecraft:custom_data":{FerryWitness:3102}}}] unless entity @e[type=alexscaves:extinction_spear] unless entity @e[type=alexscaves:dinosaur_spirit] unless entity @e[type=minecraft:item,x=1024,y=145,z=1024,dx=63,dy=100,dz=31] if data entity ferry_payer Inventory[{Slot:1b,components:{"minecraft:enchantments":{"alexscaves:plummeting_flight":3}}}] run say FERRY_ENCHANTED_REAL_MARKED_SPEAR_RETURNED
+await-cmd 30 following entity data: \{.*alexscaves:plummeting_flight.*3.*\}$ && data get entity ferry_payer Inventory[{Slot:1b}].components."minecraft:enchantments"
+await-cmd 30 following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$ && data get entity @e[tag=ferry_enchanted_target,limit=1] Pos
+await-cmd 30 following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$ && data get entity @e[tag=ferry_enchanted_control,limit=1] Pos
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity ferry_payer UUID
+await-cmd 30 ^Test passed\. Count: 1$ && execute if entity @e[tag=ferry_plain_target]
+await-cmd 30 ^Test passed\. Count: 1$ && execute if entity @e[tag=ferry_plain_control]
+await-cmd 30 ^Test passed\. Count: 1$ && execute if entity @e[tag=ferry_enchanted_target]
+await-cmd 30 ^Test passed\. Count: 1$ && execute if entity @e[tag=ferry_enchanted_control]
+await-cmd 30 ^Test passed\. Count: 4$ && execute if entity @e[type=minecraft:iron_golem,x=1024,y=145,z=1024,dx=63,dy=100,dz=31]
+await-cmd 30 \bFERRY_WARM_TWO_REAL_PAID_SPEARS$ && execute if data entity ferry_payer Inventory[{Slot:0b,id:"alexscaves:extinction_spear",count:1,components:{"minecraft:damage":20,"minecraft:custom_data":{FerryWitness:3101}}}] if data entity ferry_payer Inventory[{Slot:1b,id:"alexscaves:extinction_spear",count:1,components:{"minecraft:damage":20,"minecraft:custom_data":{FerryWitness:3102}}}] unless data entity ferry_payer Inventory[2] unless entity @e[type=alexscaves:dinosaur_spirit] unless entity @e[type=alexscaves:extinction_spear] unless entity @e[type=minecraft:item,x=1024,y=145,z=1024,dx=63,dy=100,dz=31] unless data entity ferry_payer Inventory[{Slot:0b}].components."minecraft:enchantments"."alexscaves:plummeting_flight" if data entity ferry_payer Inventory[{Slot:1b,components:{"minecraft:enchantments":{"alexscaves:plummeting_flight":3}}}] run say FERRY_WARM_TWO_REAL_PAID_SPEARS
+await-cmd 45 ^Completed overworld game time 975172: [0-9]+ tick\(s\)$ && tick query completed 975172
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[tag=ferry_plain_target,limit=1] UUID
+await-cmd 30 following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$ && data get entity @e[tag=ferry_plain_target,limit=1] Pos
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[tag=ferry_plain_control,limit=1] UUID
+await-cmd 30 following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$ && data get entity @e[tag=ferry_plain_control,limit=1] Pos
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[tag=ferry_enchanted_target,limit=1] UUID
+await-cmd 30 following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$ && data get entity @e[tag=ferry_enchanted_target,limit=1] Pos
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[tag=ferry_enchanted_control,limit=1] UUID
+await-cmd 30 following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$ && data get entity @e[tag=ferry_enchanted_control,limit=1] Pos
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity ferry_payer UUID
+await-cmd 30 following entity data: \[\{.*\}\]$ && data get entity ferry_payer Inventory
+cmd save-all flush
+await 30 Saved the game
+bot quit
+stop
+start
+cmd tick freeze
+await 12 The game is frozen
+cmd forceload add 1024 1024 1087 1055
+botstart ferry_payer
+await 30 \[bot\] joined as ferry_payer
+bot physics manual
+await-cmd 30 \bFERRY_COLD_ARENA_LOADED$ && execute if loaded 1036 150 1032 if loaded 1068 150 1032 run say FERRY_COLD_ARENA_LOADED
+await-cmd 45 ^Completed overworld game time 975173: [0-9]+ tick\(s\)$ && tick query completed 975173
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity ferry_payer UUID
+await-cmd 30 following entity data: \[\{.*\}\]$ && data get entity ferry_payer Inventory
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[tag=ferry_plain_target,limit=1] UUID
+await-cmd 30 following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$ && data get entity @e[tag=ferry_plain_target,limit=1] Pos
+await-cmd 30 following entity data: [0-9.]+f$ && data get entity @e[tag=ferry_plain_target,limit=1] Health
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[tag=ferry_plain_control,limit=1] UUID
+await-cmd 30 following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$ && data get entity @e[tag=ferry_plain_control,limit=1] Pos
+await-cmd 30 following entity data: [0-9.]+f$ && data get entity @e[tag=ferry_plain_control,limit=1] Health
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[tag=ferry_enchanted_target,limit=1] UUID
+await-cmd 30 following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$ && data get entity @e[tag=ferry_enchanted_target,limit=1] Pos
+await-cmd 30 following entity data: [0-9.]+f$ && data get entity @e[tag=ferry_enchanted_target,limit=1] Health
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[tag=ferry_enchanted_control,limit=1] UUID
+await-cmd 30 following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$ && data get entity @e[tag=ferry_enchanted_control,limit=1] Pos
+await-cmd 30 following entity data: [0-9.]+f$ && data get entity @e[tag=ferry_enchanted_control,limit=1] Health
+await-cmd 30 ^Test passed\. Count: 1$ && execute if entity @e[tag=ferry_plain_target]
+await-cmd 30 ^Test passed\. Count: 1$ && execute if entity @e[tag=ferry_plain_control]
+await-cmd 30 ^Test passed\. Count: 1$ && execute if entity @e[tag=ferry_enchanted_target]
+await-cmd 30 ^Test passed\. Count: 1$ && execute if entity @e[tag=ferry_enchanted_control]
+await-cmd 30 ^Test passed\. Count: 4$ && execute if entity @e[type=minecraft:iron_golem,x=1024,y=145,z=1024,dx=63,dy=100,dz=31]
+await-cmd 30 \bFERRY_COLD_TWO_REAL_PAID_SPEARS_AND_SAME_LANES$ && execute if data entity ferry_payer Inventory[{Slot:0b,id:"alexscaves:extinction_spear",count:1,components:{"minecraft:damage":20,"minecraft:custom_data":{FerryWitness:3101}}}] if data entity ferry_payer Inventory[{Slot:1b,id:"alexscaves:extinction_spear",count:1,components:{"minecraft:damage":20,"minecraft:custom_data":{FerryWitness:3102}}}] unless data entity ferry_payer Inventory[2] unless entity @e[type=alexscaves:dinosaur_spirit] unless entity @e[type=alexscaves:extinction_spear] unless entity @e[type=minecraft:item,x=1024,y=145,z=1024,dx=63,dy=100,dz=31] if entity @e[tag=ferry_plain_target] if entity @e[tag=ferry_plain_control,nbt={Health:100f}] if entity @e[tag=ferry_enchanted_target] if entity @e[tag=ferry_enchanted_control,nbt={Health:100f}] unless data entity ferry_payer Inventory[{Slot:0b}].components."minecraft:enchantments"."alexscaves:plummeting_flight" if data entity ferry_payer Inventory[{Slot:1b,components:{"minecraft:enchantments":{"alexscaves:plummeting_flight":3}}}] run say FERRY_COLD_TWO_REAL_PAID_SPEARS_AND_SAME_LANES
+cmd save-all flush
+await 30 Saved the game
+bot quit
+stop

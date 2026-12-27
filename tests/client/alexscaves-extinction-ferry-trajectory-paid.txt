@@ -1,0 +1,945 @@
+# packages: alexscaves.mmc
+seed 12345
+area 1024 144 1024 1087 245 1055
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+# Actual open-air winged carry only, real charged throws; no acquisition, body-presentation, closed collision or mid-carry cold claim.
+start
+expect-startup \bmoddedmc: loaded alexscaves 0\.1\.0 from mods/alexscaves\.mmc$
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd gamerule minecraft:random_tick_speed 0
+cmd forceload add 1024 1024 1087 1055
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd gamemode survival TestClient
+tick 25
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if loaded 1024 150 1024 if loaded 1087 150 1024 if loaded 1024 150 1055 if loaded 1087 150 1055 if loaded 1036 150 1032 if loaded 1068 150 1032 run say FERRY_ARENA_LOADED
+expect \bFERRY_ARENA_LOADED$
+cmd fill 1026 149 1026 1044 149 1045 minecraft:smooth_stone
+cmd fill 1026 150 1026 1044 180 1045 minecraft:air
+cmd fill 1026 181 1026 1044 220 1045 minecraft:air
+cmd fill 1058 149 1026 1076 149 1045 minecraft:smooth_stone
+cmd fill 1058 150 1026 1076 180 1045 minecraft:air
+cmd fill 1058 181 1026 1076 220 1045 minecraft:air
+cmd tp TestClient 1033.5 150 1032.5 0 0
+client wait_position {"pos":[1033.5,150,1032.5],"tolerance":0.2}
+client wait_chunks
+cmd item replace entity TestClient hotbar.2 with minecraft:iron_golem_spawn_egg[minecraft:custom_data={FerryWitness:3111}]
+client hotbar_select {"slot":2}
+cmd execute if data entity TestClient Inventory[{Slot:2b,id:"minecraft:iron_golem_spawn_egg",count:1,components:{"minecraft:custom_data":{FerryWitness:3111}}}] unless entity @e[type=minecraft:iron_golem,x=1035,y=149,z=1031,dx=2,dy=4,dz=2] run say FERRY_PLAIN_TARGET_EGG_PREIMAGE
+expect \bFERRY_PLAIN_TARGET_EGG_PREIMAGE$
+client look_at {"pos":[1036.5,149.99,1032.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1036,149,1032],"face":"up"}}
+client use {"ticks":1}
+client wait_ticks {"ticks":3}
+cmd execute if entity @e[type=minecraft:iron_golem,x=1035,y=149,z=1031,dx=2,dy=4,dz=2]
+expect ^Test passed\. Count: 1$
+cmd tag @e[type=minecraft:iron_golem,x=1035,y=149,z=1031,dx=2,dy=4,dz=2] add ferry_plain_target
+cmd data merge entity @e[tag=ferry_plain_target,limit=1] {NoAI:1b,PersistenceRequired:1b}
+cmd execute if entity @e[tag=ferry_plain_target,nbt={Health:100f,NoAI:1b}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{FerryWitness:3111}}}] unless entity @e[type=minecraft:item,x=1024,y=145,z=1024,dx=63,dy=100,dz=31] run say FERRY_PLAIN_TARGET_REAL_EGG_PAID
+expect \bFERRY_PLAIN_TARGET_REAL_EGG_PAID$
+cmd data get entity @e[tag=ferry_plain_target,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=ferry_plain_target,limit=1] Pos
+expect following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$
+cmd tp TestClient 1033.5 150 1040.5 0 0
+client wait_position {"pos":[1033.5,150,1040.5],"tolerance":0.2}
+client wait_chunks
+cmd item replace entity TestClient hotbar.2 with minecraft:iron_golem_spawn_egg[minecraft:custom_data={FerryWitness:3112}]
+client hotbar_select {"slot":2}
+cmd execute if data entity TestClient Inventory[{Slot:2b,id:"minecraft:iron_golem_spawn_egg",count:1,components:{"minecraft:custom_data":{FerryWitness:3112}}}] unless entity @e[type=minecraft:iron_golem,x=1035,y=149,z=1039,dx=2,dy=4,dz=2] run say FERRY_PLAIN_CONTROL_EGG_PREIMAGE
+expect \bFERRY_PLAIN_CONTROL_EGG_PREIMAGE$
+client look_at {"pos":[1036.5,149.99,1040.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1036,149,1040],"face":"up"}}
+client use {"ticks":1}
+client wait_ticks {"ticks":3}
+cmd execute if entity @e[type=minecraft:iron_golem,x=1035,y=149,z=1039,dx=2,dy=4,dz=2]
+expect ^Test passed\. Count: 1$
+cmd tag @e[type=minecraft:iron_golem,x=1035,y=149,z=1039,dx=2,dy=4,dz=2] add ferry_plain_control
+cmd data merge entity @e[tag=ferry_plain_control,limit=1] {NoAI:1b,PersistenceRequired:1b}
+cmd execute if entity @e[tag=ferry_plain_control,nbt={Health:100f,NoAI:1b}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{FerryWitness:3112}}}] unless entity @e[type=minecraft:item,x=1024,y=145,z=1024,dx=63,dy=100,dz=31] run say FERRY_PLAIN_CONTROL_REAL_EGG_PAID
+expect \bFERRY_PLAIN_CONTROL_REAL_EGG_PAID$
+cmd data get entity @e[tag=ferry_plain_control,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=ferry_plain_control,limit=1] Pos
+expect following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$
+cmd tp TestClient 1030.5 150 1032.5 -90 0
+client wait_position {"pos":[1030.5,150,1032.5],"tolerance":0.2}
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with alexscaves:extinction_spear[minecraft:damage=19,minecraft:custom_data={FerryWitness:3101}]
+client hotbar_select {"slot":0}
+cmd execute if block 1040 150 1036 minecraft:air if block 1040 151 1036 minecraft:air if block 1040 152 1036 minecraft:air if block 1040 153 1036 minecraft:air if block 1040 154 1036 minecraft:air if block 1040 155 1036 minecraft:air if block 1040 156 1036 minecraft:air if block 1040 157 1036 minecraft:air if block 1040 158 1036 minecraft:air if block 1040 159 1036 minecraft:air if block 1040 160 1036 minecraft:air if block 1040 161 1036 minecraft:air if block 1040 162 1036 minecraft:air if block 1040 163 1036 minecraft:air if block 1040 164 1036 minecraft:air if block 1040 165 1036 minecraft:air if block 1040 166 1036 minecraft:air if block 1040 167 1036 minecraft:air if block 1040 168 1036 minecraft:air if block 1040 169 1036 minecraft:air if block 1040 170 1036 minecraft:air if block 1040 171 1036 minecraft:air if block 1040 172 1036 minecraft:air if block 1040 173 1036 minecraft:air if block 1040 174 1036 minecraft:air if block 1040 175 1036 minecraft:air if block 1040 176 1036 minecraft:air if block 1040 177 1036 minecraft:air if block 1040 178 1036 minecraft:air if block 1040 179 1036 minecraft:air if block 1040 180 1036 minecraft:air if block 1040 181 1036 minecraft:air if block 1040 182 1036 minecraft:air if block 1040 183 1036 minecraft:air if blocks 1035 150 1031 1035 183 1031 1040 150 1036 all if blocks 1035 150 1032 1035 183 1032 1040 150 1036 all if blocks 1035 150 1033 1035 183 1033 1040 150 1036 all if blocks 1036 150 1031 1036 183 1031 1040 150 1036 all if blocks 1036 150 1032 1036 183 1032 1040 150 1036 all if blocks 1036 150 1033 1036 183 1033 1040 150 1036 all if blocks 1037 150 1031 1037 183 1031 1040 150 1036 all if blocks 1037 150 1032 1037 183 1032 1040 150 1036 all if blocks 1037 150 1033 1037 183 1033 1040 150 1036 all run say FERRY_PLAIN_ACTUAL_OPEN_SHAFT_BEFORE
+expect \bFERRY_PLAIN_ACTUAL_OPEN_SHAFT_BEFORE$
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:extinction_spear",count:1,components:{"minecraft:damage":19,"minecraft:custom_data":{FerryWitness:3101}}}] if entity @e[tag=ferry_plain_target,nbt={Health:100f,NoAI:1b}] if entity @e[tag=ferry_plain_control,nbt={Health:100f,NoAI:1b}] unless entity @e[type=alexscaves:extinction_spear] unless entity @e[type=alexscaves:dinosaur_spirit] unless data entity TestClient Inventory[{Slot:0b}].components."minecraft:enchantments"."alexscaves:plummeting_flight" run say FERRY_PLAIN_REAL_MARKED_SPEAR_PREIMAGE
+expect \bFERRY_PLAIN_REAL_MARKED_SPEAR_PREIMAGE$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=ferry_plain_target,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=ferry_plain_target,limit=1] Pos
+expect following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$
+cmd data get entity @e[tag=ferry_plain_control,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=ferry_plain_control,limit=1] Pos
+expect following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$
+client look_at {"pos":[1036.5,151.35,1032.5]}
+client-step 25 use {"phase":"hold","ticks":24}
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @e[type=alexscaves:dinosaur_spirit]
+expect ^Test passed\. Count: 3$
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:extinction_spear",count:1,components:{"minecraft:damage":19,"minecraft:custom_data":{FerryWitness:3101}}}] if entity @e[tag=ferry_plain_target,nbt={Health:100f}] unless data entity TestClient Inventory[{Slot:0b}].components."minecraft:enchantments"."alexscaves:plummeting_flight" run say FERRY_PLAIN_REAL_CHARGED_PREIMAGE
+expect \bFERRY_PLAIN_REAL_CHARGED_PREIMAGE$
+cmd execute unless entity @e[type=alexscaves:dinosaur_spirit,x=1035,y=149,z=1030,dx=3,dy=90,dz=5]
+expect ^Test passed$
+client-step 1 use {"phase":"release"}
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{FerryWitness:3101}}}] if entity @e[type=alexscaves:extinction_spear] run say FERRY_PLAIN_REAL_THROW_DEBIT
+expect \bFERRY_PLAIN_REAL_THROW_DEBIT$
+cmd execute if entity @e[type=alexscaves:extinction_spear]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=alexscaves:extinction_spear,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd execute if entity @e[type=alexscaves:dinosaur_spirit,x=1035,y=149,z=1030,dx=3,dy=90,dz=5]
+expect ^(?:Test failed|Test passed\. Count: 1)$
+cmd data get entity @e[tag=ferry_plain_target,limit=1] Pos
+expect following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$
+tick 1
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @e[type=alexscaves:dinosaur_spirit,x=1035,y=149,z=1030,dx=3,dy=90,dz=5]
+expect ^(?:Test failed|Test passed\. Count: 1)$
+cmd data get entity @e[tag=ferry_plain_target,limit=1] Pos
+expect following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$
+tick 1
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @e[type=alexscaves:dinosaur_spirit,x=1035,y=149,z=1030,dx=3,dy=90,dz=5]
+expect ^(?:Test failed|Test passed\. Count: 1)$
+cmd data get entity @e[tag=ferry_plain_target,limit=1] Pos
+expect following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$
+tick 1
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @e[type=alexscaves:dinosaur_spirit,x=1035,y=149,z=1030,dx=3,dy=90,dz=5]
+expect ^(?:Test failed|Test passed\. Count: 1)$
+cmd data get entity @e[tag=ferry_plain_target,limit=1] Pos
+expect following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$
+tick 1
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @e[type=alexscaves:dinosaur_spirit,x=1035,y=149,z=1030,dx=3,dy=90,dz=5]
+expect ^(?:Test failed|Test passed\. Count: 1)$
+cmd data get entity @e[tag=ferry_plain_target,limit=1] Pos
+expect following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$
+tick 1
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @e[type=alexscaves:dinosaur_spirit,x=1035,y=149,z=1030,dx=3,dy=90,dz=5]
+expect ^(?:Test failed|Test passed\. Count: 1)$
+cmd data get entity @e[tag=ferry_plain_target,limit=1] Pos
+expect following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$
+tick 1
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @e[type=alexscaves:dinosaur_spirit,x=1035,y=149,z=1030,dx=3,dy=90,dz=5]
+expect ^(?:Test failed|Test passed\. Count: 1)$
+cmd data get entity @e[tag=ferry_plain_target,limit=1] Pos
+expect following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$
+tick 1
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @e[type=alexscaves:dinosaur_spirit,x=1035,y=149,z=1030,dx=3,dy=90,dz=5]
+expect ^(?:Test failed|Test passed\. Count: 1)$
+cmd data get entity @e[tag=ferry_plain_target,limit=1] Pos
+expect following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$
+cmd execute if entity @e[type=alexscaves:dinosaur_spirit,x=1035,y=149,z=1030,dx=3,dy=90,dz=5]
+expect ^Test passed\. Count: 1$
+cmd tag @e[type=alexscaves:dinosaur_spirit,x=1035,y=149,z=1030,dx=3,dy=90,dz=5] add ferry_plain_spirit
+cmd execute if entity @e[tag=ferry_plain_target,nbt=!{Health:100f}] if entity @e[tag=ferry_plain_spirit] if entity @e[tag=ferry_plain_control,nbt={Health:100f}] run say FERRY_PLAIN_ACTUAL_HIT_ONE_SPIRIT
+expect \bFERRY_PLAIN_ACTUAL_HIT_ONE_SPIRIT$
+cmd data get entity @e[tag=ferry_plain_target,limit=1]
+expect following entity data: \{.*\}$
+cmd data get entity @e[tag=ferry_plain_control,limit=1]
+expect following entity data: \{.*\}$
+cmd data get entity @e[tag=ferry_plain_spirit,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=ferry_plain_spirit,limit=1] Pos
+expect following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$
+cmd data get entity @e[tag=ferry_plain_target,limit=1]
+expect following entity data: \{.*\}$
+tick 1
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd data get entity @e[tag=ferry_plain_spirit,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=ferry_plain_spirit,limit=1] Pos
+expect following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$
+cmd data get entity @e[tag=ferry_plain_target,limit=1]
+expect following entity data: \{.*\}$
+tick 10
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd data get entity @e[tag=ferry_plain_spirit,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=ferry_plain_spirit,limit=1] Pos
+expect following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$
+cmd data get entity @e[tag=ferry_plain_target,limit=1]
+expect following entity data: \{.*\}$
+tick 10
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd data get entity @e[tag=ferry_plain_spirit,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=ferry_plain_spirit,limit=1] Pos
+expect following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$
+cmd data get entity @e[tag=ferry_plain_target,limit=1]
+expect following entity data: \{.*\}$
+tick 10
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd data get entity @e[tag=ferry_plain_spirit,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=ferry_plain_spirit,limit=1] Pos
+expect following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$
+cmd data get entity @e[tag=ferry_plain_target,limit=1]
+expect following entity data: \{.*\}$
+tick 1
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd data get entity @e[tag=ferry_plain_spirit,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=ferry_plain_spirit,limit=1] Pos
+expect following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$
+cmd data get entity @e[tag=ferry_plain_target,limit=1]
+expect following entity data: \{.*\}$
+tick 1
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd data get entity @e[tag=ferry_plain_spirit,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=ferry_plain_spirit,limit=1] Pos
+expect following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$
+cmd data get entity @e[tag=ferry_plain_target,limit=1]
+expect following entity data: \{.*\}$
+tick 1
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd data get entity @e[tag=ferry_plain_spirit,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=ferry_plain_spirit,limit=1] Pos
+expect following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$
+cmd data get entity @e[tag=ferry_plain_target,limit=1]
+expect following entity data: \{.*\}$
+tick 1
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd data get entity @e[tag=ferry_plain_spirit,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=ferry_plain_spirit,limit=1] Pos
+expect following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$
+cmd data get entity @e[tag=ferry_plain_target,limit=1]
+expect following entity data: \{.*\}$
+tick 1
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd data get entity @e[tag=ferry_plain_spirit,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=ferry_plain_spirit,limit=1] Pos
+expect following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$
+cmd data get entity @e[tag=ferry_plain_target,limit=1]
+expect following entity data: \{.*\}$
+tick 1
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd data get entity @e[tag=ferry_plain_spirit,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=ferry_plain_spirit,limit=1] Pos
+expect following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$
+cmd data get entity @e[tag=ferry_plain_target,limit=1]
+expect following entity data: \{.*\}$
+tick 1
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd data get entity @e[tag=ferry_plain_spirit,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=ferry_plain_spirit,limit=1] Pos
+expect following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$
+cmd data get entity @e[tag=ferry_plain_target,limit=1]
+expect following entity data: \{.*\}$
+tick 1
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd data get entity @e[tag=ferry_plain_spirit,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=ferry_plain_spirit,limit=1] Pos
+expect following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$
+cmd data get entity @e[tag=ferry_plain_target,limit=1]
+expect following entity data: \{.*\}$
+tick 1
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd data get entity @e[tag=ferry_plain_spirit,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=ferry_plain_spirit,limit=1] Pos
+expect following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$
+cmd data get entity @e[tag=ferry_plain_target,limit=1]
+expect following entity data: \{.*\}$
+cmd execute if entity @e[tag=ferry_plain_spirit] if entity @e[tag=ferry_plain_target,nbt=!{Health:100f}] if entity @e[tag=ferry_plain_control,nbt={Health:100f}] run say FERRY_PLAIN_ACTUAL_CARRY_AND_FADE_TRACKED
+expect \bFERRY_PLAIN_ACTUAL_CARRY_AND_FADE_TRACKED$
+cmd data get entity @e[tag=ferry_plain_control,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=ferry_plain_control,limit=1] Pos
+expect following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$
+cmd data get entity @e[tag=ferry_plain_control,limit=1] Health
+expect following entity data: [0-9.]+f$
+tick 1
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @e[tag=ferry_plain_spirit]
+expect ^(?:Test failed|Test passed\. Count: 1)$
+cmd data get entity @e[tag=ferry_plain_target,limit=1] Pos
+expect following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$
+tick 1
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @e[tag=ferry_plain_spirit]
+expect ^(?:Test failed|Test passed\. Count: 1)$
+cmd data get entity @e[tag=ferry_plain_target,limit=1] Pos
+expect following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$
+tick 1
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @e[tag=ferry_plain_spirit]
+expect ^(?:Test failed|Test passed\. Count: 1)$
+cmd data get entity @e[tag=ferry_plain_target,limit=1] Pos
+expect following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$
+tick 1
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @e[tag=ferry_plain_spirit]
+expect ^(?:Test failed|Test passed\. Count: 1)$
+cmd data get entity @e[tag=ferry_plain_target,limit=1] Pos
+expect following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$
+tick 1
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @e[tag=ferry_plain_spirit]
+expect ^(?:Test failed|Test passed\. Count: 1)$
+cmd data get entity @e[tag=ferry_plain_target,limit=1] Pos
+expect following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$
+tick 1
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @e[tag=ferry_plain_spirit]
+expect ^(?:Test failed|Test passed\. Count: 1)$
+cmd data get entity @e[tag=ferry_plain_target,limit=1] Pos
+expect following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$
+tick 1
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @e[tag=ferry_plain_spirit]
+expect ^(?:Test failed|Test passed\. Count: 1)$
+cmd data get entity @e[tag=ferry_plain_target,limit=1] Pos
+expect following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$
+tick 1
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @e[tag=ferry_plain_spirit]
+expect ^(?:Test failed|Test passed\. Count: 1)$
+cmd data get entity @e[tag=ferry_plain_target,limit=1] Pos
+expect following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$
+tick 1
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @e[tag=ferry_plain_spirit]
+expect ^(?:Test failed|Test passed\. Count: 1)$
+cmd data get entity @e[tag=ferry_plain_target,limit=1] Pos
+expect following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$
+tick 1
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @e[tag=ferry_plain_spirit]
+expect ^(?:Test failed|Test passed\. Count: 1)$
+cmd data get entity @e[tag=ferry_plain_target,limit=1] Pos
+expect following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$
+tick 1
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @e[tag=ferry_plain_spirit]
+expect ^(?:Test failed|Test passed\. Count: 1)$
+cmd data get entity @e[tag=ferry_plain_target,limit=1] Pos
+expect following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$
+tick 1
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute unless entity @e[tag=ferry_plain_spirit] unless entity @e[type=alexscaves:dinosaur_spirit,x=1035,y=149,z=1030,dx=3,dy=90,dz=5] if entity @e[tag=ferry_plain_target] if entity @e[tag=ferry_plain_control,nbt={Health:100f}] run say FERRY_PLAIN_ACTUAL_EXPIRED_ONE_TARGET
+expect \bFERRY_PLAIN_ACTUAL_EXPIRED_ONE_TARGET$
+cmd data get entity @e[tag=ferry_plain_target,limit=1]
+expect following entity data: \{.*\}$
+cmd data get entity @e[tag=ferry_plain_control,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=ferry_plain_control,limit=1] Pos
+expect following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$
+cmd data get entity @e[tag=ferry_plain_control,limit=1] Health
+expect following entity data: [0-9.]+f$
+tick 20
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if block 1040 150 1036 minecraft:air if block 1040 151 1036 minecraft:air if block 1040 152 1036 minecraft:air if block 1040 153 1036 minecraft:air if block 1040 154 1036 minecraft:air if block 1040 155 1036 minecraft:air if block 1040 156 1036 minecraft:air if block 1040 157 1036 minecraft:air if block 1040 158 1036 minecraft:air if block 1040 159 1036 minecraft:air if block 1040 160 1036 minecraft:air if block 1040 161 1036 minecraft:air if block 1040 162 1036 minecraft:air if block 1040 163 1036 minecraft:air if block 1040 164 1036 minecraft:air if block 1040 165 1036 minecraft:air if block 1040 166 1036 minecraft:air if block 1040 167 1036 minecraft:air if block 1040 168 1036 minecraft:air if block 1040 169 1036 minecraft:air if block 1040 170 1036 minecraft:air if block 1040 171 1036 minecraft:air if block 1040 172 1036 minecraft:air if block 1040 173 1036 minecraft:air if block 1040 174 1036 minecraft:air if block 1040 175 1036 minecraft:air if block 1040 176 1036 minecraft:air if block 1040 177 1036 minecraft:air if block 1040 178 1036 minecraft:air if block 1040 179 1036 minecraft:air if block 1040 180 1036 minecraft:air if block 1040 181 1036 minecraft:air if block 1040 182 1036 minecraft:air if block 1040 183 1036 minecraft:air if blocks 1035 150 1031 1035 183 1031 1040 150 1036 all if blocks 1035 150 1032 1035 183 1032 1040 150 1036 all if blocks 1035 150 1033 1035 183 1033 1040 150 1036 all if blocks 1036 150 1031 1036 183 1031 1040 150 1036 all if blocks 1036 150 1032 1036 183 1032 1040 150 1036 all if blocks 1036 150 1033 1036 183 1033 1040 150 1036 all if blocks 1037 150 1031 1037 183 1031 1040 150 1036 all if blocks 1037 150 1032 1037 183 1032 1040 150 1036 all if blocks 1037 150 1033 1037 183 1033 1040 150 1036 all run say FERRY_PLAIN_ACTUAL_OPEN_SHAFT_AFTER
+expect \bFERRY_PLAIN_ACTUAL_OPEN_SHAFT_AFTER$
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:extinction_spear",count:1,components:{"minecraft:damage":20,"minecraft:custom_data":{FerryWitness:3101}}}] unless entity @e[type=alexscaves:extinction_spear] unless entity @e[type=alexscaves:dinosaur_spirit] unless entity @e[type=minecraft:item,x=1024,y=145,z=1024,dx=63,dy=100,dz=31] unless data entity TestClient Inventory[{Slot:0b}].components."minecraft:enchantments"."alexscaves:plummeting_flight" run say FERRY_PLAIN_REAL_MARKED_SPEAR_RETURNED
+expect \bFERRY_PLAIN_REAL_MARKED_SPEAR_RETURNED$
+cmd data get entity @e[tag=ferry_plain_target,limit=1] Pos
+expect following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$
+cmd data get entity @e[tag=ferry_plain_control,limit=1] Pos
+expect following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd tp TestClient 1065.5 150 1032.5 0 0
+client wait_position {"pos":[1065.5,150,1032.5],"tolerance":0.2}
+client wait_chunks
+cmd item replace entity TestClient hotbar.2 with minecraft:iron_golem_spawn_egg[minecraft:custom_data={FerryWitness:3113}]
+client hotbar_select {"slot":2}
+cmd execute if data entity TestClient Inventory[{Slot:2b,id:"minecraft:iron_golem_spawn_egg",count:1,components:{"minecraft:custom_data":{FerryWitness:3113}}}] unless entity @e[type=minecraft:iron_golem,x=1067,y=149,z=1031,dx=2,dy=4,dz=2] run say FERRY_ENCHANTED_TARGET_EGG_PREIMAGE
+expect \bFERRY_ENCHANTED_TARGET_EGG_PREIMAGE$
+client look_at {"pos":[1068.5,149.99,1032.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1068,149,1032],"face":"up"}}
+client use {"ticks":1}
+client wait_ticks {"ticks":3}
+cmd execute if entity @e[type=minecraft:iron_golem,x=1067,y=149,z=1031,dx=2,dy=4,dz=2]
+expect ^Test passed\. Count: 1$
+cmd tag @e[type=minecraft:iron_golem,x=1067,y=149,z=1031,dx=2,dy=4,dz=2] add ferry_enchanted_target
+cmd data merge entity @e[tag=ferry_enchanted_target,limit=1] {NoAI:1b,PersistenceRequired:1b}
+cmd execute if entity @e[tag=ferry_enchanted_target,nbt={Health:100f,NoAI:1b}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{FerryWitness:3113}}}] unless entity @e[type=minecraft:item,x=1024,y=145,z=1024,dx=63,dy=100,dz=31] run say FERRY_ENCHANTED_TARGET_REAL_EGG_PAID
+expect \bFERRY_ENCHANTED_TARGET_REAL_EGG_PAID$
+cmd data get entity @e[tag=ferry_enchanted_target,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=ferry_enchanted_target,limit=1] Pos
+expect following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$
+cmd tp TestClient 1065.5 150 1040.5 0 0
+client wait_position {"pos":[1065.5,150,1040.5],"tolerance":0.2}
+client wait_chunks
+cmd item replace entity TestClient hotbar.2 with minecraft:iron_golem_spawn_egg[minecraft:custom_data={FerryWitness:3114}]
+client hotbar_select {"slot":2}
+cmd execute if data entity TestClient Inventory[{Slot:2b,id:"minecraft:iron_golem_spawn_egg",count:1,components:{"minecraft:custom_data":{FerryWitness:3114}}}] unless entity @e[type=minecraft:iron_golem,x=1067,y=149,z=1039,dx=2,dy=4,dz=2] run say FERRY_ENCHANTED_CONTROL_EGG_PREIMAGE
+expect \bFERRY_ENCHANTED_CONTROL_EGG_PREIMAGE$
+client look_at {"pos":[1068.5,149.99,1040.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1068,149,1040],"face":"up"}}
+client use {"ticks":1}
+client wait_ticks {"ticks":3}
+cmd execute if entity @e[type=minecraft:iron_golem,x=1067,y=149,z=1039,dx=2,dy=4,dz=2]
+expect ^Test passed\. Count: 1$
+cmd tag @e[type=minecraft:iron_golem,x=1067,y=149,z=1039,dx=2,dy=4,dz=2] add ferry_enchanted_control
+cmd data merge entity @e[tag=ferry_enchanted_control,limit=1] {NoAI:1b,PersistenceRequired:1b}
+cmd execute if entity @e[tag=ferry_enchanted_control,nbt={Health:100f,NoAI:1b}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{FerryWitness:3114}}}] unless entity @e[type=minecraft:item,x=1024,y=145,z=1024,dx=63,dy=100,dz=31] run say FERRY_ENCHANTED_CONTROL_REAL_EGG_PAID
+expect \bFERRY_ENCHANTED_CONTROL_REAL_EGG_PAID$
+cmd data get entity @e[tag=ferry_enchanted_control,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=ferry_enchanted_control,limit=1] Pos
+expect following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$
+cmd tp TestClient 1062.5 150 1032.5 -90 0
+client wait_position {"pos":[1062.5,150,1032.5],"tolerance":0.2}
+client wait_chunks
+cmd item replace entity TestClient hotbar.1 with alexscaves:extinction_spear[minecraft:damage=19,minecraft:custom_data={FerryWitness:3102}]
+client hotbar_select {"slot":1}
+cmd enchant TestClient alexscaves:plummeting_flight 3
+cmd execute if block 1072 150 1036 minecraft:air if block 1072 151 1036 minecraft:air if block 1072 152 1036 minecraft:air if block 1072 153 1036 minecraft:air if block 1072 154 1036 minecraft:air if block 1072 155 1036 minecraft:air if block 1072 156 1036 minecraft:air if block 1072 157 1036 minecraft:air if block 1072 158 1036 minecraft:air if block 1072 159 1036 minecraft:air if block 1072 160 1036 minecraft:air if block 1072 161 1036 minecraft:air if block 1072 162 1036 minecraft:air if block 1072 163 1036 minecraft:air if block 1072 164 1036 minecraft:air if block 1072 165 1036 minecraft:air if block 1072 166 1036 minecraft:air if block 1072 167 1036 minecraft:air if block 1072 168 1036 minecraft:air if block 1072 169 1036 minecraft:air if block 1072 170 1036 minecraft:air if block 1072 171 1036 minecraft:air if block 1072 172 1036 minecraft:air if block 1072 173 1036 minecraft:air if block 1072 174 1036 minecraft:air if block 1072 175 1036 minecraft:air if block 1072 176 1036 minecraft:air if block 1072 177 1036 minecraft:air if block 1072 178 1036 minecraft:air if block 1072 179 1036 minecraft:air if block 1072 180 1036 minecraft:air if block 1072 181 1036 minecraft:air if block 1072 182 1036 minecraft:air if block 1072 183 1036 minecraft:air if blocks 1067 150 1031 1067 183 1031 1072 150 1036 all if blocks 1067 150 1032 1067 183 1032 1072 150 1036 all if blocks 1067 150 1033 1067 183 1033 1072 150 1036 all if blocks 1068 150 1031 1068 183 1031 1072 150 1036 all if blocks 1068 150 1032 1068 183 1032 1072 150 1036 all if blocks 1068 150 1033 1068 183 1033 1072 150 1036 all if blocks 1069 150 1031 1069 183 1031 1072 150 1036 all if blocks 1069 150 1032 1069 183 1032 1072 150 1036 all if blocks 1069 150 1033 1069 183 1033 1072 150 1036 all run say FERRY_ENCHANTED_ACTUAL_OPEN_SHAFT_BEFORE
+expect \bFERRY_ENCHANTED_ACTUAL_OPEN_SHAFT_BEFORE$
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"alexscaves:extinction_spear",count:1,components:{"minecraft:damage":19,"minecraft:custom_data":{FerryWitness:3102}}}] if entity @e[tag=ferry_enchanted_target,nbt={Health:100f,NoAI:1b}] if entity @e[tag=ferry_enchanted_control,nbt={Health:100f,NoAI:1b}] unless entity @e[type=alexscaves:extinction_spear] unless entity @e[type=alexscaves:dinosaur_spirit] if data entity TestClient Inventory[{Slot:1b,components:{"minecraft:enchantments":{"alexscaves:plummeting_flight":3}}}] run say FERRY_ENCHANTED_REAL_MARKED_SPEAR_PREIMAGE
+expect \bFERRY_ENCHANTED_REAL_MARKED_SPEAR_PREIMAGE$
+cmd data get entity TestClient Inventory[{Slot:1b}].components."minecraft:enchantments"
+expect following entity data: \{.*alexscaves:plummeting_flight.*3.*\}$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=ferry_enchanted_target,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=ferry_enchanted_target,limit=1] Pos
+expect following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$
+cmd data get entity @e[tag=ferry_enchanted_control,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=ferry_enchanted_control,limit=1] Pos
+expect following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$
+client look_at {"pos":[1068.5,151.35,1032.5]}
+client-step 25 use {"phase":"hold","ticks":24}
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @e[type=alexscaves:dinosaur_spirit]
+expect ^Test passed\. Count: 3$
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"alexscaves:extinction_spear",count:1,components:{"minecraft:damage":19,"minecraft:custom_data":{FerryWitness:3102}}}] if entity @e[tag=ferry_enchanted_target,nbt={Health:100f}] if data entity TestClient Inventory[{Slot:1b,components:{"minecraft:enchantments":{"alexscaves:plummeting_flight":3}}}] run say FERRY_ENCHANTED_REAL_CHARGED_PREIMAGE
+expect \bFERRY_ENCHANTED_REAL_CHARGED_PREIMAGE$
+cmd execute unless entity @e[type=alexscaves:dinosaur_spirit,x=1067,y=149,z=1030,dx=3,dy=90,dz=5]
+expect ^Test passed$
+client-step 1 use {"phase":"release"}
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{FerryWitness:3102}}}] if entity @e[type=alexscaves:extinction_spear] run say FERRY_ENCHANTED_REAL_THROW_DEBIT
+expect \bFERRY_ENCHANTED_REAL_THROW_DEBIT$
+cmd execute if entity @e[type=alexscaves:extinction_spear]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=alexscaves:extinction_spear,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd execute if entity @e[type=alexscaves:dinosaur_spirit,x=1067,y=149,z=1030,dx=3,dy=90,dz=5]
+expect ^(?:Test failed|Test passed\. Count: 1)$
+cmd data get entity @e[tag=ferry_enchanted_target,limit=1] Pos
+expect following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$
+tick 1
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @e[type=alexscaves:dinosaur_spirit,x=1067,y=149,z=1030,dx=3,dy=90,dz=5]
+expect ^(?:Test failed|Test passed\. Count: 1)$
+cmd data get entity @e[tag=ferry_enchanted_target,limit=1] Pos
+expect following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$
+tick 1
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @e[type=alexscaves:dinosaur_spirit,x=1067,y=149,z=1030,dx=3,dy=90,dz=5]
+expect ^(?:Test failed|Test passed\. Count: 1)$
+cmd data get entity @e[tag=ferry_enchanted_target,limit=1] Pos
+expect following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$
+tick 1
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @e[type=alexscaves:dinosaur_spirit,x=1067,y=149,z=1030,dx=3,dy=90,dz=5]
+expect ^(?:Test failed|Test passed\. Count: 1)$
+cmd data get entity @e[tag=ferry_enchanted_target,limit=1] Pos
+expect following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$
+tick 1
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @e[type=alexscaves:dinosaur_spirit,x=1067,y=149,z=1030,dx=3,dy=90,dz=5]
+expect ^(?:Test failed|Test passed\. Count: 1)$
+cmd data get entity @e[tag=ferry_enchanted_target,limit=1] Pos
+expect following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$
+tick 1
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @e[type=alexscaves:dinosaur_spirit,x=1067,y=149,z=1030,dx=3,dy=90,dz=5]
+expect ^(?:Test failed|Test passed\. Count: 1)$
+cmd data get entity @e[tag=ferry_enchanted_target,limit=1] Pos
+expect following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$
+tick 1
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @e[type=alexscaves:dinosaur_spirit,x=1067,y=149,z=1030,dx=3,dy=90,dz=5]
+expect ^(?:Test failed|Test passed\. Count: 1)$
+cmd data get entity @e[tag=ferry_enchanted_target,limit=1] Pos
+expect following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$
+tick 1
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @e[type=alexscaves:dinosaur_spirit,x=1067,y=149,z=1030,dx=3,dy=90,dz=5]
+expect ^(?:Test failed|Test passed\. Count: 1)$
+cmd data get entity @e[tag=ferry_enchanted_target,limit=1] Pos
+expect following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$
+cmd execute if entity @e[type=alexscaves:dinosaur_spirit,x=1067,y=149,z=1030,dx=3,dy=90,dz=5]
+expect ^Test passed\. Count: 1$
+cmd tag @e[type=alexscaves:dinosaur_spirit,x=1067,y=149,z=1030,dx=3,dy=90,dz=5] add ferry_enchanted_spirit
+cmd execute if entity @e[tag=ferry_enchanted_target,nbt=!{Health:100f}] if entity @e[tag=ferry_enchanted_spirit] if entity @e[tag=ferry_enchanted_control,nbt={Health:100f}] run say FERRY_ENCHANTED_ACTUAL_HIT_ONE_SPIRIT
+expect \bFERRY_ENCHANTED_ACTUAL_HIT_ONE_SPIRIT$
+cmd data get entity @e[tag=ferry_enchanted_target,limit=1]
+expect following entity data: \{.*\}$
+cmd data get entity @e[tag=ferry_enchanted_control,limit=1]
+expect following entity data: \{.*\}$
+cmd data get entity @e[tag=ferry_enchanted_spirit,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=ferry_enchanted_spirit,limit=1] Pos
+expect following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$
+cmd data get entity @e[tag=ferry_enchanted_target,limit=1]
+expect following entity data: \{.*\}$
+tick 1
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd data get entity @e[tag=ferry_enchanted_spirit,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=ferry_enchanted_spirit,limit=1] Pos
+expect following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$
+cmd data get entity @e[tag=ferry_enchanted_target,limit=1]
+expect following entity data: \{.*\}$
+tick 10
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd data get entity @e[tag=ferry_enchanted_spirit,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=ferry_enchanted_spirit,limit=1] Pos
+expect following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$
+cmd data get entity @e[tag=ferry_enchanted_target,limit=1]
+expect following entity data: \{.*\}$
+tick 10
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd data get entity @e[tag=ferry_enchanted_spirit,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=ferry_enchanted_spirit,limit=1] Pos
+expect following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$
+cmd data get entity @e[tag=ferry_enchanted_target,limit=1]
+expect following entity data: \{.*\}$
+tick 25
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd data get entity @e[tag=ferry_enchanted_spirit,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=ferry_enchanted_spirit,limit=1] Pos
+expect following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$
+cmd data get entity @e[tag=ferry_enchanted_target,limit=1]
+expect following entity data: \{.*\}$
+tick 1
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd data get entity @e[tag=ferry_enchanted_spirit,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=ferry_enchanted_spirit,limit=1] Pos
+expect following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$
+cmd data get entity @e[tag=ferry_enchanted_target,limit=1]
+expect following entity data: \{.*\}$
+tick 1
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd data get entity @e[tag=ferry_enchanted_spirit,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=ferry_enchanted_spirit,limit=1] Pos
+expect following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$
+cmd data get entity @e[tag=ferry_enchanted_target,limit=1]
+expect following entity data: \{.*\}$
+tick 1
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd data get entity @e[tag=ferry_enchanted_spirit,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=ferry_enchanted_spirit,limit=1] Pos
+expect following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$
+cmd data get entity @e[tag=ferry_enchanted_target,limit=1]
+expect following entity data: \{.*\}$
+tick 1
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd data get entity @e[tag=ferry_enchanted_spirit,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=ferry_enchanted_spirit,limit=1] Pos
+expect following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$
+cmd data get entity @e[tag=ferry_enchanted_target,limit=1]
+expect following entity data: \{.*\}$
+tick 1
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd data get entity @e[tag=ferry_enchanted_spirit,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=ferry_enchanted_spirit,limit=1] Pos
+expect following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$
+cmd data get entity @e[tag=ferry_enchanted_target,limit=1]
+expect following entity data: \{.*\}$
+tick 1
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd data get entity @e[tag=ferry_enchanted_spirit,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=ferry_enchanted_spirit,limit=1] Pos
+expect following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$
+cmd data get entity @e[tag=ferry_enchanted_target,limit=1]
+expect following entity data: \{.*\}$
+tick 1
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd data get entity @e[tag=ferry_enchanted_spirit,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=ferry_enchanted_spirit,limit=1] Pos
+expect following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$
+cmd data get entity @e[tag=ferry_enchanted_target,limit=1]
+expect following entity data: \{.*\}$
+tick 1
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd data get entity @e[tag=ferry_enchanted_spirit,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=ferry_enchanted_spirit,limit=1] Pos
+expect following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$
+cmd data get entity @e[tag=ferry_enchanted_target,limit=1]
+expect following entity data: \{.*\}$
+tick 1
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd data get entity @e[tag=ferry_enchanted_spirit,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=ferry_enchanted_spirit,limit=1] Pos
+expect following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$
+cmd data get entity @e[tag=ferry_enchanted_target,limit=1]
+expect following entity data: \{.*\}$
+cmd execute if entity @e[tag=ferry_enchanted_spirit] if entity @e[tag=ferry_enchanted_target,nbt=!{Health:100f}] if entity @e[tag=ferry_enchanted_control,nbt={Health:100f}] run say FERRY_ENCHANTED_ACTUAL_CARRY_AND_FADE_TRACKED
+expect \bFERRY_ENCHANTED_ACTUAL_CARRY_AND_FADE_TRACKED$
+cmd data get entity @e[tag=ferry_enchanted_control,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=ferry_enchanted_control,limit=1] Pos
+expect following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$
+cmd data get entity @e[tag=ferry_enchanted_control,limit=1] Health
+expect following entity data: [0-9.]+f$
+tick 1
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @e[tag=ferry_enchanted_spirit]
+expect ^(?:Test failed|Test passed\. Count: 1)$
+cmd data get entity @e[tag=ferry_enchanted_target,limit=1] Pos
+expect following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$
+tick 1
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @e[tag=ferry_enchanted_spirit]
+expect ^(?:Test failed|Test passed\. Count: 1)$
+cmd data get entity @e[tag=ferry_enchanted_target,limit=1] Pos
+expect following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$
+tick 1
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @e[tag=ferry_enchanted_spirit]
+expect ^(?:Test failed|Test passed\. Count: 1)$
+cmd data get entity @e[tag=ferry_enchanted_target,limit=1] Pos
+expect following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$
+tick 1
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @e[tag=ferry_enchanted_spirit]
+expect ^(?:Test failed|Test passed\. Count: 1)$
+cmd data get entity @e[tag=ferry_enchanted_target,limit=1] Pos
+expect following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$
+tick 1
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @e[tag=ferry_enchanted_spirit]
+expect ^(?:Test failed|Test passed\. Count: 1)$
+cmd data get entity @e[tag=ferry_enchanted_target,limit=1] Pos
+expect following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$
+tick 1
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @e[tag=ferry_enchanted_spirit]
+expect ^(?:Test failed|Test passed\. Count: 1)$
+cmd data get entity @e[tag=ferry_enchanted_target,limit=1] Pos
+expect following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$
+tick 1
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @e[tag=ferry_enchanted_spirit]
+expect ^(?:Test failed|Test passed\. Count: 1)$
+cmd data get entity @e[tag=ferry_enchanted_target,limit=1] Pos
+expect following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$
+tick 1
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @e[tag=ferry_enchanted_spirit]
+expect ^(?:Test failed|Test passed\. Count: 1)$
+cmd data get entity @e[tag=ferry_enchanted_target,limit=1] Pos
+expect following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$
+tick 1
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @e[tag=ferry_enchanted_spirit]
+expect ^(?:Test failed|Test passed\. Count: 1)$
+cmd data get entity @e[tag=ferry_enchanted_target,limit=1] Pos
+expect following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$
+tick 1
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @e[tag=ferry_enchanted_spirit]
+expect ^(?:Test failed|Test passed\. Count: 1)$
+cmd data get entity @e[tag=ferry_enchanted_target,limit=1] Pos
+expect following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$
+tick 1
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @e[tag=ferry_enchanted_spirit]
+expect ^(?:Test failed|Test passed\. Count: 1)$
+cmd data get entity @e[tag=ferry_enchanted_target,limit=1] Pos
+expect following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$
+tick 1
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute unless entity @e[tag=ferry_enchanted_spirit] unless entity @e[type=alexscaves:dinosaur_spirit,x=1067,y=149,z=1030,dx=3,dy=90,dz=5] if entity @e[tag=ferry_enchanted_target] if entity @e[tag=ferry_enchanted_control,nbt={Health:100f}] run say FERRY_ENCHANTED_ACTUAL_EXPIRED_ONE_TARGET
+expect \bFERRY_ENCHANTED_ACTUAL_EXPIRED_ONE_TARGET$
+cmd data get entity @e[tag=ferry_enchanted_target,limit=1]
+expect following entity data: \{.*\}$
+cmd data get entity @e[tag=ferry_enchanted_control,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=ferry_enchanted_control,limit=1] Pos
+expect following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$
+cmd data get entity @e[tag=ferry_enchanted_control,limit=1] Health
+expect following entity data: [0-9.]+f$
+tick 20
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if block 1072 150 1036 minecraft:air if block 1072 151 1036 minecraft:air if block 1072 152 1036 minecraft:air if block 1072 153 1036 minecraft:air if block 1072 154 1036 minecraft:air if block 1072 155 1036 minecraft:air if block 1072 156 1036 minecraft:air if block 1072 157 1036 minecraft:air if block 1072 158 1036 minecraft:air if block 1072 159 1036 minecraft:air if block 1072 160 1036 minecraft:air if block 1072 161 1036 minecraft:air if block 1072 162 1036 minecraft:air if block 1072 163 1036 minecraft:air if block 1072 164 1036 minecraft:air if block 1072 165 1036 minecraft:air if block 1072 166 1036 minecraft:air if block 1072 167 1036 minecraft:air if block 1072 168 1036 minecraft:air if block 1072 169 1036 minecraft:air if block 1072 170 1036 minecraft:air if block 1072 171 1036 minecraft:air if block 1072 172 1036 minecraft:air if block 1072 173 1036 minecraft:air if block 1072 174 1036 minecraft:air if block 1072 175 1036 minecraft:air if block 1072 176 1036 minecraft:air if block 1072 177 1036 minecraft:air if block 1072 178 1036 minecraft:air if block 1072 179 1036 minecraft:air if block 1072 180 1036 minecraft:air if block 1072 181 1036 minecraft:air if block 1072 182 1036 minecraft:air if block 1072 183 1036 minecraft:air if blocks 1067 150 1031 1067 183 1031 1072 150 1036 all if blocks 1067 150 1032 1067 183 1032 1072 150 1036 all if blocks 1067 150 1033 1067 183 1033 1072 150 1036 all if blocks 1068 150 1031 1068 183 1031 1072 150 1036 all if blocks 1068 150 1032 1068 183 1032 1072 150 1036 all if blocks 1068 150 1033 1068 183 1033 1072 150 1036 all if blocks 1069 150 1031 1069 183 1031 1072 150 1036 all if blocks 1069 150 1032 1069 183 1032 1072 150 1036 all if blocks 1069 150 1033 1069 183 1033 1072 150 1036 all run say FERRY_ENCHANTED_ACTUAL_OPEN_SHAFT_AFTER
+expect \bFERRY_ENCHANTED_ACTUAL_OPEN_SHAFT_AFTER$
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"alexscaves:extinction_spear",count:1,components:{"minecraft:damage":20,"minecraft:custom_data":{FerryWitness:3102}}}] unless entity @e[type=alexscaves:extinction_spear] unless entity @e[type=alexscaves:dinosaur_spirit] unless entity @e[type=minecraft:item,x=1024,y=145,z=1024,dx=63,dy=100,dz=31] if data entity TestClient Inventory[{Slot:1b,components:{"minecraft:enchantments":{"alexscaves:plummeting_flight":3}}}] run say FERRY_ENCHANTED_REAL_MARKED_SPEAR_RETURNED
+expect \bFERRY_ENCHANTED_REAL_MARKED_SPEAR_RETURNED$
+cmd data get entity TestClient Inventory[{Slot:1b}].components."minecraft:enchantments"
+expect following entity data: \{.*alexscaves:plummeting_flight.*3.*\}$
+cmd data get entity @e[tag=ferry_enchanted_target,limit=1] Pos
+expect following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$
+cmd data get entity @e[tag=ferry_enchanted_control,limit=1] Pos
+expect following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd execute if entity @e[tag=ferry_plain_target]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @e[tag=ferry_plain_control]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @e[tag=ferry_enchanted_target]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @e[tag=ferry_enchanted_control]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @e[type=minecraft:iron_golem,x=1024,y=145,z=1024,dx=63,dy=100,dz=31]
+expect ^Test passed\. Count: 4$
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:extinction_spear",count:1,components:{"minecraft:damage":20,"minecraft:custom_data":{FerryWitness:3101}}}] if data entity TestClient Inventory[{Slot:1b,id:"alexscaves:extinction_spear",count:1,components:{"minecraft:damage":20,"minecraft:custom_data":{FerryWitness:3102}}}] unless data entity TestClient Inventory[2] unless entity @e[type=alexscaves:dinosaur_spirit] unless entity @e[type=alexscaves:extinction_spear] unless entity @e[type=minecraft:item,x=1024,y=145,z=1024,dx=63,dy=100,dz=31] unless data entity TestClient Inventory[{Slot:0b}].components."minecraft:enchantments"."alexscaves:plummeting_flight" if data entity TestClient Inventory[{Slot:1b,components:{"minecraft:enchantments":{"alexscaves:plummeting_flight":3}}}] run say FERRY_WARM_TWO_REAL_PAID_SPEARS
+expect \bFERRY_WARM_TWO_REAL_PAID_SPEARS$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd data get entity @e[tag=ferry_plain_target,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=ferry_plain_target,limit=1] Pos
+expect following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$
+cmd data get entity @e[tag=ferry_plain_control,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=ferry_plain_control,limit=1] Pos
+expect following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$
+cmd data get entity @e[tag=ferry_enchanted_target,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=ferry_enchanted_target,limit=1] Pos
+expect following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$
+cmd data get entity @e[tag=ferry_enchanted_control,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=ferry_enchanted_control,limit=1] Pos
+expect following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect following entity data: \[\{.*\}\]$
+client disconnect
+restart
+cmd forceload add 1024 1024 1087 1055
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd execute if loaded 1036 150 1032 if loaded 1068 150 1032 run say FERRY_COLD_ARENA_LOADED
+expect \bFERRY_COLD_ARENA_LOADED$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect following entity data: \[\{.*\}\]$
+cmd data get entity @e[tag=ferry_plain_target,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=ferry_plain_target,limit=1] Pos
+expect following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$
+cmd data get entity @e[tag=ferry_plain_target,limit=1] Health
+expect following entity data: [0-9.]+f$
+cmd data get entity @e[tag=ferry_plain_control,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=ferry_plain_control,limit=1] Pos
+expect following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$
+cmd data get entity @e[tag=ferry_plain_control,limit=1] Health
+expect following entity data: [0-9.]+f$
+cmd data get entity @e[tag=ferry_enchanted_target,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=ferry_enchanted_target,limit=1] Pos
+expect following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$
+cmd data get entity @e[tag=ferry_enchanted_target,limit=1] Health
+expect following entity data: [0-9.]+f$
+cmd data get entity @e[tag=ferry_enchanted_control,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=ferry_enchanted_control,limit=1] Pos
+expect following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$
+cmd data get entity @e[tag=ferry_enchanted_control,limit=1] Health
+expect following entity data: [0-9.]+f$
+cmd execute if entity @e[tag=ferry_plain_target]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @e[tag=ferry_plain_control]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @e[tag=ferry_enchanted_target]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @e[tag=ferry_enchanted_control]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @e[type=minecraft:iron_golem,x=1024,y=145,z=1024,dx=63,dy=100,dz=31]
+expect ^Test passed\. Count: 4$
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:extinction_spear",count:1,components:{"minecraft:damage":20,"minecraft:custom_data":{FerryWitness:3101}}}] if data entity TestClient Inventory[{Slot:1b,id:"alexscaves:extinction_spear",count:1,components:{"minecraft:damage":20,"minecraft:custom_data":{FerryWitness:3102}}}] unless data entity TestClient Inventory[2] unless entity @e[type=alexscaves:dinosaur_spirit] unless entity @e[type=alexscaves:extinction_spear] unless entity @e[type=minecraft:item,x=1024,y=145,z=1024,dx=63,dy=100,dz=31] if entity @e[tag=ferry_plain_target] if entity @e[tag=ferry_plain_control,nbt={Health:100f}] if entity @e[tag=ferry_enchanted_target] if entity @e[tag=ferry_enchanted_control,nbt={Health:100f}] unless data entity TestClient Inventory[{Slot:0b}].components."minecraft:enchantments"."alexscaves:plummeting_flight" if data entity TestClient Inventory[{Slot:1b,components:{"minecraft:enchantments":{"alexscaves:plummeting_flight":3}}}] run say FERRY_COLD_TWO_REAL_PAID_SPEARS_AND_SAME_LANES
+expect \bFERRY_COLD_TWO_REAL_PAID_SPEARS_AND_SAME_LANES$
+client disconnect
+stop

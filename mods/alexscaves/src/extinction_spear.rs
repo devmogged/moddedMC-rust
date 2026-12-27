@@ -297,6 +297,22 @@ fn length(v: [f64; 3]) -> f64 {
     v.into_iter().map(|part| part * part).sum::<f64>().sqrt()
 }
 
+fn ferry_velocity_after_move(motion: [f64; 3], level: i32) -> [f64; 3] {
+    let mut next = motion.map(|part| part * f64::from(0.9_f32));
+    next[1] += 0.03 + f64::from(0.005_f32 * level as f32);
+    next
+}
+
+fn advance_ferry(actor: Entity<'_>, motion: &mut [f64; 3], level: i32) -> Option<[f64; 3]> {
+    // Move with the preceding velocity, then apply the released damping
+    // and ascent. The existing spectral carrier has no physical collision;
+    // this is the open-air path, not a replacement for the released body.
+    actor.move_by(*motion);
+    let moved = actor.view()?.position;
+    *motion = ferry_velocity_after_move(*motion, level);
+    Some(moved)
+}
+
 fn tick(event: &Event<'_>, spirit: &mut Spirit) -> bool {
     let (world, actor) = (event.world, event.actor.entity);
     let (Some(view), Ok(entities), Ok(mobs)) = (actor.view(), entities::require(), mobs::require())
@@ -312,6 +328,14 @@ fn tick(event: &Event<'_>, spirit: &mut Spirit) -> bool {
     }
     if spirit.fading {
         spirit.fade = spirit.fade.saturating_sub(1);
+        if owner.is_some()
+            && let Ability::Ferry { level, .. } = &spirit.ability
+        {
+            // The released winged spirit continues ascending during its
+            // terminal fade, but an expired carry never lifts the target.
+            return spirit.fade != 0
+                && advance_ferry(actor, &mut spirit.motion, *level).is_some();
+        }
         actor.set_position(std::array::from_fn(|i| position[i] + spirit.motion[i]));
         return spirit.fade != 0;
     }
@@ -394,15 +418,18 @@ fn tick(event: &Event<'_>, spirit: &mut Spirit) -> bool {
             level,
             since,
         } => {
+            let Some(moved) = advance_ferry(actor, &mut spirit.motion, *level) else {
+                return false;
+            };
             let target = mobs.by_uuid(world, &target.map(i8::cast_unsigned));
             if i32::from(*since) >= 40 + *level * 5 || target.is_none() {
                 spirit.fading = true;
             } else if let Some(target) = target {
-                ents_carry(entities, world, target, position);
+                // The released carry uses the spirit's actual position
+                // after that tick's motion, not its previous origin.
+                ents_carry(entities, world, target, moved);
                 *since += 1;
             }
-            spirit.motion[1] += 0.03 + f64::from(*level as f32 * 0.005);
-            actor.set_position(std::array::from_fn(|i| position[i] + spirit.motion[i]));
         }
     }
     spirit.fade = spirit.fade.saturating_add(1).min(10);
@@ -481,6 +508,28 @@ mod tests {
             assert_eq!(read.actor, SPIRIT);
             assert_eq!(read.owner.unwrap().map(i8::cast_unsigned), uuid);
         }
+    }
+
+    #[test]
+    fn ferry_moves_before_damping_and_uses_the_released_f32_coefficients() {
+        let mut low = [0.0; 3];
+        let mut high = [0.0; 3];
+        let mut low_rise = 0.0;
+        let mut high_rise = 0.0;
+        for _ in 0..40 {
+            low_rise += low[1];
+            low = ferry_velocity_after_move(low, 0);
+        }
+        for _ in 0..55 {
+            high_rise += high[1];
+            high = ferry_velocity_after_move(high, 3);
+        }
+        assert!((low_rise - 9.044_341_150_181_669).abs() < 1e-10);
+        assert!((high_rise - 20.263_690_704_698_313).abs() < 1e-10);
+        let first = ferry_velocity_after_move([0.0; 3], 3);
+        assert_eq!(first, [0.0, 0.03 + f64::from(0.005_f32 * 3.0), 0.0]);
+        let second = ferry_velocity_after_move(first, 3);
+        assert_eq!(second[1], first[1] * f64::from(0.9_f32) + first[1]);
     }
 
     #[test]
