@@ -1,4 +1,4 @@
-"""Check the actual add/remove/add frames received for one incremental book unlock (Java 26.3).
+"""Check the actual add/remove/add frames received for one incremental book unlock (Java 26.3 or 26.4.1).
 
 The input file is produced by moddedmc-bot's existing packet-fence capture. This proves
 the payload sequence was received, not the client's rendered UI. Entry fields beyond
@@ -53,8 +53,7 @@ def describe_event(kind, payload, phase, add):
 def collect(capture, registry, *, segmented=False):
     if len(capture) > MAX_WINDOW:
         raise ValueError("capture exceeds the bot's 32 MiB limit")
-    if registry["version"] != 777:
-        raise ValueError("this check is for Java 26.3 protocol 777")
+    startup_display(registry)
     ids = registry["clientbound"]["play"]
     add, remove = ids["recipe_book_add"], ids["recipe_book_remove"]
     sequence = []
@@ -152,10 +151,19 @@ def verify(capture, registry, *, segmented=False, initialized=False):
     return display_id
 
 
-# Pinned 26.3 stock recipe catalog: vanilla_crafting_displays() ID 228 is
-# minecraft:crafting_table. Its compact recipes/decorations/crafting_table
-# advancement awards it on the Tick criterion unlock_right_away.
-CRAFTING_TABLE_DISPLAY = 228
+# Pinned stock catalogs: vanilla_crafting_displays() assigns the exact
+# minecraft:crafting_table ID in each supported packet-registry version.
+# Its compact advancement grants it on Tick (unlock_right_away).
+# Engine 283a0a10 (26.3) recipes blob 18ccbf21: 228.
+# Engine 86539027 (26.4.1) recipes blob 5dd762eb: 233.
+CRAFTING_TABLE_DISPLAYS = {777: 228, 778: 233}
+
+
+def startup_display(registry):
+    version = registry.get("version")
+    if type(version) is not int or version not in CRAFTING_TABLE_DISPLAYS:
+        raise ValueError("this check supports only packet-registry versions 777 (Java 26.3) and 778 (Java 26.4.1)")
+    return CRAFTING_TABLE_DISPLAYS[version]
 
 
 def verify_windows(initial_capture, command_capture, registry):
@@ -172,7 +180,7 @@ def verify_windows(initial_capture, command_capture, registry):
         raise ValueError(f"expected a distinct full replacement and incremental startup grant: {details}")
     count, full_entries = full_body_entries(full[0], details)
     grant_id, grant_kind, grant_entry = normalized_entry(grants[0])
-    if (grant_id, grant_kind) != (CRAFTING_TABLE_DISPLAY, 1):
+    if (grant_id, grant_kind) != (startup_display(registry), 1):
         raise ValueError(f"unexpected startup recipe grant: {details}")
     unique_entry(full_entries, grant_entry, "crafting-table startup grant")
     # The second real fence retains only the active command interval. No
