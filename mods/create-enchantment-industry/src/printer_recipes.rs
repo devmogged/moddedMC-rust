@@ -19,7 +19,7 @@ use serde_json::Value as Json;
 type Tag = HashMap<String, Value>;
 use crate::{
     recipe_data::{Ingredient, UNITS_PER_MB, canonical},
-    release_machine_recipes::{self, RECIPE_TYPE},
+    release_machine_recipes,
 };
 static RESOURCES: OnceLock<Resources> = OnceLock::new();
 static STACKS: OnceLock<ItemStacks> = OnceLock::new();
@@ -97,13 +97,6 @@ impl PrintSound {
     }
 }
 
-fn empty_nbt(value: Option<&Json>) -> bool {
-    value.is_none_or(|value| {
-        value.as_object().is_some_and(|obj| obj.is_empty())
-            || value.as_str().is_some_and(|s| s.trim() == "{}")
-    })
-}
-
 fn id(stack: &Tag) -> Option<&str> {
     let Value::String(id) = stack.get("id")? else {
         return None;
@@ -113,18 +106,12 @@ fn id(stack: &Tag) -> Option<&str> {
 
 impl Recipe {
     fn parse(value: &Json) -> Option<Self> {
-        if value.get("type")?.as_str()? != RECIPE_TYPE
-            || value.get("fabric:load_conditions").is_some()
-            || value.get("neoforge:conditions").is_some()
-            || value.get("conditions").is_some()
-        {
-            return None;
-        }
+        let envelope = release_machine_recipes::native_legacy_printing(value)?;
         let mut items = Vec::new();
         let mut fluid = None;
-        for ingredient in value.get("ingredients")?.as_array()? {
+        for ingredient in envelope.ingredients()? {
             if ingredient.get("fluid").is_some() || ingredient.get("fluidTag").is_some() {
-                if fluid.is_some() || !empty_nbt(ingredient.get("nbt")) {
+                if fluid.is_some() || !release_machine_recipes::native_legacy_nbt_empty(ingredient.get("nbt")) {
                     return None;
                 }
                 let amount = ingredient.get("amount")?.as_u64()?;
@@ -146,18 +133,9 @@ impl Recipe {
         }
         let [base, template] = <[Ingredient; 2]>::try_from(items).ok()?;
         let (fluid, cost) = fluid?;
-        let [result] = value.get("results")?.as_array()?.as_slice() else {
-            return None;
-        };
-        if !empty_nbt(result.get("nbt")) || result.get("components").is_some() {
-            return None;
-        }
-        let result_id = canonical(result.get("item")?.as_str()?);
-        let count = match result.get("count") {
-            Some(value) => i32::try_from(value.as_i64()?).ok()?,
-            None => 1,
-        };
-        if !(1..=99).contains(&count) || result_id == "minecraft:air" {
+        let (result_id, count) = envelope.result()?;
+        let result_id = canonical(result_id);
+        if result_id == "minecraft:air" {
             return None;
         }
         Some(Self {
@@ -211,4 +189,65 @@ pub(super) fn find(
             .is_some_and(|info| info.count > 0)
     })?;
     Some((recipe.cost, recipe.result.clone(), recipe.sound.clone()))
+}
+
+#[cfg(test)]
+mod native_envelope_tests {
+    use super::*;
+
+    #[test]
+    fn generated_native_recipe_envelopes_preserve_legacy_admission() {
+        let printing = serde_json::json!({
+            "type": "create_enchantment_industry:printing",
+            "ingredients": [{"item": "paper"}, {"item": "book"},
+                {"fluid": "minecraft:water", "amount": 81}],
+            "results": [{"item": "book", "nbt": " {} "}]
+        });
+        let envelope = release_machine_recipes::native_legacy_printing(&printing).unwrap();
+        assert_eq!(
+            envelope.ingredients().unwrap(),
+            printing["ingredients"].as_array().unwrap().as_slice()
+        );
+        assert_eq!(envelope.result(), Some(("book", 1)));
+        for key in ["fabric:load_conditions", "neoforge:conditions", "conditions"] {
+            let mut rejected = printing.clone();
+            rejected[key] = Json::Null;
+            assert!(release_machine_recipes::native_legacy_printing(&rejected).is_none());
+        }
+        for changed in [
+            serde_json::json!({"item": "book", "nbt": {"marked": 1}}),
+            serde_json::json!({"item": "book", "components": {}}),
+            serde_json::json!({"item": "book", "count": 100}),
+            serde_json::json!({"item": "book", "count": 0}),
+            serde_json::json!({"item": "book", "count": 1.5}),
+        ] {
+            let mut rejected = printing.clone();
+            rejected["results"] = serde_json::json!([changed]);
+            assert!(release_machine_recipes::native_legacy_printing(&rejected).unwrap().result().is_none());
+        }
+        assert!(release_machine_recipes::native_legacy_nbt_empty(None));
+        assert!(release_machine_recipes::native_legacy_nbt_empty(Some(&serde_json::json!({}))));
+        assert!(!release_machine_recipes::native_legacy_nbt_empty(Some(&Json::Null)));
+
+        let grinding = serde_json::json!({
+            "type": "create_enchantment_industry:grinding",
+            "ingredients": [{"tag": "minecraft:logs"}],
+            "results": [{"fluid": "create_enchantment_industry:experience", "amount": 162}],
+            "processingTime": 20,
+            "neoforge:conditions": []
+        });
+        let envelope = release_machine_recipes::native_legacy_fluid_recipe(&grinding).unwrap();
+        assert_eq!(envelope.input, &grinding["ingredients"][0]);
+        assert_eq!(envelope.droplets, 162);
+        assert_eq!(envelope.duration(), Some(20));
+        let mut bad = grinding.clone();
+        bad["fabric:load_conditions"] = Json::Null;
+        assert!(release_machine_recipes::native_legacy_fluid_recipe(&bad).is_none());
+        let mut bad = grinding.clone();
+        bad["processingTime"] = serde_json::json!(-1);
+        assert_eq!(release_machine_recipes::native_legacy_fluid_recipe(&bad).unwrap().duration(), None);
+        let mut bad = grinding;
+        bad["results"][0]["nbt"] = serde_json::json!({});
+        assert!(release_machine_recipes::native_legacy_fluid_recipe(&bad).is_none());
+    }
 }

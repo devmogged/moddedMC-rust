@@ -1,5 +1,6 @@
 """Exercise adoption and release changes in real handwritten fixture ports."""
 
+import base64
 import hashlib
 import io
 import json
@@ -3597,6 +3598,268 @@ class ReleasedMachineBooks(unittest.TestCase):
         ):
             with self.assertRaisesRegex(ValueError, "unverified machine serializer"):
                 port_recipes.recipe_serializer_source({static:registration, supplier:allocation}, rules, recipe_type)
+
+class NativeMachineEnvelopesProof(JavaFixture):
+    def test_actual_retained_native_envelopes_keep_prior_serializer_defaults_and_ordinary_regeneration(self):
+        from test_port_fast_tooling import PackModTests
+
+        # A shared byte prefix may end inside a multibyte UTF-8 character.
+        splice, used = port_modules._locked_patch_splice("module-lock.json", b"\xc3\xa9", b"\xc3\xaa", 2)
+        self.assertEqual((splice["offset"], used), (1, 2))
+        self.assertEqual(base64.b64decode(splice["removed_b64"], validate=True), b"\xa9")
+        self.assertEqual(base64.b64decode(splice["inserted_b64"], validate=True), b"\xaa")
+
+        self.compile_fixture({
+            "net/minecraft/resources/ResourceKey": "public class ResourceKey {}",
+            "net/minecraft/core/registries/Registries": """
+                public class Registries {
+                    public static final net.minecraft.resources.ResourceKey RECIPE_SERIALIZER = null;
+                }""",
+            "net/minecraftforge/registries/RegistryObject": "public class RegistryObject {}",
+            "net/minecraftforge/registries/DeferredRegister": """
+                public class DeferredRegister {
+                    public static DeferredRegister create(net.minecraft.resources.ResourceKey key, String name) {
+                        return null;
+                    }
+                    public RegistryObject register(String name, java.util.function.Supplier<
+                            net.minecraft.world.item.crafting.RecipeSerializer> serializer) {
+                        return null;
+                    }
+                }""",
+            "net/minecraft/world/item/crafting/RecipeSerializer": "public interface RecipeSerializer {}",
+            "net/minecraft/world/item/crafting/SimpleCookingSerializer": """
+                public class SimpleCookingSerializer implements RecipeSerializer {
+                    public interface CookieBaker { Object cook(); }
+                    public SimpleCookingSerializer(CookieBaker maker, int defaultTicks) {}
+                }""",
+            "demo/PlainSerializer": """
+                public class PlainSerializer implements net.minecraft.world.item.crafting.RecipeSerializer {
+                    public interface Factory { Object create(); }
+                    public PlainSerializer(Factory factory) {}
+                }""",
+            "demo/CustomerRecipe": "public class CustomerRecipe {}",
+            "demo/Recipes": """
+                import net.minecraft.core.registries.Registries;
+                import net.minecraftforge.registries.DeferredRegister;
+                import net.minecraftforge.registries.RegistryObject;
+                import net.minecraft.world.item.crafting.SimpleCookingSerializer;
+                public class Recipes {
+                    public static final DeferredRegister REGISTRAR =
+                        DeferredRegister.create(Registries.RECIPE_SERIALIZER, "demo");
+                    public static final RegistryObject FURNACE = REGISTRAR.register("furnace",
+                        () -> new SimpleCookingSerializer(CustomerRecipe::new, 100));
+                    public static final RegistryObject PRINTING = REGISTRAR.register("printing",
+                        () -> new PlainSerializer(CustomerRecipe::new));
+                    public static final RegistryObject GRINDING = REGISTRAR.register("grinding",
+                        () -> new PlainSerializer(CustomerRecipe::new));
+                }""",
+        })
+        jar = self.root / "envelopes.jar"
+        def raw(value):
+            return json.dumps(value).encode()
+        with zipfile.ZipFile(jar, "w") as archive:
+            archive.writestr("META-INF/mods.toml", '[[mods]]\nmodId="demo"\nversion="1"\n')
+            for source in sorted(self.root.rglob("*.class")):
+                archive.write(source, source.relative_to(self.root).as_posix())
+            archive.writestr("data/createaddition/recipe/charging.json", raw({
+                "type": "createaddition:charging", "ingredients": [{"item": "minecraft:iron_ingot"}],
+                "results": [{"id": "minecraft:gold_ingot"}], "energy": 10, "max_charge_rate": 1,
+            }))
+            archive.writestr("data/demo/recipe/rolling.json", raw({"type": "demo:rolling"}))
+            archive.writestr("data/demo/tags/item/woods.json", raw({"values": ["demo:oak"]}))
+            archive.writestr("assets/demo/blockstates/oak.json", "{}")
+            archive.writestr("data/" + port_item_maps.FUEL, raw({
+                "values": {"#demo:woods": {"burn_time": 200}}}))
+        release = Release(jar, normalize=False)
+
+        def book(module, family, loader, registration=None):
+            row = dict(rust_module=module, book="Book", loader=loader,
+                       return_generation=False, types=[family])
+            if registration is not None:
+                row["registration"] = registration
+            return row
+
+        def registration(field, serializer):
+            return dict(owner="demo/Recipes", field=field, serializer=serializer, recipe="demo/CustomerRecipe")
+
+        charge = dict(book("charging", "createaddition:charging", "items"), codec="charging",
+                      native_result_binding=True, file_policy="all",
+                      profiles={"rolling": book("rolling", "demo:rolling", "typed_items")})
+        legacy = dict(book("printer", "demo:printing", "legacy_json", registration("PRINTING", "demo/PlainSerializer")),
+                      profiles={"grinding": book("grinding", "demo:grinding", "legacy_json",
+                                                registration("GRINDING", "demo/PlainSerializer"))})
+        cooking = book("furnace", "demo:furnace", "typed_items",
+                       registration("FURNACE", "net/minecraft/world/item/crafting/SimpleCookingSerializer"))
+        cases = {
+            "rolling": (charge, {"rolling": {"mode": "enabled_single_pair"}}, b"native_enabled_single_pair"),
+            "legacy": (legacy, {"root": {"mode": "legacy_printing_single"},
+                                "grinding": {"mode": "legacy_single_fluid_result", "fluid": "demo:experience"}},
+                       b"native_legacy_fluid_recipe"),
+            "cooking": (cooking, {"root": {"mode": "typed_cooking"}}, b"native_typed_cooking"),
+        }
+        originals = {}
+        for name, (before, bindings, signature) in cases.items():
+            after = dict(before, native_envelope_bindings=bindings)
+            prior = port_recipes.machine_recipe_policy(release, before)
+            ordinary = port_recipes.machine_recipe_policy(release, after)
+            old = port_recipes.machine_recipe_module(prior)
+            new = port_recipes.machine_recipe_module(ordinary)
+            self.assertEqual(port_recipes.render_locked_native_machine_envelope_binding(old, before, after), new)
+            self.assertTrue(new.startswith(old))
+            self.assertIn(signature, new[len(old):])
+            for invalid in (
+                dict(after, return_generation=not before["return_generation"]),
+                dict(after, native_envelope_bindings={"missing": {"mode": "typed_cooking"}}),
+                dict(after, native_envelope_bindings={}),
+            ):
+                with self.assertRaises(ValueError):
+                    port_recipes.render_locked_native_machine_envelope_binding(old, before, invalid)
+            with self.assertRaises(ValueError):
+                port_recipes.render_locked_native_machine_envelope_binding(old + b"\n", before, after)
+            originals[name] = old, new, after
+        self.assertIn(b"pub(crate) const DEFAULT_TICKS: u32 = 100;", originals["cooking"][0])
+        self.assertIn(b"None => DEFAULT_TICKS", originals["cooking"][1])
+        self.assertIn(b"native_legacy_printing", originals["legacy"][1])
+        self.assertIn(b'!= "demo:experience"', originals["legacy"][1])
+        for invalid in (
+            dict(legacy, native_envelope_bindings={"root": {"mode": "typed_cooking"}}),
+            dict(legacy, native_envelope_bindings={"grinding": {
+                "mode": "legacy_single_fluid_result", "fluid": "outside:experience"}}),
+            dict(legacy, native_envelope_bindings={"grinding": {"mode": "legacy_printing_single"},
+                                                   "root": {"mode": "legacy_printing_single"}}),
+            dict(cooking, native_envelope_bindings={"root": {"mode": "typed_cooking", "default_ticks": 5}}),
+        ):
+            with self.assertRaises(ValueError):
+                port_recipes.machine_recipe_policy(release, invalid)
+
+        def exercise(root):
+            def git(*args):
+                return subprocess.check_output(["git", "-C", str(root), *args]).decode().strip()
+            def commit(label):
+                git("add", "mods")
+                git("-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-qm", label)
+                return git("rev-parse", "HEAD")
+            rows, entries = [], []
+            with patch.object(port_modules, "ROOT", root):
+                for name, (before, _, _) in cases.items():
+                    port = root / "mods" / name
+                    (port / "src").mkdir(parents=True)
+                    (port / "Cargo.toml").write_text(f'[package]\nname="{name}"\n')
+                    rule = port / "machine-rules.json"
+                    sibling = port / "maps-rules.json"
+                    rule.write_bytes(raw(before))
+                    sibling.write_bytes(raw({"namespace": "demo", "tags": ["demo:woods"]}))
+                    output, lock = port / port_modules.output_path(port, "machine"), port / port_modules.LOCK
+                    port_modules.initial_modules(port, jar, ["machine", "maps"], expected=release.sha256, write=True)
+                    self.assertEqual(output.read_bytes(), originals[name][0])
+                    rows.append((name, rule, sibling, output, lock, lock.read_bytes()))
+                    entries.append({"port": str(port)})
+                git("init", "-q")
+                prior = commit("prior verified module")
+                git("update-ref", "refs/remotes/origin/main", prior)
+                for name, rule, *_ in rows:
+                    rule.write_bytes(raw(originals[name][2]))
+                commit("native envelope policy")
+                manifest = root / "manifest.json"
+                manifest.write_bytes(raw(entries))
+                args = ["--render-locked-native-machine-envelopes", str(manifest),
+                        "--prior-commit", prior, "--json"]
+
+                def invoke(command):
+                    with redirect_stdout(io.StringIO()) as stdout, redirect_stderr(io.StringIO()):
+                        status = port_batch.main(command)
+                    return status, json.loads(stdout.getvalue())
+
+                # An altered sibling or protected raw output must stop the
+                # entire batch; neither a new default nor a partial pair is proof.
+                _, rule, sibling, output, lock, prior_lock = rows[-1]
+                for path in (rule, sibling, output):
+                    exact = path.read_bytes()
+                    path.write_bytes(exact + b"\n")
+                    try:
+                        with self.assertRaises(ValueError):
+                            port_modules.render_locked_native_machine_envelopes(entries, prior, write=True)
+                        with self.assertRaises(ValueError):
+                            port_modules.render_locked_binding(
+                                entries, prior, "machine_envelopes", write=True, receipt_patch=True)
+                        self.assertEqual(lock.read_bytes(), prior_lock)
+                        self.assertEqual(rows[0][3].read_bytes(), originals[rows[0][0]][0])
+                    finally:
+                        path.write_bytes(exact)
+                with redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as rejected:
+                    port_batch.main([*args[:-1], "--receipt-patch"])
+                self.assertEqual(rejected.exception.code, 2)
+                code, baseline = invoke(args)
+                self.assertEqual(code, 1)
+                self.assertTrue(all("patch_receipt" not in row for row in baseline["ports"]))
+                patch_args = [*args, "--receipt-patch"]
+                code, preview = invoke(patch_args)
+                self.assertEqual(code, 1)
+                self.assertEqual(baseline, {**preview, "ports": [
+                    {k: v for k, v in row.items() if k != "patch_receipt"} for row in preview["ports"]
+                ]})
+                self.assertFalse(preview["fresh_archive_verified"])
+                self.assertEqual(len(preview["ports"]), 3)
+                for row in preview["ports"]:
+                    self.assertEqual(row["modules"], ["machine"])
+                    self.assertEqual(row["changes"], [port_recipes.MACHINE_MODULE, port_modules.LOCK])
+                    self.assertEqual(row["retained_siblings"], ["maps"])
+                    self.assertEqual([file["path"] for file in row["patch_receipt"]], row["changes"])
+                sizes = [len(base64.b64decode(file["removed_b64"], validate=True))
+                         + len(base64.b64decode(file["inserted_b64"], validate=True))
+                         for row in preview["ports"] for file in row["patch_receipt"]]
+                self.assertEqual(len(sizes), 6)
+                self.assertLess(max(sizes), sum(sizes))
+                # Each file fits alone, but the whole manifest does not. The
+                # optional receipt must fail before publishing any port.
+                with patch.object(port_modules, "LOCKED_PATCH_RECEIPT_MAX", sum(sizes) - 1):
+                    with self.assertRaisesRegex(ValueError, "aggregate changed byte bound"):
+                        port_modules.render_locked_binding(
+                            entries, prior, "machine_envelopes", write=True, receipt_patch=True)
+                for name, rule, sibling, output, lock, prior_lock in rows:
+                    self.assertEqual((output.read_bytes(), lock.read_bytes()), (originals[name][0], prior_lock))
+                self.assertEqual(invoke([*patch_args, "--write"]), (0, preview))
+                for (name, rule, sibling, output, lock, prior_lock), report in zip(rows, preview["ports"], strict=True):
+                    old = {port_recipes.MACHINE_MODULE: originals[name][0], port_modules.LOCK: prior_lock}
+                    current = {port_recipes.MACHINE_MODULE: output.read_bytes(), port_modules.LOCK: lock.read_bytes()}
+                    unrelated = json.loads(current[port_modules.LOCK])
+                    unrelated["modules"]["maps"]["sha256"] = "0" * 64
+                    altered_lock = (json.dumps(unrelated, sort_keys=True, indent=2) + "\n").encode()
+                    for old_lock, new_lock in ((prior_lock + b"\n", current[port_modules.LOCK]),
+                                               (prior_lock, altered_lock)):
+                        with self.assertRaisesRegex(ValueError, "canonical lock bytes and only the selected lock row"):
+                            port_modules._locked_patch_receipts([dict(report)], [(
+                                rule.parent, {output: old[port_recipes.MACHINE_MODULE], lock: old_lock}, {},
+                                {output: current[port_recipes.MACHINE_MODULE], lock: new_lock})])
+                    for file in report["patch_receipt"]:
+                        self.assertEqual(file["format"], "byte-splice-v1")
+                        before, after = old[file["path"]], current[file["path"]]
+                        self.assertEqual((file["before_bytes"], file["before_sha256"]),
+                                         (len(before), hashlib.sha256(before).hexdigest()))
+                        self.assertEqual((file["after_bytes"], file["after_sha256"]),
+                                         (len(after), hashlib.sha256(after).hexdigest()))
+                        offset = file["offset"]
+                        removed = base64.b64decode(file["removed_b64"], validate=True)
+                        inserted = base64.b64decode(file["inserted_b64"], validate=True)
+                        self.assertEqual(before[offset:offset + len(removed)], removed)
+                        self.assertEqual(after[offset:offset + len(inserted)], inserted)
+                        self.assertEqual(before[:offset] + inserted + before[offset + len(removed):], after)
+                        self.assertEqual(after[:offset] + removed + after[offset + len(inserted):], before)
+                    self.assertEqual(output.read_bytes(), originals[name][1])
+                    before, after = json.loads(prior_lock), json.loads(lock.read_bytes())
+                    self.assertEqual({k: v for k, v in before.items() if k != "modules"},
+                                     {k: v for k, v in after.items() if k != "modules"})
+                    self.assertEqual(before["modules"]["maps"], after["modules"]["maps"])
+                    self.assertEqual(before["modules"]["machine"].get("resources"),
+                                     after["modules"]["machine"].get("resources"))
+                    entry = dict(port=str(rule.parent), jar=str(jar), sha256=release.sha256)
+                    self.assertEqual(port_modules.refresh([entry])[0]["changes"], [])
+                code, repeat = invoke(patch_args)
+                self.assertEqual(code, 0)
+                self.assertTrue(all(not row["changes"] and not row["patch_receipt"] for row in repeat["ports"]))
+
+        PackModTests()._with_isolated_git_fixture(exercise)
+
 
 class ReleasedPlacement(unittest.TestCase):
     def test_property_receives_actual_direction_from_the_only_returning_path(self):

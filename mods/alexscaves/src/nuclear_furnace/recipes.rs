@@ -16,7 +16,7 @@ use serde_json::Value;
 
 use crate::{
     discovery::startup_setting,
-    release_machine_recipes::{self, DEFAULT_TICKS, RECIPE_TYPE},
+    release_machine_recipes,
     release_settings as release,
 };
 
@@ -156,11 +156,9 @@ impl Book {
         valid: impl Fn(&[u8]) -> bool,
     ) -> Option<()> {
         let raw: Value = serde_json::from_slice(bytes).ok()?;
-        if raw.get("type")?.as_str()? != RECIPE_TYPE {
-            return None;
-        }
+        let envelope = release_machine_recipes::native_typed_cooking(&raw)?;
         let input = RecipeInput::compile(
-            raw.get("ingredient")?,
+            envelope.ingredient()?,
             &mut tags,
             legacy_cooking_items,
             |source, stacks| {
@@ -171,21 +169,11 @@ impl Book {
             },
             predicate_component,
         )?;
-        let result = encode_result(raw.get("result")?)?;
+        let result = encode_result(envelope.result()?)?;
         if !valid(&result) {
             return None;
         }
-        let ticks = match raw.get("cookingtime") {
-            Some(value) => u32::try_from(value.as_i64()?).ok()?,
-            None => DEFAULT_TICKS,
-        };
-        let experience = match raw.get("experience") {
-            Some(value) => value.as_f64()? as f32,
-            None => 0.0,
-        };
-        if !experience.is_finite() {
-            return None;
-        }
+        let (ticks, experience) = envelope.timing()?;
         let id = recipe_id(&id)?;
         self.experience.insert(id.clone(), experience);
         // An otherwise active recipe with an empty item tag can still pay an
@@ -271,5 +259,36 @@ mod tests {
             fastnbt::from_bytes::<Nbt>(&recipe.result).unwrap(),
             fastnbt::nbt!({"id":"minecraft:gold_ingot","count":1})
         );
+    }
+
+    #[test]
+    fn generated_native_recipe_envelope_preserves_cooking_admission() {
+        let raw = serde_json::json!({
+            "type": "alexscaves:nuclear_furnace",
+            "ingredient": {"item": "minecraft:raw_iron"},
+            "result": "minecraft:iron_ingot",
+            "conditions": []
+        });
+        let envelope = release_machine_recipes::native_typed_cooking(&raw).unwrap();
+        assert_eq!(envelope.ingredient(), raw.get("ingredient"));
+        assert_eq!(envelope.result(), raw.get("result"));
+        assert_eq!(envelope.timing(), Some((100, 0.0)));
+        let mut explicit = raw.clone();
+        explicit["cookingtime"] = serde_json::json!(0);
+        explicit["experience"] = serde_json::json!(-0.5);
+        assert_eq!(release_machine_recipes::native_typed_cooking(&explicit).unwrap().timing(), Some((0, -0.5)));
+        for time in [serde_json::json!(-1), serde_json::json!(4_294_967_296_u64), serde_json::json!(0.5)] {
+            let mut bad = raw.clone();
+            bad["cookingtime"] = time;
+            assert!(release_machine_recipes::native_typed_cooking(&bad).unwrap().timing().is_none());
+        }
+        let mut bad = raw.clone();
+        bad["experience"] = serde_json::json!(1e100);
+        assert!(release_machine_recipes::native_typed_cooking(&bad).unwrap().timing().is_none());
+        let mut partial = raw;
+        partial.as_object_mut().unwrap().remove("result");
+        assert!(release_machine_recipes::native_typed_cooking(&partial).unwrap().result().is_none());
+        partial["type"] = serde_json::json!("minecraft:smelting");
+        assert!(release_machine_recipes::native_typed_cooking(&partial).is_none());
     }
 }
