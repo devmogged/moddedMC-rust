@@ -723,8 +723,18 @@ bot hotbar 8
 await 12 ^\[bot\] did: hotbar 8$
 bot menu-mark closed
 await 12 ^\[bot\] menu mark ok closed generation \d+$
-bot expect entity minecraft:player near 1028.5 300 1026.5 within 1 count 1
-await 15 ^\[bot\] did: expect entity minecraft:player near 1028\.5 300 1026\.5 within 1 count 1$
+# Wait for the genuine post-teleport tracked player, not a one-shot empty client map. Both actual actors must remain on the selected rear/reach geometry.
+await-cmd 20 \bPRESET_BP_GUEST_PHYSICAL_REACH$ && execute if entity @a[name=PresetKeeper,gamemode=survival,x=1028.5,y=300,z=1026.5,distance=..0.35,nbt={OnGround:1b},limit=1] if entity @a[name=PresetVisitor,gamemode=survival,x=1028.5,y=300,z=1024.5,distance=..0.35,nbt={OnGround:1b},limit=1] if data entity PresetKeeper Inventory[{Slot:102b,id:"sophisticatedbackpacks:backpack",count:1,components:{"minecraft:custom_data":{PresetMark:3901}}}] if data entity PresetKeeper Inventory[{Slot:102b}].components."minecraft:custom_data"."moddedmc:data" unless data entity PresetVisitor Inventory[0] unless entity @e[type=minecraft:item] run say PRESET_BP_GUEST_PHYSICAL_REACH
+await-cmd 12 has the following entity data: \[[^\]]+\]$ && data get entity PresetKeeper Pos
+await-cmd 12 has the following entity data: \[[^\]]+\]$ && data get entity PresetKeeper Rotation
+await-cmd 12 has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity PresetKeeper UUID
+await-cmd 12 has the following entity data: \[[^\]]+\]$ && data get entity PresetVisitor Pos
+await-cmd 12 has the following entity data: \[[^\]]+\]$ && data get entity PresetVisitor Rotation
+await-cmd 12 has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity PresetVisitor UUID
+bot expect entity-within 12 minecraft:player near 1028.5 300 1026.5 within 1 count 1
+await 15 ^\[bot\] did: expect entity-within 12 minecraft:player near 1028\.5 300 1026\.5 within 1 count 1$
+bot menu-mark closed
+await 12 ^\[bot\] menu mark ok closed generation \d+$
 cmd tick freeze
 await-cmd 10 ^(?:The game time is [0-9]+ tick\(s\)|The time is [0-9]+)$ && time query gametime
 bot use-entity player 1028.5 300 1026.5 main 0 1.15 -0.22
