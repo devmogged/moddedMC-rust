@@ -2,6 +2,7 @@
 
 pub(crate) const COLLECTOR: [&str; 1] = ["storagenetwork:collector"];
 pub(crate) const COLLECTOR_ITEM_PORTS: [&str; 1] = COLLECTOR;
+pub(crate) const CRADLE: [&str; 1] = ["storagenetwork:cradle"];
 pub(crate) const EXCHANGE: [&str; 1] = ["storagenetwork:exchange"];
 pub(crate) const EXCHANGE_ITEM_PORTS: [&str; 1] = EXCHANGE;
 pub(crate) const EXPORT_KABEL: [&str; 1] = ["storagenetwork:export_kabel"];
