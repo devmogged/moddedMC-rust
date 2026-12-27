@@ -14,10 +14,10 @@ client wait_resource_pack {"required":true,"timeout_ms":60000}
 client wait_chunks
 cmd difficulty peaceful
 cmd gamemode survival TestClient
-cmd forceload add 1024 1024 1055 1039
+cmd forceload add 1024 1022 1055 1039
 tick 50
 tick 18
-cmd execute if loaded 1024 150 1024 if loaded 1055 150 1024 run say SSN_STRENGTH_WARM_LOADED
+cmd execute if loaded 1024 150 1022 if loaded 1055 150 1022 if loaded 1024 150 1039 if loaded 1055 150 1039 run say SSN_STRENGTH_WARM_LOADED
 expect \bSSN_STRENGTH_WARM_LOADED$
 cmd data get entity TestClient UUID
 expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
@@ -415,10 +415,10 @@ client wait_resource_pack {"required":true,"timeout_ms":60000}
 client wait_chunks
 cmd difficulty peaceful
 cmd gamemode survival TestClient
-cmd forceload add 1024 1024 1055 1039
+cmd forceload add 1024 1022 1055 1039
 tick 50
 tick 18
-cmd execute if loaded 1024 150 1024 if loaded 1055 150 1024 run say SSN_STRENGTH_COLD_LOADED
+cmd execute if loaded 1024 150 1022 if loaded 1055 150 1022 if loaded 1024 150 1039 if loaded 1055 150 1039 run say SSN_STRENGTH_COLD_LOADED
 expect \bSSN_STRENGTH_COLD_LOADED$
 cmd data get entity TestClient UUID
 expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
@@ -629,10 +629,10 @@ client wait_resource_pack {"required":true,"timeout_ms":60000}
 client wait_chunks
 cmd difficulty peaceful
 cmd gamemode survival TestClient
-cmd forceload add 1024 1024 1055 1039
+cmd forceload add 1024 1022 1055 1039
 tick 50
 tick 18
-cmd execute if loaded 1024 150 1024 if loaded 1055 150 1024 run say SSN_STRENGTH_FINAL_LOADED
+cmd execute if loaded 1024 150 1022 if loaded 1055 150 1022 if loaded 1024 150 1039 if loaded 1055 150 1039 run say SSN_STRENGTH_FINAL_LOADED
 expect \bSSN_STRENGTH_FINAL_LOADED$
 cmd data get entity TestClient UUID
 expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+\]$

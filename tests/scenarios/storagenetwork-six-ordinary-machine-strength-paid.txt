@@ -12,8 +12,8 @@ cmd tick unfreeze
 await 15 The game is running normally
 cmd difficulty peaceful
 cmd gamemode survival tester
-cmd forceload add 1024 1024 1055 1039
-await-cmd 18 \bSSN_STRENGTH_WARM_LOADED$ && execute if loaded 1024 150 1024 if loaded 1055 150 1024 run say SSN_STRENGTH_WARM_LOADED
+cmd forceload add 1024 1022 1055 1039
+await-cmd 18 \bSSN_STRENGTH_WARM_LOADED$ && execute if loaded 1024 150 1022 if loaded 1055 150 1022 if loaded 1024 150 1039 if loaded 1055 150 1039 run say SSN_STRENGTH_WARM_LOADED
 bot physics on
 await 8 \[bot\] did: physics on$
 await-cmd 18 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity tester UUID
@@ -255,8 +255,8 @@ cmd tick unfreeze
 await 15 The game is running normally
 cmd difficulty peaceful
 cmd gamemode survival tester
-cmd forceload add 1024 1024 1055 1039
-await-cmd 18 \bSSN_STRENGTH_COLD_LOADED$ && execute if loaded 1024 150 1024 if loaded 1055 150 1024 run say SSN_STRENGTH_COLD_LOADED
+cmd forceload add 1024 1022 1055 1039
+await-cmd 18 \bSSN_STRENGTH_COLD_LOADED$ && execute if loaded 1024 150 1022 if loaded 1055 150 1022 if loaded 1024 150 1039 if loaded 1055 150 1039 run say SSN_STRENGTH_COLD_LOADED
 bot physics on
 await 8 \[bot\] did: physics on$
 await-cmd 18 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity tester UUID
@@ -389,8 +389,8 @@ cmd tick unfreeze
 await 15 The game is running normally
 cmd difficulty peaceful
 cmd gamemode survival tester
-cmd forceload add 1024 1024 1055 1039
-await-cmd 18 \bSSN_STRENGTH_FINAL_LOADED$ && execute if loaded 1024 150 1024 if loaded 1055 150 1024 run say SSN_STRENGTH_FINAL_LOADED
+cmd forceload add 1024 1022 1055 1039
+await-cmd 18 \bSSN_STRENGTH_FINAL_LOADED$ && execute if loaded 1024 150 1022 if loaded 1055 150 1022 if loaded 1024 150 1039 if loaded 1055 150 1039 run say SSN_STRENGTH_FINAL_LOADED
 await-cmd 18 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity tester UUID
 await-cmd 18 \bSSN_STRENGTH_FINAL_DURABLE_NO_COPY$ && execute if block 1025 150 1026 minecraft:air if block 1029 150 1026 minecraft:air if block 1033 150 1026 minecraft:air if block 1037 150 1026 minecraft:air if block 1041 150 1026 minecraft:air if block 1045 150 1026 minecraft:air if data entity tester Inventory[{Slot:0b,id:"storagenetwork:master",count:1}] if data entity tester Inventory[{Slot:1b,id:"storagenetwork:request",count:1}] if data entity tester Inventory[{Slot:2b,id:"storagenetwork:request_expanded",count:1}] if data entity tester Inventory[{Slot:3b,id:"storagenetwork:inventory",count:1}] if data entity tester Inventory[{Slot:4b,id:"storagenetwork:collector",count:1}] if data entity tester Inventory[{Slot:5b,id:"storagenetwork:exchange",count:1}] if data entity tester Inventory[{Slot:7b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{StrengthPayer:8627}}}] unless data entity tester Inventory[7] unless data entity tester Inventory[{Slot:8b}] unless entity @e[type=minecraft:item] run say SSN_STRENGTH_FINAL_DURABLE_NO_COPY
 reject (?i)panicked|failed to register|carrier slots exhausted|\[bot\] error
