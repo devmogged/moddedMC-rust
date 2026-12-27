@@ -178,6 +178,7 @@ mod logistics_stock;
 mod logistics_table;
 mod logistics_transport;
 mod manual_application;
+mod manual_machine_pickup;
 mod metal_ladder;
 mod millstone;
 mod mixer;
