@@ -43,6 +43,7 @@ def authored_receipt(overrides=None):
         "empty": [None, None],
     }
     samples.update(overrides or {})
+    samples.setdefault("completed", list(zip(receipt.COMPLETED_TOKENS, samples["clock"], strict=True)))
     counts = dict.fromkeys(samples, 0)
     lines, raw = [], []
     boot = 0
@@ -71,6 +72,9 @@ def authored_receipt(overrides=None):
                         reply = "Actor has the following entity data: " + entity_uuid(value)
                     elif kind == "clock":
                         reply = f"The game time is {value} tick(s)"
+                    elif kind == "completed_clock":
+                        token, age = value
+                        reply = f"Completed overworld game time {token}: {age} tick(s)"
                     else:
                         data = (byte_list(value) if kind == "bytes" else
                                 f"{value}L" if kind == "long" else "[]")
@@ -135,6 +139,45 @@ class NucleusCancellationReceipt(unittest.TestCase):
             with self.subTest(overrides=overrides), self.assertRaises(ValueError):
                 transcript, log = authored_receipt(overrides)
                 receipt.verify(transcript, log, PACKAGE_SHA)
+
+    def test_completed_clock_is_exactly_bound_to_all_four_measured_ages(self):
+        for index in range(4):
+            for change in ("age", "token"):
+                completed = list(zip(receipt.COMPLETED_TOKENS, [100, 325, 325, 325], strict=True))
+                token, age = completed[index]
+                completed[index] = (token + 1, age) if change == "token" else (token, age + 1)
+                with self.subTest(index=index, change=change), self.assertRaises(ValueError):
+                    transcript, log = authored_receipt({"completed": completed})
+                    receipt.verify(transcript, log, PACKAGE_SHA)
+
+    def test_completed_clock_requires_the_exact_native_ordered_ready_reply(self):
+        valid, log = authored_receipt()
+        ready = "Completed overworld game time 102: 325 tick(s)"
+        for bad in (
+            "Completed overworld game time 102: pending",
+            "Completed overworld game time 0: 325 tick(s)",
+            "Completed overworld game time 0102: 325 tick(s)",
+            "Completed overworld game time 102: 0325 tick(s)",
+            "Completed overworld game time 102: +325 tick(s)",
+            "[bot] chat: " + ready,
+        ):
+            changed = log.replace(ready.encode(), bad.encode(), 1)
+            forged = valid.replace("ok: " + ready, "ok: " + bad, 1)
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                receipt.verify(rebased_log(forged, log, changed), changed, PACKAGE_SHA)
+        pending = b"Completed overworld game time 102: pending\n"
+        actual = ready.encode() + b"\n"
+        log_with_pending = log.replace(actual, pending + actual, 1)
+        self.assertEqual(receipt.verify(rebased_log(valid, log, log_with_pending),
+                                        log_with_pending, PACKAGE_SHA), (OWNER, MEMBER, 325))
+        for changed in (
+            log.replace(actual, b"", 1),
+            log.replace(actual, b"", 1).replace(b"[Not Secure] [Server] NC_PRE_CANCEL\n",
+                                                b"[Not Secure] [Server] NC_PRE_CANCEL\n" + actual, 1),
+            log.replace(actual, pending, 1),
+        ):
+            with self.subTest(changed=changed[-100:]), self.assertRaises(ValueError):
+                receipt.verify(rebased_log(valid, log, changed), changed, PACKAGE_SHA)
 
     def test_refuses_wrong_command_missing_reply_and_bot_quote(self):
         valid, log = authored_receipt()

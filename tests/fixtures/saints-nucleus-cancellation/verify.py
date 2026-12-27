@@ -15,6 +15,8 @@ ANSI = re.compile(r"\x1b\[[0-9;]*m")
 BYTE_LIST = re.compile(r"\[(-?\d+b(?:,\s*-?\d+b){15})\]$")
 UUID = re.compile(r"following entity data: \[I;\s*(-?\d+),\s*(-?\d+),\s*(-?\d+),\s*(-?\d+)\]$")
 CLOCK = re.compile(r"The game time is (\d+) tick\(s\)$")
+COMPLETED = re.compile(r"Completed overworld game time ([1-9][0-9]*): (0|[1-9][0-9]*) tick\(s\)$")
+COMPLETED_TOKENS = (101, 102, 103, 104)
 LONG = re.compile(r"(\d+)L$")
 PACKAGED = re.compile(r"\[scenario\] packaged-assets-only: 2 complete normal boots, 0 local asset JAR admission/failure lines, log SHA256=([a-fA-F0-9]{64})$")
 INFO = r"(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?"
@@ -31,6 +33,8 @@ QUERIES = {
     "data get entity tester UUID": ("player", None, "uuid"),
     "data get entity @e[tag=nc_owned,limit=1] UUID": ("member", None, "uuid"),
     "time query gametime": ("clock", None, "clock"),
+    **{f"tick query completed {token}": ("completed", token, "completed_clock")
+       for token in COMPLETED_TOKENS},
     f"data get block {A} owner": ("owner", A, "bytes"),
     f"data get block {A} next_action": ("next", A, "long"),
     f"data get block {A} members[0]": ("first", A, "bytes"),
@@ -41,7 +45,7 @@ QUERIES = {
     f"data get block {A} members": ("empty", A, "empty"),
 }
 EXPECTED_BOOTS = {
-    "player": [1], "member": [1], "clock": [1, 1, 1, 1],
+    "player": [1], "member": [1], "clock": [1, 1, 1, 1], "completed": [1, 1, 1, 1],
     "owner": [1, 1, 2], "next": [1], "first": [1, 1],
     "foreign": [1], "other": [1], "other_nucleus": [1, 1, 2],
     "cooldown": [1, 2], "empty": [1, 2],
@@ -76,6 +80,12 @@ def parse_value(line, pos, kind):
         if match is None or not 0 <= int(match[1]) < (1 << 31) - 1200:
             raise ValueError("invalid measured native clock")
         return int(match[1])
+    if kind == "completed_clock":
+        match = COMPLETED.fullmatch(line)
+        if (match is None or int(match[1]) != pos or
+                not 0 <= int(match[2]) < (1 << 31) - 1200):
+            raise ValueError("invalid native completed-clock receipt")
+        return int(match[1]), int(match[2])
     value = block_value(line, pos)
     if kind == "empty":
         if value != "[]":
@@ -243,6 +253,8 @@ def verify(transcript, log, package_sha):
     if (data["foreign"] != [FIXED[2]] or data["other"] != [FIXED[3]]
             or data["other_nucleus"] != [FIXED[3]] * 3):
         raise ValueError("authored foreign UUID or other nucleus membership changed")
+    if data["completed"] != list(zip(COMPLETED_TOKENS, data["clock"], strict=True)):
+        raise ValueError("completed-clock token or age differs from adjacent measured clock")
     start, spawned, before, after = data["clock"]
     if (data["next"] != [start + 220] or spawned != start + 225
             or before != spawned or after != before
