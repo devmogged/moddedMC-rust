@@ -323,6 +323,138 @@ else:
             self.assertEqual(port_queue._gameplay_evidence(row)["cases"], [dict(kind="stock", name="case", steps=3)])
 
     @_isolated_queue_git
+    def test_qualification_rejects_semantic_pending_claims_without_partial_submit(self):
+        import importer_cohort as cohort
+
+        with tempfile.TemporaryDirectory() as directory:
+            base = Path(directory).resolve()
+            root = base / "repo"
+            scripts = root / "scripts"
+            scripts.mkdir(parents=True)
+            for path in Path(port_queue.__file__).parent.glob("*.py"):
+                if not path.name.startswith("test_"):
+                    shutil.copyfile(path, scripts / path.name)
+            (root / ".gitignore").write_text("run/\n")
+            _git(root, "init")
+            _git(root, "add", ".")
+            _git(root, "-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "-m", "init")
+            revision = port_queue._git_head(root)
+            qdir = base / "queue"
+
+            def pin(name, data, *, pretty=False):
+                path = base / name
+                path.write_bytes(json.dumps(data, sort_keys=pretty, indent=2 if pretty else None).encode())
+                return str(path), hashlib.sha256(path.read_bytes()).hexdigest()
+
+            kit = dict(server=dict(sha256="a" * 64), bot=dict(sha256="b" * 64),
+                       packages={"demo.mmc": "c" * 64}, asset_jars=[], mods_directory=str(base))
+            manifest = dict(kit, version=3, profile="importer", python_sha256="d" * 64,
+                            revision=revision, cases=[dict(name="case", seed=4, port=3100)])
+
+            def native_task(name, manifest_pin):
+                path, sha = manifest_pin
+                return dict(kind="native", id=name, after=[], jobs=1, python=sys.executable,
+                            manifest=dict(path=path, sha256=sha))
+
+            def stock_task(scene, port):
+                return dict(kind="stock", id="s", after=[], scenario=scene, port=port,
+                            kit=kit, harness={}, rigs=False, rig={})
+
+            def plan(task):
+                return dict(version=1, revision=revision, tasks=[task])
+
+            native = plan(native_task("n", pin("manifest", manifest, pretty=True)))
+            old_native = plan(native_task("old", pin("old-manifest", manifest)))
+            stock = plan(stock_task("case", 3200))
+            args = argparse.Namespace(root=root, queue_dir=qdir, lane="demo", crates="demo",
+                                      native=pin("native", native), stock=pin("stock", stock, pretty=True),
+                                      no_start=True, after=[])
+
+            def enqueue(pinned):
+                return port_queue.submit_job(**port_queue.cohort_submission(root, *pinned),
+                                             root=root, qdir=qdir, autostart=False)
+
+            def set_status(ticket, status):
+                with closing(port_queue.connect(qdir)) as conn:
+                    conn.execute("UPDATE executions SET status=? WHERE exec_id=?", (status, ticket["exec_id"]))
+
+            def counts():
+                with closing(port_queue.connect(qdir)) as conn:
+                    return (conn.execute("SELECT COUNT(*) FROM executions").fetchone()[0],
+                            conn.execute("SELECT COUNT(*) FROM submissions").fetchone()[0])
+
+            # The same reviewed plan has distinct raw pins but one exclusive
+            # cohort claim. Legacy running and unresolved rows also reserve it.
+            old_stock_pin = pin("old-stock", stock)
+            self.assertNotEqual(old_stock_pin[1], args.stock[1])
+            self.assertEqual(cohort.digest_obj(cohort.read_json(Path(old_stock_pin[0]))),
+                             cohort.digest_obj(cohort.read_json(Path(args.stock[0]))))
+            old_stock = enqueue(old_stock_pin)
+            for status in ("queued", "running", "unconfirmed"):
+                with self.subTest(pending=status):
+                    set_status(old_stock, status)
+                    before = counts()
+                    with self.assertRaisesRegex(ValueError, "stock already submitted"):
+                        port_queue.qualify(args)
+                    self.assertEqual(counts(), before)
+            set_status(old_stock, "cancelled")
+
+            # Distinct cohort wrappers may still claim the same semantic
+            # Native manifest after normalizing its reviewed JSON bytes.
+            self.assertNotEqual(cohort.digest_obj(native), cohort.digest_obj(old_native))
+            new_manifest = native["tasks"][0]["manifest"]
+            old_manifest = old_native["tasks"][0]["manifest"]
+            self.assertNotEqual(new_manifest["sha256"], old_manifest["sha256"])
+            self.assertEqual(cohort.digest_obj(cohort.read_json(Path(new_manifest["path"]), new_manifest["sha256"])),
+                             cohort.digest_obj(cohort.read_json(Path(old_manifest["path"]), old_manifest["sha256"])))
+            old_native = enqueue(pin("old-native", old_native))
+            before = counts()
+            with self.assertRaisesRegex(ValueError, "native already submitted.*native"):
+                port_queue.qualify(args)
+            self.assertEqual(counts(), before)
+            set_status(old_native, "cancelled")
+
+            # Independent still-pending cohorts do not prevent admission,
+            # but an unreadable exact pending plan cannot prove independence.
+            other = pin("other", plan(stock_task("different", 3400)))
+            independent = enqueue(other)
+            before = counts()
+            Path(other[0]).write_bytes(b"changed pending raw bytes")
+            with self.assertRaisesRegex(ValueError, "cannot verify pending cohort"):
+                port_queue.qualify(args)
+            self.assertEqual(counts(), before)
+            self.assertEqual(pin("other", plan(stock_task("different", 3400))), other)
+            with mock.patch.object(port_queue, "_MAX_PENDING_CLAIM_INPUTS", 0):
+                with self.assertRaisesRegex(ValueError, "pending cohort scan exceeds"):
+                    port_queue.qualify(args)
+            self.assertEqual(counts(), before)
+
+            # Existing claim paths remain a separate, earlier admission gate.
+            claim = root / "run/native-batches" / cohort.digest_obj(manifest)
+            claim.mkdir(parents=True)
+            with self.assertRaisesRegex(ValueError, "Native batch already claimed"):
+                port_queue.qualify(args)
+            self.assertEqual(counts(), before)
+            claim.rmdir()
+
+            # Plan metadata alone on an ordinary job is not a cohort claim.
+            port_queue.submit_job([sys.executable, "-c", "pass", "--run-cohort", "port_batch.py"],
+                                  root=root, qdir=qdir, autostart=False,
+                                  plan_path=args.stock[0], plan_sha256=args.stock[1])
+            before = counts()
+            with mock.patch.object(port_queue, "ensure_worker") as worker:
+                tickets = port_queue.qualify(args)["tickets"]
+                worker.assert_not_called()
+            self.assertEqual(set(tickets), {"strict", "native", "stock"})
+            self.assertEqual(counts(), (before[0] + 3, before[1] + 3))
+            with closing(port_queue.connect(qdir)) as conn:
+                deps = {r[0]: json.loads(r[1]) for r in conn.execute("SELECT sub_id,after_sub_ids_json FROM submissions")}
+                self.assertEqual(deps[tickets["native"]], [tickets["strict"]])
+                self.assertEqual(deps[tickets["stock"]], [tickets["native"]])
+                self.assertEqual(conn.execute("SELECT status FROM executions WHERE exec_id=?",
+                                              (independent["exec_id"],)).fetchone()[0], "queued")
+
+    @_isolated_queue_git
     def test_prior_diagnosis_requires_different_claim_on_same_runner_case_and_checkout(self):
         with tempfile.TemporaryDirectory() as directory:
             def diagnosis(key, kind="native", case="furnace"):
