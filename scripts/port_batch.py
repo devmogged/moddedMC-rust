@@ -138,10 +138,10 @@ def review_methods(report, limit):
         print(f"  {len(changed) - limit} more. Use --json for all paths and signatures.")
 
 
-def native_report(entries):
+def native_report(entries, *, preloaded=None):
     from port_native import release_pairs
     releases, groups, seen = [], defaultdict(Counter), set()
-    for entry, release, declarations, updates in release_pairs(entries, ("items", "blocks", "crops")):
+    for entry, release, declarations, updates in release_pairs(entries, ("items", "blocks", "crops"), preloaded=preloaded):
         key = (Path(entry["port"]).resolve(), release.sha256)
         if key in seen:
             raise ValueError(f"duplicate release for {entry['port']}: {entry['jar']}")
@@ -160,12 +160,20 @@ def native_report(entries):
 
 def plan_report(entries, allowed):
     """Use the same release, method, registration and policy checks for every planning entry point."""
+    from concurrent.futures import ThreadPoolExecutor
     import port_plan
     from port_factory_receivers import reuse_class_tables
     from port_jar import reuse_release_metadata
     with reuse_release_metadata(), reuse_class_tables():
         data = scan(entries, allowed, methods=True, allow_new=True)
-        return port_plan.build(data, native_report(entries), entries)
+        if not isinstance(data, dict) or "releases" not in data:
+            native = native_report(entries)
+            return port_plan.build(data, native, entries)
+        prescanned = port_plan.prescan(entries, data["releases"])
+        with ThreadPoolExecutor(max_workers=1) as hooks_pool:
+            hooks_future = hooks_pool.submit(port_plan.finish_hook_batches, prescanned)
+            native = native_report(entries, preloaded=prescanned["native"])
+            return port_plan.build(data, native, entries, prescanned=prescanned, hooks_future=hooks_future)
 
 
 def review_native(report, limit):
@@ -419,11 +427,20 @@ def parse_args(argv):
 
 
 def locked_binding_main(argv, family):
-    settings = family == "settings"
-    if family not in {"settings", "machine"}:
+    modes = {
+        "settings": ("render-locked-json-settings", "settings"),
+        "maps": ("render-locked-native-item-fuel-defaults", "native item fuel defaults"),
+        "machine": ("render-locked-machine-results", "machine results"),
+        "machine_envelopes": ("render-locked-native-machine-envelopes", "native machine envelopes"),
+        "models": ("render-locked-native-pose-rows", "native pose rows"),
+        "layouts": ("render-locked-saved-banks", "fixed saved banks"),
+        "block_defaults": ("render-locked-boolean-variants", "native boolean variants"),
+        "item_stack_limits": ("render-locked-native-stack-limits", "native stack limits"),
+        "machine_owners": ("render-locked-native-machine-owner-unions", "native machine owner unions"),
+    }
+    if family not in modes:
         raise ValueError("unsupported retained native binding family")
-    mode = "render-locked-json-settings" if settings else "render-locked-machine-results"
-    label = "settings" if settings else "machine results"
+    mode, label = modes[family]
     parser = argparse.ArgumentParser(
         prog=f"port_batch.py --{mode}",
         description=f"Render native bindings of a trusted protected prior {label} lock, without extracting a release.")
@@ -431,7 +448,11 @@ def locked_binding_main(argv, family):
     parser.add_argument("--prior-commit", required=True, help="full verified protected prior Git commit")
     parser.add_argument("--write", action="store_true", help="publish the pure binding output and updated lock")
     parser.add_argument("--json", action="store_true", help="include retained evidence and exact output digests")
+    parser.add_argument("--receipt-patch", action="store_true",
+                        help="include bounded reversible generated file byte patches in the JSON receipt")
     args = parser.parse_args(argv)
+    if args.receipt_patch and not args.json:
+        parser.error("--receipt-patch requires --json")
     try:
         import port_modules
         from port_jar import safe_path
@@ -441,9 +462,22 @@ def locked_binding_main(argv, family):
         if len(raw) > 1 << 20:
             raise ValueError(f"locked {label} render manifest exceeds the input bound")
         entries = decode(raw, args.manifest)[0]
-        render = (port_modules.render_locked_json_settings if settings
-                  else port_modules.render_locked_machine_results)
-        rows = render(entries, args.prior_commit, write=args.write)
+        render = {
+            "settings": port_modules.render_locked_json_settings,
+            "maps": port_modules.render_locked_native_item_fuel_defaults,
+            "machine": port_modules.render_locked_machine_results,
+            "machine_envelopes": port_modules.render_locked_native_machine_envelopes,
+            "models": port_modules.render_locked_native_pose_rows,
+            "layouts": port_modules.render_locked_saved_banks,
+            "block_defaults": port_modules.render_locked_boolean_variants,
+            "item_stack_limits": port_modules.render_locked_native_stack_limits,
+            "machine_owners": port_modules.render_locked_native_machine_owner_unions,
+        }[family]
+        if args.receipt_patch:
+            rows = port_modules.render_locked_binding(entries, args.prior_commit, family,
+                                                      write=args.write, receipt_patch=True)
+        else:
+            rows = render(entries, args.prior_commit, write=args.write)
         if args.json:
             print(json.dumps({"fresh_archive_verified": False, "ports": rows}, sort_keys=True, indent=2))
         else:
@@ -480,8 +514,22 @@ def main(argv=None):
         return cohort(argv[1:])
     if argv[:1] == ["--render-locked-json-settings"]:
         return locked_json_settings_main(argv[1:])
+    if argv[:1] == ["--render-locked-native-item-fuel-defaults"]:
+        return locked_binding_main(argv[1:], "maps")
     if argv[:1] == ["--render-locked-machine-results"]:
         return locked_binding_main(argv[1:], "machine")
+    if argv[:1] == ["--render-locked-native-machine-envelopes"]:
+        return locked_binding_main(argv[1:], "machine_envelopes")
+    if argv[:1] == ["--render-locked-native-pose-rows"]:
+        return locked_binding_main(argv[1:], "models")
+    if argv[:1] == ["--render-locked-saved-banks"]:
+        return locked_binding_main(argv[1:], "layouts")
+    if argv[:1] == ["--render-locked-boolean-variants"]:
+        return locked_binding_main(argv[1:], "block_defaults")
+    if argv[:1] == ["--render-locked-native-stack-limits"]:
+        return locked_binding_main(argv[1:], "item_stack_limits")
+    if argv[:1] == ["--render-locked-native-machine-owner-unions"]:
+        return locked_binding_main(argv[1:], "machine_owners")
     parser, args, verifying = parse_args(argv)
     try:
         if args.results:

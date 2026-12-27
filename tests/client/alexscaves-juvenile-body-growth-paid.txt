@@ -1,0 +1,558 @@
+# Released juvenile body proportions: genuine two Survival paid clutches, fixed native age progression and real tracking, genuine juvenile and adult cold boots. No authored Age or dimensions. The original canopy-foraging behavior is not tested here.
+# Exact required stock package: alexscaves.mmc.
+seed 12345
+area 1024 148 1024 1055 162 1055
+gamerules deterministic
+properties save-player-data=true
+properties gamemode=survival
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:mob_griefing false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd gamerule minecraft:random_tick_speed 0
+cmd gamerule minecraft:advance_time false
+cmd time set midnight
+cmd forceload add 1024 1024 1055 1055
+tick 35
+cmd execute if loaded 1024 150 1024 if loaded 1039 150 1055 if loaded 1055 150 1039 if loaded 1055 150 1055 run say JUVENILE_BODY_ARENA_LOADED
+expect \bJUVENILE_BODY_ARENA_LOADED$
+cmd fill 1024 149 1024 1055 149 1055 minecraft:smooth_stone
+cmd fill 1024 150 1024 1055 162 1055 minecraft:air
+cmd setblock 1032 149 1032 alexscaves:fern_thatch
+cmd setblock 1048 149 1032 alexscaves:fern_thatch
+cmd summon minecraft:ravager 1040.5 150 1043.5 {Tags:["body_control"],NoAI:1b,PersistenceRequired:1b}
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd gamemode spectator TestClient
+cmd tp TestClient 1040.5 154 1029.5 0 0
+client wait_position {"pos":[1040.5,154,1029.5],"tolerance":0.25}
+client wait_chunks
+cmd gamemode survival TestClient
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd item replace entity TestClient hotbar.0 with alexscaves:atlatitan_egg[minecraft:custom_data={JuvenileBody:1801}]
+cmd item replace entity TestClient hotbar.1 with alexscaves:relicheirus_egg[minecraft:custom_data={JuvenileBody:1802}]
+cmd tp TestClient 1032.5 150 1029.5 0 0
+client wait_position {"pos":[1032.5,150,1029.5],"tolerance":0.25}
+client wait_chunks
+client hotbar_select {"slot":0}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {SelectedItemSlot:0} if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:atlatitan_egg",count:1,components:{"minecraft:custom_data":{JuvenileBody:1801}}}] if block 1032 149 1032 alexscaves:fern_thatch if block 1032 150 1032 minecraft:air unless entity @e[type=alexscaves:atlatitan] run say JUVENILE_BODY_ATL_REAL_EGG_PAYER
+expect \bJUVENILE_BODY_ATL_REAL_EGG_PAYER$
+client look_at {"pos":[1032.5,149.99,1032.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1032,149,1032],"face":"up"}}
+client-step 5 use {"phase":"tap"}
+cmd execute if block 1032 150 1032 alexscaves:atlatitan_egg[hatch=0,needs_player=false] unless data entity TestClient Inventory[{id:"alexscaves:atlatitan_egg"}] unless entity @e[type=minecraft:item] unless entity @e[type=alexscaves:atlatitan] run say JUVENILE_BODY_ATL_REAL_EGG_PAID
+expect \bJUVENILE_BODY_ATL_REAL_EGG_PAID$
+cmd tp TestClient 1048.5 150 1029.5 0 0
+client wait_position {"pos":[1048.5,150,1029.5],"tolerance":0.25}
+client wait_chunks
+client hotbar_select {"slot":1}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {SelectedItemSlot:1} if data entity TestClient Inventory[{Slot:1b,id:"alexscaves:relicheirus_egg",count:1,components:{"minecraft:custom_data":{JuvenileBody:1802}}}] if block 1048 149 1032 alexscaves:fern_thatch if block 1048 150 1032 minecraft:air unless entity @e[type=alexscaves:relicheirus] run say JUVENILE_BODY_REL_REAL_EGG_PAYER
+expect \bJUVENILE_BODY_REL_REAL_EGG_PAYER$
+client look_at {"pos":[1048.5,149.99,1032.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1048,149,1032],"face":"up"}}
+client-step 5 use {"phase":"tap"}
+cmd execute if block 1048 150 1032 alexscaves:relicheirus_egg[hatch=0,needs_player=false] unless data entity TestClient Inventory[{id:"alexscaves:relicheirus_egg"}] unless entity @e[type=minecraft:item] unless entity @e[type=alexscaves:relicheirus] run say JUVENILE_BODY_REL_REAL_EGG_PAID
+expect \bJUVENILE_BODY_REL_REAL_EGG_PAID$
+cmd gamemode spectator TestClient
+cmd tp TestClient 1040.5 154 1029.5 0 0
+client wait_position {"pos":[1040.5,154,1029.5],"tolerance":0.25}
+client wait_chunks
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd gamerule minecraft:random_tick_speed 4096
+tick 80
+cmd gamerule minecraft:random_tick_speed 0
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+# Initial actual same-UUID body packets are collected before any operator positioning. The following NoAI and single TP per actor just isolate the naturally born body in an open arena.
+cmd execute if entity @e[type=alexscaves:atlatitan]
+expect ^Test passed\. Count: 1$
+cmd tag @e[type=alexscaves:atlatitan,limit=1] add body_atl
+cmd execute if block 1032 150 1032 minecraft:air if entity @e[tag=body_atl,type=alexscaves:atlatitan,limit=1] if data entity @e[tag=body_atl,limit=1] {PersistenceRequired:1b} unless data entity TestClient Inventory[{id:"alexscaves:atlatitan_egg"}] unless data entity TestClient Inventory[{id:"alexscaves:relicheirus_egg"}] unless entity @e[type=minecraft:item] run say JUVENILE_BODY_ATL_HATCHED
+expect \bJUVENILE_BODY_ATL_HATCHED$
+cmd data get entity @e[tag=body_atl,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=body_atl,limit=1] Age
+expect following entity data: -[1-9]\d*$
+cmd data get entity @e[tag=body_atl,limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd data get entity @e[tag=body_atl,limit=1] Health
+expect entity data: 400(?:\.0)?f$
+cmd data merge entity @e[tag=body_atl,limit=1] {NoAI:1b}
+cmd tp @e[tag=body_atl,limit=1] 1032.5 150 1032.5 0 0
+cmd execute if entity @e[type=alexscaves:relicheirus]
+expect ^Test passed\. Count: 1$
+cmd tag @e[type=alexscaves:relicheirus,limit=1] add body_rel
+cmd execute if block 1048 150 1032 minecraft:air if entity @e[tag=body_rel,type=alexscaves:relicheirus,limit=1] if data entity @e[tag=body_rel,limit=1] {PersistenceRequired:1b} unless data entity TestClient Inventory[{id:"alexscaves:atlatitan_egg"}] unless data entity TestClient Inventory[{id:"alexscaves:relicheirus_egg"}] unless entity @e[type=minecraft:item] run say JUVENILE_BODY_REL_HATCHED
+expect \bJUVENILE_BODY_REL_HATCHED$
+cmd data get entity @e[tag=body_rel,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=body_rel,limit=1] Age
+expect following entity data: -[1-9]\d*$
+cmd data get entity @e[tag=body_rel,limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd data get entity @e[tag=body_rel,limit=1] Health
+expect entity data: 120(?:\.0)?f$
+cmd data merge entity @e[tag=body_rel,limit=1] {NoAI:1b}
+cmd tp @e[tag=body_rel,limit=1] 1048.5 150 1032.5 0 0
+tick 5
+cmd execute if entity @e[type=alexscaves:atlatitan]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[tag=body_atl,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=body_atl,limit=1] Age
+expect following entity data: -[1-9]\d*$
+cmd data get entity @e[tag=body_atl,limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd data get entity @e[tag=body_atl,limit=1] Health
+expect entity data: 400(?:\.0)?f$
+client entity_bounds {"entity":{"pos":[1032.5,150,1032.5],"type":"minecraft:ravager"},"expected":{"logical_type":"alexscaves:atlatitan","carrier_type":"minecraft:ravager"},"ranges":{"health":[400,400],"position_x":[1032.48,1032.52],"position_y":[149.98,150.02],"position_z":[1032.48,1032.52],"width":[0.7498,0.7502],"depth":[0.7498,0.7502],"height":[1.1998,1.2002],"eye_height":[1.0198,1.0202]},"timeout_ms":20000}
+cmd execute if entity @e[type=alexscaves:relicheirus]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[tag=body_rel,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=body_rel,limit=1] Age
+expect following entity data: -[1-9]\d*$
+cmd data get entity @e[tag=body_rel,limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd data get entity @e[tag=body_rel,limit=1] Health
+expect entity data: 120(?:\.0)?f$
+client entity_bounds {"entity":{"pos":[1048.5,150,1032.5],"type":"minecraft:ravager"},"expected":{"logical_type":"alexscaves:relicheirus","carrier_type":"minecraft:ravager"},"ranges":{"health":[120,120],"position_x":[1048.48,1048.52],"position_y":[149.98,150.02],"position_z":[1032.48,1032.52],"width":[0.6623,0.6627],"depth":[0.6623,0.6627],"height":[1.4748,1.4752],"eye_height":[1.46005,1.46045]},"timeout_ms":20000}
+cmd execute if entity @e[type=minecraft:ravager,tag=body_control]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[tag=body_control,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=body_control,limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd data get entity @e[tag=body_control,limit=1] Health
+expect entity data: 100(?:\.0)?f$
+client entity_bounds {"entity":{"pos":[1040.5,150,1043.5],"type":"minecraft:ravager"},"expected":{"logical_type":"minecraft:ravager","carrier_type":"minecraft:ravager","baby":false},"ranges":{"health":[100,100],"position_x":[1040.48,1040.52],"position_y":[149.98,150.02],"position_z":[1043.48,1043.52],"width":[1.9498,1.9502],"depth":[1.9498,1.9502],"height":[2.1998,2.2002],"eye_height":[1.8698000000000001,1.8702]},"timeout_ms":20000}
+cmd execute if block 1032 150 1032 minecraft:air if block 1048 150 1032 minecraft:air if entity @e[type=alexscaves:atlatitan,tag=body_atl,x=1032.5,y=150,z=1032.5,distance=..0.1,limit=1] if entity @e[type=alexscaves:relicheirus,tag=body_rel,x=1048.5,y=150,z=1032.5,distance=..0.1,limit=1] if data entity @e[tag=body_atl,limit=1] {NoAI:1b,PersistenceRequired:1b} if data entity @e[tag=body_rel,limit=1] {NoAI:1b,PersistenceRequired:1b} if entity @e[type=minecraft:ravager,tag=body_control,x=1040.5,y=150,z=1043.5,distance=..0.1,limit=1] unless data entity TestClient Inventory[{id:"alexscaves:atlatitan_egg"}] unless data entity TestClient Inventory[{id:"alexscaves:relicheirus_egg"}] unless entity @e[type=minecraft:item] run say JUVENILE_BODY_WARM_YOUNG
+expect \bJUVENILE_BODY_WARM_YOUNG$
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+# Genuine normal stop and same saved world; no forged age/body or replacement actor.
+client assert_no_render_errors
+client disconnect
+restart
+cmd forceload add 1024 1024 1055 1055
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd execute if loaded 1024 150 1024 if loaded 1039 150 1055 if loaded 1055 150 1039 if loaded 1055 150 1055 run say JUVENILE_BODY_COLD_YOUNG_LOADED
+expect \bJUVENILE_BODY_COLD_YOUNG_LOADED$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if entity @e[type=alexscaves:atlatitan]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[tag=body_atl,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=body_atl,limit=1] Age
+expect following entity data: -[1-9]\d*$
+cmd data get entity @e[tag=body_atl,limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd data get entity @e[tag=body_atl,limit=1] Health
+expect entity data: 400(?:\.0)?f$
+client entity_bounds {"entity":{"pos":[1032.5,150,1032.5],"type":"minecraft:ravager"},"expected":{"logical_type":"alexscaves:atlatitan","carrier_type":"minecraft:ravager"},"ranges":{"health":[400,400],"position_x":[1032.48,1032.52],"position_y":[149.98,150.02],"position_z":[1032.48,1032.52],"width":[0.7498,0.7502],"depth":[0.7498,0.7502],"height":[1.1998,1.2002],"eye_height":[1.0198,1.0202]},"timeout_ms":20000}
+cmd execute if entity @e[type=alexscaves:relicheirus]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[tag=body_rel,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=body_rel,limit=1] Age
+expect following entity data: -[1-9]\d*$
+cmd data get entity @e[tag=body_rel,limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd data get entity @e[tag=body_rel,limit=1] Health
+expect entity data: 120(?:\.0)?f$
+client entity_bounds {"entity":{"pos":[1048.5,150,1032.5],"type":"minecraft:ravager"},"expected":{"logical_type":"alexscaves:relicheirus","carrier_type":"minecraft:ravager"},"ranges":{"health":[120,120],"position_x":[1048.48,1048.52],"position_y":[149.98,150.02],"position_z":[1032.48,1032.52],"width":[0.6623,0.6627],"depth":[0.6623,0.6627],"height":[1.4748,1.4752],"eye_height":[1.46005,1.46045]},"timeout_ms":20000}
+cmd execute if entity @e[type=minecraft:ravager,tag=body_control]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[tag=body_control,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=body_control,limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd data get entity @e[tag=body_control,limit=1] Health
+expect entity data: 100(?:\.0)?f$
+client entity_bounds {"entity":{"pos":[1040.5,150,1043.5],"type":"minecraft:ravager"},"expected":{"logical_type":"minecraft:ravager","carrier_type":"minecraft:ravager","baby":false},"ranges":{"health":[100,100],"position_x":[1040.48,1040.52],"position_y":[149.98,150.02],"position_z":[1043.48,1043.52],"width":[1.9498,1.9502],"depth":[1.9498,1.9502],"height":[2.1998,2.2002],"eye_height":[1.8698000000000001,1.8702]},"timeout_ms":20000}
+cmd execute if block 1032 150 1032 minecraft:air if block 1048 150 1032 minecraft:air if entity @e[type=alexscaves:atlatitan,tag=body_atl,x=1032.5,y=150,z=1032.5,distance=..0.1,limit=1] if entity @e[type=alexscaves:relicheirus,tag=body_rel,x=1048.5,y=150,z=1032.5,distance=..0.1,limit=1] if data entity @e[tag=body_atl,limit=1] {NoAI:1b,PersistenceRequired:1b} if data entity @e[tag=body_rel,limit=1] {NoAI:1b,PersistenceRequired:1b} if entity @e[type=minecraft:ravager,tag=body_control,x=1040.5,y=150,z=1043.5,distance=..0.1,limit=1] unless data entity TestClient Inventory[{id:"alexscaves:atlatitan_egg"}] unless data entity TestClient Inventory[{id:"alexscaves:relicheirus_egg"}] unless entity @e[type=minecraft:item] run say JUVENILE_BODY_COLD_YOUNG_CUSTODY
+expect \bJUVENILE_BODY_COLD_YOUNG_CUSTODY$
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+# Both released kinds eat real Tree Stars. Pay 32 marked units each in Survival, observing every debit. Native age advances by the ordinary feeding rule and the same 2 real server ticks per gesture. No Age, ForcedAge, target, health, scale, or body is authored.
+cmd item replace entity TestClient hotbar.2 with alexscaves:tree_star[minecraft:custom_data={JuvenileBody:1803}] 32
+cmd item replace entity TestClient hotbar.3 with alexscaves:tree_star[minecraft:custom_data={JuvenileBody:1804}] 32
+cmd tp TestClient 1032.5 150 1030.5 0 0
+client wait_position {"pos":[1032.5,150,1030.5],"tolerance":0.25}
+client wait_chunks
+cmd gamemode survival TestClient
+client hotbar_select {"slot":2}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {SelectedItemSlot:2} if data entity TestClient Inventory[{Slot:2b,id:"alexscaves:tree_star",count:32,components:{"minecraft:custom_data":{JuvenileBody:1803}}}] if entity @e[type=alexscaves:atlatitan,tag=body_atl,x=1032.5,y=150,z=1032.5,distance=..0.1,limit=1] unless entity @e[type=minecraft:item] run say JUVENILE_BODY_ATL_REAL_FOOD_PAYER
+expect \bJUVENILE_BODY_ATL_REAL_FOOD_PAYER$
+cmd data get entity @e[tag=body_atl,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=body_atl,limit=1] Age
+expect following entity data: -[1-9]\d*$
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+client look_at {"pos":[1032.5,150.8,1032.5]}
+client assert_pick {"expected":{"type":"entity"}}
+client-step 2 use {"phase":"tap"}
+cmd execute if data entity TestClient Inventory[{Slot:2b,id:"alexscaves:tree_star",count:31,components:{"minecraft:custom_data":{JuvenileBody:1803}}}]
+expect ^Test passed$
+client-step 2 use {"phase":"tap"}
+cmd execute if data entity TestClient Inventory[{Slot:2b,id:"alexscaves:tree_star",count:30,components:{"minecraft:custom_data":{JuvenileBody:1803}}}]
+expect ^Test passed$
+client-step 2 use {"phase":"tap"}
+cmd execute if data entity TestClient Inventory[{Slot:2b,id:"alexscaves:tree_star",count:29,components:{"minecraft:custom_data":{JuvenileBody:1803}}}]
+expect ^Test passed$
+client-step 2 use {"phase":"tap"}
+cmd execute if data entity TestClient Inventory[{Slot:2b,id:"alexscaves:tree_star",count:28,components:{"minecraft:custom_data":{JuvenileBody:1803}}}]
+expect ^Test passed$
+client-step 2 use {"phase":"tap"}
+cmd execute if data entity TestClient Inventory[{Slot:2b,id:"alexscaves:tree_star",count:27,components:{"minecraft:custom_data":{JuvenileBody:1803}}}]
+expect ^Test passed$
+client-step 2 use {"phase":"tap"}
+cmd execute if data entity TestClient Inventory[{Slot:2b,id:"alexscaves:tree_star",count:26,components:{"minecraft:custom_data":{JuvenileBody:1803}}}]
+expect ^Test passed$
+client-step 2 use {"phase":"tap"}
+cmd execute if data entity TestClient Inventory[{Slot:2b,id:"alexscaves:tree_star",count:25,components:{"minecraft:custom_data":{JuvenileBody:1803}}}]
+expect ^Test passed$
+client-step 2 use {"phase":"tap"}
+cmd execute if data entity TestClient Inventory[{Slot:2b,id:"alexscaves:tree_star",count:24,components:{"minecraft:custom_data":{JuvenileBody:1803}}}]
+expect ^Test passed$
+cmd data get entity @e[tag=body_atl,limit=1] Age
+expect following entity data: -[1-9]\d*$
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+client-step 2 use {"phase":"tap"}
+cmd execute if data entity TestClient Inventory[{Slot:2b,id:"alexscaves:tree_star",count:23,components:{"minecraft:custom_data":{JuvenileBody:1803}}}]
+expect ^Test passed$
+client-step 2 use {"phase":"tap"}
+cmd execute if data entity TestClient Inventory[{Slot:2b,id:"alexscaves:tree_star",count:22,components:{"minecraft:custom_data":{JuvenileBody:1803}}}]
+expect ^Test passed$
+client-step 2 use {"phase":"tap"}
+cmd execute if data entity TestClient Inventory[{Slot:2b,id:"alexscaves:tree_star",count:21,components:{"minecraft:custom_data":{JuvenileBody:1803}}}]
+expect ^Test passed$
+client-step 2 use {"phase":"tap"}
+cmd execute if data entity TestClient Inventory[{Slot:2b,id:"alexscaves:tree_star",count:20,components:{"minecraft:custom_data":{JuvenileBody:1803}}}]
+expect ^Test passed$
+client-step 2 use {"phase":"tap"}
+cmd execute if data entity TestClient Inventory[{Slot:2b,id:"alexscaves:tree_star",count:19,components:{"minecraft:custom_data":{JuvenileBody:1803}}}]
+expect ^Test passed$
+client-step 2 use {"phase":"tap"}
+cmd execute if data entity TestClient Inventory[{Slot:2b,id:"alexscaves:tree_star",count:18,components:{"minecraft:custom_data":{JuvenileBody:1803}}}]
+expect ^Test passed$
+client-step 2 use {"phase":"tap"}
+cmd execute if data entity TestClient Inventory[{Slot:2b,id:"alexscaves:tree_star",count:17,components:{"minecraft:custom_data":{JuvenileBody:1803}}}]
+expect ^Test passed$
+client-step 2 use {"phase":"tap"}
+cmd execute if data entity TestClient Inventory[{Slot:2b,id:"alexscaves:tree_star",count:16,components:{"minecraft:custom_data":{JuvenileBody:1803}}}]
+expect ^Test passed$
+cmd data get entity @e[tag=body_atl,limit=1] Age
+expect following entity data: -[1-9]\d*$
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+client-step 2 use {"phase":"tap"}
+cmd execute if data entity TestClient Inventory[{Slot:2b,id:"alexscaves:tree_star",count:15,components:{"minecraft:custom_data":{JuvenileBody:1803}}}]
+expect ^Test passed$
+client-step 2 use {"phase":"tap"}
+cmd execute if data entity TestClient Inventory[{Slot:2b,id:"alexscaves:tree_star",count:14,components:{"minecraft:custom_data":{JuvenileBody:1803}}}]
+expect ^Test passed$
+client-step 2 use {"phase":"tap"}
+cmd execute if data entity TestClient Inventory[{Slot:2b,id:"alexscaves:tree_star",count:13,components:{"minecraft:custom_data":{JuvenileBody:1803}}}]
+expect ^Test passed$
+client-step 2 use {"phase":"tap"}
+cmd execute if data entity TestClient Inventory[{Slot:2b,id:"alexscaves:tree_star",count:12,components:{"minecraft:custom_data":{JuvenileBody:1803}}}]
+expect ^Test passed$
+client-step 2 use {"phase":"tap"}
+cmd execute if data entity TestClient Inventory[{Slot:2b,id:"alexscaves:tree_star",count:11,components:{"minecraft:custom_data":{JuvenileBody:1803}}}]
+expect ^Test passed$
+client-step 2 use {"phase":"tap"}
+cmd execute if data entity TestClient Inventory[{Slot:2b,id:"alexscaves:tree_star",count:10,components:{"minecraft:custom_data":{JuvenileBody:1803}}}]
+expect ^Test passed$
+client-step 2 use {"phase":"tap"}
+cmd execute if data entity TestClient Inventory[{Slot:2b,id:"alexscaves:tree_star",count:9,components:{"minecraft:custom_data":{JuvenileBody:1803}}}]
+expect ^Test passed$
+client-step 2 use {"phase":"tap"}
+cmd execute if data entity TestClient Inventory[{Slot:2b,id:"alexscaves:tree_star",count:8,components:{"minecraft:custom_data":{JuvenileBody:1803}}}]
+expect ^Test passed$
+cmd data get entity @e[tag=body_atl,limit=1] Age
+expect following entity data: -[1-9]\d*$
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+client-step 2 use {"phase":"tap"}
+cmd execute if data entity TestClient Inventory[{Slot:2b,id:"alexscaves:tree_star",count:7,components:{"minecraft:custom_data":{JuvenileBody:1803}}}]
+expect ^Test passed$
+client-step 2 use {"phase":"tap"}
+cmd execute if data entity TestClient Inventory[{Slot:2b,id:"alexscaves:tree_star",count:6,components:{"minecraft:custom_data":{JuvenileBody:1803}}}]
+expect ^Test passed$
+client-step 2 use {"phase":"tap"}
+cmd execute if data entity TestClient Inventory[{Slot:2b,id:"alexscaves:tree_star",count:5,components:{"minecraft:custom_data":{JuvenileBody:1803}}}]
+expect ^Test passed$
+client-step 2 use {"phase":"tap"}
+cmd execute if data entity TestClient Inventory[{Slot:2b,id:"alexscaves:tree_star",count:4,components:{"minecraft:custom_data":{JuvenileBody:1803}}}]
+expect ^Test passed$
+client-step 2 use {"phase":"tap"}
+cmd execute if data entity TestClient Inventory[{Slot:2b,id:"alexscaves:tree_star",count:3,components:{"minecraft:custom_data":{JuvenileBody:1803}}}]
+expect ^Test passed$
+client-step 2 use {"phase":"tap"}
+cmd execute if data entity TestClient Inventory[{Slot:2b,id:"alexscaves:tree_star",count:2,components:{"minecraft:custom_data":{JuvenileBody:1803}}}]
+expect ^Test passed$
+client-step 2 use {"phase":"tap"}
+cmd execute if data entity TestClient Inventory[{Slot:2b,id:"alexscaves:tree_star",count:1,components:{"minecraft:custom_data":{JuvenileBody:1803}}}]
+expect ^Test passed$
+client-step 2 use {"phase":"tap"}
+cmd execute unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{JuvenileBody:1803}}}]
+expect ^Test passed$
+cmd data get entity @e[tag=body_atl,limit=1] Age
+expect following entity data: -[1-9]\d*$
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{JuvenileBody:1803}}}] if entity @e[type=alexscaves:atlatitan,tag=body_atl,limit=1] unless entity @e[type=minecraft:item] run say JUVENILE_BODY_ATL_FOOD_PAID
+expect \bJUVENILE_BODY_ATL_FOOD_PAID$
+cmd data get entity @e[tag=body_atl,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd gamemode spectator TestClient
+cmd tp TestClient 1048.5 150 1030.5 0 0
+client wait_position {"pos":[1048.5,150,1030.5],"tolerance":0.25}
+client wait_chunks
+cmd gamemode survival TestClient
+client hotbar_select {"slot":3}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {SelectedItemSlot:3} if data entity TestClient Inventory[{Slot:3b,id:"alexscaves:tree_star",count:32,components:{"minecraft:custom_data":{JuvenileBody:1804}}}] if entity @e[type=alexscaves:relicheirus,tag=body_rel,x=1048.5,y=150,z=1032.5,distance=..0.1,limit=1] unless entity @e[type=minecraft:item] run say JUVENILE_BODY_REL_REAL_FOOD_PAYER
+expect \bJUVENILE_BODY_REL_REAL_FOOD_PAYER$
+cmd data get entity @e[tag=body_rel,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=body_rel,limit=1] Age
+expect following entity data: -[1-9]\d*$
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+client look_at {"pos":[1048.5,151,1032.5]}
+client assert_pick {"expected":{"type":"entity"}}
+client-step 2 use {"phase":"tap"}
+cmd execute if data entity TestClient Inventory[{Slot:3b,id:"alexscaves:tree_star",count:31,components:{"minecraft:custom_data":{JuvenileBody:1804}}}]
+expect ^Test passed$
+client-step 2 use {"phase":"tap"}
+cmd execute if data entity TestClient Inventory[{Slot:3b,id:"alexscaves:tree_star",count:30,components:{"minecraft:custom_data":{JuvenileBody:1804}}}]
+expect ^Test passed$
+client-step 2 use {"phase":"tap"}
+cmd execute if data entity TestClient Inventory[{Slot:3b,id:"alexscaves:tree_star",count:29,components:{"minecraft:custom_data":{JuvenileBody:1804}}}]
+expect ^Test passed$
+client-step 2 use {"phase":"tap"}
+cmd execute if data entity TestClient Inventory[{Slot:3b,id:"alexscaves:tree_star",count:28,components:{"minecraft:custom_data":{JuvenileBody:1804}}}]
+expect ^Test passed$
+client-step 2 use {"phase":"tap"}
+cmd execute if data entity TestClient Inventory[{Slot:3b,id:"alexscaves:tree_star",count:27,components:{"minecraft:custom_data":{JuvenileBody:1804}}}]
+expect ^Test passed$
+client-step 2 use {"phase":"tap"}
+cmd execute if data entity TestClient Inventory[{Slot:3b,id:"alexscaves:tree_star",count:26,components:{"minecraft:custom_data":{JuvenileBody:1804}}}]
+expect ^Test passed$
+client-step 2 use {"phase":"tap"}
+cmd execute if data entity TestClient Inventory[{Slot:3b,id:"alexscaves:tree_star",count:25,components:{"minecraft:custom_data":{JuvenileBody:1804}}}]
+expect ^Test passed$
+client-step 2 use {"phase":"tap"}
+cmd execute if data entity TestClient Inventory[{Slot:3b,id:"alexscaves:tree_star",count:24,components:{"minecraft:custom_data":{JuvenileBody:1804}}}]
+expect ^Test passed$
+cmd data get entity @e[tag=body_rel,limit=1] Age
+expect following entity data: -[1-9]\d*$
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+client-step 2 use {"phase":"tap"}
+cmd execute if data entity TestClient Inventory[{Slot:3b,id:"alexscaves:tree_star",count:23,components:{"minecraft:custom_data":{JuvenileBody:1804}}}]
+expect ^Test passed$
+client-step 2 use {"phase":"tap"}
+cmd execute if data entity TestClient Inventory[{Slot:3b,id:"alexscaves:tree_star",count:22,components:{"minecraft:custom_data":{JuvenileBody:1804}}}]
+expect ^Test passed$
+client-step 2 use {"phase":"tap"}
+cmd execute if data entity TestClient Inventory[{Slot:3b,id:"alexscaves:tree_star",count:21,components:{"minecraft:custom_data":{JuvenileBody:1804}}}]
+expect ^Test passed$
+client-step 2 use {"phase":"tap"}
+cmd execute if data entity TestClient Inventory[{Slot:3b,id:"alexscaves:tree_star",count:20,components:{"minecraft:custom_data":{JuvenileBody:1804}}}]
+expect ^Test passed$
+client-step 2 use {"phase":"tap"}
+cmd execute if data entity TestClient Inventory[{Slot:3b,id:"alexscaves:tree_star",count:19,components:{"minecraft:custom_data":{JuvenileBody:1804}}}]
+expect ^Test passed$
+client-step 2 use {"phase":"tap"}
+cmd execute if data entity TestClient Inventory[{Slot:3b,id:"alexscaves:tree_star",count:18,components:{"minecraft:custom_data":{JuvenileBody:1804}}}]
+expect ^Test passed$
+client-step 2 use {"phase":"tap"}
+cmd execute if data entity TestClient Inventory[{Slot:3b,id:"alexscaves:tree_star",count:17,components:{"minecraft:custom_data":{JuvenileBody:1804}}}]
+expect ^Test passed$
+client-step 2 use {"phase":"tap"}
+cmd execute if data entity TestClient Inventory[{Slot:3b,id:"alexscaves:tree_star",count:16,components:{"minecraft:custom_data":{JuvenileBody:1804}}}]
+expect ^Test passed$
+cmd data get entity @e[tag=body_rel,limit=1] Age
+expect following entity data: -[1-9]\d*$
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+client-step 2 use {"phase":"tap"}
+cmd execute if data entity TestClient Inventory[{Slot:3b,id:"alexscaves:tree_star",count:15,components:{"minecraft:custom_data":{JuvenileBody:1804}}}]
+expect ^Test passed$
+client-step 2 use {"phase":"tap"}
+cmd execute if data entity TestClient Inventory[{Slot:3b,id:"alexscaves:tree_star",count:14,components:{"minecraft:custom_data":{JuvenileBody:1804}}}]
+expect ^Test passed$
+client-step 2 use {"phase":"tap"}
+cmd execute if data entity TestClient Inventory[{Slot:3b,id:"alexscaves:tree_star",count:13,components:{"minecraft:custom_data":{JuvenileBody:1804}}}]
+expect ^Test passed$
+client-step 2 use {"phase":"tap"}
+cmd execute if data entity TestClient Inventory[{Slot:3b,id:"alexscaves:tree_star",count:12,components:{"minecraft:custom_data":{JuvenileBody:1804}}}]
+expect ^Test passed$
+client-step 2 use {"phase":"tap"}
+cmd execute if data entity TestClient Inventory[{Slot:3b,id:"alexscaves:tree_star",count:11,components:{"minecraft:custom_data":{JuvenileBody:1804}}}]
+expect ^Test passed$
+client-step 2 use {"phase":"tap"}
+cmd execute if data entity TestClient Inventory[{Slot:3b,id:"alexscaves:tree_star",count:10,components:{"minecraft:custom_data":{JuvenileBody:1804}}}]
+expect ^Test passed$
+client-step 2 use {"phase":"tap"}
+cmd execute if data entity TestClient Inventory[{Slot:3b,id:"alexscaves:tree_star",count:9,components:{"minecraft:custom_data":{JuvenileBody:1804}}}]
+expect ^Test passed$
+client-step 2 use {"phase":"tap"}
+cmd execute if data entity TestClient Inventory[{Slot:3b,id:"alexscaves:tree_star",count:8,components:{"minecraft:custom_data":{JuvenileBody:1804}}}]
+expect ^Test passed$
+cmd data get entity @e[tag=body_rel,limit=1] Age
+expect following entity data: -[1-9]\d*$
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+client-step 2 use {"phase":"tap"}
+cmd execute if data entity TestClient Inventory[{Slot:3b,id:"alexscaves:tree_star",count:7,components:{"minecraft:custom_data":{JuvenileBody:1804}}}]
+expect ^Test passed$
+client-step 2 use {"phase":"tap"}
+cmd execute if data entity TestClient Inventory[{Slot:3b,id:"alexscaves:tree_star",count:6,components:{"minecraft:custom_data":{JuvenileBody:1804}}}]
+expect ^Test passed$
+client-step 2 use {"phase":"tap"}
+cmd execute if data entity TestClient Inventory[{Slot:3b,id:"alexscaves:tree_star",count:5,components:{"minecraft:custom_data":{JuvenileBody:1804}}}]
+expect ^Test passed$
+client-step 2 use {"phase":"tap"}
+cmd execute if data entity TestClient Inventory[{Slot:3b,id:"alexscaves:tree_star",count:4,components:{"minecraft:custom_data":{JuvenileBody:1804}}}]
+expect ^Test passed$
+client-step 2 use {"phase":"tap"}
+cmd execute if data entity TestClient Inventory[{Slot:3b,id:"alexscaves:tree_star",count:3,components:{"minecraft:custom_data":{JuvenileBody:1804}}}]
+expect ^Test passed$
+client-step 2 use {"phase":"tap"}
+cmd execute if data entity TestClient Inventory[{Slot:3b,id:"alexscaves:tree_star",count:2,components:{"minecraft:custom_data":{JuvenileBody:1804}}}]
+expect ^Test passed$
+client-step 2 use {"phase":"tap"}
+cmd execute if data entity TestClient Inventory[{Slot:3b,id:"alexscaves:tree_star",count:1,components:{"minecraft:custom_data":{JuvenileBody:1804}}}]
+expect ^Test passed$
+client-step 2 use {"phase":"tap"}
+cmd execute unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{JuvenileBody:1804}}}]
+expect ^Test passed$
+cmd data get entity @e[tag=body_rel,limit=1] Age
+expect following entity data: -[1-9]\d*$
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{JuvenileBody:1804}}}] if entity @e[type=alexscaves:relicheirus,tag=body_rel,limit=1] unless entity @e[type=minecraft:item] run say JUVENILE_BODY_REL_FOOD_PAID
+expect \bJUVENILE_BODY_REL_FOOD_PAID$
+cmd data get entity @e[tag=body_rel,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd gamemode spectator TestClient
+cmd gamemode spectator TestClient
+cmd tp TestClient 1040.5 154 1029.5 0 0
+client wait_position {"pos":[1040.5,154,1029.5],"tolerance":0.25}
+client wait_chunks
+cmd data get entity @e[tag=body_atl,limit=1] Age
+expect following entity data: -[1-9]\d{0,2}$
+cmd data get entity @e[tag=body_rel,limit=1] Age
+expect following entity data: -[1-9]\d{0,2}$
+cmd execute if entity @e[tag=body_atl,limit=1] if entity @e[tag=body_rel,limit=1] unless data entity TestClient Inventory[{id:"alexscaves:tree_star"}] unless data entity TestClient Inventory[{id:"alexscaves:atlatitan_egg"}] unless data entity TestClient Inventory[{id:"alexscaves:relicheirus_egg"}] unless entity @e[type=minecraft:item] run say JUVENILE_BODY_BOTH_FOOD_PAID_STILL_YOUNG
+expect \bJUVENILE_BODY_BOTH_FOOD_PAID_STILL_YOUNG$
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+# Real remaining age progression, no additional food or synthetic state. The upper bound follows the existing quantized 10 percent feeding rule; both actors must reach zero solely through their real ticks.
+tick 1000
+cmd execute if entity @e[type=alexscaves:atlatitan]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[tag=body_atl,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=body_atl,limit=1] Age
+expect following entity data: 0$
+cmd data get entity @e[tag=body_atl,limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd data get entity @e[tag=body_atl,limit=1] Health
+expect entity data: 400(?:\.0)?f$
+client entity_bounds {"entity":{"pos":[1032.5,150,1032.5],"type":"minecraft:ravager"},"expected":{"logical_type":"alexscaves:atlatitan","carrier_type":"minecraft:ravager"},"ranges":{"health":[400,400],"position_x":[1032.48,1032.52],"position_y":[149.98,150.02],"position_z":[1032.48,1032.52],"width":[4.9998,5.0002],"depth":[4.9998,5.0002],"height":[7.9998,8.0002],"eye_height":[6.799799999999999,6.8002]},"timeout_ms":20000}
+cmd execute if entity @e[type=alexscaves:relicheirus]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[tag=body_rel,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=body_rel,limit=1] Age
+expect following entity data: 0$
+cmd data get entity @e[tag=body_rel,limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd data get entity @e[tag=body_rel,limit=1] Health
+expect entity data: 120(?:\.0)?f$
+client entity_bounds {"entity":{"pos":[1048.5,150,1032.5],"type":"minecraft:ravager"},"expected":{"logical_type":"alexscaves:relicheirus","carrier_type":"minecraft:ravager"},"ranges":{"health":[120,120],"position_x":[1048.48,1048.52],"position_y":[149.98,150.02],"position_z":[1032.48,1032.52],"width":[2.6498,2.6502],"depth":[2.6498,2.6502],"height":[5.8998,5.900200000000001],"eye_height":[5.8408,5.841200000000001]},"timeout_ms":20000}
+cmd execute if entity @e[type=minecraft:ravager,tag=body_control]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[tag=body_control,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=body_control,limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd data get entity @e[tag=body_control,limit=1] Health
+expect entity data: 100(?:\.0)?f$
+client entity_bounds {"entity":{"pos":[1040.5,150,1043.5],"type":"minecraft:ravager"},"expected":{"logical_type":"minecraft:ravager","carrier_type":"minecraft:ravager","baby":false},"ranges":{"health":[100,100],"position_x":[1040.48,1040.52],"position_y":[149.98,150.02],"position_z":[1043.48,1043.52],"width":[1.9498,1.9502],"depth":[1.9498,1.9502],"height":[2.1998,2.2002],"eye_height":[1.8698000000000001,1.8702]},"timeout_ms":20000}
+cmd execute if block 1032 150 1032 minecraft:air if block 1048 150 1032 minecraft:air if entity @e[type=alexscaves:atlatitan,tag=body_atl,x=1032.5,y=150,z=1032.5,distance=..0.1,limit=1] if entity @e[type=alexscaves:relicheirus,tag=body_rel,x=1048.5,y=150,z=1032.5,distance=..0.1,limit=1] if data entity @e[tag=body_atl,limit=1] {NoAI:1b,PersistenceRequired:1b} if data entity @e[tag=body_rel,limit=1] {NoAI:1b,PersistenceRequired:1b} if entity @e[type=minecraft:ravager,tag=body_control,x=1040.5,y=150,z=1043.5,distance=..0.1,limit=1] unless data entity TestClient Inventory[{id:"alexscaves:atlatitan_egg"}] unless data entity TestClient Inventory[{id:"alexscaves:relicheirus_egg"}] unless entity @e[type=minecraft:item] run say JUVENILE_BODY_WARM_ADULT
+expect \bJUVENILE_BODY_WARM_ADULT$
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute unless data entity TestClient Inventory[{id:"alexscaves:tree_star"}] unless data entity TestClient Inventory[{id:"alexscaves:atlatitan_egg"}] unless data entity TestClient Inventory[{id:"alexscaves:relicheirus_egg"}] unless entity @e[type=minecraft:item] run say JUVENILE_BODY_WARM_ADULT_NO_COPY
+expect \bJUVENILE_BODY_WARM_ADULT_NO_COPY$
+# Genuine normal stop and same saved world; no forged age/body or replacement actor.
+client assert_no_render_errors
+client disconnect
+restart
+cmd forceload add 1024 1024 1055 1055
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd execute if loaded 1024 150 1024 if loaded 1039 150 1055 if loaded 1055 150 1039 if loaded 1055 150 1055 run say JUVENILE_BODY_COLD_ADULT_LOADED
+expect \bJUVENILE_BODY_COLD_ADULT_LOADED$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if entity @e[type=alexscaves:atlatitan]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[tag=body_atl,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=body_atl,limit=1] Age
+expect following entity data: 0$
+cmd data get entity @e[tag=body_atl,limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd data get entity @e[tag=body_atl,limit=1] Health
+expect entity data: 400(?:\.0)?f$
+client entity_bounds {"entity":{"pos":[1032.5,150,1032.5],"type":"minecraft:ravager"},"expected":{"logical_type":"alexscaves:atlatitan","carrier_type":"minecraft:ravager"},"ranges":{"health":[400,400],"position_x":[1032.48,1032.52],"position_y":[149.98,150.02],"position_z":[1032.48,1032.52],"width":[4.9998,5.0002],"depth":[4.9998,5.0002],"height":[7.9998,8.0002],"eye_height":[6.799799999999999,6.8002]},"timeout_ms":20000}
+cmd execute if entity @e[type=alexscaves:relicheirus]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[tag=body_rel,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=body_rel,limit=1] Age
+expect following entity data: 0$
+cmd data get entity @e[tag=body_rel,limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd data get entity @e[tag=body_rel,limit=1] Health
+expect entity data: 120(?:\.0)?f$
+client entity_bounds {"entity":{"pos":[1048.5,150,1032.5],"type":"minecraft:ravager"},"expected":{"logical_type":"alexscaves:relicheirus","carrier_type":"minecraft:ravager"},"ranges":{"health":[120,120],"position_x":[1048.48,1048.52],"position_y":[149.98,150.02],"position_z":[1032.48,1032.52],"width":[2.6498,2.6502],"depth":[2.6498,2.6502],"height":[5.8998,5.900200000000001],"eye_height":[5.8408,5.841200000000001]},"timeout_ms":20000}
+cmd execute if entity @e[type=minecraft:ravager,tag=body_control]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[tag=body_control,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=body_control,limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd data get entity @e[tag=body_control,limit=1] Health
+expect entity data: 100(?:\.0)?f$
+client entity_bounds {"entity":{"pos":[1040.5,150,1043.5],"type":"minecraft:ravager"},"expected":{"logical_type":"minecraft:ravager","carrier_type":"minecraft:ravager","baby":false},"ranges":{"health":[100,100],"position_x":[1040.48,1040.52],"position_y":[149.98,150.02],"position_z":[1043.48,1043.52],"width":[1.9498,1.9502],"depth":[1.9498,1.9502],"height":[2.1998,2.2002],"eye_height":[1.8698000000000001,1.8702]},"timeout_ms":20000}
+cmd execute if block 1032 150 1032 minecraft:air if block 1048 150 1032 minecraft:air if entity @e[type=alexscaves:atlatitan,tag=body_atl,x=1032.5,y=150,z=1032.5,distance=..0.1,limit=1] if entity @e[type=alexscaves:relicheirus,tag=body_rel,x=1048.5,y=150,z=1032.5,distance=..0.1,limit=1] if data entity @e[tag=body_atl,limit=1] {NoAI:1b,PersistenceRequired:1b} if data entity @e[tag=body_rel,limit=1] {NoAI:1b,PersistenceRequired:1b} if entity @e[type=minecraft:ravager,tag=body_control,x=1040.5,y=150,z=1043.5,distance=..0.1,limit=1] unless data entity TestClient Inventory[{id:"alexscaves:atlatitan_egg"}] unless data entity TestClient Inventory[{id:"alexscaves:relicheirus_egg"}] unless entity @e[type=minecraft:item] run say JUVENILE_BODY_COLD_ADULT_CUSTODY
+expect \bJUVENILE_BODY_COLD_ADULT_CUSTODY$
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute unless data entity TestClient Inventory[{id:"alexscaves:tree_star"}] unless data entity TestClient Inventory[{id:"alexscaves:atlatitan_egg"}] unless data entity TestClient Inventory[{id:"alexscaves:relicheirus_egg"}] unless entity @e[type=minecraft:item] run say JUVENILE_BODY_COLD_ADULT_NO_COPY
+expect \bJUVENILE_BODY_COLD_ADULT_NO_COPY$
+client assert_no_render_errors
+client disconnect
+stop

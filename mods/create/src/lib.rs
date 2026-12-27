@@ -178,6 +178,7 @@ mod logistics_stock;
 mod logistics_table;
 mod logistics_transport;
 mod manual_application;
+mod manual_machine_pickup;
 mod metal_ladder;
 mod millstone;
 mod mixer;
@@ -3790,6 +3791,11 @@ fn use_block(context: &mut UseBlock<'_>) -> BlockUseResult {
         }
     }
     if !context.with_item {
+        if let Some(Kind::Crafter(block)) = states().and_then(|states| states.kind(context.state)) {
+            return with_world(context.world, |kinetics| {
+                crafter::use_ordinary_empty(kinetics, block, context)
+            });
+        }
         if let Some(states) = states()
             && states
                 .funnels

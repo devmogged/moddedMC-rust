@@ -2345,15 +2345,108 @@ class ReleasedBlockDefaults:
         return result
 
 
+def native_boolean_variant_rules(policy):
+    """Only bind the existing complete boolean fields in the owner's exact order."""
+    if "native_boolean_variants" not in policy:
+        return {}
+    names = policy["native_boolean_variants"]
+    bindings = policy.get("bindings", {})
+    if (not isinstance(names, dict) or not 1 <= len(names) <= 16 or not isinstance(bindings, dict)
+            or any(not isinstance(key, str) or not re.fullmatch(r"[a-z][a-z0-9_]{0,63}", key)
+                   or key not in bindings or not isinstance(mode, str)
+                   or mode not in ("rows", "rows_and_selector") for key, mode in names.items())):
+        raise ValueError("invalid native boolean variant selection")
+    result = {}
+    for key, mode in sorted(names.items()):
+        rule = bindings[key]
+        props = rule.get("properties") if isinstance(rule, dict) else None
+        if (not isinstance(rule, dict) or rule.get("boolean_constants") is not True
+                or not isinstance(props, list) or not 1 <= len(props) <= 4
+                or any(not isinstance(name, str) or not re.fullmatch(r"[a-z][a-z0-9_]{0,63}", name)
+                       for name in props) or len(set(props)) != len(props)):
+            raise ValueError(f"{key}: native variants need existing complete boolean defaults")
+        result[key] = (tuple(props), mode)
+    return result
+
+
+def native_boolean_variant_lines(rules, selected):
+    """Generate the old native Cartesian order; do not grant a placement or state transition."""
+    lines = []
+    for key, (props, mode) in rules.items():
+        values = selected.get(key)
+        if (not isinstance(values, dict) or set(values) != set(props)
+                or any(value not in ("true", "false") for value in values.values())):
+            raise ValueError(f"{key}: missing complete proved boolean defaults")
+        defaults = [values[name] == "true" for name in props]
+        constants = [f"{key}_{name}".upper() for name in props]
+        name = key.upper() + "_NATIVE_VARIANTS"
+        size = len(props)
+        lines.extend(("", f"pub(crate) const {name}: [([bool; {size}], &str); {1 << size}] = ["))
+        for row in product(*((value, not value) for value in defaults)):
+            operands = ", ".join(constant if bit == default else "!" + constant
+                                 for constant, bit, default in zip(constants, row, defaults, strict=True))
+            selector = ",".join(f"{name}={str(bit).lower()}" for name, bit in zip(props, row, strict=True))
+            # Emit compact tuples only within the standard small-expression
+            # width; longer rows keep the same stable multiline array shape.
+            line = f"    ([{operands}], {json.dumps(selector)}),"
+            if len(line) <= 60:
+                lines.append(line)
+            else:
+                lines.extend(("    (", f"        [{operands}],", f"        {json.dumps(selector)},", "    ),"))
+        lines.append("];")
+        if mode == "rows_and_selector":
+            lines.extend(("", f"pub(crate) fn {key}_native_selector(values: [bool; {size}]) -> &'static str {{"))
+            terms = [f"usize::from(values[{i}] != {constant})" for i, constant in enumerate(constants)]
+            terms = [f"({term} << {size - i - 1})" if i + 1 < size else term
+                     for i, term in enumerate(terms)]
+            expression = " | ".join(terms)
+            if len(terms) == 1 or len(f"    let index = {expression};") <= 100:
+                lines.append(f"    let index = {expression};")
+            else:
+                lines.append(f"    let index = {terms[0]}")
+                lines.extend(f"        | {term}" + (";" if i == len(terms) - 1 else "")
+                             for i, term in enumerate(terms[1:], 1))
+            lines.extend((f"    {name}[index].1", "}"))
+    return lines
+
+
+def render_locked_boolean_variants(raw, before, after):
+    """Append native registration rows from the exact protected prior bool constants."""
+    if (not isinstance(before, dict) or not isinstance(after, dict)
+            or "archive" in before or "native_boolean_variants" in before
+            or {key: value for key, value in after.items() if key != "native_boolean_variants"} != before):
+        raise ValueError("retained native variants may only add the binding selection")
+    rules = native_boolean_variant_rules(after)
+    if not rules:
+        raise ValueError("retained native variants need a new selection")
+    text = raw.decode("utf-8")
+    header = "//! Generated from released block state registration by scripts/port_blocks.py. Do not edit.\n"
+    if (not text.startswith(header) or not text.endswith("\n") or "\r" in text
+            or "_NATIVE_VARIANTS" in text or "_native_selector(" in text):
+        raise ValueError("retained block-default output must be the original unbound generation")
+    selected = {}
+    for key, (props, _) in rules.items():
+        values = {}
+        for prop in props:
+            name = f"{key}_{prop}".upper()
+            matches = re.findall(rf"^pub\(crate\) const {name}: bool = (true|false);$", text, re.MULTILINE)
+            if len(matches) != 1 or text.count(f"const {name}: ") != 1:
+                raise ValueError(f"{key}.{prop}: retained boolean declaration differs")
+            values[prop] = matches[0]
+        selected[key] = values
+    return raw + ("\n".join(native_boolean_variant_lines(rules, selected)) + "\n").encode()
+
+
 def block_defaults_module(jar, policy, expected):
     """Emit exact complete source defaults. Native state transitions remain caller-owned."""
     from port_factory_receivers import ClassIndex, OWNER
     from port_factory_block_entities import fabric_callback, rust_string_array_lines
     from port_hooks import reviewed_gameplay_archive
-    if (not isinstance(policy, dict) or policy.keys() - {"bindings", "domains", "enums", "archive"}
+    if (not isinstance(policy, dict) or policy.keys() - {"bindings", "domains", "enums", "archive", "native_boolean_variants"}
             or any(not isinstance(policy.get(key, {}), dict) for key in ("bindings", "domains", "enums"))):
         raise ValueError("invalid block-default selection")
     bindings, domains, enums = (policy.get(key, {}) for key in ("bindings", "domains", "enums"))
+    native_variants = native_boolean_variant_rules(policy)
     count = len(bindings) + len(domains) + len(enums)
     if not 1 <= count <= 48 or len(bindings.keys() | domains.keys() | enums.keys()) != count:
         raise ValueError("invalid or overlapping block-default and domain selections")
@@ -2457,6 +2550,7 @@ def block_defaults_module(jar, policy, expected):
                     for key in sorted(bindings) if selected[key].get("boolean_constants")
                     for name, value in selected[key]["properties"].items()]
     emitted = [key for key, _ in boolean_rows] + [key.upper() for key in domains.keys() | enums.keys()]
+    emitted.extend(key.upper() + "_NATIVE_VARIANTS" for key in native_variants)
     if len(emitted) != len(set(emitted)):
         raise ValueError("overlapping generated block-default constant names")
     if boolean_rows:
@@ -2472,6 +2566,8 @@ def block_defaults_module(jar, policy, expected):
         for key in sorted(enums):
             entries = list(selected[key]["variants"].values())
             lines.extend(rust_string_array_lines(key.upper(), entries))
+    lines.extend(native_boolean_variant_lines(
+        native_variants, {key: selected[key]["properties"] for key in native_variants}))
     return ("\n".join(lines) + "\n").encode(), selected
 
 

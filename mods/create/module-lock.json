@@ -7,9 +7,9 @@
     "block_defaults": {
       "path": "src/release_block_defaults.rs",
       "rules": {
-        "block_defaults-rules.json": "48b65e1fd96fa58ab6e5fb0a06a3a0bc4692d59dd4aaba51e42021d035e25d18"
+        "block_defaults-rules.json": "8160b770da146a7d17da2955711d438daf78c6c8c5ca463018728e1b41ef6fb6"
       },
-      "sha256": "46be209c0952873f8fd29259a81c88dd897ce3b92af71974ea23f12df60294c7"
+      "sha256": "b1a8cd804252ded9734125b81ecf75f61746a4756347806e1edfd35d5be80dca"
     },
     "block_shapes": {
       "path": "src/release_block_shapes.rs",
@@ -67,9 +67,9 @@
     "layouts": {
       "path": "src/release_layouts.rs",
       "rules": {
-        "layouts-rules.json": "bdfce51b5d56aeced91880300db0a5ea575c3c30d5a39cc482969956d9c51d5b"
+        "layouts-rules.json": "158a16c6bf59eb26c3366274a44297fd313b60249f6990aac86bb8b377a28ff5"
       },
-      "sha256": "13ed8bc28f2a683603cd1c5a0271a0a7c9211aef44e067424e32df336280dbba"
+      "sha256": "2d0b196435f6ebbaf685f352eaa358c37da784be39d9705d90cba637d2906132"
     },
     "machine": {
       "path": "src/release_machine_recipes.rs",
@@ -110,9 +110,9 @@
     "maps": {
       "path": "src/release_item_maps.rs",
       "rules": {
-        "maps-rules.json": "1cd949d9303ba6f0d14885e18562048f6a1872e0b4b43873c50f56d87be2c89c"
+        "maps-rules.json": "ec28ff52f9c769d3305087e26aa0bffd7fc37ee81f702cbcc58ce9bf52080e4f"
       },
-      "sha256": "706c6856701f4b7db68f442e0bfb8aff78e4929fcca243e6c1416a6f862b80cf"
+      "sha256": "0ed3fe5d7781f9c807634890c9d63354c7bb280ed546e96fc6af85f1ff26ae40"
     },
     "material": {
       "path": "src/release_materials.rs",

@@ -61,6 +61,7 @@ use moddedmc_api::{
     text_localization::{self, StackText},
 };
 use preferences::{Listing, Owner, Setting};
+use release_item_stack_limits::native_stack_limit as remote_stack_limit;
 use std::collections::HashMap;
 use std::sync::{
     Arc, LazyLock, Mutex, OnceLock,
@@ -232,14 +233,7 @@ impl Mod for StorageNetwork {
         )?;
         early.input.register(
             registry,
-            &[
-                "storagenetwork:request",
-                "storagenetwork:request_expanded",
-                "storagenetwork:inventory",
-                release_machine_owners::MASTER[0],
-                release_machine_owners::COLLECTOR_ITEM_PORTS[0],
-                release_machine_owners::EXCHANGE_ITEM_PORTS[0],
-            ],
+            &release_machine_owners::HOPPER_NATIVE_IDS,
             receive_hopper,
         )?;
         exchange::register(early.input, registry)?;
@@ -1180,19 +1174,6 @@ fn indicator(id: &str) -> Option<Vec<u8>> {
         ("components".to_string(), Value::Compound(HashMap::new())),
     ]);
     fastnbt::to_bytes(&data).ok()
-}
-
-fn remote_stack_limit(id: &str) -> Option<i32> {
-    use crate::release_item_stack_limits as release;
-    Some(match id {
-        "storagenetwork:inventory_remote" => release::INVENTORY_REMOTE_STACK_LIMIT,
-        "storagenetwork:crafting_remote" => release::CRAFTING_REMOTE_STACK_LIMIT,
-        "storagenetwork:expanded_remote" => release::EXPANDED_REMOTE_STACK_LIMIT,
-        "storagenetwork:collector_remote" => release::COLLECTOR_REMOTE_STACK_LIMIT,
-        "storagenetwork:picker_remote" => release::PICKER_REMOTE_STACK_LIMIT,
-        "storagenetwork:builder_remote" => release::BUILDER_REMOTE_STACK_LIMIT,
-        _ => return None,
-    })
 }
 
 fn is_remote_item(id: &str) -> bool {
@@ -2850,3 +2831,23 @@ fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
 }
 
 moddedmc_api::export_mod!(StorageNetwork);
+
+#[cfg(test)]
+mod native_machine_owner_union_tests {
+    use super::*;
+
+    #[test]
+    fn generated_machine_owner_unions_preserve_native_registration_order() {
+        assert_eq!(
+            release_machine_owners::HOPPER_NATIVE_IDS,
+            [
+                "storagenetwork:request",
+                "storagenetwork:request_expanded",
+                "storagenetwork:inventory",
+                "storagenetwork:master",
+                "storagenetwork:collector",
+                "storagenetwork:exchange",
+            ]
+        );
+    }
+}

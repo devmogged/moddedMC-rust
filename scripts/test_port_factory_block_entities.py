@@ -44,6 +44,44 @@ class MachineModuleFormat(TestCase):
         )
         self.assertEqual(entities.machine_module(rows), expected.encode())
 
+    def test_native_machine_unions_keep_whole_groups_aliases_and_prior_bytes(self):
+        prior = dict(namespace="trial", owner="trial/Types", groups=["FIRST", "SECOND"],
+                     capabilities={"FIRST": {"site": ["trial/Types", "register"], "kinds": ["item"]}})
+        rows = {
+            "FIRST": {"blocks": ["trial:first", "trial:paired"], "capabilities": {"item": {}}},
+            "SECOND": {"blocks": ["trial:second"]},
+        }
+        raw = entities.machine_module(rows)
+        union = {"ORDERED_NATIVE_IDS": ["SECOND", "FIRST_ITEM_PORTS"]}
+        policy = dict(prior, native_registration_unions=union)
+        output = entities.machine_module(rows, policy)
+        self.assertTrue(output.startswith(raw))
+        self.assertEqual(entities.render_locked_native_machine_owner_unions(raw, prior, policy), output)
+        self.assertIn(b"    SECOND[0],\n    FIRST_ITEM_PORTS[0],\n    FIRST_ITEM_PORTS[1],\n", output)
+        self.assertNotIn(b"    FIRST[0],", output[len(raw):])
+        for bad in ({}, {"BAD": ["FIRST"]}, {"ORDERED_NATIVE_IDS": []},
+                    {"ORDERED_NATIVE_IDS": ["FIRST", "FIRST_ITEM_PORTS"]},
+                    {"ORDERED_NATIVE_IDS": ["SECOND", "SECOND"]},
+                    {"ORDERED_NATIVE_IDS": ["trial:second"]},
+                    {"ORDERED_NATIVE_IDS": ["MISSING"]},
+                    {"ORDERED_NATIVE_IDS": ["ORDERED_NATIVE_IDS"]},
+                    {"ORDERED_NATIVE_IDS": [1]}):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                entities.render_locked_native_machine_owner_unions(
+                    raw, prior, dict(prior, native_registration_unions=bad))
+        for changed in (raw + b"\n", raw.replace(b"FIRST_ITEM_PORTS", b"FIRST_FLUID_PORTS"),
+                        raw.replace(b"trial:paired", b"foreign:paired")):
+            with self.subTest(changed=changed), self.assertRaises(ValueError):
+                entities.render_locked_native_machine_owner_unions(changed, prior, policy)
+        for changed in (dict(policy, namespace="foreign"),
+                        dict(policy, groups=["SECOND", "FIRST"]),
+                        dict(policy, capabilities={})):
+            with self.subTest(changed=changed), self.assertRaises(ValueError):
+                entities.render_locked_native_machine_owner_unions(raw, prior, changed)
+        duplicate = dict(rows, SECOND={"blocks": ["trial:paired"]})
+        with self.assertRaisesRegex(ValueError, "duplicate physical ID"):
+            entities.machine_module(duplicate, policy)
+
 
 class FabricSidedItemAdapter(TestCase):
     def test_adapter_keeps_exact_factory_type_and_queried_direction(self):
@@ -548,15 +586,7 @@ class FabricMachineOwners(JavaFixture):
 
 
 class DeferredMachineOwners(JavaFixture):
-    def test_additive_machine_owner_extension_real_deferred_groups(self):
-        import io
-        import subprocess
-        from contextlib import redirect_stdout
-        from unittest.mock import patch
-
-        import port_batch
-        import port_modules
-
+    def deferred_groups_fixture(self):
         block, entity, kind = entities.BLOCK, entities.ENTITY, entities.TYPE
         neo = entities.NEO_DEFERRED
         classes = {
@@ -638,6 +668,18 @@ class DeferredMachineOwners(JavaFixture):
         digest = Release(jar).sha256
         previous = dict(namespace="trial", owner="trial/Types", registration="deferred", groups=["FIRST"])
         updated = dict(previous, groups=["FIRST", "SECOND"])
+        return classes, jar, digest, previous, updated
+
+    def test_additive_machine_owner_extension_real_deferred_groups(self):
+        import io
+        import subprocess
+        from contextlib import redirect_stdout
+        from unittest.mock import patch
+
+        import port_batch
+        import port_modules
+
+        classes, jar, digest, previous, updated = self.deferred_groups_fixture()
         old_rows = entities.machine_owners(jar, previous, expected=digest)
         new_rows = entities.machine_owners(jar, updated, expected=digest)
         self.assertEqual(old_rows, {"FIRST": {"blocks": ["trial:first"], "factory": "trial/First"}})
@@ -721,6 +763,118 @@ class DeferredMachineOwners(JavaFixture):
                 port_modules.refresh([dict(entry, jar=str(alternate), against=str(jar))], write=True, explicit=True)
             self.assertEqual(output.read_bytes(), entities.machine_module(new_rows))
             self.assertEqual(lock.read_bytes(), updated_lock)
+
+    def test_retained_native_machine_owner_unions_keep_ordinary_generation_and_siblings(self):
+        import io
+        import subprocess
+        from contextlib import redirect_stderr, redirect_stdout
+        from unittest.mock import patch
+
+        import port_batch
+        import port_item_maps
+        import port_modules
+        from test_port_fast_tooling import PackModTests
+
+        _, jar, _, previous, prior = self.deferred_groups_fixture()
+        with zipfile.ZipFile(jar, "a") as archive:
+            archive.writestr("data/trial/tags/item/woods.json", '{"values":["trial:first"]}')
+            archive.writestr("data/" + port_item_maps.FUEL, '{"values":{"#trial:woods":{"burn_time":200}}}')
+        digest = Release(jar).sha256
+        reviewed = dict(prior, native_registration_unions={"ORDERED_NATIVE_IDS": ["SECOND", "FIRST"]})
+        old = entities.machine_module(entities.machine_owners(jar, prior, expected=digest))
+        fresh = entities.machine_module(entities.machine_owners(jar, reviewed, expected=digest), reviewed)
+        self.assertEqual(entities.render_locked_native_machine_owner_unions(old, prior, reviewed), fresh)
+        self.assertIn(b"    SECOND[0],\n    FIRST[0],\n", fresh)
+        # The existing additive archive extension keeps an already selected
+        # native union exactly as it was while admitting another real owner.
+        old_subset = dict(previous, native_registration_unions={"FIRST_NATIVE_IDS": ["FIRST"]})
+        new_subset = dict(prior, native_registration_unions=old_subset["native_registration_unions"])
+        port_modules.check_machine_extension_policies(old_subset, new_subset)
+        subset_before = entities.machine_owners(jar, old_subset, expected=digest)
+        subset_after = entities.machine_owners(jar, new_subset, expected=digest)
+        module_before = entities.machine_module(subset_before, old_subset)
+        module_after = entities.machine_module(subset_after, new_subset)
+        self.assertTrue(module_after.endswith(module_before[module_before.index(b"#[rustfmt::skip]"):]))
+        extension_rule = self.root / "machine_owners-rules.json"
+        before_rule = json.dumps(old_subset).encode()
+        after_rule = json.dumps(new_subset).encode()
+        extension_lock = {"modules": {"machine_owners": {
+            "rules": {extension_rule.name: port_modules.port_sync.digest(after_rule)},
+        }}}
+        extension_products = {"machine_owners_source": subset_after, "machine_owners": module_after}
+        port_modules.check_extension(self.root, extension_lock, extension_products, {extension_rule: after_rule},
+                                     ("machine_owners", before_rule, after_rule, None),
+                                     (subset_before, module_before))
+        with self.assertRaisesRegex(ValueError, "primary registration rules"):
+            port_modules.check_machine_extension_policies(old_subset, reviewed)
+
+        def exercise(root):
+            port = root / "mods" / "trial"
+            (port / "src").mkdir(parents=True)
+            (port / "Cargo.toml").write_text('[package]\nname="trial"\n')
+            rule = port / "machine_owners-rules.json"
+            rule.write_text(json.dumps(prior))
+            sibling = port / "maps-rules.json"
+            sibling.write_text(json.dumps({"namespace": "trial", "tags": ["trial:woods"]}))
+            output, lock = port / entities.MACHINE_OUTPUT, port / port_modules.LOCK
+            manifest = root / "owner-manifest.json"
+            manifest.write_text(json.dumps([{"port": str(port)}]))
+            entry = dict(port=str(port), jar=str(jar), sha256=digest)
+
+            def git(*args):
+                return subprocess.check_output(["git", "-C", str(root), *args]).decode().strip()
+
+            with patch.object(port_modules, "ROOT", root):
+                port_modules.initial_modules(port, jar, ["machine_owners", "maps"], expected=digest, write=True)
+                port_modules.refresh([entry], ("machine_owners", "maps"), write=True, explicit=True)
+                self.assertEqual(output.read_bytes(), old)
+                old_lock = lock.read_bytes()
+                git("init", "-q")
+                git("add", "mods")
+                git("-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-qm", "prior")
+                revision = git("rev-parse", "HEAD")
+                git("update-ref", "refs/remotes/origin/main", revision)
+                rule.write_text(json.dumps(reviewed))
+                git("add", "mods")
+                git("-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-qm", "bind")
+                selection = [{"port": str(port)}]
+                for path, changed in ((sibling, sibling.read_bytes() + b"\n"),
+                                      (rule, rule.read_bytes() + b"\n"),
+                                      (output, fresh),
+                                      (output, old + b"\n")):
+                    original = path.read_bytes()
+                    path.write_bytes(changed)
+                    try:
+                        with self.subTest(path=path), self.assertRaises(ValueError):
+                            port_modules.render_locked_native_machine_owner_unions(selection, revision, write=True)
+                        self.assertEqual(lock.read_bytes(), old_lock)
+                    finally:
+                        path.write_bytes(original)
+                args = ["--render-locked-native-machine-owner-unions", str(manifest),
+                        "--prior-commit", revision, "--json"]
+
+                def invoke(args):
+                    with redirect_stdout(io.StringIO()) as stdout, redirect_stderr(io.StringIO()):
+                        status = port_batch.main(args)
+                    return status, json.loads(stdout.getvalue())
+
+                code, preview = invoke(args)
+                self.assertEqual(code, 1)
+                self.assertFalse(preview["fresh_archive_verified"])
+                self.assertEqual(preview["ports"][0]["changes"], [entities.MACHINE_OUTPUT, port_modules.LOCK])
+                self.assertEqual(output.read_bytes(), old)
+                self.assertEqual(invoke([*args, "--write"]), (0, preview))
+                self.assertEqual(output.read_bytes(), fresh)
+                before, after = json.loads(old_lock), json.loads(lock.read_bytes())
+                self.assertEqual({k: v for k, v in before.items() if k != "modules"},
+                                 {k: v for k, v in after.items() if k != "modules"})
+                self.assertEqual(before["modules"]["maps"], after["modules"]["maps"])
+                code, repeat = invoke(args)
+                self.assertEqual(code, 0)
+                self.assertEqual(repeat["ports"][0]["changes"], [])
+                self.assertEqual(port_modules.refresh([entry])[0]["changes"], [])
+
+        PackModTests()._with_isolated_git_fixture(exercise)
 
     def test_reads_legacy_builder_and_modern_constructor_with_the_same_actual_array(self):
         entity = entities.TYPE

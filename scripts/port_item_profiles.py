@@ -2321,18 +2321,15 @@ def _fabric_stack_constructor(methods, rule, ids):
 
 
 
-def released_stack_limits_module(jar, policy, expected=None):
-    """Generate only named released literal stack operands; physical registration stays Rust-owned."""
-    import hashlib
+def checked_stack_profiles(policy, expected=None):
+    """The same reviewed source policy for extraction and retained native binding."""
     import re
-    import zipfile
 
-    from port_factory_receivers import ClassIndex, OWNER
-    from port_jar import MAX_MEMBER, Release, decode
-    import port_items
+    from port_factory_receivers import OWNER
     import port_registrate as reg
 
-    if (not isinstance(policy, dict) or policy.keys() != {"sha256", "namespace", "profiles"}
+    base = {"sha256", "namespace", "profiles"}
+    if (not isinstance(policy, dict) or not base <= policy.keys() <= base | {"native_bindings"}
             or not isinstance(policy["sha256"], str) or not re.fullmatch(r"[0-9a-f]{64}", policy["sha256"])
             or expected is not None and expected != policy["sha256"]
             or not isinstance(policy["namespace"], str) or not re.fullmatch(r"[a-z][a-z0-9_]*", policy["namespace"])
@@ -2345,6 +2342,7 @@ def released_stack_limits_module(jar, policy, expected=None):
     fabric_roles = {"owner", "entry", "callback", "direct", "holder", "identifier", "ids",
                     "item_class", "parent", "base"}
     owners, identities, referenced = set(), set(), set()
+    profile_paths = {}
 
     def path_name(value):
         return isinstance(value, str) and re.fullmatch(r"[a-z][a-z0-9_]{0,63}", value)
@@ -2409,7 +2407,69 @@ def released_stack_limits_module(jar, policy, expected=None):
         if identities.intersection(paths) or len(set(paths)) != len(paths):
             raise ValueError("duplicate released item stack registration")
         identities.update(paths)
+        profile_paths[name] = tuple(paths)
 
+    binding_names = policy.get("native_bindings")
+    native_bindings = {}
+    if "native_bindings" in policy:
+        if (not isinstance(binding_names, list) or not 1 <= len(binding_names) <= 32
+                or any(not isinstance(name, str) or name not in profile_paths for name in binding_names)
+                or len(set(binding_names)) != len(binding_names)):
+            raise ValueError("expected unique bindings of reviewed item stack profiles")
+        native_bindings = {f"{namespace}:{path}": name
+                           for name in binding_names for path in profile_paths[name]}
+    return namespace, owners, referenced, native_bindings
+
+
+def render_stack_limit_module(values, native_bindings):
+    lines = ["//! Generated from released literal Item.Properties stack operands.",
+             "//! This is a requested input, not independent native admission or gameplay proof.", ""]
+    lines.extend(f"pub(crate) const {name}_STACK_LIMIT: i32 = {value};"
+                 for name, value in sorted(values.items()))
+    if native_bindings:
+        lines.extend(("", "pub(crate) fn native_stack_limit(id: &str) -> Option<i32> {",
+                      "    Some(match id {"))
+        lines.extend(f'        "{ident}" => {name}_STACK_LIMIT,'
+                     for ident, name in sorted(native_bindings.items()))
+        lines.extend(("        _ => return None,", "    })", "}"))
+    return ("\n".join(lines) + "\n").encode()
+
+
+def render_locked_native_stack_limit_binding(raw, before, after):
+    """Append reviewed ID-to-operand bindings, not new values or physical admission."""
+    import re
+
+    if (not isinstance(before, dict) or not isinstance(after, dict) or "native_bindings" in before
+            or {key: value for key, value in after.items() if key != "native_bindings"} != before):
+        raise ValueError("retained native stack limits may only add the binding selection")
+    checked_stack_profiles(before)
+    _, _, _, native_bindings = checked_stack_profiles(after)
+    if not native_bindings:
+        raise ValueError("retained native stack limits require a new binding selection")
+    text = raw.decode("utf-8")
+    values = {}
+    for name in before["profiles"]:
+        matches = re.findall(rf"^pub\(crate\) const {name}_STACK_LIMIT: i32 = ([1-9][0-9]?);$",
+                             text, re.MULTILINE)
+        if len(matches) != 1 or not 1 <= int(matches[0]) <= 99:
+            raise ValueError("retained stack operand declaration differs")
+        values[name] = int(matches[0])
+    if raw != render_stack_limit_module(values, {}):
+        raise ValueError("retained stack operand output is not the complete original generation")
+    return render_stack_limit_module(values, native_bindings)
+
+
+def released_stack_limits_module(jar, policy, expected=None):
+    """Generate only named released literal stack operands; physical registration stays Rust-owned."""
+    import hashlib
+    import zipfile
+
+    from port_factory_receivers import ClassIndex
+    from port_jar import MAX_MEMBER, Release, decode
+    import port_items
+    import port_registrate as reg
+
+    namespace, owners, referenced, native_bindings = checked_stack_profiles(policy, expected)
     release = Release.members(jar)
     if release.sha256 != policy["sha256"]:
         raise ValueError("source release differs from exact item stack pin")
@@ -2453,8 +2513,7 @@ def released_stack_limits_module(jar, policy, expected=None):
             metadata, _ = decode(raw, member.filename)
             if not isinstance(metadata, dict) or not isinstance(metadata.get("entrypoints"), dict):
                 raise ValueError("invalid actual Fabric item manifest")
-        lines = ["//! Generated from released literal Item.Properties stack operands.",
-                 "//! This is a requested input, not independent native admission or gameplay proof.", ""]
+        values = {}
         for name, row in sorted(policy["profiles"].items()):
             form = row["dialect"]
             if form == "forge_plain":
@@ -2467,5 +2526,5 @@ def released_stack_limits_module(jar, policy, expected=None):
                 value = _fabric_stack_operand(methods, row, namespace, metadata)
             if type(value) is not int or not 1 <= value <= 99:
                 raise ValueError("unrepresentable released item stack operand")
-            lines.append(f"pub(crate) const {name}_STACK_LIMIT: i32 = {value};")
-    return ("\n".join(lines) + "\n").encode()
+            values[name] = value
+    return render_stack_limit_module(values, native_bindings)

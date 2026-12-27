@@ -43,6 +43,7 @@ pub enum Action {
     Snapshot { name: String, packets: bool },
     Expect(Regex),
     ExpectStartup(Regex),
+    CompletedClock,
     Probe(String),
     Client(ClientAction),
     Live(u64),
@@ -170,6 +171,13 @@ fn parse_mode(text: &str, client_mode: bool) -> Result<Scenario, String> {
     })
 }
 
+fn requires_frozen(verb: &str) -> bool {
+    matches!(
+        verb,
+        "live" | "tick" | "client-step" | "restart" | "config-update" | "stop" | "completed-clock"
+    )
+}
+
 impl Parser {
     fn line(&mut self, code: &str, comment: &str, line: usize) -> Result<(), String> {
         if self.stopped {
@@ -190,12 +198,7 @@ impl Parser {
         if !self.started && verb != "start" {
             return self.setup(verb, rest);
         }
-        if self.live
-            && matches!(
-                verb,
-                "live" | "tick" | "client-step" | "restart" | "config-update" | "stop"
-            )
-        {
+        if self.live && requires_frozen(verb) {
             return Err("freeze the live visual window before this step".into());
         }
         let action = match verb {
@@ -224,6 +227,7 @@ impl Parser {
             "expect-startup" if self.client_mode && !rest.is_empty() => {
                 Action::ExpectStartup(Regex::new(rest).map_err(|error| error.to_string())?)
             }
+            "completed-clock" if self.client_mode && rest.is_empty() => Action::CompletedClock,
             "snapshot" => {
                 let (name, suffix) = split(rest);
                 if !identifier(name)
@@ -864,6 +868,22 @@ mod one_tunnel_scenario_tests {
                 "../fixtures/new.toml a/main.toml",
                 "../fixtures/new.toml ../main.toml"
             ))
+            .is_err()
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn completed_clock_is_explicit_frozen_client_only() -> Result<(), String> {
+        let scenario = "area 0 0 0 1 1 1\nstart\ncompleted-clock\nexpect fixture\nstop";
+        let parsed = parse_client(scenario)?;
+        assert!(matches!(&parsed.steps[1].action, Action::CompletedClock));
+        assert!(parse(scenario).is_err());
+        assert!(parse_client(&scenario.replace("completed-clock", "completed-clock 1")).is_err());
+        assert!(
+            parse_client(
+                &scenario.replace("completed-clock", "live 1000\ncompleted-clock\nfreeze")
+            )
             .is_err()
         );
         Ok(())

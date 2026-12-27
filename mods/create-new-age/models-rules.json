@@ -62,5 +62,22 @@
     }
   },
   "create_new_age:*motor": {"posed_axes": {"facing": ["down", "up", "north", "east", "south", "west"]}},
-  "create_new_age:*motor_extension": {"posed_axes": {"facing": ["down", "up", "north", "east", "south", "west"]}}
+  "create_new_age:*motor_extension": {"posed_axes": {"facing": ["down", "up", "north", "east", "south", "west"]}},
+  "native_pose_rows": {
+    "MOTOR_NATIVE_POSE_ROWS": {
+      "patterns": [
+        "create_new_age:*motor",
+        "create_new_age:*motor_extension"
+      ],
+      "order": [
+        "facing=north",
+        "facing=south",
+        "facing=west",
+        "facing=east",
+        "facing=up",
+        "facing=down"
+      ],
+      "face": "facing"
+    }
+  }
 }

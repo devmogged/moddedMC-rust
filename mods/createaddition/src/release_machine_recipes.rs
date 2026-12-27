@@ -117,3 +117,22 @@ pub(crate) fn decode_item_result(raw: &serde_json::Value) -> Option<(Vec<u8>, f6
         chance,
     ))
 }
+
+use serde_json::Value as NativeRecipeValue;
+
+pub(crate) fn native_enabled_single_pair(
+    raw: &NativeRecipeValue,
+) -> Option<(&NativeRecipeValue, &NativeRecipeValue)> {
+    if raw.get("type")?.as_str()? != rolling::RECIPE_TYPE
+        || !moddedmc_recipe_conditions::enabled(raw)
+    {
+        return None;
+    }
+    let [ingredient] = raw.get("ingredients")?.as_array()?.as_slice() else {
+        return None;
+    };
+    let [result] = raw.get("results")?.as_array()?.as_slice() else {
+        return None;
+    };
+    Some((ingredient, result))
+}

@@ -1,5 +1,6 @@
 //! Create's mechanical crafting recipe type.
 use super::{Json, ResultStack, Value, read_ingredient};
+use moddedmc_processing_ingredients::RecipeInput;
 use serde::Deserialize;
 use std::{
     collections::{HashMap, HashSet},
@@ -331,7 +332,7 @@ struct RawRecipe {
 }
 
 pub(super) struct MechanicalRecipe {
-    grid: Vec<Vec<Option<HashSet<String>>>>,
+    grid: Vec<Vec<Option<Arc<RecipeInput>>>>,
     accept_mirrored: bool,
     result: Value,
 }
@@ -348,11 +349,10 @@ impl MechanicalRecipe {
             .key
             .into_iter()
             .map(|(symbol, value)| {
-                let mut ingredients = HashSet::new();
-                read_ingredient(&value, tags, &mut ingredients);
-                (symbol, ingredients)
+                let input = crate::release_machine_recipes::recipe_input(&value, tags)?;
+                Some((symbol, Arc::new(input)))
             })
-            .collect();
+            .collect::<Option<_>>()?;
         let grid = trimmed(&rows)?
             .into_iter()
             .map(|row| {
@@ -370,11 +370,11 @@ impl MechanicalRecipe {
         Some(Self {
             grid,
             accept_mirrored: raw.accept_mirrored,
-            result: raw.result.into_nbt()?,
+            result: raw.result.into_processing_nbt()?,
         })
     }
 
-    pub(super) fn matching_result(&self, grid: &[Vec<Option<&str>>]) -> Option<&Value> {
+    pub(super) fn matching_result(&self, grid: &[Vec<Option<&Value>>]) -> Option<&Value> {
         if self.matches(grid, false) || self.accept_mirrored && self.matches(grid, true) {
             Some(&self.result)
         } else {
@@ -382,7 +382,7 @@ impl MechanicalRecipe {
         }
     }
 
-    fn matches(&self, grid: &[Vec<Option<&str>>], mirrored: bool) -> bool {
+    fn matches(&self, grid: &[Vec<Option<&Value>>], mirrored: bool) -> bool {
         self.grid.len() == grid.len()
             && self.grid.iter().zip(grid).all(|(recipe, row)| {
                 recipe.len() == row.len()
@@ -390,11 +390,64 @@ impl MechanicalRecipe {
                         let x = if mirrored { row.len() - 1 - x } else { x };
                         match (required, row[x]) {
                             (None, None) => true,
-                            (Some(allowed), Some(item)) => allowed.contains(item),
+                            (Some(allowed), Some(stack)) => {
+                                super::item_id(stack).is_some_and(|id| {
+                                    allowed.matches_stack(id, || fastnbt::to_bytes(stack).ok())
+                                })
+                            }
                             _ => false,
                         }
                     })
             })
+    }
+}
+
+#[cfg(test)]
+mod mechanical_tests {
+    use super::*;
+
+    #[test]
+    fn mechanical_grid_keeps_plain_components_and_explicit_mirror_policy() {
+        let parse = |mirrored| {
+            let raw = serde_json::json!({
+                "pattern": ["AB", " C"],
+                "key": {
+                    "A": {"item": "minecraft:iron_ingot"},
+                    "B": {"item": "minecraft:gold_ingot"},
+                    "C": {"item": "minecraft:paper"}
+                },
+                "accept_mirrored": mirrored,
+                "result": {"id": "minecraft:calcite", "count": 1}
+            });
+            MechanicalRecipe::parse(&serde_json::to_vec(&raw).unwrap(), &mut |_| Vec::new())
+                .unwrap()
+        };
+        let stack = |id: &str| {
+            Value::Compound(HashMap::from([
+                ("id".to_owned(), Value::String(id.to_owned())),
+                ("count".to_owned(), Value::Int(1)),
+                (
+                    "components".to_owned(),
+                    Value::Compound(HashMap::from([(
+                        "minecraft:custom_data".to_owned(),
+                        Value::Compound(HashMap::from([("mark".to_owned(), Value::Int(3))])),
+                    )])),
+                ),
+            ]))
+        };
+        let iron = stack("minecraft:iron_ingot");
+        let gold = stack("minecraft:gold_ingot");
+        let paper = stack("minecraft:paper");
+        let forward = vec![vec![Some(&iron), Some(&gold)], vec![None, Some(&paper)]];
+        let reverse = vec![vec![Some(&gold), Some(&iron)], vec![Some(&paper), None]];
+        let extra = vec![
+            vec![Some(&iron), Some(&gold)],
+            vec![Some(&paper), Some(&paper)],
+        ];
+        assert!(parse(false).matching_result(&forward).is_some());
+        assert!(parse(false).matching_result(&reverse).is_none());
+        assert!(parse(true).matching_result(&reverse).is_some());
+        assert!(parse(true).matching_result(&extra).is_none());
     }
 }
 

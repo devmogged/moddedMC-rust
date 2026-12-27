@@ -1,9 +1,11 @@
 """Exercise adoption and release changes in real handwritten fixture ports."""
 
+import base64
 import hashlib
 import io
 import json
 import os
+import re
 import struct
 import subprocess
 import tempfile
@@ -1749,6 +1751,147 @@ import net.minecraft.world.level.block.state.properties.*;
             port_blocks.block_defaults_module(jar, {"bindings": {"legacy": typed},
                                                     "domains": {"legacy_active": domain}}, digest)
 
+    def test_retained_native_boolean_variants_keep_default_order_and_ordinary_regeneration(self):
+        jar = self.fixture()
+        with zipfile.ZipFile(jar, "a") as archive:
+            archive.writestr("fabric.mod.json", '{"id":"trial","version":"1"}')
+            archive.writestr("data/trial/tags/item/woods.json", '{"values":["trial:oak"]}')
+            archive.writestr("assets/trial/blockstates/oak.json", "{}")
+            archive.writestr("data/" + port_item_maps.FUEL,
+                             '{"values":{"#trial:woods":{"burn_time":200}}}')
+        digest = Release(jar, normalize=False).sha256
+        root = (self.root / "variant-repo").resolve()
+        port = root / "mods" / "trial"
+        (port / "src").mkdir(parents=True)
+        (port / "Cargo.toml").write_text('[package]\nname="trial"\nversion="0.1.0"\n', encoding="utf-8")
+        rule = port / "block_defaults-rules.json"
+        output = port / port_blocks.BLOCK_DEFAULTS
+        lock = port / port_modules.LOCK
+        block = "net/minecraft/world/level/block/"
+        previous = {"bindings": {
+            "legacy": dict(self.policy("Legacy", block + "BaseEntityBlock", ["active", "waterlogged"]),
+                           boolean_constants=True),
+            "stool": dict(self.policy("Stool", "org/violetmoon/zeta/block/ZetaBlock",
+                                      ["big", "sat_in", "waterlogged"], "(Lorg/violetmoon/zeta/module/ZetaModule;)V"),
+                          boolean_constants=True),
+            "bell": self.policy("Bell", "trial/BellBase", ["facing", "powered", "waterlogged"]),
+        }}
+        selected = {"legacy": "rows_and_selector", "stool": "rows"}
+        updated = dict(previous, native_boolean_variants=selected)
+
+        def raw(value):
+            return (json.dumps(value, indent=2) + "\n").encode()
+
+        def git(*args):
+            return subprocess.check_output(["git", "-C", str(root), *args], text=True).strip()
+
+        def commit(message):
+            git("add", "mods")
+            git("-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-qm", message)
+            return git("rev-parse", "HEAD")
+
+        rule.write_bytes(raw(previous))
+        maps_rule = port / "maps-rules.json"
+        maps_rule.write_bytes(raw({"namespace": "trial", "tags": ["trial:woods"]}))
+        maps = port / port_modules.output_path(port, "maps")
+        entry = dict(port=str(port), jar=str(jar))
+        git("init", "-q")
+        with patch.object(port_modules, "ROOT", root):
+            port_modules.initial_modules(port, jar, ["block_defaults", "maps"], expected=digest, write=True)
+            port_modules.refresh([entry], ("block_defaults", "maps"), write=True, explicit=True)
+            old_rust, old_lock, old_maps = output.read_bytes(), lock.read_bytes(), maps.read_bytes()
+            old_record = json.loads(old_lock)
+            old_generated, old_proof = port_blocks.block_defaults_module(jar, previous, digest)
+            expected, proof = port_blocks.block_defaults_module(jar, updated, digest)
+            self.assertEqual(old_rust, old_generated)
+            self.assertEqual(proof, old_proof)
+            self.assertEqual(port_blocks.render_locked_boolean_variants(old_rust, previous, updated), expected)
+            self.assertTrue(expected.startswith(old_rust))
+            suffix = expected[len(old_rust):].decode()
+            self.assertEqual(re.findall(r'"(active=[^"]+)"', suffix), [
+                "active=true,waterlogged=false", "active=true,waterlogged=true",
+                "active=false,waterlogged=false", "active=false,waterlogged=true"])
+            self.assertEqual(re.findall(r'"(big=[^"]+)"', suffix), [
+                f"big={big},sat_in={sit},waterlogged={wet}"
+                for big in ("false", "true") for sit in ("false", "true") for wet in ("false", "true")])
+            self.assertIn("[LEGACY_ACTIVE, LEGACY_WATERLOGGED]", suffix)
+            self.assertIn("[!LEGACY_ACTIVE, !LEGACY_WATERLOGGED]", suffix)
+            self.assertIn("usize::from(values[0] != LEGACY_ACTIVE) << 1", suffix)
+            self.assertIn("usize::from(values[1] != LEGACY_WATERLOGGED)", suffix)
+            self.assertNotIn("stool_native_selector", suffix)
+            for invalid in ({}, {"bell": "rows"}, {"unknown": "rows"}, {"legacy": "select"},
+                            {"legacy": True}):
+                with self.assertRaises(ValueError):
+                    port_blocks.render_locked_boolean_variants(old_rust, previous,
+                                                              dict(previous, native_boolean_variants=invalid))
+            changed_binding = dict(previous["bindings"]["legacy"], properties=["waterlogged", "active"])
+            with self.assertRaisesRegex(ValueError, "only add"):
+                port_blocks.render_locked_boolean_variants(old_rust, previous, dict(
+                    updated, bindings={**previous["bindings"], "legacy": changed_binding}))
+            for false_proof in (old_rust.replace(b"const LEGACY_ACTIVE: bool", b"const LEGACY_ACTIVE: u8"),
+                                old_rust + b"pub(crate) const LEGACY_ACTIVE: bool = true;\n"):
+                with self.assertRaisesRegex(ValueError, "retained boolean declaration"):
+                    port_blocks.render_locked_boolean_variants(false_proof, previous, updated)
+            with self.assertRaises(ValueError):
+                port_blocks.render_locked_boolean_variants(expected, previous, updated)
+
+            revision = commit("protected original complete defaults")
+            git("update-ref", "refs/remotes/origin/main", revision)
+            rule.write_bytes(raw(updated))
+            commit("reviewed native variant selection")
+            render = port_modules.render_locked_boolean_variants
+            entries = [{"port": str(port)}]
+            maps.write_bytes(old_maps + b"\n")
+            with self.assertRaisesRegex(ValueError, "raw bytes changed"):
+                render(entries, revision, write=True)
+            maps.write_bytes(old_maps)
+            output.write_bytes(old_rust + b"\n")
+            with self.assertRaisesRegex(ValueError, "exact old or complete rendered pair"):
+                render(entries, revision, write=True)
+            output.write_bytes(old_rust)
+            rule.write_bytes(raw(updated) + b"\n")
+            with self.assertRaisesRegex(ValueError, "exact current HEAD tracked rule"):
+                render(entries, revision, write=True)
+            rule.write_bytes(raw(updated))
+            self.assertEqual(lock.read_bytes(), old_lock)
+            with self.assertRaisesRegex(ValueError, "port-only"):
+                render([dict(entries[0], jar=str(jar))], revision)
+            manifest = root / "manifest.json"
+            manifest.write_bytes(raw(entries))
+            command = ["--render-locked-boolean-variants", str(manifest), "--prior-commit", revision, "--json"]
+            with redirect_stdout(io.StringIO()) as preview:
+                self.assertEqual(port_batch.main(command), 1)
+            receipt = json.loads(preview.getvalue())
+            self.assertFalse(receipt["fresh_archive_verified"])
+            self.assertEqual(receipt["ports"][0]["changes"], [port_blocks.BLOCK_DEFAULTS, port_modules.LOCK])
+            with redirect_stdout(io.StringIO()) as applied:
+                self.assertEqual(port_batch.main(command + ["--write"]), 0)
+            self.assertEqual(json.loads(applied.getvalue()), receipt)
+            with redirect_stdout(io.StringIO()) as clean:
+                self.assertEqual(port_batch.main(command), 0)
+            self.assertEqual(json.loads(clean.getvalue())["ports"][0]["changes"], [])
+            self.assertEqual(output.read_bytes(), expected)
+            self.assertEqual(maps.read_bytes(), old_maps)
+            current = json.loads(lock.read_bytes())
+            selected_record = current["modules"].pop("block_defaults")
+            old_record["modules"].pop("block_defaults")
+            self.assertEqual(current, old_record)
+            self.assertEqual(selected_record["sha256"], hashlib.sha256(expected).hexdigest())
+            self.assertEqual(selected_record["rules"], {rule.name: hashlib.sha256(raw(updated)).hexdigest()})
+            self.assertEqual(port_modules.refresh([entry])[0]["changes"], [])
+
+            retained = commit("qualified native variant output")
+            oven = dict(owner="trial/LegacyOven", field="COOKSTATE", property="cookstate", origin="literal", count=3)
+            after = dict(updated, domains={"oven": oven})
+            rule.write_bytes(raw(dict(after, native_boolean_variants={"stool": "rows"})))
+            with self.assertRaisesRegex(ValueError, "extend only primary"):
+                port_modules.refresh([entry], extend_block_defaults=retained, write=True, explicit=True)
+            rule.write_bytes(raw(after))
+            port_modules.refresh([entry], extend_block_defaults=retained, write=True, explicit=True)
+            complete, _ = port_blocks.block_defaults_module(jar, after, digest)
+            self.assertEqual(output.read_bytes(), complete)
+            self.assertTrue(complete.endswith(expected[len(old_rust):]))
+
     def test_refuse_hidden_declared_or_conditional_or_overwritten_defaults(self):
         jar = self.fixture()
         parent = "net/minecraft/world/level/block/Block"
@@ -3456,6 +3599,271 @@ class ReleasedMachineBooks(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "unverified machine serializer"):
                 port_recipes.recipe_serializer_source({static:registration, supplier:allocation}, rules, recipe_type)
 
+class NativeMachineEnvelopesProof(JavaFixture):
+    def test_actual_retained_native_envelopes_keep_prior_serializer_defaults_and_ordinary_regeneration(self):
+        from test_port_fast_tooling import PackModTests
+
+        # A shared byte prefix may end inside a multibyte UTF-8 character.
+        splice, used = port_modules._locked_patch_splice("module-lock.json", b"\xc3\xa9", b"\xc3\xaa", 2)
+        self.assertEqual((splice["offset"], used), (1, 2))
+        self.assertEqual(base64.b64decode(splice["removed_b64"], validate=True), b"\xa9")
+        self.assertEqual(base64.b64decode(splice["inserted_b64"], validate=True), b"\xaa")
+
+        self.compile_fixture({
+            "net/minecraft/resources/ResourceKey": "public class ResourceKey {}",
+            "net/minecraft/core/registries/Registries": """
+                public class Registries {
+                    public static final net.minecraft.resources.ResourceKey RECIPE_SERIALIZER = null;
+                }""",
+            "net/minecraftforge/registries/RegistryObject": "public class RegistryObject {}",
+            "net/minecraftforge/registries/DeferredRegister": """
+                public class DeferredRegister {
+                    public static DeferredRegister create(net.minecraft.resources.ResourceKey key, String name) {
+                        return null;
+                    }
+                    public RegistryObject register(String name, java.util.function.Supplier<
+                            net.minecraft.world.item.crafting.RecipeSerializer> serializer) {
+                        return null;
+                    }
+                }""",
+            "net/minecraft/world/item/crafting/RecipeSerializer": "public interface RecipeSerializer {}",
+            "net/minecraft/world/item/crafting/SimpleCookingSerializer": """
+                public class SimpleCookingSerializer implements RecipeSerializer {
+                    public interface CookieBaker { Object cook(); }
+                    public SimpleCookingSerializer(CookieBaker maker, int defaultTicks) {}
+                }""",
+            "demo/PlainSerializer": """
+                public class PlainSerializer implements net.minecraft.world.item.crafting.RecipeSerializer {
+                    public interface Factory { Object create(); }
+                    public PlainSerializer(Factory factory) {}
+                }""",
+            "demo/CustomerRecipe": "public class CustomerRecipe {}",
+            "demo/Recipes": """
+                import net.minecraft.core.registries.Registries;
+                import net.minecraftforge.registries.DeferredRegister;
+                import net.minecraftforge.registries.RegistryObject;
+                import net.minecraft.world.item.crafting.SimpleCookingSerializer;
+                public class Recipes {
+                    public static final DeferredRegister REGISTRAR =
+                        DeferredRegister.create(Registries.RECIPE_SERIALIZER, "demo");
+                    public static final RegistryObject FURNACE = REGISTRAR.register("furnace",
+                        () -> new SimpleCookingSerializer(CustomerRecipe::new, 100));
+                    public static final RegistryObject PRINTING = REGISTRAR.register("printing",
+                        () -> new PlainSerializer(CustomerRecipe::new));
+                    public static final RegistryObject GRINDING = REGISTRAR.register("grinding",
+                        () -> new PlainSerializer(CustomerRecipe::new));
+                }""",
+        })
+        jar = self.root / "envelopes.jar"
+        def raw(value):
+            return json.dumps(value).encode()
+        with zipfile.ZipFile(jar, "w") as archive:
+            archive.writestr("META-INF/mods.toml", '[[mods]]\nmodId="demo"\nversion="1"\n')
+            for source in sorted(self.root.rglob("*.class")):
+                archive.write(source, source.relative_to(self.root).as_posix())
+            archive.writestr("data/createaddition/recipe/charging.json", raw({
+                "type": "createaddition:charging", "ingredients": [{"item": "minecraft:iron_ingot"}],
+                "results": [{"id": "minecraft:gold_ingot"}], "energy": 10, "max_charge_rate": 1,
+            }))
+            archive.writestr("data/demo/recipe/rolling.json", raw({"type": "demo:rolling"}))
+            archive.writestr("data/demo/tags/item/woods.json", raw({"values": ["demo:oak"]}))
+            archive.writestr("assets/demo/blockstates/oak.json", "{}")
+            archive.writestr("data/" + port_item_maps.FUEL, raw({
+                "values": {"#demo:woods": {"burn_time": 200}}}))
+        release = Release(jar, normalize=False)
+
+        def book(module, family, loader, registration=None):
+            row = dict(rust_module=module, book="Book", loader=loader,
+                       return_generation=False, types=[family])
+            if registration is not None:
+                row["registration"] = registration
+            return row
+
+        def registration(field, serializer):
+            return dict(owner="demo/Recipes", field=field, serializer=serializer, recipe="demo/CustomerRecipe")
+
+        charge = dict(book("charging", "createaddition:charging", "items"), codec="charging",
+                      native_result_binding=True, file_policy="all",
+                      profiles={"rolling": book("rolling", "demo:rolling", "typed_items")})
+        legacy = dict(book("printer", "demo:printing", "legacy_json", registration("PRINTING", "demo/PlainSerializer")),
+                      profiles={"grinding": book("grinding", "demo:grinding", "legacy_json",
+                                                registration("GRINDING", "demo/PlainSerializer"))})
+        cooking = book("furnace", "demo:furnace", "typed_items",
+                       registration("FURNACE", "net/minecraft/world/item/crafting/SimpleCookingSerializer"))
+        cases = {
+            "rolling": (charge, {"rolling": {"mode": "enabled_single_pair"}}, b"native_enabled_single_pair"),
+            "legacy": (legacy, {"root": {"mode": "legacy_printing_single"},
+                                "grinding": {"mode": "legacy_single_fluid_result", "fluid": "demo:experience"}},
+                       b"native_legacy_fluid_recipe"),
+            "cooking": (cooking, {"root": {"mode": "typed_cooking"}}, b"native_typed_cooking"),
+        }
+        originals = {}
+        for name, (before, bindings, signature) in cases.items():
+            after = dict(before, native_envelope_bindings=bindings)
+            prior = port_recipes.machine_recipe_policy(release, before)
+            ordinary = port_recipes.machine_recipe_policy(release, after)
+            old = port_recipes.machine_recipe_module(prior)
+            new = port_recipes.machine_recipe_module(ordinary)
+            self.assertEqual(port_recipes.render_locked_native_machine_envelope_binding(old, before, after), new)
+            self.assertTrue(new.startswith(old))
+            self.assertIn(signature, new[len(old):])
+            for invalid in (
+                dict(after, return_generation=not before["return_generation"]),
+                dict(after, native_envelope_bindings={"missing": {"mode": "typed_cooking"}}),
+                dict(after, native_envelope_bindings={}),
+            ):
+                with self.assertRaises(ValueError):
+                    port_recipes.render_locked_native_machine_envelope_binding(old, before, invalid)
+            with self.assertRaises(ValueError):
+                port_recipes.render_locked_native_machine_envelope_binding(old + b"\n", before, after)
+            originals[name] = old, new, after
+        self.assertIn(b"pub(crate) const DEFAULT_TICKS: u32 = 100;", originals["cooking"][0])
+        self.assertIn(b"None => DEFAULT_TICKS", originals["cooking"][1])
+        self.assertIn(b"native_legacy_printing", originals["legacy"][1])
+        self.assertIn(b'!= "demo:experience"', originals["legacy"][1])
+        for invalid in (
+            dict(legacy, native_envelope_bindings={"root": {"mode": "typed_cooking"}}),
+            dict(legacy, native_envelope_bindings={"grinding": {
+                "mode": "legacy_single_fluid_result", "fluid": "outside:experience"}}),
+            dict(legacy, native_envelope_bindings={"grinding": {"mode": "legacy_printing_single"},
+                                                   "root": {"mode": "legacy_printing_single"}}),
+            dict(cooking, native_envelope_bindings={"root": {"mode": "typed_cooking", "default_ticks": 5}}),
+        ):
+            with self.assertRaises(ValueError):
+                port_recipes.machine_recipe_policy(release, invalid)
+
+        def exercise(root):
+            def git(*args):
+                return subprocess.check_output(["git", "-C", str(root), *args]).decode().strip()
+            def commit(label):
+                git("add", "mods")
+                git("-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-qm", label)
+                return git("rev-parse", "HEAD")
+            rows, entries = [], []
+            with patch.object(port_modules, "ROOT", root):
+                for name, (before, _, _) in cases.items():
+                    port = root / "mods" / name
+                    (port / "src").mkdir(parents=True)
+                    (port / "Cargo.toml").write_text(f'[package]\nname="{name}"\n')
+                    rule = port / "machine-rules.json"
+                    sibling = port / "maps-rules.json"
+                    rule.write_bytes(raw(before))
+                    sibling.write_bytes(raw({"namespace": "demo", "tags": ["demo:woods"]}))
+                    output, lock = port / port_modules.output_path(port, "machine"), port / port_modules.LOCK
+                    port_modules.initial_modules(port, jar, ["machine", "maps"], expected=release.sha256, write=True)
+                    self.assertEqual(output.read_bytes(), originals[name][0])
+                    self.assertFalse(lock.exists())
+                    port_modules.refresh([dict(port=str(port), jar=str(jar))],
+                                         ("machine", "maps"), write=True, explicit=True)
+                    rows.append((name, rule, sibling, output, lock, lock.read_bytes()))
+                    entries.append({"port": str(port)})
+                git("init", "-q")
+                prior = commit("prior verified module")
+                git("update-ref", "refs/remotes/origin/main", prior)
+                for name, rule, *_ in rows:
+                    rule.write_bytes(raw(originals[name][2]))
+                commit("native envelope policy")
+                manifest = root / "manifest.json"
+                manifest.write_bytes(raw(entries))
+                args = ["--render-locked-native-machine-envelopes", str(manifest),
+                        "--prior-commit", prior, "--json"]
+
+                def invoke(command):
+                    with redirect_stdout(io.StringIO()) as stdout, redirect_stderr(io.StringIO()):
+                        status = port_batch.main(command)
+                    return status, json.loads(stdout.getvalue())
+
+                # An altered sibling or protected raw output must stop the
+                # entire batch; neither a new default nor a partial pair is proof.
+                _, rule, sibling, output, lock, prior_lock = rows[-1]
+                for path in (rule, sibling, output):
+                    exact = path.read_bytes()
+                    path.write_bytes(exact + b"\n")
+                    try:
+                        with self.assertRaises(ValueError):
+                            port_modules.render_locked_native_machine_envelopes(entries, prior, write=True)
+                        with self.assertRaises(ValueError):
+                            port_modules.render_locked_binding(
+                                entries, prior, "machine_envelopes", write=True, receipt_patch=True)
+                        self.assertEqual(lock.read_bytes(), prior_lock)
+                        self.assertEqual(rows[0][3].read_bytes(), originals[rows[0][0]][0])
+                    finally:
+                        path.write_bytes(exact)
+                with redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as rejected:
+                    port_batch.main([*args[:-1], "--receipt-patch"])
+                self.assertEqual(rejected.exception.code, 2)
+                code, baseline = invoke(args)
+                self.assertEqual(code, 1)
+                self.assertTrue(all("patch_receipt" not in row for row in baseline["ports"]))
+                patch_args = [*args, "--receipt-patch"]
+                code, preview = invoke(patch_args)
+                self.assertEqual(code, 1)
+                self.assertEqual(baseline, {**preview, "ports": [
+                    {k: v for k, v in row.items() if k != "patch_receipt"} for row in preview["ports"]
+                ]})
+                self.assertFalse(preview["fresh_archive_verified"])
+                self.assertEqual(len(preview["ports"]), 3)
+                for row in preview["ports"]:
+                    self.assertEqual(row["modules"], ["machine"])
+                    self.assertEqual(row["changes"], [port_recipes.MACHINE_MODULE, port_modules.LOCK])
+                    self.assertEqual(row["retained_siblings"], ["maps"])
+                    self.assertEqual([file["path"] for file in row["patch_receipt"]], row["changes"])
+                sizes = [len(base64.b64decode(file["removed_b64"], validate=True))
+                         + len(base64.b64decode(file["inserted_b64"], validate=True))
+                         for row in preview["ports"] for file in row["patch_receipt"]]
+                self.assertEqual(len(sizes), 6)
+                self.assertLess(max(sizes), sum(sizes))
+                # Each file fits alone, but the whole manifest does not. The
+                # optional receipt must fail before publishing any port.
+                with patch.object(port_modules, "LOCKED_PATCH_RECEIPT_MAX", sum(sizes) - 1):
+                    with self.assertRaisesRegex(ValueError, "aggregate changed byte bound"):
+                        port_modules.render_locked_binding(
+                            entries, prior, "machine_envelopes", write=True, receipt_patch=True)
+                for name, rule, sibling, output, lock, prior_lock in rows:
+                    self.assertEqual((output.read_bytes(), lock.read_bytes()), (originals[name][0], prior_lock))
+                self.assertEqual(invoke([*patch_args, "--write"]), (0, preview))
+                for (name, rule, sibling, output, lock, prior_lock), report in zip(rows, preview["ports"], strict=True):
+                    old = {port_recipes.MACHINE_MODULE: originals[name][0], port_modules.LOCK: prior_lock}
+                    current = {port_recipes.MACHINE_MODULE: output.read_bytes(), port_modules.LOCK: lock.read_bytes()}
+                    unrelated = json.loads(current[port_modules.LOCK])
+                    unrelated["modules"]["maps"]["sha256"] = "0" * 64
+                    altered_lock = (json.dumps(unrelated, sort_keys=True, indent=2) + "\n").encode()
+                    for old_lock, new_lock in ((prior_lock + b"\n", current[port_modules.LOCK]),
+                                               (prior_lock, altered_lock)):
+                        with self.assertRaisesRegex(ValueError, "canonical lock bytes and only the selected lock row"):
+                            port_modules._locked_patch_receipts([dict(report)], [(
+                                rule.parent, {output: old[port_recipes.MACHINE_MODULE], lock: old_lock}, {},
+                                {output: current[port_recipes.MACHINE_MODULE], lock: new_lock})])
+                    for file in report["patch_receipt"]:
+                        self.assertEqual(file["format"], "byte-splice-v1")
+                        before, after = old[file["path"]], current[file["path"]]
+                        self.assertEqual((file["before_bytes"], file["before_sha256"]),
+                                         (len(before), hashlib.sha256(before).hexdigest()))
+                        self.assertEqual((file["after_bytes"], file["after_sha256"]),
+                                         (len(after), hashlib.sha256(after).hexdigest()))
+                        offset = file["offset"]
+                        removed = base64.b64decode(file["removed_b64"], validate=True)
+                        inserted = base64.b64decode(file["inserted_b64"], validate=True)
+                        self.assertEqual(before[offset:offset + len(removed)], removed)
+                        self.assertEqual(after[offset:offset + len(inserted)], inserted)
+                        self.assertEqual(before[:offset] + inserted + before[offset + len(removed):], after)
+                        self.assertEqual(after[:offset] + removed + after[offset + len(inserted):], before)
+                    self.assertEqual(output.read_bytes(), originals[name][1])
+                    before, after = json.loads(prior_lock), json.loads(lock.read_bytes())
+                    self.assertEqual({k: v for k, v in before.items() if k != "modules"},
+                                     {k: v for k, v in after.items() if k != "modules"})
+                    self.assertEqual(before["modules"]["maps"], after["modules"]["maps"])
+                    self.assertEqual(before["modules"]["machine"].get("resources"),
+                                     after["modules"]["machine"].get("resources"))
+                    entry = dict(port=str(rule.parent), jar=str(jar), sha256=release.sha256)
+                    self.assertEqual(port_modules.refresh([entry])[0]["changes"], [])
+                code, repeat = invoke(patch_args)
+                self.assertEqual(code, 0)
+                self.assertTrue(all(not row["changes"] and not row["patch_receipt"] for row in repeat["ports"]))
+
+        PackModTests()._with_isolated_git_fixture(exercise)
+
+
 class ReleasedPlacement(unittest.TestCase):
     def test_property_receives_actual_direction_from_the_only_returning_path(self):
         b=port_blocks; side=("port/Barrel","FACING")
@@ -3609,6 +4017,146 @@ class ReleasedFuels(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     port_item_maps.reviewed(release, policy)
             release.data[port_item_maps.FUEL] = (data, raw)
+
+    def test_retained_native_fuel_defaults_preserve_old_maps_and_ordinary_generation(self):
+        from test_port_fast_tooling import PackModTests
+
+        PackModTests()._with_isolated_git_fixture(self._exercise_native_fuel_defaults)
+
+    def _exercise_native_fuel_defaults(self, root):
+        def raw(value):
+            return json.dumps(value).encode()
+
+        def git(*args):
+            return subprocess.check_output(["git", "-C", str(root), *args], text=True).strip()
+
+        def commit(message):
+            git("add", "mods")
+            git("-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-qm", message)
+            return git("rev-parse", "HEAD")
+
+        git("init", "-q")
+        originals, entries = [], []
+        with patch.object(port_modules, "ROOT", root):
+            for wide in (False, True):
+                name = "wide" if wide else "narrow"
+                jar = root / f"{name}.jar"
+                values = {"demo:pellet": {"burn_time": 6400}, "demo:oak": {"burn_time": 300}}
+                selected = ["demo:pellet"]
+                before = dict(namespace="demo", item_fuels=selected)
+                if wide:
+                    values.update({"demo:maximum": {"burn_time": 2147483647},
+                                   "demo:held": {"burn_time": 65536}})
+                    selected.extend(["demo:maximum", "demo:held"])
+                    before.update(release_fuels={"neoforge_map": port_item_maps.FUEL},
+                                  admitted_above_u16=["demo:maximum"], held_above_u16=["demo:held"])
+                else:
+                    values["demo:straw"] = {"burn_time": 100}
+                    selected.append("demo:straw")
+                with zipfile.ZipFile(jar, "w") as archive:
+                    archive.writestr("META-INF/neoforge.mods.toml",
+                                     'modLoader="javafml"\n[[mods]]\nmodId="demo"\nversion="1"\n')
+                    archive.writestr("data/" + port_item_maps.FUEL, raw({"values": values}))
+                    archive.writestr("assets/demo/blockstates/oak.json", raw({
+                        "variants": {"": {"model": "minecraft:block/stone"}}}))
+                release = Release(jar, normalize=False)
+                after = dict(before, native_item_fuel_defaults=True)
+                old_maps = port_item_maps.reviewed(release, before)
+                new_maps = port_item_maps.reviewed(release, after)
+                self.assertEqual(new_maps, old_maps)
+                old_rust = port_item_maps.module(old_maps, standalone=True)
+                new_rust = port_item_maps.module(new_maps, standalone=True, native_item_fuel_defaults=True)
+                self.assertEqual(new_rust, port_item_maps.render_locked_native_item_fuel_defaults(
+                    old_rust, before, after))
+                self.assertTrue(new_rust.startswith(old_rust))
+                suffix = new_rust[len(old_rust):]
+                self.assertIn(b'item_fuel(id).map(|burn_time|', suffix)
+                self.assertIn(
+                    b'        (\n            "minecraft:cooking_fuel",\n'
+                    b'            fastnbt::nbt!({"burn_time": burn_time}),\n        )\n', suffix)
+                self.assertIn(b'return Ok(None);', suffix)
+                self.assertNotIn(b'"count"', suffix)
+                self.assertIn(b'"id", fastnbt::Value::String(carrier.into())', suffix)
+                if wide:
+                    self.assertIn(b'"demo:maximum" => Some(2147483647)', old_rust)
+                    self.assertNotIn(b'"demo:held" => Some(', old_rust)
+                self.assertEqual(list(port_item_maps.steps(old_maps)), list(port_item_maps.steps(new_maps)))
+                for invalid in (dict(after, native_item_fuel_defaults=False),
+                                dict(after, native_item_fuel_defaults="true"),
+                                dict(after, item_fuels=["demo:oak"])):
+                    with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                        port_item_maps.render_locked_native_item_fuel_defaults(old_rust, before, invalid)
+                bad = old_rust.replace(b'"demo:pellet" => Some(6400)', b'"demo:pellet" => Some(0)', 1)
+                self.assertNotEqual(bad, old_rust)
+                with self.assertRaises(ValueError):
+                    port_item_maps.render_locked_native_item_fuel_defaults(bad, before, after)
+                with self.assertRaises(ValueError):
+                    port_item_maps.render_locked_native_item_fuel_defaults(new_rust, before, after)
+                with self.assertRaises(ValueError):
+                    port_item_maps.module(new_maps, standalone=False, native_item_fuel_defaults=True)
+                with self.assertRaises(ValueError):
+                    port_item_maps.reviewed(release, dict(before, native_item_fuel_defaults=1))
+                port = root / "mods" / name
+                (port / "src").mkdir(parents=True)
+                (port / "Cargo.toml").write_text(f'[package]\nname="{name}"\n', encoding="utf-8")
+                rule = port / "maps-rules.json"
+                rule.write_bytes(raw(before))
+                (port / "models-rules.json").write_bytes(raw({"demo:oak": [""]}))
+                port_modules.initial_modules(port, jar, ["maps", "models"], expected=release.sha256, write=True)
+                entry = {"port": str(port), "jar": str(jar)}
+                port_modules.refresh([entry], ["maps", "models"], write=True, explicit=True)
+                output, lock = port / port_item_maps.OUTPUT, port / port_modules.LOCK
+                self.assertEqual(output.read_bytes(), old_rust)
+                prior_lock = lock.read_bytes()
+                model = port / json.loads(prior_lock)["modules"]["models"]["path"]
+                originals.append(dict(port=port, rule=rule, output=output, lock=lock, old=old_rust,
+                                      new=new_rust, prior_lock=prior_lock, after=after, sibling=model,
+                                      sibling_raw=model.read_bytes(), entry=entry))
+                entries.append({"port": str(port)})
+            revision = commit("protected old item maps")
+            git("update-ref", "refs/remotes/origin/main", revision)
+            for row in originals:
+                row["rule"].write_bytes(raw(row["after"]))
+            commit("reviewed standalone native fuel wire binding")
+            render = port_modules.render_locked_native_item_fuel_defaults
+            last = originals[-1]
+            for path, prior in ((last["sibling"], last["sibling_raw"]),
+                                (last["rule"], last["rule"].read_bytes())):
+                path.write_bytes(prior + b"\n")
+                with self.assertRaises(ValueError):
+                    render(entries, revision, write=True)
+                path.write_bytes(prior)
+            last["output"].write_bytes(last["new"])
+            with self.assertRaisesRegex(ValueError, "exact old or complete rendered pair"):
+                render(entries, revision, write=True)
+            last["output"].write_bytes(last["old"])
+            for row in originals:
+                self.assertEqual((row["output"].read_bytes(), row["lock"].read_bytes()),
+                                 (row["old"], row["prior_lock"]))
+            manifest = root / "native-fuel-ports.json"
+            manifest.write_bytes(raw(entries))
+            argv = ["--render-locked-native-item-fuel-defaults", str(manifest), "--prior-commit",
+                    revision, "--json"]
+            reports = []
+            for args, status in ((argv, 1), ([*argv, "--write"], 0), (argv, 0)):
+                with redirect_stdout(io.StringIO()) as report:
+                    self.assertEqual(port_batch.main(args), status)
+                reports.append(json.loads(report.getvalue()))
+            self.assertEqual(reports[0], reports[1])
+            self.assertFalse(reports[1]["fresh_archive_verified"])
+            self.assertTrue(all(row["changes"] == [] for row in reports[2]["ports"]))
+            for row, result in zip(originals, reports[1]["ports"], strict=True):
+                self.assertEqual(result["changes"], [port_item_maps.OUTPUT, port_modules.LOCK])
+                self.assertEqual(row["output"].read_bytes(), row["new"])
+                self.assertEqual(row["sibling"].read_bytes(), row["sibling_raw"])
+                prior = json.loads(row["prior_lock"])
+                actual = json.loads(row["lock"].read_bytes())
+                self.assertEqual(actual, {**prior, "modules": {**prior["modules"], "maps": {
+                    **prior["modules"]["maps"], "sha256": hashlib.sha256(row["new"]).hexdigest(),
+                    "rules": {"maps-rules.json": hashlib.sha256(row["rule"].read_bytes()).hexdigest()},
+                }}})
+                self.assertEqual(port_modules.refresh([row["entry"]])[0]["changes"], [])
+
 
     def test_forge_tag_fuel_never_treats_nonflammable_or_conditional_wood_as_positive(self):
         with tempfile.TemporaryDirectory() as root:
@@ -3971,14 +4519,15 @@ class BatchRegistrationProcessProof(JavaFixture):
             (grouped, ("--index-views", "--tables", "--factory-receivers",
                        "--settings-facades")),
         ]
-        prefix = ["java", "-Xmx256m", "-Xlog:all=off:stdout",
+        java = port_classfile._resolve_jdk_tool("java")
+        prefix = [java, "-Xmx256m", "-Xlog:all=off:stdout",
                   "-Xlog:all=warning:stderr"]
         with patch.object(port_classfile.subprocess, "run",
                           wraps=port_classfile.subprocess.run) as cold_launches:
             expected = [port_classfile.read_classes("ReadRegistrations", frames, *options)
                         for frames, options in requests]
             java_commands = [call.args[0] for call in cold_launches.call_args_list
-                             if call.args[0][0] == "java"]
+                             if call.args[0][0] == java]
             self.assertEqual([cmd[:4] for cmd in java_commands], [prefix] * len(requests))
         # The standalone baseline already compiled exactly this local helper.
         # Count actual OS process starts, not mocked reader results.

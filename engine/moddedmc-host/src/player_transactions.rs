@@ -5411,6 +5411,7 @@ fn authorized_menu_transfer_view(
     }
     let owned_gesture_cells = match target {
         MenuTarget::RelayedCatalogue { local, transit } => Some((*local, *transit)),
+        MenuTarget::LinkedItemPair { local, remote } => Some((*local, *remote)),
         _ => target.charged_cells(),
     };
     if let Some((local, remote)) = owned_gesture_cells {
@@ -5510,6 +5511,28 @@ fn commit_inventory_transfer(
     }
 }
 
+type InventoryGates<'a> = (
+    tokio::sync::MutexGuard<'a, ()>,
+    Option<tokio::sync::MutexGuard<'a, ()>>,
+);
+
+// The two nonblocking entity checkpoints must both be admitted before any
+// durable player image or provider edit is prepared. A failed second gate
+// drops the first guard without leaving an already paid local prefix.
+fn inventory_gates<'a>(
+    source: &'a World,
+    destination: &'a World,
+    remote: bool,
+) -> Option<InventoryGates<'a>> {
+    let source_gate = source.try_entity_checkpoint()?;
+    let destination_gate = if remote {
+        Some(destination.try_entity_checkpoint()?)
+    } else {
+        None
+    };
+    Some((source_gate, destination_gate))
+}
+
 fn settle_inventory<const REMOTE: bool>(
     world: &World,
     player: &Player,
@@ -5528,6 +5551,7 @@ fn settle_inventory<const REMOTE: bool>(
             target,
             crate::containers::MenuTarget::RelayedCatalogue { .. }
         );
+    let ordinary_pair = matches!(target, crate::containers::MenuTarget::LinkedItemPair { .. });
     // A block use lends a detached hand. Compare it before committing and
     // mirror the debit so the caller cannot restore the pre-transfer stack.
     let Ok(staged @ (TransactionAccess::Live | TransactionAccess::Block(_))) =
@@ -5553,6 +5577,7 @@ fn settle_inventory<const REMOTE: bool>(
                     player_end,
                     requires_active_survival,
                 )
+                || ordinary_pair && (player.is_spectator() || !player.living_entity.is_alive())
             {
                 return None;
             }
@@ -5562,12 +5587,7 @@ fn settle_inventory<const REMOTE: bool>(
             {
                 return None;
             }
-            let gate = world.try_entity_checkpoint()?;
-            let destination_gate = if remote {
-                Some(destination.try_entity_checkpoint()?)
-            } else {
-                None
-            };
+            let (gate, destination_gate) = inventory_gates(world, &destination, remote)?;
             let id = player.gameprofile.id;
             let mut image = Image::from_nbt(id, &save.nbt)?;
             if !same(live_cursor, &image.cursor)
@@ -5662,18 +5682,32 @@ impl Storage for SplitCatalogueStorage<'_> {
     }
 }
 
+fn catalogue_split_cells(
+    cells: &[menu_checkpoint::transfer::block::ContentEntitySettlement],
+) -> menu_checkpoint::transfer::block::MixedDestination<'_> {
+    use menu_checkpoint::transfer::block::MixedDestination;
+    if cells
+        .iter()
+        .all(|cell| cell.expected.entity.as_ref() == Some(&cell.replacement))
+    {
+        MixedDestination::GuardedEntities(cells)
+    } else {
+        MixedDestination::Entities(cells)
+    }
+}
+
 fn commit_split_catalogue(
     (remote, remote_gate): (&World, &tokio::sync::MutexGuard<'_, ()>),
     (local, local_gate): WorldFence<'_, '_>,
-    local_cells: &[menu_checkpoint::transfer::block::ContentEntitySettlement],
+    local_cells: menu_checkpoint::transfer::block::MixedDestination<'_>,
     remote_cells: menu_checkpoint::transfer::block::MixedDestination<'_>,
     mut transfer: Transfer,
 ) -> bool {
-    use menu_checkpoint::transfer::block::{with_fenced_content, with_fenced_destination};
+    use menu_checkpoint::transfer::block::with_fenced_destination;
     let Some(local_gate) = local_gate else {
         return false;
     };
-    with_fenced_content(
+    with_fenced_destination(
         local,
         local_gate,
         &[],
@@ -5710,6 +5744,10 @@ fn commit_split_catalogue(
             })
         },
     )
+    .is_some_and(|(paid, changes)| {
+        debug_assert!(changes.is_empty());
+        paid
+    })
 }
 
 fn commit_catalogue_peer(
@@ -5724,11 +5762,16 @@ fn commit_catalogue_peer(
     use crate::containers::MenuTarget;
     use menu_checkpoint::transfer::block::{MixedDestination, with_fenced_destination};
     let split = match &target {
-        MenuTarget::RelayedCatalogue { local, transit } => {
-            Some((*local, MixedDestination::GuardedEntities(transit)))
-        }
-        MenuTarget::LinkedBucketCohort { local, remote } => {
-            Some((*local, MixedDestination::Entities(remote)))
+        MenuTarget::RelayedCatalogue { local, transit } => Some((
+            MixedDestination::Entities(local),
+            MixedDestination::GuardedEntities(transit),
+        )),
+        MenuTarget::LinkedBucketCohort { local, remote } => Some((
+            MixedDestination::Entities(local),
+            MixedDestination::Entities(remote),
+        )),
+        MenuTarget::LinkedItemPair { local, remote } => {
+            Some((catalogue_split_cells(local), catalogue_split_cells(remote)))
         }
         MenuTarget::LinkedDeviceSplit { local, remote } => {
             // The v18 boundary requires exactly two unchanged cells on each side.
@@ -5737,7 +5780,7 @@ fn commit_catalogue_peer(
             } else {
                 MixedDestination::Entities(remote)
             };
-            Some((*local, peer))
+            Some((MixedDestination::Entities(local), peer))
         }
         _ => None,
     };

@@ -680,6 +680,12 @@ fn is_possessable(kind: &str) -> bool {
     SUMMONS.iter().any(|(_, id)| *id == kind)
 }
 
+// The ordinary unpossessed path must not infer absence from an unresolved
+// reverse reference. This only reads the registered owner marker.
+pub(crate) fn has_possession_marker(minion: Entity<'_>) -> bool {
+    minion.data(OWNER_KEY).is_some()
+}
+
 // The offspring retains its reverse reference across close/reload. Verify the
 // caster's ownership before using it, so an unowned mob never gains protection.
 pub(crate) fn live_owner(world: World<'_>, minion: Entity<'_>) -> Option<i32> {

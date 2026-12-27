@@ -68,5 +68,13 @@
       "parent": "com/lothrazar/library/item/ItemFlib",
       "factory_return": "com/lothrazar/storagenetwork/item/remote/ItemRemote"
     }
-  }
+  },
+  "native_bindings": [
+    "INVENTORY_REMOTE",
+    "CRAFTING_REMOTE",
+    "PICKER_REMOTE",
+    "COLLECTOR_REMOTE",
+    "BUILDER_REMOTE",
+    "EXPANDED_REMOTE"
+  ]
 }

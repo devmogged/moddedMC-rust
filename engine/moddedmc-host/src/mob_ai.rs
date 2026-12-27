@@ -1695,6 +1695,13 @@ pub fn has_carrier_breeding(kind: &str) -> bool {
     )
 }
 
+pub fn has_staged_carrier_breeding(staging: &crate::Staging<'_>, kind: &str) -> bool {
+    matches!(
+        staging.mob_ai.get(kind).and_then(|ai| ai.breeding),
+        Some(breeding::Mode::Custom | breeding::Mode::Birth { carrier: true, .. })
+    )
+}
+
 /// The staged AI for `kind`, when it names a mod mob type registered or staged by now.
 ///
 /// # Safety

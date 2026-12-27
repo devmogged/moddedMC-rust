@@ -28,9 +28,9 @@
     "item_stack_limits": {
       "path": "src/release_item_stack_limits.rs",
       "rules": {
-        "item_stack_limits-rules.json": "1404507d44e07fe5cae8ac4dc647ee72d3b785b92282255fe81432b43d2c05b0"
+        "item_stack_limits-rules.json": "bd7056c8327ca510219df2b06438b7d5b8568e5826369acb5eed7e39d145a554"
       },
-      "sha256": "a29c7c3753e08f0497aa652c82b1b4b85b1afee791d16f1fb0e508697d768a7d"
+      "sha256": "c7f23f3dd74f93da94d162b30f82c1bd35deb82054542f0c07ca90a8742a7d5d"
     },
     "layouts": {
       "path": "src/release_layouts.rs",
@@ -42,9 +42,9 @@
     "machine_owners": {
       "path": "src/release_machine_owners.rs",
       "rules": {
-        "machine_owners-rules.json": "d65a67b6b9f9c6e26dfd9e5d63ec18349ba878b5c38ff12c8ee27b6cce5680d2"
+        "machine_owners-rules.json": "b2c2f6fbd6ad7755a351514f5649acad6a3c9dafec15f52ac64ddb9ffb8dd0b7"
       },
-      "sha256": "bd927b44b781015af638ea8fb710c5172c45f0381275fec76314c8252039be5c"
+      "sha256": "2cb33b89923612d889cc09c7973d1f9236076278e93e5a5b614b2fc7ad4c04ef"
     },
     "settings": {
       "path": "src/release_settings.rs",

@@ -3,6 +3,7 @@
 import concurrent.futures
 import hashlib
 import json
+import math
 import os
 import re
 import threading
@@ -23,6 +24,7 @@ import port_checks
 import port_jar
 import port_probe
 import port_prune
+import port_screen_art
 import port_server
 import port_trial
 
@@ -31,6 +33,622 @@ SETUP = re.compile(
     r"^cmd\s+(?:setblock(?:\s+\S+){3}|fill(?:\s+\S+){6}|give\s+\S+|summon|"
     r"item\s+replace\s+(?:entity\s+\S+|block(?:\s+\S+){3})\s+\S+\s+with)"
     r"\s+([a-z0-9_.-]+):([a-z0-9_./-]+)(?=[\s\[{]|$)")
+
+_INT32_MAX = 2147483647
+_INT32_MIN = -2147483648
+_PUMPKIN_COORD = re.compile(r"^-?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)$")
+_ACTION_NAME = re.compile(r"^[a-z_]+$")
+_SCREENSHOT_NAME = re.compile(r"^[A-Za-z0-9_-]{1,80}$")
+_UUID_RE = re.compile(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
+_DISALLOWED_CLIENT_STEP = frozenset({"join", "reconnect", "teleport", "camera", "assert_result"})
+_SLOT_CLICK_MODES = frozenset({"pickup", "quick_move", "swap", "throw"})
+_INPUT_COMMANDS = frozenset({"move", "jump", "sneak", "use", "attack", "key_press"})
+_MOVE_KEY_MAP = {
+    "forward": "key.forward",
+    "back": "key.back",
+    "left": "key.left",
+    "right": "key.right",
+}
+_BUILTIN_KEY_MAP = {
+    "jump": "key.jump",
+    "sneak": "key.sneak",
+    "use": "key.use",
+    "attack": "key.attack",
+}
+_INPUT_PHASES = frozenset({"tap", "hold", "release"})
+_OPEN_SCREENS = frozenset({"inventory", "chat", "pause", "advancements"})
+_SCREEN_KEYS = frozenset({"tab", "enter", "escape", "select_all"})
+_TAG_REGISTRIES = frozenset({"item", "block"})
+_INTERACTION_HANDS = frozenset({"main", "off"})
+_BLOCK_POS_COMMANDS = frozenset({"assert_model", "assert_block_part", "assert_display_mesh", "assert_render_state_changes"})
+_MOVING_AUDIO_PHASES = frozenset({"arm", "playing", "expired", "stopped"})
+_ARG_CHECKED_ACTIONS = frozenset({
+    "assert_result", "wait_position", "camera", "teleport", "look_at",
+    "slot_click", "slot_drag", "hotbar_select", "wait_ticks", "screenshot",
+    "move", "jump", "sneak", "use", "attack", "key_press", "bind_key",
+    "open_screen", "screen_key", "screen_click", "type_text", "scroll",
+    "arm_landing", "landing_trace", "assert_landing",
+    "read_tag", "assert_chat", "assert_hud_text", "frame_stats", "log_tail",
+    "predict_interaction", "set_hud_hidden", "set_subtitles", "set_control_key",
+    "moving_audio", "assert_model", "assert_block_part", "assert_display_mesh",
+    "assert_render_state_changes",
+})
+_MAX_CLIENT_ISSUES = 8
+_MAX_CLIENT_REPORT_CHARS = 760
+
+
+def uncomment_step(raw):
+    """Strip inline scenario comments matching engine/harness/src/scenario.rs."""
+    step = raw.strip()
+    if not step:
+        return ""
+    if step[0] == "#" and (len(step) == 1 or step[1].isspace()):
+        return ""
+    if "#" not in step:
+        return step
+    quote = None
+    escaped = False
+    whitespace = True
+    end = len(step)
+    for index, ch in enumerate(step):
+        if escaped:
+            escaped = False
+        elif ch == "\\":
+            escaped = True
+        elif quote == ch:
+            quote = None
+        elif quote is None:
+            if ch == "#" and whitespace and (index + 1 == end or step[index + 1].isspace()):
+                return step[:index].rstrip()
+            if ch in ("'", '"'):
+                quote = ch
+        whitespace = ch.isspace()
+    return step
+
+
+def _is_num(value):
+    kind = type(value)
+    if kind is float:
+        return math.isfinite(value)
+    if kind is int:
+        bits = value.bit_length()
+        if bits <= 1023:
+            return True
+        if bits > 1024:
+            return False
+        try:
+            return math.isfinite(float(value))
+        except OverflowError:
+            return False
+    return False
+
+
+def _is_int(value, minimum=0, maximum=_INT32_MAX):
+    kind = type(value)
+    if kind is int:
+        return minimum <= value <= maximum
+    if kind is float:
+        return math.isfinite(value) and minimum <= value <= maximum and value.is_integer()
+    return False
+
+
+def _in_enum(value, allowed):
+    return isinstance(value, str) and value in allowed
+
+
+def _is_step_ticks(token):
+    if not (token.isascii() and token.isdigit()):
+        return False
+    if len(token) <= 5:
+        return 1 <= int(token) <= 10000
+    trimmed = token.lstrip("0")
+    return bool(trimmed) and len(trimmed) <= 5 and int(trimmed) <= 10000
+
+
+def _safe_json_int(token):
+    if len(token) > 320:
+        return float("-inf") if token[0] == "-" else float("inf")
+    return int(token)
+
+
+def _parse_client_payload(payload, number, add, *, loads=json.loads):
+    """Parse a client action JSON object and validate harness-reserved token/timeout_ms."""
+    if not payload:
+        return {}
+    try:
+        args = loads(payload)
+    except json.JSONDecodeError:
+        return None
+    except ValueError:
+        try:
+            args = loads(payload, parse_int=_safe_json_int)
+        except ValueError:
+            return None
+    if not isinstance(args, dict):
+        return None
+    if "token" in args:
+        add(number, "client authentication is managed by the harness")
+    if "timeout_ms" in args and not _is_int(args["timeout_ms"], 1, 300000):
+        add(number, "timeout_ms must be an integer in 1..300000")
+    return args
+
+
+def _is_pos3(value, *, integer=False):
+    if not isinstance(value, list) or len(value) != 3:
+        return False
+    if integer:
+        return all(_is_int(item, _INT32_MIN, _INT32_MAX) for item in value)
+    return all(_is_num(item) for item in value)
+
+
+def _format_decimal_coord(token):
+    return "0.0" if token == "-0" else f"{token}.0"
+
+
+def _format_scalar(value):
+    return f"{round(value, 4):g}"
+
+
+def _parse_tp_testclient(step, line_number):
+    """Parse a direct `cmd tp/teleport TestClient X Y Z ...` that centers bare integer X/Z."""
+    rest = step[3:].lstrip()
+    if rest.startswith("/"):
+        rest = rest[1:]
+    parts = rest.split()
+    if len(parts) < 5:
+        return None
+    verb = parts[0]
+    if verb.startswith("minecraft:"):
+        verb = verb[10:]
+    if verb not in ("tp", "teleport") or parts[1].lower() != "testclient":
+        return None
+    tx, ty, tz = parts[2], parts[3], parts[4]
+    if not (_PUMPKIN_COORD.fullmatch(tx) and _PUMPKIN_COORD.fullmatch(ty) and _PUMPKIN_COORD.fullmatch(tz)):
+        return None
+    x_bare = "." not in tx
+    z_bare = "." not in tz
+    if not (x_bare or z_bare):
+        return None
+    vx, vy, vz = float(tx), float(ty), float(tz)
+    if not (math.isfinite(vx) and math.isfinite(vy) and math.isfinite(vz)):
+        return None
+    # Pinned engine teleport uses Vec3ArgumentType::Default: bare absolute integer
+    # X and Z add +0.5, while Y and explicit decimals are not centered.
+    return (
+        line_number, tx, tz,
+        (vx, vy, vz),
+        (vx + (0.5 if x_bare else 0.0), vy, vz + (0.5 if z_bare else 0.0)),
+        x_bare, z_bare,
+    )
+
+
+def _format_tp_wait_contradiction(tp_info, tol, actual_dist):
+    _, tx, tz, _, actual_pos, x_bare, z_bare = tp_info
+    centered = []
+    fixes = []
+    if x_bare:
+        centered.append(f"X={tx}->{_format_scalar(actual_pos[0])}")
+        fixes.append(f"X={_format_decimal_coord(tx)}")
+    if z_bare:
+        centered.append(f"Z={tz}->{_format_scalar(actual_pos[2])}")
+        fixes.append(f"Z={_format_decimal_coord(tz)}")
+    detail = f"cmd tp centers bare {', '.join(centered)} (dist {_format_scalar(actual_dist)} > tol {_format_scalar(tol)})"
+    return f"{detail}; use {', '.join(fixes)} in cmd tp (or client teleport/camera)"
+
+
+def _check_look_args(args, action, number, add):
+    if "pos" in args:
+        if not _is_pos3(args["pos"]):
+            add(number, f"{action} pos needs 3 finite numbers")
+    else:
+        yaw, pitch = args.get("yaw"), args.get("pitch")
+        if not _is_num(yaw):
+            add(number, f"{action} needs finite yaw")
+        if not _is_num(pitch) or not -90 <= pitch <= 90:
+            add(number, f"{action} needs finite pitch in -90..90")
+
+
+def client_action_issues(lines):
+    """Collect deterministic runner, teleport-centering and Testkit refusals in one pass."""
+    issues = []
+    connected = False
+    joined = False
+    has_last = False
+    armed_landing = False
+    held_keys = set()
+    screenshots = set()
+    pending_tp = None
+    loads = json.loads
+    arg_checked = _ARG_CHECKED_ACTIONS
+    disallowed_step = _DISALLOWED_CLIENT_STEP
+    action_match = _ACTION_NAME.fullmatch
+    shot_match = _SCREENSHOT_NAME.fullmatch
+    uuid_match = _UUID_RE.fullmatch
+    input_cmds = _INPUT_COMMANDS
+    block_pos_cmds = _BLOCK_POS_COMMANDS
+
+    def add(ref, message):
+        issues.append((str(ref), message))
+
+    for number, raw in enumerate(lines, 1):
+        step = raw.strip()
+        if not step:
+            continue
+        c0 = step[0]
+        if c0 == "#" and (len(step) == 1 or step[1].isspace()):
+            continue
+        if "#" in step:
+            step = uncomment_step(step)
+            if not step:
+                continue
+            c0 = step[0]
+        if c0 == "r":
+            pending_tp = None
+            if step == "restart" and connected:
+                add(number, "client disconnect required before restart")
+            continue
+        if c0 != "c":
+            pending_tp = None
+            continue
+        if step.startswith(("cmd ", "cmd\t")):
+            pending_tp = _parse_tp_testclient(step, number) if ("tp" in step or "teleport" in step) else None
+            continue
+        if step.startswith(("client ", "client\t")):
+            parts = step.split(None, 2)
+            if len(parts) < 2 or not action_match(parts[1]):
+                pending_tp = None
+                continue
+            action = parts[1]
+            payload = parts[2] if len(parts) == 3 else ""
+            step_ticks = None
+        elif step.startswith(("client-step ", "client-step\t")):
+            parts = step.split(None, 3)
+            if len(parts) < 3 or not action_match(parts[2]):
+                pending_tp = None
+                continue
+            step_ticks = parts[1]
+            action = parts[2]
+            payload = parts[3] if len(parts) == 4 else ""
+        else:
+            pending_tp = None
+            continue
+
+        prev_tp = pending_tp
+        pending_tp = None
+
+        if step_ticks is not None:
+            if not _is_step_ticks(step_ticks):
+                add(number, "client-step requires 1..10000 server ticks")
+            if action in disallowed_step:
+                add(number, f"client-step cannot be used with {action}")
+
+        if action == "join":
+            if connected:
+                add(number, "client disconnect required before join")
+            if payload:
+                args = _parse_client_payload(payload, number, add, loads=loads)
+                if args and any(k not in ("timeout_ms", "token") for k in args):
+                    add(number, "join accepts only timeout_ms")
+            connected = True
+            joined = True
+            has_last = True
+            continue
+        if action == "reconnect":
+            if not joined:
+                add(number, "client join required before reconnect")
+            if payload and ("token" in payload or "timeout_ms" in payload or "\\u" in payload):
+                _parse_client_payload(payload, number, add, loads=loads)
+            connected = True
+            held_keys.clear()
+            armed_landing = False
+            has_last = True
+            continue
+        if action == "disconnect":
+            if payload and ("token" in payload or "timeout_ms" in payload or "\\u" in payload):
+                _parse_client_payload(payload, number, add, loads=loads)
+            connected = False
+            held_keys.clear()
+            armed_landing = False
+            has_last = True
+            continue
+
+        if action not in arg_checked:
+            has_last = True
+            if payload and ("token" in payload or "timeout_ms" in payload or "\\u" in payload):
+                _parse_client_payload(payload, number, add, loads=loads)
+            continue
+
+        args = _parse_client_payload(payload, number, add, loads=loads)
+        if args is None:
+            if action != "assert_result":
+                has_last = True
+            continue  # The harness reports JSON syntax errors.
+
+        if action == "assert_result":
+            if not has_last:
+                add(number, "assert_result requires an earlier client action")
+            pointer = args.get("pointer")
+            if not isinstance(pointer, str) or (pointer and not pointer.startswith("/")):
+                add(number, "assert_result pointer must be '' or start with '/'")
+            if "equals" not in args:
+                add(number, "assert_result requires equals")
+            continue
+
+        has_last = True
+
+        if action == "wait_position":
+            pos = args.get("pos")
+            pos_ok = _is_pos3(pos)
+            if not pos_ok:
+                add(number, "wait_position pos needs 3 finite numbers")
+            tol = args.get("tolerance", 0.1)
+            tol_ok = _is_num(tol) and tol >= 0
+            if not tol_ok:
+                add(number, "wait_position tolerance must be a finite number >= 0")
+            if prev_tp is not None and step_ticks is None and pos_ok and tol_ok:
+                raw_dist = math.dist(prev_tp[3], pos)
+                actual_dist = math.dist(prev_tp[4], pos)
+                if raw_dist <= tol and actual_dist > tol:
+                    add(f"{prev_tp[0]}->{number}",
+                        _format_tp_wait_contradiction(prev_tp, tol, actual_dist))
+        elif action == "camera":
+            if not _is_pos3(args.get("pos")):
+                add(number, "camera pos needs 3 finite numbers")
+            if not _is_num(args.get("yaw")):
+                add(number, "camera needs finite yaw")
+            pitch = args.get("pitch")
+            if not _is_num(pitch) or not -90 <= pitch <= 90:
+                add(number, "camera needs finite pitch in -90..90")
+            if "tolerance" in args:
+                tol = args["tolerance"]
+                if not _is_num(tol) or not 0 < tol <= 0.1:
+                    add(number, "camera tolerance must be in (0, 0.1]")
+        elif action == "teleport":
+            if not _is_pos3(args.get("pos")):
+                add(number, "teleport pos needs 3 finite numbers")
+            if "tolerance" in args:
+                tol = args["tolerance"]
+                if not _is_num(tol) or tol < 0:
+                    add(number, "teleport tolerance must be a finite number >= 0")
+        elif action == "look_at":
+            _check_look_args(args, "look_at", number, add)
+        elif action == "slot_click":
+            # Testkit.slotClick reads button through Wire.integer even for SWAP.
+            for field, maximum in (("slot", _INT32_MAX), ("button", 1)):
+                if not _is_int(args.get(field), 0, maximum):
+                    add(number, f"slot_click needs integer {field} in 0..{maximum}")
+            if not _in_enum(args.get("mode", "pickup"), _SLOT_CLICK_MODES):
+                add(number, "unsupported slot_click mode")
+        elif action == "slot_drag":
+            if not _is_int(args.get("button"), 0, 1):
+                add(number, "slot_drag needs integer button in 0..1")
+            slots = args.get("slots")
+            if not isinstance(slots, list) or not 1 <= len(slots) <= 1024:
+                add(number, "slot_drag needs 1..1024 slot indices")
+            else:
+                seen = set()
+                for entry in slots:
+                    if not _is_int(entry, 0, _INT32_MAX):
+                        add(number, f"slot_drag needs integer slot in 0..{_INT32_MAX}")
+                        break
+                    slot_id = int(entry)
+                    if slot_id in seen:
+                        add(number, f"slot_drag has duplicate slot {slot_id}")
+                        break
+                    seen.add(slot_id)
+        elif action == "hotbar_select":
+            if not _is_int(args.get("slot"), 0, 8):
+                add(number, "hotbar_select needs integer slot in 0..8")
+        elif action == "wait_ticks":
+            if not _is_int(args.get("ticks"), 0, 100000):
+                add(number, "wait_ticks needs integer ticks in 0..100000")
+        elif action == "screenshot":
+            shot_name = args.get("name")
+            if not isinstance(shot_name, str) or not shot_match(shot_name):
+                add(number, "screenshot needs name matching [A-Za-z0-9_-]{1,80}")
+            elif shot_name in screenshots:
+                add(number, f"duplicate screenshot name {shot_name!r}")
+            else:
+                screenshots.add(shot_name)
+            if "pos" in args or "yaw" in args:
+                _check_look_args(args, "screenshot", number, add)
+            for flag in ("hide_hud", "show_hitboxes", "wait_chunks"):
+                if flag in args and type(args[flag]) is not bool:
+                    add(number, f"screenshot {flag} must be boolean")
+        elif action in input_cmds:
+            if action == "move":
+                direction = args.get("direction")
+                if not _in_enum(direction, _MOVE_KEY_MAP):
+                    add(number, "move direction must be forward, back, left or right")
+                    key = None
+                else:
+                    key = _MOVE_KEY_MAP[direction]
+            elif action == "key_press":
+                mapping = args.get("mapping")
+                if not isinstance(mapping, str) or not mapping:
+                    add(number, "key_press needs string mapping")
+                    key = None
+                else:
+                    key = mapping
+            else:
+                key = _BUILTIN_KEY_MAP[action]
+            if "ticks" in args and not _is_int(args["ticks"], 1, 100000):
+                add(number, f"{action} ticks must be an integer in 1..100000")
+            phase = args.get("phase", "tap")
+            phase_ok = _in_enum(phase, _INPUT_PHASES)
+            if not phase_ok:
+                add(number, f"{action} phase must be tap, hold or release")
+            sneaking = args.get("sneaking", False)
+            if type(sneaking) is not bool:
+                add(number, f"{action} sneaking must be boolean")
+                sneaking = False
+            elif sneaking and (phase != "tap" or action not in ("use", "attack")):
+                add(number, f"{action} sneaking requires use or attack with phase tap")
+            if key is not None and phase_ok:
+                if phase == "hold":
+                    if key in held_keys:
+                        add(number, f"{action} mapping already held")
+                    else:
+                        held_keys.add(key)
+                elif phase == "tap":
+                    if key in held_keys:
+                        add(number, f"{action} mapping already held")
+                    elif sneaking and action in ("use", "attack") and "key.sneak" in held_keys:
+                        add(number, f"{action} sneaking requires sneak mapping not already held")
+                else:
+                    if key not in held_keys:
+                        add(number, f"{action} mapping not held")
+                    else:
+                        held_keys.discard(key)
+        elif action == "bind_key":
+            if held_keys:
+                add(number, "release held mappings before bind_key")
+            if not isinstance(args.get("mapping"), str) or not isinstance(args.get("key"), str):
+                add(number, "bind_key needs string mapping and key")
+        elif action == "open_screen":
+            if not _in_enum(args.get("screen"), _OPEN_SCREENS):
+                add(number, "open_screen needs inventory, chat, pause or advancements")
+        elif action == "screen_key":
+            key_name = args.get("key")
+            if not isinstance(key_name, str) or (
+                    key_name not in _SCREEN_KEYS and not key_name.startswith("key.keyboard.")):
+                add(number, "unsupported screen_key key")
+            if "slot" in args and not _is_int(args["slot"], 0, _INT32_MAX):
+                add(number, f"screen_key slot must be an integer in 0..{_INT32_MAX}")
+        elif action == "screen_click":
+            if "slot" in args:
+                if any(other in args for other in ("dx", "dy", "label")):
+                    add(number, "screen_click slot cannot be combined with dx, dy or label")
+                if not _is_int(args["slot"], 0, _INT32_MAX):
+                    add(number, f"screen_click slot must be an integer in 0..{_INT32_MAX}")
+            if "button" in args and not _is_int(args["button"], 0, 1):
+                add(number, "screen_click button must be an integer in 0..1")
+            if "drag_to" in args:
+                drag_to = args["drag_to"]
+                if not (isinstance(drag_to, list) and len(drag_to) == 2 and all(_is_num(v) for v in drag_to)):
+                    add(number, "screen_click drag_to needs [dx, dy] finite numbers")
+            for flag in ("shift", "control"):
+                if flag in args and type(args[flag]) is not bool:
+                    add(number, f"screen_click {flag} must be boolean")
+        elif action == "type_text":
+            text = args.get("text")
+            if (not isinstance(text, str) or not 1 <= len(text) <= 128
+                    or any(ord(ch) < 32 or 127 <= ord(ch) <= 159 for ch in text)):
+                add(number, "type_text needs 1..128 non-control characters")
+        elif action == "scroll":
+            if not _is_num(args.get("amount")):
+                add(number, "scroll needs finite amount")
+            if "repeat" in args and not _is_int(args["repeat"], 1, 16):
+                add(number, "scroll repeat must be an integer in 1..16")
+            if "screen_offset" in args:
+                offset = args["screen_offset"]
+                if "slot" in args or not (isinstance(offset, list) and len(offset) == 2 and all(_is_num(v) for v in offset)):
+                    add(number, "scroll screen_offset needs [x, y] finite numbers without slot")
+            elif "slot" in args and not _is_int(args["slot"], 0, _INT32_MAX):
+                add(number, f"scroll slot must be an integer in 0..{_INT32_MAX}")
+        elif action == "arm_landing":
+            if not _is_pos3(args.get("pos")) or type(args.get("crouching")) is not bool:
+                add(number, "arm_landing needs pos [x,y,z] and boolean crouching")
+            armed_landing = True
+        elif action == "landing_trace":
+            if not armed_landing:
+                add(number, "landing_trace requires arm_landing first")
+        elif action == "assert_landing":
+            if not armed_landing:
+                add(number, "assert_landing requires arm_landing first")
+            min_rise, max_rise = args.get("min_rise"), args.get("max_rise")
+            if not (_is_num(min_rise) and _is_num(max_rise) and 0 <= min_rise <= max_rise <= 16):
+                add(number, "assert_landing needs 0 <= min_rise <= max_rise <= 16")
+            armed_landing = False
+        elif action in block_pos_cmds:
+            if payload:
+                if not _is_pos3(args.get("pos"), integer=True):
+                    add(number, f"{action} pos needs 3 integer block coordinates")
+                if action == "assert_render_state_changes":
+                    if args.get("property") != "rotation":
+                        add(number, "assert_render_state_changes only supports property 'rotation'")
+                    if not _is_int(args.get("ticks"), 1, 100000):
+                        add(number, "assert_render_state_changes needs integer ticks in 1..100000")
+        elif action == "read_tag":
+            if not _in_enum(args.get("registry"), _TAG_REGISTRIES) or not isinstance(args.get("tag"), str):
+                add(number, "read_tag needs registry item/block and string tag")
+        elif action == "assert_chat":
+            text = args.get("text")
+            if not isinstance(text, str) or not text.strip():
+                add(number, "assert_chat needs non-blank text")
+        elif action == "assert_hud_text":
+            pattern = args.get("pattern")
+            if not isinstance(pattern, str) or len(pattern) > 160:
+                add(number, "assert_hud_text needs string pattern of at most 160 chars")
+            if "present" in args and type(args["present"]) is not bool:
+                add(number, "assert_hud_text present must be boolean")
+        elif action == "frame_stats":
+            if not _is_int(args.get("frames"), 1, 100000):
+                add(number, "frame_stats needs integer frames in 1..100000")
+        elif action == "log_tail":
+            if "lines" in args and not _is_int(args["lines"], 1, 1000):
+                add(number, "log_tail lines must be an integer in 1..1000")
+        elif action == "predict_interaction":
+            if not _in_enum(args.get("hand"), _INTERACTION_HANDS):
+                add(number, "predict_interaction hand must be main or off")
+        elif action == "set_hud_hidden":
+            if type(args.get("hidden")) is not bool:
+                add(number, "set_hud_hidden needs boolean hidden")
+        elif action == "set_subtitles":
+            if "enabled" in args and type(args["enabled"]) is not bool:
+                add(number, "set_subtitles enabled must be boolean")
+        elif action == "set_control_key":
+            if "down" in args and type(args["down"]) is not bool:
+                add(number, "set_control_key down must be boolean")
+        elif action == "moving_audio":
+            phase = args.get("phase")
+            if not _in_enum(phase, _MOVING_AUDIO_PHASES):
+                add(number, "moving_audio phase must be arm, playing, expired or stopped")
+            elif phase == "arm":
+                entity = args.get("entity")
+                if not isinstance(args.get("id"), str) or not isinstance(entity, str) or not uuid_match(entity):
+                    add(number, "moving_audio arm needs string id and UUID entity")
+            else:
+                if not _is_int(args.get("updates"), 0, _INT32_MAX) or not _is_int(args.get("lease"), 1, _INT32_MAX):
+                    add(number, "moving_audio needs integer updates >= 0 and lease >= 1")
+                if phase == "playing" and not (
+                        _is_num(args.get("gain")) and _is_num(args.get("pitch")) and _is_pos3(args.get("pos"))):
+                    add(number, "moving_audio playing needs finite gain, pitch and pos")
+    return issues
+
+
+def format_client_action_issues(issues, name, *, max_issues=_MAX_CLIENT_ISSUES, max_chars=_MAX_CLIENT_REPORT_CHARS):
+    """Format one or more preflight findings into a single bounded diagnostic string."""
+    if len(issues) == 1:
+        ref, message = issues[0]
+        text = f"{name}:{ref}: {message}"
+        return text if len(text) <= max_chars else text[:max_chars - 3] + "..."
+    header = f"{name}: {len(issues)} preflight issues: "
+    shown = []
+    used = len(header)
+    for index, (ref, message) in enumerate(issues):
+        if len(shown) == max_issues:
+            break
+        label = f"lines {ref}" if "->" in ref else f"line {ref}"
+        item = f"{label}: {message.replace(' in cmd tp (or client teleport/camera)', '')}"
+        sep = "; " if shown else ""
+        remaining = len(issues) - index - 1
+        reserve = len(f" (+{remaining} more)") if remaining else 0
+        if shown and used + len(sep) + len(item) + reserve > max_chars:
+            break
+        shown.append(item)
+        used += len(sep) + len(item)
+    omitted = len(issues) - len(shown)
+    suffix = f" (+{omitted} more)" if omitted else ""
+    text = header + "; ".join(shown) + suffix
+    return text if len(text) <= max_chars else text[:max_chars - 3] + "..."
+
+
+def check_client_actions(lines, name):
+    """Catch deterministic runner, teleport-centering and Testkit refusals before boot."""
+    issues = client_action_issues(lines)
+    if issues:
+        raise ValueError(format_client_action_issues(issues, name))
 
 
 def setup_resources(lines):
@@ -77,6 +695,16 @@ def preflight(cases, selected, directory):
         reason = "; ".join(f"line {m['line']} uses {m['resource']}, add --with-package {name}"
                            for name, m in sorted(missing.items()))
         row.update(status="blocked", reason=reason, missing=missing)
+    for row in cases:
+        path = port_actions.TESTS / "client" / (row["scenario"] + ".txt")
+        try:
+            check_client_actions(port_jar.safe_path(path).read_text(encoding="utf-8-sig").splitlines(), row["scenario"])
+        except (OSError, ValueError, RuntimeError) as error:
+            message = str(error)[:800]
+            if row["status"] == "blocked" and row.get("reason"):
+                row["reason"] = f"{row['reason']}; {message}"[:800]
+            else:
+                row.update(status="blocked", reason=message)
 
 
 def fixtures(patterns):
@@ -113,6 +741,8 @@ def scenes(patterns, namespaces):
         cases.append(dict(scenario=name, sha256=hashlib.sha256(raw).hexdigest(), namespaces=sorted(used),
                           setup=setup_resources(lines),
                           rigs=bool(re.search(r'"rig"\s*:\s*true\b', commands)), status="pending"))
+        if screens := port_screen_art.required_screens(lines):
+            cases[-1]["required_screens"] = screens
     if missing := set(patterns) - matched:
         raise ValueError(f"no subject client scenario matches {sorted(missing)}")
     return cases
@@ -303,7 +933,8 @@ def outcome(data, code, trial=None):
             if previous and not _PRIVATE.search(previous["step"]) and previous["step"][:300].isprintable():
                 result["first"]["previous"] = previous["step"][:300]
             result["first"].update(_console_context(steps, index))
-        if not step or "client disconnected" in str(reason) or "client reply deadline" in str(reason):
+        if (not step or "client disconnected" in str(reason) or "client reply deadline" in str(reason)
+                or "client launcher exited before readiness" in str(reason)):
             if signal := launcher_signal(trial, result["run"]):
                 result["first"]["launcher_signal"] = signal
     return result
@@ -327,7 +958,8 @@ def prior_context(trial, directory, scene, first):
         return {k: saved[k] for k in ("previous", "console", "replies", "launcher_signal") if k in saved}
     except FileNotFoundError:
         reason = str(first.get("reason"))
-        if "client disconnected" in reason or "client reply deadline" in reason:
+        if ("client disconnected" in reason or "client reply deadline" in reason
+                or "client launcher exited before readiness" in reason):
             if signal := launcher_signal(trial, directory):
                 return dict(launcher_signal=signal)
         return {}
@@ -427,6 +1059,7 @@ def preflight_syntax(rows, harness):
         try:
             if port_server.digest(port_jar.safe_path(path)) != row["sha256"]:
                 raise ValueError("client fixture changed after selection")
+            check_client_actions(path.read_text(encoding="utf-8-sig").splitlines(), row["scenario"])
             selected.append((row, path))
         except (OSError, ValueError, RuntimeError) as error:
             row.update(status="blocked", reason=str(error)[:800])
@@ -456,10 +1089,21 @@ def preflight_syntax(rows, harness):
         validate(selected)
 
 
+def check_packaged_screens(rows, packages):
+    for row in rows:
+        if row["status"] == "pending" and row.get("required_screens"):
+            try:
+                port_screen_art.check_screens(row["required_screens"], packages)
+            except ValueError as error:
+                row.update(status="blocked", reason=str(error)[:800])
+
+
 def verify(entries, args):
     report = select(entries, args)
     port_checks.retry_cases(report, getattr(args, "retry_from", None))
     preflight(report["cases"], report["dependencies"], args.verify_client)
+    if not args.release_art and args.verify_client is not None:
+        check_packaged_screens(report["cases"], [args.verify_client / f"{name}.mmc" for name in report["dependencies"]])
     if not args.json:
         port_checks.retry_scope(report)
     if args.list_scenarios:
@@ -511,8 +1155,8 @@ def verify(entries, args):
         (root / "mods").mkdir()
         for name in report["dependencies"]:
             port_probe.stage_package(name, root, args.verify_client, None)
-    files = [server, bot, harness, launcher]
-    files.extend(root / "mods" / f"{name}.mmc" for name in report["dependencies"])
+    packages = [root / "mods" / f"{name}.mmc" for name in report["dependencies"]]
+    files = [server, bot, harness, launcher, *packages]
     if port_checks.boot_dependencies(root / "mods", report["dependencies"]) != report["dependencies"]:
         raise ValueError("client package dependencies changed after preflight")
     report["inputs"] = {p.name: port_server.digest(p) for p in files}
@@ -521,8 +1165,12 @@ def verify(entries, args):
     env = dict(os.environ, MODDEDMC_PACKAGED_ASSETS_ONLY="0" if assets else "1",
                MODDEDMC_ASSET_JARS=os.pathsep.join(assets), MMC_CLIENT_WAIT="block")
     save()
-    with port_capacity.batch_workers(args, len(runnable), "client", root, default=1) as jobs:
-        _run_cases(report, args, root, server, bot, harness, env, runnable, jobs, save)
+    if not args.release_art:
+        check_packaged_screens(runnable, packages)
+        runnable = [row for row in runnable if row["status"] != "blocked"]
+    if runnable:
+        with port_capacity.batch_workers(args, len(runnable), "client", root, default=1) as jobs:
+            _run_cases(report, args, root, server, bot, harness, env, runnable, jobs, save)
     if (any(port_server.digest(p) != report["inputs"][p.name] for p in files)
             or any(port_server.digest(Path(r["jar"])) != r["sha256"] for r in report["releases"])):
         report["reason"] = "client inputs changed during the batch"
