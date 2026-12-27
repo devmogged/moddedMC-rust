@@ -79,6 +79,19 @@ Events include mode, CPU and available memory/disk at launch, exit, timing, coho
 
 ## Dispatch an admitted cohort
 
+On one shared host, use the same importer revision and local queue directory across workers. From each checkout, submit independent work immediately. Keep those inputs fixed and continue editing elsewhere. The queue checks formatting without editing files. Use the synchronous formatter explicitly if needed.
+
+```sh
+python -B scripts/mmc_port.py queue submit --lane storage --verify --crates storagenetwork --fast
+python -B scripts/mmc_port.py queue submit --lane storage --cohort cache/storage/cohort.json --sha256 REVIEWED_PLAN_SHA
+python -B scripts/mmc_port.py queue results --lane storage --unacked --ack
+python -B scripts/mmc_port.py queue status
+```
+
+Use the cohort command only for a reviewed draft on a clean revision with the final packages. It replaces the direct launch below. Supply `--after JOB_ID` for each actual dependency, including a pending strict gate. A cancelled or superseded prerequisite blocks that chain. The queue pins plan bytes at submission, reserves port pairs across checkouts and sizes Linux client concurrency from available capacity. Set `MMC_CLIENT_SLOTS` before worker startup to constrain displays. Direct launches outside the queue do their own accounting.
+
+Use `last_two_hours.wall_s` to distinguish no submissions in flight, jobs waiting without execution, one running job and overlapping jobs. This covers only this queue. Time before the first submission is reported separately as `unobserved_s`. Failed execution seconds can overlap. Inspect the returned diagnosis before retrying. A successful queue ticket alone never qualifies a mechanic.
+
 For handwritten behavior, find the affected tests before building. Use a verified JAR and the local Rust bindings. For an update, replace the selector with `--against cache/old.jar` to select handlers affected by the release diff.
 
 ```sh

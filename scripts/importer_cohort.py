@@ -23,7 +23,7 @@ import port_capacity
 import port_checks
 import port_stock_inputs
 import port_screen_art
-from port_clients import harness_report, outcome
+from port_clients import check_client_actions, harness_report, outcome
 from port_server import client_batch_command, client_command
 from port_jar import safe_path
 
@@ -40,17 +40,22 @@ def require(ok, message):
         raise ValueError(message)
 
 
-def read_json(path, expected=None):
+def read_pinned_json(path, expected=None):
     with path.open("rb") as f:
         raw = f.read((2 << 20) + 1)
     require(len(raw) <= 2 << 20, "oversized plan")
+    digest = hashlib.sha256(raw).hexdigest()
     if expected is not None:
-        require(hashlib.sha256(raw).hexdigest() == expected, "unreviewed or changed plan")
+        require(digest == expected, "unreviewed or changed plan")
     def unique(pairs):
         obj = dict(pairs)
         require(len(obj) == len(pairs), "duplicate JSON key")
         return obj
-    return json.loads(raw, object_pairs_hook=unique)
+    return json.loads(raw, object_pairs_hook=unique), digest
+
+
+def read_json(path, expected=None):
+    return read_pinned_json(path, expected)[0]
 
 
 def pin(rec):
@@ -302,7 +307,9 @@ def stock_fixture_sources(root, scene, packages=None):
     declared = None
     inputs = []
     leading = True
-    for raw_line in scene.read_text(encoding="utf-8-sig").splitlines():
+    lines = scene.read_text(encoding="utf-8-sig").splitlines()
+    check_client_actions(lines, scene.name)
+    for raw_line in lines:
         line = raw_line.strip()
         if re.match(r"^#\s*packages\s*:", line):
             require(leading and declared is None, "duplicate or late stock package declaration")
@@ -974,8 +981,8 @@ def status(plan, root):
             if claims:
                 latest = max(claims, key=lambda d: d.stat().st_mtime).name
         if latest:
-            require(False, f"no claim for this exact plan ({digest[:12]}); run --run first or pass the original claimed plan (latest existing claim: {latest[:12]})")
-        require(False, f"no claim for this exact plan ({digest[:12]}); run with --run before polling --status")
+            require(False, f"no claim for this exact plan ({digest[:12]}); pass the original claimed plan (latest existing claim: {latest[:12]})")
+        require(False, f"no claim for this exact plan ({digest[:12]}); submit the reviewed plan before polling --status")
     now = time.time()
     rows = {}
     for name, task in tasks.items():
@@ -1024,6 +1031,8 @@ def dispatch(plan, width, root, overlap_light, stock_slots=1):
     if automatic:
         capacity = port_capacity.snapshot(root)
         width = port_capacity.width("native", capacity)
+        if limit := os.environ.get("MMC_QUEUE_NATIVE_WIDTH"):
+            width = max(1, min(width, int(limit)))
         print(f"Native capacity: {width} ({capacity})", flush=True)
     out = root / "run/importer-cohorts" / digest_obj(plan)
     require(not (root / "run").is_symlink() and not out.parent.is_symlink(), "redirected cohort root")

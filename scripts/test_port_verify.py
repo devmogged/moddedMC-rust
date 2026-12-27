@@ -94,6 +94,9 @@ class VerifyFastLoopTest(unittest.TestCase):
         report = json.loads(out)
         self.assertEqual(report["failed_stage"], "native")
         self.assertIn(expected_sha, calls[0])
+        with patch.object(importer_cohort, "dispatch", return_value=0) as dispatch:
+            self.assertEqual(importer_cohort.main(calls[0][4:]), 0)
+            dispatch.assert_called_once()
         self.assertEqual(report["stages"][0]["diagnosis"]["first"], "slot mismatch")
         diag.assert_called_once()
 

@@ -509,6 +509,17 @@ def diagnose(args):
             if isinstance(first.get("console"), dict):
                 entry["console"] = {k: v for k, v in first["console"].items()
                                     if k in ("line", "output_lines", "boot") and type(v) is int}
+                if entry["console"].get("output_lines") == 0:
+                    query = first.get("previous", "")
+                    if query.startswith("cmd execute if loaded "):
+                        entry["advice"] = ("No marker was emitted. Verify each required chunk after forceload "
+                                           "and tick advancement before moving the player. Keep the full loaded check.")
+                    elif "OnGround:" in query or "Pos:[" in query:
+                        entry["advice"] = ("Read TestClient Pos and OnGround after teleport and check support "
+                                           "at the destination before the action. Keep the exact position assertion.")
+                    elif query.startswith("cmd execute "):
+                        entry["advice"] = ("The command returned no marker. Probe the individual conditions "
+                                           "at the same tick before changing the combined assertion.")
             if task.get("unresolved"):
                 entry["unresolved_cases"] = len(task["unresolved"])
             findings.append(entry)
@@ -648,9 +659,10 @@ def verify(args):
         plan_path = safe_path(args.native)
         if not plan_path.is_file():
             raise ValueError(f"native cohort plan not found: {plan_path}")
-        plan_digest = hashlib.sha256(plan_path.read_bytes()).hexdigest()
+        from importer_cohort import read_pinned_json
+        _, plan_digest = read_pinned_json(plan_path)
         stages.append(("native", [sys.executable, "-B", str(context.ROOT / "scripts/port_batch.py"),
-                                  "--run-cohort", str(plan_path), "--sha256", plan_digest, "--run"]))
+                                  "--run-cohort", str(plan_path), "--sha256", plan_digest]))
 
     if not stages:
         raise ValueError("select at least one stage (--fast, --strict, --fmt, --fmt-check, --check, --clippy, --test, --pack, or --native)")

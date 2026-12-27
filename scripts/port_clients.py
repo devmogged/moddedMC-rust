@@ -34,6 +34,35 @@ SETUP = re.compile(
     r"\s+([a-z0-9_.-]+):([a-z0-9_./-]+)(?=[\s\[{]|$)")
 
 
+def check_client_actions(lines, name):
+    """Catch deterministic runner and Testkit refusals that validate-client cannot see."""
+    connected = False
+    for number, raw in enumerate(lines, 1):
+        step = raw.strip()
+        if step == "restart" and connected:
+            raise ValueError(f"{name}:{number}: client disconnect required before restart")
+        match = re.match(r"^client(?:-step\s+[0-9]+)?\s+(\w+)(?:\s+|$)", step)
+        if not match:
+            continue
+        action = match[1]
+        if action in ("join", "reconnect", "disconnect"):
+            connected = action != "disconnect"
+        elif action == "slot_click":
+            try:
+                args = json.loads(step[match.end():] or "{}")
+            except ValueError:
+                continue  # The harness reports JSON syntax errors.
+            if not isinstance(args, dict):
+                continue
+            # Testkit.slotClick reads button through Wire.integer even for SWAP.
+            for field, maximum in (("slot", 2147483647), ("button", 1)):
+                value = args.get(field)
+                if type(value) not in (int, float) or not 0 <= value <= maximum or int(value) != value:
+                    raise ValueError(f"{name}:{number}: slot_click needs integer {field} in 0..{maximum}")
+            if args.get("mode", "pickup") not in ("pickup", "quick_move", "swap", "throw"):
+                raise ValueError(f"{name}:{number}: unsupported slot_click mode")
+
+
 def setup_resources(lines):
     """Find direct commands that depend on another package before starting the client."""
     needed = {}
@@ -430,6 +459,7 @@ def preflight_syntax(rows, harness):
         try:
             if port_server.digest(port_jar.safe_path(path)) != row["sha256"]:
                 raise ValueError("client fixture changed after selection")
+            check_client_actions(path.read_text(encoding="utf-8-sig").splitlines(), row["scenario"])
             selected.append((row, path))
         except (OSError, ValueError, RuntimeError) as error:
             row.update(status="blocked", reason=str(error)[:800])

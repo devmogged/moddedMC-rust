@@ -1,5 +1,10 @@
 import concurrent.futures
 import os
+import json
+import io
+import shutil
+import time
+from contextlib import redirect_stdout
 import subprocess
 import sys
 import tempfile
@@ -63,6 +68,12 @@ class PortQueueV2Tests(unittest.TestCase):
                     kind="light", env=env, autostart=False,
                 )
 
+            def wait_for_exit():
+                deadline = time.monotonic() + 10
+                while port_queue._worker_alive(qdir) is not None and time.monotonic() < deadline:
+                    time.sleep(0.05)
+                self.assertIsNone(port_queue._worker_alive(qdir))
+
             with mock.patch.dict(os.environ, {"MMC_PORT_QUEUE_DIR": str(qdir)}):
                 with concurrent.futures.ThreadPoolExecutor(max_workers=6) as ex:
                     submissions = list(ex.map(_submit_from_wt, range(6)))
@@ -90,6 +101,119 @@ class PortQueueV2Tests(unittest.TestCase):
                     self.assertEqual(Path(parsed["cwd"]).resolve(), (worktrees[idx] / "sub").resolve())
                     self.assertEqual(parsed["marker"], f"marker-{idx}")
                     self.assertEqual(parsed["src"], f"worktree-{idx}")
+
+                wait_for_exit()
+
+    def test_real_cohort_dispatch_diagnoses_failure_and_rejects_changed_plan(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            scripts = root / "scripts"
+            scripts.mkdir()
+            for path in Path(port_queue.__file__).parent.glob("*.py"):
+                if not path.name.startswith("test_"):
+                    shutil.copyfile(path, scripts / path.name)
+            _git(root, "init")
+            qdir = root / "q"
+            plan = root / "plan.json"
+            data = dict(version=1, revision="1" * 40, tasks=[
+                dict(kind="check", package="absent", id="compile", after=[])])
+            plan.write_text(json.dumps(data))
+            def submit():
+                out = io.StringIO()
+                with redirect_stdout(out):
+                    port_queue.main(["submit", "--root", str(root), "--queue-dir", str(qdir),
+                                     "--cohort", "plan.json", "--no-start"])
+                return json.loads(out.getvalue())
+            def finish(ticket):
+                port_queue.run_worker(qdir, idle_exit=0, poll_interval=0.01, max_cycles=150)
+                return port_queue.poll_results(qdir=qdir, job_ids=[ticket["job_id"]])["jobs"][0]
+
+            ticket = submit()
+            self.assertEqual(ticket["kind"], "build")
+            result = finish(ticket)
+            self.assertEqual(result["status"], "failed", result)
+            self.assertIn("diagnosis", result["result"], result)
+            self.assertEqual(result["result"]["diagnosis"]["details"][0]["task"], "compile")
+            ticket = submit()
+            data["revision"] = "2" * 40
+            plan.write_text(json.dumps(data))
+            refused = finish(ticket)
+            self.assertIn("unreviewed or changed plan", refused["result"]["stderr_tail"])
+            self.assertNotIn("diagnosis", refused["result"])
+            self.assertEqual(len(list((root / "run/importer-cohorts").iterdir())), 1)
+
+    def test_stock_plan_reserves_all_ports_and_only_available_slots(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            plan = root / "plan.json"
+            plan.write_text(json.dumps(dict(version=1, revision="1" * 40, tasks=[
+                dict(kind="stock", scenario=name, port=port, kit={}, harness={}, rigs=False,
+                     rig={}, id=name, after=[]) for name, port in (("one", 3000), ("two", 3010))])))
+            job = port_queue.cohort_submission(root, plan)
+            self.assertEqual(job["kind"], "stock")
+            port_queue.submit_job(**job, root=root, qdir=root, autostart=False)
+            conn = port_queue.connect(root)
+            try:
+                row, = port_queue._fail_blocked_and_list_ready(conn)
+                cap = dict(cpus=8, ram_mib=50000, disk_mib=100000)
+                full = port_queue._reservation(row, cap, 4, 8, 2)
+                self.assertEqual(full["ports"], {3000, 3001, 3010, 3011})
+                self.assertEqual((full["cpu"], full["stock_slot"]), (6, 2))
+                self.assertEqual(port_queue._reservation(row, cap, 4, 3, 1)["stock_slot"], 1)
+            finally:
+                conn.close()
+
+    def test_cancelled_prerequisite_does_not_pass_via_another_lane(self):
+        with tempfile.TemporaryDirectory() as directory:
+            def submit(name, after=()):
+                return port_queue.submit_job([sys.executable, "-c", "print('ok')"], lane=name,
+                                             qdir=directory, root=directory, after=after, autostart=False)
+            a, b = submit("a"), submit("b")
+            self.assertEqual(a["exec_id"], b["exec_id"])
+            left, right = submit("a", [a["job_id"]]), submit("b", [b["job_id"]])
+            port_queue.cancel_jobs(qdir=directory, job_ids=[a["job_id"]])
+            port_queue.run_worker(directory, idle_exit=0.2, poll_interval=0.02, max_cycles=50)
+            jobs = {r["job_id"]: r["status"] for r in port_queue.poll_results(qdir=directory)["jobs"]}
+            self.assertEqual(jobs[left["job_id"]], "blocked")
+            self.assertEqual(jobs[right["job_id"]], "passed")
+
+    def test_queue_window_clips_active_jobs_and_counts_shared_execution_once(self):
+        with tempfile.TemporaryDirectory() as directory:
+            def submit(program):
+                return port_queue.submit_job([sys.executable, "-c", program], qdir=directory,
+                                             root=directory, autostart=False)["exec_id"]
+            first = submit("pass")
+            self.assertEqual(first, submit("pass"))
+            second = submit("exit(1)")
+            third = submit("print(3)")
+            conn = port_queue.connect(directory)
+            try:
+                conn.executemany("UPDATE executions SET created_at=?, started_at=?, finished_at=?, "
+                                 "status=? WHERE exec_id=?", [(0, 5, 16, "passed", first),
+                                 (17, 19, 26, "failed", second), (21, 23, None, "running", third)])
+                report = port_queue.queue_window(conn, now=30, seconds=20)
+                self.assertEqual(report["wall_s"], dict(empty=1, waiting_only=2, single=14, parallel=3))
+                self.assertEqual(report["failed_execution_s"], 7)
+                fresh = port_queue.queue_window(conn, now=30, seconds=90)
+                self.assertEqual(fresh["unobserved_s"], 60)
+                self.assertEqual(fresh["wall_s"]["empty"], 1)
+            finally:
+                conn.close()
+
+    def test_changed_worktree_cannot_verify_a_later_edit(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory) / "repo"
+            root.mkdir()
+            _git(root, "init")
+            source = root / "new" / "lib.rs"
+            source.parent.mkdir()
+            source.write_text("first")
+            ticket = port_queue.submit_job([sys.executable, "-B", "mmc_port.py", "verify", "--fast"],
+                                           root=root, qdir=directory, autostart=False)
+            source.write_text("second")
+            port_queue.run_worker(directory, idle_exit=0, max_cycles=10, poll_interval=0.02)
+            job, = port_queue.poll_results(qdir=directory, job_ids=[ticket["job_id"]])["jobs"]
+            self.assertIn("checkout changed before verification", job["result"]["error"])
 
     def test_input_change_invalidates_dedup(self):
         with tempfile.TemporaryDirectory(prefix="pq_inp_") as tmp:
@@ -262,7 +386,8 @@ class PortQueueV2Tests(unittest.TestCase):
             self.assertEqual(env["CARGO_BUILD_JOBS"], "8")
             self.assertEqual(env["RAYON_NUM_THREADS"], "8")
             self.assertEqual(env["MMC_PORT_JOBS"], "8")
-            self.assertIn("fuse-ld=lld", env["RUSTFLAGS"])
+            if os.name != "nt":
+                self.assertIn("fuse-ld=lld", env["RUSTFLAGS"])
 
             wt = Path(tmp) / "wt"
             wt.mkdir()

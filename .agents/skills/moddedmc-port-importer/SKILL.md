@@ -32,7 +32,7 @@ Review work.json, plan.json, settings, hooks, methods, art. Update via `--agains
 
 - New worker? [Check stock inputs](../../../docs/PORT-IMPORT.md#recover-stock-inputs): `mmc_port.py stock-inputs --gradle-home HOME`.
 - Preflight: `mmc_port.py checks MOD '@key' --harness PATH --mods-directory KIT`. Review pages, kits, hints. Native preview checks Bot verbs only; bad dispatch blocks admission.
-- Async queue (default): `mmc_port.py queue submit --lane MOD --verify --crates M1,M2 --fast` (or `--cohort PLAN`); keep porting while the shared scheduler runs parallel Cargo slots. Harvest via `queue results --lane MOD --unacked --ack` (`queue status`, `queue wait --any`).
+- Queue: `mmc_port.py queue submit --lane MOD --verify --crates M1,M2 --fast` or `--cohort PLAN --sha256 DIGEST`. Keep inputs fixed. Queue independent work or chain `--after ID`. Read `queue results --lane MOD --unacked --ack` and `queue status`.
 - Sync/qualify: `mmc_port.py verify --crates M1,M2 --strict`. Final: `--profile pack` and [run cohorts](../../../docs/PORT-IMPORT.md#dispatch-an-admitted-cohort) (`--prepare-native`/`--prepare-stock`, `--run`, `--capacity`, `--prune --dry-run`).
 - Resume: `--run-cohort PLAN --sha256 DIGEST --status`. Failures: `mmc_port.py diagnose PLAN`. Check `--results` before `--retry-from`; isolate stock (`--batch-size 1`), then qualify.
 - Test success/refusal/conservation/persistence; use [isolated client](../../../docs/PORT-IMPORT.md#run-a-batch-on-the-real-client) for visuals. Distinguish packaged/staged art; report release, artifact, checks, gaps.

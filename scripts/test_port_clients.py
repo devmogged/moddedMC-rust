@@ -19,6 +19,18 @@ import port_trial
 
 
 class ClientTrials(unittest.TestCase):
+    def test_preflight_refuses_connected_restart_and_invalid_swap_before_boot(self):
+        scene = self.tests / "actions.txt"
+        def check(*actions):
+            scene.write_text("\n".join(["start", "client join", *actions, "stop"]))
+            importer_cohort.stock_fixture_sources(self.tests.parent.parent, scene)
+        with self.assertRaisesRegex(ValueError, "actions.txt:3: client disconnect"):
+            check("restart")
+        with self.assertRaisesRegex(ValueError, "actions.txt:3: slot_click needs integer button"):
+            check('client-step 16 slot_click {"slot":0,"button":6,"mode":"swap"}')
+        check('client-step 16 slot_click {"slot":0,"button":1,"mode":"swap"}',
+              "client disconnect", "restart", "client reconnect")
+
     def test_pack_screen_needs_its_background_and_atlas_before_launch(self):
         (self.tests / "menu.txt").write_text("# pack-screen: garden:processing\nclient join\nstop\n")
         (self.tests / "plain.txt").write_text("client join\nstop\n")
