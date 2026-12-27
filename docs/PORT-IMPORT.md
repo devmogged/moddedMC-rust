@@ -322,11 +322,13 @@ startup bindings.
 Provider-dependent policies, templates, retired fields and edits to any old
 rule are not this path. The parent verifies the old field projection, new
 selected names, all observed inputs and sibling receipts before writing.
-For example, use the pinned release manifest for the three affected owners:
+For example, the Caves and Create settings additions use this exact prior
+tracked-rules commit and a pinned manifest for the affected ports. Replace
+the example hash with the exact reviewed prior commit for another scope:
 
 ```sh
-python scripts/port_batch.py cache/same-releases.json --modules --extend-settings PRIOR_COMMIT --json -j 1
-python scripts/port_batch.py cache/same-releases.json --modules --extend-settings PRIOR_COMMIT --json -j 3 --write
+python scripts/port_batch.py cache/same-releases.json --modules --extend-settings 272f011c368bc002b681294279c9d684a1946c43 --json -j 1
+python scripts/port_batch.py cache/same-releases.json --modules --extend-settings 272f011c368bc002b681294279c9d684a1946c43 --json -j 3 --write
 python scripts/port_batch.py cache/same-releases.json --modules --json -j 3
 ```
 
