@@ -844,7 +844,7 @@ mod ingredient_tests {
             r#"{"tag":"Planks"}"#,
             r#"{"tag":" planks"}"#,
             r#"{"tag":""}"#,
-            r#"{"tag":"#minecraft:planks"}"#,
+            r##"{"tag":"#minecraft:planks"}"##,
             r#"{"tag":"minecraft:#planks"}"#,
             r#"{"tag":"Minecraft:planks"}"#,
             r#"{"tag":"minecraft:PLANKS"}"#,
@@ -854,7 +854,7 @@ mod ingredient_tests {
             r#"{"tag":"..:planks"}"#,
             r#"{"tag":":planks"}"#,
             r#"{"tag":"minecraft:"}"#,
-            r#"{"item":"#minecraft:white_wool"}"#,
+            r##"{"item":"#minecraft:white_wool"}"##,
         ] {
             let body = format!(r#"{{"ingredients":[{row}]}}"#);
             assert!(
