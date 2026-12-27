@@ -3790,6 +3790,11 @@ fn use_block(context: &mut UseBlock<'_>) -> BlockUseResult {
         }
     }
     if !context.with_item {
+        if let Some(Kind::Crafter(block)) = states().and_then(|states| states.kind(context.state)) {
+            return with_world(context.world, |kinetics| {
+                crafter::use_ordinary_empty(kinetics, block, context)
+            });
+        }
         if let Some(states) = states()
             && states
                 .funnels

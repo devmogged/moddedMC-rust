@@ -1,0 +1,303 @@
+# Physical ordinary connected Crafter capability: exact native group order and one durable held debit across several count-one cells.
+# packages: create.mmc
+seed 20261222
+area 680 149 680 695 156 695
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd forceload add 680 680 695 695
+cmd execute if loaded 684 150 688 if loaded 685 150 688 if loaded 684 151 688 if loaded 685 151 688 if loaded 684 152 688 if loaded 685 152 688 run say ConnectedCrafterLoaded1
+expect \bConnectedCrafterLoaded1$
+cmd difficulty peaceful
+cmd fill 680 149 680 695 149 695 minecraft:stone
+cmd fill 680 150 680 695 156 695 minecraft:air
+cmd setblock 684 150 688 create:mechanical_crafter[facing=north,pointing=up]
+cmd setblock 685 150 688 create:mechanical_crafter[facing=north,pointing=up]
+cmd setblock 684 151 688 create:mechanical_crafter[facing=north,pointing=up]
+cmd setblock 685 151 688 create:mechanical_crafter[facing=north,pointing=up]
+cmd setblock 684 152 688 create:mechanical_crafter[facing=north,pointing=up]
+cmd setblock 685 152 688 create:mechanical_crafter[facing=north,pointing=up]
+cmd setworldspawn 682 150 682
+tick 20
+completed-clock
+client join
+client wait_resource_pack {"required":true,"timeout_ms":90000}
+client wait_chunks
+cmd gamemode survival TestClient
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd execute if entity @a[name=TestClient,gamemode=survival] if block 684 150 688 create:mechanical_crafter[facing=north,pointing=up] if block 685 150 688 create:mechanical_crafter[facing=north,pointing=up] if block 684 151 688 create:mechanical_crafter[facing=north,pointing=up] if block 685 151 688 create:mechanical_crafter[facing=north,pointing=up] if block 684 152 688 create:mechanical_crafter[facing=north,pointing=up] if block 685 152 688 create:mechanical_crafter[facing=north,pointing=up] unless data entity TestClient Inventory[0] unless entity @e[type=minecraft:item,x=680,y=149,z=680,dx=15,dy=8,dz=15] run say ConnectedCrafterEmptyArena
+expect \bConnectedCrafterEmptyArena$
+cmd item replace entity TestClient hotbar.2 with minecraft:amethyst_shard[minecraft:custom_data={ConnectedCrafter:1201}] 1
+cmd item replace entity TestClient hotbar.3 with minecraft:paper[minecraft:custom_data={ConnectedCrafter:1202}] 3
+cmd item replace entity TestClient hotbar.4 with minecraft:paper[minecraft:custom_data={ConnectedCrafter:1203}] 2
+cmd item replace entity TestClient hotbar.5 with create:crafter_slot_cover 1
+cmd item replace entity TestClient hotbar.6 with create:wrench[minecraft:custom_data={ConnectedCrafter:1206}] 1
+cmd item replace entity TestClient hotbar.7 with minecraft:gold_ingot[minecraft:custom_data={ConnectedCrafter:1207}] 1
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:6b,id:"create:wrench",count:1,components:{"minecraft:custom_data":{ConnectedCrafter:1206}}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{ConnectedCrafter:1207}}}] unless entity @e[type=minecraft:item,x=680,y=149,z=680,dx=15,dy=8,dz=15] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{ConnectedCrafter:1201}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:paper",count:3,components:{"minecraft:custom_data":{ConnectedCrafter:1202}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:paper",count:2,components:{"minecraft:custom_data":{ConnectedCrafter:1203}}}] if data entity TestClient Inventory[{Slot:5b,id:"create:crafter_slot_cover",count:1}] unless data entity TestClient Inventory[6] run say ConnectedCrafterPhysicalFunds
+expect \bConnectedCrafterPhysicalFunds$
+cmd tp TestClient 684.5 150 685.5 0 20
+expect Teleported TestClient
+client wait_position {"pos":[684.5,150,685.5],"tolerance":0.35}
+client wait_chunks
+client hotbar_select {"slot":2}
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:6b,id:"create:wrench",count:1,components:{"minecraft:custom_data":{ConnectedCrafter:1206}}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{ConnectedCrafter:1207}}}] unless entity @e[type=minecraft:item,x=680,y=149,z=680,dx=15,dy=8,dz=15] if data entity TestClient {SelectedItemSlot:2} if data entity TestClient Inventory[{Slot:2b,id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{ConnectedCrafter:1201}}}] run say ConnectedCrafterOccupiedOffer
+expect \bConnectedCrafterOccupiedOffer$
+client look_at {"pos":[684.5,151.5,688.01]}
+client assert_result {"pointer":"/target/block_pos","equals":[684,151,688]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client-step 8 use {"ticks":1}
+completed-clock
+tick 4
+completed-clock
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:6b,id:"create:wrench",count:1,components:{"minecraft:custom_data":{ConnectedCrafter:1206}}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{ConnectedCrafter:1207}}}] unless entity @e[type=minecraft:item,x=680,y=149,z=680,dx=15,dy=8,dz=15] if block 684 151 688 create:mechanical_crafter[facing=north,pointing=up] if data block 684 151 688 Crafter{Phase:"Idle",Countdown:0} unless data block 684 151 688 Crafter.GroupedItems[0] if data block 684 151 688 Crafter{Covered:0b} if data block 684 151 688 Crafter.Slot{id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{ConnectedCrafter:1201}}} unless data entity TestClient Inventory[{Slot:2b}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:paper",count:3,components:{"minecraft:custom_data":{ConnectedCrafter:1202}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:paper",count:2,components:{"minecraft:custom_data":{ConnectedCrafter:1203}}}] if data entity TestClient Inventory[{Slot:5b,id:"create:crafter_slot_cover",count:1}] run say ConnectedCrafterOccupiedPaid
+expect \bConnectedCrafterOccupiedPaid$
+cmd tp TestClient 685.5 150 685.5 0 20
+expect Teleported TestClient
+client wait_position {"pos":[685.5,150,685.5],"tolerance":0.35}
+client wait_chunks
+client hotbar_select {"slot":5}
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:6b,id:"create:wrench",count:1,components:{"minecraft:custom_data":{ConnectedCrafter:1206}}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{ConnectedCrafter:1207}}}] unless entity @e[type=minecraft:item,x=680,y=149,z=680,dx=15,dy=8,dz=15] if data entity TestClient {SelectedItemSlot:5} if data entity TestClient Inventory[{Slot:5b,id:"create:crafter_slot_cover",count:1}] run say ConnectedCrafterCoverOffer
+expect \bConnectedCrafterCoverOffer$
+client look_at {"pos":[685.5,152.5,688.01]}
+client assert_result {"pointer":"/target/block_pos","equals":[685,152,688]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client-step 8 use {"ticks":1}
+completed-clock
+tick 4
+completed-clock
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:6b,id:"create:wrench",count:1,components:{"minecraft:custom_data":{ConnectedCrafter:1206}}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{ConnectedCrafter:1207}}}] unless entity @e[type=minecraft:item,x=680,y=149,z=680,dx=15,dy=8,dz=15] if block 685 152 688 create:mechanical_crafter[facing=north,pointing=up] if data block 685 152 688 Crafter{Phase:"Idle",Countdown:0} unless data block 685 152 688 Crafter.GroupedItems[0] if data block 685 152 688 Crafter{Covered:1b} unless data block 685 152 688 Crafter.Slot if block 684 151 688 create:mechanical_crafter[facing=north,pointing=up] if data block 684 151 688 Crafter{Phase:"Idle",Countdown:0} unless data block 684 151 688 Crafter.GroupedItems[0] if data block 684 151 688 Crafter{Covered:0b} if data block 684 151 688 Crafter.Slot{id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{ConnectedCrafter:1201}}} if block 684 152 688 create:mechanical_crafter[facing=north,pointing=up] if data block 684 152 688 Crafter{Phase:"Idle",Countdown:0} unless data block 684 152 688 Crafter.GroupedItems[0] if data block 684 152 688 Crafter{Covered:0b} unless data block 684 152 688 Crafter.Slot if block 685 151 688 create:mechanical_crafter[facing=north,pointing=up] if data block 685 151 688 Crafter{Phase:"Idle",Countdown:0} unless data block 685 151 688 Crafter.GroupedItems[0] if data block 685 151 688 Crafter{Covered:0b} unless data block 685 151 688 Crafter.Slot if block 685 150 688 create:mechanical_crafter[facing=north,pointing=up] if data block 685 150 688 Crafter{Phase:"Idle",Countdown:0} unless data block 685 150 688 Crafter.GroupedItems[0] if data block 685 150 688 Crafter{Covered:0b} unless data block 685 150 688 Crafter.Slot if block 684 150 688 create:mechanical_crafter[facing=north,pointing=up] if data block 684 150 688 Crafter{Phase:"Idle",Countdown:0} unless data block 684 150 688 Crafter.GroupedItems[0] if data block 684 150 688 Crafter{Covered:0b} unless data block 684 150 688 Crafter.Slot unless data entity TestClient Inventory[{Slot:2b}] unless data entity TestClient Inventory[{Slot:5b}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:paper",count:3,components:{"minecraft:custom_data":{ConnectedCrafter:1202}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:paper",count:2,components:{"minecraft:custom_data":{ConnectedCrafter:1203}}}] run say ConnectedCrafterCoverPaid
+expect \bConnectedCrafterCoverPaid$
+cmd tp TestClient 684.5 150 691.5 180 20
+expect Teleported TestClient
+client wait_position {"pos":[684.5,150,691.5],"tolerance":0.35}
+client wait_chunks
+client hotbar_select {"slot":6}
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:6b,id:"create:wrench",count:1,components:{"minecraft:custom_data":{ConnectedCrafter:1206}}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{ConnectedCrafter:1207}}}] unless entity @e[type=minecraft:item,x=680,y=149,z=680,dx=15,dy=8,dz=15] if data entity TestClient {SelectedItemSlot:6} if data entity TestClient Inventory[{Slot:6b,id:"create:wrench",count:1,components:{"minecraft:custom_data":{ConnectedCrafter:1206}}}] run say ConnectedCrafterWrenchOffer
+expect \bConnectedCrafterWrenchOffer$
+cmd tp TestClient 684.5 150 691.5 180 20
+expect Teleported TestClient
+client wait_position {"pos":[684.5,150,691.5],"tolerance":0.35}
+client wait_chunks
+client look_at {"pos":[684.82,150.5,688.99]}
+client assert_result {"pointer":"/target/block_pos","equals":[684,150,688]}
+client assert_result {"pointer":"/target/face","equals":"south"}
+client-step 8 use {"ticks":1}
+completed-clock
+tick 4
+completed-clock
+cmd tp TestClient 684.5 150 691.5 180 20
+expect Teleported TestClient
+client wait_position {"pos":[684.5,150,691.5],"tolerance":0.35}
+client wait_chunks
+client look_at {"pos":[684.5,150.82,688.99]}
+client assert_result {"pointer":"/target/block_pos","equals":[684,150,688]}
+client assert_result {"pointer":"/target/face","equals":"south"}
+client-step 8 use {"ticks":1}
+completed-clock
+tick 4
+completed-clock
+cmd tp TestClient 684.5 150 691.5 180 20
+expect Teleported TestClient
+client wait_position {"pos":[684.5,150,691.5],"tolerance":0.35}
+client wait_chunks
+client look_at {"pos":[684.5,151.82,688.99]}
+client assert_result {"pointer":"/target/block_pos","equals":[684,151,688]}
+client assert_result {"pointer":"/target/face","equals":"south"}
+client-step 8 use {"ticks":1}
+completed-clock
+tick 4
+completed-clock
+cmd tp TestClient 684.5 150 691.5 180 20
+expect Teleported TestClient
+client wait_position {"pos":[684.5,150,691.5],"tolerance":0.35}
+client wait_chunks
+client look_at {"pos":[684.82,151.5,688.99]}
+client assert_result {"pointer":"/target/block_pos","equals":[684,151,688]}
+client assert_result {"pointer":"/target/face","equals":"south"}
+client-step 8 use {"ticks":1}
+completed-clock
+tick 4
+completed-clock
+cmd tp TestClient 684.5 150 691.5 180 20
+expect Teleported TestClient
+client wait_position {"pos":[684.5,150,691.5],"tolerance":0.35}
+client wait_chunks
+client look_at {"pos":[684.82,152.5,688.99]}
+client assert_result {"pointer":"/target/block_pos","equals":[684,152,688]}
+client assert_result {"pointer":"/target/face","equals":"south"}
+client-step 8 use {"ticks":1}
+completed-clock
+tick 4
+completed-clock
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:6b,id:"create:wrench",count:1,components:{"minecraft:custom_data":{ConnectedCrafter:1206}}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{ConnectedCrafter:1207}}}] unless entity @e[type=minecraft:item,x=680,y=149,z=680,dx=15,dy=8,dz=15] if data entity TestClient {SelectedItemSlot:6} if data entity TestClient Inventory[{Slot:6b,id:"create:wrench",count:1,components:{"minecraft:custom_data":{ConnectedCrafter:1206}}}] if data block 684 150 688 Crafter.Input{Controller:1b} unless data block 684 150 688 Crafter.Input.Data[6] if data block 684 150 688 Crafter.Input.Data[{X:0,Y:0,Z:0}] if data block 684 150 688 Crafter.Input.Data[{X:1,Y:0,Z:0}] if data block 685 150 688 Crafter.Input{Controller:0b} if data block 685 150 688 Crafter.Input.Data[{X:-1,Y:0,Z:0}] unless data block 685 150 688 Crafter.Input.Data[1] if data block 684 150 688 Crafter.Input.Data[{X:0,Y:1,Z:0}] if data block 684 151 688 Crafter.Input{Controller:0b} if data block 684 151 688 Crafter.Input.Data[{X:0,Y:-1,Z:0}] unless data block 684 151 688 Crafter.Input.Data[1] if data block 684 150 688 Crafter.Input.Data[{X:1,Y:1,Z:0}] if data block 685 151 688 Crafter.Input{Controller:0b} if data block 685 151 688 Crafter.Input.Data[{X:-1,Y:-1,Z:0}] unless data block 685 151 688 Crafter.Input.Data[1] if data block 684 150 688 Crafter.Input.Data[{X:0,Y:2,Z:0}] if data block 684 152 688 Crafter.Input{Controller:0b} if data block 684 152 688 Crafter.Input.Data[{X:0,Y:-2,Z:0}] unless data block 684 152 688 Crafter.Input.Data[1] if data block 684 150 688 Crafter.Input.Data[{X:1,Y:2,Z:0}] if data block 685 152 688 Crafter.Input{Controller:0b} if data block 685 152 688 Crafter.Input.Data[{X:-1,Y:-2,Z:0}] unless data block 685 152 688 Crafter.Input.Data[1] if block 685 152 688 create:mechanical_crafter[facing=north,pointing=up] if data block 685 152 688 Crafter{Phase:"Idle",Countdown:0} unless data block 685 152 688 Crafter.GroupedItems[0] if data block 685 152 688 Crafter{Covered:1b} unless data block 685 152 688 Crafter.Slot if block 684 151 688 create:mechanical_crafter[facing=north,pointing=up] if data block 684 151 688 Crafter{Phase:"Idle",Countdown:0} unless data block 684 151 688 Crafter.GroupedItems[0] if data block 684 151 688 Crafter{Covered:0b} if data block 684 151 688 Crafter.Slot{id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{ConnectedCrafter:1201}}} if block 684 152 688 create:mechanical_crafter[facing=north,pointing=up] if data block 684 152 688 Crafter{Phase:"Idle",Countdown:0} unless data block 684 152 688 Crafter.GroupedItems[0] if data block 684 152 688 Crafter{Covered:0b} unless data block 684 152 688 Crafter.Slot if block 685 151 688 create:mechanical_crafter[facing=north,pointing=up] if data block 685 151 688 Crafter{Phase:"Idle",Countdown:0} unless data block 685 151 688 Crafter.GroupedItems[0] if data block 685 151 688 Crafter{Covered:0b} unless data block 685 151 688 Crafter.Slot if block 685 150 688 create:mechanical_crafter[facing=north,pointing=up] if data block 685 150 688 Crafter{Phase:"Idle",Countdown:0} unless data block 685 150 688 Crafter.GroupedItems[0] if data block 685 150 688 Crafter{Covered:0b} unless data block 685 150 688 Crafter.Slot if block 684 150 688 create:mechanical_crafter[facing=north,pointing=up] if data block 684 150 688 Crafter{Phase:"Idle",Countdown:0} unless data block 684 150 688 Crafter.GroupedItems[0] if data block 684 150 688 Crafter{Covered:0b} unless data block 684 150 688 Crafter.Slot if data entity TestClient Inventory[{Slot:3b,id:"minecraft:paper",count:3,components:{"minecraft:custom_data":{ConnectedCrafter:1202}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:paper",count:2,components:{"minecraft:custom_data":{ConnectedCrafter:1203}}}] unless data entity TestClient Inventory[{Slot:2b}] unless data entity TestClient Inventory[{Slot:5b}] run say ConnectedCrafterRealGroup
+expect \bConnectedCrafterRealGroup$
+cmd kinetics 684 150 688
+expect ^create:mechanical_crafter\[.*\] at 684 150 688 Speed=0(?:\.0)? Stress=
+cmd kinetics 685 150 688
+expect ^create:mechanical_crafter\[.*\] at 685 150 688 Speed=0(?:\.0)? Stress=
+cmd kinetics 684 151 688
+expect ^create:mechanical_crafter\[.*\] at 684 151 688 Speed=0(?:\.0)? Stress=
+cmd kinetics 685 151 688
+expect ^create:mechanical_crafter\[.*\] at 685 151 688 Speed=0(?:\.0)? Stress=
+cmd kinetics 684 152 688
+expect ^create:mechanical_crafter\[.*\] at 684 152 688 Speed=0(?:\.0)? Stress=
+cmd kinetics 685 152 688
+expect ^create:mechanical_crafter\[.*\] at 685 152 688 Speed=0(?:\.0)? Stress=
+cmd tp TestClient 685.5 150 685.5 0 20
+expect Teleported TestClient
+client wait_position {"pos":[685.5,150,685.5],"tolerance":0.35}
+client wait_chunks
+client hotbar_select {"slot":3}
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity TestClient Inventory
+expect following entity data: \[(?:\{.*\})?\]$
+cmd data get block 684 150 688
+expect 684, 150, 688 has the following block data: \{
+cmd data get block 685 150 688
+expect 685, 150, 688 has the following block data: \{
+cmd data get block 684 151 688
+expect 684, 151, 688 has the following block data: \{
+cmd data get block 685 151 688
+expect 685, 151, 688 has the following block data: \{
+cmd data get block 684 152 688
+expect 684, 152, 688 has the following block data: \{
+cmd data get block 685 152 688
+expect 685, 152, 688 has the following block data: \{
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:6b,id:"create:wrench",count:1,components:{"minecraft:custom_data":{ConnectedCrafter:1206}}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{ConnectedCrafter:1207}}}] unless entity @e[type=minecraft:item,x=680,y=149,z=680,dx=15,dy=8,dz=15] if data block 684 150 688 Crafter.Input{Controller:1b} unless data block 684 150 688 Crafter.Input.Data[6] if data block 684 150 688 Crafter.Input.Data[{X:0,Y:0,Z:0}] if data block 684 150 688 Crafter.Input.Data[{X:1,Y:0,Z:0}] if data block 685 150 688 Crafter.Input{Controller:0b} if data block 685 150 688 Crafter.Input.Data[{X:-1,Y:0,Z:0}] unless data block 685 150 688 Crafter.Input.Data[1] if data block 684 150 688 Crafter.Input.Data[{X:0,Y:1,Z:0}] if data block 684 151 688 Crafter.Input{Controller:0b} if data block 684 151 688 Crafter.Input.Data[{X:0,Y:-1,Z:0}] unless data block 684 151 688 Crafter.Input.Data[1] if data block 684 150 688 Crafter.Input.Data[{X:1,Y:1,Z:0}] if data block 685 151 688 Crafter.Input{Controller:0b} if data block 685 151 688 Crafter.Input.Data[{X:-1,Y:-1,Z:0}] unless data block 685 151 688 Crafter.Input.Data[1] if data block 684 150 688 Crafter.Input.Data[{X:0,Y:2,Z:0}] if data block 684 152 688 Crafter.Input{Controller:0b} if data block 684 152 688 Crafter.Input.Data[{X:0,Y:-2,Z:0}] unless data block 684 152 688 Crafter.Input.Data[1] if data block 684 150 688 Crafter.Input.Data[{X:1,Y:2,Z:0}] if data block 685 152 688 Crafter.Input{Controller:0b} if data block 685 152 688 Crafter.Input.Data[{X:-1,Y:-2,Z:0}] unless data block 685 152 688 Crafter.Input.Data[1] if block 685 152 688 create:mechanical_crafter[facing=north,pointing=up] if data block 685 152 688 Crafter{Phase:"Idle",Countdown:0} unless data block 685 152 688 Crafter.GroupedItems[0] if data block 685 152 688 Crafter{Covered:1b} unless data block 685 152 688 Crafter.Slot if block 684 151 688 create:mechanical_crafter[facing=north,pointing=up] if data block 684 151 688 Crafter{Phase:"Idle",Countdown:0} unless data block 684 151 688 Crafter.GroupedItems[0] if data block 684 151 688 Crafter{Covered:0b} if data block 684 151 688 Crafter.Slot{id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{ConnectedCrafter:1201}}} if block 684 152 688 create:mechanical_crafter[facing=north,pointing=up] if data block 684 152 688 Crafter{Phase:"Idle",Countdown:0} unless data block 684 152 688 Crafter.GroupedItems[0] if data block 684 152 688 Crafter{Covered:0b} unless data block 684 152 688 Crafter.Slot if block 685 151 688 create:mechanical_crafter[facing=north,pointing=up] if data block 685 151 688 Crafter{Phase:"Idle",Countdown:0} unless data block 685 151 688 Crafter.GroupedItems[0] if data block 685 151 688 Crafter{Covered:0b} unless data block 685 151 688 Crafter.Slot if block 685 150 688 create:mechanical_crafter[facing=north,pointing=up] if data block 685 150 688 Crafter{Phase:"Idle",Countdown:0} unless data block 685 150 688 Crafter.GroupedItems[0] if data block 685 150 688 Crafter{Covered:0b} unless data block 685 150 688 Crafter.Slot if block 684 150 688 create:mechanical_crafter[facing=north,pointing=up] if data block 684 150 688 Crafter{Phase:"Idle",Countdown:0} unless data block 684 150 688 Crafter.GroupedItems[0] if data block 684 150 688 Crafter{Covered:0b} unless data block 684 150 688 Crafter.Slot if data entity TestClient {SelectedItemSlot:3} if data entity TestClient Inventory[{Slot:3b,id:"minecraft:paper",count:3,components:{"minecraft:custom_data":{ConnectedCrafter:1202}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:paper",count:2,components:{"minecraft:custom_data":{ConnectedCrafter:1203}}}] unless data entity TestClient Inventory[{Slot:2b}] unless data entity TestClient Inventory[{Slot:5b}] unless data entity TestClient Inventory[4] run say ConnectedCrafterBatchOffer
+expect \bConnectedCrafterBatchOffer$
+client look_at {"pos":[685.5,152.5,688.01]}
+client assert_result {"pointer":"/target/block_pos","equals":[685,152,688]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client use {"phase":"tap"}
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:6b,id:"create:wrench",count:1,components:{"minecraft:custom_data":{ConnectedCrafter:1206}}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{ConnectedCrafter:1207}}}] unless entity @e[type=minecraft:item,x=680,y=149,z=680,dx=15,dy=8,dz=15] if data block 684 150 688 Crafter.Input{Controller:1b} unless data block 684 150 688 Crafter.Input.Data[6] if data block 684 150 688 Crafter.Input.Data[{X:0,Y:0,Z:0}] if data block 684 150 688 Crafter.Input.Data[{X:1,Y:0,Z:0}] if data block 685 150 688 Crafter.Input{Controller:0b} if data block 685 150 688 Crafter.Input.Data[{X:-1,Y:0,Z:0}] unless data block 685 150 688 Crafter.Input.Data[1] if data block 684 150 688 Crafter.Input.Data[{X:0,Y:1,Z:0}] if data block 684 151 688 Crafter.Input{Controller:0b} if data block 684 151 688 Crafter.Input.Data[{X:0,Y:-1,Z:0}] unless data block 684 151 688 Crafter.Input.Data[1] if data block 684 150 688 Crafter.Input.Data[{X:1,Y:1,Z:0}] if data block 685 151 688 Crafter.Input{Controller:0b} if data block 685 151 688 Crafter.Input.Data[{X:-1,Y:-1,Z:0}] unless data block 685 151 688 Crafter.Input.Data[1] if data block 684 150 688 Crafter.Input.Data[{X:0,Y:2,Z:0}] if data block 684 152 688 Crafter.Input{Controller:0b} if data block 684 152 688 Crafter.Input.Data[{X:0,Y:-2,Z:0}] unless data block 684 152 688 Crafter.Input.Data[1] if data block 684 150 688 Crafter.Input.Data[{X:1,Y:2,Z:0}] if data block 685 152 688 Crafter.Input{Controller:0b} if data block 685 152 688 Crafter.Input.Data[{X:-1,Y:-2,Z:0}] unless data block 685 152 688 Crafter.Input.Data[1] if block 685 152 688 create:mechanical_crafter[facing=north,pointing=up] if data block 685 152 688 Crafter{Phase:"Idle",Countdown:0} unless data block 685 152 688 Crafter.GroupedItems[0] if data block 685 152 688 Crafter{Covered:1b} unless data block 685 152 688 Crafter.Slot if block 684 151 688 create:mechanical_crafter[facing=north,pointing=up] if data block 684 151 688 Crafter{Phase:"Idle",Countdown:0} unless data block 684 151 688 Crafter.GroupedItems[0] if data block 684 151 688 Crafter{Covered:0b} if data block 684 151 688 Crafter.Slot{id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{ConnectedCrafter:1201}}} if block 684 152 688 create:mechanical_crafter[facing=north,pointing=up] if data block 684 152 688 Crafter{Phase:"Idle",Countdown:0} unless data block 684 152 688 Crafter.GroupedItems[0] if data block 684 152 688 Crafter{Covered:0b} if data block 684 152 688 Crafter.Slot{id:"minecraft:paper",count:1,components:{"minecraft:custom_data":{ConnectedCrafter:1202}}} if block 685 151 688 create:mechanical_crafter[facing=north,pointing=up] if data block 685 151 688 Crafter{Phase:"Idle",Countdown:0} unless data block 685 151 688 Crafter.GroupedItems[0] if data block 685 151 688 Crafter{Covered:0b} if data block 685 151 688 Crafter.Slot{id:"minecraft:paper",count:1,components:{"minecraft:custom_data":{ConnectedCrafter:1202}}} if block 685 150 688 create:mechanical_crafter[facing=north,pointing=up] if data block 685 150 688 Crafter{Phase:"Idle",Countdown:0} unless data block 685 150 688 Crafter.GroupedItems[0] if data block 685 150 688 Crafter{Covered:0b} if data block 685 150 688 Crafter.Slot{id:"minecraft:paper",count:1,components:{"minecraft:custom_data":{ConnectedCrafter:1202}}} if block 684 150 688 create:mechanical_crafter[facing=north,pointing=up] if data block 684 150 688 Crafter{Phase:"Idle",Countdown:0} unless data block 684 150 688 Crafter.GroupedItems[0] if data block 684 150 688 Crafter{Covered:0b} unless data block 684 150 688 Crafter.Slot if data entity TestClient {SelectedItemSlot:3} unless data entity TestClient Inventory[{Slot:3b}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:paper",count:2,components:{"minecraft:custom_data":{ConnectedCrafter:1203}}}] unless data entity TestClient Inventory[{Slot:2b}] unless data entity TestClient Inventory[{Slot:5b}] unless data entity TestClient Inventory[3] run say ConnectedCrafterBatchPaidOrdered
+expect \bConnectedCrafterBatchPaidOrdered$
+cmd data get entity TestClient Inventory
+expect following entity data: \[(?:\{.*\})?\]$
+cmd data get block 684 150 688
+expect 684, 150, 688 has the following block data: \{
+cmd data get block 685 150 688
+expect 685, 150, 688 has the following block data: \{
+cmd data get block 684 151 688
+expect 684, 151, 688 has the following block data: \{
+cmd data get block 685 151 688
+expect 685, 151, 688 has the following block data: \{
+cmd data get block 684 152 688
+expect 684, 152, 688 has the following block data: \{
+cmd data get block 685 152 688
+expect 685, 152, 688 has the following block data: \{
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+client hotbar_select {"slot":4}
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:6b,id:"create:wrench",count:1,components:{"minecraft:custom_data":{ConnectedCrafter:1206}}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{ConnectedCrafter:1207}}}] unless entity @e[type=minecraft:item,x=680,y=149,z=680,dx=15,dy=8,dz=15] if data block 684 150 688 Crafter.Input{Controller:1b} unless data block 684 150 688 Crafter.Input.Data[6] if data block 684 150 688 Crafter.Input.Data[{X:0,Y:0,Z:0}] if data block 684 150 688 Crafter.Input.Data[{X:1,Y:0,Z:0}] if data block 685 150 688 Crafter.Input{Controller:0b} if data block 685 150 688 Crafter.Input.Data[{X:-1,Y:0,Z:0}] unless data block 685 150 688 Crafter.Input.Data[1] if data block 684 150 688 Crafter.Input.Data[{X:0,Y:1,Z:0}] if data block 684 151 688 Crafter.Input{Controller:0b} if data block 684 151 688 Crafter.Input.Data[{X:0,Y:-1,Z:0}] unless data block 684 151 688 Crafter.Input.Data[1] if data block 684 150 688 Crafter.Input.Data[{X:1,Y:1,Z:0}] if data block 685 151 688 Crafter.Input{Controller:0b} if data block 685 151 688 Crafter.Input.Data[{X:-1,Y:-1,Z:0}] unless data block 685 151 688 Crafter.Input.Data[1] if data block 684 150 688 Crafter.Input.Data[{X:0,Y:2,Z:0}] if data block 684 152 688 Crafter.Input{Controller:0b} if data block 684 152 688 Crafter.Input.Data[{X:0,Y:-2,Z:0}] unless data block 684 152 688 Crafter.Input.Data[1] if data block 684 150 688 Crafter.Input.Data[{X:1,Y:2,Z:0}] if data block 685 152 688 Crafter.Input{Controller:0b} if data block 685 152 688 Crafter.Input.Data[{X:-1,Y:-2,Z:0}] unless data block 685 152 688 Crafter.Input.Data[1] if block 685 152 688 create:mechanical_crafter[facing=north,pointing=up] if data block 685 152 688 Crafter{Phase:"Idle",Countdown:0} unless data block 685 152 688 Crafter.GroupedItems[0] if data block 685 152 688 Crafter{Covered:1b} unless data block 685 152 688 Crafter.Slot if block 684 151 688 create:mechanical_crafter[facing=north,pointing=up] if data block 684 151 688 Crafter{Phase:"Idle",Countdown:0} unless data block 684 151 688 Crafter.GroupedItems[0] if data block 684 151 688 Crafter{Covered:0b} if data block 684 151 688 Crafter.Slot{id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{ConnectedCrafter:1201}}} if block 684 152 688 create:mechanical_crafter[facing=north,pointing=up] if data block 684 152 688 Crafter{Phase:"Idle",Countdown:0} unless data block 684 152 688 Crafter.GroupedItems[0] if data block 684 152 688 Crafter{Covered:0b} if data block 684 152 688 Crafter.Slot{id:"minecraft:paper",count:1,components:{"minecraft:custom_data":{ConnectedCrafter:1202}}} if block 685 151 688 create:mechanical_crafter[facing=north,pointing=up] if data block 685 151 688 Crafter{Phase:"Idle",Countdown:0} unless data block 685 151 688 Crafter.GroupedItems[0] if data block 685 151 688 Crafter{Covered:0b} if data block 685 151 688 Crafter.Slot{id:"minecraft:paper",count:1,components:{"minecraft:custom_data":{ConnectedCrafter:1202}}} if block 685 150 688 create:mechanical_crafter[facing=north,pointing=up] if data block 685 150 688 Crafter{Phase:"Idle",Countdown:0} unless data block 685 150 688 Crafter.GroupedItems[0] if data block 685 150 688 Crafter{Covered:0b} if data block 685 150 688 Crafter.Slot{id:"minecraft:paper",count:1,components:{"minecraft:custom_data":{ConnectedCrafter:1202}}} if block 684 150 688 create:mechanical_crafter[facing=north,pointing=up] if data block 684 150 688 Crafter{Phase:"Idle",Countdown:0} unless data block 684 150 688 Crafter.GroupedItems[0] if data block 684 150 688 Crafter{Covered:0b} unless data block 684 150 688 Crafter.Slot if data entity TestClient {SelectedItemSlot:4} if data entity TestClient Inventory[{Slot:4b,id:"minecraft:paper",count:2,components:{"minecraft:custom_data":{ConnectedCrafter:1203}}}] unless data entity TestClient Inventory[{Slot:3b}] unless data entity TestClient Inventory[{Slot:2b}] unless data entity TestClient Inventory[{Slot:5b}] run say ConnectedCrafterRemainderOffer
+expect \bConnectedCrafterRemainderOffer$
+client look_at {"pos":[685.5,152.5,688.01]}
+client assert_result {"pointer":"/target/block_pos","equals":[685,152,688]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client use {"phase":"tap"}
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:6b,id:"create:wrench",count:1,components:{"minecraft:custom_data":{ConnectedCrafter:1206}}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{ConnectedCrafter:1207}}}] unless entity @e[type=minecraft:item,x=680,y=149,z=680,dx=15,dy=8,dz=15] if data block 684 150 688 Crafter.Input{Controller:1b} unless data block 684 150 688 Crafter.Input.Data[6] if data block 684 150 688 Crafter.Input.Data[{X:0,Y:0,Z:0}] if data block 684 150 688 Crafter.Input.Data[{X:1,Y:0,Z:0}] if data block 685 150 688 Crafter.Input{Controller:0b} if data block 685 150 688 Crafter.Input.Data[{X:-1,Y:0,Z:0}] unless data block 685 150 688 Crafter.Input.Data[1] if data block 684 150 688 Crafter.Input.Data[{X:0,Y:1,Z:0}] if data block 684 151 688 Crafter.Input{Controller:0b} if data block 684 151 688 Crafter.Input.Data[{X:0,Y:-1,Z:0}] unless data block 684 151 688 Crafter.Input.Data[1] if data block 684 150 688 Crafter.Input.Data[{X:1,Y:1,Z:0}] if data block 685 151 688 Crafter.Input{Controller:0b} if data block 685 151 688 Crafter.Input.Data[{X:-1,Y:-1,Z:0}] unless data block 685 151 688 Crafter.Input.Data[1] if data block 684 150 688 Crafter.Input.Data[{X:0,Y:2,Z:0}] if data block 684 152 688 Crafter.Input{Controller:0b} if data block 684 152 688 Crafter.Input.Data[{X:0,Y:-2,Z:0}] unless data block 684 152 688 Crafter.Input.Data[1] if data block 684 150 688 Crafter.Input.Data[{X:1,Y:2,Z:0}] if data block 685 152 688 Crafter.Input{Controller:0b} if data block 685 152 688 Crafter.Input.Data[{X:-1,Y:-2,Z:0}] unless data block 685 152 688 Crafter.Input.Data[1] if block 685 152 688 create:mechanical_crafter[facing=north,pointing=up] if data block 685 152 688 Crafter{Phase:"Idle",Countdown:0} unless data block 685 152 688 Crafter.GroupedItems[0] if data block 685 152 688 Crafter{Covered:1b} unless data block 685 152 688 Crafter.Slot if block 684 151 688 create:mechanical_crafter[facing=north,pointing=up] if data block 684 151 688 Crafter{Phase:"Idle",Countdown:0} unless data block 684 151 688 Crafter.GroupedItems[0] if data block 684 151 688 Crafter{Covered:0b} if data block 684 151 688 Crafter.Slot{id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{ConnectedCrafter:1201}}} if block 684 152 688 create:mechanical_crafter[facing=north,pointing=up] if data block 684 152 688 Crafter{Phase:"Idle",Countdown:0} unless data block 684 152 688 Crafter.GroupedItems[0] if data block 684 152 688 Crafter{Covered:0b} if data block 684 152 688 Crafter.Slot{id:"minecraft:paper",count:1,components:{"minecraft:custom_data":{ConnectedCrafter:1202}}} if block 685 151 688 create:mechanical_crafter[facing=north,pointing=up] if data block 685 151 688 Crafter{Phase:"Idle",Countdown:0} unless data block 685 151 688 Crafter.GroupedItems[0] if data block 685 151 688 Crafter{Covered:0b} if data block 685 151 688 Crafter.Slot{id:"minecraft:paper",count:1,components:{"minecraft:custom_data":{ConnectedCrafter:1202}}} if block 685 150 688 create:mechanical_crafter[facing=north,pointing=up] if data block 685 150 688 Crafter{Phase:"Idle",Countdown:0} unless data block 685 150 688 Crafter.GroupedItems[0] if data block 685 150 688 Crafter{Covered:0b} if data block 685 150 688 Crafter.Slot{id:"minecraft:paper",count:1,components:{"minecraft:custom_data":{ConnectedCrafter:1202}}} if block 684 150 688 create:mechanical_crafter[facing=north,pointing=up] if data block 684 150 688 Crafter{Phase:"Idle",Countdown:0} unless data block 684 150 688 Crafter.GroupedItems[0] if data block 684 150 688 Crafter{Covered:0b} if data block 684 150 688 Crafter.Slot{id:"minecraft:paper",count:1,components:{"minecraft:custom_data":{ConnectedCrafter:1203}}} if data entity TestClient {SelectedItemSlot:4} if data entity TestClient Inventory[{Slot:4b,id:"minecraft:paper",count:1,components:{"minecraft:custom_data":{ConnectedCrafter:1203}}}] unless data entity TestClient Inventory[{Slot:2b}] unless data entity TestClient Inventory[{Slot:3b}] unless data entity TestClient Inventory[{Slot:5b}] unless data entity TestClient Inventory[3] run say ConnectedCrafterRemainderPaid
+expect \bConnectedCrafterRemainderPaid$
+cmd data get entity TestClient Inventory
+expect following entity data: \[(?:\{.*\})?\]$
+cmd data get block 684 150 688
+expect 684, 150, 688 has the following block data: \{
+cmd data get block 685 150 688
+expect 685, 150, 688 has the following block data: \{
+cmd data get block 684 151 688
+expect 684, 151, 688 has the following block data: \{
+cmd data get block 685 151 688
+expect 685, 151, 688 has the following block data: \{
+cmd data get block 684 152 688
+expect 684, 152, 688 has the following block data: \{
+cmd data get block 685 152 688
+expect 685, 152, 688 has the following block data: \{
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+client look_at {"pos":[685.5,152.5,688.01]}
+client assert_result {"pointer":"/target/block_pos","equals":[685,152,688]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client use {"phase":"tap"}
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:6b,id:"create:wrench",count:1,components:{"minecraft:custom_data":{ConnectedCrafter:1206}}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{ConnectedCrafter:1207}}}] unless entity @e[type=minecraft:item,x=680,y=149,z=680,dx=15,dy=8,dz=15] if data block 684 150 688 Crafter.Input{Controller:1b} unless data block 684 150 688 Crafter.Input.Data[6] if data block 684 150 688 Crafter.Input.Data[{X:0,Y:0,Z:0}] if data block 684 150 688 Crafter.Input.Data[{X:1,Y:0,Z:0}] if data block 685 150 688 Crafter.Input{Controller:0b} if data block 685 150 688 Crafter.Input.Data[{X:-1,Y:0,Z:0}] unless data block 685 150 688 Crafter.Input.Data[1] if data block 684 150 688 Crafter.Input.Data[{X:0,Y:1,Z:0}] if data block 684 151 688 Crafter.Input{Controller:0b} if data block 684 151 688 Crafter.Input.Data[{X:0,Y:-1,Z:0}] unless data block 684 151 688 Crafter.Input.Data[1] if data block 684 150 688 Crafter.Input.Data[{X:1,Y:1,Z:0}] if data block 685 151 688 Crafter.Input{Controller:0b} if data block 685 151 688 Crafter.Input.Data[{X:-1,Y:-1,Z:0}] unless data block 685 151 688 Crafter.Input.Data[1] if data block 684 150 688 Crafter.Input.Data[{X:0,Y:2,Z:0}] if data block 684 152 688 Crafter.Input{Controller:0b} if data block 684 152 688 Crafter.Input.Data[{X:0,Y:-2,Z:0}] unless data block 684 152 688 Crafter.Input.Data[1] if data block 684 150 688 Crafter.Input.Data[{X:1,Y:2,Z:0}] if data block 685 152 688 Crafter.Input{Controller:0b} if data block 685 152 688 Crafter.Input.Data[{X:-1,Y:-2,Z:0}] unless data block 685 152 688 Crafter.Input.Data[1] if block 685 152 688 create:mechanical_crafter[facing=north,pointing=up] if data block 685 152 688 Crafter{Phase:"Idle",Countdown:0} unless data block 685 152 688 Crafter.GroupedItems[0] if data block 685 152 688 Crafter{Covered:1b} unless data block 685 152 688 Crafter.Slot if block 684 151 688 create:mechanical_crafter[facing=north,pointing=up] if data block 684 151 688 Crafter{Phase:"Idle",Countdown:0} unless data block 684 151 688 Crafter.GroupedItems[0] if data block 684 151 688 Crafter{Covered:0b} if data block 684 151 688 Crafter.Slot{id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{ConnectedCrafter:1201}}} if block 684 152 688 create:mechanical_crafter[facing=north,pointing=up] if data block 684 152 688 Crafter{Phase:"Idle",Countdown:0} unless data block 684 152 688 Crafter.GroupedItems[0] if data block 684 152 688 Crafter{Covered:0b} if data block 684 152 688 Crafter.Slot{id:"minecraft:paper",count:1,components:{"minecraft:custom_data":{ConnectedCrafter:1202}}} if block 685 151 688 create:mechanical_crafter[facing=north,pointing=up] if data block 685 151 688 Crafter{Phase:"Idle",Countdown:0} unless data block 685 151 688 Crafter.GroupedItems[0] if data block 685 151 688 Crafter{Covered:0b} if data block 685 151 688 Crafter.Slot{id:"minecraft:paper",count:1,components:{"minecraft:custom_data":{ConnectedCrafter:1202}}} if block 685 150 688 create:mechanical_crafter[facing=north,pointing=up] if data block 685 150 688 Crafter{Phase:"Idle",Countdown:0} unless data block 685 150 688 Crafter.GroupedItems[0] if data block 685 150 688 Crafter{Covered:0b} if data block 685 150 688 Crafter.Slot{id:"minecraft:paper",count:1,components:{"minecraft:custom_data":{ConnectedCrafter:1202}}} if block 684 150 688 create:mechanical_crafter[facing=north,pointing=up] if data block 684 150 688 Crafter{Phase:"Idle",Countdown:0} unless data block 684 150 688 Crafter.GroupedItems[0] if data block 684 150 688 Crafter{Covered:0b} if data block 684 150 688 Crafter.Slot{id:"minecraft:paper",count:1,components:{"minecraft:custom_data":{ConnectedCrafter:1203}}} if data entity TestClient {SelectedItemSlot:4} if data entity TestClient Inventory[{Slot:4b,id:"minecraft:paper",count:1,components:{"minecraft:custom_data":{ConnectedCrafter:1203}}}] unless data entity TestClient Inventory[{Slot:2b}] unless data entity TestClient Inventory[{Slot:3b}] unless data entity TestClient Inventory[{Slot:5b}] unless data entity TestClient Inventory[3] run say ConnectedCrafterFullRefused
+expect \bConnectedCrafterFullRefused$
+cmd data get entity TestClient Inventory
+expect following entity data: \[(?:\{.*\})?\]$
+cmd data get block 684 150 688
+expect 684, 150, 688 has the following block data: \{
+cmd data get block 685 150 688
+expect 685, 150, 688 has the following block data: \{
+cmd data get block 684 151 688
+expect 684, 151, 688 has the following block data: \{
+cmd data get block 685 151 688
+expect 685, 151, 688 has the following block data: \{
+cmd data get block 684 152 688
+expect 684, 152, 688 has the following block data: \{
+cmd data get block 685 152 688
+expect 685, 152, 688 has the following block data: \{
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+stop
+start
+cmd forceload add 680 680 695 695
+cmd execute if loaded 684 150 688 if loaded 685 150 688 if loaded 684 151 688 if loaded 685 151 688 if loaded 684 152 688 if loaded 685 152 688 run say ConnectedCrafterLoaded2
+expect \bConnectedCrafterLoaded2$
+client join
+client wait_resource_pack {"required":true,"timeout_ms":90000}
+client wait_chunks
+tick 12
+completed-clock
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd kinetics 684 150 688
+expect ^create:mechanical_crafter\[.*\] at 684 150 688 Speed=0(?:\.0)? Stress=
+cmd kinetics 685 150 688
+expect ^create:mechanical_crafter\[.*\] at 685 150 688 Speed=0(?:\.0)? Stress=
+cmd kinetics 684 151 688
+expect ^create:mechanical_crafter\[.*\] at 684 151 688 Speed=0(?:\.0)? Stress=
+cmd kinetics 685 151 688
+expect ^create:mechanical_crafter\[.*\] at 685 151 688 Speed=0(?:\.0)? Stress=
+cmd kinetics 684 152 688
+expect ^create:mechanical_crafter\[.*\] at 684 152 688 Speed=0(?:\.0)? Stress=
+cmd kinetics 685 152 688
+expect ^create:mechanical_crafter\[.*\] at 685 152 688 Speed=0(?:\.0)? Stress=
+cmd tp TestClient 685.5 150 685.5 0 20
+expect Teleported TestClient
+client wait_position {"pos":[685.5,150,685.5],"tolerance":0.35}
+client wait_chunks
+client hotbar_select {"slot":4}
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity TestClient Inventory
+expect following entity data: \[(?:\{.*\})?\]$
+cmd data get block 684 150 688
+expect 684, 150, 688 has the following block data: \{
+cmd data get block 685 150 688
+expect 685, 150, 688 has the following block data: \{
+cmd data get block 684 151 688
+expect 684, 151, 688 has the following block data: \{
+cmd data get block 685 151 688
+expect 685, 151, 688 has the following block data: \{
+cmd data get block 684 152 688
+expect 684, 152, 688 has the following block data: \{
+cmd data get block 685 152 688
+expect 685, 152, 688 has the following block data: \{
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:6b,id:"create:wrench",count:1,components:{"minecraft:custom_data":{ConnectedCrafter:1206}}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{ConnectedCrafter:1207}}}] unless entity @e[type=minecraft:item,x=680,y=149,z=680,dx=15,dy=8,dz=15] if data block 684 150 688 Crafter.Input{Controller:1b} unless data block 684 150 688 Crafter.Input.Data[6] if data block 684 150 688 Crafter.Input.Data[{X:0,Y:0,Z:0}] if data block 684 150 688 Crafter.Input.Data[{X:1,Y:0,Z:0}] if data block 685 150 688 Crafter.Input{Controller:0b} if data block 685 150 688 Crafter.Input.Data[{X:-1,Y:0,Z:0}] unless data block 685 150 688 Crafter.Input.Data[1] if data block 684 150 688 Crafter.Input.Data[{X:0,Y:1,Z:0}] if data block 684 151 688 Crafter.Input{Controller:0b} if data block 684 151 688 Crafter.Input.Data[{X:0,Y:-1,Z:0}] unless data block 684 151 688 Crafter.Input.Data[1] if data block 684 150 688 Crafter.Input.Data[{X:1,Y:1,Z:0}] if data block 685 151 688 Crafter.Input{Controller:0b} if data block 685 151 688 Crafter.Input.Data[{X:-1,Y:-1,Z:0}] unless data block 685 151 688 Crafter.Input.Data[1] if data block 684 150 688 Crafter.Input.Data[{X:0,Y:2,Z:0}] if data block 684 152 688 Crafter.Input{Controller:0b} if data block 684 152 688 Crafter.Input.Data[{X:0,Y:-2,Z:0}] unless data block 684 152 688 Crafter.Input.Data[1] if data block 684 150 688 Crafter.Input.Data[{X:1,Y:2,Z:0}] if data block 685 152 688 Crafter.Input{Controller:0b} if data block 685 152 688 Crafter.Input.Data[{X:-1,Y:-2,Z:0}] unless data block 685 152 688 Crafter.Input.Data[1] if block 685 152 688 create:mechanical_crafter[facing=north,pointing=up] if data block 685 152 688 Crafter{Phase:"Idle",Countdown:0} unless data block 685 152 688 Crafter.GroupedItems[0] if data block 685 152 688 Crafter{Covered:1b} unless data block 685 152 688 Crafter.Slot if block 684 151 688 create:mechanical_crafter[facing=north,pointing=up] if data block 684 151 688 Crafter{Phase:"Idle",Countdown:0} unless data block 684 151 688 Crafter.GroupedItems[0] if data block 684 151 688 Crafter{Covered:0b} if data block 684 151 688 Crafter.Slot{id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{ConnectedCrafter:1201}}} if block 684 152 688 create:mechanical_crafter[facing=north,pointing=up] if data block 684 152 688 Crafter{Phase:"Idle",Countdown:0} unless data block 684 152 688 Crafter.GroupedItems[0] if data block 684 152 688 Crafter{Covered:0b} if data block 684 152 688 Crafter.Slot{id:"minecraft:paper",count:1,components:{"minecraft:custom_data":{ConnectedCrafter:1202}}} if block 685 151 688 create:mechanical_crafter[facing=north,pointing=up] if data block 685 151 688 Crafter{Phase:"Idle",Countdown:0} unless data block 685 151 688 Crafter.GroupedItems[0] if data block 685 151 688 Crafter{Covered:0b} if data block 685 151 688 Crafter.Slot{id:"minecraft:paper",count:1,components:{"minecraft:custom_data":{ConnectedCrafter:1202}}} if block 685 150 688 create:mechanical_crafter[facing=north,pointing=up] if data block 685 150 688 Crafter{Phase:"Idle",Countdown:0} unless data block 685 150 688 Crafter.GroupedItems[0] if data block 685 150 688 Crafter{Covered:0b} if data block 685 150 688 Crafter.Slot{id:"minecraft:paper",count:1,components:{"minecraft:custom_data":{ConnectedCrafter:1202}}} if block 684 150 688 create:mechanical_crafter[facing=north,pointing=up] if data block 684 150 688 Crafter{Phase:"Idle",Countdown:0} unless data block 684 150 688 Crafter.GroupedItems[0] if data block 684 150 688 Crafter{Covered:0b} if data block 684 150 688 Crafter.Slot{id:"minecraft:paper",count:1,components:{"minecraft:custom_data":{ConnectedCrafter:1203}}} if data entity TestClient {SelectedItemSlot:4} if data entity TestClient Inventory[{Slot:4b,id:"minecraft:paper",count:1,components:{"minecraft:custom_data":{ConnectedCrafter:1203}}}] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:2b}] unless data entity TestClient Inventory[{Slot:3b}] unless data entity TestClient Inventory[{Slot:5b}] unless data entity TestClient Inventory[{Slot:8b}] unless data entity TestClient Inventory[3] run say ConnectedCrafterColdPaid
+expect \bConnectedCrafterColdPaid$
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+stop
