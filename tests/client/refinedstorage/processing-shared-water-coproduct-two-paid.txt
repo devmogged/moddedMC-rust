@@ -1047,7 +1047,44 @@ client assert_result {"pointer":"/slots/50/count","equals":1}
 client read_screen {"include_item_properties":true}
 client assert_result {"pointer":"/slots/1/item","equals":"minecraft:emerald"}
 client assert_result {"pointer":"/slots/1/count","equals":2}
-client-step 12 slot_click {"slot":1,"button":0,"mode":"quick_move"}
+client assert_result {"pointer":"/slots/52/item","equals":"minecraft:lime_dye"}
+client assert_result {"pointer":"/slots/52/count","equals":1}
+client-step 12 slot_click {"slot":50,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/50/item","equals":"minecraft:barrel"}
+client assert_result {"pointer":"/slots/50/count","equals":1}
+client assert_result {"pointer":"/slots/51/item","equals":"minecraft:name_tag"}
+client assert_result {"pointer":"/slots/51/count","equals":1}
+client assert_result {"pointer":"/slots/52/item","equals":"minecraft:lime_dye"}
+client assert_result {"pointer":"/slots/52/count","equals":1}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:amethyst_shard"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client-step 12 slot_click {"slot":50,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/50/item","equals":"minecraft:chest"}
+client assert_result {"pointer":"/slots/50/count","equals":1}
+client assert_result {"pointer":"/slots/51/item","equals":"minecraft:name_tag"}
+client assert_result {"pointer":"/slots/51/count","equals":1}
+client assert_result {"pointer":"/slots/52/item","equals":"minecraft:lime_dye"}
+client assert_result {"pointer":"/slots/52/count","equals":1}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:amethyst_shard"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:amethyst_shard"}
+client assert_result {"pointer":"/slots/1/count","equals":1}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/2/count","equals":2}
+client assert_result {"pointer":"/slots/3/item","equals":"minecraft:quartz"}
+client assert_result {"pointer":"/slots/3/count","equals":1}
+client assert_result {"pointer":"/slots/4/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/4/count","equals":0}
+client assert_result {"pointer":"/cursor/count","equals":0}
+cmd execute if data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{CoProduct:9620}}},amount:2L}] if data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:amethyst_shard",components:{"minecraft:custom_data":{CoProduct:9699}}},amount:1L}] unless data entity TestClient Inventory[{id:"minecraft:emerald"}] unless data block 1027 150 1028 refinedstorage_storage_block.items[2] run say RF_COPRODUCT_TWO_ALL_EXACT_STORED_RESULT_BEFORE_WITHDRAW
+expect \bRF_COPRODUCT_TWO_ALL_EXACT_STORED_RESULT_BEFORE_WITHDRAW$
+client-step 12 slot_click {"slot":2,"button":0,"mode":"quick_move"}
 completed-clock
 client-step 8 close_screen
 completed-clock
