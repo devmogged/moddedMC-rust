@@ -3590,6 +3590,11 @@ pub struct EntitiesV1 {
     /// Observe native incoming living damage after immunity gates and before shield/mitigation.
     /// The callback is non-vetoing and receives the exact scoped source via MobAiV1.
     pub on_incoming_damage: unsafe extern "C" fn(Reg, DamageObservedFn) -> i32,
+    /// Register juvenile proportions for an already-staged owned logical body.
+    /// On success writes an opaque capability usable after registration commits.
+    pub register_juvenile_geometry: unsafe extern "C" fn(Reg, Str, f32, *mut u64) -> i32,
+    /// Publish a persistent -24000-age offspring of that exact registered logical body.
+    pub spawn_registered_juvenile: unsafe extern "C" fn(WorldRef, u64, Vec3) -> i32,
 }
 
 #[cfg(all(test, target_pointer_width = "64"))]
@@ -3600,7 +3605,9 @@ fn incoming_damage_observer_extends_entities_without_changing_existing_tail() {
         1024
     );
     assert_eq!(std::mem::offset_of!(EntitiesV1, on_incoming_damage), 1032);
-    assert_eq!(std::mem::size_of::<EntitiesV1>(), 1040);
+    assert_eq!(std::mem::offset_of!(EntitiesV1, register_juvenile_geometry), 1040);
+    assert_eq!(std::mem::offset_of!(EntitiesV1, spawn_registered_juvenile), 1048);
+    assert_eq!(std::mem::size_of::<EntitiesV1>(), 1056);
 }
 
 #[repr(C)]

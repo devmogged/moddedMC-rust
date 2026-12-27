@@ -243,6 +243,7 @@ pub enum EntitiesExtension {
     Senses,
     ItemDestroyed,
     MobGeometry,
+    JuvenileGeometry,
     GlobalLookup,
     IncomingDamage,
     CollisionBox,
@@ -304,6 +305,10 @@ const MAX_QUERY: usize = 256;
 
 #[derive(Clone, Copy)]
 pub struct Entities(InterfacePrefix<abi::EntitiesV1>);
+
+/// Capability issued only while registering an owned juvenile body.
+#[derive(Clone, Copy)]
+pub struct RegisteredJuvenile(u64);
 
 /// Copied observation of a vanilla game event; source identity survives despawn.
 #[derive(Clone, Debug, PartialEq)]
@@ -786,6 +791,56 @@ impl Entities {
             )
         })
     }
+    /// Set uniform juvenile proportions for an already-staged logical mob, and obtain its
+    /// fixed-age offspring capability. A failed module registration cannot publish offspring.
+    pub fn register_juvenile_geometry(
+        self,
+        registry: &mut Registry<'_>,
+        kind: &str,
+        scale: f32,
+    ) -> Result<RegisteredJuvenile, RegistrationError> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::EntitiesV1, spawn_registered_juvenile))
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        let mut token = 0;
+        // SAFETY: the size-checked field receives borrowed registration, kind and output.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).register_juvenile_geometry).read())(
+                registry.reg,
+                abi::Str::new(kind.as_bytes()),
+                scale,
+                &raw mut token,
+            )
+        })?;
+        if token == 0 {
+            return Err(RegistrationError::InvalidDefinition);
+        }
+        Ok(RegisteredJuvenile(token))
+    }
+
+    /// Spawn a persistent newborn of the exact committed logical body with its juvenile
+    /// geometry already applied. This does not expose arbitrary age or type mutation.
+    pub fn spawn_juvenile(
+        self,
+        world: World<'_>,
+        juvenile: RegisteredJuvenile,
+        position: [f64; 3],
+    ) -> Option<i32> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::EntitiesV1, spawn_registered_juvenile))?;
+        // SAFETY: the size-checked field receives the borrowed world and opaque capability.
+        let id = unsafe {
+            ((&raw const (*api).spawn_registered_juvenile).read())(
+                world.raw(),
+                juvenile.0,
+                abi::Vec3(position),
+            )
+        };
+        (id >= 0).then_some(id)
+    }
+
     /// Read recent events in the listener's range. Save the returned cursor for the next poll.
     pub fn game_events(
         self,
@@ -896,6 +951,10 @@ impl Entities {
             EntitiesExtension::MobGeometry => (
                 std::mem::offset_of!(abi::EntitiesV1, eye_height),
                 "moddedmc:entities.mob_geometry",
+            ),
+            EntitiesExtension::JuvenileGeometry => (
+                std::mem::offset_of!(abi::EntitiesV1, spawn_registered_juvenile),
+                "moddedmc:entities.juvenile_geometry",
             ),
             EntitiesExtension::GlobalLookup => (
                 std::mem::offset_of!(abi::EntitiesV1, with_entity_uuid),
@@ -3006,5 +3065,28 @@ impl DimensionDestinations {
             dimension: String::from_utf8(dimension).ok()?,
             position,
         })
+    }
+}
+
+#[cfg(test)]
+mod juvenile_geometry_prefix_tests {
+    use super::{Entities, EntitiesExtension, InterfacePrefix, abi};
+
+    #[test]
+    fn juvenile_registration_requires_the_complete_new_suffix() {
+        let old = std::mem::offset_of!(abi::EntitiesV1, register_juvenile_geometry);
+        let full = std::mem::offset_of!(abi::EntitiesV1, spawn_registered_juvenile)
+            + std::mem::size_of::<usize>();
+        let api = |size| {
+            Entities(InterfacePrefix {
+                ptr: std::ptr::null(),
+                size,
+            })
+        };
+        for size in [old, old + std::mem::size_of::<usize>(), full - 1] {
+            assert!(api(size).require_extension(EntitiesExtension::FireImmunity).is_ok());
+            assert!(api(size).require_extension(EntitiesExtension::JuvenileGeometry).is_err());
+        }
+        assert!(api(full).require_extension(EntitiesExtension::JuvenileGeometry).is_ok());
     }
 }

@@ -1,10 +1,12 @@
+use std::sync::OnceLock;
+
 use moddedmc_api::{
     Pos, RegistrationError, Registry,
     abi::{BlockUpdate, CollisionBox},
     block_physics::BlockPhysics,
     content::{self, Content, World, placement},
     effects,
-    entities::{self, Entity},
+    entities::{self, Entity, RegisteredJuvenile},
     items, mobs, tags,
 };
 
@@ -58,6 +60,23 @@ const EGGS: &[(&str, &str, u8, u8, bool)] = &[
         false,
     ),
 ];
+
+static ATLATITAN_JUVENILE: OnceLock<RegisteredJuvenile> = OnceLock::new();
+static RELICHEIRUS_JUVENILE: OnceLock<RegisteredJuvenile> = OnceLock::new();
+
+/// The released species override getScale() only while young. Register after the
+/// generated adult body declarations, without changing their shared carrier.
+pub(crate) fn register_juvenile_geometry(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
+    let entities = entities::require().map_err(|_| RegistrationError::InvalidDefinition)?;
+    for (kind, scale, slot) in [
+        (crate::atlatitan::ID, 0.15, &ATLATITAN_JUVENILE),
+        (crate::relicheirus::PREDATOR, 0.25, &RELICHEIRUS_JUVENILE),
+    ] {
+        slot.set(entities.register_juvenile_geometry(registry, kind, scale)?)
+            .map_err(|_| RegistrationError::DuplicateId)?;
+    }
+    Ok(())
+}
 
 fn properties(count: u8, hatch: u8, needs_player: bool, multiple: bool) -> String {
     if multiple {
@@ -344,6 +363,18 @@ fn hatch(world: World<'_>, pos: Pos, state: u32, egg: &Clutch, nearest: Option<(
     ) else {
         return;
     };
+    let juvenile = match kind {
+        crate::atlatitan::ID => Some(&ATLATITAN_JUVENILE),
+        crate::relicheirus::PREDATOR => Some(&RELICHEIRUS_JUVENILE),
+        _ => None,
+    };
+    let juvenile = match juvenile {
+        Some(slot) => match slot.get() {
+            Some(token) => Some(*token),
+            None => return,
+        },
+        None => None,
+    };
     if !world.compare_transition(
         BlockUpdate {
             position: pos,
@@ -378,6 +409,11 @@ fn hatch(world: World<'_>, pos: Pos, state: u32, egg: &Clutch, nearest: Option<(
             f64::from(pos.y),
             f64::from(pos.z) + 0.3,
         ];
+        if let Some(juvenile) = juvenile {
+            // Both large species are born at their juvenile size before native publication.
+            let _ = entities.spawn_juvenile(world, juvenile, at);
+            continue;
+        }
         if let Some(id) = mobs.spawn(world, kind, at) {
             entities.with_entity(world, id, |baby| {
                 mobs.set_age(baby, -24000);
