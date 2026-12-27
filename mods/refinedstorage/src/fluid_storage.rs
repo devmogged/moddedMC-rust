@@ -447,6 +447,7 @@ struct LinkedTank {
     endpoint: Endpoint,
     before: EntitySnapshot,
     amount: u32,
+    provider_cells: usize,
     station: BucketCell,
 }
 
@@ -569,6 +570,7 @@ impl BucketTargets {
                         endpoint,
                         before,
                         amount,
+                        provider_cells: count,
                         station: BucketCell {
                             site: at,
                             replacement: station.nbt.clone(),
@@ -1538,6 +1540,147 @@ pub(super) enum MonitorPayout {
     Refused,
 }
 
+/// The legacy single-snapshot provider cannot quote a joined physical Tank.
+/// Admit only a local mixed measure from one complete owner group and one
+/// finite owned fluid block, without fabricating a foreign replacement.
+fn monitor_grouped_carried(
+    api: Runtime,
+    world: World<'_>,
+    site: Pos,
+    player: &Player<'_>,
+    resource: &Resource,
+    net: &Network,
+    targets: &BucketTargets,
+) -> Option<MonitorPayout> {
+    if !resource.plain_bucket_fluid()
+        || !net.drives.is_empty()
+        || !net.bridges.is_empty()
+        || net.external.len() != 1
+        || net.storage_blocks.len() != 1
+        || net.nodes.values().any(|node| {
+            matches!(node.role, Role::Relay | Role::SecurityManager | Role::Interface)
+        })
+    {
+        return None;
+    }
+    let [target] = targets.digital.as_slice() else {
+        return None;
+    };
+    let [(endpoint, policy)] = targets.external.as_slice() else {
+        return None;
+    };
+    let station = crate::network::neighbor(endpoint.pos, endpoint.face)?;
+    let directly_connected = |position| (0..6).any(|face| {
+        crate::network::neighbor(net.controller, face) == Some(position)
+    });
+    if target.site != net.storage_blocks[0]
+        || !directly_connected(site)
+        || !directly_connected(target.site)
+        || !directly_connected(station)
+        || target.policy.redstone != storage_policy::Redstone::Ignore
+        || target.policy.access == storage_policy::Access::Insert
+        || !target.fluid_capacity(world).is_some_and(|capacity| capacity > 0 && capacity < u64::MAX)
+        || policy.redstone != storage_policy::Redstone::Ignore
+        || !policy.permits_fluid(resource, false)
+    {
+        return None;
+    }
+    let live = containers::require_linked_catalogue_fluid_provider().ok()?;
+    if !live.supports(world, endpoint.pos, endpoint.face) {
+        return None;
+    }
+    let movement = ContainerMove {
+        resource: resource.clone(),
+        fluid: as_provider_fluid(resource)?,
+        provider: None,
+        item: Stack::of("minecraft:bucket")?,
+        limit: BUCKET as u32,
+        into_grid: false,
+    };
+    let (amount, LinkedBankQuote { cells, tank }) =
+        targets.prepare_linked(world, Some(live), &movement, BUCKET as u32, player.name())?;
+    let tank = tank?;
+    let [owned] = cells.as_slice() else {
+        return None;
+    };
+    if amount != BUCKET as u32
+        || tank.provider_cells < 2
+        || !(1..BUCKET as u32).contains(&tank.amount)
+        || tank.endpoint != *endpoint
+        || api.content.describe_state(tank.before.state)?.split('[').next()? != "sophisticatedstorage:tank"
+        || External::decode(&fastnbt::from_bytes(&tank.station.before.nbt).ok()?)?.extract_priority != policy.extract_priority
+        || owned.site != target.site
+    {
+        return None;
+    }
+    monitor_grouped_carried_payment(api, world, (site, net.controller), player, resource, owned, &tank)
+}
+
+fn monitor_grouped_carried_payment(
+    api: Runtime,
+    world: World<'_>,
+    (site, controller): (Pos, Pos),
+    player: &Player<'_>,
+    resource: &Resource,
+    owned: &BucketCell,
+    tank: &LinkedTank,
+) -> Option<MonitorPayout> {
+    let monitor = world.entity_snapshot(site)?;
+    let config = <crate::storage_monitor::Monitor as crate::settings::Settings>::decode(
+        &fastnbt::from_bytes(&monitor.nbt).ok()?,
+    )?;
+    let station = &tank.station;
+    let exterior = blocks::node(api.content, station.before.state)?;
+    let policy = External::decode(&fastnbt::from_bytes(&station.before.nbt).ok()?)?;
+    if config.fluid.as_ref() != Some(resource)
+        || config.redstone != storage_policy::Redstone::Ignore
+        || blocks::node(api.content, monitor.state)?.role != Role::StorageMonitor
+        || exterior.role != Role::External
+        || exterior.face != (tank.endpoint.face ^ 1)
+        || crate::network::neighbor(tank.endpoint.pos, tank.endpoint.face) != Some(station.site)
+        || policy.redstone != storage_policy::Redstone::Ignore
+        || !policy.permits_fluid(resource, false)
+        || !security_manager::allowed(api, world, site, player, Permission::Extract)
+    {
+        return None;
+    }
+    let controller = (controller, world.entity_snapshot(controller)?);
+    if blocks::node(api.content, controller.1.state)?.role != Role::Controller
+        || blocks::node(api.content, owned.before.state)?.role != Role::Storage
+    {
+        return None;
+    }
+    let guards = [
+        Participant { position: site, expected: &monitor, replacement: &monitor.nbt },
+        Participant { position: controller.0, expected: &controller.1, replacement: &controller.1.nbt },
+        Participant { position: station.site, expected: &station.before, replacement: &station.before.nbt },
+    ];
+    let cells = [Participant { position: owned.site, expected: &owned.before, replacement: &owned.replacement }];
+    let fluid = as_provider_fluid(resource)?;
+    let provider = LinkedFluidProvider {
+        target: (tank.endpoint.pos, tank.endpoint.face, &tank.before),
+        fluid: &fluid,
+        amount: tank.amount,
+        insert: false,
+    };
+    let settlement = containers::require_player_bucket_provider().ok()?;
+    player.with_entity_context(|_, entity| {
+        let snap = player_transactions::require_archive_transfers().ok()?.snapshot(entity)?;
+        if !(0..36).chain(std::iter::once(40)).any(|slot| {
+            snap.slots.get(slot).and_then(|raw| Stack::parse(raw)).is_some_and(|item| item.id == "minecraft:bucket")
+        }) {
+            return None;
+        }
+        let paid = settlement.fill(world, entity, containers::PlayerBucketProviderPayment {
+            provider,
+            local_guards: &guards,
+            cells: &cells,
+            owned_amount: (BUCKET as u32).checked_sub(tank.amount)?,
+        });
+        Some(if paid { MonitorPayout::Paid } else { MonitorPayout::Refused })
+    }).flatten()
+}
+
 pub(super) fn monitor_withdraw(
     api: Runtime,
     world: World<'_>,
@@ -1563,7 +1706,8 @@ pub(super) fn monitor_withdraw(
         .prepare_amount(world, resource, BUCKET as u32, false, Some(actor))
         .filter(|quote| u64::from(quote.accepted) == BUCKET)
     else {
-        return MonitorPayout::Unavailable;
+        return monitor_grouped_carried(api, world, site, player, resource, &net, &targets)
+            .unwrap_or(MonitorPayout::Unavailable);
     };
     player
         .with_entity_context(|_, entity| {

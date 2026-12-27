@@ -1,0 +1,633 @@
+# packages: refinedstorage.mmc sophisticated-storage.mmc
+# Bounded ordinary unlinked grouped Tank front Monitor: exact mixed carried bucket, inventory room and overflow.
+seed 12345
+area 1018 144 1018 1040 158 1036
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+config-file ../../fixtures/sophisticated-storage-tank-config/tanks.json sophisticated-storage/tanks.json
+start
+completed-clock
+cmd forceload add 1020 1020 1038 1034
+tick 45
+completed-clock
+cmd execute if loaded 1020 149 1020 if loaded 1038 149 1034 if loaded 1020 155 1034 if loaded 1038 155 1020 run say RF_GROUP_MONITOR_LOADED_1
+expect RF_GROUP_MONITOR_LOADED_1$
+cmd difficulty peaceful
+cmd fill 1020 149 1020 1038 149 1034 minecraft:stone
+cmd fill 1020 150 1020 1038 155 1034 minecraft:air
+cmd setblock 1025 150 1025 refinedstorage:creative_controller
+cmd setblock 1025 150 1024 refinedstorage:64b_fluid_storage_block
+cmd setblock 1024 150 1025 refinedstorage:external_storage[facing=west]
+cmd data merge block 1024 150 1025 {refinedstorage_external:{priority:0,allow:0b,fuzzy:0b,insert:0b,extract:1b,signal:0b,filters:[]}}
+cmd setblock 1033 150 1025 refinedstorage:creative_controller
+cmd setblock 1033 150 1024 refinedstorage:64b_fluid_storage_block
+cmd setblock 1032 150 1025 refinedstorage:external_storage[facing=west]
+cmd data merge block 1032 150 1025 {refinedstorage_external:{priority:0,allow:0b,fuzzy:0b,insert:0b,extract:1b,signal:0b,filters:[]}}
+cmd setblock 1028 150 1030 minecraft:barrel[facing=south]
+cmd setworldspawn 1025 150 1028
+tick 30
+completed-clock
+live 120000
+client join {"timeout_ms":120000}
+freeze
+completed-clock
+client wait_resource_pack {"required":true,"timeout_ms":90000}
+client wait_chunks
+cmd gamemode survival TestClient
+cmd data get entity TestClient UUID
+expect \[I; -?[0-9]+, -?[0-9]+, -?[0-9]+, -?[0-9]+\]
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:tank 4
+expect Replaced a slot on TestClient
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedstorage:tank",count:4}] unless data entity TestClient Inventory[1] unless entity @e[type=minecraft:item] run say RF_GROUP_MONITOR_SHELL_PAID_OFFER
+expect RF_GROUP_MONITOR_SHELL_PAID_OFFER$
+cmd tp TestClient 1023.5 150 1027.5 180 55
+expect Teleported TestClient
+client wait_position {"pos":[1023.5,150,1027.5],"tolerance":0.35}
+client wait_chunks
+client hotbar_select {"slot":0}
+client look_at {"pos":[1023.5,149.999,1025.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1023,149,1025]}
+client-step 12 use {"ticks":1}
+completed-clock
+cmd execute if block 1023 150 1025 sophisticatedstorage:tank
+expect ^Test passed$
+client look_at {"pos":[1023.5,150.874,1025.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1023,150,1025]}
+client-step 12 use {"ticks":1}
+completed-clock
+cmd tp TestClient 1031.5 150 1027.5 180 55
+expect Teleported TestClient
+client wait_position {"pos":[1031.5,150,1027.5],"tolerance":0.35}
+client wait_chunks
+client hotbar_select {"slot":0}
+client look_at {"pos":[1031.5,149.999,1025.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1031,149,1025]}
+client-step 12 use {"ticks":1}
+completed-clock
+cmd execute if block 1031 150 1025 sophisticatedstorage:tank
+expect ^Test passed$
+client look_at {"pos":[1031.5,150.874,1025.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1031,150,1025]}
+client-step 12 use {"ticks":1}
+completed-clock
+cmd execute if block 1023 150 1025 sophisticatedstorage:tank[form=bottom] if block 1023 151 1025 sophisticatedstorage:tank[form=top] if data block 1023 150 1025 {tankJoints:2b} if data block 1023 151 1025 {tankJoints:1b} unless data block 1023 150 1025 tankFluid unless data block 1023 151 1025 tankFluid if block 1031 150 1025 sophisticatedstorage:tank[form=bottom] if block 1031 151 1025 sophisticatedstorage:tank[form=top] if data block 1031 150 1025 {tankJoints:2b} if data block 1031 151 1025 {tankJoints:1b} unless data block 1031 150 1025 tankFluid unless data block 1031 151 1025 tankFluid if entity @a[name=TestClient,gamemode=survival] unless data entity TestClient Inventory[0] unless entity @e[type=minecraft:item] run say RF_GROUP_MONITOR_TWO_GROUPS_PHYSICALLY_PLACED
+expect RF_GROUP_MONITOR_TWO_GROUPS_PHYSICALLY_PLACED$
+cmd item replace entity TestClient hotbar.0 with refinedstorage:storage_monitor 2
+expect Replaced a slot on TestClient
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:0b,id:"refinedstorage:storage_monitor",count:2}] unless data entity TestClient Inventory[1] unless entity @e[type=minecraft:item] run say RF_GROUP_MONITOR_MONITOR_PAID_OFFER
+expect RF_GROUP_MONITOR_MONITOR_PAID_OFFER$
+cmd tp TestClient 1025.5 150 1028.5 180 25
+expect Teleported TestClient
+client wait_position {"pos":[1025.5,150,1028.5],"tolerance":0.35}
+client wait_chunks
+client hotbar_select {"slot":0}
+client look_at {"pos":[1025.5,149.99,1026.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1025,149,1026]}
+client-step 12 use {"ticks":1}
+completed-clock
+cmd tp TestClient 1033.5 150 1028.5 180 25
+expect Teleported TestClient
+client wait_position {"pos":[1033.5,150,1028.5],"tolerance":0.35}
+client wait_chunks
+client hotbar_select {"slot":0}
+client look_at {"pos":[1033.5,149.99,1026.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1033,149,1026]}
+client-step 12 use {"ticks":1}
+completed-clock
+cmd execute if block 1025 150 1026 refinedstorage:storage_monitor[facing=south] if block 1033 150 1026 refinedstorage:storage_monitor[facing=south] if entity @a[name=TestClient,gamemode=survival] unless data entity TestClient Inventory[0] unless entity @e[type=minecraft:item] run say RF_GROUP_MONITOR_TWO_MONITORS_PHYSICALLY_PLACED
+expect RF_GROUP_MONITOR_TWO_MONITORS_PHYSICALLY_PLACED$
+# Exact finite 599+400 mB preimages are explicit fixture setup, not asserted survival generation. Subsequent 3,000 mB in each physical Tank group is genuinely player-paid.
+cmd data merge block 1023 150 1025 {tankFluid:{id:"minecraft:water",amount:599}}
+cmd data merge block 1025 150 1024 {refinedstorage_storage_block:{tier:"64b",fluids:[{id:"minecraft:water",amount:400L},{id:"minecraft:lava",amount:103L}]}}
+cmd tp TestClient 1025.5 150 1022.5 0 25
+expect Teleported TestClient
+client wait_position {"pos":[1025.5,150,1022.5],"tolerance":0.35}
+client wait_chunks
+client hotbar_select {"slot":8}
+client look_at {"pos":[1025.5,150.55,1024.01]}
+client assert_result {"pointer":"/target/block_pos","equals":[1025,150,1024]}
+client-step 12 use {"ticks":1}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client read_screen
+client assert_result {"pointer":"/slots/38/count","equals":1}
+client assert_result {"pointer":"/slots/38/item","equals":"minecraft:gold_nugget"}
+client-step 12 slot_click {"slot":38,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/slots/38/count","equals":1}
+client assert_result {"pointer":"/slots/38/item","equals":"minecraft:gold_nugget"}
+client-step 8 close_screen
+completed-clock
+cmd data merge block 1031 150 1025 {tankFluid:{id:"minecraft:water",amount:599}}
+cmd data merge block 1033 150 1024 {refinedstorage_storage_block:{tier:"64b",fluids:[{id:"minecraft:water",amount:400L},{id:"minecraft:lava",amount:103L}]}}
+cmd tp TestClient 1033.5 150 1022.5 0 25
+expect Teleported TestClient
+client wait_position {"pos":[1033.5,150,1022.5],"tolerance":0.35}
+client wait_chunks
+client hotbar_select {"slot":8}
+client look_at {"pos":[1033.5,150.55,1024.01]}
+client assert_result {"pointer":"/target/block_pos","equals":[1033,150,1024]}
+client-step 12 use {"ticks":1}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client read_screen
+client assert_result {"pointer":"/slots/38/count","equals":1}
+client assert_result {"pointer":"/slots/38/item","equals":"minecraft:gold_nugget"}
+client-step 12 slot_click {"slot":38,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/slots/38/count","equals":1}
+client assert_result {"pointer":"/slots/38/item","equals":"minecraft:gold_nugget"}
+client-step 8 close_screen
+completed-clock
+cmd item replace entity TestClient hotbar.5 with minecraft:water_bucket 1
+expect Replaced a slot on TestClient
+cmd item replace entity TestClient hotbar.6 with minecraft:lava_bucket 1
+expect Replaced a slot on TestClient
+cmd item replace entity TestClient hotbar.7 with minecraft:gold_ingot[minecraft:custom_data={GroupMonitorActor:9500}] 1
+expect Replaced a slot on TestClient
+cmd item replace entity TestClient weapon.offhand with minecraft:bucket[minecraft:custom_data={GroupMonitorPayer:9590}] 3
+expect Replaced a slot on TestClient
+cmd tp TestClient 1025.5 150 1028.5 180 25
+expect Teleported TestClient
+client wait_position {"pos":[1025.5,150,1028.5],"tolerance":0.35}
+client wait_chunks
+client hotbar_select {"slot":8}
+client look_at {"pos":[1025.5,150.55,1026.95]}
+client assert_result {"pointer":"/target/block_pos","equals":[1025,150,1026]}
+client-step 12 use {"ticks":1}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client read_screen
+client assert_result {"pointer":"/slots/47/count","equals":1}
+client assert_result {"pointer":"/slots/47/item","equals":"minecraft:bucket"}
+client-step 12 slot_click {"slot":47,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/slots/47/count","equals":1}
+client assert_result {"pointer":"/slots/47/item","equals":"minecraft:bucket"}
+client read_screen
+client assert_result {"pointer":"/slots/87/count","equals":1}
+client assert_result {"pointer":"/slots/87/item","equals":"minecraft:lava_bucket"}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 12 slot_click {"slot":87,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:lava_bucket"}
+client-step 12 slot_click {"slot":0,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:lava_bucket"}
+client-step 12 slot_click {"slot":87,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/slots/87/count","equals":1}
+client assert_result {"pointer":"/slots/87/item","equals":"minecraft:lava_bucket"}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 8 close_screen
+completed-clock
+cmd tp TestClient 1033.5 150 1028.5 180 25
+expect Teleported TestClient
+client wait_position {"pos":[1033.5,150,1028.5],"tolerance":0.35}
+client wait_chunks
+client hotbar_select {"slot":8}
+client look_at {"pos":[1033.5,150.55,1026.95]}
+client assert_result {"pointer":"/target/block_pos","equals":[1033,150,1026]}
+client-step 12 use {"ticks":1}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client read_screen
+client assert_result {"pointer":"/slots/47/count","equals":1}
+client assert_result {"pointer":"/slots/47/item","equals":"minecraft:bucket"}
+client-step 12 slot_click {"slot":47,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/slots/47/count","equals":1}
+client assert_result {"pointer":"/slots/47/item","equals":"minecraft:bucket"}
+client read_screen
+client assert_result {"pointer":"/slots/86/count","equals":1}
+client assert_result {"pointer":"/slots/86/item","equals":"minecraft:water_bucket"}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 12 slot_click {"slot":86,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:water_bucket"}
+client-step 12 slot_click {"slot":0,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:water_bucket"}
+client-step 12 slot_click {"slot":86,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/slots/86/count","equals":1}
+client assert_result {"pointer":"/slots/86/item","equals":"minecraft:water_bucket"}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 8 close_screen
+completed-clock
+cmd execute if block 1025 150 1025 refinedstorage:creative_controller if block 1025 150 1026 refinedstorage:storage_monitor[facing=south] if block 1025 150 1024 refinedstorage:64b_fluid_storage_block if data block 1025 150 1026 {refinedstorage_storage_monitor:{fluid:{id:"minecraft:lava",amount:1000L},fluid_edit:1b,redstone:0b}} if block 1023 150 1025 sophisticatedstorage:tank[form=bottom] if block 1023 151 1025 sophisticatedstorage:tank[form=top] if data block 1023 150 1025 {tankJoints:2b} if data block 1023 151 1025 {tankJoints:1b} unless data block 1023 150 1025 tankFluid.components unless data block 1023 151 1025 tankFluid.components if data block 1023 150 1025 tankFluid{id:"minecraft:water",amount:599} unless data block 1023 151 1025 tankFluid unless data block 1023 150 1025 "sophisticatedstorage:shared_bank" unless data block 1023 151 1025 "sophisticatedstorage:shared_bank" unless data block 1023 150 1025 "sophisticatedstorage:paired_bank_side" unless data block 1023 151 1025 "sophisticatedstorage:paired_bank_side" if data block 1025 150 1024 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:400L}] if data block 1025 150 1024 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:103L}] unless data block 1025 150 1024 refinedstorage_storage_block.fluids[{id:"minecraft:water"}].components unless data block 1025 150 1024 refinedstorage_storage_block.fluids[{id:"minecraft:lava"}].components unless data block 1025 150 1024 refinedstorage_storage_block.fluids[2] if data block 1025 150 1024 {refinedstorage_storage_policy:{extract_priority:1,insert_priority:0,access:0b,redstone:0b,allowlist:0b,fuzzy:0b,void_excess:0b}} if block 1024 150 1025 refinedstorage:external_storage[facing=west] if data block 1024 150 1025 {refinedstorage_external:{priority:0,allow:0b,fuzzy:0b,insert:0b,extract:1b,signal:0b}} if block 1033 150 1025 refinedstorage:creative_controller if block 1033 150 1026 refinedstorage:storage_monitor[facing=south] if block 1033 150 1024 refinedstorage:64b_fluid_storage_block if data block 1033 150 1026 {refinedstorage_storage_monitor:{fluid:{id:"minecraft:water",amount:1000L},fluid_edit:1b,redstone:0b}} if block 1031 150 1025 sophisticatedstorage:tank[form=bottom] if block 1031 151 1025 sophisticatedstorage:tank[form=top] if data block 1031 150 1025 {tankJoints:2b} if data block 1031 151 1025 {tankJoints:1b} unless data block 1031 150 1025 tankFluid.components unless data block 1031 151 1025 tankFluid.components if data block 1031 150 1025 tankFluid{id:"minecraft:water",amount:599} unless data block 1031 151 1025 tankFluid unless data block 1031 150 1025 "sophisticatedstorage:shared_bank" unless data block 1031 151 1025 "sophisticatedstorage:shared_bank" unless data block 1031 150 1025 "sophisticatedstorage:paired_bank_side" unless data block 1031 151 1025 "sophisticatedstorage:paired_bank_side" if data block 1033 150 1024 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:400L}] if data block 1033 150 1024 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:103L}] unless data block 1033 150 1024 refinedstorage_storage_block.fluids[{id:"minecraft:water"}].components unless data block 1033 150 1024 refinedstorage_storage_block.fluids[{id:"minecraft:lava"}].components unless data block 1033 150 1024 refinedstorage_storage_block.fluids[2] if data block 1033 150 1024 {refinedstorage_storage_policy:{extract_priority:1,insert_priority:0,access:0b,redstone:0b,allowlist:0b,fuzzy:0b,void_excess:0b}} if block 1032 150 1025 refinedstorage:external_storage[facing=west] if data block 1032 150 1025 {refinedstorage_external:{priority:0,allow:0b,fuzzy:0b,insert:0b,extract:1b,signal:0b}} if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:lava_bucket",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{GroupMonitorActor:9500}}}] if data entity TestClient Inventory[{Slot:-106b,id:"minecraft:bucket",count:3,components:{"minecraft:custom_data":{GroupMonitorPayer:9590}}}] unless data entity TestClient Inventory[{Slot:5b}].components."minecraft:custom_data" unless data entity TestClient Inventory[{Slot:6b}].components."minecraft:custom_data" unless data entity TestClient Inventory[4] unless entity @e[type=minecraft:item] unless data block 1028 150 1030 Items[0] run say RF_GROUP_MONITOR_REAL_WRONG_GHOST_PREIMAGE
+expect RF_GROUP_MONITOR_REAL_WRONG_GHOST_PREIMAGE$
+cmd tp TestClient 1025.5 150 1028.5 180 25
+expect Teleported TestClient
+client wait_position {"pos":[1025.5,150,1028.5],"tolerance":0.35}
+client wait_chunks
+client hotbar_select {"slot":8}
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client look_at {"pos":[1025.5,150.5,1026.95]}
+client assert_result {"pointer":"/target/block_pos","equals":[1025,150,1026]}
+client-step 10 attack {"ticks":1}
+completed-clock
+tick 20
+completed-clock
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if block 1025 150 1025 refinedstorage:creative_controller if block 1025 150 1026 refinedstorage:storage_monitor[facing=south] if block 1025 150 1024 refinedstorage:64b_fluid_storage_block if data block 1025 150 1026 {refinedstorage_storage_monitor:{fluid:{id:"minecraft:lava",amount:1000L},fluid_edit:1b,redstone:0b}} if block 1023 150 1025 sophisticatedstorage:tank[form=bottom] if block 1023 151 1025 sophisticatedstorage:tank[form=top] if data block 1023 150 1025 {tankJoints:2b} if data block 1023 151 1025 {tankJoints:1b} unless data block 1023 150 1025 tankFluid.components unless data block 1023 151 1025 tankFluid.components if data block 1023 150 1025 tankFluid{id:"minecraft:water",amount:599} unless data block 1023 151 1025 tankFluid unless data block 1023 150 1025 "sophisticatedstorage:shared_bank" unless data block 1023 151 1025 "sophisticatedstorage:shared_bank" unless data block 1023 150 1025 "sophisticatedstorage:paired_bank_side" unless data block 1023 151 1025 "sophisticatedstorage:paired_bank_side" if data block 1025 150 1024 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:400L}] if data block 1025 150 1024 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:103L}] unless data block 1025 150 1024 refinedstorage_storage_block.fluids[{id:"minecraft:water"}].components unless data block 1025 150 1024 refinedstorage_storage_block.fluids[{id:"minecraft:lava"}].components unless data block 1025 150 1024 refinedstorage_storage_block.fluids[2] if data block 1025 150 1024 {refinedstorage_storage_policy:{extract_priority:1,insert_priority:0,access:0b,redstone:0b,allowlist:0b,fuzzy:0b,void_excess:0b}} if block 1024 150 1025 refinedstorage:external_storage[facing=west] if data block 1024 150 1025 {refinedstorage_external:{priority:0,allow:0b,fuzzy:0b,insert:0b,extract:1b,signal:0b}} if block 1033 150 1025 refinedstorage:creative_controller if block 1033 150 1026 refinedstorage:storage_monitor[facing=south] if block 1033 150 1024 refinedstorage:64b_fluid_storage_block if data block 1033 150 1026 {refinedstorage_storage_monitor:{fluid:{id:"minecraft:water",amount:1000L},fluid_edit:1b,redstone:0b}} if block 1031 150 1025 sophisticatedstorage:tank[form=bottom] if block 1031 151 1025 sophisticatedstorage:tank[form=top] if data block 1031 150 1025 {tankJoints:2b} if data block 1031 151 1025 {tankJoints:1b} unless data block 1031 150 1025 tankFluid.components unless data block 1031 151 1025 tankFluid.components if data block 1031 150 1025 tankFluid{id:"minecraft:water",amount:599} unless data block 1031 151 1025 tankFluid unless data block 1031 150 1025 "sophisticatedstorage:shared_bank" unless data block 1031 151 1025 "sophisticatedstorage:shared_bank" unless data block 1031 150 1025 "sophisticatedstorage:paired_bank_side" unless data block 1031 151 1025 "sophisticatedstorage:paired_bank_side" if data block 1033 150 1024 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:400L}] if data block 1033 150 1024 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:103L}] unless data block 1033 150 1024 refinedstorage_storage_block.fluids[{id:"minecraft:water"}].components unless data block 1033 150 1024 refinedstorage_storage_block.fluids[{id:"minecraft:lava"}].components unless data block 1033 150 1024 refinedstorage_storage_block.fluids[2] if data block 1033 150 1024 {refinedstorage_storage_policy:{extract_priority:1,insert_priority:0,access:0b,redstone:0b,allowlist:0b,fuzzy:0b,void_excess:0b}} if block 1032 150 1025 refinedstorage:external_storage[facing=west] if data block 1032 150 1025 {refinedstorage_external:{priority:0,allow:0b,fuzzy:0b,insert:0b,extract:1b,signal:0b}} if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:lava_bucket",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{GroupMonitorActor:9500}}}] if data entity TestClient Inventory[{Slot:-106b,id:"minecraft:bucket",count:3,components:{"minecraft:custom_data":{GroupMonitorPayer:9590}}}] unless data entity TestClient Inventory[{Slot:5b}].components."minecraft:custom_data" unless data entity TestClient Inventory[{Slot:6b}].components."minecraft:custom_data" unless data entity TestClient Inventory[4] unless entity @e[type=minecraft:item] unless data block 1028 150 1030 Items[0] run say RF_GROUP_MONITOR_WRONG_RESOURCE_NO_PAY
+expect RF_GROUP_MONITOR_WRONG_RESOURCE_NO_PAY$
+cmd tp TestClient 1025.5 150 1028.5 180 25
+expect Teleported TestClient
+client wait_position {"pos":[1025.5,150,1028.5],"tolerance":0.35}
+client wait_chunks
+client hotbar_select {"slot":8}
+client look_at {"pos":[1025.5,150.55,1026.95]}
+client assert_result {"pointer":"/target/block_pos","equals":[1025,150,1026]}
+client-step 12 use {"ticks":1}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client read_screen
+client assert_result {"pointer":"/slots/86/count","equals":1}
+client assert_result {"pointer":"/slots/86/item","equals":"minecraft:water_bucket"}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 12 slot_click {"slot":86,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:water_bucket"}
+client-step 12 slot_click {"slot":0,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:water_bucket"}
+client-step 12 slot_click {"slot":86,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/slots/86/count","equals":1}
+client assert_result {"pointer":"/slots/86/item","equals":"minecraft:water_bucket"}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 8 close_screen
+completed-clock
+cmd execute if block 1025 150 1025 refinedstorage:creative_controller if block 1025 150 1026 refinedstorage:storage_monitor[facing=south] if block 1025 150 1024 refinedstorage:64b_fluid_storage_block if data block 1025 150 1026 {refinedstorage_storage_monitor:{fluid:{id:"minecraft:water",amount:1000L},fluid_edit:1b,redstone:0b}} if block 1023 150 1025 sophisticatedstorage:tank[form=bottom] if block 1023 151 1025 sophisticatedstorage:tank[form=top] if data block 1023 150 1025 {tankJoints:2b} if data block 1023 151 1025 {tankJoints:1b} unless data block 1023 150 1025 tankFluid.components unless data block 1023 151 1025 tankFluid.components if data block 1023 150 1025 tankFluid{id:"minecraft:water",amount:599} unless data block 1023 151 1025 tankFluid unless data block 1023 150 1025 "sophisticatedstorage:shared_bank" unless data block 1023 151 1025 "sophisticatedstorage:shared_bank" unless data block 1023 150 1025 "sophisticatedstorage:paired_bank_side" unless data block 1023 151 1025 "sophisticatedstorage:paired_bank_side" if data block 1025 150 1024 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:400L}] if data block 1025 150 1024 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:103L}] unless data block 1025 150 1024 refinedstorage_storage_block.fluids[{id:"minecraft:water"}].components unless data block 1025 150 1024 refinedstorage_storage_block.fluids[{id:"minecraft:lava"}].components unless data block 1025 150 1024 refinedstorage_storage_block.fluids[2] if data block 1025 150 1024 {refinedstorage_storage_policy:{extract_priority:1,insert_priority:0,access:0b,redstone:0b,allowlist:0b,fuzzy:0b,void_excess:0b}} if block 1024 150 1025 refinedstorage:external_storage[facing=west] if data block 1024 150 1025 {refinedstorage_external:{priority:0,allow:0b,fuzzy:0b,insert:0b,extract:1b,signal:0b}} if block 1033 150 1025 refinedstorage:creative_controller if block 1033 150 1026 refinedstorage:storage_monitor[facing=south] if block 1033 150 1024 refinedstorage:64b_fluid_storage_block if data block 1033 150 1026 {refinedstorage_storage_monitor:{fluid:{id:"minecraft:water",amount:1000L},fluid_edit:1b,redstone:0b}} if block 1031 150 1025 sophisticatedstorage:tank[form=bottom] if block 1031 151 1025 sophisticatedstorage:tank[form=top] if data block 1031 150 1025 {tankJoints:2b} if data block 1031 151 1025 {tankJoints:1b} unless data block 1031 150 1025 tankFluid.components unless data block 1031 151 1025 tankFluid.components if data block 1031 150 1025 tankFluid{id:"minecraft:water",amount:599} unless data block 1031 151 1025 tankFluid unless data block 1031 150 1025 "sophisticatedstorage:shared_bank" unless data block 1031 151 1025 "sophisticatedstorage:shared_bank" unless data block 1031 150 1025 "sophisticatedstorage:paired_bank_side" unless data block 1031 151 1025 "sophisticatedstorage:paired_bank_side" if data block 1033 150 1024 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:400L}] if data block 1033 150 1024 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:103L}] unless data block 1033 150 1024 refinedstorage_storage_block.fluids[{id:"minecraft:water"}].components unless data block 1033 150 1024 refinedstorage_storage_block.fluids[{id:"minecraft:lava"}].components unless data block 1033 150 1024 refinedstorage_storage_block.fluids[2] if data block 1033 150 1024 {refinedstorage_storage_policy:{extract_priority:1,insert_priority:0,access:0b,redstone:0b,allowlist:0b,fuzzy:0b,void_excess:0b}} if block 1032 150 1025 refinedstorage:external_storage[facing=west] if data block 1032 150 1025 {refinedstorage_external:{priority:0,allow:0b,fuzzy:0b,insert:0b,extract:1b,signal:0b}} if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:lava_bucket",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{GroupMonitorActor:9500}}}] if data entity TestClient Inventory[{Slot:-106b,id:"minecraft:bucket",count:3,components:{"minecraft:custom_data":{GroupMonitorPayer:9590}}}] unless data entity TestClient Inventory[{Slot:5b}].components."minecraft:custom_data" unless data entity TestClient Inventory[{Slot:6b}].components."minecraft:custom_data" unless data entity TestClient Inventory[4] unless entity @e[type=minecraft:item] unless data block 1028 150 1030 Items[0] run say RF_GROUP_MONITOR_REAL_WATER_GHOST_SHORT_999
+expect RF_GROUP_MONITOR_REAL_WATER_GHOST_SHORT_999$
+cmd tp TestClient 1025.5 150 1028.5 180 25
+expect Teleported TestClient
+client wait_position {"pos":[1025.5,150,1028.5],"tolerance":0.35}
+client wait_chunks
+client hotbar_select {"slot":8}
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client look_at {"pos":[1025.5,150.5,1026.95]}
+client assert_result {"pointer":"/target/block_pos","equals":[1025,150,1026]}
+client-step 10 attack {"ticks":1}
+completed-clock
+tick 20
+completed-clock
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if block 1025 150 1025 refinedstorage:creative_controller if block 1025 150 1026 refinedstorage:storage_monitor[facing=south] if block 1025 150 1024 refinedstorage:64b_fluid_storage_block if data block 1025 150 1026 {refinedstorage_storage_monitor:{fluid:{id:"minecraft:water",amount:1000L},fluid_edit:1b,redstone:0b}} if block 1023 150 1025 sophisticatedstorage:tank[form=bottom] if block 1023 151 1025 sophisticatedstorage:tank[form=top] if data block 1023 150 1025 {tankJoints:2b} if data block 1023 151 1025 {tankJoints:1b} unless data block 1023 150 1025 tankFluid.components unless data block 1023 151 1025 tankFluid.components if data block 1023 150 1025 tankFluid{id:"minecraft:water",amount:599} unless data block 1023 151 1025 tankFluid unless data block 1023 150 1025 "sophisticatedstorage:shared_bank" unless data block 1023 151 1025 "sophisticatedstorage:shared_bank" unless data block 1023 150 1025 "sophisticatedstorage:paired_bank_side" unless data block 1023 151 1025 "sophisticatedstorage:paired_bank_side" if data block 1025 150 1024 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:400L}] if data block 1025 150 1024 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:103L}] unless data block 1025 150 1024 refinedstorage_storage_block.fluids[{id:"minecraft:water"}].components unless data block 1025 150 1024 refinedstorage_storage_block.fluids[{id:"minecraft:lava"}].components unless data block 1025 150 1024 refinedstorage_storage_block.fluids[2] if data block 1025 150 1024 {refinedstorage_storage_policy:{extract_priority:1,insert_priority:0,access:0b,redstone:0b,allowlist:0b,fuzzy:0b,void_excess:0b}} if block 1024 150 1025 refinedstorage:external_storage[facing=west] if data block 1024 150 1025 {refinedstorage_external:{priority:0,allow:0b,fuzzy:0b,insert:0b,extract:1b,signal:0b}} if block 1033 150 1025 refinedstorage:creative_controller if block 1033 150 1026 refinedstorage:storage_monitor[facing=south] if block 1033 150 1024 refinedstorage:64b_fluid_storage_block if data block 1033 150 1026 {refinedstorage_storage_monitor:{fluid:{id:"minecraft:water",amount:1000L},fluid_edit:1b,redstone:0b}} if block 1031 150 1025 sophisticatedstorage:tank[form=bottom] if block 1031 151 1025 sophisticatedstorage:tank[form=top] if data block 1031 150 1025 {tankJoints:2b} if data block 1031 151 1025 {tankJoints:1b} unless data block 1031 150 1025 tankFluid.components unless data block 1031 151 1025 tankFluid.components if data block 1031 150 1025 tankFluid{id:"minecraft:water",amount:599} unless data block 1031 151 1025 tankFluid unless data block 1031 150 1025 "sophisticatedstorage:shared_bank" unless data block 1031 151 1025 "sophisticatedstorage:shared_bank" unless data block 1031 150 1025 "sophisticatedstorage:paired_bank_side" unless data block 1031 151 1025 "sophisticatedstorage:paired_bank_side" if data block 1033 150 1024 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:400L}] if data block 1033 150 1024 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:103L}] unless data block 1033 150 1024 refinedstorage_storage_block.fluids[{id:"minecraft:water"}].components unless data block 1033 150 1024 refinedstorage_storage_block.fluids[{id:"minecraft:lava"}].components unless data block 1033 150 1024 refinedstorage_storage_block.fluids[2] if data block 1033 150 1024 {refinedstorage_storage_policy:{extract_priority:1,insert_priority:0,access:0b,redstone:0b,allowlist:0b,fuzzy:0b,void_excess:0b}} if block 1032 150 1025 refinedstorage:external_storage[facing=west] if data block 1032 150 1025 {refinedstorage_external:{priority:0,allow:0b,fuzzy:0b,insert:0b,extract:1b,signal:0b}} if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:lava_bucket",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{GroupMonitorActor:9500}}}] if data entity TestClient Inventory[{Slot:-106b,id:"minecraft:bucket",count:3,components:{"minecraft:custom_data":{GroupMonitorPayer:9590}}}] unless data entity TestClient Inventory[{Slot:5b}].components."minecraft:custom_data" unless data entity TestClient Inventory[{Slot:6b}].components."minecraft:custom_data" unless data entity TestClient Inventory[4] unless entity @e[type=minecraft:item] unless data block 1028 150 1030 Items[0] run say RF_GROUP_MONITOR_SHORT_999_NO_PAY
+expect RF_GROUP_MONITOR_SHORT_999_NO_PAY$
+cmd item replace entity TestClient hotbar.0 with minecraft:water_bucket 1
+expect Replaced a slot on TestClient
+cmd item replace entity TestClient hotbar.1 with minecraft:water_bucket 1
+expect Replaced a slot on TestClient
+cmd item replace entity TestClient hotbar.2 with minecraft:water_bucket 1
+expect Replaced a slot on TestClient
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:lava_bucket",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{GroupMonitorActor:9500}}}] if data entity TestClient Inventory[{Slot:-106b,id:"minecraft:bucket",count:3,components:{"minecraft:custom_data":{GroupMonitorPayer:9590}}}] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:water_bucket",count:1}] unless data entity TestClient Inventory[{Slot:5b}].components."minecraft:custom_data" unless data entity TestClient Inventory[{Slot:6b}].components."minecraft:custom_data" unless data entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data" unless data entity TestClient Inventory[{Slot:1b}].components."minecraft:custom_data" unless data entity TestClient Inventory[{Slot:2b}].components."minecraft:custom_data" unless data entity TestClient Inventory[7] unless entity @e[type=minecraft:item] run say RF_GROUP_MONITOR_A_REAL_WATER_OFFERS
+expect RF_GROUP_MONITOR_A_REAL_WATER_OFFERS$
+cmd tp TestClient 1023.5 150 1028.5 180 25
+expect Teleported TestClient
+client wait_position {"pos":[1023.5,150,1028.5],"tolerance":0.35}
+client wait_chunks
+client hotbar_select {"slot":0}
+client look_at {"pos":[1023.5,150.45,1025.95]}
+client assert_result {"pointer":"/target/block_pos","equals":[1023,150,1025]}
+client-step 12 use {"ticks":1}
+completed-clock
+client hotbar_select {"slot":1}
+client look_at {"pos":[1023.5,150.45,1025.95]}
+client assert_result {"pointer":"/target/block_pos","equals":[1023,150,1025]}
+client-step 12 use {"ticks":1}
+completed-clock
+client hotbar_select {"slot":2}
+client look_at {"pos":[1023.5,150.45,1025.95]}
+client assert_result {"pointer":"/target/block_pos","equals":[1023,150,1025]}
+client-step 12 use {"ticks":1}
+completed-clock
+cmd execute if data block 1023 150 1025 tankFluid{id:"minecraft:water",amount:3000} if data block 1023 151 1025 tankFluid{id:"minecraft:water",amount:599} if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:lava_bucket",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{GroupMonitorActor:9500}}}] if data entity TestClient Inventory[{Slot:-106b,id:"minecraft:bucket",count:3,components:{"minecraft:custom_data":{GroupMonitorPayer:9590}}}] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:bucket",count:1}] unless data entity TestClient Inventory[{Slot:5b}].components."minecraft:custom_data" unless data entity TestClient Inventory[{Slot:6b}].components."minecraft:custom_data" unless data entity TestClient Inventory[7] unless entity @e[type=minecraft:item] run say RF_GROUP_MONITOR_A_REAL_GROUP_FUNDING
+expect RF_GROUP_MONITOR_A_REAL_GROUP_FUNDING$
+cmd tp TestClient 1028.5 150 1032.5 180 25
+expect Teleported TestClient
+client wait_position {"pos":[1028.5,150,1032.5],"tolerance":0.35}
+client wait_chunks
+client hotbar_select {"slot":8}
+client look_at {"pos":[1028.5,150.5,1030.95]}
+client assert_result {"pointer":"/target/block_pos","equals":[1028,150,1030]}
+client-step 12 use {"ticks":1}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/slots/62/index","equals":62}
+client read_screen
+client assert_result {"pointer":"/slots/54/count","equals":1}
+client assert_result {"pointer":"/slots/54/item","equals":"minecraft:bucket"}
+client-step 12 slot_click {"slot":54,"button":0,"mode":"quick_move"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/slots/54/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/55/count","equals":1}
+client assert_result {"pointer":"/slots/55/item","equals":"minecraft:bucket"}
+client-step 12 slot_click {"slot":55,"button":0,"mode":"quick_move"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/slots/55/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/56/count","equals":1}
+client assert_result {"pointer":"/slots/56/item","equals":"minecraft:bucket"}
+client-step 12 slot_click {"slot":56,"button":0,"mode":"quick_move"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/slots/56/count","equals":0}
+client-step 8 close_screen
+completed-clock
+cmd execute if data block 1028 150 1030 Items[{Slot:0b,id:"minecraft:bucket",count:3}] unless data block 1028 150 1030 Items[{Slot:0b}].components."minecraft:custom_data" unless data block 1028 150 1030 Items[1] if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:lava_bucket",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{GroupMonitorActor:9500}}}] if data entity TestClient Inventory[{Slot:-106b,id:"minecraft:bucket",count:3,components:{"minecraft:custom_data":{GroupMonitorPayer:9590}}}] unless data entity TestClient Inventory[{Slot:5b}].components."minecraft:custom_data" unless data entity TestClient Inventory[{Slot:6b}].components."minecraft:custom_data" unless data entity TestClient Inventory[4] unless entity @e[type=minecraft:item] run say RF_GROUP_MONITOR_A_FUNDERS_PHYSICALLY_RETURNED
+expect RF_GROUP_MONITOR_A_FUNDERS_PHYSICALLY_RETURNED$
+cmd item replace entity TestClient hotbar.0 with minecraft:water_bucket 1
+expect Replaced a slot on TestClient
+cmd item replace entity TestClient hotbar.1 with minecraft:water_bucket 1
+expect Replaced a slot on TestClient
+cmd item replace entity TestClient hotbar.2 with minecraft:water_bucket 1
+expect Replaced a slot on TestClient
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:lava_bucket",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{GroupMonitorActor:9500}}}] if data entity TestClient Inventory[{Slot:-106b,id:"minecraft:bucket",count:3,components:{"minecraft:custom_data":{GroupMonitorPayer:9590}}}] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:water_bucket",count:1}] unless data entity TestClient Inventory[{Slot:5b}].components."minecraft:custom_data" unless data entity TestClient Inventory[{Slot:6b}].components."minecraft:custom_data" unless data entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data" unless data entity TestClient Inventory[{Slot:1b}].components."minecraft:custom_data" unless data entity TestClient Inventory[{Slot:2b}].components."minecraft:custom_data" unless data entity TestClient Inventory[7] unless entity @e[type=minecraft:item] run say RF_GROUP_MONITOR_B_REAL_WATER_OFFERS
+expect RF_GROUP_MONITOR_B_REAL_WATER_OFFERS$
+cmd tp TestClient 1031.5 150 1028.5 180 25
+expect Teleported TestClient
+client wait_position {"pos":[1031.5,150,1028.5],"tolerance":0.35}
+client wait_chunks
+client hotbar_select {"slot":0}
+client look_at {"pos":[1031.5,150.45,1025.95]}
+client assert_result {"pointer":"/target/block_pos","equals":[1031,150,1025]}
+client-step 12 use {"ticks":1}
+completed-clock
+client hotbar_select {"slot":1}
+client look_at {"pos":[1031.5,150.45,1025.95]}
+client assert_result {"pointer":"/target/block_pos","equals":[1031,150,1025]}
+client-step 12 use {"ticks":1}
+completed-clock
+client hotbar_select {"slot":2}
+client look_at {"pos":[1031.5,150.45,1025.95]}
+client assert_result {"pointer":"/target/block_pos","equals":[1031,150,1025]}
+client-step 12 use {"ticks":1}
+completed-clock
+cmd execute if data block 1031 150 1025 tankFluid{id:"minecraft:water",amount:3000} if data block 1031 151 1025 tankFluid{id:"minecraft:water",amount:599} if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:lava_bucket",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{GroupMonitorActor:9500}}}] if data entity TestClient Inventory[{Slot:-106b,id:"minecraft:bucket",count:3,components:{"minecraft:custom_data":{GroupMonitorPayer:9590}}}] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:bucket",count:1}] unless data entity TestClient Inventory[{Slot:5b}].components."minecraft:custom_data" unless data entity TestClient Inventory[{Slot:6b}].components."minecraft:custom_data" unless data entity TestClient Inventory[7] unless entity @e[type=minecraft:item] run say RF_GROUP_MONITOR_B_REAL_GROUP_FUNDING
+expect RF_GROUP_MONITOR_B_REAL_GROUP_FUNDING$
+cmd tp TestClient 1028.5 150 1032.5 180 25
+expect Teleported TestClient
+client wait_position {"pos":[1028.5,150,1032.5],"tolerance":0.35}
+client wait_chunks
+client hotbar_select {"slot":8}
+client look_at {"pos":[1028.5,150.5,1030.95]}
+client assert_result {"pointer":"/target/block_pos","equals":[1028,150,1030]}
+client-step 12 use {"ticks":1}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/slots/62/index","equals":62}
+client read_screen
+client assert_result {"pointer":"/slots/54/count","equals":1}
+client assert_result {"pointer":"/slots/54/item","equals":"minecraft:bucket"}
+client-step 12 slot_click {"slot":54,"button":0,"mode":"quick_move"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/slots/54/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/55/count","equals":1}
+client assert_result {"pointer":"/slots/55/item","equals":"minecraft:bucket"}
+client-step 12 slot_click {"slot":55,"button":0,"mode":"quick_move"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/slots/55/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/56/count","equals":1}
+client assert_result {"pointer":"/slots/56/item","equals":"minecraft:bucket"}
+client-step 12 slot_click {"slot":56,"button":0,"mode":"quick_move"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/slots/56/count","equals":0}
+client-step 8 close_screen
+completed-clock
+cmd execute if data block 1028 150 1030 Items[{Slot:0b,id:"minecraft:bucket",count:6}] unless data block 1028 150 1030 Items[{Slot:0b}].components."minecraft:custom_data" unless data block 1028 150 1030 Items[1] if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:lava_bucket",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{GroupMonitorActor:9500}}}] if data entity TestClient Inventory[{Slot:-106b,id:"minecraft:bucket",count:3,components:{"minecraft:custom_data":{GroupMonitorPayer:9590}}}] unless data entity TestClient Inventory[{Slot:5b}].components."minecraft:custom_data" unless data entity TestClient Inventory[{Slot:6b}].components."minecraft:custom_data" unless data entity TestClient Inventory[4] unless entity @e[type=minecraft:item] run say RF_GROUP_MONITOR_B_FUNDERS_PHYSICALLY_RETURNED
+expect RF_GROUP_MONITOR_B_FUNDERS_PHYSICALLY_RETURNED$
+cmd execute if block 1025 150 1025 refinedstorage:creative_controller if block 1025 150 1026 refinedstorage:storage_monitor[facing=south] if block 1025 150 1024 refinedstorage:64b_fluid_storage_block if data block 1025 150 1026 {refinedstorage_storage_monitor:{fluid:{id:"minecraft:water",amount:1000L},fluid_edit:1b,redstone:0b}} if block 1023 150 1025 sophisticatedstorage:tank[form=bottom] if block 1023 151 1025 sophisticatedstorage:tank[form=top] if data block 1023 150 1025 {tankJoints:2b} if data block 1023 151 1025 {tankJoints:1b} unless data block 1023 150 1025 tankFluid.components unless data block 1023 151 1025 tankFluid.components if data block 1023 150 1025 tankFluid{id:"minecraft:water",amount:3000} if data block 1023 151 1025 tankFluid{id:"minecraft:water",amount:599} unless data block 1023 150 1025 "sophisticatedstorage:shared_bank" unless data block 1023 151 1025 "sophisticatedstorage:shared_bank" unless data block 1023 150 1025 "sophisticatedstorage:paired_bank_side" unless data block 1023 151 1025 "sophisticatedstorage:paired_bank_side" if data block 1025 150 1024 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:400L}] if data block 1025 150 1024 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:103L}] unless data block 1025 150 1024 refinedstorage_storage_block.fluids[{id:"minecraft:water"}].components unless data block 1025 150 1024 refinedstorage_storage_block.fluids[{id:"minecraft:lava"}].components unless data block 1025 150 1024 refinedstorage_storage_block.fluids[2] if data block 1025 150 1024 {refinedstorage_storage_policy:{extract_priority:1,insert_priority:0,access:0b,redstone:0b,allowlist:0b,fuzzy:0b,void_excess:0b}} if block 1024 150 1025 refinedstorage:external_storage[facing=west] if data block 1024 150 1025 {refinedstorage_external:{priority:0,allow:0b,fuzzy:0b,insert:0b,extract:1b,signal:0b}} if block 1033 150 1025 refinedstorage:creative_controller if block 1033 150 1026 refinedstorage:storage_monitor[facing=south] if block 1033 150 1024 refinedstorage:64b_fluid_storage_block if data block 1033 150 1026 {refinedstorage_storage_monitor:{fluid:{id:"minecraft:water",amount:1000L},fluid_edit:1b,redstone:0b}} if block 1031 150 1025 sophisticatedstorage:tank[form=bottom] if block 1031 151 1025 sophisticatedstorage:tank[form=top] if data block 1031 150 1025 {tankJoints:2b} if data block 1031 151 1025 {tankJoints:1b} unless data block 1031 150 1025 tankFluid.components unless data block 1031 151 1025 tankFluid.components if data block 1031 150 1025 tankFluid{id:"minecraft:water",amount:3000} if data block 1031 151 1025 tankFluid{id:"minecraft:water",amount:599} unless data block 1031 150 1025 "sophisticatedstorage:shared_bank" unless data block 1031 151 1025 "sophisticatedstorage:shared_bank" unless data block 1031 150 1025 "sophisticatedstorage:paired_bank_side" unless data block 1031 151 1025 "sophisticatedstorage:paired_bank_side" if data block 1033 150 1024 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:400L}] if data block 1033 150 1024 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:103L}] unless data block 1033 150 1024 refinedstorage_storage_block.fluids[{id:"minecraft:water"}].components unless data block 1033 150 1024 refinedstorage_storage_block.fluids[{id:"minecraft:lava"}].components unless data block 1033 150 1024 refinedstorage_storage_block.fluids[2] if data block 1033 150 1024 {refinedstorage_storage_policy:{extract_priority:1,insert_priority:0,access:0b,redstone:0b,allowlist:0b,fuzzy:0b,void_excess:0b}} if block 1032 150 1025 refinedstorage:external_storage[facing=west] if data block 1032 150 1025 {refinedstorage_external:{priority:0,allow:0b,fuzzy:0b,insert:0b,extract:1b,signal:0b}} if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:lava_bucket",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{GroupMonitorActor:9500}}}] if data entity TestClient Inventory[{Slot:-106b,id:"minecraft:bucket",count:3,components:{"minecraft:custom_data":{GroupMonitorPayer:9590}}}] unless data entity TestClient Inventory[{Slot:5b}].components."minecraft:custom_data" unless data entity TestClient Inventory[{Slot:6b}].components."minecraft:custom_data" unless data entity TestClient Inventory[4] unless entity @e[type=minecraft:item] if data block 1028 150 1030 Items[{Slot:0b,id:"minecraft:bucket",count:6}] unless data block 1028 150 1030 Items[{Slot:0b}].components."minecraft:custom_data" unless data block 1028 150 1030 Items[1] run say RF_GROUP_MONITOR_MIXED_REAL_AVAILABLE_BOTH
+expect RF_GROUP_MONITOR_MIXED_REAL_AVAILABLE_BOTH$
+cmd setblock 1024 150 1025 minecraft:air
+cmd tp TestClient 1025.5 150 1028.5 180 25
+expect Teleported TestClient
+client wait_position {"pos":[1025.5,150,1028.5],"tolerance":0.35}
+client wait_chunks
+client hotbar_select {"slot":8}
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client look_at {"pos":[1025.5,150.5,1026.95]}
+client assert_result {"pointer":"/target/block_pos","equals":[1025,150,1026]}
+client-step 10 attack {"ticks":1}
+completed-clock
+tick 20
+completed-clock
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if block 1025 150 1025 refinedstorage:creative_controller if block 1025 150 1026 refinedstorage:storage_monitor[facing=south] if block 1025 150 1024 refinedstorage:64b_fluid_storage_block if data block 1025 150 1026 {refinedstorage_storage_monitor:{fluid:{id:"minecraft:water",amount:1000L},fluid_edit:1b,redstone:0b}} if block 1023 150 1025 sophisticatedstorage:tank[form=bottom] if block 1023 151 1025 sophisticatedstorage:tank[form=top] if data block 1023 150 1025 {tankJoints:2b} if data block 1023 151 1025 {tankJoints:1b} unless data block 1023 150 1025 tankFluid.components unless data block 1023 151 1025 tankFluid.components if data block 1023 150 1025 tankFluid{id:"minecraft:water",amount:3000} if data block 1023 151 1025 tankFluid{id:"minecraft:water",amount:599} unless data block 1023 150 1025 "sophisticatedstorage:shared_bank" unless data block 1023 151 1025 "sophisticatedstorage:shared_bank" unless data block 1023 150 1025 "sophisticatedstorage:paired_bank_side" unless data block 1023 151 1025 "sophisticatedstorage:paired_bank_side" if data block 1025 150 1024 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:400L}] if data block 1025 150 1024 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:103L}] unless data block 1025 150 1024 refinedstorage_storage_block.fluids[{id:"minecraft:water"}].components unless data block 1025 150 1024 refinedstorage_storage_block.fluids[{id:"minecraft:lava"}].components unless data block 1025 150 1024 refinedstorage_storage_block.fluids[2] if data block 1025 150 1024 {refinedstorage_storage_policy:{extract_priority:1,insert_priority:0,access:0b,redstone:0b,allowlist:0b,fuzzy:0b,void_excess:0b}} if block 1024 150 1025 minecraft:air if block 1033 150 1025 refinedstorage:creative_controller if block 1033 150 1026 refinedstorage:storage_monitor[facing=south] if block 1033 150 1024 refinedstorage:64b_fluid_storage_block if data block 1033 150 1026 {refinedstorage_storage_monitor:{fluid:{id:"minecraft:water",amount:1000L},fluid_edit:1b,redstone:0b}} if block 1031 150 1025 sophisticatedstorage:tank[form=bottom] if block 1031 151 1025 sophisticatedstorage:tank[form=top] if data block 1031 150 1025 {tankJoints:2b} if data block 1031 151 1025 {tankJoints:1b} unless data block 1031 150 1025 tankFluid.components unless data block 1031 151 1025 tankFluid.components if data block 1031 150 1025 tankFluid{id:"minecraft:water",amount:3000} if data block 1031 151 1025 tankFluid{id:"minecraft:water",amount:599} unless data block 1031 150 1025 "sophisticatedstorage:shared_bank" unless data block 1031 151 1025 "sophisticatedstorage:shared_bank" unless data block 1031 150 1025 "sophisticatedstorage:paired_bank_side" unless data block 1031 151 1025 "sophisticatedstorage:paired_bank_side" if data block 1033 150 1024 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:400L}] if data block 1033 150 1024 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:103L}] unless data block 1033 150 1024 refinedstorage_storage_block.fluids[{id:"minecraft:water"}].components unless data block 1033 150 1024 refinedstorage_storage_block.fluids[{id:"minecraft:lava"}].components unless data block 1033 150 1024 refinedstorage_storage_block.fluids[2] if data block 1033 150 1024 {refinedstorage_storage_policy:{extract_priority:1,insert_priority:0,access:0b,redstone:0b,allowlist:0b,fuzzy:0b,void_excess:0b}} if block 1032 150 1025 refinedstorage:external_storage[facing=west] if data block 1032 150 1025 {refinedstorage_external:{priority:0,allow:0b,fuzzy:0b,insert:0b,extract:1b,signal:0b}} if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:lava_bucket",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{GroupMonitorActor:9500}}}] if data entity TestClient Inventory[{Slot:-106b,id:"minecraft:bucket",count:3,components:{"minecraft:custom_data":{GroupMonitorPayer:9590}}}] unless data entity TestClient Inventory[{Slot:5b}].components."minecraft:custom_data" unless data entity TestClient Inventory[{Slot:6b}].components."minecraft:custom_data" unless data entity TestClient Inventory[4] unless entity @e[type=minecraft:item] if data block 1028 150 1030 Items[{Slot:0b,id:"minecraft:bucket",count:6}] unless data block 1028 150 1030 Items[{Slot:0b}].components."minecraft:custom_data" unless data block 1028 150 1030 Items[1] run say RF_GROUP_MONITOR_CUT_NO_PAY
+expect RF_GROUP_MONITOR_CUT_NO_PAY$
+cmd setblock 1024 150 1025 refinedstorage:external_storage[facing=west]
+cmd data merge block 1024 150 1025 {refinedstorage_external:{priority:0,allow:0b,fuzzy:0b,insert:0b,extract:1b,signal:0b,filters:[]}}
+cmd execute if block 1025 150 1025 refinedstorage:creative_controller if block 1025 150 1026 refinedstorage:storage_monitor[facing=south] if block 1025 150 1024 refinedstorage:64b_fluid_storage_block if data block 1025 150 1026 {refinedstorage_storage_monitor:{fluid:{id:"minecraft:water",amount:1000L},fluid_edit:1b,redstone:0b}} if block 1023 150 1025 sophisticatedstorage:tank[form=bottom] if block 1023 151 1025 sophisticatedstorage:tank[form=top] if data block 1023 150 1025 {tankJoints:2b} if data block 1023 151 1025 {tankJoints:1b} unless data block 1023 150 1025 tankFluid.components unless data block 1023 151 1025 tankFluid.components if data block 1023 150 1025 tankFluid{id:"minecraft:water",amount:3000} if data block 1023 151 1025 tankFluid{id:"minecraft:water",amount:599} unless data block 1023 150 1025 "sophisticatedstorage:shared_bank" unless data block 1023 151 1025 "sophisticatedstorage:shared_bank" unless data block 1023 150 1025 "sophisticatedstorage:paired_bank_side" unless data block 1023 151 1025 "sophisticatedstorage:paired_bank_side" if data block 1025 150 1024 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:400L}] if data block 1025 150 1024 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:103L}] unless data block 1025 150 1024 refinedstorage_storage_block.fluids[{id:"minecraft:water"}].components unless data block 1025 150 1024 refinedstorage_storage_block.fluids[{id:"minecraft:lava"}].components unless data block 1025 150 1024 refinedstorage_storage_block.fluids[2] if data block 1025 150 1024 {refinedstorage_storage_policy:{extract_priority:1,insert_priority:0,access:0b,redstone:0b,allowlist:0b,fuzzy:0b,void_excess:0b}} if block 1024 150 1025 refinedstorage:external_storage[facing=west] if data block 1024 150 1025 {refinedstorage_external:{priority:0,allow:0b,fuzzy:0b,insert:0b,extract:1b,signal:0b}} if block 1033 150 1025 refinedstorage:creative_controller if block 1033 150 1026 refinedstorage:storage_monitor[facing=south] if block 1033 150 1024 refinedstorage:64b_fluid_storage_block if data block 1033 150 1026 {refinedstorage_storage_monitor:{fluid:{id:"minecraft:water",amount:1000L},fluid_edit:1b,redstone:0b}} if block 1031 150 1025 sophisticatedstorage:tank[form=bottom] if block 1031 151 1025 sophisticatedstorage:tank[form=top] if data block 1031 150 1025 {tankJoints:2b} if data block 1031 151 1025 {tankJoints:1b} unless data block 1031 150 1025 tankFluid.components unless data block 1031 151 1025 tankFluid.components if data block 1031 150 1025 tankFluid{id:"minecraft:water",amount:3000} if data block 1031 151 1025 tankFluid{id:"minecraft:water",amount:599} unless data block 1031 150 1025 "sophisticatedstorage:shared_bank" unless data block 1031 151 1025 "sophisticatedstorage:shared_bank" unless data block 1031 150 1025 "sophisticatedstorage:paired_bank_side" unless data block 1031 151 1025 "sophisticatedstorage:paired_bank_side" if data block 1033 150 1024 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:400L}] if data block 1033 150 1024 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:103L}] unless data block 1033 150 1024 refinedstorage_storage_block.fluids[{id:"minecraft:water"}].components unless data block 1033 150 1024 refinedstorage_storage_block.fluids[{id:"minecraft:lava"}].components unless data block 1033 150 1024 refinedstorage_storage_block.fluids[2] if data block 1033 150 1024 {refinedstorage_storage_policy:{extract_priority:1,insert_priority:0,access:0b,redstone:0b,allowlist:0b,fuzzy:0b,void_excess:0b}} if block 1032 150 1025 refinedstorage:external_storage[facing=west] if data block 1032 150 1025 {refinedstorage_external:{priority:0,allow:0b,fuzzy:0b,insert:0b,extract:1b,signal:0b}} if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:lava_bucket",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{GroupMonitorActor:9500}}}] if data entity TestClient Inventory[{Slot:-106b,id:"minecraft:bucket",count:3,components:{"minecraft:custom_data":{GroupMonitorPayer:9590}}}] unless data entity TestClient Inventory[{Slot:5b}].components."minecraft:custom_data" unless data entity TestClient Inventory[{Slot:6b}].components."minecraft:custom_data" unless data entity TestClient Inventory[4] unless entity @e[type=minecraft:item] if data block 1028 150 1030 Items[{Slot:0b,id:"minecraft:bucket",count:6}] unless data block 1028 150 1030 Items[{Slot:0b}].components."minecraft:custom_data" unless data block 1028 150 1030 Items[1] run say RF_GROUP_MONITOR_REPAIR_EXACT_PREIMAGE
+expect RF_GROUP_MONITOR_REPAIR_EXACT_PREIMAGE$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client look_at {"pos":[1025.5,150.5,1026.95]}
+client assert_result {"pointer":"/target/block_pos","equals":[1025,150,1026]}
+client-step 10 attack {"ticks":1}
+completed-clock
+tick 20
+completed-clock
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if block 1025 150 1025 refinedstorage:creative_controller if block 1025 150 1026 refinedstorage:storage_monitor[facing=south] if block 1025 150 1024 refinedstorage:64b_fluid_storage_block if data block 1025 150 1026 {refinedstorage_storage_monitor:{fluid:{id:"minecraft:water",amount:1000L},fluid_edit:1b,redstone:0b}} if block 1023 150 1025 sophisticatedstorage:tank[form=bottom] if block 1023 151 1025 sophisticatedstorage:tank[form=top] if data block 1023 150 1025 {tankJoints:2b} if data block 1023 151 1025 {tankJoints:1b} unless data block 1023 150 1025 tankFluid.components unless data block 1023 151 1025 tankFluid.components if data block 1023 150 1025 tankFluid{id:"minecraft:water",amount:2999} unless data block 1023 151 1025 tankFluid unless data block 1023 150 1025 "sophisticatedstorage:shared_bank" unless data block 1023 151 1025 "sophisticatedstorage:shared_bank" unless data block 1023 150 1025 "sophisticatedstorage:paired_bank_side" unless data block 1023 151 1025 "sophisticatedstorage:paired_bank_side" unless data block 1025 150 1024 refinedstorage_storage_block.fluids[{id:"minecraft:water"}] if data block 1025 150 1024 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:103L}] unless data block 1025 150 1024 refinedstorage_storage_block.fluids[{id:"minecraft:water"}].components unless data block 1025 150 1024 refinedstorage_storage_block.fluids[{id:"minecraft:lava"}].components unless data block 1025 150 1024 refinedstorage_storage_block.fluids[1] if data block 1025 150 1024 {refinedstorage_storage_policy:{extract_priority:1,insert_priority:0,access:0b,redstone:0b,allowlist:0b,fuzzy:0b,void_excess:0b}} if block 1024 150 1025 refinedstorage:external_storage[facing=west] if data block 1024 150 1025 {refinedstorage_external:{priority:0,allow:0b,fuzzy:0b,insert:0b,extract:1b,signal:0b}} if block 1033 150 1025 refinedstorage:creative_controller if block 1033 150 1026 refinedstorage:storage_monitor[facing=south] if block 1033 150 1024 refinedstorage:64b_fluid_storage_block if data block 1033 150 1026 {refinedstorage_storage_monitor:{fluid:{id:"minecraft:water",amount:1000L},fluid_edit:1b,redstone:0b}} if block 1031 150 1025 sophisticatedstorage:tank[form=bottom] if block 1031 151 1025 sophisticatedstorage:tank[form=top] if data block 1031 150 1025 {tankJoints:2b} if data block 1031 151 1025 {tankJoints:1b} unless data block 1031 150 1025 tankFluid.components unless data block 1031 151 1025 tankFluid.components if data block 1031 150 1025 tankFluid{id:"minecraft:water",amount:3000} if data block 1031 151 1025 tankFluid{id:"minecraft:water",amount:599} unless data block 1031 150 1025 "sophisticatedstorage:shared_bank" unless data block 1031 151 1025 "sophisticatedstorage:shared_bank" unless data block 1031 150 1025 "sophisticatedstorage:paired_bank_side" unless data block 1031 151 1025 "sophisticatedstorage:paired_bank_side" if data block 1033 150 1024 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:400L}] if data block 1033 150 1024 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:103L}] unless data block 1033 150 1024 refinedstorage_storage_block.fluids[{id:"minecraft:water"}].components unless data block 1033 150 1024 refinedstorage_storage_block.fluids[{id:"minecraft:lava"}].components unless data block 1033 150 1024 refinedstorage_storage_block.fluids[2] if data block 1033 150 1024 {refinedstorage_storage_policy:{extract_priority:1,insert_priority:0,access:0b,redstone:0b,allowlist:0b,fuzzy:0b,void_excess:0b}} if block 1032 150 1025 refinedstorage:external_storage[facing=west] if data block 1032 150 1025 {refinedstorage_external:{priority:0,allow:0b,fuzzy:0b,insert:0b,extract:1b,signal:0b}} if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:lava_bucket",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{GroupMonitorActor:9500}}}] if data entity TestClient Inventory[{Slot:-106b,id:"minecraft:bucket",count:2,components:{"minecraft:custom_data":{GroupMonitorPayer:9590}}}] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:water_bucket",count:1}] unless data entity TestClient Inventory[{Slot:5b}].components."minecraft:custom_data" unless data entity TestClient Inventory[{Slot:6b}].components."minecraft:custom_data" unless data entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data" unless data entity TestClient Inventory[5] unless entity @e[type=minecraft:item] if data block 1028 150 1030 Items[{Slot:0b,id:"minecraft:bucket",count:6}] unless data block 1028 150 1030 Items[{Slot:0b}].components."minecraft:custom_data" unless data block 1028 150 1030 Items[1] unless data entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data" run say RF_GROUP_MONITOR_A_ROOM_PAID_EXACT
+expect RF_GROUP_MONITOR_A_ROOM_PAID_EXACT$
+client assert_no_render_errors
+client disconnect
+restart
+completed-clock
+cmd forceload add 1020 1020 1038 1034
+tick 45
+completed-clock
+cmd execute if loaded 1020 149 1020 if loaded 1038 149 1034 if loaded 1020 155 1034 if loaded 1038 155 1020 run say RF_GROUP_MONITOR_LOADED_2
+expect RF_GROUP_MONITOR_LOADED_2$
+live 120000
+client reconnect {"timeout_ms":120000}
+freeze
+completed-clock
+client wait_resource_pack {"required":true,"timeout_ms":90000}
+client wait_chunks
+cmd data get entity TestClient UUID
+expect \[I; -?[0-9]+, -?[0-9]+, -?[0-9]+, -?[0-9]+\]
+cmd execute if block 1025 150 1025 refinedstorage:creative_controller if block 1025 150 1026 refinedstorage:storage_monitor[facing=south] if block 1025 150 1024 refinedstorage:64b_fluid_storage_block if data block 1025 150 1026 {refinedstorage_storage_monitor:{fluid:{id:"minecraft:water",amount:1000L},fluid_edit:1b,redstone:0b}} if block 1023 150 1025 sophisticatedstorage:tank[form=bottom] if block 1023 151 1025 sophisticatedstorage:tank[form=top] if data block 1023 150 1025 {tankJoints:2b} if data block 1023 151 1025 {tankJoints:1b} unless data block 1023 150 1025 tankFluid.components unless data block 1023 151 1025 tankFluid.components if data block 1023 150 1025 tankFluid{id:"minecraft:water",amount:2999} unless data block 1023 151 1025 tankFluid unless data block 1023 150 1025 "sophisticatedstorage:shared_bank" unless data block 1023 151 1025 "sophisticatedstorage:shared_bank" unless data block 1023 150 1025 "sophisticatedstorage:paired_bank_side" unless data block 1023 151 1025 "sophisticatedstorage:paired_bank_side" unless data block 1025 150 1024 refinedstorage_storage_block.fluids[{id:"minecraft:water"}] if data block 1025 150 1024 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:103L}] unless data block 1025 150 1024 refinedstorage_storage_block.fluids[{id:"minecraft:water"}].components unless data block 1025 150 1024 refinedstorage_storage_block.fluids[{id:"minecraft:lava"}].components unless data block 1025 150 1024 refinedstorage_storage_block.fluids[1] if data block 1025 150 1024 {refinedstorage_storage_policy:{extract_priority:1,insert_priority:0,access:0b,redstone:0b,allowlist:0b,fuzzy:0b,void_excess:0b}} if block 1024 150 1025 refinedstorage:external_storage[facing=west] if data block 1024 150 1025 {refinedstorage_external:{priority:0,allow:0b,fuzzy:0b,insert:0b,extract:1b,signal:0b}} if block 1033 150 1025 refinedstorage:creative_controller if block 1033 150 1026 refinedstorage:storage_monitor[facing=south] if block 1033 150 1024 refinedstorage:64b_fluid_storage_block if data block 1033 150 1026 {refinedstorage_storage_monitor:{fluid:{id:"minecraft:water",amount:1000L},fluid_edit:1b,redstone:0b}} if block 1031 150 1025 sophisticatedstorage:tank[form=bottom] if block 1031 151 1025 sophisticatedstorage:tank[form=top] if data block 1031 150 1025 {tankJoints:2b} if data block 1031 151 1025 {tankJoints:1b} unless data block 1031 150 1025 tankFluid.components unless data block 1031 151 1025 tankFluid.components if data block 1031 150 1025 tankFluid{id:"minecraft:water",amount:3000} if data block 1031 151 1025 tankFluid{id:"minecraft:water",amount:599} unless data block 1031 150 1025 "sophisticatedstorage:shared_bank" unless data block 1031 151 1025 "sophisticatedstorage:shared_bank" unless data block 1031 150 1025 "sophisticatedstorage:paired_bank_side" unless data block 1031 151 1025 "sophisticatedstorage:paired_bank_side" if data block 1033 150 1024 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:400L}] if data block 1033 150 1024 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:103L}] unless data block 1033 150 1024 refinedstorage_storage_block.fluids[{id:"minecraft:water"}].components unless data block 1033 150 1024 refinedstorage_storage_block.fluids[{id:"minecraft:lava"}].components unless data block 1033 150 1024 refinedstorage_storage_block.fluids[2] if data block 1033 150 1024 {refinedstorage_storage_policy:{extract_priority:1,insert_priority:0,access:0b,redstone:0b,allowlist:0b,fuzzy:0b,void_excess:0b}} if block 1032 150 1025 refinedstorage:external_storage[facing=west] if data block 1032 150 1025 {refinedstorage_external:{priority:0,allow:0b,fuzzy:0b,insert:0b,extract:1b,signal:0b}} if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:lava_bucket",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{GroupMonitorActor:9500}}}] if data entity TestClient Inventory[{Slot:-106b,id:"minecraft:bucket",count:2,components:{"minecraft:custom_data":{GroupMonitorPayer:9590}}}] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:water_bucket",count:1}] unless data entity TestClient Inventory[{Slot:5b}].components."minecraft:custom_data" unless data entity TestClient Inventory[{Slot:6b}].components."minecraft:custom_data" unless data entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data" unless data entity TestClient Inventory[5] unless entity @e[type=minecraft:item] if data block 1028 150 1030 Items[{Slot:0b,id:"minecraft:bucket",count:6}] unless data block 1028 150 1030 Items[{Slot:0b}].components."minecraft:custom_data" unless data block 1028 150 1030 Items[1] unless data entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data" run say RF_GROUP_MONITOR_A_PAID_COLD_AND_B_PREIMAGE
+expect RF_GROUP_MONITOR_A_PAID_COLD_AND_B_PREIMAGE$
+cmd tp TestClient 1028.5 150 1032.5 180 25
+expect Teleported TestClient
+client wait_position {"pos":[1028.5,150,1032.5],"tolerance":0.35}
+client wait_chunks
+client hotbar_select {"slot":8}
+client look_at {"pos":[1028.5,150.5,1030.95]}
+client assert_result {"pointer":"/target/block_pos","equals":[1028,150,1030]}
+client-step 12 use {"ticks":1}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/slots/62/index","equals":62}
+client read_screen
+client assert_result {"pointer":"/slots/54/count","equals":1}
+client assert_result {"pointer":"/slots/54/item","equals":"minecraft:water_bucket"}
+client-step 12 slot_click {"slot":54,"button":0,"mode":"quick_move"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/slots/54/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/59/count","equals":1}
+client assert_result {"pointer":"/slots/59/item","equals":"minecraft:water_bucket"}
+client-step 12 slot_click {"slot":59,"button":0,"mode":"quick_move"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/slots/59/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/60/count","equals":1}
+client assert_result {"pointer":"/slots/60/item","equals":"minecraft:lava_bucket"}
+client-step 12 slot_click {"slot":60,"button":0,"mode":"quick_move"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/slots/60/count","equals":0}
+client-step 8 close_screen
+completed-clock
+cmd execute if data block 1028 150 1030 Items[{Slot:0b,id:"minecraft:bucket",count:6}] unless data block 1028 150 1030 Items[{Slot:0b}].components."minecraft:custom_data" if data block 1028 150 1030 Items[{Slot:1b,id:"minecraft:water_bucket",count:1}] unless data block 1028 150 1030 Items[{Slot:1b}].components."minecraft:custom_data" if data block 1028 150 1030 Items[{Slot:2b,id:"minecraft:water_bucket",count:1}] unless data block 1028 150 1030 Items[{Slot:2b}].components."minecraft:custom_data" if data block 1028 150 1030 Items[{Slot:3b,id:"minecraft:lava_bucket",count:1}] unless data block 1028 150 1030 Items[{Slot:3b}].components."minecraft:custom_data" unless data block 1028 150 1030 Items[4] if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{GroupMonitorActor:9500}}}] if data entity TestClient Inventory[{Slot:-106b,id:"minecraft:bucket",count:2,components:{"minecraft:custom_data":{GroupMonitorPayer:9590}}}] unless data entity TestClient Inventory[2] unless entity @e[type=minecraft:item] if block 1025 150 1025 refinedstorage:creative_controller if block 1025 150 1026 refinedstorage:storage_monitor[facing=south] if block 1025 150 1024 refinedstorage:64b_fluid_storage_block if data block 1025 150 1026 {refinedstorage_storage_monitor:{fluid:{id:"minecraft:water",amount:1000L},fluid_edit:1b,redstone:0b}} if block 1023 150 1025 sophisticatedstorage:tank[form=bottom] if block 1023 151 1025 sophisticatedstorage:tank[form=top] if data block 1023 150 1025 {tankJoints:2b} if data block 1023 151 1025 {tankJoints:1b} unless data block 1023 150 1025 tankFluid.components unless data block 1023 151 1025 tankFluid.components if data block 1023 150 1025 tankFluid{id:"minecraft:water",amount:2999} unless data block 1023 151 1025 tankFluid unless data block 1023 150 1025 "sophisticatedstorage:shared_bank" unless data block 1023 151 1025 "sophisticatedstorage:shared_bank" unless data block 1023 150 1025 "sophisticatedstorage:paired_bank_side" unless data block 1023 151 1025 "sophisticatedstorage:paired_bank_side" unless data block 1025 150 1024 refinedstorage_storage_block.fluids[{id:"minecraft:water"}] if data block 1025 150 1024 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:103L}] unless data block 1025 150 1024 refinedstorage_storage_block.fluids[{id:"minecraft:water"}].components unless data block 1025 150 1024 refinedstorage_storage_block.fluids[{id:"minecraft:lava"}].components unless data block 1025 150 1024 refinedstorage_storage_block.fluids[1] if data block 1025 150 1024 {refinedstorage_storage_policy:{extract_priority:1,insert_priority:0,access:0b,redstone:0b,allowlist:0b,fuzzy:0b,void_excess:0b}} if block 1024 150 1025 refinedstorage:external_storage[facing=west] if data block 1024 150 1025 {refinedstorage_external:{priority:0,allow:0b,fuzzy:0b,insert:0b,extract:1b,signal:0b}} if block 1033 150 1025 refinedstorage:creative_controller if block 1033 150 1026 refinedstorage:storage_monitor[facing=south] if block 1033 150 1024 refinedstorage:64b_fluid_storage_block if data block 1033 150 1026 {refinedstorage_storage_monitor:{fluid:{id:"minecraft:water",amount:1000L},fluid_edit:1b,redstone:0b}} if block 1031 150 1025 sophisticatedstorage:tank[form=bottom] if block 1031 151 1025 sophisticatedstorage:tank[form=top] if data block 1031 150 1025 {tankJoints:2b} if data block 1031 151 1025 {tankJoints:1b} unless data block 1031 150 1025 tankFluid.components unless data block 1031 151 1025 tankFluid.components if data block 1031 150 1025 tankFluid{id:"minecraft:water",amount:3000} if data block 1031 151 1025 tankFluid{id:"minecraft:water",amount:599} unless data block 1031 150 1025 "sophisticatedstorage:shared_bank" unless data block 1031 151 1025 "sophisticatedstorage:shared_bank" unless data block 1031 150 1025 "sophisticatedstorage:paired_bank_side" unless data block 1031 151 1025 "sophisticatedstorage:paired_bank_side" if data block 1033 150 1024 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:400L}] if data block 1033 150 1024 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:103L}] unless data block 1033 150 1024 refinedstorage_storage_block.fluids[{id:"minecraft:water"}].components unless data block 1033 150 1024 refinedstorage_storage_block.fluids[{id:"minecraft:lava"}].components unless data block 1033 150 1024 refinedstorage_storage_block.fluids[2] if data block 1033 150 1024 {refinedstorage_storage_policy:{extract_priority:1,insert_priority:0,access:0b,redstone:0b,allowlist:0b,fuzzy:0b,void_excess:0b}} if block 1032 150 1025 refinedstorage:external_storage[facing=west] if data block 1032 150 1025 {refinedstorage_external:{priority:0,allow:0b,fuzzy:0b,insert:0b,extract:1b,signal:0b}} run say RF_GROUP_MONITOR_FIRST_RESULT_AND_SAMPLES_PHYSICAL_CHEST
+expect RF_GROUP_MONITOR_FIRST_RESULT_AND_SAMPLES_PHYSICAL_CHEST$
+cmd give TestClient minecraft:cobblestone 2240
+cmd clear TestClient minecraft:cobblestone 0
+expect Found 2240 matching item
+cmd execute if block 1025 150 1025 refinedstorage:creative_controller if block 1025 150 1026 refinedstorage:storage_monitor[facing=south] if block 1025 150 1024 refinedstorage:64b_fluid_storage_block if data block 1025 150 1026 {refinedstorage_storage_monitor:{fluid:{id:"minecraft:water",amount:1000L},fluid_edit:1b,redstone:0b}} if block 1023 150 1025 sophisticatedstorage:tank[form=bottom] if block 1023 151 1025 sophisticatedstorage:tank[form=top] if data block 1023 150 1025 {tankJoints:2b} if data block 1023 151 1025 {tankJoints:1b} unless data block 1023 150 1025 tankFluid.components unless data block 1023 151 1025 tankFluid.components if data block 1023 150 1025 tankFluid{id:"minecraft:water",amount:2999} unless data block 1023 151 1025 tankFluid unless data block 1023 150 1025 "sophisticatedstorage:shared_bank" unless data block 1023 151 1025 "sophisticatedstorage:shared_bank" unless data block 1023 150 1025 "sophisticatedstorage:paired_bank_side" unless data block 1023 151 1025 "sophisticatedstorage:paired_bank_side" unless data block 1025 150 1024 refinedstorage_storage_block.fluids[{id:"minecraft:water"}] if data block 1025 150 1024 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:103L}] unless data block 1025 150 1024 refinedstorage_storage_block.fluids[{id:"minecraft:water"}].components unless data block 1025 150 1024 refinedstorage_storage_block.fluids[{id:"minecraft:lava"}].components unless data block 1025 150 1024 refinedstorage_storage_block.fluids[1] if data block 1025 150 1024 {refinedstorage_storage_policy:{extract_priority:1,insert_priority:0,access:0b,redstone:0b,allowlist:0b,fuzzy:0b,void_excess:0b}} if block 1024 150 1025 refinedstorage:external_storage[facing=west] if data block 1024 150 1025 {refinedstorage_external:{priority:0,allow:0b,fuzzy:0b,insert:0b,extract:1b,signal:0b}} if block 1033 150 1025 refinedstorage:creative_controller if block 1033 150 1026 refinedstorage:storage_monitor[facing=south] if block 1033 150 1024 refinedstorage:64b_fluid_storage_block if data block 1033 150 1026 {refinedstorage_storage_monitor:{fluid:{id:"minecraft:water",amount:1000L},fluid_edit:1b,redstone:0b}} if block 1031 150 1025 sophisticatedstorage:tank[form=bottom] if block 1031 151 1025 sophisticatedstorage:tank[form=top] if data block 1031 150 1025 {tankJoints:2b} if data block 1031 151 1025 {tankJoints:1b} unless data block 1031 150 1025 tankFluid.components unless data block 1031 151 1025 tankFluid.components if data block 1031 150 1025 tankFluid{id:"minecraft:water",amount:3000} if data block 1031 151 1025 tankFluid{id:"minecraft:water",amount:599} unless data block 1031 150 1025 "sophisticatedstorage:shared_bank" unless data block 1031 151 1025 "sophisticatedstorage:shared_bank" unless data block 1031 150 1025 "sophisticatedstorage:paired_bank_side" unless data block 1031 151 1025 "sophisticatedstorage:paired_bank_side" if data block 1033 150 1024 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:400L}] if data block 1033 150 1024 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:103L}] unless data block 1033 150 1024 refinedstorage_storage_block.fluids[{id:"minecraft:water"}].components unless data block 1033 150 1024 refinedstorage_storage_block.fluids[{id:"minecraft:lava"}].components unless data block 1033 150 1024 refinedstorage_storage_block.fluids[2] if data block 1033 150 1024 {refinedstorage_storage_policy:{extract_priority:1,insert_priority:0,access:0b,redstone:0b,allowlist:0b,fuzzy:0b,void_excess:0b}} if block 1032 150 1025 refinedstorage:external_storage[facing=west] if data block 1032 150 1025 {refinedstorage_external:{priority:0,allow:0b,fuzzy:0b,insert:0b,extract:1b,signal:0b}} if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{GroupMonitorActor:9500}}}] if data entity TestClient Inventory[{Slot:-106b,id:"minecraft:bucket",count:2,components:{"minecraft:custom_data":{GroupMonitorPayer:9590}}}] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:9b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:10b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:11b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:12b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:13b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:14b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:15b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:16b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:17b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:18b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:19b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:20b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:21b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:22b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:23b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:24b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:25b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:26b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:27b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:28b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:29b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:30b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:31b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:32b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:33b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:34b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:35b,id:"minecraft:cobblestone",count:64}] unless data entity TestClient Inventory[37] unless entity @e[type=minecraft:item] if data block 1028 150 1030 Items[{Slot:0b,id:"minecraft:bucket",count:6}] unless data block 1028 150 1030 Items[{Slot:0b}].components."minecraft:custom_data" if data block 1028 150 1030 Items[{Slot:1b,id:"minecraft:water_bucket",count:1}] unless data block 1028 150 1030 Items[{Slot:1b}].components."minecraft:custom_data" if data block 1028 150 1030 Items[{Slot:2b,id:"minecraft:water_bucket",count:1}] unless data block 1028 150 1030 Items[{Slot:2b}].components."minecraft:custom_data" if data block 1028 150 1030 Items[{Slot:3b,id:"minecraft:lava_bucket",count:1}] unless data block 1028 150 1030 Items[{Slot:3b}].components."minecraft:custom_data" unless data block 1028 150 1030 Items[4] run say RF_GROUP_MONITOR_B_FULL_EXACT_PAYER
+expect RF_GROUP_MONITOR_B_FULL_EXACT_PAYER$
+cmd tp TestClient 1033.5 150 1028.5 180 25
+expect Teleported TestClient
+client wait_position {"pos":[1033.5,150,1028.5],"tolerance":0.35}
+client wait_chunks
+client hotbar_select {"slot":8}
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client look_at {"pos":[1033.5,150.5,1026.95]}
+client assert_result {"pointer":"/target/block_pos","equals":[1033,150,1026]}
+client-step 10 attack {"ticks":1}
+completed-clock
+tick 20
+completed-clock
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if block 1025 150 1025 refinedstorage:creative_controller if block 1025 150 1026 refinedstorage:storage_monitor[facing=south] if block 1025 150 1024 refinedstorage:64b_fluid_storage_block if data block 1025 150 1026 {refinedstorage_storage_monitor:{fluid:{id:"minecraft:water",amount:1000L},fluid_edit:1b,redstone:0b}} if block 1023 150 1025 sophisticatedstorage:tank[form=bottom] if block 1023 151 1025 sophisticatedstorage:tank[form=top] if data block 1023 150 1025 {tankJoints:2b} if data block 1023 151 1025 {tankJoints:1b} unless data block 1023 150 1025 tankFluid.components unless data block 1023 151 1025 tankFluid.components if data block 1023 150 1025 tankFluid{id:"minecraft:water",amount:2999} unless data block 1023 151 1025 tankFluid unless data block 1023 150 1025 "sophisticatedstorage:shared_bank" unless data block 1023 151 1025 "sophisticatedstorage:shared_bank" unless data block 1023 150 1025 "sophisticatedstorage:paired_bank_side" unless data block 1023 151 1025 "sophisticatedstorage:paired_bank_side" unless data block 1025 150 1024 refinedstorage_storage_block.fluids[{id:"minecraft:water"}] if data block 1025 150 1024 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:103L}] unless data block 1025 150 1024 refinedstorage_storage_block.fluids[{id:"minecraft:water"}].components unless data block 1025 150 1024 refinedstorage_storage_block.fluids[{id:"minecraft:lava"}].components unless data block 1025 150 1024 refinedstorage_storage_block.fluids[1] if data block 1025 150 1024 {refinedstorage_storage_policy:{extract_priority:1,insert_priority:0,access:0b,redstone:0b,allowlist:0b,fuzzy:0b,void_excess:0b}} if block 1024 150 1025 refinedstorage:external_storage[facing=west] if data block 1024 150 1025 {refinedstorage_external:{priority:0,allow:0b,fuzzy:0b,insert:0b,extract:1b,signal:0b}} if block 1033 150 1025 refinedstorage:creative_controller if block 1033 150 1026 refinedstorage:storage_monitor[facing=south] if block 1033 150 1024 refinedstorage:64b_fluid_storage_block if data block 1033 150 1026 {refinedstorage_storage_monitor:{fluid:{id:"minecraft:water",amount:1000L},fluid_edit:1b,redstone:0b}} if block 1031 150 1025 sophisticatedstorage:tank[form=bottom] if block 1031 151 1025 sophisticatedstorage:tank[form=top] if data block 1031 150 1025 {tankJoints:2b} if data block 1031 151 1025 {tankJoints:1b} unless data block 1031 150 1025 tankFluid.components unless data block 1031 151 1025 tankFluid.components if data block 1031 150 1025 tankFluid{id:"minecraft:water",amount:2999} unless data block 1031 151 1025 tankFluid unless data block 1031 150 1025 "sophisticatedstorage:shared_bank" unless data block 1031 151 1025 "sophisticatedstorage:shared_bank" unless data block 1031 150 1025 "sophisticatedstorage:paired_bank_side" unless data block 1031 151 1025 "sophisticatedstorage:paired_bank_side" unless data block 1033 150 1024 refinedstorage_storage_block.fluids[{id:"minecraft:water"}] if data block 1033 150 1024 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:103L}] unless data block 1033 150 1024 refinedstorage_storage_block.fluids[{id:"minecraft:water"}].components unless data block 1033 150 1024 refinedstorage_storage_block.fluids[{id:"minecraft:lava"}].components unless data block 1033 150 1024 refinedstorage_storage_block.fluids[1] if data block 1033 150 1024 {refinedstorage_storage_policy:{extract_priority:1,insert_priority:0,access:0b,redstone:0b,allowlist:0b,fuzzy:0b,void_excess:0b}} if block 1032 150 1025 refinedstorage:external_storage[facing=west] if data block 1032 150 1025 {refinedstorage_external:{priority:0,allow:0b,fuzzy:0b,insert:0b,extract:1b,signal:0b}} if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{GroupMonitorActor:9500}}}] if data entity TestClient Inventory[{Slot:-106b,id:"minecraft:bucket",count:1,components:{"minecraft:custom_data":{GroupMonitorPayer:9590}}}] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:9b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:10b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:11b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:12b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:13b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:14b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:15b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:16b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:17b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:18b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:19b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:20b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:21b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:22b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:23b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:24b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:25b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:26b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:27b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:28b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:29b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:30b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:31b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:32b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:33b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:34b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:35b,id:"minecraft:cobblestone",count:64}] unless data entity TestClient Inventory[37] if data block 1028 150 1030 Items[{Slot:0b,id:"minecraft:bucket",count:6}] unless data block 1028 150 1030 Items[{Slot:0b}].components."minecraft:custom_data" if data block 1028 150 1030 Items[{Slot:1b,id:"minecraft:water_bucket",count:1}] unless data block 1028 150 1030 Items[{Slot:1b}].components."minecraft:custom_data" if data block 1028 150 1030 Items[{Slot:2b,id:"minecraft:water_bucket",count:1}] unless data block 1028 150 1030 Items[{Slot:2b}].components."minecraft:custom_data" if data block 1028 150 1030 Items[{Slot:3b,id:"minecraft:lava_bucket",count:1}] unless data block 1028 150 1030 Items[{Slot:3b}].components."minecraft:custom_data" unless data block 1028 150 1030 Items[4] if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:water_bucket",count:1}}] run say RF_GROUP_MONITOR_B_OVERFLOW_WARM_EXACT
+expect RF_GROUP_MONITOR_B_OVERFLOW_WARM_EXACT$
+cmd execute if entity @e[type=minecraft:item]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:water_bucket",count:1}},limit=1] UUID
+expect \[I; -?[0-9]+, -?[0-9]+, -?[0-9]+, -?[0-9]+\]
+client assert_no_render_errors
+client disconnect
+restart
+completed-clock
+cmd forceload add 1020 1020 1038 1034
+tick 45
+completed-clock
+cmd execute if loaded 1020 149 1020 if loaded 1038 149 1034 if loaded 1020 155 1034 if loaded 1038 155 1020 run say RF_GROUP_MONITOR_LOADED_3
+expect RF_GROUP_MONITOR_LOADED_3$
+live 120000
+client reconnect {"timeout_ms":120000}
+freeze
+completed-clock
+client wait_resource_pack {"required":true,"timeout_ms":90000}
+client wait_chunks
+cmd data get entity TestClient UUID
+expect \[I; -?[0-9]+, -?[0-9]+, -?[0-9]+, -?[0-9]+\]
+cmd execute if block 1025 150 1025 refinedstorage:creative_controller if block 1025 150 1026 refinedstorage:storage_monitor[facing=south] if block 1025 150 1024 refinedstorage:64b_fluid_storage_block if data block 1025 150 1026 {refinedstorage_storage_monitor:{fluid:{id:"minecraft:water",amount:1000L},fluid_edit:1b,redstone:0b}} if block 1023 150 1025 sophisticatedstorage:tank[form=bottom] if block 1023 151 1025 sophisticatedstorage:tank[form=top] if data block 1023 150 1025 {tankJoints:2b} if data block 1023 151 1025 {tankJoints:1b} unless data block 1023 150 1025 tankFluid.components unless data block 1023 151 1025 tankFluid.components if data block 1023 150 1025 tankFluid{id:"minecraft:water",amount:2999} unless data block 1023 151 1025 tankFluid unless data block 1023 150 1025 "sophisticatedstorage:shared_bank" unless data block 1023 151 1025 "sophisticatedstorage:shared_bank" unless data block 1023 150 1025 "sophisticatedstorage:paired_bank_side" unless data block 1023 151 1025 "sophisticatedstorage:paired_bank_side" unless data block 1025 150 1024 refinedstorage_storage_block.fluids[{id:"minecraft:water"}] if data block 1025 150 1024 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:103L}] unless data block 1025 150 1024 refinedstorage_storage_block.fluids[{id:"minecraft:water"}].components unless data block 1025 150 1024 refinedstorage_storage_block.fluids[{id:"minecraft:lava"}].components unless data block 1025 150 1024 refinedstorage_storage_block.fluids[1] if data block 1025 150 1024 {refinedstorage_storage_policy:{extract_priority:1,insert_priority:0,access:0b,redstone:0b,allowlist:0b,fuzzy:0b,void_excess:0b}} if block 1024 150 1025 refinedstorage:external_storage[facing=west] if data block 1024 150 1025 {refinedstorage_external:{priority:0,allow:0b,fuzzy:0b,insert:0b,extract:1b,signal:0b}} if block 1033 150 1025 refinedstorage:creative_controller if block 1033 150 1026 refinedstorage:storage_monitor[facing=south] if block 1033 150 1024 refinedstorage:64b_fluid_storage_block if data block 1033 150 1026 {refinedstorage_storage_monitor:{fluid:{id:"minecraft:water",amount:1000L},fluid_edit:1b,redstone:0b}} if block 1031 150 1025 sophisticatedstorage:tank[form=bottom] if block 1031 151 1025 sophisticatedstorage:tank[form=top] if data block 1031 150 1025 {tankJoints:2b} if data block 1031 151 1025 {tankJoints:1b} unless data block 1031 150 1025 tankFluid.components unless data block 1031 151 1025 tankFluid.components if data block 1031 150 1025 tankFluid{id:"minecraft:water",amount:2999} unless data block 1031 151 1025 tankFluid unless data block 1031 150 1025 "sophisticatedstorage:shared_bank" unless data block 1031 151 1025 "sophisticatedstorage:shared_bank" unless data block 1031 150 1025 "sophisticatedstorage:paired_bank_side" unless data block 1031 151 1025 "sophisticatedstorage:paired_bank_side" unless data block 1033 150 1024 refinedstorage_storage_block.fluids[{id:"minecraft:water"}] if data block 1033 150 1024 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:103L}] unless data block 1033 150 1024 refinedstorage_storage_block.fluids[{id:"minecraft:water"}].components unless data block 1033 150 1024 refinedstorage_storage_block.fluids[{id:"minecraft:lava"}].components unless data block 1033 150 1024 refinedstorage_storage_block.fluids[1] if data block 1033 150 1024 {refinedstorage_storage_policy:{extract_priority:1,insert_priority:0,access:0b,redstone:0b,allowlist:0b,fuzzy:0b,void_excess:0b}} if block 1032 150 1025 refinedstorage:external_storage[facing=west] if data block 1032 150 1025 {refinedstorage_external:{priority:0,allow:0b,fuzzy:0b,insert:0b,extract:1b,signal:0b}} if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{GroupMonitorActor:9500}}}] if data entity TestClient Inventory[{Slot:-106b,id:"minecraft:bucket",count:1,components:{"minecraft:custom_data":{GroupMonitorPayer:9590}}}] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:9b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:10b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:11b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:12b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:13b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:14b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:15b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:16b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:17b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:18b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:19b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:20b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:21b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:22b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:23b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:24b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:25b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:26b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:27b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:28b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:29b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:30b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:31b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:32b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:33b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:34b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:35b,id:"minecraft:cobblestone",count:64}] unless data entity TestClient Inventory[37] if data block 1028 150 1030 Items[{Slot:0b,id:"minecraft:bucket",count:6}] unless data block 1028 150 1030 Items[{Slot:0b}].components."minecraft:custom_data" if data block 1028 150 1030 Items[{Slot:1b,id:"minecraft:water_bucket",count:1}] unless data block 1028 150 1030 Items[{Slot:1b}].components."minecraft:custom_data" if data block 1028 150 1030 Items[{Slot:2b,id:"minecraft:water_bucket",count:1}] unless data block 1028 150 1030 Items[{Slot:2b}].components."minecraft:custom_data" if data block 1028 150 1030 Items[{Slot:3b,id:"minecraft:lava_bucket",count:1}] unless data block 1028 150 1030 Items[{Slot:3b}].components."minecraft:custom_data" unless data block 1028 150 1030 Items[4] if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:water_bucket",count:1}}] run say RF_GROUP_MONITOR_B_OVERFLOW_COLD_EXACT
+expect RF_GROUP_MONITOR_B_OVERFLOW_COLD_EXACT$
+cmd execute if entity @e[type=minecraft:item]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:water_bucket",count:1}},limit=1] UUID
+expect \[I; -?[0-9]+, -?[0-9]+, -?[0-9]+, -?[0-9]+\]
+tick 50
+completed-clock
+cmd execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:water_bucket",count:1},OnGround:1b,PickupDelay:0s}]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @e[type=minecraft:item]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:water_bucket",count:1}},limit=1] UUID
+expect \[I; -?[0-9]+, -?[0-9]+, -?[0-9]+, -?[0-9]+\]
+cmd clear TestClient minecraft:cobblestone 64
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{GroupMonitorActor:9500}}}] if data entity TestClient Inventory[{Slot:-106b,id:"minecraft:bucket",count:1,components:{"minecraft:custom_data":{GroupMonitorPayer:9590}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:9b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:10b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:11b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:12b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:13b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:14b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:15b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:16b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:17b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:18b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:19b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:20b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:21b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:22b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:23b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:24b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:25b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:26b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:27b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:28b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:29b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:30b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:31b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:32b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:33b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:34b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:35b,id:"minecraft:cobblestone",count:64}] unless data entity TestClient Inventory[36] unless data entity TestClient Inventory[{Slot:0b}] if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:water_bucket",count:1}}] run say RF_GROUP_MONITOR_REAL_PICKUP_SLOT_CLEAR
+expect RF_GROUP_MONITOR_REAL_PICKUP_SLOT_CLEAR$
+cmd tp TestClient @e[type=minecraft:item,nbt={Item:{id:"minecraft:water_bucket",count:1}},limit=1]
+expect Teleported TestClient to Item
+client-step 30 wait_ticks {"ticks":20}
+completed-clock
+cmd execute if block 1025 150 1025 refinedstorage:creative_controller if block 1025 150 1026 refinedstorage:storage_monitor[facing=south] if block 1025 150 1024 refinedstorage:64b_fluid_storage_block if data block 1025 150 1026 {refinedstorage_storage_monitor:{fluid:{id:"minecraft:water",amount:1000L},fluid_edit:1b,redstone:0b}} if block 1023 150 1025 sophisticatedstorage:tank[form=bottom] if block 1023 151 1025 sophisticatedstorage:tank[form=top] if data block 1023 150 1025 {tankJoints:2b} if data block 1023 151 1025 {tankJoints:1b} unless data block 1023 150 1025 tankFluid.components unless data block 1023 151 1025 tankFluid.components if data block 1023 150 1025 tankFluid{id:"minecraft:water",amount:2999} unless data block 1023 151 1025 tankFluid unless data block 1023 150 1025 "sophisticatedstorage:shared_bank" unless data block 1023 151 1025 "sophisticatedstorage:shared_bank" unless data block 1023 150 1025 "sophisticatedstorage:paired_bank_side" unless data block 1023 151 1025 "sophisticatedstorage:paired_bank_side" unless data block 1025 150 1024 refinedstorage_storage_block.fluids[{id:"minecraft:water"}] if data block 1025 150 1024 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:103L}] unless data block 1025 150 1024 refinedstorage_storage_block.fluids[{id:"minecraft:water"}].components unless data block 1025 150 1024 refinedstorage_storage_block.fluids[{id:"minecraft:lava"}].components unless data block 1025 150 1024 refinedstorage_storage_block.fluids[1] if data block 1025 150 1024 {refinedstorage_storage_policy:{extract_priority:1,insert_priority:0,access:0b,redstone:0b,allowlist:0b,fuzzy:0b,void_excess:0b}} if block 1024 150 1025 refinedstorage:external_storage[facing=west] if data block 1024 150 1025 {refinedstorage_external:{priority:0,allow:0b,fuzzy:0b,insert:0b,extract:1b,signal:0b}} if block 1033 150 1025 refinedstorage:creative_controller if block 1033 150 1026 refinedstorage:storage_monitor[facing=south] if block 1033 150 1024 refinedstorage:64b_fluid_storage_block if data block 1033 150 1026 {refinedstorage_storage_monitor:{fluid:{id:"minecraft:water",amount:1000L},fluid_edit:1b,redstone:0b}} if block 1031 150 1025 sophisticatedstorage:tank[form=bottom] if block 1031 151 1025 sophisticatedstorage:tank[form=top] if data block 1031 150 1025 {tankJoints:2b} if data block 1031 151 1025 {tankJoints:1b} unless data block 1031 150 1025 tankFluid.components unless data block 1031 151 1025 tankFluid.components if data block 1031 150 1025 tankFluid{id:"minecraft:water",amount:2999} unless data block 1031 151 1025 tankFluid unless data block 1031 150 1025 "sophisticatedstorage:shared_bank" unless data block 1031 151 1025 "sophisticatedstorage:shared_bank" unless data block 1031 150 1025 "sophisticatedstorage:paired_bank_side" unless data block 1031 151 1025 "sophisticatedstorage:paired_bank_side" unless data block 1033 150 1024 refinedstorage_storage_block.fluids[{id:"minecraft:water"}] if data block 1033 150 1024 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:103L}] unless data block 1033 150 1024 refinedstorage_storage_block.fluids[{id:"minecraft:water"}].components unless data block 1033 150 1024 refinedstorage_storage_block.fluids[{id:"minecraft:lava"}].components unless data block 1033 150 1024 refinedstorage_storage_block.fluids[1] if data block 1033 150 1024 {refinedstorage_storage_policy:{extract_priority:1,insert_priority:0,access:0b,redstone:0b,allowlist:0b,fuzzy:0b,void_excess:0b}} if block 1032 150 1025 refinedstorage:external_storage[facing=west] if data block 1032 150 1025 {refinedstorage_external:{priority:0,allow:0b,fuzzy:0b,insert:0b,extract:1b,signal:0b}} if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{GroupMonitorActor:9500}}}] if data entity TestClient Inventory[{Slot:-106b,id:"minecraft:bucket",count:1,components:{"minecraft:custom_data":{GroupMonitorPayer:9590}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:9b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:10b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:11b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:12b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:13b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:14b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:15b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:16b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:17b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:18b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:19b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:20b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:21b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:22b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:23b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:24b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:25b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:26b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:27b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:28b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:29b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:30b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:31b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:32b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:33b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:34b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:35b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:water_bucket",count:1}] unless data entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data" unless data entity TestClient Inventory[37] unless entity @e[type=minecraft:item] if data block 1028 150 1030 Items[{Slot:0b,id:"minecraft:bucket",count:6}] unless data block 1028 150 1030 Items[{Slot:0b}].components."minecraft:custom_data" if data block 1028 150 1030 Items[{Slot:1b,id:"minecraft:water_bucket",count:1}] unless data block 1028 150 1030 Items[{Slot:1b}].components."minecraft:custom_data" if data block 1028 150 1030 Items[{Slot:2b,id:"minecraft:water_bucket",count:1}] unless data block 1028 150 1030 Items[{Slot:2b}].components."minecraft:custom_data" if data block 1028 150 1030 Items[{Slot:3b,id:"minecraft:lava_bucket",count:1}] unless data block 1028 150 1030 Items[{Slot:3b}].components."minecraft:custom_data" unless data block 1028 150 1030 Items[4] unless data entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data" run say RF_GROUP_MONITOR_B_PHYSICAL_PICKUP_NO_COPY
+expect RF_GROUP_MONITOR_B_PHYSICAL_PICKUP_NO_COPY$
+client assert_no_render_errors
+client disconnect
+restart
+completed-clock
+cmd forceload add 1020 1020 1038 1034
+tick 45
+completed-clock
+cmd execute if loaded 1020 149 1020 if loaded 1038 149 1034 if loaded 1020 155 1034 if loaded 1038 155 1020 run say RF_GROUP_MONITOR_LOADED_4
+expect RF_GROUP_MONITOR_LOADED_4$
+live 120000
+client reconnect {"timeout_ms":120000}
+freeze
+completed-clock
+client wait_resource_pack {"required":true,"timeout_ms":90000}
+client wait_chunks
+cmd data get entity TestClient UUID
+expect \[I; -?[0-9]+, -?[0-9]+, -?[0-9]+, -?[0-9]+\]
+cmd execute if block 1025 150 1025 refinedstorage:creative_controller if block 1025 150 1026 refinedstorage:storage_monitor[facing=south] if block 1025 150 1024 refinedstorage:64b_fluid_storage_block if data block 1025 150 1026 {refinedstorage_storage_monitor:{fluid:{id:"minecraft:water",amount:1000L},fluid_edit:1b,redstone:0b}} if block 1023 150 1025 sophisticatedstorage:tank[form=bottom] if block 1023 151 1025 sophisticatedstorage:tank[form=top] if data block 1023 150 1025 {tankJoints:2b} if data block 1023 151 1025 {tankJoints:1b} unless data block 1023 150 1025 tankFluid.components unless data block 1023 151 1025 tankFluid.components if data block 1023 150 1025 tankFluid{id:"minecraft:water",amount:2999} unless data block 1023 151 1025 tankFluid unless data block 1023 150 1025 "sophisticatedstorage:shared_bank" unless data block 1023 151 1025 "sophisticatedstorage:shared_bank" unless data block 1023 150 1025 "sophisticatedstorage:paired_bank_side" unless data block 1023 151 1025 "sophisticatedstorage:paired_bank_side" unless data block 1025 150 1024 refinedstorage_storage_block.fluids[{id:"minecraft:water"}] if data block 1025 150 1024 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:103L}] unless data block 1025 150 1024 refinedstorage_storage_block.fluids[{id:"minecraft:water"}].components unless data block 1025 150 1024 refinedstorage_storage_block.fluids[{id:"minecraft:lava"}].components unless data block 1025 150 1024 refinedstorage_storage_block.fluids[1] if data block 1025 150 1024 {refinedstorage_storage_policy:{extract_priority:1,insert_priority:0,access:0b,redstone:0b,allowlist:0b,fuzzy:0b,void_excess:0b}} if block 1024 150 1025 refinedstorage:external_storage[facing=west] if data block 1024 150 1025 {refinedstorage_external:{priority:0,allow:0b,fuzzy:0b,insert:0b,extract:1b,signal:0b}} if block 1033 150 1025 refinedstorage:creative_controller if block 1033 150 1026 refinedstorage:storage_monitor[facing=south] if block 1033 150 1024 refinedstorage:64b_fluid_storage_block if data block 1033 150 1026 {refinedstorage_storage_monitor:{fluid:{id:"minecraft:water",amount:1000L},fluid_edit:1b,redstone:0b}} if block 1031 150 1025 sophisticatedstorage:tank[form=bottom] if block 1031 151 1025 sophisticatedstorage:tank[form=top] if data block 1031 150 1025 {tankJoints:2b} if data block 1031 151 1025 {tankJoints:1b} unless data block 1031 150 1025 tankFluid.components unless data block 1031 151 1025 tankFluid.components if data block 1031 150 1025 tankFluid{id:"minecraft:water",amount:2999} unless data block 1031 151 1025 tankFluid unless data block 1031 150 1025 "sophisticatedstorage:shared_bank" unless data block 1031 151 1025 "sophisticatedstorage:shared_bank" unless data block 1031 150 1025 "sophisticatedstorage:paired_bank_side" unless data block 1031 151 1025 "sophisticatedstorage:paired_bank_side" unless data block 1033 150 1024 refinedstorage_storage_block.fluids[{id:"minecraft:water"}] if data block 1033 150 1024 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:103L}] unless data block 1033 150 1024 refinedstorage_storage_block.fluids[{id:"minecraft:water"}].components unless data block 1033 150 1024 refinedstorage_storage_block.fluids[{id:"minecraft:lava"}].components unless data block 1033 150 1024 refinedstorage_storage_block.fluids[1] if data block 1033 150 1024 {refinedstorage_storage_policy:{extract_priority:1,insert_priority:0,access:0b,redstone:0b,allowlist:0b,fuzzy:0b,void_excess:0b}} if block 1032 150 1025 refinedstorage:external_storage[facing=west] if data block 1032 150 1025 {refinedstorage_external:{priority:0,allow:0b,fuzzy:0b,insert:0b,extract:1b,signal:0b}} if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{GroupMonitorActor:9500}}}] if data entity TestClient Inventory[{Slot:-106b,id:"minecraft:bucket",count:1,components:{"minecraft:custom_data":{GroupMonitorPayer:9590}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:9b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:10b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:11b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:12b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:13b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:14b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:15b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:16b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:17b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:18b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:19b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:20b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:21b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:22b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:23b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:24b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:25b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:26b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:27b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:28b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:29b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:30b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:31b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:32b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:33b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:34b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:35b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:water_bucket",count:1}] unless data entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data" unless data entity TestClient Inventory[37] unless entity @e[type=minecraft:item] if data block 1028 150 1030 Items[{Slot:0b,id:"minecraft:bucket",count:6}] unless data block 1028 150 1030 Items[{Slot:0b}].components."minecraft:custom_data" if data block 1028 150 1030 Items[{Slot:1b,id:"minecraft:water_bucket",count:1}] unless data block 1028 150 1030 Items[{Slot:1b}].components."minecraft:custom_data" if data block 1028 150 1030 Items[{Slot:2b,id:"minecraft:water_bucket",count:1}] unless data block 1028 150 1030 Items[{Slot:2b}].components."minecraft:custom_data" if data block 1028 150 1030 Items[{Slot:3b,id:"minecraft:lava_bucket",count:1}] unless data block 1028 150 1030 Items[{Slot:3b}].components."minecraft:custom_data" unless data block 1028 150 1030 Items[4] unless data entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data" run say RF_GROUP_MONITOR_FINAL_COLD_ALL_CUSTODY
+expect RF_GROUP_MONITOR_FINAL_COLD_ALL_CUSTODY$
+client assert_no_render_errors
+client disconnect
+stop
+# Required actual post-run gate: all four complete server logs must contain no match for (?i)panicked|trapped|failed to register.
