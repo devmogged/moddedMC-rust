@@ -8,7 +8,7 @@ use fastnbt::Value;
 use moddedmc_api::{
     InterfaceUnavailable,
     content::World,
-    entities::{ENTITY_ALIVE, Entity},
+    entities::{ENTITY_ALIVE, Entity, EntityBody},
     mobs::{self, VillagerReputation},
     tick_count,
 };
@@ -123,15 +123,52 @@ fn defender_class(roll: u8) -> Class {
     }
 }
 
-fn counts(world: World<'_>, at: [f64; 3], radius: f64) -> (usize, usize, usize) {
+/// The natural noble goal inflates the actual candidate villager's AABB, not
+/// its feet position. A point-centered census can omit an existing noble
+/// just inside the expanded upper or side face.
+fn noble_neighborhood_allows(
+    body: Option<EntityBody>,
+    census: impl FnOnce([f64; 3], [f64; 3]) -> (usize, usize, usize),
+) -> bool {
+    let Some(body) = body else {
+        return false;
+    };
+    if body
+        .min
+        .iter()
+        .zip(&body.max)
+        .any(|(min, max)| !min.is_finite() || !max.is_finite() || min > max)
+    {
+        return false;
+    }
+    let (villagers, nobles, _) = census(body.min.map(|n| n - 100.), body.max.map(|n| n + 100.));
+    villagers >= 7 && nobles == 0
+}
+
+fn current_noble_neighborhood_allows(world: World<'_>, id: i32, uuid: [u8; 16]) -> bool {
+    let (Some(entities), Some(mobs)) = (ENTITIES.get(), MOBS.get()) else {
+        return false;
+    };
+    let body = entities
+        .with_entity(world, id, |mob| {
+            if mobs.uuid(mob) != Some(uuid) {
+                return None;
+            }
+            mob.body()
+        })
+        .flatten();
+    noble_neighborhood_allows(body, |min, max| counts(world, min, max))
+}
+
+fn counts(world: World<'_>, min: [f64; 3], max: [f64; 3]) -> (usize, usize, usize) {
     let (Some(entities), Some(mobs)) = (ENTITIES.get(), MOBS.get()) else {
         return (0, 0, 0);
     };
     let mut count = (0, 0, 0);
     for id in entities.entities_matching(
         world,
-        at.map(|n| n - radius),
-        at.map(|n| n + radius),
+        min,
+        max,
         -1,
         moddedmc_api::entities::ENTITY_HANGING
             | moddedmc_api::entities::ENTITY_PUSH_IGNORED
@@ -222,16 +259,12 @@ pub(crate) fn tick(world: World<'_>) {
                     now,
                 )
             };
-            if ready {
-                let (villagers, nobles, _) = counts(world, at, 100.);
-                if villagers >= 7 && nobles == 0 {
-                    let state = Recruit::new_in_world(Class::Noble, at, world);
-                    let _ =
-                        units::spawn_natural_replacement(world, id, uuid, state, snapshot, true);
-                }
+            if ready && current_noble_neighborhood_allows(world, id, uuid) {
+                let state = Recruit::new_in_world(Class::Noble, at, world);
+                let _ = units::spawn_natural_replacement(world, id, uuid, state, snapshot, true);
             }
         } else {
-            let (_, _, recruits) = counts(world, at, 32.);
+            let (_, _, recruits) = counts(world, at.map(|n| n - 32.), at.map(|n| n + 32.));
             if recruits >= config::max_village_recruits() {
                 let _ = entities.with_entity(world, id, |mob| {
                     if mobs.uuid(mob) == Some(uuid)
@@ -255,5 +288,71 @@ pub(crate) fn tick(world: World<'_>) {
         && let Some(timers) = timers.as_mut()
     {
         timers.retain(|_, (_, last)| now.saturating_sub(*last) <= SCAN_INTERVAL);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{EntityBody, noble_neighborhood_allows};
+
+    #[test]
+    fn noble_census_inflates_the_candidate_body_not_its_feet() {
+        let body = EntityBody {
+            min: [-0.25, 64., 9.75],
+            max: [0.25, 65.75, 10.25],
+            ..Default::default()
+        };
+        let assert_bounds = |min, max| {
+            assert_eq!(min, [-100.25, -36., -90.25]);
+            assert_eq!(max, [100.25, 165.75, 110.25]);
+        };
+        // The other noble intersects the expanded upper face but not the
+        // previous feet-centered census (whose upper face was at y=164).
+        let existing_noble = EntityBody {
+            min: [-0.25, 164.5, 9.75],
+            max: [0.25, 166.25, 10.25],
+            ..Default::default()
+        };
+        assert!(!noble_neighborhood_allows(Some(body), |min, max| {
+            assert_bounds(min, max);
+            let overlaps = (0..3).all(|axis| {
+                existing_noble.min[axis] < max[axis] && existing_noble.max[axis] > min[axis]
+            });
+            assert!(overlaps);
+            (7, usize::from(overlaps), 0)
+        }));
+        assert!(noble_neighborhood_allows(Some(body), |min, max| {
+            assert_bounds(min, max);
+            (7, 0, 0)
+        }));
+        assert!(!noble_neighborhood_allows(Some(body), |min, max| {
+            assert_bounds(min, max);
+            (6, 0, 0)
+        }));
+    }
+
+    #[test]
+    fn noble_census_does_not_query_without_a_valid_body() {
+        let never_query = |_, _| panic!("missing or invalid candidate body must not query");
+        assert!(!noble_neighborhood_allows(None, never_query));
+        for body in [
+            EntityBody {
+                min: [f64::NAN, 64., 10.],
+                max: [1., 65., 11.],
+                ..Default::default()
+            },
+            EntityBody {
+                min: [0., 64., 10.],
+                max: [f64::INFINITY, 65., 11.],
+                ..Default::default()
+            },
+            EntityBody {
+                min: [0., 64., 10.],
+                max: [1., 63., 11.],
+                ..Default::default()
+            },
+        ] {
+            assert!(!noble_neighborhood_allows(Some(body), never_query));
+        }
     }
 }
