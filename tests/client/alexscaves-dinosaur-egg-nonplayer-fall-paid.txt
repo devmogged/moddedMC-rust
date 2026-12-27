@@ -329,6 +329,45 @@ expect goals alexscaves:grottoceratops id=\d+ at=111[2-8],150,(?:1029|103[0-7]) 
 cmd scoreboard objectives add eggfall_observer dummy
 cmd scoreboard players set #prior eggfall_observer 4
 cmd scoreboard players set #cow_hurt eggfall_observer 0
+cmd fill 1031 150 1031 1033 158 1031 minecraft:smooth_stone
+cmd fill 1031 150 1033 1033 158 1033 minecraft:smooth_stone
+cmd fill 1031 150 1032 1031 158 1032 minecraft:smooth_stone
+cmd fill 1033 150 1032 1033 158 1032 minecraft:smooth_stone
+cmd execute if block 1031 150 1031 minecraft:smooth_stone if block 1031 150 1032 minecraft:smooth_stone if block 1031 150 1033 minecraft:smooth_stone if block 1032 150 1031 minecraft:smooth_stone if block 1032 150 1033 minecraft:smooth_stone if block 1033 150 1031 minecraft:smooth_stone if block 1033 150 1032 minecraft:smooth_stone if block 1033 150 1033 minecraft:smooth_stone if block 1031 158 1031 minecraft:smooth_stone if block 1031 158 1032 minecraft:smooth_stone if block 1031 158 1033 minecraft:smooth_stone if block 1032 158 1031 minecraft:smooth_stone if block 1032 158 1033 minecraft:smooth_stone if block 1033 158 1031 minecraft:smooth_stone if block 1033 158 1032 minecraft:smooth_stone if block 1033 158 1033 minecraft:smooth_stone if block 1032 151 1032 minecraft:air if block 1032 152 1032 minecraft:air if block 1032 156 1032 minecraft:air if block 1032 158 1032 minecraft:air run say EGGFALL_A_PHYSICAL_SHAFT_READY
+expect \bEGGFALL_A_PHYSICAL_SHAFT_READY$
+cmd fill 1063 150 1031 1065 158 1031 minecraft:smooth_stone
+cmd fill 1063 150 1033 1065 158 1033 minecraft:smooth_stone
+cmd fill 1063 150 1032 1063 158 1032 minecraft:smooth_stone
+cmd fill 1065 150 1032 1065 158 1032 minecraft:smooth_stone
+cmd execute if block 1063 150 1031 minecraft:smooth_stone if block 1063 150 1032 minecraft:smooth_stone if block 1063 150 1033 minecraft:smooth_stone if block 1064 150 1031 minecraft:smooth_stone if block 1064 150 1033 minecraft:smooth_stone if block 1065 150 1031 minecraft:smooth_stone if block 1065 150 1032 minecraft:smooth_stone if block 1065 150 1033 minecraft:smooth_stone if block 1063 158 1031 minecraft:smooth_stone if block 1063 158 1032 minecraft:smooth_stone if block 1063 158 1033 minecraft:smooth_stone if block 1064 158 1031 minecraft:smooth_stone if block 1064 158 1033 minecraft:smooth_stone if block 1065 158 1031 minecraft:smooth_stone if block 1065 158 1032 minecraft:smooth_stone if block 1065 158 1033 minecraft:smooth_stone if block 1064 151 1032 minecraft:air if block 1064 152 1032 minecraft:air if block 1064 156 1032 minecraft:air if block 1064 158 1032 minecraft:air run say EGGFALL_B_PHYSICAL_SHAFT_READY
+expect \bEGGFALL_B_PHYSICAL_SHAFT_READY$
+cmd fill 1095 150 1031 1097 158 1031 minecraft:smooth_stone
+cmd fill 1095 150 1033 1097 158 1033 minecraft:smooth_stone
+cmd fill 1095 150 1032 1095 158 1032 minecraft:smooth_stone
+cmd fill 1097 150 1032 1097 158 1032 minecraft:smooth_stone
+cmd execute if block 1095 150 1031 minecraft:smooth_stone if block 1095 150 1032 minecraft:smooth_stone if block 1095 150 1033 minecraft:smooth_stone if block 1096 150 1031 minecraft:smooth_stone if block 1096 150 1033 minecraft:smooth_stone if block 1097 150 1031 minecraft:smooth_stone if block 1097 150 1032 minecraft:smooth_stone if block 1097 150 1033 minecraft:smooth_stone if block 1095 158 1031 minecraft:smooth_stone if block 1095 158 1032 minecraft:smooth_stone if block 1095 158 1033 minecraft:smooth_stone if block 1096 158 1031 minecraft:smooth_stone if block 1096 158 1033 minecraft:smooth_stone if block 1097 158 1031 minecraft:smooth_stone if block 1097 158 1032 minecraft:smooth_stone if block 1097 158 1033 minecraft:smooth_stone if block 1096 151 1032 minecraft:air if block 1096 152 1032 minecraft:air if block 1096 156 1032 minecraft:air if block 1096 158 1032 minecraft:air run say EGGFALL_C_PHYSICAL_SHAFT_READY
+expect \bEGGFALL_C_PHYSICAL_SHAFT_READY$
+cmd fill 1127 150 1031 1129 158 1031 minecraft:smooth_stone
+cmd fill 1127 150 1033 1129 158 1033 minecraft:smooth_stone
+cmd fill 1127 150 1032 1127 158 1032 minecraft:smooth_stone
+cmd fill 1129 150 1032 1129 158 1032 minecraft:smooth_stone
+cmd execute if block 1127 150 1031 minecraft:smooth_stone if block 1127 150 1032 minecraft:smooth_stone if block 1127 150 1033 minecraft:smooth_stone if block 1128 150 1031 minecraft:smooth_stone if block 1128 150 1033 minecraft:smooth_stone if block 1129 150 1031 minecraft:smooth_stone if block 1129 150 1032 minecraft:smooth_stone if block 1129 150 1033 minecraft:smooth_stone if block 1127 158 1031 minecraft:smooth_stone if block 1127 158 1032 minecraft:smooth_stone if block 1127 158 1033 minecraft:smooth_stone if block 1128 158 1031 minecraft:smooth_stone if block 1128 158 1033 minecraft:smooth_stone if block 1129 158 1031 minecraft:smooth_stone if block 1129 158 1032 minecraft:smooth_stone if block 1129 158 1033 minecraft:smooth_stone if block 1128 151 1032 minecraft:air if block 1128 152 1032 minecraft:air if block 1128 156 1032 minecraft:air if block 1128 158 1032 minecraft:air run say EGGFALL_ZOMBIE_PHYSICAL_SHAFT_READY
+expect \bEGGFALL_ZOMBIE_PHYSICAL_SHAFT_READY$
+cmd fill 1159 150 1031 1161 158 1031 minecraft:smooth_stone
+cmd fill 1159 150 1033 1161 158 1033 minecraft:smooth_stone
+cmd fill 1159 150 1032 1159 158 1032 minecraft:smooth_stone
+cmd fill 1161 150 1032 1161 158 1032 minecraft:smooth_stone
+cmd execute if block 1159 150 1031 minecraft:smooth_stone if block 1159 150 1032 minecraft:smooth_stone if block 1159 150 1033 minecraft:smooth_stone if block 1160 150 1031 minecraft:smooth_stone if block 1160 150 1033 minecraft:smooth_stone if block 1161 150 1031 minecraft:smooth_stone if block 1161 150 1032 minecraft:smooth_stone if block 1161 150 1033 minecraft:smooth_stone if block 1159 158 1031 minecraft:smooth_stone if block 1159 158 1032 minecraft:smooth_stone if block 1159 158 1033 minecraft:smooth_stone if block 1160 158 1031 minecraft:smooth_stone if block 1160 158 1033 minecraft:smooth_stone if block 1161 158 1031 minecraft:smooth_stone if block 1161 158 1032 minecraft:smooth_stone if block 1161 158 1033 minecraft:smooth_stone if block 1160 151 1032 minecraft:air if block 1160 152 1032 minecraft:air if block 1160 156 1032 minecraft:air if block 1160 158 1032 minecraft:air run say EGGFALL_TREM_PHYSICAL_SHAFT_READY
+expect \bEGGFALL_TREM_PHYSICAL_SHAFT_READY$
+cmd fill 1163 150 1031 1165 158 1031 minecraft:smooth_stone
+cmd fill 1163 150 1033 1165 158 1033 minecraft:smooth_stone
+cmd fill 1163 150 1032 1163 158 1032 minecraft:smooth_stone
+cmd fill 1165 150 1032 1165 158 1032 minecraft:smooth_stone
+cmd execute if block 1163 150 1031 minecraft:smooth_stone if block 1163 150 1032 minecraft:smooth_stone if block 1163 150 1033 minecraft:smooth_stone if block 1164 150 1031 minecraft:smooth_stone if block 1164 150 1033 minecraft:smooth_stone if block 1165 150 1031 minecraft:smooth_stone if block 1165 150 1032 minecraft:smooth_stone if block 1165 150 1033 minecraft:smooth_stone if block 1163 158 1031 minecraft:smooth_stone if block 1163 158 1032 minecraft:smooth_stone if block 1163 158 1033 minecraft:smooth_stone if block 1164 158 1031 minecraft:smooth_stone if block 1164 158 1033 minecraft:smooth_stone if block 1165 158 1031 minecraft:smooth_stone if block 1165 158 1032 minecraft:smooth_stone if block 1165 158 1033 minecraft:smooth_stone if block 1164 151 1032 minecraft:air if block 1164 152 1032 minecraft:air if block 1164 156 1032 minecraft:air if block 1164 158 1032 minecraft:air run say EGGFALL_STONE_PHYSICAL_SHAFT_READY
+expect \bEGGFALL_STONE_PHYSICAL_SHAFT_READY$
+cmd data merge entity @e[type=minecraft:cow,tag=eggfall_a,limit=1] {NoAI:0b}
+cmd execute if entity @e[type=minecraft:cow,tag=eggfall_a,limit=1] unless data entity @e[type=minecraft:cow,tag=eggfall_a,limit=1] {NoAI:1b} run say EGGFALL_A_ORDINARY_AI_ENABLED
+expect \bEGGFALL_A_ORDINARY_AI_ENABLED$
 cmd tp @e[type=minecraft:cow,tag=eggfall_a,limit=1] 1032.5 152.5 1032.5
 cmd data get entity @e[type=minecraft:cow,tag=eggfall_a,limit=1] Pos
 expect Cow has the following entity data: \[1032\.5d,\s*152\.5(?:\.0)?d,\s*1032\.5d\]$
@@ -763,6 +802,12 @@ expect \bEGGFALL_CLUTCH_SAMPLE_12_SINGLE_STEP$
 cmd scoreboard players operation #prior eggfall_observer = #seen eggfall_observer
 cmd execute unless block 1032 150 1032 alexscaves:vallumraptor_egg[eggs=4,hatch=0,needs_player=false] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:vallumraptor_egg"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:grottoceratops_egg"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:tremorzilla_egg"}}] if entity @e[type=minecraft:cow,tag=eggfall_a,limit=1] run say EGGFALL_CLUTCH_ACTUAL_AT_LEAST_ONE_SINGLE_REDUCTION
 expect \bEGGFALL_CLUTCH_ACTUAL_AT_LEAST_ONE_SINGLE_REDUCTION$
+cmd data merge entity @e[type=minecraft:cow,tag=eggfall_a,limit=1] {NoAI:1b}
+cmd execute if entity @e[type=minecraft:cow,tag=eggfall_a,limit=1] if data entity @e[type=minecraft:cow,tag=eggfall_a,limit=1] {NoAI:1b} run say EGGFALL_A_QUIET_AFTER_MEASURED_FALL
+expect \bEGGFALL_A_QUIET_AFTER_MEASURED_FALL$
+cmd data merge entity @e[type=minecraft:cow,tag=eggfall_b,limit=1] {NoAI:0b}
+cmd execute if entity @e[type=minecraft:cow,tag=eggfall_b,limit=1] unless data entity @e[type=minecraft:cow,tag=eggfall_b,limit=1] {NoAI:1b} run say EGGFALL_B_ORDINARY_AI_ENABLED
+expect \bEGGFALL_B_ORDINARY_AI_ENABLED$
 cmd tp @e[type=minecraft:cow,tag=eggfall_b,limit=1] 1064.5 152.5 1032.5
 cmd data get entity @e[type=minecraft:cow,tag=eggfall_b,limit=1] Pos
 expect Cow has the following entity data: \[1064\.5d,\s*152\.5(?:\.0)?d,\s*1032\.5d\]$
@@ -1037,6 +1082,15 @@ cmd moddedmc goals alexscaves:grottoceratops
 expect goals alexscaves:grottoceratops id=\d+ at=(?:106[89]|107[0-4]),150,(?:102[89]|103[0-6]) last=-?[0-9.eE+]+,-?[0-9.eE+]+,-?[0-9.eE+]+ wanted=(?:true|false) running=\[(?:(?:find_water|swim|random_swimming|wander|follow_parent|breed|tempt|panic|baby_panic|melee|look_at|look_around|target|revenge|custom:[0-9]+),)*(?:custom:7476149393466105943,(?:(?:find_water|swim|random_swimming|wander|follow_parent|breed|tempt|panic|baby_panic|melee|look_at|look_around|target|revenge|custom:[0-9]+),)*custom:14584049294287297441|custom:14584049294287297441,(?:(?:find_water|swim|random_swimming|wander|follow_parent|breed|tempt|panic|baby_panic|melee|look_at|look_around|target|revenge|custom:[0-9]+),)*custom:7476149393466105943)(?:,(?:find_water|swim|random_swimming|wander|follow_parent|breed|tempt|panic|baby_panic|melee|look_at|look_around|target|revenge|custom:[0-9]+))*\] grounded=(?:true|false) navigating=(?:true|false) destination=(?:none|-?\d+,-?\d+,-?\d+)$
 cmd moddedmc goals alexscaves:grottoceratops
 expect goals alexscaves:grottoceratops id=\d+ at=111[2-8],150,(?:1029|103[0-7]) last=-?[0-9.eE+]+,-?[0-9.eE+]+,-?[0-9.eE+]+ wanted=(?:true|false) running=\[(?:(?:find_water|swim|random_swimming|wander|follow_parent|breed|tempt|panic|baby_panic|look_at|look_around|custom:3754181481852685236)(?:,(?:find_water|swim|random_swimming|wander|follow_parent|breed|tempt|panic|baby_panic|look_at|look_around|custom:3754181481852685236))*)?\] grounded=(?:true|false) navigating=(?:true|false) destination=(?:none|-?\d+,-?\d+,-?\d+)$
+cmd data merge entity @e[type=minecraft:cow,tag=eggfall_b,limit=1] {NoAI:1b}
+cmd execute if entity @e[type=minecraft:cow,tag=eggfall_b,limit=1] if data entity @e[type=minecraft:cow,tag=eggfall_b,limit=1] {NoAI:1b} run say EGGFALL_B_QUIET_AFTER_MEASURED_FALL
+expect \bEGGFALL_B_QUIET_AFTER_MEASURED_FALL$
+cmd fill 1063 150 1031 1065 158 1031 minecraft:air
+cmd fill 1063 150 1033 1065 158 1033 minecraft:air
+cmd fill 1063 150 1032 1063 158 1032 minecraft:air
+cmd fill 1065 150 1032 1065 158 1032 minecraft:air
+cmd execute if block 1063 150 1031 minecraft:air if block 1063 150 1032 minecraft:air if block 1063 150 1033 minecraft:air if block 1064 150 1031 minecraft:air if block 1064 150 1033 minecraft:air if block 1065 150 1031 minecraft:air if block 1065 150 1032 minecraft:air if block 1065 150 1033 minecraft:air if block 1063 158 1031 minecraft:air if block 1063 158 1032 minecraft:air if block 1063 158 1033 minecraft:air if block 1064 158 1031 minecraft:air if block 1064 158 1033 minecraft:air if block 1065 158 1031 minecraft:air if block 1065 158 1032 minecraft:air if block 1065 158 1033 minecraft:air run say EGGFALL_B_SHAFT_REMOVED_FOR_REAL_DEFENDER_CONTACT
+expect \bEGGFALL_B_SHAFT_REMOVED_FOR_REAL_DEFENDER_CONTACT$
 cmd fill 1067 150 1028 1067 154 1036 minecraft:air
 tick 4
 completed-clock
@@ -1117,6 +1171,9 @@ expect The game time is \d+ tick\(s\)$
 cmd execute if score #cow_hurt eggfall_observer matches 1 unless entity @e[type=minecraft:cow,tag=eggfall_b,limit=1] if data entity @e[type=alexscaves:grottoceratops,tag=eggfall_defender,limit=1] {Health:50f,DeathTime:0s} if data entity @e[type=alexscaves:grottoceratops,tag=eggfall_far_defender,limit=1] {Health:50f,DeathTime:0s} unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:vallumraptor_egg"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:grottoceratops_egg"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:tremorzilla_egg"}}] run say EGGFALL_ACTUAL_DEFENDER_TARGET_COW_REMOVED_WITHOUT_PLAYER_HIT
 expect \bEGGFALL_ACTUAL_DEFENDER_TARGET_COW_REMOVED_WITHOUT_PLAYER_HIT$
 cmd gamerule minecraft:mob_griefing false
+cmd data merge entity @e[type=minecraft:cow,tag=eggfall_c,limit=1] {NoAI:0b}
+cmd execute if entity @e[type=minecraft:cow,tag=eggfall_c,limit=1] unless data entity @e[type=minecraft:cow,tag=eggfall_c,limit=1] {NoAI:1b} run say EGGFALL_C_ORDINARY_AI_ENABLED
+expect \bEGGFALL_C_ORDINARY_AI_ENABLED$
 cmd tp @e[type=minecraft:cow,tag=eggfall_c,limit=1] 1096.5 152.5 1032.5
 cmd data get entity @e[type=minecraft:cow,tag=eggfall_c,limit=1] Pos
 expect Cow has the following entity data: \[1096\.5d,\s*152\.5(?:\.0)?d,\s*1032\.5d\]$
@@ -1202,6 +1259,12 @@ expect Cow has the following entity data: \{.*\bTags: \[[^\]]*"eggfall_c"[^\]]*\
 cmd execute if block 1096 150 1032 alexscaves:grottoceratops_egg[hatch=0,needs_player=false] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:vallumraptor_egg"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:grottoceratops_egg"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:tremorzilla_egg"}}] run say EGGFALL_GRIEF_OFF_4_EGG_RETAINED
 expect \bEGGFALL_GRIEF_OFF_4_EGG_RETAINED$
 cmd gamerule minecraft:mob_griefing true
+cmd data merge entity @e[type=minecraft:cow,tag=eggfall_c,limit=1] {NoAI:1b}
+cmd execute if entity @e[type=minecraft:cow,tag=eggfall_c,limit=1] if data entity @e[type=minecraft:cow,tag=eggfall_c,limit=1] {NoAI:1b} run say EGGFALL_C_QUIET_AFTER_MEASURED_FALL
+expect \bEGGFALL_C_QUIET_AFTER_MEASURED_FALL$
+cmd data merge entity @e[type=minecraft:zombie,tag=eggfall_zombie,limit=1] {NoAI:0b}
+cmd execute if entity @e[type=minecraft:zombie,tag=eggfall_zombie,limit=1] unless data entity @e[type=minecraft:zombie,tag=eggfall_zombie,limit=1] {NoAI:1b} run say EGGFALL_ZOMBIE_ORDINARY_AI_ENABLED
+expect \bEGGFALL_ZOMBIE_ORDINARY_AI_ENABLED$
 cmd tp @e[type=minecraft:zombie,tag=eggfall_zombie,limit=1] 1128.5 152.5 1032.5
 cmd data get entity @e[type=minecraft:zombie,tag=eggfall_zombie,limit=1] Pos
 expect Zombie has the following entity data: \[1128\.5d,\s*152\.5(?:\.0)?d,\s*1032\.5d\]$
@@ -1288,6 +1351,15 @@ cmd execute if block 1128 150 1032 alexscaves:grottoceratops_egg[hatch=0,needs_p
 expect \bEGGFALL_ZOMBIE_4_EGG_RETAINED$
 cmd moddedmc goals alexscaves:grottoceratops
 expect goals alexscaves:grottoceratops id=\d+ at=111[2-8],150,(?:1029|103[0-7]) last=-?[0-9.eE+]+,-?[0-9.eE+]+,-?[0-9.eE+]+ wanted=(?:true|false) running=\[(?:(?:find_water|swim|random_swimming|wander|follow_parent|breed|tempt|panic|baby_panic|look_at|look_around|custom:3754181481852685236)(?:,(?:find_water|swim|random_swimming|wander|follow_parent|breed|tempt|panic|baby_panic|look_at|look_around|custom:3754181481852685236))*)?\] grounded=(?:true|false) navigating=(?:true|false) destination=(?:none|-?\d+,-?\d+,-?\d+)$
+cmd data merge entity @e[type=minecraft:zombie,tag=eggfall_zombie,limit=1] {NoAI:1b}
+cmd execute if entity @e[type=minecraft:zombie,tag=eggfall_zombie,limit=1] if data entity @e[type=minecraft:zombie,tag=eggfall_zombie,limit=1] {NoAI:1b} run say EGGFALL_ZOMBIE_QUIET_AFTER_MEASURED_FALL
+expect \bEGGFALL_ZOMBIE_QUIET_AFTER_MEASURED_FALL$
+cmd data merge entity @e[type=minecraft:cow,tag=eggfall_trem,limit=1] {NoAI:0b}
+cmd execute if entity @e[type=minecraft:cow,tag=eggfall_trem,limit=1] unless data entity @e[type=minecraft:cow,tag=eggfall_trem,limit=1] {NoAI:1b} run say EGGFALL_TREM_ORDINARY_AI_ENABLED
+expect \bEGGFALL_TREM_ORDINARY_AI_ENABLED$
+cmd data merge entity @e[type=minecraft:cow,tag=eggfall_stone,limit=1] {NoAI:0b}
+cmd execute if entity @e[type=minecraft:cow,tag=eggfall_stone,limit=1] unless data entity @e[type=minecraft:cow,tag=eggfall_stone,limit=1] {NoAI:1b} run say EGGFALL_STONE_ORDINARY_AI_ENABLED
+expect \bEGGFALL_STONE_ORDINARY_AI_ENABLED$
 cmd tp @e[type=minecraft:cow,tag=eggfall_trem,limit=1] 1160.5 156 1032.5
 cmd data get entity @e[type=minecraft:cow,tag=eggfall_trem,limit=1] Pos
 expect Cow has the following entity data: \[1160\.5d,\s*156(?:\.0)?d,\s*1032\.5d\]$
@@ -1314,6 +1386,12 @@ cmd data get entity @e[type=minecraft:cow,tag=eggfall_stone,limit=1]
 expect Cow has the following entity data: \{.*\bTags: \[[^\]]*"eggfall_stone"[^\]]*\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$
 cmd execute if block 1160 150 1032 alexscaves:tremorzilla_egg[hatch=0,needs_player=false] if block 1164 150 1032 minecraft:smooth_stone if data entity @e[type=minecraft:cow,tag=eggfall_trem,limit=1] {Health:8f,OnGround:1b,DeathTime:0s} if data entity @e[type=minecraft:cow,tag=eggfall_stone,limit=1] {Health:8f,OnGround:1b,DeathTime:0s} unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:vallumraptor_egg"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:grottoceratops_egg"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:tremorzilla_egg"}}] run say EGGFALL_TREM_RETAINS_DEFAULT_FALL_DAMAGE_EQUAL_STONE
 expect \bEGGFALL_TREM_RETAINS_DEFAULT_FALL_DAMAGE_EQUAL_STONE$
+cmd data merge entity @e[type=minecraft:cow,tag=eggfall_trem,limit=1] {NoAI:1b}
+cmd execute if entity @e[type=minecraft:cow,tag=eggfall_trem,limit=1] if data entity @e[type=minecraft:cow,tag=eggfall_trem,limit=1] {NoAI:1b} run say EGGFALL_TREM_QUIET_AFTER_MEASURED_FALL
+expect \bEGGFALL_TREM_QUIET_AFTER_MEASURED_FALL$
+cmd data merge entity @e[type=minecraft:cow,tag=eggfall_stone,limit=1] {NoAI:1b}
+cmd execute if entity @e[type=minecraft:cow,tag=eggfall_stone,limit=1] if data entity @e[type=minecraft:cow,tag=eggfall_stone,limit=1] {NoAI:1b} run say EGGFALL_STONE_QUIET_AFTER_MEASURED_FALL
+expect \bEGGFALL_STONE_QUIET_AFTER_MEASURED_FALL$
 cmd execute if block 1032 150 1032 alexscaves:vallumraptor_egg[eggs=3,hatch=0,needs_player=false] run say EGGFALL_WARM_CLUTCH_COUNT_3
 cmd execute if block 1032 150 1032 alexscaves:vallumraptor_egg[eggs=2,hatch=0,needs_player=false] run say EGGFALL_WARM_CLUTCH_COUNT_2
 cmd execute if block 1032 150 1032 alexscaves:vallumraptor_egg[eggs=1,hatch=0,needs_player=false] run say EGGFALL_WARM_CLUTCH_COUNT_1
