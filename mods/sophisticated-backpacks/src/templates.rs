@@ -58,6 +58,17 @@ pub(super) fn fit(mut settings: Settings, capacity: usize) -> Settings {
     settings
 }
 
+/// Personal and datapack templates apply only slot-setting categories. The
+/// released MainSettingsCategory's overwrite is a no-op; the sort selection
+/// belongs to the carrier, not to a template's settings categories.
+fn overwrite_slot_categories(target: &mut Settings, source: Settings) {
+    target.memory = source.memory;
+    target.ignore_components = source.ignore_components;
+    target.no_sort = source.no_sort;
+    target.no_sort_color = source.no_sort_color;
+    target.display = source.display;
+}
+
 pub(super) fn player_key(uuid: [u8; 16]) -> String {
     uuid.iter().map(|b| format!("{b:02x}")).collect()
 }
@@ -76,6 +87,44 @@ mod tests {
         let snbt = export_settings(&bag).unwrap();
         assert!(snbt.contains(r#""searchPhrase":"@minecraft #field Pocket""#));
         assert!(snbt.contains(r#""mainSettingsContext":"container""#));
+    }
+
+    #[test]
+    fn personal_slot_categories_leave_live_main_settings_and_sort_untouched() {
+        use super::super::settings::SortMode;
+        use sophisticated_template_data::{MainSettingsContext, NoSortColor};
+
+        let mut target = Settings {
+            another_player_can_open: false,
+            sort_mode: SortMode::Name,
+            ..Settings::default()
+        };
+        target.search.phrase = "Apple".into();
+        target.search.context = MainSettingsContext::Container;
+        target.search.forget_in_container = true;
+        let original_search = target.search.clone();
+        let mut source = Settings {
+            ignore_components: false,
+            no_sort_color: NoSortColor::Blue,
+            ..Settings::default()
+        };
+        source.search.phrase = "Gold".into();
+        source.memory.insert(1, vec![1]);
+        source.memory.insert(30, vec![2]);
+        source.no_sort.extend([2, 31]);
+        source.display.slot = Some(3);
+        source.display.rotation = 90;
+        overwrite_slot_categories(&mut target, fit(source.clone(), 27));
+        assert_eq!(target.search, original_search);
+        assert!(!target.another_player_can_open);
+        assert_eq!(target.sort_mode, SortMode::Name);
+        assert_eq!(target.memory, BTreeMap::from([(1, vec![1])]));
+        assert!(!target.ignore_components);
+        assert_eq!(target.no_sort.into_iter().collect::<Vec<_>>(), [2]);
+        assert_eq!(target.no_sort_color, NoSortColor::Blue);
+        assert_eq!(target.display, source.display);
+        assert!(source.memory.contains_key(&30));
+        assert!(source.no_sort.contains(&31));
     }
 
     #[test]
@@ -642,15 +691,12 @@ fn edit(world: super::World<'_>, ctx: super::Context, edit: Edit<'_>) -> Option<
             if *settings != current {
                 return None;
             }
-            // Core overwrites the slot setting categories only, not the
-            // wrapper's Main Settings or its separate search phrase.
-            let search = bag.settings.search.clone();
-            bag.settings = if matches!(key, Key::Pack(..)) {
+            let categories = if matches!(key, Key::Pack(..)) {
                 current
             } else {
                 fit(current, bag.items.len())
             };
-            bag.settings.search = search;
+            overwrite_slot_categories(&mut bag.settings, categories);
         }
     }
     super::write(world, &store).then_some(())

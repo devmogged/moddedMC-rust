@@ -354,7 +354,11 @@ impl PersonalPreset {
 
     pub(crate) fn into_value(self) -> Value {
         let mut data = Compound::new();
+        let search = self.search.clone();
         self.apply(&mut data, 360);
+        // The archive still records the source metadata for export. Applying
+        // a preset does not assign these fields to the live destination.
+        set_search_settings(&mut data, search);
         Value::Compound(data)
     }
 
@@ -448,7 +452,8 @@ impl PersonalPreset {
         data.insert(STRICT.into(), Value::Byte(i8::from(self.exact)));
         set_no_sort(data, self.no_sort.into_iter().filter(|&i| i < capacity));
         set_no_sort_color(data, self.no_sort_color);
-        set_search_settings(data, self.search);
+        // Core's category-only overwrite leaves the wrapper's main settings
+        // context and separate search phrase untouched when applying a preset.
     }
 }
 fn applicable_template_memory(
@@ -1139,6 +1144,49 @@ mod tests {
             .unwrap();
         assert!(snbt.contains(r#""searchPhrase":"@minecraft #field Pocket""#));
         assert!(snbt.contains(r#""mainSettingsContext":"player""#));
+    }
+
+    #[test]
+    fn personal_apply_preserves_destination_search_but_archives_the_source() {
+        use sophisticated_template_data::{MainSettingsContext, NoSortColor, SearchSettings};
+
+        let source_search = SearchSettings {
+            phrase: "Gold".into(),
+            context: MainSettingsContext::Container,
+            forget_in_container: true,
+        };
+        let mut source = Compound::new();
+        set_search_settings(&mut source, source_search.clone());
+        source.insert(
+            KEY.into(),
+            Value::Compound(Compound::from([(
+                "1".into(),
+                Value::String("minecraft:gold_ingot".into()),
+            )])),
+        );
+        source.insert(STRICT.into(), Value::Byte(1));
+        set_no_sort(&mut source, [2]);
+        set_no_sort_color(&mut source, NoSortColor::Blue);
+        let preset = PersonalPreset::capture(&source, 27);
+        let archived = PersonalPreset::from_value(preset.clone().into_value());
+        assert_eq!(archived.as_ref(), Some(&preset));
+        let destination_search = SearchSettings {
+            phrase: "Apple".into(),
+            context: MainSettingsContext::Player,
+            forget_in_container: false,
+        };
+        let mut target = Compound::new();
+        set_search_settings(&mut target, destination_search.clone());
+        let preserved_key = "unrelated";
+        target.insert(preserved_key.into(), Value::Int(7));
+        preset.apply(&mut target, 27);
+        assert_eq!(search_settings(&target), destination_search);
+        assert_eq!(target.get(preserved_key), Some(&Value::Int(7)));
+        assert!(reserved(&target, 1));
+        assert!(matches!(target.get(STRICT), Some(Value::Byte(1))));
+        assert_eq!(no_sort_slots(&target).collect::<Vec<_>>(), [2]);
+        assert_eq!(no_sort_color(&target), NoSortColor::Blue);
+        assert_eq!(search_settings(&source), source_search);
     }
 
     #[test]
