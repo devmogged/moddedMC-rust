@@ -12,7 +12,12 @@
     "RECEIVER",
     "COLLECTOR",
     "EXCHANGE",
-    "CRADLE"
+    "CRADLE",
+    "INVENTORY",
+    "REQUEST_EXPANDED",
+    "REQUEST",
+    "KABEL",
+    "DRAWER"
   ],
   "registration": "deferred",
   "capabilities": [
