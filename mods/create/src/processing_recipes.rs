@@ -1112,7 +1112,7 @@ impl RecipeBook {
         let Some(outputs) = raw
             .results
             .into_iter()
-            .map(|result| result.into_nbt().filter(is_registered_output))
+            .map(|result| deploying_result(result, is_registered_output))
             .collect::<Option<Vec<_>>>()
         else {
             return;
@@ -1339,6 +1339,12 @@ impl RecipeBook {
             })
             .find(|recipe| recipe.outputs.iter().all(is_registered_output))
     }
+}
+
+/// The released deploying codec accepts a full output ItemStack. Keep the
+/// existing native registration admission for plain and component-bearing results.
+fn deploying_result(result: ResultStack, admit: impl FnOnce(&Value) -> bool) -> Option<Value> {
+    result.into_nbt_with_components().filter(admit)
 }
 
 fn is_registered_output(output: &Value) -> bool {
@@ -1750,6 +1756,43 @@ mod ingredient_tests {
         });
         let raw: RawRecipe = serde_json::from_value(multiple).unwrap();
         assert!(raw.single_input().is_none());
+    }
+
+    #[test]
+    fn deploying_result_preserves_the_paid_component_output_and_real_stack_admission() {
+        let raw: RawRecipe = serde_json::from_slice(include_bytes!(
+            "../../../tests/fixtures/create-typed-applications/data/typed_applications/recipe/deployer_both_operands.json"
+        ))
+        .unwrap();
+        assert_eq!(raw.recipe_type, "create:deploying");
+        let [result] = raw.results.as_slice() else {
+            panic!("one deploying output");
+        };
+        assert_eq!(result.chance, 1.0);
+        assert!(result.clone().into_nbt().is_none());
+        let expected = fastnbt::nbt!({
+            "id": "minecraft:prismarine_shard",
+            "count": 1_i32,
+            "components": {"minecraft:custom_data": {"TypedDeployResult": 53_i32}}
+        });
+        assert_eq!(
+            deploying_result(result.clone(), |stack| stack == &expected),
+            Some(expected)
+        );
+        assert!(deploying_result(result.clone(), |_| false).is_none());
+        let mut malformed = result.clone();
+        malformed.count = 0;
+        assert!(deploying_result(malformed, |_| true).is_none());
+
+        let plain: ResultStack = serde_json::from_value(serde_json::json!({
+            "id": "create:cogwheel",
+            "count": 1
+        }))
+        .unwrap();
+        assert_eq!(
+            deploying_result(plain.clone(), |_| true),
+            plain.into_nbt()
+        );
     }
 
     #[test]
