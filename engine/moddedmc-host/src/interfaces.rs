@@ -1332,6 +1332,7 @@ unsafe extern "C" fn region_metadata(
 }
 
 // The engine distinguishes an unreadable slot from a readable absent slot.
+#[derive(Clone, Copy)]
 enum RegionSlot<T> {
     Unknown,
     Empty,
