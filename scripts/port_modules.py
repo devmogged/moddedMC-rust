@@ -499,6 +499,7 @@ LOCKED_BINDINGS = {
     "item_stack_limits": "native stack limits",
     "machine_owners": "native machine owner unions",
     "tool": "native armor components",
+    "scalar_components": "native scalar stack bindings",
 }
 
 
@@ -691,6 +692,7 @@ def prepare_locked_binding(port, revision, head, target_family):
                     "item_stack_limits": "render-only native stack limits require the prior item stack profile",
                     "machine_owners": "render-only native machine unions require the prior primary owner policy",
                     "native_screen_slots": "render-only native screen slots require the prior layout policy",
+                    "scalar_components": "render-only native scalar stack bindings require the prior scalar policy",
                 }[binding_family])
             continue
         if mutable & ({record["path"]} | record["rules"].keys() | record.get("resources", {}).keys()):
@@ -729,6 +731,10 @@ def prepare_locked_binding(port, revision, head, target_family):
     if target_family == "machine_owners" and (not isinstance(before, dict)
             or old["mods"] != [before.get("namespace")] or "archive" in before):
         raise ValueError("retained machine owner policy differs from the protected primary")
+    if target_family == "scalar_components" and (not isinstance(before, dict)
+            or old["mods"] != [before.get("namespace")]
+            or ("sha256" in before and before["sha256"] != old["sha256"])):
+        raise ValueError("retained scalar component policy differs from the protected primary")
     reviewed_rules = inputs[port / rule]
     if reviewed_rules != prior_binding_input(port, rule, head):
         raise ValueError(f"render-only {label} need the exact current HEAD tracked rule")
@@ -748,6 +754,7 @@ def prepare_locked_binding(port, revision, head, target_family):
         "item_stack_limits": port_item_profiles.render_locked_native_stack_limit_binding,
         "machine_owners": port_factory_block_entities.render_locked_native_machine_owner_unions,
         "tool": port_item_profiles.render_retained_native_armor,
+        "scalar_components": port_factory_components.render_locked_native_scalar_stack_bindings,
     }[binding_family]
     expected = render(old_output, before, after)
     current_record = dict(record, sha256=port_sync.digest(expected),
@@ -775,6 +782,7 @@ def prepare_locked_binding(port, revision, head, target_family):
         "item_stack_limits": "retained protected item stack operands; native ID binding render only",
         "machine_owners": "retained protected machine owner arrays and capability aliases; native registration union render only",
         "tool": "retained protected standalone compiled armor facts; guarded native encoder adoption only",
+        "scalar_components": "retained protected scalar registration and codec; native stack path render only",
     }[binding_family]
     row = dict(port=str(port), modules=[target_family], changes=[p.relative_to(port).as_posix() for p in files],
                evidence=evidence, fresh_archive_verified=False,
@@ -789,6 +797,8 @@ def prepare_locked_binding(port, revision, head, target_family):
         row["retained_machine_resources"] = dict(record.get("resources", {}))
     if poses:
         row["retained_model_resources"] = dict(record.get("resources", {}))
+    if target_family == "scalar_components" and "archive" in before:
+        row["retained_scalar_archive"] = dict(before["archive"])
     if armor:
         row["retained_compiled_proof"] = RETAINED_ARMOR_PROOF
         row["initial_lock"] = old_lock is None
@@ -951,6 +961,10 @@ def render_locked_native_machine_owner_unions(entries, revision, *, write=False)
 
 def render_locked_native_armor_components(entries, revision, *, write=False):
     return render_locked_binding(entries, revision, "tool", write=write)
+
+
+def render_locked_native_scalar_stack_bindings(entries, revision, *, write=False):
+    return render_locked_binding(entries, revision, "scalar_components", write=write)
 
 
 def check_machine_extension_policies(before, after):
