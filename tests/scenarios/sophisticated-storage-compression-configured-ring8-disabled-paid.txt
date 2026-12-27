@@ -1,0 +1,411 @@
+# -Seed 2101
+# Explicit empty custom shape list disables ring 8; ordinary live reversible 3x3 outranks wrong configured reverse. Real paid ordinary Copper Barrels, physical input/cursor, three cold boots, exact no-copy. No broad recipe or linked claim.
+mods target/mods/sophisticated-storage.mmc
+config-file ../fixtures/sophisticated-storage-compression-ring8/compression.json sophisticated-storage/compression.json
+config-file ../fixtures/sophisticated-storage-compression-ring8/disabled.json sophisticated-storage/compacting.json
+start frozen
+await 30 moddedmc: loaded sophisticated-storage
+cmd forceload add 0 0 15 15
+await-cmd 45 ^Completed overworld game time 6402001: [0-9]+ tick\(s\)$ && tick query completed 6402001
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+cmd tick sprint 5t
+await 45 ^The game is sprinting$
+await-cmd 45 ^Completed overworld game time 6402002: [0-9]+ tick\(s\)$ && tick query completed 6402002
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 90 ^Test passed$ && execute if loaded 0 149 0 if loaded 15 159 15 if loaded 4 150 4 if loaded 9 150 4
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd fill 0 149 0 15 149 15 minecraft:smooth_stone
+cmd fill 0 150 0 15 159 15 minecraft:air
+cmd setworldspawn 4 150 1
+await-cmd 30 \bRINGOFF_ARENA_LOADED$ && execute if loaded 4 150 4 if loaded 9 150 4 if block 4 149 4 minecraft:smooth_stone if block 9 149 4 minecraft:smooth_stone if block 4 150 4 minecraft:air if block 9 150 4 minecraft:air unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say RINGOFF_ARENA_LOADED
+botstart RingDisabled
+await 30 \[bot\] joined as RingDisabled
+bot physics manual
+cmd gamemode survival RingDisabled
+cmd tp RingDisabled 4.5 150 1.5 0 25
+await 20 \[bot\] teleported to .*
+bot expect pos 4.5 150 1.5 within 0.01
+await 15 ^\[bot\] expect pos ok .*$
+await-cmd 30 following entity data: \[-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d\]$ && data get entity RingDisabled Pos
+cmd tick sprint 5t
+await 45 commands\.tick\.sprint\.report
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity RingDisabled UUID
+await-cmd 30 following entity data: \[-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d\]$ && data get entity RingDisabled Pos
+await-cmd 30 Replaced a slot on RingDisabled with \[Compression Upgrade\]$ && item replace entity RingDisabled hotbar.0 with sophisticatedstorage:compression_upgrade[minecraft:custom_data={RingCustody:6401}] 1
+await-cmd 30 Replaced a slot on RingDisabled with \[Compression Upgrade\]$ && item replace entity RingDisabled hotbar.1 with sophisticatedstorage:compression_upgrade[minecraft:custom_data={RingCustody:6402}] 1
+await-cmd 30 Replaced a slot on RingDisabled with \[Oak Planks\]$ && item replace entity RingDisabled hotbar.2 with minecraft:oak_planks 1
+await-cmd 30 Replaced a slot on RingDisabled with \[Oak Planks\]$ && item replace entity RingDisabled hotbar.3 with minecraft:oak_planks 16
+await-cmd 30 Replaced a slot on RingDisabled with \[Copper Barrel\]$ && item replace entity RingDisabled hotbar.4 with sophisticatedstorage:copper_barrel 1
+await-cmd 30 Replaced a slot on RingDisabled with \[Copper Barrel\]$ && item replace entity RingDisabled hotbar.5 with sophisticatedstorage:copper_barrel 1
+await-cmd 30 Replaced a slot on RingDisabled with \[Diamond\]$ && item replace entity RingDisabled hotbar.6 with minecraft:diamond[minecraft:custom_data={RingCustody:6406}] 2
+await-cmd 30 Replaced a slot on RingDisabled with \[Block of Iron\]$ && item replace entity RingDisabled hotbar.7 with minecraft:iron_block 1
+await-cmd 30 \bRINGOFF_REAL_FUNDING$ && execute if entity @a[name=RingDisabled,gamemode=survival,limit=1] if data entity RingDisabled Inventory[{Slot:0b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{RingCustody:6401}}}] if data entity RingDisabled Inventory[{Slot:1b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{RingCustody:6402}}}] if data entity RingDisabled Inventory[{Slot:2b,id:"minecraft:oak_planks",count:1}] if data entity RingDisabled Inventory[{Slot:3b,id:"minecraft:oak_planks",count:16}] if data entity RingDisabled Inventory[{Slot:4b,id:"sophisticatedstorage:copper_barrel",count:1}] if data entity RingDisabled Inventory[{Slot:5b,id:"sophisticatedstorage:copper_barrel",count:1}] if data entity RingDisabled Inventory[{Slot:6b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{RingCustody:6406}}}] if data entity RingDisabled Inventory[{Slot:7b,id:"minecraft:iron_block",count:1}] unless data entity RingDisabled Inventory[8] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say RINGOFF_REAL_FUNDING
+bot hotbar 4
+await 15 ^\[bot\] did: hotbar 4$
+bot look-at 4.5 149.99 4.5
+await 15 ^\[bot\] did: look-at 4\.5 149\.99 4\.5$
+bot place 4 149 4 up
+await 15 ^\[bot\] did: place 4 149 4 up$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 30 \bRINGOFF_PRIMARY_BARREL_PAID$ && execute if entity @a[name=RingDisabled,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:copper_barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" unless data entity RingDisabled Inventory[{Slot:4b}] unless data block 4 150 4 Items[0] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say RINGOFF_PRIMARY_BARREL_PAID
+bot hotbar 8
+await 15 ^\[bot\] did: hotbar 8$
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot look-at 4.5 150.5 4.02
+await 15 ^\[bot\] did: look-at 4\.5 150\.5 4\.02$
+bot use 4 150 4 north
+await 15 ^\[bot\] did: use 4 150 4 north$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 1 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:air 0$
+bot expect inventory-within 12 slot 4 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 4 minecraft:air 0$
+bot expect inventory-within 12 slot 83 minecraft:oak_planks 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 83 minecraft:oak_planks 1$
+bot inventory-click 83 left
+await 15 ^\[bot\] did: inventory-click 83 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 cursor minecraft:oak_planks 1
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:oak_planks 1$
+bot expect inventory-within 12 slot 83 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 83 minecraft:air 0$
+bot inventory-click 1 left
+await 15 ^\[bot\] did: inventory-click 1 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 1 minecraft:oak_planks 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:oak_planks 1$
+bot expect inventory-within 12 slot 87 minecraft:diamond 2
+await 15 ^\[bot\] did: expect inventory-within 12 slot 87 minecraft:diamond 2$
+bot inventory-click 87 left
+await 15 ^\[bot\] did: inventory-click 87 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 cursor minecraft:diamond 2
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:diamond 2$
+bot expect inventory-within 12 slot 87 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 87 minecraft:air 0$
+bot inventory-click 4 left
+await 15 ^\[bot\] did: inventory-click 4 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 4 minecraft:diamond 2
+await 15 ^\[bot\] did: expect inventory-within 12 slot 4 minecraft:diamond 2$
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+await-cmd 30 \bRINGOFF_PRIMARY_ANCHOR_PAID$ && execute if block 4 150 4 sophisticatedstorage:copper_barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" if data block 4 150 4 Items[{Slot:1b,id:"minecraft:oak_planks",count:1}] if data block 4 150 4 Items[{Slot:4b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{RingCustody:6406}}}] unless data block 4 150 4 Items[2] unless data entity RingDisabled Inventory[{Slot:2b}] unless data entity RingDisabled Inventory[{Slot:6b}] if data entity RingDisabled Inventory[{Slot:3b,id:"minecraft:oak_planks",count:16}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say RINGOFF_PRIMARY_ANCHOR_PAID
+await-cmd 30 following block data: \{.*\}$ && data get block 4 150 4
+await-cmd 30 following entity data: \[(?:\{.*\})?\]$ && data get entity RingDisabled Inventory
+bot hotbar 0
+await 15 ^\[bot\] did: hotbar 0$
+bot look-at 4.5 150.5 4.02
+await 15 ^\[bot\] did: look-at 4\.5 150\.5 4\.02$
+bot use 4 150 4 north
+await 15 ^\[bot\] did: use 4 150 4 north$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 30 \bRINGOFF_RING_WRAPPER_REFUSED$ && execute if entity @a[name=RingDisabled,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:copper_barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" unless data block 4 150 4 UpgradeItems[0] unless data block 4 150 4 "sophisticatedstorage:compression_bank_size" unless data block 4 150 4 "sophisticatedstorage:compression_physical_v1" if data entity RingDisabled Inventory[{Slot:0b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{RingCustody:6401}}}] if data block 4 150 4 Items[{Slot:1b,id:"minecraft:oak_planks",count:1}] if data block 4 150 4 Items[{Slot:4b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{RingCustody:6406}}}] unless data block 4 150 4 Items[2] if data entity RingDisabled Inventory[{Slot:3b,id:"minecraft:oak_planks",count:16}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say RINGOFF_RING_WRAPPER_REFUSED
+await-cmd 30 following block data: \{.*\}$ && data get block 4 150 4
+await-cmd 30 following entity data: \[(?:\{.*\})?\]$ && data get entity RingDisabled Inventory
+bot hotbar 8
+await 15 ^\[bot\] did: hotbar 8$
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot look-at 4.5 150.5 4.02
+await 15 ^\[bot\] did: look-at 4\.5 150\.5 4\.02$
+bot use 4 150 4 north
+await 15 ^\[bot\] did: use 4 150 4 north$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 1 minecraft:oak_planks 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:oak_planks 1$
+bot expect inventory-within 12 slot 4 minecraft:diamond 2
+await 15 ^\[bot\] did: expect inventory-within 12 slot 4 minecraft:diamond 2$
+bot expect inventory-within 12 slot 84 minecraft:oak_planks 16
+await 15 ^\[bot\] did: expect inventory-within 12 slot 84 minecraft:oak_planks 16$
+bot inventory-click 84 left
+await 15 ^\[bot\] did: inventory-click 84 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 cursor minecraft:oak_planks 16
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:oak_planks 16$
+bot expect inventory-within 12 slot 84 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 84 minecraft:air 0$
+bot inventory-click 1 left
+await 15 ^\[bot\] did: inventory-click 1 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 1 minecraft:oak_planks 17
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:oak_planks 17$
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:air 0$
+bot expect inventory-within 12 slot 4 minecraft:diamond 2
+await 15 ^\[bot\] did: expect inventory-within 12 slot 4 minecraft:diamond 2$
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+await-cmd 30 \bRINGOFF_DISABLED_REAL_ORDINARY_PAID$ && execute if entity @a[name=RingDisabled,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:copper_barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" unless data block 4 150 4 UpgradeItems[0] unless data block 4 150 4 "sophisticatedstorage:compression_bank_size" unless data block 4 150 4 "sophisticatedstorage:compression_physical_v1" if data entity RingDisabled Inventory[{Slot:0b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{RingCustody:6401}}}] if data block 4 150 4 Items[{Slot:1b,id:"minecraft:oak_planks",count:17}] unless data block 4 150 4 Items[2] unless data block 4 150 4 Items[{id:"minecraft:chest"}] if data block 4 150 4 Items[{Slot:4b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{RingCustody:6406}}}] unless data entity RingDisabled Inventory[{Slot:2b}] unless data entity RingDisabled Inventory[{Slot:3b}] unless data entity RingDisabled Inventory[{Slot:6b}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say RINGOFF_DISABLED_REAL_ORDINARY_PAID
+await-cmd 30 following block data: \{.*\}$ && data get block 4 150 4
+await-cmd 30 following entity data: \[(?:\{.*\})?\]$ && data get entity RingDisabled Inventory
+cmd tp RingDisabled 9.5 150 1.5 0 25
+await 20 \[bot\] teleported to .*
+bot expect pos 9.5 150 1.5 within 0.01
+await 15 ^\[bot\] expect pos ok .*$
+await-cmd 30 following entity data: \[-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d\]$ && data get entity RingDisabled Pos
+bot hotbar 5
+await 15 ^\[bot\] did: hotbar 5$
+bot look-at 9.5 149.99 4.5
+await 15 ^\[bot\] did: look-at 9\.5 149\.99 4\.5$
+bot place 9 149 4 up
+await 15 ^\[bot\] did: place 9 149 4 up$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 30 \bRINGOFF_CONTROL_BARREL_PAID$ && execute if entity @a[name=RingDisabled,gamemode=survival,limit=1] if block 9 150 4 sophisticatedstorage:copper_barrel[facing=north] unless data block 9 150 4 "sophisticatedstorage:shared_bank" unless data entity RingDisabled Inventory[{Slot:5b}] unless data block 9 150 4 Items[0] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say RINGOFF_CONTROL_BARREL_PAID
+bot hotbar 8
+await 15 ^\[bot\] did: hotbar 8$
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot look-at 9.5 150.5 4.02
+await 15 ^\[bot\] did: look-at 9\.5 150\.5 4\.02$
+bot use 9 150 4 north
+await 15 ^\[bot\] did: use 9 150 4 north$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:air 0$
+bot expect inventory-within 12 slot 88 minecraft:iron_block 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 88 minecraft:iron_block 1$
+bot inventory-click 88 left
+await 15 ^\[bot\] did: inventory-click 88 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 cursor minecraft:iron_block 1
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:iron_block 1$
+bot expect inventory-within 12 slot 88 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 88 minecraft:air 0$
+bot inventory-click 0 left
+await 15 ^\[bot\] did: inventory-click 0 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 0 minecraft:iron_block 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:iron_block 1$
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+await-cmd 30 \bRINGOFF_CONTROL_ANCHOR_PAID$ && execute if block 9 150 4 sophisticatedstorage:copper_barrel[facing=north] unless data block 9 150 4 "sophisticatedstorage:shared_bank" if data block 9 150 4 Items[{Slot:0b,id:"minecraft:iron_block",count:1}] unless data block 9 150 4 Items[1] unless data entity RingDisabled Inventory[{Slot:7b}] if data entity RingDisabled Inventory[{Slot:1b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{RingCustody:6402}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say RINGOFF_CONTROL_ANCHOR_PAID
+bot hotbar 1
+await 15 ^\[bot\] did: hotbar 1$
+bot look-at 9.5 150.5 4.02
+await 15 ^\[bot\] did: look-at 9\.5 150\.5 4\.02$
+bot use 9 150 4 north
+await 15 ^\[bot\] did: use 9 150 4 north$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 30 \bRINGOFF_STANDARD_LIVE_PRIORITY_PAID$ && execute if entity @a[name=RingDisabled,gamemode=survival,limit=1] if block 9 150 4 sophisticatedstorage:copper_barrel[facing=north] unless data block 9 150 4 "sophisticatedstorage:shared_bank" if data block 9 150 4 UpgradeItems[{id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{RingCustody:6402}}}] unless data block 9 150 4 UpgradeItems[1] if data block 9 150 4 {"sophisticatedstorage:compression_bank_size":3b,"sophisticatedstorage:compression_physical_v1":1b} unless data entity RingDisabled Inventory[{Slot:1b}] if data block 9 150 4 Items[{Slot:0b,id:"minecraft:iron_block",count:1}] unless data block 9 150 4 Items[1] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say RINGOFF_STANDARD_LIVE_PRIORITY_PAID
+await-cmd 30 following block data: \{.*\}$ && data get block 9 150 4
+await-cmd 30 following entity data: \[(?:\{.*\})?\]$ && data get entity RingDisabled Inventory
+bot hotbar 8
+await 15 ^\[bot\] did: hotbar 8$
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot look-at 9.5 150.5 4.02
+await 15 ^\[bot\] did: look-at 9\.5 150\.5 4\.02$
+bot use 9 150 4 north
+await 15 ^\[bot\] did: use 9 150 4 north$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 0 minecraft:iron_block 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:iron_block 1$
+bot expect inventory-within 12 slot 1 minecraft:iron_ingot 9
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:iron_ingot 9$
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+await-cmd 30 \bRINGOFF_WARM_BOTH_CUSTODY$ && execute if entity @a[name=RingDisabled,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:copper_barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" if block 9 150 4 sophisticatedstorage:copper_barrel[facing=north] unless data block 9 150 4 "sophisticatedstorage:shared_bank" unless data block 4 150 4 UpgradeItems[0] unless data block 4 150 4 "sophisticatedstorage:compression_bank_size" unless data block 4 150 4 "sophisticatedstorage:compression_physical_v1" if data entity RingDisabled Inventory[{Slot:0b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{RingCustody:6401}}}] if data block 9 150 4 UpgradeItems[{id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{RingCustody:6402}}}] unless data block 9 150 4 UpgradeItems[1] if data block 9 150 4 {"sophisticatedstorage:compression_bank_size":3b,"sophisticatedstorage:compression_physical_v1":1b} unless data entity RingDisabled Inventory[{Slot:1b}] if data block 4 150 4 Items[{Slot:1b,id:"minecraft:oak_planks",count:17}] unless data block 4 150 4 Items[2] unless data block 4 150 4 Items[{id:"minecraft:chest"}] if data block 4 150 4 Items[{Slot:4b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{RingCustody:6406}}}] if data block 9 150 4 Items[{Slot:0b,id:"minecraft:iron_block",count:1}] unless data block 9 150 4 Items[1] unless data entity RingDisabled Inventory[1] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say RINGOFF_WARM_BOTH_CUSTODY
+await-cmd 30 following block data: \{.*\}$ && data get block 4 150 4
+await-cmd 30 following block data: \{.*\}$ && data get block 9 150 4
+await-cmd 30 following entity data: \[(?:\{.*\})?\]$ && data get entity RingDisabled Inventory
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity RingDisabled UUID
+bot quit
+stop
+start frozen
+await 30 moddedmc: loaded sophisticated-storage
+cmd forceload add 0 0 15 15
+botstart RingDisabled
+await 30 \[bot\] joined as RingDisabled
+bot physics manual
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity RingDisabled UUID
+cmd tp RingDisabled 4.5 150 1.5 0 25
+await 20 \[bot\] teleported to .*
+bot expect pos 4.5 150 1.5 within 0.01
+await 15 ^\[bot\] expect pos ok .*$
+await-cmd 30 following entity data: \[-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d\]$ && data get entity RingDisabled Pos
+await-cmd 45 ^Completed overworld game time 6402003: [0-9]+ tick\(s\)$ && tick query completed 6402003
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+cmd tick sprint 5t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6402004: [0-9]+ tick\(s\)$ && tick query completed 6402004
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 90 ^Test passed$ && execute if loaded 0 149 0 if loaded 15 159 15 if loaded 4 150 4 if loaded 9 150 4
+await-cmd 30 \bRINGOFF_COLD_BOTH_CUSTODY$ && execute if entity @a[name=RingDisabled,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:copper_barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" if block 9 150 4 sophisticatedstorage:copper_barrel[facing=north] unless data block 9 150 4 "sophisticatedstorage:shared_bank" unless data block 4 150 4 UpgradeItems[0] unless data block 4 150 4 "sophisticatedstorage:compression_bank_size" unless data block 4 150 4 "sophisticatedstorage:compression_physical_v1" if data entity RingDisabled Inventory[{Slot:0b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{RingCustody:6401}}}] if data block 9 150 4 UpgradeItems[{id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{RingCustody:6402}}}] unless data block 9 150 4 UpgradeItems[1] if data block 9 150 4 {"sophisticatedstorage:compression_bank_size":3b,"sophisticatedstorage:compression_physical_v1":1b} unless data entity RingDisabled Inventory[{Slot:1b}] if data block 4 150 4 Items[{Slot:1b,id:"minecraft:oak_planks",count:17}] unless data block 4 150 4 Items[2] unless data block 4 150 4 Items[{id:"minecraft:chest"}] if data block 4 150 4 Items[{Slot:4b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{RingCustody:6406}}}] if data block 9 150 4 Items[{Slot:0b,id:"minecraft:iron_block",count:1}] unless data block 9 150 4 Items[1] unless data entity RingDisabled Inventory[1] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say RINGOFF_COLD_BOTH_CUSTODY
+await-cmd 30 following block data: \{.*\}$ && data get block 4 150 4
+await-cmd 30 following block data: \{.*\}$ && data get block 9 150 4
+await-cmd 30 following entity data: \[(?:\{.*\})?\]$ && data get entity RingDisabled Inventory
+bot hotbar 8
+await 15 ^\[bot\] did: hotbar 8$
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot look-at 4.5 150.5 4.02
+await 15 ^\[bot\] did: look-at 4\.5 150\.5 4\.02$
+bot use 4 150 4 north
+await 15 ^\[bot\] did: use 4 150 4 north$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:air 0$
+bot expect inventory-within 12 slot 1 minecraft:oak_planks 17
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:oak_planks 17$
+bot expect inventory-within 12 slot 83 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 83 minecraft:air 0$
+bot inventory-click 1 left
+await 15 ^\[bot\] did: inventory-click 1 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 cursor minecraft:oak_planks 17
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:oak_planks 17$
+bot inventory-click 83 left
+await 15 ^\[bot\] did: inventory-click 83 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 83 minecraft:oak_planks 17
+await 15 ^\[bot\] did: expect inventory-within 12 slot 83 minecraft:oak_planks 17$
+bot expect inventory-within 12 slot 4 minecraft:diamond 2
+await 15 ^\[bot\] did: expect inventory-within 12 slot 4 minecraft:diamond 2$
+bot expect inventory-within 12 slot 87 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 87 minecraft:air 0$
+bot inventory-click 4 left
+await 15 ^\[bot\] did: inventory-click 4 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 cursor minecraft:diamond 2
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:diamond 2$
+bot inventory-click 87 left
+await 15 ^\[bot\] did: inventory-click 87 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 87 minecraft:diamond 2
+await 15 ^\[bot\] did: expect inventory-within 12 slot 87 minecraft:diamond 2$
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+await-cmd 30 \bRINGOFF_PRIMARY_COLD_REAL_RETURN$ && execute if entity @a[name=RingDisabled,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:copper_barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" unless data block 4 150 4 UpgradeItems[0] unless data block 4 150 4 "sophisticatedstorage:compression_bank_size" unless data block 4 150 4 "sophisticatedstorage:compression_physical_v1" if data entity RingDisabled Inventory[{Slot:0b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{RingCustody:6401}}}] unless data block 4 150 4 Items[0] if data entity RingDisabled Inventory[{Slot:2b,id:"minecraft:oak_planks",count:17}] if data entity RingDisabled Inventory[{Slot:6b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{RingCustody:6406}}}] unless data entity RingDisabled Inventory[{Slot:3b}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say RINGOFF_PRIMARY_COLD_REAL_RETURN
+await-cmd 30 following block data: \{.*\}$ && data get block 4 150 4
+await-cmd 30 following entity data: \[(?:\{.*\})?\]$ && data get entity RingDisabled Inventory
+cmd tp RingDisabled 9.5 150 1.5 0 25
+await 20 \[bot\] teleported to .*
+bot expect pos 9.5 150 1.5 within 0.01
+await 15 ^\[bot\] expect pos ok .*$
+await-cmd 30 following entity data: \[-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d\]$ && data get entity RingDisabled Pos
+bot hotbar 8
+await 15 ^\[bot\] did: hotbar 8$
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot look-at 9.5 150.5 4.02
+await 15 ^\[bot\] did: look-at 9\.5 150\.5 4\.02$
+bot use 9 150 4 north
+await 15 ^\[bot\] did: use 9 150 4 north$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 0 minecraft:iron_block 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:iron_block 1$
+bot expect inventory-within 12 slot 1 minecraft:iron_ingot 9
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:iron_ingot 9$
+bot expect inventory-within 12 slot 88 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 88 minecraft:air 0$
+bot inventory-click 1 left
+await 15 ^\[bot\] did: inventory-click 1 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 cursor minecraft:iron_ingot 9
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:iron_ingot 9$
+bot inventory-click 88 left
+await 15 ^\[bot\] did: inventory-click 88 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 88 minecraft:iron_ingot 9
+await 15 ^\[bot\] did: expect inventory-within 12 slot 88 minecraft:iron_ingot 9$
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+await-cmd 30 \bRINGOFF_CONTROL_COLD_REAL_RETURN$ && execute if entity @a[name=RingDisabled,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:copper_barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" if block 9 150 4 sophisticatedstorage:copper_barrel[facing=north] unless data block 9 150 4 "sophisticatedstorage:shared_bank" unless data block 4 150 4 UpgradeItems[0] unless data block 4 150 4 "sophisticatedstorage:compression_bank_size" unless data block 4 150 4 "sophisticatedstorage:compression_physical_v1" if data entity RingDisabled Inventory[{Slot:0b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{RingCustody:6401}}}] if data block 9 150 4 UpgradeItems[{id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{RingCustody:6402}}}] unless data block 9 150 4 UpgradeItems[1] if data block 9 150 4 {"sophisticatedstorage:compression_bank_size":3b,"sophisticatedstorage:compression_physical_v1":1b} unless data entity RingDisabled Inventory[{Slot:1b}] unless data block 4 150 4 Items[0] unless data block 9 150 4 Items[0] if data entity RingDisabled Inventory[{Slot:2b,id:"minecraft:oak_planks",count:17}] if data entity RingDisabled Inventory[{Slot:6b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{RingCustody:6406}}}] if data entity RingDisabled Inventory[{Slot:7b,id:"minecraft:iron_ingot",count:9}] unless data entity RingDisabled Inventory[{Slot:3b}] unless data entity RingDisabled Inventory[{Slot:4b}] unless data entity RingDisabled Inventory[{Slot:5b}] unless data entity RingDisabled Inventory[{Slot:8b}] unless data entity RingDisabled Inventory[4] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say RINGOFF_CONTROL_COLD_REAL_RETURN
+await-cmd 30 following block data: \{.*\}$ && data get block 4 150 4
+await-cmd 30 following block data: \{.*\}$ && data get block 9 150 4
+await-cmd 30 following entity data: \[(?:\{.*\})?\]$ && data get entity RingDisabled Inventory
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity RingDisabled UUID
+bot quit
+stop
+start frozen
+await 30 moddedmc: loaded sophisticated-storage
+cmd forceload add 0 0 15 15
+botstart RingDisabled
+await 30 \[bot\] joined as RingDisabled
+bot physics manual
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity RingDisabled UUID
+cmd tp RingDisabled 9.5 150 1.5 0 25
+await 20 \[bot\] teleported to .*
+bot expect pos 9.5 150 1.5 within 0.01
+await 15 ^\[bot\] expect pos ok .*$
+await-cmd 30 following entity data: \[-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d\]$ && data get entity RingDisabled Pos
+await-cmd 45 ^Completed overworld game time 6402005: [0-9]+ tick\(s\)$ && tick query completed 6402005
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+cmd tick sprint 5t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6402006: [0-9]+ tick\(s\)$ && tick query completed 6402006
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 90 ^Test passed$ && execute if loaded 0 149 0 if loaded 15 159 15 if loaded 4 150 4 if loaded 9 150 4
+await-cmd 30 \bRINGOFF_FINAL_COLD_NO_COPY$ && execute if entity @a[name=RingDisabled,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:copper_barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" if block 9 150 4 sophisticatedstorage:copper_barrel[facing=north] unless data block 9 150 4 "sophisticatedstorage:shared_bank" unless data block 4 150 4 UpgradeItems[0] unless data block 4 150 4 "sophisticatedstorage:compression_bank_size" unless data block 4 150 4 "sophisticatedstorage:compression_physical_v1" if data entity RingDisabled Inventory[{Slot:0b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{RingCustody:6401}}}] if data block 9 150 4 UpgradeItems[{id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{RingCustody:6402}}}] unless data block 9 150 4 UpgradeItems[1] if data block 9 150 4 {"sophisticatedstorage:compression_bank_size":3b,"sophisticatedstorage:compression_physical_v1":1b} unless data entity RingDisabled Inventory[{Slot:1b}] unless data block 4 150 4 Items[0] unless data block 9 150 4 Items[0] if data entity RingDisabled Inventory[{Slot:2b,id:"minecraft:oak_planks",count:17}] if data entity RingDisabled Inventory[{Slot:6b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{RingCustody:6406}}}] if data entity RingDisabled Inventory[{Slot:7b,id:"minecraft:iron_ingot",count:9}] unless data entity RingDisabled Inventory[{Slot:3b}] unless data entity RingDisabled Inventory[{Slot:4b}] unless data entity RingDisabled Inventory[{Slot:5b}] unless data entity RingDisabled Inventory[{Slot:8b}] unless data entity RingDisabled Inventory[4] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say RINGOFF_FINAL_COLD_NO_COPY
+await-cmd 30 following block data: \{.*\}$ && data get block 4 150 4
+await-cmd 30 following block data: \{.*\}$ && data get block 9 150 4
+await-cmd 30 following entity data: \[(?:\{.*\})?\]$ && data get entity RingDisabled Inventory
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity RingDisabled UUID
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error:
+bot quit
+stop

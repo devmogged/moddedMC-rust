@@ -1,0 +1,8 @@
+{
+  "maxNumberOfSlots": 3,
+  "additionalDecompressibleItems": [
+    "minecraft:chest=8xminecraft:oak_planks",
+    "minecraft:glass=8xminecraft:oak_planks",
+    "minecraft:iron_block=8xminecraft:oak_planks"
+  ]
+}

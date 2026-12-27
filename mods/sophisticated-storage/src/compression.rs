@@ -74,13 +74,14 @@ impl Config {
                     {
                         return None;
                     }
-                    // The chain settles only real 2x2/3x3 recipes in this
-                    // implementation. Never mint stock for an unmatched ratio.
+                    // Only a real configured or ordinary shape fitting a 3x3
+                    // grid can settle the reverse. The live resolver below
+                    // still checks the exact singleton result and all remainders.
                     let count: u32 = count.parse().ok()?;
                     if coarse != fine
                         && coarse != "minecraft:air"
                         && fine != "minecraft:air"
-                        && matches!(count, 4 | 9)
+                        && (2..=9).contains(&count)
                     {
                         rules.insert(
                             coarse.into(),
@@ -1552,10 +1553,7 @@ fn craft_exact(
     let raw = fastnbt::to_bytes(item).ok()?;
     let cells = usize::from(size).pow(2);
     let recipe = craft.match_placement(world, size, size, &vec![raw; cells])?;
-    if recipe.cells.len() != cells || recipe.cells.iter().any(|cell| cell.remainder.is_some()) {
-        return None;
-    }
-    plain(&recipe.recipe.result)
+    exact_placement(cells, &recipe)
 }
 
 // The released chain resolver prefers live bidirectional recipes over
@@ -1575,10 +1573,35 @@ fn reverse_definition(
     }
     let id = crate::filters::item_id(coarse)?;
     let (fine, ratio) = config().reverse(id)?;
-    let size = if ratio == 9 { 3 } else { 2 };
-    // A configured reverse is admitted only if its live forward recipe
-    // takes exactly that many identical inputs and yields this one item.
-    (craft_exact(craft, world, size, &fine)? == (coarse.clone(), 1)).then_some((fine, ratio, false))
+    // Keep the ordinary full-square path first for configured reverses.
+    // A configured reverse alone cannot mint stock: a live recipe with
+    // exactly this paid count and no remainders must yield this singleton.
+    let ordinary = match ratio {
+        4 => craft_exact(craft, world, 2, &fine),
+        9 => craft_exact(craft, world, 3, &fine),
+        _ => None,
+    };
+    let valid = ordinary.as_ref().is_some_and(|(result, count)| {
+        result == coarse && *count == 1
+    }) || crate::compacting::configured_placement(craft, world, &fine, |count, cells, recipe| {
+        (count == ratio
+            && exact_placement(cells, &recipe).is_some_and(|(result, count)| {
+                &result == coarse && count == 1
+            }))
+        .then_some(())
+    })
+    .is_some();
+    valid.then_some((fine, ratio, false))
+}
+
+fn exact_placement(
+    cells: usize,
+    recipe: &crafting::PlacementMatch,
+) -> Option<(Compound, u32)> {
+    if recipe.cells.len() != cells || recipe.cells.iter().any(|cell| cell.remainder.is_some()) {
+        return None;
+    }
+    plain(&recipe.recipe.result)
 }
 
 fn downward(craft: Crafting, world: World<'_>, coarse: &Compound) -> Option<(Compound, u32)> {
@@ -1605,7 +1628,20 @@ fn upward(craft: Crafting, world: World<'_>, fine: &Compound) -> Option<Compound
         }
         fallback.get_or_insert(coarse);
     }
-    fallback
+    // The released configured shapes are tried only after the ordinary
+    // live/reverse-backed square candidates. Reuse their actual order.
+    fallback.or_else(|| {
+        crate::compacting::configured_placement(craft, world, fine, |count, cells, recipe| {
+            let (coarse, 1) = exact_placement(cells, &recipe)? else {
+                return None;
+            };
+            if &coarse == fine {
+                return None;
+            }
+            let (reverse, ratio, _) = reverse_definition(craft, world, &coarse)?;
+            (&reverse == fine && ratio == count).then_some(coarse)
+        })
+    })
 }
 
 fn resolve(craft: Crafting, world: World<'_>, anchor: Compound) -> Option<Chain> {
@@ -1633,7 +1669,7 @@ fn resolve_with(
     let mut items = vec![coarse];
     let mut ratios = vec![1];
     while let Some((next, ratio)) = down(items.last()?) {
-        if items.len() == MAX_BANK || items.contains(&next) || !matches!(ratio, 4 | 9) {
+        if items.len() == MAX_BANK || items.contains(&next) || !(2..=9).contains(&ratio) {
             return None;
         }
         items.push(next);
@@ -2786,8 +2822,19 @@ mod tests {
             Some((fine.clone(), 4))
         );
         assert_eq!(plain(&fastnbt::to_bytes(&fine).unwrap()), Some((fine, 1)));
-        assert!(custom.reverse("minecraft:glass").is_none());
+        // Parsing a shape-sized descriptor does not admit a chain: it still
+        // needs the exact live forward placement and its checked result.
+        assert_eq!(
+            custom.reverse("minecraft:glass"),
+            Some((template("glass_pane", 1), 6))
+        );
         assert!(custom.reverse("minecraft:air").is_none());
+        let invalid = Config::parse(
+            br#"{"additionalDecompressibleItems":["minecraft:glass=10xminecraft:glass_pane","minecraft:chest=1xminecraft:oak_planks"]}"#,
+        )
+        .unwrap();
+        assert!(invalid.reverse("minecraft:glass").is_none());
+        assert!(invalid.reverse("minecraft:chest").is_none());
         assert!(
             Config::parse(
                 br#"{"additionalDecompressibleItems":["Minecraft:foo=4xminecraft:honeycomb"]}"#
@@ -2800,6 +2847,61 @@ mod tests {
             )
             .is_none()
         );
+    }
+
+    #[test]
+    fn configured_eight_rung_keeps_one_exact_paid_result_and_physical_mass() {
+        let fine = template("oak_planks", 1);
+        let coarse = template("chest", 1);
+        let rules = Config::parse(
+            br#"{"additionalDecompressibleItems":["minecraft:chest=8xminecraft:oak_planks"]}"#,
+        )
+        .unwrap();
+        assert_eq!(rules.reverse("minecraft:chest"), Some((fine.clone(), 8)));
+        let mut placement = crafting::PlacementMatch {
+            recipe: crafting::RecipeMatch {
+                result: fastnbt::to_bytes(&coarse).unwrap(),
+                ..Default::default()
+            },
+            cells: vec![crafting::PlacementCell::default(); 9],
+        };
+        assert_eq!(exact_placement(9, &placement), Some((coarse.clone(), 1)));
+        assert!(exact_placement(8, &placement).is_none());
+        placement.cells[4].remainder = Some(vec![1]);
+        assert!(exact_placement(9, &placement).is_none());
+        placement.cells[4].remainder = None;
+        placement.recipe.result = fastnbt::to_bytes(&template("chest", 2)).unwrap();
+        assert_eq!(exact_placement(9, &placement), Some((coarse.clone(), 2)));
+        let chain = resolve_with(
+            fine.clone(),
+            |at| (at == &fine).then(|| coarse.clone()),
+            |at| (at == &coarse).then(|| (fine.clone(), 8)),
+        )
+        .unwrap();
+        assert_eq!(chain.items, [coarse, fine]);
+        assert_eq!(chain.ratios, [1, 8]);
+        let mut rungs = [
+            compression_ledger::Rung {
+                count: 0,
+                capacity: 64,
+                ratio: 1,
+            },
+            compression_ledger::Rung {
+                count: 1,
+                capacity: 64,
+                ratio: 8,
+            },
+        ];
+        let inserted = compression_ledger::insert(&rungs, 1, 16).unwrap();
+        assert_eq!(inserted.moved, 16);
+        assert_eq!(inserted.counts, [2, 1]);
+        for (rung, count) in rungs.iter_mut().zip(inserted.counts) {
+            rung.count = count;
+        }
+        assert_eq!(compression_ledger::projected(&rungs).unwrap(), [2, 17]);
+        let paid = compression_ledger::extract(&rungs, 1, 17).unwrap();
+        assert_eq!(paid.moved, 17);
+        assert_eq!(paid.counts, [0, 0]);
     }
 
     #[test]

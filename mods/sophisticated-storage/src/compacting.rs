@@ -429,6 +429,27 @@ struct Definition {
     remaining: Vec<Vec<u8>>,
 }
 
+/// Resolve the same configured shape order (item overrides, then global shapes)
+/// for another released compression consumer. The caller validates the exact
+/// paid recipe result, count and all original row-major grid-cell remainders.
+pub(crate) fn configured_placement<T>(
+    crafting: Crafting,
+    world: World<'_>,
+    input: &Compound,
+    mut accept: impl FnMut(u32, usize, crafting::PlacementMatch) -> Option<T>,
+) -> Option<T> {
+    let bytes = fastnbt::to_bytes(input).ok()?;
+    let id = filters::item_id(input)?;
+    SHAPES
+        .get_or_init(ShapeConfig::default)
+        .shapes(id, 3)
+        .find_map(|shape| {
+            let grid = shape.grid(&bytes);
+            let placement = crafting.match_placement(world, shape.width, shape.height, &grid)?;
+            accept(shape.filled.count_ones(), grid.len(), placement)
+        })
+}
+
 /// The ghost slot accepts only items the current compactor can actually process.
 pub(crate) fn sample_has_recipe(
     world: World<'_>,
@@ -596,6 +617,13 @@ mod tests {
         assert!(config.shapes("demo:item", 2).next().is_none());
         assert_eq!(config.shapes("demo:item", 3).collect::<Vec<_>>(), [shape]);
         assert_eq!(ShapeConfig::parse(b"{}").unwrap().additional, [shape]);
+        let grid = shape.grid(b"sample");
+        assert_eq!(grid.len(), 9);
+        assert!(grid[4].is_empty());
+        assert_eq!(grid.iter().filter(|cell| !cell.is_empty()).count(), 8);
+        assert!(grid.iter().all(|cell| cell.is_empty() || cell.as_slice() == b"sample"));
+        let disabled = ShapeConfig::parse(br#"{"additionalCompactingShapes":[]}"#).unwrap();
+        assert!(disabled.shapes("minecraft:oak_planks", 3).next().is_none());
     }
 
     #[test]
