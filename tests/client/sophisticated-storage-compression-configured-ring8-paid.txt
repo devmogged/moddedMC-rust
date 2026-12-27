@@ -69,7 +69,7 @@ client look_at {"pos":[4.5,150.5,4.02]}
 client assert_result {"pointer":"/target/block_pos","equals":[4,150,4]}
 client assert_result {"pointer":"/target/face","equals":"north"}
 client-step 24 use {"ticks":1}
-client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen"}
 client assert_result {"pointer":"/slots/89/index","equals":89}
 client read_screen
 client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
@@ -137,7 +137,7 @@ client look_at {"pos":[4.5,150.5,4.02]}
 client assert_result {"pointer":"/target/block_pos","equals":[4,150,4]}
 client assert_result {"pointer":"/target/face","equals":"north"}
 client-step 24 use {"ticks":1}
-client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen"}
 client assert_result {"pointer":"/slots/89/index","equals":89}
 client assert_result {"pointer":"/title","equals":"Compression Upgrade"}
 client read_screen
@@ -196,7 +196,7 @@ client look_at {"pos":[9.5,150.5,4.02]}
 client assert_result {"pointer":"/target/block_pos","equals":[9,150,4]}
 client assert_result {"pointer":"/target/face","equals":"north"}
 client-step 24 use {"ticks":1}
-client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen"}
 client assert_result {"pointer":"/slots/89/index","equals":89}
 client read_screen
 client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
@@ -281,7 +281,7 @@ client look_at {"pos":[4.5,150.5,4.02]}
 client assert_result {"pointer":"/target/block_pos","equals":[4,150,4]}
 client assert_result {"pointer":"/target/face","equals":"north"}
 client-step 24 use {"ticks":1}
-client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen"}
 client assert_result {"pointer":"/slots/89/index","equals":89}
 client assert_result {"pointer":"/title","equals":"Compression Upgrade"}
 client read_screen
@@ -341,7 +341,7 @@ client look_at {"pos":[9.5,150.5,4.02]}
 client assert_result {"pointer":"/target/block_pos","equals":[9,150,4]}
 client assert_result {"pointer":"/target/face","equals":"north"}
 client-step 24 use {"ticks":1}
-client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen"}
 client assert_result {"pointer":"/slots/89/index","equals":89}
 client read_screen
 client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
