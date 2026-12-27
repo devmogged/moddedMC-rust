@@ -219,6 +219,20 @@ pub fn register(content: Content, registry: &mut Registry<'_>) -> Result<(), Reg
                 map_color: None,
             },
         )?;
+        if block.id == crate::drawer_carry::ID {
+            // Released BlockDrawer supplies both strength operands and STONE
+            // to its parent's ordinary Properties; no explicit correct-tool call.
+            let physics = moddedmc_api::block_physics::require()
+                .map_err(|_| RegistrationError::InvalidDefinition)?;
+            physics.set(
+                registry,
+                block.id,
+                crate::release_block_strengths::DRAWER_HARDNESS,
+                crate::release_block_strengths::DRAWER_RESISTANCE,
+                false,
+                "minecraft:stone",
+            )?;
+        }
     }
     Ok(())
 }

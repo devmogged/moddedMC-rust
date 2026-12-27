@@ -1,0 +1,322 @@
+# packages: storagenetwork.mmc
+seed 46
+area 1021 145 1021 1056 158 1040
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+# Ordinary empty Drawer exact requested 5F/1200F and STONE: real physical drop and TNT controls, warm/cold.
+# Stock actual held attack early35..85 and full135..185 live gametime; no exact 150/pixel claim.
+start
+completed-clock
+expect-startup \bmoddedmc: loaded storagenetwork 0\.1\.0 from mods/storagenetwork\.mmc$
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd difficulty peaceful
+cmd gamemode survival TestClient
+cmd gamerule tnt_explodes true
+cmd forceload add 1024 1022 1055 1039
+tick 45
+completed-clock
+cmd execute if loaded 1024 150 1022 if loaded 1055 150 1022 if loaded 1024 150 1039 if loaded 1055 150 1039 run say SSN_DRAWER_PHYS_WARM_LOADED
+expect SSN_DRAWER_PHYS_WARM_LOADED$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd fill 1024 150 1022 1047 155 1030 minecraft:air
+cmd fill 1024 149 1022 1047 149 1030 minecraft:smooth_stone
+tick 18
+completed-clock
+cmd execute if block 1025 150 1026 minecraft:air if block 1035 150 1026 minecraft:air if block 1036 150 1026 minecraft:air if block 1025 149 1026 minecraft:smooth_stone if block 1035 149 1026 minecraft:smooth_stone if block 1036 149 1026 minecraft:smooth_stone unless data entity TestClient Inventory[0] unless entity @e[type=minecraft:item,nbt={Item:{id:"storagenetwork:drawer"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:tnt"}}] run say SSN_DRAWER_PHYS_ARENA
+expect SSN_DRAWER_PHYS_ARENA$
+cmd item replace entity TestClient hotbar.0 with storagenetwork:drawer
+cmd item replace entity TestClient hotbar.1 with storagenetwork:drawer
+cmd item replace entity TestClient hotbar.2 with minecraft:tnt 2
+cmd item replace entity TestClient hotbar.3 with minecraft:flint_and_steel
+cmd item replace entity TestClient hotbar.7 with minecraft:iron_ingot[minecraft:custom_data={DrawerPayer:8891}] 3
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"storagenetwork:drawer",count:1}] if data entity TestClient Inventory[{Slot:1b,id:"storagenetwork:drawer",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:tnt",count:2}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:flint_and_steel",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{DrawerPayer:8891}}}] unless data entity TestClient Inventory[{Slot:8b}] unless entity @e[type=minecraft:item,nbt={Item:{id:"storagenetwork:drawer"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:tnt"}}] run say SSN_DRAWER_PHYS_REAL_FUNDS
+expect SSN_DRAWER_PHYS_REAL_FUNDS$
+client camera {"pos":[1025.5,150,1023.5],"yaw":0,"pitch":35}
+client wait_chunks
+client-step 8 hotbar_select {"slot":0}
+completed-clock
+tick 12
+completed-clock
+client look_at {"pos":[1025.5,149.98,1026.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1025,149,1026]}
+client assert_result {"pointer":"/target/face","equals":"up"}
+cmd execute if entity @a[name=TestClient,gamemode=survival,x=1025.5,y=150,z=1023.5,distance=..0.5] if data entity TestClient {OnGround:1b,SelectedItemSlot:0} if data entity TestClient Inventory[{Slot:0b,id:"storagenetwork:drawer",count:1}] if block 1025 149 1026 minecraft:smooth_stone if block 1025 150 1026 minecraft:air if data entity TestClient Inventory[{Slot:7b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{DrawerPayer:8891}}}] unless entity @e[type=minecraft:tnt] unless entity @e[type=minecraft:item,nbt={Item:{id:"storagenetwork:drawer"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:tnt"}}] run say SSN_DRAWER_PHYS_PRE_WARM_MINE_PLACE
+expect \bSSN_DRAWER_PHYS_PRE_WARM_MINE_PLACE$
+client-step 12 use {"ticks":1}
+completed-clock
+client assert_sound {"id":"minecraft:block.stone.place"}
+cmd execute if block 1025 150 1026 storagenetwork:drawer[facing=north] unless data block 1025 150 1026 storagenetwork_filter.patterns[0] unless data entity TestClient Inventory[{Slot:0b}] if data entity TestClient Inventory[{Slot:1b,id:"storagenetwork:drawer",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:tnt",count:2}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{DrawerPayer:8891}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"storagenetwork:drawer"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:tnt"}}] run say SSN_DRAWER_PHYS_WARM_MINE_PAID
+expect SSN_DRAWER_PHYS_WARM_MINE_PAID$
+client camera {"pos":[1035.5,150,1023.5],"yaw":0,"pitch":35}
+client wait_chunks
+client-step 8 hotbar_select {"slot":1}
+completed-clock
+tick 12
+completed-clock
+client look_at {"pos":[1035.5,149.98,1026.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1035,149,1026]}
+client assert_result {"pointer":"/target/face","equals":"up"}
+cmd execute if entity @a[name=TestClient,gamemode=survival,x=1035.5,y=150,z=1023.5,distance=..0.5] if data entity TestClient {OnGround:1b,SelectedItemSlot:1} if data entity TestClient Inventory[{Slot:1b,id:"storagenetwork:drawer",count:1}] if block 1035 149 1026 minecraft:smooth_stone if block 1035 150 1026 minecraft:air if data entity TestClient Inventory[{Slot:7b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{DrawerPayer:8891}}}] unless entity @e[type=minecraft:tnt] unless entity @e[type=minecraft:item,nbt={Item:{id:"storagenetwork:drawer"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:tnt"}}] run say SSN_DRAWER_PHYS_PRE_WARM_BLAST_PLACE
+expect \bSSN_DRAWER_PHYS_PRE_WARM_BLAST_PLACE$
+client-step 12 use {"ticks":1}
+completed-clock
+client assert_sound {"id":"minecraft:block.stone.place"}
+cmd execute if block 1025 150 1026 storagenetwork:drawer[facing=north] unless data block 1025 150 1026 storagenetwork_filter.patterns[0] if block 1035 150 1026 storagenetwork:drawer[facing=north] unless data block 1035 150 1026 storagenetwork_filter.patterns[0] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:1b}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{DrawerPayer:8891}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"storagenetwork:drawer"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:tnt"}}] run say SSN_DRAWER_PHYS_WARM_BLAST_PAID
+expect SSN_DRAWER_PHYS_WARM_BLAST_PAID$
+client camera {"pos":[1025.5,150,1023.5],"yaw":0,"pitch":20}
+client wait_chunks
+client-step 8 hotbar_select {"slot":8}
+completed-clock
+tick 12
+completed-clock
+client look_at {"pos":[1025.5,150.7,1026.02]}
+client assert_result {"pointer":"/target/block_pos","equals":[1025,150,1026]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+cmd execute if entity @a[name=TestClient,gamemode=survival,x=1025.5,y=150,z=1023.5,distance=..0.5] if data entity TestClient {OnGround:1b,SelectedItemSlot:8} unless data entity TestClient active_effects[0] unless data entity TestClient Inventory[{Slot:8b}] if block 1025 150 1026 storagenetwork:drawer[facing=north] unless data block 1025 150 1026 storagenetwork_filter.patterns[0] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{DrawerPayer:8891}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"storagenetwork:drawer"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:tnt"}}] run say SSN_DRAWER_PHYS_WARM_MINER
+expect SSN_DRAWER_PHYS_WARM_MINER$
+live 15000
+cmd time query gametime
+expect ^The game time is \d+ tick\(s\)$
+client attack {"phase":"hold","ticks":2}
+client wait_ticks {"ticks":48}
+client look_at {"pos":[1025.5,150.7,1026.02]}
+client assert_result {"pointer":"/target/block_pos","equals":[1025,150,1026]}
+cmd execute if block 1025 150 1026 storagenetwork:drawer[facing=north] unless data block 1025 150 1026 storagenetwork_filter.patterns[0] unless data entity TestClient Inventory[{Slot:8b}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{DrawerPayer:8891}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"storagenetwork:drawer"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:tnt"}}] run say SSN_DRAWER_PHYS_WARM_EARLY_INTACT
+expect SSN_DRAWER_PHYS_WARM_EARLY_INTACT$
+cmd time query gametime
+expect ^The game time is \d+ tick\(s\)$
+client wait_ticks {"ticks":110}
+client attack {"phase":"release","ticks":1}
+cmd execute if block 1025 150 1026 minecraft:air if data entity TestClient Inventory[{Slot:7b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{DrawerPayer:8891}}}] unless data entity TestClient Inventory[{id:"storagenetwork:drawer"}] run say SSN_DRAWER_PHYS_WARM_BROKEN
+expect SSN_DRAWER_PHYS_WARM_BROKEN$
+cmd time query gametime
+expect ^The game time is \d+ tick\(s\)$
+freeze
+completed-clock
+cmd execute if entity @e[type=minecraft:item,nbt={Item:{id:"storagenetwork:drawer"}}]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @e[type=minecraft:item,nbt={Item:{id:"storagenetwork:drawer",count:1}}] if block 1025 150 1026 minecraft:air if data entity TestClient Inventory[{Slot:7b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{DrawerPayer:8891}}}] unless data entity TestClient Inventory[{id:"storagenetwork:drawer"}] run say SSN_DRAWER_PHYS_WARM_PAID_DROP
+expect SSN_DRAWER_PHYS_WARM_PAID_DROP$
+cmd data get entity @e[type=minecraft:item,nbt={Item:{id:"storagenetwork:drawer",count:1}},limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+tick 35
+completed-clock
+cmd execute if entity @e[type=minecraft:item,nbt={Item:{id:"storagenetwork:drawer",count:1},OnGround:1b,PickupDelay:0s}]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=minecraft:item,nbt={Item:{id:"storagenetwork:drawer",count:1},OnGround:1b,PickupDelay:0s},limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd tp TestClient @e[type=minecraft:item,nbt={Item:{id:"storagenetwork:drawer",count:1}},sort=nearest,limit=1]
+tick 30
+completed-clock
+cmd execute if block 1025 150 1026 minecraft:air if data entity TestClient Inventory[{Slot:0b,id:"storagenetwork:drawer",count:1}] unless data entity TestClient Inventory[{Slot:1b}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{DrawerPayer:8891}}}] unless data entity TestClient Inventory[{Slot:8b}] unless entity @e[type=minecraft:item,nbt={Item:{id:"storagenetwork:drawer"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:tnt"}}] run say SSN_DRAWER_PHYS_WARM_RETURNED
+expect SSN_DRAWER_PHYS_WARM_RETURNED$
+client camera {"pos":[1025.5,150,1023.5],"yaw":0,"pitch":35}
+client wait_chunks
+client-step 8 hotbar_select {"slot":0}
+completed-clock
+tick 12
+completed-clock
+client look_at {"pos":[1025.5,149.98,1026.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1025,149,1026]}
+client assert_result {"pointer":"/target/face","equals":"up"}
+cmd execute if entity @a[name=TestClient,gamemode=survival,x=1025.5,y=150,z=1023.5,distance=..0.5] if data entity TestClient {OnGround:1b,SelectedItemSlot:0} if data entity TestClient Inventory[{Slot:0b,id:"storagenetwork:drawer",count:1}] if block 1025 149 1026 minecraft:smooth_stone if block 1025 150 1026 minecraft:air if data entity TestClient Inventory[{Slot:7b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{DrawerPayer:8891}}}] unless entity @e[type=minecraft:tnt] unless entity @e[type=minecraft:item,nbt={Item:{id:"storagenetwork:drawer"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:tnt"}}] run say SSN_DRAWER_PHYS_PRE_WARM_REPLACE
+expect \bSSN_DRAWER_PHYS_PRE_WARM_REPLACE$
+client-step 12 use {"ticks":1}
+completed-clock
+client assert_sound {"id":"minecraft:block.stone.place"}
+cmd execute if block 1025 150 1026 storagenetwork:drawer[facing=north] unless data block 1025 150 1026 storagenetwork_filter.patterns[0] if block 1035 150 1026 storagenetwork:drawer[facing=north] unless data block 1035 150 1026 storagenetwork_filter.patterns[0] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:1b}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{DrawerPayer:8891}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"storagenetwork:drawer"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:tnt"}}] run say SSN_DRAWER_PHYS_WARM_REPLACED
+expect SSN_DRAWER_PHYS_WARM_REPLACED$
+cmd setblock 1036 149 1026 minecraft:smooth_stone
+cmd setblock 1037 150 1026 minecraft:barrel[facing=north,open=false]
+cmd setblock 1036 150 1027 minecraft:dirt
+cmd execute if block 1035 150 1026 storagenetwork:drawer[facing=north] unless data block 1035 150 1026 storagenetwork_filter.patterns[0] if block 1036 150 1026 minecraft:air if block 1037 150 1026 minecraft:barrel if block 1036 150 1027 minecraft:dirt if data entity TestClient Inventory[{Slot:2b,id:"minecraft:tnt",count:2}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:flint_and_steel",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{DrawerPayer:8891}}}] unless entity @e[type=minecraft:tnt] unless entity @e[type=minecraft:item,nbt={Item:{id:"storagenetwork:drawer"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:tnt"}}] run say SSN_DRAWER_PHYS_WARM_BLAST_PREIMAGE
+expect SSN_DRAWER_PHYS_WARM_BLAST_PREIMAGE$
+client camera {"pos":[1036.5,150,1023.5],"yaw":0,"pitch":35}
+client wait_chunks
+client-step 8 hotbar_select {"slot":2}
+completed-clock
+tick 12
+completed-clock
+client look_at {"pos":[1036.5,149.98,1026.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1036,149,1026]}
+client assert_result {"pointer":"/target/face","equals":"up"}
+cmd execute if entity @a[name=TestClient,gamemode=survival,x=1036.5,y=150,z=1023.5,distance=..0.5] if data entity TestClient {OnGround:1b,SelectedItemSlot:2} if data entity TestClient Inventory[{Slot:2b,id:"minecraft:tnt",count:2}] if block 1036 149 1026 minecraft:smooth_stone if block 1036 150 1026 minecraft:air if data entity TestClient Inventory[{Slot:7b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{DrawerPayer:8891}}}] unless entity @e[type=minecraft:tnt] unless entity @e[type=minecraft:item,nbt={Item:{id:"storagenetwork:drawer"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:tnt"}}] run say SSN_DRAWER_PHYS_PRE_WARM_TNT_PLACE
+expect \bSSN_DRAWER_PHYS_PRE_WARM_TNT_PLACE$
+client-step 12 use {"ticks":1}
+completed-clock
+cmd execute if block 1035 150 1026 storagenetwork:drawer[facing=north] if block 1036 150 1026 minecraft:tnt if data entity TestClient Inventory[{Slot:2b,id:"minecraft:tnt",count:1}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:flint_and_steel",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{DrawerPayer:8891}}}] unless entity @e[type=minecraft:tnt] unless entity @e[type=minecraft:item,nbt={Item:{id:"storagenetwork:drawer"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:tnt"}}] run say SSN_DRAWER_PHYS_WARM_TNT_PAID
+expect SSN_DRAWER_PHYS_WARM_TNT_PAID$
+client camera {"pos":[1036.5,150,1023.5],"yaw":0,"pitch":20}
+client wait_chunks
+client-step 8 hotbar_select {"slot":3}
+completed-clock
+tick 12
+completed-clock
+client look_at {"pos":[1036.5,150.6,1026.02]}
+client assert_result {"pointer":"/target/block_pos","equals":[1036,150,1026]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+cmd execute if entity @a[name=TestClient,gamemode=survival,x=1036.5,y=150,z=1023.5,distance=..0.5] if data entity TestClient {OnGround:1b,SelectedItemSlot:3} if data entity TestClient Inventory[{Slot:3b,id:"minecraft:flint_and_steel",count:1}] if block 1036 150 1026 minecraft:tnt if block 1035 150 1026 storagenetwork:drawer[facing=north] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{DrawerPayer:8891}}}] unless entity @e[type=minecraft:tnt] unless entity @e[type=minecraft:item,nbt={Item:{id:"storagenetwork:drawer"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:tnt"}}] run say SSN_DRAWER_PHYS_PRE_WARM_IGNITE
+expect \bSSN_DRAWER_PHYS_PRE_WARM_IGNITE$
+live 10000
+cmd time query gametime
+expect ^The game time is \d+ tick\(s\)$
+client use {"ticks":1}
+cmd execute if block 1035 150 1026 storagenetwork:drawer[facing=north] if block 1036 150 1026 minecraft:air if entity @e[type=minecraft:tnt,x=1036.5,y=150,z=1026.5,distance=..3] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:flint_and_steel",count:1,components:{"minecraft:damage":1}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{DrawerPayer:8891}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"storagenetwork:drawer"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:tnt"}}] run say SSN_DRAWER_PHYS_WARM_TNT_PRIMED
+expect SSN_DRAWER_PHYS_WARM_TNT_PRIMED$
+cmd execute if entity @e[type=minecraft:tnt]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=minecraft:tnt,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+client camera {"pos":[1025.5,150,1023.5],"yaw":0,"pitch":20}
+client wait_chunks
+client wait_ticks {"ticks":90}
+cmd execute if block 1035 150 1026 storagenetwork:drawer[facing=north] unless data block 1035 150 1026 storagenetwork_filter.patterns[0] if block 1036 150 1026 minecraft:air if block 1037 150 1026 minecraft:air if block 1036 150 1027 minecraft:air unless entity @e[type=minecraft:tnt] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:tnt",count:1}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:flint_and_steel",count:1,components:{"minecraft:damage":1}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{DrawerPayer:8891}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"storagenetwork:drawer"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:tnt"}}] run say SSN_DRAWER_PHYS_WARM_BLAST_PAID_SURVIVES
+expect SSN_DRAWER_PHYS_WARM_BLAST_PAID_SURVIVES$
+cmd time query gametime
+expect ^The game time is \d+ tick\(s\)$
+freeze
+completed-clock
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd execute if block 1025 150 1026 storagenetwork:drawer[facing=north] unless data block 1025 150 1026 storagenetwork_filter.patterns[0] if block 1035 150 1026 storagenetwork:drawer[facing=north] unless data block 1035 150 1026 storagenetwork_filter.patterns[0] unless data entity TestClient Inventory[{id:"storagenetwork:drawer"}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:tnt",count:1}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:flint_and_steel",count:1,components:{"minecraft:damage":1}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{DrawerPayer:8891}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"storagenetwork:drawer"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:tnt"}}] run say SSN_DRAWER_PHYS_WARM_CUSTODY
+expect SSN_DRAWER_PHYS_WARM_CUSTODY$
+client assert_no_render_errors
+client disconnect
+restart
+completed-clock
+client reconnect {"timeout_ms":60000}
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd forceload add 1024 1022 1055 1039
+tick 45
+completed-clock
+cmd execute if loaded 1024 150 1022 if loaded 1055 150 1022 if loaded 1024 150 1039 if loaded 1055 150 1039 run say SSN_DRAWER_PHYS_COLD_LOADED
+expect SSN_DRAWER_PHYS_COLD_LOADED$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd execute if block 1025 150 1026 storagenetwork:drawer[facing=north] unless data block 1025 150 1026 storagenetwork_filter.patterns[0] if block 1035 150 1026 storagenetwork:drawer[facing=north] unless data block 1035 150 1026 storagenetwork_filter.patterns[0] if block 1036 150 1026 minecraft:air if block 1037 150 1026 minecraft:air if block 1036 150 1027 minecraft:air unless data entity TestClient Inventory[{id:"storagenetwork:drawer"}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:tnt",count:1}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:flint_and_steel",count:1,components:{"minecraft:damage":1}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{DrawerPayer:8891}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"storagenetwork:drawer"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:tnt"}}] run say SSN_DRAWER_PHYS_COLD_PREIMAGE
+expect SSN_DRAWER_PHYS_COLD_PREIMAGE$
+client camera {"pos":[1025.5,150,1023.5],"yaw":0,"pitch":20}
+client wait_chunks
+client-step 8 hotbar_select {"slot":8}
+completed-clock
+tick 12
+completed-clock
+client look_at {"pos":[1025.5,150.7,1026.02]}
+client assert_result {"pointer":"/target/block_pos","equals":[1025,150,1026]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+cmd execute if entity @a[name=TestClient,gamemode=survival,x=1025.5,y=150,z=1023.5,distance=..0.5] if data entity TestClient {OnGround:1b,SelectedItemSlot:8} unless data entity TestClient active_effects[0] unless data entity TestClient Inventory[{Slot:8b}] if block 1025 150 1026 storagenetwork:drawer[facing=north] unless data block 1025 150 1026 storagenetwork_filter.patterns[0] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{DrawerPayer:8891}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"storagenetwork:drawer"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:tnt"}}] run say SSN_DRAWER_PHYS_COLD_MINER
+expect SSN_DRAWER_PHYS_COLD_MINER$
+live 15000
+cmd time query gametime
+expect ^The game time is \d+ tick\(s\)$
+client attack {"phase":"hold","ticks":2}
+client wait_ticks {"ticks":48}
+client look_at {"pos":[1025.5,150.7,1026.02]}
+client assert_result {"pointer":"/target/block_pos","equals":[1025,150,1026]}
+cmd execute if block 1025 150 1026 storagenetwork:drawer[facing=north] unless data block 1025 150 1026 storagenetwork_filter.patterns[0] unless data entity TestClient Inventory[{Slot:8b}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{DrawerPayer:8891}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"storagenetwork:drawer"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:tnt"}}] run say SSN_DRAWER_PHYS_COLD_EARLY_INTACT
+expect SSN_DRAWER_PHYS_COLD_EARLY_INTACT$
+cmd time query gametime
+expect ^The game time is \d+ tick\(s\)$
+client wait_ticks {"ticks":110}
+client attack {"phase":"release","ticks":1}
+cmd execute if block 1025 150 1026 minecraft:air if data entity TestClient Inventory[{Slot:7b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{DrawerPayer:8891}}}] unless data entity TestClient Inventory[{id:"storagenetwork:drawer"}] run say SSN_DRAWER_PHYS_COLD_BROKEN
+expect SSN_DRAWER_PHYS_COLD_BROKEN$
+cmd time query gametime
+expect ^The game time is \d+ tick\(s\)$
+freeze
+completed-clock
+cmd execute if entity @e[type=minecraft:item,nbt={Item:{id:"storagenetwork:drawer"}}]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @e[type=minecraft:item,nbt={Item:{id:"storagenetwork:drawer",count:1}}] if block 1025 150 1026 minecraft:air if data entity TestClient Inventory[{Slot:7b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{DrawerPayer:8891}}}] unless data entity TestClient Inventory[{id:"storagenetwork:drawer"}] run say SSN_DRAWER_PHYS_COLD_PAID_DROP
+expect SSN_DRAWER_PHYS_COLD_PAID_DROP$
+cmd data get entity @e[type=minecraft:item,nbt={Item:{id:"storagenetwork:drawer",count:1}},limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+tick 35
+completed-clock
+cmd execute if entity @e[type=minecraft:item,nbt={Item:{id:"storagenetwork:drawer",count:1},OnGround:1b,PickupDelay:0s}]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=minecraft:item,nbt={Item:{id:"storagenetwork:drawer",count:1},OnGround:1b,PickupDelay:0s},limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd tp TestClient @e[type=minecraft:item,nbt={Item:{id:"storagenetwork:drawer",count:1}},sort=nearest,limit=1]
+tick 30
+completed-clock
+cmd execute if block 1025 150 1026 minecraft:air if data entity TestClient Inventory[{Slot:0b,id:"storagenetwork:drawer",count:1}] unless data entity TestClient Inventory[{Slot:1b}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{DrawerPayer:8891}}}] unless data entity TestClient Inventory[{Slot:8b}] unless entity @e[type=minecraft:item,nbt={Item:{id:"storagenetwork:drawer"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:tnt"}}] run say SSN_DRAWER_PHYS_COLD_RETURNED
+expect SSN_DRAWER_PHYS_COLD_RETURNED$
+cmd setblock 1036 149 1026 minecraft:smooth_stone
+cmd setblock 1037 150 1026 minecraft:barrel[facing=north,open=false]
+cmd setblock 1036 150 1027 minecraft:dirt
+cmd execute if block 1035 150 1026 storagenetwork:drawer[facing=north] unless data block 1035 150 1026 storagenetwork_filter.patterns[0] if block 1036 150 1026 minecraft:air if block 1037 150 1026 minecraft:barrel if block 1036 150 1027 minecraft:dirt if data entity TestClient Inventory[{Slot:2b,id:"minecraft:tnt",count:1}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:flint_and_steel",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{DrawerPayer:8891}}}] unless entity @e[type=minecraft:tnt] unless entity @e[type=minecraft:item,nbt={Item:{id:"storagenetwork:drawer"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:tnt"}}] run say SSN_DRAWER_PHYS_COLD_BLAST_PREIMAGE
+expect SSN_DRAWER_PHYS_COLD_BLAST_PREIMAGE$
+client camera {"pos":[1036.5,150,1023.5],"yaw":0,"pitch":35}
+client wait_chunks
+client-step 8 hotbar_select {"slot":2}
+completed-clock
+tick 12
+completed-clock
+client look_at {"pos":[1036.5,149.98,1026.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1036,149,1026]}
+client assert_result {"pointer":"/target/face","equals":"up"}
+cmd execute if entity @a[name=TestClient,gamemode=survival,x=1036.5,y=150,z=1023.5,distance=..0.5] if data entity TestClient {OnGround:1b,SelectedItemSlot:2} if data entity TestClient Inventory[{Slot:2b,id:"minecraft:tnt",count:1}] if block 1036 149 1026 minecraft:smooth_stone if block 1036 150 1026 minecraft:air if data entity TestClient Inventory[{Slot:7b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{DrawerPayer:8891}}}] unless entity @e[type=minecraft:tnt] unless entity @e[type=minecraft:item,nbt={Item:{id:"storagenetwork:drawer"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:tnt"}}] run say SSN_DRAWER_PHYS_PRE_COLD_TNT_PLACE
+expect \bSSN_DRAWER_PHYS_PRE_COLD_TNT_PLACE$
+client-step 12 use {"ticks":1}
+completed-clock
+cmd execute if block 1035 150 1026 storagenetwork:drawer[facing=north] if block 1036 150 1026 minecraft:tnt unless data entity TestClient Inventory[{Slot:2b}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:flint_and_steel",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{DrawerPayer:8891}}}] unless entity @e[type=minecraft:tnt] unless entity @e[type=minecraft:item,nbt={Item:{id:"storagenetwork:drawer"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:tnt"}}] run say SSN_DRAWER_PHYS_COLD_TNT_PAID
+expect SSN_DRAWER_PHYS_COLD_TNT_PAID$
+client camera {"pos":[1036.5,150,1023.5],"yaw":0,"pitch":20}
+client wait_chunks
+client-step 8 hotbar_select {"slot":3}
+completed-clock
+tick 12
+completed-clock
+client look_at {"pos":[1036.5,150.6,1026.02]}
+client assert_result {"pointer":"/target/block_pos","equals":[1036,150,1026]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+cmd execute if entity @a[name=TestClient,gamemode=survival,x=1036.5,y=150,z=1023.5,distance=..0.5] if data entity TestClient {OnGround:1b,SelectedItemSlot:3} if data entity TestClient Inventory[{Slot:3b,id:"minecraft:flint_and_steel",count:1,components:{"minecraft:damage":1}}] if block 1036 150 1026 minecraft:tnt if block 1035 150 1026 storagenetwork:drawer[facing=north] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{DrawerPayer:8891}}}] unless entity @e[type=minecraft:tnt] unless entity @e[type=minecraft:item,nbt={Item:{id:"storagenetwork:drawer"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:tnt"}}] run say SSN_DRAWER_PHYS_PRE_COLD_IGNITE
+expect \bSSN_DRAWER_PHYS_PRE_COLD_IGNITE$
+live 10000
+cmd time query gametime
+expect ^The game time is \d+ tick\(s\)$
+client use {"ticks":1}
+cmd execute if block 1035 150 1026 storagenetwork:drawer[facing=north] if block 1036 150 1026 minecraft:air if entity @e[type=minecraft:tnt,x=1036.5,y=150,z=1026.5,distance=..3] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:flint_and_steel",count:1,components:{"minecraft:damage":2}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{DrawerPayer:8891}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"storagenetwork:drawer"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:tnt"}}] run say SSN_DRAWER_PHYS_COLD_TNT_PRIMED
+expect SSN_DRAWER_PHYS_COLD_TNT_PRIMED$
+cmd execute if entity @e[type=minecraft:tnt]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=minecraft:tnt,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+client camera {"pos":[1025.5,150,1023.5],"yaw":0,"pitch":20}
+client wait_chunks
+client wait_ticks {"ticks":90}
+cmd execute if block 1035 150 1026 storagenetwork:drawer[facing=north] unless data block 1035 150 1026 storagenetwork_filter.patterns[0] if block 1036 150 1026 minecraft:air if block 1037 150 1026 minecraft:air if block 1036 150 1027 minecraft:air unless entity @e[type=minecraft:tnt] unless data entity TestClient Inventory[{Slot:2b}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:flint_and_steel",count:1,components:{"minecraft:damage":2}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{DrawerPayer:8891}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"storagenetwork:drawer"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:tnt"}}] run say SSN_DRAWER_PHYS_COLD_BLAST_PAID_SURVIVES
+expect SSN_DRAWER_PHYS_COLD_BLAST_PAID_SURVIVES$
+cmd time query gametime
+expect ^The game time is \d+ tick\(s\)$
+freeze
+completed-clock
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd execute if block 1025 150 1026 minecraft:air if block 1035 150 1026 storagenetwork:drawer[facing=north] unless data block 1035 150 1026 storagenetwork_filter.patterns[0] if data entity TestClient Inventory[{Slot:0b,id:"storagenetwork:drawer",count:1}] unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:2b}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:flint_and_steel",count:1,components:{"minecraft:damage":2}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{DrawerPayer:8891}}}] unless data entity TestClient Inventory[3] if block 1036 150 1026 minecraft:air if block 1037 150 1026 minecraft:air if block 1036 150 1027 minecraft:air unless entity @e[type=minecraft:tnt] unless entity @e[type=minecraft:item,nbt={Item:{id:"storagenetwork:drawer"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:tnt"}}] run say SSN_DRAWER_PHYS_FINAL_PAID_COLD_CUSTODY
+expect SSN_DRAWER_PHYS_FINAL_PAID_COLD_CUSTODY$
+client assert_no_render_errors
+client disconnect
+restart
+completed-clock
+client reconnect {"timeout_ms":60000}
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd forceload add 1024 1022 1055 1039
+tick 45
+completed-clock
+cmd execute if loaded 1024 150 1022 if loaded 1055 150 1022 if loaded 1024 150 1039 if loaded 1055 150 1039 run say SSN_DRAWER_PHYS_FINAL_LOADED
+expect SSN_DRAWER_PHYS_FINAL_LOADED$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd execute if block 1025 150 1026 minecraft:air if block 1035 150 1026 storagenetwork:drawer[facing=north] unless data block 1035 150 1026 storagenetwork_filter.patterns[0] if data entity TestClient Inventory[{Slot:0b,id:"storagenetwork:drawer",count:1}] unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:2b}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:flint_and_steel",count:1,components:{"minecraft:damage":2}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{DrawerPayer:8891}}}] unless data entity TestClient Inventory[3] if block 1036 150 1026 minecraft:air if block 1037 150 1026 minecraft:air if block 1036 150 1027 minecraft:air unless entity @e[type=minecraft:tnt] unless entity @e[type=minecraft:item,nbt={Item:{id:"storagenetwork:drawer"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:tnt"}}] run say SSN_DRAWER_PHYS_FINAL_RELOADED
+expect SSN_DRAWER_PHYS_FINAL_RELOADED$
+client assert_no_render_errors
+client disconnect
+stop
