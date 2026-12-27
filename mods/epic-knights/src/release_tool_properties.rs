@@ -75,3 +75,52 @@ pub(crate) mod armor_pieces {
     pub(crate) const XIVCENTURYKNIGHT_CHESTPLATE: (Piece, &str) = (Piece { slot: Chest, defense: 7, durability: Some(320), enchantability: 9, toughness: 1.25, knockback: 0.0 }, "minecraft:item.armor.equip_iron");
     pub(crate) const XIVCENTURYKNIGHT_LEGGINGS: (Piece, &str) = (Piece { slot: Legs, defense: 5, durability: Some(300), enchantability: 9, toughness: 1.25, knockback: 0.0 }, "minecraft:item.armor.equip_iron");
 }
+
+/// Native armor component construction; the caller retains dynamic stats, repair and extras.
+#[rustfmt::skip]
+pub(crate) fn native_armor_components(
+    equipped: [&str; 4],
+    amounts: [f64; 3],
+    counts: [i32; 2],
+    additional_attributes: Vec<fastnbt::Value>,
+    mut decorate: impl FnMut(&str, f64, &mut std::collections::HashMap<String, fastnbt::Value>),
+) -> std::collections::HashMap<String, fastnbt::Value> {
+    use fastnbt::{Value, nbt};
+    use std::collections::HashMap;
+    let [_logical_id, slot, sound, asset] = equipped;
+    let [durability, enchantability] = counts;
+    let slot_modifier_id = match slot {
+        "head" => "minecraft:armor.helmet",
+        "chest" => "minecraft:armor.chestplate",
+        "legs" => "minecraft:armor.leggings",
+        "feet" => "minecraft:armor.boots",
+        _ => unreachable!("unknown catalog armor slot"),
+    };
+    let mut attributes = Vec::new();
+    for (attribute, amount) in ["armor", "armor_toughness", "knockback_resistance"].into_iter().zip(amounts) {
+        if amount == 0.0 {
+            continue;
+        }
+        let modifier_id = slot_modifier_id.to_owned();
+        let mut modifier = HashMap::from([
+            ("id".into(), Value::String(modifier_id)),
+            ("type".into(), Value::String(format!("minecraft:{attribute}"))),
+            ("amount".into(), Value::Double(amount)),
+            ("operation".into(), Value::String("add_value".into())),
+            ("slot".into(), Value::String(slot.into())),
+        ]);
+        decorate(attribute, amount, &mut modifier);
+        attributes.push(Value::Compound(modifier));
+    }
+    attributes.extend(additional_attributes);
+    let mut components = HashMap::from([
+        ("minecraft:max_stack_size".into(), Value::Int(1)),
+        ("minecraft:max_damage".into(), Value::Int(durability)),
+        ("minecraft:enchantable".into(), nbt!({"value": enchantability})),
+        ("minecraft:equippable".into(), nbt!({"slot": slot, "equip_sound": sound, "asset_id": asset})),
+    ]);
+    if !attributes.is_empty() {
+        components.insert("minecraft:attribute_modifiers".into(), Value::List(attributes));
+    }
+    components
+}

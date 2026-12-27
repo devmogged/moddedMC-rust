@@ -48,6 +48,7 @@ RUST = dict(goal="src/release_goals.rs", spawn="src/release_spawns.rs", sound="s
             layouts=port_layouts.OUTPUT, support=port_blocks.SUPPORT_MODULE,
             block_defaults=port_blocks.BLOCK_DEFAULTS, block_shapes=port_blocks.BLOCK_SHAPES,
             trigger=port_triggers.OUTPUT,
+            tool=port_item_profiles.TOOL_PROPERTIES_MODULE,
             drink_timing=port_item_profiles.DRINK_TIMING_MODULE,
             item_cooldowns=port_item_profiles.ITEM_COOLDOWN_MODULE,
             item_stack_limits=port_item_profiles.ITEM_STACK_LIMITS_MODULE,
@@ -370,18 +371,16 @@ def protected_binding_revision(revision):
     return protected, head
 
 
-def prior_binding_input(port, relative, revision):
-    """Exact regular prior Git blob; no replaced objects, mutable tags or pathspec expansion."""
-    if (not isinstance(relative, str) or not re.fullmatch(r"[A-Za-z0-9_.\-/]+", relative)
-            or any(part in ("", ".", "..") for part in relative.split("/"))):
+def prior_binding_root_input(path, revision, *, allow_missing=False):
+    """Exact bounded regular root-relative Git blob, optionally an observed absence."""
+    if (not isinstance(path, str) or not re.fullmatch(r"[A-Za-z0-9_.\-/]+", path)
+            or any(part in ("", ".", "..") for part in path.split("/"))):
         raise ValueError("invalid locked settings input path")
     root = ROOT.resolve(strict=True)
-    actual = safe_path(port, directory=True).resolve(strict=True)
-    if actual != port.absolute() or actual.parent != root / "mods":
-        raise ValueError("locked settings rendering requires a direct tracked mods/ port")
-    path = (actual / relative).relative_to(root).as_posix()
     cmd = ["git", "--no-replace-objects", "-C", str(root)]
     tree = subprocess.check_output([*cmd, "ls-tree", "-lz", revision, "--", ":(literal)" + path])
+    if not tree and allow_missing:
+        return None
     if tree.count(b"\0") != 1 or not tree.endswith(b"\0"):
         raise ValueError(f"{path}: missing prior tracked settings input")
     header, found = tree[:-1].split(b"\t", 1)
@@ -394,6 +393,19 @@ def prior_binding_input(port, relative, revision):
         raise ValueError(f"{path}: previous tracked blob changed")
     return raw
 
+
+
+def prior_binding_input(port, relative, revision, *, allow_missing=False):
+    """Exact regular prior Git blob within the direct tracked port."""
+    if (not isinstance(relative, str) or not re.fullmatch(r"[A-Za-z0-9_.\-/]+", relative)
+            or any(part in ("", ".", "..") for part in relative.split("/"))):
+        raise ValueError("invalid locked settings input path")
+    root = ROOT.resolve(strict=True)
+    actual = safe_path(port, directory=True).resolve(strict=True)
+    if actual != port.absolute() or actual.parent != root / "mods":
+        raise ValueError("locked settings rendering requires a direct tracked mods/ port")
+    path = (actual / relative).relative_to(root).as_posix()
+    return prior_binding_root_input(path, revision, allow_missing=allow_missing)
 
 def retained_binding_resource(family, relative, raw, expected, rules, *, allow_locked_collar=False):
     # Most sibling resources have full digests. Parts use a deterministic projection
@@ -486,7 +498,78 @@ LOCKED_BINDINGS = {
     "block_defaults": "native boolean variants",
     "item_stack_limits": "native stack limits",
     "machine_owners": "native machine owner unions",
+    "tool": "native armor components",
 }
+
+
+# The original compiled archive proof for this first standalone adoption is
+# #4662. Future ordinary tool-module refreshes require their exact archives.
+# Do not let an arbitrary older standalone file self-authorize a lock row.
+RETAINED_ARMOR_PROOF = "d34b9156f066ca5f715cf00b2a32a2e18e9b398e"
+RETAINED_ARMOR_PORTS = {
+    "create": ("create", "logical_item", None),
+    "alexscaves": ("alexscaves", "logical_attribute", None),
+    "epic-knights": ("magistuarmory", "vanilla_slot",
+                     "reference-client-testkit/neo-26.1/epic-knights.json"),
+}
+
+
+def retained_armor_adoption(port, revision, head, old, observe, observe_root):
+    """Adopt only the exact protected standalone artifacts proven in #4662."""
+    if port.name not in RETAINED_ARMOR_PORTS:
+        raise ValueError("no reviewed standalone armor proof for this port")
+    namespace, mode, kit = RETAINED_ARMOR_PORTS[port.name]
+    rule, output = port_item_profiles.TOOL_PROPERTIES_RULES, port_item_profiles.TOOL_PROPERTIES_MODULE
+    prior_rule = observe(rule, mutable=True)
+    prior_output = observe(output, mutable=True)
+    current_rule = binding_current(port / rule)
+    if current_rule != prior_binding_input(port, rule, head):
+        raise ValueError("retained native armor requires the exact current HEAD tracked policy")
+    before = decode(prior_rule, port / rule)[0]
+    after = decode(current_rule, port / rule)[0]
+    binding = port_item_profiles.native_armor_policy(after)
+    proof = binding["prior_compiled"] if binding is not None else {}
+    if (not isinstance(before, dict) or before.get("namespace") != namespace
+            or binding is None or binding["modifier_identity"] != mode
+            or proof.get("commit") != RETAINED_ARMOR_PROOF
+            or hashlib.sha256(prior_rule).hexdigest() != proof.get("rule_sha256")
+            or hashlib.sha256(prior_output).hexdigest() != proof.get("rust_sha256")):
+        raise ValueError("retained armor policy differs from the exact prior compiled proof")
+    protected_binding_revision(RETAINED_ARMOR_PROOF)
+    root = ROOT.resolve(strict=True)
+    if (subprocess.run(["git", "--no-replace-objects", "-C", str(root), "merge-base", "--is-ancestor",
+                        RETAINED_ARMOR_PROOF, revision], check=False).returncode != 0
+            or prior_binding_input(port, rule, RETAINED_ARMOR_PROOF) != prior_rule
+            or prior_binding_input(port, output, RETAINED_ARMOR_PROOF) != prior_output
+            or prior_binding_input(port, port_sync.LOCK, RETAINED_ARMOR_PROOF, allow_missing=True) is not None):
+        raise ValueError("retained armor standalone artifacts differ from protected compiled revision")
+    if old is None:
+        if kit is None or prior_binding_input(port, LOCK, RETAINED_ARMOR_PROOF, allow_missing=True) is not None:
+            raise ValueError("retained armor requires the reviewed initial or existing primary module lock")
+        raw_kit = observe_root(kit)
+        if raw_kit != prior_binding_root_input(kit, RETAINED_ARMOR_PROOF):
+            raise ValueError("retained armor primary stock pin changed from compiled proof")
+        package_kit = decode(raw_kit, root / kit)[0]
+        primary = package_kit.get(namespace) if isinstance(package_kit, dict) else None
+        if (not isinstance(primary, dict) or not isinstance(primary.get("file"), str)
+                or not primary["file"].endswith(".jar") or primary.get("sha256") != before.get("sha256")
+                or prior_binding_input(port, "Cargo.toml", RETAINED_ARMOR_PROOF)
+                   != binding_current(port / "Cargo.toml")):
+            raise ValueError("retained armor initial receipt requires the exact primary kit and package")
+        old = dict(format=1, package=port_probe.package_name(port), mods=[namespace],
+                   sha256=primary["sha256"], modules={})
+    else:
+        if (kit is not None or not isinstance(old, dict) or old.get("mods") != [namespace]
+                or old.get("sha256") != before.get("sha256") or not isinstance(old.get("modules"), dict)
+                or not old["modules"] or "tool" in old["modules"]):
+            raise ValueError("retained armor requires the exact existing primary and an unadopted tool module")
+        historical = decode(prior_binding_input(port, LOCK, RETAINED_ARMOR_PROOF), port / LOCK)[0]
+        if (not isinstance(historical, dict) or historical.get("mods") != old["mods"]
+                or historical.get("sha256") != old["sha256"] or historical.get("package") != old.get("package")
+                or not isinstance(historical.get("modules"), dict) or "tool" in historical["modules"]):
+            raise ValueError("retained armor primary differs from the actual compiled proof release")
+    record = dict(path=output, sha256=proof["rust_sha256"], rules={rule: proof["rule_sha256"]})
+    return old, record
 
 
 def prepare_locked_binding(port, revision, head, target_family):
@@ -498,18 +581,17 @@ def prepare_locked_binding(port, revision, head, target_family):
     settings = target_family == "settings"
     machine = target_family == "machine"
     poses = target_family == "models"
+    armor = target_family == "tool"
     label = LOCKED_BINDINGS[binding_family]
     prior, inputs = {}, {}
 
-    def observe(relative, digest=None, *, mutable=False):
-        path = port / relative
-        raw = prior_binding_input(port, relative, revision)
+    def observe_path(path, raw, digest=None, *, mutable=False):
         if path in prior and prior[path] != raw:
             raise ValueError(f"{path}: prior Git bytes changed during rendering")
         prior[path] = raw
-        if len(prior) > 256 or sum(map(len, prior.values())) > 64 << 20:
+        if len(prior) > 256 or sum(len(value) for value in prior.values() if value is not None) > 64 << 20:
             raise ValueError(f"locked {label} input set exceeds the retained proof bound")
-        if digest is not None and hashlib.sha256(raw).hexdigest() != digest:
+        if digest is not None and (raw is None or hashlib.sha256(raw).hexdigest() != digest):
             raise ValueError(f"{path}: prior raw blob differs from the locked digest")
         value = binding_current(path)
         if path in inputs and inputs[path] != value:
@@ -519,6 +601,15 @@ def prepare_locked_binding(port, revision, head, target_family):
             raise ValueError(f"{path}: retained sibling or manifest raw bytes changed")
         return raw
 
+    def observe(relative, digest=None, *, mutable=False):
+        return observe_path(port / relative, prior_binding_input(
+            port, relative, revision, allow_missing=armor and relative in {LOCK, port_sync.LOCK}),
+            digest, mutable=mutable)
+
+    def observe_root(relative):
+        # Only retained_armor_adoption calls this with the fixed reviewed kit path.
+        return observe_path(ROOT.resolve(strict=True) / relative, prior_binding_root_input(relative, revision))
+
     def digest(value):
         return isinstance(value, str) and re.fullmatch(r"[0-9a-f]{64}", value)
 
@@ -527,14 +618,19 @@ def prepare_locked_binding(port, revision, head, target_family):
     mutable = {LOCK, rule, output}
     old_lock = observe(LOCK, mutable=True)
     observe("Cargo.toml")
-    old = decode(old_lock, port / LOCK)[0]
+    old = decode(old_lock, port / LOCK)[0] if old_lock is not None else None
+    adopted = None
+    if armor:
+        if observe(port_sync.LOCK) is not None:
+            raise ValueError("retained armor requires a handwritten port, not a generated project receipt")
+        old, adopted = retained_armor_adoption(port, revision, head, old, observe, observe_root)
     if (not isinstance(old, dict) or old.keys() != {"format", "package", "mods", "sha256", "modules"}
             or type(old["format"]) is not int or old["format"] != 1
             or old["package"] != port_probe.package_name(port) or not digest(old["sha256"])
             or not isinstance(old["mods"], list) or not old["mods"]
             or any(not isinstance(name, str) or not name for name in old["mods"])
             or len(set(old["mods"])) != len(old["mods"])
-            or not isinstance(old["modules"], dict) or target_family not in old["modules"]
+            or not isinstance(old["modules"], dict) or (not armor and target_family not in old["modules"])
             or old["modules"].keys() - OUTPUTS.keys()):
         raise ValueError(f"{port}: invalid prior retained module lock")
     for family, record in old["modules"].items():
@@ -605,7 +701,7 @@ def prepare_locked_binding(port, revision, head, target_family):
             retained_binding_resource(family, relative, observe(relative), sha, rules,
                                       allow_locked_collar=not settings and target_family != "item_stack_limits")
 
-    record = old["modules"][target_family]
+    record = adopted if armor else old["modules"][target_family]
     previous_rules = observe(rule, record["rules"][rule], mutable=True)
     before = decode(previous_rules, port / rule)[0]
     provider_name = port_settings.provider.RECEIPT
@@ -651,6 +747,7 @@ def prepare_locked_binding(port, revision, head, target_family):
         "block_defaults": port_blocks.render_locked_boolean_variants,
         "item_stack_limits": port_item_profiles.render_locked_native_stack_limit_binding,
         "machine_owners": port_factory_block_entities.render_locked_native_machine_owner_unions,
+        "tool": port_item_profiles.render_retained_native_armor,
     }[binding_family]
     expected = render(old_output, before, after)
     current_record = dict(record, sha256=port_sync.digest(expected),
@@ -677,12 +774,13 @@ def prepare_locked_binding(port, revision, head, target_family):
         "block_defaults": "retained protected complete boolean defaults; native state order binding render only",
         "item_stack_limits": "retained protected item stack operands; native ID binding render only",
         "machine_owners": "retained protected machine owner arrays and capability aliases; native registration union render only",
+        "tool": "retained protected standalone compiled armor facts; guarded native encoder adoption only",
     }[binding_family]
     row = dict(port=str(port), modules=[target_family], changes=[p.relative_to(port).as_posix() for p in files],
                evidence=evidence, fresh_archive_verified=False,
                prior_commit=revision, primary_sha256=old["sha256"],
                prior_rule_sha256=record["rules"][rule], prior_output_sha256=record["sha256"],
-               prior_lock_sha256=hashlib.sha256(old_lock).hexdigest(),
+               prior_lock_sha256=hashlib.sha256(old_lock).hexdigest() if old_lock is not None else None,
                rendered_rule_sha256=current_record["rules"][rule], rendered_output_sha256=current_record["sha256"],
                retained_siblings=sorted(old["modules"].keys() - {target_family}))
     if settings and provider_name in record["rules"]:
@@ -691,6 +789,9 @@ def prepare_locked_binding(port, revision, head, target_family):
         row["retained_machine_resources"] = dict(record.get("resources", {}))
     if poses:
         row["retained_model_resources"] = dict(record.get("resources", {}))
+    if armor:
+        row["retained_compiled_proof"] = RETAINED_ARMOR_PROOF
+        row["initial_lock"] = old_lock is None
     return row, inputs, prior, files
 
 
@@ -791,8 +892,8 @@ def render_locked_binding(entries, revision, target_family, *, write=False, rece
         raise ValueError("protected or current revision changed during binding rendering")
     for port, inputs, prior, _ in prepared:
         if (any(binding_current(path) != raw for path, raw in inputs.items())
-                or any(prior_binding_input(port, path.relative_to(port).as_posix(), revision) != raw
-                       for path, raw in prior.items())):
+                or any(prior_binding_root_input(path.relative_to(ROOT.resolve(strict=True)).as_posix(), revision,
+                                                allow_missing=raw is None) != raw for path, raw in prior.items())):
             raise ValueError(f"{port}: tracked or current inputs changed during binding rendering")
     if protected_binding_revision(revision) != refs:
         raise ValueError("protected or current revision changed before binding publication")
@@ -846,6 +947,10 @@ def render_locked_native_stack_limits(entries, revision, *, write=False):
 
 def render_locked_native_machine_owner_unions(entries, revision, *, write=False):
     return render_locked_binding(entries, revision, "machine_owners", write=write)
+
+
+def render_locked_native_armor_components(entries, revision, *, write=False):
+    return render_locked_binding(entries, revision, "tool", write=write)
 
 
 def check_machine_extension_policies(before, after):

@@ -403,7 +403,10 @@ def main(argv=None):
                 parser.error("--tools takes a port directory and optional --write")
             rule = safe_path(args.port / "tool-rules.json")
             target = safe_path(args.port / "src" / "release_tool_properties.rs")
-            generated = released_tool_module(args.source,json.loads(rule.read_bytes()))
+            policy = json.loads(rule.read_bytes())
+            if args.write and isinstance(policy, dict) and "native_armor_components" in policy:
+                raise ValueError("native armor tool modules are receipt-owned; use --modules")
+            generated = released_tool_module(args.source, policy)
             if args.write:
                 target.write_bytes(generated)
             elif not target.is_file() or target.read_bytes().replace(b"\r\n",b"\n") != generated:
