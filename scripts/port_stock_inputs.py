@@ -7,6 +7,7 @@ from pathlib import Path
 import re
 import shutil
 import subprocess
+import sys
 import tarfile
 import tempfile
 import time
@@ -658,6 +659,120 @@ def _install_from_staging(home, staging_dir, *, repair_corrupted=True):
     return len(staged_swaps) + p_inst, sum(was_corrupted for _, _, was_corrupted in staged_swaps) + p_rep
 
 
+DEFAULT_MODAL_STOCK_VOLUME = "mmc-stock-assets"
+DEFAULT_MODAL_STOCK_REMOTE_PATH = "stock-26.4.1-parts.tar"
+_MODAL_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
+_MODAL_REMOTE_PATH_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._/-]{0,127}$")
+
+
+def _modal_cli_env(profile=None):
+    env = dict(os.environ)
+    if profile:
+        if not _MODAL_NAME_RE.fullmatch(profile):
+            raise ValueError("invalid Modal profile name")
+        env["MODAL_PROFILE"] = profile
+    return env
+
+
+def _modal_cli_cmd():
+    exe = shutil.which("modal")
+    if exe:
+        return [exe]
+    return [sys.executable, "-B", "-m", "modal"]
+
+
+def _download_from_modal_volume(dest, *, volume, remote_path=DEFAULT_MODAL_STOCK_REMOTE_PATH,
+                                profile=None, timeout_s=600.0):
+    """Pull pinned stock-assets archive from a private Modal Volume without Google Drive or OAuth."""
+    if not _MODAL_NAME_RE.fullmatch(volume):
+        raise ValueError("invalid Modal volume name")
+    if not _MODAL_REMOTE_PATH_RE.fullmatch(remote_path) or ".." in remote_path.split("/"):
+        raise ValueError("invalid Modal remote path")
+    env = _modal_cli_env(profile)
+    dest = Path(dest)
+    dest.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    cmd = [*_modal_cli_cmd(), "volume", "get", "--force", volume, remote_path, str(dest)]
+    res = subprocess.run(cmd, env=env, capture_output=True, text=True, timeout=timeout_s)
+    if res.returncode != 0:
+        raise RuntimeError(f"modal volume get failed (exit {res.returncode}): {(res.stderr or res.stdout)[:300]}")
+    if not dest.is_file() or dest.stat().st_size == 0:
+        raise RuntimeError("modal volume get produced an empty or missing file")
+    return "modal_volume"
+
+
+def _fetch_modal_volume_sha256(tmp_dir, *, volume, remote_path=DEFAULT_MODAL_STOCK_REMOTE_PATH,
+                               profile=None, timeout_s=60.0):
+    """Fetch optional companion `<remote_path>.sha256` file from the private Modal Volume."""
+    sha_dest = Path(tmp_dir) / "remote.sha256"
+    cmd = [*_modal_cli_cmd(), "volume", "get", "--force", volume, f"{remote_path}.sha256", str(sha_dest)]
+    res = subprocess.run(cmd, env=_modal_cli_env(profile), capture_output=True, text=True, timeout=timeout_s)
+    if res.returncode != 0 or not sha_dest.is_file():
+        return None
+    token = sha_dest.read_text(encoding="utf-8").strip().split()[0].lower()
+    return token if _SHA256_RE.fullmatch(token) else None
+
+
+def backup_to_modal_volume(
+    home,
+    *,
+    volume=DEFAULT_MODAL_STOCK_VOLUME,
+    profile=None,
+    remote_path=DEFAULT_MODAL_STOCK_REMOTE_PATH,
+    timeout_s=600.0,
+):
+    """Verify local stock inputs, stage only pinned game files into a deterministic tar, and upload to Modal Volume."""
+    if not _MODAL_NAME_RE.fullmatch(volume):
+        raise ValueError("invalid Modal volume name")
+    if not _MODAL_REMOTE_PATH_RE.fullmatch(remote_path) or ".." in remote_path.split("/"):
+        raise ValueError("invalid Modal remote path")
+
+    home = safe_path(Path(home).absolute(), directory=True)
+    _private_directory(home)
+    report = inspect(home)
+    if report["missing"] or report["changed"]:
+        raise ValueError(
+            f"refusing Modal Volume backup of incomplete stock inputs (missing={report['missing']}, changed={report['changed']})"
+        )
+
+    env = _modal_cli_env(profile)
+    # Ensure private volume exists before uploading.
+    subprocess.run([*_modal_cli_cmd(), "volume", "create", volume], env=env, capture_output=True, text=True, timeout=60.0)
+
+    with tempfile.TemporaryDirectory(prefix="mmc-stock-modal-bak-") as tmp:
+        tmp_path = Path(tmp)
+        os.chmod(tmp_path, 0o700)
+        staged_dir = tmp_path / "staged"
+        stage(home, staged_dir)
+        tar_path = tmp_path / "stock-parts.tar"
+        with tarfile.open(tar_path, "w") as tf:
+            for item in sorted(staged_dir.rglob("*")):
+                if item.is_file() and not item.is_symlink():
+                    tf.add(item, arcname=item.relative_to(staged_dir).as_posix(), recursive=False)
+        digest = _file_sha256(tar_path)
+        sha_path = tmp_path / "stock-parts.tar.sha256"
+        sha_path.write_text(f"{digest}  {Path(remote_path).name}\n", encoding="utf-8")
+
+        for local_f, rem_p in ((tar_path, remote_path), (sha_path, f"{remote_path}.sha256")):
+            res = subprocess.run(
+                [*_modal_cli_cmd(), "volume", "put", "--force", volume, str(local_f), rem_p],
+                env=env, capture_output=True, text=True, timeout=timeout_s,
+            )
+            if res.returncode != 0:
+                raise RuntimeError(f"modal volume put failed (exit {res.returncode}): {(res.stderr or res.stdout)[:300]}")
+        size_bytes = tar_path.stat().st_size
+
+    return dict(
+        report,
+        status="backed_up",
+        volume=volume,
+        profile=profile,
+        remote_path=remote_path,
+        archive_bytes=size_bytes,
+        archive_sha256=digest,
+        wrapper_present=wrapper_present(home),
+    )
+
+
 def auto_recover(
     home,
     *,
@@ -666,6 +781,9 @@ def auto_recover(
     url=None,
     expected_sha256=None,
     parts_dir=None,
+    modal_volume=None,
+    modal_profile=None,
+    modal_remote_path=DEFAULT_MODAL_STOCK_REMOTE_PATH,
     repair_corrupted=True,
     lock_dir=None,
     timeout_s=600.0,
@@ -739,6 +857,37 @@ def auto_recover(
                     a_inst, a_rep = _install_from_staging(home, staging, repair_corrupted=repair_corrupted)
                     installed += a_inst
                     repaired += a_rep
+            elif modal_volume:
+                with tempfile.TemporaryDirectory(dir=home, prefix=".stock-modal-") as tmp:
+                    tmp_path = Path(tmp)
+                    _private_directory(tmp_path)
+                    downloaded = tmp_path / "stock-assets.tar"
+                    source_used = _download_from_modal_volume(
+                        downloaded,
+                        volume=modal_volume,
+                        remote_path=modal_remote_path or DEFAULT_MODAL_STOCK_REMOTE_PATH,
+                        profile=modal_profile,
+                        timeout_s=timeout_s,
+                    )
+                    pin_sha = expected_sha256 or _fetch_modal_volume_sha256(
+                        tmp_path,
+                        volume=modal_volume,
+                        remote_path=modal_remote_path or DEFAULT_MODAL_STOCK_REMOTE_PATH,
+                        profile=modal_profile,
+                    )
+                    if pin_sha is not None:
+                        actual_sha = _file_sha256(downloaded)
+                        if actual_sha != pin_sha:
+                            raise ValueError(
+                                f"Modal Volume stock archive SHA-256 mismatch (expected {pin_sha[:12]}..., "
+                                f"got {actual_sha[:12]}...)"
+                            )
+                    staging = tmp_path / "stage"
+                    staging.mkdir(mode=0o700)
+                    _safe_extract_archive(downloaded, staging)
+                    a_inst, a_rep = _install_from_staging(home, staging, repair_corrupted=repair_corrupted)
+                    installed += a_inst
+                    repaired += a_rep
             elif drive_id or url:
                 if not expected_sha256:
                     raise ValueError("remote stock archive recovery requires a pinned SHA-256 checksum")
@@ -787,6 +936,7 @@ def has_auto_recovery_config(env=None):
         src.get(var, "").strip()
         for var in (
             "MMC_STOCK_ASSETS_ARCHIVE",
+            "MMC_STOCK_MODAL_VOLUME",
             "MMC_STOCK_ASSETS_DRIVE_ID",
             "MMC_STOCK_ASSETS_URL",
             "MMC_STOCK_ASSETS_PARTS_DIR",
@@ -795,11 +945,14 @@ def has_auto_recovery_config(env=None):
 
 
 def auto_recover_from_env(home, env=None):
-    """Run auto_recover() using environment-configured archive/parts pins without leaking values."""
+    """Run auto_recover() using environment-configured archive/Modal/parts pins without leaking values."""
     src = os.environ if env is None else env
     return auto_recover(
         home,
         archive_path=src.get("MMC_STOCK_ASSETS_ARCHIVE", "").strip() or None,
+        modal_volume=src.get("MMC_STOCK_MODAL_VOLUME", "").strip() or None,
+        modal_profile=src.get("MMC_STOCK_MODAL_PROFILE", "").strip() or None,
+        modal_remote_path=src.get("MMC_STOCK_MODAL_REMOTE_PATH", "").strip() or DEFAULT_MODAL_STOCK_REMOTE_PATH,
         drive_id=src.get("MMC_STOCK_ASSETS_DRIVE_ID", "").strip() or None,
         url=src.get("MMC_STOCK_ASSETS_URL", "").strip() or None,
         expected_sha256=src.get("MMC_STOCK_ASSETS_SHA256", "").strip() or None,
