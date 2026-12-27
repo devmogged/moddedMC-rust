@@ -44,18 +44,58 @@ await 12 \[bot\] teleported to .*3009\.5.*3007\.1
 cmd item replace entity camper hotbar.0 with sophisticatedbackpacks:netherite_backpack[minecraft:custom_data={TerrainCamp:514}]
 cmd item replace entity camper hotbar.1 with sophisticatedbackpacks:sleeping_upgrade[minecraft:custom_data={TerrainCamp:515}]
 cmd item replace entity camper hotbar.3 with minecraft:emerald[minecraft:custom_data={TerrainCamp:516}] 4
+await-cmd 12 ^Test passed$ && execute if data entity camper Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{TerrainCamp:514}}}] if data entity camper Inventory[{Slot:1b,id:"sophisticatedbackpacks:sleeping_upgrade",count:1,components:{"minecraft:custom_data":{TerrainCamp:515}}}] if data entity camper Inventory[{Slot:3b,id:"minecraft:emerald",count:4,components:{"minecraft:custom_data":{TerrainCamp:516}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedbackpacks:netherite_backpack"}}]
 bot hotbar 0
+await 15 ^\[bot\] did: hotbar 0$
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
 bot use-item main
-bot expect inventory-within 12 menu 90
+await 15 ^\[bot\] did: use-item main$
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:air 0$
+bot expect inventory-within 12 slot 84 minecraft:emerald 4
+await 15 ^\[bot\] did: expect inventory-within 12 slot 84 minecraft:emerald 4$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
 bot inventory-click 84 shift-left
+await 15 ^\[bot\] did: inventory-click 84 shift-left$
 bot expect inventory-within 12 slot 0 minecraft:emerald 4
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:emerald 4$
+bot expect inventory-within 12 slot 84 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 84 minecraft:air 0$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot menu-mark
+await 15 ^\[bot\] did: menu-mark$
 bot inventory-click 49 left
+await 15 ^\[bot\] did: inventory-click 49 left$
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
 bot expect inventory-within 12 slot 45 minecraft:arrow 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 45 minecraft:arrow 1$
+bot expect inventory-within 12 slot 82 sophisticatedbackpacks:sleeping_upgrade 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 82 sophisticatedbackpacks:sleeping_upgrade 1$
 bot inventory-click 82 shift-left
+await 15 ^\[bot\] did: inventory-click 82 shift-left$
 bot expect inventory-within 12 slot 10 minecraft:red_bed 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 10 minecraft:red_bed 1$
+bot expect inventory-within 12 slot 82 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 82 minecraft:air 0$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
 bot inventory-close
-await 10 did: inventory-close
+await 15 ^\[bot\] did: inventory-close$
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+await-cmd 12 ^Test passed$ && execute if data entity camper Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{TerrainCamp:514}}}] unless data entity camper Inventory[{id:"sophisticatedbackpacks:sleeping_upgrade"}] unless data entity camper Inventory[{id:"minecraft:diamond"}] unless data entity camper Inventory[{id:"minecraft:emerald"}] if block 3009 149 3005 farmersdelight:rich_soil if block 3009 150 3005 minecraft:air if block 3009 150 3004 minecraft:air if block 3009 150 3003 minecraft:air unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedbackpacks:netherite_backpack"}}]
+bot look-at 3009.5 149.98 3005.5
+await 15 ^\[bot\] did: look-at 3009\.5 149\.98 3005\.5$
+await-cmd 12 following entity data: \[.*\]$ && data get entity camper Pos
+await-cmd 12 following entity data: \[.*\]$ && data get entity camper Rotation
 bot action sophisticatedbackpacks:inventory_interaction pressed
+await 15 ^\[bot\] did: action sophisticatedbackpacks:inventory_interaction pressed$
 await-cmd 12 \bRICH_SOIL_2294_PAID$ && execute if block 3009 149 3005 farmersdelight:rich_soil if block 3009 150 3005 sophisticatedbackpacks:netherite_backpack_block if block 3009 150 3004 sophisticatedbackpacks:sleeping_bag[part=head] if block 3009 150 3003 sophisticatedbackpacks:sleeping_bag[part=foot] unless data entity camper Inventory[{id:"sophisticatedbackpacks:netherite_backpack"}] unless data entity camper Inventory[{id:"minecraft:emerald",components:{"minecraft:custom_data":{TerrainCamp:516}}}] run say RICH_SOIL_2294_PAID
 # .2294 removed the passive-class gate. Recover the same paid carrier before the original container and Galena controls.
 cmd tp camper 3009.5 150 3007.5 180 30
