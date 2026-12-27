@@ -1,4 +1,5 @@
-# Stock Java's real interaction key leaves both rejected terrains alone and funds both imported camps.
+# packages: sophisticated-backpacks.mmc alexscaves.mmc farmersdelight.mmc
+# Stock Java refuses the original container targets and pays genuine Gingerbread, Rich Soil, and Galena camps.
 seed 2091
 area 1 148 0 14 156 14
 properties save-player-data=true
@@ -60,9 +61,21 @@ expect ^Test passed$
 client look_at {"pos":[9.5,149.98,5.5]}
 client assert_result {"pointer":"/target/block_pos","equals":[9,149,5]}
 client-step 12 key_press {"mapping":"key.sophisticatedbackpacks.inventory_interaction","ticks":1}
-cmd execute if block 9 149 5 farmersdelight:rich_soil if block 9 150 5 minecraft:air if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",components:{"minecraft:custom_data":{TerrainCamp:514}}}]
+cmd execute if block 9 149 5 farmersdelight:rich_soil if block 9 150 5 sophisticatedbackpacks:netherite_backpack_block if block 9 150 4 sophisticatedbackpacks:sleeping_bag[part=head] if block 9 150 3 sophisticatedbackpacks:sleeping_bag[part=foot] unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:netherite_backpack"}] unless data entity TestClient Inventory[{id:"minecraft:emerald",components:{"minecraft:custom_data":{TerrainCamp:516}}}] run say RICH_SOIL_2294_PAID
+expect \bRICH_SOIL_2294_PAID$
+# .2294 removed the passive-class gate. Recover the same paid carrier before the original container and Galena controls.
+client camera {"pos":[9.5,150,7.5],"yaw":180,"pitch":30}
+client hotbar_select {"slot":0}
+client look_at {"pos":[9.5,150.25,5.97]}
+client assert_result {"pointer":"/target/block_pos","equals":[9,150,5]}
+cmd execute if data entity TestClient {SelectedItemSlot:0} unless data entity TestClient Inventory[{Slot:0b}] if block 9 150 5 sophisticatedbackpacks:netherite_backpack_block
 expect ^Test passed$
-# Use a fresh physical cell; the rejected Rich Soil is left in place.
+client-step 8 sneak {"ticks":4,"phase":"hold"}
+client-step 24 use {"ticks":1}
+client-step 6 sneak {"ticks":1,"phase":"release"}
+cmd execute if block 9 149 5 farmersdelight:rich_soil if block 9 150 5 minecraft:air if block 9 150 4 minecraft:air if block 9 150 3 minecraft:air if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{TerrainCamp:514}}}] unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:sleeping_upgrade",components:{"minecraft:custom_data":{TerrainCamp:515}}}] unless data entity TestClient Inventory[{id:"minecraft:emerald",components:{"minecraft:custom_data":{TerrainCamp:516}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedbackpacks:netherite_backpack"}}] run say RICH_SOIL_2294_RETURNED
+expect \bRICH_SOIL_2294_RETURNED$
+# Keep the original Carrot Crate and Galena actions on the recovered physical carrier.
 cmd setblock 11 149 5 farmersdelight:carrot_crate
 client camera {"pos":[11.5,150,7.1],"yaw":180,"pitch":45}
 client look_at {"pos":[11.5,149.98,5.5]}
