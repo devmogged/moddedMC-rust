@@ -169,8 +169,8 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
                 nbt!({"types": "#minecraft:is_fire"}),
             );
         }
-        if let Some(ticks) = crate::release_item_maps::item_fuel(&id) {
-            components.insert("minecraft:cooking_fuel", nbt!({"burn_time": ticks}));
+        if let Some((key, value)) = crate::release_item_maps::item_fuel_component(&id) {
+            components.insert(key, value);
         }
         let carrier = "minecraft:paper";
         let stack = fastnbt::to_bytes(&nbt!({"id": carrier, "components": components}))
