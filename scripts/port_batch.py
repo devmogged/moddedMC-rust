@@ -419,11 +419,15 @@ def parse_args(argv):
 
 
 def locked_binding_main(argv, family):
-    settings = family == "settings"
-    if family not in {"settings", "machine"}:
+    modes = {
+        "settings": ("render-locked-json-settings", "settings"),
+        "machine": ("render-locked-machine-results", "machine results"),
+        "layouts": ("render-locked-saved-banks", "fixed saved banks"),
+        "block_defaults": ("render-locked-boolean-variants", "native boolean variants"),
+    }
+    if family not in modes:
         raise ValueError("unsupported retained native binding family")
-    mode = "render-locked-json-settings" if settings else "render-locked-machine-results"
-    label = "settings" if settings else "machine results"
+    mode, label = modes[family]
     parser = argparse.ArgumentParser(
         prog=f"port_batch.py --{mode}",
         description=f"Render native bindings of a trusted protected prior {label} lock, without extracting a release.")
@@ -441,8 +445,12 @@ def locked_binding_main(argv, family):
         if len(raw) > 1 << 20:
             raise ValueError(f"locked {label} render manifest exceeds the input bound")
         entries = decode(raw, args.manifest)[0]
-        render = (port_modules.render_locked_json_settings if settings
-                  else port_modules.render_locked_machine_results)
+        render = {
+            "settings": port_modules.render_locked_json_settings,
+            "machine": port_modules.render_locked_machine_results,
+            "layouts": port_modules.render_locked_saved_banks,
+            "block_defaults": port_modules.render_locked_boolean_variants,
+        }[family]
         rows = render(entries, args.prior_commit, write=args.write)
         if args.json:
             print(json.dumps({"fresh_archive_verified": False, "ports": rows}, sort_keys=True, indent=2))
@@ -482,6 +490,10 @@ def main(argv=None):
         return locked_json_settings_main(argv[1:])
     if argv[:1] == ["--render-locked-machine-results"]:
         return locked_binding_main(argv[1:], "machine")
+    if argv[:1] == ["--render-locked-saved-banks"]:
+        return locked_binding_main(argv[1:], "layouts")
+    if argv[:1] == ["--render-locked-boolean-variants"]:
+        return locked_binding_main(argv[1:], "block_defaults")
     parser, args, verifying = parse_args(argv)
     try:
         if args.results:

@@ -6,10 +6,11 @@ import json
 import struct
 import subprocess
 import zipfile
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 from unittest.mock import patch
 
 import port_batch
+import port_item_maps
 import port_layouts
 import port_menu_slots
 import port_modules
@@ -102,6 +103,217 @@ class LayoutTest(JavaFixture):
         ):
             with self.assertRaisesRegex(ValueError, "unverified saved inventory bank"):
                 port_layouts.saved_bank({**both, read: unproven}, rule)
+
+    def test_fixed_saved_banks_retain_real_width_wire_and_protected_siblings(self):
+        l = port_layouts
+        classes = {
+            "net/minecraft/nbt/Tag": "public class Tag { public static final int TAG_COMPOUND = 10; }",
+            "net/minecraft/nbt/ListTag": "public class ListTag extends Tag {}",
+            "net/minecraft/nbt/CompoundTag": """public class CompoundTag extends Tag {
+                public Tag put(String key, Tag value) { return value; }
+                public CompoundTag getCompound(String key) { return null; }
+                public ListTag getList(String key, int kind) { return null; }
+            }""",
+            "net/minecraft/core/HolderLookup": """public class HolderLookup {
+                public static class Provider {}
+            }""",
+            l.HANDLER: """import net.minecraft.nbt.CompoundTag;
+                import net.minecraft.core.HolderLookup;
+                public class ItemStackHandler {
+                    public ItemStackHandler(int size) {}
+                    public CompoundTag serializeNBT(HolderLookup.Provider provider) { return null; }
+                    public void deserializeNBT(HolderLookup.Provider provider, CompoundTag value) {}
+                }""",
+            l.MC_SIMPLE_CONTAINER: """import net.minecraft.nbt.ListTag;
+                import net.minecraft.core.HolderLookup;
+                public class SimpleContainer {
+                    public SimpleContainer(int size) {}
+                    public ListTag createTag(HolderLookup.Provider provider) { return null; }
+                    public void fromTag(ListTag value, HolderLookup.Provider provider) {}
+                }""",
+            "net/minecraft/core/NonNullList": """public class NonNullList<T> {
+                public static <T> NonNullList<T> m_122780_(int size, T item) { return null; }
+            }""",
+            "net/minecraft/world/item/ItemStack": """public class ItemStack {
+                public static final ItemStack f_41583_ = new ItemStack();
+            }""",
+            "net/minecraft/world/ContainerHelper": """import net.minecraft.nbt.CompoundTag;
+                import net.minecraft.core.NonNullList;
+                import net.minecraft.world.item.ItemStack;
+                public class ContainerHelper {
+                    public static CompoundTag m_18976_(CompoundTag tag, NonNullList<ItemStack> list,
+                                                       boolean empty) { return tag; }
+                    public static void m_18980_(CompoundTag tag, NonNullList<ItemStack> list) {}
+                }""",
+            "demo/Handler": """import net.minecraft.nbt.CompoundTag;
+                import net.minecraft.core.HolderLookup;
+                import net.neoforged.neoforge.items.ItemStackHandler;
+                public class Handler {
+                    private final ItemStackHandler inventory = new ItemStackHandler(9);
+                    public void write(CompoundTag tag, HolderLookup.Provider provider, boolean sync) {
+                        tag.put("Cargo", inventory.serializeNBT(provider));
+                    }
+                    public void read(CompoundTag tag, HolderLookup.Provider provider, boolean sync) {
+                        inventory.deserializeNBT(provider, tag.getCompound("Cargo"));
+                    }
+                }""",
+            "demo/Legacy": """import net.minecraft.nbt.CompoundTag;
+                import net.minecraft.core.NonNullList;
+                import net.minecraft.world.item.ItemStack;
+                import net.minecraft.world.ContainerHelper;
+                public class Legacy {
+                    private final NonNullList<ItemStack> inventory =
+                        NonNullList.m_122780_(5, ItemStack.f_41583_);
+                    public void m_183515_(CompoundTag tag) {
+                        ContainerHelper.m_18976_(tag, inventory, true);
+                    }
+                    public void m_142466_(CompoundTag tag) {
+                        ContainerHelper.m_18980_(tag, inventory);
+                    }
+                }""",
+            "demo/Ordered": """import net.minecraft.nbt.CompoundTag;
+                import net.minecraft.core.HolderLookup;
+                import net.minecraft.world.SimpleContainer;
+                public class Ordered {
+                    private final SimpleContainer inventory = new Slots(this, 3);
+                    // The released constructor witness has an owner parameter
+                    // but no captured-owner field. Make that synthetic bytecode
+                    // shape explicit rather than depend on javac's inner-class
+                    // capture optimization.
+                    private static class Slots extends SimpleContainer {
+                        Slots(Ordered owner, int size) { super(size); }
+                    }
+                    public void write(CompoundTag tag, HolderLookup.Provider provider, boolean sync) {
+                        tag.put("contents", inventory.createTag(provider));
+                    }
+                    public void read(CompoundTag tag, HolderLookup.Provider provider, boolean sync) {
+                        inventory.fromTag(tag.getList("contents", tag.TAG_COMPOUND), provider);
+                    }
+                }""",
+        }
+        self.compile_fixture(classes)
+        widths = {
+            "HANDLER_WIDTH": dict(field=["demo/Handler", "inventory"], kind="item_handler"),
+            "LEGACY_WIDTH": dict(field=["demo/Legacy", "inventory"], kind="fixed_empty_list"),
+            "ORDERED_WIDTH": dict(field=["demo/Ordered", "inventory"], kind="forwarded_container",
+                                  delegate="demo/Ordered$Slots"),
+        }
+        banks = {name.replace("_WIDTH", "_SAVED"): name for name in widths}
+        before = dict(constructor_widths=widths, saved_banks=banks)
+        after = dict(before, fixed_saved_banks=list(banks))
+        jar = self.root / "saved-banks.jar"
+
+        def raw(value):
+            return json.dumps(value).encode()
+
+        def sha(data):
+            return hashlib.sha256(data).hexdigest()
+
+        with zipfile.ZipFile(jar, "w") as archive:
+            archive.writestr("META-INF/neoforge.mods.toml", '[[mods]]\nmodId="demo"\nversion="1"\n')
+            for owner in sorted({cls for rule in widths.values() for cls in l.width_sources(rule)}):
+                filename = owner + ".class"
+                archive.write(self.root / filename, filename)
+            archive.writestr("data/demo/tags/item/woods.json", raw({"values": ["demo:oak"]}))
+            archive.writestr("assets/demo/blockstates/oak.json", "{}")
+            archive.writestr("data/" + port_item_maps.FUEL, raw({
+                "values": {"#demo:woods": {"burn_time": 200}}}))
+        digest = sha(jar.read_bytes())
+        result = l.select(jar, before, expected=digest)
+        self.assertEqual(result["constructor_widths"],
+                         dict(HANDLER_WIDTH=9, LEGACY_WIDTH=5, ORDERED_WIDTH=3))
+        self.assertEqual(result["saved_banks"], {
+            "HANDLER_SAVED": {"layout": "handler", "key": "Cargo"},
+            "LEGACY_SAVED": {"layout": "vanilla_slots", "key": "Items"},
+            "ORDERED_SAVED": {"layout": "ordered", "key": "contents"},
+        })
+        old_rust = l.module(result)
+        expected = l.module(l.select(jar, after, expected=digest))
+        self.assertEqual(l.render_locked_fixed_saved_banks(old_rust, before, after), expected)
+        self.assertTrue(expected.startswith(old_rust))
+        self.assertIn(b"FixedSavedItemBank<HANDLER_WIDTH>", expected[len(old_rust):])
+        self.assertIn(b"FixedSavedItemBank<LEGACY_WIDTH>", expected[len(old_rust):])
+        self.assertIn(b"FixedSavedItemBank<ORDERED_WIDTH>", expected[len(old_rust):])
+        for bad in (dict(after, fixed_saved_banks=[]), dict(after, fixed_saved_banks=["UNKNOWN"]),
+                    dict(after, fixed_saved_banks=["HANDLER_SAVED", "HANDLER_SAVED"]),
+                    dict(after, saved_banks={"HANDLER_SAVED": "ORDERED_WIDTH"})):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                l.render_locked_fixed_saved_banks(old_rust, before, bad)
+        for bad in (old_rust.replace(b"LEGACY_WIDTH: usize = 5", b"LEGACY_WIDTH: usize = 0"),
+                    old_rust.replace(b'SavedItemBank::vanilla_slots("Items")',
+                                     b'SavedItemBank::ordered("Items")'),
+                    old_rust + b"pub(crate) const LEGACY_WIDTH: usize = 6;\n"):
+            with self.assertRaisesRegex(ValueError, "retained physical width or wire"):
+                l.render_locked_fixed_saved_banks(bad, before, after)
+
+        root = self.root
+        port = root / "mods" / "demo"
+        (port / "src").mkdir(parents=True)
+        (port / "Cargo.toml").write_text('[package]\nname="demo"\n', encoding="utf-8")
+        rule = port / "layouts-rules.json"
+        rule.write_bytes(raw(before))
+        (port / "maps-rules.json").write_bytes(raw({"namespace": "demo", "tags": ["demo:woods"]}))
+
+        def git(*args):
+            return subprocess.check_output(["git", "-C", str(root), *args], text=True).strip()
+
+        def commit(message):
+            git("add", "mods")
+            git("-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-qm", message)
+            return git("rev-parse", "HEAD")
+
+        git("init", "-q")
+        entry = dict(port=str(port), jar=str(jar))
+        output = port / l.OUTPUT
+        lock = port / port_modules.LOCK
+        sibling = port / port_modules.output_path(port, "maps")
+        manifest = root / "saved-banks.json"
+        manifest.write_bytes(raw([{"port": str(port)}]))
+        with patch.object(port_modules, "ROOT", root):
+            port_modules.initial_modules(port, jar, ["layouts", "maps"], expected=digest, write=True)
+            self.assertEqual(output.read_bytes(), old_rust)
+            self.assertFalse(lock.exists())
+            port_modules.refresh([entry], ("layouts", "maps"), write=True, explicit=True)
+            old_lock, old_sibling = lock.read_bytes(), sibling.read_bytes()
+            revision = commit("protected widths and wires")
+            git("update-ref", "refs/remotes/origin/main", revision)
+            rule.write_bytes(raw(after))
+            commit("reviewed fixed bank binding")
+            command = ["--render-locked-saved-banks", str(manifest), "--prior-commit", revision, "--json"]
+            rule.write_bytes(rule.read_bytes() + b"\n")
+            with self.assertRaisesRegex(ValueError, "exact current HEAD tracked rule"):
+                port_modules.render_locked_saved_banks([{"port": str(port)}], revision, write=True)
+            rule.write_bytes(raw(after))
+            sibling.write_bytes(old_sibling + b"\n")
+            with self.assertRaisesRegex(ValueError, "raw bytes changed"):
+                port_modules.render_locked_saved_banks([{"port": str(port)}], revision, write=True)
+            sibling.write_bytes(old_sibling)
+            self.assertEqual(output.read_bytes(), old_rust)
+            self.assertEqual(lock.read_bytes(), old_lock)
+            with redirect_stdout(io.StringIO()) as preview:
+                self.assertEqual(port_batch.main(command), 1)
+            receipt = json.loads(preview.getvalue())
+            self.assertFalse(receipt["fresh_archive_verified"])
+            self.assertFalse(receipt["ports"][0]["fresh_archive_verified"])
+            self.assertEqual(receipt["ports"][0]["changes"], [l.OUTPUT, port_modules.LOCK])
+            with redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+                port_batch.main(command + ["--modules"])
+            with redirect_stdout(io.StringIO()) as applied:
+                self.assertEqual(port_batch.main(command + ["--write"]), 0)
+            self.assertEqual(json.loads(applied.getvalue()), receipt)
+            with redirect_stdout(io.StringIO()) as no_change:
+                self.assertEqual(port_batch.main(command), 0)
+            self.assertEqual(json.loads(no_change.getvalue())["ports"][0]["changes"], [])
+            self.assertEqual(output.read_bytes(), expected)
+            self.assertEqual(sibling.read_bytes(), old_sibling)
+            actual = json.loads(lock.read_bytes())
+            old = json.loads(old_lock)
+            actual_layout = actual["modules"].pop("layouts")
+            old["modules"].pop("layouts")
+            self.assertEqual(actual, old)
+            self.assertEqual(actual_layout["sha256"], sha(expected))
+            self.assertEqual(actual_layout["rules"], {"layouts-rules.json": sha(raw(after))})
+            self.assertEqual(port_modules.refresh([entry])[0]["changes"], [])
 
     def test_literal_sided_array_proves_width_order_and_full_initialization(self):
         owner, field = "demo/Furnace", "BOTTOM"

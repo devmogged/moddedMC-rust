@@ -17,5 +17,8 @@
         "entities": "registerBlockEntities"
       }
     }
+  },
+  "native_boolean_variants": {
+    "interface": "rows"
   }
 }

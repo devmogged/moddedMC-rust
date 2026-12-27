@@ -4,6 +4,7 @@ import hashlib
 import io
 import json
 import os
+import re
 import struct
 import subprocess
 import tempfile
@@ -1748,6 +1749,147 @@ import net.minecraft.world.level.block.state.properties.*;
         with self.assertRaisesRegex(ValueError, "overlapping generated"):
             port_blocks.block_defaults_module(jar, {"bindings": {"legacy": typed},
                                                     "domains": {"legacy_active": domain}}, digest)
+
+    def test_retained_native_boolean_variants_keep_default_order_and_ordinary_regeneration(self):
+        jar = self.fixture()
+        with zipfile.ZipFile(jar, "a") as archive:
+            archive.writestr("fabric.mod.json", '{"id":"trial","version":"1"}')
+            archive.writestr("data/trial/tags/item/woods.json", '{"values":["trial:oak"]}')
+            archive.writestr("assets/trial/blockstates/oak.json", "{}")
+            archive.writestr("data/" + port_item_maps.FUEL,
+                             '{"values":{"#trial:woods":{"burn_time":200}}}')
+        digest = Release(jar, normalize=False).sha256
+        root = (self.root / "variant-repo").resolve()
+        port = root / "mods" / "trial"
+        (port / "src").mkdir(parents=True)
+        (port / "Cargo.toml").write_text('[package]\nname="trial"\nversion="0.1.0"\n', encoding="utf-8")
+        rule = port / "block_defaults-rules.json"
+        output = port / port_blocks.BLOCK_DEFAULTS
+        lock = port / port_modules.LOCK
+        block = "net/minecraft/world/level/block/"
+        previous = {"bindings": {
+            "legacy": dict(self.policy("Legacy", block + "BaseEntityBlock", ["active", "waterlogged"]),
+                           boolean_constants=True),
+            "stool": dict(self.policy("Stool", "org/violetmoon/zeta/block/ZetaBlock",
+                                      ["big", "sat_in", "waterlogged"], "(Lorg/violetmoon/zeta/module/ZetaModule;)V"),
+                          boolean_constants=True),
+            "bell": self.policy("Bell", "trial/BellBase", ["facing", "powered", "waterlogged"]),
+        }}
+        selected = {"legacy": "rows_and_selector", "stool": "rows"}
+        updated = dict(previous, native_boolean_variants=selected)
+
+        def raw(value):
+            return (json.dumps(value, indent=2) + "\n").encode()
+
+        def git(*args):
+            return subprocess.check_output(["git", "-C", str(root), *args], text=True).strip()
+
+        def commit(message):
+            git("add", "mods")
+            git("-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-qm", message)
+            return git("rev-parse", "HEAD")
+
+        rule.write_bytes(raw(previous))
+        maps_rule = port / "maps-rules.json"
+        maps_rule.write_bytes(raw({"namespace": "trial", "tags": ["trial:woods"]}))
+        maps = port / port_modules.output_path(port, "maps")
+        entry = dict(port=str(port), jar=str(jar))
+        git("init", "-q")
+        with patch.object(port_modules, "ROOT", root):
+            port_modules.initial_modules(port, jar, ["block_defaults", "maps"], expected=digest, write=True)
+            port_modules.refresh([entry], ("block_defaults", "maps"), write=True, explicit=True)
+            old_rust, old_lock, old_maps = output.read_bytes(), lock.read_bytes(), maps.read_bytes()
+            old_record = json.loads(old_lock)
+            old_generated, old_proof = port_blocks.block_defaults_module(jar, previous, digest)
+            expected, proof = port_blocks.block_defaults_module(jar, updated, digest)
+            self.assertEqual(old_rust, old_generated)
+            self.assertEqual(proof, old_proof)
+            self.assertEqual(port_blocks.render_locked_boolean_variants(old_rust, previous, updated), expected)
+            self.assertTrue(expected.startswith(old_rust))
+            suffix = expected[len(old_rust):].decode()
+            self.assertEqual(re.findall(r'"(active=[^"]+)"', suffix), [
+                "active=true,waterlogged=false", "active=true,waterlogged=true",
+                "active=false,waterlogged=false", "active=false,waterlogged=true"])
+            self.assertEqual(re.findall(r'"(big=[^"]+)"', suffix), [
+                f"big={big},sat_in={sit},waterlogged={wet}"
+                for big in ("false", "true") for sit in ("false", "true") for wet in ("false", "true")])
+            self.assertIn("[LEGACY_ACTIVE, LEGACY_WATERLOGGED]", suffix)
+            self.assertIn("[!LEGACY_ACTIVE, !LEGACY_WATERLOGGED]", suffix)
+            self.assertIn("usize::from(values[0] != LEGACY_ACTIVE) << 1", suffix)
+            self.assertIn("usize::from(values[1] != LEGACY_WATERLOGGED)", suffix)
+            self.assertNotIn("stool_native_selector", suffix)
+            for invalid in ({}, {"bell": "rows"}, {"unknown": "rows"}, {"legacy": "select"},
+                            {"legacy": True}):
+                with self.assertRaises(ValueError):
+                    port_blocks.render_locked_boolean_variants(old_rust, previous,
+                                                              dict(previous, native_boolean_variants=invalid))
+            changed_binding = dict(previous["bindings"]["legacy"], properties=["waterlogged", "active"])
+            with self.assertRaisesRegex(ValueError, "only add"):
+                port_blocks.render_locked_boolean_variants(old_rust, previous, dict(
+                    updated, bindings={**previous["bindings"], "legacy": changed_binding}))
+            for false_proof in (old_rust.replace(b"const LEGACY_ACTIVE: bool", b"const LEGACY_ACTIVE: u8"),
+                                old_rust + b"pub(crate) const LEGACY_ACTIVE: bool = true;\n"):
+                with self.assertRaisesRegex(ValueError, "retained boolean declaration"):
+                    port_blocks.render_locked_boolean_variants(false_proof, previous, updated)
+            with self.assertRaises(ValueError):
+                port_blocks.render_locked_boolean_variants(expected, previous, updated)
+
+            revision = commit("protected original complete defaults")
+            git("update-ref", "refs/remotes/origin/main", revision)
+            rule.write_bytes(raw(updated))
+            commit("reviewed native variant selection")
+            render = port_modules.render_locked_boolean_variants
+            entries = [{"port": str(port)}]
+            maps.write_bytes(old_maps + b"\n")
+            with self.assertRaisesRegex(ValueError, "raw bytes changed"):
+                render(entries, revision, write=True)
+            maps.write_bytes(old_maps)
+            output.write_bytes(old_rust + b"\n")
+            with self.assertRaisesRegex(ValueError, "exact old or complete rendered pair"):
+                render(entries, revision, write=True)
+            output.write_bytes(old_rust)
+            rule.write_bytes(raw(updated) + b"\n")
+            with self.assertRaisesRegex(ValueError, "exact current HEAD tracked rule"):
+                render(entries, revision, write=True)
+            rule.write_bytes(raw(updated))
+            self.assertEqual(lock.read_bytes(), old_lock)
+            with self.assertRaisesRegex(ValueError, "port-only"):
+                render([dict(entries[0], jar=str(jar))], revision)
+            manifest = root / "manifest.json"
+            manifest.write_bytes(raw(entries))
+            command = ["--render-locked-boolean-variants", str(manifest), "--prior-commit", revision, "--json"]
+            with redirect_stdout(io.StringIO()) as preview:
+                self.assertEqual(port_batch.main(command), 1)
+            receipt = json.loads(preview.getvalue())
+            self.assertFalse(receipt["fresh_archive_verified"])
+            self.assertEqual(receipt["ports"][0]["changes"], [port_blocks.BLOCK_DEFAULTS, port_modules.LOCK])
+            with redirect_stdout(io.StringIO()) as applied:
+                self.assertEqual(port_batch.main(command + ["--write"]), 0)
+            self.assertEqual(json.loads(applied.getvalue()), receipt)
+            with redirect_stdout(io.StringIO()) as clean:
+                self.assertEqual(port_batch.main(command), 0)
+            self.assertEqual(json.loads(clean.getvalue())["ports"][0]["changes"], [])
+            self.assertEqual(output.read_bytes(), expected)
+            self.assertEqual(maps.read_bytes(), old_maps)
+            current = json.loads(lock.read_bytes())
+            selected_record = current["modules"].pop("block_defaults")
+            old_record["modules"].pop("block_defaults")
+            self.assertEqual(current, old_record)
+            self.assertEqual(selected_record["sha256"], hashlib.sha256(expected).hexdigest())
+            self.assertEqual(selected_record["rules"], {rule.name: hashlib.sha256(raw(updated)).hexdigest()})
+            self.assertEqual(port_modules.refresh([entry])[0]["changes"], [])
+
+            retained = commit("qualified native variant output")
+            oven = dict(owner="trial/LegacyOven", field="COOKSTATE", property="cookstate", origin="literal", count=3)
+            after = dict(updated, domains={"oven": oven})
+            rule.write_bytes(raw(dict(after, native_boolean_variants={"stool": "rows"})))
+            with self.assertRaisesRegex(ValueError, "extend only primary"):
+                port_modules.refresh([entry], extend_block_defaults=retained, write=True, explicit=True)
+            rule.write_bytes(raw(after))
+            port_modules.refresh([entry], extend_block_defaults=retained, write=True, explicit=True)
+            complete, _ = port_blocks.block_defaults_module(jar, after, digest)
+            self.assertEqual(output.read_bytes(), complete)
+            self.assertTrue(complete.endswith(expected[len(old_rust):]))
 
     def test_refuse_hidden_declared_or_conditional_or_overwritten_defaults(self):
         jar = self.fixture()
