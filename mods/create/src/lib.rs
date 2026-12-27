@@ -3434,6 +3434,9 @@ fn use_on_block(context: &mut UseOnBlock<'_>) -> UseResult {
     if cart_assembler_mounted::portable::is_portable(context.item) {
         return cart_assembler_mounted::portable::place(context);
     }
+    if cart_assembler_rail::refuse_unmatched_install(context) {
+        return UseResult::Fail;
+    }
     if let Some(result) = states().and_then(|states| redstone_memory::wrench(context, states)) {
         return result;
     }

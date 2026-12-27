@@ -7,7 +7,7 @@ use moddedmc_api::{
     block_output::{self, BreakDecision, CellEdit, NonPlayerBreak, PlayerBreak},
     content::{self, CollisionBox, Content, ContentEvent, World},
     effects::SOUND_PLAYERS,
-    interaction::{BlockUseResult, PreUseRay, UseBlock},
+    interaction::{BlockUseResult, PreUseRay, UseBlock, UseOnBlock},
     mobs, multi_entity_cas,
     player_transactions::SlotEdit,
     stacks,
@@ -584,6 +584,34 @@ fn install(
         fastnbt::to_bytes(&crate::belt_inventory::with_count(item, amount - 1)).ok()?
     };
     settle(ctx, pos, prior, next, &after, None)
+}
+
+/// An ordinary singleton Cart Assembler may only install through the
+/// validated rail ray above. If that callback was not admitted, refuse the
+/// ordinary item-use fallback before it can place a default catalog shell.
+/// The exact staged and selected main-hand images and empty offhand bound
+/// this path; other hands/modes retain their existing routing.
+pub(crate) fn refuse_unmatched_install(ctx: &UseOnBlock<'_>) -> bool {
+    if ctx.item != ID || ctx.creative || ctx.sneaking || ctx.stack.count() != 1 {
+        return false;
+    }
+    let Some(player) = ctx.player else {
+        return false;
+    };
+    if mobs::require().ok().and_then(|mobs| mobs.game_mode(player)) != Some(0)
+        || player.player_inventory_item(40).is_some()
+    {
+        return false;
+    }
+    let Some(selected) = player.player_selected_slot().filter(|slot| *slot < 9) else {
+        return false;
+    };
+    let (Some(staged), Some(held)) =
+        (ctx.stack.read(), player.player_inventory_stack(selected))
+    else {
+        return false;
+    };
+    staged == held
 }
 
 /// A rail exchange only commits at the server-validated hit above the physical hand.
