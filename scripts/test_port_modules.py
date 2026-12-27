@@ -3752,6 +3752,9 @@ class NativeMachineEnvelopesProof(JavaFixture):
                     output, lock = port / port_modules.output_path(port, "machine"), port / port_modules.LOCK
                     port_modules.initial_modules(port, jar, ["machine", "maps"], expected=release.sha256, write=True)
                     self.assertEqual(output.read_bytes(), originals[name][0])
+                    self.assertFalse(lock.exists())
+                    port_modules.refresh([dict(port=str(port), jar=str(jar))],
+                                         ("machine", "maps"), write=True, explicit=True)
                     rows.append((name, rule, sibling, output, lock, lock.read_bytes()))
                     entries.append({"port": str(port)})
                 git("init", "-q")
