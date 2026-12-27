@@ -385,6 +385,7 @@ jobs:
             api/src
             docs
             engine/pumpkin
+            engine/moddedmc-bot/src
             mods/create/src
             mods/create-new-age/src
             mods/createaddition/src
