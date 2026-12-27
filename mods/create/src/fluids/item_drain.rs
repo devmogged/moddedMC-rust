@@ -236,6 +236,31 @@ impl ItemDrain {
     ) -> Option<(i32, Vec<u8>, Self)> {
         // The release's IItemHandler is horizontal. The actual stack moves
         // opposite the handler face, so use the Basin's outlet direction.
+        self.prepare_transported_arrival(before, direction, || TransportedItemStack::new(item.clone()))
+    }
+
+    /// A paid horizontal Belt singleton arrives with its existing transport image.
+    /// No live or saved custody changes until the caller commits both cells.
+    pub(crate) fn prepare_belt_arrival(
+        &self,
+        before: &moddedmc_api::content::EntitySnapshot,
+        direction: u8,
+        transport: &TransportedItemStack,
+    ) -> Option<(Vec<u8>, Self)> {
+        if count(&transport.item) != 1 || self.processing_ticks != 0 {
+            return None;
+        }
+        let (accepted, replacement, next) =
+            self.prepare_transported_arrival(before, direction, || transport.clone())?;
+        (accepted == 1).then_some((replacement, next))
+    }
+
+    fn prepare_transported_arrival(
+        &self,
+        before: &moddedmc_api::content::EntitySnapshot,
+        direction: u8,
+        transport: impl FnOnce() -> TransportedItemStack,
+    ) -> Option<(i32, Vec<u8>, Self)> {
         if !(2..=5).contains(&direction) || self.dirty || self.held.is_some() {
             return None;
         }
@@ -249,7 +274,7 @@ impl ItemDrain {
             return None;
         }
         let mut next = Self::default();
-        let accepted = next.insert(&TransportedItemStack::new(item.clone()), direction);
+        let accepted = next.insert(&transport(), direction);
         if accepted <= 0 {
             return None;
         }
@@ -567,4 +592,41 @@ pub fn use_item_on(
         }
     }
     BlockUseResult::Success
+}
+
+#[cfg(test)]
+mod belt_arrival_guard_tests {
+    use super::*;
+    use moddedmc_api::content::EntitySnapshot;
+
+    #[test]
+    fn selected_belt_arrival_keeps_dirty_full_or_nonempty_saved_drain_unchanged() {
+        let transport = TransportedItemStack::new(fastnbt::nbt!({
+            "id": "minecraft:amethyst_shard",
+            "count": 1i32,
+            "components": {"minecraft:custom_data": {"BeltDrain": 8002i32}}
+        }));
+        let mut image = HashMap::from([("ProcessingTicks".to_owned(), Value::Int(0))]);
+        let snapshot = EntitySnapshot {
+            state: 1,
+            incarnation: 1,
+            nbt: fastnbt::to_bytes(&image).unwrap(),
+        };
+        let dirty = ItemDrain { dirty: true, ..ItemDrain::default() };
+        assert!(dirty.prepare_belt_arrival(&snapshot, 3, &transport).is_none());
+        let full = ItemDrain {
+            held: Some(transport.clone()),
+            ..ItemDrain::default()
+        };
+        assert!(full.prepare_belt_arrival(&snapshot, 3, &transport).is_none());
+        assert_eq!(full.held.as_ref().unwrap().item, transport.item);
+        let processing = ItemDrain { processing_ticks: 1, ..ItemDrain::default() };
+        assert!(processing.prepare_belt_arrival(&snapshot, 3, &transport).is_none());
+        image.insert("HeldItem".into(), fastnbt::to_value(&transport).unwrap());
+        let stale = EntitySnapshot {
+            nbt: fastnbt::to_bytes(&image).unwrap(),
+            ..snapshot
+        };
+        assert!(ItemDrain::default().prepare_belt_arrival(&stale, 3, &transport).is_none());
+    }
 }

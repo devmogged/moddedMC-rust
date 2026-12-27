@@ -1,0 +1,283 @@
+# -Seed 20270108
+# Real ordinary top-landed singleton Belt handoff into an adjacent Item Drain. The two paid saved cells share one existing comparison; full and dirty/saved-stale receiver refusal, real marked input and cold retained transport. Initial Drain manual reclaim is existing setup, no claim of crash/atomic retrieval or other processor paths.
+mods target/mods/create.mmc
+start frozen
+await 30 moddedmc: loaded create
+cmd forceload add 0 0 15 15
+botstart tester
+await 30 \[bot\] joined as tester
+bot physics manual
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity tester UUID
+await-cmd 45 ^Completed overworld game time 7802001: [0-9]+ tick\(s\)$ && tick query completed 7802001
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd gamemode survival tester
+await-cmd 90 ^Test passed$ && execute if loaded 4 149 4 if loaded 5 152 8
+await-cmd 30 \bBeltDrainArena$ && execute if entity @a[name=tester,gamemode=survival] unless data entity tester Inventory[0] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=13,dz=15] run say BeltDrainArena
+cmd fill 0 149 0 15 149 15 minecraft:smooth_stone
+cmd fill 0 150 0 15 160 15 minecraft:air
+cmd setblock 4 150 4 create:creative_motor[facing=east]
+cmd setblock 5 150 4 create:shaft[axis=x,waterlogged=false]
+cmd setblock 5 150 7 create:shaft[axis=x,waterlogged=false]
+cmd setblock 5 150 8 create:item_drain
+cmd setblock 5 150 9 minecraft:stone
+cmd tp tester 7.5 150.0 4.5 90 28
+await 15 \[bot\] teleported to .*
+bot expect pos 7.5 150 4.5 within 0.01
+await 8 ^\[bot\] expect pos ok .*$
+await-cmd 30 following entity data: \[7\.5d,\s*150(?:\.0)?d,\s*4\.5d\]$ && data get entity tester Pos
+cmd tick sprint 3t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7802002: [0-9]+ tick\(s\)$ && tick query completed 7802002
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 ^create:creative_motor\[facing=east\] at 4 150 4 Speed=0 Stress=[0-9.]+ Capacity=[0-9.]+$ && kinetics 4 150 4 0
+await-cmd 30 Replaced a slot on tester with \[Mechanical Belt\]$ && item replace entity tester hotbar.0 with create:belt_connector 1
+await-cmd 30 Replaced a slot on tester with \[Stick\]$ && item replace entity tester hotbar.8 with minecraft:stick[minecraft:custom_data={BeltDrain:8009}] 1
+bot hotbar 0
+await 8 ^\[bot\] did: hotbar 0$
+await-cmd 30 ^Test passed$ && execute if data entity tester {SelectedItemSlot:0}
+await-cmd 30 \bBeltDrainConnectorOffer$ && execute if entity @a[name=tester,gamemode=survival] if data entity tester Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{BeltDrain:8009}}}] if data entity tester Inventory[{Slot:0b,id:"create:belt_connector",count:1}] if block 5 150 4 create:shaft[axis=x,waterlogged=false] if block 5 150 7 create:shaft[axis=x,waterlogged=false] unless data block 5 150 8 HeldItem unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=13,dz=15] run say BeltDrainConnectorOffer
+await-cmd 45 ^Completed overworld game time 7802003: [0-9]+ tick\(s\)$ && tick query completed 7802003
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+bot look-at 5.999 150.5 4.5
+await 8 ^\[bot\] did: look-at
+bot use 5 150 4 east main 0.999 0.5 0.5
+await 8 ^\[bot\] did: use
+await-cmd 30 \bBeltDrainFirstShaftSelected$ && execute if entity @a[name=tester,gamemode=survival] if data entity tester Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{BeltDrain:8009}}}] if data entity tester Inventory[{Slot:0b,id:"create:belt_connector",count:1}].components."minecraft:custom_data"."moddedmc:data" if block 5 150 4 create:shaft[axis=x,waterlogged=false] if block 5 150 7 create:shaft[axis=x,waterlogged=false] unless data block 5 150 8 HeldItem unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=13,dz=15] run say BeltDrainFirstShaftSelected
+await-cmd 30 following entity data: \[B;.*\]$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
+cmd tick sprint 5t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7802004: [0-9]+ tick\(s\)$ && tick query completed 7802004
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+cmd tp tester 7.5 150.0 7.5 90 28
+await 15 \[bot\] teleported to .*
+bot expect pos 7.5 150 7.5 within 0.01
+await 8 ^\[bot\] expect pos ok .*$
+await-cmd 30 following entity data: \[7\.5d,\s*150(?:\.0)?d,\s*7\.5d\]$ && data get entity tester Pos
+await-cmd 45 ^Completed overworld game time 7802005: [0-9]+ tick\(s\)$ && tick query completed 7802005
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+bot look-at 5.999 150.5 7.5
+await 8 ^\[bot\] did: look-at
+bot use 5 150 7 east main 0.999 0.5 0.5
+await 8 ^\[bot\] did: use
+await-cmd 30 \bBeltDrainRealBeltPaid$ && execute if entity @a[name=tester,gamemode=survival] if block 4 150 4 create:creative_motor[facing=east] if block 5 150 4 create:belt[facing=south,part=start,slope=horizontal,waterlogged=false] if block 5 150 5 create:belt[facing=south,part=middle,slope=horizontal,waterlogged=false] if block 5 150 6 create:belt[facing=south,part=middle,slope=horizontal,waterlogged=false] if block 5 150 7 create:belt[facing=south,part=end,slope=horizontal,waterlogged=false] if block 5 150 8 create:item_drain if block 5 150 9 minecraft:stone if data entity tester Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{BeltDrain:8009}}}] unless data entity tester Inventory[{Slot:0b}] unless data entity tester Inventory[{Slot:-106b}] unless data entity tester Inventory[1] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=13,dz=15] run say BeltDrainRealBeltPaid
+await-cmd 30 following entity data: \[\{.*\}\]$ && data get entity tester Inventory
+cmd tick sprint 3t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7802006: [0-9]+ tick\(s\)$ && tick query completed 7802006
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 ^create:belt\[facing=south,part=start,slope=horizontal,waterlogged=false\] at 5 150 4 Speed=0 Stress=[0-9.]+ Capacity=[0-9.]+$ && kinetics 5 150 4
+await-cmd 30 ^create:belt\[facing=south,part=end,slope=horizontal,waterlogged=false\] at 5 150 7 Speed=0 Stress=[0-9.]+ Capacity=[0-9.]+$ && kinetics 5 150 7
+await-cmd 30 ^create:creative_motor\[facing=east\] at 4 150 4 Speed=120 Stress=[0-9.]+ Capacity=[0-9.]+$ && kinetics 4 150 4 120
+await-cmd 30 ^create:belt\[facing=south,part=start,slope=horizontal,waterlogged=false\] at 5 150 4 Speed=120 Stress=[0-9.]+ Capacity=[0-9.]+$ && kinetics 5 150 4
+cmd tick sprint 1t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7802007: [0-9]+ tick\(s\)$ && tick query completed 7802007
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 ^create:creative_motor\[facing=east\] at 4 150 4 Speed=0 Stress=[0-9.]+ Capacity=[0-9.]+$ && kinetics 4 150 4 0
+await-cmd 30 ^create:belt\[facing=south,part=start,slope=horizontal,waterlogged=false\] at 5 150 4 Speed=0 Stress=[0-9.]+ Capacity=[0-9.]+$ && kinetics 5 150 4
+await-cmd 30 ^create:belt\[facing=south,part=end,slope=horizontal,waterlogged=false\] at 5 150 7 Speed=0 Stress=[0-9.]+ Capacity=[0-9.]+$ && kinetics 5 150 7
+await-cmd 30 \bBeltDrainCleanStoppedControl$ && execute if entity @a[name=tester,gamemode=survival] if block 4 150 4 create:creative_motor[facing=east] if block 5 150 4 create:belt[facing=south,part=start,slope=horizontal,waterlogged=false] if block 5 150 5 create:belt[facing=south,part=middle,slope=horizontal,waterlogged=false] if block 5 150 6 create:belt[facing=south,part=middle,slope=horizontal,waterlogged=false] if block 5 150 7 create:belt[facing=south,part=end,slope=horizontal,waterlogged=false] if block 5 150 8 create:item_drain if block 5 150 9 minecraft:stone if data block 5 150 4 {Controller:[I;5,150,4],IsController:1b,Length:4,Index:0,Inventory:{PositiveOrder:1b}} if data entity tester Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{BeltDrain:8009}}}] unless data block 5 150 4 Inventory.Items[0] unless data block 5 150 8 HeldItem unless data entity tester Inventory[{Slot:0b}] unless data entity tester Inventory[1] if data block 5 150 4 {Speed:0f} unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=13,dz=15] run say BeltDrainCleanStoppedControl
+await-cmd 30 following block data: \{.*\}$ && data get block 5 150 4
+await-cmd 30 following block data: \{.*\}$ && data get block 5 150 8
+cmd tp tester 5.5 150.8125 4.5 0 90
+await 15 \[bot\] teleported to .*
+bot expect pos 5.5 150.8125 4.5 within 0.01
+await 8 ^\[bot\] expect pos ok .*$
+await-cmd 30 following entity data: \[5\.5d,\s*150\.8125d,\s*4\.5d\]$ && data get entity tester Pos
+await-cmd 30 Replaced a slot on tester with \[Copper Ingot\]$ && item replace entity tester hotbar.1 with minecraft:copper_ingot[minecraft:custom_data={BeltDrain:8001}] 1
+bot hotbar 1
+await 8 ^\[bot\] did: hotbar 1$
+await-cmd 30 ^Test passed$ && execute if data entity tester {SelectedItemSlot:1}
+bot look 0 90
+await 8 ^\[bot\] did: look
+await-cmd 30 following entity data: \[0(?:\.0)?f,\s*90(?:\.0)?f\]$ && data get entity tester Rotation
+await-cmd 30 \bBeltDrainFirstPaidOffer$ && execute if entity @a[name=tester,gamemode=survival] if block 4 150 4 create:creative_motor[facing=east] if block 5 150 4 create:belt[facing=south,part=start,slope=horizontal,waterlogged=false] if block 5 150 5 create:belt[facing=south,part=middle,slope=horizontal,waterlogged=false] if block 5 150 6 create:belt[facing=south,part=middle,slope=horizontal,waterlogged=false] if block 5 150 7 create:belt[facing=south,part=end,slope=horizontal,waterlogged=false] if block 5 150 8 create:item_drain if block 5 150 9 minecraft:stone if data block 5 150 4 {Controller:[I;5,150,4],IsController:1b,Length:4,Index:0,Inventory:{PositiveOrder:1b}} if data entity tester Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{BeltDrain:8009}}}] if data entity tester {SelectedItemSlot:1} if data entity tester Inventory[{Slot:1b,id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{BeltDrain:8001}}}] unless data block 5 150 4 Inventory.Items[0] unless data block 5 150 8 HeldItem unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=13,dz=15] run say BeltDrainFirstPaidOffer
+await-cmd 30 following entity data: \[\{.*\}\]$ && data get entity tester Inventory
+await-cmd 45 ^Completed overworld game time 7802008: [0-9]+ tick\(s\)$ && tick query completed 7802008
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+bot drop-item
+await 8 ^\[bot\] did: drop-item$
+await-cmd 30 \bBeltDrainFirstRealDrop$ && execute if entity @a[name=tester,gamemode=survival] if block 4 150 4 create:creative_motor[facing=east] if block 5 150 4 create:belt[facing=south,part=start,slope=horizontal,waterlogged=false] if block 5 150 5 create:belt[facing=south,part=middle,slope=horizontal,waterlogged=false] if block 5 150 6 create:belt[facing=south,part=middle,slope=horizontal,waterlogged=false] if block 5 150 7 create:belt[facing=south,part=end,slope=horizontal,waterlogged=false] if block 5 150 8 create:item_drain if block 5 150 9 minecraft:stone if data block 5 150 4 {Controller:[I;5,150,4],IsController:1b,Length:4,Index:0,Inventory:{PositiveOrder:1b}} if data entity tester Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{BeltDrain:8009}}}] unless data entity tester Inventory[{Slot:1b}] unless data entity tester Inventory[{Slot:-106b}] unless data block 5 150 4 Inventory.Items[0] unless data block 5 150 8 HeldItem positioned 5.5 152.1325 4.5 if entity @e[type=minecraft:item,distance=..0.5,nbt={Item:{id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{BeltDrain:8001}}}}] run say BeltDrainFirstRealDrop
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:item,limit=1,x=5.5,y=152.1325,z=4.5,distance=..0.5,nbt={Item:{id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{BeltDrain:8001}}}}] Thrower
+await-cmd 30 following entity data: \{.*\}$ && data get entity @e[type=minecraft:item,limit=1,x=5.5,y=152.1325,z=4.5,distance=..0.5,nbt={Item:{id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{BeltDrain:8001}}}}] Item
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:item,limit=1,x=5.5,y=152.1325,z=4.5,distance=..0.5,nbt={Item:{id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{BeltDrain:8001}}}}] UUID
+await-cmd 30 following entity data: \[[^;\]]+d,\s*[^;\]]+d,\s*[^;\]]+d\]$ && data get entity @e[type=minecraft:item,limit=1,x=5.5,y=152.1325,z=4.5,distance=..0.5,nbt={Item:{id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{BeltDrain:8001}}}}] Pos
+await-cmd 45 ^Completed overworld game time 7802009: [0-9]+ tick\(s\)$ && tick query completed 7802009
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+cmd tp tester 7.5 150.0 4.5 90 28
+await 15 \[bot\] teleported to .*
+bot expect pos 7.5 150 4.5 within 0.01
+await 8 ^\[bot\] expect pos ok .*$
+await-cmd 30 following entity data: \[7\.5d,\s*150(?:\.0)?d,\s*4\.5d\]$ && data get entity tester Pos
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7802010: [0-9]+ tick\(s\)$ && tick query completed 7802010
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 \bBeltDrainFirstSourcePaid$ && execute if entity @a[name=tester,gamemode=survival] if block 4 150 4 create:creative_motor[facing=east] if block 5 150 4 create:belt[facing=south,part=start,slope=horizontal,waterlogged=false] if block 5 150 5 create:belt[facing=south,part=middle,slope=horizontal,waterlogged=false] if block 5 150 6 create:belt[facing=south,part=middle,slope=horizontal,waterlogged=false] if block 5 150 7 create:belt[facing=south,part=end,slope=horizontal,waterlogged=false] if block 5 150 8 create:item_drain if block 5 150 9 minecraft:stone if data block 5 150 4 {Controller:[I;5,150,4],IsController:1b,Length:4,Index:0,Inventory:{PositiveOrder:1b}} if data entity tester Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{BeltDrain:8009}}}] if data block 5 150 4 Inventory.Items[{Item:{id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{BeltDrain:8001}}},InDirection:1,InSegment:0,Pos:0.4375f}] unless data block 5 150 4 Inventory.Items[1] unless data block 5 150 8 HeldItem unless data entity tester Inventory[{Slot:1b}] unless data entity tester Inventory[{Slot:-106b}] unless data entity tester Inventory[1] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=13,dz=15] run say BeltDrainFirstSourcePaid
+await-cmd 30 following block data: \{.*\}$ && data get block 5 150 4 Inventory.Items[0]
+await-cmd 30 following block data: \{.*\}$ && data get block 5 150 4
+await-cmd 30 following block data: \{.*\}$ && data get block 5 150 8
+await-cmd 30 following entity data: \[\{.*\}\]$ && data get entity tester Inventory
+await-cmd 30 ^create:creative_motor\[facing=east\] at 4 150 4 Speed=120 Stress=[0-9.]+ Capacity=[0-9.]+$ && kinetics 4 150 4 120
+await-cmd 30 ^create:belt\[facing=south,part=start,slope=horizontal,waterlogged=false\] at 5 150 4 Speed=120 Stress=[0-9.]+ Capacity=[0-9.]+$ && kinetics 5 150 4
+cmd tick sprint 13t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7802011: [0-9]+ tick\(s\)$ && tick query completed 7802011
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 ^create:creative_motor\[facing=east\] at 4 150 4 Speed=0 Stress=[0-9.]+ Capacity=[0-9.]+$ && kinetics 4 150 4 0
+await-cmd 30 ^create:belt\[facing=south,part=start,slope=horizontal,waterlogged=false\] at 5 150 4 Speed=0 Stress=[0-9.]+ Capacity=[0-9.]+$ && kinetics 5 150 4
+await-cmd 30 \bBeltDrainFirstBeforeHandoff$ && execute if entity @a[name=tester,gamemode=survival] if block 4 150 4 create:creative_motor[facing=east] if block 5 150 4 create:belt[facing=south,part=start,slope=horizontal,waterlogged=false] if block 5 150 5 create:belt[facing=south,part=middle,slope=horizontal,waterlogged=false] if block 5 150 6 create:belt[facing=south,part=middle,slope=horizontal,waterlogged=false] if block 5 150 7 create:belt[facing=south,part=end,slope=horizontal,waterlogged=false] if block 5 150 8 create:item_drain if block 5 150 9 minecraft:stone if data block 5 150 4 {Controller:[I;5,150,4],IsController:1b,Length:4,Index:0,Inventory:{PositiveOrder:1b}} if data entity tester Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{BeltDrain:8009}}}] if data block 5 150 4 Inventory.Items[{Item:{id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{BeltDrain:8001}}},InDirection:1,InSegment:0,Pos:3.6875f}] unless data block 5 150 4 Inventory.Items[1] unless data block 5 150 8 HeldItem unless data entity tester Inventory[{Slot:1b}] unless data entity tester Inventory[{Slot:-106b}] if data block 5 150 4 {Speed:0f} unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=13,dz=15] run say BeltDrainFirstBeforeHandoff
+await-cmd 30 following block data: \{.*\}$ && data get block 5 150 4 Inventory.Items[0]
+await-cmd 30 following block data: \{.*\}$ && data get block 5 150 4
+await-cmd 30 ^create:creative_motor\[facing=east\] at 4 150 4 Speed=120 Stress=[0-9.]+ Capacity=[0-9.]+$ && kinetics 4 150 4 120
+await-cmd 30 ^create:belt\[facing=south,part=start,slope=horizontal,waterlogged=false\] at 5 150 4 Speed=120 Stress=[0-9.]+ Capacity=[0-9.]+$ && kinetics 5 150 4
+await-cmd 45 ^Completed overworld game time 7802012: [0-9]+ tick\(s\)$ && tick query completed 7802012
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+cmd tick sprint 1t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7802013: [0-9]+ tick\(s\)$ && tick query completed 7802013
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 \bBeltDrainFirstSameTickPaid$ && execute if entity @a[name=tester,gamemode=survival] if block 4 150 4 create:creative_motor[facing=east] if block 5 150 4 create:belt[facing=south,part=start,slope=horizontal,waterlogged=false] if block 5 150 5 create:belt[facing=south,part=middle,slope=horizontal,waterlogged=false] if block 5 150 6 create:belt[facing=south,part=middle,slope=horizontal,waterlogged=false] if block 5 150 7 create:belt[facing=south,part=end,slope=horizontal,waterlogged=false] if block 5 150 8 create:item_drain if block 5 150 9 minecraft:stone if data block 5 150 4 {Controller:[I;5,150,4],IsController:1b,Length:4,Index:0,Inventory:{PositiveOrder:1b}} if data entity tester Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{BeltDrain:8009}}}] unless data block 5 150 4 Inventory.Items[0] if data block 5 150 8 {ProcessingTicks:0,HeldItem:{Item:{id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{BeltDrain:8001}}},InDirection:3,InSegment:0,Pos:0.125f}} unless data entity tester Inventory[{Slot:1b}] unless data entity tester Inventory[{Slot:-106b}] unless data entity tester Inventory[1] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=13,dz=15] run say BeltDrainFirstSameTickPaid
+await-cmd 30 following block data: \{.*\}$ && data get block 5 150 8 HeldItem
+await-cmd 30 following block data: \{.*\}$ && data get block 5 150 4
+await-cmd 30 following block data: \{.*\}$ && data get block 5 150 8
+await-cmd 30 following entity data: \[\{.*\}\]$ && data get entity tester Inventory
+cmd tick sprint 8t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7802014: [0-9]+ tick\(s\)$ && tick query completed 7802014
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 \bBeltDrainFullFirstRetained$ && execute if entity @a[name=tester,gamemode=survival] if block 4 150 4 create:creative_motor[facing=east] if block 5 150 4 create:belt[facing=south,part=start,slope=horizontal,waterlogged=false] if block 5 150 5 create:belt[facing=south,part=middle,slope=horizontal,waterlogged=false] if block 5 150 6 create:belt[facing=south,part=middle,slope=horizontal,waterlogged=false] if block 5 150 7 create:belt[facing=south,part=end,slope=horizontal,waterlogged=false] if block 5 150 8 create:item_drain if block 5 150 9 minecraft:stone if data block 5 150 4 {Controller:[I;5,150,4],IsController:1b,Length:4,Index:0,Inventory:{PositiveOrder:1b}} if data entity tester Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{BeltDrain:8009}}}] unless data block 5 150 4 Inventory.Items[0] if data block 5 150 8 {ProcessingTicks:0,HeldItem:{Item:{id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{BeltDrain:8001}}},InDirection:3,InSegment:0,Pos:1.0f}} unless data entity tester Inventory[{Slot:1b}] unless data entity tester Inventory[{Slot:-106b}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=13,dz=15] run say BeltDrainFullFirstRetained
+await-cmd 30 following block data: \{.*\}$ && data get block 5 150 8 HeldItem
+await-cmd 30 following block data: \{.*\}$ && data get block 5 150 8
+await-cmd 30 ^create:creative_motor\[facing=east\] at 4 150 4 Speed=0 Stress=[0-9.]+ Capacity=[0-9.]+$ && kinetics 4 150 4 0
+await-cmd 30 ^create:belt\[facing=south,part=start,slope=horizontal,waterlogged=false\] at 5 150 4 Speed=0 Stress=[0-9.]+ Capacity=[0-9.]+$ && kinetics 5 150 4
+cmd tp tester 5.5 150.8125 4.5 0 90
+await 15 \[bot\] teleported to .*
+bot expect pos 5.5 150.8125 4.5 within 0.01
+await 8 ^\[bot\] expect pos ok .*$
+await-cmd 30 following entity data: \[5\.5d,\s*150\.8125d,\s*4\.5d\]$ && data get entity tester Pos
+await-cmd 30 Replaced a slot on tester with \[Amethyst Shard\]$ && item replace entity tester hotbar.2 with minecraft:amethyst_shard[minecraft:custom_data={BeltDrain:8002}] 1
+bot hotbar 2
+await 8 ^\[bot\] did: hotbar 2$
+await-cmd 30 ^Test passed$ && execute if data entity tester {SelectedItemSlot:2}
+bot look 0 90
+await 8 ^\[bot\] did: look
+await-cmd 30 following entity data: \[0(?:\.0)?f,\s*90(?:\.0)?f\]$ && data get entity tester Rotation
+await-cmd 30 \bBeltDrainSecondPaidOffer$ && execute if entity @a[name=tester,gamemode=survival] if block 4 150 4 create:creative_motor[facing=east] if block 5 150 4 create:belt[facing=south,part=start,slope=horizontal,waterlogged=false] if block 5 150 5 create:belt[facing=south,part=middle,slope=horizontal,waterlogged=false] if block 5 150 6 create:belt[facing=south,part=middle,slope=horizontal,waterlogged=false] if block 5 150 7 create:belt[facing=south,part=end,slope=horizontal,waterlogged=false] if block 5 150 8 create:item_drain if block 5 150 9 minecraft:stone if data block 5 150 4 {Controller:[I;5,150,4],IsController:1b,Length:4,Index:0,Inventory:{PositiveOrder:1b}} if data entity tester Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{BeltDrain:8009}}}] if data entity tester {SelectedItemSlot:2} if data entity tester Inventory[{Slot:2b,id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{BeltDrain:8002}}}] unless data block 5 150 4 Inventory.Items[0] if data block 5 150 8 {ProcessingTicks:0,HeldItem:{Item:{id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{BeltDrain:8001}}},InDirection:3,InSegment:0,Pos:1.0f}} unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=13,dz=15] run say BeltDrainSecondPaidOffer
+await-cmd 30 following entity data: \[\{.*\}\]$ && data get entity tester Inventory
+await-cmd 45 ^Completed overworld game time 7802015: [0-9]+ tick\(s\)$ && tick query completed 7802015
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+bot drop-item
+await 8 ^\[bot\] did: drop-item$
+await-cmd 30 \bBeltDrainSecondRealDrop$ && execute if entity @a[name=tester,gamemode=survival] if block 4 150 4 create:creative_motor[facing=east] if block 5 150 4 create:belt[facing=south,part=start,slope=horizontal,waterlogged=false] if block 5 150 5 create:belt[facing=south,part=middle,slope=horizontal,waterlogged=false] if block 5 150 6 create:belt[facing=south,part=middle,slope=horizontal,waterlogged=false] if block 5 150 7 create:belt[facing=south,part=end,slope=horizontal,waterlogged=false] if block 5 150 8 create:item_drain if block 5 150 9 minecraft:stone if data block 5 150 4 {Controller:[I;5,150,4],IsController:1b,Length:4,Index:0,Inventory:{PositiveOrder:1b}} if data entity tester Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{BeltDrain:8009}}}] unless data entity tester Inventory[{Slot:2b}] unless data entity tester Inventory[{Slot:-106b}] unless data block 5 150 4 Inventory.Items[0] if data block 5 150 8 {ProcessingTicks:0,HeldItem:{Item:{id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{BeltDrain:8001}}},InDirection:3,InSegment:0,Pos:1.0f}} positioned 5.5 152.1325 4.5 if entity @e[type=minecraft:item,distance=..0.5,nbt={Item:{id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{BeltDrain:8002}}}}] run say BeltDrainSecondRealDrop
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:item,limit=1,x=5.5,y=152.1325,z=4.5,distance=..0.5,nbt={Item:{id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{BeltDrain:8002}}}}] Thrower
+await-cmd 30 following entity data: \{.*\}$ && data get entity @e[type=minecraft:item,limit=1,x=5.5,y=152.1325,z=4.5,distance=..0.5,nbt={Item:{id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{BeltDrain:8002}}}}] Item
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:item,limit=1,x=5.5,y=152.1325,z=4.5,distance=..0.5,nbt={Item:{id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{BeltDrain:8002}}}}] UUID
+await-cmd 30 following entity data: \[[^;\]]+d,\s*[^;\]]+d,\s*[^;\]]+d\]$ && data get entity @e[type=minecraft:item,limit=1,x=5.5,y=152.1325,z=4.5,distance=..0.5,nbt={Item:{id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{BeltDrain:8002}}}}] Pos
+await-cmd 45 ^Completed overworld game time 7802016: [0-9]+ tick\(s\)$ && tick query completed 7802016
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+cmd tp tester 7.5 150.0 4.5 90 28
+await 15 \[bot\] teleported to .*
+bot expect pos 7.5 150 4.5 within 0.01
+await 8 ^\[bot\] expect pos ok .*$
+await-cmd 30 following entity data: \[7\.5d,\s*150(?:\.0)?d,\s*4\.5d\]$ && data get entity tester Pos
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7802017: [0-9]+ tick\(s\)$ && tick query completed 7802017
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 \bBeltDrainSecondSourcePaid$ && execute if entity @a[name=tester,gamemode=survival] if block 4 150 4 create:creative_motor[facing=east] if block 5 150 4 create:belt[facing=south,part=start,slope=horizontal,waterlogged=false] if block 5 150 5 create:belt[facing=south,part=middle,slope=horizontal,waterlogged=false] if block 5 150 6 create:belt[facing=south,part=middle,slope=horizontal,waterlogged=false] if block 5 150 7 create:belt[facing=south,part=end,slope=horizontal,waterlogged=false] if block 5 150 8 create:item_drain if block 5 150 9 minecraft:stone if data block 5 150 4 {Controller:[I;5,150,4],IsController:1b,Length:4,Index:0,Inventory:{PositiveOrder:1b}} if data entity tester Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{BeltDrain:8009}}}] if data block 5 150 4 Inventory.Items[{Item:{id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{BeltDrain:8002}}},InDirection:1,InSegment:0,Pos:0.4375f}] unless data block 5 150 4 Inventory.Items[1] if data block 5 150 8 {ProcessingTicks:0,HeldItem:{Item:{id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{BeltDrain:8001}}},InDirection:3,InSegment:0,Pos:1.0f}} unless data entity tester Inventory[{Slot:2b}] unless data entity tester Inventory[{Slot:-106b}] unless data entity tester Inventory[1] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=13,dz=15] run say BeltDrainSecondSourcePaid
+await-cmd 30 following block data: \{.*\}$ && data get block 5 150 4 Inventory.Items[0]
+await-cmd 30 following block data: \{.*\}$ && data get block 5 150 8 HeldItem
+await-cmd 30 following block data: \{.*\}$ && data get block 5 150 4
+await-cmd 30 following block data: \{.*\}$ && data get block 5 150 8
+await-cmd 30 following entity data: \[\{.*\}\]$ && data get entity tester Inventory
+await-cmd 30 ^create:creative_motor\[facing=east\] at 4 150 4 Speed=120 Stress=[0-9.]+ Capacity=[0-9.]+$ && kinetics 4 150 4 120
+await-cmd 30 ^create:belt\[facing=south,part=start,slope=horizontal,waterlogged=false\] at 5 150 4 Speed=120 Stress=[0-9.]+ Capacity=[0-9.]+$ && kinetics 5 150 4
+cmd tick sprint 14t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7802018: [0-9]+ tick\(s\)$ && tick query completed 7802018
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 ^create:creative_motor\[facing=east\] at 4 150 4 Speed=0 Stress=[0-9.]+ Capacity=[0-9.]+$ && kinetics 4 150 4 0
+await-cmd 30 ^create:belt\[facing=south,part=start,slope=horizontal,waterlogged=false\] at 5 150 4 Speed=0 Stress=[0-9.]+ Capacity=[0-9.]+$ && kinetics 5 150 4
+await-cmd 30 \bBeltDrainFullNeighborRefused$ && execute if entity @a[name=tester,gamemode=survival] if block 4 150 4 create:creative_motor[facing=east] if block 5 150 4 create:belt[facing=south,part=start,slope=horizontal,waterlogged=false] if block 5 150 5 create:belt[facing=south,part=middle,slope=horizontal,waterlogged=false] if block 5 150 6 create:belt[facing=south,part=middle,slope=horizontal,waterlogged=false] if block 5 150 7 create:belt[facing=south,part=end,slope=horizontal,waterlogged=false] if block 5 150 8 create:item_drain if block 5 150 9 minecraft:stone if data block 5 150 4 {Controller:[I;5,150,4],IsController:1b,Length:4,Index:0,Inventory:{PositiveOrder:1b}} if data entity tester Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{BeltDrain:8009}}}] if data block 5 150 4 Inventory.Items[{Item:{id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{BeltDrain:8002}}},InDirection:1,InSegment:0,Pos:3.75f}] unless data block 5 150 4 Inventory.Items[1] if data block 5 150 8 {ProcessingTicks:0,HeldItem:{Item:{id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{BeltDrain:8001}}},InDirection:3,InSegment:0,Pos:1.0f}} unless data entity tester Inventory[{Slot:2b}] unless data entity tester Inventory[{Slot:-106b}] unless data entity tester Inventory[1] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=13,dz=15] run say BeltDrainFullNeighborRefused
+await-cmd 30 following block data: \{.*\}$ && data get block 5 150 4 Inventory.Items[0]
+await-cmd 30 following block data: \{.*\}$ && data get block 5 150 8 HeldItem
+await-cmd 30 following block data: \{.*\}$ && data get block 5 150 4
+await-cmd 30 following block data: \{.*\}$ && data get block 5 150 8
+await-cmd 30 ^create:creative_motor\[facing=east\] at 4 150 4 Speed=120 Stress=[0-9.]+ Capacity=[0-9.]+$ && kinetics 4 150 4 120
+await-cmd 30 ^create:belt\[facing=south,part=start,slope=horizontal,waterlogged=false\] at 5 150 4 Speed=120 Stress=[0-9.]+ Capacity=[0-9.]+$ && kinetics 5 150 4
+cmd tick sprint 1t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7802019: [0-9]+ tick\(s\)$ && tick query completed 7802019
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 \bBeltDrainFullNeighborStillRefused$ && execute if entity @a[name=tester,gamemode=survival] if block 4 150 4 create:creative_motor[facing=east] if block 5 150 4 create:belt[facing=south,part=start,slope=horizontal,waterlogged=false] if block 5 150 5 create:belt[facing=south,part=middle,slope=horizontal,waterlogged=false] if block 5 150 6 create:belt[facing=south,part=middle,slope=horizontal,waterlogged=false] if block 5 150 7 create:belt[facing=south,part=end,slope=horizontal,waterlogged=false] if block 5 150 8 create:item_drain if block 5 150 9 minecraft:stone if data block 5 150 4 {Controller:[I;5,150,4],IsController:1b,Length:4,Index:0,Inventory:{PositiveOrder:1b}} if data entity tester Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{BeltDrain:8009}}}] if data block 5 150 4 Inventory.Items[{Item:{id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{BeltDrain:8002}}},InDirection:1,InSegment:0,Pos:3.75f}] unless data block 5 150 4 Inventory.Items[1] if data block 5 150 8 {ProcessingTicks:0,HeldItem:{Item:{id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{BeltDrain:8001}}},InDirection:3,InSegment:0,Pos:1.0f}} unless data entity tester Inventory[{Slot:2b}] unless data entity tester Inventory[{Slot:-106b}] unless data entity tester Inventory[1] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=13,dz=15] run say BeltDrainFullNeighborStillRefused
+await-cmd 30 following block data: \{.*\}$ && data get block 5 150 4 Inventory.Items[0]
+await-cmd 30 following block data: \{.*\}$ && data get block 5 150 8 HeldItem
+cmd tp tester 7.5 150.0 8.5 90 28
+await 15 \[bot\] teleported to .*
+bot expect pos 7.5 150 8.5 within 0.01
+await 8 ^\[bot\] expect pos ok .*$
+await-cmd 30 following entity data: \[7\.5d,\s*150(?:\.0)?d,\s*8\.5d\]$ && data get entity tester Pos
+bot hotbar 0
+await 8 ^\[bot\] did: hotbar 0$
+await-cmd 30 ^Test passed$ && execute if data entity tester {SelectedItemSlot:0}
+await-cmd 30 \bBeltDrainBeforeOrdinaryReclaim$ && execute if entity @a[name=tester,gamemode=survival] if block 4 150 4 create:creative_motor[facing=east] if block 5 150 4 create:belt[facing=south,part=start,slope=horizontal,waterlogged=false] if block 5 150 5 create:belt[facing=south,part=middle,slope=horizontal,waterlogged=false] if block 5 150 6 create:belt[facing=south,part=middle,slope=horizontal,waterlogged=false] if block 5 150 7 create:belt[facing=south,part=end,slope=horizontal,waterlogged=false] if block 5 150 8 create:item_drain if block 5 150 9 minecraft:stone if data block 5 150 4 {Controller:[I;5,150,4],IsController:1b,Length:4,Index:0,Inventory:{PositiveOrder:1b}} if data entity tester Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{BeltDrain:8009}}}] if data block 5 150 4 Inventory.Items[{Item:{id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{BeltDrain:8002}}},InDirection:1,InSegment:0,Pos:3.75f}] unless data block 5 150 4 Inventory.Items[1] if data block 5 150 8 {ProcessingTicks:0,HeldItem:{Item:{id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{BeltDrain:8001}}},InDirection:3,InSegment:0,Pos:1.0f}} if data entity tester {SelectedItemSlot:0} unless data entity tester Inventory[{Slot:0b}] unless data entity tester Inventory[{Slot:1b}] unless data entity tester Inventory[{Slot:2b}] unless data entity tester Inventory[{Slot:-106b}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=13,dz=15] run say BeltDrainBeforeOrdinaryReclaim
+await-cmd 45 ^Completed overworld game time 7802020: [0-9]+ tick\(s\)$ && tick query completed 7802020
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+bot look-at 5.5 150.8125 8.5
+await 8 ^\[bot\] did: look-at
+bot use 5 150 8 up main 0.5 0.8125 0.5
+await 8 ^\[bot\] did: use
+await-cmd 45 ^Completed overworld game time 7802021: [0-9]+ tick\(s\)$ && tick query completed 7802021
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 \bBeltDrainDirtySavedReceiverPreimage$ && execute if entity @a[name=tester,gamemode=survival] if block 4 150 4 create:creative_motor[facing=east] if block 5 150 4 create:belt[facing=south,part=start,slope=horizontal,waterlogged=false] if block 5 150 5 create:belt[facing=south,part=middle,slope=horizontal,waterlogged=false] if block 5 150 6 create:belt[facing=south,part=middle,slope=horizontal,waterlogged=false] if block 5 150 7 create:belt[facing=south,part=end,slope=horizontal,waterlogged=false] if block 5 150 8 create:item_drain if block 5 150 9 minecraft:stone if data block 5 150 4 {Controller:[I;5,150,4],IsController:1b,Length:4,Index:0,Inventory:{PositiveOrder:1b}} if data entity tester Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{BeltDrain:8009}}}] if data block 5 150 4 Inventory.Items[{Item:{id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{BeltDrain:8002}}},InDirection:1,InSegment:0,Pos:3.75f}] unless data block 5 150 4 Inventory.Items[1] if data block 5 150 8 {ProcessingTicks:0,HeldItem:{Item:{id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{BeltDrain:8001}}},InDirection:3,InSegment:0,Pos:1.0f}} if data entity tester Inventory[{Slot:0b,id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{BeltDrain:8001}}}] unless data entity tester Inventory[{Slot:1b}] unless data entity tester Inventory[{Slot:2b}] unless data entity tester Inventory[{Slot:-106b}] unless data entity tester Inventory[2] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=13,dz=15] run say BeltDrainDirtySavedReceiverPreimage
+await-cmd 30 following entity data: \[\{.*\}\]$ && data get entity tester Inventory
+await-cmd 30 following block data: \{.*\}$ && data get block 5 150 8 HeldItem
+await-cmd 30 following block data: \{.*\}$ && data get block 5 150 4 Inventory.Items[0]
+cmd tick sprint 1t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7802022: [0-9]+ tick\(s\)$ && tick query completed 7802022
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 \bBeltDrainDirtyReceiverRefusedUntilSave$ && execute if entity @a[name=tester,gamemode=survival] if block 4 150 4 create:creative_motor[facing=east] if block 5 150 4 create:belt[facing=south,part=start,slope=horizontal,waterlogged=false] if block 5 150 5 create:belt[facing=south,part=middle,slope=horizontal,waterlogged=false] if block 5 150 6 create:belt[facing=south,part=middle,slope=horizontal,waterlogged=false] if block 5 150 7 create:belt[facing=south,part=end,slope=horizontal,waterlogged=false] if block 5 150 8 create:item_drain if block 5 150 9 minecraft:stone if data block 5 150 4 {Controller:[I;5,150,4],IsController:1b,Length:4,Index:0,Inventory:{PositiveOrder:1b}} if data entity tester Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{BeltDrain:8009}}}] if data block 5 150 4 Inventory.Items[{Item:{id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{BeltDrain:8002}}},InDirection:1,InSegment:0,Pos:3.75f}] unless data block 5 150 4 Inventory.Items[1] unless data block 5 150 8 HeldItem if data entity tester Inventory[{Slot:0b,id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{BeltDrain:8001}}}] unless data entity tester Inventory[{Slot:1b}] unless data entity tester Inventory[{Slot:2b}] unless data entity tester Inventory[{Slot:-106b}] unless data entity tester Inventory[2] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=13,dz=15] run say BeltDrainDirtyReceiverRefusedUntilSave
+await-cmd 30 following entity data: \[\{.*\}\]$ && data get entity tester Inventory
+await-cmd 30 following block data: \{.*\}$ && data get block 5 150 4 Inventory.Items[0]
+await-cmd 30 following block data: \{.*\}$ && data get block 5 150 4
+await-cmd 30 following block data: \{.*\}$ && data get block 5 150 8
+cmd tick sprint 1t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7802023: [0-9]+ tick\(s\)$ && tick query completed 7802023
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 \bBeltDrainSecondSameTickPaid$ && execute if entity @a[name=tester,gamemode=survival] if block 4 150 4 create:creative_motor[facing=east] if block 5 150 4 create:belt[facing=south,part=start,slope=horizontal,waterlogged=false] if block 5 150 5 create:belt[facing=south,part=middle,slope=horizontal,waterlogged=false] if block 5 150 6 create:belt[facing=south,part=middle,slope=horizontal,waterlogged=false] if block 5 150 7 create:belt[facing=south,part=end,slope=horizontal,waterlogged=false] if block 5 150 8 create:item_drain if block 5 150 9 minecraft:stone if data block 5 150 4 {Controller:[I;5,150,4],IsController:1b,Length:4,Index:0,Inventory:{PositiveOrder:1b}} if data entity tester Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{BeltDrain:8009}}}] unless data block 5 150 4 Inventory.Items[0] if data block 5 150 8 {ProcessingTicks:0,HeldItem:{Item:{id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{BeltDrain:8002}}},InDirection:3,InSegment:0,Pos:0.125f}} if data entity tester Inventory[{Slot:0b,id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{BeltDrain:8001}}}] unless data entity tester Inventory[{Slot:1b}] unless data entity tester Inventory[{Slot:2b}] unless data entity tester Inventory[{Slot:-106b}] unless data entity tester Inventory[2] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=13,dz=15] run say BeltDrainSecondSameTickPaid
+await-cmd 30 following entity data: \[\{.*\}\]$ && data get entity tester Inventory
+await-cmd 30 following block data: \{.*\}$ && data get block 5 150 8 HeldItem
+await-cmd 30 following block data: \{.*\}$ && data get block 5 150 4
+await-cmd 30 following block data: \{.*\}$ && data get block 5 150 8
+await-cmd 30 ^Found 1 matching item\(s\) on player tester$ && clear tester minecraft:copper_ingot 0
+await-cmd 30 No items were found on player tester$ && clear tester minecraft:amethyst_shard 0
+await-cmd 45 ^Completed overworld game time 7802024: [0-9]+ tick\(s\)$ && tick query completed 7802024
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+bot quit
+stop
+start frozen
+await 30 moddedmc: loaded create
+cmd forceload add 0 0 15 15
+botstart tester
+await 30 \[bot\] joined as tester
+bot physics manual
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity tester UUID
+await-cmd 45 ^Completed overworld game time 7802025: [0-9]+ tick\(s\)$ && tick query completed 7802025
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 \bBeltDrainFinalColdNoCopy$ && execute if entity @a[name=tester,gamemode=survival] if block 4 150 4 create:creative_motor[facing=east] if block 5 150 4 create:belt[facing=south,part=start,slope=horizontal,waterlogged=false] if block 5 150 5 create:belt[facing=south,part=middle,slope=horizontal,waterlogged=false] if block 5 150 6 create:belt[facing=south,part=middle,slope=horizontal,waterlogged=false] if block 5 150 7 create:belt[facing=south,part=end,slope=horizontal,waterlogged=false] if block 5 150 8 create:item_drain if block 5 150 9 minecraft:stone if data block 5 150 4 {Controller:[I;5,150,4],IsController:1b,Length:4,Index:0,Inventory:{PositiveOrder:1b}} if data entity tester Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{BeltDrain:8009}}}] unless data block 5 150 4 Inventory.Items[0] if data block 5 150 8 {ProcessingTicks:0,HeldItem:{Item:{id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{BeltDrain:8002}}},InDirection:3,InSegment:0,Pos:0.125f}} if data entity tester Inventory[{Slot:0b,id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{BeltDrain:8001}}}] unless data entity tester Inventory[{Slot:1b}] unless data entity tester Inventory[{Slot:2b}] unless data entity tester Inventory[{Slot:-106b}] unless data entity tester Inventory[2] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=13,dz=15] run say BeltDrainFinalColdNoCopy
+await-cmd 30 following entity data: \[\{.*\}\]$ && data get entity tester Inventory
+await-cmd 30 following block data: \{.*\}$ && data get block 5 150 8 HeldItem
+await-cmd 30 following block data: \{.*\}$ && data get block 5 150 4
+await-cmd 30 following block data: \{.*\}$ && data get block 5 150 8
+await-cmd 30 ^Found 1 matching item\(s\) on player tester$ && clear tester minecraft:copper_ingot 0
+await-cmd 30 No items were found on player tester$ && clear tester minecraft:amethyst_shard 0
+await-cmd 45 ^Completed overworld game time 7802026: [0-9]+ tick\(s\)$ && tick query completed 7802026
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+reject-log (?i)panicked|trapped|failed to register|carrier slots exhausted|\[bot\] error
+bot quit
+stop

@@ -600,6 +600,132 @@ impl BeltInventory {
             .then_some(())
     }
 
+    /// One ordinary singleton with upward ingress and no active transport
+    /// locks/processing can change only its interpolation between saves.
+    /// Its source ownership and every
+    /// other saved transport field must still match the current live row.
+    fn ordinary_drain_source_image(&self, chain: Chain, before: &[u8]) -> Option<Vec<u8>> {
+        let [live] = self.items.as_slice() else {
+            return None;
+        };
+        if !self.to_insert.is_empty() || !ordinary_drain_item(live, chain.length) {
+            return None;
+        }
+        let Value::Compound(mut fields) = fastnbt::from_bytes(before).ok()? else {
+            return None;
+        };
+        if fields.get("Controller")
+            != Some(&Value::IntArray(fastnbt::IntArray::new(vec![
+                chain.pos.x,
+                chain.pos.y,
+                chain.pos.z,
+            ])))
+            || fields.get("IsController") != Some(&Value::Byte(1))
+            || fields.get("Length") != Some(&Value::Int(chain.length))
+            || fields.get("Index") != Some(&Value::Int(0))
+            || fields.get("Speed") != Some(&Value::Float(chain.speed))
+        {
+            return None;
+        }
+        let inventory = fields.get("Inventory")?;
+        let saved: Self = fastnbt::from_value(inventory).ok()?;
+        let [prior] = saved.items.as_slice() else {
+            return None;
+        };
+        if saved.positive_order != self.positive_order
+            || !ordinary_drain_item(prior, chain.length)
+            || &fastnbt::to_value(&saved).ok()? != inventory
+        {
+            return None;
+        }
+        let mut comparable = prior.clone();
+        comparable.pos = live.pos;
+        comparable.prev_pos = live.prev_pos;
+        comparable.offset = live.offset;
+        comparable.prev_offset = live.prev_offset;
+        if fastnbt::to_value(&comparable).ok()? != fastnbt::to_value(live).ok()? {
+            return None;
+        }
+        let next = Self {
+            positive_order: self.positive_order,
+            ..Self::default()
+        };
+        fields.insert("Inventory".into(), fastnbt::to_value(&next).ok()?);
+        fastnbt::to_bytes(&fields).ok()
+    }
+
+    /// Settle the ordinary Belt outlet and its loaded Drain in one existing
+    /// two-image comparison. The endpoint is checked against the local chain
+    /// before settlement; the two paid cells themselves are exact CAS guards.
+    fn settle_drain_arrival(
+        &mut self,
+        world: World<'_>,
+        kinetics: &mut Kinetics,
+        chain: Chain,
+        next: Pos,
+    ) -> Option<()> {
+        use crate::kinetics::Part;
+
+        if chain.belt.slope != Slope::Horizontal
+            || chain.belt.part != Part::Start
+            || chain.length < 2
+            || !chain.speed.is_finite()
+            || chain.speed == 0.0
+        {
+            return None;
+        }
+        let controller = kinetics.get(chain.pos)?;
+        if controller.controller != Some(chain.pos)
+            || controller.belt_index != 0
+            || controller.belt_length != chain.length
+            || controller.kind != Kind::Belt(chain.belt)
+        {
+            return None;
+        }
+        let end_offset = if self.positive_order { chain.length - 1 } else { 0 };
+        let end = chain.position_for_offset(end_offset);
+        let expected_end = Belt {
+            part: if self.positive_order { Part::End } else { Part::Start },
+            ..chain.belt
+        };
+        let segment = kinetics.get(end)?;
+        let mut end_state = [moddedmc_api::content::UNLOADED_STATE];
+        if segment.controller != Some(chain.pos)
+            || segment.belt_index != end_offset
+            || segment.belt_length != chain.length
+            || segment.kind != Kind::Belt(expected_end)
+            || !world.read(&[end], &mut end_state)
+            || crate::states()?.kind(end_state[0]) != Some(Kind::Belt(expected_end))
+            || next != step_pos(end, chain.movement_facing())
+        {
+            return None;
+        }
+        let source = world.entity_snapshot(chain.pos)?;
+        let target = world.entity_snapshot(next)?;
+        if crate::states()?.kind(source.state) != Some(Kind::Belt(chain.belt))
+            || !crate::fluids::runtime::is_item_drain(target.state)
+        {
+            return None;
+        }
+        let source_after = self.ordinary_drain_source_image(chain, &source.nbt)?;
+        let drain = kinetics.item_drains.get_mut(&next)?;
+        let (target_after, received) =
+            drain.prepare_belt_arrival(&target, chain.movement_facing(), self.items.first()?)?;
+        if !multi_entity_cas::require().ok()?.compare(
+            world,
+            &[
+                Participant { position: chain.pos, expected: &source, replacement: &source_after },
+                Participant { position: next, expected: &target, replacement: &target_after },
+            ],
+        ) {
+            return None;
+        }
+        *drain = received;
+        let paid = self.items.remove(0);
+        remove_display(world, &paid);
+        Some(())
+    }
+
     /// `BeltInventory.tick`. Returns whether the inventory changed (`notifyUpdate`).
     #[expect(
         clippy::too_many_lines,
@@ -711,6 +837,7 @@ impl BeltInventory {
                     BeltProcessing::Pass => changed |= locked != item.locked,
                 }
             }
+            let ordinary_drain_source = self.items.len() == 1 && self.to_insert.is_empty();
             let item = &mut self.items[index - 1];
             let (blocked, transferred) = crate::funnel::check_for_funnels(
                 world,
@@ -771,6 +898,23 @@ impl BeltInventory {
                 Some(Ending::Insert) => {
                     let next =
                         chain.position_for_offset(if positive_order { chain.length } else { -1 });
+                    if horizontal
+                        && chain.belt.part == crate::kinetics::Part::Start
+                        && chain.length >= 2
+                        && chain.speed.is_finite()
+                        && ordinary_drain_source
+                        && !kinetics.chutes.entries.contains_key(&next)
+                        && kinetics.item_drains.contains_key(&next)
+                        && ordinary_drain_item(item, chain.length)
+                    {
+                        if self.settle_drain_arrival(world, kinetics, chain, next).is_some() {
+                            index -= 1;
+                            changed = true;
+                        }
+                        // A selected full or stale Drain must retain the paid
+                        // source row; never fall through to the legacy insert.
+                        continue;
+                    }
                     let (accepted, keeps_display) = if kinetics.chutes.entries.contains_key(&next) {
                         (
                             crate::states().map_or(0, |states| {
@@ -876,6 +1020,22 @@ impl BeltInventory {
         }
         changed
     }
+}
+
+/// Select one currently unlocked singleton with upward ingress, not a claim
+/// about historical source provenance. Active fan processing, partial stacks
+/// and other admissions retain their existing paths. Position and offset are
+/// finite saved interpolation.
+fn ordinary_drain_item(item: &TransportedItemStack, length: i32) -> bool {
+    count(&item.item) == 1
+        && item.in_direction == i32::from(UP)
+        && (0..length).contains(&item.in_segment)
+        && !item.locked
+        && !item.locked_externally
+        && item.fan_processing.is_none()
+        && [item.pos, item.prev_pos, item.offset, item.prev_offset].into_iter().all(f32::is_finite)
+        && (0.0..=length as f32).contains(&item.pos)
+        && (0.0..=length as f32).contains(&item.prev_pos)
 }
 
 enum BeltProcessing {
@@ -1939,5 +2099,115 @@ mod basin_outlet_tests {
             assert!(!path.accepts(toward, 5));
             assert!(path.accepts(away, 5));
         }
+    }
+}
+
+#[cfg(test)]
+mod drain_handoff_tests {
+    use super::*;
+    use std::collections::HashMap;
+
+    fn chain() -> Chain {
+        Chain {
+            pos: Pos { x: 5, y: 150, z: 4 },
+            belt: Belt {
+                facing: 3,
+                slope: Slope::Horizontal,
+                part: crate::kinetics::Part::Start,
+            },
+            length: 4,
+            speed: 120.0,
+        }
+    }
+
+    fn marked(mark: i32) -> Value {
+        fastnbt::nbt!({
+            "id": "minecraft:amethyst_shard",
+            "count": 1i32,
+            "components": {"minecraft:custom_data": {"BeltDrain": mark}}
+        })
+    }
+
+    fn live() -> BeltInventory {
+        BeltInventory {
+            items: vec![TransportedItemStack {
+                item: marked(8002),
+                pos: 3.75,
+                prev_pos: 3.6875,
+                offset: 0.015,
+                prev_offset: 0.02,
+                in_segment: 0,
+                angle: 51,
+                in_direction: i32::from(UP),
+                locked: false,
+                locked_externally: false,
+                fan_processing: None,
+                display: None,
+                block: None,
+                upright: None,
+            }],
+            positive_order: true,
+            ..BeltInventory::default()
+        }
+    }
+
+    fn saved_bytes(chain: Chain, inventory: &BeltInventory) -> Vec<u8> {
+        let fields = HashMap::from([
+            (
+                "Controller".to_owned(),
+                Value::IntArray(fastnbt::IntArray::new(vec![
+                    chain.pos.x, chain.pos.y, chain.pos.z,
+                ])),
+            ),
+            ("IsController".into(), Value::Byte(1)),
+            ("Length".into(), Value::Int(chain.length)),
+            ("Index".into(), Value::Int(0)),
+            ("Speed".into(), Value::Float(chain.speed)),
+            ("Inventory".into(), fastnbt::to_value(inventory).unwrap()),
+            ("Unrelated".into(), Value::String("keep".into())),
+        ]);
+        fastnbt::to_bytes(&fields).unwrap()
+    }
+
+    #[test]
+    fn drain_departure_requires_the_same_singleton_and_preserves_other_fields() {
+        let chain = chain();
+        let live = live();
+        let mut saved = live.clone();
+        saved.items[0].pos = 0.4375;
+        saved.items[0].prev_pos = 0.4375;
+        saved.items[0].offset = 0.03;
+        saved.items[0].prev_offset = 0.03;
+        let before = saved_bytes(chain, &saved);
+        let after = live.ordinary_drain_source_image(chain, &before).unwrap();
+        let mut before: HashMap<String, Value> = fastnbt::from_bytes(&before).unwrap();
+        let mut after: HashMap<String, Value> = fastnbt::from_bytes(&after).unwrap();
+        let after_inventory: BeltInventory =
+            fastnbt::from_value(&after.remove("Inventory").unwrap()).unwrap();
+        before.remove("Inventory");
+        assert_eq!(before, after);
+        assert!(after_inventory.items.is_empty());
+        assert!(after_inventory.positive_order);
+        assert_eq!(live.items[0].item, marked(8002));
+
+        saved.items[0].item = marked(8003);
+        assert!(live.ordinary_drain_source_image(chain, &saved_bytes(chain, &saved)).is_none());
+        saved.items[0].item = marked(8002);
+        saved.items[0].angle += 1;
+        assert!(live.ordinary_drain_source_image(chain, &saved_bytes(chain, &saved)).is_none());
+        saved.items[0].angle -= 1;
+        saved.items[0].locked = true;
+        assert!(live.ordinary_drain_source_image(chain, &saved_bytes(chain, &saved)).is_none());
+        saved.items[0].locked = false;
+        saved.positive_order = false;
+        assert!(live.ordinary_drain_source_image(chain, &saved_bytes(chain, &saved)).is_none());
+        saved.positive_order = true;
+        assert!(live.ordinary_drain_source_image(
+            chain,
+            &saved_bytes(Chain { length: 5, ..chain }, &saved),
+        ).is_none());
+        let mut pending = live.clone();
+        pending.to_insert.push(live.items[0].clone());
+        assert!(pending.ordinary_drain_source_image(chain, &saved_bytes(chain, &saved)).is_none());
     }
 }
