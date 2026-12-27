@@ -111,7 +111,9 @@ impl Recipe {
         let mut fluid = None;
         for ingredient in envelope.ingredients()? {
             if ingredient.get("fluid").is_some() || ingredient.get("fluidTag").is_some() {
-                if fluid.is_some() || !release_machine_recipes::native_legacy_nbt_empty(ingredient.get("nbt")) {
+                if fluid.is_some()
+                    || !release_machine_recipes::native_legacy_nbt_empty(ingredient.get("nbt"))
+                {
                     return None;
                 }
                 let amount = ingredient.get("amount")?.as_u64()?;
@@ -209,7 +211,11 @@ mod native_envelope_tests {
             printing["ingredients"].as_array().unwrap().as_slice()
         );
         assert_eq!(envelope.result(), Some(("book", 1)));
-        for key in ["fabric:load_conditions", "neoforge:conditions", "conditions"] {
+        for key in [
+            "fabric:load_conditions",
+            "neoforge:conditions",
+            "conditions",
+        ] {
             let mut rejected = printing.clone();
             rejected[key] = Json::Null;
             assert!(release_machine_recipes::native_legacy_printing(&rejected).is_none());
@@ -223,11 +229,20 @@ mod native_envelope_tests {
         ] {
             let mut rejected = printing.clone();
             rejected["results"] = serde_json::json!([changed]);
-            assert!(release_machine_recipes::native_legacy_printing(&rejected).unwrap().result().is_none());
+            assert!(
+                release_machine_recipes::native_legacy_printing(&rejected)
+                    .unwrap()
+                    .result()
+                    .is_none()
+            );
         }
         assert!(release_machine_recipes::native_legacy_nbt_empty(None));
-        assert!(release_machine_recipes::native_legacy_nbt_empty(Some(&serde_json::json!({}))));
-        assert!(!release_machine_recipes::native_legacy_nbt_empty(Some(&Json::Null)));
+        assert!(release_machine_recipes::native_legacy_nbt_empty(Some(
+            &serde_json::json!({})
+        )));
+        assert!(!release_machine_recipes::native_legacy_nbt_empty(Some(
+            &Json::Null
+        )));
 
         let grinding = serde_json::json!({
             "type": "create_enchantment_industry:grinding",
@@ -245,7 +260,12 @@ mod native_envelope_tests {
         assert!(release_machine_recipes::native_legacy_fluid_recipe(&bad).is_none());
         let mut bad = grinding.clone();
         bad["processingTime"] = serde_json::json!(-1);
-        assert_eq!(release_machine_recipes::native_legacy_fluid_recipe(&bad).unwrap().duration(), None);
+        assert_eq!(
+            release_machine_recipes::native_legacy_fluid_recipe(&bad)
+                .unwrap()
+                .duration(),
+            None
+        );
         let mut bad = grinding;
         bad["results"][0]["nbt"] = serde_json::json!({});
         assert!(release_machine_recipes::native_legacy_fluid_recipe(&bad).is_none());

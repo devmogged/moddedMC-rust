@@ -14,11 +14,7 @@ use moddedmc_processing_ingredients::{Candidates, RecipeInput, legacy_cooking_it
 use moddedmc_processing_results::{legacy_cooking_stack, predicate_component, predicate_stack};
 use serde_json::Value;
 
-use crate::{
-    discovery::startup_setting,
-    release_machine_recipes,
-    release_settings as release,
-};
+use crate::{discovery::startup_setting, release_machine_recipes, release_settings as release};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) enum Mode {
@@ -276,18 +272,42 @@ mod tests {
         let mut explicit = raw.clone();
         explicit["cookingtime"] = serde_json::json!(0);
         explicit["experience"] = serde_json::json!(-0.5);
-        assert_eq!(release_machine_recipes::native_typed_cooking(&explicit).unwrap().timing(), Some((0, -0.5)));
-        for time in [serde_json::json!(-1), serde_json::json!(4_294_967_296_u64), serde_json::json!(0.5)] {
+        assert_eq!(
+            release_machine_recipes::native_typed_cooking(&explicit)
+                .unwrap()
+                .timing(),
+            Some((0, -0.5))
+        );
+        for time in [
+            serde_json::json!(-1),
+            serde_json::json!(4_294_967_296_u64),
+            serde_json::json!(0.5),
+        ] {
             let mut bad = raw.clone();
             bad["cookingtime"] = time;
-            assert!(release_machine_recipes::native_typed_cooking(&bad).unwrap().timing().is_none());
+            assert!(
+                release_machine_recipes::native_typed_cooking(&bad)
+                    .unwrap()
+                    .timing()
+                    .is_none()
+            );
         }
         let mut bad = raw.clone();
         bad["experience"] = serde_json::json!(1e100);
-        assert!(release_machine_recipes::native_typed_cooking(&bad).unwrap().timing().is_none());
+        assert!(
+            release_machine_recipes::native_typed_cooking(&bad)
+                .unwrap()
+                .timing()
+                .is_none()
+        );
         let mut partial = raw;
         partial.as_object_mut().unwrap().remove("result");
-        assert!(release_machine_recipes::native_typed_cooking(&partial).unwrap().result().is_none());
+        assert!(
+            release_machine_recipes::native_typed_cooking(&partial)
+                .unwrap()
+                .result()
+                .is_none()
+        );
         partial["type"] = serde_json::json!("minecraft:smelting");
         assert!(release_machine_recipes::native_typed_cooking(&partial).is_none());
     }

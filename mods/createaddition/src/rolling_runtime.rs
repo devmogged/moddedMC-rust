@@ -366,7 +366,8 @@ impl Book {
         valid: &dyn Fn(&[u8]) -> bool,
     ) -> Option<()> {
         let raw: Json = serde_json::from_slice(bytes).ok()?;
-        let (ingredient, result) = crate::release_machine_recipes::native_enabled_single_pair(&raw)?;
+        let (ingredient, result) =
+            crate::release_machine_recipes::native_enabled_single_pair(&raw)?;
         let (item, patched) = product_stack(result)?;
         if patched {
             let bytes = fastnbt::to_bytes(&item).ok()?;
@@ -1104,10 +1105,19 @@ mod typed_recipe_tests {
         let mut wrong_condition = valid.clone();
         wrong_condition["neoforge:conditions"] = serde_json::json!({"invalid": true});
         let mut extra_input = valid.clone();
-        extra_input["ingredients"].as_array_mut().unwrap().push(Json::Null);
+        extra_input["ingredients"]
+            .as_array_mut()
+            .unwrap()
+            .push(Json::Null);
         let mut empty_result = valid.clone();
         empty_result["results"] = serde_json::json!([]);
-        for raw in [valid, wrong_type, wrong_condition, extra_input, empty_result] {
+        for raw in [
+            valid,
+            wrong_type,
+            wrong_condition,
+            extra_input,
+            empty_result,
+        ] {
             assert_eq!(
                 crate::release_machine_recipes::native_enabled_single_pair(&raw),
                 previous(&raw)
