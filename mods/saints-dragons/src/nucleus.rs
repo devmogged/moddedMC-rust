@@ -1024,11 +1024,7 @@ mod cancellation_tests {
     use std::cell::Cell;
 
     const UUID: [u8; 16] = [0xa5; 16];
-    const ORIGIN: Pos = Pos {
-        x: 4,
-        y: 67,
-        z: -8,
-    };
+    const ORIGIN: Pos = Pos { x: 4, y: 67, z: -8 };
 
     fn link_at(pos: Pos) -> Vec<u8> {
         fastnbt::to_bytes(&Link {
