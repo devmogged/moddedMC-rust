@@ -3,6 +3,7 @@
 import json
 import os
 from pathlib import Path
+import sqlite3
 import socketserver
 import struct
 import sys
@@ -282,7 +283,7 @@ class WarmPoolTests(unittest.TestCase):
 class WarmLeaseUnitTests(unittest.TestCase):
     """In-memory ownership and receipt controls; no daemon, sockets or game process."""
 
-    def pool(self):
+    def pool(self, *, durable=False):
         pool = object.__new__(wp.WarmServerPool)
         pool._lock = threading.RLock()
         pool.pool_dir = Path("unused")
@@ -290,6 +291,7 @@ class WarmLeaseUnitTests(unittest.TestCase):
         pool._servers = {}
         pool._specs = {}
         pool._active_runs = {}
+        pool._completed_runs = set()
         pool._fenced = {}
         pool.max_servers = 1
         pool.hang_timeout_s = 0.01
@@ -298,18 +300,36 @@ class WarmLeaseUnitTests(unittest.TestCase):
         pool.allocator = mock.Mock()
         pool.allocator.allocate.return_value = wp.PlotLease(1, "a", 64, 64, 1024, 64, 1024)
         pool.allocator.translate_command.side_effect = lambda line, plot: line
-        pool._record_server = mock.Mock()
         pool._record_event = mock.Mock()
-        pool._fenced_reason = lambda key: pool._fenced.get(key)
+        if not durable:
+            pool._record_server = mock.Mock()
+            pool._fenced_reason = lambda key: pool._fenced.get(key)
+            pool._claim_record = mock.Mock()
+            pool._complete_record = mock.Mock()
         return pool
 
     @staticmethod
-    def server(key="a"):
+    def server(key="a", *, pid=101, started_at=10.0, directory="owned-a"):
         return types.SimpleNamespace(
             server_key=key, kind="native", stream=wp.fs.LineStream(),
-            port=31000, boot_s=0.1, last_used_at=0, runs_served=0, held_bots=[],
-            proc=object(), is_alive=mock.Mock(return_value=True), stop=mock.Mock(),
+            port=31000, rcon_port=None, boot_s=0.1, last_used_at=0, runs_served=0, held_bots=[],
+            started_at=started_at, run_dir=Path(directory), restarts=0,
+            last_health_at=0, last_rtt_ms=0, last_tps=20,
+            proc=types.SimpleNamespace(pid=pid), is_alive=mock.Mock(return_value=True), stop=mock.Mock(),
         )
+
+    @staticmethod
+    def memory_db():
+        # Share one in-memory database across synthetic pool owners; the
+        # returned handle deliberately keeps the database alive across calls.
+        connection = sqlite3.connect(":memory:", isolation_level=None)
+        connection.row_factory = sqlite3.Row
+        connection.executescript(wp.POOL_SCHEMA)
+        handle = mock.Mock()
+        handle.execute.side_effect = connection.execute
+        handle.commit.side_effect = connection.commit
+        handle.rollback.side_effect = connection.rollback
+        return connection, handle
 
     def test_exclusive_generation_lease_blocks_active_acquire_eviction_and_watchdog(self):
         pool = self.pool()
@@ -334,6 +354,7 @@ class WarmLeaseUnitTests(unittest.TestCase):
             finally:
                 pool._stop = stop
             srv.stop.assert_not_called()
+            pool._record_warm_run(srv, True, 0.0, [])
         self.assertEqual(pool._active_runs, {})
         pool._servers["a"] = self.server()
         with self.assertRaisesRegex(RuntimeError, "stale"):
@@ -350,6 +371,7 @@ class WarmLeaseUnitTests(unittest.TestCase):
             active.last_used_at = 1
             idle.last_used_at = 100
             pool._evict_lru_if_needed()
+            pool._record_warm_run(active, True, 0.0, [])
         pool._retire_server.assert_called_once_with("b", reason="lru_eviction")
 
     def test_failed_retirement_preserves_handle_and_fences_reuse(self):
@@ -395,7 +417,9 @@ class WarmLeaseUnitTests(unittest.TestCase):
     def test_reject_log_and_unsupported_directives_refused_before_warm_acquire(self):
         pool = self.pool()
         pool.get_or_start_native = mock.Mock()
-        with mock.patch.object(Path, "read_text", return_value="start\nreject-log forbidden\nstop\n"):
+        lines = ["start", "reject-log forbidden", "stop"]
+        with (mock.patch.object(Path, "read_text", return_value="\n".join(lines)),
+              mock.patch.object(wp.fs, "read_strict_scenario", return_value=(lines, {}))):
             with self.assertRaisesRegex(ValueError, "reject-log requires"):
                 pool.run_native_scenario(Path("unused"), server_exe=Path("unused"), bot_exe=Path("unused"))
         pool.get_or_start_native.assert_not_called()
@@ -495,12 +519,111 @@ class WarmLeaseUnitTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "output remains undrained"):
             wp._drain_warm_bot(proc, [thread])
 
-    def test_persisted_fence_cannot_become_reusable_on_new_pool(self):
+    def test_inherently_cold_scene_keeps_existing_cold_dispatch(self):
         pool = self.pool()
-        conn = mock.Mock()
-        conn.execute.return_value.fetchone.return_value = {"status": "fenced"}
-        with mock.patch.object(wp, "connect_pool_db", return_value=conn):
-            self.assertIn("independent recovery", wp.WarmServerPool._fenced_reason(pool, "a"))
+        pool.get_or_start_native = mock.Mock()
+        receipt = types.SimpleNamespace(passed=True, elapsed_s=0.0, failures=[], log_path=None)
+        with (mock.patch.object(Path, "read_text", return_value="start frozen\nreject-log forbidden\nstop\n"),
+              mock.patch.object(wp.fs, "run_scenario", return_value=receipt) as cold):
+            result = pool.run_native_scenario(Path("unused"), server_exe=Path("unused"), bot_exe=Path("unused"))
+        self.assertEqual(result["tier"], "cold")
+        cold.assert_called_once()
+        pool.get_or_start_native.assert_not_called()
+
+    def test_start_and_active_reservations_refuse_other_pool_generations(self):
+        conn, db = self.memory_db()
+        self.addCleanup(conn.close)
+        first, second = self.pool(durable=True), self.pool(durable=True)
+        srv = self.server()
+        second._spawn_from_spec = mock.Mock()
+        with mock.patch.object(wp, "connect_pool_db", return_value=db):
+            first._reserve_start("a", "native", srv.run_dir, srv.started_at, 0)
+            with self.assertRaisesRegex(RuntimeError, "unresolved prior owner"):
+                second._reserve_start("a", "native", Path("other"), 11.0, 0)
+            with self.assertRaisesRegex(RuntimeError, "fenced"):
+                second._acquire_server("a", {})
+            second._spawn_from_spec.assert_not_called()
+            # A different pool's lost/failed reservation cannot fence this one.
+            second._fence_start("a", Path("other"), 11.0, None)
+            second._fenced.clear()
+            self.assertEqual(conn.execute("SELECT status FROM warm_servers").fetchone()[0], "starting")
+            first._promote_start(srv)
+            first._servers["a"] = srv
+            self.assertEqual(conn.execute("SELECT status FROM warm_servers").fetchone()[0], "ready")
+            self.assertIn("independent recovery", second._fenced_reason("a"))
+            with first._lease_server(srv):
+                self.assertEqual(conn.execute("SELECT status FROM warm_servers").fetchone()[0], "active")
+                self.assertIn("independent recovery", second._fenced_reason("a"))
+                foreign = self.server(pid=202, started_at=11.0, directory="other")
+                with self.assertRaises(RuntimeError):
+                    second._claim_record(foreign)
+                with self.assertRaises(RuntimeError):
+                    second._complete_record(foreign)
+                with self.assertRaises(RuntimeError):
+                    second._record_server(foreign, "fenced")
+                self.assertEqual(conn.execute("SELECT status FROM warm_servers").fetchone()[0], "active")
+                first._record_warm_run(srv, True, 0.0, [])
+            self.assertEqual(conn.execute("SELECT status FROM warm_servers").fetchone()[0], "ready")
+            # Simulate a crashed owner after acquiring a durable lease, with no
+            # in-memory lease or terminal receipt to its new pool.
+            first._claim_record(srv)
+            self.assertIn("independent recovery", second._fenced_reason("a"))
+            self.assertIn("independent recovery", first._fenced_reason("a"))
+            self.assertEqual(conn.execute("SELECT status FROM warm_servers").fetchone()[0], "active")
+
+    def test_failed_receipt_and_foreign_retirement_never_clear_record(self):
+        conn, db = self.memory_db()
+        self.addCleanup(conn.close)
+        pool = self.pool(durable=True)
+        srv = self.server()
+        with mock.patch.object(wp, "connect_pool_db", return_value=db):
+            pool._reserve_start("a", "native", srv.run_dir, srv.started_at, 0)
+            pool._promote_start(srv)
+            pool._servers["a"] = srv
+            # No result receipt: exiting the local context is not a proof.
+            with pool._lease_server(srv):
+                pass
+            self.assertEqual(conn.execute("SELECT status FROM warm_servers").fetchone()[0], "fenced")
+            self.assertIn("a", pool._fenced)
+            with self.assertRaisesRegex(RuntimeError, "fenced"):
+                pool._acquire_server("a", {})
+            # Separate generation for retirement. Change the DB owner during
+            # a fake observed terminal stop to prove deletion is conditional.
+            other = self.server("b", pid=303, started_at=20.0, directory="owned-b")
+            pool._reserve_start("b", "native", other.run_dir, other.started_at, 0)
+            pool._promote_start(other)
+            pool._servers["b"] = other
+            conn.execute("INSERT INTO warm_plots(server_key,chunk_x,chunk_z,origin_x,origin_y,origin_z) VALUES ('b',1,1,16,64,16)")
+            def stop():
+                other.proc = None
+                conn.execute("UPDATE warm_servers SET pid=404,run_dir='foreign' WHERE server_key='b'")
+            other.stop.side_effect = stop
+            with self.assertRaisesRegex(RuntimeError, "retirement lost its exact record"):
+                pool._retire_server("b", reason="fake")
+            self.assertEqual(conn.execute("SELECT pid FROM warm_servers WHERE server_key='b'").fetchone()[0], 404)
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM warm_plots WHERE server_key='b'").fetchone()[0], 1)
+            self.assertIs(pool._servers["b"], other)
+
+    def test_start_reservation_refusal_precedes_process_preparation(self):
+        conn, db = self.memory_db()
+        self.addCleanup(conn.close)
+        first, second = self.pool(durable=True), self.pool(durable=True)
+        with (mock.patch.object(wp, "connect_pool_db", return_value=db),
+              mock.patch.object(wp.tempfile, "mkdtemp", return_value="unused-new"),
+              mock.patch.object(wp, "WarmServer") as spawn,
+              mock.patch.object(wp, "_find_free_port") as port):
+            first._reserve_start("a", "custom", Path("prior"), 5.0, 0)
+            with self.assertRaisesRegex(RuntimeError, "unresolved prior owner"):
+                second._spawn_from_spec("a", {"kind": "custom", "command": ["unused"]})
+        spawn.assert_not_called()
+        port.assert_not_called()
+
+    def test_classification_refuses_aliased_input_before_read(self):
+        with (mock.patch.object(wp.fs, "no_symlink_path", side_effect=ValueError("aliased path")),
+              mock.patch.object(Path, "read_text") as read):
+            with self.assertRaisesRegex(ValueError, "aliased path"):
+                wp.classify_scenario_tier(Path("unused"))
+        read.assert_not_called()
 
 
 if __name__ == "__main__":
