@@ -548,6 +548,180 @@ class FabricMachineOwners(JavaFixture):
 
 
 class DeferredMachineOwners(JavaFixture):
+    def test_additive_machine_owner_extension_real_deferred_groups(self):
+        import io
+        import subprocess
+        from contextlib import redirect_stdout
+        from unittest.mock import patch
+
+        import port_batch
+        import port_modules
+
+        block, entity, kind = entities.BLOCK, entities.ENTITY, entities.TYPE
+        neo = entities.NEO_DEFERRED
+        classes = {
+            block: "public class Block {}",
+            "net/minecraft/core/BlockPos": "public class BlockPos {}",
+            "net/minecraft/world/level/block/state/BlockState": "public class BlockState {}",
+            "net/minecraft/resources/ResourceKey": "public class ResourceKey<T> {}",
+            "net/minecraft/core/registries/Registries": """import net.minecraft.resources.ResourceKey;
+                public class Registries { public static final ResourceKey<Object> BLOCK_ENTITY_TYPE = null; }""",
+            entity: "public class BlockEntity {}",
+            kind: """import net.minecraft.core.BlockPos;
+                import net.minecraft.world.level.block.Block;
+                import net.minecraft.world.level.block.state.BlockState;
+                public class BlockEntityType<T extends BlockEntity> {
+                    public interface BlockEntitySupplier<T extends BlockEntity> {
+                        T create(BlockPos pos, BlockState state);
+                    }
+                    public BlockEntityType(BlockEntitySupplier<T> factory, Block... blocks) {}
+                }""",
+            neo.rsplit("/", 1)[0] + "/DeferredHolder": """import java.util.function.Supplier;
+                public class DeferredHolder<R, T extends R> implements Supplier<T> {
+                    public T get() { return null; }
+                }""",
+            neo.rsplit("/", 1)[0] + "/DeferredBlock": """import net.minecraft.world.level.block.Block;
+                public class DeferredBlock<T extends Block> extends DeferredHolder<Block,T> {}""",
+            neo: """import java.util.function.Function;
+                import java.util.function.Supplier;
+                import net.minecraft.resources.ResourceKey;
+                import net.minecraft.world.level.block.Block;
+                public class DeferredRegister<R> {
+                    public static <T> DeferredRegister<T> create(ResourceKey<?> registry, String namespace) {
+                        return null;
+                    }
+                    public <T extends R> DeferredHolder<R,T> register(String name, Supplier<? extends T> factory) {
+                        return null;
+                    }
+                    public static Blocks createBlocks(String namespace) { return null; }
+                    public static class Blocks extends DeferredRegister<Block> {
+                        public <T extends Block> DeferredBlock<T> register(
+                                String name, Function<ResourceKey<Block>, ? extends T> factory) {
+                            return null;
+                        }
+                    }
+                }""",
+            "trial/HolderBlocks": """import net.minecraft.world.level.block.Block;
+                import net.neoforged.neoforge.registries.*;
+                public class HolderBlocks {
+                    public static final DeferredRegister.Blocks ROOT = DeferredRegister.createBlocks("trial");
+                    public static final DeferredBlock<Block> FIRST = ROOT.register("first", id -> new Block());
+                    public static final DeferredBlock<Block> SECOND = ROOT.register("second", id -> new Block());
+                }""",
+            "trial/Types": """import net.minecraft.core.registries.Registries;
+                import net.minecraft.world.level.block.entity.BlockEntityType;
+                import net.neoforged.neoforge.registries.*;
+                public class Types {
+                    static final DeferredRegister<BlockEntityType<?>> ROOT =
+                        DeferredRegister.create(Registries.BLOCK_ENTITY_TYPE, "trial");
+                    public static final DeferredHolder<BlockEntityType<?>,BlockEntityType<First>> FIRST =
+                        ROOT.register("first", () -> new BlockEntityType<>(First::new, HolderBlocks.FIRST.get()));
+                    public static final DeferredHolder<BlockEntityType<?>,BlockEntityType<Second>> SECOND =
+                        ROOT.register("second", () -> new BlockEntityType<>(Second::new, HolderBlocks.SECOND.get()));
+                    public static final DeferredHolder<BlockEntityType<?>,BlockEntityType<Second>> DUPLICATE =
+                        ROOT.register("duplicate", () -> new BlockEntityType<>(Second::new, HolderBlocks.FIRST.get()));
+                }""",
+        }
+        for name in ("First", "Second"):
+            classes["trial/" + name] = f"""import net.minecraft.core.BlockPos;
+                import net.minecraft.world.level.block.state.BlockState;
+                import net.minecraft.world.level.block.entity.BlockEntity;
+                public class {name} extends BlockEntity {{ public {name}(BlockPos p, BlockState s) {{}} }}"""
+        self.compile_fixture(classes)
+        jar = self.root / "owners.jar"
+        with zipfile.ZipFile(jar, "w") as archive:
+            archive.writestr("fabric.mod.json", '{"id":"trial","version":"1"}')
+            for file in sorted(self.root.rglob("*.class")):
+                archive.write(file, file.relative_to(self.root).as_posix())
+            for name in ("first", "second"):
+                archive.writestr(f"assets/trial/blockstates/{name}.json", '{"variants":{}}')
+        digest = Release(jar).sha256
+        previous = dict(namespace="trial", owner="trial/Types", registration="deferred", groups=["FIRST"])
+        updated = dict(previous, groups=["FIRST", "SECOND"])
+        old_rows = entities.machine_owners(jar, previous, expected=digest)
+        new_rows = entities.machine_owners(jar, updated, expected=digest)
+        self.assertEqual(old_rows, {"FIRST": {"blocks": ["trial:first"], "factory": "trial/First"}})
+        self.assertEqual(new_rows, {**old_rows, "SECOND": {"blocks": ["trial:second"], "factory": "trial/Second"}})
+        root = self.root / "repo"
+        port = root / "mods" / "trial"
+        (port / "src").mkdir(parents=True)
+        (port / "Cargo.toml").write_text('[package]\nname = "trial"\nversion = "0.1.0"\n', encoding="utf-8")
+        rule = port / "machine_owners-rules.json"
+        output, lock = port / entities.MACHINE_OUTPUT, port / port_modules.LOCK
+
+        def policy(value):
+            rule.write_text(json.dumps(value, indent=2) + "\n", encoding="utf-8")
+
+        policy(previous)
+        prior_rules = rule.read_bytes()
+        original_output = entities.machine_module(old_rows)
+        output.write_bytes(original_output)
+        entry = dict(port=str(port), jar=str(jar))
+        port_modules.refresh([entry], ("machine_owners",), write=True, explicit=True)
+        original_lock = lock.read_bytes()
+        for args in (["init", "-q"], ["add", "mods"],
+                     ["-c", "user.name=Test", "-c", "user.email=test@example.invalid",
+                      "commit", "-qm", "reviewed previous machine groups"]):
+            subprocess.run(["git", *args], cwd=root, check=True)
+        revision = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=root).decode().strip()
+        with patch.object(port_modules, "ROOT", root):
+            for bad, diagnostic in (
+                    ({**updated, "groups": ["SECOND"]}, "append distinct"),
+                    ({**updated, "groups": ["SECOND", "FIRST"]}, "append distinct"),
+                    ({**updated, "groups": ["FIRST", "FIRST"]}, "append distinct"),
+                    ({**updated, "owner": "trial/Other"}, "primary registration rules"),
+                    ({**updated, "archive": {"jar": "other.jar"}}, "primary registration rules"),
+                    ({**updated, "groups": ["FIRST", "DUPLICATE"]}, "overlaps an existing physical block")):
+                policy(bad)
+                with self.subTest(bad=bad), self.assertRaisesRegex(ValueError, diagnostic):
+                    port_modules.refresh([entry], extend_machine_owners=revision, write=True, explicit=True)
+                self.assertEqual(output.read_bytes(), original_output)
+                self.assertEqual(lock.read_bytes(), original_lock)
+            policy(updated)
+            output.write_bytes(original_output + b"\n")
+            with self.assertRaisesRegex(ValueError, "cannot reproduce exact previous machine_owners output"):
+                port_modules.refresh([entry], extend_machine_owners=revision, write=True, explicit=True)
+            self.assertEqual(lock.read_bytes(), original_lock)
+            output.write_bytes(original_output)
+            args = [str(jar), "--port-dir", str(port), "--modules", "--json", "--extend-machine-owners", revision]
+            with redirect_stdout(io.StringIO()) as preview:
+                self.assertEqual(port_batch.main(args), 1)
+            self.assertEqual(set(json.loads(preview.getvalue())[0]["changes"]), {entities.MACHINE_OUTPUT, port_modules.LOCK})
+            self.assertEqual(output.read_bytes(), original_output)
+            self.assertEqual(lock.read_bytes(), original_lock)
+            with redirect_stdout(io.StringIO()):
+                self.assertEqual(port_batch.main([*args, "--write"]), 0)
+            self.assertEqual(output.read_bytes(), entities.machine_module(new_rows))
+            self.assertEqual(port_modules.refresh([entry], explicit=True)[0]["changes"], [])
+            old, new = json.loads(original_lock), json.loads(lock.read_bytes())
+            old["modules"].pop("machine_owners")
+            new["modules"].pop("machine_owners")
+            self.assertEqual(old, new)
+            updated_lock = lock.read_bytes()
+            bad = dict(new_rows, FIRST=dict(old_rows["FIRST"], factory="trial/Second"))
+            products = {"machine_owners_source": bad, "machine_owners": entities.machine_module(bad)}
+            with self.assertRaisesRegex(ValueError, "changed existing released proof"):
+                port_modules.check_extension(port, json.loads(updated_lock), products, {rule: rule.read_bytes()},
+                                             ("machine_owners", prior_rules, rule.read_bytes(), None),
+                                             (old_rows, original_output))
+
+            # A real separately compiled release retaining the Java field but
+            # changing its physical block ID must stop before any publication.
+            classes["trial/HolderBlocks"] = classes["trial/HolderBlocks"].replace(
+                'ROOT.register("first",', 'ROOT.register("moved_first",')
+            self.compile_fixture(classes)
+            alternate = self.root / "alternate.jar"
+            with zipfile.ZipFile(alternate, "w") as archive:
+                archive.writestr("fabric.mod.json", '{"id":"trial","version":"2"}')
+                for file in sorted(self.root.rglob("*.class")):
+                    archive.write(file, file.relative_to(self.root).as_posix())
+                for name in ("moved_first", "second"):
+                    archive.writestr(f"assets/trial/blockstates/{name}.json", '{"variants":{}}')
+            with self.assertRaisesRegex(ValueError, "changed released machine owners"):
+                port_modules.refresh([dict(entry, jar=str(alternate), against=str(jar))], write=True, explicit=True)
+            self.assertEqual(output.read_bytes(), entities.machine_module(new_rows))
+            self.assertEqual(lock.read_bytes(), updated_lock)
+
     def test_reads_legacy_builder_and_modern_constructor_with_the_same_actual_array(self):
         entity = entities.TYPE
         block = entities.BLOCK
