@@ -139,6 +139,27 @@ def run(main, tool):
         _current = None
 
 
+def check_blockers(report):
+    """Use full-selection counts, including when a pinned checkout predates the CLI exit gate."""
+    if not isinstance(report, dict) or any(type(report.get(k)) is not int or report[k] < 0
+                                          for k in MEASURES["checks"]):
+        return {"invalid": "Expected the complete mmc_port.py checks count fields."}
+    blockers = {}
+    if not report["selected"]:
+        blockers["empty"] = "No linked fixtures. Supply --native NAME or --stock NAME, or add the missing links."
+    if report["issues"]:
+        blockers["issues"] = "Fix the reported cases or check an independent selection by exact name."
+    if report["needs_kit"]:
+        blockers["needs_kit"] = "Supply --mods-directory KIT or declare exact fixture packages."
+    if report["standalone"]:
+        blockers["standalone"] = "Run standalone cases separately from the cohort."
+    if report["unchecked_stock_syntax"]:
+        blockers["unchecked_stock_syntax"] = "Pass --harness PATH to parse the selected stock fixtures."
+    if not blockers and report.get("ok", True) is not True:
+        blockers["rejected"] = "Importer preflight did not pass."
+    return blockers
+
+
 def measure(mode, report):
     """Only record counts. Inputs, class names and evidence stay in their own reports."""
     emit("counts", mode=mode, counts={name: report.get(name, 0) for name in MEASURES[mode]})
@@ -356,6 +377,7 @@ def summarize(files, since, until, *, roots=()):
     nonzero_modes, group_seconds, mode_seconds = Counter(), Counter(), Counter()
     intervals = []
     totals = defaultdict(Counter)
+    check_outcomes = Counter()
     nonzero = unconfirmed = pending = reviewed = choices = 0
     for key, start in starts.items():
         end = ends.get(key)
@@ -369,6 +391,11 @@ def summarize(files, since, until, *, roots=()):
                     start["at"] <= sample["at"] <= end["at"]):
                 counts = sample["counts"]
                 totals[start["mode"]].update(counts)
+                if start["mode"] == "checks":
+                    if check_blockers(counts):
+                        check_outcomes["blocked" if end["exit"] else "false_success"] += 1
+                    elif end["exit"] == 0:
+                        check_outcomes["passed"] += 1
             if end["exit"] != 0:
                 nonzero += 1
                 nonzero_modes[start["mode"]] += 1
@@ -395,7 +422,7 @@ def summarize(files, since, until, *, roots=()):
     return dict(completed=len(intervals), nonzero=nonzero, unconfirmed=unconfirmed,
                 previews_with_changes=pending, plans_with_drift_only=reviewed, plans_needing_selection=choices,
                 other_nonzero=nonzero - pending - reviewed - choices,
-                counts=dict(totals),
+                counts=dict(totals), check_outcomes=check_outcomes,
                 unmatched_ends=sum(since <= end["at"] < until and key not in starts for key, end in ends.items()),
                 recorded_wall_s=coverage(intervals), modes=modes, nonzero_modes=nonzero_modes,
                 mode_run_s={k: round(v, 3) for k, v in mode_seconds.items()},

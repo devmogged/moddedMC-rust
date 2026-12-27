@@ -23,6 +23,7 @@ except ImportError:
     import msvcrt
     fcntl = None
 
+import port_audit
 import port_capacity as capacity
 import port_context as context
 from port_jar import safe_path
@@ -446,7 +447,20 @@ def build_slot_env(qdir, slot_id, build_slots, cpus, demand_cpu, linker=None, ca
     return env
 
 
+def _is_checks_command(cmd):
+    # Direct script or Python invocation, never infer a gate from arbitrary shell text.
+    i = 0
+    executable = Path(cmd[0]).stem.lower() if cmd else ""
+    if executable == "py" or executable.startswith(("python", "pypy")):
+        i = 1
+        while i < len(cmd) and cmd[i] in ("-B", "-u", "-I", "-O", "-s", "-E"):
+            i += 1
+    return len(cmd) > i + 1 and Path(cmd[i]).name == "mmc_port.py" and cmd[i + 1] == "checks"
+
+
 def classify_command(cmd):
+    if _is_checks_command(cmd):
+        return "light"
     joined = " ".join(cmd)
     if "--prepare-stock" in cmd or "verify-client" in joined:
         return "stock"
@@ -589,7 +603,7 @@ def submit_job(
     crate_list = list(dict.fromkeys(crates or []))
     after_subs = list(dict.fromkeys(after or []))
     git_head, sig = _worktree_identity(checkout, plan_sha256=plan_sha256)
-    if _is_verify_command(cmd) and git_head == "no-git":
+    if (_is_verify_command(cmd) or _is_checks_command(cmd)) and git_head == "no-git":
         raise GitIdentityError("fixed-checkout verification requires a Git worktree")
     captured_env = _capture_env(env)
     env_json = json.dumps(captured_env, sort_keys=True)
@@ -1076,14 +1090,19 @@ def _fail_blocked_and_list_ready(conn):
             ready.append(row)
             continue
         placeholders = ",".join("?" for _ in deps)
-        dep_rows = {
-            r["sub_id"]: r["status"]
-            for r in conn.execute(
-                "SELECT sub_id, COALESCE(sub_status, status) AS status FROM submissions "
-                f"JOIN executions USING (exec_id) WHERE sub_id IN ({placeholders})",
-                deps,
-            ).fetchall()
-        }
+        dep_rows = {}
+        for dep in conn.execute(
+            "SELECT sub_id, COALESCE(sub_status, status) AS status, cmd_json, "
+            "CASE WHEN instr(cmd_json, 'mmc_port.py') THEN result_json END AS receipt FROM submissions "
+            f"JOIN executions USING (exec_id) WHERE sub_id IN ({placeholders})", deps,
+        ):
+            status = dep["status"]
+            # Pre-upgrade workers recorded empty and partial checks as passed.
+            if status == "passed" and _is_checks_command(json.loads(dep["cmd_json"])):
+                result = json.loads(dep["receipt"] or "{}")
+                if port_audit.check_blockers(result.get("parsed_json")):
+                    status = "failed"
+            dep_rows[dep["sub_id"]] = status
         failed_deps = [d for d in deps if dep_rows.get(d) in (None, "failed", "blocked", "cancelled", "superseded")]
         if failed_deps:
             err = json.dumps({
@@ -1122,7 +1141,8 @@ def _execute_job(exec_row, slot_id, build_slots, cap, qdir, linker, active_procs
     cmd = json.loads(exec_row["cmd_json"])
     cwd = exec_row["cwd"] or exec_row["checkout_root"]
     captured_env = json.loads(exec_row["env_json"] or "{}")
-    verify = _is_verify_command(cmd)
+    checks = _is_checks_command(cmd)
+    verify = _is_verify_command(cmd) or checks
 
     def changed(stage):
         try:
@@ -1197,8 +1217,14 @@ def _execute_job(exec_row, slot_id, build_slots, cap, qdir, linker, active_procs
     if stripped.startswith("{") or stripped.startswith("["):
         try:
             res["parsed_json"] = json.loads(stripped)
-        except json.JSONDecodeError:
+        except (ValueError, RecursionError):
             pass
+    if checks and (rc == 0 or "parsed_json" in res):
+        report = res.get("parsed_json")
+        blockers = port_audit.check_blockers(report)
+        if blockers:
+            res["blockers"] = blockers
+            rc = rc or 1
     if verify and rc == 0 and (problem := changed("during")):
         return 1, problem
     if rc != 0 and exec_row["plan_path"]:
@@ -1475,6 +1501,8 @@ def _build_command_from_args(args, checkout_root):
             cmd.append("--strict")
         elif args.fast:
             cmd.extend(["--fast", "--fmt-check"])
+        if args.preflight is not None:
+            cmd.extend(["--preflight", *args.preflight])
         return cmd
     raise SystemExit("submit requires --verify, --cohort PLAN, or -- <command...>")
 
@@ -1505,6 +1533,7 @@ def main(argv=None):
     p_sub.add_argument("--sha256", help="require the reviewed cohort file digest")
     p_sub.add_argument("--fast", action="store_true")
     p_sub.add_argument("--strict", action="store_true")
+    p_sub.add_argument("--preflight", nargs=argparse.REMAINDER, help="with --verify, put checks MOD arguments last")
     p_sub.add_argument("--no-start", action="store_true")
     p_sub.add_argument("cmd", nargs=argparse.REMAINDER)
 
@@ -1547,6 +1576,8 @@ def main(argv=None):
     args = parser.parse_args(argv)
     if args.subcmd == "submit":
         croot = str(Path(args.root or os.getcwd()).resolve())
+        if args.preflight is not None and (not args.verify or not args.preflight):
+            parser.error("--preflight requires --verify and trailing checks arguments")
         if args.cohort:
             if args.cmd or args.verify or args.plan or args.kind or args.fast or args.strict:
                 parser.error("--cohort derives its own command, plan and resource kind")

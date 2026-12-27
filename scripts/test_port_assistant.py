@@ -43,7 +43,7 @@ class PortAssistantTest(JavaFixture):
         path.write_text(text, encoding="utf-8")
         return path
 
-    def run_cli(self, *args, error=None):
+    def run_cli(self, *args, error=None, exit_code=0):
         out, err = io.StringIO(), io.StringIO()
         with redirect_stdout(out), redirect_stderr(err):
             if error:
@@ -52,7 +52,7 @@ class PortAssistantTest(JavaFixture):
                 self.assertNotEqual(result.exception.code, 0)
                 self.assertIn(error, err.getvalue())
                 return
-            self.assertEqual(mmc_port.main(args), 0)
+            self.assertEqual(mmc_port.main(args), exit_code, out.getvalue())
         return json.loads(out.getvalue())
 
     def test_moved_row_links_only_its_checks_and_finds_handwritten_and_sdk_code(self):
@@ -115,6 +115,27 @@ impl Items {
             self.assertIn("line 2", report["checks"]["client"]["syntax_issue"])
             self.assertNotIn("syntax_checked", report["checks"]["client"])
 
+    def test_checks_block_empty_incomplete_and_off_page_failures_but_keep_good_selections(self):
+        self.checklist.write_text("## demo\n- [ ] Unlinked mill\n")
+        empty = self.run_cli("checks", "demo", "Unlinked", exit_code=1)
+        self.assertFalse(empty["ok"])
+        self.assertIn("--native", empty["blockers"]["empty"])
+        self.write("tests/scenarios/mill.txt", "mods target/mods/demo.mmc\nstart\nstop\n")
+        args = ["checks", "demo", "--native", "mill"]
+        partial = self.run_cli(*args, "--native", "missing", "--limit", "1", exit_code=1)
+        self.assertIn("issues", partial["blockers"])
+        self.assertEqual(partial["first_issue"]["name"], "missing")
+        self.assertEqual(partial["first_issue"]["offset"], 1)
+        self.assertEqual(partial["batches"][0]["selection_args"], ["--scenario", "mill"])
+        self.assertTrue(self.run_cli(*args)["ok"])
+        self.write("tests/client/stock.txt", "start\nclient join\nstop\n")
+        stock = self.run_cli("checks", "demo", "--stock", "stock", exit_code=1)
+        self.assertEqual(set(stock["blockers"]), {"needs_kit", "unchecked_stock_syntax"})
+        self.write("tests/client/stock.txt", "# packages: demo.mmc\nstart\nclient join\nstop\n")
+        with patch.object(importer_cohort, "stock_syntax"):
+            ready = self.run_cli("checks", "demo", "--stock", "stock", "--harness", str(Path(sys.executable).resolve()))
+        self.assertTrue(ready["ok"])
+
     def test_checks_keep_kits_separate_and_reject_only_bad_cases(self):
         self.write("tests/scenarios/paid-mill.txt", "# -Seed 42\nmods target/mods/demo.mmc\nstart\nstop\n")
         self.write("tests/scenarios/other.txt", "mods target/mods/peer.mmc\nstart\nstop\n")
@@ -128,7 +149,7 @@ impl Items {
             if any(p.name == "broken.txt" for p in paths):
                 raise ValueError("invalid client action")
         with patch.object(importer_cohort, "stock_syntax", side_effect=validate):
-            report = self.run_cli(*args, "--harness", str(Path(sys.executable).resolve()))
+            report = self.run_cli(*args, "--harness", str(Path(sys.executable).resolve()), exit_code=1)
         self.assertEqual((report["selected"], report["issues"], report["batch_count"]), (4, 1, 2))
         rows = {c["name"]: c for c in report["cases"]}
         self.assertNotIn("demo-grain", rows)
@@ -144,12 +165,12 @@ impl Items {
         kit.mkdir()
         with zipfile.ZipFile(kit / "demo.mmc", "w") as package:
             package.writestr("mod.json", '{"id":"demo"}')
-        checked = self.run_cli("checks", "demo", "excess", "--native", "other", "--mods-directory", str(kit))
+        checked = self.run_cli("checks", "demo", "excess", "--native", "other", "--mods-directory", str(kit), exit_code=1)
         self.assertEqual(checked["issues"], 2)
         self.assertEqual(checked["cases"][2]["missing"], ["peer.mmc"])
         self.assertEqual(checked["batches"][0]["selection_args"], ["--scenario", "paid-mill"])
         self.write("tests/client/demo/paid-mill.txt", "config-file missing.txt input.txt\nstart\nclient join\nstop\n")
-        self.assertIn("missing", self.run_cli("checks", "demo", "excess")["cases"][1]["issue"])
+        self.assertIn("missing", self.run_cli("checks", "demo", "excess", exit_code=1)["cases"][1]["issue"])
 
     def test_checks_surface_all_tp_wait_position_pairs_and_testkit_errors_without_harness(self):
         self.write("tests/client/demo/multi-tp.txt", "\n".join([
@@ -172,7 +193,7 @@ impl Items {
             'client wait_position {"pos":[4.5,152,8],"tolerance":0.2}',
             "stop",
         ]) + "\n")
-        report = self.run_cli("checks", "demo", "--stock", "demo/multi-tp", "--stock", "demo/good")
+        report = self.run_cli("checks", "demo", "--stock", "demo/multi-tp", "--stock", "demo/good", exit_code=1)
         self.assertEqual((report["selected"], report["issues"], report["batch_count"]), (2, 1, 1))
         rows = {c["name"]: c for c in report["cases"]}
         issue = rows["demo/multi-tp"]["issue"]
@@ -192,10 +213,10 @@ impl Items {
         self.write("tests/scenarios/implicit.txt", "start\nstop\n")
         names = ["one", "two", "cold", "keep", "data", "typo", "bad", "implicit"]
         args = ["checks", "demo", *(word for name in names for word in ("--native", name))]
-        page = self.run_cli(*args, "--limit", "1")
+        page = self.run_cli(*args, "--limit", "1", exit_code=1)
         self.assertEqual((page["omitted"], page["next_offset"]), (7, 1))
         self.assertNotIn("selection_args", page["batches"][0])
-        report = self.run_cli(*args, "--limit", "10")
+        report = self.run_cli(*args, "--limit", "10", exit_code=1)
         self.assertEqual((report["standalone"], report["issues"], report["needs_kit"]), (2, 2, 1))
         normal, cold = report["batches"]
         self.assertEqual((normal["runner"], cold["runner"]), ("python-v3", "pwsh-v2"))
@@ -229,7 +250,7 @@ impl Items {
         self.write("tests/scenarios/valid-bot.txt", header +
                    "bot drop-item\nbot inventory-click 0 drop-stack\nstop\n")
         names = ("bad-bot", "bad-bot-alternate", "bad-bot-helper", "valid-bot")
-        report = self.run_cli("checks", "demo", *(part for name in names for part in ("--native", name)))
+        report = self.run_cli("checks", "demo", *(part for name in names for part in ("--native", name)), exit_code=1)
         self.assertEqual((report["selected"], report["issues"], report["batch_count"]), (4, 3, 1))
         cases = {row["name"]: row for row in report["cases"]}
         self.assertIn("tests/scenarios/bad-bot.txt:4: unknown standalone bot verb 'drop-stack'",
@@ -263,7 +284,7 @@ impl Items {
                                                      "commit", "-qm", "inputs"]):
             subprocess.run(["git", *args], cwd=self.root, check=True)
         revision = importer_cohort.nb.git(self.root, "rev-parse", "HEAD").decode().strip()
-        preview = self.run_cli("checks", "demo", "excess")
+        preview = self.run_cli("checks", "demo", "excess", exit_code=1)
         native, stock = preview["batches"]
         self.assertEqual(native["selection_args"], stock["selection_args"])
         self.assertEqual(stock["packages"], ["demo.mmc"])

@@ -54,6 +54,34 @@ class VerifyFastLoopTest(unittest.TestCase):
         self.assertIn("mod_a,mod_b,mod_c", calls[3])
         self.assertIn("dev-pack", calls[3])
 
+    def test_queued_preflight_runs_before_cargo_and_preserves_the_first_failure(self):
+        import port_queue
+        out = io.StringIO()
+        with patch.object(port_queue, "submit_job", return_value={}) as submit, redirect_stdout(out):
+            port_queue.main(["submit", "--root", str(self.root), "--verify", "--crates", "demo", "--fast",
+                             "--preflight", "demo", "--native", "mill"])
+        cmd = submit.call_args.kwargs["cmd"]
+        self.assertEqual(cmd[3:5], ["verify", "--crates"])
+        counts = dict(selected=1, issues=1, standalone=0, needs_kit=0, unchecked_stock_syntax=0)
+        failure = {"name": "mill", "issue": "missing fixture"}
+        def run(argv, **kwargs):
+            if "checks" in argv:
+                return subprocess.CompletedProcess(argv, 0, stdout=json.dumps(counts), stderr="")
+            return _ok_proc(argv)
+        counts["first_issue"] = failure
+        with patch.object(mmc_port.subprocess, "run", side_effect=run) as child:
+            code, text, _ = self.run_cli(*cmd[3:])
+            self.assertEqual(code, 1)
+            self.assertEqual(child.call_count, 1)
+            self.assertEqual(child.call_args.args[0][3:], ["checks", "demo", "--native", "mill"])
+            self.assertEqual(json.loads(text)["stages"][0]["first_issue"], failure)
+            counts.pop("first_issue")
+            counts["issues"] = 0
+            code, text, _ = self.run_cli(*cmd[3:])
+            self.assertEqual(code, 0)
+            self.assertEqual([s["stage"] for s in json.loads(text)["stages"]],
+                             ["checks", "fmt-check", "check", "test", "pack"])
+
     def test_strict_preset_fails_fast_before_clippy_and_test(self):
         calls = []
 
