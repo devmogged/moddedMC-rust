@@ -161,6 +161,67 @@ jobs:
         with:
           path: cache/mc-${{ env.MC_VERSION }}/server.jar
           key: mojang-server-${{ env.MC_VERSION }}
+      # Temporary zero-mod receipt only: admit no external dependency acquisition
+      # on this draft. Ordinary cache/build/test paths remain unchanged elsewhere.
+      - name: Admit the exact recipe revision proof and existing compiler cache
+        if: github.repository == 'devmogged/moddedMC-rust' && github.event_name == 'pull_request' && github.event.action == 'opened' && github.event.pull_request.draft == true && github.head_ref == 'dot/recipe-book-revision-5093-dec27' && github.event.pull_request.base.ref == 'main' && github.event.pull_request.head.repo.full_name == github.repository
+        shell: bash
+        env:
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_RUN_ATTEMPT" = 1
+          [[ "$PR_HEAD" =~ ^[0-9a-f]{40}$ ]]
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          product=7d766cbeb222cb4e66aba181742dbf99a8633c6f
+          # Fetch only the immutable first-party PR object, never any asset.
+          git fetch --no-tags --depth=2 origin "$PR_HEAD"
+          mapfile -t parents < <(git cat-file -p HEAD | sed -n 's/^parent //p')
+          test "${#parents[@]}" -eq 2
+          test "${parents[1]}" = "$PR_HEAD"
+          test "$(git rev-parse "$PR_HEAD^")" = "$product"
+          test "$(git diff --no-renames --name-only "$product" "$PR_HEAD")" = .github/workflows/ci.yml
+          git diff --quiet "$PR_HEAD" HEAD -- .github/workflows/ci.yml
+          test -z "$(git status --porcelain --untracked-files=no)"
+          verify_tree() {
+            test "$(git rev-parse "HEAD:$1")" = "$2"
+            test "$(git rev-parse "$PR_HEAD:$1")" = "$2"
+          }
+          # Owner 88f0fd70 build inputs and exact tracked fixture/runner.
+          verify_tree '.gitmodules' 'ec6cac81f4404c2636847e74aa3dc6a1d2e574af'
+          verify_tree '.cargo' 'a3f2ba4a5e11a6f4edea1a97206c60812ecfc355'
+          verify_tree 'Cargo.toml' '92380d011e8b660044f22f27c79396e671557b59'
+          verify_tree 'Cargo.lock' '4e61e0705684939b29087672fb5c0a2d1f555baf'
+          verify_tree 'rust-toolchain.toml' 'c2f94870caf5132c46427436baddfead9d9ad32a'
+          verify_tree 'api' '0fc95c9323ce7c22eb662f08d9d25595269d7625'
+          verify_tree 'shared' '6da032c6cc3dd188339aea2229006d3eed134405'
+          verify_tree 'host' '202bf0b188d9141224e128643741e2cdd4cca903'
+          verify_tree 'engine' '17f9f0dc3b50a6114303ec76a7cb61d50eac5843'
+          verify_tree 'engine/.cargo' '7a2b7f94c9c3bfe8188426f6e562c53e1affac9a'
+          verify_tree 'engine/Cargo.toml' 'dfe099bcc13ca5a20e45b79938e8a5bb513a87c7'
+          verify_tree 'engine/Cargo.lock' '50cd00b0ebb733346abf7e1e29cf0d66413b19a6'
+          verify_tree 'engine/moddedmc-host' '4c651680276eea8964dc8f9b5a2e72802cfa091a'
+          verify_tree 'engine/moddedmc-bot' 'b586286b621850c09f68a1713632c5ef9a64518a'
+          verify_tree 'engine/packs' '19679d1af624638183260859246472e2a6755c6a'
+          verify_tree 'engine/pumpkin' '5a0f20840def9c1ab13fd3bcf5dbe5e09b854b4c'
+          verify_tree 'tests/fixtures/recipe-book-revision' 'ef9ad5d3fc1c43b4bff89619187a1216d05a5876'
+          verify_tree 'scripts/scenario.ps1' 'f69fc18684b028195c70193988992eb39e55d004'
+          verify_tree 'scripts/test_port_recipe_book_revision.py' '93be8eddb63acf98b438801a4eb7dd94480ab087'
+          test "$(git -C engine/pumpkin rev-parse HEAD)" = '5a0f20840def9c1ab13fd3bcf5dbe5e09b854b4c'
+          for file in scripts/scenario.ps1 engine/pumpkin/assets/packets.json engine/pumpkin/assets/items.json; do
+            test -f "$file" && test ! -L "$file"
+          done
+          test "$(stat -c %s engine/pumpkin/assets/packets.json)" = 5564
+          test "$(stat -c %s engine/pumpkin/assets/items.json)" = 994780
+          test "$(git -C engine/pumpkin hash-object assets/packets.json)" = '833c5296cfe9a0f955013407d10dc0dfed7e6820'
+          test "$(git -C engine/pumpkin hash-object assets/items.json)" = '598636a7823aaaa97162fde861824e3c514878f3'
+          # Existing ordinary compiler cache only. No JAR bytes read or hashed here.
+          for dir in cache "cache/mc-$MC_VERSION"; do
+            test -d "$dir" && test ! -L "$dir"
+          done
+          jar="cache/mc-$MC_VERSION/server.jar"
+          test -f "$jar" && test ! -L "$jar" && test -s "$jar"
+          echo 'recipe revision preflight: exact native inputs, tracked fixture, existing compiler cache metadata'
       - name: Fetch Minecraft server jar
         shell: bash
         run: |
@@ -260,6 +321,341 @@ jobs:
           else
             echo "No engine unit/integration tests present; skipping cargo test."
           fi
+      - name: Refuse an existing owner-pair restore destination
+        if: github.repository == 'devmogged/moddedMC-rust' && github.event_name == 'pull_request' && github.event.action == 'opened' && github.event.pull_request.draft == true && github.head_ref == 'dot/recipe-book-revision-5093-dec27' && github.event.pull_request.base.ref == 'main' && github.event.pull_request.head.repo.full_name == github.repository
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_RUN_ATTEMPT" = 1
+          test -d "$RUNNER_TEMP" && test ! -L "$RUNNER_TEMP"
+          test ! -e "$RUNNER_TEMP/perf-gate-base" && test ! -L "$RUNNER_TEMP/perf-gate-base"
+      - name: Restore exact owner cache for stock recipe revision proof
+        if: github.repository == 'devmogged/moddedMC-rust' && github.event_name == 'pull_request' && github.event.action == 'opened' && github.event.pull_request.draft == true && github.head_ref == 'dot/recipe-book-revision-5093-dec27' && github.event.pull_request.base.ref == 'main' && github.event.pull_request.head.repo.full_name == github.repository
+        id: recipe_revision_pair
+        uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        with:
+          path: ${{ runner.temp }}/perf-gate-base
+          key: perf-gate-base-ubuntu-24.04-88f0fd701872a546fa4397f1c32cd177595d2f78
+          fail-on-cache-miss: true
+      - name: Prove stock 26.3 recipe revision through real wire and paid controls
+        if: github.repository == 'devmogged/moddedMC-rust' && github.event_name == 'pull_request' && github.event.action == 'opened' && github.event.pull_request.draft == true && github.head_ref == 'dot/recipe-book-revision-5093-dec27' && github.event.pull_request.base.ref == 'main' && github.event.pull_request.head.repo.full_name == github.repository
+        timeout-minutes: 20
+        shell: bash
+        env:
+          EXACT_CACHE_HIT: ${{ steps.recipe_revision_pair.outputs.cache-hit }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_RUN_ATTEMPT" = 1
+          test "$EXACT_CACHE_HIT" = true
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git cat-file -p HEAD | sed -n 's/^parent //p' | sed -n '2p')" = "$PR_HEAD"
+          test -z "$(git status --porcelain --untracked-files=no)"
+          test "$(git -C engine/pumpkin rev-parse HEAD)" = '5a0f20840def9c1ab13fd3bcf5dbe5e09b854b4c'
+          for file in scripts/scenario.ps1 engine/pumpkin/assets/packets.json engine/pumpkin/assets/items.json; do
+            test -f "$file" && test ! -L "$file"
+          done
+          test "$(stat -c %s engine/pumpkin/assets/packets.json)" = 5564
+          test "$(stat -c %s engine/pumpkin/assets/items.json)" = 994780
+          test "$(git hash-object scripts/scenario.ps1)" = 'f69fc18684b028195c70193988992eb39e55d004'
+          test "$(git -C engine/pumpkin hash-object assets/packets.json)" = '833c5296cfe9a0f955013407d10dc0dfed7e6820'
+          test "$(git -C engine/pumpkin hash-object assets/items.json)" = '598636a7823aaaa97162fde861824e3c514878f3'
+          owner=88f0fd701872a546fa4397f1c32cd177595d2f78
+          cache="$RUNNER_TEMP/perf-gate-base"
+          test -d "$cache" && test ! -L "$cache"
+          test "$(find "$cache" -mindepth 1 -maxdepth 1 | wc -l)" -eq 3
+          for name in pack-dev moddedmc-bot commit.txt; do
+            test -f "$cache/$name" && test ! -L "$cache/$name"
+          done
+          test "$(stat -c %s "$cache/commit.txt")" = 41
+          printf '%s\n' "$owner" | cmp -s - "$cache/commit.txt"
+          for name in pack-dev moddedmc-bot; do
+            test -x "$cache/$name"
+            bytes=$(stat -c %s "$cache/$name")
+            (( bytes > 0 && bytes <= 536870912 ))
+            [[ "$(file -b "$cache/$name")" == ELF*64-bit*x86-64* ]]
+          done
+          repo=$(pwd -P)
+          fixture="$repo/tests/fixtures/recipe-book-revision"
+          metadata="$repo/engine/pumpkin/assets"
+          [[ "$GITHUB_RUN_ID" =~ ^[0-9]+$ ]]
+          test "$(git rev-parse HEAD:tests/fixtures/recipe-book-revision)" = 'ef9ad5d3fc1c43b4bff89619187a1216d05a5876'
+          mkdir -p "$repo/run"
+          test -d "$repo/run" && test ! -L "$repo/run"
+          run_rel="run/ci-recipe-revision-$GITHUB_RUN_ID-1"
+          run="$repo/$run_rel"
+          test ! -e "$run" && test ! -L "$run"
+          # Only inspect candidate path names, never any original JAR content.
+          deny_jars() {
+            if [[ -e "$1" || -L "$1" ]]; then
+              test -d "$1" && test ! -L "$1"
+              test -z "$(find "$1" -maxdepth 1 -iname '*.jar' -print -quit)"
+            fi
+          }
+          common=$(git rev-parse --path-format=absolute --git-common-dir)
+          deny_jars "$(dirname "$common")/cache"
+          for dir in "$run" "$repo/run" "$repo"; do deny_jars "$dir/cache"; done
+          dir=$(dirname "$repo")
+          while :; do
+            deny_jars "$dir/cache"
+            [[ "$dir" == / ]] && break
+            dir=$(dirname "$dir")
+          done
+          mkdir "$run"
+          mkdir "$run/mods"
+          capture=$(mktemp -d "$RUNNER_TEMP/recipe-revision-receipt-XXXXXX")
+          mkdir "$capture/home" "$capture/tmp"
+          sha256sum "$cache"/{pack-dev,moddedmc-bot,commit.txt} "$repo/scripts/scenario.ps1" \
+            "$metadata"/{packets,items}.json > "$capture/input.sha256"
+          cat "$capture/input.sha256"
+          echo "owner-cache source=$owner pin=5a0f20840def9c1ab13fd3bcf5dbe5e09b854b4c checkout=$(git rev-parse HEAD)"
+          # Only bounded, known files from our fresh run/capture, including on failure.
+          receipt_on_exit() {
+            status=$?
+            trap - EXIT
+            set +e
+            if [[ -f "$run/scenario.log" && ! -L "$run/scenario.log" ]]; then
+              (( $(stat -c %s "$run/scenario.log") <= 67108864 )) && sha256sum "$run/scenario.log"
+            fi
+            for name in revmain revwarm_a revwarm_b revcold; do
+              file="$capture/bot-$name.packets"
+              [[ -f "$file" && ! -L "$file" ]] || continue
+              (( $(stat -c %s "$file") <= 33554432 )) && sha256sum "$file"
+            done
+            exit "$status"
+          }
+          trap receipt_on_exit EXIT
+          # Exact small authored input tree, including all descendants (no added
+          # native/mod/archive payload or symlinks hidden among tracked files).
+          cat > "$capture/fixture-check.py" <<'PY'
+          import hashlib, pathlib, stat, sys
+          root = pathlib.Path(sys.argv[1])
+          expected = {
+            "README.md": ("2a760d11d9557bcb4812885fbb5e8c662785c5b3", 6961),
+            "base/data/moddedmc_revision/recipe/00_cut.json": ("3ea2a19b9e17491cdd66f253c70c6f76e4ca68f4", 191),
+            "base/data/moddedmc_revision/recipe/10_craft.json": ("959e20900f405042b88bfdd53a2240ef34c13e92", 234),
+            "base/pack.mcmeta": ("250e12d75fde208f5d9e99559486bb0d710a8c84", 174),
+            "overlay/data/moddedmc_revision/recipe/00_cut.json": ("d129353bf32ee2e027485e8a2e9c19aa916de850", 189),
+            "overlay/pack.mcmeta": ("23f39ab1e52072bf6aa9b8bc1e68e3828972d910", 207),
+            "scenario.txt": ("23289e50369fc8406bea1569368fe324a3e32e16", 24290),
+            "test_verify.py": ("b6c33638b6fa60c23ed1071e2214fa227e0bf6da", 7769),
+            "verify.py": ("4f7ed99d20244da948fec0611aa472a10192661f", 18510),
+          }
+          assert stat.S_ISDIR(root.lstat().st_mode)
+          directories = {str(p) for name in expected for p in pathlib.Path(name).parents if str(p) != "."}
+          found = set()
+          for path in sorted(root.rglob("*")):
+              rel = path.relative_to(root).as_posix()
+              mode = path.lstat().st_mode
+              if stat.S_ISDIR(mode):
+                  assert rel in directories
+                  continue
+              assert stat.S_ISREG(mode) and rel in expected
+              object_id, size = expected[rel]
+              assert path.stat().st_size == size
+              with path.open("rb") as stream:
+                  raw = stream.read(size + 1)
+              assert len(raw) == size
+              assert hashlib.sha1(b"blob " + str(size).encode("ascii") + b"\0" + raw).hexdigest() == object_id
+              found.add(rel)
+              print(f"{hashlib.sha256(raw).hexdigest()}  {rel}")
+          assert found == expected.keys()
+          PY
+          python3 -E -B "$capture/fixture-check.py" "$fixture" | tee "$capture/fixture.sha256"
+          python3 -E -B "$fixture/test_verify.py"
+          # Pre-own the only world, with explicit stock initial packs and every
+          # external listener, auth service, resource-pack provider and update off.
+          port=31274
+          pack_port=31275
+          cat > "$capture/config-check.py" <<'PY'
+          import hashlib, pathlib, socket, sys, tomllib
+          mode, preimage, dest, port, pack_port = sys.argv[1:]
+          preimage, dest = pathlib.Path(preimage), pathlib.Path(dest)
+          assert (int(port), int(pack_port)) == (31274, 31275)
+          raw = f'''seed = "23410"
+          allow_flight = true
+          initial_enabled_packs = ["vanilla", "file/revision-base", "file/revision-overlay"]
+          initial_disabled_packs = []
+          [telemetry]
+          enabled = false
+          [update_checker]
+          enabled = false
+          notify_ops_on_join = false
+          [networking.java]
+          enabled = true
+          address = "127.0.0.1:{port}"
+          online_mode = false
+          encryption = false
+          view_distance = 4
+          simulation_distance = 4
+          max_players = 4
+          [networking.java.compression]
+          enabled = true
+          [networking.java.authentication]
+          enabled = false
+          [networking.java.authentication.textures]
+          enabled = false
+          [networking.bedrock]
+          enabled = false
+          online_mode = false
+          [networking.bedrock.authentication]
+          enabled = false
+          [networking.bedrock.nethernet]
+          enabled = false
+          [networking.proxy]
+          enabled = false
+          [networking.proxy.haproxy]
+          enabled = false
+          [networking.proxy.bungeecord]
+          enabled = false
+          [networking.proxy.velocity]
+          enabled = false
+          [networking.proxy.vine]
+          enabled = false
+          [networking.lan_broadcast]
+          enabled = false
+          [networking.query]
+          enabled = false
+          [networking.management]
+          enabled = false
+          [resource_pack.java]
+          enabled = false
+          [resource_pack.bedrock]
+          enabled = false
+          [server_links]
+          enabled = false
+          '''.encode("utf-8")
+          def explicit(wanted, actual):
+              assert type(wanted) is type(actual)
+              if isinstance(wanted, dict):
+                  assert wanted.keys() <= actual.keys()
+                  for key in wanted:
+                      explicit(wanted[key], actual[key])
+              elif isinstance(wanted, list):
+                  assert len(wanted) == len(actual)
+                  for a, b in zip(wanted, actual, strict=True):
+                      explicit(a, b)
+              else:
+                  assert wanted == actual
+          def isolate(cfg):
+              net = cfg["networking"]
+              java, bedrock = net["java"], net["bedrock"]
+              assert java["address"] == f"127.0.0.1:{port}" and java["enabled"] and java["compression"]["enabled"]
+              assert not java["online_mode"] and not java["encryption"]
+              assert not java["authentication"]["enabled"] and not java["authentication"]["textures"]["enabled"]
+              assert not bedrock["enabled"] and not bedrock["online_mode"]
+              assert not bedrock["authentication"]["enabled"] and not bedrock["nethernet"]["enabled"]
+              assert all(not net[key]["enabled"] for key in ("proxy", "lan_broadcast", "query", "management"))
+              assert all(not net["proxy"][key]["enabled"] for key in ("haproxy", "bungeecord", "velocity", "vine"))
+              assert all(not cfg[key]["enabled"] for key in ("telemetry", "update_checker", "server_links"))
+              assert not cfg["update_checker"]["notify_ops_on_join"]
+              assert not cfg["resource_pack"]["java"]["enabled"] and not cfg["resource_pack"]["bedrock"]["enabled"]
+          expected = tomllib.loads(raw.decode("utf-8"))
+          isolate(expected)
+          if mode == "make":
+              with socket.socket() as a, socket.socket() as b:
+                  a.bind(("127.0.0.1", int(port)))
+                  b.bind(("127.0.0.1", int(pack_port)))
+              for path in (preimage, dest):
+                  with path.open("xb") as stream:
+                      stream.write(raw)
+              print("authored_config_sha256=" + hashlib.sha256(raw).hexdigest())
+          else:
+              assert mode == "check"
+              assert preimage.is_file() and not preimage.is_symlink() and preimage.stat().st_size == len(raw)
+              assert preimage.read_bytes() == raw
+              assert dest.is_file() and not dest.is_symlink() and 0 < dest.stat().st_size <= 1048576
+              with dest.open("rb") as stream:
+                  result = stream.read(1048577)
+              assert 0 < len(result) <= 1048576
+              actual = tomllib.loads(result.decode("utf-8"))
+              explicit(expected, actual)
+              isolate(actual)
+              print("normalized_config_sha256=" + hashlib.sha256(result).hexdigest())
+          PY
+          python3 -E -B "$capture/config-check.py" make "$capture/authored.toml" "$run/pumpkin.toml" "$port" "$pack_port"
+          test -z "$(find "$run/mods" -mindepth 1 -print -quit)"
+          test -z "$(find "$capture" -maxdepth 1 -name 'bot-*.packets' -print -quit)"
+          # Clean child environment. No inherited asset/cache/registry/remote/proxy
+          # configuration; the host's open_jar returns before any asset fallback.
+          cd "$capture"
+          env -i PATH="$PATH" HOME="$capture/home" TMPDIR="$capture/tmp" LC_ALL=C.UTF-8 \
+            NO_PROXY=127.0.0.1 no_proxy=127.0.0.1 POWERSHELL_TELEMETRY_OPTOUT=1 DOTNET_CLI_TELEMETRY_OPTOUT=1 \
+            MODDEDMC_PACKAGED_ASSETS_ONLY=1 MMC_SCENARIO_CACHE=off RUST_LOG=info \
+            MODDEDMC_PACK_BIND="127.0.0.1:$pack_port" MODDEDMC_BOT_COMPANION=0 \
+            MODDEDMC_BOT_CAPTURE=1 MODDEDMC_BOT_HARNESS=1 \
+            pwsh -NoProfile -File "$repo/scripts/scenario.ps1" \
+            -Scenario "$fixture/scenario.txt" -RunDir "$run_rel" \
+            -Exe "$cache/pack-dev" -BotExe "$cache/moddedmc-bot" \
+            -Port "$port" -Seed 23410 -ViewDistance 4 -DefaultSimulationDistance 4 \
+            -Compression -NoCache -Keep -FailFast | tee "$capture/scenario.stdout"
+          # A partial supplied config is normalized to include default fields.
+          # Keep the preimage and verify its explicit values and full isolation.
+          python3 -E -B "$capture/config-check.py" check "$capture/authored.toml" "$run/pumpkin.toml" "$port" "$pack_port"
+          sha256sum --check "$capture/input.sha256"
+          python3 -E -B "$capture/fixture-check.py" "$fixture" > "$capture/fixture-after.sha256"
+          cmp -s "$capture/fixture.sha256" "$capture/fixture-after.sha256"
+          test -d "$run/mods" && test ! -L "$run/mods"
+          test -z "$(find "$run/mods" -mindepth 1 -maxdepth 1 ! -name .cache -print -quit)"
+          if [[ -e "$run/mods/.cache" || -L "$run/mods/.cache" ]]; then
+            test -d "$run/mods/.cache" && test ! -L "$run/mods/.cache"
+            test -z "$(find "$run/mods/.cache" -mindepth 1 -print -quit)"
+          fi
+          test -d "$run/world/datapacks" && test ! -L "$run/world/datapacks"
+          test "$(find "$run/world/datapacks" -mindepth 1 -maxdepth 1 | wc -l)" = 2
+          test -z "$(find "$run/world/datapacks" ! -type d ! -type f -print -quit)"
+          diff -qr "$fixture/base" "$run/world/datapacks/revision-base"
+          diff -qr "$fixture/overlay" "$run/world/datapacks/revision-overlay"
+          python3 -E -B - "$capture" "$run/scenario.log" <<'PY'
+          import hashlib, pathlib, re, stat, sys
+          capture, log = map(pathlib.Path, sys.argv[1:])
+          def read(path, maximum):
+              st = path.lstat()
+              assert stat.S_ISREG(st.st_mode) and 0 < st.st_size <= maximum
+              with path.open("rb") as stream:
+                  data = stream.read(maximum + 1)
+              assert len(data) == st.st_size
+              return data
+          output = read(capture / "scenario.stdout", 64 * 1024 * 1024).decode("utf-8", "strict")
+          output = re.sub(r"\x1b\[[0-9;]*m", "", output)
+          assert sum(line.startswith("all checks passed; log:") for line in output.splitlines()) == 1
+          raw = read(log, 64 * 1024 * 1024)
+          events = []
+          for line in raw.decode("utf-8-sig", "strict").splitlines():
+              lower = line.lower()
+              assert not any(token in lower for token in (
+                  "moddedmc: using local ", "moddedmc: cannot read local asset jar", "[mods] sha256 ",
+                  "moddedmc: serving resource pack", "[bot] fetched content resource pack",
+                  "panicked", "failed to register", "registration failed", "carrier slots exhausted",
+                  "[bot] error:", "packet capture window exceeds", "unknown item"
+              ))
+              assert not re.search(r"moddedmc: loaded [1-9]\d* mods in ", lower)
+              if re.match(r"^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Started server; took(?:\s|$)", line):
+                  events.append("ready")
+              elif line.startswith("[scenario] normal-stop exit-code="):
+                  assert line == "[scenario] normal-stop exit-code=0"
+                  events.append("stop")
+              elif line.startswith("[bot] joined as "):
+                  match = re.fullmatch(r"\[bot\] joined as ([a-z_0-9]+) at .+", line)
+                  assert match
+                  events.append("join:" + match[1])
+              elif line.startswith("[bot] moddedmc_harness_packet_fence_"):
+                  match = re.fullmatch(r"\[bot\] moddedmc_harness_packet_fence_([1-4])", line)
+                  assert match
+                  events.append("fence:" + match[1])
+          assert events == [
+              "ready", "join:revmain", "join:revwarm_a", "fence:1", "join:revwarm_b", "fence:2", "fence:3",
+              "stop", "ready", "join:revmain", "join:revcold", "fence:4", "stop"
+          ]
+          names = {"bot-" + name + ".packets" for name in ("revmain", "revwarm_a", "revwarm_b", "revcold")}
+          assert {p.name for p in capture.glob("bot-*.packets")} == names
+          for name in sorted(names):
+              data = read(capture / name, 32 * 1024 * 1024)
+              print(f"raw capture {name} bytes={len(data)} sha256={hashlib.sha256(data).hexdigest()}")
+          print("complete stock scenario log sha256=" + hashlib.sha256(raw).hexdigest())
+          PY
+          python3 -E -B "$fixture/verify.py" "$capture" "$metadata/packets.json" "$metadata/items.json"
+          echo 'stock #5093: four fenced captures, two actual normal boots, paid A/B stonecutting and unrelated crafting, same-version warm and cold revision semantics'
       - name: Verify Alex's Mobs combat against the matching server
         if: github.event_name == 'pull_request' && github.head_ref == 'dot/alex-combat-carrier-parity' && github.event.pull_request.head.repo.full_name == github.repository
         timeout-minutes: 20
