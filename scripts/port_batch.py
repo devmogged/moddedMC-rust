@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Rank port work and verify modules. See --audit, --capacity, --prepare-native --help, --prepare-stock --help, --run-cohort --help and --render-locked-json-settings --help."""
+"""Rank port work and verify modules. See --audit, --capacity, --prepare-native --help, --prepare-stock --help, --run-cohort --help, --render-locked-json-settings --help and --render-locked-machine-results --help."""
 
 import argparse
 from concurrent.futures import ProcessPoolExecutor
@@ -418,9 +418,15 @@ def parse_args(argv):
     return parser, args, verifying
 
 
-def locked_json_settings_main(argv):
-    parser = argparse.ArgumentParser(prog="port_batch.py --render-locked-json-settings",
-                                     description="Render native bindings of a trusted protected prior settings lock, without extracting a release.")
+def locked_binding_main(argv, family):
+    settings = family == "settings"
+    if family not in {"settings", "machine"}:
+        raise ValueError("unsupported retained native binding family")
+    mode = "render-locked-json-settings" if settings else "render-locked-machine-results"
+    label = "settings" if settings else "machine results"
+    parser = argparse.ArgumentParser(
+        prog=f"port_batch.py --{mode}",
+        description=f"Render native bindings of a trusted protected prior {label} lock, without extracting a release.")
     parser.add_argument("manifest", type=Path, help="JSON array of exact {port} entries; no archive paths")
     parser.add_argument("--prior-commit", required=True, help="full verified protected prior Git commit")
     parser.add_argument("--write", action="store_true", help="publish the pure binding output and updated lock")
@@ -433,18 +439,24 @@ def locked_json_settings_main(argv):
         with safe_path(args.manifest.absolute()).open("rb") as file:
             raw = file.read((1 << 20) + 1)
         if len(raw) > 1 << 20:
-            raise ValueError("locked settings render manifest exceeds the input bound")
+            raise ValueError(f"locked {label} render manifest exceeds the input bound")
         entries = decode(raw, args.manifest)[0]
-        rows = port_modules.render_locked_json_settings(entries, args.prior_commit, write=args.write)
+        render = (port_modules.render_locked_json_settings if settings
+                  else port_modules.render_locked_machine_results)
+        rows = render(entries, args.prior_commit, write=args.write)
         if args.json:
             print(json.dumps({"fresh_archive_verified": False, "ports": rows}, sort_keys=True, indent=2))
         else:
             for row in rows:
                 detail = ", ".join(row["changes"]) or "unchanged"
-                print(f"{row['port']}: {detail} (retained settings binding render; no fresh archive proof)")
+                print(f"{row['port']}: {detail} (retained {label} binding render; no fresh archive proof)")
         return port_audit.module_exit(rows, args.write)
     except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as error:
         parser.error(str(error))
+
+
+def locked_json_settings_main(argv):
+    return locked_binding_main(argv, "settings")
 
 
 def main(argv=None):
@@ -468,6 +480,8 @@ def main(argv=None):
         return cohort(argv[1:])
     if argv[:1] == ["--render-locked-json-settings"]:
         return locked_json_settings_main(argv[1:])
+    if argv[:1] == ["--render-locked-machine-results"]:
+        return locked_binding_main(argv[1:], "machine")
     parser, args, verifying = parse_args(argv)
     try:
         if args.results:

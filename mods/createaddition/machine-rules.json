@@ -7,6 +7,7 @@
     "createaddition:charging"
   ],
   "codec": "charging",
+  "native_result_binding": true,
   "file_policy": "all",
   "fluid_recipes": {
     "namespace": "createaddition",

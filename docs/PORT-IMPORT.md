@@ -166,6 +166,23 @@ The output count range, exact chance width, cooking defaults and host validation
 stay with the family. New named adapters should bind these policies rather than
 emitting another parser or hard-coding current ingredients and tag members.
 
+A verified machine policy may opt into `native_result_binding: true` to emit its existing
+native result admission alongside the already reviewed codec. The Create wrapped/flat
+serde result retains its count bounds and rejects a fluid amount for item conversion,
+leaving chance handling to the caller. Charging retains its stricter flat key set, count
+limit and inclusive double chance; Energising retains its independent count range and
+finite positive float chance. These bindings do not validate the live host's registry,
+roll a result, decide energy or consume inputs. The native machine continues to do that.
+For a pure native binding with only protected prior evidence, the explicit
+`--render-locked-machine-results` mode uses a port-only JSON manifest and a verified
+prior protected commit. It requires the complete prior machine rule and output to
+reproduce exactly, permits only the new opt-in, preserves old output bytes as a prefix,
+and verifies all previous raw siblings and the machine's own generated recipe resources.
+It never extracts or opens the original archive, and its receipt explicitly says no
+fresh archive verification. Preview, write, and a no-change check use the same guard;
+the full ordinary original-archive regeneration remains required when verified originals
+become available. Native component/count/chance equality must be checked independently.
+
 Machine rules can own the native recipes for a reviewed namespace and set of serializers
 under `fluid_recipes`. The current three releases generate 42 packaged recipes: Create's
 Mixing, Compacting and Spout inputs, Crafts & Additions' Basin, Spout and burner fuels,
