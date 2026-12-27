@@ -88,38 +88,209 @@ bot hotbar 8
 await 8 ^\[bot\] did: hotbar 8$
 bot look-at 1042.5 150.5 1028.5
 await 8 ^\[bot\] did: look-at
+bot menu-mark closed
+await 8 ^\[bot\] did: menu-mark closed$
 bot use 1042 150 1028 south
 await 12 ^\[bot\] did: use
-bot expect slot 37 minecraft:gold_block 7
+bot expect inventory-within 12 menu-after 46
+await 15 ^\[bot\] expect inventory ok menu 46 after generation [0-9]+: window [1-9][0-9]* generation [0-9]+$
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 46$
+bot expect inventory-within 12 slot 37 minecraft:gold_block 7
+await 15 ^\[bot\] expect inventory ok slot 37 (?:minecraft:)?gold_block 7$
+await 15 ^\[bot\] did: expect inventory-within 12 slot 37 minecraft:gold_block 7$
+bot expect inventory-within 12 slot 38 minecraft:cauldron 1
+await 15 ^\[bot\] expect inventory ok slot 38 (?:minecraft:)?cauldron 1$
+await 15 ^\[bot\] did: expect inventory-within 12 slot 38 minecraft:cauldron 1$
+bot expect inventory-within 12 slot 39 alexscaves:radiant_essence 1
+await 15 ^\[bot\] expect inventory ok slot 39 alexscaves:radiant_essence 1$
+await 15 ^\[bot\] did: expect inventory-within 12 slot 39 alexscaves:radiant_essence 1$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] expect inventory ok cursor (?:minecraft:)?air 0$
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
 bot inventory-click 37 left
 await 12 ^\[bot\] did: inventory-click 37 left$
+bot expect inventory-within 12 menu-after 46
+await 15 ^\[bot\] expect inventory ok menu 46 after generation [0-9]+: window [1-9][0-9]* generation [0-9]+$
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 46$
+bot expect inventory-within 12 slot 37 minecraft:air 0
+await 15 ^\[bot\] expect inventory ok slot 37 (?:minecraft:)?air 0$
+await 15 ^\[bot\] did: expect inventory-within 12 slot 37 minecraft:air 0$
+bot expect inventory-within 12 cursor minecraft:gold_block 7
+await 15 ^\[bot\] expect inventory ok cursor (?:minecraft:)?gold_block 7$
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:gold_block 7$
 bot inventory-click 1 right
 await 12 ^\[bot\] did: inventory-click 1 right$
+bot expect inventory-within 12 menu-after 46
+await 15 ^\[bot\] expect inventory ok menu 46 after generation [0-9]+: window [1-9][0-9]* generation [0-9]+$
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 46$
+bot expect inventory-within 12 slot 1 minecraft:gold_block 1
+await 15 ^\[bot\] expect inventory ok slot 1 (?:minecraft:)?gold_block 1$
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:gold_block 1$
+bot expect inventory-within 12 cursor minecraft:gold_block 6
+await 15 ^\[bot\] expect inventory ok cursor (?:minecraft:)?gold_block 6$
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:gold_block 6$
 bot inventory-click 3 right
 await 12 ^\[bot\] did: inventory-click 3 right$
+bot expect inventory-within 12 menu-after 46
+await 15 ^\[bot\] expect inventory ok menu 46 after generation [0-9]+: window [1-9][0-9]* generation [0-9]+$
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 46$
+bot expect inventory-within 12 slot 3 minecraft:gold_block 1
+await 15 ^\[bot\] expect inventory ok slot 3 (?:minecraft:)?gold_block 1$
+await 15 ^\[bot\] did: expect inventory-within 12 slot 3 minecraft:gold_block 1$
+bot expect inventory-within 12 cursor minecraft:gold_block 5
+await 15 ^\[bot\] expect inventory ok cursor (?:minecraft:)?gold_block 5$
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:gold_block 5$
 bot inventory-click 4 right
 await 12 ^\[bot\] did: inventory-click 4 right$
+bot expect inventory-within 12 menu-after 46
+await 15 ^\[bot\] expect inventory ok menu 46 after generation [0-9]+: window [1-9][0-9]* generation [0-9]+$
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 46$
+bot expect inventory-within 12 slot 4 minecraft:gold_block 1
+await 15 ^\[bot\] expect inventory ok slot 4 (?:minecraft:)?gold_block 1$
+await 15 ^\[bot\] did: expect inventory-within 12 slot 4 minecraft:gold_block 1$
+bot expect inventory-within 12 cursor minecraft:gold_block 4
+await 15 ^\[bot\] expect inventory ok cursor (?:minecraft:)?gold_block 4$
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:gold_block 4$
 bot inventory-click 6 right
 await 12 ^\[bot\] did: inventory-click 6 right$
+bot expect inventory-within 12 menu-after 46
+await 15 ^\[bot\] expect inventory ok menu 46 after generation [0-9]+: window [1-9][0-9]* generation [0-9]+$
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 46$
+bot expect inventory-within 12 slot 6 minecraft:gold_block 1
+await 15 ^\[bot\] expect inventory ok slot 6 (?:minecraft:)?gold_block 1$
+await 15 ^\[bot\] did: expect inventory-within 12 slot 6 minecraft:gold_block 1$
+bot expect inventory-within 12 cursor minecraft:gold_block 3
+await 15 ^\[bot\] expect inventory ok cursor (?:minecraft:)?gold_block 3$
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:gold_block 3$
 bot inventory-click 7 right
 await 12 ^\[bot\] did: inventory-click 7 right$
+bot expect inventory-within 12 menu-after 46
+await 15 ^\[bot\] expect inventory ok menu 46 after generation [0-9]+: window [1-9][0-9]* generation [0-9]+$
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 46$
+bot expect inventory-within 12 slot 7 minecraft:gold_block 1
+await 15 ^\[bot\] expect inventory ok slot 7 (?:minecraft:)?gold_block 1$
+await 15 ^\[bot\] did: expect inventory-within 12 slot 7 minecraft:gold_block 1$
+bot expect inventory-within 12 cursor minecraft:gold_block 2
+await 15 ^\[bot\] expect inventory ok cursor (?:minecraft:)?gold_block 2$
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:gold_block 2$
 bot inventory-click 8 right
 await 12 ^\[bot\] did: inventory-click 8 right$
+bot expect inventory-within 12 menu-after 46
+await 15 ^\[bot\] expect inventory ok menu 46 after generation [0-9]+: window [1-9][0-9]* generation [0-9]+$
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 46$
+bot expect inventory-within 12 slot 8 minecraft:gold_block 1
+await 15 ^\[bot\] expect inventory ok slot 8 (?:minecraft:)?gold_block 1$
+await 15 ^\[bot\] did: expect inventory-within 12 slot 8 minecraft:gold_block 1$
+bot expect inventory-within 12 cursor minecraft:gold_block 1
+await 15 ^\[bot\] expect inventory ok cursor (?:minecraft:)?gold_block 1$
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:gold_block 1$
 bot inventory-click 9 right
 await 12 ^\[bot\] did: inventory-click 9 right$
+bot expect inventory-within 12 menu-after 46
+await 15 ^\[bot\] expect inventory ok menu 46 after generation [0-9]+: window [1-9][0-9]* generation [0-9]+$
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 46$
+bot expect inventory-within 12 slot 9 minecraft:gold_block 1
+await 15 ^\[bot\] expect inventory ok slot 9 (?:minecraft:)?gold_block 1$
+await 15 ^\[bot\] did: expect inventory-within 12 slot 9 minecraft:gold_block 1$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] expect inventory ok cursor (?:minecraft:)?air 0$
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
 bot inventory-click 38 left
 await 12 ^\[bot\] did: inventory-click 38 left$
+bot expect inventory-within 12 menu-after 46
+await 15 ^\[bot\] expect inventory ok menu 46 after generation [0-9]+: window [1-9][0-9]* generation [0-9]+$
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 46$
+bot expect inventory-within 12 slot 38 minecraft:air 0
+await 15 ^\[bot\] expect inventory ok slot 38 (?:minecraft:)?air 0$
+await 15 ^\[bot\] did: expect inventory-within 12 slot 38 minecraft:air 0$
+bot expect inventory-within 12 cursor minecraft:cauldron 1
+await 15 ^\[bot\] expect inventory ok cursor (?:minecraft:)?cauldron 1$
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:cauldron 1$
 bot inventory-click 2 left
 await 12 ^\[bot\] did: inventory-click 2 left$
+bot expect inventory-within 12 menu-after 46
+await 15 ^\[bot\] expect inventory ok menu 46 after generation [0-9]+: window [1-9][0-9]* generation [0-9]+$
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 46$
+bot expect inventory-within 12 slot 2 minecraft:cauldron 1
+await 15 ^\[bot\] expect inventory ok slot 2 (?:minecraft:)?cauldron 1$
+await 15 ^\[bot\] did: expect inventory-within 12 slot 2 minecraft:cauldron 1$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] expect inventory ok cursor (?:minecraft:)?air 0$
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
 bot inventory-click 39 left
 await 12 ^\[bot\] did: inventory-click 39 left$
+bot expect inventory-within 12 menu-after 46
+await 15 ^\[bot\] expect inventory ok menu 46 after generation [0-9]+: window [1-9][0-9]* generation [0-9]+$
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 46$
+bot expect inventory-within 12 slot 39 minecraft:air 0
+await 15 ^\[bot\] expect inventory ok slot 39 (?:minecraft:)?air 0$
+await 15 ^\[bot\] did: expect inventory-within 12 slot 39 minecraft:air 0$
+bot expect inventory-within 12 cursor alexscaves:radiant_essence 1
+await 15 ^\[bot\] expect inventory ok cursor alexscaves:radiant_essence 1$
+await 15 ^\[bot\] did: expect inventory-within 12 cursor alexscaves:radiant_essence 1$
 bot inventory-click 5 left
 await 12 ^\[bot\] did: inventory-click 5 left$
-bot expect slot 0 alexscaves:conversion_crucible 1
+bot expect inventory-within 12 menu-after 46
+await 15 ^\[bot\] expect inventory ok menu 46 after generation [0-9]+: window [1-9][0-9]* generation [0-9]+$
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 46$
+bot expect inventory-within 12 slot 5 alexscaves:radiant_essence 1
+await 15 ^\[bot\] expect inventory ok slot 5 alexscaves:radiant_essence 1$
+await 15 ^\[bot\] did: expect inventory-within 12 slot 5 alexscaves:radiant_essence 1$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] expect inventory ok cursor (?:minecraft:)?air 0$
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 0 alexscaves:conversion_crucible 1
+await 15 ^\[bot\] expect inventory ok slot 0 alexscaves:conversion_crucible 1$
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 alexscaves:conversion_crucible 1$
 bot inventory-click 0 left
 await 12 ^\[bot\] did: inventory-click 0 left$
+bot expect inventory-within 12 menu-after 46
+await 15 ^\[bot\] expect inventory ok menu 46 after generation [0-9]+: window [1-9][0-9]* generation [0-9]+$
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 46$
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 15 ^\[bot\] expect inventory ok slot 0 (?:minecraft:)?air 0$
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:air 0$
+bot expect inventory-within 12 cursor alexscaves:conversion_crucible 1
+await 15 ^\[bot\] expect inventory ok cursor alexscaves:conversion_crucible 1$
+await 15 ^\[bot\] did: expect inventory-within 12 cursor alexscaves:conversion_crucible 1$
+bot expect inventory-within 12 slot 1 minecraft:air 0
+await 15 ^\[bot\] expect inventory ok slot 1 (?:minecraft:)?air 0$
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:air 0$
+bot expect inventory-within 12 slot 2 minecraft:air 0
+await 15 ^\[bot\] expect inventory ok slot 2 (?:minecraft:)?air 0$
+await 15 ^\[bot\] did: expect inventory-within 12 slot 2 minecraft:air 0$
+bot expect inventory-within 12 slot 3 minecraft:air 0
+await 15 ^\[bot\] expect inventory ok slot 3 (?:minecraft:)?air 0$
+await 15 ^\[bot\] did: expect inventory-within 12 slot 3 minecraft:air 0$
+bot expect inventory-within 12 slot 4 minecraft:air 0
+await 15 ^\[bot\] expect inventory ok slot 4 (?:minecraft:)?air 0$
+await 15 ^\[bot\] did: expect inventory-within 12 slot 4 minecraft:air 0$
+bot expect inventory-within 12 slot 5 minecraft:air 0
+await 15 ^\[bot\] expect inventory ok slot 5 (?:minecraft:)?air 0$
+await 15 ^\[bot\] did: expect inventory-within 12 slot 5 minecraft:air 0$
+bot expect inventory-within 12 slot 6 minecraft:air 0
+await 15 ^\[bot\] expect inventory ok slot 6 (?:minecraft:)?air 0$
+await 15 ^\[bot\] did: expect inventory-within 12 slot 6 minecraft:air 0$
+bot expect inventory-within 12 slot 7 minecraft:air 0
+await 15 ^\[bot\] expect inventory ok slot 7 (?:minecraft:)?air 0$
+await 15 ^\[bot\] did: expect inventory-within 12 slot 7 minecraft:air 0$
+bot expect inventory-within 12 slot 8 minecraft:air 0
+await 15 ^\[bot\] expect inventory ok slot 8 (?:minecraft:)?air 0$
+await 15 ^\[bot\] did: expect inventory-within 12 slot 8 minecraft:air 0$
+bot expect inventory-within 12 slot 9 minecraft:air 0
+await 15 ^\[bot\] expect inventory ok slot 9 (?:minecraft:)?air 0$
+await 15 ^\[bot\] did: expect inventory-within 12 slot 9 minecraft:air 0$
 bot inventory-click 37 left
 await 12 ^\[bot\] did: inventory-click 37 left$
+bot expect inventory-within 12 menu-after 46
+await 15 ^\[bot\] expect inventory ok menu 46 after generation [0-9]+: window [1-9][0-9]* generation [0-9]+$
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 46$
+bot expect inventory-within 12 slot 37 alexscaves:conversion_crucible 1
+await 15 ^\[bot\] expect inventory ok slot 37 alexscaves:conversion_crucible 1$
+await 15 ^\[bot\] did: expect inventory-within 12 slot 37 alexscaves:conversion_crucible 1$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] expect inventory ok cursor (?:minecraft:)?air 0$
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
 bot inventory-close
 await 12 ^\[bot\] did: inventory-close$
 await-cmd 30 \bCRUCIBLE_PROGRESS_REAL_CRAFT_PAID$ && execute if data entity conv_payer Inventory[{Slot:0b,id:"alexscaves:conversion_crucible",count:1}] unless data entity conv_payer Inventory[{components:{"minecraft:custom_data":{CrucibleProgress:2101}}}] unless data entity conv_payer Inventory[{components:{"minecraft:custom_data":{CrucibleProgress:2102}}}] unless data entity conv_payer Inventory[{components:{"minecraft:custom_data":{CrucibleProgress:2103}}}] if entity @a[name=conv_payer,advancements={alexscaves:alexscaves/radiant_essence=true,alexscaves:alexscaves/conversion_crucible=true},limit=1] run say CRUCIBLE_PROGRESS_REAL_CRAFT_PAID
