@@ -67,7 +67,10 @@ mod ordinary_auto_shift_tests {
         assert!(ordinary_auto_withdraw(GhostClickKind::Pickup, 1));
         assert!(ordinary_auto_withdraw(GhostClickKind::QuickMove, 0));
         assert!(!ordinary_auto_withdraw(GhostClickKind::QuickMove, 1));
-        assert!(!ordinary_auto_withdraw(GhostClickKind::Pickup, MENU_CATALOGUE_PREVIEW));
+        assert!(!ordinary_auto_withdraw(
+            GhostClickKind::Pickup,
+            MENU_CATALOGUE_PREVIEW
+        ));
         assert_eq!(
             auto_modified(GhostClickKind::Pickup, MENU_CATALOGUE_PREVIEW, false),
             Some(AutoModified::Preview)
@@ -80,9 +83,18 @@ mod ordinary_auto_shift_tests {
             auto_modified(GhostClickKind::Pickup, MENU_CATALOGUE_INSERT_SINGLE, true),
             Some(AutoModified::Insert { single: true })
         );
-        assert_eq!(auto_modified(GhostClickKind::Pickup, MENU_CATALOGUE_PREVIEW, true), None);
-        assert_eq!(auto_modified(GhostClickKind::Pickup, MENU_CATALOGUE_INSERT_SINGLE, false), None);
-        assert_eq!(auto_modified(GhostClickKind::QuickMove, MENU_CATALOGUE_PREVIEW, false), None);
+        assert_eq!(
+            auto_modified(GhostClickKind::Pickup, MENU_CATALOGUE_PREVIEW, true),
+            None
+        );
+        assert_eq!(
+            auto_modified(GhostClickKind::Pickup, MENU_CATALOGUE_INSERT_SINGLE, false),
+            None
+        );
+        assert_eq!(
+            auto_modified(GhostClickKind::QuickMove, MENU_CATALOGUE_PREVIEW, false),
+            None
+        );
     }
 
     #[test]
@@ -795,7 +807,18 @@ impl Gesture {
         previous: u32,
         count: u32,
     ) -> bool {
+        let trace_ordinary_cursor = !backend.remote
+            && ctx.cursor.is_none()
+            && matches!(ctx.button, 0 | 1)
+            && matches!(self.direction, Direction::Withdraw { quick: false })
+            && matches!(&change, Change::Entity { .. });
         let Some(moved) = native_stack(&self.item, count) else {
+            if trace_ordinary_cursor {
+                moddedmc_api::info(&format!(
+                    "RS_AUTOPICK_DIAG native_stack_refused button={} amount={} part={} previous={}",
+                    ctx.button, self.amount, count, previous,
+                ));
+            }
             return false;
         };
         let mut cursor = ctx.cursor.unwrap_or_default();
@@ -872,6 +895,12 @@ impl Gesture {
         );
         if accepted {
             player_storage::paid(charge);
+        }
+        if trace_ordinary_cursor {
+            moddedmc_api::info(&format!(
+                "RS_AUTOPICK_DIAG host_catalogue_accepted={} button={} amount={} part={} previous={}",
+                accepted, ctx.button, self.amount, count, previous,
+            ));
         }
         accepted
     }
