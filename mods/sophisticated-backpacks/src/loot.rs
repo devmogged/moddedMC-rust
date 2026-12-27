@@ -1,7 +1,8 @@
 //! Released chest injection: one mutually exclusive weighted roll per target.
 use moddedmc_api::container_loot::LootTableAppend;
-use serde::Deserialize;
 use std::sync::Mutex;
+
+use crate::release_settings::JsonLootConfig as Config;
 
 const TARGETS: &[&str] = &[
     "spawn_bonus_chest",
@@ -14,20 +15,6 @@ const TARGETS: &[&str] = &[
     "bastion_treasure",
     "end_city_treasure",
 ];
-
-#[derive(Clone, Copy, Deserialize)]
-#[serde(default, rename_all = "camelCase")]
-struct Config {
-    chest_loot_enabled: bool,
-}
-
-impl Default for Config {
-    fn default() -> Self {
-        Self {
-            chest_loot_enabled: crate::release_settings::CHEST_LOOT_ENABLED,
-        }
-    }
-}
 
 static CONFIG: Mutex<Option<(u64, Config)>> = Mutex::new(None);
 
@@ -75,4 +62,25 @@ pub(crate) fn tables(key: &str) -> Vec<LootTableAppend> {
         table: format!("sophisticatedbackpacks:inject/chests/{chest}"),
         inherit_modifiers: false,
     }]
+}
+
+#[cfg(test)]
+mod generated_loot_config_tests {
+    use super::*;
+
+    #[test]
+    fn generated_loot_config_retains_reload_input_behavior() -> Result<(), serde_json::Error> {
+        let default: Config = serde_json::from_str("{}")?;
+        assert!(default.chest_loot_enabled);
+        let selected: Config = serde_json::from_str(r#"{"chestLootEnabled":false,"other":1}"#)?;
+        assert!(!selected.chest_loot_enabled);
+        assert!(serde_json::from_str::<Config>(r#"{"chestLootEnabled":1}"#).is_err());
+        assert!(
+            serde_json::from_str::<Config>(
+                r#"{"chestLootEnabled":true,"chestLootEnabled":false}"#
+            )
+            .is_err()
+        );
+        Ok(())
+    }
 }

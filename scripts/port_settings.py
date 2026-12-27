@@ -1016,6 +1016,13 @@ def select_forwarded(row, child, schema):
 def select(report, policy, *, proof=None):
     import port_config_fields
 
+    if isinstance(policy, dict) and "json_groups" in policy:
+        prior = {k: v for k, v in policy.items() if k != "json_groups"}
+        check_json_group_extension(prior, policy)
+        chosen = select(report, prior, proof=proof)
+        json_group_fields(chosen, policy)
+        return chosen
+
     if isinstance(policy, dict) and "startup_bindings" in policy:
         chosen = select(report, {k: v for k, v in policy.items() if k != "startup_bindings"}, proof=proof)
         startup_fields(chosen, policy["startup_bindings"])
@@ -1196,6 +1203,171 @@ def rust_setting(field):
     return re.sub(r"(?<=[a-z0-9])(?=[A-Z])", "_", field).upper()
 
 
+def json_group_specs(policy):
+    """Bounded appended named serde groups, in the reviewed native field order."""
+    groups = policy.get("json_groups")
+    if not isinstance(groups, list) or not 1 <= len(groups) <= 16:
+        raise ValueError("expected one to sixteen named JSON settings groups")
+    names, selected = set(), set()
+    for group in groups:
+        if (not isinstance(group, dict) or group.keys() != {"name", "fields", "copy", "deny_unknown"}
+                or not isinstance(group["name"], str) or not re.fullmatch(r"[A-Z][A-Za-z0-9]{0,47}", group["name"])
+                or group["name"] in names or type(group["copy"]) is not bool
+                or type(group["deny_unknown"]) is not bool):
+            raise ValueError("invalid or duplicate JSON settings group")
+        fields = group["fields"]
+        if (not isinstance(fields, list) or not 1 <= len(fields) <= 32
+                or any(not isinstance(name, str) or not re.fullmatch(r"[a-z][A-Za-z]{0,63}", name)
+                       for name in fields)
+                or len(set(fields)) != len(fields) or set(fields) & selected):
+            raise ValueError("expected distinct reviewed JSON scalar names")
+        names.add(group["name"])
+        selected.update(fields)
+    return groups
+
+
+def check_json_group_extension(before, after):
+    """Rendering changes no previously reviewed literal or existing native group."""
+    def exact(value):
+        return json.dumps(value, sort_keys=True, separators=(",", ":"), allow_nan=False)
+
+    allowed = {"owner", "values", "initializers", "additional_values", "groups", "forwarded",
+               "additional_forwarded", "catnip_bools", "json_groups"}
+    if (not isinstance(before, dict) or not isinstance(after, dict)
+            or not isinstance(before.get("owner"), str) or not before["owner"]
+            or before.keys() - allowed or after.keys() - allowed
+            or exact({k: v for k, v in before.items() if k != "json_groups"})
+            != exact({k: v for k, v in after.items() if k != "json_groups"})):
+        raise ValueError("JSON settings extension cannot change existing legacy scalar rules")
+    prior = json_group_specs(before) if "json_groups" in before else []
+    current = json_group_specs(after)
+    if len(current) <= len(prior) or exact(prior) != exact(current[:len(prior)]):
+        raise ValueError("JSON settings extension must append distinct groups")
+    return prior, current
+
+
+def legacy_json_rules(policy):
+    rules = {}
+    additional = policy.get("additional_values", {})
+    if not isinstance(additional, dict):
+        raise ValueError("expected reviewed direct scalar owners")
+    for fields in (policy.get("values", {}), policy.get("initializers", {}), *additional.values()):
+        if not isinstance(fields, dict):
+            raise ValueError("expected reviewed direct scalar rules")
+        for name, rule in fields.items():
+            rules.setdefault(name, []).append(rule)
+    aliases = policy.get("catnip_bools", {})
+    if not isinstance(aliases, dict) or any(not isinstance(name, str) for name in aliases.values()):
+        raise ValueError("expected reviewed Catnip boolean rules")
+    for name in aliases.values():
+        rules.setdefault(name, []).append(["bool"])
+    return rules
+
+
+def json_group_fields(chosen, policy):
+    """Reuse only already selected literal primary defaults and their exact reviewed bounds."""
+    groups = json_group_specs(policy)
+    rules = legacy_json_rules(policy)
+    result = []
+    for group in groups:
+        fields = []
+        for source in group["fields"]:
+            evidence, declared = chosen.get(source), rules.get(source, [])
+            if (not evidence or evidence.get("group") is not None or evidence.get("startup")
+                    or evidence.get("template_only") or len(declared) != 1
+                    or evidence.get("keys") != [source] or len(evidence.get("defaults", ())) != 1
+                    or not isinstance(declared[0], list) or not declared[0]):
+                raise ValueError(f"{source}: JSON group needs an existing exact legacy scalar")
+            kind, *bounds = declared[0]
+            if not isinstance(kind, str) or evidence.get("types") != [kind]:
+                raise ValueError(f"{source}: JSON group scalar type changed")
+            value, = evidence["defaults"]
+            if not ((kind == "bool" and type(value) is bool and not bounds)
+                    or (kind in LIMITS and type(value) is int and len(bounds) == 2
+                        and all(type(n) is int for n in bounds)
+                        and 0 <= bounds[0] <= value <= bounds[1] <= LIMITS[kind])):
+                raise ValueError(f"{source}: JSON group needs a reviewed boolean or bounded unsigned scalar")
+            name = rust_setting(source).lower()
+            # Do not invent a native alias: serde camelCase must recover the selected key.
+            first, *rest = name.split("_")
+            if first + "".join(part.capitalize() for part in rest) != source:
+                raise ValueError(f"{source}: ambiguous JSON field spelling")
+            if name in {"as", "async", "await", "break", "const", "continue", "crate", "dyn", "else", "enum",
+                        "extern", "false", "fn", "for", "gen", "if", "impl", "in", "let", "loop", "match",
+                        "mod", "move", "mut", "pub", "ref", "return", "self", "static", "struct", "super",
+                        "trait", "true", "type", "unsafe", "use", "where", "while", "yield", "abstract",
+                        "become", "box", "do", "final", "macro", "override", "priv", "try", "typeof",
+                        "unsized", "virtual", "union"}:
+                raise ValueError(f"{source}: reserved JSON field spelling")
+            fields.append((name, rust_setting(source), kind, bounds))
+        result.append((group, fields))
+    return result
+
+
+def json_group_module(chosen, policy):
+    lines = []
+    for group, fields in json_group_fields(chosen, policy):
+        name = "Json" + group["name"]
+        traits = "Clone, Copy, serde::Deserialize" if group["copy"] else "serde::Deserialize"
+        deny = ", deny_unknown_fields" if group["deny_unknown"] else ""
+        lines.extend(("", f"#[derive({traits})]", f'#[serde(default, rename_all = "camelCase"{deny})]',
+                      f"pub(crate) struct {name} {{"))
+        lines.extend(f"    pub(crate) {field}: {kind}," for field, _, kind, _ in fields)
+        lines.extend(("}", "", "#[rustfmt::skip]", f"impl Default for {name} {{",
+                      "    fn default() -> Self {", "        Self {"))
+        lines.extend(f"            {field}: {constant}," for field, constant, _, _ in fields)
+        lines.extend(("        }", "    }", "}"))
+        checks = [f"({bounds[0]}..={bounds[1]}).contains(&self.{field})"
+                  for field, _, _, bounds in fields if bounds]
+        if checks:
+            lines.extend(("", "#[rustfmt::skip]", f"impl {name} {{",
+                          "    pub(crate) fn valid(&self) -> bool {", "        " + checks[0]))
+            lines.extend("            && " + check for check in checks[1:])
+            lines.extend(("    }", "}"))
+    return lines
+
+
+def render_locked_json_groups(old, before, after):
+    """Render pure native bindings of already locked literals; never extract or infer values."""
+    prior, current = check_json_group_extension(before, after)
+    if (not isinstance(old, bytes) or not old.startswith(
+            b"// Generated by scripts/port_settings.py from reviewed release defaults.\n")
+            or not old.endswith(b"\n")):
+        raise ValueError("expected the exact locked generated settings module")
+    text = old.decode("utf-8")
+    chosen = {}
+    for group in current:
+        for source in group["fields"]:
+            constant = rust_setting(source)
+            lines = re.findall(rf"(?m)^pub\(crate\) const {constant}\b[^\r\n]*$", text)
+            if len(lines) != 1:
+                raise ValueError(f"{source}: missing or ambiguous locked scalar constant")
+            match = re.fullmatch(
+                rf"pub\(crate\) const {constant}: (bool|u8|u16|u32|u64|usize) = (true|false|0|[1-9][0-9]{{0,19}});",
+                lines[0],
+            )
+            if match is None:
+                raise ValueError(f"{source}: expected an exact previously generated scalar literal")
+            kind, literal = match.groups()
+            if (kind == "bool") != (literal in ("true", "false")):
+                raise ValueError(f"{source}: invalid locked literal type")
+            value = literal == "true" if kind == "bool" else int(literal)
+            chosen[source] = dict(group=None, keys=[source], types=[kind], defaults=[value])
+    # This revalidates exact prior/current native key, declared type and reviewed bounds
+    # using the same renderer as normal original-release generation.
+    suffix = ("\n".join(json_group_module(chosen, after)) + "\n").encode()
+    base = old
+    if prior:
+        previous = ("\n".join(json_group_module(chosen, before)) + "\n").encode()
+        if not old.endswith(previous):
+            raise ValueError("locked previous JSON settings group bytes do not reproduce")
+        base = old[:-len(previous)]
+    result = base + suffix
+    if not result.startswith(old) or result == old:
+        raise ValueError("JSON setting rendering must preserve the exact old output prefix")
+    return result
+
+
 def startup_fields(chosen, bindings):
     """Validate field names, scalar conversions and finite tier-array order."""
     reserved = set("as async await become box break const continue crate do dyn else enum extern false final fn "
@@ -1302,7 +1474,7 @@ def startup_toml(chosen):
     return "\n".join(lines) + "\n"
 
 
-def module(chosen, *, startup_bindings=None, startup_template=False):
+def module(chosen, *, startup_bindings=None, startup_template=False, json_policy=None):
     if not startup_template and any(row.get("template_only") for row in chosen.values()):
         raise ValueError("template-only scalars require a startup template")
     lines = ["// Generated by scripts/port_settings.py from reviewed release defaults."]
@@ -1370,7 +1542,15 @@ def module(chosen, *, startup_bindings=None, startup_template=False):
         while '"' + marks in template:
             marks += "#"
         lines.extend(["", f'pub(crate) const STARTUP_DEFAULTS_TOML: &str = r{marks}"{template}"{marks};'])
+    if json_policy is not None:
+        lines.extend(json_group_module(chosen, json_policy))
     return ("\n".join(lines) + "\n").encode()
+
+
+def module_for_policy(chosen, policy):
+    return module(chosen, startup_bindings=policy.get("startup_bindings"),
+                  startup_template=policy.get("startup_template", False),
+                  json_policy=policy if "json_groups" in policy else None)
 
 
 def drafts(report, policy=None):
@@ -1555,8 +1735,7 @@ def main(argv=None):
         elif isinstance(policy, dict) and "provider" in policy:
             proof = provider.load(args.port)
         chosen = select(report, policy, proof=proof)
-        outputs[args.port / OUTPUT] = module(chosen, startup_bindings=policy.get("startup_bindings"),
-                                             startup_template=policy.get("startup_template", False))
+        outputs[args.port / OUTPUT] = module_for_policy(chosen, policy)
         changes = changed_files(outputs, {}, args.write)
         if args.write:
             write_files(changes)
