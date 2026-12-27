@@ -35,6 +35,8 @@ LOW_DISK_MIB = 4096
 TIGHT_DISK_MIB = 8192
 HEARTBEAT_INTERVAL_S = 5.0
 HOL_RESERVE_AGE_S = 90.0
+_WAL_INIT_LOCK = "wal-init.lock"
+_WAL_INIT_TIMEOUT_S = 30.0
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS executions (
@@ -109,15 +111,64 @@ def queue_dir(qdir=None):
     return path
 
 
+def _journal_mode(conn, *, enable_wal=False):
+    statement = "PRAGMA journal_mode=WAL" if enable_wal else "PRAGMA journal_mode"
+    cursor = conn.execute(statement)
+    try:
+        return cursor.fetchone()[0].lower()
+    finally:
+        cursor.close()
+
+
+def _ensure_wal(conn, qdir):
+    # Changing journal mode needs an exclusive SQLite lock. Simultaneous
+    # fresh producers must not all try that transition, even with busy_timeout.
+    fd = os.open(qdir / _WAL_INIT_LOCK, os.O_CREAT | os.O_RDWR | getattr(os, "O_NOFOLLOW", 0), 0o600)
+    try:
+        deadline = time.monotonic() + _WAL_INIT_TIMEOUT_S
+        while True:
+            try:
+                _try_lock(fd)
+                break
+            except BlockingIOError as exc:
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    raise TimeoutError("queue WAL initialization lock did not become available") from exc
+                time.sleep(min(0.025, remaining))
+        # Recheck after acquiring the cross-process lock. All other producers
+        # may already have observed the old mode before the first promotion.
+        if _journal_mode(conn) != "wal" and _journal_mode(conn, enable_wal=True) != "wal":
+            raise RuntimeError("queue database did not enter WAL mode")
+    finally:
+        os.close(fd)
+
+
 def connect(qdir=None):
-    conn = sqlite3.connect(str(queue_dir(qdir) / "queue.db"), timeout=30.0, isolation_level=None)
-    conn.row_factory = sqlite3.Row
-    conn.execute("PRAGMA journal_mode=WAL")
-    conn.execute("PRAGMA synchronous=NORMAL")
-    conn.execute("PRAGMA busy_timeout=15000")
-    conn.execute("PRAGMA foreign_keys=ON")
-    conn.executescript(SCHEMA)
-    return conn
+    qd = queue_dir(qdir)
+    conn = sqlite3.connect(str(qd / "queue.db"), timeout=30.0, isolation_level=None)
+    try:
+        conn.row_factory = sqlite3.Row
+        try:
+            mode = _journal_mode(conn)
+        except sqlite3.OperationalError as exc:
+            # A mode read can itself collide with the initial exclusive
+            # promotion. Synchronize that exceptional path; propagate other
+            # failures instead of silently operating in another journal mode.
+            if (getattr(exc, "sqlite_errorcode", 0) & 0xff) not in (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED):
+                raise
+            mode = None
+        # WAL is persistent. Established queues do not acquire the init lock
+        # for normal submissions, status, or worker activity.
+        if mode != "wal":
+            _ensure_wal(conn, qd)
+        conn.execute("PRAGMA synchronous=NORMAL")
+        conn.execute("PRAGMA busy_timeout=15000")
+        conn.execute("PRAGMA foreign_keys=ON")
+        conn.executescript(SCHEMA)
+        return conn
+    except BaseException:
+        conn.close()
+        raise
 
 
 def _capture_env(base_env=None):
