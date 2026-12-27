@@ -175,9 +175,13 @@ class LayoutTest(JavaFixture):
                 import net.minecraft.core.HolderLookup;
                 import net.minecraft.world.SimpleContainer;
                 public class Ordered {
-                    private final SimpleContainer inventory = new Slots(3);
-                    private class Slots extends SimpleContainer {
-                        Slots(int size) { super(size); }
+                    private final SimpleContainer inventory = new Slots(this, 3);
+                    // The released constructor witness has an owner parameter
+                    // but no captured-owner field. Make that synthetic bytecode
+                    // shape explicit rather than depend on javac's inner-class
+                    // capture optimization.
+                    private static class Slots extends SimpleContainer {
+                        Slots(Ordered owner, int size) { super(size); }
                     }
                     public void write(CompoundTag tag, HolderLookup.Provider provider, boolean sync) {
                         tag.put("contents", inventory.createTag(provider));
