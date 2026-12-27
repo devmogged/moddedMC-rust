@@ -33,7 +33,7 @@ expect ^Replaced a slot on TestClient with \[Red Stool\]$
 client hotbar_select {"slot":0}
 cmd execute if data entity TestClient {SelectedItemSlot:0}
 expect ^Test passed$
-cmd tp TestClient 4.5 150 2 0 30
+cmd tp TestClient 4.5 150 2.0 0 30
 client wait_position {"pos":[4.5,150,2],"tolerance":0.03}
 client wait_chunks
 cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:0b,id:"quark:red_stool",count:1,components:{"minecraft:custom_data":{QuarkStoolProof:9761101}}}] if block 4 150 4 minecraft:air if block 4 149 4 minecraft:smooth_stone run say QUARK_STOOL_RED_OFFER
@@ -51,7 +51,7 @@ expect ^Replaced a slot on TestClient with \[Yellow Stool\]$
 client hotbar_select {"slot":1}
 cmd execute if data entity TestClient {SelectedItemSlot:1}
 expect ^Test passed$
-cmd tp TestClient 8.5 150 2 0 30
+cmd tp TestClient 8.5 150 2.0 0 30
 client wait_position {"pos":[8.5,150,2],"tolerance":0.03}
 client wait_chunks
 cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:1b,id:"quark:yellow_stool",count:1,components:{"minecraft:custom_data":{QuarkStoolProof:9761102}}}] if block 8 150 4 minecraft:air if block 8 149 4 minecraft:smooth_stone run say QUARK_STOOL_YELLOW_OFFER
@@ -69,7 +69,7 @@ expect ^Replaced a slot on TestClient with \[Black Stool\]$
 client hotbar_select {"slot":2}
 cmd execute if data entity TestClient {SelectedItemSlot:2}
 expect ^Test passed$
-cmd tp TestClient 12.5 150 2 0 30
+cmd tp TestClient 12.5 150 2.0 0 30
 client wait_position {"pos":[12.5,150,2],"tolerance":0.03}
 client wait_chunks
 cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:2b,id:"quark:black_stool",count:1,components:{"minecraft:custom_data":{QuarkStoolProof:9761103}}}] if block 12 150 4 minecraft:air if block 12 149 4 minecraft:smooth_stone run say QUARK_STOOL_BLACK_OFFER

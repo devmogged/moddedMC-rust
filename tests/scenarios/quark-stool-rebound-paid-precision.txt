@@ -26,7 +26,7 @@ await 25 ^Replaced a slot on quarkstool with \[Red Stool\]$
 bot hotbar 0
 await 8 ^\[bot\] did: hotbar 0$
 await-cmd 25 ^Test passed$ && execute if data entity quarkstool {SelectedItemSlot:0}
-cmd tp quarkstool 4.5 150 2 0 30
+cmd tp quarkstool 4.5 150 2.0 0 30
 await 15 \[bot\] teleported to .*
 bot expect pos 4.5 150 2 within 0.03
 await 8 ^\[bot\] expect pos ok .*$
@@ -45,7 +45,7 @@ await 25 ^Replaced a slot on quarkstool with \[Yellow Stool\]$
 bot hotbar 1
 await 8 ^\[bot\] did: hotbar 1$
 await-cmd 25 ^Test passed$ && execute if data entity quarkstool {SelectedItemSlot:1}
-cmd tp quarkstool 8.5 150 2 0 30
+cmd tp quarkstool 8.5 150 2.0 0 30
 await 15 \[bot\] teleported to .*
 bot expect pos 8.5 150 2 within 0.03
 await 8 ^\[bot\] expect pos ok .*$
@@ -64,7 +64,7 @@ await 25 ^Replaced a slot on quarkstool with \[Black Stool\]$
 bot hotbar 2
 await 8 ^\[bot\] did: hotbar 2$
 await-cmd 25 ^Test passed$ && execute if data entity quarkstool {SelectedItemSlot:2}
-cmd tp quarkstool 12.5 150 2 0 30
+cmd tp quarkstool 12.5 150 2.0 0 30
 await 15 \[bot\] teleported to .*
 bot expect pos 12.5 150 2 within 0.03
 await 8 ^\[bot\] expect pos ok .*$
