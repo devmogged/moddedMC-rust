@@ -836,6 +836,13 @@ mod ingredient_tests {
 
     #[test]
     fn invalid_dockyard_ingredients_do_not_become_usable_aliases() {
+        // A malformed direct item must fail decoding, not just registry lookup.
+        assert!(
+            serde_json::from_str::<Recipe>(
+                r##"{"ingredients":[{"item":"#minecraft:white_wool"}]}"##,
+            )
+            .is_err()
+        );
         for row in [
             r#"{"item":"unknown"}"#,
             r#"{"item":"air"}"#,
@@ -854,7 +861,6 @@ mod ingredient_tests {
             r#"{"tag":"..:planks"}"#,
             r#"{"tag":":planks"}"#,
             r#"{"tag":"minecraft:"}"#,
-            r##"{"item":"#minecraft:white_wool"}"##,
         ] {
             let body = format!(r#"{{"ingredients":[{row}]}}"#);
             assert!(
