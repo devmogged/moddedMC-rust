@@ -585,7 +585,12 @@ mod tests {
             assert!(matches!(offer.pool, Pool::Common));
             assert_eq!(offer.cost, "minecraft:emerald");
             assert_eq!(
-                (offer.cost_count, offer.result_count, offer.max_uses, offer.xp),
+                (
+                    offer.cost_count,
+                    offer.result_count,
+                    offer.max_uses,
+                    offer.xp
+                ),
                 (cost, 1, uses, 1)
             );
             assert_eq!(offer.price_multiplier.to_bits(), 0.05_f32.to_bits());
@@ -594,7 +599,9 @@ mod tests {
 
     fn results(input: &str) -> Vec<&'static str> {
         let weights: Weights = serde_json::from_str(input).unwrap();
-        wandering_offers(&weights).map(|offer| offer.result).collect()
+        wandering_offers(&weights)
+            .map(|offer| offer.result)
+            .collect()
     }
 
     #[test]
