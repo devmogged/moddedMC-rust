@@ -1,7 +1,7 @@
 //! AbstractGridScreen and the Fabric item insertion and extraction strategies.
 use crate::{
-    Network, OPERATIONS, RUNTIME, Runtime, SESSIONS, Session, Stack, ViewMode, autocrafting,
-    claim_outputs,
+    Network, OPERATIONS, Opened, RUNTIME, Role, Runtime, SESSIONS, Session, Stack, ViewMode,
+    autocrafting, claim_outputs,
     item_exchange::{Change, Route},
     mixed_export::native_stack,
     notify_inserted, player_storage,
@@ -21,6 +21,183 @@ mod charged_cohort;
 mod ordinary_item_pair;
 mod relayed;
 
+/// Ordinary Auto-view gestures here use exactly one finite owned item Storage
+/// Block. Other views and provider topologies keep their existing behavior.
+fn ordinary_auto_shift_storage(net: &Network) -> Option<moddedmc_api::Pos> {
+    let [site] = net.storage_blocks.as_slice() else {
+        return None;
+    };
+    if net
+        .nodes
+        .get(site)
+        .is_none_or(|node| node.role != Role::Storage)
+        || !net.drives.is_empty()
+        || !net.external.is_empty()
+        || !net.transmitters.is_empty()
+        || !net.bridges.is_empty()
+        || !net.nodes.values().all(|node| {
+            matches!(
+                node.role,
+                Role::Controller
+                    | Role::Cable
+                    | Role::Storage
+                    | Role::Grid
+                    | Role::PatternGrid
+                    | Role::Autocrafter
+            )
+        })
+    {
+        return None;
+    }
+    Some(*site)
+}
+
+#[cfg(test)]
+mod ordinary_auto_shift_tests {
+    use super::*;
+    use crate::network::Node;
+    use moddedmc_api::Pos;
+
+    #[test]
+    fn ordinary_auto_gestures_keep_preview_and_deposit_separate() {
+        use moddedmc_api::abi::{
+            MENU_CATALOGUE_INSERT_ENTIRE, MENU_CATALOGUE_INSERT_SINGLE, MENU_CATALOGUE_PREVIEW,
+        };
+        assert!(ordinary_auto_withdraw(GhostClickKind::Pickup, 0));
+        assert!(ordinary_auto_withdraw(GhostClickKind::Pickup, 1));
+        assert!(ordinary_auto_withdraw(GhostClickKind::QuickMove, 0));
+        assert!(!ordinary_auto_withdraw(GhostClickKind::QuickMove, 1));
+        assert!(!ordinary_auto_withdraw(GhostClickKind::Pickup, MENU_CATALOGUE_PREVIEW));
+        assert_eq!(
+            auto_modified(GhostClickKind::Pickup, MENU_CATALOGUE_PREVIEW, false),
+            Some(AutoModified::Preview)
+        );
+        assert_eq!(
+            auto_modified(GhostClickKind::Pickup, MENU_CATALOGUE_INSERT_ENTIRE, true),
+            Some(AutoModified::Insert { single: false })
+        );
+        assert_eq!(
+            auto_modified(GhostClickKind::Pickup, MENU_CATALOGUE_INSERT_SINGLE, true),
+            Some(AutoModified::Insert { single: true })
+        );
+        assert_eq!(auto_modified(GhostClickKind::Pickup, MENU_CATALOGUE_PREVIEW, true), None);
+        assert_eq!(auto_modified(GhostClickKind::Pickup, MENU_CATALOGUE_INSERT_SINGLE, false), None);
+        assert_eq!(auto_modified(GhostClickKind::QuickMove, MENU_CATALOGUE_PREVIEW, false), None);
+    }
+
+    #[test]
+    fn ordinary_auto_shift_needs_one_local_owned_bank() {
+        let controller = Pos { x: 0, y: 0, z: 0 };
+        let storage = Pos { x: 1, y: 0, z: 0 };
+        let other = Pos { x: 2, y: 0, z: 0 };
+        let node = |role| Node {
+            role,
+            face: 0,
+            relay_open: false,
+            channel: None,
+        };
+        let net = Network {
+            controller,
+            nodes: [
+                (controller, node(Role::Controller)),
+                (storage, node(Role::Storage)),
+                (other, node(Role::Grid)),
+            ]
+            .into_iter()
+            .collect(),
+            drives: Vec::new(),
+            storage_blocks: vec![storage],
+            external: Vec::new(),
+            transmitters: Vec::new(),
+            bridges: Vec::new(),
+        };
+        assert_eq!(ordinary_auto_shift_storage(&net), Some(storage));
+        let mut none = net.clone();
+        none.storage_blocks.clear();
+        assert_eq!(ordinary_auto_shift_storage(&none), None);
+        let mut two = net.clone();
+        two.storage_blocks.push(other);
+        assert_eq!(ordinary_auto_shift_storage(&two), None);
+        let mut changed = net.clone();
+        changed.nodes.insert(storage, node(Role::Grid));
+        assert_eq!(ordinary_auto_shift_storage(&changed), None);
+        for role in [
+            Role::Drive,
+            Role::Interface,
+            Role::External,
+            Role::NetworkReceiver,
+            Role::NetworkTransmitter,
+            Role::Relay,
+            Role::Wireless,
+        ] {
+            let mut excluded = net.clone();
+            excluded.nodes.insert(other, node(role));
+            assert_eq!(ordinary_auto_shift_storage(&excluded), None);
+        }
+    }
+}
+
+fn ordinary_auto_network(
+    api: Runtime,
+    world: moddedmc_api::content::World<'_>,
+    session: &Session,
+) -> Option<Network> {
+    let grid = session.grid.as_ref()?;
+    if session.role != Role::Grid
+        || session.block != Role::Grid
+        || session.opened != Opened::AtBlock
+        || session.wired_grid.is_some()
+        || !matches!(grid.scope, super::StockScope::Source)
+        || grid.serial
+        || grid.preferences.view != ViewType::Autocraftable
+    {
+        return None;
+    }
+    let net = crate::graph(api, world, session.site).ok()?;
+    let site = ordinary_auto_shift_storage(&net)?;
+    let tier = crate::storage_block_tier(api, world, site)?;
+    (!tier.fluid() && !tier.unlimited()).then_some(net)
+}
+
+// This view only advertises craftable rows. Empty sample cells send no
+// modifier gesture; keeping the mask fixed also covers the next search page.
+pub(crate) fn ordinary_auto_preview_rows(
+    api: Runtime,
+    world: moddedmc_api::content::World<'_>,
+    session: &Session,
+) -> Option<u64> {
+    ordinary_auto_network(api, world, session)?;
+    Some(session.grid.as_ref()?.samples())
+}
+
+fn ordinary_auto_withdraw(kind: GhostClickKind, button: i32) -> bool {
+    matches!(
+        (kind, button),
+        (GhostClickKind::QuickMove, 0) | (GhostClickKind::Pickup, 0 | 1)
+    )
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum AutoModified {
+    Preview,
+    Insert { single: bool },
+}
+
+fn auto_modified(kind: GhostClickKind, button: i32, cursor: bool) -> Option<AutoModified> {
+    use moddedmc_api::abi::{
+        MENU_CATALOGUE_INSERT_ENTIRE, MENU_CATALOGUE_INSERT_SINGLE, MENU_CATALOGUE_PREVIEW,
+    };
+    if kind != GhostClickKind::Pickup {
+        return None;
+    }
+    match (button, cursor) {
+        (MENU_CATALOGUE_PREVIEW, false) => Some(AutoModified::Preview),
+        (MENU_CATALOGUE_INSERT_ENTIRE, true) => Some(AutoModified::Insert { single: false }),
+        (MENU_CATALOGUE_INSERT_SINGLE, true) => Some(AutoModified::Insert { single: true }),
+        _ => None,
+    }
+}
+
 fn click_inner(api: Runtime, ctx: &GhostClick<'_>, session: &Session) {
     let Some(grid) = &session.grid else { return };
     let Some(slot) = ctx.slot else { return };
@@ -34,6 +211,50 @@ fn click_inner(api: Runtime, ctx: &GhostClick<'_>, session: &Session) {
         return;
     }
 
+    let mut auto_network = None;
+    let modified = if matches!(
+        ctx.button,
+        moddedmc_api::abi::MENU_CATALOGUE_PREVIEW
+            | moddedmc_api::abi::MENU_CATALOGUE_INSERT_ENTIRE
+            | moddedmc_api::abi::MENU_CATALOGUE_INSERT_SINGLE
+    ) {
+        if ctx.player_slot.is_some() || slot >= 64 || grid.samples() & (1u64 << slot) == 0 {
+            return;
+        }
+        let Some(mode) = auto_modified(ctx.kind, ctx.button, ctx.cursor.is_some()) else {
+            return;
+        };
+        let Some(net) = ordinary_auto_network(api, ctx.world, session) else {
+            return;
+        };
+        if mode == AutoModified::Preview {
+            let Some(record) = grid.get(slot - grid.start) else {
+                return;
+            };
+            // The host routes this authenticated preview without a payment
+            // scope. Recheck the current recipe before opening the quote.
+            if !crate::craftable(api, ctx.world, &net)
+                .iter()
+                .any(|output| output.same_item(&record.sample))
+            {
+                return;
+            }
+            show_view_scoped(
+                &ctx.player,
+                ctx.world,
+                session.site,
+                session.page,
+                session.opened,
+                ViewMode::Request(autocrafting::Resource::Item(record.sample.clone()), 1),
+                session.wired_grid,
+            );
+            return;
+        }
+        auto_network = Some(net);
+        Some(mode)
+    } else {
+        None
+    };
     let gesture = if let Some(physical) = ctx.player_slot {
         if ctx.kind != GhostClickKind::QuickMove || physical >= 36 {
             return;
@@ -51,12 +272,24 @@ fn click_inner(api: Runtime, ctx: &GhostClick<'_>, session: &Session) {
         if ctx.button == CATALOGUE_SINGLE {
             return;
         }
-        Gesture::deposit(item, None, ctx.button == 1)
+        Gesture::deposit(
+            item,
+            None,
+            ctx.button == 1 || modified == Some(AutoModified::Insert { single: true }),
+        )
     } else {
         let Some(record) = grid.get(slot - grid.start) else {
             return;
         };
-        if record.total == 0 || grid.preferences.view == ViewType::Autocraftable {
+        if record.total > 0
+            && grid.preferences.view == ViewType::Autocraftable
+            && ordinary_auto_withdraw(ctx.kind, ctx.button)
+        {
+            auto_network = ordinary_auto_network(api, ctx.world, session);
+        }
+        if record.total == 0
+            || (grid.preferences.view == ViewType::Autocraftable && auto_network.is_none())
+        {
             show_view_scoped(
                 &ctx.player,
                 ctx.world,
@@ -102,6 +335,21 @@ fn click_inner(api: Runtime, ctx: &GhostClick<'_>, session: &Session) {
             direction: Direction::Withdraw { quick },
         }
     };
+    if let Some(net) = auto_network {
+        // Use the same current graph that admitted this exact ordinary route,
+        // then the unchanged item/provider and player-custody journal.
+        gesture.run(
+            Backend {
+                api,
+                world: ctx.world,
+                net: &net,
+                remote: false,
+            },
+            ctx,
+            session,
+        );
+        return;
+    }
     if let Some(route) = grid.relay() {
         if let Some((net, confirmed)) =
             crate::bridge::relayed::resolve(api, ctx.world, session.site, Some(route))
@@ -168,6 +416,16 @@ pub(super) fn dispatch(ctx: GhostClick<'_>, serial: bool) {
         return;
     }
     if !serial && session.grid.as_ref().is_some_and(|grid| grid.serial) {
+        // Modified Auto input is never forwarded to a different, deferred
+        // topology after its locally admitted view changes.
+        if matches!(
+            ctx.button,
+            moddedmc_api::abi::MENU_CATALOGUE_PREVIEW
+                | moddedmc_api::abi::MENU_CATALOGUE_INSERT_ENTIRE
+                | moddedmc_api::abi::MENU_CATALOGUE_INSERT_SINGLE
+        ) {
+            return;
+        }
         super::deferred::click(&ctx, session.site);
         return;
     }

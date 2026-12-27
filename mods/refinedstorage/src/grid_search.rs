@@ -2,7 +2,7 @@
 pub(super) mod catalogue;
 mod clicks;
 pub(super) mod deferred;
-pub(super) use clicks::click;
+pub(super) use clicks::{click, ordinary_auto_preview_rows};
 mod query;
 
 use super::{
@@ -441,8 +441,8 @@ fn matches_item(
     })
 }
 
-pub(super) fn attach(api: Runtime, player: &Player<'_>, id: u64, query: &str) {
-    native_screen::search_input(player, api.matrix_kind, id, 256, query, submit);
+pub(super) fn attach(api: Runtime, player: &Player<'_>, id: u64, query: &str) -> bool {
+    native_screen::search_input(player, api.matrix_kind, id, 256, query, submit)
 }
 
 fn submit(world: World<'_>, player: &Player<'_>, id: u64, text: &str) {

@@ -1570,6 +1570,7 @@ pub(super) fn show_view_scoped(
         text_player,
         bridge_status: bridge_status.clone(),
     };
+    let auto_preview_rows = grid_search::ordinary_auto_preview_rows(api, world, &session);
     // Changing a sample must leave the carried stack available for the next
     // cell. Only the pattern editor with unchanged controls reuses the view.
     if let Some(existing) = update {
@@ -1692,7 +1693,32 @@ pub(super) fn show_view_scoped(
         return false;
     }
     if searchable {
-        grid_search::attach(api, player, id, query);
+        let attached = grid_search::attach(api, player, id, query);
+        // Current Companion opts into both modified-input insert and preview.
+        // Only the exact ordinary local Auto view uses this binding.
+        if attached
+            && let Some(rows) = auto_preview_rows
+            && moddedmc_api::native_screen::enable_catalogue_insert(
+                player,
+                api.matrix_kind,
+                id,
+                rows,
+            )
+        {
+            // Do not retain a partially enabled view. With both current
+            // Companion capabilities this binds the exact same owner/rows.
+            if !moddedmc_api::native_screen::enable_catalogue_preview(
+                player,
+                api.matrix_kind,
+                id,
+                rows,
+            ) {
+                if let Ok(mut sessions) = SESSIONS.lock() {
+                    sessions.remove(&id);
+                }
+                return false;
+            }
+        }
         if matches!(role, Role::CraftingGrid | Role::PatternGrid) {
             api.recipe_transfers
                 .attach(player, api.matrix_kind, id, grid_transfer::submit);
