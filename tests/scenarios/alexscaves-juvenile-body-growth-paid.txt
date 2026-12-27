@@ -1,0 +1,624 @@
+# Released juvenile body proportions: genuine two Survival paid clutches, fixed native age progression and real tracking, genuine juvenile and adult cold boots. No authored Age or dimensions. The original canopy-foraging behavior is not tested here.
+# -Seed 12345
+mods target/mods/alexscaves.mmc
+start frozen
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:mob_griefing false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd gamerule minecraft:random_tick_speed 0
+cmd gamerule minecraft:advance_time false
+cmd time set midnight
+cmd forceload add 1024 1024 1055 1055
+await-cmd 45 \bJUVENILE_BODY_ARENA_LOADED$ && execute if loaded 1024 150 1024 if loaded 1039 150 1055 if loaded 1055 150 1039 if loaded 1055 150 1055 run say JUVENILE_BODY_ARENA_LOADED
+cmd fill 1024 149 1024 1055 149 1055 minecraft:smooth_stone
+cmd fill 1024 150 1024 1055 162 1055 minecraft:air
+cmd setblock 1032 149 1032 alexscaves:fern_thatch
+cmd setblock 1048 149 1032 alexscaves:fern_thatch
+cmd summon minecraft:ravager 1040.5 150 1043.5 {Tags:["body_control"],NoAI:1b,PersistenceRequired:1b}
+botstart bodykeeper
+await 25 \[bot\] joined as bodykeeper
+bot physics manual
+cmd gamemode spectator bodykeeper
+cmd tp bodykeeper 1040.5 154 1029.5 0 0
+await 15 \[bot\] teleported to .*1040\.5.*1029\.5
+cmd gamemode survival bodykeeper
+await-cmd 12 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity bodykeeper UUID
+await-cmd 12 The game time is \d+ tick\(s\)$ && time query gametime
+cmd item replace entity bodykeeper hotbar.0 with alexscaves:atlatitan_egg[minecraft:custom_data={JuvenileBody:1801}]
+cmd item replace entity bodykeeper hotbar.1 with alexscaves:relicheirus_egg[minecraft:custom_data={JuvenileBody:1802}]
+cmd tp bodykeeper 1032.5 150 1029.5 0 0
+await 15 \[bot\] teleported to .*1032\.5.*1029\.5
+bot hotbar 0
+await 8 ^\[bot\] did: hotbar 0$
+await-cmd 12 \bJUVENILE_BODY_ATL_REAL_EGG_PAYER$ && execute if entity @a[name=bodykeeper,gamemode=survival,limit=1] if data entity bodykeeper {SelectedItemSlot:0} if data entity bodykeeper Inventory[{Slot:0b,id:"alexscaves:atlatitan_egg",count:1,components:{"minecraft:custom_data":{JuvenileBody:1801}}}] if block 1032 149 1032 alexscaves:fern_thatch if block 1032 150 1032 minecraft:air unless entity @e[type=alexscaves:atlatitan] run say JUVENILE_BODY_ATL_REAL_EGG_PAYER
+bot look-at 1032.5 149.99 1032.5
+await 8 ^\[bot\] did: look-at 1032\.5 149\.99 1032\.5$
+bot use 1032 149 1032 up
+await 8 ^\[bot\] did: use 1032 149 1032 up$
+cmd tick sprint 5t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 12 \bJUVENILE_BODY_ATL_REAL_EGG_PAID$ && execute if block 1032 150 1032 alexscaves:atlatitan_egg[hatch=0,needs_player=false] unless data entity bodykeeper Inventory[{id:"alexscaves:atlatitan_egg"}] unless entity @e[type=minecraft:item] unless entity @e[type=alexscaves:atlatitan] run say JUVENILE_BODY_ATL_REAL_EGG_PAID
+cmd tp bodykeeper 1048.5 150 1029.5 0 0
+await 15 \[bot\] teleported to .*1048\.5.*1029\.5
+bot hotbar 1
+await 8 ^\[bot\] did: hotbar 1$
+await-cmd 12 \bJUVENILE_BODY_REL_REAL_EGG_PAYER$ && execute if entity @a[name=bodykeeper,gamemode=survival,limit=1] if data entity bodykeeper {SelectedItemSlot:1} if data entity bodykeeper Inventory[{Slot:1b,id:"alexscaves:relicheirus_egg",count:1,components:{"minecraft:custom_data":{JuvenileBody:1802}}}] if block 1048 149 1032 alexscaves:fern_thatch if block 1048 150 1032 minecraft:air unless entity @e[type=alexscaves:relicheirus] run say JUVENILE_BODY_REL_REAL_EGG_PAYER
+bot look-at 1048.5 149.99 1032.5
+await 8 ^\[bot\] did: look-at 1048\.5 149\.99 1032\.5$
+bot use 1048 149 1032 up
+await 8 ^\[bot\] did: use 1048 149 1032 up$
+cmd tick sprint 5t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 12 \bJUVENILE_BODY_REL_REAL_EGG_PAID$ && execute if block 1048 150 1032 alexscaves:relicheirus_egg[hatch=0,needs_player=false] unless data entity bodykeeper Inventory[{id:"alexscaves:relicheirus_egg"}] unless entity @e[type=minecraft:item] unless entity @e[type=alexscaves:relicheirus] run say JUVENILE_BODY_REL_REAL_EGG_PAID
+cmd gamemode spectator bodykeeper
+cmd tp bodykeeper 1040.5 154 1029.5 0 0
+await 15 \[bot\] teleported to .*1040\.5.*1029\.5
+await-cmd 12 The game time is \d+ tick\(s\)$ && time query gametime
+cmd gamerule minecraft:random_tick_speed 4096
+cmd tick sprint 80t
+await-all 90 \[bot\] entity dimensions (?:minecraft:)?ravager [0-9a-fA-F]{8}-(?:[0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}: 0\.7500 1\.2000 1\.0200$ && \[bot\] entity dimensions (?:minecraft:)?ravager [0-9a-fA-F]{8}-(?:[0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}: 0\.6625 1\.4750 1\.4603$ && (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+cmd gamerule minecraft:random_tick_speed 0
+await-cmd 12 The game time is \d+ tick\(s\)$ && time query gametime
+# Initial actual same-UUID body packets are collected before any operator positioning. The following NoAI and single TP per actor just isolate the naturally born body in an open arena.
+await-cmd 12 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:atlatitan]
+cmd tag @e[type=alexscaves:atlatitan,limit=1] add body_atl
+await-cmd 12 \bJUVENILE_BODY_ATL_HATCHED$ && execute if block 1032 150 1032 minecraft:air if entity @e[tag=body_atl,type=alexscaves:atlatitan,limit=1] if data entity @e[tag=body_atl,limit=1] {PersistenceRequired:1b} unless data entity bodykeeper Inventory[{id:"alexscaves:atlatitan_egg"}] unless data entity bodykeeper Inventory[{id:"alexscaves:relicheirus_egg"}] unless entity @e[type=minecraft:item] run say JUVENILE_BODY_ATL_HATCHED
+await-cmd 12 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[tag=body_atl,limit=1] UUID
+await-cmd 12 following entity data: -[1-9]\d*$ && data get entity @e[tag=body_atl,limit=1] Age
+await-cmd 12 following entity data: \[.*d,.*d,.*d\]$ && data get entity @e[tag=body_atl,limit=1] Pos
+await-cmd 12 entity data: 400(?:\.0)?f$ && data get entity @e[tag=body_atl,limit=1] Health
+cmd data merge entity @e[tag=body_atl,limit=1] {NoAI:1b}
+cmd tp @e[tag=body_atl,limit=1] 1032.5 150 1032.5 0 0
+await-cmd 12 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:relicheirus]
+cmd tag @e[type=alexscaves:relicheirus,limit=1] add body_rel
+await-cmd 12 \bJUVENILE_BODY_REL_HATCHED$ && execute if block 1048 150 1032 minecraft:air if entity @e[tag=body_rel,type=alexscaves:relicheirus,limit=1] if data entity @e[tag=body_rel,limit=1] {PersistenceRequired:1b} unless data entity bodykeeper Inventory[{id:"alexscaves:atlatitan_egg"}] unless data entity bodykeeper Inventory[{id:"alexscaves:relicheirus_egg"}] unless entity @e[type=minecraft:item] run say JUVENILE_BODY_REL_HATCHED
+await-cmd 12 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[tag=body_rel,limit=1] UUID
+await-cmd 12 following entity data: -[1-9]\d*$ && data get entity @e[tag=body_rel,limit=1] Age
+await-cmd 12 following entity data: \[.*d,.*d,.*d\]$ && data get entity @e[tag=body_rel,limit=1] Pos
+await-cmd 12 entity data: 120(?:\.0)?f$ && data get entity @e[tag=body_rel,limit=1] Health
+cmd data merge entity @e[tag=body_rel,limit=1] {NoAI:1b}
+cmd tp @e[tag=body_rel,limit=1] 1048.5 150 1032.5 0 0
+cmd tick sprint 5t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 12 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:atlatitan]
+await-cmd 12 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[tag=body_atl,limit=1] UUID
+await-cmd 12 following entity data: -[1-9]\d*$ && data get entity @e[tag=body_atl,limit=1] Age
+await-cmd 12 following entity data: \[.*d,.*d,.*d\]$ && data get entity @e[tag=body_atl,limit=1] Pos
+await-cmd 12 entity data: 400(?:\.0)?f$ && data get entity @e[tag=body_atl,limit=1] Health
+await-cmd 12 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:relicheirus]
+await-cmd 12 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[tag=body_rel,limit=1] UUID
+await-cmd 12 following entity data: -[1-9]\d*$ && data get entity @e[tag=body_rel,limit=1] Age
+await-cmd 12 following entity data: \[.*d,.*d,.*d\]$ && data get entity @e[tag=body_rel,limit=1] Pos
+await-cmd 12 entity data: 120(?:\.0)?f$ && data get entity @e[tag=body_rel,limit=1] Health
+await-cmd 12 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:ravager,tag=body_control]
+await-cmd 12 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[tag=body_control,limit=1] UUID
+await-cmd 12 following entity data: \[.*d,.*d,.*d\]$ && data get entity @e[tag=body_control,limit=1] Pos
+await-cmd 12 entity data: 100(?:\.0)?f$ && data get entity @e[tag=body_control,limit=1] Health
+await-cmd 12 \bJUVENILE_BODY_WARM_YOUNG$ && execute if block 1032 150 1032 minecraft:air if block 1048 150 1032 minecraft:air if entity @e[type=alexscaves:atlatitan,tag=body_atl,x=1032.5,y=150,z=1032.5,distance=..0.1,limit=1] if entity @e[type=alexscaves:relicheirus,tag=body_rel,x=1048.5,y=150,z=1032.5,distance=..0.1,limit=1] if data entity @e[tag=body_atl,limit=1] {NoAI:1b,PersistenceRequired:1b} if data entity @e[tag=body_rel,limit=1] {NoAI:1b,PersistenceRequired:1b} if entity @e[type=minecraft:ravager,tag=body_control,x=1040.5,y=150,z=1043.5,distance=..0.1,limit=1] unless data entity bodykeeper Inventory[{id:"alexscaves:atlatitan_egg"}] unless data entity bodykeeper Inventory[{id:"alexscaves:relicheirus_egg"}] unless entity @e[type=minecraft:item] run say JUVENILE_BODY_WARM_YOUNG
+await-cmd 12 The game time is \d+ tick\(s\)$ && time query gametime
+# Genuine normal stop and same saved world; no forged age/body or replacement actor.
+bot quit
+stop
+start frozen
+cmd forceload add 1024 1024 1055 1055
+await-cmd 45 \bJUVENILE_BODY_COLD_YOUNG_LOADED$ && execute if loaded 1024 150 1024 if loaded 1039 150 1055 if loaded 1055 150 1039 if loaded 1055 150 1055 run say JUVENILE_BODY_COLD_YOUNG_LOADED
+botstart bodykeeper
+await-all 35 \[bot\] joined as bodykeeper && \[bot\] entity dimensions (?:minecraft:)?ravager [0-9a-fA-F]{8}-(?:[0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}: 0\.7500 1\.2000 1\.0200$ && \[bot\] entity dimensions (?:minecraft:)?ravager [0-9a-fA-F]{8}-(?:[0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}: 0\.6625 1\.4750 1\.4603$
+bot physics manual
+await-cmd 12 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity bodykeeper UUID
+await-cmd 12 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 12 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:atlatitan]
+await-cmd 12 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[tag=body_atl,limit=1] UUID
+await-cmd 12 following entity data: -[1-9]\d*$ && data get entity @e[tag=body_atl,limit=1] Age
+await-cmd 12 following entity data: \[.*d,.*d,.*d\]$ && data get entity @e[tag=body_atl,limit=1] Pos
+await-cmd 12 entity data: 400(?:\.0)?f$ && data get entity @e[tag=body_atl,limit=1] Health
+await-cmd 12 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:relicheirus]
+await-cmd 12 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[tag=body_rel,limit=1] UUID
+await-cmd 12 following entity data: -[1-9]\d*$ && data get entity @e[tag=body_rel,limit=1] Age
+await-cmd 12 following entity data: \[.*d,.*d,.*d\]$ && data get entity @e[tag=body_rel,limit=1] Pos
+await-cmd 12 entity data: 120(?:\.0)?f$ && data get entity @e[tag=body_rel,limit=1] Health
+await-cmd 12 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:ravager,tag=body_control]
+await-cmd 12 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[tag=body_control,limit=1] UUID
+await-cmd 12 following entity data: \[.*d,.*d,.*d\]$ && data get entity @e[tag=body_control,limit=1] Pos
+await-cmd 12 entity data: 100(?:\.0)?f$ && data get entity @e[tag=body_control,limit=1] Health
+await-cmd 12 \bJUVENILE_BODY_COLD_YOUNG_CUSTODY$ && execute if block 1032 150 1032 minecraft:air if block 1048 150 1032 minecraft:air if entity @e[type=alexscaves:atlatitan,tag=body_atl,x=1032.5,y=150,z=1032.5,distance=..0.1,limit=1] if entity @e[type=alexscaves:relicheirus,tag=body_rel,x=1048.5,y=150,z=1032.5,distance=..0.1,limit=1] if data entity @e[tag=body_atl,limit=1] {NoAI:1b,PersistenceRequired:1b} if data entity @e[tag=body_rel,limit=1] {NoAI:1b,PersistenceRequired:1b} if entity @e[type=minecraft:ravager,tag=body_control,x=1040.5,y=150,z=1043.5,distance=..0.1,limit=1] unless data entity bodykeeper Inventory[{id:"alexscaves:atlatitan_egg"}] unless data entity bodykeeper Inventory[{id:"alexscaves:relicheirus_egg"}] unless entity @e[type=minecraft:item] run say JUVENILE_BODY_COLD_YOUNG_CUSTODY
+await-cmd 12 The game time is \d+ tick\(s\)$ && time query gametime
+# Both released kinds eat real Tree Stars. Pay 32 marked units each in Survival, observing every debit. Native age advances by the ordinary feeding rule and the same 2 real server ticks per gesture. No Age, ForcedAge, target, health, scale, or body is authored.
+cmd item replace entity bodykeeper hotbar.2 with alexscaves:tree_star[minecraft:custom_data={JuvenileBody:1803}] 32
+cmd item replace entity bodykeeper hotbar.3 with alexscaves:tree_star[minecraft:custom_data={JuvenileBody:1804}] 32
+cmd tp bodykeeper 1032.5 150 1030.5 0 0
+await 15 \[bot\] teleported to .*1032\.5.*1030\.5
+cmd gamemode survival bodykeeper
+bot hotbar 2
+await 8 ^\[bot\] did: hotbar 2$
+await-cmd 12 \bJUVENILE_BODY_ATL_REAL_FOOD_PAYER$ && execute if entity @a[name=bodykeeper,gamemode=survival,limit=1] if data entity bodykeeper {SelectedItemSlot:2} if data entity bodykeeper Inventory[{Slot:2b,id:"alexscaves:tree_star",count:32,components:{"minecraft:custom_data":{JuvenileBody:1803}}}] if entity @e[type=alexscaves:atlatitan,tag=body_atl,x=1032.5,y=150,z=1032.5,distance=..0.1,limit=1] unless entity @e[type=minecraft:item] run say JUVENILE_BODY_ATL_REAL_FOOD_PAYER
+await-cmd 12 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[tag=body_atl,limit=1] UUID
+await-cmd 12 following entity data: -[1-9]\d*$ && data get entity @e[tag=body_atl,limit=1] Age
+await-cmd 12 The game time is \d+ tick\(s\)$ && time query gametime
+bot look-at 1032.5 150.8 1032.5
+await 8 ^\[bot\] did: look-at 1032\.5 150\.8 1032\.5$
+bot expect entity-within 15 minecraft:ravager near 1032.5 150 1032.5 within 0.3 count 1
+await 20 \[bot\] expect entity ok minecraft:ravager near 1032\.5 150 1032\.5 within 0\.3 count 1 \(1 visible\)$
+bot interact minecraft:ravager 1032.5 150 1032.5 main
+await 8 ^\[bot\] did: interact minecraft:ravager 1032\.5 150 1032\.5 main$
+cmd tick sprint 2t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 12 ^Test passed$ && execute if data entity bodykeeper Inventory[{Slot:2b,id:"alexscaves:tree_star",count:31,components:{"minecraft:custom_data":{JuvenileBody:1803}}}]
+bot interact minecraft:ravager 1032.5 150 1032.5 main
+await 8 ^\[bot\] did: interact minecraft:ravager 1032\.5 150 1032\.5 main$
+cmd tick sprint 2t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 12 ^Test passed$ && execute if data entity bodykeeper Inventory[{Slot:2b,id:"alexscaves:tree_star",count:30,components:{"minecraft:custom_data":{JuvenileBody:1803}}}]
+bot interact minecraft:ravager 1032.5 150 1032.5 main
+await 8 ^\[bot\] did: interact minecraft:ravager 1032\.5 150 1032\.5 main$
+cmd tick sprint 2t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 12 ^Test passed$ && execute if data entity bodykeeper Inventory[{Slot:2b,id:"alexscaves:tree_star",count:29,components:{"minecraft:custom_data":{JuvenileBody:1803}}}]
+bot interact minecraft:ravager 1032.5 150 1032.5 main
+await 8 ^\[bot\] did: interact minecraft:ravager 1032\.5 150 1032\.5 main$
+cmd tick sprint 2t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 12 ^Test passed$ && execute if data entity bodykeeper Inventory[{Slot:2b,id:"alexscaves:tree_star",count:28,components:{"minecraft:custom_data":{JuvenileBody:1803}}}]
+bot interact minecraft:ravager 1032.5 150 1032.5 main
+await 8 ^\[bot\] did: interact minecraft:ravager 1032\.5 150 1032\.5 main$
+cmd tick sprint 2t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 12 ^Test passed$ && execute if data entity bodykeeper Inventory[{Slot:2b,id:"alexscaves:tree_star",count:27,components:{"minecraft:custom_data":{JuvenileBody:1803}}}]
+bot interact minecraft:ravager 1032.5 150 1032.5 main
+await 8 ^\[bot\] did: interact minecraft:ravager 1032\.5 150 1032\.5 main$
+cmd tick sprint 2t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 12 ^Test passed$ && execute if data entity bodykeeper Inventory[{Slot:2b,id:"alexscaves:tree_star",count:26,components:{"minecraft:custom_data":{JuvenileBody:1803}}}]
+bot interact minecraft:ravager 1032.5 150 1032.5 main
+await 8 ^\[bot\] did: interact minecraft:ravager 1032\.5 150 1032\.5 main$
+cmd tick sprint 2t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 12 ^Test passed$ && execute if data entity bodykeeper Inventory[{Slot:2b,id:"alexscaves:tree_star",count:25,components:{"minecraft:custom_data":{JuvenileBody:1803}}}]
+bot interact minecraft:ravager 1032.5 150 1032.5 main
+await 8 ^\[bot\] did: interact minecraft:ravager 1032\.5 150 1032\.5 main$
+cmd tick sprint 2t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 12 ^Test passed$ && execute if data entity bodykeeper Inventory[{Slot:2b,id:"alexscaves:tree_star",count:24,components:{"minecraft:custom_data":{JuvenileBody:1803}}}]
+await-cmd 12 following entity data: -[1-9]\d*$ && data get entity @e[tag=body_atl,limit=1] Age
+await-cmd 12 The game time is \d+ tick\(s\)$ && time query gametime
+bot interact minecraft:ravager 1032.5 150 1032.5 main
+await 8 ^\[bot\] did: interact minecraft:ravager 1032\.5 150 1032\.5 main$
+cmd tick sprint 2t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 12 ^Test passed$ && execute if data entity bodykeeper Inventory[{Slot:2b,id:"alexscaves:tree_star",count:23,components:{"minecraft:custom_data":{JuvenileBody:1803}}}]
+bot interact minecraft:ravager 1032.5 150 1032.5 main
+await 8 ^\[bot\] did: interact minecraft:ravager 1032\.5 150 1032\.5 main$
+cmd tick sprint 2t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 12 ^Test passed$ && execute if data entity bodykeeper Inventory[{Slot:2b,id:"alexscaves:tree_star",count:22,components:{"minecraft:custom_data":{JuvenileBody:1803}}}]
+bot interact minecraft:ravager 1032.5 150 1032.5 main
+await 8 ^\[bot\] did: interact minecraft:ravager 1032\.5 150 1032\.5 main$
+cmd tick sprint 2t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 12 ^Test passed$ && execute if data entity bodykeeper Inventory[{Slot:2b,id:"alexscaves:tree_star",count:21,components:{"minecraft:custom_data":{JuvenileBody:1803}}}]
+bot interact minecraft:ravager 1032.5 150 1032.5 main
+await 8 ^\[bot\] did: interact minecraft:ravager 1032\.5 150 1032\.5 main$
+cmd tick sprint 2t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 12 ^Test passed$ && execute if data entity bodykeeper Inventory[{Slot:2b,id:"alexscaves:tree_star",count:20,components:{"minecraft:custom_data":{JuvenileBody:1803}}}]
+bot interact minecraft:ravager 1032.5 150 1032.5 main
+await 8 ^\[bot\] did: interact minecraft:ravager 1032\.5 150 1032\.5 main$
+cmd tick sprint 2t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 12 ^Test passed$ && execute if data entity bodykeeper Inventory[{Slot:2b,id:"alexscaves:tree_star",count:19,components:{"minecraft:custom_data":{JuvenileBody:1803}}}]
+bot interact minecraft:ravager 1032.5 150 1032.5 main
+await 8 ^\[bot\] did: interact minecraft:ravager 1032\.5 150 1032\.5 main$
+cmd tick sprint 2t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 12 ^Test passed$ && execute if data entity bodykeeper Inventory[{Slot:2b,id:"alexscaves:tree_star",count:18,components:{"minecraft:custom_data":{JuvenileBody:1803}}}]
+bot interact minecraft:ravager 1032.5 150 1032.5 main
+await 8 ^\[bot\] did: interact minecraft:ravager 1032\.5 150 1032\.5 main$
+cmd tick sprint 2t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 12 ^Test passed$ && execute if data entity bodykeeper Inventory[{Slot:2b,id:"alexscaves:tree_star",count:17,components:{"minecraft:custom_data":{JuvenileBody:1803}}}]
+bot interact minecraft:ravager 1032.5 150 1032.5 main
+await 8 ^\[bot\] did: interact minecraft:ravager 1032\.5 150 1032\.5 main$
+cmd tick sprint 2t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 12 ^Test passed$ && execute if data entity bodykeeper Inventory[{Slot:2b,id:"alexscaves:tree_star",count:16,components:{"minecraft:custom_data":{JuvenileBody:1803}}}]
+await-cmd 12 following entity data: -[1-9]\d*$ && data get entity @e[tag=body_atl,limit=1] Age
+await-cmd 12 The game time is \d+ tick\(s\)$ && time query gametime
+bot interact minecraft:ravager 1032.5 150 1032.5 main
+await 8 ^\[bot\] did: interact minecraft:ravager 1032\.5 150 1032\.5 main$
+cmd tick sprint 2t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 12 ^Test passed$ && execute if data entity bodykeeper Inventory[{Slot:2b,id:"alexscaves:tree_star",count:15,components:{"minecraft:custom_data":{JuvenileBody:1803}}}]
+bot interact minecraft:ravager 1032.5 150 1032.5 main
+await 8 ^\[bot\] did: interact minecraft:ravager 1032\.5 150 1032\.5 main$
+cmd tick sprint 2t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 12 ^Test passed$ && execute if data entity bodykeeper Inventory[{Slot:2b,id:"alexscaves:tree_star",count:14,components:{"minecraft:custom_data":{JuvenileBody:1803}}}]
+bot interact minecraft:ravager 1032.5 150 1032.5 main
+await 8 ^\[bot\] did: interact minecraft:ravager 1032\.5 150 1032\.5 main$
+cmd tick sprint 2t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 12 ^Test passed$ && execute if data entity bodykeeper Inventory[{Slot:2b,id:"alexscaves:tree_star",count:13,components:{"minecraft:custom_data":{JuvenileBody:1803}}}]
+bot interact minecraft:ravager 1032.5 150 1032.5 main
+await 8 ^\[bot\] did: interact minecraft:ravager 1032\.5 150 1032\.5 main$
+cmd tick sprint 2t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 12 ^Test passed$ && execute if data entity bodykeeper Inventory[{Slot:2b,id:"alexscaves:tree_star",count:12,components:{"minecraft:custom_data":{JuvenileBody:1803}}}]
+bot interact minecraft:ravager 1032.5 150 1032.5 main
+await 8 ^\[bot\] did: interact minecraft:ravager 1032\.5 150 1032\.5 main$
+cmd tick sprint 2t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 12 ^Test passed$ && execute if data entity bodykeeper Inventory[{Slot:2b,id:"alexscaves:tree_star",count:11,components:{"minecraft:custom_data":{JuvenileBody:1803}}}]
+bot interact minecraft:ravager 1032.5 150 1032.5 main
+await 8 ^\[bot\] did: interact minecraft:ravager 1032\.5 150 1032\.5 main$
+cmd tick sprint 2t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 12 ^Test passed$ && execute if data entity bodykeeper Inventory[{Slot:2b,id:"alexscaves:tree_star",count:10,components:{"minecraft:custom_data":{JuvenileBody:1803}}}]
+bot interact minecraft:ravager 1032.5 150 1032.5 main
+await 8 ^\[bot\] did: interact minecraft:ravager 1032\.5 150 1032\.5 main$
+cmd tick sprint 2t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 12 ^Test passed$ && execute if data entity bodykeeper Inventory[{Slot:2b,id:"alexscaves:tree_star",count:9,components:{"minecraft:custom_data":{JuvenileBody:1803}}}]
+bot interact minecraft:ravager 1032.5 150 1032.5 main
+await 8 ^\[bot\] did: interact minecraft:ravager 1032\.5 150 1032\.5 main$
+cmd tick sprint 2t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 12 ^Test passed$ && execute if data entity bodykeeper Inventory[{Slot:2b,id:"alexscaves:tree_star",count:8,components:{"minecraft:custom_data":{JuvenileBody:1803}}}]
+await-cmd 12 following entity data: -[1-9]\d*$ && data get entity @e[tag=body_atl,limit=1] Age
+await-cmd 12 The game time is \d+ tick\(s\)$ && time query gametime
+bot interact minecraft:ravager 1032.5 150 1032.5 main
+await 8 ^\[bot\] did: interact minecraft:ravager 1032\.5 150 1032\.5 main$
+cmd tick sprint 2t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 12 ^Test passed$ && execute if data entity bodykeeper Inventory[{Slot:2b,id:"alexscaves:tree_star",count:7,components:{"minecraft:custom_data":{JuvenileBody:1803}}}]
+bot interact minecraft:ravager 1032.5 150 1032.5 main
+await 8 ^\[bot\] did: interact minecraft:ravager 1032\.5 150 1032\.5 main$
+cmd tick sprint 2t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 12 ^Test passed$ && execute if data entity bodykeeper Inventory[{Slot:2b,id:"alexscaves:tree_star",count:6,components:{"minecraft:custom_data":{JuvenileBody:1803}}}]
+bot interact minecraft:ravager 1032.5 150 1032.5 main
+await 8 ^\[bot\] did: interact minecraft:ravager 1032\.5 150 1032\.5 main$
+cmd tick sprint 2t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 12 ^Test passed$ && execute if data entity bodykeeper Inventory[{Slot:2b,id:"alexscaves:tree_star",count:5,components:{"minecraft:custom_data":{JuvenileBody:1803}}}]
+bot interact minecraft:ravager 1032.5 150 1032.5 main
+await 8 ^\[bot\] did: interact minecraft:ravager 1032\.5 150 1032\.5 main$
+cmd tick sprint 2t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 12 ^Test passed$ && execute if data entity bodykeeper Inventory[{Slot:2b,id:"alexscaves:tree_star",count:4,components:{"minecraft:custom_data":{JuvenileBody:1803}}}]
+bot interact minecraft:ravager 1032.5 150 1032.5 main
+await 8 ^\[bot\] did: interact minecraft:ravager 1032\.5 150 1032\.5 main$
+cmd tick sprint 2t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 12 ^Test passed$ && execute if data entity bodykeeper Inventory[{Slot:2b,id:"alexscaves:tree_star",count:3,components:{"minecraft:custom_data":{JuvenileBody:1803}}}]
+bot interact minecraft:ravager 1032.5 150 1032.5 main
+await 8 ^\[bot\] did: interact minecraft:ravager 1032\.5 150 1032\.5 main$
+cmd tick sprint 2t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 12 ^Test passed$ && execute if data entity bodykeeper Inventory[{Slot:2b,id:"alexscaves:tree_star",count:2,components:{"minecraft:custom_data":{JuvenileBody:1803}}}]
+bot interact minecraft:ravager 1032.5 150 1032.5 main
+await 8 ^\[bot\] did: interact minecraft:ravager 1032\.5 150 1032\.5 main$
+cmd tick sprint 2t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 12 ^Test passed$ && execute if data entity bodykeeper Inventory[{Slot:2b,id:"alexscaves:tree_star",count:1,components:{"minecraft:custom_data":{JuvenileBody:1803}}}]
+bot interact minecraft:ravager 1032.5 150 1032.5 main
+await 8 ^\[bot\] did: interact minecraft:ravager 1032\.5 150 1032\.5 main$
+cmd tick sprint 2t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 12 ^Test passed$ && execute unless data entity bodykeeper Inventory[{components:{"minecraft:custom_data":{JuvenileBody:1803}}}]
+await-cmd 12 following entity data: -[1-9]\d*$ && data get entity @e[tag=body_atl,limit=1] Age
+await-cmd 12 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 12 \bJUVENILE_BODY_ATL_FOOD_PAID$ && execute unless data entity bodykeeper Inventory[{components:{"minecraft:custom_data":{JuvenileBody:1803}}}] if entity @e[type=alexscaves:atlatitan,tag=body_atl,limit=1] unless entity @e[type=minecraft:item] run say JUVENILE_BODY_ATL_FOOD_PAID
+await-cmd 12 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[tag=body_atl,limit=1] UUID
+cmd gamemode spectator bodykeeper
+cmd tp bodykeeper 1048.5 150 1030.5 0 0
+await 15 \[bot\] teleported to .*1048\.5.*1030\.5
+cmd gamemode survival bodykeeper
+bot hotbar 3
+await 8 ^\[bot\] did: hotbar 3$
+await-cmd 12 \bJUVENILE_BODY_REL_REAL_FOOD_PAYER$ && execute if entity @a[name=bodykeeper,gamemode=survival,limit=1] if data entity bodykeeper {SelectedItemSlot:3} if data entity bodykeeper Inventory[{Slot:3b,id:"alexscaves:tree_star",count:32,components:{"minecraft:custom_data":{JuvenileBody:1804}}}] if entity @e[type=alexscaves:relicheirus,tag=body_rel,x=1048.5,y=150,z=1032.5,distance=..0.1,limit=1] unless entity @e[type=minecraft:item] run say JUVENILE_BODY_REL_REAL_FOOD_PAYER
+await-cmd 12 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[tag=body_rel,limit=1] UUID
+await-cmd 12 following entity data: -[1-9]\d*$ && data get entity @e[tag=body_rel,limit=1] Age
+await-cmd 12 The game time is \d+ tick\(s\)$ && time query gametime
+bot look-at 1048.5 151 1032.5
+await 8 ^\[bot\] did: look-at 1048\.5 151 1032\.5$
+bot expect entity-within 15 minecraft:ravager near 1048.5 150 1032.5 within 0.3 count 1
+await 20 \[bot\] expect entity ok minecraft:ravager near 1048\.5 150 1032\.5 within 0\.3 count 1 \(1 visible\)$
+bot interact minecraft:ravager 1048.5 150 1032.5 main
+await 8 ^\[bot\] did: interact minecraft:ravager 1048\.5 150 1032\.5 main$
+cmd tick sprint 2t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 12 ^Test passed$ && execute if data entity bodykeeper Inventory[{Slot:3b,id:"alexscaves:tree_star",count:31,components:{"minecraft:custom_data":{JuvenileBody:1804}}}]
+bot interact minecraft:ravager 1048.5 150 1032.5 main
+await 8 ^\[bot\] did: interact minecraft:ravager 1048\.5 150 1032\.5 main$
+cmd tick sprint 2t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 12 ^Test passed$ && execute if data entity bodykeeper Inventory[{Slot:3b,id:"alexscaves:tree_star",count:30,components:{"minecraft:custom_data":{JuvenileBody:1804}}}]
+bot interact minecraft:ravager 1048.5 150 1032.5 main
+await 8 ^\[bot\] did: interact minecraft:ravager 1048\.5 150 1032\.5 main$
+cmd tick sprint 2t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 12 ^Test passed$ && execute if data entity bodykeeper Inventory[{Slot:3b,id:"alexscaves:tree_star",count:29,components:{"minecraft:custom_data":{JuvenileBody:1804}}}]
+bot interact minecraft:ravager 1048.5 150 1032.5 main
+await 8 ^\[bot\] did: interact minecraft:ravager 1048\.5 150 1032\.5 main$
+cmd tick sprint 2t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 12 ^Test passed$ && execute if data entity bodykeeper Inventory[{Slot:3b,id:"alexscaves:tree_star",count:28,components:{"minecraft:custom_data":{JuvenileBody:1804}}}]
+bot interact minecraft:ravager 1048.5 150 1032.5 main
+await 8 ^\[bot\] did: interact minecraft:ravager 1048\.5 150 1032\.5 main$
+cmd tick sprint 2t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 12 ^Test passed$ && execute if data entity bodykeeper Inventory[{Slot:3b,id:"alexscaves:tree_star",count:27,components:{"minecraft:custom_data":{JuvenileBody:1804}}}]
+bot interact minecraft:ravager 1048.5 150 1032.5 main
+await 8 ^\[bot\] did: interact minecraft:ravager 1048\.5 150 1032\.5 main$
+cmd tick sprint 2t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 12 ^Test passed$ && execute if data entity bodykeeper Inventory[{Slot:3b,id:"alexscaves:tree_star",count:26,components:{"minecraft:custom_data":{JuvenileBody:1804}}}]
+bot interact minecraft:ravager 1048.5 150 1032.5 main
+await 8 ^\[bot\] did: interact minecraft:ravager 1048\.5 150 1032\.5 main$
+cmd tick sprint 2t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 12 ^Test passed$ && execute if data entity bodykeeper Inventory[{Slot:3b,id:"alexscaves:tree_star",count:25,components:{"minecraft:custom_data":{JuvenileBody:1804}}}]
+bot interact minecraft:ravager 1048.5 150 1032.5 main
+await 8 ^\[bot\] did: interact minecraft:ravager 1048\.5 150 1032\.5 main$
+cmd tick sprint 2t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 12 ^Test passed$ && execute if data entity bodykeeper Inventory[{Slot:3b,id:"alexscaves:tree_star",count:24,components:{"minecraft:custom_data":{JuvenileBody:1804}}}]
+await-cmd 12 following entity data: -[1-9]\d*$ && data get entity @e[tag=body_rel,limit=1] Age
+await-cmd 12 The game time is \d+ tick\(s\)$ && time query gametime
+bot interact minecraft:ravager 1048.5 150 1032.5 main
+await 8 ^\[bot\] did: interact minecraft:ravager 1048\.5 150 1032\.5 main$
+cmd tick sprint 2t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 12 ^Test passed$ && execute if data entity bodykeeper Inventory[{Slot:3b,id:"alexscaves:tree_star",count:23,components:{"minecraft:custom_data":{JuvenileBody:1804}}}]
+bot interact minecraft:ravager 1048.5 150 1032.5 main
+await 8 ^\[bot\] did: interact minecraft:ravager 1048\.5 150 1032\.5 main$
+cmd tick sprint 2t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 12 ^Test passed$ && execute if data entity bodykeeper Inventory[{Slot:3b,id:"alexscaves:tree_star",count:22,components:{"minecraft:custom_data":{JuvenileBody:1804}}}]
+bot interact minecraft:ravager 1048.5 150 1032.5 main
+await 8 ^\[bot\] did: interact minecraft:ravager 1048\.5 150 1032\.5 main$
+cmd tick sprint 2t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 12 ^Test passed$ && execute if data entity bodykeeper Inventory[{Slot:3b,id:"alexscaves:tree_star",count:21,components:{"minecraft:custom_data":{JuvenileBody:1804}}}]
+bot interact minecraft:ravager 1048.5 150 1032.5 main
+await 8 ^\[bot\] did: interact minecraft:ravager 1048\.5 150 1032\.5 main$
+cmd tick sprint 2t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 12 ^Test passed$ && execute if data entity bodykeeper Inventory[{Slot:3b,id:"alexscaves:tree_star",count:20,components:{"minecraft:custom_data":{JuvenileBody:1804}}}]
+bot interact minecraft:ravager 1048.5 150 1032.5 main
+await 8 ^\[bot\] did: interact minecraft:ravager 1048\.5 150 1032\.5 main$
+cmd tick sprint 2t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 12 ^Test passed$ && execute if data entity bodykeeper Inventory[{Slot:3b,id:"alexscaves:tree_star",count:19,components:{"minecraft:custom_data":{JuvenileBody:1804}}}]
+bot interact minecraft:ravager 1048.5 150 1032.5 main
+await 8 ^\[bot\] did: interact minecraft:ravager 1048\.5 150 1032\.5 main$
+cmd tick sprint 2t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 12 ^Test passed$ && execute if data entity bodykeeper Inventory[{Slot:3b,id:"alexscaves:tree_star",count:18,components:{"minecraft:custom_data":{JuvenileBody:1804}}}]
+bot interact minecraft:ravager 1048.5 150 1032.5 main
+await 8 ^\[bot\] did: interact minecraft:ravager 1048\.5 150 1032\.5 main$
+cmd tick sprint 2t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 12 ^Test passed$ && execute if data entity bodykeeper Inventory[{Slot:3b,id:"alexscaves:tree_star",count:17,components:{"minecraft:custom_data":{JuvenileBody:1804}}}]
+bot interact minecraft:ravager 1048.5 150 1032.5 main
+await 8 ^\[bot\] did: interact minecraft:ravager 1048\.5 150 1032\.5 main$
+cmd tick sprint 2t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 12 ^Test passed$ && execute if data entity bodykeeper Inventory[{Slot:3b,id:"alexscaves:tree_star",count:16,components:{"minecraft:custom_data":{JuvenileBody:1804}}}]
+await-cmd 12 following entity data: -[1-9]\d*$ && data get entity @e[tag=body_rel,limit=1] Age
+await-cmd 12 The game time is \d+ tick\(s\)$ && time query gametime
+bot interact minecraft:ravager 1048.5 150 1032.5 main
+await 8 ^\[bot\] did: interact minecraft:ravager 1048\.5 150 1032\.5 main$
+cmd tick sprint 2t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 12 ^Test passed$ && execute if data entity bodykeeper Inventory[{Slot:3b,id:"alexscaves:tree_star",count:15,components:{"minecraft:custom_data":{JuvenileBody:1804}}}]
+bot interact minecraft:ravager 1048.5 150 1032.5 main
+await 8 ^\[bot\] did: interact minecraft:ravager 1048\.5 150 1032\.5 main$
+cmd tick sprint 2t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 12 ^Test passed$ && execute if data entity bodykeeper Inventory[{Slot:3b,id:"alexscaves:tree_star",count:14,components:{"minecraft:custom_data":{JuvenileBody:1804}}}]
+bot interact minecraft:ravager 1048.5 150 1032.5 main
+await 8 ^\[bot\] did: interact minecraft:ravager 1048\.5 150 1032\.5 main$
+cmd tick sprint 2t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 12 ^Test passed$ && execute if data entity bodykeeper Inventory[{Slot:3b,id:"alexscaves:tree_star",count:13,components:{"minecraft:custom_data":{JuvenileBody:1804}}}]
+bot interact minecraft:ravager 1048.5 150 1032.5 main
+await 8 ^\[bot\] did: interact minecraft:ravager 1048\.5 150 1032\.5 main$
+cmd tick sprint 2t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 12 ^Test passed$ && execute if data entity bodykeeper Inventory[{Slot:3b,id:"alexscaves:tree_star",count:12,components:{"minecraft:custom_data":{JuvenileBody:1804}}}]
+bot interact minecraft:ravager 1048.5 150 1032.5 main
+await 8 ^\[bot\] did: interact minecraft:ravager 1048\.5 150 1032\.5 main$
+cmd tick sprint 2t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 12 ^Test passed$ && execute if data entity bodykeeper Inventory[{Slot:3b,id:"alexscaves:tree_star",count:11,components:{"minecraft:custom_data":{JuvenileBody:1804}}}]
+bot interact minecraft:ravager 1048.5 150 1032.5 main
+await 8 ^\[bot\] did: interact minecraft:ravager 1048\.5 150 1032\.5 main$
+cmd tick sprint 2t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 12 ^Test passed$ && execute if data entity bodykeeper Inventory[{Slot:3b,id:"alexscaves:tree_star",count:10,components:{"minecraft:custom_data":{JuvenileBody:1804}}}]
+bot interact minecraft:ravager 1048.5 150 1032.5 main
+await 8 ^\[bot\] did: interact minecraft:ravager 1048\.5 150 1032\.5 main$
+cmd tick sprint 2t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 12 ^Test passed$ && execute if data entity bodykeeper Inventory[{Slot:3b,id:"alexscaves:tree_star",count:9,components:{"minecraft:custom_data":{JuvenileBody:1804}}}]
+bot interact minecraft:ravager 1048.5 150 1032.5 main
+await 8 ^\[bot\] did: interact minecraft:ravager 1048\.5 150 1032\.5 main$
+cmd tick sprint 2t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 12 ^Test passed$ && execute if data entity bodykeeper Inventory[{Slot:3b,id:"alexscaves:tree_star",count:8,components:{"minecraft:custom_data":{JuvenileBody:1804}}}]
+await-cmd 12 following entity data: -[1-9]\d*$ && data get entity @e[tag=body_rel,limit=1] Age
+await-cmd 12 The game time is \d+ tick\(s\)$ && time query gametime
+bot interact minecraft:ravager 1048.5 150 1032.5 main
+await 8 ^\[bot\] did: interact minecraft:ravager 1048\.5 150 1032\.5 main$
+cmd tick sprint 2t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 12 ^Test passed$ && execute if data entity bodykeeper Inventory[{Slot:3b,id:"alexscaves:tree_star",count:7,components:{"minecraft:custom_data":{JuvenileBody:1804}}}]
+bot interact minecraft:ravager 1048.5 150 1032.5 main
+await 8 ^\[bot\] did: interact minecraft:ravager 1048\.5 150 1032\.5 main$
+cmd tick sprint 2t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 12 ^Test passed$ && execute if data entity bodykeeper Inventory[{Slot:3b,id:"alexscaves:tree_star",count:6,components:{"minecraft:custom_data":{JuvenileBody:1804}}}]
+bot interact minecraft:ravager 1048.5 150 1032.5 main
+await 8 ^\[bot\] did: interact minecraft:ravager 1048\.5 150 1032\.5 main$
+cmd tick sprint 2t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 12 ^Test passed$ && execute if data entity bodykeeper Inventory[{Slot:3b,id:"alexscaves:tree_star",count:5,components:{"minecraft:custom_data":{JuvenileBody:1804}}}]
+bot interact minecraft:ravager 1048.5 150 1032.5 main
+await 8 ^\[bot\] did: interact minecraft:ravager 1048\.5 150 1032\.5 main$
+cmd tick sprint 2t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 12 ^Test passed$ && execute if data entity bodykeeper Inventory[{Slot:3b,id:"alexscaves:tree_star",count:4,components:{"minecraft:custom_data":{JuvenileBody:1804}}}]
+bot interact minecraft:ravager 1048.5 150 1032.5 main
+await 8 ^\[bot\] did: interact minecraft:ravager 1048\.5 150 1032\.5 main$
+cmd tick sprint 2t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 12 ^Test passed$ && execute if data entity bodykeeper Inventory[{Slot:3b,id:"alexscaves:tree_star",count:3,components:{"minecraft:custom_data":{JuvenileBody:1804}}}]
+bot interact minecraft:ravager 1048.5 150 1032.5 main
+await 8 ^\[bot\] did: interact minecraft:ravager 1048\.5 150 1032\.5 main$
+cmd tick sprint 2t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 12 ^Test passed$ && execute if data entity bodykeeper Inventory[{Slot:3b,id:"alexscaves:tree_star",count:2,components:{"minecraft:custom_data":{JuvenileBody:1804}}}]
+bot interact minecraft:ravager 1048.5 150 1032.5 main
+await 8 ^\[bot\] did: interact minecraft:ravager 1048\.5 150 1032\.5 main$
+cmd tick sprint 2t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 12 ^Test passed$ && execute if data entity bodykeeper Inventory[{Slot:3b,id:"alexscaves:tree_star",count:1,components:{"minecraft:custom_data":{JuvenileBody:1804}}}]
+bot interact minecraft:ravager 1048.5 150 1032.5 main
+await 8 ^\[bot\] did: interact minecraft:ravager 1048\.5 150 1032\.5 main$
+cmd tick sprint 2t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 12 ^Test passed$ && execute unless data entity bodykeeper Inventory[{components:{"minecraft:custom_data":{JuvenileBody:1804}}}]
+await-cmd 12 following entity data: -[1-9]\d*$ && data get entity @e[tag=body_rel,limit=1] Age
+await-cmd 12 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 12 \bJUVENILE_BODY_REL_FOOD_PAID$ && execute unless data entity bodykeeper Inventory[{components:{"minecraft:custom_data":{JuvenileBody:1804}}}] if entity @e[type=alexscaves:relicheirus,tag=body_rel,limit=1] unless entity @e[type=minecraft:item] run say JUVENILE_BODY_REL_FOOD_PAID
+await-cmd 12 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[tag=body_rel,limit=1] UUID
+cmd gamemode spectator bodykeeper
+cmd gamemode spectator bodykeeper
+cmd tp bodykeeper 1040.5 154 1029.5 0 0
+await 15 \[bot\] teleported to .*1040\.5.*1029\.5
+await-cmd 12 following entity data: -[1-9]\d{0,2}$ && data get entity @e[tag=body_atl,limit=1] Age
+await-cmd 12 following entity data: -[1-9]\d{0,2}$ && data get entity @e[tag=body_rel,limit=1] Age
+await-cmd 12 \bJUVENILE_BODY_BOTH_FOOD_PAID_STILL_YOUNG$ && execute if entity @e[tag=body_atl,limit=1] if entity @e[tag=body_rel,limit=1] unless data entity bodykeeper Inventory[{id:"alexscaves:tree_star"}] unless data entity bodykeeper Inventory[{id:"alexscaves:atlatitan_egg"}] unless data entity bodykeeper Inventory[{id:"alexscaves:relicheirus_egg"}] unless entity @e[type=minecraft:item] run say JUVENILE_BODY_BOTH_FOOD_PAID_STILL_YOUNG
+await-cmd 12 The game time is \d+ tick\(s\)$ && time query gametime
+# Real remaining age progression, no additional food or synthetic state. The upper bound follows the existing quantized 10 percent feeding rule; both actors must reach zero solely through their real ticks.
+cmd tick sprint 1000t
+await-all 90 \[bot\] entity dimensions (?:minecraft:)?ravager [0-9a-fA-F]{8}-(?:[0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}: 5\.0000 8\.0000 6\.8000$ && \[bot\] entity dimensions (?:minecraft:)?ravager [0-9a-fA-F]{8}-(?:[0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}: 2\.6500 5\.9000 5\.8410$ && (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 12 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:atlatitan]
+await-cmd 12 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[tag=body_atl,limit=1] UUID
+await-cmd 12 following entity data: 0$ && data get entity @e[tag=body_atl,limit=1] Age
+await-cmd 12 following entity data: \[.*d,.*d,.*d\]$ && data get entity @e[tag=body_atl,limit=1] Pos
+await-cmd 12 entity data: 400(?:\.0)?f$ && data get entity @e[tag=body_atl,limit=1] Health
+await-cmd 12 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:relicheirus]
+await-cmd 12 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[tag=body_rel,limit=1] UUID
+await-cmd 12 following entity data: 0$ && data get entity @e[tag=body_rel,limit=1] Age
+await-cmd 12 following entity data: \[.*d,.*d,.*d\]$ && data get entity @e[tag=body_rel,limit=1] Pos
+await-cmd 12 entity data: 120(?:\.0)?f$ && data get entity @e[tag=body_rel,limit=1] Health
+await-cmd 12 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:ravager,tag=body_control]
+await-cmd 12 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[tag=body_control,limit=1] UUID
+await-cmd 12 following entity data: \[.*d,.*d,.*d\]$ && data get entity @e[tag=body_control,limit=1] Pos
+await-cmd 12 entity data: 100(?:\.0)?f$ && data get entity @e[tag=body_control,limit=1] Health
+await-cmd 12 \bJUVENILE_BODY_WARM_ADULT$ && execute if block 1032 150 1032 minecraft:air if block 1048 150 1032 minecraft:air if entity @e[type=alexscaves:atlatitan,tag=body_atl,x=1032.5,y=150,z=1032.5,distance=..0.1,limit=1] if entity @e[type=alexscaves:relicheirus,tag=body_rel,x=1048.5,y=150,z=1032.5,distance=..0.1,limit=1] if data entity @e[tag=body_atl,limit=1] {NoAI:1b,PersistenceRequired:1b} if data entity @e[tag=body_rel,limit=1] {NoAI:1b,PersistenceRequired:1b} if entity @e[type=minecraft:ravager,tag=body_control,x=1040.5,y=150,z=1043.5,distance=..0.1,limit=1] unless data entity bodykeeper Inventory[{id:"alexscaves:atlatitan_egg"}] unless data entity bodykeeper Inventory[{id:"alexscaves:relicheirus_egg"}] unless entity @e[type=minecraft:item] run say JUVENILE_BODY_WARM_ADULT
+await-cmd 12 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 12 \bJUVENILE_BODY_WARM_ADULT_NO_COPY$ && execute unless data entity bodykeeper Inventory[{id:"alexscaves:tree_star"}] unless data entity bodykeeper Inventory[{id:"alexscaves:atlatitan_egg"}] unless data entity bodykeeper Inventory[{id:"alexscaves:relicheirus_egg"}] unless entity @e[type=minecraft:item] run say JUVENILE_BODY_WARM_ADULT_NO_COPY
+# Genuine normal stop and same saved world; no forged age/body or replacement actor.
+bot quit
+stop
+start frozen
+cmd forceload add 1024 1024 1055 1055
+await-cmd 45 \bJUVENILE_BODY_COLD_ADULT_LOADED$ && execute if loaded 1024 150 1024 if loaded 1039 150 1055 if loaded 1055 150 1039 if loaded 1055 150 1055 run say JUVENILE_BODY_COLD_ADULT_LOADED
+botstart bodykeeper
+await-all 35 \[bot\] joined as bodykeeper && \[bot\] entity dimensions (?:minecraft:)?ravager [0-9a-fA-F]{8}-(?:[0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}: 5\.0000 8\.0000 6\.8000$ && \[bot\] entity dimensions (?:minecraft:)?ravager [0-9a-fA-F]{8}-(?:[0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}: 2\.6500 5\.9000 5\.8410$
+bot physics manual
+await-cmd 12 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity bodykeeper UUID
+await-cmd 12 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 12 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:atlatitan]
+await-cmd 12 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[tag=body_atl,limit=1] UUID
+await-cmd 12 following entity data: 0$ && data get entity @e[tag=body_atl,limit=1] Age
+await-cmd 12 following entity data: \[.*d,.*d,.*d\]$ && data get entity @e[tag=body_atl,limit=1] Pos
+await-cmd 12 entity data: 400(?:\.0)?f$ && data get entity @e[tag=body_atl,limit=1] Health
+await-cmd 12 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:relicheirus]
+await-cmd 12 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[tag=body_rel,limit=1] UUID
+await-cmd 12 following entity data: 0$ && data get entity @e[tag=body_rel,limit=1] Age
+await-cmd 12 following entity data: \[.*d,.*d,.*d\]$ && data get entity @e[tag=body_rel,limit=1] Pos
+await-cmd 12 entity data: 120(?:\.0)?f$ && data get entity @e[tag=body_rel,limit=1] Health
+await-cmd 12 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:ravager,tag=body_control]
+await-cmd 12 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[tag=body_control,limit=1] UUID
+await-cmd 12 following entity data: \[.*d,.*d,.*d\]$ && data get entity @e[tag=body_control,limit=1] Pos
+await-cmd 12 entity data: 100(?:\.0)?f$ && data get entity @e[tag=body_control,limit=1] Health
+await-cmd 12 \bJUVENILE_BODY_COLD_ADULT_CUSTODY$ && execute if block 1032 150 1032 minecraft:air if block 1048 150 1032 minecraft:air if entity @e[type=alexscaves:atlatitan,tag=body_atl,x=1032.5,y=150,z=1032.5,distance=..0.1,limit=1] if entity @e[type=alexscaves:relicheirus,tag=body_rel,x=1048.5,y=150,z=1032.5,distance=..0.1,limit=1] if data entity @e[tag=body_atl,limit=1] {NoAI:1b,PersistenceRequired:1b} if data entity @e[tag=body_rel,limit=1] {NoAI:1b,PersistenceRequired:1b} if entity @e[type=minecraft:ravager,tag=body_control,x=1040.5,y=150,z=1043.5,distance=..0.1,limit=1] unless data entity bodykeeper Inventory[{id:"alexscaves:atlatitan_egg"}] unless data entity bodykeeper Inventory[{id:"alexscaves:relicheirus_egg"}] unless entity @e[type=minecraft:item] run say JUVENILE_BODY_COLD_ADULT_CUSTODY
+await-cmd 12 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 12 \bJUVENILE_BODY_COLD_ADULT_NO_COPY$ && execute unless data entity bodykeeper Inventory[{id:"alexscaves:tree_star"}] unless data entity bodykeeper Inventory[{id:"alexscaves:atlatitan_egg"}] unless data entity bodykeeper Inventory[{id:"alexscaves:relicheirus_egg"}] unless entity @e[type=minecraft:item] run say JUVENILE_BODY_COLD_ADULT_NO_COPY
+reject (?i)panicked|trapped|failed to register
+bot quit
+stop

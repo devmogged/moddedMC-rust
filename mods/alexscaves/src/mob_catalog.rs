@@ -154,6 +154,8 @@ pub(crate) fn turn(yaw: f32, target: f32, limit: f32) -> f32 {
 
 pub(crate) fn require(content: moddedmc_api::content::Content) -> Result<(), InterfaceUnavailable> {
     crate::atlatitan::require(content)?;
+    moddedmc_api::entities::require()?
+        .require_extension(moddedmc_api::entities::EntitiesExtension::JuvenileGeometry)?;
     crate::dinosaur_breeding::require(content)?;
     crate::tremorsaurus_hunt::require()?;
     crate::tremorsaurus_taming::require()?;
@@ -187,6 +189,7 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
     crate::release_entities::register(registry)?;
     crate::atlatitan::register(registry)?;
     crate::dinosaur_breeding::register(registry)?;
+    crate::cave_eggs::register_juvenile_geometry(registry)?;
     crate::tremorsaurus_hunt::register(registry)?;
     crate::tremorsaurus_taming::register(registry)?;
     crate::pet_commands::register(registry)?;
