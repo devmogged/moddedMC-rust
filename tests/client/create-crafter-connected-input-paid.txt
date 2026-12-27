@@ -250,12 +250,12 @@ cmd data get block 685 152 688
 expect 685, 152, 688 has the following block data: \{
 cmd time query gametime
 expect The game time is \d+ tick\(s\)$
-stop
-start
+client disconnect
+restart
 cmd forceload add 680 680 695 695
 cmd execute if loaded 684 150 688 if loaded 685 150 688 if loaded 684 151 688 if loaded 685 151 688 if loaded 684 152 688 if loaded 685 152 688 run say ConnectedCrafterLoaded2
 expect \bConnectedCrafterLoaded2$
-client join
+client reconnect
 client wait_resource_pack {"required":true,"timeout_ms":90000}
 client wait_chunks
 tick 12
