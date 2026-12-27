@@ -686,6 +686,106 @@ class ReleasedLiteralStackOperands(JavaFixture):
             archive.write(self.root / name, name)
         return jar, hashlib.sha256(jar.read_bytes()).hexdigest()
 
+    def test_real_named_neo_received_stack_operands(self):
+        self.compile_fixture({
+            "net/minecraft/world/item/Item": """public class Item {
+                public static class Properties {
+                    public Properties stacksTo(int size) { return this; }
+                    public Properties setId(net.minecraft.resources.ResourceKey id) { return this; }
+                }
+                public Item(Properties props) {}
+            }""",
+            "net/minecraft/resources/Identifier": "public class Identifier {}",
+            "net/minecraft/resources/ResourceKey": """public class ResourceKey {
+                public static ResourceKey create(ResourceKey key, Identifier id) { return new ResourceKey(); }
+            }""",
+            "net/minecraft/core/registries/Registries": """import net.minecraft.resources.ResourceKey;
+                public class Registries { public static final ResourceKey ITEM = null; }
+            """,
+            "net/neoforged/neoforge/registries/DeferredItem": "public class DeferredItem<T> {}",
+            "net/neoforged/neoforge/registries/DeferredRegister": """
+                import java.util.function.Function;
+                import net.minecraft.resources.Identifier;
+                import net.minecraft.world.item.Item;
+                public class DeferredRegister<T> {
+                    public static Items createItems(String namespace) { return new Items(); }
+                    public static class Items extends DeferredRegister<Item> {
+                        public <I extends Item> DeferredItem<I> register(String path, Function<Identifier,I> factory) {
+                            return new DeferredItem<>();
+                        }
+                    }
+                }
+            """,
+            "library/ItemFlib": """import net.minecraft.world.item.Item;
+                public class ItemFlib extends Item { public ItemFlib(Properties properties) { super(properties); } }
+            """,
+            "trial/Registry": """
+                import net.minecraft.world.item.Item;
+                import net.minecraft.resources.Identifier;
+                import net.minecraft.resources.ResourceKey;
+                import net.minecraft.core.registries.Registries;
+                import net.neoforged.neoforge.registries.*;
+                import library.ItemFlib;
+                public class Registry {
+                    public static final DeferredRegister.Items ITEMS = DeferredRegister.createItems("trial");
+                    public static final DeferredRegister.Items OTHER = DeferredRegister.createItems("other");
+                    public static class NamedItems {
+                        public static final DeferredItem<Remote> FIRST =
+                            ITEMS.register("first", id -> new Remote(new Item.Properties().setId(ResourceKey.create(Registries.ITEM, id))));
+                        public static final DeferredItem<Item> SECOND =
+                            ITEMS.register("second", id -> new Remote(new Item.Properties().setId(ResourceKey.create(Registries.ITEM, id))));
+                        public static final DeferredItem<Remote> FOREIGN =
+                            OTHER.register("foreign", id -> new Remote(new Item.Properties().setId(ResourceKey.create(Registries.ITEM, id))));
+                        public static final DeferredItem<Remote> WRONG_ID =
+                            ITEMS.register("wrong_id", id -> new Remote(new Item.Properties().setId(ResourceKey.create(Registries.ITEM, new Identifier()))));
+                        public static final DeferredItem<Discarding> DISCARDED =
+                            ITEMS.register("discarded", id -> new Discarding(new Item.Properties().setId(ResourceKey.create(Registries.ITEM, id))));
+                        public static final DeferredItem<Repeated> REPEATED =
+                            ITEMS.register("repeated", id -> new Repeated(new Item.Properties().setId(ResourceKey.create(Registries.ITEM, id))));
+                    }
+                }
+                class Remote extends ItemFlib { Remote(Item.Properties properties) { super(properties.stacksTo(1)); } }
+                class Discarding extends ItemFlib { Discarding(Item.Properties properties) { super(new Item.Properties().stacksTo(1)); } }
+                class Repeated extends ItemFlib { Repeated(Item.Properties properties) { super(properties.stacksTo(1).stacksTo(1)); } }
+            """,
+        })
+        jar = self.root / "neo-literal-stack.jar"
+        with zipfile.ZipFile(jar, "w") as archive:
+            archive.writestr("META-INF/neoforge.mods.toml", '[[mods]]\nmodId="trial"\n')
+            for path in sorted((self.root / "trial").glob("*.class")):
+                archive.write(path, path.relative_to(self.root).as_posix())
+        digest = hashlib.sha256(jar.read_bytes()).hexdigest()
+
+        def row(path, item="Remote", factory_return=None):
+            return dict(dialect="neo_received_operand", owner="trial/Registry$NamedItems",
+                        registry_owner="trial/Registry", registry_field="ITEMS", path=path, field=path.upper(),
+                        item_class="trial/" + item, parent="library/ItemFlib",
+                        factory_return=factory_return or "trial/" + item)
+
+        def policy(profiles, source=digest, namespace="trial"):
+            return dict(sha256=source, namespace=namespace, profiles=profiles)
+
+        selected = dict(FIRST=row("first"), SECOND=row("second", factory_return=profile.ITEM))
+        actual = profile.released_stack_limits_module(jar, policy(selected), digest)
+        for name in (b"FIRST", b"SECOND"):
+            self.assertIn(b"pub(crate) const " + name + b"_STACK_LIMIT: i32 = 1;", actual)
+        for bad in (row("foreign"), row("wrong_id"), row("discarded", "Discarding"), row("repeated", "Repeated"),
+                    dict(row("first"), field="SECOND"), dict(row("first"), registry_field="OTHER"),
+                    dict(row("first"), parent="library/Other"), dict(row("first"), factory_return=profile.ITEM)):
+            with self.subTest(rejected=bad), self.assertRaises(ValueError):
+                profile.released_stack_limits_module(jar, policy({bad["path"].upper(): bad}), digest)
+        with self.assertRaisesRegex(ValueError, "registry root"):
+            profile.released_stack_limits_module(jar, policy(selected, namespace="other"), digest)
+        shadow = self.root / "shadow-neo-stack.jar"
+        with zipfile.ZipFile(jar) as source, zipfile.ZipFile(shadow, "w") as output:
+            for info in source.infolist():
+                output.writestr(info, source.read(info))
+            name = "library/ItemFlib.class"
+            output.write(self.root / name, name)
+        changed = hashlib.sha256(shadow.read_bytes()).hexdigest()
+        with self.assertRaisesRegex(ValueError, "shadows the reviewed item stack API"):
+            profile.released_stack_limits_module(shadow, policy(selected, changed), changed)
+
     def test_real_named_forge_literal_stack_properties(self):
         jar, digest = self.fixture()
         def row(path):

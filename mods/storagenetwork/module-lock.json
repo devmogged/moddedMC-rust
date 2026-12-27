@@ -18,12 +18,26 @@
       },
       "sha256": "ac997fb2e71e010e56ba4af8019ba200e453b5efa072cfad05624164ec0eff25"
     },
+    "catalog": {
+      "path": "src/release_item_catalog.rs",
+      "rules": {
+        "catalog-rules.json": "ee472374b69e5c513097cee3cd93432f6d0649ec240ba16c79ea5a3f599b62d1"
+      },
+      "sha256": "ad89b3039e2f97ec9f1fe0e3ffebe74c2582f1e8eab4d3f25ac5897f453fe95a"
+    },
+    "item_stack_limits": {
+      "path": "src/release_item_stack_limits.rs",
+      "rules": {
+        "item_stack_limits-rules.json": "1404507d44e07fe5cae8ac4dc647ee72d3b785b92282255fe81432b43d2c05b0"
+      },
+      "sha256": "a29c7c3753e08f0497aa652c82b1b4b85b1afee791d16f1fb0e508697d768a7d"
+    },
     "layouts": {
       "path": "src/release_layouts.rs",
       "rules": {
-        "layouts-rules.json": "5949844924fbed49f1bc93765f68b897951ea5d4b28244a767ddd3cdbaa9b61b"
+        "layouts-rules.json": "b6f032996188ce7942f27050e084f2202c3a33b010f68b61eec70fea143a7b91"
       },
-      "sha256": "e51d2f90e5f32013d6abc7774df8023dc766796f4195827e3038b7957adcc296"
+      "sha256": "e7a3fa7968291584ec1749228eb85ecfb1ff9efa000ae26a42ce60338d159a3b"
     },
     "machine_owners": {
       "path": "src/release_machine_owners.rs",

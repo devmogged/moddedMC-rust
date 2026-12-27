@@ -1815,6 +1815,8 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [x] Receiver registration and routine cable and Receiver ticket refresh use chunkLoaderRefreshTicks. The [native cross-dimension case](../tests/scenarios/storagenetwork-link-admission.txt) observes an 80-tick interval and retrieves only the admitted remote stock.
 - [x] The Network Crafting Table applies the released per-ingredient alternative cap. The [stock managed selection](../tests/client/storagenetwork-recipe-limit.txt) configures a limit of five, refuses the sixth choice without touching its three stored spruce planks, then spends one fifth-choice oak plank and pays the actual Recovery Compass. The optional JEI viewer was not needed.
 - [x] Managed recipe transfer admits ingredients from a custom datapack item tag, not only the host's compiled vanilla tags.
+- [ ] The Root, Storage Request Table, Storage Inventory, Expanded Request Table, Collection Interface and Exchange Interface have the released ordinary physical mining hardness rather than the shared native 1.5 fallback. Their pinned release constructors request `strength(0.5F)` directly or through the same-class constructor chain; effective inherited properties and real break/drop behavior remain unqualified.
+- [ ] The Network Drawer has the released ordinary mining and blast durability, with actual tool/drop and explosion controls distinct from its imprint withdrawal and Silk Touch behavior. Its pinned constructor requests `strength(5.0F, 1200.0F)`; the current native hardness remains the 1.5 fallback, and effective inherited properties and physical behavior remain unqualified.
 
 ## Small Ships
 - [x] Helm and zoom
