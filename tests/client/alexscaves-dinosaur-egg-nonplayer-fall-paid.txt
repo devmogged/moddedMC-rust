@@ -1,0 +1,1386 @@
+# Alex's Caves 2.0.2: ordinary non-player real fall-only egg trample. Released random roll, no-drop physical clutch, genuine peer alert and Zombie/mob-griefing/Trem controls. No step, player, foreign, collision, authored RNG stream or art claim.
+mods target/mods/alexscaves.mmc
+seed 12345
+area 1024 149 1024 1183 160 1039
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:random_tick_speed 0
+cmd gamerule minecraft:advance_time false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd gamerule minecraft:fall_damage true
+cmd gamerule minecraft:mob_griefing true
+cmd time set midnight
+cmd forceload add 1024 1024 1183 1039
+cmd execute if loaded 1032 149 1032 if loaded 1048 149 1032 if loaded 1064 149 1032 if loaded 1080 149 1032 if loaded 1096 149 1032 if loaded 1112 149 1032 if loaded 1128 149 1032 if loaded 1144 149 1032 if loaded 1160 149 1032 if loaded 1176 149 1032 run say EGGFALL_ALL_TEN_SETUP_CHUNKS_LOADED
+expect \bEGGFALL_ALL_TEN_SETUP_CHUNKS_LOADED$
+cmd fill 1024 149 1024 1183 149 1039 minecraft:smooth_stone
+cmd fill 1024 150 1024 1183 160 1039 minecraft:air
+cmd fill 1060 150 1027 1075 154 1027 minecraft:smooth_stone
+cmd fill 1060 150 1037 1075 154 1037 minecraft:smooth_stone
+cmd fill 1060 150 1027 1060 154 1037 minecraft:smooth_stone
+cmd fill 1075 150 1027 1075 154 1037 minecraft:smooth_stone
+cmd fill 1067 150 1027 1067 154 1037 minecraft:smooth_stone
+cmd fill 1111 150 1028 1119 154 1028 minecraft:smooth_stone
+cmd fill 1111 150 1038 1119 154 1038 minecraft:smooth_stone
+cmd fill 1111 150 1028 1111 154 1038 minecraft:smooth_stone
+cmd fill 1119 150 1028 1119 154 1038 minecraft:smooth_stone
+cmd setblock 1164 150 1032 minecraft:smooth_stone
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd gamemode survival TestClient
+cmd tp TestClient 1032.5 150 1029.5 0 0
+client wait_position {"pos":[1032.5,150,1029.5],"tolerance":0.01}
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with alexscaves:vallumraptor_egg[minecraft:custom_data={EggFallPaid:957101}] 4
+cmd item replace entity TestClient hotbar.1 with alexscaves:grottoceratops_egg[minecraft:custom_data={EggFallPaid:957102}] 1
+cmd item replace entity TestClient hotbar.2 with alexscaves:grottoceratops_egg[minecraft:custom_data={EggFallPaid:957103}] 1
+cmd item replace entity TestClient hotbar.3 with alexscaves:grottoceratops_egg[minecraft:custom_data={EggFallPaid:957104}] 1
+cmd item replace entity TestClient hotbar.4 with alexscaves:tremorzilla_egg[minecraft:custom_data={EggFallPaid:957105}] 1
+cmd item replace entity TestClient hotbar.5 with minecraft:cow_spawn_egg[minecraft:custom_data={EggFallPaid:957106}] 5
+cmd item replace entity TestClient hotbar.6 with minecraft:zombie_spawn_egg[minecraft:custom_data={EggFallPaid:957107}] 1
+cmd item replace entity TestClient hotbar.7 with alexscaves:spawn_egg_grottoceratops[minecraft:custom_data={EggFallPaid:957108}] 2
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:vallumraptor_egg",count:4,components:{"minecraft:custom_data":{EggFallPaid:957101}}}] if data entity TestClient Inventory[{Slot:1b,id:"alexscaves:grottoceratops_egg",count:1,components:{"minecraft:custom_data":{EggFallPaid:957102}}}] if data entity TestClient Inventory[{Slot:2b,id:"alexscaves:grottoceratops_egg",count:1,components:{"minecraft:custom_data":{EggFallPaid:957103}}}] if data entity TestClient Inventory[{Slot:3b,id:"alexscaves:grottoceratops_egg",count:1,components:{"minecraft:custom_data":{EggFallPaid:957104}}}] if data entity TestClient Inventory[{Slot:4b,id:"alexscaves:tremorzilla_egg",count:1,components:{"minecraft:custom_data":{EggFallPaid:957105}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:cow_spawn_egg",count:5,components:{"minecraft:custom_data":{EggFallPaid:957106}}}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:zombie_spawn_egg",count:1,components:{"minecraft:custom_data":{EggFallPaid:957107}}}] if data entity TestClient Inventory[{Slot:7b,id:"alexscaves:spawn_egg_grottoceratops",count:2,components:{"minecraft:custom_data":{EggFallPaid:957108}}}] unless entity @e[type=minecraft:cow] unless entity @e[type=alexscaves:grottoceratops] unless entity @e[type=minecraft:zombie] run say EGGFALL_ACTUAL_MARKED_SURVIVAL_FUNDS
+expect \bEGGFALL_ACTUAL_MARKED_SURVIVAL_FUNDS$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[\{.*\}\]$
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+client hotbar_select {"slot":0}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:vallumraptor_egg",count:4,components:{"minecraft:custom_data":{EggFallPaid:957101}}}] if block 1032 150 1032 minecraft:air run say EGGFALL_CLUTCH_1_PAID_PREIMAGE
+expect \bEGGFALL_CLUTCH_1_PAID_PREIMAGE$
+client look_at {"pos":[1032.5,149.99,1032.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1032,149,1032],"face":"up"}}
+client-step 1 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if block 1032 150 1032 alexscaves:vallumraptor_egg[eggs=1,hatch=0,needs_player=false] if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:vallumraptor_egg",count:3,components:{"minecraft:custom_data":{EggFallPaid:957101}}}] run say EGGFALL_CLUTCH_1_ACTUAL_PHYSICAL_PAID
+expect \bEGGFALL_CLUTCH_1_ACTUAL_PHYSICAL_PAID$
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:vallumraptor_egg",count:3,components:{"minecraft:custom_data":{EggFallPaid:957101}}}] if block 1032 150 1032 alexscaves:vallumraptor_egg[eggs=1,hatch=0,needs_player=false] run say EGGFALL_CLUTCH_2_PAID_PREIMAGE
+expect \bEGGFALL_CLUTCH_2_PAID_PREIMAGE$
+client look_at {"pos":[1032.5,150.5624,1032.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1032,150,1032],"face":"up"}}
+client-step 1 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if block 1032 150 1032 alexscaves:vallumraptor_egg[eggs=2,hatch=0,needs_player=false] if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:vallumraptor_egg",count:2,components:{"minecraft:custom_data":{EggFallPaid:957101}}}] run say EGGFALL_CLUTCH_2_ACTUAL_PHYSICAL_PAID
+expect \bEGGFALL_CLUTCH_2_ACTUAL_PHYSICAL_PAID$
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:vallumraptor_egg",count:2,components:{"minecraft:custom_data":{EggFallPaid:957101}}}] if block 1032 150 1032 alexscaves:vallumraptor_egg[eggs=2,hatch=0,needs_player=false] run say EGGFALL_CLUTCH_3_PAID_PREIMAGE
+expect \bEGGFALL_CLUTCH_3_PAID_PREIMAGE$
+client look_at {"pos":[1032.5,150.4374,1032.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1032,150,1032],"face":"up"}}
+client-step 1 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if block 1032 150 1032 alexscaves:vallumraptor_egg[eggs=3,hatch=0,needs_player=false] if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:vallumraptor_egg",count:1,components:{"minecraft:custom_data":{EggFallPaid:957101}}}] run say EGGFALL_CLUTCH_3_ACTUAL_PHYSICAL_PAID
+expect \bEGGFALL_CLUTCH_3_ACTUAL_PHYSICAL_PAID$
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:vallumraptor_egg",count:1,components:{"minecraft:custom_data":{EggFallPaid:957101}}}] if block 1032 150 1032 alexscaves:vallumraptor_egg[eggs=3,hatch=0,needs_player=false] run say EGGFALL_CLUTCH_4_PAID_PREIMAGE
+expect \bEGGFALL_CLUTCH_4_PAID_PREIMAGE$
+client look_at {"pos":[1032.5,150.4374,1032.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1032,150,1032],"face":"up"}}
+client-step 1 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if block 1032 150 1032 alexscaves:vallumraptor_egg[eggs=4,hatch=0,needs_player=false] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{EggFallPaid:957101}}}] run say EGGFALL_CLUTCH_4_ACTUAL_PHYSICAL_PAID
+expect \bEGGFALL_CLUTCH_4_ACTUAL_PHYSICAL_PAID$
+cmd tp TestClient 1064.5 150 1029.5 0 0
+client wait_position {"pos":[1064.5,150,1029.5],"tolerance":0.01}
+client wait_chunks
+client hotbar_select {"slot":1}
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"alexscaves:grottoceratops_egg",count:1,components:{"minecraft:custom_data":{EggFallPaid:957102}}}] if block 1064 150 1032 minecraft:air run say EGGFALL_BLOCK_1_PAID_PREIMAGE
+expect \bEGGFALL_BLOCK_1_PAID_PREIMAGE$
+client look_at {"pos":[1064.5,149.99,1032.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1064,149,1032],"face":"up"}}
+client-step 1 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if block 1064 150 1032 alexscaves:grottoceratops_egg[hatch=0,needs_player=false] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{EggFallPaid:957102}}}] run say EGGFALL_BLOCK_1_ACTUAL_PHYSICAL_PAID
+expect \bEGGFALL_BLOCK_1_ACTUAL_PHYSICAL_PAID$
+cmd tp TestClient 1096.5 150 1029.5 0 0
+client wait_position {"pos":[1096.5,150,1029.5],"tolerance":0.01}
+client wait_chunks
+client hotbar_select {"slot":2}
+cmd execute if data entity TestClient Inventory[{Slot:2b,id:"alexscaves:grottoceratops_egg",count:1,components:{"minecraft:custom_data":{EggFallPaid:957103}}}] if block 1096 150 1032 minecraft:air run say EGGFALL_BLOCK_2_PAID_PREIMAGE
+expect \bEGGFALL_BLOCK_2_PAID_PREIMAGE$
+client look_at {"pos":[1096.5,149.99,1032.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1096,149,1032],"face":"up"}}
+client-step 1 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if block 1096 150 1032 alexscaves:grottoceratops_egg[hatch=0,needs_player=false] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{EggFallPaid:957103}}}] run say EGGFALL_BLOCK_2_ACTUAL_PHYSICAL_PAID
+expect \bEGGFALL_BLOCK_2_ACTUAL_PHYSICAL_PAID$
+cmd tp TestClient 1128.5 150 1029.5 0 0
+client wait_position {"pos":[1128.5,150,1029.5],"tolerance":0.01}
+client wait_chunks
+client hotbar_select {"slot":3}
+cmd execute if data entity TestClient Inventory[{Slot:3b,id:"alexscaves:grottoceratops_egg",count:1,components:{"minecraft:custom_data":{EggFallPaid:957104}}}] if block 1128 150 1032 minecraft:air run say EGGFALL_BLOCK_3_PAID_PREIMAGE
+expect \bEGGFALL_BLOCK_3_PAID_PREIMAGE$
+client look_at {"pos":[1128.5,149.99,1032.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1128,149,1032],"face":"up"}}
+client-step 1 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if block 1128 150 1032 alexscaves:grottoceratops_egg[hatch=0,needs_player=false] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{EggFallPaid:957104}}}] run say EGGFALL_BLOCK_3_ACTUAL_PHYSICAL_PAID
+expect \bEGGFALL_BLOCK_3_ACTUAL_PHYSICAL_PAID$
+cmd tp TestClient 1160.5 150 1029.5 0 0
+client wait_position {"pos":[1160.5,150,1029.5],"tolerance":0.01}
+client wait_chunks
+client hotbar_select {"slot":4}
+cmd execute if data entity TestClient Inventory[{Slot:4b,id:"alexscaves:tremorzilla_egg",count:1,components:{"minecraft:custom_data":{EggFallPaid:957105}}}] if block 1160 150 1032 minecraft:air run say EGGFALL_BLOCK_4_PAID_PREIMAGE
+expect \bEGGFALL_BLOCK_4_PAID_PREIMAGE$
+client look_at {"pos":[1160.5,149.99,1032.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1160,149,1032],"face":"up"}}
+client-step 1 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if block 1160 150 1032 alexscaves:tremorzilla_egg[hatch=0,needs_player=false] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{EggFallPaid:957105}}}] run say EGGFALL_BLOCK_4_ACTUAL_PHYSICAL_PAID
+expect \bEGGFALL_BLOCK_4_ACTUAL_PHYSICAL_PAID$
+cmd tp TestClient 1032.5 150 1025.5 0 0
+client wait_position {"pos":[1032.5,150,1025.5],"tolerance":0.01}
+client wait_chunks
+client hotbar_select {"slot":5}
+cmd execute if data entity TestClient Inventory[{Slot:5b,id:"minecraft:cow_spawn_egg",count:5,components:{"minecraft:custom_data":{EggFallPaid:957106}}}] unless entity @e[type=minecraft:cow,tag=!eggfall_known] if block 1032 150 1028 minecraft:air run say EGGFALL_EGGFALL_A_EGG_PREIMAGE
+expect \bEGGFALL_EGGFALL_A_EGG_PREIMAGE$
+client look_at {"pos":[1032.5,149.99,1028.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1032,149,1028],"face":"up"}}
+client-step 1 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if entity @e[type=minecraft:cow,tag=!eggfall_known]
+expect ^Test passed\. Count: 1$
+cmd tag @e[type=minecraft:cow,tag=!eggfall_known,limit=1] add eggfall_a
+cmd tag @e[type=minecraft:cow,tag=eggfall_a,limit=1] add eggfall_known
+cmd data merge entity @e[type=minecraft:cow,tag=eggfall_a,limit=1] {PersistenceRequired:1b,NoAI:1b}
+cmd execute if entity @e[type=minecraft:cow,tag=eggfall_a,limit=1] if data entity @e[type=minecraft:cow,tag=eggfall_a,limit=1] {Health:10f,DeathTime:0s} if data entity TestClient Inventory[{Slot:5b,id:"minecraft:cow_spawn_egg",count:4,components:{"minecraft:custom_data":{EggFallPaid:957106}}}] unless entity @e[type=minecraft:cow,tag=!eggfall_known] run say EGGFALL_EGGFALL_A_MARK_SPENT_ACTUAL_ACTOR
+expect \bEGGFALL_EGGFALL_A_MARK_SPENT_ACTUAL_ACTOR$
+cmd data get entity @e[type=minecraft:cow,tag=eggfall_a,limit=1]
+expect Cow has the following entity data: \{.*\bTags: \[[^\]]*"eggfall_a"[^\]]*\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$
+cmd tp TestClient 1064.5 150 1028.5 0 0
+client wait_position {"pos":[1064.5,150,1028.5],"tolerance":0.01}
+client wait_chunks
+client hotbar_select {"slot":5}
+cmd execute if data entity TestClient Inventory[{Slot:5b,id:"minecraft:cow_spawn_egg",count:4,components:{"minecraft:custom_data":{EggFallPaid:957106}}}] unless entity @e[type=minecraft:cow,tag=!eggfall_known] if block 1064 150 1030 minecraft:air run say EGGFALL_EGGFALL_B_EGG_PREIMAGE
+expect \bEGGFALL_EGGFALL_B_EGG_PREIMAGE$
+client look_at {"pos":[1064.5,149.99,1030.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1064,149,1030],"face":"up"}}
+client-step 1 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if entity @e[type=minecraft:cow,tag=!eggfall_known]
+expect ^Test passed\. Count: 1$
+cmd tag @e[type=minecraft:cow,tag=!eggfall_known,limit=1] add eggfall_b
+cmd tag @e[type=minecraft:cow,tag=eggfall_b,limit=1] add eggfall_known
+cmd data merge entity @e[type=minecraft:cow,tag=eggfall_b,limit=1] {PersistenceRequired:1b,NoAI:1b}
+cmd execute if entity @e[type=minecraft:cow,tag=eggfall_b,limit=1] if data entity @e[type=minecraft:cow,tag=eggfall_b,limit=1] {Health:10f,DeathTime:0s} if data entity TestClient Inventory[{Slot:5b,id:"minecraft:cow_spawn_egg",count:3,components:{"minecraft:custom_data":{EggFallPaid:957106}}}] unless entity @e[type=minecraft:cow,tag=!eggfall_known] run say EGGFALL_EGGFALL_B_MARK_SPENT_ACTUAL_ACTOR
+expect \bEGGFALL_EGGFALL_B_MARK_SPENT_ACTUAL_ACTOR$
+cmd data get entity @e[type=minecraft:cow,tag=eggfall_b,limit=1]
+expect Cow has the following entity data: \{.*\bTags: \[[^\]]*"eggfall_b"[^\]]*\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$
+cmd tp TestClient 1096.5 150 1025.5 0 0
+client wait_position {"pos":[1096.5,150,1025.5],"tolerance":0.01}
+client wait_chunks
+client hotbar_select {"slot":5}
+cmd execute if data entity TestClient Inventory[{Slot:5b,id:"minecraft:cow_spawn_egg",count:3,components:{"minecraft:custom_data":{EggFallPaid:957106}}}] unless entity @e[type=minecraft:cow,tag=!eggfall_known] if block 1096 150 1028 minecraft:air run say EGGFALL_EGGFALL_C_EGG_PREIMAGE
+expect \bEGGFALL_EGGFALL_C_EGG_PREIMAGE$
+client look_at {"pos":[1096.5,149.99,1028.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1096,149,1028],"face":"up"}}
+client-step 1 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if entity @e[type=minecraft:cow,tag=!eggfall_known]
+expect ^Test passed\. Count: 1$
+cmd tag @e[type=minecraft:cow,tag=!eggfall_known,limit=1] add eggfall_c
+cmd tag @e[type=minecraft:cow,tag=eggfall_c,limit=1] add eggfall_known
+cmd data merge entity @e[type=minecraft:cow,tag=eggfall_c,limit=1] {PersistenceRequired:1b,NoAI:1b}
+cmd execute if entity @e[type=minecraft:cow,tag=eggfall_c,limit=1] if data entity @e[type=minecraft:cow,tag=eggfall_c,limit=1] {Health:10f,DeathTime:0s} if data entity TestClient Inventory[{Slot:5b,id:"minecraft:cow_spawn_egg",count:2,components:{"minecraft:custom_data":{EggFallPaid:957106}}}] unless entity @e[type=minecraft:cow,tag=!eggfall_known] run say EGGFALL_EGGFALL_C_MARK_SPENT_ACTUAL_ACTOR
+expect \bEGGFALL_EGGFALL_C_MARK_SPENT_ACTUAL_ACTOR$
+cmd data get entity @e[type=minecraft:cow,tag=eggfall_c,limit=1]
+expect Cow has the following entity data: \{.*\bTags: \[[^\]]*"eggfall_c"[^\]]*\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$
+cmd tp TestClient 1160.5 150 1025.5 0 0
+client wait_position {"pos":[1160.5,150,1025.5],"tolerance":0.01}
+client wait_chunks
+client hotbar_select {"slot":5}
+cmd execute if data entity TestClient Inventory[{Slot:5b,id:"minecraft:cow_spawn_egg",count:2,components:{"minecraft:custom_data":{EggFallPaid:957106}}}] unless entity @e[type=minecraft:cow,tag=!eggfall_known] if block 1160 150 1028 minecraft:air run say EGGFALL_EGGFALL_TREM_EGG_PREIMAGE
+expect \bEGGFALL_EGGFALL_TREM_EGG_PREIMAGE$
+client look_at {"pos":[1160.5,149.99,1028.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1160,149,1028],"face":"up"}}
+client-step 1 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if entity @e[type=minecraft:cow,tag=!eggfall_known]
+expect ^Test passed\. Count: 1$
+cmd tag @e[type=minecraft:cow,tag=!eggfall_known,limit=1] add eggfall_trem
+cmd tag @e[type=minecraft:cow,tag=eggfall_trem,limit=1] add eggfall_known
+cmd data merge entity @e[type=minecraft:cow,tag=eggfall_trem,limit=1] {PersistenceRequired:1b,NoAI:1b}
+cmd execute if entity @e[type=minecraft:cow,tag=eggfall_trem,limit=1] if data entity @e[type=minecraft:cow,tag=eggfall_trem,limit=1] {Health:10f,DeathTime:0s} if data entity TestClient Inventory[{Slot:5b,id:"minecraft:cow_spawn_egg",count:1,components:{"minecraft:custom_data":{EggFallPaid:957106}}}] unless entity @e[type=minecraft:cow,tag=!eggfall_known] run say EGGFALL_EGGFALL_TREM_MARK_SPENT_ACTUAL_ACTOR
+expect \bEGGFALL_EGGFALL_TREM_MARK_SPENT_ACTUAL_ACTOR$
+cmd data get entity @e[type=minecraft:cow,tag=eggfall_trem,limit=1]
+expect Cow has the following entity data: \{.*\bTags: \[[^\]]*"eggfall_trem"[^\]]*\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$
+cmd tp TestClient 1164.5 150 1025.5 0 0
+client wait_position {"pos":[1164.5,150,1025.5],"tolerance":0.01}
+client wait_chunks
+client hotbar_select {"slot":5}
+cmd execute if data entity TestClient Inventory[{Slot:5b,id:"minecraft:cow_spawn_egg",count:1,components:{"minecraft:custom_data":{EggFallPaid:957106}}}] unless entity @e[type=minecraft:cow,tag=!eggfall_known] if block 1164 150 1028 minecraft:air run say EGGFALL_EGGFALL_STONE_EGG_PREIMAGE
+expect \bEGGFALL_EGGFALL_STONE_EGG_PREIMAGE$
+client look_at {"pos":[1164.5,149.99,1028.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1164,149,1028],"face":"up"}}
+client-step 1 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if entity @e[type=minecraft:cow,tag=!eggfall_known]
+expect ^Test passed\. Count: 1$
+cmd tag @e[type=minecraft:cow,tag=!eggfall_known,limit=1] add eggfall_stone
+cmd tag @e[type=minecraft:cow,tag=eggfall_stone,limit=1] add eggfall_known
+cmd data merge entity @e[type=minecraft:cow,tag=eggfall_stone,limit=1] {PersistenceRequired:1b,NoAI:1b}
+cmd execute if entity @e[type=minecraft:cow,tag=eggfall_stone,limit=1] if data entity @e[type=minecraft:cow,tag=eggfall_stone,limit=1] {Health:10f,DeathTime:0s} unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{EggFallPaid:957106}}}] unless entity @e[type=minecraft:cow,tag=!eggfall_known] run say EGGFALL_EGGFALL_STONE_MARK_SPENT_ACTUAL_ACTOR
+expect \bEGGFALL_EGGFALL_STONE_MARK_SPENT_ACTUAL_ACTOR$
+cmd data get entity @e[type=minecraft:cow,tag=eggfall_stone,limit=1]
+expect Cow has the following entity data: \{.*\bTags: \[[^\]]*"eggfall_stone"[^\]]*\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$
+cmd tp TestClient 1128.5 150 1025.5 0 0
+client wait_position {"pos":[1128.5,150,1025.5],"tolerance":0.01}
+client wait_chunks
+client hotbar_select {"slot":6}
+cmd execute if data entity TestClient Inventory[{Slot:6b,id:"minecraft:zombie_spawn_egg",count:1,components:{"minecraft:custom_data":{EggFallPaid:957107}}}] unless entity @e[type=minecraft:zombie,tag=!eggfall_known] if block 1128 150 1028 minecraft:air run say EGGFALL_EGGFALL_ZOMBIE_EGG_PREIMAGE
+expect \bEGGFALL_EGGFALL_ZOMBIE_EGG_PREIMAGE$
+client look_at {"pos":[1128.5,149.99,1028.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1128,149,1028],"face":"up"}}
+client-step 1 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if entity @e[type=minecraft:zombie,tag=!eggfall_known]
+expect ^Test passed\. Count: 1$
+cmd tag @e[type=minecraft:zombie,tag=!eggfall_known,limit=1] add eggfall_zombie
+cmd tag @e[type=minecraft:zombie,tag=eggfall_zombie,limit=1] add eggfall_known
+cmd data merge entity @e[type=minecraft:zombie,tag=eggfall_zombie,limit=1] {PersistenceRequired:1b,NoAI:1b}
+cmd execute if entity @e[type=minecraft:zombie,tag=eggfall_zombie,limit=1] if data entity @e[type=minecraft:zombie,tag=eggfall_zombie,limit=1] {Health:20f,DeathTime:0s} unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{EggFallPaid:957107}}}] unless entity @e[type=minecraft:zombie,tag=!eggfall_known] run say EGGFALL_EGGFALL_ZOMBIE_MARK_SPENT_ACTUAL_ACTOR
+expect \bEGGFALL_EGGFALL_ZOMBIE_MARK_SPENT_ACTUAL_ACTOR$
+cmd data get entity @e[type=minecraft:zombie,tag=eggfall_zombie,limit=1]
+expect Zombie has the following entity data: \{.*\bTags: \[[^\]]*"eggfall_zombie"[^\]]*\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$
+cmd tp TestClient 1071.5 150 1030.5 0 0
+client wait_position {"pos":[1071.5,150,1030.5],"tolerance":0.01}
+client wait_chunks
+client hotbar_select {"slot":7}
+cmd execute if data entity TestClient Inventory[{Slot:7b,id:"alexscaves:spawn_egg_grottoceratops",count:2,components:{"minecraft:custom_data":{EggFallPaid:957108}}}] unless entity @e[type=alexscaves:grottoceratops,tag=!eggfall_known] if block 1071 150 1033 minecraft:air run say EGGFALL_EGGFALL_DEFENDER_EGG_PREIMAGE
+expect \bEGGFALL_EGGFALL_DEFENDER_EGG_PREIMAGE$
+client look_at {"pos":[1071.5,149.99,1033.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1071,149,1033],"face":"up"}}
+client-step 1 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if entity @e[type=alexscaves:grottoceratops,tag=!eggfall_known]
+expect ^Test passed\. Count: 1$
+cmd tag @e[type=alexscaves:grottoceratops,tag=!eggfall_known,limit=1] add eggfall_defender
+cmd tag @e[type=alexscaves:grottoceratops,tag=eggfall_defender,limit=1] add eggfall_known
+cmd data merge entity @e[type=alexscaves:grottoceratops,tag=eggfall_defender,limit=1] {PersistenceRequired:1b}
+cmd execute if entity @e[type=alexscaves:grottoceratops,tag=eggfall_defender,limit=1] if data entity @e[type=alexscaves:grottoceratops,tag=eggfall_defender,limit=1] {Health:50f,DeathTime:0s} if data entity TestClient Inventory[{Slot:7b,id:"alexscaves:spawn_egg_grottoceratops",count:1,components:{"minecraft:custom_data":{EggFallPaid:957108}}}] unless entity @e[type=alexscaves:grottoceratops,tag=!eggfall_known] run say EGGFALL_EGGFALL_DEFENDER_MARK_SPENT_ACTUAL_ACTOR
+expect \bEGGFALL_EGGFALL_DEFENDER_MARK_SPENT_ACTUAL_ACTOR$
+cmd data get entity @e[type=alexscaves:grottoceratops,tag=eggfall_defender,limit=1]
+expect (?:Ravager|Grottoceratops) has the following entity data: \{.*\bTags: \[[^\]]*"eggfall_defender"[^\]]*\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$
+cmd tp TestClient 1115.5 150 1030.5 0 0
+client wait_position {"pos":[1115.5,150,1030.5],"tolerance":0.01}
+client wait_chunks
+client hotbar_select {"slot":7}
+cmd execute if data entity TestClient Inventory[{Slot:7b,id:"alexscaves:spawn_egg_grottoceratops",count:1,components:{"minecraft:custom_data":{EggFallPaid:957108}}}] unless entity @e[type=alexscaves:grottoceratops,tag=!eggfall_known] if block 1115 150 1033 minecraft:air run say EGGFALL_EGGFALL_FAR_DEFENDER_EGG_PREIMAGE
+expect \bEGGFALL_EGGFALL_FAR_DEFENDER_EGG_PREIMAGE$
+client look_at {"pos":[1115.5,149.99,1033.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1115,149,1033],"face":"up"}}
+client-step 1 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if entity @e[type=alexscaves:grottoceratops,tag=!eggfall_known]
+expect ^Test passed\. Count: 1$
+cmd tag @e[type=alexscaves:grottoceratops,tag=!eggfall_known,limit=1] add eggfall_far_defender
+cmd tag @e[type=alexscaves:grottoceratops,tag=eggfall_far_defender,limit=1] add eggfall_known
+cmd data merge entity @e[type=alexscaves:grottoceratops,tag=eggfall_far_defender,limit=1] {PersistenceRequired:1b}
+cmd execute if entity @e[type=alexscaves:grottoceratops,tag=eggfall_far_defender,limit=1] if data entity @e[type=alexscaves:grottoceratops,tag=eggfall_far_defender,limit=1] {Health:50f,DeathTime:0s} unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{EggFallPaid:957108}}}] unless entity @e[type=alexscaves:grottoceratops,tag=!eggfall_known] run say EGGFALL_EGGFALL_FAR_DEFENDER_MARK_SPENT_ACTUAL_ACTOR
+expect \bEGGFALL_EGGFALL_FAR_DEFENDER_MARK_SPENT_ACTUAL_ACTOR$
+cmd data get entity @e[type=alexscaves:grottoceratops,tag=eggfall_far_defender,limit=1]
+expect (?:Ravager|Grottoceratops) has the following entity data: \{.*\bTags: \[[^\]]*"eggfall_far_defender"[^\]]*\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$
+cmd tp TestClient 1025.5 150 1025.5 0 0
+client wait_position {"pos":[1025.5,150,1025.5],"tolerance":0.01}
+client wait_chunks
+cmd execute unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{EggFallPaid:957101}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{EggFallPaid:957102}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{EggFallPaid:957103}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{EggFallPaid:957104}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{EggFallPaid:957105}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{EggFallPaid:957106}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{EggFallPaid:957107}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{EggFallPaid:957108}}}] if entity @e[type=minecraft:cow,tag=eggfall_a,limit=1] if entity @e[type=minecraft:cow,tag=eggfall_b,limit=1] if entity @e[type=minecraft:cow,tag=eggfall_c,limit=1] if entity @e[type=minecraft:cow,tag=eggfall_trem,limit=1] if entity @e[type=minecraft:cow,tag=eggfall_stone,limit=1] if entity @e[type=minecraft:zombie,tag=eggfall_zombie,limit=1] if entity @e[type=alexscaves:grottoceratops,tag=eggfall_defender,limit=1] if entity @e[type=alexscaves:grottoceratops,tag=eggfall_far_defender,limit=1] if block 1032 150 1032 alexscaves:vallumraptor_egg[eggs=4,hatch=0,needs_player=false] if block 1064 150 1032 alexscaves:grottoceratops_egg[hatch=0,needs_player=false] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:vallumraptor_egg"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:grottoceratops_egg"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:tremorzilla_egg"}}] run say EGGFALL_ALL_PAID_ACTORS_AND_BLOCKS_BEFORE_FALL
+expect \bEGGFALL_ALL_PAID_ACTORS_AND_BLOCKS_BEFORE_FALL$
+cmd moddedmc goals alexscaves:grottoceratops
+expect goals alexscaves:grottoceratops id=\d+ at=(?:106[89]|107[0-4]),150,(?:102[89]|103[0-6]) last=-?[0-9.eE+]+,-?[0-9.eE+]+,-?[0-9.eE+]+ wanted=(?:true|false) running=\[(?:(?:find_water|swim|random_swimming|wander|follow_parent|breed|tempt|panic|baby_panic|look_at|look_around|custom:3754181481852685236)(?:,(?:find_water|swim|random_swimming|wander|follow_parent|breed|tempt|panic|baby_panic|look_at|look_around|custom:3754181481852685236))*)?\] grounded=(?:true|false) navigating=(?:true|false) destination=(?:none|-?\d+,-?\d+,-?\d+)$
+cmd moddedmc goals alexscaves:grottoceratops
+expect goals alexscaves:grottoceratops id=\d+ at=111[2-8],150,(?:1029|103[0-7]) last=-?[0-9.eE+]+,-?[0-9.eE+]+,-?[0-9.eE+]+ wanted=(?:true|false) running=\[(?:(?:find_water|swim|random_swimming|wander|follow_parent|breed|tempt|panic|baby_panic|look_at|look_around|custom:3754181481852685236)(?:,(?:find_water|swim|random_swimming|wander|follow_parent|breed|tempt|panic|baby_panic|look_at|look_around|custom:3754181481852685236))*)?\] grounded=(?:true|false) navigating=(?:true|false) destination=(?:none|-?\d+,-?\d+,-?\d+)$
+cmd scoreboard objectives add eggfall_observer dummy
+cmd scoreboard players set #prior eggfall_observer 4
+cmd scoreboard players set #cow_hurt eggfall_observer 0
+cmd tp @e[type=minecraft:cow,tag=eggfall_a,limit=1] 1032.5 152.5 1032.5
+cmd data get entity @e[type=minecraft:cow,tag=eggfall_a,limit=1] Pos
+expect Cow has the following entity data: \[1032\.5d,\s*152\.5(?:\.0)?d,\s*1032\.5d\]$
+tick 3
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if entity @e[type=minecraft:cow,tag=eggfall_a,limit=1] if data entity @e[type=minecraft:cow,tag=eggfall_a,limit=1] {OnGround:0b,Health:10f} run say EGGFALL_A_01_REAL_AIRBORNE
+expect \bEGGFALL_A_01_REAL_AIRBORNE$
+cmd data get entity @e[type=minecraft:cow,tag=eggfall_a,limit=1]
+expect Cow has the following entity data: \{.*\bTags: \[[^\]]*"eggfall_a"[^\]]*\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$
+tick 11
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if data entity @e[type=minecraft:cow,tag=eggfall_a,limit=1] {Health:10f,OnGround:1b,DeathTime:0s} unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:vallumraptor_egg"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:grottoceratops_egg"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:tremorzilla_egg"}}] run say EGGFALL_A_01_ACTUAL_LANDED
+expect \bEGGFALL_A_01_ACTUAL_LANDED$
+cmd data get entity @e[type=minecraft:cow,tag=eggfall_a,limit=1]
+expect Cow has the following entity data: \{.*\bTags: \[[^\]]*"eggfall_a"[^\]]*\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$
+cmd execute if block 1032 150 1032 alexscaves:vallumraptor_egg[eggs=4,hatch=0,needs_player=false] run say EGGFALL_CLUTCH_SAMPLE_01_4
+cmd execute if block 1032 150 1032 alexscaves:vallumraptor_egg[eggs=3,hatch=0,needs_player=false] run say EGGFALL_CLUTCH_SAMPLE_01_3
+cmd execute if block 1032 150 1032 alexscaves:vallumraptor_egg[eggs=2,hatch=0,needs_player=false] run say EGGFALL_CLUTCH_SAMPLE_01_2
+cmd execute if block 1032 150 1032 alexscaves:vallumraptor_egg[eggs=1,hatch=0,needs_player=false] run say EGGFALL_CLUTCH_SAMPLE_01_1
+cmd execute if block 1032 150 1032 minecraft:air run say EGGFALL_CLUTCH_SAMPLE_01_0
+expect \bEGGFALL_CLUTCH_SAMPLE_01_(?:4|3|2|1|0)$
+cmd scoreboard players set #seen eggfall_observer -99
+cmd execute if block 1032 150 1032 minecraft:air run scoreboard players set #seen eggfall_observer 0
+cmd execute if block 1032 150 1032 alexscaves:vallumraptor_egg[eggs=1,hatch=0,needs_player=false] run scoreboard players set #seen eggfall_observer 1
+cmd execute if block 1032 150 1032 alexscaves:vallumraptor_egg[eggs=2,hatch=0,needs_player=false] run scoreboard players set #seen eggfall_observer 2
+cmd execute if block 1032 150 1032 alexscaves:vallumraptor_egg[eggs=3,hatch=0,needs_player=false] run scoreboard players set #seen eggfall_observer 3
+cmd execute if block 1032 150 1032 alexscaves:vallumraptor_egg[eggs=4,hatch=0,needs_player=false] run scoreboard players set #seen eggfall_observer 4
+cmd scoreboard players operation #delta eggfall_observer = #prior eggfall_observer
+cmd scoreboard players operation #delta eggfall_observer -= #seen eggfall_observer
+cmd execute if score #seen eggfall_observer matches 0..4 if score #delta eggfall_observer matches 0..1 run say EGGFALL_CLUTCH_SAMPLE_01_SINGLE_STEP
+expect \bEGGFALL_CLUTCH_SAMPLE_01_SINGLE_STEP$
+cmd scoreboard players operation #prior eggfall_observer = #seen eggfall_observer
+cmd tp @e[type=minecraft:cow,tag=eggfall_a,limit=1] 1032.5 152.5 1032.5
+cmd data get entity @e[type=minecraft:cow,tag=eggfall_a,limit=1] Pos
+expect Cow has the following entity data: \[1032\.5d,\s*152\.5(?:\.0)?d,\s*1032\.5d\]$
+tick 3
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if entity @e[type=minecraft:cow,tag=eggfall_a,limit=1] if data entity @e[type=minecraft:cow,tag=eggfall_a,limit=1] {OnGround:0b,Health:10f} run say EGGFALL_A_02_REAL_AIRBORNE
+expect \bEGGFALL_A_02_REAL_AIRBORNE$
+cmd data get entity @e[type=minecraft:cow,tag=eggfall_a,limit=1]
+expect Cow has the following entity data: \{.*\bTags: \[[^\]]*"eggfall_a"[^\]]*\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$
+tick 11
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if data entity @e[type=minecraft:cow,tag=eggfall_a,limit=1] {Health:10f,OnGround:1b,DeathTime:0s} unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:vallumraptor_egg"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:grottoceratops_egg"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:tremorzilla_egg"}}] run say EGGFALL_A_02_ACTUAL_LANDED
+expect \bEGGFALL_A_02_ACTUAL_LANDED$
+cmd data get entity @e[type=minecraft:cow,tag=eggfall_a,limit=1]
+expect Cow has the following entity data: \{.*\bTags: \[[^\]]*"eggfall_a"[^\]]*\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$
+cmd execute if block 1032 150 1032 alexscaves:vallumraptor_egg[eggs=4,hatch=0,needs_player=false] run say EGGFALL_CLUTCH_SAMPLE_02_4
+cmd execute if block 1032 150 1032 alexscaves:vallumraptor_egg[eggs=3,hatch=0,needs_player=false] run say EGGFALL_CLUTCH_SAMPLE_02_3
+cmd execute if block 1032 150 1032 alexscaves:vallumraptor_egg[eggs=2,hatch=0,needs_player=false] run say EGGFALL_CLUTCH_SAMPLE_02_2
+cmd execute if block 1032 150 1032 alexscaves:vallumraptor_egg[eggs=1,hatch=0,needs_player=false] run say EGGFALL_CLUTCH_SAMPLE_02_1
+cmd execute if block 1032 150 1032 minecraft:air run say EGGFALL_CLUTCH_SAMPLE_02_0
+expect \bEGGFALL_CLUTCH_SAMPLE_02_(?:4|3|2|1|0)$
+cmd scoreboard players set #seen eggfall_observer -99
+cmd execute if block 1032 150 1032 minecraft:air run scoreboard players set #seen eggfall_observer 0
+cmd execute if block 1032 150 1032 alexscaves:vallumraptor_egg[eggs=1,hatch=0,needs_player=false] run scoreboard players set #seen eggfall_observer 1
+cmd execute if block 1032 150 1032 alexscaves:vallumraptor_egg[eggs=2,hatch=0,needs_player=false] run scoreboard players set #seen eggfall_observer 2
+cmd execute if block 1032 150 1032 alexscaves:vallumraptor_egg[eggs=3,hatch=0,needs_player=false] run scoreboard players set #seen eggfall_observer 3
+cmd execute if block 1032 150 1032 alexscaves:vallumraptor_egg[eggs=4,hatch=0,needs_player=false] run scoreboard players set #seen eggfall_observer 4
+cmd scoreboard players operation #delta eggfall_observer = #prior eggfall_observer
+cmd scoreboard players operation #delta eggfall_observer -= #seen eggfall_observer
+cmd execute if score #seen eggfall_observer matches 0..4 if score #delta eggfall_observer matches 0..1 run say EGGFALL_CLUTCH_SAMPLE_02_SINGLE_STEP
+expect \bEGGFALL_CLUTCH_SAMPLE_02_SINGLE_STEP$
+cmd scoreboard players operation #prior eggfall_observer = #seen eggfall_observer
+cmd tp @e[type=minecraft:cow,tag=eggfall_a,limit=1] 1032.5 152.5 1032.5
+cmd data get entity @e[type=minecraft:cow,tag=eggfall_a,limit=1] Pos
+expect Cow has the following entity data: \[1032\.5d,\s*152\.5(?:\.0)?d,\s*1032\.5d\]$
+tick 3
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if entity @e[type=minecraft:cow,tag=eggfall_a,limit=1] if data entity @e[type=minecraft:cow,tag=eggfall_a,limit=1] {OnGround:0b,Health:10f} run say EGGFALL_A_03_REAL_AIRBORNE
+expect \bEGGFALL_A_03_REAL_AIRBORNE$
+cmd data get entity @e[type=minecraft:cow,tag=eggfall_a,limit=1]
+expect Cow has the following entity data: \{.*\bTags: \[[^\]]*"eggfall_a"[^\]]*\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$
+tick 11
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if data entity @e[type=minecraft:cow,tag=eggfall_a,limit=1] {Health:10f,OnGround:1b,DeathTime:0s} unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:vallumraptor_egg"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:grottoceratops_egg"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:tremorzilla_egg"}}] run say EGGFALL_A_03_ACTUAL_LANDED
+expect \bEGGFALL_A_03_ACTUAL_LANDED$
+cmd data get entity @e[type=minecraft:cow,tag=eggfall_a,limit=1]
+expect Cow has the following entity data: \{.*\bTags: \[[^\]]*"eggfall_a"[^\]]*\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$
+cmd execute if block 1032 150 1032 alexscaves:vallumraptor_egg[eggs=4,hatch=0,needs_player=false] run say EGGFALL_CLUTCH_SAMPLE_03_4
+cmd execute if block 1032 150 1032 alexscaves:vallumraptor_egg[eggs=3,hatch=0,needs_player=false] run say EGGFALL_CLUTCH_SAMPLE_03_3
+cmd execute if block 1032 150 1032 alexscaves:vallumraptor_egg[eggs=2,hatch=0,needs_player=false] run say EGGFALL_CLUTCH_SAMPLE_03_2
+cmd execute if block 1032 150 1032 alexscaves:vallumraptor_egg[eggs=1,hatch=0,needs_player=false] run say EGGFALL_CLUTCH_SAMPLE_03_1
+cmd execute if block 1032 150 1032 minecraft:air run say EGGFALL_CLUTCH_SAMPLE_03_0
+expect \bEGGFALL_CLUTCH_SAMPLE_03_(?:4|3|2|1|0)$
+cmd scoreboard players set #seen eggfall_observer -99
+cmd execute if block 1032 150 1032 minecraft:air run scoreboard players set #seen eggfall_observer 0
+cmd execute if block 1032 150 1032 alexscaves:vallumraptor_egg[eggs=1,hatch=0,needs_player=false] run scoreboard players set #seen eggfall_observer 1
+cmd execute if block 1032 150 1032 alexscaves:vallumraptor_egg[eggs=2,hatch=0,needs_player=false] run scoreboard players set #seen eggfall_observer 2
+cmd execute if block 1032 150 1032 alexscaves:vallumraptor_egg[eggs=3,hatch=0,needs_player=false] run scoreboard players set #seen eggfall_observer 3
+cmd execute if block 1032 150 1032 alexscaves:vallumraptor_egg[eggs=4,hatch=0,needs_player=false] run scoreboard players set #seen eggfall_observer 4
+cmd scoreboard players operation #delta eggfall_observer = #prior eggfall_observer
+cmd scoreboard players operation #delta eggfall_observer -= #seen eggfall_observer
+cmd execute if score #seen eggfall_observer matches 0..4 if score #delta eggfall_observer matches 0..1 run say EGGFALL_CLUTCH_SAMPLE_03_SINGLE_STEP
+expect \bEGGFALL_CLUTCH_SAMPLE_03_SINGLE_STEP$
+cmd scoreboard players operation #prior eggfall_observer = #seen eggfall_observer
+cmd tp @e[type=minecraft:cow,tag=eggfall_a,limit=1] 1032.5 152.5 1032.5
+cmd data get entity @e[type=minecraft:cow,tag=eggfall_a,limit=1] Pos
+expect Cow has the following entity data: \[1032\.5d,\s*152\.5(?:\.0)?d,\s*1032\.5d\]$
+tick 3
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if entity @e[type=minecraft:cow,tag=eggfall_a,limit=1] if data entity @e[type=minecraft:cow,tag=eggfall_a,limit=1] {OnGround:0b,Health:10f} run say EGGFALL_A_04_REAL_AIRBORNE
+expect \bEGGFALL_A_04_REAL_AIRBORNE$
+cmd data get entity @e[type=minecraft:cow,tag=eggfall_a,limit=1]
+expect Cow has the following entity data: \{.*\bTags: \[[^\]]*"eggfall_a"[^\]]*\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$
+tick 11
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if data entity @e[type=minecraft:cow,tag=eggfall_a,limit=1] {Health:10f,OnGround:1b,DeathTime:0s} unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:vallumraptor_egg"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:grottoceratops_egg"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:tremorzilla_egg"}}] run say EGGFALL_A_04_ACTUAL_LANDED
+expect \bEGGFALL_A_04_ACTUAL_LANDED$
+cmd data get entity @e[type=minecraft:cow,tag=eggfall_a,limit=1]
+expect Cow has the following entity data: \{.*\bTags: \[[^\]]*"eggfall_a"[^\]]*\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$
+cmd execute if block 1032 150 1032 alexscaves:vallumraptor_egg[eggs=4,hatch=0,needs_player=false] run say EGGFALL_CLUTCH_SAMPLE_04_4
+cmd execute if block 1032 150 1032 alexscaves:vallumraptor_egg[eggs=3,hatch=0,needs_player=false] run say EGGFALL_CLUTCH_SAMPLE_04_3
+cmd execute if block 1032 150 1032 alexscaves:vallumraptor_egg[eggs=2,hatch=0,needs_player=false] run say EGGFALL_CLUTCH_SAMPLE_04_2
+cmd execute if block 1032 150 1032 alexscaves:vallumraptor_egg[eggs=1,hatch=0,needs_player=false] run say EGGFALL_CLUTCH_SAMPLE_04_1
+cmd execute if block 1032 150 1032 minecraft:air run say EGGFALL_CLUTCH_SAMPLE_04_0
+expect \bEGGFALL_CLUTCH_SAMPLE_04_(?:4|3|2|1|0)$
+cmd scoreboard players set #seen eggfall_observer -99
+cmd execute if block 1032 150 1032 minecraft:air run scoreboard players set #seen eggfall_observer 0
+cmd execute if block 1032 150 1032 alexscaves:vallumraptor_egg[eggs=1,hatch=0,needs_player=false] run scoreboard players set #seen eggfall_observer 1
+cmd execute if block 1032 150 1032 alexscaves:vallumraptor_egg[eggs=2,hatch=0,needs_player=false] run scoreboard players set #seen eggfall_observer 2
+cmd execute if block 1032 150 1032 alexscaves:vallumraptor_egg[eggs=3,hatch=0,needs_player=false] run scoreboard players set #seen eggfall_observer 3
+cmd execute if block 1032 150 1032 alexscaves:vallumraptor_egg[eggs=4,hatch=0,needs_player=false] run scoreboard players set #seen eggfall_observer 4
+cmd scoreboard players operation #delta eggfall_observer = #prior eggfall_observer
+cmd scoreboard players operation #delta eggfall_observer -= #seen eggfall_observer
+cmd execute if score #seen eggfall_observer matches 0..4 if score #delta eggfall_observer matches 0..1 run say EGGFALL_CLUTCH_SAMPLE_04_SINGLE_STEP
+expect \bEGGFALL_CLUTCH_SAMPLE_04_SINGLE_STEP$
+cmd scoreboard players operation #prior eggfall_observer = #seen eggfall_observer
+cmd tp @e[type=minecraft:cow,tag=eggfall_a,limit=1] 1032.5 152.5 1032.5
+cmd data get entity @e[type=minecraft:cow,tag=eggfall_a,limit=1] Pos
+expect Cow has the following entity data: \[1032\.5d,\s*152\.5(?:\.0)?d,\s*1032\.5d\]$
+tick 3
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if entity @e[type=minecraft:cow,tag=eggfall_a,limit=1] if data entity @e[type=minecraft:cow,tag=eggfall_a,limit=1] {OnGround:0b,Health:10f} run say EGGFALL_A_05_REAL_AIRBORNE
+expect \bEGGFALL_A_05_REAL_AIRBORNE$
+cmd data get entity @e[type=minecraft:cow,tag=eggfall_a,limit=1]
+expect Cow has the following entity data: \{.*\bTags: \[[^\]]*"eggfall_a"[^\]]*\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$
+tick 11
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if data entity @e[type=minecraft:cow,tag=eggfall_a,limit=1] {Health:10f,OnGround:1b,DeathTime:0s} unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:vallumraptor_egg"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:grottoceratops_egg"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:tremorzilla_egg"}}] run say EGGFALL_A_05_ACTUAL_LANDED
+expect \bEGGFALL_A_05_ACTUAL_LANDED$
+cmd data get entity @e[type=minecraft:cow,tag=eggfall_a,limit=1]
+expect Cow has the following entity data: \{.*\bTags: \[[^\]]*"eggfall_a"[^\]]*\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$
+cmd execute if block 1032 150 1032 alexscaves:vallumraptor_egg[eggs=4,hatch=0,needs_player=false] run say EGGFALL_CLUTCH_SAMPLE_05_4
+cmd execute if block 1032 150 1032 alexscaves:vallumraptor_egg[eggs=3,hatch=0,needs_player=false] run say EGGFALL_CLUTCH_SAMPLE_05_3
+cmd execute if block 1032 150 1032 alexscaves:vallumraptor_egg[eggs=2,hatch=0,needs_player=false] run say EGGFALL_CLUTCH_SAMPLE_05_2
+cmd execute if block 1032 150 1032 alexscaves:vallumraptor_egg[eggs=1,hatch=0,needs_player=false] run say EGGFALL_CLUTCH_SAMPLE_05_1
+cmd execute if block 1032 150 1032 minecraft:air run say EGGFALL_CLUTCH_SAMPLE_05_0
+expect \bEGGFALL_CLUTCH_SAMPLE_05_(?:4|3|2|1|0)$
+cmd scoreboard players set #seen eggfall_observer -99
+cmd execute if block 1032 150 1032 minecraft:air run scoreboard players set #seen eggfall_observer 0
+cmd execute if block 1032 150 1032 alexscaves:vallumraptor_egg[eggs=1,hatch=0,needs_player=false] run scoreboard players set #seen eggfall_observer 1
+cmd execute if block 1032 150 1032 alexscaves:vallumraptor_egg[eggs=2,hatch=0,needs_player=false] run scoreboard players set #seen eggfall_observer 2
+cmd execute if block 1032 150 1032 alexscaves:vallumraptor_egg[eggs=3,hatch=0,needs_player=false] run scoreboard players set #seen eggfall_observer 3
+cmd execute if block 1032 150 1032 alexscaves:vallumraptor_egg[eggs=4,hatch=0,needs_player=false] run scoreboard players set #seen eggfall_observer 4
+cmd scoreboard players operation #delta eggfall_observer = #prior eggfall_observer
+cmd scoreboard players operation #delta eggfall_observer -= #seen eggfall_observer
+cmd execute if score #seen eggfall_observer matches 0..4 if score #delta eggfall_observer matches 0..1 run say EGGFALL_CLUTCH_SAMPLE_05_SINGLE_STEP
+expect \bEGGFALL_CLUTCH_SAMPLE_05_SINGLE_STEP$
+cmd scoreboard players operation #prior eggfall_observer = #seen eggfall_observer
+cmd tp @e[type=minecraft:cow,tag=eggfall_a,limit=1] 1032.5 152.5 1032.5
+cmd data get entity @e[type=minecraft:cow,tag=eggfall_a,limit=1] Pos
+expect Cow has the following entity data: \[1032\.5d,\s*152\.5(?:\.0)?d,\s*1032\.5d\]$
+tick 3
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if entity @e[type=minecraft:cow,tag=eggfall_a,limit=1] if data entity @e[type=minecraft:cow,tag=eggfall_a,limit=1] {OnGround:0b,Health:10f} run say EGGFALL_A_06_REAL_AIRBORNE
+expect \bEGGFALL_A_06_REAL_AIRBORNE$
+cmd data get entity @e[type=minecraft:cow,tag=eggfall_a,limit=1]
+expect Cow has the following entity data: \{.*\bTags: \[[^\]]*"eggfall_a"[^\]]*\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$
+tick 11
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if data entity @e[type=minecraft:cow,tag=eggfall_a,limit=1] {Health:10f,OnGround:1b,DeathTime:0s} unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:vallumraptor_egg"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:grottoceratops_egg"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:tremorzilla_egg"}}] run say EGGFALL_A_06_ACTUAL_LANDED
+expect \bEGGFALL_A_06_ACTUAL_LANDED$
+cmd data get entity @e[type=minecraft:cow,tag=eggfall_a,limit=1]
+expect Cow has the following entity data: \{.*\bTags: \[[^\]]*"eggfall_a"[^\]]*\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$
+cmd execute if block 1032 150 1032 alexscaves:vallumraptor_egg[eggs=4,hatch=0,needs_player=false] run say EGGFALL_CLUTCH_SAMPLE_06_4
+cmd execute if block 1032 150 1032 alexscaves:vallumraptor_egg[eggs=3,hatch=0,needs_player=false] run say EGGFALL_CLUTCH_SAMPLE_06_3
+cmd execute if block 1032 150 1032 alexscaves:vallumraptor_egg[eggs=2,hatch=0,needs_player=false] run say EGGFALL_CLUTCH_SAMPLE_06_2
+cmd execute if block 1032 150 1032 alexscaves:vallumraptor_egg[eggs=1,hatch=0,needs_player=false] run say EGGFALL_CLUTCH_SAMPLE_06_1
+cmd execute if block 1032 150 1032 minecraft:air run say EGGFALL_CLUTCH_SAMPLE_06_0
+expect \bEGGFALL_CLUTCH_SAMPLE_06_(?:4|3|2|1|0)$
+cmd scoreboard players set #seen eggfall_observer -99
+cmd execute if block 1032 150 1032 minecraft:air run scoreboard players set #seen eggfall_observer 0
+cmd execute if block 1032 150 1032 alexscaves:vallumraptor_egg[eggs=1,hatch=0,needs_player=false] run scoreboard players set #seen eggfall_observer 1
+cmd execute if block 1032 150 1032 alexscaves:vallumraptor_egg[eggs=2,hatch=0,needs_player=false] run scoreboard players set #seen eggfall_observer 2
+cmd execute if block 1032 150 1032 alexscaves:vallumraptor_egg[eggs=3,hatch=0,needs_player=false] run scoreboard players set #seen eggfall_observer 3
+cmd execute if block 1032 150 1032 alexscaves:vallumraptor_egg[eggs=4,hatch=0,needs_player=false] run scoreboard players set #seen eggfall_observer 4
+cmd scoreboard players operation #delta eggfall_observer = #prior eggfall_observer
+cmd scoreboard players operation #delta eggfall_observer -= #seen eggfall_observer
+cmd execute if score #seen eggfall_observer matches 0..4 if score #delta eggfall_observer matches 0..1 run say EGGFALL_CLUTCH_SAMPLE_06_SINGLE_STEP
+expect \bEGGFALL_CLUTCH_SAMPLE_06_SINGLE_STEP$
+cmd scoreboard players operation #prior eggfall_observer = #seen eggfall_observer
+cmd tp @e[type=minecraft:cow,tag=eggfall_a,limit=1] 1032.5 152.5 1032.5
+cmd data get entity @e[type=minecraft:cow,tag=eggfall_a,limit=1] Pos
+expect Cow has the following entity data: \[1032\.5d,\s*152\.5(?:\.0)?d,\s*1032\.5d\]$
+tick 3
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if entity @e[type=minecraft:cow,tag=eggfall_a,limit=1] if data entity @e[type=minecraft:cow,tag=eggfall_a,limit=1] {OnGround:0b,Health:10f} run say EGGFALL_A_07_REAL_AIRBORNE
+expect \bEGGFALL_A_07_REAL_AIRBORNE$
+cmd data get entity @e[type=minecraft:cow,tag=eggfall_a,limit=1]
+expect Cow has the following entity data: \{.*\bTags: \[[^\]]*"eggfall_a"[^\]]*\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$
+tick 11
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if data entity @e[type=minecraft:cow,tag=eggfall_a,limit=1] {Health:10f,OnGround:1b,DeathTime:0s} unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:vallumraptor_egg"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:grottoceratops_egg"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:tremorzilla_egg"}}] run say EGGFALL_A_07_ACTUAL_LANDED
+expect \bEGGFALL_A_07_ACTUAL_LANDED$
+cmd data get entity @e[type=minecraft:cow,tag=eggfall_a,limit=1]
+expect Cow has the following entity data: \{.*\bTags: \[[^\]]*"eggfall_a"[^\]]*\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$
+cmd execute if block 1032 150 1032 alexscaves:vallumraptor_egg[eggs=4,hatch=0,needs_player=false] run say EGGFALL_CLUTCH_SAMPLE_07_4
+cmd execute if block 1032 150 1032 alexscaves:vallumraptor_egg[eggs=3,hatch=0,needs_player=false] run say EGGFALL_CLUTCH_SAMPLE_07_3
+cmd execute if block 1032 150 1032 alexscaves:vallumraptor_egg[eggs=2,hatch=0,needs_player=false] run say EGGFALL_CLUTCH_SAMPLE_07_2
+cmd execute if block 1032 150 1032 alexscaves:vallumraptor_egg[eggs=1,hatch=0,needs_player=false] run say EGGFALL_CLUTCH_SAMPLE_07_1
+cmd execute if block 1032 150 1032 minecraft:air run say EGGFALL_CLUTCH_SAMPLE_07_0
+expect \bEGGFALL_CLUTCH_SAMPLE_07_(?:4|3|2|1|0)$
+cmd scoreboard players set #seen eggfall_observer -99
+cmd execute if block 1032 150 1032 minecraft:air run scoreboard players set #seen eggfall_observer 0
+cmd execute if block 1032 150 1032 alexscaves:vallumraptor_egg[eggs=1,hatch=0,needs_player=false] run scoreboard players set #seen eggfall_observer 1
+cmd execute if block 1032 150 1032 alexscaves:vallumraptor_egg[eggs=2,hatch=0,needs_player=false] run scoreboard players set #seen eggfall_observer 2
+cmd execute if block 1032 150 1032 alexscaves:vallumraptor_egg[eggs=3,hatch=0,needs_player=false] run scoreboard players set #seen eggfall_observer 3
+cmd execute if block 1032 150 1032 alexscaves:vallumraptor_egg[eggs=4,hatch=0,needs_player=false] run scoreboard players set #seen eggfall_observer 4
+cmd scoreboard players operation #delta eggfall_observer = #prior eggfall_observer
+cmd scoreboard players operation #delta eggfall_observer -= #seen eggfall_observer
+cmd execute if score #seen eggfall_observer matches 0..4 if score #delta eggfall_observer matches 0..1 run say EGGFALL_CLUTCH_SAMPLE_07_SINGLE_STEP
+expect \bEGGFALL_CLUTCH_SAMPLE_07_SINGLE_STEP$
+cmd scoreboard players operation #prior eggfall_observer = #seen eggfall_observer
+cmd tp @e[type=minecraft:cow,tag=eggfall_a,limit=1] 1032.5 152.5 1032.5
+cmd data get entity @e[type=minecraft:cow,tag=eggfall_a,limit=1] Pos
+expect Cow has the following entity data: \[1032\.5d,\s*152\.5(?:\.0)?d,\s*1032\.5d\]$
+tick 3
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if entity @e[type=minecraft:cow,tag=eggfall_a,limit=1] if data entity @e[type=minecraft:cow,tag=eggfall_a,limit=1] {OnGround:0b,Health:10f} run say EGGFALL_A_08_REAL_AIRBORNE
+expect \bEGGFALL_A_08_REAL_AIRBORNE$
+cmd data get entity @e[type=minecraft:cow,tag=eggfall_a,limit=1]
+expect Cow has the following entity data: \{.*\bTags: \[[^\]]*"eggfall_a"[^\]]*\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$
+tick 11
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if data entity @e[type=minecraft:cow,tag=eggfall_a,limit=1] {Health:10f,OnGround:1b,DeathTime:0s} unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:vallumraptor_egg"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:grottoceratops_egg"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:tremorzilla_egg"}}] run say EGGFALL_A_08_ACTUAL_LANDED
+expect \bEGGFALL_A_08_ACTUAL_LANDED$
+cmd data get entity @e[type=minecraft:cow,tag=eggfall_a,limit=1]
+expect Cow has the following entity data: \{.*\bTags: \[[^\]]*"eggfall_a"[^\]]*\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$
+cmd execute if block 1032 150 1032 alexscaves:vallumraptor_egg[eggs=4,hatch=0,needs_player=false] run say EGGFALL_CLUTCH_SAMPLE_08_4
+cmd execute if block 1032 150 1032 alexscaves:vallumraptor_egg[eggs=3,hatch=0,needs_player=false] run say EGGFALL_CLUTCH_SAMPLE_08_3
+cmd execute if block 1032 150 1032 alexscaves:vallumraptor_egg[eggs=2,hatch=0,needs_player=false] run say EGGFALL_CLUTCH_SAMPLE_08_2
+cmd execute if block 1032 150 1032 alexscaves:vallumraptor_egg[eggs=1,hatch=0,needs_player=false] run say EGGFALL_CLUTCH_SAMPLE_08_1
+cmd execute if block 1032 150 1032 minecraft:air run say EGGFALL_CLUTCH_SAMPLE_08_0
+expect \bEGGFALL_CLUTCH_SAMPLE_08_(?:4|3|2|1|0)$
+cmd scoreboard players set #seen eggfall_observer -99
+cmd execute if block 1032 150 1032 minecraft:air run scoreboard players set #seen eggfall_observer 0
+cmd execute if block 1032 150 1032 alexscaves:vallumraptor_egg[eggs=1,hatch=0,needs_player=false] run scoreboard players set #seen eggfall_observer 1
+cmd execute if block 1032 150 1032 alexscaves:vallumraptor_egg[eggs=2,hatch=0,needs_player=false] run scoreboard players set #seen eggfall_observer 2
+cmd execute if block 1032 150 1032 alexscaves:vallumraptor_egg[eggs=3,hatch=0,needs_player=false] run scoreboard players set #seen eggfall_observer 3
+cmd execute if block 1032 150 1032 alexscaves:vallumraptor_egg[eggs=4,hatch=0,needs_player=false] run scoreboard players set #seen eggfall_observer 4
+cmd scoreboard players operation #delta eggfall_observer = #prior eggfall_observer
+cmd scoreboard players operation #delta eggfall_observer -= #seen eggfall_observer
+cmd execute if score #seen eggfall_observer matches 0..4 if score #delta eggfall_observer matches 0..1 run say EGGFALL_CLUTCH_SAMPLE_08_SINGLE_STEP
+expect \bEGGFALL_CLUTCH_SAMPLE_08_SINGLE_STEP$
+cmd scoreboard players operation #prior eggfall_observer = #seen eggfall_observer
+cmd tp @e[type=minecraft:cow,tag=eggfall_a,limit=1] 1032.5 152.5 1032.5
+cmd data get entity @e[type=minecraft:cow,tag=eggfall_a,limit=1] Pos
+expect Cow has the following entity data: \[1032\.5d,\s*152\.5(?:\.0)?d,\s*1032\.5d\]$
+tick 3
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if entity @e[type=minecraft:cow,tag=eggfall_a,limit=1] if data entity @e[type=minecraft:cow,tag=eggfall_a,limit=1] {OnGround:0b,Health:10f} run say EGGFALL_A_09_REAL_AIRBORNE
+expect \bEGGFALL_A_09_REAL_AIRBORNE$
+cmd data get entity @e[type=minecraft:cow,tag=eggfall_a,limit=1]
+expect Cow has the following entity data: \{.*\bTags: \[[^\]]*"eggfall_a"[^\]]*\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$
+tick 11
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if data entity @e[type=minecraft:cow,tag=eggfall_a,limit=1] {Health:10f,OnGround:1b,DeathTime:0s} unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:vallumraptor_egg"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:grottoceratops_egg"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:tremorzilla_egg"}}] run say EGGFALL_A_09_ACTUAL_LANDED
+expect \bEGGFALL_A_09_ACTUAL_LANDED$
+cmd data get entity @e[type=minecraft:cow,tag=eggfall_a,limit=1]
+expect Cow has the following entity data: \{.*\bTags: \[[^\]]*"eggfall_a"[^\]]*\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$
+cmd execute if block 1032 150 1032 alexscaves:vallumraptor_egg[eggs=4,hatch=0,needs_player=false] run say EGGFALL_CLUTCH_SAMPLE_09_4
+cmd execute if block 1032 150 1032 alexscaves:vallumraptor_egg[eggs=3,hatch=0,needs_player=false] run say EGGFALL_CLUTCH_SAMPLE_09_3
+cmd execute if block 1032 150 1032 alexscaves:vallumraptor_egg[eggs=2,hatch=0,needs_player=false] run say EGGFALL_CLUTCH_SAMPLE_09_2
+cmd execute if block 1032 150 1032 alexscaves:vallumraptor_egg[eggs=1,hatch=0,needs_player=false] run say EGGFALL_CLUTCH_SAMPLE_09_1
+cmd execute if block 1032 150 1032 minecraft:air run say EGGFALL_CLUTCH_SAMPLE_09_0
+expect \bEGGFALL_CLUTCH_SAMPLE_09_(?:4|3|2|1|0)$
+cmd scoreboard players set #seen eggfall_observer -99
+cmd execute if block 1032 150 1032 minecraft:air run scoreboard players set #seen eggfall_observer 0
+cmd execute if block 1032 150 1032 alexscaves:vallumraptor_egg[eggs=1,hatch=0,needs_player=false] run scoreboard players set #seen eggfall_observer 1
+cmd execute if block 1032 150 1032 alexscaves:vallumraptor_egg[eggs=2,hatch=0,needs_player=false] run scoreboard players set #seen eggfall_observer 2
+cmd execute if block 1032 150 1032 alexscaves:vallumraptor_egg[eggs=3,hatch=0,needs_player=false] run scoreboard players set #seen eggfall_observer 3
+cmd execute if block 1032 150 1032 alexscaves:vallumraptor_egg[eggs=4,hatch=0,needs_player=false] run scoreboard players set #seen eggfall_observer 4
+cmd scoreboard players operation #delta eggfall_observer = #prior eggfall_observer
+cmd scoreboard players operation #delta eggfall_observer -= #seen eggfall_observer
+cmd execute if score #seen eggfall_observer matches 0..4 if score #delta eggfall_observer matches 0..1 run say EGGFALL_CLUTCH_SAMPLE_09_SINGLE_STEP
+expect \bEGGFALL_CLUTCH_SAMPLE_09_SINGLE_STEP$
+cmd scoreboard players operation #prior eggfall_observer = #seen eggfall_observer
+cmd tp @e[type=minecraft:cow,tag=eggfall_a,limit=1] 1032.5 152.5 1032.5
+cmd data get entity @e[type=minecraft:cow,tag=eggfall_a,limit=1] Pos
+expect Cow has the following entity data: \[1032\.5d,\s*152\.5(?:\.0)?d,\s*1032\.5d\]$
+tick 3
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if entity @e[type=minecraft:cow,tag=eggfall_a,limit=1] if data entity @e[type=minecraft:cow,tag=eggfall_a,limit=1] {OnGround:0b,Health:10f} run say EGGFALL_A_10_REAL_AIRBORNE
+expect \bEGGFALL_A_10_REAL_AIRBORNE$
+cmd data get entity @e[type=minecraft:cow,tag=eggfall_a,limit=1]
+expect Cow has the following entity data: \{.*\bTags: \[[^\]]*"eggfall_a"[^\]]*\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$
+tick 11
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if data entity @e[type=minecraft:cow,tag=eggfall_a,limit=1] {Health:10f,OnGround:1b,DeathTime:0s} unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:vallumraptor_egg"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:grottoceratops_egg"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:tremorzilla_egg"}}] run say EGGFALL_A_10_ACTUAL_LANDED
+expect \bEGGFALL_A_10_ACTUAL_LANDED$
+cmd data get entity @e[type=minecraft:cow,tag=eggfall_a,limit=1]
+expect Cow has the following entity data: \{.*\bTags: \[[^\]]*"eggfall_a"[^\]]*\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$
+cmd execute if block 1032 150 1032 alexscaves:vallumraptor_egg[eggs=4,hatch=0,needs_player=false] run say EGGFALL_CLUTCH_SAMPLE_10_4
+cmd execute if block 1032 150 1032 alexscaves:vallumraptor_egg[eggs=3,hatch=0,needs_player=false] run say EGGFALL_CLUTCH_SAMPLE_10_3
+cmd execute if block 1032 150 1032 alexscaves:vallumraptor_egg[eggs=2,hatch=0,needs_player=false] run say EGGFALL_CLUTCH_SAMPLE_10_2
+cmd execute if block 1032 150 1032 alexscaves:vallumraptor_egg[eggs=1,hatch=0,needs_player=false] run say EGGFALL_CLUTCH_SAMPLE_10_1
+cmd execute if block 1032 150 1032 minecraft:air run say EGGFALL_CLUTCH_SAMPLE_10_0
+expect \bEGGFALL_CLUTCH_SAMPLE_10_(?:4|3|2|1|0)$
+cmd scoreboard players set #seen eggfall_observer -99
+cmd execute if block 1032 150 1032 minecraft:air run scoreboard players set #seen eggfall_observer 0
+cmd execute if block 1032 150 1032 alexscaves:vallumraptor_egg[eggs=1,hatch=0,needs_player=false] run scoreboard players set #seen eggfall_observer 1
+cmd execute if block 1032 150 1032 alexscaves:vallumraptor_egg[eggs=2,hatch=0,needs_player=false] run scoreboard players set #seen eggfall_observer 2
+cmd execute if block 1032 150 1032 alexscaves:vallumraptor_egg[eggs=3,hatch=0,needs_player=false] run scoreboard players set #seen eggfall_observer 3
+cmd execute if block 1032 150 1032 alexscaves:vallumraptor_egg[eggs=4,hatch=0,needs_player=false] run scoreboard players set #seen eggfall_observer 4
+cmd scoreboard players operation #delta eggfall_observer = #prior eggfall_observer
+cmd scoreboard players operation #delta eggfall_observer -= #seen eggfall_observer
+cmd execute if score #seen eggfall_observer matches 0..4 if score #delta eggfall_observer matches 0..1 run say EGGFALL_CLUTCH_SAMPLE_10_SINGLE_STEP
+expect \bEGGFALL_CLUTCH_SAMPLE_10_SINGLE_STEP$
+cmd scoreboard players operation #prior eggfall_observer = #seen eggfall_observer
+cmd tp @e[type=minecraft:cow,tag=eggfall_a,limit=1] 1032.5 152.5 1032.5
+cmd data get entity @e[type=minecraft:cow,tag=eggfall_a,limit=1] Pos
+expect Cow has the following entity data: \[1032\.5d,\s*152\.5(?:\.0)?d,\s*1032\.5d\]$
+tick 3
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if entity @e[type=minecraft:cow,tag=eggfall_a,limit=1] if data entity @e[type=minecraft:cow,tag=eggfall_a,limit=1] {OnGround:0b,Health:10f} run say EGGFALL_A_11_REAL_AIRBORNE
+expect \bEGGFALL_A_11_REAL_AIRBORNE$
+cmd data get entity @e[type=minecraft:cow,tag=eggfall_a,limit=1]
+expect Cow has the following entity data: \{.*\bTags: \[[^\]]*"eggfall_a"[^\]]*\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$
+tick 11
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if data entity @e[type=minecraft:cow,tag=eggfall_a,limit=1] {Health:10f,OnGround:1b,DeathTime:0s} unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:vallumraptor_egg"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:grottoceratops_egg"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:tremorzilla_egg"}}] run say EGGFALL_A_11_ACTUAL_LANDED
+expect \bEGGFALL_A_11_ACTUAL_LANDED$
+cmd data get entity @e[type=minecraft:cow,tag=eggfall_a,limit=1]
+expect Cow has the following entity data: \{.*\bTags: \[[^\]]*"eggfall_a"[^\]]*\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$
+cmd execute if block 1032 150 1032 alexscaves:vallumraptor_egg[eggs=4,hatch=0,needs_player=false] run say EGGFALL_CLUTCH_SAMPLE_11_4
+cmd execute if block 1032 150 1032 alexscaves:vallumraptor_egg[eggs=3,hatch=0,needs_player=false] run say EGGFALL_CLUTCH_SAMPLE_11_3
+cmd execute if block 1032 150 1032 alexscaves:vallumraptor_egg[eggs=2,hatch=0,needs_player=false] run say EGGFALL_CLUTCH_SAMPLE_11_2
+cmd execute if block 1032 150 1032 alexscaves:vallumraptor_egg[eggs=1,hatch=0,needs_player=false] run say EGGFALL_CLUTCH_SAMPLE_11_1
+cmd execute if block 1032 150 1032 minecraft:air run say EGGFALL_CLUTCH_SAMPLE_11_0
+expect \bEGGFALL_CLUTCH_SAMPLE_11_(?:4|3|2|1|0)$
+cmd scoreboard players set #seen eggfall_observer -99
+cmd execute if block 1032 150 1032 minecraft:air run scoreboard players set #seen eggfall_observer 0
+cmd execute if block 1032 150 1032 alexscaves:vallumraptor_egg[eggs=1,hatch=0,needs_player=false] run scoreboard players set #seen eggfall_observer 1
+cmd execute if block 1032 150 1032 alexscaves:vallumraptor_egg[eggs=2,hatch=0,needs_player=false] run scoreboard players set #seen eggfall_observer 2
+cmd execute if block 1032 150 1032 alexscaves:vallumraptor_egg[eggs=3,hatch=0,needs_player=false] run scoreboard players set #seen eggfall_observer 3
+cmd execute if block 1032 150 1032 alexscaves:vallumraptor_egg[eggs=4,hatch=0,needs_player=false] run scoreboard players set #seen eggfall_observer 4
+cmd scoreboard players operation #delta eggfall_observer = #prior eggfall_observer
+cmd scoreboard players operation #delta eggfall_observer -= #seen eggfall_observer
+cmd execute if score #seen eggfall_observer matches 0..4 if score #delta eggfall_observer matches 0..1 run say EGGFALL_CLUTCH_SAMPLE_11_SINGLE_STEP
+expect \bEGGFALL_CLUTCH_SAMPLE_11_SINGLE_STEP$
+cmd scoreboard players operation #prior eggfall_observer = #seen eggfall_observer
+cmd tp @e[type=minecraft:cow,tag=eggfall_a,limit=1] 1032.5 152.5 1032.5
+cmd data get entity @e[type=minecraft:cow,tag=eggfall_a,limit=1] Pos
+expect Cow has the following entity data: \[1032\.5d,\s*152\.5(?:\.0)?d,\s*1032\.5d\]$
+tick 3
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if entity @e[type=minecraft:cow,tag=eggfall_a,limit=1] if data entity @e[type=minecraft:cow,tag=eggfall_a,limit=1] {OnGround:0b,Health:10f} run say EGGFALL_A_12_REAL_AIRBORNE
+expect \bEGGFALL_A_12_REAL_AIRBORNE$
+cmd data get entity @e[type=minecraft:cow,tag=eggfall_a,limit=1]
+expect Cow has the following entity data: \{.*\bTags: \[[^\]]*"eggfall_a"[^\]]*\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$
+tick 11
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if data entity @e[type=minecraft:cow,tag=eggfall_a,limit=1] {Health:10f,OnGround:1b,DeathTime:0s} unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:vallumraptor_egg"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:grottoceratops_egg"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:tremorzilla_egg"}}] run say EGGFALL_A_12_ACTUAL_LANDED
+expect \bEGGFALL_A_12_ACTUAL_LANDED$
+cmd data get entity @e[type=minecraft:cow,tag=eggfall_a,limit=1]
+expect Cow has the following entity data: \{.*\bTags: \[[^\]]*"eggfall_a"[^\]]*\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$
+cmd execute if block 1032 150 1032 alexscaves:vallumraptor_egg[eggs=4,hatch=0,needs_player=false] run say EGGFALL_CLUTCH_SAMPLE_12_4
+cmd execute if block 1032 150 1032 alexscaves:vallumraptor_egg[eggs=3,hatch=0,needs_player=false] run say EGGFALL_CLUTCH_SAMPLE_12_3
+cmd execute if block 1032 150 1032 alexscaves:vallumraptor_egg[eggs=2,hatch=0,needs_player=false] run say EGGFALL_CLUTCH_SAMPLE_12_2
+cmd execute if block 1032 150 1032 alexscaves:vallumraptor_egg[eggs=1,hatch=0,needs_player=false] run say EGGFALL_CLUTCH_SAMPLE_12_1
+cmd execute if block 1032 150 1032 minecraft:air run say EGGFALL_CLUTCH_SAMPLE_12_0
+expect \bEGGFALL_CLUTCH_SAMPLE_12_(?:4|3|2|1|0)$
+cmd scoreboard players set #seen eggfall_observer -99
+cmd execute if block 1032 150 1032 minecraft:air run scoreboard players set #seen eggfall_observer 0
+cmd execute if block 1032 150 1032 alexscaves:vallumraptor_egg[eggs=1,hatch=0,needs_player=false] run scoreboard players set #seen eggfall_observer 1
+cmd execute if block 1032 150 1032 alexscaves:vallumraptor_egg[eggs=2,hatch=0,needs_player=false] run scoreboard players set #seen eggfall_observer 2
+cmd execute if block 1032 150 1032 alexscaves:vallumraptor_egg[eggs=3,hatch=0,needs_player=false] run scoreboard players set #seen eggfall_observer 3
+cmd execute if block 1032 150 1032 alexscaves:vallumraptor_egg[eggs=4,hatch=0,needs_player=false] run scoreboard players set #seen eggfall_observer 4
+cmd scoreboard players operation #delta eggfall_observer = #prior eggfall_observer
+cmd scoreboard players operation #delta eggfall_observer -= #seen eggfall_observer
+cmd execute if score #seen eggfall_observer matches 0..4 if score #delta eggfall_observer matches 0..1 run say EGGFALL_CLUTCH_SAMPLE_12_SINGLE_STEP
+expect \bEGGFALL_CLUTCH_SAMPLE_12_SINGLE_STEP$
+cmd scoreboard players operation #prior eggfall_observer = #seen eggfall_observer
+cmd execute unless block 1032 150 1032 alexscaves:vallumraptor_egg[eggs=4,hatch=0,needs_player=false] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:vallumraptor_egg"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:grottoceratops_egg"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:tremorzilla_egg"}}] if entity @e[type=minecraft:cow,tag=eggfall_a,limit=1] run say EGGFALL_CLUTCH_ACTUAL_AT_LEAST_ONE_SINGLE_REDUCTION
+expect \bEGGFALL_CLUTCH_ACTUAL_AT_LEAST_ONE_SINGLE_REDUCTION$
+cmd tp @e[type=minecraft:cow,tag=eggfall_b,limit=1] 1064.5 152.5 1032.5
+cmd data get entity @e[type=minecraft:cow,tag=eggfall_b,limit=1] Pos
+expect Cow has the following entity data: \[1064\.5d,\s*152\.5(?:\.0)?d,\s*1032\.5d\]$
+tick 3
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if entity @e[type=minecraft:cow,tag=eggfall_b,limit=1] if data entity @e[type=minecraft:cow,tag=eggfall_b,limit=1] {OnGround:0b,Health:10f} run say EGGFALL_B_01_REAL_AIRBORNE
+expect \bEGGFALL_B_01_REAL_AIRBORNE$
+cmd data get entity @e[type=minecraft:cow,tag=eggfall_b,limit=1]
+expect Cow has the following entity data: \{.*\bTags: \[[^\]]*"eggfall_b"[^\]]*\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$
+tick 11
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if data entity @e[type=minecraft:cow,tag=eggfall_b,limit=1] {Health:10f,OnGround:1b,DeathTime:0s} unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:vallumraptor_egg"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:grottoceratops_egg"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:tremorzilla_egg"}}] run say EGGFALL_B_01_ACTUAL_LANDED
+expect \bEGGFALL_B_01_ACTUAL_LANDED$
+cmd data get entity @e[type=minecraft:cow,tag=eggfall_b,limit=1]
+expect Cow has the following entity data: \{.*\bTags: \[[^\]]*"eggfall_b"[^\]]*\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$
+cmd execute if block 1064 150 1032 alexscaves:grottoceratops_egg[hatch=0,needs_player=false] run say EGGFALL_DEFENDER_EGG_SAMPLE_01_present
+cmd execute if block 1064 150 1032 minecraft:air run say EGGFALL_DEFENDER_EGG_SAMPLE_01_0
+expect \bEGGFALL_DEFENDER_EGG_SAMPLE_01_(?:present|0)$
+cmd tp @e[type=minecraft:cow,tag=eggfall_b,limit=1] 1064.5 152.5 1032.5
+cmd data get entity @e[type=minecraft:cow,tag=eggfall_b,limit=1] Pos
+expect Cow has the following entity data: \[1064\.5d,\s*152\.5(?:\.0)?d,\s*1032\.5d\]$
+tick 3
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if entity @e[type=minecraft:cow,tag=eggfall_b,limit=1] if data entity @e[type=minecraft:cow,tag=eggfall_b,limit=1] {OnGround:0b,Health:10f} run say EGGFALL_B_02_REAL_AIRBORNE
+expect \bEGGFALL_B_02_REAL_AIRBORNE$
+cmd data get entity @e[type=minecraft:cow,tag=eggfall_b,limit=1]
+expect Cow has the following entity data: \{.*\bTags: \[[^\]]*"eggfall_b"[^\]]*\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$
+tick 11
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if data entity @e[type=minecraft:cow,tag=eggfall_b,limit=1] {Health:10f,OnGround:1b,DeathTime:0s} unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:vallumraptor_egg"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:grottoceratops_egg"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:tremorzilla_egg"}}] run say EGGFALL_B_02_ACTUAL_LANDED
+expect \bEGGFALL_B_02_ACTUAL_LANDED$
+cmd data get entity @e[type=minecraft:cow,tag=eggfall_b,limit=1]
+expect Cow has the following entity data: \{.*\bTags: \[[^\]]*"eggfall_b"[^\]]*\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$
+cmd execute if block 1064 150 1032 alexscaves:grottoceratops_egg[hatch=0,needs_player=false] run say EGGFALL_DEFENDER_EGG_SAMPLE_02_present
+cmd execute if block 1064 150 1032 minecraft:air run say EGGFALL_DEFENDER_EGG_SAMPLE_02_0
+expect \bEGGFALL_DEFENDER_EGG_SAMPLE_02_(?:present|0)$
+cmd tp @e[type=minecraft:cow,tag=eggfall_b,limit=1] 1064.5 152.5 1032.5
+cmd data get entity @e[type=minecraft:cow,tag=eggfall_b,limit=1] Pos
+expect Cow has the following entity data: \[1064\.5d,\s*152\.5(?:\.0)?d,\s*1032\.5d\]$
+tick 3
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if entity @e[type=minecraft:cow,tag=eggfall_b,limit=1] if data entity @e[type=minecraft:cow,tag=eggfall_b,limit=1] {OnGround:0b,Health:10f} run say EGGFALL_B_03_REAL_AIRBORNE
+expect \bEGGFALL_B_03_REAL_AIRBORNE$
+cmd data get entity @e[type=minecraft:cow,tag=eggfall_b,limit=1]
+expect Cow has the following entity data: \{.*\bTags: \[[^\]]*"eggfall_b"[^\]]*\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$
+tick 11
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if data entity @e[type=minecraft:cow,tag=eggfall_b,limit=1] {Health:10f,OnGround:1b,DeathTime:0s} unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:vallumraptor_egg"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:grottoceratops_egg"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:tremorzilla_egg"}}] run say EGGFALL_B_03_ACTUAL_LANDED
+expect \bEGGFALL_B_03_ACTUAL_LANDED$
+cmd data get entity @e[type=minecraft:cow,tag=eggfall_b,limit=1]
+expect Cow has the following entity data: \{.*\bTags: \[[^\]]*"eggfall_b"[^\]]*\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$
+cmd execute if block 1064 150 1032 alexscaves:grottoceratops_egg[hatch=0,needs_player=false] run say EGGFALL_DEFENDER_EGG_SAMPLE_03_present
+cmd execute if block 1064 150 1032 minecraft:air run say EGGFALL_DEFENDER_EGG_SAMPLE_03_0
+expect \bEGGFALL_DEFENDER_EGG_SAMPLE_03_(?:present|0)$
+cmd tp @e[type=minecraft:cow,tag=eggfall_b,limit=1] 1064.5 152.5 1032.5
+cmd data get entity @e[type=minecraft:cow,tag=eggfall_b,limit=1] Pos
+expect Cow has the following entity data: \[1064\.5d,\s*152\.5(?:\.0)?d,\s*1032\.5d\]$
+tick 3
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if entity @e[type=minecraft:cow,tag=eggfall_b,limit=1] if data entity @e[type=minecraft:cow,tag=eggfall_b,limit=1] {OnGround:0b,Health:10f} run say EGGFALL_B_04_REAL_AIRBORNE
+expect \bEGGFALL_B_04_REAL_AIRBORNE$
+cmd data get entity @e[type=minecraft:cow,tag=eggfall_b,limit=1]
+expect Cow has the following entity data: \{.*\bTags: \[[^\]]*"eggfall_b"[^\]]*\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$
+tick 11
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if data entity @e[type=minecraft:cow,tag=eggfall_b,limit=1] {Health:10f,OnGround:1b,DeathTime:0s} unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:vallumraptor_egg"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:grottoceratops_egg"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:tremorzilla_egg"}}] run say EGGFALL_B_04_ACTUAL_LANDED
+expect \bEGGFALL_B_04_ACTUAL_LANDED$
+cmd data get entity @e[type=minecraft:cow,tag=eggfall_b,limit=1]
+expect Cow has the following entity data: \{.*\bTags: \[[^\]]*"eggfall_b"[^\]]*\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$
+cmd execute if block 1064 150 1032 alexscaves:grottoceratops_egg[hatch=0,needs_player=false] run say EGGFALL_DEFENDER_EGG_SAMPLE_04_present
+cmd execute if block 1064 150 1032 minecraft:air run say EGGFALL_DEFENDER_EGG_SAMPLE_04_0
+expect \bEGGFALL_DEFENDER_EGG_SAMPLE_04_(?:present|0)$
+cmd tp @e[type=minecraft:cow,tag=eggfall_b,limit=1] 1064.5 152.5 1032.5
+cmd data get entity @e[type=minecraft:cow,tag=eggfall_b,limit=1] Pos
+expect Cow has the following entity data: \[1064\.5d,\s*152\.5(?:\.0)?d,\s*1032\.5d\]$
+tick 3
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if entity @e[type=minecraft:cow,tag=eggfall_b,limit=1] if data entity @e[type=minecraft:cow,tag=eggfall_b,limit=1] {OnGround:0b,Health:10f} run say EGGFALL_B_05_REAL_AIRBORNE
+expect \bEGGFALL_B_05_REAL_AIRBORNE$
+cmd data get entity @e[type=minecraft:cow,tag=eggfall_b,limit=1]
+expect Cow has the following entity data: \{.*\bTags: \[[^\]]*"eggfall_b"[^\]]*\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$
+tick 11
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if data entity @e[type=minecraft:cow,tag=eggfall_b,limit=1] {Health:10f,OnGround:1b,DeathTime:0s} unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:vallumraptor_egg"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:grottoceratops_egg"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:tremorzilla_egg"}}] run say EGGFALL_B_05_ACTUAL_LANDED
+expect \bEGGFALL_B_05_ACTUAL_LANDED$
+cmd data get entity @e[type=minecraft:cow,tag=eggfall_b,limit=1]
+expect Cow has the following entity data: \{.*\bTags: \[[^\]]*"eggfall_b"[^\]]*\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$
+cmd execute if block 1064 150 1032 alexscaves:grottoceratops_egg[hatch=0,needs_player=false] run say EGGFALL_DEFENDER_EGG_SAMPLE_05_present
+cmd execute if block 1064 150 1032 minecraft:air run say EGGFALL_DEFENDER_EGG_SAMPLE_05_0
+expect \bEGGFALL_DEFENDER_EGG_SAMPLE_05_(?:present|0)$
+cmd tp @e[type=minecraft:cow,tag=eggfall_b,limit=1] 1064.5 152.5 1032.5
+cmd data get entity @e[type=minecraft:cow,tag=eggfall_b,limit=1] Pos
+expect Cow has the following entity data: \[1064\.5d,\s*152\.5(?:\.0)?d,\s*1032\.5d\]$
+tick 3
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if entity @e[type=minecraft:cow,tag=eggfall_b,limit=1] if data entity @e[type=minecraft:cow,tag=eggfall_b,limit=1] {OnGround:0b,Health:10f} run say EGGFALL_B_06_REAL_AIRBORNE
+expect \bEGGFALL_B_06_REAL_AIRBORNE$
+cmd data get entity @e[type=minecraft:cow,tag=eggfall_b,limit=1]
+expect Cow has the following entity data: \{.*\bTags: \[[^\]]*"eggfall_b"[^\]]*\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$
+tick 11
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if data entity @e[type=minecraft:cow,tag=eggfall_b,limit=1] {Health:10f,OnGround:1b,DeathTime:0s} unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:vallumraptor_egg"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:grottoceratops_egg"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:tremorzilla_egg"}}] run say EGGFALL_B_06_ACTUAL_LANDED
+expect \bEGGFALL_B_06_ACTUAL_LANDED$
+cmd data get entity @e[type=minecraft:cow,tag=eggfall_b,limit=1]
+expect Cow has the following entity data: \{.*\bTags: \[[^\]]*"eggfall_b"[^\]]*\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$
+cmd execute if block 1064 150 1032 alexscaves:grottoceratops_egg[hatch=0,needs_player=false] run say EGGFALL_DEFENDER_EGG_SAMPLE_06_present
+cmd execute if block 1064 150 1032 minecraft:air run say EGGFALL_DEFENDER_EGG_SAMPLE_06_0
+expect \bEGGFALL_DEFENDER_EGG_SAMPLE_06_(?:present|0)$
+cmd tp @e[type=minecraft:cow,tag=eggfall_b,limit=1] 1064.5 152.5 1032.5
+cmd data get entity @e[type=minecraft:cow,tag=eggfall_b,limit=1] Pos
+expect Cow has the following entity data: \[1064\.5d,\s*152\.5(?:\.0)?d,\s*1032\.5d\]$
+tick 3
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if entity @e[type=minecraft:cow,tag=eggfall_b,limit=1] if data entity @e[type=minecraft:cow,tag=eggfall_b,limit=1] {OnGround:0b,Health:10f} run say EGGFALL_B_07_REAL_AIRBORNE
+expect \bEGGFALL_B_07_REAL_AIRBORNE$
+cmd data get entity @e[type=minecraft:cow,tag=eggfall_b,limit=1]
+expect Cow has the following entity data: \{.*\bTags: \[[^\]]*"eggfall_b"[^\]]*\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$
+tick 11
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if data entity @e[type=minecraft:cow,tag=eggfall_b,limit=1] {Health:10f,OnGround:1b,DeathTime:0s} unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:vallumraptor_egg"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:grottoceratops_egg"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:tremorzilla_egg"}}] run say EGGFALL_B_07_ACTUAL_LANDED
+expect \bEGGFALL_B_07_ACTUAL_LANDED$
+cmd data get entity @e[type=minecraft:cow,tag=eggfall_b,limit=1]
+expect Cow has the following entity data: \{.*\bTags: \[[^\]]*"eggfall_b"[^\]]*\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$
+cmd execute if block 1064 150 1032 alexscaves:grottoceratops_egg[hatch=0,needs_player=false] run say EGGFALL_DEFENDER_EGG_SAMPLE_07_present
+cmd execute if block 1064 150 1032 minecraft:air run say EGGFALL_DEFENDER_EGG_SAMPLE_07_0
+expect \bEGGFALL_DEFENDER_EGG_SAMPLE_07_(?:present|0)$
+cmd tp @e[type=minecraft:cow,tag=eggfall_b,limit=1] 1064.5 152.5 1032.5
+cmd data get entity @e[type=minecraft:cow,tag=eggfall_b,limit=1] Pos
+expect Cow has the following entity data: \[1064\.5d,\s*152\.5(?:\.0)?d,\s*1032\.5d\]$
+tick 3
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if entity @e[type=minecraft:cow,tag=eggfall_b,limit=1] if data entity @e[type=minecraft:cow,tag=eggfall_b,limit=1] {OnGround:0b,Health:10f} run say EGGFALL_B_08_REAL_AIRBORNE
+expect \bEGGFALL_B_08_REAL_AIRBORNE$
+cmd data get entity @e[type=minecraft:cow,tag=eggfall_b,limit=1]
+expect Cow has the following entity data: \{.*\bTags: \[[^\]]*"eggfall_b"[^\]]*\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$
+tick 11
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if data entity @e[type=minecraft:cow,tag=eggfall_b,limit=1] {Health:10f,OnGround:1b,DeathTime:0s} unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:vallumraptor_egg"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:grottoceratops_egg"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:tremorzilla_egg"}}] run say EGGFALL_B_08_ACTUAL_LANDED
+expect \bEGGFALL_B_08_ACTUAL_LANDED$
+cmd data get entity @e[type=minecraft:cow,tag=eggfall_b,limit=1]
+expect Cow has the following entity data: \{.*\bTags: \[[^\]]*"eggfall_b"[^\]]*\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$
+cmd execute if block 1064 150 1032 alexscaves:grottoceratops_egg[hatch=0,needs_player=false] run say EGGFALL_DEFENDER_EGG_SAMPLE_08_present
+cmd execute if block 1064 150 1032 minecraft:air run say EGGFALL_DEFENDER_EGG_SAMPLE_08_0
+expect \bEGGFALL_DEFENDER_EGG_SAMPLE_08_(?:present|0)$
+cmd tp @e[type=minecraft:cow,tag=eggfall_b,limit=1] 1064.5 152.5 1032.5
+cmd data get entity @e[type=minecraft:cow,tag=eggfall_b,limit=1] Pos
+expect Cow has the following entity data: \[1064\.5d,\s*152\.5(?:\.0)?d,\s*1032\.5d\]$
+tick 3
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if entity @e[type=minecraft:cow,tag=eggfall_b,limit=1] if data entity @e[type=minecraft:cow,tag=eggfall_b,limit=1] {OnGround:0b,Health:10f} run say EGGFALL_B_09_REAL_AIRBORNE
+expect \bEGGFALL_B_09_REAL_AIRBORNE$
+cmd data get entity @e[type=minecraft:cow,tag=eggfall_b,limit=1]
+expect Cow has the following entity data: \{.*\bTags: \[[^\]]*"eggfall_b"[^\]]*\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$
+tick 11
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if data entity @e[type=minecraft:cow,tag=eggfall_b,limit=1] {Health:10f,OnGround:1b,DeathTime:0s} unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:vallumraptor_egg"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:grottoceratops_egg"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:tremorzilla_egg"}}] run say EGGFALL_B_09_ACTUAL_LANDED
+expect \bEGGFALL_B_09_ACTUAL_LANDED$
+cmd data get entity @e[type=minecraft:cow,tag=eggfall_b,limit=1]
+expect Cow has the following entity data: \{.*\bTags: \[[^\]]*"eggfall_b"[^\]]*\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$
+cmd execute if block 1064 150 1032 alexscaves:grottoceratops_egg[hatch=0,needs_player=false] run say EGGFALL_DEFENDER_EGG_SAMPLE_09_present
+cmd execute if block 1064 150 1032 minecraft:air run say EGGFALL_DEFENDER_EGG_SAMPLE_09_0
+expect \bEGGFALL_DEFENDER_EGG_SAMPLE_09_(?:present|0)$
+cmd tp @e[type=minecraft:cow,tag=eggfall_b,limit=1] 1064.5 152.5 1032.5
+cmd data get entity @e[type=minecraft:cow,tag=eggfall_b,limit=1] Pos
+expect Cow has the following entity data: \[1064\.5d,\s*152\.5(?:\.0)?d,\s*1032\.5d\]$
+tick 3
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if entity @e[type=minecraft:cow,tag=eggfall_b,limit=1] if data entity @e[type=minecraft:cow,tag=eggfall_b,limit=1] {OnGround:0b,Health:10f} run say EGGFALL_B_10_REAL_AIRBORNE
+expect \bEGGFALL_B_10_REAL_AIRBORNE$
+cmd data get entity @e[type=minecraft:cow,tag=eggfall_b,limit=1]
+expect Cow has the following entity data: \{.*\bTags: \[[^\]]*"eggfall_b"[^\]]*\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$
+tick 11
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if data entity @e[type=minecraft:cow,tag=eggfall_b,limit=1] {Health:10f,OnGround:1b,DeathTime:0s} unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:vallumraptor_egg"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:grottoceratops_egg"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:tremorzilla_egg"}}] run say EGGFALL_B_10_ACTUAL_LANDED
+expect \bEGGFALL_B_10_ACTUAL_LANDED$
+cmd data get entity @e[type=minecraft:cow,tag=eggfall_b,limit=1]
+expect Cow has the following entity data: \{.*\bTags: \[[^\]]*"eggfall_b"[^\]]*\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$
+cmd execute if block 1064 150 1032 alexscaves:grottoceratops_egg[hatch=0,needs_player=false] run say EGGFALL_DEFENDER_EGG_SAMPLE_10_present
+cmd execute if block 1064 150 1032 minecraft:air run say EGGFALL_DEFENDER_EGG_SAMPLE_10_0
+expect \bEGGFALL_DEFENDER_EGG_SAMPLE_10_(?:present|0)$
+cmd tp @e[type=minecraft:cow,tag=eggfall_b,limit=1] 1064.5 152.5 1032.5
+cmd data get entity @e[type=minecraft:cow,tag=eggfall_b,limit=1] Pos
+expect Cow has the following entity data: \[1064\.5d,\s*152\.5(?:\.0)?d,\s*1032\.5d\]$
+tick 3
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if entity @e[type=minecraft:cow,tag=eggfall_b,limit=1] if data entity @e[type=minecraft:cow,tag=eggfall_b,limit=1] {OnGround:0b,Health:10f} run say EGGFALL_B_11_REAL_AIRBORNE
+expect \bEGGFALL_B_11_REAL_AIRBORNE$
+cmd data get entity @e[type=minecraft:cow,tag=eggfall_b,limit=1]
+expect Cow has the following entity data: \{.*\bTags: \[[^\]]*"eggfall_b"[^\]]*\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$
+tick 11
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if data entity @e[type=minecraft:cow,tag=eggfall_b,limit=1] {Health:10f,OnGround:1b,DeathTime:0s} unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:vallumraptor_egg"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:grottoceratops_egg"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:tremorzilla_egg"}}] run say EGGFALL_B_11_ACTUAL_LANDED
+expect \bEGGFALL_B_11_ACTUAL_LANDED$
+cmd data get entity @e[type=minecraft:cow,tag=eggfall_b,limit=1]
+expect Cow has the following entity data: \{.*\bTags: \[[^\]]*"eggfall_b"[^\]]*\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$
+cmd execute if block 1064 150 1032 alexscaves:grottoceratops_egg[hatch=0,needs_player=false] run say EGGFALL_DEFENDER_EGG_SAMPLE_11_present
+cmd execute if block 1064 150 1032 minecraft:air run say EGGFALL_DEFENDER_EGG_SAMPLE_11_0
+expect \bEGGFALL_DEFENDER_EGG_SAMPLE_11_(?:present|0)$
+cmd tp @e[type=minecraft:cow,tag=eggfall_b,limit=1] 1064.5 152.5 1032.5
+cmd data get entity @e[type=minecraft:cow,tag=eggfall_b,limit=1] Pos
+expect Cow has the following entity data: \[1064\.5d,\s*152\.5(?:\.0)?d,\s*1032\.5d\]$
+tick 3
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if entity @e[type=minecraft:cow,tag=eggfall_b,limit=1] if data entity @e[type=minecraft:cow,tag=eggfall_b,limit=1] {OnGround:0b,Health:10f} run say EGGFALL_B_12_REAL_AIRBORNE
+expect \bEGGFALL_B_12_REAL_AIRBORNE$
+cmd data get entity @e[type=minecraft:cow,tag=eggfall_b,limit=1]
+expect Cow has the following entity data: \{.*\bTags: \[[^\]]*"eggfall_b"[^\]]*\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$
+tick 11
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if data entity @e[type=minecraft:cow,tag=eggfall_b,limit=1] {Health:10f,OnGround:1b,DeathTime:0s} unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:vallumraptor_egg"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:grottoceratops_egg"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:tremorzilla_egg"}}] run say EGGFALL_B_12_ACTUAL_LANDED
+expect \bEGGFALL_B_12_ACTUAL_LANDED$
+cmd data get entity @e[type=minecraft:cow,tag=eggfall_b,limit=1]
+expect Cow has the following entity data: \{.*\bTags: \[[^\]]*"eggfall_b"[^\]]*\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$
+cmd execute if block 1064 150 1032 alexscaves:grottoceratops_egg[hatch=0,needs_player=false] run say EGGFALL_DEFENDER_EGG_SAMPLE_12_present
+cmd execute if block 1064 150 1032 minecraft:air run say EGGFALL_DEFENDER_EGG_SAMPLE_12_0
+expect \bEGGFALL_DEFENDER_EGG_SAMPLE_12_(?:present|0)$
+cmd execute if block 1064 150 1032 minecraft:air if data entity @e[type=minecraft:cow,tag=eggfall_b,limit=1] {Health:10f,OnGround:1b,DeathTime:0s} if data entity @e[type=alexscaves:grottoceratops,tag=eggfall_defender,limit=1] {Health:50f,DeathTime:0s} unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:vallumraptor_egg"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:grottoceratops_egg"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:tremorzilla_egg"}}] if block 1067 150 1032 minecraft:smooth_stone run say EGGFALL_ACTUAL_SINGLE_EGG_REMOVED_COW_UNINJURED
+expect \bEGGFALL_ACTUAL_SINGLE_EGG_REMOVED_COW_UNINJURED$
+cmd data get entity @e[type=alexscaves:grottoceratops,tag=eggfall_defender,limit=1]
+expect (?:Ravager|Grottoceratops) has the following entity data: \{.*\bTags: \[[^\]]*"eggfall_defender"[^\]]*\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$
+cmd data get entity @e[type=alexscaves:grottoceratops,tag=eggfall_far_defender,limit=1]
+expect (?:Ravager|Grottoceratops) has the following entity data: \{.*\bTags: \[[^\]]*"eggfall_far_defender"[^\]]*\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$
+cmd moddedmc goals alexscaves:grottoceratops
+expect goals alexscaves:grottoceratops id=\d+ at=(?:106[89]|107[0-4]),150,(?:102[89]|103[0-6]) last=-?[0-9.eE+]+,-?[0-9.eE+]+,-?[0-9.eE+]+ wanted=(?:true|false) running=\[(?:(?:find_water|swim|random_swimming|wander|follow_parent|breed|tempt|panic|baby_panic|melee|look_at|look_around|target|revenge|custom:[0-9]+),)*(?:custom:7476149393466105943,(?:(?:find_water|swim|random_swimming|wander|follow_parent|breed|tempt|panic|baby_panic|melee|look_at|look_around|target|revenge|custom:[0-9]+),)*custom:14584049294287297441|custom:14584049294287297441,(?:(?:find_water|swim|random_swimming|wander|follow_parent|breed|tempt|panic|baby_panic|melee|look_at|look_around|target|revenge|custom:[0-9]+),)*custom:7476149393466105943)(?:,(?:find_water|swim|random_swimming|wander|follow_parent|breed|tempt|panic|baby_panic|melee|look_at|look_around|target|revenge|custom:[0-9]+))*\] grounded=(?:true|false) navigating=(?:true|false) destination=(?:none|-?\d+,-?\d+,-?\d+)$
+cmd moddedmc goals alexscaves:grottoceratops
+expect goals alexscaves:grottoceratops id=\d+ at=111[2-8],150,(?:1029|103[0-7]) last=-?[0-9.eE+]+,-?[0-9.eE+]+,-?[0-9.eE+]+ wanted=(?:true|false) running=\[(?:(?:find_water|swim|random_swimming|wander|follow_parent|breed|tempt|panic|baby_panic|look_at|look_around|custom:3754181481852685236)(?:,(?:find_water|swim|random_swimming|wander|follow_parent|breed|tempt|panic|baby_panic|look_at|look_around|custom:3754181481852685236))*)?\] grounded=(?:true|false) navigating=(?:true|false) destination=(?:none|-?\d+,-?\d+,-?\d+)$
+cmd fill 1067 150 1028 1067 154 1036 minecraft:air
+tick 4
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=minecraft:cow,tag=eggfall_b,limit=1]
+expect (?:Cow has the following entity data: \{.*\bTags: \[[^\]]*"eggfall_b"[^\]]*\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$|\bNo entity was found$)
+cmd execute if entity @e[type=minecraft:cow,tag=eggfall_b,limit=1] if data entity @e[type=minecraft:cow,tag=eggfall_b,limit=1] {Health:0f} if data entity @e[type=minecraft:cow,tag=eggfall_b,limit=1] last_hurt_by_mob run scoreboard players set #cow_hurt eggfall_observer 1
+tick 4
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=minecraft:cow,tag=eggfall_b,limit=1]
+expect (?:Cow has the following entity data: \{.*\bTags: \[[^\]]*"eggfall_b"[^\]]*\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$|\bNo entity was found$)
+cmd execute if entity @e[type=minecraft:cow,tag=eggfall_b,limit=1] if data entity @e[type=minecraft:cow,tag=eggfall_b,limit=1] {Health:0f} if data entity @e[type=minecraft:cow,tag=eggfall_b,limit=1] last_hurt_by_mob run scoreboard players set #cow_hurt eggfall_observer 1
+tick 4
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=minecraft:cow,tag=eggfall_b,limit=1]
+expect (?:Cow has the following entity data: \{.*\bTags: \[[^\]]*"eggfall_b"[^\]]*\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$|\bNo entity was found$)
+cmd execute if entity @e[type=minecraft:cow,tag=eggfall_b,limit=1] if data entity @e[type=minecraft:cow,tag=eggfall_b,limit=1] {Health:0f} if data entity @e[type=minecraft:cow,tag=eggfall_b,limit=1] last_hurt_by_mob run scoreboard players set #cow_hurt eggfall_observer 1
+tick 4
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=minecraft:cow,tag=eggfall_b,limit=1]
+expect (?:Cow has the following entity data: \{.*\bTags: \[[^\]]*"eggfall_b"[^\]]*\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$|\bNo entity was found$)
+cmd execute if entity @e[type=minecraft:cow,tag=eggfall_b,limit=1] if data entity @e[type=minecraft:cow,tag=eggfall_b,limit=1] {Health:0f} if data entity @e[type=minecraft:cow,tag=eggfall_b,limit=1] last_hurt_by_mob run scoreboard players set #cow_hurt eggfall_observer 1
+tick 4
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=minecraft:cow,tag=eggfall_b,limit=1]
+expect (?:Cow has the following entity data: \{.*\bTags: \[[^\]]*"eggfall_b"[^\]]*\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$|\bNo entity was found$)
+cmd execute if entity @e[type=minecraft:cow,tag=eggfall_b,limit=1] if data entity @e[type=minecraft:cow,tag=eggfall_b,limit=1] {Health:0f} if data entity @e[type=minecraft:cow,tag=eggfall_b,limit=1] last_hurt_by_mob run scoreboard players set #cow_hurt eggfall_observer 1
+tick 4
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=minecraft:cow,tag=eggfall_b,limit=1]
+expect (?:Cow has the following entity data: \{.*\bTags: \[[^\]]*"eggfall_b"[^\]]*\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$|\bNo entity was found$)
+cmd execute if entity @e[type=minecraft:cow,tag=eggfall_b,limit=1] if data entity @e[type=minecraft:cow,tag=eggfall_b,limit=1] {Health:0f} if data entity @e[type=minecraft:cow,tag=eggfall_b,limit=1] last_hurt_by_mob run scoreboard players set #cow_hurt eggfall_observer 1
+tick 4
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=minecraft:cow,tag=eggfall_b,limit=1]
+expect (?:Cow has the following entity data: \{.*\bTags: \[[^\]]*"eggfall_b"[^\]]*\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$|\bNo entity was found$)
+cmd execute if entity @e[type=minecraft:cow,tag=eggfall_b,limit=1] if data entity @e[type=minecraft:cow,tag=eggfall_b,limit=1] {Health:0f} if data entity @e[type=minecraft:cow,tag=eggfall_b,limit=1] last_hurt_by_mob run scoreboard players set #cow_hurt eggfall_observer 1
+tick 4
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=minecraft:cow,tag=eggfall_b,limit=1]
+expect (?:Cow has the following entity data: \{.*\bTags: \[[^\]]*"eggfall_b"[^\]]*\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$|\bNo entity was found$)
+cmd execute if entity @e[type=minecraft:cow,tag=eggfall_b,limit=1] if data entity @e[type=minecraft:cow,tag=eggfall_b,limit=1] {Health:0f} if data entity @e[type=minecraft:cow,tag=eggfall_b,limit=1] last_hurt_by_mob run scoreboard players set #cow_hurt eggfall_observer 1
+tick 4
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=minecraft:cow,tag=eggfall_b,limit=1]
+expect (?:Cow has the following entity data: \{.*\bTags: \[[^\]]*"eggfall_b"[^\]]*\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$|\bNo entity was found$)
+cmd execute if entity @e[type=minecraft:cow,tag=eggfall_b,limit=1] if data entity @e[type=minecraft:cow,tag=eggfall_b,limit=1] {Health:0f} if data entity @e[type=minecraft:cow,tag=eggfall_b,limit=1] last_hurt_by_mob run scoreboard players set #cow_hurt eggfall_observer 1
+tick 4
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=minecraft:cow,tag=eggfall_b,limit=1]
+expect (?:Cow has the following entity data: \{.*\bTags: \[[^\]]*"eggfall_b"[^\]]*\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$|\bNo entity was found$)
+cmd execute if entity @e[type=minecraft:cow,tag=eggfall_b,limit=1] if data entity @e[type=minecraft:cow,tag=eggfall_b,limit=1] {Health:0f} if data entity @e[type=minecraft:cow,tag=eggfall_b,limit=1] last_hurt_by_mob run scoreboard players set #cow_hurt eggfall_observer 1
+cmd execute if score #cow_hurt eggfall_observer matches 1 run say EGGFALL_ACTUAL_COW_DEATH_WOUND_SEEN_WITH_MOB_CREDIT
+expect \bEGGFALL_ACTUAL_COW_DEATH_WOUND_SEEN_WITH_MOB_CREDIT$
+tick 20
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if score #cow_hurt eggfall_observer matches 1 unless entity @e[type=minecraft:cow,tag=eggfall_b,limit=1] if data entity @e[type=alexscaves:grottoceratops,tag=eggfall_defender,limit=1] {Health:50f,DeathTime:0s} if data entity @e[type=alexscaves:grottoceratops,tag=eggfall_far_defender,limit=1] {Health:50f,DeathTime:0s} unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:vallumraptor_egg"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:grottoceratops_egg"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:tremorzilla_egg"}}] run say EGGFALL_ACTUAL_DEFENDER_TARGET_COW_REMOVED_WITHOUT_PLAYER_HIT
+expect \bEGGFALL_ACTUAL_DEFENDER_TARGET_COW_REMOVED_WITHOUT_PLAYER_HIT$
+cmd gamerule minecraft:mob_griefing false
+cmd tp @e[type=minecraft:cow,tag=eggfall_c,limit=1] 1096.5 152.5 1032.5
+cmd data get entity @e[type=minecraft:cow,tag=eggfall_c,limit=1] Pos
+expect Cow has the following entity data: \[1096\.5d,\s*152\.5(?:\.0)?d,\s*1032\.5d\]$
+tick 3
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if entity @e[type=minecraft:cow,tag=eggfall_c,limit=1] if data entity @e[type=minecraft:cow,tag=eggfall_c,limit=1] {OnGround:0b,Health:10f} run say EGGFALL_GRIEF_OFF_01_REAL_AIRBORNE
+expect \bEGGFALL_GRIEF_OFF_01_REAL_AIRBORNE$
+cmd data get entity @e[type=minecraft:cow,tag=eggfall_c,limit=1]
+expect Cow has the following entity data: \{.*\bTags: \[[^\]]*"eggfall_c"[^\]]*\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$
+tick 11
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if data entity @e[type=minecraft:cow,tag=eggfall_c,limit=1] {Health:10f,OnGround:1b,DeathTime:0s} unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:vallumraptor_egg"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:grottoceratops_egg"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:tremorzilla_egg"}}] run say EGGFALL_GRIEF_OFF_01_ACTUAL_LANDED
+expect \bEGGFALL_GRIEF_OFF_01_ACTUAL_LANDED$
+cmd data get entity @e[type=minecraft:cow,tag=eggfall_c,limit=1]
+expect Cow has the following entity data: \{.*\bTags: \[[^\]]*"eggfall_c"[^\]]*\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$
+cmd execute if block 1096 150 1032 alexscaves:grottoceratops_egg[hatch=0,needs_player=false] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:vallumraptor_egg"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:grottoceratops_egg"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:tremorzilla_egg"}}] run say EGGFALL_GRIEF_OFF_1_EGG_RETAINED
+expect \bEGGFALL_GRIEF_OFF_1_EGG_RETAINED$
+cmd tp @e[type=minecraft:cow,tag=eggfall_c,limit=1] 1096.5 152.5 1032.5
+cmd data get entity @e[type=minecraft:cow,tag=eggfall_c,limit=1] Pos
+expect Cow has the following entity data: \[1096\.5d,\s*152\.5(?:\.0)?d,\s*1032\.5d\]$
+tick 3
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if entity @e[type=minecraft:cow,tag=eggfall_c,limit=1] if data entity @e[type=minecraft:cow,tag=eggfall_c,limit=1] {OnGround:0b,Health:10f} run say EGGFALL_GRIEF_OFF_02_REAL_AIRBORNE
+expect \bEGGFALL_GRIEF_OFF_02_REAL_AIRBORNE$
+cmd data get entity @e[type=minecraft:cow,tag=eggfall_c,limit=1]
+expect Cow has the following entity data: \{.*\bTags: \[[^\]]*"eggfall_c"[^\]]*\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$
+tick 11
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if data entity @e[type=minecraft:cow,tag=eggfall_c,limit=1] {Health:10f,OnGround:1b,DeathTime:0s} unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:vallumraptor_egg"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:grottoceratops_egg"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:tremorzilla_egg"}}] run say EGGFALL_GRIEF_OFF_02_ACTUAL_LANDED
+expect \bEGGFALL_GRIEF_OFF_02_ACTUAL_LANDED$
+cmd data get entity @e[type=minecraft:cow,tag=eggfall_c,limit=1]
+expect Cow has the following entity data: \{.*\bTags: \[[^\]]*"eggfall_c"[^\]]*\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$
+cmd execute if block 1096 150 1032 alexscaves:grottoceratops_egg[hatch=0,needs_player=false] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:vallumraptor_egg"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:grottoceratops_egg"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:tremorzilla_egg"}}] run say EGGFALL_GRIEF_OFF_2_EGG_RETAINED
+expect \bEGGFALL_GRIEF_OFF_2_EGG_RETAINED$
+cmd tp @e[type=minecraft:cow,tag=eggfall_c,limit=1] 1096.5 152.5 1032.5
+cmd data get entity @e[type=minecraft:cow,tag=eggfall_c,limit=1] Pos
+expect Cow has the following entity data: \[1096\.5d,\s*152\.5(?:\.0)?d,\s*1032\.5d\]$
+tick 3
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if entity @e[type=minecraft:cow,tag=eggfall_c,limit=1] if data entity @e[type=minecraft:cow,tag=eggfall_c,limit=1] {OnGround:0b,Health:10f} run say EGGFALL_GRIEF_OFF_03_REAL_AIRBORNE
+expect \bEGGFALL_GRIEF_OFF_03_REAL_AIRBORNE$
+cmd data get entity @e[type=minecraft:cow,tag=eggfall_c,limit=1]
+expect Cow has the following entity data: \{.*\bTags: \[[^\]]*"eggfall_c"[^\]]*\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$
+tick 11
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if data entity @e[type=minecraft:cow,tag=eggfall_c,limit=1] {Health:10f,OnGround:1b,DeathTime:0s} unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:vallumraptor_egg"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:grottoceratops_egg"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:tremorzilla_egg"}}] run say EGGFALL_GRIEF_OFF_03_ACTUAL_LANDED
+expect \bEGGFALL_GRIEF_OFF_03_ACTUAL_LANDED$
+cmd data get entity @e[type=minecraft:cow,tag=eggfall_c,limit=1]
+expect Cow has the following entity data: \{.*\bTags: \[[^\]]*"eggfall_c"[^\]]*\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$
+cmd execute if block 1096 150 1032 alexscaves:grottoceratops_egg[hatch=0,needs_player=false] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:vallumraptor_egg"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:grottoceratops_egg"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:tremorzilla_egg"}}] run say EGGFALL_GRIEF_OFF_3_EGG_RETAINED
+expect \bEGGFALL_GRIEF_OFF_3_EGG_RETAINED$
+cmd tp @e[type=minecraft:cow,tag=eggfall_c,limit=1] 1096.5 152.5 1032.5
+cmd data get entity @e[type=minecraft:cow,tag=eggfall_c,limit=1] Pos
+expect Cow has the following entity data: \[1096\.5d,\s*152\.5(?:\.0)?d,\s*1032\.5d\]$
+tick 3
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if entity @e[type=minecraft:cow,tag=eggfall_c,limit=1] if data entity @e[type=minecraft:cow,tag=eggfall_c,limit=1] {OnGround:0b,Health:10f} run say EGGFALL_GRIEF_OFF_04_REAL_AIRBORNE
+expect \bEGGFALL_GRIEF_OFF_04_REAL_AIRBORNE$
+cmd data get entity @e[type=minecraft:cow,tag=eggfall_c,limit=1]
+expect Cow has the following entity data: \{.*\bTags: \[[^\]]*"eggfall_c"[^\]]*\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$
+tick 11
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if data entity @e[type=minecraft:cow,tag=eggfall_c,limit=1] {Health:10f,OnGround:1b,DeathTime:0s} unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:vallumraptor_egg"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:grottoceratops_egg"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:tremorzilla_egg"}}] run say EGGFALL_GRIEF_OFF_04_ACTUAL_LANDED
+expect \bEGGFALL_GRIEF_OFF_04_ACTUAL_LANDED$
+cmd data get entity @e[type=minecraft:cow,tag=eggfall_c,limit=1]
+expect Cow has the following entity data: \{.*\bTags: \[[^\]]*"eggfall_c"[^\]]*\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$
+cmd execute if block 1096 150 1032 alexscaves:grottoceratops_egg[hatch=0,needs_player=false] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:vallumraptor_egg"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:grottoceratops_egg"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:tremorzilla_egg"}}] run say EGGFALL_GRIEF_OFF_4_EGG_RETAINED
+expect \bEGGFALL_GRIEF_OFF_4_EGG_RETAINED$
+cmd gamerule minecraft:mob_griefing true
+cmd tp @e[type=minecraft:zombie,tag=eggfall_zombie,limit=1] 1128.5 152.5 1032.5
+cmd data get entity @e[type=minecraft:zombie,tag=eggfall_zombie,limit=1] Pos
+expect Zombie has the following entity data: \[1128\.5d,\s*152\.5(?:\.0)?d,\s*1032\.5d\]$
+tick 3
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if entity @e[type=minecraft:zombie,tag=eggfall_zombie,limit=1] if data entity @e[type=minecraft:zombie,tag=eggfall_zombie,limit=1] {OnGround:0b,Health:20f} run say EGGFALL_ZOMBIE_01_REAL_AIRBORNE
+expect \bEGGFALL_ZOMBIE_01_REAL_AIRBORNE$
+cmd data get entity @e[type=minecraft:zombie,tag=eggfall_zombie,limit=1]
+expect Zombie has the following entity data: \{.*\bTags: \[[^\]]*"eggfall_zombie"[^\]]*\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$
+tick 11
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if data entity @e[type=minecraft:zombie,tag=eggfall_zombie,limit=1] {Health:20f,OnGround:1b,DeathTime:0s} unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:vallumraptor_egg"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:grottoceratops_egg"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:tremorzilla_egg"}}] run say EGGFALL_ZOMBIE_01_ACTUAL_LANDED
+expect \bEGGFALL_ZOMBIE_01_ACTUAL_LANDED$
+cmd data get entity @e[type=minecraft:zombie,tag=eggfall_zombie,limit=1]
+expect Zombie has the following entity data: \{.*\bTags: \[[^\]]*"eggfall_zombie"[^\]]*\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$
+cmd execute if block 1128 150 1032 alexscaves:grottoceratops_egg[hatch=0,needs_player=false] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:vallumraptor_egg"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:grottoceratops_egg"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:tremorzilla_egg"}}] run say EGGFALL_ZOMBIE_1_EGG_RETAINED
+expect \bEGGFALL_ZOMBIE_1_EGG_RETAINED$
+cmd tp @e[type=minecraft:zombie,tag=eggfall_zombie,limit=1] 1128.5 152.5 1032.5
+cmd data get entity @e[type=minecraft:zombie,tag=eggfall_zombie,limit=1] Pos
+expect Zombie has the following entity data: \[1128\.5d,\s*152\.5(?:\.0)?d,\s*1032\.5d\]$
+tick 3
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if entity @e[type=minecraft:zombie,tag=eggfall_zombie,limit=1] if data entity @e[type=minecraft:zombie,tag=eggfall_zombie,limit=1] {OnGround:0b,Health:20f} run say EGGFALL_ZOMBIE_02_REAL_AIRBORNE
+expect \bEGGFALL_ZOMBIE_02_REAL_AIRBORNE$
+cmd data get entity @e[type=minecraft:zombie,tag=eggfall_zombie,limit=1]
+expect Zombie has the following entity data: \{.*\bTags: \[[^\]]*"eggfall_zombie"[^\]]*\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$
+tick 11
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if data entity @e[type=minecraft:zombie,tag=eggfall_zombie,limit=1] {Health:20f,OnGround:1b,DeathTime:0s} unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:vallumraptor_egg"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:grottoceratops_egg"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:tremorzilla_egg"}}] run say EGGFALL_ZOMBIE_02_ACTUAL_LANDED
+expect \bEGGFALL_ZOMBIE_02_ACTUAL_LANDED$
+cmd data get entity @e[type=minecraft:zombie,tag=eggfall_zombie,limit=1]
+expect Zombie has the following entity data: \{.*\bTags: \[[^\]]*"eggfall_zombie"[^\]]*\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$
+cmd execute if block 1128 150 1032 alexscaves:grottoceratops_egg[hatch=0,needs_player=false] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:vallumraptor_egg"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:grottoceratops_egg"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:tremorzilla_egg"}}] run say EGGFALL_ZOMBIE_2_EGG_RETAINED
+expect \bEGGFALL_ZOMBIE_2_EGG_RETAINED$
+cmd tp @e[type=minecraft:zombie,tag=eggfall_zombie,limit=1] 1128.5 152.5 1032.5
+cmd data get entity @e[type=minecraft:zombie,tag=eggfall_zombie,limit=1] Pos
+expect Zombie has the following entity data: \[1128\.5d,\s*152\.5(?:\.0)?d,\s*1032\.5d\]$
+tick 3
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if entity @e[type=minecraft:zombie,tag=eggfall_zombie,limit=1] if data entity @e[type=minecraft:zombie,tag=eggfall_zombie,limit=1] {OnGround:0b,Health:20f} run say EGGFALL_ZOMBIE_03_REAL_AIRBORNE
+expect \bEGGFALL_ZOMBIE_03_REAL_AIRBORNE$
+cmd data get entity @e[type=minecraft:zombie,tag=eggfall_zombie,limit=1]
+expect Zombie has the following entity data: \{.*\bTags: \[[^\]]*"eggfall_zombie"[^\]]*\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$
+tick 11
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if data entity @e[type=minecraft:zombie,tag=eggfall_zombie,limit=1] {Health:20f,OnGround:1b,DeathTime:0s} unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:vallumraptor_egg"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:grottoceratops_egg"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:tremorzilla_egg"}}] run say EGGFALL_ZOMBIE_03_ACTUAL_LANDED
+expect \bEGGFALL_ZOMBIE_03_ACTUAL_LANDED$
+cmd data get entity @e[type=minecraft:zombie,tag=eggfall_zombie,limit=1]
+expect Zombie has the following entity data: \{.*\bTags: \[[^\]]*"eggfall_zombie"[^\]]*\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$
+cmd execute if block 1128 150 1032 alexscaves:grottoceratops_egg[hatch=0,needs_player=false] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:vallumraptor_egg"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:grottoceratops_egg"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:tremorzilla_egg"}}] run say EGGFALL_ZOMBIE_3_EGG_RETAINED
+expect \bEGGFALL_ZOMBIE_3_EGG_RETAINED$
+cmd tp @e[type=minecraft:zombie,tag=eggfall_zombie,limit=1] 1128.5 152.5 1032.5
+cmd data get entity @e[type=minecraft:zombie,tag=eggfall_zombie,limit=1] Pos
+expect Zombie has the following entity data: \[1128\.5d,\s*152\.5(?:\.0)?d,\s*1032\.5d\]$
+tick 3
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if entity @e[type=minecraft:zombie,tag=eggfall_zombie,limit=1] if data entity @e[type=minecraft:zombie,tag=eggfall_zombie,limit=1] {OnGround:0b,Health:20f} run say EGGFALL_ZOMBIE_04_REAL_AIRBORNE
+expect \bEGGFALL_ZOMBIE_04_REAL_AIRBORNE$
+cmd data get entity @e[type=minecraft:zombie,tag=eggfall_zombie,limit=1]
+expect Zombie has the following entity data: \{.*\bTags: \[[^\]]*"eggfall_zombie"[^\]]*\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$
+tick 11
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if data entity @e[type=minecraft:zombie,tag=eggfall_zombie,limit=1] {Health:20f,OnGround:1b,DeathTime:0s} unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:vallumraptor_egg"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:grottoceratops_egg"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:tremorzilla_egg"}}] run say EGGFALL_ZOMBIE_04_ACTUAL_LANDED
+expect \bEGGFALL_ZOMBIE_04_ACTUAL_LANDED$
+cmd data get entity @e[type=minecraft:zombie,tag=eggfall_zombie,limit=1]
+expect Zombie has the following entity data: \{.*\bTags: \[[^\]]*"eggfall_zombie"[^\]]*\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$
+cmd execute if block 1128 150 1032 alexscaves:grottoceratops_egg[hatch=0,needs_player=false] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:vallumraptor_egg"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:grottoceratops_egg"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:tremorzilla_egg"}}] run say EGGFALL_ZOMBIE_4_EGG_RETAINED
+expect \bEGGFALL_ZOMBIE_4_EGG_RETAINED$
+cmd moddedmc goals alexscaves:grottoceratops
+expect goals alexscaves:grottoceratops id=\d+ at=111[2-8],150,(?:1029|103[0-7]) last=-?[0-9.eE+]+,-?[0-9.eE+]+,-?[0-9.eE+]+ wanted=(?:true|false) running=\[(?:(?:find_water|swim|random_swimming|wander|follow_parent|breed|tempt|panic|baby_panic|look_at|look_around|custom:3754181481852685236)(?:,(?:find_water|swim|random_swimming|wander|follow_parent|breed|tempt|panic|baby_panic|look_at|look_around|custom:3754181481852685236))*)?\] grounded=(?:true|false) navigating=(?:true|false) destination=(?:none|-?\d+,-?\d+,-?\d+)$
+cmd tp @e[type=minecraft:cow,tag=eggfall_trem,limit=1] 1160.5 156 1032.5
+cmd data get entity @e[type=minecraft:cow,tag=eggfall_trem,limit=1] Pos
+expect Cow has the following entity data: \[1160\.5d,\s*156(?:\.0)?d,\s*1032\.5d\]$
+cmd tp @e[type=minecraft:cow,tag=eggfall_stone,limit=1] 1164.5 156 1032.5
+cmd data get entity @e[type=minecraft:cow,tag=eggfall_stone,limit=1] Pos
+expect Cow has the following entity data: \[1164\.5d,\s*156(?:\.0)?d,\s*1032\.5d\]$
+tick 4
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=minecraft:cow,tag=eggfall_trem,limit=1]
+expect Cow has the following entity data: \{.*\bTags: \[[^\]]*"eggfall_trem"[^\]]*\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$
+cmd data get entity @e[type=minecraft:cow,tag=eggfall_stone,limit=1]
+expect Cow has the following entity data: \{.*\bTags: \[[^\]]*"eggfall_stone"[^\]]*\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$
+cmd execute if data entity @e[type=minecraft:cow,tag=eggfall_trem,limit=1] {Health:10f,OnGround:0b} if data entity @e[type=minecraft:cow,tag=eggfall_stone,limit=1] {Health:10f,OnGround:0b} run say EGGFALL_TREM_AND_STONE_MATCH_REAL_AIRBORNE
+expect \bEGGFALL_TREM_AND_STONE_MATCH_REAL_AIRBORNE$
+tick 20
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=minecraft:cow,tag=eggfall_trem,limit=1]
+expect Cow has the following entity data: \{.*\bTags: \[[^\]]*"eggfall_trem"[^\]]*\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$
+cmd data get entity @e[type=minecraft:cow,tag=eggfall_stone,limit=1]
+expect Cow has the following entity data: \{.*\bTags: \[[^\]]*"eggfall_stone"[^\]]*\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$
+cmd execute if block 1160 150 1032 alexscaves:tremorzilla_egg[hatch=0,needs_player=false] if block 1164 150 1032 minecraft:smooth_stone if data entity @e[type=minecraft:cow,tag=eggfall_trem,limit=1] {Health:8f,OnGround:1b,DeathTime:0s} if data entity @e[type=minecraft:cow,tag=eggfall_stone,limit=1] {Health:8f,OnGround:1b,DeathTime:0s} unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:vallumraptor_egg"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:grottoceratops_egg"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:tremorzilla_egg"}}] run say EGGFALL_TREM_RETAINS_DEFAULT_FALL_DAMAGE_EQUAL_STONE
+expect \bEGGFALL_TREM_RETAINS_DEFAULT_FALL_DAMAGE_EQUAL_STONE$
+cmd execute if block 1032 150 1032 alexscaves:vallumraptor_egg[eggs=3,hatch=0,needs_player=false] run say EGGFALL_WARM_CLUTCH_COUNT_3
+cmd execute if block 1032 150 1032 alexscaves:vallumraptor_egg[eggs=2,hatch=0,needs_player=false] run say EGGFALL_WARM_CLUTCH_COUNT_2
+cmd execute if block 1032 150 1032 alexscaves:vallumraptor_egg[eggs=1,hatch=0,needs_player=false] run say EGGFALL_WARM_CLUTCH_COUNT_1
+cmd execute if block 1032 150 1032 minecraft:air run say EGGFALL_WARM_CLUTCH_COUNT_0
+expect \bEGGFALL_WARM_CLUTCH_COUNT_(?:3|2|1|0)$
+cmd scoreboard players set #seen eggfall_observer -99
+cmd execute if block 1032 150 1032 minecraft:air run scoreboard players set #seen eggfall_observer 0
+cmd execute if block 1032 150 1032 alexscaves:vallumraptor_egg[eggs=1,hatch=0,needs_player=false] run scoreboard players set #seen eggfall_observer 1
+cmd execute if block 1032 150 1032 alexscaves:vallumraptor_egg[eggs=2,hatch=0,needs_player=false] run scoreboard players set #seen eggfall_observer 2
+cmd execute if block 1032 150 1032 alexscaves:vallumraptor_egg[eggs=3,hatch=0,needs_player=false] run scoreboard players set #seen eggfall_observer 3
+cmd execute if score #seen eggfall_observer matches 0..3 if score #seen eggfall_observer = #prior eggfall_observer run say EGGFALL_WARM_ACTUAL_CLUTCH_COUNT_SAME_LAST_FALL
+expect \bEGGFALL_WARM_ACTUAL_CLUTCH_COUNT_SAME_LAST_FALL$
+cmd execute if block 1064 150 1032 minecraft:air if block 1096 150 1032 alexscaves:grottoceratops_egg[hatch=0,needs_player=false] if block 1128 150 1032 alexscaves:grottoceratops_egg[hatch=0,needs_player=false] if block 1160 150 1032 alexscaves:tremorzilla_egg[hatch=0,needs_player=false] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{EggFallPaid:957101}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{EggFallPaid:957102}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{EggFallPaid:957103}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{EggFallPaid:957104}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{EggFallPaid:957105}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{EggFallPaid:957106}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{EggFallPaid:957107}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{EggFallPaid:957108}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:vallumraptor_egg"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:grottoceratops_egg"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:tremorzilla_egg"}}] run say EGGFALL_WARM_REAL_ALL_NO_EGG_COPY
+expect \bEGGFALL_WARM_REAL_ALL_NO_EGG_COPY$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: (?:\[\]|\[\{.*\}\])$
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd save-all flush
+expect Saved the game
+client disconnect
+restart
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_position {"pos":[1025.5,150,1025.5],"tolerance":0.01}
+client wait_chunks
+cmd execute if loaded 1032 149 1032 if loaded 1048 149 1032 if loaded 1064 149 1032 if loaded 1080 149 1032 if loaded 1096 149 1032 if loaded 1112 149 1032 if loaded 1128 149 1032 if loaded 1144 149 1032 if loaded 1160 149 1032 if loaded 1176 149 1032 run say EGGFALL_ALL_TEN_COLD_CHUNKS_LOADED
+expect \bEGGFALL_ALL_TEN_COLD_CHUNKS_LOADED$
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if block 1032 150 1032 alexscaves:vallumraptor_egg[eggs=3,hatch=0,needs_player=false] run say EGGFALL_COLD_CLUTCH_COUNT_3
+cmd execute if block 1032 150 1032 alexscaves:vallumraptor_egg[eggs=2,hatch=0,needs_player=false] run say EGGFALL_COLD_CLUTCH_COUNT_2
+cmd execute if block 1032 150 1032 alexscaves:vallumraptor_egg[eggs=1,hatch=0,needs_player=false] run say EGGFALL_COLD_CLUTCH_COUNT_1
+cmd execute if block 1032 150 1032 minecraft:air run say EGGFALL_COLD_CLUTCH_COUNT_0
+expect \bEGGFALL_COLD_CLUTCH_COUNT_(?:3|2|1|0)$
+cmd scoreboard players set #seen eggfall_observer -99
+cmd execute if block 1032 150 1032 minecraft:air run scoreboard players set #seen eggfall_observer 0
+cmd execute if block 1032 150 1032 alexscaves:vallumraptor_egg[eggs=1,hatch=0,needs_player=false] run scoreboard players set #seen eggfall_observer 1
+cmd execute if block 1032 150 1032 alexscaves:vallumraptor_egg[eggs=2,hatch=0,needs_player=false] run scoreboard players set #seen eggfall_observer 2
+cmd execute if block 1032 150 1032 alexscaves:vallumraptor_egg[eggs=3,hatch=0,needs_player=false] run scoreboard players set #seen eggfall_observer 3
+cmd execute if score #seen eggfall_observer matches 0..3 if score #seen eggfall_observer = #prior eggfall_observer run say EGGFALL_COLD_ACTUAL_CLUTCH_COUNT_SAME_LAST_FALL
+expect \bEGGFALL_COLD_ACTUAL_CLUTCH_COUNT_SAME_LAST_FALL$
+cmd data get entity @e[type=minecraft:cow,tag=eggfall_a,limit=1]
+expect Cow has the following entity data: \{.*\bTags: \[[^\]]*"eggfall_a"[^\]]*\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$
+cmd data get entity @e[type=minecraft:cow,tag=eggfall_c,limit=1]
+expect Cow has the following entity data: \{.*\bTags: \[[^\]]*"eggfall_c"[^\]]*\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$
+cmd data get entity @e[type=minecraft:cow,tag=eggfall_trem,limit=1]
+expect Cow has the following entity data: \{.*\bTags: \[[^\]]*"eggfall_trem"[^\]]*\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$
+cmd data get entity @e[type=minecraft:cow,tag=eggfall_stone,limit=1]
+expect Cow has the following entity data: \{.*\bTags: \[[^\]]*"eggfall_stone"[^\]]*\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$
+cmd data get entity @e[type=minecraft:zombie,tag=eggfall_zombie,limit=1]
+expect Zombie has the following entity data: \{.*\bTags: \[[^\]]*"eggfall_zombie"[^\]]*\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$
+cmd data get entity @e[type=alexscaves:grottoceratops,tag=eggfall_defender,limit=1]
+expect (?:Ravager|Grottoceratops) has the following entity data: \{.*\bTags: \[[^\]]*"eggfall_defender"[^\]]*\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$
+cmd data get entity @e[type=alexscaves:grottoceratops,tag=eggfall_far_defender,limit=1]
+expect (?:Ravager|Grottoceratops) has the following entity data: \{.*\bTags: \[[^\]]*"eggfall_far_defender"[^\]]*\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: (?:\[\]|\[\{.*\}\])$
+cmd execute if entity @e[type=minecraft:cow,tag=eggfall_a,limit=1] if entity @e[type=minecraft:cow,tag=eggfall_c,limit=1] if entity @e[type=minecraft:cow,tag=eggfall_trem,limit=1] if entity @e[type=minecraft:cow,tag=eggfall_stone,limit=1] if entity @e[type=minecraft:zombie,tag=eggfall_zombie,limit=1] if entity @e[type=alexscaves:grottoceratops,tag=eggfall_defender,limit=1] if entity @e[type=alexscaves:grottoceratops,tag=eggfall_far_defender,limit=1] unless entity @e[type=minecraft:cow,tag=eggfall_b,limit=1] if block 1064 150 1032 minecraft:air if block 1096 150 1032 alexscaves:grottoceratops_egg[hatch=0,needs_player=false] if block 1128 150 1032 alexscaves:grottoceratops_egg[hatch=0,needs_player=false] if block 1160 150 1032 alexscaves:tremorzilla_egg[hatch=0,needs_player=false] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{EggFallPaid:957101}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{EggFallPaid:957102}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{EggFallPaid:957103}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{EggFallPaid:957104}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{EggFallPaid:957105}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{EggFallPaid:957106}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{EggFallPaid:957107}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{EggFallPaid:957108}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:vallumraptor_egg"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:grottoceratops_egg"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:tremorzilla_egg"}}] run say EGGFALL_COLD_SAME_PAID_COHORT_CONTROL_AND_NO_COPY
+expect \bEGGFALL_COLD_SAME_PAID_COHORT_CONTROL_AND_NO_COPY$
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+stop

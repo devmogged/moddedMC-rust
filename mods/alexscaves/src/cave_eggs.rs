@@ -4,10 +4,12 @@ use moddedmc_api::{
     Pos, RegistrationError, Registry,
     abi::{BlockUpdate, CollisionBox},
     block_physics::BlockPhysics,
-    content::{self, Content, World, placement},
+    content::{self, Content, World, WorldExtension, placement},
     effects,
-    entities::{self, Entity, RegisteredJuvenile},
-    items, mobs, tags,
+    entities::{
+        self, ENTITY_ALIVE, ENTITY_NON_LIVING, EntitiesExtension, Entity, RegisteredJuvenile,
+    },
+    items, mob_ai, mobs, tags,
 };
 
 use crate::{
@@ -93,7 +95,23 @@ pub(crate) fn register(
     physics: BlockPhysics,
     registry: &mut Registry<'_>,
 ) -> Result<(), RegistrationError> {
-    let placement = placement::require().map_err(|_| RegistrationError::InvalidDefinition)?;
+    let missing = |_| RegistrationError::InvalidDefinition;
+    let placement = placement::require().map_err(missing)?;
+    physics.require_land().map_err(missing)?;
+    content
+        .require_extension(WorldExtension::Random)
+        .map_err(missing)?;
+    content
+        .require_extension(WorldExtension::CompareTransition)
+        .map_err(missing)?;
+    entities::require()
+        .and_then(|entities| entities.require_extension(EntitiesExtension::Carriers))
+        .map_err(missing)?;
+    mobs::require()
+        .and_then(|mobs| mobs.require_extension(mobs::MobsExtension::PetsSeats))
+        .map_err(missing)?;
+    tags::require().map_err(missing)?;
+    mob_ai::require().map_err(missing)?;
     for &(id, label, width, height, multiple) in EGGS {
         let path = id.trim_start_matches("alexscaves:");
         let mut variants = Vec::new();
@@ -173,7 +191,10 @@ pub(crate) fn register(
                 .set(registry, id, &bytes)?;
         }
     }
-    Ok(())
+    // Tremorzilla overrides fallOn with ordinary fall damage alone. Keep its
+    // native default, and install only the separately supported landing hook.
+    let ordinary: Vec<_> = incubating().collect();
+    physics.on_land(registry, &ordinary, fall_on)
 }
 
 pub(crate) fn species() -> impl Iterator<Item = &'static str> {
@@ -221,6 +242,103 @@ fn clutch(state: u32) -> Option<Clutch> {
         needs_player,
         multiple,
     })
+}
+
+const DINOSAURS: &str = "alexscaves:dinosaurs";
+
+fn ordinary_falling_mob(kind: &str) -> bool {
+    // The released fallOn skips Zombie and its subclasses. The deliberately
+    // selected scope is ordinary native non-player living mobs; player and
+    // other mod-specific class/ownership paths retain their prior behavior.
+    kind.starts_with("minecraft:")
+        && !matches!(
+            kind,
+            "minecraft:player"
+                | "minecraft:zombie"
+                | "minecraft:husk"
+                | "minecraft:drowned"
+                | "minecraft:zombie_villager"
+                | "minecraft:zombified_piglin"
+        )
+}
+
+fn alert_egg_species(world: World<'_>, pos: Pos, kind: &str, trampler: Entity<'_>) {
+    let (Ok(mobs), Ok(entities), Ok(ai)) =
+        (mobs::require(), entities::require(), mob_ai::require())
+    else {
+        return;
+    };
+    let Some(uuid) = mobs.uuid(trampler) else {
+        return;
+    };
+    let cell = [pos.x, pos.y, pos.z].map(f64::from);
+    let (min, max) = (cell.map(|n| n - 25.0), cell.map(|n| n + 26.0));
+    for id in entities.entities_matching(world, min, max, trampler.id(), ENTITY_NON_LIVING) {
+        entities.with_entity(world, id, |peer| {
+            // Released query is the egg's own exact species, alive inside the
+            // inflated box. The existing live owner identity excludes its pet.
+            if peer.flags() & ENTITY_ALIVE != 0
+                && mobs.kind(peer) == Some(kind)
+                && mobs.pet_owner(peer) != Some(uuid)
+            {
+                let _ = ai.set_target(world, peer, Some(trampler.id()));
+            }
+        });
+    }
+}
+
+fn fall_on(world: World<'_>, pos: Pos, state: u32, trampler: Entity<'_>, distance: f64) {
+    let (Ok(mobs), Ok(tags), Some(egg)) = (mobs::require(), tags::require(), clutch(state)) else {
+        return;
+    };
+    let kind = crate::mob_catalog::logical_entity_id(trampler);
+    if !distance.is_finite()
+        || distance <= 0.0
+        || trampler.flags() & (ENTITY_ALIVE | ENTITY_NON_LIVING) != ENTITY_ALIVE
+        || mobs.game_mode(trampler).is_some()
+        || tags.values("entity_type", DINOSAURS).is_none()
+        || tags.contains("entity_type", DINOSAURS, kind)
+        || !ordinary_falling_mob(kind)
+        || mobs.boolean_gamerule(world, "minecraft:mob_griefing") != Some(true)
+        || egg.id == "alexscaves:tremorzilla_egg"
+        || world.block_state(pos) != Some(state)
+    {
+        return;
+    }
+    // A single real landing draws nextInt(3), after all eligibility gates.
+    if world.random_int(3) != Some(0) {
+        return;
+    }
+    let kind = egg.id.trim_end_matches("_egg");
+    alert_egg_species(world, pos, kind, trampler);
+    let (next, flags) = if egg.count > 1 {
+        let next = Clutch {
+            count: egg.count - 1,
+            ..egg
+        };
+        (next.state(), content::UPDATE_CLIENTS)
+    } else {
+        (
+            CONTENT
+                .get()
+                .and_then(|content| content.state("minecraft:air")),
+            content::UPDATE_ALL,
+        )
+    };
+    if let Some(next) = next {
+        // Release plays the egg crack before the no-drop removal. The host
+        // invokes the normal fall-impact calculation after this observer.
+        sound(world, pos, "minecraft:entity.turtle.egg_break", 0.7);
+        let _ = world.compare_transition(
+            BlockUpdate {
+                position: pos,
+                state: next,
+                flags,
+            },
+            state,
+            Some(("minecraft:block_destroy", center(pos), None)),
+        );
+    }
 }
 
 pub(crate) fn select(context: &placement::Context<'_>) -> Option<u32> {
@@ -498,5 +616,46 @@ pub(crate) fn nuclear_hatch(world: World<'_>, source: Entity<'_>, pos: Pos, stat
                 );
             }
         });
+    }
+}
+
+#[cfg(test)]
+mod fall_tests {
+    use super::{DINOSAURS, ordinary_falling_mob};
+
+    #[test]
+    fn ordinary_vanilla_fall_scope_excludes_zombies_players_and_foreign_mobs() {
+        assert!(ordinary_falling_mob("minecraft:cow"));
+        assert!(ordinary_falling_mob("minecraft:pig"));
+        for kind in [
+            "minecraft:player",
+            "minecraft:zombie",
+            "minecraft:husk",
+            "minecraft:drowned",
+            "minecraft:zombie_villager",
+            "minecraft:zombified_piglin",
+            "alexscaves:tremorsaurus",
+            "alexsmobs:caiman",
+        ] {
+            assert!(!ordinary_falling_mob(kind));
+        }
+        assert_eq!(DINOSAURS, "alexscaves:dinosaurs");
+        let tag: serde_json::Value = serde_json::from_str(include_str!(
+            "../resources/data/alexscaves/tags/entity_type/dinosaurs.json"
+        ))
+        .expect("released dinosaur immunity tag");
+        assert_eq!(
+            tag["values"],
+            serde_json::json!([
+                "alexscaves:subterranodon",
+                "alexscaves:vallumraptor",
+                "alexscaves:grottoceratops",
+                "alexscaves:tremorsaurus",
+                "alexscaves:relicheirus",
+                "alexscaves:luxtructosaurus",
+                "alexscaves:atlatitan",
+                "alexscaves:tremorzilla"
+            ])
+        );
     }
 }
