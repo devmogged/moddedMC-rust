@@ -390,6 +390,50 @@ impl CoolerStates {
             .copied()
             .flatten()
     }
+
+    fn live_state(world: World<'_>, pos: Pos) -> u32 {
+        let mut live = [UNLOADED_STATE];
+        if world.read(&[pos], &mut live) {
+            live[0]
+        } else {
+            UNLOADED_STATE
+        }
+    }
+
+    fn admit<T>(&self, live_state: u32, operation: impl FnOnce() -> Option<T>) -> Option<T> {
+        if !self.by_id.contains_key(&live_state) {
+            return None;
+        }
+        operation()
+    }
+
+    fn admit_read(
+        &self,
+        mut live_state: impl FnMut() -> u32,
+        entity: impl FnOnce() -> Option<Vec<u8>>,
+    ) -> Option<Vec<u8>> {
+        self.admit(live_state(), entity)
+            .filter(|_| self.by_id.contains_key(&live_state()))
+    }
+
+    fn read_entity(&self, world: World<'_>, pos: Pos) -> Option<Vec<u8>> {
+        self.admit_read(|| Self::live_state(world, pos), || world.entity(pos))
+    }
+
+    fn admit_snapshot(
+        &self,
+        live_state: u32,
+        snapshot: impl FnOnce() -> Option<EntitySnapshot>,
+    ) -> Option<EntitySnapshot> {
+        self.admit(live_state, snapshot)
+            .filter(|snapshot| self.by_id.contains_key(&snapshot.state))
+    }
+
+    fn snapshot(&self, world: World<'_>, pos: Pos) -> Option<EntitySnapshot> {
+        // A stale callback must not ask the host to materialize a known
+        // foreign entity. Check the returned state too, before decoding NBT.
+        self.admit_snapshot(Self::live_state(world, pos), || world.entity_snapshot(pos))
+    }
 }
 
 fn states() -> &'static CoolerStates {
@@ -466,8 +510,8 @@ impl CoolerSaved {
 
 impl CoolerEntry {
     fn load(world: World<'_>, pos: Pos, facing: usize, heat: Heat) -> Self {
-        let saved = world
-            .entity(pos)
+        let saved = states()
+            .read_entity(world, pos)
             .and_then(|bytes| fastnbt::from_bytes::<CoolerSaved>(&bytes).ok())
             .unwrap_or_default();
         Self {
@@ -501,28 +545,146 @@ impl CoolerEntry {
     }
 
     fn save(&mut self, world: World<'_>, pos: Pos) -> bool {
-        self.unsaved = !world.entity_snapshot(pos).is_some_and(|snapshot| {
-            states().by_id.contains_key(&snapshot.state)
-                && self
-                    .encoded(&snapshot.nbt)
-                    .is_some_and(|bytes| world.compare_entity(pos, &snapshot, &bytes))
+        self.unsaved = !states().snapshot(world, pos).is_some_and(|snapshot| {
+            self.encoded(&snapshot.nbt)
+                .is_some_and(|bytes| world.compare_entity(pos, &snapshot, &bytes))
         });
         !self.unsaved
     }
 
     fn update_state(&mut self, world: World<'_>, pos: Pos) {
+        self.update_state_with(
+            states(),
+            || CoolerStates::live_state(world, pos),
+            |id| {
+                world.write(&[BlockUpdate {
+                    position: pos,
+                    state: id,
+                    flags: UPDATE_ALL,
+                }]) == 1
+            },
+        );
+    }
+
+    fn update_state_with(
+        &mut self,
+        states: &CoolerStates,
+        live_state: impl FnOnce() -> u32,
+        write: impl FnOnce(u32) -> bool,
+    ) {
         let wanted = self.cooler.heat();
         if !self.unsaved
             && self.state_heat != wanted
-            && let Some(id) = states().lookup(self.facing, wanted)
-            && world.write(&[BlockUpdate {
-                position: pos,
-                state: id,
-                flags: UPDATE_ALL,
-            }]) == 1
+            && let Some(id) = states.lookup(self.facing, wanted)
+            && states
+                .admit(live_state(), || write(id).then_some(()))
+                .is_some()
         {
             self.state_heat = wanted;
         }
+    }
+}
+
+#[cfg(test)]
+mod cooler_custody_tests {
+    use super::*;
+
+    fn owned_states() -> CoolerStates {
+        let mut states = CoolerStates::default();
+        states.by_id.insert(42, (1, Heat::Cooling));
+        states.by_id.insert(43, (1, Heat::Idle));
+        states.by_value[1][Heat::Cooling as usize] = Some(42);
+        states.by_value[1][Heat::Idle as usize] = Some(43);
+        states
+    }
+
+    #[test]
+    fn known_foreign_and_unloaded_never_request_entity_data() {
+        let states = owned_states();
+        for live in [900, UNLOADED_STATE] {
+            assert!(
+                states
+                    .admit_read(|| live, || panic!("foreign entity read"))
+                    .is_none()
+            );
+            assert!(
+                states
+                    .admit_snapshot(live, || panic!("foreign snapshot request"))
+                    .is_none()
+            );
+        }
+    }
+
+    #[test]
+    fn returned_foreign_data_is_refused_and_owned_data_is_preserved() {
+        let states = owned_states();
+        let data = vec![1, 2, 3];
+        let mut after = [42, 900].into_iter();
+        let result = states.admit_read(|| after.next().unwrap(), || Some(data.clone()));
+        assert!(result.is_none());
+        let mut after = [42, 43].into_iter();
+        let result = states.admit_read(|| after.next().unwrap(), || Some(data.clone()));
+        assert_eq!(result, Some(data.clone()));
+        let foreign = EntitySnapshot {
+            state: 900,
+            incarnation: 17,
+            nbt: data.clone(),
+        };
+        assert!(states.admit_snapshot(42, || Some(foreign)).is_none());
+        assert!(states.admit_snapshot(42, || None).is_none());
+        let owned = EntitySnapshot {
+            state: 43,
+            incarnation: 19,
+            nbt: data,
+        };
+        let actual = states.admit_snapshot(42, || Some(owned.clone())).unwrap();
+        assert_eq!(actual.state, owned.state);
+        assert_eq!(actual.incarnation, owned.incarnation);
+        assert_eq!(actual.nbt, owned.nbt);
+    }
+
+    #[test]
+    fn stale_heat_transition_never_writes_foreign_or_unloaded_state() {
+        let states = owned_states();
+        // A cached cooling state may outlive that block, while absent fuel
+        // already projects Idle and thus requests a state change without a save.
+        let mut entry = CoolerEntry {
+            facing: 1,
+            state_heat: Heat::Cooling,
+            cooler: Cooler::default(),
+            goggles: false,
+            train_hat: false,
+            unsaved: false,
+        };
+        for live in [900, UNLOADED_STATE] {
+            entry.update_state_with(&states, || live, |_| panic!("foreign heat write"));
+            assert_eq!(entry.state_heat, Heat::Cooling);
+        }
+        entry.unsaved = true;
+        entry.update_state_with(
+            &states,
+            || panic!("unsaved heat read"),
+            |_| panic!("unsaved heat write"),
+        );
+        assert_eq!(entry.state_heat, Heat::Cooling);
+        entry.unsaved = false;
+        let refuse = |wanted| {
+            assert_eq!(wanted, 43);
+            false
+        };
+        entry.update_state_with(&states, || 42, refuse);
+        assert_eq!(entry.state_heat, Heat::Cooling);
+        let accept = |wanted| {
+            assert_eq!(wanted, 43);
+            true
+        };
+        entry.update_state_with(&states, || 42, accept);
+        assert_eq!(entry.state_heat, Heat::Idle);
+        entry.update_state_with(
+            &states,
+            || panic!("unchanged heat read"),
+            |_| panic!("unchanged heat write"),
+        );
     }
 }
 
