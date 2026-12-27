@@ -346,6 +346,33 @@ class PortQueueV2Tests(unittest.TestCase):
                 shutil.rmtree(child)
                 shutil.move(str(detached), str(child))
 
+            # A nested Gitlink can have the same collapsed status at both
+            # outer levels while its checked-out revision changes again.
+            nested = child / "nested"
+            nested.mkdir()
+            _git(nested, "init")
+            _git(nested, "config", "user.email", "test@example.com")
+            _git(nested, "config", "user.name", "Test")
+            nested_revisions = []
+            for value in ("first", "second", "third"):
+                (nested / "input.rs").write_text(value, encoding="utf-8")
+                _git(nested, "add", "input.rs")
+                _git(nested, "commit", "-m", value)
+                nested_revisions.append(head(nested))
+            (child / ".gitmodules").write_text(
+                '[submodule "nested"]\n\tpath = nested\n\turl = ./nested\n', encoding="utf-8")
+            _git(child, "add", ".gitmodules")
+            _git(child, "update-index", "--add", "--cacheinfo",
+                 f"160000,{nested_revisions[0]},nested")
+            _git(child, "commit", "-m", "nested local gitlink")
+            _git(nested, "checkout", "--detach", nested_revisions[1])
+            before = port_queue._worktree_identity(root)
+            parent_status, child_status = status(root), status(child)
+            _git(nested, "checkout", "--detach", nested_revisions[2])
+            self.assertEqual(status(root), parent_status)
+            self.assertEqual(status(child), child_status)
+            self.assertNotEqual(before, port_queue._worktree_identity(root))
+
     @_isolated_queue_git
     def test_failed_real_git_status_cannot_submit_or_pass_verification(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -362,15 +389,19 @@ class PortQueueV2Tests(unittest.TestCase):
             cmd = [sys.executable, "-B", "mmc_port.py", "verify", "--fast"]
             real_run = subprocess.run
 
-            def failed_status(cmd, **kwargs):
-                if "status" in cmd:
-                    return subprocess.CompletedProcess(cmd, 128, b"", b"status failed")
-                return real_run(cmd, **kwargs)
+            for failure in ("nonzero", "timeout"):
+                def failed_status(cmd, **kwargs):
+                    if "status" in cmd:
+                        if failure == "timeout":
+                            raise subprocess.TimeoutExpired(cmd, 10)
+                        return subprocess.CompletedProcess(cmd, 128, b"", b"status failed")
+                    return real_run(cmd, **kwargs)
 
-            with mock.patch.object(port_queue.subprocess, "run", side_effect=failed_status):
-                with self.assertRaisesRegex(port_queue.GitIdentityError, "status"):
+                with (self.subTest(failure=failure),
+                      mock.patch.object(port_queue.subprocess, "run", side_effect=failed_status),
+                      self.assertRaisesRegex(port_queue.GitIdentityError, "status")):
                     port_queue.submit_job(cmd, root=root, qdir=qdir, autostart=False)
-            self.assertFalse((qdir / "queue.db").exists())
+                self.assertFalse((qdir / "queue.db").exists())
             ticket = port_queue.submit_job(cmd, root=root, qdir=qdir, autostart=False)
             conn = port_queue.connect(qdir)
             try:
@@ -411,6 +442,9 @@ class PortQueueV2Tests(unittest.TestCase):
             identity = port_queue._worktree_identity(plain)
             self.assertEqual(identity[0], "no-git")
             self.assertEqual(identity, port_queue._worktree_identity(plain))
+            with self.assertRaisesRegex(port_queue.GitIdentityError, "requires a Git worktree"):
+                port_queue.submit_job([sys.executable, "-B", "mmc_port.py", "verify", "--fast"],
+                                      root=plain, qdir=base / "q", autostart=False)
             _git(unborn, "init")
             source = unborn / "lib.rs"
             source.write_text("first", encoding="utf-8")
@@ -418,6 +452,11 @@ class PortQueueV2Tests(unittest.TestCase):
             self.assertNotEqual(initial, identity)
             source.write_text("second", encoding="utf-8")
             self.assertNotEqual(initial, port_queue._worktree_identity(unborn))
+            with (mock.patch.object(port_queue.subprocess, "run", side_effect=FileNotFoundError("git")),
+                  mock.patch.object(port_queue.shutil, "which", return_value=None)):
+                self.assertEqual(identity, port_queue._worktree_identity(plain))
+                with self.assertRaises(port_queue.GitIdentityError):
+                    port_queue._worktree_identity(unborn))
 
     @_isolated_queue_git
     def test_dependency_aware_dedup_and_conflicting_prereqs(self):

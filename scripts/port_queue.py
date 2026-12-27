@@ -9,6 +9,7 @@ from pathlib import Path
 import shutil
 import signal
 import sqlite3
+import stat
 import subprocess
 import sys
 import tempfile
@@ -161,13 +162,24 @@ def _has_git_marker(root):
     for folder in (root, *root.parents):
         if folder != root and folder in ceilings:
             break
-        if os.path.lexists(folder / ".git"):
-            return True
+        try:
+            (folder / ".git").lstat()
+        except FileNotFoundError:
+            continue
+        return True
     return any(os.environ.get(name) for name in ("GIT_DIR", "GIT_WORK_TREE"))
 
 
 def _git_worktree(root):
-    result = _identity_git(root, "rev-parse", "--show-toplevel")
+    try:
+        result = _identity_git(root, "rev-parse", "--show-toplevel")
+    except GitIdentityError as exc:
+        # A plain, existing directory can host generic jobs even on a
+        # machine without Git. Never use that fallback for a real checkout.
+        if (isinstance(exc.__cause__, FileNotFoundError) and shutil.which("git") is None
+                and stat.S_ISDIR(root.stat().st_mode) and not _has_git_marker(root)):
+            return None
+        raise
     if result.returncode == 0 and result.stdout.rstrip(b"\r\n"):
         return Path(os.fsdecode(result.stdout.rstrip(b"\r\n"))).resolve()
     if (result.returncode == 128 and b"not a git repository" in result.stderr.lower()
@@ -211,8 +223,8 @@ def _dirty_inputs(root, status, digest, *, exact):
             payload = os.fsencode(os.readlink(target))
         elif target.is_file():
             target = safe_path(target)
-            stat = target.stat()
-            if exact or stat.st_size <= 2 * 1024 * 1024:
+            file_stat = target.stat()
+            if exact or file_stat.st_size <= 2 * 1024 * 1024:
                 content = hashlib.sha256()
                 with target.open("rb") as source:
                     for chunk in iter(lambda: source.read(1 << 20), b""):
@@ -220,7 +232,7 @@ def _dirty_inputs(root, status, digest, *, exact):
                 payload = content.digest()
             else:
                 # Preserve the existing ordinary large-dirty-file policy.
-                payload = f"{stat.st_size}:{stat.st_mtime_ns}".encode("ascii")
+                payload = f"{file_stat.st_size}:{file_stat.st_mtime_ns}".encode("ascii")
         records.append((entry, payload))
     digest.update(f"status_count:{len(records)}\n".encode("utf-8"))
     for record, payload in sorted(records):
@@ -245,7 +257,14 @@ def _gitlink_inputs(root, digest):
             raise GitIdentityError("invalid Git submodule path")
         child = safe_path(root / relative, directory=True)
         digest.update(b"gitlink:" + name + b"\0" + oid + b"\0")
-        if not child.exists() or not any(child.iterdir()):
+        try:
+            mode = child.lstat().st_mode
+        except FileNotFoundError:
+            digest.update(b"uninitialized\0")
+            continue
+        if not stat.S_ISDIR(mode):
+            raise GitIdentityError("Git submodule is not a directory")
+        if not any(child.iterdir()):
             digest.update(b"uninitialized\0")
             continue
         if not os.path.lexists(child / ".git") or _git_worktree(child) != child:
@@ -502,6 +521,10 @@ def cohort_submission(root, path, expected=None):
                 resources=(json.dumps(sorted(ports)), native_jobs, stock_tasks, int(build)))
 
 
+def _is_verify_command(cmd):
+    return len(cmd) > 3 and Path(cmd[2]).name == "mmc_port.py" and cmd[3] == "verify"
+
+
 def submit_job(
     cmd, *, root=None, cwd=None, qdir=None, lane="default", kind=None, priority=None, crates=None,
     plan_path=None, plan_sha256=None, after=None, supersede_key=None, resources=None,
@@ -517,6 +540,8 @@ def submit_job(
     crate_list = list(dict.fromkeys(crates or []))
     after_subs = list(dict.fromkeys(after or []))
     git_head, sig = _worktree_identity(checkout, plan_sha256=plan_sha256)
+    if _is_verify_command(cmd) and git_head == "no-git":
+        raise GitIdentityError("fixed-checkout verification requires a Git worktree")
     captured_env = _capture_env(env)
     env_json = json.dumps(captured_env, sort_keys=True)
     now = time.time()
@@ -868,13 +893,15 @@ def _execute_job(exec_row, slot_id, build_slots, cap, qdir, linker, active_procs
     cmd = json.loads(exec_row["cmd_json"])
     cwd = exec_row["cwd"] or exec_row["checkout_root"]
     captured_env = json.loads(exec_row["env_json"] or "{}")
-    verify = len(cmd) > 3 and Path(cmd[2]).name == "mmc_port.py" and cmd[3] == "verify"
+    verify = _is_verify_command(cmd)
 
     def changed(stage):
         try:
-            current = _worktree_identity(exec_row["checkout_root"])[1]
+            head, current = _worktree_identity(exec_row["checkout_root"])
         except GitIdentityError as exc:
             return {"error": f"checkout identity unavailable {stage} verification: {exc}"}
+        if head == "no-git":
+            return {"error": f"fixed-checkout verification requires a Git worktree ({stage} verification)"}
         if current != exec_row["input_sig"]:
             return {"error": f"checkout changed {stage} verification, submit the current inputs"}
         return None
