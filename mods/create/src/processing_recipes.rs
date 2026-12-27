@@ -765,7 +765,7 @@ pub(crate) fn load(
 }
 
 impl RecipeBook {
-    pub(crate) fn mechanical_craft(&self, grid: &[Vec<Option<&str>>]) -> Option<&Value> {
+    pub(crate) fn mechanical_craft(&self, grid: &[Vec<Option<&Value>>]) -> Option<&Value> {
         self.mechanical
             .iter()
             .find_map(|recipe| recipe.matching_result(grid))

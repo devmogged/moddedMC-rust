@@ -1086,16 +1086,9 @@ fn result(world: World<'_>, items: &[GridItem]) -> Option<Vec<Value>> {
             .collect();
     }
     let product = {
-        let ids: Vec<_> = grid
-            .chunks_exact(width)
-            .map(|row| {
-                row.iter()
-                    .map(|slot| slot.and_then(processing_recipes::item_id))
-                    .collect()
-            })
-            .collect();
+        let stacks: Vec<_> = grid.chunks_exact(width).map(<[_]>::to_vec).collect();
         let product = processing_recipes::current()?
-            .mechanical_craft(&ids)?
+            .mechanical_craft(&stacks)?
             .clone();
         STACKS.get()?.info(&fastnbt::to_bytes(&product).ok()?)?;
         product
