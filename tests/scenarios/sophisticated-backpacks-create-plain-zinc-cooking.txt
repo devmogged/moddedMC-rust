@@ -340,6 +340,56 @@ bot expect inventory-within 12 slot 2 minecraft:air 0
 await 15 ^\[bot\] did: expect inventory-within 12 slot 2 minecraft:air 0$
 bot expect inventory-within 12 cursor minecraft:air 0
 await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+# Read-only failure localization: every original predicate gets its own terminal result; live observer time is not an atomic snapshot.
+await-cmd 10 ^(?:The game time is [0-9]+ tick\(s\)|The time is [0-9]+)$ && time query gametime
+# Original composite clause 1
+await-cmd 12 (?:Test passed|Test failed) && execute if data entity ZincKeeper Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{PackZincShell:3600}}}]
+# Original composite clause 2
+await-cmd 12 (?:Test passed|Test failed) && execute if data entity ZincKeeper Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
+# Original composite clause 3
+await-cmd 12 (?:Test passed|Test failed) && execute if data entity ZincKeeper Inventory[{Slot:5b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{PackZincShell:3610}}}]
+# Original composite clause 4
+await-cmd 12 (?:Test passed|Test failed) && execute if data entity ZincKeeper Inventory[{Slot:5b}].components."minecraft:custom_data"."moddedmc:data"
+# Original composite clause 5
+await-cmd 12 (?:Test passed|Test failed) && execute if data entity ZincKeeper Inventory[{Slot:3b,id:"create:raw_zinc",count:1,components:{"minecraft:custom_data":{PackZincPrivate:3603,"create:opaque":{Cargo:1}}}}]
+# Original composite clause 6
+await-cmd 12 (?:Test passed|Test failed) && execute unless data entity ZincKeeper Inventory[{Slot:4b}]
+# Original composite clause 7
+await-cmd 12 (?:Test passed|Test failed) && execute unless data entity ZincKeeper Inventory[{Slot:6b}]
+# Original composite clause 8
+await-cmd 12 (?:Test passed|Test failed) && execute unless data entity ZincKeeper Inventory[{Slot:7b}]
+# Original composite clause 9
+await-cmd 12 (?:Test passed|Test failed) && execute unless data entity ZincKeeper Inventory[{Slot:8b}]
+# Original composite clause 10
+await-cmd 12 (?:Test passed|Test failed) && execute if data entity ZincKeeper {XpTotal:0}
+# Original composite clause 11
+await-cmd 12 (?:Test passed|Test failed) && execute unless data entity ZincKeeper Inventory[{id:"create:zinc_ingot"}]
+# Original composite clause 12
+await-cmd 12 (?:Test passed|Test failed) && execute unless entity @e[type=minecraft:item]
+# Original composite clause 13
+await-cmd 12 (?:Test passed|Test failed) && execute unless entity @e[type=minecraft:experience_orb]
+# Relevant actual physical fields and entity presence only, each terminal reply retained. No clear, pickup, state write or tick.
+await-cmd 12 (?:has the following entity data:|No entity was found|Found no elements matching|tag doesn't exist|This argument accepts a single NBT value) && data get entity ZincKeeper SelectedItemSlot
+await-cmd 12 (?:has the following entity data:|No entity was found|Found no elements matching|tag doesn't exist|This argument accepts a single NBT value) && data get entity ZincKeeper XpTotal
+await-cmd 12 (?:has the following entity data:|No entity was found|Found no elements matching|tag doesn't exist|This argument accepts a single NBT value) && data get entity ZincKeeper Inventory[{Slot:0b}].id
+await-cmd 12 (?:has the following entity data:|No entity was found|Found no elements matching|tag doesn't exist|This argument accepts a single NBT value) && data get entity ZincKeeper Inventory[{Slot:0b}].count
+await-cmd 12 (?:has the following entity data:|No entity was found|Found no elements matching|tag doesn't exist|This argument accepts a single NBT value) && data get entity ZincKeeper Inventory[{Slot:0b}].components."minecraft:custom_data".PackZincShell
+await-cmd 12 (?:has the following entity data:|No entity was found|Found no elements matching|tag doesn't exist|This argument accepts a single NBT value) && data get entity ZincKeeper Inventory[{Slot:5b}].id
+await-cmd 12 (?:has the following entity data:|No entity was found|Found no elements matching|tag doesn't exist|This argument accepts a single NBT value) && data get entity ZincKeeper Inventory[{Slot:5b}].count
+await-cmd 12 (?:has the following entity data:|No entity was found|Found no elements matching|tag doesn't exist|This argument accepts a single NBT value) && data get entity ZincKeeper Inventory[{Slot:5b}].components."minecraft:custom_data".PackZincShell
+await-cmd 12 (?:has the following entity data:|No entity was found|Found no elements matching|tag doesn't exist|This argument accepts a single NBT value) && data get entity ZincKeeper Inventory[{Slot:3b}]
+await-cmd 12 (?:has the following entity data:|No entity was found|Found no elements matching|tag doesn't exist|This argument accepts a single NBT value) && data get entity ZincKeeper Inventory[{Slot:4b}]
+await-cmd 12 (?:has the following entity data:|No entity was found|Found no elements matching|tag doesn't exist|This argument accepts a single NBT value) && data get entity ZincKeeper Inventory[{Slot:6b}]
+await-cmd 12 (?:has the following entity data:|No entity was found|Found no elements matching|tag doesn't exist|This argument accepts a single NBT value) && data get entity ZincKeeper Inventory[{Slot:7b}]
+await-cmd 12 (?:has the following entity data:|No entity was found|Found no elements matching|tag doesn't exist|This argument accepts a single NBT value) && data get entity ZincKeeper Inventory[{Slot:8b}]
+await-cmd 12 (?:has the following entity data:|No entity was found|Found no elements matching|tag doesn't exist|This argument accepts a single NBT value) && data get entity ZincKeeper Inventory[{id:"create:zinc_ingot"}]
+await-cmd 12 (?:has the following entity data:|No entity was found|Found no elements matching|tag doesn't exist|This argument accepts a single NBT value) && data get entity @e[type=minecraft:item,limit=1,sort=nearest] Item
+await-cmd 12 (?:has the following entity data:|No entity was found|Found no elements matching|tag doesn't exist|This argument accepts a single NBT value) && data get entity @e[type=minecraft:item,limit=1,sort=nearest] UUID
+await-cmd 12 (?:has the following entity data:|No entity was found|Found no elements matching|tag doesn't exist|This argument accepts a single NBT value) && data get entity @e[type=minecraft:item,limit=1,sort=nearest] Pos
+await-cmd 12 (?:has the following entity data:|No entity was found|Found no elements matching|tag doesn't exist|This argument accepts a single NBT value) && data get entity @e[type=minecraft:experience_orb,limit=1,sort=nearest] Value
+await-cmd 12 (?:has the following entity data:|No entity was found|Found no elements matching|tag doesn't exist|This argument accepts a single NBT value) && data get entity @e[type=minecraft:experience_orb,limit=1,sort=nearest] UUID
+await-cmd 12 (?:has the following entity data:|No entity was found|Found no elements matching|tag doesn't exist|This argument accepts a single NBT value) && data get entity @e[type=minecraft:experience_orb,limit=1,sort=nearest] Pos
+await-cmd 10 ^(?:The game time is [0-9]+ tick\(s\)|The time is [0-9]+)$ && time query gametime
 await-cmd 20 \bBP_ZINC_AUTO_WARM_UNTAKEN$ && execute if data entity ZincKeeper Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{PackZincShell:3600}}}] if data entity ZincKeeper Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" if data entity ZincKeeper Inventory[{Slot:5b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{PackZincShell:3610}}}] if data entity ZincKeeper Inventory[{Slot:5b}].components."minecraft:custom_data"."moddedmc:data" if data entity ZincKeeper Inventory[{Slot:3b,id:"create:raw_zinc",count:1,components:{"minecraft:custom_data":{PackZincPrivate:3603,"create:opaque":{Cargo:1}}}}] unless data entity ZincKeeper Inventory[{Slot:4b}] unless data entity ZincKeeper Inventory[{Slot:6b}] unless data entity ZincKeeper Inventory[{Slot:7b}] unless data entity ZincKeeper Inventory[{Slot:8b}] if data entity ZincKeeper {XpTotal:0} unless data entity ZincKeeper Inventory[{id:"create:zinc_ingot"}] unless entity @e[type=minecraft:item] unless entity @e[type=minecraft:experience_orb] run say BP_ZINC_AUTO_WARM_UNTAKEN
 bot inventory-close
 await 15 ^\[bot\] did: inventory-close$
