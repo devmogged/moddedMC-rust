@@ -821,7 +821,7 @@ fn inventory_count(image: &crate::settings::Compound, sample: &Stack) -> Option<
 /// its reported acceptance. Slot addresses may change; other exact component
 /// variants and all non-inventory fields must not. Unknown schemas use the
 /// existing inverse proof instead of interpreting their opaque state.
-fn ordinary_credit(before: &[u8], after: &[u8], item: &Stack) -> Option<Option<u64>> {
+pub(super) fn ordinary_credit(before: &[u8], after: &[u8], item: &Stack) -> Option<Option<u64>> {
     fn split(raw: &[u8]) -> Option<(crate::settings::Compound, Vec<Stack>, bool)> {
         let mut root: crate::settings::Compound = fastnbt::from_bytes(raw).ok()?;
         let Some(items) = root.remove("Items") else {

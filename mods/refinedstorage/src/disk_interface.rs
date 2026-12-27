@@ -4,17 +4,18 @@ use crate::{
     Runtime, decorated, disk,
     fluid_storage::{self, Resource},
     indicator,
-    item_exchange::{Change, ExternalSlots},
-    network::Network,
+    item_exchange::{Change, ExternalSlots, ordinary_credit},
+    network::{self, Network, Role},
     player_storage,
     settings::{self, Compound, Settings},
     stack::Stack,
-    storage_policy::{self, Access, Target},
+    storage_policy::{self, Access, Redstone, Target},
     transfer::{self, Endpoint, External, FILTER_SLOTS, Port, Provider, Upgrade},
 };
 use fastnbt::Value;
 use moddedmc_api::{
     Player, Pos,
+    containers::{self, ItemSnapshotCell, SnapshotCapacity},
     content::{EntitySnapshot, World},
     interaction::{BlockUseResult, PlayerWillDestroy, UseBlock},
     inventory_menu::{Action, Control},
@@ -31,6 +32,7 @@ const INPUTS: usize = SLOTS / 2;
 /// Success (including a full output tray) or partial transfer ends the tick.
 enum InputResult<T = ()> {
     Ready,
+    FencedReady(T),
     Blocked,
     Pending,
     Transfer(Stack, T),
@@ -238,10 +240,13 @@ impl Interface {
                     self.disks[input] = Some(replacement);
                     return Some(Some(edit));
                 }
-                InputResult::Ready => {
+                ready @ (InputResult::Ready | InputResult::FencedReady(_)) => {
                     let output = (INPUTS..SLOTS).find(|&i| self.disks[i].is_none())?;
                     self.disks[output] = self.disks[input].take();
-                    return Some(None);
+                    return Some(match ready {
+                        InputResult::FencedReady(edit) => Some(edit),
+                        _ => None,
+                    });
                 }
             }
         }
@@ -310,6 +315,18 @@ type PreparedPair = (Stack, (EntitySnapshot, Vec<u8>), u64);
 enum TargetEdit<'w> {
     SavedCell(Pos, EntitySnapshot, Vec<u8>),
     NativeSlot(Change<'w>),
+    RegisteredRoute(RegisteredRouteEdit),
+}
+
+struct RouteCell {
+    site: Pos,
+    before: EntitySnapshot,
+    replacement: Vec<u8>,
+}
+
+struct RegisteredRouteEdit {
+    provider: Pos,
+    cells: Vec<RouteCell>,
 }
 
 fn transfer_result<'w>(target: &Target, pair: PreparedPair) -> InputResult<TargetEdit<'w>> {
@@ -609,6 +626,244 @@ fn local_fluid_tank(api: Runtime, world: World<'_>, endpoint: Endpoint) -> bool 
 }
 
 /// Order a local cartridge's owned banks and one admitted physical provider.
+/// A deliberately direct ordinary wooden Barrel, with a single exact saved
+/// provider image. The existing vanilla Barrel and fluid paths are unchanged.
+fn registered_barrel_snapshot(
+    api: Runtime,
+    world: World<'_>,
+    endpoint: Endpoint,
+) -> Option<EntitySnapshot> {
+    let before = world.entity_snapshot(endpoint.pos)?;
+    (api.content.describe_state(before.state)?.split('[').next()?
+        == "sophisticatedstorage:barrel")
+        .then_some(before)
+}
+
+fn direct_registered_guards(
+    (api, world): (Runtime, World<'_>),
+    (site, net): (Pos, &Network),
+    endpoint: Endpoint,
+    before: &EntitySnapshot,
+    targets: &[Target],
+    state: &Interface,
+) -> Option<(External, Vec<(Pos, EntitySnapshot)>)> {
+    if !state.policy.upgrades.is_empty()
+        || state.policy.fuzzy
+        || state.policy.fluid_filters.iter().any(Option::is_some)
+        || !net.drives.is_empty()
+        || !net.bridges.is_empty()
+        || !net.transmitters.is_empty()
+        || net.storage_blocks.len() > 1
+        || net.storage_blocks.len() != targets.len()
+    {
+        return None;
+    }
+    let adjacent = |a, b| (0..6).any(|face| network::neighbor(a, face) == Some(b));
+    let [(station, face)] = net.external.as_slice() else {
+        return None;
+    };
+    if transfer::endpoint(*station, *face)? != endpoint
+        || net.nodes.get(&site)?.role != Role::DiskInterface
+        || net.nodes.values().filter(|node| node.role == Role::DiskInterface).count() != 1
+        || net.nodes.iter().any(|(&at, node)| {
+            !matches!(
+                node.role,
+                Role::Controller | Role::Grid | Role::DiskInterface | Role::External | Role::Storage
+            ) || (at != net.controller && !adjacent(net.controller, at))
+        })
+    {
+        return None;
+    }
+    let controller = world.entity_snapshot(net.controller)?;
+    if crate::blocks::node(api.content, controller.state)?.role != Role::Controller {
+        return None;
+    }
+    let station_before = world.entity_snapshot(*station)?;
+    let node = crate::blocks::node(api.content, station_before.state)?;
+    let policy = External::decode(&fastnbt::from_bytes(&station_before.nbt).ok()?)?;
+    if node.role != Role::External
+        || node.face != *face
+        || policy.redstone != Redstone::Ignore
+        || policy.fuzzy
+    {
+        return None;
+    }
+    let mut guards = vec![
+        (net.controller, controller),
+        (*station, station_before),
+        (endpoint.pos, before.clone()),
+    ];
+    for target in targets {
+        let saved = world.entity_snapshot(target.site)?;
+        if !target.matches(&saved)
+            || target.is_interface()
+            || target.policy.redstone != Redstone::Ignore
+            || target.policy.void_excess
+            || (state.extract && target.policy.access == Access::Insert)
+            || api.content.describe_state(saved.state)?.split('[').next()?
+                != "refinedstorage:1k_storage_block"
+        {
+            return None;
+        }
+        guards.push((target.site, saved));
+    }
+    if guards.iter().enumerate().any(|(i, (at, _))|
+        *at == site || guards[..i].iter().any(|(prior, _)| prior == at)
+    ) {
+        return None;
+    }
+    Some((policy, guards))
+}
+
+fn registered_route_edit<'w>(
+    provider: Pos,
+    guards: &[(Pos, EntitySnapshot)],
+    changed: Option<TargetEdit<'w>>,
+) -> Option<TargetEdit<'w>> {
+    let mut cells = guards.iter().map(|(site, before)| RouteCell {
+        site: *site,
+        before: before.clone(),
+        replacement: before.nbt.clone(),
+    }).collect::<Vec<_>>();
+    if let Some(change) = changed {
+        let TargetEdit::SavedCell(site, before, replacement) = change else {
+            return None;
+        };
+        let cell = cells.iter_mut().find(|cell| cell.site == site)?;
+        if cell.before.state != before.state
+            || cell.before.incarnation != before.incarnation
+            || cell.before.nbt != before.nbt
+            || !crate::item_exchange::changed_image(&before.nbt, &replacement)
+        {
+            return None;
+        }
+        cell.replacement = replacement;
+    }
+    Some(TargetEdit::RegisteredRoute(RegisteredRouteEdit { provider, cells }))
+}
+
+/// The registered owner supplies the actual complete sided row view and a
+/// pure one-item postimage. Unknown is never evidence of empty or full room.
+fn classify_registered_barrel<'w>(
+    world: World<'w>,
+    (endpoint, policy, before): (Endpoint, &External, &EntitySnapshot),
+    stack: &Stack,
+    disk: &disk::Disk,
+    state: &Interface,
+) -> Option<InputResult<TargetEdit<'w>>> {
+    let plans = containers::require_snapshot_item_plans().ok()?;
+    let capacity = containers::require_snapshot_item_capacity().ok()?;
+    let cell = ItemSnapshotCell {
+        world,
+        position: endpoint.pos,
+        face: endpoint.face,
+        before,
+    };
+    let rows = plans.view(cell)?;
+    if !(1..=256).contains(&rows.slots) {
+        return None;
+    }
+    if state.extract {
+        let mut visible = false;
+        for (slot, raw) in rows.occupied {
+            let item = Stack::parse(&raw)?;
+            if !state.policy.allows(&item) {
+                continue;
+            }
+            visible = true;
+            if !policy.can_extract {
+                continue;
+            }
+            let mut next = disk.clone();
+            if next.insert(&item, 1) != 1 {
+                continue;
+            }
+            let one = crate::mixed_export::native_stack(&item, 1)?;
+            if capacity.capacity(cell, &one) == SnapshotCapacity::Unknown {
+                return None;
+            }
+            let quote = plans.extract(cell, slot, 1)?;
+            let paid = Stack::parse(&quote.stack)?;
+            if paid.count != 1 || !paid.same_item(&item)
+                || ordinary_credit(&quote.entity, &before.nbt, &paid) != Some(Some(1))
+            {
+                return None;
+            }
+            return Some(InputResult::Transfer(
+                disk::replace_cartridge_contents(stack, &next)?,
+                TargetEdit::SavedCell(endpoint.pos, before.clone(), quote.entity),
+            ));
+        }
+        return Some(if visible { InputResult::Blocked } else { InputResult::Ready });
+    }
+    for entry in &disk.items {
+        let item = &entry.sample;
+        if !state.policy.allows(item) || !policy.permits_item(item, true) {
+            continue;
+        }
+        let raw = crate::mixed_export::native_stack(item, 1)?;
+        match capacity.capacity(cell, &raw) {
+            SnapshotCapacity::Full => continue,
+            SnapshotCapacity::Unknown => return None,
+            SnapshotCapacity::AcceptsOne => {}
+        }
+        let replacement = plans.insert(cell, &raw)?;
+        if ordinary_credit(&before.nbt, &replacement, item) != Some(Some(1)) {
+            return None;
+        }
+        let mut next = disk.clone();
+        if next.withdraw(item, 1) != 1 {
+            return None;
+        }
+        return Some(InputResult::Transfer(
+            disk::replace_cartridge_contents(stack, &next)?,
+            TargetEdit::SavedCell(endpoint.pos, before.clone(), replacement),
+        ));
+    }
+    Some(InputResult::Blocked)
+}
+
+/// Preserve the existing signed provider order. Even when a known full
+/// higher provider permits lower stock to pay, every direct preimage is
+/// fenced in the same existing journal, including a ready cartridge ejection.
+fn classify_registered_route<'w>(
+    (api, world): (Runtime, World<'w>),
+    (site, net): (Pos, &Network),
+    (stack, disk): (&Stack, &disk::Disk),
+    (endpoint, before): (Endpoint, EntitySnapshot),
+    targets: &[Target],
+    state: &Interface,
+) -> Option<InputResult<TargetEdit<'w>>> {
+    let (policy, guards) =
+        direct_registered_guards((api, world), (site, net), endpoint, &before, targets, state)?;
+    let external = [(endpoint, policy)];
+    let mut blocked = false;
+    for provider in transfer::providers(&external, targets, !state.extract) {
+        let result = match provider {
+            Provider::Physical(at, policy) => classify_registered_barrel(
+                world, (at, policy, &before), stack, disk, state,
+            )?,
+            Provider::Digital(target) => classify(
+                world, stack, disk, state, std::slice::from_ref(target), false,
+            )?,
+        };
+        match result {
+            InputResult::Transfer(replacement, edit) => return Some(InputResult::Transfer(
+                replacement,
+                registered_route_edit(endpoint.pos, &guards, Some(edit))?,
+            )),
+            InputResult::Pending | InputResult::FencedReady(_) => return None,
+            InputResult::Blocked => blocked = true,
+            InputResult::Ready => {}
+        }
+    }
+    Some(if blocked || !state.extract {
+        InputResult::Blocked
+    } else {
+        InputResult::FencedReady(registered_route_edit(endpoint.pos, &guards, None)?)
+    })
+}
+
 /// Refusal is distinct from emptiness; only the existing exact pair journal
 /// can publish a transfer. The mixed fluid scope is one independent Tank.
 fn classify_mixed<'w>(
@@ -661,7 +916,7 @@ fn classify_mixed<'w>(
             )?,
         };
         match result {
-            result @ (InputResult::Transfer(..) | InputResult::Pending) => return Some(result),
+            result @ (InputResult::Transfer(..) | InputResult::Pending | InputResult::FencedReady(_)) => return Some(result),
             InputResult::Blocked => blocked = true,
             InputResult::Ready => {}
         }
@@ -783,6 +1038,17 @@ pub fn work(api: Runtime, world: World<'_>, site: Pos, net: &Network) {
             };
             state.prepare_work(|stack, disk, state| {
                 if let Some((endpoint, policy)) = sole_external {
+                    if !disk.tier.fluid()
+                        && let Some(before) = registered_barrel_snapshot(api, world, endpoint)
+                    {
+                        if cartridge_ready(disk, state) {
+                            return InputResult::Ready;
+                        }
+                        return classify_registered_route(
+                            (api, world), (site, net), (stack, disk), (endpoint, before),
+                            &targets, state,
+                        ).unwrap_or(InputResult::Pending);
+                    }
                     if targets.is_empty() {
                         let planned = if disk.tier.fluid() {
                             classify_external_fluid(world, stack, disk, state, endpoint, policy)
@@ -840,6 +1106,21 @@ pub fn work(api: Runtime, world: World<'_>, site: Pos, net: &Network) {
                     },
                 ],
             );
+        }
+        Some(TargetEdit::RegisteredRoute(route)) => {
+            let mut participants = vec![owner];
+            participants.extend(route.cells.iter().map(|cell| Participant {
+                position: cell.site,
+                expected: &cell.before,
+                replacement: &cell.replacement,
+            }));
+            if api.multi_entity_cas.compare(world, &participants)
+                && route.cells.iter().any(|cell| {
+                    cell.site == route.provider && cell.before.nbt != cell.replacement
+                })
+            {
+                world.update_comparator_output(route.provider);
+            }
         }
         None => {
             world.compare_entity(site, &before, &replacement);
@@ -1092,5 +1373,51 @@ pub fn drop_contents(api: Runtime, ctx: &PlayerWillDestroy<'_>) {
                 moddedmc_api::error("refinedstorage: Disk Interface item drop failed");
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod registered_route_tests {
+    use super::*;
+
+    fn snapshot(state: u32, incarnation: u64, count: i32) -> Result<EntitySnapshot, &'static str> {
+        Ok(EntitySnapshot {
+            state,
+            incarnation,
+            nbt: fastnbt::to_bytes(&fastnbt::nbt!({"id":"fixture:cell","Count":count}))
+                .map_err(|_| "snapshot bytes")?,
+        })
+    }
+
+    #[test]
+    fn registered_route_keeps_exact_guards_for_payment_and_ejection() -> Result<(), &'static str> {
+        let at = |x| Pos { x, y: 0, z: 0 };
+        let guards = vec![(at(0), snapshot(1, 1, 3)?), (at(1), snapshot(2, 2, 5)?)];
+        let TargetEdit::RegisteredRoute(ready) =
+            registered_route_edit(at(0), &guards, None).ok_or("ready")?
+        else {
+            return Err("ready route");
+        };
+        assert_eq!(ready.cells.len(), 2);
+        assert!(ready.cells.iter().all(|cell| cell.before.nbt == cell.replacement));
+
+        let after = snapshot(1, 1, 2)?.nbt;
+        let TargetEdit::RegisteredRoute(paid) = registered_route_edit(
+            at(0), &guards, Some(TargetEdit::SavedCell(at(0), guards[0].1.clone(), after.clone())),
+        ).ok_or("paid")?
+        else {
+            return Err("paid route");
+        };
+        assert_eq!(paid.cells[0].replacement, after);
+        assert_eq!(paid.cells[1].replacement, guards[1].1.nbt);
+        assert!(registered_route_edit(
+            at(0), &guards,
+            Some(TargetEdit::SavedCell(at(0), snapshot(1, 9, 3)?, snapshot(1, 9, 2)?.nbt)),
+        ).is_none());
+        assert!(registered_route_edit(
+            at(0), &guards,
+            Some(TargetEdit::SavedCell(at(0), guards[0].1.clone(), guards[0].1.nbt.clone())),
+        ).is_none());
+        Ok(())
     }
 }

@@ -513,7 +513,7 @@ impl Target {
             .redstone
             .active(world.has_neighbor_signal(self.site))
     }
-    fn matches(&self, snapshot: &EntitySnapshot) -> bool {
+    pub(crate) fn matches(&self, snapshot: &EntitySnapshot) -> bool {
         snapshot.state == self.state
             && snapshot.incarnation == self.incarnation
             && fastnbt::from_bytes::<Compound>(&snapshot.nbt)
