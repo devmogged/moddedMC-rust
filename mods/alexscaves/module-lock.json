@@ -108,9 +108,9 @@
     "item_stack_limits": {
       "path": "src/release_item_stack_limits.rs",
       "rules": {
-        "item_stack_limits-rules.json": "9dcd398a72071fd15debaa045f428595a91ad283a847bfb2fc1656826ef75c2e"
+        "item_stack_limits-rules.json": "3304668506977e17c771a91e164cdaa9e814a13107fc491899006ddb71317753"
       },
-      "sha256": "0b9bc1e680ecca10b776db00169fccfa2bbb139d12c605434c5a0895b43ec13e"
+      "sha256": "edf6571a1e29b43d4fb4913748af9a74446df1a7e1db9d3c2319f5623f02adb3"
     },
     "layouts": {
       "path": "src/release_layouts.rs",

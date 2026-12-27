@@ -1,4 +1,4 @@
-use crate::release_item_stack_limits::{DINOSAUR_TRAIN_STACK_LIMIT, HEAVY_BONE_STACK_LIMIT};
+use crate::release_item_stack_limits::native_stack_limit;
 use fastnbt::{Value, nbt};
 use moddedmc_api::{
     RegistrationError, Registry,
@@ -190,15 +190,11 @@ pub(crate) fn register(items: Items, registry: &mut Registry<'_>) -> Result<(), 
     )?;
 
     for (path, name, components) in [
-        (
-            "heavy_bone",
-            "Heavy Bone",
-            nbt!({"minecraft:max_stack_size": HEAVY_BONE_STACK_LIMIT}),
-        ),
+        ("heavy_bone", "Heavy Bone", nbt!({})),
         (
             "dinosaur_train",
             "Dinosaur Train",
-            nbt!({"minecraft:max_stack_size": DINOSAUR_TRAIN_STACK_LIMIT, "minecraft:rarity": "uncommon"}),
+            nbt!({"minecraft:rarity": "uncommon"}),
         ),
         (
             "game_controller",
@@ -248,6 +244,16 @@ pub(crate) fn released_fire_component(id: &str) -> Option<(&'static str, Value)>
         })
 }
 
+fn apply_released_stack_limit(id: &str, components: &mut Value) -> Result<(), RegistrationError> {
+    if let Some(limit) = native_stack_limit(id) {
+        let Value::Compound(parts) = components else {
+            return Err(RegistrationError::InvalidDefinition);
+        };
+        parts.insert("minecraft:max_stack_size".into(), Value::Int(limit));
+    }
+    Ok(())
+}
+
 pub(crate) fn register_item(
     defaults: ItemDefaults,
     registry: &mut Registry<'_>,
@@ -256,6 +262,7 @@ pub(crate) fn register_item(
     mut components: Value,
 ) -> Result<(), RegistrationError> {
     let id = format!("alexscaves:{path}");
+    apply_released_stack_limit(&id, &mut components)?;
     if let Some((key, value)) = released_fire_component(&id) {
         let Value::Compound(parts) = &mut components else {
             return Err(RegistrationError::InvalidDefinition);
@@ -289,14 +296,20 @@ mod stack_limit_tests {
     use super::*;
 
     #[test]
-    fn released_literal_stack_components_keep_the_existing_values() {
+    fn released_literal_stack_components_keep_the_existing_values() -> Result<(), RegistrationError> {
+        let mut bone = nbt!({});
+        apply_released_stack_limit("alexscaves:heavy_bone", &mut bone)?;
+        assert_eq!(bone, nbt!({"minecraft:max_stack_size": 16i32}));
+        let mut train = nbt!({"minecraft:rarity": "uncommon"});
+        apply_released_stack_limit("alexscaves:dinosaur_train", &mut train)?;
         assert_eq!(
-            nbt!({"minecraft:max_stack_size": HEAVY_BONE_STACK_LIMIT}),
-            nbt!({"minecraft:max_stack_size": 16i32})
-        );
-        assert_eq!(
-            nbt!({"minecraft:max_stack_size": DINOSAUR_TRAIN_STACK_LIMIT, "minecraft:rarity": "uncommon"}),
+            train,
             nbt!({"minecraft:max_stack_size": 1i32, "minecraft:rarity": "uncommon"})
         );
+        let mut other = nbt!({"minecraft:rarity": "rare"});
+        apply_released_stack_limit("alexscaves:game_controller", &mut other)?;
+        assert_eq!(other, nbt!({"minecraft:rarity": "rare"}));
+        assert_eq!(native_stack_limit("minecraft:paper"), None);
+        Ok(())
     }
 }
