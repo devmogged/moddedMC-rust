@@ -61,7 +61,9 @@ pub(crate) fn tick(world: World<'_>, mob: Entity<'_>) {
         Some(crate::hullbreaker::ID) => crate::hullbreaker::tick(world, mob),
         Some(crate::relicheirus::PREDATOR) => crate::relicheirus::tick(world, mob),
         Some(crate::atlatitan::ID) => crate::atlatitan::tick(world, mob),
-        Some(crate::grottoceratops::ID) => crate::grottoceratops::tick(mob),
+        // Both released ordinary dinosaurs restore two health every 100 lifetime ticks.
+        // The Vallumraptor's separate hiding cadence is not selected here.
+        Some(crate::grottoceratops::ID | "alexscaves:vallumraptor") => crate::grottoceratops::tick(mob),
         Some(crate::caramel_cube::ID) => crate::caramel_cube::tick(world, mob),
         Some(crate::tremorzilla::ID) => crate::tremorzilla::tick(world, mob),
         Some(crate::gummy_bear::ID) => crate::gummy_bear::tick(world, mob),
@@ -194,6 +196,9 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
     crate::deep_one_combat::register(registry)?;
     crate::deep_one_knight::register(registry)?;
     crate::grottoceratops::register(registry)?;
+    mobs::require_lifecycle()
+        .map_err(|_| RegistrationError::InvalidDefinition)?
+        .configure(registry, "alexscaves:vallumraptor", 0, Some(tick), None)?;
     crate::deep_one_mage::register(registry)?;
     crate::forsaken::register(registry)?;
     crate::watcher::register(registry)?;
