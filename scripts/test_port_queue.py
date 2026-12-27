@@ -407,7 +407,8 @@ else:
             self.assertNotEqual(new_manifest["sha256"], old_manifest["sha256"])
             self.assertEqual(cohort.digest_obj(cohort.read_json(Path(new_manifest["path"]), new_manifest["sha256"])),
                              cohort.digest_obj(cohort.read_json(Path(old_manifest["path"]), old_manifest["sha256"])))
-            old_native = enqueue(pin("old-native", old_native))
+            old_native_pin = pin("old-native", old_native)
+            old_native = enqueue(old_native_pin)
             before = counts()
             with self.assertRaisesRegex(ValueError, "native already submitted.*native"):
                 port_queue.qualify(args)
@@ -424,10 +425,11 @@ else:
                 port_queue.qualify(args)
             self.assertEqual(counts(), before)
             self.assertEqual(pin("other", plan(stock_task("different", 3400))), other)
-            with mock.patch.object(port_queue, "_MAX_PENDING_CLAIM_INPUTS", 0):
-                with self.assertRaisesRegex(ValueError, "pending cohort scan exceeds"):
-                    port_queue.qualify(args)
-            self.assertEqual(counts(), before)
+            for limit in ("_MAX_PENDING_CLAIM_INPUTS", "_MAX_PENDING_COHORTS"):
+                with mock.patch.object(port_queue, limit, 0):
+                    with self.assertRaisesRegex(ValueError, "pending cohort scan exceeds"):
+                        port_queue.qualify(args)
+                self.assertEqual(counts(), before)
 
             # Existing claim paths remain a separate, earlier admission gate.
             claim = root / "run/native-batches" / cohort.digest_obj(manifest)
@@ -440,7 +442,8 @@ else:
             # Plan metadata alone on an ordinary job is not a cohort claim.
             port_queue.submit_job([sys.executable, "-c", "pass", "--run-cohort", "port_batch.py"],
                                   root=root, qdir=qdir, autostart=False,
-                                  plan_path=args.stock[0], plan_sha256=args.stock[1])
+                                  plan_path=args.stock[0], plan_sha256=args.stock[1],
+                                  resources=("[]", 0, 0, 0))
             before = counts()
             with mock.patch.object(port_queue, "ensure_worker") as worker:
                 tickets = port_queue.qualify(args)["tickets"]
@@ -453,6 +456,35 @@ else:
                 self.assertEqual(deps[tickets["stock"]], [tickets["native"]])
                 self.assertEqual(conn.execute("SELECT status FROM executions WHERE exec_id=?",
                                               (independent["exec_id"],)).fetchone()[0], "queued")
+
+            # Reverse enqueue order: once the strict/native/stock chain is
+            # committed, a documented direct cohort cannot claim it ahead
+            # of its prerequisites, even through a different raw review pin.
+            before = counts()
+            for duplicate_pin, claim_kind in ((old_stock_pin, "cohort"), (old_native_pin, "native")):
+                with self.subTest(reverse=claim_kind):
+                    with self.assertRaisesRegex(ValueError, "cohort already submitted.*" + claim_kind):
+                        enqueue(duplicate_pin)
+                    self.assertEqual(counts(), before)
+
+            # Exact ordinary subscriber deduplication still selects the same
+            # execution. A fenced exact fingerprint also joins even with
+            # deduplicate=False, rather than creating a competing claim.
+            joined = enqueue(other)
+            self.assertEqual(joined["exec_id"], independent["exec_id"])
+            self.assertTrue(joined["deduplicated"])
+            self.assertEqual(counts(), (before[0], before[1] + 1))
+            set_status(independent, "unconfirmed")
+            joined = port_queue.submit_job(**port_queue.cohort_submission(root, *other),
+                                           root=root, qdir=qdir, autostart=False, deduplicate=False)
+            self.assertEqual(joined["exec_id"], independent["exec_id"])
+            self.assertEqual(joined["status"], "unconfirmed")
+            self.assertEqual(counts(), (before[0], before[1] + 2))
+
+            # An unrelated direct admission can still wait alongside the chain.
+            another = enqueue(pin("another", plan(stock_task("unrelated", 3600))))
+            self.assertEqual(another["status"], "queued")
+            self.assertEqual(counts(), (before[0] + 1, before[1] + 3))
 
     @_isolated_queue_git
     def test_prior_diagnosis_requires_different_claim_on_same_runner_case_and_checkout(self):
