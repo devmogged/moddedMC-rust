@@ -84,8 +84,26 @@ await 8 ^\[bot\] did: hotbar 4$
 await-cmd 30 ^Test passed$ && execute if data entity tester {SelectedItemSlot:4}
 bot look-at 5.5 152.999 5.5
 await 8 ^\[bot\] did: look-at
+bot menu-mark closed
+await 8 ^\[bot\] menu mark ok closed generation [0-9]+$
+await-cmd 45 ^Completed overworld game time 6823901: [0-9]+ tick\(s\)$ && tick query completed 6823901
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 ^Test passed$ && execute if block 5 152 5 minecraft:barrel[facing=up,open=false]
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity tester UUID
+await-cmd 30 following entity data: \[.*\]$ && data get entity tester Inventory
+await-cmd 30 following block data: \{.*\}$ && data get block 5 152 5
 bot use 5 152 5 up main 0.5 0.999 0.5
 await 8 ^\[bot\] did: use
+bot expect inventory-within 8 menu-after 63
+await 12 ^(?:\[bot\] expect inventory ok menu 63 after generation [0-9]+: window [0-9]+ generation [0-9]+|\[bot\] error: waiting for a newer ordinary menu and its complete contents)$
+bot menu-mark closed
+await 8 ^(?:\[bot\] menu mark ok closed generation [0-9]+|\[bot\] error: ordinary menu must be locally closed and decoded before marking)$
+await-cmd 30 ^(?:Test passed|Test failed)$ && execute if block 5 152 5 minecraft:barrel[facing=up,open=true]
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity tester UUID
+await-cmd 30 following entity data: \[.*\]$ && data get entity tester Inventory
+await-cmd 30 following block data: \{.*\}$ && data get block 5 152 5
+await-cmd 45 ^Completed overworld game time 6823902: [0-9]+ tick\(s\)$ && tick query completed 6823902
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
 bot look-at 6.5 152.999 5.5
 await 8 ^\[bot\] did: look-at
 bot use 6 152 5 up main 0.5 0.999 0.5
