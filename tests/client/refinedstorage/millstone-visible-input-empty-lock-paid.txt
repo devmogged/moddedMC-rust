@@ -127,6 +127,14 @@ client-step 12 use {"ticks":1}
 completed-clock
 cmd execute if data entity TestClient Inventory[{Slot:0b,id:"refinedstorage:pattern",count:1}].components."minecraft:custom_data"."moddedmc:data" if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{MillLockActor:9670}}}] if data entity TestClient Inventory[{Slot:0b,id:"refinedstorage:pattern",count:1}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:clay",count:1,components:{"minecraft:custom_data":{MillLockClay:9671}}}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:clay_ball",count:4}] unless data entity TestClient Inventory[4] unless entity @e[type=minecraft:item,x=1020,y=146,z=1020,dx=15,dy=12,dz=15] run say RF_MILL_EMPTY_REAL_ENCODED_CARD
 expect RF_MILL_EMPTY_REAL_ENCODED_CARD$
+cmd execute unless data storage moddedmc_test:milllock_card_receipt before
+expect ^Test passed$
+cmd execute unless data storage moddedmc_test:milllock_card_receipt after
+expect ^Test passed$
+cmd data modify storage moddedmc_test:milllock_card_receipt before set from entity TestClient Inventory[{Slot:0b,id:"refinedstorage:pattern",count:1}].components."minecraft:custom_data"."moddedmc:data"
+expect ^Modified storage moddedmc_test:milllock_card_receipt$
+cmd data get storage moddedmc_test:milllock_card_receipt before
+expect following contents: \[B;\s*-?\d+[bB](?:,\s*-?\d+[bB])*(?:,\s*<\.\.\.>)?\]$
 client camera {"pos":[1027.5,150,1027.5],"yaw":180,"pitch":25}
 client wait_chunks
 client hotbar_select {"slot":0}
@@ -134,7 +142,25 @@ client look_at {"pos":[1027.5,150.5,1025.95]}
 client assert_result {"pointer":"/target/block_pos","equals":[1027,150,1025]}
 client-step 12 use {"ticks":1}
 completed-clock
-cmd execute if data block 1027 150 1025 refinedstorage_autocrafting.patterns[0].processing unless data block 1027 150 1025 refinedstorage_autocrafting.patterns[1] if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{MillLockActor:9670}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:clay",count:1,components:{"minecraft:custom_data":{MillLockClay:9671}}}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:clay_ball",count:4}] unless data entity TestClient Inventory[3] unless entity @e[type=minecraft:item,x=1020,y=146,z=1020,dx=15,dy=12,dz=15] run say RF_MILL_EMPTY_REAL_CARD_INSTALLED
+cmd data get block 1027 150 1025 refinedstorage_autocrafting.patterns[0].card.id
+expect following block data: "refinedstorage:pattern"$
+cmd data get block 1027 150 1025 refinedstorage_autocrafting.patterns[0].card.count
+expect following block data: 1$
+cmd data modify storage moddedmc_test:milllock_card_receipt after set from block 1027 150 1025 refinedstorage_autocrafting.patterns[0].card.components."minecraft:custom_data"."moddedmc:data"
+expect ^Modified storage moddedmc_test:milllock_card_receipt$
+cmd data get storage moddedmc_test:milllock_card_receipt after
+expect following contents: \[B;\s*-?\d+[bB](?:,\s*-?\d+[bB])*(?:,\s*<\.\.\.>)?\]$
+cmd data modify storage moddedmc_test:milllock_card_receipt before set from storage moddedmc_test:milllock_card_receipt after
+expect ^Nothing changed\. The specified properties already have these values$
+cmd data remove storage moddedmc_test:milllock_card_receipt before
+expect ^Modified storage moddedmc_test:milllock_card_receipt$
+cmd data remove storage moddedmc_test:milllock_card_receipt after
+expect ^Modified storage moddedmc_test:milllock_card_receipt$
+cmd execute unless data storage moddedmc_test:milllock_card_receipt before
+expect ^Test passed$
+cmd execute unless data storage moddedmc_test:milllock_card_receipt after
+expect ^Test passed$
+cmd execute if data block 1027 150 1025 refinedstorage_autocrafting.patterns[0].card{id:"refinedstorage:pattern",count:1} if data block 1027 150 1025 refinedstorage_autocrafting.patterns[0].card.components."minecraft:custom_data"."moddedmc:data" unless data block 1027 150 1025 refinedstorage_autocrafting.patterns[1] if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{MillLockActor:9670}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:clay",count:1,components:{"minecraft:custom_data":{MillLockClay:9671}}}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:clay_ball",count:4}] unless data entity TestClient Inventory[3] unless entity @e[type=minecraft:item,x=1020,y=146,z=1020,dx=15,dy=12,dz=15] run say RF_MILL_EMPTY_REAL_CARD_INSTALLED
 expect RF_MILL_EMPTY_REAL_CARD_INSTALLED$
 client camera {"pos":[1029.5,150,1030.5],"yaw":180,"pitch":25}
 client wait_chunks
