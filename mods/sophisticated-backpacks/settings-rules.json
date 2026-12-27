@@ -94,6 +94,44 @@
       ],
       "copy": true,
       "deny_unknown": false
+    },
+    {
+      "name": "MagnetConfig",
+      "mode": "serde",
+      "copy": true,
+      "deny_unknown": false,
+      "fields": [
+        {
+          "key": "magnetRange",
+          "source": "magnetUpgrade",
+          "parameter": "magnetRange"
+        },
+        {
+          "key": "advancedMagnetRange",
+          "source": "advancedMagnetUpgrade",
+          "parameter": "magnetRange"
+        },
+        {
+          "key": "filterSlots",
+          "source": "magnetUpgrade",
+          "parameter": "filterSlots"
+        },
+        {
+          "key": "advancedFilterSlots",
+          "source": "advancedMagnetUpgrade",
+          "parameter": "filterSlots"
+        },
+        {
+          "key": "slotsInRow",
+          "source": "magnetUpgrade",
+          "parameter": "slotsInRow"
+        },
+        {
+          "key": "advancedSlotsInRow",
+          "source": "advancedMagnetUpgrade",
+          "parameter": "slotsInRow"
+        }
+      ]
     }
   ]
 }
