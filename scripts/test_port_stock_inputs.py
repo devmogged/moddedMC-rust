@@ -344,3 +344,150 @@ class StockInputs(unittest.TestCase):
             rc = mmc_port.main(["stock-inputs", "--gradle-home", str(self.home)])
         self.assertEqual(rc, 1)
         self.assertFalse(json.loads(out.getvalue())["wrapper_present"])
+
+    def test_auto_recover_verifies_sha256_repairs_corruption_and_is_idempotent(self):
+        import tarfile
+
+        archive = self.home.parent / "stock-bundle.tar.gz"
+        with tarfile.open(archive, "w:gz") as tf:
+            for item in sorted(p for p in self.home.rglob("*") if p.is_file()):
+                tf.add(item, arcname=item.relative_to(self.home).as_posix())
+        archive_sha = hashlib.sha256(archive.read_bytes()).hexdigest()
+
+        fresh_home = self.home.parent / "fresh-worker-home"
+        # Mismatched SHA-256 must fail before extracting any files.
+        with self.assertRaisesRegex(ValueError, "SHA-256 checksum mismatch"):
+            stock.auto_recover(fresh_home, archive_path=archive, expected_sha256="0" * 64)
+        self.assertFalse((fresh_home / stock.LOOM).exists())
+
+        # Valid pinned archive recovers everything atomically and writes .stock-ready.json.
+        res = stock.auto_recover(fresh_home, archive_path=archive, expected_sha256=archive_sha)
+        self.assertEqual(res["status"], "ready")
+        self.assertTrue(res["recovered"])
+        self.assertFalse(res["already_ready"])
+        self.assertEqual(res["objects_verified"], 1)
+        self.assertTrue((fresh_home / stock.READY_MARKER).is_file())
+
+        # Second call is a fast idempotent no-op.
+        res2 = stock.auto_recover(fresh_home, archive_path=archive, expected_sha256=archive_sha)
+        self.assertEqual(res2["status"], "ready")
+        self.assertTrue(res2["already_ready"])
+        self.assertFalse(res2["recovered"])
+
+        # Corrupt a pinned object file (mid-reset truncation) -> auto_recover quarantines and repairs it.
+        corrupted_obj = fresh_home / stock.LOOM / stock._object_name(self.obj.name)
+        corrupted_obj.write_bytes(b"corrupt")
+        res3 = stock.auto_recover(fresh_home, archive_path=archive, expected_sha256=archive_sha)
+        self.assertEqual(res3["status"], "ready")
+        self.assertEqual(res3["quarantined"], 1)
+        self.assertEqual(corrupted_obj.read_bytes(), b"sound")
+
+    def test_auto_recover_rejects_unpinned_remote_and_unsafe_archive_members(self):
+        import tarfile
+
+        fresh_home = self.home.parent / "remote-home"
+        with self.assertRaisesRegex(ValueError, "requires a pinned SHA-256"):
+            stock.auto_recover(fresh_home, drive_id="1AbCdEfGhIjKlMnOpQrStUvWxYz")
+
+        # Archive with path traversal member must be rejected cleanly.
+        evil_archive = self.home.parent / "evil.tar"
+        with tarfile.open(evil_archive, "w") as tf:
+            info = tarfile.TarInfo(name="../escape.txt")
+            data = b"nope"
+            info.size = len(data)
+            tf.addfile(info, io.BytesIO(data))
+        with self.assertRaisesRegex(ValueError, "escapes staging"):
+            stock.auto_recover(fresh_home, archive_path=evil_archive)
+
+    def test_auto_recover_from_env_uses_drive_download_hook_with_sha256(self):
+        import zipfile
+
+        archive = self.home.parent / "stock-bundle.zip"
+        with zipfile.ZipFile(archive, "w") as zf:
+            for item in sorted(p for p in self.home.rglob("*") if p.is_file()):
+                zf.write(item, arcname=item.relative_to(self.home).as_posix())
+        archive_bytes = archive.read_bytes()
+        archive_sha = hashlib.sha256(archive_bytes).hexdigest()
+
+        fresh_home = self.home.parent / "colab-reset-home"
+
+        def fake_download(dest, *, drive_id=None, url=None, timeout_s=600.0):
+            self.assertEqual(drive_id, "1AbCdEfGhIjKlMnOpQrStUvWxYz")
+            dest.write_bytes(archive_bytes)
+            return "drive-http"
+
+        env = {
+            "MMC_STOCK_ASSETS_DRIVE_ID": "1AbCdEfGhIjKlMnOpQrStUvWxYz",
+            "MMC_STOCK_ASSETS_SHA256": archive_sha,
+        }
+        with patch.object(stock, "_download_archive", side_effect=fake_download):
+            res = stock.auto_recover_from_env(fresh_home, env=env)
+        self.assertEqual(res["status"], "ready")
+        self.assertEqual(res["source"], "drive-http")
+        self.assertEqual(res["objects_verified"], 1)
+        self.assertEqual(stock.verify(fresh_home)["objects_verified"], 1)
+
+    def test_auto_recover_never_wipes_existing_cache_when_replacement_missing_or_invalid(self):
+        import tarfile
+
+        # Build one valid archive and one archive containing a corrupted inner object.
+        valid_archive = self.home.parent / "valid.tar.gz"
+        with tarfile.open(valid_archive, "w:gz") as tf:
+            for item in sorted(p for p in self.home.rglob("*") if p.is_file()):
+                tf.add(item, arcname=item.relative_to(self.home).as_posix())
+        valid_sha = hashlib.sha256(valid_archive.read_bytes()).hexdigest()
+
+        corrupt_src = self.home.parent / "corrupt-src"
+        for item in sorted(p for p in self.home.rglob("*") if p.is_file()):
+            dst = corrupt_src / item.relative_to(self.home)
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            dst.write_bytes(b"bad!!" if item == self.obj else item.read_bytes())
+        corrupt_archive = self.home.parent / "corrupt-inner.tar.gz"
+        with tarfile.open(corrupt_archive, "w:gz") as tf:
+            for item in sorted(p for p in corrupt_src.rglob("*") if p.is_file()):
+                tf.add(item, arcname=item.relative_to(corrupt_src).as_posix())
+        corrupt_sha = hashlib.sha256(corrupt_archive.read_bytes()).hexdigest()
+
+        # Seed a worker cache that already has valid client/index and a corrupted object file.
+        worker_home = self.home.parent / "preserve-cache-home"
+        stock.auto_recover(worker_home, archive_path=valid_archive, expected_sha256=valid_sha)
+        cached_client = worker_home / stock.LOOM / stock.CLIENT[0]
+        cached_index = worker_home / stock.LOOM / stock.INDEX[0]
+        cached_obj = worker_home / stock.LOOM / stock._object_name(self.obj.name)
+        cached_obj.write_bytes(b"corrupt-existing")
+        snapshot_before = {
+            cached_client: cached_client.read_bytes(),
+            cached_index: cached_index.read_bytes(),
+            cached_obj: cached_obj.read_bytes(),
+        }
+
+        def assert_cache_untouched():
+            for path, expected in snapshot_before.items():
+                self.assertTrue(path.is_file(), f"existing cached file deleted: {path}")
+                self.assertEqual(path.read_bytes(), expected, f"existing cached file mutated: {path}")
+
+        # 1. No replacement source configured -> must leave existing cache completely untouched.
+        res_none = stock.auto_recover(worker_home)
+        self.assertEqual(res_none["status"], "incomplete")
+        assert_cache_untouched()
+
+        # 2. Missing replacement archive -> raises FileNotFoundError and leaves cache untouched.
+        with self.assertRaises(FileNotFoundError):
+            stock.auto_recover(worker_home, archive_path=self.home.parent / "does-not-exist.tar.gz")
+        assert_cache_untouched()
+
+        # 3. Wrong archive SHA-256 -> raises ValueError and leaves cache untouched.
+        with self.assertRaisesRegex(ValueError, "SHA-256 checksum mismatch"):
+            stock.auto_recover(worker_home, archive_path=valid_archive, expected_sha256="0" * 64)
+        assert_cache_untouched()
+
+        # 4. Archive matches outer SHA-256 but fails inner pinned SHA-1 verification -> leaves cache untouched.
+        with self.assertRaisesRegex(ValueError, "failed pinned SHA-1 check"):
+            stock.auto_recover(worker_home, archive_path=corrupt_archive, expected_sha256=corrupt_sha)
+        assert_cache_untouched()
+
+        # 5. Verified archive succeeds and atomically replaces the corrupted object.
+        res_ok = stock.auto_recover(worker_home, archive_path=valid_archive, expected_sha256=valid_sha)
+        self.assertEqual(res_ok["status"], "ready")
+        self.assertEqual(res_ok["repaired"], 1)
+        self.assertEqual(cached_obj.read_bytes(), b"sound")
