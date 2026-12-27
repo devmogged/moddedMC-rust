@@ -143,8 +143,8 @@ await 15 ^\[bot\] did: hotbar 4$
 await-cmd 30 \bIDOL_DEVICE_WET_IDOL_SEALED_REAL_WATER_BUCKET_PREIMAGE$ && execute if block 1045 150 1032 alexscaves:forsaken_idol[facing=north,waterlogged=false] if data entity idol_keeper Inventory[{Slot:4b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_data":{IdolPaid:955105}}}] if block 1045 150 1031 minecraft:smooth_stone if block 1045 150 1033 minecraft:smooth_stone if block 1046 150 1032 minecraft:smooth_stone if block 1044 150 1032 minecraft:slime_block if block 1045 149 1032 minecraft:smooth_stone run say IDOL_DEVICE_WET_IDOL_SEALED_REAL_WATER_BUCKET_PREIMAGE
 bot look-at 1045.5 150.99 1032.5
 await 15 ^\[bot\] did: look-at 1045\.5 150\.99 1032\.5$
-bot use 1045 150 1032 up
-await 15 ^\[bot\] did: use 1045 150 1032 up$
+bot use-item main
+await 15 ^\[bot\] did: use-item main$
 await-cmd 45 ^Completed overworld game time 955009: [0-9]+ tick\(s\)$ && tick query completed 955009
 await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
 await-cmd 30 \bIDOL_DEVICE_WET_IDOL_REAL_WATER_PAID_RETAINED$ && execute if block 1045 150 1032 alexscaves:forsaken_idol[facing=north,waterlogged=true] unless data entity idol_keeper Inventory[{components:{"minecraft:custom_data":{IdolPaid:955105}}}] if data entity idol_keeper Inventory[{Slot:4b,id:"minecraft:bucket",count:1}] if block 1044 150 1032 minecraft:slime_block if block 1045 149 1032 minecraft:smooth_stone run say IDOL_DEVICE_WET_IDOL_REAL_WATER_PAID_RETAINED
@@ -208,8 +208,8 @@ await 15 ^\[bot\] did: hotbar 5$
 await-cmd 30 \bIDOL_DEVICE_WET_BEHOLDER_SEALED_REAL_WATER_BUCKET_PREIMAGE$ && execute if block 1055 150 1032 alexscaves:beholder[waterlogged=false] if data entity idol_keeper Inventory[{Slot:5b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_data":{IdolPaid:955106}}}] if block 1055 150 1031 minecraft:smooth_stone if block 1055 150 1033 minecraft:smooth_stone if block 1056 150 1032 minecraft:smooth_stone if block 1054 150 1032 minecraft:slime_block if block 1055 149 1032 minecraft:slime_block run say IDOL_DEVICE_WET_BEHOLDER_SEALED_REAL_WATER_BUCKET_PREIMAGE
 bot look-at 1055.5 150.99 1032.5
 await 15 ^\[bot\] did: look-at 1055\.5 150\.99 1032\.5$
-bot use 1055 150 1032 up
-await 15 ^\[bot\] did: use 1055 150 1032 up$
+bot use-item main
+await 15 ^\[bot\] did: use-item main$
 await-cmd 45 ^Completed overworld game time 955015: [0-9]+ tick\(s\)$ && tick query completed 955015
 await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
 await-cmd 30 \bIDOL_DEVICE_WET_BEHOLDER_REAL_WATER_PAID_RETAINED$ && execute if block 1055 150 1032 alexscaves:beholder[waterlogged=true] unless data entity idol_keeper Inventory[{components:{"minecraft:custom_data":{IdolPaid:955106}}}] if data entity idol_keeper Inventory[{Slot:5b,id:"minecraft:bucket",count:1}] if block 1054 150 1032 minecraft:slime_block if block 1055 149 1032 minecraft:slime_block run say IDOL_DEVICE_WET_BEHOLDER_REAL_WATER_PAID_RETAINED
