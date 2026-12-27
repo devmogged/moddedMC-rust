@@ -1,0 +1,694 @@
+# Ordinary six native TorchBlock cells: exact physical fluid cartridge, no-tool loot, and cold paid custody.
+# packages: refinedstorage.mmc
+seed 46
+area 1020 149 1020 1036 155 1036
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+completed-clock
+cmd forceload add 1020 1020 1036 1036
+cmd execute if loaded 1021 149 1021 if loaded 1036 149 1036 if loaded 1021 155 1036 if loaded 1036 155 1021 run say RF_TORCH_LOADED_1
+expect RF_TORCH_LOADED_1$
+cmd difficulty peaceful
+cmd gamerule minecraft:block_drops true
+cmd fill 1020 149 1020 1036 149 1036 minecraft:stone
+cmd fill 1020 150 1020 1036 155 1036 minecraft:air
+cmd setblock 1025 150 1025 refinedstorage:creative_controller
+cmd setblock 1025 150 1024 refinedstorage:disk_drive[facing=east]
+cmd setblock 1026 150 1025 refinedstorage:constructor[facing=east]
+cmd setblock 1027 150 1025 minecraft:stone
+cmd setblock 1028 150 1025 minecraft:stone
+cmd setblock 1027 150 1024 minecraft:glass
+cmd setblock 1027 150 1026 minecraft:glass
+cmd setworldspawn 1024 150 1028
+client join
+client wait_resource_pack {"required":true,"timeout_ms":90000}
+client wait_chunks
+cmd gamemode survival TestClient
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd execute if block 1027 150 1025 minecraft:stone if block 1025 150 1025 refinedstorage:creative_controller if block 1026 150 1025 refinedstorage:constructor[facing=east] unless data block 1025 150 1024 refinedstorage_disks.disks[0].tier if entity @a[name=TestClient,gamemode=survival] unless data entity TestClient Inventory[0] if block 1028 150 1025 minecraft:stone if block 1027 149 1025 minecraft:stone if block 1027 150 1024 minecraft:glass if block 1027 150 1026 minecraft:glass unless entity @e[type=minecraft:item,x=1023,y=149,z=1022,dx=9,dy=7,dz=7] run say RF_TORCH_EMPTY_REAL
+expect RF_TORCH_EMPTY_REAL$
+cmd item replace entity TestClient hotbar.0 with refinedstorage:64b_fluid_storage_disk[minecraft:custom_data={TorchDisk:8841,refinedstorage_disk:{tier:"64b",fluids:[{id:"minecraft:water",amount:6999L},{id:"minecraft:lava",amount:1000L}]}}]
+cmd item replace entity TestClient hotbar.1 with minecraft:water_bucket
+cmd item replace entity TestClient hotbar.2 with minecraft:torch 2
+cmd item replace entity TestClient hotbar.3 with minecraft:soul_torch 2
+cmd item replace entity TestClient hotbar.4 with minecraft:copper_torch 2
+cmd item replace entity TestClient hotbar.6 with minecraft:bucket 6
+cmd item replace entity TestClient hotbar.7 with minecraft:gold_ingot[minecraft:custom_data={TorchActor:8842}]
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"refinedstorage:64b_fluid_storage_disk",count:1,components:{"minecraft:custom_data":{TorchDisk:8841,refinedstorage_disk:{tier:"64b",fluids:[{id:"minecraft:water",amount:6999L},{id:"minecraft:lava",amount:1000L}]}}}}] unless data block 1025 150 1024 refinedstorage_disks.disks[0].tier unless data entity TestClient Inventory[7] if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{TorchActor:8842}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:torch",count:2}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:soul_torch",count:2}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:copper_torch",count:2}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:bucket",count:6}] unless entity @e[type=minecraft:item,x=1023,y=149,z=1022,dx=9,dy=7,dz=7] run say RF_TORCH_PHYSICAL_FUNDS
+expect RF_TORCH_PHYSICAL_FUNDS$
+cmd clear TestClient minecraft:torch 0
+expect ^Found 2 matching items?
+cmd clear TestClient minecraft:soul_torch 0
+expect ^Found 2 matching items?
+cmd clear TestClient minecraft:copper_torch 0
+expect ^Found 2 matching items?
+cmd tp TestClient 1026.8 150 1024.5 90 30
+expect Teleported TestClient
+client wait_position {"pos":[1026.8,150,1024.5],"tolerance":0.35}
+client wait_chunks
+client hotbar_select {"slot":0}
+cmd execute if data entity TestClient {SelectedItemSlot:0} run say RF_TORCH_SELECTED_1
+expect RF_TORCH_SELECTED_1$
+client look_at {"pos":[1025.99,150.55,1024.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1025,150,1024]}
+client assert_result {"pointer":"/target/face","equals":"east"}
+client-step 12 use {"ticks":1}
+completed-clock
+cmd execute if block 1025 150 1025 refinedstorage:creative_controller if block 1025 150 1024 refinedstorage:disk_drive[facing=east] if block 1026 150 1025 refinedstorage:constructor[facing=east] if data block 1025 150 1024 refinedstorage_disks.disks[0].mounted_carrier{id:"refinedstorage:64b_fluid_storage_disk",count:1} if data block 1025 150 1024 refinedstorage_disks.disks[0].mounted_carrier.components."minecraft:custom_data"{TorchDisk:8841} unless data block 1025 150 1024 refinedstorage_disks.disks[0].mounted_carrier.components."minecraft:custom_data".refinedstorage_disk if data block 1025 150 1024 refinedstorage_disks.disks[0].fluids[{id:"minecraft:water",amount:6999L}] if data block 1025 150 1024 refinedstorage_disks.disks[0].fluids[{id:"minecraft:lava",amount:1000L}] unless data block 1025 150 1024 refinedstorage_disks.disks[0].fluids[2] unless data entity TestClient Inventory[{id:"refinedstorage:64b_fluid_storage_disk",components:{"minecraft:custom_data":{TorchDisk:8841}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"refinedstorage:64b_fluid_storage_disk",components:{"minecraft:custom_data":{TorchDisk:8841}}}}] if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{TorchActor:8842}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:torch",count:2}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:soul_torch",count:2}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:copper_torch",count:2}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:bucket",count:6}] unless entity @e[type=minecraft:item,x=1023,y=149,z=1022,dx=9,dy=7,dz=7] run say RF_TORCH_REAL_DISK_PAID
+expect RF_TORCH_REAL_DISK_PAID$
+cmd tp TestClient 1026.5 150 1027.7 180 25
+expect Teleported TestClient
+client wait_position {"pos":[1026.5,150,1027.7],"tolerance":0.35}
+client wait_chunks
+client hotbar_select {"slot":8}
+cmd execute if data entity TestClient {SelectedItemSlot:8} run say RF_TORCH_SELECTED_2
+expect RF_TORCH_SELECTED_2$
+client look_at {"pos":[1026.5,150.55,1025.99]}
+client assert_result {"pointer":"/target/block_pos","equals":[1026,150,1025]}
+client assert_result {"pointer":"/target/face","equals":"south"}
+client-step 12 use {"ticks":1}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:lever"}
+client assert_result {"pointer":"/slots/49/count","equals":1}
+client-step 12 slot_click {"slot":49,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:redstone_torch"}
+client assert_result {"pointer":"/slots/49/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/52/item","equals":"minecraft:chest"}
+client assert_result {"pointer":"/slots/52/count","equals":1}
+client-step 12 slot_click {"slot":52,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/slots/52/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/slots/52/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/82/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/slots/82/count","equals":1}
+client-step 12 slot_click {"slot":82,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:water_bucket"}
+client-step 12 slot_click {"slot":0,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:water_bucket"}
+client-step 12 slot_click {"slot":82,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/slots/82/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/slots/82/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 10 close_screen
+completed-clock
+cmd execute if block 1025 150 1025 refinedstorage:creative_controller if block 1025 150 1024 refinedstorage:disk_drive[facing=east] if block 1026 150 1025 refinedstorage:constructor[facing=east] if data block 1025 150 1024 refinedstorage_disks.disks[0].mounted_carrier{id:"refinedstorage:64b_fluid_storage_disk",count:1} if data block 1025 150 1024 refinedstorage_disks.disks[0].mounted_carrier.components."minecraft:custom_data"{TorchDisk:8841} unless data block 1025 150 1024 refinedstorage_disks.disks[0].mounted_carrier.components."minecraft:custom_data".refinedstorage_disk if data block 1025 150 1024 refinedstorage_disks.disks[0].fluids[{id:"minecraft:water",amount:6999L}] if data block 1025 150 1024 refinedstorage_disks.disks[0].fluids[{id:"minecraft:lava",amount:1000L}] unless data block 1025 150 1024 refinedstorage_disks.disks[0].fluids[2] unless data entity TestClient Inventory[{id:"refinedstorage:64b_fluid_storage_disk",components:{"minecraft:custom_data":{TorchDisk:8841}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"refinedstorage:64b_fluid_storage_disk",components:{"minecraft:custom_data":{TorchDisk:8841}}}}] if data block 1026 150 1025 {refinedstorage_constructor:{signal:1b,fuzzy:0b,drop:0b,fluid_edit:1b,upgrades:[]}} if data block 1026 150 1025 refinedstorage_constructor.fluid_filters[0].id if data block 1026 150 1025 refinedstorage_constructor.fluid_filters[{id:"minecraft:water",amount:1000L}] unless data block 1026 150 1025 refinedstorage_constructor.fluid_filters[1].id unless data block 1026 150 1025 refinedstorage_constructor.fluid_filters[2].id unless data block 1026 150 1025 refinedstorage_constructor.fluid_filters[3].id unless data block 1026 150 1025 refinedstorage_constructor.fluid_filters[4].id unless data block 1026 150 1025 refinedstorage_constructor.fluid_filters[5].id unless data block 1026 150 1025 refinedstorage_constructor.fluid_filters[6].id unless data block 1026 150 1025 refinedstorage_constructor.fluid_filters[7].id unless data block 1026 150 1025 refinedstorage_constructor.fluid_filters[8].id unless data block 1025 150 1024 refinedstorage_disks.disks[1].tier unless data block 1025 150 1024 refinedstorage_disks.disks[2].tier unless data block 1025 150 1024 refinedstorage_disks.disks[3].tier unless data block 1025 150 1024 refinedstorage_disks.disks[4].tier unless data block 1025 150 1024 refinedstorage_disks.disks[5].tier unless data block 1025 150 1024 refinedstorage_disks.disks[6].tier unless data block 1025 150 1024 refinedstorage_disks.disks[7].tier if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{TorchActor:8842}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:torch",count:2}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:soul_torch",count:2}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:copper_torch",count:2}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:bucket",count:6}] if block 1027 150 1025 minecraft:stone if block 1026 151 1025 minecraft:air if block 1028 150 1025 minecraft:stone if block 1027 149 1025 minecraft:stone if block 1027 150 1024 minecraft:glass if block 1027 150 1026 minecraft:glass unless entity @e[type=minecraft:item,x=1023,y=149,z=1022,dx=9,dy=7,dz=7] run say RF_TORCH_CONFIG_PAID_CONTROL
+expect RF_TORCH_CONFIG_PAID_CONTROL$
+cmd tp TestClient 1024.5 150 1028.5 180 25
+expect Teleported TestClient
+client wait_position {"pos":[1024.5,150,1028.5],"tolerance":0.35}
+client wait_chunks
+cmd setblock 1026 151 1025 minecraft:redstone_block
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+tick 60
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if block 1025 150 1025 refinedstorage:creative_controller if block 1025 150 1024 refinedstorage:disk_drive[facing=east] if block 1026 150 1025 refinedstorage:constructor[facing=east] if data block 1025 150 1024 refinedstorage_disks.disks[0].mounted_carrier{id:"refinedstorage:64b_fluid_storage_disk",count:1} if data block 1025 150 1024 refinedstorage_disks.disks[0].mounted_carrier.components."minecraft:custom_data"{TorchDisk:8841} unless data block 1025 150 1024 refinedstorage_disks.disks[0].mounted_carrier.components."minecraft:custom_data".refinedstorage_disk if data block 1025 150 1024 refinedstorage_disks.disks[0].fluids[{id:"minecraft:water",amount:6999L}] if data block 1025 150 1024 refinedstorage_disks.disks[0].fluids[{id:"minecraft:lava",amount:1000L}] unless data block 1025 150 1024 refinedstorage_disks.disks[0].fluids[2] unless data entity TestClient Inventory[{id:"refinedstorage:64b_fluid_storage_disk",components:{"minecraft:custom_data":{TorchDisk:8841}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"refinedstorage:64b_fluid_storage_disk",components:{"minecraft:custom_data":{TorchDisk:8841}}}}] if block 1027 150 1025 minecraft:stone if block 1026 151 1025 minecraft:redstone_block if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{TorchActor:8842}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:torch",count:2}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:soul_torch",count:2}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:copper_torch",count:2}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:bucket",count:6}] unless entity @e[type=minecraft:item,x=1023,y=149,z=1022,dx=9,dy=7,dz=7] run say RF_TORCH_SOLID_UNPAID
+expect RF_TORCH_SOLID_UNPAID$
+cmd setblock 1026 151 1025 minecraft:air
+cmd setblock 1027 150 1025 minecraft:lava[level=0]
+cmd setblock 1026 151 1025 minecraft:redstone_block
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+tick 60
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if block 1025 150 1025 refinedstorage:creative_controller if block 1025 150 1024 refinedstorage:disk_drive[facing=east] if block 1026 150 1025 refinedstorage:constructor[facing=east] if data block 1025 150 1024 refinedstorage_disks.disks[0].mounted_carrier{id:"refinedstorage:64b_fluid_storage_disk",count:1} if data block 1025 150 1024 refinedstorage_disks.disks[0].mounted_carrier.components."minecraft:custom_data"{TorchDisk:8841} unless data block 1025 150 1024 refinedstorage_disks.disks[0].mounted_carrier.components."minecraft:custom_data".refinedstorage_disk if data block 1025 150 1024 refinedstorage_disks.disks[0].fluids[{id:"minecraft:water",amount:6999L}] if data block 1025 150 1024 refinedstorage_disks.disks[0].fluids[{id:"minecraft:lava",amount:1000L}] unless data block 1025 150 1024 refinedstorage_disks.disks[0].fluids[2] unless data entity TestClient Inventory[{id:"refinedstorage:64b_fluid_storage_disk",components:{"minecraft:custom_data":{TorchDisk:8841}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"refinedstorage:64b_fluid_storage_disk",components:{"minecraft:custom_data":{TorchDisk:8841}}}}] if block 1027 150 1025 minecraft:lava[level=0] if block 1026 151 1025 minecraft:redstone_block if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{TorchActor:8842}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:torch",count:2}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:soul_torch",count:2}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:copper_torch",count:2}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:bucket",count:6}] unless entity @e[type=minecraft:item,x=1023,y=149,z=1022,dx=9,dy=7,dz=7] run say RF_TORCH_OPPOSITE_SOURCE_UNPAID
+expect RF_TORCH_OPPOSITE_SOURCE_UNPAID$
+cmd setblock 1026 151 1025 minecraft:air
+cmd setblock 1027 150 1025 minecraft:air
+cmd tp TestClient 1027.5 151 1025.5 0 90
+expect Teleported TestClient
+client wait_position {"pos":[1027.5,151,1025.5],"tolerance":0.35}
+client wait_chunks
+client hotbar_select {"slot":2}
+cmd execute if data entity TestClient {SelectedItemSlot:2} run say RF_TORCH_SELECTED_3
+expect RF_TORCH_SELECTED_3$
+client look_at {"pos":[1027.5,149.99,1025.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1027,149,1025]}
+client assert_result {"pointer":"/target/face","equals":"up"}
+cmd execute if block 1025 150 1025 refinedstorage:creative_controller if block 1025 150 1024 refinedstorage:disk_drive[facing=east] if block 1026 150 1025 refinedstorage:constructor[facing=east] if data block 1025 150 1024 refinedstorage_disks.disks[0].mounted_carrier{id:"refinedstorage:64b_fluid_storage_disk",count:1} if data block 1025 150 1024 refinedstorage_disks.disks[0].mounted_carrier.components."minecraft:custom_data"{TorchDisk:8841} unless data block 1025 150 1024 refinedstorage_disks.disks[0].mounted_carrier.components."minecraft:custom_data".refinedstorage_disk if data block 1025 150 1024 refinedstorage_disks.disks[0].fluids[{id:"minecraft:water",amount:6999L}] if data block 1025 150 1024 refinedstorage_disks.disks[0].fluids[{id:"minecraft:lava",amount:1000L}] unless data block 1025 150 1024 refinedstorage_disks.disks[0].fluids[2] unless data entity TestClient Inventory[{id:"refinedstorage:64b_fluid_storage_disk",components:{"minecraft:custom_data":{TorchDisk:8841}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"refinedstorage:64b_fluid_storage_disk",components:{"minecraft:custom_data":{TorchDisk:8841}}}}] if block 1027 150 1025 minecraft:air if block 1026 151 1025 minecraft:air if block 1028 150 1025 minecraft:stone if block 1027 149 1025 minecraft:stone if block 1027 150 1024 minecraft:glass if block 1027 150 1026 minecraft:glass if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{TorchActor:8842}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:torch",count:2}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:soul_torch",count:2}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:copper_torch",count:2}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:bucket",count:6}] unless entity @e[type=minecraft:item,x=1023,y=149,z=1022,dx=9,dy=7,dz=7] run say RF_TORCH_STANDING_TORCH_OFFER
+expect RF_TORCH_STANDING_TORCH_OFFER$
+client-step 12 use {"ticks":1}
+completed-clock
+cmd execute if block 1025 150 1025 refinedstorage:creative_controller if block 1025 150 1024 refinedstorage:disk_drive[facing=east] if block 1026 150 1025 refinedstorage:constructor[facing=east] if data block 1025 150 1024 refinedstorage_disks.disks[0].mounted_carrier{id:"refinedstorage:64b_fluid_storage_disk",count:1} if data block 1025 150 1024 refinedstorage_disks.disks[0].mounted_carrier.components."minecraft:custom_data"{TorchDisk:8841} unless data block 1025 150 1024 refinedstorage_disks.disks[0].mounted_carrier.components."minecraft:custom_data".refinedstorage_disk if data block 1025 150 1024 refinedstorage_disks.disks[0].fluids[{id:"minecraft:water",amount:6999L}] if data block 1025 150 1024 refinedstorage_disks.disks[0].fluids[{id:"minecraft:lava",amount:1000L}] unless data block 1025 150 1024 refinedstorage_disks.disks[0].fluids[2] unless data entity TestClient Inventory[{id:"refinedstorage:64b_fluid_storage_disk",components:{"minecraft:custom_data":{TorchDisk:8841}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"refinedstorage:64b_fluid_storage_disk",components:{"minecraft:custom_data":{TorchDisk:8841}}}}] if block 1027 150 1025 minecraft:torch if block 1026 151 1025 minecraft:air if block 1028 150 1025 minecraft:stone if block 1027 149 1025 minecraft:stone if block 1027 150 1024 minecraft:glass if block 1027 150 1026 minecraft:glass if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{TorchActor:8842}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:torch",count:1}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:soul_torch",count:2}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:copper_torch",count:2}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:bucket",count:6}] unless entity @e[type=minecraft:item,x=1023,y=149,z=1022,dx=9,dy=7,dz=7] run say RF_TORCH_STANDING_TORCH_PHYSICAL_PLACED
+expect RF_TORCH_STANDING_TORCH_PHYSICAL_PLACED$
+cmd clear TestClient minecraft:torch 0
+expect ^Found 1 matching items?
+cmd tp TestClient 1024.5 150 1028.5 180 25
+expect Teleported TestClient
+client wait_position {"pos":[1024.5,150,1028.5],"tolerance":0.35}
+client wait_chunks
+client hotbar_select {"slot":7}
+cmd execute if data entity TestClient {SelectedItemSlot:7} run say RF_TORCH_SELECTED_4
+expect RF_TORCH_SELECTED_4$
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+tick 60
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if block 1025 150 1025 refinedstorage:creative_controller if block 1025 150 1024 refinedstorage:disk_drive[facing=east] if block 1026 150 1025 refinedstorage:constructor[facing=east] if data block 1025 150 1024 refinedstorage_disks.disks[0].mounted_carrier{id:"refinedstorage:64b_fluid_storage_disk",count:1} if data block 1025 150 1024 refinedstorage_disks.disks[0].mounted_carrier.components."minecraft:custom_data"{TorchDisk:8841} unless data block 1025 150 1024 refinedstorage_disks.disks[0].mounted_carrier.components."minecraft:custom_data".refinedstorage_disk if data block 1025 150 1024 refinedstorage_disks.disks[0].fluids[{id:"minecraft:water",amount:6999L}] if data block 1025 150 1024 refinedstorage_disks.disks[0].fluids[{id:"minecraft:lava",amount:1000L}] unless data block 1025 150 1024 refinedstorage_disks.disks[0].fluids[2] unless data entity TestClient Inventory[{id:"refinedstorage:64b_fluid_storage_disk",components:{"minecraft:custom_data":{TorchDisk:8841}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"refinedstorage:64b_fluid_storage_disk",components:{"minecraft:custom_data":{TorchDisk:8841}}}}] if block 1027 150 1025 minecraft:torch if block 1026 151 1025 minecraft:air if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{TorchActor:8842}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:torch",count:1}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:soul_torch",count:2}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:copper_torch",count:2}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:bucket",count:6}] unless entity @e[type=minecraft:item,x=1023,y=149,z=1022,dx=9,dy=7,dz=7] run say RF_TORCH_DISABLED_UNPAID
+expect RF_TORCH_DISABLED_UNPAID$
+cmd setblock 1026 151 1025 minecraft:redstone_block
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+tick 60
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if block 1025 150 1025 refinedstorage:creative_controller if block 1025 150 1024 refinedstorage:disk_drive[facing=east] if block 1026 150 1025 refinedstorage:constructor[facing=east] if data block 1025 150 1024 refinedstorage_disks.disks[0].mounted_carrier{id:"refinedstorage:64b_fluid_storage_disk",count:1} if data block 1025 150 1024 refinedstorage_disks.disks[0].mounted_carrier.components."minecraft:custom_data"{TorchDisk:8841} unless data block 1025 150 1024 refinedstorage_disks.disks[0].mounted_carrier.components."minecraft:custom_data".refinedstorage_disk if data block 1025 150 1024 refinedstorage_disks.disks[0].fluids[{id:"minecraft:water",amount:5999L}] if data block 1025 150 1024 refinedstorage_disks.disks[0].fluids[{id:"minecraft:lava",amount:1000L}] unless data block 1025 150 1024 refinedstorage_disks.disks[0].fluids[2] unless data entity TestClient Inventory[{id:"refinedstorage:64b_fluid_storage_disk",components:{"minecraft:custom_data":{TorchDisk:8841}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"refinedstorage:64b_fluid_storage_disk",components:{"minecraft:custom_data":{TorchDisk:8841}}}}] if block 1027 150 1025 minecraft:water[level=0] if block 1026 151 1025 minecraft:redstone_block if block 1028 150 1025 minecraft:stone if block 1027 149 1025 minecraft:stone if block 1027 150 1024 minecraft:glass if block 1027 150 1026 minecraft:glass if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{TorchActor:8842}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:torch",count:1}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:soul_torch",count:2}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:copper_torch",count:2}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:bucket",count:6}] if entity @e[type=minecraft:item,x=1023,y=149,z=1022,dx=9,dy=7,dz=7,nbt={Item:{id:"minecraft:torch",count:1}}] run say RF_TORCH_STANDING_TORCH_PAID
+expect RF_TORCH_STANDING_TORCH_PAID$
+cmd execute if entity @e[type=minecraft:item,x=1023,y=149,z=1022,dx=9,dy=7,dz=7]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @e[type=minecraft:item,x=1023,y=149,z=1022,dx=9,dy=7,dz=7,nbt={Item:{id:"minecraft:torch",count:1},PickupDelay:0s}]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=minecraft:item,x=1023,y=149,z=1022,dx=9,dy=7,dz=7,limit=1,nbt={Item:{id:"minecraft:torch",count:1},PickupDelay:0s}] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+tick 60
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if block 1025 150 1025 refinedstorage:creative_controller if block 1025 150 1024 refinedstorage:disk_drive[facing=east] if block 1026 150 1025 refinedstorage:constructor[facing=east] if data block 1025 150 1024 refinedstorage_disks.disks[0].mounted_carrier{id:"refinedstorage:64b_fluid_storage_disk",count:1} if data block 1025 150 1024 refinedstorage_disks.disks[0].mounted_carrier.components."minecraft:custom_data"{TorchDisk:8841} unless data block 1025 150 1024 refinedstorage_disks.disks[0].mounted_carrier.components."minecraft:custom_data".refinedstorage_disk if data block 1025 150 1024 refinedstorage_disks.disks[0].fluids[{id:"minecraft:water",amount:5999L}] if data block 1025 150 1024 refinedstorage_disks.disks[0].fluids[{id:"minecraft:lava",amount:1000L}] unless data block 1025 150 1024 refinedstorage_disks.disks[0].fluids[2] unless data entity TestClient Inventory[{id:"refinedstorage:64b_fluid_storage_disk",components:{"minecraft:custom_data":{TorchDisk:8841}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"refinedstorage:64b_fluid_storage_disk",components:{"minecraft:custom_data":{TorchDisk:8841}}}}] if block 1027 150 1025 minecraft:water[level=0] if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{TorchActor:8842}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:torch",count:1}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:soul_torch",count:2}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:copper_torch",count:2}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:bucket",count:6}] if entity @e[type=minecraft:item,x=1023,y=149,z=1022,dx=9,dy=7,dz=7,nbt={Item:{id:"minecraft:torch",count:1},PickupDelay:0s}] run say RF_TORCH_EXISTING_SOURCE_UNPAID
+expect RF_TORCH_EXISTING_SOURCE_UNPAID$
+cmd execute if entity @e[type=minecraft:item,x=1023,y=149,z=1022,dx=9,dy=7,dz=7]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=minecraft:item,x=1023,y=149,z=1022,dx=9,dy=7,dz=7,limit=1,nbt={Item:{id:"minecraft:torch",count:1},PickupDelay:0s}] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd setblock 1026 151 1025 minecraft:air
+cmd tp TestClient @e[type=minecraft:item,x=1023,y=149,z=1022,dx=9,dy=7,dz=7,limit=1,nbt={Item:{id:"minecraft:torch",count:1},PickupDelay:0s}]
+expect Teleported TestClient
+client wait_chunks
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+tick 12
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if block 1025 150 1025 refinedstorage:creative_controller if block 1025 150 1024 refinedstorage:disk_drive[facing=east] if block 1026 150 1025 refinedstorage:constructor[facing=east] if data block 1025 150 1024 refinedstorage_disks.disks[0].mounted_carrier{id:"refinedstorage:64b_fluid_storage_disk",count:1} if data block 1025 150 1024 refinedstorage_disks.disks[0].mounted_carrier.components."minecraft:custom_data"{TorchDisk:8841} unless data block 1025 150 1024 refinedstorage_disks.disks[0].mounted_carrier.components."minecraft:custom_data".refinedstorage_disk if data block 1025 150 1024 refinedstorage_disks.disks[0].fluids[{id:"minecraft:water",amount:5999L}] if data block 1025 150 1024 refinedstorage_disks.disks[0].fluids[{id:"minecraft:lava",amount:1000L}] unless data block 1025 150 1024 refinedstorage_disks.disks[0].fluids[2] unless data entity TestClient Inventory[{id:"refinedstorage:64b_fluid_storage_disk",components:{"minecraft:custom_data":{TorchDisk:8841}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"refinedstorage:64b_fluid_storage_disk",components:{"minecraft:custom_data":{TorchDisk:8841}}}}] if block 1027 150 1025 minecraft:water[level=0] if block 1026 151 1025 minecraft:air if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{TorchActor:8842}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:torch",count:2}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:soul_torch",count:2}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:copper_torch",count:2}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:bucket",count:6}] unless entity @e[type=minecraft:item,x=1023,y=149,z=1022,dx=9,dy=7,dz=7] run say RF_TORCH_STANDING_TORCH_PICKED
+expect RF_TORCH_STANDING_TORCH_PICKED$
+cmd clear TestClient minecraft:torch 0
+expect ^Found 2 matching items?
+cmd tp TestClient 1027.5 151 1025.5 0 90
+expect Teleported TestClient
+client wait_position {"pos":[1027.5,151,1025.5],"tolerance":0.35}
+client wait_chunks
+client hotbar_select {"slot":6}
+cmd execute if data entity TestClient {SelectedItemSlot:6} run say RF_TORCH_SELECTED_5
+expect RF_TORCH_SELECTED_5$
+client look_at {"pos":[1027.5,150.5,1025.5]}
+client-step 12 use {"ticks":1}
+completed-clock
+cmd execute if block 1025 150 1025 refinedstorage:creative_controller if block 1025 150 1024 refinedstorage:disk_drive[facing=east] if block 1026 150 1025 refinedstorage:constructor[facing=east] if data block 1025 150 1024 refinedstorage_disks.disks[0].mounted_carrier{id:"refinedstorage:64b_fluid_storage_disk",count:1} if data block 1025 150 1024 refinedstorage_disks.disks[0].mounted_carrier.components."minecraft:custom_data"{TorchDisk:8841} unless data block 1025 150 1024 refinedstorage_disks.disks[0].mounted_carrier.components."minecraft:custom_data".refinedstorage_disk if data block 1025 150 1024 refinedstorage_disks.disks[0].fluids[{id:"minecraft:water",amount:5999L}] if data block 1025 150 1024 refinedstorage_disks.disks[0].fluids[{id:"minecraft:lava",amount:1000L}] unless data block 1025 150 1024 refinedstorage_disks.disks[0].fluids[2] unless data entity TestClient Inventory[{id:"refinedstorage:64b_fluid_storage_disk",components:{"minecraft:custom_data":{TorchDisk:8841}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"refinedstorage:64b_fluid_storage_disk",components:{"minecraft:custom_data":{TorchDisk:8841}}}}] if block 1027 150 1025 minecraft:air if block 1026 151 1025 minecraft:air if block 1028 150 1025 minecraft:stone if block 1027 149 1025 minecraft:stone if block 1027 150 1024 minecraft:glass if block 1027 150 1026 minecraft:glass if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{TorchActor:8842}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:torch",count:2}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:soul_torch",count:2}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:copper_torch",count:2}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:bucket",count:5}] unless entity @e[type=minecraft:item,x=1023,y=149,z=1022,dx=9,dy=7,dz=7] run say RF_TORCH_STANDING_TORCH_SOURCE_RETURN
+expect RF_TORCH_STANDING_TORCH_SOURCE_RETURN$
+cmd clear TestClient minecraft:water_bucket 0
+expect ^Found 2 matching items?
+cmd tp TestClient 1027.5 151 1025.5 0 90
+expect Teleported TestClient
+client wait_position {"pos":[1027.5,151,1025.5],"tolerance":0.35}
+client wait_chunks
+client hotbar_select {"slot":3}
+cmd execute if data entity TestClient {SelectedItemSlot:3} run say RF_TORCH_SELECTED_6
+expect RF_TORCH_SELECTED_6$
+client look_at {"pos":[1027.5,149.99,1025.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1027,149,1025]}
+client assert_result {"pointer":"/target/face","equals":"up"}
+cmd execute if block 1025 150 1025 refinedstorage:creative_controller if block 1025 150 1024 refinedstorage:disk_drive[facing=east] if block 1026 150 1025 refinedstorage:constructor[facing=east] if data block 1025 150 1024 refinedstorage_disks.disks[0].mounted_carrier{id:"refinedstorage:64b_fluid_storage_disk",count:1} if data block 1025 150 1024 refinedstorage_disks.disks[0].mounted_carrier.components."minecraft:custom_data"{TorchDisk:8841} unless data block 1025 150 1024 refinedstorage_disks.disks[0].mounted_carrier.components."minecraft:custom_data".refinedstorage_disk if data block 1025 150 1024 refinedstorage_disks.disks[0].fluids[{id:"minecraft:water",amount:5999L}] if data block 1025 150 1024 refinedstorage_disks.disks[0].fluids[{id:"minecraft:lava",amount:1000L}] unless data block 1025 150 1024 refinedstorage_disks.disks[0].fluids[2] unless data entity TestClient Inventory[{id:"refinedstorage:64b_fluid_storage_disk",components:{"minecraft:custom_data":{TorchDisk:8841}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"refinedstorage:64b_fluid_storage_disk",components:{"minecraft:custom_data":{TorchDisk:8841}}}}] if block 1027 150 1025 minecraft:air if block 1026 151 1025 minecraft:air if block 1028 150 1025 minecraft:stone if block 1027 149 1025 minecraft:stone if block 1027 150 1024 minecraft:glass if block 1027 150 1026 minecraft:glass if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{TorchActor:8842}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:torch",count:2}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:soul_torch",count:2}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:copper_torch",count:2}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:bucket",count:5}] unless entity @e[type=minecraft:item,x=1023,y=149,z=1022,dx=9,dy=7,dz=7] run say RF_TORCH_STANDING_SOUL_OFFER
+expect RF_TORCH_STANDING_SOUL_OFFER$
+client-step 12 use {"ticks":1}
+completed-clock
+cmd execute if block 1025 150 1025 refinedstorage:creative_controller if block 1025 150 1024 refinedstorage:disk_drive[facing=east] if block 1026 150 1025 refinedstorage:constructor[facing=east] if data block 1025 150 1024 refinedstorage_disks.disks[0].mounted_carrier{id:"refinedstorage:64b_fluid_storage_disk",count:1} if data block 1025 150 1024 refinedstorage_disks.disks[0].mounted_carrier.components."minecraft:custom_data"{TorchDisk:8841} unless data block 1025 150 1024 refinedstorage_disks.disks[0].mounted_carrier.components."minecraft:custom_data".refinedstorage_disk if data block 1025 150 1024 refinedstorage_disks.disks[0].fluids[{id:"minecraft:water",amount:5999L}] if data block 1025 150 1024 refinedstorage_disks.disks[0].fluids[{id:"minecraft:lava",amount:1000L}] unless data block 1025 150 1024 refinedstorage_disks.disks[0].fluids[2] unless data entity TestClient Inventory[{id:"refinedstorage:64b_fluid_storage_disk",components:{"minecraft:custom_data":{TorchDisk:8841}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"refinedstorage:64b_fluid_storage_disk",components:{"minecraft:custom_data":{TorchDisk:8841}}}}] if block 1027 150 1025 minecraft:soul_torch if block 1026 151 1025 minecraft:air if block 1028 150 1025 minecraft:stone if block 1027 149 1025 minecraft:stone if block 1027 150 1024 minecraft:glass if block 1027 150 1026 minecraft:glass if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{TorchActor:8842}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:torch",count:2}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:soul_torch",count:1}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:copper_torch",count:2}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:bucket",count:5}] unless entity @e[type=minecraft:item,x=1023,y=149,z=1022,dx=9,dy=7,dz=7] run say RF_TORCH_STANDING_SOUL_PHYSICAL_PLACED
+expect RF_TORCH_STANDING_SOUL_PHYSICAL_PLACED$
+cmd clear TestClient minecraft:soul_torch 0
+expect ^Found 1 matching items?
+cmd tp TestClient 1024.5 150 1028.5 180 25
+expect Teleported TestClient
+client wait_position {"pos":[1024.5,150,1028.5],"tolerance":0.35}
+client wait_chunks
+client hotbar_select {"slot":7}
+cmd execute if data entity TestClient {SelectedItemSlot:7} run say RF_TORCH_SELECTED_7
+expect RF_TORCH_SELECTED_7$
+cmd setblock 1026 151 1025 minecraft:redstone_block
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+tick 60
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if block 1025 150 1025 refinedstorage:creative_controller if block 1025 150 1024 refinedstorage:disk_drive[facing=east] if block 1026 150 1025 refinedstorage:constructor[facing=east] if data block 1025 150 1024 refinedstorage_disks.disks[0].mounted_carrier{id:"refinedstorage:64b_fluid_storage_disk",count:1} if data block 1025 150 1024 refinedstorage_disks.disks[0].mounted_carrier.components."minecraft:custom_data"{TorchDisk:8841} unless data block 1025 150 1024 refinedstorage_disks.disks[0].mounted_carrier.components."minecraft:custom_data".refinedstorage_disk if data block 1025 150 1024 refinedstorage_disks.disks[0].fluids[{id:"minecraft:water",amount:4999L}] if data block 1025 150 1024 refinedstorage_disks.disks[0].fluids[{id:"minecraft:lava",amount:1000L}] unless data block 1025 150 1024 refinedstorage_disks.disks[0].fluids[2] unless data entity TestClient Inventory[{id:"refinedstorage:64b_fluid_storage_disk",components:{"minecraft:custom_data":{TorchDisk:8841}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"refinedstorage:64b_fluid_storage_disk",components:{"minecraft:custom_data":{TorchDisk:8841}}}}] if block 1027 150 1025 minecraft:water[level=0] if block 1026 151 1025 minecraft:redstone_block if block 1028 150 1025 minecraft:stone if block 1027 149 1025 minecraft:stone if block 1027 150 1024 minecraft:glass if block 1027 150 1026 minecraft:glass if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{TorchActor:8842}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:torch",count:2}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:soul_torch",count:1}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:copper_torch",count:2}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:bucket",count:5}] if entity @e[type=minecraft:item,x=1023,y=149,z=1022,dx=9,dy=7,dz=7,nbt={Item:{id:"minecraft:soul_torch",count:1}}] run say RF_TORCH_STANDING_SOUL_PAID
+expect RF_TORCH_STANDING_SOUL_PAID$
+cmd execute if entity @e[type=minecraft:item,x=1023,y=149,z=1022,dx=9,dy=7,dz=7]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @e[type=minecraft:item,x=1023,y=149,z=1022,dx=9,dy=7,dz=7,nbt={Item:{id:"minecraft:soul_torch",count:1},PickupDelay:0s}]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=minecraft:item,x=1023,y=149,z=1022,dx=9,dy=7,dz=7,limit=1,nbt={Item:{id:"minecraft:soul_torch",count:1},PickupDelay:0s}] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd setblock 1026 151 1025 minecraft:air
+cmd tp TestClient @e[type=minecraft:item,x=1023,y=149,z=1022,dx=9,dy=7,dz=7,limit=1,nbt={Item:{id:"minecraft:soul_torch",count:1},PickupDelay:0s}]
+expect Teleported TestClient
+client wait_chunks
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+tick 12
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if block 1025 150 1025 refinedstorage:creative_controller if block 1025 150 1024 refinedstorage:disk_drive[facing=east] if block 1026 150 1025 refinedstorage:constructor[facing=east] if data block 1025 150 1024 refinedstorage_disks.disks[0].mounted_carrier{id:"refinedstorage:64b_fluid_storage_disk",count:1} if data block 1025 150 1024 refinedstorage_disks.disks[0].mounted_carrier.components."minecraft:custom_data"{TorchDisk:8841} unless data block 1025 150 1024 refinedstorage_disks.disks[0].mounted_carrier.components."minecraft:custom_data".refinedstorage_disk if data block 1025 150 1024 refinedstorage_disks.disks[0].fluids[{id:"minecraft:water",amount:4999L}] if data block 1025 150 1024 refinedstorage_disks.disks[0].fluids[{id:"minecraft:lava",amount:1000L}] unless data block 1025 150 1024 refinedstorage_disks.disks[0].fluids[2] unless data entity TestClient Inventory[{id:"refinedstorage:64b_fluid_storage_disk",components:{"minecraft:custom_data":{TorchDisk:8841}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"refinedstorage:64b_fluid_storage_disk",components:{"minecraft:custom_data":{TorchDisk:8841}}}}] if block 1027 150 1025 minecraft:water[level=0] if block 1026 151 1025 minecraft:air if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{TorchActor:8842}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:torch",count:2}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:soul_torch",count:2}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:copper_torch",count:2}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:bucket",count:5}] unless entity @e[type=minecraft:item,x=1023,y=149,z=1022,dx=9,dy=7,dz=7] run say RF_TORCH_STANDING_SOUL_PICKED
+expect RF_TORCH_STANDING_SOUL_PICKED$
+cmd clear TestClient minecraft:soul_torch 0
+expect ^Found 2 matching items?
+cmd tp TestClient 1027.5 151 1025.5 0 90
+expect Teleported TestClient
+client wait_position {"pos":[1027.5,151,1025.5],"tolerance":0.35}
+client wait_chunks
+client hotbar_select {"slot":6}
+cmd execute if data entity TestClient {SelectedItemSlot:6} run say RF_TORCH_SELECTED_8
+expect RF_TORCH_SELECTED_8$
+client look_at {"pos":[1027.5,150.5,1025.5]}
+client-step 12 use {"ticks":1}
+completed-clock
+cmd execute if block 1025 150 1025 refinedstorage:creative_controller if block 1025 150 1024 refinedstorage:disk_drive[facing=east] if block 1026 150 1025 refinedstorage:constructor[facing=east] if data block 1025 150 1024 refinedstorage_disks.disks[0].mounted_carrier{id:"refinedstorage:64b_fluid_storage_disk",count:1} if data block 1025 150 1024 refinedstorage_disks.disks[0].mounted_carrier.components."minecraft:custom_data"{TorchDisk:8841} unless data block 1025 150 1024 refinedstorage_disks.disks[0].mounted_carrier.components."minecraft:custom_data".refinedstorage_disk if data block 1025 150 1024 refinedstorage_disks.disks[0].fluids[{id:"minecraft:water",amount:4999L}] if data block 1025 150 1024 refinedstorage_disks.disks[0].fluids[{id:"minecraft:lava",amount:1000L}] unless data block 1025 150 1024 refinedstorage_disks.disks[0].fluids[2] unless data entity TestClient Inventory[{id:"refinedstorage:64b_fluid_storage_disk",components:{"minecraft:custom_data":{TorchDisk:8841}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"refinedstorage:64b_fluid_storage_disk",components:{"minecraft:custom_data":{TorchDisk:8841}}}}] if block 1027 150 1025 minecraft:air if block 1026 151 1025 minecraft:air if block 1028 150 1025 minecraft:stone if block 1027 149 1025 minecraft:stone if block 1027 150 1024 minecraft:glass if block 1027 150 1026 minecraft:glass if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{TorchActor:8842}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:torch",count:2}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:soul_torch",count:2}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:copper_torch",count:2}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:bucket",count:4}] unless entity @e[type=minecraft:item,x=1023,y=149,z=1022,dx=9,dy=7,dz=7] run say RF_TORCH_STANDING_SOUL_SOURCE_RETURN
+expect RF_TORCH_STANDING_SOUL_SOURCE_RETURN$
+cmd clear TestClient minecraft:water_bucket 0
+expect ^Found 3 matching items?
+cmd tp TestClient 1027.5 151 1025.5 0 90
+expect Teleported TestClient
+client wait_position {"pos":[1027.5,151,1025.5],"tolerance":0.35}
+client wait_chunks
+client hotbar_select {"slot":4}
+cmd execute if data entity TestClient {SelectedItemSlot:4} run say RF_TORCH_SELECTED_9
+expect RF_TORCH_SELECTED_9$
+client look_at {"pos":[1027.5,149.99,1025.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1027,149,1025]}
+client assert_result {"pointer":"/target/face","equals":"up"}
+cmd execute if block 1025 150 1025 refinedstorage:creative_controller if block 1025 150 1024 refinedstorage:disk_drive[facing=east] if block 1026 150 1025 refinedstorage:constructor[facing=east] if data block 1025 150 1024 refinedstorage_disks.disks[0].mounted_carrier{id:"refinedstorage:64b_fluid_storage_disk",count:1} if data block 1025 150 1024 refinedstorage_disks.disks[0].mounted_carrier.components."minecraft:custom_data"{TorchDisk:8841} unless data block 1025 150 1024 refinedstorage_disks.disks[0].mounted_carrier.components."minecraft:custom_data".refinedstorage_disk if data block 1025 150 1024 refinedstorage_disks.disks[0].fluids[{id:"minecraft:water",amount:4999L}] if data block 1025 150 1024 refinedstorage_disks.disks[0].fluids[{id:"minecraft:lava",amount:1000L}] unless data block 1025 150 1024 refinedstorage_disks.disks[0].fluids[2] unless data entity TestClient Inventory[{id:"refinedstorage:64b_fluid_storage_disk",components:{"minecraft:custom_data":{TorchDisk:8841}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"refinedstorage:64b_fluid_storage_disk",components:{"minecraft:custom_data":{TorchDisk:8841}}}}] if block 1027 150 1025 minecraft:air if block 1026 151 1025 minecraft:air if block 1028 150 1025 minecraft:stone if block 1027 149 1025 minecraft:stone if block 1027 150 1024 minecraft:glass if block 1027 150 1026 minecraft:glass if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{TorchActor:8842}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:torch",count:2}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:soul_torch",count:2}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:copper_torch",count:2}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:bucket",count:4}] unless entity @e[type=minecraft:item,x=1023,y=149,z=1022,dx=9,dy=7,dz=7] run say RF_TORCH_STANDING_COPPER_OFFER
+expect RF_TORCH_STANDING_COPPER_OFFER$
+client-step 12 use {"ticks":1}
+completed-clock
+cmd execute if block 1025 150 1025 refinedstorage:creative_controller if block 1025 150 1024 refinedstorage:disk_drive[facing=east] if block 1026 150 1025 refinedstorage:constructor[facing=east] if data block 1025 150 1024 refinedstorage_disks.disks[0].mounted_carrier{id:"refinedstorage:64b_fluid_storage_disk",count:1} if data block 1025 150 1024 refinedstorage_disks.disks[0].mounted_carrier.components."minecraft:custom_data"{TorchDisk:8841} unless data block 1025 150 1024 refinedstorage_disks.disks[0].mounted_carrier.components."minecraft:custom_data".refinedstorage_disk if data block 1025 150 1024 refinedstorage_disks.disks[0].fluids[{id:"minecraft:water",amount:4999L}] if data block 1025 150 1024 refinedstorage_disks.disks[0].fluids[{id:"minecraft:lava",amount:1000L}] unless data block 1025 150 1024 refinedstorage_disks.disks[0].fluids[2] unless data entity TestClient Inventory[{id:"refinedstorage:64b_fluid_storage_disk",components:{"minecraft:custom_data":{TorchDisk:8841}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"refinedstorage:64b_fluid_storage_disk",components:{"minecraft:custom_data":{TorchDisk:8841}}}}] if block 1027 150 1025 minecraft:copper_torch if block 1026 151 1025 minecraft:air if block 1028 150 1025 minecraft:stone if block 1027 149 1025 minecraft:stone if block 1027 150 1024 minecraft:glass if block 1027 150 1026 minecraft:glass if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{TorchActor:8842}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:torch",count:2}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:soul_torch",count:2}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:copper_torch",count:1}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:bucket",count:4}] unless entity @e[type=minecraft:item,x=1023,y=149,z=1022,dx=9,dy=7,dz=7] run say RF_TORCH_STANDING_COPPER_PHYSICAL_PLACED
+expect RF_TORCH_STANDING_COPPER_PHYSICAL_PLACED$
+cmd clear TestClient minecraft:copper_torch 0
+expect ^Found 1 matching items?
+cmd tp TestClient 1024.5 150 1028.5 180 25
+expect Teleported TestClient
+client wait_position {"pos":[1024.5,150,1028.5],"tolerance":0.35}
+client wait_chunks
+client hotbar_select {"slot":7}
+cmd execute if data entity TestClient {SelectedItemSlot:7} run say RF_TORCH_SELECTED_10
+expect RF_TORCH_SELECTED_10$
+cmd setblock 1026 151 1025 minecraft:redstone_block
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+tick 60
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if block 1025 150 1025 refinedstorage:creative_controller if block 1025 150 1024 refinedstorage:disk_drive[facing=east] if block 1026 150 1025 refinedstorage:constructor[facing=east] if data block 1025 150 1024 refinedstorage_disks.disks[0].mounted_carrier{id:"refinedstorage:64b_fluid_storage_disk",count:1} if data block 1025 150 1024 refinedstorage_disks.disks[0].mounted_carrier.components."minecraft:custom_data"{TorchDisk:8841} unless data block 1025 150 1024 refinedstorage_disks.disks[0].mounted_carrier.components."minecraft:custom_data".refinedstorage_disk if data block 1025 150 1024 refinedstorage_disks.disks[0].fluids[{id:"minecraft:water",amount:3999L}] if data block 1025 150 1024 refinedstorage_disks.disks[0].fluids[{id:"minecraft:lava",amount:1000L}] unless data block 1025 150 1024 refinedstorage_disks.disks[0].fluids[2] unless data entity TestClient Inventory[{id:"refinedstorage:64b_fluid_storage_disk",components:{"minecraft:custom_data":{TorchDisk:8841}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"refinedstorage:64b_fluid_storage_disk",components:{"minecraft:custom_data":{TorchDisk:8841}}}}] if block 1027 150 1025 minecraft:water[level=0] if block 1026 151 1025 minecraft:redstone_block if block 1028 150 1025 minecraft:stone if block 1027 149 1025 minecraft:stone if block 1027 150 1024 minecraft:glass if block 1027 150 1026 minecraft:glass if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{TorchActor:8842}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:torch",count:2}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:soul_torch",count:2}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:copper_torch",count:1}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:bucket",count:4}] if entity @e[type=minecraft:item,x=1023,y=149,z=1022,dx=9,dy=7,dz=7,nbt={Item:{id:"minecraft:copper_torch",count:1}}] run say RF_TORCH_STANDING_COPPER_PAID
+expect RF_TORCH_STANDING_COPPER_PAID$
+cmd execute if entity @e[type=minecraft:item,x=1023,y=149,z=1022,dx=9,dy=7,dz=7]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @e[type=minecraft:item,x=1023,y=149,z=1022,dx=9,dy=7,dz=7,nbt={Item:{id:"minecraft:copper_torch",count:1},PickupDelay:0s}]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=minecraft:item,x=1023,y=149,z=1022,dx=9,dy=7,dz=7,limit=1,nbt={Item:{id:"minecraft:copper_torch",count:1},PickupDelay:0s}] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd setblock 1026 151 1025 minecraft:air
+cmd tp TestClient @e[type=minecraft:item,x=1023,y=149,z=1022,dx=9,dy=7,dz=7,limit=1,nbt={Item:{id:"minecraft:copper_torch",count:1},PickupDelay:0s}]
+expect Teleported TestClient
+client wait_chunks
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+tick 12
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if block 1025 150 1025 refinedstorage:creative_controller if block 1025 150 1024 refinedstorage:disk_drive[facing=east] if block 1026 150 1025 refinedstorage:constructor[facing=east] if data block 1025 150 1024 refinedstorage_disks.disks[0].mounted_carrier{id:"refinedstorage:64b_fluid_storage_disk",count:1} if data block 1025 150 1024 refinedstorage_disks.disks[0].mounted_carrier.components."minecraft:custom_data"{TorchDisk:8841} unless data block 1025 150 1024 refinedstorage_disks.disks[0].mounted_carrier.components."minecraft:custom_data".refinedstorage_disk if data block 1025 150 1024 refinedstorage_disks.disks[0].fluids[{id:"minecraft:water",amount:3999L}] if data block 1025 150 1024 refinedstorage_disks.disks[0].fluids[{id:"minecraft:lava",amount:1000L}] unless data block 1025 150 1024 refinedstorage_disks.disks[0].fluids[2] unless data entity TestClient Inventory[{id:"refinedstorage:64b_fluid_storage_disk",components:{"minecraft:custom_data":{TorchDisk:8841}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"refinedstorage:64b_fluid_storage_disk",components:{"minecraft:custom_data":{TorchDisk:8841}}}}] if block 1027 150 1025 minecraft:water[level=0] if block 1026 151 1025 minecraft:air if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{TorchActor:8842}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:torch",count:2}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:soul_torch",count:2}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:copper_torch",count:2}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:bucket",count:4}] unless entity @e[type=minecraft:item,x=1023,y=149,z=1022,dx=9,dy=7,dz=7] run say RF_TORCH_STANDING_COPPER_PICKED
+expect RF_TORCH_STANDING_COPPER_PICKED$
+cmd clear TestClient minecraft:copper_torch 0
+expect ^Found 2 matching items?
+cmd tp TestClient 1027.5 151 1025.5 0 90
+expect Teleported TestClient
+client wait_position {"pos":[1027.5,151,1025.5],"tolerance":0.35}
+client wait_chunks
+client hotbar_select {"slot":6}
+cmd execute if data entity TestClient {SelectedItemSlot:6} run say RF_TORCH_SELECTED_11
+expect RF_TORCH_SELECTED_11$
+client look_at {"pos":[1027.5,150.5,1025.5]}
+client-step 12 use {"ticks":1}
+completed-clock
+cmd execute if block 1025 150 1025 refinedstorage:creative_controller if block 1025 150 1024 refinedstorage:disk_drive[facing=east] if block 1026 150 1025 refinedstorage:constructor[facing=east] if data block 1025 150 1024 refinedstorage_disks.disks[0].mounted_carrier{id:"refinedstorage:64b_fluid_storage_disk",count:1} if data block 1025 150 1024 refinedstorage_disks.disks[0].mounted_carrier.components."minecraft:custom_data"{TorchDisk:8841} unless data block 1025 150 1024 refinedstorage_disks.disks[0].mounted_carrier.components."minecraft:custom_data".refinedstorage_disk if data block 1025 150 1024 refinedstorage_disks.disks[0].fluids[{id:"minecraft:water",amount:3999L}] if data block 1025 150 1024 refinedstorage_disks.disks[0].fluids[{id:"minecraft:lava",amount:1000L}] unless data block 1025 150 1024 refinedstorage_disks.disks[0].fluids[2] unless data entity TestClient Inventory[{id:"refinedstorage:64b_fluid_storage_disk",components:{"minecraft:custom_data":{TorchDisk:8841}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"refinedstorage:64b_fluid_storage_disk",components:{"minecraft:custom_data":{TorchDisk:8841}}}}] if block 1027 150 1025 minecraft:air if block 1026 151 1025 minecraft:air if block 1028 150 1025 minecraft:stone if block 1027 149 1025 minecraft:stone if block 1027 150 1024 minecraft:glass if block 1027 150 1026 minecraft:glass if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{TorchActor:8842}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:torch",count:2}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:soul_torch",count:2}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:copper_torch",count:2}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:bucket",count:3}] unless entity @e[type=minecraft:item,x=1023,y=149,z=1022,dx=9,dy=7,dz=7] run say RF_TORCH_STANDING_COPPER_SOURCE_RETURN
+expect RF_TORCH_STANDING_COPPER_SOURCE_RETURN$
+cmd clear TestClient minecraft:water_bucket 0
+expect ^Found 4 matching items?
+cmd tp TestClient 1024.5 150 1028.5 180 25
+expect Teleported TestClient
+client wait_position {"pos":[1024.5,150,1028.5],"tolerance":0.35}
+client wait_chunks
+client assert_no_render_errors
+client disconnect
+restart
+completed-clock
+live 120000
+client reconnect {"timeout_ms":120000}
+freeze
+completed-clock
+client wait_resource_pack {"required":true,"timeout_ms":90000}
+client wait_chunks
+cmd forceload add 1020 1020 1036 1036
+cmd execute if loaded 1021 149 1021 if loaded 1036 149 1036 if loaded 1021 155 1036 if loaded 1036 155 1021 run say RF_TORCH_LOADED_2
+expect RF_TORCH_LOADED_2$
+cmd gamemode survival TestClient
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd execute if block 1025 150 1025 refinedstorage:creative_controller if block 1025 150 1024 refinedstorage:disk_drive[facing=east] if block 1026 150 1025 refinedstorage:constructor[facing=east] if data block 1025 150 1024 refinedstorage_disks.disks[0].mounted_carrier{id:"refinedstorage:64b_fluid_storage_disk",count:1} if data block 1025 150 1024 refinedstorage_disks.disks[0].mounted_carrier.components."minecraft:custom_data"{TorchDisk:8841} unless data block 1025 150 1024 refinedstorage_disks.disks[0].mounted_carrier.components."minecraft:custom_data".refinedstorage_disk if data block 1025 150 1024 refinedstorage_disks.disks[0].fluids[{id:"minecraft:water",amount:3999L}] if data block 1025 150 1024 refinedstorage_disks.disks[0].fluids[{id:"minecraft:lava",amount:1000L}] unless data block 1025 150 1024 refinedstorage_disks.disks[0].fluids[2] unless data entity TestClient Inventory[{id:"refinedstorage:64b_fluid_storage_disk",components:{"minecraft:custom_data":{TorchDisk:8841}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"refinedstorage:64b_fluid_storage_disk",components:{"minecraft:custom_data":{TorchDisk:8841}}}}] if data block 1026 150 1025 {refinedstorage_constructor:{signal:1b,fuzzy:0b,drop:0b,fluid_edit:1b,upgrades:[]}} if data block 1026 150 1025 refinedstorage_constructor.fluid_filters[0].id if data block 1026 150 1025 refinedstorage_constructor.fluid_filters[{id:"minecraft:water",amount:1000L}] unless data block 1026 150 1025 refinedstorage_constructor.fluid_filters[1].id unless data block 1026 150 1025 refinedstorage_constructor.fluid_filters[2].id unless data block 1026 150 1025 refinedstorage_constructor.fluid_filters[3].id unless data block 1026 150 1025 refinedstorage_constructor.fluid_filters[4].id unless data block 1026 150 1025 refinedstorage_constructor.fluid_filters[5].id unless data block 1026 150 1025 refinedstorage_constructor.fluid_filters[6].id unless data block 1026 150 1025 refinedstorage_constructor.fluid_filters[7].id unless data block 1026 150 1025 refinedstorage_constructor.fluid_filters[8].id unless data block 1025 150 1024 refinedstorage_disks.disks[1].tier unless data block 1025 150 1024 refinedstorage_disks.disks[2].tier unless data block 1025 150 1024 refinedstorage_disks.disks[3].tier unless data block 1025 150 1024 refinedstorage_disks.disks[4].tier unless data block 1025 150 1024 refinedstorage_disks.disks[5].tier unless data block 1025 150 1024 refinedstorage_disks.disks[6].tier unless data block 1025 150 1024 refinedstorage_disks.disks[7].tier if block 1027 150 1025 minecraft:air if block 1026 151 1025 minecraft:air if block 1028 150 1025 minecraft:stone if block 1027 149 1025 minecraft:stone if block 1027 150 1024 minecraft:glass if block 1027 150 1026 minecraft:glass if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{TorchActor:8842}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:torch",count:2}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:soul_torch",count:2}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:copper_torch",count:2}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:bucket",count:3}] unless entity @e[type=minecraft:item,x=1023,y=149,z=1022,dx=9,dy=7,dz=7] run say RF_TORCH_MIDDLE_COLD_PREIMAGE
+expect RF_TORCH_MIDDLE_COLD_PREIMAGE$
+cmd clear TestClient minecraft:water_bucket 0
+expect ^Found 4 matching items?
+cmd clear TestClient minecraft:torch 0
+expect ^Found 2 matching items?
+cmd clear TestClient minecraft:soul_torch 0
+expect ^Found 2 matching items?
+cmd clear TestClient minecraft:copper_torch 0
+expect ^Found 2 matching items?
+cmd tp TestClient 1026.5 151 1025.5 270 55
+expect Teleported TestClient
+client wait_position {"pos":[1026.5,151,1025.5],"tolerance":0.35}
+client wait_chunks
+client hotbar_select {"slot":2}
+cmd execute if data entity TestClient {SelectedItemSlot:2} run say RF_TORCH_SELECTED_12
+expect RF_TORCH_SELECTED_12$
+client look_at {"pos":[1028.01,150.45,1025.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1028,150,1025]}
+client assert_result {"pointer":"/target/face","equals":"west"}
+cmd execute if block 1025 150 1025 refinedstorage:creative_controller if block 1025 150 1024 refinedstorage:disk_drive[facing=east] if block 1026 150 1025 refinedstorage:constructor[facing=east] if data block 1025 150 1024 refinedstorage_disks.disks[0].mounted_carrier{id:"refinedstorage:64b_fluid_storage_disk",count:1} if data block 1025 150 1024 refinedstorage_disks.disks[0].mounted_carrier.components."minecraft:custom_data"{TorchDisk:8841} unless data block 1025 150 1024 refinedstorage_disks.disks[0].mounted_carrier.components."minecraft:custom_data".refinedstorage_disk if data block 1025 150 1024 refinedstorage_disks.disks[0].fluids[{id:"minecraft:water",amount:3999L}] if data block 1025 150 1024 refinedstorage_disks.disks[0].fluids[{id:"minecraft:lava",amount:1000L}] unless data block 1025 150 1024 refinedstorage_disks.disks[0].fluids[2] unless data entity TestClient Inventory[{id:"refinedstorage:64b_fluid_storage_disk",components:{"minecraft:custom_data":{TorchDisk:8841}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"refinedstorage:64b_fluid_storage_disk",components:{"minecraft:custom_data":{TorchDisk:8841}}}}] if block 1027 150 1025 minecraft:air if block 1026 151 1025 minecraft:air if block 1028 150 1025 minecraft:stone if block 1027 149 1025 minecraft:stone if block 1027 150 1024 minecraft:glass if block 1027 150 1026 minecraft:glass if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{TorchActor:8842}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:torch",count:2}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:soul_torch",count:2}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:copper_torch",count:2}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:bucket",count:3}] unless entity @e[type=minecraft:item,x=1023,y=149,z=1022,dx=9,dy=7,dz=7] run say RF_TORCH_WALL_TORCH_OFFER
+expect RF_TORCH_WALL_TORCH_OFFER$
+client-step 12 use {"ticks":1}
+completed-clock
+cmd execute if block 1025 150 1025 refinedstorage:creative_controller if block 1025 150 1024 refinedstorage:disk_drive[facing=east] if block 1026 150 1025 refinedstorage:constructor[facing=east] if data block 1025 150 1024 refinedstorage_disks.disks[0].mounted_carrier{id:"refinedstorage:64b_fluid_storage_disk",count:1} if data block 1025 150 1024 refinedstorage_disks.disks[0].mounted_carrier.components."minecraft:custom_data"{TorchDisk:8841} unless data block 1025 150 1024 refinedstorage_disks.disks[0].mounted_carrier.components."minecraft:custom_data".refinedstorage_disk if data block 1025 150 1024 refinedstorage_disks.disks[0].fluids[{id:"minecraft:water",amount:3999L}] if data block 1025 150 1024 refinedstorage_disks.disks[0].fluids[{id:"minecraft:lava",amount:1000L}] unless data block 1025 150 1024 refinedstorage_disks.disks[0].fluids[2] unless data entity TestClient Inventory[{id:"refinedstorage:64b_fluid_storage_disk",components:{"minecraft:custom_data":{TorchDisk:8841}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"refinedstorage:64b_fluid_storage_disk",components:{"minecraft:custom_data":{TorchDisk:8841}}}}] if block 1027 150 1025 minecraft:wall_torch[facing=west] if block 1026 151 1025 minecraft:air if block 1028 150 1025 minecraft:stone if block 1027 149 1025 minecraft:stone if block 1027 150 1024 minecraft:glass if block 1027 150 1026 minecraft:glass if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{TorchActor:8842}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:torch",count:1}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:soul_torch",count:2}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:copper_torch",count:2}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:bucket",count:3}] unless entity @e[type=minecraft:item,x=1023,y=149,z=1022,dx=9,dy=7,dz=7] run say RF_TORCH_WALL_TORCH_PHYSICAL_PLACED
+expect RF_TORCH_WALL_TORCH_PHYSICAL_PLACED$
+cmd clear TestClient minecraft:torch 0
+expect ^Found 1 matching items?
+cmd tp TestClient 1024.5 150 1028.5 180 25
+expect Teleported TestClient
+client wait_position {"pos":[1024.5,150,1028.5],"tolerance":0.35}
+client wait_chunks
+client hotbar_select {"slot":7}
+cmd execute if data entity TestClient {SelectedItemSlot:7} run say RF_TORCH_SELECTED_13
+expect RF_TORCH_SELECTED_13$
+cmd setblock 1026 151 1025 minecraft:redstone_block
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+tick 60
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if block 1025 150 1025 refinedstorage:creative_controller if block 1025 150 1024 refinedstorage:disk_drive[facing=east] if block 1026 150 1025 refinedstorage:constructor[facing=east] if data block 1025 150 1024 refinedstorage_disks.disks[0].mounted_carrier{id:"refinedstorage:64b_fluid_storage_disk",count:1} if data block 1025 150 1024 refinedstorage_disks.disks[0].mounted_carrier.components."minecraft:custom_data"{TorchDisk:8841} unless data block 1025 150 1024 refinedstorage_disks.disks[0].mounted_carrier.components."minecraft:custom_data".refinedstorage_disk if data block 1025 150 1024 refinedstorage_disks.disks[0].fluids[{id:"minecraft:water",amount:2999L}] if data block 1025 150 1024 refinedstorage_disks.disks[0].fluids[{id:"minecraft:lava",amount:1000L}] unless data block 1025 150 1024 refinedstorage_disks.disks[0].fluids[2] unless data entity TestClient Inventory[{id:"refinedstorage:64b_fluid_storage_disk",components:{"minecraft:custom_data":{TorchDisk:8841}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"refinedstorage:64b_fluid_storage_disk",components:{"minecraft:custom_data":{TorchDisk:8841}}}}] if block 1027 150 1025 minecraft:water[level=0] if block 1026 151 1025 minecraft:redstone_block if block 1028 150 1025 minecraft:stone if block 1027 149 1025 minecraft:stone if block 1027 150 1024 minecraft:glass if block 1027 150 1026 minecraft:glass if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{TorchActor:8842}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:torch",count:1}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:soul_torch",count:2}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:copper_torch",count:2}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:bucket",count:3}] if entity @e[type=minecraft:item,x=1023,y=149,z=1022,dx=9,dy=7,dz=7,nbt={Item:{id:"minecraft:torch",count:1}}] run say RF_TORCH_WALL_TORCH_PAID
+expect RF_TORCH_WALL_TORCH_PAID$
+cmd execute if entity @e[type=minecraft:item,x=1023,y=149,z=1022,dx=9,dy=7,dz=7]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @e[type=minecraft:item,x=1023,y=149,z=1022,dx=9,dy=7,dz=7,nbt={Item:{id:"minecraft:torch",count:1},PickupDelay:0s}]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=minecraft:item,x=1023,y=149,z=1022,dx=9,dy=7,dz=7,limit=1,nbt={Item:{id:"minecraft:torch",count:1},PickupDelay:0s}] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd setblock 1026 151 1025 minecraft:air
+cmd tp TestClient @e[type=minecraft:item,x=1023,y=149,z=1022,dx=9,dy=7,dz=7,limit=1,nbt={Item:{id:"minecraft:torch",count:1},PickupDelay:0s}]
+expect Teleported TestClient
+client wait_chunks
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+tick 12
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if block 1025 150 1025 refinedstorage:creative_controller if block 1025 150 1024 refinedstorage:disk_drive[facing=east] if block 1026 150 1025 refinedstorage:constructor[facing=east] if data block 1025 150 1024 refinedstorage_disks.disks[0].mounted_carrier{id:"refinedstorage:64b_fluid_storage_disk",count:1} if data block 1025 150 1024 refinedstorage_disks.disks[0].mounted_carrier.components."minecraft:custom_data"{TorchDisk:8841} unless data block 1025 150 1024 refinedstorage_disks.disks[0].mounted_carrier.components."minecraft:custom_data".refinedstorage_disk if data block 1025 150 1024 refinedstorage_disks.disks[0].fluids[{id:"minecraft:water",amount:2999L}] if data block 1025 150 1024 refinedstorage_disks.disks[0].fluids[{id:"minecraft:lava",amount:1000L}] unless data block 1025 150 1024 refinedstorage_disks.disks[0].fluids[2] unless data entity TestClient Inventory[{id:"refinedstorage:64b_fluid_storage_disk",components:{"minecraft:custom_data":{TorchDisk:8841}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"refinedstorage:64b_fluid_storage_disk",components:{"minecraft:custom_data":{TorchDisk:8841}}}}] if block 1027 150 1025 minecraft:water[level=0] if block 1026 151 1025 minecraft:air if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{TorchActor:8842}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:torch",count:2}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:soul_torch",count:2}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:copper_torch",count:2}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:bucket",count:3}] unless entity @e[type=minecraft:item,x=1023,y=149,z=1022,dx=9,dy=7,dz=7] run say RF_TORCH_WALL_TORCH_PICKED
+expect RF_TORCH_WALL_TORCH_PICKED$
+cmd clear TestClient minecraft:torch 0
+expect ^Found 2 matching items?
+cmd tp TestClient 1027.5 151 1025.5 0 90
+expect Teleported TestClient
+client wait_position {"pos":[1027.5,151,1025.5],"tolerance":0.35}
+client wait_chunks
+client hotbar_select {"slot":6}
+cmd execute if data entity TestClient {SelectedItemSlot:6} run say RF_TORCH_SELECTED_14
+expect RF_TORCH_SELECTED_14$
+client look_at {"pos":[1027.5,150.5,1025.5]}
+client-step 12 use {"ticks":1}
+completed-clock
+cmd execute if block 1025 150 1025 refinedstorage:creative_controller if block 1025 150 1024 refinedstorage:disk_drive[facing=east] if block 1026 150 1025 refinedstorage:constructor[facing=east] if data block 1025 150 1024 refinedstorage_disks.disks[0].mounted_carrier{id:"refinedstorage:64b_fluid_storage_disk",count:1} if data block 1025 150 1024 refinedstorage_disks.disks[0].mounted_carrier.components."minecraft:custom_data"{TorchDisk:8841} unless data block 1025 150 1024 refinedstorage_disks.disks[0].mounted_carrier.components."minecraft:custom_data".refinedstorage_disk if data block 1025 150 1024 refinedstorage_disks.disks[0].fluids[{id:"minecraft:water",amount:2999L}] if data block 1025 150 1024 refinedstorage_disks.disks[0].fluids[{id:"minecraft:lava",amount:1000L}] unless data block 1025 150 1024 refinedstorage_disks.disks[0].fluids[2] unless data entity TestClient Inventory[{id:"refinedstorage:64b_fluid_storage_disk",components:{"minecraft:custom_data":{TorchDisk:8841}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"refinedstorage:64b_fluid_storage_disk",components:{"minecraft:custom_data":{TorchDisk:8841}}}}] if block 1027 150 1025 minecraft:air if block 1026 151 1025 minecraft:air if block 1028 150 1025 minecraft:stone if block 1027 149 1025 minecraft:stone if block 1027 150 1024 minecraft:glass if block 1027 150 1026 minecraft:glass if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{TorchActor:8842}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:torch",count:2}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:soul_torch",count:2}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:copper_torch",count:2}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:bucket",count:2}] unless entity @e[type=minecraft:item,x=1023,y=149,z=1022,dx=9,dy=7,dz=7] run say RF_TORCH_WALL_TORCH_SOURCE_RETURN
+expect RF_TORCH_WALL_TORCH_SOURCE_RETURN$
+cmd clear TestClient minecraft:water_bucket 0
+expect ^Found 5 matching items?
+cmd tp TestClient 1026.5 151 1025.5 270 55
+expect Teleported TestClient
+client wait_position {"pos":[1026.5,151,1025.5],"tolerance":0.35}
+client wait_chunks
+client hotbar_select {"slot":3}
+cmd execute if data entity TestClient {SelectedItemSlot:3} run say RF_TORCH_SELECTED_15
+expect RF_TORCH_SELECTED_15$
+client look_at {"pos":[1028.01,150.45,1025.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1028,150,1025]}
+client assert_result {"pointer":"/target/face","equals":"west"}
+cmd execute if block 1025 150 1025 refinedstorage:creative_controller if block 1025 150 1024 refinedstorage:disk_drive[facing=east] if block 1026 150 1025 refinedstorage:constructor[facing=east] if data block 1025 150 1024 refinedstorage_disks.disks[0].mounted_carrier{id:"refinedstorage:64b_fluid_storage_disk",count:1} if data block 1025 150 1024 refinedstorage_disks.disks[0].mounted_carrier.components."minecraft:custom_data"{TorchDisk:8841} unless data block 1025 150 1024 refinedstorage_disks.disks[0].mounted_carrier.components."minecraft:custom_data".refinedstorage_disk if data block 1025 150 1024 refinedstorage_disks.disks[0].fluids[{id:"minecraft:water",amount:2999L}] if data block 1025 150 1024 refinedstorage_disks.disks[0].fluids[{id:"minecraft:lava",amount:1000L}] unless data block 1025 150 1024 refinedstorage_disks.disks[0].fluids[2] unless data entity TestClient Inventory[{id:"refinedstorage:64b_fluid_storage_disk",components:{"minecraft:custom_data":{TorchDisk:8841}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"refinedstorage:64b_fluid_storage_disk",components:{"minecraft:custom_data":{TorchDisk:8841}}}}] if block 1027 150 1025 minecraft:air if block 1026 151 1025 minecraft:air if block 1028 150 1025 minecraft:stone if block 1027 149 1025 minecraft:stone if block 1027 150 1024 minecraft:glass if block 1027 150 1026 minecraft:glass if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{TorchActor:8842}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:torch",count:2}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:soul_torch",count:2}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:copper_torch",count:2}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:bucket",count:2}] unless entity @e[type=minecraft:item,x=1023,y=149,z=1022,dx=9,dy=7,dz=7] run say RF_TORCH_WALL_SOUL_OFFER
+expect RF_TORCH_WALL_SOUL_OFFER$
+client-step 12 use {"ticks":1}
+completed-clock
+cmd execute if block 1025 150 1025 refinedstorage:creative_controller if block 1025 150 1024 refinedstorage:disk_drive[facing=east] if block 1026 150 1025 refinedstorage:constructor[facing=east] if data block 1025 150 1024 refinedstorage_disks.disks[0].mounted_carrier{id:"refinedstorage:64b_fluid_storage_disk",count:1} if data block 1025 150 1024 refinedstorage_disks.disks[0].mounted_carrier.components."minecraft:custom_data"{TorchDisk:8841} unless data block 1025 150 1024 refinedstorage_disks.disks[0].mounted_carrier.components."minecraft:custom_data".refinedstorage_disk if data block 1025 150 1024 refinedstorage_disks.disks[0].fluids[{id:"minecraft:water",amount:2999L}] if data block 1025 150 1024 refinedstorage_disks.disks[0].fluids[{id:"minecraft:lava",amount:1000L}] unless data block 1025 150 1024 refinedstorage_disks.disks[0].fluids[2] unless data entity TestClient Inventory[{id:"refinedstorage:64b_fluid_storage_disk",components:{"minecraft:custom_data":{TorchDisk:8841}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"refinedstorage:64b_fluid_storage_disk",components:{"minecraft:custom_data":{TorchDisk:8841}}}}] if block 1027 150 1025 minecraft:soul_wall_torch[facing=west] if block 1026 151 1025 minecraft:air if block 1028 150 1025 minecraft:stone if block 1027 149 1025 minecraft:stone if block 1027 150 1024 minecraft:glass if block 1027 150 1026 minecraft:glass if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{TorchActor:8842}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:torch",count:2}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:soul_torch",count:1}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:copper_torch",count:2}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:bucket",count:2}] unless entity @e[type=minecraft:item,x=1023,y=149,z=1022,dx=9,dy=7,dz=7] run say RF_TORCH_WALL_SOUL_PHYSICAL_PLACED
+expect RF_TORCH_WALL_SOUL_PHYSICAL_PLACED$
+cmd clear TestClient minecraft:soul_torch 0
+expect ^Found 1 matching items?
+cmd tp TestClient 1024.5 150 1028.5 180 25
+expect Teleported TestClient
+client wait_position {"pos":[1024.5,150,1028.5],"tolerance":0.35}
+client wait_chunks
+client hotbar_select {"slot":7}
+cmd execute if data entity TestClient {SelectedItemSlot:7} run say RF_TORCH_SELECTED_16
+expect RF_TORCH_SELECTED_16$
+cmd setblock 1026 151 1025 minecraft:redstone_block
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+tick 60
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if block 1025 150 1025 refinedstorage:creative_controller if block 1025 150 1024 refinedstorage:disk_drive[facing=east] if block 1026 150 1025 refinedstorage:constructor[facing=east] if data block 1025 150 1024 refinedstorage_disks.disks[0].mounted_carrier{id:"refinedstorage:64b_fluid_storage_disk",count:1} if data block 1025 150 1024 refinedstorage_disks.disks[0].mounted_carrier.components."minecraft:custom_data"{TorchDisk:8841} unless data block 1025 150 1024 refinedstorage_disks.disks[0].mounted_carrier.components."minecraft:custom_data".refinedstorage_disk if data block 1025 150 1024 refinedstorage_disks.disks[0].fluids[{id:"minecraft:water",amount:1999L}] if data block 1025 150 1024 refinedstorage_disks.disks[0].fluids[{id:"minecraft:lava",amount:1000L}] unless data block 1025 150 1024 refinedstorage_disks.disks[0].fluids[2] unless data entity TestClient Inventory[{id:"refinedstorage:64b_fluid_storage_disk",components:{"minecraft:custom_data":{TorchDisk:8841}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"refinedstorage:64b_fluid_storage_disk",components:{"minecraft:custom_data":{TorchDisk:8841}}}}] if block 1027 150 1025 minecraft:water[level=0] if block 1026 151 1025 minecraft:redstone_block if block 1028 150 1025 minecraft:stone if block 1027 149 1025 minecraft:stone if block 1027 150 1024 minecraft:glass if block 1027 150 1026 minecraft:glass if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{TorchActor:8842}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:torch",count:2}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:soul_torch",count:1}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:copper_torch",count:2}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:bucket",count:2}] if entity @e[type=minecraft:item,x=1023,y=149,z=1022,dx=9,dy=7,dz=7,nbt={Item:{id:"minecraft:soul_torch",count:1}}] run say RF_TORCH_WALL_SOUL_PAID
+expect RF_TORCH_WALL_SOUL_PAID$
+cmd execute if entity @e[type=minecraft:item,x=1023,y=149,z=1022,dx=9,dy=7,dz=7]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @e[type=minecraft:item,x=1023,y=149,z=1022,dx=9,dy=7,dz=7,nbt={Item:{id:"minecraft:soul_torch",count:1},PickupDelay:0s}]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=minecraft:item,x=1023,y=149,z=1022,dx=9,dy=7,dz=7,limit=1,nbt={Item:{id:"minecraft:soul_torch",count:1},PickupDelay:0s}] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd setblock 1026 151 1025 minecraft:air
+cmd tp TestClient @e[type=minecraft:item,x=1023,y=149,z=1022,dx=9,dy=7,dz=7,limit=1,nbt={Item:{id:"minecraft:soul_torch",count:1},PickupDelay:0s}]
+expect Teleported TestClient
+client wait_chunks
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+tick 12
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if block 1025 150 1025 refinedstorage:creative_controller if block 1025 150 1024 refinedstorage:disk_drive[facing=east] if block 1026 150 1025 refinedstorage:constructor[facing=east] if data block 1025 150 1024 refinedstorage_disks.disks[0].mounted_carrier{id:"refinedstorage:64b_fluid_storage_disk",count:1} if data block 1025 150 1024 refinedstorage_disks.disks[0].mounted_carrier.components."minecraft:custom_data"{TorchDisk:8841} unless data block 1025 150 1024 refinedstorage_disks.disks[0].mounted_carrier.components."minecraft:custom_data".refinedstorage_disk if data block 1025 150 1024 refinedstorage_disks.disks[0].fluids[{id:"minecraft:water",amount:1999L}] if data block 1025 150 1024 refinedstorage_disks.disks[0].fluids[{id:"minecraft:lava",amount:1000L}] unless data block 1025 150 1024 refinedstorage_disks.disks[0].fluids[2] unless data entity TestClient Inventory[{id:"refinedstorage:64b_fluid_storage_disk",components:{"minecraft:custom_data":{TorchDisk:8841}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"refinedstorage:64b_fluid_storage_disk",components:{"minecraft:custom_data":{TorchDisk:8841}}}}] if block 1027 150 1025 minecraft:water[level=0] if block 1026 151 1025 minecraft:air if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{TorchActor:8842}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:torch",count:2}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:soul_torch",count:2}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:copper_torch",count:2}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:bucket",count:2}] unless entity @e[type=minecraft:item,x=1023,y=149,z=1022,dx=9,dy=7,dz=7] run say RF_TORCH_WALL_SOUL_PICKED
+expect RF_TORCH_WALL_SOUL_PICKED$
+cmd clear TestClient minecraft:soul_torch 0
+expect ^Found 2 matching items?
+cmd tp TestClient 1027.5 151 1025.5 0 90
+expect Teleported TestClient
+client wait_position {"pos":[1027.5,151,1025.5],"tolerance":0.35}
+client wait_chunks
+client hotbar_select {"slot":6}
+cmd execute if data entity TestClient {SelectedItemSlot:6} run say RF_TORCH_SELECTED_17
+expect RF_TORCH_SELECTED_17$
+client look_at {"pos":[1027.5,150.5,1025.5]}
+client-step 12 use {"ticks":1}
+completed-clock
+cmd execute if block 1025 150 1025 refinedstorage:creative_controller if block 1025 150 1024 refinedstorage:disk_drive[facing=east] if block 1026 150 1025 refinedstorage:constructor[facing=east] if data block 1025 150 1024 refinedstorage_disks.disks[0].mounted_carrier{id:"refinedstorage:64b_fluid_storage_disk",count:1} if data block 1025 150 1024 refinedstorage_disks.disks[0].mounted_carrier.components."minecraft:custom_data"{TorchDisk:8841} unless data block 1025 150 1024 refinedstorage_disks.disks[0].mounted_carrier.components."minecraft:custom_data".refinedstorage_disk if data block 1025 150 1024 refinedstorage_disks.disks[0].fluids[{id:"minecraft:water",amount:1999L}] if data block 1025 150 1024 refinedstorage_disks.disks[0].fluids[{id:"minecraft:lava",amount:1000L}] unless data block 1025 150 1024 refinedstorage_disks.disks[0].fluids[2] unless data entity TestClient Inventory[{id:"refinedstorage:64b_fluid_storage_disk",components:{"minecraft:custom_data":{TorchDisk:8841}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"refinedstorage:64b_fluid_storage_disk",components:{"minecraft:custom_data":{TorchDisk:8841}}}}] if block 1027 150 1025 minecraft:air if block 1026 151 1025 minecraft:air if block 1028 150 1025 minecraft:stone if block 1027 149 1025 minecraft:stone if block 1027 150 1024 minecraft:glass if block 1027 150 1026 minecraft:glass if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{TorchActor:8842}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:torch",count:2}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:soul_torch",count:2}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:copper_torch",count:2}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:bucket",count:1}] unless entity @e[type=minecraft:item,x=1023,y=149,z=1022,dx=9,dy=7,dz=7] run say RF_TORCH_WALL_SOUL_SOURCE_RETURN
+expect RF_TORCH_WALL_SOUL_SOURCE_RETURN$
+cmd clear TestClient minecraft:water_bucket 0
+expect ^Found 6 matching items?
+cmd tp TestClient 1026.5 151 1025.5 270 55
+expect Teleported TestClient
+client wait_position {"pos":[1026.5,151,1025.5],"tolerance":0.35}
+client wait_chunks
+client hotbar_select {"slot":4}
+cmd execute if data entity TestClient {SelectedItemSlot:4} run say RF_TORCH_SELECTED_18
+expect RF_TORCH_SELECTED_18$
+client look_at {"pos":[1028.01,150.45,1025.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1028,150,1025]}
+client assert_result {"pointer":"/target/face","equals":"west"}
+cmd execute if block 1025 150 1025 refinedstorage:creative_controller if block 1025 150 1024 refinedstorage:disk_drive[facing=east] if block 1026 150 1025 refinedstorage:constructor[facing=east] if data block 1025 150 1024 refinedstorage_disks.disks[0].mounted_carrier{id:"refinedstorage:64b_fluid_storage_disk",count:1} if data block 1025 150 1024 refinedstorage_disks.disks[0].mounted_carrier.components."minecraft:custom_data"{TorchDisk:8841} unless data block 1025 150 1024 refinedstorage_disks.disks[0].mounted_carrier.components."minecraft:custom_data".refinedstorage_disk if data block 1025 150 1024 refinedstorage_disks.disks[0].fluids[{id:"minecraft:water",amount:1999L}] if data block 1025 150 1024 refinedstorage_disks.disks[0].fluids[{id:"minecraft:lava",amount:1000L}] unless data block 1025 150 1024 refinedstorage_disks.disks[0].fluids[2] unless data entity TestClient Inventory[{id:"refinedstorage:64b_fluid_storage_disk",components:{"minecraft:custom_data":{TorchDisk:8841}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"refinedstorage:64b_fluid_storage_disk",components:{"minecraft:custom_data":{TorchDisk:8841}}}}] if block 1027 150 1025 minecraft:air if block 1026 151 1025 minecraft:air if block 1028 150 1025 minecraft:stone if block 1027 149 1025 minecraft:stone if block 1027 150 1024 minecraft:glass if block 1027 150 1026 minecraft:glass if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{TorchActor:8842}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:torch",count:2}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:soul_torch",count:2}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:copper_torch",count:2}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:bucket",count:1}] unless entity @e[type=minecraft:item,x=1023,y=149,z=1022,dx=9,dy=7,dz=7] run say RF_TORCH_WALL_COPPER_OFFER
+expect RF_TORCH_WALL_COPPER_OFFER$
+client-step 12 use {"ticks":1}
+completed-clock
+cmd execute if block 1025 150 1025 refinedstorage:creative_controller if block 1025 150 1024 refinedstorage:disk_drive[facing=east] if block 1026 150 1025 refinedstorage:constructor[facing=east] if data block 1025 150 1024 refinedstorage_disks.disks[0].mounted_carrier{id:"refinedstorage:64b_fluid_storage_disk",count:1} if data block 1025 150 1024 refinedstorage_disks.disks[0].mounted_carrier.components."minecraft:custom_data"{TorchDisk:8841} unless data block 1025 150 1024 refinedstorage_disks.disks[0].mounted_carrier.components."minecraft:custom_data".refinedstorage_disk if data block 1025 150 1024 refinedstorage_disks.disks[0].fluids[{id:"minecraft:water",amount:1999L}] if data block 1025 150 1024 refinedstorage_disks.disks[0].fluids[{id:"minecraft:lava",amount:1000L}] unless data block 1025 150 1024 refinedstorage_disks.disks[0].fluids[2] unless data entity TestClient Inventory[{id:"refinedstorage:64b_fluid_storage_disk",components:{"minecraft:custom_data":{TorchDisk:8841}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"refinedstorage:64b_fluid_storage_disk",components:{"minecraft:custom_data":{TorchDisk:8841}}}}] if block 1027 150 1025 minecraft:copper_wall_torch[facing=west] if block 1026 151 1025 minecraft:air if block 1028 150 1025 minecraft:stone if block 1027 149 1025 minecraft:stone if block 1027 150 1024 minecraft:glass if block 1027 150 1026 minecraft:glass if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{TorchActor:8842}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:torch",count:2}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:soul_torch",count:2}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:copper_torch",count:1}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:bucket",count:1}] unless entity @e[type=minecraft:item,x=1023,y=149,z=1022,dx=9,dy=7,dz=7] run say RF_TORCH_WALL_COPPER_PHYSICAL_PLACED
+expect RF_TORCH_WALL_COPPER_PHYSICAL_PLACED$
+cmd clear TestClient minecraft:copper_torch 0
+expect ^Found 1 matching items?
+cmd tp TestClient 1024.5 150 1028.5 180 25
+expect Teleported TestClient
+client wait_position {"pos":[1024.5,150,1028.5],"tolerance":0.35}
+client wait_chunks
+client hotbar_select {"slot":7}
+cmd execute if data entity TestClient {SelectedItemSlot:7} run say RF_TORCH_SELECTED_19
+expect RF_TORCH_SELECTED_19$
+cmd setblock 1026 151 1025 minecraft:redstone_block
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+tick 60
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if block 1025 150 1025 refinedstorage:creative_controller if block 1025 150 1024 refinedstorage:disk_drive[facing=east] if block 1026 150 1025 refinedstorage:constructor[facing=east] if data block 1025 150 1024 refinedstorage_disks.disks[0].mounted_carrier{id:"refinedstorage:64b_fluid_storage_disk",count:1} if data block 1025 150 1024 refinedstorage_disks.disks[0].mounted_carrier.components."minecraft:custom_data"{TorchDisk:8841} unless data block 1025 150 1024 refinedstorage_disks.disks[0].mounted_carrier.components."minecraft:custom_data".refinedstorage_disk if data block 1025 150 1024 refinedstorage_disks.disks[0].fluids[{id:"minecraft:water",amount:999L}] if data block 1025 150 1024 refinedstorage_disks.disks[0].fluids[{id:"minecraft:lava",amount:1000L}] unless data block 1025 150 1024 refinedstorage_disks.disks[0].fluids[2] unless data entity TestClient Inventory[{id:"refinedstorage:64b_fluid_storage_disk",components:{"minecraft:custom_data":{TorchDisk:8841}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"refinedstorage:64b_fluid_storage_disk",components:{"minecraft:custom_data":{TorchDisk:8841}}}}] if block 1027 150 1025 minecraft:water[level=0] if block 1026 151 1025 minecraft:redstone_block if block 1028 150 1025 minecraft:stone if block 1027 149 1025 minecraft:stone if block 1027 150 1024 minecraft:glass if block 1027 150 1026 minecraft:glass if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{TorchActor:8842}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:torch",count:2}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:soul_torch",count:2}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:copper_torch",count:1}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:bucket",count:1}] if entity @e[type=minecraft:item,x=1023,y=149,z=1022,dx=9,dy=7,dz=7,nbt={Item:{id:"minecraft:copper_torch",count:1}}] run say RF_TORCH_WALL_COPPER_PAID
+expect RF_TORCH_WALL_COPPER_PAID$
+cmd execute if entity @e[type=minecraft:item,x=1023,y=149,z=1022,dx=9,dy=7,dz=7]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @e[type=minecraft:item,x=1023,y=149,z=1022,dx=9,dy=7,dz=7,nbt={Item:{id:"minecraft:copper_torch",count:1},PickupDelay:0s}]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=minecraft:item,x=1023,y=149,z=1022,dx=9,dy=7,dz=7,limit=1,nbt={Item:{id:"minecraft:copper_torch",count:1},PickupDelay:0s}] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd setblock 1026 151 1025 minecraft:air
+cmd tp TestClient @e[type=minecraft:item,x=1023,y=149,z=1022,dx=9,dy=7,dz=7,limit=1,nbt={Item:{id:"minecraft:copper_torch",count:1},PickupDelay:0s}]
+expect Teleported TestClient
+client wait_chunks
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+tick 12
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if block 1025 150 1025 refinedstorage:creative_controller if block 1025 150 1024 refinedstorage:disk_drive[facing=east] if block 1026 150 1025 refinedstorage:constructor[facing=east] if data block 1025 150 1024 refinedstorage_disks.disks[0].mounted_carrier{id:"refinedstorage:64b_fluid_storage_disk",count:1} if data block 1025 150 1024 refinedstorage_disks.disks[0].mounted_carrier.components."minecraft:custom_data"{TorchDisk:8841} unless data block 1025 150 1024 refinedstorage_disks.disks[0].mounted_carrier.components."minecraft:custom_data".refinedstorage_disk if data block 1025 150 1024 refinedstorage_disks.disks[0].fluids[{id:"minecraft:water",amount:999L}] if data block 1025 150 1024 refinedstorage_disks.disks[0].fluids[{id:"minecraft:lava",amount:1000L}] unless data block 1025 150 1024 refinedstorage_disks.disks[0].fluids[2] unless data entity TestClient Inventory[{id:"refinedstorage:64b_fluid_storage_disk",components:{"minecraft:custom_data":{TorchDisk:8841}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"refinedstorage:64b_fluid_storage_disk",components:{"minecraft:custom_data":{TorchDisk:8841}}}}] if block 1027 150 1025 minecraft:water[level=0] if block 1026 151 1025 minecraft:air if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{TorchActor:8842}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:torch",count:2}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:soul_torch",count:2}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:copper_torch",count:2}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:bucket",count:1}] unless entity @e[type=minecraft:item,x=1023,y=149,z=1022,dx=9,dy=7,dz=7] run say RF_TORCH_WALL_COPPER_PICKED
+expect RF_TORCH_WALL_COPPER_PICKED$
+cmd clear TestClient minecraft:copper_torch 0
+expect ^Found 2 matching items?
+cmd tp TestClient 1027.5 151 1025.5 0 90
+expect Teleported TestClient
+client wait_position {"pos":[1027.5,151,1025.5],"tolerance":0.35}
+client wait_chunks
+client hotbar_select {"slot":6}
+cmd execute if data entity TestClient {SelectedItemSlot:6} run say RF_TORCH_SELECTED_20
+expect RF_TORCH_SELECTED_20$
+client look_at {"pos":[1027.5,150.5,1025.5]}
+client-step 12 use {"ticks":1}
+completed-clock
+cmd execute if block 1025 150 1025 refinedstorage:creative_controller if block 1025 150 1024 refinedstorage:disk_drive[facing=east] if block 1026 150 1025 refinedstorage:constructor[facing=east] if data block 1025 150 1024 refinedstorage_disks.disks[0].mounted_carrier{id:"refinedstorage:64b_fluid_storage_disk",count:1} if data block 1025 150 1024 refinedstorage_disks.disks[0].mounted_carrier.components."minecraft:custom_data"{TorchDisk:8841} unless data block 1025 150 1024 refinedstorage_disks.disks[0].mounted_carrier.components."minecraft:custom_data".refinedstorage_disk if data block 1025 150 1024 refinedstorage_disks.disks[0].fluids[{id:"minecraft:water",amount:999L}] if data block 1025 150 1024 refinedstorage_disks.disks[0].fluids[{id:"minecraft:lava",amount:1000L}] unless data block 1025 150 1024 refinedstorage_disks.disks[0].fluids[2] unless data entity TestClient Inventory[{id:"refinedstorage:64b_fluid_storage_disk",components:{"minecraft:custom_data":{TorchDisk:8841}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"refinedstorage:64b_fluid_storage_disk",components:{"minecraft:custom_data":{TorchDisk:8841}}}}] if block 1027 150 1025 minecraft:air if block 1026 151 1025 minecraft:air if block 1028 150 1025 minecraft:stone if block 1027 149 1025 minecraft:stone if block 1027 150 1024 minecraft:glass if block 1027 150 1026 minecraft:glass if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{TorchActor:8842}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:torch",count:2}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:soul_torch",count:2}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:copper_torch",count:2}] unless data entity TestClient Inventory[{id:"minecraft:bucket"}] unless entity @e[type=minecraft:item,x=1023,y=149,z=1022,dx=9,dy=7,dz=7] run say RF_TORCH_WALL_COPPER_SOURCE_RETURN
+expect RF_TORCH_WALL_COPPER_SOURCE_RETURN$
+cmd clear TestClient minecraft:water_bucket 0
+expect ^Found 7 matching items?
+cmd tp TestClient 1027.5 151 1025.5 0 90
+expect Teleported TestClient
+client wait_position {"pos":[1027.5,151,1025.5],"tolerance":0.35}
+client wait_chunks
+client hotbar_select {"slot":2}
+cmd execute if data entity TestClient {SelectedItemSlot:2} run say RF_TORCH_SELECTED_21
+expect RF_TORCH_SELECTED_21$
+client look_at {"pos":[1027.5,149.99,1025.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1027,149,1025]}
+client assert_result {"pointer":"/target/face","equals":"up"}
+cmd execute if block 1025 150 1025 refinedstorage:creative_controller if block 1025 150 1024 refinedstorage:disk_drive[facing=east] if block 1026 150 1025 refinedstorage:constructor[facing=east] if data block 1025 150 1024 refinedstorage_disks.disks[0].mounted_carrier{id:"refinedstorage:64b_fluid_storage_disk",count:1} if data block 1025 150 1024 refinedstorage_disks.disks[0].mounted_carrier.components."minecraft:custom_data"{TorchDisk:8841} unless data block 1025 150 1024 refinedstorage_disks.disks[0].mounted_carrier.components."minecraft:custom_data".refinedstorage_disk if data block 1025 150 1024 refinedstorage_disks.disks[0].fluids[{id:"minecraft:water",amount:999L}] if data block 1025 150 1024 refinedstorage_disks.disks[0].fluids[{id:"minecraft:lava",amount:1000L}] unless data block 1025 150 1024 refinedstorage_disks.disks[0].fluids[2] unless data entity TestClient Inventory[{id:"refinedstorage:64b_fluid_storage_disk",components:{"minecraft:custom_data":{TorchDisk:8841}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"refinedstorage:64b_fluid_storage_disk",components:{"minecraft:custom_data":{TorchDisk:8841}}}}] if block 1027 150 1025 minecraft:air if block 1026 151 1025 minecraft:air if block 1028 150 1025 minecraft:stone if block 1027 149 1025 minecraft:stone if block 1027 150 1024 minecraft:glass if block 1027 150 1026 minecraft:glass if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{TorchActor:8842}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:torch",count:2}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:soul_torch",count:2}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:copper_torch",count:2}] unless data entity TestClient Inventory[{id:"minecraft:bucket"}] unless entity @e[type=minecraft:item,x=1023,y=149,z=1022,dx=9,dy=7,dz=7] run say RF_TORCH_SHORT_OFFER
+expect RF_TORCH_SHORT_OFFER$
+client-step 12 use {"ticks":1}
+completed-clock
+cmd execute if block 1025 150 1025 refinedstorage:creative_controller if block 1025 150 1024 refinedstorage:disk_drive[facing=east] if block 1026 150 1025 refinedstorage:constructor[facing=east] if data block 1025 150 1024 refinedstorage_disks.disks[0].mounted_carrier{id:"refinedstorage:64b_fluid_storage_disk",count:1} if data block 1025 150 1024 refinedstorage_disks.disks[0].mounted_carrier.components."minecraft:custom_data"{TorchDisk:8841} unless data block 1025 150 1024 refinedstorage_disks.disks[0].mounted_carrier.components."minecraft:custom_data".refinedstorage_disk if data block 1025 150 1024 refinedstorage_disks.disks[0].fluids[{id:"minecraft:water",amount:999L}] if data block 1025 150 1024 refinedstorage_disks.disks[0].fluids[{id:"minecraft:lava",amount:1000L}] unless data block 1025 150 1024 refinedstorage_disks.disks[0].fluids[2] unless data entity TestClient Inventory[{id:"refinedstorage:64b_fluid_storage_disk",components:{"minecraft:custom_data":{TorchDisk:8841}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"refinedstorage:64b_fluid_storage_disk",components:{"minecraft:custom_data":{TorchDisk:8841}}}}] if block 1027 150 1025 minecraft:torch if block 1026 151 1025 minecraft:air if block 1028 150 1025 minecraft:stone if block 1027 149 1025 minecraft:stone if block 1027 150 1024 minecraft:glass if block 1027 150 1026 minecraft:glass if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{TorchActor:8842}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:torch",count:1}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:soul_torch",count:2}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:copper_torch",count:2}] unless data entity TestClient Inventory[{id:"minecraft:bucket"}] unless entity @e[type=minecraft:item,x=1023,y=149,z=1022,dx=9,dy=7,dz=7] run say RF_TORCH_SHORT_PHYSICAL_PLACED
+expect RF_TORCH_SHORT_PHYSICAL_PLACED$
+cmd clear TestClient minecraft:torch 0
+expect ^Found 1 matching items?
+cmd tp TestClient 1024.5 150 1028.5 180 25
+expect Teleported TestClient
+client wait_position {"pos":[1024.5,150,1028.5],"tolerance":0.35}
+client wait_chunks
+client hotbar_select {"slot":7}
+cmd execute if data entity TestClient {SelectedItemSlot:7} run say RF_TORCH_SELECTED_22
+expect RF_TORCH_SELECTED_22$
+cmd setblock 1026 151 1025 minecraft:redstone_block
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+tick 60
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if block 1025 150 1025 refinedstorage:creative_controller if block 1025 150 1024 refinedstorage:disk_drive[facing=east] if block 1026 150 1025 refinedstorage:constructor[facing=east] if data block 1025 150 1024 refinedstorage_disks.disks[0].mounted_carrier{id:"refinedstorage:64b_fluid_storage_disk",count:1} if data block 1025 150 1024 refinedstorage_disks.disks[0].mounted_carrier.components."minecraft:custom_data"{TorchDisk:8841} unless data block 1025 150 1024 refinedstorage_disks.disks[0].mounted_carrier.components."minecraft:custom_data".refinedstorage_disk if data block 1025 150 1024 refinedstorage_disks.disks[0].fluids[{id:"minecraft:water",amount:999L}] if data block 1025 150 1024 refinedstorage_disks.disks[0].fluids[{id:"minecraft:lava",amount:1000L}] unless data block 1025 150 1024 refinedstorage_disks.disks[0].fluids[2] unless data entity TestClient Inventory[{id:"refinedstorage:64b_fluid_storage_disk",components:{"minecraft:custom_data":{TorchDisk:8841}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"refinedstorage:64b_fluid_storage_disk",components:{"minecraft:custom_data":{TorchDisk:8841}}}}] if data block 1026 150 1025 {refinedstorage_constructor:{signal:1b,fuzzy:0b,drop:0b,fluid_edit:1b,upgrades:[]}} if data block 1026 150 1025 refinedstorage_constructor.fluid_filters[0].id if data block 1026 150 1025 refinedstorage_constructor.fluid_filters[{id:"minecraft:water",amount:1000L}] unless data block 1026 150 1025 refinedstorage_constructor.fluid_filters[1].id unless data block 1026 150 1025 refinedstorage_constructor.fluid_filters[2].id unless data block 1026 150 1025 refinedstorage_constructor.fluid_filters[3].id unless data block 1026 150 1025 refinedstorage_constructor.fluid_filters[4].id unless data block 1026 150 1025 refinedstorage_constructor.fluid_filters[5].id unless data block 1026 150 1025 refinedstorage_constructor.fluid_filters[6].id unless data block 1026 150 1025 refinedstorage_constructor.fluid_filters[7].id unless data block 1026 150 1025 refinedstorage_constructor.fluid_filters[8].id unless data block 1025 150 1024 refinedstorage_disks.disks[1].tier unless data block 1025 150 1024 refinedstorage_disks.disks[2].tier unless data block 1025 150 1024 refinedstorage_disks.disks[3].tier unless data block 1025 150 1024 refinedstorage_disks.disks[4].tier unless data block 1025 150 1024 refinedstorage_disks.disks[5].tier unless data block 1025 150 1024 refinedstorage_disks.disks[6].tier unless data block 1025 150 1024 refinedstorage_disks.disks[7].tier if block 1027 150 1025 minecraft:torch if block 1026 151 1025 minecraft:redstone_block if block 1028 150 1025 minecraft:stone if block 1027 149 1025 minecraft:stone if block 1027 150 1024 minecraft:glass if block 1027 150 1026 minecraft:glass if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{TorchActor:8842}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:torch",count:1}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:soul_torch",count:2}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:copper_torch",count:2}] unless data entity TestClient Inventory[{id:"minecraft:bucket"}] unless entity @e[type=minecraft:item,x=1023,y=149,z=1022,dx=9,dy=7,dz=7] run say RF_TORCH_SHORT_WARM_UNPAID
+expect RF_TORCH_SHORT_WARM_UNPAID$
+cmd clear TestClient minecraft:water_bucket 0
+expect ^Found 7 matching items?
+client assert_no_render_errors
+client disconnect
+restart
+completed-clock
+live 120000
+client reconnect {"timeout_ms":120000}
+freeze
+completed-clock
+client wait_resource_pack {"required":true,"timeout_ms":90000}
+client wait_chunks
+cmd forceload add 1020 1020 1036 1036
+cmd execute if loaded 1021 149 1021 if loaded 1036 149 1036 if loaded 1021 155 1036 if loaded 1036 155 1021 run say RF_TORCH_LOADED_3
+expect RF_TORCH_LOADED_3$
+cmd gamemode survival TestClient
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd execute if block 1025 150 1025 refinedstorage:creative_controller if block 1025 150 1024 refinedstorage:disk_drive[facing=east] if block 1026 150 1025 refinedstorage:constructor[facing=east] if data block 1025 150 1024 refinedstorage_disks.disks[0].mounted_carrier{id:"refinedstorage:64b_fluid_storage_disk",count:1} if data block 1025 150 1024 refinedstorage_disks.disks[0].mounted_carrier.components."minecraft:custom_data"{TorchDisk:8841} unless data block 1025 150 1024 refinedstorage_disks.disks[0].mounted_carrier.components."minecraft:custom_data".refinedstorage_disk if data block 1025 150 1024 refinedstorage_disks.disks[0].fluids[{id:"minecraft:water",amount:999L}] if data block 1025 150 1024 refinedstorage_disks.disks[0].fluids[{id:"minecraft:lava",amount:1000L}] unless data block 1025 150 1024 refinedstorage_disks.disks[0].fluids[2] unless data entity TestClient Inventory[{id:"refinedstorage:64b_fluid_storage_disk",components:{"minecraft:custom_data":{TorchDisk:8841}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"refinedstorage:64b_fluid_storage_disk",components:{"minecraft:custom_data":{TorchDisk:8841}}}}] if data block 1026 150 1025 {refinedstorage_constructor:{signal:1b,fuzzy:0b,drop:0b,fluid_edit:1b,upgrades:[]}} if data block 1026 150 1025 refinedstorage_constructor.fluid_filters[0].id if data block 1026 150 1025 refinedstorage_constructor.fluid_filters[{id:"minecraft:water",amount:1000L}] unless data block 1026 150 1025 refinedstorage_constructor.fluid_filters[1].id unless data block 1026 150 1025 refinedstorage_constructor.fluid_filters[2].id unless data block 1026 150 1025 refinedstorage_constructor.fluid_filters[3].id unless data block 1026 150 1025 refinedstorage_constructor.fluid_filters[4].id unless data block 1026 150 1025 refinedstorage_constructor.fluid_filters[5].id unless data block 1026 150 1025 refinedstorage_constructor.fluid_filters[6].id unless data block 1026 150 1025 refinedstorage_constructor.fluid_filters[7].id unless data block 1026 150 1025 refinedstorage_constructor.fluid_filters[8].id unless data block 1025 150 1024 refinedstorage_disks.disks[1].tier unless data block 1025 150 1024 refinedstorage_disks.disks[2].tier unless data block 1025 150 1024 refinedstorage_disks.disks[3].tier unless data block 1025 150 1024 refinedstorage_disks.disks[4].tier unless data block 1025 150 1024 refinedstorage_disks.disks[5].tier unless data block 1025 150 1024 refinedstorage_disks.disks[6].tier unless data block 1025 150 1024 refinedstorage_disks.disks[7].tier if block 1027 150 1025 minecraft:torch if block 1026 151 1025 minecraft:redstone_block if block 1028 150 1025 minecraft:stone if block 1027 149 1025 minecraft:stone if block 1027 150 1024 minecraft:glass if block 1027 150 1026 minecraft:glass if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{TorchActor:8842}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:torch",count:1}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:soul_torch",count:2}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:copper_torch",count:2}] unless data entity TestClient Inventory[{id:"minecraft:bucket"}] unless entity @e[type=minecraft:item,x=1023,y=149,z=1022,dx=9,dy=7,dz=7] run say RF_TORCH_SHORT_COLD_PREIMAGE
+expect RF_TORCH_SHORT_COLD_PREIMAGE$
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+tick 60
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if block 1025 150 1025 refinedstorage:creative_controller if block 1025 150 1024 refinedstorage:disk_drive[facing=east] if block 1026 150 1025 refinedstorage:constructor[facing=east] if data block 1025 150 1024 refinedstorage_disks.disks[0].mounted_carrier{id:"refinedstorage:64b_fluid_storage_disk",count:1} if data block 1025 150 1024 refinedstorage_disks.disks[0].mounted_carrier.components."minecraft:custom_data"{TorchDisk:8841} unless data block 1025 150 1024 refinedstorage_disks.disks[0].mounted_carrier.components."minecraft:custom_data".refinedstorage_disk if data block 1025 150 1024 refinedstorage_disks.disks[0].fluids[{id:"minecraft:water",amount:999L}] if data block 1025 150 1024 refinedstorage_disks.disks[0].fluids[{id:"minecraft:lava",amount:1000L}] unless data block 1025 150 1024 refinedstorage_disks.disks[0].fluids[2] unless data entity TestClient Inventory[{id:"refinedstorage:64b_fluid_storage_disk",components:{"minecraft:custom_data":{TorchDisk:8841}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"refinedstorage:64b_fluid_storage_disk",components:{"minecraft:custom_data":{TorchDisk:8841}}}}] if data block 1026 150 1025 {refinedstorage_constructor:{signal:1b,fuzzy:0b,drop:0b,fluid_edit:1b,upgrades:[]}} if data block 1026 150 1025 refinedstorage_constructor.fluid_filters[0].id if data block 1026 150 1025 refinedstorage_constructor.fluid_filters[{id:"minecraft:water",amount:1000L}] unless data block 1026 150 1025 refinedstorage_constructor.fluid_filters[1].id unless data block 1026 150 1025 refinedstorage_constructor.fluid_filters[2].id unless data block 1026 150 1025 refinedstorage_constructor.fluid_filters[3].id unless data block 1026 150 1025 refinedstorage_constructor.fluid_filters[4].id unless data block 1026 150 1025 refinedstorage_constructor.fluid_filters[5].id unless data block 1026 150 1025 refinedstorage_constructor.fluid_filters[6].id unless data block 1026 150 1025 refinedstorage_constructor.fluid_filters[7].id unless data block 1026 150 1025 refinedstorage_constructor.fluid_filters[8].id unless data block 1025 150 1024 refinedstorage_disks.disks[1].tier unless data block 1025 150 1024 refinedstorage_disks.disks[2].tier unless data block 1025 150 1024 refinedstorage_disks.disks[3].tier unless data block 1025 150 1024 refinedstorage_disks.disks[4].tier unless data block 1025 150 1024 refinedstorage_disks.disks[5].tier unless data block 1025 150 1024 refinedstorage_disks.disks[6].tier unless data block 1025 150 1024 refinedstorage_disks.disks[7].tier if block 1027 150 1025 minecraft:torch if block 1026 151 1025 minecraft:redstone_block if block 1028 150 1025 minecraft:stone if block 1027 149 1025 minecraft:stone if block 1027 150 1024 minecraft:glass if block 1027 150 1026 minecraft:glass if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{TorchActor:8842}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:torch",count:1}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:soul_torch",count:2}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:copper_torch",count:2}] unless data entity TestClient Inventory[{id:"minecraft:bucket"}] unless entity @e[type=minecraft:item,x=1023,y=149,z=1022,dx=9,dy=7,dz=7] run say RF_TORCH_SHORT_COLD_UNPAID
+expect RF_TORCH_SHORT_COLD_UNPAID$
+cmd clear TestClient minecraft:water_bucket 0
+expect ^Found 7 matching items?
+cmd setblock 1026 151 1025 minecraft:air
+cmd execute if block 1025 150 1025 refinedstorage:creative_controller if block 1025 150 1024 refinedstorage:disk_drive[facing=east] if block 1026 150 1025 refinedstorage:constructor[facing=east] if data block 1025 150 1024 refinedstorage_disks.disks[0].mounted_carrier{id:"refinedstorage:64b_fluid_storage_disk",count:1} if data block 1025 150 1024 refinedstorage_disks.disks[0].mounted_carrier.components."minecraft:custom_data"{TorchDisk:8841} unless data block 1025 150 1024 refinedstorage_disks.disks[0].mounted_carrier.components."minecraft:custom_data".refinedstorage_disk if data block 1025 150 1024 refinedstorage_disks.disks[0].fluids[{id:"minecraft:water",amount:999L}] if data block 1025 150 1024 refinedstorage_disks.disks[0].fluids[{id:"minecraft:lava",amount:1000L}] unless data block 1025 150 1024 refinedstorage_disks.disks[0].fluids[2] unless data entity TestClient Inventory[{id:"refinedstorage:64b_fluid_storage_disk",components:{"minecraft:custom_data":{TorchDisk:8841}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"refinedstorage:64b_fluid_storage_disk",components:{"minecraft:custom_data":{TorchDisk:8841}}}}] if data block 1026 150 1025 {refinedstorage_constructor:{signal:1b,fuzzy:0b,drop:0b,fluid_edit:1b,upgrades:[]}} if data block 1026 150 1025 refinedstorage_constructor.fluid_filters[0].id if data block 1026 150 1025 refinedstorage_constructor.fluid_filters[{id:"minecraft:water",amount:1000L}] unless data block 1026 150 1025 refinedstorage_constructor.fluid_filters[1].id unless data block 1026 150 1025 refinedstorage_constructor.fluid_filters[2].id unless data block 1026 150 1025 refinedstorage_constructor.fluid_filters[3].id unless data block 1026 150 1025 refinedstorage_constructor.fluid_filters[4].id unless data block 1026 150 1025 refinedstorage_constructor.fluid_filters[5].id unless data block 1026 150 1025 refinedstorage_constructor.fluid_filters[6].id unless data block 1026 150 1025 refinedstorage_constructor.fluid_filters[7].id unless data block 1026 150 1025 refinedstorage_constructor.fluid_filters[8].id unless data block 1025 150 1024 refinedstorage_disks.disks[1].tier unless data block 1025 150 1024 refinedstorage_disks.disks[2].tier unless data block 1025 150 1024 refinedstorage_disks.disks[3].tier unless data block 1025 150 1024 refinedstorage_disks.disks[4].tier unless data block 1025 150 1024 refinedstorage_disks.disks[5].tier unless data block 1025 150 1024 refinedstorage_disks.disks[6].tier unless data block 1025 150 1024 refinedstorage_disks.disks[7].tier if block 1027 150 1025 minecraft:torch if block 1026 151 1025 minecraft:air if block 1028 150 1025 minecraft:stone if block 1027 149 1025 minecraft:stone if block 1027 150 1024 minecraft:glass if block 1027 150 1026 minecraft:glass if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{TorchActor:8842}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:torch",count:1}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:soul_torch",count:2}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:copper_torch",count:2}] unless data entity TestClient Inventory[{id:"minecraft:bucket"}] unless entity @e[type=minecraft:item,x=1023,y=149,z=1022,dx=9,dy=7,dz=7] run say RF_TORCH_FINAL_COLD_CUSTODY
+expect RF_TORCH_FINAL_COLD_CUSTODY$
+cmd clear TestClient minecraft:torch 0
+expect ^Found 1 matching items?
+cmd clear TestClient minecraft:soul_torch 0
+expect ^Found 2 matching items?
+cmd clear TestClient minecraft:copper_torch 0
+expect ^Found 2 matching items?
+client assert_no_render_errors
+client disconnect
+stop

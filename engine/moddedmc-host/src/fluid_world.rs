@@ -203,8 +203,20 @@ fn machine_displacement(before: BlockStateId, source: BlockStateId) -> bool {
                 | pumpkin_data::BlockId::FERN
                 | pumpkin_data::BlockId::DEAD_BUSH
         );
+    // The ordinary native TorchBlock owns exactly these six single cells.
+    // Their support remains in place; redstone and compound/custom blocks
+    // are not included in this no-tool native loot admission.
+    let single_torch = matches!(
+        id,
+        pumpkin_data::BlockId::TORCH
+            | pumpkin_data::BlockId::WALL_TORCH
+            | pumpkin_data::BlockId::SOUL_TORCH
+            | pumpkin_data::BlockId::SOUL_WALL_TORCH
+            | pumpkin_data::BlockId::COPPER_TORCH
+            | pumpkin_data::BlockId::COPPER_WALL_TORCH
+    );
     before.is_vanilla()
-        && (single_plant || paired_flower_half(before).is_some())
+        && (single_plant || single_torch || paired_flower_half(before).is_some())
         && (source == Block::WATER.default_state.id || source == Block::LAVA.default_state.id)
         && !state.is_air()
         && !state.is_liquid()
@@ -1615,6 +1627,45 @@ unsafe extern "C" fn water_evaporates(raw: WorldRef, pos: Pos) -> bool {
 #[cfg(test)]
 mod paired_flower_tests {
     use super::*;
+
+    #[test]
+    fn ordinary_torch_cells_admit_native_source_displacement_only() {
+        for block in [
+            &Block::TORCH,
+            &Block::WALL_TORCH,
+            &Block::SOUL_TORCH,
+            &Block::SOUL_WALL_TORCH,
+            &Block::COPPER_TORCH,
+            &Block::COPPER_WALL_TORCH,
+        ] {
+            let before = block.default_state.id;
+            assert!(bucket_can_replace(before));
+            assert!(paired_flower_half(before).is_none());
+            assert!(!contains_source(before));
+            for source in [Block::WATER.default_state.id, Block::LAVA.default_state.id] {
+                assert!(machine_displacement(before, source));
+                assert!(admitted_machine_source(before, source));
+            }
+            assert_eq!(linked_plain_machine_source(before, WATER), None);
+            assert_eq!(linked_plain_machine_source(before, LAVA), None);
+        }
+        for block in [
+            &Block::REDSTONE_TORCH,
+            &Block::REDSTONE_WALL_TORCH,
+            &Block::STONE,
+            &Block::CHEST,
+            &Block::END_PORTAL,
+        ] {
+            assert!(!machine_displacement(
+                block.default_state.id,
+                Block::WATER.default_state.id
+            ));
+        }
+        assert!(!machine_displacement(
+            Block::TORCH.default_state.id,
+            Block::STONE.default_state.id
+        ));
+    }
 
     #[test]
     fn admits_only_an_exact_opposite_half_of_the_same_flower() {
