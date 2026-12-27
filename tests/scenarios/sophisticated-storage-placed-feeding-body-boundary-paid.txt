@@ -10,6 +10,7 @@ cmd tick sprint 5t
 await 45 ^The game is sprinting$
 await-cmd 45 ^Completed overworld game time 6211002: [0-9]+ tick\(s\)$ && tick query completed 6211002
 await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 90 ^Test passed$ && execute if loaded 0 149 0 if loaded 15 159 15 if loaded 6 153 4 if loaded 4 150 1
 cmd difficulty easy
 cmd gamerule minecraft:spawn_mobs false
 cmd gamerule minecraft:natural_health_regeneration false
