@@ -3650,8 +3650,8 @@ pub unsafe extern "C" fn register_juvenile_geometry(
     if geometry.juvenile.is_some() {
         return code::DUPLICATE_ID;
     }
-    let Ok(token) = NEXT_JUVENILE_TOKEN
-        .try_update(Ordering::Relaxed, Ordering::Relaxed, |n| n.checked_add(1))
+    let Ok(token) =
+        NEXT_JUVENILE_TOKEN.try_update(Ordering::Relaxed, Ordering::Relaxed, |n| n.checked_add(1))
     else {
         return code::INVALID_DEFINITION;
     };
