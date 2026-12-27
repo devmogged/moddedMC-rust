@@ -250,6 +250,14 @@ def strict_config_fixture(scenario_path: Path, arg: str) -> tuple[Path, str]:
     return source_path, dest
 
 
+class OtherProfile(ValueError):
+    """A recognized directive needs a different runner. The rest is still unvalidated."""
+
+    def __init__(self, directive, message):
+        self.directive = directive
+        super().__init__(message)
+
+
 def read_strict_scenario(path: Path) -> tuple[list[str], dict[str, str | int]]:
     """Admit the same closed-world normal gameplay and bounded fixtures as the frozen importer."""
     expanded = []
@@ -277,7 +285,10 @@ def read_strict_scenario(path: Path) -> tuple[list[str], dict[str, str | int]]:
         if verb == "bot-await":
             raise ValueError(f"{source}:{n}: unknown bot-await; use await SECONDS PATTERN for bot output")
         if source != path.name and verb not in STRICT_HELPER_VERBS:
-            raise ValueError(f"{source}:{n}: unsupported strict helper operation: {verb}")
+            hint = " (move this include into the parent scenario in the same order)" if verb == "steps" else ""
+            raise ValueError(f"{source}:{n}: unsupported strict helper operation: {verb}{hint}")
+        if verb in {"datapack", "start-crash", "recover-crash", "await-crash", "crash"}:
+            raise OtherProfile(verb, f"{source}:{n}: unsupported strict fast verb: {verb}")
         if verb not in STRICT_VERBS:
             raise ValueError(f"{source}:{n}: unsupported strict fast verb: {verb}")
         if verb == "mods":
@@ -295,6 +306,8 @@ def read_strict_scenario(path: Path) -> tuple[list[str], dict[str, str | int]]:
                 raise ValueError("unsupported strict fast boot sequence; use scenario.ps1")
             booted, first_boot = True, True
         elif verb == "stop":
+            if booted and arg == "keep":
+                raise OtherProfile("stop keep", "unsupported strict fast stop sequence; use scenario.ps1")
             if not booted or arg:
                 raise ValueError("unsupported strict fast stop sequence; use scenario.ps1")
             booted = False
@@ -1273,9 +1286,11 @@ def run_scenario(
                         raise RuntimeError("config-update requires the live server and its staged regular target")
                     dst_p.parent.mkdir(parents=True, exist_ok=True)
                     fd, tmp = tempfile.mkstemp(prefix=".config-", dir=dst_p.parent)
-                    os.close(fd)
                     try:
-                        shutil.copy2(src_p, tmp)
+                        # Frozen inputs are read-only. Preserve the temporary file's own
+                        # mode so a later atomic update can replace it on Windows.
+                        with os.fdopen(fd, "wb") as staged, src_p.open("rb") as source:
+                            shutil.copyfileobj(source, staged)
                         os.replace(tmp, dst_p)
                     finally:
                         Path(tmp).unlink(missing_ok=True)

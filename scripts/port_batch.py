@@ -10,6 +10,7 @@ import zipfile
 from collections import Counter, defaultdict
 from pathlib import Path
 
+import port_audit
 import port_capacity
 import port_classfile
 import port_data_maps
@@ -155,6 +156,16 @@ def native_report(entries):
             for (kind, reason), ports in groups.items()]
     gaps.sort(key=lambda row: (-len(row["ports"]), -row["total"], row["kind"], row["reason"]))
     return dict(releases=releases, gaps=gaps)
+
+
+def plan_report(entries, allowed):
+    """Use the same release, method, registration and policy checks for every planning entry point."""
+    import port_plan
+    from port_factory_receivers import reuse_class_tables
+    from port_jar import reuse_release_metadata
+    with reuse_release_metadata(), reuse_class_tables():
+        data = scan(entries, allowed, methods=True, allow_new=True)
+        return port_plan.build(data, native_report(entries), entries)
 
 
 def review_native(report, limit):
@@ -401,7 +412,6 @@ def parse_args(argv):
 def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
     if argv[:1] == ["--audit"]:
-        import port_audit
         return port_audit.main(argv[1:])
     if argv == ["--capacity"]:
         port_capacity.describe()
@@ -446,7 +456,7 @@ def main(argv=None):
                 for row in rows:
                     detail = state + " " + ", ".join(row["changes"]) if row["changes"] else "matches"
                     print(f"{row['port']} ({', '.join(row['modules'])}) {detail}; receipt unchanged")
-            return int(not args.write and any(row["changes"] for row in rows))
+            return port_audit.module_exit(rows, args.write)
         if args.plan or args.modules or args.verify_actions or args.verify_client or args.verify_art:
             if not args.port_dir:
                 entries, _ = decode(args.manifest.read_bytes(), args.manifest)
@@ -486,16 +496,9 @@ def main(argv=None):
                         state = "updated" if args.write else "pending"
                         detail = state + " " + ", ".join(row["changes"]) if row["changes"] else "unchanged"
                         print(f"{row['port']} ({', '.join(row['modules'])}) {detail}")
-                return int(not args.write and any(row["changes"] for row in rows))
+                return port_audit.module_exit(rows, args.write)
             import port_plan
-            from port_factory_receivers import reuse_class_tables
-            from port_jar import reuse_release_metadata
-            # Native registration, goals, hooks and generated modules revisit
-            # the same exact release. Keep one bounded cache over the whole
-            # production plan; each inner consumer still verifies input SHA.
-            with reuse_release_metadata(), reuse_class_tables():
-                data = scan(entries, set(args.recipe_type), methods=True, allow_new=True)
-                report = port_plan.build(data, native_report(entries), entries)
+            report = plan_report(entries, set(args.recipe_type))
             if args.goal_adapters:
                 report = port_plan.shared_goals(report, args.select)
             if args.json:
@@ -504,6 +507,7 @@ def main(argv=None):
                 port_plan.shared_goal_summary(report, args.limit)
             else:
                 port_plan.summary(report, args.limit)
+            port_audit.measure("plan", dict(planned=len(entries), drift=len(report["drift"])))
             return int(bool(report["drift"]))
         if args.corpus_cache:
             import port_hooks
@@ -591,5 +595,4 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
-    import port_audit
     sys.exit(port_audit.run(main, "batch"))

@@ -344,6 +344,97 @@ class ClientTrials(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, f"invalid {kind}"):
                     port_actions.bind(row)
 
+    def client_binaries(self):
+        self.enterContext(patch.object(port_trial, "ROOT", self.root))
+        self.args.bin_dir = self.root / "bin"
+        self.args.bin_dir.mkdir()
+        self.args.port_number = 25565
+        self.args.list_scenarios = False
+        self.args.json = True
+        for name in ("pack-dev", "moddedmc-bot", "moddedmc-harness"):
+            (self.args.bin_dir / (name + (".exe" if os.name == "nt" else ""))).write_bytes(b"stub")
+        (self.root / "scripts").mkdir()
+        (self.root / "scripts/client.ps1").touch()
+
+    def test_parser_refusal_precedes_workspace_build_and_is_retryable(self):
+        self.client_binaries()
+        self.args.verify_client = None
+        self.args.scenario = ["malformed"]
+        fixture = self.tests / "malformed.txt"
+        fixture.write_text("start\nclient join\nfreeze\nstop\n")
+        self.enterContext(patch.object(port_checks, "workspace_dependencies", return_value={"garden-addon": []}))
+        build = self.enterContext(patch.object(port_trial, "build_workspace_mods", side_effect=AssertionError))
+        launch = self.enterContext(patch.object(port_clients, "run"))
+        error = ValueError(f"stock parser preflight failed: {fixture}: line 3: invalid step 'freeze'\n"
+                           "moddedmc-harness run <scenario> | run-all <directory>")
+        parse = self.enterContext(patch.object(importer_cohort, "stock_syntax", side_effect=error))
+        with contextlib.redirect_stdout(io.StringIO()) as log:
+            self.assertEqual(port_clients.verify(self.entries, self.args), 1)
+        report = json.loads(log.getvalue())
+        self.assertEqual(report["status"], "failed")
+        self.assertEqual(report["cases"][0]["status"], "blocked")
+        self.assertIn("line 3: invalid step", report["cases"][0]["reason"])
+        self.assertNotIn("run-all", report["cases"][0]["reason"])
+        server, _ = port_trial.binaries(self.args)
+        parse.assert_called_once_with(server.with_name("moddedmc-harness" + server.suffix), [fixture], self.root)
+        self.args.retry_from, = (self.root / "cache/port-trials").glob("client-*/results.json")
+        fixture.write_text("start\nclient join\nclient assert_model\nstop\n")
+        self.args.list_scenarios = True
+        with contextlib.redirect_stdout(io.StringIO()) as log:
+            self.assertEqual(port_clients.verify(self.entries, self.args), 0)
+        self.assertEqual(json.loads(log.getvalue())["cases"][0]["retry_of"],
+                         dict(status="blocked", fixture_changed=True))
+        parse.assert_called_once()
+        build.assert_not_called()
+        launch.assert_not_called()
+
+    def test_direct_parser_blocks_only_invalid_cases_and_runs_the_valid_selection(self):
+        self.client_binaries()
+        self.package("garden-addon", [])
+        self.args.scenario = ["first", "second"]
+        self.args.warm_client = True
+        for name in self.args.scenario:
+            (self.tests / f"{name}.txt").write_text("start\nclient join\nclient assert_model\nstop\n")
+
+        def parse(harness, scenes, root):
+            if self.tests / "second.txt" in scenes:
+                raise ValueError("stock parser preflight failed: line 1: missing fixture")
+
+        def launch(command, *, stdout, **kwargs):
+            self.assertEqual(command[1:3], ["client", self.tests / "first.txt"])
+            data = dict(status="PASS", steps=[dict(step="client join", status="PASS")])
+            stdout.write(json.dumps(data).encode())
+            return argparse.Namespace(returncode=0)
+
+        with (patch.object(importer_cohort, "stock_syntax", side_effect=parse),
+              patch.object(port_clients.subprocess, "run", side_effect=launch) as play,
+              contextlib.redirect_stdout(io.StringIO()) as log):
+            self.assertEqual(port_clients.verify(self.entries, self.args), 1)
+        play.assert_called_once()
+        report = json.loads(log.getvalue())
+        self.assertEqual(report["status"], "failed")
+        self.assertEqual([r["status"] for r in report["cases"]], ["passed", "blocked"])
+        self.assertIn("missing fixture", report["cases"][1]["reason"])
+
+    def test_parser_groups_unchanged_inputs_and_does_not_retry_an_old_harness(self):
+        names = ["first", "second", "third"]
+        files = [self.tests / f"{name}.txt" for name in names]
+        for path in files:
+            path.write_text("client join")
+        rows = port_clients.scenes(names, set())
+        files[1].write_text("client disconnect")
+        harness = self.root / "harness"
+        with patch.object(importer_cohort, "stock_syntax") as parse:
+            port_clients.preflight_syntax(rows, harness)
+        parse.assert_called_once_with(harness, [files[0], files[2]], port_trial.ROOT)
+        self.assertEqual([row["status"] for row in rows], ["pending", "blocked", "pending"])
+        self.assertIn("changed after selection", rows[1]["reason"])
+        unsupported = ValueError("stock parser preflight failed: unknown subcommand validate-client")
+        with patch.object(importer_cohort, "stock_syntax", side_effect=unsupported) as parse:
+            with self.assertRaisesRegex(ValueError, "update .*validate-client"):
+                port_clients.preflight_syntax(rows, harness)
+            parse.assert_called_once()
+
     def test_first_failed_step_and_launch_failure_are_distinct(self):
         data = dict(status="PASS", steps=[dict(step="start", status="PASS")])
         self.assertEqual(port_clients.outcome(data, 0)["status"], "failed")
@@ -354,8 +445,141 @@ class ClientTrials(unittest.TestCase):
         data["steps"].append(dict(step="client screenshot", status="NOT_RUN"))
         row = port_clients.outcome(data, 0)
         self.assertEqual((row["steps"], row["total_steps"]), (2, 4))
+        self.assertEqual(row["first"]["previous"], "client join")
         self.assertEqual((row["status"], row["first"]["line"], row["first"]["reason"]), ("failed", 12, "missing rig"))
         path = self.root / "results.json"
         path.write_text(json.dumps(dict(kind="client", status="client checks passed", cases=[row])))
         with contextlib.redirect_stdout(io.StringIO()):
             self.assertEqual(port_checks.inspect(path, 1, True), 1)
+
+    def test_console_failure_keeps_actual_feedback_without_changing_qualification(self):
+        steps = [dict(step="start", line=3, status="PASS"), dict(step="client join", line=4, status="PASS"),
+                 dict(step="cmd data get entity @e[tag=sheep,limit=1] Color", line=134, status="PASS",
+                      result=dict(output=["Sheep has the following entity data: 0b"])),
+                 dict(step="expect following entity data: 14b$", line=135, status="FAIL",
+                      detail="console did not match following entity data: 14b$"),
+                 dict(step="cmd say later", status="NOT_RUN", result=dict(output=["Test passed"]))]
+        data = dict(status="FAIL", steps=steps)
+        for code in (0, 1):
+            result = port_clients.outcome(data, code)
+            self.assertEqual(result["status"], "failed")
+            first = result["first"]
+            self.assertEqual(first["console"], dict(boot=1, line=134, output_lines=1))
+            self.assertEqual(first["replies"], ["following entity data: 0b"])
+            self.assertEqual(first["line"], 135)
+        steps[2].update(step="probe execute if entity @e", result=dict(output=["Test failed"]))
+        self.assertEqual(port_clients.outcome(data, 1)["first"]["replies"], ["Test failed"])
+        steps[2].update(status="FAIL", detail="server rejected command",
+                        result=dict(output=["Unknown command", "private argument <--[HERE]"]))
+        first = port_clients.outcome(data, 1)["first"]
+        self.assertEqual(first["line"], 134)
+        self.assertIn("Unknown command", first["replies"])
+        self.assertNotIn("private", str(first))
+
+    def test_silent_execute_keeps_prior_readbacks_separate_and_stops_at_actions(self):
+        def passed(line, step, *output):
+            return dict(step=step, status="PASS", line=line, result=dict(output=list(output)))
+        steps = [passed(1, "start"), passed(2, "client join"), passed(3, "client disconnect"),
+                 passed(4, "restart # cold boot"), passed(5, "client reconnect"),
+                 passed(59, "cmd data get entity TestClient SelectedItemSlot", "TestClient has the following entity data: 0"),
+                 passed(60, "expect data: [0-8]$"), passed(61, "cmd time query gametime", "The game time is 58 tick(s)"),
+                 passed(62, "expect The game time"), passed(63, "cmd execute if data entity TestClient {SelectedItemSlot:2} run say Offer"),
+                 dict(step="expect Offer$", line=64, status="FAIL", detail="console did not match Offer$")]
+        data = dict(status="FAIL", steps=steps)
+        first = port_clients.outcome(data, 1)["first"]
+        self.assertEqual(first["console"], dict(boot=2, line=63, output_lines=0))
+        self.assertEqual(first["replies"], ["Earlier entity TestClient SelectedItemSlot: following entity data: 0"])
+        self.assertEqual(first["previous"], steps[-2]["step"])
+        for command in ("cmd data get entity Other SelectedItemSlot", "cmd data get entity TestClient SelectedItem"):
+            replaced = steps.copy()
+            replaced[5] = passed(59, command, "Other has the following entity data: 0")
+            self.assertNotIn("replies", port_clients.outcome(dict(data, steps=replaced), 1)["first"])
+        for boundary in ("restart", "tick 1", "client use", "cmd item replace entity TestClient hotbar.0 with minecraft:stone"):
+            steps[6] = passed(60, boundary)
+            self.assertNotIn("replies", port_clients.outcome(data, 1)["first"])
+        for boundary in ("expect previous", "client use", "restart"):
+            steps[-2] = passed(63, boundary, "Test failed")
+            self.assertNotIn("console", port_clients.outcome(data, 1)["first"])
+
+    def test_console_output_is_bounded_and_omits_free_text(self):
+        command = dict(step="cmd execute if entity @e", line=5, status="PASS", result={})
+        failure = dict(step="expect check", line=6, status="FAIL", detail="console did not match check")
+        data = dict(status="FAIL", steps=[command, failure])
+        for invalid in (None, "Test failed", {"private": "Test failed"}, ["Test failed", 3, {}]):
+            command["result"]["output"] = invalid
+            self.assertNotIn("console", port_clients.outcome(data, 1)["first"])
+        command["result"]["output"] = ["Test passed. Count: " + str(n) for n in range(7)] + [
+            "private chat", "Test passed\nprivate", "Bearer private", "private" * 1000,
+            'TestClient has the following entity data: {password:"private"}',
+            "Bearer private has the following entity data: 1", "https://private has the following entity data: 2"]
+        first = port_clients.outcome(data, 1)["first"]
+        self.assertEqual(len(first["replies"]), 3)
+        self.assertTrue(all(s.startswith("Test passed.") for s in first["replies"]))
+        self.assertNotIn("private", str(first))
+        for query in ("cmd data get entity TestClient accessToken", "cmd say https://private"):
+            first = port_clients.outcome(dict(data, steps=[dict(command, step=query), failure]), 1)["first"]
+            self.assertNotIn("previous", first)
+            self.assertNotIn("console", first)
+        failure.update(step="expect-startup check", detail="current startup console did not match check")
+        self.assertNotIn("console", port_clients.outcome(data, 1)["first"])
+
+    def test_prior_context_requires_the_recorded_run_case_and_first_failure(self):
+        trial = self.root / "trial"
+        run = trial / "run"
+        run.mkdir(parents=True)
+        path = run / "report.json"
+        case = self.tests / "suite" / "cold.txt"
+        step = dict(step="expect marker", line=8, status="FAIL", detail="console did not match marker")
+        report = dict(status="FAIL", directory=str(run), scenario=str(case), steps=[
+            dict(step="probe execute if entity @e", line=7, status="PASS", result=dict(output=["Test failed"])), step])
+        first = dict(step=step["step"], line=8, reason=step["detail"])
+        raw = json.dumps(report).encode()
+        path.write_bytes(raw)
+        context = port_clients.prior_context(trial, str(run), case, first)
+        self.assertEqual(context["replies"], ["Test failed"])
+        self.assertEqual(context["previous"], "probe execute if entity @e")
+        self.assertNotIn("status", context)
+        self.assertEqual(path.read_bytes(), raw)
+        for other in (dict(first, step="expect other"), dict(first, line=9), dict(first, reason="different")):
+            self.assertEqual(port_clients.prior_context(trial, str(run), case, other), {})
+        self.assertEqual(port_clients.prior_context(trial, str(run), self.tests / "cold.txt", first), {})
+        self.assertEqual(port_clients.prior_context(trial / "other", str(run), case, first), {})
+        self.assertEqual(port_clients.prior_context(trial, str(run / ".." / "run"), case, first), {})
+        for contents in (b"{", json.dumps(dict(report, directory=str(trial))).encode(), b"[]",
+                         json.dumps(dict(report, steps=[{}])).encode(), b'{"status":"FAIL","status":"PASS"}'):
+            path.write_bytes(contents)
+            self.assertEqual(port_clients.prior_context(trial, str(run), case, first), {})
+        if os.name != "nt":
+            path.unlink()
+            other = self.root / "foreign.json"
+            other.write_bytes(raw)
+            path.symlink_to(other)
+            self.assertEqual(port_clients.prior_context(trial, str(run), case, first), {})
+
+    def test_disconnect_keeps_only_a_local_exception_category(self):
+        trial = self.root / "trial"
+        run = trial / "run"
+        run.mkdir(parents=True)
+        detail = "client disconnected before replying"
+        step = dict(step="client entity_bounds", status="FAIL", line=77, detail=detail)
+        report = dict(directory=str(run), status="FAIL", steps=[step])
+        log = run / "launcher.log"
+        log.write_bytes(b"java.lang.OutOfMemoryError\n" + b"x" * 300000 +
+                        b"\nCaused by: java.lang.NoSuchMethodError: private content\n")
+        row = port_clients.outcome(report, 1, trial)
+        self.assertEqual(row["status"], "failed")
+        self.assertEqual(row["first"]["reason"], detail)
+        self.assertEqual(row["first"]["launcher_signal"], "NoSuchMethodError")
+        self.assertNotIn("private content", str(row))
+        self.assertIsNone(port_clients.launcher_signal(trial / "other", str(run)))
+        self.assertIsNone(port_clients.launcher_signal(trial, str(run / ".." / "run")))
+        self.assertEqual(port_clients.prior_context(trial, str(run), self.tests, row["first"]),
+                         dict(launcher_signal="NoSuchMethodError"))
+        (run / "report.json").write_text(json.dumps(dict(report, scenario="stale")))
+        self.assertEqual(port_clients.prior_context(trial, str(run), self.tests, row["first"]), {})
+        step["detail"] = "ASSERTION: bounds did not match"
+        self.assertNotIn("launcher_signal", port_clients.outcome(report, 1, trial)["first"])
+        if os.name != "nt":
+            log.rename(self.root / "outside.log")
+            log.symlink_to(self.root / "outside.log")
+            self.assertIsNone(port_clients.launcher_signal(trial, str(run)))

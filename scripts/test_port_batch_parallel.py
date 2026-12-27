@@ -129,6 +129,7 @@ class ParallelVerifyTests(unittest.TestCase):
             with (
                 mock.patch.object(port_clients, "select", return_value=fake_report),
                 mock.patch.object(port_clients, "preflight"),
+                mock.patch.object(port_clients, "preflight_syntax"),
                 mock.patch.object(port_clients.port_trial, "binaries", return_value=(server, bot)),
                 mock.patch.object(port_clients.port_trial, "ROOT", root),
                 mock.patch.object(port_clients.port_checks, "boot_dependencies", return_value=[]),
@@ -201,6 +202,7 @@ class WarmClientBatchTests(unittest.TestCase):
             with (
                 mock.patch.object(port_clients, "select", return_value=fake_report),
                 mock.patch.object(port_clients, "preflight"),
+                mock.patch.object(port_clients, "preflight_syntax"),
                 mock.patch.object(port_clients.port_trial, "binaries", return_value=(server, bot)),
                 mock.patch.object(port_clients.port_trial, "ROOT", root),
                 mock.patch.object(port_clients.port_checks, "boot_dependencies", return_value=[]),
