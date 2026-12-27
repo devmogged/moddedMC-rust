@@ -1907,6 +1907,45 @@ class TestStructures(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "unresolved"):
                     structures.stage(self.root / "nested-feature.zip", release, report, files)
 
+    def test_jigsaw_list_nesting_has_conservative_raw_admission_bound(self):
+        pool_path = "demo/worldgen/template_pool/square.json"
+
+        def wrapped_rows(depth):
+            rows = data()
+            square = rows["worldgen/template_pool/square.json"]["elements"][0]
+            element = square["element"]
+            for _ in range(depth):
+                element = dict(element_type="minecraft:list_pool_element",
+                               projection="rigid", elements=[element])
+            square["element"] = element
+            return rows
+
+        for depth in (1, 32):
+            with self.subTest(depth=depth):
+                release = self.jar(f"bounded-list-{depth}.jar", wrapped_rows(depth))
+                report, files = structures.inspect(release)
+                row, = report["sets"]
+                self.assertNotIn("review", row)
+                self.assertIn("demo/structure/square.nbt", row["resources"])
+                self.assertIn("demo/worldgen/processor_list/processors.json", row["resources"])
+                output = self.root / f"bounded-list-{depth}.zip"
+                structures.stage(output, release, report, files)
+                with zipfile.ZipFile(output) as archive:
+                    self.assertEqual(archive.read("data/" + pool_path), release.data[pool_path][1])
+
+        # The deep shape also exceeds the native parser's normal JSON
+        # container nesting; never certify or flatten it during import.
+        for depth in (33, 70):
+            with self.subTest(depth=depth):
+                release = self.jar(f"deep-list-{depth}.jar", wrapped_rows(depth))
+                report, files = structures.inspect(release)
+                row, = report["sets"]
+                self.assertIn("review Jigsaw list nesting limit", row["review"][pool_path])
+                output = self.root / f"blocked-list-{depth}.zip"
+                with self.assertRaisesRegex(ValueError, "unresolved"):
+                    structures.stage(output, release, report, files)
+                self.assertFalse(output.exists())
+
     def test_structure_archive_stays_private_until_receipt_iteration_finishes(self):
         release = self.jar("atomic-stage.jar", data())
         report, files = structures.inspect(release)
