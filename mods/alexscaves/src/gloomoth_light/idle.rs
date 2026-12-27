@@ -127,7 +127,7 @@ fn choose(world: World<'_>, moth: Entity<'_>, at: [f64; 3]) -> Option<Destinatio
     }
 }
 
-fn permitted(world: World<'_>, moth: Entity<'_>) -> bool {
+pub(super) fn permitted(world: World<'_>, moth: Entity<'_>) -> bool {
     moth.vehicle().is_none()
         && moth.controlling_passenger().is_none()
         && mob_ai::require().is_ok_and(|ai| {
@@ -149,6 +149,7 @@ impl StatefulGoal for FlyIdle {
             return false;
         };
         if now < self.next_choice
+            || super::remembered_light(moth).is_some()
             || !permitted(world, moth)
             || view.on_ground && moth.combat_random_int(4) != Some(0)
         {
@@ -169,7 +170,8 @@ impl StatefulGoal for FlyIdle {
 
     fn should_continue(&mut self, world: World<'_>, moth: Entity<'_>) -> bool {
         self.destination.zip(moth.view()).is_some_and(|(t, view)| {
-            permitted(world, moth)
+            super::remembered_light(moth).is_none()
+                && permitted(world, moth)
                 && if t.landing {
                     !view.on_ground
                 } else {

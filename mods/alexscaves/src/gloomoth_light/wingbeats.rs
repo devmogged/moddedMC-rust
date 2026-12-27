@@ -20,6 +20,15 @@ fn flying() -> &'static Mutex<HashSet<Actor>> {
     FLYING.get_or_init(Mutex::default)
 }
 
+pub(super) fn is_flying(moth: Entity<'_>) -> bool {
+    mobs::require().ok().and_then(|native| native.uuid(moth)).is_some_and(|id| {
+        flying()
+            .lock()
+            .unwrap_or_else(|lock| lock.into_inner())
+            .contains(&id)
+    })
+}
+
 pub(super) fn set_flying(moth: Entity<'_>, active: bool) {
     let Ok(native) = mobs::require() else { return };
     native.set_no_gravity(moth, active);

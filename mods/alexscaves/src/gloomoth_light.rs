@@ -32,17 +32,13 @@ pub(crate) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
     entities::require()
         .and_then(|api| api.require_extension(EntitiesExtension::CombatRandom))
         .map_err(|_| RegistrationError::InvalidDefinition)?;
-    if repellent::supported() || idle::supported() {
-        let missing = |_| RegistrationError::InvalidDefinition;
-        mob_ai::require().map_err(missing)?.configure_navigator(
-            reg,
-            GLOOMOTH,
-            MobNavigator::Flying,
-        )?;
-        mobs::require_behavior()
-            .map_err(missing)?
-            .configure_move_control(reg, GLOOMOTH, crate::mob_catalog::move_control)?;
-    }
+    let missing = |_| RegistrationError::InvalidDefinition;
+    mob_ai::require()
+        .map_err(missing)?
+        .configure_navigator(reg, GLOOMOTH, MobNavigator::Flying)?;
+    mobs::require_behavior()
+        .map_err(missing)?
+        .configure_move_control(reg, GLOOMOTH, crate::mob_catalog::move_control)?;
     if repellent::supported() {
         repellent::register(reg)?;
     }
@@ -64,13 +60,22 @@ pub(crate) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
             controls: 0,
         },
     )?;
-    goals.add::<OrbitLight>(
+    goals.add::<FindLight>(
         reg,
         &Goal {
             kind: GLOOMOTH,
             key: 0x676c_6f6f_6d6c_6974,
             priority: 2,
             controls: goal_control::MOVE | goal_control::LOOK,
+        },
+    )?;
+    goals.add::<AcquiredOrbit>(
+        reg,
+        &Goal {
+            kind: GLOOMOTH,
+            key: 0x676c_6f6f_6d6f_7262,
+            priority: 3,
+            controls: goal_control::MOVE,
         },
     )
 }
@@ -80,11 +85,11 @@ pub(crate) fn set_flying(moth: Entity<'_>, active: bool) {
 }
 
 #[derive(Default)]
-struct OrbitLight {
+struct FindLight {
     search: Option<Search>,
     next: i64,
     previous_candidate: Option<Pos>,
-    active: Option<Flight>,
+    active: Option<Approach>,
     // This goal object lives with the actual moth instance. Stopping movement
     // does not end the released moth's remembered light.
     lease: LightLease,
@@ -150,11 +155,10 @@ fn lookup(key: Actor) -> Option<SharedFocus> {
 
 fn remembered_light(moth: Entity<'_>) -> Option<Pos> {
     let focus = lookup(actor(moth)?)?;
-    let light = focus
+    focus
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner)
-        .at;
-    light
+        .at
 }
 
 /// An actually reached light retained by the same live moth through goal changes.
@@ -211,22 +215,20 @@ impl LightLease {
         if *owned != key || !lookup(key).is_some_and(|current| Arc::ptr_eq(&current, focus)) {
             return None;
         }
-        let at = focus
+        focus
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .at;
-        at
+            .at
     }
 
     fn acquire(&mut self, moth: Entity<'_>, at: Pos) -> bool {
         let Some(focus) = actor(moth).and_then(|key| self.for_actor(key)) else {
             return false;
         };
-        let acquired = focus
+        focus
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .acquire(at);
-        acquired
+            .acquire(at)
     }
 }
 
@@ -242,10 +244,8 @@ impl Drop for LightLease {
     }
 }
 
-struct Flight {
+struct Approach {
     light: Pos,
-    acquired: bool,
-    waypoint: Option<[f64; 3]>,
     until: i64,
 }
 
@@ -267,47 +267,28 @@ fn distance_sq(a: [f64; 3], b: [f64; 3]) -> f64 {
     (0..3).map(|i| (a[i] - b[i]).powi(2)).sum()
 }
 
-fn orbit_position(world: World<'_>, center: [f64; 3], from: [f64; 3]) -> Option<[f64; 3]> {
-    for _ in 0..8 {
-        let radius = f64::from(world.random_float()? * 4. + 1.);
-        let height = f64::from(world.random_float()? * 2.);
-        let angle = f64::from((std::f64::consts::TAU * f64::from(world.random_float()?)) as f32);
-        let destination = [
-            center[0] + radius * angle.cos(),
-            center[1] + height,
-            center[2] - radius * angle.sin(),
-        ];
-        if world
-            .clip_colliders(from, destination)
-            .is_some_and(|hit| !hit.hit)
-        {
-            return Some(destination);
-        }
-    }
-    None
+// The released acquired flight generates one radial sample and asks its
+// flying navigator to move. Unlike unlit flight, it has no collider ray
+// from the moth's feet to the random destination.
+fn orbit_position(moth: Entity<'_>, center: [f64; 3]) -> Option<[f64; 3]> {
+    let radius = f64::from(moth.combat_random_float()? * 4. + 1.);
+    let height = f64::from(moth.combat_random_float()? * 2.);
+    let angle = f64::from((std::f64::consts::TAU * f64::from(moth.combat_random_float()?)) as f32);
+    Some([
+        center[0] + radius * angle.cos(),
+        center[1] + height,
+        center[2] - radius * angle.sin(),
+    ])
 }
 
-impl StatefulGoal for OrbitLight {
+impl StatefulGoal for FindLight {
     fn can_start(&mut self, world: World<'_>, moth: Entity<'_>) -> bool {
         let (Some(now), Some(view)) = (world.game_time(), moth.view()) else {
             return false;
         };
-        if !allowed(moth) {
+        if !allowed(moth) || self.lease.remembered(moth).is_some() {
             self.search = None;
             return false;
-        }
-        if let Some(light) = self.lease.remembered(moth) {
-            self.search = None;
-            if world.block_state(light).is_none() {
-                return false;
-            }
-            self.active = Some(Flight {
-                light,
-                acquired: true,
-                waypoint: None,
-                until: now + APPROACH_LIMIT,
-            });
-            return true;
         }
         if now < self.next {
             self.search = None;
@@ -340,10 +321,8 @@ impl StatefulGoal for OrbitLight {
         {
             return false;
         }
-        self.active = Some(Flight {
+        self.active = Some(Approach {
             light,
-            acquired: false,
-            waypoint: None,
             until: now + APPROACH_LIMIT,
         });
         true
@@ -356,81 +335,143 @@ impl StatefulGoal for OrbitLight {
     fn should_continue(&mut self, world: World<'_>, moth: Entity<'_>) -> bool {
         self.active.as_ref().is_some_and(|flight| {
             allowed(moth)
-                && if flight.acquired {
-                    self.lease.remembered(moth) == Some(flight.light)
-                        && world.block_state(flight.light).is_some()
-                } else {
-                    world.game_time().is_some_and(|now| now < flight.until)
-                        && world
-                            .block_state(flight.light)
-                            .is_some_and(|state| forlorn_light::eligible(state, TAG))
-                }
+                && self.lease.remembered(moth).is_none()
+                && world.game_time().is_some_and(|now| now < flight.until)
+                && world
+                    .block_state(flight.light)
+                    .is_some_and(|state| forlorn_light::eligible(state, TAG))
         })
     }
 
     fn tick(&mut self, world: World<'_>, moth: Entity<'_>) {
+        // Native full-selector and running-only passes alternate; acquisition
+        // already ended the approach even before the next stop callback.
+        if self.lease.remembered(moth).is_some() {
+            return;
+        }
         let (Some(flight), Some(view), Some(body)) =
             (self.active.as_mut(), moth.view(), moth.body())
         else {
             return;
         };
         let center = flight.light.center();
-        if !flight.acquired {
-            let reach = body.max[0] - body.min[0] + 1.;
-            if distance_sq(view.position, center) <= reach * reach
-                && self.lease.acquire(moth, flight.light)
-            {
-                flight.acquired = true;
-            }
+        let reach = body.max[0] - body.min[0] + 1.;
+        if distance_sq(view.position, center) <= reach * reach
+            && self.lease.acquire(moth, flight.light)
+        {
+            // The next selector pass stops FindLight, releasing MOVE/LOOK.
+            // The independent Flight goal can now own MOVE at priority three.
+            return;
         }
-        let destination = if flight.acquired {
-            if flight
-                .waypoint
-                .is_none_or(|p| distance_sq(view.position, p) < 1.)
-                || flight.waypoint.is_some_and(|p| {
-                    world
-                        .clip_colliders(view.position, p)
-                        .is_none_or(|hit| hit.hit)
-                })
-            {
-                flight.waypoint = orbit_position(world, center, view.position);
-            }
-            flight.waypoint
-        } else if forlorn_light::eye_position(moth, view.position)
+        if !forlorn_light::eye_position(moth, view.position)
             .is_some_and(|from| forlorn_light::visible(world, from, flight.light))
         {
-            Some(center)
-        } else {
             self.active = None;
-            None
-        };
-        if let Some(position) = destination {
-            crate::mob_catalog::approach(
-                moth,
-                MobMoveTarget {
-                    position,
-                    speed: if flight_acquired(&self.active) {
-                        1.1
-                    } else {
-                        1.
-                    },
-                },
-                f64::from(0.05_f32),
-                1.,
-            );
+            return;
         }
+        crate::mob_catalog::approach(
+            moth,
+            MobMoveTarget {
+                position: center,
+                speed: 1.,
+            },
+            f64::from(0.05_f32),
+            1.,
+        );
     }
 
     fn stop(&mut self, _: World<'_>, moth: Entity<'_>) {
         self.active = None;
-        if moth.vehicle().is_none() {
+        if self.lease.remembered(moth).is_none() && moth.vehicle().is_none() {
             set_flying(moth, false);
         }
     }
 }
 
-fn flight_acquired(flight: &Option<Flight>) -> bool {
-    flight.as_ref().is_some_and(|flight| flight.acquired)
+#[derive(Default)]
+struct AcquiredOrbit {
+    active: Option<(Pos, [f64; 3])>,
+    flight_speed_set: bool,
+}
+
+impl StatefulGoal for AcquiredOrbit {
+    fn can_start(&mut self, world: World<'_>, moth: Entity<'_>) -> bool {
+        let (Some(light), Some(view)) = (remembered_light(moth), moth.view()) else {
+            return false;
+        };
+        if !idle::permitted(world, moth)
+            || world.block_state(light).is_none()
+            || view.on_ground
+                && !wingbeats::is_flying(moth)
+                && moth.combat_random_int(4) != Some(0)
+        {
+            return false;
+        }
+        self.active = orbit_position(moth, light.center()).map(|target| (light, target));
+        self.active.is_some()
+    }
+
+    fn start(&mut self, _: World<'_>, moth: Entity<'_>) {
+        self.flight_speed_set = false;
+        if let (Some((_, target)), Ok(ai)) = (self.active, mob_ai::require()) {
+            set_flying(moth, true);
+            ai.walk_to(moth, target, 1.);
+        }
+    }
+
+    fn should_continue(&mut self, world: World<'_>, moth: Entity<'_>) -> bool {
+        self.active.zip(moth.view()).is_some_and(|((light, target), view)| {
+            remembered_light(moth) == Some(light)
+                && world.block_state(light).is_some()
+                && idle::permitted(world, moth)
+                && distance_sq(target, view.position) > 3.
+                && mob_ai::require().is_ok_and(|ai| ai.navigating(moth))
+        })
+    }
+
+    fn tick(&mut self, world: World<'_>, moth: Entity<'_>) {
+        let (Some((light, mut target)), Some(view), Ok(ai)) =
+            (self.active, moth.view(), mob_ai::require())
+        else {
+            return;
+        };
+        // The actual post-living refresh can invalidate memory between full
+        // selector passes. Never renew an acquired route on a reduced pass.
+        if remembered_light(moth) != Some(light)
+            || world.block_state(light).is_none()
+            || !idle::permitted(world, moth)
+        {
+            self.active = None;
+            ai.stop(moth);
+            return;
+        }
+        let bumped = moth.horizontal_collision() == Some(true)
+            || !view.on_ground && moth.vertical_collision() == Some(true);
+        if (bumped || distance_sq(target, view.position) > 100.)
+            && let Some(next) = orbit_position(moth, light.center())
+        {
+            target = next;
+            self.active = Some((light, target));
+            self.flight_speed_set = false;
+        }
+        set_flying(moth, true);
+        if !self.flight_speed_set {
+            self.flight_speed_set = ai.walk_to(moth, target, 1.1);
+        }
+    }
+
+    fn stop(&mut self, _: World<'_>, moth: Entity<'_>) {
+        self.active = None;
+        if let Ok(ai) = mob_ai::require() {
+            ai.stop(moth);
+        }
+        // A route can stop while the same light remains remembered. Do not
+        // lose the flight state during that handoff or to the higher Flee goal.
+        // If focus was invalidated, preserve the previous unlit gravity reset.
+        if remembered_light(moth).is_none() && moth.vehicle().is_none() {
+            set_flying(moth, false);
+        }
+    }
 }
 
 #[cfg(test)]
