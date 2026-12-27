@@ -1,0 +1,201 @@
+# -Seed 20261231
+# Ordinary stopped plain Shaft first bracket attachment and Wrench return. Real selected singleton plain bracket debit, paid merge before empty main slot, distinct first-free return, exact saved attachment and marked Wrench/payer controls through four normal cold lifecycles. The unrelated unbracketed ordinary Wrench rotation remains on its original route. No active, replacement, offhand, creative, overflow or renderer claim.
+mods target/mods/create.mmc
+start frozen
+await 30 moddedmc: loaded create
+cmd forceload add 0 0 15 15
+botstart tester
+await 30 \[bot\] joined as tester
+bot physics manual
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity tester UUID
+await-cmd 45 ^Completed overworld game time 7501001: [0-9]+ tick\(s\)$ && tick query completed 7501001
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd gamemode survival tester
+await-cmd 30 \bBracketPaidArena$ && execute if entity @a[name=tester,gamemode=survival] if loaded 5 150 5 if loaded 10 150 5 if loaded 13 150 5 unless data entity tester Inventory[0] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=10,dz=15] run say BracketPaidArena
+cmd fill 0 149 0 15 149 15 minecraft:smooth_stone
+cmd fill 0 150 0 15 159 15 minecraft:air
+cmd setblock 5 150 5 create:shaft[axis=x,waterlogged=false]
+cmd setblock 10 150 5 create:shaft[axis=x,waterlogged=false]
+cmd setblock 13 150 5 create:shaft[axis=x,waterlogged=false]
+cmd tp tester 5.5 150.0 3.5 0 32
+await 15 \[bot\] teleported to .*
+bot expect pos 5.5 150 3.5 within 0.01
+await 8 ^\[bot\] expect pos ok .*$
+await-cmd 30 following entity data: \[5\.5d,\s*150(?:\.0)?d,\s*3\.5d\]$ && data get entity tester Pos
+cmd tick sprint 3t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7501002: [0-9]+ tick\(s\)$ && tick query completed 7501002
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 ^create:shaft\[axis=x,waterlogged=false\] at 5 150 5 Speed=0 Stress=0 Capacity=0$ && kinetics 5 150 5
+await-cmd 30 following block data: \{.*\}$ && data get block 5 150 5
+await-cmd 30 ^create:shaft\[axis=x,waterlogged=false\] at 10 150 5 Speed=0 Stress=0 Capacity=0$ && kinetics 10 150 5
+await-cmd 30 following block data: \{.*\}$ && data get block 10 150 5
+await-cmd 30 ^create:shaft\[axis=x,waterlogged=false\] at 13 150 5 Speed=0 Stress=0 Capacity=0$ && kinetics 13 150 5
+await-cmd 30 following block data: \{.*\}$ && data get block 13 150 5
+await-cmd 30 Replaced a slot on tester with \[Wooden Bracket\]$ && item replace entity tester hotbar.2 with create:wooden_bracket 1
+await-cmd 30 Replaced a slot on tester with \[Wooden Bracket\]$ && item replace entity tester hotbar.5 with create:wooden_bracket 1
+await-cmd 30 Replaced a slot on tester with \[Metal Bracket\]$ && item replace entity tester hotbar.3 with create:metal_bracket 1
+await-cmd 30 Replaced a slot on tester with \[Wrench\]$ && item replace entity tester hotbar.4 with create:wrench[minecraft:custom_data={BracketPaid:7501}] 1
+await-cmd 30 Replaced a slot on tester with \[Stick\]$ && item replace entity tester hotbar.8 with minecraft:stick[minecraft:custom_data={BracketPaid:7502}] 1
+await-cmd 30 \bBracketPaidRealOffers$ && execute if entity @a[name=tester,gamemode=survival] if block 5 150 5 create:shaft[axis=x,waterlogged=false] if block 10 150 5 create:shaft[axis=x,waterlogged=false] if block 13 150 5 create:shaft[axis=x,waterlogged=false] if data entity tester Inventory[{Slot:4b,id:"create:wrench",count:1,components:{"minecraft:custom_data":{BracketPaid:7501}}}] unless data entity tester Inventory[{Slot:4b}].components."minecraft:damage" if data entity tester Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{BracketPaid:7502}}}] unless data entity tester Inventory[{Slot:-106b}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=10,dz=15] if data entity tester Inventory[{Slot:2b,id:"create:wooden_bracket",count:1}] unless data entity tester Inventory[{Slot:2b}].components."minecraft:custom_data" if data entity tester Inventory[{Slot:5b,id:"create:wooden_bracket",count:1}] unless data entity tester Inventory[{Slot:5b}].components."minecraft:custom_data" if data entity tester Inventory[{Slot:3b,id:"create:metal_bracket",count:1}] unless data entity tester Inventory[{Slot:3b}].components."minecraft:custom_data" unless data entity tester Inventory[{Slot:0b}] unless data block 5 150 5 Bracket unless data block 10 150 5 Bracket unless data block 13 150 5 Bracket unless data entity tester Inventory[5] run say BracketPaidRealOffers
+await-cmd 30 following entity data: \[\{.*\}\]$ && data get entity tester Inventory
+bot hotbar 2
+await 8 ^\[bot\] did: hotbar 2$
+await-cmd 30 ^Test passed$ && execute if data entity tester {SelectedItemSlot:2}
+await-cmd 45 ^Completed overworld game time 7501003: [0-9]+ tick\(s\)$ && tick query completed 7501003
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+bot look-at 5.5 150.5 5.32
+await 8 ^\[bot\] did: look-at
+bot use 5 150 5 north main 0.5 0.5 0.3125
+await 8 ^\[bot\] did: use
+await-cmd 45 ^Completed overworld game time 7501004: [0-9]+ tick\(s\)$ && tick query completed 7501004
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 \bBracketPaidWoodAttached$ && execute if entity @a[name=tester,gamemode=survival] if block 5 150 5 create:shaft[axis=x,waterlogged=false] if block 10 150 5 create:shaft[axis=x,waterlogged=false] if block 13 150 5 create:shaft[axis=x,waterlogged=false] if data entity tester Inventory[{Slot:4b,id:"create:wrench",count:1,components:{"minecraft:custom_data":{BracketPaid:7501}}}] unless data entity tester Inventory[{Slot:4b}].components."minecraft:damage" if data entity tester Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{BracketPaid:7502}}}] unless data entity tester Inventory[{Slot:-106b}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=10,dz=15] unless data entity tester Inventory[{Slot:2b}] if data entity tester Inventory[{Slot:5b,id:"create:wooden_bracket",count:1}] unless data entity tester Inventory[{Slot:5b}].components."minecraft:custom_data" if data entity tester Inventory[{Slot:3b,id:"create:metal_bracket",count:1}] unless data entity tester Inventory[{Slot:3b}].components."minecraft:custom_data" unless data entity tester Inventory[{Slot:0b}] if data block 5 150 5 {Bracket:{Name:"create:wooden_bracket",Properties:{axis_along_first:"true",facing:"north",type:"shaft"}},Speed:0f} unless data block 10 150 5 Bracket unless data block 13 150 5 Bracket unless data entity tester Inventory[4] run say BracketPaidWoodAttached
+await-cmd 30 following entity data: \[\{.*\}\]$ && data get entity tester Inventory
+await-cmd 30 following block data: \{.*\}$ && data get block 5 150 5
+await-cmd 30 ^create:shaft\[axis=x,waterlogged=false\] at 5 150 5 Speed=0 Stress=0 Capacity=0$ && kinetics 5 150 5
+stop
+start frozen
+await 30 moddedmc: loaded create
+cmd forceload add 0 0 15 15
+botstart tester
+await 30 \[bot\] joined as tester
+bot physics manual
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity tester UUID
+await-cmd 45 ^Completed overworld game time 7501005: [0-9]+ tick\(s\)$ && tick query completed 7501005
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+cmd tp tester 5.5 150.0 3.5 0 32
+await 15 \[bot\] teleported to .*
+bot expect pos 5.5 150 3.5 within 0.01
+await 8 ^\[bot\] expect pos ok .*$
+await-cmd 30 following entity data: \[5\.5d,\s*150(?:\.0)?d,\s*3\.5d\]$ && data get entity tester Pos
+await-cmd 30 \bBracketPaidWoodCold$ && execute if entity @a[name=tester,gamemode=survival] if block 5 150 5 create:shaft[axis=x,waterlogged=false] if block 10 150 5 create:shaft[axis=x,waterlogged=false] if block 13 150 5 create:shaft[axis=x,waterlogged=false] if data entity tester Inventory[{Slot:4b,id:"create:wrench",count:1,components:{"minecraft:custom_data":{BracketPaid:7501}}}] unless data entity tester Inventory[{Slot:4b}].components."minecraft:damage" if data entity tester Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{BracketPaid:7502}}}] unless data entity tester Inventory[{Slot:-106b}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=10,dz=15] unless data entity tester Inventory[{Slot:2b}] if data entity tester Inventory[{Slot:5b,id:"create:wooden_bracket",count:1}] unless data entity tester Inventory[{Slot:5b}].components."minecraft:custom_data" if data entity tester Inventory[{Slot:3b,id:"create:metal_bracket",count:1}] unless data entity tester Inventory[{Slot:3b}].components."minecraft:custom_data" unless data entity tester Inventory[{Slot:0b}] if data block 5 150 5 {Bracket:{Name:"create:wooden_bracket",Properties:{axis_along_first:"true",facing:"north",type:"shaft"}},Speed:0f} unless data block 10 150 5 Bracket unless data block 13 150 5 Bracket unless data entity tester Inventory[4] run say BracketPaidWoodCold
+await-cmd 30 following entity data: \[\{.*\}\]$ && data get entity tester Inventory
+await-cmd 30 following block data: \{.*\}$ && data get block 5 150 5
+await-cmd 30 ^create:shaft\[axis=x,waterlogged=false\] at 5 150 5 Speed=0 Stress=0 Capacity=0$ && kinetics 5 150 5
+cmd tick sprint 3t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7501006: [0-9]+ tick\(s\)$ && tick query completed 7501006
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 ^create:shaft\[axis=x,waterlogged=false\] at 5 150 5 Speed=0 Stress=0 Capacity=0$ && kinetics 5 150 5
+bot hotbar 4
+await 8 ^\[bot\] did: hotbar 4$
+await-cmd 30 ^Test passed$ && execute if data entity tester {SelectedItemSlot:4}
+await-cmd 45 ^Completed overworld game time 7501007: [0-9]+ tick\(s\)$ && tick query completed 7501007
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+bot look-at 5.5 150.5 5.32
+await 8 ^\[bot\] did: look-at
+bot use 5 150 5 north main 0.5 0.5 0.3125
+await 8 ^\[bot\] did: use
+await-cmd 45 ^Completed overworld game time 7501008: [0-9]+ tick\(s\)$ && tick query completed 7501008
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 \bBracketPaidWoodMerged$ && execute if entity @a[name=tester,gamemode=survival] if block 5 150 5 create:shaft[axis=x,waterlogged=false] if block 10 150 5 create:shaft[axis=x,waterlogged=false] if block 13 150 5 create:shaft[axis=x,waterlogged=false] if data entity tester Inventory[{Slot:4b,id:"create:wrench",count:1,components:{"minecraft:custom_data":{BracketPaid:7501}}}] unless data entity tester Inventory[{Slot:4b}].components."minecraft:damage" if data entity tester Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{BracketPaid:7502}}}] unless data entity tester Inventory[{Slot:-106b}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=10,dz=15] unless data entity tester Inventory[{Slot:2b}] if data entity tester Inventory[{Slot:5b,id:"create:wooden_bracket",count:2}] unless data entity tester Inventory[{Slot:5b}].components."minecraft:custom_data" if data entity tester Inventory[{Slot:3b,id:"create:metal_bracket",count:1}] unless data entity tester Inventory[{Slot:3b}].components."minecraft:custom_data" unless data entity tester Inventory[{Slot:0b}] unless data block 5 150 5 Bracket unless data block 10 150 5 Bracket unless data block 13 150 5 Bracket unless data entity tester Inventory[4] run say BracketPaidWoodMerged
+await-cmd 30 following entity data: \[\{.*\}\]$ && data get entity tester Inventory
+await-cmd 30 following block data: \{.*\}$ && data get block 5 150 5
+await-cmd 30 ^create:shaft\[axis=x,waterlogged=false\] at 5 150 5 Speed=0 Stress=0 Capacity=0$ && kinetics 5 150 5
+cmd tp tester 10.5 150.0 3.5 0 32
+await 15 \[bot\] teleported to .*
+bot expect pos 10.5 150 3.5 within 0.01
+await 8 ^\[bot\] expect pos ok .*$
+await-cmd 30 following entity data: \[10\.5d,\s*150(?:\.0)?d,\s*3\.5d\]$ && data get entity tester Pos
+bot hotbar 3
+await 8 ^\[bot\] did: hotbar 3$
+await-cmd 30 ^Test passed$ && execute if data entity tester {SelectedItemSlot:3}
+await-cmd 45 ^Completed overworld game time 7501009: [0-9]+ tick\(s\)$ && tick query completed 7501009
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+bot look-at 10.5 150.5 5.32
+await 8 ^\[bot\] did: look-at
+bot use 10 150 5 north main 0.5 0.5 0.3125
+await 8 ^\[bot\] did: use
+await-cmd 45 ^Completed overworld game time 7501010: [0-9]+ tick\(s\)$ && tick query completed 7501010
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 \bBracketPaidMetalAttached$ && execute if entity @a[name=tester,gamemode=survival] if block 5 150 5 create:shaft[axis=x,waterlogged=false] if block 10 150 5 create:shaft[axis=x,waterlogged=false] if block 13 150 5 create:shaft[axis=x,waterlogged=false] if data entity tester Inventory[{Slot:4b,id:"create:wrench",count:1,components:{"minecraft:custom_data":{BracketPaid:7501}}}] unless data entity tester Inventory[{Slot:4b}].components."minecraft:damage" if data entity tester Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{BracketPaid:7502}}}] unless data entity tester Inventory[{Slot:-106b}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=10,dz=15] unless data entity tester Inventory[{Slot:2b}] if data entity tester Inventory[{Slot:5b,id:"create:wooden_bracket",count:2}] unless data entity tester Inventory[{Slot:5b}].components."minecraft:custom_data" unless data entity tester Inventory[{Slot:3b}] unless data entity tester Inventory[{Slot:0b}] unless data block 5 150 5 Bracket if data block 10 150 5 {Bracket:{Name:"create:metal_bracket",Properties:{axis_along_first:"true",facing:"north",type:"shaft"}},Speed:0f} unless data block 13 150 5 Bracket unless data entity tester Inventory[3] run say BracketPaidMetalAttached
+await-cmd 30 following entity data: \[\{.*\}\]$ && data get entity tester Inventory
+await-cmd 30 following block data: \{.*\}$ && data get block 10 150 5
+await-cmd 30 ^create:shaft\[axis=x,waterlogged=false\] at 10 150 5 Speed=0 Stress=0 Capacity=0$ && kinetics 10 150 5
+stop
+start frozen
+await 30 moddedmc: loaded create
+cmd forceload add 0 0 15 15
+botstart tester
+await 30 \[bot\] joined as tester
+bot physics manual
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity tester UUID
+await-cmd 45 ^Completed overworld game time 7501011: [0-9]+ tick\(s\)$ && tick query completed 7501011
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+cmd tp tester 10.5 150.0 3.5 0 32
+await 15 \[bot\] teleported to .*
+bot expect pos 10.5 150 3.5 within 0.01
+await 8 ^\[bot\] expect pos ok .*$
+await-cmd 30 following entity data: \[10\.5d,\s*150(?:\.0)?d,\s*3\.5d\]$ && data get entity tester Pos
+await-cmd 30 \bBracketPaidMetalCold$ && execute if entity @a[name=tester,gamemode=survival] if block 5 150 5 create:shaft[axis=x,waterlogged=false] if block 10 150 5 create:shaft[axis=x,waterlogged=false] if block 13 150 5 create:shaft[axis=x,waterlogged=false] if data entity tester Inventory[{Slot:4b,id:"create:wrench",count:1,components:{"minecraft:custom_data":{BracketPaid:7501}}}] unless data entity tester Inventory[{Slot:4b}].components."minecraft:damage" if data entity tester Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{BracketPaid:7502}}}] unless data entity tester Inventory[{Slot:-106b}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=10,dz=15] unless data entity tester Inventory[{Slot:2b}] if data entity tester Inventory[{Slot:5b,id:"create:wooden_bracket",count:2}] unless data entity tester Inventory[{Slot:5b}].components."minecraft:custom_data" unless data entity tester Inventory[{Slot:3b}] unless data entity tester Inventory[{Slot:0b}] unless data block 5 150 5 Bracket if data block 10 150 5 {Bracket:{Name:"create:metal_bracket",Properties:{axis_along_first:"true",facing:"north",type:"shaft"}},Speed:0f} unless data block 13 150 5 Bracket unless data entity tester Inventory[3] run say BracketPaidMetalCold
+await-cmd 30 following entity data: \[\{.*\}\]$ && data get entity tester Inventory
+await-cmd 30 following block data: \{.*\}$ && data get block 10 150 5
+await-cmd 30 ^create:shaft\[axis=x,waterlogged=false\] at 10 150 5 Speed=0 Stress=0 Capacity=0$ && kinetics 10 150 5
+cmd tick sprint 3t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7501012: [0-9]+ tick\(s\)$ && tick query completed 7501012
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 ^create:shaft\[axis=x,waterlogged=false\] at 10 150 5 Speed=0 Stress=0 Capacity=0$ && kinetics 10 150 5
+bot hotbar 4
+await 8 ^\[bot\] did: hotbar 4$
+await-cmd 30 ^Test passed$ && execute if data entity tester {SelectedItemSlot:4}
+await-cmd 45 ^Completed overworld game time 7501013: [0-9]+ tick\(s\)$ && tick query completed 7501013
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+bot look-at 10.5 150.5 5.32
+await 8 ^\[bot\] did: look-at
+bot use 10 150 5 north main 0.5 0.5 0.3125
+await 8 ^\[bot\] did: use
+await-cmd 45 ^Completed overworld game time 7501014: [0-9]+ tick\(s\)$ && tick query completed 7501014
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 \bBracketPaidMetalFirstFree$ && execute if entity @a[name=tester,gamemode=survival] if block 5 150 5 create:shaft[axis=x,waterlogged=false] if block 10 150 5 create:shaft[axis=x,waterlogged=false] if block 13 150 5 create:shaft[axis=x,waterlogged=false] if data entity tester Inventory[{Slot:4b,id:"create:wrench",count:1,components:{"minecraft:custom_data":{BracketPaid:7501}}}] unless data entity tester Inventory[{Slot:4b}].components."minecraft:damage" if data entity tester Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{BracketPaid:7502}}}] unless data entity tester Inventory[{Slot:-106b}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=10,dz=15] unless data entity tester Inventory[{Slot:2b}] if data entity tester Inventory[{Slot:5b,id:"create:wooden_bracket",count:2}] unless data entity tester Inventory[{Slot:5b}].components."minecraft:custom_data" unless data entity tester Inventory[{Slot:3b}] if data entity tester Inventory[{Slot:0b,id:"create:metal_bracket",count:1}] unless data entity tester Inventory[{Slot:0b}].components."minecraft:custom_data" unless data block 5 150 5 Bracket unless data block 10 150 5 Bracket unless data block 13 150 5 Bracket unless data entity tester Inventory[4] run say BracketPaidMetalFirstFree
+await-cmd 30 following entity data: \[\{.*\}\]$ && data get entity tester Inventory
+await-cmd 30 following block data: \{.*\}$ && data get block 10 150 5
+await-cmd 30 ^create:shaft\[axis=x,waterlogged=false\] at 10 150 5 Speed=0 Stress=0 Capacity=0$ && kinetics 10 150 5
+cmd tp tester 13.5 150.0 3.5 0 32
+await 15 \[bot\] teleported to .*
+bot expect pos 13.5 150 3.5 within 0.01
+await 8 ^\[bot\] expect pos ok .*$
+await-cmd 30 following entity data: \[13\.5d,\s*150(?:\.0)?d,\s*3\.5d\]$ && data get entity tester Pos
+bot hotbar 4
+await 8 ^\[bot\] did: hotbar 4$
+await-cmd 30 ^Test passed$ && execute if data entity tester {SelectedItemSlot:4}
+await-cmd 45 ^Completed overworld game time 7501015: [0-9]+ tick\(s\)$ && tick query completed 7501015
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+bot look-at 13.5 150.5 5.32
+await 8 ^\[bot\] did: look-at
+bot use 13 150 5 north main 0.5 0.5 0.3125
+await 8 ^\[bot\] did: use
+await-cmd 45 ^Completed overworld game time 7501016: [0-9]+ tick\(s\)$ && tick query completed 7501016
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 \bBracketPaidAbsentWrenchRotation$ && execute if entity @a[name=tester,gamemode=survival] if block 5 150 5 create:shaft[axis=x,waterlogged=false] if block 10 150 5 create:shaft[axis=x,waterlogged=false] if block 13 150 5 create:shaft[axis=y,waterlogged=false] if data entity tester Inventory[{Slot:4b,id:"create:wrench",count:1,components:{"minecraft:custom_data":{BracketPaid:7501}}}] unless data entity tester Inventory[{Slot:4b}].components."minecraft:damage" if data entity tester Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{BracketPaid:7502}}}] unless data entity tester Inventory[{Slot:-106b}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=10,dz=15] unless data entity tester Inventory[{Slot:2b}] if data entity tester Inventory[{Slot:5b,id:"create:wooden_bracket",count:2}] unless data entity tester Inventory[{Slot:5b}].components."minecraft:custom_data" unless data entity tester Inventory[{Slot:3b}] if data entity tester Inventory[{Slot:0b,id:"create:metal_bracket",count:1}] unless data entity tester Inventory[{Slot:0b}].components."minecraft:custom_data" unless data block 5 150 5 Bracket unless data block 10 150 5 Bracket unless data block 13 150 5 Bracket unless data entity tester Inventory[4] run say BracketPaidAbsentWrenchRotation
+await-cmd 30 following entity data: \[\{.*\}\]$ && data get entity tester Inventory
+await-cmd 30 following block data: \{.*\}$ && data get block 13 150 5
+stop
+start frozen
+await 30 moddedmc: loaded create
+cmd forceload add 0 0 15 15
+botstart tester
+await 30 \[bot\] joined as tester
+bot physics manual
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity tester UUID
+await-cmd 45 ^Completed overworld game time 7501017: [0-9]+ tick\(s\)$ && tick query completed 7501017
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+cmd tp tester 5.5 150.0 3.5 0 32
+await 15 \[bot\] teleported to .*
+bot expect pos 5.5 150 3.5 within 0.01
+await 8 ^\[bot\] expect pos ok .*$
+await-cmd 30 following entity data: \[5\.5d,\s*150(?:\.0)?d,\s*3\.5d\]$ && data get entity tester Pos
+await-cmd 30 \bBracketPaidBothReturnedFinalCold$ && execute if entity @a[name=tester,gamemode=survival] if block 5 150 5 create:shaft[axis=x,waterlogged=false] if block 10 150 5 create:shaft[axis=x,waterlogged=false] if block 13 150 5 create:shaft[axis=y,waterlogged=false] if data entity tester Inventory[{Slot:4b,id:"create:wrench",count:1,components:{"minecraft:custom_data":{BracketPaid:7501}}}] unless data entity tester Inventory[{Slot:4b}].components."minecraft:damage" if data entity tester Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{BracketPaid:7502}}}] unless data entity tester Inventory[{Slot:-106b}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=10,dz=15] unless data entity tester Inventory[{Slot:2b}] if data entity tester Inventory[{Slot:5b,id:"create:wooden_bracket",count:2}] unless data entity tester Inventory[{Slot:5b}].components."minecraft:custom_data" unless data entity tester Inventory[{Slot:3b}] if data entity tester Inventory[{Slot:0b,id:"create:metal_bracket",count:1}] unless data entity tester Inventory[{Slot:0b}].components."minecraft:custom_data" unless data block 5 150 5 Bracket unless data block 10 150 5 Bracket unless data block 13 150 5 Bracket unless data entity tester Inventory[4] run say BracketPaidBothReturnedFinalCold
+await-cmd 30 following entity data: \[\{.*\}\]$ && data get entity tester Inventory
+await-cmd 30 following block data: \{.*\}$ && data get block 5 150 5
+await-cmd 30 ^create:shaft\[axis=x,waterlogged=false\] at 5 150 5 Speed=0 Stress=0 Capacity=0$ && kinetics 5 150 5
+await-cmd 30 following block data: \{.*\}$ && data get block 10 150 5
+await-cmd 30 ^create:shaft\[axis=x,waterlogged=false\] at 10 150 5 Speed=0 Stress=0 Capacity=0$ && kinetics 10 150 5
+await-cmd 30 following block data: \{.*\}$ && data get block 13 150 5
+await-cmd 30 ^create:shaft\[axis=y,waterlogged=false\] at 13 150 5 Speed=0 Stress=0 Capacity=0$ && kinetics 13 150 5
+await-cmd 45 ^Completed overworld game time 7501018: [0-9]+ tick\(s\)$ && tick query completed 7501018
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+stop

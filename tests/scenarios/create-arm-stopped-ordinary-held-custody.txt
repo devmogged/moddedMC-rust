@@ -1,0 +1,290 @@
+# -Seed 20270101
+# Real ordinary stopped Mechanical Arm retrieval: physical selected marked Arm arrangement, exact Depot input debit, real powered Arm holds marked stack before output, paid empty-hand merge/first-free return at same completed clock, immediate cold and no copy. No active, alternate hand, goggles, renderer or automatic output parity claim.
+mods target/mods/create.mmc
+start frozen
+await 30 moddedmc: loaded create
+cmd forceload add 0 0 15 15
+botstart tester
+await 30 \[bot\] joined as tester
+bot physics manual
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity tester UUID
+await-cmd 45 ^Completed overworld game time 7601001: [0-9]+ tick\(s\)$ && tick query completed 7601001
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd gamemode survival tester
+await-cmd 30 \bArmManualArena$ && execute if entity @a[name=tester,gamemode=survival] if loaded 8 149 8 if loaded 10 150 9 unless data entity tester Inventory[0] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=11,dz=15] run say ArmManualArena
+cmd fill 0 149 0 15 149 15 minecraft:smooth_stone
+cmd fill 0 150 0 15 159 15 minecraft:air
+cmd setblock 8 149 8 create:creative_motor[facing=up]
+cmd setblock 8 150 8 create:cogwheel[axis=y,waterlogged=false]
+cmd setblock 8 150 9 create:depot
+cmd setblock 10 150 9 create:depot
+cmd setblock 9 150 7 minecraft:redstone_block
+cmd tp tester 9.5 150.0 11.5 180 28
+await 15 \[bot\] teleported to .*
+bot expect pos 9.5 150 11.5 within 0.01
+await 8 ^\[bot\] expect pos ok .*$
+await-cmd 30 following entity data: \[9\.5d,\s*150(?:\.0)?d,\s*11\.5d\]$ && data get entity tester Pos
+cmd tick sprint 3t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7601002: [0-9]+ tick\(s\)$ && tick query completed 7601002
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 ^create:creative_motor\[facing=up\] at 8 149 8 Speed=0 Stress=[0-9.]+ Capacity=[0-9.]+$ && kinetics 8 149 8 0
+await-cmd 30 Replaced a slot on tester with \[Mechanical Arm\]$ && item replace entity tester hotbar.1 with create:mechanical_arm[minecraft:custom_data={ArmManual:7600}] 1
+await-cmd 30 Replaced a slot on tester with \[Stick\]$ && item replace entity tester hotbar.8 with minecraft:stick[minecraft:custom_data={ArmManual:7603}] 1
+bot hotbar 1
+await 8 ^\[bot\] did: hotbar 1$
+await-cmd 30 ^Test passed$ && execute if data entity tester {SelectedItemSlot:1}
+await-cmd 30 \bArmManualSetupOffer$ && execute if entity @a[name=tester,gamemode=survival] if data entity tester Inventory[{Slot:1b,id:"create:mechanical_arm",count:1,components:{"minecraft:custom_data":{ArmManual:7600}}}] if data entity tester Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{ArmManual:7603}}}] if block 9 150 8 minecraft:air unless data block 8 150 9 HeldItem unless data block 10 150 9 HeldItem unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=11,dz=15] run say ArmManualSetupOffer
+await-cmd 45 ^Completed overworld game time 7601003: [0-9]+ tick\(s\)$ && tick query completed 7601003
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+bot look-at 8.5 150.8125 9.5
+await 8 ^\[bot\] did: look-at
+bot use 8 150 9 up main 0.5 0.8125 0.5
+await 8 ^\[bot\] did: use
+await-cmd 30 \bArmManualInputSelected$ && execute if entity @a[name=tester,gamemode=survival] if data entity tester Inventory[{Slot:1b,id:"create:mechanical_arm",count:1,components:{"minecraft:custom_data":{ArmManual:7600}}}] if data entity tester Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{ArmManual:7603}}}] if block 9 150 8 minecraft:air unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=11,dz=15] if data entity tester Inventory[{Slot:1b}].components."minecraft:custom_data".CreateArm.points[{kind:"depot",pos:[8,150,9],take:1b}] unless data entity tester Inventory[{Slot:1b}].components."minecraft:custom_data".CreateArm.points[1] run say ArmManualInputSelected
+await-cmd 30 following entity data: \{kind:\s*"depot",\s*pos:\s*\[8,\s*150,\s*9\],\s*take:\s*1b\}$ && data get entity tester Inventory[{Slot:1b}].components."minecraft:custom_data".CreateArm.points[0]
+await-cmd 45 ^Completed overworld game time 7601004: [0-9]+ tick\(s\)$ && tick query completed 7601004
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+bot look-at 10.5 150.8125 9.5
+await 8 ^\[bot\] did: look-at
+bot use 10 150 9 up main 0.5 0.8125 0.5
+await 8 ^\[bot\] did: use
+await-cmd 30 \bArmManualOutputInitiallyInput$ && execute if entity @a[name=tester,gamemode=survival] if data entity tester Inventory[{Slot:1b,id:"create:mechanical_arm",count:1,components:{"minecraft:custom_data":{ArmManual:7600}}}] if data entity tester Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{ArmManual:7603}}}] if block 9 150 8 minecraft:air unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=11,dz=15] if data entity tester Inventory[{Slot:1b}].components."minecraft:custom_data".CreateArm.points[{kind:"depot",pos:[8,150,9],take:1b}] if data entity tester Inventory[{Slot:1b}].components."minecraft:custom_data".CreateArm.points[{kind:"depot",pos:[10,150,9],take:1b}] unless data entity tester Inventory[{Slot:1b}].components."minecraft:custom_data".CreateArm.points[2] run say ArmManualOutputInitiallyInput
+await-cmd 30 following entity data: \{kind:\s*"depot",\s*pos:\s*\[10,\s*150,\s*9\],\s*take:\s*1b\}$ && data get entity tester Inventory[{Slot:1b}].components."minecraft:custom_data".CreateArm.points[1]
+await-cmd 45 ^Completed overworld game time 7601005: [0-9]+ tick\(s\)$ && tick query completed 7601005
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+bot look-at 10.5 150.8125 9.5
+await 8 ^\[bot\] did: look-at
+bot use 10 150 9 up main 0.5 0.8125 0.5
+await 8 ^\[bot\] did: use
+await-cmd 30 \bArmManualRealConfiguredItem$ && execute if entity @a[name=tester,gamemode=survival] if data entity tester Inventory[{Slot:1b,id:"create:mechanical_arm",count:1,components:{"minecraft:custom_data":{ArmManual:7600}}}] if data entity tester Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{ArmManual:7603}}}] if data entity tester Inventory[{Slot:1b}].components."minecraft:custom_data".CreateArm.points[{kind:"depot",pos:[8,150,9],take:1b}] if data entity tester Inventory[{Slot:1b}].components."minecraft:custom_data".CreateArm.points[{kind:"depot",pos:[10,150,9],take:0b}] unless data entity tester Inventory[{Slot:1b}].components."minecraft:custom_data".CreateArm.points[2] if block 9 150 8 minecraft:air unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=11,dz=15] run say ArmManualRealConfiguredItem
+await-cmd 30 following entity data: \{kind:\s*"depot",\s*pos:\s*\[10,\s*150,\s*9\],\s*take:\s*0b\}$ && data get entity tester Inventory[{Slot:1b}].components."minecraft:custom_data".CreateArm.points[1]
+await-cmd 30 following entity data: \[\{.*\}\]$ && data get entity tester Inventory
+await-cmd 45 ^Completed overworld game time 7601006: [0-9]+ tick\(s\)$ && tick query completed 7601006
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+bot look-at 9.5 149.999 8.5
+await 8 ^\[bot\] did: look-at
+bot use 9 149 8 up main 0.5 0.999 0.5
+await 8 ^\[bot\] did: use
+cmd tick sprint 3t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7601007: [0-9]+ tick\(s\)$ && tick query completed 7601007
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 ^create:mechanical_arm\[ceiling=false\] at 9 150 8 Speed=0 Stress=[0-9.]+ Capacity=[0-9.]+$ && kinetics 9 150 8
+await-cmd 30 \bArmManualRealPaidArm$ && execute if entity @a[name=tester,gamemode=survival] if block 9 150 8 create:mechanical_arm[ceiling=false] if block 8 150 8 create:cogwheel[axis=y,waterlogged=false] if block 8 149 8 create:creative_motor[facing=up] if block 8 150 9 create:depot if block 10 150 9 create:depot if data block 9 150 8 Arm.InteractionPoints[{kind:"depot",pos:[-1,0,1],take:1b}] if data block 9 150 8 Arm.InteractionPoints[{kind:"depot",pos:[1,0,1],take:0b}] unless data block 9 150 8 Arm.InteractionPoints[2] if data entity tester Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{ArmManual:7603}}}] unless data entity tester Inventory[{Slot:1b}] unless data entity tester Inventory[{Slot:-106b}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=11,dz=15] if block 9 150 7 minecraft:redstone_block if data block 9 150 8 {Speed:0f} unless data block 8 150 9 HeldItem unless data block 10 150 9 HeldItem unless data block 9 150 8 Arm.HeldItem if data block 9 150 8 {Arm:{Phase:"SearchInputs",Mode:"RoundRobin",MovementProgress:1.0f}} unless data entity tester Inventory[{Slot:0b}] unless data entity tester Inventory[1] run say ArmManualRealPaidArm
+await-cmd 30 following block data: \{kind:\s*"depot",\s*pos:\s*\[-1,\s*0,\s*1\],\s*take:\s*1b\}$ && data get block 9 150 8 Arm.InteractionPoints[0]
+await-cmd 30 following block data: \{kind:\s*"depot",\s*pos:\s*\[1,\s*0,\s*1\],\s*take:\s*0b\}$ && data get block 9 150 8 Arm.InteractionPoints[1]
+await-cmd 30 following entity data: \[\{.*\}\]$ && data get entity tester Inventory
+await-cmd 30 following block data: \{.*\}$ && data get block 9 150 8
+await-cmd 30 following block data: \{.*\}$ && data get block 8 150 9
+await-cmd 30 following block data: \{.*\}$ && data get block 10 150 9
+await-cmd 30 Replaced a slot on tester with \[Amethyst Shard\]$ && item replace entity tester hotbar.2 with minecraft:amethyst_shard[minecraft:custom_data={ArmManual:7601}] 2
+await-cmd 30 Replaced a slot on tester with \[Amethyst Shard\]$ && item replace entity tester hotbar.5 with minecraft:amethyst_shard[minecraft:custom_data={ArmManual:7601}] 1
+await-cmd 30 \bArmManualFirstOffers$ && execute if entity @a[name=tester,gamemode=survival] if block 9 150 8 create:mechanical_arm[ceiling=false] if block 8 150 8 create:cogwheel[axis=y,waterlogged=false] if block 8 149 8 create:creative_motor[facing=up] if block 8 150 9 create:depot if block 10 150 9 create:depot if data block 9 150 8 Arm.InteractionPoints[{kind:"depot",pos:[-1,0,1],take:1b}] if data block 9 150 8 Arm.InteractionPoints[{kind:"depot",pos:[1,0,1],take:0b}] unless data block 9 150 8 Arm.InteractionPoints[2] if data entity tester Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{ArmManual:7603}}}] unless data entity tester Inventory[{Slot:1b}] unless data entity tester Inventory[{Slot:-106b}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=11,dz=15] if block 9 150 7 minecraft:redstone_block if data block 9 150 8 {Speed:0f} unless data block 8 150 9 HeldItem unless data block 10 150 9 HeldItem unless data block 9 150 8 Arm.HeldItem if data entity tester Inventory[{Slot:2b,id:"minecraft:amethyst_shard",count:2,components:{"minecraft:custom_data":{ArmManual:7601}}}] if data entity tester Inventory[{Slot:5b,id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{ArmManual:7601}}}] unless data entity tester Inventory[{Slot:0b}] unless data entity tester Inventory[3] run say ArmManualFirstOffers
+bot hotbar 2
+await 8 ^\[bot\] did: hotbar 2$
+await-cmd 30 ^Test passed$ && execute if data entity tester {SelectedItemSlot:2}
+await-cmd 45 ^Completed overworld game time 7601008: [0-9]+ tick\(s\)$ && tick query completed 7601008
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+bot look-at 8.5 150.8125 9.5
+await 8 ^\[bot\] did: look-at
+bot use 8 150 9 up main 0.5 0.8125 0.5
+await 8 ^\[bot\] did: use
+await-cmd 45 ^Completed overworld game time 7601009: [0-9]+ tick\(s\)$ && tick query completed 7601009
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 \bArmManualFirstDepotPaid$ && execute if entity @a[name=tester,gamemode=survival] if block 9 150 8 create:mechanical_arm[ceiling=false] if block 8 150 8 create:cogwheel[axis=y,waterlogged=false] if block 8 149 8 create:creative_motor[facing=up] if block 8 150 9 create:depot if block 10 150 9 create:depot if data block 9 150 8 Arm.InteractionPoints[{kind:"depot",pos:[-1,0,1],take:1b}] if data block 9 150 8 Arm.InteractionPoints[{kind:"depot",pos:[1,0,1],take:0b}] unless data block 9 150 8 Arm.InteractionPoints[2] if data entity tester Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{ArmManual:7603}}}] unless data entity tester Inventory[{Slot:1b}] unless data entity tester Inventory[{Slot:-106b}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=11,dz=15] if block 9 150 7 minecraft:redstone_block if data block 9 150 8 {Speed:0f} if data block 8 150 9 HeldItem.Item{id:"minecraft:amethyst_shard",count:2,components:{"minecraft:custom_data":{ArmManual:7601}}} unless data block 10 150 9 HeldItem unless data block 9 150 8 Arm.HeldItem unless data entity tester Inventory[{Slot:2b}] unless data entity tester Inventory[{Slot:0b}] run say ArmManualFirstDepotPaid
+await-cmd 30 following entity data: \[\{.*\}\]$ && data get entity tester Inventory
+await-cmd 30 following block data: \{.*\}$ && data get block 9 150 8
+await-cmd 30 following block data: \{.*\}$ && data get block 8 150 9
+await-cmd 30 following block data: \{.*\}$ && data get block 10 150 9
+cmd setblock 9 150 7 minecraft:air
+await-cmd 30 ^create:creative_motor\[facing=up\] at 8 149 8 Speed=256 Stress=[0-9.]+ Capacity=[0-9.]+$ && kinetics 8 149 8 256
+await-cmd 30 ^create:mechanical_arm\[ceiling=false\] at 9 150 8 Speed=-256 Stress=[0-9.]+ Capacity=[0-9.]+$ && kinetics 9 150 8
+await-cmd 45 ^Completed overworld game time 7601010: [0-9]+ tick\(s\)$ && tick query completed 7601010
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+cmd tick sprint 5t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7601011: [0-9]+ tick\(s\)$ && tick query completed 7601011
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 \bArmManualFirstPhysicallyCarried$ && execute if entity @a[name=tester,gamemode=survival] if block 9 150 8 create:mechanical_arm[ceiling=false] if data block 9 150 8 {Speed:-256f} if block 8 150 8 create:cogwheel[axis=y,waterlogged=false] if block 8 149 8 create:creative_motor[facing=up] if block 8 150 9 create:depot if block 10 150 9 create:depot if data block 9 150 8 Arm.InteractionPoints[{kind:"depot",pos:[-1,0,1],take:1b}] if data block 9 150 8 Arm.InteractionPoints[{kind:"depot",pos:[1,0,1],take:0b}] unless data block 9 150 8 Arm.InteractionPoints[2] if data entity tester Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{ArmManual:7603}}}] unless data entity tester Inventory[{Slot:1b}] unless data entity tester Inventory[{Slot:-106b}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=11,dz=15] if block 9 150 7 minecraft:air unless data block 8 150 9 HeldItem unless data block 10 150 9 HeldItem if data block 9 150 8 Arm.HeldItem{id:"minecraft:amethyst_shard",count:2,components:{"minecraft:custom_data":{ArmManual:7601}}} if data block 9 150 8 {Arm:{Phase:"SearchOutputs",Mode:"RoundRobin",MovementProgress:0.0f}} if data entity tester Inventory[{Slot:5b,id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{ArmManual:7601}}}] unless data entity tester Inventory[{Slot:0b}] unless data entity tester Inventory[{Slot:2b}] unless data entity tester Inventory[2] run say ArmManualFirstPhysicallyCarried
+await-cmd 30 following entity data: \[\{.*\}\]$ && data get entity tester Inventory
+await-cmd 30 following block data: \{.*\}$ && data get block 9 150 8
+await-cmd 30 following block data: \{.*\}$ && data get block 8 150 9
+await-cmd 30 following block data: \{.*\}$ && data get block 10 150 9
+cmd setblock 9 150 7 minecraft:redstone_block
+await-cmd 30 ^create:creative_motor\[facing=up\] at 8 149 8 Speed=0 Stress=[0-9.]+ Capacity=[0-9.]+$ && kinetics 8 149 8 0
+await-cmd 30 ^create:mechanical_arm\[ceiling=false\] at 9 150 8 Speed=0 Stress=[0-9.]+ Capacity=[0-9.]+$ && kinetics 9 150 8
+await-cmd 45 ^Completed overworld game time 7601012: [0-9]+ tick\(s\)$ && tick query completed 7601012
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 \bArmManualFirstHeldStopped$ && execute if entity @a[name=tester,gamemode=survival] if block 9 150 8 create:mechanical_arm[ceiling=false] if block 8 150 8 create:cogwheel[axis=y,waterlogged=false] if block 8 149 8 create:creative_motor[facing=up] if block 8 150 9 create:depot if block 10 150 9 create:depot if data block 9 150 8 Arm.InteractionPoints[{kind:"depot",pos:[-1,0,1],take:1b}] if data block 9 150 8 Arm.InteractionPoints[{kind:"depot",pos:[1,0,1],take:0b}] unless data block 9 150 8 Arm.InteractionPoints[2] if data entity tester Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{ArmManual:7603}}}] unless data entity tester Inventory[{Slot:1b}] unless data entity tester Inventory[{Slot:-106b}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=11,dz=15] if block 9 150 7 minecraft:redstone_block if data block 9 150 8 {Speed:0f} unless data block 8 150 9 HeldItem unless data block 10 150 9 HeldItem if data block 9 150 8 Arm.HeldItem{id:"minecraft:amethyst_shard",count:2,components:{"minecraft:custom_data":{ArmManual:7601}}} if data block 9 150 8 {Arm:{Phase:"SearchOutputs",Mode:"RoundRobin",MovementProgress:0.0f}} if data entity tester Inventory[{Slot:5b,id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{ArmManual:7601}}}] unless data entity tester Inventory[{Slot:0b}] unless data entity tester Inventory[{Slot:2b}] unless data entity tester Inventory[2] run say ArmManualFirstHeldStopped
+await-cmd 30 following entity data: \[\{.*\}\]$ && data get entity tester Inventory
+await-cmd 30 following block data: \{.*\}$ && data get block 9 150 8
+await-cmd 30 following block data: \{.*\}$ && data get block 8 150 9
+await-cmd 30 following block data: \{.*\}$ && data get block 10 150 9
+bot quit
+stop
+start frozen
+await 30 moddedmc: loaded create
+cmd forceload add 0 0 15 15
+botstart tester
+await 30 \[bot\] joined as tester
+bot physics manual
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity tester UUID
+await-cmd 45 ^Completed overworld game time 7601013: [0-9]+ tick\(s\)$ && tick query completed 7601013
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+cmd tp tester 9.5 150.0 11.5 180 28
+await 15 \[bot\] teleported to .*
+bot expect pos 9.5 150 11.5 within 0.01
+await 8 ^\[bot\] expect pos ok .*$
+await-cmd 30 following entity data: \[9\.5d,\s*150(?:\.0)?d,\s*11\.5d\]$ && data get entity tester Pos
+await-cmd 30 ^create:mechanical_arm\[ceiling=false\] at 9 150 8 Speed=0 Stress=[0-9.]+ Capacity=[0-9.]+$ && kinetics 9 150 8
+await-cmd 30 \bArmManualFirstHeldCold$ && execute if entity @a[name=tester,gamemode=survival] if block 9 150 8 create:mechanical_arm[ceiling=false] if block 8 150 8 create:cogwheel[axis=y,waterlogged=false] if block 8 149 8 create:creative_motor[facing=up] if block 8 150 9 create:depot if block 10 150 9 create:depot if data block 9 150 8 Arm.InteractionPoints[{kind:"depot",pos:[-1,0,1],take:1b}] if data block 9 150 8 Arm.InteractionPoints[{kind:"depot",pos:[1,0,1],take:0b}] unless data block 9 150 8 Arm.InteractionPoints[2] if data entity tester Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{ArmManual:7603}}}] unless data entity tester Inventory[{Slot:1b}] unless data entity tester Inventory[{Slot:-106b}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=11,dz=15] if block 9 150 7 minecraft:redstone_block if data block 9 150 8 {Speed:0f} unless data block 8 150 9 HeldItem unless data block 10 150 9 HeldItem if data block 9 150 8 Arm.HeldItem{id:"minecraft:amethyst_shard",count:2,components:{"minecraft:custom_data":{ArmManual:7601}}} if data block 9 150 8 {Arm:{Phase:"SearchOutputs",Mode:"RoundRobin",MovementProgress:0.0f}} if data entity tester Inventory[{Slot:5b,id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{ArmManual:7601}}}] unless data entity tester Inventory[{Slot:0b}] unless data entity tester Inventory[{Slot:2b}] unless data entity tester Inventory[2] run say ArmManualFirstHeldCold
+await-cmd 30 following block data: \{kind:\s*"depot",\s*pos:\s*\[-1,\s*0,\s*1\],\s*take:\s*1b\}$ && data get block 9 150 8 Arm.InteractionPoints[0]
+await-cmd 30 following block data: \{kind:\s*"depot",\s*pos:\s*\[1,\s*0,\s*1\],\s*take:\s*0b\}$ && data get block 9 150 8 Arm.InteractionPoints[1]
+await-cmd 30 following entity data: \[\{.*\}\]$ && data get entity tester Inventory
+await-cmd 30 following block data: \{.*\}$ && data get block 9 150 8
+await-cmd 30 following block data: \{.*\}$ && data get block 8 150 9
+await-cmd 30 following block data: \{.*\}$ && data get block 10 150 9
+cmd tick sprint 1t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7601014: [0-9]+ tick\(s\)$ && tick query completed 7601014
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 ^create:mechanical_arm\[ceiling=false\] at 9 150 8 Speed=0 Stress=[0-9.]+ Capacity=[0-9.]+$ && kinetics 9 150 8
+bot hotbar 0
+await 8 ^\[bot\] did: hotbar 0$
+await-cmd 30 ^Test passed$ && execute if data entity tester {SelectedItemSlot:0}
+await-cmd 45 ^Completed overworld game time 7601015: [0-9]+ tick\(s\)$ && tick query completed 7601015
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+bot look-at 9.5 150.875 8.5
+await 8 ^\[bot\] did: look-at
+bot use 9 150 8 up main 0.5 0.875 0.5
+await 8 ^\[bot\] did: use
+await-cmd 45 ^Completed overworld game time 7601016: [0-9]+ tick\(s\)$ && tick query completed 7601016
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 \bArmManualFirstMergePaid$ && execute if entity @a[name=tester,gamemode=survival] if block 9 150 8 create:mechanical_arm[ceiling=false] if block 8 150 8 create:cogwheel[axis=y,waterlogged=false] if block 8 149 8 create:creative_motor[facing=up] if block 8 150 9 create:depot if block 10 150 9 create:depot if data block 9 150 8 Arm.InteractionPoints[{kind:"depot",pos:[-1,0,1],take:1b}] if data block 9 150 8 Arm.InteractionPoints[{kind:"depot",pos:[1,0,1],take:0b}] unless data block 9 150 8 Arm.InteractionPoints[2] if data entity tester Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{ArmManual:7603}}}] unless data entity tester Inventory[{Slot:1b}] unless data entity tester Inventory[{Slot:-106b}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=11,dz=15] if block 9 150 7 minecraft:redstone_block if data block 9 150 8 {Speed:0f} unless data block 8 150 9 HeldItem unless data block 10 150 9 HeldItem unless data block 9 150 8 Arm.HeldItem if data block 9 150 8 {Arm:{Phase:"SearchInputs",Mode:"RoundRobin",MovementProgress:0.0f}} unless data block 9 150 8 Arm.TargetPointIndex if data entity tester Inventory[{Slot:5b,id:"minecraft:amethyst_shard",count:3,components:{"minecraft:custom_data":{ArmManual:7601}}}] unless data entity tester Inventory[{Slot:0b}] unless data entity tester Inventory[{Slot:2b}] unless data entity tester Inventory[2] run say ArmManualFirstMergePaid
+await-cmd 30 Found 3 matching item\(s\) on player tester$ && clear tester minecraft:amethyst_shard 0
+await-cmd 30 following entity data: \[\{.*\}\]$ && data get entity tester Inventory
+await-cmd 30 following block data: \{.*\}$ && data get block 9 150 8
+await-cmd 30 following block data: \{.*\}$ && data get block 8 150 9
+await-cmd 30 following block data: \{.*\}$ && data get block 10 150 9
+bot quit
+stop
+start frozen
+await 30 moddedmc: loaded create
+cmd forceload add 0 0 15 15
+botstart tester
+await 30 \[bot\] joined as tester
+bot physics manual
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity tester UUID
+await-cmd 45 ^Completed overworld game time 7601017: [0-9]+ tick\(s\)$ && tick query completed 7601017
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+cmd tp tester 9.5 150.0 11.5 180 28
+await 15 \[bot\] teleported to .*
+bot expect pos 9.5 150 11.5 within 0.01
+await 8 ^\[bot\] expect pos ok .*$
+await-cmd 30 following entity data: \[9\.5d,\s*150(?:\.0)?d,\s*11\.5d\]$ && data get entity tester Pos
+await-cmd 30 ^create:mechanical_arm\[ceiling=false\] at 9 150 8 Speed=0 Stress=[0-9.]+ Capacity=[0-9.]+$ && kinetics 9 150 8
+await-cmd 30 \bArmManualFirstReturnedCold$ && execute if entity @a[name=tester,gamemode=survival] if block 9 150 8 create:mechanical_arm[ceiling=false] if block 8 150 8 create:cogwheel[axis=y,waterlogged=false] if block 8 149 8 create:creative_motor[facing=up] if block 8 150 9 create:depot if block 10 150 9 create:depot if data block 9 150 8 Arm.InteractionPoints[{kind:"depot",pos:[-1,0,1],take:1b}] if data block 9 150 8 Arm.InteractionPoints[{kind:"depot",pos:[1,0,1],take:0b}] unless data block 9 150 8 Arm.InteractionPoints[2] if data entity tester Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{ArmManual:7603}}}] unless data entity tester Inventory[{Slot:1b}] unless data entity tester Inventory[{Slot:-106b}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=11,dz=15] if block 9 150 7 minecraft:redstone_block if data block 9 150 8 {Speed:0f} unless data block 8 150 9 HeldItem unless data block 10 150 9 HeldItem unless data block 9 150 8 Arm.HeldItem if data block 9 150 8 {Arm:{Phase:"SearchInputs",Mode:"RoundRobin",MovementProgress:0.0f}} unless data block 9 150 8 Arm.TargetPointIndex if data entity tester Inventory[{Slot:5b,id:"minecraft:amethyst_shard",count:3,components:{"minecraft:custom_data":{ArmManual:7601}}}] unless data entity tester Inventory[{Slot:0b}] unless data entity tester Inventory[{Slot:2b}] unless data entity tester Inventory[2] run say ArmManualFirstReturnedCold
+await-cmd 30 following entity data: \[\{.*\}\]$ && data get entity tester Inventory
+await-cmd 30 following block data: \{.*\}$ && data get block 9 150 8
+await-cmd 30 following block data: \{.*\}$ && data get block 8 150 9
+await-cmd 30 following block data: \{.*\}$ && data get block 10 150 9
+await-cmd 30 ^create:creative_motor\[facing=up\] at 8 149 8 Speed=256 Stress=[0-9.]+ Capacity=[0-9.]+$ && kinetics 8 149 8 256
+await-cmd 30 ^create:mechanical_arm\[ceiling=false\] at 9 150 8 Speed=-256 Stress=[0-9.]+ Capacity=[0-9.]+$ && kinetics 9 150 8
+cmd tick sprint 4t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7601018: [0-9]+ tick\(s\)$ && tick query completed 7601018
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 \bArmManualSecondReady$ && execute if entity @a[name=tester,gamemode=survival] if block 9 150 8 create:mechanical_arm[ceiling=false] if data block 9 150 8 {Speed:-256f} if block 8 150 8 create:cogwheel[axis=y,waterlogged=false] if block 8 149 8 create:creative_motor[facing=up] if block 8 150 9 create:depot if block 10 150 9 create:depot if data block 9 150 8 Arm.InteractionPoints[{kind:"depot",pos:[-1,0,1],take:1b}] if data block 9 150 8 Arm.InteractionPoints[{kind:"depot",pos:[1,0,1],take:0b}] unless data block 9 150 8 Arm.InteractionPoints[2] if data entity tester Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{ArmManual:7603}}}] unless data entity tester Inventory[{Slot:1b}] unless data entity tester Inventory[{Slot:-106b}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=11,dz=15] if block 9 150 7 minecraft:redstone_block unless data block 8 150 9 HeldItem unless data block 10 150 9 HeldItem unless data block 9 150 8 Arm.HeldItem if data block 9 150 8 {Arm:{Phase:"SearchInputs",Mode:"RoundRobin",MovementProgress:1.0f}} if data entity tester Inventory[{Slot:5b,id:"minecraft:amethyst_shard",count:3,components:{"minecraft:custom_data":{ArmManual:7601}}}] unless data entity tester Inventory[{Slot:0b}] run say ArmManualSecondReady
+await-cmd 30 ^create:creative_motor\[facing=up\] at 8 149 8 Speed=0 Stress=[0-9.]+ Capacity=[0-9.]+$ && kinetics 8 149 8 0
+await-cmd 30 ^create:mechanical_arm\[ceiling=false\] at 9 150 8 Speed=0 Stress=[0-9.]+ Capacity=[0-9.]+$ && kinetics 9 150 8
+await-cmd 30 Replaced a slot on tester with \[Copper Ingot\]$ && item replace entity tester hotbar.3 with minecraft:copper_ingot[minecraft:custom_data={ArmManual:7602}] 1
+await-cmd 30 \bArmManualSecondOffer$ && execute if entity @a[name=tester,gamemode=survival] if block 9 150 8 create:mechanical_arm[ceiling=false] if block 8 150 8 create:cogwheel[axis=y,waterlogged=false] if block 8 149 8 create:creative_motor[facing=up] if block 8 150 9 create:depot if block 10 150 9 create:depot if data block 9 150 8 Arm.InteractionPoints[{kind:"depot",pos:[-1,0,1],take:1b}] if data block 9 150 8 Arm.InteractionPoints[{kind:"depot",pos:[1,0,1],take:0b}] unless data block 9 150 8 Arm.InteractionPoints[2] if data entity tester Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{ArmManual:7603}}}] unless data entity tester Inventory[{Slot:1b}] unless data entity tester Inventory[{Slot:-106b}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=11,dz=15] if block 9 150 7 minecraft:redstone_block if data block 9 150 8 {Speed:0f} unless data block 8 150 9 HeldItem unless data block 10 150 9 HeldItem unless data block 9 150 8 Arm.HeldItem if data entity tester Inventory[{Slot:5b,id:"minecraft:amethyst_shard",count:3,components:{"minecraft:custom_data":{ArmManual:7601}}}] if data entity tester Inventory[{Slot:3b,id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{ArmManual:7602}}}] unless data entity tester Inventory[{Slot:0b}] unless data entity tester Inventory[3] run say ArmManualSecondOffer
+bot hotbar 3
+await 8 ^\[bot\] did: hotbar 3$
+await-cmd 30 ^Test passed$ && execute if data entity tester {SelectedItemSlot:3}
+await-cmd 45 ^Completed overworld game time 7601019: [0-9]+ tick\(s\)$ && tick query completed 7601019
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+bot look-at 8.5 150.8125 9.5
+await 8 ^\[bot\] did: look-at
+bot use 8 150 9 up main 0.5 0.8125 0.5
+await 8 ^\[bot\] did: use
+await-cmd 45 ^Completed overworld game time 7601020: [0-9]+ tick\(s\)$ && tick query completed 7601020
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 \bArmManualSecondDepotPaid$ && execute if entity @a[name=tester,gamemode=survival] if block 9 150 8 create:mechanical_arm[ceiling=false] if block 8 150 8 create:cogwheel[axis=y,waterlogged=false] if block 8 149 8 create:creative_motor[facing=up] if block 8 150 9 create:depot if block 10 150 9 create:depot if data block 9 150 8 Arm.InteractionPoints[{kind:"depot",pos:[-1,0,1],take:1b}] if data block 9 150 8 Arm.InteractionPoints[{kind:"depot",pos:[1,0,1],take:0b}] unless data block 9 150 8 Arm.InteractionPoints[2] if data entity tester Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{ArmManual:7603}}}] unless data entity tester Inventory[{Slot:1b}] unless data entity tester Inventory[{Slot:-106b}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=11,dz=15] if block 9 150 7 minecraft:redstone_block if data block 9 150 8 {Speed:0f} if data block 8 150 9 HeldItem.Item{id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{ArmManual:7602}}} unless data block 10 150 9 HeldItem unless data block 9 150 8 Arm.HeldItem unless data entity tester Inventory[{Slot:3b}] unless data entity tester Inventory[{Slot:0b}] run say ArmManualSecondDepotPaid
+await-cmd 30 following entity data: \[\{.*\}\]$ && data get entity tester Inventory
+await-cmd 30 following block data: \{.*\}$ && data get block 9 150 8
+await-cmd 30 following block data: \{.*\}$ && data get block 8 150 9
+await-cmd 30 following block data: \{.*\}$ && data get block 10 150 9
+cmd setblock 9 150 7 minecraft:air
+await-cmd 30 ^create:creative_motor\[facing=up\] at 8 149 8 Speed=256 Stress=[0-9.]+ Capacity=[0-9.]+$ && kinetics 8 149 8 256
+await-cmd 30 ^create:mechanical_arm\[ceiling=false\] at 9 150 8 Speed=-256 Stress=[0-9.]+ Capacity=[0-9.]+$ && kinetics 9 150 8
+await-cmd 45 ^Completed overworld game time 7601021: [0-9]+ tick\(s\)$ && tick query completed 7601021
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+cmd tick sprint 5t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7601022: [0-9]+ tick\(s\)$ && tick query completed 7601022
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 \bArmManualSecondPhysicallyCarried$ && execute if entity @a[name=tester,gamemode=survival] if block 9 150 8 create:mechanical_arm[ceiling=false] if data block 9 150 8 {Speed:-256f} if block 8 150 8 create:cogwheel[axis=y,waterlogged=false] if block 8 149 8 create:creative_motor[facing=up] if block 8 150 9 create:depot if block 10 150 9 create:depot if data block 9 150 8 Arm.InteractionPoints[{kind:"depot",pos:[-1,0,1],take:1b}] if data block 9 150 8 Arm.InteractionPoints[{kind:"depot",pos:[1,0,1],take:0b}] unless data block 9 150 8 Arm.InteractionPoints[2] if data entity tester Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{ArmManual:7603}}}] unless data entity tester Inventory[{Slot:1b}] unless data entity tester Inventory[{Slot:-106b}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=11,dz=15] if block 9 150 7 minecraft:air unless data block 8 150 9 HeldItem unless data block 10 150 9 HeldItem if data block 9 150 8 Arm.HeldItem{id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{ArmManual:7602}}} if data block 9 150 8 {Arm:{Phase:"SearchOutputs",Mode:"RoundRobin",MovementProgress:0.0f}} if data entity tester Inventory[{Slot:5b,id:"minecraft:amethyst_shard",count:3,components:{"minecraft:custom_data":{ArmManual:7601}}}] unless data entity tester Inventory[{Slot:0b}] unless data entity tester Inventory[{Slot:3b}] unless data entity tester Inventory[2] run say ArmManualSecondPhysicallyCarried
+await-cmd 30 following entity data: \[\{.*\}\]$ && data get entity tester Inventory
+await-cmd 30 following block data: \{.*\}$ && data get block 9 150 8
+await-cmd 30 following block data: \{.*\}$ && data get block 8 150 9
+await-cmd 30 following block data: \{.*\}$ && data get block 10 150 9
+cmd setblock 9 150 7 minecraft:redstone_block
+await-cmd 30 ^create:creative_motor\[facing=up\] at 8 149 8 Speed=0 Stress=[0-9.]+ Capacity=[0-9.]+$ && kinetics 8 149 8 0
+await-cmd 30 ^create:mechanical_arm\[ceiling=false\] at 9 150 8 Speed=0 Stress=[0-9.]+ Capacity=[0-9.]+$ && kinetics 9 150 8
+await-cmd 45 ^Completed overworld game time 7601023: [0-9]+ tick\(s\)$ && tick query completed 7601023
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 \bArmManualSecondStopped$ && execute if entity @a[name=tester,gamemode=survival] if block 9 150 8 create:mechanical_arm[ceiling=false] if block 8 150 8 create:cogwheel[axis=y,waterlogged=false] if block 8 149 8 create:creative_motor[facing=up] if block 8 150 9 create:depot if block 10 150 9 create:depot if data block 9 150 8 Arm.InteractionPoints[{kind:"depot",pos:[-1,0,1],take:1b}] if data block 9 150 8 Arm.InteractionPoints[{kind:"depot",pos:[1,0,1],take:0b}] unless data block 9 150 8 Arm.InteractionPoints[2] if data entity tester Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{ArmManual:7603}}}] unless data entity tester Inventory[{Slot:1b}] unless data entity tester Inventory[{Slot:-106b}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=11,dz=15] if block 9 150 7 minecraft:redstone_block if data block 9 150 8 {Speed:0f} unless data block 8 150 9 HeldItem unless data block 10 150 9 HeldItem if data block 9 150 8 Arm.HeldItem{id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{ArmManual:7602}}} if data block 9 150 8 {Arm:{Phase:"SearchOutputs",Mode:"RoundRobin",MovementProgress:0.0f}} if data entity tester Inventory[{Slot:5b,id:"minecraft:amethyst_shard",count:3,components:{"minecraft:custom_data":{ArmManual:7601}}}] unless data entity tester Inventory[{Slot:0b}] unless data entity tester Inventory[{Slot:3b}] unless data entity tester Inventory[2] run say ArmManualSecondStopped
+await-cmd 30 following entity data: \[\{.*\}\]$ && data get entity tester Inventory
+await-cmd 30 following block data: \{.*\}$ && data get block 9 150 8
+await-cmd 30 following block data: \{.*\}$ && data get block 8 150 9
+await-cmd 30 following block data: \{.*\}$ && data get block 10 150 9
+bot hotbar 0
+await 8 ^\[bot\] did: hotbar 0$
+await-cmd 30 ^Test passed$ && execute if data entity tester {SelectedItemSlot:0}
+await-cmd 45 ^Completed overworld game time 7601024: [0-9]+ tick\(s\)$ && tick query completed 7601024
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+bot look-at 9.5 150.875 8.5
+await 8 ^\[bot\] did: look-at
+bot use 9 150 8 up main 0.5 0.875 0.5
+await 8 ^\[bot\] did: use
+await-cmd 45 ^Completed overworld game time 7601025: [0-9]+ tick\(s\)$ && tick query completed 7601025
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 \bArmManualSecondFirstFreePaid$ && execute if entity @a[name=tester,gamemode=survival] if block 9 150 8 create:mechanical_arm[ceiling=false] if block 8 150 8 create:cogwheel[axis=y,waterlogged=false] if block 8 149 8 create:creative_motor[facing=up] if block 8 150 9 create:depot if block 10 150 9 create:depot if data block 9 150 8 Arm.InteractionPoints[{kind:"depot",pos:[-1,0,1],take:1b}] if data block 9 150 8 Arm.InteractionPoints[{kind:"depot",pos:[1,0,1],take:0b}] unless data block 9 150 8 Arm.InteractionPoints[2] if data entity tester Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{ArmManual:7603}}}] unless data entity tester Inventory[{Slot:1b}] unless data entity tester Inventory[{Slot:-106b}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=11,dz=15] if block 9 150 7 minecraft:redstone_block if data block 9 150 8 {Speed:0f} unless data block 8 150 9 HeldItem unless data block 10 150 9 HeldItem unless data block 9 150 8 Arm.HeldItem if data block 9 150 8 {Arm:{Phase:"SearchInputs",Mode:"RoundRobin",MovementProgress:0.0f}} unless data block 9 150 8 Arm.TargetPointIndex if data entity tester Inventory[{Slot:5b,id:"minecraft:amethyst_shard",count:3,components:{"minecraft:custom_data":{ArmManual:7601}}}] if data entity tester Inventory[{Slot:0b,id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{ArmManual:7602}}}] unless data entity tester Inventory[{Slot:2b}] unless data entity tester Inventory[{Slot:3b}] unless data entity tester Inventory[3] run say ArmManualSecondFirstFreePaid
+await-cmd 30 following entity data: \[\{.*\}\]$ && data get entity tester Inventory
+await-cmd 30 following block data: \{.*\}$ && data get block 9 150 8
+await-cmd 30 following block data: \{.*\}$ && data get block 8 150 9
+await-cmd 30 following block data: \{.*\}$ && data get block 10 150 9
+bot quit
+stop
+start frozen
+await 30 moddedmc: loaded create
+cmd forceload add 0 0 15 15
+botstart tester
+await 30 \[bot\] joined as tester
+bot physics manual
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity tester UUID
+await-cmd 45 ^Completed overworld game time 7601026: [0-9]+ tick\(s\)$ && tick query completed 7601026
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+cmd tp tester 9.5 150.0 11.5 180 28
+await 15 \[bot\] teleported to .*
+bot expect pos 9.5 150 11.5 within 0.01
+await 8 ^\[bot\] expect pos ok .*$
+await-cmd 30 following entity data: \[9\.5d,\s*150(?:\.0)?d,\s*11\.5d\]$ && data get entity tester Pos
+await-cmd 30 ^create:mechanical_arm\[ceiling=false\] at 9 150 8 Speed=0 Stress=[0-9.]+ Capacity=[0-9.]+$ && kinetics 9 150 8
+await-cmd 30 \bArmManualBothReturnedFinalCold$ && execute if entity @a[name=tester,gamemode=survival] if block 9 150 8 create:mechanical_arm[ceiling=false] if block 8 150 8 create:cogwheel[axis=y,waterlogged=false] if block 8 149 8 create:creative_motor[facing=up] if block 8 150 9 create:depot if block 10 150 9 create:depot if data block 9 150 8 Arm.InteractionPoints[{kind:"depot",pos:[-1,0,1],take:1b}] if data block 9 150 8 Arm.InteractionPoints[{kind:"depot",pos:[1,0,1],take:0b}] unless data block 9 150 8 Arm.InteractionPoints[2] if data entity tester Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{ArmManual:7603}}}] unless data entity tester Inventory[{Slot:1b}] unless data entity tester Inventory[{Slot:-106b}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=11,dz=15] if block 9 150 7 minecraft:redstone_block if data block 9 150 8 {Speed:0f} unless data block 8 150 9 HeldItem unless data block 10 150 9 HeldItem unless data block 9 150 8 Arm.HeldItem if data block 9 150 8 {Arm:{Phase:"SearchInputs",Mode:"RoundRobin",MovementProgress:0.0f}} unless data block 9 150 8 Arm.TargetPointIndex if data entity tester Inventory[{Slot:5b,id:"minecraft:amethyst_shard",count:3,components:{"minecraft:custom_data":{ArmManual:7601}}}] if data entity tester Inventory[{Slot:0b,id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{ArmManual:7602}}}] unless data entity tester Inventory[{Slot:2b}] unless data entity tester Inventory[{Slot:3b}] unless data entity tester Inventory[3] run say ArmManualBothReturnedFinalCold
+await-cmd 30 Found 3 matching item\(s\) on player tester$ && clear tester minecraft:amethyst_shard 0
+await-cmd 30 Found 1 matching item\(s\) on player tester$ && clear tester minecraft:copper_ingot 0
+await-cmd 30 following block data: \{kind:\s*"depot",\s*pos:\s*\[-1,\s*0,\s*1\],\s*take:\s*1b\}$ && data get block 9 150 8 Arm.InteractionPoints[0]
+await-cmd 30 following block data: \{kind:\s*"depot",\s*pos:\s*\[1,\s*0,\s*1\],\s*take:\s*0b\}$ && data get block 9 150 8 Arm.InteractionPoints[1]
+await-cmd 30 following entity data: \[\{.*\}\]$ && data get entity tester Inventory
+await-cmd 30 following block data: \{.*\}$ && data get block 9 150 8
+await-cmd 30 following block data: \{.*\}$ && data get block 8 150 9
+await-cmd 30 following block data: \{.*\}$ && data get block 10 150 9
+await-cmd 45 ^Completed overworld game time 7601027: [0-9]+ tick\(s\)$ && tick query completed 7601027
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+bot quit
+stop

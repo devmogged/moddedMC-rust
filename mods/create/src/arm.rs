@@ -944,13 +944,93 @@ fn extract(
     )
 }
 
+/// The clean stopped Arm and the complete saved subcompound must describe
+/// the identical owned stack and phase. Keep every other block field and
+/// every unrelated Arm field; reset exactly the existing manual-use phase.
+fn ordinary_manual_image(
+    mut fields: HashMap<String, Value>,
+    live: &Arm,
+) -> Option<(Arm, Vec<u8>)> {
+    if !matches!(live.phase, Phase::SearchOutputs | Phase::MoveToOutput)
+        || live.held_item.is_none()
+        || fields.get("Arm") != Some(&fastnbt::to_value(live).ok()?)
+        || fields.get("Speed") != Some(&Value::Float(0.0))
+    {
+        return None;
+    }
+    let mut next = live.clone();
+    next.held_item = None;
+    next.phase(Phase::SearchInputs, None);
+    fields.insert("Arm".into(), fastnbt::to_value(&next).ok()?);
+    Some((next, fastnbt::to_bytes(&fields).ok()?))
+}
+
+fn ordinary_manual_take(context: &UseBlock<'_>, arm: &mut Arm) -> BlockUseResult {
+    // The staging guard is still live during useItemOn, even for an empty
+    // physical hand. Ask for useWithoutItem before using the existing
+    // durable give+cell operation, which expressly rejects a staged hand.
+    if context.with_item {
+        return BlockUseResult::TryEmptyHand;
+    }
+    let Some(player) = context.player else {
+        return BlockUseResult::Consume;
+    };
+    if crate::manual_machine_pickup::selected_empty(player) != Some(true) {
+        return BlockUseResult::Consume;
+    }
+    let world = context.world;
+    let pos = context.position;
+    let Some(expected) = world.entity_snapshot(pos) else {
+        return BlockUseResult::Consume;
+    };
+    if expected.state != context.state {
+        return BlockUseResult::Consume;
+    }
+    let Ok(fields) = fastnbt::from_bytes::<HashMap<String, Value>>(&expected.nbt) else {
+        return BlockUseResult::Consume;
+    };
+    let Some((next, replacement)) = ordinary_manual_image(fields, arm) else {
+        return BlockUseResult::Consume;
+    };
+    if !arm.held_item.as_ref().is_some_and(|item| {
+        crate::manual_machine_pickup::give(world, pos, player, &expected, &replacement, item)
+    }) {
+        // Native Fail permits the old item route. This selected decline
+        // must consume the action with no separate give, debit or reset.
+        return BlockUseResult::Consume;
+    }
+    *arm = next;
+    BlockUseResult::Success
+}
+
 pub(crate) fn use_block(context: &UseBlock<'_>, kinetics: &mut Kinetics) -> BlockUseResult {
     let Some(be) = kinetics.get_mut(context.position) else {
         return BlockUseResult::TryEmptyHand;
     };
+    let ordinary = context.main_hand
+        && !context.creative
+        && !context.sneaking
+        && !be.dirty
+        && be.speed == 0.0
+        && crate::states().and_then(|states| states.kind(context.state)) == Some(be.kind)
+        && matches!(be.kind, Kind::Arm(_))
+        && context.stack.count() == 0
+        && context.player.is_some_and(|player| {
+            player.may_build()
+                && player.player_inventory_item(40).is_none()
+                && player.player_selected_slot().is_some_and(|slot| {
+                    slot < 9 && player.player_inventory_item(slot).is_none()
+                })
+        });
     let Some(arm) = be.arm.as_mut() else {
         return BlockUseResult::TryEmptyHand;
     };
+    if ordinary
+        && matches!(arm.phase, Phase::SearchOutputs | Phase::MoveToOutput)
+        && arm.held_item.is_some()
+    {
+        return ordinary_manual_take(context, arm);
+    }
     let item = context
         .stack
         .read()
@@ -1045,6 +1125,50 @@ mod tests {
         assert!(in_range([6, 0, 0], config.mechanical_arm_range));
         assert!(!in_range([8, 0, 0], config.mechanical_arm_range));
         assert!(!in_range([i32::MIN, i32::MAX, 1024], i32::MAX));
+    }
+
+    #[test]
+    fn ordinary_stopped_arm_returns_only_its_exact_saved_marked_stack() {
+        let item = fastnbt::nbt!({
+            "id": "minecraft:amethyst_shard", "count": 2i32,
+            "components": {"minecraft:custom_data": {"ArmManual": 7601i32}}
+        });
+        let live = Arm {
+            phase: Phase::MoveToOutput,
+            held_item: Some(item.clone()),
+            movement_progress: 0.25,
+            target_point_index: Some(1),
+            last_input: Some(0),
+            last_output: Some(1),
+            ..Arm::default()
+        };
+        let fields = HashMap::from([
+            ("Arm".into(), fastnbt::to_value(&live).unwrap()),
+            ("Speed".into(), Value::Float(0.0)),
+            ("Unknown".into(), Value::Int(73)),
+        ]);
+        let (next, replacement) = ordinary_manual_image(fields.clone(), &live).unwrap();
+        assert_eq!(next.phase, Phase::SearchInputs);
+        assert_eq!(next.movement_progress, 0.0);
+        assert_eq!(next.last_input, live.last_input);
+        assert_eq!(next.last_output, live.last_output);
+        assert_eq!(next.mode, live.mode);
+        assert_eq!(next.held_item, None);
+        assert_eq!(next.target_point_index, None);
+        assert_eq!(live.target_point_index, Some(1));
+        assert_eq!(live.held_item, Some(item));
+        let mut expected = fields.clone();
+        expected.insert("Arm".into(), fastnbt::to_value(&next).unwrap());
+        assert_eq!(
+            fastnbt::from_bytes::<HashMap<String, Value>>(&replacement).unwrap(),
+            expected
+        );
+        let mut moving = fields.clone();
+        moving.insert("Speed".into(), Value::Float(1.0));
+        assert!(ordinary_manual_image(moving, &live).is_none());
+        let mut wrong = fields;
+        wrong.insert("Arm".into(), fastnbt::to_value(Arm::default()).unwrap());
+        assert!(ordinary_manual_image(wrong, &live).is_none());
     }
 
     #[test]

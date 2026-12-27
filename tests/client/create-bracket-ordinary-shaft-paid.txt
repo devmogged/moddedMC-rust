@@ -1,0 +1,269 @@
+# packages: create.mmc
+# Ordinary stopped plain Shaft first bracket attachment and Wrench return. Real selected singleton plain bracket debit, paid merge before empty main slot, distinct first-free return, exact saved attachment and marked Wrench/payer controls through four normal cold lifecycles. The unrelated unbracketed ordinary Wrench rotation remains on its original route. No active, replacement, offhand, creative, overflow or renderer claim.
+seed 20261231
+area 0 145 0 15 159 15
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd forceload add 0 0 15 15
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd gamemode survival TestClient
+cmd execute if entity @a[name=TestClient,gamemode=survival] if loaded 5 150 5 if loaded 10 150 5 if loaded 13 150 5 unless data entity TestClient Inventory[0] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=10,dz=15] run say BracketPaidArena
+expect \bBracketPaidArena$
+cmd fill 0 149 0 15 149 15 minecraft:smooth_stone
+cmd fill 0 150 0 15 159 15 minecraft:air
+cmd setblock 5 150 5 create:shaft[axis=x,waterlogged=false]
+cmd setblock 10 150 5 create:shaft[axis=x,waterlogged=false]
+cmd setblock 13 150 5 create:shaft[axis=x,waterlogged=false]
+cmd tp TestClient 5.5 150.0 3.5 0 32
+client wait_position {"pos":[5.5,150,3.5],"tolerance":0.2}
+client wait_chunks
+cmd data get entity TestClient Pos
+expect following entity data: \[5\.5d,\s*150(?:\.0)?d,\s*3\.5d\]$
+tick 3
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd kinetics 5 150 5
+expect ^create:shaft\[axis=x,waterlogged=false\] at 5 150 5 Speed=0 Stress=0 Capacity=0$
+cmd data get block 5 150 5
+expect following block data: \{.*\}$
+cmd kinetics 10 150 5
+expect ^create:shaft\[axis=x,waterlogged=false\] at 10 150 5 Speed=0 Stress=0 Capacity=0$
+cmd data get block 10 150 5
+expect following block data: \{.*\}$
+cmd kinetics 13 150 5
+expect ^create:shaft\[axis=x,waterlogged=false\] at 13 150 5 Speed=0 Stress=0 Capacity=0$
+cmd data get block 13 150 5
+expect following block data: \{.*\}$
+cmd item replace entity TestClient hotbar.2 with create:wooden_bracket 1
+expect Replaced a slot on TestClient with \[Wooden Bracket\]$
+cmd item replace entity TestClient hotbar.5 with create:wooden_bracket 1
+expect Replaced a slot on TestClient with \[Wooden Bracket\]$
+cmd item replace entity TestClient hotbar.3 with create:metal_bracket 1
+expect Replaced a slot on TestClient with \[Metal Bracket\]$
+cmd item replace entity TestClient hotbar.4 with create:wrench[minecraft:custom_data={BracketPaid:7501}] 1
+expect Replaced a slot on TestClient with \[Wrench\]$
+cmd item replace entity TestClient hotbar.8 with minecraft:stick[minecraft:custom_data={BracketPaid:7502}] 1
+expect Replaced a slot on TestClient with \[Stick\]$
+cmd execute if entity @a[name=TestClient,gamemode=survival] if block 5 150 5 create:shaft[axis=x,waterlogged=false] if block 10 150 5 create:shaft[axis=x,waterlogged=false] if block 13 150 5 create:shaft[axis=x,waterlogged=false] if data entity TestClient Inventory[{Slot:4b,id:"create:wrench",count:1,components:{"minecraft:custom_data":{BracketPaid:7501}}}] unless data entity TestClient Inventory[{Slot:4b}].components."minecraft:damage" if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{BracketPaid:7502}}}] unless data entity TestClient Inventory[{Slot:-106b}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=10,dz=15] if data entity TestClient Inventory[{Slot:2b,id:"create:wooden_bracket",count:1}] unless data entity TestClient Inventory[{Slot:2b}].components."minecraft:custom_data" if data entity TestClient Inventory[{Slot:5b,id:"create:wooden_bracket",count:1}] unless data entity TestClient Inventory[{Slot:5b}].components."minecraft:custom_data" if data entity TestClient Inventory[{Slot:3b,id:"create:metal_bracket",count:1}] unless data entity TestClient Inventory[{Slot:3b}].components."minecraft:custom_data" unless data entity TestClient Inventory[{Slot:0b}] unless data block 5 150 5 Bracket unless data block 10 150 5 Bracket unless data block 13 150 5 Bracket unless data entity TestClient Inventory[5] run say BracketPaidRealOffers
+expect \bBracketPaidRealOffers$
+cmd data get entity TestClient Inventory
+expect following entity data: \[\{.*\}\]$
+client hotbar_select {"slot":2}
+cmd execute if data entity TestClient {SelectedItemSlot:2}
+expect ^Test passed$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client look_at {"pos":[5.5,150.5,5.32]}
+client assert_pick {"expected":{"type":"block","block_pos":[5,150,5],"face":"north"}}
+client use {"phase":"tap"}
+client read_screen {"expected_class":null}
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival] if block 5 150 5 create:shaft[axis=x,waterlogged=false] if block 10 150 5 create:shaft[axis=x,waterlogged=false] if block 13 150 5 create:shaft[axis=x,waterlogged=false] if data entity TestClient Inventory[{Slot:4b,id:"create:wrench",count:1,components:{"minecraft:custom_data":{BracketPaid:7501}}}] unless data entity TestClient Inventory[{Slot:4b}].components."minecraft:damage" if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{BracketPaid:7502}}}] unless data entity TestClient Inventory[{Slot:-106b}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=10,dz=15] unless data entity TestClient Inventory[{Slot:2b}] if data entity TestClient Inventory[{Slot:5b,id:"create:wooden_bracket",count:1}] unless data entity TestClient Inventory[{Slot:5b}].components."minecraft:custom_data" if data entity TestClient Inventory[{Slot:3b,id:"create:metal_bracket",count:1}] unless data entity TestClient Inventory[{Slot:3b}].components."minecraft:custom_data" unless data entity TestClient Inventory[{Slot:0b}] if data block 5 150 5 {Bracket:{Name:"create:wooden_bracket",Properties:{axis_along_first:"true",facing:"north",type:"shaft"}},Speed:0f} unless data block 10 150 5 Bracket unless data block 13 150 5 Bracket unless data entity TestClient Inventory[4] run say BracketPaidWoodAttached
+expect \bBracketPaidWoodAttached$
+cmd data get entity TestClient Inventory
+expect following entity data: \[\{.*\}\]$
+cmd data get block 5 150 5
+expect following block data: \{.*\}$
+cmd kinetics 5 150 5
+expect ^create:shaft\[axis=x,waterlogged=false\] at 5 150 5 Speed=0 Stress=0 Capacity=0$
+client disconnect
+restart
+cmd forceload add 0 0 15 15
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd tp TestClient 5.5 150.0 3.5 0 32
+client wait_position {"pos":[5.5,150,3.5],"tolerance":0.2}
+client wait_chunks
+cmd data get entity TestClient Pos
+expect following entity data: \[5\.5d,\s*150(?:\.0)?d,\s*3\.5d\]$
+cmd execute if entity @a[name=TestClient,gamemode=survival] if block 5 150 5 create:shaft[axis=x,waterlogged=false] if block 10 150 5 create:shaft[axis=x,waterlogged=false] if block 13 150 5 create:shaft[axis=x,waterlogged=false] if data entity TestClient Inventory[{Slot:4b,id:"create:wrench",count:1,components:{"minecraft:custom_data":{BracketPaid:7501}}}] unless data entity TestClient Inventory[{Slot:4b}].components."minecraft:damage" if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{BracketPaid:7502}}}] unless data entity TestClient Inventory[{Slot:-106b}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=10,dz=15] unless data entity TestClient Inventory[{Slot:2b}] if data entity TestClient Inventory[{Slot:5b,id:"create:wooden_bracket",count:1}] unless data entity TestClient Inventory[{Slot:5b}].components."minecraft:custom_data" if data entity TestClient Inventory[{Slot:3b,id:"create:metal_bracket",count:1}] unless data entity TestClient Inventory[{Slot:3b}].components."minecraft:custom_data" unless data entity TestClient Inventory[{Slot:0b}] if data block 5 150 5 {Bracket:{Name:"create:wooden_bracket",Properties:{axis_along_first:"true",facing:"north",type:"shaft"}},Speed:0f} unless data block 10 150 5 Bracket unless data block 13 150 5 Bracket unless data entity TestClient Inventory[4] run say BracketPaidWoodCold
+expect \bBracketPaidWoodCold$
+cmd data get entity TestClient Inventory
+expect following entity data: \[\{.*\}\]$
+cmd data get block 5 150 5
+expect following block data: \{.*\}$
+cmd kinetics 5 150 5
+expect ^create:shaft\[axis=x,waterlogged=false\] at 5 150 5 Speed=0 Stress=0 Capacity=0$
+tick 3
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd kinetics 5 150 5
+expect ^create:shaft\[axis=x,waterlogged=false\] at 5 150 5 Speed=0 Stress=0 Capacity=0$
+client hotbar_select {"slot":4}
+cmd execute if data entity TestClient {SelectedItemSlot:4}
+expect ^Test passed$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client look_at {"pos":[5.5,150.5,5.32]}
+client assert_pick {"expected":{"type":"block","block_pos":[5,150,5],"face":"north"}}
+client use {"phase":"tap"}
+client read_screen {"expected_class":null}
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival] if block 5 150 5 create:shaft[axis=x,waterlogged=false] if block 10 150 5 create:shaft[axis=x,waterlogged=false] if block 13 150 5 create:shaft[axis=x,waterlogged=false] if data entity TestClient Inventory[{Slot:4b,id:"create:wrench",count:1,components:{"minecraft:custom_data":{BracketPaid:7501}}}] unless data entity TestClient Inventory[{Slot:4b}].components."minecraft:damage" if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{BracketPaid:7502}}}] unless data entity TestClient Inventory[{Slot:-106b}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=10,dz=15] unless data entity TestClient Inventory[{Slot:2b}] if data entity TestClient Inventory[{Slot:5b,id:"create:wooden_bracket",count:2}] unless data entity TestClient Inventory[{Slot:5b}].components."minecraft:custom_data" if data entity TestClient Inventory[{Slot:3b,id:"create:metal_bracket",count:1}] unless data entity TestClient Inventory[{Slot:3b}].components."minecraft:custom_data" unless data entity TestClient Inventory[{Slot:0b}] unless data block 5 150 5 Bracket unless data block 10 150 5 Bracket unless data block 13 150 5 Bracket unless data entity TestClient Inventory[4] run say BracketPaidWoodMerged
+expect \bBracketPaidWoodMerged$
+cmd data get entity TestClient Inventory
+expect following entity data: \[\{.*\}\]$
+cmd data get block 5 150 5
+expect following block data: \{.*\}$
+cmd kinetics 5 150 5
+expect ^create:shaft\[axis=x,waterlogged=false\] at 5 150 5 Speed=0 Stress=0 Capacity=0$
+cmd tp TestClient 10.5 150.0 3.5 0 32
+client wait_position {"pos":[10.5,150,3.5],"tolerance":0.2}
+client wait_chunks
+cmd data get entity TestClient Pos
+expect following entity data: \[10\.5d,\s*150(?:\.0)?d,\s*3\.5d\]$
+client hotbar_select {"slot":3}
+cmd execute if data entity TestClient {SelectedItemSlot:3}
+expect ^Test passed$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client look_at {"pos":[10.5,150.5,5.32]}
+client assert_pick {"expected":{"type":"block","block_pos":[10,150,5],"face":"north"}}
+client use {"phase":"tap"}
+client read_screen {"expected_class":null}
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival] if block 5 150 5 create:shaft[axis=x,waterlogged=false] if block 10 150 5 create:shaft[axis=x,waterlogged=false] if block 13 150 5 create:shaft[axis=x,waterlogged=false] if data entity TestClient Inventory[{Slot:4b,id:"create:wrench",count:1,components:{"minecraft:custom_data":{BracketPaid:7501}}}] unless data entity TestClient Inventory[{Slot:4b}].components."minecraft:damage" if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{BracketPaid:7502}}}] unless data entity TestClient Inventory[{Slot:-106b}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=10,dz=15] unless data entity TestClient Inventory[{Slot:2b}] if data entity TestClient Inventory[{Slot:5b,id:"create:wooden_bracket",count:2}] unless data entity TestClient Inventory[{Slot:5b}].components."minecraft:custom_data" unless data entity TestClient Inventory[{Slot:3b}] unless data entity TestClient Inventory[{Slot:0b}] unless data block 5 150 5 Bracket if data block 10 150 5 {Bracket:{Name:"create:metal_bracket",Properties:{axis_along_first:"true",facing:"north",type:"shaft"}},Speed:0f} unless data block 13 150 5 Bracket unless data entity TestClient Inventory[3] run say BracketPaidMetalAttached
+expect \bBracketPaidMetalAttached$
+cmd data get entity TestClient Inventory
+expect following entity data: \[\{.*\}\]$
+cmd data get block 10 150 5
+expect following block data: \{.*\}$
+cmd kinetics 10 150 5
+expect ^create:shaft\[axis=x,waterlogged=false\] at 10 150 5 Speed=0 Stress=0 Capacity=0$
+client disconnect
+restart
+cmd forceload add 0 0 15 15
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd tp TestClient 10.5 150.0 3.5 0 32
+client wait_position {"pos":[10.5,150,3.5],"tolerance":0.2}
+client wait_chunks
+cmd data get entity TestClient Pos
+expect following entity data: \[10\.5d,\s*150(?:\.0)?d,\s*3\.5d\]$
+cmd execute if entity @a[name=TestClient,gamemode=survival] if block 5 150 5 create:shaft[axis=x,waterlogged=false] if block 10 150 5 create:shaft[axis=x,waterlogged=false] if block 13 150 5 create:shaft[axis=x,waterlogged=false] if data entity TestClient Inventory[{Slot:4b,id:"create:wrench",count:1,components:{"minecraft:custom_data":{BracketPaid:7501}}}] unless data entity TestClient Inventory[{Slot:4b}].components."minecraft:damage" if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{BracketPaid:7502}}}] unless data entity TestClient Inventory[{Slot:-106b}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=10,dz=15] unless data entity TestClient Inventory[{Slot:2b}] if data entity TestClient Inventory[{Slot:5b,id:"create:wooden_bracket",count:2}] unless data entity TestClient Inventory[{Slot:5b}].components."minecraft:custom_data" unless data entity TestClient Inventory[{Slot:3b}] unless data entity TestClient Inventory[{Slot:0b}] unless data block 5 150 5 Bracket if data block 10 150 5 {Bracket:{Name:"create:metal_bracket",Properties:{axis_along_first:"true",facing:"north",type:"shaft"}},Speed:0f} unless data block 13 150 5 Bracket unless data entity TestClient Inventory[3] run say BracketPaidMetalCold
+expect \bBracketPaidMetalCold$
+cmd data get entity TestClient Inventory
+expect following entity data: \[\{.*\}\]$
+cmd data get block 10 150 5
+expect following block data: \{.*\}$
+cmd kinetics 10 150 5
+expect ^create:shaft\[axis=x,waterlogged=false\] at 10 150 5 Speed=0 Stress=0 Capacity=0$
+tick 3
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd kinetics 10 150 5
+expect ^create:shaft\[axis=x,waterlogged=false\] at 10 150 5 Speed=0 Stress=0 Capacity=0$
+client hotbar_select {"slot":4}
+cmd execute if data entity TestClient {SelectedItemSlot:4}
+expect ^Test passed$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client look_at {"pos":[10.5,150.5,5.32]}
+client assert_pick {"expected":{"type":"block","block_pos":[10,150,5],"face":"north"}}
+client use {"phase":"tap"}
+client read_screen {"expected_class":null}
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival] if block 5 150 5 create:shaft[axis=x,waterlogged=false] if block 10 150 5 create:shaft[axis=x,waterlogged=false] if block 13 150 5 create:shaft[axis=x,waterlogged=false] if data entity TestClient Inventory[{Slot:4b,id:"create:wrench",count:1,components:{"minecraft:custom_data":{BracketPaid:7501}}}] unless data entity TestClient Inventory[{Slot:4b}].components."minecraft:damage" if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{BracketPaid:7502}}}] unless data entity TestClient Inventory[{Slot:-106b}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=10,dz=15] unless data entity TestClient Inventory[{Slot:2b}] if data entity TestClient Inventory[{Slot:5b,id:"create:wooden_bracket",count:2}] unless data entity TestClient Inventory[{Slot:5b}].components."minecraft:custom_data" unless data entity TestClient Inventory[{Slot:3b}] if data entity TestClient Inventory[{Slot:0b,id:"create:metal_bracket",count:1}] unless data entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data" unless data block 5 150 5 Bracket unless data block 10 150 5 Bracket unless data block 13 150 5 Bracket unless data entity TestClient Inventory[4] run say BracketPaidMetalFirstFree
+expect \bBracketPaidMetalFirstFree$
+cmd data get entity TestClient Inventory
+expect following entity data: \[\{.*\}\]$
+cmd data get block 10 150 5
+expect following block data: \{.*\}$
+cmd kinetics 10 150 5
+expect ^create:shaft\[axis=x,waterlogged=false\] at 10 150 5 Speed=0 Stress=0 Capacity=0$
+cmd tp TestClient 13.5 150.0 3.5 0 32
+client wait_position {"pos":[13.5,150,3.5],"tolerance":0.2}
+client wait_chunks
+cmd data get entity TestClient Pos
+expect following entity data: \[13\.5d,\s*150(?:\.0)?d,\s*3\.5d\]$
+client hotbar_select {"slot":4}
+cmd execute if data entity TestClient {SelectedItemSlot:4}
+expect ^Test passed$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client look_at {"pos":[13.5,150.5,5.32]}
+client assert_pick {"expected":{"type":"block","block_pos":[13,150,5],"face":"north"}}
+client use {"phase":"tap"}
+client read_screen {"expected_class":null}
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival] if block 5 150 5 create:shaft[axis=x,waterlogged=false] if block 10 150 5 create:shaft[axis=x,waterlogged=false] if block 13 150 5 create:shaft[axis=y,waterlogged=false] if data entity TestClient Inventory[{Slot:4b,id:"create:wrench",count:1,components:{"minecraft:custom_data":{BracketPaid:7501}}}] unless data entity TestClient Inventory[{Slot:4b}].components."minecraft:damage" if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{BracketPaid:7502}}}] unless data entity TestClient Inventory[{Slot:-106b}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=10,dz=15] unless data entity TestClient Inventory[{Slot:2b}] if data entity TestClient Inventory[{Slot:5b,id:"create:wooden_bracket",count:2}] unless data entity TestClient Inventory[{Slot:5b}].components."minecraft:custom_data" unless data entity TestClient Inventory[{Slot:3b}] if data entity TestClient Inventory[{Slot:0b,id:"create:metal_bracket",count:1}] unless data entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data" unless data block 5 150 5 Bracket unless data block 10 150 5 Bracket unless data block 13 150 5 Bracket unless data entity TestClient Inventory[4] run say BracketPaidAbsentWrenchRotation
+expect \bBracketPaidAbsentWrenchRotation$
+cmd data get entity TestClient Inventory
+expect following entity data: \[\{.*\}\]$
+cmd data get block 13 150 5
+expect following block data: \{.*\}$
+client disconnect
+restart
+cmd forceload add 0 0 15 15
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd tp TestClient 5.5 150.0 3.5 0 32
+client wait_position {"pos":[5.5,150,3.5],"tolerance":0.2}
+client wait_chunks
+cmd data get entity TestClient Pos
+expect following entity data: \[5\.5d,\s*150(?:\.0)?d,\s*3\.5d\]$
+cmd execute if entity @a[name=TestClient,gamemode=survival] if block 5 150 5 create:shaft[axis=x,waterlogged=false] if block 10 150 5 create:shaft[axis=x,waterlogged=false] if block 13 150 5 create:shaft[axis=y,waterlogged=false] if data entity TestClient Inventory[{Slot:4b,id:"create:wrench",count:1,components:{"minecraft:custom_data":{BracketPaid:7501}}}] unless data entity TestClient Inventory[{Slot:4b}].components."minecraft:damage" if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{BracketPaid:7502}}}] unless data entity TestClient Inventory[{Slot:-106b}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=10,dz=15] unless data entity TestClient Inventory[{Slot:2b}] if data entity TestClient Inventory[{Slot:5b,id:"create:wooden_bracket",count:2}] unless data entity TestClient Inventory[{Slot:5b}].components."minecraft:custom_data" unless data entity TestClient Inventory[{Slot:3b}] if data entity TestClient Inventory[{Slot:0b,id:"create:metal_bracket",count:1}] unless data entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data" unless data block 5 150 5 Bracket unless data block 10 150 5 Bracket unless data block 13 150 5 Bracket unless data entity TestClient Inventory[4] run say BracketPaidBothReturnedFinalCold
+expect \bBracketPaidBothReturnedFinalCold$
+cmd data get entity TestClient Inventory
+expect following entity data: \[\{.*\}\]$
+cmd data get block 5 150 5
+expect following block data: \{.*\}$
+cmd kinetics 5 150 5
+expect ^create:shaft\[axis=x,waterlogged=false\] at 5 150 5 Speed=0 Stress=0 Capacity=0$
+cmd data get block 10 150 5
+expect following block data: \{.*\}$
+cmd kinetics 10 150 5
+expect ^create:shaft\[axis=x,waterlogged=false\] at 10 150 5 Speed=0 Stress=0 Capacity=0$
+cmd data get block 13 150 5
+expect following block data: \{.*\}$
+cmd kinetics 13 150 5
+expect ^create:shaft\[axis=y,waterlogged=false\] at 13 150 5 Speed=0 Stress=0 Capacity=0$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client assert_no_render_errors
+client disconnect
+stop

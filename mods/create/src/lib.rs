@@ -3808,6 +3808,9 @@ fn use_block(context: &mut UseBlock<'_>) -> BlockUseResult {
         }
         return BlockUseResult::Pass;
     }
+    if let Some(result) = states().and_then(|states| bracket::ordinary_use_block(context, states)) {
+        return result;
+    }
     if !context.sneaking
         && let Some(&content) = CONTENT.get()
         && trains::signal::has_state(content, context.state)
