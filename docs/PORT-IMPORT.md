@@ -46,6 +46,20 @@ The command checks the wrapper marker and launcher, the Minecraft 26.3 client JA
 
 For authorized private recovery, run `python -B scripts/mmc_port.py stock-inputs --gradle-home SOURCE --stage-to NEW` locally. Choose a fresh directory outside a checkout or inside an ignored parent such as `cache/`. Both the temporary copy and the final directory must stay ignored. Staging reads only the pinned game files and publishes the verified subset under `NEW/caches/fabric-loom`. It excludes Gradle configuration, credentials, wrappers and libraries. Keep game files private. Never run the harness against a personal Gradle home.
 
+If the isolated worker has the exact client and index but lacks asset objects, make one reusable set of private parts on the authorized source machine. Choose a fresh ignored directory.
+
+```sh
+python -B scripts/mmc_port.py stock-inputs --gradle-home SOURCE --export-assets cache/private-parts
+```
+
+Each part contains only verified objects ordered by digest, with aliases stored once. Its name is the pinned index SHA-1 followed by `-XX.part`, where `XX` is a two-digit prefix listed under `required_parts` on the worker. Keep these game files private. Transfer only the requested parts over an authorized private channel to local storage on the approved worker. Neither command uploads files or mounts a drive.
+
+```sh
+python -B scripts/mmc_port.py stock-inputs --gradle-home WORKER_HOME --restore-assets LOCAL_PARTS
+```
+
+The worker derives destinations, lengths and hashes solely from its pinned index. Only missing objects can be installed. The destination needs hard link support for atomic publication. A partial transfer retains verified objects and reports missing or invalid parts. Supply those parts and rerun the command. Investigate any changed object separately. The final check still requires the wrapper and every object. The queue checks these inputs before accepting a qualification chain and the stock runner rechecks before launching. While blocked, submit independent Native plans separately.
+
 Provision the pinned wrapper, JDK and dependencies separately. Follow the [offline client checks](CLIENT-HARNESS.md) including `--offline -p client-testkit verifyStockRuntimeArtifacts`. Only a real stock run can qualify gameplay.
 
 ## Reclaim verification scratch space
@@ -1511,6 +1525,26 @@ the vanilla SimpleContainer constructor unchanged. It refuses multiple or
 conditional constructors, reassignment, computed sizes and nonempty fillers.
 The resulting Rust constants can size the actual storage and the slots offered
 to automation. Slot roles, menu geometry and save migration remain separate.
+
+A proved `device_slots` layout may also opt into `native_screen_slots`, mapping its
+existing name to `fixed_storage`, `fixed_caller_role`, or `paged_storage`.
+These emit typed `native_screen::Slot` adapters from the existing compiled
+geometry, not a new screen resource, menu permission or inventory size. Toolbox
+uses only its eight visible compartment fronts; the other 24 physical stacks
+are untouched. The Nuclear Furnace supplies its existing input/result role
+callback. Small Ships keeps the six player origins, row bounds and all partial
+holds from one through 54 slots; invalid counts still refuse a layout. The
+caller owns its screen ID, state, textures, active page, access and settlement.
+The ordinary archive path still proves the actual backings, visible slots and
+player coordinates. With exact protected prior evidence and no original
+archive, `--render-locked-native-screen-slots` takes the existing guarded
+port-only manifest and prior commit, permits only the new mode selection,
+rechecks the canonical prior device declaration, appends the native adapters,
+and preserves all prior raw sibling evidence. Preview, write and no-change
+receipts remain retained-only, including the optional exact byte patch; actual
+three-owner native slot/role/partial-page equality and eventual ordinary pinned
+archive regeneration remain independent. No new screen behavior or art is
+qualified by generation alone.
 
 For a fixed inventory, add a `menus` entry keyed by the native screen ID.
 Give the internal `menu` and `screen` class names, the number of native

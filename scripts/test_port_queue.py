@@ -255,7 +255,8 @@ else:
                                                  revision=revision, cases=[dict(name="case", seed=4, port=3100)]))
             native = dict(kind="native", id="n", after=[], jobs=1, python=sys.executable,
                           manifest=dict(path=manifest, sha256=sha))
-            stock = dict(kind="stock", id="s", after=[], scenario="case", port=3200, kit=kit, harness={}, rigs=False, rig={})
+            stock = dict(kind="stock", id="s", after=[], scenario="case", port=3200, kit=kit, harness={},
+                         rigs=False, rig=dict(gradle_home=str(base / "worker-home")))
             plan = dict(version=1, revision=revision, tasks=[stock])
             args = argparse.Namespace(root=root, queue_dir=base / "queue", lane="demo", crates="demo",
                                       native=pin("native", dict(plan, tasks=[native])), stock=pin("stock", plan),
@@ -272,6 +273,10 @@ else:
             changed = dict(stock, kit=dict(kit, packages={"demo.mmc": "e" * 64}))
             with self.assertRaisesRegex(ValueError, "conflicting qualification pin for demo.mmc"):
                 qualify(stock=pin("other", dict(plan, tasks=[changed])))
+            with self.assertRaisesRegex(ValueError, "stock wrapper is missing"):
+                qualify()
+            self.assertFalse(args.queue_dir.exists())
+            self.enterContext(mock.patch("port_stock_inputs.verify_worker"))
             (root / "dirty").touch()
             with self.assertRaisesRegex(ValueError, "dirty"):
                 qualify()
@@ -358,7 +363,8 @@ else:
 
             def stock_task(scene, port):
                 return dict(kind="stock", id="s", after=[], scenario=scene, port=port,
-                            kit=kit, harness={}, rigs=False, rig={})
+                            kit=kit, harness={}, rigs=False,
+                            rig=dict(gradle_home=str(base / "worker-home")))
 
             def plan(task):
                 return dict(version=1, revision=revision, tasks=[task])
@@ -382,6 +388,10 @@ else:
                 with closing(port_queue.connect(qdir)) as conn:
                     return (conn.execute("SELECT COUNT(*) FROM executions").fetchone()[0],
                             conn.execute("SELECT COUNT(*) FROM submissions").fetchone()[0])
+
+            # This fixture verifies admission only; the preceding owner's
+            # separate control tests the actual missing-worker gate.
+            self.enterContext(mock.patch("port_stock_inputs.verify_worker"))
 
             # The same reviewed plan has distinct raw pins but one exclusive
             # cohort claim. Legacy running and unresolved rows also reserve it.

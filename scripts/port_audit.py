@@ -17,7 +17,7 @@ ROOT = Path(__file__).resolve().parents[1]
 MODES = ("prepare-native", "prepare-stock", "run-cohort", "verify-actions", "verify-client",
          "verify-art", "render-locked-json-settings", "render-locked-machine-results",
          "render-locked-native-machine-envelopes", "render-locked-native-pose-rows",
-         "render-locked-saved-banks",
+         "render-locked-saved-banks", "render-locked-native-screen-slots",
          "render-locked-boolean-variants",
          "render-locked-native-stack-limits",
          "render-locked-native-machine-owner-unions", "initial-modules",
@@ -29,7 +29,7 @@ PREVIEWS = ("modules-preview", "initial-modules-preview", "render-locked-json-se
             "render-locked-native-item-fuel-defaults-preview",
             "render-locked-machine-results-preview",
             "render-locked-native-machine-envelopes-preview", "render-locked-native-pose-rows-preview",
-            "render-locked-saved-banks-preview",
+            "render-locked-saved-banks-preview", "render-locked-native-screen-slots-preview",
             "render-locked-boolean-variants-preview",
             "render-locked-native-stack-limits-preview",
             "render-locked-native-machine-owner-unions-preview")
@@ -112,7 +112,7 @@ def run(main, tool):
                 "render-locked-native-item-fuel-defaults",
                 "render-locked-machine-results",
                 "render-locked-native-machine-envelopes", "render-locked-native-pose-rows",
-                "render-locked-saved-banks",
+                "render-locked-saved-banks", "render-locked-native-screen-slots",
                 "render-locked-boolean-variants",
                 "render-locked-native-stack-limits",
                 "render-locked-native-machine-owner-unions") and "--write" not in args:

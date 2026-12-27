@@ -501,7 +501,7 @@ def _try_lock(fd):
 def _tool_version(root):
     digest = hashlib.sha256()
     for script in ("port_queue.py", "port_audit.py", "mmc_port.py", "importer_cohort.py",
-                   "port_failure.py", "native_batch.py", "port_clients.py"):
+                   "port_failure.py", "native_batch.py", "port_clients.py", "port_stock_inputs.py"):
         try:
             with safe_path(Path(root) / "scripts" / script).open("rb") as stream:
                 data = stream.read((2 << 20) + 1)
@@ -648,6 +648,7 @@ def cohort_submission(root, path, expected=None, *, stage=None, revision=None, p
         elif row["kind"] == "stock":
             if stage:
                 _review_kit(row["kit"], pins, stage)
+                pins["homes"].add(Path(row["rig"]["gradle_home"]))
             stock_tasks += 1
         else:
             build = True
@@ -885,6 +886,7 @@ def _check_cohort_claims(conn, root, stages, *, include_existing=False):
 def qualify(args):
     """Publish the entire reviewed chain in one transaction, never a partial launch."""
     import importer_cohort as cohort
+    import port_stock_inputs
 
     root = Path(args.root or os.getcwd()).resolve()
     version = _tool_version(root)
@@ -900,13 +902,16 @@ def qualify(args):
             sys.executable, "-B", str(root / "scripts/mmc_port.py"), "verify",
             "--crates", ",".join(crates), "--strict"])))
     revision = _git_head(root)
-    pins = dict(native=set(), stock=set())
+    pins = dict(native=set(), stock=set(), homes=set())
     for stage, (path, pin) in (("native", args.native), ("stock", args.stock)):
         stages.append((stage, cohort_submission(root, path, pin, stage=stage, revision=revision, pins=pins)))
     if not pins["native"].intersection(pins["stock"]):
         raise ValueError("Native and stock must exercise a common package. Submit independent plans separately.")
 
     claims = {stage: job.pop("_cohort_claims", set()) for stage, job in stages}
+    cohort.privacy_gate()
+    for home in pins["homes"]:
+        port_stock_inputs.verify_worker(home)
     cohort.clean(root, revision)
     # Hash Git inputs before taking the write lock. Each runner independently
     # validates its pinned inputs on launch.
