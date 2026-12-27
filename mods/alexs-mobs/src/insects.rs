@@ -206,23 +206,8 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     ] {
         mobs.on_death(reg, kind, select_loot)?;
     }
-    for (kind, category, weight, min_count, max_count, biomes) in SPAWNS {
-        for biome in *biomes {
-            mobs.add_spawn(
-                reg,
-                &Spawn {
-                    kind,
-                    biomes: biome,
-                    category: *category,
-                    weight: *weight,
-                    min_count: *min_count,
-                    max_count: *max_count,
-                    location: SpawnLocation::OnGround,
-                    carrier_rules: false,
-                },
-                super::spawn_rule,
-            )?;
-        }
+    for spawn in natural_spawns() {
+        mobs.add_spawn(reg, &spawn, super::spawn_rule)?;
     }
     for (id, display_name, model) in [
         (
@@ -257,6 +242,23 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         )?;
     }
     Ok(())
+}
+
+pub(super) fn natural_spawns() -> impl Iterator<Item = Spawn<'static>> {
+    SPAWNS
+        .iter()
+        .flat_map(|&(kind, category, weight, min_count, max_count, biomes)| {
+            biomes.iter().map(move |&biome| Spawn {
+                kind,
+                biomes: biome,
+                category,
+                weight,
+                min_count,
+                max_count,
+                location: SpawnLocation::OnGround,
+                carrier_rules: false,
+            })
+        })
 }
 
 type SpawnPool = (
