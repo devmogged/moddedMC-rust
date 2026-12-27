@@ -642,16 +642,22 @@ def submit_job(
         deduplicated = False
         exec_id = None
         exec_status = "queued"
-        if deduplicate:
+        # Joining a matching unconfirmed ticket never schedules a duplicate,
+        # even if ordinary queued/running deduplication was opted out.
+        existing = conn.execute(
+            "SELECT exec_id, status FROM executions WHERE fingerprint = ? AND status = 'unconfirmed' "
+            "ORDER BY created_at DESC LIMIT 1", (fp,),
+        ).fetchone()
+        if existing is None and deduplicate:
             existing = conn.execute(
                 "SELECT exec_id, status FROM executions "
                 "WHERE fingerprint = ? AND status IN ('queued', 'running') ORDER BY created_at DESC LIMIT 1",
                 (fp,),
             ).fetchone()
-            if existing is not None:
-                exec_id = existing["exec_id"]
-                exec_status = existing["status"]
-                deduplicated = True
+        if existing is not None:
+            exec_id = existing["exec_id"]
+            exec_status = existing["status"]
+            deduplicated = True
 
         if exec_id is None:
             exec_id = uuid.uuid4().hex[:12]
@@ -723,7 +729,7 @@ def poll_results(*, qdir=None, lane=None, job_ids=None, unacked=False, ack=False
         ).fetchall()
         items = [_format_submission(r) for r in rows]
         if ack and rows:
-            ack_ids = [r["sub_id"] for r in rows if _effective_status(r) in REPORTABLE_STATES]
+            ack_ids = [r["sub_id"] for r in rows if _effective_status(r) in TERMINAL_STATES]
             if ack_ids:
                 now = time.time()
                 conn.execute(
@@ -816,13 +822,13 @@ def queue_window(conn, now, seconds=7200):
     for created, launched, finished, state, heartbeat, phase in rows:
         begin = max(start, created)
         end = min(now, finished if finished is not None else now)
-        run = min(end, max(begin, launched)) if launched is not None else end
+        never_launched = phase in ("reserved", "abandoned", "reported_unlaunched")
+        run = min(end, max(begin, launched)) if launched is not None and not never_launched else end
         if run > begin:
             events.extend(((begin, 1, 0, 0), (run, -1, 0, 0)))
-        # The last heartbeat is the last observed tracking of an ambiguous
-        # attempt, not evidence that its command completed or kept running.
-        known_end = min(end, max(run, heartbeat if heartbeat is not None else run)) if phase in (
-            "unconfirmed", "reconciled") else end
+        # Even a worker heartbeat is not evidence of actual command launch.
+        # The entire unconfirmed dispatch interval remains uncertain.
+        known_end = run if phase in ("unconfirmed", "reconciled") else end
         if known_end > run:
             events.extend(((run, 0, 1, 0), (known_end, 0, -1, 0)))
             if state == "failed":
@@ -905,6 +911,18 @@ def _begin_launch(qdir, exec_id, attempt):
         conn.close()
 
 
+def _not_launched(qdir, exec_id, attempt):
+    """Record a known Popen refusal or cooperative stop before calling it."""
+    conn = connect(qdir)
+    try:
+        conn.execute("UPDATE execution_launches SET phase = 'reserved' "
+                     "WHERE exec_id = ? AND attempt = ? AND phase = 'launching' "
+                     "AND EXISTS (SELECT 1 FROM executions e WHERE e.exec_id = execution_launches.exec_id "
+                     "AND e.attempt = execution_launches.attempt AND e.status = 'running')", (exec_id, attempt))
+    finally:
+        conn.close()
+
+
 def _finish_attempt(conn, exec_id, attempt, rc, result):
     """A result from a superseded worker cannot finish a different attempt."""
     conn.execute("BEGIN IMMEDIATE")
@@ -915,13 +933,56 @@ def _finish_attempt(conn, exec_id, attempt, rc, result):
             ("passed" if rc == 0 else "failed", time.time(), rc, json.dumps(result), exec_id, attempt),
         )
         if cur.rowcount == 1:
-            conn.execute("UPDATE execution_launches SET phase = 'reported' WHERE exec_id = ? AND attempt = ?",
+            conn.execute("UPDATE execution_launches SET phase = CASE WHEN phase = 'reserved' "
+                         "THEN 'reported_unlaunched' ELSE 'reported' END WHERE exec_id = ? AND attempt = ?",
                          (exec_id, attempt))
         conn.commit()
         return cur.rowcount == 1
     except BaseException:
         conn.rollback()
         raise
+
+
+def _mark_unconfirmed(conn, row, reason=None):
+    key = (row["exec_id"], row["attempt"])
+    conn.execute(
+        "INSERT INTO execution_launches VALUES (?, ?, 'unconfirmed') "
+        "ON CONFLICT(exec_id, attempt) DO UPDATE SET phase = 'unconfirmed'", key)
+    detail = json.dumps({"outcome": "unconfirmed", "error": RECOVERY_GUIDANCE,
+                         "reason": reason or "prior daemon lost without a terminal receipt",
+                         "attempt": row["attempt"], "orphaned_pid": row["worker_pid"]})
+    conn.execute(
+        """UPDATE executions SET status = 'unconfirmed', result_json = ?, exit_code = NULL,
+               finished_at = NULL WHERE exec_id = ? AND attempt = ? AND status = 'running'""",
+        (detail, *key))
+
+
+def _settle_future(conn, exec_id, attempt, future):
+    try:
+        rc, result = future.result()
+    except Exception as exc:
+        # An exception after the durable launch boundary is not an observed
+        # child exit. Preserve the fence instead of fabricating a failure.
+        conn.execute("BEGIN IMMEDIATE")
+        try:
+            row = conn.execute(
+                "SELECT e.exec_id, e.attempt, e.worker_pid, l.phase FROM executions e "
+                "LEFT JOIN execution_launches l ON l.exec_id = e.exec_id AND l.attempt = e.attempt "
+                "WHERE e.exec_id = ? AND e.attempt = ? AND e.status = 'running'", (exec_id, attempt)
+            ).fetchone()
+            if row is None:
+                conn.commit()
+                return
+            if row["phase"] != "reserved":
+                _mark_unconfirmed(conn, row, f"worker exception after launch boundary: {exc}"[:500])
+                conn.commit()
+                return
+            conn.commit()
+        except BaseException:
+            conn.rollback()
+            raise
+        rc, result = 1, {"error": f"worker exception before launch: {exc}"}
+    _finish_attempt(conn, exec_id, attempt, rc, result)
 
 
 def _recover_orphans(conn):
@@ -956,15 +1017,7 @@ def _recover_orphans(conn):
                 # Legacy rows and attempts that reached the launch boundary
                 # may still have live children or committed side effects. We
                 # have no reliable receipt or complete resource lease to free.
-                conn.execute(
-                    "INSERT INTO execution_launches VALUES (?, ?, 'unconfirmed') "
-                    "ON CONFLICT(exec_id, attempt) DO UPDATE SET phase = 'unconfirmed'", key)
-                detail = json.dumps({"outcome": "unconfirmed", "error": RECOVERY_GUIDANCE,
-                                     "attempt": row["attempt"], "orphaned_pid": row["worker_pid"]})
-                conn.execute(
-                    """UPDATE executions SET status = 'unconfirmed', result_json = ?, exit_code = NULL,
-                           finished_at = NULL
-                       WHERE exec_id = ? AND attempt = ? AND status = 'running'""", (detail, *key))
+                _mark_unconfirmed(conn, row)
         conn.commit()
         return len(rows)
     except BaseException:
@@ -1065,7 +1118,7 @@ def _inline_diagnose(plan_path, checkout_root, digest=None):
     return None
 
 
-def _execute_job(exec_row, slot_id, build_slots, cap, qdir, linker, active_procs, procs_lock, demand):
+def _execute_job(exec_row, slot_id, build_slots, cap, qdir, linker, active_procs, procs_lock, demand, stop_event=None):
     cmd = json.loads(exec_row["cmd_json"])
     cwd = exec_row["cwd"] or exec_row["checkout_root"]
     captured_env = json.loads(exec_row["env_json"] or "{}")
@@ -1101,8 +1154,13 @@ def _execute_job(exec_row, slot_id, build_slots, cap, qdir, linker, active_procs
         env["MMC_CLIENT_SLOTS"] = str(_stock_slot_cap(cap))
         if exec_row["stock_tasks"]:
             cmd.extend(["--stock-slots", str(demand["stock_slot"])])
+    if stop_event is not None and stop_event.is_set():
+        return 1, {"error": "worker stopping before command launch"}
     if not _begin_launch(qdir, exec_row["exec_id"], exec_row["attempt"]):
         return 1, {"error": "execution attempt no longer owns its launch reservation"}
+    if stop_event is not None and stop_event.is_set():
+        _not_launched(qdir, exec_row["exec_id"], exec_row["attempt"])
+        return 1, {"error": "worker stopped before Popen"}
     t0 = time.monotonic()
     try:
         proc = subprocess.Popen(
@@ -1115,6 +1173,7 @@ def _execute_job(exec_row, slot_id, build_slots, cap, qdir, linker, active_procs
             start_new_session=True,
         )
     except OSError as exc:
+        _not_launched(qdir, exec_row["exec_id"], exec_row["attempt"])
         return 127, {"error": f"failed to spawn command: {exc}", "duration_s": round(time.monotonic() - t0, 3)}
 
     with procs_lock:
@@ -1189,6 +1248,21 @@ def _reservation(row, cap, build_slots, available_cpu, available_stock):
     return demand
 
 
+def _unlock_if_fenced(conn, fd):
+    """Serialize release with reconciliation so a producer cannot miss a worker."""
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        if _recovery_fences(conn):
+            os.close(fd)
+            conn.commit()
+            return True
+        conn.commit()
+        return False
+    except BaseException:
+        conn.rollback()
+        raise
+
+
 def run_worker(qdir=None, idle_exit=600, max_cycles=None, poll_interval=0.15):
     qd = queue_dir(qdir)
     lock_path = qd / "worker.lock"
@@ -1248,11 +1322,7 @@ def run_worker(qdir=None, idle_exit=600, max_cycles=None, poll_interval=0.15):
             done_ids = [eid for eid, info in active.items() if info[0].done()]
             for eid in done_ids:
                 fut, kind, demand, slot_id, croot, crates, attempt = active.pop(eid)
-                try:
-                    rc, res = fut.result()
-                except Exception as exc:
-                    rc, res = 1, {"error": f"worker exception: {exc}"}
-                _finish_attempt(conn, eid, attempt, rc, res)
+                _settle_future(conn, eid, attempt, fut)
                 if slot_id is not None:
                     slot_affinity[slot_id] = (croot, set(crates))
                 last_busy = time.monotonic()
@@ -1269,8 +1339,12 @@ def run_worker(qdir=None, idle_exit=600, max_cycles=None, poll_interval=0.15):
             # Pause all dispatch until explicit independent stopped confirmation.
             # Updated workers only: older worktrees cannot honor this fence.
             if _recovery_fences(conn):
-                if (max_cycles is not None and cycles >= max_cycles) or time.monotonic() - last_busy >= idle_exit:
-                    break
+                if not active and ((max_cycles is not None and cycles >= max_cycles)
+                                   or time.monotonic() - last_busy >= idle_exit):
+                    if _unlock_if_fenced(conn, fd):
+                        fd = None
+                        break
+                    continue
                 time.sleep(max(0.5, poll_interval))
                 continue
 
@@ -1337,7 +1411,8 @@ def run_worker(qdir=None, idle_exit=600, max_cycles=None, poll_interval=0.15):
                     continue
 
                 fut = pool.submit(
-                    _execute_job, claimed, slot_id, build_slots, cap, qd, linker, active_procs, procs_lock, demand
+                    _execute_job, claimed, slot_id, build_slots, cap, qd, linker, active_procs, procs_lock, demand,
+                    stop_event
                 )
                 active[row["exec_id"]] = (fut, kind, demand, slot_id, row["checkout_root"], crates, claimed["attempt"])
                 used_cpu += demand["cpu"]
@@ -1368,19 +1443,21 @@ def run_worker(qdir=None, idle_exit=600, max_cycles=None, poll_interval=0.15):
 
             time.sleep(poll_interval)
     finally:
-        for eid, info in list(active.items()):
-            try:
-                rc, res = info[0].result(timeout=5)
-                _finish_attempt(conn, eid, info[6], rc, res)
-            except Exception:
-                pass
-        pool.shutdown(wait=False, cancel_futures=True)
-        conn.close()
-        if threading.current_thread() is threading.main_thread():
-            signal.signal(signal.SIGTERM, prev_sigterm)
-            signal.signal(signal.SIGINT, prev_sigint)
-        if fd is not None:
-            os.close(fd)
+        # Never release the singleton while a surviving thread could still
+        # cross the launch boundary. Pending futures are cancelled; live
+        # futures must settle before another daemon can reconcile their work.
+        stop_event.set()
+        pool.shutdown(wait=True, cancel_futures=True)
+        try:
+            for eid, info in list(active.items()):
+                _settle_future(conn, eid, info[6], info[0])
+        finally:
+            conn.close()
+            if threading.current_thread() is threading.main_thread():
+                signal.signal(signal.SIGTERM, prev_sigterm)
+                signal.signal(signal.SIGINT, prev_sigint)
+            if fd is not None:
+                os.close(fd)
     return 0
 
 
