@@ -104,6 +104,27 @@ cmd tick sprint 780t
 await-all 90 \[bot\] sound: (?:minecraft:)?block\.vine\.break && (?:commands\.tick\.sprint\.report|Sprint completed with )
 cmd tick freeze
 await-cmd 12 The game time is \d+ tick\(s\)$ && time query gametime
+# Actual prior affected red retained the same paid body and real vine cue, but not the failing operand. Read-only observations below preserve the original strict gate and the frozen clock.
+await-cmd 12 ^(?:Test passed|Test failed)$ && execute if block 1032 152 1036 alexscaves:archaic_vine[age=25]
+await-cmd 12 ^(?:Test passed|Test failed)$ && execute if block 1032 151 1036 minecraft:air
+await-cmd 12 ^(?:Test passed|Test failed)$ && execute if block 1032 150 1036 minecraft:torch
+await-cmd 12 ^(?:Test passed|Test failed)$ && execute if block 1035 152 1032 minecraft:oak_leaves[persistent=true]
+await-cmd 12 ^(?:Test passed|Test failed)$ && execute if block 1035 151 1032 minecraft:air
+await-cmd 12 ^(?:Test passed|Test failed)$ && execute if block 1035 150 1032 minecraft:air
+await-cmd 12 ^(?:Test passed|Test failed)$ && execute if block 1035 149 1032 minecraft:smooth_stone
+await-cmd 12 ^(?:Test passed|Test failed)$ && execute if block 1028 150 1032 minecraft:oak_leaves[persistent=true]
+await-cmd 12 ^(?:Test passed|Test failed)$ && execute if block 1028 149 1032 minecraft:smooth_stone
+await-cmd 12 ^(?:Test passed|Test failed)$ && execute if block 1032 154 1041 minecraft:flowering_azalea_leaves[persistent=true]
+await-cmd 12 ^(?:Test passed|Test failed)$ && execute if block 1112 150 1037 alexscaves:archaic_vine[age=25]
+await-cmd 12 ^(?:Test passed|Test failed)$ && execute if block 1112 149 1037 minecraft:smooth_stone
+await-cmd 12 ^(?:Test passed|Test failed)$ && execute if block 1115 150 1032 minecraft:oak_leaves[persistent=true]
+await-cmd 12 ^(?:Test passed|Test failed)$ && execute if block 1115 149 1032 minecraft:air
+await-cmd 12 ^(?:Test passed|Test failed)$ && execute if block 1115 148 1032 minecraft:smooth_stone
+await-cmd 12 ^(?:Test failed|Test passed\. Count: [1-9]\d*)$ && execute if entity @e[tag=young_atl,type=alexscaves:atlatitan]
+await-cmd 12 ^(?:.*following entity data: \{.*\}|No entity was found)$ && data get entity @e[tag=young_atl,type=alexscaves:atlatitan,limit=1]
+await-cmd 12 ^(?:Test passed|Test failed|No entity was found)$ && execute unless data entity @e[tag=young_atl,limit=1] {NoAI:1b}
+await-cmd 12 ^(?:Test failed|Test passed\. Count: [1-9]\d*)$ && execute if entity @e[type=minecraft:item]
+await-cmd 12 The game time is \d+ tick\(s\)$ && time query gametime
 await-cmd 12 \bYOUNG_FORAGE_ATLATITAN_REAL_CHEW_NO_COPY$ && execute if block 1032 152 1036 alexscaves:archaic_vine[age=25] if block 1032 151 1036 minecraft:air if block 1032 150 1036 minecraft:torch if block 1035 152 1032 minecraft:oak_leaves[persistent=true] if block 1035 151 1032 minecraft:air if block 1035 150 1032 minecraft:air if block 1035 149 1032 minecraft:smooth_stone if block 1028 150 1032 minecraft:oak_leaves[persistent=true] if block 1028 149 1032 minecraft:smooth_stone if block 1032 154 1041 minecraft:flowering_azalea_leaves[persistent=true] if block 1112 150 1037 alexscaves:archaic_vine[age=25] if block 1112 149 1037 minecraft:smooth_stone if block 1115 150 1032 minecraft:oak_leaves[persistent=true] if block 1115 149 1032 minecraft:air if block 1115 148 1032 minecraft:smooth_stone if entity @e[tag=young_atl,type=alexscaves:atlatitan,limit=1] unless data entity @e[tag=young_atl,limit=1] {NoAI:1b} unless entity @e[type=minecraft:item] run say YOUNG_FORAGE_ATLATITAN_REAL_CHEW_NO_COPY
 await-cmd 12 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[tag=young_atl,limit=1] UUID
 await-cmd 12 following entity data: -[1-9]\d+$ && data get entity @e[tag=young_atl,limit=1] Age
