@@ -42,9 +42,9 @@ REGISTRATION_FAILURE_RE = re.compile(r"moddedmc: \S+(?:: registration failed| fa
 STRICT_VERBS = frozenset({
     "mods", "start", "cmd", "botstart", "botselect", "bot", "wait", "probe",
     "expect", "expect-all", "await", "await-all", "await-cmd", "reject", "reject-log", "stop",
-    "config-file", "config-update",
+    "config-file", "config-update", "datapack",
 })
-STRICT_HELPER_VERBS = STRICT_VERBS - {"mods", "start", "stop", "config-file", "config-update", "probe"}
+STRICT_HELPER_VERBS = STRICT_VERBS - {"mods", "start", "stop", "config-file", "config-update", "probe", "datapack"}
 STRICT_PROOF_MARKER = "strict fast proof v3 self-test passed"
 
 
@@ -258,6 +258,66 @@ class OtherProfile(ValueError):
         super().__init__(message)
 
 
+# Initial text-only datapacks are a deliberately narrow portable fixture class.
+_DATAPACK_PART = r"[a-z0-9_-]+(?:\.[a-z0-9_-]+)*"
+_DATAPACK_SOURCE = re.compile(r"tests/fixtures/(?:" + _DATAPACK_PART + r"/)*" + _DATAPACK_PART)
+_DATAPACK_DEST = re.compile(r"[a-z0-9_-]{1,80}")
+_DATAPACK_DEVICE = re.compile(r"(?:con|prn|aux|nul|com[1-9]|lpt[1-9])", re.IGNORECASE)
+
+
+def _datapack_reserved(parts) -> bool:
+    return any(_DATAPACK_DEVICE.fullmatch(p.split(".", 1)[0]) for p in parts)
+
+
+def strict_datapack_members(root: Path, relative: str) -> tuple[Path, tuple[Path, ...]]:
+    if not _DATAPACK_SOURCE.fullmatch(relative) or _datapack_reserved(relative.split("/")):
+        raise ValueError("unsafe strict datapack source")
+    source = no_symlink_path(root / relative)
+    if not source.is_dir():
+        raise OtherProfile("datapack", "missing strict datapack directory; review with scenario.ps1")
+    files, dirs = [], []
+    total = 0
+    for entry in source.rglob("*"):
+        if len(files) + len(dirs) >= 512:
+            raise OtherProfile("datapack", "datapack exceeds portable member count; use scenario.ps1")
+        member = no_symlink_path(entry)
+        parts = member.relative_to(source).parts
+        if _datapack_reserved(parts):
+            raise ValueError("reserved strict datapack member name")
+        if not all(re.fullmatch(_DATAPACK_PART, p) for p in parts):
+            raise OtherProfile("datapack", "nonportable datapack member; use scenario.ps1")
+        if member.is_dir():
+            dirs.append(member)
+            continue
+        if not member.is_file():
+            raise ValueError("strict datapack member is not a regular file")
+        if member != source / "pack.mcmeta" and not (
+                parts[0] == "data" and member.suffix == ".json"):
+            raise OtherProfile("datapack", "non-JSON datapack member; use scenario.ps1")
+        size = member.stat().st_size
+        total += size
+        if size > 8 << 20 or total > 32 << 20 or len(files) >= 256:
+            raise OtherProfile("datapack", "datapack exceeds portable text-fixture size; use scenario.ps1")
+        raw = member.read_bytes()
+        if len(raw) != size or b"\0" in raw:
+            raise ValueError("strict datapack member must be complete text")
+        raw.decode("utf-8-sig")
+        files.append(member)
+    if source / "pack.mcmeta" not in files:
+        raise ValueError("strict datapack requires pack.mcmeta")
+    if any(not any(d in f.parents for f in files) for d in dirs):
+        raise OtherProfile("datapack", "empty datapack directory is not portable; use scenario.ps1")
+    return source, tuple(sorted(files))
+
+
+def strict_datapack_fixture(arg: str) -> tuple[Path, str, tuple[Path, ...]]:
+    parts = arg.split()
+    if len(parts) != 2 or not _DATAPACK_DEST.fullmatch(parts[1]) or _datapack_reserved(parts[1:]):
+        raise ValueError("strict datapack requires a source and simple destination")
+    source, members = strict_datapack_members(ROOT, parts[0])
+    return source, parts[1], members
+
+
 def read_strict_scenario(path: Path) -> tuple[list[str], dict[str, str | int]]:
     """Admit the same closed-world normal gameplay and bounded fixtures as the frozen importer."""
     expanded = []
@@ -278,7 +338,7 @@ def read_strict_scenario(path: Path) -> tuple[list[str], dict[str, str | int]]:
                 continue
             expanded.append((f"scenario-steps/{helper.name}", j, step))
     booted, first_boot = False, False
-    configs, bots = set(), set()
+    configs, bots, datapacks = set(), set(), set()
     for source, n, line in expanded:
         parts = line.split(None, 1)
         verb, arg = parts[0], parts[1] if len(parts) == 2 else ""
@@ -287,7 +347,7 @@ def read_strict_scenario(path: Path) -> tuple[list[str], dict[str, str | int]]:
         if source != path.name and verb not in STRICT_HELPER_VERBS:
             hint = " (move this include into the parent scenario in the same order)" if verb == "steps" else ""
             raise ValueError(f"{source}:{n}: unsupported strict helper operation: {verb}{hint}")
-        if verb in {"datapack", "start-crash", "recover-crash", "await-crash", "crash"}:
+        if verb in {"start-crash", "recover-crash", "await-crash", "crash"}:
             raise OtherProfile(verb, f"{source}:{n}: unsupported strict fast verb: {verb}")
         if verb not in STRICT_VERBS:
             raise ValueError(f"{source}:{n}: unsupported strict fast verb: {verb}")
@@ -301,6 +361,13 @@ def read_strict_scenario(path: Path) -> tuple[list[str], dict[str, str | int]]:
                     or verb == "config-update" and (not booted or key not in configs)):
                 raise ValueError("invalid strict config staging")
             configs.add(key)
+        elif verb == "datapack":
+            if first_boot:
+                raise OtherProfile("datapack", "late datapack requires scenario.ps1")
+            _, dest, _ = strict_datapack_fixture(arg)
+            if dest in datapacks or len(datapacks) >= 16:
+                raise ValueError("duplicate or excessive strict datapack destination")
+            datapacks.add(dest)
         elif verb == "start":
             if booted or arg not in ("", "frozen"):
                 raise ValueError("unsupported strict fast boot sequence; use scenario.ps1")
@@ -1241,14 +1308,26 @@ def run_scenario(
                     elif not (run_dir / "mods" / rel.name).is_file():
                         raise FileNotFoundError(f"scenario mod not found: {tok}")
             elif verb == "datapack":
-                dp_parts = arg.split(None, 1)
-                dp_src = Path(dp_parts[0].replace("\\", "/"))
-                if not dp_src.is_absolute():
-                    dp_src = ROOT / dp_src
-                dp_dst = run_dir / "world" / "datapacks" / dp_parts[1]
-                if dp_dst.exists():
-                    shutil.rmtree(dp_dst)
-                shutil.copytree(dp_src, dp_dst)
+                if strict_proof:
+                    dp_src, dest, members = strict_datapack_fixture(arg)
+                    dp_dst = no_symlink_path(run_dir / "world" / "datapacks" / dest)
+                    if server_proc is not None or dp_dst.exists():
+                        raise RuntimeError("strict datapack destination is not fresh")
+                    dp_dst.mkdir(parents=True)
+                    for member in members:
+                        target = no_symlink_path(dp_dst / member.relative_to(dp_src))
+                        target.parent.mkdir(parents=True, exist_ok=True)
+                        with member.open("rb") as source, target.open("xb") as out:
+                            shutil.copyfileobj(source, out)
+                else:
+                    dp_parts = arg.split(None, 1)
+                    dp_src = Path(dp_parts[0].replace("\\", "/"))
+                    if not dp_src.is_absolute():
+                        dp_src = ROOT / dp_src
+                    dp_dst = run_dir / "world" / "datapacks" / dp_parts[1]
+                    if dp_dst.exists():
+                        shutil.rmtree(dp_dst)
+                    shutil.copytree(dp_src, dp_dst)
             elif verb == "reject-log":
                 rx = _compile_rx(arg)
                 if step_idx >= final_reject_start:

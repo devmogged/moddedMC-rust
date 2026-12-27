@@ -173,6 +173,18 @@ impl Items {
         self.assertIn("unsupported capsule operation", report["cases"][6]["issue"])
         self.assertEqual(report["cases"][4]["runner"], "scenario.ps1")
 
+    def test_checks_admit_bounded_initial_json_datapack_in_native_v3(self):
+        source = "tests/fixtures/paid-datapack"
+        self.write(source + "/pack.mcmeta", '{"pack":{"description":"fixture"}}')
+        self.write(source + "/data/example/recipe/paid.json", '{}')
+        self.write("tests/scenarios/pack-paid.txt",
+                   f"mods target/mods/demo.mmc\ndatapack {source} paid\nstart\nstop\n")
+        report = self.run_cli("checks", "demo", "--native", "pack-paid")
+        row, = report["cases"]
+        self.assertEqual(row["runner"], "python-v3")
+        self.assertNotIn("kit_issue", row)
+        self.assertEqual(report["batches"][0]["selection_args"], ["--scenario", "pack-paid"])
+
     def test_mechanic_selector_prepares_exact_tracked_cases_and_rejects_stale_links(self):
         self.write("tests/scenarios/paid-mill.txt", "# -Seed 42\nmods target/mods/demo.mmc\nstart\nstop\n")
         self.write("tests/scenarios/demo-grain.txt", "start\nstop\n")
