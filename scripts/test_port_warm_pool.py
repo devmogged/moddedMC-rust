@@ -10,6 +10,8 @@ import tempfile
 import threading
 import time
 import unittest
+import types
+from unittest import mock
 
 import port_warm_pool as wp
 
@@ -274,6 +276,231 @@ class WarmPoolTests(unittest.TestCase):
             (mods_dir / "create.jar").write_bytes(b"jar-v2")
             jk2 = wp.java_oracle_key(oracle)
             self.assertNotEqual(jk1, jk2)
+
+
+
+class WarmLeaseUnitTests(unittest.TestCase):
+    """In-memory ownership and receipt controls; no daemon, sockets or game process."""
+
+    def pool(self):
+        pool = object.__new__(wp.WarmServerPool)
+        pool._lock = threading.RLock()
+        pool.pool_dir = Path("unused")
+        pool._stop = threading.Event()
+        pool._servers = {}
+        pool._specs = {}
+        pool._active_runs = {}
+        pool._fenced = {}
+        pool.max_servers = 1
+        pool.hang_timeout_s = 0.01
+        pool.watchdog_interval_s = 0
+        pool.idle_ttl_s = 0
+        pool.allocator = mock.Mock()
+        pool.allocator.allocate.return_value = wp.PlotLease(1, "a", 64, 64, 1024, 64, 1024)
+        pool.allocator.translate_command.side_effect = lambda line, plot: line
+        pool._record_server = mock.Mock()
+        pool._record_event = mock.Mock()
+        pool._fenced_reason = lambda key: pool._fenced.get(key)
+        return pool
+
+    @staticmethod
+    def server(key="a"):
+        return types.SimpleNamespace(
+            server_key=key, kind="native", stream=wp.fs.LineStream(),
+            port=31000, boot_s=0.1, last_used_at=0, runs_served=0, held_bots=[],
+            proc=object(), is_alive=mock.Mock(return_value=True), stop=mock.Mock(),
+        )
+
+    def test_exclusive_generation_lease_blocks_active_acquire_eviction_and_watchdog(self):
+        pool = self.pool()
+        srv = self.server()
+        pool._servers["a"] = srv
+        with pool._lease_server(srv):
+            with self.assertRaisesRegex(RuntimeError, "active execution lease"):
+                with pool._lease_server(srv):
+                    self.fail("second caller acquired active lease")
+            with self.assertRaisesRegex(RuntimeError, "active execution lease"):
+                pool._acquire_server("a", {})
+            with self.assertRaisesRegex(RuntimeError, "no safe eviction"):
+                pool._evict_lru_if_needed()
+            with self.assertRaisesRegex(RuntimeError, "active or fenced"):
+                pool._retire_server("a", reason="idle_ttl")
+            stop = pool._stop
+            pool._stop = mock.Mock()
+            pool._stop.wait.side_effect = [False, True]
+            pool._stop.is_set.return_value = False
+            try:
+                pool._watchdog_loop()
+            finally:
+                pool._stop = stop
+            srv.stop.assert_not_called()
+        self.assertEqual(pool._active_runs, {})
+        pool._servers["a"] = self.server()
+        with self.assertRaisesRegex(RuntimeError, "stale"):
+            with pool._lease_server(srv):
+                self.fail("retired generation acquired lease")
+
+    def test_lru_chooses_idle_not_the_older_active_server(self):
+        pool = self.pool()
+        pool.max_servers = 2
+        active, idle = self.server(), self.server("b")
+        pool._servers = {"a": active, "b": idle}
+        pool._retire_server = mock.Mock(side_effect=lambda key, **_: pool._servers.pop(key))
+        with pool._lease_server(active):
+            active.last_used_at = 1
+            idle.last_used_at = 100
+            pool._evict_lru_if_needed()
+        pool._retire_server.assert_called_once_with("b", reason="lru_eviction")
+
+    def test_failed_retirement_preserves_handle_and_fences_reuse(self):
+        pool = self.pool()
+        srv = self.server()
+        pool._servers["a"] = srv
+        srv.stop.side_effect = TimeoutError("unconfirmed")
+        with self.assertRaises(TimeoutError):
+            pool._retire_server("a", reason="crash")
+        self.assertIs(pool._servers["a"], srv)
+        self.assertIsNotNone(srv.proc)
+        self.assertIn("a", pool._fenced)
+        pool.allocator.clear_server_leases.assert_not_called()
+        pool._record_server.assert_called_once_with(srv, "fenced")
+        with self.assertRaisesRegex(RuntimeError, "fenced"):
+            pool._acquire_server("a", {})
+
+    def test_ordered_reset_reply_and_cleanup_failure_hold_plot(self):
+        pool = self.pool()
+        srv = self.server()
+        pool._servers["a"] = srv
+        plot = pool.allocator.allocate.return_value
+        pool.allocator.reset_commands.return_value = ["forceload add 1024 1024", "kill @e"]
+        def respond(cmd):
+            if cmd.startswith("say "):
+                srv.stream.append("[Server] " + cmd[4:])
+        srv.send_command = mock.Mock(side_effect=respond)
+        pool._reset_plot(srv, plot, release_forceload=False)
+        self.assertEqual(srv.send_command.call_count, 3)
+        srv.send_command.side_effect = None
+        pool.hang_timeout_s = 0
+        with self.assertRaisesRegex(RuntimeError, "lacks ordered reply"):
+            pool._reset_plot(srv, plot, release_forceload=True)
+        pool._reset_plot = mock.Mock(side_effect=[None, RuntimeError("no cleanup reply")])
+        result = pool.run_probe_commands(srv, [], job_id="fake", warm_hit=True)
+        self.assertFalse(result["ok"])
+        self.assertIn("a", pool._fenced)
+        self.assertIn("cleanup unconfirmed", " ".join(result["failures"]))
+        pool.allocator.release.assert_not_called()
+        with self.assertRaisesRegex(RuntimeError, "fenced"):
+            pool._acquire_server("a", {})
+
+    def test_reject_log_and_unsupported_directives_refused_before_warm_acquire(self):
+        pool = self.pool()
+        pool.get_or_start_native = mock.Mock()
+        with mock.patch.object(Path, "read_text", return_value="start\nreject-log forbidden\nstop\n"):
+            with self.assertRaisesRegex(ValueError, "reject-log requires"):
+                pool.run_native_scenario(Path("unused"), server_exe=Path("unused"), bot_exe=Path("unused"))
+        pool.get_or_start_native.assert_not_called()
+        with mock.patch.object(wp.fs, "read_strict_scenario", return_value=(["start", "unknown-directive", "stop"], {})):
+            with self.assertRaisesRegex(ValueError, "unsupported warm directive"):
+                wp._warm_native_lines(Path("unused"))
+        with self.assertRaisesRegex(ValueError, "reject-log requires"):
+            pool.run_probe_commands(self.server(), ["reject-log forbidden"], job_id="fake", warm_hit=True)
+        with self.assertRaisesRegex(ValueError, "invalid warm probe wait"):
+            pool.run_probe_commands(self.server(), ["wait nan"], job_id="fake", warm_hit=True)
+
+    def test_native_ack_is_new_bot_incarnation_and_multiplicity_bound(self):
+        command = "expect slot 0 minecraft:stone 1"
+        ack = "[bot] did: " + command
+        class FakeThread:
+            keep_alive = False
+            def __init__(self, *, target, args, daemon):
+                self.target, self.args = target, args
+            def start(self):
+                self.target(*self.args)
+            def join(self, timeout):
+                pass
+            def is_alive(self):
+                return self.keep_alive
+
+        def proc(acknowledgements, boot_lines):
+            p = mock.Mock()
+            p.stdout, p.stderr = list(boot_lines), []
+            p.returncode = None
+            p.poll.side_effect = lambda: p.returncode
+            p.acks = iter(acknowledgements)
+            p.sink = None
+            def write(line):
+                if line.startswith("expect "):
+                    receipt = next(p.acks, None)
+                    if receipt is not None:
+                        p.sink.append(receipt)
+            def wait(timeout):
+                p.returncode = 0
+                return 0
+            p.stdin.write.side_effect = write
+            p.wait.side_effect = wait
+            return p
+
+        def run(alpha_acks, beta_boot, repeat=False, undrained=False, alpha_boot=()):
+            FakeThread.keep_alive = undrained
+            pool = self.pool()
+            srv = self.server()
+            srv.stream.append(ack)  # historical run must never credit alpha
+            pool._servers["a"] = srv
+            pool._reset_plot = mock.Mock()
+            expanded = ["start", "botstart alpha", "bot " + command]
+            if repeat:
+                expanded.append("bot " + command)
+            expanded += ["botstart beta", "stop"]
+            alpha, beta = proc(alpha_acks, alpha_boot), proc([], beta_boot)
+            def pump(pipe, sink):
+                for p in (alpha, beta):
+                    if pipe is p.stdout or pipe is p.stderr:
+                        p.sink = sink
+                for line in pipe:
+                    sink.append(line)
+            with (mock.patch.object(wp.subprocess, "Popen", side_effect=[alpha, beta]),
+                  mock.patch.object(wp.threading, "Thread", FakeThread),
+                  mock.patch.object(wp.fs, "_pump_stream", side_effect=pump)):
+                with pool._lease_server(srv):
+                    result = pool._run_warm_native(srv, True, Path("fake"), expanded, Path("unused"),
+                                                   False, wp.TierDecision("warm", ("fake",)))
+            if undrained:
+                self.assertIn("a", pool._fenced)
+                self.assertEqual(len(srv.held_bots), 2)
+                pool.allocator.release.assert_not_called()
+                pool._reset_plot.assert_called_once()
+            return result
+
+        wrong_bot = run([], [ack])
+        self.assertFalse(wrong_bot["ok"])
+        self.assertIn("bot alpha expect unacknowledged: " + command, wrong_bot["failures"])
+        positive = run([ack], [])
+        self.assertTrue(positive["ok"])
+        self.assertTrue(positive["exploratory"])
+        self.assertFalse(positive["qualification"])
+        before_command = run([], [], alpha_boot=[ack])
+        self.assertFalse(before_command["ok"])
+        double = run([ack], [ack], repeat=True)
+        self.assertFalse(double["ok"])
+        self.assertEqual(double["failures"].count("bot alpha expect unacknowledged: " + command), 1)
+        uncertain = run([ack], [], undrained=True)
+        self.assertFalse(uncertain["ok"])
+        self.assertIn("cleanup unconfirmed", " ".join(uncertain["failures"]))
+
+    def test_bot_undrained_reader_is_failure(self):
+        proc = mock.Mock(returncode=0)
+        proc.poll.return_value = 0
+        thread = mock.Mock()
+        thread.is_alive.return_value = True
+        with self.assertRaisesRegex(RuntimeError, "output remains undrained"):
+            wp._drain_warm_bot(proc, [thread])
+
+    def test_persisted_fence_cannot_become_reusable_on_new_pool(self):
+        pool = self.pool()
+        conn = mock.Mock()
+        conn.execute.return_value.fetchone.return_value = {"status": "fenced"}
+        with mock.patch.object(wp, "connect_pool_db", return_value=conn):
+            self.assertIn("independent recovery", wp.WarmServerPool._fenced_reason(pool, "a"))
 
 
 if __name__ == "__main__":
