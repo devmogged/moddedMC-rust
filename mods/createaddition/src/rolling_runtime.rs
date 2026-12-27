@@ -366,17 +366,8 @@ impl Book {
         valid: &dyn Fn(&[u8]) -> bool,
     ) -> Option<()> {
         let raw: Json = serde_json::from_slice(bytes).ok()?;
-        if raw.get("type")?.as_str()? != rolling::RECIPE_TYPE
-            || !moddedmc_recipe_conditions::enabled(&raw)
-        {
-            return None;
-        }
-        let [ingredient] = raw.get("ingredients")?.as_array()?.as_slice() else {
-            return None;
-        };
-        let [result] = raw.get("results")?.as_array()?.as_slice() else {
-            return None;
-        };
+        let (ingredient, result) =
+            crate::release_machine_recipes::native_enabled_single_pair(&raw)?;
         let (item, patched) = product_stack(result)?;
         if patched {
             let bytes = fastnbt::to_bytes(&item).ok()?;
@@ -1086,5 +1077,51 @@ mod typed_recipe_tests {
         let mut invalid = output.clone();
         invalid["count"] = serde_json::json!(0);
         assert!(product_stack(&invalid).is_none());
+    }
+
+    #[test]
+    fn generated_native_recipe_envelope_preserves_single_pair_admission() {
+        fn previous(raw: &Json) -> Option<(&Json, &Json)> {
+            if raw.get("type")?.as_str()? != rolling::RECIPE_TYPE
+                || !moddedmc_recipe_conditions::enabled(raw)
+            {
+                return None;
+            }
+            let [ingredient] = raw.get("ingredients")?.as_array()?.as_slice() else {
+                return None;
+            };
+            let [result] = raw.get("results")?.as_array()?.as_slice() else {
+                return None;
+            };
+            Some((ingredient, result))
+        }
+
+        let valid: Json = serde_json::from_slice(include_bytes!(
+            "../../../tests/fixtures/createaddition-rolling-components/data/typed_rolling/recipe/exact.json"
+        ))
+        .unwrap();
+        let mut wrong_type = valid.clone();
+        wrong_type["type"] = serde_json::json!("createaddition:charging");
+        let mut wrong_condition = valid.clone();
+        wrong_condition["neoforge:conditions"] = serde_json::json!({"invalid": true});
+        let mut extra_input = valid.clone();
+        extra_input["ingredients"]
+            .as_array_mut()
+            .unwrap()
+            .push(Json::Null);
+        let mut empty_result = valid.clone();
+        empty_result["results"] = serde_json::json!([]);
+        for raw in [
+            valid,
+            wrong_type,
+            wrong_condition,
+            extra_input,
+            empty_result,
+        ] {
+            assert_eq!(
+                crate::release_machine_recipes::native_enabled_single_pair(&raw),
+                previous(&raw)
+            );
+        }
     }
 }
