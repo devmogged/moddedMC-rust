@@ -26,5 +26,11 @@ The common biome tags and vanilla entries in the common stone tag follow
 The noise shapes, source placement and biome checks follow
 [Zeta 1.1-41](https://modrinth.com/mod/zeta/version/K1ud4eOu).
 
+The native Backpack-only binding of Quark 4.1-490's `quark:dye_item` translates
+Zeta 1.1-41's dyeable registration and color mix through the 26.3 ordinary dye
+recipe. The existing additive water-cauldron item tag supplies the matching
+dyed-item wash route. This recipe is a native resource adaptation, not a
+copied original recipe or a claim about the separate dyeable Item Frame module.
+
 This adaptation is licensed under Creative Commons Attribution-NonCommercial-ShareAlike 3.0
 Unported. The complete license text is in `LICENSE.md`.

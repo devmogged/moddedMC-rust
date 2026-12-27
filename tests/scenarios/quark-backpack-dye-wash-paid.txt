@@ -1,0 +1,332 @@
+# -Seed 20270110
+# Quark 4.1-490 / Zeta 1.1-41: native ordinary Backpack dye and one-layer wash, real Survival custody.
+# Released superOpMode=true deliberately keeps a loaded bag wearable/unequippable; default loaded unworn spills and is outside this scope. Initial bag carries explicit fixture marks and unrelated enchantment; the two actual cargo groups, each physical dye crafting result, and wash are real paid actions. No art, item-frame or default loaded-spill claim.
+mods target/mods/quark.mmc
+config-file ../fixtures/quark-oddities/enabled.json quark/oddities.json
+config-file ../fixtures/quark-oddities/backpack-dye-super-op.json quark/backpack.json
+start frozen
+await 30 moddedmc: loaded quark
+cmd forceload add 0 0 15 15
+await-cmd 25 ^Test passed$ && execute if loaded 4 149 4 if loaded 8 150 4
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd fill 0 149 0 15 149 15 minecraft:smooth_stone
+cmd fill 0 150 0 15 159 15 minecraft:air
+cmd setblock 4 150 4 minecraft:crafting_table
+cmd setblock 8 150 4 minecraft:water_cauldron[level=3]
+cmd setworldspawn 1 150 1
+await-cmd 25 \bQUARK_BAG_DYE_ARENA$ && execute if block 4 150 4 minecraft:crafting_table if block 8 150 4 minecraft:water_cauldron[level=3] if block 4 149 2 minecraft:smooth_stone if block 8 149 2 minecraft:smooth_stone unless entity @e[type=minecraft:item] run say QUARK_BAG_DYE_ARENA
+botstart quarkdye
+await 30 \[bot\] joined as quarkdye
+bot physics manual
+cmd gamemode survival quarkdye
+await-cmd 45 ^Completed overworld game time 9762001: [0-9]+ tick\(s\)$ && tick query completed 9762001
+await-cmd 25 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 25 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity quarkdye UUID
+await-cmd 25 ^Replaced a slot on quarkdye with \[Backpack\]$ && item replace entity quarkdye hotbar.0 with quark:backpack[minecraft:custom_data={QuarkBagDye:9762101},minecraft:custom_name={text:"Pigment Satchel",color:"aqua"},minecraft:enchantments={"minecraft:unbreaking":3}] 1
+cmd tp quarkdye 4.5 150 2.5 0 -90
+await 15 \[bot\] teleported to .*
+bot expect pos 4.5 150 2.5 within 0.08
+await 12 ^\[bot\] expect pos ok .*$
+bot hotbar 0
+await 12 ^\[bot\] did: hotbar 0$
+await-cmd 25 ^Test passed$ && execute if data entity quarkdye {SelectedItemSlot:0}
+await-cmd 25 \bQUARK_BAG_DYE_FUND$ && execute if entity @a[name=quarkdye,gamemode=survival] if data entity quarkdye Inventory[{Slot:0b,id:"quark:backpack",count:1,components:{"minecraft:custom_data":{QuarkBagDye:9762101},"minecraft:custom_name":{text:"Pigment Satchel",color:"aqua"},"minecraft:enchantments":{"minecraft:unbreaking":3}}}] unless data entity quarkdye Inventory[{id:"quark:backpack"}].components."minecraft:dyed_color" unless entity @e[type=minecraft:item,nbt={Item:{id:"quark:backpack"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",components:{"minecraft:custom_data":{BagCargoDye:9762102}}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{BagCargoDye:9762103}}}}] run say QUARK_BAG_DYE_FUND
+await-cmd 25 ^Found 1 matching item\(s\) on player quarkdye$ && clear quarkdye quark:backpack 0
+await-cmd 25 following entity data: \[\{.*\}\]$ && data get entity quarkdye Inventory
+bot look-at 4.5 159.5 2.5
+await 12 ^\[bot\] did: look-at.*$
+bot use-item main
+await 12 ^\[bot\] did: use-item main$
+cmd tick sprint 5t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 9762002: [0-9]+ tick\(s\)$ && tick query completed 9762002
+await-cmd 25 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 25 \bQUARK_BAG_DYE_EQUIPPED$ && execute if entity @a[name=quarkdye,gamemode=survival] if data entity quarkdye Inventory[{Slot:102b,id:"quark:backpack",count:1,components:{"minecraft:custom_data":{QuarkBagDye:9762101},"minecraft:custom_name":{text:"Pigment Satchel",color:"aqua"},"minecraft:enchantments":{"minecraft:unbreaking":3}}}] unless data entity quarkdye Inventory[{Slot:0b,id:"quark:backpack"}] unless data entity quarkdye Inventory[{id:"quark:backpack"}].components."minecraft:dyed_color" unless entity @e[type=minecraft:item,nbt={Item:{id:"quark:backpack"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",components:{"minecraft:custom_data":{BagCargoDye:9762102}}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{BagCargoDye:9762103}}}}] run say QUARK_BAG_DYE_EQUIPPED
+await-cmd 25 ^Replaced a slot on quarkdye with \[Diamond\]$ && item replace entity quarkdye inventory.0 with minecraft:diamond[minecraft:custom_data={BagCargoDye:9762102}] 3
+await-cmd 25 ^Replaced a slot on quarkdye with \[Emerald\]$ && item replace entity quarkdye inventory.1 with minecraft:emerald[minecraft:custom_data={BagCargoDye:9762103}] 5
+await-cmd 25 \bQUARK_BAG_DYE_CARGO_FUND$ && execute if data entity quarkdye Inventory[{Slot:102b,id:"quark:backpack",count:1,components:{"minecraft:custom_data":{QuarkBagDye:9762101},"minecraft:custom_name":{text:"Pigment Satchel",color:"aqua"},"minecraft:enchantments":{"minecraft:unbreaking":3}}}] if data entity quarkdye Inventory[{Slot:9b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{BagCargoDye:9762102}}}] if data entity quarkdye Inventory[{Slot:10b,id:"minecraft:emerald",count:5,components:{"minecraft:custom_data":{BagCargoDye:9762103}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"quark:backpack"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",components:{"minecraft:custom_data":{BagCargoDye:9762102}}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{BagCargoDye:9762103}}}}] run say QUARK_BAG_DYE_CARGO_FUND
+bot worn-cargo-open quark:backpack quark:backpack_open
+await 12 ^\[bot\] did: worn-cargo-open.*$
+cmd tick sprint 5t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 9762003: [0-9]+ tick\(s\)$ && tick query completed 9762003
+await-cmd 25 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+bot expect inventory-within 8 menu 73
+await 12 ^\[bot\] did: expect inventory-within 8 menu 73$
+bot expect inventory-within 8 slot 6 quark:backpack 1
+await 12 ^\[bot\] did: expect inventory-within 8 slot 6 quark:backpack 1$
+bot expect inventory-within 8 slot 9 minecraft:diamond 3
+await 12 ^\[bot\] did: expect inventory-within 8 slot 9 minecraft:diamond 3$
+bot expect inventory-within 8 slot 10 minecraft:emerald 5
+await 12 ^\[bot\] did: expect inventory-within 8 slot 10 minecraft:emerald 5$
+bot expect inventory-within 8 slot 46 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 8 slot 46 minecraft:air 0$
+bot expect inventory-within 8 slot 47 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 8 slot 47 minecraft:air 0$
+bot inventory-click 9 shift-left
+await 12 ^\[bot\] did: inventory-click 9 shift-left$
+cmd tick sprint 5t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 9762004: [0-9]+ tick\(s\)$ && tick query completed 9762004
+await-cmd 25 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+bot expect inventory-within 8 slot 46 minecraft:diamond 3
+await 12 ^\[bot\] did: expect inventory-within 8 slot 46 minecraft:diamond 3$
+bot expect inventory-within 8 slot 9 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 8 slot 9 minecraft:air 0$
+bot inventory-click 10 shift-left
+await 12 ^\[bot\] did: inventory-click 10 shift-left$
+cmd tick sprint 5t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 9762005: [0-9]+ tick\(s\)$ && tick query completed 9762005
+await-cmd 25 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+bot expect inventory-within 8 slot 47 minecraft:emerald 5
+await 12 ^\[bot\] did: expect inventory-within 8 slot 47 minecraft:emerald 5$
+bot expect inventory-within 8 slot 10 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 8 slot 10 minecraft:air 0$
+await-cmd 25 \bQUARK_BAG_DYE_CARGO_PAID$ && execute if entity @a[name=quarkdye,gamemode=survival] if data entity quarkdye Inventory[{Slot:102b,id:"quark:backpack",count:1,components:{"minecraft:custom_data":{QuarkBagDye:9762101},"minecraft:custom_name":{text:"Pigment Satchel",color:"aqua"},"minecraft:enchantments":{"minecraft:unbreaking":3},"minecraft:container":[{slot:0,item:{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{BagCargoDye:9762102}}}},{slot:1,item:{id:"minecraft:emerald",count:5,components:{"minecraft:custom_data":{BagCargoDye:9762103}}}}]}}] unless data entity quarkdye Inventory[{id:"quark:backpack"}].components."minecraft:dyed_color" unless data entity quarkdye Inventory[{id:"minecraft:diamond",components:{"minecraft:custom_data":{BagCargoDye:9762102}}}] unless data entity quarkdye Inventory[{id:"minecraft:emerald",components:{"minecraft:custom_data":{BagCargoDye:9762103}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"quark:backpack"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",components:{"minecraft:custom_data":{BagCargoDye:9762102}}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{BagCargoDye:9762103}}}}] unless data entity quarkdye Inventory[{id:"quark:backpack"}].components."minecraft:container"[2] run say QUARK_BAG_DYE_CARGO_PAID
+await-cmd 25 ^Found 1 matching item\(s\) on player quarkdye$ && clear quarkdye quark:backpack 0
+await-cmd 25 following entity data: \[\{.*\}\]$ && data get entity quarkdye Inventory
+# Released super-op allows actual chest quick-move. It exits the worn screen atomically and restores base inventory; do not use an old extended cursor/slot after that exit.
+bot inventory-click 6 shift-left
+await 12 ^\[bot\] did: inventory-click 6 shift-left$
+cmd tick sprint 5t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 9762006: [0-9]+ tick\(s\)$ && tick query completed 9762006
+await-cmd 25 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+bot expect inventory-within 8 menu 46
+await 12 ^\[bot\] did: expect inventory-within 8 menu 46$
+bot expect inventory-within 8 slot 9 quark:backpack 1
+await 12 ^\[bot\] did: expect inventory-within 8 slot 9 quark:backpack 1$
+await-cmd 25 \bQUARK_BAG_DYE_CARRIED$ && execute if entity @a[name=quarkdye,gamemode=survival] if data entity quarkdye Inventory[{Slot:9b,id:"quark:backpack",count:1,components:{"minecraft:custom_data":{QuarkBagDye:9762101},"minecraft:custom_name":{text:"Pigment Satchel",color:"aqua"},"minecraft:enchantments":{"minecraft:unbreaking":3},"minecraft:container":[{slot:0,item:{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{BagCargoDye:9762102}}}},{slot:1,item:{id:"minecraft:emerald",count:5,components:{"minecraft:custom_data":{BagCargoDye:9762103}}}}]}}] unless data entity quarkdye Inventory[{Slot:102b,id:"quark:backpack"}] unless data entity quarkdye Inventory[{id:"quark:backpack"}].components."minecraft:dyed_color" unless data entity quarkdye Inventory[{id:"minecraft:diamond",components:{"minecraft:custom_data":{BagCargoDye:9762102}}}] unless data entity quarkdye Inventory[{id:"minecraft:emerald",components:{"minecraft:custom_data":{BagCargoDye:9762103}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"quark:backpack"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",components:{"minecraft:custom_data":{BagCargoDye:9762102}}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{BagCargoDye:9762103}}}}] unless data entity quarkdye Inventory[{id:"quark:backpack"}].components."minecraft:container"[2] run say QUARK_BAG_DYE_CARRIED
+await-cmd 25 ^Found 1 matching item\(s\) on player quarkdye$ && clear quarkdye quark:backpack 0
+await-cmd 25 following entity data: \[\{.*\}\]$ && data get entity quarkdye Inventory
+bot inventory-close
+await 12 ^\[bot\] did: inventory-close$
+cmd tick sprint 5t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 9762007: [0-9]+ tick\(s\)$ && tick query completed 9762007
+await-cmd 25 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 25 ^Replaced a slot on quarkdye with \[Red Dye\]$ && item replace entity quarkdye hotbar.1 with minecraft:red_dye[minecraft:custom_data={BagDyePayment:9762104}] 1
+await-cmd 25 ^Replaced a slot on quarkdye with \[Blue Dye\]$ && item replace entity quarkdye hotbar.2 with minecraft:blue_dye[minecraft:custom_data={BagDyePayment:9762105}] 1
+cmd tp quarkdye 4.5 150 2.5 0 30
+await 15 \[bot\] teleported to .*
+bot expect pos 4.5 150 2.5 within 0.08
+await 12 ^\[bot\] expect pos ok .*$
+await-cmd 25 \bQUARK_BAG_DYE_RED_FUNDED$ && execute if entity @a[name=quarkdye,gamemode=survival] if data entity quarkdye Inventory[{Slot:9b,id:"quark:backpack",count:1,components:{"minecraft:custom_data":{QuarkBagDye:9762101},"minecraft:custom_name":{text:"Pigment Satchel",color:"aqua"},"minecraft:enchantments":{"minecraft:unbreaking":3},"minecraft:container":[{slot:0,item:{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{BagCargoDye:9762102}}}},{slot:1,item:{id:"minecraft:emerald",count:5,components:{"minecraft:custom_data":{BagCargoDye:9762103}}}}]}}] unless data entity quarkdye Inventory[{id:"quark:backpack"}].components."minecraft:dyed_color" if data entity quarkdye Inventory[{Slot:1b,id:"minecraft:red_dye",count:1,components:{"minecraft:custom_data":{BagDyePayment:9762104}}}] if data entity quarkdye Inventory[{Slot:2b,id:"minecraft:blue_dye",count:1,components:{"minecraft:custom_data":{BagDyePayment:9762105}}}] unless data entity quarkdye Inventory[{id:"minecraft:diamond",components:{"minecraft:custom_data":{BagCargoDye:9762102}}}] unless data entity quarkdye Inventory[{id:"minecraft:emerald",components:{"minecraft:custom_data":{BagCargoDye:9762103}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"quark:backpack"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",components:{"minecraft:custom_data":{BagCargoDye:9762102}}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{BagCargoDye:9762103}}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:red_dye"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:blue_dye"}}] unless data entity quarkdye Inventory[{id:"quark:backpack"}].components."minecraft:container"[2] run say QUARK_BAG_DYE_RED_FUNDED
+bot look-at 4.5 150.5 4.001
+await 12 ^\[bot\] did: look-at.*$
+bot use 4 150 4 north main 0.5 0.5 0.0
+await 12 ^\[bot\] did: use.*$
+cmd tick sprint 5t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 9762008: [0-9]+ tick\(s\)$ && tick query completed 9762008
+await-cmd 25 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+bot expect inventory-within 8 menu 46
+await 12 ^\[bot\] did: expect inventory-within 8 menu 46$
+bot expect inventory-within 8 slot 10 quark:backpack 1
+await 12 ^\[bot\] did: expect inventory-within 8 slot 10 quark:backpack 1$
+bot expect inventory-within 8 slot 38 minecraft:red_dye 1
+await 12 ^\[bot\] did: expect inventory-within 8 slot 38 minecraft:red_dye 1$
+bot expect inventory-within 8 slot 39 minecraft:blue_dye 1
+await 12 ^\[bot\] did: expect inventory-within 8 slot 39 minecraft:blue_dye 1$
+bot expect inventory-within 8 slot 0 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 8 slot 0 minecraft:air 0$
+bot inventory-click 10 left
+await 12 ^\[bot\] did: inventory-click 10 left$
+cmd tick sprint 5t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 9762009: [0-9]+ tick\(s\)$ && tick query completed 9762009
+await-cmd 25 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+bot expect inventory-within 8 cursor quark:backpack 1
+await 12 ^\[bot\] did: expect inventory-within 8 cursor quark:backpack 1$
+bot expect inventory-within 8 slot 10 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 8 slot 10 minecraft:air 0$
+bot inventory-click 1 left
+await 12 ^\[bot\] did: inventory-click 1 left$
+cmd tick sprint 5t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 9762010: [0-9]+ tick\(s\)$ && tick query completed 9762010
+await-cmd 25 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+bot expect inventory-within 8 slot 1 quark:backpack 1
+await 12 ^\[bot\] did: expect inventory-within 8 slot 1 quark:backpack 1$
+bot expect inventory-within 8 cursor minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 8 cursor minecraft:air 0$
+bot expect inventory-within 8 slot 0 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 8 slot 0 minecraft:air 0$
+bot inventory-click 38 left
+await 12 ^\[bot\] did: inventory-click 38 left$
+cmd tick sprint 5t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 9762011: [0-9]+ tick\(s\)$ && tick query completed 9762011
+await-cmd 25 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+bot expect inventory-within 8 cursor minecraft:red_dye 1
+await 12 ^\[bot\] did: expect inventory-within 8 cursor minecraft:red_dye 1$
+bot inventory-click 2 left
+await 12 ^\[bot\] did: inventory-click 2 left$
+cmd tick sprint 5t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 9762012: [0-9]+ tick\(s\)$ && tick query completed 9762012
+await-cmd 25 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+bot expect inventory-within 8 slot 2 minecraft:red_dye 1
+await 12 ^\[bot\] did: expect inventory-within 8 slot 2 minecraft:red_dye 1$
+bot expect inventory-within 8 cursor minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 8 cursor minecraft:air 0$
+bot expect inventory-within 8 slot 0 quark:backpack 1
+await 12 ^\[bot\] did: expect inventory-within 8 slot 0 quark:backpack 1$
+bot inventory-click 0 left
+await 12 ^\[bot\] did: inventory-click 0 left$
+cmd tick sprint 5t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 9762013: [0-9]+ tick\(s\)$ && tick query completed 9762013
+await-cmd 25 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+bot expect inventory-within 8 cursor quark:backpack 1
+await 12 ^\[bot\] did: expect inventory-within 8 cursor quark:backpack 1$
+bot expect inventory-within 8 slot 1 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 8 slot 1 minecraft:air 0$
+bot expect inventory-within 8 slot 2 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 8 slot 2 minecraft:air 0$
+bot expect inventory-within 8 slot 0 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 8 slot 0 minecraft:air 0$
+bot inventory-click 37 left
+await 12 ^\[bot\] did: inventory-click 37 left$
+cmd tick sprint 5t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 9762014: [0-9]+ tick\(s\)$ && tick query completed 9762014
+await-cmd 25 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+bot expect inventory-within 8 slot 37 quark:backpack 1
+await 12 ^\[bot\] did: expect inventory-within 8 slot 37 quark:backpack 1$
+bot expect inventory-within 8 cursor minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 8 cursor minecraft:air 0$
+await-cmd 25 \bQUARK_BAG_DYE_RED_PAID$ && execute if entity @a[name=quarkdye,gamemode=survival] if data entity quarkdye Inventory[{Slot:0b,id:"quark:backpack",count:1,components:{"minecraft:custom_data":{QuarkBagDye:9762101},"minecraft:custom_name":{text:"Pigment Satchel",color:"aqua"},"minecraft:enchantments":{"minecraft:unbreaking":3},"minecraft:container":[{slot:0,item:{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{BagCargoDye:9762102}}}},{slot:1,item:{id:"minecraft:emerald",count:5,components:{"minecraft:custom_data":{BagCargoDye:9762103}}}}],"minecraft:dyed_color":11546150}}] unless data entity quarkdye Inventory[{id:"minecraft:red_dye"}] if data entity quarkdye Inventory[{Slot:2b,id:"minecraft:blue_dye",count:1,components:{"minecraft:custom_data":{BagDyePayment:9762105}}}] unless data entity quarkdye Inventory[{id:"minecraft:diamond",components:{"minecraft:custom_data":{BagCargoDye:9762102}}}] unless data entity quarkdye Inventory[{id:"minecraft:emerald",components:{"minecraft:custom_data":{BagCargoDye:9762103}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"quark:backpack"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",components:{"minecraft:custom_data":{BagCargoDye:9762102}}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{BagCargoDye:9762103}}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:red_dye"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:blue_dye"}}] unless data entity quarkdye Inventory[{id:"quark:backpack"}].components."minecraft:container"[2] run say QUARK_BAG_DYE_RED_PAID
+await-cmd 25 ^Found 1 matching item\(s\) on player quarkdye$ && clear quarkdye quark:backpack 0
+await-cmd 25 following entity data: \[\{.*\}\]$ && data get entity quarkdye Inventory
+bot inventory-click 37 left
+await 12 ^\[bot\] did: inventory-click 37 left$
+cmd tick sprint 5t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 9762015: [0-9]+ tick\(s\)$ && tick query completed 9762015
+await-cmd 25 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+bot expect inventory-within 8 cursor quark:backpack 1
+await 12 ^\[bot\] did: expect inventory-within 8 cursor quark:backpack 1$
+bot inventory-click 1 left
+await 12 ^\[bot\] did: inventory-click 1 left$
+cmd tick sprint 5t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 9762016: [0-9]+ tick\(s\)$ && tick query completed 9762016
+await-cmd 25 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+bot expect inventory-within 8 slot 1 quark:backpack 1
+await 12 ^\[bot\] did: expect inventory-within 8 slot 1 quark:backpack 1$
+bot expect inventory-within 8 cursor minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 8 cursor minecraft:air 0$
+bot expect inventory-within 8 slot 0 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 8 slot 0 minecraft:air 0$
+bot inventory-click 39 left
+await 12 ^\[bot\] did: inventory-click 39 left$
+cmd tick sprint 5t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 9762017: [0-9]+ tick\(s\)$ && tick query completed 9762017
+await-cmd 25 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+bot expect inventory-within 8 cursor minecraft:blue_dye 1
+await 12 ^\[bot\] did: expect inventory-within 8 cursor minecraft:blue_dye 1$
+bot inventory-click 2 left
+await 12 ^\[bot\] did: inventory-click 2 left$
+cmd tick sprint 5t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 9762018: [0-9]+ tick\(s\)$ && tick query completed 9762018
+await-cmd 25 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+bot expect inventory-within 8 slot 2 minecraft:blue_dye 1
+await 12 ^\[bot\] did: expect inventory-within 8 slot 2 minecraft:blue_dye 1$
+bot expect inventory-within 8 cursor minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 8 cursor minecraft:air 0$
+bot expect inventory-within 8 slot 0 quark:backpack 1
+await 12 ^\[bot\] did: expect inventory-within 8 slot 0 quark:backpack 1$
+bot inventory-click 0 left
+await 12 ^\[bot\] did: inventory-click 0 left$
+cmd tick sprint 5t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 9762019: [0-9]+ tick\(s\)$ && tick query completed 9762019
+await-cmd 25 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+bot expect inventory-within 8 cursor quark:backpack 1
+await 12 ^\[bot\] did: expect inventory-within 8 cursor quark:backpack 1$
+bot expect inventory-within 8 slot 1 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 8 slot 1 minecraft:air 0$
+bot expect inventory-within 8 slot 2 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 8 slot 2 minecraft:air 0$
+bot expect inventory-within 8 slot 0 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 8 slot 0 minecraft:air 0$
+bot inventory-click 37 left
+await 12 ^\[bot\] did: inventory-click 37 left$
+cmd tick sprint 5t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 9762020: [0-9]+ tick\(s\)$ && tick query completed 9762020
+await-cmd 25 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+bot expect inventory-within 8 slot 37 quark:backpack 1
+await 12 ^\[bot\] did: expect inventory-within 8 slot 37 quark:backpack 1$
+bot expect inventory-within 8 cursor minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 8 cursor minecraft:air 0$
+bot inventory-close
+await 12 ^\[bot\] did: inventory-close$
+cmd tick sprint 5t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 9762021: [0-9]+ tick\(s\)$ && tick query completed 9762021
+await-cmd 25 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 25 \bQUARK_BAG_DYE_BLEND_PAID$ && execute if entity @a[name=quarkdye,gamemode=survival] if data entity quarkdye Inventory[{Slot:0b,id:"quark:backpack",count:1,components:{"minecraft:custom_data":{QuarkBagDye:9762101},"minecraft:custom_name":{text:"Pigment Satchel",color:"aqua"},"minecraft:enchantments":{"minecraft:unbreaking":3},"minecraft:container":[{slot:0,item:{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{BagCargoDye:9762102}}}},{slot:1,item:{id:"minecraft:emerald",count:5,components:{"minecraft:custom_data":{BagCargoDye:9762103}}}}],"minecraft:dyed_color":11359128}}] unless data entity quarkdye Inventory[{id:"minecraft:red_dye"}] unless data entity quarkdye Inventory[{id:"minecraft:blue_dye"}] unless data entity quarkdye Inventory[{id:"minecraft:diamond",components:{"minecraft:custom_data":{BagCargoDye:9762102}}}] unless data entity quarkdye Inventory[{id:"minecraft:emerald",components:{"minecraft:custom_data":{BagCargoDye:9762103}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"quark:backpack"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",components:{"minecraft:custom_data":{BagCargoDye:9762102}}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{BagCargoDye:9762103}}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:red_dye"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:blue_dye"}}] unless data entity quarkdye Inventory[{id:"quark:backpack"}].components."minecraft:container"[2] run say QUARK_BAG_DYE_BLEND_PAID
+await-cmd 25 ^Found 1 matching item\(s\) on player quarkdye$ && clear quarkdye quark:backpack 0
+await-cmd 25 following entity data: \[\{.*\}\]$ && data get entity quarkdye Inventory
+cmd tp quarkdye 8.5 150 2.5 0 30
+await 15 \[bot\] teleported to .*
+bot expect pos 8.5 150 2.5 within 0.08
+await 12 ^\[bot\] expect pos ok .*$
+bot hotbar 0
+await 12 ^\[bot\] did: hotbar 0$
+await-cmd 25 ^Test passed$ && execute if data entity quarkdye {SelectedItemSlot:0}
+await-cmd 25 \bQUARK_BAG_DYE_WASH_OFFER$ && execute if entity @a[name=quarkdye,gamemode=survival] if data entity quarkdye Inventory[{Slot:0b,id:"quark:backpack",count:1,components:{"minecraft:custom_data":{QuarkBagDye:9762101},"minecraft:custom_name":{text:"Pigment Satchel",color:"aqua"},"minecraft:enchantments":{"minecraft:unbreaking":3},"minecraft:container":[{slot:0,item:{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{BagCargoDye:9762102}}}},{slot:1,item:{id:"minecraft:emerald",count:5,components:{"minecraft:custom_data":{BagCargoDye:9762103}}}}],"minecraft:dyed_color":11359128}}] if block 8 150 4 minecraft:water_cauldron[level=3] unless data entity quarkdye Inventory[{id:"minecraft:red_dye"}] unless data entity quarkdye Inventory[{id:"minecraft:blue_dye"}] unless data entity quarkdye Inventory[{id:"minecraft:diamond",components:{"minecraft:custom_data":{BagCargoDye:9762102}}}] unless data entity quarkdye Inventory[{id:"minecraft:emerald",components:{"minecraft:custom_data":{BagCargoDye:9762103}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"quark:backpack"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",components:{"minecraft:custom_data":{BagCargoDye:9762102}}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{BagCargoDye:9762103}}}}] unless data entity quarkdye Inventory[{id:"quark:backpack"}].components."minecraft:container"[2] run say QUARK_BAG_DYE_WASH_OFFER
+bot look-at 8.5 150.5 4.001
+await 12 ^\[bot\] did: look-at.*$
+bot use 8 150 4 north main 0.5 0.5 0.0
+await 12 ^\[bot\] did: use.*$
+cmd tick sprint 5t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 9762022: [0-9]+ tick\(s\)$ && tick query completed 9762022
+await-cmd 25 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 25 \bQUARK_BAG_DYE_WASH_PAID$ && execute if entity @a[name=quarkdye,gamemode=survival] if data entity quarkdye Inventory[{id:"quark:backpack",count:1,components:{"minecraft:custom_data":{QuarkBagDye:9762101},"minecraft:custom_name":{text:"Pigment Satchel",color:"aqua"},"minecraft:enchantments":{"minecraft:unbreaking":3},"minecraft:container":[{slot:0,item:{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{BagCargoDye:9762102}}}},{slot:1,item:{id:"minecraft:emerald",count:5,components:{"minecraft:custom_data":{BagCargoDye:9762103}}}}]}}] unless data entity quarkdye Inventory[{id:"quark:backpack"}].components."minecraft:dyed_color" if block 8 150 4 minecraft:water_cauldron[level=2] unless data entity quarkdye Inventory[{id:"minecraft:red_dye"}] unless data entity quarkdye Inventory[{id:"minecraft:blue_dye"}] unless data entity quarkdye Inventory[{id:"minecraft:diamond",components:{"minecraft:custom_data":{BagCargoDye:9762102}}}] unless data entity quarkdye Inventory[{id:"minecraft:emerald",components:{"minecraft:custom_data":{BagCargoDye:9762103}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"quark:backpack"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",components:{"minecraft:custom_data":{BagCargoDye:9762102}}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{BagCargoDye:9762103}}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:red_dye"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:blue_dye"}}] unless data entity quarkdye Inventory[{id:"quark:backpack"}].components."minecraft:container"[2] run say QUARK_BAG_DYE_WASH_PAID
+await-cmd 25 ^Found 1 matching item\(s\) on player quarkdye$ && clear quarkdye quark:backpack 0
+await-cmd 25 following entity data: \[\{.*\}\]$ && data get entity quarkdye Inventory
+# The undyed repeat must spend no water. To keep the same physically held bag for the second interaction, verify it remained in the selected slot after the successful wash.
+await-cmd 25 \bQUARK_BAG_DYE_UNDYED_OFFER$ && execute if entity @a[name=quarkdye,gamemode=survival] if data entity quarkdye Inventory[{Slot:0b,id:"quark:backpack",count:1,components:{"minecraft:custom_data":{QuarkBagDye:9762101},"minecraft:custom_name":{text:"Pigment Satchel",color:"aqua"},"minecraft:enchantments":{"minecraft:unbreaking":3},"minecraft:container":[{slot:0,item:{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{BagCargoDye:9762102}}}},{slot:1,item:{id:"minecraft:emerald",count:5,components:{"minecraft:custom_data":{BagCargoDye:9762103}}}}]}}] unless data entity quarkdye Inventory[{id:"quark:backpack"}].components."minecraft:dyed_color" if block 8 150 4 minecraft:water_cauldron[level=2] unless data entity quarkdye Inventory[{id:"quark:backpack"}].components."minecraft:container"[2] run say QUARK_BAG_DYE_UNDYED_OFFER
+bot look-at 8.5 150.5 4.001
+await 12 ^\[bot\] did: look-at.*$
+bot use 8 150 4 north main 0.5 0.5 0.0
+await 12 ^\[bot\] did: use.*$
+cmd tick sprint 5t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 9762023: [0-9]+ tick\(s\)$ && tick query completed 9762023
+await-cmd 25 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 25 \bQUARK_BAG_DYE_WARM$ && execute if entity @a[name=quarkdye,gamemode=survival] if data entity quarkdye Inventory[{id:"quark:backpack",count:1,components:{"minecraft:custom_data":{QuarkBagDye:9762101},"minecraft:custom_name":{text:"Pigment Satchel",color:"aqua"},"minecraft:enchantments":{"minecraft:unbreaking":3},"minecraft:container":[{slot:0,item:{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{BagCargoDye:9762102}}}},{slot:1,item:{id:"minecraft:emerald",count:5,components:{"minecraft:custom_data":{BagCargoDye:9762103}}}}]}}] unless data entity quarkdye Inventory[{id:"quark:backpack"}].components."minecraft:dyed_color" if block 8 150 4 minecraft:water_cauldron[level=2] unless data entity quarkdye Inventory[{id:"minecraft:red_dye"}] unless data entity quarkdye Inventory[{id:"minecraft:blue_dye"}] unless data entity quarkdye Inventory[{id:"minecraft:diamond",components:{"minecraft:custom_data":{BagCargoDye:9762102}}}] unless data entity quarkdye Inventory[{id:"minecraft:emerald",components:{"minecraft:custom_data":{BagCargoDye:9762103}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"quark:backpack"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",components:{"minecraft:custom_data":{BagCargoDye:9762102}}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{BagCargoDye:9762103}}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:red_dye"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:blue_dye"}}] unless data entity quarkdye Inventory[{id:"quark:backpack"}].components."minecraft:container"[2] run say QUARK_BAG_DYE_WARM
+await-cmd 25 ^Found 1 matching item\(s\) on player quarkdye$ && clear quarkdye quark:backpack 0
+await-cmd 25 following entity data: \[\{.*\}\]$ && data get entity quarkdye Inventory
+await-cmd 25 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity quarkdye UUID
+await-cmd 45 ^Completed overworld game time 9762024: [0-9]+ tick\(s\)$ && tick query completed 9762024
+await-cmd 25 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 25 Saved the game && save-all flush
+bot quit
+stop
+start frozen
+await 30 moddedmc: loaded quark
+cmd forceload add 0 0 15 15
+await-cmd 25 ^Test passed$ && execute if loaded 4 149 4 if loaded 8 150 4
+botstart quarkdye
+await 30 \[bot\] joined as quarkdye
+bot physics manual
+await-cmd 25 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity quarkdye UUID
+await-cmd 45 ^Completed overworld game time 9762025: [0-9]+ tick\(s\)$ && tick query completed 9762025
+await-cmd 25 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 25 \bQUARK_BAG_DYE_COLD$ && execute if entity @a[name=quarkdye,gamemode=survival] if data entity quarkdye Inventory[{id:"quark:backpack",count:1,components:{"minecraft:custom_data":{QuarkBagDye:9762101},"minecraft:custom_name":{text:"Pigment Satchel",color:"aqua"},"minecraft:enchantments":{"minecraft:unbreaking":3},"minecraft:container":[{slot:0,item:{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{BagCargoDye:9762102}}}},{slot:1,item:{id:"minecraft:emerald",count:5,components:{"minecraft:custom_data":{BagCargoDye:9762103}}}}]}}] unless data entity quarkdye Inventory[{id:"quark:backpack"}].components."minecraft:dyed_color" if block 8 150 4 minecraft:water_cauldron[level=2] unless data entity quarkdye Inventory[{id:"minecraft:red_dye"}] unless data entity quarkdye Inventory[{id:"minecraft:blue_dye"}] unless data entity quarkdye Inventory[{id:"minecraft:diamond",components:{"minecraft:custom_data":{BagCargoDye:9762102}}}] unless data entity quarkdye Inventory[{id:"minecraft:emerald",components:{"minecraft:custom_data":{BagCargoDye:9762103}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"quark:backpack"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",components:{"minecraft:custom_data":{BagCargoDye:9762102}}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{BagCargoDye:9762103}}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:red_dye"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:blue_dye"}}] unless data entity quarkdye Inventory[{id:"quark:backpack"}].components."minecraft:container"[2] run say QUARK_BAG_DYE_COLD
+await-cmd 25 ^Found 1 matching item\(s\) on player quarkdye$ && clear quarkdye quark:backpack 0
+await-cmd 25 following entity data: \[\{.*\}\]$ && data get entity quarkdye Inventory
+await-cmd 45 ^Completed overworld game time 9762026: [0-9]+ tick\(s\)$ && tick query completed 9762026
+await-cmd 25 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+reject-log (?i)panicked|trapped|failed to register|carrier slots exhausted|\[bot\] error
+bot quit
+stop

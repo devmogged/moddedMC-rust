@@ -1,0 +1,188 @@
+# packages: quark.mmc
+# Quark 4.1-490 / Zeta 1.1-41: default ordinary empty Backpack, real single paid dye and final water layer, exact name/mark/enchantment and cold custody. The separate super-op test covers retained physically paid loaded cargo; no default loaded nonspill claim.
+config-file ../../fixtures/quark-oddities/enabled.json quark/oddities.json
+seed 20270111
+area 0 145 0 15 160 15
+gamerules deterministic
+properties gamemode=survival
+properties save-player-data=true
+start
+cmd forceload add 0 0 15 15
+cmd execute if loaded 4 149 4 if loaded 8 150 4
+expect ^Test passed$
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd fill 0 149 0 15 149 15 minecraft:smooth_stone
+cmd fill 0 150 0 15 159 15 minecraft:air
+cmd setblock 4 150 4 minecraft:crafting_table
+cmd setblock 8 150 4 minecraft:water_cauldron[level=1]
+cmd setworldspawn 1 150 1
+cmd execute if block 4 150 4 minecraft:crafting_table if block 8 150 4 minecraft:water_cauldron[level=1] if block 4 149 2 minecraft:smooth_stone if block 8 149 2 minecraft:smooth_stone unless entity @e[type=minecraft:item] run say QUARK_BAG_DEFAULT_ARENA
+expect \bQUARK_BAG_DEFAULT_ARENA$
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd gamemode survival TestClient
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd item replace entity TestClient hotbar.0 with quark:backpack[minecraft:custom_data={QuarkBagDye:9763101},minecraft:custom_name={text:"Plain Satchel",color:"aqua"},minecraft:enchantments={"minecraft:unbreaking":3}] 1
+expect ^Replaced a slot on TestClient with \[Backpack\]$
+cmd item replace entity TestClient hotbar.1 with minecraft:red_dye[minecraft:custom_data={BagDyePayment:9763102}] 1
+expect ^Replaced a slot on TestClient with \[Red Dye\]$
+cmd tp TestClient 4.5 150 2.5 0 30
+client wait_position {"pos":[4.5,150,2.5],"tolerance":0.08}
+client wait_chunks
+client hotbar_select {"slot":2}
+cmd execute if data entity TestClient {SelectedItemSlot:2}
+expect ^Test passed$
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:0b,id:"quark:backpack",count:1,components:{"minecraft:custom_data":{QuarkBagDye:9763101},"minecraft:custom_name":{text:"Plain Satchel",color:"aqua"},"minecraft:enchantments":{"minecraft:unbreaking":3}}}] unless data entity TestClient Inventory[{id:"quark:backpack"}].components."minecraft:dyed_color" unless data entity TestClient Inventory[{id:"quark:backpack"}].components."minecraft:container"[0] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:red_dye",count:1,components:{"minecraft:custom_data":{BagDyePayment:9763102}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"quark:backpack"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:red_dye"}}] run say QUARK_BAG_DEFAULT_FUNDED
+expect \bQUARK_BAG_DEFAULT_FUNDED$
+cmd clear TestClient quark:backpack 0
+expect ^Found 1 matching item\(s\) on player TestClient$
+cmd data get entity TestClient Inventory
+expect following entity data: \[\{.*\}\]$
+client look_at {"pos":[4.5,150.5,4.001]}
+client assert_pick {"expected":{"type":"block","block_pos":[4,150,4],"face":"north"}}
+client-step 5 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/37/count","equals":1}
+client assert_result {"pointer":"/slots/37/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/37/properties/model","equals":"quark:backpack"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/38/count","equals":1}
+client assert_result {"pointer":"/slots/38/item","equals":"minecraft:red_dye"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client-step 5 slot_click {"slot":37,"button":0}
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/cursor/properties/model","equals":"quark:backpack"}
+client-step 5 slot_click {"slot":1,"button":0}
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/1/count","equals":1}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/1/properties/model","equals":"quark:backpack"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client-step 5 slot_click {"slot":38,"button":0}
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:red_dye"}
+client-step 5 slot_click {"slot":2,"button":0}
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/2/count","equals":1}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:red_dye"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/0/properties/model","equals":"quark:backpack"}
+client-step 5 slot_click {"slot":0,"button":0}
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/cursor/properties/model","equals":"quark:backpack"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/2/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client-step 5 slot_click {"slot":37,"button":0}
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/37/count","equals":1}
+client assert_result {"pointer":"/slots/37/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/37/properties/model","equals":"quark:backpack"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client close_screen
+tick 5
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:0b,id:"quark:backpack",count:1,components:{"minecraft:custom_data":{QuarkBagDye:9763101},"minecraft:custom_name":{text:"Plain Satchel",color:"aqua"},"minecraft:enchantments":{"minecraft:unbreaking":3},"minecraft:dyed_color":11546150}}] unless data entity TestClient Inventory[{id:"quark:backpack"}].components."minecraft:container"[0] unless data entity TestClient Inventory[{id:"minecraft:red_dye"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"quark:backpack"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:red_dye"}}] run say QUARK_BAG_DEFAULT_DYE_PAID
+expect \bQUARK_BAG_DEFAULT_DYE_PAID$
+cmd clear TestClient quark:backpack 0
+expect ^Found 1 matching item\(s\) on player TestClient$
+cmd data get entity TestClient Inventory
+expect following entity data: \[\{.*\}\]$
+cmd tp TestClient 8.5 150 2.5 0 30
+client wait_position {"pos":[8.5,150,2.5],"tolerance":0.08}
+client wait_chunks
+client hotbar_select {"slot":0}
+cmd execute if data entity TestClient {SelectedItemSlot:0}
+expect ^Test passed$
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:0b,id:"quark:backpack",count:1,components:{"minecraft:custom_data":{QuarkBagDye:9763101},"minecraft:custom_name":{text:"Plain Satchel",color:"aqua"},"minecraft:enchantments":{"minecraft:unbreaking":3},"minecraft:dyed_color":11546150}}] unless data entity TestClient Inventory[{id:"quark:backpack"}].components."minecraft:container"[0] unless data entity TestClient Inventory[{id:"minecraft:red_dye"}] if block 8 150 4 minecraft:water_cauldron[level=1] unless entity @e[type=minecraft:item,nbt={Item:{id:"quark:backpack"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:red_dye"}}] run say QUARK_BAG_DEFAULT_WASH_OFFER
+expect \bQUARK_BAG_DEFAULT_WASH_OFFER$
+client look_at {"pos":[8.5,150.5,4.001]}
+client assert_pick {"expected":{"type":"block","block_pos":[8,150,4],"face":"north"}}
+client-step 5 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:0b,id:"quark:backpack",count:1,components:{"minecraft:custom_data":{QuarkBagDye:9763101},"minecraft:custom_name":{text:"Plain Satchel",color:"aqua"},"minecraft:enchantments":{"minecraft:unbreaking":3}}}] unless data entity TestClient Inventory[{id:"quark:backpack"}].components."minecraft:container"[0] unless data entity TestClient Inventory[{id:"quark:backpack"}].components."minecraft:dyed_color" unless data entity TestClient Inventory[{id:"minecraft:red_dye"}] if block 8 150 4 minecraft:cauldron unless entity @e[type=minecraft:item,nbt={Item:{id:"quark:backpack"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:red_dye"}}] run say QUARK_BAG_DEFAULT_WARM
+expect \bQUARK_BAG_DEFAULT_WARM$
+cmd clear TestClient quark:backpack 0
+expect ^Found 1 matching item\(s\) on player TestClient$
+cmd data get entity TestClient Inventory
+expect following entity data: \[\{.*\}\]$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd save-all flush
+expect Saved the game
+client disconnect
+restart
+cmd forceload add 0 0 15 15
+cmd execute if loaded 4 149 4 if loaded 8 150 4
+expect ^Test passed$
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:0b,id:"quark:backpack",count:1,components:{"minecraft:custom_data":{QuarkBagDye:9763101},"minecraft:custom_name":{text:"Plain Satchel",color:"aqua"},"minecraft:enchantments":{"minecraft:unbreaking":3}}}] unless data entity TestClient Inventory[{id:"quark:backpack"}].components."minecraft:container"[0] unless data entity TestClient Inventory[{id:"quark:backpack"}].components."minecraft:dyed_color" unless data entity TestClient Inventory[{id:"minecraft:red_dye"}] if block 8 150 4 minecraft:cauldron unless entity @e[type=minecraft:item,nbt={Item:{id:"quark:backpack"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:red_dye"}}] run say QUARK_BAG_DEFAULT_COLD
+expect \bQUARK_BAG_DEFAULT_COLD$
+cmd clear TestClient quark:backpack 0
+expect ^Found 1 matching item\(s\) on player TestClient$
+cmd data get entity TestClient Inventory
+expect following entity data: \[\{.*\}\]$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+reject-log (?i)panicked|trapped|failed to register|carrier slots exhausted
+client disconnect
+stop
