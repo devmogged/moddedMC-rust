@@ -1331,23 +1331,36 @@ unsafe extern "C" fn region_metadata(
     query_region(unsafe { dimension.str() }, x, z, ctx, completed, true)
 }
 
-const fn status_byte(status: Option<Option<pumpkin_data::chunk::ChunkStatus>>) -> u8 {
-    use pumpkin_data::chunk::ChunkStatus;
-    match status {
-        Some(Some(ChunkStatus::Full)) => abi::REGION_STATUS_FULL,
-        Some(None | Some(ChunkStatus::Empty)) => abi::REGION_STATUS_EMPTY,
-        Some(Some(_)) => abi::REGION_STATUS_PARTIAL,
-        None => abi::REGION_STATUS_UNKNOWN,
+// The engine distinguishes an unreadable slot from a readable absent slot.
+enum RegionSlot<T> {
+    Unknown,
+    Empty,
+    Present(T),
+}
+
+impl<T> RegionSlot<T> {
+    fn from_known(slot: Option<T>) -> Self {
+        slot.map_or(Self::Empty, Self::Present)
     }
 }
 
-const fn terrain_byte(slot: Option<Option<pumpkin_world::chunk::format::TerrainInfo>>) -> u8 {
+const fn status_byte(status: RegionSlot<pumpkin_data::chunk::ChunkStatus>) -> u8 {
+    use pumpkin_data::chunk::ChunkStatus;
+    match status {
+        RegionSlot::Present(ChunkStatus::Full) => abi::REGION_STATUS_FULL,
+        RegionSlot::Empty | RegionSlot::Present(ChunkStatus::Empty) => abi::REGION_STATUS_EMPTY,
+        RegionSlot::Present(_) => abi::REGION_STATUS_PARTIAL,
+        RegionSlot::Unknown => abi::REGION_STATUS_UNKNOWN,
+    }
+}
+
+const fn terrain_byte(slot: RegionSlot<pumpkin_world::chunk::format::TerrainInfo>) -> u8 {
     use pumpkin_data::chunk::ChunkStatus;
     use pumpkin_world::chunk::format::TerrainSource;
     let info = match slot {
-        None => return abi::REGION_STATUS_UNKNOWN,
-        Some(None) => return abi::REGION_STATUS_EMPTY,
-        Some(Some(info)) => info,
+        RegionSlot::Unknown => return abi::REGION_STATUS_UNKNOWN,
+        RegionSlot::Empty => return abi::REGION_STATUS_EMPTY,
+        RegionSlot::Present(info) => info,
     };
     let mut byte = match info.status {
         ChunkStatus::Full => abi::REGION_STATUS_FULL,
@@ -1411,9 +1424,15 @@ fn query_region(
         // A failed open can retain unloaded writes. Metadata observes those
         // writes; the legacy read still reports unknown until disk is readable.
         completion.status = Some(if metadata {
-            level.region_chunk_info(region).await.map(terrain_byte)
+            level
+                .region_chunk_info(region)
+                .await
+                .map(|slot| terrain_byte(slot.map_or(RegionSlot::Unknown, RegionSlot::from_known)))
         } else {
-            level.region_chunk_statuses(region).await.map(status_byte)
+            level
+                .region_chunk_statuses(region)
+                .await
+                .map(|slot| status_byte(slot.map_or(RegionSlot::Unknown, RegionSlot::from_known)))
         });
         drop(completion);
     });
@@ -3143,16 +3162,22 @@ unsafe extern "C" fn failure(source: *const c_void, message: Str) {
 
 #[cfg(test)]
 mod region_tests {
-    use super::{abi, status_byte, terrain_byte};
+    use super::{RegionSlot, abi, status_byte, terrain_byte};
     use pumpkin_data::chunk::ChunkStatus;
     use pumpkin_world::chunk::format::{TerrainInfo, TerrainSource};
 
     #[test]
     fn metadata_does_not_change_legacy_status_bytes() {
-        assert_eq!(status_byte(None), abi::REGION_STATUS_UNKNOWN);
-        assert_eq!(terrain_byte(None), abi::REGION_STATUS_UNKNOWN);
-        assert_eq!(status_byte(Some(None)), abi::REGION_STATUS_EMPTY);
-        assert_eq!(terrain_byte(Some(None)), abi::REGION_STATUS_EMPTY);
+        assert_eq!(status_byte(RegionSlot::Unknown), abi::REGION_STATUS_UNKNOWN);
+        assert_eq!(terrain_byte(RegionSlot::Unknown), abi::REGION_STATUS_UNKNOWN);
+        assert_eq!(
+            status_byte(RegionSlot::from_known(None)),
+            abi::REGION_STATUS_EMPTY
+        );
+        assert_eq!(
+            terrain_byte(RegionSlot::from_known(None)),
+            abi::REGION_STATUS_EMPTY
+        );
         for (source, flags) in [
             (TerrainSource::Memory, abi::REGION_IN_MEMORY),
             (TerrainSource::Pump, abi::REGION_PUMP),
@@ -3172,7 +3197,7 @@ mod region_tests {
             ),
         ] {
             let record = |status, current_version| {
-                Some(Some(TerrainInfo {
+                RegionSlot::from_known(Some(TerrainInfo {
                     status,
                     current_version,
                     source,
@@ -3180,7 +3205,7 @@ mod region_tests {
             };
             let full = record(ChunkStatus::Full, true);
             assert_eq!(
-                status_byte(Some(Some(ChunkStatus::Full))),
+                status_byte(RegionSlot::from_known(Some(ChunkStatus::Full))),
                 abi::REGION_STATUS_FULL
             );
             assert_eq!(
@@ -3189,13 +3214,13 @@ mod region_tests {
             );
             let partial = record(ChunkStatus::Spawn, false);
             assert_eq!(
-                status_byte(Some(Some(ChunkStatus::Spawn))),
+                status_byte(RegionSlot::from_known(Some(ChunkStatus::Spawn))),
                 abi::REGION_STATUS_PARTIAL
             );
             assert_eq!(terrain_byte(partial), abi::REGION_STATUS_PARTIAL | flags);
             let empty = record(ChunkStatus::Empty, false);
             assert_eq!(
-                status_byte(Some(Some(ChunkStatus::Empty))),
+                status_byte(RegionSlot::from_known(Some(ChunkStatus::Empty))),
                 abi::REGION_STATUS_EMPTY
             );
             assert_eq!(terrain_byte(empty), abi::REGION_STATUS_PARTIAL | flags);
