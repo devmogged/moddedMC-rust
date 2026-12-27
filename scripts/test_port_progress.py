@@ -797,5 +797,205 @@ class RecipeCatalogChecks(unittest.TestCase):
                 jar.assert_not_called()
 
 
+class RecycleCatalogChecks(unittest.TestCase):
+    def fixture(self, root):
+        # Source identity is fixed, while the tiny invented ids deliberately
+        # share one tail across the two namespaces.
+        names = {
+            "create": ["create:crushing/other", "create:nested/same"],
+            "create_crush_everything": ["create_crush_everything:nested/same",
+                                        "create_crush_everything:own"],
+        }
+        return {
+            "version": 1, "kind": "curseforge-project-owner-recipe-receipt",
+            "crate": progress.RECYCLE_PORT[4],
+            "release": json.loads(json.dumps(progress.RECYCLE_RELEASE)),
+            "source": {**json.loads(json.dumps(progress.RECYCLE_SOURCE)),
+                       "recipe_roots": [
+                           {"namespace": ns,
+                            "recipe_path": f"mods/create-recycle/resources/data/{ns}/recipe",
+                            "recipe_tree": tree, "recipe_ids": names[ns]}
+                           for ns, tree in progress.RECYCLE_ROOTS.items()]},
+            "current_tree_observation": {
+                "revision": progress.RECYCLE_OBSERVED_REVISION,
+                "recipe_roots": [{"namespace": ns, "recipe_tree": tree}
+                                 for ns, tree in progress.RECYCLE_ROOTS.items()]},
+        }
+
+    def write_receipt(self, root, receipt):
+        path = root / progress.RECYCLE_RECEIPT
+        path.parent.mkdir(parents=True, exist_ok=True)
+        raw = json.dumps(receipt).encode("utf-8")
+        path.write_bytes(raw)
+        return hashlib.sha256(raw).hexdigest()
+
+    def test_exact_reviewed_recycle_recipe_receipt_is_qualified_not_registry_ids(self):
+        keys = progress._recycle_receipt(Path(__file__).resolve().parent.parent)
+        self.assertEqual(len(keys), 165)
+        self.assertEqual({kind for kind, _ in keys}, {"recipe"})
+        self.assertEqual(sum(name.startswith("create:crushing/") for _, name in keys), 162)
+        self.assertEqual({name for _, name in keys if name.startswith("create_crush_everything:")},
+                         {"create_crush_everything:diamond_from_shards",
+                          "create_crush_everything:feather_from_fluff",
+                          "create_crush_everything:netherite_from_shards"})
+        self.assertEqual(progress.RECYCLE_RELEASE["file_id"], 4714469)
+        self.assertEqual(progress.RECYCLE_RELEASE["version"], "1.0.2")
+        self.assertEqual(progress.RECYCLE_RELEASE["loader"], "forge")
+        self.assertEqual(progress.RECYCLE_RELEASE["minecraft"], "1.20.1")
+        self.assertEqual(progress.RECYCLE_RELEASE["tracked_release_sha1"]["digest"],
+                         "e388ad4db938eaeddcaac49b49d5997794a3cfc8")
+        self.assertEqual(progress.RECYCLE_RELEASE["owner_local_sha512"]["digest"],
+                         "782e0f16459df7d73706d7730393536ff95661e7fc1438f0ea7d0a660b37e06f9"
+                         "78b3b0b11f7378cd440a32ebd881306dba8a2d37f1562f8227a242aefc9f94f")
+
+    def test_current_recipe_matches_are_crate_and_namespace_scoped_and_do_not_promote(self):
+        with TemporaryDirectory() as temp:
+            root = Path(temp).resolve()
+            digest = self.write_receipt(root, self.fixture(root))
+            data = root / "mods/create-recycle/resources/data"
+            decoy = root / "mods/create/resources/data"
+            present = [
+                data / "create/recipe/nested/same.json",
+                data / "create/recipes/nested/same.json",  # same qualified id only once
+                data / "create_crush_everything/recipe/own.json",
+                data / "foreign/recipe/nested/same.json",
+                data / "create/recipe/extra.json",
+                decoy / "create/recipe/crushing/other.json",
+                decoy / "create_crush_everything/recipe/nested/same.json",
+            ]
+            for file in present:
+                file.parent.mkdir(parents=True, exist_ok=True)
+                file.write_text("{}", encoding="utf-8")
+            private = root / progress.PRIVATE_FILE
+            private.parent.mkdir(parents=True)
+            private.write_text(json.dumps({progress.RECYCLE_PORT[0]: {"done": 4, "total": 4}}),
+                               encoding="utf-8")
+            name = progress.RECYCLE_PORT[0]
+            ports = [progress.RECYCLE_PORT, ("Create", None, None, "create", "create")]
+            with (chdir(root), patch.object(progress, "PORTS", ports),
+                  patch.object(progress, "RECYCLE_RECEIPT_SHA256", digest),
+                  patch.object(progress, "statuses", return_value={name: "doing", "Create": "doing"}),
+                  patch.object(progress, "scenario_counts", return_value={}),
+                  patch.object(progress, "mechanics", return_value={
+                      name: {"done": 1, "total": 1}, "Create": {"done": 1, "total": 1}}),
+                  patch.object(progress, "jar_for", side_effect=AssertionError("unexpected archive")) as jar,
+                  patch.object(progress, "project_versions", side_effect=AssertionError("unexpected lookup")) as lookup):
+                port, untouched = progress.measure(cached_only=True)
+                self.assertEqual((port["done"], port["total"], port["state"]), (2, 4, "doing"))
+                self.assertEqual(port["missing"], [["recipe", "create:crushing/other"],
+                                                   ["recipe", "create_crush_everything:nested/same"]])
+                self.assertEqual(port["kinds"], {"recipe": [2, 4]})
+                self.assertEqual(port["content_basis"], "recipe-files")
+                self.assertEqual((port["release_platform"], port["release_file_id"]), ("curseforge", 4714469))
+                self.assertEqual(port["catalog_sha256"], digest)
+                self.assertNotIn("private", port)
+                self.assertNotIn("release_sha512", port)
+                self.assertNotIn("total", untouched)
+                for relative in ("create/recipe/crushing/other.json",
+                                 "create_crush_everything/recipe/nested/same.json"):
+                    file = data / relative
+                    file.parent.mkdir(parents=True, exist_ok=True)
+                    file.write_text("{}", encoding="utf-8")
+                port = progress.measure(cached_only=True)[0]
+                self.assertEqual((port["done"], port["total"], port["missing"], port["state"]),
+                                 (4, 4, [], "doing"))
+                # Historical status is independent of this source-file measurement.
+                with patch.object(progress, "statuses", return_value={name: "done", "Create": "doing"}):
+                    self.assertEqual(progress.measure(cached_only=True)[0]["state"], "done")
+                (root / progress.RECYCLE_RECEIPT).unlink()
+                port = progress.measure(cached_only=True)[0]
+                self.assertEqual((port["content_basis"], port["state"]), ("unavailable", "doing"))
+                self.assertFalse({"done", "total", "missing", "kinds", "private"}.intersection(port))
+                jar.assert_not_called()
+                lookup.assert_not_called()
+
+    def test_manual_selector_digest_and_missing_receipt_fail_unavailable(self):
+        with TemporaryDirectory() as temp:
+            root = Path(temp).resolve()
+            digest = self.write_receipt(root, self.fixture(root))
+            with (patch.object(progress, "RECYCLE_RECEIPT_SHA256", digest),
+                  patch.object(progress, "jar_for") as jar, patch.object(progress, "project_versions") as lookup):
+                for index, wrong in enumerate(("Different name", "fake-modrinth", "2.0",
+                                               "foreign", "create")):
+                    selector = list(progress.RECYCLE_PORT)
+                    selector[index] = wrong
+                    with self.subTest(selector=selector):
+                        self.assertEqual(progress.recycle_measurement(*selector, root=root)["content_basis"],
+                                         "unavailable")
+                path = root / progress.RECYCLE_RECEIPT
+                path.write_bytes(path.read_bytes() + b" ")
+                self.assertEqual(progress.recycle_measurement(*progress.RECYCLE_PORT, root=root)["content_basis"],
+                                 "unavailable")
+                path.unlink()
+                self.assertEqual(progress.recycle_measurement(*progress.RECYCLE_PORT, root=root)["content_basis"],
+                                 "unavailable")
+                jar.assert_not_called()
+                lookup.assert_not_called()
+
+    def test_rehashed_receipt_still_rejects_wrong_identity_paths_and_ids(self):
+        for change in (
+                lambda receipt: receipt.update(version=True),
+                lambda receipt: receipt["release"].update(platform="modrinth"),
+                lambda receipt: receipt["release"].update(file_id=1),
+                lambda receipt: receipt["release"].update(file_id=4714469.0),
+                lambda receipt: receipt["release"].update(version="2.0"),
+                lambda receipt: receipt["release"]["tracked_release_sha1"].update(digest="0" * 40),
+                lambda receipt: receipt["release"]["owner_local_sha512"].update(digest="0" * 128),
+                lambda receipt: receipt["release"]["owner_local_sha512"].update(comment=7385608770.0),
+                lambda receipt: receipt["source"].update(revision="a" * 40),
+                lambda receipt: receipt["source"].update(pull_request=1252.0),
+                lambda receipt: receipt["source"]["comments"].__setitem__(0, 7385608770.0),
+                lambda receipt: receipt["source"]["recipe_roots"][0].update(recipe_tree="b" * 40),
+                lambda receipt: receipt["source"]["recipe_roots"][0].update(recipe_path="mods/create/resources/data/create/recipe"),
+                lambda receipt: receipt["source"]["recipe_roots"][0].update(namespace="foreign"),
+                lambda receipt: receipt["source"]["recipe_roots"][0].update(recipe_ids=["create:../escape"]),
+                lambda receipt: receipt["source"]["recipe_roots"][0].update(recipe_ids=["create:nested//same"]),
+                lambda receipt: receipt["source"]["recipe_roots"][0].update(recipe_ids=["create:one", "create:one"]),
+                lambda receipt: receipt["source"]["recipe_roots"][0].update(recipe_ids=["create:z", "create:a"]),
+                lambda receipt: receipt["source"]["recipe_roots"][0].update(recipe_ids=["foreign:other"]),
+                lambda receipt: receipt["source"]["recipe_roots"][0].update(recipe_ids=[]),
+                lambda receipt: receipt["current_tree_observation"].update(revision="f" * 40),
+        ):
+            with TemporaryDirectory() as temp:
+                root = Path(temp).resolve()
+                receipt = self.fixture(root)
+                change(receipt)
+                digest = self.write_receipt(root, receipt)
+                with (patch.object(progress, "RECYCLE_RECEIPT_SHA256", digest),
+                      patch.object(progress, "jar_for") as jar, patch.object(progress, "project_versions") as lookup):
+                    port = progress.recycle_measurement(*progress.RECYCLE_PORT, root=root)
+                    self.assertEqual(port["content_basis"], "unavailable")
+                    self.assertNotIn("total", port)
+                    jar.assert_not_called()
+                    lookup.assert_not_called()
+
+    def test_linked_manual_receipt_is_unavailable_even_with_correct_hash(self):
+        with TemporaryDirectory() as temp:
+            root = Path(temp).resolve()
+            digest = self.write_receipt(root, self.fixture(root))
+            path = root / progress.RECYCLE_RECEIPT
+            other = root / "receipt.json"
+            path.rename(other)
+            try:
+                path.symlink_to(other)
+            except (OSError, NotImplementedError):
+                self.skipTest("platform does not permit test symlinks")
+            with patch.object(progress, "RECYCLE_RECEIPT_SHA256", digest), patch.object(progress, "jar_for") as jar:
+                self.assertEqual(progress.recycle_measurement(*progress.RECYCLE_PORT, root=root)["content_basis"],
+                                 "unavailable")
+                jar.assert_not_called()
+
+    def test_curseforge_release_check_remains_manual_without_lookup(self):
+        output = io.StringIO()
+        with (redirect_stdout(output), patch.object(progress, "project_versions") as lookup,
+              patch.object(progress, "jar_for") as jar):
+            self.assertEqual(progress.check_releases(["create-recycle", "--json"]), 0)
+            self.assertEqual(json.loads(output.getvalue()), [{
+                "name": progress.RECYCLE_PORT[0], "slug": None, "crate": "create-recycle",
+                "pin": None, "status": "manual"}])
+            lookup.assert_not_called()
+            jar.assert_not_called()
+
+
 if __name__ == "__main__":
     unittest.main()
