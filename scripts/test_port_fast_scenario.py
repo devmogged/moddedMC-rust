@@ -92,6 +92,49 @@ class TestFastScenario(unittest.TestCase):
                 self.assertIn(line, steps)
 
 
+    def test_preflight_rejects_observed_actorless_initial_sprint_report(self):
+        root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        # Three actual initial setup reds, before any bot could receive the
+        # player-only report. The console replied "The game is sprinting".
+        cases = (
+            ("station", "cmd tick sprint 20t", r"await 45 commands\.tick\.sprint\.report", 7401001),
+            ("atlatitan", "cmd tick sprint 35t",
+             r"await 150 (?:commands\.tick\.sprint\.report|Sprint completed with )", 952001),
+            ("relicheirus", "cmd tick sprint 35t",
+             r"await 150 (?:commands\.tick\.sprint\.report|Sprint completed with )", 951001),
+        )
+
+        def write(name, lines):
+            path = root / (name + ".txt")
+            path.write_text("\n".join(("start frozen", *lines, "stop", "")), encoding="utf-8")
+            return path
+
+        for name, command, report, receipt in cases:
+            completed = rf"await-cmd 45 ^Completed overworld game time {receipt}: [0-9]+ tick\(s\)$ && tick query completed {receipt}"
+            with self.subTest(name=name), self.assertRaisesRegex(
+                    ValueError, rf"{name}\.txt:3: actorless sprint completion report is player-only"):
+                fast_scenario.read_strict_scenario(write(name, (command, report, completed, "botstart tester")))
+            # The synchronous ACK is not the completed clock, which remains a
+            # separate typed assertion. A connected bot can receive the report.
+            for variant, steps in (
+                    ("ack", (command, "await 45 ^The game is sprinting$", completed, "botstart tester")),
+                    ("online", ("botstart tester", command, report, completed)),
+                    ("other-command", ("cmd say commands.tick.sprint.report", report)),
+                    ("other-pattern", (command, "await 45 (?:The game is sprinting|Sprint completed with )", completed)),
+                    ("other-sprint-form", ("cmd tick query", report)),
+                    ("partial-pattern", (command, "await 45 sprint", completed))):
+                with self.subTest(name=name, variant=variant):
+                    parsed, _ = fast_scenario.read_strict_scenario(write(name + "-" + variant, steps))
+                    self.assertEqual(parsed, ["start frozen", *steps, "stop"])
+
+        _, command, report, _ = cases[0]
+        helpers = root / "tests/fixtures/scenario-steps"
+        helpers.mkdir(parents=True)
+        (helpers / "bad-sprint.txt").write_text("# actual response\n" + report + "\n", encoding="utf-8")
+        with patch.object(fast_scenario, "ROOT", root), self.assertRaisesRegex(
+                ValueError, r"scenario-steps/bad-sprint\.txt:2: actorless sprint completion report is player-only"):
+            fast_scenario.read_strict_scenario(write("included", (command, "steps bad-sprint")))
+
     def test_line_stream_wakeup(self):
         stream = fast_scenario.LineStream()
         t0 = time.monotonic()

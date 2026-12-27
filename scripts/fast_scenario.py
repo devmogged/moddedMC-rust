@@ -339,7 +339,7 @@ def read_strict_scenario(path: Path) -> tuple[list[str], dict[str, str | int]]:
             expanded.append((f"scenario-steps/{helper.name}", j, step))
     booted, first_boot = False, False
     configs, bots, datapacks = set(), set(), set()
-    for source, n, line in expanded:
+    for index, (source, n, line) in enumerate(expanded):
         parts = line.split(None, 1)
         verb, arg = parts[0], parts[1] if len(parts) == 2 else ""
         if verb == "bot-await":
@@ -385,6 +385,16 @@ def read_strict_scenario(path: Path) -> tuple[list[str], dict[str, str | int]]:
                 _, _, command, patterns, _ = parse_assertion(verb, arg)
                 if verb == "await-cmd" and (issue := item_replace_feedback_issue(command, patterns[0])):
                     raise ValueError(issue)
+                # The owner sends the completed sprint report only to connected
+                # players. Before the first botstart, its immediate console ACK
+                # is distinct from completion. Recognize only the two observed
+                # literal wait forms after a direct positive sprint command.
+                if (verb == "await" and not bots and index
+                        and re.fullmatch(r"cmd tick sprint [1-9][0-9]*t", expanded[index - 1][2])
+                        and patterns[0] in (r"commands\.tick\.sprint\.report",
+                                            r"(?:commands\.tick\.sprint\.report|Sprint completed with )")):
+                    raise ValueError("actorless sprint completion report is player-only; wait for "
+                                     "'The game is sprinting' ACK and verify completed game time separately")
             except ValueError as error:
                 raise ValueError(f"{source}:{n}: {error}") from error
         elif verb == "probe":
