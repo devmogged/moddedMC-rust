@@ -35,6 +35,13 @@ bot hotbar 0
 await 8 ^\[bot\] did: hotbar 0$
 await-cmd 25 ^Test passed$ && execute if data entity cook_payer {SelectedItemSlot:0}
 await-cmd 25 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity cook_payer UUID
+await-cmd 25 following entity data: \[\s*(?:\{.*\})?\s*\]$ && data get entity cook_payer Inventory
+probe lico_range_payer_actual execute if entity @a[name=cook_payer,gamemode=survival,limit=1]
+probe lico_range_crucible_marked_slot execute if data entity cook_payer Inventory[{Slot:0b,id:"alexscaves:conversion_crucible",count:1,components:{"minecraft:custom_data":{LicowitchRange:1041}}}]
+probe lico_range_egg_marked_slot execute if data entity cook_payer Inventory[{Slot:1b,id:"alexscaves:spawn_egg_licowitch",count:1,components:{"minecraft:custom_data":{LicowitchRange:1042}}}]
+probe lico_range_target_air execute if block 18 150 0 minecraft:air
+probe lico_range_existing_actors execute if entity @e[type=alexscaves:licowitch]
+probe lico_range_loose_items execute if entity @e[type=minecraft:item]
 await-cmd 25 \bLICO_RANGE_MARKED_PHYSICAL_FUNDS$ && execute if entity @a[name=cook_payer,gamemode=survival,limit=1] if data entity cook_payer Inventory[{Slot:0b,id:"alexscaves:conversion_crucible",count:1,components:{"minecraft:custom_data":{LicowitchRange:1041}}}] if data entity cook_payer Inventory[{Slot:1b,id:"alexscaves:spawn_egg_licowitch",count:1,components:{"minecraft:custom_data":{LicowitchRange:1042}}}] if block 18 150 0 minecraft:air unless entity @e[type=alexscaves:licowitch] unless entity @e[type=minecraft:item] run say LICO_RANGE_MARKED_PHYSICAL_FUNDS
 bot look-at 18.5 149.99 0.5
 await 8 ^\[bot\] did: look-at
