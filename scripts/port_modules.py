@@ -116,15 +116,22 @@ def describe(port, name, raw, resources=None, scopes=None):
     return record
 
 
-def read_lock(port):
-    path = safe_path(port / LOCK)
-    if not path.exists():
-        return None
-    old = decode(path.read_bytes(), path)[0]
+def decode_module_lock(port, raw):
+    """Read the existing lock envelope without resolving any output or resource."""
+    path = port / LOCK
+    old = decode(raw, path)[0]
     if (not isinstance(old, dict) or old.keys() != {"format", "package", "mods", "sha256", "modules"}
             or type(old["format"]) is not int or old["format"] != 1 or not isinstance(old["modules"], dict)
             or not old["modules"] or not old["modules"].keys() <= OUTPUTS.keys()):
         raise ValueError(f"invalid {path}")
+    return old
+
+
+def read_lock(port):
+    path = safe_path(port / LOCK)
+    if not path.exists():
+        return None
+    old = decode_module_lock(port, path.read_bytes())
     for name, record in old["modules"].items():
         if not isinstance(record, dict) or record.get("path") != output_path(port, name):
             raise ValueError(f"invalid {name} path in {path}")
