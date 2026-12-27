@@ -2260,6 +2260,8 @@ No extra libraries are enabled automatically.
 
 Each case gets a fresh world and an isolated 26.3 client through the harness.
 Run from the build gate with the client prerequisites in [Client harness](CLIENT-HARNESS.md).
+Declare `# pack-screen: namespace:layout` in fixtures that require a specific Companion inventory screen. Repeat for additional screens. With an explicit kit, `mmc_port.py checks` and packaged stock admission inspect the screen catalog, background and atlas paths before launch. Missing textures can leave an ordinary container with working slots but no scroll handler. Keep the real screen and interaction assertions.
+
 Checks use packaged art by default. Use `--release-art` for local inspection with
 release assets and the host's local fallback search enabled. That run does not
 prove the packages contain the artwork. The server still runs the native mods.

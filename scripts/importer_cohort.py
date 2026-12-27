@@ -22,6 +22,7 @@ import port_audit
 import port_capacity
 import port_checks
 import port_stock_inputs
+import port_screen_art
 from port_clients import harness_report, outcome
 from port_server import client_batch_command, client_command
 from port_jar import safe_path
@@ -416,10 +417,13 @@ def stock_inputs(row, root, revision, names):
             "pinned Java is not the offline launcher's actual selected JDK")
     pwsh = nb.verify_file(rig["pwsh"], executable=True)
     scenes = []
+    screens = set()
     for name in names:
         path = tracked(root, revision, "tests/client/" + name + ".txt")
         stock_fixture_inputs(root, revision, path, kit["packages"])
+        screens.update(port_screen_art.required_screens(path.read_text(encoding="utf-8-sig").splitlines()))
         scenes.append(path)
+    port_screen_art.check_screens(sorted(screens), (mods / name for name in kit["packages"]))
     stock_syntax(harness, scenes, root)
     verified_path = stock_path(pwsh)
     if audio:

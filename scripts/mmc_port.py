@@ -144,6 +144,7 @@ def check_selection(args):
     import port_actions
     import port_checks
     import port_clients
+    import port_screen_art
 
     heading, port, _ = context.port_info(args.mod)
     report = dict(port=port.name)
@@ -193,6 +194,11 @@ def check_selection(args):
                 raw = path.read_bytes()
                 lines = raw.decode("utf-8-sig").splitlines()
                 setup = port_clients.setup_resources(lines)
+                screens = port_screen_art.required_screens(lines)
+                if screens:
+                    case["required_screens"] = [f"{ns}:{key}" for ns, key in screens]
+                    if kit:
+                        port_screen_art.check_screens(screens, files)
                 if not any(re.match(r"^\s*client(?:-step)?\s+", line) for line in lines):
                     case["issue"] = "A stock result requires a client or client-step interaction."
                     continue
