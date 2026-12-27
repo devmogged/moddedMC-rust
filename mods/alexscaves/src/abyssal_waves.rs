@@ -131,17 +131,25 @@ pub(crate) fn spawn_waves(world: World<'_>, mage: Entity<'_>, target: [f64; 3]) 
     any
 }
 
-fn sea_swing_plan(owner: [u8; 16], position: [f64; 3], target_y: f64, yaw: f32) -> ([f64; 3], Wave) {
-    ([position[0], target_y, position[2]], Wave {
-        spell: SEA_SWING_SPELL.into(),
-        owner: uuid_words(owner),
-        // atan2 of the released view vector is the wrapped horizontal yaw.
-        yaw: (yaw + 180.).rem_euclid(360.) - 180.,
-        lifespan: 5,
-        active: 0,
-        slamming: false,
-        slam: 0,
-    })
+fn sea_swing_plan(
+    owner: [u8; 16],
+    position: [f64; 3],
+    target_y: f64,
+    yaw: f32,
+) -> ([f64; 3], Wave) {
+    (
+        [position[0], target_y, position[2]],
+        Wave {
+            spell: SEA_SWING_SPELL.into(),
+            owner: uuid_words(owner),
+            // atan2 of the released view vector is the wrapped horizontal yaw.
+            yaw: (yaw + 180.).rem_euclid(360.) - 180.,
+            lifespan: 5,
+            active: 0,
+            slamming: false,
+            slam: 0,
+        },
+    )
 }
 
 fn sea_swing(
@@ -186,7 +194,7 @@ fn sea_swing(
     named.spawn(world, ID, uuid, position, &data);
 }
 
-fn is_deep_one(entity: Entity<'_>) -> bool {
+pub(crate) fn is_deep_one(entity: Entity<'_>) -> bool {
     matches!(
         crate::mob_catalog::logical_entity_id(entity),
         "alexscaves:deep_one" | "alexscaves:deep_one_knight" | "alexscaves:deep_one_mage"
@@ -236,7 +244,11 @@ fn hit(world: World<'_>, actor: Entity<'_>, owner: Entity<'_>, wave: &Wave) -> b
                 // The SDK accepts the outward vector; the original living
                 // knockback subtracts its supplied vector. Preserve the old
                 // Mage route, and translate the new player's released sign.
-                let direction = if player_wave { [-sin, cos] } else { [sin, -cos] };
+                let direction = if player_wave {
+                    [-sin, cos]
+                } else {
+                    [sin, -cos]
+                };
                 mobs.projectile_knockback(victim, 0.1 + 0.5 * f64::from(amount), direction, None);
                 true
             })
@@ -353,7 +365,13 @@ mod tests {
         assert_eq!(wave.spell, SEA_SWING_SPELL);
         assert_eq!(read_uuid(&wave.owner), Some(owner));
         assert_eq!(wave.yaw, -80.);
-        assert_eq!(sea_swing_plan(owner, [1.25, 2., -7.5], 9., 280.).1.yaw, -80.);
-        assert_eq!((wave.lifespan, wave.active, wave.slamming, wave.slam), (5, 0, false, 0));
+        assert_eq!(
+            sea_swing_plan(owner, [1.25, 2., -7.5], 9., 280.).1.yaw,
+            -80.
+        );
+        assert_eq!(
+            (wave.lifespan, wave.active, wave.slamming, wave.slam),
+            (5, 0, false, 0)
+        );
     }
 }
