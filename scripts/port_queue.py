@@ -7,6 +7,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import signal
 import sqlite3
@@ -45,6 +46,8 @@ HEARTBEAT_INTERVAL_S = 5.0
 HOL_RESERVE_AGE_S = 90.0
 _WAL_INIT_LOCK = "wal-init.lock"
 _WAL_INIT_TIMEOUT_S = 30.0
+_MAX_PENDING_COHORTS = 128
+_MAX_PENDING_CLAIM_INPUTS = 256
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS worker_version (
@@ -611,14 +614,17 @@ def cohort_submission(root, path, expected=None, *, stage=None, revision=None, p
     path = safe_path(Path(root) / path)
     plan, digest = cohort.read_pinned_json(path, expected)
     tasks, ports = cohort.precheck(plan, "auto")
+    qualification_claims = set()
     if stage:
         if plan["revision"] != revision:
             raise ValueError("both reviewed plans must match the same checkout revision")
         if any(row["kind"] != stage for row in tasks.values()):
             raise ValueError(f"expected only {stage} tasks in the reviewed {stage} plan")
-        claim = Path(root) / "run/importer-cohorts" / cohort.digest_obj(plan)
+        claim_id = cohort.digest_obj(plan)
+        claim = Path(root) / "run/importer-cohorts" / claim_id
         if claim.exists():
             raise ValueError(f"{stage} plan already claimed. Inspect {claim} before submitting more work.")
+        qualification_claims.add(("cohort", claim_id))
     native_jobs = stock_tasks = 0
     build = False
     for row in tasks.values():
@@ -632,8 +638,10 @@ def cohort_submission(root, path, expected=None, *, stage=None, revision=None, p
                     raise ValueError("Native manifest revision or job count mismatch")
                 if (data["version"] == 3) != ("python" in row):
                     raise ValueError("Native interpreter mismatch")
-                if (Path(root) / "run/native-batches" / cohort.digest_obj(data)).exists():
+                claim_id = cohort.digest_obj(data)
+                if (Path(root) / "run/native-batches" / claim_id).exists():
                     raise ValueError("Native batch already claimed. Inspect existing results before submitting.")
+                qualification_claims.add(("native", claim_id))
                 _review_kit(data, pins, stage)
             for case in data["cases"]:
                 cohort.reserve(ports, case["port"])
@@ -647,8 +655,11 @@ def cohort_submission(root, path, expected=None, *, stage=None, revision=None, p
     kind = "stock" if stock_tasks else "native" if native_jobs else "build"
     cmd = [sys.executable, "-B", str(Path(root) / "scripts/port_batch.py"),
            "--run-cohort", str(path), "--sha256", digest]
-    return dict(cmd=cmd, kind=kind, plan_path=str(path), plan_sha256=digest,
-                resources=(json.dumps(sorted(ports)), native_jobs, stock_tasks, int(build)))
+    submission = dict(cmd=cmd, kind=kind, plan_path=str(path), plan_sha256=digest,
+                      resources=(json.dumps(sorted(ports)), native_jobs, stock_tasks, int(build)))
+    if stage:
+        submission["_qualification_claims"] = qualification_claims
+    return submission
 
 
 def _is_verify_command(cmd):
@@ -778,6 +789,85 @@ def submit_job(
     )
 
 
+def _cohort_command_index(cmd):
+    """Recognize the queue's actual cohort launcher, not an arbitrary argument."""
+    if not isinstance(cmd, list) or not all(isinstance(part, str) for part in cmd):
+        return None
+    script = 2 if len(cmd) > 1 and cmd[1] == "-B" else 1
+    if (len(cmd) > script + 1 and Path(cmd[script]).name == "port_batch.py"
+            and cmd[script + 1] == "--run-cohort"):
+        return script + 1
+    return None
+
+
+def _pending_qualification_claims(conn, root):
+    """Read only exact same-checkout pending cohort pins under the enqueue lock."""
+    import importer_cohort as cohort
+
+    candidates = conn.execute(
+        "SELECT exec_id, cmd_json, plan_path, plan_sha256 FROM executions "
+        "WHERE checkout_root=? AND status IN ('queued','running','unconfirmed') "
+        "AND instr(cmd_json, 'port_batch.py') > 0 AND instr(cmd_json, '\"--run-cohort\"') > 0 "
+        "LIMIT ?", (str(root), _MAX_PENDING_COHORTS + 1),
+    ).fetchall()
+    if len(candidates) > _MAX_PENDING_COHORTS:
+        raise ValueError("pending cohort scan exceeds its ticket limit; inspect the queue before qualifying")
+    remaining = _MAX_PENDING_CLAIM_INPUTS
+    native_claims = {}
+    claims = {}
+
+    def pinned(path, digest):
+        nonlocal remaining
+        if not path or not isinstance(digest, str) or not re.fullmatch(r"[0-9a-f]{64}", digest):
+            raise ValueError("missing or invalid plan pin")
+        if remaining == 0:
+            raise ValueError("pending cohort scan exceeds its input limit")
+        remaining -= 1
+        return cohort.read_json(safe_path(Path(path)), digest)
+
+    for row in candidates:
+        try:
+            cmd = json.loads(row["cmd_json"])
+            index = _cohort_command_index(cmd)
+            if index is None:
+                continue
+            path, pin = row["plan_path"], row["plan_sha256"]
+            if (len(cmd) <= index + 3 or cmd[index + 2] != "--sha256"
+                    or not path or Path(cmd[index + 1]) != Path(path) or cmd[index + 3] != pin):
+                raise ValueError("launcher and recorded plan pin disagree")
+            plan = pinned(path, pin)
+            tasks, _ = cohort.precheck(plan, "auto")
+            claims.setdefault(("cohort", cohort.digest_obj(plan)), row["exec_id"])
+            for spec in tasks.values():
+                if spec["kind"] != "native":
+                    continue
+                manifest = spec["manifest"]
+                manifest_pin = (manifest["path"], manifest["sha256"])
+                if manifest_pin not in native_claims:
+                    native_claims[manifest_pin] = cohort.digest_obj(pinned(*manifest_pin))
+                claims.setdefault(("native", native_claims[manifest_pin]), row["exec_id"])
+        except (ValueError, KeyError, TypeError, OSError, RuntimeError, RecursionError) as exc:
+            raise ValueError(f"cannot verify pending cohort {row['exec_id']}: {str(exc)[:180]}. "
+                             "Inspect its original ticket and pinned inputs before qualifying.") from exc
+    return claims
+
+
+def _check_qualification_claims(conn, root, stages):
+    pending = _pending_qualification_claims(conn, root)
+    for stage, claims in stages.items():
+        for kind, digest in sorted(claims):
+            if exec_id := pending.get((kind, digest)):
+                raise ValueError(f"{stage} already submitted: matching {kind} claim in {exec_id}. "
+                                 "Inspect queue results for the original ticket.")
+            folder = "importer-cohorts" if kind == "cohort" else "native-batches"
+            claim = root / "run" / folder / digest
+            try:
+                claim.lstat()
+            except FileNotFoundError:
+                continue
+            raise ValueError(f"{stage} {kind} claim already exists. Inspect {claim} before submitting more work.")
+
+
 def qualify(args):
     """Publish the entire reviewed chain in one transaction, never a partial launch."""
     import importer_cohort as cohort
@@ -802,6 +892,7 @@ def qualify(args):
     if not pins["native"].intersection(pins["stock"]):
         raise ValueError("Native and stock must exercise a common package. Submit independent plans separately.")
 
+    claims = {stage: job.pop("_qualification_claims", set()) for stage, job in stages}
     cohort.clean(root, revision)
     # Hash Git inputs before taking the write lock. Each runner independently
     # validates its pinned inputs on launch.
@@ -813,13 +904,9 @@ def qualify(args):
     tickets = {}
     try:
         conn.execute("BEGIN IMMEDIATE")
+        _check_qualification_claims(conn, root, claims)
         after = args.after
         for stage, job in stages:
-            if job.get("plan_sha256") and conn.execute(
-                "SELECT 1 FROM executions WHERE checkout_root=? AND plan_sha256=? "
-                "AND status IN ('queued','running','unconfirmed')", (str(root), job["plan_sha256"])
-            ).fetchone():
-                raise ValueError(f"{stage} already submitted. Inspect queue results for the original ticket.")
             ticket = submit_job(**job, root=root, qdir=args.queue_dir, lane=args.lane, after=after,
                                 autostart=False, _transaction=conn)
             tickets[stage] = ticket["job_id"]
