@@ -3599,6 +3599,222 @@ class ReleasedMachineBooks(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "unverified machine serializer"):
                 port_recipes.recipe_serializer_source({static:registration, supplier:allocation}, rules, recipe_type)
 
+
+
+class RetainedNativeArmorProof(JavaFixture):
+    def test_retained_native_armor_adopts_only_exact_compiled_proof_and_primary(self):
+        import port_plan
+        from test_port_fast_tooling import PackModTests
+
+        # Real Java 25 legacy material: the original ordinal, constructor
+        # operands and field getter identities are all read by the old importer.
+        self.compile_fixture({
+            "net/minecraft/world/item/ArmorItem": """
+                public class ArmorItem {
+                    public enum Type { BOOTS, LEGGINGS, CHESTPLATE, HELMET }
+                }""",
+            "net/minecraft/sounds/SoundEvent": """
+                public class SoundEvent { public static final SoundEvent EQUIP = new SoundEvent(); }""",
+            "demo/Material": """
+                import net.minecraft.world.item.ArmorItem;
+                import net.minecraft.sounds.SoundEvent;
+                public class Material {
+                    private static final int[] BASE = {13, 15, 16, 11};
+                    private final int multiplier;
+                    private final int[] defense;
+                    private final int enchant;
+                    private final float toughness, knockback;
+                    public Material(String name, int multiplier, int[] defense,
+                                    int enchant, SoundEvent sound, float toughness, float knockback) {
+                        this.multiplier = multiplier;
+                        this.defense = defense;
+                        this.enchant = enchant;
+                        this.toughness = toughness;
+                        this.knockback = knockback;
+                    }
+                    public int m_266425_(ArmorItem.Type slot) {
+                        return BASE[slot.ordinal()] * this.multiplier;
+                    }
+                    public int m_7366_(ArmorItem.Type slot) { return this.defense[slot.ordinal()]; }
+                    public int m_6646_() { return this.enchant; }
+                    public float m_6651_() { return this.toughness; }
+                    public float m_6649_() { return this.knockback; }
+                }""",
+            "demo/Registry": """
+                import net.minecraft.sounds.SoundEvent;
+                public class Registry {
+                    public static final Material ARMOR = new Material("armor", 3,
+                        new int[] {1, 4, 6, 2}, 7, SoundEvent.EQUIP, 1.25f, .5f);
+                }""",
+        })
+        jar = self.root / "legacy.jar"
+        with zipfile.ZipFile(jar, "w") as archive:
+            archive.writestr("fabric.mod.json", '{"id":"alexscaves","version":"1"}')
+            for path in sorted(self.root.rglob("*.class")):
+                archive.write(path, path.relative_to(self.root).as_posix())
+        pin = hashlib.sha256(jar.read_bytes()).hexdigest()
+        old_policy = dict(namespace="alexscaves", sha256=pin, owner="demo/Registry", tools=[],
+                          armor={"armor": dict(kind="legacy", owner="demo/Registry", field="ARMOR",
+                                                type="demo/Material")})
+        old_raw = port_item_profiles.released_tool_module(jar, old_policy)
+        self.assertIn(b"defense: [1, 4, 6, 2]", old_raw)
+        self.assertIn(b"durability: Some([39, 45, 48, 33])", old_raw)
+        self.assertIn(b"enchantability: 7", old_raw)
+
+        def exercise(root):
+            def raw(value):
+                return (json.dumps(value, sort_keys=True, indent=2) + "\n").encode()
+
+            def sha(value):
+                return hashlib.sha256(value).hexdigest()
+
+            def git(*args):
+                return subprocess.check_output(["git", "-C", str(root), *args], text=True).strip()
+
+            def commit(message):
+                git("add", "mods", "reference-client-testkit")
+                git("-c", "user.name=Test", "-c", "user.email=test@example.invalid",
+                    "commit", "-qm", message)
+                return git("rev-parse", "HEAD")
+
+            git("init", "-q")
+            kit = root / "reference-client-testkit/neo-26.1/epic-knights.json"
+            kit.parent.mkdir(parents=True)
+            kit_raw = raw({"magistuarmory": {"file": "epic.jar", "sha256": "f" * 64},
+                           "dependency": {"file": "dep.jar", "sha256": "e" * 64}})
+            kit.write_bytes(kit_raw)
+            rows = []
+            for port_name, namespace, mode, digest in (
+                ("create", "create", "logical_item", "c" * 64),
+                ("alexscaves", "alexscaves", "logical_attribute", pin),
+                ("epic-knights", "magistuarmory", "vanilla_slot", "f" * 64),
+            ):
+                port = root / "mods" / port_name
+                (port / "src").mkdir(parents=True)
+                (port / "Cargo.toml").write_text(f'[package]\nname = "{port_name}"\n')
+                previous = old_policy if mode == "logical_attribute" else dict(
+                    namespace=namespace, sha256=digest, owner="demo/Registry", tools=[])
+                if mode == "logical_item":
+                    previous["armor"] = {"armor": dict(kind="registered", owner="demo/Registry", field="ARMOR")}
+                if mode == "vanilla_slot":
+                    previous["armor_pieces"] = dict(owner="demo/Registry", provider="demo/Provider",
+                        materials="demo/Materials", material="demo/Material", config_member="armor", items=["helm"])
+                rule_raw = raw(previous)
+                # The two other forms model a trusted protected prior compiled
+                # module. Only the legacy form above makes a fresh fixture-archive claim.
+                compiled = old_raw if mode == "logical_attribute" else (
+                    b"// Generated from original registered item properties by scripts/port_factories.py --tools.\n\n"
+                    b"pub(crate) const OLD: u16 = 4;\n")
+                rule = port / "tool-rules.json"
+                output = port / "src/release_tool_properties.rs"
+                rule.write_bytes(rule_raw)
+                output.write_bytes(compiled)
+                lock = port / port_modules.LOCK
+                old_lock = None
+                if mode != "vanilla_slot":
+                    sibling_rule = port / "block_strengths-rules.json"
+                    sibling_output = port / port_modules.OUTPUTS["block_strengths"]
+                    sibling_rule.write_bytes(b"{}\n")
+                    sibling_output.write_bytes(b"// old sibling\n")
+                    other = dict(path=port_modules.OUTPUTS["block_strengths"], sha256=sha(sibling_output.read_bytes()),
+                                 rules={sibling_rule.name: sha(sibling_rule.read_bytes())})
+                    old_lock = dict(format=1, package=port_name, mods=[namespace], sha256=digest,
+                                    modules={"block_strengths": other})
+                    lock.write_bytes(raw(old_lock))
+                rows.append(dict(port=port, mode=mode, previous=previous, rule=rule, rule_raw=rule_raw,
+                                 output=output, compiled=compiled, lock=lock, old_lock=old_lock))
+            proof = commit("exact historical compiled standalone")
+            # Siblings may advance independently before the selected adoption.
+            create = rows[0]
+            sibling = create["port"] / port_modules.OUTPUTS["block_strengths"]
+            sibling.write_bytes(b"// protected current sibling\n")
+            create["old_lock"]["modules"]["block_strengths"]["sha256"] = sha(sibling.read_bytes())
+            create["lock"].write_bytes(raw(create["old_lock"]))
+            prior = commit("current protected siblings")
+            git("update-ref", "refs/remotes/origin/main", prior)
+            for row in rows:
+                after = dict(row["previous"], native_armor_components=dict(
+                    modifier_identity=row["mode"], prior_compiled=dict(commit=proof,
+                        rule_sha256=sha(row["rule_raw"]), rust_sha256=sha(row["compiled"]))))
+                row["after"] = after
+                row["rule"].write_bytes(raw(after))
+            commit("reviewed native armor policy")
+            entries = [{"port": str(row["port"])} for row in rows]
+            with patch.object(port_modules, "ROOT", root), patch.object(port_modules, "RETAINED_ARMOR_PROOF", proof):
+                # Exact first and current protected data are both necessary.
+                old = sibling.read_bytes()
+                sibling.write_bytes(b"// local drift\n")
+                with self.assertRaisesRegex(ValueError, "retained sibling"):
+                    port_modules.render_locked_binding(entries, prior, "tool", write=True)
+                sibling.write_bytes(old)
+                kit.write_bytes(kit_raw + b" ")
+                with self.assertRaisesRegex(ValueError, "retained sibling"):
+                    port_modules.render_locked_binding(entries, prior, "tool", write=True)
+                kit.write_bytes(kit_raw)
+                project = rows[2]["port"] / "release-lock.json"
+                project.write_bytes(b"{}\n")
+                with self.assertRaisesRegex(ValueError, "retained sibling"):
+                    port_modules.render_locked_binding(entries, prior, "tool", write=True)
+                project.unlink()
+                legacy = rows[1]
+                legacy["output"].write_bytes(legacy["compiled"] + b"// drift\n")
+                with self.assertRaisesRegex(ValueError, "not the exact old or complete rendered pair"):
+                    port_modules.render_locked_binding(entries, prior, "tool", write=True)
+                legacy["output"].write_bytes(legacy["compiled"])
+                reviewed = legacy["rule"].read_bytes()
+                legacy["rule"].write_bytes(reviewed + b" ")
+                with self.assertRaisesRegex(ValueError, "exact current HEAD tracked policy"):
+                    port_modules.render_locked_binding(entries, prior, "tool", write=True)
+                legacy["rule"].write_bytes(reviewed)
+                with patch.object(port_modules, "RETAINED_ARMOR_PROOF", prior):
+                    with self.assertRaisesRegex(ValueError, "exact prior compiled proof"):
+                        port_modules.render_locked_binding(entries, prior, "tool", write=True)
+                with self.assertRaisesRegex(ValueError, "exact generated pair bytes"):
+                    port_modules.render_locked_binding(entries, prior, "tool", write=True, receipt_patch=True)
+                for row in rows:
+                    self.assertEqual(row["output"].read_bytes(), row["compiled"])
+                    self.assertEqual(row["lock"].exists(), row["old_lock"] is not None)
+                preview = port_modules.render_locked_binding(entries, prior, "tool")
+                self.assertEqual([len(row["changes"]) for row in preview], [2, 2, 2])
+                self.assertEqual([row["initial_lock"] for row in preview], [False, False, True])
+                self.assertTrue(all(not row["fresh_archive_verified"] for row in preview))
+                self.assertEqual(preview, port_modules.render_locked_binding(entries, prior, "tool", write=True))
+                for row in rows:
+                    result = row["output"].read_bytes()
+                    self.assertTrue(result.startswith(row["compiled"]))
+                    self.assertEqual(result, port_item_profiles.render_retained_native_armor(
+                        row["compiled"], row["previous"], row["after"]))
+                    current = json.loads(row["lock"].read_bytes())
+                    baseline = {} if row["old_lock"] is None else row["old_lock"]["modules"]
+                    self.assertEqual({k: v for k, v in current["modules"].items() if k != "tool"}, baseline)
+                    self.assertEqual(current["modules"]["tool"], {
+                        "path": "src/release_tool_properties.rs", "sha256": sha(result),
+                        "rules": {"tool-rules.json": sha(row["rule"].read_bytes())},
+                    })
+                self.assertTrue(all(not row["changes"] for row in
+                                    port_modules.render_locked_binding(entries, prior, "tool", write=True)))
+                legacy = rows[1]
+                self.assertEqual(port_item_profiles.released_tool_module(jar, legacy["after"]),
+                                 legacy["output"].read_bytes())
+                entry = {"port": str(legacy["port"]), "jar": str(jar), "sha256": pin}
+                generated, = port_plan.generated(entry, entry, families={"tool"})
+                self.assertEqual(generated["status"], "matches")
+                self.assertEqual(generated["module"], json.loads(legacy["lock"].read_bytes())["modules"]["tool"])
+                errors = io.StringIO()
+                with redirect_stderr(errors):
+                    self.assertEqual(port_factories.main([str(jar), "--port", str(legacy["port"]), "--tools", "--write"]), 2)
+                self.assertIn("receipt-owned", errors.getvalue())
+                self.assertEqual(legacy["output"].read_bytes(), port_item_profiles.released_tool_module(jar, legacy["after"]))
+                malformed = dict(legacy["after"], native_armor_components=None)
+                with self.assertRaises(ValueError):
+                    port_item_profiles.released_tool_module(jar, malformed)
+                bad = dict(legacy["after"], armor={})
+                with self.assertRaises(ValueError):
+                    port_item_profiles.render_retained_native_armor(legacy["compiled"], legacy["previous"], bad)
+
+        PackModTests()._with_isolated_git_fixture(exercise)
+
+
 class NativeMachineEnvelopesProof(JavaFixture):
     def test_actual_retained_native_envelopes_keep_prior_serializer_defaults_and_ordinary_regeneration(self):
         from test_port_fast_tooling import PackModTests

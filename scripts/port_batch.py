@@ -438,13 +438,16 @@ def locked_binding_main(argv, family):
         "block_defaults": ("render-locked-boolean-variants", "native boolean variants"),
         "item_stack_limits": ("render-locked-native-stack-limits", "native stack limits"),
         "machine_owners": ("render-locked-native-machine-owner-unions", "native machine owner unions"),
+        "tool": ("render-locked-native-armor-components", "native armor components"),
     }
     if family not in modes:
         raise ValueError("unsupported retained native binding family")
     mode, label = modes[family]
     parser = argparse.ArgumentParser(
         prog=f"port_batch.py --{mode}",
-        description=f"Render native bindings of a trusted protected prior {label} lock, without extracting a release.")
+        description=("Adopt exact protected prior compiled standalone armor artifacts without extracting a release."
+                     if family == "tool" else
+                     f"Render native bindings of a trusted protected prior {label} lock, without extracting a release."))
     parser.add_argument("manifest", type=Path, help="JSON array of exact {port} entries; no archive paths")
     parser.add_argument("--prior-commit", required=True, help="full verified protected prior Git commit")
     parser.add_argument("--write", action="store_true", help="publish the pure binding output and updated lock")
@@ -474,6 +477,7 @@ def locked_binding_main(argv, family):
             "block_defaults": port_modules.render_locked_boolean_variants,
             "item_stack_limits": port_modules.render_locked_native_stack_limits,
             "machine_owners": port_modules.render_locked_native_machine_owner_unions,
+            "tool": port_modules.render_locked_native_armor_components,
         }[family]
         if args.receipt_patch:
             rows = port_modules.render_locked_binding(entries, args.prior_commit, family,
@@ -534,6 +538,8 @@ def main(argv=None):
         return locked_binding_main(argv[1:], "item_stack_limits")
     if argv[:1] == ["--render-locked-native-machine-owner-unions"]:
         return locked_binding_main(argv[1:], "machine_owners")
+    if argv[:1] == ["--render-locked-native-armor-components"]:
+        return locked_binding_main(argv[1:], "tool")
     parser, args, verifying = parse_args(argv)
     try:
         if args.results:

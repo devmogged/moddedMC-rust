@@ -255,7 +255,8 @@ else:
                                                  revision=revision, cases=[dict(name="case", seed=4, port=3100)]))
             native = dict(kind="native", id="n", after=[], jobs=1, python=sys.executable,
                           manifest=dict(path=manifest, sha256=sha))
-            stock = dict(kind="stock", id="s", after=[], scenario="case", port=3200, kit=kit, harness={}, rigs=False, rig={})
+            stock = dict(kind="stock", id="s", after=[], scenario="case", port=3200, kit=kit, harness={},
+                         rigs=False, rig=dict(gradle_home=str(base / "worker-home")))
             plan = dict(version=1, revision=revision, tasks=[stock])
             args = argparse.Namespace(root=root, queue_dir=base / "queue", lane="demo", crates="demo",
                                       native=pin("native", dict(plan, tasks=[native])), stock=pin("stock", plan),
@@ -272,6 +273,10 @@ else:
             changed = dict(stock, kit=dict(kit, packages={"demo.mmc": "e" * 64}))
             with self.assertRaisesRegex(ValueError, "conflicting qualification pin for demo.mmc"):
                 qualify(stock=pin("other", dict(plan, tasks=[changed])))
+            with self.assertRaisesRegex(ValueError, "stock wrapper is missing"):
+                qualify()
+            self.assertFalse(args.queue_dir.exists())
+            self.enterContext(mock.patch("port_stock_inputs.verify_worker"))
             (root / "dirty").touch()
             with self.assertRaisesRegex(ValueError, "dirty"):
                 qualify()

@@ -175,6 +175,13 @@
       },
       "sha256": "f38e72773a48aa3dbd8f69d4ba4ef9afe124078ce423b8ca6692d9f43749dbb8"
     },
+    "tool": {
+      "path": "src/release_tool_properties.rs",
+      "rules": {
+        "tool-rules.json": "ee88302fdf6ea3fb5ff73b17e3a0681add28c7d1f16b2524b4cf0600e884d070"
+      },
+      "sha256": "4a696a95126d6477b48fb7556ab2c7054df972cd6eb319acbc13c83cd0ee1379"
+    },
     "trigger": {
       "path": "src/release_triggers.rs",
       "resources": {

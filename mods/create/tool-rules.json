@@ -18,5 +18,13 @@
       "field": "COPPER",
       "kind": "registered"
     }
+  },
+  "native_armor_components": {
+    "modifier_identity": "logical_item",
+    "prior_compiled": {
+      "commit": "d34b9156f066ca5f715cf00b2a32a2e18e9b398e",
+      "rule_sha256": "ff37798bbd42e2472e17629e00dd04056d66324c9cd24e911a076051ab16659c",
+      "rust_sha256": "c4f3321b069d4cf1fa7c5af87a3cc74ab85ec5505ca9bab2ceaf65f9c2929ac8"
+    }
   }
 }

@@ -557,15 +557,22 @@ def guide(args):
 
 def stock_inputs(args):
     import port_stock_inputs as stock
+    if args.export_assets:
+        report = stock.stage(args.gradle_home, args.export_assets, assets_only=True)
+        report["next"] = "Keep parts private. Use --restore-assets DIR only on an authorized isolated worker."
+        return report
     if args.stage_to:
         report = stock.stage(args.gradle_home, args.stage_to)
         report["staged_game_files"] = True
     else:
-        report = stock.inspect(args.gradle_home)
+        report = stock.inspect(args.gradle_home, restore=args.restore_assets)
         report["wrapper_present"] = stock.wrapper_present(args.gradle_home)
-    report["next"] = ("Restore the exact files from a verified private source."
-                      if report["missing"] or report["changed"] else
-                      "Verify the isolated wrapper and offline verifyStockRuntimeArtifacts before stock gameplay.")
+    if report["client_verified"] and report["required_parts"] and not report["changed"]:
+        report["next"] = "Supply the listed private parts and rerun with --restore-assets DIR."
+    elif report["missing"] or report["changed"]:
+        report["next"] = "Restore the exact files from a verified private source."
+    else:
+        report["next"] = "Verify the isolated wrapper and offline verifyStockRuntimeArtifacts before stock gameplay."
     return report
 
 
@@ -752,7 +759,10 @@ def main(argv=None):
                                       "dependencies", "review"))
         elif name == "stock-inputs":
             sub.add_argument("--gradle-home", required=True, type=Path, help="explicit source Gradle home")
-            sub.add_argument("--stage-to", type=Path, help="copy only verified game inputs into a new private directory")
+            mode = sub.add_mutually_exclusive_group()
+            mode.add_argument("--stage-to", type=Path, help="copy only verified game inputs into a new private directory")
+            mode.add_argument("--export-assets", type=Path, help="write verified object parts into a new private directory")
+            mode.add_argument("--restore-assets", type=Path, help="fill missing objects from local private parts")
         elif name == "next":
             sub.add_argument("--all", action="store_true", help="include checked entries")
         elif name == "checks":
