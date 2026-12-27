@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import os
 from pathlib import Path
 import re
 import subprocess
@@ -15,7 +16,19 @@ INDEX = ("assets/indexes/26.3-34.json", 597235, "0b9be8fc031e484f62c8f5604f7cb04
 DIST = Path("wrapper/dists/gradle-9.9.1-bin/3ls9ph24bttoftw55f7whsyo0")
 
 
-def inspect(home, destination=None):
+def _objects(index):
+    entries = json.loads(index)["objects"].values()
+    objects = {entry["hash"]: entry["size"] for entry in entries}
+    if not all(re.fullmatch("[0-9a-f]{40}", digest) for digest in objects):
+        raise ValueError("invalid stock object digest")
+    return objects
+
+
+def _object_name(digest):
+    return f"assets/objects/{digest[:2]}/{digest}"
+
+
+def inspect(home, destination=None, *, export=None, restore=None):
     """Only the trusted index determines object paths. Never traverse a user's Gradle tree."""
     source = safe_path(home.absolute(), directory=True) / LOOM
     missing, changed = [], []
@@ -43,17 +56,85 @@ def inspect(home, destination=None):
     index = check(*INDEX)
     client = check(*CLIENT) is not None
     verified, expected = 0, None
+    parts, needed = {}, set()
     if index is not None:
-        objects = {entry["hash"]: entry["size"] for entry in json.loads(index)["objects"].values()}
+        objects = _objects(index)
         expected = len(objects)
-        for digest, size in objects.items():
-            if not re.fullmatch("[0-9a-f]{40}", digest):
-                raise ValueError("invalid stock object digest")
-            if check(f"assets/objects/{digest[:2]}/{digest}", size, digest) is not None:
+        # Each part is raw bytes in digest order. Only the pinned index controls
+        # which files can be read or written and exactly how many bytes per file.
+        for digest, size in sorted(objects.items()):
+            prefix = digest[:2]
+            parts.setdefault(prefix, []).append((digest, size))
+            name = _object_name(digest)
+            data = check(name, size, digest)
+            if data is None:
+                needed.add(prefix)
+            else:
                 verified += 1
+                if export is not None:
+                    with (export / _part_name(prefix)).open("ab") as stream:
+                        stream.write(data)
+    if restore is not None:
+        if not index or not client or changed:
+            raise ValueError("restore requires the pinned index and client and cannot overwrite damaged files")
+        return _restore(home, source, restore, parts, needed)
     return dict(client_verified=client, index_verified=index is not None,
                 objects_verified=verified, objects_expected=expected,
+                required_parts=sorted(needed),
                 missing=len(missing), changed=len(changed), missing_sample=missing[:3], changed_sample=changed[:3])
+
+
+def _part_name(prefix):
+    return f"{INDEX[2]}-{prefix}.part"
+
+
+def _private_directory(path):
+    if any((parent / ".git").exists() for parent in (path, *path.parents)):
+        ignored = subprocess.run(["git", "-C", str(path.parent), "check-ignore", "-q", "--", path.name + "/"])
+        if ignored.returncode:
+            raise ValueError("choose a parent under ignored storage or outside a checkout")
+
+
+def _publish(path, data):
+    # A concurrent restore must never overwrite an object or expose partial bytes.
+    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    safe_path(path)
+    tmp = tempfile.NamedTemporaryFile(dir=path.parent, delete=False)
+    try:
+        with tmp:
+            tmp.write(data)
+        os.link(tmp.name, path)
+        return True
+    except FileExistsError:
+        return False
+    finally:
+        Path(tmp.name).unlink()
+
+
+def _restore(home, source, folder, parts, needed):
+    folder = safe_path(folder.absolute(), directory=True)
+    if not folder.is_dir():
+        raise ValueError("missing private asset parts directory")
+    _private_directory(home.absolute())
+    restored, invalid = 0, []
+    for prefix in sorted(needed):
+        part = safe_path(folder / _part_name(prefix))
+        if not part.exists():
+            continue
+        if part.stat().st_size != sum(size for _, size in parts[prefix]):
+            invalid.append(prefix)
+            continue
+        with part.open("rb") as stream:
+            for digest, size in parts[prefix]:
+                data = stream.read(size)
+                if len(data) != size or hashlib.sha1(data).hexdigest() != digest:
+                    invalid.append(prefix)
+                    break
+                path = safe_path(source / _object_name(digest))
+                if not path.exists() and _publish(path, data):
+                    restored += 1
+    report = inspect(home)
+    return dict(report, objects_restored=restored, invalid_parts=invalid)
 
 
 def verify(home):
@@ -64,22 +145,29 @@ def verify(home):
     return report
 
 
-def stage(home, output):
+def verify_worker(home):
+    if not home.is_absolute():
+        raise ValueError("expected absolute offline Gradle home")
+    if not wrapper_present(home):
+        raise ValueError("stock wrapper is missing from the offline Gradle cache")
+    return verify(home)
+
+
+def stage(home, output, *, assets_only=False):
     """Publish only verified game files to a fresh private staging directory."""
     output = safe_path(output.absolute(), directory=True)
     if output.exists() or output.is_relative_to(home.resolve()):
         raise ValueError("choose a new private directory outside the source Gradle home")
     with tempfile.TemporaryDirectory(dir=output.parent) as tmp:
         target = Path(tmp)
-        if any((parent / ".git").exists() for parent in output.parents):
-            # A rule for the final directory alone leaves the temporary copy visible to git add.
-            for path in (output, target):
-                ignored = subprocess.run(["git", "-C", str(output.parent), "check-ignore", "-q", "--", path.name + "/"])
-                if ignored.returncode:
-                    raise ValueError("choose a parent under ignored storage or outside a checkout")
-        report = inspect(home, target)
+        # A rule for the final directory alone leaves the temporary copy visible to git add.
+        _private_directory(output)
+        _private_directory(target)
+        report = inspect(home, export=target) if assets_only else inspect(home, target)
         if report["missing"] or report["changed"]:
             raise ValueError("stock game inputs incomplete, no files published")
+        if assets_only:
+            report.update(parts_exported=len(list(target.iterdir())), index_sha1=INDEX[2])
         target.rename(output)
     return report
 

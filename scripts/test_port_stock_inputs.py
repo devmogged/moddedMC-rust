@@ -68,6 +68,128 @@ class StockInputs(unittest.TestCase):
         stock.stage(self.home, self.output)
         self.assertEqual(stock.verify(self.output)["objects_verified"], 1)
 
+    def test_private_parts_transfer_only_objects_and_resume_without_replacement(self):
+        (self.home / "gradle.properties").write_text("private")
+        (self.loom / "unrelated").write_text("not an object")
+        out = io.StringIO()
+        with redirect_stdout(out):
+            rc = mmc_port.main(["stock-inputs", "--gradle-home", str(self.home), "--export-assets", str(self.output)])
+        self.assertEqual(rc, 0)
+        self.assertEqual(json.loads(out.getvalue())["parts_exported"], 1)
+        part, = self.output.iterdir()
+        original = self.obj.read_bytes()
+        self.assertEqual(part.read_bytes(), original)
+        self.obj.unlink()
+        args = ["stock-inputs", "--gradle-home", str(self.home), "--restore-assets", str(self.output)]
+
+        def restore(expected):
+            out = io.StringIO()
+            with redirect_stdout(out):
+                self.assertEqual(mmc_port.main(args), expected)
+            return json.loads(out.getvalue())
+
+        prefix = self.obj.name[:2]
+        for bad in (b"cut", b"wrong", original + b"extra"):
+            part.write_bytes(bad)
+            result = restore(1)
+            self.assertEqual(result["invalid_parts"], [prefix])
+            self.assertEqual(result["required_parts"], [prefix])
+            self.assertFalse(self.obj.exists())
+        part.write_bytes(original)
+        result = restore(1)  # Wrapper still missing.
+        self.assertEqual((result["objects_restored"], result["objects_verified"]), (1, 1))
+        self.assertEqual(self.obj.read_bytes(), original)
+        with patch.object(stock, "wrapper_present", return_value=True):
+            self.assertEqual(restore(0)["objects_restored"], 0)
+        self.obj.write_bytes(b"wrong")
+        with self.assertRaisesRegex(ValueError, "cannot overwrite"):
+            stock.inspect(self.home, restore=self.output)
+        self.assertEqual(self.obj.read_bytes(), b"wrong")
+
+    def test_parts_require_both_pins_and_private_paths(self):
+        stock.stage(self.home, self.output, assets_only=True)
+        part, = self.output.iterdir()
+        self.obj.unlink()
+        for name in (stock.CLIENT[0], stock.INDEX[0]):
+            target = self.loom / name
+            data = target.read_bytes()
+            target.unlink()
+            with self.assertRaisesRegex(ValueError, "pinned index and client"):
+                stock.inspect(self.home, restore=self.output)
+            self.assertFalse(self.obj.exists())
+            target.write_bytes(data)
+        subprocess.run(["git", "init", "-q", str(self.home.parent)], check=True)
+        with self.assertRaisesRegex(ValueError, "ignored storage"):
+            stock.inspect(self.home, restore=self.output)
+        self.assertFalse(self.obj.exists())
+        with self.assertRaisesRegex(ValueError, "ignored storage"):
+            stock.stage(self.home, self.home.parent / "exposed", assets_only=True)
+        (self.home.parent / ".gitignore").write_text("/source/\n")
+        original = part.rename(self.output / "unrelated")
+        try:
+            part.symlink_to(original)
+        except OSError as exc:
+            self.skipTest(str(exc))
+        with self.assertRaisesRegex(ValueError, "linked"):
+            stock.inspect(self.home, restore=self.output)
+        self.assertFalse(self.obj.exists())
+
+    def test_partial_transfer_publishes_only_verified_bytes_and_resumes(self):
+        digest = hashlib.sha1(b"new").hexdigest()
+        self.assertNotEqual(digest[:2], self.obj.name[:2])
+        extra = self.loom / stock._object_name(digest)
+        extra.parent.mkdir(parents=True)
+        extra.write_bytes(b"new")
+        idx = self.loom / stock.INDEX[0]
+        index = json.loads(idx.read_bytes())
+        index["objects"]["more"] = dict(hash=digest, size=3)
+        raw = json.dumps(index).encode()
+        idx.write_bytes(raw)
+        with patch.object(stock, "INDEX", (stock.INDEX[0], len(raw), hashlib.sha1(raw).hexdigest())):
+            stock.stage(self.home, self.output, assets_only=True)
+            extra.unlink()
+            self.obj.unlink()
+            part = self.output / stock._part_name(digest[:2])
+            held = part.rename(self.home / "held")
+            report = stock.inspect(self.home, restore=self.output)
+            self.assertEqual(report["required_parts"], [digest[:2]])
+            self.assertEqual(report["objects_restored"], 1)
+            self.assertFalse(extra.exists())
+            with self.assertRaisesRegex(ValueError, "incomplete"):
+                stock.verify(self.home)
+            held.rename(part)
+            self.assertEqual(stock.inspect(self.home, restore=self.output)["objects_restored"], 1)
+            self.assertEqual(stock.verify(self.home)["objects_verified"], 2)
+
+    def test_concurrent_restore_cannot_replace_an_object_or_leave_temporary_files(self):
+        stock.stage(self.home, self.output, assets_only=True)
+        self.obj.unlink()
+        def publish_other(_source, target):
+            target.write_bytes(b"other")
+            raise FileExistsError
+
+        with patch.object(stock.os, "link", side_effect=publish_other):
+            report = stock.inspect(self.home, restore=self.output)
+        self.assertEqual((report["changed"], report["objects_restored"]), (1, 0))
+        self.assertEqual(list(self.obj.parent.iterdir()), [self.obj])
+        self.assertEqual(self.obj.read_bytes(), b"other")
+
+    def test_cached_plan_cannot_boot_after_worker_asset_loss(self):
+        import importer_cohort as cohort
+
+        for name in ("gradle-9.9.1-bin.zip.ok", "gradle-9.9.1/lib/gradle-launcher-9.9.1.jar"):
+            path = self.home / stock.DIST / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.touch()
+        stock.verify_worker(self.home)
+        self.obj.unlink()
+        kit = (None, [], None, None, None, self.home, None, None)
+        with (patch.object(cohort, "clean"), patch.object(cohort, "prep", return_value=kit),
+              patch.object(cohort.subprocess, "Popen") as launch):
+            with self.assertRaisesRegex(ValueError, "1 missing"):
+                cohort.execute(dict(kind="stock"), None, self.output, self.home, "1" * 40)
+            launch.assert_not_called()
+
     def test_wrong_index_is_never_parsed(self):
         (self.loom / stock.INDEX[0]).write_bytes(b"!" * stock.INDEX[1])
         report = stock.inspect(self.home)
