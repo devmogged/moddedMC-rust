@@ -79,4 +79,9 @@ if [[ ${1:-} == --build ]]; then
     cp "$CARGO_TARGET_DIR/pack/pack-dev" "$CARGO_TARGET_DIR/pack/moddedmc-bot" cache/bin/
   fi
 fi
+
+# Zero-touch idempotent stock-asset bootstrap on fresh/reset VMs when configured via env.
+if [[ -n "${MMC_STOCK_GRADLE_HOME:-}" ]]; then
+  python3 -B scripts/mmc_port.py stock-inputs --gradle-home "$MMC_STOCK_GRADLE_HOME" --auto-recover
+fi
 echo "ready: source cache/vm-env.sh"

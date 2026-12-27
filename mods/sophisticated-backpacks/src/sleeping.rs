@@ -1327,8 +1327,9 @@ mod dye_component_tests {
                 expected.insert("count".into(), Value::Int(1));
                 let mut raw_generated = expected.clone();
                 let old = legacy_write(&mut expected, rgb);
-                let new = write_stack_sleeping_bag_color(&mut raw_generated, (rgb & 0xffffff) as i32)
-                    .map(|_| ());
+                let new =
+                    write_stack_sleeping_bag_color(&mut raw_generated, (rgb & 0xffffff) as i32)
+                        .map(|_| ());
                 assert_eq!(new, old);
                 // Also compare transient rejection state: the old removed marker
                 // was cleared before inspecting a malformed existing inner compound.

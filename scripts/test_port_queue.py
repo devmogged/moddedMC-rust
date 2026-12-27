@@ -1093,6 +1093,11 @@ else:
             self.assertEqual(env["CARGO_BUILD_JOBS"], "8")
             self.assertEqual(env["RAYON_NUM_THREADS"], "8")
             self.assertEqual(env["MMC_PORT_JOBS"], "8")
+            clean = port_queue.build_slot_env(qdir, 1, 2, 16, 8, captured_env={})
+            self.assertNotIn("MMC_MOD_CACHE_DIR", clean)
+            opted = {"MMC_MOD_CACHE_DIR": str(qdir / "retained-old-cache")}
+            explicit = port_queue.build_slot_env(qdir, 1, 2, 16, 8, captured_env=opted)
+            self.assertEqual(explicit["MMC_MOD_CACHE_DIR"], opted["MMC_MOD_CACHE_DIR"])
             if os.name != "nt":
                 self.assertIn("fuse-ld=lld", env["RUSTFLAGS"])
 

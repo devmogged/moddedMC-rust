@@ -443,9 +443,12 @@ def build_slot_env(qdir, slot_id, build_slots, cpus, demand_cpu, linker=None, ca
     env["CARGO_BUILD_JOBS"] = nested
     env["RAYON_NUM_THREADS"] = nested
     env["MMC_PORT_JOBS"] = nested
+    qd = queue_dir(qdir)
     if build_slots > 1 and slot_id is not None:
-        base_target = Path(env.get("CARGO_TARGET_DIR") or (queue_dir(qdir) / "cargo-slots"))
+        base_target = Path(env.get("CARGO_TARGET_DIR") or (qd / "cargo-slots"))
         env["CARGO_TARGET_DIR"] = str(base_target / f"pq-slot-{slot_id}")
+    # The packer currently disables prebuild .mmc reuse; do not opt jobs into it.
+    env.setdefault("MMC_WARM_POOL_DIR", str(qd / "warm-pool"))
     if linker and os.name != "nt":
         existing = env.get("RUSTFLAGS", "")
         if "-fuse-ld=" not in existing:
@@ -604,13 +607,58 @@ def _review_kit(kit, pins, stage):
     pins[stage].update(packages)
 
 
-def cohort_submission(root, path, expected=None, *, stage=None, revision=None, pins=None):
-    """Pin the reviewed bytes before enqueue, including the resources nested runners will use."""
+def _record_telemetry(qdir, event, **fields):
+    """Append lightweight JSONL queue telemetry without altering SQLite schema."""
+    try:
+        path = queue_dir(qdir) / "telemetry.jsonl"
+        row = json.dumps(dict(at=round(time.time(), 3), event=event, **fields), separators=(",", ":")) + "\n"
+        with path.open("a", encoding="utf-8") as stream:
+            stream.write(row)
+    except OSError:
+        pass
+
+
+def _read_telemetry(qdir, since):
+    path = queue_dir(qdir) / "telemetry.jsonl"
+    if not path.is_file():
+        return []
+    rows = []
+    try:
+        for raw in path.read_text(encoding="utf-8", errors="replace").splitlines():
+            if not raw.strip():
+                continue
+            try:
+                item = json.loads(raw)
+                if item.get("at", 0) >= since:
+                    rows.append(item)
+            except ValueError:
+                continue
+    except OSError:
+        return []
+    return rows
+
+
+def cohort_submission(root, path, expected=None, *, stage=None, revision=None, pins=None, preflight=True, qdir=None):
+    """Pin the reviewed bytes before enqueue, including fast <2s preflight and resource accounting."""
     import importer_cohort as cohort
+    import port_preflight
 
     path = safe_path(Path(root) / path)
     plan, digest = cohort.read_pinned_json(path, expected)
     tasks, ports = cohort.precheck(plan, "auto")
+    if preflight:
+        pf = port_preflight.preflight_cohort(Path(root), plan, require_files=False)
+        if not pf["ok"]:
+            first = pf["issues"][0]
+            if qdir is not None:
+                _record_telemetry(
+                    qdir, "preflight_rejected", plan=str(path), elapsed_s=pf["elapsed_s"],
+                    issues=len(pf["issues"]), first_error=str(first.get("error", ""))[:200],
+                )
+            raise ValueError(
+                f"fast preflight rejected cohort ({len(pf['issues'])} issue(s) in {pf['elapsed_s']}s): "
+                f"{first.get('case', first.get('task', 'cohort'))}: {first.get('error')}"
+            )
     if stage:
         if plan["revision"] != revision:
             raise ValueError("both reviewed plans must match the same checkout revision")
@@ -800,12 +848,14 @@ def qualify(args):
     revision = _git_head(root)
     pins = dict(native=set(), stock=set(), homes=set())
     for stage, (path, pin) in (("native", args.native), ("stock", args.stock)):
-        stages.append((stage, cohort_submission(root, path, pin, stage=stage, revision=revision, pins=pins)))
+        stages.append((stage, cohort_submission(root, path, pin, stage=stage, revision=revision, pins=pins, qdir=args.queue_dir)))
     if not pins["native"].intersection(pins["stock"]):
         raise ValueError("Native and stock must exercise a common package. Submit independent plans separately.")
 
     cohort.privacy_gate()
     for home in pins["homes"]:
+        if port_stock_inputs.has_auto_recovery_config():
+            port_stock_inputs.auto_recover_from_env(home)
         port_stock_inputs.verify_worker(home)
     cohort.clean(root, revision)
     # Hash Git inputs before taking the write lock. Each runner independently
@@ -1004,6 +1054,131 @@ def queue_window(conn, now, seconds=7200):
                 unobserved_s=round(observed - start, 2), failed_execution_s=round(failed_seconds, 2))
 
 
+def _in_flight_by_lane(conn):
+    rows = conn.execute(
+        "SELECT s.lane, e.status, COUNT(*) AS cnt "
+        "FROM submissions s JOIN executions e ON s.exec_id = e.exec_id "
+        "WHERE s.sub_status IS NULL AND e.status IN ('queued', 'running') "
+        "GROUP BY s.lane, e.status"
+    ).fetchall()
+    by_lane = {}
+    for row in rows:
+        entry = by_lane.setdefault(row["lane"], {"queued": 0, "running": 0, "total": 0})
+        entry[row["status"]] += row["cnt"]
+        entry["total"] += row["cnt"]
+    return by_lane
+
+
+def pipeline_status(*, qdir=None, lane, target_depth=3, ack=False, limit=25):
+    """Non-blocking pipeline snapshot so a worker keeps 2-3 independent mechanics in flight."""
+    if target_depth < 1:
+        raise ValueError("target_depth must be >= 1")
+    completed_res = poll_results(qdir=qdir, lane=lane, unacked=True, ack=ack, limit=limit)
+    conn = connect(qdir)
+    try:
+        in_flight_rows = conn.execute(
+            "SELECT s.sub_id, s.exec_id, s.lane, s.checkout_root, s.sub_status, s.acked, "
+            "s.created_at AS sub_created_at, e.cwd, e.git_head, e.kind, e.priority, "
+            "e.status AS exec_status, e.crates_json, e.slot_id, e.created_at AS exec_created_at, "
+            "e.started_at, e.finished_at, e.exit_code, e.result_json "
+            "FROM submissions s JOIN executions e ON s.exec_id = e.exec_id "
+            "WHERE s.lane = ? AND s.sub_status IS NULL AND e.status IN ('queued', 'running') "
+            "ORDER BY s.created_at ASC",
+            (lane,),
+        ).fetchall()
+        in_flight = [_format_submission(r) for r in in_flight_rows]
+    finally:
+        conn.close()
+    completed = completed_res["jobs"]
+    slots_to_fill = max(0, int(target_depth) - len(in_flight))
+    if completed and slots_to_fill > 0:
+        next_action = "drain_and_submit"
+    elif completed:
+        next_action = "drain_completed"
+    elif slots_to_fill > 0:
+        next_action = "submit_next_mechanic"
+    else:
+        next_action = "steady_state"
+    return dict(
+        lane=lane,
+        target_depth=int(target_depth),
+        in_flight_count=len(in_flight),
+        slots_to_fill=slots_to_fill,
+        completed_unacked_count=len(completed),
+        next_action=next_action,
+        in_flight=in_flight,
+        completed=completed,
+        counts=completed_res["counts"],
+        daemon_pid=completed_res["daemon_pid"],
+        recovery_required=completed_res["recovery_required"],
+    )
+
+
+def queue_utilization(conn, qdir, now, window_report, seconds=7200):
+    """Compute actionable throughput metrics: active %, failure burn %, warm hit rate, and pipeline depth."""
+    import port_lanes
+    import port_warm_pool
+
+    start = now - seconds
+    wall = window_report["wall_s"]
+    active_s = round(wall["single"] + wall["parallel"], 2)
+    empty_s = round(wall["empty"], 2)
+    waiting_s = round(wall["waiting_only"], 2)
+    observed_s = round(max(0.0, sum(wall.values())), 2)
+    active_pct = round(100.0 * active_s / observed_s, 1) if observed_s > 0 else 0.0
+    empty_pct = round(100.0 * empty_s / observed_s, 1) if observed_s > 0 else 0.0
+
+    outcomes = dict(conn.execute(
+        "SELECT status, COUNT(*) FROM executions WHERE finished_at BETWEEN ? AND ? GROUP BY status",
+        (start, now),
+    ).fetchall())
+    passed = outcomes.get("passed", 0)
+    failed = outcomes.get("failed", 0)
+    terminal = passed + failed
+    failure_rate_pct = round(100.0 * failed / terminal, 1) if terminal else 0.0
+    failure_burn_s = round(window_report.get("failed_execution_s", 0.0), 2)
+    failure_burn_pct = round(100.0 * failure_burn_s / active_s, 1) if active_s > 0 else 0.0
+
+    telemetry = _read_telemetry(qdir, start)
+    preflight_rejections = sum(1 for row in telemetry if row.get("event") == "preflight_rejected")
+
+    in_flight = _in_flight_by_lane(conn)
+    recent_lanes = dict(conn.execute(
+        "SELECT lane, COUNT(*) FROM submissions WHERE created_at BETWEEN ? AND ? GROUP BY lane",
+        (start, now),
+    ).fetchall())
+    known_lanes = sorted(set(in_flight) | set(recent_lanes))
+    under_pipelined = [lane for lane in known_lanes if in_flight.get(lane, {}).get("total", 0) < 2]
+
+    warm_summary = dict(warm_hits=0, warm_boots=0, cold_runs=0, total_runs=0, warm_hit_rate_pct=0.0)
+    pool_db = queue_dir(qdir) / "warm-pool" / "pool.db"
+    if pool_db.is_file():
+        try:
+            warm_summary = port_warm_pool.pool_status(queue_dir(qdir) / "warm-pool", window_s=seconds)["last_two_hours"]
+        except (OSError, sqlite3.Error, ValueError):
+            pass
+
+    lane_policy = port_lanes.evaluate_lane_policy(in_flight, recent_lanes)
+    return dict(
+        observed_s=observed_s,
+        active_s=active_s,
+        empty_s=empty_s,
+        waiting_only_s=waiting_s,
+        active_pct=active_pct,
+        empty_pct=empty_pct,
+        passed_count=passed,
+        failed_count=failed,
+        failure_rate_pct=failure_rate_pct,
+        failure_burn_s=failure_burn_s,
+        failure_burn_pct=failure_burn_pct,
+        preflight_rejections=preflight_rejections,
+        warm_pool=warm_summary,
+        in_flight_by_lane=in_flight,
+        under_pipelined_lanes=under_pipelined,
+        lane_policy=lane_policy,
+    )
+
+
 def queue_status(qdir=None):
     cap = _machine_snapshot(qdir)
     conn = connect(qdir)
@@ -1027,13 +1202,15 @@ def queue_status(qdir=None):
             digest = _tool_version(row["checkout_root"])
             checkouts.append(dict(row, digest=digest, status="unknown" if not digest or not local else
                                   "current" if digest == local else "different"))
+        window = queue_window(conn, now)
+        utilization = queue_utilization(conn, qdir, now, window)
         return dict(
             worker_version=_worker_version(conn, pid), recent_checkouts=checkouts,
             recovery_required=fences, recovery_guidance=RECOVERY_GUIDANCE if fences else None,
             queue_dir=str(queue_dir(qdir)), daemon_pid=pid, hardware=cap,
             build_slots=_build_slot_cap(cap), stock_slots=_stock_slot_cap(cap),
             fast_linker=_detect_fast_linker(), counts=counts, running=running, queued=queued,
-            last_two_hours=queue_window(conn, now),
+            last_two_hours=window, utilization=utilization,
         )
     finally:
         conn.close()
@@ -1818,8 +1995,22 @@ def main(argv=None):
     p_reconcile.add_argument("--confirm-stopped", required=True, action="store_true",
                              help="Confirm that the previous command and its descendants have independently been observed stopped")
     p_reconcile.add_argument("--evidence", required=True, help="Brief independent stopped evidence, not a PID alone")
-    p_st = sub.add_parser("status", help="Show shared queue status")
+    p_st = sub.add_parser("status", help="Show shared queue status and utilization metrics")
     _add_common(p_st)
+
+    p_pipe = sub.add_parser("pipeline", help="Non-blocking async pipeline check for a lane (target 2-3 mechanics in flight)")
+    _add_common(p_pipe)
+    p_pipe.add_argument("--lane", required=True)
+    p_pipe.add_argument("--target-depth", type=int, default=3)
+    p_pipe.add_argument("--ack", action="store_true", help="Acknowledge returned completed results")
+    p_pipe.add_argument("--limit", type=int, default=25)
+
+    p_lanes = sub.add_parser("lanes", help="Audit 1-importer / 5-porting lane policy compliance")
+    _add_common(p_lanes)
+
+    p_pool = sub.add_parser("pool", help="Manage the persistent warm Java + native server pool")
+    _add_common(p_pool)
+    p_pool.add_argument("pool_args", nargs=argparse.REMAINDER)
 
     p_wk = sub.add_parser("worker", help="Run the singleton background worker")
     _add_common(p_wk)
@@ -1842,7 +2033,7 @@ def main(argv=None):
             if args.cmd or args.verify or args.plan or args.kind or args.fast or args.strict:
                 parser.error("--cohort derives its own command, plan and resource kind")
             try:
-                job = cohort_submission(croot, args.cohort, args.sha256)
+                job = cohort_submission(croot, args.cohort, args.sha256, qdir=args.queue_dir)
             except (ValueError, OSError, KeyError, TypeError) as exc:
                 parser.error(f"invalid cohort: {exc}")
         else:
@@ -1865,6 +2056,23 @@ def main(argv=None):
     if args.subcmd == "results":
         print(json.dumps(poll_results(qdir=args.queue_dir, lane=args.lane, job_ids=args.job_id or None, unacked=args.unacked, ack=args.ack, limit=args.limit), indent=2))
         return 0
+    if args.subcmd == "pipeline":
+        print(json.dumps(pipeline_status(qdir=args.queue_dir, lane=args.lane, target_depth=args.target_depth, ack=args.ack, limit=args.limit), indent=2))
+        return 0
+    if args.subcmd == "lanes":
+        st = queue_status(args.queue_dir)
+        print(json.dumps(st["utilization"]["lane_policy"], indent=2))
+        return 0 if st["utilization"]["lane_policy"]["compliant"] else 1
+    if args.subcmd == "pool":
+        import port_warm_pool
+        pargs = list(args.pool_args or [])
+        if pargs and pargs[0] == "--":
+            pargs = pargs[1:]
+        if not pargs:
+            pargs = ["status"]
+        if "--pool-dir" not in pargs and pargs[0] in ("status", "daemon", "start", "stop"):
+            pargs = [pargs[0], "--pool-dir", str(queue_dir(args.queue_dir) / "warm-pool"), *pargs[1:]]
+        return port_warm_pool.main(pargs)
     if args.subcmd == "wait":
         print(json.dumps(wait_for_jobs(qdir=args.queue_dir, job_ids=args.job_id or None, lane=args.lane, any_done=args.any_done, timeout=args.timeout), indent=2))
         return 0
