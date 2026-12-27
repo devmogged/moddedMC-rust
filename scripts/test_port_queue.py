@@ -5,6 +5,7 @@ import io
 import shutil
 import time
 from contextlib import redirect_stdout
+from functools import wraps
 import subprocess
 import sys
 import tempfile
@@ -13,6 +14,31 @@ from pathlib import Path
 from unittest import mock
 
 import port_queue
+
+
+def _isolated_queue_git(test):
+    @wraps(test)
+    def isolated(self):
+        # Import locally so unittest does not collect the packer's tests here.
+        from test_port_fast_tooling import PackModTests
+
+        def exercise(root):
+            # Job subprocesses intentionally filter Git-specific variables.
+            # Keep their home and temp paths disposable too, including when a
+            # non-repository fixture asks Git to detect its working tree.
+            home = root / "home"
+            home.mkdir()
+            with (mock.patch.dict(os.environ, {
+                      "HOME": str(home), "USERPROFILE": str(home),
+                      "XDG_CONFIG_HOME": str(home / ".config"),
+                      "TMPDIR": str(root), "TMP": str(root), "TEMP": str(root),
+                      "GIT_CEILING_DIRECTORIES": str(root),
+                  }), mock.patch.object(tempfile, "tempdir", str(root))):
+                test(self)
+
+        PackModTests()._with_isolated_git_fixture(exercise)
+
+    return isolated
 
 
 def _git(cwd, *args):
@@ -44,6 +70,7 @@ def _make_six_worktrees(base_dir):
 
 
 class PortQueueV2Tests(unittest.TestCase):
+    @_isolated_queue_git
     def test_six_simultaneous_worktree_producers_share_one_scheduler(self):
         with tempfile.TemporaryDirectory(prefix="pq_6wt_") as tmp:
             tmp_path = Path(tmp)
@@ -104,6 +131,7 @@ class PortQueueV2Tests(unittest.TestCase):
 
                 wait_for_exit()
 
+    @_isolated_queue_git
     def test_real_cohort_dispatch_diagnoses_failure_and_rejects_changed_plan(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory).resolve()
@@ -142,6 +170,7 @@ class PortQueueV2Tests(unittest.TestCase):
             self.assertNotIn("diagnosis", refused["result"])
             self.assertEqual(len(list((root / "run/importer-cohorts").iterdir())), 1)
 
+    @_isolated_queue_git
     def test_stock_plan_reserves_all_ports_and_only_available_slots(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory).resolve()
@@ -163,6 +192,7 @@ class PortQueueV2Tests(unittest.TestCase):
             finally:
                 conn.close()
 
+    @_isolated_queue_git
     def test_cancelled_prerequisite_does_not_pass_via_another_lane(self):
         with tempfile.TemporaryDirectory() as directory:
             def submit(name, after=()):
@@ -177,6 +207,7 @@ class PortQueueV2Tests(unittest.TestCase):
             self.assertEqual(jobs[left["job_id"]], "blocked")
             self.assertEqual(jobs[right["job_id"]], "passed")
 
+    @_isolated_queue_git
     def test_queue_window_clips_active_jobs_and_counts_shared_execution_once(self):
         with tempfile.TemporaryDirectory() as directory:
             def submit(program):
@@ -200,6 +231,7 @@ class PortQueueV2Tests(unittest.TestCase):
             finally:
                 conn.close()
 
+    @_isolated_queue_git
     def test_changed_worktree_cannot_verify_a_later_edit(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory) / "repo"
@@ -215,6 +247,7 @@ class PortQueueV2Tests(unittest.TestCase):
             job, = port_queue.poll_results(qdir=directory, job_ids=[ticket["job_id"]])["jobs"]
             self.assertIn("checkout changed before verification", job["result"]["error"])
 
+    @_isolated_queue_git
     def test_input_change_invalidates_dedup(self):
         with tempfile.TemporaryDirectory(prefix="pq_inp_") as tmp:
             tmp_path = Path(tmp)
@@ -231,6 +264,7 @@ class PortQueueV2Tests(unittest.TestCase):
             self.assertNotEqual(s1["exec_id"], s2["exec_id"])
             self.assertFalse(s2["deduplicated"])
 
+    @_isolated_queue_git
     def test_dependency_aware_dedup_and_conflicting_prereqs(self):
         with tempfile.TemporaryDirectory(prefix="pq_dep_") as tmp:
             tmp_path = Path(tmp)
@@ -269,6 +303,7 @@ class PortQueueV2Tests(unittest.TestCase):
             self.assertEqual(res_b["status"], "passed")
             self.assertEqual(res_b["exit_code"], 0)
 
+    @_isolated_queue_git
     def test_safe_dedup_delivers_and_acks_independently_per_subscriber(self):
         with tempfile.TemporaryDirectory(prefix="pq_sub_") as tmp:
             tmp_path = Path(tmp)
@@ -297,6 +332,7 @@ class PortQueueV2Tests(unittest.TestCase):
             self.assertEqual(b_unacked[0]["exec_id"], s_a["exec_id"])
             self.assertEqual(port_queue.poll_results(qdir=qdir, lane="lane-b", unacked=True)["jobs"], [])
 
+    @_isolated_queue_git
     def test_supersede_protects_shared_execution_and_cancels_unshared(self):
         with tempfile.TemporaryDirectory(prefix="pq_sup_") as tmp:
             tmp_path = Path(tmp)
@@ -340,6 +376,7 @@ class PortQueueV2Tests(unittest.TestCase):
                 conn.close()
             self.assertEqual(s_a3["status"], "queued")
 
+    @_isolated_queue_git
     def test_orphan_recovery_requeues_and_respects_max_attempts(self):
         with tempfile.TemporaryDirectory(prefix="pq_orph_") as tmp:
             tmp_path = Path(tmp)
@@ -378,6 +415,7 @@ class PortQueueV2Tests(unittest.TestCase):
             self.assertEqual(r_exhaust["status"], "failed")
             self.assertEqual(r_exhaust["exit_code"], -9)
 
+    @_isolated_queue_git
     def test_slot_env_bounds_nested_parallelism_and_low_disk_pauses_heavy(self):
         with tempfile.TemporaryDirectory(prefix="pq_res_") as tmp:
             qdir = Path(tmp) / "q"
