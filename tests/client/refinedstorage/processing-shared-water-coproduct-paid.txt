@@ -159,7 +159,7 @@ completed-clock
 cmd execute if data block 1027 150 1027 refinedstorage_processing_editor.inputs[{id:"minecraft:iron_nugget",count:1,components:{"minecraft:custom_data":{CoProduct:9601}}}] if data block 1027 150 1027 refinedstorage_processing_editor.outputs[{id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{CoProduct:9611}}}] if data block 1027 150 1027 refinedstorage_processing_editor.outputs[{resource:{type:"refinedstorage:fluid",fluid:"minecraft:water",components:{}},amount:81000L}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:iron_nugget",count:1,components:{"minecraft:custom_data":{CoProduct:9601}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{CoProduct:9611}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:water_bucket",count:1}] if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CoProductActor:9600}}}] unless entity @e[type=minecraft:item,x=1022,y=149,z=1022,dx=17,dy=8,dz=13] run say RF_COPRODUCT_A_REAL_EDITOR
 expect \bRF_COPRODUCT_A_REAL_EDITOR$
 cmd data get block 1027 150 1027 refinedstorage_processing_editor.outputs[1]
-expect ^(?=.*amount:\s*81000L)(?=.*fluid:\s*"minecraft:water").+$
+expect ^.*(?:amount:\s*81000L.*fluid:\s*"minecraft:water"|fluid:\s*"minecraft:water".*amount:\s*81000L).*$
 cmd item replace entity TestClient hotbar.1 with minecraft:air
 cmd item replace entity TestClient hotbar.2 with minecraft:air
 cmd item replace entity TestClient hotbar.3 with minecraft:air
@@ -265,7 +265,7 @@ completed-clock
 cmd execute if data block 1026 150 1028 refinedstorage_processing_editor.inputs[{id:"minecraft:gold_nugget",count:1,components:{"minecraft:custom_data":{CoProduct:9602}}}] if data block 1026 150 1028 refinedstorage_processing_editor.outputs[{id:"minecraft:quartz",count:1,components:{"minecraft:custom_data":{CoProduct:9612}}}] if data block 1026 150 1028 refinedstorage_processing_editor.outputs[{resource:{type:"refinedstorage:fluid",fluid:"minecraft:water",components:{}},amount:81000L}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:gold_nugget",count:1,components:{"minecraft:custom_data":{CoProduct:9602}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:quartz",count:1,components:{"minecraft:custom_data":{CoProduct:9612}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:water_bucket",count:1}] if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CoProductActor:9600}}}] unless entity @e[type=minecraft:item,x=1022,y=149,z=1022,dx=17,dy=8,dz=13] run say RF_COPRODUCT_B_REAL_EDITOR
 expect \bRF_COPRODUCT_B_REAL_EDITOR$
 cmd data get block 1026 150 1028 refinedstorage_processing_editor.outputs[1]
-expect ^(?=.*amount:\s*81000L)(?=.*fluid:\s*"minecraft:water").+$
+expect ^.*(?:amount:\s*81000L.*fluid:\s*"minecraft:water"|fluid:\s*"minecraft:water".*amount:\s*81000L).*$
 cmd item replace entity TestClient hotbar.1 with minecraft:air
 cmd item replace entity TestClient hotbar.2 with minecraft:air
 cmd item replace entity TestClient hotbar.3 with minecraft:air
@@ -410,9 +410,9 @@ completed-clock
 cmd execute if data block 1027 150 1029 refinedstorage_processing_editor.inputs[{id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{CoProduct:9611}}}] if data block 1027 150 1029 refinedstorage_processing_editor.inputs[{id:"minecraft:quartz",count:1,components:{"minecraft:custom_data":{CoProduct:9612}}}] if data block 1027 150 1029 refinedstorage_processing_editor.inputs[{resource:{type:"refinedstorage:fluid",fluid:"minecraft:water",components:{}},amount:81000L}] if data block 1027 150 1029 refinedstorage_processing_editor.inputs[{resource:{type:"refinedstorage:fluid",fluid:"minecraft:water",components:{}},amount:81000L}] if data block 1027 150 1029 refinedstorage_processing_editor.outputs[{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{CoProduct:9620}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{CoProduct:9611}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:quartz",count:1,components:{"minecraft:custom_data":{CoProduct:9612}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{CoProduct:9620}}}] if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CoProductActor:9600}}}] unless entity @e[type=minecraft:item,x=1022,y=149,z=1022,dx=17,dy=8,dz=13] run say RF_COPRODUCT_ROOT_REAL_EDITOR
 expect \bRF_COPRODUCT_ROOT_REAL_EDITOR$
 cmd data get block 1027 150 1029 refinedstorage_processing_editor.inputs[2]
-expect ^(?=.*amount:\s*81000L)(?=.*fluid:\s*"minecraft:water").+$
+expect ^.*(?:amount:\s*81000L.*fluid:\s*"minecraft:water"|fluid:\s*"minecraft:water".*amount:\s*81000L).*$
 cmd data get block 1027 150 1029 refinedstorage_processing_editor.inputs[3]
-expect ^(?=.*amount:\s*81000L)(?=.*fluid:\s*"minecraft:water").+$
+expect ^.*(?:amount:\s*81000L.*fluid:\s*"minecraft:water"|fluid:\s*"minecraft:water".*amount:\s*81000L).*$
 cmd item replace entity TestClient hotbar.1 with minecraft:air
 cmd item replace entity TestClient hotbar.2 with minecraft:air
 cmd item replace entity TestClient hotbar.4 with minecraft:air
