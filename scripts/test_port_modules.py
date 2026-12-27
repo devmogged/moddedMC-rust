@@ -3214,7 +3214,8 @@ class ReleasedMachineBooks(unittest.TestCase):
                                     {"type": "neoforge:single", "amount": 125, "fluid": "minecraft:water"}],
                     "results": [{"id": "minecraft:potion"}],
                 }))
-                archive.writestr("data/demo/tags/item/woods.json", raw({"values": ["minecraft:oak_log"]}))
+                archive.writestr("data/demo/tags/item/woods.json", raw({"values": ["demo:oak"]}))
+                archive.writestr("assets/demo/blockstates/oak.json", "{}")
                 archive.writestr("data/" + port_item_maps.FUEL, raw({
                     "values": {"#demo:woods": {"burn_time": 200}}}))
             release = Release(jar, normalize=False)
