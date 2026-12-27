@@ -1,0 +1,247 @@
+# Mine Guardian ordinary dry physical flop, ordinary wet Air300 and direct released same-team scan veto. Two real marked Survival eggs; true actual current actor/anchor identities, sealed convex water chamber forces any actual scan ray's endpoint box to contain the same actual real player, real team removal without target injection, exact completed clock and cold. Hold Silent cue, inherited Guardian attacks/thorns, HurtTime and broader scan/tether parity.
+# -Seed 12345
+mods target/mods/alexscaves.mmc
+start frozen
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:random_tick_speed 0
+cmd gamerule minecraft:natural_health_regeneration false
+cmd gamerule minecraft:mob_griefing false
+cmd gamerule minecraft:advance_time false
+cmd weather clear
+cmd time set midnight
+cmd forceload add 1024 1024 1087 1047
+botstart mine_payer
+await 30 \[bot\] joined as mine_payer
+bot physics manual
+cmd gamemode survival mine_payer
+await-cmd 25 \bMINE_MEDIUM_ARENA_LOADED$ && execute if loaded 1024 150 1024 if loaded 1024 150 1040 if loaded 1040 150 1024 if loaded 1040 150 1040 if loaded 1056 150 1024 if loaded 1056 150 1040 if loaded 1072 150 1024 if loaded 1072 150 1040 if entity @a[name=mine_payer,gamemode=survival] unless data entity mine_payer Inventory[0] unless entity @e[type=alexscaves:mine_guardian] unless entity @e[type=alexscaves:mine_guardian_anchor] unless entity @e[type=minecraft:item] run say MINE_MEDIUM_ARENA_LOADED
+cmd fill 1024 149 1024 1087 149 1047 minecraft:smooth_stone
+cmd fill 1024 150 1024 1087 156 1047 minecraft:air
+cmd fill 1058 150 1026 1058 156 1038 minecraft:smooth_stone
+cmd fill 1070 150 1026 1070 156 1038 minecraft:smooth_stone
+cmd fill 1058 150 1026 1070 156 1026 minecraft:smooth_stone
+cmd fill 1058 150 1038 1070 156 1038 minecraft:smooth_stone
+cmd fill 1030 149 1030 1034 154 1034 minecraft:smooth_stone
+await 15 \bSuccessfully filled [1-9][0-9]* block\(s\)$
+cmd fill 1031 150 1031 1033 153 1033 minecraft:water[level=0]
+await 15 \bSuccessfully filled 36 block\(s\)$
+await-cmd 25 \bMINE_MEDIUM_DRY_AND_CONVEX_WATER_GEOMETRY$ && execute if block 1064 149 1032 minecraft:smooth_stone if block 1064 150 1032 minecraft:air if block 1064 151 1032 minecraft:air if block 1064 152 1032 minecraft:air if block 1032 149 1032 minecraft:smooth_stone if block 1032 154 1032 minecraft:smooth_stone if block 1030 151 1032 minecraft:smooth_stone if block 1034 151 1032 minecraft:smooth_stone if block 1032 151 1030 minecraft:smooth_stone if block 1032 151 1034 minecraft:smooth_stone if block 1031 150 1031 minecraft:water[level=0] if block 1033 153 1033 minecraft:water[level=0] if block 1032 151 1032 minecraft:water[level=0] run say MINE_MEDIUM_DRY_AND_CONVEX_WATER_GEOMETRY
+await-cmd 25 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity mine_payer UUID
+cmd item replace entity mine_payer hotbar.0 with alexscaves:spawn_egg_mine_guardian[minecraft:custom_data={MineMedium:8841}] 1
+cmd item replace entity mine_payer hotbar.1 with alexscaves:spawn_egg_mine_guardian[minecraft:custom_data={MineMedium:8842}] 1
+await-cmd 25 \bMINE_MEDIUM_MARKED_EGG_FUNDS$ && execute if data entity mine_payer Inventory[{Slot:0b,id:"alexscaves:spawn_egg_mine_guardian",count:1,components:{"minecraft:custom_data":{MineMedium:8841}}}] if data entity mine_payer Inventory[{Slot:1b,id:"alexscaves:spawn_egg_mine_guardian",count:1,components:{"minecraft:custom_data":{MineMedium:8842}}}] unless entity @e[type=alexscaves:mine_guardian] unless entity @e[type=minecraft:item] run say MINE_MEDIUM_MARKED_EGG_FUNDS
+cmd tp mine_payer 1064.5 150 1035.5 180 0
+await 15 \[bot\] teleported to .*1064\.5.*150\.0.*1035\.5
+bot expect pos 1064.5 150 1035.5 within 0.01
+await 8 ^\[bot\] expect pos ok .*$
+bot expect block-within 25 1064 149 1035 minecraft:smooth_stone
+await 30 ^\[bot\] expect block ok 1064 149 1035 smooth_stone$
+bot physics-tick 3
+await 8 ^\[bot\] did: physics-tick 3$
+await-cmd 45 ^Completed overworld game time 884001: [0-9]+ tick\(s\)$ && tick query completed 884001
+await-cmd 25 The game time is \d+ tick\(s\)$ && time query gametime
+cmd tick sprint 25t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 884002: [0-9]+ tick\(s\)$ && tick query completed 884002
+await-cmd 25 The game time is \d+ tick\(s\)$ && time query gametime
+bot hotbar 0
+await 8 ^\[bot\] did: hotbar 0$
+await-cmd 25 ^Test passed$ && execute if data entity mine_payer {SelectedItemSlot:0}
+bot expect block-within 25 1064 149 1032 minecraft:smooth_stone
+await 30 ^\[bot\] expect block ok 1064 149 1032 smooth_stone$
+bot look-at 1064.5 149.99 1032.5
+await 8 ^\[bot\] did: look-at
+bot use 1064 149 1032 up
+await-all 35 \[bot\] did: use 1064 149 1032 up$ && \[bot\] entity dimensions (?:minecraft:)?guardian [0-9a-fA-F]{8}-(?:[0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}: 1\.3000 1\.3000 1\.1050$
+await-cmd 25 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:mine_guardian]
+cmd tag @e[type=alexscaves:mine_guardian,limit=1] add mg_dry
+cmd data merge entity @e[type=alexscaves:mine_guardian,tag=mg_dry,limit=1] {PersistenceRequired:1b}
+await-cmd 25 \bMINE_MEDIUM_REAL_DRY_EGG_PAID$ && execute unless data entity mine_payer Inventory[{components:{"minecraft:custom_data":{MineMedium:8841}}}] if data entity mine_payer Inventory[{Slot:1b,id:"alexscaves:spawn_egg_mine_guardian",count:1,components:{"minecraft:custom_data":{MineMedium:8842}}}] if entity @e[tag=mg_dry,nbt={Health:20f},limit=1] unless data entity @e[type=alexscaves:mine_guardian,tag=mg_dry,limit=1] NoAI unless entity @e[type=minecraft:item] if block 1064 149 1032 minecraft:smooth_stone if block 1064 150 1032 minecraft:air run say MINE_MEDIUM_REAL_DRY_EGG_PAID
+await-cmd 25 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:mine_guardian,tag=mg_dry,limit=1] UUID
+await-cmd 25 following entity data: \{.*\}$ && data get entity @e[type=alexscaves:mine_guardian,tag=mg_dry,limit=1]
+await-cmd 25 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity mine_payer UUID
+await-cmd 45 ^Completed overworld game time 884003: [0-9]+ tick\(s\)$ && tick query completed 884003
+await-cmd 25 The game time is \d+ tick\(s\)$ && time query gametime
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 884004: [0-9]+ tick\(s\)$ && tick query completed 884004
+await-cmd 25 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 25 following entity data: \{.*\}$ && data get entity @e[type=alexscaves:mine_guardian,tag=mg_dry,limit=1]
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 884005: [0-9]+ tick\(s\)$ && tick query completed 884005
+await-cmd 25 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 25 \bMINE_MEDIUM_DRY_NATIVE_UPWARD_IMPULSE$ && execute if entity @e[tag=mg_dry,nbt={Health:20f,OnGround:0b},limit=1] unless data entity @e[type=alexscaves:mine_guardian,tag=mg_dry,limit=1] NoAI if block 1064 149 1032 minecraft:smooth_stone if block 1064 150 1032 minecraft:air unless data entity mine_payer Inventory[{components:{"minecraft:custom_data":{MineMedium:8841}}}] if data entity mine_payer Inventory[{Slot:1b,id:"alexscaves:spawn_egg_mine_guardian",count:1,components:{"minecraft:custom_data":{MineMedium:8842}}}] run say MINE_MEDIUM_DRY_NATIVE_UPWARD_IMPULSE
+await-cmd 25 following entity data: \[-?[0-9.eE+\-]+d,\s*0\.[1-9][0-9.eE+\-]*d,\s*-?[0-9.eE+\-]+d\]$ && data get entity @e[type=alexscaves:mine_guardian,tag=mg_dry,limit=1] Motion
+await-cmd 25 following entity data: \{.*\}$ && data get entity @e[type=alexscaves:mine_guardian,tag=mg_dry,limit=1]
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 884006: [0-9]+ tick\(s\)$ && tick query completed 884006
+await-cmd 25 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 25 following entity data: \[-?[0-9.eE+\-]+d,\s*(?:150\.[2-9][0-9.eE+\-]*|151(?:\.[0-3][0-9.eE+\-]*)?)d,\s*-?[0-9.eE+\-]+d\]$ && data get entity @e[type=alexscaves:mine_guardian,tag=mg_dry,limit=1] Pos
+await-cmd 25 \bMINE_MEDIUM_DRY_PHYSICAL_RISE$ && execute if entity @e[tag=mg_dry,nbt={Health:20f,OnGround:0b},limit=1] if entity @e[type=alexscaves:mine_guardian_anchor,x=1058,y=149,z=1026,dx=13,dy=9,dz=13,limit=1] unless data entity mine_payer Inventory[{components:{"minecraft:custom_data":{MineMedium:8841}}}] if data entity mine_payer Inventory[{Slot:1b,id:"alexscaves:spawn_egg_mine_guardian",count:1,components:{"minecraft:custom_data":{MineMedium:8842}}}] unless entity @e[type=minecraft:item] run say MINE_MEDIUM_DRY_PHYSICAL_RISE
+await-cmd 25 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:mine_guardian_anchor]
+await-cmd 25 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:mine_guardian,tag=mg_dry,limit=1] UUID
+await-cmd 25 following entity data: \{.*\}$ && data get entity @e[type=alexscaves:mine_guardian,tag=mg_dry,limit=1]
+await-cmd 25 following entity data: \[B;\s*1b,\s*(?:[7-9]|1[0-2])b(?:,\s*-?\d+b){16}\]$ && data get entity @e[type=alexscaves:mine_guardian,tag=mg_dry,limit=1] data.moddedmc.state
+await-cmd 25 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:mine_guardian_anchor,x=1058,y=149,z=1026,dx=13,dy=9,dz=13,limit=1] UUID
+await-cmd 25 following entity data: \{.*\}$ && data get entity @e[type=alexscaves:mine_guardian_anchor,x=1058,y=149,z=1026,dx=13,dy=9,dz=13,limit=1]
+cmd tp mine_payer 1031.5 150 1031.5 -45 0
+await 15 \[bot\] teleported to .*1031\.5.*150\.0.*1031\.5
+bot expect pos 1031.5 150 1031.5 within 0.01
+await 8 ^\[bot\] expect pos ok .*$
+bot expect block-within 25 1031 149 1031 minecraft:smooth_stone
+await 30 ^\[bot\] expect block ok 1031 149 1031 smooth_stone$
+bot physics-tick 3
+await 8 ^\[bot\] did: physics-tick 3$
+cmd effect give mine_payer minecraft:water_breathing 120 0 true
+await-cmd 45 ^Completed overworld game time 884007: [0-9]+ tick\(s\)$ && tick query completed 884007
+await-cmd 25 The game time is \d+ tick\(s\)$ && time query gametime
+bot hotbar 1
+await 8 ^\[bot\] did: hotbar 1$
+await-cmd 25 ^Test passed$ && execute if data entity mine_payer {SelectedItemSlot:1}
+bot expect block-within 25 1032 149 1032 minecraft:smooth_stone
+await 30 ^\[bot\] expect block ok 1032 149 1032 smooth_stone$
+bot look-at 1032.5 149.99 1032.5
+await 8 ^\[bot\] did: look-at
+bot use 1032 149 1032 up
+await-all 35 \[bot\] did: use 1032 149 1032 up$ && \[bot\] entity dimensions (?:minecraft:)?guardian [0-9a-fA-F]{8}-(?:[0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}: 1\.3000 1\.3000 1\.1050$
+await-cmd 25 ^Test passed\. Count: 2$ && execute if entity @e[type=alexscaves:mine_guardian]
+cmd tag @e[type=alexscaves:mine_guardian,tag=!mg_dry,limit=1] add mg_wet
+cmd data merge entity @e[type=alexscaves:mine_guardian,tag=mg_wet,limit=1] {PersistenceRequired:1b,Air:40s}
+cmd team add mine_medium_ally
+cmd team join mine_medium_ally mine_payer
+cmd team join mine_medium_ally @e[type=alexscaves:mine_guardian,tag=mg_wet,limit=1]
+await-cmd 25 \bTeam mine_medium_ally has 2 member\(s\): (?:mine_payer, [0-9a-fA-F]{8}-(?:[0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}|[0-9a-fA-F]{8}-(?:[0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}, mine_payer)$ && team list mine_medium_ally
+await-cmd 25 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:mine_guardian,tag=mg_wet,limit=1] UUID
+await-cmd 25 following entity data: \{.*\}$ && data get entity @e[type=alexscaves:mine_guardian,tag=mg_wet,limit=1]
+await-cmd 25 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity mine_payer UUID
+await-cmd 25 following entity data: \{.*\}$ && data get entity mine_payer
+await-cmd 25 \bMINE_MEDIUM_WET_ACTUAL_ALLIED_PREIMAGE$ && execute unless data entity mine_payer Inventory[{components:{"minecraft:custom_data":{MineMedium:8841}}}] unless data entity mine_payer Inventory[{components:{"minecraft:custom_data":{MineMedium:8842}}}] if entity @e[tag=mg_wet,nbt={Health:20f,Air:40s},limit=1] unless data entity @e[type=alexscaves:mine_guardian,tag=mg_wet,limit=1] NoAI if block 1032 150 1032 minecraft:water[level=0] if block 1032 151 1032 minecraft:water[level=0] if entity @a[name=mine_payer,gamemode=survival,nbt={Health:20f}] unless entity @e[type=minecraft:item] run say MINE_MEDIUM_WET_ACTUAL_ALLIED_PREIMAGE
+await-cmd 45 ^Completed overworld game time 884008: [0-9]+ tick\(s\)$ && tick query completed 884008
+await-cmd 25 The game time is \d+ tick\(s\)$ && time query gametime
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 884009: [0-9]+ tick\(s\)$ && tick query completed 884009
+await-cmd 25 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 25 \bMINE_MEDIUM_WET_AIR_THREE_HUNDRED$ && execute if entity @e[tag=mg_wet,nbt={Health:20f,Air:300s},limit=1] if entity @e[type=alexscaves:mine_guardian_anchor,x=1030,y=149,z=1030,dx=4,dy=5,dz=4,limit=1] if block 1032 151 1032 minecraft:water[level=0] unless data entity mine_payer Inventory[{components:{"minecraft:custom_data":{MineMedium:8841}}}] unless data entity mine_payer Inventory[{components:{"minecraft:custom_data":{MineMedium:8842}}}] run say MINE_MEDIUM_WET_AIR_THREE_HUNDRED
+await-cmd 25 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:mine_guardian,tag=mg_wet,limit=1] UUID
+await-cmd 25 following entity data: \{.*\}$ && data get entity @e[type=alexscaves:mine_guardian,tag=mg_wet,limit=1]
+await-cmd 25 following entity data: \[B;\s*1b,\s*(?:[7-9]|1[0-2])b(?:,\s*-?\d+b){16}\]$ && data get entity @e[type=alexscaves:mine_guardian,tag=mg_wet,limit=1] data.moddedmc.state
+await-cmd 25 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:mine_guardian_anchor,x=1030,y=149,z=1030,dx=4,dy=5,dz=4,limit=1] UUID
+await-cmd 25 following entity data: \{.*\}$ && data get entity @e[type=alexscaves:mine_guardian_anchor,x=1030,y=149,z=1030,dx=4,dy=5,dz=4,limit=1]
+await-cmd 25 ^Test passed\. Count: 2$ && execute if entity @e[type=alexscaves:mine_guardian_anchor]
+cmd tick sprint 295t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 884010: [0-9]+ tick\(s\)$ && tick query completed 884010
+await-cmd 25 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 25 ^Test passed\. Count: 1$ && execute if entity @a
+await-cmd 25 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:mine_guardian,tag=mg_wet]
+await-cmd 25 \bTeam mine_medium_ally has 2 member\(s\): (?:mine_payer, [0-9a-fA-F]{8}-(?:[0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}|[0-9a-fA-F]{8}-(?:[0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}, mine_payer)$ && team list mine_medium_ally
+await-cmd 25 \bMINE_MEDIUM_ACTUAL_ACTIVE_SCAN_REJECTS_ALLY$ && execute if entity @e[tag=mg_wet,nbt={Health:20f,Air:300s,data:{"alexscaves:mine_guardian_scan":{scanning:1b,closed:0b}}},limit=1] if entity @a[name=mine_payer,gamemode=survival,nbt={Health:20f}] unless data entity @e[type=alexscaves:mine_guardian,tag=mg_wet,limit=1] last_hurt_by_player unless data entity @e[type=alexscaves:mine_guardian,tag=mg_wet,limit=1] last_hurt_by_mob if block 1032 149 1032 minecraft:smooth_stone if block 1032 154 1032 minecraft:smooth_stone if block 1030 151 1032 minecraft:smooth_stone if block 1034 151 1032 minecraft:smooth_stone if block 1032 151 1030 minecraft:smooth_stone if block 1032 151 1034 minecraft:smooth_stone if block 1032 151 1032 minecraft:water[level=0] if entity @e[type=alexscaves:mine_guardian_anchor,x=1030,y=149,z=1030,dx=4,dy=5,dz=4,limit=1] run say MINE_MEDIUM_ACTUAL_ACTIVE_SCAN_REJECTS_ALLY
+await-cmd 25 following entity data: (?:[6-9]|[1-8][0-9]|9[0-5])$ && data get entity @e[type=alexscaves:mine_guardian,tag=mg_wet,limit=1] data."alexscaves:mine_guardian_scan".elapsed
+await-cmd 25 following entity data: 1[0-9][0-9]$ && data get entity @e[type=alexscaves:mine_guardian,tag=mg_wet,limit=1] data."alexscaves:mine_guardian_scan".span
+await-cmd 25 following entity data: 296$ && data get entity @e[type=alexscaves:mine_guardian,tag=mg_wet,limit=1] data."alexscaves:mine_guardian_scan".since_scan
+await-cmd 25 following entity data: \{.*\}$ && data get entity @e[type=alexscaves:mine_guardian,tag=mg_wet,limit=1] data."alexscaves:mine_guardian_scan"
+await-cmd 25 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:mine_guardian,tag=mg_wet,limit=1] UUID
+await-cmd 25 following entity data: \{.*\}$ && data get entity @e[type=alexscaves:mine_guardian,tag=mg_wet,limit=1]
+await-cmd 25 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity mine_payer UUID
+await-cmd 25 following entity data: \{.*\}$ && data get entity mine_payer
+await-cmd 25 goals alexscaves:mine_guardian id=\d+ at=103[1-3],15[0-3],103[1-3] .*running=\[[^\]]*\].*$ && moddedmc goals alexscaves:mine_guardian
+await-cmd 45 ^Completed overworld game time 884011: [0-9]+ tick\(s\)$ && tick query completed 884011
+await-cmd 25 The game time is \d+ tick\(s\)$ && time query gametime
+cmd team leave mine_payer
+await-cmd 25 \bTeam mine_medium_ally has 1 member\(s\): [0-9a-fA-F]{8}-(?:[0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}$ && team list mine_medium_ally
+await-cmd 25 \bMINE_MEDIUM_SAME_ACTOR_REAL_ALLIANCE_REMOVED$ && execute if entity @e[tag=mg_wet,nbt={Health:20f,Air:300s,data:{"alexscaves:mine_guardian_scan":{scanning:1b,closed:0b}}},limit=1] if entity @a[name=mine_payer,gamemode=survival,nbt={Health:20f}] unless data entity @e[type=alexscaves:mine_guardian,tag=mg_wet,limit=1] last_hurt_by_player unless data entity @e[type=alexscaves:mine_guardian,tag=mg_wet,limit=1] last_hurt_by_mob run say MINE_MEDIUM_SAME_ACTOR_REAL_ALLIANCE_REMOVED
+await-cmd 25 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:mine_guardian,tag=mg_wet,limit=1] UUID
+await-cmd 25 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity mine_payer UUID
+await-cmd 25 following entity data: \[[-0-9.Ee+d, ]+\]$ && data get entity @e[type=alexscaves:mine_guardian,tag=mg_wet,limit=1] Pos
+await-cmd 25 following entity data: \[[-0-9.Ee+d, ]+\]$ && data get entity mine_payer Pos
+await-cmd 45 ^Completed overworld game time 884012: [0-9]+ tick\(s\)$ && tick query completed 884012
+await-cmd 25 The game time is \d+ tick\(s\)$ && time query gametime
+cmd tick sprint 7t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 884013: [0-9]+ tick\(s\)$ && tick query completed 884013
+await-cmd 25 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 25 \bMINE_MEDIUM_SAME_ACTOR_REAL_SCAN_ADMITS_PLAYER$ && execute if entity @e[tag=mg_wet,nbt={Health:20f,Air:300s,data:{"alexscaves:mine_guardian_scan":{scanning:0b,closed:0b}}},limit=1] if entity @a[name=mine_payer,gamemode=survival,nbt={Health:20f}] unless data entity @e[type=alexscaves:mine_guardian,tag=mg_wet,limit=1] last_hurt_by_player unless data entity @e[type=alexscaves:mine_guardian,tag=mg_wet,limit=1] last_hurt_by_mob if entity @e[type=alexscaves:mine_guardian_anchor,x=1030,y=149,z=1030,dx=4,dy=5,dz=4,limit=1] unless data entity mine_payer Inventory[{components:{"minecraft:custom_data":{MineMedium:8841}}}] unless data entity mine_payer Inventory[{components:{"minecraft:custom_data":{MineMedium:8842}}}] run say MINE_MEDIUM_SAME_ACTOR_REAL_SCAN_ADMITS_PLAYER
+await-cmd 25 goals alexscaves:mine_guardian id=\d+ at=103[1-3],15[0-3],103[1-3] .*running=\[[^\]]*custom:7883954003521660268[^\]]*\].*$ && moddedmc goals alexscaves:mine_guardian
+await-cmd 25 following entity data: \{.*\}$ && data get entity @e[type=alexscaves:mine_guardian,tag=mg_wet,limit=1] data."alexscaves:mine_guardian_scan"
+await-cmd 25 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:mine_guardian,tag=mg_wet,limit=1] UUID
+await-cmd 25 following entity data: \{.*\}$ && data get entity @e[type=alexscaves:mine_guardian,tag=mg_wet,limit=1]
+await-cmd 25 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity mine_payer UUID
+await-cmd 25 following entity data: \{.*\}$ && data get entity mine_payer
+await-cmd 25 ^Test passed\. Count: 1$ && execute if entity @a
+await-cmd 25 ^Test passed\. Count: 2$ && execute if entity @e[type=alexscaves:mine_guardian]
+await-cmd 25 ^Test passed\. Count: 2$ && execute if entity @e[type=alexscaves:mine_guardian_anchor]
+cmd tp mine_payer 1048.5 150 1040.5 0 0
+await 15 \[bot\] teleported to .*1048\.5.*150\.0.*1040\.5
+bot expect pos 1048.5 150 1040.5 within 0.01
+await 8 ^\[bot\] expect pos ok .*$
+bot expect block-within 25 1048 149 1040 minecraft:smooth_stone
+await 30 ^\[bot\] expect block ok 1048 149 1040 smooth_stone$
+await-cmd 45 ^Completed overworld game time 884014: [0-9]+ tick\(s\)$ && tick query completed 884014
+await-cmd 25 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 25 \bMINE_MEDIUM_WARM_BOTH_REAL_BONDS$ && execute if entity @e[tag=mg_dry,nbt={Health:20f},limit=1] if entity @e[tag=mg_wet,nbt={Health:20f,Air:300s},limit=1] if entity @e[type=alexscaves:mine_guardian_anchor,x=1058,y=149,z=1026,dx=13,dy=9,dz=13,limit=1] if entity @e[type=alexscaves:mine_guardian_anchor,x=1030,y=149,z=1030,dx=4,dy=5,dz=4,limit=1] unless data entity mine_payer Inventory[{components:{"minecraft:custom_data":{MineMedium:8841}}}] unless data entity mine_payer Inventory[{components:{"minecraft:custom_data":{MineMedium:8842}}}] unless entity @e[type=minecraft:item] if entity @a[name=mine_payer,nbt={Health:20f}] run say MINE_MEDIUM_WARM_BOTH_REAL_BONDS
+await-cmd 25 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:mine_guardian,tag=mg_dry,limit=1] UUID
+await-cmd 25 following entity data: \{.*\}$ && data get entity @e[type=alexscaves:mine_guardian,tag=mg_dry,limit=1]
+await-cmd 25 following entity data: \[B;\s*1b,\s*(?:[7-9]|1[0-2])b(?:,\s*-?\d+b){16}\]$ && data get entity @e[type=alexscaves:mine_guardian,tag=mg_dry,limit=1] data.moddedmc.state
+await-cmd 25 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:mine_guardian,tag=mg_wet,limit=1] UUID
+await-cmd 25 following entity data: \{.*\}$ && data get entity @e[type=alexscaves:mine_guardian,tag=mg_wet,limit=1]
+await-cmd 25 following entity data: \[B;\s*1b,\s*(?:[7-9]|1[0-2])b(?:,\s*-?\d+b){16}\]$ && data get entity @e[type=alexscaves:mine_guardian,tag=mg_wet,limit=1] data.moddedmc.state
+await-cmd 25 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:mine_guardian_anchor,x=1058,y=149,z=1026,dx=13,dy=9,dz=13,limit=1] UUID
+await-cmd 25 following entity data: \{.*\}$ && data get entity @e[type=alexscaves:mine_guardian_anchor,x=1058,y=149,z=1026,dx=13,dy=9,dz=13,limit=1]
+await-cmd 25 following entity data: \[B;\s*109b,\s*103b,\s*97b,\s*1b(?:,\s*-?\d+b){16}\]$ && data get entity @e[type=alexscaves:mine_guardian_anchor,x=1058,y=149,z=1026,dx=13,dy=9,dz=13,limit=1] data.moddedmc.native_actor_data
+await-cmd 25 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:mine_guardian_anchor,x=1030,y=149,z=1030,dx=4,dy=5,dz=4,limit=1] UUID
+await-cmd 25 following entity data: \{.*\}$ && data get entity @e[type=alexscaves:mine_guardian_anchor,x=1030,y=149,z=1030,dx=4,dy=5,dz=4,limit=1]
+await-cmd 25 following entity data: \[B;\s*109b,\s*103b,\s*97b,\s*1b(?:,\s*-?\d+b){16}\]$ && data get entity @e[type=alexscaves:mine_guardian_anchor,x=1030,y=149,z=1030,dx=4,dy=5,dz=4,limit=1] data.moddedmc.native_actor_data
+await-cmd 25 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity mine_payer UUID
+await-cmd 25 following entity data: \{.*\}$ && data get entity mine_payer
+await-cmd 45 ^Completed overworld game time 884015: [0-9]+ tick\(s\)$ && tick query completed 884015
+await-cmd 25 The game time is \d+ tick\(s\)$ && time query gametime
+bot quit
+stop
+start frozen
+cmd forceload add 1024 1024 1087 1047
+botstart mine_payer
+await 30 \[bot\] joined as mine_payer
+bot physics manual
+await-cmd 25 \bMINE_MEDIUM_COLD_ARENA_LOADED$ && execute if loaded 1024 150 1024 if loaded 1024 150 1040 if loaded 1040 150 1024 if loaded 1040 150 1040 if loaded 1056 150 1024 if loaded 1056 150 1040 if loaded 1072 150 1024 if loaded 1072 150 1040 if entity @a[name=mine_payer,gamemode=survival] run say MINE_MEDIUM_COLD_ARENA_LOADED
+await-cmd 45 ^Completed overworld game time 884016: [0-9]+ tick\(s\)$ && tick query completed 884016
+await-cmd 25 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 25 ^Test passed\. Count: 2$ && execute if entity @e[type=alexscaves:mine_guardian]
+await-cmd 25 ^Test passed\. Count: 2$ && execute if entity @e[type=alexscaves:mine_guardian_anchor]
+await-cmd 25 \bTeam mine_medium_ally has 1 member\(s\): [0-9a-fA-F]{8}-(?:[0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}$ && team list mine_medium_ally
+await-cmd 25 \bMINE_MEDIUM_COLD_SAME_REAL_PAID_ACTORS$ && execute if entity @e[tag=mg_dry,nbt={Health:20f},limit=1] if entity @e[tag=mg_wet,nbt={Health:20f,Air:300s},limit=1] if entity @e[type=alexscaves:mine_guardian_anchor,x=1058,y=149,z=1026,dx=13,dy=9,dz=13,limit=1] if entity @e[type=alexscaves:mine_guardian_anchor,x=1030,y=149,z=1030,dx=4,dy=5,dz=4,limit=1] unless data entity mine_payer Inventory[{components:{"minecraft:custom_data":{MineMedium:8841}}}] unless data entity mine_payer Inventory[{components:{"minecraft:custom_data":{MineMedium:8842}}}] unless entity @e[type=minecraft:item] if entity @a[name=mine_payer,nbt={Health:20f}] if block 1064 149 1032 minecraft:smooth_stone if block 1032 151 1032 minecraft:water[level=0] if block 1032 154 1032 minecraft:smooth_stone run say MINE_MEDIUM_COLD_SAME_REAL_PAID_ACTORS
+await-cmd 25 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:mine_guardian,tag=mg_dry,limit=1] UUID
+await-cmd 25 following entity data: \{.*\}$ && data get entity @e[type=alexscaves:mine_guardian,tag=mg_dry,limit=1]
+await-cmd 25 following entity data: \[B;\s*1b,\s*(?:[7-9]|1[0-2])b(?:,\s*-?\d+b){16}\]$ && data get entity @e[type=alexscaves:mine_guardian,tag=mg_dry,limit=1] data.moddedmc.state
+await-cmd 25 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:mine_guardian,tag=mg_wet,limit=1] UUID
+await-cmd 25 following entity data: \{.*\}$ && data get entity @e[type=alexscaves:mine_guardian,tag=mg_wet,limit=1]
+await-cmd 25 following entity data: \[B;\s*1b,\s*(?:[7-9]|1[0-2])b(?:,\s*-?\d+b){16}\]$ && data get entity @e[type=alexscaves:mine_guardian,tag=mg_wet,limit=1] data.moddedmc.state
+await-cmd 25 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:mine_guardian_anchor,x=1058,y=149,z=1026,dx=13,dy=9,dz=13,limit=1] UUID
+await-cmd 25 following entity data: \{.*\}$ && data get entity @e[type=alexscaves:mine_guardian_anchor,x=1058,y=149,z=1026,dx=13,dy=9,dz=13,limit=1]
+await-cmd 25 following entity data: \[B;\s*109b,\s*103b,\s*97b,\s*1b(?:,\s*-?\d+b){16}\]$ && data get entity @e[type=alexscaves:mine_guardian_anchor,x=1058,y=149,z=1026,dx=13,dy=9,dz=13,limit=1] data.moddedmc.native_actor_data
+await-cmd 25 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:mine_guardian_anchor,x=1030,y=149,z=1030,dx=4,dy=5,dz=4,limit=1] UUID
+await-cmd 25 following entity data: \{.*\}$ && data get entity @e[type=alexscaves:mine_guardian_anchor,x=1030,y=149,z=1030,dx=4,dy=5,dz=4,limit=1]
+await-cmd 25 following entity data: \[B;\s*109b,\s*103b,\s*97b,\s*1b(?:,\s*-?\d+b){16}\]$ && data get entity @e[type=alexscaves:mine_guardian_anchor,x=1030,y=149,z=1030,dx=4,dy=5,dz=4,limit=1] data.moddedmc.native_actor_data
+await-cmd 25 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity mine_payer UUID
+await-cmd 25 following entity data: \{.*\}$ && data get entity mine_payer
+await-cmd 45 ^Completed overworld game time 884017: [0-9]+ tick\(s\)$ && tick query completed 884017
+await-cmd 25 The game time is \d+ tick\(s\)$ && time query gametime
+bot quit
+stop

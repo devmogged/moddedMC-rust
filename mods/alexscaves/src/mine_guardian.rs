@@ -192,6 +192,7 @@ pub(crate) fn tick(world: World<'_>, mob: Entity<'_>) {
     if Bond::read(mob).is_none() || mob.age().is_some_and(|age| age % 20 == 0) {
         let _ = attach_anchor(world, mob);
     }
+    update_medium(mob);
     let mut scan = Scan::read(mob);
     if mob.age() == Some(1) {
         // The constructor rolls the very first sleep, not just subsequent
@@ -203,6 +204,46 @@ pub(crate) fn tick(world: World<'_>, mob: Entity<'_>) {
     }
     scan.step(world, mob);
     scan.store(mob);
+}
+
+fn dry_flop(motion: [f64; 3], [x, z, yaw]: [f32; 3]) -> abi::EntityChange {
+    let impulse = |roll| f64::from((roll * 2.0_f32 - 1.0_f32) * 0.6_f32);
+    abi::EntityChange {
+        mask: abi::SET_MOTION | abi::SET_YAW | abi::SET_ON_GROUND,
+        motion: [
+            motion[0] + impulse(x),
+            motion[1] + f64::from(0.6_f32),
+            motion[2] + impulse(z),
+        ],
+        yaw: yaw * 360.0_f32,
+        on_ground: false,
+        ..Default::default()
+    }
+}
+
+fn update_medium(mob: Entity<'_>) {
+    let Some((wet, _, _)) = mob.water_contact() else {
+        return;
+    };
+    if wet {
+        // The release fills its air on body contact, not merely at eye height.
+        mob.set_air_supply(300);
+        return;
+    }
+    let Some(view) = mob.view().filter(|view| view.on_ground) else {
+        return;
+    };
+    let (Some(x), Some(z), Some(yaw)) = (
+        mob.combat_random_float(),
+        mob.combat_random_float(),
+        mob.combat_random_float(),
+    ) else {
+        return;
+    };
+    // Run after the ordinary living tick. The host marks the real native
+    // motion dirty and clears its on-ground state. The Silent-aware flop
+    // sound is a separate capability, not an unconditional substitute cue.
+    mob.change(&dry_flop(view.motion, [x, z, yaw]));
 }
 
 #[derive(Clone, Copy, serde::Deserialize, serde::Serialize)]
@@ -307,6 +348,7 @@ impl Scan {
 fn scan_ray(world: World<'_>, mob: Entity<'_>) -> Option<i32> {
     let control = mob_ai::require_goal_control().ok()?;
     let entities = entities::require().ok()?;
+    let mobs = mobs::require().ok()?;
     let view = mob.view()?;
     let mut eye = view.position;
     eye[1] += mob.eye_height()?;
@@ -332,6 +374,8 @@ fn scan_ray(world: World<'_>, mob: Entity<'_>) -> Option<i32> {
         .filter_map(|id| {
             let value = entities.with_entity(world, id, |entity| {
                 if entity.flags() & abi::ENTITY_IS_PLAYER == 0
+                    || mobs.allied(mob, entity)
+                    || mobs.allied(entity, mob)
                     || control.target_predicates(mob, id) & eligible_flags != eligible_flags
                 {
                     return None;
@@ -600,7 +644,27 @@ pub(crate) fn actor_event(event: &Event<'_>) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::Fuse;
+    use super::{Fuse, abi, dry_flop};
+
+    #[test]
+    fn released_flop_adds_motion_and_clears_ground_with_actor_yaw() {
+        let motion = [2., -0.0784, -2.];
+        let change = dry_flop(motion, [0., 0.5, 0.25]);
+        assert_eq!(
+            change.mask,
+            abi::SET_MOTION | abi::SET_YAW | abi::SET_ON_GROUND
+        );
+        assert_eq!(
+            change.motion,
+            [
+                motion[0] - f64::from(0.6_f32),
+                motion[1] + f64::from(0.6_f32),
+                motion[2]
+            ]
+        );
+        assert_eq!(change.yaw, 90.);
+        assert!(!change.on_ground);
+    }
 
     #[test]
     fn twenty_live_ticks_reach_full_windup() {
