@@ -1,0 +1,597 @@
+# packages: create.mmc
+# Paid Cart Assembler contextual shapes on both axes; actual stock player end gaps, ordinary cube and real movers.
+seed 20261220
+area 0 149 0 20 157 15
+gamerules deterministic
+properties gamemode=survival
+properties save-player-data=true
+start
+cmd forceload add 0 0 31 15
+client join
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+cmd execute if loaded 0 150 0 if loaded 20 156 15 if entity @a[name=TestClient,gamemode=survival] run say CartContextArena1
+expect \bCartContextArena1$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;.*\]$
+cmd data get entity TestClient Inventory
+expect following entity data: \[(?:\{.*\})?\]$
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd time set noon
+cmd fill 0 149 0 20 150 15 minecraft:smooth_stone
+cmd fill 0 151 0 20 156 15 minecraft:air
+cmd fill 4 151 1 4 151 8 minecraft:rail[shape=north_south,waterlogged=false]
+cmd fill 7 151 9 18 151 9 minecraft:rail[shape=east_west,waterlogged=false]
+cmd setblock 7 151 4 minecraft:stone
+cmd setblock 11 151 12 minecraft:stone
+cmd execute if entity @a[name=TestClient,gamemode=survival] unless data entity TestClient Inventory[0] unless entity @e[type=minecraft:minecart,x=0,y=149,z=0,dx=20,dy=8,dz=15] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=20,dy=8,dz=15] run say CartContextInitialEmpty
+expect \bCartContextInitialEmpty$
+cmd item replace entity TestClient hotbar.0 with create:cart_assembler[minecraft:custom_data={CartCollision:1304}] 2
+cmd item replace entity TestClient hotbar.6 with minecraft:stick[minecraft:custom_data={CartCollision:1300}] 1
+client hotbar_select {"slot":0}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"create:cart_assembler",count:2,components:{"minecraft:custom_data":{CartCollision:1304}}}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{CartCollision:1300}}}] if block 4 151 4 minecraft:rail[shape=north_south] if block 11 151 9 minecraft:rail[shape=east_west] unless entity @e[type=minecraft:item,nbt={Item:{id:"create:cart_assembler"}},x=0,y=149,z=0,dx=20,dy=8,dz=15] run say CartContextShellOffer
+expect \bCartContextShellOffer$
+cmd tp TestClient 4.5 151 2.5 0 35
+client wait_position {"pos":[4.5,151,2.5],"tolerance":0.2}
+client wait_chunks
+client look_at {"pos":[4.5,151.05,4.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[4,151,4],"face":"up"}}
+client-step 8 use {"ticks":1}
+cmd execute if block 4 151 4 create:cart_assembler[shape=north_south,rail_type=regular,powered=false,waterlogged=false] if data entity TestClient Inventory[{Slot:0b,id:"create:cart_assembler",count:1,components:{"minecraft:custom_data":{CartCollision:1304}}}] if block 11 151 9 minecraft:rail[shape=east_west] unless entity @e[type=minecraft:item,nbt={Item:{id:"create:cart_assembler"}},x=0,y=149,z=0,dx=20,dy=8,dz=15] run say CartContextFirstShellPaid
+expect \bCartContextFirstShellPaid$
+cmd tp TestClient 9.5 151 9.5 -90 35
+client wait_position {"pos":[9.5,151,9.5],"tolerance":0.2}
+client wait_chunks
+client look_at {"pos":[11.5,151.05,9.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[11,151,9],"face":"up"}}
+client-step 8 use {"ticks":1}
+cmd execute if block 4 151 4 create:cart_assembler[shape=north_south,rail_type=regular,powered=false,waterlogged=false] if block 11 151 9 create:cart_assembler[shape=east_west,rail_type=regular,powered=false,waterlogged=false] unless entity @e[type=minecraft:item,nbt={Item:{id:"create:cart_assembler"}},x=0,y=149,z=0,dx=20,dy=8,dz=15] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{CartCollision:1300}}}] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[1] run say CartContextBothShellsPaid
+expect \bCartContextBothShellsPaid$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;.*\]$
+cmd data get entity TestClient Inventory
+expect following entity data: \[(?:\{.*\})?\]$
+# Actual client movement on the NS_Cart boundary; no server teleport to its measured end.
+cmd tp TestClient 4.5 151 2.5 0 0
+client wait_position {"pos":[4.5,151,2.5],"tolerance":0.2}
+client wait_chunks
+client look_at {"yaw":0,"pitch":0}
+client-step 44 key_press {"mapping":"key.forward","phase":"tap","ticks":36}
+client wait_position {"pos":[4.5,151,3.7625],"tolerance":0.02}
+cmd data get entity TestClient Pos[2]
+expect following entity data: 3\.[7][4-8]\d*d$
+cmd data get entity TestClient Pos
+expect following entity data: \[.*\]$
+# Actual client movement on the NS_Cube boundary; no server teleport to its measured end.
+cmd tp TestClient 7.5 151 2.5 0 0
+client wait_position {"pos":[7.5,151,2.5],"tolerance":0.2}
+client wait_chunks
+client look_at {"yaw":0,"pitch":0}
+client-step 44 key_press {"mapping":"key.forward","phase":"tap","ticks":36}
+client wait_position {"pos":[7.5,151,3.7],"tolerance":0.02}
+cmd data get entity TestClient Pos[2]
+expect following entity data: 3\.(?:6[89]\d*|7[01]\d*|7)d$
+cmd data get entity TestClient Pos
+expect following entity data: \[.*\]$
+# Actual client movement on the NS_Perpendicular boundary; no server teleport to its measured end.
+cmd tp TestClient 2.5 151 4.5 -90 0
+client wait_position {"pos":[2.5,151,4.5],"tolerance":0.2}
+client wait_chunks
+client look_at {"yaw":-90,"pitch":0}
+client-step 44 key_press {"mapping":"key.forward","phase":"tap","ticks":36}
+client wait_position {"pos":[3.7,151,4.5],"tolerance":0.02}
+cmd data get entity TestClient Pos[0]
+expect following entity data: 3\.(?:6[89]\d*|7[01]\d*|7)d$
+cmd data get entity TestClient Pos
+expect following entity data: \[.*\]$
+cmd tp TestClient 4.5 151 0.5 0 35
+client wait_position {"pos":[4.5,151,0.5],"tolerance":0.2}
+client wait_chunks
+client hotbar_select {"slot":0}
+cmd execute if data entity TestClient Inventory[{Slot:6b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{CartCollision:1300}}}] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[1] if block 4 151 4 create:cart_assembler[shape=north_south,rail_type=regular,powered=false,waterlogged=false] if block 11 151 9 create:cart_assembler[shape=east_west,rail_type=regular,powered=false,waterlogged=false] unless entity @e[type=minecraft:item,nbt={Item:{id:"create:cart_assembler"}},x=0,y=149,z=0,dx=20,dy=8,dz=15] unless entity @e[type=minecraft:minecart,x=3,y=150,z=1,dx=2,dy=3,dz=2] run say CartContextnsEmptyCartHand
+expect \bCartContextnsEmptyCartHand$
+cmd item replace entity TestClient hotbar.0 with minecraft:minecart 1
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"minecraft:minecart",count:1}] if data entity TestClient {SelectedItemSlot:0} if block 4 151 4 create:cart_assembler[shape=north_south,rail_type=regular,powered=false,waterlogged=false] if block 11 151 9 create:cart_assembler[shape=east_west,rail_type=regular,powered=false,waterlogged=false] unless entity @e[type=minecraft:item,nbt={Item:{id:"create:cart_assembler"}},x=0,y=149,z=0,dx=20,dy=8,dz=15] run say CartContextnsCartOffer
+expect \bCartContextnsCartOffer$
+client look_at {"pos":[4.5,151.05,2.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[4,151,2],"face":"up"}}
+client-step 8 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:6b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{CartCollision:1300}}}] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[1] if entity @e[type=minecraft:minecart,x=3,y=150,z=1,dx=2,dy=3,dz=2] if block 4 151 4 create:cart_assembler[shape=north_south,rail_type=regular,powered=false,waterlogged=false] if block 11 151 9 create:cart_assembler[shape=east_west,rail_type=regular,powered=false,waterlogged=false] unless entity @e[type=minecraft:item,nbt={Item:{id:"create:cart_assembler"}},x=0,y=149,z=0,dx=20,dy=8,dz=15] run say CartContextnsCartPaid
+expect \bCartContextnsCartPaid$
+cmd execute if entity @e[type=minecraft:minecart,x=3,y=150,z=1,dx=2,dy=3,dz=2]
+expect ^Test passed\. Count: 1$
+cmd tag @e[type=minecraft:minecart,x=3,y=150,z=1,dx=2,dy=3,dz=2,limit=1] add cart_context_ns
+cmd data get entity @e[type=minecraft:minecart,tag=cart_context_ns,limit=1] UUID
+expect following entity data: \[I;.*\]$
+cmd data get entity @e[type=minecraft:minecart,tag=cart_context_ns,limit=1] Pos
+expect following entity data: \[.*\]$
+cmd data get entity @e[type=minecraft:minecart,tag=cart_context_ns,limit=1] Pos[0]
+expect following entity data: 4\.(?:4\d*|5\d*|6(?:0*)?)d$
+cmd data get entity @e[type=minecraft:minecart,tag=cart_context_ns,limit=1] Pos[1]
+expect following entity data: 151(?:\.[0-4]\d*|\.5(?:0*)?)?d$
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data merge entity @e[type=minecraft:minecart,tag=cart_context_ns,limit=1] {Motion:[0.0d,0.0d,0.4d],NoGravity:1b}
+cmd data get entity @e[type=minecraft:minecart,tag=cart_context_ns,limit=1] Motion
+expect following entity data: \[0(?:\.0)?d, 0(?:\.0)?d, 0\.4d\]$
+tick 24
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if block 4 151 4 create:cart_assembler[shape=north_south,rail_type=regular,powered=false,waterlogged=false] if block 11 151 9 create:cart_assembler[shape=east_west,rail_type=regular,powered=false,waterlogged=false] unless entity @e[type=minecraft:item,nbt={Item:{id:"create:cart_assembler"}},x=0,y=149,z=0,dx=20,dy=8,dz=15] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{CartCollision:1300}}}] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[1] if entity @e[type=minecraft:minecart,tag=cart_context_ns,x=4,y=150,z=5.4,dx=1,dy=2,dz=13] run say CartContextnsCartCrossed
+expect \bCartContextnsCartCrossed$
+cmd data get entity @e[type=minecraft:minecart,tag=cart_context_ns,limit=1] UUID
+expect following entity data: \[I;.*\]$
+cmd data get entity @e[type=minecraft:minecart,tag=cart_context_ns,limit=1] Pos
+expect following entity data: \[.*\]$
+cmd data get entity @e[type=minecraft:minecart,tag=cart_context_ns,limit=1] Pos[0]
+expect following entity data: 4\.(?:4\d*|5\d*|6(?:0*)?)d$
+cmd data get entity @e[type=minecraft:minecart,tag=cart_context_ns,limit=1] Pos[1]
+expect following entity data: 151(?:\.[0-4]\d*|\.5(?:0*)?)?d$
+cmd data get entity @e[type=minecraft:minecart,tag=cart_context_ns,limit=1] Pos[2]
+expect following entity data: (?:5\.[4-9]\d*|[6-9](?:\.\d+)?|1\d(?:\.\d+)?)d$
+cmd data get entity @e[type=minecraft:minecart,tag=cart_context_ns,limit=1] Motion
+expect following entity data: \[.*\]$
+cmd execute unless data storage moddedmc:cart_context_stop_ns_cart motion
+expect ^Test passed$
+cmd data modify storage moddedmc:cart_context_stop_ns_cart motion.x set from entity @e[type=minecraft:minecart,tag=cart_context_ns,limit=1] Motion[0]
+cmd data modify storage moddedmc:cart_context_stop_ns_cart motion.y set from entity @e[type=minecraft:minecart,tag=cart_context_ns,limit=1] Motion[1]
+cmd data modify storage moddedmc:cart_context_stop_ns_cart motion.z set from entity @e[type=minecraft:minecart,tag=cart_context_ns,limit=1] Motion[2]
+cmd data get storage moddedmc:cart_context_stop_ns_cart motion
+expect ^.*moddedmc:cart_context_stop_ns_cart.*\{x: -?(?:[0-9]+(?:\.[0-9]+)?)(?:[eE][+-]?[0-9]+)?d, y: -?(?:[0-9]+(?:\.[0-9]+)?)(?:[eE][+-]?[0-9]+)?d, z: -?(?:[0-9]+(?:\.[0-9]+)?)(?:[eE][+-]?[0-9]+)?d\}$
+cmd execute unless data storage moddedmc:cart_context_stop_ns_cart motion{x:0.0d,y:0.0d,z:0.0d} run data merge entity @e[type=minecraft:minecart,tag=cart_context_ns,limit=1] {Motion:[0.0d,0.0d,0.0d]}
+cmd data remove storage moddedmc:cart_context_stop_ns_cart motion
+cmd execute unless data storage moddedmc:cart_context_stop_ns_cart motion
+expect ^Test passed$
+cmd data get entity @e[type=minecraft:minecart,tag=cart_context_ns,limit=1] Motion
+expect following entity data: \[0(?:\.0)?d, 0(?:\.0)?d, 0(?:\.0)?d\]$
+# The cart is real and paid. The controlled impulse above tests casing collision, not autonomous rail steering.
+# Lower only the now-unused approach cell. A real payer drop begins above that lower floor, inside the shell's collision height.
+cmd setblock 4 151 2 minecraft:air
+cmd setblock 4 150 2 minecraft:air
+cmd tp TestClient 4.5 150 2.5 0 90
+client wait_position {"pos":[4.5,150,2.5],"tolerance":0.2}
+client wait_chunks
+client hotbar_select {"slot":0}
+cmd item replace entity TestClient hotbar.0 with minecraft:iron_ingot[minecraft:custom_data={CartCollision:1301}] 1
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{CartCollision:1301}}}] if data entity TestClient {SelectedItemSlot:0} if block 4 150 2 minecraft:air if block 4 149 2 minecraft:smooth_stone if block 4 151 4 create:cart_assembler[shape=north_south,rail_type=regular,powered=false,waterlogged=false] if block 11 151 9 create:cart_assembler[shape=east_west,rail_type=regular,powered=false,waterlogged=false] unless entity @e[type=minecraft:item,nbt={Item:{id:"create:cart_assembler"}},x=0,y=149,z=0,dx=20,dy=8,dz=15] run say CartContextnsLooseOffer
+expect \bCartContextnsLooseOffer$
+client look_at {"yaw":0,"pitch":90}
+cmd data get entity TestClient Pos
+expect following entity data: \[4\.5d, 150(?:\.0)?d, 2\.5d\]$
+cmd data get entity TestClient Rotation
+expect following entity data: \[-?0(?:\.0)?f, 90(?:\.0)?f\]$
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+client key_press {"mapping":"key.drop","phase":"tap"}
+cmd execute if data entity TestClient Inventory[{Slot:6b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{CartCollision:1300}}}] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[1] if entity @e[type=minecraft:item,x=4,y=151,z=2,dx=0.9,dy=0.7,dz=0.9,nbt={Item:{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{CartCollision:1301}}}}] if block 4 151 4 create:cart_assembler[shape=north_south,rail_type=regular,powered=false,waterlogged=false] if block 11 151 9 create:cart_assembler[shape=east_west,rail_type=regular,powered=false,waterlogged=false] unless entity @e[type=minecraft:item,nbt={Item:{id:"create:cart_assembler"}},x=0,y=149,z=0,dx=20,dy=8,dz=15] run say CartContextnsLoosePaid
+expect \bCartContextnsLoosePaid$
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{CartCollision:1301}}}}]
+expect ^Test passed\. Count: 1$
+cmd tag @e[type=minecraft:item,nbt={Item:{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{CartCollision:1301}}}},limit=1] add cart_context_ns_item
+cmd data get entity @e[type=minecraft:item,tag=cart_context_ns_item,limit=1] UUID
+expect following entity data: \[I;.*\]$
+cmd data get entity @e[type=minecraft:item,tag=cart_context_ns_item,limit=1] Item
+expect following entity data: \{
+cmd data get entity @e[type=minecraft:item,tag=cart_context_ns_item,limit=1] Thrower
+expect following entity data: \[I;.*\]$
+cmd data get entity @e[type=minecraft:item,tag=cart_context_ns_item,limit=1] Pos
+expect following entity data: \[.*\]$
+cmd data get entity @e[type=minecraft:item,tag=cart_context_ns_item,limit=1] Pos[0]
+expect following entity data: 4\.(?:4\d*|5\d*|6(?:0*)?)d$
+cmd data get entity @e[type=minecraft:item,tag=cart_context_ns_item,limit=1] Pos[1]
+expect following entity data: 151\.[23-8]\d*d$
+cmd tp TestClient 1.5 151 1.5 0 0
+client wait_position {"pos":[1.5,151,1.5],"tolerance":0.2}
+client wait_chunks
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data merge entity @e[type=minecraft:item,tag=cart_context_ns_item,limit=1] {Motion:[0.0d,0.0d,0.4d],NoGravity:1b,PickupDelay:32767s}
+cmd data get entity @e[type=minecraft:item,tag=cart_context_ns_item,limit=1] Motion
+expect following entity data: \[0(?:\.0)?d, 0(?:\.0)?d, 0\.4d\]$
+tick 24
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if block 4 151 4 create:cart_assembler[shape=north_south,rail_type=regular,powered=false,waterlogged=false] if block 11 151 9 create:cart_assembler[shape=east_west,rail_type=regular,powered=false,waterlogged=false] unless entity @e[type=minecraft:item,nbt={Item:{id:"create:cart_assembler"}},x=0,y=149,z=0,dx=20,dy=8,dz=15] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{CartCollision:1300}}}] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[1] if entity @e[type=minecraft:minecart,tag=cart_context_ns,x=4,y=150,z=5.4,dx=1,dy=2,dz=13] if entity @e[type=minecraft:item,tag=cart_context_ns_item,x=4,y=151,z=3.3,dx=1,dy=0.7,dz=0.6,nbt={Item:{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{CartCollision:1301}}}}] unless entity @e[type=minecraft:item,tag=cart_context_ns_item,x=4,y=151,z=4,dx=1,dy=1,dz=15] run say CartContextnsOtherSolid
+expect \bCartContextnsOtherSolid$
+cmd data get entity @e[type=minecraft:minecart,tag=cart_context_ns,limit=1] UUID
+expect following entity data: \[I;.*\]$
+cmd data get entity @e[type=minecraft:minecart,tag=cart_context_ns,limit=1] Pos
+expect following entity data: \[.*\]$
+cmd data get entity @e[type=minecraft:minecart,tag=cart_context_ns,limit=1] Pos[0]
+expect following entity data: 4\.(?:4\d*|5\d*|6(?:0*)?)d$
+cmd data get entity @e[type=minecraft:minecart,tag=cart_context_ns,limit=1] Pos[1]
+expect following entity data: 151(?:\.[0-4]\d*|\.5(?:0*)?)?d$
+cmd data get entity @e[type=minecraft:minecart,tag=cart_context_ns,limit=1] Pos[2]
+expect following entity data: (?:5\.[4-9]\d*|[6-9](?:\.\d+)?|1\d(?:\.\d+)?)d$
+cmd data get entity @e[type=minecraft:minecart,tag=cart_context_ns,limit=1] Motion
+expect following entity data: \[.*\]$
+cmd data get entity @e[type=minecraft:item,tag=cart_context_ns_item,limit=1] UUID
+expect following entity data: \[I;.*\]$
+cmd data get entity @e[type=minecraft:item,tag=cart_context_ns_item,limit=1] Pos
+expect following entity data: \[.*\]$
+cmd data get entity @e[type=minecraft:item,tag=cart_context_ns_item,limit=1] Pos[0]
+expect following entity data: 4\.(?:4\d*|5\d*|6(?:0*)?)d$
+cmd data get entity @e[type=minecraft:item,tag=cart_context_ns_item,limit=1] Pos[1]
+expect following entity data: 151\.[2-8]\d*d$
+cmd data get entity @e[type=minecraft:item,tag=cart_context_ns_item,limit=1] Pos[2]
+expect following entity data: 3\.[4-9]\d*d$
+cmd data get entity @e[type=minecraft:item,tag=cart_context_ns_item,limit=1] Motion
+expect following entity data: \[.*\]$
+cmd data get entity @e[type=minecraft:item,tag=cart_context_ns_item,limit=1] Item
+expect following entity data: \{
+cmd data get entity @e[type=minecraft:item,tag=cart_context_ns_item,limit=1] Thrower
+expect following entity data: \[I;.*\]$
+cmd execute if entity @e[type=minecraft:minecart,tag=cart_context_ns]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{CartCollision:1301}}}}]
+expect ^Test passed\. Count: 1$
+cmd execute unless data storage moddedmc:cart_context_stop_ns_item motion
+expect ^Test passed$
+cmd data modify storage moddedmc:cart_context_stop_ns_item motion.x set from entity @e[type=minecraft:item,tag=cart_context_ns_item,limit=1] Motion[0]
+cmd data modify storage moddedmc:cart_context_stop_ns_item motion.y set from entity @e[type=minecraft:item,tag=cart_context_ns_item,limit=1] Motion[1]
+cmd data modify storage moddedmc:cart_context_stop_ns_item motion.z set from entity @e[type=minecraft:item,tag=cart_context_ns_item,limit=1] Motion[2]
+cmd data get storage moddedmc:cart_context_stop_ns_item motion
+expect ^.*moddedmc:cart_context_stop_ns_item.*\{x: -?(?:[0-9]+(?:\.[0-9]+)?)(?:[eE][+-]?[0-9]+)?d, y: -?(?:[0-9]+(?:\.[0-9]+)?)(?:[eE][+-]?[0-9]+)?d, z: -?(?:[0-9]+(?:\.[0-9]+)?)(?:[eE][+-]?[0-9]+)?d\}$
+cmd execute unless data storage moddedmc:cart_context_stop_ns_item motion{x:0.0d,y:0.0d,z:0.0d} run data merge entity @e[type=minecraft:item,tag=cart_context_ns_item,limit=1] {Motion:[0.0d,0.0d,0.0d]}
+cmd data remove storage moddedmc:cart_context_stop_ns_item motion
+cmd execute unless data storage moddedmc:cart_context_stop_ns_item motion
+expect ^Test passed$
+cmd data get entity @e[type=minecraft:item,tag=cart_context_ns_item,limit=1] Motion
+expect following entity data: \[0(?:\.0)?d, 0(?:\.0)?d, 0(?:\.0)?d\]$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;.*\]$
+cmd data get entity TestClient Inventory
+expect following entity data: \[(?:\{.*\})?\]$
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+restart
+cmd forceload add 0 0 31 15
+client join
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+cmd execute if loaded 0 150 0 if loaded 20 156 15 if entity @a[name=TestClient,gamemode=survival] run say CartContextArena2
+expect \bCartContextArena2$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;.*\]$
+cmd data get entity TestClient Inventory
+expect following entity data: \[(?:\{.*\})?\]$
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if block 4 151 4 create:cart_assembler[shape=north_south,rail_type=regular,powered=false,waterlogged=false] if block 11 151 9 create:cart_assembler[shape=east_west,rail_type=regular,powered=false,waterlogged=false] unless entity @e[type=minecraft:item,nbt={Item:{id:"create:cart_assembler"}},x=0,y=149,z=0,dx=20,dy=8,dz=15] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{CartCollision:1300}}}] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[1] if entity @e[type=minecraft:minecart,tag=cart_context_ns,x=4,y=150,z=5.4,dx=1,dy=2,dz=13] if entity @e[type=minecraft:item,tag=cart_context_ns_item,x=4,y=151,z=3.3,dx=1,dy=0.7,dz=0.6,nbt={Item:{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{CartCollision:1301}}}}] unless entity @e[type=minecraft:item,tag=cart_context_ns_item,x=4,y=151,z=4,dx=1,dy=1,dz=15] run say CartContextNorthSouthCold
+expect \bCartContextNorthSouthCold$
+cmd data get entity @e[type=minecraft:minecart,tag=cart_context_ns,limit=1] UUID
+expect following entity data: \[I;.*\]$
+cmd data get entity @e[type=minecraft:minecart,tag=cart_context_ns,limit=1] Pos
+expect following entity data: \[.*\]$
+cmd data get entity @e[type=minecraft:minecart,tag=cart_context_ns,limit=1] Pos[0]
+expect following entity data: 4\.(?:4\d*|5\d*|6(?:0*)?)d$
+cmd data get entity @e[type=minecraft:minecart,tag=cart_context_ns,limit=1] Pos[1]
+expect following entity data: 151(?:\.[0-4]\d*|\.5(?:0*)?)?d$
+cmd data get entity @e[type=minecraft:minecart,tag=cart_context_ns,limit=1] Pos[2]
+expect following entity data: (?:5\.[4-9]\d*|[6-9](?:\.\d+)?|1\d(?:\.\d+)?)d$
+cmd data get entity @e[type=minecraft:minecart,tag=cart_context_ns,limit=1] Motion
+expect following entity data: \[.*\]$
+cmd data get entity @e[type=minecraft:item,tag=cart_context_ns_item,limit=1] UUID
+expect following entity data: \[I;.*\]$
+cmd data get entity @e[type=minecraft:item,tag=cart_context_ns_item,limit=1] Pos
+expect following entity data: \[.*\]$
+cmd data get entity @e[type=minecraft:item,tag=cart_context_ns_item,limit=1] Pos[0]
+expect following entity data: 4\.(?:4\d*|5\d*|6(?:0*)?)d$
+cmd data get entity @e[type=minecraft:item,tag=cart_context_ns_item,limit=1] Pos[1]
+expect following entity data: 151\.[2-8]\d*d$
+cmd data get entity @e[type=minecraft:item,tag=cart_context_ns_item,limit=1] Pos[2]
+expect following entity data: 3\.[4-9]\d*d$
+cmd data get entity @e[type=minecraft:item,tag=cart_context_ns_item,limit=1] Motion
+expect following entity data: \[.*\]$
+cmd data get entity @e[type=minecraft:item,tag=cart_context_ns_item,limit=1] Item
+expect following entity data: \{
+cmd data get entity @e[type=minecraft:item,tag=cart_context_ns_item,limit=1] Thrower
+expect following entity data: \[I;.*\]$
+cmd execute if entity @e[type=minecraft:minecart,tag=cart_context_ns]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{CartCollision:1301}}}}]
+expect ^Test passed\. Count: 1$
+# Actual client movement on the EW_Cart boundary; no server teleport to its measured end.
+cmd tp TestClient 9.5 151 9.5 -90 0
+client wait_position {"pos":[9.5,151,9.5],"tolerance":0.2}
+client wait_chunks
+client look_at {"yaw":-90,"pitch":0}
+client-step 44 key_press {"mapping":"key.forward","phase":"tap","ticks":36}
+client wait_position {"pos":[10.7625,151,9.5],"tolerance":0.02}
+cmd data get entity TestClient Pos[0]
+expect following entity data: 10\.[7][4-8]\d*d$
+cmd data get entity TestClient Pos
+expect following entity data: \[.*\]$
+# Actual client movement on the EW_Cube boundary; no server teleport to its measured end.
+cmd tp TestClient 9.5 151 12.5 -90 0
+client wait_position {"pos":[9.5,151,12.5],"tolerance":0.2}
+client wait_chunks
+client look_at {"yaw":-90,"pitch":0}
+client-step 44 key_press {"mapping":"key.forward","phase":"tap","ticks":36}
+client wait_position {"pos":[10.7,151,12.5],"tolerance":0.02}
+cmd data get entity TestClient Pos[0]
+expect following entity data: 10\.(?:6[89]\d*|7[01]\d*|7)d$
+cmd data get entity TestClient Pos
+expect following entity data: \[.*\]$
+# Actual client movement on the EW_Perpendicular boundary; no server teleport to its measured end.
+cmd tp TestClient 11.5 151 7.5 0 0
+client wait_position {"pos":[11.5,151,7.5],"tolerance":0.2}
+client wait_chunks
+client look_at {"yaw":0,"pitch":0}
+client-step 44 key_press {"mapping":"key.forward","phase":"tap","ticks":36}
+client wait_position {"pos":[11.5,151,8.7],"tolerance":0.02}
+cmd data get entity TestClient Pos[2]
+expect following entity data: 8\.(?:6[89]\d*|7[01]\d*|7)d$
+cmd data get entity TestClient Pos
+expect following entity data: \[.*\]$
+cmd tp TestClient 7.5 151 9.5 -90 35
+client wait_position {"pos":[7.5,151,9.5],"tolerance":0.2}
+client wait_chunks
+client hotbar_select {"slot":0}
+cmd execute if data entity TestClient Inventory[{Slot:6b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{CartCollision:1300}}}] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[1] if block 4 151 4 create:cart_assembler[shape=north_south,rail_type=regular,powered=false,waterlogged=false] if block 11 151 9 create:cart_assembler[shape=east_west,rail_type=regular,powered=false,waterlogged=false] unless entity @e[type=minecraft:item,nbt={Item:{id:"create:cart_assembler"}},x=0,y=149,z=0,dx=20,dy=8,dz=15] unless entity @e[type=minecraft:minecart,x=8,y=150,z=8,dx=2,dy=3,dz=2] run say CartContextewEmptyCartHand
+expect \bCartContextewEmptyCartHand$
+cmd item replace entity TestClient hotbar.0 with minecraft:minecart 1
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"minecraft:minecart",count:1}] if data entity TestClient {SelectedItemSlot:0} if block 4 151 4 create:cart_assembler[shape=north_south,rail_type=regular,powered=false,waterlogged=false] if block 11 151 9 create:cart_assembler[shape=east_west,rail_type=regular,powered=false,waterlogged=false] unless entity @e[type=minecraft:item,nbt={Item:{id:"create:cart_assembler"}},x=0,y=149,z=0,dx=20,dy=8,dz=15] run say CartContextewCartOffer
+expect \bCartContextewCartOffer$
+client look_at {"pos":[9.5,151.05,9.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[9,151,9],"face":"up"}}
+client-step 8 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:6b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{CartCollision:1300}}}] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[1] if entity @e[type=minecraft:minecart,x=8,y=150,z=8,dx=2,dy=3,dz=2] if block 4 151 4 create:cart_assembler[shape=north_south,rail_type=regular,powered=false,waterlogged=false] if block 11 151 9 create:cart_assembler[shape=east_west,rail_type=regular,powered=false,waterlogged=false] unless entity @e[type=minecraft:item,nbt={Item:{id:"create:cart_assembler"}},x=0,y=149,z=0,dx=20,dy=8,dz=15] run say CartContextewCartPaid
+expect \bCartContextewCartPaid$
+cmd execute if entity @e[type=minecraft:minecart,x=8,y=150,z=8,dx=2,dy=3,dz=2]
+expect ^Test passed\. Count: 1$
+cmd tag @e[type=minecraft:minecart,x=8,y=150,z=8,dx=2,dy=3,dz=2,limit=1] add cart_context_ew
+cmd data get entity @e[type=minecraft:minecart,tag=cart_context_ew,limit=1] UUID
+expect following entity data: \[I;.*\]$
+cmd data get entity @e[type=minecraft:minecart,tag=cart_context_ew,limit=1] Pos
+expect following entity data: \[.*\]$
+cmd data get entity @e[type=minecraft:minecart,tag=cart_context_ew,limit=1] Pos[2]
+expect following entity data: 9\.(?:4\d*|5\d*|6(?:0*)?)d$
+cmd data get entity @e[type=minecraft:minecart,tag=cart_context_ew,limit=1] Pos[1]
+expect following entity data: 151(?:\.[0-4]\d*|\.5(?:0*)?)?d$
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data merge entity @e[type=minecraft:minecart,tag=cart_context_ew,limit=1] {Motion:[0.4d,0.0d,0.0d],NoGravity:1b}
+cmd data get entity @e[type=minecraft:minecart,tag=cart_context_ew,limit=1] Motion
+expect following entity data: \[0\.4d, 0(?:\.0)?d, 0(?:\.0)?d\]$
+tick 24
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if block 4 151 4 create:cart_assembler[shape=north_south,rail_type=regular,powered=false,waterlogged=false] if block 11 151 9 create:cart_assembler[shape=east_west,rail_type=regular,powered=false,waterlogged=false] unless entity @e[type=minecraft:item,nbt={Item:{id:"create:cart_assembler"}},x=0,y=149,z=0,dx=20,dy=8,dz=15] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{CartCollision:1300}}}] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[1] if entity @e[type=minecraft:minecart,tag=cart_context_ew,x=12.4,y=150,z=9,dx=8,dy=2,dz=1] run say CartContextewCartCrossed
+expect \bCartContextewCartCrossed$
+cmd data get entity @e[type=minecraft:minecart,tag=cart_context_ew,limit=1] UUID
+expect following entity data: \[I;.*\]$
+cmd data get entity @e[type=minecraft:minecart,tag=cart_context_ew,limit=1] Pos
+expect following entity data: \[.*\]$
+cmd data get entity @e[type=minecraft:minecart,tag=cart_context_ew,limit=1] Pos[2]
+expect following entity data: 9\.(?:4\d*|5\d*|6(?:0*)?)d$
+cmd data get entity @e[type=minecraft:minecart,tag=cart_context_ew,limit=1] Pos[1]
+expect following entity data: 151(?:\.[0-4]\d*|\.5(?:0*)?)?d$
+cmd data get entity @e[type=minecraft:minecart,tag=cart_context_ew,limit=1] Pos[0]
+expect following entity data: (?:12\.[4-9]\d*|1[3-9](?:\.\d+)?|20(?:\.\d+)?)d$
+cmd data get entity @e[type=minecraft:minecart,tag=cart_context_ew,limit=1] Motion
+expect following entity data: \[.*\]$
+cmd execute unless data storage moddedmc:cart_context_stop_ew_cart motion
+expect ^Test passed$
+cmd data modify storage moddedmc:cart_context_stop_ew_cart motion.x set from entity @e[type=minecraft:minecart,tag=cart_context_ew,limit=1] Motion[0]
+cmd data modify storage moddedmc:cart_context_stop_ew_cart motion.y set from entity @e[type=minecraft:minecart,tag=cart_context_ew,limit=1] Motion[1]
+cmd data modify storage moddedmc:cart_context_stop_ew_cart motion.z set from entity @e[type=minecraft:minecart,tag=cart_context_ew,limit=1] Motion[2]
+cmd data get storage moddedmc:cart_context_stop_ew_cart motion
+expect ^.*moddedmc:cart_context_stop_ew_cart.*\{x: -?(?:[0-9]+(?:\.[0-9]+)?)(?:[eE][+-]?[0-9]+)?d, y: -?(?:[0-9]+(?:\.[0-9]+)?)(?:[eE][+-]?[0-9]+)?d, z: -?(?:[0-9]+(?:\.[0-9]+)?)(?:[eE][+-]?[0-9]+)?d\}$
+cmd execute unless data storage moddedmc:cart_context_stop_ew_cart motion{x:0.0d,y:0.0d,z:0.0d} run data merge entity @e[type=minecraft:minecart,tag=cart_context_ew,limit=1] {Motion:[0.0d,0.0d,0.0d]}
+cmd data remove storage moddedmc:cart_context_stop_ew_cart motion
+cmd execute unless data storage moddedmc:cart_context_stop_ew_cart motion
+expect ^Test passed$
+cmd data get entity @e[type=minecraft:minecart,tag=cart_context_ew,limit=1] Motion
+expect following entity data: \[0(?:\.0)?d, 0(?:\.0)?d, 0(?:\.0)?d\]$
+# The cart is real and paid. The controlled impulse above tests casing collision, not autonomous rail steering.
+# Lower only the now-unused approach cell. A real payer drop begins above that lower floor, inside the shell's collision height.
+cmd setblock 9 151 9 minecraft:air
+cmd setblock 9 150 9 minecraft:air
+cmd tp TestClient 9.5 150 9.5 0 90
+client wait_position {"pos":[9.5,150,9.5],"tolerance":0.2}
+client wait_chunks
+client hotbar_select {"slot":0}
+cmd item replace entity TestClient hotbar.0 with minecraft:copper_ingot[minecraft:custom_data={CartCollision:1302}] 1
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{CartCollision:1302}}}] if data entity TestClient {SelectedItemSlot:0} if block 9 150 9 minecraft:air if block 9 149 9 minecraft:smooth_stone if block 4 151 4 create:cart_assembler[shape=north_south,rail_type=regular,powered=false,waterlogged=false] if block 11 151 9 create:cart_assembler[shape=east_west,rail_type=regular,powered=false,waterlogged=false] unless entity @e[type=minecraft:item,nbt={Item:{id:"create:cart_assembler"}},x=0,y=149,z=0,dx=20,dy=8,dz=15] run say CartContextewLooseOffer
+expect \bCartContextewLooseOffer$
+client look_at {"yaw":0,"pitch":90}
+cmd data get entity TestClient Pos
+expect following entity data: \[9\.5d, 150(?:\.0)?d, 9\.5d\]$
+cmd data get entity TestClient Rotation
+expect following entity data: \[-?0(?:\.0)?f, 90(?:\.0)?f\]$
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+client key_press {"mapping":"key.drop","phase":"tap"}
+cmd execute if data entity TestClient Inventory[{Slot:6b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{CartCollision:1300}}}] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[1] if entity @e[type=minecraft:item,x=9,y=151,z=9,dx=0.9,dy=0.7,dz=0.9,nbt={Item:{id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{CartCollision:1302}}}}] if block 4 151 4 create:cart_assembler[shape=north_south,rail_type=regular,powered=false,waterlogged=false] if block 11 151 9 create:cart_assembler[shape=east_west,rail_type=regular,powered=false,waterlogged=false] unless entity @e[type=minecraft:item,nbt={Item:{id:"create:cart_assembler"}},x=0,y=149,z=0,dx=20,dy=8,dz=15] run say CartContextewLoosePaid
+expect \bCartContextewLoosePaid$
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{CartCollision:1302}}}}]
+expect ^Test passed\. Count: 1$
+cmd tag @e[type=minecraft:item,nbt={Item:{id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{CartCollision:1302}}}},limit=1] add cart_context_ew_item
+cmd data get entity @e[type=minecraft:item,tag=cart_context_ew_item,limit=1] UUID
+expect following entity data: \[I;.*\]$
+cmd data get entity @e[type=minecraft:item,tag=cart_context_ew_item,limit=1] Item
+expect following entity data: \{
+cmd data get entity @e[type=minecraft:item,tag=cart_context_ew_item,limit=1] Thrower
+expect following entity data: \[I;.*\]$
+cmd data get entity @e[type=minecraft:item,tag=cart_context_ew_item,limit=1] Pos
+expect following entity data: \[.*\]$
+cmd data get entity @e[type=minecraft:item,tag=cart_context_ew_item,limit=1] Pos[2]
+expect following entity data: 9\.(?:4\d*|5\d*|6(?:0*)?)d$
+cmd data get entity @e[type=minecraft:item,tag=cart_context_ew_item,limit=1] Pos[1]
+expect following entity data: 151\.[23-8]\d*d$
+cmd tp TestClient 1.5 151 1.5 0 0
+client wait_position {"pos":[1.5,151,1.5],"tolerance":0.2}
+client wait_chunks
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data merge entity @e[type=minecraft:item,tag=cart_context_ew_item,limit=1] {Motion:[0.4d,0.0d,0.0d],NoGravity:1b,PickupDelay:32767s}
+cmd data get entity @e[type=minecraft:item,tag=cart_context_ew_item,limit=1] Motion
+expect following entity data: \[0\.4d, 0(?:\.0)?d, 0(?:\.0)?d\]$
+tick 24
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if block 4 151 4 create:cart_assembler[shape=north_south,rail_type=regular,powered=false,waterlogged=false] if block 11 151 9 create:cart_assembler[shape=east_west,rail_type=regular,powered=false,waterlogged=false] unless entity @e[type=minecraft:item,nbt={Item:{id:"create:cart_assembler"}},x=0,y=149,z=0,dx=20,dy=8,dz=15] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{CartCollision:1300}}}] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[1] if entity @e[type=minecraft:minecart,tag=cart_context_ew,x=12.4,y=150,z=9,dx=8,dy=2,dz=1] if entity @e[type=minecraft:item,tag=cart_context_ew_item,x=10.3,y=151,z=9,dx=0.6,dy=0.7,dz=1,nbt={Item:{id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{CartCollision:1302}}}}] unless entity @e[type=minecraft:item,tag=cart_context_ew_item,x=11,y=151,z=9,dx=9,dy=1,dz=1] run say CartContextewOtherSolid
+expect \bCartContextewOtherSolid$
+cmd data get entity @e[type=minecraft:minecart,tag=cart_context_ew,limit=1] UUID
+expect following entity data: \[I;.*\]$
+cmd data get entity @e[type=minecraft:minecart,tag=cart_context_ew,limit=1] Pos
+expect following entity data: \[.*\]$
+cmd data get entity @e[type=minecraft:minecart,tag=cart_context_ew,limit=1] Pos[2]
+expect following entity data: 9\.(?:4\d*|5\d*|6(?:0*)?)d$
+cmd data get entity @e[type=minecraft:minecart,tag=cart_context_ew,limit=1] Pos[1]
+expect following entity data: 151(?:\.[0-4]\d*|\.5(?:0*)?)?d$
+cmd data get entity @e[type=minecraft:minecart,tag=cart_context_ew,limit=1] Pos[0]
+expect following entity data: (?:12\.[4-9]\d*|1[3-9](?:\.\d+)?|20(?:\.\d+)?)d$
+cmd data get entity @e[type=minecraft:minecart,tag=cart_context_ew,limit=1] Motion
+expect following entity data: \[.*\]$
+cmd data get entity @e[type=minecraft:item,tag=cart_context_ew_item,limit=1] UUID
+expect following entity data: \[I;.*\]$
+cmd data get entity @e[type=minecraft:item,tag=cart_context_ew_item,limit=1] Pos
+expect following entity data: \[.*\]$
+cmd data get entity @e[type=minecraft:item,tag=cart_context_ew_item,limit=1] Pos[2]
+expect following entity data: 9\.(?:4\d*|5\d*|6(?:0*)?)d$
+cmd data get entity @e[type=minecraft:item,tag=cart_context_ew_item,limit=1] Pos[1]
+expect following entity data: 151\.[2-8]\d*d$
+cmd data get entity @e[type=minecraft:item,tag=cart_context_ew_item,limit=1] Pos[0]
+expect following entity data: 10\.[4-9]\d*d$
+cmd data get entity @e[type=minecraft:item,tag=cart_context_ew_item,limit=1] Motion
+expect following entity data: \[.*\]$
+cmd data get entity @e[type=minecraft:item,tag=cart_context_ew_item,limit=1] Item
+expect following entity data: \{
+cmd data get entity @e[type=minecraft:item,tag=cart_context_ew_item,limit=1] Thrower
+expect following entity data: \[I;.*\]$
+cmd execute if entity @e[type=minecraft:minecart,tag=cart_context_ew]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{CartCollision:1302}}}}]
+expect ^Test passed\. Count: 1$
+cmd execute unless data storage moddedmc:cart_context_stop_ew_item motion
+expect ^Test passed$
+cmd data modify storage moddedmc:cart_context_stop_ew_item motion.x set from entity @e[type=minecraft:item,tag=cart_context_ew_item,limit=1] Motion[0]
+cmd data modify storage moddedmc:cart_context_stop_ew_item motion.y set from entity @e[type=minecraft:item,tag=cart_context_ew_item,limit=1] Motion[1]
+cmd data modify storage moddedmc:cart_context_stop_ew_item motion.z set from entity @e[type=minecraft:item,tag=cart_context_ew_item,limit=1] Motion[2]
+cmd data get storage moddedmc:cart_context_stop_ew_item motion
+expect ^.*moddedmc:cart_context_stop_ew_item.*\{x: -?(?:[0-9]+(?:\.[0-9]+)?)(?:[eE][+-]?[0-9]+)?d, y: -?(?:[0-9]+(?:\.[0-9]+)?)(?:[eE][+-]?[0-9]+)?d, z: -?(?:[0-9]+(?:\.[0-9]+)?)(?:[eE][+-]?[0-9]+)?d\}$
+cmd execute unless data storage moddedmc:cart_context_stop_ew_item motion{x:0.0d,y:0.0d,z:0.0d} run data merge entity @e[type=minecraft:item,tag=cart_context_ew_item,limit=1] {Motion:[0.0d,0.0d,0.0d]}
+cmd data remove storage moddedmc:cart_context_stop_ew_item motion
+cmd execute unless data storage moddedmc:cart_context_stop_ew_item motion
+expect ^Test passed$
+cmd data get entity @e[type=minecraft:item,tag=cart_context_ew_item,limit=1] Motion
+expect following entity data: \[0(?:\.0)?d, 0(?:\.0)?d, 0(?:\.0)?d\]$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;.*\]$
+cmd data get entity TestClient Inventory
+expect following entity data: \[(?:\{.*\})?\]$
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+restart
+cmd forceload add 0 0 31 15
+client join
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+cmd execute if loaded 0 150 0 if loaded 20 156 15 if entity @a[name=TestClient,gamemode=survival] run say CartContextArena3
+expect \bCartContextArena3$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;.*\]$
+cmd data get entity TestClient Inventory
+expect following entity data: \[(?:\{.*\})?\]$
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if block 4 151 4 create:cart_assembler[shape=north_south,rail_type=regular,powered=false,waterlogged=false] if block 11 151 9 create:cart_assembler[shape=east_west,rail_type=regular,powered=false,waterlogged=false] unless entity @e[type=minecraft:item,nbt={Item:{id:"create:cart_assembler"}},x=0,y=149,z=0,dx=20,dy=8,dz=15] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{CartCollision:1300}}}] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[1] if entity @e[type=minecraft:minecart,tag=cart_context_ns,x=4,y=150,z=5.4,dx=1,dy=2,dz=13] if entity @e[type=minecraft:item,tag=cart_context_ns_item,x=4,y=151,z=3.3,dx=1,dy=0.7,dz=0.6,nbt={Item:{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{CartCollision:1301}}}}] unless entity @e[type=minecraft:item,tag=cart_context_ns_item,x=4,y=151,z=4,dx=1,dy=1,dz=15] run say CartContextNorthSouthFinalCold
+expect \bCartContextNorthSouthFinalCold$
+cmd data get entity @e[type=minecraft:minecart,tag=cart_context_ns,limit=1] UUID
+expect following entity data: \[I;.*\]$
+cmd data get entity @e[type=minecraft:minecart,tag=cart_context_ns,limit=1] Pos
+expect following entity data: \[.*\]$
+cmd data get entity @e[type=minecraft:minecart,tag=cart_context_ns,limit=1] Pos[0]
+expect following entity data: 4\.(?:4\d*|5\d*|6(?:0*)?)d$
+cmd data get entity @e[type=minecraft:minecart,tag=cart_context_ns,limit=1] Pos[1]
+expect following entity data: 151(?:\.[0-4]\d*|\.5(?:0*)?)?d$
+cmd data get entity @e[type=minecraft:minecart,tag=cart_context_ns,limit=1] Pos[2]
+expect following entity data: (?:5\.[4-9]\d*|[6-9](?:\.\d+)?|1\d(?:\.\d+)?)d$
+cmd data get entity @e[type=minecraft:minecart,tag=cart_context_ns,limit=1] Motion
+expect following entity data: \[.*\]$
+cmd data get entity @e[type=minecraft:item,tag=cart_context_ns_item,limit=1] UUID
+expect following entity data: \[I;.*\]$
+cmd data get entity @e[type=minecraft:item,tag=cart_context_ns_item,limit=1] Pos
+expect following entity data: \[.*\]$
+cmd data get entity @e[type=minecraft:item,tag=cart_context_ns_item,limit=1] Pos[0]
+expect following entity data: 4\.(?:4\d*|5\d*|6(?:0*)?)d$
+cmd data get entity @e[type=minecraft:item,tag=cart_context_ns_item,limit=1] Pos[1]
+expect following entity data: 151\.[2-8]\d*d$
+cmd data get entity @e[type=minecraft:item,tag=cart_context_ns_item,limit=1] Pos[2]
+expect following entity data: 3\.[4-9]\d*d$
+cmd data get entity @e[type=minecraft:item,tag=cart_context_ns_item,limit=1] Motion
+expect following entity data: \[.*\]$
+cmd data get entity @e[type=minecraft:item,tag=cart_context_ns_item,limit=1] Item
+expect following entity data: \{
+cmd data get entity @e[type=minecraft:item,tag=cart_context_ns_item,limit=1] Thrower
+expect following entity data: \[I;.*\]$
+cmd execute if entity @e[type=minecraft:minecart,tag=cart_context_ns]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{CartCollision:1301}}}}]
+expect ^Test passed\. Count: 1$
+cmd execute if block 4 151 4 create:cart_assembler[shape=north_south,rail_type=regular,powered=false,waterlogged=false] if block 11 151 9 create:cart_assembler[shape=east_west,rail_type=regular,powered=false,waterlogged=false] unless entity @e[type=minecraft:item,nbt={Item:{id:"create:cart_assembler"}},x=0,y=149,z=0,dx=20,dy=8,dz=15] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{CartCollision:1300}}}] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[1] if entity @e[type=minecraft:minecart,tag=cart_context_ew,x=12.4,y=150,z=9,dx=8,dy=2,dz=1] if entity @e[type=minecraft:item,tag=cart_context_ew_item,x=10.3,y=151,z=9,dx=0.6,dy=0.7,dz=1,nbt={Item:{id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{CartCollision:1302}}}}] unless entity @e[type=minecraft:item,tag=cart_context_ew_item,x=11,y=151,z=9,dx=9,dy=1,dz=1] run say CartContextEastWestFinalCold
+expect \bCartContextEastWestFinalCold$
+cmd data get entity @e[type=minecraft:minecart,tag=cart_context_ew,limit=1] UUID
+expect following entity data: \[I;.*\]$
+cmd data get entity @e[type=minecraft:minecart,tag=cart_context_ew,limit=1] Pos
+expect following entity data: \[.*\]$
+cmd data get entity @e[type=minecraft:minecart,tag=cart_context_ew,limit=1] Pos[2]
+expect following entity data: 9\.(?:4\d*|5\d*|6(?:0*)?)d$
+cmd data get entity @e[type=minecraft:minecart,tag=cart_context_ew,limit=1] Pos[1]
+expect following entity data: 151(?:\.[0-4]\d*|\.5(?:0*)?)?d$
+cmd data get entity @e[type=minecraft:minecart,tag=cart_context_ew,limit=1] Pos[0]
+expect following entity data: (?:12\.[4-9]\d*|1[3-9](?:\.\d+)?|20(?:\.\d+)?)d$
+cmd data get entity @e[type=minecraft:minecart,tag=cart_context_ew,limit=1] Motion
+expect following entity data: \[.*\]$
+cmd data get entity @e[type=minecraft:item,tag=cart_context_ew_item,limit=1] UUID
+expect following entity data: \[I;.*\]$
+cmd data get entity @e[type=minecraft:item,tag=cart_context_ew_item,limit=1] Pos
+expect following entity data: \[.*\]$
+cmd data get entity @e[type=minecraft:item,tag=cart_context_ew_item,limit=1] Pos[2]
+expect following entity data: 9\.(?:4\d*|5\d*|6(?:0*)?)d$
+cmd data get entity @e[type=minecraft:item,tag=cart_context_ew_item,limit=1] Pos[1]
+expect following entity data: 151\.[2-8]\d*d$
+cmd data get entity @e[type=minecraft:item,tag=cart_context_ew_item,limit=1] Pos[0]
+expect following entity data: 10\.[4-9]\d*d$
+cmd data get entity @e[type=minecraft:item,tag=cart_context_ew_item,limit=1] Motion
+expect following entity data: \[.*\]$
+cmd data get entity @e[type=minecraft:item,tag=cart_context_ew_item,limit=1] Item
+expect following entity data: \{
+cmd data get entity @e[type=minecraft:item,tag=cart_context_ew_item,limit=1] Thrower
+expect following entity data: \[I;.*\]$
+cmd execute if entity @e[type=minecraft:minecart,tag=cart_context_ew]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{CartCollision:1302}}}}]
+expect ^Test passed\. Count: 1$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;.*\]$
+cmd data get entity TestClient Inventory
+expect following entity data: \[(?:\{.*\})?\]$
+client assert_no_render_errors
+stop

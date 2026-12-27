@@ -1,0 +1,258 @@
+# -Seed 20261218
+# Real ordered Factory Gauge support links select the remote source without a dummy adjacent gauge.
+mods target/mods/create.mmc
+start
+cmd forceload add 0 0 15 15
+botstart tester
+await 30 \[bot\] joined as tester
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd time set noon
+cmd gamemode survival tester
+await-cmd 20 ^Test passed$ && execute if loaded 0 149 0 if loaded 15 156 15
+cmd fill 0 149 0 15 149 15 minecraft:smooth_stone
+cmd fill 0 150 0 15 156 15 minecraft:air
+cmd setblock 3 150 3 minecraft:chest
+cmd setblock 3 150 4 create:packager[facing=south,powered=false]
+cmd setblock 11 150 6 create:display_board[facing=north]
+cmd setblock 11 151 6 create:display_board[facing=north]
+cmd setblock 12 150 6 create:display_board[facing=north]
+cmd setblock 12 151 6 create:display_board[facing=north]
+cmd setblock 13 151 6 create:cogwheel[axis=z]
+cmd setblock 13 151 7 create:creative_motor[facing=north]
+await-cmd 12 ^create:creative_motor.*Speed= && kinetics 13 151 7
+cmd kinetics 13 151 7 64
+await 12 ^create:creative_motor\[facing=north\] at 13 151 7 Speed=-64 Stress=
+await-cmd 15 ^Test passed$ && execute if data block 12 151 6 {"moddedmc:Running":1b,Controller:1b,XSize:2,YSize:2}
+cmd tp tester 3.5 150 6.5 180 25
+await 8 \[bot\] teleported to .*
+await-cmd 15 following entity data: \[I;.*\]$ && data get entity tester UUID
+await-cmd 20 \bGaugeRemoteArena$ && execute if entity @a[name=tester,gamemode=survival] if loaded 3 150 4 if loaded 12 151 6 if block 9 149 6 minecraft:smooth_stone if block 9 150 6 minecraft:air unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=8,dz=15] run say GaugeRemoteArena
+cmd item replace entity tester hotbar.0 with create:stock_link[minecraft:custom_data={GaugeRemote:1001}] 1
+await-cmd 20 \bGaugeRemoteStockOffer$ && execute if entity @a[name=tester,gamemode=survival] if data entity tester Inventory[{Slot:0b,id:"create:stock_link",count:1,components:{"minecraft:custom_data":{GaugeRemote:1001}}}] if block 3 151 4 minecraft:air run say GaugeRemoteStockOffer
+bot hotbar 0
+await 10 ^\[bot\] did: hotbar 0$
+bot look-at 3.5 151 4.5
+await 8 ^\[bot\] did: look-at
+bot use 3 150 4 up main 0.5 1 0.5
+await 8 ^\[bot\] did: use
+await-cmd 20 \bGaugeRemoteStockPaid$ && execute if entity @a[name=tester,gamemode=survival] if block 3 151 4 create:stock_link[face=floor] if data block 3 151 4 Freq unless data entity tester Inventory[{Slot:0b}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=8,dz=15] run say GaugeRemoteStockPaid
+await-cmd 15 following block data: \[I;.*\]$ && data get block 3 151 4 Freq
+cmd item replace entity tester hotbar.1 with create:factory_gauge[minecraft:custom_data={GaugeRemote:1002}] 2
+bot hotbar 1
+await 10 ^\[bot\] did: hotbar 1$
+bot look-at 3.5 151.2 4.9375
+await 8 ^\[bot\] did: look-at
+bot use 3 151 4 south main 0.5 0.2 0.9375
+await 8 ^\[bot\] did: use
+await-cmd 20 \bGaugeRemoteTunedOffer$ && execute if entity @a[name=tester,gamemode=survival] if data entity tester Inventory[{Slot:1b,id:"create:factory_gauge",count:2,components:{"minecraft:custom_data":{GaugeRemote:1002}}}] if data entity tester Inventory[{Slot:1b}].components."minecraft:block_entity_data".Freq run say GaugeRemoteTunedOffer
+await-cmd 15 following entity data: \[I;.*\]$ && data get entity tester Inventory[{Slot:1b}].components."minecraft:block_entity_data".Freq
+cmd tp tester 5.5 150 8.5 180 25
+await 8 \[bot\] teleported to .*
+bot look-at 5.75 150 6.25
+await 8 ^\[bot\] did: look-at
+bot use 5 149 6 up main 0.75 1 0.25
+await 8 ^\[bot\] did: use
+await-cmd 20 \bGaugeRemoteOnePanelPaid$ && execute if entity @a[name=tester,gamemode=survival] if block 5 150 6 create:factory_gauge[face=floor,facing=north,waterlogged=false] if data block 5 150 6 bottom_left.Freq if data entity tester Inventory[{Slot:1b,id:"create:factory_gauge",count:1,components:{"minecraft:custom_data":{GaugeRemote:1002}}}] if block 7 150 6 minecraft:air unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=8,dz=15] run say GaugeRemoteOnePanelPaid
+cmd tp tester 7.5 150 8.5 180 25
+await 8 \[bot\] teleported to .*
+bot look-at 7.75 150 6.25
+await 8 ^\[bot\] did: look-at
+bot use 7 149 6 up main 0.75 1 0.25
+await 8 ^\[bot\] did: use
+await-cmd 20 \bGaugeRemoteTwoPanelsPaid$ && execute if entity @a[name=tester,gamemode=survival] if block 5 150 6 create:factory_gauge[face=floor,facing=north,waterlogged=false] if block 7 150 6 create:factory_gauge[face=floor,facing=north,waterlogged=false] if data block 5 150 6 bottom_left.Freq if data block 7 150 6 bottom_left.Freq unless data entity tester Inventory[{Slot:1b}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=8,dz=15] run say GaugeRemoteTwoPanelsPaid
+await-cmd 15 following block data: \[I;.*\]$ && data get block 5 150 6 bottom_left.Freq
+await-cmd 15 following block data: \[I;.*\]$ && data get block 7 150 6 bottom_left.Freq
+cmd item replace entity tester hotbar.2 with minecraft:iron_ingot[minecraft:custom_data={GaugeRemote:1003}] 2
+cmd item replace entity tester hotbar.3 with minecraft:diamond[minecraft:custom_data={GaugeRemote:1004}] 3
+cmd tp tester 5.5 150 8.5 180 25
+await 8 \[bot\] teleported to .*
+bot hotbar 2
+await 10 ^\[bot\] did: hotbar 2$
+bot look-at 5.75 150.125 6.25
+await 8 ^\[bot\] did: look-at
+bot use 5 150 6 up main 0.75 0.125 0.25
+await 8 ^\[bot\] did: use
+cmd tp tester 7.5 150 8.5 180 25
+await 8 \[bot\] teleported to .*
+bot hotbar 3
+await 10 ^\[bot\] did: hotbar 3$
+bot look-at 7.75 150.125 6.25
+await 8 ^\[bot\] did: look-at
+bot use 7 150 6 up main 0.75 0.125 0.25
+await 8 ^\[bot\] did: use
+await-cmd 20 \bGaugeRemotePhysicalSamples$ && execute if entity @a[name=tester,gamemode=survival] if data block 5 150 6 bottom_left.Filter{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{GaugeRemote:1003}}} if data block 7 150 6 bottom_left.Filter{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{GaugeRemote:1004}}} if data entity tester Inventory[{Slot:2b,id:"minecraft:iron_ingot",count:2,components:{"minecraft:custom_data":{GaugeRemote:1003}}}] if data entity tester Inventory[{Slot:3b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{GaugeRemote:1004}}}] unless data entity tester Inventory[2] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=8,dz=15] run say GaugeRemotePhysicalSamples
+await-cmd 15 following entity data: \[(?:\{.*\})?\]$ && data get entity tester Inventory
+cmd item replace entity tester hotbar.4 with create:display_link[minecraft:custom_data={GaugeRemote:1005}] 1
+bot hotbar 4
+await 10 ^\[bot\] did: hotbar 4$
+cmd tp tester 12.5 150 3.5 180 25
+await 8 \[bot\] teleported to .*
+bot look-at 12.5 151.52 6.2
+await 8 ^\[bot\] did: look-at
+bot use 12 151 6 north main 0.5 0.52 0.2
+await 8 ^\[bot\] did: use
+await-cmd 20 \bGaugeRemoteTargetOffer$ && execute if entity @a[name=tester,gamemode=survival] if data entity tester Inventory[{Slot:4b,id:"create:display_link",count:1,components:{"minecraft:custom_data":{GaugeRemote:1005}}}] if data entity tester Inventory[{Slot:4b}].components."minecraft:custom_data"."moddedmc:data" unless data entity tester Inventory[{Slot:0b}] unless data entity tester Inventory[{Slot:1b}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=8,dz=15] run say GaugeRemoteTargetOffer
+cmd tp tester 9.5 150 8.5 180 25
+await 8 \[bot\] teleported to .*
+bot look-at 9.5 150 6.5
+await 8 ^\[bot\] did: look-at
+bot use 9 149 6 up main 0.5 1 0.5
+await 8 ^\[bot\] did: use
+await-cmd 20 \bGaugeRemoteLinkPaid$ && execute if entity @a[name=tester,gamemode=survival] if block 5 150 6 create:factory_gauge[face=floor,facing=north,waterlogged=false] if block 7 150 6 create:factory_gauge[face=floor,facing=north,waterlogged=false] if block 9 149 6 minecraft:smooth_stone if block 9 150 6 create:display_link[facing=up,powered=false] if data block 9 150 6 {TargetOffset:[I;3,1,0],TargetLine:0} if data block 12 151 6 {"moddedmc:Running":1b,Controller:1b,XSize:2,YSize:2} if data block 5 150 6 bottom_left.Filter{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{GaugeRemote:1003}}} if data block 7 150 6 bottom_left.Filter{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{GaugeRemote:1004}}} if data entity tester Inventory[{Slot:2b,id:"minecraft:iron_ingot",count:2,components:{"minecraft:custom_data":{GaugeRemote:1003}}}] if data entity tester Inventory[{Slot:3b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{GaugeRemote:1004}}}] unless data entity tester Inventory[2] unless data entity tester Inventory[{Slot:0b}] unless data entity tester Inventory[{Slot:1b}] unless data entity tester Inventory[{Slot:4b}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=8,dz=15] unless data block 9 150 6 Source unless data block 9 150 6 LinkedGauges[0] run say GaugeRemoteLinkPaid
+await-cmd 15 following entity data: \[I;.*\]$ && data get entity tester UUID
+await-cmd 15 9, 150, 6 has the following block data: \{ && data get block 9 150 6
+bot hotbar 7
+await 10 ^\[bot\] did: hotbar 7$
+cmd tp tester 7.5 150 8.5 180 25
+await 8 \[bot\] teleported to .*
+bot look-at 7.75 150.125 6.25
+await 8 ^\[bot\] did: look-at
+bot use 7 150 6 up main 0.75 0.125 0.25
+await 12 ^\[bot\] dialog button: Connect display link -> 
+bot click-label Connect display link
+await 12 Click an ingredient gauge, redstone link or display link
+cmd tp tester 9.5 150 8.5 180 25
+await 8 \[bot\] teleported to .*
+bot look-at 9.5 150.5625 6.5
+await 8 ^\[bot\] did: look-at
+bot use 9 150 6 up main 0.5 0.5625 0.5
+await 8 ^\[bot\] did: use
+await-cmd 20 \bGaugeRemoteFirstConnection$ && execute if entity @a[name=tester,gamemode=survival] if block 5 150 6 create:factory_gauge[face=floor,facing=north,waterlogged=false] if block 7 150 6 create:factory_gauge[face=floor,facing=north,waterlogged=false] if block 9 149 6 minecraft:smooth_stone if block 9 150 6 create:display_link[facing=up,powered=false] if data block 9 150 6 {TargetOffset:[I;3,1,0],TargetLine:0} if data block 12 151 6 {"moddedmc:Running":1b,Controller:1b,XSize:2,YSize:2} if data block 5 150 6 bottom_left.Filter{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{GaugeRemote:1003}}} if data block 7 150 6 bottom_left.Filter{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{GaugeRemote:1004}}} if data entity tester Inventory[{Slot:2b,id:"minecraft:iron_ingot",count:2,components:{"minecraft:custom_data":{GaugeRemote:1003}}}] if data entity tester Inventory[{Slot:3b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{GaugeRemote:1004}}}] unless data entity tester Inventory[2] unless data entity tester Inventory[{Slot:0b}] unless data entity tester Inventory[{Slot:1b}] unless data entity tester Inventory[{Slot:4b}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=8,dz=15] if data block 9 150 6 LinkedGauges[{pos:[I;7,150,6],slot:"bottom_left"}] unless data block 9 150 6 LinkedGauges[1] if data block 7 150 6 bottom_left.TargetedByLinks[0].position{pos:[I;9,150,6]} unless data block 5 150 6 bottom_left.TargetedByLinks[0] unless data block 9 150 6 Source run say GaugeRemoteFirstConnection
+await-cmd 15 9, 150, 6 has the following block data: \{pos: \[I; 7, 150, 6\], slot: "bottom_left"\}$ && data get block 9 150 6 LinkedGauges[0]
+cmd tp tester 5.5 150 8.5 180 25
+await 8 \[bot\] teleported to .*
+bot look-at 5.75 150.125 6.25
+await 8 ^\[bot\] did: look-at
+bot use 5 150 6 up main 0.75 0.125 0.25
+await 12 ^\[bot\] dialog button: Connect display link -> 
+bot click-label Connect display link
+await 12 Click an ingredient gauge, redstone link or display link
+cmd tp tester 9.5 150 8.5 180 25
+await 8 \[bot\] teleported to .*
+bot look-at 9.5 150.5625 6.5
+await 8 ^\[bot\] did: look-at
+bot use 9 150 6 up main 0.5 0.5625 0.5
+await 8 ^\[bot\] did: use
+await-cmd 20 \bGaugeRemoteOrderedConnections$ && execute if entity @a[name=tester,gamemode=survival] if block 5 150 6 create:factory_gauge[face=floor,facing=north,waterlogged=false] if block 7 150 6 create:factory_gauge[face=floor,facing=north,waterlogged=false] if block 9 149 6 minecraft:smooth_stone if block 9 150 6 create:display_link[facing=up,powered=false] if data block 9 150 6 {TargetOffset:[I;3,1,0],TargetLine:0} if data block 12 151 6 {"moddedmc:Running":1b,Controller:1b,XSize:2,YSize:2} if data block 5 150 6 bottom_left.Filter{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{GaugeRemote:1003}}} if data block 7 150 6 bottom_left.Filter{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{GaugeRemote:1004}}} if data entity tester Inventory[{Slot:2b,id:"minecraft:iron_ingot",count:2,components:{"minecraft:custom_data":{GaugeRemote:1003}}}] if data entity tester Inventory[{Slot:3b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{GaugeRemote:1004}}}] unless data entity tester Inventory[2] unless data entity tester Inventory[{Slot:0b}] unless data entity tester Inventory[{Slot:1b}] unless data entity tester Inventory[{Slot:4b}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=8,dz=15] if data block 9 150 6 LinkedGauges[{pos:[I;7,150,6],slot:"bottom_left"}] if data block 9 150 6 LinkedGauges[{pos:[I;5,150,6],slot:"bottom_left"}] unless data block 9 150 6 LinkedGauges[2] if data block 7 150 6 bottom_left.TargetedByLinks[0].position{pos:[I;9,150,6]} if data block 5 150 6 bottom_left.TargetedByLinks[0].position{pos:[I;9,150,6]} unless data block 9 150 6 Source run say GaugeRemoteOrderedConnections
+await-cmd 15 9, 150, 6 has the following block data: \{pos: \[I; 7, 150, 6\], slot: "bottom_left"\}$ && data get block 9 150 6 LinkedGauges[0]
+await-cmd 15 9, 150, 6 has the following block data: \{pos: \[I; 5, 150, 6\], slot: "bottom_left"\}$ && data get block 9 150 6 LinkedGauges[1]
+cmd tp tester 9.5 150 8.5 180 25
+await 8 \[bot\] teleported to .*
+bot look-at 9.5 150.5625 6.5
+await 8 ^\[bot\] did: look-at
+bot use 9 150 6 up main 0.5 0.5625 0.5
+await 12 ^\[bot\] dialog button: Factory Gauge Status - Full Number -> 
+bot click-label Factory Gauge Status - Full Number
+await 10 ^\[bot\] matched dialog action:
+await-cmd 20 \bGaugeRemoteConfigured$ && execute if entity @a[name=tester,gamemode=survival] if block 5 150 6 create:factory_gauge[face=floor,facing=north,waterlogged=false] if block 7 150 6 create:factory_gauge[face=floor,facing=north,waterlogged=false] if block 9 149 6 minecraft:smooth_stone if block 9 150 6 create:display_link[facing=up,powered=false] if data block 9 150 6 {TargetOffset:[I;3,1,0],TargetLine:0} if data block 12 151 6 {"moddedmc:Running":1b,Controller:1b,XSize:2,YSize:2} if data block 5 150 6 bottom_left.Filter{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{GaugeRemote:1003}}} if data block 7 150 6 bottom_left.Filter{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{GaugeRemote:1004}}} if data entity tester Inventory[{Slot:2b,id:"minecraft:iron_ingot",count:2,components:{"minecraft:custom_data":{GaugeRemote:1003}}}] if data entity tester Inventory[{Slot:3b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{GaugeRemote:1004}}}] unless data entity tester Inventory[2] unless data entity tester Inventory[{Slot:0b}] unless data entity tester Inventory[{Slot:1b}] unless data entity tester Inventory[{Slot:4b}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=8,dz=15] if data block 9 150 6 LinkedGauges[{pos:[I;7,150,6],slot:"bottom_left"}] if data block 9 150 6 LinkedGauges[{pos:[I;5,150,6],slot:"bottom_left"}] if data block 9 150 6 Source{Id:"create:gauge_status",Format:1} run say GaugeRemoteConfigured
+await-cmd 15 9, 150, 6 has the following block data: \{pos: \[I; 7, 150, 6\], slot: "bottom_left"\}$ && data get block 9 150 6 LinkedGauges[0]
+await-cmd 15 9, 150, 6 has the following block data: \{pos: \[I; 5, 150, 6\], slot: "bottom_left"\}$ && data get block 9 150 6 LinkedGauges[1]
+await-cmd 15 following block data: .*item\.minecraft\.diamond.*$ && data get block 12 151 6 Display0.Sections[1].Text
+await-cmd 15 following block data: .*item\.minecraft\.iron_ingot.*$ && data get block 12 151 6 Display1.Sections[1].Text
+await-cmd 15 9, 150, 6 has the following block data: \{ && data get block 9 150 6
+await-cmd 15 5, 150, 6 has the following block data: \{ && data get block 5 150 6
+await-cmd 15 7, 150, 6 has the following block data: \{ && data get block 7 150 6
+await-cmd 15 following entity data: \[(?:\{.*\})?\]$ && data get entity tester Inventory
+await-cmd 15 The game time is \d+ tick\(s\)$ && time query gametime
+bot quit
+stop
+start
+cmd forceload add 0 0 15 15
+botstart tester
+await 30 \[bot\] joined as tester
+await-cmd 15 ^Test passed$ && execute if loaded 5 150 6 if loaded 7 150 6 if loaded 9 150 6 if loaded 12 151 6
+await-cmd 15 following entity data: \[I;.*\]$ && data get entity tester UUID
+await-cmd 15 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 15 ^create:display_board.*at 12 151 6 Speed=-?64 Stress= && kinetics 12 151 6
+await-cmd 20 \bGaugeRemoteColdOrdered$ && execute if entity @a[name=tester,gamemode=survival] if block 5 150 6 create:factory_gauge[face=floor,facing=north,waterlogged=false] if block 7 150 6 create:factory_gauge[face=floor,facing=north,waterlogged=false] if block 9 149 6 minecraft:smooth_stone if block 9 150 6 create:display_link[facing=up,powered=false] if data block 9 150 6 {TargetOffset:[I;3,1,0],TargetLine:0} if data block 12 151 6 {"moddedmc:Running":1b,Controller:1b,XSize:2,YSize:2} if data block 5 150 6 bottom_left.Filter{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{GaugeRemote:1003}}} if data block 7 150 6 bottom_left.Filter{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{GaugeRemote:1004}}} if data entity tester Inventory[{Slot:2b,id:"minecraft:iron_ingot",count:2,components:{"minecraft:custom_data":{GaugeRemote:1003}}}] if data entity tester Inventory[{Slot:3b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{GaugeRemote:1004}}}] unless data entity tester Inventory[2] unless data entity tester Inventory[{Slot:0b}] unless data entity tester Inventory[{Slot:1b}] unless data entity tester Inventory[{Slot:4b}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=8,dz=15] if data block 9 150 6 LinkedGauges[{pos:[I;7,150,6],slot:"bottom_left"}] if data block 9 150 6 LinkedGauges[{pos:[I;5,150,6],slot:"bottom_left"}] unless data block 9 150 6 LinkedGauges[2] if data block 7 150 6 bottom_left.TargetedByLinks[0].position{pos:[I;9,150,6]} if data block 5 150 6 bottom_left.TargetedByLinks[0].position{pos:[I;9,150,6]} if data block 9 150 6 Source{Id:"create:gauge_status",Format:1} run say GaugeRemoteColdOrdered
+await-cmd 15 9, 150, 6 has the following block data: \{pos: \[I; 7, 150, 6\], slot: "bottom_left"\}$ && data get block 9 150 6 LinkedGauges[0]
+await-cmd 15 9, 150, 6 has the following block data: \{pos: \[I; 5, 150, 6\], slot: "bottom_left"\}$ && data get block 9 150 6 LinkedGauges[1]
+await-cmd 15 following block data: .*item\.minecraft\.diamond.*$ && data get block 12 151 6 Display0.Sections[1].Text
+await-cmd 15 following block data: .*item\.minecraft\.iron_ingot.*$ && data get block 12 151 6 Display1.Sections[1].Text
+await-cmd 15 9, 150, 6 has the following block data: \{ && data get block 9 150 6
+bot hotbar 7
+await 10 ^\[bot\] did: hotbar 7$
+cmd tp tester 7.5 150 8.5 180 25
+await 8 \[bot\] teleported to .*
+bot look-at 7.75 150.125 6.25
+await 8 ^\[bot\] did: look-at
+bot use 7 150 6 up main 0.75 0.125 0.25
+await 12 ^\[bot\] dialog button: Disconnect support link 9, 150, 6 -> 
+bot click-label Disconnect support link 9, 150, 6
+await 10 ^\[bot\] matched dialog action:
+await-cmd 20 \bGaugeRemoteSecondBecomesFirst$ && execute if entity @a[name=tester,gamemode=survival] if block 5 150 6 create:factory_gauge[face=floor,facing=north,waterlogged=false] if block 7 150 6 create:factory_gauge[face=floor,facing=north,waterlogged=false] if block 9 149 6 minecraft:smooth_stone if block 9 150 6 create:display_link[facing=up,powered=false] if data block 9 150 6 {TargetOffset:[I;3,1,0],TargetLine:0} if data block 12 151 6 {"moddedmc:Running":1b,Controller:1b,XSize:2,YSize:2} if data block 5 150 6 bottom_left.Filter{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{GaugeRemote:1003}}} if data block 7 150 6 bottom_left.Filter{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{GaugeRemote:1004}}} if data entity tester Inventory[{Slot:2b,id:"minecraft:iron_ingot",count:2,components:{"minecraft:custom_data":{GaugeRemote:1003}}}] if data entity tester Inventory[{Slot:3b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{GaugeRemote:1004}}}] unless data entity tester Inventory[2] unless data entity tester Inventory[{Slot:0b}] unless data entity tester Inventory[{Slot:1b}] unless data entity tester Inventory[{Slot:4b}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=8,dz=15] if data block 9 150 6 LinkedGauges[{pos:[I;5,150,6],slot:"bottom_left"}] unless data block 9 150 6 LinkedGauges[1] if data block 5 150 6 bottom_left.TargetedByLinks[0].position{pos:[I;9,150,6]} unless data block 7 150 6 bottom_left.TargetedByLinks[0] if data block 9 150 6 Source{Id:"create:gauge_status",Format:1} run say GaugeRemoteSecondBecomesFirst
+await-cmd 15 9, 150, 6 has the following block data: \{pos: \[I; 5, 150, 6\], slot: "bottom_left"\}$ && data get block 9 150 6 LinkedGauges[0]
+await-cmd 15 following block data: .*item\.minecraft\.iron_ingot.*$ && data get block 12 151 6 Display0.Sections[1].Text
+await-cmd 15 ^Test passed$ && execute unless data block 12 151 6 Display1.Sections[0].Text unless data block 12 151 6 Display1.Sections[1]
+await-cmd 15 9, 150, 6 has the following block data: \{ && data get block 9 150 6
+cmd tp tester 5.5 150 8.5 180 25
+await 8 \[bot\] teleported to .*
+bot look-at 5.75 150.125 6.25
+await 8 ^\[bot\] did: look-at
+bot use 5 150 6 up main 0.75 0.125 0.25
+await 12 ^\[bot\] dialog button: Disconnect support link 9, 150, 6 -> 
+bot click-label Disconnect support link 9, 150, 6
+await 10 ^\[bot\] matched dialog action:
+await-cmd 20 \bGaugeRemoteLastDisconnectClearsSource$ && execute if entity @a[name=tester,gamemode=survival] if block 5 150 6 create:factory_gauge[face=floor,facing=north,waterlogged=false] if block 7 150 6 create:factory_gauge[face=floor,facing=north,waterlogged=false] if block 9 149 6 minecraft:smooth_stone if block 9 150 6 create:display_link[facing=up,powered=false] if data block 9 150 6 {TargetOffset:[I;3,1,0],TargetLine:0} if data block 12 151 6 {"moddedmc:Running":1b,Controller:1b,XSize:2,YSize:2} if data block 5 150 6 bottom_left.Filter{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{GaugeRemote:1003}}} if data block 7 150 6 bottom_left.Filter{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{GaugeRemote:1004}}} if data entity tester Inventory[{Slot:2b,id:"minecraft:iron_ingot",count:2,components:{"minecraft:custom_data":{GaugeRemote:1003}}}] if data entity tester Inventory[{Slot:3b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{GaugeRemote:1004}}}] unless data entity tester Inventory[2] unless data entity tester Inventory[{Slot:0b}] unless data entity tester Inventory[{Slot:1b}] unless data entity tester Inventory[{Slot:4b}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=8,dz=15] unless data block 9 150 6 LinkedGauges[0] unless data block 5 150 6 bottom_left.TargetedByLinks[0] unless data block 7 150 6 bottom_left.TargetedByLinks[0] unless data block 9 150 6 Source run say GaugeRemoteLastDisconnectClearsSource
+await-cmd 15 following block data: .*item\.minecraft\.iron_ingot.*$ && data get block 12 151 6 Display0.Sections[1].Text
+await-cmd 15 9, 150, 6 has the following block data: \{ && data get block 9 150 6
+cmd tp tester 9.5 150 8.5 180 25
+await 8 \[bot\] teleported to .*
+bot look-at 9.5 150.5625 6.5
+await 8 ^\[bot\] did: look-at
+bot use 9 150 6 up main 0.5 0.5625 0.5
+await 12 No supported Display Source
+cmd tp tester 7.5 150 8.5 180 25
+await 8 \[bot\] teleported to .*
+bot look-at 7.75 150.125 6.25
+await 8 ^\[bot\] did: look-at
+bot use 7 150 6 up main 0.75 0.125 0.25
+await 12 ^\[bot\] dialog button: Connect display link -> 
+bot click-label Connect display link
+await 12 Click an ingredient gauge, redstone link or display link
+cmd tp tester 9.5 150 8.5 180 25
+await 8 \[bot\] teleported to .*
+bot look-at 9.5 150.5625 6.5
+await 8 ^\[bot\] did: look-at
+bot use 9 150 6 up main 0.5 0.5625 0.5
+await 8 ^\[bot\] did: use
+await-cmd 20 \bGaugeRemoteReconnectNeedsSelection$ && execute if entity @a[name=tester,gamemode=survival] if block 5 150 6 create:factory_gauge[face=floor,facing=north,waterlogged=false] if block 7 150 6 create:factory_gauge[face=floor,facing=north,waterlogged=false] if block 9 149 6 minecraft:smooth_stone if block 9 150 6 create:display_link[facing=up,powered=false] if data block 9 150 6 {TargetOffset:[I;3,1,0],TargetLine:0} if data block 12 151 6 {"moddedmc:Running":1b,Controller:1b,XSize:2,YSize:2} if data block 5 150 6 bottom_left.Filter{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{GaugeRemote:1003}}} if data block 7 150 6 bottom_left.Filter{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{GaugeRemote:1004}}} if data entity tester Inventory[{Slot:2b,id:"minecraft:iron_ingot",count:2,components:{"minecraft:custom_data":{GaugeRemote:1003}}}] if data entity tester Inventory[{Slot:3b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{GaugeRemote:1004}}}] unless data entity tester Inventory[2] unless data entity tester Inventory[{Slot:0b}] unless data entity tester Inventory[{Slot:1b}] unless data entity tester Inventory[{Slot:4b}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=8,dz=15] if data block 9 150 6 LinkedGauges[{pos:[I;7,150,6],slot:"bottom_left"}] unless data block 9 150 6 LinkedGauges[1] if data block 7 150 6 bottom_left.TargetedByLinks[0].position{pos:[I;9,150,6]} unless data block 5 150 6 bottom_left.TargetedByLinks[0] unless data block 9 150 6 Source run say GaugeRemoteReconnectNeedsSelection
+await-cmd 15 9, 150, 6 has the following block data: \{pos: \[I; 7, 150, 6\], slot: "bottom_left"\}$ && data get block 9 150 6 LinkedGauges[0]
+await-cmd 15 following block data: .*item\.minecraft\.iron_ingot.*$ && data get block 12 151 6 Display0.Sections[1].Text
+cmd tp tester 9.5 150 8.5 180 25
+await 8 \[bot\] teleported to .*
+bot look-at 9.5 150.5625 6.5
+await 8 ^\[bot\] did: look-at
+bot use 9 150 6 up main 0.5 0.5625 0.5
+await 12 ^\[bot\] dialog button: Factory Gauge Status - Full Number -> 
+bot click-label Factory Gauge Status - Full Number
+await 10 ^\[bot\] matched dialog action:
+await-cmd 20 \bGaugeRemoteFreshSelection$ && execute if entity @a[name=tester,gamemode=survival] if block 5 150 6 create:factory_gauge[face=floor,facing=north,waterlogged=false] if block 7 150 6 create:factory_gauge[face=floor,facing=north,waterlogged=false] if block 9 149 6 minecraft:smooth_stone if block 9 150 6 create:display_link[facing=up,powered=false] if data block 9 150 6 {TargetOffset:[I;3,1,0],TargetLine:0} if data block 12 151 6 {"moddedmc:Running":1b,Controller:1b,XSize:2,YSize:2} if data block 5 150 6 bottom_left.Filter{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{GaugeRemote:1003}}} if data block 7 150 6 bottom_left.Filter{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{GaugeRemote:1004}}} if data entity tester Inventory[{Slot:2b,id:"minecraft:iron_ingot",count:2,components:{"minecraft:custom_data":{GaugeRemote:1003}}}] if data entity tester Inventory[{Slot:3b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{GaugeRemote:1004}}}] unless data entity tester Inventory[2] unless data entity tester Inventory[{Slot:0b}] unless data entity tester Inventory[{Slot:1b}] unless data entity tester Inventory[{Slot:4b}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=8,dz=15] if data block 9 150 6 LinkedGauges[{pos:[I;7,150,6],slot:"bottom_left"}] if data block 9 150 6 Source{Id:"create:gauge_status",Format:1} if data block 7 150 6 bottom_left.TargetedByLinks[0].position{pos:[I;9,150,6]} unless data block 5 150 6 bottom_left.TargetedByLinks[0] run say GaugeRemoteFreshSelection
+await-cmd 15 9, 150, 6 has the following block data: \{pos: \[I; 7, 150, 6\], slot: "bottom_left"\}$ && data get block 9 150 6 LinkedGauges[0]
+await-cmd 15 following block data: .*item\.minecraft\.diamond.*$ && data get block 12 151 6 Display0.Sections[1].Text
+await-cmd 15 ^Test passed$ && execute unless data block 12 151 6 Display1.Sections[0].Text unless data block 12 151 6 Display1.Sections[1]
+await-cmd 15 9, 150, 6 has the following block data: \{ && data get block 9 150 6
+await-cmd 15 following entity data: \[(?:\{.*\})?\]$ && data get entity tester Inventory
+bot quit
+stop
+start
+cmd forceload add 0 0 15 15
+botstart tester
+await 30 \[bot\] joined as tester
+await-cmd 15 ^Test passed$ && execute if loaded 5 150 6 if loaded 7 150 6 if loaded 9 150 6 if loaded 12 151 6
+await-cmd 15 following entity data: \[I;.*\]$ && data get entity tester UUID
+await-cmd 15 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 15 ^create:display_board.*at 12 151 6 Speed=-?64 Stress= && kinetics 12 151 6
+await-cmd 20 \bGaugeRemoteFinalCold$ && execute if entity @a[name=tester,gamemode=survival] if block 5 150 6 create:factory_gauge[face=floor,facing=north,waterlogged=false] if block 7 150 6 create:factory_gauge[face=floor,facing=north,waterlogged=false] if block 9 149 6 minecraft:smooth_stone if block 9 150 6 create:display_link[facing=up,powered=false] if data block 9 150 6 {TargetOffset:[I;3,1,0],TargetLine:0} if data block 12 151 6 {"moddedmc:Running":1b,Controller:1b,XSize:2,YSize:2} if data block 5 150 6 bottom_left.Filter{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{GaugeRemote:1003}}} if data block 7 150 6 bottom_left.Filter{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{GaugeRemote:1004}}} if data entity tester Inventory[{Slot:2b,id:"minecraft:iron_ingot",count:2,components:{"minecraft:custom_data":{GaugeRemote:1003}}}] if data entity tester Inventory[{Slot:3b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{GaugeRemote:1004}}}] unless data entity tester Inventory[2] unless data entity tester Inventory[{Slot:0b}] unless data entity tester Inventory[{Slot:1b}] unless data entity tester Inventory[{Slot:4b}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=8,dz=15] if data block 9 150 6 LinkedGauges[{pos:[I;7,150,6],slot:"bottom_left"}] unless data block 9 150 6 LinkedGauges[1] if data block 7 150 6 bottom_left.TargetedByLinks[0].position{pos:[I;9,150,6]} unless data block 5 150 6 bottom_left.TargetedByLinks[0] if data block 9 150 6 Source{Id:"create:gauge_status",Format:1} run say GaugeRemoteFinalCold
+await-cmd 15 9, 150, 6 has the following block data: \{pos: \[I; 7, 150, 6\], slot: "bottom_left"\}$ && data get block 9 150 6 LinkedGauges[0]
+await-cmd 15 following block data: .*item\.minecraft\.diamond.*$ && data get block 12 151 6 Display0.Sections[1].Text
+await-cmd 15 ^Test passed$ && execute unless data block 12 151 6 Display1.Sections[0].Text unless data block 12 151 6 Display1.Sections[1]
+await-cmd 15 9, 150, 6 has the following block data: \{ && data get block 9 150 6
+await-cmd 15 5, 150, 6 has the following block data: \{ && data get block 5 150 6
+await-cmd 15 7, 150, 6 has the following block data: \{ && data get block 7 150 6
+await-cmd 15 following entity data: \[(?:\{.*\})?\]$ && data get entity tester Inventory
+await-cmd 15 The game time is \d+ tick\(s\)$ && time query gametime
+reject-log (?i)panicked|trapped|failed to register|dependencies missing|could not save|\[bot\] error
+bot quit
+stop
