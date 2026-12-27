@@ -42,6 +42,33 @@ class ThroughputPreflightAndPipelineTests(unittest.TestCase):
             self.assertGreaterEqual(len(native_issues), 2)
             self.assertTrue(any("UUID" in i["error"] for i in native_issues))
             self.assertTrue(any("item replace entity" in i["error"] for i in native_issues))
+            self.assertTrue(any(i.get("line") == 3 and "UUID" in i["error"] for i in native_issues))
+            self.assertTrue(any(i.get("line") == 4 and "item replace entity" in i["error"] for i in native_issues))
+
+            # The supplemental literal checks must not depend on which
+            # impossible assertion the full fail-fast reader encounters first.
+            original = bad_native.read_text(encoding="utf-8").splitlines()
+            original[2], original[3] = original[3], original[2]
+            bad_native.write_text("\n".join(original) + "\n", encoding="utf-8")
+            reversed_issues = port_preflight.preflight_native_scenario(
+                bad_native, root=root, packages={"demo.mmc": "a" * 64})
+            self.assertTrue(any(i.get("line") == 3 and "item replace entity" in i["error"]
+                                for i in reversed_issues))
+            self.assertTrue(any(i.get("line") == 4 and "UUID" in i["error"] for i in reversed_issues))
+            errors = [i["error"] for i in reversed_issues]
+            self.assertEqual(len(errors), len(set(errors)))
+
+            # Both exact corrected matcher shapes remain admissible.
+            good_feedback = root / "tests" / "scenarios" / "good-feedback.txt"
+            good_feedback.write_text(
+                "mods target/mods/demo.mmc\nstart\n"
+                r"await-cmd 5 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[limit=1] UUID" + "\n"
+                r"await-cmd 5 ^Replaced a slot on Bot1 with \[Stone\]$ && item replace entity Bot1 hotbar.0 with minecraft:stone" + "\n"
+                "stop\n",
+                encoding="utf-8",
+            )
+            self.assertEqual(port_preflight.preflight_native_scenario(
+                good_feedback, root=root, packages={"demo.mmc": "a" * 64}), [])
 
             # Bad stock fixture: bare-integer cmd tp contradicting immediate wait_position + duplicate screenshot.
             bad_stock = root / "tests" / "client" / "bad-stock.txt"
