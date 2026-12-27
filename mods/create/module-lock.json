@@ -110,9 +110,9 @@
     "maps": {
       "path": "src/release_item_maps.rs",
       "rules": {
-        "maps-rules.json": "1cd949d9303ba6f0d14885e18562048f6a1872e0b4b43873c50f56d87be2c89c"
+        "maps-rules.json": "ec28ff52f9c769d3305087e26aa0bffd7fc37ee81f702cbcc58ce9bf52080e4f"
       },
-      "sha256": "706c6856701f4b7db68f442e0bfb8aff78e4929fcca243e6c1416a6f862b80cf"
+      "sha256": "05e521a306f61b3c8310351ec9aa87f002c183c25d18813e737c9540050788f4"
     },
     "material": {
       "path": "src/release_materials.rs",

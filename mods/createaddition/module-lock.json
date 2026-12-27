@@ -83,9 +83,9 @@
     "maps": {
       "path": "src/release_item_maps.rs",
       "rules": {
-        "maps-rules.json": "198aa9e20fd1edeca9e37b11817f6886396ca6369e63f4fa9257c6bbb0c00ef6"
+        "maps-rules.json": "7d8de2573fa357971457b90798f7a377bd3a2513d48855ff77a5b6b3620cc60f"
       },
-      "sha256": "d04b82e8c2f561df2833d3e5f4debab3be8aaca27a710854f576930789cfb276"
+      "sha256": "6df6d5d16dc646371c836fdb7782547db8c128d5fcdf491f700e385da1129e2b"
     },
     "material": {
       "path": "src/release_materials.rs",
