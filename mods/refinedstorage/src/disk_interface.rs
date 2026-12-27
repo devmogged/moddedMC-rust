@@ -235,7 +235,22 @@ impl Interface {
                 InputResult::Blocked => continue,
                 InputResult::Pending => return None,
                 InputResult::Transfer(replacement, edit) => {
-                    self.disks[input] = Some(replacement);
+                    // The released insert operation tests its source again
+                    // after the paid transfer and moves a finished cartridge
+                    // to the first free output in that same work cycle.
+                    // Keep other transfer modes on their existing path.
+                    let destination = if !self.extract
+                        && !disk.tier.fluid()
+                        && cartridge_ready(&disk::load_cartridge(&replacement)?, self)
+                    {
+                        (INPUTS..SLOTS)
+                            .find(|&i| self.disks[i].is_none())
+                            .unwrap_or(input)
+                    } else {
+                        input
+                    };
+                    self.disks[input] = None;
+                    self.disks[destination] = Some(replacement);
                     return Some(Some(edit));
                 }
                 InputResult::Ready => {
@@ -765,10 +780,46 @@ fn classify_external_fluid<'w>(
     Some(InputResult::Blocked)
 }
 
-pub fn work(api: Runtime, world: World<'_>, site: Pos, net: &Network) {
+// Transient live block-entity phase, never persisted with a disk or settings.
+#[derive(Clone, Copy)]
+pub(super) struct ActiveTick {
+    pub(super) state: u32,
+    pub(super) incarnation: u64,
+    pub(super) phase: i32,
+}
+
+impl ActiveTick {
+    pub(super) fn due(self, rate: u64) -> bool {
+        // Java's signed remainder has the same zero test, including MIN.
+        u64::from(self.phase.unsigned_abs()).is_multiple_of(rate)
+    }
+}
+
+// The fast phase gate needs only the real current Port settings, not a
+// decode of every cartridge. Work revalidates the complete admitted image.
+pub(super) fn active_policy(snapshot: &EntitySnapshot) -> Option<Port> {
+    let root = fastnbt::from_bytes::<Compound>(&snapshot.nbt).ok()?;
+    let Some(raw) = root.get(KEY) else {
+        return Some(Port::defaults(false));
+    };
+    let Value::Compound(raw) = raw else {
+        return None;
+    };
+    Port::decode(raw, false)
+}
+
+pub(super) fn work(
+    api: Runtime,
+    world: World<'_>,
+    site: Pos,
+    net: &Network,
+    active: Option<ActiveTick>,
+) {
     let Some((before, replacement, edit)) =
         settings::prepare::<Interface, _>(world, site, |state| {
-            if !state.policy.enabled(world.has_neighbor_signal(site)) {
+            if active.is_some_and(|tick| !tick.due(state.policy.work_tick_rate()))
+                || !state.policy.enabled(world.has_neighbor_signal(site))
+            {
                 return None;
             }
             let targets = storage_policy::targets(api, world, net, !state.extract)?;
@@ -818,6 +869,10 @@ pub fn work(api: Runtime, world: World<'_>, site: Pos, net: &Network) {
     else {
         return;
     };
+    if active.is_some_and(|tick| tick.state != before.state || tick.incarnation != before.incarnation)
+    {
+        return;
+    }
     let owner = Participant {
         position: site,
         expected: &before,
@@ -1092,5 +1147,73 @@ pub fn drop_contents(api: Runtime, ctx: &PlayerWillDestroy<'_>) {
                 moddedmc_api::error("refinedstorage: Disk Interface item drop failed");
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod completion_tests {
+    use super::*;
+
+    fn marked_disk(marker: i32, amount: u64) -> Option<Stack> {
+        let bytes = fastnbt::to_bytes(&fastnbt::nbt!({
+            "id": "refinedstorage:1k_storage_disk",
+            "count": 1i32,
+            "components": {"minecraft:custom_data": {"CompletionDisk": marker}}
+        }))
+        .ok()?;
+        let original = Stack::parse(&bytes)?;
+        let mut contents = disk::Disk::empty(disk::Tier::OneK);
+        if amount != 0 {
+            contents.items.push(disk::Record {
+                sample: Stack::of("minecraft:diamond")?,
+                count: amount,
+            });
+        }
+        disk::replace_cartridge_contents(&original, &contents)
+    }
+
+    #[test]
+    fn paid_item_insert_completes_into_first_free_output() -> Result<(), &'static str> {
+        let full = marked_disk(1, 2).ok_or("full")?;
+        let partial = marked_disk(1, 1).ok_or("partial")?;
+        let empty = marked_disk(1, 0).ok_or("empty")?;
+        let other = marked_disk(2, 0).ok_or("other")?;
+        let mut state = Interface::default();
+        state.disks[0] = Some(full);
+        state.disks[3] = Some(other.clone());
+        let paid = state.prepare_work(|_, _, _| InputResult::Transfer(partial.clone(), 7));
+        assert_eq!(paid, Some(Some(7)));
+        assert!(state.disks[0].as_ref().is_some_and(|stack| stack.raw == partial.raw));
+        assert!(state.disks[4].is_none());
+        let paid = state.prepare_work(|_, _, _| InputResult::Transfer(empty.clone(), 8));
+        assert_eq!(paid, Some(Some(8)));
+        assert!(state.disks[0].is_none());
+        assert!(state.disks[3].as_ref().is_some_and(|stack| stack.raw == other.raw));
+        assert!(state.disks[4].as_ref().is_some_and(|stack| stack.raw == empty.raw));
+        assert!(state.disks[5].is_none());
+        Ok(())
+    }
+
+    #[test]
+    fn paid_item_insert_with_full_tray_keeps_cartridge_until_space() -> Result<(), &'static str> {
+        let full = marked_disk(1, 1).ok_or("full")?;
+        let empty = marked_disk(1, 0).ok_or("empty")?;
+        let mut state = Interface::default();
+        state.disks[0] = Some(full);
+        for slot in INPUTS..SLOTS {
+            state.disks[slot] = Some(marked_disk(slot as i32, 0).ok_or("output")?);
+        }
+        let tray = state.disks[INPUTS..].to_vec();
+        let paid = state.prepare_work(|_, _, _| InputResult::Transfer(empty.clone(), 9));
+        assert_eq!(paid, Some(Some(9)));
+        assert!(state.disks[0].as_ref().is_some_and(|stack| stack.raw == empty.raw));
+        assert!(state.disks[INPUTS..].iter().zip(&tray).all(|(left, right)| {
+            left.as_ref().zip(right.as_ref()).is_some_and(|(left, right)| left.raw == right.raw)
+        }));
+        state.disks[4] = None;
+        assert_eq!(state.prepare_work(|_, _, _| InputResult::<u32>::Ready), Some(None));
+        assert!(state.disks[0].is_none());
+        assert!(state.disks[4].as_ref().is_some_and(|stack| stack.raw == empty.raw));
+        Ok(())
     }
 }

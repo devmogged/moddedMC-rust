@@ -411,7 +411,10 @@ impl Mod for RefinedStorage {
         if local_provider_ticks {
             early.content.on_active_entity_tick_end(
                 reg,
-                &["refinedstorage:autocrafter"],
+                &[
+                    "refinedstorage:autocrafter",
+                    "refinedstorage:disk_interface",
+                ],
                 provider_clock::tick,
             )?;
         }
